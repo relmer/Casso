@@ -5,11 +5,6 @@
 #include "Devices/Disk/DiskImage.h"
 
 
-// Some helpers below allocate large stack buffers (random-nibble
-// torture stream). Suppress C6262 for this file only.
-#pragma warning (disable: 6262)
-
-
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
 

@@ -3,10 +3,6 @@
 #include "Core/MemoryBus.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
 
-// Disk2Controller carries two DiskImage instances; per-test heap allocation
-// keeps the C6262 stack-frame budget happy.
-#pragma warning (disable: 6262)
-
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
 

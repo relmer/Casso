@@ -3,11 +3,6 @@
 #include "Ui/Settings/ControllersPage.h"
 #include "Ui/Settings/ControllersPageState.h"
 
-// A ControllersPage holds every control on the page, about 16 KB, and each
-// test here builds one in the test frame, which trips C6262. The page is the
-// system under test -- suppress for this file.
-#pragma warning (disable: 6262)
-
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
 
@@ -148,21 +143,21 @@ public:
     //  still lights the circle.
     TEST_METHOD (QuickPress_BetweenTwoPolls_LightsTheCircle)
     {
-        ControllersPage       page;
+        auto                  page = std::make_unique<ControllersPage>();
         ControllersPageState  state;
         FakeReadings          readings;
 
 
 
-        SetUpPage (page, state, readings, false);
+        SetUpPage (*page, state, readings, false);
 
-        page.Poll (kStartMs);
-        Assert::IsFalse (GetPb0Light (page).IsLit(), L"dark at rest");
+        page->Poll (kStartMs);
+        Assert::IsFalse (GetPb0Light (*page).IsLit(), L"dark at rest");
 
         readings.pending = { MakeSample (false), MakeSample (true), MakeSample (false) };
-        page.Poll (kStartMs + kFrameMs);
+        page->Poll (kStartMs + kFrameMs);
 
-        Assert::IsTrue (GetPb0Light (page).IsLit(), L"lit though the button was up at both polls");
+        Assert::IsTrue (GetPb0Light (*page).IsLit(), L"lit though the button was up at both polls");
     }
 
 
@@ -172,8 +167,8 @@ public:
     {
         constexpr int64_t     kPressMs = kStartMs + kFrameMs;
         constexpr int64_t     kHoldEnd = kPressMs + ButtonLightView::kMinLitMs;
-        ControllersPage       still;
-        ControllersPage       animated;
+        auto                  still    = std::make_unique<ControllersPage>();
+        auto                  animated = std::make_unique<ControllersPage>();
         ControllersPageState  stillState;
         ControllersPageState  animatedState;
         FakeReadings          stillReadings;
@@ -181,26 +176,26 @@ public:
 
 
 
-        SetUpPage (still,    stillState,    stillReadings,    false);
-        SetUpPage (animated, animatedState, animatedReadings, true);
+        SetUpPage (*still,    stillState,    stillReadings,    false);
+        SetUpPage (*animated, animatedState, animatedReadings, true);
 
         stillReadings.pending    = { MakeSample (true) };
         animatedReadings.pending = { MakeSample (true) };
-        still.Poll    (kPressMs);
-        animated.Poll (kPressMs);
+        still->Poll    (kPressMs);
+        animated->Poll (kPressMs);
 
-        still.Poll    (kHoldEnd - 1);
-        animated.Poll (kHoldEnd - 1);
-        Assert::AreEqual (1.0f, GetPb0Light (still).GetLevel(),    L"animations off: fully lit through the minimum time");
-        Assert::AreEqual (1.0f, GetPb0Light (animated).GetLevel(), L"animations on: the same");
+        still->Poll    (kHoldEnd - 1);
+        animated->Poll (kHoldEnd - 1);
+        Assert::AreEqual (1.0f, GetPb0Light (*still).GetLevel(),    L"animations off: fully lit through the minimum time");
+        Assert::AreEqual (1.0f, GetPb0Light (*animated).GetLevel(), L"animations on: the same");
 
-        still.Poll    (kHoldEnd + 1);
-        animated.Poll (kHoldEnd + ButtonLightView::kFadeMs / 2);
-        Assert::AreEqual (0.0f, GetPb0Light (still).GetLevel(), L"animations off: dark right after it");
-        Assert::IsTrue   (GetPb0Light (animated).GetLevel() > 0.0f && GetPb0Light (animated).GetLevel() < 1.0f, L"animations on: fading");
+        still->Poll    (kHoldEnd + 1);
+        animated->Poll (kHoldEnd + ButtonLightView::kFadeMs / 2);
+        Assert::AreEqual (0.0f, GetPb0Light (*still).GetLevel(), L"animations off: dark right after it");
+        Assert::IsTrue   (GetPb0Light (*animated).GetLevel() > 0.0f && GetPb0Light (*animated).GetLevel() < 1.0f, L"animations on: fading");
 
-        animated.Poll (kHoldEnd + ButtonLightView::kFadeMs + 1);
-        Assert::AreEqual (0.0f, GetPb0Light (animated).GetLevel(), L"and dark once the fade is done");
+        animated->Poll (kHoldEnd + ButtonLightView::kFadeMs + 1);
+        Assert::AreEqual (0.0f, GetPb0Light (*animated).GetLevel(), L"and dark once the fade is done");
     }
 
 
@@ -208,22 +203,22 @@ public:
     TEST_METHOD (HeldButton_StaysLitWhileHeld)
     {
         constexpr int64_t     kHeldMs  = 500;
-        ControllersPage       page;
+        auto                  page     = std::make_unique<ControllersPage>();
         ControllersPageState  state;
         FakeReadings          readings;
         int64_t               nowMs    = kStartMs;
 
 
 
-        SetUpPage (page, state, readings, true);
+        SetUpPage (*page, state, readings, true);
         readings.current = MakeSample (true);
 
         for (nowMs = kStartMs; nowMs < kStartMs + kHeldMs; nowMs += kFrameMs)
         {
-            page.Poll (nowMs);
+            page->Poll (nowMs);
         }
 
-        Assert::AreEqual (1.0f, GetPb0Light (page).GetLevel(), L"fully lit while held");
+        Assert::AreEqual (1.0f, GetPb0Light (*page).GetLevel(), L"fully lit while held");
     }
 
 
@@ -231,8 +226,8 @@ public:
     //  within the ramp; with them off it is fully lit at once.
     TEST_METHOD (Press_AnimatesInQuickly)
     {
-        ControllersPage       still;
-        ControllersPage       animated;
+        auto                  still            = std::make_unique<ControllersPage>();
+        auto                  animated         = std::make_unique<ControllersPage>();
         ControllersPageState  stillState;
         ControllersPageState  animatedState;
         FakeReadings          stillReadings;
@@ -241,20 +236,20 @@ public:
 
 
 
-        SetUpPage (still,    stillState,    stillReadings,    false);
-        SetUpPage (animated, animatedState, animatedReadings, true);
+        SetUpPage (*still,    stillState,    stillReadings,    false);
+        SetUpPage (*animated, animatedState, animatedReadings, true);
         stillReadings.current    = MakeSample (true);
         animatedReadings.current = MakeSample (true);
 
-        still.Poll    (kStartMs);
-        animated.Poll (kStartMs);
-        first = GetPb0Light (animated).GetLevel();
+        still->Poll    (kStartMs);
+        animated->Poll (kStartMs);
+        first = GetPb0Light (*animated).GetLevel();
 
-        Assert::AreEqual (1.0f, GetPb0Light (still).GetLevel(), L"animations off: fully lit at once");
+        Assert::AreEqual (1.0f, GetPb0Light (*still).GetLevel(), L"animations off: fully lit at once");
         Assert::IsTrue   (first >= ButtonLightView::kPressStartLevel && first < 1.0f, L"animations on: visibly lit at once, and still rising");
 
-        animated.Poll (kStartMs + ButtonLightView::kPressRampMs);
-        Assert::AreEqual (1.0f, GetPb0Light (animated).GetLevel(), L"and full by the end of the ramp");
+        animated->Poll (kStartMs + ButtonLightView::kPressRampMs);
+        Assert::AreEqual (1.0f, GetPb0Light (*animated).GetLevel(), L"and full by the end of the ramp");
     }
 
 
@@ -263,24 +258,24 @@ public:
     //  service stops reading it.
     TEST_METHOD (HiddenPage_ReadsNothingAndReleasesTheController)
     {
-        ControllersPage       page;
+        auto                  page = std::make_unique<ControllersPage>();
         ControllersPageState  state;
         FakeReadings          readings;
 
 
 
-        SetUpPage (page, state, readings, false);
-        page.Poll (kStartMs);
+        SetUpPage (*page, state, readings, false);
+        page->Poll (kStartMs);
 
-        Assert::IsTrue (page.GetPollIntervalMs() > 0 && page.GetPollIntervalMs() <= kFrameRateMs, L"shown: polled at display rate");
+        Assert::IsTrue (page->GetPollIntervalMs() > 0 && page->GetPollIntervalMs() <= kFrameRateMs, L"shown: polled at display rate");
         Assert::IsTrue (readings.reads > 0,                                                       L"and reads the controller");
         Assert::IsTrue (!readings.inspects.empty() && readings.inspects.back(),                   L"which it asked for");
 
         readings.reads = 0;
-        page.SetVisible (false);
-        page.Poll (kStartMs + kFrameMs);
+        page->SetVisible (false);
+        page->Poll (kStartMs + kFrameMs);
 
-        Assert::AreEqual (0u, page.GetPollIntervalMs(),  L"hidden: no polls wanted");
+        Assert::AreEqual (0u, page->GetPollIntervalMs(),  L"hidden: no polls wanted");
         Assert::AreEqual (0,  readings.reads,            L"a poll reads nothing");
         Assert::IsFalse  (readings.inspects.back(),      L"and the controller is let go");
     }

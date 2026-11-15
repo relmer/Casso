@@ -7,11 +7,6 @@
 #include "../Dxui/MockDxuiTextRenderer.h"
 #include "../Dxui/MockDxuiTheme.h"
 
-// A ControllersPage holds every control on the page, about 16 KB, and most
-// tests here build one or more in the test frame, which trips C6262. The page
-// is the system under test -- suppress for this file.
-#pragma warning (disable: 6262)
-
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
 
@@ -346,7 +341,7 @@ public:
     //  Player 2's entry lists Disabled.
     TEST_METHOD (PlayerRows_AreBothShownWithAMode)
     {
-        ControllersPage          page;
+        auto                     page     = std::make_unique<ControllersPage>();
         ControllersPageState     state;
         PlayerEntries            entries;
         const DxuiComboBox     * one      = nullptr;
@@ -357,27 +352,27 @@ public:
 
 
         entries[1].mode = PlayerMode::Paddle;
-        LayOutPage (page, state, entries, PlayerSlots());
+        LayOutPage (*page, state, entries, PlayerSlots());
 
-        Assert::AreEqual (size_t (1), FindCombos (page, L"Joystick").size(),         L"Player 1's modes");
-        Assert::AreEqual (size_t (1), FindCombos (page, L"Automatic (joystick)").size(), L"Player 2's modes");
+        Assert::AreEqual (size_t (1), FindCombos (*page, L"Joystick").size(),         L"Player 1's modes");
+        Assert::AreEqual (size_t (1), FindCombos (*page, L"Automatic (joystick)").size(), L"Player 2's modes");
 
-        one = FindCombos (page, L"Joystick")[0];
-        two = FindCombos (page, L"Automatic (joystick)")[0];
+        one = FindCombos (*page, L"Joystick")[0];
+        two = FindCombos (*page, L"Automatic (joystick)")[0];
 
         Assert::IsTrue   (one->GetItems() == std::vector<std::wstring> { L"Joystick", L"Joyport left (Atari)", L"Joyport right (Atari)", L"Paddle", L"Two paddles" });
         Assert::AreEqual (0, one->GetSelectedIndex(),                  L"Player 1 in Joystick mode");
         Assert::AreEqual (std::wstring (L"Paddle"), two->GetItems()[(size_t) two->GetSelectedIndex()], L"Player 2 in Paddle mode");
-        Assert::IsNotNull (FindLabel (page, L"Player 1:"),             L"the row shows the player, not a jack");
-        Assert::IsNull    (FindLabel (page, L"joystick 0"),            L"no note beside Player 1's row");
-        Assert::IsNull    (FindLabel (page, L"paddle 2"),              L"nor beside Player 2's");
-        Assert::IsTrue    (FindWarnings (page).empty(),                L"no Joyport, no warning");
-        Assert::AreEqual (size_t (2), FindCombos (page, L"Automatic").size(), L"each player's entries");
-        Assert::AreEqual (std::wstring (L"Disabled"), FindCombos (page, L"Automatic")[1]->GetItems().back(), L"Player 2's entries end in Disabled");
+        Assert::IsNotNull (FindLabel (*page, L"Player 1:"),             L"the row shows the player, not a jack");
+        Assert::IsNull    (FindLabel (*page, L"joystick 0"),            L"no note beside Player 1's row");
+        Assert::IsNull    (FindLabel (*page, L"paddle 2"),              L"nor beside Player 2's");
+        Assert::IsTrue    (FindWarnings (*page).empty(),                L"no Joyport, no warning");
+        Assert::AreEqual (size_t (2), FindCombos (*page, L"Automatic").size(), L"each player's entries");
+        Assert::AreEqual (std::wstring (L"Disabled"), FindCombos (*page, L"Automatic")[1]->GetItems().back(), L"Player 2's entries end in Disabled");
 
-        for (i = 0; i < page.GetChildCount(); ++i)
+        for (i = 0; i < page->GetChildCount(); ++i)
         {
-            checkbox = dynamic_cast<const DxuiCheckbox *> (page.GetChild (i));
+            checkbox = dynamic_cast<const DxuiCheckbox *> (page->GetChild (i));
 
             Assert::IsFalse (checkbox != nullptr && checkbox->IsVisible() && checkbox->GetLabel() == L"Multiplayer", L"and no Multiplayer checkbox");
         }
@@ -394,8 +389,8 @@ public:
     {
         constexpr int          kDesignRightPx = kRightPx;
         constexpr int          kWideRightPx   = kRightPx + 240;
-        ControllersPage        narrow;
-        ControllersPage        wide;
+        auto                   narrow         = std::make_unique<ControllersPage>();
+        auto                   wide           = std::make_unique<ControllersPage>();
         ControllersPageState   narrowState;
         ControllersPageState   wideState;
         const DxuiComboBox   * mode           = nullptr;
@@ -405,15 +400,15 @@ public:
 
 
 
-        narrow.SetDesignWidthPx (kDesignRightPx - kLeftPx);
-        wide.SetDesignWidthPx   (kDesignRightPx - kLeftPx);
+        narrow->SetDesignWidthPx (kDesignRightPx - kLeftPx);
+        wide->SetDesignWidthPx   (kDesignRightPx - kLeftPx);
 
-        LayOutPage (narrow, narrowState, PlayerEntries(), PlayerSlots(), 0, kDesignRightPx);
-        LayOutPage (wide,   wideState,   PlayerEntries(), PlayerSlots(), 0, kWideRightPx);
+        LayOutPage (*narrow, narrowState, PlayerEntries(), PlayerSlots(), 0, kDesignRightPx);
+        LayOutPage (*wide,   wideState,   PlayerEntries(), PlayerSlots(), 0, kWideRightPx);
 
-        mode         = FindCombos (narrow, L"Joystick")[0];
-        entry        = FindCombos (narrow, L"Automatic")[0];
-        deleteButton = FindButton (narrow, L"Delete...");
+        mode         = FindCombos (*narrow, L"Joystick")[0];
+        entry        = FindCombos (*narrow, L"Automatic")[0];
+        deleteButton = FindButton (*narrow, L"Delete...");
         narrowEntry  = entry->GetBounds().right - entry->GetBounds().left;
 
         Assert::IsNotNull (deleteButton);
@@ -422,13 +417,13 @@ public:
         Assert::IsTrue    (narrowEntry > mode->GetBounds().right - mode->GetBounds().left, L"the entry takes the larger share");
         Assert::IsTrue    (entry->GetElide() == DxuiElide::Middle && mode->GetElide() == DxuiElide::Middle, L"both shorten in the middle");
 
-        mode  = FindCombos (wide, L"Joystick")[0];
-        entry = FindCombos (wide, L"Automatic")[0];
+        mode  = FindCombos (*wide, L"Joystick")[0];
+        entry = FindCombos (*wide, L"Automatic")[0];
 
         Assert::AreEqual ((int) deleteButton->GetBounds().right + (kWideRightPx - kDesignRightPx), (int) mode->GetBounds().right,
                           L"a wider page stretches the row by as much");
         Assert::IsTrue   (entry->GetBounds().right - entry->GetBounds().left > narrowEntry, L"and the entry with it");
-        Assert::AreEqual (narrow.GetContentWidthPx(), wide.GetContentWidthPx(), L"and the content width stays the design one");
+        Assert::AreEqual (narrow->GetContentWidthPx(), wide->GetContentWidthPx(), L"and the content width stays the design one");
     }
 
 
@@ -442,7 +437,7 @@ public:
         constexpr int           kLineHeightPx = 16;
         constexpr int           kChromeMaxPx  = 60;
         constexpr int           kGapPx        = 6;
-        ControllersPage         page;
+        auto                    page          = std::make_unique<ControllersPage>();
         ControllersPageState    state;
         MockDxuiTextRenderer    text;
         const DxuiComboBox    * mode          = nullptr;
@@ -455,17 +450,17 @@ public:
 
 
         text.SetCannedMetrics (L"Automatic (Joyport right)", SIZE { kWidestPx, kLineHeightPx });
-        page.SetTextRenderer  (&text);
-        page.SetDesignWidthPx (kRightPx - kLeftPx);
+        page->SetTextRenderer  (&text);
+        page->SetDesignWidthPx (kRightPx - kLeftPx);
 
-        LayOutPage (page, state, PlayerEntries(), MakeTwoPlaying(), 0);
+        LayOutPage (*page, state, PlayerEntries(), MakeTwoPlaying(), 0);
 
-        mode         = FindCombos (page, L"Joystick")[0];
-        deleteButton = FindButton (page, L"Delete...");
+        mode         = FindCombos (*page, L"Joystick")[0];
+        deleteButton = FindButton (*page, L"Delete...");
 
-        for (i = 0; i < page.GetChildCount() && entry == nullptr; ++i)
+        for (i = 0; i < page->GetChildCount() && entry == nullptr; ++i)
         {
-            combo = dynamic_cast<const DxuiComboBox *> (page.GetChild (i));
+            combo = dynamic_cast<const DxuiComboBox *> (page->GetChild (i));
 
             if (combo != nullptr && combo->IsVisible() && combo->GetBounds().top == mode->GetBounds().top && combo != mode)
             {
@@ -475,9 +470,9 @@ public:
 
         Assert::IsNotNull (entry, L"Player 1's entry");
 
-        for (i = 0; i < page.GetChildCount(); ++i)
+        for (i = 0; i < page->GetChildCount(); ++i)
         {
-            combo = dynamic_cast<const DxuiComboBox *> (page.GetChild (i));
+            combo = dynamic_cast<const DxuiComboBox *> (page->GetChild (i));
 
             if (combo != nullptr && combo->IsVisible() && combo != entry && combo->GetBounds().left == entry->GetBounds().left &&
                 combo->GetBounds().top > entry->GetBounds().bottom && (editing == nullptr || combo->GetBounds().top < editing->GetBounds().top))
@@ -519,9 +514,9 @@ public:
     //  was, one for each paddle the guest reads; Joystick keeps the circle.
     TEST_METHOD (PaddleModes_ShowABarPerPaddleInPlaceOfTheStick)
     {
-        ControllersPage                      joystick;
-        ControllersPage                      paddle;
-        ControllersPage                      pairs;
+        auto                                 joystick = std::make_unique<ControllersPage>();
+        auto                                 paddle   = std::make_unique<ControllersPage>();
+        auto                                 pairs    = std::make_unique<ControllersPage>();
         ControllersPageState                 joystickState;
         ControllersPageState                 paddleState;
         ControllersPageState                 pairsState;
@@ -531,20 +526,20 @@ public:
 
 
 
-        LayOutPage (joystick, joystickState, entries, slots, 0);
+        LayOutPage (*joystick, joystickState, entries, slots, 0);
 
-        Assert::IsNotNull (FindShown<StickPositionView> (joystick), L"Joystick shows the circle");
-        Assert::IsNull    (FindShown<PaddleBarView> (joystick),     L"and no bars");
+        Assert::IsNotNull (FindShown<StickPositionView> (*joystick), L"Joystick shows the circle");
+        Assert::IsNull    (FindShown<PaddleBarView> (*joystick),     L"and no bars");
 
         entries[0].mode = PlayerMode::Paddle;
         entries[1].mode = PlayerMode::Paddle;
         slots[0].target = PlayerAxisTarget::Paddle0;
         slots[1].target = PlayerAxisTarget::Paddle1;
-        LayOutPage (paddle, paddleState, entries, slots, 1);
+        LayOutPage (*paddle, paddleState, entries, slots, 1);
 
-        bars = FindAllShown<PaddleBarView> (paddle);
+        bars = FindAllShown<PaddleBarView> (*paddle);
 
-        Assert::IsNull    (FindShown<StickPositionView> (paddle), L"Paddle shows no circle");
+        Assert::IsNull    (FindShown<StickPositionView> (*paddle), L"Paddle shows no circle");
         Assert::AreEqual  ((size_t) 1, bars.size(),               L"but a bar");
         Assert::IsTrue    (bars[0]->GetBar() == PaddleBar { L"PDL1", PaddleBar::kCenter }, L"for paddle 1, at rest");
 
@@ -552,9 +547,9 @@ public:
         entries[1].mode = PlayerMode::TwoPaddles;
         slots[0].target = PlayerAxisTarget::Paddles01;
         slots[1].target = PlayerAxisTarget::Paddles23;
-        LayOutPage (pairs, pairsState, entries, slots, 1);
+        LayOutPage (*pairs, pairsState, entries, slots, 1);
 
-        bars = FindAllShown<PaddleBarView> (pairs);
+        bars = FindAllShown<PaddleBarView> (*pairs);
 
         Assert::AreEqual  ((size_t) 2, bars.size(), L"Two paddles shows a bar for each of its paddles");
         Assert::IsTrue    (bars[0]->GetBar() == PaddleBar { L"PDL2", PaddleBar::kCenter }, L"PDL2");
@@ -713,15 +708,15 @@ public:
     //  the dead zone slider is the only one.
     TEST_METHOD (JoystickProfile_ShowsNoPaddleSpeed)
     {
-        ControllersPage       page;
+        auto                  page = std::make_unique<ControllersPage>();
         ControllersPageState  state;
 
 
 
-        LayOutPage (page, state, PlayerEntries(), PlayerSlots(), 0, kRightPx, ControllerFormFactor::Joystick);
+        LayOutPage (*page, state, PlayerEntries(), PlayerSlots(), 0, kRightPx, ControllerFormFactor::Joystick);
 
-        Assert::IsTrue   (FindCombos (page, L"Position").empty(), L"no Position / Paddle speed drop-down");
-        Assert::AreEqual ((size_t) 1, CountShownSliders (page),   L"and no speed slider");
+        Assert::IsTrue   (FindCombos (*page, L"Position").empty(), L"no Position / Paddle speed drop-down");
+        Assert::AreEqual ((size_t) 1, CountShownSliders (*page),   L"and no speed slider");
     }
 
 
@@ -730,20 +725,20 @@ public:
     //  is not a gamepad.
     TEST_METHOD (PaddleProfile_OffersPositionOnlyOnAKnob)
     {
-        ControllersPage       gamepad;
-        ControllersPage       stick;
+        auto                  gamepad = std::make_unique<ControllersPage>();
+        auto                  stick   = std::make_unique<ControllersPage>();
         ControllersPageState  gamepadState;
         ControllersPageState  stickState;
 
 
 
-        LayOutPage (gamepad, gamepadState, MakeOnePaddle(), MakePaddleSlots(), 0, kRightPx, ControllerFormFactor::Gamepad);
-        LayOutPage (stick,   stickState,   MakeOnePaddle(), MakePaddleSlots(), 0, kRightPx, ControllerFormFactor::Joystick);
+        LayOutPage (*gamepad, gamepadState, MakeOnePaddle(), MakePaddleSlots(), 0, kRightPx, ControllerFormFactor::Gamepad);
+        LayOutPage (*stick,   stickState,   MakeOnePaddle(), MakePaddleSlots(), 0, kRightPx, ControllerFormFactor::Joystick);
 
-        Assert::IsTrue   (FindCombos (gamepad, L"Position").empty(),      L"a gamepad's stick is offered no Position");
-        Assert::AreEqual ((size_t) 2, CountShownSliders (gamepad),        L"but has its speed slider");
-        Assert::AreEqual ((size_t) 1, FindCombos (stick, L"Position").size(), L"a joystick's axis is offered Position");
-        Assert::AreEqual ((size_t) 2, CountShownSliders (stick),          L"beside its speed slider");
+        Assert::IsTrue   (FindCombos (*gamepad, L"Position").empty(),      L"a gamepad's stick is offered no Position");
+        Assert::AreEqual ((size_t) 2, CountShownSliders (*gamepad),        L"but has its speed slider");
+        Assert::AreEqual ((size_t) 1, FindCombos (*stick, L"Position").size(), L"a joystick's axis is offered Position");
+        Assert::AreEqual ((size_t) 2, CountShownSliders (*stick),          L"beside its speed slider");
     }
 
 
@@ -752,7 +747,7 @@ public:
     //  drop-down above it ends; Invert takes what is left.
     TEST_METHOD (ResponseDropDown_FitsPaddleSpeedBesideItsArrow)
     {
-        ControllersPage          page;
+        auto                     page     = std::make_unique<ControllersPage>();
         ControllersPageState     state;
         MockDxuiTextRenderer     text;
         const DxuiComboBox     * response = nullptr;
@@ -761,11 +756,11 @@ public:
 
 
 
-        page.SetTextRenderer (&text);
-        LayOutPage (page, state, MakeOnePaddle(), MakePaddleSlots(), 0, kRightPx, ControllerFormFactor::Joystick);
+        page->SetTextRenderer (&text);
+        LayOutPage (*page, state, MakeOnePaddle(), MakePaddleSlots(), 0, kRightPx, ControllerFormFactor::Joystick);
 
-        response = FindCombos (page, L"Position")[0];
-        mapping  = FindCombos (page, kpszPressToAssign)[0];
+        response = FindCombos (*page, L"Position")[0];
+        mapping  = FindCombos (*page, kpszPressToAssign)[0];
         fit      = response->GetFitWidthPx (text);
 
         Assert::IsTrue   ((float) (response->GetBounds().right - response->GetBounds().left) >= fit, L"Paddle speed fits beside the arrow");
@@ -777,8 +772,8 @@ public:
     //  Editing drives.
     TEST_METHOD (Heading_GivesWhatTheEditedControllerDrives)
     {
-        ControllersPage       first;
-        ControllersPage       second;
+        auto                  first       = std::make_unique<ControllersPage>();
+        auto                  second      = std::make_unique<ControllersPage>();
         ControllersPageState  firstState;
         ControllersPageState  secondState;
         PlayerSlots           slots       = MakeTwoPlaying();
@@ -787,11 +782,11 @@ public:
 
         slots[1].target = PlayerAxisTarget::Joystick1;
 
-        LayOutPage (first,  firstState,  PlayerEntries(), slots, 0);
-        LayOutPage (second, secondState, PlayerEntries(), slots, 1);
+        LayOutPage (*first,  firstState,  PlayerEntries(), slots, 0);
+        LayOutPage (*second, secondState, PlayerEntries(), slots, 1);
 
-        Assert::IsNotNull (FindLabel (first,  L"Joystick 0"), L"Player 1's stick");
-        Assert::IsNotNull (FindLabel (second, L"Joystick 1"), L"Player 2's stick");
+        Assert::IsNotNull (FindLabel (*first,  L"Joystick 0"), L"Player 1's stick");
+        Assert::IsNotNull (FindLabel (*second, L"Joystick 1"), L"Player 2's stick");
     }
 
 
@@ -801,7 +796,7 @@ public:
     //  row and has its button rows disabled.
     TEST_METHOD (PlayerRows_BesideTheJoyportWarnAndDisableTheButtons)
     {
-        ControllersPage                        page;
+        auto                                   page     = std::make_unique<ControllersPage>();
         ControllersPageState                   state;
         const DxuiComboBox                   * two      = nullptr;
         std::vector<const DxuiInfoBanner *>    warnings;
@@ -809,13 +804,13 @@ public:
 
 
 
-        LayOutPage (page, state, MakeBesideTheJoyport (PlayerMode::Paddle), MakeTwoPlaying(), 1);
+        LayOutPage (*page, state, MakeBesideTheJoyport (PlayerMode::Paddle), MakeTwoPlaying(), 1);
 
-        two      = FindCombos (page, L"Automatic (Joyport right)")[0];
-        warnings = FindWarnings (page);
-        rows     = CountBindingRows (page);
+        two      = FindCombos (*page, L"Automatic (Joyport right)")[0];
+        warnings = FindWarnings (*page);
+        rows     = CountBindingRows (*page);
 
-        Assert::IsNotNull (FindLabel (page, L"Paddle 0"),   L"Player 2 plays its paddle as though alone");
+        Assert::IsNotNull (FindLabel (*page, L"Paddle 0"),   L"Player 2 plays its paddle as though alone");
         Assert::IsFalse   (two->IsItemEnabled (2),          L"the left jack is Player 1's");
         Assert::IsTrue    (two->IsItemEnabled (3),          L"the right jack is free");
 
@@ -823,7 +818,7 @@ public:
         Assert::AreEqual (std::wstring (kpszCutWarning), warnings[0]->GetText());
         Assert::IsTrue   (warnings[0]->GetSeverity() == DxuiInfoBanner::Severity::Info, L"as an info notice");
         Assert::IsNull   (warnings[0]->GetIconGlyph(), L"with the banner's own drawn info icon, like every other info banner");
-        Assert::IsTrue   (warnings[0]->GetBounds().top >= FindCombos (page, L"Automatic (Joyport right)")[0]->GetBounds().bottom, L"under Player 2's row");
+        Assert::IsTrue   (warnings[0]->GetBounds().top >= FindCombos (*page, L"Automatic (Joyport right)")[0]->GetBounds().bottom, L"under Player 2's row");
 
         Assert::IsTrue (rows.first  > 0, L"its paddle row can be edited");
         Assert::IsTrue (rows.second > 0, L"and its button row cannot");
@@ -833,7 +828,7 @@ public:
     //  The same player beside a Joystick Player 1 keeps its buttons.
     TEST_METHOD (PlayerRows_WithoutTheJoyportKeepTheButtons)
     {
-        ControllersPage            page;
+        auto                       page = std::make_unique<ControllersPage>();
         ControllersPageState       state;
         PlayerEntries              entries;
         std::pair<size_t, size_t>  rows;
@@ -841,8 +836,8 @@ public:
 
 
         entries[1].mode = PlayerMode::Paddle;
-        LayOutPage (page, state, entries, MakeTwoPlaying(), 1);
-        rows = CountBindingRows (page);
+        LayOutPage (*page, state, entries, MakeTwoPlaying(), 1);
+        rows = CountBindingRows (*page);
 
         Assert::IsTrue   (rows.first > 0);
         Assert::AreEqual (size_t (0), rows.second, L"every row it shows can be edited");
@@ -856,7 +851,7 @@ public:
     {
         constexpr int                          kLineHeightPx = 18;
         constexpr int                          kPadYPx       = 4;
-        ControllersPage                        page;
+        auto                                   page          = std::make_unique<ControllersPage>();
         ControllersPageState                   state;
         MockDxuiTextRenderer                   text;
         std::vector<const DxuiInfoBanner *>    warnings;
@@ -866,25 +861,25 @@ public:
 
 
         text.SetCannedMetrics (kpszCutWarning, SIZE { 500, kLineHeightPx });
-        page.SetTextRenderer  (&text);
+        page->SetTextRenderer  (&text);
 
-        heightPx = LayOutPage (page, state, MakeBesideTheJoyport (PlayerMode::Paddle), MakeTwoPlaying(), 1);
-        warnings = FindWarnings (page);
+        heightPx = LayOutPage (*page, state, MakeBesideTheJoyport (PlayerMode::Paddle), MakeTwoPlaying(), 1);
+        warnings = FindWarnings (*page);
 
         Assert::AreEqual (size_t (1), warnings.size());
 
         bounds = warnings[0]->GetBounds();
 
         Assert::AreEqual (kLineHeightPx + 2 * kPadYPx, (int) (bounds.bottom - bounds.top), L"one line and the compact padding");
-        Assert::AreEqual (GetLowestVisibleBottom (page) + kPagePadPx - kTopPx, heightPx, L"the content height follows it");
+        Assert::AreEqual (GetLowestVisibleBottom (*page) + kPagePadPx - kTopPx, heightPx, L"the content height follows it");
     }
 
     static void AssertHeightReachesLastRow (const PlayerEntries & entries, size_t edited, const wchar_t * mode)
     {
-        ControllersPage       page;
+        auto                  page     = std::make_unique<ControllersPage>();
         ControllersPageState  state;
-        int                   heightPx = LayOutPage (page, state, entries, MakeTwoPlaying(), edited);
-        int                   lowest   = GetLowestVisibleBottom (page);
+        int                   heightPx = LayOutPage (*page, state, entries, MakeTwoPlaying(), edited);
+        int                   lowest   = GetLowestVisibleBottom (*page);
 
 
 
@@ -903,9 +898,9 @@ public:
 
     TEST_METHOD (ContentHeight_RunsPastTheRectTheSheetGivesAtItsDesignSize)
     {
-        ControllersPage       page;
+        auto                  page     = std::make_unique<ControllersPage>();
         ControllersPageState  state;
-        int                   heightPx = LayOutPage (page, state);
+        int                   heightPx = LayOutPage (*page, state);
 
 
 
@@ -918,35 +913,35 @@ public:
     //  steering and fire take more rows than the Default's.
     TEST_METHOD (InAJack_DropsPb1AndPb2)
     {
-        ControllersPage       joystickPage;
-        ControllersPage       jackPage;
+        auto                  joystickPage = std::make_unique<ControllersPage>();
+        auto                  jackPage     = std::make_unique<ControllersPage>();
         ControllersPageState  joystickState;
         ControllersPageState  jackState;
 
 
 
-        LayOutPage (joystickPage, joystickState, PlayerEntries(), PlayerSlots());
-        LayOutPage (jackPage,     jackState,     MakeBesideTheJoyport (PlayerMode::SameAsPlayer1));
+        LayOutPage (*joystickPage, joystickState, PlayerEntries(), PlayerSlots());
+        LayOutPage (*jackPage,     jackState,     MakeBesideTheJoyport (PlayerMode::SameAsPlayer1));
 
-        Assert::IsNotNull (FindLabel (joystickPage, L"PB1:"),  L"a joystick shows PB1");
-        Assert::IsNotNull (FindLabel (joystickPage, L"PB2:"),  L"and PB2");
-        Assert::IsNull    (FindLabel (jackPage,     L"PB1:"),  L"a jack drops PB1");
-        Assert::IsNull    (FindLabel (jackPage,     L"PB2:"),  L"and PB2");
-        Assert::IsNotNull (FindLabel (jackPage,     L"Fire:"), L"and keeps fire");
+        Assert::IsNotNull (FindLabel (*joystickPage, L"PB1:"),  L"a joystick shows PB1");
+        Assert::IsNotNull (FindLabel (*joystickPage, L"PB2:"),  L"and PB2");
+        Assert::IsNull    (FindLabel (*jackPage,     L"PB1:"),  L"a jack drops PB1");
+        Assert::IsNull    (FindLabel (*jackPage,     L"PB2:"),  L"and PB2");
+        Assert::IsNotNull (FindLabel (*jackPage,     L"Fire:"), L"and keeps fire");
     }
 
 
     //  No control on two targets, no warning.
     TEST_METHOD (SharedWarning_IsHiddenWhileNothingIsShared)
     {
-        ControllersPage       page;
+        auto                  page = std::make_unique<ControllersPage>();
         ControllersPageState  state;
 
 
 
-        LayOutPage (page, state, PlayerEntries(), PlayerSlots());
+        LayOutPage (*page, state, PlayerEntries(), PlayerSlots());
 
-        Assert::IsTrue (FindWarnings (page).empty());
+        Assert::IsTrue (FindWarnings (*page).empty());
     }
 
 
@@ -955,7 +950,7 @@ public:
     //  bring the new warning into view.
     TEST_METHOD (SharedWarning_GoesUnderTheEditedTargetGivingTheOthers)
     {
-        ControllersPage                        page;
+        auto                                   page     = std::make_unique<ControllersPage>();
         ControllersPageState                   state;
         std::vector<const DxuiInfoBanner *>    warnings;
         std::optional<RECT>                    revealed;
@@ -963,21 +958,21 @@ public:
 
 
 
-        LayOutPage (page, state, PlayerEntries(), PlayerSlots());
-        page.SetOnRevealRequested ([&revealed] (const RECT & rectPx) { revealed = rectPx; });
+        LayOutPage (*page, state, PlayerEntries(), PlayerSlots());
+        page->SetOnRevealRequested ([&revealed] (const RECT & rectPx) { revealed = rectPx; });
 
         state.AddButtonBinding (PaddleTarget::Pb1, { { ControlKind::Button, 0 } });   // button 0 is already PB0
-        page.Refresh();
+        page->Refresh();
 
-        warnings = FindWarnings (page);
-        heightPx = page.GetContentHeightPx();
+        warnings = FindWarnings (*page);
+        heightPx = page->GetContentHeightPx();
 
         Assert::AreEqual (size_t (1), warnings.size());
         Assert::AreEqual (std::wstring (L"Button 1 is also assigned to PB0."), warnings[0]->GetText());
         Assert::IsTrue   (warnings[0]->GetSeverity() == DxuiInfoBanner::Severity::Warning, L"as a warning");
         Assert::IsTrue   (warnings[0]->GetIconGlyph() == s_kpszMdl2Warning, L"with the outlined warning glyph");
-        Assert::IsTrue   (IsBetweenLabels (*warnings[0], page, L"PB1:", L"PB2:"), L"under PB1's rows");
-        Assert::AreEqual (GetLowestVisibleBottom (page) + kPagePadPx - kTopPx, heightPx, L"the content height follows it");
+        Assert::IsTrue   (IsBetweenLabels (*warnings[0], *page, L"PB1:", L"PB2:"), L"under PB1's rows");
+        Assert::AreEqual (GetLowestVisibleBottom (*page) + kPagePadPx - kTopPx, heightPx, L"the content height follows it");
         Assert::IsTrue   (revealed.has_value(), L"and it is scrolled to");
         Assert::AreEqual (warnings[0]->GetBounds().top,    revealed->top);
         Assert::AreEqual (warnings[0]->GetBounds().bottom, revealed->bottom);
@@ -987,21 +982,21 @@ public:
     //  Added to the earlier target, the warning goes under that one.
     TEST_METHOD (SharedWarning_GoesUnderAnEarlierTargetWhenThatWasEdited)
     {
-        ControllersPage                        page;
+        auto                                   page = std::make_unique<ControllersPage>();
         ControllersPageState                   state;
         std::vector<const DxuiInfoBanner *>    warnings;
 
 
 
-        LayOutPage (page, state, PlayerEntries(), PlayerSlots());
+        LayOutPage (*page, state, PlayerEntries(), PlayerSlots());
         state.AddButtonBinding (PaddleTarget::Pb0, { { ControlKind::Button, 1 } });   // button 1 is already PB1
-        page.Refresh();
+        page->Refresh();
 
-        warnings = FindWarnings (page);
+        warnings = FindWarnings (*page);
 
         Assert::AreEqual (size_t (1), warnings.size());
         Assert::AreEqual (std::wstring (L"Button 2 is also assigned to PB1."), warnings[0]->GetText());
-        Assert::IsTrue   (IsBetweenLabels (*warnings[0], page, L"PB0:", L"PB1:"), L"under PB0's rows");
+        Assert::IsTrue   (IsBetweenLabels (*warnings[0], *page, L"PB0:", L"PB1:"), L"under PB0's rows");
     }
 
 
@@ -1010,23 +1005,23 @@ public:
     //  earlier ones.
     TEST_METHOD (SharedWarning_OnASwitchGoesUnderTheLastTarget)
     {
-        ControllersPage                        page;
+        auto                                   page = std::make_unique<ControllersPage>();
         ControllersPageState                   state;
         std::vector<const DxuiInfoBanner *>    warnings;
 
 
 
-        LayOutPage (page, state, PlayerEntries(), PlayerSlots());
+        LayOutPage (*page, state, PlayerEntries(), PlayerSlots());
         state.AddButtonBinding (PaddleTarget::Pb0, { { ControlKind::Button, 1 } });
         state.SelectController (1);
         state.SelectController (0);
-        page.Refresh();
+        page->Refresh();
 
-        warnings = FindWarnings (page);
+        warnings = FindWarnings (*page);
 
         Assert::AreEqual (size_t (1), warnings.size());
         Assert::AreEqual (std::wstring (L"Button 2 is also assigned to PB0."), warnings[0]->GetText());
-        Assert::IsTrue   (IsBetweenLabels (*warnings[0], page, L"PB1:", L"PB2:"), L"under PB1's rows");
+        Assert::IsTrue   (IsBetweenLabels (*warnings[0], *page, L"PB1:", L"PB2:"), L"under PB1's rows");
     }
 
 
@@ -1035,19 +1030,19 @@ public:
     //  was last added to.
     TEST_METHOD (SharedWarning_GivesEachSharedControlASentence)
     {
-        ControllersPage                        page;
+        auto                                   page = std::make_unique<ControllersPage>();
         ControllersPageState                   state;
         std::vector<const DxuiInfoBanner *>    warnings;
 
 
 
-        LayOutPage (page, state, PlayerEntries(), PlayerSlots());
+        LayOutPage (*page, state, PlayerEntries(), PlayerSlots());
         state.AddButtonBinding (PaddleTarget::Pb1, { { ControlKind::Button, 0 } });
         state.AddButtonBinding (PaddleTarget::Pb2, { { ControlKind::Button, 0 } });
         state.AddButtonBinding (PaddleTarget::Pb2, { { ControlKind::Button, 1 } });   // button 1 is already PB1
-        page.Refresh();
+        page->Refresh();
 
-        warnings = FindWarnings (page);
+        warnings = FindWarnings (*page);
 
         Assert::AreEqual (size_t (1), warnings.size(), L"one banner");
         Assert::AreEqual (std::wstring (L"Button 1 is also assigned to PB0 and PB1.\nButton 2 is also assigned to PB1."), warnings[0]->GetText());
@@ -1058,7 +1053,7 @@ public:
     //  PDL1's rows and options, above the buttons.
     TEST_METHOD (SharedWarning_GoesUnderTheEditedAxis)
     {
-        ControllersPage                        page;
+        auto                                   page     = std::make_unique<ControllersPage>();
         ControllersPageState                   state;
         std::vector<const DxuiInfoBanner *>    warnings;
         AxisBinding                            binding;
@@ -1066,40 +1061,40 @@ public:
 
 
 
-        LayOutPage (page, state, PlayerEntries(), PlayerSlots());
+        LayOutPage (*page, state, PlayerEntries(), PlayerSlots());
         binding.analog = state.GetMapping().pdl0[0].analog;
         state.AddAxisBinding (PaddleTarget::Pdl1, binding);
-        page.Refresh();
+        page->Refresh();
 
-        warnings = FindWarnings (page);
+        warnings = FindWarnings (*page);
 
         Assert::AreEqual (size_t (1), warnings.size());
         Assert::IsTrue   (warnings[0]->GetText().ends_with (suffix), warnings[0]->GetText().c_str());
-        Assert::IsTrue   (IsBetweenLabels (*warnings[0], page, L"PDL1 (Y):", L"Buttons"), L"under PDL1's rows");
+        Assert::IsTrue   (IsBetweenLabels (*warnings[0], *page, L"PDL1 (Y):", L"Buttons"), L"under PDL1's rows");
     }
 
     //  Controls shared from different targets get a warning under each.
     TEST_METHOD (SharedWarning_HasABannerForEachTargetWithWarnings)
     {
-        ControllersPage                        page;
+        auto                                   page = std::make_unique<ControllersPage>();
         ControllersPageState                   state;
         std::vector<const DxuiInfoBanner *>    warnings;
 
 
 
-        LayOutPage (page, state, PlayerEntries(), PlayerSlots());
+        LayOutPage (*page, state, PlayerEntries(), PlayerSlots());
         state.AddButtonBinding (PaddleTarget::Pb1, { { ControlKind::Button, 0 } });
         state.AddButtonBinding (PaddleTarget::Pb2, { { ControlKind::Button, 2 } });
         state.AddButtonBinding (PaddleTarget::Pb0, { { ControlKind::Button, 2 } });
-        page.Refresh();
+        page->Refresh();
 
-        warnings = FindWarnings (page);
+        warnings = FindWarnings (*page);
 
         Assert::AreEqual (size_t (2), warnings.size(), L"two banners");
         Assert::AreEqual (std::wstring (L"Button 3 is also assigned to PB2."), warnings[0]->GetText());
-        Assert::IsTrue   (IsBetweenLabels (*warnings[0], page, L"PB0:", L"PB1:"), L"the first under PB0");
+        Assert::IsTrue   (IsBetweenLabels (*warnings[0], *page, L"PB0:", L"PB1:"), L"the first under PB0");
         Assert::AreEqual (std::wstring (L"Button 1 is also assigned to PB0."), warnings[1]->GetText());
-        Assert::IsTrue   (IsBetweenLabels (*warnings[1], page, L"PB1:", L"PB2:"), L"the second under PB1");
+        Assert::IsTrue   (IsBetweenLabels (*warnings[1], *page, L"PB1:", L"PB2:"), L"the second under PB1");
     }
 
 
@@ -1111,8 +1106,8 @@ public:
     {
         constexpr size_t                        kRows      = 8;
         constexpr int                           kTableHPx  = 4 * (28 + 6) - 6 + 6;   // four rows and gaps, half a gap above and below
-        ControllersPage                         page;
-        ControllersPage                         fourPage;
+        auto                                    page       = std::make_unique<ControllersPage>();
+        auto                                    fourPage   = std::make_unique<ControllersPage>();
         ControllersPageState                    state;
         ControllersPageState                    fourState;
         std::vector<const DxuiScrollPanel *>    tables;
@@ -1120,11 +1115,11 @@ public:
 
 
 
-        LayOutWithPb0Bindings (page,     state,     kRows);
-        LayOutWithPb0Bindings (fourPage, fourState, ControllersPage::kTableRows);
+        LayOutWithPb0Bindings (*page,     state,     kRows);
+        LayOutWithPb0Bindings (*fourPage, fourState, ControllersPage::kTableRows);
 
-        tables = FindTables (page);
-        adds   = FindAddButtons (page);
+        tables = FindTables (*page);
+        adds   = FindAddButtons (*page);
 
         Assert::AreEqual ((size_t) 5, tables.size(), L"a table per target");
         Assert::AreEqual ((size_t) 5, adds.size());
@@ -1134,14 +1129,14 @@ public:
         Assert::IsFalse  (tables[3]->IsScrollable(), L"a target with one row does not");
         Assert::IsTrue   (adds[2]->IsEnabled(), L"+ is still offered");
         Assert::AreEqual (FindCombos (*tables[2], kpszPressToAssign)[0]->GetBounds().top, adds[2]->GetBounds().top, L"beside the first row");
-        Assert::AreEqual (fourPage.GetContentHeightPx(), page.GetContentHeightPx(), L"the page counts the table's four rows");
+        Assert::AreEqual (fourPage->GetContentHeightPx(), page->GetContentHeightPx(), L"the page counts the table's four rows");
     }
 
 
     //  "+" past four waits on a new row, which is scrolled into view.
     TEST_METHOD (AddRow_PastFourIsScrolledTo)
     {
-        ControllersPage                         page;
+        auto                                    page   = std::make_unique<ControllersPage>();
         ControllersPageState                    state;
         std::vector<const DxuiScrollPanel *>    tables;
         std::vector<const DxuiComboBox *>       rows;
@@ -1152,25 +1147,25 @@ public:
 
 
 
-        LayOutWithPb0Bindings (page, state, 8);
+        LayOutWithPb0Bindings (*page, state, 8);
 
-        add    = FindAddButtons (page)[2]->GetBounds();
+        add    = FindAddButtons (*page)[2]->GetBounds();
         center = { (add.left + add.right) / 2, (add.top + add.bottom) / 2 };
 
         ev.positionDip = center;
         ev.button      = DxuiMouseButton::Left;
         ev.kind        = DxuiMouseEventKind::Move;
-        page.OnMouse (ev);
+        page->OnMouse (ev);
         ev.kind        = DxuiMouseEventKind::Down;
-        page.OnMouse (ev);
+        page->OnMouse (ev);
         ev.kind        = DxuiMouseEventKind::Up;
-        page.OnMouse (ev);
+        page->OnMouse (ev);
 
-        tables  = FindTables (page);
+        tables  = FindTables (*page);
         rows    = FindCombos (*tables[2], kpszPressToAssign);
         waiting = FindCombos (*tables[2], L"Press a control...");
 
-        Assert::IsTrue   (page.IsCapturing(), L"+ waits on a control");
+        Assert::IsTrue   (page->IsCapturing(), L"+ waits on a control");
         Assert::AreEqual ((size_t) 8, rows.size());
         Assert::AreEqual ((size_t) 1, waiting.size(), L"on a ninth row");
         Assert::IsTrue   (waiting[0]->GetBounds().top > rows[7]->GetBounds().top, L"after the other eight");
@@ -1182,7 +1177,7 @@ public:
     //  is what the Settings sheet sizes its largest window to.
     TEST_METHOD (ContentWidth_ReachesTheRightmostControl)
     {
-        ControllersPage        page;
+        auto                   page  = std::make_unique<ControllersPage>();
         ControllersPageState   state;
         const IDxuiControl   * child = nullptr;
         int                    right = 0;
@@ -1190,11 +1185,11 @@ public:
 
 
 
-        LayOutPage (page, state);
+        LayOutPage (*page, state);
 
-        for (i = 0; i < page.GetChildCount(); ++i)
+        for (i = 0; i < page->GetChildCount(); ++i)
         {
-            child = page.GetChild (i);
+            child = page->GetChild (i);
 
             if (child != nullptr && child->IsVisible())
             {
@@ -1203,7 +1198,7 @@ public:
         }
 
         Assert::IsTrue   (right > kLeftPx, L"the page shows controls");
-        Assert::AreEqual (right + kPagePadPx - kLeftPx, page.GetContentWidthPx());
+        Assert::AreEqual (right + kPagePadPx - kLeftPx, page->GetContentWidthPx());
     }
 
     //  Whether a banner sits below one row label and above the next.
@@ -1343,7 +1338,7 @@ public:
 
         for (const ModeCase & mode : MakeModeCases())
         {
-            ControllersPage                         page;
+            auto                                    page  = std::make_unique<ControllersPage>();
             ControllersPageState                    state;
             std::vector<const DxuiScrollPanel *>    tables;
             std::vector<const DxuiComboBox *>       rows;
@@ -1352,9 +1347,9 @@ public:
 
 
 
-            LayOutPage (page, state, mode.entries, mode.slots, mode.edited);
+            LayOutPage (*page, state, mode.entries, mode.slots, mode.edited);
 
-            tables = FindTables (page);
+            tables = FindTables (*page);
             Assert::IsFalse (tables.empty(), mode.pszName);
 
             for (const DxuiScrollPanel * table : tables)
@@ -1362,7 +1357,7 @@ public:
                 rows = FindCombos (*table, kpszPressToAssign);
                 Assert::IsFalse (rows.empty(), mode.pszName);
 
-                label = FindLabelBeside (page, rows[0]->GetBounds());
+                label = FindLabelBeside (*page, rows[0]->GetBounds());
 
                 Assert::IsNotNull (label, mode.pszName);
                 Assert::AreEqual  (motor->GetBounds().left, label->GetBounds().left,   (name + L": " + label->GetText() + L" takes the Disk page's child indent").c_str());
@@ -1405,7 +1400,7 @@ public:
     {
         for (const ModeCase & mode : MakeModeCases())
         {
-            ControllersPage          page;
+            auto                     page       = std::make_unique<ControllersPage>();
             ControllersPageState     state;
             const DxuiComboBox     * profile    = nullptr;
             const DxuiComboBox     * controller = nullptr;
@@ -1413,17 +1408,17 @@ public:
 
 
 
-            LayOutPage (page, state, mode.entries, mode.slots, mode.edited);
+            LayOutPage (*page, state, mode.entries, mode.slots, mode.edited);
 
-            profile    = FindShownBeside<DxuiComboBox> (page, L"Profile:");
-            controller = FindShownBeside<DxuiComboBox> (page, L"Controller:");
+            profile    = FindShownBeside<DxuiComboBox> (*page, L"Profile:");
+            controller = FindShownBeside<DxuiComboBox> (*page, L"Controller:");
 
             Assert::IsNotNull (profile,    mode.pszName);
             Assert::IsNotNull (controller, mode.pszName);
             Assert::AreEqual  (profile->GetBounds().left, controller->GetBounds().left, (name + L": Controller and Profile share an edge").c_str());
-            Assert::IsFalse   (FindCombos (page, kpszPressToAssign).empty(), mode.pszName);
+            Assert::IsFalse   (FindCombos (*page, kpszPressToAssign).empty(), mode.pszName);
 
-            for (const DxuiComboBox * row : FindCombos (page, kpszPressToAssign))
+            for (const DxuiComboBox * row : FindCombos (*page, kpszPressToAssign))
             {
                 Assert::AreEqual (profile->GetBounds().left, row->GetBounds().left, (name + L": a mapping drop-down starts at the Profile drop-down's edge").c_str());
             }
@@ -1438,7 +1433,7 @@ public:
     {
         for (const ModeCase & mode : MakeModeCases())
         {
-            ControllersPage                       page;
+            auto                                  page         = std::make_unique<ControllersPage>();
             ControllersPageState                  state;
             const DxuiButton                    * deleteButton = nullptr;
             std::vector<const IDxuiControl *>     pictures;
@@ -1446,22 +1441,22 @@ public:
 
 
 
-            LayOutPage (page, state, mode.entries, mode.slots, mode.edited);
+            LayOutPage (*page, state, mode.entries, mode.slots, mode.edited);
 
-            deleteButton = FindButton (page, L"Delete...");
+            deleteButton = FindButton (*page, L"Delete...");
             Assert::IsNotNull (deleteButton, mode.pszName);
 
-            for (const StickPositionView * stick : FindAllShown<StickPositionView> (page))
+            for (const StickPositionView * stick : FindAllShown<StickPositionView> (*page))
             {
                 pictures.push_back (stick);
             }
 
-            for (const JoyportSwitchView * switches : FindAllShown<JoyportSwitchView> (page))
+            for (const JoyportSwitchView * switches : FindAllShown<JoyportSwitchView> (*page))
             {
                 pictures.push_back (switches);
             }
 
-            for (const PaddleBarView * bar : FindAllShown<PaddleBarView> (page))
+            for (const PaddleBarView * bar : FindAllShown<PaddleBarView> (*page))
             {
                 pictures.push_back (bar);
             }
@@ -1473,7 +1468,7 @@ public:
                 Assert::AreEqual (deleteButton->GetBounds().right, picture->GetBounds().right, (name + L": a live view ends at Delete's right edge").c_str());
             }
 
-            for (const DxuiComboBox * modeCombo : FindCombos (page, L"Joystick"))
+            for (const DxuiComboBox * modeCombo : FindCombos (*page, L"Joystick"))
             {
                 Assert::AreEqual (deleteButton->GetBounds().right, modeCombo->GetBounds().right, (name + L": as a player's mode drop-down does").c_str());
             }
@@ -1487,7 +1482,7 @@ public:
     {
         for (const ModeCase & mode : MakeModeCases())
         {
-            ControllersPage                       page;
+            auto                                  page  = std::make_unique<ControllersPage>();
             ControllersPageState                  state;
             std::vector<const PaddleBarView *>    bars;
             const DxuiLabel                     * label = nullptr;
@@ -1495,20 +1490,20 @@ public:
 
 
 
-            LayOutPage (page, state, mode.entries, mode.slots, mode.edited);
+            LayOutPage (*page, state, mode.entries, mode.slots, mode.edited);
 
-            bars = FindAllShown<PaddleBarView> (page);
+            bars = FindAllShown<PaddleBarView> (*page);
 
             for (const PaddleBarView * bar : bars)
             {
-                label = FindLabel (page, bar->GetBar().name + L":");
+                label = FindLabel (*page, bar->GetBar().name + L":");
 
                 Assert::IsNotNull (label, (name + L": " + bar->GetBar().name + L" has its row").c_str());
                 Assert::AreEqual  (label->GetBounds().top,    bar->GetBounds().top,    (name + L": level with its label").c_str());
                 Assert::AreEqual  (label->GetBounds().bottom, bar->GetBounds().bottom, (name + L": and no taller than its row").c_str());
             }
 
-            for (const DxuiLabel * shown : FindAllShown<DxuiLabel> (page))
+            for (const DxuiLabel * shown : FindAllShown<DxuiLabel> (*page))
             {
                 Assert::IsTrue (bars.empty() || shown->GetText().find (L"(X)") == std::wstring::npos, (name + L": no (X) on a paddle's row").c_str());
                 Assert::IsTrue (bars.empty() || shown->GetText().find (L"(Y)") == std::wstring::npos, (name + L": no (Y) on a paddle's row").c_str());
@@ -1522,28 +1517,28 @@ public:
     //  axis plays at paddle speed: choosing Position hides them.
     TEST_METHOD (PaddleSpeed_IsLabeledAndShownOnlyAtPaddleSpeed)
     {
-        ControllersPage          page;
+        auto                     page   = std::make_unique<ControllersPage>();
         ControllersPageState     state;
         const DxuiLabel        * label  = nullptr;
         const DxuiSlider       * slider = nullptr;
 
 
 
-        LayOutPage (page, state, MakeOnePaddle(), MakePaddleSlots(), 0, kRightPx, ControllerFormFactor::Joystick);
+        LayOutPage (*page, state, MakeOnePaddle(), MakePaddleSlots(), 0, kRightPx, ControllerFormFactor::Joystick);
 
-        label  = FindLabel (page, L"Paddle speed:");
-        slider = FindShownBeside<DxuiSlider> (page, L"Paddle speed:");
+        label  = FindLabel (*page, L"Paddle speed:");
+        slider = FindShownBeside<DxuiSlider> (*page, L"Paddle speed:");
 
         Assert::IsNotNull (label,  L"a Paddle profile at paddle speed labels its slider");
         Assert::IsNotNull (slider, L"on the slider's row");
         Assert::IsTrue    (label->GetBounds().right <= slider->GetBounds().left + DxuiSlider::kTrackInsetDip, L"ending before its track");
-        Assert::AreEqual  ((size_t) 2, CountShownSliders (page), L"the speed slider and the dead zone's");
+        Assert::AreEqual  ((size_t) 2, CountShownSliders (*page), L"the speed slider and the dead zone's");
 
         Assert::IsTrue (state.SetResponse (PaddleTarget::Pdl0, 0, AxisResponse::Absolute, AxisBinding::kDefaultMaxSpeed), L"Position can be chosen on a knob");
-        page.Relayout();
+        page->Relayout();
 
-        Assert::IsNull   (FindLabel (page, L"Paddle speed:"), L"at Position the label goes");
-        Assert::AreEqual ((size_t) 1, CountShownSliders (page), L"and so does the slider");
+        Assert::IsNull   (FindLabel (*page, L"Paddle speed:"), L"at Position the label goes");
+        Assert::AreEqual ((size_t) 1, CountShownSliders (*page), L"and so does the slider");
     }
 
 
@@ -1551,19 +1546,19 @@ public:
     //  where a Joystick profile's reads "PDL0 (X):".
     TEST_METHOD (PaddleProfile_TargetLabelGivesNoAxisLetter)
     {
-        ControllersPage       paddle;
-        ControllersPage       joystick;
+        auto                  paddle   = std::make_unique<ControllersPage>();
+        auto                  joystick = std::make_unique<ControllersPage>();
         ControllersPageState  paddleState;
         ControllersPageState  joystickState;
 
 
 
-        LayOutPage (paddle,   paddleState,   MakeOnePaddle(), MakePaddleSlots(), 0, kRightPx, ControllerFormFactor::Joystick);
-        LayOutPage (joystick, joystickState, PlayerEntries(), PlayerSlots(),     0, kRightPx, ControllerFormFactor::Joystick);
+        LayOutPage (*paddle,   paddleState,   MakeOnePaddle(), MakePaddleSlots(), 0, kRightPx, ControllerFormFactor::Joystick);
+        LayOutPage (*joystick, joystickState, PlayerEntries(), PlayerSlots(),     0, kRightPx, ControllerFormFactor::Joystick);
 
-        Assert::IsNotNull (FindLabel (paddle,   L"PDL0:"),     L"the paddle's row");
-        Assert::IsNull    (FindLabel (paddle,   L"PDL0 (X):"), L"with no axis letter");
-        Assert::IsNotNull (FindLabel (joystick, L"PDL0 (X):"), L"a stick's row keeps its letter");
+        Assert::IsNotNull (FindLabel (*paddle,   L"PDL0:"),     L"the paddle's row");
+        Assert::IsNull    (FindLabel (*paddle,   L"PDL0 (X):"), L"with no axis letter");
+        Assert::IsNotNull (FindLabel (*joystick, L"PDL0 (X):"), L"a stick's row keeps its letter");
     }
 
 
@@ -1579,7 +1574,7 @@ public:
 
         for (const ModeCase & mode : MakeModeCases())
         {
-            ControllersPage                         page;
+            auto                                    page        = std::make_unique<ControllersPage>();
             ControllersPageState                    state;
             std::vector<const DxuiScrollPanel *>    tables;
             const DxuiLabel                       * deadZone    = nullptr;
@@ -1591,11 +1586,11 @@ public:
 
 
 
-            LayOutPage (page, state, mode.entries, mode.slots, mode.edited);
+            LayOutPage (*page, state, mode.entries, mode.slots, mode.edited);
 
-            tables      = FindTables (page);
-            deadZone    = FindLabel (page, L"Dead zone:");
-            calibration = FindLabel (page, L"Calibration:");
+            tables      = FindTables (*page);
+            deadZone    = FindLabel (*page, L"Dead zone:");
+            calibration = FindLabel (*page, L"Calibration:");
 
             Assert::IsFalse   (tables.empty(),  mode.pszName);
             Assert::IsNotNull (deadZone,        mode.pszName);
@@ -1603,9 +1598,9 @@ public:
 
             lastTable = tables.back()->GetBounds();
 
-            for (i = 0; i < page.GetChildCount() && slider == nullptr; ++i)
+            for (i = 0; i < page->GetChildCount() && slider == nullptr; ++i)
             {
-                child  = page.GetChild (i);
+                child  = page->GetChild (i);
                 slider = dynamic_cast<const DxuiSlider *> (child);
                 slider = (slider != nullptr && slider->GetBounds().top == deadZone->GetBounds().top) ? slider : nullptr;
             }
@@ -1681,7 +1676,7 @@ public:
 
         for (const ModeCase & mode : MakeModeCases())
         {
-            ControllersPage                         page;
+            auto                                    page    = std::make_unique<ControllersPage>();
             ControllersPageState                    state;
             std::vector<const DxuiScrollPanel *>    tables;
             const IDxuiControl                    * picture = nullptr;
@@ -1691,11 +1686,11 @@ public:
 
 
 
-            LayOutPage (page, state, mode.entries, mode.slots, mode.edited);
+            LayOutPage (*page, state, mode.entries, mode.slots, mode.edited);
 
-            tables  = FindTables (page);
-            picture = FindPicture (page);
-            buttons = FindLabel (page, L"Buttons");
+            tables  = FindTables (*page);
+            picture = FindPicture (*page);
+            buttons = FindLabel (*page, L"Buttons");
 
             Assert::IsFalse   (tables.empty(), mode.pszName);
             Assert::IsNotNull (picture,        mode.pszName);
@@ -1704,19 +1699,19 @@ public:
 
             for (const DxuiScrollPanel * table : tables)
             {
-                label = FindLabelBeside (page, FindCombos (*table, kpszPressToAssign)[0]->GetBounds());
+                label = FindLabelBeside (*page, FindCombos (*table, kpszPressToAssign)[0]->GetBounds());
 
                 Assert::IsNotNull (label, mode.pszName);
                 Assert::AreEqual  (kMarginPx + kIndentPx, (int) label->GetBounds().left, (name + L": " + label->GetText() + L" is indented").c_str());
                 Assert::IsTrue    (table->GetBounds().right < picture->GetBounds().left, (name + L": the rows are left of the picture").c_str());
             }
 
-            for (const DxuiButton * add : FindAddButtons (page))
+            for (const DxuiButton * add : FindAddButtons (*page))
             {
                 Assert::IsTrue (add->GetBounds().right < picture->GetBounds().left, (name + L": + is left of the picture").c_str());
             }
 
-            for (const ButtonLightView * light : FindAllShown<ButtonLightView> (page))
+            for (const ButtonLightView * light : FindAllShown<ButtonLightView> (*page))
             {
                 Assert::AreEqual (picture->GetBounds().left, light->GetBounds().left, (name + L": a light is at the picture's left edge").c_str());
                 Assert::IsTrue   (light->GetBounds().right - light->GetBounds().left >= kMinLightPx, (name + L": and large enough to read").c_str());
@@ -1729,23 +1724,23 @@ public:
     //  and sits within that row.
     TEST_METHOD (ButtonLights_AreNoTallerThanTheRowBesideThem)
     {
-        ControllersPage                       page;
+        auto                                  page   = std::make_unique<ControllersPage>();
         ControllersPageState                  state;
         std::vector<const ButtonLightView *>  lights;
         const DxuiComboBox                  * beside = nullptr;
 
 
 
-        LayOutPage (page, state, PlayerEntries(), PlayerSlots());
+        LayOutPage (*page, state, PlayerEntries(), PlayerSlots());
 
-        lights = FindAllShown<ButtonLightView> (page);
+        lights = FindAllShown<ButtonLightView> (*page);
         Assert::AreEqual ((size_t) ControllersPage::kButtonCount, lights.size(), L"a light per button");
 
         for (const ButtonLightView * light : lights)
         {
             beside = nullptr;
 
-            for (const DxuiComboBox * row : FindCombos (page, kpszPressToAssign))
+            for (const DxuiComboBox * row : FindCombos (*page, kpszPressToAssign))
             {
                 if (row->GetBounds().top <= light->GetBounds().top && row->GetBounds().bottom >= light->GetBounds().bottom)
                 {
@@ -1770,7 +1765,7 @@ public:
 
         for (const ModeCase & mode : MakeModeCases())
         {
-            ControllersPage         page;
+            auto                    page      = std::make_unique<ControllersPage>();
             ControllersPageState    state;
             std::wstring            name      = mode.pszName;
             const DxuiComboBox    * profile   = nullptr;
@@ -1778,34 +1773,34 @@ public:
 
 
 
-            LayOutPage (page, state, mode.entries, mode.slots, mode.edited);
+            LayOutPage (*page, state, mode.entries, mode.slots, mode.edited);
 
-            profile = FindShownBeside<DxuiComboBox> (page, L"Profile:");
+            profile = FindShownBeside<DxuiComboBox> (*page, L"Profile:");
             Assert::IsNotNull (profile, mode.pszName);
             column = profile->GetBounds().left;
 
-            Assert::IsFalse (FindCombos (page, kpszPressToAssign).empty(), mode.pszName);
+            Assert::IsFalse (FindCombos (*page, kpszPressToAssign).empty(), mode.pszName);
 
-            for (const DxuiComboBox * row : FindCombos (page, kpszPressToAssign))
+            for (const DxuiComboBox * row : FindCombos (*page, kpszPressToAssign))
             {
                 Assert::AreEqual (column, (int) row->GetBounds().left, (name + L": a mapping drop-down").c_str());
             }
 
-            for (const DxuiCheckbox * invert : FindAllShown<DxuiCheckbox> (page))
+            for (const DxuiCheckbox * invert : FindAllShown<DxuiCheckbox> (*page))
             {
                 Assert::AreEqual (column, (int) invert->GetBounds().left, (name + L": Invert's box").c_str());
             }
 
-            for (const DxuiSlider * slider : FindAllShown<DxuiSlider> (page))
+            for (const DxuiSlider * slider : FindAllShown<DxuiSlider> (*page))
             {
                 Assert::AreEqual (column, (int) slider->GetBounds().left + DxuiSlider::kTrackInsetDip, (name + L": a slider's track").c_str());
-                Assert::IsTrue   (FindShown<StickPositionView> (page) == nullptr
-                                  || slider->GetBounds().right < FindShown<StickPositionView> (page)->GetBounds().left
-                                  || slider->GetBounds().top  >= FindShown<StickPositionView> (page)->GetBounds().bottom,
+                Assert::IsTrue   (FindShown<StickPositionView> (*page) == nullptr
+                                  || slider->GetBounds().right < FindShown<StickPositionView> (*page)->GetBounds().left
+                                  || slider->GetBounds().top  >= FindShown<StickPositionView> (*page)->GetBounds().bottom,
                                   (name + L": clear of the picture").c_str());
             }
 
-            speeds += FindAllShown<DxuiSlider> (page).size() - 1;
+            speeds += FindAllShown<DxuiSlider> (*page).size() - 1;
         }
 
         Assert::IsTrue (speeds > 0, L"a paddle mode showed its speed slider");
@@ -1831,7 +1826,7 @@ public:
 
         for (const ModeCase & mode : MakeModeCases())
         {
-            ControllersPage              page;
+            auto                         page   = std::make_unique<ControllersPage>();
             ControllersPageState         state;
             MockDxuiTextRenderer         text;
             std::vector<RECT>            shown;
@@ -1844,13 +1839,13 @@ public:
 
 
 
-            page.SetTextRenderer   (&text);
-            page.SetDesignWidthPx  (kMinPageWidth);
-            LayOutPage (page, state, mode.entries, mode.slots, mode.edited, kRightEdgePx, ControllerFormFactor::Joystick);
+            page->SetTextRenderer   (&text);
+            page->SetDesignWidthPx  (kMinPageWidth);
+            LayOutPage (*page, state, mode.entries, mode.slots, mode.edited, kRightEdgePx, ControllerFormFactor::Joystick);
 
-            for (i = 0; i < page.GetChildCount(); ++i)
+            for (i = 0; i < page->GetChildCount(); ++i)
             {
-                child = page.GetChild (i);
+                child = page->GetChild (i);
 
                 if (child != nullptr && child->IsVisible())
                 {

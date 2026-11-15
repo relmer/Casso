@@ -5,12 +5,6 @@
 #include "Core/MemoryBus.h"
 #include "ICpu.h"
 
-// Each Harness embeds a MemoryBus (64K RAM array) + a 65C02; several are
-// stack-allocated per TEST_METHOD (one per scoped sub-case), which sums past
-// the C6262 /analyze stack-frame budget. Matches the per-file suppression the
-// sibling device/CPU test files already use (DeviceTests, Disk2Tests, ...).
-#pragma warning (disable: 6262)
-
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
 
@@ -267,43 +261,43 @@ namespace Cpu65C02TestNs
             for (Byte opcode : kIndexedShifts)
             {
                 // $0380 + $10 = $0390, same page.
-                Harness h;
+                auto h = std::make_unique<Harness>();
 
-                h.SetRegs (0, 0x10, 0, 0);
-                h.Load ({ opcode, 0x80, 0x03 });
-                h.Step();
+                h->SetRegs (0, 0x10, 0, 0);
+                h->Load ({ opcode, 0x80, 0x03 });
+                h->Step();
 
-                Assert::AreEqual<Byte> (6, h.Cycles());
+                Assert::AreEqual<Byte> (6, h->Cycles());
             }
 
             for (Byte opcode : kIndexedShifts)
             {
                 // $03F8 + $10 = $0408, over the page.
-                Harness h;
+                auto h = std::make_unique<Harness>();
 
-                h.SetRegs (0, 0x10, 0, 0);
-                h.Load ({ opcode, 0xF8, 0x03 });
-                h.Step();
+                h->SetRegs (0, 0x10, 0, 0);
+                h->Load ({ opcode, 0xF8, 0x03 });
+                h->Step();
 
-                Assert::AreEqual<Byte> (7, h.Cycles());
+                Assert::AreEqual<Byte> (7, h->Cycles());
             }
 
             for (Byte opcode : kIndexedIncDec)
             {
                 // Seven either way, on both cores.
-                Harness  same;
-                Harness  crossing;
+                auto  same     = std::make_unique<Harness>();
+                auto  crossing = std::make_unique<Harness>();
 
-                same.SetRegs (0, 0x10, 0, 0);
-                same.Load ({ opcode, 0x80, 0x03 });
-                same.Step();
+                same->SetRegs (0, 0x10, 0, 0);
+                same->Load ({ opcode, 0x80, 0x03 });
+                same->Step();
 
-                crossing.SetRegs (0, 0x10, 0, 0);
-                crossing.Load ({ opcode, 0xF8, 0x03 });
-                crossing.Step();
+                crossing->SetRegs (0, 0x10, 0, 0);
+                crossing->Load ({ opcode, 0xF8, 0x03 });
+                crossing->Step();
 
-                Assert::AreEqual<Byte> (7, same.Cycles());
-                Assert::AreEqual<Byte> (7, crossing.Cycles());
+                Assert::AreEqual<Byte> (7, same->Cycles());
+                Assert::AreEqual<Byte> (7, crossing->Cycles());
             }
         }
 
@@ -385,49 +379,49 @@ namespace Cpu65C02TestNs
 
             // RMB0 ($07 zp): clear bit 0 of the zp byte (RMW). 2 bytes, 5 cycles.
             {
-                Harness h;
-                h.Poke (0x0030, 0xFF);
-                h.Load ({ 0x07, 0x30 });
-                h.Step();
-                Assert::AreEqual<Word> (0x0202, h.PC());
-                Assert::AreEqual<Byte> (5,      h.Cycles());
-                Assert::AreEqual<Byte> (0xFE,   h.Peek (0x0030));
+                auto h = std::make_unique<Harness>();
+                h->Poke (0x0030, 0xFF);
+                h->Load ({ 0x07, 0x30 });
+                h->Step();
+                Assert::AreEqual<Word> (0x0202, h->PC());
+                Assert::AreEqual<Byte> (5,      h->Cycles());
+                Assert::AreEqual<Byte> (0xFE,   h->Peek (0x0030));
             }
 
             // SMB7 ($F7 zp): set bit 7 of the zp byte.
             {
-                Harness h;
-                h.Poke (0x0030, 0x00);
-                h.Load ({ 0xF7, 0x30 });
-                h.Step();
-                Assert::AreEqual<Word> (0x0202, h.PC());
-                Assert::AreEqual<Byte> (0x80,   h.Peek (0x0030));
+                auto h = std::make_unique<Harness>();
+                h->Poke (0x0030, 0x00);
+                h->Load ({ 0xF7, 0x30 });
+                h->Step();
+                Assert::AreEqual<Word> (0x0202, h->PC());
+                Assert::AreEqual<Byte> (0x80,   h->Peek (0x0030));
             }
 
             // BBR0 ($0F zp,rel): branch if bit 0 clear. 3 bytes.
             {
-                Harness h;                                  // taken: bit 0 clear
-                h.Poke (0x0030, 0xFE);
-                h.Load ({ 0x0F, 0x30, 0x10 });
-                h.Step();
-                Assert::AreEqual<Word> (0x0213, h.PC());   // $0203 + $10
+                auto h = std::make_unique<Harness>();       // taken: bit 0 clear
+                h->Poke (0x0030, 0xFE);
+                h->Load ({ 0x0F, 0x30, 0x10 });
+                h->Step();
+                Assert::AreEqual<Word> (0x0213, h->PC());   // $0203 + $10
             }
 
             {
-                Harness h;                                  // not taken: bit 0 set
-                h.Poke (0x0030, 0x01);
-                h.Load ({ 0x0F, 0x30, 0x10 });
-                h.Step();
-                Assert::AreEqual<Word> (0x0203, h.PC());
+                auto h = std::make_unique<Harness>();       // not taken: bit 0 set
+                h->Poke (0x0030, 0x01);
+                h->Load ({ 0x0F, 0x30, 0x10 });
+                h->Step();
+                Assert::AreEqual<Word> (0x0203, h->PC());
             }
 
             // BBS0 ($8F zp,rel): branch if bit 0 set.
             {
-                Harness h;                                  // taken: bit 0 set
-                h.Poke (0x0030, 0x01);
-                h.Load ({ 0x8F, 0x30, 0x10 });
-                h.Step();
-                Assert::AreEqual<Word> (0x0213, h.PC());
+                auto h = std::make_unique<Harness>();       // taken: bit 0 set
+                h->Poke (0x0030, 0x01);
+                h->Load ({ 0x8F, 0x30, 0x10 });
+                h->Step();
+                Assert::AreEqual<Word> (0x0213, h->PC());
             }
         }
 

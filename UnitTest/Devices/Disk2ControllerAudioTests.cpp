@@ -3,11 +3,6 @@
 #include "Machines/Apple2/Common/Disk2Controller.h"
 #include "Audio/IDriveAudioSink.h"
 
-// Disk2Controller carries two DiskImage instances; per-test heap
-// allocation would otherwise blow the C6262 stack-frame budget on
-// some tests.
-#pragma warning (disable: 6262)
-
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
 

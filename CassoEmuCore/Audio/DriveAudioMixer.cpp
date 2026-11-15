@@ -290,10 +290,11 @@ void DriveAudioMixer::Tick (uint64_t currentCycle)
 
 void DriveAudioMixer::GeneratePCM (float * stereoOut, uint32_t numSamples)
 {
-    uint32_t  i        = 0;
-    float     panL     = 0.0f;
-    float     panR     = 0.0f;
-    float     monoSamp = 0.0f;
+    uint32_t   i        = 0;
+    float      panL     = 0.0f;
+    float      panR     = 0.0f;
+    float      monoSamp = 0.0f;
+    float    * pFrame   = nullptr;
 
 
 
@@ -319,19 +320,15 @@ void DriveAudioMixer::GeneratePCM (float * stereoOut, uint32_t numSamples)
             panL = src->GetPanLeft();
             panR = src->GetPanRight();
 
-            // Help the analyzer see the loop bound matches the
-            // documented 2 * numSamples capacity of stereoOut. The
-            // memset(stereoOut, 0, 2*numSamples*sizeof(float)) above
-            // already proved the buffer covers that range; the inner
-            // additive loop reuses the same span.
+            pFrame = stereoOut;
+
             for (i = 0; i < numSamples; i++)
             {
                 monoSamp = m_scratchMono[i];
 
-                #pragma warning (suppress: 6385 6386)
-                stereoOut[2 * i]     += monoSamp * panL;
-                #pragma warning (suppress: 6385 6386)
-                stereoOut[2 * i + 1] += monoSamp * panR;
+                pFrame[0] += monoSamp * panL;
+                pFrame[1] += monoSamp * panR;
+                pFrame    += 2;
             }
         }
     }

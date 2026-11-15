@@ -4,10 +4,6 @@
 #include "Devices/RomDevice.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
 
-// Disk2Controller embeds two DiskImage objects (~143KB each) which exceed
-// the C6262 stack-size threshold when stack-allocated in test methods.
-#pragma warning (disable: 6262)
-
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
 

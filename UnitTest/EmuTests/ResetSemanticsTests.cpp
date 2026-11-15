@@ -1,10 +1,3 @@
-// Disk2Controller embeds two DiskImage objects (~143KB each) which exceed
-// the C6262 stack-frame budget when constructed in TEST_METHOD frames.
-// Each test using a Disk2Controller moves the controller onto the heap
-// (unique_ptr) and the warning is suppressed at file scope to match the
-// pattern used by Disk2Tests.cpp.
-#pragma warning(disable:6262)
-
 #include "Pch.h"
 #include "Core/MemoryBus.h"
 #include "Core/MemoryBusCpu.h"

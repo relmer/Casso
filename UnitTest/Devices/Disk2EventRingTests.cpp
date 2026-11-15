@@ -5,12 +5,6 @@
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
 
-// Stress-test ring carries 16 MiB of slot storage on the stack
-// (single instance) which trips C6262. The ring is the system under
-// test; suppress for this file only.
-#pragma warning (disable: 6262)
-
-
 
 
 
@@ -45,68 +39,68 @@ namespace Disk2EventRingTests
 
         TEST_METHOD (EmptyPopReturnsFalse)
         {
-            Disk2EventRing  ring;
+            auto            ring = std::make_unique<Disk2EventRing>();
             Disk2Event      out  {};
 
-            Assert::IsFalse (ring.TryPop (out));
-            Assert::AreEqual ((uint32_t) 0, ring.GetApproxSize());
+            Assert::IsFalse (ring->TryPop (out));
+            Assert::AreEqual ((uint32_t) 0, ring->GetApproxSize());
         }
 
 
         TEST_METHOD (PushFillsToCapacityThenRejects)
         {
-            Disk2EventRing   ring;
+            auto             ring = std::make_unique<Disk2EventRing>();
             uint32_t         i    = 0;
 
             for (i = 0; i < Disk2EventRing::kEventRingCapacity; i++)
             {
-                Assert::IsTrue (ring.TryPush (MakeEvent (i)));
+                Assert::IsTrue (ring->TryPush (MakeEvent (i)));
             }
 
-            Assert::AreEqual (Disk2EventRing::kEventRingCapacity, ring.GetApproxSize());
+            Assert::AreEqual (Disk2EventRing::kEventRingCapacity, ring->GetApproxSize());
 
             // One-past-capacity push must fail without corrupting state.
-            Assert::IsFalse (ring.TryPush (MakeEvent (0xDEADBEEF)));
-            Assert::AreEqual (Disk2EventRing::kEventRingCapacity, ring.GetApproxSize());
+            Assert::IsFalse (ring->TryPush (MakeEvent (0xDEADBEEF)));
+            Assert::AreEqual (Disk2EventRing::kEventRingCapacity, ring->GetApproxSize());
         }
 
 
         TEST_METHOD (FifoOrderingOnFullCycle)
         {
-            Disk2EventRing   ring;
+            auto             ring = std::make_unique<Disk2EventRing>();
             uint32_t         i    = 0;
             Disk2Event       out  {};
 
             for (i = 0; i < Disk2EventRing::kEventRingCapacity; i++)
             {
-                Assert::IsTrue (ring.TryPush (MakeEvent (i)));
+                Assert::IsTrue (ring->TryPush (MakeEvent (i)));
             }
 
             for (i = 0; i < Disk2EventRing::kEventRingCapacity; i++)
             {
-                Assert::IsTrue (ring.TryPop (out));
+                Assert::IsTrue (ring->TryPop (out));
                 Assert::AreEqual ((uint64_t) i, out.cycle);
             }
 
-            Assert::IsFalse (ring.TryPop (out));
+            Assert::IsFalse (ring->TryPop (out));
         }
 
 
         TEST_METHOD (DrainEmptiesRing)
         {
-            Disk2EventRing   ring;
+            auto             ring   = std::make_unique<Disk2EventRing>();
             Disk2Event       buffer[32];
             uint32_t         i      = 0;
             uint32_t         pulled = 0;
 
             for (i = 0; i < 32; i++)
             {
-                Assert::IsTrue (ring.TryPush (MakeEvent (1000 + i)));
+                Assert::IsTrue (ring->TryPush (MakeEvent (1000 + i)));
             }
 
-            pulled = ring.Drain (buffer, 32);
+            pulled = ring->Drain (buffer, 32);
             Assert::AreEqual ((uint32_t) 32, pulled);
-            Assert::AreEqual ((uint32_t) 0, ring.GetApproxSize());
+            Assert::AreEqual ((uint32_t) 0, ring->GetApproxSize());
 
             for (i = 0; i < 32; i++)
             {
@@ -117,19 +111,19 @@ namespace Disk2EventRingTests
 
         TEST_METHOD (DrainCapsAtMaxCount)
         {
-            Disk2EventRing   ring;
+            auto             ring   = std::make_unique<Disk2EventRing>();
             Disk2Event       buffer[10];
             uint32_t         i      = 0;
             uint32_t         pulled = 0;
 
             for (i = 0; i < 25; i++)
             {
-                Assert::IsTrue (ring.TryPush (MakeEvent (i)));
+                Assert::IsTrue (ring->TryPush (MakeEvent (i)));
             }
 
-            pulled = ring.Drain (buffer, 10);
+            pulled = ring->Drain (buffer, 10);
             Assert::AreEqual ((uint32_t) 10, pulled);
-            Assert::AreEqual ((uint32_t) 15, ring.GetApproxSize());
+            Assert::AreEqual ((uint32_t) 15, ring->GetApproxSize());
 
             for (i = 0; i < 10; i++)
             {
@@ -147,32 +141,32 @@ namespace Disk2EventRingTests
             // Fill, partially drain, refill, fully drain -- exercises
             // the index-wrap behavior. The 32-bit counters increment
             // monotonically; the mask isolates the slot index.
-            Disk2EventRing   ring;
+            auto             ring = std::make_unique<Disk2EventRing>();
             Disk2Event       out  {};
 
             for (i = 0; i < Disk2EventRing::kEventRingCapacity; i++)
             {
-                Assert::IsTrue (ring.TryPush (MakeEvent (i)));
+                Assert::IsTrue (ring->TryPush (MakeEvent (i)));
             }
 
             for (i = 0; i < 2048; i++)
             {
-                Assert::IsTrue (ring.TryPop (out));
+                Assert::IsTrue (ring->TryPop (out));
                 Assert::AreEqual ((uint64_t) i, out.cycle);
             }
 
             for (i = 0; i < 2048; i++)
             {
                 uint64_t  cycleVal = Disk2EventRing::kEventRingCapacity + i;
-                Assert::IsTrue (ring.TryPush (MakeEvent (cycleVal)));
+                Assert::IsTrue (ring->TryPush (MakeEvent (cycleVal)));
             }
 
-            Assert::AreEqual (Disk2EventRing::kEventRingCapacity, ring.GetApproxSize());
+            Assert::AreEqual (Disk2EventRing::kEventRingCapacity, ring->GetApproxSize());
 
             for (i = 0; i < Disk2EventRing::kEventRingCapacity; i++)
             {
                 uint64_t  expected = 2048ULL + i;
-                Assert::IsTrue (ring.TryPop (out));
+                Assert::IsTrue (ring->TryPop (out));
                 Assert::AreEqual (expected, out.cycle);
             }
         }
@@ -194,7 +188,7 @@ namespace Disk2EventRingTests
             // must correspond exactly to a producer-side failed
             // push (ring-full case) -- the counter of failed pushes
             // bounds the total gap size.
-            Disk2EventRing                  ring;
+            auto                            ring         = std::make_unique<Disk2EventRing>();
             std::atomic<bool>               consumerDone { false };
             std::atomic<uint32_t>           failedPushes { 0 };
 
@@ -204,7 +198,7 @@ namespace Disk2EventRingTests
 
                 for (i = 0; i < kTotal; i++)
                 {
-                    while (!ring.TryPush (MakeEvent (i)))
+                    while (!ring->TryPush (MakeEvent (i)))
                     {
                         failedPushes.fetch_add (1, std::memory_order_relaxed);
                         std::this_thread::yield();
@@ -216,7 +210,7 @@ namespace Disk2EventRingTests
 
             while (seen < kTotal)
             {
-                if (ring.TryPop (out))
+                if (ring->TryPop (out))
                 {
                     if (haveLast)
                     {
