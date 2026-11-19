@@ -3,7 +3,7 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Window/Panes/Preview/PreviewView.h"
-#include "Seams/Win32ShellPreview.h"
+#include "Seams/IShellPreview.h"
 
 struct PreviewContent;
 
@@ -41,7 +41,7 @@ public:
 private:
     void  Unload ();
 
-    Win32ShellPreview  m_shellPreview;
+    IShellPreview    & m_shellPreview;
     std::wstring       m_path;
     RECT               m_pictureRect  = {};
     bool               m_isPicture    = false;   // the shell's preview is a thumbnail in the picture view

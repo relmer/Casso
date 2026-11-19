@@ -2,7 +2,7 @@
 
 #include "Pch.h"
 
-#include "Seams/Win32ShellIcons.h"
+#include "Seams/IShellIcons.h"
 
 #include "CassoExplorer/CassoExplorerActions.h"
 
@@ -113,7 +113,6 @@ public:
 
 private:
     ExplorerContext      & m_context;
-    Win32ShellIcons        m_dragIcons;   // drawn as each drag starts, so not in the background
     DxuiDragDropTarget     m_dropTarget;
     ComPtr<IDropTarget>    m_hostDrop;   // the host folder the drag is over, if any
     std::wstring           m_hostDropFolder;

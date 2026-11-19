@@ -45,6 +45,14 @@
 #define IDR_DEMO_DHGR_MONO_AUX   4010
 #define IDR_DEMO_DHGR_MONO_MAIN  4011
 
+//
+//  The Casso Explorer tests' disk images: a DOS 3.3 disk and a ProDOS disk
+//  with a few files each. See UnitTest/Fixtures/CassoExplorer/README.md.
+//
+
+#define IDR_FIXTURE_CE_DOS33     4012
+#define IDR_FIXTURE_CE_PRODOS    4013
+
 #ifndef RC_INVOKED
 
 

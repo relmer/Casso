@@ -7,9 +7,8 @@
 #include "CassoExplorer/Window/Managers/ExplorerListMenus.h"
 #include "CassoExplorer/Model/RefreshAnchor.h"
 #include "CassoExplorer/Window/Panes/ExplorerPane.h"
-#include "Seams/Win32ContentDetails.h"
-#include "Seams/Win32PropertyColumns.h"
-#include "Seams/Win32ShellIcons.h"
+#include "Seams/IContentDetails.h"
+#include "Seams/IPropertyColumns.h"
 
 struct ExplorerContext;
 
@@ -72,7 +71,7 @@ public:
     bool                                     TryApplyContentDetails  (int row, DxuiListView::Cell & name);
     void                                     ApplyPropertyCells      (int row, std::vector<DxuiListView::Cell> & cells);
     void                                     RefreshPropertyCells    ();
-    Win32PropertyColumns                   & GetPropertyValues       () { return m_propertyValues; }
+    IPropertyColumns                       & GetPropertyValues       ();
     bool                                     GetPropertyPath         (int row, std::wstring & outPath) const;
 
     //  Fits a property column to the values on screen as they are read, until
@@ -150,10 +149,7 @@ private:
     DxuiLabel                  * m_listMessage     = nullptr;
     bool                         m_listMessageTop  = false;   // a search's message, at the list's top
     RECT                         m_paneRect        = {};
-    Win32ShellIcons              m_listIcons;
     HWND                         m_picturesHwnd    = nullptr; // the window the disk pictures post to
-    Win32ContentDetails          m_contentDetails;
-    Win32PropertyColumns         m_propertyValues;
     ULONGLONG                    m_lastRearrangeMs = 0;
     bool                         m_propertiesShown = false;   // a property column is visible for the folder on display
     std::vector<size_t>          m_columnsToFit;   // property columns fitted as their values arrive

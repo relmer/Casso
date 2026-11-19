@@ -2,7 +2,7 @@
 
 #include "Pch.h"
 
-#include "Seams/Win32PropertyColumns.h"
+#include "Seams/IPropertyColumns.h"
 
 
 
@@ -54,7 +54,7 @@ public:
     void  Build (const std::vector<Column>                         & columns,
                  const std::vector<size_t>                         & order,
                  const std::vector<std::wstring>                   & columnNames,
-                 const std::vector<Win32PropertyColumns::Property> & properties);
+                 const std::vector<IPropertyColumns::Property> & properties);
 
     const std::vector<Entry> &  GetEntries () const { return m_entries; }
 

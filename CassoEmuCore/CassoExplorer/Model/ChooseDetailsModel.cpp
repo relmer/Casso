@@ -18,7 +18,7 @@
 void ChooseDetailsModel::Build (const std::vector<Column>                         & columns,
                                 const std::vector<size_t>                         & order,
                                 const std::vector<std::wstring>                   & columnNames,
-                                const std::vector<Win32PropertyColumns::Property> & properties)
+                                const std::vector<IPropertyColumns::Property> & properties)
 {
     m_columns = columns;
     m_entries.clear();
@@ -40,7 +40,7 @@ void ChooseDetailsModel::Build (const std::vector<Column>                       
         m_entries.push_back (std::move (entry));
     }
 
-    for (const Win32PropertyColumns::Property & property : properties)
+    for (const IPropertyColumns::Property & property : properties)
     {
         Entry  entry;
 

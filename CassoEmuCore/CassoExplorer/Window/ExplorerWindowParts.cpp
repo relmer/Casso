@@ -9,10 +9,14 @@
 #include "Core/AppMessages.h"
 #include "Core/AppTimerIds.h"
 #include "Core/TextEncoding.h"
+#include "Seams/Win32ContentDetails.h"
 #include "Seams/Win32HostDialogs.h"
+#include "Seams/Win32PropertyColumns.h"
 #include "Seams/Win32InfoTips.h"
+#include "Seams/Win32PackagedCommands.h"
 #include "Seams/Win32ShellIcons.h"
 #include "Seams/Win32ShellItemVerbs.h"
+#include "Seams/Win32ShellPreview.h"
 #include "Seams/ILinkAnnouncements.h"
 
 
@@ -31,10 +35,16 @@ ExplorerServices ExplorerServices::CreateWin32()
 
 
 
-    services.dialogs    = std::make_unique<Win32HostDialogs>();
-    services.shellIcons = std::make_unique<Win32ShellIcons>();
-    services.infoTips   = std::make_unique<Win32InfoTips>();
-    services.shellVerbs = std::make_unique<Win32ShellItemVerbs>();
+    services.dialogs          = std::make_unique<Win32HostDialogs>();
+    services.shellIcons       = std::make_unique<Win32ShellIcons>();
+    services.infoTips         = std::make_unique<Win32InfoTips>();
+    services.shellVerbs       = std::make_unique<Win32ShellItemVerbs>();
+    services.listIcons        = std::make_unique<Win32ShellIcons>();
+    services.dragIcons        = std::make_unique<Win32ShellIcons>();
+    services.contentDetails   = std::make_unique<Win32ContentDetails>();
+    services.propertyColumns  = std::make_unique<Win32PropertyColumns>();
+    services.packagedCommands = std::make_unique<Win32PackagedCommands>();
+    services.shellPreview     = std::make_unique<Win32ShellPreview>();
 
     return services;
 }
@@ -76,6 +86,12 @@ ExplorerWindowParts::ExplorerWindowParts (IExplorerWindow             & window,
                  .shellIcons       = *this->services.shellIcons,
                  .infoTips         = *this->services.infoTips,
                  .shellVerbs       = *this->services.shellVerbs,
+                 .listIcons        = *this->services.listIcons,
+                 .dragIcons        = *this->services.dragIcons,
+                 .contentDetails   = *this->services.contentDetails,
+                 .propertyColumns  = *this->services.propertyColumns,
+                 .packagedCommands = *this->services.packagedCommands,
+                 .shellPreview     = *this->services.shellPreview,
                  .commands         = commands,
                  .scaler           = scaler,
                  .theme            = theme,

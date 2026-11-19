@@ -1030,7 +1030,7 @@ void ExplorerListPane::FillList()
 
     //  A file's size or date may have changed with the listing.
     m_context.infoTips.Clear();
-    m_contentDetails.Clear();
+    m_context.contentDetails.Clear();
 
     //  The rows' cells are built as the list first asks for each, so a folder
     //  of thousands shows as fast as one of ten.
@@ -1112,7 +1112,7 @@ void ExplorerListPane::FillList()
         }
 
         m_context.folderSync.UpdateWatchedFolders();
-        m_propertyValues.Clear();
+        m_context.propertyColumns.Clear();
         m_columnsToFit.clear();
         changed = true;
     }
@@ -1258,7 +1258,7 @@ const std::vector<DxuiListView::Cell> & ExplorerListPane::GetListRowCells (int r
     {
         std::vector<DxuiListView::Cell> & cells = m_rowCells[(size_t) row];
 
-        cells         = BrowserCells::ToCells (rows[(size_t) row], m_rowLocation, &m_listIcons);
+        cells         = BrowserCells::ToCells (rows[(size_t) row], m_rowLocation, &m_context.listIcons);
 
         //  With extensions hidden, a host file's known extension is left off.
         if (!m_context.browser.GetFolderOptions().showExtensions && !rows[(size_t) row].isDirectory && !rows[(size_t) row].hostPath.empty() && rows[(size_t) row].label.empty())
@@ -1318,10 +1318,10 @@ const std::vector<DxuiListView::Cell> & ExplorerListPane::GetListRowCells (int r
 
 bool ExplorerListPane::TryApplyContentDetails (int row, DxuiListView::Cell & name)
 {
-    const std::vector<CatalogRow> &  rows = m_context.browser.GetRows();
-    Win32ContentDetails::Slots       slots;
+    const std::vector<CatalogRow>  & rows  = m_context.browser.GetRows();
+    IContentDetails::Slots           slots;
     std::wstring                     path;
-    bool                             host = false;
+    bool                             host  = false;
 
 
 
@@ -1333,7 +1333,7 @@ bool ExplorerListPane::TryApplyContentDetails (int row, DxuiListView::Cell & nam
     host = rows[(size_t) row].folderPath.empty() && !rows[(size_t) row].isDrive
         && (m_rowLocation.kind == Location::Kind::HostFolder || !rows[(size_t) row].hostPath.empty());
 
-    if (!host || !m_context.browser.TryGetRowPath (row, path) || !m_contentDetails.TryGet (path, slots))
+    if (!host || !m_context.browser.TryGetRowPath (row, path) || !m_context.contentDetails.TryGet (path, slots))
     {
         return false;
     }
@@ -1436,7 +1436,7 @@ void ExplorerListPane::RefreshListIcons()
     {
         if (m_rowBuilt[at] && !m_rowCells[at].empty())
         {
-            m_rowCells[at][0].icon = BrowserCells::GetRowIcon (rows[at], m_rowLocation, m_listIcons);
+            m_rowCells[at][0].icon = BrowserCells::GetRowIcon (rows[at], m_rowLocation, m_context.listIcons);
         }
     }
 
@@ -1497,15 +1497,15 @@ void ExplorerListPane::SizeListIcons()
 
 
 
-    m_listIcons.SetDpi    (dpi);
-    m_listIcons.SetSizePx ((m_columns.GetView() == DxuiListView::View::Details) ? MulDiv (DxuiTreeView::s_kIconDip, (int) dpi, (int) DxuiDpiScaler::kBaseDpi)
+    m_context.listIcons.SetDpi    (dpi);
+    m_context.listIcons.SetSizePx ((m_columns.GetView() == DxuiListView::View::Details) ? MulDiv (DxuiTreeView::s_kIconDip, (int) dpi, (int) DxuiDpiScaler::kBaseDpi)
                            : (m_columns.GetIconDip() > 0)                       ? GetIconBucketPx (m_list->GetViewIconPx())
                                                                                 : m_list->GetViewIconPx());
 
     //  File Explorer draws thumbnails where a name goes under the icon.
-    m_listIcons.SetThumbnails (DxuiListItemLayout::GetItemMetrics (m_columns.GetView()).labelBelow || m_columns.GetView() == DxuiListView::View::Home);
+    m_context.listIcons.SetThumbnails (DxuiListItemLayout::GetItemMetrics (m_columns.GetView()).labelBelow || m_columns.GetView() == DxuiListView::View::Home);
 
-    m_listIcons.SetPlainFolders (m_columns.GetView() == DxuiListView::View::Home);
+    m_context.listIcons.SetPlainFolders (m_columns.GetView() == DxuiListView::View::Home);
 
     m_context.dragDrop.SetIconDpi (dpi);
 }
@@ -2031,13 +2031,13 @@ void ExplorerListPane::StartLoaders()
     {
         m_picturesHwnd = m_context.window.GetHwnd();
 
-        m_listIcons.SetPictures (m_context.app.pictures);
+        m_context.listIcons.SetPictures (m_context.app.pictures);
         m_context.app.pictures->AddTarget (m_picturesHwnd, (UINT) AppMessage::ExplorerPicturesReady);
     }
 
-    m_listIcons.LoadInBackground (m_context.window.GetHwnd(), (UINT) AppMessage::ExplorerIconsLoaded);
-    m_contentDetails.Start (m_context.window.GetHwnd(), (UINT) AppMessage::ExplorerContentDetails);
-    m_propertyValues.Start (m_context.window.GetHwnd(), (UINT) AppMessage::ExplorerContentDetails);
+    m_context.listIcons.LoadInBackground (m_context.window.GetHwnd(), (UINT) AppMessage::ExplorerIconsLoaded);
+    m_context.contentDetails.Start (m_context.window.GetHwnd(), (UINT) AppMessage::ExplorerContentDetails);
+    m_context.propertyColumns.Start (m_context.window.GetHwnd(), (UINT) AppMessage::ExplorerContentDetails);
 
     m_context.browser.SetVolumeFactsNotify ([hwnd = m_context.window.GetHwnd()] () { PostMessageW (hwnd, (UINT) AppMessage::ExplorerVolumeFacts, 0, 0); });
 }
@@ -2054,7 +2054,7 @@ void ExplorerListPane::StartLoaders()
 
 void ExplorerListPane::HandleIconsLoaded()
 {
-    if (m_listIcons.TakeLoaded())
+    if (m_context.listIcons.TakeLoaded())
     {
         RefreshListIcons();
     }
@@ -2074,10 +2074,10 @@ void ExplorerListPane::HandlePicturesReady (WPARAM wParam)
 {
     if (wParam == IDiskPictures::kPicturesChanged)
     {
-        m_listIcons.ForgetPictures();
+        m_context.listIcons.ForgetPictures();
         RefreshListIcons();
     }
-    else if (m_listIcons.ForgetMissingPictures())
+    else if (m_context.listIcons.ForgetMissingPictures())
     {
         RefreshListIcons();
     }
@@ -2095,12 +2095,12 @@ void ExplorerListPane::HandlePicturesReady (WPARAM wParam)
 
 void ExplorerListPane::HandleContentDetailsArrived()
 {
-    if (m_contentDetails.TakeArrived())
+    if (m_context.contentDetails.TakeArrived())
     {
         RefreshContentDetails();
     }
 
-    if (m_propertyValues.TakeArrived())
+    if (m_context.propertyColumns.TakeArrived())
     {
         const BrowserModel &  model = m_context.browser.GetBrowserModel();
 
@@ -2112,7 +2112,7 @@ void ExplorerListPane::HandleContentDetailsArrived()
         //  Rows sorted or grouped by a property move as its values arrive: at
         //  most once a second, so a large folder stays usable, and when the
         //  last have arrived.
-        if (property && (m_propertyValues.IsQueueEmpty() || now - m_lastRearrangeMs >= s_kRearrangeMs))
+        if (property && (m_context.propertyColumns.IsQueueEmpty() || now - m_lastRearrangeMs >= s_kRearrangeMs))
         {
             m_lastRearrangeMs = now;
             m_context.browser.SetGroupBy (model.GetActiveTab().groupBy, model.GetActiveTab().groupDescending);
@@ -2142,6 +2142,21 @@ void ExplorerListPane::FitColumnOnceRead (size_t column)
     }
 
     FitColumnsRead();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerListPane::GetPropertyValues
+//
+////////////////////////////////////////////////////////////////////////////////
+
+IPropertyColumns & ExplorerListPane::GetPropertyValues()
+{
+    return m_context.propertyColumns;
 }
 
 
@@ -2185,11 +2200,11 @@ bool ExplorerListPane::GetPropertyPath (int row, std::wstring & outPath) const
 
 void ExplorerListPane::FitColumnsRead()
 {
-    const std::vector<CatalogRow> &  rows    = m_context.browser.GetRows();
+    const std::vector<CatalogRow>  & rows    = m_context.browser.GetRows();
     int                              top     = m_list->GetTopRow();
     int                              end     = (std::min) ((int) rows.size(), top + m_list->GetVisibleRowCapacity() + 1);
     bool                             allRead = true;
-    Win32PropertyColumns::Values     values;
+    IPropertyColumns::Values         values;
     std::wstring                     path;
 
 
@@ -2201,7 +2216,7 @@ void ExplorerListPane::FitColumnsRead()
 
     for (int row = top; row < end && allRead; row++)
     {
-        allRead = !GetPropertyPath (row, path) || m_propertyValues.TryGet (path, GetPropertyStamp (rows[(size_t) row]), values);
+        allRead = !GetPropertyPath (row, path) || m_context.propertyColumns.TryGet (path, GetPropertyStamp (rows[(size_t) row]), values);
     }
 
     for (size_t column : m_columnsToFit)
@@ -2232,9 +2247,9 @@ void ExplorerListPane::FitColumnsRead()
 
 void ExplorerListPane::ApplyPropertyCells (int row, std::vector<DxuiListView::Cell> & cells)
 {
-    const std::vector<CatalogRow> &  rows  = m_context.browser.GetRows();
-    size_t                           count = m_context.prefs.propertyColumns.size();
-    Win32PropertyColumns::Values     values;
+    const std::vector<CatalogRow>  & rows   = m_context.browser.GetRows();
+    size_t                           count  = m_context.prefs.propertyColumns.size();
+    IPropertyColumns::Values         values;
     std::wstring                     path;
 
 
@@ -2246,7 +2261,7 @@ void ExplorerListPane::ApplyPropertyCells (int row, std::vector<DxuiListView::Ce
 
     cells.resize (CatalogModel::kColumnCount + count);
 
-    if (!m_propertiesShown || !GetPropertyPath (row, path) || !m_propertyValues.TryGet (path, GetPropertyStamp (rows[(size_t) row]), values))
+    if (!m_propertiesShown || !GetPropertyPath (row, path) || !m_context.propertyColumns.TryGet (path, GetPropertyStamp (rows[(size_t) row]), values))
     {
         return;
     }

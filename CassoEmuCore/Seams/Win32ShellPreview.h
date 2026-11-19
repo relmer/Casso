@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "Seams/IShellPreview.h"
 #include "Seams/Win32PreviewHelper.h"
 
 
@@ -25,27 +26,16 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class Win32ShellPreview
+class Win32ShellPreview : public IShellPreview
 {
 public:
-    enum class Outcome { Shown, Picture, Failed };
-
-    struct Result
-    {
-        uint64_t               request = 0;
-        Outcome                outcome = Outcome::Failed;
-        std::vector<uint32_t>  bgra;
-        int                    width   = 0;
-        int                    height  = 0;
-    };
-
     Win32ShellPreview() = default;
-    ~Win32ShellPreview();
+    ~Win32ShellPreview() override;
 
     //  The host window, a child of `owner`, and the thread. Each finished
     //  load posts `message` to `owner`; the owner calls OnHelperMessage
     //  with the helpers' messages.
-    HRESULT  Start (HWND owner, UINT message);
+    HRESULT  Start (HWND owner, UINT message) override;
     void     Stop  ();
 
     //  Whether a file has a preview handler, or is a picture or a video the
@@ -54,18 +44,18 @@ public:
 
     //  Loads a preview at `rectPx` in the owner's client area, unloading the
     //  one before; returns the load's number.
-    uint64_t  Load    (const std::wstring & path, const RECT & rectPx, COLORREF background, COLORREF text);
-    void      SetRect (const RECT & rectPx);
+    uint64_t  Load    (const std::wstring & path, const RECT & rectPx, COLORREF background, COLORREF text) override;
+    void      SetRect (const RECT & rectPx) override;
 
     //  Makes the host visible over the pane, once a handler draws in it.
-    void  ShowHost (bool show);
-    void  Unload   ();
+    void  ShowHost (bool show) override;
+    void  Unload   () override;
 
     //  A helper's message to the owner; returns whether it was one.
-    bool  OnHelperMessage (UINT msg, WPARAM wParam, LPARAM lParam);
+    bool  OnHelperMessage (UINT msg, WPARAM wParam, LPARAM lParam) override;
 
     //  The latest load's result, once; false when none has arrived.
-    bool  TakeResult (Result & outResult);
+    bool  TakeResult (Result & outResult) override;
 
     uint64_t  GetRequest () const { return m_request; }
 

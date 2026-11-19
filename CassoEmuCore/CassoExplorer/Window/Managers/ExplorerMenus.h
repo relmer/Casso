@@ -4,7 +4,7 @@
 
 #include "CassoExplorer/CassoExplorerActions.h"
 #include "CassoExplorer/Model/CassoExplorerPrefs.h"
-#include "Seams/Win32PackagedCommands.h"
+#include "Seams/IPackagedCommands.h"
 
 struct ExplorerContext;
 
@@ -101,13 +101,13 @@ public:
     bool                            ShowScrollbarMenu      (const DxuiMouseEvent & ev);
     void                            AddPackagedCommands    (std::vector<DxuiPopupMenuItem> & items);
     HRESULT                         RunAskCopilot          (const std::wstring & path);
-    void                            AddPackagedCommandsFor (std::vector<DxuiPopupMenuItem> & items, const std::vector<std::wstring> & paths, Win32PackagedCommands::ItemKind kind);
-    void                            AddPackagedEntry       (std::vector<DxuiPopupMenuItem> & items, const Win32PackagedCommands::Entry & entry, const std::vector<std::wstring> & paths);
-    bool                            AddWindowsCommands     (std::vector<DxuiPopupMenuItem> & items, const std::vector<std::wstring> & paths, Win32PackagedCommands::ItemKind kind);
+    void                            AddPackagedCommandsFor (std::vector<DxuiPopupMenuItem> & items, const std::vector<std::wstring> & paths, IPackagedCommands::ItemKind kind);
+    void                            AddPackagedEntry       (std::vector<DxuiPopupMenuItem> & items, const IPackagedCommands::Entry & entry, const std::vector<std::wstring> & paths);
+    bool                            AddWindowsCommands     (std::vector<DxuiPopupMenuItem> & items, const std::vector<std::wstring> & paths, IPackagedCommands::ItemKind kind);
     void                            SetCommandItemIds      (std::vector<std::wstring> ids) { m_packagedCommands.SetItemIds (std::move (ids)); }
     void                            AddShellMenuCommands   (std::vector<DxuiPopupMenuItem> & items, const std::vector<std::wstring> & paths);
     static const wchar_t *          GetShellVerbSvgName    (const std::string & verb);
-    bool                            GetSelectionKind       (std::vector<std::wstring> & outPaths, Win32PackagedCommands::ItemKind & outKind) const;
+    bool                            GetSelectionKind       (std::vector<std::wstring> & outPaths, IPackagedCommands::ItemKind & outKind) const;
     void                            ShowListHeaderMenu     (int x, int y, int column);
     void                            ShowListContextMenu    (int x, int y, int group = -1);
     void  AddMenuCommand         (std::vector<DxuiPopupMenuItem> & items, const wchar_t * label, std::function<void()> dispatch, const wchar_t * accelerator = L"", const wchar_t * menuGlyph = nullptr);
@@ -131,7 +131,7 @@ public:
 private:
     ExplorerContext  & m_context;
     std::vector<std::shared_ptr<DxuiCommand>>  m_menuCommands;
-    Win32PackagedCommands                      m_packagedCommands;
+    IPackagedCommands                        & m_packagedCommands;
     std::map<std::wstring, std::unique_ptr<std::string>>  m_menuSvgs;
     std::map<std::wstring, std::shared_ptr<const DxuiIconImage>>  m_openMenuImages;
 };

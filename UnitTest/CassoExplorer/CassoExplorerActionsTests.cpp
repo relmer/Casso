@@ -1112,17 +1112,17 @@ public:
 
         Assert::IsTrue (Offers (host.actions.GetListVerbs(), CassoExplorerActions::Verb::ConvertToTapeAudio));
 
-        outcome = host.actions.MakeTapeRecording (L"C:\\Disks\\programs.ogg");
+        outcome = host.actions.MakeTapeRecording (L"C:\\Disks\\programs.wav");
 
         Assert::IsTrue   (outcome.Succeeded(), outcome.message.c_str());
         Assert::AreEqual (3, outcome.written);
         Assert::IsTrue   (outcome.message.find (L"NOTES isn't a BASIC program or a binary") != std::wstring::npos, outcome.message.c_str());
-        Assert::IsTrue   (OggVorbisCodec::IsOgg (host.io.files["C:\\Disks\\programs.ogg"]));
+        Assert::IsTrue   (memcmp (host.io.files["C:\\Disks\\programs.wav"].data(), "RIFF", 4) == 0);
 
         sidecar.assign (host.io.files["C:\\Disks\\programs.tape.txt"].begin(), host.io.files["C:\\Disks\\programs.tape.txt"].end());
         Assert::IsTrue (sidecar.starts_with ("00:00.5  HELLO  Applesoft"), TextEncoding::NarrowToWide (sidecar).c_str());
 
-        TapeRecordingVolume  tape (host.io.files["C:\\Disks\\programs.ogg"]);
+        TapeRecordingVolume  tape (host.io.files["C:\\Disks\\programs.wav"]);
 
         AssertSucceeded  (tape.Enumerate (listing));
         Assert::AreEqual ((size_t) 3, listing.entries.size());
@@ -1143,6 +1143,7 @@ public:
         }
 
         Assert::IsTrue (ActionsTape::GetFormat (L"x.MP3") == TapeRecordingFormat::Mp3);
+        Assert::IsTrue (ActionsTape::GetFormat (L"x.ogg") == TapeRecordingFormat::Ogg);
         Assert::IsTrue (ActionsTape::GetFormat (L"x.aiff") == TapeRecordingFormat::Wav);
     }
 

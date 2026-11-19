@@ -29,7 +29,7 @@ public:
     {
         ChooseDetailsModel                           model;
         std::vector<ChooseDetailsModel::Column>      columns (5);
-        std::vector<Win32PropertyColumns::Property>  properties (2);
+        std::vector<IPropertyColumns::Property>  properties (2);
 
         columns[0] = { L"Name", true, true, true };
         columns[1] = { L"Date modified", true, true, false };

@@ -2,7 +2,7 @@
 
 #include "CassoExplorer/Model/DiskThumbnailWorker.h"
 #include "Core/TextEncoding.h"
-#include "Devices/Disk/DiskImageStore.h"
+#include "Devices/Disk/IDiskFileIo.h"
 #include "Devices/Disk/Inspector/Blocks/BlockInspectorModel.h"
 #include "Devices/Disk/Inspector/DiskAnalyzer.h"
 #include "Devices/Disk/Inspector/InspectorImageLoader.h"
@@ -19,9 +19,10 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DiskThumbnailWorker::DiskThumbnailWorker (Notify notify, Builder build) :
-    m_notify (std::move (notify)),
-    m_build  (build ? std::move (build) : Builder (&DiskThumbnailWorker::Build))
+DiskThumbnailWorker::DiskThumbnailWorker (Notify notify, Builder build, bool isInline) :
+    m_notify   (std::move (notify)),
+    m_build    (std::move (build)),
+    m_isInline (isInline)
 {
 }
 
@@ -61,7 +62,8 @@ DiskThumbnailWorker::~DiskThumbnailWorker()
 //
 //  DiskThumbnailWorker::Request
 //
-//  The thread starts with the first request.
+//  The thread starts with the first request. An inline worker doesn't start a
+//  thread; TakeResult builds the newest request.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -81,7 +83,7 @@ uint64_t DiskThumbnailWorker::Request (const std::wstring & path)
         m_hasResult = false;
     }
 
-    if (!m_thread.joinable())
+    if (!m_isInline && !m_thread.joinable())
     {
         m_thread = std::thread ([this] () { Run(); });
     }
@@ -122,14 +124,26 @@ void DiskThumbnailWorker::Cancel()
 //
 //  DiskThumbnailWorker::TakeResult
 //
+//  An inline worker builds the newest request here, on the calling thread.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DiskThumbnailWorker::TakeResult (DiskThumbnailResult & outResult)
 {
     std::lock_guard<std::mutex>  lock (m_lock);
-    bool                         isTaken = m_hasResult && m_result.request == m_latest;
+    bool                         isTaken = false;
 
 
+
+    if (m_isInline && m_hasWork)
+    {
+        m_result         = m_build (m_path);
+        m_result.request = m_pending;
+        m_hasWork        = false;
+        m_hasResult      = true;
+    }
+
+    isTaken = m_hasResult && m_result.request == m_latest;
 
     if (isTaken)
     {
@@ -152,7 +166,7 @@ bool DiskThumbnailWorker::TakeResult (DiskThumbnailResult & outResult)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DiskThumbnailResult DiskThumbnailWorker::Build (const std::wstring & path)
+DiskThumbnailResult DiskThumbnailWorker::Build (IDiskFileIo & fileIo, const std::wstring & path)
 {
     HRESULT              hr = S_OK;
     DiskThumbnailResult  result;
@@ -162,7 +176,7 @@ DiskThumbnailResult DiskThumbnailWorker::Build (const std::wstring & path)
 
     result.path = path;
 
-    hr = DiskImageStore::ReadFileBytes (TextEncoding::WideToUtf8 (path), bytes);
+    hr = fileIo.ReadAllBytes (TextEncoding::WideToUtf8 (path), bytes);
     CHR (hr);
 
     result = BuildFromBytes (bytes, path);

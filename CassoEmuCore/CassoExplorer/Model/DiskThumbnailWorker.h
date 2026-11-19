@@ -45,14 +45,36 @@ struct DiskThumbnailResult
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  IDiskThumbnailBuilder
+//
+//  Builds the thumbnail of an image of tracks. DiskThumbnailWorker::Build is
+//  the default; a test builds each image once and reuses it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+class IDiskThumbnailBuilder
+{
+public:
+    virtual ~IDiskThumbnailBuilder() = default;
+
+    virtual DiskThumbnailResult  BuildTrackThumbnail (IDiskFileIo & fileIo, const std::wstring & path) = 0;
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DiskThumbnailWorker
 //
 //  Builds the preview's thumbnail off the UI thread (R24, SC-009). Each
 //  request replaces any that has not started, and a result is stored only
 //  while its request is the newest, so a selection that moved on is dropped.
 //  The notify function is called on the worker's thread once a result is
-//  ready; the UI thread then takes it. The build function is Build unless
-//  a test supplies another.
+//  ready; the UI thread then takes it. An inline worker doesn't start a
+//  thread or call the notify function; TakeResult builds the newest request
+//  on the calling thread.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -62,7 +84,7 @@ public:
     using  Notify  = std::function<void ()>;
     using  Builder = std::function<DiskThumbnailResult (const std::wstring &)>;
 
-    explicit DiskThumbnailWorker (Notify notify, Builder build = nullptr);
+    DiskThumbnailWorker (Notify notify, Builder build, bool isInline = false);
     ~DiskThumbnailWorker ();
 
     DiskThumbnailWorker (const DiskThumbnailWorker &)             = delete;
@@ -74,7 +96,7 @@ public:
 
     //  The thumbnail of one file, of a file's bytes, or of an image of blocks
     //  read through `fileIo`, on the calling thread.
-    static DiskThumbnailResult  Build          (const std::wstring & path);
+    static DiskThumbnailResult  Build          (IDiskFileIo & fileIo, const std::wstring & path);
     static DiskThumbnailResult  BuildFromBytes (const vector<Byte> & bytes, const std::wstring & path);
     static DiskThumbnailResult  BuildBlocks    (IDiskFileIo & fileIo, const std::wstring & path);
 
@@ -92,5 +114,6 @@ private:
     bool                     m_hasWork    = false;
     bool                     m_isStopping = false;
     bool                     m_hasResult  = false;
+    bool                     m_isInline   = false;
     DiskThumbnailResult      m_result;
 };

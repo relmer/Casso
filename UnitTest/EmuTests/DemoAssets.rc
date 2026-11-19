@@ -28,3 +28,6 @@ IDR_DEMO_DHGR_MONO_MAIN  RCDATA "..\\..\\Apple2\\Demos\\CassoRocks\\dhgr-cassowa
 
 IDR_BASIC_CORPUS_SRC  RCDATA "..\\Fixtures\\Basic\\construct-corpus.bas"
 IDR_BASIC_CORPUS_TOK  RCDATA "..\\Fixtures\\Basic\\construct-corpus.tok"
+
+IDR_FIXTURE_CE_DOS33     RCDATA "..\\Fixtures\\CassoExplorer\\dos33.dsk"
+IDR_FIXTURE_CE_PRODOS    RCDATA "..\\Fixtures\\CassoExplorer\\prodos.po"

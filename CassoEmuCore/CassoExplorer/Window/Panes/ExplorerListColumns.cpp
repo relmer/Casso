@@ -1060,10 +1060,10 @@ void ExplorerListColumns::LoadPropertyColumns()
 
     for (const std::wstring & name : names)
     {
-        Win32PropertyColumns::Property  property;
-        DxuiListView::Column            column;
+        IPropertyColumns::Property  property;
+        DxuiListView::Column        column;
 
-        if (!Win32PropertyColumns::TryDescribe (name, property))
+        if (!m_pane.GetPropertyValues().TryDescribe (name, property))
         {
             property.title = name;
         }
@@ -1089,7 +1089,7 @@ void ExplorerListColumns::LoadPropertyColumns()
         //  A shell item with no file, as a device in Network, goes by its id.
         if (row < rows.size() && (m_context.browser.TryGetRowPath ((int) row, path) || !(path = rows[row].shellId).empty()))
         {
-            Win32PropertyColumns::Values  values = m_pane.GetPropertyValues().ReadNow (path, ExplorerListPane::GetPropertyStamp (rows[row]));
+            IPropertyColumns::Values  values = m_pane.GetPropertyValues().ReadNow (path, ExplorerListPane::GetPropertyStamp (rows[row]));
 
             if (property < values.size())
             {
@@ -1101,10 +1101,10 @@ void ExplorerListColumns::LoadPropertyColumns()
     },
     [this] (size_t row, size_t property)
     {
-        const std::vector<CatalogRow> &  rows = m_context.browser.GetRows();
+        const std::vector<CatalogRow>  & rows   = m_context.browser.GetRows();
         CatalogModel::PropertyKey        key;
         std::wstring                     path;
-        Win32PropertyColumns::Values     values;
+        IPropertyColumns::Values         values;
 
         //  Grouping never waits: a device or a large folder can take seconds,
         //  so what isn't read yet is queued, and the rows regroup as it arrives.
@@ -1319,7 +1319,7 @@ void ExplorerListColumns::ChooseDetails()
     }
 
     names.insert (names.end(), std::begin (s_kOwnColumns), std::end (s_kOwnColumns));
-    model.Build (columns, m_pane.GetListView()->GetColumnOrder(), names, Win32PropertyColumns::ListViewable());
+    model.Build (columns, m_pane.GetListView()->GetColumnOrder(), names, m_pane.GetPropertyValues().ListViewable());
 
     if (!ChooseDetailsDialog::Run (m_context.window.GetHwnd(), m_context.theme, model))
     {

@@ -1709,7 +1709,11 @@
     <ClInclude Include="Seams\IntentReplyTracker.h" />
     <ClInclude Include="Seams\IProcessLauncher.h" />
     <ClInclude Include="Seams\IDiskPictures.h" />
+    <ClInclude Include="Seams\IContentDetails.h" />
+    <ClInclude Include="Seams\IPropertyColumns.h" />
+    <ClInclude Include="Seams\IPackagedCommands.h" />
     <ClInclude Include="Seams\IShellIcons.h" />
+    <ClInclude Include="Seams\IShellPreview.h" />
     <ClInclude Include="Seams\Win32ProcessLauncher.h" />
     <ClInclude Include="Seams\Win32ShellIcons.h" />
     <ClInclude Include="Seams\IUserClasses.h" />

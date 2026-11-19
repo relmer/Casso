@@ -20,7 +20,8 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 PreviewShellView::PreviewShellView (ExplorerPreviewManager & manager, ExplorerContext & context)
-    : PreviewView (manager, context)
+    : PreviewView (manager, context),
+      m_shellPreview (context.shellPreview)
 {
 }
 
@@ -160,7 +161,7 @@ void PreviewShellView::Update (const PreviewContent & preview, const RECT & cont
 
 void PreviewShellView::HandleResult()
 {
-    Win32ShellPreview::Result  result;
+    IShellPreview::Result  result;
 
 
 
@@ -173,17 +174,17 @@ void PreviewShellView::HandleResult()
 
     switch (result.outcome)
     {
-        case Win32ShellPreview::Outcome::Shown:
+        case IShellPreview::Outcome::Shown:
             m_shellPreview.ShowHost (true);
             break;
 
-        case Win32ShellPreview::Outcome::Picture:
+        case IShellPreview::Outcome::Picture:
             m_manager.GetPicture().ShowFramebuffer (result.bgra, result.width, result.height);
             m_context.statusBar.Fill();
             m_isPicture = true;
             break;
 
-        case Win32ShellPreview::Outcome::Failed:
+        case IShellPreview::Outcome::Failed:
         default:
             ShowBytes();
             break;

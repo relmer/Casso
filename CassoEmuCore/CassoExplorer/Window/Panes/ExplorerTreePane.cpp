@@ -1046,7 +1046,7 @@ void ExplorerTreePane::ShowTreeContextMenu (int x, int y, const std::wstring & i
         //  New and Properties follow the open and pin rows.
         if (location.kind == Location::Kind::HostFolder && location.path.size() > 3)
         {
-            m_context.menus.AddWindowsCommands (items, { location.path }, Win32PackagedCommands::ItemKind::Folder);
+            m_context.menus.AddWindowsCommands (items, { location.path }, IPackagedCommands::ItemKind::Folder);
         }
 
         if (location.kind == Location::Kind::HostFolder)
@@ -1103,7 +1103,7 @@ void ExplorerTreePane::ShowTreeContextMenu (int x, int y, const std::wstring & i
 
         ClientToScreen (m_context.window.GetHwnd(), &screen);
 
-        m_context.menus.AddPackagedCommandsFor (items, { location.path }, (location.path.size() <= 3) ? Win32PackagedCommands::ItemKind::Drive : Win32PackagedCommands::ItemKind::Folder);
+        m_context.menus.AddPackagedCommandsFor (items, { location.path }, (location.path.size() <= 3) ? IPackagedCommands::ItemKind::Drive : IPackagedCommands::ItemKind::Folder);
 
         items.push_back (DxuiPopupMenuItem::ForSeparator());
         m_context.menus.AddMenuCommand (items, ExplorerMenus::GetVerbLabel (CassoExplorerActions::Verb::MoreOptions), [this, location, screen]()

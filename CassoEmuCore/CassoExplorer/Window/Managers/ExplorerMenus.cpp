@@ -29,7 +29,8 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 ExplorerMenus::ExplorerMenus (ExplorerContext & context)
-    : m_context (context)
+    : m_context          (context),
+      m_packagedCommands (context.packagedCommands)
 {
 }
 
@@ -651,7 +652,7 @@ void ExplorerMenus::AddPinMenuCommand (std::vector<DxuiPopupMenuItem> & items, c
 
 void ExplorerMenus::AddOpenRows (std::vector<DxuiPopupMenuItem> & items, const Location & location, bool withOpen)
 {
-    Win32PackagedCommands::Entry  startPin;
+    IPackagedCommands::Entry  startPin;
 
 
 
@@ -709,9 +710,9 @@ void ExplorerMenus::AddOpenRows (std::vector<DxuiPopupMenuItem> & items, const L
 void ExplorerMenus::AddNewChoices (std::vector<DxuiPopupMenuItem> & items, const Location & target,
                                    std::shared_ptr<const DxuiCommand> folder, std::shared_ptr<const DxuiCommand> disk)
 {
-    std::vector<Win32PackagedCommands::NewChoice>  choices = m_packagedCommands.GetNewChoices();
-    bool                                           host    = target.kind == Location::Kind::HostFolder;
-    bool                                           types   = false;
+    std::vector<IPackagedCommands::NewChoice>  choices = m_packagedCommands.GetNewChoices();
+    bool                                       host    = target.kind == Location::Kind::HostFolder;
+    bool                                       types   = false;
 
 
 
@@ -727,9 +728,9 @@ void ExplorerMenus::AddNewChoices (std::vector<DxuiPopupMenuItem> & items, const
         items.push_back (DxuiPopupMenuItem::ForCommand (std::move (colored)));
     }
 
-    for (const Win32PackagedCommands::NewChoice & choice : choices)
+    for (const IPackagedCommands::NewChoice & choice : choices)
     {
-        if (host && _wcsicmp (choice.verb.c_str(), Win32PackagedCommands::kNewLinkVerb) == 0)
+        if (host && _wcsicmp (choice.verb.c_str(), IPackagedCommands::kNewLinkVerb) == 0)
         {
             AddMenuCommand (items, choice.title.c_str(), [this, target, verb = choice.verb]() { RunNewChoice (target, verb); });
             m_menuCommands.back()->menuImage = GetIconFileMenuImage (L"shell32.dll", -16769);
@@ -741,7 +742,7 @@ void ExplorerMenus::AddNewChoices (std::vector<DxuiPopupMenuItem> & items, const
         items.push_back (DxuiPopupMenuItem::ForCommand (disk));
     }
 
-    for (const Win32PackagedCommands::NewChoice & choice : choices)
+    for (const IPackagedCommands::NewChoice & choice : choices)
     {
         if (!host || choice.verb.empty() || choice.verb[0] != L'.')
         {
@@ -863,7 +864,7 @@ void ExplorerMenus::RunNewChoice (const Location & target, const std::wstring & 
 {
     std::wstring  created;
     HRESULT       hr      = S_OK;
-    bool          named   = _wcsicmp (verb.c_str(), Win32PackagedCommands::kNewLinkVerb) != 0;
+    bool          named   = _wcsicmp (verb.c_str(), IPackagedCommands::kNewLinkVerb) != 0;
 
 
 
@@ -943,7 +944,7 @@ HRESULT ExplorerMenus::RunAskCopilot (const std::wstring & path)
 
     for (const std::wstring & probe : { path, std::wstring (windows, length) + L"\\win.ini" })
     {
-        for (const Win32PackagedCommands::Entry & entry : m_packagedCommands.GetEntries ({ probe }, Win32PackagedCommands::ItemKind::File))
+        for (const IPackagedCommands::Entry & entry : m_packagedCommands.GetEntries ({ probe }, IPackagedCommands::ItemKind::File))
         {
             if (entry.command && entry.title == s_kpszTitle)
             {
@@ -971,8 +972,8 @@ HRESULT ExplorerMenus::RunAskCopilot (const std::wstring & path)
 
 void ExplorerMenus::AddPackagedCommands (std::vector<DxuiPopupMenuItem> & items)
 {
-    std::vector<std::wstring>        paths;
-    Win32PackagedCommands::ItemKind  kind = Win32PackagedCommands::ItemKind::File;
+    std::vector<std::wstring>    paths;
+    IPackagedCommands::ItemKind  kind  = IPackagedCommands::ItemKind::File;
 
 
 
@@ -996,13 +997,13 @@ void ExplorerMenus::AddPackagedCommands (std::vector<DxuiPopupMenuItem> & items)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool ExplorerMenus::AddWindowsCommands (std::vector<DxuiPopupMenuItem> & items, const std::vector<std::wstring> & paths, Win32PackagedCommands::ItemKind kind)
+bool ExplorerMenus::AddWindowsCommands (std::vector<DxuiPopupMenuItem> & items, const std::vector<std::wstring> & paths, IPackagedCommands::ItemKind kind)
 {
-    std::vector<Win32PackagedCommands::Entry>  entries = m_packagedCommands.GetWindowsEntries (paths, kind);
+    std::vector<IPackagedCommands::Entry>  entries = m_packagedCommands.GetWindowsEntries (paths, kind);
 
 
 
-    for (const Win32PackagedCommands::Entry & entry : entries)
+    for (const IPackagedCommands::Entry & entry : entries)
     {
         AddPackagedEntry (items, entry, paths);
     }
@@ -1031,10 +1032,10 @@ void ExplorerMenus::AddShellMenuCommands (std::vector<DxuiPopupMenuItem> & items
     static const std::vector<std::string>   kDriveVerbs = { "encrypt-bde-elev", "encrypt-bde", "format", "eject" };
     static const std::vector<std::string>   kFileVerbs  = { "runas", "opencontaining" };
     std::vector<IShellItemVerbs::ItemVerb>  found;
-    Win32PackagedCommands::Entry            startPin;
-    bool                                    drives      = false;
-    bool                                    files       = false;
-    HRESULT                                 hr          = S_OK;
+    IPackagedCommands::Entry                startPin;
+    bool                                    drives   = false;
+    bool                                    files    = false;
+    HRESULT                                 hr       = S_OK;
 
 
 
@@ -1142,7 +1143,7 @@ const wchar_t * ExplorerMenus::GetShellVerbSvgName (const std::string & verb)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool ExplorerMenus::GetSelectionKind (std::vector<std::wstring> & outPaths, Win32PackagedCommands::ItemKind & outKind) const
+bool ExplorerMenus::GetSelectionKind (std::vector<std::wstring> & outPaths, IPackagedCommands::ItemKind & outKind) const
 {
     size_t  folders = 0;
 
@@ -1154,7 +1155,7 @@ bool ExplorerMenus::GetSelectionKind (std::vector<std::wstring> & outPaths, Win3
     }
 
     m_context.browser.GetSelectedHostPaths (outPaths);
-    outKind = (folders != 0) ? Win32PackagedCommands::ItemKind::Folder : Win32PackagedCommands::ItemKind::File;
+    outKind = (folders != 0) ? IPackagedCommands::ItemKind::Folder : IPackagedCommands::ItemKind::File;
 
     return !outPaths.empty() && (folders == 0 || folders == outPaths.size());
 }
@@ -1169,9 +1170,9 @@ bool ExplorerMenus::GetSelectionKind (std::vector<std::wstring> & outPaths, Win3
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ExplorerMenus::AddPackagedCommandsFor (std::vector<DxuiPopupMenuItem> & items, const std::vector<std::wstring> & paths, Win32PackagedCommands::ItemKind kind)
+void ExplorerMenus::AddPackagedCommandsFor (std::vector<DxuiPopupMenuItem> & items, const std::vector<std::wstring> & paths, IPackagedCommands::ItemKind kind)
 {
-    std::vector<Win32PackagedCommands::Entry>  entries = m_packagedCommands.GetEntries (paths, kind);
+    std::vector<IPackagedCommands::Entry>  entries = m_packagedCommands.GetEntries (paths, kind);
 
 
 
@@ -1180,9 +1181,9 @@ void ExplorerMenus::AddPackagedCommandsFor (std::vector<DxuiPopupMenuItem> & ite
     //  PowerRename hides itself for one, and is listed. Network is the test.
     if (paths.empty())
     {
-        for (const Win32PackagedCommands::Entry & folderEntry : m_packagedCommands.GetEntries ({ L"::{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}" }, kind))
+        for (const IPackagedCommands::Entry & folderEntry : m_packagedCommands.GetEntries ({ L"::{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}" }, kind))
         {
-            std::erase_if (entries, [&folderEntry] (const Win32PackagedCommands::Entry & entry) { return entry.title == folderEntry.title; });
+            std::erase_if (entries, [&folderEntry] (const IPackagedCommands::Entry & entry) { return entry.title == folderEntry.title; });
         }
     }
 
@@ -1195,7 +1196,7 @@ void ExplorerMenus::AddPackagedCommandsFor (std::vector<DxuiPopupMenuItem> & ite
 
     //  A sync client's commands, as OneDrive's, are among the rest in the order
     //  Windows lists them, as in File Explorer.
-    for (const Win32PackagedCommands::Entry & entry : entries)
+    for (const IPackagedCommands::Entry & entry : entries)
     {
         AddPackagedEntry (items, entry, paths);
     }
@@ -1213,7 +1214,7 @@ void ExplorerMenus::AddPackagedCommandsFor (std::vector<DxuiPopupMenuItem> & ite
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ExplorerMenus::AddPackagedEntry (std::vector<DxuiPopupMenuItem> & items, const Win32PackagedCommands::Entry & entry, const std::vector<std::wstring> & paths)
+void ExplorerMenus::AddPackagedEntry (std::vector<DxuiPopupMenuItem> & items, const IPackagedCommands::Entry & entry, const std::vector<std::wstring> & paths)
 {
     std::shared_ptr<DxuiCommand>     command  = std::make_shared<DxuiCommand>();
     std::vector<DxuiPopupMenuItem>   children;
@@ -1230,7 +1231,7 @@ void ExplorerMenus::AddPackagedEntry (std::vector<DxuiPopupMenuItem> & items, co
 
     if (!entry.children.empty())
     {
-        for (const Win32PackagedCommands::Entry & child : entry.children)
+        for (const IPackagedCommands::Entry & child : entry.children)
         {
             AddPackagedEntry (children, child, paths);
         }

@@ -382,14 +382,16 @@ void ThumbnailScreen::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, c
 //  PreviewDiskThumbnail::PreviewDiskThumbnail
 //
 //  A finished thumbnail is posted to the window, which takes it on the UI
-//  thread.
+//  thread. With the window context's isInline, it is built when the result
+//  is taken.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 PreviewDiskThumbnail::PreviewDiskThumbnail (ExplorerContext & context) :
     m_context (context),
     m_worker  ([this] () { PostMessageW (m_context.window.GetHwnd(), (UINT) AppMessage::ExplorerThumbnail, 0, 0); },
-               [this] (const std::wstring & path) { return BuildThumbnail (path); })
+               [this] (const std::wstring & path) { return BuildThumbnail (path); },
+               context.app.isInline)
 {
     m_view.model = &m_model;
 }
@@ -423,7 +425,8 @@ DiskThumbnailResult PreviewDiskThumbnail::BuildThumbnail (const std::wstring & p
     }
     else if (InspectorWindowSet::HasTrackFormat (path))
     {
-        result = DiskThumbnailWorker::Build (path);
+        result = (m_context.app.thumbnails != nullptr) ? m_context.app.thumbnails->BuildTrackThumbnail (fileIo, path)
+                                                       : DiskThumbnailWorker::Build (fileIo, path);
     }
 
     return result;

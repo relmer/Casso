@@ -2,6 +2,8 @@
 
 #include "Pch.h"
 
+#include "Seams/IPackagedCommands.h"
+
 
 
 
@@ -34,63 +36,37 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class Win32PackagedCommands
+class Win32PackagedCommands : public IPackagedCommands
 {
 public:
-    //  The kind of item a registration applies to.
-    enum class ItemKind { File, Folder, Background, Drive };
-
-    struct Entry
-    {
-        std::wstring                                title;
-        std::wstring                                icon;       // a "path,index" resource, or empty
-        bool                                        enabled = true;
-        bool                                        cloud   = false;     // a sync client's group, which has a menu group of its own
-        Microsoft::WRL::ComPtr<IExplorerCommand>    command;
-        std::string                                 verb;           // a static verb, invoked by name, when there is no command
-        std::wstring                                explorerIcon;   // File Explorer's own icon for one of Windows' commands
-        std::vector<Entry>                          children;
-    };
-
-    //  One of the shell's New choices. The verb is the shell's for it: a
-    //  file type's extension, such as ".txt", or NewFolder or NewLink.
-    struct NewChoice
-    {
-        std::wstring  title;
-        std::wstring  verb;
-    };
-
-    static constexpr const wchar_t *  kNewFolderVerb = L"NewFolder";
-    static constexpr const wchar_t *  kNewLinkVerb   = L"NewLink";
-
-    ~Win32PackagedCommands();
+    ~Win32PackagedCommands() override;
 
     //  Starts reading the installed packages' manifests and New's choices,
     //  and posts `message` to `notify` once the choices are read.
-    void  Start (HWND notify, UINT message);
+    void  Start (HWND notify, UINT message) override;
 
     //  Returns the commands that apply to the items; empty until the
     //  manifests are read.
-    std::vector<Entry>  GetEntries (const std::vector<std::wstring> & paths, ItemKind kind);
+    std::vector<Entry>  GetEntries (const std::vector<std::wstring> & paths, ItemKind kind) override;
 
-    //  Returns Windows' own commands for the items, in File Explorer's order.
-    std::vector<Entry>  GetWindowsEntries (const std::vector<std::wstring> & paths, ItemKind kind);
+    //  Returns the Windows commands for the items, in File Explorer's order.
+    std::vector<Entry>  GetWindowsEntries (const std::vector<std::wstring> & paths, ItemKind kind) override;
 
-    //  The shell items the commands are asked about in place of the paths: Home's rows, whose commands answer for them as they are listed there.
-    void                SetItemIds        (std::vector<std::wstring> ids) { m_itemIds = std::move (ids); }
+    //  The shell items the commands are listed for in place of the paths: Home's rows, with the commands listed for them there.
+    void                SetItemIds        (std::vector<std::wstring> ids) override { m_itemIds = std::move (ids); }
 
     //  Returns Start's Pin or Unpin command for one item, with the title from
     //  the shell's handler; false when the handler has neither.
-    bool  GetStartPinEntry (const std::wstring & path, Entry & outEntry);
+    bool  GetStartPinEntry (const std::wstring & path, Entry & outEntry) override;
 
     //  Returns New's choices, in the shell's order; empty until read.
-    std::vector<NewChoice>  GetNewChoices ();
+    std::vector<NewChoice>  GetNewChoices () override;
 
     //  Runs a New choice in the folder and returns the path of the item it
     //  created, or an empty path when none can be found.
-    HRESULT  CreateNew (HWND owner, const std::wstring & folder, const std::wstring & verb, std::wstring & outPath);
+    HRESULT  CreateNew (HWND owner, const std::wstring & folder, const std::wstring & verb, std::wstring & outPath) override;
 
-    HRESULT         Invoke         (HWND owner, const Entry & entry, const std::vector<std::wstring> & paths);
+    HRESULT         Invoke         (HWND owner, const Entry & entry, const std::vector<std::wstring> & paths) override;
     static HRESULT  InvokeGuarded  (IExplorerCommand * command, IShellItemArray * items);
     static HRESULT  SetSiteGuarded (IObjectWithSite * sited, IUnknown * site);
 

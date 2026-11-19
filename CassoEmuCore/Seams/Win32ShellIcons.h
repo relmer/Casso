@@ -43,37 +43,37 @@ public:
     //  The window's DPI, nonzero once set: an icon with no image at the size
     //  asked for is then drawn at its own pixel size, centered, as Explorer
     //  draws it.
-    void  SetDpi    (UINT dpi) { m_dpi = dpi; }
+    void  SetDpi    (UINT dpi) override { m_dpi = dpi; }
 
     //  Whether a picture or a video has a thumbnail in place of its type's
     //  icon, made in the background.
-    void  SetThumbnails (bool thumbnails) { m_thumbnails = thumbnails; }
+    void  SetThumbnails (bool thumbnails) override { m_thumbnails = thumbnails; }
 
     //  Where a disk image's picture is from, drawn in place of the floppy
     //  where thumbnails are drawn; set before LoadInBackground. With none,
     //  a disk image has the floppy.
-    void  SetPictures   (IDiskPictures * pictures) { m_pictures = pictures; }
+    void  SetPictures   (IDiskPictures * pictures) override { m_pictures = pictures; }
 
     //  Each disk image whose picture was missing is loaded again when it
     //  is next drawn. Whether there were any.
-    bool  ForgetMissingPictures ();
+    bool  ForgetMissingPictures () override;
 
     //  Every disk image's picture is loaded again when it is next drawn, as
     //  after a thumbnail is removed.
-    void  ForgetPictures        ();
+    void  ForgetPictures        () override;
 
     //  Home draws a folder's plain icon, and sync marks on its items.
-    void  SetPlainFolders (bool plain) { m_plainFolders = plain; }
+    void  SetPlainFolders (bool plain) override { m_plainFolders = plain; }
 
     std::shared_ptr<const DxuiIconImage>  GetLinkBadge () override;
 
     //  Loads per-path icons in the background and posts `message` to `hwnd`
     //  when some are ready; the window then calls TakeLoaded.
-    void  LoadInBackground (HWND hwnd, UINT message);
+    void  LoadInBackground (HWND hwnd, UINT message) override;
 
     //  Moves the icons loaded since the last call into the cache. Whether
     //  there were any.
-    bool  TakeLoaded();
+    bool  TakeLoaded() override;
 
     std::shared_ptr<const DxuiIconImage>  GetForPath     (const std::wstring & path, bool isDirectory) override;
     std::shared_ptr<const DxuiIconImage>  GetForTreePath (const std::wstring & path, bool isDirectory) override;

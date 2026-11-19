@@ -2,6 +2,8 @@
 
 #include "Pch.h"
 
+#include "Seams/IContentDetails.h"
+
 
 
 
@@ -23,41 +25,28 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class Win32ContentDetails
+class Win32ContentDetails : public IContentDetails
 {
 public:
-    //  One place in the Content row, after the name: under it, then the
-    //  middle column's two lines, then the right column's two. A place with
-    //  an empty value is drawn blank.
-    struct Slot
-    {
-        std::wstring  label;
-        std::wstring  value;
-    };
-
-    static constexpr size_t  kSlotCount = 5;
-
-    using Slots = std::array<Slot, kSlotCount>;
-
     Win32ContentDetails() = default;
-    ~Win32ContentDetails();
+    ~Win32ContentDetails() override;
 
     Win32ContentDetails (const Win32ContentDetails &)             = delete;
     Win32ContentDetails & operator= (const Win32ContentDetails &) = delete;
 
     //  Starts the thread; `message` goes to `hwnd` when details arrive.
-    void  Start (HWND hwnd, UINT message);
+    void  Start (HWND hwnd, UINT message) override;
 
     //  The details for a path when they have been read; otherwise queues the
     //  path and returns false.
-    bool  TryGet (const std::wstring & path, Slots & outSlots);
+    bool  TryGet (const std::wstring & path, Slots & outSlots) override;
 
     //  Whether details arrived since the last call.
-    bool  TakeArrived ();
+    bool  TakeArrived () override;
 
     //  Clears every item's details, as a folder's change may have changed
     //  them.
-    void  Clear ();
+    void  Clear () override;
 
     //  The shell's Content view lines for an item. Empty slots when the shell
     //  has none.

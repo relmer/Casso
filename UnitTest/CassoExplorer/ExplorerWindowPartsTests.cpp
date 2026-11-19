@@ -1135,14 +1135,11 @@ public:
     TEST_METHOD (CardBar_OffersAPoForAnImageA2retroNetDoesntRead)
     {
         Rig                rig;
-        FixtureProvider    fixtures;
-        std::vector<Byte>  po;
+        std::vector<Byte>  po   = DemoAssets::Copy (IDR_FIXTURE_CE_PRODOS);
         std::vector<Byte>  dsk (NibblizationLayer::kImageByteSize, 0);
         std::string        text = "[drives]\n";
 
 
-
-        AssertSucceeded (fixtures.OpenFixture ("CassoExplorer/prodos.po", po));
 
         for (size_t at = 0; at < po.size(); at++)
         {

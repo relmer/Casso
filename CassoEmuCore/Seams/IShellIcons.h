@@ -2,6 +2,8 @@
 
 #include "Pch.h"
 
+class IDiskPictures;
+
 
 
 
@@ -52,6 +54,19 @@ public:
     virtual std::shared_ptr<const DxuiIconImage>  GetForIconResource (const std::wstring & resource)  { (void) resource; return nullptr; }
     virtual void                                  SetSizePx          (int sizePx)                     { (void) sizePx; }
     virtual std::shared_ptr<const DxuiIconImage>  GetLinkBadge       () { return nullptr; }
+
+    //  The list's icons: the window's DPI, thumbnails for pictures, a disk
+    //  image's picture, Home's plain folders, and per-path icons loaded in the
+    //  background, with `message` posted to `hwnd` when some are ready. Each
+    //  does nothing, the default, for an implementation with no list icons.
+    virtual void  SetDpi                (UINT dpi)                  { (void) dpi; }
+    virtual void  SetThumbnails         (bool thumbnails)           { (void) thumbnails; }
+    virtual void  SetPictures           (IDiskPictures * pictures)  { (void) pictures; }
+    virtual void  SetPlainFolders       (bool plain)                { (void) plain; }
+    virtual void  LoadInBackground      (HWND hwnd, UINT message)   { (void) hwnd; (void) message; }
+    virtual bool  TakeLoaded            ()                          { return false; }
+    virtual bool  ForgetMissingPictures ()                          { return false; }
+    virtual void  ForgetPictures        ()                          {}
 
     //  The icon as Explorer's navigation pane draws it: without the overlays
     //  its file list draws, such as a cloud folder's sync state. The path's

@@ -2,7 +2,7 @@
 
 #include "Pch.h"
 
-#include "CassoExplorer/Model/CatalogModel.h"
+#include "Seams/IPropertyColumns.h"
 
 
 
@@ -24,17 +24,9 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class Win32PropertyColumns
+class Win32PropertyColumns : public IPropertyColumns
 {
 public:
-    struct Property
-    {
-        std::wstring  canonicalName;
-        std::wstring  title;
-        int           widthDip     = 0;
-        bool          rightAligned = false;
-    };
-
     //  A device's MAC address, as Network's column shows it. Its property has
     //  no canonical name, so it goes by its key.
     static constexpr const wchar_t *  s_kMacAddress = L"{656A3BB3-ECC0-43FD-8477-4AE0404A96CD} 12294";
@@ -42,45 +34,42 @@ public:
     //  A property's key by its canonical name or its key's text.
     static HRESULT  GetKey (const std::wstring & name, PROPERTYKEY & outKey);
 
-    //  One value an item has for each chosen property, in their order.
-    using Values = std::vector<CatalogModel::PropertyKey>;
-
     Win32PropertyColumns() = default;
-    ~Win32PropertyColumns();
+    ~Win32PropertyColumns() override;
 
     Win32PropertyColumns (const Win32PropertyColumns &)             = delete;
     Win32PropertyColumns & operator= (const Win32PropertyColumns &) = delete;
 
     //  Starts the thread; `message` goes to `hwnd` when values arrive.
-    void  Start (HWND hwnd, UINT message);
+    void  Start (HWND hwnd, UINT message) override;
 
     //  The properties read for each item, by canonical name. A change clears
     //  the values read for the last ones.
-    void  SetProperties (const std::vector<std::wstring> & canonicalNames);
+    void  SetProperties (const std::vector<std::wstring> & canonicalNames) override;
 
     //  An item's values when they have been read; otherwise queues the path
     //  and returns false. stamp is the item's date and size, so an item that
     //  changes is read again.
-    bool  TryGet (const std::wstring & path, const std::wstring & stamp, Values & outValues);
+    bool  TryGet (const std::wstring & path, const std::wstring & stamp, Values & outValues) override;
 
     //  An item's values, read now when they haven't been.
-    Values  ReadNow (const std::wstring & path, const std::wstring & stamp);
+    Values  ReadNow (const std::wstring & path, const std::wstring & stamp) override;
 
     //  Whether values arrived since the last call.
-    bool  TakeArrived ();
+    bool  TakeArrived () override;
 
     //  Whether no item is waiting to be read.
-    bool  IsQueueEmpty ();
+    bool  IsQueueEmpty () override;
 
     //  Clears every item's values, as a folder's change may have changed them.
-    void  Clear ();
+    void  Clear () override;
 
     //  Every property the shell offers as a column, by title.
-    static std::vector<Property>  ListViewable ();
+    std::vector<Property>  ListViewable () override;
 
     //  A property's title and width by its canonical name; false for a name
     //  missing from the property system.
-    static bool  TryDescribe (const std::wstring & canonicalName, Property & outProperty);
+    bool  TryDescribe (const std::wstring & canonicalName, Property & outProperty) override;
 
     static Values  Read (const std::wstring & path, const std::vector<PROPERTYKEY> & keys);
 

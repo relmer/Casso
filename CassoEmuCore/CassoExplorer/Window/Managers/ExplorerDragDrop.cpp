@@ -49,8 +49,8 @@ ExplorerDragDrop::ExplorerDragDrop (ExplorerContext & context)
 
 void ExplorerDragDrop::SetIconDpi (UINT dpi)
 {
-    m_dragIcons.SetDpi    (dpi);
-    m_dragIcons.SetSizePx (MulDiv (kDragImageDip, (int) dpi, (int) DxuiDpiScaler::kBaseDpi));
+    m_context.dragIcons.SetDpi    (dpi);
+    m_context.dragIcons.SetSizePx (MulDiv (kDragImageDip, (int) dpi, (int) DxuiDpiScaler::kBaseDpi));
 }
 
 
@@ -86,7 +86,7 @@ void ExplorerDragDrop::BeginTreeDrag (const Location & location)
     if (location.kind != Location::Kind::AppleDrive)
     {
         hr = m_context.shellVerbs.DragItems ({ location.path }, DROPEFFECT_COPY | DROPEFFECT_MOVE | DROPEFFECT_LINK,
-                                              (location.kind == Location::Kind::DiskImage) ? m_dragIcons.GetForKind (IShellIcons::Kind::DiskImage).get() : nullptr);
+                                              (location.kind == Location::Kind::DiskImage) ? m_context.dragIcons.GetForKind (IShellIcons::Kind::DiskImage).get() : nullptr);
         IGNORE_RETURN_VALUE (hr, S_OK);
 
         m_context.folderSync.RefreshAfterHostChange();
@@ -134,7 +134,7 @@ void ExplorerDragDrop::BeginDiskDrag (const std::wstring & driveId)
     got = GetCursorPos (&start);
     IGNORE_RETURN_VALUE (got, TRUE);
 
-    hr = DxuiDragDropSource::Begin (std::move (formats), DROPEFFECT_COPY, start, effect, nullptr, m_dragIcons.GetForKind (IShellIcons::Kind::DiskImage).get());
+    hr = DxuiDragDropSource::Begin (std::move (formats), DROPEFFECT_COPY, start, effect, nullptr, m_context.dragIcons.GetForKind (IShellIcons::Kind::DiskImage).get());
     IGNORE_RETURN_VALUE (hr, S_OK);
 
     m_context.window.Invalidate();
@@ -159,7 +159,7 @@ std::shared_ptr<const DxuiIconImage> ExplorerDragDrop::GetRowDragImage()
 
 
 
-    return found ? BrowserCells::GetRowIcon (m_context.browser.GetRows()[(size_t) selected[0]], m_context.browser.GetLocation(), m_dragIcons) : nullptr;
+    return found ? BrowserCells::GetRowIcon (m_context.browser.GetRows()[(size_t) selected[0]], m_context.browser.GetLocation(), m_context.dragIcons) : nullptr;
 }
 
 

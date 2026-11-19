@@ -34,10 +34,14 @@
 #include "CassoExplorer/Window/Panes/ExplorerStatusBar.h"
 #include "CassoExplorer/Window/Panes/ExplorerToolbars.h"
 #include "CassoExplorer/Window/Panes/ExplorerTreePane.h"
+#include "Seams/IContentDetails.h"
 #include "Seams/IHostDialogs.h"
 #include "Seams/IInfoTips.h"
+#include "Seams/IPackagedCommands.h"
+#include "Seams/IPropertyColumns.h"
 #include "Seams/IShellIcons.h"
 #include "Seams/IShellItemVerbs.h"
+#include "Seams/IShellPreview.h"
 #include "Seams/Win32IntentChannel.h"
 
 
@@ -55,10 +59,16 @@
 
 struct ExplorerServices
 {
-    std::unique_ptr<IHostDialogs>     dialogs;
-    std::unique_ptr<IShellIcons>      shellIcons;
-    std::unique_ptr<IInfoTips>        infoTips;
-    std::unique_ptr<IShellItemVerbs>  shellVerbs;
+    std::unique_ptr<IHostDialogs>       dialogs;
+    std::unique_ptr<IShellIcons>        shellIcons;
+    std::unique_ptr<IInfoTips>          infoTips;
+    std::unique_ptr<IShellItemVerbs>    shellVerbs;
+    std::unique_ptr<IShellIcons>        listIcons;   // the list's, loaded in the background
+    std::unique_ptr<IShellIcons>        dragIcons;   // drawn as each drag starts
+    std::unique_ptr<IContentDetails>    contentDetails;
+    std::unique_ptr<IPropertyColumns>   propertyColumns;
+    std::unique_ptr<IPackagedCommands>  packagedCommands;
+    std::unique_ptr<IShellPreview>      shellPreview;
 
     static ExplorerServices  CreateWin32 ();
 };

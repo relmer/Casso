@@ -25,9 +25,7 @@ public:
 
     //  The preview of a disk image has the picture of its screen and the
     //  line with its boot result under it, at 100% and at 150%: beside the
-    //  platter in a wide pane, and three quarters as tall as it is wide. The
-    //  platter's analysis reads the file from the disk, so the image is in a
-    //  folder of the test's in the temporary folder as well.
+    //  platter in a wide pane, and three quarters as tall as it is wide.
     TEST_METHOD (Preview_HasADiskImagesScreenAndResultLine_At100And150Percent)
     {
         for (UINT dpi : { 96u, 144u })
@@ -37,7 +35,7 @@ public:
             ThumbnailRecord        record;
             bool                   isDrawn = false;
             RECT                   screen  = {};
-            std::filesystem::path  folder  = std::filesystem::temp_directory_path() / std::format (L"CassoPreviewScreen{}_{}", ::GetCurrentProcessId(), dpi);
+            std::filesystem::path  folder  = std::filesystem::path (L"C:\\Disks");
             std::filesystem::path  image   = folder / L"a.dsk";
 
 
@@ -50,8 +48,6 @@ public:
             rig.scaler.SetDpi (dpi);
             rig.prefs.previewVisible = true;
             rig.Seed ("CassoExplorer/dos33.dsk", image.c_str());
-            std::filesystem::create_directories (folder);
-            AssertSucceeded (DiskImageStore::WriteFileAtomically (image.string(), rig.io.files[image.string()]));
             rig.Open();
             Assert::IsTrue (rig.browser.NavigateToAddress (folder.wstring()));
             rig.parts->listPane.FillList();
@@ -72,7 +68,6 @@ public:
             Assert::AreEqual ((long) rig.scaler.ToPx (PreviewDiskThumbnail::kScreenDip), screen.right - screen.left);
             Assert::AreEqual ((screen.right - screen.left) * 3 / 4, screen.bottom - screen.top);
 
-            std::filesystem::remove_all (folder);
         }
     }
 
@@ -87,7 +82,7 @@ public:
             Rig                    rig;
             FakeDiskPictures       pictures;
             ThumbnailRecord        record;
-            std::filesystem::path  folder = std::filesystem::temp_directory_path() / std::format (L"CassoPreviewScreenNext{}_{}", ::GetCurrentProcessId(), dpi);
+            std::filesystem::path  folder = std::filesystem::path (L"C:\\Disks");
             LONG                   top    = 0;
 
 
@@ -99,14 +94,12 @@ public:
             rig.app.pictures = &pictures;
             rig.scaler.SetDpi (dpi);
             rig.prefs.previewVisible = true;
-            std::filesystem::create_directories (folder);
 
             for (const wchar_t * name : { L"a.dsk", L"b.dsk" })
             {
                 std::filesystem::path  image = folder / name;
 
                 rig.Seed ("CassoExplorer/dos33.dsk", image.c_str());
-                AssertSucceeded (DiskImageStore::WriteFileAtomically (image.string(), rig.io.files[image.string()]));
             }
 
             rig.Open();
@@ -147,7 +140,6 @@ public:
             read();
             Assert::AreEqual (top, rig.parts->preview.GetContentRect().top, std::format (L"and when b's analysis finishes at {} dpi", dpi).c_str());
 
-            std::filesystem::remove_all (folder);
         }
     }
 
@@ -155,9 +147,7 @@ public:
     //  The preview of a disk image has its file-system verdict at the top, at
     //  100% and at 150%: Bad as an error infobar with its first finding of
     //  damage and Repair disk image, Suspect as an info infobar with its
-    //  first suspect finding and Inspect disk image, and nothing for OK. The
-    //  analysis reads the file from the disk, so each image is in a folder of
-    //  the test's in the temporary folder as well.
+    //  first suspect finding and Inspect disk image, and nothing for OK.
     TEST_METHOD (Preview_HasTheFileSystemVerdictAboveTheThumbnail_At100And150Percent)
     {
         struct Case { const wchar_t * name; vector<Byte> bytes; const wchar_t * text; DxuiInfoBanner::Severity severity; const wchar_t * action; };
@@ -179,7 +169,7 @@ public:
             {
                 Rig                    rig;
                 bool                   isDrawn = false;
-                std::filesystem::path  folder  = std::filesystem::temp_directory_path() / std::format (L"CassoPreviewVerdict{}_{}", ::GetCurrentProcessId(), dpi);
+                std::filesystem::path  folder  = std::filesystem::path (L"C:\\Disks");
                 std::filesystem::path  image   = folder / c.name;
                 std::string            narrow  = image.string();
                 RECT                   pane    = {};
@@ -191,8 +181,6 @@ public:
                 AssertSucceeded (rig.fs.WriteAllText (image.c_str(), std::string (c.bytes.begin(), c.bytes.end())));
                 rig.io.files[narrow]  = c.bytes;
                 rig.io.stamps[narrow] = FileStamp { c.bytes.size(), 100 };
-                std::filesystem::create_directories (folder);
-                AssertSucceeded (DiskImageStore::WriteFileAtomically (narrow, c.bytes));
                 rig.Open();
                 Assert::IsTrue (rig.browser.NavigateToAddress (folder.wstring()));
                 rig.parts->listPane.FillList();
@@ -233,7 +221,6 @@ public:
                                 repair.top >= thumbnail.GetPlatterRect().bottom, std::format (L"Inspect... beside the platter's bottom or under it at {} dpi", dpi).c_str());
                 Assert::IsTrue (repair.right <= pane.right && repair.right >= pane.right - rig.scaler.ToPx (40), L"at the right");
 
-                std::filesystem::remove_all (folder);
             }
         }
     }
@@ -252,12 +239,11 @@ public:
         for (UINT dpi : { 96u, 144u })
         {
             Rig                    rig;
-            std::filesystem::path  folder = std::filesystem::temp_directory_path() / std::format (L"CassoPreviewReserve{}_{}", ::GetCurrentProcessId(), dpi);
+            std::filesystem::path  folder = std::filesystem::path (L"C:\\Disks");
             LONG                   top    = 0;
 
             rig.scaler.SetDpi (dpi);
             rig.prefs.previewVisible = true;
-            std::filesystem::create_directories (folder);
 
             for (std::pair<const wchar_t *, const vector<Byte> *> file : { std::pair { L"a.dsk", &damaged }, { L"b.dsk", &damaged }, { L"c.dsk", &clean } })
             {
@@ -266,7 +252,6 @@ public:
                 AssertSucceeded (rig.fs.WriteAllText ((folder / file.first).c_str(), std::string (file.second->begin(), file.second->end())));
                 rig.io.files[narrow]  = *file.second;
                 rig.io.stamps[narrow] = FileStamp { file.second->size(), 100 };
-                AssertSucceeded (DiskImageStore::WriteFileAtomically (narrow, *file.second));
             }
 
             rig.Open();
@@ -314,7 +299,6 @@ public:
             Assert::IsFalse (rig.parts->preview.GetThumbnail().GetVerdict().IsVisible(), L"c has no infobar");
             Assert::IsTrue  (rig.parts->preview.GetContentRect().top < top, L"and the space closes");
 
-            std::filesystem::remove_all (folder);
         }
     }
 
@@ -326,7 +310,7 @@ public:
         Rig                    rig;
         DxuiKeyEvent           key;
         vector<Byte>           bytes   = RepairFixtures::MakeDos33Bitmap().damaged;
-        std::filesystem::path  folder  = std::filesystem::temp_directory_path() / std::format (L"CassoPreviewRename{}", ::GetCurrentProcessId());
+        std::filesystem::path  folder  = std::filesystem::path (L"C:\\Disks");
         std::filesystem::path  before  = folder / L"a.dsk";
         std::filesystem::path  after   = folder / L"b.dsk";
         LONG                   top     = 0;
@@ -334,11 +318,9 @@ public:
 
 
         rig.prefs.previewVisible = true;
-        std::filesystem::create_directories (folder);
         AssertSucceeded (rig.fs.WriteAllText (before.c_str(), std::string (bytes.begin(), bytes.end())));
         rig.io.files[before.string()]  = bytes;
         rig.io.stamps[before.string()] = FileStamp { bytes.size(), 100 };
-        AssertSucceeded (DiskImageStore::WriteFileAtomically (before.string(), bytes));
 
         rig.verbs->onRename = [&] (const std::wstring &, const std::wstring &)
         {
@@ -348,7 +330,6 @@ public:
             rig.io.stamps[after.string()] = FileStamp { bytes.size(), 100 };
             rig.io.files.erase (before.string());
             rig.io.stamps.erase (before.string());
-            std::filesystem::rename (before, after);
             return S_OK;
         };
 
@@ -386,7 +367,6 @@ public:
         Assert::IsTrue   (rig.parts->preview.GetThumbnail().GetVerdict().IsVisible(), L"its infobar stays");
         Assert::AreEqual (top, rig.parts->preview.GetContentRect().top, L"the catalog stays put");
 
-        std::filesystem::remove_all (folder);
     }
 
 
@@ -403,7 +383,7 @@ public:
         {
             Rig                    rig;
             bool                   isDrawn  = false;
-            std::filesystem::path  folder   = std::filesystem::temp_directory_path() / std::format (L"CassoPreviewScroll{}_{}", ::GetCurrentProcessId(), dpi);
+            std::filesystem::path  folder   = std::filesystem::path (L"C:\\Disks");
             std::filesystem::path  image    = folder / L"bad.dsk";
             std::string            narrow   = image.string();
             RECT                   start    = {};
@@ -420,8 +400,6 @@ public:
             AssertSucceeded (rig.fs.WriteAllText (image.c_str(), std::string (bytes.begin(), bytes.end())));
             rig.io.files[narrow]  = bytes;
             rig.io.stamps[narrow] = FileStamp { bytes.size(), 100 };
-            std::filesystem::create_directories (folder);
-            AssertSucceeded (DiskImageStore::WriteFileAtomically (narrow, bytes));
             rig.Open();
             rig.parts->layout.SetClient (RECT { 0, 0, rig.scaler.ToPx (1280), rig.scaler.ToPx (440) });
             Assert::IsTrue (rig.browser.NavigateToAddress (folder.wstring()));
@@ -510,7 +488,6 @@ public:
 
             Assert::IsTrue (rig.parts->input.GetCursorForPoint (POINT { bar.left - rig.scaler.ToPx (20), catalogY }) == IDC_IBEAM, std::format (L"the I-beam over the catalog at {} dpi", dpi).c_str());
 
-            std::filesystem::remove_all (folder);
         }
     }
 
@@ -522,7 +499,7 @@ public:
         vector<Byte>           bytes   = RepairFixtures::MakeDos33HeaderZeroed().damaged;
         Rig                    rig;
         bool                   isDrawn = false;
-        std::filesystem::path  folder  = std::filesystem::temp_directory_path() / std::format (L"CassoPreviewHeader{}", ::GetCurrentProcessId());
+        std::filesystem::path  folder  = std::filesystem::path (L"C:\\Disks");
         std::filesystem::path  image   = folder / L"lost.dsk";
         std::string            narrow  = image.string();
         std::wstring           system;
@@ -533,8 +510,6 @@ public:
         AssertSucceeded (rig.fs.WriteAllText (image.c_str(), std::string (bytes.begin(), bytes.end())));
         rig.io.files[narrow]  = bytes;
         rig.io.stamps[narrow] = FileStamp { bytes.size(), 100 };
-        std::filesystem::create_directories (folder);
-        AssertSucceeded (DiskImageStore::WriteFileAtomically (narrow, bytes));
         rig.Open();
         Assert::IsTrue (rig.browser.NavigateToAddress (folder.wstring()));
         rig.parts->listPane.FillList();
@@ -560,7 +535,6 @@ public:
 
         Assert::AreEqual (std::wstring (L"DOS 3.3, damaged"), system);
 
-        std::filesystem::remove_all (folder);
     }
 
 

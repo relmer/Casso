@@ -12,6 +12,7 @@ class CassoLinkDriveManager;
 class CassoLinkManager;
 class GivenNames;
 class IDiskPictures;
+class IDiskThumbnailBuilder;
 class ExplorerAddressBar;
 class ExplorerCommandManager;
 class ExplorerDragDrop;
@@ -41,10 +42,14 @@ class FullSendWindowManager;
 class IExplorerWindow;
 class IFolderWatcher;
 class IHostDialogs;
+class IContentDetails;
 class IInfoTips;
+class IPackagedCommands;
+class IPropertyColumns;
 class ILinkAnnouncements;
 class IShellIcons;
 class IShellItemVerbs;
+class IShellPreview;
 class PhysicalCards;
 class RunningCassoRegistry;
 struct CassoExplorerPrefs;
@@ -85,6 +90,8 @@ public:
     GivenNames                 * givenNames  = nullptr;   // without it, a renamed image's name isn't stored for its disk's fingerprint
     const PickerRequest        * picker      = nullptr;   // with it, the window is a picker for this request
     PickerOutcome              * outcome     = nullptr;   // where a picker's confirm puts the path
+    bool                         isInline    = false;     // with it, a disk image's thumbnail is built when its result is taken, on the calling thread
+    IDiskThumbnailBuilder      * thumbnails  = nullptr;   // without it, an image of tracks is built by DiskThumbnailWorker::Build
 };
 
 
@@ -113,6 +120,12 @@ public:
     IShellIcons                 & shellIcons;
     IInfoTips                   & infoTips;
     IShellItemVerbs             & shellVerbs;
+    IShellIcons                 & listIcons;
+    IShellIcons                 & dragIcons;
+    IContentDetails             & contentDetails;
+    IPropertyColumns            & propertyColumns;
+    IPackagedCommands           & packagedCommands;
+    IShellPreview               & shellPreview;
     CassoExplorerCommands       & commands;
     DxuiDpiScaler               & scaler;
     const DxuiTheme *           & theme;

@@ -9,7 +9,7 @@
 #include "../Dxui/MockDxuiTextRenderer.h"
 #include "../Dxui/MockDxuiTheme.h"
 #include "../EmuTests/FakeDiskFileIo.h"
-#include "../EmuTests/FixtureProvider.h"
+#include "../EmuTests/DemoAssets.h"
 #include "../Inspector/RepairFixtures.h"
 #include "../UiTests/InMemoryFileSystem.h"
 #include "FakeDiskPictures.h"
@@ -33,6 +33,61 @@
 #include "Devices/Disk/Partitions/PhysicalCards.h"
 #include "Machines/Apple2/Common/NibblizationLayer.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnceThumbnails
+//
+//  Each image's thumbnail built once in a run and reused, by its bytes, so
+//  the preview's layout tests don't analyze the same disk again.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+class OnceThumbnails : public IDiskThumbnailBuilder
+{
+public:
+    static OnceThumbnails &  Get()
+    {
+        static OnceThumbnails  s_thumbnails;
+
+        return s_thumbnails;
+    }
+
+    DiskThumbnailResult  BuildTrackThumbnail (IDiskFileIo & fileIo, const std::wstring & path) override
+    {
+        std::vector<Byte>            bytes;
+        DiskThumbnailResult          result;
+        std::lock_guard<std::mutex>  guard (m_lock);
+        HRESULT                      hr = fileIo.ReadAllBytes (TextEncoding::WideToUtf8 (path), bytes);
+
+
+
+        result.path = path;
+
+        if (SUCCEEDED (hr))
+        {
+            auto  found = m_built.find (bytes);
+
+            if (found == m_built.end())
+            {
+                found = m_built.emplace (bytes, DiskThumbnailWorker::BuildFromBytes (bytes, path)).first;
+            }
+
+            result      = found->second;
+            result.path = path;
+        }
+
+        return result;
+    }
+
+private:
+    std::mutex                                          m_lock;
+    std::map<std::vector<Byte>, DiskThumbnailResult>    m_built;
+};
 
 
 
@@ -88,10 +143,18 @@ struct ExplorerWindowPartsRig
         app.watcher = &watcher;
         app.links   = links.get();
 
-        services.dialogs    = std::make_unique<FakeHostDialogs>();
-        services.shellIcons = std::make_unique<BlankShellIcons>();
-        services.infoTips   = std::make_unique<RecordingInfoTips>();
-        services.shellVerbs = std::make_unique<RecordingShellVerbs>();
+        services.dialogs          = std::make_unique<FakeHostDialogs>();
+        services.shellIcons       = std::make_unique<BlankShellIcons>();
+        services.infoTips         = std::make_unique<RecordingInfoTips>();
+        services.shellVerbs       = std::make_unique<RecordingShellVerbs>();
+        services.listIcons        = std::make_unique<FakeListIcons>();
+        services.dragIcons        = std::make_unique<BlankShellIcons>();
+        services.contentDetails   = std::make_unique<BlankContentDetails>();
+        services.propertyColumns  = std::make_unique<BlankPropertyColumns>();
+        services.packagedCommands = std::make_unique<BlankPackagedCommands>();
+        services.shellPreview     = std::make_unique<BlankShellPreview>();
+        app.isInline              = true;
+        app.thumbnails            = &OnceThumbnails::Get();
 
         icons   = static_cast<BlankShellIcons *>     (services.shellIcons.get());
         tips    = static_cast<RecordingInfoTips *>   (services.infoTips.get());
@@ -107,16 +170,19 @@ struct ExplorerWindowPartsRig
         links.reset();
     }
 
-    //  A fixture image at a path on the in-memory host.
+    //  A fixture image, compiled into the test assembly, at a path on the
+    //  in-memory host.
     void  Seed (const char * fixture, const wchar_t * path)
     {
-        FixtureProvider    fixtures;
+        bool               isDos  = strcmp (fixture, "CassoExplorer/dos33.dsk") == 0;
+        bool               isPro  = strcmp (fixture, "CassoExplorer/prodos.po") == 0;
         std::vector<Byte>  bytes;
         std::string        narrow;
 
 
 
-        AssertSucceeded (fixtures.OpenFixture (fixture, bytes));
+        Microsoft::VisualStudio::CppUnitTestFramework::Assert::IsTrue (isDos || isPro, L"only the embedded fixtures");
+        bytes = DemoAssets::Copy (isDos ? IDR_FIXTURE_CE_DOS33 : IDR_FIXTURE_CE_PRODOS);
         AssertSucceeded (fs.WriteAllText (path, std::string (bytes.begin(), bytes.end())));
 
         for (const wchar_t * p = path; *p != L'\0'; p++)
@@ -156,26 +222,14 @@ struct ExplorerWindowPartsRig
         parts->layout.RecomputeLayout();
     }
 
-    //  Polls `isDone`, with the window's message for loaded icons before each
-    //  poll, for up to kWaitMs: the icons are loaded on other threads.
+    //  `isDone` after the window's message for loaded icons and the
+    //  thumbnail's result are taken. The rig's loaders and the thumbnail run
+    //  inline, so one pass finishes them.
     static bool  WaitFor (ExplorerWindowPartsRig & rig, const std::function<bool()> & isDone)
     {
-        static constexpr int  kWaitMs  = 5000;
-        static constexpr int  kPollMs  = 10;
-        auto                  deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds (kWaitMs);
-        bool                  done     = isDone();
+        rig.parts->HandleAppMessage ((UINT) AppMessage::ExplorerIconsLoaded, 0, 0);
+        rig.parts->preview.GetThumbnail().TakeResult();
 
-
-
-        while (!done && std::chrono::steady_clock::now() < deadline)
-        {
-            std::this_thread::sleep_for (std::chrono::milliseconds (kPollMs));
-
-            rig.parts->HandleAppMessage ((UINT) AppMessage::ExplorerIconsLoaded, 0, 0);
-            rig.parts->preview.GetThumbnail().TakeResult();
-            done = isDone();
-        }
-
-        return done;
+        return isDone();
     }
 };
