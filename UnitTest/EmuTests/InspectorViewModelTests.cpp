@@ -199,6 +199,37 @@ public:
 
 
 
+    TEST_METHOD (ARangeFromAGapSelectsTheSectorItRunsIntoAndItsBytes)
+    {
+        DiskAnalysis           analysis;
+        InspectorViewModel     model;
+        const TrackAnalysis *  track = nullptr;
+        int                    first = 0;
+        int                    end   = 0;
+        int                    bytes = -1;
+        int                    count = 0;
+
+
+
+        analysis = GetDsk();
+        model.SetDisk     (7);
+        model.SetAnalysis (&analysis);
+        model.SelectQuarterTrack (0);
+
+        //  From the gap before sector 1's address field into its data, past the
+        //  86 nibbles that have only the bytes' low bits.
+        track = model.GetTrack();
+        first = track->fields[track->sectors[1].addressField].firstNibble - 2;
+        end   = track->fields[track->sectors[1].dataField].bodyNibble + 120;
+        model.SelectNibbles (0, first, end - first);
+
+        Assert::AreEqual (1, model.GetSectorIndex(), L"the range runs into sector 1");
+        Assert::IsTrue   (model.GetBytesOfNibbles (bytes, count), L"and covers some of its bytes");
+        Assert::IsTrue   (bytes == 0 && count > 0);
+    }
+
+
+
     TEST_METHOD (ReanalysisKeepsTheSectorNearestTheSameCell)
     {
         DiskAnalysis        analysis;

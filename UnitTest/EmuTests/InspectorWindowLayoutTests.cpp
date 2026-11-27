@@ -123,4 +123,24 @@ public:
         Assert::IsTrue (f.platter.bottom <= f.platterColumn.bottom - in.cornerBandPx);
         Assert::IsTrue (f.stripControls.bottom <= in.bounds.bottom);
     }
+
+
+    TEST_METHOD (Platter_InANarrowColumnIsCenteredDownTheColumn)
+    {
+        InspectorWindowLayout::Inputs  in    = MakeInputs();
+        InspectorWindowLayout::Frames  f;
+        LONG                           above = 0;
+        LONG                           below = 0;
+
+
+
+        in.splitFraction = 0.2;
+        in.cornerBandPx  = 60;
+        f                = InspectorWindowLayout::Plan (in, MakeScaler());
+        above            = f.platter.top - f.platterColumn.top;
+        below            = f.platterColumn.bottom - in.cornerBandPx - f.platter.bottom;
+
+        Assert::IsTrue (f.platter.right - f.platter.left < f.platterColumn.bottom - f.platterColumn.top - in.cornerBandPx, L"the column is narrower than it is tall");
+        Assert::IsTrue (std::abs (above - below) <= 1, L"as much room above the platter as below");
+    }
 };

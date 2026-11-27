@@ -106,8 +106,9 @@ void InspectorTableView::SetColumns (const vector<std::wstring> & titles, int tr
     {
         DxuiListView::Column  column;
 
-        column.title = title;
-        column.elide = DxuiElide::Tail;
+        column.title    = title;
+        column.elide    = DxuiElide::Tail;
+        column.widthDip = (m_isSeverityDrawn && static_cast<int> (columns.size()) == m_iconColumn) ? kSeverityColumnDip : 0;
         columns.push_back (column);
     }
 
@@ -372,6 +373,17 @@ void InspectorTableView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text
     m_list.SetTheme (&theme);
     m_list.Paint (painter, text, theme);
 
+    for (int row = m_list.GetTopRow(); m_isSeverityDrawn && row < static_cast<int> (m_rows.size()); row++)
+    {
+        RECT  rect = GetBadgeRect (row, static_cast<size_t> (m_iconColumn));
+
+        if (rect.right > rect.left && m_rows[static_cast<size_t> (row)].severity >= 0)
+        {
+            DxuiSeverityBadge::Draw (painter, static_cast<DxuiSeverity> (m_rows[static_cast<size_t> (row)].severity), static_cast<float> (rect.left), static_cast<float> (rect.top),
+                                     static_cast<float> (rect.right - rect.left), theme, m_context.palette.colors.sectorBad);
+        }
+    }
+
     //  An empty list has its line where its first row would be.
     if (m_rows.empty() && !m_emptyText.empty())
     {
@@ -488,6 +500,45 @@ bool InspectorTableView::OnKey (const DxuiKeyEvent & ev)
 int InspectorTableView::GetTopHeightPx() const
 {
     return m_caption.empty() ? 0 : m_scaler.ToPx (kCaptionDip);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  InspectorTableView::GetBadgeRect
+//
+//  Centered in the row's whole cell, not the text's part of it, which starts
+//  past the column's padding.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+RECT InspectorTableView::GetBadgeRect (int row, size_t column) const
+{
+    RECT  cell   = {};
+    RECT  list   = m_list.GetBounds();
+    int   sizePx = m_scaler.ToPx (kSeverityIconDip);
+    int   left   = 0;
+    int   top    = 0;
+
+
+
+    if (row < 0 || row >= static_cast<int> (m_rows.size()) || !m_list.GetCellRectPx (row, static_cast<int> (column), cell))
+    {
+        return RECT {};
+    }
+
+    left = list.left + (cell.left + cell.right - sizePx) / 2;
+    top  = list.top + (cell.top + cell.bottom - sizePx) / 2;
+
+    if (top < list.top + m_list.GetHeaderHeightPx() || top + sizePx > list.bottom)
+    {
+        return RECT {};
+    }
+
+    return RECT { left, top, left + sizePx, top + sizePx };
 }
 
 

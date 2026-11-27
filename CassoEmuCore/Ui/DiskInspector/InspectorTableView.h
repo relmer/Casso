@@ -26,7 +26,9 @@ public:
     using SelectFn = std::function<void (const TableRow & row)>;
     using SortFn   = std::function<void (int column)>;
 
-    static constexpr int  kCaptionDip = 22;
+    static constexpr int  kCaptionDip        = 22;
+    static constexpr int  kSeverityIconDip   = 14;
+    static constexpr int  kSeverityColumnDip = 28;      // a severity column, as wide as its icon and a margin
 
     explicit InspectorTableView (InspectorViewContext & context);
 
@@ -41,8 +43,12 @@ public:
     //  A column whose cells the view draws, as an icon, in place of their
     //  text; Copy includes the text. None by default.
     void  SetIconColumn (int column) { m_iconColumn = column; }
-    void  SetRows       (vector<TableRow> rows);
-    void  SetCaption    (const std::wstring & caption) { m_caption = caption; }
+
+    //  An icon column in which each row's severity is drawn as the Issues
+    //  tab's badge.
+    void  SetSeverityColumn (int column) { m_iconColumn = column; m_isSeverityDrawn = true; }
+    void  SetRows           (vector<TableRow> rows);
+    void  SetCaption        (const std::wstring & caption) { m_caption = caption; }
 
     //  Rows with a title and no value head a group: a click collapses or
     //  expands the rows under them, and those rows are indented.
@@ -89,16 +95,20 @@ protected:
     virtual int   GetTopHeightPx () const;
     virtual void  PaintTop       (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, const RECT & top);
 
+    //  Where a severity icon in a column of a row goes, empty out of view.
+    RECT  GetBadgeRect (int row, size_t column) const;
+
     DxuiListView            m_list;
     vector<TableRow>        m_rows;
     vector<std::wstring>    m_titles;
     std::wstring            m_caption;
     std::wstring            m_emptyText;
     SelectFn                m_select;
-    bool                    m_isGrouped   = false;
+    bool                    m_isGrouped       = false;
     vector<TableRow>        m_allRows;
     std::set<std::wstring>  m_collapsed;
     std::wstring            m_toggle;
-    bool                    m_isSelecting = false;
-    int                     m_iconColumn  = -1;
+    bool                    m_isSelecting     = false;
+    int                     m_iconColumn      = -1;
+    bool                    m_isSeverityDrawn = false;
 };

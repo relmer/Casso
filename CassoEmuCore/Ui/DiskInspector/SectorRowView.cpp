@@ -13,9 +13,10 @@
 static constexpr LPCWSTR  s_kpszLabel  = L"Sectors, in the order they pass the head";
 static constexpr float    s_kHitDotDip = 3.0f;
 
-//  While comparing, a sector that matches the other image's is dimmed by
-//  this, as a matching nibble is.
-static constexpr uint32_t  s_kDimMatch = 0x99000000u;
+//  While comparing, a sector that matches the other image's has its caption
+//  and outline drawn this much of the way from the button's color to their
+//  color, and a sector that differs is drawn at full strength.
+static constexpr float     s_kMatchShare = 0.35f;
 
 
 
@@ -37,6 +38,7 @@ void SectorRowView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, con
     RECT                   r          = {};
     std::wstring           caption;
     uint32_t               color      = 0;
+    uint32_t               fill       = 0;
     bool                   selected   = false;
     std::set<int>          differ;
     bool                   isCompared = m_context.comparison != nullptr && m_context.model != nullptr;
@@ -73,19 +75,16 @@ void SectorRowView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, con
             color    = m_context.palette.GetStateColor (sector.state);
             selected = order[i] == m_context.model->GetSectorIndex();
             caption  = std::wstring (DiskInspectorPalette::GetStateSymbol (sector.state)) + InspectorFormat::FormatSector (sector.sector).substr (1);
+            fill     = selected ? theme.SelectionBackground() : (m_hover == static_cast<int> (i) ? theme.ButtonHover() : theme.ButtonIdle());
+            color    = (isCompared && !differ.contains (sector.sector)) ? DxuiColor::Mix (fill, color, s_kMatchShare) : color;
 
             painter.FillRoundedRect (static_cast<float> (r.left), static_cast<float> (r.top), static_cast<float> (r.right - r.left), static_cast<float> (r.bottom - r.top),
-                                     DxuiTheme::kCornerRadiusDip, selected ? theme.SelectionBackground() : (m_hover == static_cast<int> (i) ? theme.ButtonHover() : theme.ButtonIdle()));
+                                     DxuiTheme::kCornerRadiusDip, fill);
             painter.OutlineRoundedRect (static_cast<float> (r.left), static_cast<float> (r.top), static_cast<float> (r.right - r.left), static_cast<float> (r.bottom - r.top),
                                         DxuiTheme::kCornerRadiusDip, m_scaler.ToPxf (selected ? 2.0f : 1.0f), selected ? theme.Accent() : color);
             text.DrawString (caption.c_str(), static_cast<float> (r.left), static_cast<float> (r.top), static_cast<float> (r.right - r.left), static_cast<float> (r.bottom - r.top),
                              color, m_scaler.ToPxf (kTextDip), DxuiTheme::kBodyFace, DxuiTextHAlign::Center, DxuiTextVAlign::Center, DxuiFontWeight::SemiBold, false);
 
-            if (isCompared && !differ.contains (sector.sector))
-            {
-                painter.FillRoundedRect (static_cast<float> (r.left), static_cast<float> (r.top), static_cast<float> (r.right - r.left), static_cast<float> (r.bottom - r.top),
-                                         DxuiTheme::kCornerRadiusDip, s_kDimMatch);
-            }
 
             //  A corner mark at the top left of a sector with pending edits (FR-097).
             if (m_context.edits != nullptr && m_context.edits->HasChanges (track->slot, sector.sector))

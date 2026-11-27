@@ -2,6 +2,8 @@
 
 #include "Ui/DiskInspector/Components/ViewTables.h"
 #include "Devices/Disk/Inspector/DiskComparer.h"
+#include "Devices/Disk/Inspector/FindingFormatter.h"
+#include "Ui/DiskInspector/ComparisonText.h"
 #include "Ui/DiskInspector/Components/IInspectorComponentHost.h"
 #include "Ui/DiskInspector/Components/InspectorSession.h"
 #include "Ui/DiskInspector/InspectorMarquee.h"
@@ -54,15 +56,33 @@ void ViewTables::RefreshTables()
         vector<std::wstring>  columns = InspectorTables::GetTrackColumns();
         vector<TableRow>      rows    = m_session.context.hasDisk ? InspectorTables::BuildTracks (m_session.analysis, m_session.context.findMarks, &m_session.edits, &m_session.appliedSlots, m_session.context.drive) : vector<TableRow>();
 
-        //  While comparing, each quarter track's verdict (FR-121).
+        //  While comparing, each quarter track's verdict (FR-121), and a track
+        //  that differs is a warning in the severity column.
         if (m_session.comparison.IsComparing())
         {
             ComparisonText::AddVerdictColumn (columns, rows, m_session.comparison.GetResult(), m_session.comparison.IsWhollyBusy() || !m_session.comparison.HasResult(), m_session.comparison.GetComparing());
+
+            for (TableRow & row : rows)
+            {
+                row.severity = std::max (row.severity, ComparisonText::GetVerdictSeverity (m_session.comparison.GetResult(), row.quarterTrack));
+            }
         }
 
-        if (m_session.comparison.IsComparing() != m_isTracksCompared)
+        columns.insert (columns.begin(), std::wstring());
+
+        for (TableRow & row : rows)
         {
+            row.cells.insert (row.cells.begin(), (row.severity >= 0) ? FindingFormatter::FormatSeverity (static_cast<FindingSeverity> (row.severity)) : std::wstring());
+        }
+
+        SortTracks (rows, m_tracksSortColumn, m_isTracksDescending);
+
+        if (!m_isTracksSet || m_session.comparison.IsComparing() != m_isTracksCompared)
+        {
+            m_session.views.tracks->SetSeverityColumn (0);
             m_session.views.tracks->SetColumns (columns);
+            m_session.views.tracks->SetSortIndicator (m_tracksSortColumn, m_isTracksDescending);
+            m_isTracksSet      = true;
             m_isTracksCompared = m_session.comparison.IsComparing();
         }
 
@@ -300,4 +320,92 @@ void ViewTables::SelectSectorB (int quarterTrack, int sector)
             break;
         }
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ViewTables::SortTracksBy
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ViewTables::SortTracksBy (int column)
+{
+    m_isTracksDescending = (column == m_tracksSortColumn) ? !m_isTracksDescending : column == 0;
+    m_tracksSortColumn   = column;
+
+    m_session.views.tracks->SetSortIndicator (m_tracksSortColumn, m_isTracksDescending);
+    m_session.isTablesDirty = true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ViewTables::SortTracks
+//
+//  A cell that starts with a number sorts by it, before a cell that
+//  doesn't; the others sort by their text.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ViewTables::SortTracks (vector<TableRow> & inOutRows, int column, bool isDescending)
+{
+    auto  getNumber = [] (const std::wstring & text, double & outValue)
+    {
+        std::wstring  digits;
+
+
+
+        for (wchar_t ch : text)
+        {
+            if (iswdigit (ch) || ch == L'.' || (ch == L'-' && digits.empty()))
+            {
+                digits += ch;
+            }
+            else if (ch != L',' || digits.empty())
+            {
+                break;
+            }
+        }
+
+        outValue = digits.empty() ? 0.0 : wcstod (digits.c_str(), nullptr);
+
+        return !digits.empty() && digits != L"-" && digits != L".";
+    };
+
+
+
+    std::stable_sort (inOutRows.begin(), inOutRows.end(), [&] (const TableRow & x, const TableRow & y)
+    {
+        double  a       = 0.0;
+        double  b       = 0.0;
+        int     order   = 0;
+        bool    isNumA  = false;
+        bool    isNumB  = false;
+
+
+
+        if (column == 0)
+        {
+            order = (x.severity < y.severity) ? -1 : (x.severity > y.severity) ? 1 : 0;
+        }
+        else if (column > 0 && static_cast<size_t> (column) < x.cells.size() && static_cast<size_t> (column) < y.cells.size())
+        {
+            isNumA = getNumber (x.cells[static_cast<size_t> (column)], a);
+            isNumB = getNumber (y.cells[static_cast<size_t> (column)], b);
+            order  = (isNumA && isNumB) ? ((a < b) ? -1 : (a > b) ? 1 : 0)
+                   : (isNumA != isNumB) ? (isNumA ? -1 : 1)
+                   :                      _wcsicmp (x.cells[static_cast<size_t> (column)].c_str(), y.cells[static_cast<size_t> (column)].c_str());
+        }
+
+        order = isDescending ? -order : order;
+
+        return (order != 0) ? order < 0 : x.quarterTrack < y.quarterTrack;
+    });
 }

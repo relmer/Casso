@@ -328,45 +328,6 @@ RECT IssuesView::GetSeverityRect (int row) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  IssuesView::GetBadgeRect
-//
-//  Where the severity icon in a column of a row goes, empty out of view.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-RECT IssuesView::GetBadgeRect (int row, size_t column) const
-{
-    const DxuiListView &  view   = m_list;
-    RECT                  cell   = {};
-    RECT                  list   = view.GetBounds();
-    int                   sizePx = m_scaler.ToPx (kSeverityIconDip);
-    int                   left   = 0;
-    int                   top    = 0;
-
-
-
-    if (row < 0 || row >= static_cast<int> (m_rows.size()) || !view.GetCellRectPx (row, static_cast<int> (column), cell))
-    {
-        return RECT {};
-    }
-
-    left = list.left + (cell.left + cell.right - sizePx) / 2;
-    top  = list.top + (cell.top + cell.bottom - sizePx) / 2;
-
-    if (top < list.top + view.GetHeaderHeightPx() || top + sizePx > list.bottom)
-    {
-        return RECT {};
-    }
-
-    return RECT { left, top, left + sizePx, top + sizePx };
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  IssuesView::Layout
 //
 //  The infobar across the top while it's shown, and the filter and the list

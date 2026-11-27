@@ -256,7 +256,9 @@ void InspectorViewModel::SelectSector (int quarterTrack, int sectorIndex)
 //
 //  InspectorViewModel::SelectNibbles
 //
-//  The sector whose field contains the first nibble is selected with them.
+//  The first sector with one of the nibbles in its address or data field is
+//  selected with them, so a range that starts in a gap selects the sector it
+//  runs into.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -283,14 +285,20 @@ void InspectorViewModel::SelectNibbles (int quarterTrack, int firstNibble, int n
         ClearBytes();
         m_anchorCell  = track->framed.nibbles[firstNibble].startCell;
         m_hasAnchor   = true;
-        field         = (firstNibble < static_cast<int> (track->fieldOfNibble.size())) ? track->fieldOfNibble[firstNibble] : -1;
         m_sectorIndex = -1;    // nibbles outside every sector, as a data field with no address field, select none
 
-        for (i = 0; i < track->sectors.size() && field >= 0; i++)
+        for (int n = 0; n < m_nibbleCount && m_sectorIndex < 0; n++)
         {
-            if (track->sectors[i].addressField == field || track->sectors[i].dataField == field)
+            size_t  at = static_cast<size_t> (firstNibble + n) % track->framed.nibbles.size();
+
+            field = (at < track->fieldOfNibble.size()) ? track->fieldOfNibble[at] : -1;
+
+            for (i = 0; i < track->sectors.size() && field >= 0; i++)
             {
-                m_sectorIndex = static_cast<int> (i);
+                if (track->sectors[i].addressField == field || track->sectors[i].dataField == field)
+                {
+                    m_sectorIndex = static_cast<int> (i);
+                }
             }
         }
 

@@ -8,6 +8,8 @@
 #include "Ui/DiskInspector/CompareDialog.h"
 #include "Ui/DiskInspector/ComparisonSession.h"
 #include "Ui/DiskInspector/ComparisonText.h"
+#include "Ui/DiskInspector/Components/ViewTables.h"
+#include "Ui/DiskInspector/InspectorTables.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 using Pairs = ComparisonTestImages;
@@ -417,6 +419,40 @@ public:
 
         c.isSectorsOnly = true;
         Assert::AreEqual (std::format (L"3 identical {0} 1 only in B", s_kpszMiddleDot), ComparisonText::FormatResult (c), L"with a sector image, the same sector data is identical");
+    }
+
+
+    TEST_METHOD (TracksThatDifferSortFirstWithAWarning)
+    {
+        DiskComparison    c;
+        vector<TableRow>  rows (4);
+
+
+
+        c.tracks.resize (4);
+        c.tracks[0].verdict = TrackVerdict::SameSectorData;
+        c.tracks[1].verdict = TrackVerdict::SameSectorData;
+        c.tracks[2].verdict = TrackVerdict::SectorsDiffer;
+        c.tracks[3].verdict = TrackVerdict::NotCompared;
+        c.isSectorsOnly     = true;
+
+        for (int qt = 0; qt < 4; qt++)
+        {
+            rows[qt].quarterTrack = qt;
+            rows[qt].severity     = ComparisonText::GetVerdictSeverity (c, qt);
+            rows[qt].cells        = { std::wstring(), std::to_wstring (10 - qt) };
+        }
+
+        Assert::AreEqual (static_cast<int> (FindingSeverity::Warning), rows[2].severity);
+        Assert::AreEqual (-1, rows[0].severity, L"with a sector image, the same sector data matches");
+
+        ViewTables::SortTracks (rows, 0, true);
+        Assert::AreEqual (2, rows[0].quarterTrack, L"the track that differs first");
+        Assert::AreEqual (3, rows[1].quarterTrack, L"then the one not compared");
+        Assert::AreEqual (0, rows[2].quarterTrack, L"then the rest in track order");
+
+        ViewTables::SortTracks (rows, 1, false);
+        Assert::AreEqual (3, rows[0].quarterTrack, L"by a column's numbers, smallest first");
     }
 
 

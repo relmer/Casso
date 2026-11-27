@@ -378,7 +378,8 @@ static std::wstring FormatEdited (int slot, const EditController * edits, const 
 //  All 160 quarter tracks (FR-047). A quarter track that shares its record
 //  with others lists them; the measurements are its record's. With the
 //  drive's counts, each record the guest wrote since the disk was inserted
-//  and each quarter track's read visits.
+//  and each quarter track's read visits. Each row's severity is its record's
+//  most severe finding's.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -421,6 +422,12 @@ vector<TableRow> InspectorTables::BuildTracks (const DiskAnalysis & analysis, co
         }
 
         row.quarterTrack = qt;
+
+        for (size_t f = 0; has && f < track->findings.size(); f++)
+        {
+            row.severity = std::max (row.severity, static_cast<int> (FindingFormatter::GetSeverity (track->findings[f])));
+        }
+
         row.cells        =
         {
             FormatQuarterTrackCell (qt),

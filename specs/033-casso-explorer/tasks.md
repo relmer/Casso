@@ -2279,3 +2279,10 @@ No MVP: each story ships whole. Merge master into this branch after each phase. 
 - [X] T1445 Findings and Find results while comparing: state which image they cover. Done 2026-11-25: "Issues in <file>" and "Find results in <file>" captions
 - [X] T1446 Reword "by 8 bits" on the extra and missing rows of the Differences tab. Done 2026-11-25: extra and missing nibbles have no bit count
 - [X] T1447 Check whether the inspector builds a sector image's tracks as Convert does, and share one nibblizer if they differ. Checked 2026-11-25: both go through `Nibblizer::NibblizeWithMap`, so no change
+- [ ] T1448 Tracks tab while comparing: add a severity column first, with the Issues tab's glyphs, so a track that differs is easy to find. Sort by severity, then by track, until a header is clicked. Find out why the columns right of Sector 0 are empty when a .dsk is compared with a .woz (walk of 2026-11-27, item 2)
+- [ ] T1449 Dim the sector buttons of matching sectors by their text color, as the rest of the inspector dims, not by a darker background, which is hard to see (walk item 6)
+- [ ] T1450 A selection of nibbles in the strip selects the bytes they encode in the Sectors tab for every sector, not only sector 0. Today on sector 1 the platter follows and the hex view doesn't (walk item 7)
+- [ ] T1451 Find while comparing: search the second image, and search the hex view's bytes (walk item 11)
+- [ ] T1452 Update the other image's strip as a selection is dragged in either strip. Today it updates with a visible lag (walk item 15)
+- [ ] T1453 Center the platter in its area when it is scaled to fit after the splitter moves or the window is resized. Today it is pinned to the top
+- [ ] T1454 Prepare test images for walk items 5, 12 and 13, and walk them with the owner: a drive's disk now against as inserted, two flux images with a difference between them, and two images where one has nibbles the other lacks

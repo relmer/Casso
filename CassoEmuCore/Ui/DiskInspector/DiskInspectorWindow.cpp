@@ -676,6 +676,7 @@ void DiskInspectorWindow::OnCreate()
     m_session.views.tracks->SetColumns  (InspectorTables::GetTrackColumns());
     m_session.views.image->SetColumns   (InspectorTables::GetImageColumns());
     m_session.views.tracks->SetOnSelect   ([this] (const TableRow & row) { m_tables->SelectFromRow (row); });
+    m_session.views.tracks->SetOnSort     ([this] (int column) { m_tables->SortTracksBy (column); });
     m_session.views.issues->SetOnSelect ([this] (const TableRow & row) { m_tables->SelectFromRow (row); });
     m_session.views.issues->SetOnRepair ([this] (const std::set<std::wstring> & chosen) { OpenRepair (chosen); });
     m_session.views.image->SetGrouped   (true);
@@ -1175,6 +1176,14 @@ bool DiskInspectorWindow::OnMouse (const DxuiMouseEvent & ev)
     }
 
     isHandled = isHandled || isComponent;
+
+    //  While comparing, a selection dragged in either strip is linked to the
+    //  other strip as the pointer moves, not at the next frame.
+    if (isHandled && m_session.comparison.IsComparing())
+    {
+        m_comparisonPart->SyncSideB();
+        Invalidate();
+    }
 
     //  The views draw their hover from where the pointer is (FR-148), and
     //  the platter draws none under its corner groups (FR-163).

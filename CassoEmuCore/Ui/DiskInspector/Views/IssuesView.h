@@ -38,8 +38,6 @@ public:
     using RepairFn = std::function<void (const std::set<std::wstring> & chosen)>;
 
     static constexpr int     kFilterDip         = 28;
-    static constexpr int     kSeverityIconDip   = 14;
-    static constexpr int     kSeverityColumnDip = 28;      // the severity column, as wide as its icon and a margin
     static constexpr size_t  kCellColumn        = 5;
     static constexpr int     kBannerGapDip      = 6;
     static constexpr size_t  kFindingColumn     = 1;
@@ -89,7 +87,6 @@ private:
     void  ShowColumns    ();
     int   GetOtherSector (const TableRow & row) const;
     bool  IsComparing    () const { return m_otherAnalysis != nullptr; }
-    RECT  GetBadgeRect   (int row, size_t column) const;
     RECT  GetToggleRect  (int category) const;
     bool  HasBanner      () const;
     void  UpdateBanner   ();

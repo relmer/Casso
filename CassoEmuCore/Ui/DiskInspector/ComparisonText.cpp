@@ -480,6 +480,52 @@ void ComparisonText::AddVerdictColumn (vector<std::wstring> & inOutColumns, vect
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ComparisonText::GetVerdictSeverity
+//
+//  With a sector image, the same sector data is a match; otherwise it
+//  differs in what a sector image doesn't record, which is information.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int ComparisonText::GetVerdictSeverity (const DiskComparison & comparison, int quarterTrack)
+{
+    int  severity = -1;
+
+
+
+    if (quarterTrack >= 0 && quarterTrack < static_cast<int> (comparison.tracks.size()))
+    {
+        switch (comparison.tracks[static_cast<size_t> (quarterTrack)].verdict)
+        {
+            case TrackVerdict::SectorsDiffer:
+            case TrackVerdict::NibblesDiffer:
+            case TrackVerdict::OnlyInA:
+            case TrackVerdict::OnlyInB:
+                severity = static_cast<int> (FindingSeverity::Warning);
+                break;
+
+            case TrackVerdict::NotCompared:
+                severity = static_cast<int> (FindingSeverity::Info);
+                break;
+
+            case TrackVerdict::SameSectorData:
+                severity = comparison.isSectorsOnly ? -1 : static_cast<int> (FindingSeverity::Info);
+                break;
+
+            default:
+                break;
+        }
+    }
+
+    return severity;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ComparisonText::FindInHunk
 //
 //  A nibble inside a hunk pairs with B's nibble as far into B's side of the
