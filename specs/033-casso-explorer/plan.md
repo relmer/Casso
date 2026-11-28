@@ -903,9 +903,11 @@ reads of three captures of Karateka side A from the //c (R77). A later read
 of a whole track falls from about 28 packets to about 3. A position's first
 read, a read with no revolution and most reads of a quarter track are sent
 as they are today. The mean over a capture falls from 33.8 packets a read
-to about 14.5, so the estimate for a capture is about 15 minutes, against
-the 30 measured and the 10 of this phase's goal. 0.9 s is the estimate for
-a whole track's later reads alone.
+to about 14.5. The link log of the 2026-11-28 capture has where a read's
+time goes (R77), and by it the estimate for a capture is about 21 minutes,
+against the 30 measured and the 10 of this phase's goal: the compare of a
+read with its predecessor takes time with no packet sent, and the stored
+turn doubles the bytes compared.
 
 **The second module** (`CaptureCard.s`, module id `CM`, kind 2).
 

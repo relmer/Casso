@@ -1532,12 +1532,23 @@ CiderPress II's file viewer, from its GUI manual, was compared feature by featur
   next position's reads too: a whole track's later reads with a revolution and a place, 385
   reads, a mean of 3.1 packets; a position's first read, about 32; a
   read with no revolution, 37 to 55; a quarter track's reads, 17 to 55.
-- **Conclusion**: a whole track's later reads take about 0.9 s (0.65 s for
-  the seek, the read and the turn search, 0.1 s for the search of the
-  stored turn, 0.14 s on the line). The capture's mean is about 1.4 s a
-  read and its time about 15 minutes, not the 10 of the phase's goal.
-  A position's first read can't be shortened by a turn of that position,
-  and the noise between tracks has no turn to compare with.
+- **A read's time today**, from the link log of the same capture, 651
+  reads in 29.8 minutes: 0.665 s from the request to the first packet,
+  7.2 minutes in all; 1.93 s from the first packet to the last, 20.9
+  minutes, for a mean of 35 packets; 0.15 s from the Status to the next
+  request, 1.7 minutes. Packets are 44 ms apart, so 35 of them are
+  1.54 s, and the other 0.39 s is the encoder with no packet sent: the
+  compare of the second turn with the first, about 24 cycles a byte, and
+  the marks' runs of a read at 10 cycles, 0.22 s.
+- **Conclusion**: a whole track's later reads take about 1.5 s: 0.65 s
+  before the first packet, 0.1 s for the search of the stored turn, 0.4 s
+  for the compare of both turns, 0.2 s for the marks and 0.13 s on the
+  line. The capture's time is about 21 minutes, not the 10 of the
+  phase's goal. A position's first read can't be shortened by a turn of
+  that position, and the noise between tracks has no turn to compare
+  with. A compare loop of 17 cycles a byte is about 1.5 minutes less.
+  The capture has 12.8 reads for each whole track, and the reads'
+  count (T1461) is the largest part of what is left.
 - **What would take it further**, none of it in T1458: quarter tracks
   captured right after their whole track, so the stored turn is the
   neighbor's, about a minute; fewer bytes sent for a read with no
