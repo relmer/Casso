@@ -1511,3 +1511,109 @@ CiderPress II's file viewer, from its GUI manual, was compared feature by featur
   null modem on a socket. MAME's drives are not Casso's code, so an
   assumption shared by the block module and Casso's drives fails there.
   How much of a UniDisk 3.5 MAME runs is the first thing T1474 finds out.
+
+## R77. What a stored turn saves, measured on real reads (T1458)
+
+- **Method**: the encoding of R78 and R79 was run in a script on the
+  `.reads` files of three captures of Karateka side A from the owner's
+  //c, 2026-11-27 and 2026-11-28, each about 630 reads of 137 positions.
+  A read's marks were counted as 1,760 bytes at 8 cycles and 150 at 10.
+- **Result**, in 256-byte packets a read, for the drive 1 capture of the
+  drive 1 write; the other two are within 2 packets of it:
+
+  | Encoding | Mean | Median |
+  |---|---|---|
+  | Version 14 | 33.8 | 26.6 |
+  | Version 14 with the move token | 30.4 | 26.4 |
+  | Stored turn | 20.8 | 9.5 |
+  | Stored turn with the move token | 15.8 | 2.3 |
+
+  By kind of read, with one position's stored turn compared with the
+  next position's reads too: a whole track's later reads with a revolution and a place, 385
+  reads, a mean of 3.1 packets; a position's first read, about 32; a
+  read with no revolution, 37 to 55; a quarter track's reads, 17 to 55.
+- **A read's time today**, from the link log of the same capture, 651
+  reads in 29.8 minutes: 0.665 s from the request to the first packet,
+  7.2 minutes in all; 1.93 s from the first packet to the last, 20.9
+  minutes, for a mean of 35 packets; 0.15 s from the Status to the next
+  request, 1.7 minutes. Packets are 44 ms apart, so 35 of them are
+  1.54 s, and the other 0.39 s is the encoder with no packet sent: the
+  compare of the second turn with the first, about 24 cycles a byte, and
+  the marks' runs of a read at 10 cycles, 0.22 s.
+- **Conclusion**: a whole track's later reads take about 1.5 s: 0.65 s
+  before the first packet, 0.1 s for the search of the stored turn, 0.4 s
+  for the compare of both turns, 0.2 s for the marks and 0.13 s on the
+  line. The capture's time is about 21 minutes, not the 10 of the
+  phase's goal. A position's first read can't be shortened by a turn of
+  that position, and the noise between tracks has no turn to compare
+  with. A compare loop of 17 cycles a byte is about 1.5 minutes less.
+  The capture has 12.8 reads for each whole track, and the reads'
+  count (T1461) is the largest part of what is left.
+- **What would take it further**, none of it in T1458: quarter tracks
+  captured right after their whole track, so the stored turn is the
+  neighbor's, about a minute; fewer bytes sent for a read with no
+  revolution, up to 3 minutes, which is a question of what the PC does
+  with such reads; the move token in version 14 for a machine with no
+  card, a tenth of its packets.
+
+## R78. The stored turn and its place in a read (T1458)
+
+- **Decision**: the first 47 pages of a read, 1.86 turns, in the language
+  card's `$D000` to `$FEFF`. The module searches it from 256 on for the
+  read's 32 bytes at 256, and takes the first place where the read's 32
+  bytes at 1,280 match as well. The read's byte i then has the stored
+  turn's byte at the place plus i for its predecessor.
+- **Rationale**: two reads start at different places in the turn. With
+  1.86 turns stored and the search over one turn from 256, the first
+  turn of the read is in the stored bytes for every place but the last
+  512, where the last pages of the first turn are sent as values, as today.
+  One turn stored would end partway through the read's first turn and
+  continue at its start, a second pointer in the encoder's loop. Two samples
+  are findrev's guard against a run of one value, as in a blank
+  sector. A wrong place makes the encoding longer, not wrong. The search
+  is at most 6,500 places at about 12 cycles each, under 0.1 s.
+- **Alternatives**: the stored turn sent by the PC, 47 packets; a turn of
+  each neighbor too, in the card's other bank, which has 4K.
+
+## R79. The move token (T1458)
+
+- **Fact**: of 448 reads compared with the read before them, 240 have a
+  byte more or less than it somewhere in the turn, mostly in a gap, and
+  mostly twice, one each way. Version 14's copies have one fixed
+  distance, so every value after such a byte is sent as it is. The same
+  happens between a read's two turns.
+- **Decision**: the token `0 0 d` moves the predecessor by d. `0 0` is
+  unused in version 14, where a copy's count is 1 to 127. At each of the 32 values after a copy ends, a move of 1, -1, 2 and -2
+  is compared, and the first with 12 matching values is taken.
+- **Rationale**: the table in R77: the stored turn's median falls from 9.5
+  packets to 2.3 with the token. The limit of 32 values bounds the compares
+  in a read that matches nothing, about 100 cycles a byte otherwise.
+- **Alternatives**: a second search of the stored turn after a miss,
+  0.1 s each; moves beyond 2, which the saved reads don't have.
+
+## R80. The language card: switches, vectors and what is in it (T1458, T1459)
+
+- **Decision**: as plan.md Phase 37 has it. The ROM is switched out only
+  in the search and the encoding, and switched in around each packet sent.
+  The card's `$FFFA` to `$FFFF` have the addresses of stubs in the module
+  that switch the ROM in and jump through the ROM's vector. A card with
+  ProDOS in it is treated as absent.
+- **Facts**: `$C081` read twice selects the ROM for reads and the card's
+  bank 2 for writes; `$C080` selects the card for reads, write-protected;
+  `$C082` the ROM. A //e's and a //c's reset selects the ROM. The Apple
+  Language Card in a ][ or ][ Plus is not changed by a reset, so the 6502
+  reads its reset vector from the card's RAM when the card is selected.
+  The program runs with interrupts off from its entry. Its `sendpage`
+  calls a serial card's firmware on some builds, which may call the ROM.
+  DOS 3.3's `INT` and `FP` check `$E000` for `$20` or `$4C` before they
+  switch to a language in the card.
+- **Rationale**: with the ROM in everywhere outside the module's two
+  loops, the program's exits, its key check and the firmware it calls run
+  as they do today, and the stubs are the one path a reset takes. A
+  stale stub address is in the card after another module is loaded, and
+  the card is never selected for reads then.
+- **Alternatives**: the stored turn in auxiliary memory, which a ][ Plus
+  and a 64K //e don't have; ProDOS's code saved and put back, with no
+  room for it; a restart of the Apple at exit when the card was written,
+  the faster capture for a machine under ProDOS, with no return to
+  BASIC.

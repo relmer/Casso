@@ -4,6 +4,7 @@
 
 #include "CassoLink/CassoLinkCodec.h"
 #include "CassoLink/Session/CaptureMarks.h"
+#include "CassoLink/Session/CaptureStream.h"
 
 
 
@@ -15,29 +16,32 @@
 //
 //  What the capture module sends for a read, worked out in C++ from the rules
 //  in Capture.s, for a test to compare with what the module sends on an
-//  emulated 6502. The values follow the encoder of version 11 step for step:
+//  emulated 6502. The values follow the encoder of version 15 step for step:
 //  findrev's length, a copy checked for before a repeat, a repeat only within a
-//  page, and a token never past RUNMAX bytes or CAPEND.
+//  page, a move at the first values after a copy, and a token never past
+//  RUNMAX bytes or CAPEND.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 class CaptureModuleModel
 {
 public:
-    static constexpr size_t  kReadBytes  = 0x9000 - 0x5900;
+    static constexpr size_t  kReadBytes  = 0x9000 - 0x5A00;
     static constexpr size_t  kPage       = 256;
-    static constexpr size_t  kFirstPage  = 0x59;
+    static constexpr size_t  kFirstPage  = 0x5A;
     static constexpr size_t  kEndPage    = 0x90;
     static constexpr size_t  kMinLength  = 4800;
     static constexpr size_t  kMaxLength  = 7000;
     static constexpr size_t  kSample     = 1024;
     static constexpr size_t  kSampleLen  = 32;
     static constexpr size_t  kRunMax     = 129;
+    static constexpr size_t  kMoveTries  = 32;
+    static constexpr size_t  kMoveLength = 12;
     static constexpr Byte    kTopBit     = 0x80;
     static constexpr Byte    kLowBits    = 0x7F;
     static constexpr Byte    kPacketMark = 0xC1;
     static constexpr size_t  kPayload    = 1 + kPage + 2;
-    static constexpr size_t  kRunRoom    = 0x5900 - 0x5478;
+    static constexpr size_t  kRunRoom    = 0x5A00 - 0x5590;
 
     //  findrev: the first length at which the read's first kSampleLen bytes,
     //  and those from kSample, repeat with the marks ignored; 0 for none.
@@ -91,6 +95,9 @@ public:
         size_t             copyPage  = length != 0 ? length / kPage + kFirstPage + 1 : 0x100;
         bool               canCopy   = false;
         size_t             at        = 0;
+        ptrdiff_t          move      = 0;
+        size_t             movesLeft = 0;
+        size_t             from      = 0;
 
 
 
@@ -104,9 +111,9 @@ public:
             Byte    value = (Byte) (read[at] | kTopBit);
             size_t  y     = at % kPage;
 
-            if (canCopy && AreSameValue (read[at], read[at - length]))
+            if (canCopy && CaptureStream::GetPredecessor (at, length, move, from) && AreSameValue (read[at], read[from]))
             {
-                while (count < cap && AreSameValue (read[at + count], read[at + count - length]))
+                while (count < cap && AreSameValue (read[at + count], read[from + count]))
                 {
                     count++;
                 }
@@ -115,7 +122,18 @@ public:
                 {
                     out.push_back (0);
                     out.push_back ((Byte) (count - 2));
-                    canCopy = Advance (at, count, copyPage) || canCopy;
+                    movesLeft = kMoveTries;
+                    canCopy   = Advance (at, count, copyPage) || canCopy;
+                    continue;
+                }
+            }
+
+            if (movesLeft > 0)
+            {
+                movesLeft--;
+
+                if (cap >= kMoveLength && TryMove (read, at, length, move, out))
+                {
                     continue;
                 }
             }
@@ -144,6 +162,69 @@ public:
         }
 
         return out;
+    }
+
+    //  tokmove: the first of 1, -1, 2 and -2 by which the predecessor
+    //  moved matches the next kMoveLength values, as a move token and added
+    //  to `move`; false for none.
+    static bool  TryMove (const std::vector<Byte> & read, size_t at, size_t length, ptrdiff_t & ioMove, std::vector<Byte> & ioOut)
+    {
+        for (ptrdiff_t delta : { 1, -1, 2, -2 })
+        {
+            size_t  from    = 0;
+            bool    matches = CaptureStream::GetPredecessor (at, length, ioMove + delta, from);
+
+            for (size_t each = 0; matches && each < kMoveLength; each++)
+            {
+                matches = AreSameValue (read[at + each], read[from + each]);
+            }
+
+            if (matches)
+            {
+                ioOut.insert (ioOut.end(), { 0, 0, (Byte) delta });
+                ioMove += delta;
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    //  The move tokens in an encoding's values, each as the place in
+    //  `encoded` of its 0, for a read of `count` bytes.
+    static std::vector<size_t>  FindMoves (const std::vector<Byte> & encoded, size_t count)
+    {
+        std::vector<size_t>  moves;
+        size_t               at     = 2;
+        size_t               values = 0;
+
+
+
+        while (values < count && at < encoded.size())
+        {
+            if (encoded[at] != 0)
+            {
+                values++;
+                at++;
+            }
+            else if (encoded[at + 1] == 0)
+            {
+                moves.push_back (at);
+                at += 3;
+            }
+            else if (encoded[at + 1] < kTopBit)
+            {
+                values += encoded[at + 1] + 2;
+                at     += 2;
+            }
+            else
+            {
+                values += (encoded[at + 1] & kLowBits) + 3;
+                at     += 3;
+            }
+        }
+
+        return moves;
     }
 
     //  `at` moved on by `count`; true once `at` is on a page copies may

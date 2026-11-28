@@ -4443,6 +4443,11 @@ it was.
   owner before it is pushed: the Apple's lines for a 3.5-inch drive, for an
   ejected disk already sent, and for the pause; the boot result for a disk
   that requires a IIgs; and the README's instructions.
+- **FR-329**: Make CassoLink ProDOS disk (FR-199) MUST also write an 800K
+  disk, from a 140K or an 800K ProDOS disk image the user picks, that
+  boots from a 3.5-inch drive and installs the virtual drives (FR-200).
+  The 800K disk MUST be written to a 3.5-inch drive over CassoLink and
+  saved as an image (owner, 2026-11-28).
 
 ### Key Entities
 

@@ -60,9 +60,11 @@ bool CaptureStream::FindRevolution (std::span<const Byte> bytes, size_t & outLen
 
 bool CaptureStream::Decode (std::span<const Byte> encoded, size_t count, Byte moduleVersion, std::vector<Byte> & outBytes)
 {
-    size_t  at       = 2;
-    size_t  distance = 0;
-    bool    valid    = encoded.size() >= 2;
+    size_t     at       = 2;
+    size_t     distance = 0;
+    ptrdiff_t  move     = 0;
+    size_t     from     = 0;
+    bool       valid    = encoded.size() >= 2;
 
 
 
@@ -87,15 +89,21 @@ bool CaptureStream::Decode (std::span<const Byte> encoded, size_t count, Byte mo
 
         if (valid && token == s_kEscape)
         {
-            valid = false;
+            valid = at < encoded.size();
+
+            if (valid)
+            {
+                move += (int8_t) encoded[at++];
+                valid = GetPredecessor (outBytes.size(), distance, move, from);
+            }
         }
         else if (valid && token < s_kRepeatToken)
         {
-            valid = distance > 0 && outBytes.size() >= distance;
+            valid = GetPredecessor (outBytes.size(), distance, move, from);
 
             for (size_t each = 0; valid && each < (size_t) token + s_kCopyBase; each++)
             {
-                outBytes.push_back (outBytes[outBytes.size() - distance]);
+                outBytes.push_back (outBytes[from + each]);
             }
         }
         else if (valid)
@@ -110,6 +118,28 @@ bool CaptureStream::Decode (std::span<const Byte> encoded, size_t count, Byte mo
     }
 
     valid = valid && outBytes.size() == count && CaptureMarks::Apply (encoded, moduleVersion, at, outBytes);
+
+    return valid;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CaptureStream::GetPredecessor
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CaptureStream::GetPredecessor (size_t at, size_t length, ptrdiff_t move, size_t & outAt)
+{
+    ptrdiff_t  place = (ptrdiff_t) at - (ptrdiff_t) length + move;
+    bool       valid = length > 0 && place >= 0 && place < (ptrdiff_t) at;
+
+
+
+    outAt = valid ? (size_t) place : 0;
 
     return valid;
 }
