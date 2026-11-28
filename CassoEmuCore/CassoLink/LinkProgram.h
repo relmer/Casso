@@ -160,7 +160,7 @@ public:
 
     //  The capture module's version in its header (Capture.s), which selects
     //  how the PC decodes its marks.
-    static constexpr Byte    kCaptureModuleVersion = 13;
+    static constexpr Byte    kCaptureModuleVersion = 14;
 
     //  The universal boot disk's payload: the first stage, which finds the
     //  machine's interfaces and waits for the PC on all of them, then each

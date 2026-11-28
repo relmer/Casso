@@ -197,7 +197,7 @@ public:
     //  CAPCODE.
     TEST_METHOD (TheCaptureModule_FitsBelowItsLoopsCopies)
     {
-        static constexpr size_t  kRoom = 0x5470 - 0x5000;
+        static constexpr size_t  kRoom = 0x5478 - 0x5000;
 
         std::vector<Byte>  module;
         std::string        errors;
@@ -1894,7 +1894,7 @@ public:
     //  are byte for byte the ones Capture.s specifies, the values as tokens,
     //  the marks in `encoding` and the last packet padded; and the PC decodes
     //  them to the read. Returns the marks' length in bytes.
-    static size_t  AssertSendsTheEncoding (const std::vector<Byte> & read, Byte encoding)
+    static size_t  AssertSendsTheEncoding (const std::vector<Byte> & read, Byte encoding, Byte delay = CaptureModuleCpu::kDelay10)
     {
         static constexpr size_t  kHeader = 6;
         static constexpr size_t  kPacket = 5 + CaptureModuleModel::kPayload + 1;
@@ -1910,13 +1910,13 @@ public:
 
         Assert::AreNotEqual ((size_t) 0, CaptureModuleModel::FindLength (read), L"the read repeats");
 
-        CaptureModuleModel::AppendMarks (read, encoded);
+        CaptureModuleModel::AppendMarks (read, delay, encoded);
         Assert::AreEqual (encoding, encoded[values], L"the marks' encoding");
 
         expected = CaptureModuleModel::BuildPackets (encoded);
 
         cpu.Load();
-        cpu.Encode (read);
+        cpu.Encode (read, delay);
 
         Assert::AreEqual (LinkProgram::kCaptureModuleVersion, cpu.module[3], L"the module's version");
         Assert::IsTrue (cpu.sent == expected, DescribeMismatch (cpu.sent, expected).c_str());
@@ -1967,6 +1967,41 @@ public:
         Logger::WriteMessage (std::format ("marks: {} bytes as runs, against {} as bits\n", marks, CaptureModuleModel::kReadBytes / 8).c_str());
         Assert::IsTrue (marks < CaptureModuleModel::kReadBytes / 8);
     }
+
+    //  A read at 8 cycles is sent as bits even when its runs would fit, and
+    //  a read with many marks takes fewer cycles at 8 than at 10, where its
+    //  runs are built until they pass RUNBUF's end.
+    TEST_METHOD (AReadAt8Cycles_SendsItsMarksAsBits_WithNoRunsBuilt)
+    {
+        static constexpr uint32_t  kFewStrays  = 500;
+        static constexpr uint32_t  kManyStrays = 4;
+
+        std::vector<Byte>  few     = CaptureModuleModel::MakeRead (77, kFewStrays, 3);
+        std::vector<Byte>  many    = CaptureModuleModel::MakeRead (1234, kManyStrays, 1);
+        CaptureModuleCpu   at8;
+        CaptureModuleCpu   at10;
+        uint64_t           spent8  = 0;
+        uint64_t           spent10 = 0;
+
+
+
+        Assert::AreEqual (CaptureModuleModel::kReadBytes / 8, AssertSendsTheEncoding (few, CaptureMarks::kBits, CaptureModuleCpu::kDelay8));
+
+        at8.Load();
+        spent8 = at8.cycles;
+        at8.Encode (many, CaptureModuleCpu::kDelay8);
+        spent8 = at8.cycles - spent8;
+
+        at10.Load();
+        spent10 = at10.cycles;
+        at10.Encode (many);
+        spent10 = at10.cycles - spent10;
+
+        Logger::WriteMessage (std::format ("{} cycles at 8, {} at 10 with the runs built\n", spent8, spent10).c_str());
+        Assert::IsTrue (at8.sent == at10.sent);
+        Assert::IsTrue (spent8 < spent10);
+    }
+
 
     //  The bytes of a packet's 256 go out faster than the line takes them: at
     //  115,200 baud, a byte every 88 cycles of a 1.023 MHz 6502. The 6551

@@ -1383,24 +1383,131 @@ CiderPress II's file viewer, from its GUI manual, was compared feature by featur
   rebuild. Both read the models from `kStockMachines` and the arguments
   from `LaunchCommand::MakeCassoArguments`.
 
+## R70. Which drives a Full Send takes, and their order (FR-319, FR-320)
 
-## R70. Full Send from 3.5-inch drives (tasks.md Phase 72)
+- **Decision**: a SmartPort unit whose type byte is a 3.5-inch disk drive,
+  with a disk of 800 or 1,600 blocks, is a Full Send drive. The round is
+  Disk II drives 1 and 2, then those units in List block devices' order.
+- **Rationale**: every block device is a "drive" to the session, and a
+  hard disk card's two 32 MB volumes would each take an hour. The type
+  byte and the size together exclude a hard disk, a //c's RAM disk and a
+  ProDOS block device with no SmartPort, all of which Create image reads.
+- **Alternatives**: every removable unit by STATUS's bits, which a CFFA
+  or a SCSI card also reports for a cartridge; a list picked on the
+  Apple's entry screen, more keys for a choice the type byte makes.
 
-**Finding**: a 3.5-inch drive is a SmartPort block device: the //c Plus's internal drive and the drives on its disk port, a UniDisk 3.5 or Apple 3.5 Drive on a Liron card, and a IIgs's. The block module lists them with their SmartPort type and size and reads them 512 bytes at a time. A SmartPort STATUS of a unit returns a general status byte with a disk-in-drive bit (bit 4). An Apple 3.5 Drive has no eject button; its disk comes out on a SmartPort CONTROL eject (code 4). A UniDisk 3.5 has a button and also takes the CONTROL eject. A read of a drive with no disk fails with `$2F`. Block reads don't see nibbles, so the copy-protection checks, which look at a track's nibbles, have nothing to read. An 800K read takes about 77 s at 115200 baud, set by the line speed.
+## R71. A new disk in a 3.5-inch drive (FR-321)
 
-**Decision** (approved by the owner, 2026-11-28):
+- **Decision**: the fingerprint is a hash of blocks 0 and 2 to 5, read
+  twice, as a Disk II's is of track 0 and the catalog track. `$2F` is a
+  drive with no disk.
+- **Rationale**: blocks 2 to 5 are a ProDOS or Apple Pascal volume
+  directory, and block 2 is an HFS disk's master directory block, which
+  has its name, dates and write count. The disk-switched bit of STATUS is
+  cleared by the first call after an insert on some firmware and by a
+  read on other firmware, and none of it can be checked on the owner's
+  hardware.
+- **Alternatives**: the disk-switched bit alone; a hash of the whole
+  disk before each send, 72 s on the line for a disk already sent.
 
-- **Drives in a round**: the Disk II drives 1 and 2, then each listed block device with SmartPort type $01 (a 3.5-inch drive) and 400K or 800K, in the order the block module lists them. A hard disk, a RAM disk and a fixed device of any other size are not part of a round. The round reads the drive after the one just read, then on through the list, then the drive just read, then waits for a key, as R34's order has it for two drives.
-- **Entry screen**: every drive in the round is listed with a number, D1 and D2 for the Disk II drives and "3.5 S5 U1" for a block device, with its slot and unit. All are in the round at first; a digit takes a drive out of the round or puts it back. Space starts the session.
-- **A new disk**: after a 3.5-inch disk is sent, the Apple ejects it with CONTROL eject. The drive is then read only once STATUS returns its disk-in-drive bit. A read that fails with `$2F` counts as an empty drive. A disk is new by its fingerprint, a SHA-256 of blocks 0 to 5 (the boot blocks and the ProDOS or Pascal directory), read twice, as R34's fingerprint tracks are.
-- **Image file**: `.po`, the blocks in order, with no header, which every Apple II emulator and CiderPress read. The name is `NNNN NAME.po`, from the ProDOS or Pascal volume name as `0002 LINKED.po` is today, and a disk with no volume name gets the name a 5.25-inch disk with no catalog gets today.
-- **Checks**: the boot check boots the image in an emulated //c Plus from its internal drive. The file-system check is ProDOS's or Pascal's. The duplicate check is the whole image's SHA-256, as for a 5.25-inch disk. The copy-protection checks don't apply; the manifest's protection column has "not checked (3.5-inch)". A raw capture isn't offered.
-- **Unreadable block**: a block that fails is read three more times, then written as zeros, and its number goes in the disk's unreadable list, as an unreadable sector does today.
-- **Manifest**: one row per disk with the columns it has today. The drive column has "3.5 S5 U1", and the size column has 400K or 800K.
+## R72. Eject (FR-322)
 
-**Rationale**: the block module already lists and reads the drives, so a 3.5-inch drive joins the round without a new Apple-side read path. Ejecting the disk is how a Full Send operator swaps an Apple 3.5 Drive's disk at all, and STATUS returns without spinning the drive.
+- **Decision**: a SmartPort CONTROL call, code 4, to the unit once its
+  image is saved or its disk is found to be a duplicate or blank. An error
+  from the call is ignored. The drive's record has the fingerprint last
+  ejected; a disk with that fingerprint is left in the drive and listed in
+  the pause, and its drive's number sends it.
+- **Rationale**: an ejected disk is a disk that is done, with no look at the
+  screen, and an ejected drive reads `$2F` until the next insert, so the
+  pause's poll (R73) finds only new disks. Without the record, a duplicate
+  inserted to be sent again would be ejected each time.
+- **Alternatives**: no eject, where a disk already sent stays in the drive
+  and the poll finds it the same as one inserted to be sent; eject of new
+  disks only, with the duplicates in the drives until someone checks
+  each.
 
-**Alternatives considered**:
+## R73. The end of a pause on an insert (FR-323)
 
-- **`.2mg` images**: its header adds a creator, a write-protect flag and a comment, which nothing in a Full Send fills in. `.po` is simpler, and Casso Explorer converts a `.po` image to `.2mg`.
-- **Polling reads until one succeeds**: each failed read starts the drive's motor, and an Apple 3.5 Drive's disk can't be swapped without an eject anyway.
+- **Decision**: a command of the block module, Wait for a disk or a key.
+  It reads the keyboard as Wait for key does and, every half second, makes
+  a STATUS call to each unit in the request. Its reply is the key or the
+  first unit whose status has a disk in the drive.
+- **Rationale**: SmartPort has no notice of an insert. Its status byte has
+  an interrupt bit, which no 3.5-inch drive is known to raise for one, and
+  GS/OS polls too. The loop is on the Apple, so the line is quiet during a
+  pause and a dropped line is found as it is today. A STATUS call to an
+  empty 3.5-inch drive doesn't turn its motor. Half a second is well under
+  the time a user takes to pick up the next disk, and each call is a few
+  milliseconds.
+- **Alternatives**: a poll from the PC, a request on the line twice a
+  second for an hour; a read of block 0 in place of STATUS, which is the
+  fallback for a drive MAME finds reporting a disk late.
+
+## R74. A run of blocks read before it is sent (FR-327, SC-082)
+
+- **Decision**: the block module reads a run of up to 20 blocks into
+  `$6800` to `$8FFF`, then sends the run. For a 3.5-inch disk the PC requests
+  runs that end on a track when the track is 20 blocks or fewer, and
+  on one side of it otherwise. A verified read reads each block of the run
+  again into `VFYBUF` and compares it with the buffer.
+- **Facts**: an 800K disk has 80 tracks of two sides. A side has 12
+  sectors on tracks 0 to 15, then 11, 10, 9 and 8 on each next 16 tracks,
+  at 394 to 590 rpm, so a sector passes in about 12 ms. Blocks are
+  numbered by track, then side. The sectors are 2:1, so a side read in
+  order takes about two turns, 0.2 to 0.3 s. A block is 44 ms on the line
+  at 115,200 baud, so after a block is sent the next has passed the head
+  and is waited for through most of a turn, 0.1 to 0.15 s.
+- **Rationale**: by these figures a disk's drive time falls from about
+  1,600 turns to about 320, and the whole disk from 3 to 4 minutes to
+  about 2, of which 72 s are the line. Both sides of a track can't be read
+  in one turn: one head is read at a time, and the firmware decodes a
+  sector while the next passes. A whole track in one run saves the wait
+  for the second side's first sector, about half a turn, 5 to 6 s a disk.
+  20 blocks is a whole track from track 32 on and fits a 48K Apple, so
+  auxiliary memory is not used. A hard disk has no such wait, and its runs
+  are 20 blocks for the batching alone.
+- **Alternatives**: a block sent while the next is read, which the
+  firmware's call rules out, since it returns only with the block; a
+  24-block buffer in auxiliary memory or the language card for tracks 0 to
+  31, a second path for 2 s a disk.
+
+## R75. A IIgs at its fast speed in the block module (FR-327)
+
+- **Decision**: the block module sets bit 7 of `$C036` around a firmware
+  call and around the CRC of a block, and clears it before a byte is sent
+  or a wait is counted. The port runs at 230,400 baud, which the program
+  already sets on a IIgs.
+- **Rationale**: the program's waits and its send loop are counted in
+  cycles at 1 MHz, and the firmware and the CRC aren't. At 230,400 baud a
+  block is 22 ms on the line, and the 27 ms of its CRC at 1 MHz would be
+  the limit; at the fast speed the CRC is about 10 ms. Estimate: an 800K
+  disk's line time falls from 72 s to about 36 s. Measured in MAME
+  (T1474).
+- **Alternatives**: the whole program at the fast speed, a second set of
+  every counted wait; a //c Plus is not changed, since its accelerator
+  is on throughout.
+
+## R76. An 800K image: its format and its checks (FR-324, FR-325)
+
+- **Decision**: `.2mg` by default, `.po` on the Full Send page. The
+  header's write-protect flag is set when the unit's STATUS has the disk
+  write-protected. The boot check runs on the stock //c Plus. A ProDOS
+  volume whose `PRODOS` file is a GS/OS or ProDOS 16 loader, or that has a
+  `SYSTEM/START.GS.OS`, has the result that it requires a IIgs, with no
+  boot. The copy-protection checks don't run. The assessment is Likely
+  damaged for a disk with unreadable blocks and Unclear otherwise.
+- **Rationale**: IIgs software and hard disk images are mostly `.2mg`,
+  and every emulator that takes an 800K image takes it. Its header has
+  the block order and size, where an 800K `.po` differs from a 140K one by
+  its length alone, and `.po`, ProDOS order, is an odd name for an HFS disk.
+  Casso has no IIgs, so a GS/OS disk booted on a //c Plus would be listed
+  as a disk that failed to boot, which is false. The protection checks
+  read a 5.25-inch track's layout, which a block read doesn't have.
+- **Alternatives**: `.po` as FR-107 has for ProDOS disks, which has no place for the
+  write-protect tab; a boot of every disk on the //c Plus, with GS/OS
+  disks reported as not booting.
+- **MAME**: CassoLink is run in MAME on a IIgs with an Apple 3.5 Drive and
+  on each other machine with a 3.5-inch drive that MAME runs, through its
+  null modem on a socket. MAME's drives are not Casso's code, so an
+  assumption shared by the block module and Casso's drives fails there.
+  How much of a UniDisk 3.5 MAME runs is the first thing T1474 finds out.
