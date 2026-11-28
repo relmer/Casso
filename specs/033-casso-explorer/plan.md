@@ -886,3 +886,108 @@ the disk's geometry and are replaced by measured times in validation.md.
 | VI. Thin Executable | PASS | All of it is in `CassoEmuCore`. |
 
 Post-design re-check: PASS.
+
+## Phase 37: A capture module for a machine with a language card (Session 2026-11-28, tasks.md Phase 71)
+
+T1458 to T1460, R77 to R80. This is the design T1458 calls for before its
+code.
+
+**What exists.** The capture module (`Capture.s`, version 14) reads 55
+pages, about 2.2 turns, into `CAPBUF` and sends them encoded: the first
+turn's values, then the second turn as copies of the first, then the marks.
+On the owner's //c a read has a median of 2.67 s, and the first turn's
+values are about 25 of its packets at 44 ms each.
+
+**Measured before the design.** The encoding below was run on the saved
+reads of three captures of Karateka side A from the //c (R77). A later read
+of a whole track falls from about 28 packets to about 3. A position's first
+read, a read with no revolution and most reads of a quarter track are sent
+as they are today. The mean over a capture falls from 33.8 packets a read
+to about 14.5, so the estimate for a capture is about 15 minutes, against
+the 30 measured and the 10 of this phase's goal. 0.9 s is the estimate for
+a whole track's later reads alone.
+
+**The second module** (`CaptureCard.s`, module id `CM`, kind 2).
+
+- Memory. The module's code is `$5000` to `$5AFF`, the read loop's copies
+  included, and `CAPBUF` is `$5B00` to `$8FFF`: 53 pages, 2.1 turns of a
+  6,468-byte track. The stored turn is the language card's `$D000` to
+  `$FEFF` in bank 2: the first 47 pages of a read, 1.86 turns, each byte
+  with its top bit set. `$FFFA` to `$FFFF` of the card's RAM are the three
+  vectors.
+- Request. The delay byte has two more bits: `$40` to compare the read
+  with the stored turn, and `$20` to store this read once it is sent. A
+  read with no revolution is not stored.
+- The stored turn's place (R78). With `$40`, the module searches the stored
+  turn for the read's 32 bytes at 256 and its 32 at 1,280, and the reply
+  has the place of the read's first byte in the stored turn after the
+  revolution's length, `$FFFF` when the search fails.
+- Tokens (R79). A value and the two tokens of version 14, and one more:
+
+      0 0 d    the predecessor moves by d bytes, signed, from here
+
+  A byte's predecessor is the stored turn's byte for a page before the one
+  copies from this read start at, when all 256 of the page's predecessors
+  are in the stored turn, and the byte a revolution earlier after that.
+  After a copy ends, at each of the next 32 values, the predecessor moved
+  by 1, -1, 2 and -2 is compared, and the token is sent for the first
+  with 12 matching values. The move is cleared where the predecessor changes from the
+  stored turn to this read.
+- The card's switches (R80). The store writes the card with the ROM read
+  (`$C081` twice), so no vector is read during it. The search and the
+  encoding read the card (`$C080`). `emitb` switches the ROM in (`$C082`)
+  before the program's `sendpage` and the card in after it, and the ROM is
+  in when the request ends. Every path out of the module's code is one of
+  those two.
+- Vectors. The store writes the card's `$FFFA` to `$FFFF` with the
+  addresses of three stubs in the module, each `BIT $C082` and a `JMP`
+  through the ROM's vector. Control-Reset on a ][ Plus with a card in the
+  search or the encoding goes through the stub to the ROM's reset and from
+  there to the program's `exitlink`, as today. A //e and a //c switch the
+  ROM in on a reset themselves. The program runs with interrupts off, so
+  the IRQ stub is for a `BRK` alone.
+
+**On the PC.** `CassoLinkCapture` has the stored turn it last requested:
+the first 47 pages of that read when its reply had a revolution. It sets
+`$20` on a position's first read and on the read after one whose reply had
+no place, and `$40` when it has a stored turn. A capture reply that fails
+clears it, since the Apple may or may not have stored the read. The
+decoder takes the stored turn and applies the same rule for a byte's
+predecessor (T1460). The second module's reads are 53 pages, so the page
+count comes from the module in use.
+
+**Which machines** (T1459). The program reports a language card that is
+present and free. The card's RAM is written and read back, with the byte
+put back. A card with ProDOS in it (`$BF00` and `$BF03` are `JMP`) is not
+free: the stored turn would be written over ProDOS's code, and the program's
+exit returns to BASIC under it. Such a machine uses version 14. On a ][
+with Integer BASIC or Applesoft loaded into the card by DOS 3.3, the
+stored turn replaces it; its byte at `$E000` has its top bit set, so DOS's
+`INT` or `FP` reports LANGUAGE NOT AVAILABLE.
+
+**Tests.** In `UnitTest/CassoLink/CaptureProgramTests.cpp`, on the 6502:
+a second read of a track is sent in the packets the PC's encoder predicts;
+a track read with a byte more in a gap is followed through the move token;
+the same disk through each module builds the same WOZ; the ROM is in after
+a request, after Escape during a packet, and after a reset in the encoding
+on a ][ Plus with a card; a read with `$40` and no stored turn's place is
+decoded. The //c's time goes to validation.md (T1462).
+
+**Risks.** 53 pages are 632 bytes more than two turns of Karateka's
+tracks, where 55 are 1,144; a track longer than 6,784 bytes has less than
+two turns in a read. The gain depends on how alike two reads of a track
+are, which the saved reads have for one disk and one drive; the first
+capture on the //c is compared with the estimate before T1458 is closed.
+
+### Constitution check for Phase 37
+
+| Principle | Status | Notes |
+|---|---|---|
+| I. Code Quality | PASS | The decoder's predecessor rule is one pure function that the encoder in the tests shares. |
+| II. Testing Discipline | PASS | Both modules run on the 6502 in the unit tests against the same scripted disk. |
+| III. UX Consistency | PASS | No new text. |
+| IV. Performance | PASS | The estimate is from real reads (R77), and T1462 has the measure. |
+| V. Simplicity | PASS | Version 14 is not changed; a turn is stored when the PC's request has the bit, and the card's bytes are the Apple's whole state. |
+| VI. Thin Executable | PASS | All of it is in `CassoEmuCore`. |
+
+Post-design re-check: PASS.
