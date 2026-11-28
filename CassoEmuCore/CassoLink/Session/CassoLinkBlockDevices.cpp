@@ -535,7 +535,7 @@ HRESULT CassoLinkBlockDevices::LinkStore::ReadBlocks (uint32_t first, uint32_t c
 
     while (done < count)
     {
-        Byte  run = (Byte) std::min<uint32_t> ((uint32_t) CassoLinkHost::kMaxBlocksARequest, count - done);
+        Byte  run = m_device.GetRunCount (first + done, count - done);
 
         hr = m_io.ReadBlocks (m_device, first + done, run, false, data, status);
         CHR (hr);

@@ -288,8 +288,9 @@ const CassoLinkBlockDevice * CassoLinkFullSend::FindDevice (int drive) const
 //
 //  CassoLinkFullSend::ReadBlocks
 //
-//  Blocks through the block module, with the session's verified reads.
-//  The data has the blocks read before any error.
+//  Blocks through the block module, with the session's verified reads, in
+//  the requests CassoLinkBlockDevice::GetRunCount returns. The data has the
+//  blocks read before any error.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -298,6 +299,8 @@ HRESULT CassoLinkFullSend::ReadBlocks (int drive, uint32_t first, uint32_t count
     HRESULT                       hr     = S_OK;
     const CassoLinkBlockDevice  * device = FindDevice (drive);
     CassoLinkStatus               status;
+    uint32_t                      done   = 0;
+    bool                          whole  = true;
 
 
 
@@ -306,13 +309,24 @@ HRESULT CassoLinkFullSend::ReadBlocks (int drive, uint32_t first, uint32_t count
 
     CBRAEx (device != nullptr && count >= 1 && count <= 0xFF, E_INVALIDARG);
 
-    hr = CheckStop();
-    CHR (hr);
+    while (done < count && outError == 0 && whole)
+    {
+        std::vector<Byte>  data;
+        Byte               run = device->GetRunCount (first + done, count - done);
 
-    hr = m_session.m_host->ReadBlocks (*device, first, (Byte) count, m_verifying, outData, status);
-    CHR (hr);
+        CBRAEx (run != 0, E_INVALIDARG);
 
-    outError = status.error;
+        hr = CheckStop();
+        CHR (hr);
+
+        hr = m_session.m_host->ReadBlocks (*device, first + done, run, m_verifying, data, status);
+        CHR (hr);
+
+        outData.insert (outData.end(), data.begin(), data.end());
+        outError  = status.error;
+        whole     = status.done == run;
+        done     += run;
+    }
 
 Error:
     return hr;

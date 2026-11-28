@@ -4,6 +4,7 @@
 #include "CassoLink/CassoLinkCodec.h"
 #include "CassoLink/LinkProgram.h"
 #include "CassoLink/Host/CassoLinkVirtualDrives.h"
+#include "Devices/Floppy35/Disk35Zones.h"
 
 
 
@@ -13,6 +14,32 @@ static constexpr size_t  s_kEntryBytes    = 23;     // slot, unit, SmartPort, bl
 static constexpr size_t  s_kNameBytes     = 16;
 static constexpr size_t  s_kSosEntryBytes = s_kEntryBytes + s_kNameBytes;   // and the SOS device's name
 static constexpr Byte    s_kNameLength   = 0x0F;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkBlockDevice::GetRunCount
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte CassoLinkBlockDevice::GetRunCount (uint32_t first, uint32_t most) const
+{
+    Disk35Place  place;
+    uint32_t     left  = first < blocks ? blocks - first : 0;
+    uint32_t     count = std::min ({ most, left, (uint32_t) CassoLinkHost::kMaxBlocksARequest });
+
+
+
+    if (runBlocks != 0 && count != 0 && Disk35Zones::TryGetPlace (first, blocks, place))
+    {
+        count = Disk35Zones::GetRunEnd (first, blocks, std::min<uint32_t> (runBlocks, count)) - first + 1;
+    }
+
+    return (Byte) count;
+}
 
 
 
@@ -38,7 +65,8 @@ HRESULT CassoLinkHost::BuildBlockModule (std::vector<Byte> & outModule) const
 //  CassoLinkHost::ListBlockDevices
 //
 //  The SOS program's entries have the device's name after the volume's, as
-//  SOS has it: its length, then the name.
+//  SOS has it: its length, then the name. The block module's reply from
+//  version 3 ends with the blocks it reads before it sends them.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -49,6 +77,7 @@ HRESULT CassoLinkHost::ListBlockDevices (std::vector<CassoLinkBlockDevice> & out
     size_t           count      = 0;
     size_t           entryBytes = m_client.isSos ? s_kSosEntryBytes : s_kEntryBytes;
     bool             valid      = false;
+    Byte             runBlocks  = 0;
 
 
 
@@ -61,8 +90,13 @@ HRESULT CassoLinkHost::ListBlockDevices (std::vector<CassoLinkBlockDevice> & out
     CBREx (valid, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
     count = reply.payload[0];
-    valid = reply.payload.size() == 1 + count * entryBytes;
+    valid = reply.payload.size() == 1 + count * entryBytes || reply.payload.size() == 2 + count * entryBytes;
     CBREx (valid, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    if (reply.payload.size() == 2 + count * entryBytes)
+    {
+        runBlocks = reply.payload.back();
+    }
 
     for (size_t each = 0; each < count; each++)
     {
@@ -75,6 +109,7 @@ HRESULT CassoLinkHost::ListBlockDevices (std::vector<CassoLinkBlockDevice> & out
         device.isSmartPort = entry[2] != 0;
         device.blocks      = (uint32_t) entry[3] | ((uint32_t) entry[4] << 8) | ((uint32_t) entry[5] << 16);
         device.kind        = entry[6];
+        device.runBlocks   = runBlocks;
         device.volume.assign ((const char *) entry + 8, std::min (length, s_kNameBytes - 1));
 
         if (entryBytes == s_kSosEntryBytes)

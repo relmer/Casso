@@ -227,6 +227,58 @@ public:
         Assert::AreEqual ((uint32_t) kBlocks800K, device.blocks);
         Assert::AreEqual (kKind35Disk, device.kind);
         Assert::AreEqual (GetVolumeName (disk), device.volume);
+        Assert::AreEqual ((Byte) 20, device.runBlocks);
+    }
+
+
+
+    //  A request longer than the module's run is read in runs, each verified
+    //  on the Apple, and its blocks are the disk's, in order.
+    TEST_METHOD (ARequestOfSeveralRuns_IsReadAsTheDiskHasIt)
+    {
+        static constexpr uint32_t  kFirst = 730;     // across track 31's end into track 32
+        static constexpr Byte      kCount = 45;
+
+        std::vector<Byte>      disk   = MakeDisk();
+        Rig                    rig (disk);
+        CassoLinkBlockDevice   device = rig.ListOne();
+        std::vector<Byte>      data;
+        CassoLinkStatus        status;
+
+
+
+        for (bool verify : { false, true })
+        {
+            AssertSucceeded (rig.host->ReadBlocks (device, kFirst, kCount, verify, data, status));
+
+            Assert::AreEqual ((Byte) 0, status.error);
+            Assert::AreEqual (kCount, status.done);
+            Assert::IsTrue   (data.size() == kCount * kBlock && std::equal (data.begin(), data.end(), disk.begin() + (ptrdiff_t) (kFirst * kBlock)));
+        }
+    }
+
+
+
+    //  A read past the disk's end fails at its first block past the end,
+    //  after the blocks before it in the run are sent.
+    TEST_METHOD (ABlockThatFailsInARun_EndsTheReadAfterTheBlocksBeforeIt)
+    {
+        static constexpr uint32_t  kFirst = kBlocks800K - 5;
+        static constexpr Byte      kCount = 10;
+
+        std::vector<Byte>      disk   = MakeDisk();
+        Rig                    rig (disk);
+        CassoLinkBlockDevice   device = rig.ListOne();
+        std::vector<Byte>      data;
+        CassoLinkStatus        status;
+
+
+
+        AssertSucceeded (rig.host->ReadBlocks (device, kFirst, kCount, false, data, status));
+
+        Assert::AreNotEqual ((Byte) 0, status.error);
+        Assert::AreEqual    ((Byte) 5, status.done);
+        Assert::IsTrue      (data.size() == 5 * kBlock && std::equal (data.begin(), data.end(), disk.begin() + (ptrdiff_t) (kFirst * kBlock)));
     }
 
 

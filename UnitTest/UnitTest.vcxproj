@@ -577,6 +577,7 @@
     <ClCompile Include="CassoLink\FullSendFolderTests.cpp" />
     <ClCompile Include="CassoLink\FullSendScreenTests.cpp" />
     <ClCompile Include="CassoLink\FullSendTests.cpp" />
+    <ClCompile Include="CassoLink\CassoLinkBlockDeviceTests.cpp" />
     <ClCompile Include="CassoLink\FullSendBlockTests.cpp" />
     <ClCompile Include="CassoLink\FullSendManifestTests.cpp" />
     <ClCompile Include="DiskCheck\ThumbnailStoreTests.cpp" />
@@ -1125,6 +1126,7 @@
     <ClCompile Include="BlockDeviceTests\HardDiskAttachTests.cpp" />
     <ClCompile Include="Floppy35Tests\Floppy35AttachTests.cpp" />
     <ClCompile Include="Floppy35Tests\Gcr35TrackTests.cpp" />
+    <ClCompile Include="Floppy35Tests\Disk35ZonesTests.cpp" />
     <ClCompile Include="Floppy35Tests\Sony35DriveTests.cpp" />
     <ClCompile Include="Floppy35Tests\IwmTests.cpp" />
     <ClCompile Include="Floppy35Tests\Apple35ControllerCardTests.cpp" />

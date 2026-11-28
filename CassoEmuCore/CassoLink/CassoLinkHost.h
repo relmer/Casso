@@ -69,7 +69,8 @@ struct CassoLinkStatus
 //  its blocks; its kind, a SmartPort unit's type or kNoKind; and its volume
 //  name, empty when block 2 isn't a ProDOS volume header. On an Apple ///,
 //  the slot is the SOS device's number, the unit SOS's unit, and the device
-//  its name, as .D1.
+//  its name, as .D1. runBlocks is the blocks the module reads before it
+//  sends them, 0 for a module that sends each block as it is read.
 struct CassoLinkBlockDevice
 {
     static constexpr Byte  kNoKind = 0xFF;
@@ -79,8 +80,14 @@ struct CassoLinkBlockDevice
     bool          isSmartPort = false;
     uint32_t      blocks      = 0;
     Byte          kind        = kNoKind;
+    Byte          runBlocks   = 0;
     std::string   volume;
     std::string   device;
+
+    //  The blocks of a request from first, at most `most`. On a 400K or 800K
+    //  disk the request ends on a track or a side (Disk35Zones), so the
+    //  module's runs don't wait a turn for a sector of the next.
+    Byte  GetRunCount (uint32_t first, uint32_t most) const;
 };
 
 
