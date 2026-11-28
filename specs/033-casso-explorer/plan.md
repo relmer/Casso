@@ -824,13 +824,14 @@ its start to its end.
 
 **What is added in the core.**
 
-- `FullSendDrives`, a pure class: the session's drives in round order,
-  Disk II drives 1 and 2 and then the 3.5-inch units, each with its kind,
-  its number on the Apple's screen and its size. `FullSendSession`,
-  `FullSendDriveCheck` and `FullSendScreen` take a drive from it in place
-  of the numbers 1 and 2; `FullSendDriveCheck`'s array becomes one record
-  per drive, and `FullSendKey::Drive1` and `Drive2` become one key with
-  the drive's index (R70).
+- `FullSendDrive`, a record for a drive of the round: its number, slot,
+  unit, blocks and label. Drives 1 and 2 are the Disk II drives. A
+  3.5-inch drive has its number in the block list, from
+  `CassoLinkBlockDevices::kFirstDrive` to 8, which is also its number in
+  Casso Explorer; a hard disk in the list is a number with no drive in
+  the round. `IFullSendLink::GetBlockDrives` returns the 3.5-inch drives,
+  `FullSendDriveCheck` and `FullSendStatus` have a record for each of the
+  8 numbers, and `FullSendKey` has `Drive3` to `Drive8` (R70).
 - `IFullSendLink` gains `ReadBlocks` for a 3.5-inch drive's fingerprint
   and disk, `Eject`, and a `WaitForKey` that also takes the drives to
   poll. `CassoLinkFullSend` implements them through `CassoLinkBlockDevices`
@@ -859,7 +860,7 @@ disks on the Full Send page of Options.
 
 **Order.** The buffered run and `Disk35Zones` first (T1470), since they
 change the block module's version and every later task reads through
-them. Then eject and the wait (T1471), `FullSendDrives` and the session
+them. Then eject and the wait (T1471), the drives and the session
 (T1464), the Apple's screens (T1465), the window and manifest (T1466), the
 checks (T1467), the scenario tests (T1468) and MAME (T1474). The chunk
 order (T1472) and the IIgs speed (T1473) are independent of the rest.
@@ -877,11 +878,11 @@ the disk's geometry and are replaced by measured times in validation.md.
 
 | Principle | Status | Notes |
 |---|---|---|
-| I. Code Quality | PASS | EHM, VerbNoun; `FullSendDrives` and `Disk35Zones` are pure. |
+| I. Code Quality | PASS | EHM, VerbNoun; `Disk35Zones` is pure. |
 | II. Testing Discipline | PASS | The session runs on the fake link with scripted 3.5-inch drives; the block module's run, eject and wait run on the 6502 in the unit tests; MAME is outside the unit tests and its results go to validation.md. |
 | III. UX Consistency | PASS | A 3.5-inch drive has the row, bar and tones a Disk II has; the new text waits on the owner (FR-328). |
 | IV. Performance | PASS | A run is read before it is sent, and SC-082 has the measure. |
-| V. Simplicity | PASS | One list of drives for both kinds; one buffer size for every Apple. |
+| V. Simplicity | PASS | One numbering of drives for both kinds; one buffer size for every Apple. |
 | VI. Thin Executable | PASS | All of it is in `CassoEmuCore`. |
 
 Post-design re-check: PASS.
