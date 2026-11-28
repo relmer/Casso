@@ -51,7 +51,14 @@ std::vector<std::string> FullSendScreen::GetRows() const
 
     for (size_t i = 0; i < drives.size(); i++)
     {
-        std::string  row = std::format ("D{}: ", i + 1);
+        std::string  row = (labels[i].empty() ? std::format ("D{}", i + 1) : labels[i]) + ": ";
+
+        //  Drives 1 and 2 have their rows whether or not they are there, so
+        //  the screen's rows stay in place.
+        if (i >= 2 && drives[i] == FullSendDriveState::Off)
+        {
+            continue;
+        }
 
         switch (drives[i])
         {

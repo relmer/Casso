@@ -63,8 +63,16 @@ HRESULT FullSendDriveCheck::Check (int drive, FullSendCheckedDisk & outDisk)
     hr = m_context.ShowScreen();
     CHR (hr);
 
-    hr = ReadFingerprint (drive, outDisk, stable);
-    CHR (hr);
+    if (FullSendDrive::IsBlockDrive (drive))
+    {
+        hr = CheckBlockDisk (drive, outDisk, stable);
+        CHR (hr);
+    }
+    else
+    {
+        hr = ReadFingerprint (drive, outDisk, stable);
+        CHR (hr);
+    }
 
     if (outDisk.noSectors)
     {
@@ -97,13 +105,70 @@ HRESULT FullSendDriveCheck::Check (int drive, FullSendCheckedDisk & outDisk)
 
     record.blank = false;
 
-    if (outDisk.check == FullSendDiskCheck::New)
+    if (outDisk.check == FullSendDiskCheck::New && !FullSendDrive::IsBlockDrive (drive))
     {
         hr = CheckBlank (drive, outDisk);
         CHR (hr);
     }
 
     hr = ShowResult (drive, outDisk);
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendDriveCheck::CheckBlockDisk
+//
+//  A 3.5-inch drive's disk by its boot blocks and directory, blocks 0 to 5,
+//  read until two reads match. A drive whose STATUS has no disk isn't read,
+//  and a read that fails, with no disk or with one that doesn't read, is an
+//  empty drive. The check's image is the disk's size, with those blocks.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT FullSendDriveCheck::CheckBlockDisk (int drive, FullSendCheckedDisk & outDisk, bool & outStable)
+{
+    constexpr size_t        kPrintBytes = (size_t) FullSendDrive::kBootBlocks * FullSendDrive::kBlockBytes;
+    HRESULT                 hr          = S_OK;
+    const FullSendDrive   * device      = m_context.FindBlockDrive (drive);
+    bool                    hasDisk     = false;
+    Byte                    error       = 0;
+    std::vector<Byte>       blocks;
+    std::vector<Byte>       previous;
+
+
+
+    outStable = false;
+
+    CBRAEx (device != nullptr, E_INVALIDARG);
+
+    hr = m_context.link.HasBlockDisk (drive, hasDisk);
+    CHR (hr);
+    BAIL_OUT_IF (!hasDisk, S_OK);
+
+    for (int read = 0; read < kFingerprintReads && !outStable; read++)
+    {
+        hr = m_context.link.ReadBlocks (drive, 0, (uint32_t) FullSendDrive::kBootBlocks, blocks, error);
+        CHR (hr);
+        BAIL_OUT_IF (error != 0 || blocks.size() != kPrintBytes, S_OK);
+
+        outStable = read > 0 && blocks == previous;
+        previous  = blocks;
+    }
+
+    BAIL_OUT_IF (!outStable, S_OK);
+
+    outDisk.image.assign ((size_t) device->blocks * FullSendDrive::kBlockBytes, 0);
+    std::copy (previous.begin(), previous.end(), outDisk.image.begin());
+
+    hr = FullSendDisk::ComputeHash (previous, outDisk.fingerprint);
     CHR (hr);
 
 Error:

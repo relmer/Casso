@@ -2,6 +2,8 @@
 
 #include "Pch.h"
 
+#include "CassoLink/FullSend/FullSendScreen.h"
+
 class FullSendContext;
 
 
@@ -64,7 +66,7 @@ public:
     bool     IsRepeat    (int drive) const                            { return GetRecord (drive).repeat; }
     bool     IsSwapped   (int drive) const                            { return GetRecord (drive).swapped; }
     bool     IsBlank     (int drive) const                            { return GetRecord (drive).blank; }
-    bool     HasRepeat   () const                                     { return m_drives[0].repeat || m_drives[1].repeat; }
+    bool     HasRepeat   () const                                     { return std::any_of (m_drives.begin(), m_drives.end(), [] (const DriveRecord & record) { return record.repeat; }); }
 
 private:
     //  What the last check of a drive found.
@@ -81,6 +83,7 @@ private:
 
     static constexpr int  kFingerprintReads = 3;
 
+    HRESULT              CheckBlockDisk  (int drive, FullSendCheckedDisk & outDisk, bool & outStable);
     HRESULT              ReadFingerprint (int drive, FullSendCheckedDisk & outDisk, bool & outStable);
     HRESULT              ReadStableTrack (int drive, int track, FullSendCheckedDisk & ioDisk, bool & outHasDisk, bool & outStable);
     HRESULT              FindRepeat      (FullSendCheckedDisk & ioDisk, bool & outKnown);
@@ -94,7 +97,7 @@ private:
     DriveRecord        & GetRecord       (int drive)       { return m_drives[(size_t) drive - 1]; }
     const DriveRecord  & GetRecord       (int drive) const { return m_drives[(size_t) drive - 1]; }
 
-    FullSendContext             & m_context;
-    std::array<DriveRecord, 2>    m_drives;
-    std::set<std::string>         m_changed;    // fingerprints of disks that changed during a read, sent only after Space
+    FullSendContext                                   & m_context;
+    std::array<DriveRecord, FullSendScreen::kDrives>    m_drives;
+    std::set<std::string>                               m_changed;    // fingerprints of disks that changed during a read, sent only after Space
 };

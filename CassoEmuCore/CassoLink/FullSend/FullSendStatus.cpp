@@ -67,8 +67,8 @@ void FullSendStatus::Begin()
     m_sentSeconds       = 0.0;
     m_idleSeconds       = 0.0;
     m_idleSince         = m_began;
-    m_baseCount         = { 0, 0 };
-    m_lastMark          = { m_began, m_began };
+    m_baseCount.fill (0);
+    m_lastMark.fill (m_began);
 
     m_samples.clear();
     m_boots.clear();

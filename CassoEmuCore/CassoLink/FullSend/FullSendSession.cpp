@@ -69,6 +69,8 @@ HRESULT FullSendSession::Run()
         }
     }
 
+    AddBlockDrives();
+
     hr = AwaitBegin();
     CHR (hr);
 
@@ -361,7 +363,7 @@ HRESULT FullSendSession::Pause()
             continue;
         }
 
-        hr = SendRepeat (key == FullSendKey::Drive1 ? 1 : 2, sent);
+        hr = SendRepeat (GetKeyDrive (key), sent);
         CHR (hr);
     }
 
@@ -625,18 +627,153 @@ Error:
 //
 //  FullSendSession::GetOrder
 //
-//  The other drive first, and drive 1 at the start; with irst a drive,
-//  that drive first.
+//  The round from the drive after the one read last, ending on that drive,
+//  and from drive 1 at the start; with first a drive of the round, from
+//  that drive.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::array<int, 2> FullSendSession::GetOrder (int first) const
+std::vector<int> FullSendSession::GetOrder (int first) const
 {
-    int  lead = (first == 1 || first == 2) ? first : (m_lastRead == 1 ? 2 : 1);
+    std::vector<int>  round = GetRound();
+    auto              at    = std::find (round.begin(), round.end(), first);
+    size_t            lead  = 0;
+    std::vector<int>  order;
 
 
 
-    return { lead, lead == 1 ? 2 : 1 };
+    if (at != round.end())
+    {
+        lead = (size_t) (at - round.begin());
+    }
+    else
+    {
+        at   = std::find (round.begin(), round.end(), m_lastRead);
+        lead = at == round.end() ? 0 : ((size_t) (at - round.begin()) + 1) % round.size();
+    }
+
+    for (size_t i = 0; i < round.size(); i++)
+    {
+        order.push_back (round[(lead + i) % round.size()]);
+    }
+
+    return order;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendSession::GetRound
+//
+//  Drives 1 and 2, then the 3.5-inch drives in the order the block module
+//  lists them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<int> FullSendSession::GetRound() const
+{
+    std::vector<int>  round = { 1, 2 };
+
+
+
+    for (const FullSendDrive & device : m_context.blockDrives)
+    {
+        round.push_back (device.number);
+    }
+
+    return round;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendSession::AddBlockDrives
+//
+//  The 3.5-inch drives the link lists, up to the screen's drives.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void FullSendSession::AddBlockDrives()
+{
+    std::vector<FullSendDrive>  listed = m_context.link.GetBlockDrives();
+
+
+
+    m_context.blockDrives.clear();
+
+    for (const FullSendDrive & device : listed)
+    {
+        bool  fits = device.number >= FullSendDrive::kFirstBlockDrive && device.number <= FullSendDrive::kMaxDrives;
+
+        if (!fits)
+        {
+            continue;
+        }
+
+        m_context.blockDrives.push_back (device);
+        m_context.screen.labels[(size_t) device.number - 1] = device.GetLabel();
+        m_context.screen.SetDriveState (device.number, FullSendDriveState::Idle);
+        m_status.SetPresent (device.number, true);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendSession::GetDriveLabel
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string FullSendSession::GetDriveLabel (int drive) const
+{
+    const FullSendDrive  * device = m_context.FindBlockDrive (drive);
+
+
+
+    return device != nullptr ? device->GetLabel() : std::format ("D{}", drive);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendSession::GetKeyDrive
+//
+//  The drive a drive's key sends; 0 for any other key.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int FullSendSession::GetKeyDrive (FullSendKey key)
+{
+    int  drive = 0;
+
+
+
+    switch (key)
+    {
+        case FullSendKey::Drive1: drive = 1; break;
+        case FullSendKey::Drive2: drive = 2; break;
+        case FullSendKey::Drive3: drive = 3; break;
+        case FullSendKey::Drive4: drive = 4; break;
+        case FullSendKey::Drive5: drive = 5; break;
+        case FullSendKey::Drive6: drive = 6; break;
+        case FullSendKey::Drive7: drive = 7; break;
+        case FullSendKey::Drive8: drive = 8; break;
+        default:                  break;
+    }
+
+    return drive;
 }
 
 
@@ -653,10 +790,10 @@ std::array<int, 2> FullSendSession::GetOrder (int first) const
 
 std::vector<std::string> FullSendSession::GetPauseLines() const
 {
-    std::vector<std::string>  lines = m_context.boots.GetLines();
+    std::vector<std::string>  lines   = m_context.boots.GetLines();
     std::vector<int>          sent;
-    bool                      both  = m_check.IsRepeat (1) && m_check.IsRepeat (2);
-    int                       drive = m_check.IsRepeat (1) ? 1 : 2;
+    std::vector<int>          repeats;
+    std::string               listed;
 
 
 
@@ -675,15 +812,20 @@ std::vector<std::string> FullSendSession::GetPauseLines() const
         return lines;
     }
 
-    for (int d : { 1, 2 })
+    for (int d : GetRound())
     {
+        if (m_check.IsRepeat (d))
+        {
+            repeats.push_back (d);
+        }
+
         if (m_check.IsRepeat (d) && m_check.IsSwapped (d))
         {
-            lines.push_back (std::format ("D{} changed while it was read.", d));
+            lines.push_back (std::format ("{} changed while it was read.", GetDriveLabel (d)));
         }
         else if (m_check.IsRepeat (d) && m_check.IsBlank (d))
         {
-            lines.push_back (std::format ("D{} is blank, so it wasn't sent.", d));
+            lines.push_back (std::format ("{} is blank, so it wasn't sent.", GetDriveLabel (d)));
         }
         else if (m_check.IsRepeat (d))
         {
@@ -691,19 +833,28 @@ std::vector<std::string> FullSendSession::GetPauseLines() const
         }
     }
 
+    for (size_t i = 0; i < sent.size(); i++)
+    {
+        listed += (i == 0 ? "" : i + 1 == sent.size() ? " and " : ", ") + GetDriveLabel (sent[i]);
+    }
+
     if (!sent.empty())
     {
-        lines.push_back (sent.size() == 2 ? std::string ("D1 and D2 may already have been sent.") : std::format ("D{} may already have been sent.", sent[0]));
+        lines.push_back (listed + " may already have been sent.");
         lines.push_back ("See Casso Explorer's activity log.");
     }
 
-    if (both)
+    if (repeats.size() == 2 && repeats[0] == 1 && repeats[1] == 2)
     {
         lines.insert (lines.end(), { "", "Put in a new disk and press Space,", "or press 1 or 2 to send D1 or D2 anyway.", "" });
     }
+    else if (repeats.size() > 1)
+    {
+        lines.insert (lines.end(), { "", "Put in a new disk and press Space,", "or press a drive's number to send it.", "" });
+    }
     else if (m_check.HasRepeat())
     {
-        lines.insert (lines.end(), { "", "Put in a new disk and press Space,", std::format ("or press {} to send D{} anyway.", drive, drive), "" });
+        lines.insert (lines.end(), { "", "Put in a new disk and press Space,", std::format ("or press {} to send {} anyway.", repeats[0], GetDriveLabel (repeats[0])), "" });
     }
     else
     {

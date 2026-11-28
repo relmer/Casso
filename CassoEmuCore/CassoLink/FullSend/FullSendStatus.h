@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "CassoLink/FullSend/FullSendManifest.h"
+#include "CassoLink/FullSend/FullSendScreen.h"
 
 
 
@@ -156,16 +157,16 @@ struct FullSendTotals
 
 struct FullSendSnapshot
 {
-    FullSendActivity                    activity = FullSendActivity::None;
-    int                                 drive    = 0;       // the activity's drive, or 0
-    double                              waited   = 0.0;     // seconds waiting for the Apple
-    std::string                         reason;             // why the session ended
-    std::array<FullSendDriveStatus, 2>  drives;
-    std::array<bool, 2>                 present  = { true, true };  // clear for a drive the Apple lacks
-    FullSendTotals                      totals;
-    std::vector<FullSendDoneDisk>       disks;              // newest first
-    std::vector<FullSendLine>           lines;
-    uint64_t                            revision = 0;
+    FullSendActivity                                          activity = FullSendActivity::None;
+    int                                                       drive    = 0;       // the activity's drive, or 0
+    double                                                    waited   = 0.0;     // seconds waiting for the Apple
+    std::string                                               reason;             // why the session ended
+    std::array<FullSendDriveStatus, FullSendScreen::kDrives>  drives;
+    std::array<bool, FullSendScreen::kDrives>                 present  = { true, true };  // clear for a drive the Apple lacks, and a 3.5-inch drive it doesn't list
+    FullSendTotals                                            totals;
+    std::vector<FullSendDoneDisk>                             disks;              // newest first
+    std::vector<FullSendLine>                                 lines;
+    uint64_t                                                  revision = 0;
 };
 
 
@@ -269,7 +270,7 @@ private:
     };
 
     FullSendDriveStatus & GetDrive      (int drive) { return m_snapshot.drives[GetIndex (drive)]; }
-    static size_t         GetIndex      (int drive) { return drive == 2 ? 1 : 0; }
+    static size_t         GetIndex      (int drive) { return (drive >= 1 && drive <= (int) FullSendScreen::kDrives) ? (size_t) drive - 1 : 0; }
     double                EstimateLeft  (size_t index, double now) const;
     static int            CountRead     (const FullSendDriveStatus & drive);
     void                  AddTimedLine  (const std::string & text, int drive = 0);
@@ -292,6 +293,6 @@ private:
     std::vector<Sample>                               m_samples;   // the sector images sent
     std::vector<FullSendBoot>                         m_boots;   // each boot result the session hasn't taken
     std::set<std::string>                             m_booted;  // each file with a boot result
-    std::array<int, 2>                                m_baseCount   = { 0, 0 };   // the tracks each drive's disk began with
-    std::array<double, 2>                             m_lastMark    = { 0.0, 0.0 };   // when each drive's latest track or read was marked
+    std::array<int, FullSendScreen::kDrives>          m_baseCount   = {};   // the tracks each drive's disk began with
+    std::array<double, FullSendScreen::kDrives>       m_lastMark    = {};   // when each drive's latest track or read was marked
 };

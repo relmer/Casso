@@ -577,6 +577,7 @@
     <ClCompile Include="CassoLink\FullSendFolderTests.cpp" />
     <ClCompile Include="CassoLink\FullSendScreenTests.cpp" />
     <ClCompile Include="CassoLink\FullSendTests.cpp" />
+    <ClCompile Include="CassoLink\FullSendBlockTests.cpp" />
     <ClCompile Include="CassoLink\FullSendManifestTests.cpp" />
     <ClCompile Include="DiskCheck\ThumbnailStoreTests.cpp" />
     <ClCompile Include="DiskCheck\GivenNamesTests.cpp" />

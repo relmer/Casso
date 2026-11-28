@@ -130,3 +130,22 @@ HRESULT FullSendContext::FindMovedImages (const FullSendFolder::RowMatch & match
 Error:
     return hr;
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendContext::FindBlockDrive
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const FullSendDrive * FullSendContext::FindBlockDrive (int drive) const
+{
+    auto  found = std::find_if (blockDrives.begin(), blockDrives.end(), [drive] (const FullSendDrive & device) { return device.number == drive; });
+
+
+
+    return found == blockDrives.end() ? nullptr : &*found;
+}

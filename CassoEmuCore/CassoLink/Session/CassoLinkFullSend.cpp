@@ -169,7 +169,153 @@ Error:
 
 bool CassoLinkFullSend::HasDrive (int drive)
 {
+    if (FullSendDrive::IsBlockDrive (drive))
+    {
+        return FindDevice (drive) != nullptr;
+    }
+
     return (m_session.GetDriveMap() & (1 << (drive - 1))) != 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkFullSend::GetBlockDrives
+//
+//  The block module's devices, numbered as the session's drives from
+//  CassoLinkBlockDevices::kFirstDrive, less any that isn't a 3.5-inch
+//  drive. When the list fails, the Full Send reads the Apple's Disk II
+//  drives only.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<FullSendDrive> CassoLinkFullSend::GetBlockDrives()
+{
+    HRESULT                            hr     = S_OK;
+    std::vector<CassoLinkBlockDevice>  devices;
+    std::vector<FullSendDrive>         drives;
+    FullSendDrive                      drive;
+    int                                number = 0;
+
+
+
+    static_assert (CassoLinkBlockDevices::kFirstDrive == FullSendDrive::kFirstBlockDrive);
+
+    m_disks35.clear();
+
+    hr = m_session.m_blockDevices.List (*m_operation);
+    CHR (hr);
+
+    devices = m_session.m_blockDevices.GetDevices();
+
+    for (size_t i = 0; i < devices.size(); i++)
+    {
+        number = CassoLinkBlockDevices::kFirstDrive + (int) i;
+
+        if (!IsDisk35 (devices[i]) || number > FullSendDrive::kMaxDrives)
+        {
+            continue;
+        }
+
+        drive.number = number;
+        drive.slot   = devices[i].slot;
+        drive.unit   = devices[i].unit;
+        drive.blocks = devices[i].blocks;
+
+        drives.push_back (drive);
+        m_disks35[number] = devices[i];
+    }
+
+Error:
+    if (FAILED (hr))
+    {
+        Report ("The Apple's block devices could not be listed, so only its 5.25-inch drives are sent.");
+        drives.clear();
+        m_disks35.clear();
+    }
+
+    return drives;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkFullSend::IsDisk35
+//
+//  A SmartPort unit of type $01, a 3.5-inch drive, with a 400K or 800K disk.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoLinkFullSend::IsDisk35 (const CassoLinkBlockDevice & device)
+{
+    constexpr Byte  kKindDisk35 = 0x01;
+
+
+
+    return device.isSmartPort && device.kind == kKindDisk35 && (device.blocks == 800 || device.blocks == 1600);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkFullSend::FindDevice
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const CassoLinkBlockDevice * CassoLinkFullSend::FindDevice (int drive) const
+{
+    auto  found = m_disks35.find (drive);
+
+
+
+    return found == m_disks35.end() ? nullptr : &found->second;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkFullSend::ReadBlocks
+//
+//  Blocks through the block module, with the session's verified reads.
+//  The data has the blocks read before any error.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoLinkFullSend::ReadBlocks (int drive, uint32_t first, uint32_t count, std::vector<Byte> & outData, Byte & outError)
+{
+    HRESULT                       hr     = S_OK;
+    const CassoLinkBlockDevice  * device = FindDevice (drive);
+    CassoLinkStatus               status;
+
+
+
+    outData.clear();
+    outError = 0;
+
+    CBRAEx (device != nullptr && count >= 1 && count <= 0xFF, E_INVALIDARG);
+
+    hr = CheckStop();
+    CHR (hr);
+
+    hr = m_session.m_host->ReadBlocks (*device, first, (Byte) count, m_verifying, outData, status);
+    CHR (hr);
+
+    outError = status.error;
+
+Error:
+    return hr;
 }
 
 
@@ -512,6 +658,7 @@ HRESULT CassoLinkFullSend::WaitForKey (const std::vector<std::string> & lines, F
     outKey = code == CassoLinkCodec::kKeyQuit  ? FullSendKey::Quit
            : code == CassoLinkCodec::kKeyDrive1 ? FullSendKey::Drive1
            : code == CassoLinkCodec::kKeyDrive2 ? FullSendKey::Drive2
+           : code >= CassoLinkCodec::kKeyDrive2 + 1 && code <= CassoLinkCodec::kKeyDrive2 + 6 ? (FullSendKey) ((int) FullSendKey::Drive3 + (code - CassoLinkCodec::kKeyDrive2 - 1))
            : code == CassoLinkCodec::kKeyVerify ? FullSendKey::Verify
            : code == CassoLinkCodec::kKeyPrefix ? FullSendKey::Prefix
            : code == CassoLinkCodec::kKeyRawDrive1 ? FullSendKey::RawDrive1

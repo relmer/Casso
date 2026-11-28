@@ -29,6 +29,7 @@ struct FullSendImage
     std::vector<Byte>                 reads;                    // the raw capture's reads, when they are saved
     std::string                       marks;                    // what the raw capture marked
     bool                              writeProtected = false;
+    bool                              isBlocks       = false;   // a 3.5-inch disk's blocks, saved as a .po; unreadable has each bad block, with -1
 };
 
 
@@ -76,6 +77,7 @@ private:
     HRESULT                    HashUnlisted    ();
     bool                       HasImage        (const FullSendRow & row);
     std::string                FindFreeName    (const std::string & title, const std::string & extension);
+    static std::string         FormatUnreadableBlocks (const std::vector<std::pair<int, int>> & unreadable);
 
     IDiskFileIo                                     & m_fileIo;
     std::string                                       m_path;

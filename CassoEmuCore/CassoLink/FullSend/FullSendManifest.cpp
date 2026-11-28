@@ -2,6 +2,8 @@
 
 #include "CassoLink/FullSend/FullSendManifest.h"
 
+#include "CassoLink/FullSend/FullSendScreen.h"
+
 
 
 
@@ -235,7 +237,7 @@ bool FullSendManifest::TryParseRow (const std::vector<std::string> & cells, Full
         valid = TryParseInt (cells[0], outRow.sequence)
              && TryParseInt (cells[2], outRow.drive)
              && TryParseInt (cells[6], outRow.unreadable)
-             && (outRow.drive == 1 || outRow.drive == 2)
+             && (outRow.drive >= 1 && outRow.drive <= (int) FullSendScreen::kDrives)
              && IsHexHash (outRow.fingerprint)
              && IsHexHash (outRow.hash)
              && (outRow.status == kStatusSent || outRow.status == kStatusDuplicate || outRow.status == kStatusProtected || outRow.status == kStatusRawCapture || outRow.status == kStatusDamaged || outRow.status == kStatusUnclear || outRow.status == kStatusLegacyProtected);

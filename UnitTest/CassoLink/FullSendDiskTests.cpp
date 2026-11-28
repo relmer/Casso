@@ -110,7 +110,7 @@ public:
             std::string (text).replace (text.find ("sent") == std::string::npos ? text.find ("likely-copy-protected") : text.find ("sent"), 18, "whatever"),
             text + "x,y.dsk,1," + std::string (64, 'a') + "," + std::string (64, 'b') + ",t,0,sent,\r\n",
             text + "2,\"unclosed,1," + std::string (64, 'a') + "," + std::string (64, 'b') + ",t,0,sent,\r\n",
-            text + "2,y.dsk,3," + std::string (64, 'a') + "," + std::string (64, 'b') + ",t,0,sent,\r\n",
+            text + "2,y.dsk,9," + std::string (64, 'a') + "," + std::string (64, 'b') + ",t,0,sent,\r\n",
             text + "2,y.dsk,1,abc," + std::string (64, 'b') + ",t,0,sent,\r\n",
         };
 

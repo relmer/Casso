@@ -185,7 +185,7 @@ HRESULT FullSendFolder::WriteImage (const std::string & title, const FullSendIma
     HRESULT               hr        = S_OK;
     bool                  isRaw     = withRaw && !image.raw.empty();
     bool                  isWoz     = isRaw || !image.report.layouts.empty();
-    std::string           extension = isWoz ? std::string (kRawExtension) : FullSendDisk::GetImageExtension (image.sectors, m_extension);
+    std::string           extension = image.isBlocks ? std::string (".po") : isWoz ? std::string (kRawExtension) : FullSendDisk::GetImageExtension (image.sectors, m_extension);
     std::vector<Byte>     bytes;
     CommitPlan::Progress  progress;
 
@@ -236,6 +236,10 @@ HRESULT FullSendFolder::BuildImageFile (const FullSendImage & image, bool withRa
     if (withRaw)
     {
         outBytes = image.raw;
+    }
+    else if (image.isBlocks)
+    {
+        outBytes = image.sectors;
     }
     else if (!image.report.layouts.empty())
     {
@@ -292,7 +296,7 @@ HRESULT FullSendFolder::WriteBeside (const std::string & file, const FullSendIma
 
     if (hasList)
     {
-        text = CassoLinkDiskTransfer::FormatUnreadableList (image.unreadable, image.report.marks);
+        text = image.isBlocks ? FormatUnreadableBlocks (image.unreadable) : CassoLinkDiskTransfer::FormatUnreadableList (image.unreadable, image.report.marks);
 
         hr = DurableCommit::Commit (m_fileIo, CassoLinkDiskTransfer::GetUnreadableListPath (GetPath (file)), std::vector<Byte> (text.begin(), text.end()), m_commitTag++, CommitMode::Replace, progress);
         CHR (hr);
@@ -300,6 +304,32 @@ HRESULT FullSendFolder::WriteBeside (const std::string & file, const FullSendIma
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendFolder::FormatUnreadableBlocks
+//
+//  A 3.5-inch disk's unreadable blocks, one a line, each written as zeros.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string FullSendFolder::FormatUnreadableBlocks (const std::vector<std::pair<int, int>> & unreadable)
+{
+    std::string  text = "Unreadable blocks, saved as zeros:\r\n";
+
+
+
+    for (const auto & [block, unused] : unreadable)
+    {
+        text += std::format ("Block {}\r\n", block);
+    }
+
+    return text;
 }
 
 

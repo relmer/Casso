@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "CassoLink/CassoLinkHost.h"
 #include "CassoLink/FullSend/FullSendLink.h"
 #include "CassoLink/FullSend/FullSendScreen.h"
 #include "CassoLink/FullSend/FullSendSession.h"
@@ -34,6 +35,8 @@ public:
     void     RequestCancel () { m_canceled = true; }
 
     bool         HasDrive         (int drive) override;
+    std::vector<FullSendDrive>  GetBlockDrives () override;
+    HRESULT      ReadBlocks       (int drive, uint32_t first, uint32_t count, std::vector<Byte> & outData, Byte & outError) override;
     HRESULT      ReadTrack        (int drive, int track, std::vector<Byte> & ioImage, bool & outHasDisk, bool & outWhole) override;
     HRESULT      ReadDisk         (int drive, std::vector<Byte> & ioImage, std::span<const int> haveTracks, std::vector<std::pair<int, int>> & outUnreadable, FullSendReadReport & outReport) override;
     void         SetMeasuring     (bool measuring) override { m_measuring = measuring; }
@@ -71,6 +74,9 @@ public:
 private:
     HRESULT  CheckStop     ();
     void     NoteCapture   (int drive, const CassoLinkCapture::Progress & where);
+    const CassoLinkBlockDevice *  FindDevice (int drive) const;
+    static bool                   IsDisk35   (const CassoLinkBlockDevice & device);
+
     HRESULT  ReadTrackOnce (int drive, int track, std::vector<Byte> & ioImage, std::vector<std::pair<int, int>> & outUnreadable);
 
     static constexpr DWORD  s_kBootWaitMs = 90000;
@@ -84,6 +90,9 @@ private:
     bool                 m_barFull   = false;   // the next request draws the drive's bar full
     FullSendScreen       m_lastScreen;
     FullSendStatus       m_status    { GetSeconds, GetClockTime };
+
+    //  The 3.5-inch drives, by drive number from FullSendDrive::kFirstBlockDrive.
+    std::map<int, CassoLinkBlockDevice>  m_disks35;
 
     //  The reads of each drive's latest raw capture, for a capture of the
     //  same disk again.

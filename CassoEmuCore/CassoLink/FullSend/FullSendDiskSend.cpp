@@ -57,7 +57,8 @@ HRESULT FullSendDiskSend::Send (int drive, const FullSendCheckedDisk & checked, 
     disk.mode          = mode;
     disk.checked       = &checked;
     disk.prefix        = prefix;
-    disk.image.sectors = checked.image;
+    disk.image.sectors  = checked.image;
+    disk.image.isBlocks = FullSendDrive::IsBlockDrive (drive);
 
     hr = Begin (disk);
     CHR (hr);
@@ -74,12 +75,16 @@ HRESULT FullSendDiskSend::Send (int drive, const FullSendCheckedDisk & checked, 
         BAIL_OUT_IF (true, S_OK);
     }
 
-    //  The capture comes before the folder's lock, as it takes minutes.
-    hr = CaptureProtected (disk);
-    CHR (hr);
+    //  The capture comes before the folder's lock, as it takes minutes. A
+    //  3.5-inch disk is read in blocks, with no nibbles to capture or measure.
+    if (!disk.image.isBlocks)
+    {
+        hr = CaptureProtected (disk);
+        CHR (hr);
 
-    hr = CheckVolume (disk);
-    CHR (hr);
+        hr = CheckVolume (disk);
+        CHR (hr);
+    }
 
     hr = Record (disk);
     CHR (hr);
@@ -88,7 +93,7 @@ HRESULT FullSendDiskSend::Send (int drive, const FullSendCheckedDisk & checked, 
     CHR (hr);
 
     //  A raw capture has every track, so its row has no map of bad sectors.
-    if (disk.image.raw.empty() && (!disk.image.unreadable.empty() || !disk.image.report.marks.empty()))
+    if (!disk.image.isBlocks && disk.image.raw.empty() && (!disk.image.unreadable.empty() || !disk.image.report.marks.empty()))
     {
         FullSendScreen::MakeTrackMap (m_context.screen.GetMap (drive), disk.image.report.marks, disk.image.unreadable);
     }
@@ -102,6 +107,9 @@ HRESULT FullSendDiskSend::Send (int drive, const FullSendCheckedDisk & checked, 
 
     hr = m_context.ShowScreen();
     m_context.screen.tone = FullSendTone::None;
+    CHR (hr);
+
+    hr = EjectSent (disk);
     CHR (hr);
 
 Error:
@@ -128,7 +136,7 @@ HRESULT FullSendDiskSend::Begin (Sending & disk)
     const std::vector<Byte>  & sectors   = disk.checked->image;
     int                        sequence  = m_context.folder.GetManifest().GetNextSequence();
     std::string                catalog   = FullSendDisk::GetCatalogTitle (sectors);
-    int                        other     = 3 - disk.drive;
+    int                        other     = disk.image.isBlocks ? 0 : 3 - disk.drive;
     bool                       verifying = m_context.link.IsVerifying();
 
 
@@ -144,7 +152,7 @@ HRESULT FullSendDiskSend::Begin (Sending & disk)
     m_context.status.SetTitle (disk.drive, disk.title, FullSendDisk::GetSystemName (sectors));
     m_context.status.AddLine (std::format ("Sending the disk in drive {}", disk.drive), disk.drive);
 
-    if (m_context.link.HasDrive (other))
+    if (other != 0 && m_context.link.HasDrive (other))
     {
         m_context.screen.SetDriveState (other, FullSendDriveState::OnDeck);
         m_context.screen.quip = m_deckShown[(size_t) other - 1] ? m_context.quips.Pick() : (Byte) 0;
@@ -204,7 +212,157 @@ HRESULT FullSendDiskSend::Read (Sending & disk)
         BAIL_OUT_IF (true, S_OK);
     }
 
+    if (disk.image.isBlocks)
+    {
+        hr = ReadBlockDisk (disk);
+        CHR (hr);
+        BAIL_OUT_IF (true, S_OK);
+    }
+
     hr = ReadWholeDisk (disk.drive, *disk.checked, disk.image, disk.same);
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendDiskSend::ReadBlockDisk
+//
+//  A 3.5-inch disk's blocks, a run of kBlockRun at a time. A run that fails
+//  is read a block at a time, and a block that fails kBlockTries times is
+//  left as zeros and listed. The disk changed during the read when its
+//  first blocks differ from the check's, or when it is taken out.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT FullSendDiskSend::ReadBlockDisk (Sending & disk)
+{
+    constexpr size_t        kPrintBytes = (size_t) FullSendDrive::kBootBlocks * FullSendDrive::kBlockBytes;
+    HRESULT                 hr          = S_OK;
+    const FullSendDrive   * device      = m_context.FindBlockDrive (disk.drive);
+    std::vector<Byte>     & image       = disk.image.sectors;
+    std::vector<Byte>       data;
+    Byte                    error       = 0;
+    uint32_t                count       = 0;
+    bool                    read        = false;
+    bool                    hasDisk     = true;
+    bool                    sized       = device != nullptr && image.size() == (size_t) device->blocks * FullSendDrive::kBlockBytes;
+
+
+
+    disk.same = false;
+
+    CBRAEx (sized, E_INVALIDARG);
+
+    for (uint32_t first = 0; first < device->blocks && hasDisk; first += count)
+    {
+        count = std::min (kBlockRun, device->blocks - first);
+
+        hr = m_context.link.ReadBlocks (disk.drive, first, count, data, error);
+        CHR (hr);
+
+        hasDisk = error != FullSendDrive::kNoDisk;
+
+        if (error == 0 && data.size() == (size_t) count * FullSendDrive::kBlockBytes)
+        {
+            std::copy (data.begin(), data.end(), image.begin() + (ptrdiff_t) ((size_t) first * FullSendDrive::kBlockBytes));
+            continue;
+        }
+
+        for (uint32_t block = first; block < first + count && hasDisk; block++)
+        {
+            hr = ReadOneBlock (disk.drive, block, image, read, hasDisk);
+            CHR (hr);
+
+            if (!read && hasDisk)
+            {
+                disk.image.unreadable.emplace_back ((int) block, -1);
+            }
+        }
+    }
+
+    BAIL_OUT_IF (!hasDisk, S_OK);
+
+    //  The check's blocks again, as a swap during the read would differ.
+    hr = m_context.link.ReadBlocks (disk.drive, 0, (uint32_t) FullSendDrive::kBootBlocks, data, error);
+    CHR (hr);
+
+    disk.same = error == 0 && data.size() == kPrintBytes && std::equal (data.begin(), data.end(), disk.checked->image.begin());
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendDiskSend::ReadOneBlock
+//
+//  A block read alone, up to kBlockTries times. outHasDisk is clear once
+//  the drive has no disk.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT FullSendDiskSend::ReadOneBlock (int drive, uint32_t block, std::vector<Byte> & ioImage, bool & outRead, bool & outHasDisk)
+{
+    HRESULT            hr    = S_OK;
+    std::vector<Byte>  data;
+    Byte               error = 0;
+
+
+
+    outRead    = false;
+    outHasDisk = true;
+
+    for (int tries = 0; tries < kBlockTries && !outRead && outHasDisk; tries++)
+    {
+        hr = m_context.link.ReadBlocks (drive, block, 1, data, error);
+        CHR (hr);
+
+        outHasDisk = error != FullSendDrive::kNoDisk;
+        outRead    = error == 0 && data.size() == FullSendDrive::kBlockBytes;
+    }
+
+    if (outRead)
+    {
+        std::copy (data.begin(), data.end(), ioImage.begin() + (ptrdiff_t) ((size_t) block * FullSendDrive::kBlockBytes));
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendDiskSend::EjectSent
+//
+//  A 3.5-inch disk is ejected once it is sent, as an Apple 3.5 Drive has no
+//  button, so the next disk can go in.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT FullSendDiskSend::EjectSent (const Sending & disk)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    BAIL_OUT_IF (!disk.image.isBlocks, S_OK);
+
+    hr = m_context.link.EjectDisk (disk.drive);
     CHR (hr);
 
 Error:
@@ -738,7 +896,8 @@ HRESULT FullSendDiskSend::AwaitBootCheck (Sending & disk)
 
 
 
-    BAIL_OUT_IF (disk.hasEarlier, S_OK);
+    //  An 800K image boots in a //c Plus, which the boot check doesn't run yet.
+    BAIL_OUT_IF (disk.hasEarlier || disk.image.isBlocks, S_OK);
 
     booted = m_context.link.NoteImage (m_context.folder.GetPath (disk.row.file));
     BAIL_OUT_IF (!booted, S_OK);
