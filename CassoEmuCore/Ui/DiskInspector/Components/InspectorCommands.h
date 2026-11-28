@@ -70,6 +70,7 @@ struct InspectorCommands
     Command  nextTrack;
     Command  previousDifference;
     Command  nextDifference;
+    Command  differenceCount;     // the toolbar's "3 of 12" between the difference arrows
     Command  nextPane;
 
     //  Disk

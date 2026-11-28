@@ -88,7 +88,6 @@ private:
     RECT  GetLabelRect   (int side) const;
     void  PaintGlow      (IDxuiTextRenderer & text, const RECT & rect, uint32_t argb, bool isStrong) const;
 
-    static double  GetMiddleTurn (double start, double end);
 
     InspectorSession            & m_session;
     IInspectorComponentHost     & m_host;

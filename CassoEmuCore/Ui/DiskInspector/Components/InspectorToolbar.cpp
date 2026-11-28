@@ -97,8 +97,15 @@ void InspectorToolbar::SetEntries (bool isComparing)
 
     if (isComparing)
     {
-        entries.push_back ({ m_commands.previousDifference, DxuiToolbar::Kind::Command, 0 });
-        entries.push_back ({ m_commands.nextDifference,     DxuiToolbar::Kind::Command, 0 });
+        DxuiToolbar::Entry  previous = { m_commands.previousDifference, DxuiToolbar::Kind::Command, 0 };
+        DxuiToolbar::Entry  next     = { m_commands.nextDifference,     DxuiToolbar::Kind::Command, 0 };
+
+        previous.iconOnly = true;
+        next.iconOnly     = true;
+
+        entries.push_back (previous);
+        entries.push_back ({ m_commands.differenceCount, DxuiToolbar::Kind::Command, 0 });
+        entries.push_back (next);
         entries.push_back ({ m_commands.endComparison,      DxuiToolbar::Kind::Command, 0 });
     }
 

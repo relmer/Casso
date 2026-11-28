@@ -528,30 +528,71 @@ public:
     }
 
 
-    TEST_METHOD (CompareDialogListsEachDrivesSourcesThenAFile)
+    TEST_METHOD (CompareDialogListsEachDrivesDiskThenAFile)
     {
-        vector<ComparisonSource>  sources = CompareDialog::BuildSources (2);
+        vector<std::wstring>  disks    = CompareDialog::GetDiskLabels    (2);
+        vector<std::wstring>  versions = CompareDialog::GetVersionLabels (2);
 
 
 
-        Assert::AreEqual (size_t (7), sources.size());
-        Assert::AreEqual (std::wstring (L"Drive 1 now"),          ComparisonText::FormatSource (sources[0]));
-        Assert::AreEqual (std::wstring (L"Drive 1 as inserted"),  ComparisonText::FormatSource (sources[1]));
-        Assert::AreEqual (std::wstring (L"Drive 1's file"),       ComparisonText::FormatSource (sources[2]));
-        Assert::AreEqual (std::wstring (L"Drive 2 now"),          ComparisonText::FormatSource (sources[3]));
-        Assert::AreEqual (static_cast<int> (ComparisonSourceKind::ImageFile), static_cast<int> (sources[6].kind));
+        Assert::AreEqual (size_t (3), disks.size());
+        Assert::AreEqual (std::wstring (L"Disk in drive 1"), disks[0]);
+        Assert::AreEqual (std::wstring (L"Disk in drive 2"), disks[1]);
+        Assert::AreEqual (std::wstring (L"Image file"),      disks[2]);
+        Assert::AreEqual (size_t (2), versions.size());
+        Assert::AreEqual (std::wstring (L"As inserted"),     versions[1]);
     }
 
 
     TEST_METHOD (CompareDialogListsAnImageWindowsSourcesWithNoDrives)
     {
-        vector<ComparisonSource>  sources = CompareDialog::BuildSources (0);
+        vector<std::wstring>  disks    = CompareDialog::GetDiskLabels    (0);
+        vector<std::wstring>  versions = CompareDialog::GetVersionLabels (0);
 
 
 
-        Assert::AreEqual (size_t (3), sources.size());
-        Assert::AreEqual (std::wstring (L"This image"),      ComparisonText::FormatSource (sources[0], true));
-        Assert::AreEqual (std::wstring (L"As first opened"), ComparisonText::FormatSource (sources[1], true));
-        Assert::AreEqual (static_cast<int> (ComparisonSourceKind::ImageFile), static_cast<int> (sources[2].kind));
+        Assert::AreEqual (size_t (2), disks.size());
+        Assert::AreEqual (std::wstring (L"This image"),      disks[0]);
+        Assert::AreEqual (size_t (2), versions.size());
+        Assert::AreEqual (std::wstring (L"As first opened"), versions[1]);
+    }
+
+
+    TEST_METHOD (CompareDialogMakesAndSplitsSources)
+    {
+        ComparisonSource  source  = CompareDialog::MakeSource (2, 1, 1, L"x.woz");
+        ComparisonSource  file    = CompareDialog::MakeSource (2, 2, 1, L"x.woz");
+        int               disk    = -1;
+        int               version = -1;
+
+
+
+        Assert::AreEqual (static_cast<int> (ComparisonSourceKind::AsInserted), static_cast<int> (source.kind));
+        Assert::AreEqual (1, source.drive);
+        Assert::IsTrue   (source.path.empty());
+        Assert::AreEqual (static_cast<int> (ComparisonSourceKind::ImageFile), static_cast<int> (file.kind));
+        Assert::AreEqual (std::wstring (L"x.woz"), file.path);
+
+        CompareDialog::SplitSource (2, source, disk, version);
+        Assert::AreEqual (1, disk);
+        Assert::AreEqual (1, version);
+
+        CompareDialog::SplitSource (2, file, disk, version);
+        Assert::AreEqual (2, disk);
+    }
+
+
+    TEST_METHOD (CompareDialogDefaultsBToTheDiskAsInserted)
+    {
+        ComparisonSource  b    = CompareDialog::GetDefaultB ({ ComparisonSourceKind::DriveNow, 1 }, L"last.woz");
+        ComparisonSource  file = CompareDialog::GetDefaultB ({ ComparisonSourceKind::AsInserted, 0 }, L"last.woz");
+
+
+
+        Assert::AreEqual (static_cast<int> (ComparisonSourceKind::AsInserted), static_cast<int> (b.kind));
+        Assert::AreEqual (1, b.drive);
+        Assert::AreEqual (static_cast<int> (ComparisonSourceKind::ImageFile), static_cast<int> (file.kind));
+        Assert::AreEqual (std::wstring (L"last.woz"), file.path);
+        Assert::IsFalse  (CompareDialog::IsComplete ({ ComparisonSourceKind::ImageFile, 0 }));
     }
 };

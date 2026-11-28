@@ -132,6 +132,7 @@ struct Difference
     int             firstBitB     = -1;
     int             bitCountB     = 0;
     int             bitsChanged   = -1;
+    int             lastOffset    = -1;
 };
 
 

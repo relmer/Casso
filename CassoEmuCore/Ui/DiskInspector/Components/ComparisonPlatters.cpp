@@ -96,8 +96,8 @@ void ComparisonPlatters::Create()
 //
 //  ComparisonPlatters::Activate
 //
-//  The image switched to is tilted and zoomed to match the other, and
-//  panned so its selection is at the same place on screen as the other's.
+//  The image switched to takes the other's tilt, zoom and pan. Both platters
+//  turn together, so the same view shows the same place on each disk.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -110,12 +110,6 @@ void ComparisonPlatters::Activate (int side)
 
     InspectorViewModel &        from      = m_session.GetActiveModel();
     InspectorViewModel &        to        = (side == 1) ? m_session.modelB : m_session.model;
-    double                      endFrom   = 0;
-    double                      endTo     = 0;
-    double                      startFrom = from.GetSelectionTurn (endFrom);
-    double                      startTo   = to.GetSelectionTurn (endTo);
-    InspectorViewModel::Point   atFrom;
-    InspectorViewModel::Point   atTo;
     SelectionHistory &          history   = m_session.model.GetHistory();
     const InspectorSelection *  current   = history.GetCurrent();
 
@@ -131,36 +125,12 @@ void ComparisonPlatters::Activate (int side)
     to.SetTilt (from.GetTilt());
     to.SetView (from.GetView());
 
-    if (startFrom >= 0 && startTo >= 0)
-    {
-        atFrom = from.GetDiskPoint (from.GetQuarterTrack(), GetMiddleTurn (startFrom, endFrom));
-        atTo   = to.GetDiskPoint (to.GetQuarterTrack(), GetMiddleTurn (startTo, endTo));
-        to.PanBy ({ atFrom.x - atTo.x, atFrom.y - atTo.y });
-    }
-
     m_session.activeDisk = side;
     m_growFrom           = side;
     m_growStartMs        = static_cast<int64_t> (GetTickCount64());
 
     PlaceMain();
     m_host.OnSelection();
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  ComparisonPlatters::GetMiddleTurn
-//
-////////////////////////////////////////////////////////////////////////////////
-
-double ComparisonPlatters::GetMiddleTurn (double start, double end)
-{
-    end = (end < start) ? end + 1.0 : end;
-
-    return (start + end) / 2.0;
 }
 
 

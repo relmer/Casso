@@ -305,6 +305,8 @@ public:
         Assert::AreEqual (std::wstring (L"Address field \x00B7 sector $0"), sections[1].title);
         Assert::IsTrue   (sections[1].facts.starts_with (L"volume 17"));
         Assert::IsTrue   (sections[1].details.find (L"Address marks: D5 AA 96 / DE AA EB") != std::wstring::npos, L"the tooltip has the Fields columns");
+        Assert::IsTrue   (sections[1].facts.starts_with (sections[1].values), L"a field's values are its facts less its place");
+        Assert::IsTrue   (sections[1].values.find (L"cell") == std::wstring::npos);
 
         for (const NibbleSection & section : sections)
         {

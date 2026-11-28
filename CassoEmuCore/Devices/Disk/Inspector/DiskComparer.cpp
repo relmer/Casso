@@ -647,10 +647,12 @@ int DiskComparer::CompareSectors (const TrackAnalysis & a, const TrackAnalysis &
         const Byte            * bytesB = (sb.dataField >= 0) ? b.fields[sb.dataField].data.bytes.data() : nullptr;
         int                     count  = 0;
         int                     first  = -1;
+        int                     last   = -1;
 
         for (int k = 0; bytesA != nullptr && bytesB != nullptr && k < DiskFieldFormat::kSectorBytes; k++)
         {
             first  = (bytesA[k] != bytesB[k] && first < 0) ? k : first;
+            last   = (bytesA[k] != bytesB[k]) ? k : last;
             count += (bytesA[k] != bytesB[k]) ? 1 : 0;
         }
 
@@ -660,6 +662,7 @@ int DiskComparer::CompareSectors (const TrackAnalysis & a, const TrackAnalysis &
 
             d.count       = (bytesA == nullptr || bytesB == nullptr) ? DiskFieldFormat::kSectorBytes : count;
             d.firstOffset = (first < 0) ? 0 : first;
+            d.lastOffset  = (last < 0) ? DiskFieldFormat::kSectorBytes - 1 : last;
             d.cell        = GetSectorCell (a, sa);
             inOutDiffs.push_back (d);
             differing++;

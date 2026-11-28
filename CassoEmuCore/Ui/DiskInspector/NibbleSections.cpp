@@ -186,14 +186,15 @@ void NibbleSections::AddField (const DiskAnalysis & analysis, int quarterTrack, 
 
     if (isAddr)
     {
-        section.facts = std::format (L"volume {}{}track {}{}checksum {}{}cell {}{}{}", f.volume, s_kSeparator, f.track, s_kSeparator,
-                                     !isCheck ? L"not checked" : isGood ? L"good" : L"bad", s_kSeparator, NumberFormat::FormatInteger (f.startCell), s_kSeparator,
-                                     InspectorFormat::FormatDegrees (TrackAnalyzer::GetAngle (track, f.startCell)));
+        section.values = std::format (L"volume {}{}track {}{}checksum {}", f.volume, s_kSeparator, f.track, s_kSeparator, !isCheck ? L"not checked" : isGood ? L"good" : L"bad");
+        section.facts  = std::format (L"{}{}cell {}{}{}", section.values, s_kSeparator, NumberFormat::FormatInteger (f.startCell), s_kSeparator,
+                                      InspectorFormat::FormatDegrees (TrackAnalyzer::GetAngle (track, f.startCell)));
     }
     else
     {
-        section.facts = std::format (L"{}{}checksum {}{}{} nibbles", f.kind == DiskFieldKind::Sixteen ? L"6-and-2" : L"5-and-3", s_kSeparator,
-                                     !isCheck ? L"not checked" : isGood ? L"good" : L"bad", s_kSeparator, NumberFormat::FormatInteger (static_cast<uint64_t> (f.nibbleCount)));
+        section.values = std::format (L"{}{}checksum {}{}{} nibbles", f.kind == DiskFieldKind::Sixteen ? L"6-and-2" : L"5-and-3", s_kSeparator,
+                                      !isCheck ? L"not checked" : isGood ? L"good" : L"bad", s_kSeparator, NumberFormat::FormatInteger (static_cast<uint64_t> (f.nibbleCount)));
+        section.facts  = section.values;
     }
 
     //  The tooltip has every column of the field's row in the Fields table.

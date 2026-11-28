@@ -44,15 +44,16 @@ public:
 
     //  The height of the comparison's infobar and the margin above it, or 0
     //  while it is hidden.
-    int   GetNoticeHeightPx (int widthPx, const DxuiDpiScaler & scaler) const;
-    void  TakeComparison    ();
-    void  SyncSideB         ();
-    void  OpenCompare       ();
-    void  CompareWithFile   (const std::wstring & path);
-    void  StopComparing     ();
-    void  EndComparison     (const std::wstring & why);
-    void  StepDifference    (int step);
-    void  OpenBSettings     ();
+    int   GetNoticeHeightPx  (int widthPx, const DxuiDpiScaler & scaler) const;
+    void  TakeComparison     ();
+    void  SyncSideB          ();
+    void  OpenCompare        ();
+    void  CompareWithFile    (const std::wstring & path);
+    void  StopComparing      ();
+    void  EndComparison      (const std::wstring & why);
+    void  StepDifference     (int step);
+    int   GetDifferenceIndex () const { return m_diffIndex; }
+    void  OpenBSettings      ();
 
     std::wstring  GetImageName (int side) const;
 
@@ -68,6 +69,7 @@ private:
     void  UpdateSectorsNote    ();
     void  PaintSectorsNote     (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme);
 
+    const FileMap *      GetFileMapB () const;
     std::wstring         GetPath     (int side) const;
     static int           FindSector  (const TrackAnalysis & track, int sector);
     static bool          IsCleared   (const InspectorViewModel & model, int linkedSector, const std::pair<int, int> & linkedNibbles);
@@ -101,4 +103,5 @@ private:
     int                        m_linkedQtB         = -1;     // B's quarter track when the views were last linked
     DxuiInfoBar                m_sectorsNote;
     bool                       m_isSectorsNoted    = false;
+    std::wstring               m_lastImagePath;
 };

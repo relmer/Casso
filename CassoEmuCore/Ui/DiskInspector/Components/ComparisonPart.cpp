@@ -496,6 +496,36 @@ void ComparisonPart::EndComparison (const std::wstring & why)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ComparisonPart::GetFileMapB
+//
+//  B's file map for the file system A's Files overlay uses, so the overlay
+//  colors B's platter the same way. Falls back to B's first map.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const FileMap * ComparisonPart::GetFileMapB() const
+{
+    const vector<FileMap> &  mapsA = m_session.analysis.fileMaps;
+    const vector<FileMap> &  mapsB = m_session.comparison.GetB().fileMaps;
+    const FileMap *          mapA  = m_session.context.fileMap;
+    size_t                   index = 0;
+
+
+
+    if (mapA != nullptr && mapA >= mapsA.data() && mapA < mapsA.data() + mapsA.size())
+    {
+        index = static_cast<size_t> (mapA - mapsA.data());
+    }
+
+    return mapsB.empty() ? nullptr : &mapsB[std::min (index, mapsB.size() - 1)];
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ComparisonPart::SyncSideB
 //
 //  Once a frame while comparing: B's view of the selected quarter track,
@@ -524,6 +554,8 @@ void ComparisonPart::SyncSideB()
     m_session.contextB.analysis       = &b;
     m_session.contextB.comparison     = m_session.context.comparison;
     m_session.contextB.isDiffsOverlay = m_session.context.isDiffsOverlay;
+    m_session.contextB.isFilesOverlay = m_session.context.isFilesOverlay;
+    m_session.contextB.fileMap        = GetFileMapB();
 
     if (isShown)
     {
@@ -536,6 +568,10 @@ void ComparisonPart::SyncSideB()
             m_linkedQtB   = -1;
             m_session.modelB.SetAnalysis (&b);
         }
+
+        //  B's platter turns with A's, so sector 0 sits at the same angle on
+        //  both. Off a drive, neither turns.
+        m_session.modelB.SetRotation (m_session.model.GetRotation());
 
         //  A follows B to a track selected on B's platter, and B's selection
         //  leads. Otherwise B follows A to a new track, and A's selection
@@ -839,7 +875,7 @@ void ComparisonPart::OpenCompare()
     HRESULT                   hr      = S_OK;
     CompareDialog             dialog;
     DxuiWindow::CreateParams  params;
-    ComparisonSource          b       = m_session.comparison.IsComparing() ? m_session.comparison.GetSourceB() : ComparisonSource { ComparisonSourceKind::ImageFile, 0 };
+    ComparisonSource          b       = m_session.comparison.IsComparing() ? m_session.comparison.GetSourceB() : CompareDialog::GetDefaultB (m_session.sourceA, m_lastImagePath);
 
 
 
@@ -861,6 +897,14 @@ void ComparisonPart::OpenCompare()
     dialog.SetTheme (m_session.theme);
     dialog.ShowModalDialog (IDOK);
     BAIL_OUT_IF (!dialog.IsChosen(), S_OK);
+
+    for (int side : { ComparisonSession::kSideA, ComparisonSession::kSideB })
+    {
+        if (dialog.GetSource (side).kind == ComparisonSourceKind::ImageFile)
+        {
+            m_lastImagePath = dialog.GetSource (side).path;
+        }
+    }
 
     StartComparison (dialog.GetSource (ComparisonSession::kSideA), dialog.GetSource (ComparisonSession::kSideB));
 
@@ -1149,6 +1193,13 @@ void ComparisonPart::SelectDifference (const Difference & difference)
         else if (sector >= 0)
         {
             m_session.model.SelectSector (difference.quarterTrack, sector);
+
+            //  Changed bytes select the span from the first to the last of
+            //  them, so the platter zooms to them rather than the sector.
+            if (difference.kind == DifferenceKind::SectorBytes && difference.lastOffset >= difference.firstOffset)
+            {
+                m_session.model.SelectBytes (difference.firstOffset, difference.lastOffset - difference.firstOffset + 1, false);
+            }
         }
         else if (orphan >= 0)
         {

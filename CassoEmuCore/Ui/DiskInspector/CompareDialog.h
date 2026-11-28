@@ -4,6 +4,31 @@
 
 #include "Ui/DiskInspector/ComparisonText.h"
 
+class CompareBody;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CompareSide
+//
+//  One side's controls: its heading, the disk to compare, the version of it,
+//  and the path of an image file with its Browse button.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+struct CompareSide
+{
+    DxuiLabel       title;
+    DxuiComboBox    disk;
+    DxuiLabel       versionLabel;
+    DxuiRadioGroup  version;
+    DxuiTextInput   path;
+    DxuiButton      browse;
+};
+
 
 
 
@@ -12,11 +37,11 @@
 //
 //  CompareDialog
 //
-//  "Compare with...": a column of sources for A and one for B (FR-117), each
-//  drive's disk now, as inserted and its file, then an image file, which OK
-//  asks for. A starts on the window's disk and B on an image file. With no
-//  drives, the window is on an image file, and the sources are that image
-//  now, the image as the window first read it, and an image file.
+//  "Compare with..." (FR-117): left and right sides. Each side picks a disk
+//  (the disk in a drive, or an image file) and, for a disk, which version of
+//  it: now or as inserted. An image file is entered by path or with Browse. A window on an image file offers that image, now or as
+//  first opened, or another image file. Compare is enabled once both sides
+//  are complete and differ.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -28,26 +53,32 @@ public:
     bool                      IsChosen  () const { return m_isChosen; }
     const ComparisonSource &  GetSource (int side) const { return m_sources[side]; }
 
-    static constexpr SIZE  kSizeDip = { 520, 360 };
+    static constexpr SIZE  kSizeDip = { 720, 320 };
 
-    static vector<ComparisonSource>  BuildSources (int driveCount);
+    static vector<std::wstring>  GetDiskLabels    (int driveCount);
+    static vector<std::wstring>  GetVersionLabels (int driveCount);
+    static ComparisonSource      MakeSource       (int driveCount, int disk, int version, const std::wstring & path);
+    static void                  SplitSource      (int driveCount, const ComparisonSource & source, int & disk, int & version);
+    static bool                  IsComplete       (const ComparisonSource & source);
+    static ComparisonSource      GetDefaultB      (const ComparisonSource & a, const std::wstring & lastPath);
 
 protected:
     void  OnCreate () override;
 
 private:
-    void  OnOkClicked ();
-    bool  PickImage   (ComparisonSource & inOut);
+    void              InitSide    (int side);
+    ComparisonSource  ReadSide    (int side) const;
+    void              Validate    ();
+    void              OnOkClicked ();
+    void              Browse      (int side);
 
-    const IDxuiTheme *                m_theme      = nullptr;   // non-owning
-    vector<ComparisonSource>          m_choices;
-    std::array<ComparisonSource, 2>   m_sources;
-    bool                              m_isChosen   = false;
-    bool                              m_isFileHost = false;
+    const IDxuiTheme *               m_theme      = nullptr;   // non-owning
+    int                              m_driveCount = 0;
+    std::array<ComparisonSource, 2>  m_sources;
+    bool                             m_isChosen   = false;
 
-    DxuiRadioGroup                    m_sideA;
-    DxuiRadioGroup                    m_sideB;
-    DxuiLabel                         m_titleA;
-    DxuiLabel                         m_titleB;
-    DxuiLabel                         m_error;
+    CompareBody *                    m_body       = nullptr;   // non-owning
+    std::array<CompareSide, 2>       m_sides;
+    DxuiLabel                        m_error;
+    DxuiButton *                     m_ok         = nullptr;   // non-owning
 };

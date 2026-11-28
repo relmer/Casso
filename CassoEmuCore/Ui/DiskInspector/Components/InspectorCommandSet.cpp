@@ -224,10 +224,14 @@ void InspectorCommandSet::Build()
     c.previousTrack->isEnabled      = hasDisk;
     c.nextTrack                     = make (L"Next t&rack", L"PgDn", [selectTrack, this] () { selectTrack ((m_session.model.GetQuarterTrack() / kPerTrack + 1) * kPerTrack); });
     c.nextTrack->isEnabled          = hasDisk;
-    c.previousDifference            = make (L"Previous &difference", L"", [this] () { m_parts.GetComparison().StepDifference (-1); });
+    c.previousDifference            = make (L"Previous &difference", L"Shift+F8", [this] () { m_parts.GetComparison().StepDifference (-1); });
     c.previousDifference->isEnabled = [this] () { return m_session.comparison.IsComparing() && !m_session.comparison.GetListed().empty(); };
-    c.nextDifference                = make (L"Next diff&erence", L"", [this] () { m_parts.GetComparison().StepDifference (1); });
+    c.nextDifference                = make (L"Next diff&erence", L"F8", [this] () { m_parts.GetComparison().StepDifference (1); });
     c.nextDifference->isEnabled     = [this] () { return m_session.comparison.IsComparing() && !m_session.comparison.GetListed().empty(); };
+    c.differenceCount               = make (L"Differences", L"", [this] () { m_host.ShowDiskTab (kTabDifferences); });
+    c.differenceCount->isEnabled    = [this] () { return m_session.comparison.IsComparing(); };
+    c.differenceCount->labelText    = [this] () { return GetDifferenceCount(); };
+    c.differenceCount->tip          = L"Open the Differences tab";
     c.nextPane                      = make (L"Next &pane", L"F6", [this] () { m_parts.GetSelection().StepKeyTarget (1); });
     c.nextPane->isEnabled           = hasDisk;
     toolbarCommand (c.goTo, L"Go to", kpszGlyphGoTo, L"Go to a track, sector, block, nibble or cell (Ctrl+G)");
@@ -253,8 +257,8 @@ void InspectorCommandSet::Build()
     c.bSettings->labelText      = [this] () { return L"Decode settings for " + m_parts.GetComparison().GetImageName (ComparisonSession::kSideB) + L"..."; };
     c.endComparison             = make (L"&End comparison", L"", [this] () { m_parts.GetComparison().StopComparing(); });
     c.endComparison->isEnabled  = isComparing;
-    toolbarCommand (c.previousDifference, L"Previous difference", kpszGlyphUp,   L"Go to the previous difference");
-    toolbarCommand (c.nextDifference,     L"Next difference",     kpszGlyphDown, L"Go to the next difference");
+    toolbarCommand (c.previousDifference, L"Previous difference", kpszGlyphUp,   L"Go to the previous difference (Shift+F8 or Alt+P)");
+    toolbarCommand (c.nextDifference,     L"Next difference",     kpszGlyphDown, L"Go to the next difference (F8 or Alt+N)");
     toolbarCommand (c.endComparison,      L"Stop comparing",      kpszGlyphStop, L"End the comparison");
     c.decodeSettings            = make (L"&Decode settings...", L"", [this] () { m_parts.GetDialogs().OpenDecodeSettings(); });
     c.decodeSettings->isEnabled = hasDisk;
@@ -359,6 +363,10 @@ bool InspectorCommandSet::RunKey (const DxuiKeyEvent & ev)
         //  Alt+Left and Alt+Right step through the selections (FR-164).
         isHandled = Run (ev.vk == VK_LEFT ? m_commands.back : m_commands.forward);
     }
+    else if (ev.kind == DxuiKeyEventKind::Down && ev.alt && !ev.ctrl && !ev.shift && (ev.vk == 'P' || ev.vk == 'N'))
+    {
+        isHandled = Run (ev.vk == 'P' ? m_commands.previousDifference : m_commands.nextDifference);
+    }
     else if (ev.kind == DxuiKeyEventKind::Down && ev.vk == VK_F2 && !ev.ctrl && !ev.alt && !ev.shift)
     {
         isHandled = Run (m_commands.editSector);
@@ -425,6 +433,7 @@ bool InspectorCommandSet::RunKey (const DxuiKeyEvent & ev)
                 case VK_RIGHT: m_parts.GetSelection().StepSector ( 1, false); break;
                 case VK_HOME:  m_parts.GetSelection().StepSector (-1, true);  break;
                 case VK_F3:    m_parts.GetFind().StepFind (ev.shift ? -1 : 1); break;
+                case VK_F8:    isHandled = Run (ev.shift ? m_commands.previousDifference : m_commands.nextDifference); break;
                 case VK_F6:    m_parts.GetSelection().StepKeyTarget (ev.shift ? -1 : 1); break;
                 case VK_END:   m_parts.GetSelection().StepSector ( 1, true);  break;
                 default:       isHandled = false;      break;
@@ -509,4 +518,32 @@ void InspectorCommandSet::TransferRaw (bool isSave)
     transfer.isPhysical = sector != nullptr;
 
     m_session.host->TransferRaw (transfer);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  InspectorCommandSet::GetDifferenceCount
+//
+//  Which difference is selected of how many, as "3 of 12", or how many there
+//  are while none of them is selected.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring InspectorCommandSet::GetDifferenceCount() const
+{
+    int  count = static_cast<int> (m_session.comparison.GetListed().size());
+    int  at    = m_parts.GetComparison().GetDifferenceIndex();
+
+
+
+    if (at >= 0 && at < count)
+    {
+        return std::format (L"{} of {}", at + 1, count);
+    }
+
+    return (count == 1) ? L"1 difference" : std::format (L"{} differences", count);
 }

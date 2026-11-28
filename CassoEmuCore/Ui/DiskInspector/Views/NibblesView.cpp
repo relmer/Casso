@@ -56,11 +56,12 @@ void NibblesView::Rebuild() const
         open |= m_isOpen[k] ? (1u << k) : 0u;
     }
 
-    if (track != m_builtFor || perRow != m_builtPerRow || open != m_builtOpen)
+    if (track != m_builtFor || perRow != m_builtPerRow || open != m_builtOpen || m_context.trackB != m_builtForB)
     {
         m_builtFor    = track;
         m_builtPerRow = perRow;
         m_builtOpen   = open;
+        m_builtForB   = m_context.trackB;
         m_lines.clear();
         m_sections = (track != nullptr && m_context.analysis != nullptr) ? NibbleSections::Build (*m_context.analysis, m_context.model->GetQuarterTrack()) : vector<NibbleSection>();
 
@@ -74,6 +75,70 @@ void NibblesView::Rebuild() const
             {
                 m_lines.push_back ({ s, section.firstNibble + n, std::min (perRow, section.count - n), false });
             }
+        }
+
+        CompareSections();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  NibblesView::CompareSections
+//
+//  While comparing, each address or data field whose values differ from
+//  the same sector's field on the second image gets the second image's
+//  values, and a field whose sector the second image lacks is marked. Where
+//  a field is on the track is not compared, since the two images' tracks
+//  start at different places.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void NibblesView::CompareSections() const
+{
+    vector<NibbleSection>  others;
+    std::wstring           nameB;
+
+
+
+    m_otherFacts.assign (m_sections.size(), std::wstring());
+    m_otherDetails.assign (m_sections.size(), std::wstring());
+
+    if (m_context.analysisB == nullptr || m_context.trackB == nullptr || m_context.comparison == nullptr)
+    {
+        return;
+    }
+
+    others = NibbleSections::Build (*m_context.analysisB, m_context.model->GetQuarterTrack());
+    nameB  = m_context.comparison->names.b;
+
+    for (size_t s = 0; s < m_sections.size(); s++)
+    {
+        const NibbleSection &  section = m_sections[s];
+        const NibbleSection *  other   = nullptr;
+
+        if (section.field < 0 || section.sector < 0)
+        {
+            continue;
+        }
+
+        for (const NibbleSection & candidate : others)
+        {
+            other = (other == nullptr && candidate.kind == section.kind && candidate.sector == section.sector) ? &candidate : other;
+        }
+
+        if (other == nullptr)
+        {
+            m_otherFacts[s]   = L"not on " + nameB;
+            m_otherDetails[s] = L"Not on " + nameB;
+        }
+        else if (other->values != section.values)
+        {
+            m_otherFacts[s]   = nameB + L": " + other->values;
+            m_otherDetails[s] = nameB + L"\n" + (other->details.empty() ? other->facts : other->details);
         }
     }
 }
@@ -165,6 +230,12 @@ void NibblesView::PaintHeader (IDxuiPainter & painter, IDxuiTextRenderer & text,
     bool          isOpen  = m_isOpen[static_cast<size_t> (section.kind)];
     bool          isSel   = m_selectedHeader >= 0 && &m_sections[static_cast<size_t> (m_selectedHeader)] == &section;
     std::wstring  title   = section.title;
+    size_t        index   = static_cast<size_t> (&section - m_sections.data());
+    bool          hasB    = index < m_otherFacts.size() && !m_otherFacts[index].empty();
+    bool          isDiff  = IsSectionChanged (section);
+    float         factsW  = 0;
+    float         factsH  = 0;
+    float         factsR  = 0;
 
 
 
@@ -183,9 +254,58 @@ void NibblesView::PaintHeader (IDxuiPainter & painter, IDxuiTextRenderer & text,
     text.DrawString (title.c_str(), x + chevron + m_scaler.ToPxf (s_kStripeDip), y, w - chevron, h, theme.Foreground(), textPx, DxuiTheme::kBodyFace,
                      DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::SemiBold, false);
 
+    //  A section that differs from the other image's is outlined in the
+    //  accent color, and the other image's values follow A's in that color.
+    if (isDiff)
+    {
+        painter.OutlineRect (x + 1, y + 1, w - 2, h - 2, m_scaler.ToPxf (1.5f), theme.Accent());
+    }
+
     //  The facts are drawn in the room after the title; the tooltip has them all.
-    text.DrawString (section.facts.c_str(), x + chevron + titleW + 2 * chevron, y, std::max (0.0f, w - chevron - titleW - 2 * chevron - m_scaler.ToPxf (s_kPanelPadDip)), h,
+    factsR = x + w - m_scaler.ToPxf (s_kPanelPadDip);
+
+    if (hasB)
+    {
+        text.MeasureString (m_otherFacts[index].c_str(), textPx, DxuiTheme::kBodyFace, factsW, factsH);
+        text.DrawString (m_otherFacts[index].c_str(), factsR - factsW, y, factsW, h, theme.Accent(), textPx, DxuiTheme::kBodyFace,
+                         DxuiTextHAlign::Right, DxuiTextVAlign::Center, DxuiFontWeight::SemiBold, false);
+        factsR -= factsW + 2 * chevron;
+    }
+
+    text.DrawString (section.facts.c_str(), x + chevron + titleW + 2 * chevron, y, std::max (0.0f, factsR - (x + chevron + titleW + 2 * chevron)), h,
                      theme.ForegroundMuted(), textPx, DxuiTheme::kBodyFace, DxuiTextHAlign::Right, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  NibblesView::IsSectionChanged
+//
+//  Whether a section's values differ from the other image's, the other image
+//  lacks it, or a hunk of differing nibbles starts in it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool NibblesView::IsSectionChanged (const NibbleSection & section) const
+{
+    size_t  index     = static_cast<size_t> (&section - m_sections.data());
+    bool    isChanged = index < m_otherFacts.size() && !m_otherFacts[index].empty();
+
+
+
+    for (size_t i = 0; !isChanged && m_context.nibbleDiffs != nullptr && i < m_context.nibbleDiffs->size(); i++)
+    {
+        const Difference &  hunk  = (*m_context.nibbleDiffs)[i];
+        int                 first = hunk.firstNibbleA;
+        int                 last  = first + std::max (hunk.nibbleCountA, 1);
+
+        isChanged = first >= 0 && first < section.firstNibble + section.count && last > section.firstNibble;
+    }
+
+    return isChanged;
 }
 
 
@@ -407,9 +527,11 @@ bool NibblesView::GetTooltip (POINT pointPx, std::wstring & outText, RECT & outA
 
     if (line >= 0 && m_lines[static_cast<size_t> (line)].isHeader)
     {
-        const NibbleSection &  section = m_sections[static_cast<size_t> (m_lines[static_cast<size_t> (line)].section)];
+        size_t                 index   = static_cast<size_t> (m_lines[static_cast<size_t> (line)].section);
+        const NibbleSection &  section = m_sections[index];
 
         outText     = section.title + L"\n" + (section.details.empty() ? section.facts : section.details);
+        outText    += (index < m_otherDetails.size() && !m_otherDetails[index].empty()) ? L"\n\n" + m_otherDetails[index] : std::wstring();
         outAnchorPx = { m_boundsDip.left, static_cast<LONG> (GetLineTop (line)), m_boundsDip.right, static_cast<LONG> (GetLineTop (line) + GetLineHeight (line)) };
     }
     else if (nibble >= 0)
