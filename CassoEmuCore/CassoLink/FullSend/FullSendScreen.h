@@ -62,7 +62,7 @@ struct FullSendScreen
     Byte                               quip       = 0;      // the prompt line: 0 none, else a line from 1
     std::array<std::string, kDrives>   names;               // each drive's latest disk, as 13 GAMES DISK
     std::array<std::string, kDrives>   maps;                // each drive's tracks with a problem, or empty
-    std::array<std::string, kDrives>   labels;              // a 3.5-inch drive's, as 3.5 S5 U1; empty for D1 and D2
+    std::array<std::string, kDrives>   labels;              // a 3.5-inch drive's, as D3; empty for D1 and D2
     bool                               verify     = false;  // verified reads are on
     int                                recovered  = 0;      // disks with a sector recovered
     int                                prot       = 0;      // disks that are likely copy-protected

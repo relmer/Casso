@@ -57,7 +57,7 @@ struct FullSendDrive
     uint32_t  blocks = 0;
 
     bool         IsBlock  () const { return number >= kFirstBlockDrive; }
-    std::string  GetLabel () const { return IsBlock() ? std::format ("3.5 S{} U{}", slot, unit) : std::format ("D{}", number); }
+    std::string  GetLabel () const { return std::format ("D{}", number); }
 
     static bool  IsBlockDrive (int drive) { return drive >= kFirstBlockDrive; }
 };

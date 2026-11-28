@@ -71,7 +71,7 @@ public:
         disk2.number = 2;
 
         Assert::AreEqual (std::string ("D2"), disk2.GetLabel());
-        Assert::AreEqual (std::string ("3.5 S5 U1"), Drive35 (3, 1).GetLabel());
+        Assert::AreEqual (std::string ("D3"), Drive35 (3, 1).GetLabel());
         Assert::IsTrue (Drive35 (3, 1).IsBlock());
         Assert::IsFalse (disk2.IsBlock());
     }

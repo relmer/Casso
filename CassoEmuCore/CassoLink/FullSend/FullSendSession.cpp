@@ -833,6 +833,9 @@ std::vector<std::string> FullSendSession::GetPauseLines() const
         }
     }
 
+    std::string  keys;
+    std::string  labels;
+
     for (size_t i = 0; i < sent.size(); i++)
     {
         listed += (i == 0 ? "" : i + 1 == sent.size() ? " and " : ", ") + GetDriveLabel (sent[i]);
@@ -844,17 +847,17 @@ std::vector<std::string> FullSendSession::GetPauseLines() const
         lines.push_back ("See Casso Explorer's activity log.");
     }
 
-    if (repeats.size() == 2 && repeats[0] == 1 && repeats[1] == 2)
+    for (size_t i = 0; i < repeats.size(); i++)
     {
-        lines.insert (lines.end(), { "", "Put in a new disk and press Space,", "or press 1 or 2 to send D1 or D2 anyway.", "" });
+        const char  * between = i == 0 ? "" : i + 1 == repeats.size() ? " or " : ", ";
+
+        keys   += between + std::to_string (repeats[i]);
+        labels += between + GetDriveLabel (repeats[i]);
     }
-    else if (repeats.size() > 1)
+
+    if (!repeats.empty())
     {
-        lines.insert (lines.end(), { "", "Put in a new disk and press Space,", "or press a drive's number to send it.", "" });
-    }
-    else if (m_check.HasRepeat())
-    {
-        lines.insert (lines.end(), { "", "Put in a new disk and press Space,", std::format ("or press {} to send {} anyway.", repeats[0], GetDriveLabel (repeats[0])), "" });
+        lines.insert (lines.end(), { "", "Put in a new disk and press Space,", std::format ("or press {} to send {} anyway.", keys, labels), "" });
     }
     else
     {
