@@ -347,31 +347,6 @@ void ComparisonSession::SetOptions (const ComparisonOptions & options)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ComparisonSession::Swap
-//
-//  A comparison under way was of the sides as they were, so it is dropped
-//  and the two are compared again.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void ComparisonSession::Swap (DiskAnalysis & inOutA, std::unique_ptr<AnalysisScheduler> & inOutScheduler, ComparisonSource & inOutSource)
-{
-    std::swap (inOutA,         m_b);
-    std::swap (inOutScheduler, m_bScheduler);
-    std::swap (inOutSource,    m_sources[kSideB]);
-
-    m_sources[kSideA] = inOutSource;
-    m_generation++;
-    NoteChange (true);
-    m_isRunning = false;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  ComparisonSession::IsBusy
 //
 //  True while a side is being read or analyzed or the two are being

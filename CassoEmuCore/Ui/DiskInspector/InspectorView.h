@@ -67,6 +67,7 @@ struct InspectorViewContext
     bool                        isWritesOverlay   = false;
     bool                        isScansOverlay    = false;
     const DiskComparison      * comparison        = nullptr;
+    bool                        isSecondImage     = false;   // the view is of B's image, so a difference is at its B nibbles
     const DiskAnalysis        * analysisB         = nullptr;
     const TrackAnalysis       * trackB            = nullptr;
     const vector<Difference>  * nibbleDiffs       = nullptr;

@@ -259,7 +259,7 @@ public:
 
 
 
-    TEST_METHOD (RemovingASideKeepsTheOtherAndSwappingFlipsThem)
+    TEST_METHOD (RemovingASideKeepsTheOther)
     {
         DiskAnalysis    analysis;
         EditController  edits;
@@ -272,9 +272,6 @@ public:
         index = GetSectorIndex (GetTrack (analysis), 2);
         Assert::IsTrue (edits.TypeHexDigit (edits.Begin (GetTrack (analysis), 20, index, reason, 0), 0, true, L'0'));
         Assert::IsTrue (edits.TypeHexDigit (edits.Begin (GetTrack (analysis), 20, GetSectorIndex (GetTrack (analysis), 4), reason, 1), 0, true, L'0'));
-
-        edits.SwapSides();
-        Assert::AreEqual (static_cast<Byte> (4), edits.GetEdits()[edits.Find (GetTrack (analysis), GetSectorIndex (GetTrack (analysis), 4), 0)].sectorNumber);
 
         edits.RemoveSide (1);
         Assert::AreEqual (1, edits.GetCounts().sectors);

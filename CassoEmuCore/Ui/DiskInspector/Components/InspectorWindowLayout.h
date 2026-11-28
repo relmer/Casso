@@ -11,9 +11,9 @@
 //  InspectorWindowLayout
 //
 //  Where the disk inspector's content goes under its menus: the toolbar
-//  row across the top, the comparison bar under it while comparing and
-//  any infobar of the comparison's under that, the platter column, the splitter, the track column, and the strips and
-//  their controls along the bottom.
+//  row across the top, any infobar of the comparison's under it, the
+//  platter column, the splitter, the track column, and the strips and their
+//  controls along the bottom.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -37,7 +37,6 @@ public:
     struct Frames
     {
         RECT  toolbar       = {};
-        RECT  compareBar    = {};
         RECT  notice        = {};
         RECT  findArea      = {};
         RECT  splitter      = {};
@@ -61,5 +60,4 @@ private:
     static constexpr int  s_kRowDip              = 28;
     static constexpr int  s_kStripDip            = 64;
     static constexpr int  s_kSplitterDip         = 6;
-    static constexpr int  s_kBarDip              = 36;
 };

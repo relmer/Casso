@@ -119,7 +119,7 @@ void ViewTables::RefreshTables()
 
         m_session.views.image->SetRows        (std::move (imageRows));
 
-        m_session.views.findResults->SetCaption (m_session.comparison.IsComparing() ? L"Find results in " + GetSideName (0) : std::wstring());
+        m_session.views.findResults->SetCaption (!m_session.comparison.IsComparing() ? std::wstring() : (m_session.findImage == 2) ? L"Find results in " + GetSideName (0) + L" and " + GetSideName (1) : L"Find results in " + GetSideName (m_session.findImage));
         m_session.views.files->RefreshFileList();
 
         //  Casso does not analyze 3.5" disks; such a WOZ opens on the Image

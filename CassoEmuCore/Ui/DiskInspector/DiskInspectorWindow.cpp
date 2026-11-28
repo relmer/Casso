@@ -38,6 +38,7 @@
 #include "Ui/DiskInspector/Components/ViewTables.h"
 #include "Ui/DiskInspector/Components/InspectorMenus.h"
 #include "Ui/DiskInspector/Components/InspectorToolbar.h"
+#include "Ui/DiskInspector/Components/ComparisonPlatters.h"
 #include "Ui/DiskInspector/Components/PlatterCorners.h"
 #include "Ui/DiskInspector/Components/StatusBand.h"
 #include "Ui/DiskInspector/Components/StripControls.h"
@@ -641,6 +642,8 @@ void DiskInspectorWindow::OnCreate()
     m_toolbar     = std::make_unique<InspectorToolbar> (m_session, GetHost(), m_commands);
     m_toolbar->Create();
     m_session.views.platter = CreateChild<PlatterView> (m_session.context);
+    m_platters    = std::make_unique<ComparisonPlatters> (m_session, GetHost());
+    m_platters->Create();
     m_trackColumn = std::make_unique<TrackColumn> (m_session, GetHost());
     m_trackColumn->Create();
     m_session.views.header  = &m_trackColumn->GetHeader();
@@ -703,7 +706,7 @@ void DiskInspectorWindow::OnCreate()
     m_statusBand  = std::make_unique<StatusBand> (m_session, GetHost());
     m_statusBand->Create();
 
-    m_components = { m_hostLink.get(), m_menus.get(), m_toolbar.get(), m_corners.get(), m_trackColumn.get(), m_stripControls.get(), m_dialogs.get(), m_files.get(), m_editing.get(), m_comparisonPart.get(), m_findPart.get(), m_statusBand.get() };
+    m_components = { m_hostLink.get(), m_menus.get(), m_toolbar.get(), m_corners.get(), m_platters.get(), m_trackColumn.get(), m_stripControls.get(), m_dialogs.get(), m_files.get(), m_editing.get(), m_comparisonPart.get(), m_findPart.get(), m_statusBand.get() };
 
     m_tooltips = std::make_unique<InspectorTooltips> (m_session, m_tooltip, InspectorTooltips::Sources { m_corners.get(), m_files.get(), m_copySector, &m_components });
 
@@ -944,12 +947,12 @@ void DiskInspectorWindow::LayoutContent (const RECT & boundsDip, const DxuiDpiSc
     m_findPart->Layout (f.findArea, scaler);
     m_splitterPx = f.splitter;
 
-    m_comparisonPart->Layout        (f.compareBar, f.notice, scaler);
-    m_session.views.platter->Layout (f.platter, scaler);
+    m_comparisonPart->Layout (f.notice, scaler);
 
     m_session.layout.platterArea   = f.platterArea;
     m_session.layout.platterColumn = f.platterColumn;
-    m_corners->Layout (m_session.layout.platterColumn, scaler);
+    m_platters->Layout (f.platter, m_session.layout.platterColumn, scaler);
+    m_corners->Layout  (m_session.layout.platterColumn, scaler);
 
     //  The track column.
     y = m_trackColumn->Layout (right, scaler);
@@ -1086,7 +1089,7 @@ bool DiskInspectorWindow::OnMouse (const DxuiMouseEvent & ev)
 
     //  The find bar floats over the views, so it has the pointer first, unless
     //  a drag that started under it is passing over.
-    if (!m_isSplitting && !m_session.views.platter->IsDragging() && m_findPart->OnBarMouse (ev))
+    if (!m_isSplitting && !m_session.GetActivePlatter()->IsDragging() && m_findPart->OnBarMouse (ev))
     {
         m_isFocusShown            = m_isFocusShown && ev.kind != DxuiMouseEventKind::Down;
         m_session.context.hoverPx  = POINT { SHRT_MIN, SHRT_MIN };
@@ -1170,7 +1173,7 @@ bool DiskInspectorWindow::OnMouse (const DxuiMouseEvent & ev)
     }
 
     //  A right drag on the platter follows the pointer outside the window.
-    if (ev.kind == DxuiMouseEventKind::Down && ev.button == DxuiMouseButton::Right && m_session.views.platter->IsDragging())
+    if (ev.kind == DxuiMouseEventKind::Down && ev.button == DxuiMouseButton::Right && m_session.GetActivePlatter()->IsDragging())
     {
         SetCapture (GetHwnd());
     }
@@ -1370,7 +1373,7 @@ LPCWSTR DiskInspectorWindow::GetCursorForPoint (POINT clientPx) const
     {
         cursor = IDC_SIZEWE;
     }
-    else if (m_session.views.platter != nullptr && (m_session.views.platter->IsDragging() || (IsInside (m_session.views.platter->GetBounds(), clientPx) && !m_corners->Contains (clientPx) && !m_session.model.IsAtFit())))
+    else if (m_session.views.platter != nullptr && (m_session.GetActivePlatter()->IsDragging() || (IsInside (m_session.GetActivePlatter()->GetBounds(), clientPx) && !m_corners->Contains (clientPx) && !m_platters->Contains (clientPx) && !m_session.GetActiveModel().IsAtFit())))
     {
         cursor = IDC_SIZEALL;
     }
@@ -1453,7 +1456,7 @@ void DiskInspectorWindow::OnSelection()
     //  A new sector the user chooses anywhere but on the platter starts a
     //  flight to it. One chosen on the platter is in view there, and one
     //  chosen by Follow head starts none.
-    if (m_session.context.selectionSource == m_session.views.platter)
+    if (m_session.context.selectionSource == m_session.views.platter || m_session.context.selectionSource == m_session.views.platterB)
     {
         m_session.model.StopFlight();
     }

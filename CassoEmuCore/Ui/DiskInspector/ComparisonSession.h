@@ -80,10 +80,6 @@ public:
     void  ApplyOwnSettings (const DecodeSettings & settings);
     void  SetOptions       (const ComparisonOptions & options);
 
-    //  A and B change places: the window's side and the session's swap
-    //  each analysis, scheduler and source.
-    void  Swap (DiskAnalysis & inOutA, std::unique_ptr<AnalysisScheduler> & inOutScheduler, ComparisonSource & inOutSource);
-
     bool                        IsComparing    () const { return m_isComparing; }
     bool                        IsBusy         () const;
     bool                        HasResult      () const { return m_hasResult; }

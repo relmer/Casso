@@ -89,7 +89,7 @@ public:
     }
 
 
-    TEST_METHOD (Comparing_AddsTheBarAndBsStrip)
+    TEST_METHOD (Comparing_AddsBsStripAndNoBar)
     {
         InspectorWindowLayout::Inputs  in = MakeInputs();
         InspectorWindowLayout::Frames  one;
@@ -101,8 +101,7 @@ public:
         in.isComparing = true;
         two            = InspectorWindowLayout::Plan (in, MakeScaler());
 
-        Assert::AreEqual (0L, one.compareBar.bottom - one.compareBar.top);
-        Assert::IsTrue   (two.compareBar.bottom > two.compareBar.top);
+        Assert::AreEqual (one.platterColumn.top, two.platterColumn.top, L"the platter starts under the toolbar either way");
         Assert::AreEqual (0L, one.stripB.bottom - one.stripB.top);
         Assert::IsTrue   (two.stripB.top >= two.strip.bottom);
         Assert::IsTrue   (two.stripB.bottom > two.stripB.top);

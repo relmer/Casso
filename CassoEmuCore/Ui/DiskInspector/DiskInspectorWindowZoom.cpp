@@ -175,7 +175,7 @@ DxuiMessageResult DiskInspectorWindow::OnRButtonUp (WPARAM wParam, LPARAM lParam
 
     UNREFERENCED_PARAMETER (wParam);
 
-    if (m_session.views.platter->IsDragging())
+    if (m_session.GetActivePlatter()->IsDragging())
     {
         ReleaseCapture();
 
@@ -183,7 +183,7 @@ DxuiMessageResult DiskInspectorWindow::OnRButtonUp (WPARAM wParam, LPARAM lParam
         ev.button      = DxuiMouseButton::Right;
         ev.positionDip = { static_cast<short> (LOWORD (lParam)), static_cast<short> (HIWORD (lParam)) };
 
-        (void) m_session.views.platter->OnMouse (ev);
+        (void) m_session.GetActivePlatter()->OnMouse (ev);
 
         result = DxuiMessageResult::Handled;
         Invalidate();

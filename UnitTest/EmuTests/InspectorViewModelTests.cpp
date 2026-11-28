@@ -292,6 +292,26 @@ public:
 
 
 
+    TEST_METHOD (SetViewTakesAnotherModelsZoomAndPan)
+    {
+        InspectorViewModel  a;
+        InspectorViewModel  b;
+
+
+
+        a.ZoomAbout (6.0, { 0.4, -0.3 });
+        b.SetView (a.GetView());
+
+        Assert::AreEqual (a.GetZoom(),  b.GetZoom());
+        Assert::AreEqual (a.GetPan().x, b.GetPan().x, 1e-12);
+        Assert::AreEqual (a.GetPan().y, b.GetPan().y, 1e-12);
+
+        b.SetView ({ 0.25, { 3.0, 3.0 } });
+        Assert::IsTrue (b.IsAtFit(), L"a zoom below fit is fit");
+    }
+
+
+
     TEST_METHOD (PanningStopsWithTheDisksEdgeAtTheCenter)
     {
         InspectorViewModel  model;

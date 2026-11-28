@@ -74,7 +74,6 @@ struct InspectorCommands
 
     //  Disk
     Command  compareWith;
-    Command  swapSides;
     Command  bSettings;
     Command  endComparison;
     Command  decodeSettings;

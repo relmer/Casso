@@ -82,7 +82,11 @@ void SelectionPart::StepSector (int delta, bool isToEnd)
 //  SelectionPart::StepHistory
 //
 //  Back or Forward through the user's selections (FR-164). The selection
-//  stepped to is not added to the history again.
+//  stepped to is not added to the history again. The platter's view is
+//  saved in the selection left first. While comparing, the main platter
+//  changes to the image the selection was made on. The platter is put back
+//  at the zoom and pan it had, and again after the second image follows the
+//  selection, which would otherwise fly to it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -90,16 +94,56 @@ void SelectionPart::StepHistory (bool isForward)
 {
     SelectionHistory &  history   = m_session.model.GetHistory();
     InspectorSelection  selection;
-    bool                isMoved   = isForward ? history.GoForward (selection) : history.GoBack (selection);
+    bool                isMoved   = false;
 
 
+
+    SaveView();
+    isMoved = isForward ? history.GoForward (selection) : history.GoBack (selection);
 
     if (isMoved)
     {
-        m_session.model.RestoreSelection (selection);
         m_session.isSteppingHistory = true;
-m_host.OnSelection();
+
+        if (m_session.activateDisk)
+        {
+            m_session.activateDisk (selection.activeDisk);
+        }
+
+        m_session.model.RestoreSelection (selection);
+        m_host.OnSelection();
         m_session.isSteppingHistory = false;
+
+        m_session.pendingView    = { selection.zoom, { selection.panX, selection.panY } };
+        m_session.hasPendingView = m_session.comparison.IsComparing();
+        m_session.GetActiveModel().SetView (m_session.pendingView);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SelectionPart::SaveView
+//
+//  The platter's zoom and pan, into the history's current selection when it
+//  was made on the image the platter draws.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SelectionPart::SaveView()
+{
+    SelectionHistory &          history = m_session.model.GetHistory();
+    const InspectorSelection *  current = history.GetCurrent();
+    InspectorViewModel::View    view    = m_session.GetActiveModel().GetView();
+
+
+
+    if (current != nullptr && current->activeDisk == m_session.activeDisk)
+    {
+        history.SetCurrentView (view.zoom, view.pan.x, view.pan.y);
     }
 }
 
@@ -112,15 +156,27 @@ m_host.OnSelection();
 //  SelectionPart::RecordSelection
 //
 //  The user's selection is added to the history for Back and Forward
-//  (FR-164), unless Back, Forward or Follow head made it.
+//  (FR-164), unless Back, Forward or Follow head made it. Switching the
+//  active image while comparing adds an entry too.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void SelectionPart::RecordSelection (bool isHeadSelecting)
 {
+    InspectorSelection        selection = m_session.model.GetSelection();
+    InspectorViewModel::View  view      = m_session.GetActiveModel().GetView();
+
+
+
+    selection.activeDisk = m_session.activeDisk;
+    selection.zoom       = view.zoom;
+    selection.panX       = view.pan.x;
+    selection.panY       = view.pan.y;
+
     if (!m_session.isSteppingHistory && !isHeadSelecting && (m_session.model.GetSector() != nullptr || m_session.model.GetFirstNibble() >= 0))
     {
-        m_session.model.GetHistory().Record (m_session.model.GetSelection());
+        SaveView();
+        m_session.model.GetHistory().Record (selection);
     }
 }
 
@@ -464,7 +520,7 @@ void SelectionPart::StepKeyTarget (int step)
 {
     const std::array<std::pair<KeyTarget, const IDxuiControl *>, 10>  order =
     {{
-        { KeyTarget::Platter,    m_session.views.platter },
+        { KeyTarget::Platter,    m_session.GetActivePlatter() },
         { KeyTarget::Strip,      m_session.views.strip },
         { KeyTarget::SectorRow,  m_session.views.sectorRow },
         { KeyTarget::SectorData, m_session.views.sectors },

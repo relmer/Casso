@@ -88,6 +88,8 @@ private:
     static void      CompareSectorData   (const TrackAnalysis & a, const TrackAnalysis & b, int quarterTrack, TrackComparison & inOut, vector<Difference> & inOutDiffs);
     static bool      IsSameCells         (const TrackAnalysis & a, const TrackAnalysis & b, int & outRotation, bool & outIsTimingSame);
     static bool      IsSameNibbles       (const TrackAnalysis & a, const TrackAnalysis & b);
+    static bool      IsOutsideFields     (const TrackAnalysis & track, int first, int count);
+    static int       GetAlignedNibble    (const TrackAnalysis & a, const TrackAnalysis & b);
     static int       CompareSectors      (const TrackAnalysis & a, const TrackAnalysis & b, int quarterTrack, vector<Difference> & inOutDiffs);
     static uint32_t  GetSectorCell       (const TrackAnalysis & track, const AnalyzedSector & sector);
     static void      CountSectorBits     (const TrackAnalysis & a, const vector<Difference> & nibbleDiffs, Difference & inOut);

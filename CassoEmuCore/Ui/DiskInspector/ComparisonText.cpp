@@ -212,8 +212,8 @@ std::wstring ComparisonText::FormatDetail (const Difference & difference, const 
             break;
 
         case DifferenceKind::SectorBytes:
-            text = std::format (L"{} {} {}, the first at {}{}", d.count == 1 ? L"There is" : L"There are", d.count, d.count == 1 ? L"byte that differs" : L"bytes that differ", InspectorFormat::FormatHexOffset (d.firstOffset),
-                                (d.bitsChanged > 0) ? std::format (L", {} {} on the disk", d.bitsChanged, d.bitsChanged == 1 ? L"bit" : L"bits") : std::wstring());
+            text = (d.count == 1) ? std::format (L"1 byte differs, at {}", InspectorFormat::FormatHexOffset (d.firstOffset))
+                                  : std::format (L"{} bytes differ, from {}", d.count, InspectorFormat::FormatHexOffset (d.firstOffset));
             break;
 
         case DifferenceKind::FileContents:

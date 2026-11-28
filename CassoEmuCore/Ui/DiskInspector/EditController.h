@@ -117,9 +117,6 @@ public:
     //  gone, and with them the undo history, which refers to edits by index.
     void  RemoveSide (int side);
 
-    //  A and B changed places, so each edit's side flips.
-    void  SwapSides  ();
-
     void  SetChecksumMode (int edit, ChecksumMode mode);
 
     //  All 256 bytes of a sector at once, as one action, for "Use B's

@@ -45,6 +45,10 @@ static constexpr double s_kMinStepRatio     = 1.2;
 static constexpr double s_kTypicalCells     = 51200.0;
 static constexpr uint32_t s_kZeroBitAlpha   = 0x70000000u;
 static constexpr float  s_kTickShare        = 0.3f;
+
+//  How far from a ring's color toward its contrasting ink a value on a ring
+//  other than the selected track's is drawn while differences are marked.
+static constexpr float  s_kMutedInkShare = 0.35f;
 static constexpr double s_kTwoPi            = 6.283185307179586;
 static constexpr uint32_t s_kSelectionAlpha = 0x60000000u;
 static constexpr float    s_kHeadEyeDip      = 14.0f;
@@ -342,6 +346,7 @@ void PlatterView::PaintRing (IDxuiPainter & painter, IDxuiTextRenderer & text, c
     int                  other      = -1;
     int                  otherBit   = -1;
     double               half       = 0;
+    bool                 isMuted    = m_context.isDiffsOverlay && m_context.comparison != nullptr && quarterTrack != m_context.model->GetQuarterTrack();
 
 
 
@@ -356,6 +361,11 @@ void PlatterView::PaintRing (IDxuiPainter & painter, IDxuiTextRenderer & text, c
             arc   = (b - a) * s_kTwoPi * rMid;
             color = m_context.palette.GetNibbleColor (track, static_cast<int> (i), m_context.isTimingMode, m_context.timingRange);
             ink   = DiskInspectorPalette::GetTextColorOn (color);
+
+            //  While differences are marked, the values and ticks of a ring
+            //  other than the selected track's are drawn near its color, and
+            //  the selected track's at full contrast.
+            ink   = isMuted ? DxuiColor::Mix (color, ink, s_kMutedInkShare) : ink;
 
             if (b < start)
             {
@@ -541,15 +551,21 @@ bool PlatterView::IsSelectedNibble (int quarterTrack, int nibble) const
 //
 //  The other image's value for a nibble of the selected track that differs,
 //  -2 when the other image has no nibble there, or -1 when it doesn't
-//  differ.
+//  differ. On the second image's platter, a difference's B nibbles are
+//  this image's and its A nibbles the other's.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 int PlatterView::GetOtherNibble (int quarterTrack, int nibble) const
 {
     const TrackAnalysis *  other  = m_context.trackB;
+    bool                   isB    = m_context.isSecondImage;
     int                    value  = -1;
     int                    offset = 0;
+    int                    first  = 0;
+    int                    count  = 0;
+    int                    firstO = 0;
+    int                    countO = 0;
     size_t                 index  = 0;
 
 
@@ -558,11 +574,16 @@ int PlatterView::GetOtherNibble (int quarterTrack, int nibble) const
     {
         for (const Difference & d : *m_context.nibbleDiffs)
         {
-            if (value == -1 && d.firstNibbleA >= 0 && nibble >= d.firstNibbleA && nibble < d.firstNibbleA + d.nibbleCountA)
+            first  = isB ? d.firstNibbleB : d.firstNibbleA;
+            count  = isB ? d.nibbleCountB : d.nibbleCountA;
+            firstO = isB ? d.firstNibbleA : d.firstNibbleB;
+            countO = isB ? d.nibbleCountA : d.nibbleCountB;
+
+            if (value == -1 && first >= 0 && nibble >= first && nibble < first + count)
             {
-                offset = nibble - d.firstNibbleA;
-                index  = static_cast<size_t> (d.firstNibbleB + offset);
-                value  = (d.firstNibbleB >= 0 && offset < d.nibbleCountB && index < other->framed.nibbles.size()) ? other->framed.nibbles[index].value : -2;
+                offset = nibble - first;
+                index  = static_cast<size_t> (firstO + offset);
+                value  = (firstO >= 0 && offset < countO && index < other->framed.nibbles.size()) ? other->framed.nibbles[index].value : -2;
             }
         }
     }
@@ -581,13 +602,19 @@ int PlatterView::GetOtherNibble (int quarterTrack, int nibble) const
 //  For a cell of the selected track inside a difference's span of changed
 //  bits, the other image's bit at the same place when it differs, or 2 for
 //  any cell of a span where bits were inserted or deleted; otherwise -1.
+//  On the second image's platter, a difference's B bits are this image's.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 int PlatterView::GetOtherBit (const TrackAnalysis & track, int quarterTrack, uint32_t cell) const
 {
     const TrackAnalysis *  other     = m_context.trackB;
+    bool                   isB       = m_context.isSecondImage;
     int                    bit       = -1;
+    int                    first     = 0;
+    int                    count     = 0;
+    int                    firstO    = 0;
+    int                    countO    = 0;
     uint32_t               nA        = 0;
     uint32_t               nB        = 0;
     uint32_t               offset    = 0;
@@ -604,18 +631,23 @@ int PlatterView::GetOtherBit (const TrackAnalysis & track, int quarterTrack, uin
 
     for (const Difference & d : *m_context.nibbleDiffs)
     {
-        if (bit >= 0 || d.bitsChanged <= 0 || d.firstBitA < 0)
+        first  = isB ? d.firstBitB : d.firstBitA;
+        count  = isB ? d.bitCountB : d.bitCountA;
+        firstO = isB ? d.firstBitA : d.firstBitB;
+        countO = isB ? d.bitCountA : d.bitCountB;
+
+        if (bit >= 0 || d.bitsChanged <= 0 || first < 0 || firstO < 0)
         {
             continue;
         }
 
-        offset = (cell + nA - static_cast<uint32_t> (d.firstBitA)) % nA;
+        offset = (cell + nA - static_cast<uint32_t> (first)) % nA;
 
-        if (offset < static_cast<uint32_t> (d.bitCountA))
+        if (offset < static_cast<uint32_t> (count))
         {
-            Byte  theirs = other->framed.cells[(static_cast<uint32_t> (d.firstBitB) + offset) % nB];
+            Byte  theirs = other->framed.cells[(static_cast<uint32_t> (firstO) + offset) % nB];
 
-            bit = (d.bitCountA != d.bitCountB) ? 2 : (track.framed.cells[cell] != theirs) ? theirs : -1;
+            bit = (count != countO) ? 2 : (track.framed.cells[cell] != theirs) ? theirs : -1;
         }
     }
 

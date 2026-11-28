@@ -212,40 +212,6 @@ public:
 
 
 
-    TEST_METHOD (SwapExchangesTheSidesAndComparesAgain)
-    {
-        Pairs::TrackSpec                    changed;
-        FakeComparisonHost                  host;
-        ComparisonSession                   session;
-        DiskAnalysis                        a;
-        std::unique_ptr<AnalysisScheduler>  scheduler = std::make_unique<AnalysisScheduler> (nullptr);
-        ComparisonSource                    sourceA   = { ComparisonSourceKind::DriveNow, 0 };
-        uint64_t                            mediaA    = 0;
-
-
-
-        changed.isPresent = false;
-        Pairs::AnalyzeDisk (-1, {}, a);
-        mediaA         = a.mediaId;
-        host.drives[1] = MakeCopy (Pairs::BuildWoz (kChanged, changed), "b.woz");
-
-        session.Begin (sourceA, { ComparisonSourceKind::DriveNow, 1 }, false, DecodeSettings::MakeStandard(), host);
-        host.Answer (session);
-        WaitForResult (session, a);
-        Assert::AreEqual (static_cast<int> (TrackVerdict::OnlyInA), static_cast<int> (session.GetResult().tracks[kChanged * 4].verdict));
-
-        session.Swap (a, scheduler, sourceA);
-
-        Assert::AreEqual (1, sourceA.drive, L"A is now drive 2's disk");
-        Assert::AreEqual (0, session.GetSourceB().drive);
-        Assert::AreEqual (mediaA, session.GetB().mediaId, L"B is the disk A was");
-
-        WaitForResult (session, a);
-        Assert::AreEqual (static_cast<int> (TrackVerdict::OnlyInB), static_cast<int> (session.GetResult().tracks[kChanged * 4].verdict));
-    }
-
-
-
     TEST_METHOD (EndDropsTheComparison)
     {
         FakeComparisonHost  host;
@@ -473,7 +439,7 @@ public:
 
         rows = ComparisonText::BuildRows (listed, ComparisonText::GetAllGroups(), -1, false);
         Assert::AreEqual (size_t (3), rows.size());
-        Assert::AreEqual (std::wstring (L"There are 2 bytes that differ, the first at $40"), rows[0].cells[4]);
+        Assert::AreEqual (std::wstring (L"2 bytes differ, from $40"), rows[0].cells[4]);
         Assert::AreEqual (std::wstring (L"HELLO"), rows[2].cells[4]);
         Assert::AreEqual (2, rows[2].finding, L"a row refers to its difference");
 

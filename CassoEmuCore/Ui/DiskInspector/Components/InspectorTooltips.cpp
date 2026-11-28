@@ -65,20 +65,20 @@ void InspectorTooltips::Update (POINT pointPx)
     bool                                  isInstant = false;
     bool                                  isOnStrip = false;
     bool                                  isOnDisc  = false;
-    const std::array<InspectorView *, 13> views     = { m_session.views.platter, m_session.views.strip, m_session.views.stripB, m_session.views.sectorRow, m_session.views.sectors, m_session.views.nibbles, m_session.views.flux, m_session.views.header, m_session.views.image, m_session.views.tracks, m_session.views.issues, m_session.views.diffs, m_session.views.findResults };
+    const std::array<InspectorView *, 14> views     = { m_session.views.platter, m_session.views.platterB, m_session.views.strip, m_session.views.stripB, m_session.views.sectorRow, m_session.views.sectors, m_session.views.nibbles, m_session.views.flux, m_session.views.header, m_session.views.image, m_session.views.tracks, m_session.views.issues, m_session.views.diffs, m_session.views.findResults };
 
 
 
     for (InspectorView * view : views)
     {
-        if (tip.empty() && view != nullptr && view->IsVisible() && IsInside (view->GetBounds(), pointPx) && !(view == m_session.views.platter && m_sources.corners->Contains (pointPx)) &&
+        if (tip.empty() && view != nullptr && view->IsVisible() && IsInside (view->GetBounds(), pointPx) && !((view == m_session.views.platter || view == m_session.views.platterB) && m_sources.corners->Contains (pointPx)) &&
             view->GetTooltip (pointPx, tip, anchor))
         {
             view->GetTooltipSwatches   (pointPx, swatches);
             view->GetTooltipLineColors (pointPx, lineColors);
-            isInstant = view == m_session.views.platter || view == m_session.views.strip || view == m_session.views.stripB;
+            isInstant = view == m_session.views.platter || view == m_session.views.platterB || view == m_session.views.strip || view == m_session.views.stripB;
             isOnStrip = view == m_session.views.strip || view == m_session.views.stripB;
-            isOnDisc  = view == m_session.views.platter;
+            isOnDisc  = view == m_session.views.platter || view == m_session.views.platterB;
         }
     }
 
@@ -148,8 +148,8 @@ void InspectorTooltips::BuildComparedTip (POINT pointPx, bool isPlatter, std::ws
 
     if (isPlatter)
     {
-        hasTips = m_session.views.platter != nullptr &&
-                  m_session.views.platter->BuildTipFor (pointPx, m_session.context, tips[0]) && m_session.views.platter->BuildTipFor (pointPx, m_session.contextB, tips[1]);
+        hasTips = m_session.GetActivePlatter() != nullptr &&
+                  m_session.GetActivePlatter()->BuildTipFor (pointPx, m_session.context, tips[0]) && m_session.GetActivePlatter()->BuildTipFor (pointPx, m_session.contextB, tips[1]);
     }
     else
     {

@@ -564,35 +564,6 @@ void EditController::RemoveSide (int side)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  EditController::SwapSides
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void EditController::SwapSides()
-{
-    for (PendingEdit & edit : m_edits)
-    {
-        edit.side = 1 - edit.side;
-    }
-
-    for (Action & action : m_actions)
-    {
-        for (vector<PendingEdit> * set : { &action.setBefore, &action.setAfter })
-        {
-            for (PendingEdit & edit : *set)
-            {
-                edit.side = 1 - edit.side;
-            }
-        }
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  EditController::SetChecksumMode
 //
 ////////////////////////////////////////////////////////////////////////////////

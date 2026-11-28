@@ -12,7 +12,8 @@
 //  InspectorWindowLayout::Plan
 //
 //  The platter is as large as its column allows, above a band for its
-//  corner groups. B's strip is under A's while comparing (FR-121).
+//  corner groups. B's strip is under A's while comparing (FR-121), and the
+//  comparison's infobar is under the toolbar.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -23,9 +24,8 @@ InspectorWindowLayout::Frames InspectorWindowLayout::Plan (const Inputs & in, co
     int           row       = scaler.ToPx (s_kRowDip);
     int           width     = b.right - b.left;
     int           splitX    = b.left + static_cast<int> (width * in.splitFraction);
-    int           bar       = in.isComparing ? scaler.ToPx (s_kBarDip) : 0;
     int           notice    = in.isComparing ? in.noticePx : 0;
-    int           top       = b.top + in.toolbarPx + bar + notice;
+    int           top       = b.top + in.toolbarPx + notice;
     int           strip     = scaler.ToPx (s_kStripDip);
     int           band      = 2 * margin + strip + (in.isComparing ? strip + margin / 2 : 0) + margin / 2 + row;
     int           bandTop   = std::max (top, static_cast<int> (b.bottom) - band);
@@ -52,7 +52,6 @@ InspectorWindowLayout::Frames InspectorWindowLayout::Plan (const Inputs & in, co
     f.findArea      = { b.left, top, b.right, bandTop };
     f.splitter      = { splitX, top, splitX + scaler.ToPx (s_kSplitterDip), bandTop };
     f.trackColumn   = { f.splitter.right + margin, top + margin, b.right - margin, bandTop - margin / 2 };
-    f.compareBar    = { b.left, top - notice - bar, b.right, top - notice };
     f.notice        = { b.left + margin, top - notice + ((notice > 0) ? margin : 0), b.right - margin, top };
     //  The platter is centered in the room above the corner band, across and
     //  down.

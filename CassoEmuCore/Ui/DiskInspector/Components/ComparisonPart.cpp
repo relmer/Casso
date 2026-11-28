@@ -24,10 +24,6 @@
 
 
 
-static constexpr LPCWSTR  s_kpszAnalyzing  = L"Analyzing";
-static constexpr LPCWSTR  s_kpszComparing  = L"Comparing";
-static constexpr int      s_kBarButtonDip  = 136;
-static constexpr int      s_kStopButtonDip = 116;
 static constexpr double   s_kStripFill     = 0.75;
 static constexpr int64_t  s_kSectorsNoteMs = 20000;    // the sector data infobar's time up, at least
 
@@ -62,19 +58,10 @@ ComparisonPart::ComparisonPart (InspectorSession & session, IInspectorComponentH
 
 void ComparisonPart::Create()
 {
-    DxuiPanel &  parent = m_host.GetControlParent();
+    //  The sector data note is hidden until a sector image is compared with a
+    //  nibble image.
+    m_sectorsNote.SetVisible (false);
 
-
-
-    m_prevDiff        = parent.CreateChild<DxuiButton> (L"Previous difference");
-    m_nextDiff        = parent.CreateChild<DxuiButton> (L"Next difference");
-    m_swapButton      = parent.CreateChild<DxuiButton> (L"");
-    m_stopButton      = parent.CreateChild<DxuiButton> (L"Stop comparing");
-
-    m_prevDiff->SetOnClick        ([this] () { StepDifference (-1); });
-    m_nextDiff->SetOnClick        ([this] () { StepDifference (1); });
-    m_swapButton->SetOnClick      ([this] () { SwapSides(); });
-    m_stopButton->SetOnClick      ([this] () { StopComparing(); });
     m_diffsView.SetOnSelect        ([this] (const TableRow & row) { if (const Difference * d = m_diffsView.GetDifference (row)) { m_diffIndex = row.finding; SelectDifference (*d); } });
     m_diffsView.SetOnActivate      ([this] (const TableRow & row) { if (const Difference * d = m_diffsView.GetDifference (row)) { m_diffIndex = row.finding; SelectDifference (*d); } });
 }
@@ -87,28 +74,12 @@ void ComparisonPart::Create()
 //
 //  ComparisonPart::Layout
 //
-//  The bar's buttons from the right; its sources fill the rest. The
-//  infobar, while shown, is in the row under the bar.
+//  The infobar goes in the row under the toolbar.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ComparisonPart::Layout (const RECT & bar, const RECT & notice, const DxuiDpiScaler & scaler)
+void ComparisonPart::Layout (const RECT & notice, const DxuiDpiScaler & scaler)
 {
-    int  margin = scaler.ToPx (InspectorMetrics::kMarginDip);
-    int  x      = bar.right - margin;
-
-
-
-    m_barPx = bar;
-
-    for (DxuiButton * barButton : { m_stopButton })
-    {
-        int  w = scaler.ToPx (barButton == m_stopButton ? s_kStopButtonDip : s_kBarButtonDip);
-
-        barButton->Layout ({ x - w, bar.top + margin / 2, x, bar.bottom - margin / 2 }, scaler);
-        x -= w + margin / 2;
-    }
-
     m_sectorsNote.Layout (notice, scaler);
 }
 
@@ -142,31 +113,6 @@ int ComparisonPart::GetNoticeHeightPx (int widthPx, const DxuiDpiScaler & scaler
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ComparisonPart::Update
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void ComparisonPart::Update()
-{
-    bool  isComparing = m_session.comparison.IsComparing();
-
-
-
-    m_prevDiff->SetVisible        (isComparing);
-    m_nextDiff->SetVisible        (isComparing);
-    m_swapButton->SetVisible      (isComparing);
-    m_stopButton->SetVisible      (isComparing);
-    m_prevDiff->SetEnabled        (!m_session.comparison.GetListed().empty());
-    m_nextDiff->SetEnabled        (!m_session.comparison.GetListed().empty());
-    m_swapButton->SetEnabled      (m_session.context.hasDisk && m_session.comparison.GetB().copy != nullptr);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  ComparisonPart::OnDiskStarting
 //
 //  A comparison of the window's drive ends once its disk is ejected or
@@ -180,24 +126,6 @@ void ComparisonPart::OnDiskStarting (const DiskChange & change)
     {
         EndComparison (m_session.host->GetDriveCount() == 0 ? std::wstring (L"The comparison ended. The image file changed.")
                                                             : std::format (L"The comparison ended. The disk in drive {} was ejected or replaced.", m_session.drive + 1));
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  ComparisonPart::PaintUnder
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void ComparisonPart::PaintUnder (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
-{
-    if (m_session.comparison.IsComparing())
-    {
-        PaintComparisonBar (painter, text, theme);
     }
 }
 
@@ -222,11 +150,6 @@ void ComparisonPart::PaintOver (IDxuiPainter & painter, IDxuiTextRenderer & text
     float                  ring     = std::max (1.0f, m_session.scaler.ToPxf (theme.FocusRingWidthDip()));
 
 
-
-    if (m_session.comparison.IsComparing() && m_swapButton->IsVisible())
-    {
-        PaintSwapArrow (painter, theme);
-    }
 
     PaintSectorsNote (painter, text, theme);
 
@@ -298,38 +221,6 @@ void ComparisonPart::PaintSectorsNote (IDxuiPainter & painter, IDxuiTextRenderer
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ComparisonPart::PaintSwapArrow
-//
-//  A double-ended arrow drawn across the swap button, larger than the font's
-//  glyph.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void ComparisonPart::PaintSwapArrow (IDxuiPainter & painter, const IDxuiTheme & theme)
-{
-    RECT      bounds = m_swapButton->GetBounds();
-    float     cx     = (bounds.left + bounds.right) / 2.0f;
-    float     cy     = (bounds.top + bounds.bottom) / 2.0f;
-    float     half   = (bounds.right - bounds.left) * 0.26f;
-    float     head   = (bounds.bottom - bounds.top) * 0.187f;
-    float     line   = m_session.scaler.ToPxf (1.5f);
-    uint32_t  color  = m_swapButton->IsEnabled() ? theme.Foreground() : theme.ForegroundDisabled();
-
-
-
-    painter.DrawLine (cx - half, cy, cx + half, cy, line, color);
-    painter.DrawLine (cx - half, cy, cx - half + head, cy - head, line, color);
-    painter.DrawLine (cx - half, cy, cx - half + head, cy + head, line, color);
-    painter.DrawLine (cx + half, cy, cx + half - head, cy - head, line, color);
-    painter.DrawLine (cx + half, cy, cx + half - head, cy + head, line, color);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  ComparisonPart::OnMouse
 //
 //  A press in either strip moves focus to that side, and a press anywhere
@@ -383,75 +274,6 @@ void ComparisonPart::GetPrefs (DiskInspectorPrefs & inOut) const
     {
         inOut.isMaximized = false;
     }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  ComparisonPart::GetTip
-//
-//  Each bar button's tip, or for one that is unavailable, why.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::wstring ComparisonPart::GetTip (POINT pointPx, RECT & outAnchorPx) const
-{
-    struct ButtonTip
-    {
-        const IDxuiControl  * control;
-        LPCWSTR               text;
-        LPCWSTR               whyUnavailable;
-    };
-
-    std::wstring     nameB       = GetImageName (ComparisonSession::kSideB);
-    std::wstring     reading     = nameB + L" is still being read";
-    const ButtonTip  tips[] =
-    {
-        { m_prevDiff,        L"Go to the previous difference",          L"There are no differences to step through" },
-        { m_nextDiff,        L"Go to the next difference",              L"There are no differences to step through" },
-        { m_swapButton,      L"Swap sides",                             reading.c_str() },
-        { m_stopButton,      L"End the comparison",                     nullptr },
-    };
-
-
-
-    static constexpr size_t  kWrapChars = 50;
-
-
-
-    std::wstring  tip;
-    std::wstring  pathA   = GetPath (ComparisonSession::kSideA);
-    std::wstring  pathB   = GetPath (ComparisonSession::kSideB);
-    RECT          names   = { m_barPx.left, m_barPx.top, m_labelPx[ComparisonSession::kSideB].right, m_barPx.bottom };
-    RECT          swap    = m_swapButton->GetBounds();
-    bool          isWraps = pathA.size() > kWrapChars || pathB.size() > kWrapChars;
-
-
-
-    //  Both images' full paths, one per line, since two images can have the
-    //  same file name in different folders. A blank line separates paths
-    //  long enough to wrap.
-    if (m_session.comparison.IsComparing() && PtInRect (&names, pointPx) && !PtInRect (&swap, pointPx))
-    {
-        tip         = pathA + (isWraps ? L"\n\n" : L"\n") + pathB;
-        outAnchorPx = names;
-    }
-
-    for (const ButtonTip & entry : tips)
-    {
-        RECT  bounds = entry.control->GetBounds();
-
-        if (tip.empty() && entry.control->IsVisible() && PtInRect (&bounds, pointPx))
-        {
-            tip         = (entry.control->IsEnabled() || entry.whyUnavailable == nullptr) ? entry.text : entry.whyUnavailable;
-            outAnchorPx = bounds;
-        }
-    }
-
-    return tip;
 }
 
 
@@ -695,12 +517,13 @@ void ComparisonPart::SyncSideB()
 
 
 
-    m_session.contextB.palette      = m_session.context.palette;
-    m_session.contextB.isTimingMode = m_session.context.isTimingMode;
-    m_session.contextB.timingRange  = m_session.context.timingRange;
-    m_session.contextB.hasDisk      = isShown;
-    m_session.contextB.analysis     = &b;
-    m_session.contextB.comparison   = m_session.context.comparison;
+    m_session.contextB.palette        = m_session.context.palette;
+    m_session.contextB.isTimingMode   = m_session.context.isTimingMode;
+    m_session.contextB.timingRange    = m_session.context.timingRange;
+    m_session.contextB.hasDisk        = isShown;
+    m_session.contextB.analysis       = &b;
+    m_session.contextB.comparison     = m_session.context.comparison;
+    m_session.contextB.isDiffsOverlay = m_session.context.isDiffsOverlay;
 
     if (isShown)
     {
@@ -710,8 +533,39 @@ void ComparisonPart::SyncSideB()
             m_modelBDisk  = b.mediaId;
             m_modelBTrack = nullptr;
             m_linkStartB  = -1.0;
+            m_linkedQtB   = -1;
             m_session.modelB.SetAnalysis (&b);
         }
+
+        //  A follows B to a track selected on B's platter, and B's selection
+        //  leads. Otherwise B follows A to a new track, and A's selection
+        //  leads: the selection that comes with the new track on B is not
+        //  one made on B.
+        if (m_session.modelB.GetQuarterTrack() != qt && m_linkedQtB >= 0 && m_session.modelB.GetQuarterTrack() != m_linkedQtB)
+        {
+            m_session.model.SelectQuarterTrack (m_session.modelB.GetQuarterTrack());
+            m_session.model.StartFlight (InspectorMarquee::GetClockMs());
+            qt            = m_session.model.GetQuarterTrack();
+            trackA        = m_session.model.GetTrack();
+            m_modelBTrack = m_session.modelB.GetTrack();
+            m_linkedSecA  = m_session.model.GetSectorIndex();
+            m_linkedSelA  = { m_session.model.GetFirstNibble(), m_session.model.GetNibbleCount() };
+            m_linkedSecB  = -2;
+            m_linkedSelB  = { -2, -2 };
+            m_host.OnSelection();
+        }
+        else if (m_session.modelB.GetQuarterTrack() != qt)
+        {
+            m_session.modelB.SelectQuarterTrack (qt);
+            m_session.modelB.StartFlight (InspectorMarquee::GetClockMs());
+            m_modelBTrack = m_session.modelB.GetTrack();
+            m_linkedSecB  = m_session.modelB.GetSectorIndex();
+            m_linkedSelB  = { m_session.modelB.GetFirstNibble(), m_session.modelB.GetNibbleCount() };
+            m_linkedSecA  = -2;
+            m_linkedSelA  = { -2, -2 };
+        }
+
+        m_linkedQtB = m_session.modelB.GetQuarterTrack();
 
         //  Only when B's analysis of the track changes: taking it again
         //  every frame would select B's first sector whenever B has nothing
@@ -720,18 +574,6 @@ void ComparisonPart::SyncSideB()
         {
             m_session.modelB.SetAnalysis (&b);
             m_modelBTrack = m_session.modelB.GetTrack();
-        }
-
-        //  B follows A to a new track. The selection that comes with the new
-        //  track on B is not one made on B, so A's selection leads.
-        if (m_session.modelB.GetQuarterTrack() != qt)
-        {
-            m_session.modelB.SelectQuarterTrack (qt);
-            m_modelBTrack = m_session.modelB.GetTrack();
-            m_linkedSecB  = m_session.modelB.GetSectorIndex();
-            m_linkedSelB  = { m_session.modelB.GetFirstNibble(), m_session.modelB.GetNibbleCount() };
-            m_linkedSecA  = -2;
-            m_linkedSelA  = { -2, -2 };
         }
 
         trackB = m_session.modelB.GetTrack();
@@ -759,6 +601,7 @@ void ComparisonPart::SyncSideB()
     }
 
     m_session.context.trackB       = trackB;
+    m_session.contextB.trackB      = trackA;   // the other image's track, for B's platter
     m_session.context.nibbleDiffs  = (trackB != nullptr) ? &m_nibbleDiffs : nullptr;
     m_session.contextB.nibbleDiffs = m_session.context.nibbleDiffs;
 
@@ -779,6 +622,14 @@ void ComparisonPart::SyncSideB()
         m_linkSpanB  = m_session.modelB.GetStripSpan();
 
         LinkSelections (trackA, trackB);
+    }
+
+    //  The view Back or Forward set, once B has followed the selection it
+    //  restored, which starts a flight on B.
+    if (m_session.hasPendingView)
+    {
+        m_session.GetActiveModel().SetView (m_session.pendingView);
+        m_session.hasPendingView = false;
     }
 
     m_stripB.SetVisible (isShown);
@@ -811,6 +662,17 @@ void ComparisonPart::LinkSelections (const TrackAnalysis * trackA, const TrackAn
 
 
 
+    //  A selection cleared on either side is cleared on the other.
+    if (IsCleared (b, m_linkedSecB, m_linkedSelB))
+    {
+        a.ClearSelection();
+        isB = true;
+    }
+    else if (IsCleared (a, m_linkedSecA, m_linkedSelA))
+    {
+        b.ClearSelection();
+    }
+
     //  The selected sector, by its number, the side changed since the last
     //  frame leading. A side without that sector has nothing selected, so no
     //  other sector looks like the match. A run of nibbles is linked by its
@@ -838,6 +700,7 @@ void ComparisonPart::LinkSelections (const TrackAnalysis * trackA, const TrackAn
         if (sector >= 0)
         {
             b.SelectSector (qt, sector);
+            b.StartFlight (InspectorMarquee::GetClockMs());
         }
         else
         {
@@ -853,6 +716,7 @@ void ComparisonPart::LinkSelections (const TrackAnalysis * trackA, const TrackAn
     else if (sizeA > 0 && sizeB > 0 && selA != m_linkedSelA && selA.second > 0)
     {
         b.SelectNibbles (qt, (selA.first + m_rotation) % sizeB, std::min (selA.second, sizeB));
+        b.StartFlight (InspectorMarquee::GetClockMs());
     }
 
     //  Recorded after the nibbles are linked: a sector that linking the
@@ -903,6 +767,29 @@ void ComparisonPart::ShowSelectionOnStrip()
     end  = (end < start) ? end + 1.0 : end;
     span = std::max ((end - start) / s_kStripFill, m_session.views.strip->GetMinSpan());
     a.SetStrip ((start + end) / 2 - span / 2, span);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ComparisonPart::IsCleared
+//
+//  Whether a side has nothing selected now and had a sector or nibbles
+//  selected when the views were last linked.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ComparisonPart::IsCleared (const InspectorViewModel & model, int linkedSector, const std::pair<int, int> & linkedNibbles)
+{
+    bool  isEmpty = model.GetSectorIndex() < 0 && model.GetNibbleCount() == 0;
+    bool  wasSet  = linkedSector >= 0 || linkedNibbles.second > 0;
+
+
+
+    return isEmpty && wasSet;
 }
 
 
@@ -1139,67 +1026,6 @@ void ComparisonPart::RestoreAfterCompare()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ComparisonPart::SwapSides
-//
-//  "Swap A and B": the views switch to what was B, and its rings are built anew.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void ComparisonPart::SwapSides()
-{
-    int                 slot   = 0;
-    InspectorSelection  selA   = m_session.model.GetSelection();
-    InspectorSelection  selB   = m_session.modelB.GetSelection();
-    double              startA = m_session.model.GetStripStart();
-    double              spanA  = m_session.model.GetStripSpan();
-    double              startB = m_session.modelB.GetStripStart();
-    double              spanB  = m_session.modelB.GetStripSpan();
-
-
-
-    m_session.comparison.Swap (m_session.analysis, m_session.scheduler, m_session.sourceA);
-    m_session.edits.SwapSides();
-    m_session.editsBMedia = m_session.comparison.GetB().mediaId;
-
-    //  Each side's view moves to the other image, so the zoom, the track and
-    //  the place on it remain where they were.
-    m_session.context.hasDisk = m_session.analysis.copy != nullptr;
-    m_session.model.Rebind      (m_session.analysis.mediaId);
-    m_session.model.SetAnalysis (m_session.context.hasDisk ? &m_session.analysis : nullptr);
-    m_session.model.SetStrip    (startB, spanB);
-    m_session.model.RestoreSelection (selB);
-
-    m_modelBDisk = m_session.comparison.GetB().mediaId;
-    m_session.modelB.Rebind      (m_modelBDisk);
-    m_session.modelB.SetAnalysis (&m_session.comparison.GetB());
-    m_session.modelB.SetStrip    (startA, spanA);
-    m_session.modelB.RestoreSelection (selA);
-
-    std::swap (m_linkedSelA, m_linkedSelB);
-    std::swap (m_linkedSecA, m_linkedSecB);
-    m_focusedSide = 1 - m_focusedSide;
-    m_diffsOfA    = nullptr;
-    m_diffsOfB    = nullptr;
-
-    m_session.levels.fill (nullptr);
-    m_session.timingLevels.fill (nullptr);
-    m_session.edgeLevels.fill (nullptr);
-    m_session.changedSlots.clear();
-
-    for (slot = 0; slot < static_cast<int> (m_session.analysis.tracks.size()); slot++)
-    {
-        m_session.changedSlots.insert (slot);
-    }
-
-    m_session.isTablesDirty = true;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  ComparisonPart::OpenBSettings
 //
 //  Separate decode settings for B (FR-117); a later change to the window's
@@ -1366,87 +1192,6 @@ void ComparisonPart::SelectDifference (const Difference & difference)
         {
             m_files.ChooseFile (file);
         }
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  ComparisonPart::PaintComparisonBar
-//
-//  "Comparing <left> [swap] <right>" (FR-121), with the reason an image
-//  could not be read in place of its file name. The side with focus is in
-//  bold. The swap button sits between the two names.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void ComparisonPart::PaintComparisonBar (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
-{
-    float         margin   = m_session.scaler.ToPxf (static_cast<float> (InspectorMetrics::kMarginDip));
-    float         gap      = margin / 2.0f;
-    float         x        = static_cast<float> (m_barPx.left) + margin;
-    float         top      = static_cast<float> (m_barPx.top);
-    float         height   = static_cast<float> (m_barPx.bottom - m_barPx.top);
-    float         size     = m_session.scaler.ToPxf (InspectorView::kTextDip);
-    float         button   = height - margin;
-    float         stepW    = m_session.scaler.ToPxf (static_cast<float> (s_kBarButtonDip));
-    std::wstring  errors[] = { m_session.context.hasDisk ? std::wstring() : m_session.comparison.GetAError(), m_session.comparison.GetBError() };
-    std::wstring  names[2];
-    float         w        = 0.0f;
-    float         h        = 0.0f;
-    float         slotW    = 0.0f;
-    float         left     = 0.0f;
-    int           side     = 0;
-
-
-
-    painter.FillRect (static_cast<float> (m_barPx.left), top, static_cast<float> (m_barPx.right - m_barPx.left), height, theme.SelectionBackground());
-
-    (void) text.MeasureString (s_kpszComparing, size, DxuiTheme::kBodyFace, w, h);
-    text.DrawString (s_kpszComparing, x, top, w + 1.0f, height, theme.Foreground(), size, DxuiTheme::kBodyFace, DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
-    x += w + gap;
-
-    //  Both names get a slot as wide as the wider one in bold, so a swap
-    //  moves neither the swap button nor the difference buttons.
-    for (side = 0; side < 2; side++)
-    {
-        names[side] = errors[side].empty() ? GetImageName (side) : errors[side];
-        names[side] = names[side].empty() ? std::wstring (s_kpszAnalyzing) : names[side];
-
-        (void) text.MeasureStringWeighted (names[side].c_str(), size, DxuiTheme::kBodyFace, DxuiFontWeight::Bold, w, h);
-        slotW = std::max (slotW, w);
-    }
-
-    for (side = 0; side < 2; side++)
-    {
-        DxuiFontWeight  weight = (side == m_focusedSide) ? DxuiFontWeight::Bold : DxuiFontWeight::Normal;
-
-        (void) text.MeasureStringWeighted (names[side].c_str(), size, DxuiTheme::kBodyFace, weight, w, h);
-
-        left = (side == ComparisonSession::kSideA) ? x + slotW - w : x;
-
-        text.DrawString (names[side].c_str(), left, top, w + 1.0f, height, errors[side].empty() ? theme.Foreground() : theme.ErrorForeground(), size,
-                         DxuiTheme::kBodyFace, DxuiTextHAlign::Left, DxuiTextVAlign::Center, weight, false);
-
-        m_labelPx[side] = { static_cast<LONG> (left), m_barPx.top, static_cast<LONG> (left + w), m_barPx.bottom };
-        x              += slotW + margin * 1.5f;
-
-        if (side == ComparisonSession::kSideA)
-        {
-            m_swapButton->Layout ({ static_cast<LONG> (x), static_cast<LONG> (top + margin / 2.0f), static_cast<LONG> (x + button * 1.5f), static_cast<LONG> (top + margin / 2.0f + button) },
-                                  m_session.scaler);
-            x += button * 1.5f + margin * 1.5f;
-        }
-    }
-
-    //  The difference buttons follow the right image's name.
-    for (DxuiButton * step : { m_prevDiff, m_nextDiff })
-    {
-        step->Layout ({ static_cast<LONG> (x), static_cast<LONG> (top + margin / 2.0f), static_cast<LONG> (x + stepW), static_cast<LONG> (top + margin / 2.0f + button) }, m_session.scaler);
-        x += stepW + gap;
     }
 }
 

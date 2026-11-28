@@ -65,7 +65,7 @@ private:
     void                               PaintArcMark       (IDxuiPainter & painter, const PlatterPlacement & view, int quarterTrack, double start, double end, bool isSelected) const;
     void                               GetMarkBand        (const PlatterPlacement & view, int quarterTrack, double & outR0, double & outR1) const;
     RECT                               GetArcBox          (const PlatterPlacement & view, double start, double end, double r0, double r1) const;
-    static void                        GetDiffTurns       (const Difference & difference, const TrackAnalysis & track, const PlatterView::RingTurns & turns, double & outA, double & outB);
+    static void                        GetDiffTurns       (const Difference & difference, bool isSecondImage, const TrackAnalysis & track, const PlatterView::RingTurns & turns, double & outA, double & outB);
     void                               ShadeRingArc       (IDxuiPainter & painter, const PlatterPlacement & view, double a, double b, double r0, double r1, uint32_t argb) const;
     void                               ShadeTrackField    (IDxuiPainter & painter, const PlatterPlacement & view, double a, double b, int ring, uint32_t argb) const;
     VisibleParts                       GetVisibleParts    (const PlatterPlacement & view, double a, double b) const;

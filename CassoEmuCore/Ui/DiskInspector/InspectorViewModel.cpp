@@ -632,6 +632,25 @@ void InspectorViewModel::PanBy (Point delta)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  InspectorViewModel::SetView
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void InspectorViewModel::SetView (const View & view)
+{
+    m_isFlying = false;
+    m_zoom     = std::clamp (view.zoom, 1.0, kMaxZoom);
+    m_pan      = view.pan;
+
+    ClampPan();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  InspectorViewModel::GetFitPx
 //
 //  The flat disk's radius at fit, which is also the pixels in a pan's unit.

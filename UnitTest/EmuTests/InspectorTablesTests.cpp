@@ -477,6 +477,34 @@ public:
     }
 
 
+    TEST_METHOD (FindAddsTheSecondImagesHitsMarkedAsItsOwn)
+    {
+        DiskAnalysis     analysis;
+        DiskAnalysis     second;
+        FindSession      find;
+        DiskSearchQuery  query;
+
+
+
+        analysis   = GetPlanted();
+        second     = GetPlanted();
+        query.text = L"D5 AA 96";
+
+        Assert::IsTrue (find.Run (analysis, 20, query, false));
+        find.AddSecondImage (second);
+
+        Assert::AreEqual (32, find.GetCount(), L"the current track's hits in each image");
+        Assert::AreEqual (0, find.GetHits()[0].image);
+        Assert::AreEqual (1, find.GetHits()[16].image, L"the second image's after the first's");
+        Assert::AreEqual (static_cast<size_t> (32), find.GetCurrentHits (analysis, &second).size());
+        Assert::AreEqual (static_cast<size_t> (16), find.GetCurrentHits (analysis).size(), L"without the second image, its hits are left out");
+
+        find.Run (analysis, 20, query, false);
+        find.SetSecondImage();
+        Assert::AreEqual (1, find.GetHits()[0].image, L"a search of the second image alone");
+    }
+
+
     TEST_METHOD (FindBarQueriesDifferInEveryField)
     {
         DiskSearchQuery  a;

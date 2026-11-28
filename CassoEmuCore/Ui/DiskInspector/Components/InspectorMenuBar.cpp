@@ -171,7 +171,6 @@ vector<DxuiMenuBarItem> InspectorMenuBar::BuildItems (const InspectorCommands & 
     menu (L"&Go");
 
     add (c.compareWith);
-    add (c.swapSides);
     add (c.endComparison);
     separator();
     add (c.decodeSettings);

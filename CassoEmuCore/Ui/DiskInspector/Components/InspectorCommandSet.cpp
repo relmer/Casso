@@ -59,6 +59,9 @@ void InspectorCommandSet::Build()
     static constexpr LPCWSTR  kpszGlyphExport   = L"\xE72D";
     static constexpr LPCWSTR  kpszGlyphCompare  = L"\xE8AB";
     static constexpr LPCWSTR  kpszGlyphSettings = L"\xE713";
+    static constexpr LPCWSTR  kpszGlyphUp       = L"\xE70E";
+    static constexpr LPCWSTR  kpszGlyphDown     = L"\xE70D";
+    static constexpr LPCWSTR  kpszGlyphStop     = L"\xE711";
     static constexpr int      kPerTrack         = DiskImage::kQuarterTracksPerWholeTrack;
 
 
@@ -153,9 +156,9 @@ void InspectorCommandSet::Build()
     c.widerRange->isEnabled     = [this] () { return m_session.context.isTimingMode && m_parts.GetToolbar().CanStepRange (1); };
     c.narrowerRange             = make (L"&Narrower timing range", L"", [this] () { m_parts.GetToolbar().StepRange (-1); });
     c.narrowerRange->isEnabled  = [this] () { return m_session.context.isTimingMode && m_parts.GetToolbar().CanStepRange (-1); };
-    c.zoomIn                    = make (L"Zoom &in", L"+", [this] () { m_session.views.platter->StepZoom (1); });
+    c.zoomIn                    = make (L"Zoom &in", L"+", [this] () { m_session.GetActivePlatter()->StepZoom (1); });
     c.zoomIn->isEnabled         = hasDisk;
-    c.zoomOut                   = make (L"Zoom &out", L"-", [this] () { m_session.views.platter->StepZoom (-1); });
+    c.zoomOut                   = make (L"Zoom &out", L"-", [this] () { m_session.GetActivePlatter()->StepZoom (-1); });
     c.zoomOut->isEnabled        = [this] () { return m_session.context.hasDisk && !m_session.model.IsAtFit(); };
     c.fit                       = make (L"&Fit", L"0", [this] () { m_session.model.Fit(); });
     c.fit->isEnabled            = [this] () { return m_session.context.hasDisk && !m_session.model.IsAtFit(); };
@@ -243,14 +246,16 @@ void InspectorCommandSet::Build()
     c.compareWith              = make (L"&Compare with...", L"", [this] () { m_parts.GetComparison().OpenCompare(); });
     c.compareWith->isEnabled    = [this] () { return m_session.context.hasDisk || m_session.comparison.IsComparing(); };
     c.compareWith->glyph        = kpszGlyphCompare;
-    c.swapSides                 = make (L"&Swap sides", L"", [this] () { m_parts.GetComparison().SwapSides(); });
-    c.swapSides->isEnabled      = [this] () { return m_session.comparison.IsComparing() && m_session.context.hasDisk && m_session.comparison.GetB().copy != nullptr; };
+
     c.bSettings                 = make (L"&Decode settings...", L"", [this] () { m_parts.GetComparison().OpenBSettings(); });
     c.bSettings->isEnabled      = [this] () { return m_session.comparison.IsComparing() && m_session.comparison.GetB().copy != nullptr; };
     c.bSettings->isVisible      = isComparing;
     c.bSettings->labelText      = [this] () { return L"Decode settings for " + m_parts.GetComparison().GetImageName (ComparisonSession::kSideB) + L"..."; };
     c.endComparison             = make (L"&End comparison", L"", [this] () { m_parts.GetComparison().StopComparing(); });
     c.endComparison->isEnabled  = isComparing;
+    toolbarCommand (c.previousDifference, L"Previous difference", kpszGlyphUp,   L"Go to the previous difference");
+    toolbarCommand (c.nextDifference,     L"Next difference",     kpszGlyphDown, L"Go to the next difference");
+    toolbarCommand (c.endComparison,      L"Stop comparing",      kpszGlyphStop, L"End the comparison");
     c.decodeSettings            = make (L"&Decode settings...", L"", [this] () { m_parts.GetDialogs().OpenDecodeSettings(); });
     c.decodeSettings->isEnabled = hasDisk;
     c.decodeSettings->glyph     = kpszGlyphSettings;
@@ -358,6 +363,13 @@ bool InspectorCommandSet::RunKey (const DxuiKeyEvent & ev)
     {
         isHandled = Run (m_commands.editSector);
     }
+    else if (ev.kind == DxuiKeyEventKind::Down && ev.vk == VK_RETURN && !ev.ctrl && !ev.alt && !ev.shift && m_session.keyTarget == KeyTarget::SectorData &&
+             !m_parts.GetEditing().GetState().isEditing)
+    {
+        //  Enter in the hex view starts editing at the selected byte, as F2
+        //  and a double-click do.
+        isHandled = Run (m_commands.editSector);
+    }
     else if (ev.kind == DxuiKeyEventKind::Down && !ev.alt && m_session.context.hasDisk)
     {
         isHandled = true;
@@ -402,8 +414,8 @@ bool InspectorCommandSet::RunKey (const DxuiKeyEvent & ev)
         {
             switch (ev.vk)
             {
-                case VK_OEM_PLUS:  case VK_ADD:      m_session.views.platter->StepZoom (1);  break;
-                case VK_OEM_MINUS: case VK_SUBTRACT: m_session.views.platter->StepZoom (-1); break;
+                case VK_OEM_PLUS:  case VK_ADD:      m_session.GetActivePlatter()->StepZoom (1);  break;
+                case VK_OEM_MINUS: case VK_SUBTRACT: m_session.GetActivePlatter()->StepZoom (-1); break;
                 case '0':          case VK_NUMPAD0:  m_session.model.Fit();                                    break;
                 case VK_UP:    m_session.model.SelectQuarterTrack (StepRecording (qt, -1));           m_host.OnSelection(); break;
                 case VK_DOWN:  m_session.model.SelectQuarterTrack (StepRecording (qt, 1));            m_host.OnSelection(); break;

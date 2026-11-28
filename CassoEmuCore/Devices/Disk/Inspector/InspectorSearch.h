@@ -57,6 +57,7 @@ struct SearchHit
     int                    sectorIndex  = -1;
     int                    offset       = -1;
     int                    length       = 0;
+    int                    image        = 0;      // while comparing, 1 for a hit in the second image
 };
 
 

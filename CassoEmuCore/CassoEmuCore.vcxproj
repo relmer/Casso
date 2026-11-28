@@ -1317,6 +1317,7 @@
     <ClCompile Include="Ui\DiskInspector\Components\InspectorSession.cpp" />
     <ClCompile Include="Ui\DiskInspector\Components\InspectorToolbar.cpp" />
     <ClCompile Include="Ui\DiskInspector\Components\InspectorTooltips.cpp" />
+    <ClCompile Include="Ui\DiskInspector\Components\ComparisonPlatters.cpp" />
     <ClCompile Include="Ui\DiskInspector\Components\PlatterCorners.cpp" />
     <ClCompile Include="Ui\DiskInspector\Components\InspectorDialogs.cpp" />
     <ClCompile Include="Ui\DiskInspector\Components\SelectionPart.cpp" />
@@ -1376,6 +1377,7 @@
     <ClCompile Include="Ui\DiskInspector\PlatterGeometry.cpp" />
     <ClCompile Include="Ui\DiskInspector\PlatterLegendView.cpp" />
     <ClCompile Include="Ui\DiskInspector\PlatterRenderer.cpp" />
+    <ClCompile Include="Ui\DiskInspector\PlatterRingFeed.cpp" />
     <ClCompile Include="Ui\Printer3DScene.cpp" />
     <ClCompile Include="Ui\Scene\DeskScene.cpp" />
     <ClCompile Include="Ui\Scene\DeskSceneHitTester.cpp" />
@@ -2503,6 +2505,7 @@
     <ClInclude Include="Ui\DiskInspector\Components\InspectorSession.h" />
     <ClInclude Include="Ui\DiskInspector\Components\InspectorToolbar.h" />
     <ClInclude Include="Ui\DiskInspector\Components\InspectorTooltips.h" />
+    <ClInclude Include="Ui\DiskInspector\Components\ComparisonPlatters.h" />
     <ClInclude Include="Ui\DiskInspector\Components\PlatterCorners.h" />
     <ClInclude Include="Ui\DiskInspector\Components\InspectorDialogs.h" />
     <ClInclude Include="Ui\DiskInspector\Components\SelectionPart.h" />
@@ -2567,6 +2570,7 @@
     <ClInclude Include="Ui\DiskInspector\PlatterGeometry.h" />
     <ClInclude Include="Ui\DiskInspector\PlatterLegendView.h" />
     <ClInclude Include="Ui\DiskInspector\PlatterRenderer.h" />
+    <ClInclude Include="Ui\DiskInspector\PlatterRingFeed.h" />
     <ClInclude Include="Ui\Printer3DScene.h" />
     <ClInclude Include="Ui\Scene\DeskScene.h" />
     <ClInclude Include="Ui\Scene\DeskSceneHitTester.h" />

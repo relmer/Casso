@@ -37,6 +37,7 @@ class FindPart;
 class HostLink;
 class InspectorMenus;
 class InspectorToolbar;
+class ComparisonPlatters;
 class PlatterCorners;
 class StatusBand;
 class StripControls;
@@ -205,6 +206,7 @@ private:
     std::unique_ptr<InspectorToolbar>     m_toolbar;
     std::unique_ptr<StatusBand>           m_statusBand;
     std::unique_ptr<PlatterCorners>       m_corners;
+    std::unique_ptr<ComparisonPlatters>   m_platters;
     std::unique_ptr<TrackColumn>          m_trackColumn;
     std::unique_ptr<StripControls>        m_stripControls;
     std::unique_ptr<InspectorDialogs>     m_dialogs;

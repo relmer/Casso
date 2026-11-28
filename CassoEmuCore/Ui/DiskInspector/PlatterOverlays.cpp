@@ -1006,7 +1006,7 @@ void PlatterOverlays::PaintDiffs (IDxuiPainter & painter, const PlatterPlacement
 
         if (track != nullptr && !track->framed.nibbles.empty())
         {
-            GetDiffTurns (d, *track, m_view.GetRingTurns (m_view.m_context.analysis->entries[d.quarterTrack].slot, *track), a, b);
+            GetDiffTurns (d, m_view.m_context.isSecondImage, *track, m_view.GetRingTurns (m_view.m_context.analysis->entries[d.quarterTrack].slot, *track), a, b);
         }
 
         b = std::max (b, a + minW);
@@ -1177,35 +1177,39 @@ void PlatterOverlays::PaintHits (IDxuiPainter & painter, const PlatterPlacement 
 //
 //  PlatterOverlays::GetDiffTurns
 //
-//  Where a difference starts and ends on A's ring, as turns: its changed
-//  bits, or its nibbles where the bits were not compared,
+//  Where a difference starts and ends on its image's ring, as turns: its
+//  changed bits, or its nibbles where the bits were not compared,
 //  its sector from the address field to the end of the data field, or its
 //  cells; the whole ring for a difference about the whole track.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void PlatterOverlays::GetDiffTurns (const Difference & difference, const TrackAnalysis & track, const PlatterView::RingTurns & turns, double & outA, double & outB)
+void PlatterOverlays::GetDiffTurns (const Difference & difference, bool isSecondImage, const TrackAnalysis & track, const PlatterView::RingTurns & turns, double & outA, double & outB)
 {
-    const Difference &  d      = difference;
-    size_t              last   = turns.nibbles.size() - 1;
-    size_t              lastC  = turns.cells.empty() ? 0 : turns.cells.size() - 1;
-    int                 first  = -1;
-    int                 end    = -1;
+    const Difference &  d          = difference;
+    size_t              last       = turns.nibbles.size() - 1;
+    size_t              lastC      = turns.cells.empty() ? 0 : turns.cells.size() - 1;
+    int                 first      = -1;
+    int                 end        = -1;
+    int                 bit        = isSecondImage ? d.firstBitB    : d.firstBitA;
+    int                 bits       = isSecondImage ? d.bitCountB    : d.bitCountA;
+    int                 nibble     = isSecondImage ? d.firstNibbleB : d.firstNibbleA;
+    int                 nibbles    = isSecondImage ? d.nibbleCountB : d.nibbleCountA;
 
 
 
     outA = 0;
     outB = 1;
 
-    if (d.kind == DifferenceKind::Nibbles && d.bitsChanged > 0 && !turns.cells.empty())
+    if (d.kind == DifferenceKind::Nibbles && d.bitsChanged > 0 && bit >= 0 && !turns.cells.empty())
     {
-        outA = turns.cells[std::min<size_t> (static_cast<size_t> (d.firstBitA), lastC)];
-        outB = turns.cells[std::min<size_t> (static_cast<size_t> (d.firstBitA + d.bitCountA), lastC)];
+        outA = turns.cells[std::min<size_t> (static_cast<size_t> (bit), lastC)];
+        outB = turns.cells[std::min<size_t> (static_cast<size_t> (bit + bits), lastC)];
     }
-    else if (d.kind == DifferenceKind::Nibbles && d.firstNibbleA >= 0)
+    else if (d.kind == DifferenceKind::Nibbles && nibble >= 0)
     {
-        outA = turns.nibbles[std::min<size_t> (static_cast<size_t> (d.firstNibbleA), last)];
-        outB = turns.nibbles[std::min<size_t> (static_cast<size_t> (d.firstNibbleA + d.nibbleCountA), last)];
+        outA = turns.nibbles[std::min<size_t> (static_cast<size_t> (nibble), last)];
+        outB = turns.nibbles[std::min<size_t> (static_cast<size_t> (nibble + nibbles), last)];
     }
     else if (d.kind == DifferenceKind::Timing && !turns.cells.empty())
     {

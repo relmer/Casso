@@ -7,6 +7,7 @@
 #include "Ui/DiskInspector/InspectorTableView.h"
 #include "Ui/DiskInspector/InspectorTables.h"
 #include "Ui/DiskInspector/PlatterGeometry.h"
+#include "Ui/DiskInspector/Views/SectorsView.h"
 
 
 
@@ -69,7 +70,55 @@ void FindPart::Create()
 
 void FindPart::Tick (int64_t nowMs)
 {
+    bool  isComparing = m_session.comparison.IsComparing();
+
+
+
     m_findBar->Tick (nowMs);
+
+    //  Hits in the second image go with its disk.
+    if (m_session.findImage != 0 && (!isComparing || m_session.comparison.GetB().mediaId != m_session.findImageMedia))
+    {
+        m_session.findImage = 0;
+        m_session.find.Clear();
+        m_findBar->SetResult (-1, 0);
+        RefreshFindResults();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FindPart::GetSearched
+//
+//  The analysis of the image a search goes over first: the second image's
+//  when it is searched alone.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const DiskAnalysis & FindPart::GetSearched() const
+{
+    return (m_session.findImage == 1 && m_session.comparison.IsComparing()) ? m_session.comparison.GetB() : m_session.analysis;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FindPart::GetSecond
+//
+//  The second image's analysis while comparing, or null.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const DiskAnalysis * FindPart::GetSecond() const
+{
+    return m_session.comparison.IsComparing() ? &m_session.comparison.GetB() : nullptr;
 }
 
 
@@ -255,10 +304,22 @@ void FindPart::OnAnalysisChanged()
 
 void FindPart::OpenFindBar()
 {
+    DiskSearchQuery &  query = m_session.find.GetQuery();
+
+
+
     if (!m_session.isFindOpen)
     {
+        //  From the Sectors or the Nibbles tab, Find opens on that tab's data
+        //  on the current track.
+        if (!m_session.isDiskGroup && (m_session.trackTab == kTabSectorData || m_session.trackTab == kTabNibbles))
+        {
+            query.kind        = (m_session.trackTab == kTabNibbles) ? SearchKind::Nibbles : (query.kind == SearchKind::SectorText) ? SearchKind::SectorText : SearchKind::SectorHex;
+            query.isWholeDisk = false;
+        }
+
         m_session.isFindOpen = true;
-        m_findBar->SetQuery  (m_session.find.GetQuery());
+        m_findBar->SetQuery  (query);
         m_findBar->SetResult (m_session.find.GetIndex(), m_session.find.GetCount());
         SyncFindMarks();
         m_host.Relayout();
@@ -306,9 +367,18 @@ void FindPart::CloseFindBar()
 
 void FindPart::RunFind (const DiskSearchQuery & query)
 {
-    bool  isRead = m_session.find.Run (m_session.analysis, m_session.model.GetQuarterTrack(), query, m_session.scheduler->HasPending());
+    bool  isRead = false;
 
 
+
+    //  While comparing, the current track is searched in both images, which
+    //  are both in view; the whole disk in the active image.
+    m_session.findImage      = !m_session.comparison.IsComparing() ? 0 : !query.isWholeDisk ? 2 : m_session.activeDisk;
+    m_session.findImageMedia = m_session.comparison.GetB().mediaId;
+    m_session.isTablesDirty  = true;
+    isRead                   = m_session.find.Run (GetSearched(), m_session.model.GetQuarterTrack(), query, m_session.findImage != 1 && m_session.scheduler->HasPending());
+
+    AddImageHits (isRead);
 
     if (!m_session.context.hasDisk)
     {
@@ -328,6 +398,32 @@ void FindPart::RunFind (const DiskSearchQuery & query)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  FindPart::AddImageHits
+//
+//  After a search of the first image or of the second alone: a search of
+//  the second alone marks its hits as the second image's, and a search of
+//  both adds the second image's hits.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void FindPart::AddImageHits (bool isRead)
+{
+    if (m_session.findImage == 1)
+    {
+        m_session.find.SetSecondImage();
+    }
+    else if (m_session.findImage == 2 && isRead && GetSecond() != nullptr)
+    {
+        m_session.find.AddSecondImage (*GetSecond());
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  FindPart::RefreshFindResults
 //
 //  The Find results tab's rows for the hits; with none, a window showing
@@ -337,7 +433,31 @@ void FindPart::RunFind (const DiskSearchQuery & query)
 
 void FindPart::RefreshFindResults()
 {
-    m_findResults->SetRows (InspectorTables::BuildSearchHits (m_session.find.GetHits(), m_session.context.hasDisk ? &m_session.analysis : nullptr, m_session.GetFileMap()));
+    vector<TableRow>      rows        = InspectorTables::BuildSearchHits (m_session.find.GetHits(), m_session.context.hasDisk ? &GetSearched() : nullptr,
+                                                                          (m_session.findImage == 0) ? m_session.GetFileMap() : nullptr);
+    vector<std::wstring>  columns     = InspectorTables::GetSearchHitColumns();
+    bool                  isComparing = m_session.comparison.IsComparing();
+
+
+
+    //  While comparing, each hit's image comes first.
+    if (isComparing)
+    {
+        columns.insert (columns.begin(), L"Image");
+
+        for (TableRow & row : rows)
+        {
+            row.cells.insert (row.cells.begin(), m_session.context.GetSideName (m_session.find.GetHits()[static_cast<size_t> (row.finding)].image));
+        }
+    }
+
+    if (isComparing != m_isImageColumn)
+    {
+        m_isImageColumn = isComparing;
+        m_findResults->SetColumns (columns);
+    }
+
+    m_findResults->SetRows (std::move (rows));
     RebuildFindMarks();
 
     if (m_session.find.IsEmpty() && m_session.isDiskGroup && m_session.diskTab == kTabFindResults)
@@ -366,7 +486,7 @@ void FindPart::RefreshFindResults()
 
 void FindPart::RebuildFindMarks()
 {
-    m_session.findMarks.Build (m_session.find.GetCurrentHits (m_session.analysis), m_session.GetFileMap(), m_session.find.GetQuery().text);
+    m_session.findMarks.Build (m_session.find.GetCurrentHits (m_session.analysis, GetSecond()), (m_session.findImage != 1) ? m_session.GetFileMap() : nullptr, m_session.find.GetQuery().text);
     SyncFindMarks();
 }
 
@@ -385,7 +505,8 @@ void FindPart::RebuildFindMarks()
 
 void FindPart::RepeatFind()
 {
-    m_session.find.Repeat (m_session.analysis, m_session.scheduler->HasPending());
+    m_session.find.Repeat (GetSearched(), m_session.findImage != 1 && m_session.scheduler->HasPending());
+    AddImageHits (true);
     RefreshFindResults();
     m_findBar->SetResult (m_session.find.GetIndex(), m_session.find.GetCount());
 }
@@ -399,14 +520,16 @@ void FindPart::RepeatFind()
 //  FindPart::SyncFindMarks
 //
 //  The views mark the hits while the find bar is open (FR-056), and the
-//  Tracks tab counts them.
+//  Tracks tab counts them. The marks are by track analysis, so the second
+//  image's views mark only its hits.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void FindPart::SyncFindMarks()
 {
-    m_session.context.findMarks = (m_session.isFindOpen && !m_session.findMarks.IsEmpty()) ? &m_session.findMarks : nullptr;
-    m_session.isTablesDirty     = true;
+    m_session.context.findMarks  = (m_session.isFindOpen && !m_session.findMarks.IsEmpty()) ? &m_session.findMarks : nullptr;
+    m_session.contextB.findMarks = m_session.context.findMarks;
+    m_session.isTablesDirty      = true;
 }
 
 
@@ -445,7 +568,9 @@ void FindPart::StepFind (int step)
 //  FindPart::SelectHit
 //
 //  A sector hit selects its sector; a nibble hit its nibbles, and one off
-//  the framed nibbles the nibble its first cell falls in.
+//  the framed nibbles the nibble its first cell falls in. A hit in the
+//  second image is selected on its side, and the first image's views follow
+//  as they do a selection made there.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -456,7 +581,11 @@ void FindPart::SelectHit (const SearchHit & hit)
 
 
 
-    if (hit.sectorIndex >= 0)
+    if (hit.image == 1 && m_session.comparison.IsComparing())
+    {
+        SelectHitB (hit);
+    }
+    else if (hit.sectorIndex >= 0)
     {
         m_session.model.SelectSector (hit.quarterTrack, hit.sectorIndex);
     }
@@ -466,6 +595,61 @@ void FindPart::SelectHit (const SearchHit & hit)
         track  = m_session.model.GetTrack();
         nibble = (!hit.isAligned && track != nullptr) ? PlatterGeometry::GetNibbleAt (*track, hit.cell) : nibble;
         m_session.model.SelectNibbles (hit.quarterTrack, nibble, hit.nibbleCount);
+    }
+
+    m_host.OnSelection();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FindPart::SelectHitB
+//
+//  The first image goes to the hit's quarter track, so the second follows
+//  it there, then the hit is selected in the second. A sector the first
+//  image lacks is selected in the Sectors tab's slot for it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void FindPart::SelectHitB (const SearchHit & hit)
+{
+    const TrackAnalysis *  track  = nullptr;
+    const TrackAnalysis *  trackA = nullptr;
+    int                    nibble = hit.firstNibble;
+    bool                   isInA  = false;
+
+
+
+    if (m_session.model.GetQuarterTrack() != hit.quarterTrack)
+    {
+        m_session.model.SelectQuarterTrack (hit.quarterTrack);
+    }
+
+    m_session.modelB.SelectQuarterTrack (hit.quarterTrack);
+    track  = m_session.modelB.GetTrack();
+    trackA = m_session.model.GetTrack();
+
+    if (hit.sectorIndex >= 0 && track != nullptr && hit.sectorIndex < static_cast<int> (track->sectors.size()))
+    {
+        m_session.modelB.SelectSector (hit.quarterTrack, hit.sectorIndex);
+
+        for (size_t i = 0; trackA != nullptr && i < trackA->sectors.size(); i++)
+        {
+            isInA = isInA || trackA->sectors[i].sector == track->sectors[static_cast<size_t> (hit.sectorIndex)].sector;
+        }
+
+        if (!isInA)
+        {
+            m_session.views.sectors->SelectSectorB (hit.sectorIndex);
+        }
+    }
+    else
+    {
+        nibble = (!hit.isAligned && track != nullptr) ? PlatterGeometry::GetNibbleAt (*track, hit.cell) : nibble;
+        m_session.modelB.SelectNibbles (hit.quarterTrack, nibble, hit.nibbleCount);
     }
 
     m_host.OnSelection();

@@ -395,9 +395,20 @@ void DiskComparer::CompareTrack (const TrackAnalysis & a, const TrackAnalysis & 
         inOut.sectorsDiffer = differing;
         inOut.verdict       = (differing == 0) ? TrackVerdict::SameSectorData : TrackVerdict::SectorsDiffer;
 
-        if (differing > 0)
+        ListNibbles (a, b, quarterTrack, nibbleDiffs);
+
+        //  With the same sector data, a run of nibbles that differs outside
+        //  every field is listed, as nibbles one image has between sectors. A
+        //  run in a field is a sector's difference, listed as its volume or
+        //  its sector; with sectors that differ, the sectors are listed.
+        for (size_t i = 0; differing == 0 && i < nibbleDiffs.size(); i++)
         {
-            ListNibbles (a, b, quarterTrack, nibbleDiffs);
+            const Difference &  d = nibbleDiffs[i];
+
+            if (IsOutsideFields (a, d.firstNibbleA, d.nibbleCountA) && IsOutsideFields (b, d.firstNibbleB, d.nibbleCountB))
+            {
+                inOutDiffs.push_back (d);
+            }
         }
 
         for (Difference & d : sectorDiffs)
@@ -467,6 +478,36 @@ void DiskComparer::CompareSectorData (const TrackAnalysis & a, const TrackAnalys
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DiskComparer::IsOutsideFields
+//
+//  Whether none of `count` nibbles from `first` is in an address or a data
+//  field. An empty run is outside them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskComparer::IsOutsideFields (const TrackAnalysis & track, int first, int count)
+{
+    size_t  size      = track.framed.nibbles.size();
+    bool    isOutside = true;
+
+
+
+    for (int n = 0; isOutside && size > 0 && first >= 0 && n < count; n++)
+    {
+        size_t  at = static_cast<size_t> (first + n) % size;
+
+        isOutside = at >= track.fieldOfNibble.size() || track.fieldOfNibble[at] < 0;
+    }
+
+    return isOutside;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DiskComparer::IsSameCells
 //
 //  The same loop of cells at some rotation, found as A's cells inside B's
@@ -517,17 +558,19 @@ bool DiskComparer::IsSameCells (const TrackAnalysis & a, const TrackAnalysis & b
 //
 //  DiskComparer::IsSameNibbles
 //
-//  The same nibbles in the same order once aligned, sync nibbles aside, so
-//  only sync widths and counts, extra zero cells, rotation or length differ.
+//  The same nibbles in the same order at some rotation, sync nibbles aside,
+//  so only sync widths and counts, extra zero cells, rotation or length
+//  differ. A's nibbles are found in B's taken twice, so the answer is the
+//  same whichever image is A.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DiskComparer::IsSameNibbles (const TrackAnalysis & a, const TrackAnalysis & b)
 {
-    size_t        nB       = b.framed.nibbles.size();
-    int           rotation = Align (a, b);
     vector<Byte>  na;
     vector<Byte>  nb;
+    vector<Byte>  doubled;
+    bool          isSame = false;
 
 
 
@@ -539,17 +582,22 @@ bool DiskComparer::IsSameNibbles (const TrackAnalysis & a, const TrackAnalysis &
         }
     }
 
-    for (size_t i = 0; i < nB; i++)
+    for (size_t i = 0; i < b.framed.nibbles.size(); i++)
     {
-        size_t  at = (i + static_cast<size_t> (rotation)) % nB;
-
-        if (b.nibbleKinds[at] != NibbleKind::Sync)
+        if (b.nibbleKinds[i] != NibbleKind::Sync)
         {
-            nb.push_back (b.framed.nibbles[at].value);
+            nb.push_back (b.framed.nibbles[i].value);
         }
     }
 
-    return !na.empty() && na == nb;
+    if (!na.empty() && na.size() == nb.size())
+    {
+        doubled = nb;
+        doubled.insert (doubled.end(), nb.begin(), nb.end());
+        isSame  = std::search (doubled.begin(), doubled.end(), std::boyer_moore_horspool_searcher (na.begin(), na.end())) != doubled.end();
+    }
+
+    return isSame;
 }
 
 
@@ -726,17 +774,22 @@ uint32_t DiskComparer::GetSectorCell (const TrackAnalysis & track, const Analyze
 //
 //  Each hunk of the aligned nibbles that differs, marked when every nibble
 //  in it, on both sides, is sync. More edits than the limit leave the rest
-//  of the track as one hunk.
+//  of the track as one hunk. Both runs start at the address field the two
+//  images are aligned on, so nibbles one image has before it are compared
+//  at the end of the runs, where they are, and not against the other
+//  track's last nibbles.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DiskComparer::ListNibbles (const TrackAnalysis & a, const TrackAnalysis & b, int quarterTrack, vector<Difference> & inOutDiffs)
 {
-    int           rotation = Align (a, b);
-    vector<Byte>  na       = GetNibbles (a, 0);
-    vector<Byte>  nb       = GetNibbles (b, rotation);
+    size_t        nA       = std::max<size_t> (a.framed.nibbles.size(), 1);
+    size_t        nB       = std::max<size_t> (b.framed.nibbles.size(), 1);
+    int           firstA   = GetAlignedNibble (a, b);
+    int           firstB   = static_cast<int> ((static_cast<size_t> (firstA) + static_cast<size_t> (Align (a, b))) % nB);
+    vector<Byte>  na       = GetNibbles (a, firstA);
+    vector<Byte>  nb       = GetNibbles (b, firstB);
     vector<Hunk>  hunks;
-    size_t        nB       = b.framed.nibbles.size();
 
 
 
@@ -752,27 +805,27 @@ void DiskComparer::ListNibbles (const TrackAnalysis & a, const TrackAnalysis & b
 
         for (int i = h.firstA; isSync && i < h.firstA + h.countA; i++)
         {
-            isSync = a.nibbleKinds[i] == NibbleKind::Sync;
+            isSync = a.nibbleKinds[(static_cast<size_t> (i) + firstA) % nA] == NibbleKind::Sync;
         }
 
         for (int i = h.firstB; isSync && i < h.firstB + h.countB; i++)
         {
-            isSync = b.nibbleKinds[(static_cast<size_t> (i) + rotation) % std::max<size_t> (nB, 1)] == NibbleKind::Sync;
+            isSync = b.nibbleKinds[(static_cast<size_t> (i) + firstB) % nB] == NibbleKind::Sync;
         }
 
-        d.firstNibbleA = h.firstA;
+        d.firstNibbleA = static_cast<int> ((static_cast<size_t> (h.firstA) + firstA) % nA);
         d.nibbleCountA = h.countA;
-        d.firstNibbleB = static_cast<int> ((static_cast<size_t> (h.firstB) + rotation) % std::max<size_t> (nB, 1));
+        d.firstNibbleB = static_cast<int> ((static_cast<size_t> (h.firstB) + firstB) % nB);
         d.nibbleCountB = h.countB;
-        d.cell         = (h.firstA < static_cast<int> (a.framed.nibbles.size())) ? a.framed.nibbles[h.firstA].startCell : 0;
+        d.cell         = (d.firstNibbleA < static_cast<int> (a.framed.nibbles.size())) ? a.framed.nibbles[d.firstNibbleA].startCell : 0;
         d.isSyncOnly   = isSync;
 
-        uint32_t  startA = GetNibbleCell (a, h.firstA);
+        uint32_t  startA = GetNibbleCell (a, d.firstNibbleA);
         uint32_t  startB = GetNibbleCell (b, d.firstNibbleB);
         uint32_t  cellsA = std::max<uint32_t> (a.framed.cellCount, 1);
         uint32_t  cellsB = std::max<uint32_t> (b.framed.cellCount, 1);
-        uint32_t  endA   = GetNibbleCell (a, h.firstA + h.countA);
-        uint32_t  endB   = GetNibbleCell (b, static_cast<int> ((static_cast<size_t> (h.firstB + h.countB) + rotation) % std::max<size_t> (nB, 1)));
+        uint32_t  endA   = GetNibbleCell (a, static_cast<int> ((static_cast<size_t> (h.firstA + h.countA) + firstA) % nA));
+        uint32_t  endB   = GetNibbleCell (b, static_cast<int> ((static_cast<size_t> (h.firstB + h.countB) + firstB) % nB));
 
         std::span<const Byte>  turnA  = std::span<const Byte> (a.framed.cells).first (std::min<size_t> (a.framed.cells.size(), a.framed.cellCount));
         std::span<const Byte>  turnB  = std::span<const Byte> (b.framed.cells).first (std::min<size_t> (b.framed.cells.size(), b.framed.cellCount));
@@ -872,6 +925,39 @@ void DiskComparer::ListTiming (const TrackAnalysis & a, const TrackAnalysis & b,
             start = -1;
         }
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskComparer::GetAlignedNibble
+//
+//  The first nibble of the address field Align pairs the images on: A's
+//  first in passing order whose sector B also has, or 0 with none.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DiskComparer::GetAlignedNibble (const TrackAnalysis & a, const TrackAnalysis & b)
+{
+    int  nibble = -1;
+
+
+
+    for (const AnalyzedSector & sa : a.sectors)
+    {
+        for (const AnalyzedSector & sb : b.sectors)
+        {
+            if (nibble < 0 && sa.sector == sb.sector && sa.kind == sb.kind && sa.addressField >= 0 && sb.addressField >= 0)
+            {
+                nibble = a.fields[sa.addressField].firstNibble;
+            }
+        }
+    }
+
+    return std::max (nibble, 0);
 }
 
 

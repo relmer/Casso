@@ -159,6 +159,46 @@ public:
 
 
 
+    TEST_METHOD (ExtraSyncIsTheSameNibblesWhicheverImageIsFirst)
+    {
+        Pairs::TrackSpec  spec;
+        DiskAnalysis      standard;
+        DiskAnalysis      longer;
+        DiskComparison    c;
+
+
+
+        spec.extraSync = 40;
+        Pairs::AnalyzeDisk (-1, {}, standard);
+        Pairs::AnalyzeDisk (kChanged, spec, longer);
+
+        c = DiskComparer::Compare (longer, standard);
+
+        Assert::AreEqual (static_cast<int> (TrackVerdict::SameNibbles), static_cast<int> (c.tracks[kChanged * 4].verdict));
+        Assert::AreEqual (static_cast<size_t> (1), c.differences.size(), L"the longer sync run, in the first image this time");
+    }
+
+
+
+    TEST_METHOD (ExtraNibblesBetweenSectorsAreListed)
+    {
+        Pairs::TrackSpec  spec;
+        DiskComparison    c;
+
+
+
+        spec.extraNibbles = 16;
+        c = ComparePlanted (spec);
+
+        AssertOnlyChanged (c, TrackVerdict::SameSectorData);
+        Assert::AreEqual (static_cast<size_t> (1), c.differences.size(), L"the nibbles between sectors");
+        Assert::AreEqual (static_cast<int> (DifferenceKind::Nibbles), static_cast<int> (c.differences[0].kind));
+        Assert::IsFalse  (c.differences[0].isSyncOnly);
+        Assert::AreEqual (16, c.differences[0].nibbleCountB, L"all of them only in the second image");
+    }
+
+
+
     TEST_METHOD (ATrackInOneImageOnly)
     {
         Pairs::TrackSpec  spec;
