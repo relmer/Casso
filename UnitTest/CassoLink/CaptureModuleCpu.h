@@ -36,7 +36,7 @@ public:
     static constexpr Byte      kTdre       = 0x10;
     static constexpr Byte      kSlotIndex  = 0x20;
     static constexpr Word      kStub       = 0x0300;
-    static constexpr Word      kCapBuf     = 0x5900;
+    static constexpr Word      kCapBuf     = 0x5A00;
     static constexpr Word      kCapEnd     = 0x9000;
     static constexpr size_t    kReadBytes  = kCapEnd - kCapBuf;
     static constexpr uint64_t  kMaxCycles  = 40'000'000;

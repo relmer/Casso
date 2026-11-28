@@ -52,11 +52,18 @@ public:
     //  revolution's length, low byte first; then each byte's value, with its
     //  top bit set, as itself, and 0 to begin a token: 1 to 127 for a copy of
     //  3 to 129 values a revolution earlier, $80 and up for a repeat of 3 to
-    //  130 of the next value; then the marks, as module `moduleVersion`
-    //  encodes them (CaptureMarks). Bytes past the last are padding. False
-    //  when the tokens decode to more or fewer values, copy from before the
-    //  first, or the marks are short.
+    //  130 of the next value, and 0 then d to move the value a revolution
+    //  earlier by d, a signed byte, from there on; then the marks, as module
+    //  `moduleVersion` encodes them (CaptureMarks). Bytes past the last are
+    //  padding. False when the tokens decode to more or fewer values, or copy
+    //  or move to a place for which GetPredecessor returns false, or the marks
+    //  are short.
     static bool  Decode (std::span<const Byte> encoded, size_t count, Byte moduleVersion, std::vector<Byte> & outBytes);
+
+    //  The predecessor of byte `at`, for copies: the byte `length` bytes
+    //  before it, moved by `move`. False when the read has no revolution, or
+    //  the place is before the read's first byte or not before `at`.
+    static bool  GetPredecessor (size_t at, size_t length, ptrdiff_t move, size_t & outAt);
 
 private:
     static constexpr Byte    s_kTopBit        = 0x80;

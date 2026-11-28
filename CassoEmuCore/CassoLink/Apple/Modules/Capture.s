@@ -50,6 +50,13 @@
 ;
 ;   0 n      n of 1 to 127: n + 2 values the same as those a revolution earlier
 ;   0 $80+n  n of 0 to 127: the next value, repeated n + 3 times
+;   0 0 d    the byte a revolution earlier moves by d, a signed byte, from
+;            here to the read's end
+;
+; A track's second revolution is now and then a byte longer or shorter than
+; the first in a gap, and the copies stop there. At each of the MOVETRY values
+; after a copy ends, a move of 1, -1, 2 and -2 is compared (tokmove), and the
+; first of them with MOVELEN values the same is sent; a copy starts there.
 ;
 ; Then the marks: a byte of 1, then eight bytes' marks to a byte of the
 ; encoding, the first byte's in the top bit: 1 for a byte stored with its top
@@ -64,10 +71,10 @@
 
 ; CMDCAPTURE and CMDCAPDATA are assigned ahead of this source by
 ; LinkProgram, from CassoLinkCodec::kCommands.
-CAPBUF     = $5900
+CAPBUF     = $5A00              ; 54 pages, 13,824 bytes
 CAPEND     = $9000
 CAPPAGES   = (CAPEND - CAPBUF) / 256
-CAPCODE    = $5478              ; the loop, a copy for each page, up to CAPBUF
+CAPCODE    = $5590              ; the loop, a copy of 21 bytes for each page and an RTS, up to CAPBUF
 RUNBUF     = CAPCODE            ; the marks as runs, over the loop once the read ends
 RUNEND     = CAPBUF
 
@@ -78,13 +85,15 @@ SAMPLE     = 1024
 SAMPLEN    = 32
 
 RUNMAX     = 129                ; the most bytes in a repeat or a copy
+MOVETRY    = 32                 ; the values after a copy at which moves are compared
+MOVELEN    = 12                 ; the values a move must match
 CMARKMAX   = 16                 ; the longest marker
 CMARK      = p_PAGEBUF          ; the marker, where sendpage's bytes go after the read
 CFMAX      = 20000              ; the bytes cpfind reads before giving up, about 3 revolutions
 CAPPAGE1   = CAPBUF / 256 + 1   ; the page after CAPBUF's first
 
         .org $5000
-        .byte 'C', 'M', 1, 14   ; capture, version 14
+        .byte 'C', 'M', 1, 15   ; capture, version 15
         .word PROGVER
         .word modend - $5000
         .word 0                 ; the CRC, which the PC fills in
@@ -102,6 +111,9 @@ csta     = $46                  ; the offset of its store's page
 esrc     = $47                  ; and $48: the next byte to encode
 epred    = $49                  ; and $4A: the byte a revolution before it
 elen     = $4B                  ; and $4C: the revolution's length, or 0
+emoves   = $4D                  ; the values left at which a move is compared
+edelta   = $4E                  ; tokmove: the move being compared
+emp      = $4F                  ; and $50: tokmove: etq moved by it
 ecount   = $51                  ; the bytes in PAGEBUF not yet sent
 esavy    = $52                  ; emitb: Y as it came
 eseq     = $53                  ; the next packet's sequence number
@@ -406,7 +418,8 @@ sta12:  sta CAPBUF,y            ; patched: the copy's page
 copy12end:
 
 ; encode: CAPBUF's bytes in the encoding above: at each byte, a copy of
-; the revolution before when the next 3 values match it, else a repeat when
+; the revolution before when the next 3 values match it, else a move
+; (tokmove) at the first MOVETRY values after a copy, else a repeat when
 ; the next 3 values are the same, else the value as it is; then the marks
 ; (emarks). Values are compared with the top bit shifted out, or set. Copies
 ; start only from the page after the one with the first byte a revolution in,
@@ -416,6 +429,7 @@ encode: lda #0
         sta eseq
         sta evalid
         sta eend
+        sta emoves
         jsr findrev
         lda elen
         jsr emitb
@@ -445,12 +459,19 @@ enloop: bit evalid
         lda (esrc),y            ; a copy may start here
         eor (epred),y
         asl a
-        bne enrun
+        bne enmove
         sty eyy
         jsr tokcopy
         bcs ennext
         ldy eyy
-enrun:  sty eyy                 ; a repeat may start here; at a page's end
+enmove: lda emoves              ; a move may start here, MOVETRY values after a copy
+        beq enrun
+        dec emoves
+        sty eyy
+        jsr tokmove
+        ldy eyy
+        bcs enloop              ; and a copy then starts here
+enrun:  sty eyy                ; a repeat may start here; at a page's end
         lda (esrc),y            ; the check is skipped
         ora #$80
         sta ebyte
@@ -489,28 +510,112 @@ endone: rts
 
 ; tokcopy: from esrc+eyy, a copy token when 3 or more values match those a
 ; revolution before, returning with C set and Y past them; else C clear.
+; The loop's operands are etp and etq less 256 less ecap, and Y counts from
+; 256 less ecap to 0, so the loop ends at ecap values with no compare: 17
+; cycles a value, and one more for each operand past a page from its base.
 tokcopy: jsr setptrs
-        ldy #0
-tcloop: cpy ecap
-        beq tcend
-        lda (etp),y
-        eor (etq),y
+        lda etp
+        clc
+        adc ecap
+        sta tcsrc+1
+        lda etp+1
+        adc #$FF
+        sta tcsrc+2
+        lda etq
+        clc
+        adc ecap
+        sta tcprd+1
+        lda etq+1
+        adc #$FF
+        sta tcprd+2
+        lda #0
+        sec
+        sbc ecap
+        tay
+tcsrc:  lda $FFFF,y             ; patched: etp less 256 less ecap
+tcprd:  eor $FFFF,y             ; patched: etq less 256 less ecap
         asl a
         bne tcend
         iny
-        bne tcloop
-tcend:  cpy #3
+        bne tcsrc
+tcend:  tya                     ; the values matched: Y plus ecap, less 256
+        clc
+        adc ecap
+        cmp #3
         bcc tcnone
-        sty en
+        sta en
         lda #0
         jsr emitb
         lda en
         sec
         sbc #2
         jsr emitb
+        lda #MOVETRY            ; moves compared again after this copy
+        sta emoves
         jmp advance
 tcnone: clc
         rts
+
+; tokmove: from esrc+eyy, a move token for the first of 1, -1, 2 and -2
+; by which the predecessor moved matches the next MOVELEN values, staying at
+; or above CAPBUF and below the byte; epred moved by it, returning with C
+; set; else C clear. No move is compared where fewer than MOVELEN values are
+; left on the read's last page.
+tokmove: jsr setptrs
+        lda ecap
+        cmp #MOVELEN
+        bcc tmnone
+        ldx #0
+tmtry:  lda tmdist,x
+        sta edelta
+        clc
+        adc etq
+        sta emp
+        lda #0
+        bit edelta
+        bpl tmhigh
+        lda #$FF                ; a move back
+tmhigh: adc etq+1
+        sta emp+1
+        cmp #>CAPBUF
+        bcc tmnext
+        lda emp                 ; and below the byte
+        cmp etp
+        lda emp+1
+        sbc etp+1
+        bcs tmnext
+        ldy #MOVELEN-1
+tmcmp:  lda (etp),y
+        eor (emp),y
+        asl a
+        bne tmnext
+        dey
+        bpl tmcmp
+        lda #0
+        jsr emitb
+        lda #0
+        jsr emitb
+        lda edelta
+        jsr emitb
+        lda edelta
+        clc
+        adc epred
+        sta epred
+        lda #0
+        bit edelta
+        bpl tmpred
+        lda #$FF
+tmpred: adc epred+1
+        sta epred+1
+        sec
+        rts
+tmnext: inx
+        cpx #4
+        bne tmtry
+tmnone: clc
+        rts
+
+tmdist: .byte 1, $FF, 2, $FE    ; the moves, in the order compared
 
 ; tokrun: from esrc+eyy, a repeat token when 3 or more values are ebyte,
 ; returning with C set and Y past them; else C clear.

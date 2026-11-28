@@ -164,7 +164,7 @@ public:
     //  CRC-16/XMODEM, low byte first; then a Status.
     static constexpr Byte    kCapture         = 0xEA;
     static constexpr Byte    kCaptureData     = 0xEB;
-    static constexpr size_t  kCapturePages    = 55;
+    static constexpr size_t  kCapturePages    = 54;
     static constexpr int     kQuarterTracks   = 140;
 
     //  The block module's requests (Block.s): List block devices, with

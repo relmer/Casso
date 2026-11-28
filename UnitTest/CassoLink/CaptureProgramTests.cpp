@@ -197,7 +197,7 @@ public:
     //  CAPCODE.
     TEST_METHOD (TheCaptureModule_FitsBelowItsLoopsCopies)
     {
-        static constexpr size_t  kRoom = 0x5478 - 0x5000;
+        static constexpr size_t  kRoom = 0x5590 - 0x5000;
 
         std::vector<Byte>  module;
         std::string        errors;
@@ -2000,6 +2000,164 @@ public:
         Logger::WriteMessage (std::format ("{} cycles at 8, {} at 10 with the runs built\n", spent8, spent10).c_str());
         Assert::IsTrue (at8.sent == at10.sent);
         Assert::IsTrue (spent8 < spent10);
+    }
+
+
+    //  A read whose second turn has a sync byte more in a gap than the first:
+    //  the copies stop at the gap's end, a move of -1 is sent, and a copy
+    //  starts right after it.
+    TEST_METHOD (ATurnWithAByteMoreInAGap_IsSentWithAMoveToken)
+    {
+        std::vector<Byte>    turns  = CaptureModuleModel::MakeRead (0, 0, 5);
+        size_t               length = CaptureModuleModel::FindLength (turns);
+        size_t               extra  = length + 2000;
+        std::vector<Byte>    read;
+        std::vector<Byte>    encoded;
+        std::vector<size_t>  moves;
+
+
+
+        Assert::AreNotEqual ((size_t) 0, length);
+
+        while (!(turns[extra] == 0x7F && turns[extra + 1] == 0x7F))
+        {
+            extra++;
+        }
+
+        read.assign (turns.begin(), turns.begin() + extra);
+        read.push_back (turns[extra]);
+        read.insert (read.end(), turns.begin() + extra, turns.begin() + (turns.size() - 1));
+
+        AssertSendsTheEncoding (read, CaptureMarks::kRuns);
+
+        encoded = CaptureModuleModel::EncodeValues (read);
+        moves   = CaptureModuleModel::FindMoves (encoded, read.size());
+
+        Assert::AreEqual ((size_t) 1, moves.size(), L"one move");
+        Assert::AreEqual ((Byte) 0xFF, encoded[moves[0] + 2], L"of -1");
+        Assert::AreEqual ((Byte) 0, encoded[moves[0] + 3], L"and a copy after it");
+        Assert::IsTrue (encoded[moves[0] + 4] != 0 && encoded[moves[0] + 4] < 0x80, L"a copy, not a repeat or a move");
+    }
+
+
+    //  Two turns alike to the end of the read, and a read whose second turn
+    //  stops matching partway: neither has a move token.
+    TEST_METHOD (AReadWithNoByteMoreOrLess_IsSentWithNoMoveToken)
+    {
+        std::vector<Byte>  alike   = CaptureModuleModel::MakeRead (300, 0, 6);
+        std::vector<Byte>  unalike = alike;
+        uint32_t           seed    = 7;
+
+
+
+        for (size_t at = CaptureModuleModel::FindLength (alike) + 1500; at < unalike.size(); at++)
+        {
+            seed = seed * 1103515245u + 12345u;
+            unalike[at] = (Byte) (0x96 + (seed >> 16) % 0x69);
+        }
+
+        for (const std::vector<Byte> * read : { &alike, &unalike })
+        {
+            AssertSendsTheEncoding (*read, CaptureMarks::kRuns);
+            Assert::IsTrue (CaptureModuleModel::FindMoves (CaptureModuleModel::EncodeValues (*read), read->size()).empty());
+        }
+    }
+
+
+    //  A move token decodes to copies from the moved place, and a move to
+    //  the byte itself or before the read's first byte doesn't decode.
+    TEST_METHOD (Decode_AMoveToken_MovesTheCopysPredecessor)
+    {
+        const Byte         encoded[]  = { 3, 0, 0xD5, 0xAA, 0x96, 0xEB, 0x00, 0x00, 0x01, 0x00, 0x01, 0xFE, 0x00 };
+        const Byte         expected[] = { 0xD5, 0xAA, 0x96, 0xEB, 0x96, 0xEB, 0x96 };
+        const Byte         ahead[]    = { 3, 0, 0xD5, 0xAA, 0x96, 0x00, 0x00, 0x03 };
+        const Byte         before[]   = { 3, 0, 0xD5, 0xAA, 0x96, 0x00, 0x00, 0xFC };
+        std::vector<Byte>  bytes;
+        size_t             from       = 0;
+
+
+
+        Assert::IsTrue  (CaptureStream::Decode (encoded, std::size (expected), kBitsVersion, bytes));
+        Assert::IsTrue  (bytes == std::vector<Byte> (std::begin (expected), std::end (expected)));
+        Assert::IsFalse (CaptureStream::Decode (ahead, 6, kBitsVersion, bytes), L"A move to the byte itself");
+        Assert::IsFalse (CaptureStream::Decode (before, 6, kBitsVersion, bytes), L"A move before the first byte");
+
+        Assert::IsTrue  (CaptureStream::GetPredecessor (10, 4, -2, from));
+        Assert::AreEqual ((size_t) 4, from);
+        Assert::IsFalse (CaptureStream::GetPredecessor (10, 0, 0, from), L"No revolution");
+    }
+
+
+    //  capbuild's copies of the longest loop, one a page, and its RTS, fit
+    //  from CAPCODE to CAPBUF, and the module ends at or below CAPCODE.
+    TEST_METHOD (TheCaptureModulesLoops_FitBelowCapbuf)
+    {
+        CaptureModuleCpu  cpu;
+        size_t            copy  = 0;
+        size_t            pages = 0;
+
+
+
+        cpu.Load();
+
+        copy  = std::max (cpu.GetModuleSymbol ("copy12end") - cpu.GetModuleSymbol ("copy12"), cpu.GetModuleSymbol ("copy8end") - cpu.GetModuleSymbol ("copy8"));
+        pages = (cpu.GetModuleSymbol ("CAPEND") - cpu.GetModuleSymbol ("CAPBUF")) / CaptureModuleModel::kPage;
+
+        Assert::AreEqual (CassoLinkCodec::kCapturePages, pages, L"the PC's page count");
+        Assert::AreEqual ((size_t) CaptureModuleCpu::kCapBuf, (size_t) cpu.GetModuleSymbol ("CAPBUF"));
+        Assert::IsTrue (cpu.GetModuleSymbol ("CAPCODE") + pages * copy + 1 <= cpu.GetModuleSymbol ("CAPBUF"), L"the loops below CAPBUF");
+        Assert::IsTrue (LinkProgram::kModuleAddress + cpu.module.size() <= cpu.GetModuleSymbol ("CAPCODE"), L"the module below CAPCODE");
+    }
+
+
+    //  tokcopy's compare, from the cycles of a copy of RUNMAX values less
+    //  those of one of 3, at each place on a page: 17 cycles a value, and
+    //  one more for an operand past a page from its base.
+    TEST_METHOD (TheCopyCompare_TakesUnder19CyclesAValue)
+    {
+        static constexpr size_t  kLength = 6000;
+        static constexpr Word    kPage   = 0x8000;
+        static constexpr size_t  kShort  = 3;
+        static constexpr size_t  kLong   = 129;
+
+        CaptureModuleCpu  cpu;
+        uint64_t          total = 0;
+
+
+
+        cpu.Load();
+
+        for (size_t at = 0; at < CaptureModuleCpu::kReadBytes; at++)
+        {
+            cpu.Poke ((Word) (CaptureModuleCpu::kCapBuf + at), 0x96);
+        }
+
+        for (size_t y = 0; y < CaptureModuleModel::kPage; y++)
+        {
+            uint64_t  spent[2] = {};
+
+            for (size_t matched : { kShort, kLong })
+            {
+                uint64_t  start = 0;
+
+                cpu.Poke ((Word) (kPage + y + 3), (Byte) (matched == kShort ? 0xD5 : 0x96));
+                cpu.Poke (cpu.GetModuleSymbol ("ecount"), 0);
+                cpu.PokeWord (cpu.GetModuleSymbol ("esrc"),  kPage);
+                cpu.PokeWord (cpu.GetModuleSymbol ("epred"), (Word) (kPage - kLength));
+                cpu.Poke (cpu.GetModuleSymbol ("eyy"), (Byte) y);
+
+                start = cpu.cycles;
+                cpu.Call (cpu.GetModuleSymbol ("tokcopy"));
+                spent[matched == kShort ? 0 : 1] = cpu.cycles - start;
+            }
+
+            total += spent[1] - spent[0];
+        }
+
+        double  perValue = (double) total / (double) (CaptureModuleModel::kPage * (kLong - kShort));
+
+        Logger::WriteMessage (std::format ("copy compare: {:.2f} cycles a value\n", perValue).c_str());
+        Assert::IsTrue (perValue < 19.0, std::format (L"{:.2f} cycles a value", perValue).c_str());
     }
 
 
