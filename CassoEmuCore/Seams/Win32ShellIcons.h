@@ -73,6 +73,10 @@ public:
     //  when some are ready; the window then calls TakeLoaded.
     void  LoadInBackground (HWND hwnd, UINT message);
 
+    //  As LoadInBackground, for the tree's per-path icons only. Every other
+    //  icon is read when it is asked for.
+    void  LoadTreeInBackground (HWND hwnd, UINT message);
+
     //  Moves the icons loaded since the last call into the cache. Whether
     //  there were any.
     bool  TakeLoaded();
@@ -115,12 +119,22 @@ private:
         std::shared_ptr<DxuiIconImage>   image;
     };
 
+    //  The folder of the last item a loader thread created. The items of one
+    //  folder are created relative to it, since parsing each path from the
+    //  desktop down costs about 10 ms an item in a OneDrive folder.
+    struct ParentFolder
+    {
+        std::wstring        path;
+        ComPtr<IShellItem>  item;
+    };
+
     std::shared_ptr<const DxuiIconImage>  Remember (const std::wstring & key, HICON icon, int overlay = 0);
     std::wstring                          GetSizedKey (const std::wstring & key) const { return std::to_wstring (m_sizePx) + L"|" + key; }
     std::shared_ptr<const DxuiIconImage>  LoadPicture      (const std::wstring & key, const std::wstring & file);
     std::shared_ptr<const DxuiIconImage>  Queue            (const std::wstring & key, const std::wstring & path, bool isDirectory, bool overlays, bool thumbnail = false, int sizePx = 0);
     bool                                  HasThumbnail     (const std::wstring & extension);
     std::shared_ptr<const DxuiIconImage>  GetIconForPath   (const std::wstring & path, bool isDirectory, bool overlays);
+    static bool                           IsPlainFolder    (const std::wstring & path);
     void                                  StoreIcon        (const std::wstring & key, std::shared_ptr<const DxuiIconImage> image);
     bool                                  IsFailureExpired (const std::wstring & key) const;
     void                                  RunLoader        ();
@@ -145,7 +159,8 @@ private:
     static HICON                           LoadByAttributes       (const std::wstring & path, bool isDirectory, int sizePx);
     static HICON                           LoadLargerByAttributes (bool isDirectory, int sizePx);
     static HICON                           LoadShellItemIcon      (const std::wstring & path, int sizePx, SIIGBF flags);
-    static HICON                           LoadThumbnail          (const std::wstring & path, int sizePx);
+    static HICON                           LoadThumbnail          (ParentFolder & parent, const std::wstring & path, int sizePx);
+    static HRESULT                         CreateItem             (ParentFolder & parent, const std::wstring & path, REFIID iid, void ** outItem);
     static int                             GetOverlayIndex        (const std::wstring & path);
     static HICON                           LoadForShellName       (const std::wstring & name, bool overlays, int * outOverlay = nullptr);
     static std::shared_ptr<DxuiIconImage>  Rasterize              (HICON icon, int sizePx, UINT dpi = 0);
@@ -179,6 +194,7 @@ private:
     UINT                              m_notifyMessage = 0;
     std::vector<std::thread>          m_loaders;
     bool                              m_plainFolders  = false;
+    bool                              m_treeOnly      = false;
     std::mutex                        m_lock;
     std::condition_variable           m_wake;
     std::deque<Request>               m_requests;

@@ -1018,6 +1018,27 @@ public:
 
 
 
+    //  A serial link set to any port displays the port it opened; one
+    //  set to a port, or not connected, displays its name.
+    TEST_METHOD (DescribeName_ShowsTheOpenPortOfAnAnyPortLink)
+    {
+        CassoLinkSettings  link;
+
+        link.transport = LinkTransport::Serial;
+        link.name      = CassoLinkSettings::MakeName (link);
+
+        Assert::AreEqual (std::wstring (L"Serial (COM3)"),     CassoLinkConnectionText::DescribeName (link, L"COM3"));
+        Assert::AreEqual (std::wstring (L"Serial (any port)"), CassoLinkConnectionText::DescribeName (link, std::wstring()), L"not connected");
+
+        link.name = "My //c";
+        Assert::AreEqual (std::wstring (L"My //c (COM3)"), CassoLinkConnectionText::DescribeName (link, L"COM3"), L"a name the user typed");
+
+        link.port = "COM4";
+        Assert::AreEqual (std::wstring (L"My //c"), CassoLinkConnectionText::DescribeName (link, L"COM4"), L"a link set to a port");
+    }
+
+
+
     //  A line that closes or goes quiet during an operation is reported as
     //  that, not as the Apple failing the operation.
     //  A link connected again reads its drives again, so a disk changed while
@@ -1064,6 +1085,45 @@ public:
         }
 
         Assert::AreEqual (std::wstring (L"DOS 3.3 volume 201"), volumeOf(), L"the drive read again once connected again");
+    }
+
+
+
+
+    //  A link is busy, and the PC kept awake, from a job's queuing until the
+    //  job ends and its transfer ages out.
+    TEST_METHOD (AJob_KeepsTheLinksBusy_UntilItEnds)
+    {
+        Rig                             rig;
+        std::shared_ptr<LinkOperation>  read;
+        auto                            until = std::chrono::steady_clock::now() + std::chrono::seconds (30);
+
+
+
+        AssertSucceeded (rig.links->Start ("Test"));
+
+        while (!rig.links->BuildTreeEntries()[0].replying && std::chrono::steady_clock::now() < until)
+        {
+            std::this_thread::yield();
+        }
+
+        Assert::IsFalse (rig.links->IsAnyBusy(), L"idle once connected");
+
+        AssertSucceeded (rig.links->Submit ("Test", [&read] (CassoLinkSession & session)
+        {
+            read = session.ReadDisk (1, "C:\\Images\\Drive 1.dsk", false);
+            return read;
+        }, nullptr));
+
+        Assert::IsTrue (rig.links->IsAnyBusy(), L"busy once queued");
+
+        while (rig.links->IsAnyBusy() && std::chrono::steady_clock::now() < until)
+        {
+            std::this_thread::yield();
+        }
+
+        Assert::IsTrue  (read->state == LinkOperationState::Done);
+        Assert::IsFalse (rig.links->IsAnyBusy(), L"idle once the read ends");
     }
 
 

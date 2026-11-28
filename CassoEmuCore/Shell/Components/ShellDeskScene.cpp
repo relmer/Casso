@@ -2495,6 +2495,10 @@ bool ShellDeskScene::TryMakeDriveRowQuad (const DeskSceneComposition & comp, boo
     rowPx.x = (LONG) screen[0];
     rowPx.y = (LONG) screen[1] + rowGapPx + size.cy / 2;
 
+    //  Rows that would run off the bottom of the scene go on the drive's
+    //  front too, both of them, so the name and caption stay together.
+    isCovered = DeskSceneLayout::DoLabelRowsLeaveViewport (comp.viewportPx, (LONG) screen[1], gapPx, size.cy);
+
     for (int j = 0; j < comp.driveCount && j < 2; j++)
     {
         isCovered = isCovered || ((isExtra || j != index) && PtInRect (&comp.driveRectPx[j], rowPx));
@@ -4262,7 +4266,7 @@ std::wstring ShellDeskScene::GetDriveTitle (const DeskDrive & drive)
 
     switch (drive.model)
     {
-        case DeskDriveModel::DiskII:        title = std::format (L"Disk II, drive {}", drive.drive + 1);  break;
+        case DeskDriveModel::DiskII:        title = std::format (L"Disk ][, drive {}", drive.drive + 1);  break;
         case DeskDriveModel::Disk2c:        title = drive.onPort ? std::format (L"Disk IIc, slot 6 drive {}", drive.drive + 1) : std::format (L"//c drive {}", drive.drive + 1); break;
         case DeskDriveModel::UniDisk35:     title = L"UniDisk 3.5";                                       break;
         case DeskDriveModel::Apple35Drive:  title = L"Apple 3.5 Drive";                                   break;

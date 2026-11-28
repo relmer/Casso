@@ -662,17 +662,20 @@ JsonValue CassoExplorerPrefs::ToJson() const
     root.emplace_back ("theme",          JsonValue (theme));
     root.emplace_back ("previewVisible", JsonValue (previewVisible));
     root.emplace_back ("navigationPane", JsonValue (navigationPane));
+    root.emplace_back ("openJobsWindow", JsonValue (openJobsWindow));
     root.emplace_back ("searchSystemFiles", JsonValue (searchSystemFiles));
     root.emplace_back ("searchZipped",      JsonValue (searchZipped));
     root.emplace_back ("searchContents",    JsonValue (searchContents));
     root.emplace_back ("autoPreview",    JsonValue (autoPreview));
     root.emplace_back ("enterExpandsPreview", JsonValue (enterExpandsPreview));
     root.emplace_back ("autoThumbnails", JsonValue (autoThumbnails));
+    root.emplace_back ("folderThumbnails", JsonValue (folderThumbnails));
     root.emplace_back ("rawCopyMenu",    JsonValue (rawCopyMenu));
     root.emplace_back ("copyOptions",    OptionsToJson (copyOptions));
     root.emplace_back ("hostNaming",     JsonValue (hostNaming));
     root.emplace_back ("fullSendFolder", JsonValue (TextEncoding::WideToUtf8 (fullSendFolder)));
     root.emplace_back ("fullSendExtension", JsonValue (fullSendExtension));
+    root.emplace_back ("copyFolder", JsonValue (TextEncoding::WideToUtf8 (copyFolder)));
     root.emplace_back ("verifyReads", JsonValue (verifyReads));
     root.emplace_back ("verifyWrites", JsonValue (verifyWrites));
     root.emplace_back ("autoVerify", JsonValue (autoVerify));
@@ -687,6 +690,7 @@ JsonValue CassoExplorerPrefs::ToJson() const
     root.emplace_back ("hexGrouping",    JsonValue ((double) hexGrouping));
     root.emplace_back ("cffaAdapter",    JsonValue ((double) cffaAdapter));
     root.emplace_back ("lineAddresses",  JsonValue (lineAddresses));
+    root.emplace_back ("previewCrt",     JsonValue (previewCrt));
     root.emplace_back ("skipElevationNotice", JsonValue (skipElevationNotice));
     root.emplace_back ("hexColumns",     JsonValue ((double) hexColumns));
     root.emplace_back ("hexShowValues",  JsonValue (hexShowValues));
@@ -905,12 +909,14 @@ HRESULT CassoExplorerPrefs::FromJson (const JsonValue & root)
 
     root.HasBool ("previewVisible", previewVisible);
     root.HasBool ("navigationPane", navigationPane);
+    root.HasBool ("openJobsWindow", openJobsWindow);
     root.HasBool ("searchSystemFiles", searchSystemFiles);
     root.HasBool ("searchZipped",      searchZipped);
     root.HasBool ("searchContents",    searchContents);
     root.HasBool ("autoPreview",    autoPreview);
     root.HasBool ("enterExpandsPreview", enterExpandsPreview);
     root.HasBool ("autoThumbnails", autoThumbnails);
+    root.HasBool ("folderThumbnails", folderThumbnails);
     root.HasBool ("rawCopyMenu",    rawCopyMenu);
 
     if (root.HasObject ("copyOptions", options))
@@ -919,6 +925,7 @@ HRESULT CassoExplorerPrefs::FromJson (const JsonValue & root)
     }
 
     root.HasBool ("lineAddresses",  lineAddresses);
+    root.HasBool ("previewCrt",     previewCrt);
     root.HasBool ("skipElevationNotice", skipElevationNotice);
     root.HasBool ("hexShowValues",  hexShowValues);
     root.HasBool ("treeCassoOpen",     treeCassoOpen);
@@ -979,6 +986,11 @@ HRESULT CassoExplorerPrefs::FromJson (const JsonValue & root)
     if (root.HasString ("fullSendFolder", text))
     {
         fullSendFolder = TextEncoding::Utf8ToWide (text);
+    }
+
+    if (root.HasString ("copyFolder", text))
+    {
+        copyFolder = TextEncoding::Utf8ToWide (text);
     }
 
     root.HasBool ("verifyReads", verifyReads);
@@ -1349,13 +1361,12 @@ HRESULT CassoExplorerPrefs::Save (const std::wstring & baseDir, IFileSystem & fs
 
 HRESULT CassoExplorerPrefs::SaveFile (const std::wstring & path, IFileSystem & fs) const
 {
-    HRESULT              hr = S_OK;
-    std::string          text;
-    JsonWriter::Options  options;
+    HRESULT      hr = S_OK;
+    std::string  text;
 
 
 
-    hr = JsonWriter::Write (ToJson(), options, text);
+    hr = ToText (text);
     CHR (hr);
 
     hr = fs.WriteAllText (path, text);
@@ -1363,4 +1374,23 @@ HRESULT CassoExplorerPrefs::SaveFile (const std::wstring & path, IFileSystem & f
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoExplorerPrefs::ToText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoExplorerPrefs::ToText (std::string & outText) const
+{
+    JsonWriter::Options  options;
+
+
+
+    return JsonWriter::Write (ToJson(), options, outText);
 }

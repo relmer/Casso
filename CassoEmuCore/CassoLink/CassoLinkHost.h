@@ -10,6 +10,7 @@
 
 class IByteStream;
 class CassoLinkVirtualDrives;
+class RawWritePass;
 class RawWriteStream;
 
 
@@ -182,6 +183,9 @@ public:
     static constexpr size_t  kNibbleTracks       = 35;
     static constexpr size_t  kNibbleCapture      = 13312;
     static constexpr size_t  kNibbleTrackSize    = 6656;
+
+    //  A raw write's stream is sent in pieces of this many bytes.
+    static constexpr size_t  kRawPieceBytes      = 1024;
 
     //  Casso's client's Status error codes.
     static constexpr Byte    kErrorNone           = 0x00;
@@ -371,6 +375,11 @@ public:
     //  sends Ready, which the next operation takes.
     HRESULT  SendLabel    (const std::string & text);
 
+    //  A note on drive 1 or 2's row, cut to CassoLinkCodec::kNoteLength, or
+    //  with an empty text, the note cleared. The program draws it and sends
+    //  Ready.
+    HRESULT  SendDriveNote (Byte drive, const std::string & text);
+
     //  A line for the program's history, newest at the top: the PC's time,
     //  as the Apple may have no clock, then the text, as SendLabel cuts it,
     //  to GetLogLength.
@@ -440,12 +449,21 @@ public:
     //  A track written as its bits by the 13-sector module, which must be
     //  loaded, at a quarter-track position from 0 to 139
     //  (CassoLinkCodec::kWriteRawTrack). E_INVALIDARG for a stream longer
-    //  than the module's buffers.
-    HRESULT  WriteRawTrack       (Byte drive, Byte position, const RawWriteStream & stream, CassoLinkStatus & outStatus);
+    //  than the module's buffers. `percents` is the Apple bar's percentage at
+    //  the track's start and end (GetTrackPercents or GetStepPercents).
+    HRESULT  WriteRawTrack       (Byte drive, Byte position, const RawWriteStream & stream, std::array<Byte, 2> percents, CassoLinkStatus & outStatus);
+
+    //  A pass of arcs written from a quarter-track position on, as
+    //  RawWritePass has built it, with the same command.
+    HRESULT  WriteRawPass        (Byte drive, const RawWritePass & pass, std::array<Byte, 2> percents, CassoLinkStatus & outStatus);
 
     //  A 13-sector request's last two bytes: the whole disk's percentage at
     //  the track's start and at its end, for the Apple's bar.
     static std::array<Byte, 2>  GetTrackPercents (Byte track);
+
+    //  The same for step `index` of `count`, for an image whose tracks end
+    //  before track 34.
+    static std::array<Byte, 2>  GetStepPercents  (size_t index, size_t count);
 
     //  A 13-sector track's sectors in `requested`, a bit each, read by the
     //  13-sector module, which must be loaded (CassoLinkCodec::kReadThirteenTrack).
@@ -454,6 +472,7 @@ public:
     //  sector with no data field.
     HRESULT  ReadThirteenTrack         (Byte drive, Byte track, Word requested, std::vector<std::vector<Byte>> & outFields, Word & outUnwritten, CassoLinkStatus & outStatus);
     HRESULT  BuildThirteenSectorModule (std::vector<Byte> & outModule) const;
+    HRESULT  BuildRawWriteModule       (std::vector<Byte> & outModule) const;
 
     //  The block module's requests (Block.s), which must be loaded: each
     //  block device and SmartPort unit the Apple has; `count` blocks read
@@ -524,7 +543,7 @@ private:
 
     //  A request whose stream the Apple requests with an Acknowledge, and
     //  again with a NAK, then a Status.
-    HRESULT  SendStreamRequest (Byte command, std::span<const Byte> request, std::span<const Byte> stream, const std::string & item, CassoLinkStatus & outStatus);
+    HRESULT  SendStreamRequest (Byte command, std::span<const Byte> request, std::span<const Byte> stream, const std::string & item, CassoLinkStatus & outStatus, size_t pieceBytes = 0);
 
     HRESULT  ServeReady        (const CassoLinkPacket & packet);
     HRESULT  ServeVirtualBlock (const CassoLinkPacket & packet);

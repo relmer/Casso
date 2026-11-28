@@ -5,12 +5,14 @@
 #include "CassoLink/Session/CassoLinkDiskStatus.h"
 #include "CassoLink/Session/CassoLinkThirteenSector.h"
 #include "CassoLink/Session/LinkImageSource.h"
+#include "CassoLink/Session/RawWritePass.h"
 #include "CassoLink/Session/RawWriteStream.h"
 #include "CassoLink/Session/TrackMeasures.h"
 #include "CassoLink/Session/TrackVerifier.h"
 #include "CassoLink/CassoLinkCodec.h"
 #include "CassoLink/CassoLinkSession.h"
 #include "CassoLink/FullSend/FullSendDisk.h"
+#include "CassoLink/FullSend/FullSendFolder.h"
 #include "CassoLink/FullSend/FullSendManifest.h"
 #include "Core/TextEncoding.h"
 #include "Devices/Disk/DiskImage.h"
@@ -49,7 +51,8 @@ CassoLinkDiskTransfer::CassoLinkDiskTransfer (CassoLinkSession & session)
 //
 //  The WOZ is written only once every position has been read. The message
 //  lists the tracks with bytes that differ between reads, as a protection's
-//  weak bits do, and those whose reads differ in length.
+//  weak bits do, and those whose reads differ in length. With the reads
+//  option on, as for a Full Send, the reads go beside the WOZ.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -58,6 +61,7 @@ HRESULT CassoLinkDiskTransfer::CaptureWholeDisk (LinkOperation & operation)
     HRESULT                   hr       = S_OK;
     std::vector<Byte>         module;
     CassoLinkCapture::Result  result;
+    std::vector<Byte>         reads;
     CommitPlan::Progress      progress;
     bool                      hasData  = false;
     std::string               date     = std::format ("{:%Y-%m-%dT%H:%M:%SZ}", std::chrono::floor<std::chrono::seconds> (std::chrono::system_clock::now()));
@@ -122,6 +126,14 @@ HRESULT CassoLinkDiskTransfer::CaptureWholeDisk (LinkOperation & operation)
 
     hr = DurableCommit::Commit (m_session.m_fileIo, operation.imagePath, result.woz, m_commitTag++, CommitMode::Replace, progress);
     CHR (hr);
+
+    if (m_session.m_sink.HasFullSendReadsOn())
+    {
+        CassoLinkCapture::SerializeReads (result.positions, reads);
+
+        hr = DurableCommit::Commit (m_session.m_fileIo, operation.imagePath + FullSendFolder::kReadsSuffix, reads, m_commitTag++, CommitMode::Replace, progress);
+        CHR (hr);
+    }
 
     m_session.m_sink.OnImageWritten (operation.imagePath, TextEncoding::WideToNarrow (m_session.GetModelName()));
 
@@ -479,6 +491,9 @@ void CassoLinkDiskTransfer::BeginStatus (LinkOperation & operation, bool isCaptu
 
     if (isCapture)
     {
+        //  A raw capture has no catalog read, so the drive's title is the
+        //  file's name.
+        status->SetTitle (drive, std::filesystem::path (operation.imagePath).stem().string(), std::string());
         status->BeginCapture (drive);
         status->AddLine (std::format ("Capturing the disk in drive {} raw, every track and the positions between them", drive), drive);
         return;
@@ -785,14 +800,15 @@ std::string CassoLinkDiskTransfer::FormatUnreadableList (const std::vector<std::
 
 HRESULT CassoLinkDiskTransfer::ReadBootSector (LinkOperation & operation)
 {
-    HRESULT                           hr       = S_OK;
-    std::vector<Byte>                 sectors (NibbleFormat::kImageByteSize, 0);
-    std::vector<Byte>                 boot;
-    std::vector<Byte>                 universal;
-    std::vector<std::pair<int, int>>  unreadable;
-    LinkShimOptions                   options;
-    bool                              loader   = false;
-    bool                              matches  = false;
+    static constexpr Byte  kBootSector[] = { 0 };
+    HRESULT                hr            = S_OK;
+    std::vector<Byte>      sector;
+    std::vector<bool>      read;
+    std::vector<Byte>      boot;
+    std::vector<Byte>      universal;
+    CassoLinkStatus        status;
+    LinkShimOptions        options;
+    bool                   matches       = false;
 
 
 
@@ -805,14 +821,16 @@ HRESULT CassoLinkDiskTransfer::ReadBootSector (LinkOperation & operation)
     hr = LinkProgram::BuildUniversalBootDisk (options, universal);
     CHR (hr);
 
-    hr = ReadTrack (operation.drive, 0, sectors, unreadable);
+    //  Only sector 0 is read: a copy-protected disk's other sectors aren't
+    //  found, and the Apple searching for each one took about a minute.
+    hr = m_session.m_host->ReadSectors ((Byte) operation.drive, 0, kBootSector, sector, read, status);
     CHR (hr);
 
-    matches = std::equal (boot.begin(),      boot.begin()      + NibbleFormat::kSectorByteSize, sectors.begin())
-           || std::equal (universal.begin(), universal.begin() + NibbleFormat::kSectorByteSize, sectors.begin());
-    loader  = matches && std::none_of (unreadable.begin(), unreadable.end(), [] (const std::pair<int, int> & sector) { return sector.second == 0; });
+    matches = !read.empty() && read[0] && sector.size() >= NibbleFormat::kSectorByteSize
+           && (std::equal (boot.begin(),      boot.begin()      + NibbleFormat::kSectorByteSize, sector.begin())
+            || std::equal (universal.begin(), universal.begin() + NibbleFormat::kSectorByteSize, sector.begin()));
 
-    operation.linkDisk = loader;
+    operation.linkDisk = matches;
 
 Error:
     return hr;
@@ -1221,17 +1239,22 @@ HRESULT CassoLinkDiskTransfer::WriteRawDisk (LinkOperation & operation, const st
     size_t                              index    = (size_t) operation.drive - 1;
     std::vector<Byte>                   module;
     std::vector<RawWriteTrack>          tracks;
+    std::vector<int>                    skipped;
+    RawWriteFit                         fit;
     CassoLinkStatus                     status;
     int                                 tooLong  = -1;
     int                                 turn     = 0;
     Byte                                gap      = 0;
     bool                                canceled = false;
     std::string                         wrapped;
+    std::string                         arcsMessage;
     int                                 wraps    = 0;
+    RawWritePass                        pass;
+    bool                                arcsFit  = true;
 
 
 
-    hr = RawWriteStream::GetImageTracks (fileBytes, tracks, tooLong);
+    hr = RawWriteStream::GetImageTracks (fileBytes, tracks, skipped, tooLong);
 
     if (FAILED (hr) && tooLong >= 0)
     {
@@ -1248,7 +1271,7 @@ HRESULT CassoLinkDiskTransfer::WriteRawDisk (LinkOperation & operation, const st
 
     turn = TrackMeasures::GetBitsPerTurn (m_revolutionMs[index]);
 
-    hr = m_session.m_host->BuildThirteenSectorModule (module);
+    hr = m_session.m_host->BuildRawWriteModule (module);
     CHR (hr);
 
     hr = m_session.m_host->EnsureModule (module);
@@ -1257,22 +1280,55 @@ HRESULT CassoLinkDiskTransfer::WriteRawDisk (LinkOperation & operation, const st
     m_session.m_disks[index]->Clear();
     m_session.m_listings[index].reset();
 
+    if (!skipped.empty())
+    {
+        m_session.m_sink.OnActivity (RawWriteStream::DescribeSkipped (skipped));
+    }
+
     for (size_t i = 0; i < tracks.size(); i++)
     {
         RawWriteTrack  & track = tracks[i];
-
-        if (!track.stream.FitToTurn ((size_t) turn))
-        {
-            wrapped += std::format ("{}{}", wraps == 0 ? "" : ", ", track.position / 4.0);
-            wraps++;
-        }
 
         canceled = m_session.m_canceled.load();
         CBREx (!canceled, HRESULT_FROM_WIN32 (ERROR_CANCELLED));
 
         m_session.Report (operation, (int) (i * 100 / tracks.size()));
 
-        hr = m_session.m_host->WriteRawTrack ((Byte) operation.drive, (Byte) track.position, track.stream, status);
+        //  Arcs of positions less than a full track apart, in one pass.
+        if (track.plan != nullptr)
+        {
+            m_session.m_sink.OnActivity (RawWriteArcs::DescribePlan (*track.plan));
+
+            arcsFit = pass.Build (*track.plan, (size_t) turn);
+
+            if (!arcsFit || !track.plan->lost.empty())
+            {
+                arcsMessage = std::format ("Tracks {} to {} have data closer together than this drive can write. This copy may not work.", track.plan->positions.front() / 4.0, track.plan->positions.back() / 4.0);
+            }
+
+            if (!arcsFit)
+            {
+                continue;
+            }
+
+            hr = m_session.m_host->WriteRawPass ((Byte) operation.drive, pass, CassoLinkHost::GetStepPercents (i, tracks.size()), status);
+            CHR (hr);
+
+            hr = CassoLinkSession::FromStatusError (status.error);
+            CHR (hr);
+
+            continue;
+        }
+
+        if (!track.stream.FitToTurn ((size_t) turn, fit))
+        {
+            wrapped += std::format ("{}{}", wraps == 0 ? "" : ", ", track.position / 4.0);
+            wraps++;
+        }
+
+        m_session.m_sink.OnActivity (RawWriteStream::DescribeTrack (track, fit));
+
+        hr = m_session.m_host->WriteRawTrack ((Byte) operation.drive, (Byte) track.position, track.stream, CassoLinkHost::GetStepPercents (i, tracks.size()), status);
         CHR (hr);
 
         hr = CassoLinkSession::FromStatusError (status.error);
@@ -1282,6 +1338,34 @@ HRESULT CassoLinkDiskTransfer::WriteRawDisk (LinkOperation & operation, const st
         {
             MarkWrittenTrack (operation, track.position / DiskImage::kQuarterTracksPerWholeTrack);
         }
+    }
+
+    //  A track the image has nothing on, as past the end of a disk that uses
+    //  fewer than 35 tracks, is marked so, not left as not yet written.
+    if (operation.status != nullptr && (operation.drive == 1 || operation.drive == 2))
+    {
+        std::array<bool, FullSendDriveStatus::kTracks>  hasData = {};
+
+        for (const RawWriteTrack & track : tracks)
+        {
+            if (track.position / DiskImage::kQuarterTracksPerWholeTrack < FullSendDriveStatus::kTracks)
+            {
+                hasData[(size_t) (track.position / DiskImage::kQuarterTracksPerWholeTrack)] = true;
+            }
+        }
+
+        for (int track = 0; track < FullSendDriveStatus::kTracks; track++)
+        {
+            if (!hasData[(size_t) track])
+            {
+                operation.status->MarkTrack (operation.drive, track, FullSendTrackMark::NotInImage);
+            }
+        }
+    }
+
+    if (!arcsMessage.empty())
+    {
+        operation.message = arcsMessage;
     }
 
     if (wraps == 1)
@@ -1451,6 +1535,12 @@ HRESULT CassoLinkDiskTransfer::WriteWholeDisk (LinkOperation & operation)
     EndWriteStatus (operation, sectors.size());
 
 Error:
+    //  A write that failed after it began stops its time on the jobs window.
+    if (FAILED (hr) && operation.status != nullptr && (operation.drive == 1 || operation.drive == 2))
+    {
+        operation.status->FailDisk (operation.drive);
+    }
+
     return hr;
 }
 
@@ -1483,6 +1573,9 @@ void CassoLinkDiskTransfer::BeginWriteStatus (LinkOperation & operation)
     status->SetActivity (FullSendActivity::Sending, drive);
     status->BeginDisk (drive, operation.verifyWrites, std::span<const int>());
     status->SetWriting (drive);
+
+    //  The file's name is the title until a sector image's catalog title replaces it.
+    status->SetTitle (drive, std::filesystem::path (operation.imagePath).stem().string(), std::string());
     status->AddLine (std::format ("Writing {} to the disk in drive {}{}", std::filesystem::path (operation.imagePath).filename().string(), drive,
                                   operation.verifyWrites ? ", then reading it back to compare" : ""), drive);
 }

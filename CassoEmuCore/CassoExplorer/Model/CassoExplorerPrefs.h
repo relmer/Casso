@@ -48,6 +48,9 @@ struct CassoExplorerPrefs
     bool                   previewVisible  = false;
     bool                   navigationPane  = true;    // View > Show's Navigation pane
 
+    //  The CassoLink jobs window opens when a disk read or write begins.
+    bool                   openJobsWindow  = true;
+
     //  File Explorer's Search options that apply to every search.
     bool                   searchSystemFiles = true;
     bool                   searchZipped      = false;
@@ -61,6 +64,7 @@ struct CassoExplorerPrefs
     //  Open in viewer setting would.
     bool                   enterExpandsPreview = false;
     bool                   autoThumbnails      = true;     // a disk image in view with no thumbnail is booted for one
+    bool                   folderThumbnails    = true;     // with autoThumbnails, so is every disk image in the known folders and the folders browsed
     bool                   rawCopyMenu         = true;     // a drag into File Explorer offers Copy here without conversion (raw bytes)
 
     //  The conversion options of a copy, set by Copy to folder with options,
@@ -75,6 +79,9 @@ struct CassoExplorerPrefs
     //  .po on ProDOS and .dsk otherwise.
     std::wstring           fullSendFolder;
     std::string            fullSendExtension;
+
+    //  The folder Copy to folder with options last copied to.
+    std::wstring           copyFolder;
 
     //  The Full Send options' Copy-protected disks section.
     FullSendProtectionChoices  fullSendProtection;
@@ -132,6 +139,9 @@ struct CassoExplorerPrefs
 
     //  Whether a BASIC listing shows where each line starts in memory.
     bool                   lineAddresses   = false;
+
+    //  Whether a picture preview is drawn through the CRT pass.
+    bool                   previewCrt      = true;
 
     //  The navigation pane's options, from the menu below its last node.
     //  Each is empty, following File Explorer's own setting, until the user
@@ -227,6 +237,7 @@ struct CassoExplorerPrefs
     HRESULT  SaveFile (const std::wstring & path, IFileSystem & fs) const;
 
     JsonValue  ToJson   () const;
+    HRESULT    ToText   (std::string & outText) const;
 
     //  Moves `disk` to the front of linkProDosDisks, adding it when it isn't
     //  listed, and drops all but the newest kLinkProDosDiskMax.

@@ -56,6 +56,7 @@ HRESULT CassoLinkCapture::Capture (CassoLinkHost & host, Byte drive, std::span<c
     run.started = GetTickCount64();
     run.stop    = stop;
     run.planned = (last / 4 + 1) * kWholeReads;
+    run.tracks  = last / 4 + 1;
 
     for (int position = 0; position <= last; position += 4)
     {
@@ -65,6 +66,8 @@ HRESULT CassoLinkCapture::Capture (CassoLinkHost & host, Byte drive, std::span<c
         bool      made       = false;
         bool      isStandard = false;
         bool      unsure     = false;
+        bool      loud       = false;
+        int       before     = run.done;
 
         //  Each whole track after the first waits on a marker on the one
         //  before, so the tracks can be placed relative to each other. The
@@ -93,23 +96,34 @@ HRESULT CassoLinkCapture::Capture (CassoLinkHost & host, Byte drive, std::span<c
         hr = Analyze (run, [&] () { isStandard = IsStandardTrack (read); });
         CHR (hr);
 
-        hr = Analyze (run, [&] () { unsure = IsUnsure (read, isStandard); });
+        hr = Analyze (run, [&] () { unsure = IsUnsure (read, isStandard); loud = IsLoud (read); });
         CHR (hr);
 
-        if (unsure)
+        if (loud)
+        {
+            hr = ReadLoud (run, read);
+            CHR (hr);
+        }
+        else if (unsure)
         {
             hr = ReadUnsure (run, isStandard, read);
             CHR (hr);
         }
 
+        run.loud = run.loud || loud;
+
         standard.push_back (isStandard);
         positions.push_back (std::move (read));
+
+        run.tracksDone++;
+        run.trackReads += run.done - before;
 
         //  The gap below this track is read when either track beside it isn't
         //  standard, so its three positions count as soon as both are known.
         if (standard.size() >= 2 && !(standard[standard.size() - 2] && standard.back()))
         {
             run.planned += 3;
+            run.gaps    += 3;
         }
     }
 
@@ -140,6 +154,8 @@ HRESULT CassoLinkCapture::Capture (CassoLinkHost & host, Byte drive, std::span<c
 
         read = Position();
 
+        int  before = run.done;
+
         hr = ReadPosition (run, position, 1, read);
         CHR (hr);
 
@@ -159,7 +175,9 @@ HRESULT CassoLinkCapture::Capture (CassoLinkHost & host, Byte drive, std::span<c
             hr = ReadPosition (run, position, kWholeReads, read);
             CHR (hr);
 
-            hr = Analyze (run, [&] () { isStandard = IsStandardTrack (read); unsure = IsUnsure (read, isStandard); });
+            //  Between the tracks of a disk a //c reads, nothing counts a
+            //  byte's zero bits, so a position there isn't read again.
+            hr = Analyze (run, [&] () { isStandard = IsStandardTrack (read); unsure = !run.loud && IsUnsure (read, isStandard); });
             CHR (hr);
 
             if (unsure)
@@ -168,6 +186,9 @@ HRESULT CassoLinkCapture::Capture (CassoLinkHost & host, Byte drive, std::span<c
                 CHR (hr);
             }
         }
+
+        run.gapsDone++;
+        run.gapReads += run.done - before;
 
         positions.push_back (std::move (read));
     }
@@ -596,7 +617,7 @@ HRESULT CassoLinkCapture::ReadOnce (Run & run, int position, Byte delay, int rea
     report.reads       = reads;
     report.pass        = run.pass;
     report.percent     = run.percent;
-    report.secondsLeft = (run.done >= s_kPaceReads) ? (double) elapsed / 1000.0 / run.done * std::max (0, run.planned - run.done) : -1.0;
+    report.secondsLeft = (run.done >= s_kPaceReads) ? (double) elapsed / 1000.0 / run.done * EstimateReadsLeft (run) : -1.0;
 
     if (run.progress)
     {
@@ -605,6 +626,43 @@ HRESULT CassoLinkCapture::ReadOnce (Run & run, int position, Byte delay, int rea
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkCapture::EstimateReadsLeft
+//
+//  The tracks left at the reads per track so far, and the positions between
+//  tracks at the reads per position so far, with one read each before any is
+//  done. Before the second pass, the positions between the tracks left are
+//  expected at the share found so far.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int CassoLinkCapture::EstimateReadsLeft (const Run & run)
+{
+    double  perTrack   = run.tracksDone > 0 ? (double) run.trackReads / run.tracksDone : (double) kWholeReads;
+    double  perGap     = run.gapsDone > 0 ? (double) run.gapReads / run.gapsDone : 1.0;
+    int     tracksLeft = run.tracks - run.tracksDone;
+    int     current    = run.done - run.trackReads - run.gapReads;
+    double  gaps       = run.gaps;
+    double  left       = 0.0;
+
+
+
+    if (run.pass == 1 && run.tracksDone > 1)
+    {
+        gaps += (double) run.gaps / (run.tracksDone - 1) * tracksLeft;
+    }
+
+    //  The reads of the track or position in progress are part of its share.
+    left = perTrack * tracksLeft + perGap * (gaps - run.gapsDone) - current;
+
+    return std::max (0, (int) (left + 0.5));
 }
 
 
@@ -695,7 +753,7 @@ Error:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT CassoLinkCapture::ReadMore (Run & run, int reads, Position & ioPosition)
+HRESULT CassoLinkCapture::ReadMore (Run & run, int reads, Position & ioPosition, bool loud)
 {
     HRESULT  hr = S_OK;
 
@@ -706,16 +764,17 @@ HRESULT CassoLinkCapture::ReadMore (Run & run, int reads, Position & ioPosition)
     for (int read = 0; read < reads; read++)
     {
         std::vector<Byte>  bytes;
+        Byte               delay   = loud ? kLoudDelay : kWholeDelays[read % kWholeReads];
         bool               stopped = run.stop && run.stop();
         bool               missed  = false;
 
         CBREx (!stopped, HRESULT_FROM_WIN32 (ERROR_CANCELLED));
 
-        hr = ReadOnce (run, ioPosition.position, kWholeDelays[read % kWholeReads], read + 1, reads, CassoLinkHost::kNoSync, {}, bytes, missed);
+        hr = ReadOnce (run, ioPosition.position, delay, read + 1, reads, CassoLinkHost::kNoSync, {}, bytes, missed);
         CHR (hr);
 
         ioPosition.reads.push_back (std::move (bytes));
-        ioPosition.delays.push_back (kWholeDelays[read % kWholeReads]);
+        ioPosition.delays.push_back (delay);
         ioPosition.writeProtected = run.writeProtected;
     }
 
@@ -878,6 +937,79 @@ bool CassoLinkCapture::IsTimed (const Position & position)
     }
 
     return !stream.timed.empty();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkCapture::IsLoud
+//
+//  Whether a //c's IWM read a position: its reads at 8 cycles mark the
+//  bytes with no zero bits after them too often to count a byte's zero bits
+//  (IsQuiet).
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoLinkCapture::IsLoud (const Position & position)
+{
+    Stream  stream;
+    bool    unstable = false;
+
+
+
+    return MakeStream (position, stream, unstable, true) && !stream.quiet;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkCapture::ReadLoud
+//
+//  kLoudReads more reads of a whole track a //c read, at kLoudDelay, and
+//  kLoudReads more when a byte outside the sync bytes is marked in only one
+//  catch: a byte followed by a zero bit is marked there in about three
+//  catches of eight, and a byte with none in about one of a hundred
+//  thousand, so two marks count a zero bit and one mark is unsure.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoLinkCapture::ReadLoud (Run & run, Position & ioPosition)
+{
+    HRESULT  hr     = S_OK;
+    bool     unsure = false;
+
+
+
+    run.planned += kLoudReads;
+
+    hr = ReadMore (run, kLoudReads, ioPosition, true);
+    CHR (hr);
+
+    hr = Analyze (run, [&] ()
+    {
+        Stream  stream;
+        bool    unstable = false;
+
+        unsure = MakeStream (ioPosition, stream, unstable, true) && stream.unsure > 0;
+    });
+    CHR (hr);
+
+    if (unsure)
+    {
+        run.planned += kLoudReads;
+
+        hr = ReadMore (run, kLoudReads, ioPosition, true);
+        CHR (hr);
+    }
+
+Error:
+    return hr;
 }
 
 

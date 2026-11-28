@@ -157,7 +157,7 @@ public:
     }
 
     //  Capture.s's CAPCODE less the module's .
-    static constexpr size_t  kCaptureCodeOffset = 0x470;
+    static constexpr size_t  kCaptureCodeOffset = 0x478;
 
     //  The block module, built for each chip, ends before BLKBUF, where a
     //  block is read.

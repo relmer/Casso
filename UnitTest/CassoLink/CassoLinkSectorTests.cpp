@@ -333,7 +333,8 @@ public:
 
 
     //  With no reply for several seconds, the PC is gone: the label of its
-    //  operation is cleared, and the PC is waited for again.
+    //  operation is cleared, the history has the link lost with no time, as
+    //  the Apple has no clock, and the PC is waited for again.
     TEST_METHOD (APcThatStopsAnswering_ClearsItsLabel_AndIsWaitedForAgain)
     {
         Rig                       rig;
@@ -352,6 +353,7 @@ public:
 
         Assert::AreEqual (std::string::npos, rows[4].find_first_not_of (' '), L"the label row is blank");
         Assert::AreNotEqual (std::string::npos, rows[0].find ("Waiting"), L"the PC is waited for");
+        Assert::AreEqual (0, (int) rows[15].find ("--:-- Link lost: no reply from the PC"), L"the history's top line");
     }
 
 
@@ -623,6 +625,43 @@ public:
 
         rows = TextScreenScraper::Scrape (rig.machine);
         Assert::IsTrue (rows[10].starts_with ("D2: Idle"), TextEncoding::NarrowToWide (rows[10]).c_str());
+    }
+
+
+
+
+    //  A drive's note replaces its row's text for a disk with no recognized
+    //  sectors, as a copy-protected one just written has, and an empty note
+    //  puts the text back.
+    TEST_METHOD (ADriveNote_ReplacesTheDrivesRowText_UntilCleared)
+    {
+        Rig                       rig;
+        const Byte                sectors[] = { 0 };
+        std::vector<std::string>  rows;
+
+        rig.Connect();
+        rig.machine.GetDiskStore().Eject (6, 1);
+        rig.Read (2, 0, sectors, CassoLinkHost::kErrorNotFound);
+
+        Assert::AreEqual (S_OK, rig.Run ([&] () { return rig.host->SendDriveNote (2, "Wrote: Prince of Persia side A"); }));
+
+        for (int frame = 0; frame < 60; frame++)
+        {
+            rig.machine.RunCycles (kFrame);
+        }
+
+        rows = TextScreenScraper::Scrape (rig.machine);
+        Assert::IsTrue (rows[10].starts_with ("D2: Wrote: Prince of Persia side A"), TextEncoding::NarrowToWide (rows[10]).c_str());
+
+        Assert::AreEqual (S_OK, rig.Run ([&] () { return rig.host->SendDriveNote (2, std::string()); }));
+
+        for (int frame = 0; frame < 60; frame++)
+        {
+            rig.machine.RunCycles (kFrame);
+        }
+
+        rows = TextScreenScraper::Scrape (rig.machine);
+        Assert::IsTrue (rows[10].starts_with ("D2: Empty or no recognized sectors"), TextEncoding::NarrowToWide (rows[10]).c_str());
     }
 
 
