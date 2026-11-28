@@ -34,27 +34,27 @@ public:
     HRESULT  Run           (LinkOperation & operation);
     void     RequestCancel () { m_canceled = true; }
 
-    bool         HasDrive         (int drive) override;
-    std::vector<FullSendDrive>  GetBlockDrives () override;
-    HRESULT      ReadBlocks       (int drive, uint32_t first, uint32_t count, std::vector<Byte> & outData, Byte & outError) override;
-    HRESULT      ReadTrack        (int drive, int track, std::vector<Byte> & ioImage, bool & outHasDisk, bool & outWhole) override;
-    HRESULT      ReadDisk         (int drive, std::vector<Byte> & ioImage, std::span<const int> haveTracks, std::vector<std::pair<int, int>> & outUnreadable, FullSendReadReport & outReport) override;
-    void         SetMeasuring     (bool measuring) override { m_measuring = measuring; }
-    HRESULT      MeasureLayouts   (int drive, int tracks, std::vector<TrackLayout> & outLayouts) override;
-    HRESULT      ShowScreen       (const FullSendScreen & screen) override;
-    HRESULT      WaitForKey       (const std::vector<std::string> & lines, FullSendKey & outKey) override;
-    HRESULT      WaitForAnyKey    (const std::vector<std::string> & lines, Byte & outCode) override;
-    bool         IsVerifying      () override { return m_verifying; }
-    void         ToggleVerify     () override { m_verifying = !m_verifying; }
-    bool         IsBootstrapped   () override;
-    HRESULT      CaptureRaw       (int drive, bool withEarlier, std::vector<Byte> & outWoz, std::vector<Byte> & outReads, std::string & outMarks) override;
-    HRESULT      ProbeRaw         (int drive, const std::vector<Byte> & previous, std::vector<Byte> & outRevolution, bool & outSame) override;
-    bool         NoteImage        (const std::string & path) override;
-    HRESULT      AwaitBoot        (const std::string & file) override;
-    bool         HasBootTones     () override;
-    bool         IsWriteProtected (int drive) override;
-    std::string  GetModelName     () override;
-    void         Report           (const std::string & text) override;
+    bool                        HasDrive         (int drive) override;
+    std::vector<FullSendDrive>  GetBlockDrives   () override;
+    HRESULT                     ReadBlocks       (int drive, uint32_t first, uint32_t count, std::vector<Byte> & outData, Byte & outError) override;
+    HRESULT                     ReadTrack        (int drive, int track, std::vector<Byte> & ioImage, bool & outHasDisk, bool & outWhole) override;
+    HRESULT                     ReadDisk         (int drive, std::vector<Byte> & ioImage, std::span<const int> haveTracks, std::vector<std::pair<int, int>> & outUnreadable, FullSendReadReport & outReport) override;
+    void                        SetMeasuring     (bool measuring) override { m_measuring = measuring; }
+    HRESULT                     MeasureLayouts   (int drive, int tracks, std::vector<TrackLayout> & outLayouts) override;
+    HRESULT                     ShowScreen       (const FullSendScreen & screen) override;
+    HRESULT                     WaitForKey       (const std::vector<std::string> & lines, FullSendKey & outKey) override;
+    HRESULT                     WaitForAnyKey    (const std::vector<std::string> & lines, Byte & outCode) override;
+    bool                        IsVerifying      () override { return m_verifying; }
+    void                        ToggleVerify     () override { m_verifying = !m_verifying; }
+    bool                        IsBootstrapped   () override;
+    HRESULT                     CaptureRaw       (int drive, bool withEarlier, std::vector<Byte> & outWoz, std::vector<Byte> & outReads, std::string & outMarks) override;
+    HRESULT                     ProbeRaw         (int drive, const std::vector<Byte> & previous, std::vector<Byte> & outRevolution, bool & outSame) override;
+    bool                        NoteImage        (const std::string & path) override;
+    HRESULT                     AwaitBoot        (const std::string & file) override;
+    bool                        HasBootTones     () override;
+    bool                        IsWriteProtected (int drive) override;
+    std::string                 GetModelName     () override;
+    void                        Report           (const std::string & text) override;
 
     //  The time for a manifest's row: UTC, in ISO 8601.
     static std::string  GetUtcTime ();
@@ -72,10 +72,10 @@ public:
     FullSendStatus       &  GetStatus ()       { return m_status; }
 
 private:
-    HRESULT  CheckStop     ();
-    void     NoteCapture   (int drive, const CassoLinkCapture::Progress & where);
-    const CassoLinkBlockDevice *  FindDevice (int drive) const;
-    static bool                   IsDisk35   (const CassoLinkBlockDevice & device);
+    HRESULT                      CheckStop   ();
+    void                         NoteCapture (int drive, const CassoLinkCapture::Progress & where);
+    const CassoLinkBlockDevice * FindDevice  (int drive) const;
+    static bool                  IsDisk35    (const CassoLinkBlockDevice & device);
 
     HRESULT  ReadTrackOnce (int drive, int track, std::vector<Byte> & ioImage, std::vector<std::pair<int, int>> & outUnreadable);
 

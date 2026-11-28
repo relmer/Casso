@@ -71,13 +71,13 @@ public:
     static std::mutex        & GetLock         (const std::string & folder);
 
 private:
-    HRESULT                    ReadManifest    (const std::string & path);
-    HRESULT                    BuildImageFile  (const FullSendImage & image, bool withRaw, const std::string & extension, std::vector<Byte> & outBytes);
-    HRESULT                    WriteBeside     (const std::string & file, const FullSendImage & image, bool withRaw);
-    HRESULT                    HashUnlisted    ();
-    bool                       HasImage        (const FullSendRow & row);
-    std::string                FindFreeName    (const std::string & title, const std::string & extension);
-    static std::string         FormatUnreadableBlocks (const std::vector<std::pair<int, int>> & unreadable);
+    HRESULT             ReadManifest           (const std::string & path);
+    HRESULT             BuildImageFile         (const FullSendImage & image, bool withRaw, const std::string & extension, std::vector<Byte> & outBytes);
+    HRESULT             WriteBeside            (const std::string & file, const FullSendImage & image, bool withRaw);
+    HRESULT             HashUnlisted           ();
+    bool                HasImage               (const FullSendRow & row);
+    std::string         FindFreeName           (const std::string & title, const std::string & extension);
+    static std::string  FormatUnreadableBlocks (const std::vector<std::pair<int, int>> & unreadable);
 
     IDiskFileIo                                     & m_fileIo;
     std::string                                       m_path;
