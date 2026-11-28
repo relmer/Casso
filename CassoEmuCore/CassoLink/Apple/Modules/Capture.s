@@ -58,7 +58,8 @@
 ; outside the sync runs, and its runs take about a tenth of the bits. A read
 ; at 8 cycles marks about one byte in four at random, so a revolution's marks
 ; differ from the one before every few bytes, where its values don't; the
-; marks apart from the values let the copies run on.
+; marks apart from the values let the copies run on. Its runs are several
+; times RUNBUF, so its marks are sent as bits with no runs built first.
 ; ---------------------------------------------------------------------------
 
 ; CMDCAPTURE and CMDCAPDATA are assigned ahead of this source by
@@ -66,7 +67,7 @@
 CAPBUF     = $5900
 CAPEND     = $9000
 CAPPAGES   = (CAPEND - CAPBUF) / 256
-CAPCODE    = $5470              ; the loop, a copy for each page, up to CAPBUF
+CAPCODE    = $5478              ; the loop, a copy for each page, up to CAPBUF
 RUNBUF     = CAPCODE            ; the marks as runs, over the loop once the read ends
 RUNEND     = CAPBUF
 
@@ -83,7 +84,7 @@ CFMAX      = 20000              ; the bytes cpfind reads before giving up, about
 CAPPAGE1   = CAPBUF / 256 + 1   ; the page after CAPBUF's first
 
         .org $5000
-        .byte 'C', 'M', 1, 13   ; capture, version 13
+        .byte 'C', 'M', 1, 14   ; capture, version 14
         .word PROGVER
         .word modend - $5000
         .word 0                 ; the CRC, which the PC fills in
@@ -118,6 +119,7 @@ cmlen    = $61                  ; the marker's length
 cfcnt    = $62                  ; and $63: the bytes cpfind may still read
 cspun    = $64                  ; the drive whose motor ran before the request
 crecal   = $65                  ; $80 when the arm is taken to track 0 first
+cdelay   = $66                  ; the second read's delay: 0 for 8 cycles
 cphase   = $5D                  ; cpphases: on or off
 
 capture: lda #p_OPCAPT
@@ -133,6 +135,7 @@ capture: lda #p_OPCAPT
         sta crecal
         lda p_PKTBUF+4
         and #$7F
+        sta cdelay
         jsr cpdelay
         lda p_PKTBUF+3
         sta cpos
@@ -595,9 +598,13 @@ npend:  lda esrc+1
 
 ; emarks: CAPBUF's marks, as runs (emruns) when they fit in RUNBUF, after a
 ; byte of 0, or else eight to a byte (embits), after a byte of 1. The runs
-; that fit are shorter than the bits.
-emarks: jsr emruns
-        lda #0
+; that fit are shorter than the bits. For a read at 8 cycles the runs
+; aren't built: they never fit, and building them takes a quarter second.
+emarks: sec
+        lda cdelay
+        beq emkind
+        jsr emruns
+emkind: lda #0
         rol a                   ; 1 when the runs don't fit
         pha
         jsr emitb

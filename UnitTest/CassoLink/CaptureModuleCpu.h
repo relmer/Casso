@@ -40,6 +40,8 @@ public:
     static constexpr Word      kCapEnd     = 0x9000;
     static constexpr size_t    kReadBytes  = kCapEnd - kCapBuf;
     static constexpr uint64_t  kMaxCycles  = 40'000'000;
+    static constexpr Byte      kDelay8     = 0;
+    static constexpr Byte      kDelay10    = 2;
 
     std::vector<Byte>                       sent;
     std::vector<uint64_t>                   sentAt;
@@ -148,10 +150,13 @@ public:
     }
 
     //  `read`, as the read loop stores it, in CAPBUF, and the module's
-    //  encoder run over it.
-    void  Encode (const std::vector<Byte> & read)
+    //  encoder run over it, for a read with the second read's delay `delay`:
+    //  0 for 8 cycles, 2 for 10.
+    void  Encode (const std::vector<Byte> & read, Byte delay = kDelay10)
     {
         Assert::AreEqual (kReadBytes, read.size());
+
+        Poke (GetModuleSymbol ("cdelay"), delay);
 
         for (size_t at = 0; at < read.size(); at++)
         {

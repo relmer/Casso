@@ -37,7 +37,7 @@ public:
     static constexpr Byte    kLowBits    = 0x7F;
     static constexpr Byte    kPacketMark = 0xC1;
     static constexpr size_t  kPayload    = 1 + kPage + 2;
-    static constexpr size_t  kRunRoom    = 0x5900 - 0x5470;
+    static constexpr size_t  kRunRoom    = 0x5900 - 0x5478;
 
     //  findrev: the first length at which the read's first kSampleLen bytes,
     //  and those from kSample, repeat with the marks ignored; 0 for none.
@@ -161,8 +161,8 @@ public:
 
     //  The marks as emarks sends them: a byte of CaptureMarks::kRuns and the
     //  runs when they fit in RUNBUF, else a byte of CaptureMarks::kBits and
-    //  the bits.
-    static void  AppendMarks (const std::vector<Byte> & read, std::vector<Byte> & ioOut)
+    //  the bits. A read at 8 cycles, delay 0, is sent as bits.
+    static void  AppendMarks (const std::vector<Byte> & read, Byte delay, std::vector<Byte> & ioOut)
     {
         std::vector<Byte>  runs;
 
@@ -170,7 +170,7 @@ public:
 
         CaptureMarks::EncodeRuns (read, runs);
 
-        if (runs.size() <= kRunRoom)
+        if (delay != 0 && runs.size() <= kRunRoom)
         {
             ioOut.push_back (CaptureMarks::kRuns);
             ioOut.insert (ioOut.end(), runs.begin(), runs.end());
