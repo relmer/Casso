@@ -42,6 +42,7 @@ static constexpr float     s_kStackEm          = 0.6f;
 static constexpr uint32_t  s_kChangedBitAlpha = 0xA0000000u;
 static constexpr double s_kFineRatio        = 1.25;
 static constexpr double s_kMinStepRatio     = 1.2;
+static constexpr double s_kMaxStepRatio     = 1.5;     // the widest step between two zoom stops
 static constexpr double s_kTypicalCells     = 51200.0;
 static constexpr uint32_t s_kZeroBitAlpha   = 0x70000000u;
 static constexpr float  s_kTickShare        = 0.3f;
@@ -868,11 +869,56 @@ const PlatterView::RingTurns & PlatterView::GetRingTurns (int slot, const TrackA
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  PlatterView::ZoomToFieldAt
+//
+//  Selects the field under the point and flies to it, as a double-click in
+//  the strip selects a field. The flight starts after the selection is
+//  reported, since a selection made on the platter stops the flight there.
+//  Off the disk, or on sync between fields, the platter returns to fit.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PlatterView::ZoomToFieldAt (POINT pointPx)
+{
+    PlatterHit             hit   = HitTest (pointPx);
+    const TrackAnalysis *  track = nullptr;
+    int                    field = -1;
+
+
+
+    if (hit.isOnDisk)
+    {
+        m_context.model->SelectQuarterTrack (hit.quarterTrack);
+        track = m_context.model->GetTrack();
+    }
+
+    if (track != nullptr)
+    {
+        field = PlatterGeometry::GetFieldAt (*track, PlatterGeometry::GetCellAtTurn (*track, hit.turn));
+    }
+
+    if (field < 0)
+    {
+        m_context.model->Fit();
+        return;
+    }
+
+    m_context.model->SelectNibbles (hit.quarterTrack, track->fields[static_cast<size_t> (field)].firstNibble, track->fields[static_cast<size_t> (field)].nibbleCount);
+    NotifySelection();
+    m_context.model->StartFlight (InspectorMarquee::GetClockMs());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  PlatterView::OnMouse
 //
 //  A press becomes a pan once it moves past the drag threshold, and a click
 //  otherwise; the click selects what is under it, and a second click within
-//  the double-click time returns to fit.
+//  the double-click time zooms to the field under it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -943,7 +989,7 @@ bool PlatterView::OnMouse (const DxuiMouseEvent & ev)
             {
                 if (now - m_lastClickMs <= static_cast<int64_t> (GetDoubleClickTime()))
                 {
-                    m_context.model->Fit();
+                    ZoomToFieldAt (p);
                     m_lastClickMs = 0;
                 }
                 else
@@ -1289,7 +1335,8 @@ void PlatterView::StepZoomAt (int steps, POINT anchorPx)
 //  The platter's zooms, from the selected track's ring: by quarters up to
 //  where its nibbles are a DIP wide, then doubling twice, then where their
 //  values fit, where cell ticks fit, where each cell's 1 or 0 fits, a step
-//  past it, and doubling twice more.
+//  past it, and doubling twice more. A wider gap between two of these is
+//  split into even steps of at most s_kMaxStepRatio.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1316,7 +1363,7 @@ vector<double> PlatterView::GetZoomStops() const
         detail = std::min (detail, InspectorViewModel::kMaxZoom);
     }
 
-    return ZoomStops::Build (1.0, s_kFineRatio, details, s_kMinStepRatio);
+    return ZoomStops::Build (1.0, s_kFineRatio, details, s_kMinStepRatio, s_kMaxStepRatio);
 }
 
 

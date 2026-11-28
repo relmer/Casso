@@ -24,7 +24,7 @@ class InspectorTip;
 //  around the ring under the pointer and, more strongly, the selected ring
 //  (FR-022, FR-023, FR-028). The wheel zooms about the pointer, a drag pans,
 //  a click selects the quarter track and the sector whose field is under
-//  the pointer, and a double-click returns to fit (FR-025).
+//  the pointer, and a double-click zooms to the field under the pointer.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -68,6 +68,7 @@ private:
     };
 
     void           Draw           (const DxuiCustomDrawArgs & args);
+    void           ZoomToFieldAt  (POINT pointPx);
     void           PaintNibbles   (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, const PlatterPlacement & view);
     void           PaintRing      (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, const PlatterPlacement & view, int quarterTrack,
                                    const TrackAnalysis & track, const RingTurns & turns, double start, double end);

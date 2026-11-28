@@ -159,15 +159,15 @@ void InspectorCommandSet::Build()
     c.zoomIn                    = make (L"Zoom &in", L"+", [this] () { m_session.GetActivePlatter()->StepZoom (1); });
     c.zoomIn->isEnabled         = hasDisk;
     c.zoomOut                   = make (L"Zoom &out", L"-", [this] () { m_session.GetActivePlatter()->StepZoom (-1); });
-    c.zoomOut->isEnabled        = [this] () { return m_session.context.hasDisk && !m_session.model.IsAtFit(); };
-    c.fit                       = make (L"&Fit", L"0", [this] () { m_session.model.Fit(); });
-    c.fit->isEnabled            = [this] () { return m_session.context.hasDisk && !m_session.model.IsAtFit(); };
-    c.flat                      = make (L"F&lat", L"", [this] () { m_session.model.SetTilt (0.0); m_session.model.RefitSelection(); });
+    c.zoomOut->isEnabled        = [this] () { return m_session.context.hasDisk && !m_session.GetActiveModel().IsAtFit(); };
+    c.fit                       = make (L"&Fit", L"0", [this] () { m_session.GetActiveModel().Fit(); });
+    c.fit->isEnabled            = [this] () { return m_session.context.hasDisk && !m_session.GetActiveModel().IsAtFit(); };
+    c.flat                      = make (L"F&lat", L"", [this] () { m_session.GetActiveModel().SetTilt (0.0); m_session.GetActiveModel().RefitSelection(); });
     c.flat->isEnabled           = hasDisk;
-    c.flat->isChecked           = [this] () { return !m_session.model.IsTilted(); };
-    c.tilted                    = make (L"Tilte&d", L"", [this] () { m_session.model.SetTilt (m_parts.GetCorners().GetLastTilt()); m_session.model.RefitSelection(); });
+    c.flat->isChecked           = [this] () { return !m_session.GetActiveModel().IsTilted(); };
+    c.tilted                    = make (L"Tilte&d", L"", [this] () { m_session.GetActiveModel().SetTilt (m_parts.GetCorners().GetLastTilt()); m_session.GetActiveModel().RefitSelection(); });
     c.tilted->isEnabled         = hasDisk;
-    c.tilted->isChecked         = [this] () { return m_session.model.IsTilted(); };
+    c.tilted->isChecked         = [this] () { return m_session.GetActiveModel().IsTilted(); };
     c.legend                    = make (L"Le&gend", L"", [this] () { m_parts.GetCorners().ShowLegend (true); });
     c.legend->isEnabled         = hasDisk;
 
@@ -378,10 +378,10 @@ bool InspectorCommandSet::RunKey (const DxuiKeyEvent & ev)
         {
             switch (ev.vk)
             {
-                case VK_LEFT:  m_session.model.PanBy ({  kPanStep, 0.0 }); break;
-                case VK_RIGHT: m_session.model.PanBy ({ -kPanStep, 0.0 }); break;
-                case VK_UP:    m_session.model.PanBy ({ 0.0,  kPanStep }); break;
-                case VK_DOWN:  m_session.model.PanBy ({ 0.0, -kPanStep }); break;
+                case VK_LEFT:  m_session.GetActiveModel().PanBy ({  kPanStep, 0.0 }); break;
+                case VK_RIGHT: m_session.GetActiveModel().PanBy ({ -kPanStep, 0.0 }); break;
+                case VK_UP:    m_session.GetActiveModel().PanBy ({ 0.0,  kPanStep }); break;
+                case VK_DOWN:  m_session.GetActiveModel().PanBy ({ 0.0, -kPanStep }); break;
                 case 'A':      m_parts.GetSelection().SelectAll();                          break;
                 case 'C':      if (ev.shift) { m_parts.GetSelection().CopySector(); } else { m_parts.GetSelection().Copy(); } break;
                 case 'F':      m_parts.GetFind().OpenFindBar();            break;
@@ -416,7 +416,7 @@ bool InspectorCommandSet::RunKey (const DxuiKeyEvent & ev)
             {
                 case VK_OEM_PLUS:  case VK_ADD:      m_session.GetActivePlatter()->StepZoom (1);  break;
                 case VK_OEM_MINUS: case VK_SUBTRACT: m_session.GetActivePlatter()->StepZoom (-1); break;
-                case '0':          case VK_NUMPAD0:  m_session.model.Fit();                                    break;
+                case '0':          case VK_NUMPAD0:  m_session.GetActiveModel().Fit();                         break;
                 case VK_UP:    m_session.model.SelectQuarterTrack (StepRecording (qt, -1));           m_host.OnSelection(); break;
                 case VK_DOWN:  m_session.model.SelectQuarterTrack (StepRecording (qt, 1));            m_host.OnSelection(); break;
                 case VK_PRIOR: m_session.model.SelectQuarterTrack ((qt - 1) / kPerTrack * kPerTrack); m_host.OnSelection(); break;

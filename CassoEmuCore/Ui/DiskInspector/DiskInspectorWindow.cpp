@@ -68,7 +68,7 @@ static constexpr LPCWSTR  s_kpszClassName   = L"CassoDiskInspector";
 //  A command added to the system menu: below SC_SIZE, low four bits clear.
 static constexpr UINT     s_kDefaultSizeCommand = 0x0010;
 
-static constexpr LPCWSTR  s_kpszHint        = L"Scroll to zoom, drag to pan, double-click to fit";
+static constexpr LPCWSTR  s_kpszHint        = L"Scroll to zoom, drag to pan, double-click to zoom to a field";
 static constexpr LPCWSTR  s_kpszStripHint   = L"Scroll to zoom, drag to select, Shift+drag to pan, double-click to select a field";
 static constexpr LPCWSTR  s_kpszNoDisk      = L"No disk";
 static constexpr LPCWSTR  s_kpszAnalyzing   = L"Analyzing";
