@@ -201,8 +201,18 @@ public:
     //  fails with FullSendDrive::kNoDisk is an empty drive.
     virtual HRESULT  HasBlockDisk (int drive, bool & outHasDisk) { UNREFERENCED_PARAMETER (drive); outHasDisk = true; return S_OK; }
 
-    //  A 3.5-inch drive's disk ejected, by a SmartPort CONTROL eject.
+    //  A 3.5-inch drive's disk ejected, by a SmartPort CONTROL eject. The
+    //  drive's error is ignored; the HRESULT is the link's.
     virtual HRESULT  EjectDisk (int drive) { UNREFERENCED_PARAMETER (drive); return S_OK; }
+
+    //  As WaitForKey, which also ends when one of the 3.5-inch drives has a
+    //  disk: outDrive is its number, or 0 for a key.
+    virtual HRESULT  WaitForDiskOrKey (const std::vector<int> & drives, const std::vector<std::string> & lines, FullSendKey & outKey, int & outDrive)
+    {
+        UNREFERENCED_PARAMETER (drives);
+        outDrive = 0;
+        return WaitForKey (lines, outKey);
+    }
 
     //  A line for the activity log.
     virtual void     Report     (const std::string & text) = 0;

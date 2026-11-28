@@ -60,6 +60,9 @@ public:
     //  A device as the Apple's label has it: S5,U1, and its volume.
     static std::string  DescribeDevice (const CassoLinkBlockDevice & device);
 
+    //  The block module loaded, as a disk operation overwrites it.
+    HRESULT  EnsureModule ();
+
 private:
     //  A device's blocks over the link, as the session's thread reads them.
     class LinkStore : public IBlockStore
@@ -96,7 +99,6 @@ private:
 
     using ChangeFn = std::function<HRESULT (const IVolume & volume, BlockBuffer & buffer)>;
 
-    HRESULT  EnsureModule   ();
     HRESULT  FindUnit       (int drive, Unit *& outUnit);
     HRESULT  OpenVolume     (Unit & unit, bool isFresh, VolumeKind & outKind);
     HRESULT  RunChange      (Unit & unit, const ChangeFn & change);

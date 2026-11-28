@@ -44,6 +44,8 @@ public:
     HRESULT                     ShowScreen       (const FullSendScreen & screen) override;
     HRESULT                     WaitForKey       (const std::vector<std::string> & lines, FullSendKey & outKey) override;
     HRESULT                     WaitForAnyKey    (const std::vector<std::string> & lines, Byte & outCode) override;
+    HRESULT                     WaitForDiskOrKey (const std::vector<int> & drives, const std::vector<std::string> & lines, FullSendKey & outKey, int & outDrive) override;
+    HRESULT                     EjectDisk        (int drive) override;
     bool                        IsVerifying      () override { return m_verifying; }
     void                        ToggleVerify     () override { m_verifying = !m_verifying; }
     bool                        IsBootstrapped   () override;
@@ -76,6 +78,7 @@ private:
     void                         NoteCapture (int drive, const CassoLinkCapture::Progress & where);
     const CassoLinkBlockDevice * FindDevice  (int drive) const;
     static bool                  IsDisk35    (const CassoLinkBlockDevice & device);
+    static FullSendKey           ToKey       (Byte code);
 
     HRESULT  ReadTrackOnce (int drive, int track, std::vector<Byte> & ioImage, std::vector<std::pair<int, int>> & outUnreadable);
 

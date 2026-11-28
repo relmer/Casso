@@ -1200,7 +1200,11 @@ Error:
 
 HRESULT CassoLinkHost::WaitForKey (const std::vector<std::string> & lines, Byte & outKey)
 {
-    return Resend ([&] () { return WaitForKeyOnce (lines, CassoLinkCodec::kWaitKeys, outKey); });
+    Byte  unit = 0;
+
+
+
+    return Resend ([&] () { return WaitForKeyOnce (CassoLinkCodec::kWaitForKey, { CassoLinkCodec::kWaitKeys }, lines, outKey, unit); });
 }
 
 
@@ -1215,7 +1219,11 @@ HRESULT CassoLinkHost::WaitForKey (const std::vector<std::string> & lines, Byte 
 
 HRESULT CassoLinkHost::WaitForAnyKey (const std::vector<std::string> & lines, Byte & outKey)
 {
-    return Resend ([&] () { return WaitForKeyOnce (lines, CassoLinkCodec::kWaitTyped, outKey); });
+    Byte  unit = 0;
+
+
+
+    return Resend ([&] () { return WaitForKeyOnce (CassoLinkCodec::kWaitForKey, { CassoLinkCodec::kWaitTyped }, lines, outKey, unit); });
 }
 
 
@@ -1229,20 +1237,21 @@ HRESULT CassoLinkHost::WaitForAnyKey (const std::vector<std::string> & lines, By
 //  The program sends Key with no code once a second while no key is pressed,
 //  so an Apple that was reset or unplugged times out as in any operation. Each
 //  line of the prompt ends in a zero. A key pressed on the PC ends the wait
-//  at one of those, with a Cancel that ends the Apple's.
+//  at one of those, with a Cancel that ends the Apple's. The block module's
+//  Wait for a disk or a key replies with a unit's place, below kKeySpace.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT CassoLinkHost::WaitForKeyOnce (const std::vector<std::string> & lines, Byte mode, Byte & outKey)
+HRESULT CassoLinkHost::WaitForKeyOnce (Byte command, std::vector<Byte> prompt, const std::vector<std::string> & lines, Byte & outKey, Byte & outUnit)
 {
-    HRESULT            hr     = S_OK;
-    CassoLinkPacket    packet;
-    bool               isKey  = false;
-    std::vector<Byte>  prompt = { mode };
+    HRESULT          hr    = S_OK;
+    CassoLinkPacket  packet;
+    bool             isKey = false;
 
 
 
-    outKey = CassoLinkCodec::kKeyNone;
+    outKey  = CassoLinkCodec::kKeyNone;
+    outUnit = 0;
 
     for (const std::string & line : lines)
     {
@@ -1261,12 +1270,12 @@ HRESULT CassoLinkHost::WaitForKeyOnce (const std::vector<std::string> & lines, B
     hr = AwaitReady();
     CHR (hr);
 
-    hr = SendPacket (CassoLinkCodec::kWaitForKey, prompt);
+    hr = SendPacket (command, prompt);
     CHR (hr);
 
     m_awaitingKey = true;
 
-    while (outKey == CassoLinkCodec::kKeyNone)
+    while (outKey == CassoLinkCodec::kKeyNone && outUnit == 0)
     {
         hr = ReadReply (packet);
         CHR (hr);
@@ -1276,7 +1285,12 @@ HRESULT CassoLinkHost::WaitForKeyOnce (const std::vector<std::string> & lines, B
 
         outKey = packet.payload[0];
 
-        if (outKey == CassoLinkCodec::kKeyNone)
+        if (command == CassoLinkCodec::kWaitForDisk && outKey != CassoLinkCodec::kKeyNone && outKey < CassoLinkCodec::kKeySpace)
+        {
+            outUnit = outKey;
+            outKey  = CassoLinkCodec::kKeyNone;
+        }
+        else if (outKey == CassoLinkCodec::kKeyNone)
         {
             outKey = m_hostKey.exchange (CassoLinkCodec::kKeyNone);
 

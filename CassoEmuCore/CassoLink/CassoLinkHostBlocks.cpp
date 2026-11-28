@@ -214,6 +214,74 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CassoLinkHost::EjectDisk
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoLinkHost::EjectDisk (const CassoLinkBlockDevice & device, CassoLinkStatus & outStatus)
+{
+    HRESULT            hr     = S_OK;
+    CassoLinkPacket    packet;
+    std::vector<Byte>  request;
+
+
+
+    outStatus = {};
+
+    hr = AwaitReady();
+    CHR (hr);
+
+    MakeBlockRequest (device, 0, 0, false, request);
+
+    hr = SendPacket (CassoLinkCodec::kEjectDisk, request);
+    CHR (hr);
+
+    hr = ReadReply (packet);
+    CHR (hr);
+
+    CBREx (packet.command == CassoLinkCodec::kStatus, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    hr = ReadStatus (packet, outStatus);
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkHost::WaitForDiskOrKey
+//
+//  Wait for key's prompt, after the count of units and each one's slot and
+//  unit.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoLinkHost::WaitForDiskOrKey (const std::vector<CassoLinkBlockDevice> & units, const std::vector<std::string> & lines, Byte & outKey, Byte & outUnit)
+{
+    std::vector<Byte>  prompt = { (Byte) units.size() };
+
+
+
+    for (const CassoLinkBlockDevice & unit : units)
+    {
+        prompt.push_back (unit.slot);
+        prompt.push_back (unit.unit);
+    }
+
+    return Resend ([&] () { return WaitForKeyOnce (CassoLinkCodec::kWaitForDisk, prompt, lines, outKey, outUnit); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CassoLinkHost::WriteBlocks
 //
 //  The Apple requests each block with an Acknowledge of its index, and

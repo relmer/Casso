@@ -36,6 +36,18 @@
 ; ERRLINK after that. The block is written, and with verify read back and
 ; compared. Then Status.
 ;
+; Eject (CMDBLKEJECT): as Read blocks, with a count of 0. A SmartPort
+; CONTROL call, code 4, ejects the unit's disk. Then Status, its error the
+; firmware's, or ERRDRIVE for a unit that isn't a SmartPort's.
+;
+; Wait for a disk or a key (CMDBLKWAIT): a count of units, each unit's slot
+; and unit, then lines drawn as Wait for key draws them. The keyboard is read
+; as Wait for key reads it, with 1 to 8 for the drives, and every half
+; second each unit's STATUS is read. The reply is Key: the key pressed, or
+; for the first unit whose status has a disk in the drive, its place in the
+; list from 1. A unit whose STATUS fails has no disk. Key 0 is sent every
+; half second with neither, so a reset or unplugged Apple times out on the PC.
+;
 ; A firmware call saves the zero page and restores it after, as a card's
 ; firmware may use any of it; $42 to $47 have a ProDOS driver's request.
 ; The Disk II's motor is turned off first. It runs on after a floppy
@@ -62,13 +74,17 @@ TRIES      = 8
         .word PROGVER
         .word modend - $5000
         .word 0                 ; the CRC, which the PC fills in
-        .byte 3
+        .byte 5
         .byte CMDBLKLIST
         .word blist
         .byte CMDBLKREAD
         .word bread
         .byte CMDBLKWRITE
         .word bwrite
+        .byte CMDBLKEJECT
+        .word beject
+        .byte CMDBLKWAIT
+        .word bwait
 
 ; Zero page the program doesn't use, past the ProDOS driver's request.
 bslot    = $50                  ; the slot
@@ -100,6 +116,8 @@ bgot     = $72                  ; the blocks of the run read
 brn      = $73                  ; the blocks the run asks for, then the ones sent
 bfirst   = $74                  ; and $75, $76: the run's first block
 berr     = $77                  ; the error that ended the run, or 0
+bwn      = $78                  ; Wait for a disk or a key: its units
+bwi      = $79                  ; and the unit being read
 RESC     = $DB                  ; the escape byte in Block runs
 
 ; ---------------------------------------------------------------------------
@@ -1193,6 +1211,137 @@ gbchi:  lda BLKBUF+256,y
         clc
         rts
 gbfail: sec
+        rts
+
+; ---------------------------------------------------------------------------
+; Eject, and Wait for a disk or a key
+; ---------------------------------------------------------------------------
+
+beject: lda #p_OPREAD
+        jsr bargs
+        bcs bedone
+        lda bsp
+        bne bego
+        lda #p_ERRDRIVE
+        bne befail              ; always
+bego:   lda #3
+        sta splist
+        lda bunit
+        sta splist+1
+        lda #<ejlist
+        sta splist+2
+        lda #>ejlist
+        sta splist+3
+        lda #4                  ; the control code: eject
+        sta splist+4
+        lda #4                  ; CONTROL
+        jsr spcall
+        bcc bedone
+befail: sta p_err
+bedone: jmp p_opdone
+
+ejlist: .byte 0, 0              ; the control list: its length, none
+
+bwait:  jsr p_motoroff
+        lda #p_OPDISK
+        sta p_op
+        jsr p_showop
+        sta $C010
+        lda p_PKTBUF
+        sta bwn
+        asl a
+        clc
+        adc #1
+        sta p_left
+        lda #p_FSPROMPT
+        sta p_sbyte
+wdline: ldx p_sbyte
+        jsr p_fsrow
+wdchar: ldx p_left
+        cpx p_lenlo
+        bcs wdround
+        inc p_left
+        lda p_PKTBUF,x
+        beq wdnext
+        jsr p_putch
+        jmp wdchar
+wdnext: inc p_sbyte
+        jmp wdline
+wdround: lda #50
+        sta btry
+wdpoll: lda $C000
+        bpl wdtick
+        sta $C010
+        jsr keymap
+        bne wdsend
+wdtick: jsr p_pollcancel
+        lda #10
+        jsr p_delayms
+        dec btry
+        bne wdpoll
+        jsr hasdisk
+        bcc wdsend
+        lda #0
+        jsr p_sendkey
+        ifdef p_BUFFERED
+        jsr p_flush
+        endif
+        jmp wdround
+wdsend: jsr p_sendkey
+        jsr p_fsclear
+        jmp p_main
+
+; keymap: the key in A as Wait for a disk or a key sends it, with Z clear,
+; or 0 with Z set for a key it passes over. Lower case is upper case.
+keymap: cmp #$A0
+        beq kmok
+        cmp #$B1
+        bcc kmno
+        cmp #$B9
+        bcc kmok
+        and #$DF
+        cmp #$D6
+        beq kmok
+        cmp #$D0
+        beq kmok
+        cmp #$D1
+        beq kmok
+kmno:   lda #0
+        rts
+kmok:   ora #0
+        rts
+
+; hasdisk: C clear with A the place from 1 of the first unit in the request
+; whose STATUS has a disk in the drive; C set when none has.
+hasdisk: lda #0
+        sta bwi
+hdloop: lda bwi
+        cmp bwn
+        beq hdnone
+        asl a
+        tax
+        lda p_PKTBUF+1,x
+        sta bslot
+        lda p_PKTBUF+2,x
+        sta bunit
+        jsr isblock
+        bcs hdnext
+        cmp #0
+        bne hdnext              ; a ProDOS driver alone, with no STATUS
+        jsr entry
+        jsr spstatus
+        bcs hdnext
+        lda STBUF
+        and #$10                ; the disk in the drive
+        bne hdhas
+hdnext: inc bwi
+        jmp hdloop
+hdhas:  lda bwi
+        clc
+        adc #1
+        clc
+        rts
+hdnone: sec
         rts
 
 ; ---------------------------------------------------------------------------

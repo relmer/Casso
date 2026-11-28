@@ -108,8 +108,15 @@ class ICassoLinkBlockIo
 public:
     virtual ~ICassoLinkBlockIo () = default;
 
-    virtual HRESULT  ReadBlocks  (const CassoLinkBlockDevice & device, uint32_t first, Byte count, bool verify, std::vector<Byte> & outData, CassoLinkStatus & outStatus) = 0;
-    virtual HRESULT  WriteBlocks (const CassoLinkBlockDevice & device, uint32_t first, std::span<const Byte> data, bool verify, CassoLinkStatus & outStatus)          = 0;
+    virtual HRESULT  ReadBlocks       (const CassoLinkBlockDevice & device, uint32_t first, Byte count, bool verify, std::vector<Byte> & outData, CassoLinkStatus & outStatus) = 0;
+    virtual HRESULT  WriteBlocks      (const CassoLinkBlockDevice & device, uint32_t first, std::span<const Byte> data, bool verify, CassoLinkStatus & outStatus)          = 0;
+
+    //  The unit's disk ejected; the Status's error is the firmware's.
+    virtual HRESULT  EjectDisk        (const CassoLinkBlockDevice & device, CassoLinkStatus & outStatus)                                                                 = 0;
+
+    //  The lines drawn until a key is pressed, in outKey, or a disk is in
+    //  one of the units, outUnit its place in units from 1, or 0 for a key.
+    virtual HRESULT  WaitForDiskOrKey (const std::vector<CassoLinkBlockDevice> & units, const std::vector<std::string> & lines, Byte & outKey, Byte & outUnit)          = 0;
 };
 
 
@@ -497,6 +504,8 @@ public:
     HRESULT  ListBlockDevices    (std::vector<CassoLinkBlockDevice> & outDevices);
     HRESULT  ReadBlocks          (const CassoLinkBlockDevice & device, uint32_t first, Byte count, bool verify, std::vector<Byte> & outData, CassoLinkStatus & outStatus) override;
     HRESULT  WriteBlocks         (const CassoLinkBlockDevice & device, uint32_t first, std::span<const Byte> data, bool verify, CassoLinkStatus & outStatus) override;
+    HRESULT  EjectDisk           (const CassoLinkBlockDevice & device, CassoLinkStatus & outStatus) override;
+    HRESULT  WaitForDiskOrKey    (const std::vector<CassoLinkBlockDevice> & units, const std::vector<std::string> & lines, Byte & outKey, Byte & outUnit) override;
     HRESULT  BuildBlockModule    (std::vector<Byte> & outModule) const;
 
     //  A block device's error as words for the user, with the block.
@@ -560,7 +569,7 @@ private:
 
     HRESULT  AwaitReady        ();
     HRESULT  ReadReply         (CassoLinkPacket & outPacket);
-    HRESULT  WaitForKeyOnce    (const std::vector<std::string> & lines, Byte mode, Byte & outKey);
+    HRESULT  WaitForKeyOnce    (Byte command, std::vector<Byte> prompt, const std::vector<std::string> & lines, Byte & outKey, Byte & outUnit);
     Byte     GetRequestDrive   (Byte drive) const { return m_quiet ? (Byte) (drive | kQuietDrive) : drive; }
     HRESULT  ReadSectorsOnce   (Byte drive, Byte track, std::span<const Byte> sectors, std::vector<Byte> & outData, std::vector<bool> & outRead, CassoLinkStatus & outStatus);
     HRESULT  ReadCrcsOnce      (Byte drive, Byte track, std::span<const Byte> sectors, std::vector<Word> & outCrcs, std::vector<bool> & outRead, CassoLinkStatus & outStatus);

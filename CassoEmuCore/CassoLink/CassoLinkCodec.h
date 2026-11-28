@@ -232,6 +232,13 @@ public:
     //  block and its CRC. The reply has ProDOS's error, then for a status the
     //  drive's blocks and for a read the block and its CRC.
     static constexpr Byte    kVirtualBlock     = 0xF5;
+
+    //  The block module's Eject, a Read blocks request with a count of 0, and
+    //  its Wait for a disk or a key: a count of units, each unit's slot and
+    //  unit, then the lines. Its reply is Key, the key pressed or the place
+    //  from 1 of the first unit with a disk in the drive.
+    static constexpr Byte    kEjectDisk        = 0xFC;
+    static constexpr Byte    kWaitForDisk      = 0xFD;
     static constexpr Byte    kVirtualStatus    = 0x00;
     static constexpr Byte    kVirtualRead      = 0x01;
     static constexpr Byte    kVirtualWrite     = 0x02;
@@ -323,6 +330,8 @@ public:
         { kBlockData,     "CMDBLKDATA"  },
         { kWriteBlocks,   "CMDBLKWRITE" },
         { kBlockRuns,     "CMDBLKRUNS"  },
+        { kEjectDisk,     "CMDBLKEJECT" },
+        { kWaitForDisk,   "CMDBLKWAIT"  },
         { kBlockPlain,    "CMDBLKPLAIN" },
         { kWriteNibbleTrack, "CMDWNIBS"  },
         { kNibbleData,    "CMDNIBDATA"  },

@@ -43,6 +43,22 @@ namespace CassoLinkBlockTransferTests
         uint64_t           blocksRead = 0;
         uint64_t           blocksSent = 0;
 
+        HRESULT  EjectDisk (const CassoLinkBlockDevice & device, CassoLinkStatus & outStatus) override
+        {
+            UNREFERENCED_PARAMETER (device);
+            outStatus = {};
+            return S_OK;
+        }
+
+        HRESULT  WaitForDiskOrKey (const std::vector<CassoLinkBlockDevice> & units, const std::vector<std::string> & lines, Byte & outKey, Byte & outUnit) override
+        {
+            UNREFERENCED_PARAMETER (units);
+            UNREFERENCED_PARAMETER (lines);
+            outKey  = CassoLinkCodec::kKeySpace;
+            outUnit = 0;
+            return S_OK;
+        }
+
         HRESULT  ReadBlocks (const CassoLinkBlockDevice & device, uint32_t first, Byte count, bool verify, std::vector<Byte> & outData, CassoLinkStatus & outStatus) override
         {
             UNREFERENCED_PARAMETER (device);
