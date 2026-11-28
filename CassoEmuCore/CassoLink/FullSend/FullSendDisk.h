@@ -63,6 +63,10 @@ public:
     //  -1 otherwise. IsBlank reads the program from that track.
     static int      FindLoneProgramTrack (const std::vector<Byte> & image);
 
+    //  Whether a block image's block 2 is a ProDOS volume directory with no
+    //  files, as a 3.5-inch disk has once it is formatted.
+    static bool     IsBlankProDosVolume (const std::vector<Byte> & image);
+
     //  Whether every byte of a track in the image is zero, as a formatter
     //  writes each data sector.
     static bool     IsTrackZero (const std::vector<Byte> & image, int track);

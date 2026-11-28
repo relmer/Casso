@@ -58,6 +58,10 @@ public:
     std::string                 GetModelName     () override;
     void                        Report           (const std::string & text) override;
 
+    //  Whether a block device is a Full Send drive: a SmartPort unit of the
+    //  3.5-inch type with a 400K or 800K disk.
+    static bool  IsDisk35 (const CassoLinkBlockDevice & device);
+
     //  The time for a manifest's row: UTC, in ISO 8601.
     static std::string  GetUtcTime ();
 
@@ -77,7 +81,6 @@ private:
     HRESULT                      CheckStop   ();
     void                         NoteCapture (int drive, const CassoLinkCapture::Progress & where);
     const CassoLinkBlockDevice * FindDevice  (int drive) const;
-    static bool                  IsDisk35    (const CassoLinkBlockDevice & device);
     static FullSendKey           ToKey       (Byte code);
 
     HRESULT  ReadTrackOnce (int drive, int track, std::vector<Byte> & ioImage, std::vector<std::pair<int, int>> & outUnreadable);

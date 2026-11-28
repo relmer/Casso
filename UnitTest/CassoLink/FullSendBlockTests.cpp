@@ -5,6 +5,7 @@
 #include "CassoLink/FullSend/FullSendManifest.h"
 #include "CassoLink/FullSend/FullSendSession.h"
 #include "CassoLink/Session/CassoLinkDiskTransfer.h"
+#include "CassoLink/Session/CassoLinkFullSend.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
 #include "FullSendTestDisks.h"
 #include "FullSendRig.h"
@@ -32,14 +33,20 @@ public:
 
     static constexpr uint32_t  kBlocks800K = 1600;
 
-    //  An empty 800K ProDOS volume, with a byte past its directory so no two
-    //  disks of one seed match.
-    static Image  Disk800K (const char * volume, Byte seed = 1)
+    //  The volume header's file count in an image: block 2, past its links,
+    //  at $21.
+    static constexpr size_t  kFileCountAt = 2 * FullSendDrive::kBlockBytes + 4 + 0x21;
+
+    //  An 800K ProDOS volume with a file counted in its directory, or with
+    //  none for a blank, and a seed in block 5 so no two disks of one seed
+    //  match.
+    static Image  Disk800K (const char * volume, Byte seed = 1, bool blank = false)
     {
         Image  disk ((size_t) kBlocks800K * FullSendDrive::kBlockBytes, 0);
 
         AssertSucceeded (ProDosSkeleton::Write (disk, volume));
-        disk[(size_t) 200 * FullSendDrive::kBlockBytes] = seed;
+        disk[(size_t) 5 * FullSendDrive::kBlockBytes + 500] = seed;
+        disk[kFileCountAt]                                  = blank ? 0 : 1;
 
         return disk;
     }
@@ -103,21 +110,138 @@ public:
 
 
 
-    TEST_METHOD (DriveWhoseReadsFailWithNoDisk_IsWaitedOnUntilADiskIsInserted)
+    //  The pause lists the empty drive, and the disk put in it ends the
+    //  pause with no key and is sent.
+    TEST_METHOD (DriveWhoseReadsFailWithNoDisk_IsSentWhenADiskIsInserted_WithNoKey)
     {
         Rig  rig;
 
         UseBlockDrivesOnly (rig);
         rig.link.blockDrives      = { Drive35 (3, 1) };
         rig.link.statusSensesDisk = false;
-        rig.link.keys             = { FullSendKey::Space, FullSendKey::Quit };
+        rig.link.keys             = { FullSendKey::Quit };
         rig.link.beforeKey[1]     = [] (ScriptedLink & link) { link.blockDisks[3] = Disk800K ("LATER"); };
 
         auto  session = rig.Run (IFullSendLink::kQuit);
 
         Assert::IsTrue (rig.io.files.contains ("C:\\Box\\0001 LATER.po"));
         Assert::AreEqual ((size_t) 2, rig.link.pauseLines.size());
+        Assert::IsTrue (rig.link.waitDrives[0] == std::vector<int> ({ 3 }));
         Assert::AreEqual ((size_t) 1, session->GetManifest().GetRows().size());
+    }
+
+
+
+    //  The same disk in both drives: drive 3's is sent and ejected, and drive
+    //  4's is a repeat, ejected too. Put in drive 4 again, it ends the pause,
+    //  is listed and left in, and 4 sends it.
+    TEST_METHOD (Duplicate_IsEjectedOnce_AndSentWhenInsertedAgainAndItsNumberPressed)
+    {
+        Rig    rig;
+        Image  disk = Disk800K ("TWIN");
+
+        UseBlockDrivesOnly (rig);
+        rig.link.blockDisks[3] = disk;
+        rig.link.blockDisks[4] = disk;
+        rig.link.keys          = { FullSendKey::Drive4, FullSendKey::Quit };
+        rig.link.beforeKey[1]  = [disk] (ScriptedLink & link) { link.blockDisks[4] = disk; };
+
+        auto  session = rig.Run (IFullSendLink::kQuit);
+
+        Assert::IsTrue (rig.link.ejects == std::vector<int> ({ 3, 4, 4 }));
+        Assert::AreEqual ((size_t) 3, rig.link.pauseLines.size());
+        Assert::IsTrue (rig.link.waitDrives[1] == std::vector<int> ({ 3 }), L"drive 4 has the repeat, so only drive 3 is waited on");
+        Assert::IsTrue (std::find (rig.link.pauseLines[1].begin(), rig.link.pauseLines[1].end(), "or press 4 to send D4 anyway.") != rig.link.pauseLines[1].end());
+        Assert::AreEqual ((size_t) 2, session->GetManifest().GetRows().size());
+    }
+
+
+
+    //  An eject that fails, with the disk still in its drive: the pause's wait finds it,
+    //  and the check after has the fingerprint ejected, so it is listed and
+    //  not ejected again.
+    TEST_METHOD (FailedEject_LeavesTheDiskListed_AndIsNotTriedAgain)
+    {
+        Rig  rig;
+
+        UseBlockDrivesOnly (rig);
+        rig.link.blockDrives   = { Drive35 (3, 1) };
+        rig.link.blockDisks[3] = Disk800K ("STUCK");
+        rig.link.failEject     = true;
+        rig.link.keys          = { FullSendKey::Quit };
+
+        auto  session = rig.Run (IFullSendLink::kQuit);
+
+        Assert::IsTrue (rig.link.ejects == std::vector<int> ({ 3 }));
+        Assert::AreEqual ((size_t) 1, session->GetManifest().GetRows().size());
+        Assert::IsTrue (std::find (rig.link.pauseLines.back().begin(), rig.link.pauseLines.back().end(), "or press 3 to send D3 anyway.") != rig.link.pauseLines.back().end());
+    }
+
+
+
+    TEST_METHOD (BlankProDosDisk_IsEjected_AndNotSent)
+    {
+        Rig  rig;
+
+        UseBlockDrivesOnly (rig);
+        rig.link.blockDrives   = { Drive35 (3, 1) };
+        rig.link.blockDisks[3] = Disk800K ("EMPTY", 1, true);
+        rig.link.keys          = { FullSendKey::Quit };
+
+        auto  session = rig.Run (IFullSendLink::kQuit);
+
+        Assert::IsTrue (rig.link.ejects == std::vector<int> ({ 3 }));
+        Assert::AreEqual ((size_t) 0, session->GetManifest().GetRows().size());
+    }
+
+
+
+    //  Block 1 is a ProDOS disk's second boot block, which isn't in the
+    //  fingerprint: two disks that differ only there are one disk.
+    TEST_METHOD (Fingerprint_IsBlocks0And2To5)
+    {
+        Rig    rig;
+        Image  first  = Disk800K ("SAME");
+        Image  second = first;
+
+        second[FullSendDrive::kBlockBytes + 7] ^= 0xFF;
+
+        UseBlockDrivesOnly (rig);
+        rig.link.blockDisks[3] = first;
+        rig.link.blockDisks[4] = second;
+        rig.link.keys          = { FullSendKey::Quit };
+
+        auto  session = rig.Run (IFullSendLink::kQuit);
+
+        Assert::AreEqual ((size_t) 1, session->GetManifest().GetRows().size(), L"drive 4's disk is a repeat");
+    }
+
+
+
+    TEST_METHOD (OnlyA35InchUnitWithA400KOr800KDisk_IsAFullSendDrive)
+    {
+        CassoLinkBlockDevice  device;
+
+        device.isSmartPort = true;
+        device.kind        = 0x01;
+        device.blocks      = 1600;
+        Assert::IsTrue (CassoLinkFullSend::IsDisk35 (device));
+
+        device.blocks = 800;
+        Assert::IsTrue (CassoLinkFullSend::IsDisk35 (device));
+
+        device.kind   = 0x02;     // a hard disk
+        device.blocks = 65535;
+        Assert::IsFalse (CassoLinkFullSend::IsDisk35 (device));
+
+        device.kind   = 0x00;     // a //c's RAM disk
+        device.blocks = 2048;
+        Assert::IsFalse (CassoLinkFullSend::IsDisk35 (device));
+
+        device.kind        = CassoLinkBlockDevice::kNoKind;     // a ProDOS driver with no SmartPort
+        device.blocks      = 1600;
+        device.isSmartPort = false;
+        Assert::IsFalse (CassoLinkFullSend::IsDisk35 (device));
     }
 
 

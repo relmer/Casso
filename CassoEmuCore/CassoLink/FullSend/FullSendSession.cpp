@@ -292,7 +292,8 @@ Error:
 //
 //  Space checks both drives, and a new disk is sent. A repeated disk isn't read:
 //  the prompt lists its drive, and that drive's number checks it again and sends
-//  it, even when it is an exact copy.
+//  it, even when it is an exact copy. A disk put in an empty 3.5-inch drive
+//  ends the pause as Space does.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -302,6 +303,7 @@ HRESULT FullSendSession::Pause()
     IFullSendLink           & link   = m_context.link;
     FullSendScreen          & screen = m_context.screen;
     FullSendKey               key    = FullSendKey::Space;
+    int                       insert = 0;
     bool                      sent   = false;
     std::vector<std::string>  lines;
     std::string               retry;
@@ -325,8 +327,10 @@ HRESULT FullSendSession::Pause()
         lines.push_back (FullSendScreen::GetQuipText (screen.quip));
         FitPauseLines (lines);
 
-        hr = link.WaitForKey (lines, key);
+        hr = link.WaitForDiskOrKey (m_check.GetEmptyDrives (GetRound()), lines, key, insert);
         CHR (hr);
+
+        key = insert != 0 ? FullSendKey::Space : key;
 
         screen.quip = 0;
         m_lastSent  = false;

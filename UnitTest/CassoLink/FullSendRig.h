@@ -89,13 +89,17 @@ namespace FullSendRig
 
         //  The 3.5-inch drives, each drive's disk, empty for none, and the
         //  blocks that fail every read. A drive whose STATUS has no
-        //  disk-in-drive bit has statusSensesDisk clear.
+        //  disk-in-drive bit has statusSensesDisk clear. With failEject, a
+        //  drive's disk is still in it after an eject. A pause's wait ends with no key
+        //  when one of the drives it lists has a disk.
         std::vector<FullSendDrive>             blockDrives;
         std::map<int, Image>                   blockDisks;
         std::set<uint32_t>                     badBlocks;
         bool                                   statusSensesDisk = true;
+        bool                                   failEject        = false;
         std::vector<int>                       ejects;      // the drive of each eject
         std::vector<int>                       blockReads;  // the drive of each block read
+        std::vector<std::vector<int>>          waitDrives;  // the empty drives each pause listed
 
         static constexpr Byte  kIoError = 0x27;
 
@@ -142,7 +146,12 @@ namespace FullSendRig
         HRESULT  EjectDisk (int drive) override
         {
             ejects.push_back (drive);
-            blockDisks[drive].clear();
+
+            if (!failEject)
+            {
+                blockDisks[drive].clear();
+            }
+
             return S_OK;
         }
 
@@ -267,6 +276,15 @@ namespace FullSendRig
 
         HRESULT  WaitForKey (const std::vector<std::string> & lines, FullSendKey & outKey) override
         {
+            int  drive = 0;
+
+            return WaitForDiskOrKey ({}, lines, outKey, drive);
+        }
+
+        HRESULT  WaitForDiskOrKey (const std::vector<int> & drives, const std::vector<std::string> & lines, FullSendKey & outKey, int & outDrive) override
+        {
+            outDrive = 0;
+
             //  The first wait is the one that begins the session.
             if (!begun)
             {
@@ -277,11 +295,22 @@ namespace FullSendRig
             }
 
             pauseLines.push_back (lines);
+            waitDrives.push_back (drives);
             waits++;
 
             if (beforeKey.contains (waits))
             {
                 beforeKey[waits] (*this);
+            }
+
+            for (int drive : drives)
+            {
+                if (!blockDisks[drive].empty())
+                {
+                    outDrive = drive;
+                    outKey   = FullSendKey::Space;
+                    return S_OK;
+                }
             }
 
             if (keys.empty())

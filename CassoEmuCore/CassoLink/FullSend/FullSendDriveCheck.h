@@ -68,6 +68,14 @@ public:
     bool     IsBlank     (int drive) const                            { return GetRecord (drive).blank; }
     bool     HasRepeat   () const                                     { return std::any_of (m_drives.begin(), m_drives.end(), [] (const DriveRecord & record) { return record.repeat; }); }
 
+    //  A 3.5-inch drive's disk ejected, once its image is saved or it is a
+    //  repeat or blank. The drive is then empty until a check finds a disk.
+    HRESULT  Eject       (int drive, const std::string & fingerprint);
+
+    //  The 3.5-inch drives of drives that are empty, whose next disk ends
+    //  the pause.
+    std::vector<int>  GetEmptyDrives (const std::vector<int> & drives) const;
+
 private:
     //  What the last check of a drive found.
     struct DriveRecord
@@ -79,6 +87,8 @@ private:
         std::string        blankDisk;           // the blank it last added to the blanks
         std::vector<Byte>  rawRevolution;       // track 0's revolution of the last disk with no sectors there
         std::string        rawPrint;            // and the fingerprint it was given
+        bool               empty   = false;     // a 3.5-inch drive whose read had no disk, or whose disk was ejected
+        std::string        ejected;             // the fingerprint of the disk last ejected from it
     };
 
     static constexpr int  kFingerprintReads = 3;
@@ -90,6 +100,7 @@ private:
     void                 CountRepeat     (int drive, const FullSendCheckedDisk & disk, bool swapped);
     void                 ReportRepeat    (int drive, const FullSendCheckedDisk & disk);
     HRESULT              CheckBlank      (int drive, FullSendCheckedDisk & ioDisk);
+    void                 MarkBlank       (int drive, FullSendCheckedDisk & ioDisk, const std::string & system);
     HRESULT              ProbeBlank      (int drive, FullSendCheckedDisk & ioDisk, bool & outBlank);
     HRESULT              CheckRawOnly    (int drive, FullSendCheckedDisk & ioDisk, bool & outKnown);
     HRESULT              ProbeDirectory  (int drive, FullSendCheckedDisk & ioDisk);

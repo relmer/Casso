@@ -350,7 +350,8 @@ Error:
 //  FullSendDiskSend::EjectSent
 //
 //  A 3.5-inch disk is ejected once it is sent, as an Apple 3.5 Drive has no
-//  button, so the next disk can go in.
+//  button, so the next disk can go in. Put in again, it is listed as a
+//  repeat and left in its drive.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -362,7 +363,7 @@ HRESULT FullSendDiskSend::EjectSent (const Sending & disk)
 
     BAIL_OUT_IF (!disk.image.isBlocks, S_OK);
 
-    hr = m_context.link.EjectDisk (disk.drive);
+    hr = m_check.Eject (disk.drive, disk.checked->fingerprint);
     CHR (hr);
 
 Error:
