@@ -789,3 +789,99 @@ files, since ROMs aren't part of the config.
 | VI. Thin Executable | PASS | `--launch` is parsed in `CassoCore` and acted on in `CassoEmuCore`. |
 
 Post-design re-check: PASS.
+
+## Phase 36: Full Send from 3.5-inch drives (Session 2026-11-28, tasks.md Phase 72)
+
+FR-319 to FR-328, SC-081 to SC-083, R70 to R76. The owner approved the
+design on 2026-11-28.
+
+**What exists.** `CassoLinkFullSend` sends drives 1 and 2, a 16-sector
+track at a time through `IFullSendLink::ReadTrack`. `FullSendDriveCheck`
+has a record for each of two drives, and `FullSendKey` has `Drive1` and
+`Drive2`. A 3.5-inch drive is a block device, drive
+`CassoLinkBlockDevices::kFirstDrive` or later, listed by the block module
+(`Block.s`) with its slot, unit, blocks and SmartPort type.
+`CassoLinkBlockTransfer` reads a whole device in ascending runs, and
+`Block.s` reads each block of a run through the firmware and sends it
+before it reads the next. `CachingBlockStore` reads a file operation's
+blocks in chunks of 16 in the order of the requests. `Block.s` has READ, WRITE and
+STATUS calls and no CONTROL call. `Program.s` runs a IIgs at 1 MHz from
+its start to its end.
+
+**What is added on the Apple, in `Block.s`** (block module version 3).
+
+- A read of a run fills a buffer with the run's blocks, then sends them
+  (R74). The buffer is `$6800` to `$8FFF`, 20 blocks, on every Apple. List
+  block devices' reply has the buffer's size in blocks, so the PC is the
+  one place where a run's length is chosen.
+- Eject: a SmartPort CONTROL call with code 4 to a unit (R72).
+- Wait for a disk or a key: the keyboard is read as Wait for key reads it,
+  and every half second each unit in the request gets a STATUS call. The
+  reply is the key, or the first unit with a disk (R73).
+- On a IIgs, the speed register is set to fast around a firmware call and
+  the CRC of a block, and to 1 MHz again before a byte is sent or a wait
+  is counted (R75).
+
+**What is added in the core.**
+
+- `FullSendDrives`, a pure class: the session's drives in round order,
+  Disk II drives 1 and 2 and then the 3.5-inch units, each with its kind,
+  its number on the Apple's screen and its size. `FullSendSession`,
+  `FullSendDriveCheck` and `FullSendScreen` take a drive from it in place
+  of the numbers 1 and 2; `FullSendDriveCheck`'s array becomes one record
+  per drive, and `FullSendKey::Drive1` and `Drive2` become one key with
+  the drive's index (R70).
+- `IFullSendLink` gains `ReadBlocks` for a 3.5-inch drive's fingerprint
+  and disk, `Eject`, and a `WaitForKey` that also takes the drives to
+  poll. `CassoLinkFullSend` implements them through `CassoLinkBlockDevices`
+  and `CassoLinkBlockTransfer`.
+- `FullSendDriveCheck` for a 3.5-inch drive: blocks 0 and 2 to 5 read
+  twice, their hash looked up in the manifest; `$2F` is no disk (R71). The
+  record has the fingerprint last ejected from the drive, and a disk with
+  that fingerprint is listed in the pause and not ejected (R72).
+- `Disk35Zones`, a pure function from a block of an 800K or 400K disk to
+  its track and side and the last block of that side and track (R74).
+  `CassoLinkBlockTransfer` requests runs that end there when the device is
+  a 3.5-inch drive. `CachingBlockStore::LoadChunks` reads its missing
+  chunks in ascending order.
+- The image: `.2mg` by default through the existing 2MG writer, with the
+  write-protect flag from the unit's STATUS (R76). The name is the volume name
+  through `BlockVolumeOpener`.
+- `FullSendManifest`: a size column and the unreadable blocks. A manifest
+  written before this phase is read with the columns absent.
+- The boot check (Story 43) boots an 800K image on the stock //c Plus. A
+  ProDOS volume whose startup file is a GS/OS or ProDOS 16 system file is
+  given the result that it requires a IIgs, before any boot (R76).
+
+**What is added in Casso Explorer.** The Full Send window's rows for a
+3.5-inch drive, with the disk's size, and `.2mg` or `.po` for 3.5-inch
+disks on the Full Send page of Options.
+
+**Order.** The buffered run and `Disk35Zones` first (T1470), since they
+change the block module's version and every later task reads through
+them. Then eject and the wait (T1471), `FullSendDrives` and the session
+(T1464), the Apple's screens (T1465), the window and manifest (T1466), the
+checks (T1467), the scenario tests (T1468) and MAME (T1474). The chunk
+order (T1472) and the IIgs speed (T1473) are independent of the rest.
+
+**Risks.** The owner has a //c with no 3.5-inch drive, so eject, `$2F` and
+the STATUS poll are checked in Casso's emulation and in MAME only; every
+failure of a firmware call is treated as a drive with no disk, and a
+failed eject is ignored. A UniDisk 3.5 has a processor that does the
+reading, and its time for a run may differ from an Apple 3.5 Drive's; both
+are measured (SC-082). If MAME finds a drive whose STATUS reports a disk
+late, the wait reads block 0 in its place. The estimates in R74 are from
+the disk's geometry and are replaced by measured times in validation.md.
+
+### Constitution check for Phase 36
+
+| Principle | Status | Notes |
+|---|---|---|
+| I. Code Quality | PASS | EHM, VerbNoun; `FullSendDrives` and `Disk35Zones` are pure. |
+| II. Testing Discipline | PASS | The session runs on the fake link with scripted 3.5-inch drives; the block module's run, eject and wait run on the 6502 in the unit tests; MAME is outside the unit tests and its results go to validation.md. |
+| III. UX Consistency | PASS | A 3.5-inch drive has the row, bar and tones a Disk II has; the new text waits on the owner (FR-328). |
+| IV. Performance | PASS | A run is read before it is sent, and SC-082 has the measure. |
+| V. Simplicity | PASS | One list of drives for both kinds; one buffer size for every Apple. |
+| VI. Thin Executable | PASS | All of it is in `CassoEmuCore`. |
+
+Post-design re-check: PASS.
