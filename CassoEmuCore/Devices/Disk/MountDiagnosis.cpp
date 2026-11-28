@@ -132,7 +132,7 @@ string MountDiagnosis::Describe() const
             break;
 
         case MountFailure::NoDrive:
-            snprintf (note, sizeof (note), "This machine has not configured Drive %d", missingDrive + 1);
+            snprintf (note, sizeof (note), "Drive %d is not configured on this machine", missingDrive + 1);
 
             text = note;
             break;

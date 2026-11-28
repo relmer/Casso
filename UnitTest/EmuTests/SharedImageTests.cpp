@@ -237,7 +237,7 @@ public:
         Assert::IsTrue  (FAILED (hr));
         Assert::IsTrue  (diagnosis.failure == MountFailure::NoDrive);
         Assert::IsFalse (rig.store.IsMounted (kSlot, kDrive));
-        Assert::AreEqual (std::wstring (L"This machine has not configured Drive " + std::to_wstring (kDrive + 1)),
+        Assert::AreEqual (std::wstring (L"Drive " + std::to_wstring (kDrive + 1) + L" is not configured on this machine"),
                           diagnosis.FormatSentence (L"This file"));
 
         rig.store.SetDriveAttached (kSlot, kDrive, true);
