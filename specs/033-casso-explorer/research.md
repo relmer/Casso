@@ -1388,7 +1388,7 @@ CiderPress II's file viewer, from its GUI manual, was compared feature by featur
 
 **Finding**: a 3.5-inch drive is a SmartPort block device: the //c Plus's internal drive and the drives on its disk port, a UniDisk 3.5 or Apple 3.5 Drive on a Liron card, and a IIgs's. The block module lists them with their SmartPort type and size and reads them 512 bytes at a time. A SmartPort STATUS of a unit returns a general status byte with a disk-in-drive bit (bit 4). An Apple 3.5 Drive has no eject button; its disk comes out on a SmartPort CONTROL eject (code 4). A UniDisk 3.5 has a button and also takes the CONTROL eject. A read of a drive with no disk fails with `$2F`. Block reads don't see nibbles, so the copy-protection checks, which look at a track's nibbles, have nothing to read. An 800K read takes about 77 s at 115200 baud, set by the line speed.
 
-**Decision** (proposed; the owner approves):
+**Decision** (approved by the owner, 2026-11-28):
 
 - **Drives in a round**: the Disk II drives 1 and 2, then each listed block device with SmartPort type $01 (a 3.5-inch drive) and 400K or 800K, in the order the block module lists them. A hard disk, a RAM disk and a fixed device of any other size are not part of a round. The round reads the drive after the one just read, then on through the list, then the drive just read, then waits for a key, as R34's order has it for two drives.
 - **Entry screen**: every drive in the round is listed with a number, D1 and D2 for the Disk II drives and "3.5 S5 U1" for a block device, with its slot and unit. All are in the round at first; a digit takes a drive out of the round or puts it back. Space starts the session.

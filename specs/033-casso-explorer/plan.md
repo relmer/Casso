@@ -793,7 +793,7 @@ Post-design re-check: PASS.
 
 ## Phase 36: Full Send from 3.5-inch drives (tasks.md Phase 72)
 
-R70. Proposed; the owner approves the design before T1464 starts.
+R70. The owner approved the design on 2026-11-28.
 
 **What exists.** `CassoLinkFullSend` sends drives 1 and 2, a 16-sector track at a time through `ReadTrack`, and `HasDrive` takes them from the drive map in the program's Ready. `ReadBlockDevice` reads a block device to an image through the block module, `Block.s`.
 
