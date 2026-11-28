@@ -789,3 +789,33 @@ files, since ROMs aren't part of the config.
 | VI. Thin Executable | PASS | `--launch` is parsed in `CassoCore` and acted on in `CassoEmuCore`. |
 
 Post-design re-check: PASS.
+
+
+## Phase 36: Full Send from 3.5-inch drives (tasks.md Phase 72)
+
+R70. Proposed; the owner approves the design before T1464 starts.
+
+**What exists.** `CassoLinkFullSend` sends drives 1 and 2, a 16-sector track at a time through `ReadTrack`, and `HasDrive` takes them from the drive map in the program's Ready. `ReadBlockDevice` reads a block device to an image through the block module, `Block.s`.
+
+**What is added, in the core.**
+
+- `FullSendDrive`: a drive in a round, either a Disk II drive or a block device with its slot and unit, and its label. `FullSendSession` alternates over a list of them instead of drives 1 and 2.
+- `FullSendDiskSend`: a 3.5-inch disk is read through `CassoLinkBlockTransfer`, and its fingerprint from blocks 0 to 5.
+- `Block.s`: STATUS and CONTROL eject for a unit, as two new requests. The module's version goes up; the program's doesn't.
+- `FullSendScreen`: the entry screen's numbered drives, a 3.5-inch drive's progress in blocks, and the pause.
+- `FullSendManifest`: the drive and size columns for a 3.5-inch disk.
+
+**Order.** `FullSendDrive` and the session's round over a list first, with the unit tests T1464 lists. Then the module's STATUS and eject, then the screens, the Explorer window and the manifest, then the checks, then T1468's scenario tests.
+
+**Risks.** Ejecting a UniDisk 3.5 while a user grips the disk does no harm. A drive whose STATUS has no disk-in-drive bit, as some third-party SmartPort devices have, is read until a read succeeds, as an empty Disk II drive is.
+
+### Constitution check for Phase 36
+
+| Principle | Status | Notes |
+|---|---|---|
+| I. Code Quality | PASS | EHM, VerbNoun. |
+| II. Testing Discipline | PASS | The round, the fingerprint and the eject are tested with the fake link. |
+| III. UX Consistency | PASS | The entry screen, progress and pause are the ones a 5.25-inch drive has. |
+| IV. Performance | PASS | Line speed sets an 800K read's time. |
+| V. Simplicity | PASS | The block module's existing read; two small requests added. |
+| VI. Thin Executable | PASS | All of it is in `CassoEmuCore`. |

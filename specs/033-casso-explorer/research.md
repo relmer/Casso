@@ -1382,3 +1382,25 @@ CiderPress II's file viewer, from its GUI manual, was compared feature by featur
   Explorer would load the DLL from the build folder and lock it during a
   rebuild. Both read the models from `kStockMachines` and the arguments
   from `LaunchCommand::MakeCassoArguments`.
+
+
+## R70. Full Send from 3.5-inch drives (tasks.md Phase 72)
+
+**Finding**: a 3.5-inch drive is a SmartPort block device: the //c Plus's internal drive and the drives on its disk port, a UniDisk 3.5 or Apple 3.5 Drive on a Liron card, and a IIgs's. The block module lists them with their SmartPort type and size and reads them 512 bytes at a time. A SmartPort STATUS of a unit returns a general status byte with a disk-in-drive bit (bit 4). An Apple 3.5 Drive has no eject button; its disk comes out on a SmartPort CONTROL eject (code 4). A UniDisk 3.5 has a button and also takes the CONTROL eject. A read of a drive with no disk fails with `$2F`. Block reads don't see nibbles, so the copy-protection checks, which look at a track's nibbles, have nothing to read. An 800K read takes about 77 s at 115200 baud, set by the line speed.
+
+**Decision** (proposed; the owner approves):
+
+- **Drives in a round**: the Disk II drives 1 and 2, then each listed block device with SmartPort type $01 (a 3.5-inch drive) and 400K or 800K, in the order the block module lists them. A hard disk, a RAM disk and a fixed device of any other size are not part of a round. The round reads the drive after the one just read, then on through the list, then the drive just read, then waits for a key, as R34's order has it for two drives.
+- **Entry screen**: every drive in the round is listed with a number, D1 and D2 for the Disk II drives and "3.5 S5 U1" for a block device, with its slot and unit. All are in the round at first; a digit takes a drive out of the round or puts it back. Space starts the session.
+- **A new disk**: after a 3.5-inch disk is sent, the Apple ejects it with CONTROL eject. The drive is then read only once STATUS returns its disk-in-drive bit. A read that fails with `$2F` counts as an empty drive. A disk is new by its fingerprint, a SHA-256 of blocks 0 to 5 (the boot blocks and the ProDOS or Pascal directory), read twice, as R34's fingerprint tracks are.
+- **Image file**: `.po`, the blocks in order, with no header, which every Apple II emulator and CiderPress read. The name is `NNNN NAME.po`, from the ProDOS or Pascal volume name as `0002 LINKED.po` is today, and a disk with no volume name gets the name a 5.25-inch disk with no catalog gets today.
+- **Checks**: the boot check boots the image in an emulated //c Plus from its internal drive. The file-system check is ProDOS's or Pascal's. The duplicate check is the whole image's SHA-256, as for a 5.25-inch disk. The copy-protection checks don't apply; the manifest's protection column has "not checked (3.5-inch)". A raw capture isn't offered.
+- **Unreadable block**: a block that fails is read three more times, then written as zeros, and its number goes in the disk's unreadable list, as an unreadable sector does today.
+- **Manifest**: one row per disk with the columns it has today. The drive column has "3.5 S5 U1", and the size column has 400K or 800K.
+
+**Rationale**: the block module already lists and reads the drives, so a 3.5-inch drive joins the round without a new Apple-side read path. Ejecting the disk is how a Full Send operator swaps an Apple 3.5 Drive's disk at all, and STATUS returns without spinning the drive.
+
+**Alternatives considered**:
+
+- **`.2mg` images**: its header adds a creator, a write-protect flag and a comment, which nothing in a Full Send fills in. `.po` is simpler, and Casso Explorer converts a `.po` image to `.2mg`.
+- **Polling reads until one succeeds**: each failed read starts the drive's motor, and an Apple 3.5 Drive's disk can't be swapped without an eject anyway.
