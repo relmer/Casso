@@ -366,6 +366,11 @@ struct MachineConfig
 
     vector<RamRegion>           ram;
     RomReference                systemRom;
+
+    //  The 13-sector Disk II ROM for a banked-ROM machine's built-in drive,
+    //  which swaps it in over the $C600 page for a 13-sector disk. Empty
+    //  when the file isn't installed.
+    string                      builtInDisk2Rom13Path;
     CharacterRomReference       characterRom;
     vector<InternalDevice>      internalDevices;
     vector<SlotConfig>          slots;
@@ -381,6 +386,15 @@ struct MachineConfig
     // is not a port and never appears in this list.
     vector<PortConfig>          ports;
     string                      keyboardType;
+
+    // Set on the copy `--launch` boots. UserConfigStore doesn't write
+    // UserPrefs.json while the running machine's config has it. JSON never
+    // sets it.
+    bool                        isTemporary       = false;
+
+    // The slot a temporary ][ or ][+ starts after power on, since its ROM
+    // boots only a Disk II card; 0 for none. JSON never sets it.
+    int                         bootSlot          = 0;
 
     // True when an enabled slot hosts the given device type -- e.g. a query for
     // "parallel-printer" tells the UI whether this machine can print. A slot the
@@ -464,6 +478,13 @@ struct MachineConfig
     int  CountDiskPortFloppies () const;
 
 
+    // Whether a 5.25-inch drive is attached as `drive` (0 or 1) of `slot`: a
+    // Disk ][ card's connector with a drive on it; on a //c, the internal
+    // drive, and drive 2 only with a Disk IIc on the disk port; on a //c
+    // Plus, the disk port's 5.25-inch drives.
+    bool  IsDiskDriveAttached (int slot, int drive) const;
+
+
     // Every byte of RAM the machine has, in K: its regions, plus a language
     // card's 16K for each bank -- main, and aux on a machine that has one.
     // ROM is not counted.
@@ -533,6 +554,12 @@ struct MachineConfig
 
         return false;
     }
+
+
+    // Attach or detach a Disk IIc on a //c's disk port. Returns false when
+    // the machine has no disk port, when the port has a chain of drives, or
+    // when the machine has an internal-drive port, as the //c Plus does.
+    bool  SetDiskPortAttached (bool attached);
 };
 
 

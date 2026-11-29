@@ -113,6 +113,7 @@ public:
     // puts on the bar, the class's other drives fanned out above it on hover.
     // The Disk II widgets are placed in their drives' slots.
     void    LayoutDriveBar         (int bottomInsetPx, int clientW, int clientH, UINT dpi);
+    int     GetDockRecorderDp      () const;
     void    HideDriveBar           ();
     bool    UpdateDriveBarHover    (POINT pt);
     bool    HandleDriveBarClick    (POINT pt);
@@ -270,6 +271,10 @@ private:
     // The DPI the bar is drawn at: the window's times the bar's zoom.
     UINT                       m_driveBarZoomedDpi     = 96;
 
+    // The height of the drive bar once it has slid up under auto-hide, or 0
+    // when the bar is empty or the drives aren't auto-hidden.
+    int                        m_driveBarSlideHeightPx = 0;
+
     // The last drive clicked in each class, drawn in the class's widget
     // while the class is closed (DriveBarFan::PutFirst). A click while the fan is open takes effect
     // when it closes, so the fan isn't rearranged under the pointer.
@@ -282,6 +287,7 @@ private:
     // room at the right, at a zoom of 100%. The row starts this far in from
     // the window's sides, with at least the minimum gap between boxes.
     static constexpr int       s_kDriveBarPadDp       = 6;
+    static constexpr float     s_kDriveBarBaseScale   = 1.2f;   // the widgets' size at a zoom of 100%
     static constexpr int       s_kDriveBarArrowDp     = 14;
     static constexpr int       s_kDriveBarEdgeDp      = 8;
     static constexpr int       s_kDriveBarMinBoxGapDp = 6;

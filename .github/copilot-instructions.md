@@ -179,7 +179,7 @@ A `.cpp` file stays under about 2,000 lines. Split a class that outgrows it into
   dialog and window titles and column headings capitalize the first word and
   proper nouns only: "Create new disk", "Map arrows to joystick", "Casso
   printer", NEVER "Create New Disk". Proper nouns keep their capitals (Casso,
-  Cassque, Apple II, ImageWriter, Disk II, Mockingboard, Windows, Visual
+  Apple II, ImageWriter, Disk II, Mockingboard, Windows, Visual
   Studio), as do key names (Open Apple, Caps Lock, Esc), a numbered drive
   ("Drive 1") and Apple's product names ("Language Card"). A feature copied
   from Visual Studio takes its layout, not its title case. Names Casso writes
@@ -685,10 +685,8 @@ above that reduce to a mechanical test: empty-paren spacing, anonymous
 namespaces, American spelling, angle-bracket includes, `Pch.h`-first, bare
 `goto Error`, cast spacing, producing `S_FALSE`, Claude attribution in commit
 messages, lookup tables in an executable (CS0021), strings converted by
-copying an iterator range (CS0024), a `.cpp` over 2,000 lines (CS0026; the
-files over it when the rule arrived are listed in the script, and the list
-only shrinks), the banner/blank-line structure rules (CS0014–CS0017), and
-declaration-run column alignment (CS0019, flags only runs that
+copying an iterator range (CS0024), the banner/blank-line structure rules
+(CS0014–CS0017), and declaration-run column alignment (CS0019, flags only runs that
 `scripts/FixDeclAlign.ps1 -Apply` can mechanically repair; late declarations
 have a companion fixer in `scripts/FixLateDecls.ps1`). Commit subjects on
 unpushed commits must be `action(scope): description`; the scope is not

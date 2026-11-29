@@ -877,14 +877,18 @@ void ShellChrome::UpdateViewportLayout (int widthPx, int heightPx)
         // composition is solved into a center rect short by its height and
         // the labels hang in what is left.
         //
+        // A drive's label has two rows, its disk's name and its caption.
+        // With no drive on the desk, there are no labels to make room for.
+        //
         // With auto-hide on, the camera frames the monitor alone and the
         // drives and the recorder rise onto the desk in front of it, as far
         // as the slide has brought them. No label strip is reserved: the disk
         // labels are drawn in the scene.
         bool              sliding      = m_shell.IsDeskSlideActive();
-        int               labelStripPx = sliding ? 0 : m_shell.m_scaler.ToPx (s_kSceneDriveLabelStripDp + s_kSceneDriveLabelGapDp);
         int               driveCount   = m_shell.m_scene->DeskSceneDriveCount();
         DeskSceneMetrics  metrics      = m_shell.m_scene->GetScene().Metrics();
+        bool              deskDrives   = driveCount > 0 || metrics.extraCount > 0;
+        int               labelStripPx = (sliding || !deskDrives) ? 0 : m_shell.m_scaler.ToPx (s_kSceneDriveLabelStripDp * 2 + s_kSceneDriveLabelGapDp);
 
         for (int pass = 0; pass < s_kSceneScaleSettlePasses; pass++)
         {
@@ -1155,7 +1159,9 @@ bool ShellChrome::UpdateDockHover (POINT cursor, bool isOverDock, int64_t nowMs)
 //
 //  How much room under the sliding devices has to be inside the frame for
 //  their labels: the disk name strip and its gap, and the recorder's counter
-//  row under its tape name when the recorder is attached.
+//  row under its tape name when the recorder is attached. When the drive bar
+//  has drives or the recorder, both label rows and a gap go between the
+//  drives and the bar.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1165,9 +1171,14 @@ int ShellChrome::GetDeskSlideClearPx() const
 
 
 
-    if (m_shell.m_scene->GetScene().HasRecorder() && m_shell.m_tapeDeck->IsTapeRecorderShown())
+    if (m_shell.m_scene->GetScene().HasRecorder() && m_shell.m_tapeDeck->IsRecorderOnDesk())
     {
         clearPx += m_shell.m_scaler.ToPx (s_kSceneDriveLabelStripDp);
+    }
+
+    if (m_driveBarSlideHeightPx > 0)
+    {
+        clearPx += m_shell.m_scaler.ToPx (s_kSceneDriveLabelStripDp + s_kSceneDriveLabelGapDp) + m_driveBarSlideHeightPx;
     }
 
     return clearPx;
@@ -1249,8 +1260,9 @@ void ShellChrome::SyncChromeBands()
     inputs.drivesOnBar         = m_shell.m_scene->AreDrivesOnBar();
     inputs.hasCaseSwitches     = m_shell.MachineHasCaseSwitches();
     inputs.driveBarThicknessDp = m_driveBarThicknessDp;
+    inputs.dockRecorderDp      = GetDockRecorderDp();
     inputs.chromeSceneScale    = m_chromeSceneScale;
-    inputs.driveBarZoom        = GetDriveBarZoom();
+    inputs.driveBarZoom        = GetDriveBarZoom() * s_kDriveBarBaseScale;
     inputs.toolbarBandDp       = m_toolbar.GetBandDp();
 
     // Measured against the CLIENT width, which is what the band will be given.
@@ -1453,7 +1465,7 @@ void ShellChrome::ReflowChromeForMachineChange()
 
     if (m_shell.m_scene->IsReady())
     {
-        m_shell.m_scene->GetScene().SetRecorderShown (m_shell.m_tapeDeck->IsTapeRecorderShown());
+        m_shell.m_scene->GetScene().SetRecorderShown (m_shell.m_tapeDeck->IsRecorderOnDesk());
         m_shell.m_scene->InvalidateSceneComposition();
     }
 

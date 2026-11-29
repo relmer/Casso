@@ -88,7 +88,7 @@ void CassoImagesListing::Build (
                 continue;
             }
 
-            row              = CatalogModel::FromHostEntry (entry, TreeModel::IsSupportedImage (entry.name), outRows.size());
+            row              = CatalogModel::FromHostEntry (entry, HostFolderReader::IsSupportedImage (entry.name), outRows.size());
             row.hostPath     = path;
             row.folderPath   = folder;
             row.imageClass   = cache.Get (fileIo, TextEncoding::WideToUtf8 (path), entry.sizeBytes, entry.modifiedUnix);
@@ -96,6 +96,35 @@ void CassoImagesListing::Build (
 
             outRows.push_back (std::move (row));
         }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoImagesListing::SetLoadTimes
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoImagesListing::SetLoadTimes (const std::vector<DiskMru::Entry> & recent, std::vector<CatalogRow> & inOutRows)
+{
+    std::unordered_map<std::wstring, int64_t>  loadedAt;
+
+
+
+    for (const DiskMru::Entry & entry : recent)
+    {
+        loadedAt.emplace (MakePathKey (entry.path.wstring()), entry.lastLoadedUnix);
+    }
+
+    for (CatalogRow & row : inOutRows)
+    {
+        auto  found = loadedAt.find (MakePathKey (row.hostPath));
+
+        row.lastUsedUnix = (found != loadedAt.end()) ? found->second : 0;
     }
 }
 

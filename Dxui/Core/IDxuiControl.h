@@ -43,6 +43,7 @@ enum class DxuiHitTestKind
     None,
     Client,
     Caption,
+    SystemMenu,         // the window's icon: a click opens the system menu, a double-click closes the window
     MinButton,
     MaxButton,
     CloseButton,
@@ -142,6 +143,11 @@ public:
     //  a scrollbar at its edge keep the pointer instead of its resize edge.
     //  The point is in client pixels, as the control's mouse events are.
     virtual bool  IsOverScrollbar (POINT clientDip) const                       { (void) clientDip; return false; }
+
+    //  A value that differs whenever the control draws its hover differently,
+    //  so a host can skip the repaint for a move that changed nothing. False
+    //  for a control without one; every move over it is repainted.
+    virtual bool  TryGetHoverState (uint64_t & outState) const                 { (void) outState; return false; }
 
     //  Opens Windows' scrollbar menu over the window when the point, in
     //  client pixels, is on one of the control's scrollbars. Returns whether

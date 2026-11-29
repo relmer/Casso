@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Pch.h"
+#include "Core/DxuiWrapCache.h"
 #include "Widgets/ListView/DxuiListScrollbars.h"
 #include "Widgets/ListView/DxuiListGroups.h"
 #include "Widgets/ListView/DxuiListHeader.h"
@@ -44,9 +45,12 @@ public:
 
     // Configuration.
     void  SetDpi          (UINT dpi);
-    UINT  GetDpi          () const                         { return m_scaler.GetDpi(); }
-    void  SetTheme        (const IDxuiTheme * theme)       { m_theme = theme; }
-    void  SetShowHeader   (bool b)                         { m_showHeader = b; }
+
+    //  How many labels were wrapped since the list was made, for tests.
+    size_t  GetLabelWrapCount () const { return m_wrapCache.GetWrapCount(); }
+    UINT    GetDpi            () const                         { return m_scaler.GetDpi(); }
+    void    SetTheme          (const IDxuiTheme * theme)       { m_theme = theme; }
+    void    SetShowHeader     (bool b)                         { m_showHeader = b; }
 
     //  Lays Details out as File Explorer's: rows and header set in from the
     //  left, the name's icon and each column's text where Explorer puts them,
@@ -365,6 +369,7 @@ public:
     int   HitTestColumnResize (int xPx, int yPx, int tolerancePx) const { return m_header.HitTestColumnResize (xPx, yPx, tolerancePx); }
     int   HitTestHeaderColumn (int xPx, int yPx) const { return m_header.HitTestHeaderColumn (xPx, yPx); }
     int   HitTestRow          (int xPx, int yPx) const;
+    bool  IsOverBarStrip      (int xPx, int yPx) const;
 
     //  The full text of the cell under a point, list-relative as HitTestRow's,
     //  when the last paint cut it short.
@@ -481,6 +486,15 @@ public:
     // selection visible regardless, like a real list view.
     void  SetAlwaysShowSelection   (bool enabled)                { m_alwaysShowSelection = enabled; }
 
+    // A host that marks the selected row itself, as the Slots page's outline
+    // does, turns off the row's selection fill and focus cue. The hover
+    // and press fills are drawn.
+    void  SetSelectionPainted      (bool enabled)                { m_selectionPainted = enabled; }
+
+    // Rounds the corners of a row's hover, press and selection box by this
+    // many DIPs. At zero, the default, they are square, as Explorer's are.
+    void  SetRowCornerDip          (float dip)                   { m_rowCornerDip = dip; }
+
     // Selected rows in the accent selection color a text control uses, as a
     // preview of a file's contents does, rather than the neutral fill a file
     // list uses.
@@ -568,6 +582,7 @@ public:
 private:
     bool     OnMouse           (const DxuiMouseEvent & ev) override;
     LPCWSTR  GetCursorForPoint (POINT clientPx) const      override;
+    bool     TryGetHoverState  (uint64_t & outState) const override;
 
     static constexpr int    s_kRowHeightDip          = 30;
     static constexpr int    s_kHeaderHeightDip       = 32;
@@ -693,6 +708,7 @@ private:
     float  m_fontDip            = s_kFontDip;
     std::function<int (UINT)> m_rowHeightPxFn;
     DxuiDpiScaler             m_scaler;
+    mutable DxuiWrapCache     m_wrapCache;
     // Virtual (provider) row model ? see SetRowProvider. When m_virtual is
     // true, m_rowData is empty and rows are pulled on demand into m_providerScratch.
     bool                       m_virtual             = false;
@@ -709,6 +725,8 @@ private:
     int                        m_hovered             = -1;
     int                        m_dropRow             = -1;
     bool                       m_alwaysShowSelection = false;
+    bool                       m_selectionPainted    = true;
+    float                      m_rowCornerDip        = 0.0f;
     bool                       m_textSelectionColors = false;
     bool                       m_showHeader          = false;
     View                       m_view                = View::Details;

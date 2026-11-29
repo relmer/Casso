@@ -94,6 +94,10 @@ public:
     //  The bit of Status's drive byte that marks a write-protected disk.
     static constexpr Byte  kStatusWriteProtected = 0x40;
 
+    //  The bit for a drive whose disk has 13-sector address fields, which a
+    //  read for 16 sectors passes over.
+    static constexpr Byte  kStatusThirteenSector = 0x20;
+
     static constexpr Byte  kCancel        = 0xD1;
     static constexpr Byte  kLabel         = 0xDC;
     static constexpr Byte  kLog           = 0xDD;
@@ -134,6 +138,8 @@ public:
     static constexpr Byte  kKeyEscape     = 0x9B;
     static constexpr Byte  kKeyLeft       = 0x88;
     static constexpr Byte  kKeyDelete     = 0xFF;
+    static constexpr Byte  kKeyRawDrive1  = 0x01;     // pressed on the PC, never sent by the Apple
+    static constexpr Byte  kKeyRawDrive2  = 0x02;
     static constexpr Byte  kWaitKeys      = 0x00;
     static constexpr Byte  kWaitTyped     = 0x01;
 
@@ -155,11 +161,19 @@ public:
     //  the drive, the quarter-track position and the delay. Its reply is the
     //  read's kCapturePages pages encoded (CaptureStream::Decode), in Capture
     //  data packets of a sequence number, 256 bytes of the encoding and their
-    //  CRC-16/XMODEM, low byte first; then a Status.
-    static constexpr Byte    kCapture         = 0xEA;
-    static constexpr Byte    kCaptureData     = 0xEB;
-    static constexpr size_t  kCapturePages    = 55;
-    static constexpr int     kQuarterTracks   = 140;
+    //  CRC-16/XMODEM, low byte first; then a Status. The build for a
+    //  language card reads kCaptureCardPages, and its delay byte has
+    //  kCompareTurn to compare the read with the stored turn, the first
+    //  kStoredTurnPages pages of an earlier read, and kStoreTurn to store this
+    //  read once it is sent (CaptureStream::DecodeTurn).
+    static constexpr Byte    kCapture          = 0xEA;
+    static constexpr Byte    kCaptureData      = 0xEB;
+    static constexpr size_t  kCapturePages     = 54;
+    static constexpr size_t  kCaptureCardPages = 53;
+    static constexpr size_t  kStoredTurnPages  = 46;
+    static constexpr Byte    kCompareTurn      = 0x40;
+    static constexpr Byte    kStoreTurn        = 0x20;
+    static constexpr int     kQuarterTracks    = 140;
 
     //  The block module's requests (Block.s): List block devices, with
     //  Block devices in reply; Read blocks, with a Block data packet for
@@ -196,6 +210,18 @@ public:
     static constexpr Byte    kNibbleData       = 0xF4;
     static constexpr size_t  kMaxNibbleStream  = 0x3500;
 
+    //  The 13-sector module's Write raw track: the drive, the quarter-track
+    //  position and the count of bytes, low byte first; then the stream as
+    //  Write nibble track's (RawWriteStream::BuildModuleStream).
+    static constexpr Byte    kWriteRawTrack    = 0xFA;
+
+    //  A drive's note: the drive, then the text, at most kNoteLength
+    //  characters, drawn on the drive's row in place of its idle text until
+    //  another note replaces it. An empty text clears it. The program's
+    //  NOTELEN is the same.
+    static constexpr Byte    kDriveNote        = 0xFB;
+    static constexpr size_t  kNoteLength       = 36;
+
     //  The 13-sector module's Read 13-sector track: the drive, the track and
     //  the sectors requested, a bit each, low byte first. The reply is a
     //  13-sector data packet for each sector found, in physical order: the
@@ -229,6 +255,9 @@ public:
 
     //  The longest Log text the program draws, after the time.
     static constexpr size_t  kLogLength   = 34;
+
+    //  The same in 80 columns.
+    static constexpr size_t  kWideLogLength = 74;
 
     // Acknowledgement kinds.
     static constexpr Byte  kAck          = 0x06;
@@ -305,6 +334,8 @@ public:
         { kBlockPlain,    "CMDBLKPLAIN" },
         { kWriteNibbleTrack, "CMDWNIBS"  },
         { kNibbleData,    "CMDNIBDATA"  },
+        { kWriteRawTrack, "CMDWRAW"     },
+        { kDriveNote,     "CMDNOTE"     },
         { kReadThirteenTrack, "CMDRD13" },
         { kThirteenData,  "CMDSEC13"    },
         { kVirtualBlock,  "CMDVBLOCK"   },
@@ -334,7 +365,7 @@ public:
     static HRESULT   ParseBlock        (const CassoLinkPacket & packet, bool checkCrc, uint32_t & outBlock, std::vector<Byte> & outData);
 
     // Sector nibbles: the track, the sector, its data field's 343 nibbles as
-    // NibblizationLayer encodes them, and their CRC. Write sectors sends
+    // DiskFieldFormat encodes them, and their CRC. Write sectors sends
     // these, so the Apple writes them as they are rather than encoding them.
     static HRESULT   EncodeSectorNibbles (Byte track, Byte sector, std::span<const Byte> data, std::vector<Byte> & out);
     static HRESULT   ParseSectorNibbles  (const CassoLinkPacket & packet, Byte & outTrack, Byte & outSector, std::span<Byte> outData);

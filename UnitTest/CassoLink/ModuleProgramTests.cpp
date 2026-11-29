@@ -4,8 +4,10 @@
 #include "CassoLink/CassoLinkCodec.h"
 #include "CassoLink/CassoLinkHost.h"
 #include "CassoLink/LinkProgram.h"
+#include "CassoLink/Session/CaptureStream.h"
+#include "CassoLink/Session/CaptureTurn.h"
 #include "Core/TextEncoding.h"
-#include "Machines/Apple2/Common/NibblizationLayer.h"
+#include "Machines/Apple2/Common/NibbleFormat.h"
 #include "ProgramRig.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -80,7 +82,7 @@ public:
 
     TEST_METHOD (LoadedModule_RunsItsRequest)
     {
-        ProgramRig         rig (std::vector<Byte> (NibblizationLayer::kImageByteSize, 0));
+        ProgramRig         rig (std::vector<Byte> (NibbleFormat::kImageByteSize, 0));
         std::vector<Byte>  module  = BuildEcho();
         Byte               id      = 0xFF;
         Byte               version = 0xFF;
@@ -101,7 +103,7 @@ public:
 
     TEST_METHOD (DiskOperation_OverwritesTheModule_AndEnsureLoadsItAgain)
     {
-        ProgramRig            rig (std::vector<Byte> (NibblizationLayer::kImageByteSize, 0));
+        ProgramRig            rig (std::vector<Byte> (NibbleFormat::kImageByteSize, 0));
         std::vector<Byte>  module    = BuildEcho();
         std::vector<Byte>  data;
         const Byte         sectors[] = { 0 };
@@ -128,7 +130,7 @@ public:
 
     TEST_METHOD (ChangedModule_FailsItsCheck)
     {
-        ProgramRig         rig (std::vector<Byte> (NibblizationLayer::kImageByteSize, 0));
+        ProgramRig         rig (std::vector<Byte> (NibbleFormat::kImageByteSize, 0));
         std::vector<Byte>  module = BuildEcho();
         HRESULT            hr     = S_OK;
 
@@ -157,7 +159,88 @@ public:
     }
 
     //  Capture.s's CAPCODE less the module's .
-    static constexpr size_t  kCaptureCodeOffset = 0x470;
+    static constexpr size_t  kCaptureCodeOffset = 0x590;
+
+
+    //  The program on the //c reports its language card free, and the host
+    //  builds the capture module for a card; with ProDOS's global page in
+    //  memory the card isn't free, and the host builds version 15.
+    TEST_METHOD (TheCaptureModule_IsTheCardsBuild_WhenTheCardIsFree)
+    {
+        static constexpr Word  kGlobal = 0xBF00;
+        static constexpr Byte  kJmp    = 0x4C;
+
+        for (bool proDos : { false, true })
+        {
+            ProgramRig         rig (std::vector<Byte> (NibbleFormat::kImageByteSize, 0));
+            std::vector<Byte>  module;
+            Byte               id      = 0;
+            Byte               version = 0;
+
+            if (proDos)
+            {
+                rig.machine.GetCpu()->WriteByte (kGlobal,     kJmp);
+                rig.machine.GetCpu()->WriteByte (kGlobal + 3, kJmp);
+            }
+
+            AssertSucceeded (rig.host->QueryModule (id, version));
+            AssertSucceeded (rig.host->BuildCaptureModule (module));
+
+            Assert::AreEqual (!proDos, rig.host->GetClient().hasFreeCard, proDos ? L"ProDOS in the card" : L"a free card");
+            Assert::AreEqual (proDos ? LinkProgram::kCaptureModuleVersion : LinkProgram::kCaptureCardVersion, module[3]);
+        }
+    }
+
+
+    //  A disk of pseudo-random sectors, so no two places in a track's turn
+    //  are alike.
+    static std::vector<Byte>  MakeVariedDisk()
+    {
+        std::vector<Byte>  disk (NibbleFormat::kImageByteSize);
+        uint32_t           seed = 5;
+
+
+
+        for (Byte & value : disk)
+        {
+            seed  = seed * 1103515245u + 12345u;
+            value = (Byte) (seed >> 16);
+        }
+
+        return disk;
+    }
+
+
+    //  The card's build on the //c: a track's first read is stored in the
+    //  card, and the second is found in it and sent in a few packets; both
+    //  decode to a read of the track.
+    TEST_METHOD (TheCardsCaptureModule_OnTheIIc_SendsASecondReadFromTheStoredTurn)
+    {
+        ProgramRig         rig (MakeVariedDisk());
+        std::vector<Byte>  module;
+        std::vector<Byte>  bytes;
+        CassoLinkStatus    status;
+        CaptureTiming      first;
+        CaptureTiming      second;
+        CaptureTurn        turn;
+        size_t             length = 0;
+
+
+
+        AssertSucceeded (LinkProgram::BuildCaptureModule (module, LinkChip::Acia, false, true));
+        AssertSucceeded (rig.host->EnsureModule (module));
+
+        AssertSucceeded (rig.host->CaptureQuarterTrack (1, 0, CassoLinkHost::kRecalibrate, 0, 100, CassoLinkHost::kNoSync, {}, bytes, status, first, &turn));
+        Assert::AreEqual (CassoLinkCodec::kCaptureCardPages * CassoLinkCodec::kPageSize, bytes.size());
+        Assert::IsTrue   (CaptureStream::FindRevolution (bytes, length), L"the first read has a revolution");
+        Assert::IsFalse  (turn.GetStored().empty(), L"and is stored");
+
+        AssertSucceeded (rig.host->CaptureQuarterTrack (1, 0, 0, 0, 100, CassoLinkHost::kNoSync, {}, bytes, status, second, &turn));
+        Assert::IsTrue   (CaptureStream::FindRevolution (bytes, length), L"the second read has a revolution");
+
+        Logger::WriteMessage (std::format ("first read: {} bytes sent, second: {}\n", first.sentBytes, second.sentBytes).c_str());
+        Assert::IsTrue (second.sentBytes * 3 < first.sentBytes, L"the second read in a few packets");
+    }
 
     //  The block module, built for each chip, ends before BLKBUF, where a
     //  block is read.

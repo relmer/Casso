@@ -1,7 +1,7 @@
 #include "Pch.h"
 
+#include "Machines/Apple2/Common/NibbleFormat.h"
 #include "MountDiagnosis.h"
-#include "Machines/Apple2/Common/NibblizationLayer.h"
 #include "Machines/Apple2/Common/NibbleImageCodec.h"
 #include "DiskCommandRunner.h"
 #include "Core/TextEncoding.h"
@@ -63,7 +63,7 @@ string MountDiagnosis::Describe() const
 
         case MountFailure::WrongSizeForFormat:
             observed = FormatByteCount (fileByteSize);
-            required = FormatByteCount ((size_t) NibblizationLayer::kImageByteSize);
+            required = FormatByteCount ((size_t) NibbleFormat::kImageByteSize);
 
             //  A 400K or 800K image is a 3.5-inch disk, a real format rather than
             //  a damaged 140K one, so the message is about the drive.
@@ -131,6 +131,12 @@ string MountDiagnosis::Describe() const
             text = kpsz35In525;
             break;
 
+        case MountFailure::NoDrive:
+            snprintf (note, sizeof (note), "This machine has not configured Drive %d", missingDrive + 1);
+
+            text = note;
+            break;
+
         case MountFailure::None:
         default:
             text = "could not be opened for an unknown reason. Please report this "
@@ -160,7 +166,7 @@ bool MountDiagnosis::IsWholeSentence() const
 
 
 
-    return failure == MountFailure::WozNot525 || (failure == MountFailure::WrongSizeForFormat && is35Size);
+    return failure == MountFailure::WozNot525 || failure == MountFailure::NoDrive || (failure == MountFailure::WrongSizeForFormat && is35Size);
 }
 
 

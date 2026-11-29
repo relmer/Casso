@@ -56,6 +56,10 @@ public:
     // connected. The flag is per machine, saved in $cassoUiPrefs.
     bool          MachineHasCassettePort () const;
     bool          IsTapeRecorderShown    () const { return MachineHasCassettePort() && m_tapeRecorderConnected; }
+
+    // With the desk scene, the recorder is on the desk or in the drive dock.
+    bool          IsRecorderDocked       () const;
+    bool          IsRecorderOnDesk       () const { return IsTapeRecorderShown() && !IsRecorderDocked(); }
     bool          IsRecorderConnected    () const { return m_tapeRecorderConnected; }
     void          SetRecorderConnected   (bool connected) { m_tapeRecorderConnected = connected; }
     void          LoadRecorderConnected  (const JsonValue & uiPrefs);
@@ -122,9 +126,9 @@ private:
 
     // Whether the cassette recorder is connected, where the machine has a
     // cassette port. Per machine, saved in $cassoUiPrefs.tapeRecorderConnected,
-    // and connected by default so new users find it. Disconnecting hides it
-    // everywhere and ejects its tape.
-    bool                                    m_tapeRecorderConnected = true;
+    // and disconnected by default. Disconnecting hides it everywhere and
+    // ejects its tape.
+    bool                                    m_tapeRecorderConnected = false;
 
     std::array<bool, 6>                     m_recorderKeyLatched    = {};
     int64_t                                 m_recorderReleaseAtMs   = 0;
