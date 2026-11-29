@@ -1,7 +1,6 @@
 #include "Pch.h"
 
 #include "Config/FileAssociations.h"
-#include "Config/StockMachines.h"
 #include "Core/TextEncoding.h"
 #include "CassoExplorer/Model/CatalogModel.h"
 #include "CassoExplorer/Model/LaunchCommand.h"
@@ -31,14 +30,11 @@ HRESULT FileAssociations::Register (IUserClasses & classes, const std::wstring &
                           GetOpenCommand (cassoExe));
         CHR (hr);
 
-        hr = classes.SetValue (GetProgId (extension) + L"\\shell\\OpenOn", L"MUIVerb", kOpenOnLabel);
-        CHR (hr);
-
-        hr = classes.SetValue (GetProgId (extension) + L"\\shell\\OpenOn", L"ExtendedSubCommandsKey", kOpenOnKey);
+        hr = WriteChooseVerb (classes, GetProgId (extension), cassoExe);
         CHR (hr);
     }
 
-    hr = WriteOpenOn (classes, cassoExe);
+    hr = classes.DeleteKey (kOpenOnKey);
     CHR (hr);
 
     //  The single type an earlier build registered goes.
@@ -352,13 +348,18 @@ bool FileAssociations::IsRegistered (const IUserClasses & classes, const std::ws
             return false;
         }
 
-        if (!classes.GetValue (progId + L"\\shell\\OpenOn", L"ExtendedSubCommandsKey", value) || value != kOpenOnKey)
+        if (!classes.GetValue (progId + L"\\shell\\" + kChooseVerb + L"\\command", L"", value) || value != GetChooseCommand (cassoExe))
+        {
+            return false;
+        }
+
+        if (classes.GetValue (progId + L"\\shell\\" + kOpenOnVerb, L"MUIVerb", value))
         {
             return false;
         }
     }
 
-    return IsOpenOnCurrent (classes, cassoExe);
+    return true;
 }
 
 
@@ -505,33 +506,31 @@ std::wstring FileAssociations::GetRegisteredCasso (const IUserClasses & classes)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  FileAssociations::WriteOpenOn
+//  FileAssociations::WriteChooseVerb
 //
-//  One row per stock model under the submenu's key, in model order. Rows an
-//  earlier registration made are replaced.
+//  "Open in Casso..." on the type, in place of the submenu an earlier build
+//  wrote.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT FileAssociations::WriteOpenOn (IUserClasses & classes, const std::wstring & cassoExe)
+HRESULT FileAssociations::WriteChooseVerb (IUserClasses & classes, const std::wstring & progId, const std::wstring & cassoExe)
 {
-    HRESULT                         hr       = S_OK;
-    std::span<const StockMachine>   machines = StockMachines::GetAll();
+    HRESULT       hr   = S_OK;
+    std::wstring  verb = progId + L"\\shell\\" + kChooseVerb;
 
 
 
-    hr = classes.DeleteKey (kOpenOnKey);
+    hr = classes.DeleteKey (progId + L"\\shell\\" + kOpenOnVerb);
     CHR (hr);
 
-    for (size_t i = 0; i < machines.size(); i++)
-    {
-        std::wstring  row = GetOpenOnRowKey (i, machines[i].id);
+    hr = classes.SetValue (verb, L"MUIVerb", kChooseLabel);
+    CHR (hr);
 
-        hr = classes.SetValue (row, L"MUIVerb", machines[i].label);
-        CHR (hr);
+    hr = classes.SetValue (verb, L"Icon", L"\"" + cassoExe + L"\",0");
+    CHR (hr);
 
-        hr = classes.SetValue (row + L"\\command", L"", GetOpenOnCommand (cassoExe, machines[i].id));
-        CHR (hr);
-    }
+    hr = classes.SetValue (verb + L"\\command", L"", GetChooseCommand (cassoExe));
+    CHR (hr);
 
 Error:
     return hr;
@@ -543,44 +542,10 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  FileAssociations::IsOpenOnCurrent
-//
-//  Every model's row is there and opens in this copy of Casso.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool FileAssociations::IsOpenOnCurrent (const IUserClasses & classes, const std::wstring & cassoExe)
-{
-    std::span<const StockMachine>  machines = StockMachines::GetAll();
-    std::wstring                   value;
-
-
-
-    for (size_t i = 0; i < machines.size(); i++)
-    {
-        std::wstring  row = GetOpenOnRowKey (i, machines[i].id);
-
-        if (!classes.GetValue (row + L"\\command", L"", value) || value != GetOpenOnCommand (cassoExe, machines[i].id))
-        {
-            return false;
-        }
-
-        if (!classes.GetValue (row, L"MUIVerb", value) || value != machines[i].label)
-        {
-            return false;
-        }
-    }
-
-    return true;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  FileAssociations::GetOpenCommand
+//
+//  Opening an image boots the last selected machine, or opens the machine
+//  picker when that machine can't take the image as it is.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -595,28 +560,11 @@ std::wstring FileAssociations::GetOpenCommand (const std::wstring & cassoExe)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  FileAssociations::GetOpenOnCommand
+//  FileAssociations::GetChooseCommand
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring FileAssociations::GetOpenOnCommand (const std::wstring & cassoExe, const char * machineId)
+std::wstring FileAssociations::GetChooseCommand (const std::wstring & cassoExe)
 {
-    return L"\"" + cassoExe + L"\" " + LaunchCommand::MakeCassoArguments (L"%1", L"", TextEncoding::NarrowToWide (machineId));
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  FileAssociations::GetOpenOnRowKey
-//
-//  The two-digit prefix sorts File Explorer's rows in model order.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::wstring FileAssociations::GetOpenOnRowKey (size_t index, const char * machineId)
-{
-    return std::format (L"{}\\shell\\{:02}{}", kOpenOnKey, index + 1, TextEncoding::NarrowToWide (machineId));
+    return L"\"" + cassoExe + L"\" " + LaunchCommand::MakeCassoArguments (L"%1", L"", LaunchCommand::CassoOpen::Choose);
 }
