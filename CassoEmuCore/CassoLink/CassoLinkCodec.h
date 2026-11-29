@@ -170,7 +170,7 @@ public:
     static constexpr Byte    kCaptureData      = 0xEB;
     static constexpr size_t  kCapturePages     = 54;
     static constexpr size_t  kCaptureCardPages = 53;
-    static constexpr size_t  kStoredTurnPages  = 47;
+    static constexpr size_t  kStoredTurnPages  = 46;
     static constexpr Byte    kCompareTurn      = 0x40;
     static constexpr Byte    kStoreTurn        = 0x20;
     static constexpr int     kQuarterTracks    = 140;
