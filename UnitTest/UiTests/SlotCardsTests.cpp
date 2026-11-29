@@ -9,6 +9,9 @@
 #include "Ui/Settings/SlotCards.h"
 #include "SettingsRecordingSink.h"
 
+// The settings state and the slots page are large on the stack. Suppress C6262 for this file only.
+#pragma warning (disable: 6262)
+
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
 

@@ -348,6 +348,15 @@ public:
         Assert::IsFalse (options.saveReads);
         Assert::AreEqual (S_OK, CassoExplorerShell::ParseArguments ({ L"--full-send-save-reads" }, options));
         Assert::IsTrue (options.saveReads);
+
+#if defined (_DEBUG)
+        //  A Debug build treats every Apple as having no free card only when
+        //  the argument is given.
+        Assert::AreEqual (S_OK, CassoExplorerShell::ParseArguments ({}, options));
+        Assert::IsFalse (options.linkIgnoreCard);
+        Assert::AreEqual (S_OK, CassoExplorerShell::ParseArguments ({ L"--link-ignore-card" }, options));
+        Assert::IsTrue (options.linkIgnoreCard);
+#endif
     }
 
 

@@ -1361,7 +1361,7 @@ void CassoLinkHost::ReadClient (const CassoLinkPacket & packet)
     m_client.programVersion = (Word) (packet.payload[0] | (packet.payload[1] << 8));
     m_client.shimVersion    = (Byte) (packet.payload[2] & ~flags);
     m_client.driveMap       = (Byte) (packet.payload[3] & ~LinkProgram::kReadyFreeCard);
-    m_client.hasFreeCard    = (packet.payload[3] & LinkProgram::kReadyFreeCard) != 0;
+    m_client.hasFreeCard    = (packet.payload[3] & LinkProgram::kReadyFreeCard) != 0 && !m_ignoreFreeCard;
     m_client.hasRomId       = packet.payload.size() >= 9;
     m_client.hasProgramCrc  = packet.payload.size() >= 11;
     m_client.hasSlotIds     = packet.payload.size() >= 11 + m_client.slotIds.size();

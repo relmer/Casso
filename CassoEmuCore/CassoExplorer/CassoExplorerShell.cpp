@@ -448,6 +448,10 @@ HRESULT CassoExplorerShell::ParseArguments (const std::vector<std::wstring> & ar
                 outOptions.refusal = L"--link-faults takes a list such as pc:flip@40;apple:unreadable@T17S3, not \"" + value + L"\".";
             }
         }
+        else if (argument == L"--link-ignore-card")
+        {
+            outOptions.linkIgnoreCard = true;
+        }
 #endif
         else if (!argument.empty() && !isSwitch && outOptions.openPath.empty())
         {
@@ -886,13 +890,15 @@ void CassoExplorerShell::ReportAssertion (const wchar_t * message)
 //
 //  A Debug build's fault injection: the Apple's program is built with the
 //  Fault command, --link-faults's list is armed, and each fault applied
-//  outside a connection is logged.
+//  outside a connection is logged. With --link-ignore-card, every Apple is
+//  treated as having no free language card.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void CassoExplorerShell::StartLinkFaults()
 {
     LinkFaults::Enable();
+    LinkFaults::SetFreeCardIgnored (m_options.linkIgnoreCard);
     LinkFaults::SetReporter ([this] (const std::string & text) { m_links.AppendLogRow (kFaultLogName, text); });
     LinkFaults::Arm (m_options.linkFaults);
 }

@@ -369,7 +369,9 @@ struct CommandLineOptions
         std::vector<BlockAttachment>  hdAttachments;        // --hd <slot>[.<unit>]=<image>
         std::vector<BlockAttachment>  smartPortAttachments; // --smartport <n>=<image>
         std::string  explore;                          // --explore <image>: open it in Casso Explorer instead
-        std::string  launch;                           // --launch <image>: boot it in a temporary copy of a stock machine
+        std::string  launch;                           // --launch <image>: boot it in a temporary copy of the saved machine
+        std::string  open;                             // --open <image>: boot it in the saved machine, else open the picker
+        std::string  choose;                           // --prompt-for-machine <image>: open the machine picker
         size_t       traceEntries = 0;                 // --trace [size]; 0 = off
 
         //  The power-on DRAM seed, so a startup fault seen once can be
