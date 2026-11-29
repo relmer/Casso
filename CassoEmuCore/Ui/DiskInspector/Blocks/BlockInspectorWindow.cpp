@@ -303,13 +303,11 @@ void BlockInspectorWindow::RenderIfChanged()
 
 void BlockInspectorWindow::Layout (const RECT & boundsPx, const DxuiDpiScaler & scaler)
 {
-    DxuiDpiScaler  zoomed;
+    DxuiDpiScaler  zoomed = scaler.Zoomed ((float) m_zoom);
     int            menus  = m_menus.GetHeightPx (scaler);
     int            status = m_status.GetHeightPx (scaler);
 
 
-
-    zoomed.SetDpi (static_cast<UINT> (std::lround (scaler.GetDpi() * m_zoom)));
 
     SetBounds (boundsPx);
     m_menus.Layout  ({ boundsPx.left, boundsPx.top, boundsPx.right, boundsPx.top + menus }, boundsPx, scaler);

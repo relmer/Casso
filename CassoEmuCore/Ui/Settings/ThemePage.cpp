@@ -119,6 +119,7 @@ void ThemePage::PaintPreviewWindow (IDxuiPainter                         & paint
     int      driveBarH    = 0;
     int      screenH      = 0;
     UINT     effectiveDpi = 0;
+    DxuiDpiScaler  previewScaler;
     auto      ScalePx  = [&scale] (int dp) -> int { return (int) ((float) dp * scale); };
 
 
@@ -163,7 +164,10 @@ void ThemePage::PaintPreviewWindow (IDxuiPainter                         & paint
     navH = ScalePx (kPrevNavStripDp);
     driveBarH = ScalePx (driveBandDp);
     screenH = std::max (0, prevH - titleH - navH - driveBarH);
-    effectiveDpi = (UINT) std::max (24, (int) (96.0f * scale));
+    // The preview's controls are laid out at 96 DPI zoomed to the preview's
+    // scale.
+    previewScaler = DxuiDpiScaler().Zoomed (std::max (0.25f, scale));
+    effectiveDpi  = previewScaler.GetDpi();
 
     // Caption and menu strip: the REAL ones, laid out small.
     //
@@ -177,12 +181,9 @@ void ThemePage::PaintPreviewWindow (IDxuiPainter                         & paint
     // Neither widget needs a window, a command sink or a popup host to lay
     // out and paint; input is what those are for, and a preview takes none.
     {
-        DxuiDpiScaler  chromeScaler;
         RECT           captionDip = {};
         RECT           navPx      = { prevRect.left, prevRect.top + titleH,
                                       prevRect.right, prevRect.top + titleH + navH };
-
-        chromeScaler.SetDpi (effectiveDpi);
 
         // The caption takes DIP bounds and scales them itself at paint, so
         // hand it the preview rect divided back down by the same factor.
@@ -203,7 +204,7 @@ void ThemePage::PaintPreviewWindow (IDxuiPainter                         & paint
             chromeConfigured = true;
         }
 
-        previewCaption.Layout (captionDip, chromeScaler);
+        previewCaption.Layout (captionDip, previewScaler);
         previewCaption.Paint  (painter, text, theme);
 
         // The menu bar is the other convention: PIXEL bounds, with the dpi
@@ -214,7 +215,7 @@ void ThemePage::PaintPreviewWindow (IDxuiPainter                         & paint
         menuVisual.dpi = effectiveDpi;
 
         previewMenu.SetTextRendererForMeasure (&text);
-        previewMenu.Layout                    (navPx, chromeScaler);
+        previewMenu.Layout                    (navPx, previewScaler);
         previewMenu.PaintStrip                (painter, text, menuVisual, theme);
     }
 
@@ -275,7 +276,6 @@ void ThemePage::PaintPreviewWindow (IDxuiPainter                         & paint
         ChromeVisualState  visual        = {};
         DriveWidgetState   mount0;
         DriveWidgetState   mount1;
-        DxuiDpiScaler      previewScaler;
         RECT               previewAnchor = {};
         RECT               probe         = {};
         int                widgetW       = 0;
@@ -336,7 +336,6 @@ void ThemePage::PaintPreviewWindow (IDxuiPainter                         & paint
         // LayoutDriveWidgetsInCommandBar does for the live chrome.
         previewAnchor = { 0, 0, 0, 0 };
 
-        previewScaler.SetDpi (effectiveDpi);
         previewDrives[0].Layout (previewAnchor, previewScaler);
 
         probe = previewDrives[0].GetOuterRect();

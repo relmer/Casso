@@ -877,7 +877,7 @@ void DiskInspectorWindow::OnWindowClose()
 
 void DiskInspectorWindow::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
 {
-    DxuiDpiScaler  zoomed;
+    DxuiDpiScaler  zoomed  = scaler.Zoomed ((float) m_zoom);
     int            menus   = m_menus->GetHeightPx (scaler);
     int            status  = m_statusBand->GetHeightPx (scaler);
     RECT           content = { boundsDip.left, boundsDip.top + menus, boundsDip.right, boundsDip.bottom - status };
@@ -885,7 +885,6 @@ void DiskInspectorWindow::Layout (const RECT & boundsDip, const DxuiDpiScaler & 
 
 
     m_session.hostScaler = scaler;
-    zoomed.SetDpi (static_cast<UINT> (std::lround (scaler.GetDpi() * m_zoom)));
 
     SetBounds (boundsDip);
     m_menus->Layout      ({ boundsDip.left, boundsDip.top, boundsDip.right, content.top }, scaler);
