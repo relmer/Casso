@@ -2,6 +2,8 @@
 
 #include "Pch.h"
 
+#include "CassoLink/Session/CaptureTurn.h"
+
 class CassoLinkHost;
 class DiskImage;
 struct CaptureTiming;
@@ -225,6 +227,7 @@ private:
         int                      gaps           = 0;     // the positions between tracks to read, as far as known
         int                      gapsDone       = 0;
         int                      gapReads       = 0;     // the reads of the positions between tracks done
+        CaptureTurn              turn;                   // the stored turn of the module for a language card
     };
 
     static int                  EstimateReadsLeft (const Run & run);

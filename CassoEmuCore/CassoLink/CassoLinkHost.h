@@ -12,6 +12,7 @@ class IByteStream;
 class CassoLinkVirtualDrives;
 class RawWritePass;
 class RawWriteStream;
+class CaptureTurn;
 
 
 
@@ -288,6 +289,11 @@ public:
     //  Debug build's links and the tests of recovery turn on.
     void     SetFaultProgram (bool faults) { m_faultProgram = faults; m_program.clear(); }
 
+    //  Whether a Ready's free card bit is ignored, so that every Apple is
+    //  treated as having no free language card. A Debug build's
+    //  --link-ignore-card turns it on.
+    void     SetFreeCardIgnored (bool ignored) { m_ignoreFreeCard = ignored; }
+
     //  Whether a read's blocks come with their CRC, checked here. A link over
     //  Ethernet turns it off unless its settings ask for it.
     void     SetBlockCrc    (bool crc) { m_blockCrc = crc; }
@@ -443,7 +449,10 @@ public:
     //  byte's: 0 for 8 cycles, 1 for 12, with kRecalibrate added to take
     //  the arm to track 0 first. With a position to wait on, not kNoSync,
     //  the read starts a fixed time after the marker passes there
-    //  (Capture.s); a marker that doesn't pass is the Status's error.
+    //  (Capture.s); a marker that doesn't pass is the Status's error. With
+    //  the build for a language card loaded and a stored turn given, the
+    //  request has its bits for the stored turn, which is updated from the
+    //  reply, and cleared when the read fails.
     static constexpr Byte  kNoSync      = 0xFF;
     static constexpr Byte  kRecalibrate = 0x80;
 
@@ -452,9 +461,10 @@ public:
     static constexpr Byte  kCaptureProtected = 1;
 
     HRESULT  CaptureQuarterTrack (Byte drive, Byte position, Byte delay, Byte startPercent, Byte endPercent, Byte syncPosition, std::span<const Byte> marker,
-                                  std::vector<Byte> & outBytes, CassoLinkStatus & outStatus, CaptureTiming & outTiming);
+                                  std::vector<Byte> & outBytes, CassoLinkStatus & outStatus, CaptureTiming & outTiming, CaptureTurn * ioTurn = nullptr);
 
-    //  The capture module for the program this host loads.
+    //  The capture module for the program this host loads: the build for a
+    //  language card when the program's Ready reports a free one.
     HRESULT  BuildCaptureModule  (std::vector<Byte> & outModule) const;
 
     //  A track written from a stream by the 13-sector module, which must be
@@ -674,6 +684,8 @@ private:
     VirtualFn                       m_virtualServed;
     std::string                     m_tracedReady;     // text of the last Ready traced
     bool                            m_faultProgram    = false;
+    bool                            m_ignoreFreeCard  = false;
+    bool                            m_cardCapture     = false;   // the capture module loaded is the build for a language card
     bool                            m_blockCrc        = true;
     LinkByteFault                   m_pcFault;
     std::optional<LinkFault>        m_appleFault;

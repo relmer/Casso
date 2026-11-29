@@ -534,6 +534,7 @@ slotok:
         jsr gsslow
         endif
         jsr probe
+        jsr lccheck
         jsr readid
         jsr drawscreen
 
@@ -1859,7 +1860,8 @@ bgwp:   sta wpbit
 ; ---------------------------------------------------------------------------
 
 ; sendready: Ready with this program's version, the shim's and the drives:
-; bit 0 for drive 1, bit 1 for drive 2. Then the ROM's identification bytes,
+; bit 0 for drive 1, bit 1 for drive 2, and bit 2 for a language card that
+; is present and free (lccheck). Then the ROM's identification bytes,
 ; the program's CRC as selfcrc computed it, and each slot's firmware bytes.
 sendready: ldx #0
 srloop: lda readypkt,x
@@ -1871,7 +1873,7 @@ srloop: lda readypkt,x
 
 readypkt: .byte $C1, $27, $00, CMDREADY, $C1 ^ $27 ^ $00 ^ CMDREADY
           .byte <PROGVER, >PROGVER, READYVER
-readymap: .byte $03                ; probe sets it
+readymap: .byte $03                ; probe and lccheck set it
 readyrom: .byte 0, 0, 0, 0, 0       ; $FBB3, $FBC0, $FBBF, $FB1E, and 1 on a IIgs
 readycrc: .byte 0, 0                ; selfcrc sets it, low byte first
 readyslot: .ds 28                  ; $Cn01, $Cn03, $Cn05 and $Cn07 of slots 1 to 7
@@ -7660,6 +7662,33 @@ kcb:     .byte 0, 0             ; kchget and kchput: the block
 kmi:     .byte 0                ; kmovechars: the block being copied
 kny:     .byte 0                ; krname: Y as it came
 knlen:   .byte 0                ; the name's length
+
+; lccheck: READYCARD in readymap when a language card is present and free,
+; for the capture module's build that stores a turn there. A byte of the
+; card's bank 2 is changed and read back, and put back. A card with ProDOS
+; in it, whose global page has a JMP at $BF00 and at $BF03, isn't free: the
+; turn would be written over ProDOS, and the program's exit returns to
+; BASIC under it. The ROM is selected at the end. It is here, after the
+; player's page, as the W5100 build with faults has too few bytes left
+; before that page.
+READYCARD = $04
+lccheck: lda #$4C
+        cmp $BF00
+        bne lcram
+        cmp $BF03
+        beq lcdone
+lcram:  bit $C083               ; read twice: bank 2 read and written
+        bit $C083
+        ldx $D000
+        inc $D000
+        cpx $D000
+        stx $D000
+        beq lcrom               ; no card: the ROM's byte
+        lda readymap
+        ora #READYCARD
+        sta readymap
+lcrom:  bit $C082
+lcdone: rts
 
 ; Each block of a track's two sectors, as ProDOS and Apple Pascal map them;
 ; blocks 2 to 5, the directory, are from the fifth.

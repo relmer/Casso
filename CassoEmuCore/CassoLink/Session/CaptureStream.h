@@ -60,12 +60,39 @@ public:
     //  are short.
     static bool  Decode (std::span<const Byte> encoded, size_t count, Byte moduleVersion, std::vector<Byte> & outBytes);
 
-    //  The predecessor of byte `at`, for copies: the byte `length` bytes
-    //  before it, moved by `move`. False when the read has no revolution, or
-    //  the place is before the read's first byte or not before `at`.
+    //  The capture module for a language card's encoding: after the
+    //  revolution's length, the read's place in the stored turn, low byte
+    //  first, kNoPlace for none; then as Decode, with each byte's predecessor
+    //  the one GetPredecessor returns. `stored` is the stored turn's values.
+    static bool  DecodeTurn (std::span<const Byte> encoded, size_t count, Byte moduleVersion, std::span<const Byte> stored, std::vector<Byte> & outBytes, size_t & outPlace);
+
+    //  Where a read's copies come from: its revolution's length, 0 for none,
+    //  and with the capture module for a language card, the place in the
+    //  stored turn of the read's first byte, kNoPlace for none, and the
+    //  stored turn's length.
+    static constexpr size_t  kNoPlace   = 0xFFFF;
+    static constexpr size_t  kPageBytes = 256;
+
+    struct Predecessors
+    {
+        size_t  length      = 0;
+        size_t  place       = kNoPlace;
+        size_t  storedBytes = 0;
+    };
+
+    //  The predecessor of byte `at`, for copies, with the predecessor moved
+    //  by `move`. outStored is set when it is the stored turn's byte.
+    static bool  GetPredecessor (size_t at, const Predecessors & from, ptrdiff_t move, size_t & outAt, bool & outStored);
     static bool  GetPredecessor (size_t at, size_t length, ptrdiff_t move, size_t & outAt);
 
+    //  The page from which a read's predecessors are the bytes a revolution
+    //  earlier: the one after the page with the revolution's first byte, past
+    //  every page for a read with no revolution.
+    static size_t  GetReadPage (size_t length);
+
 private:
+    static bool  DecodeValues (std::span<const Byte> encoded, size_t & ioAt, size_t count, const Predecessors & from, std::span<const Byte> stored, std::vector<Byte> & outBytes);
+
     static constexpr Byte    s_kTopBit        = 0x80;
     static constexpr size_t  s_kMismatchShare = 100;
     static constexpr Byte    s_kEscape        = 0x00;
