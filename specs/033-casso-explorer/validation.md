@@ -1495,3 +1495,31 @@ reads, 188 at 8 cycles, 48 at 12 and 424 at 10.
 This capture was made before part turns were counted, so it is the "before"
 number only. T1461 stays open: in a capture made with the current program,
 far fewer tracks must take the second batch, about 2 by the replay.
+
+## Choosing the machine an image opens in (T1531 to T1536, 2026-11-28)
+
+Debug x64 build from this branch, launched with `--title`.
+
+- `--choose` with an 800K ProDOS image opened the picker. The ][ row has the
+  reason it can't boot the image, the ][+ and //c rows have "doesn't have a
+  3.5-inch drive", and the //e, //e Enhanced and //c Plus rows have no
+  warning. The last selected machine, the //e Enhanced, was selected.
+- Selecting the ][+ changed the checkbox to "Use a temporary copy of your
+  Apple ][+ with a 3.5-inch drive and controller in slot 7 and a language
+  card added" and disabled Open. Checking it enabled Open. Open booted
+  "Apple ][ plus (temporary)".
+- `--open` with a 5.25-inch disk booted the saved //e Enhanced, without
+  "(temporary)" in the title.
+- `--open --machine Apple2c` with the 800K image opened the picker with the
+  //c selected and the checkbox "Use a temporary copy of your Apple //c with
+  a 3.5-inch drive on the disk port added".
+- Casso Explorer's Casso submenu for a disk image lists "Open in Casso (Apple
+  //e Enhanced)" and "Open in Casso...", and no Open on submenu.
+- Found and fixed on screen: the warnings were laid out in the radio
+  buttons' description area and were hard to read, and an early layout
+  pass measured them at zero width, which asserted.
+
+Not checked here: File Explorer's "Open in Casso..." and the package's
+context menu, since this sandbox doesn't write the user's registry; the
+owner's approval of the help lines and the picker's title, heading and
+buttons.
