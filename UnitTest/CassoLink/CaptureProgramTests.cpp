@@ -221,6 +221,31 @@ public:
 
     //  Every build of the program ends below PAGEBUF, the page sendpage sends
     //  a module's data from.
+    //  The timed loops of msfind and the player stay in one page in every
+    //  build, so none of their branches costs a cycle more. Their spans are
+    //  MSSPAN and PLAYSPAN in Program.s.
+    TEST_METHOD (TheTimedLoops_StayInOnePage)
+    {
+        std::unordered_map<std::string, Word>  symbols;
+        HRESULT                                hr      = S_OK;
+
+
+
+        for (LinkChip chip : { LinkChip::Acia, LinkChip::W5100, LinkChip::Cassette, LinkChip::Network })
+        {
+            symbols.clear();
+            hr = LinkProgram::GetProgramSymbols (chip, symbols);
+            Assert::IsTrue (SUCCEEDED (hr));
+
+            Assert::AreEqual (symbols["msover"] - symbols["msfind"], (int) symbols["MSSPAN"], L"MSSPAN is msfind's bytes to msover");
+            Assert::AreEqual (symbols["dly12"] + 1 - symbols["play"], (int) symbols["PLAYSPAN"], L"PLAYSPAN is the player's bytes to dly12's end");
+            Assert::AreEqual (symbols["msfind"] >> 8, (symbols["msover"] - 1) >> 8, std::format (L"chip {}: msfind is in one page", (int) chip).c_str());
+            Assert::AreEqual (symbols["play"] >> 8, symbols["dly12"] >> 8, std::format (L"chip {}: the player is in one page", (int) chip).c_str());
+        }
+    }
+
+
+
     TEST_METHOD (TheProgram_EndsBelowItsPageBuffer)
     {
         static constexpr size_t  kPageBuffer = 0x3800;

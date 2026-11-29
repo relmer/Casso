@@ -332,8 +332,8 @@ public:
     TEST_METHOD (Program_ChangesOnlyWithANewVersion)
     {
         static constexpr Word      s_kHashedVersion = 119;
-        static constexpr uint64_t  s_kAciaHash      = 0xEC69443B7FAE7577;
-        static constexpr uint64_t  s_kW5100Hash     = 0x75C04489D8EE17EC;
+        static constexpr uint64_t  s_kAciaHash      = 0xCB188E8CC8E0273D;
+        static constexpr uint64_t  s_kW5100Hash     = 0x0C33C50A35426E32;
 
         std::vector<Byte>  acia;
         std::vector<Byte>  w5100;

@@ -455,6 +455,199 @@ wsavy    = $31                  ; getbt and putb: Y as it came
         jmp entry
         .word PROGVER           ; $0803: the version the shim draws
 
+; The timed loops come first, ahead of every FAULTS hook, so they are at the
+; same addresses in every build.
+
+; msfind's loop has few cycles to spare for each nibble, so none of its
+; branches may cross a page, which costs a cycle more. MSSPAN is its bytes to
+; msover, and it starts at a page boundary only when they would cross one
+; where it is. A unit test checks the span.
+MSSPAN   = $C4
+        if (* & $FF) > ($100 - MSSPAN)
+        .align 256
+        endif
+
+; msfind: the nibbles read counted in mcnt until sector 0's address field on
+; `track` is read through its sector number, with the field's volume in mvol.
+; Each nibble is compared as it arrives, so none is missed while another is
+; decoded. C is set when the count is $5000, about three turns.
+msfind: lda track
+        lsr a
+        ora #$AA
+        sta mtodd
+        lda track
+        ora #$AA
+        sta mteven
+        ldx diskx
+msread: lda Q6L,x
+        bpl msread
+        inc mcnt
+        bne msd5
+        inc mcnt+1
+        ldy mcnt+1
+        cpy #$50
+        bcc msd5
+        jmp msover
+msd5:   cmp #$D5
+        bne msread
+msr1:   lda Q6L,x
+        bpl msr1
+        inc mcnt
+        bne msaa
+        inc mcnt+1
+msaa:   cmp #$AA
+        bne msd5
+msr2:   lda Q6L,x
+        bpl msr2
+        inc mcnt
+        bne ms96
+        inc mcnt+1
+ms96:   cmp #$96
+        bne msd5
+msv1:   lda Q6L,x
+        bpl msv1
+        inc mcnt
+        bne msv1s
+        inc mcnt+1
+msv1s:  sta mvodd
+msv2:   lda Q6L,x
+        bpl msv2
+        inc mcnt
+        bne msv2s
+        inc mcnt+1
+msv2s:  sta mveven
+mst1:   lda Q6L,x
+        bpl mst1
+        inc mcnt
+        bne mst1c
+        inc mcnt+1
+mst1c:  cmp mtodd
+        bne msd5
+mst2:   lda Q6L,x
+        bpl mst2
+        inc mcnt
+        bne mst2c
+        inc mcnt+1
+mst2c:  cmp mteven
+        bne msmiss
+mss1:   lda Q6L,x
+        bpl mss1
+        inc mcnt
+        bne mss1c
+        inc mcnt+1
+mss1c:  cmp #$AA                ; sector 0's odd bits
+        bne msmiss
+mss2:   lda Q6L,x
+        bpl mss2
+        inc mcnt
+        bne mss2c
+        inc mcnt+1
+mss2c:  cmp #$AA                ; and its even bits
+        bne msmiss
+        lda mvodd
+        sec
+        rol a
+        and mveven
+        sta mvol
+        clc
+        rts
+msmiss: jmp msd5                ; out of a branch's range
+msover: sec
+        rts
+
+; The player's cycle counts are exact only while none of its branches crosses a
+; page, which costs a cycle more. PLAYSPAN is its bytes to dly12's end, and it
+; starts at a page boundary only when they would cross one where it is. A
+; unit test checks the span.
+PLAYSPAN = $89
+        if (* & $FF) > ($100 - PLAYSPAN)
+        .align 256
+        endif
+
+; play: the stream from page A, offset Y, up to its end mark, PEND, written
+; by the drive. A 0 in the stream is a self-sync byte; every nibble has bit 7
+; set, so one bpl finds both a sync and the end.
+;
+; The stores are indexed, as in Apple's RWTS: an indexed store reads its
+; address in the cycle before it writes it, and the first access starts the
+; controller's write loop, so the second is taken as data. The controller
+; then takes data only every fourth cycle. An absolute store is a cycle out
+; of step, and nothing is written (Sather, Understanding the Apple IIe).
+;
+; Cycles from one store to the next, each a whole number of 4-cycle bit
+; cells: data to data 32; data to sync, sync to sync 40; sync to data 32.
+; Every path from a store back to plda is 21 cycles, the one that steps the
+; page as well, so a page crossing adds no time. Extra time there would put
+; zero bits between two nibbles, three or more in a row, which Apple's own
+; disks never have and which a weak drive can read as a 1.
+play:   sta plda+2
+        ldx diskx
+        lda Q6H,x
+        lda Q7L,x
+        lda #$FF
+        sta Q7H,x               ; write mode, a self-sync byte loaded
+        ora Q6L,x               ; 4
+        jsr dly12               ; 12
+        nop                     ; 2
+        jmp plda                ; 3: 21 from the store
+plda:   lda WSTREAM,y           ; 4   (the page is set above)
+        bpl pspec               ; 2 / 3
+        sta Q6H,x               ; 5: a data byte 11 after plda
+        ora Q6L,x               ; 4   at once, or the latch loads twice
+        iny                     ; 2
+        beq pcross              ; 2 / 3
+        nop                     ; 2
+        nop                     ; 2
+        nop                     ; 2
+        nop                     ; 2
+        nop                     ; 2
+        jmp plda                ; 3: 21 from the store
+pspec:  bne pdone               ; 2 / 3   the end mark
+        bit $00                 ; 3
+        lda #$FF                ; 2
+        sta Q6H,x               ; 5: a self-sync byte 19 after plda
+        ora Q6L,x               ; 4
+        iny                     ; 2
+        beq pcross              ; 2 / 3
+        nop                     ; 2
+        nop                     ; 2
+        nop                     ; 2
+        nop                     ; 2
+        nop                     ; 2
+        jmp plda                ; 3: 21 from the store
+pcross: inc plda+2              ; 6
+        bit $00                 ; 3
+        jmp plda                ; 3: 21 from the store, as without a crossing; Two self-sync bytes follow the stream's last nibble before the write is
+; turned off. The //c's IWM writes a stored byte only after the byte before
+; it, so a write turned off just after the last store loses the end of the
+; stream: a sector's epilogue, and so the sector. The first sync is stored
+; 40 cycles after the last nibble, the second 40 after it, and the wait after
+; them is past both being written.
+pdone:  nop                     ; 31 cycles to here from the last store
+        lda #$FF                ; 2
+        sta Q6H,x               ; 5: 40 after the last store
+        ora Q6L,x               ; 4
+        jsr dly12               ; 12
+        jsr dly12               ; 12
+        nop                     ; 2
+        bit $00                 ; 3
+        lda #$FF                ; 2
+        sta Q6H,x               ; 5: 40 after the first
+        ora Q6L,x               ; 4
+        jsr dly12               ; 96 cycles: both out of the IWM
+        jsr dly12
+        jsr dly12
+        jsr dly12
+        jsr dly12
+        jsr dly12
+        jsr dly12
+        jsr dly12
+        lda Q7L,x               ; read mode
+        lda Q6L,x
+        rts
+dly12:  rts                     ; jsr and rts: 12 cycles
+
+
 entry:  sei
         cld
         ldx #$FF
@@ -904,99 +1097,6 @@ msagain: lda #9                 ; the field's nibbles read so far
 msnone: lda #ERRNOTFND
         sta err
 msdone: jmp opdone
-
-; msfind's loop has few cycles to spare for each nibble, so none of its
-; branches may cross a page, which costs a cycle more; it starts at a page
-; boundary.
-        .align 256
-
-; msfind: the nibbles read counted in mcnt until sector 0's address field on
-; `track` is read through its sector number, with the field's volume in mvol.
-; Each nibble is compared as it arrives, so none is missed while another is
-; decoded. C is set when the count is $5000, about three turns.
-msfind: lda track
-        lsr a
-        ora #$AA
-        sta mtodd
-        lda track
-        ora #$AA
-        sta mteven
-        ldx diskx
-msread: lda Q6L,x
-        bpl msread
-        inc mcnt
-        bne msd5
-        inc mcnt+1
-        ldy mcnt+1
-        cpy #$50
-        bcc msd5
-        jmp msover
-msd5:   cmp #$D5
-        bne msread
-msr1:   lda Q6L,x
-        bpl msr1
-        inc mcnt
-        bne msaa
-        inc mcnt+1
-msaa:   cmp #$AA
-        bne msd5
-msr2:   lda Q6L,x
-        bpl msr2
-        inc mcnt
-        bne ms96
-        inc mcnt+1
-ms96:   cmp #$96
-        bne msd5
-msv1:   lda Q6L,x
-        bpl msv1
-        inc mcnt
-        bne msv1s
-        inc mcnt+1
-msv1s:  sta mvodd
-msv2:   lda Q6L,x
-        bpl msv2
-        inc mcnt
-        bne msv2s
-        inc mcnt+1
-msv2s:  sta mveven
-mst1:   lda Q6L,x
-        bpl mst1
-        inc mcnt
-        bne mst1c
-        inc mcnt+1
-mst1c:  cmp mtodd
-        bne msd5
-mst2:   lda Q6L,x
-        bpl mst2
-        inc mcnt
-        bne mst2c
-        inc mcnt+1
-mst2c:  cmp mteven
-        bne msmiss
-mss1:   lda Q6L,x
-        bpl mss1
-        inc mcnt
-        bne mss1c
-        inc mcnt+1
-mss1c:  cmp #$AA                ; sector 0's odd bits
-        bne msmiss
-mss2:   lda Q6L,x
-        bpl mss2
-        inc mcnt
-        bne mss2c
-        inc mcnt+1
-mss2c:  cmp #$AA                ; and its even bits
-        bne msmiss
-        lda mvodd
-        sec
-        rol a
-        and mveven
-        sta mvol
-        clc
-        rts
-msmiss: jmp msd5                ; out of a branch's range
-msover: sec
-        rts
 
 ; sendmeasure: Track measure, with mfirst, mcnt and mvol.
 sendmeasure: ldx #0
@@ -4634,92 +4734,6 @@ put44:  sta tmp
         ora #$AA
         jmp putstream
 
-; The player's cycle counts are exact only while none of its branches crosses a
-; page, which costs a cycle more; it starts a page of its own.
-        .align 256
-
-; play: the stream from page A, offset Y, up to its end mark, PEND, written
-; by the drive. A 0 in the stream is a self-sync byte; every nibble has bit 7
-; set, so one bpl finds both a sync and the end.
-;
-; The stores are indexed, as in Apple's RWTS: an indexed store reads its
-; address in the cycle before it writes it, and the first access starts the
-; controller's write loop, so the second is taken as data. The controller
-; then takes data only every fourth cycle. An absolute store is a cycle out
-; of step, and nothing is written (Sather, Understanding the Apple IIe).
-;
-; Cycles from one store to the next, each a whole number of 4-cycle bit
-; cells: data to data 32; data to sync, sync to sync 40; sync to data 32.
-; Every path from a store back to plda is 21 cycles, the one that steps the
-; page as well, so a page crossing adds no time. Extra time there would put
-; zero bits between two nibbles, three or more in a row, which Apple's own
-; disks never have and which a weak drive can read as a 1.
-play:   sta plda+2
-        ldx diskx
-        lda Q6H,x
-        lda Q7L,x
-        lda #$FF
-        sta Q7H,x               ; write mode, a self-sync byte loaded
-        ora Q6L,x               ; 4
-        jsr dly12               ; 12
-        nop                     ; 2
-        jmp plda                ; 3: 21 from the store
-plda:   lda WSTREAM,y           ; 4   (the page is set above)
-        bpl pspec               ; 2 / 3
-        sta Q6H,x               ; 5: a data byte 11 after plda
-        ora Q6L,x               ; 4   at once, or the latch loads twice
-        iny                     ; 2
-        beq pcross              ; 2 / 3
-        nop                     ; 2
-        nop                     ; 2
-        nop                     ; 2
-        nop                     ; 2
-        nop                     ; 2
-        jmp plda                ; 3: 21 from the store
-pspec:  bne pdone               ; 2 / 3   the end mark
-        bit $00                 ; 3
-        lda #$FF                ; 2
-        sta Q6H,x               ; 5: a self-sync byte 19 after plda
-        ora Q6L,x               ; 4
-        iny                     ; 2
-        beq pcross              ; 2 / 3
-        nop                     ; 2
-        nop                     ; 2
-        nop                     ; 2
-        nop                     ; 2
-        nop                     ; 2
-        jmp plda                ; 3: 21 from the store
-pcross: inc plda+2              ; 6
-        bit $00                 ; 3
-        jmp plda                ; 3: 21 from the store, as without a crossing; Two self-sync bytes follow the stream's last nibble before the write is
-; turned off. The //c's IWM writes a stored byte only after the byte before
-; it, so a write turned off just after the last store loses the end of the
-; stream: a sector's epilogue, and so the sector. The first sync is stored
-; 40 cycles after the last nibble, the second 40 after it, and the wait after
-; them is past both being written.
-pdone:  nop                     ; 31 cycles to here from the last store
-        lda #$FF                ; 2
-        sta Q6H,x               ; 5: 40 after the last store
-        ora Q6L,x               ; 4
-        jsr dly12               ; 12
-        jsr dly12               ; 12
-        nop                     ; 2
-        bit $00                 ; 3
-        lda #$FF                ; 2
-        sta Q6H,x               ; 5: 40 after the first
-        ora Q6L,x               ; 4
-        jsr dly12               ; 96 cycles: both out of the IWM
-        jsr dly12
-        jsr dly12
-        jsr dly12
-        jsr dly12
-        jsr dly12
-        jsr dly12
-        jsr dly12
-        lda Q7L,x               ; read mode
-        lda Q6L,x
-        rts
-dly12:  rts                     ; jsr and rts: 12 cycles
 
 
 ; ---------------------------------------------------------------------------
