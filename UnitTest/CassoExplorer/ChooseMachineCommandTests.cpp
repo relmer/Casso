@@ -147,8 +147,8 @@ public:
 
         Assert::AreEqual ((size_t) 2, launcher->launched.size(), L"the item without a path is passed over");
         Assert::AreEqual (std::wstring (kCasso), launcher->launched[0].exePath);
-        Assert::AreEqual (std::wstring (L"--choose \"C:\\disks\\game.dsk\""),  launcher->launched[0].arguments);
-        Assert::AreEqual (std::wstring (L"--choose \"C:\\my disks\\hd.po\""),  launcher->launched[1].arguments);
+        Assert::AreEqual (std::wstring (L"--prompt-for-machine \"C:\\disks\\game.dsk\""),  launcher->launched[0].arguments);
+        Assert::AreEqual (std::wstring (L"--prompt-for-machine \"C:\\my disks\\hd.po\""),  launcher->launched[1].arguments);
     }
 
 

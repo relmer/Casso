@@ -725,7 +725,7 @@ static vector<MachinePickerModel::Row> CheckSavedMachines (
 //
 //  --open boots the saved machine, from --machine or else the last one
 //  selected, with the image on a drive it has. When the machine can't take
-//  the image as it is, and for --choose, the machine picker opens, and the
+//  the image as it is, and for --prompt-for-machine, the machine picker opens, and the
 //  machine chosen there boots as it is or as a temporary copy. Closing the
 //  picker exits.
 //
@@ -1375,7 +1375,7 @@ extern "C" int WINAPI wCassoMain (
     }
 
     // --launch boots a temporary copy of the saved machine, --open and
-    // --choose place an image in a saved machine or a copy; otherwise the
+    // --prompt-for-machine place an image in a saved machine or a copy; otherwise the
     // saved machine boots.
     if (!parsed.launch.empty())
     {

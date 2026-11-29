@@ -3178,7 +3178,7 @@ namespace CommandLineTests
         TEST_METHOD (Emulator_OpenAndChoose_TakeAnImage)
         {
             ArgVector                            open    = { "--open", "C:\\disks\\a.dsk", "--machine", "Apple2c" };
-            ArgVector                            choose  = { "--choose", "C:\\disks\\b.po" };
+            ArgVector                            choose  = { "--prompt-for-machine", "C:\\disks\\b.po" };
             CommandLineOptions::EmulatorOptions  opened  = CommandLineParser::ParseEmulator (open.Count(), open.Data());
             CommandLineOptions::EmulatorOptions  chosen  = CommandLineParser::ParseEmulator (choose.Count(), choose.Data());
 
@@ -3199,18 +3199,18 @@ namespace CommandLineTests
 
             Assert::IsTrue (parsed.verdict == CommandLineOptions::EmulatorOptions::Verdict::Refused);
             Assert::AreEqual (std::string ("Error: conflicting options\n"
-                                           "       Use one of --launch, --open, and --choose."),
+                                           "       Use one of --launch, --open, and --prompt-for-machine."),
                               parsed.refusalMessage);
         }
 
         TEST_METHOD (Emulator_ChooseWithADriveSwitch_IsAnError)
         {
-            ArgVector                            args   = { "--choose", "x.dsk", "--disk1", "a.dsk" };
+            ArgVector                            args   = { "--prompt-for-machine", "x.dsk", "--disk1", "a.dsk" };
             CommandLineOptions::EmulatorOptions  parsed = CommandLineParser::ParseEmulator (args.Count(), args.Data());
 
 
 
-            Assert::IsTrue (parsed.refusalMessage.starts_with ("Error: --choose chooses the drive"), TextEncoding::NarrowToWide (parsed.refusalMessage).c_str());
+            Assert::IsTrue (parsed.refusalMessage.starts_with ("Error: --prompt-for-machine chooses the drive"), TextEncoding::NarrowToWide (parsed.refusalMessage).c_str());
         }
 
         //  A tape goes in by name either way, and a missing name is an error

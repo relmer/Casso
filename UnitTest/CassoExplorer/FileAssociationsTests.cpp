@@ -140,7 +140,7 @@ public:
             Assert::IsTrue   (classes.GetValue (verb, L"MUIVerb", value));
             Assert::AreEqual (std::wstring (L"Open in Casso..."), value);
             Assert::IsTrue   (classes.GetValue (verb + L"\\command", L"", value));
-            Assert::AreEqual (std::wstring (L"\"C:\\Casso\\Casso.exe\" --choose \"%1\""), value);
+            Assert::AreEqual (std::wstring (L"\"C:\\Casso\\Casso.exe\" --prompt-for-machine \"%1\""), value);
         }
     }
 

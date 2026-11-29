@@ -4395,7 +4395,7 @@ it was.
 - **FR-317**: The proposed UI text MUST be approved by the owner before it
   ships: "Open in Casso (<machine>)" and "Open in Casso..."; the picker's
   warning lines and checkbox; the title bar suffix "(temporary)"; the
-  `--launch`, `--open`, `--choose` and `--machine` help lines; and the
+  `--launch`, `--open`, `--prompt-for-machine` and `--machine` help lines; and the
   notices in contracts/temporary-launch.md.
 - **FR-318**: Placement MUST check the model as well as the slots. For a
   block image on a machine with less than 64K, the temporary copy MUST get a

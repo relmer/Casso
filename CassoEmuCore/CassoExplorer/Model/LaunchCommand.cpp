@@ -129,7 +129,7 @@ std::wstring LaunchCommand::MakeCassoArguments (const std::wstring & diskPath, c
         quoted = L"\"" + quoted + L"\"";
     }
 
-    arguments = (how == CassoOpen::Choose ? L"--choose " : L"--open ") + quoted;
+    arguments = (how == CassoOpen::Choose ? L"--prompt-for-machine " : L"--open ") + quoted;
 
     if (!titlePrefix.empty())
     {

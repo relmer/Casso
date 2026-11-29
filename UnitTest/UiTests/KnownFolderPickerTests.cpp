@@ -129,7 +129,7 @@ public:
                           LaunchCommand::MakeCassoArguments (L"C:\\disks\\game.dsk", L""));
         Assert::AreEqual (std::wstring (L"--open \"C:\\my disks\\game.dsk\" --title tag"),
                           LaunchCommand::MakeCassoArguments (L"C:\\my disks\\game.dsk", L"tag"));
-        Assert::AreEqual (std::wstring (L"--choose \"C:\\disks\\game.dsk\" --title tag"),
+        Assert::AreEqual (std::wstring (L"--prompt-for-machine \"C:\\disks\\game.dsk\" --title tag"),
                           LaunchCommand::MakeCassoArguments (L"C:\\disks\\game.dsk", L"tag", LaunchCommand::CassoOpen::Choose));
         Assert::AreEqual (std::wstring (L"\"a \\\"b\\\\\""), LaunchCommand::QuoteArgument (L"a \"b\\"));
     }

@@ -36,7 +36,7 @@ public:
     //  take the image as it is. Choose: the machine picker.
     enum class CassoOpen { Saved, Choose };
 
-    //  `--open "<path>"` or `--choose "<path>"`, then `--title <prefix>` when
+    //  `--open "<path>"` or `--prompt-for-machine "<path>"`, then `--title <prefix>` when
     //  there is one.
     static std::wstring  MakeCassoArguments (const std::wstring & diskPath, const std::wstring & titlePrefix, CassoOpen how = CassoOpen::Saved);
 

@@ -1500,7 +1500,7 @@ far fewer tracks must take the second batch, about 2 by the replay.
 
 Debug x64 build from this branch, launched with `--title`.
 
-- `--choose` with an 800K ProDOS image opened the picker. The ][ row has the
+- `--prompt-for-machine` with an 800K ProDOS image opened the picker. The ][ row has the
   reason it can't boot the image, the ][+ and //c rows have "doesn't have a
   3.5-inch drive", and the //e, //e Enhanced and //c Plus rows have no
   warning. The last selected machine, the //e Enhanced, was selected.
@@ -1519,7 +1519,17 @@ Debug x64 build from this branch, launched with `--title`.
   buttons' description area and were hard to read, and an early layout
   pass measured them at zero width, which asserted.
 
-Not checked here: File Explorer's "Open in Casso..." and the package's
-context menu, since this sandbox doesn't write the user's registry; the
-owner's approval of the help lines and the picker's title, heading and
-buttons.
+The owner checked File Explorer on 2026-11-29, with this build registered
+from Casso Explorer's Options and Casso Explorer started outside Claude Code:
+
+- Turning the Options checkbox on and off adds and removes the verbs in File
+  Explorer at once, without restarting it.
+- "Open in Casso..." is under Show more options and opens the picker.
+- Double-clicking an image the saved machine takes boots it, and
+  double-clicking one it can't take opens the picker with that machine
+  selected.
+- The picker's checks and Casso Explorer's two Casso submenu items pass.
+
+The owner approved the picker's title, heading and buttons, and the help
+lines once `--choose` was renamed `--prompt-for-machine`. Not checked: the
+package's context menu.

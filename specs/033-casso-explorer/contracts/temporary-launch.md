@@ -4,7 +4,7 @@
 
 ```text
 Casso.exe --open <image> [--machine <id>] [--title <text>]
-Casso.exe --choose <image> [--title <text>]
+Casso.exe --prompt-for-machine <image> [--title <text>]
 Casso.exe --launch <image> [--machine <id>] [--title <text>]
 ```
 
@@ -13,11 +13,11 @@ Casso.exe --launch <image> [--machine <id>] [--title <text>]
   is used, else the Apple //e.
 - `--open` boots the saved machine with the image on a drive it has. When
   the machine can't take the image as it is, the machine picker opens.
-- `--choose` opens the machine picker.
+- `--prompt-for-machine` opens the machine picker.
 - `--launch` boots a temporary copy of the saved machine, with the cards and
   drives the image requires added. The copy saves nothing, and the title has
   "(temporary)".
-- Casso accepts one of `--open`, `--choose` and `--launch`, and none of them
+- Casso accepts one of `--open`, `--prompt-for-machine` and `--launch`, and none of them
   with `--disk1`, `--disk2`, `--hd` or `--smartport`: the placement chooses
   the drive.
 - A relaunch after a self-update drops all three and `--machine`.
@@ -35,7 +35,7 @@ Help lines (FR-317):
                    saved.
 --open <image>     Boot this image in the saved machine. When the machine can't
                    take the image as it is, choose a machine instead.
---choose <image>   Choose the machine to boot this image in.
+--prompt-for-machine <image>   Prompts for the machine to boot this image in.
 --machine <name>   Which machine to boot, such as Apple2e.
 ```
 
@@ -62,7 +62,7 @@ The picker lists the six saved machines and checks each against the image
 
 - "Open in Casso (<machine>)", <machine> being the last selected machine,
   starts `--open "<image>"`.
-- "Open in Casso..." starts `--choose "<image>"`.
+- "Open in Casso..." starts `--prompt-for-machine "<image>"`.
 
 ## Registry, unpackaged builds
 
@@ -72,7 +72,7 @@ HKCU\Software\Classes\Casso.DiskImage.<ext>\shell\open\command
 HKCU\Software\Classes\Casso.DiskImage.<ext>\shell\ChooseMachine
     MUIVerb = Open in Casso...
     Icon    = "<Casso.exe>",0
-    command = "<Casso.exe>" --choose "%1"
+    command = "<Casso.exe>" --prompt-for-machine "%1"
 ```
 
 `<ext>`: .dsk .do .po .woz .nib .nb2 .d13 .2mg .2img .hdv .dc .dc42 .image.
@@ -91,7 +91,7 @@ Registering removes the Open in Casso on submenu an earlier build wrote:
 - A drive switch with one of them: "--open chooses the drive, so it can't be
   combined with --disk1, --disk2, --hd or --smartport."
 - Two of them: "Error: conflicting options / Use one of --launch, --open,
-  and --choose."
+  and --prompt-for-machine."
 
 ## Package
 
@@ -99,4 +99,4 @@ Each `uap3:FileTypeAssociation` uses `--open "%1"` for its default and Open
 verbs. A `windows.fileExplorerContextMenus` extension attaches
 `ChooseMachineCommand` (CLSID `146E9396-94F5-4962-A61F-DC6AE6CC30A4`, in
 CassoShellExtension.dll) to each type: "Open in Casso...", starting
-`--choose "<image>"`. The block types are added as separate associations.
+`--prompt-for-machine "<image>"`. The block types are added as separate associations.

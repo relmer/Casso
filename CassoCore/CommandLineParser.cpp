@@ -327,7 +327,7 @@ static constexpr const char *  s_kpszEmulatorOptions[] =
 {
     "launch",
     "open",
-    "choose",
+    "prompt-for-machine",
     "machine",
     "disk1",
     "disk2",
@@ -366,23 +366,23 @@ static constexpr const char *  s_kpszEmulatorOptions[] =
 //  repeated would truncate the capture it was opened for.
 static constexpr CommandLineParser::EmulatorRelaunchRule  s_kEmulatorRelaunchRules[] =
 {
-    { "launch",         CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Drop   },
-    { "open",           CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Drop   },
-    { "choose",         CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Drop   },
-    { "machine",        CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Drop   },
-    { "disk1",          CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Drop   },
-    { "disk2",          CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Drop   },
-    { "hd",             CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Drop   },
-    { "smartport",      CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Drop   },
-    { "tape",           CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Drop   },
-    { "trace",          CommandLineParser::OptionValue::OptionalSize, CommandLineParser::RelaunchRule::Repeat },
-    { "seed",           CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Drop   },
-    { "no-image-watch", CommandLineParser::OptionValue::None,         CommandLineParser::RelaunchRule::Repeat },
-    { "title",          CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Repeat },
-    { "serial-log",     CommandLineParser::OptionValue::OptionalPath, CommandLineParser::RelaunchRule::Drop   },
-    { "updated",       CommandLineParser::OptionValue::None,         CommandLineParser::RelaunchRule::Drop   },
-    { "cleanup-old",    CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Drop   },
-    { "explore",        CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Drop   },
+    { "launch",             CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Drop   },
+    { "open",               CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Drop   },
+    { "prompt-for-machine", CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Drop   },
+    { "machine",            CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Drop   },
+    { "disk1",              CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Drop   },
+    { "disk2",              CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Drop   },
+    { "hd",                 CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Drop   },
+    { "smartport",          CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Drop   },
+    { "tape",               CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Drop   },
+    { "trace",              CommandLineParser::OptionValue::OptionalSize, CommandLineParser::RelaunchRule::Repeat },
+    { "seed",               CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Drop   },
+    { "no-image-watch",     CommandLineParser::OptionValue::None,         CommandLineParser::RelaunchRule::Repeat },
+    { "title",              CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Repeat },
+    { "serial-log",         CommandLineParser::OptionValue::OptionalPath, CommandLineParser::RelaunchRule::Drop   },
+    { "updated",            CommandLineParser::OptionValue::None,         CommandLineParser::RelaunchRule::Drop   },
+    { "cleanup-old",        CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Drop   },
+    { "explore",            CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Drop   },
 };
 
 
@@ -401,11 +401,11 @@ static constexpr CommandLineParser::EmulatorFlag  s_kEmulatorFlags[] =
     { "--disk1",   " <image>", "Insert this image into drive 1." },
     { "--disk2",   " <image>", "Insert this image into drive 2." },
     { "--launch",  " <image>", "Boot this image in a temporary copy of the saved machine, with the "
-                               "cards and drives the image requires added. Changes made while it "
-                               "runs, to the machine or to Casso's settings, aren't saved." },
-    { "--open",    " <image>", "Boot this image in the saved machine. When the machine can't take "
-                               "the image as it is, choose a machine instead." },
-    { "--choose",  " <image>", "Choose the machine to boot this image in." },
+                               "cards and drives the image requires added." },
+    { "--open",    " <image>", "Boot this image in the saved machine. Prompts for another machine "
+                               "if the saved machine can't boot the image." },
+    { "--prompt-for-machine", " <image>",
+                               "Prompts for the machine to boot this image in." },
     { "--hd",      " <slot>[.<unit>]=<image>",
                                "Attach this image to the hard disk or UniDisk 3.5 card "
                                "in the slot, for this run. The unit is a SCSI ID or a "
@@ -4501,7 +4501,7 @@ CommandLineOptions::EmulatorOptions CommandLineParser::ParseEmulator (int argc, 
         else if (arg == "--explore" && hasValue) { parsed.explore = argv[++i]; }
         else if (arg == "--launch"  && hasValue) { parsed.launch  = argv[++i]; }
         else if (arg == "--open"    && hasValue) { parsed.open    = argv[++i]; }
-        else if (arg == "--choose"  && hasValue) { parsed.choose  = argv[++i]; }
+        else if (arg == "--prompt-for-machine" && hasValue) { parsed.choose = argv[++i]; }
         else if (arg == "--trace")
         {
             parsed.traceEntries = CommandLineOptions::EmulatorOptions::kTraceDefaultEntries;
@@ -4564,12 +4564,12 @@ CommandLineOptions::EmulatorOptions CommandLineParser::ParseEmulator (int argc, 
     }
 
     //  The placement picks the drive for the image of --launch, --open and
-    //  --choose, and only one of them is used.
+    //  --prompt-for-machine, and only one of them is used.
     if (parsed.verdict == CommandLineOptions::EmulatorOptions::Verdict::Clean)
     {
         int           placedCount = (int) !parsed.launch.empty() + (int) !parsed.open.empty() + (int) !parsed.choose.empty();
         bool          hasDrives   = !parsed.disk1.empty() || !parsed.disk2.empty() || !parsed.hdAttachments.empty() || !parsed.smartPortAttachments.empty();
-        const char  * placedFlag  = !parsed.launch.empty() ? "--launch" : (!parsed.open.empty() ? "--open" : "--choose");
+        const char  * placedFlag  = !parsed.launch.empty() ? "--launch" : (!parsed.open.empty() ? "--open" : "--prompt-for-machine");
 
 
 
@@ -4577,7 +4577,7 @@ CommandLineOptions::EmulatorOptions CommandLineParser::ParseEmulator (int argc, 
         {
             parsed.verdict        = CommandLineOptions::EmulatorOptions::Verdict::Refused;
             parsed.refusalMessage = "Error: conflicting options\n"
-                                    "       Use one of --launch, --open, and --choose.";
+                                    "       Use one of --launch, --open, and --prompt-for-machine.";
         }
         else if (placedCount == 1 && hasDrives)
         {
@@ -4680,7 +4680,7 @@ void CommandLineParser::RefuseEmulatorArgument (const std::string               
           || canonical == "--tape"    || canonical == "--seed"
           || canonical == "--cleanup-old" || canonical == "--hd"
           || canonical == "--smartport" || canonical == "--launch"
-          || canonical == "--open"      || canonical == "--choose")
+          || canonical == "--open"      || canonical == "--prompt-for-machine")
     {
         parsed.refusalMessage = "Error: missing value for " + raw;
     }

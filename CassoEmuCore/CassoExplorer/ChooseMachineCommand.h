@@ -19,7 +19,7 @@
 //  build folder and lock it.
 //
 //  Choosing it starts the Casso.exe beside the DLL with
-//  `--choose "<image>"`, which opens Casso's machine picker, as Casso
+//  `--prompt-for-machine "<image>"`, which opens Casso's machine picker, as Casso
 //  Explorer's "Open in Casso..." does.
 //
 //  The class is built into CassoShellExtension.dll, which File Explorer loads.
