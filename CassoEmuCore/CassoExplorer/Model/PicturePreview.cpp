@@ -274,6 +274,33 @@ bool PicturePreview::HasSuffix (std::string_view name, std::string_view suffix)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  PicturePreview::MakeWave
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<double> PicturePreview::MakeWave (int count, bool sine)
+{
+    static constexpr double  s_kTwoPi = 6.283185307179586;
+    std::vector<double>      wave ((size_t) count, 0.0);
+
+
+
+    for (int i = 0; i < count; i++)
+    {
+        double  phase = s_kTwoPi * (double) i / (double) count;
+
+        wave[(size_t) i] = sine ? std::sin (phase) : std::cos (phase);
+    }
+
+    return wave;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  PicturePreview::MeasurePeriodFour
 //
 //  Every other row read as 560 dots, the power of its spectrum at period
@@ -286,23 +313,31 @@ bool PicturePreview::HasSuffix (std::string_view name, std::string_view suffix)
 
 double PicturePreview::MeasurePeriodFour (std::span<const Byte> bytes)
 {
-    static constexpr int     s_kDots   = 560;
-    static constexpr int     s_kFirst  = 100;
-    static constexpr int     s_kLast   = 180;
-    static constexpr double  s_kTwoPi  = 6.283185307179586;
-    size_t                   half      = bytes.size() / 2;
-    double                   at        = 0.0;
-    double                   around    = 0.0;
-    int                      aroundN   = 0;
-    std::vector<double>      dots (s_kDots, 0.0);
+    //  Every phase is a whole number of 560ths of a turn, so the cosines and
+    //  sines are computed once. Over a whole row, each frequency's cosines
+    //  and sines sum to zero, so the row's mean drops out and only the lit
+    //  dots are summed.
+    static constexpr int               s_kDots   = 560;
+    static constexpr int               s_kFirst  = 100;
+    static constexpr int               s_kLast   = 180;
+    static const std::vector<double>   s_cosines = MakeWave (s_kDots, false);
+    static const std::vector<double>   s_sines   = MakeWave (s_kDots, true);
+    size_t                             half      = bytes.size() / 2;
+    double                             at        = 0.0;
+    double                             around    = 0.0;
+    int                                aroundN   = 0;
+    std::vector<int>                   lit;
 
 
+
+    lit.reserve (s_kDots);
 
     for (int y = 0; y < kHeight / 2; y += 2)
     {
         size_t  row  = (size_t) (((y & 7) << 10) | (((y >> 3) & 7) << 7)) + (size_t) ((y >> 6) * 40);
         int     x    = 0;
-        double  mean = 0.0;
+
+        lit.clear();
 
         for (int col = 0; col < 40; col++)
         {
@@ -312,13 +347,13 @@ double PicturePreview::MeasurePeriodFour (std::span<const Byte> bytes)
 
                 for (int bit = 0; bit < 7; bit++, x++)
                 {
-                    dots[(size_t) x] = (double) ((value >> bit) & 1);
-                    mean            += dots[(size_t) x];
+                    if ((value >> bit) & 1)
+                    {
+                        lit.push_back (x);
+                    }
                 }
             }
         }
-
-        mean /= s_kDots;
 
         for (int k = s_kFirst; k <= s_kLast + (3 * s_kDots / 4 - s_kLast); k++)
         {
@@ -332,12 +367,12 @@ double PicturePreview::MeasurePeriodFour (std::span<const Byte> bytes)
                 continue;
             }
 
-            for (int i = 0; i < s_kDots; i++)
+            for (int i : lit)
             {
-                double  phase = s_kTwoPi * (double) k * (double) i / (double) s_kDots;
+                size_t  step = (size_t) ((k * i) % s_kDots);
 
-                re += (dots[(size_t) i] - mean) * std::cos (phase);
-                im -= (dots[(size_t) i] - mean) * std::sin (phase);
+                re += s_cosines[step];
+                im -= s_sines[step];
             }
 
             if (isPeak)
