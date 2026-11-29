@@ -1495,3 +1495,44 @@ reads, 188 at 8 cycles, 48 at 12 and 424 at 10.
 This capture was made before part turns were counted, so it is the "before"
 number only. T1461 stays open: in a capture made with the current program,
 far fewer tracks must take the second batch, about 2 by the replay.
+
+## Raw capture with a stored turn on the owner's //c (T1458, T1462, T1449, T1461, 2026-11-28)
+
+Karateka side A, the copy written as arcs on drive 1, captured on drive 2
+of the owner's //c with program 118 and the capture module's build for a
+free language card, version 17. The //c was started from the bootstrap with
+no DOS, reported a free card, and was sent that build. The capture is
+`T1449 Karateka D2 capture of D1 write.woz` in `Downloads`. Casso Explorer's
+boot check booted it on the emulated //c.
+
+| Capture | Program, module | Reads | Time | Seconds a read |
+|---|---|---|---|---|
+| Drive 2, 2026-11-27 | 115, 11 | 598 | 34 min | 3.17 median |
+| Drive 1, 2026-11-28 | 116, 13 | 653 | 29.8 min | 2.67 median, 2.74 mean |
+| Drive 2, 2026-11-28, this one | 118, 17 | 596 | 20.4 min | 2.05 mean |
+
+From the link log, for a read of this capture: 0.99 s from the request to
+the first packet (0.67 s before), 0.79 s from the first packet to the last
+for a mean of 13.6 packets and a median of 7 (35 and 32 before), and 0.16 s
+from the Status to the next request. The estimate from saved reads was 14.5
+packets a read and about 21 minutes (research.md R77).
+
+The reads are 53 pages. `RealReads_BuildAWoz` builds a WOZ from the saved
+reads with 49 streams, 14 weak and none unstable, against 50, 18 and 1 for
+the drive 1 capture of the same disk; its last check, track 0's first sector
+as a standard sector, fails for both, as Karateka's track 0 is not a
+standard track. `RealReads_PositionsThatReadATrack` has each track read from
+two quarter tracks below its position to one above on drive 2.
+
+Second batch of reads at 10 cycles (T1461), by whole track:
+
+| Capture | One batch | Second batch | No read at 10 cycles |
+|---|---|---|---|
+| 2026-11-27, before part turns were counted | 15 | 19 | 1 |
+| Drive 1, 2026-11-28 | 22 | 13 | 0 |
+| Drive 2, 2026-11-28, this one | 27 | 7 | 1 |
+
+The replay's estimate was about 2 tracks with the second batch; real
+captures have 13 and 7.
+
+Not run: the build with no card on the //c, the path a ][ Plus takes.
