@@ -5941,8 +5941,11 @@ pcnone: .text "No reply "
         .byte 0
 
 ; showerr: the last operation's error, as ERROR: WRITE-PROTECTED DISK IN D2 or
-; ERROR: BAD DATA D2, T17, S5, or the row cleared when it succeeded.
-showerr: ldx #<ROWER
+; ERROR: BAD DATA D2, T17, S5, or the row cleared when it succeeded. During a
+; Full Send the row is drive 7's, and each drive's row has its result.
+showerr: lda fsmode
+        bne sedone
+        ldx #<ROWER
         lda #>ROWER
         jsr fullrow
         lda err

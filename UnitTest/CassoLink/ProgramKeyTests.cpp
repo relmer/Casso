@@ -244,6 +244,37 @@ public:
 
 
 
+    //  During a Full Send, row 13 is drive 7's. A reply after a second or two
+    //  of silence, as while the PC saves an image, is a new connection. The
+    //  error row is cleared on the standard screen, and drive 7's row isn't.
+    TEST_METHOD (AReplyAfterASilence_DoesNotClearDrive7sRow)
+    {
+        static constexpr uint64_t  kSilence = 3 * kClockHz / 2;    // under PCGONE's 5 seconds
+
+        ProgramRig                rig (Dos33());
+        FullSendScreen            session;
+        const Byte                sector[] = { 0 };
+        std::vector<Byte>         data;
+        CassoLinkStatus           status;
+        std::vector<std::string>  rows;
+
+
+
+        session.drives[6] = FullSendDriveState::Checking;
+        rows              = session.GetRows();
+
+        AssertSucceeded (rig.host->SetSpeed (kFastControl));
+        AssertSucceeded (rig.host->SendSessionScreen (true, 0, rows));
+        AssertSucceeded (rig.host->ReadSectors (1, 0, sector, data, status));
+
+        rig.machine.RunCycles (kSilence);
+        AssertSucceeded (rig.host->ReadSectors (1, 0, sector, data, status));
+
+        Assert::IsTrue (ReadScreen (rig).find ("D7: Checking") != std::string::npos, L"Drive 7's row is on the Apple's screen after the silence");
+    }
+
+
+
     //  The row for an image being booted is drawn on the Apple, and the
     //  tones for a boot result sound: each takes the cycles of its notes
     //  longer than a screen with no tone, the buzz longer than the beeps.
