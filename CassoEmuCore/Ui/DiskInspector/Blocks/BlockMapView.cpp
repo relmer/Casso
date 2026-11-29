@@ -106,6 +106,7 @@ void BlockMapView::Refresh()
             m_highlightBox = m_hasHighlight ? RECT { std::min (m_highlightBox.left, column), std::min (m_highlightBox.top, row),
                                                      std::max (m_highlightBox.right, column + 1), std::max (m_highlightBox.bottom, row + 1) }
                                             : RECT { column, row, column + 1, row + 1 };
+            m_firstHighlight    = m_hasHighlight ? m_firstHighlight : block;
 
             m_highlighted[cell] = true;
             m_hasHighlight      = true;
@@ -392,6 +393,33 @@ InspectorViewModel::View BlockMapView::GetBoxView (double left, double top, doub
     double                    w     = (double) (grid.right - grid.left);
     double                    h     = (double) (grid.bottom - grid.top);
     double                    most  = m_stops.empty() ? 1.0 : m_stops.back();
+    InspectorViewModel::View  view;
+
+
+
+    view.zoom = std::clamp (std::min (w * kFlightFill / std::max (1.0, right - left), h * kFlightFill / std::max (1.0, bottom - top)), 1.0, most);
+
+    return GetPointView ((left + right) / 2, (top + bottom) / 2, view.zoom);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockMapView::GetPointView
+//
+//  The view at a zoom that centers a point of the fit grid, in pixels. The
+//  pan is clamped to the grid's cells.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+InspectorViewModel::View BlockMapView::GetPointView (double x, double y, double zoom) const
+{
+    RECT                      grid  = GetGridRect();
+    double                    w     = (double) (grid.right - grid.left);
+    double                    h     = (double) (grid.bottom - grid.top);
     BlockMapGrid              fit   = BlockMapGrid (m_blockCount, (int) w, (int) h);
     double                    gridW = fit.GetBlockColumns() * fit.GetBlockPx();
     double                    gridH = std::ceil ((double) m_blockCount / fit.GetBlockColumns()) * fit.GetBlockPx();
@@ -399,11 +427,50 @@ InspectorViewModel::View BlockMapView::GetBoxView (double left, double top, doub
 
 
 
-    view.zoom  = std::clamp (std::min (w * kFlightFill / std::max (1.0, right - left), h * kFlightFill / std::max (1.0, bottom - top)), 1.0, most);
-    view.pan.x = -std::clamp (view.zoom * (left + right) / 2 - w / 2, 0.0, std::max (0.0, view.zoom * gridW - w));
-    view.pan.y = -std::clamp (view.zoom * (top + bottom) / 2 - h / 2, 0.0, std::max (0.0, view.zoom * gridH - h));
+    view.zoom  = zoom;
+    view.pan.x = -std::clamp (zoom * x - w / 2, 0.0, std::max (0.0, zoom * gridW - w));
+    view.pan.y = -std::clamp (zoom * y - h / 2, 0.0, std::max (0.0, zoom * gridH - h));
 
     return view;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockMapView::IsHighlightInView
+//
+//  Whether any highlighted cell is at least partly in view.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BlockMapView::IsHighlightInView (const RECT & grid) const
+{
+    double    pitch = std::max (0.001, m_grid.GetPitch());
+    int       c0    = std::max (0, (int) (m_panX / pitch));
+    int       r0    = std::max (0, (int) (m_panY / pitch));
+    int       c1    = std::min (m_grid.GetColumns() - 1, (int) ((m_panX + (grid.right - grid.left)) / pitch));
+    int       r1    = std::min (m_grid.GetRows() - 1, (int) ((m_panY + (grid.bottom - grid.top)) / pitch));
+    uint32_t  cell  = 0;
+
+
+
+    for (int r = r0; r <= r1; r++)
+    {
+        for (int c = c0; c <= c1; c++)
+        {
+            cell = (uint32_t) (r * m_grid.GetColumns() + c);
+
+            if (cell < m_highlighted.size() && m_highlighted[cell])
+            {
+                return true;
+            }
+        }
+    }
+
+    return false;
 }
 
 
@@ -453,6 +520,24 @@ void BlockMapView::StartFlight (double nowMs)
     m_flightTo      = GetBoxView (left, top, right, bottom);
     m_flightMid     = GetBoxView (std::min (cx, left), std::min (cy, top), std::max (cx, right), std::max (cy, bottom));
     m_isTwoLegs     = m_flightMid.zoom < std::min (m_flightFrom.zoom, m_flightTo.zoom) - 1e-9;
+
+    //  A flight zooms out to fit the highlighted blocks only when they are
+    //  narrower than the map. Blocks across the whole width, such as a large
+    //  file's, are left at the zoom as it is: the view doesn't move while
+    //  any of them is in view, and otherwise centers the first of them.
+    if (m_flightTo.zoom < m_zoom && m_highlightBox.left == 0 && m_highlightBox.right >= fit.GetBlockColumns())
+    {
+        if (IsHighlightInView (grid))
+        {
+            return;
+        }
+
+        m_flightTo  = GetPointView ((m_firstHighlight % (uint32_t) fit.GetBlockColumns() + 0.5) * s,
+                                    (m_firstHighlight / (uint32_t) fit.GetBlockColumns() + 0.5) * s,
+                                    m_zoom);
+        m_isTwoLegs = false;
+    }
+
     m_flightStartMs = nowMs;
     m_isFlying      = true;
 }
@@ -842,8 +927,8 @@ void BlockMapView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, cons
         return;
     }
 
-    m_isDark      = DiskInspectorPalette::IsDarkSurface (theme.Background());
-    m_differsArgb = theme.ErrorForeground();
+    m_isDark  = DiskInspectorPalette::IsDarkSurface (theme.Background());
+    m_palette = DiskInspectorPalette::Resolve (theme);
 
     painter.PushClipRect ((float) grid.left, (float) grid.top, (float) (grid.right - grid.left), (float) (grid.bottom - grid.top));
     hr = text.PushClipRect ((float) grid.left, (float) grid.top, (float) (grid.right - grid.left), (float) (grid.bottom - grid.top));
@@ -876,26 +961,26 @@ void BlockMapView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, cons
 
 void BlockMapView::PaintCells (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, const RECT & grid) const
 {
-    DiskInspectorPalette  palette = DiskInspectorPalette::MakeFallback (DiskInspectorPalette::IsDarkSurface (theme.Background()));
-    float                 corner  = std::max (2.0f, std::floor (m_grid.GetCellPx() / 2.0f));
-    float                 outline = m_scaler.ToPxf (kOutlineDip);
-    float                 left    = (float) std::floor (grid.left - m_panX);
-    float                 top     = (float) std::floor (grid.top - m_panY);
-    uint32_t              cell    = 0;
-    uint32_t              color   = 0;
-    RECT                  at      = {};
-    float                 x       = 0.0f;
-    float                 y       = 0.0f;
-    float                 w       = 0.0f;
-    float                 h       = 0.0f;
-    RECT                  box     = {};
-    RECT                  run     = {};
-    uint32_t              runArgb = 0;
-    bool                  isRun   = false;
-    int                   c0      = 0;
-    int                   c1      = 0;
-    int                   r0      = 0;
-    int                   r1      = 0;
+    const DiskInspectorPalette  & palette  = m_palette;
+    float                         corner   = std::max (2.0f, std::floor (m_grid.GetCellPx() / 2.0f));
+    float                         outline  = m_scaler.ToPxf (kOutlineDip);
+    float                         left     = (float) std::floor (grid.left - m_panX);
+    float                         top      = (float) std::floor (grid.top - m_panY);
+    uint32_t                      cell     = 0;
+    uint32_t                      color    = 0;
+    RECT                          at       = {};
+    float                         x        = 0.0f;
+    float                         y        = 0.0f;
+    float                         w        = 0.0f;
+    float                         h        = 0.0f;
+    RECT                          box      = {};
+    RECT                          run      = {};
+    uint32_t                      runArgb  = 0;
+    bool                          isRun    = false;
+    int                           c0       = 0;
+    int                           c1       = 0;
+    int                           r0       = 0;
+    int                           r1       = 0;
 
 
 
@@ -957,7 +1042,7 @@ void BlockMapView::PaintCells (IDxuiPainter & painter, IDxuiTextRenderer & text,
 
             if (cell < m_grid.GetCellCount() && m_differs[cell] && m_grid.HasBlocks (cell))
             {
-                painter.FillRect (left + at.right - corner, top + at.top, corner, corner, theme.ErrorForeground());
+                painter.FillRect (left + at.right - corner, top + at.top, corner, corner, palette.colors.difference);
             }
         }
     }
@@ -1202,7 +1287,7 @@ void BlockMapView::FindLabelSpots (const RECT & grid, float left, float top, vec
 void BlockMapView::PaintLabels (IDxuiTextRenderer & text, const DiskInspectorPalette & palette, const RECT & grid, float left, float top) const
 {
     float                                     pad      = m_scaler.ToPxf (kLabelPadDip);
-    float                                     textPx   = std::min (m_scaler.ToPxf (kFontDip), m_grid.GetCellPx() / 1.6f);
+    float                                     textPx   = 0.0f;
     float                                     midX     = (grid.left + grid.right) / 2.0f;
     float                                     midY     = (grid.top + grid.bottom) / 2.0f;
     float                                     width    = 0.0f;
@@ -1210,6 +1295,7 @@ void BlockMapView::PaintLabels (IDxuiTextRenderer & text, const DiskInspectorPal
     float                                     y0       = 0.0f;
     float                                     y1       = 0.0f;
     double                                    distance = 0.0;
+    std::wstring                              key;
     vector<LabelSpot>                         spots;
     std::unordered_map<std::wstring, size_t>  best;
     std::unordered_map<std::wstring, double>  nearest;
@@ -1240,6 +1326,15 @@ void BlockMapView::PaintLabels (IDxuiTextRenderer & text, const DiskInspectorPal
             continue;
         }
 
+        //  A run of cells several rows tall is labeled at the full size,
+        //  even where each cell is too small for text.
+        textPx = std::min (m_scaler.ToPxf (kFontDip), spot.height / 1.6f);
+
+        if (textPx < m_scaler.ToPxf (kLeastTextDip))
+        {
+            continue;
+        }
+
         hr = text.MeasureString (label.c_str(), textPx, DxuiTheme::kBodyFace, width, height);
 
         if (FAILED (hr) || width + 2 * pad > spot.x1 - spot.x0)
@@ -1247,18 +1342,24 @@ void BlockMapView::PaintLabels (IDxuiTextRenderer & text, const DiskInspectorPal
             continue;
         }
 
+        //  Files with the same name in different directories are labeled
+        //  apart, by the file each cell is in.
+        key      = label + L'/' + std::to_wstring (m_owners[spot.cell]);
         distance = std::hypot ((spot.x0 + spot.x1) / 2.0f - midX, spot.y + spot.height / 2.0f - midY);
 
-        if (!nearest.contains (label) || distance < nearest[label])
+        if (!nearest.contains (key) || distance < nearest[key])
         {
-            nearest[label] = distance;
-            best[label]    = i;
+            nearest[key] = distance;
+            best[key]    = i;
         }
     }
 
-    for (const auto & [label, index] : best)
+    for (const auto & [key, index] : best)
     {
-        const LabelSpot  & place = spots[index];
+        const LabelSpot     & place = spots[index];
+        const std::wstring  & label = m_labels[place.cell];
+
+        textPx = std::min (m_scaler.ToPxf (kFontDip), place.height / 1.6f);
 
         hr = text.DrawString (label.c_str(), place.x0, place.y, place.x1 - place.x0, place.height,
                               DiskInspectorPalette::GetTextColorOn (GetCellColor (palette, place.cell)), textPx, DxuiTheme::kBodyFace,
@@ -1275,8 +1376,9 @@ void BlockMapView::PaintLabels (IDxuiTextRenderer & text, const DiskInspectorPal
 //
 //  BlockMapView::ReadLabels
 //
-//  The label of each cell in view, once a cell is one block and tall
-//  enough for a line of text. A block's label is read from the model the
+//  The label of each cell in view, from the first block of the cell, at any
+//  zoom. PaintLabels draws a label only where its cells have room for it.
+//  A block's label is read from the model the
 //  first time it is in view and cached until the map's generation changes.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1292,16 +1394,15 @@ void BlockMapView::ReadLabels (const RECT & grid)
 
     m_labels.clear();
 
-    if (m_grid.GetBlocksPerCell() != 1 || m_grid.GetCellPx() < m_scaler.ToPxf (kLabelDip) || m_grid.GetColumns() == 0)
+    if (m_grid.GetColumns() == 0)
     {
         return;
     }
 
-    if (m_labelGeneration != m_model->GetMapGeneration() || m_blockLabels.size() != m_blockCount)
+    if (m_labelGeneration != m_model->GetMapGeneration())
     {
         m_labelGeneration = m_model->GetMapGeneration();
-        m_blockLabels.assign (m_blockCount, std::wstring());
-        m_isLabelRead.assign (m_blockCount, false);
+        m_blockLabels.clear();
     }
 
     m_labels.assign (m_grid.GetCellCount(), std::wstring());
@@ -1318,13 +1419,14 @@ void BlockMapView::ReadLabels (const RECT & grid)
             continue;
         }
 
-        if (!m_isLabelRead[block])
+        auto  found = m_blockLabels.find (block);
+
+        if (found == m_blockLabels.end())
         {
-            m_blockLabels[block] = GetBlockLabel (block);
-            m_isLabelRead[block] = true;
+            found = m_blockLabels.emplace (block, GetBlockLabel (block)).first;
         }
 
-        m_labels[cell] = m_blockLabels[block];
+        m_labels[cell] = found->second;
     }
 }
 
@@ -1566,11 +1668,11 @@ bool BlockMapView::GetTooltipSwatches (POINT pointPx, vector<DxuiTooltipSwatch> 
         return false;
     }
 
-    outSwatches = { { 1, GetCellColor (DiskInspectorPalette::MakeFallback (m_isDark), (uint32_t) cell) } };
+    outSwatches = { { 1, GetCellColor (m_palette, (uint32_t) cell) } };
 
     if (IsDiffersShown (cell) && GetTooltip (pointPx, text, anchor))
     {
-        outSwatches.push_back ({ (int) std::count (text.begin(), text.end(), L'\n'), m_differsArgb });
+        outSwatches.push_back ({ (int) std::count (text.begin(), text.end(), L'\n'), m_palette.colors.difference });
     }
 
     return true;

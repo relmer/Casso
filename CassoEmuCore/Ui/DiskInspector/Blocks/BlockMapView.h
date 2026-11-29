@@ -78,7 +78,8 @@ public:
 
     //  A flight zooms the map out until both the view's center and the
     //  highlighted blocks are in view, then in to the highlighted blocks, as
-    //  the disk inspector's platter flies to a sector. A zoom, a pan, Fit and
+    //  the disk inspector's platter flies to a sector. A flight ends zoomed
+    //  out only for blocks narrower than the map. A zoom, a pan, Fit and
     //  StopFlight end the flight.
     void  StartFlight (double nowMs);
     bool  StepFlight  (double nowMs);
@@ -119,7 +120,7 @@ private:
     static constexpr double  kMinStepRatio = 1.05;
     static constexpr double  kFlightFill   = 0.75;   // the highlighted blocks' share of the view at a flight's end
     static constexpr float   kMostCellDip  = 48.0f;  // a cell at the last stop
-    static constexpr float   kLabelDip     = 18.0f;  // the least cell a run of blocks is labeled in
+    static constexpr float   kLeastTextDip = 8.0f;   // the least text a run of blocks is labeled in
     static constexpr float   kLabelPadDip  = 4.0f;
 
     struct LabelSpot;
@@ -143,11 +144,15 @@ private:
     void             ClampPan       ();
     void             Regrid         ();
     int64_t          FindCellAt     (POINT pointPx) const;
+    bool             IsHighlightInView (const RECT & grid) const;
 
     //  Views as the platter's flight has them: a point d of the fit grid, in
     //  pixels, is at pan + zoom * d in the view.
-    InspectorViewModel::View  GetView    () const { return { m_zoom, { -m_panX, -m_panY } }; }
-    InspectorViewModel::View  GetBoxView (double left, double top, double right, double bottom) const;
+    InspectorViewModel::View  GetView      () const { return { m_zoom, { -m_panX, -m_panY } }; }
+    InspectorViewModel::View  GetBoxView   (double left, double top, double right, double bottom) const;
+    InspectorViewModel::View  GetPointView (double x, double y, double zoom) const;
+
+    using LabelMap = std::unordered_map<uint32_t, std::wstring>;
 
     BlockInspectorModel       * m_model            = nullptr;
     DxuiDpiScaler               m_scaler;
@@ -160,11 +165,11 @@ private:
     bool                        m_isFilesColored   = false;
     vector<bool>                m_highlighted;
     vector<std::wstring>        m_labels;   // each cell in view's file or structure, where the cells are labeled
-    vector<std::wstring>        m_blockLabels;   // each block's label once read, for the map's generation
-    vector<bool>                m_isLabelRead;
+    LabelMap                    m_blockLabels;   // each block's label once read, for the map's generation
     uint32_t                    m_labelGeneration  = 0;
     bool                        m_hasHighlight     = false;
     RECT                        m_highlightBox     = {};   // the highlighted blocks' columns and rows, right and bottom past the last
+    uint32_t                    m_firstHighlight   = 0;
     InspectorViewModel::View    m_flightFrom;
     InspectorViewModel::View    m_flightMid;
     InspectorViewModel::View    m_flightTo;
@@ -172,7 +177,7 @@ private:
     bool                        m_isFlying         = false;
     bool                        m_isTwoLegs        = false;
     bool                        m_isDark           = true;   // the theme's surface the last time the map was drawn
-    uint32_t                    m_differsArgb      = 0xFFF06060;   // the theme's error color the last time the map was drawn
+    DiskInspectorPalette        m_palette          = DiskInspectorPalette::MakeFallback (true);   // the theme's colors the last time the map was drawn
     vector<bool>                m_differs;
     SelectFn                    m_onSelect;
     SelectFn                    m_onOpen;

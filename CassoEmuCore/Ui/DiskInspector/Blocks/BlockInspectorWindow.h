@@ -11,6 +11,7 @@
 #include "Ui/DiskInspector/Components/InspectorCommands.h"
 #include "Ui/DiskInspector/Components/InspectorMenuBar.h"
 #include "Ui/DiskInspector/Components/InspectorStatusBar.h"
+#include "Ui/DiskInspector/InspectorText.h"
 
 class BlockCommandSet;
 class BlockEditController;
@@ -119,6 +120,8 @@ private:
     InspectorCommands                       m_commands;
     InspectorMenuBar                        m_menus;
     InspectorStatusBar                      m_status;
+    vector<SummaryChip>                     m_chips;   // the volume's chips, built once for each generation of the map
+    uint32_t                                m_chipsGen      = 0;
     BlockInspectorPanel                   * m_panel         = nullptr;
     std::unique_ptr<BlockEditController>    m_edits;
     std::unique_ptr<BlockRepairController>  m_repair;

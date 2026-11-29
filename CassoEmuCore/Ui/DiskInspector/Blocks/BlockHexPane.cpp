@@ -5,6 +5,7 @@
 #include "Ui/DiskInspector/Blocks/BlockHeaderText.h"
 #include "Ui/DiskInspector/Blocks/BlockHexPane.h"
 #include "Ui/DiskInspector/Blocks/BlockHexView.h"
+#include "Ui/DiskInspector/DiskInspectorPalette.h"
 #include "Core/NumberFormat.h"
 
 
@@ -28,7 +29,23 @@ void BlockHexPane::Create (DxuiPanel & parent)
     {
         outArgb = GetMarkColor (mark);
 
-        return mark != BlockHexSource::kMarkNone;
+        return mark != BlockHexSource::kMarkNone && mark != BlockHexSource::kMarkField;
+    });
+    m_hex->SetByteStyle    ([this] (uint64_t offset, uint8_t mark, bool isSelected, DxuiHexViewTypes::Column column, DxuiHexViewTypes::ByteStyle & outStyle)
+    {
+        (void) offset;
+        (void) column;
+
+        //  The field under the pointer in the field list has the list's
+        //  hover fill behind its bytes.
+        if (mark != BlockHexSource::kMarkField || isSelected)
+        {
+            return false;
+        }
+
+        outStyle.fill = m_hoverArgb;
+
+        return true;
     });
     m_hex->SetIsChanged    ([] (uint64_t offset, uint8_t mark)
     {
@@ -50,10 +67,32 @@ void BlockHexPane::Create (DxuiPanel & parent)
 
 uint32_t BlockHexPane::GetMarkColor (uint8_t mark) const
 {
-    return mark == BlockHexSource::kMarkChanged ? s_kChangedColor
-         : mark == BlockHexSource::kMarkDiffers ? s_kDiffersColor
-         : mark == BlockHexSource::kMarkField   ? s_kFieldColor
-         :                                        s_kLinkColor;
+    return mark == BlockHexSource::kMarkChanged ? m_changedArgb
+         : mark == BlockHexSource::kMarkDiffers ? m_differsArgb
+         : mark == BlockHexSource::kMarkField   ? m_hoverArgb
+         :                                        m_linkArgb;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockHexPane::SetTheme
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockHexPane::SetTheme (const IDxuiTheme & theme)
+{
+    DiskInspectorPalette  palette = DiskInspectorPalette::Resolve (theme);
+
+
+
+    m_changedArgb = palette.colors.pendingEdit;
+    m_differsArgb = palette.colors.difference;
+    m_linkArgb    = theme.Accent();
+    m_hoverArgb   = theme.ContentHover();
 }
 
 
