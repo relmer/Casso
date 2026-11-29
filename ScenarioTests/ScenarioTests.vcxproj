@@ -215,6 +215,7 @@
     <ClCompile Include="NestedContainerTests.cpp" />
     <ClCompile Include="StockDiskBootTests.cpp" />
     <ClCompile Include="CassoLinkVirtualDriveTests.cpp" />
+    <ClCompile Include="CaptureCardDosTests.cpp" />
     <ClCompile Include="CaptureProgramScenarioTests.cpp" />
     <ClCompile Include="CassoLinkCaptureTests.cpp" />
     <ClCompile Include="CassoLinkHardwareTests.cpp" />
