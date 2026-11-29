@@ -465,11 +465,12 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
     // fan's panel. Both go after the //c's switch strip, so an open stack
     // of drives is drawn over the strip. The bar's zoom readout is drawn
     // over the bar.
-    m_host->GetRoot().Adopt (m_chrome->m_driveBarFan);
-    m_host->GetRoot().Adopt (m_tapeDeck->GetWidget());   // after the bar, so it is drawn inside its box
+    m_chrome->m_driveWidgetPanel.Adopt (m_chrome->m_driveBarFan);
+    m_chrome->m_driveWidgetPanel.Adopt (m_tapeDeck->GetWidget());   // after the bar, so it is drawn inside its box
     m_chrome->HideDriveBar();
-    m_host->GetRoot().Adopt (m_disks->GetDriveChrome()[0]);
-    m_host->GetRoot().Adopt (m_disks->GetDriveChrome()[1]);
+    m_chrome->m_driveWidgetPanel.Adopt (m_disks->GetDriveChrome()[0]);
+    m_chrome->m_driveWidgetPanel.Adopt (m_disks->GetDriveChrome()[1]);
+    m_host->GetRoot().Adopt (m_chrome->m_driveWidgetPanel);
     m_host->GetRoot().Adopt (m_chrome->m_driveBarZoomReadout);
     m_host->GetRoot().Adopt (m_disks->GetChangeBanner());
     m_host->GetRoot().Adopt (m_serialCard->GetBanner());
@@ -876,12 +877,15 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
         else if (!AreDrivesOnStrip())
         {
             m_chrome->HideDriveBar();
-            m_chrome->LayoutDriveWidgetsInCommandBar (m_disks->GetDriveChrome(), bottomInsetPx, clientW, clientH, dpi, m_chrome->m_chromeSceneScale,
+            m_chrome->LayoutDriveWidgetsInCommandBar (m_disks->GetDriveChrome(), bottomInsetPx, clientW, clientH, m_chrome->m_chromeSceneScale,
                                                       m_disks->ShouldShowExternalDrive() ? 2 : 1);
         }
 
-        m_chrome->m_driveBandSurface.SetVisible ((!DeskSceneActive() || m_scene->AreDrivesOnBar()) && !AreDrivesOnStrip());
-        m_chrome->m_driveBandSurface.SetBounds (RECT{ 0, driveRect.top, clientW, clientH });
+        if (!AreDrivesOnStrip())
+        {
+            m_chrome->m_driveBandSurface.SetVisible (!DeskSceneActive() || m_scene->AreDrivesOnBar());
+            m_chrome->m_driveBandSurface.SetBounds (RECT{ 0, driveRect.top, clientW, clientH });
+        }
 
         m_chrome->LayoutSwitchBar (dpi);
     }
@@ -963,7 +967,25 @@ DxuiMessageResult EmulatorShell::OnMove (int x, int y)
 
 void EmulatorShell::OnExitSizeMove()
 {
+    m_inSizeMove = false;
     m_window->m_windowManager->SaveWindowPlacement (m_hwnd, m_renderer->m_d3dRenderer.IsFullscreen());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::OnEnterSizeMove
+//
+//  A drag of the caption or a border begins.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::OnEnterSizeMove()
+{
+    m_inSizeMove = true;
 }
 
 
@@ -1721,13 +1743,20 @@ DxuiMessageResult EmulatorShell::OnSize (UINT widthPx, UINT heightPx)
             else if (AreDrivesOnStrip())
             {
                 // Auto-hide: the strip lays the widgets out each frame while it
-                // is up, and hides them while it is down.
+                // is up, and hides them while it is down. It's placed now too,
+                // so the frame this resize draws has it at the new size.
                 m_chrome->HideDriveBar();
+
+                if (m_scene->IsStripShowing())
+                {
+                    m_renderer->PlaceStripSlide ((int64_t) std::chrono::duration_cast<std::chrono::milliseconds> (
+                                                     std::chrono::steady_clock::now().time_since_epoch()).count());
+                }
             }
             else if (fHasDisk)
             {
                 m_chrome->HideDriveBar();
-                m_chrome->LayoutDriveWidgetsInCommandBar (m_disks->GetDriveChrome(), bottomInsetPx, static_cast<int> (width), renderH, dpi,
+                m_chrome->LayoutDriveWidgetsInCommandBar (m_disks->GetDriveChrome(), bottomInsetPx, static_cast<int> (width), renderH,
                                                           m_chrome->m_chromeSceneScale, m_disks->ShouldShowExternalDrive() ? 2 : 1);
 
                 // LayoutDriveWidgetsInCommandBar lays out (and un-hides) BOTH
@@ -1759,8 +1788,13 @@ DxuiMessageResult EmulatorShell::OnSize (UINT widthPx, UINT heightPx)
             m_chrome->m_chromeSizedForHasDisk = fHasDisk;
             m_chrome->m_chromeSizedForApple2c = MachineHasCaseSwitches();
 
-            m_chrome->m_driveBandSurface.SetVisible ((!DeskSceneActive() || m_scene->AreDrivesOnBar()) && !AreDrivesOnStrip());
-            m_chrome->m_driveBandSurface.SetBounds (RECT{ 0, driveRect.top, static_cast<int> (width), renderH });
+            // On the auto-hide strip, the band surface is the strip's, which
+            // places it each frame; a resize doesn't change it.
+            if (!AreDrivesOnStrip())
+            {
+                m_chrome->m_driveBandSurface.SetVisible (!DeskSceneActive() || m_scene->AreDrivesOnBar());
+                m_chrome->m_driveBandSurface.SetBounds (RECT{ 0, driveRect.top, static_cast<int> (width), renderH });
+            }
 
             m_chrome->LayoutSwitchBar (dpi);
 

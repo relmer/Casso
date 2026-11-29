@@ -69,7 +69,7 @@ public:
     void          RegisterTapeDropTarget ();
 
     // Where the drive row placed the flat recorder, and at what DPI.
-    void          SetAnchor              (const RECT & anchor, UINT dpi) { m_tapeAnchor = anchor; m_tapeAnchorDpi = dpi; }
+    void          SetAnchor              (const RECT & anchor, const DxuiDpiScaler & scaler) { m_tapeAnchor = anchor; m_tapeAnchorScaler = scaler; m_hasTapeAnchor = true; }
     RECT          GetAnchor              () const { return m_tapeAnchor; }
 
     void          HandleTapeClick        (TapeDeckRegion region);
@@ -121,8 +121,9 @@ private:
     std::atomic<bool>                       m_fastTapeLoading { true };
 
     TapeDeckWidget                          m_tapeChrome;
-    RECT                                    m_tapeAnchor    = {};   // where the drive row placed it
-    UINT                                    m_tapeAnchorDpi = 0;   // and at what DPI; 0 until it has
+    RECT                                    m_tapeAnchor       = {};      // where the drive row placed it
+    DxuiDpiScaler                           m_tapeAnchorScaler;           // and at what scale
+    bool                                    m_hasTapeAnchor    = false;   // whether the row has placed it
 
     // Whether the cassette recorder is connected, where the machine has a
     // cassette port. Per machine, saved in $cassoUiPrefs.tapeRecorderConnected,

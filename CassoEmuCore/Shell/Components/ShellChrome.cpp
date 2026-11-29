@@ -118,7 +118,6 @@ void ShellChrome::LayoutDriveWidgetsInCommandBar (
     int                           bottomInsetPx,
     int                           clientW,
     int                           clientH,
-    UINT                          dpi,
     float                         sceneScale,
     int                           visibleCount)
 {
@@ -141,18 +140,18 @@ void ShellChrome::LayoutDriveWidgetsInCommandBar (
 
 
 
-    // Desk-scene zoom: the drives scale with the monitor. Fold the scale
-    // into the effective DPI so widget geometry, fonts, and the inter-
+    // Desk-scene zoom: the drives scale with the monitor. The panel zooms
+    // them by the scene's scale, so widget geometry, fonts, and the inter-
     // widget gaps all zoom together.
-    dpi = (UINT) lroundf ((float) dpi * sceneScale);
+    m_driveWidgetPanel.SetZoom (sceneScale);
+    scaler = m_shell.m_scaler.Zoomed (sceneScale);
 
     bottomInset = bottomInsetPx;
     commandBarTop = std::max (0, clientH - bottomInset);
-    gap = MulDiv (s_kCompactDriveWidgetGapDp, static_cast<int> (dpi), s_kBaseDpi);
+    gap = scaler.ToPx (s_kCompactDriveWidgetGapDp);
 
 
 
-    scaler.SetDpi (dpi);
     anchor = { 0, 0, 0, 0 };
     driveChrome[0].Layout (anchor, scaler);
     probe   = driveChrome[0].GetOuterRect();
@@ -204,7 +203,7 @@ void ShellChrome::LayoutDriveWidgetsInCommandBar (
     // The row is as tall as its tallest member, and every member hangs from
     // its top, so the drives line up with the recorder rather than with the
     // band's bottom edge.
-    bottomGap = MulDiv (s_kLabelBottomGapDp, static_cast<int> (dpi), s_kBaseDpi);
+    bottomGap = scaler.ToPx (s_kLabelBottomGapDp);
     rowH      = std::max (widgetH, tapeH);
     y         = std::max (commandBarTop, clientH - rowH - bottomGap);
 
@@ -215,9 +214,20 @@ void ShellChrome::LayoutDriveWidgetsInCommandBar (
 
         // Visible again: the desk scene turns these off rather than just
         // collapsing them, and this is the one path that brings the flat
-        // widgets back, so it is where they earn their visibility.
-        driveChrome[i].SetVisible (true);
-        driveChrome[i].Layout (widgetAnchor, scaler);
+        // widgets back, so it is where they earn their visibility. A drive
+        // past visibleCount, such as a //c's disconnected external drive,
+        // stays off: the render thread paints them, so showing it and hiding
+        // it again after this drew it in some frames.
+        if ((int) i < visibleCount)
+        {
+            driveChrome[i].SetVisible (true);
+            driveChrome[i].Layout (widgetAnchor, scaler);
+        }
+        else
+        {
+            driveChrome[i].SetVisible (false);
+            driveChrome[i].Hide();
+        }
     }
 
     // SyncTapeChrome lays the recorder out every frame from this anchor.
@@ -225,7 +235,7 @@ void ShellChrome::LayoutDriveWidgetsInCommandBar (
     {
         int  tapeX = DriveRowLayout::ComputeWidgetX (x, visibleCount, widgetW, gap);
 
-        m_shell.m_tapeDeck->SetAnchor ({ tapeX, y, tapeX, y }, dpi);
+        m_shell.m_tapeDeck->SetAnchor ({ tapeX, y, tapeX, y }, scaler);
     }
 }
 
@@ -247,6 +257,11 @@ void ShellChrome::LayoutDriveWidgetsInCommandBar (
 
 void ShellChrome::SetChromeHiddenForFullscreenScene (bool hidden)
 {
+    bool  flatShown = !hidden && (!m_shell.DeskSceneActive() || m_shell.m_scene->AreDrivesOnBar()) &&
+                      (!m_shell.AreDrivesOnStrip() || m_shell.m_scene->IsStripShowing());
+
+
+
     // A borderless-fullscreen window fills the monitor and has nothing to
     // resize TO: its edges ARE the screen's, and leaving the resize borders
     // armed lets a drag at a corner pull the picture down to a fraction of
@@ -270,8 +285,9 @@ void ShellChrome::SetChromeHiddenForFullscreenScene (bool hidden)
     // the drives paint from the scene and the band would read as a leftover
     // bar along the window's bottom edge.
     // With auto-hide on, they stay hidden after fullscreen too, and reappear on
-    // the strip when the pointer is at the bottom edge.
-    m_driveBandSurface.SetVisible (!hidden && (!m_shell.DeskSceneActive() || m_shell.m_scene->AreDrivesOnBar()) && !m_shell.AreDrivesOnStrip());
+    // the strip when the pointer is at the bottom edge. While the strip is up,
+    // they stay visible through a resize, and the strip's next frame places them.
+    m_driveBandSurface.SetVisible (flatShown);
     m_switchBar.SetVisible (!hidden);
 
     if (hidden)
@@ -281,8 +297,8 @@ void ShellChrome::SetChromeHiddenForFullscreenScene (bool hidden)
 
     // Leaving fullscreen must not hand the flat widgets back to a scene that
     // has already retired them.
-    m_shell.m_disks->GetDriveChrome()[0].SetVisible (!hidden && (!m_shell.DeskSceneActive() || m_shell.m_scene->AreDrivesOnBar()) && !m_shell.AreDrivesOnStrip());
-    m_shell.m_disks->GetDriveChrome()[1].SetVisible (!hidden && (!m_shell.DeskSceneActive() || m_shell.m_scene->AreDrivesOnBar()) && !m_shell.AreDrivesOnStrip());
+    m_shell.m_disks->GetDriveChrome()[0].SetVisible (flatShown);
+    m_shell.m_disks->GetDriveChrome()[1].SetVisible (flatShown && (!m_shell.AreDrivesOnStrip() || m_shell.m_disks->ShouldShowExternalDrive()));
 
     if (hidden)
     {
@@ -1013,8 +1029,17 @@ void ShellChrome::UpdateViewportLayout (int widthPx, int heightPx)
 
     // Windowed, the strip rises from the bottom of the center band, so it
     // covers the picture, and the //c switch strip under it stays in view.
+    // A 2D theme has no center band, so its strip ends at the top of the
+    // switch strip, or at the client's bottom on a machine without one.
     m_driveStripAreaPx = m_shell.m_renderer->GetD3D().IsFullscreen() ? RECT { 0, 0, widthPx, heightPx }
                                                                      : m_centerBand.GetBounds();
+
+    if (IsRectEmpty (&m_driveStripAreaPx))
+    {
+        RECT  switches = m_switchBand.GetBounds();
+
+        m_driveStripAreaPx = { 0, 0, widthPx, (switches.bottom > switches.top) ? (int) switches.top : heightPx };
+    }
 
     m_stripContentBottomPx = viewportRect.bottom;
 
@@ -1158,16 +1183,17 @@ bool ShellChrome::UpdateDockHover (POINT cursor, bool isOverDock, int64_t nowMs)
 //  ShellChrome::GetDeskSlideClearPx
 //
 //  How much room under the sliding devices has to be inside the frame for
-//  their labels: the disk name strip and its gap, and the recorder's counter
-//  row under its tape name when the recorder is attached. When the drive bar
-//  has drives or the recorder, both label rows and a gap go between the
-//  drives and the bar.
+//  their labels: the disk name row, the caption row under it and their gap,
+//  and the recorder's counter row when the recorder is attached. Room for
+//  one row moved both rows onto the front of a magnified drive. When the
+//  drive bar has drives or the recorder, both label rows and a gap go
+//  between the drives and the bar.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 int ShellChrome::GetDeskSlideClearPx() const
 {
-    int  clearPx = m_shell.m_scaler.ToPx (s_kSceneDriveLabelStripDp + s_kSceneDriveLabelGapDp);
+    int  clearPx = m_shell.m_scaler.ToPx (2 * s_kSceneDriveLabelStripDp + s_kSceneDriveLabelGapDp);
 
 
 

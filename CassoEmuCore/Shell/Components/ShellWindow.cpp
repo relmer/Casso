@@ -320,7 +320,6 @@ int ShellWindow::GetDriveRowWidthPx()
     UINT            dpi    = m_shell.m_scaler.GetDpi();
     int             gap    = MulDiv (s_kCompactDriveWidgetGapDp, (int) dpi, s_kBaseDpi);
     int             count  = m_shell.m_disks->ShouldShowExternalDrive() ? 2 : 1;
-    DxuiDpiScaler   scaler;
     DriveWidget     drive;
     TapeDeckWidget  tape;
     RECT            outer  = {};
@@ -328,15 +327,13 @@ int ShellWindow::GetDriveRowWidthPx()
 
 
 
-    scaler.SetDpi (dpi);
-
-    drive.Layout (RECT {}, scaler);
+    drive.Layout (RECT {}, m_shell.m_scaler);
     outer = drive.GetOuterRect();
     width = count * (outer.right - outer.left) + (count + 1) * gap;
 
     if (m_shell.m_tapeDeck->IsTapeRecorderShown())
     {
-        tape.Layout (RECT {}, scaler);
+        tape.Layout (RECT {}, m_shell.m_scaler);
         outer  = tape.GetOuterRect();
         width += (outer.right - outer.left) + gap;
     }

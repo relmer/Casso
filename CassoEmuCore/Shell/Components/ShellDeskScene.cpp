@@ -2496,8 +2496,11 @@ bool ShellDeskScene::TryMakeDriveRowQuad (const DeskSceneComposition & comp, boo
     rowPx.y = (LONG) screen[1] + rowGapPx + size.cy / 2;
 
     //  Rows that would run off the bottom of the scene go on the drive's
-    //  front too, both of them, so the name and caption stay together.
-    isCovered = DeskSceneLayout::DoLabelRowsLeaveViewport (comp.viewportPx, (LONG) screen[1], gapPx, size.cy);
+    //  front too, both of them, so the name and caption stay together. The
+    //  dock is lifted to make room for its labels, so they stay under its
+    //  drives.
+    isCovered = !m_shell.IsDeskSlideActive() &&
+                DeskSceneLayout::DoLabelRowsLeaveViewport (comp.viewportPx, (LONG) screen[1], gapPx, size.cy);
 
     for (int j = 0; j < comp.driveCount && j < 2; j++)
     {
@@ -2555,7 +2558,7 @@ bool ShellDeskScene::TryMakeDriveRowQuad (const DeskSceneComposition & comp, boo
 //  ShellDeskScene::GetExtraLabelAnchor
 //
 //  An extra drive's labels hang from its front-bottom center, as a Disk II's
-//  do. A docked or hidden drive doesn't have labels on the desk.
+//  do, in its desk spot or in the dock. A hidden drive doesn't have labels.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -2564,7 +2567,7 @@ bool ShellDeskScene::GetExtraLabelAnchor (const DeskSceneComposition & comp, int
     float  boundsMin[3] = {};
     float  boundsMax[3] = {};
     float  front[3]     = {};
-    bool   isShown      = comp.IsExtraShown (extra) && comp.extraDocked[extra] == 0 &&
+    bool   isShown      = comp.IsExtraShown (extra) &&
                           m_deskScene.GetExtraModelBounds (extra, boundsMin, boundsMax);
 
 
