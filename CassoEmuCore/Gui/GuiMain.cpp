@@ -800,6 +800,8 @@ static HRESULT LoadOpenConfig (
                                    : LaunchPlacement::PlaceAsIs (facts, image, *machine, saved);
     }
 
+    CBRA (machine != nullptr);
+
     canOpen = !plan.IsRefused();
     CBRN (canOpen, plan.refusal.c_str());
 
