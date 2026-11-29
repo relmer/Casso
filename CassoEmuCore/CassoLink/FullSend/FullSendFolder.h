@@ -29,7 +29,8 @@ struct FullSendImage
     std::vector<Byte>                 reads;                    // the raw capture's reads, when they are saved
     std::string                       marks;                    // what the raw capture marked
     bool                              writeProtected = false;
-    bool                              isBlocks       = false;   // a 3.5-inch disk's blocks, saved as a .po; unreadable has each bad block, with -1
+    bool                              isBlocks       = false;   // a 3.5-inch disk's blocks; unreadable has each bad block, with -1
+    bool                              as2mg          = true;    // a 3.5-inch disk's image is a .2mg, or a .po without it
 };
 
 

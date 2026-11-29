@@ -59,6 +59,7 @@ HRESULT FullSendDiskSend::Send (int drive, const FullSendCheckedDisk & checked, 
     disk.prefix        = prefix;
     disk.image.sectors  = checked.image;
     disk.image.isBlocks = FullSendDrive::IsBlockDrive (drive);
+    disk.image.as2mg    = m_protection.blocksAs2mg;
 
     hr = Begin (disk);
     CHR (hr);
@@ -148,7 +149,16 @@ HRESULT FullSendDiskSend::Begin (Sending & disk)
     m_context.screen.SetDriveState (disk.drive, FullSendDriveState::Sending);
 
     m_context.status.SetActivity (FullSendActivity::Sending, disk.drive);
-    m_context.status.BeginDisk (disk.drive, verifying, verifying ? std::span<const int>() : std::span<const int> (disk.checked->wholeTracks));
+
+    if (disk.image.isBlocks)
+    {
+        m_context.status.BeginBlockDisk (disk.drive, (int) (disk.image.sectors.size() / FullSendDrive::kBlockBytes));
+    }
+    else
+    {
+        m_context.status.BeginDisk (disk.drive, verifying, verifying ? std::span<const int>() : std::span<const int> (disk.checked->wholeTracks));
+    }
+
     m_context.status.SetTitle (disk.drive, disk.title, FullSendDisk::GetSystemName (sectors));
     m_context.status.AddLine (std::format ("Sending the disk in drive {}", disk.drive), disk.drive);
 
@@ -272,6 +282,7 @@ HRESULT FullSendDiskSend::ReadBlockDisk (Sending & disk)
         if (error == 0 && data.size() == (size_t) count * FullSendDrive::kBlockBytes)
         {
             std::copy (data.begin(), data.end(), image.begin() + (ptrdiff_t) ((size_t) first * FullSendDrive::kBlockBytes));
+            m_context.status.MarkBlocks (disk.drive, (int) (first + count), (int) disk.image.unreadable.size());
             continue;
         }
 
@@ -285,6 +296,8 @@ HRESULT FullSendDiskSend::ReadBlockDisk (Sending & disk)
                 disk.image.unreadable.emplace_back ((int) block, -1);
             }
         }
+
+        m_context.status.MarkBlocks (disk.drive, (int) (first + count), (int) disk.image.unreadable.size());
     }
 
     BAIL_OUT_IF (!hasDisk, S_OK);
@@ -782,6 +795,15 @@ void FullSendDiskSend::BuildRow (Sending & disk, int sequence, const std::string
                        : read >= NibbleFormat::kTrackCount ? FullSendManifest::kVerifyFull
                                                                 : FullSendManifest::kVerifyPartial;
     row.writeProtected = m_context.link.IsWriteProtected (disk.drive);
+    row.sizeKb         = (int) (disk.image.sectors.size() / 1024);
+
+    if (disk.image.isBlocks)
+    {
+        for (const auto & [block, unused] : disk.image.unreadable)
+        {
+            row.badBlocks += std::format ("{}{}", row.badBlocks.empty() ? "" : " ", block);
+        }
+    }
 
     if (disk.isRawRetry)
     {

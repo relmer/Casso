@@ -6,6 +6,7 @@
 #include "CassoLink/FullSend/FullSendSession.h"
 #include "CassoLink/Session/CassoLinkDiskTransfer.h"
 #include "CassoLink/Session/CassoLinkFullSend.h"
+#include "Devices/Disk/Containers/TwoImgContainer.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
 #include "FullSendTestDisks.h"
 #include "FullSendRig.h"
@@ -70,8 +71,9 @@ public:
 
     static void  UseBlockDrivesOnly (Rig & rig)
     {
-        rig.link.present     = { false, false };
-        rig.link.blockDrives = { Drive35 (3, 1), Drive35 (4, 2) };
+        rig.link.present           = { false, false };
+        rig.link.blockDrives       = { Drive35 (3, 1), Drive35 (4, 2) };
+        rig.protection.blocksAs2mg = false;
     }
 
 
@@ -344,10 +346,11 @@ public:
         Rig  rig;
 
         rig.link.drives[0]     = Dos ("APPLES", 1);
-        rig.link.present[1]    = false;
-        rig.link.blockDrives   = { Drive35 (3, 1) };
-        rig.link.blockDisks[3] = Disk800K ("BIG");
-        rig.link.keys          = { FullSendKey::Quit };
+        rig.link.present[1]        = false;
+        rig.link.blockDrives       = { Drive35 (3, 1) };
+        rig.link.blockDisks[3]     = Disk800K ("BIG");
+        rig.link.keys              = { FullSendKey::Quit };
+        rig.protection.blocksAs2mg = false;
 
         auto  session = rig.Run (IFullSendLink::kQuit);
 
@@ -355,5 +358,40 @@ public:
         Assert::AreEqual (1, session->GetManifest().GetRows()[0].drive);
         Assert::AreEqual (3, session->GetManifest().GetRows()[1].drive);
         Assert::IsTrue (rig.io.files.contains ("C:\\Box\\0002 BIG.po"));
+    }
+
+
+
+    //  The image is a .2mg by default: its blocks after a 2MG header with
+    //  their count, locked for a write-protected disk. The row has the disk's
+    //  size and its unreadable blocks.
+    TEST_METHOD (Image_IsA2mgByDefault_WithTheSizeAndBadBlocksInItsRow)
+    {
+        static constexpr uint32_t  kBadBlock = 340;
+
+        Rig                rig;
+        TwoImgHeader       header;
+        std::vector<Byte>  payload;
+        std::string        error;
+
+        UseBlockDrivesOnly (rig);
+        rig.protection.blocksAs2mg = true;
+        rig.link.blockDrives       = { Drive35 (3, 1) };
+        rig.link.blockDisks[3]     = Disk800K ("LOCKED");
+        rig.link.writeProtected[2] = true;
+        rig.link.badBlocks         = { kBadBlock };
+        rig.link.keys              = { FullSendKey::Quit };
+
+        auto  session = rig.Run (IFullSendLink::kQuit);
+
+        Assert::IsTrue (rig.io.files.contains ("C:\\Box\\0001 LOCKED.2mg"));
+        AssertSucceeded (TwoImgContainer::Parse (rig.io.files["C:\\Box\\0001 LOCKED.2mg"], header, payload, error));
+
+        Assert::AreEqual (kBlocks800K, header.blockCount);
+        Assert::AreEqual (TwoImgHeader::kFormatProDosOrder, header.format);
+        Assert::IsTrue ((header.flags & TwoImgHeader::kFlagLocked) != 0, L"locked, as the disk is write-protected");
+        Assert::AreEqual ((size_t) kBlocks800K * FullSendDrive::kBlockBytes, payload.size());
+        Assert::AreEqual (800, session->GetManifest().GetRows()[0].sizeKb);
+        Assert::AreEqual (std::string ("340"), session->GetManifest().GetRows()[0].badBlocks);
     }
 };

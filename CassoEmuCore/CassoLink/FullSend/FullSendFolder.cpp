@@ -5,6 +5,7 @@
 #include "CassoLink/FullSend/FullSendDisk.h"
 #include "CassoLink/FullSend/FullSendManifestFile.h"
 #include "CassoLink/Session/CassoLinkDiskTransfer.h"
+#include "Devices/Disk/Containers/TwoImgContainer.h"
 #include "Devices/Disk/Store/DiskSourceFormat.h"
 #include "Devices/Disk/DurableCommit.h"
 #include "Devices/Disk/IDiskFileIo.h"
@@ -185,7 +186,7 @@ HRESULT FullSendFolder::WriteImage (const std::string & title, const FullSendIma
     HRESULT               hr        = S_OK;
     bool                  isRaw     = withRaw && !image.raw.empty();
     bool                  isWoz     = isRaw || !image.report.layouts.empty();
-    std::string           extension = image.isBlocks ? std::string (".po") : isWoz ? std::string (kRawExtension) : FullSendDisk::GetImageExtension (image.sectors, m_extension);
+    std::string           extension = image.isBlocks ? std::string (image.as2mg ? ".2mg" : ".po") : isWoz ? std::string (kRawExtension) : FullSendDisk::GetImageExtension (image.sectors, m_extension);
     std::vector<Byte>     bytes;
     CommitPlan::Progress  progress;
 
@@ -228,14 +229,23 @@ Error:
 
 HRESULT FullSendFolder::BuildImageFile (const FullSendImage & image, bool withRaw, const std::string & extension, std::vector<Byte> & outBytes)
 {
-    HRESULT     hr     = S_OK;
-    DiskFormat  format = DiskFormat::Dsk;
+    constexpr size_t  kBlockBytes = 512;
+    HRESULT           hr          = S_OK;
+    DiskFormat        format      = DiskFormat::Dsk;
+    TwoImgHeader      header;
 
 
 
     if (withRaw)
     {
         outBytes = image.raw;
+    }
+    else if (image.isBlocks && image.as2mg)
+    {
+        header.blockCount = (uint32_t) (image.sectors.size() / kBlockBytes);
+        header.flags      = image.writeProtected ? TwoImgHeader::kFlagLocked : 0;
+
+        TwoImgContainer::Build (header, image.sectors, outBytes);
     }
     else if (image.isBlocks)
     {

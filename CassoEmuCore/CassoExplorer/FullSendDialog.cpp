@@ -746,6 +746,41 @@ std::wstring FullSendPanel::DescribeTimes (const FullSendDriveStatus & drive)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  FullSendPanel::DescribeBlocks
+//
+//  A 3.5-inch disk's size, the blocks read, and the unreadable ones.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring FullSendPanel::DescribeBlocks (const FullSendDriveStatus & drive)
+{
+    std::wstring  line = std::format (L"{}K", drive.GetSizeKb());
+
+
+
+    if (drive.state == FullSendDiskState::Sending)
+    {
+        line += std::format (L", {} of {} blocks read", drive.blocksRead, drive.blocks);
+    }
+
+    if (drive.badBlocks == 1)
+    {
+        line += L", 1 unreadable block";
+    }
+    else if (drive.badBlocks > 1)
+    {
+        line += std::format (L", {} unreadable blocks", drive.badBlocks);
+    }
+
+    return line;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  FullSendPanel::DescribeCapture
 //
 //  Where a raw capture is, and once it is done, its time on the disk and on
@@ -935,8 +970,10 @@ void FullSendPanel::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, con
     float     section = m_scaler.ToPxf (kSectionGapDip);
     float     column  = (width - gap) * 0.5f;
     float     top     = (float) bounds.top;
-    float     first   = 0.0f;
-    float     second  = 0.0f;
+    float     rowTop  = 0.0f;
+    float     bottom  = 0.0f;
+    int       placed  = 0;
+    int       across  = 0;
     float     gain    = m_magnifier.GetStrength ((int64_t) GetTickCount64());
     MapSpans  spans   = {};
 
@@ -972,19 +1009,26 @@ void FullSendPanel::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, con
         top += m_scaler.ToPxf (kHeadingDip) + section;
     }
 
-    //  A drive the Apple lacks is omitted, and the other one is at the left.
-    first  = top;
-    second = top;
+    //  A drive the Apple lacks is omitted, and the next one takes its place:
+    //  two to a row, or one in a job's single column.
+    across = (m_view.isJob || column * 2.0f + gap > width + 0.5f) ? 1 : 2;
+    rowTop = top;
+    bottom = top;
 
-    if (m_view.snapshot.present[0])
+    for (size_t i = 0; i < FullSendScreen::kDrives; i++)
     {
-        first = PaintDrive (painter, text, theme, 1, m_view.snapshot.drives[0], left, top, column);
-    }
+        if (!m_view.snapshot.present[i])
+        {
+            continue;
+        }
 
-    //  Side by side only when both fit; a job's one column is the width.
-    if (m_view.snapshot.present[1] && (!m_view.snapshot.present[0] || left + column + gap + column <= left + width + 0.5f))
-    {
-        second = PaintDrive (painter, text, theme, 2, m_view.snapshot.drives[1], m_view.snapshot.present[0] ? left + column + gap : left, top, column);
+        if (placed > 0 && placed % across == 0)
+        {
+            rowTop = bottom + section * 0.5f;
+        }
+
+        bottom = std::max (bottom, PaintDrive (painter, text, theme, (int) i + 1, m_view.snapshot.drives[i], left + (float) (placed % across) * (column + gap), rowTop, column));
+        placed++;
     }
 
     //  A magnified map's cells are drawn over the text near them: the text
@@ -998,7 +1042,7 @@ void FullSendPanel::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, con
         PaintCells (painter, theme, m_view.snapshot.drives[(size_t) m_hotDrive], m_maps[(size_t) m_hotDrive], spans);
     }
 
-    top = std::max (first, second) + section * 0.5f;
+    top = bottom + section * 0.5f;
 
     top = PaintLegend (painter, text, theme, top) + section;
 
@@ -1050,6 +1094,20 @@ float FullSendPanel::PaintDrive (IDxuiPainter & painter, IDxuiTextRenderer & tex
     DrawLine (text, title, left, top, width, theme.Foreground());
     top += lineH + space * 2.0f;
 
+    //  A 3.5-inch disk has no tracks to map: its bar spans the column.
+    if (drive.IsBlockDisk())
+    {
+        PaintBar (painter, theme, drive, left, top, width - space, busy);
+        top += barH + space * 2.0f;
+
+        DrawLine (text, DescribeTimes (drive), left, top, width, theme.ForegroundMuted());
+        top += lineH;
+
+        DrawLine (text, DescribeBlocks (drive), left, top, width, theme.ForegroundMuted());
+
+        return top + lineH;
+    }
+
     //  The map at rest, unless Paint draws it magnified after the text.
     m_maps[(size_t) number - 1] = { true, left, top, pitch, pitch - space, cellH, header, width };
 
@@ -1066,12 +1124,7 @@ float FullSendPanel::PaintDrive (IDxuiPainter & painter, IDxuiTextRenderer & tex
 
     top += cellH + space * 4.0f;
 
-    painter.FillRect (left, top, pitch * FullSendDriveStatus::kTracks - space, barH, theme.BackgroundElevated());
-
-    if (busy || drive.state == FullSendDiskState::Sent)
-    {
-        PaintProgress (painter, left, top, (pitch * FullSendDriveStatus::kTracks - space) * (float) std::clamp (drive.percent, 0, 100) / 100.0f, barH, busy);
-    }
+    PaintBar (painter, theme, drive, left, top, pitch * FullSendDriveStatus::kTracks - space, busy);
 
     top += barH + space * 2.0f;
 
@@ -1183,6 +1236,33 @@ void FullSendPanel::UpdateCover (float strength) const
                     (LONG) std::floor (map.header),
                     (LONG) std::ceil  (std::max (map.left + map.width, spans.back().left + spans.back().width)),
                     (LONG) std::ceil  (map.top + map.cellH) };
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendPanel::PaintBar
+//
+//  A drive's progress bar: its track, and the part done once the disk is
+//  being read or has been sent.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void FullSendPanel::PaintBar (IDxuiPainter & painter, const IDxuiTheme & theme, const FullSendDriveStatus & drive, float left, float top, float width, bool isGrowing) const
+{
+    float  barH = m_scaler.ToPxf (kBarDip);
+
+
+
+    painter.FillRect (left, top, width, barH, theme.BackgroundElevated());
+
+    if (isGrowing || drive.state == FullSendDiskState::Sent)
+    {
+        PaintProgress (painter, left, top, width * (float) std::clamp (drive.percent, 0, 100) / 100.0f, barH, isGrowing);
     }
 }
 

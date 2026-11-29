@@ -74,7 +74,9 @@ enum class FullSendDiskState : Byte
 //
 //  One drive's disk in the Full Send window: its state, title, a mark per
 //  track, and in a raw capture a mark per quarter track with the pass and
-//  the reads done. Times are the status's clock, in seconds; a negative
+//  the reads done. A 3.5-inch disk has no tracks to mark: blocks is its
+//  size, 0 for a 5.25-inch disk, with the blocks read and those that
+//  couldn't be. Times are the status's clock, in seconds; a negative
 //  secondsLeft is no estimate.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -101,6 +103,12 @@ struct FullSendDriveStatus
     double                             secondsLeft = -1.0;
     double                             diskSeconds = 0.0;
     double                             lineSeconds = 0.0;
+    int                                blocks      = 0;
+    int                                blocksRead  = 0;
+    int                                badBlocks   = 0;
+
+    bool  IsBlockDisk () const { return blocks > 0; }
+    int   GetSizeKb   () const { return blocks / 2; }
 };
 
 
@@ -217,6 +225,11 @@ public:
     //  haveTracks are the tracks a check read, marked without counting
     //  toward the disk's rate.
     void  BeginDisk      (int drive, bool verified, std::span<const int> haveTracks);
+    //  A 3.5-inch disk of `blocks` blocks: begun, and its blocks read so far
+    //  and the unreadable ones among them.
+    void  BeginBlockDisk (int drive, int blocks);
+    void  MarkBlocks     (int drive, int read, int unreadable);
+
     void  SetTitle       (int drive, const std::string & title, const std::string & fileSystem);
     void  SetWriting     (int drive);
     void  MarkTrack      (int drive, int track, FullSendTrackMark mark);
@@ -266,6 +279,7 @@ private:
     struct Sample
     {
         bool    verified = false;
+        bool    blocks   = false;   // a 3.5-inch disk
         double  seconds  = 0.0;
     };
 

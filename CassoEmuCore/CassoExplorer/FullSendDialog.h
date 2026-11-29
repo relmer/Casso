@@ -85,6 +85,7 @@ public:
     //  about 0:14 left; and where its raw capture is.
     static std::wstring  DescribeDrive    (const FullSendDriveStatus & drive);
     static std::wstring  DescribeTimes    (const FullSendDriveStatus & drive);
+    static std::wstring  DescribeBlocks   (const FullSendDriveStatus & drive);
     static std::wstring  DescribeCapture  (const FullSendDriveStatus & drive);
 
     static std::wstring  DescribeTotals   (const FullSendTotals & totals);
@@ -152,6 +153,7 @@ private:
     float  PaintActivity (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, float top) const;
     void   PaintThumb    (IDxuiPainter & painter, const IDxuiTheme & theme, const RECT & area, size_t first, size_t shown, size_t total) const;
     void   DrawLine      (IDxuiTextRenderer & text, const std::wstring & line, float left, float top, float width, uint32_t color, bool heading = false, DxuiTextHAlign align = DxuiTextHAlign::Left) const;
+    void   PaintBar      (IDxuiPainter & painter, const IDxuiTheme & theme, const FullSendDriveStatus & drive, float left, float top, float width, bool isGrowing) const;
     void   PaintProgress (IDxuiPainter & painter, float left, float top, float width, float height, bool isGrowing) const;
 
     //  A map cell as it was last painted: its drive's index and its position
@@ -178,7 +180,7 @@ private:
         float  width     = 0.0f;
     };
 
-    using Maps     = std::array<Map, 2>;
+    using Maps     = std::array<Map, FullSendScreen::kDrives>;
     using MapItems = std::array<DxuiMagnifiedItem, FullSendDriveStatus::kTracks>;
     using MapSpans = std::array<DxuiMagnifiedSpan, FullSendDriveStatus::kTracks>;
 

@@ -27,6 +27,16 @@ struct FullSendFormat
     const char     * extension;
 };
 
+//  A 3.5-inch disk's types, in the order of FullSendProtectionChoices::blocksAs2mg:
+//  .2mg first.
+static constexpr FullSendFormat  s_kBlockFormats[] =
+{
+    { L".2mg: ProDOS-order blocks after a header that records the disk's size and write-protect",
+      L"The Honda Odyssey of disk image formats. It hauls six 5.25-inch disks' worth of stuff, has all the creature comforts, and still fits in a compact parking space.",      ".2mg" },
+    { L".po: The same blocks with no header, for tools that won't open a .2mg",
+      L"Vinyl seats, AM radio, and no A/C. It's a Ford Aerostar, but hey, it's paid off and it hauls just as many disks as your smug neighbor's Odyssey.",                     ".po"  },
+};
+
 //  The common types first, then the rest under a heading. The first
 //  CassoExplorerFullSendPage::kCommonFormatCount entries are the common ones.
 //  Each type's second line is the car it would be.
@@ -281,6 +291,9 @@ void CassoExplorerFullSendPage::Init (DxuiLabel & note, DxuiLabel & folderLabel,
     Adopt (format.note);
     Adopt (format.volume);
     Adopt (format.volumeNote);
+    Adopt (format.blocksLabel);
+    Adopt (format.blocks);
+    Adopt (format.blocksNote);
 }
 
 
@@ -317,6 +330,11 @@ void CassoExplorerFullSendPage::Layout (const RECT & boundsDip, const DxuiDpiSca
     int  volumeEnd      = volumeTop + fieldH;
     int  volumeNoteTop  = volumeEnd + scaler.ToPx (ExplorerMetrics::kStackGapDip);
     int  volumeNoteEnd  = volumeNoteTop + CassoExplorerVerifyPage::GetNoteHeightPx (m_format->volumeNote, width - indent, scaler, 0);
+    int  blocksLabelTop = volumeNoteEnd + scaler.ToPx (ExplorerMetrics::kStackGapDip * 2);
+    int  blocksTop      = blocksLabelTop + labelH;
+    int  blocksEnd      = blocksTop + fieldH;
+    int  blocksNoteTop  = blocksEnd + scaler.ToPx (ExplorerMetrics::kStackGapDip);
+    int  blocksNoteEnd  = blocksNoteTop + CassoExplorerVerifyPage::GetNoteHeightPx (m_format->blocksNote, width, scaler, kOptionDescHeightDip * 2);
 
 
 
@@ -335,8 +353,12 @@ void CassoExplorerFullSendPage::Layout (const RECT & boundsDip, const DxuiDpiSca
     m_format->note.Layout        (RECT { boundsDip.left, formatNoteTop, boundsDip.right, formatNoteEnd }, scaler);
     m_format->volume.Layout      (RECT { boundsDip.left, volumeTop, boundsDip.right, volumeEnd }, scaler);
     m_format->volumeNote.Layout  (RECT { boundsDip.left + indent, volumeNoteTop, boundsDip.right, volumeNoteEnd }, scaler);
+    m_format->blocksLabel.Layout (RECT { boundsDip.left, blocksLabelTop, boundsDip.right, blocksTop }, scaler);
+    m_format->blocks.SetDpi      (scaler.GetDpi());
+    m_format->blocks.Layout      (RECT { boundsDip.left, blocksTop, boundsDip.right, blocksEnd }, scaler);
+    m_format->blocksNote.Layout  (RECT { boundsDip.left, blocksNoteTop, boundsDip.right, blocksNoteEnd }, scaler);
 
-    SetContentHeightPx (volumeNoteEnd - boundsDip.top);
+    SetContentHeightPx (blocksNoteEnd - boundsDip.top);
 }
 
 
@@ -351,7 +373,7 @@ void CassoExplorerFullSendPage::Layout (const RECT & boundsDip, const DxuiDpiSca
 
 bool CassoExplorerFullSendPage::OnMouse (const DxuiMouseEvent & ev)
 {
-    return m_format->list.OnMouse (ev) || m_browse->OnMouse (ev) || m_sounds->OnMouse (ev) || m_format->volume.OnMouse (ev);
+    return m_format->list.OnMouse (ev) || m_browse->OnMouse (ev) || m_sounds->OnMouse (ev) || m_format->volume.OnMouse (ev) || m_format->blocks.OnMouse (ev);
 }
 
 
@@ -699,6 +721,7 @@ void CassoExplorerOptionsDialog::OnBuildPages()
     m_fullSend = CreatePage<CassoExplorerFullSendPage> (L"Full Send");
     m_fullSend->Init (m_fullSendNote, m_fullSendFolderLabel, m_fullSendFolder, m_fullSendBrowse, m_fullSendSoundsLabel, m_fullSendSounds, m_fullSendFormat);
     m_fullSendFormat.list.SetPopupHost (GetPopupHost());
+    m_fullSendFormat.blocks.SetPopupHost (GetPopupHost());
 
     WireProtection();
 
@@ -773,7 +796,8 @@ void CassoExplorerOptionsDialog::WireFullSend()
     std::vector<std::wstring>  rows;
     std::vector<bool>          enabled;
     std::vector<bool>          headings;
-    int                        selected = 0;
+    int                        selected   = 0;
+    int                        blockIndex = 0;
 
 
 
@@ -823,7 +847,7 @@ void CassoExplorerOptionsDialog::WireFullSend()
     m_fullSendFolderLabel.SetText (L"Save images to");
     ExplorerTextStyles::Apply (m_fullSendFolderLabel, ExplorerTextStyles::kFormLabel);
 
-    m_fullSendFormat.label.SetText (L"Image type");
+    m_fullSendFormat.label.SetText (L"Image type for 5.25-inch disks");
     ExplorerTextStyles::Apply (m_fullSendFormat.label, ExplorerTextStyles::kFormLabel);
 
     m_fullSendFolder.SetText (m_choices.fullSendFolder);
@@ -834,6 +858,19 @@ void CassoExplorerOptionsDialog::WireFullSend()
     m_fullSendSounds.SetOnChange ([this] (int) { UpdateTickRate(); });
     m_fullSendSounds.SetSegments ({ L"The PC", L"The Apple", L"Both", L"Neither" });
     m_fullSendSounds.SetSelected (m_choices.bootSoundPlace);
+
+    m_fullSendFormat.blocksLabel.SetText (L"Image type for 3.5-inch disks");
+    ExplorerTextStyles::Apply (m_fullSendFormat.blocksLabel, ExplorerTextStyles::kFormLabel);
+
+    blockIndex = m_choices.fullSendProtection.blocksAs2mg ? 0 : 1;
+
+    m_fullSendFormat.blocks.SetItems    ({ s_kBlockFormats[0].label, s_kBlockFormats[1].label });
+    m_fullSendFormat.blocks.SetSelected (blockIndex);
+    m_fullSendFormat.blocks.SetSelect   ([this] (int row) { m_fullSendFormat.blocksNote.SetText (s_kBlockFormats[(size_t) std::clamp (row, 0, 1)].car); });
+
+    m_fullSendFormat.blocksNote.SetText (s_kBlockFormats[(size_t) blockIndex].car);
+    ExplorerTextStyles::Apply (m_fullSendFormat.blocksNote, ExplorerTextStyles::kFormNote);
+    m_fullSendFormat.blocksNote.SetTextAlign (DxuiTextHAlign::Left, DxuiTextVAlign::Top);
 
     m_fullSendBrowse.SetLabel   (L"Browse...");
     m_fullSendBrowse.SetOnClick ([this] ()
@@ -1193,6 +1230,7 @@ HRESULT CassoExplorerOptionsDialog::OnOk()
     m_choices.fullSendProtection.otherBoot    = m_fullSendProtection.conditions[3].IsChecked();
     m_choices.fullSendProtection.captureRaw   = m_fullSendProtection.action.GetSelected() == 0;
     m_choices.fullSendProtection.volumeWoz    = m_fullSendFormat.volume.IsChecked();
+    m_choices.fullSendProtection.blocksAs2mg  = m_fullSendFormat.blocks.GetSelectedIndex() == 0;
     m_choices.hostNaming = m_naming.GetSelected();
     m_confirmed          = true;
 
