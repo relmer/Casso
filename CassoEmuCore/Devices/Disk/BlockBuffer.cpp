@@ -149,15 +149,20 @@ HRESULT BlockBuffer::ReadBlocks (uint32_t first, uint32_t count, std::span<Byte>
 
     CBRAEx (inside, E_INVALIDARG);
 
-    for (uint32_t i = 0; i < count; i++)
+    //  The blocks not touched come from the image in one copy for each run,
+    //  so an image over a file reads the run in one call.
+    if (m_image != nullptr)
     {
-        auto    found = m_blocks.find (first + i);
-        size_t  base  = (size_t) (first + i) * kBlockBytes;
+        m_image->CopyBytes ((size_t) first * kBlockBytes, outBytes.first ((size_t) count * kBlockBytes));
+    }
+    else
+    {
+        std::fill_n (outBytes.begin(), (size_t) count * kBlockBytes, (Byte) 0);
+    }
 
-        for (size_t b = 0; b < kBlockBytes; b++)
-        {
-            outBytes[(size_t) i * kBlockBytes + b] = found != m_blocks.end() ? found->second[b] : (*m_image)[base + b];
-        }
+    for (auto found = m_blocks.lower_bound (first); found != m_blocks.end() && found->first < first + count; ++found)
+    {
+        std::copy (found->second.begin(), found->second.end(), outBytes.begin() + (ptrdiff_t) ((size_t) (found->first - first) * kBlockBytes));
     }
 
 Error:

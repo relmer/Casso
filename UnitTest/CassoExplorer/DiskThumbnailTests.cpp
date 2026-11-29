@@ -185,14 +185,13 @@ public:
         Assert::IsTrue    (result.isOpened);
         Assert::IsNotNull (result.blocks.get(), L"the block map is drawn from the model");
         Assert::AreEqual  ((uint32_t) kBlocks, result.blocks->GetBlockCount());
-        Assert::IsTrue    (result.chips.size() >= 5);
+        Assert::IsTrue    (result.chips.size() >= 4);
         Assert::AreEqual  (std::wstring (L"ProDOS"),       result.chips[0].text);
-        Assert::AreEqual  (std::wstring (L"/CARDVOL"),     result.chips[1].text);
-        Assert::AreEqual  (std::wstring (L"1,600 blocks"), result.chips[2].text);
-        Assert::AreEqual  (static_cast<int> (SummaryChipKind::BlocksUsed), static_cast<int> (result.chips[3].kind));
-        Assert::AreEqual  (static_cast<int> (SummaryChipKind::Files),      static_cast<int> (result.chips[4].kind));
-        Assert::AreEqual  (std::wstring (L"1 file"),        result.chips[4].text);
-        Assert::IsFalse   (result.chips[3].isBad);
+        Assert::AreEqual  (std::wstring (L"1,600 blocks"), result.chips[1].text, L"the volume name is above the catalog, not a chip");
+        Assert::AreEqual  (static_cast<int> (SummaryChipKind::BlocksUsed), static_cast<int> (result.chips[2].kind));
+        Assert::AreEqual  (static_cast<int> (SummaryChipKind::Files),      static_cast<int> (result.chips[3].kind));
+        Assert::AreEqual  (std::wstring (L"1 file"),        result.chips[3].text);
+        Assert::IsFalse   (result.chips[2].isBad);
     }
 
 
@@ -219,9 +218,8 @@ public:
         result = DiskThumbnailWorker::BuildBlocks (io, L"part.po");
 
         Assert::IsTrue   (result.isOpened);
-        Assert::IsTrue   (result.chips.size() >= 3);
-        Assert::AreEqual (std::wstring (L"/SMALL"),    result.chips[1].text);
-        Assert::AreEqual (std::wstring (L"1,600 blocks"), result.chips[2].text);
+        Assert::IsTrue   (result.chips.size() >= 2);
+        Assert::AreEqual (std::wstring (L"1,600 blocks"), result.chips[1].text);
     }
 
 

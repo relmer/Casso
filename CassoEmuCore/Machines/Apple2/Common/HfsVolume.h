@@ -164,5 +164,7 @@ private:
     HRESULT      ApplyChange       (vector<Byte> & outBuffer, const std::function<HRESULT (BlockBuffer &)> & change) const;
     static void  AddRemovalEntries (const vector<CatalogRecord> & records, uint32_t id, const std::string & prefix, DirectoryRemovalPlan & ioPlan);
 
-    BlockImage  m_image;
+    BlockImage                     m_image;
+    mutable vector<CatalogRecord>  m_catalog;
+    mutable bool                   m_isCatalogLoaded = false;
 };
