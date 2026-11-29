@@ -585,17 +585,34 @@ std::string LinkProgram::GetCaptureModuleSource()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  LinkProgram::GetCaptureCardModuleSource
+//
+//  The same source, with CARD defined ahead of it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string LinkProgram::GetCaptureCardModuleSource()
+{
+    return "CARD = 1\n" + GetCaptureModuleSource();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  LinkProgram::BuildCaptureModule
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT LinkProgram::BuildCaptureModule (std::vector<Byte> & outModule, LinkChip chip, bool faults)
+HRESULT LinkProgram::BuildCaptureModule (std::vector<Byte> & outModule, LinkChip chip, bool faults, bool card)
 {
     std::string  errors;
 
 
 
-    return AssembleModule (GetCaptureModuleSource(), outModule, errors, chip, faults);
+    return AssembleModule (card ? GetCaptureCardModuleSource() : GetCaptureModuleSource(), outModule, errors, chip, faults);
 }
 
 
