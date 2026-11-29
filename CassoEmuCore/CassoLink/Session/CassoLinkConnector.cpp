@@ -848,6 +848,7 @@ HRESULT CassoLinkConnector::OpenStream (DWORD baud, std::stop_token stop)
         m_session.m_host->SetVirtualSink  ([this] (const std::wstring & model) { m_session.OnVirtualServed (model); });
         m_session.m_host->SetProgramChip (CassoLinkSession::GetLinkChip (m_session.m_settings.transport));
         m_session.m_host->SetFaultProgram (LinkFaults::IsEnabled());
+        m_session.m_host->SetFreeCardIgnored (LinkFaults::IsFreeCardIgnored());
         m_session.m_host->SetBlockCrc     (!m_session.m_settings.IsEthernet());
         m_session.m_host->SetClients (m_session.m_settings.transport == LinkTransport::AdtProServer ? CassoLinkHost::Clients::AdtPro : CassoLinkHost::Clients::Casso);
         m_session.m_host->SetVirtualDrives (&m_session.m_virtualDrives);

@@ -63,6 +63,7 @@ struct CassoExplorerLaunchOptions
     std::wstring            selectPath;              // /select,<file>: the file to select in its folder
     std::wstring            refusal;
     std::vector<LinkFault>  linkFaults;              // --link-faults: a Debug build's alone
+    bool                    linkIgnoreCard = false;  // --link-ignore-card: a Debug build's alone; every Apple is treated as having no free card
     bool                    saveReads     = false;   // --full-send-save-reads: a raw capture's reads are saved beside its image
 };
 

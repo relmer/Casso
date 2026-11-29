@@ -194,16 +194,34 @@ public:
     //  A Ready with the free language card's bit: the drive map without it,
     //  and the capture module's build for a card; with no bit, as from a
     //  machine with no card or ProDOS in it, or an earlier program, version
-    //  15.
+    //  15. With the free card ignored, as --link-ignore-card does, a Ready
+    //  with the bit gets version 15, and a capture's request has no stored
+    //  turn bits.
     TEST_METHOD (Ready_WithAFreeCard_SelectsTheCardsCaptureModule)
     {
-        for (Byte map : { (Byte) (0x03 | LinkProgram::kReadyFreeCard), (Byte) 0x03 })
+        struct Case
+        {
+            Byte  map;
+            bool  ignored;
+        };
+
+        const Case  cases[] = { { (Byte) (0x03 | LinkProgram::kReadyFreeCard), false },
+                                { (Byte) 0x03,                                 false },
+                                { (Byte) (0x03 | LinkProgram::kReadyFreeCard), true  } };
+
+        for (const Case & each : cases)
         {
             Client             client;
             std::vector<Byte>  module;
-            bool               card = (map & LinkProgram::kReadyFreeCard) != 0;
+            std::vector<Byte>  bytes;
+            CassoLinkStatus    status;
+            CaptureTiming      timing;
+            CaptureTurn        turn;
+            CassoLinkPacket    request;
+            bool               card = (each.map & LinkProgram::kReadyFreeCard) != 0 && !each.ignored;
 
-            client.SendPacket (CassoLinkCodec::kReady, { (Byte) (LinkProgram::kProgramVersion & 0xFF), (Byte) (LinkProgram::kProgramVersion >> 8), LinkProgram::kShimVersion, map });
+            client.host->SetFreeCardIgnored (each.ignored);
+            client.SendPacket (CassoLinkCodec::kReady, { (Byte) (LinkProgram::kProgramVersion & 0xFF), (Byte) (LinkProgram::kProgramVersion >> 8), LinkProgram::kShimVersion, each.map });
             Assert::AreEqual (S_OK, client.host->ServeOne (1000));
             Assert::AreEqual<int> (CassoLinkCodec::kIdle, client.ReceivePacket().command);
 
@@ -211,6 +229,23 @@ public:
             Assert::AreEqual (card, client.host->GetClient().hasFreeCard);
             Assert::AreEqual (S_OK, client.host->BuildCaptureModule (module));
             Assert::AreEqual (card ? LinkProgram::kCaptureCardVersion : LinkProgram::kCaptureModuleVersion, module[3], L"the capture module's version");
+
+            auto  ensuring = std::async (std::launch::async, [&] () { return client.host->EnsureModule (module); });
+
+            client.SendReady (LinkProgram::kProgramVersion);
+            Assert::AreEqual<int> (CassoLinkCodec::kLoadModule, client.ReceivePacket().command);
+            client.SendPacket (CassoLinkCodec::kLoadModule, { LinkProgram::kCaptureModuleId, module[3] });
+            Assert::AreEqual (S_OK, client.Finish (ensuring));
+
+            auto  capturing = std::async (std::launch::async, [&] () { return client.host->CaptureQuarterTrack (1, 8, 0, 0, 100, CassoLinkHost::kNoSync, {}, bytes, status, timing, &turn); });
+
+            client.SendReady (LinkProgram::kProgramVersion);
+            request = client.ReceivePacket();
+            Assert::AreEqual<int> (CassoLinkCodec::kCapture, request.command);
+            Assert::AreEqual<int> (card ? CassoLinkCodec::kStoreTurn : 0, request.payload[4] & (CassoLinkCodec::kStoreTurn | CassoLinkCodec::kCompareTurn), L"the request's stored turn bits");
+
+            client.SendStatus (0, 1, 2, 0, CassoLinkHost::kErrorNotFound);
+            client.Finish (capturing);
         }
     }
 

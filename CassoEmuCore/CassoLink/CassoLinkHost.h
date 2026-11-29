@@ -275,6 +275,11 @@ public:
     //  Debug build's links and the tests of recovery turn on.
     void     SetFaultProgram (bool faults) { m_faultProgram = faults; m_program.clear(); }
 
+    //  Whether a Ready's free card bit is ignored, so that every Apple is
+    //  treated as having no free language card. A Debug build's
+    //  --link-ignore-card turns it on.
+    void     SetFreeCardIgnored (bool ignored) { m_ignoreFreeCard = ignored; }
+
     //  Whether a read's blocks come with their CRC, checked here. A link over
     //  Ethernet turns it off unless its settings ask for it.
     void     SetBlockCrc    (bool crc) { m_blockCrc = crc; }
@@ -654,6 +659,7 @@ private:
     VirtualFn                       m_virtualServed;
     std::string                     m_tracedReady;     // text of the last Ready traced
     bool                            m_faultProgram    = false;
+    bool                            m_ignoreFreeCard  = false;
     bool                            m_cardCapture     = false;   // the capture module loaded is the build for a language card
     bool                            m_blockCrc        = true;
     LinkByteFault                   m_pcFault;
