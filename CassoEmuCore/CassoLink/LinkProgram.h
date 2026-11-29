@@ -164,7 +164,7 @@ public:
     //  CassoLinkCodec::kCaptureCardPages long.
     static constexpr Byte    kCaptureModuleId      = 1;
     static constexpr Byte    kCaptureModuleVersion = 15;
-    static constexpr Byte    kCaptureCardVersion   = 16;
+    static constexpr Byte    kCaptureCardVersion   = 17;
 
     //  Ready's drive map bit for a language card that is present and free
     //  (Program.s, lccheck). A program before version 118 never sets it.

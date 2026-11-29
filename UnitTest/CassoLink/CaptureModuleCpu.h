@@ -55,6 +55,8 @@ public:
     static constexpr Word    kSwitches    = 0xC080;
     static constexpr Word    kSwitchEnd   = 0xC090;
     static constexpr Word    kCardStart   = 0xD000;
+    static constexpr Word    kStoredStart = 0xD100;
+    static constexpr Word    kSlotRom     = 0xC800;   // a slot card's ROM, to $CFFF
     static constexpr Word    kCardBank    = 0xE000;   // the card's 8K above its two 4K banks
     static constexpr Word    kStoredEnd   = 0xFF00;
     static constexpr Word    kKeyboard    = 0xC000;
@@ -79,9 +81,15 @@ public:
     std::vector<Byte>                       bank1        = std::vector<Byte> (kBankBytes, 0);
     std::vector<Byte>                       bank2        = std::vector<Byte> (kBankBytes, 0);
     std::vector<Byte>                       upper        = std::vector<Byte> (kUpperBytes, 0);
+    Word                                    lowestHigh   = 0xFFFF;  // the lowest address read from $C800 up
 
     Byte  ReadByteSlow (Word address) override
     {
+        if (address >= kSlotRom)
+        {
+            lowestHigh = std::min (lowestHigh, address);
+        }
+
         if (address == kAciaStatus)
         {
             return kTdre;
@@ -165,10 +173,51 @@ public:
         return isBank1 ? bank1[address - kCardStart] : bank2[address - kCardStart];
     }
 
-    //  The stored turn as the card's bank 2 has it, from $D000.
+    //  The address an NMOS 6502 reads first for the indexed read at the
+    //  program counter, when adding its index crosses a page: the same
+    //  low byte on the base's page. 0 for any other instruction. The CPU core
+    //  doesn't model these reads, so a test calls this before each step.
+    Word  GetPageCrossRead()
+    {
+        static constexpr Byte  kAbsoluteY[]  = { 0x19, 0x39, 0x59, 0x79, 0xB9, 0xD9, 0xF9, 0xBE };
+        static constexpr Byte  kAbsoluteX[]  = { 0x1D, 0x3D, 0x5D, 0x7D, 0xBD, 0xDD, 0xFD, 0xBC };
+        static constexpr Byte  kIndirectY[]  = { 0x11, 0x31, 0x51, 0x71, 0xB1, 0xD1, 0xF1 };
+
+        Byte  opcode = Peek (RegPC());
+        Word  base   = 0;
+        Byte  index  = 0;
+
+
+
+        if (std::ranges::find (kAbsoluteY, opcode) != std::end (kAbsoluteY) || std::ranges::find (kAbsoluteX, opcode) != std::end (kAbsoluteX))
+        {
+            base  = (Word) (Peek ((Word) (RegPC() + 1)) | (Peek ((Word) (RegPC() + 2)) << 8));
+            index = std::ranges::find (kAbsoluteY, opcode) != std::end (kAbsoluteY) ? RegY() : RegX();
+        }
+        else if (std::ranges::find (kIndirectY, opcode) != std::end (kIndirectY))
+        {
+            Byte  pointer = Peek ((Word) (RegPC() + 1));
+
+            base  = (Word) (Peek (pointer) | (Peek ((Byte) (pointer + 1)) << 8));
+            index = RegY();
+        }
+        else
+        {
+            return 0;
+        }
+
+        if ((base & 0xFF) + index <= 0xFF)
+        {
+            return 0;
+        }
+
+        return (Word) ((base & 0xFF00) | ((base + index) & 0xFF));
+    }
+
+    //  The stored turn as the card's bank 2 has it, from $D100.
     std::vector<Byte>  GetStoredTurn() const
     {
-        std::vector<Byte>  turn (bank2.begin(), bank2.end());
+        std::vector<Byte>  turn (bank2.begin() + (kStoredStart - kCardStart), bank2.end());
 
 
 
@@ -180,7 +229,7 @@ public:
     {
         for (size_t at = 0; at < turn.size(); at++)
         {
-            Word  address = (Word) (kCardStart + at);
+            Word  address = (Word) (kStoredStart + at);
 
             if (address >= kCardBank)
             {
@@ -188,7 +237,7 @@ public:
             }
             else
             {
-                bank2[at] = turn[at];
+                bank2[address - kCardStart] = turn[at];
             }
         }
     }

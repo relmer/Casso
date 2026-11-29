@@ -251,6 +251,7 @@ public:
         turn      = groups[0].turn;
 
         Assert::IsTrue (firstLow != nullptr && firstWide != nullptr && nextLow != nullptr && nextWide != nullptr);
+        _Analysis_assume_ (firstLow != nullptr && firstWide != nullptr && nextLow != nullptr && nextWide != nullptr);
 
         Assert::IsTrue (firstLow->positions  == lowAt && firstLow->partPositions == part);
         Assert::IsTrue (nextLow->positions   == lowAt && nextLow->partPositions.empty());
@@ -297,6 +298,7 @@ public:
         turn      = groups[0].turn;
 
         Assert::IsTrue (firstLow != nullptr && firstWide != nullptr);
+        _Analysis_assume_ (firstLow != nullptr && firstWide != nullptr);
         AssertNear (kArcCells + kLongBlank, (firstWide->start + turn - firstLow->start) % turn, L"The arc's place");
     }
 

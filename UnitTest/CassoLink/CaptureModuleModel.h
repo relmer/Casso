@@ -53,7 +53,7 @@ public:
     static constexpr size_t  kFindAt     = 256;
     static constexpr size_t  kFindLength = 32;
     static constexpr size_t  kConfirmAt  = 1280;
-    static constexpr size_t  kSearchEnd  = 0xED00 - 0xD000;
+    static constexpr size_t  kSearchEnd  = 0xEE00 - 0xD100;
     static constexpr size_t  kStored     = CassoLinkCodec::kStoredTurnPages * kPage;
 
     //  A build of the module: CAPBUF's page, RUNBUF's bytes, and whether it

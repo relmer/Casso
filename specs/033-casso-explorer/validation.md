@@ -1533,3 +1533,64 @@ from Casso Explorer's Options and Casso Explorer started outside Claude Code:
 The owner approved the picker's title, heading and buttons, and the help
 lines once `--choose` was renamed `--prompt-for-machine`. Not checked: the
 package's context menu.
+
+## Raw capture with a stored turn on the owner's //c (T1458, T1462, T1449, T1461, 2026-11-28)
+
+Karateka side A, the copy written as arcs on drive 1, captured on drive 2
+of the owner's //c with program 118 and the capture module's build for a
+free language card, version 17. The //c was started from the bootstrap with
+no DOS, reported a free card, and was sent that build. The capture is
+`T1449 Karateka D2 capture of D1 write.woz` in `Downloads`. Casso Explorer's
+boot check booted it on the emulated //c.
+
+| Capture | Program, module | Reads | Time | Seconds a read |
+|---|---|---|---|---|
+| Drive 2, 2026-11-27 | 115, 11 | 598 | 34 min | 3.17 median |
+| Drive 1, 2026-11-28 | 116, 13 | 653 | 29.8 min | 2.67 median, 2.74 mean |
+| Drive 2, 2026-11-28, this one | 118, 17 | 596 | 20.4 min | 2.05 mean |
+
+From the link log, for a read of this capture: 0.99 s from the request to
+the first packet (0.67 s before), 0.79 s from the first packet to the last
+for a mean of 13.6 packets and a median of 7 (35 and 32 before), and 0.16 s
+from the Status to the next request. The estimate from saved reads was 14.5
+packets a read and about 21 minutes (research.md R77).
+
+The reads are 53 pages. `RealReads_BuildAWoz` builds a WOZ from the saved
+reads with 49 streams, 14 weak and none unstable, against 50, 18 and 1 for
+the drive 1 capture of the same disk; its last check, track 0's first sector
+as a standard sector, fails for both, as Karateka's track 0 is not a
+standard track. `RealReads_PositionsThatReadATrack` has each track read from
+two quarter tracks below its position to one above on drive 2.
+
+Second batch of reads at 10 cycles (T1461), by whole track:
+
+| Capture | One batch | Second batch | No read at 10 cycles |
+|---|---|---|---|
+| 2026-11-27, before part turns were counted | 15 | 19 | 1 |
+| Drive 1, 2026-11-28 | 22 | 13 | 0 |
+| Drive 2, 2026-11-28, this one | 27 | 7 | 1 |
+
+The replay's estimate was about 2 tracks with the second batch; real
+captures have 13 and 7.
+
+### The build for a machine with no card (T1462)
+
+The same disk in the same drive, captured with Casso Explorer's
+`--link-ignore-card`, so the //c was sent capture module version 15, the
+build for a ][ Plus. The capture is
+`T1449 Karateka D2 capture of D1 (no LC use) write.woz` in `Downloads`, and
+Casso Explorer's boot check booted it on the emulated //c.
+
+| Capture | Program, module | Reads | Time | Seconds a read | Packets a read |
+|---|---|---|---|---|---|
+| Free card | 118, 17 | 596 | 20.4 min | 2.05 mean | 13.6 mean, 7 median |
+| Card ignored | 118, 15 | 648 | 26.5 min | 2.45 mean | 29.9 mean, 27 median |
+
+From the link log, for a read with the card ignored: 0.65 s from the request
+to the first packet, 1.65 s from the first packet to the last, and 0.16 s
+from the Status to the next request. The estimate from saved reads was about
+28 minutes.
+
+Each of the five captures of Karateka side A has the loader's marks: `D5 AA AA`
+and `B7 AB AA` at 2.0, and `B5 AA AB` and `BC AB AB` at 2.5, each pair half a
+turn apart as in the original (T1449).

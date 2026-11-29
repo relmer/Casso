@@ -68,7 +68,7 @@
 ; marks apart from the values let the copies run on. Its runs are several
 ; times RUNBUF, so its marks are sent as bits with no runs built first.
 ;
-; The build with CARD defined is version 16, for a machine whose language
+; The build with CARD defined is version 17, for a machine whose language
 ; card is free. The program reports one (Program.s, lccheck), and the PC then
 ; loads this build. Its read is shorter, and the card's bank 2 has the stored
 ; turn: STPAGES pages of an earlier read of the position, each byte with its
@@ -89,6 +89,12 @@
 ; vectors with stubs that select the ROM and jump through the ROM's vector:
 ; a reset of a ][ Plus, whose card a reset doesn't change, goes through the
 ; stub to the ROM's reset and from there to the program's exitlink.
+;
+; The stored turn starts at $D100, not $D000. tokcopy's operands are a page
+; below the predecessor, and an NMOS 6502 whose indexed read crosses a page
+; first reads the same offset on the page before. With the turn at $D000 that
+; read could be $CFFF, which switches off a slot card's $C800 ROM; from $D100
+; the lowest address any compare reads is $D000.
 ; ---------------------------------------------------------------------------
 
 ; CMDCAPTURE and CMDCAPDATA are assigned ahead of this source by
@@ -124,8 +130,8 @@ CAPPAGE1   = CAPBUF / 256 + 1   ; the page after CAPBUF's first
         ifdef CARD
 REQCMP     = $40                ; the delay byte's bit to compare with the stored turn
 REQSTORE   = $20                ; and to store this read
-STORED     = $D000              ; the stored turn, in the card's bank 2
-STPAGES    = 47
+STORED     = $D100              ; the stored turn, from the card's bank 2's second page
+STPAGES    = 46
 STLAST     = STORED + (STPAGES - 1) * 256 ; the last page of it
 FINDAT     = 256                ; the read's bytes search finds in the stored turn
 FINDLEN    = 32
@@ -138,7 +144,7 @@ LCROM      = $C082              ; the ROM read, the card not written
 
         .org $5000
         ifdef CARD
-        .byte 'C', 'M', 1, 16   ; capture for a language card, version 16
+        .byte 'C', 'M', 1, 17   ; capture for a language card, version 17
         else
         .byte 'C', 'M', 1, 15   ; capture, version 15
         endif

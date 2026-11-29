@@ -275,6 +275,68 @@ public:
     }
 
 
+    //  A compared read at place 0 with a move soon after the bytes that
+    //  confirm the place: no address from $C800 to $CFFF is read, by the
+    //  6502 or by an NMOS 6502's read on the base's page when an index
+    //  crosses a page, so a slot card's $C800 ROM stays on. The lowest such
+    //  address is $D000, tokcopy's base on the stored turn's first page.
+    TEST_METHOD (ACompareAtPlaceZero_ReadsNothingBelowD000)
+    {
+        static constexpr size_t  kGapFrom = CaptureModuleModel::kConfirmAt + CaptureModuleModel::kFindLength;
+        static constexpr Word    kLowest  = 0xD000;
+
+        std::vector<Byte>  read   = MakeCardRead (0);
+        std::vector<Byte>  longer;
+        size_t             extra  = kGapFrom;
+        CaptureModuleCpu   cpu;
+        Word               lowest = 0xFFFF;
+        Word               stub   = 0;
+        uint64_t           start  = 0;
+
+
+
+        while (!(read[extra] == 0x7F && read[extra + 1] == 0x7F))
+        {
+            extra++;
+        }
+
+        longer.assign (read.begin(), read.begin() + (ptrdiff_t) extra);
+        longer.push_back (read[extra]);
+        longer.insert (longer.end(), read.begin() + (ptrdiff_t) extra, read.end());
+
+        LoadCard (cpu, CaptureModuleModel::MakeStoredTurn (longer));
+        cpu.Fill (read, CaptureModuleCpu::kDelay10, kCompare);
+        cpu.Poke (CaptureModuleCpu::kStub, 0x20);
+        cpu.PokeWord ((Word) (CaptureModuleCpu::kStub + 1), cpu.GetModuleSymbol ("encode"));
+        cpu.RegPC() = CaptureModuleCpu::kStub;
+        cpu.RegSP() = 0xFF;
+
+        stub  = (Word) (CaptureModuleCpu::kStub + 3);
+        start = cpu.cycles;
+
+        while (cpu.RegPC() != stub && cpu.cycles - start < CaptureModuleCpu::kMaxCycles)
+        {
+            Word  crossRead = cpu.GetPageCrossRead();
+
+            if (crossRead >= CaptureModuleCpu::kSlotRom)
+            {
+                lowest = std::min (lowest, crossRead);
+            }
+
+            cpu.cycles += cpu.StepAndCountCycles();
+        }
+
+        lowest = std::min (lowest, cpu.lowestHigh);
+
+        Logger::WriteMessage (std::format ("the lowest address read from $C800 up: ${:04X}\n", lowest).c_str());
+
+        Assert::AreEqual (stub, cpu.RegPC(), L"the encoding ends");
+        Assert::AreEqual ((size_t) 0, CaptureModuleModel::FindPlace (read, CaptureModuleModel::MakeStoredTurn (longer)), L"at place 0");
+        Assert::IsFalse  (CaptureModuleModel::FindMoves (CaptureModuleModel::EncodeValues (read, CaptureModuleModel::kCardBuild, CaptureModuleModel::MakeStoredTurn (longer), true), read.size(), kTurnHeader).empty(), L"with a move");
+        Assert::IsTrue   (lowest >= kLowest, L"nothing below $D000");
+    }
+
+
     //  A stored turn of another track: no place, $FFFF in the reply, and the
     //  read is sent as with no stored turn, and decodes.
     TEST_METHOD (ACompareWithNoMatch_HasNoPlace_AndDecodes)

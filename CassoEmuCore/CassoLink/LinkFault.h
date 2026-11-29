@@ -101,11 +101,17 @@ public:
     static void  SetReporter (ReportFn report);
     static void  Report      (const std::string & text);
 
+    //  --link-ignore-card: each new link treats the Apple as having no free
+    //  language card, so the capture module's build without the card is used.
+    static void  SetFreeCardIgnored (bool ignored);
+    static bool  IsFreeCardIgnored  ();
+
 private:
     struct State
     {
         std::mutex              lock;
-        bool                    enabled = false;
+        bool                    enabled     = false;
+        bool                    ignoreCard  = false;
         std::deque<LinkFault>   armed;
         ReportFn                report;
     };
