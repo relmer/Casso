@@ -2044,14 +2044,39 @@ rsbyte: lda (ptr),y
         lda $CFFF
         rts
 
-; probe: drive 2 into readymap. A drive at the port reads nibbles from a
-; disk, and noise with none, so its data latch changes many times a
-; revolution. With no drive at the //c's port the latch is $80 throughout,
-; as measured on a //c. Drive 1 is always there: the //c's own drive, or the
-; first on a card.
+; probe: the 5.25-inch drives into readymap. Drive 1 is the //c's own drive,
+; or the first on a card. A //c Plus's own drive is a 3.5-inch drive, so
+; its drive 1 is probed as drive 2 is: a 5.25-inch drive on its port.
 probe:  ldx diskx
-        lda DRIVE2,x
-        lda MOTORON,x
+        lda #0
+        sta readymap
+        lda $FBB3               ; a //c Plus: $06 at $FBB3, $00 at $FBC0,
+        cmp #$06                ; and ROM 05 at $FBBF
+        bne prone
+        lda $FBC0
+        bne prone
+        lda $FBBF
+        cmp #$05
+        bne prone
+        lda DRIVE1,x
+        jsr prdrive
+        bcc prtwo
+prone:  lda #$01
+        sta readymap
+prtwo:  lda DRIVE2,x
+        jsr prdrive
+        bcc prdone
+        lda readymap
+        ora #$02
+        sta readymap
+prdone: lda DRIVE1,x
+        rts
+
+; prdrive: C set when the selected drive is there. A drive at the port reads
+; nibbles from a disk, and noise with none, so its data latch changes many
+; times a revolution. With no drive at the //c's port the latch is $80
+; throughout, as measured on a //c.
+prdrive: lda MOTORON,x
         lda Q6L,x
         lda Q7L,x
         lda #50                 ; the drive's electronics, powered with the motor
@@ -2061,8 +2086,6 @@ probe:  ldx diskx
         sta pagecnt             ; the reads that differ from the one before
         lda #64
         sta tmp2
-        lda #$01
-        sta readymap
         lda Q6L,x
         sta acky                ; sendack's byte, free here: the read before
 prloop: lda Q6L,x
@@ -2077,11 +2100,11 @@ prnext: dec tmp
         bne prloop
         dec tmp2
         bne prloop
-        beq prdone
-prfound: lda #$03
-        sta readymap
-prdone: lda MOTOROFF,x
-        lda DRIVE1,x
+        lda MOTOROFF,x
+        clc
+        rts
+prfound: lda MOTOROFF,x
+        sec
         rts
 ; sendack: Acknowledge with the kind in A, then X and Y.
 sendack: sta tmp
