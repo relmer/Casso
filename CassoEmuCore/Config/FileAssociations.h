@@ -15,9 +15,9 @@
 //  FileAssociations
 //
 //  Casso as the current user's program for the disk image types it reads:
-//  each shows Casso's disk icon in File Explorer, opens in Casso with the
-//  image in a temporary stock machine, has an Open in Casso on submenu with a
-//  row per stock model, and lists Casso Explorer under Open with. Each
+//  each shows Casso's disk icon in File Explorer, opens in Casso's last
+//  selected machine, has "Open in Casso...", which opens Casso's machine
+//  picker, and lists Casso Explorer under Open with. Each
 //  extension is a separate type, with the text Casso Explorer's Type column
 //  has for it, so File Explorer sorts and groups them apart.
 //
