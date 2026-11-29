@@ -1552,3 +1552,7 @@ From the link log, for a read with the card ignored: 0.65 s from the request
 to the first packet, 1.65 s from the first packet to the last, and 0.16 s
 from the Status to the next request. The estimate from saved reads was about
 28 minutes.
+
+Each of the five captures of Karateka side A has the loader's marks: `D5 AA AA`
+and `B7 AB AA` at 2.0, and `B5 AA AB` and `BC AB AB` at 2.5, each pair half a
+turn apart as in the original (T1449).
