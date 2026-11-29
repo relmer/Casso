@@ -1148,25 +1148,65 @@ Error:
 
 HRESULT CassoLinkHost::SendSessionScreen (bool active, Byte tone, const std::vector<std::string> & rows)
 {
-    HRESULT            hr     = S_OK;
-    std::vector<Byte>  screen = { (Byte) (active ? 1 : 0), tone };
+    HRESULT                         hr    = S_OK;
+    std::vector<std::vector<Byte>>  parts = { { (Byte) (active ? 1 : 0), 0, 0 } };
 
 
 
-    for (const std::string & row : rows)
+    for (size_t r = 0; r < rows.size(); r++)
     {
-        for (size_t i = 0; i < row.size() && i < CassoLinkCodec::kSessionRowLength; i++)
+        std::vector<Byte>  text;
+
+        for (size_t i = 0; i < rows[r].size() && i < CassoLinkCodec::kSessionRowLength; i++)
         {
-            Byte  ch      = (Byte) row[i];
+            Byte  ch      = (Byte) rows[r][i];
             Byte  inverse = ch & 0x80;
 
             ch &= 0x7F;
 
-            screen.push_back ((ch >= ' ' && ch <= '~') ? (Byte) (ToAppleChar ((char) ch, inverse != 0) | inverse) : (Byte) '?');
+            text.push_back ((ch >= ' ' && ch <= '~') ? (Byte) (ToAppleChar ((char) ch, inverse != 0) | inverse) : (Byte) '?');
         }
 
-        screen.push_back (0);
+        text.push_back (0);
+
+        //  The Apple indexes a packet's payload with one byte.
+        if (parts.back().size() + text.size() > kSessionScreenBytes)
+        {
+            parts.push_back ({ (Byte) (active ? 1 : 0), 0, (Byte) r });
+        }
+
+        parts.back().insert (parts.back().end(), text.begin(), text.end());
     }
+
+    //  The tone sounds once the last part is drawn.
+    parts.back()[1] = tone;
+
+    for (const std::vector<Byte> & part : parts)
+    {
+        hr = SendScreenPart (part);
+        CHR (hr);
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkHost::SendScreenPart
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoLinkHost::SendScreenPart (const std::vector<Byte> & screen)
+{
+    HRESULT  hr   = S_OK;
+    Byte     tone = screen[1];
+
+
 
     hr = AwaitReady();
     CHR (hr);

@@ -322,7 +322,16 @@ HRESULT CassoLinkFullSend::ReadBlocks (int drive, uint32_t first, uint32_t count
         hr = CheckStop();
         CHR (hr);
 
+        //  A disk's read, not a check's, has the progress on the drive's row.
+        if (count > (uint32_t) FullSendDrive::kBootBlocks)
+        {
+            m_session.m_host->SetProgress ((Byte) ((first + done) * 100 / device->blocks), (Byte) ((first + done + run) * 100 / device->blocks));
+            m_session.m_host->SetBarDrive ((Byte) drive);
+        }
+
         hr = m_session.m_host->ReadBlocks (*device, first + done, run, m_verifying, data, status);
+        m_session.m_host->SetProgress (0, 0);
+        m_session.m_host->SetBarDrive (0);
         CHR (hr);
 
         outData.insert (outData.end(), data.begin(), data.end());

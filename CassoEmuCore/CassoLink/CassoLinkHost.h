@@ -366,6 +366,9 @@ public:
     //  0, with which the bar is not redrawn, until set. Only a whole-disk transfer
     //  sets them, as the bar has a cell for each track.
     void     SetProgress    (Byte start, Byte end) { m_progressStart = start; m_progressEnd = end; }
+
+    //  The Full Send drive whose row has a block read's progress, or 0.
+    void     SetBarDrive    (Byte drive)           { m_barDrive = drive; }
     Byte     GetProgressEnd () const                { return m_progressEnd; }
 
     //  Called with true once a wait for the client's Ready has lasted
@@ -514,7 +517,12 @@ public:
     //  A request of the module loaded, and the first packet in reply.
     HRESULT  RequestModule     (Byte command, std::span<const Byte> payload, CassoLinkPacket & outReply);
 
+    //  The rows in as many Session screen packets as their bytes take, each
+    //  with the index of its first row.
     HRESULT  SendSessionScreen (bool active, Byte tone, const std::vector<std::string> & rows);
+    HRESULT  SendScreenPart    (const std::vector<Byte> & screen);
+
+    static constexpr size_t  kSessionScreenBytes = 255;
 
     //  Space or Q on the Apple, with no drive running there: its code.
     //  Any Cancel ends the wait with ERROR_CANCELLED.
@@ -656,6 +664,7 @@ private:
     std::atomic<uint64_t>           m_lastHeardMs     { 0 };
     std::atomic<uint64_t>           m_lastPacketMs    { 0 };   // the last packet sent or decoded
     Byte                            m_progressStart   = 0;
+    Byte                            m_barDrive        = 0;
     Byte                            m_progressEnd     = 0;
     std::function<void (bool)>      m_waitObserver;
     std::array<bool, 2>             m_writeProtected  = { false, false };

@@ -61,7 +61,10 @@ public:
     static constexpr DWORD     kBootstrapMs    = 10 * 60 * 1000;
     static constexpr DWORD     kFileMs         = 10 * 60 * 1000;
     static constexpr DWORD     kWholeDiskMs    = 30 * 60 * 1000;
+    static constexpr DWORD     kFullSendMs     = 2 * 60 * 1000;
     static constexpr DWORD     kPollMs         = 200;
+    static constexpr Word      kOverlayFirst   = 0x4400;
+    static constexpr Word      kOverlayEnd     = 0x4700;
 
     static constexpr const char *  kComPort    = "COM9";
     static constexpr const char *  kFolder     = "C:\\Box";
@@ -312,6 +315,13 @@ public:
             Assert::IsTrue (SUCCEEDED (bootstrap->result), Widen (std::format ("the bootstrap: {:08X} {}", (uint32_t) bootstrap->result, bootstrap->message)).c_str());
             Assert::IsTrue (sink.WaitForState (LinkState::Ready, kBootstrapMs), Widen ("the link is ready").c_str());
 
+            //  The overlay area is filled with a pattern, which
+            //  AssertOverlayUntouched checks at the scenario's end.
+            for (Word at = kOverlayFirst; at < kOverlayEnd; at++)
+            {
+                machine.GetMemoryBus().WriteByte (at, GetOverlayByte (at));
+            }
+
             if (IsIIcPlus (machineId))
             {
                 EmulatorLink::Finish (sink, session->ListBlockDevices(), kFileMs);
@@ -332,6 +342,21 @@ public:
             return std::vector<Byte> (bytes.begin(), bytes.end());
         }
 
+        static Byte  GetOverlayByte (Word at)
+        {
+            return (Byte) ((at * 7) ^ 0x5A);
+        }
+
+        //  Nothing but a krunch writes to the overlay area, $4400 to $46FF
+        //  (MemoryMap.md).
+        void  AssertOverlayUntouched()
+        {
+            for (Word at = kOverlayFirst; at < kOverlayEnd; at++)
+            {
+                Assert::AreEqual (GetOverlayByte (at), machine.GetMemoryBus().ReadByte (at), Widen (std::format ("${:04X} in the overlay area is written", at)).c_str());
+            }
+        }
+
         ~Rig()
         {
             session.reset();
@@ -349,6 +374,20 @@ public:
         std::wstring  Widen (const std::string & text) const
         {
             return TextEncoding::NarrowToWide (machineId + ": " + text);
+        }
+
+        //  The text, then the Apple's text screen a row a line, for a failed
+        //  wait's message.
+        std::wstring  WidenWithScreen (const std::string & text) const
+        {
+            std::string  message = text + "\nThe Apple's screen:";
+
+            for (const std::string & row : TextScreenScraper::Scrape (machine))
+            {
+                message += "\n|" + row + "|";
+            }
+
+            return Widen (message);
         }
 
         //  Runs the machine a tenth of a second at a time, for at most 30
@@ -438,6 +477,7 @@ public:
 
         catalog = EmulatorLink::Finish (rig.sink, rig.session->Enumerate (rig.drive2, FilePath()), kFileMs);
         Assert::IsFalse (Contains (GetNames (catalog->listing), "RENAMED"), rig.Widen ("the file is deleted").c_str());
+        rig.AssertOverlayUntouched();
     }
 
 
@@ -477,6 +517,7 @@ public:
         EmulatorLink::Finish (rig.sink, blocks ? rig.session->WriteBlockDevice (rig.drive2, kD2Written, false) : rig.session->WriteDisk (rig.drive2, kD2Written), kWholeDiskMs);
         EmulatorLink::Finish (rig.sink, readDisk (kD2Again), kWholeDiskMs);
         Assert::IsTrue (rig.fileIo.files[kD2Again] == toWrite, rig.Widen ("drive 2 has the image written to it").c_str());
+        rig.AssertOverlayUntouched();
     }
 
 
@@ -491,9 +532,10 @@ public:
         Rig                             rig (machineId);
         std::shared_ptr<LinkOperation>  send;
         FullSendSnapshot                snapshot;
-        ULONGLONG                       deadline = GetTickCount64() + kWholeDiskMs;
+        ULONGLONG                       deadline = GetTickCount64() + kFullSendMs;
         bool                            master   = false;
         bool                            fixture  = false;
+        std::vector<std::string>        rows;
 
 
 
@@ -507,10 +549,28 @@ public:
         }
         while (snapshot.disks.size() < 2 && GetTickCount64() < deadline && !rig.sink.WaitForDone (send, 0));
 
-        Assert::AreEqual<size_t> (2, snapshot.disks.size(), rig.Widen ("both drives' disks are sent").c_str());
+        Assert::AreEqual<size_t> (2, snapshot.disks.size(), rig.WidenWithScreen ("both drives' disks are sent").c_str());
+
+        //  Each drive has a row from row 7, and the start's text on rows 15
+        //  to 22 is cleared once the send begins.
+        rows = TextScreenScraper::Scrape (rig.machine);
+
+        for (std::string & row : rows)
+        {
+            std::transform (row.begin(), row.end(), row.begin(), [] (char c) { return (char) toupper ((unsigned char) c); });
+        }
+
+        Assert::IsTrue (rows.size() >= 23, rig.Widen ("the text screen is scraped").c_str());
+        Assert::IsTrue (rows[7].starts_with ("D1: "), rig.Widen ("drive 1's row is row 7: " + rows[7]).c_str());
+        Assert::IsTrue (rows[8].starts_with ("D2: "), rig.Widen ("drive 2's row is row 8: " + rows[8]).c_str());
+
+        for (size_t r = 15; r <= 22; r++)
+        {
+            Assert::IsTrue (rows[r].find_first_not_of (' ') == std::string::npos, rig.Widen ("the start's text is cleared: " + rows[r]).c_str());
+        }
 
         rig.session->PressFullSendKey (CassoLinkCodec::kKeyQuit);
-        Assert::IsTrue (rig.sink.WaitForDone (send, kWholeDiskMs), rig.Widen ("Q ends the Full Send").c_str());
+        Assert::IsTrue (rig.sink.WaitForDone (send, kFullSendMs), rig.WidenWithScreen ("Q ends the Full Send").c_str());
         Assert::IsTrue (send->state == LinkOperationState::Canceled, rig.Widen (send->message).c_str());
         Assert::IsTrue (send->message.find ("2 sent") != std::string::npos, rig.Widen (send->message).c_str());
 
@@ -523,6 +583,7 @@ public:
         Assert::IsTrue (master,  rig.Widen ("drive 1's image is DOS 3.3's master").c_str());
         Assert::IsTrue (fixture, rig.Widen ("drive 2's image is its disk").c_str());
         Assert::IsTrue (rig.fileIo.files.contains (std::string (kFolder) + "\\manifest.fullsend"), rig.Widen ("the manifest").c_str());
+        rig.AssertOverlayUntouched();
     }
 
 

@@ -497,7 +497,7 @@ HRESULT FullSendDiskSend::DropChanged (Sending & disk)
 
 
     m_check.NoteChanged (disk.checked->fingerprint);
-    m_context.Report (std::format ("The disk in drive {} changed while it was read, so no image was written", disk.drive), disk.drive);
+    m_context.Report (std::format ("The disk in drive {} changed while it was being read, so no image was written", disk.drive), disk.drive);
 
     m_context.screen.SetDriveState (disk.drive, FullSendDriveState::Idle);
     m_context.status.ClearDisk (disk.drive, FullSendDiskState::None);

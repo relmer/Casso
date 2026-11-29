@@ -202,10 +202,12 @@ public:
         Assert::AreEqual (std::string ("Sent 12   Dup 0   Bad 0"), rows[1]);
         Assert::AreEqual (std::string (40, '-'), rows[2]);
         Assert::AreEqual (std::string ("D1: Sending 13 GAMES DISK"), rows[3]);
-        Assert::AreEqual (std::string ("D2: On deck--Insert a disk to send next"), rows[5]);
+        Assert::AreEqual (std::string ("D2: On deck--Insert a disk to send next"), rows[4]);
+        Assert::AreEqual ((size_t) 11, rows.size(), L"a row for each of the 8 drives");
+        Assert::AreEqual (std::string(), rows[5], L"D3, which the Apple lacks, has an empty row");
 
         screen.quip = 6;
-        Assert::AreEqual (std::string ("D2: On deck--Feed me, Seymour!"), screen.GetRows()[5]);
+        Assert::AreEqual (std::string ("D2: On deck--Feed me, Seymour!"), screen.GetRows()[4]);
     }
 
     TEST_METHOD (Session_ScreenName_HasTheImagesNumber_AndTheMapMarksABadTrack)
@@ -1138,7 +1140,7 @@ public:
 
         Assert::IsTrue   (rig.link.diskReads == std::vector<int> ({ 1 }));
         Assert::AreEqual (0, session->GetScreen().duplicates);
-        Assert::AreEqual (std::string ("D1 may already have been sent."), rig.link.pauseLines.back()[0]);
+        Assert::AreEqual (std::string ("D1 may have already been sent."), rig.link.pauseLines.back()[0]);
         Assert::AreEqual (std::string ("or press 1 to send D1 anyway."), rig.link.pauseLines.back()[4]);
     }
 
@@ -1214,7 +1216,7 @@ public:
         second.Run();
 
         Assert::IsTrue   (second.link.diskReads.empty(), L"The disk the first session sent isn't read again");
-        Assert::AreEqual (std::string ("D1 may already have been sent."), second.link.pauseLines.back()[0]);
+        Assert::AreEqual (std::string ("D1 may have already been sent."), second.link.pauseLines.back()[0]);
     }
 
     //  A protected disk whose catalog track has no sector that reads: the read
@@ -1231,7 +1233,7 @@ public:
 
         Assert::IsTrue   (rig.link.diskReads == std::vector<int> ({ 1 }));
         Assert::AreEqual ((size_t) 1, session->GetManifest().GetRows().size());
-        Assert::IsTrue   (std::none_of (rig.link.reports.begin(), rig.link.reports.end(), [] (const std::string & line) { return line.find ("changed while it was read") != std::string::npos; }));
+        Assert::IsTrue   (std::none_of (rig.link.reports.begin(), rig.link.reports.end(), [] (const std::string & line) { return line.find ("changed while it was being read") != std::string::npos; }));
     }
 
     TEST_METHOD (Session_DriveKey_SendsTheListedDisk_EvenAsAnExactCopy)
@@ -1305,9 +1307,9 @@ public:
         rig.Run();
 
         //  The drive just sent isn't checked again before the first pause.
-        Assert::AreEqual (std::string ("D1 may already have been sent."), rig.link.pauseLines[0][0]);
+        Assert::AreEqual (std::string ("D1 may have already been sent."), rig.link.pauseLines[0][0]);
         Assert::AreEqual (std::string ("D1: Dupe of 0001.dsk?"), rig.link.screens[rig.link.screens.size() - 1].GetRows()[3]);
-        Assert::AreEqual (std::string ("D1 and D2 may already have been sent."), rig.link.pauseLines[1][0]);
+        Assert::AreEqual (std::string ("D1 and D2 may have already been sent."), rig.link.pauseLines[1][0]);
         Assert::AreEqual (std::string ("or press 1 or 2 to send D1 or D2 anyway."), rig.link.pauseLines[1][4]);
         Assert::IsTrue   (rig.link.diskReads == std::vector<int> ({ 1, 2, 2 }));
     }

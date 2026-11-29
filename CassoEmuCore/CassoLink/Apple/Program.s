@@ -1284,7 +1284,10 @@ modjmp: jmp main                ; modfind sets the entry
 ; cancel: the operation stops where it is, and the loop starts again.
 cancel: jsr motoroff
         jsr kmapoff             ; the history again, after a krunch's block map
-        ldx #$FF
+        lda fsmode              ; a Full Send's pause ended by the PC: no prompt
+        beq cnfull
+        jsr fsclear
+cnfull: ldx #$FF
         txs
         jmp main
 
@@ -5346,7 +5349,16 @@ stbar:  lda op
         beq stplain
         lda phi
         beq stplain
-        ldx drive
+        lda fsmode
+        beq stslot
+        lda bardrv              ; a block module's drive, or the Disk II's
+        bne stfs
+        lda drive
+stfs:   beq stnone
+        cmp #FSDRIVES+1
+        bcs stnone
+        jmp fsprog
+stslot: ldx drive
         dex
         cpx #2
         bcs stplain
@@ -5354,12 +5366,15 @@ stbar:  lda op
         sta barpct,x
         lda #1
         jmp drawbar
-stplain: lda #0
+stplain: lda fsmode             ; a Full Send's rows are the host's
+        bne stnone
+        lda #0
         ldx #0
         jsr drawbar
         lda #0
         ldx #1
         jmp drawbar
+stnone: rts
 
 ; stdrive1: the row at scr for the drive in A: its operation, or IDLE.
 stdrive1: sta pcsum+1
@@ -5490,43 +5505,7 @@ dbkeep: lda bartop
         lsr a
         tay
         ldx barx
-        lda barfail,x
-        beq dbtrack
-        lda #<ofailed
-        sta ptr
-        lda #>ofailed
-        sta ptr+1
-        jsr puttext
-        jmp dbtext
-dbtrack: lda #'T'
-        jsr putch
-        lda track
-        jsr putdec2
-        lda op                  ; a capture's quarter, as .25, .50 or .75
-        cmp #OPCAPT
-        beq dbquart
-        lda vflag
-        bne dbtext
-        lda #' '
-        jsr putch
-        lda #'S'
-        jsr putch
-        lda sector
-        jsr putdec2
-        jmp dbtext
-dbquart: ldx sector
-        beq dbtext
-        lda #'.'
-        jsr putch
-        ldx sector
-        lda qtens-1,x
-        jsr putch
-        lda #'5'
-        ldx sector
-        cpx #2
-        bne dbq5
-        lda #'0'
-dbq5:   jsr putch
+        jsr bartext
 dbtext: lda #0
         sta barcells
         ldy barwidth
@@ -5549,6 +5528,147 @@ dbspace: lda #' '
 dbpct2: jsr putdec
         lda #'%'
         jmp putch
+
+; bartext: from Y, FAILED when barfail at X is set, a block module's B and
+; its block, or the track and sector: a capture's T07 or T07.25, a verify's
+; T07, or T07 S05.
+bartext: lda barfail,x
+        beq bttrack
+        lda #<ofailed
+        sta ptr
+        lda #>ofailed
+        sta ptr+1
+        jmp puttext
+bttrack: lda bardrv
+        beq btdisk
+        lda #'B'
+        jsr putch
+        jmp putblknum
+btdisk: lda #'T'
+        jsr putch
+        lda track
+        jsr putdec2
+        lda op                  ; a capture's quarter, as .25, .50 or .75
+        cmp #OPCAPT
+        beq btquart
+        lda vflag
+        bne btdone
+        lda #' '
+        jsr putch
+        lda #'S'
+        jsr putch
+        lda sector
+        jmp putdec2
+btquart: ldx sector
+        beq btdone
+        lda #'.'
+        jsr putch
+        ldx sector
+        lda qtens-1,x
+        jsr putch
+        lda #'5'
+        ldx sector
+        cpx #2
+        bne btq5
+        lda #'0'
+btq5:   jmp putch
+btdone: rts
+
+; putblknum: barblk in decimal, four digits.
+putblknum: lda barblk
+        sta pcsum
+        lda barblk+1
+        sta pcsum+1
+        ldx #3
+pbdigit: lda #'0'
+        sta tmp2
+pbsub:  lda pcsum
+        sec
+        sbc pbtablo,x
+        sta tmp
+        lda pcsum+1
+        sbc pbtabhi,x
+        bcc pbput
+        sta pcsum+1
+        lda tmp
+        sta pcsum
+        inc tmp2
+        bne pbsub
+pbput:  lda tmp2
+        jsr putch
+        dex
+        bpl pbdigit
+        rts
+
+pbtablo: .byte <1, <10, <100, <1000
+pbtabhi: .byte >1, >10, >100, >1000
+
+; fsprog: drive A's progress on its Full Send row, after the host's text:
+; from column FSPCOL in 40 columns, and in 80 from the row's middle with a bar.
+; Then the percentage at the row's end.
+fsprog: sta fspdrv
+        clc
+        adc #FSDRIVE0-1
+        tax
+        lda fsrowlo,x
+        sta scr
+        lda fsrowhi,x
+        sta scr+1
+        lda #0
+        sta barcells
+        ldy #FSPCOL
+        bit wide
+        bpl fpclear
+        ldy #FSPCOL80
+fpclear: lda #' '
+        jsr putch
+        cpy rowwidth
+        bne fpclear
+        ldy #FSPCOL
+        bit wide
+        bpl fptext
+        ldy #FSPCOL80
+fptext: ldx fspdrv
+        dex
+        jsr bartext
+        bit wide
+        bpl fppct
+        ldy #FSBAR80
+        lda #'['
+        jsr putch
+        lda pct                 ; a cell a 4%
+        lsr a
+        lsr a
+        clc
+        adc #FSBAR80+1
+        sta barcells
+fpcell: lda #' '
+        cpy barcells
+        bcc fpput
+        lda #'.'
+fpput:  jsr putch
+        cpy #FSBAR80+FSCELLS+1
+        bne fpcell
+        lda #0
+        sta barcells
+        lda #']'
+        jsr putch
+fppct:  lda rowwidth
+        sec
+        sbc #2
+        tay
+        lda pct
+        cmp #10
+        bcc fppct2
+        dey
+        cmp #100
+        bcc fppct2
+        dey
+fppct2: jsr putdec
+        lda #'%'
+        jmp putch
+
+fspdrv: .byte 0
 
 ; barlen: the length in A of the text drawbar puts over drive X + 1's bar:
 ; FAILED, a capture's T07 or T07.25, a verify's T07, or T07 S05.
@@ -5578,7 +5698,9 @@ barx:    .byte 0
 bartop:  .byte 0
 barcells: .byte 0               ; putch inverts left of this column
 bardrawn: .byte $FF, $FF        ; each bar's cells filled when last drawn
-barfail: .byte 0, 0              ; each drive's last operation failed, until its next
+barfail: .byte 0, 0, 0, 0, 0, 0, 0, 0 ; each drive's last operation failed, until its next
+bardrv:  .byte 0                ; a block module's Full Send drive, while it reads one
+barblk:  .word 0                ; and the block
 barwidth: .byte BARCELLS
 ; The cells filled at each percentage.
 barcelltab:
@@ -5943,6 +6065,8 @@ dolog:  jsr logdraw
         bcs lgmain
         lda #1
         sta barfail,x
+        lda fsmode
+        bne lgmain
         lda #0
         jsr drawbar
 lgmain: jmp main
@@ -6035,9 +6159,16 @@ logrowhi: .byte $07, $04, $04, $05, $05, $06, $06, $07
 ; ---------------------------------------------------------------------------
 
 FSPROMPT = 0                    ; the first of Wait for key's lines, by its index in logrowlo
-FSROWS   = 7                    ; Session screen's rows
+FSROWS   = 11                   ; Session screen's rows: the title, the counts, a line and a row a drive
+FSDRIVES = 8
+FSDRIVE0 = 3                    ; the first drive's row, by its index in fsrowlo
+FSPCOL   = 27                   ; a drive's progress in 40 columns: T07 S05 or B0732, then the percentage
+FSPCOL80 = 40                   ; and in 80, with a bar after it
+FSBAR80  = 48
+FSCELLS  = 25
 FSTONE   = 1                    ; its tone, in PKTBUF
-FSTEXT   = 2                    ; and the start of its rows' text
+FSFIRST  = 2                    ; the index of its first row, as a screen over 255 bytes comes in parts
+FSTEXT   = 3                    ; and the start of its rows' text
 
 ; sendkey: Key with the code in A. It is sent at the next wait for a byte, or
 ; for a W5100 by flush.
@@ -6155,7 +6286,7 @@ dsstore: lda PKTBUF
 dsdraw: jsr fschrome
         lda #FSTEXT
         sta left
-        lda #0
+        lda PKTBUF+FSFIRST
         sta sbyte
 dsrow:  ldx sbyte
         lda fsrowhi,x
@@ -6191,8 +6322,8 @@ dssound: jsr fssound
 ; The rows of the Session screen: the title, the counts, a line, and each
 ; drive's row and map.
 dscol:  .byte 0
-fsrowlo: .byte <ROWLB, $80, $00, <ROWD1, $A8, <ROWD2, $28
-fsrowhi: .byte >ROWLB, $06, $07, >ROWD1, $04, >ROWD2, $06
+fsrowlo: .byte <ROWLB, $80, $00, $80, $28, $A8, $28, $A8, $28, $A8, $28
+fsrowhi: .byte >ROWLB, $06, $07, $07, $04, $04, $05, $05, $06, $06, $07
 
 ; fsclear: the rows a Full Send draws on cleared, and the label and history's.
 fsclear: ldx #LOGROWS-1
@@ -6230,12 +6361,13 @@ flrow:  ldx sbyte
         jmp showstatus
 
 ; fschrome: the history's heading on the standard screen and the keys on the
-; last row, for either screen.
-fschrome: ldx #<ROWHIST
+; last row, for either screen. During a Full Send the heading's row is drive
+; 8's.
+fschrome: lda fsmode
+        bne fcnohead
+        ldx #<ROWHIST
         lda #>ROWHIST
         jsr fullrow
-        lda fsmode
-        bne fcnohead
         lda #<histtxt
         sta ptr
         lda #>histtxt

@@ -14,8 +14,9 @@
 //  FullSendScreen::GetRows
 //
 //  The rows the Apple draws: the title with the settings, the counts, a
-//  line, and each drive's row and map. The prefix is quoted, so a space at
-//  its end can be seen.
+//  line, and a row for each drive, empty for a drive the Apple lacks, so each
+//  drive's row stays in place. The Apple draws a read's progress at the row's
+//  end. The prefix is quoted, so a space at its end can be seen.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -53,13 +54,6 @@ std::vector<std::string> FullSendScreen::GetRows() const
     {
         std::string  row = (labels[i].empty() ? std::format ("D{}", i + 1) : labels[i]) + ": ";
 
-        //  Drives 1 and 2 have their rows whether or not they are there, so
-        //  the screen's rows stay in place.
-        if (i >= 2 && drives[i] == FullSendDriveState::Off)
-        {
-            continue;
-        }
-
         switch (drives[i])
         {
             case FullSendDriveState::Off:      row.clear();                 break;
@@ -75,7 +69,7 @@ std::vector<std::string> FullSendScreen::GetRows() const
             case FullSendDriveState::Validating: row += "Validating image on PC, please wait"; break;
             case FullSendDriveState::Saving:    row += "Saving image on PC, please wait"; break;
             case FullSendDriveState::ProtectedSent: row += "Protected, sent " + names[i]; break;
-            case FullSendDriveState::Changed:  row += "Changed while it was read"; break;
+            case FullSendDriveState::Changed:  row += "Changed while it was being read"; break;
             case FullSendDriveState::OnDeck:
                 row += "On deck--";
                 row += quip == 0 ? "Insert a disk to send next" : GetQuipText (quip);
@@ -83,7 +77,6 @@ std::vector<std::string> FullSendScreen::GetRows() const
         }
 
         rows.push_back (row);
-        rows.push_back (maps[i]);
     }
 
     return rows;

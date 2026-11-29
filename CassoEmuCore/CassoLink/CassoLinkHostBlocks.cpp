@@ -134,7 +134,7 @@ Error:
 //  CassoLinkHost::MakeBlockRequest
 //
 //  The slot, the unit, the SmartPort flag, the first block, the count, the
-//  verify flag and the progress's percentages.
+//  verify flag, the progress's percentages and the Full Send drive.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -142,7 +142,7 @@ void CassoLinkHost::MakeBlockRequest (const CassoLinkBlockDevice & device, uint3
 {
     outRequest = { device.slot, device.unit, (Byte) (device.isSmartPort ? 1 : 0),
                    (Byte) (first & 0xFF), (Byte) ((first >> 8) & 0xFF), (Byte) ((first >> 16) & 0xFF),
-                   count, (Byte) ((verify ? CassoLinkCodec::kBlockVerify : 0) | (m_blockCrc ? 0 : CassoLinkCodec::kBlockNoCrc)), m_progressStart, m_progressEnd };
+                   count, (Byte) ((verify ? CassoLinkCodec::kBlockVerify : 0) | (m_blockCrc ? 0 : CassoLinkCodec::kBlockNoCrc)), m_progressStart, m_progressEnd, m_barDrive };
 }
 
 

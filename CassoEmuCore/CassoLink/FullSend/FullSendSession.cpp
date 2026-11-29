@@ -119,11 +119,6 @@ HRESULT FullSendSession::AwaitBegin()
 
         lines.push_back ("Insert disks to be sent into the drives");
 
-        if (!m_context.blockDrives.empty())
-        {
-            lines.push_back ("3.5-inch disks are ejected once sent.");
-        }
-
         lines.push_back ("");
         lines.push_back ("Press <Space> to begin");
 
@@ -831,7 +826,7 @@ std::vector<std::string> FullSendSession::GetPauseLines() const
 
         if (m_check.IsRepeat (d) && m_check.IsSwapped (d))
         {
-            lines.push_back (std::format ("{} changed while it was read.", GetDriveLabel (d)));
+            lines.push_back (std::format ("{} changed while it was being read.", GetDriveLabel (d)));
         }
         else if (m_check.IsRepeat (d) && m_check.IsBlank (d))
         {
@@ -869,7 +864,7 @@ std::vector<std::string> FullSendSession::GetPauseLines() const
 
     if (!sent.empty())
     {
-        lines.push_back (listed + " may already have been sent.");
+        lines.push_back (listed + " may have already been sent.");
         lines.push_back ("See Casso Explorer's activity log.");
     }
 

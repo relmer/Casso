@@ -17,8 +17,9 @@
 ; Then RUNMAX, the blocks a read takes into RUNBUF before it sends them.
 ;
 ; Read blocks (CMDBLKREAD): the slot, the unit, the SmartPort flag, the first
-; block (three bytes), the count, the flags (1 to verify, 2 for no CRC), and the
-; percentages at the request's start and end. The blocks are read RUNMAX at
+; block (three bytes), the count, the flags (1 to verify, 2 for no CRC), the
+; percentages at the request's start and end, and the Full Send drive whose row
+; has the progress, or 0. The blocks are read RUNMAX at
 ; a time into RUNBUF, each with verify read again and compared, and then
 ; sent, so a 3.5-inch disk's next sector isn't missed while a block is on the
 ; line. Each goes in a Block plain packet
@@ -369,7 +370,7 @@ brloop: lda p_index
         lda berr
         beq brloop
 brfail: sta p_err
-brdone: jmp p_opdone
+brdone: jmp bdone
 
 bwrite: lda #p_OPWRITE
         jsr bargs
@@ -408,7 +409,7 @@ bwgot:  lda #<BLKBUF
 bwnext: jsr nextblk
         jmp bwloop
 bwfail: sta p_err
-bwdone: jmp p_opdone
+bwdone: jmp bdone
 
 ; bargs: the request's fields, for the operation in A; C set, with
 ; ERRDRIVE, when the slot's firmware isn't a block device's. Errors aren't
@@ -454,6 +455,9 @@ bacrc:  sta srfcrc
         sta p_plo
         lda p_PKTBUF+9
         sta p_phi
+        lda p_PKTBUF+10
+        sta p_bardrv
+        jsr setbar
         jsr p_showop
         lda bslot
         beq badrive
@@ -585,7 +589,20 @@ cprhi:  lda (bsrc),y
 ; next block alone.
 nextblk: jsr incblk
         inc p_index
+        jsr setbar
         jmp p_showprog
+
+; setbar: the block over the progress, bblk.
+setbar: lda bblk
+        sta p_barblk
+        lda bblk+1
+        sta p_barblk+1
+        rts
+
+; bdone: the request's Status, and no Full Send drive's progress after it.
+bdone:  lda #0
+        sta p_bardrv
+        jmp p_opdone
 incblk: inc bblk
         bne ibdone
         inc bblk+1
@@ -1238,7 +1255,7 @@ bego:   lda #3
         jsr spcall
         bcc bedone
 befail: sta p_err
-bedone: jmp p_opdone
+bedone: jmp bdone
 
 ejlist: .byte 0, 0              ; the control list: its length, none
 

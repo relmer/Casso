@@ -184,33 +184,6 @@ public:
 
 
 
-    TEST_METHOD (EntryScreen_With35InchDrives_HasTheEjectLine)
-    {
-        Rig  rig;
-
-        UseBlockDrivesOnly (rig);
-        rig.link.keys = { FullSendKey::Quit };
-
-        rig.Run (IFullSendLink::kQuit);
-
-        Assert::IsTrue (HasLine (rig.link.entryLines, "3.5-inch disks are ejected once sent."));
-    }
-
-
-
-    TEST_METHOD (EntryScreen_WithDiskIiDrivesOnly_HasNo35InchLine)
-    {
-        Rig  rig;
-
-        rig.link.keys = { FullSendKey::Quit };
-
-        rig.Run (IFullSendLink::kQuit);
-
-        Assert::IsFalse (HasLine (rig.link.entryLines, "3.5-inch disks are ejected once sent."));
-    }
-
-
-
     //  Drive 4's disk is a repeat of drive 3's, ejected: the pause lists it,
     //  with how to send it anyway.
     TEST_METHOD (Pause_AfterADuplicateIsEjected_HasHowToSendItAnyway)
@@ -227,7 +200,7 @@ public:
 
         const std::vector<std::string>  & lines = rig.link.pauseLines[0];
 
-        Assert::IsTrue (HasLine (lines, "D4 may already have been sent."));
+        Assert::IsTrue (HasLine (lines, "D4 may have already been sent."));
         Assert::IsTrue (HasLine (lines, "To send it anyway, put it back in"));
         Assert::IsTrue (HasLine (lines, "and press 4."));
         Assert::IsTrue (std::all_of (lines.begin(), lines.end(), [] (const std::string & line) { return line.size() <= 40; }), L"each line fits 40 columns");

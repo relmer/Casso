@@ -511,7 +511,7 @@ void FullSendDriveCheck::ReportRepeat (int drive, const FullSendCheckedDisk & di
 
     if (match == nullptr)
     {
-        m_context.Report (std::format ("The disk in drive {} changed while it was read. Press {} on the Apple to read it again.", drive, drive), drive);
+        m_context.Report (std::format ("The disk in drive {} changed while it was being read. Press {} on the Apple to read it again.", drive, drive), drive);
     }
     else
     {
