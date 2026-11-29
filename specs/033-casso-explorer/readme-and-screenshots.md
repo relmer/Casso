@@ -14,7 +14,7 @@ Manage your Apple II disk images with style and panache. Click into a `.dsk`, `.
 
 Got a real Apple on the desk? Plug it in. With CassoLink, the disks in its drives appear in the tree right beside your folders, over a serial cable, an Uthernet II or a Wi-Fi modem. Copy files or whole disks in either direction. No disk to boot? Have Casso Explorer type the loader into the Apple for you, or send it through the cassette input.
 
-And when you finally dig that shoebox of floppies out of the attic, start a **Full Send**, then just swap disks until you run out. It's completely automatic: each new disk is found the moment it's in a drive and sent, imaged into a folder, numbered, checked for duplicates and listed in a manifest, without even having to press a key between disks.
+And when you finally dig that shoebox of floppies out of the attic, start a **Full Send**, then just swap disks until you run out. It's completely automatic: each new disk is found the moment it's in a drive and sent, imaged into a folder, numbered, checked for duplicates and listed in a manifest, without even having to press a key between disks. A //c Plus, a IIgs or an Apple with a UniDisk 3.5 sends its 3.5-inch disks in the same session. Each one pops out once it's sent, and the next starts as soon as it goes in. To send a disk again, put it back in and press its drive's number.
 
 Found a keeper? Send it straight into a drive in Casso, or open it in a new Casso with one click.
 

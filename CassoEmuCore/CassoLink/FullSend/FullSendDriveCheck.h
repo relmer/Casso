@@ -66,7 +66,12 @@ public:
     bool     IsRepeat    (int drive) const                            { return GetRecord (drive).repeat; }
     bool     IsSwapped   (int drive) const                            { return GetRecord (drive).swapped; }
     bool     IsBlank     (int drive) const                            { return GetRecord (drive).blank; }
-    bool     HasRepeat   () const                                     { return std::any_of (m_drives.begin(), m_drives.end(), [] (const DriveRecord & record) { return record.repeat; }); }
+
+    //  Whether a drive's last check found a repeat or a blank and ejected
+    //  it, and which.
+    bool  IsEjectedRepeat (int drive) const                        { return GetRecord (drive).ejectedRepeat; }
+    bool  IsEjectedBlank  (int drive) const                        { return GetRecord (drive).ejectedBlank; }
+    bool  HasRepeat       () const                                     { return std::any_of (m_drives.begin(), m_drives.end(), [] (const DriveRecord & record) { return record.repeat; }); }
 
     //  A 3.5-inch drive's disk ejected, once its image is saved or it is a
     //  repeat or blank. The drive is then empty until a check finds a disk.
@@ -80,15 +85,17 @@ private:
     //  What the last check of a drive found.
     struct DriveRecord
     {
-        bool               repeat  = false;     // its disk matched the manifest, or was blank
-        bool               swapped = false;     // and of those, a disk that changed during its read
-        bool               blank   = false;     // its disk was blank
-        std::string        counted;             // the repeat it last added to the duplicates
-        std::string        blankDisk;           // the blank it last added to the blanks
-        std::vector<Byte>  rawRevolution;       // track 0's revolution of the last disk with no sectors there
-        std::string        rawPrint;            // and the fingerprint it was given
-        bool               empty   = false;     // a 3.5-inch drive whose read had no disk, or whose disk was ejected
-        std::string        ejected;             // the fingerprint of the disk last ejected from it
+        bool               repeat        = false;   // its disk matched the manifest, or was blank
+        bool               swapped       = false;   // and of those, a disk that changed during its read
+        bool               blank         = false;   // its disk was blank
+        std::string        counted;   // the repeat it last added to the duplicates
+        std::string        blankDisk;   // the blank it last added to the blanks
+        std::vector<Byte>  rawRevolution;   // track 0's revolution of the last disk with no sectors there
+        std::string        rawPrint;   // and the fingerprint it was given
+        bool               empty         = false;   // a 3.5-inch drive whose read had no disk, or whose disk was ejected
+        std::string        ejected;   // the fingerprint of the disk last ejected from it
+        bool               ejectedRepeat = false;   // the last check ejected a repeat
+        bool               ejectedBlank  = false;   // or a blank
     };
 
     static constexpr int  kFingerprintReads = 3;

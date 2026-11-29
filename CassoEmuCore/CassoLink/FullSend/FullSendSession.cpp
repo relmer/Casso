@@ -118,6 +118,12 @@ HRESULT FullSendSession::AwaitBegin()
         }
 
         lines.push_back ("Insert disks to be sent into the drives");
+
+        if (!m_context.blockDrives.empty())
+        {
+            lines.push_back ("3.5-inch disks are ejected once sent.");
+        }
+
         lines.push_back ("");
         lines.push_back ("Press <Space> to begin");
 
@@ -837,8 +843,24 @@ std::vector<std::string> FullSendSession::GetPauseLines() const
         }
     }
 
-    std::string  keys;
-    std::string  labels;
+    std::string       keys;
+    std::string       labels;
+    std::string       ejectedKeys;
+    std::vector<int>  ejected;
+
+    for (int d : GetRound())
+    {
+        if (m_check.IsEjectedBlank (d))
+        {
+            lines.push_back (std::format ("{} is blank, so it wasn't sent.", GetDriveLabel (d)));
+            ejected.push_back (d);
+        }
+        else if (m_check.IsEjectedRepeat (d))
+        {
+            sent.push_back (d);
+            ejected.push_back (d);
+        }
+    }
 
     for (size_t i = 0; i < sent.size(); i++)
     {
@@ -857,6 +879,17 @@ std::vector<std::string> FullSendSession::GetPauseLines() const
 
         keys   += between + std::to_string (repeats[i]);
         labels += between + GetDriveLabel (repeats[i]);
+    }
+
+    for (size_t i = 0; i < ejected.size(); i++)
+    {
+        ejectedKeys += (i == 0 ? "" : i + 1 == ejected.size() ? " or " : ", ") + std::to_string (ejected[i]);
+    }
+
+    if (!ejected.empty())
+    {
+        lines.push_back (ejected.size() == 1 ? "To send it anyway, put it back in" : "To send them anyway, put them back in");
+        lines.push_back (std::format ("and press {}.", ejectedKeys));
     }
 
     if (!repeats.empty())

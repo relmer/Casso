@@ -63,6 +63,11 @@ public:
         return drive;
     }
 
+    static bool  HasLine (const std::vector<std::string> & lines, const std::string & line)
+    {
+        return std::find (lines.begin(), lines.end(), line) != lines.end();
+    }
+
     static void  UseBlockDrivesOnly (Rig & rig)
     {
         rig.link.present     = { false, false };
@@ -175,6 +180,74 @@ public:
         Assert::IsTrue (rig.link.ejects == std::vector<int> ({ 3 }));
         Assert::AreEqual ((size_t) 1, session->GetManifest().GetRows().size());
         Assert::IsTrue (std::find (rig.link.pauseLines.back().begin(), rig.link.pauseLines.back().end(), "or press 3 to send D3 anyway.") != rig.link.pauseLines.back().end());
+    }
+
+
+
+    TEST_METHOD (EntryScreen_With35InchDrives_HasTheEjectLine)
+    {
+        Rig  rig;
+
+        UseBlockDrivesOnly (rig);
+        rig.link.keys = { FullSendKey::Quit };
+
+        rig.Run (IFullSendLink::kQuit);
+
+        Assert::IsTrue (HasLine (rig.link.entryLines, "3.5-inch disks are ejected once sent."));
+    }
+
+
+
+    TEST_METHOD (EntryScreen_WithDiskIiDrivesOnly_HasNo35InchLine)
+    {
+        Rig  rig;
+
+        rig.link.keys = { FullSendKey::Quit };
+
+        rig.Run (IFullSendLink::kQuit);
+
+        Assert::IsFalse (HasLine (rig.link.entryLines, "3.5-inch disks are ejected once sent."));
+    }
+
+
+
+    //  Drive 4's disk is a repeat of drive 3's, ejected: the pause lists it,
+    //  with how to send it anyway.
+    TEST_METHOD (Pause_AfterADuplicateIsEjected_HasHowToSendItAnyway)
+    {
+        Rig    rig;
+        Image  disk = Disk800K ("TWIN");
+
+        UseBlockDrivesOnly (rig);
+        rig.link.blockDisks[3] = disk;
+        rig.link.blockDisks[4] = disk;
+        rig.link.keys          = { FullSendKey::Quit };
+
+        rig.Run (IFullSendLink::kQuit);
+
+        const std::vector<std::string>  & lines = rig.link.pauseLines[0];
+
+        Assert::IsTrue (HasLine (lines, "D4 may already have been sent."));
+        Assert::IsTrue (HasLine (lines, "To send it anyway, put it back in"));
+        Assert::IsTrue (HasLine (lines, "and press 4."));
+        Assert::IsTrue (std::all_of (lines.begin(), lines.end(), [] (const std::string & line) { return line.size() <= 40; }), L"each line fits 40 columns");
+    }
+
+
+
+    TEST_METHOD (Pause_AfterABlankIsEjected_HasItsLine)
+    {
+        Rig  rig;
+
+        UseBlockDrivesOnly (rig);
+        rig.link.blockDrives   = { Drive35 (3, 1) };
+        rig.link.blockDisks[3] = Disk800K ("EMPTY", 1, true);
+        rig.link.keys          = { FullSendKey::Quit };
+
+        rig.Run (IFullSendLink::kQuit);
+
+        Assert::IsTrue (HasLine (rig.link.pauseLines[0], "D3 is blank, so it wasn't sent."));
+        Assert::IsTrue (HasLine (rig.link.pauseLines[0], "and press 3."));
     }
 
 

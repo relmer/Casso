@@ -50,9 +50,11 @@ HRESULT FullSendDriveCheck::Check (int drive, FullSendCheckedDisk & outDisk)
 
 
 
-    outDisk        = {};
-    record.repeat  = false;
-    record.swapped = false;
+    outDisk              = {};
+    record.repeat        = false;
+    record.swapped       = false;
+    record.ejectedRepeat = false;
+    record.ejectedBlank  = false;
 
     BAIL_OUT_IF (!present, S_OK);
 
@@ -126,8 +128,13 @@ HRESULT FullSendDriveCheck::Check (int drive, FullSendCheckedDisk & outDisk)
     //  ejected before and put in again, which its drive's number sends.
     if (record.repeat && FullSendDrive::IsBlockDrive (drive) && outDisk.fingerprint != record.ejected)
     {
+        bool  blank = record.blank;
+
         hr = Eject (drive, outDisk.fingerprint);
         CHR (hr);
+
+        record.ejectedBlank  = blank;
+        record.ejectedRepeat = !blank;
     }
 
 Error:
