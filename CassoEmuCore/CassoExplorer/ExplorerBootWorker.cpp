@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "CassoExplorer/ExplorerBootWorker.h"
+#include "CassoExplorer/Model/FileSystemCheckScheduler.h"
 #include "CassoExplorer/Model/PicturePreview.h"
 #include "CassoLink/FullSend/FullSendDisk.h"
 #include "CassoLink/FullSend/FullSendManifestFile.h"
@@ -386,6 +387,9 @@ ExplorerBootWorker::Result ExplorerBootWorker::Check (const std::wstring & path,
     IDiskFileIo          * fileIo   = nullptr;
     GivenNames           * given    = nullptr;
     bool                   isOpen   = false;
+    bool                   isBlocks = false;
+    bool                   isFormat = false;
+    bool                   is2mg    = false;
 
 
 
@@ -399,8 +403,11 @@ ExplorerBootWorker::Result ExplorerBootWorker::Check (const std::wstring & path,
         given  = m_given;
     }
 
-    hr = DiskSourceFormat::GetSourceFormatByExtension (narrow, format);
-    CHR (hr);
+    //  A .2mg has no format of its own: it is a 3.5-inch disk or nothing.
+    hr       = DiskSourceFormat::GetSourceFormatByExtension (narrow, format);
+    isFormat = SUCCEEDED (hr);
+    is2mg    = _wcsicmp (file.extension().c_str(), L".2mg") == 0;
+    CBR (isFormat || is2mg);
 
     {
         std::ifstream  in (file, std::ios::binary);
@@ -415,7 +422,11 @@ ExplorerBootWorker::Result ExplorerBootWorker::Check (const std::wstring & path,
 
     CBREx (isOpen, HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND));
 
-    hr = BootCheck::Run (bytes, format, model, limits, m_build, report, result.machine, result.missing);
+    isBlocks = BootCheck::IsBlockImage (bytes);
+    CBR (isBlocks || isFormat);
+
+    hr = isBlocks ? BootCheck::RunBlocks (bytes, limits, m_build, report, result.machine, result.missing)
+                  : BootCheck::Run (bytes, format, model, limits, m_build, report, result.machine, result.missing);
     CHR (hr);
 
     //  A CP/M data disk has no system on tracks 0 to 2, and its boot runs
@@ -459,7 +470,14 @@ ExplorerBootWorker::Result ExplorerBootWorker::Check (const std::wstring & path,
         std::string  print;
         bool         isRaw    = false;
 
-        CheckFileSystem (bytes, path, result);
+        if (isBlocks)
+        {
+            CheckBlockFileSystem (*fileIo, path, result);
+        }
+        else
+        {
+            CheckFileSystem (bytes, path, result);
+        }
 
         //  A raw capture is of a disk that is likely copy-protected, whose
         //  file system's bookkeeping is often odd on purpose, so it has no
@@ -544,6 +562,36 @@ void ExplorerBootWorker::CheckFileSystem (const std::vector<Byte> & bytes, const
 
 Error:
     return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerBootWorker::CheckBlockFileSystem
+//
+//  The block inspector's check of a 3.5-inch disk's image: its ProDOS,
+//  Pascal or HFS volume.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExplorerBootWorker::CheckBlockFileSystem (IDiskFileIo & fileIo, const std::wstring & path, Result & ioResult)
+{
+    FileSystemCheckKey      key;
+    FileSystemCheckOutcome  outcome;
+    std::atomic<bool>       isCanceled { false };
+
+
+
+    key.path = path;
+
+    if (FileSystemCheckScheduler::CheckBlockImage (fileIo, key, isCanceled, outcome))
+    {
+        ioResult.fsCheck   = GetCheckName (outcome.verdict);
+        ioResult.fsFinding = TextEncoding::WideToNarrow (outcome.finding);
+    }
 }
 
 

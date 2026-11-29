@@ -9,6 +9,9 @@
 #include "Core/PathResolver.h"
 #include "Core/Prng.h"
 #include "Core/TextEncoding.h"
+#include "Devices/Disk/Containers/TwoImgContainer.h"
+#include "Machines/Apple2/Common/ProDosVolume.h"
+#include "Machines/Apple2/Common/VolumeImage.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 
 
@@ -439,4 +442,131 @@ HRESULT BootCheck::Run (const std::vector<Byte> & image, DiskFormat format, cons
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BootCheck::RunBlocks
+//
+//  A disk for the IIgs has no boot on the //c Plus, so a GS/OS disk isn't
+//  listed with the disks that failed to boot.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT BootCheck::RunBlocks (const std::vector<Byte> & file, const BootProbe::Limits & limits, const MachineFn & build, BootReport & outReport,
+                              std::string & outMachine, std::vector<std::string> & outMissing)
+{
+    HRESULT            hr      = S_OK;
+    bool               is2mg   = TwoImgContainer::IsTwoImg (file);
+    TwoImgHeader       header;
+    std::vector<Byte>  blocks;
+    std::string        error;
+    Built              built;
+
+
+
+    outReport = BootReport();
+    outMachine.clear();
+    outMissing.clear();
+
+    if (is2mg)
+    {
+        hr = TwoImgContainer::Parse (file, header, blocks, error);
+        CHR (hr);
+    }
+    else
+    {
+        blocks = file;
+    }
+
+    if (IsForIIgs (blocks))
+    {
+        outReport.verdict = BootVerdict::NotBootable;
+        outReport.reason  = kNeedsIIgs;
+        BAIL_OUT_IF (true, S_OK);
+    }
+
+    hr = build (kPlus35, built, error);
+
+    if (FAILED (hr) || built.host == nullptr || built.builder == nullptr)
+    {
+        outMissing.push_back (error.empty() ? std::string (kPlus35) : error);
+        CBREx (false, HRESULT_FROM_WIN32 (ERROR_NOT_READY));
+    }
+
+    hr = BootProbe::ProbeBlocks (*built.host, *built.builder, file, is2mg, limits, outReport);
+    CHR (hr);
+
+    outMachine = kPlus35;
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BootCheck::IsBlockImage
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BootCheck::IsBlockImage (const std::vector<Byte> & file)
+{
+    constexpr size_t   kBlockBytes = 512;
+    constexpr size_t   kOneSide    = 800 * kBlockBytes;
+    constexpr size_t   kTwoSides   = 1600 * kBlockBytes;
+    HRESULT            hr          = S_OK;
+    TwoImgHeader       header;
+    std::vector<Byte>  payload;
+    std::string        error;
+    size_t             bytes       = file.size();
+
+
+
+    if (TwoImgContainer::IsTwoImg (file))
+    {
+        hr    = TwoImgContainer::Parse (file, header, payload, error);
+        bytes = SUCCEEDED (hr) ? payload.size() : 0;
+    }
+
+    return bytes == kOneSide || bytes == kTwoSides;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BootCheck::IsForIIgs
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BootCheck::IsForIIgs (const std::vector<Byte> & blocks)
+{
+    HRESULT        hr     = S_OK;
+    VolumeListing  listing;
+    bool           isIIgs = false;
+
+
+
+    BAIL_OUT_IF (VolumeImage::DetectFilesystem (blocks) != VolumeKind::ProDos, S_OK);
+
+    hr = ProDosVolume (blocks).EnumerateDirectory (FilePath::Parse ("SYSTEM"), listing);
+    CHR (hr);
+
+    isIIgs = std::any_of (listing.entries.begin(), listing.entries.end(), [] (const FileEntry & entry)
+    {
+        return _stricmp (entry.name.c_str(), "START.GS.OS") == 0 || _stricmp (entry.name.c_str(), "P16") == 0;
+    });
+
+Error:
+    return isIIgs;
 }

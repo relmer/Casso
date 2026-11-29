@@ -86,6 +86,23 @@ public:
     static HRESULT      Run (const std::vector<Byte> & image, DiskFormat format, const std::string & capturedFrom, const BootProbe::Limits & limits,
                              const MachineFn & build, BootReport & outReport, std::string & outMachine, std::vector<std::string> & outMissing);
 
+    //  An 800K or 400K image's file, a .2mg or a .po, booted on the //c Plus
+    //  from its internal drive. A ProDOS disk that starts GS/OS or ProDOS 16
+    //  isn't booted: it is not bootable, for kNeedsIIgs.
+    static HRESULT      RunBlocks (const std::vector<Byte> & file, const BootProbe::Limits & limits, const MachineFn & build, BootReport & outReport,
+                                   std::string & outMachine, std::vector<std::string> & outMissing);
+
+    //  Whether a file is a 3.5-inch disk's image: 800 or 1,600 blocks, with
+    //  a 2MG header or none.
+    static bool         IsBlockImage (const std::vector<Byte> & file);
+
+    //  Whether a 3.5-inch disk's blocks are a ProDOS volume that starts GS/OS
+    //  or ProDOS 16: SYSTEM/START.GS.OS, or ProDOS 16's SYSTEM/P16.
+    static bool         IsForIIgs (const std::vector<Byte> & blocks);
+
+    static constexpr const char *  kPlus35    = "Apple2cPlus";
+    static constexpr const char *  kNeedsIIgs = "This disk requires an Apple IIgs to boot.";
+
     //  The machines, in order, with none twice: a 13-sector disk's first.
     static std::vector<std::string>  GetMachines (const std::string & capturedFrom, bool isThirteen = false);
 

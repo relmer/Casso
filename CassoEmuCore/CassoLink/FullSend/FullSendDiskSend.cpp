@@ -919,8 +919,7 @@ HRESULT FullSendDiskSend::AwaitBootCheck (Sending & disk)
 
 
 
-    //  An 800K image boots in a //c Plus, which the boot check doesn't run yet.
-    BAIL_OUT_IF (disk.hasEarlier || disk.image.isBlocks, S_OK);
+    BAIL_OUT_IF (disk.hasEarlier, S_OK);
 
     booted = m_context.link.NoteImage (m_context.folder.GetPath (disk.row.file));
     BAIL_OUT_IF (!booted, S_OK);

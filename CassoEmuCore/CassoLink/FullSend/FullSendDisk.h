@@ -33,7 +33,7 @@ public:
     static HRESULT  ComputeFingerprint (const std::vector<Byte> & image, std::string & outHex);
     static HRESULT  ComputeHash        (std::span<const Byte> image, std::string & outHex);
 
-    //  The volume's name on ProDOS or Apple Pascal, the first program's on
+    //  The volume's name on ProDOS, Apple Pascal or HFS, the first program's on
     //  DOS 3.3 unless it is HELLO; empty when the catalog has neither.
     static std::string  GetCatalogTitle (const std::vector<Byte> & image);
 

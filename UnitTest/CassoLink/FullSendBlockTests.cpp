@@ -1,12 +1,16 @@
 #include "Pch.h"
 
 #include "../EhmTestHelper.h"
+#include "CassoLink/FullSend/FullSendDisk.h"
+#include "CassoLink/FullSend/FullSendDisk.h"
 #include "CassoLink/FullSend/FullSendLink.h"
 #include "CassoLink/FullSend/FullSendManifest.h"
 #include "CassoLink/FullSend/FullSendSession.h"
 #include "CassoLink/Session/CassoLinkDiskTransfer.h"
 #include "CassoLink/Session/CassoLinkFullSend.h"
 #include "Devices/Disk/Containers/TwoImgContainer.h"
+#include "Machines/Apple2/Common/HfsWriter.h"
+#include "Machines/Apple2/Common/HfsWriter.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
 #include "FullSendTestDisks.h"
 #include "FullSendRig.h"
@@ -393,5 +397,36 @@ public:
         Assert::AreEqual ((size_t) kBlocks800K * FullSendDrive::kBlockBytes, payload.size());
         Assert::AreEqual (800, session->GetManifest().GetRows()[0].sizeKb);
         Assert::AreEqual (std::string ("340"), session->GetManifest().GetRows()[0].badBlocks);
+    }
+
+
+
+    TEST_METHOD (Image_IsBootChecked_AndLikelyDamagedWithAnUnreadableBlock)
+    {
+        Rig  rig;
+
+        UseBlockDrivesOnly (rig);
+        rig.link.blockDrives   = { Drive35 (3, 1) };
+        rig.link.blockDisks[3] = Disk800K ("DAMAGED");
+        rig.link.badBlocks     = { 100 };
+        rig.link.keys          = { FullSendKey::Quit };
+
+        auto  session = rig.Run (IFullSendLink::kQuit);
+
+        Assert::AreEqual ((size_t) 1, rig.link.noted.size(), L"the image is given to the boot check");
+        Assert::AreEqual (std::string (FullSendManifest::kStatusDamaged), session->GetManifest().GetRows()[0].status);
+    }
+
+
+
+    TEST_METHOD (CatalogTitle_OfAnHfsDisk_IsItsVolumeName)
+    {
+        std::vector<Byte>  hfs;
+
+
+
+        AssertSucceeded (HfsWriter::Format (hfs, kBlocks800K, "System Disk"));
+
+        Assert::AreEqual (std::string ("System Disk"), FullSendDisk::GetCatalogTitle (hfs));
     }
 };

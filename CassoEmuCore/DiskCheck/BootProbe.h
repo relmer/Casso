@@ -120,6 +120,11 @@ public:
     static HRESULT      Probe (MachineHost & host, MachineBuilder & builder, const std::vector<Byte> & image, DiskFormat format, const Limits & limits, BootReport & outReport,
                                const std::atomic<bool> * stop = nullptr);
 
+    //  The same for an 800K or 400K image's file, a .2mg or a .po, in the
+    //  //c Plus's internal 3.5-inch drive.
+    static HRESULT      ProbeBlocks (MachineHost & host, MachineBuilder & builder, const std::vector<Byte> & file, bool is2mg, const Limits & limits, BootReport & outReport,
+                                     const std::atomic<bool> * stop = nullptr);
+
     static BootVerdict  Judge (const Trace & trace, const Limits & limits, std::string & outReason);
 
     //  Whether the program is in a short loop with no reference to the
@@ -160,6 +165,8 @@ public:
     static bool         IsBarePrompt (const Trace & trace);
 
 private:
+    static HRESULT      Watch     (MachineHost & host, MachineBuilder & builder, const Limits & limits, const class Sony35Drive * drive35, BootReport & outReport,
+                                   const std::atomic<bool> * stop);
     static uint64_t     HashFrame (const std::vector<uint32_t> & frame);
     static bool         HasRow    (const std::vector<std::string> & rows, std::string_view text);
 

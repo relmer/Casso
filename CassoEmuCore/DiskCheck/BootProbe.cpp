@@ -1,7 +1,9 @@
 #include "Pch.h"
 
 #include "DiskCheck/BootProbe.h"
+#include "DiskCheck/BootImageFileIo.h"
 #include "Devices/Disk/DiskImageStore.h"
+#include "Devices/Floppy35/Sony35Drive.h"
 #include "Devices/RamDevice.h"
 #include "Machines/Apple2/Apple2e/Apple2eSoftSwitchBank.h"
 #include "Machines/Apple2/Common/Apple80ColTextMode.h"
@@ -26,10 +28,8 @@
 HRESULT BootProbe::Probe (MachineHost & host, MachineBuilder & builder, const std::vector<Byte> & image, DiskFormat format, const Limits & limits, BootReport & outReport,
                           const std::atomic<bool> * stop)
 {
-    HRESULT      hr      = S_OK;
-    Trace        trace;
-    int          settled = 0;
-    std::string  path    = format == DiskFormat::Woz ? "probe.woz" : "probe.dsk";
+    HRESULT      hr   = S_OK;
+    std::string  path = format == DiskFormat::Woz ? "probe.woz" : "probe.dsk";
 
 
 
@@ -39,6 +39,81 @@ HRESULT BootProbe::Probe (MachineHost & host, MachineBuilder & builder, const st
 
     hr = host.GetDiskStore().MountFromBytes (kDiskSlot, kDiskDrive, path, format, image);
     CHR (hr);
+
+    hr = Watch (host, builder, limits, nullptr, outReport, stop);
+
+    host.GetDiskStore().Eject (kDiskSlot, kDiskDrive);
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BootProbe::ProbeBlocks
+//
+//  The image is in memory for the drive, so a write the boot makes never
+//  reaches the image's file.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT BootProbe::ProbeBlocks (MachineHost & host, MachineBuilder & builder, const std::vector<Byte> & file, bool is2mg, const Limits & limits, BootReport & outReport,
+                                const std::atomic<bool> * stop)
+{
+    HRESULT          hr      = S_OK;
+    HRESULT          hrEject = S_OK;
+    std::string      path    = is2mg ? "probe.2mg" : "probe.po";
+    BootImageFileIo  fileIo  (path, file);
+    Sony35Drive    * drive   = nullptr;
+    std::wstring     error;
+
+
+
+    outReport = BootReport();
+
+    host.PowerCycle();
+
+    drive = host.FindFloppy35 (0, 0);
+    CBREx (drive != nullptr, HRESULT_FROM_WIN32 (ERROR_NOT_FOUND));
+
+    hr = drive->Insert (fileIo, path, WriteProtectInfo(), error);
+    CHR (hr);
+
+    hr = Watch (host, builder, limits, drive, outReport, stop);
+
+    hrEject = drive->Eject();
+    IGNORE_RETURN_VALUE (hrEject, S_OK);
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BootProbe::Watch
+//
+//  The machine run in slices to a verdict, with the motor and head of the
+//  3.5-inch drive when there is one, and of slot 6's Disk II otherwise.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT BootProbe::Watch (MachineHost & host, MachineBuilder & builder, const Limits & limits, const Sony35Drive * drive35, BootReport & outReport, const std::atomic<bool> * stop)
+{
+    HRESULT  hr      = S_OK;
+    Trace    trace;
+    int      settled = 0;
+
+
 
     for (int slice = 0; slice < limits.slices && settled < limits.bootedSlices; slice++)
     {
@@ -53,8 +128,8 @@ HRESULT BootProbe::Probe (MachineHost & host, MachineBuilder & builder, const st
         RenderFrame (host, builder, outReport.frame, outReport.width, outReport.height);
 
         sample.frameHash    = HashFrame (outReport.frame);
-        sample.quarterTrack = drive != nullptr ? drive->GetQuarterTrack() : 0;
-        sample.isMotorOn    = drive != nullptr && drive->IsMotorOn();
+        sample.quarterTrack = drive35 != nullptr ? drive35->GetTrack() * 4 : drive != nullptr ? drive->GetQuarterTrack() : 0;
+        sample.isMotorOn    = drive35 != nullptr ? drive35->IsMotorOn()    : drive != nullptr && drive->IsMotorOn();
         sample.pc           = host.GetCpu()->GetPC();
 
         trace.samples.push_back (sample);
@@ -81,8 +156,6 @@ HRESULT BootProbe::Probe (MachineHost & host, MachineBuilder & builder, const st
     outReport.rows       = trace.rows;
     outReport.isTextMode = trace.isTextMode;
     outReport.verdict    = Judge (trace, limits, outReport.reason);
-
-    host.GetDiskStore().Eject (kDiskSlot, kDiskDrive);
 
 Error:
     return hr;

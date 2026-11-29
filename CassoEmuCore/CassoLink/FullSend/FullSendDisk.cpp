@@ -5,6 +5,7 @@
 #include "CassoExplorer/Model/HostFileNaming.h"
 #include "Core/TextEncoding.h"
 #include "Machines/Apple2/Common/Dos33Volume.h"
+#include "Machines/Apple2/Common/HfsVolume.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
 #include "Machines/Apple2/Common/ProDosVolume.h"
@@ -244,6 +245,15 @@ std::string FullSendDisk::GetCatalogTitle (const std::vector<Byte> & image)
             {
                 title.clear();
             }
+        }
+    }
+    else if (kind == VolumeKind::Hfs)
+    {
+        listed = HfsVolume (BlockImage (image)).Enumerate (listing);
+
+        if (SUCCEEDED (listed) && listing.hasVolumeName)
+        {
+            title = listing.volumeName;
         }
     }
     else if (!TryGetPascalVolume (image, title))
