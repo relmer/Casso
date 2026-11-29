@@ -306,6 +306,7 @@
     <ClCompile Include="CassoLink\Session\CaptureStamp.cpp" />
     <ClCompile Include="CassoLink\Session\CaptureMarks.cpp" />
     <ClCompile Include="CassoLink\Session\CaptureStream.cpp" />
+    <ClCompile Include="CassoLink\Session\CaptureTurn.cpp" />
     <ClCompile Include="CassoLink\Session\CassoLinkBlockDevices.cpp" />
     <ClCompile Include="CassoLink\Session\CassoLinkBlockTransfer.cpp" />
     <ClCompile Include="CassoLink\Session\CassoLinkCapture.cpp" />
@@ -2263,6 +2264,7 @@
     <ClInclude Include="CassoLink\Session\CaptureStamp.h" />
     <ClInclude Include="CassoLink\Session\CaptureMarks.h" />
     <ClInclude Include="CassoLink\Session\CaptureStream.h" />
+    <ClInclude Include="CassoLink\Session\CaptureTurn.h" />
     <ClInclude Include="CassoLink\Session\CassoLinkBlockDevices.h" />
     <ClInclude Include="CassoLink\Session\CassoLinkBlockTransfer.h" />
     <ClInclude Include="CassoLink\Session\CassoLinkCapture.h" />
