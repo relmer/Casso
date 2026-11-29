@@ -125,25 +125,25 @@ private:
 
     struct LabelSpot;
 
-    RECT             GetGridRect    () const;
-    bool             IsDiffersShown (int64_t cell) const;
-    void             PaintCells     (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, const RECT & grid) const;
-    void             PaintLabelGaps (IDxuiPainter & painter, const DiskInspectorPalette & palette, float left, float top, int c0, int c1, int r0, int r1) const;
-    bool             IsSameLabel    (uint32_t a, uint32_t b) const;
-    void             PaintMarquee   (IDxuiPainter & painter, const DiskInspectorPalette & palette, const RECT & grid) const;
-    uint32_t         GetCellColor   (const DiskInspectorPalette & palette, uint32_t cell) const;
-    void             PaintLabels    (IDxuiTextRenderer & text, const DiskInspectorPalette & palette, const RECT & grid, float left, float top) const;
-    void             FindLabelSpots (const RECT & grid, float left, float top, vector<LabelSpot> & outSpots) const;
-    void             GetCellsInView (const RECT & grid, int & outFirstColumn, int & outLastColumn, int & outFirstRow, int & outLastRow) const;
-    void             ReadBlocks     ();
-    static uint32_t  GetFileColor   (int64_t key, bool isDark);
-    void             ReadLabels     (const RECT & grid);
-    std::wstring     GetBlockLabel  (uint32_t block) const;
-    void             BuildStops     ();
-    void             ZoomAbout      (double zoom, POINT anchorPx);
-    void             ClampPan       ();
-    void             Regrid         ();
-    int64_t          FindCellAt     (POINT pointPx) const;
+    RECT             GetGridRect       () const;
+    bool             IsDiffersShown    (int64_t cell) const;
+    void             PaintCells        (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, const RECT & grid) const;
+    void             PaintLabelGaps    (IDxuiPainter & painter, const DiskInspectorPalette & palette, float left, float top, int c0, int c1, int r0, int r1) const;
+    bool             IsSameLabel       (uint32_t a, uint32_t b) const;
+    void             PaintMarquee      (IDxuiPainter & painter, const DiskInspectorPalette & palette, const RECT & grid) const;
+    uint32_t         GetCellColor      (const DiskInspectorPalette & palette, uint32_t cell) const;
+    void             PaintLabels       (IDxuiTextRenderer & text, const DiskInspectorPalette & palette, const RECT & grid, float left, float top) const;
+    void             FindLabelSpots    (const RECT & grid, float left, float top, vector<LabelSpot> & outSpots) const;
+    void             GetCellsInView    (const RECT & grid, int & outFirstColumn, int & outLastColumn, int & outFirstRow, int & outLastRow) const;
+    void             ReadBlocks        ();
+    static uint32_t  GetFileColor      (int64_t key, bool isDark);
+    void             ReadLabels        (const RECT & grid);
+    std::wstring     GetBlockLabel     (uint32_t block) const;
+    void             BuildStops        ();
+    void             ZoomAbout         (double zoom, POINT anchorPx);
+    void             ClampPan          ();
+    void             Regrid            ();
+    int64_t          FindCellAt        (POINT pointPx) const;
     bool             IsHighlightInView (const RECT & grid) const;
 
     //  Views as the platter's flight has them: a point d of the fit grid, in
