@@ -1535,4 +1535,20 @@ Second batch of reads at 10 cycles (T1461), by whole track:
 The replay's estimate was about 2 tracks with the second batch; real
 captures have 13 and 7.
 
-Not run: the build with no card on the //c, the path a ][ Plus takes.
+### The build for a machine with no card (T1462)
+
+The same disk in the same drive, captured with Casso Explorer's
+`--link-ignore-card`, so the //c was sent capture module version 15, the
+build for a ][ Plus. The capture is
+`T1449 Karateka D2 capture of D1 (no LC use) write.woz` in `Downloads`, and
+Casso Explorer's boot check booted it on the emulated //c.
+
+| Capture | Program, module | Reads | Time | Seconds a read | Packets a read |
+|---|---|---|---|---|---|
+| Free card | 118, 17 | 596 | 20.4 min | 2.05 mean | 13.6 mean, 7 median |
+| Card ignored | 118, 15 | 648 | 26.5 min | 2.45 mean | 29.9 mean, 27 median |
+
+From the link log, for a read with the card ignored: 0.65 s from the request
+to the first packet, 1.65 s from the first packet to the last, and 0.16 s
+from the Status to the next request. The estimate from saved reads was about
+28 minutes.
