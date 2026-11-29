@@ -357,9 +357,9 @@ void SlotsPage::RebuildDetail()
     m_cardDropdown.SetSelected     (cardIndex);
     m_cardDropdown.SetEnabled      (!isLocked);
 
-    m_promptLabel.SetText ((isLocked && m_prompt.empty()) ? Widen (selected->lockReason) : m_prompt);
+    m_promptLabel.SetText ((selected != nullptr && isLocked && m_prompt.empty()) ? Widen (selected->lockReason) : m_prompt);
 
-    if (IsDiskIiSelected())
+    if (selected != nullptr && IsDiskIiSelected())
     {
         bool  hasSecond = selected->ports.size() < 2 || !selected->ports[1].empty();
 

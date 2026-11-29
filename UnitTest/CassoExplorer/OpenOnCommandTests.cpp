@@ -126,7 +126,7 @@ public:
         std::wstring  title;
 
         AssertSucceeded (command.GetTitle (nullptr, &name));
-        title = name;
+        title = (name != nullptr) ? name : L"";
         CoTaskMemFree (name);
 
         return title;
