@@ -32,7 +32,7 @@ jobs:
 
   build-and-test:
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       matrix:
         configuration: [Debug, Release]
@@ -69,6 +69,9 @@ jobs:
       # as long, and on a 4-core runner it was most of every job. The other
       # configurations are analyzed by Build.ps1 -Target RebuildAll
       # -RunCodeAnalysis before a master merge.
+      #
+      # Every project but ScenarioTests. CI doesn't run the scenario tests, and
+      # building them took a sixth of each job. Build.ps1 builds them locally.
       - name: Build
         shell: pwsh
         run: |
@@ -76,7 +79,7 @@ jobs:
           if ('${{ matrix.configuration }}' -eq 'Debug') {
               $props += '-p:EnableCppCoreCheck=true', '-p:RunCodeAnalysis=true', '-p:CodeAnalysisTreatWarningsAsErrors=true'
           }
-          msbuild Casso.sln -m -p:Configuration=${{ matrix.configuration }} -p:Platform=${{ matrix.platform }} -p:PreBuildEventUseInBuild=false -p:PostBuildEventUseInBuild=false -p:PreferredToolArchitecture=x64 @props
+          msbuild Casso.sln -m -t:"Ehm;CassoCore;Dxui;MeshCreator;CassoEmuCore;Casso;CassoCli;CassoExplorer;CassoShellExtension;CassoStorageCardBroker;UnitTest" -p:Configuration=${{ matrix.configuration }} -p:Platform=${{ matrix.platform }} -p:PreBuildEventUseInBuild=false -p:PostBuildEventUseInBuild=false -p:PreferredToolArchitecture=x64 @props
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       # The ROMs are Apple's and are not in the repository. The suite reads
