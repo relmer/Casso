@@ -649,6 +649,8 @@ HRESULT SettingsSheet::OpenModeless (
     m_printingPage->SetOnNotice ([this] (const std::wstring & notice) { ReportCrossTabChange (notice); });
     m_hardwarePage->SetOnNotice ([this] (const std::wstring & notice) { ReportCrossTabChange (notice); });
     m_slotsPage->SetOnAnimate    ([this] () { UpdateTickInterval(); });
+    m_slotsPage->SetOnLayoutChanged ([this] () { RefreshFocusOrder (m_slotsPage); });
+    m_slotsPage->SetOnFocusRequest  ([this] (IDxuiControl * control) { FocusControl (control); });
     m_slotsPage->SetOnCardChosen ([this] (const std::string & device) { m_pendingCardDevice = device; });
 
     // Serial card page: the staged slot entry, the firmware's status in the

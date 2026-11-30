@@ -110,9 +110,23 @@ void DxuiInfoTip::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const
 
     if (IsVisible())
     {
-        hr = text.DrawString (kGlyph, (float) bounds.left, (float) bounds.top,
+        const wchar_t *  glyph = kGlyph;
+        uint32_t         color = m_isHovered ? theme.Foreground() : theme.ForegroundMuted();
+
+        if (m_severity == DxuiInfoBanner::Severity::Warning)
+        {
+            glyph = kWarningGlyph;
+            color = theme.WarningAccent();
+        }
+        else if (m_severity == DxuiInfoBanner::Severity::Error)
+        {
+            glyph = kErrorGlyph;
+            color = theme.ErrorForeground();
+        }
+
+        hr = text.DrawString (glyph, (float) bounds.left, (float) bounds.top,
                               (float) (bounds.right - bounds.left), (float) (bounds.bottom - bounds.top),
-                              m_isHovered ? theme.Foreground() : theme.ForegroundMuted(), fontPx, kGlyphFace,
+                              color, fontPx, kGlyphFace,
                               DxuiTextHAlign::Center, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
         IGNORE_RETURN_VALUE (hr, S_OK);
 
@@ -166,7 +180,11 @@ bool DxuiInfoTip::OnMouse (const DxuiMouseEvent & ev)
     }
     else if (inside && !pinned && !m_text.empty())
     {
-        m_tooltip.RequestShow (bounds, m_text, nowMs);
+        // An info tip has nothing else to do on hover, so its tip shows at
+        // once rather than after the usual tooltip dwell, and is up for as
+        // long as the pointer is over the glyph. A repeat while it is up has
+        // no effect.
+        m_tooltip.RequestShowNow (bounds, m_text, nowMs);
     }
     else if (m_isHovered && !pinned)
     {

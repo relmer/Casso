@@ -154,6 +154,11 @@ struct HardwareEntry
     std::vector<std::string>  portImages;
     std::vector<bool>         portRealTiming;
 
+    // The card's slot ROM and firmware files, as the slot's `rom` and
+    // `firmware` keys give them. They are written for a card put in a slot.
+    std::string  rom;
+    std::string  firmware;
+
     // A hard disk card runs Casso's block firmware in place of Apple's ROM.
     bool  cassoFirmware = false;
 
@@ -441,9 +446,11 @@ public:
 
     // The Machine tab's storage card edits; see SlotCards. Each takes a
     // machine reset to apply.
-    std::vector<SlotCardChoice>  GetCardChoices   () const { return SlotCards::GetChoices (m_machineName); }
+    std::vector<SlotCardChoice>  GetCardChoices   () const { return SlotCards::GetChoices (m_machineName, GetStockCards()); }
+    SlotAdvice                   GetSlotAdvice    (int slot) const;
     bool                         IsSlotFilled     (int slot) const { return SlotCards::FindSlot (m_current.hardware, slot) >= 0; }
-    HRESULT                      SetSlotCard      (int slot, const std::string & device, std::wstring & outError) { return SlotCards::SetCard (m_current.hardware, m_machineName, slot, device, outError); }
+    HRESULT                      SetSlotCard      (int slot, const std::string & device, std::wstring & outError) { return SlotCards::SetCard (m_current.hardware, m_machineName, slot, device, GetStockCards(), outError); }
+    std::vector<HardwareEntry>   GetStockCards    () const;
     HRESULT                      SetPortImage     (size_t index, size_t port, const std::string & path) { return SlotCards::SetPortImage (m_current.hardware, index, port, path); }
     HRESULT                      SetSlotPortImage (int slot, size_t port, const std::string & path);
     HRESULT                      AddChainDrive    (size_t index, std::wstring & outError) { return SlotCards::AddChainDrive (m_current.hardware, index, outError); }

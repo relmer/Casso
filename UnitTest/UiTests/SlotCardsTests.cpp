@@ -75,17 +75,18 @@ public:
     //  machines that can host it.
     TEST_METHOD (Choices_MarkTheCardsTheMachineHosts)
     {
-        std::vector<SlotCardChoice>  onIIe  = SlotCards::GetChoices ("Apple2e");
-        std::vector<SlotCardChoice>  onPlus = SlotCards::GetChoices ("Apple2Plus");
+        std::vector<SlotCardChoice>  onIIe  = SlotCards::GetChoices ("Apple2e", {});
+        std::vector<SlotCardChoice>  onPlus = SlotCards::GetChoices ("Apple2Plus", {});
 
 
 
-        Assert::AreEqual (BlockDeviceCatalog::GetCards().size() + 1, onIIe.size(), L"no card, then every card");
+        Assert::AreEqual (BlockDeviceCatalog::GetCards().size() + 2, onIIe.size(), L"no card, the Storage heading, then every card");
         Assert::IsTrue (onIIe[0].device.empty());
+        Assert::IsTrue (onIIe[1].isHeading);
 
         for (const SlotCardChoice & choice : onIIe)
         {
-            Assert::IsTrue (choice.allowed, choice.label.c_str());
+            Assert::IsTrue (choice.allowed || choice.isHeading, choice.label.c_str());
         }
 
         for (const SlotCardChoice & choice : onPlus)
@@ -109,17 +110,17 @@ public:
 
 
 
-        AssertSucceeded (SlotCards::SetCard (entries, "Apple2e", 7, kpszAppleScsiCardDevice, error));
+        AssertSucceeded (SlotCards::SetCard (entries, "Apple2e", 7, kpszAppleScsiCardDevice, {}, error));
         index = SlotCards::FindSlot (entries, 7);
         Assert::AreEqual (0, index);
         Assert::AreEqual ((size_t) 7, entries[0].ports.size());
         Assert::AreEqual (std::string (kpszHd20scDevice), entries[0].ports[6]);
         Assert::AreEqual (std::string ("Slot 7: Apple II SCSI Card"), entries[0].displayName);
 
-        AssertSucceeded (SlotCards::SetCard (entries, "Apple2e", 5, kpszLironCardDevice, error));
+        AssertSucceeded (SlotCards::SetCard (entries, "Apple2e", 5, kpszLironCardDevice, {}, error));
         Assert::AreEqual (std::string (kpszUniDisk35Device), entries[1].ports[0]);
 
-        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED), SlotCards::SetCard (entries, "Apple2Plus", 4, kpszApple35CardDevice, error));
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED), SlotCards::SetCard (entries, "Apple2Plus", 4, kpszApple35CardDevice, {}, error));
         Assert::IsTrue (error.find (L"works in") != std::wstring::npos);
     }
 
@@ -131,7 +132,7 @@ public:
 
 
 
-        AssertSucceeded (SlotCards::SetCard (entries, "Apple2e", 5, kpszLironCardDevice, error));
+        AssertSucceeded (SlotCards::SetCard (entries, "Apple2e", 5, kpszLironCardDevice, {}, error));
 
         for (int i = 0; i < 3; i++)
         {
@@ -185,6 +186,77 @@ public:
         Assert::IsTrue (text.find ("mockingboard-c") == std::string::npos, L"the replaced card is gone");
         Assert::IsTrue (text.find ("disk-ii") == std::string::npos, L"the card taken out is gone");
         Assert::IsTrue (text.find ("Disk2.rom") == std::string::npos, L"with its firmware");
+    }
+
+
+    //  The machine's stock cards are offered, and one put in another slot
+    //  keeps its ROM and drives.
+    TEST_METHOD (StockCard_MovedKeepsItsRomAndDrives)
+    {
+        SettingsPanelState           st;
+        SettingsRecordingSink        sink;
+        JsonValue                    machine = Parse (kMachineJson);
+        JsonValue                    out;
+        std::wstring                 error;
+        std::string                  text;
+        std::vector<SlotCardChoice>  choices;
+
+
+
+        AssertSucceeded (st.LoadFromMachine ("Apple2e", machine, machine));
+        choices = st.GetCardChoices();
+
+        Assert::IsTrue (std::any_of (choices.begin(), choices.end(), [] (const SlotCardChoice & c) { return c.device == "mockingboard-c"; }));
+        Assert::IsTrue (std::any_of (choices.begin(), choices.end(), [] (const SlotCardChoice & c) { return c.device == "disk-ii"; }));
+
+        // Grouped: the Mockingboard under Sound, then the Disk ][ under Storage.
+        Assert::AreEqual (std::wstring (L"Sound"),        choices[1].label);
+        Assert::AreEqual (std::string ("mockingboard-c"), choices[2].device);
+        Assert::AreEqual (std::wstring (L"Storage"),      choices[3].label);
+        Assert::AreEqual (std::string ("disk-ii"),        choices[4].device);
+
+        AssertSucceeded (st.SetSlotCard (4, "disk-ii", error));
+        st.Apply (sink, out);
+        text = Write (out);
+
+        Assert::IsTrue (text.find (R"("slot":4,"device":"disk-ii","rom":"Disk2.rom")") != std::string::npos, L"the moved card's ROM");
+        Assert::IsTrue (text.find (R"("ports":["disk-ii-drive","disk-ii-drive"])") != std::string::npos, L"its drives");
+    }
+
+
+    //  A card away from the slots software expects gets a note, and a card
+    //  with a ROM in a //e's slot 3 gets a warning.
+    TEST_METHOD (Advice_PreferredSlotsAndSlot3)
+    {
+        HardwareEntry  disk;
+        HardwareEntry  board;
+        SlotAdvice     advice;
+
+
+
+        disk.kind        = HardwareEntryKind::Slot;
+        disk.type        = "disk-ii";
+        disk.displayName = "Slot 6: Disk ][";
+        disk.rom         = "Disk2.rom";
+        disk.slot        = 6;
+        Assert::IsTrue (SlotCards::GetSlotAdvice ("Apple2e", disk).text.empty());
+
+        disk.slot = 4;
+        advice    = SlotCards::GetSlotAdvice ("Apple2e", disk);
+        Assert::IsTrue (advice.level == SlotAdvice::Level::Info);
+        Assert::IsTrue (advice.text.find (L"slot 6 or 5") != std::wstring::npos, advice.text.c_str());
+
+        disk.slot = 3;
+        Assert::IsTrue (SlotCards::GetSlotAdvice ("Apple2eEnhanced", disk).level == SlotAdvice::Level::Warning);
+        Assert::IsTrue (SlotCards::GetSlotAdvice ("Apple2Plus", disk).level == SlotAdvice::Level::Info, L"a ][+ has no 80-column firmware");
+
+        board.kind        = HardwareEntryKind::Slot;
+        board.type        = "mockingboard-c";
+        board.displayName = "Slot 3: Mockingboard C";
+        board.slot        = 3;
+        advice            = SlotCards::GetSlotAdvice ("Apple2e", board);
+        Assert::IsTrue (advice.level == SlotAdvice::Level::Info, L"a card without a ROM works in slot 3");
+        Assert::IsTrue (advice.text.find (L"slot 4 or 5") != std::wstring::npos, advice.text.c_str());
     }
 
 
@@ -328,5 +400,98 @@ public:
         }
 
         Assert::Fail (L"a card the ][+ can't host");
+    }
+
+
+    //  Every slot's dropdown is a tab stop. Focus on one selects its slot,
+    //  and Down opens it.
+    TEST_METHOD (Page_FocusOnASlotSelectsIt)
+    {
+        SettingsPanelState  st;
+        SlotsPage           page;
+        JsonValue           machine = Parse (kMachineJson);
+
+
+
+        AssertSucceeded (st.LoadFromMachine ("Apple2e", machine, machine));
+        page.SetState (&st);
+        page.SelectSlot (4);
+
+        for (int slot = SlotsPage::kFirstSlot; slot <= SlotsPage::kLastSlot; slot++)
+        {
+            Assert::AreEqual (IDxuiControl::kTabIndexGeometry, page.GetSlotDropdown (slot).GetTabIndex());
+        }
+
+        page.GetSlotDropdown (6).OnFocusChanged (true);
+        Assert::AreEqual (6, page.GetSelectedSlot());
+
+        Assert::IsTrue (page.GetSlotDropdown (6).HandleKey (VK_DOWN));
+        Assert::IsTrue (page.GetSlotDropdown (6).IsOpen());
+    }
+
+
+    //  A card with no options says so on the right.
+    TEST_METHOD (Page_CardWithNoOptionsSaysSo)
+    {
+        SettingsPanelState  st;
+        SlotsPage           page;
+        JsonValue           machine = Parse (kMachineJson);
+
+
+
+        AssertSucceeded (st.LoadFromMachine ("Apple2e", machine, machine));
+        page.SetState (&st);
+        page.SelectSlot (4);
+
+        Assert::IsTrue (page.GetPromptText().starts_with (L"The Mockingboard"), page.GetPromptText().c_str());
+        Assert::IsTrue (page.GetPromptText().ends_with (L" has no options."));
+    }
+
+
+    //  A note icon is a tab stop only from its slot's dropdown, and the
+    //  dropdown leaves room after the card's name for it.
+    TEST_METHOD (Page_NoteIconIsReachedFromItsDropdown)
+    {
+        SettingsPanelState  st;
+        SlotsPage           page;
+        JsonValue           machine = Parse (kMachineJson);
+        std::wstring        error;
+
+
+
+        AssertSucceeded (st.LoadFromMachine ("Apple2e", machine, machine));
+        AssertSucceeded (st.SetSlotCard (2, "mockingboard-c", error));
+        page.SetState (&st);
+
+        Assert::IsTrue   (page.GetAdviceTip (2).IsVisible());
+        Assert::IsFalse  (page.GetAdviceTip (6).IsVisible());
+        Assert::AreEqual (static_cast<const void *> (&page.GetSlotDropdown (2)), static_cast<const void *> (page.GetAdviceTip (2).GetTabStopAnchor()));
+    }
+
+
+    //  A card picked from a slot that isn't selected goes in that slot.
+    TEST_METHOD (Page_CardPickedFromAnotherSlot)
+    {
+        SettingsPanelState    st;
+        SlotsPage             page;
+        JsonValue             machine  = Parse (kMachineJson);
+        DxuiComboBox        * dropdown = nullptr;
+
+
+
+        AssertSucceeded (st.LoadFromMachine ("Apple2e", machine, machine));
+        page.SetState (&st);
+        page.SelectSlot (4);
+
+        dropdown = &page.GetSlotDropdown (1);
+        Assert::AreEqual (std::wstring (L"Empty"), dropdown->GetItems()[(size_t) dropdown->GetSelectedIndex()]);
+
+        dropdown->SetFocused (true);
+        dropdown->Open();
+        Assert::IsTrue (dropdown->HandleKey (VK_DOWN));
+        Assert::IsTrue (dropdown->HandleKey (VK_RETURN));
+
+        Assert::AreEqual (1, page.GetSelectedSlot());
+        Assert::IsTrue   (st.IsSlotFilled (1));
     }
 };

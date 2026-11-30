@@ -1160,6 +1160,8 @@ HRESULT SettingsJson::ExtractHardware (
             hw.lockReason  = GetStringOpt (entry, "lockReason", "");
             hw.enabled     = TryGetBoolOpt   (entry, "enabled",    true);
             hw.cassoFirmware = TryGetBoolOpt (entry, SettingsPanelState::kpszCassoFirmwareKey, false);
+            hw.rom           = GetStringOpt  (entry, "rom",      "");
+            hw.firmware      = GetStringOpt  (entry, "firmware", "");
 
             {
                 const JsonValue *  portsArr = nullptr;
@@ -1324,6 +1326,29 @@ bool SettingsJson::IsCardSpecificKey (const std::string & key)
     return key == "device" || key == "rom" || key == "firmware" || key == "capabilityFlag" || key == "lockReason"
         || key == SettingsPanelState::kpszPortsKey || key == SettingsPanelState::kpszSwitchesKey
         || key == NetworkCardSettings::kpszJsonKey || key == SettingsPanelState::kpszCassoFirmwareKey;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AddCardFiles
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SettingsJson::AddCardFiles (const HardwareEntry & entry, std::vector<std::pair<std::string, JsonValue>> & out)
+{
+    if (!entry.rom.empty())
+    {
+        out.emplace_back ("rom", JsonValue (entry.rom));
+    }
+
+    if (!entry.firmware.empty())
+    {
+        out.emplace_back ("firmware", JsonValue (entry.firmware));
+    }
 }
 
 
@@ -1543,6 +1568,7 @@ JsonValue SettingsJson::BuildJson (
                     if (replaced)
                     {
                         rebuilt.emplace_back ("device", JsonValue (staged->type));
+                        AddCardFiles (*staged, rebuilt);
                     }
 
                     rebuilt.emplace_back ("enabled", JsonValue (enabledFlag));
@@ -1602,6 +1628,7 @@ JsonValue SettingsJson::BuildJson (
             added.emplace_back ("slot",    JsonValue ((double) hwEntry.slot));
             added.emplace_back ("device",  JsonValue (hwEntry.type));
             added.emplace_back ("enabled", JsonValue (hwEntry.enabled));
+            AddCardFiles (hwEntry, added);
 
             if (hwEntry.cassoFirmware)
             {
@@ -1838,6 +1865,8 @@ bool SettingsJson::AreHardwareEqual (
              && a[i].portImages     == b[i].portImages
              && a[i].portRealTiming == b[i].portRealTiming
              && a[i].cassoFirmware  == b[i].cassoFirmware
+             && a[i].rom            == b[i].rom
+             && a[i].firmware       == b[i].firmware
              && a[i].portPath    == b[i].portPath
              && a[i].switchesSw1 == b[i].switchesSw1
              && a[i].switchesSw2 == b[i].switchesSw2

@@ -982,6 +982,7 @@
     <ClCompile Include="Dxui\DxuiCommandTests.cpp" />
     <ClCompile Include="Dxui\DxuiFrameRateTests.cpp" />
     <ClCompile Include="Dxui\DxuiFocusManagerTests.cpp" />
+    <ClCompile Include="Dxui\DxuiRovingFocusTests.cpp" />
     <ClCompile Include="Dxui\DxuiInfoTipTests.cpp" />
     <ClCompile Include="Dxui\DxuiShadowedTextTests.cpp" />
     <ClCompile Include="Dxui\DxuiTextElideTests.cpp" />

@@ -94,6 +94,7 @@ private:
 
     void   CollectFocusables (IDxuiControl * root, std::vector<IDxuiControl *> & out) const;
     bool   MoveFocus         (int direction);   // +1 forward, -1 backward
+    bool   IsTabReachable    (const IDxuiControl * ctl) const;
     bool   MoveFocusSpatial  (DxuiFocusKey arrow);
     void   ChangeFocus       (IDxuiControl * ctl, bool showCue);
     void   RecoverFocus      (const std::vector<IDxuiControl *> & priorOrder);

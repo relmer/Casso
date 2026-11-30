@@ -12,12 +12,16 @@
 
 static constexpr int  s_kPagePadDp      = 16;
 static constexpr int  s_kListWidthDp    = 270;
+static constexpr int  s_kAdviceIconDp   = 16;     // the note icon's box
+static constexpr int  s_kAdviceGapDp    = 4;      // between a card's name and its note icon, and after a row's label
+static constexpr int  s_kChevronRoomDp  = 24;     // a dropdown's arrow and the space around it
+static constexpr int  s_kSlotLabelDp    = 48;     // "Slot n:"
+static constexpr int  s_kRowPitchDp     = 32;     // from one slot's row to the next
 static constexpr int  s_kPanelGapDp     = 16;
 static constexpr int  s_kRowHeightDp    = 28;
 static constexpr int  s_kRowGapDp       = 8;
 static constexpr int  s_kLabelWidthDp   = 90;
 static constexpr int  s_kDropdownWidthDp = 240;
-static constexpr int  s_kListHeightDp   = 260;
 static constexpr int  s_kIndentDp       = 20;
 static constexpr int  s_kPanelRadiusDp  = 6;
 static constexpr int  s_kRowInsetDp     = 2;
@@ -111,24 +115,66 @@ std::wstring SlotsPage::MakeSlotLabel (const std::vector<HardwareEntry> & entrie
 SlotsPage::SlotsPage (std::wstring title)
     : DxuiPropertyPage (std::move (title))
 {
-    std::vector<DxuiListView::Column>  columns (1);
+    // The note icons are adopted after the dropdowns, so the pointer reaches
+    // an icon before the dropdown it lies inside.
+    for (size_t i = 0; i < kSlotCount; i++)
+    {
+        int  slot = kFirstSlot + (int) i;
 
+        Adopt (m_rowLabels[i]);
+        Adopt (m_rowDropdowns[i]);
 
+        m_rowLabels[i].SetText (std::format (L"Slot {}:", slot));
+        m_rowDropdowns[i].SetQuiet          (true);
+        m_rowDropdowns[i].SetElide          (DxuiElide::Tail);
+        m_rowDropdowns[i].SetMaxVisibleRows (0);
+        m_rowDropdowns[i].SetSelect ([this, slot] (int index)
+        {
+            if (slot != m_selectedSlot)
+            {
+                SelectSlot (slot);
+            }
 
-    Adopt (m_list);
-    Adopt (m_cardLabel);
-    Adopt (m_cardDropdown);
-    Adopt (m_promptLabel);
-    Adopt (m_firmware);
-    Adopt (m_firmwareNote);
-    Adopt (m_countLabel);
-    Adopt (m_countDropdown);
+            ChooseCard (index);
+        });
+        m_rowDropdowns[i].SetOnFocusChanged ([this, slot] (bool focused)
+        {
+            if (focused && slot != m_selectedSlot)
+            {
+                SelectSlot (slot);
+            }
+        });
+        m_rowDropdowns[i].SetOnHighlightChange ([this] (int index)
+        {
+            bool  isBlocked = index >= 0 && index < (int) m_cardChoices.size() && !m_cardChoices[(size_t) index].allowed;
+
+            if (isBlocked)
+            {
+                m_prompt = m_cardChoices[(size_t) index].tip;
+                m_promptLabel.SetText (m_prompt);
+            }
+        });
+
+    }
+
+    for (size_t i = 0; i < kSlotCount; i++)
+    {
+        Adopt (m_adviceTips[i]);
+        m_adviceTips[i].SetVisible       (false);
+        m_adviceTips[i].SetTabStopAnchor (&m_rowDropdowns[i]);
+    }
+
+    m_detailGroup.Adopt (m_promptLabel);
+    m_detailGroup.Adopt (m_firmware);
+    m_detailGroup.Adopt (m_firmwareNote);
+    m_detailGroup.Adopt (m_countLabel);
+    m_detailGroup.Adopt (m_countDropdown);
 
     for (size_t i = 0; i < kMaxPorts; i++)
     {
-        Adopt (m_portLabels[i]);
-        Adopt (m_portDropdowns[i]);
-        Adopt (m_timingBoxes[i]);
+        m_detailGroup.Adopt (m_portLabels[i]);
+        m_detailGroup.Adopt (m_portDropdowns[i]);
+        m_detailGroup.Adopt (m_timingBoxes[i]);
 
         m_timingBoxes[i].SetLabel (L"Real spin-up and seek times");
 
@@ -144,23 +190,10 @@ SlotsPage::SlotsPage (std::wstring title)
         });
     }
 
-    Adopt (m_serial);
+    m_detailGroup.Adopt (m_serial);
 
-    columns[0].stretch = true;
-    m_list.SetColumns             (std::move (columns));
-    m_list.SetShowHeader          (false);
-    m_list.SetAlwaysShowSelection (true);
-    m_list.SetSelectionPainted    (false);
-    m_list.SetRowCornerDip        ((float) s_kPanelRadiusDp);
-    m_list.SetOnSelectionChanged  ([this] (int row)
-    {
-        if (row >= 0 && row + kFirstSlot != m_selectedSlot)
-        {
-            SelectSlot (row + kFirstSlot);
-        }
-    });
+    Adopt (m_detailGroup);
 
-    m_cardLabel.SetText         (L"Card:");
     m_countLabel.SetText        (L"Drives:");
     m_firmware.SetSegments      ({ L"Casso's fast firmware", L"Apple's ROM" });
     m_firmwareNote.SetText      (L"Casso's firmware moves each block straight into memory, as a card with "
@@ -169,7 +202,6 @@ SlotsPage::SlotsPage (std::wstring title)
     m_firmwareNote.SetTextAlign (DxuiTextHAlign::Left, DxuiTextVAlign::Top);
     m_firmwareNote.SetTextRole  (DxuiTextRole::Muted);
 
-    m_cardDropdown.SetSelect   ([this] (int index)    { ChooseCard (index);       });
     m_countDropdown.SetSelect  ([this] (int index)    { ChooseDriveCount (index); });
     m_firmware.SetOnChange     ([this] (int index)
     {
@@ -181,17 +213,6 @@ SlotsPage::SlotsPage (std::wstring title)
         }
 
         SetAppleFirmware (index == 1);
-    });
-
-    m_cardDropdown.SetOnHighlightChange ([this] (int index)
-    {
-        bool  isBlocked = index >= 0 && index < (int) m_cardChoices.size() && !m_cardChoices[(size_t) index].allowed;
-
-        if (isBlocked)
-        {
-            m_prompt = m_cardChoices[(size_t) index].tip;
-            m_promptLabel.SetText (m_prompt);
-        }
     });
 }
 
@@ -224,7 +245,12 @@ void SlotsPage::SetState (SettingsPanelState * state)
 
 void SlotsPage::SetPopupHost (DxuiHwndSource * host)
 {
-    m_cardDropdown.SetPopupHost  (host);
+    for (size_t i = 0; i < kSlotCount; i++)
+    {
+        m_rowDropdowns[i].SetPopupHost (host);
+        m_adviceTips[i].SetPopupHost   (host);
+    }
+
     m_countDropdown.SetPopupHost (host);
     m_serial.SetPopupHost        (host);
 
@@ -249,6 +275,11 @@ void SlotsPage::Rebuild()
     RebuildList();
     RebuildDetail();
     Relayout();
+
+    if (m_onLayoutChanged)
+    {
+        m_onLayoutChanged();
+    }
 }
 
 
@@ -263,24 +294,90 @@ void SlotsPage::Rebuild()
 
 void SlotsPage::RebuildList()
 {
-    std::vector<std::vector<DxuiListView::Cell>>  rows;
-
-
-
+    // Each slot's card, and the note about it, whether or not the slot is
+    // selected. A slot whose card the machine requires lists the other
+    // cards unavailable, so the dropdown stays a tab stop.
     for (int slot = kFirstSlot; slot <= kLastSlot; slot++)
     {
-        DxuiListView::Cell  cell;
+        size_t                       i        = (size_t) (slot - kFirstSlot);
+        DxuiInfoTip                & tip      = m_adviceTips[i];
+        DxuiComboBox               & dropdown = m_rowDropdowns[i];
+        SlotAdvice                   advice   = (m_state != nullptr) ? m_state->GetSlotAdvice (slot) : SlotAdvice();
+        std::vector<SlotCardChoice>  choices;
+        std::vector<std::wstring>    items;
+        std::vector<bool>            enabled;
+        std::vector<bool>            headings;
+        int                          index    = 0;
+        bool                         isLocked = false;
 
 
 
-        cell.text = (m_state != nullptr) ? MakeSlotLabel (m_state->GetHardware(), slot) : std::format (L"Slot {}: Empty", slot);
-        cell.dim  = m_state == nullptr || SlotCards::FindSlot (m_state->GetHardware(), slot) < 0;
+        BuildChoices (slot, choices, index, isLocked);
 
-        rows.push_back ({ std::move (cell) });
+        for (size_t c = 0; c < choices.size(); c++)
+        {
+            items.push_back    (choices[c].label);
+            enabled.push_back  (choices[c].isHeading || (!isLocked && choices[c].allowed) || (int) c == index);
+            headings.push_back (choices[c].isHeading);
+        }
+
+        dropdown.SetItems        (items);
+        dropdown.SetItemsEnabled (enabled);
+        dropdown.SetItemHeadings (headings);
+        dropdown.SetSelected     (index);
+
+        tip.SetSeverity (advice.level == SlotAdvice::Level::Warning ? DxuiInfoBanner::Severity::Warning : DxuiInfoBanner::Severity::Info);
+        tip.SetText     (advice.text);
+        tip.SetVisible  (!advice.text.empty());
+
+        dropdown.SetTrailingReserveDip (advice.text.empty() ? 0 : s_kAdviceIconDp + s_kAdviceGapDp);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SlotsPage::BuildChoices
+//
+//  The cards a slot's dropdown lists, the one in the slot, and whether the
+//  machine requires that card. A card in the slot that isn't among the
+//  choices is listed last.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SlotsPage::BuildChoices (int slot, std::vector<SlotCardChoice> & outChoices, int & outIndex, bool & outLocked) const
+{
+    int                    entry    = (m_state != nullptr) ? SlotCards::FindSlot (m_state->GetHardware(), slot) : -1;
+    const HardwareEntry  * selected = (entry >= 0) ? &m_state->GetHardware()[(size_t) entry] : nullptr;
+
+
+
+    outIndex   = 0;
+    outLocked  = selected != nullptr && selected->capability != CapabilityFlag::Optional;
+    outChoices = (m_state != nullptr) ? m_state->GetCardChoices() : std::vector<SlotCardChoice>();
+
+    if (selected != nullptr && BlockDeviceCatalog::FindCard (selected->type) == nullptr &&
+        std::none_of (outChoices.begin(), outChoices.end(), [&] (const SlotCardChoice & c) { return c.device == selected->type; }))
+    {
+        SlotCardChoice  current;
+
+
+
+        current.device = selected->type;
+        current.label  = GetCardName (*selected);
+        outChoices.push_back (std::move (current));
     }
 
-    m_list.SetRows        (std::move (rows));
-    m_list.SetSelectedRow (m_selectedSlot - kFirstSlot);
+    for (size_t i = 0; i < outChoices.size() && selected != nullptr; i++)
+    {
+        if (!outChoices[i].isHeading && outChoices[i].device == selected->type)
+        {
+            outIndex = (int) i;
+        }
+    }
 }
 
 
@@ -304,8 +401,6 @@ void SlotsPage::RebuildList()
 
 void SlotsPage::RebuildDetail()
 {
-    std::vector<std::wstring>    cardItems;
-    std::vector<bool>            cardEnabled;
     int                          cardIndex = 0;
     int                          entry     = GetSelectedEntry();
     const HardwareEntry        * selected  = nullptr;
@@ -325,39 +420,14 @@ void SlotsPage::RebuildDetail()
 
     selected      = (entry >= 0) ? &m_state->GetHardware()[(size_t) entry] : nullptr;
     card          = (selected != nullptr) ? BlockDeviceCatalog::FindCard (selected->type) : nullptr;
-    isLocked      = selected != nullptr && selected->capability != CapabilityFlag::Optional;
-    m_cardChoices = m_state->GetCardChoices();
-
-    // A card in the slot that is not a storage card is listed last, as the
-    // slot's card.
-    if (selected != nullptr && card == nullptr)
-    {
-        SlotCardChoice  current;
-
-
-
-        current.device = selected->type;
-        current.label  = GetCardName (*selected);
-        m_cardChoices.push_back (std::move (current));
-    }
-
-    for (size_t i = 0; i < m_cardChoices.size(); i++)
-    {
-        cardItems.push_back   (m_cardChoices[i].label);
-        cardEnabled.push_back (m_cardChoices[i].allowed);
-
-        if (selected != nullptr && m_cardChoices[i].device == selected->type)
-        {
-            cardIndex = (int) i;
-        }
-    }
-
-    m_cardDropdown.SetItems        (cardItems);
-    m_cardDropdown.SetItemsEnabled (cardEnabled);
-    m_cardDropdown.SetSelected     (cardIndex);
-    m_cardDropdown.SetEnabled      (!isLocked);
+    BuildChoices (m_selectedSlot, m_cardChoices, cardIndex, isLocked);
 
     m_promptLabel.SetText ((selected != nullptr && isLocked && m_prompt.empty()) ? Widen (selected->lockReason) : m_prompt);
+
+    if (m_promptLabel.GetText().empty() && selected != nullptr && card == nullptr && !IsDiskIiSelected() && !IsSerialSelected())
+    {
+        m_promptLabel.SetText (std::format (L"The {} has no options.", GetCardName (*selected)));
+    }
 
     if (selected != nullptr && IsDiskIiSelected())
     {
@@ -490,6 +560,7 @@ void SlotsPage::Relayout()
     bool                    showCount  = (showBlock && m_isCounted) || IsDiskIiSelected();
     bool                    showSerial = IsSerialSelected();
     int                     listBottom = 0;
+    int                     top        = rect.top + pad;
 
 
 
@@ -498,19 +569,31 @@ void SlotsPage::Relayout()
         return;
     }
 
-    m_list.Layout (m_list.GetBounds(), s);
-    m_list.SetRect (MakeRect (rect.left + pad, rect.top + pad, listW, s.ToPx (s_kListHeightDp)));
-    listBottom = m_list.GetBounds().bottom;
+    // Each row: its label, then its dropdown, placed so the dropdown's text
+    // starts just past the label. Each note icon starts where the dropdown's
+    // text would end if cut short; Paint moves it to where the text ends.
+    for (size_t i = 0; i < kSlotCount; i++)
+    {
+        RECT  row      = GetRowRect ((int) i);
+        RECT  label    = GetRowLabelRect ((int) i);
+        int   boxTop   = (row.top + row.bottom - rowH) / 2;
+        int   boxLeft  = label.right + s.ToPx (s_kAdviceGapDp) - s.ToPx (DxuiComboBox::kTextInsetDip);
+        int   boxRight = row.right - s.ToPx (s_kRowInsetDp) * 2;
+        int   side     = s.ToPx (s_kAdviceIconDp);
+        int   tipLeft  = boxRight - s.ToPx (s_kChevronRoomDp) - side;
 
-    m_cardLabel.Layout (m_cardLabel.GetBounds(), s);
-    m_cardDropdown.Layout (m_cardDropdown.GetBounds(), s);
-    m_cardLabel.SetRect    (MakeRect (x, y, labelW, rowH));
-    m_cardDropdown.SetRect (MakeRect (controlsX, y, colRight - controlsX, rowH));
-    y += rowH + gap;
+        m_rowLabels[i].Layout    (m_rowLabels[i].GetBounds(), s);
+        m_rowDropdowns[i].Layout (m_rowDropdowns[i].GetBounds(), s);
+        m_rowLabels[i].SetRect    (label);
+        m_rowDropdowns[i].SetRect (MakeRect (boxLeft, boxTop, boxRight - boxLeft, rowH));
+        m_adviceTips[i].Layout    (MakeRect (tipLeft, boxTop, side, rowH), s);
+    }
+
+    listBottom = GetRowRect ((int) kSlotCount - 1).bottom;
 
     m_promptLabel.Layout (m_promptLabel.GetBounds(), s);
     m_promptLabel.SetVisible (!m_promptLabel.GetText().empty());
-    m_promptLabel.SetRect    (MakeRect (controlsX, y, right - controlsX, rowH));
+    m_promptLabel.SetRect    (MakeRect (x, y, right - x, rowH));
 
     if (m_promptLabel.IsVisible())
     {
@@ -600,7 +683,13 @@ void SlotsPage::Relayout()
 
     // The surface the selected slot's controls sit on, which the selected
     // row in the list joins.
-    m_panelRect = { x - pad, rect.top + pad / 2, colRight + pad, std::max ((int) GetRowRect (kLastSlot - kFirstSlot).bottom, y) + pad / 2 };
+    m_panelRect = { x - pad, top - pad / 2, colRight + pad, std::max ((int) GetRowRect (kLastSlot - kFirstSlot).bottom, y) + pad / 2 };
+
+    // Tab reaches the selected slot's options right after the slot: their
+    // group sorts level with the slot's dropdown, to the right of its note
+    // icon, and before the next slot.
+    m_detailGroup.SetBounds (m_panelRect);
+    m_detailGroup.SetPlace  (MakeRect (x, GetSlotDropdown (m_selectedSlot).GetBounds().top, colRight - x, rowH));
 
     DxuiPanel::SetBounds (rect);
     SetContentHeightPx (std::max (listBottom, y) + pad - rect.top);
@@ -614,34 +703,69 @@ void SlotsPage::Relayout()
 //
 //  SlotsPage::GetRowRect
 //
-//  A row's span in the list, in page coordinates; empty when the row is
-//  scrolled out of view.
+//  A slot's row in the list, in page coordinates. The rows touch, so the
+//  selected one joins the panel's outline.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 RECT SlotsPage::GetRowRect (int row) const
 {
-    RECT  list = m_list.GetBounds();
-    RECT  out  = {};
+    const DxuiDpiScaler  & s     = m_scaler;
+    int                    left  = m_baseRect.left + s.ToPx (s_kPagePadDp);
+    int                    top   = m_baseRect.top  + s.ToPx (s_kPagePadDp) + row * s.ToPx (s_kRowPitchDp);
 
 
 
-    for (int y = 0; y < list.bottom - list.top; y++)
+    return MakeRect (left, top, s.ToPx (s_kListWidthDp), s.ToPx (s_kRowPitchDp));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SlotsPage::GetRowLabelRect
+//
+//  Where a row's "Slot n:" is, inside the row's left end.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+RECT SlotsPage::GetRowLabelRect (int row) const
+{
+    RECT  rect = GetRowRect (row);
+    int   left = rect.left + m_scaler.ToPx (DxuiComboBox::kTextInsetDip);
+
+
+
+    return MakeRect (left, rect.top, m_scaler.ToPx (s_kSlotLabelDp), rect.bottom - rect.top);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SlotsPage::PlaceAdviceTips
+//
+//  Each note icon just past where its dropdown's text ends, cut short or
+//  not, inside the dropdown's frame.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SlotsPage::PlaceAdviceTips (IDxuiTextRenderer & text)
+{
+    for (size_t i = 0; i < kSlotCount; i++)
     {
-        int   hit   = m_list.HitTestRow (1, y);
-        bool  isRow = hit == row;
+        RECT  box  = m_rowDropdowns[i].GetBounds();
+        int   left = (int) std::ceil (m_rowDropdowns[i].GetTextRightPx (text)) + m_scaler.ToPx (s_kAdviceGapDp);
 
-        if (isRow && out.bottom <= out.top)
+        if (m_adviceTips[i].IsVisible())
         {
-            out = { list.left, list.top + y, list.right, list.top + y + 1 };
-        }
-        else if (isRow)
-        {
-            out.bottom = list.top + y + 1;
+            m_adviceTips[i].Layout (MakeRect (left, box.top, m_scaler.ToPx (s_kAdviceIconDp), box.bottom - box.top), m_scaler);
         }
     }
-
-    return out;
 }
 
 
@@ -669,6 +793,7 @@ void SlotsPage::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const I
 
 
 
+    PlaceAdviceTips (text);
     DxuiPanel::Paint (painter, text, theme);
 
     if (panel.right <= panel.left)
@@ -721,6 +846,96 @@ void SlotsPage::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const I
     for (const DxuiRoundedOutline::Segment & segment : DxuiRoundedOutline::GetSegments (points, m_scaler.ToPxf ((float) s_kPanelRadiusDp)))
     {
         painter.DrawLine (segment.from.x, segment.from.y, segment.to.x, segment.to.y, thickness, argb);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SlotsPage::OnMouse
+//
+//  A press on a slot's row selects the slot first. A press on its label
+//  also moves the focus to its dropdown; a press on the dropdown then goes
+//  on to the dropdown, which opens.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SlotsPage::OnMouse (const DxuiMouseEvent & ev)
+{
+    POINT  pt      = ev.positionDip;
+    bool   handled = false;
+
+
+
+    if (ev.kind == DxuiMouseEventKind::Down && ev.button == DxuiMouseButton::Left)
+    {
+        for (int row = 0; row < (int) kSlotCount && !handled; row++)
+        {
+            RECT  rowRect   = GetRowRect (row);
+            RECT  labelRect = GetRowLabelRect (row);
+
+            if (!PtInRect (&rowRect, pt))
+            {
+                continue;
+            }
+
+            if (row + kFirstSlot != m_selectedSlot)
+            {
+                SelectSlot (row + kFirstSlot);
+            }
+
+            if (PtInRect (&labelRect, pt))
+            {
+                FocusRow (row + kFirstSlot);
+                handled = true;
+            }
+
+            break;
+        }
+    }
+
+    if (!handled)
+    {
+        handled = DxuiPropertyPage::OnMouse (ev);
+    }
+
+    return handled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SlotsPage::FocusRow
+//
+//  Selects a slot and moves the focus to its dropdown.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SlotsPage::FocusRow (int slot)
+{
+    if (slot != m_selectedSlot)
+    {
+        SelectSlot (slot);
+    }
+
+    // Only the slot moved to keeps the look of having the focus.
+    for (int other = kFirstSlot; other <= kLastSlot; other++)
+    {
+        if (other != slot)
+        {
+            GetSlotDropdown (other).SetFocused (false);
+        }
+    }
+
+    if (m_onFocusRequest)
+    {
+        m_onFocusRequest (&GetSlotDropdown (slot));
     }
 }
 
@@ -819,6 +1034,11 @@ void SlotsPage::ChooseCard (int choice)
 
 
     if (m_state == nullptr || choice < 0 || choice >= (int) m_cardChoices.size())
+    {
+        return;
+    }
+
+    if (m_cardChoices[(size_t) choice].isHeading)
     {
         return;
     }

@@ -1017,6 +1017,49 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  GetStockCards
+//
+//  The machine's slot cards as its stock config has them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<HardwareEntry> SettingsPanelState::GetStockCards() const
+{
+    std::vector<HardwareEntry>  stock;
+    HRESULT                     hr = SettingsJson::ExtractHardware (m_defaultJson, stock);
+
+
+
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+    return stock;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetSlotAdvice
+//
+////////////////////////////////////////////////////////////////////////////////
+
+SlotAdvice SettingsPanelState::GetSlotAdvice (int slot) const
+{
+    int  index = SlotCards::FindSlot (m_current.hardware, slot);
+
+
+
+    return (index >= 0) ? SlotCards::GetSlotAdvice (m_machineName, m_current.hardware[(size_t) index]) : SlotAdvice();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SetSlotPortImage
 //
 //  The image on `port` of the card in `slot`.

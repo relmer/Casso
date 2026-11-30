@@ -147,6 +147,7 @@
     </ClCompile>
     <ClCompile Include="Widgets\DxuiDivider.cpp" />
     <ClCompile Include="Core\DxuiFocusRing.cpp" />
+    <ClCompile Include="Core\DxuiRovingFocus.cpp" />
     <ClCompile Include="Core\DxuiTextElide.cpp" />
     <ClCompile Include="Core\DxuiWrapCache.cpp" />
     <ClCompile Include="Core\DxuiFrameRate.cpp" />
@@ -282,6 +283,7 @@
     <ClInclude Include="Dxui.h" />
     <ClInclude Include="Pch.h" />
     <ClInclude Include="Core\DxuiFocusRing.h" />
+    <ClInclude Include="Core\DxuiRovingFocus.h" />
     <ClInclude Include="Core\DxuiTextElide.h" />
     <ClInclude Include="Core\DxuiWrapCache.h" />
     <ClInclude Include="Core\DxuiAbsoluteLayout.h" />

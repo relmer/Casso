@@ -60,48 +60,75 @@ public:
     void       SetElide  (DxuiElide mode) { m_elide = mode; }
     DxuiElide  GetElide  () const         { return m_elide; }
 
+    // A quiet box reads as plain text: its frame, fill and arrow are drawn
+    // only while the pointer is over it, it has the focus, or it is open.
+    // The text is in the same place either way.
+    void  SetQuiet (bool isQuiet) { m_isQuiet = isQuiet; }
+    bool  IsQuiet  () const       { return m_isQuiet; }
+
+    // Whether Down opens a closed box, as it does by default. With it off, a
+    // closed box leaves Up and Down for its host, and Enter, Space, F4 and
+    // Alt+Down open it.
+    void  SetArrowsOpen (bool arrowsOpen) { m_arrowsOpen = arrowsOpen; }
+
+    // Room kept free after the closed box's text, before the arrow, for a
+    // control the host places there. A long item is cut short before it.
+    void  SetTrailingReserveDip (int dip) { m_trailingReserveDip = dip; }
+
+    // Where the closed box's text ends, in pixels, as drawn: cut short when
+    // it doesn't fit. Measured with `text`.
+    float GetTextRightPx (IDxuiTextRenderer & text) const;
+
     // The width in pixels the closed box needs to show its longest item
     // whole beside the arrow, measured with `text`.
-    float      GetFitWidthPx (IDxuiTextRenderer & text) const;
-    void  SetSelected (int index);
-    void  SetEnabled  (bool enabled) { IDxuiControl::SetEnabled (enabled); m_enabled = enabled; if (!enabled) { m_hover = false; m_armed = false; if (m_open) { Close(); } } }
-    void  SetFocused  (bool focused) { m_focused = focused; if (!focused && m_open) { Close(); } }
-    bool  IsFocused   () const { return m_focused; }
-    void  SetSelect   (SelectFn select) { m_select = std::move (select); }
-    void  SetOnHighlightChange (SelectFn fn) { m_highlightChange = std::move (fn); }
-    void  Open           ();
-    void  Close          ();
-    bool  IsOpen()       const { return m_open; }
-    int   GetHighlightIndex () const { return m_highlight; }
-    int   GetSelectedIndex  () const { return m_selected; }
-    const RECT & GetRect()    const { return m_boundsDip; }
+    float  GetFitWidthPx        (IDxuiTextRenderer & text) const;
+    void   SetSelected          (int index);
+    void   SetEnabled           (bool enabled) { IDxuiControl::SetEnabled (enabled); m_enabled = enabled; if (!enabled) { m_hover = false; m_armed = false; if (m_open) { Close(); } } }
+    void   SetFocused           (bool focused) { m_focused = focused; if (!focused && m_open) { Close(); } }
+    bool   IsFocused            () const { return m_focused; }
+    void   SetSelect            (SelectFn select) { m_select = std::move (select); }
+    void   SetOnHighlightChange (SelectFn fn) { m_highlightChange = std::move (fn); }
+
+    // Called when the box takes or loses the focus, by Tab or a click.
+    void          SetOnFocusChanged (std::function<void (bool focused)> fn) { m_onFocusChanged = std::move (fn); }
+    void          Open              ();
+    void          Close             ();
+    bool          IsOpen            ()       const { return m_open; }
+    int           GetHighlightIndex () const { return m_highlight; }
+    int           GetSelectedIndex  () const { return m_selected; }
+    const RECT  & GetRect           ()    const { return m_boundsDip; }
 
     // What the open menu covers of THIS window, in GetRect()'s space. Empty
     // when closed, and empty when the menu is a real popup window too -- that
     // covers the desktop, not the frame underneath it. Callers that paint
     // over the window (a 3D pass after the panel tree) use this to stay out
     // from under the menu.
-    RECT  GetInWindowMenuRect () const;
-    const std::vector<std::wstring> & GetItems () const { return m_items; }
+    RECT                               GetInWindowMenuRect () const;
+    const std::vector<std::wstring>  & GetItems            () const { return m_items; }
 
     // Most rows the open list shows at once. A longer list scrolls, by the
     // wheel or by moving the highlight past an edge, so a device reporting
     // 128 buttons does not throw a list off the bottom of the screen.
     static constexpr int  kMaxVisibleRows = 12;
 
+    // The most rows the open list shows; 0 shows every row. Either way, a
+    // popup list is no taller than its monitor's work area allows.
+    void  SetMaxVisibleRows (int rows) { m_maxVisibleRows = rows; }
+
     int   GetVisibleRowCount () const;
+    int   GetMonitorFitRows  () const;
     int   GetScrollTop       () const { return m_scrollTop; }
     void  ScrollBy           (int rows);
-    bool  HitTest       (int x, int y) const;
-    int   HitTestItem   (int x, int y) const;
-    bool  IsEnabled     () const { return m_enabled; }
-    void  SetMouseHover (int x, int y);
-    bool  OnLButtonDown (int x, int y);
-    bool  OnLButtonUp   (int x, int y);
-    bool  HandleKey     (WPARAM vk);
-    void  Paint         (IDxuiPainter & painter, IDxuiTextRenderer & text) const;
-    void  PaintBase     (IDxuiPainter & painter, IDxuiTextRenderer & text) const;
-    void  PaintMenu     (IDxuiPainter & painter, IDxuiTextRenderer & text) const;
+    bool  HitTest            (int x, int y) const;
+    int   HitTestItem        (int x, int y) const;
+    bool  IsEnabled          () const { return m_enabled; }
+    void  SetMouseHover      (int x, int y);
+    bool  OnLButtonDown      (int x, int y);
+    bool  OnLButtonUp        (int x, int y);
+    bool  HandleKey          (WPARAM vk);
+    void  Paint              (IDxuiPainter & painter, IDxuiTextRenderer & text) const;
+    void  PaintBase          (IDxuiPainter & painter, IDxuiTextRenderer & text) const;
+    void  PaintMenu          (IDxuiPainter & painter, IDxuiTextRenderer & text) const;
 
     //
     //  IDxuiControl overrides — additive shims for DxuiPanel trees.
@@ -114,7 +141,7 @@ public:
     void                Paint             (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
     bool                OnMouse           (const DxuiMouseEvent & ev) override;
     bool                OnKey             (const DxuiKeyEvent   & ev) override;
-    void                OnFocusChanged    (bool focused) override { SetFocused (focused); }
+    void                OnFocusChanged    (bool focused) override { SetFocused (focused); if (m_onFocusChanged) { m_onFocusChanged (focused); } }
     std::wstring        GetAccessibleName () const override;
     DxuiAccessibleRole  GetAccessibleRole () const override { return DxuiAccessibleRole::Dropdown; }
 
@@ -144,8 +171,8 @@ public:
         m_popupHost = host;
     }
 
-    DxuiHwndSource *  GetPopupHost () const { return m_popupHost; }
-    DxuiPopupHost  *  GetActivePopup () const { return m_activePopup; }
+    DxuiHwndSource  * GetPopupHost   () const { return m_popupHost; }
+    DxuiPopupHost   * GetActivePopup () const { return m_activePopup; }
 
     //
     //  Supplies the active theme so every paint path derives its colors
@@ -195,35 +222,42 @@ private:
     int             GetMenuHeightPx () const;
     void            PaintRow        (IDxuiTextRenderer & text, int index, const RECT & row, float fontPx, const ResolvedColors & c) const;
 
-    int             StepHighlight   (int from, int step) const;
-    void            EnsureHighlightVisible ();
-    void            RenderPopupMenu (IDxuiPainter & painter, IDxuiTextRenderer & text) const;
-    float           GetGlyphIndent  (float fontPx) const;
-    void            PaintItemGlyph  (IDxuiTextRenderer & text, int index, float x, float top, float height, uint32_t color, float fontPx) const;
+    int    StepHighlight          (int from, int step) const;
+    void   EnsureHighlightVisible ();
+    void   RenderPopupMenu        (IDxuiPainter & painter, IDxuiTextRenderer & text) const;
+    float  GetGlyphIndent         (float fontPx) const;
+    void   PaintItemGlyph         (IDxuiTextRenderer & text, int index, float x, float top, float height, uint32_t color, float fontPx) const;
 
     //  An item's text, its tab-separated parts each starting where that part
     //  starts in every item, so the parts line up as columns.
     void            DrawItemText    (IDxuiTextRenderer & text, const std::wstring & item, float x, float top, float width, float height, uint32_t color, float fontPx) const;
     float           GetColumnStarts (IDxuiTextRenderer & text, float fontPx, std::vector<float> & outStarts) const;
+    std::wstring    GetClosedLabel  (IDxuiTextRenderer & text, float fontPx, float & outWidth) const;
     void            OnPopupMove     (POINT localPx);
     void            OnPopupClick    (POINT localPx);
     ResolvedColors  ResolveColors   () const;
 
-    std::vector<std::wstring>    m_items;
-    std::vector<std::wstring>    m_glyphs;
-    std::vector<bool>            m_itemsEnabled;
-    std::vector<std::wstring>    m_descriptions;
-    std::vector<bool>            m_headings;
-    std::vector<int>             m_rowHeightsDip;     // each row's, as measured when the list opened
-    DxuiElide                    m_elide           = DxuiElide::None;
-    SelectFn                     m_select;
-    SelectFn                     m_highlightChange;
+    std::vector<std::wstring>  m_items;
+    std::vector<std::wstring>  m_glyphs;
+    std::vector<bool>          m_itemsEnabled;
+    std::vector<std::wstring>  m_descriptions;
+    std::vector<bool>          m_headings;
+    std::vector<int>           m_rowHeightsDip;   // each row's, as measured when the list opened
+    DxuiElide                  m_elide              = DxuiElide::None;
+    bool                       m_isQuiet            = false;
+    bool                       m_arrowsOpen         = true;
+    int                        m_trailingReserveDip = 0;
+    SelectFn                   m_select;
+    SelectFn                   m_highlightChange;
+    std::function<void (bool)>   m_onFocusChanged;
     bool                         m_open            = false;
     bool                         m_armed           = false;
     bool                         m_hover           = false;
     int                          m_highlight       = -1;
     int                          m_selected        = -1;
     int                          m_scrollTop       = 0;
+    int                          m_maxVisibleRows  = kMaxVisibleRows;
+    int                          m_fitRows         = 0;    // the rows the monitor has room for; 0 before the list opens
     DxuiDpiScaler                m_scaler;
     bool                         m_enabled         = true;
     bool                         m_focused         = false;

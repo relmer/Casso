@@ -45,7 +45,11 @@ public:
         Assert::IsFalse (tip.GetTooltip().WantsTick(), L"nothing asked for away from the glyph");
 
         Assert::IsFalse (tip.OnMouse (Move (110, 20)), L"a hover is never consumed");
-        Assert::IsTrue  (tip.GetTooltip().WantsTick(), L"over the glyph the tip is on its way");
+        Assert::IsTrue  (tip.GetTooltip().IsVisible(), L"over the glyph the tip shows at once");
+
+        Assert::IsFalse (tip.OnMouse (Move (112, 22)));
+        tip.Tick (std::numeric_limits<int64_t>::max() / 2);
+        Assert::IsTrue  (tip.GetTooltip().IsVisible(), L"and stays up while the pointer is over the glyph, however long");
 
         Assert::IsFalse (tip.OnMouse (Move (0, 0, DxuiMouseEventKind::Leave)));
     }

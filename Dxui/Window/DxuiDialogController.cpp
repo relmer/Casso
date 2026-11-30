@@ -283,8 +283,9 @@ void DxuiDialogController::WireButtons()
 //
 //  DxuiDialogController::RouteKeyToFocused
 //
-//  Forwards a key-down to the focused control as a DxuiKeyEvent. Returns
-//  true iff a control has focus and consumed the key.
+//  Forwards a key-down to the focused control as a DxuiKeyEvent, then to
+//  each of its ancestors until one uses it. Returns true iff a control has
+//  focus and the key was used.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -304,6 +305,12 @@ bool DxuiDialogController::RouteKeyToFocused (WPARAM vk, bool shift)
     ke.shift = shift;
 
     isHandled = focused->OnKey (ke);
+
+    // A key the control didn't use goes to its ancestors, nearest first.
+    for (IDxuiControl * node = focused->GetParent(); !isHandled && node != nullptr; node = node->GetParent())
+    {
+        isHandled = node->OnDescendantKey (ke);
+    }
 
 Error:
     return isHandled;

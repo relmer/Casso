@@ -1079,9 +1079,20 @@ JsonValue UserConfigStore::MergeHardwareArray (
     {
         for (size_t i = 0; i < userArr.GetArraySize(); ++i)
         {
-            if (!userMatched[i])
+            const JsonValue &  entry  = userArr.GetArrayElement (i);
+            std::string        device;
+            std::string        rom;
+
+            // An entry without a device or ROM was saved as changes to a
+            // shipped card that the machine no longer ships, such as the //e's
+            // old slot 7 SCSI card. Without the card it fails to load.
+            bool               isCard = entry.GetType() == JsonType::Object &&
+                                        (TryGetStringField (entry, "device", device) ||
+                                         TryGetStringField (entry, "rom", rom));
+
+            if (!userMatched[i] && isCard)
             {
-                merged.emplace_back (userArr.GetArrayElement (i));
+                merged.emplace_back (entry);
             }
         }
     }
