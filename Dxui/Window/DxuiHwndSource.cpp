@@ -3901,6 +3901,124 @@ void DxuiHwndSource::HandleDpiChanged (WPARAM wp, LPARAM lp)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ResizeSwapChain
+//
+//  Resizes the swap chain's buffers to widthPx x heightPx and recreates the
+//  back-buffer RTV. The explicit size is passed rather than (0, 0), because a
+//  composition swap chain has no window to take its size from. A zero extent
+//  is skipped, so the buffers of a minimized window are not discarded.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiHwndSource::ResizeSwapChain (UINT widthPx, UINT heightPx)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    if (m_swapChain && widthPx > 0 && heightPx > 0)
+    {
+        ReleaseBackBufferRtv();
+        (void) m_swapChain->ResizeBuffers (0, widthPx, heightPx, DXGI_FORMAT_UNKNOWN, m_swapChainFlags);
+
+        hr = CreateBackBufferRtv();
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PrepareClientSize
+//
+//  Resizes the swap chain and lays out the root for a client size the window
+//  is about to grow to, so the caller can paint and present a frame at that
+//  size before calling SetWindowPos.
+//
+//  With DXGI_SCALING_NONE, DWM composes the window at its new bounds a frame or
+//  two before the first frame at the new size arrives, and fills the uncovered
+//  right and bottom edges with black. Each step of an edge-drag is a few
+//  pixels, so the black is too thin to see; a programmatic jump is not. A back
+//  buffer larger than the window is cropped to it, so presenting the larger
+//  frame first covers the whole window when it grows. HandleSize then skips the resize for the
+//  WM_SIZE at this size, so the frame in the back buffer is not discarded.
+//
+//  Growing only. When the window shrinks, its larger frame is cropped, with no
+//  black edges.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiHwndSource::PrepareClientSize (UINT widthPx, UINT heightPx)
+{
+    RECT  clientPx = { 0, 0, (LONG) widthPx, (LONG) heightPx };
+
+
+
+    if (m_swapChain == nullptr || widthPx == 0 || heightPx == 0)
+    {
+        return;
+    }
+
+    ResizeSwapChain (widthPx, heightPx);
+    MaybeRelayoutRoot (clientPx);
+
+    m_preparedClientPx = { (LONG) widthPx, (LONG) heightPx };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WaitForFrameShown
+//
+//  A presented frame is displayed a composition or two after Present returns.
+//  If the window grows before then, the old, smaller frame is displayed in it
+//  with black edges. Wait one composition at a time until the frame
+//  statistics report the last present as displayed. The wait is bounded
+//  because a window on no display, or a failed statistics query, never
+//  reports it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiHwndSource::WaitForFrameShown()
+{
+    HRESULT                hr           = S_OK;
+    HRESULT                hrStats      = S_OK;
+    UINT                   presentCount = 0;
+    DXGI_FRAME_STATISTICS  stats        = {};
+    bool                   isShown      = false;
+
+
+
+    BAIL_OUT_IF (m_swapChain == nullptr, S_OK);
+
+    hr = m_swapChain->GetLastPresentCount (&presentCount);
+    CHR (hr);
+
+    for (int i = 0; i < s_kMaxShownWaits && !isShown; i++)
+    {
+        hr = DwmFlush();
+        CHR (hr);
+
+        hrStats = m_swapChain->GetFrameStatistics (&stats);
+        isShown = SUCCEEDED (hrStats) && stats.PresentCount >= presentCount;
+    }
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  HandleSize
 //
 //  Resizes the swap chain, relayouts the panel tree, and re-renders -- the
@@ -3932,10 +4050,10 @@ void DxuiHwndSource::HandleDpiChanged (WPARAM wp, LPARAM lp)
 
 void DxuiHwndSource::HandleSize (WPARAM wp, LPARAM lp)
 {
-    HRESULT  hr        = S_OK;
-    RECT     rcClient  = {};
-    UINT     widthPx   = LOWORD (lp);
-    UINT     heightPx  = HIWORD (lp);
+    RECT  rcClient   = {};
+    UINT  widthPx    = LOWORD (lp);
+    UINT  heightPx   = HIWORD (lp);
+    bool  isPrepared = false;
 
 
 
@@ -3948,20 +4066,15 @@ void DxuiHwndSource::HandleSize (WPARAM wp, LPARAM lp)
         NotifySystemButtonsMaximized (false);
     }
 
-    // Resize the swap chain to the new client extent. Composition swap chains
-    // (full-ownership DxuiWindows such as the Settings sheet) have no window to
-    // inherit dimensions from, so ResizeBuffers(0, 0, ...) fails with "a
-    // non-zero Width and Height must be specified for Composition SwapChains";
-    // pass the explicit WM_SIZE client size instead -- which also works for the
-    // hwnd swap chain. A zero extent (e.g. SIZE_MINIMIZED) is skipped so the
-    // buffers keep their last valid size.
-    if (m_swapChain && widthPx > 0 && heightPx > 0)
-    {
-        ReleaseBackBufferRtv();
-        (void) m_swapChain->ResizeBuffers (0, widthPx, heightPx, DXGI_FORMAT_UNKNOWN, m_swapChainFlags);
+    // Resize the swap chain to the new client extent (see ResizeSwapChain),
+    // unless PrepareClientSize already did: its back buffer has the frame
+    // presented ahead of the move.
+    isPrepared         = m_preparedClientPx.cx == (LONG) widthPx && m_preparedClientPx.cy == (LONG) heightPx;
+    m_preparedClientPx = {};
 
-        hr = CreateBackBufferRtv();
-        IGNORE_RETURN_VALUE (hr, S_OK);
+    if (!isPrepared)
+    {
+        ResizeSwapChain (widthPx, heightPx);
     }
 
     if (m_root != nullptr && m_hwnd != nullptr && GetClientRect (m_hwnd, &rcClient))

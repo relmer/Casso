@@ -1122,11 +1122,16 @@ public:
 
 
     //  SC-063: each step of the expanded preview, through a disk's files and a
-    //  64 KB binary, fills the preview within half a second.
+    //  64 KB binary, fills the preview within half a second. AddressSanitizer
+    //  makes a step about four times slower, so its limit is two seconds.
     TEST_METHOD (ExpandedPreview_StepsWithinHalfASecond)
     {
         static constexpr size_t  kBigBytes = 65536;
+#ifdef __SANITIZE_ADDRESS__
+        static constexpr double  kLimitMs  = 2000.0;
+#else
         static constexpr double  kLimitMs  = 500.0;
+#endif
 
         Rig                rig;
         std::vector<Byte>  big (kBigBytes, 0x5A);

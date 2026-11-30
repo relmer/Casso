@@ -99,7 +99,7 @@ public:
     //  The operand text for one addressing mode, given the operand bytes and
     //  the address of the instruction they follow.
     static std::string  FormatOperand (GlobalAddressingMode::AddressingMode  mode,
-                                       const Byte                          * operandBytes,
+                                       std::span<const Byte>                 operand,
                                        Word                                  instructionAddress);
 
     //  `2000  A9 00     LDA #$00`, one line per instruction.
