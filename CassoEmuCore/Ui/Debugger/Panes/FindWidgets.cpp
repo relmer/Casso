@@ -178,6 +178,11 @@ void FindWidgetSet::Create (const std::wstring & pane, FindWidget & widget)
         button->SetVisible (false);
     }
 
+    for (DxuiButton * button : { widget.caseButton, widget.wordButton, widget.regexButton, widget.selButton })
+    {
+        button->SetIsToggle (true);
+    }
+
     m_window.KeepOverlaysLast();
 }
 
