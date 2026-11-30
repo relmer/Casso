@@ -194,4 +194,23 @@ public:
         Assert::AreEqual ((size_t) 500, zoom.first);
         Assert::AreEqual ((int64_t) 502, BlockStripCells::HitTest (zoom, area, 1, { 25, 5 }, row));
     }
+
+
+    TEST_METHOD (OrderAOverB_AIsOnTopWhicheverImageIsActive)
+    {
+        vector<BlockStripCells::Row>  activeA = { { { 1 } }, { { 2 } } };
+        vector<BlockStripCells::Row>  activeB = { { { 2 } }, { { 1 } } };
+        vector<BlockStripCells::Row>  single  = { { { 2 } } };
+
+
+
+        BlockStripCells::OrderAOverB (activeA, false);
+        BlockStripCells::OrderAOverB (activeB, true);
+        BlockStripCells::OrderAOverB (single,  true);
+
+        Assert::AreEqual (1u, activeA[0][0].block);
+        Assert::AreEqual (1u, activeB[0][0].block, L"B active: A's row moved to the top");
+        Assert::AreEqual (2u, activeB[1][0].block);
+        Assert::AreEqual (2u, single[0][0].block, L"one row stays in place");
+    }
 };

@@ -39,6 +39,7 @@ public:
         const vector<int8_t>       & kindsOther;
         const DiskInspectorPalette & palette;
         bool                         isCompareColored;
+        bool                         isActiveB;
     };
 
     static vector<BlockStripCells::Row>  Build (const Inputs & in);

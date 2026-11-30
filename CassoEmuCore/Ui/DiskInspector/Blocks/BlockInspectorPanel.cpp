@@ -513,7 +513,7 @@ void BlockInspectorPanel::ShowStrip()
 
 
     m_strip->SetRows (BlockStripRows::Build ({ m_contents.GetTree(), m_selector.GetCurrentItem(), active, isB ? m_model : m_model->GetOtherModel(), block,
-                                               m_compare.GetKinds (isB), m_compare.GetKinds (!isB), m_viewContext.palette, m_isDiffsOn && m_model->IsComparing() }));
+                                               m_compare.GetKinds (isB), m_compare.GetKinds (!isB), m_viewContext.palette, m_isDiffsOn && m_model->IsComparing(), isB }));
     m_strip->SetCurrent (block, m_compare.GetOtherBlock (block));
 }
 

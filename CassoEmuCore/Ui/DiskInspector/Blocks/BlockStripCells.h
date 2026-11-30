@@ -85,6 +85,9 @@ public:
     static RECT     GetCellRect (const View & view, const RECT & area, size_t rows, size_t row, size_t cell);
     static int64_t  HitTest     (const View & view, const RECT & area, size_t rows, POINT point, size_t & outRow);
 
+    //  Rows built with the active image first, put in A over B order.
+    static void  OrderAOverB (vector<Row> & ioRows, bool isActiveB);
+
 private:
     static void  AddFork (const FileFork & fork, uint32_t first, size_t length, size_t indexes, Row & ioRow);
 };

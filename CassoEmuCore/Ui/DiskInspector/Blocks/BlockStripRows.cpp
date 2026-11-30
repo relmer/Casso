@@ -69,6 +69,8 @@ vector<BlockStripCells::Row> BlockStripRows::Build (const Inputs & in)
         Color (rows[row], row == 0 ? active : *in.other, row == 0 ? in.kindsActive : in.kindsOther, in);
     }
 
+    BlockStripCells::OrderAOverB (rows, in.isActiveB);
+
     std::erase_if (rows, [] (const BlockStripCells::Row & row) { return row.empty(); });
 
     return rows;

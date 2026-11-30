@@ -269,3 +269,21 @@ int64_t BlockStripCells::HitTest (const View & view, const RECT & area, size_t r
 
     return (int64_t) (view.first + cell * view.perCell);
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockStripCells::OrderAOverB
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockStripCells::OrderAOverB (vector<Row> & ioRows, bool isActiveB)
+{
+    if (isActiveB && ioRows.size() == 2)
+    {
+        std::swap (ioRows[0], ioRows[1]);
+    }
+}
