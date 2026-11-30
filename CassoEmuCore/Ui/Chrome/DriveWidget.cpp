@@ -136,11 +136,11 @@ void DriveWidget::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
     x = boundsDip.left;
     y = boundsDip.top;
 
-    // The scaler's DPI carries the desk-scene zoom when the CRT monitor
-    // framing is active (EmulatorShell folds SceneScale * kDeskDriveScale
-    // into the effective DPI it hands LayoutDriveWidgetsInCommandBar), so
-    // geometry, fonts, and the probe-based band layout all scale together.
+    // The scaler's DPI includes the zoom of the panel the widget is in: the
+    // desk scene's scale or the drive bar's zoom. Geometry, fonts, and the
+    // probe-based band layout all scale together.
     m_dpi = (scaler.GetDpi() == 0) ? (UINT) kBaseDpi : scaler.GetDpi();
+
     dpi   = m_dpi;
 
     // No card. The stack is name, head bar, caption, and the whole band is
@@ -559,8 +559,14 @@ void DriveWidget::Paint (
     // No Disk ][ controller -> Hide() latched: draw nothing at all.
     BAIL_OUT_IF (m_hidden, S_OK);
 
+    // The fills are cropped too. On the drive bar the widget slides past the
+    // //c switch strip, and its rail was drawn over the strip.
     if (m_hasTextClip)
     {
+        painter.PushClipRect ((float) m_textClip.left, (float) m_textClip.top,
+                              (float) (m_textClip.right  - m_textClip.left),
+                              (float) (m_textClip.bottom - m_textClip.top));
+
         hr = text.PushClipRect ((float) m_textClip.left, (float) m_textClip.top,
                                 (float) (m_textClip.right  - m_textClip.left),
                                 (float) (m_textClip.bottom - m_textClip.top));
@@ -688,6 +694,11 @@ Error:
     {
         hr = text.PopClipRect();
         IGNORE_RETURN_VALUE (hr, S_OK);
+    }
+
+    if (m_hasTextClip && !m_hidden)
+    {
+        painter.PopClipRect();
     }
 
     return;

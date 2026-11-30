@@ -29,6 +29,8 @@
 ;                   and the field's volume
 ;   Cancel          during an operation: it stops, and Ready follows
 ;   Label           the user's operation, as text: drawn, and Ready again
+;   Drive note      a drive, then text: drawn on the drive's row in place of
+;                   IDLE or EMPTY until another note, and Ready again
 ;   Log             the PC's hour and minute, then text: a history line,
 ;                   drawn at the top of the history, and Ready again
 ;   Load program    back to the shim, which sends Ready for the program
@@ -351,6 +353,8 @@ AUXA0    = $4D00                ; sendsector: a sector's bits, 86 per third
 AUXA1    = AUXA0 + 86
 AUXA2    = AUXA1 + 86
 PENDING  = $4980                ; read: a flag per physical sector not yet read
+PAGEBUF  = $3800                ; sendpage: a packet's 256 bytes, above every build's end
+                                ; and over Universal.s's ZPCOPY, read only before a shim starts
 ENCBUF   = $7000                ; write track: each sector's 86 groups on one
                                 ; page and 256 values on the next, to $8FFF
 ENCT0    = $9000                ; encode: a byte's low two bits, swapped, for
@@ -371,6 +375,7 @@ NIBSTART = WSTART + 8           ; its 343 data field nibbles, after 5 syncs and 
 SYNCEND  = NIBSTART - 3         ; where the prologue starts
 NIBEND   = NIBSTART + 343 - 256 ; where the nibbles end on the second page
 PEND     = $01                  ; the end of a write stream
+RTPAGES  = 150                  ; readtrack: six revolutions of nibbles, in pages
 
 ; Zero page.
 slotx    = $06                  ; as the shim set it
@@ -379,6 +384,7 @@ phi      = $08                  ; request's start, and at its end
 fdata    = $09                  ; buildformat: nonzero for ENCBUF's sectors
 misses   = $0A                  ; revolutions in a row with no address field
 revs     = $0B                  ; Time drive: passes left to report
+pages    = $0B                  ; readtrack: pages of nibbles left to read
 fgap     = $0C                  ; the gap after each sector, in self-sync bytes
 idles    = $0D                  ; Idle replies since the last operation
 vflag    = $0E                  ; nonzero while a written track is read back
@@ -485,9 +491,11 @@ slotok:
         adc #<ACIADATA
         sta pbsta+1
         sta sdsta+1             ; sendsector's own store and status read,
-        clc                     ; absolute for the same reason as putb's
+        sta pgsta+1             ; and sendpage's, absolute for the same
+        clc                     ; reason as putb's
         adc #1
         sta sdwait+1
+        sta pgwait+1
         endif
         endif
         endif
@@ -526,6 +534,7 @@ slotok:
         jsr gsslow
         endif
         jsr probe
+        jsr lccheck
         jsr readid
         jsr drawscreen
 
@@ -637,7 +646,10 @@ notwtrack: cmp #CMDLABEL
 notlabel: cmp #CMDLOG
         bne notlog
         jmp dolog
-notlog: cmp #CMDTIME
+notlog: cmp #CMDNOTE
+        bne notnote
+        jmp donote
+notnote: cmp #CMDTIME
         bne nottime
         jmp dotime
 nottime: cmp #CMDMEASURE
@@ -681,8 +693,8 @@ tomain: jmp main
 ; exitlink: CassoLink ends, by Control-Reset, Escape or the PC's Exit, and
 ; control returns to BASIC. The drive is in read mode with its motor off and
 ; the 6551's DTR off, so the PC's DSR drops; the zero page and reset
-; vector the shim saved are put back; BASIC's program is emptied as NEW
-; does, since the program was loaded over it; input and output are the
+; vector the shim saved are put back; the program of Applesoft or Integer
+; BASIC is emptied as NEW does, since the program was loaded over it; input and output are the
 ; keyboard and screen; and DOS's warm start follows, or Applesoft's warm
 ; start when there is no DOS.
 exitlink: sei
@@ -764,7 +776,18 @@ lvbasic: lda #0                 ; text output plain, whatever was saved:
         sta $69                 ; program and no variables
         sta $6B
         sta $6D
-        jsr $FE89               ; SETKBD: input from the keyboard
+        lda $E000               ; a JSR in Integer BASIC, a JMP in Applesoft
+        cmp #$20
+        bne lvkbd
+        lda $4C                 ; Integer BASIC's NEW: its program, PP, empty
+        sta $CA                 ; at HIMEM, and its variables, PV, at LOMEM
+        lda $4D
+        sta $CB
+        lda $4A
+        sta $CC
+        lda $4B
+        sta $CD
+lvkbd:  jsr $FE89               ; SETKBD: input from the keyboard
         jsr $FE93               ; SETVID: output to the screen
         jsr $FB2F               ; INIT: the text screen, the whole window
         jsr $FC58               ; HOME
@@ -788,7 +811,7 @@ lvbasic: lda #0                 ; text output plain, whatever was saved:
         cmp #$9D
         bcc lvwarm
         jmp $03D0
-lvwarm: jmp $E003               ; Applesoft's warm start, at its ] prompt
+lvwarm: jmp $E003               ; BASIC's warm start, at its ] or > prompt
 
 ; Time drive: sector 0's address field found on the track, then $A5 sent as
 ; each later pass of it is read, one a revolution; the time between the
@@ -1400,7 +1423,15 @@ ndok:   lda err
 nddone: rts
 
 nodisk: .byte 0, 0              ; 1 empty or unrecognized, 2 a 13-sector disk
+
+; notes: each drive's note from the host, 0-terminated, and where each starts.
+NOTELEN = 36                    ; a drive's note's characters, after D1: in 40 columns
+notes:  .ds (NOTELEN + 1) * 2
+noteoff: .byte 0, NOTELEN + 1
+notelo: .byte <notes, <(notes + NOTELEN + 1)
+notehi: .byte >notes, >(notes + NOTELEN + 1)
 saw13:  .byte 0                 ; nonzero once a 13-sector address field passed
+saw16:  .byte 0                 ; nonzero once a 16-sector address field passed
 quiet:  .byte 0                 ; nonzero for a check the PC reports itself
 wpbit:  .byte 0                 ; STATWP when begin found the disk write-protected
 
@@ -1779,6 +1810,7 @@ bgarmed:
         sta misses
         sta wpbit
         sta saw13
+        sta saw16
         lda PKTBUF
         and #QUIETDRIVE
         sta quiet
@@ -1825,7 +1857,8 @@ bgwp:   sta wpbit
 ; ---------------------------------------------------------------------------
 
 ; sendready: Ready with this program's version, the shim's and the drives:
-; bit 0 for drive 1, bit 1 for drive 2. Then the ROM's identification bytes,
+; bit 0 for drive 1, bit 1 for drive 2, and bit 2 for a language card that
+; is present and free (lccheck). Then the ROM's identification bytes,
 ; the program's CRC as selfcrc computed it, and each slot's firmware bytes.
 sendready: ldx #0
 srloop: lda readypkt,x
@@ -1837,7 +1870,7 @@ srloop: lda readypkt,x
 
 readypkt: .byte $C1, $27, $00, CMDREADY, $C1 ^ $27 ^ $00 ^ CMDREADY
           .byte <PROGVER, >PROGVER, READYVER
-readymap: .byte $03                ; probe sets it
+readymap: .byte $03                ; probe and lccheck set it
 readyrom: .byte 0, 0, 0, 0, 0       ; $FBB3, $FBC0, $FBBF, $FB1E, and 1 on a IIgs
 readycrc: .byte 0, 0                ; selfcrc sets it, low byte first
 readyslot: .ds 28                  ; $Cn01, $Cn03, $Cn05 and $Cn07 of slots 1 to 7
@@ -1982,9 +2015,13 @@ ssloop: lda stathdr,x
         sta peor
         lda op
         jsr putpe
+        lda saw16               ; a 16-sector field passed: not a 13-sector disk
+        bne ss16z
         lda saw13
         beq ss16
         lda #STAT13
+        bne ss16
+ss16z:  lda #0
 ss16:   ora drive
         ora wpbit
         jsr putpe
@@ -2111,6 +2148,75 @@ sddone:
 
 datahdr: .byte $C1, $04, $01, CMDDATA, $C1 ^ $04 ^ $01 ^ CMDDATA
 dataend:
+
+; sendpage: a packet of the command in A whose payload is the sequence number
+; in X, the 256 bytes at PAGEBUF and their CRC-16/XMODEM, low byte first, for
+; a module's data. As in sendsector, each byte goes to the 6551 as soon as the
+; chip takes it, and is added to the EOR and the CRC while the chip sends it.
+; A card run through its firmware, a build that buffers its bytes and a byte
+; sent while a fault is armed go through putb.
+PAGELEN  = 1 + 256 + 2
+sendpage: sta pgcmd
+        stx pgseq
+        ldx #0
+pghead: lda pghdr,x
+        jsr putb
+        inx
+        cpx #pghdrend-pghdr
+        bne pghead
+        lda pgcmd
+        jsr putb
+        lda pgcmd
+        eor #$C1 ^ <PAGELEN ^ >PAGELEN
+        jsr putb
+        lda pgseq
+        sta peor
+        jsr putb
+        ldy #0
+        sty crclo
+        sty crchi
+        ifndef BUFFERED
+        bit SHIMPAS             ; through putb for a card run through its firmware
+        bmi pgslow
+        ifdef FAULTS
+        lda fltact              ; and while a fault is armed
+        bne pgslow
+        endif
+pgfast: ldx PAGEBUF,y
+pgwait: lda ACIASTAT            ; set for the port at startup
+        and #TDRE
+        beq pgwait
+pgsta:  stx ACIADATA            ; set for the port at startup
+        txa
+        jsr pgsum
+        iny
+        bne pgfast
+        beq pgtail
+        endif
+pgslow: lda PAGEBUF,y
+        jsr putb
+        lda PAGEBUF,y
+        jsr pgsum
+        iny
+        bne pgslow
+pgtail: lda crclo
+        jsr putpe
+        lda crchi
+        jsr putpe
+        lda peor
+        jmp putb
+
+; pgsum: A added to the payload's EOR and CRC. X and Y are saved.
+pgsum:  pha
+        eor peor
+        sta peor
+        pla
+        jmp crcupd
+
+pghdr:  .byte $C1, <PAGELEN, >PAGELEN
+pghdrend:
+pgcmd:  .byte 0
+pgseq:  .byte 0
 
 ; isfill: the carry set when the sector's 256 bytes are all one value, which
 ; is then in A. Its six-bit values at (dstp) are all the same, and so are the
@@ -3898,7 +4004,8 @@ ra3:    lda Q6L,x
         bne ra1c
         sta saw13
         beq ra1
-ra3ok:  ldy #0
+ra3ok:  sta saw16
+        ldy #0
 ra4:    lda Q6L,x
         bpl ra4
         sec
@@ -3997,13 +4104,23 @@ rtmark: lda PKTBUF+3,y
         sta left
         lda #96                 ; address fields to look at: six revolutions
         sta tries
+        lda #RTPAGES
+        sta pages
         lda #0
         sta misses
 rtloop: jsr rdaddr
+        php
+        lda tmp2                ; zero: no address field in a revolution
+        beq rtfree
+        jsr charge
+        bcc rtspent
+rtfree: plp
         bcc rthit
         jsr missed
         bcs rtnone
         bcc rtnext
+rtspent: plp
+        jmp rtnone
 rthit:  lda #0
         sta misses
         lda atrk
@@ -4036,6 +4153,23 @@ rtnone: jsr firstpend
         sec
         rts
 rtdone: clc
+        rts
+
+; charge: the pages of nibbles rdaddr read to find an address field, whole
+; or damaged, taken from pages, with the carry clear once they run out. A
+; track with few address fields ends after about six revolutions, as one
+; with sixteen a revolution does after 96 fields. A revolution with no
+; address field is counted in misses instead.
+charge: lda #32
+        sec
+        sbc tmp2
+        bne chg1
+        lda #1
+chg1:   sta tmp
+        lda pages
+        sec
+        sbc tmp
+        sta pages
         rts
 
 ; firstpend: `sector` at the first physical sector readtrack didn't read, for
@@ -5258,7 +5392,17 @@ sd13:   lda #<o13sec
         sta ptr
         lda #>o13sec
         sta ptr+1
-sdidle: lda pcsum+1
+sdidle: ldx pcsum+1             ; a note in place of IDLE or EMPTY; Y is
+        lda noteoff-1,x         ; the row's column
+        tax
+        lda notes,x
+        beq sdop
+        ldx pcsum+1
+        lda notelo-1,x
+        sta ptr
+        lda notehi-1,x
+        sta ptr+1
+sdop:   lda pcsum+1
         cmp drive
         bne sdput
         lda op
@@ -5629,9 +5773,29 @@ nopc:   lda pcflag
         sta barpct+1
         jsr stplain
         lda fsmode              ; a session with no PC is over
-        beq npdraw
+        beq nplog
         jsr fsleave
+nplog:  jsr lostlog             ; and the history has the PC's leaving
 npdraw: jmp showpc
+
+; lostlog: the history's line for a PC that stopped replying, with --:-- for
+; the time, as the Apple has no clock.
+lostlog: ldx #0
+llcopy: lda losttxt,x
+        beq llend
+        sta PKTBUF+2,x
+        inx
+        bne llcopy
+llend:  inx
+        inx
+        stx lenlo
+        lda #$FF
+        sta PKTBUF
+        sta PKTBUF+1
+        jmp logdraw
+
+losttxt: .text "Link lost: no reply from the PC"
+        .byte 0
 
 pcwait: .text "Waiting"
         .byte 0
@@ -5733,14 +5897,62 @@ lbtext: cpy lenlo
         jmp lbtext
 lbdone: jmp main
 
+; donote: the host's note for a drive, drawn on its row in place of IDLE or
+; EMPTY OR NO RECOGNIZED SECTORS until another note replaces it: the drive,
+; then at most NOTELEN characters. An empty text clears the note. Then Ready
+; again.
+donote: ldx PKTBUF
+        dex
+        cpx #2
+        bcs ntdone
+        lda noteoff,x
+        tax                     ; X: the note's first character in notes
+        ldy #1                  ; Y: the text's first character in the packet
+ntcopy: cpy lenlo
+        bcs ntend
+        cpy #NOTELEN+1
+        bcs ntend
+        lda PKTBUF,y
+        sta notes,x
+        inx
+        iny
+        bne ntcopy              ; always
+ntend:  lda #0
+        sta notes,x
+        jsr showstatus
+ntdone: jmp main
+
 ; clrlabel: the label row cleared. Y is 0.
 clrlabel: ldx #<ROWLB
         lda #>ROWLB
         jmp fullrow
 
-; dolog: the history moved down a row, its last line dropped, and the PC's
-; line at its top: the time as HH:MM, then the text. Then Ready again.
-dolog:  ldx #LOGROWS-1
+; dolog: the PC's line drawn at the top of the history (logdraw). Then Ready
+; again.
+dolog:  jsr logdraw
+        lda PKTBUF+2            ; ERR: the last operation's drive failed
+        cmp #'E'
+        bne lgmain
+        lda PKTBUF+3
+        cmp #'R'
+        bne lgmain
+        lda PKTBUF+4
+        cmp #'R'
+        bne lgmain
+        ldx drive
+        dex
+        cpx #2
+        bcs lgmain
+        lda #1
+        sta barfail,x
+        lda #0
+        jsr drawbar
+lgmain: jmp main
+
+; logdraw: the history moved down a row, its last line dropped, and the line
+; in PKTBUF at its top: the time as HH:MM, or --:-- for an hour of $FF, then
+; the text to lenlo.
+logdraw: ldx #LOGROWS-1
 lgscroll: lda logrowlo-1,x
         sta ptr
         lda logrowhi-1,x
@@ -5770,12 +5982,25 @@ lgnext:
         lda logrowhi
         jsr fullrow
         lda PKTBUF
-        jsr put2
+        cmp #$FF
+        bne lgclock
+        lda #'-'
+        jsr putch
+        lda #'-'
+        jsr putch
+        lda #':'
+        jsr putch
+        lda #'-'
+        jsr putch
+        lda #'-'
+        jsr putch
+        jmp lgsep
+lgclock: jsr put2
         lda #':'
         jsr putch
         lda PKTBUF+1
         jsr put2
-        lda #' '
+lgsep:  lda #' '
         jsr putch
         ldx #2
 lgtext: cpx lenlo
@@ -5786,24 +6011,7 @@ lgtext: cpx lenlo
         jsr putch
         inx
         bne lgtext
-lgdone: lda PKTBUF+2            ; ERR: the last operation's drive failed
-        cmp #'E'
-        bne lgmain
-        lda PKTBUF+3
-        cmp #'R'
-        bne lgmain
-        lda PKTBUF+4
-        cmp #'R'
-        bne lgmain
-        ldx drive
-        dex
-        cpx #2
-        bcs lgmain
-        lda #1
-        sta barfail,x
-        lda #0
-        jsr drawbar
-lgmain: jmp main
+lgdone: rts
 
 ; put2: A, 0 to 99, as two digits from Y. X is overwritten.
 put2:   ldx #0
@@ -7322,6 +7530,33 @@ kcb:     .byte 0, 0             ; kchget and kchput: the block
 kmi:     .byte 0                ; kmovechars: the block being copied
 kny:     .byte 0                ; krname: Y as it came
 knlen:   .byte 0                ; the name's length
+
+; lccheck: READYCARD in readymap when a language card is present and free,
+; for the capture module's build that stores a turn there. A byte of the
+; card's bank 2 is changed and read back, and put back. A card with ProDOS
+; in it, whose global page has a JMP at $BF00 and at $BF03, isn't free: the
+; turn would be written over ProDOS, and the program's exit returns to
+; BASIC under it. The ROM is selected at the end. It is here, after the
+; player's page, as the W5100 build with faults has too few bytes left
+; before that page.
+READYCARD = $04
+lccheck: lda #$4C
+        cmp $BF00
+        bne lcram
+        cmp $BF03
+        beq lcdone
+lcram:  bit $C083               ; read twice: bank 2 read and written
+        bit $C083
+        ldx $D000
+        inc $D000
+        cpx $D000
+        stx $D000
+        beq lcrom               ; no card: the ROM's byte
+        lda readymap
+        ora #READYCARD
+        sta readymap
+lcrom:  bit $C082
+lcdone: rts
 
 ; Each block of a track's two sectors, as ProDOS and Apple Pascal map them;
 ; blocks 2 to 5, the directory, are from the fifth.

@@ -236,12 +236,30 @@ DiskThumbnailResult DiskThumbnailWorker::BuildFromBytes (const vector<Byte> & by
         stampChips       = InspectorText::BuildStampChips (analysis->image);
 
         result.chips.insert (result.chips.end(), stampChips.begin(), stampChips.end());
+        RemoveVolumeChips (result.chips);
     }
 
     result.analysis = analysis;
 
 Error:
     return result;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskThumbnailWorker::RemoveVolumeChips
+//
+//  The volume name goes above the preview's catalog, not in a chip.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskThumbnailWorker::RemoveVolumeChips (vector<SummaryChip> & ioChips)
+{
+    std::erase_if (ioChips, [] (const SummaryChip & chip) { return chip.kind == SummaryChipKind::Volume; });
 }
 
 
@@ -279,6 +297,8 @@ DiskThumbnailResult DiskThumbnailWorker::BuildBlocks (IDiskFileIo & fileIo, cons
     result.isOpened = true;
     result.chips    = InspectorText::BuildBlockChips (*model);
     result.blocks   = model;
+
+    RemoveVolumeChips (result.chips);
 
 Error:
     return result;

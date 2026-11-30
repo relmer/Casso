@@ -1327,7 +1327,6 @@ void ShellDeskScene::SyncSceneViewReadout()
 
     m_sceneViewReadout.SetFontSizeDip (DxuiShadowedText::kFontDip);
     m_sceneViewReadout.SetAlign       (DxuiTextHAlign::Center, DxuiTextVAlign::Center);
-    m_sceneViewReadout.SetDpi         (m_shell.m_scaler.GetDpi());
     m_sceneViewReadout.Layout         (rc, m_shell.m_scaler);
     m_sceneViewReadout.SetVisible     (true);
 }
@@ -1374,7 +1373,7 @@ void ShellDeskScene::LayoutSceneCompass()
     rc.left   = rc.right  - sidePx;
     rc.top    = rc.bottom - sidePx;
 
-    m_sceneCompass.SetDpi     (m_shell.m_scaler.GetDpi());
+    m_sceneCompass.Layout (m_sceneCompass.GetBounds(), m_shell.m_scaler);
     m_sceneCompass.SetRect    (rc);
     m_sceneCompass.SetVisible (true);
 
@@ -1388,7 +1387,7 @@ void ShellDeskScene::LayoutSceneCompass()
     m_compassHint.SetText        (L"Hold Ctrl to pan");
     m_compassHint.SetFontSizeDip (DxuiShadowedText::kFontDip);
     m_compassHint.SetAlign       (DxuiTextHAlign::Center, DxuiTextVAlign::Center);
-    m_compassHint.SetDpi         (m_shell.m_scaler.GetDpi());
+    m_compassHint.Layout (m_compassHint.GetBounds(), m_shell.m_scaler);
     m_compassHint.SetOpacity     (m_compassHintOpacity);
     m_compassHint.Layout         (hint, m_shell.m_scaler);
     m_compassHint.SetVisible     (true);
@@ -1723,7 +1722,6 @@ void ShellDeskScene::SyncSceneDriveLabels()
         m_sceneDriveLabel[i].SetText        (name);
         m_sceneDriveLabel[i].SetFontSizeDip (fontDip);
         m_sceneDriveLabel[i].SetAlign       (DxuiTextHAlign::Center, DxuiTextVAlign::Center);
-        m_sceneDriveLabel[i].SetDpi         (m_shell.m_scaler.GetDpi());
         m_sceneDriveLabel[i].Layout         (nameRc, m_shell.m_scaler);
         m_sceneDriveLabel[i].SetVisible     (!name.empty() && !inScene && !IsBelowStripArea (rc, onStrip) && (!hoverOnly || m_sceneLabelHover == i));
 
@@ -1731,7 +1729,6 @@ void ShellDeskScene::SyncSceneDriveLabels()
         m_sceneDriveInfoIcon[i].SetFontFace    (DriveWidget::kInfoIconFamily);
         m_sceneDriveInfoIcon[i].SetFontSizeDip (fontDip);
         m_sceneDriveInfoIcon[i].SetAlign       (DxuiTextHAlign::Center, DxuiTextVAlign::Center);
-        m_sceneDriveInfoIcon[i].SetDpi         (m_shell.m_scaler.GetDpi());
         m_sceneDriveInfoIcon[i].Layout         (iconRc, m_shell.m_scaler);
         m_sceneDriveInfoIcon[i].SetVisible     (showIcon && !inScene && !IsBelowStripArea (rc, onStrip) && (!hoverOnly || m_sceneLabelHover == i));
 
@@ -1868,7 +1865,6 @@ void ShellDeskScene::SyncStripTapeLabels (const DeskSceneComposition            
         m_stripTapeLabel[i].SetText        (name);
         m_stripTapeLabel[i].SetFontSizeDip (s_kSceneDriveLabelFontDip);
         m_stripTapeLabel[i].SetAlign       (DxuiTextHAlign::Center, DxuiTextVAlign::Center);
-        m_stripTapeLabel[i].SetDpi         (m_shell.m_scaler.GetDpi());
         m_stripTapeLabel[i].Layout         (rc, m_shell.m_scaler);
         m_stripTapeLabel[i].SetVisible     (!name.empty() && !IsBelowStripArea (rc, onStrip));
     }
@@ -2495,6 +2491,13 @@ bool ShellDeskScene::TryMakeDriveRowQuad (const DeskSceneComposition & comp, boo
     rowPx.x = (LONG) screen[0];
     rowPx.y = (LONG) screen[1] + rowGapPx + size.cy / 2;
 
+    //  Rows that would run off the bottom of the scene go on the drive's
+    //  front too, both of them, so the name and caption stay together. The
+    //  dock is lifted to make room for its labels, so they stay under its
+    //  drives.
+    isCovered = !m_shell.IsDeskSlideActive() &&
+                DeskSceneLayout::DoLabelRowsLeaveViewport (comp.viewportPx, (LONG) screen[1], gapPx, size.cy);
+
     for (int j = 0; j < comp.driveCount && j < 2; j++)
     {
         isCovered = isCovered || ((isExtra || j != index) && PtInRect (&comp.driveRectPx[j], rowPx));
@@ -2551,7 +2554,7 @@ bool ShellDeskScene::TryMakeDriveRowQuad (const DeskSceneComposition & comp, boo
 //  ShellDeskScene::GetExtraLabelAnchor
 //
 //  An extra drive's labels hang from its front-bottom center, as a Disk II's
-//  do. A docked or hidden drive doesn't have labels on the desk.
+//  do, in its desk spot or in the dock. A hidden drive doesn't have labels.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -2560,7 +2563,7 @@ bool ShellDeskScene::GetExtraLabelAnchor (const DeskSceneComposition & comp, int
     float  boundsMin[3] = {};
     float  boundsMax[3] = {};
     float  front[3]     = {};
-    bool   isShown      = comp.IsExtraShown (extra) && comp.extraDocked[extra] == 0 &&
+    bool   isShown      = comp.IsExtraShown (extra) &&
                           m_deskScene.GetExtraModelBounds (extra, boundsMin, boundsMax);
 
 
@@ -4262,7 +4265,7 @@ std::wstring ShellDeskScene::GetDriveTitle (const DeskDrive & drive)
 
     switch (drive.model)
     {
-        case DeskDriveModel::DiskII:        title = std::format (L"Disk II, drive {}", drive.drive + 1);  break;
+        case DeskDriveModel::DiskII:        title = std::format (L"Disk ][, drive {}", drive.drive + 1);  break;
         case DeskDriveModel::Disk2c:        title = drive.onPort ? std::format (L"Disk IIc, slot 6 drive {}", drive.drive + 1) : std::format (L"//c drive {}", drive.drive + 1); break;
         case DeskDriveModel::UniDisk35:     title = L"UniDisk 3.5";                                       break;
         case DeskDriveModel::Apple35Drive:  title = L"Apple 3.5 Drive";                                   break;

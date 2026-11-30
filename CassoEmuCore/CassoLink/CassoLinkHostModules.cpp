@@ -1,10 +1,13 @@
 #include "Pch.h"
 
 #include "CassoLink/CassoLinkHost.h"
+#include "CassoLink/Session/RawWritePass.h"
+#include "CassoLink/Session/RawWriteStream.h"
 #include "Seams/IByteStream.h"
 #include "CassoLink/CassoLinkCodec.h"
 #include "CassoLink/LinkProgram.h"
 #include "CassoLink/Session/CaptureStream.h"
+#include "CassoLink/Session/CaptureTurn.h"
 
 
 
@@ -95,6 +98,8 @@ HRESULT CassoLinkHost::LoadModule (std::span<const Byte> module)
     valid = reply.command == CassoLinkCodec::kLoadModule && reply.payload.size() == 2
          && reply.payload[0] == module[2] && reply.payload[1] == module[3];
     CBREx (valid, HRESULT_FROM_WIN32 (ERROR_CRC));
+
+    m_cardCapture = module[2] == LinkProgram::kCaptureModuleId && module[3] == LinkProgram::kCaptureCardVersion;
 
 Error:
     return hr;
@@ -212,6 +217,8 @@ HRESULT CassoLinkHost::EnsureModule (std::span<const Byte> module)
         CHR (hr);
     }
 
+    m_cardCapture = module[2] == LinkProgram::kCaptureModuleId && module[3] == LinkProgram::kCaptureCardVersion;
+
 Error:
     return hr;
 }
@@ -224,21 +231,32 @@ Error:
 //
 //  CassoLinkHost::CaptureQuarterTrack
 //
+//  With the build for a language card and a stored turn, the request has
+//  the bits CaptureTurn::GetRequest returns, and the stored turn is updated
+//  from the reply. After a read that fails, the stored turn is cleared, as
+//  the Apple may or may not have stored the read.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT CassoLinkHost::CaptureQuarterTrack (Byte drive, Byte position, Byte delay, Byte startPercent, Byte endPercent, Byte syncPosition, std::span<const Byte> marker,
-                                            std::vector<Byte> & outBytes, CassoLinkStatus & outStatus, CaptureTiming & outTiming)
+                                            std::vector<Byte> & outBytes, CassoLinkStatus & outStatus, CaptureTiming & outTiming, CaptureTurn * ioTurn)
 {
-    HRESULT            hr        = S_OK;
-    std::vector<Byte>  request   = { startPercent, endPercent, drive, position, delay, syncPosition, (Byte) marker.size() };
-    CassoLinkPacket    packet;
-    std::vector<Byte>  encoded;
-    LARGE_INTEGER      frequency = {};
-    LARGE_INTEGER      sent      = {};
-    LARGE_INTEGER      first     = {};
-    LARGE_INTEGER      last      = {};
-    size_t             sequence  = 0;
-    bool               decoded   = false;
+    HRESULT                hr        = S_OK;
+    bool                   useTurn   = m_cardCapture && ioTurn != nullptr;
+    Byte                   bits      = useTurn ? ioTurn->GetRequest (position) : (Byte) 0;
+    std::vector<Byte>      request   = { startPercent, endPercent, drive, position, (Byte) (delay | bits), syncPosition, (Byte) marker.size() };
+    std::span<const Byte>  stored    = useTurn ? std::span<const Byte> (ioTurn->GetStored()) : std::span<const Byte>();
+    size_t                 pages     = m_cardCapture ? CassoLinkCodec::kCaptureCardPages : CassoLinkCodec::kCapturePages;
+    CassoLinkPacket        packet;
+    std::vector<Byte>      encoded;
+    LARGE_INTEGER          frequency = {};
+    LARGE_INTEGER          sent      = {};
+    LARGE_INTEGER          first     = {};
+    LARGE_INTEGER          last      = {};
+    size_t                 sequence  = 0;
+    size_t                 place     = CaptureStream::kNoPlace;
+    size_t                 length    = 0;
+    bool                   decoded   = false;
 
 
 
@@ -297,14 +315,33 @@ HRESULT CassoLinkHost::CaptureQuarterTrack (Byte drive, Byte position, Byte dela
 
     BAIL_OUT_IF (outStatus.error != 0, S_OK);
 
-    decoded = CaptureStream::Decode (encoded, CassoLinkCodec::kCapturePages * CassoLinkCodec::kPageSize, outBytes);
+    if (m_cardCapture)
+    {
+        decoded = CaptureStream::DecodeTurn (encoded, pages * CassoLinkCodec::kPageSize, LinkProgram::kCaptureCardVersion, stored, outBytes, place);
+    }
+    else
+    {
+        decoded = CaptureStream::Decode (encoded, pages * CassoLinkCodec::kPageSize, LinkProgram::kCaptureModuleVersion, outBytes);
+    }
+
     CBREx (decoded, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    if (useTurn)
+    {
+        length = (size_t) (encoded[0] | (encoded[1] << 8));
+        ioTurn->Update (position, bits, length, place, outBytes);
+    }
 
     outTiming.diskMs    = (double) (first.QuadPart - sent.QuadPart)  * 1000.0 / (double) frequency.QuadPart;
     outTiming.lineMs    = (double) (last.QuadPart  - first.QuadPart) * 1000.0 / (double) frequency.QuadPart;
     outTiming.sentBytes = encoded.size();
 
 Error:
+    if (useTurn && (FAILED (hr) || outStatus.error != 0))
+    {
+        ioTurn->Clear();
+    }
+
     return hr;
 }
 
@@ -329,6 +366,26 @@ std::array<Byte, 2> CassoLinkHost::GetTrackPercents (Byte track)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CassoLinkHost::GetStepPercents
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::array<Byte, 2> CassoLinkHost::GetStepPercents (size_t index, size_t count)
+{
+    if (count == 0)
+    {
+        return { 100, 100 };
+    }
+
+    return { (Byte) (index * 100 / count), (Byte) ((index + 1) * 100 / count) };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CassoLinkHost::WriteNibbleTrack
 //
 //  The Apple requests the stream with an Acknowledge, and requests it again
@@ -338,12 +395,9 @@ std::array<Byte, 2> CassoLinkHost::GetTrackPercents (Byte track)
 
 HRESULT CassoLinkHost::WriteNibbleTrack (Byte drive, Byte track, std::span<const Byte> stream, CassoLinkStatus & outStatus)
 {
-    HRESULT            hr      = S_OK;
-    CassoLinkPacket    packet;
-    std::vector<Byte>  payload (stream.begin(), stream.end());
+    HRESULT              hr       = S_OK;
     std::array<Byte, 2>  percents = GetTrackPercents (track);
     std::vector<Byte>    request  = { drive, track, (Byte) (stream.size() & 0xFF), (Byte) (stream.size() >> 8), percents[0], percents[1] };
-    Word                 crc      = CassoLinkCodec::ComputeCrc (stream);
     bool                 valid    = !stream.empty() && stream.size() <= CassoLinkCodec::kMaxNibbleStream;
 
 
@@ -351,13 +405,106 @@ HRESULT CassoLinkHost::WriteNibbleTrack (Byte drive, Byte track, std::span<const
     outStatus = {};
     CBRAEx (valid, E_INVALIDARG);
 
-    payload.push_back ((Byte) (crc & 0xFF));
-    payload.push_back ((Byte) (crc >> 8));
+    hr = SendStreamRequest (CassoLinkCodec::kWriteNibbleTrack, request, stream, std::format ("track {}'s nibbles", track), outStatus);
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkHost::WriteRawTrack
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoLinkHost::WriteRawTrack (Byte drive, Byte position, const RawWriteStream & stream, std::array<Byte, 2> percents, CassoLinkStatus & outStatus)
+{
+    HRESULT              hr       = S_OK;
+    std::vector<Byte>    moduleStream;
+    size_t               count    = 0;
+    std::vector<Byte>    request;
+    bool                 valid    = position < CassoLinkCodec::kQuarterTracks && stream.BuildModuleStream (moduleStream, count);
+
+
+
+    outStatus = {};
+    CBRAEx (valid, E_INVALIDARG);
+
+    request = { drive, position, (Byte) (count & 0xFF), (Byte) (count >> 8), percents[0], percents[1] };
+
+    hr = SendStreamRequest (CassoLinkCodec::kWriteRawTrack, request, moduleStream, std::format ("track {}'s bits", position / 4.0), outStatus, kRawPieceBytes);
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkHost::WriteRawPass
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoLinkHost::WriteRawPass (Byte drive, const RawWritePass & pass, std::array<Byte, 2> percents, CassoLinkStatus & outStatus)
+{
+    HRESULT            hr      = S_OK;
+    std::vector<Byte>  request;
+    bool               valid   = pass.position >= 0 && pass.position < CassoLinkCodec::kQuarterTracks && pass.count > 0 && pass.stream.size() == 2 * RawWriteStream::kMaxBytes;
+
+
+
+    outStatus = {};
+    CBRAEx (valid, E_INVALIDARG);
+
+    request = { drive, (Byte) pass.position, (Byte) (pass.count & 0xFF), (Byte) (pass.count >> 8), percents[0], percents[1] };
+
+    hr = SendStreamRequest (CassoLinkCodec::kWriteRawTrack, request, pass.stream, std::format ("the arcs from track {}", pass.position / 4.0), outStatus, kRawPieceBytes);
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkHost::SendStreamRequest
+//
+//  The Apple requests the stream with an Acknowledge, and requests it again
+//  with a NAK when it arrived damaged. With a piece size, the stream is sent
+//  in pieces of that many bytes: the second byte of each Acknowledge or NAK
+//  is the piece the Apple requests.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoLinkHost::SendStreamRequest (Byte command, std::span<const Byte> request, std::span<const Byte> stream, const std::string & item, CassoLinkStatus & outStatus, size_t pieceBytes)
+{
+    HRESULT            hr      = S_OK;
+    CassoLinkPacket    packet;
+    std::vector<Byte>  payload;
+    size_t             piece   = pieceBytes == 0 ? stream.size() : pieceBytes;
+    size_t             start   = 0;
+    Word               crc     = 0;
+    bool               valid   = false;
+
+
 
     hr = AwaitReady();
     CHR (hr);
 
-    hr = SendPacket (CassoLinkCodec::kWriteNibbleTrack, request);
+    hr = SendPacket (command, request);
     CHR (hr);
 
     for (;;)
@@ -375,7 +522,16 @@ HRESULT CassoLinkHost::WriteNibbleTrack (Byte drive, Byte track, std::span<const
         valid = packet.command == CassoLinkCodec::kAcknowledge && packet.payload.size() == 3;
         CBREx (valid, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
-        ReportNak (packet, std::format ("track {}'s nibbles", track));
+        ReportNak (packet, item);
+
+        start = pieceBytes == 0 ? 0 : packet.payload[1] * piece;
+        valid = start + piece <= stream.size();
+        CBREx (valid, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+        crc = CassoLinkCodec::ComputeCrc (stream.subspan (start, piece));
+        payload.assign (stream.begin() + start, stream.begin() + start + piece);
+        payload.push_back ((Byte) (crc & 0xFF));
+        payload.push_back ((Byte) (crc >> 8));
 
         hr = SendPacket (CassoLinkCodec::kNibbleData, payload);
         CHR (hr);
@@ -480,7 +636,22 @@ Error:
 
 HRESULT CassoLinkHost::BuildCaptureModule (std::vector<Byte> & outModule) const
 {
-    return LinkProgram::BuildCaptureModule (outModule, m_programChip, m_faultProgram);
+    return LinkProgram::BuildCaptureModule (outModule, m_programChip, m_faultProgram, m_client.hasFreeCard);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkHost::BuildRawWriteModule
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoLinkHost::BuildRawWriteModule (std::vector<Byte> & outModule) const
+{
+    return LinkProgram::BuildRawWriteModule (outModule, m_programChip, m_faultProgram);
 }
 
 

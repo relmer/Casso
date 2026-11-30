@@ -1023,7 +1023,7 @@ void DxuiToolbar::RefreshMetrics()
 
 int DxuiToolbar::PlanForWidth (int clientWidthPx, const DxuiDpiScaler & scaler)
 {
-    m_scaler.SetDpi (scaler.GetDpi());
+    m_scaler = scaler;
     RefreshMetrics();
     PlanSeeMore (clientWidthPx);
 
@@ -1297,7 +1297,12 @@ const wchar_t * DxuiToolbar::GetTooltipAt (int x, int y, RECT & anchor) const
             continue;
         }
 
-        if (!cmd->tip.empty())
+        if (cmd->IsChecked() && !cmd->checkedTip.empty())
+        {
+            anchor = slot.rc;
+            tip    = cmd->checkedTip.c_str();
+        }
+        else if (!cmd->tip.empty())
         {
             anchor = slot.rc;
             tip    = cmd->tip.c_str();

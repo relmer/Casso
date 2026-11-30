@@ -43,7 +43,7 @@ public:
         field.value = L"2";
         field.link  = 2;
 
-        Assert::AreEqual (std::wstring (L"Byte $004\nKey block: 2\nLinks to block 2. Click to open it."),
+        Assert::AreEqual (std::wstring (L"Byte $004\nKey block: 2\nLinks to block 2. Ctrl+click to open it."),
                           BlockHeaderText::BuildByteTip (4, BlockHexSource::kMarkLink, &field, L"", noteLine));
         Assert::AreEqual (2, noteLine);
     }

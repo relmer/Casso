@@ -4,6 +4,7 @@
 #include "CassoExplorer/Browser/BrowserRowPaths.h"
 
 #include "CassoExplorer/Window/Managers/ExplorerListMenus.h"
+#include "CassoExplorer/Window/Managers/CassoLinkDriveManager.h"
 #include "CassoExplorer/Window/Managers/ExplorerOpen.h"
 #include "CassoExplorer/Window/Panes/ExplorerAddressBar.h"
 #include "CassoExplorer/Window/Panes/ExplorerToolbars.h"
@@ -173,9 +174,10 @@ void ExplorerListMenus::ShowHomeItemMenu (int x, int y, int row)
 
 
 
-    //  A picker changes no file and opens no menu of file commands.
+    //  A picker has its own menu, with the commands of a file dialog.
     if (m_context.IsPicker())
     {
+        m_pickerMenus.ShowListMenu (x, y, -1);
         return;
     }
 
@@ -410,9 +412,10 @@ void ExplorerListMenus::ShowListContextMenu (int x, int y, int group)
 
 
 
-    //  A picker changes no file and opens no menu of file commands.
+    //  A picker has its own menu, with the commands of a file dialog.
     if (m_context.IsPicker())
     {
+        m_pickerMenus.ShowListMenu (x, y, group);
         return;
     }
 
@@ -649,7 +652,10 @@ void ExplorerListMenus::ShowListContextMenu (int x, int y, int group)
 
         if (verb == CassoExplorerActions::Verb::Open)
         {
-            command->menuImage   = m_context.menus.GetOpenMenuImage (browsable, m_context.cassoTarget.GetSelectedImagePath());
+            //  A disk image with no file system opens here too, to show why it can't be listed.
+            bool  opensHere = browsable || (m_context.browser.GetSelectedRows().size() == 1 && m_context.browser.OpensInExplorer (m_context.browser.GetSelectedRows()[0]));
+
+            command->menuImage   = m_context.menus.GetOpenMenuImage (opensHere, m_context.cassoTarget.GetSelectedImagePath());
             command->accelerator = L"Enter";
         }
 
@@ -692,6 +698,7 @@ void ExplorerListMenus::ShowListContextMenu (int x, int y, int group)
         {
             if (verb == CassoExplorerActions::Verb::OpenInNewCasso)
             {
+                command->label     = m_context.cassoTarget.GetOpenLabel();
                 command->menuImage = m_context.shellIcons.GetForKind (IShellIcons::Kind::Casso);
             }
 
@@ -701,7 +708,7 @@ void ExplorerListMenus::ShowListContextMenu (int x, int y, int group)
 
             if (verb == CassoExplorerActions::Verb::OpenInNewCasso)
             {
-                m_context.menus.AddOpenOnMenu (cassoChoices, [this]() { return m_context.cassoTarget.GetSelectedImagePath(); });
+                m_context.menus.AddChooseMachine (cassoChoices,[this]() { return m_context.cassoTarget.GetSelectedImagePath(); });
             }
 
             continue;
@@ -727,6 +734,11 @@ void ExplorerListMenus::ShowListContextMenu (int x, int y, int group)
     //  The later submenu first, so the earlier one's place stays where it was.
     InsertSubmenu (items, convertAt, L"Con&vert", L"Windows.Zip.Action", nullptr,                                                   std::move (convertChoices));
     InsertSubmenu (items, cassoAt,   L"C&asso",   nullptr,               m_context.shellIcons.GetForKind (IShellIcons::Kind::Casso), std::move (cassoChoices));
+
+    if (m_context.browser.GetSelectedRows().size() == 1)
+    {
+        m_context.linkDrives.AddWriteToFloppyMenu (items, cassoAt + 1, m_context.cassoTarget.GetSelectedImagePath());
+    }
 
     //  Casso's known folders, from a folder row or from the background of the
     //  folder being shown, as the tree offers them from a node.
@@ -1229,11 +1241,42 @@ void ExplorerListMenus::AddOpenWithMenu (std::vector<DxuiPopupMenuItem> & items)
 
 bool ExplorerListMenus::IsListVerbOffered (CassoExplorerActions::Verb verb) const
 {
-    std::vector<CassoExplorerActions::Verb>  verbs = m_context.actions.GetListVerbs();
+    const std::vector<CassoExplorerActions::Verb>  & verbs = GetOfferedVerbs();
 
 
 
     return std::find (verbs.begin(), verbs.end(), verb) != verbs.end();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerListMenus::GetOfferedVerbs
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const std::vector<CassoExplorerActions::Verb> & ExplorerListMenus::GetOfferedVerbs() const
+{
+    const Location          & location = m_context.browser.GetLocation();
+    const std::vector<int>  & rows     = m_context.browser.GetSelectedRows();
+
+
+
+    if (m_offered.valid && m_offered.location == location && m_offered.rows == rows)
+    {
+        return m_offered.verbs;
+    }
+
+    m_offered.verbs    = m_context.IsPicker() ? ExplorerPickerMenus::GetPickerVerbs (m_context.actions.GetListVerbs()) : m_context.actions.GetListVerbs();
+    m_offered.location = location;
+    m_offered.rows     = rows;
+    m_offered.valid    = true;
+    m_offered.builds++;
+
+    return m_offered.verbs;
 }
 
 
@@ -1991,6 +2034,11 @@ std::vector<DxuiPopupMenuItem> ExplorerListMenus::GetSearchOptionChoices()
     items.push_back (DxuiPopupMenuItem::ForCommand (option (L"File contents", L"windows.searchoptioncontents", false, [this]() { return m_context.prefs.searchContents; },
         [this, bar]() { m_context.prefs.searchContents = !m_context.prefs.searchContents; bar->ApplySearchPrefs(); })));
     items.push_back (DxuiPopupMenuItem::ForSeparator());
+
+    std::shared_ptr<DxuiCommand>  clearHistory = option (L"Clear search history", nullptr, false, nullptr, [this]() { m_context.prefs.searchHistory.clear(); });
+
+    clearHistory->isEnabled = [this]() { return !m_context.prefs.searchHistory.empty(); };
+    items.push_back (DxuiPopupMenuItem::ForCommand (std::move (clearHistory)));
     items.push_back (DxuiPopupMenuItem::ForCommand (option (L"Change indexed locations", L"windows.changeindexedlocations", false, nullptr, []()
     {
         ShellExecuteW (nullptr, L"open", L"control.exe", L"srchadmin.dll", nullptr, SW_SHOWNORMAL);

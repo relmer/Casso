@@ -103,7 +103,7 @@ struct LinkShimOptions
 class LinkProgram
 {
 public:
-    static constexpr Word    kProgramVersion    = 110;
+    static constexpr Word    kProgramVersion    = 118;
     static constexpr Byte    kShimVersion       = 12;
     static constexpr Word    kShimAddress       = 0x3A00;
 
@@ -158,6 +158,18 @@ public:
     static constexpr Byte    kBlockModuleId      = 2;
     static constexpr Byte    kBlockModuleVersion = 2;
 
+    //  The capture module's id and version in its header (Capture.s), which
+    //  selects how the PC decodes its marks. The build for a language card
+    //  has the same id and kCaptureCardVersion; its reads are
+    //  CassoLinkCodec::kCaptureCardPages long.
+    static constexpr Byte    kCaptureModuleId      = 1;
+    static constexpr Byte    kCaptureModuleVersion = 15;
+    static constexpr Byte    kCaptureCardVersion   = 17;
+
+    //  Ready's drive map bit for a language card that is present and free
+    //  (Program.s, lccheck). A program before version 118 never sets it.
+    static constexpr Byte    kReadyFreeCard     = 0x04;
+
     //  The universal boot disk's payload: the first stage, which finds the
     //  machine's interfaces and waits for the PC on all of them, then each
     //  shim as built for its own address, which the stage copies there.
@@ -209,10 +221,12 @@ public:
     static HRESULT      GetBlockModuleSymbols (LinkChip chip, std::unordered_map<std::string, Word> & outSymbols);
 
     //  The capture, block and 13-sector modules, for the program built for
-    //  `chip`.
-    static HRESULT      BuildCaptureModule        (std::vector<Byte> & outModule, LinkChip chip = LinkChip::Acia, bool faults = false);
+    //  `chip`. With `card`, the capture module's build for a machine with a
+    //  free language card.
+    static HRESULT      BuildCaptureModule        (std::vector<Byte> & outModule, LinkChip chip = LinkChip::Acia, bool faults = false, bool card = false);
     static HRESULT      BuildBlockModule          (std::vector<Byte> & outModule, LinkChip chip = LinkChip::Acia, bool faults = false);
     static HRESULT      BuildThirteenSectorModule (std::vector<Byte> & outModule, LinkChip chip = LinkChip::Acia, bool faults = false);
+    static HRESULT      BuildRawWriteModule       (std::vector<Byte> & outModule, LinkChip chip = LinkChip::Acia, bool faults = false);
 
     //  The CassoLink ProDOS disk's CASSOLINK file, loaded and run at
     //  kInstallerAddress: the installer, then the driver as assembled at
@@ -282,8 +296,10 @@ public:
     static std::string  GetUniversalSource            ();
     static std::string  GetSlotFinderSource           ();
     static std::string  GetCaptureModuleSource        ();
+    static std::string  GetCaptureCardModuleSource    ();
     static std::string  GetBlockModuleSource          ();
     static std::string  GetThirteenSectorModuleSource ();
+    static std::string  GetRawWriteModuleSource       ();
     static std::string  GetVirtualDriveSource         ();
     static std::string  GetSosInterpSource            ();
 

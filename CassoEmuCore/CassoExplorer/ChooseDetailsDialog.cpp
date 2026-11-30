@@ -190,7 +190,6 @@ void ChooseDetailsDialog::OnCreate()
     m_prompt.SetTextAlign (DxuiTextHAlign::Left, DxuiTextVAlign::Center);
     m_prompt.SetText      (L"Select the details you want to display for the items in this folder.");
 
-    m_list.SetDpi                (GetDpi());
     m_list.SetTheme              (m_theme);
     m_list.SetOwnerWindow        (GetHwnd());
     m_list.SetShowHeader         (false);

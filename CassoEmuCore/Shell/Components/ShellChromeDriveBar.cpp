@@ -9,6 +9,7 @@
 #include "Shell/Components/ShellRenderer.h"
 #include "Shell/Components/ShellSettings.h"
 #include "Shell/Components/ShellTapeDeck.h"
+#include "Shell/Components/ShellWindow.h"
 #include "Shell/Layout/DriveLabel.h"
 #include "Ui/Chrome/DriveWidget.h"
 
@@ -38,10 +39,8 @@ void ShellChrome::LayoutDriveBar (int bottomInsetPx, int clientW, int clientH, U
 {
     std::array<DriveWidget, 2>           & widgets     = m_shell.m_disks->GetDriveChrome();
     DriveBarFan                          & fan         = m_driveBarFan.GetFan();
-    UINT                                   barDpi      = 0;
-    UINT                                   baseDpi     = 0;
+    DxuiDpiScaler                          unzoomed    = m_shell.m_scaler.Zoomed (s_kDriveBarBaseScale);
     DxuiDpiScaler                          scaler;
-    DxuiDpiScaler                          unzoomed;
     RECT                                   probe       = {};
     SIZE                                   slot        = {};
     int                                    gap         = 0;
@@ -59,8 +58,15 @@ void ShellChrome::LayoutDriveBar (int bottomInsetPx, int clientW, int clientH, U
     int                                    rowW        = 0;
     RECT                                   tapeProbe   = {};
     std::vector<std::vector<DeskDrive>>    classes     = DriveBarFan::Group (m_shell.m_scene->GetDrivePlan());
+    DriveWidget                            sizer;
+    TapeDeckWidget                         tapeSizer;
 
 
+
+    // The sizes are measured on scratch widgets. The render thread paints the
+    // live ones, and laying them out here at the measuring DPI drew them at
+    // that size for a frame.
+    sizer.SetBarCaption (L" ", std::wstring(), s_kDriveBarCaptionDip);
 
     m_driveBarDpi       = dpi;
     m_driveBarInsetPx   = bottomInsetPx;
@@ -73,25 +79,25 @@ void ShellChrome::LayoutDriveBar (int bottomInsetPx, int clientW, int clientH, U
     m_driveBarFan.SetCaptionWidthDip (s_kDriveBarCaptionDip);
 
     // A box's width at 100%, which caps the zoom so every box fits.
-    baseDpi = (UINT) lroundf ((float) dpi * s_kDriveBarBaseScale);
-    unzoomed.SetDpi (baseDpi);
-    widgets[0].Layout (RECT {}, unzoomed);
-    probe                = widgets[0].GetOuterRect();
-    m_driveBarBoxWidthPx = (probe.right - probe.left) + MulDiv (2 * s_kDriveBarPadDp + s_kDriveBarArrowDp, (int) baseDpi, s_kBaseDpi);
+    sizer.Layout (RECT {}, unzoomed);
+    probe                = sizer.GetOuterRect();
+    m_driveBarBoxWidthPx = (probe.right - probe.left) + unzoomed.ToPx (2 * s_kDriveBarPadDp + s_kDriveBarArrowDp);
 
-    barDpi              = (UINT) lroundf ((float) baseDpi * GetDriveBarZoom());
-    m_driveBarZoomedDpi = barDpi;
-    bottomGap           = MulDiv (s_kLabelBottomGapDp,  (int) barDpi, s_kBaseDpi);
-    gapY                = MulDiv (4,                    (int) barDpi, s_kBaseDpi);
-    pad                 = MulDiv (s_kDriveBarPadDp,     (int) barDpi, s_kBaseDpi);
-    arrow               = MulDiv (s_kDriveBarArrowDp,   (int) barDpi, s_kBaseDpi);
-    scaler.SetDpi (barDpi);
+    // The bar and the widgets on it are laid out in the panel at the bar's
+    // zoom.
+    m_driveBarPanelZoom = s_kDriveBarBaseScale * GetDriveBarZoom();
+    m_driveWidgetPanel.SetZoom (m_driveBarPanelZoom);
+    scaler              = m_shell.m_scaler.Zoomed (m_driveBarPanelZoom);
+    bottomGap           = scaler.ToPx (s_kLabelBottomGapDp);
+    gapY                = scaler.ToPx (4);
+    pad                 = scaler.ToPx (s_kDriveBarPadDp);
+    arrow               = scaler.ToPx (s_kDriveBarArrowDp);
 
-    widgets[0].Layout (RECT {}, scaler);
-    probe   = widgets[0].GetOuterRect();
+    sizer.Layout (RECT {}, scaler);
+    probe   = sizer.GetOuterRect();
     slot    = { probe.right - probe.left, probe.bottom - probe.top };
     gap     = DriveBarFan::GetFittingGap (fan.GetClassCount(), slot.cx, 2 * pad + arrow,
-                                          MulDiv (s_kCompactDriveWidgetGapDp, (int) barDpi, s_kBaseDpi), clientW,
+                                          scaler.ToPx (s_kCompactDriveWidgetGapDp), clientW,
                                           MulDiv (s_kDriveBarEdgeDp,      (int) dpi, s_kBaseDpi),
                                           MulDiv (s_kDriveBarMinBoxGapDp, (int) dpi, s_kBaseDpi));
     rowW    = DriveBarFan::GetRowWidth (fan.GetClassCount(), slot.cx, gap);
@@ -101,10 +107,11 @@ void ShellChrome::LayoutDriveBar (int bottomInsetPx, int clientW, int clientH, U
     if (tapeDocked)
     {
         m_shell.m_tapeDeck->GetWidget().SetDocked (true);
-        m_shell.m_tapeDeck->GetWidget().Layout (RECT {}, scaler);
-        tapeProbe = m_shell.m_tapeDeck->GetWidget().GetOuterRect();
+        tapeSizer.SetDocked (true);
+        tapeSizer.Layout (RECT {}, scaler);
+        tapeProbe = tapeSizer.GetOuterRect();
         tapeW     = tapeProbe.right - tapeProbe.left;
-        rowW     += ((fan.GetClassCount() > 0) ? gap : 0) + tapeW + 2 * pad;
+        rowW     +=((fan.GetClassCount() > 0) ? gap : 0) + tapeW + 2 * pad;
     }
 
     originX = std::max (0, (clientW - rowW) / 2);
@@ -113,6 +120,8 @@ void ShellChrome::LayoutDriveBar (int bottomInsetPx, int clientW, int clientH, U
 
     fan.SetExpandAll (sliding);
     fan.Layout       (originX, rowTop, slot, gap, gapY, pad, arrow);
+
+    m_driveBarSlideHeightPx = 0;
 
     if (sliding)
     {
@@ -124,16 +133,22 @@ void ShellChrome::LayoutDriveBar (int bottomInsetPx, int clientW, int clientH, U
         // window, which is drawn over anything under it, and the window's
         // bottom edge in fullscreen. The slide covers the docked recorder
         // too, which is as tall as a drive's box when no drives are docked.
-        rowTop = stripBottom - (int) slot.cy - bottomGap
-               + (int) lroundf ((1.0f - m_driveBarSlideProgress) * (float) (std::max (fan.GetExpandedHeight(), (int) slot.cy) + pad + bottomGap));
+        // The boxes' padding under the row is above the switch strip too.
+        rowTop = stripBottom - (int) slot.cy - pad - bottomGap
+               + (int) lroundf ((1.0f - m_driveBarSlideProgress) * (float) (std::max (fan.GetExpandedHeight(), (int) slot.cy) + 2 * pad + bottomGap));
         fan.Layout (originX, rowTop, slot, gap, gapY, pad, arrow);
+
+        if (fan.GetClassCount() > 0 || tapeDocked)
+        {
+            m_driveBarSlideHeightPx = std::max (fan.GetExpandedHeight(), (int) slot.cy) + 2 * pad + bottomGap;
+        }
     }
 
     if (tapeDocked)
     {
         // At the top of the row, as each drive's widget is in its box, so
         // its name row and rail line up with theirs.
-        m_shell.m_tapeDeck->SetAnchor ({ tapeX, rowTop, tapeX, rowTop }, barDpi);
+        m_shell.m_tapeDeck->SetAnchor ({ tapeX, rowTop, tapeX, rowTop }, scaler);
         m_driveBarFan.SetRecorderPanel ({ tapeX - pad, rowTop - pad, tapeX + tapeW + pad, rowTop + (int) slot.cy + pad });
     }
     else
@@ -141,8 +156,7 @@ void ShellChrome::LayoutDriveBar (int bottomInsetPx, int clientW, int clientH, U
         m_driveBarFan.SetRecorderPanel (RECT {});
     }
 
-    m_driveBarFan.SetDpi     (barDpi);
-    m_driveBarFan.SetBounds  (RECT { 0, 0, clientW, sliding ? stripBottom : clientH });
+    m_driveBarFan.Layout     (RECT { 0, 0, clientW, sliding ? stripBottom : clientH }, scaler);
     m_driveBarFan.SetVisible ((fan.GetClassCount() > 0 || tapeDocked) && (!sliding || m_driveBarSlideProgress > 0.0f));
 
     PlaceDriveBarWidgets();
@@ -164,18 +178,20 @@ void ShellChrome::LayoutDriveBar (int bottomInsetPx, int clientW, int clientH, U
 
 int ShellChrome::GetDockRecorderDp() const
 {
-    DxuiDpiScaler  scaler;
-    RECT           probe = {};
-    int            dp    = 0;
+    DxuiDpiScaler   scaler;
+    TapeDeckWidget  sizer;
+    RECT            probe = {};
+    int             dp    = 0;
 
 
 
+    // Measured on a scratch widget at 96 DPI, so the live one's layout
+    // doesn't change.
     if (m_shell.DeskSceneActive() && m_shell.m_tapeDeck->IsRecorderDocked())
     {
-        scaler.SetDpi (s_kBaseDpi);
-        m_shell.m_tapeDeck->GetWidget().SetDocked (true);
-        m_shell.m_tapeDeck->GetWidget().Layout (RECT {}, scaler);
-        probe = m_shell.m_tapeDeck->GetWidget().GetOuterRect();
+        sizer.SetDocked (true);
+        sizer.Layout (RECT {}, scaler);
+        probe = sizer.GetOuterRect();
         dp    = (probe.bottom - probe.top) + s_kLabelBottomGapDp;
     }
 
@@ -253,7 +269,9 @@ bool ShellChrome::ZoomDriveBar (POINT pt, float notches)
 {
     GlobalUserPrefs  & prefs    = m_shell.m_settings->GetPrefs();
     float              zoom     = DriveBarFan::GetZoomAfterWheel (GetDriveBarZoom(), notches);
-    float              fit      = GetDriveBarFitZoom();
+    bool               onStrip  = m_shell.AreDrivesOnStrip();
+    RECT               strip    = m_shell.m_scene->GetStripRectPx();
+    float              fit      = onStrip ? GetStripFitZoom() : GetDriveBarFitZoom();
     RECT               rcClient = {};
     int64_t            nowMs    = (int64_t) std::chrono::duration_cast<std::chrono::milliseconds> (std::chrono::steady_clock::now().time_since_epoch()).count();
     int                middleY  = 0;
@@ -261,7 +279,8 @@ bool ShellChrome::ZoomDriveBar (POINT pt, float notches)
 
 
 
-    if (!IsPointOnDriveBar (pt))
+    // On the bar, or on the auto-hide strip when the drives are on it.
+    if (!(onStrip ? PtInRect (&strip, pt) != FALSE : IsPointOnDriveBar (pt)))
     {
         return false;
     }
@@ -299,7 +318,7 @@ bool ShellChrome::ZoomDriveBar (POINT pt, float notches)
         m_driveBarZoomReadout.SetText        (std::format (L"Widgets: {:.0f}%", GetDriveBarZoom() * 100.0f));
         m_driveBarZoomReadout.SetFontSizeDip (s_kDriveBarZoomReadoutFontDp);
         m_driveBarZoomReadout.SetAlign       (DxuiTextHAlign::Center, DxuiTextVAlign::Center);
-        m_driveBarZoomReadout.SetDpi         (m_shell.m_scaler.GetDpi());
+        m_driveBarZoomReadout.Layout (m_driveBarZoomReadout.GetBounds(), m_shell.m_scaler);
         m_driveBarZoomReadout.SetOpacity     (1.0f);
         m_driveBarZoomReadout.Layout         (RECT { 0, middleY - halfH, rcClient.right, middleY + halfH }, m_shell.m_scaler);
         m_driveBarZoomReadout.SetVisible     (true);
@@ -359,7 +378,54 @@ bool ShellChrome::TickDriveBarZoomReadout (int64_t nowMs)
 
 float ShellChrome::GetDriveBarZoom() const
 {
-    return std::min (DriveBarFan::GetZoomAfterWheel (m_shell.m_settings->GetPrefs().driveBarZoom, 0.0f), GetDriveBarFitZoom());
+    float  fit = m_shell.AreDrivesOnStrip() ? GetStripFitZoom() : GetDriveBarFitZoom();
+
+
+
+    return std::min (DriveBarFan::GetZoomAfterWheel (m_shell.m_settings->GetPrefs().driveBarZoom, 0.0f), fit);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellChrome::GetStripZoom
+//
+////////////////////////////////////////////////////////////////////////////////
+
+float ShellChrome::GetStripZoom() const
+{
+    return m_shell.AreDrivesOnStrip() ? GetDriveBarZoom() : 1.0f;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellChrome::GetStripFitZoom
+//
+//  The widest zoom at which the strip's row fits across the window, or
+//  kMaxZoom before the first layout.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+float ShellChrome::GetStripFitZoom() const
+{
+    int    rowW = m_shell.m_window->GetDriveRowWidthPx();
+    float  fit  = DriveBarFan::kMaxZoom;
+
+
+
+    if (rowW > 0 && m_lastClientWidthPx > 0)
+    {
+        fit = (float) m_lastClientWidthPx / (float) rowW;
+    }
+
+    return fit;
 }
 
 
@@ -464,11 +530,9 @@ void ShellChrome::PlaceDriveBarWidgets()
 {
     std::array<DriveWidget, 2>  & widgets = m_shell.m_disks->GetDriveChrome();
     const DriveBarFan           & fan     = m_driveBarFan.GetFan();
-    DxuiDpiScaler                 scaler;
+    DxuiDpiScaler                 scaler  = m_shell.m_scaler.Zoomed (m_driveBarPanelZoom);
 
 
-
-    scaler.SetDpi (m_driveBarZoomedDpi);
 
     for (int w = 0; w < (int) widgets.size(); w++)
     {

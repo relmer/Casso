@@ -1317,6 +1317,14 @@ CiderPress II's file viewer, from its GUI manual, was compared feature by featur
   port, or the //c Plus's internal drive. The //c's disk port takes no hard
   disk, so a hard disk image is reported there (spec Clarifications).
 
+- **Update (2026-11-25)**: what boots depends on the model's ROM,
+  `StockMachine::romBoot`. The ][ monitor boots nothing, so a floppy
+  starts slot 6. The Autostart and unenhanced //e ROMs pass over a card
+  without the Disk II's signature, so a block image starts its card's
+  slot. The enhanced //e and the //c ROMs boot the card themselves. The
+  //c Plus has no 5.25-inch drive, so a floppy gets a Disk IIc on its
+  disk port. LaunchBootTests boots each case.
+
 ## R66. A block image on a 6502 machine (Story 44, FR-318)
 
 - **Decision**: on a copy with less than 64K, a `language-card` is added to
@@ -1374,3 +1382,238 @@ CiderPress II's file viewer, from its GUI manual, was compared feature by featur
   Explorer would load the DLL from the build folder and lock it during a
   rebuild. Both read the models from `kStockMachines` and the arguments
   from `LaunchCommand::MakeCassoArguments`.
+
+## R70. Which drives a Full Send takes, and their order (FR-319, FR-320)
+
+- **Decision**: a SmartPort unit whose type byte is a 3.5-inch disk drive,
+  with a disk of 800 or 1,600 blocks, is a Full Send drive. The round is
+  Disk II drives 1 and 2, then those units in List block devices' order.
+- **Rationale**: every block device is a "drive" to the session, and a
+  hard disk card's two 32 MB volumes would each take an hour. The type
+  byte and the size together exclude a hard disk, a //c's RAM disk and a
+  ProDOS block device with no SmartPort, all of which Create image reads.
+- **Alternatives**: every removable unit by STATUS's bits, which a CFFA
+  or a SCSI card also reports for a cartridge; a list picked on the
+  Apple's entry screen, more keys for a choice the type byte makes.
+
+## R71. A new disk in a 3.5-inch drive (FR-321)
+
+- **Decision**: the fingerprint is a hash of blocks 0 and 2 to 5, read
+  twice, as a Disk II's is of track 0 and the catalog track. `$2F` is a
+  drive with no disk.
+- **Rationale**: blocks 2 to 5 are a ProDOS or Apple Pascal volume
+  directory, and block 2 is an HFS disk's master directory block, which
+  has its name, dates and write count. The disk-switched bit of STATUS is
+  cleared by the first call after an insert on some firmware and by a
+  read on other firmware, and none of it can be checked on the owner's
+  hardware.
+- **Alternatives**: the disk-switched bit alone; a hash of the whole
+  disk before each send, 72 s on the line for a disk already sent.
+
+## R72. Eject (FR-322)
+
+- **Decision**: a SmartPort CONTROL call, code 4, to the unit once its
+  image is saved or its disk is found to be a duplicate or blank. An error
+  from the call is ignored. The drive's record has the fingerprint last
+  ejected; a disk with that fingerprint is left in the drive and listed in
+  the pause, and its drive's number sends it.
+- **Rationale**: an ejected disk is a disk that is done, with no look at the
+  screen, and an ejected drive reads `$2F` until the next insert, so the
+  pause's poll (R73) finds only new disks. Without the record, a duplicate
+  inserted to be sent again would be ejected each time.
+- **Alternatives**: no eject, where a disk already sent stays in the drive
+  and the poll finds it the same as one inserted to be sent; eject of new
+  disks only, with the duplicates in the drives until someone checks
+  each.
+
+## R73. The end of a pause on an insert (FR-323)
+
+- **Decision**: a command of the block module, Wait for a disk or a key.
+  It reads the keyboard as Wait for key does and, every half second, makes
+  a STATUS call to each unit in the request. Its reply is the key or the
+  first unit whose status has a disk in the drive.
+- **Rationale**: SmartPort has no notice of an insert. Its status byte has
+  an interrupt bit, which no 3.5-inch drive is known to raise for one, and
+  GS/OS polls too. The loop is on the Apple, so the line is quiet during a
+  pause and a dropped line is found as it is today. A STATUS call to an
+  empty 3.5-inch drive doesn't turn its motor. Half a second is well under
+  the time a user takes to pick up the next disk, and each call is a few
+  milliseconds.
+- **Alternatives**: a poll from the PC, a request on the line twice a
+  second for an hour; a read of block 0 in place of STATUS, which is the
+  fallback for a drive MAME finds reporting a disk late.
+
+## R74. A run of blocks read before it is sent (FR-327, SC-082)
+
+- **Decision**: the block module reads a run of up to 20 blocks into
+  `$6800` to `$8FFF`, then sends the run. For a 3.5-inch disk the PC requests
+  runs that end on a track when the track is 20 blocks or fewer, and
+  on one side of it otherwise. A verified read reads each block of the run
+  again into `VFYBUF` and compares it with the buffer.
+- **Facts**: an 800K disk has 80 tracks of two sides. A side has 12
+  sectors on tracks 0 to 15, then 11, 10, 9 and 8 on each next 16 tracks,
+  at 394 to 590 rpm, so a sector passes in about 12 ms. Blocks are
+  numbered by track, then side. The sectors are 2:1, so a side read in
+  order takes about two turns, 0.2 to 0.3 s. A block is 44 ms on the line
+  at 115,200 baud, so after a block is sent the next has passed the head
+  and is waited for through most of a turn, 0.1 to 0.15 s.
+- **Rationale**: by these figures a disk's drive time falls from about
+  1,600 turns to about 320, and the whole disk from 3 to 4 minutes to
+  about 2, of which 72 s are the line. Both sides of a track can't be read
+  in one turn: one head is read at a time, and the firmware decodes a
+  sector while the next passes. A whole track in one run saves the wait
+  for the second side's first sector, about half a turn, 5 to 6 s a disk.
+  20 blocks is a whole track from track 32 on and fits a 48K Apple, so
+  auxiliary memory is not used. A hard disk has no such wait, and its runs
+  are 20 blocks for the batching alone.
+- **Alternatives**: a block sent while the next is read, which the
+  firmware's call rules out, since it returns only with the block; a
+  24-block buffer in auxiliary memory or the language card for tracks 0 to
+  31, a second path for 2 s a disk.
+
+## R75. A IIgs at its fast speed in the block module (FR-327)
+
+- **Decision**: the block module sets bit 7 of `$C036` around a firmware
+  call and around the CRC of a block, and clears it before a byte is sent
+  or a wait is counted. The port runs at 230,400 baud, which the program
+  already sets on a IIgs.
+- **Rationale**: the program's waits and its send loop are counted in
+  cycles at 1 MHz, and the firmware and the CRC aren't. At 230,400 baud a
+  block is 22 ms on the line, and the 27 ms of its CRC at 1 MHz would be
+  the limit; at the fast speed the CRC is about 10 ms. Estimate: an 800K
+  disk's line time falls from 72 s to about 36 s. Measured in MAME
+  (T1474).
+- **Alternatives**: the whole program at the fast speed, a second set of
+  every counted wait; a //c Plus is not changed, since its accelerator
+  is on throughout.
+
+## R76. An 800K image: its format and its checks (FR-324, FR-325)
+
+- **Decision**: `.2mg` by default, `.po` on the Full Send page. The
+  header's write-protect flag is set when the unit's STATUS has the disk
+  write-protected. The boot check runs on the stock //c Plus. A ProDOS
+  volume whose `PRODOS` file is a GS/OS or ProDOS 16 loader, or that has a
+  `SYSTEM/START.GS.OS`, has the result that it requires a IIgs, with no
+  boot. The copy-protection checks don't run. The assessment is Likely
+  damaged for a disk with unreadable blocks and Unclear otherwise.
+- **Rationale**: IIgs software and hard disk images are mostly `.2mg`,
+  and every emulator that takes an 800K image takes it. Its header has
+  the block order and size, where an 800K `.po` differs from a 140K one by
+  its length alone, and `.po`, ProDOS order, is an odd name for an HFS disk.
+  Casso has no IIgs, so a GS/OS disk booted on a //c Plus would be listed
+  as a disk that failed to boot, which is false. The protection checks
+  read a 5.25-inch track's layout, which a block read doesn't have.
+- **Alternatives**: `.po` as FR-107 has for ProDOS disks, which has no place for the
+  write-protect tab; a boot of every disk on the //c Plus, with GS/OS
+  disks reported as not booting.
+- **MAME**: CassoLink is run in MAME on a IIgs with an Apple 3.5 Drive and
+  on each other machine with a 3.5-inch drive that MAME runs, through its
+  null modem on a socket. MAME's drives are not Casso's code, so an
+  assumption shared by the block module and Casso's drives fails there.
+  How much of a UniDisk 3.5 MAME runs is the first thing T1474 finds out.
+
+## R77. What a stored turn saves, measured on real reads (T1458)
+
+- **Method**: the encoding of R78 and R79 was run in a script on the
+  `.reads` files of three captures of Karateka side A from the owner's
+  //c, 2026-11-27 and 2026-11-28, each about 630 reads of 137 positions.
+  A read's marks were counted as 1,760 bytes at 8 cycles and 150 at 10.
+- **Result**, in 256-byte packets a read, for the drive 1 capture of the
+  drive 1 write; the other two are within 2 packets of it:
+
+  | Encoding | Mean | Median |
+  |---|---|---|
+  | Version 14 | 33.8 | 26.6 |
+  | Version 14 with the move token | 30.4 | 26.4 |
+  | Stored turn | 20.8 | 9.5 |
+  | Stored turn with the move token | 15.8 | 2.3 |
+
+  By kind of read, with one position's stored turn compared with the
+  next position's reads too: a whole track's later reads with a revolution and a place, 385
+  reads, a mean of 3.1 packets; a position's first read, about 32; a
+  read with no revolution, 37 to 55; a quarter track's reads, 17 to 55.
+- **A read's time today**, from the link log of the same capture, 651
+  reads in 29.8 minutes: 0.665 s from the request to the first packet,
+  7.2 minutes in all; 1.93 s from the first packet to the last, 20.9
+  minutes, for a mean of 35 packets; 0.15 s from the Status to the next
+  request, 1.7 minutes. Packets are 44 ms apart, so 35 of them are
+  1.54 s, and the other 0.39 s is the encoder with no packet sent: the
+  compare of the second turn with the first, about 24 cycles a byte, and
+  the marks' runs of a read at 10 cycles, 0.22 s.
+- **Conclusion**: a whole track's later reads take about 1.5 s: 0.65 s
+  before the first packet, 0.1 s for the search of the stored turn, 0.4 s
+  for the compare of both turns, 0.2 s for the marks and 0.13 s on the
+  line. The capture's time is about 21 minutes, not the 10 of the
+  phase's goal. A position's first read can't be shortened by a turn of
+  that position, and the noise between tracks has no turn to compare
+  with. A compare loop of 17 cycles a byte is about 1.5 minutes less.
+  The capture has 12.8 reads for each whole track, and the reads'
+  count (T1461) is the largest part of what is left.
+- **What would take it further**, none of it in T1458: quarter tracks
+  captured right after their whole track, so the stored turn is the
+  neighbor's, about a minute; fewer bytes sent for a read with no
+  revolution, up to 3 minutes, which is a question of what the PC does
+  with such reads; the move token in version 14 for a machine with no
+  card, a tenth of its packets.
+
+## R78. The stored turn and its place in a read (T1458)
+
+- **Decision**: the first 47 pages of a read, 1.86 turns, in the language
+  card's `$D000` to `$FEFF`. The module searches it from 256 on for the
+  read's 32 bytes at 256, and takes the first place where the read's 32
+  bytes at 1,280 match as well. The read's byte i then has the stored
+  turn's byte at the place plus i for its predecessor.
+- **Rationale**: two reads start at different places in the turn. With
+  1.86 turns stored and the search over one turn from 256, the first
+  turn of the read is in the stored bytes for every place but the last
+  512, where the last pages of the first turn are sent as values, as today.
+  One turn stored would end partway through the read's first turn and
+  continue at its start, a second pointer in the encoder's loop. Two samples
+  are findrev's guard against a run of one value, as in a blank
+  sector. A wrong place makes the encoding longer, not wrong. The search
+  is at most 6,500 places at about 12 cycles each, under 0.1 s.
+- **Alternatives**: the stored turn sent by the PC, 47 packets; a turn of
+  each neighbor too, in the card's other bank, which has 4K.
+
+## R79. The move token (T1458)
+
+- **Fact**: of 448 reads compared with the read before them, 240 have a
+  byte more or less than it somewhere in the turn, mostly in a gap, and
+  mostly twice, one each way. Version 14's copies have one fixed
+  distance, so every value after such a byte is sent as it is. The same
+  happens between a read's two turns.
+- **Decision**: the token `0 0 d` moves the predecessor by d. `0 0` is
+  unused in version 14, where a copy's count is 1 to 127. At each of the 32 values after a copy ends, a move of 1, -1, 2 and -2
+  is compared, and the first with 12 matching values is taken.
+- **Rationale**: the table in R77: the stored turn's median falls from 9.5
+  packets to 2.3 with the token. The limit of 32 values bounds the compares
+  in a read that matches nothing, about 100 cycles a byte otherwise.
+- **Alternatives**: a second search of the stored turn after a miss,
+  0.1 s each; moves beyond 2, which the saved reads don't have.
+
+## R80. The language card: switches, vectors and what is in it (T1458, T1459)
+
+- **Decision**: as plan.md Phase 37 has it. The ROM is switched out only
+  in the search and the encoding, and switched in around each packet sent.
+  The card's `$FFFA` to `$FFFF` have the addresses of stubs in the module
+  that switch the ROM in and jump through the ROM's vector. A card with
+  ProDOS in it is treated as absent.
+- **Facts**: `$C081` read twice selects the ROM for reads and the card's
+  bank 2 for writes; `$C080` selects the card for reads, write-protected;
+  `$C082` the ROM. A //e's and a //c's reset selects the ROM. The Apple
+  Language Card in a ][ or ][ Plus is not changed by a reset, so the 6502
+  reads its reset vector from the card's RAM when the card is selected.
+  The program runs with interrupts off from its entry. Its `sendpage`
+  calls a serial card's firmware on some builds, which may call the ROM.
+  DOS 3.3's `INT` and `FP` check `$E000` for `$20` or `$4C` before they
+  switch to a language in the card.
+- **Rationale**: with the ROM in everywhere outside the module's two
+  loops, the program's exits, its key check and the firmware it calls run
+  as they do today, and the stubs are the one path a reset takes. A
+  stale stub address is in the card after another module is loaded, and
+  the card is never selected for reads then.
+- **Alternatives**: the stored turn in auxiliary memory, which a ][ Plus
+  and a 64K //e don't have; ProDOS's code saved and put back, with no
+  room for it; a restart of the Apple at exit when the card was written,
+  the faster capture for a machine under ProDOS, with no return to
+  BASIC.

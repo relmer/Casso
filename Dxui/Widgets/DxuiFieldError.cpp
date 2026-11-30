@@ -96,7 +96,7 @@ uint32_t DxuiFieldError::GetMarkGlyphColor (uint32_t fillArgb)
 void DxuiFieldError::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
 {
     SetBounds (boundsDip);
-    m_scaler.SetDpi (scaler.GetDpi());
+    m_scaler = scaler;
 }
 
 

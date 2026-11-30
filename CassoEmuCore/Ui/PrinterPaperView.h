@@ -44,5 +44,5 @@ private:
     int                    m_srcW   = 0;
     int                    m_srcH   = 0;
     RECT                   m_bounds = {};
-    UINT                   m_dpi    = 96;
+    DxuiDpiScaler          m_scaler;
 };

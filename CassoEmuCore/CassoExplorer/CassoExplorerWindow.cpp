@@ -13,6 +13,7 @@
 #include "CassoExplorer/Picker/ExplorerPickerHost.h"
 #include "CassoExplorer/Picker/PickerRequest.h"
 #include "Seams/CassoHostDialogs.h"
+#include "Seams/IFolderThumbnails.h"
 #include "CassoExplorer/Window/Panes/ExplorerPickerBar.h"
 #include "CassoExplorer/Model/IFolderWatcher.h"
 #include "CassoExplorer/Model/FolderWatch.h"
@@ -128,6 +129,11 @@ CassoExplorerWindow::~CassoExplorerWindow()
         m_context.links->SetViewing (&m_parts->context, std::string());
     }
 
+
+    if (m_context.folderThumbnails != nullptr)
+    {
+        m_context.folderThumbnails->RemoveWindow (GetHwnd());
+    }
 
     m_parts->services.shellVerbs->UnwatchRecycleBin();
     m_parts->dragDrop.GetDropTarget().Shutdown();
@@ -440,7 +446,7 @@ void CassoExplorerWindow::Layout (const RECT & boundsDip, const DxuiDpiScaler & 
     SetBounds (boundsDip);
 
     m_parts->layout.SetClient (boundsDip);
-    m_scaler.SetDpi (scaler.GetDpi());
+    m_scaler = scaler;
 
     m_parts->layout.RecomputeLayout();
 }
@@ -944,6 +950,9 @@ DxuiMessageResult CassoExplorerWindow::OnAppMessage (UINT msg, WPARAM wParam, LP
 
 
 
+    //  A worker's result can change what the selection offers.
+    m_parts->listPane.GetMenus().InvalidateOfferedVerbs();
+
     if (msg == (UINT) AppMessage::ExplorerLaunch)
     {
         std::vector<std::wstring>  launches = std::move (m_pendingLaunches);
@@ -1233,7 +1242,7 @@ void CassoExplorerWindow::EndFastClock()
 
 bool CassoExplorerWindow::IsTickWanted() const
 {
-    return m_parts->tips.WantsTick() || m_parts->addressBar.WantsTick() || m_parts->tabManager.IsSliding() || m_parts->tabManager.IsLoading()
+    return m_parts->tips.WantsTick() || m_parts->addressBar.WantsTick() || m_parts->tabManager.IsSliding() || m_parts->tabManager.IsSpinning()
         || m_parts->toolbars.IsMenuOpen() || m_parts->preview.GetToolbar().IsMenuOpen()
         || m_parts->toolbars.WantsTick() || m_parts->preview.GetToolbar().WantsTick()
         || GetPopupHost()->GetContextMenu().IsVisible() || GetPopupHost()->GetContextMenu().WantsTick()

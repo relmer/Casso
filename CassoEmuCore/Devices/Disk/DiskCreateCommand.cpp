@@ -423,12 +423,15 @@ bool DiskCreateCommand::TryGetLargeBlockCount (const std::string & sizeName, uin
 {
     static constexpr struct { const char * pszName; uint32_t blocks; }  kSizes[] =
     {
-        { "140k", 280   },
-        { "800k", 1600  },
-        { "5m",   10240 },
-        { "10m",  20480 },
-        { "20m",  40960 },
-        { "32m",  65535 },
+        { "140k",  280   },
+        { "400k",  800   },
+        { "720k",  1440  },
+        { "800k",  1600  },
+        { "1440k", 2880  },
+        { "5m",    10240 },
+        { "10m",   20480 },
+        { "20m",   40960 },
+        { "32m",   65535 },
     };
 
 
@@ -459,6 +462,78 @@ bool DiskCreateCommand::TryGetLargeBlockCount (const std::string & sizeName, uin
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DiskCreateCommand::TryParseHfsSize
+//
+//  32M is the 65,535 blocks it is for ProDOS, so a 32M HFS volume fits in a
+//  .po image as it did before any size was accepted.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskCreateCommand::TryParseHfsSize (const std::string & sizeName, uint32_t & outBlocks)
+{
+    constexpr uint64_t  kBlockBytes = 512;
+    constexpr uint64_t  kKilobyte   = 1024;
+    constexpr uint64_t  kMegabyte   = kKilobyte * 1024;
+    constexpr uint64_t  kGigabyte   = kMegabyte * 1024;
+    constexpr size_t    kMaxDigits  = 10;
+
+
+
+    std::string             text   = sizeName.empty() ? std::string ("800K") : sizeName;
+    uint64_t                number = 0;
+    uint64_t                unit   = 0;
+    uint64_t                blocks = 0;
+    char                    suffix = 0;
+    uint32_t                stock  = 0;
+    std::from_chars_result  parsed;
+
+
+
+    if (TryGetLargeBlockCount (text, stock) && stock >= HfsWriter::kMinVolumeSectors)
+    {
+        outBlocks = stock;
+
+        return true;
+    }
+
+    if (text.size() < 2 || text.size() > kMaxDigits + 1)
+    {
+        return false;
+    }
+
+    suffix = (char) std::toupper ((unsigned char) text.back());
+    unit   = suffix == 'K' ? kKilobyte : suffix == 'M' ? kMegabyte : suffix == 'G' ? kGigabyte : 0;
+
+    if (unit == 0)
+    {
+        return false;
+    }
+
+    parsed = std::from_chars (text.data(), text.data() + text.size() - 1, number);
+
+    if (parsed.ec != std::errc() || parsed.ptr != text.data() + text.size() - 1)
+    {
+        return false;
+    }
+
+    blocks = number * unit / kBlockBytes;
+
+    if (blocks < HfsWriter::kMinVolumeSectors || blocks > HfsWriter::kMaxVolumeSectors)
+    {
+        return false;
+    }
+
+    outBlocks = (uint32_t) blocks;
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DiskCreateCommand::BuildLargeProDos
 //
 //  A formatted ProDOS or HFS volume of the size asked for, in the container
@@ -470,15 +545,16 @@ bool DiskCreateCommand::TryGetLargeBlockCount (const std::string & sizeName, uin
 
 void DiskCreateCommand::BuildLargeProDos (const CommandLineOptions & options, DiskCommandResult & result)
 {
-    constexpr uint32_t  k800KBlocks = 1600;
+    constexpr uint32_t  k400KBlocks      = 800;
+    constexpr uint32_t  kProDosMaxBlocks = 65535;
 
 
 
     HRESULT                        hr         = S_OK;
     ImageContainerKind             kind       = ImageContainer::GetKind (options.disk.imagePath, 0);
     uint32_t                       blocks     = 0;
-    bool                           sizeKnown  = TryGetLargeBlockCount (options.disk.sizeName, blocks);
     bool                           isHfs      = IsHfsFormat (options);
+    bool                           sizeKnown  = isHfs ? TryParseHfsSize (options.disk.sizeName, blocks) : TryGetLargeBlockCount (options.disk.sizeName, blocks);
     bool                           isProDos   = isHfs || options.disk.formatName.empty() || BlankDiskSpecResolver::IsProDosFamilyFormat (options.disk.formatName);
     std::string                    name       = options.disk.volumeName.empty() ? std::string (isHfs ? "Untitled" : "NEWDISK") : options.disk.volumeName;
     std::string                    stored;
@@ -486,6 +562,7 @@ void DiskCreateCommand::BuildLargeProDos (const CommandLineOptions & options, Di
     bool                           hfsFits    = false;
     bool                           container  = false;
     bool                           fitsDc42   = false;
+    bool                           fitsLarge  = false;
     vector<Byte>                   volume;
     vector<Byte>                   imageBytes;
     std::string                    bootWords;
@@ -501,11 +578,16 @@ void DiskCreateCommand::BuildLargeProDos (const CommandLineOptions & options, Di
     }
 
     container = IsBlockOnlyExtension (options.disk.imagePath) || IsProDosOrderExtension (options.disk.imagePath);
-    fitsDc42  = kind != ImageContainerKind::DiskCopy42 || blocks == k800KBlocks;
-    hfsFits   = !isHfs || blocks >= k800KBlocks;
+    fitsDc42  = kind != ImageContainerKind::DiskCopy42 || DiskCopy42Container::TryMakeBlankHeader (blocks, isHfs, diskCopy);
+    hfsFits   = !isHfs || blocks >= k400KBlocks;
+    fitsLarge = blocks <= kProDosMaxBlocks
+             || (kind == ImageContainerKind::Blocks && !IsProDosOrderExtension (options.disk.imagePath))
+             || (kind == ImageContainerKind::TwoImg && (uint64_t) blocks * ProDosSkeleton::kBlockByteSize <= UINT32_MAX);
 
-    CBRF (sizeKnown, (result.diagnostics   += m_context.ApplyPrefix ("Error: illegal %Lsize value\n"
-                                                           "       The sizes are 140K, 800K, 5M, 10M, 20M and 32M.\n"),
+    CBRF (sizeKnown, (result.diagnostics   += m_context.ApplyPrefix (isHfs ? "Error: illegal %Lsize value\n"
+                                                                     "       HFS sizes are 400K to 4G, written as K, M, or G, such as 1500M.\n"
+                                                                   : "Error: illegal %Lsize value\n"
+                                                                     "       The sizes are 140K, 400K, 720K, 800K, 1440K, 5M, 10M, 20M, and 32M.\n"),
                       result.exitStatus     = DiskCommandResult::kNoOutput,
                       result.badCommandLine = true));
     CBRF (isProDos,  (result.diagnostics   += m_context.ApplyPrefix ("Error: illegal %Lformat for a large disk\n"
@@ -513,7 +595,7 @@ void DiskCreateCommand::BuildLargeProDos (const CommandLineOptions & options, Di
                       result.exitStatus     = DiskCommandResult::kNoOutput,
                       result.badCommandLine = true));
     CBRF (hfsFits,   (result.diagnostics   += "Error: illegal size for an HFS volume\n"
-                                              "       HFS volumes are 800K or larger.\n",
+                                              "       HFS volumes are 400K or larger.\n",
                       result.exitStatus     = DiskCommandResult::kNoOutput,
                       result.badCommandLine = true));
     CBRF (container, (result.diagnostics   += "Error: illegal container for a large disk\n"
@@ -521,7 +603,11 @@ void DiskCreateCommand::BuildLargeProDos (const CommandLineOptions & options, Di
                       result.exitStatus     = DiskCommandResult::kNoOutput,
                       result.badCommandLine = true));
     CBRF (fitsDc42,  (result.diagnostics   += "Error: illegal size for a Disk Copy 4.2 image\n"
-                                              "       A Disk Copy 4.2 image is an 800K disk.\n",
+                                              "       A Disk Copy 4.2 image is a 400K, 720K, 800K, or 1440K disk.\n",
+                      result.exitStatus     = DiskCommandResult::kNoOutput,
+                      result.badCommandLine = true));
+    CBRF (fitsLarge, (result.diagnostics   += "Error: illegal container for a volume over 32M\n"
+                                              "       Volumes over 32M are written as .hdv or .2mg images, and a .2mg image is smaller than 4G.\n",
                       result.exitStatus     = DiskCommandResult::kNoOutput,
                       result.badCommandLine = true));
     CBRF (nameOk,    (result.diagnostics   += GetVolumeNameRule (isHfs),
@@ -555,7 +641,6 @@ void DiskCreateCommand::BuildLargeProDos (const CommandLineOptions & options, Di
     else if (kind == ImageContainerKind::DiskCopy42)
     {
         diskCopy.name = name;
-        diskCopy.tags.assign ((size_t) blocks * DiskCopy42Container::kTagBytesPerBlock, 0);
         DiskCopy42Container::Build (diskCopy, volume, imageBytes);
     }
     else
@@ -663,7 +748,7 @@ void DiskCreateCommand::ReformatLargeProDos (const CommandLineOptions & options,
     hr = m_context.GetSession().CommitImage (target, imageBytes, result);
     CHR (hr);
 
-    result.output     += std::format ("{}: {} volume {}, {} blocks{}\n", options.disk.imagePath, isHfs ? "HFS" : "ProDOS", name, ProDosSkeleton::GetBlockCount (sectors.size()), bootWords);
+    result.output     += std::format ("{}: {} volume {}, {} blocks{}\n", options.disk.imagePath, isHfs ? "HFS" : "ProDOS", name, isHfs ? sectors.size() / (size_t) ProDosSkeleton::kBlockByteSize : (size_t) ProDosSkeleton::GetBlockCount (sectors.size()), bootWords);
     result.exitStatus  = DiskCommandResult::kClean;
 
 Error:

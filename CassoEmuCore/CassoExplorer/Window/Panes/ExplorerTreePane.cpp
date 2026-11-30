@@ -11,6 +11,7 @@
 #include "CassoExplorer/Window/Managers/ExplorerFolderSync.h"
 #include "CassoExplorer/Model/TreeModel.h"
 #include "CassoExplorer/Picker/PickerRequest.h"
+#include "CassoExplorer/Window/Managers/CassoLinkDriveManager.h"
 #include "CassoExplorer/Window/Managers/ExplorerDragDrop.h"
 #include "CassoExplorer/Window/Managers/ExplorerLayout.h"
 #include "CassoExplorer/Window/Managers/ExplorerInput.h"
@@ -770,6 +771,44 @@ void ExplorerTreePane::UpdateReadNode (const std::wstring & id)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ExplorerTreePane::ApplyChildChecks
+//
+//  A folder whose subfolder check finished is drawn with an expander or
+//  without one. A folder already opened isn't changed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExplorerTreePane::ApplyChildChecks()
+{
+    bool  changed = false;
+
+
+
+    for (const auto & [id, expands] : m_context.browser.ApplyChildChecks())
+    {
+        DxuiTreeNode  * node = m_tree->GetNodeAtMutable (m_tree->FindRowById (id));
+
+        if (node == nullptr || !node->children.empty() || node->childrenLoaded == !expands)
+        {
+            continue;
+        }
+
+        node->childrenLoaded = !expands;
+        changed              = true;
+    }
+
+    if (changed)
+    {
+        m_context.window.Invalidate();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ExplorerTreePane::ScrollTreeToRow
 //
 //  Into view now, or at the first layout when the tree has no height yet.
@@ -879,6 +918,13 @@ int ExplorerTreePane::WalkTreeLabels (int row, const std::wstring & path)
             continue;
         }
 
+        //  A folder whose subfolder check hasn't finished has no expander yet,
+        //  so its children are read here.
+        if (DxuiTreeNode * pending = m_tree->GetNodeAtMutable (row); pending != nullptr && pending->childrenLoaded && pending->children.empty())
+        {
+            pending->childrenLoaded = false;
+        }
+
         m_tree->SetRowExpanded (row, true);
         node = m_tree->GetNodeAt (row);
 
@@ -960,6 +1006,39 @@ void ExplorerTreePane::RefreshTree()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ExplorerTreePane::RefreshTreeIcons
+//
+//  A folder's icon is read in the background; until then its row draws a
+//  plain folder.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExplorerTreePane::RefreshTreeIcons()
+{
+    DxuiTreeNode  fresh;
+    int           row = 0;
+
+
+
+    for (row = 0; row < m_tree->GetVisibleCount(); row++)
+    {
+        DxuiTreeNode *  node = m_tree->GetNodeAtMutable (row);
+
+        if (node != nullptr && m_context.browser.TryGetTreeNode (node->id, fresh))
+        {
+            node->icon = fresh.icon;
+        }
+    }
+
+    m_context.window.Invalidate();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ExplorerTreePane::ShowTreeContextMenu
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -976,9 +1055,10 @@ void ExplorerTreePane::ShowTreeContextMenu (int x, int y, const std::wstring & i
 
 
 
-    //  A picker changes no file and opens no menu of file commands.
+    //  A picker has its own menu, with the commands of a file dialog.
     if (m_context.IsPicker())
     {
+        m_context.listPane.GetMenus().GetPickerMenus().ShowTreeMenu (x, y, id);
         return;
     }
 
@@ -1078,6 +1158,7 @@ void ExplorerTreePane::ShowTreeContextMenu (int x, int y, const std::wstring & i
         else
         {
             AddCassoSubmenu (items, image);
+    m_context.linkDrives.AddWriteToFloppyMenu (items, items.size(), image);
         }
 
         if (inspect)
@@ -1104,7 +1185,7 @@ void ExplorerTreePane::ShowTreeContextMenu (int x, int y, const std::wstring & i
             m_context.menus.GetMenuCommands().back()->menuSvg = m_context.menus.GetMenuSvg (L"windows.compressedfile.extract");
         }
 
-        if (!partition && m_context.actions.IsImagePascal (image))
+        if (!partition && m_context.actions.IsImagePascal (image, true))
         {
             m_context.menus.AddMenuCommand (items, ExplorerMenus::GetVerbLabel (CassoExplorerActions::Verb::Krunch), [this, location]()
             {
@@ -1311,9 +1392,9 @@ void ExplorerTreePane::AddCassoSubmenu (std::vector<DxuiPopupMenuItem> & items, 
     m_context.menus.GetMenuCommands().back()->menuSvg   = m_context.menus.GetMenuSvg (L"casso.floppy525");
     m_context.menus.AddMenuCommand (choices, ExplorerMenus::GetVerbLabel (CassoExplorerActions::Verb::InsertDrive2),   [this, image]() { m_context.cassoTarget.InsertIntoDrive (image, 2); });
     m_context.menus.GetMenuCommands().back()->menuSvg   = m_context.menus.GetMenuSvg (L"casso.floppy525");
-    m_context.menus.AddMenuCommand (choices, ExplorerMenus::GetVerbLabel (CassoExplorerActions::Verb::OpenInNewCasso), [this, image]() { m_context.cassoTarget.OpenInNewCasso (image); });
+    m_context.menus.AddMenuCommand (choices, m_context.cassoTarget.GetOpenLabel().c_str(), [this, image]() { m_context.cassoTarget.OpenInNewCasso (image); });
     m_context.menus.GetMenuCommands().back()->menuImage = m_context.shellIcons.GetForKind (IShellIcons::Kind::Casso);
-    m_context.menus.AddOpenOnMenu (choices, [image]() { return image; });
+    m_context.menus.AddChooseMachine (choices, [image]() { return image; });
 
     parent->label     = L"C&asso";
     parent->menuImage = m_context.shellIcons.GetForKind (IShellIcons::Kind::Casso);

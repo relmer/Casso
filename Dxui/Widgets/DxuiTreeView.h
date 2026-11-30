@@ -186,14 +186,6 @@ public:
     //  Room between the tree's left edge and its top level.
     void  SetLeftPadDip  (float dip) { m_leftPadDip  = dip; }
     int   GetLeftPadPx   () const    { return (int) std::lround (m_scaler.ToPxf (m_leftPadDip)); }
-    void  SetDpi       (UINT dpi)
-    {
-        m_scaler.SetDpi (dpi);
-        m_rowHeightPx = m_scaler.ToPx (s_kRowHeightDip);
-        m_indentPx    = m_scaler.ToPx (m_indentDip);
-        m_checkboxPx  = m_scaler.ToPx (16);
-        m_twistyPx    = m_scaler.ToPx (16);
-    }
 
     const std::vector<DxuiTreeNode>  & GetNodes        () const { return m_nodes; }
     int                                GetHighlight    () const { return m_highlight; }
@@ -266,6 +258,7 @@ public:
     void                Layout            (const RECT & boundsDip, const DxuiDpiScaler & scaler) override;
     void                Paint             (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
     bool                OnMouse           (const DxuiMouseEvent & ev) override;
+    bool                TryGetHoverState  (uint64_t & outState) const override { outState = (uint64_t) (int64_t) m_hoverRow; return true; }
 
     //  Windows' scrollbar menu when the point is on one of the bars, in the
     //  coordinates OnMouse takes; empty elsewhere. Its rows scroll the view.
@@ -280,11 +273,30 @@ public:
     void  RebuildFlatRows ();
 
 private:
+    void  ApplyScaler (const DxuiDpiScaler & scaler)
+    {
+        m_scaler      = scaler;
+        m_rowHeightPx = m_scaler.ToPx (s_kRowHeightDip);
+        m_indentPx    = m_scaler.ToPx (m_indentDip);
+        m_checkboxPx  = m_scaler.ToPx (16);
+        m_twistyPx    = m_scaler.ToPx (16);
+    }
+
     struct FlatRow
     {
         std::vector<int>  pathStack;   // indices into m_nodes children
         int               depth   = 0;
         bool              divider = false;   // a line between sections, with no node
+    };
+
+
+    //  A row's label as it was last measured, and its width, so a paint
+    //  measures only the labels that changed.
+    struct LabelWidth
+    {
+        std::wstring  label;
+        float         width    = 0.0f;
+        bool          measured = false;
     };
 
 
@@ -358,6 +370,11 @@ private:
     bool                       m_focused        = false;
     std::vector<DxuiTreeNode>  m_nodes;
     std::vector<FlatRow>       m_flatRows;
+
+    //  Each row's node id, by id, set when the rows are flattened. A row found
+    //  here is checked against its node before it is returned.
+    std::unordered_map<std::wstring, int>  m_rowById;
+
     ToggleFn                   m_toggle;
     DxuiDpiScaler              m_scaler;
     int                        m_topRow         = 0;
@@ -365,7 +382,9 @@ private:
     int                        m_rowsExtentPx   = 0;
     float                      m_wheelRows      = 0.0f;   // a touchpad's part notches, until they make a row
     float                      m_wheelPx        = 0.0f;   // the same, sideways
-    std::vector<POINT>         m_labelSpans;   // per flat row: icon start, label end, unscrolled
+    std::vector<POINT>         m_labelSpans;              // per flat row: icon start, label end, unscrolled
+    std::vector<LabelWidth>    m_labelWidths;             // per flat row
+    float                      m_labelFontDip   = 0.0f;   // the font size m_labelWidths was measured at
     mutable DxuiScrollbar      m_vertScroll;
     mutable DxuiScrollbar      m_horzScroll;
 };

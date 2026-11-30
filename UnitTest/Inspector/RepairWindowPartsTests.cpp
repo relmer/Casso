@@ -13,6 +13,9 @@
 #include "../Dxui/MockDxuiTextRenderer.h"
 #include "RepairFixtures.h"
 
+// The repair window and its views are large on the stack. Suppress C6262 for this file only.
+#pragma warning (disable: 6262)
+
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
 

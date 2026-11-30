@@ -1040,6 +1040,43 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CassoLinkHost::SendDriveNote
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoLinkHost::SendDriveNote (Byte drive, const std::string & text)
+{
+    HRESULT            hr   = S_OK;
+    std::vector<Byte>  note = { drive };
+
+
+
+    for (char ch : text)
+    {
+        if (note.size() == 1 + CassoLinkCodec::kNoteLength)
+        {
+            break;
+        }
+
+        note.push_back (ToAppleChar (ch, false));
+    }
+
+    hr = AwaitReady();
+    CHR (hr);
+
+    hr = SendPacket (CassoLinkCodec::kDriveNote, note);
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CassoLinkHost::SendLog
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1323,7 +1360,8 @@ void CassoLinkHost::ReadClient (const CassoLinkPacket & packet)
 
     m_client.programVersion = (Word) (packet.payload[0] | (packet.payload[1] << 8));
     m_client.shimVersion    = (Byte) (packet.payload[2] & ~flags);
-    m_client.driveMap       = packet.payload[3];
+    m_client.driveMap       = (Byte) (packet.payload[3] & ~LinkProgram::kReadyFreeCard);
+    m_client.hasFreeCard    = (packet.payload[3] & LinkProgram::kReadyFreeCard) != 0 && !m_ignoreFreeCard;
     m_client.hasRomId       = packet.payload.size() >= 9;
     m_client.hasProgramCrc  = packet.payload.size() >= 11;
     m_client.hasSlotIds     = packet.payload.size() >= 11 + m_client.slotIds.size();

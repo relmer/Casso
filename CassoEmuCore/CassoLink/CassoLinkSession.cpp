@@ -81,6 +81,7 @@ HRESULT CassoLinkSession::Start (const CassoLinkSettings & settings)
     m_virtualDrives.SetImage (1, TextEncoding::WideToNarrow (settings.virtualDrives.drive1));
     m_virtualDrives.SetImage (2, TextEncoding::WideToNarrow (settings.virtualDrives.drive2));
     m_stopping           = false;
+    m_runEnded           = false;
     m_connector.m_thread = std::jthread ([this] (std::stop_token stop) { Run (stop); });
 
 Error:
@@ -101,9 +102,20 @@ void CassoLinkSession::Stop()
 {
     if (m_connector.m_thread.joinable())
     {
+        ULONGLONG  deadline = GetTickCount64() + s_kFarewellMs;
+
+
+
         m_stopping = true;
         m_connector.m_thread.request_stop();
         m_connector.m_wake.notify_all();
+
+        //  An idle session ends within a poll and sends its farewell first;
+        //  one busy with an operation has its line closed to end it.
+        while (!m_runEnded && GetTickCount64() < deadline)
+        {
+            Sleep (s_kFarewellPollMs);
+        }
 
         {
             std::lock_guard<std::mutex>  lock (m_connector.m_lock);
@@ -801,6 +813,7 @@ void CassoLinkSession::Run (std::stop_token stop)
     HRESULT                         logged  = S_OK;
     bool                            lost    = false;
     bool                            summary = false;
+    std::optional<std::string>      note;
     const char                    * status  = nullptr;
     bool                            server  = m_settings.transport == LinkTransport::AdtProServer;
     std::shared_ptr<LinkOperation>  operation;
@@ -949,6 +962,14 @@ void CassoLinkSession::Run (std::stop_token stop)
                                                                   : std::format ("{} {}", status, DescribeOperation (*operation, std::nullopt, SUCCEEDED (hr) || operation->kind == LinkOperationKind::FullSend)),
                                                           m_host->GetLogLength()));
             IGNORE_RETURN_VALUE (logged, S_OK);
+
+            note = GetDriveNote (*operation, SUCCEEDED (hr));
+
+            if (note.has_value())
+            {
+                logged = m_host->SendDriveNote ((Byte) operation->drive, *note);
+                IGNORE_RETURN_VALUE (logged, S_OK);
+            }
         }
 
         if (lost)
@@ -976,6 +997,24 @@ void CassoLinkSession::Run (std::stop_token stop)
 
         m_connector.m_queue.clear();
     }
+
+    //  The Apple's history has the PC leaving on purpose; an Apple that stops
+    //  hearing from the PC adds its own line.
+    if (!server && m_host && m_connector.m_state == LinkState::Ready && m_connector.IsLineOpen())
+    {
+        logged = m_connector.LogOnApple (s_kFarewell);
+
+        //  The Apple's next Ready follows the line, so the line isn't lost
+        //  when the port closes with it still in the port's buffer.
+        if (SUCCEEDED (logged))
+        {
+            logged = m_host->ServeOne (kIdlePollMs);
+        }
+
+        IGNORE_RETURN_VALUE (logged, S_OK);
+    }
+
+    m_runEnded = true;
 
     Disconnect();
     SetState (LinkState::Closed);
@@ -1173,7 +1212,10 @@ std::string CassoLinkSession::DescribeOperation (const LinkOperation & operation
                                                                                           : operation.fullSendSummary; break;
         case LinkOperationKind::Krunch:          text = std::format ("{} {}", finished ? "Krunched" : "Krunching", drive);                 break;
         case LinkOperationKind::CaptureDisk:     text = std::format ("{} {} to PC", finished ? "Captured" : "Capturing", drive);            break;
-        case LinkOperationKind::ListBlockDevices: text = std::format ("{} the block devices", finished ? "Listed" : "Listing");         break;
+        case LinkOperationKind::ListBlockDevices: text = !finished                       ? std::string ("Listing the block devices")
+                                                       : operation.devicesFound == 0 ? std::string ("Found no block devices")
+                                                       : operation.devicesFound == 1 ? std::string ("Found 1 block device")
+                                                                                     : std::format ("Found {} block devices", operation.devicesFound); break;
         default:                                 text = "Working";                                                                          break;
     }
 
@@ -1211,6 +1253,53 @@ std::string CassoLinkSession::FitToApple (const LinkOperation & operation, const
     }
 
     return fitted;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkSession::GetDriveNote
+//
+//  A whole disk written with a failure is no longer the image, and a read
+//  that failed doesn't change the disk, so its note stays.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<std::string> CassoLinkSession::GetDriveNote (const LinkOperation & operation, bool succeeded)
+{
+    std::string  name = std::filesystem::path (operation.imagePath).stem().string();
+
+
+
+    if (operation.drive < 1 || operation.drive > kDriveCount)
+    {
+        return std::nullopt;
+    }
+
+    switch (operation.kind)
+    {
+        case LinkOperationKind::ReadDisk:
+        case LinkOperationKind::CaptureDisk:
+            return succeeded ? std::optional<std::string> (FitToApple (operation, "Read: " + name, CassoLinkCodec::kNoteLength)) : std::nullopt;
+
+        case LinkOperationKind::WriteDisk:
+            return succeeded ? FitToApple (operation, "Wrote: " + name, CassoLinkCodec::kNoteLength) : std::string();
+
+        case LinkOperationKind::WriteFile:
+        case LinkOperationKind::Delete:
+        case LinkOperationKind::Rename:
+        case LinkOperationKind::SetAttributes:
+        case LinkOperationKind::MakeDirectory:
+        case LinkOperationKind::RemoveDirectory:
+        case LinkOperationKind::Krunch:
+            return succeeded ? std::optional<std::string> (std::string()) : std::nullopt;
+
+        default:
+            return std::nullopt;
+    }
 }
 
 

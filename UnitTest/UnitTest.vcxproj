@@ -162,6 +162,7 @@
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|ARM64'">Create</PrecompiledHeader>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|ARM64'">Create</PrecompiledHeader>
     </ClCompile>
+    <ClCompile Include="UiTests\BackgroundFileWriterTests.cpp" />
     <ClCompile Include="UiTests\StoragePageTests.cpp" />
     <ClCompile Include="EmuTests\TapeRecorderTests.cpp" />
     <ClCompile Include="EmuTests\TapeTurboGovernorTests.cpp" />
@@ -298,6 +299,7 @@
     <ClCompile Include="EmuTests\PathResolverTests.cpp" />
     <ClCompile Include="EmuTests\MachineConfigSourceTests.cpp" />
     <ClCompile Include="EmuTests\LaunchPlacementTests.cpp" />
+    <ClCompile Include="EmuTests\MachinePickerModelTests.cpp" />
     <ClCompile Include="EmuTests\MachineConfigTests.cpp" />
     <ClCompile Include="EmuTests\StockMachinesTests.cpp" />
     <ClCompile Include="EmuTests\Apple2cRomBankTests.cpp" />
@@ -588,6 +590,9 @@
     <ClCompile Include="DiskCheck\BootProbeTests.cpp" />
     <ClCompile Include="CassoLink\FullSendManifestRenameTests.cpp" />
     <ClCompile Include="CassoLink\FullSendProtectionTests.cpp" />
+    <ClCompile Include="CassoLink\RawWriteArcsTests.cpp" />
+    <ClCompile Include="CassoLink\RawWritePassTests.cpp" />
+    <ClCompile Include="CassoLink\RawWriteStreamTests.cpp" />
     <ClCompile Include="CassoLink\FullSendStatusTests.cpp" />
     <ClCompile Include="CassoLink\TrackMeasuresTests.cpp" />
     <ClCompile Include="CassoLink\TrackVerifierTests.cpp" />
@@ -606,8 +611,10 @@
     <ClCompile Include="CassoLink\DiskDriverTimingTests.cpp" />
     <ClCompile Include="CassoLink\KrunchProgramTests.cpp" />
     <ClCompile Include="CassoLink\ModuleProgramTests.cpp" />
+    <ClCompile Include="CassoLink\ModuleFitTests.cpp" />
     <ClCompile Include="CassoLink\CassoLinkBlockTransferTests.cpp" />
     <ClCompile Include="CassoLink\CassoLinkVirtualDrivesTests.cpp" />
+    <ClCompile Include="CassoLink\CaptureCardTests.cpp" />
     <ClCompile Include="CassoLink\CaptureProgramTests.cpp" />
     <ClCompile Include="CassoLink\ProgramDriveTests.cpp" />
     <ClCompile Include="CassoLink\ProgramKeyTests.cpp" />
@@ -687,6 +694,7 @@
     <ClCompile Include="CassoExplorer\FileMaskSetTests.cpp" />
     <ClCompile Include="CassoExplorer\ExplorerPickerHostTests.cpp" />
     <ClCompile Include="CassoExplorer\ExplorerPickerWindowTests.cpp" />
+    <ClCompile Include="CassoExplorer\ExplorerPickerMenusTests.cpp" />
     <ClCompile Include="CassoExplorer\CassoHostDialogsTests.cpp" />
     <ClCompile Include="CassoExplorer\PickerSaveFormTests.cpp" />
     <ClCompile Include="CassoExplorer\PickerScopeTests.cpp" />
@@ -694,15 +702,17 @@
     <ClCompile Include="CassoExplorer\StockDisksListingTests.cpp" />
     <ClCompile Include="CassoExplorer\ApplesoftVariablesTests.cpp" />
     <ClCompile Include="CassoExplorer\PreviewDecoderTests.cpp" />
-    <ClCompile Include="CassoExplorer\OpenOnCommandTests.cpp" />
+    <ClCompile Include="CassoExplorer\ChooseMachineCommandTests.cpp" />
     <ClCompile Include="CassoExplorer\RawCopyDropHandlerTests.cpp" />
     <ClCompile Include="CassoExplorer\DiskOperationsTests.cpp" />
+    <ClCompile Include="CassoExplorer\TreeChildChecksTests.cpp" />
     <ClCompile Include="CassoExplorer\TreeModelTests.cpp" />
     <ClCompile Include="CassoExplorer\LinkImageDropRuleTests.cpp" />
     <ClCompile Include="CassoExplorer\BrowserModelTests.cpp" />
     <ClCompile Include="CassoExplorer\CassoExplorerSessionTests.cpp" />
     <ClCompile Include="CassoExplorer\KnownFolderStoreTests.cpp" />
     <ClCompile Include="CassoExplorer\CassoExplorerPrefsTests.cpp" />
+    <ClCompile Include="CassoExplorer\NewFileMarksTests.cpp" />
     <ClCompile Include="CassoExplorer\CassoExplorerLinkDialogTests.cpp" />
     <ClCompile Include="CassoExplorer\CassoLinkConnectionsTests.cpp" />
     <ClCompile Include="CassoExplorer\CassoLinkLogFileTests.cpp" />
@@ -717,6 +727,13 @@
     <ClCompile Include="CassoExplorer\BasicConversionTests.cpp" />
     <ClCompile Include="CassoExplorer\BasicListingOutputTests.cpp" />
     <ClCompile Include="CassoExplorer\CopyOptionRowsTests.cpp" />
+    <ClCompile Include="FileTypes\HexDumpTests.cpp" />
+    <ClCompile Include="FileTypes\QuickDrawPictureTests.cpp" />
+    <ClCompile Include="FileTypes\QuickDrawFontLibraryTests.cpp" />
+    <ClCompile Include="FileTypes\QuickDrawTextTests.cpp" />
+    <ClCompile Include="CassoExplorer\RemovableMediaWatchTests.cpp" />
+    <ClCompile Include="CassoExplorer\BootQueueTests.cpp" />
+    <ClCompile Include="CassoExplorer\FolderThumbnailsTests.cpp" />
     <ClCompile Include="CassoExplorer\HostAppleFileTests.cpp" />
     <ClCompile Include="CassoExplorer\SearchExpressionTests.cpp" />
     <ClCompile Include="CassoExplorer\CassoLinkJobViewTests.cpp" />
@@ -741,7 +758,10 @@
     <ClInclude Include="CassoExplorer\RecordingExplorerServices.h" />
     <ClInclude Include="CassoExplorer\ExplorerWindowPartsRig.h" />
     <ClInclude Include="CassoExplorer\FakeFolderWatcher.h" />
+    <ClInclude Include="FileTypes\FakeQuickDrawFonts.h" />
     <ClInclude Include="CassoExplorer\FakeDiskPictures.h" />
+    <ClInclude Include="CassoExplorer\FakeFolderSeams.h" />
+    <ClInclude Include="CassoExplorer\FakeImageRecords.h" />
     <ClCompile Include="CassoExplorer\CassoTargetingTests.cpp" />
     <ClCompile Include="CassoExplorer\DragPayloadTests.cpp" />
     <ClCompile Include="UiTests\IntentReplyTests.cpp" />
@@ -1021,6 +1041,7 @@
     <ClCompile Include="Dxui\DxuiSplitterTests.cpp" />
     <ClCompile Include="Dxui\DxuiStatusBarTests.cpp" />
     <ClCompile Include="Dxui\DxuiFramebufferViewTests.cpp" />
+    <ClCompile Include="Dxui\DxuiRenderIconsTests.cpp" />
     <ClCompile Include="Dxui\DxuiHexViewTests.cpp" />
     <ClCompile Include="Dxui\DxuiStandardCommandTests.cpp" />
     <ClCompile Include="Dxui\DxuiSystemColorsTests.cpp" />

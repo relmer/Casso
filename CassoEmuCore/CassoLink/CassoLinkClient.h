@@ -22,6 +22,11 @@ struct CassoLinkClient
     Byte  shimVersion    = 0;
     Byte  driveMap       = 0;
 
+    //  The program found a language card that is present and free, and has
+    //  the Ready bit for it (LinkProgram::kReadyFreeCard), which is not in
+    //  driveMap. Earlier programs report none.
+    bool  hasFreeCard    = false;
+
     //  The program's Ready has the ROM's identification bytes: $FBB3,
     //  $FBC0, $FBBF, $FB1E, and 1 for a IIgs. The shim's has none.
     bool                 hasRomId = false;

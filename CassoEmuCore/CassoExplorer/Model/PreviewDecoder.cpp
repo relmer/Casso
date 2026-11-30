@@ -869,6 +869,14 @@ void PreviewDecoder::RenderCatalog (const VolumeListing & listing, VolumeKind ki
         outContent.heading = TextEncoding::NarrowToWide (VolumeImage::GetSystemName (kind)) + L" disk";
     }
 
+    //  The volume name of a catalog in columns goes above the columns. A DOS
+    //  3.3 or ProDOS listing has it in its text.
+    if (outContent.lines.empty() && !listing.volumeName.empty())
+    {
+        outContent.details.emplace_back (L"Volume:", TextEncoding::NarrowToWide (listing.volumeName));
+        outContent.detailsAbove = true;
+    }
+
     outContent.warning = CatalogModel::DescribeDamage (listing);
 }
 
@@ -1009,10 +1017,11 @@ void PreviewDecoder::FromDecoded (const DecodedFile & decoded, PreviewContent & 
             break;
 
         case DecodedFile::Kind::Picture:
-            outContent.kind   = PreviewContent::Kind::Picture;
-            outContent.bgra   = decoded.bgra;
-            outContent.width  = decoded.width;
-            outContent.height = decoded.height;
+            outContent.kind        = PreviewContent::Kind::Picture;
+            outContent.bgra        = decoded.bgra;
+            outContent.width       = decoded.width;
+            outContent.height      = decoded.height;
+            outContent.pixelAspect = decoded.pixelAspect;
             break;
 
         default:
@@ -1021,6 +1030,8 @@ void PreviewDecoder::FromDecoded (const DecodedFile & decoded, PreviewContent & 
             outContent.assembler = decoded.format == FileFormat::Merlin || decoded.format == FileFormat::ScAssembler || decoded.format == FileFormat::Lisa;
             break;
     }
+
+    outContent.fontNotes = decoded.fontNotes;
 
     for (const std::wstring & note : decoded.notes)
     {

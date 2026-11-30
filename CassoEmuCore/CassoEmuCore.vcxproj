@@ -130,6 +130,7 @@
     <ClCompile Include="CassoExplorer\Model\DiskImageCatalog.cpp" />
     <ClCompile Include="CassoExplorer\Model\DiskMessageText.cpp" />
     <ClCompile Include="CassoExplorer\Model\HostFolderReader.cpp" />
+    <ClCompile Include="CassoExplorer\Model\TreeChildChecks.cpp" />
     <ClCompile Include="CassoExplorer\Model\TreeImageNodes.cpp" />
     <ClCompile Include="Devices\Disk\BlankDiskSpecResolver.cpp" />
     <ClCompile Include="Devices\Disk\DiskCommandText.cpp" />
@@ -145,6 +146,8 @@
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|ARM64'">Create</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="Ui\Dialogs\TapePositionDialog.cpp" />
+    <ClCompile Include="Ui\Dialogs\MachinePickerBody.cpp" />
+    <ClCompile Include="Ui\Dialogs\MachinePickerDialog.cpp" />
     <ClCompile Include="Ui\Dialogs\CommandLineHelpDialog.cpp" />
     <ClCompile Include="Ui\Dialogs\CommandLineHelpLayout.cpp" />
     <ClCompile Include="Ui\Dialogs\CommandLineHelpPanel.cpp" />
@@ -303,7 +306,9 @@
     <ClCompile Include="CassoLink\Session\CassoLinkDiskTransfer.cpp" />
     <ClCompile Include="CassoLink\Session\TrackVerifier.cpp" />
     <ClCompile Include="CassoLink\Session\CaptureStamp.cpp" />
+    <ClCompile Include="CassoLink\Session\CaptureMarks.cpp" />
     <ClCompile Include="CassoLink\Session\CaptureStream.cpp" />
+    <ClCompile Include="CassoLink\Session\CaptureTurn.cpp" />
     <ClCompile Include="CassoLink\Session\CassoLinkBlockDevices.cpp" />
     <ClCompile Include="CassoLink\Session\CassoLinkBlockTransfer.cpp" />
     <ClCompile Include="CassoLink\Session\CassoLinkCapture.cpp" />
@@ -314,6 +319,9 @@
     <ClCompile Include="CassoLink\Session\CassoLinkResume.cpp" />
     <ClCompile Include="CassoLink\Session\LinkImageSource.cpp" />
     <ClCompile Include="CassoLink\Session\CassoLinkThirteenSector.cpp" />
+    <ClCompile Include="CassoLink\Session\RawWriteArcs.cpp" />
+    <ClCompile Include="CassoLink\Session\RawWritePass.cpp" />
+    <ClCompile Include="CassoLink\Session\RawWriteStream.cpp" />
     <ClCompile Include="DiskCheck\ImageRecordStore.cpp" />
     <ClCompile Include="DiskCheck\ThumbnailStore.cpp" />
     <ClCompile Include="DiskCheck\GivenNames.cpp" />
@@ -507,7 +515,7 @@
     <ClCompile Include="CassoExplorer\Browser\BrowserSelection.cpp" />
     <ClCompile Include="CassoExplorer\CassoExplorerCommands.cpp" />
     <ClCompile Include="CassoExplorer\CassoExplorerDragOut.cpp" />
-    <ClCompile Include="CassoExplorer\OpenOnCommand.cpp" />
+    <ClCompile Include="CassoExplorer\ChooseMachineCommand.cpp" />
     <ClCompile Include="CassoExplorer\RawCopyDropHandler.cpp" />
     <ClCompile Include="CassoExplorer\ShellExtensionMain.cpp" />
     <ClCompile Include="CassoExplorer\CassoExplorerNewDiskDialog.cpp" />
@@ -550,12 +558,14 @@
     <ClCompile Include="CassoExplorer\Window\Managers\ExplorerLayout.cpp" />
     <ClCompile Include="CassoExplorer\Window\Managers\CassoLinkDriveManager.cpp" />
     <ClCompile Include="CassoExplorer\Window\Managers\CassoLinkDriveManagerBlocks.cpp" />
+    <ClCompile Include="CassoExplorer\Window\Managers\CassoLinkDriveManagerMenu.cpp" />
     <ClCompile Include="CassoExplorer\Window\Managers\CassoLinkManager.cpp" />
     <ClCompile Include="CassoExplorer\Window\Managers\FullSendWindowManager.cpp" />
     <ClCompile Include="CassoExplorer\Window\Panes\ExplorerListPane.cpp" />
     <ClCompile Include="CassoExplorer\Window\Panes\ExplorerListColumns.cpp" />
     <ClCompile Include="CassoExplorer\Window\Panes\ExplorerListBars.cpp" />
     <ClCompile Include="CassoExplorer\Window\Managers\ExplorerListMenus.cpp" />
+    <ClCompile Include="CassoExplorer\Window\Managers\ExplorerPickerMenus.cpp" />
     <ClCompile Include="CassoExplorer\Window\Managers\ExplorerMenus.cpp" />
     <ClCompile Include="CassoExplorer\Window\Managers\ExplorerPreviewManager.cpp" />
     <ClCompile Include="CassoExplorer\Window\Managers\ExplorerPreviewOutput.cpp" />
@@ -584,6 +594,7 @@
     <ClCompile Include="CassoExplorer\Model\BrowserModel.cpp" />
     <ClCompile Include="CassoExplorer\Model\CassoTargeting.cpp" />
     <ClCompile Include="CassoExplorer\Model\CassoExplorerPrefs.cpp" />
+    <ClCompile Include="CassoExplorer\Model\NewFileMarks.cpp" />
     <ClCompile Include="CassoExplorer\Model\GroupChoices.cpp" />
     <ClCompile Include="CassoExplorer\Model\RowGrouping.cpp" />
     <ClCompile Include="CassoExplorer\Model\TypedPathHistory.cpp" />
@@ -663,6 +674,7 @@
     <ClCompile Include="CassoExplorer\Model\TreeModel.cpp" />
     <ClCompile Include="CassoExplorer\Model\LinkImageDropRule.cpp" />
     <ClCompile Include="CassoExplorer\Model\CassoLinkConnections.cpp" />
+    <ClCompile Include="CassoExplorer\Model\CassoLinkConnectionsFirewall.cpp" />
     <ClCompile Include="CassoExplorer\Model\CassoLinkConnectionsProbe.cpp" />
     <ClCompile Include="CassoExplorer\Model\CassoLinkConnectionText.cpp" />
     <ClCompile Include="CassoExplorer\Model\CassoLinkFullSendOptions.cpp" />
@@ -723,6 +735,15 @@
     <ClCompile Include="FileTypes\SuperHiRes.cpp" />
     <ClCompile Include="FileTypes\HiResFormats.cpp" />
     <ClCompile Include="FileTypes\CodeListing.cpp" />
+    <ClCompile Include="FileTypes\HexDump.cpp" />
+    <ClCompile Include="FileTypes\QuickDrawCanvas.cpp" />
+    <ClCompile Include="FileTypes\QuickDrawFont.cpp" />
+    <ClCompile Include="FileTypes\QuickDrawFontLibrary.cpp" />
+    <ClCompile Include="FileTypes\QuickDrawText.cpp" />
+    <ClCompile Include="CassoExplorer\Model\RemovableMediaWatch.cpp" />
+    <ClCompile Include="CassoExplorer\Model\BootQueue.cpp" />
+    <ClCompile Include="CassoExplorer\Model\FolderThumbnails.cpp" />
+    <ClCompile Include="FileTypes\QuickDrawPicture.cpp" />
     <ClCompile Include="FileTypes\Disassembler65816.cpp" />
     <ClCompile Include="FileTypes\MacPaintPicture.cpp" />
     <ClCompile Include="FileTypes\ScreenPicture.cpp" />
@@ -1188,6 +1209,7 @@
     <ClCompile Include="Devices\Printer\ObjMeshParser.cpp" />
     <ClCompile Include="Devices\Printer\PrinterStatusModel.cpp" />
     <ClCompile Include="Devices\Printer\PrinterViewport.cpp" />
+    <ClCompile Include="Config\BackgroundFileWriter.cpp" />
     <ClCompile Include="Config\Win32FileSystem.cpp" />
     <ClCompile Include="Config\WindowPlacementProfile.cpp" />
     <ClCompile Include="Config\UserConfigStore.cpp" />
@@ -1449,6 +1471,7 @@
     <ClCompile Include="Seams\Win32NetworkChanges.cpp" />
     <ClCompile Include="Devices\Network\W5100.cpp" />
     <ClCompile Include="Config\LaunchPlacement.cpp" />
+    <ClCompile Include="Config\MachinePickerModel.cpp" />
     <ClCompile Include="Config\MacAddress.cpp" />
     <ClCompile Include="Config\StockMachines.cpp" />
     <ClCompile Include="Config\NetworkCardSettings.cpp" />
@@ -1514,6 +1537,7 @@
     <ClInclude Include="CassoExplorer\Model\DiskImageCatalog.h" />
     <ClInclude Include="CassoExplorer\Model\DiskMessageText.h" />
     <ClInclude Include="CassoExplorer\Model\HostFolderReader.h" />
+    <ClInclude Include="CassoExplorer\Model\TreeChildChecks.h" />
     <ClInclude Include="CassoExplorer\Model\TreeImageNodes.h" />
     <ClInclude Include="Devices\Disk\BlankDiskSpecResolver.h" />
     <ClInclude Include="Devices\Disk\DiskCommandText.h" />
@@ -1524,6 +1548,8 @@
     <ClInclude Include="Devices\Disk\DiskSectorCommands.h" />
     <ClInclude Include="Devices\Disk\IDiskCommandContext.h" />
     <ClInclude Include="Ui\Dialogs\TapePositionDialog.h" />
+    <ClInclude Include="Ui\Dialogs\MachinePickerBody.h" />
+    <ClInclude Include="Ui\Dialogs\MachinePickerDialog.h" />
     <ClInclude Include="Ui\Dialogs\CommandLineHelpDialog.h" />
     <ClInclude Include="Ui\Dialogs\CommandLineHelpLayout.h" />
     <ClInclude Include="Ui\Dialogs\CommandLineHelpPanel.h" />
@@ -1813,7 +1839,7 @@
     <ClInclude Include="CassoExplorer\Browser\IBrowserSelectionSource.h" />
     <ClInclude Include="CassoExplorer\CassoExplorerCommands.h" />
     <ClInclude Include="CassoExplorer\CassoExplorerDragOut.h" />
-    <ClInclude Include="CassoExplorer\OpenOnCommand.h" />
+    <ClInclude Include="CassoExplorer\ChooseMachineCommand.h" />
     <ClInclude Include="CassoExplorer\RawCopyDropHandler.h" />
     <ClInclude Include="CassoExplorer\CassoExplorerNamedControl.h" />
     <ClInclude Include="CassoExplorer\CassoExplorerNewDiskDialog.h" />
@@ -1867,6 +1893,7 @@
     <ClInclude Include="CassoExplorer\Window\Panes\ExplorerListColumns.h" />
     <ClInclude Include="CassoExplorer\Window\Panes\ExplorerListBars.h" />
     <ClInclude Include="CassoExplorer\Window\Managers\ExplorerListMenus.h" />
+    <ClInclude Include="CassoExplorer\Window\Managers\ExplorerPickerMenus.h" />
     <ClInclude Include="CassoExplorer\Window\Panes\ExplorerPane.h" />
     <ClInclude Include="CassoExplorer\Window\Managers\ExplorerMenus.h" />
     <ClInclude Include="CassoExplorer\Window\Managers\ExplorerPreviewManager.h" />
@@ -1896,6 +1923,7 @@
     <ClInclude Include="CassoExplorer\Model\BrowserModel.h" />
     <ClInclude Include="CassoExplorer\Model\CassoTargeting.h" />
     <ClInclude Include="CassoExplorer\Model\CassoExplorerPrefs.h" />
+    <ClInclude Include="CassoExplorer\Model\NewFileMarks.h" />
     <ClInclude Include="CassoExplorer\Model\GroupChoices.h" />
     <ClInclude Include="CassoExplorer\Model\RowGrouping.h" />
     <ClInclude Include="CassoExplorer\Model\TypedPathHistory.h" />
@@ -2050,6 +2078,17 @@
     <ClInclude Include="FileTypes\SuperHiRes.h" />
     <ClInclude Include="FileTypes\HiResFormats.h" />
     <ClInclude Include="FileTypes\CodeListing.h" />
+    <ClInclude Include="FileTypes\HexDump.h" />
+    <ClInclude Include="FileTypes\QuickDrawCanvas.h" />
+    <ClInclude Include="FileTypes\IQuickDrawFonts.h" />
+    <ClInclude Include="FileTypes\QuickDrawFont.h" />
+    <ClInclude Include="FileTypes\QuickDrawFontLibrary.h" />
+    <ClInclude Include="FileTypes\QuickDrawText.h" />
+    <ClInclude Include="CassoExplorer\Model\RemovableMediaWatch.h" />
+    <ClInclude Include="CassoExplorer\Model\BootQueue.h" />
+    <ClInclude Include="CassoExplorer\Model\FolderThumbnails.h" />
+    <ClInclude Include="Seams\IFolderThumbnails.h" />
+    <ClInclude Include="FileTypes\QuickDrawPicture.h" />
     <ClInclude Include="FileTypes\Disassembler65816.h" />
     <ClInclude Include="FileTypes\MacPaintPicture.h" />
     <ClInclude Include="FileTypes\ScreenPicture.h" />
@@ -2228,13 +2267,18 @@
     <ClInclude Include="CassoLink\Session\CassoLinkDiskTransfer.h" />
     <ClInclude Include="CassoLink\Session\TrackVerifier.h" />
     <ClInclude Include="CassoLink\Session\CaptureStamp.h" />
+    <ClInclude Include="CassoLink\Session\CaptureMarks.h" />
     <ClInclude Include="CassoLink\Session\CaptureStream.h" />
+    <ClInclude Include="CassoLink\Session\CaptureTurn.h" />
     <ClInclude Include="CassoLink\Session\CassoLinkBlockDevices.h" />
     <ClInclude Include="CassoLink\Session\CassoLinkBlockTransfer.h" />
     <ClInclude Include="CassoLink\Session\CassoLinkCapture.h" />
     <ClInclude Include="CassoLink\Session\CassoLinkResume.h" />
     <ClInclude Include="CassoLink\Session\LinkImageSource.h" />
     <ClInclude Include="CassoLink\Session\CassoLinkThirteenSector.h" />
+    <ClInclude Include="CassoLink\Session\RawWriteArcs.h" />
+    <ClInclude Include="CassoLink\Session\RawWritePass.h" />
+    <ClInclude Include="CassoLink\Session\RawWriteStream.h" />
     <ClInclude Include="CassoLink\Session\CassoLinkFullSend.h" />
     <ClInclude Include="DiskCheck\ImageRecordStore.h" />
     <ClInclude Include="DiskCheck\ThumbnailStore.h" />
@@ -2357,6 +2401,7 @@
     <ClInclude Include="External\stb_vorbis.c" />
     <ClInclude Include="Config\DiskInspectorPrefs.h" />
     <ClInclude Include="Config\IFileSystem.h" />
+    <ClInclude Include="Config\BackgroundFileWriter.h" />
     <ClInclude Include="Config\Win32FileSystem.h" />
     <ClInclude Include="Config\WindowPlacementProfile.h" />
     <ClInclude Include="Config\UserConfigStore.h" />
@@ -2647,6 +2692,7 @@
     <ClInclude Include="Devices\Network\W5100Registers.h" />
     <ClInclude Include="Devices\Network\IW5100Backend.h" />
     <ClInclude Include="Config\LaunchPlacement.h" />
+    <ClInclude Include="Config\MachinePickerModel.h" />
     <ClInclude Include="Config\MacAddress.h" />
     <ClInclude Include="Config\StockMachineList.h" />
     <ClInclude Include="Config\StockMachines.h" />
@@ -2715,6 +2761,7 @@
     <None Include="CassoLink\Apple\SlotFinder.s" />
     <None Include="CassoLink\Apple\NetStack.s" />
     <None Include="CassoLink\Apple\Modules\Block.s" />
+    <None Include="CassoLink\Apple\Modules\RawWrite.s" />
     <None Include="CassoLink\Apple\Modules\ThirteenSector.s" />
     <None Include="CassoLink\Apple\VirtualDrive.s" />
     <None Include="CassoLink\Apple\Modules\Capture.s" />

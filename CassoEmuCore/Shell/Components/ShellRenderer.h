@@ -69,6 +69,10 @@ public:
     // only supplies this per-frame work.
     bool TryPresentUiFrame();
 
+    // Places the auto-hide strip's band and drives where its slide is at
+    // nowMs, in the window's current layout.
+    void PlaceStripSlide (int64_t nowMs);
+
     void RenderFramebuffer();
 
     // Take a screenshot in the user's configured mode: copy it to the

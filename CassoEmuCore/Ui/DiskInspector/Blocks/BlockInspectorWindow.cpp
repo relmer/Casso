@@ -303,13 +303,11 @@ void BlockInspectorWindow::RenderIfChanged()
 
 void BlockInspectorWindow::Layout (const RECT & boundsPx, const DxuiDpiScaler & scaler)
 {
-    DxuiDpiScaler  zoomed;
+    DxuiDpiScaler  zoomed = scaler.Zoomed ((float) m_zoom);
     int            menus  = m_menus.GetHeightPx (scaler);
     int            status = m_status.GetHeightPx (scaler);
 
 
-
-    zoomed.SetDpi (static_cast<UINT> (std::lround (scaler.GetDpi() * m_zoom)));
 
     SetBounds (boundsPx);
     m_menus.Layout  ({ boundsPx.left, boundsPx.top, boundsPx.right, boundsPx.top + menus }, boundsPx, scaler);
@@ -317,7 +315,7 @@ void BlockInspectorWindow::Layout (const RECT & boundsPx, const DxuiDpiScaler & 
 
     if (m_tips != nullptr)
     {
-        m_tips->Layout (scaler.GetDpi(), boundsPx.right - boundsPx.left, boundsPx.bottom - boundsPx.top);
+        m_tips->Layout (scaler, boundsPx.right - boundsPx.left, boundsPx.bottom - boundsPx.top);
     }
 
     if (m_panel != nullptr)
@@ -338,7 +336,7 @@ void BlockInspectorWindow::Layout (const RECT & boundsPx, const DxuiDpiScaler & 
 
 void BlockInspectorWindow::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
 {
-    DiskInspectorPalette  palette   = DiskInspectorPalette::MakeFallback (DiskInspectorPalette::IsDarkSurface (theme.Background()));
+    DiskInspectorPalette  palette   = DiskInspectorPalette::Resolve (theme);
     bool                  isBusy    = m_worker.IsBusy();
     std::wstring          selection;
 
@@ -348,11 +346,18 @@ void BlockInspectorWindow::Paint (IDxuiPainter & painter, IDxuiTextRenderer & te
     if (m_model.IsOpen() && !isBusy)
     {
         selection = m_panel->GetSelectionLine();
+
+        //  Counting a large volume's blocks takes too long for every frame.
+        if (m_chipsGen != m_model.GetMapGeneration())
+        {
+            m_chips    = InspectorText::BuildBlockChips (m_model);
+            m_chipsGen = m_model.GetMapGeneration();
+        }
     }
 
     //  The band first, since its background would cover the zoom's slider,
     //  which is one of the window's children.
-    m_status.Paint (painter, text, theme, BlockInspectorState::BuildLead (m_model, isBusy, selection), palette.colors.sectorBad);
+    m_status.Paint (painter, text, theme, BlockInspectorState::BuildLead (m_model, isBusy, m_chips, selection), palette.colors.sectorBad);
     DxuiPanel::Paint (painter, text, theme);
 }
 

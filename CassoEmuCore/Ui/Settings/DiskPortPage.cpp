@@ -311,11 +311,11 @@ void DiskPortPage::Relayout()
         return;
     }
 
-    m_heading.SetDpi  (dpi);
+    m_heading.Layout (m_heading.GetBounds(), s);
     m_heading.SetRect (MakeRect (x, y, right - x, rowH));
     y += rowH;
 
-    m_subtitle.SetDpi (dpi);
+    m_subtitle.Layout (m_subtitle.GetBounds(), s);
     hrNote = m_subtitle.MeasureWrappedDip ((float) (right - x) * (float) DxuiDpiScaler::kBaseDpi / (float) dpi, noteDip);
 
     if (SUCCEEDED (hrNote))
@@ -330,8 +330,8 @@ void DiskPortPage::Relayout()
     {
         bool  isShown = row < m_drives.size();
 
-        m_rowDropdowns[row].SetDpi      (dpi);
-        m_removeButtons[row].SetDpi     (dpi);
+        m_rowDropdowns[row].Layout (m_rowDropdowns[row].GetBounds(), s);
+        m_removeButtons[row].Layout (m_removeButtons[row].GetBounds(), s);
         m_rowDropdowns[row].SetVisible  (isShown);
         m_removeButtons[row].SetVisible (isShown);
 
@@ -343,7 +343,7 @@ void DiskPortPage::Relayout()
         }
     }
 
-    m_addDropdown.SetDpi  (dpi);
+    m_addDropdown.Layout (m_addDropdown.GetBounds(), s);
     m_addDropdown.SetRect (MakeRect (x, y, dropW, rowH));
 
     if (m_addDropdown.IsVisible())

@@ -479,7 +479,7 @@ void DxuiSlider::PaintInternal (IDxuiPainter & painter, IDxuiTextRenderer & text
     uint32_t  s_kValueText   = m_enabled ? theme.Foreground()      : theme.ForegroundDisabled();
 
     // All dimensions stored in dp; scaled to physical pixels via the
-    // per-widget DxuiDpiScaler (set by SetDpi). DxuiSlider was previously
+    // per-widget DxuiDpiScaler (set by Layout). DxuiSlider was previously
     // ignoring DPI which made the value readout illegible at >96dpi.
     constexpr int              s_kTrackHeightDip   = 4;
     constexpr int              s_kPuckRadiusDip    = 8;
@@ -789,7 +789,7 @@ void DxuiSlider::PaintVerticalInternal (IDxuiPainter & painter, IDxuiTextRendere
 void DxuiSlider::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
 {
     SetBounds (boundsDip);
-    m_scaler.SetDpi (scaler.GetDpi());
+    m_scaler = scaler;
 }
 
 

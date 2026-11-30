@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "CassoExplorer/Model/LaunchCommand.h"
 #include "Seams/Win32ProcessLauncher.h"
 
 class IFileSystem;
@@ -27,7 +28,8 @@ public:
     explicit ExplorerCassoTarget (ExplorerContext & context);
 
     void            InsertIntoDrive             (const std::wstring & imagePath, int drive);
-    void            OpenInNewCasso              (const std::wstring & imagePath, const std::wstring & machineId = {});
+    void            OpenInNewCasso              (const std::wstring & imagePath, LaunchCommand::CassoOpen how = LaunchCommand::CassoOpen::Saved);
+    std::wstring    GetOpenLabel                () const;
     HWND            FindCassoTarget             () const;
     int             GetDefaultMachineDriveCount ();
     void            AskCassoToDescribe          ();
