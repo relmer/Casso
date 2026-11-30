@@ -105,13 +105,20 @@ public:
     virtual void            SetDiffsOn       (bool isOn) = 0;
     virtual std::wstring    GetSelectionLine () const = 0;
     virtual bool            GetHexTooltip    (POINT pointPx, std::wstring & outText, RECT & outAnchorPx, vector<DxuiTooltipSwatch> & outSwatches) const = 0;
+};
 
-    //  The Differences tab, while comparing, and stepping through its fields
-    //  and blocks: how many there are, and the count's text.
-    virtual void            ShowDifferences          () = 0;
-    virtual void            StepDifference           (bool isForward) = 0;
-    virtual size_t          GetDifferenceStepCount   () const = 0;
-    virtual std::wstring    FormatDifferencePosition () const = 0;
+
+//  The Differences tab while comparing, and stepping through its fields
+//  and blocks: how many there are, and the count's text.
+class IBlockDifferences
+{
+public:
+    virtual ~IBlockDifferences() = default;
+
+    virtual void          ShowDifferences          () = 0;
+    virtual void          StepDifference           (bool isForward) = 0;
+    virtual size_t        GetDifferenceStepCount   () const = 0;
+    virtual std::wstring  FormatDifferencePosition () const = 0;
 };
 
 

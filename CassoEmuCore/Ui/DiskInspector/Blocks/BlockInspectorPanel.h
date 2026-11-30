@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "Ui/DiskInspector/Blocks/BlockCompareSession.h"
 #include "Ui/DiskInspector/Blocks/BlockContentsView.h"
 #include "Ui/DiskInspector/Blocks/BlockDifferenceText.h"
 #include "Ui/DiskInspector/Blocks/BlockHeaderView.h"
@@ -11,6 +12,7 @@
 #include "Ui/DiskInspector/Blocks/BlockJobQueue.h"
 #include "Ui/DiskInspector/Blocks/BlockPanelSplitters.h"
 #include "Ui/DiskInspector/Blocks/BlockSelector.h"
+#include "Ui/DiskInspector/Blocks/BlockToolbarRow.h"
 #include "Ui/DiskInspector/InspectorView.h"
 
 class BlockDifferencesView;
@@ -21,6 +23,7 @@ class BlockImageTabs;
 class BlockIssuesView;
 class BlockInspectorModel;
 class BlockMapView;
+class BlockStripView;
 class FloatingGroup;
 class OverlayChip;
 struct BlockField;
@@ -57,7 +60,7 @@ struct InspectorCommands;
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class BlockInspectorPanel : public DxuiPanel, public IBlockView, public IBlockDisplay
+class BlockInspectorPanel : public DxuiPanel, public IBlockView, public IBlockDisplay, public IBlockCompareHost
 {
 public:
     using PressedFn = std::function<void (IDxuiControl * child)>;
@@ -128,13 +131,14 @@ public:
     //  While comparing, the tabs select Contents or the Differences list.
     enum class Tab { Contents, Issues, Differences };
 
-    void                    ShowDifferences          () override { ShowTab (Tab::Differences); }
-    void                    StepDifference           (bool isForward) override;
-    size_t                  GetDifferenceStepCount   () const override;
-    std::wstring            FormatDifferencePosition () const override;
+    //  The comparison's coordination: the active image, the Differences
+    //  rows in both images, and stepping through them.
+    BlockCompareSession  & GetCompare () { return m_compare; }
 
-    //  The image whose map and Contents are drawn: A's model, or B's.
-    BlockInspectorModel   & GetActiveModel     () const;
+    //  IBlockCompareHost: the Differences tab shown, and a comparison that
+    //  just opened, with the Differences overlay on.
+    void  ShowDifferencesTab () override;
+    void  OnComparisonOpened () override;
 
     void                    ShowTab            (Tab tab);
     Tab                     GetShownTab        () const { return m_tab; }
@@ -142,7 +146,8 @@ public:
     BlockDifferencesView  & GetDifferences     () const { return *m_diffs; }
     BlockIssuesView       & GetIssues          () const { return *m_issues; }
     BlockImageTabs        & GetImageTabs       () const { return *m_imageTabs; }
-    DxuiToolbar           * GetToolbar         () const { return m_tools; }
+    DxuiToolbar           * GetToolbar         () const { return m_toolbar.GetToolbar(); }
+    BlockStripView        & GetStrip           () const { return *m_strip; }
 
     //  The Contents tab and its search box.
     BlockContentsView        & GetContents ()       { return m_contents; }
@@ -195,18 +200,11 @@ private:
     void            Present          ();
     void            LayoutMap        (const RECT & column, const DxuiDpiScaler & scaler);
     void            LayoutTabs       (const BlockInspectorLayout::Frames & frames, const DxuiDpiScaler & scaler);
-    void            SetToolEntries   (bool isComparing);
-    void            SelectDifference (const BlockDifferenceItem & item);
-    void            SetActiveImage   (bool isB);
-    void            ApplyActiveImage (bool isB);
-    void            SetCompareNotice ();
     void            LayoutNotices    (const RECT & area, const DxuiDpiScaler & scaler);
-    void            InitImageTabs    ();
-    void            PlaceMap         ();
-    void            PresentDiffs     ();
+    void            InitStrip        ();
+    void            ShowStrip        ();
     void            NotifyChanged    () const;
     bool            RouteMouse       (const DxuiMouseEvent & ev);
-    bool            RouteToolbar     (const DxuiMouseEvent & ev);
     IDxuiControl  * FindChildAt      (POINT point) const;
 
     BlockInspectorModel   * m_model           = nullptr;
@@ -244,16 +242,8 @@ private:
     Tab                            m_tab            = Tab::Contents;
     BlockIssuesView              * m_issues         = nullptr;
     BlockImageTabs               * m_imageTabs      = nullptr;
-    DxuiToolbar                  * m_tools          = nullptr;
-    const InspectorCommands      * m_commands       = nullptr;
-    bool                           m_isToolsCompare = false;   // the toolbar has the comparison's buttons
-    bool                           m_isToolsPressed = false;   // a press on the toolbar has its release to come
+    BlockToolbarRow                m_toolbar;
+    BlockStripView               * m_strip          = nullptr;
     DxuiInfoBar                  * m_compareNotice  = nullptr;
-    vector<int8_t>                 m_kindsA;                   // the kind of the difference that covers each of A's blocks
-    vector<int8_t>                 m_kindsB;
-    bool                           m_isActiveB      = false;   // B's map and Contents are drawn
-    uint32_t                       m_pairA          = BlockDifferenceItem::kNoBlock;   // a Differences row's block in A
-    uint32_t                       m_pairB          = BlockDifferenceItem::kNoBlock;   // and in B, compared with it while A's is current
-    const BlockImageFile         * m_shownOther     = nullptr; // the other image the list was last built for
-    uint32_t                       m_diffGeneration = 0;
+    BlockCompareSession            m_compare;
 };

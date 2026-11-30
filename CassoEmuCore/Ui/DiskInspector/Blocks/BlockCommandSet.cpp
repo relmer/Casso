@@ -36,18 +36,19 @@ BlockCommandSet::BlockCommandSet (const Parts & parts, InspectorCommands & comma
 
 void BlockCommandSet::Build()
 {
-    InspectorCommands    & c          = m_commands;
-    BlockInspectorModel  & model      = m_parts.model;
-    IBlockJobs           & jobs       = m_parts.jobs;
-    IBlockView           & view       = m_parts.view;
-    IBlockNavigation     & navigation = m_parts.navigation;
-    IBlockDisplay        & display    = m_parts.display;
-    IBlockFrame          & frame      = m_parts.frame;
-    IBlockEditing        & editing    = m_parts.editing;
-    IBlockFileSession    & session    = m_parts.session;
-    IBlockRepair         & repair     = m_parts.repair;
-    auto                   isOpen     = [&model, &jobs] () { return model.IsOpen() && !jobs.IsBusy(); };
-    auto                   hasEdits   = [&model, &jobs] () { return model.IsOpen() && !jobs.IsBusy() && !model.GetEdits().IsEmpty(); };
+    InspectorCommands    & c           = m_commands;
+    BlockInspectorModel  & model       = m_parts.model;
+    IBlockJobs           & jobs        = m_parts.jobs;
+    IBlockView           & view        = m_parts.view;
+    IBlockNavigation     & navigation  = m_parts.navigation;
+    IBlockDisplay        & display     = m_parts.display;
+    IBlockDifferences    & differences = m_parts.differences;
+    IBlockFrame          & frame       = m_parts.frame;
+    IBlockEditing        & editing     = m_parts.editing;
+    IBlockFileSession    & session     = m_parts.session;
+    IBlockRepair         & repair      = m_parts.repair;
+    auto                   isOpen      = [&model, &jobs] () { return model.IsOpen() && !jobs.IsBusy(); };
+    auto                   hasEdits    = [&model, &jobs] () { return model.IsOpen() && !jobs.IsBusy() && !model.GetEdits().IsEmpty(); };
 
 
 
@@ -131,9 +132,9 @@ void BlockCommandSet::Build()
     c.nextSector                    = make (L"&Next block", L"Page Down", [&navigation] () { navigation.Step (1); });
     c.nextSector->isEnabled         = [&model] () { return model.IsOpen() && model.GetBlock() + 1 < model.GetBlockCount(); };
     c.previousDifference            = make (L"Previous &difference", L"Shift+F8", [this] () { StepDifference (false); });
-    c.previousDifference->isEnabled = [&model, &display] () { return model.IsOpen() && display.GetDifferenceStepCount() > 0; };
+    c.previousDifference->isEnabled = [&model, &differences] () { return model.IsOpen() && differences.GetDifferenceStepCount() > 0; };
     c.nextDifference                = make (L"Next d&ifference", L"F8", [this] () { StepDifference (true); });
-    c.nextDifference->isEnabled     = [&model, &display] () { return model.IsOpen() && display.GetDifferenceStepCount() > 0; };
+    c.nextDifference->isEnabled     = [&model, &differences] () { return model.IsOpen() && differences.GetDifferenceStepCount() > 0; };
 
     //  The difference buttons and their count on the toolbar while comparing.
     c.previousDifference->shortLabel     = L"Previous difference";
@@ -144,9 +145,9 @@ void BlockCommandSet::Build()
     c.nextDifference->glyph              = kpszGlyphDown;
     c.nextDifference->tip                = L"Go to the next difference (F8 or Alt+N)";
     c.nextDifference->isGlyphInMenus     = true;
-    c.differenceCount                    = make (L"Differences", L"", [&display] () { display.ShowDifferences(); });
+    c.differenceCount                    = make (L"Differences", L"", [&differences] () { differences.ShowDifferences(); });
     c.differenceCount->isEnabled         = [&model, &jobs] () { return model.IsOpen() && !jobs.IsBusy() && model.IsComparing(); };
-    c.differenceCount->labelText         = [&display] () { return display.FormatDifferencePosition(); };
+    c.differenceCount->labelText         = [&differences] () { return differences.FormatDifferencePosition(); };
     c.differenceCount->tip               = L"Open the Differences list";
 
     //  Disk
@@ -377,5 +378,5 @@ void BlockCommandSet::GoToBlock()
 
 void BlockCommandSet::StepDifference (bool isForward)
 {
-    m_parts.display.StepDifference (isForward);
+    m_parts.differences.StepDifference (isForward);
 }

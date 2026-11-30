@@ -31,6 +31,7 @@ public:
         IBlockView           & view;
         IBlockNavigation     & navigation;
         IBlockDisplay        & display;
+        IBlockDifferences    & differences;
         IBlockDialogs        & dialogs;
         IBlockFrame          & frame;
         IBlockFileInfo       & file;

@@ -3,6 +3,7 @@
 #include "Devices/Disk/Inspector/Blocks/BlockInspectorModel.h"
 #include "Devices/Disk/Inspector/InspectorFormat.h"
 #include "Ui/DiskInspector/Blocks/BlockCellColors.h"
+#include "Ui/DiskInspector/Blocks/BlockCompareSession.h"
 #include "Ui/DiskInspector/Blocks/BlockDifferencesView.h"
 #include "Ui/DiskInspector/Blocks/BlockFieldsView.h"
 #include "Ui/DiskInspector/Blocks/BlockHeaderText.h"
@@ -13,6 +14,8 @@
 #include "Ui/DiskInspector/Blocks/BlockIssuesView.h"
 #include "Ui/DiskInspector/Blocks/BlockMapGrid.h"
 #include "Ui/DiskInspector/Blocks/BlockMapView.h"
+#include "Ui/DiskInspector/Blocks/BlockStripRows.h"
+#include "Ui/DiskInspector/Blocks/BlockStripView.h"
 #include "Ui/DiskInspector/Components/InspectorCommands.h"
 #include "Ui/DiskInspector/DiskInspectorPalette.h"
 #include "Ui/DiskInspector/FloatingGroup.h"
@@ -59,10 +62,9 @@ BlockInspectorPanel::~BlockInspectorPanel() = default;
 void BlockInspectorPanel::Init (BlockInspectorModel * model, BlockInspectorWorker * worker, const IDxuiTheme * theme, HWND hwnd, IDxuiTextRenderer * text,
                                 const InspectorCommands * commands)
 {
-    m_model    = model;
-    m_text     = text;
-    m_theme    = theme;
-    m_commands = commands;
+    m_model = model;
+    m_text  = text;
+    m_theme = theme;
 
     if (const DxuiTheme * dxuiTheme = dynamic_cast<const DxuiTheme *> (theme))
     {
@@ -81,12 +83,7 @@ void BlockInspectorPanel::Init (BlockInspectorModel * model, BlockInspectorWorke
         }
     });
 
-    if (commands != nullptr && commands->goTo != nullptr)
-    {
-        m_tools = CreateChild<DxuiToolbar>();
-        m_tools->SetTextRenderer (text);
-        SetToolEntries (false);
-    }
+    m_toolbar.Create (*this, commands, text);
 
     m_map = CreateChild<BlockMapView>();
     m_map->SetModel    (model);
@@ -102,8 +99,8 @@ void BlockInspectorPanel::Init (BlockInspectorModel * model, BlockInspectorWorke
     });
 
     InitCorners();
-    InitImageTabs();
-    m_imageTabs->SetOnImage ([this] (int image) { SetActiveImage (image == 1); });
+    m_imageTabs = CreateChild<BlockImageTabs>();
+    m_imageTabs->SetVisible (false);
 
     m_contents.Create      (*this, m_model, theme, hwnd, m_text);
     m_contents.SetOnSelect ([this] (int item) { m_selector.SelectItem (item); });
@@ -114,8 +111,11 @@ void BlockInspectorPanel::Init (BlockInspectorModel * model, BlockInspectorWorke
     InitTabs();
 
     m_compareNotice = CreateChild<DxuiInfoBar>();
-    m_compareNotice->SetVisible  (false);
-    m_compareNotice->SetSeverity (DxuiInfoBar::Severity::Info);
+
+    m_compare.Init       ({ *m_model, *this, m_selector, *m_map, m_contents, *m_imageTabs, *m_diffs, *m_compareNotice });
+    m_compare.SetPalette (m_viewContext.palette);
+
+    InitStrip();
 
     m_notice = CreateChild<DxuiInfoBar>();
     m_notice->SetVisible  (false);
@@ -393,7 +393,6 @@ void BlockInspectorPanel::InitTabs()
 
     m_diffs = CreateChild<BlockDifferencesView> (m_viewContext, *m_model);
     m_diffs->SetVisible  (false);
-    m_diffs->SetOnPair   ([this] (const BlockDifferenceItem & item) { SelectDifference (item); });
 
     //  A search filters Contents, so typing in the search box selects the
     //  Contents tab.
@@ -407,285 +406,6 @@ void BlockInspectorPanel::InitTabs()
 
     //  Dates and Location change the rows, and the blocks they cover.
     m_diffs->SetOnOptionsChanged ([this] () { Refresh(); });
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BlockInspectorPanel::SetToolEntries
-//
-//  Back, Forward, Go to, Edit, Save and Compare with..., and while
-//  comparing, the previous and next difference buttons around the count of
-//  differences, and End comparison.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void BlockInspectorPanel::SetToolEntries (bool isComparing)
-{
-    vector<DxuiToolbar::Entry>  entries;
-    int                         group   = 0;
-
-
-
-    m_isToolsCompare = isComparing;
-
-    if (m_tools == nullptr || m_commands == nullptr)
-    {
-        return;
-    }
-
-    for (const InspectorCommands::Command & command : { m_commands->back, m_commands->forward })
-    {
-        if (command != nullptr)
-        {
-            DxuiToolbar::Entry  entry = { command, DxuiToolbar::Kind::Command, group };
-
-            entry.iconOnly = command->glyph != nullptr;
-            entries.push_back (entry);
-        }
-    }
-
-    for (const InspectorCommands::Command & command : { m_commands->goTo, m_commands->editSector, m_commands->save, m_commands->compareWith })
-    {
-        if (command != nullptr)
-        {
-            entries.push_back ({ command, DxuiToolbar::Kind::Command, ++group });
-        }
-    }
-
-    if (isComparing && m_commands->previousDifference != nullptr && m_commands->nextDifference != nullptr && m_commands->differenceCount != nullptr)
-    {
-        DxuiToolbar::Entry  previous = { m_commands->previousDifference, DxuiToolbar::Kind::Command, ++group };
-        DxuiToolbar::Entry  next     = { m_commands->nextDifference,     DxuiToolbar::Kind::Command, group };
-
-        previous.iconOnly = true;
-        next.iconOnly     = true;
-
-        entries.push_back (previous);
-        entries.push_back ({ m_commands->differenceCount, DxuiToolbar::Kind::Command, group });
-        entries.push_back (next);
-
-        if (m_commands->endComparison != nullptr)
-        {
-            entries.push_back ({ m_commands->endComparison, DxuiToolbar::Kind::Command, group });
-        }
-    }
-
-    m_tools->SetEntries (std::move (entries));
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BlockInspectorPanel::InitImageTabs
-//
-//  A click on a partition's segment selects its volume's Contents row, so
-//  the map changes to that volume.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void BlockInspectorPanel::InitImageTabs()
-{
-    m_imageTabs = CreateChild<BlockImageTabs>();
-    m_imageTabs->SetVisible (false);
-    m_imageTabs->SetOnBand  ([this] (int band)
-    {
-        const BlockContentsTree  & tree   = m_contents.GetTree();
-        int                        volume = band >= 0 && (size_t) band < GetActiveModel().GetBands().size() ? GetActiveModel().GetBands()[(size_t) band].volume : -1;
-
-
-
-        for (size_t item = 0; item < tree.GetItemCount() && volume >= 0; item++)
-        {
-            if (tree.GetItem ((int) item).kind == BlockContentsItem::Kind::Volume && tree.GetItem ((int) item).volume == volume)
-            {
-                m_selector.SelectItem ((int) item);
-                return;
-            }
-        }
-    });
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BlockInspectorPanel::PlaceMap
-//
-//  For a card, the map draws the partition with the current block; a
-//  block outside every partition, such as the partition map's, doesn't
-//  change the map. Any other image's map draws the whole image.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void BlockInspectorPanel::PlaceMap()
-{
-    const vector<BlockBand>  & bands = GetActiveModel().GetBands();
-    uint32_t                   block = m_model->GetBlock();
-
-
-
-    if (!m_contents.GetTree().HasCard())
-    {
-        m_map->SetRange (0, 0);
-        return;
-    }
-
-    for (int band : m_imageTabs->GetBands())
-    {
-        if (bands[(size_t) band].Contains (block))
-        {
-            m_map->SetRange (bands[(size_t) band].first, bands[(size_t) band].count);
-            m_imageTabs->SetActiveBand (band);
-            return;
-        }
-    }
-
-    if (m_imageTabs->GetActiveBand() < 0 && !m_imageTabs->GetBands().empty())
-    {
-        m_imageTabs->SetActiveBand (m_imageTabs->GetBands().front());
-        m_map->SetRange (bands[(size_t) m_imageTabs->GetBands().front()].first, bands[(size_t) m_imageTabs->GetBands().front()].count);
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BlockInspectorPanel::SelectDifference
-//
-//  A row of the Differences tree selected in both images: A's block is
-//  current, and B's block is the one the hex view and the header line
-//  compare it with. A row only in B makes B the active image, and its
-//  block is current.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void BlockInspectorPanel::SelectDifference (const BlockDifferenceItem & item)
-{
-    bool      isOnlyInB = item.blockA == BlockDifferenceItem::kNoBlock && item.blockB != BlockDifferenceItem::kNoBlock;
-    uint32_t  block     = isOnlyInB ? item.blockB : item.blockA;
-
-
-
-    if (block == BlockDifferenceItem::kNoBlock)
-    {
-        return;
-    }
-
-    if (isOnlyInB)
-    {
-        SetActiveImage (true);
-    }
-
-    m_pairA = block;
-    m_pairB = item.blockB;
-
-    m_selector.SelectBlock (block);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BlockInspectorPanel::SetActiveImage
-//
-//  The image whose map and Contents are drawn: A, or while comparing, B
-//  from the model's maps of B. B stays read-only: the hex view and the
-//  fields are A's with B's beside them whichever image is active.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void BlockInspectorPanel::SetActiveImage (bool isB)
-{
-    bool  isActiveB = isB && m_model->GetOtherModel() != nullptr;
-
-
-
-    if (isActiveB == m_isActiveB)
-    {
-        return;
-    }
-
-    ApplyActiveImage (isActiveB);
-    Refresh();
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BlockInspectorPanel::ApplyActiveImage
-//
-//  The map, the image tabs and Contents set to the active image, without
-//  drawing it.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void BlockInspectorPanel::ApplyActiveImage (bool isB)
-{
-    m_isActiveB = isB && m_model->GetOtherModel() != nullptr;
-
-    m_map->SetModel             (&GetActiveModel());
-    m_map->SetDifferenceKinds   (m_isActiveB ? m_kindsB : m_kindsA);
-    m_imageTabs->SetActiveImage (m_isActiveB ? 1 : 0);
-    m_contents.SetModel         (&GetActiveModel());
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BlockInspectorPanel::GetActiveModel
-//
-////////////////////////////////////////////////////////////////////////////////
-
-BlockInspectorModel & BlockInspectorPanel::GetActiveModel() const
-{
-    return m_isActiveB && m_model->GetOtherModel() != nullptr ? *m_model->GetOtherModel() : *m_model;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BlockInspectorPanel::SetCompareNotice
-//
-//  The infobar with the comparison's totals by kind, while comparing.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void BlockInspectorPanel::SetCompareNotice()
-{
-    bool  isComparing = m_model->IsComparing();
-
-
-
-    m_compareNotice->SetText    (isComparing ? BlockDifferenceText::FormatTotals (BlockDifferenceText::CountKinds (m_model->GetVolumeDifferences())) : std::wstring());
-    m_compareNotice->SetVisible (isComparing);
-
-    if (m_scaler.GetDpi() != 0)
-    {
-        Layout (GetBounds(), m_scaler);
-    }
 }
 
 
@@ -728,17 +448,13 @@ void BlockInspectorPanel::LayoutNotices (const RECT & area, const DxuiDpiScaler 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  BlockInspectorPanel::StepDifference
+//  BlockInspectorPanel::ShowDifferencesTab
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void BlockInspectorPanel::StepDifference (bool isForward)
+void BlockInspectorPanel::ShowDifferencesTab()
 {
-    if (!IsBusy() && m_model->IsComparing())
-    {
-        ShowTab (Tab::Differences);
-        m_diffs->Step (isForward);
-    }
+    ShowTab (Tab::Differences);
 }
 
 
@@ -747,13 +463,19 @@ void BlockInspectorPanel::StepDifference (bool isForward)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  BlockInspectorPanel::GetDifferenceStepCount
+//  BlockInspectorPanel::OnComparisonOpened
+//
+//  The Differences overlay is on when a comparison opens, and its tab is
+//  shown.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-size_t BlockInspectorPanel::GetDifferenceStepCount() const
+void BlockInspectorPanel::OnComparisonOpened()
 {
-    return m_model != nullptr && m_model->IsComparing() ? m_diffs->GetStepCount() : 0;
+    m_isDiffsOn = true;
+    m_map->SetDiffsShown (true);
+    m_diffsChip->SetOn   (true);
+    ShowTab (Tab::Differences);
 }
 
 
@@ -762,13 +484,37 @@ size_t BlockInspectorPanel::GetDifferenceStepCount() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  BlockInspectorPanel::FormatDifferencePosition
+//  BlockInspectorPanel::InitStrip
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring BlockInspectorPanel::FormatDifferencePosition() const
+void BlockInspectorPanel::InitStrip()
 {
-    return m_diffs->FormatPosition();
+    m_strip = CreateChild<BlockStripView>();
+    m_strip->SetOnSelect ([this] (uint32_t block, bool isB) { m_compare.SelectStripBlock (block, isB); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorPanel::ShowStrip
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockInspectorPanel::ShowStrip()
+{
+    const BlockInspectorModel  & active  = m_compare.GetActiveModel();
+    bool                         isB     = &active != m_model;
+    uint32_t                     block   = m_model->GetBlock();
+
+
+
+    m_strip->SetRows (BlockStripRows::Build ({ m_contents.GetTree(), m_selector.GetCurrentItem(), active, isB ? m_model : m_model->GetOtherModel(), block,
+                                               m_compare.GetKinds (isB), m_compare.GetKinds (!isB), m_viewContext.palette, m_isDiffsOn && m_model->IsComparing() }));
+    m_strip->SetCurrent (block, m_compare.GetOtherBlock (block));
 }
 
 
@@ -1112,7 +858,8 @@ void BlockInspectorPanel::UpdateBusy()
     m_header.SetBusy     (isLong, m_jobs.CanCancel());
 
     for (IDxuiControl * control : { (IDxuiControl *) &m_contents.GetList(), (IDxuiControl *) &m_contents.GetSearch(), (IDxuiControl *) m_filesChip, (IDxuiControl *) m_diffsChip,
-                                    (IDxuiControl *) m_diffs, (IDxuiControl *) m_tabs, (IDxuiControl *) m_issues, (IDxuiControl *) m_imageTabs })
+                                    (IDxuiControl *) m_diffs, (IDxuiControl *) m_tabs, (IDxuiControl *) m_issues, (IDxuiControl *) m_imageTabs,
+                                    (IDxuiControl *) m_strip })
     {
         control->SetEnabled (!isLong);
     }
@@ -1150,10 +897,7 @@ void BlockInspectorPanel::Present()
 
 
     //  When a comparison ends, A is the active image again.
-    if (m_isActiveB && m_model->GetOtherModel() == nullptr)
-    {
-        ApplyActiveImage (false);
-    }
+    m_compare.CheckEnded();
 
     if (m_contents.Sync())
     {
@@ -1180,20 +924,11 @@ void BlockInspectorPanel::Present()
         m_tab = Tab::Contents;
     }
 
-    if (isComparing != m_isToolsCompare)
-    {
-        SetToolEntries (isComparing);
-    }
+    m_toolbar.SetComparing (isComparing);
 
     m_issues->Refresh();
-    //  B's map draws the current block outlined too.
-    if (m_isActiveB && m_model->GetOtherModel()->GetBlockCount() > 0)
-    {
-        m_model->GetOtherModel()->ReplaceBlock (std::min (m_model->GetBlock(), m_model->GetOtherModel()->GetBlockCount() - 1));
-    }
-
-    m_imageTabs->Refresh (*m_model, GetActiveModel(), m_viewContext.palette);
-    PlaceMap();
+    m_compare.PresentImages();
+    ShowStrip();
 
     if (m_scaler.GetDpi() != 0)
     {
@@ -1201,53 +936,8 @@ void BlockInspectorPanel::Present()
     }
 
     m_map->Refresh();
-    PresentDiffs();
+    m_compare.PresentDifferences();
     NotifyChanged();
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BlockInspectorPanel::PresentDiffs
-//
-//  The Differences list built again when the blocks that are different
-//  change, with the current block's row selected. When a comparison has
-//  just opened, its Differences tab is selected and so is the block of its
-//  first row.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void BlockInspectorPanel::PresentDiffs()
-{
-    bool  isNew = m_model->GetOther() != m_shownOther && m_model->GetOther() != nullptr;
-
-
-
-    if (m_model->GetOther() != m_shownOther || m_model->GetComparisonGeneration() != m_diffGeneration)
-    {
-        m_shownOther     = m_model->GetOther();
-        m_diffGeneration = m_model->GetComparisonGeneration();
-        m_diffs->Refresh();
-
-        m_kindsA = BlockCellColors::BuildKinds (m_model->GetVolumeDifferences(), false, m_model->GetBlockCount());
-        m_kindsB = m_model->GetOtherModel() != nullptr ? BlockCellColors::BuildKinds (m_model->GetVolumeDifferences(), true, m_model->GetOtherModel()->GetBlockCount()) : vector<int8_t>();
-        m_map->SetDifferenceKinds (m_isActiveB ? m_kindsB : m_kindsA);
-        m_map->Refresh();
-
-        SetCompareNotice();
-    }
-
-    if (isNew)
-    {
-        m_isDiffsOn = true;
-        m_map->SetDiffsShown (true);
-        m_diffsChip->SetOn   (true);
-        ShowTab (Tab::Differences);
-        m_diffs->SelectFirst();
-    }
 }
 
 
@@ -1305,7 +995,7 @@ bool BlockInspectorPanel::IsDifferencesShown() const
 
 void BlockInspectorPanel::ShowBytes()
 {
-    uint32_t  blockB = m_model->GetBlock() == m_pairA && m_pairB != BlockDifferenceItem::kNoBlock ? m_pairB : m_model->GetBlock();
+    uint32_t  blockB = m_compare.GetOtherBlock (m_model->GetBlock());
 
 
 
@@ -1389,7 +1079,8 @@ void BlockInspectorPanel::Layout (const RECT & boundsPx, const DxuiDpiScaler & s
     in.tabsShare = m_splitters.GetTabsShare();
     in.hexShare  = m_splitters.GetHexShare();
     in.headerPx    = BlockHeaderView::GetHeightPx (scaler);
-    in.toolbarPx   = m_tools != nullptr ? std::max (scaler.ToPx (m_tools->GetBandDp()), scaler.ToPx ((int) BlockHeaderView::kRowDip)) : 0;
+    in.toolbarPx   = m_toolbar.GetHeightPx (scaler, scaler.ToPx ((int) BlockHeaderView::kRowDip));
+    in.stripPx     = m_strip->GetRows().empty() ? 0 : (int) m_strip->GetRows().size() * scaler.ToPx ((int) BlockStripView::kRowDip);
     in.isComparing = m_model != nullptr && m_model->IsComparing();
     in.isCard      = m_contents.GetTree().HasCard();
 
@@ -1414,11 +1105,8 @@ void BlockInspectorPanel::Layout (const RECT & boundsPx, const DxuiDpiScaler & s
     m_splitters.SetBarRect (BlockPanelSplitters::Bar::Tabs, f.tabsSplitter);
     m_splitters.SetBarRect (BlockPanelSplitters::Bar::Hex,  f.hexSplitter);
 
-    if (m_tools != nullptr)
-    {
-        (void) m_tools->PlanForWidth (f.toolbar.right - f.toolbar.left, scaler);
-        m_tools->Layout (f.toolbar, scaler);
-    }
+    m_toolbar.Layout (f.toolbar, scaler);
+    m_strip->Layout  (f.strip, scaler);
 
     m_imageTabs->Place (f.imageTabs, f.partitionBar, scaler);
     m_imageTabs->SetVisible (!IsRectEmpty (&f.imageTabs) || !IsRectEmpty (&f.partitionBar));
@@ -1648,7 +1336,7 @@ bool BlockInspectorPanel::OnMouse (const DxuiMouseEvent & ev)
 
     m_hexPane.UpdateFieldTip (ev, m_text, m_theme);
 
-    if (RouteToolbar (ev))
+    if (m_toolbar.OnMouse (ev))
     {
         NotifyChanged();
         return true;
@@ -1694,7 +1382,7 @@ bool BlockInspectorPanel::OnMouse (const DxuiMouseEvent & ev)
     if (ev.kind == DxuiMouseEventKind::Wheel && !ev.ctrl)
     {
         for (IDxuiControl * child : { (IDxuiControl *) &m_hexPane.GetHexView(), (IDxuiControl *) &m_hexPane.GetFields(), (IDxuiControl *) &m_contents.GetList(), (IDxuiControl *) m_diffs,
-                                      (IDxuiControl *) m_issues })
+                                      (IDxuiControl *) m_issues, (IDxuiControl *) m_strip })
         {
             RECT  r = child->GetBounds();
 
@@ -1715,63 +1403,6 @@ bool BlockInspectorPanel::OnMouse (const DxuiMouseEvent & ev)
     }
 
     return RouteMouse (ev);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BlockInspectorPanel::RouteToolbar
-//
-//  DxuiToolbar is driven through its press, release and move calls, not
-//  OnMouse, so the panel makes those calls: a press on the toolbar and
-//  its release run the button under them, and a move over it hovers its
-//  buttons. True for an event the toolbar took.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool BlockInspectorPanel::RouteToolbar (const DxuiMouseEvent & ev)
-{
-    RECT  bounds   = m_tools != nullptr ? m_tools->GetBounds() : RECT {};
-    bool  isInside = m_tools != nullptr && m_tools->IsVisible() && PtInRect (&bounds, ev.positionDip) != FALSE;
-    int   x        = ev.positionDip.x;
-    int   y        = ev.positionDip.y;
-
-
-
-    if (m_tools == nullptr)
-    {
-        return false;
-    }
-
-    if (ev.kind == DxuiMouseEventKind::Down && ev.button == DxuiMouseButton::Left && isInside)
-    {
-        m_isToolsPressed = true;
-        (void) m_tools->OnToolbarLButtonDown (x, y);
-        return true;
-    }
-
-    if (ev.kind == DxuiMouseEventKind::Up && m_isToolsPressed)
-    {
-        m_isToolsPressed = false;
-        (void) m_tools->OnToolbarLButtonUp (x, y);
-        return true;
-    }
-
-    if (ev.kind == DxuiMouseEventKind::Move && isInside)
-    {
-        (void) m_tools->OnToolbarMouseMove (x, y);
-        return true;
-    }
-
-    if (ev.kind == DxuiMouseEventKind::Move || ev.kind == DxuiMouseEventKind::Leave)
-    {
-        m_tools->OnToolbarMouseLeave();
-    }
-
-    return false;
 }
 
 

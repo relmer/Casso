@@ -149,7 +149,7 @@ void BlockInspectorWindow::CreateParts()
     m_edits      = std::make_unique<BlockEditController>   (BlockEditController::Parts   { m_model, jobs, panel, *this, *this, m_session, m_session, m_clipboard });
     m_repair     = std::make_unique<BlockRepairController> (BlockRepairController::Parts { m_model, jobs, panel, panel.GetSelector(), *this, m_session, *m_edits, m_drives });
     m_tips       = std::make_unique<BlockInspectorTips>    (panel, jobs);
-    m_commandSet = std::make_unique<BlockCommandSet>       (BlockCommandSet::Parts       { m_model, jobs, panel, panel.GetSelector(), panel, *this, *this, m_session, m_session, *m_edits, *m_repair }, m_commands);
+    m_commandSet = std::make_unique<BlockCommandSet>       (BlockCommandSet::Parts       { m_model, jobs, panel, panel.GetSelector(), panel, panel.GetCompare(), *this, *this, m_session, m_session, *m_edits, *m_repair }, m_commands);
 
     m_tips->SetPopupHost (GetPopupHost());
     m_commandSet->Build();

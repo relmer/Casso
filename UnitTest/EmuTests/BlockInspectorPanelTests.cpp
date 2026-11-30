@@ -835,13 +835,13 @@ public:
         ev.kind        = DxuiMouseEventKind::Up;
         panel.OnMouse (ev);
 
-        Assert::IsTrue (&panel.GetActiveModel() == model.GetOtherModel(), L"B's maps are drawn");
+        Assert::IsTrue (&panel.GetCompare().GetActiveModel() == model.GetOtherModel(), L"B's maps are drawn");
         Assert::IsTrue (panel.GetContents().GetTree().GetItemCount() > 0, L"and Contents is B's");
 
         model.EndComparison();
         panel.Refresh();
 
-        Assert::IsTrue (&panel.GetActiveModel() == &model, L"A again once comparing ends");
+        Assert::IsTrue (&panel.GetCompare().GetActiveModel() == &model, L"A again once comparing ends");
     }
 
     TEST_METHOD (Panel_TypingInABRowChangesNothingAndInAnARowEditsA)

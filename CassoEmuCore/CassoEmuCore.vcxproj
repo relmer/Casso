@@ -1300,6 +1300,12 @@
     <ClCompile Include="Ui\Dialogs\StartupDownloadDialog.cpp" />
     <ClCompile Include="Ui\DiskInspector\Blocks\BlockCellColors.cpp" />
     <ClCompile Include="Ui\DiskInspector\Blocks\BlockCompareRows.cpp" />
+    <ClCompile Include="Ui\DiskInspector\Blocks\BlockCompareSession.cpp" />
+    <ClCompile Include="Ui\DiskInspector\Blocks\BlockCounterpart.cpp" />
+    <ClCompile Include="Ui\DiskInspector\Blocks\BlockStripCells.cpp" />
+    <ClCompile Include="Ui\DiskInspector\Blocks\BlockStripRows.cpp" />
+    <ClCompile Include="Ui\DiskInspector\Blocks\BlockStripView.cpp" />
+    <ClCompile Include="Ui\DiskInspector\Blocks\BlockToolbarRow.cpp" />
     <ClCompile Include="Ui\DiskInspector\Blocks\BlockContentsTree.cpp" />
     <ClCompile Include="Ui\DiskInspector\Blocks\BlockImageTabs.cpp" />
     <ClCompile Include="Ui\DiskInspector\Blocks\BlockIssuesView.cpp" />
@@ -2518,6 +2524,12 @@
     <ClInclude Include="Ui\UiShell.h" />
     <ClInclude Include="Ui\DiskInspector\Blocks\BlockCellColors.h" />
     <ClInclude Include="Ui\DiskInspector\Blocks\BlockCompareRows.h" />
+    <ClInclude Include="Ui\DiskInspector\Blocks\BlockCompareSession.h" />
+    <ClInclude Include="Ui\DiskInspector\Blocks\BlockCounterpart.h" />
+    <ClInclude Include="Ui\DiskInspector\Blocks\BlockStripCells.h" />
+    <ClInclude Include="Ui\DiskInspector\Blocks\BlockStripRows.h" />
+    <ClInclude Include="Ui\DiskInspector\Blocks\BlockStripView.h" />
+    <ClInclude Include="Ui\DiskInspector\Blocks\BlockToolbarRow.h" />
     <ClInclude Include="Ui\DiskInspector\Blocks\BlockContentsTree.h" />
     <ClInclude Include="Ui\DiskInspector\Blocks\BlockImageTabs.h" />
     <ClInclude Include="Ui\DiskInspector\Blocks\BlockIssuesView.h" />
