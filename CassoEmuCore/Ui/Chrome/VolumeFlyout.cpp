@@ -94,8 +94,7 @@ void VolumeFlyout::ToggleMute()
 
 void VolumeFlyout::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
 {
-    m_slider.SetRect (boundsDip);
-    m_slider.SetDpi  (scaler.GetDpi());
+    m_slider.Layout (boundsDip, scaler);
     SetBounds (boundsDip);
 }
 

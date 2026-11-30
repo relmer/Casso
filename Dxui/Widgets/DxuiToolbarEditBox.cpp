@@ -189,15 +189,15 @@ void DxuiToolbarEditBox::Layout (const RECT & rc, bool labeled, const DxuiDpiSca
     (void) labeled;
 
     m_rc = rc;
-    m_scaler.SetDpi (scaler.GetDpi());
-    m_input.SetDpi  (scaler.GetDpi());
+    m_scaler = scaler;
 
     right = m_scaler.ToPx ((m_glyph != nullptr) ? s_kGlyphSlotDip : s_kInsetDip);
 
-    m_input.SetRect (RECT { rc.left + m_scaler.ToPx (s_kInsetDip),
-                            rc.top,
-                            (std::max) (rc.left, rc.right - right),
-                            rc.bottom });
+    m_input.Layout (RECT { rc.left + m_scaler.ToPx (s_kInsetDip),
+                           rc.top,
+                           (std::max) (rc.left, rc.right - right),
+                           rc.bottom },
+                    scaler);
 }
 
 

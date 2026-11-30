@@ -310,8 +310,6 @@ void GoToDialog::OnCreate()
     m_shownKinds = InspectorGoTo::GetKinds (*m_analysis);
     m_kind       = (std::find (m_shownKinds.begin(), m_shownKinds.end(), m_kind) != m_shownKinds.end()) ? m_kind : GoToKind::Track;
 
-    m_kinds.SetDpi (GetDpi());
-
     for (DxuiTextInput * input : { &m_track, &m_input })
     {
         input->SetTheme        (m_theme);

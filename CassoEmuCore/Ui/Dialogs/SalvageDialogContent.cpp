@@ -244,6 +244,6 @@ void SalvageDialogContent::Paint (IDxuiPainter & painter, IDxuiTextRenderer & te
     bannerRect.bottom = static_cast<int> (y + bannerH);
 
     m_warning.SetRect (bannerRect);
-    m_warning.SetDpi (m_scaler.GetDpi());
+    m_warning.Layout (m_warning.GetBounds(), m_scaler);
     m_warning.Paint (painter, text, theme);
 }

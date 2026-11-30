@@ -193,7 +193,6 @@ public:
     bool  OnKey          (WPARAM vk);
 
     void  Paint          (IDxuiPainter & painter, IDxuiTextRenderer & text) const;
-    void  SetDpi         (UINT dpi) { m_scaler.SetDpi (dpi); }
 
     //
     //  IDxuiControl overrides — additive shims for DxuiPanel trees.

@@ -278,7 +278,6 @@ void ProfileDialogOverlay::Layout (const RECT & panelRect, const DxuiDpiScaler &
     int                           i        = 0;
     int                           count    = (int) m_sources.size();
     int                           copyAt   = FindCopyIndex();
-    UINT                          dpi      = scaler.GetDpi();
     std::vector<DxuiRadioOption>  options;
 
 
@@ -377,17 +376,17 @@ void ProfileDialogOverlay::Layout (const RECT & panelRect, const DxuiDpiScaler &
     m_secondary.SetOnClick ([this] { Decline(); });
     m_tertiary.SetOnClick  ([this] { Dismiss(); });
 
-    m_title.SetDpi       (dpi);
-    m_tertiary.SetDpi    (dpi);
-    m_nameLabel.SetDpi   (dpi);
-    m_name.SetDpi        (dpi);
-    m_sourceLabel.SetDpi (dpi);
-    m_source.SetDpi      (dpi);
-    m_copySource.SetDpi  (dpi);
-    m_errorLabel.SetDpi  (dpi);
-    m_errorRule.SetDpi   (dpi);
-    m_primary.SetDpi     (dpi);
-    m_secondary.SetDpi   (dpi);
+    m_title.Layout (m_title.GetBounds(), scaler);
+    m_tertiary.Layout (m_tertiary.GetBounds(), scaler);
+    m_nameLabel.Layout (m_nameLabel.GetBounds(), scaler);
+    m_name.Layout (m_name.GetBounds(), scaler);
+    m_sourceLabel.Layout (m_sourceLabel.GetBounds(), scaler);
+    m_source.Layout (m_source.GetBounds(), scaler);
+    m_copySource.Layout (m_copySource.GetBounds(), scaler);
+    m_errorLabel.Layout (m_errorLabel.GetBounds(), scaler);
+    m_errorRule.Layout (m_errorRule.GetBounds(), scaler);
+    m_primary.Layout (m_primary.GetBounds(), scaler);
+    m_secondary.Layout (m_secondary.GetBounds(), scaler);
 }
 
 

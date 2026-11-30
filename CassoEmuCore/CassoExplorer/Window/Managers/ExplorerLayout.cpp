@@ -307,7 +307,7 @@ void ExplorerLayout::RecomputeLayout()
 
     m_context.addressBar.Layout (m_context.toolbars.GetFreeRect(), m_toolbarBand.GetBounds(), body.right - body.left - m_context.scaler.ToPx (panes.tree));
 
-    m_context.tips.Layout (m_context.scaler.GetDpi(), m_client.right - m_client.left, m_client.bottom - m_client.top);
+    m_context.tips.Layout (m_context.scaler, m_client.right - m_client.left, m_client.bottom - m_client.top);
 
     //  The tree and the list are laid out empty under an expanded preview.
     //  Their widths stay in the preferences for the collapse.

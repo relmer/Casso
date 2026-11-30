@@ -311,6 +311,7 @@ EmulatorShell::~EmulatorShell()
     // is host-owned, not adopted, so it is not in this set.)
     if (m_host)
     {
+        m_chrome->m_driveWidgetPanel.ClearAdopted();
         m_host->GetRoot().ClearAdopted();
     }
 
@@ -678,7 +679,8 @@ bool EmulatorShell::AreDrivesOnStrip() const
 
 void EmulatorShell::LayoutDriveRowForTest (int clientW, int clientH, UINT dpi, int visibleCount)
 {
-    m_chrome->LayoutDriveWidgetsInCommandBar (m_disks->GetDriveChrome(), 0, clientW, clientH, dpi, 1.0f, visibleCount);
+    m_scaler.SetDpi (dpi);
+    m_chrome->LayoutDriveWidgetsInCommandBar (m_disks->GetDriveChrome(), 0, clientW, clientH, 1.0f, visibleCount);
 }
 
 

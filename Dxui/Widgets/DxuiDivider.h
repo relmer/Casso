@@ -23,18 +23,15 @@ class DxuiDivider : public IDxuiControl
 {
 public:
     void  SetRect (const RECT & rect) { SetBounds (rect); }
-    void  SetDpi  (UINT dpi)          { m_dpi = dpi; }
 
     void  Layout  (const RECT & boundsDip, const DxuiDpiScaler & scaler) override
     {
         SetBounds (boundsDip);
-        m_dpi = scaler.GetDpi();
+        m_scaler = scaler;
     }
 
     void  Paint   (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
 
 private:
-    static constexpr int  kBaseDpi = 96;
-
-    UINT  m_dpi = kBaseDpi;
+    DxuiDpiScaler  m_scaler;
 };
