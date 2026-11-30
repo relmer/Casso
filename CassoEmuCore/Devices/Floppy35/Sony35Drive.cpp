@@ -438,7 +438,8 @@ void Sony35Drive::Advance (uint64_t elapsedNs)
 //  ReadCell
 //
 //  The bit under the head, then the disk turns one cell. A stopped motor or
-//  an empty drive returns 0 for every cell.
+//  an empty drive returns 0 for every cell, and so does a side the disk
+//  doesn't have, though the disk turns.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -456,6 +457,12 @@ Byte Sony35Drive::ReadCell (uint64_t cellEndNs)
     }
 
     m_unreadNs -= std::min<uint64_t> (m_unreadNs, kCellNs);
+
+    if (GetSide() >= m_sides)
+    {
+        m_position = (m_position + 1) % GetTurnBits();
+        return 0;
+    }
 
     {
         std::vector<Byte>  & bits = GetTrackBits();
@@ -493,9 +500,9 @@ void Sony35Drive::WriteCell (Byte bit, uint64_t cellEndNs)
 
     m_unreadNs -= std::min<uint64_t> (m_unreadNs, kCellNs);
 
-    if (IsWriteProtected())
+    if (IsWriteProtected() || GetSide() >= m_sides)
     {
-        m_position = (m_position + 1) % GetTrackBits().size();
+        m_position = (m_position + 1) % GetTurnBits();
         return;
     }
 
@@ -836,16 +843,28 @@ void Sony35Drive::TurnUnread()
         return;
     }
 
-    {
-        std::vector<Byte>  & bits = GetTrackBits();
+    m_position  = (size_t) ((m_position + cells) % GetTurnBits());
+    m_unreadNs -= cells * kCellNs;
+    m_markShift = 0;
+    m_markLeft  = 0;
+}
 
 
 
-        m_position  = (size_t) ((m_position + cells) % bits.size());
-        m_unreadNs -= cells * kCellNs;
-        m_markShift = 0;
-        m_markLeft  = 0;
-    }
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetTurnBits
+//
+//  A turn's bits on the track under the head: its side's, or side 0's for a
+//  side the disk doesn't have.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t Sony35Drive::GetTurnBits()
+{
+    return (GetSide() < m_sides) ? GetTrackBits().size() : Gcr35Track::GetTrackBits (m_track);
 }
 
 

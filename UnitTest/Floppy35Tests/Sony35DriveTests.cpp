@@ -395,6 +395,42 @@ public:
     }
 
 
+    //  A ONE-SIDED DISK TURNS WHILE SIDE 1 IS SELECTED: the cells read 0,
+    //  and the disk moves past them, as the //c Plus's firmware selects side
+    //  1 to read the drive's status between reads.
+    TEST_METHOD (ReadCell_OnAOneSidedDisksSideOne_TurnsTheDisk)
+    {
+        constexpr size_t  kOnSideOne = 700;
+
+        FakeDiskFileIo     io;
+        Sony35Drive        drive (0);
+        std::vector<Byte>  track (Gcr35Track::GetTrackBits (0));
+        Byte               bit   = 0;
+
+
+
+        Insert (io, drive, Gcr35Track::kBlocksOneSide, 0x3C);
+        Command (drive, kCmdMotorOn);
+
+        for (Byte & each : track)
+        {
+            each = drive.ReadCell (0);
+        }
+
+        drive.SetSel (true);
+
+        for (size_t i = 0; i < kOnSideOne; i++)
+        {
+            bit |= drive.ReadCell (0);
+        }
+
+        drive.SetSel (false);
+
+        Assert::AreEqual<int> (0, bit, L"side 1's cells read 0");
+        Assert::AreEqual (track[kOnSideOne], drive.ReadCell (0), L"and the disk turned past them");
+    }
+
+
     //  Time the controller spends reading cells doesn't turn the disk again.
     TEST_METHOD (Advance_DoesNotTurnTheDiskForCellsRead)
     {

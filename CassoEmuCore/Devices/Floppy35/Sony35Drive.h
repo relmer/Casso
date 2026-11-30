@@ -106,7 +106,8 @@ private:
     void                 Emit         (Floppy35Op op, Byte sector = 0);
     void                 WatchMarks   (Byte bit);
     void                 TurnUnread   ();
-    bool                 IsTurning    () const { return m_motorOn && HasDisk() && GetSide() < m_sides; }
+    size_t               GetTurnBits  ();
+    bool                 IsTurning    () const { return m_motorOn && HasDisk(); }   // whichever side is selected
     HRESULT              InsertWoz    (IDiskFileIo & fileIo, const std::string & path, const std::vector<Byte> & bytes, const WriteProtectInfo & hostProtect, std::wstring & outError);
     HRESULT              FlushBlocks  ();
     HRESULT              FlushWoz     ();
