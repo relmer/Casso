@@ -929,21 +929,21 @@ void CassoLinkManager::AddConnectionRows (std::vector<DxuiPopupMenuItem> & items
     else if (m_context.app.links != nullptr && hasLocation && location.kind == Location::Kind::AppleDrive && location.innerPath.empty())
     {
         //  A drive's whole disk, read or written from its node. A block device
-        //  has no CassoLink disk or format here.
+        //  has no format here.
         bool          isBlock = TreeModel::TryParseLinkId (location.path, link, slot, drive) && drive >= CassoLinkBlockDevices::kFirstDrive;
 
         m_context.menus.AddMenuCommand (items, L"Create &image from...", [this, location]() { m_context.linkDrives.ReadDiskToImage (location); });
         m_context.menus.AddMenuCommand (items, L"&Write image to...",    [this, location]() { m_context.linkDrives.WriteImageToDisk (location); });
 
+        m_context.menus.AddMenuCommand (items, L"Write &CassoLink to disk...", [this, location]() { m_context.linkDrives.SaveLinkToDisk (location); });
+
+        if (HasVirtualDrives (TextEncoding::WideToNarrow (link)))
+        {
+            m_context.menus.AddMenuCommand (items, L"Write CassoLink &virtual drives disk...", [this, location]() { m_context.linkDrives.SaveLinkProDosToDisk (location); });
+        }
+
         if (!isBlock)
         {
-            m_context.menus.AddMenuCommand (items, L"Write &CassoLink to disk...", [this, location]() { m_context.linkDrives.SaveLinkToDisk (location); });
-
-            if (HasVirtualDrives (TextEncoding::WideToNarrow (link)))
-            {
-                m_context.menus.AddMenuCommand (items, L"Write CassoLink &virtual drives disk...", [this, location]() { m_context.linkDrives.SaveLinkProDosToDisk (location); });
-            }
-
             m_context.menus.AddMenuCommand (items, L"&Format disk...", [this, location]() { m_context.linkDrives.FormatAppleDisk (location); });
         }
 

@@ -32,12 +32,13 @@ public:
 
     using Rig = AppleDriveRig;
 
-    //  A ProDOS disk with small files in place of PRODOS and BASIC.SYSTEM.
-    static std::vector<Byte>  MakeUsersProDos()
+    //  A ProDOS disk with small files in place of PRODOS and BASIC.SYSTEM:
+    //  140K in DOS 3.3 order, or `bytes` in block order.
+    static std::vector<Byte>  MakeUsersProDos (size_t bytes = NibbleFormat::kImageByteSize)
     {
         static constexpr Byte  kSystemType = 0xFF;
 
-        std::vector<Byte>  users (NibbleFormat::kImageByteSize, 0);
+        std::vector<Byte>  users (bytes, 0);
 
         AssertSucceeded (ProDosSkeleton::Write (users, "USERS"));
         AssertSucceeded (ProDosFileWriter::WriteFile (users, "PRODOS", kSystemType, 0x0000, std::vector<Byte> (3000, 0x4C)));
@@ -234,13 +235,88 @@ public:
         rig.io.files["C:/Disks/Users.dsk"]  = users;
         rig.io.stamps["C:/Disks/Users.dsk"] = FileStamp { users.size(), 1 };
 
-        AssertSucceeded (CassoLinkProDosDisk::Make (users, "C:/Disks/Users.dsk", kSlowBaud, built));
+        AssertSucceeded (CassoLinkProDosDisk::Make (users, "C:/Disks/Users.dsk", kSlowBaud, CassoLinkProDosDisk::k140KBlocks, built));
 
         rig.Open (2);
         AssertSucceeded (rig.actions->GetLinkDisks().SaveLinkProDosToDisk ("Test", 2, L"C:/Disks/Users.dsk").hr);
         FinishWrite (rig);
 
         Assert::IsTrue (rig.Drive (2) == built, L"the drive has the disk made for the link's speed");
+    }
+
+
+
+
+    //  An 800K ProDOS disk makes the disk too, and a .po image is the 800K
+    //  disk in block order, with the files on it.
+    TEST_METHOD (SaveLinkProDosDisk_AsAPoImage_WritesThe35InchDisk)
+    {
+        static constexpr size_t  k800K = BlockBootBuilder::k800KBlocks * BlockBootBuilder::kBlockSize;
+
+        Rig                rig;
+        CassoLinkSettings  serial;
+        std::vector<Byte>  users    = MakeUsersProDos (k800K);
+        std::vector<Byte>  file;
+        Byte               fileType = 0;
+        Word               auxType  = 0;
+
+        rig.io.files["C:/Disks/Users.po"]  = users;
+        rig.io.stamps["C:/Disks/Users.po"] = FileStamp { users.size(), 1 };
+
+        AssertSucceeded (rig.actions->GetLinkDisks().SaveLinkProDosDisk (L"C:/Disks/Users.po", L"C:/Disks/Link.po", serial).hr);
+
+        Assert::AreEqual (k800K, rig.io.files["C:/Disks/Link.po"].size());
+        Assert::AreEqual (BlockBootBuilder::k800KBlocks, (size_t) ProDosSkeleton::GetVolumeBlockCount (rig.io.files["C:/Disks/Link.po"]));
+
+        for (const char * name : { "PRODOS", "BASIC.SYSTEM", "CASSOLINK", "STARTUP" })
+        {
+            AssertSucceeded (ProDosReader::ExtractFile (rig.io.files["C:/Disks/Link.po"], name, file, fileType, auxType));
+        }
+
+        AssertSucceeded (rig.actions->GetLinkDisks().SaveLinkProDosDisk (L"C:/Disks/Users.po", L"C:/Disks/Link.dsk", serial).hr);
+        Assert::AreEqual ((size_t) NibbleFormat::kImageByteSize, rig.io.files["C:/Disks/Link.dsk"].size(), L"the 800K disk makes a 140K .dsk too");
+    }
+
+
+
+
+    //  A block device gets the disk at its size, in block order.
+    TEST_METHOD (SaveLinkProDosToDisk_OnABlockDevice_WritesTheDiskAtItsSize)
+    {
+        static constexpr size_t  k800K = BlockBootBuilder::k800KBlocks * BlockBootBuilder::kBlockSize;
+
+        Rig                rig;
+        std::vector<Byte>  volume (k800K, 0);
+        std::vector<Byte>  users  = MakeUsersProDos();
+        std::vector<Byte>  built;
+
+        AssertSucceeded (ProDosSkeleton::Write (volume, "BIGDISK"));
+        rig.apple.blockDisk = volume;
+
+        rig.io.files["C:/Disks/Users.dsk"]  = users;
+        rig.io.stamps["C:/Disks/Users.dsk"] = FileStamp { users.size(), 1 };
+
+        AssertSucceeded (CassoLinkProDosDisk::Make (users, "C:/Disks/Users.dsk", CassoLinkSettings::kDefaultBaud, BlockBootBuilder::k800KBlocks, built));
+
+        AssertSucceeded (rig.links->Start ("Test"));
+
+        for (auto until = std::chrono::steady_clock::now() + std::chrono::seconds (20);
+             rig.links->GetBlockDevices ("Test").empty() && std::chrono::steady_clock::now() < until; )
+        {
+            rig.links->ProbeDrives();
+            rig.links->BuildTreeEntries();
+            std::this_thread::yield();
+        }
+
+        Assert::AreEqual ((size_t) 1, rig.links->GetBlockDevices ("Test").size(), L"the block device is listed");
+
+        rig.browser->GetNavigator().NavigateToLocation (Location::MakeAppleDrive (TreeModel::MakeLinkDriveId (L"Test", 7, CassoLinkBlockDevices::kFirstDrive), std::string()));
+        rig.Reload();
+
+        AssertSucceeded (rig.actions->GetLinkDisks().SaveLinkProDosToDisk ("Test", CassoLinkBlockDevices::kFirstDrive, L"C:/Disks/Users.dsk").hr);
+        FinishWrite (rig);
+
+        Assert::IsTrue (rig.apple.blockDisk == built, L"the block device is the 800K virtual drives disk");
     }
 
 

@@ -15,6 +15,7 @@
 #include "Core/TextEncoding.h"
 #include "Devices/Tape/WavCodec.h"
 #include "Machines/Apple2/Common/BlockBootBuilder.h"
+#include "Machines/Apple2/Common/VolumeImage.h"
 
 
 
@@ -135,14 +136,16 @@ ActionsTypes::Outcome ActionsLinkDisk::SaveLinkDiskImage (const std::wstring & i
 //  ActionsLinkDisk::SaveLinkProDosDisk
 //
 //  The CassoLink ProDOS disk, from the user's ProDOS disk at usersDisk, for
-//  the link's speed, saved as an image file on the PC.
+//  the link's speed, saved as an image file on the PC. A .po image is the
+//  800K 3.5-inch disk.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 ActionsTypes::Outcome ActionsLinkDisk::SaveLinkProDosDisk (const std::wstring & usersDisk, const std::wstring & imagePath, const CassoLinkSettings & settings)
 {
     std::vector<Byte>      disk;
-    ActionsTypes::Outcome  outcome = MakeLinkProDosDisk (usersDisk, settings, disk);
+    bool                   block   = _wcsicmp (std::filesystem::path (imagePath).extension().c_str(), L".po") == 0;
+    ActionsTypes::Outcome  outcome = MakeLinkProDosDisk (usersDisk, settings, block ? BlockBootBuilder::k800KBlocks : CassoLinkProDosDisk::k140KBlocks, disk);
     HRESULT                hr      = S_OK;
 
 
@@ -179,7 +182,7 @@ ActionsTypes::Outcome ActionsLinkDisk::SaveLinkProDosDisk (const std::wstring & 
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-ActionsTypes::Outcome ActionsLinkDisk::MakeLinkProDosDisk (const std::wstring & usersDisk, const CassoLinkSettings & settings, std::vector<Byte> & outDisk)
+ActionsTypes::Outcome ActionsLinkDisk::MakeLinkProDosDisk (const std::wstring & usersDisk, const CassoLinkSettings & settings, size_t blocks, std::vector<Byte> & outDisk)
 {
     ActionsTypes::Outcome  outcome;
     std::string            source  = TextEncoding::WideToNarrow (usersDisk);
@@ -192,12 +195,12 @@ ActionsTypes::Outcome ActionsLinkDisk::MakeLinkProDosDisk (const std::wstring & 
 
     if (SUCCEEDED (hr))
     {
-        hr = CassoLinkProDosDisk::Make (users, source, settings.baud, outDisk);
+        hr = CassoLinkProDosDisk::Make (users, source, settings.baud, blocks, outDisk);
     }
 
     if (hr == HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND) || hr == HRESULT_FROM_WIN32 (ERROR_INVALID_DATA))
     {
-        ActionsCopy::AppendMessage (outcome, hr, L"The CassoLink ProDOS disk could not be made. The disk chosen must be a 140K ProDOS disk with PRODOS and BASIC.SYSTEM.");
+        ActionsCopy::AppendMessage (outcome, hr, L"The CassoLink ProDOS disk could not be made. The disk chosen must be a ProDOS disk with PRODOS and BASIC.SYSTEM.");
     }
     else if (FAILED (hr))
     {
@@ -216,24 +219,52 @@ ActionsTypes::Outcome ActionsLinkDisk::MakeLinkProDosDisk (const std::wstring & 
 //  ActionsLinkDisk::SaveLinkProDosToDisk
 //
 //  The CassoLink ProDOS disk, made in memory for the link's speed, written
-//  to the linked Apple's drive.
+//  to the linked Apple's drive. A block device, such as a 3.5-inch drive,
+//  gets the disk at the device's size.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 ActionsTypes::Outcome ActionsLinkDisk::SaveLinkProDosToDisk (const std::string & link, int drive, const std::wstring & usersDisk)
 {
     std::vector<Byte>                   disk;
-    ActionsTypes::Outcome               outcome = MakeLinkProDosDisk (usersDisk, FindLinkSettings (link), disk);
+    ActionsTypes::Outcome               outcome;
     std::shared_ptr<ILinkImageSource>   image;
+    std::vector<CassoLinkBlockDevice>   devices = m_browser.GetLinks()->GetBlockDevices (link);
+    size_t                              index   = (size_t) (drive - CassoLinkBlockDevices::kFirstDrive);
+    size_t                              blocks  = CassoLinkProDosDisk::k140KBlocks;
 
 
+
+    if (drive >= CassoLinkBlockDevices::kFirstDrive)
+    {
+        if (index >= devices.size())
+        {
+            ActionsCopy::AppendMessage (outcome, HRESULT_FROM_WIN32 (ERROR_INVALID_DRIVE), L"The CassoLink ProDOS disk could not be made.");
+            return outcome;
+        }
+
+        blocks = devices[index].blocks;
+    }
+
+    outcome = MakeLinkProDosDisk (usersDisk, FindLinkSettings (link), blocks, disk);
 
     if (!outcome.Succeeded())
     {
         return outcome;
     }
 
-    image = std::make_shared<MemoryImageSource> (std::format ("casso-link-prodos-{}.dsk", drive), std::move (disk));
+    if (drive >= CassoLinkBlockDevices::kFirstDrive)
+    {
+        //  A block device takes its blocks in order, a 140K disk too.
+        std::vector<Byte>  ordered;
+
+        VolumeImage::SaveBlockPayload (disk, ordered);
+        image = std::make_shared<MemoryImageSource> (std::format ("casso-link-prodos-{}.po", drive), std::move (ordered));
+    }
+    else
+    {
+        image = std::make_shared<MemoryImageSource> (std::format ("casso-link-prodos-{}.dsk", drive), std::move (disk));
+    }
 
     ActionsAppleDrive::SubmitWrite (*m_browser.GetLinks(), link, drive, [drive, image] (CassoLinkSession & session) { return session.WriteDisk (drive, image); }, outcome);
 

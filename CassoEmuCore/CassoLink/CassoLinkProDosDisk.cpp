@@ -18,11 +18,15 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT CassoLinkProDosDisk::Make (const std::vector<Byte> & usersDisk, const std::string & usersPath, DWORD baud, std::vector<Byte> & outImage)
+HRESULT CassoLinkProDosDisk::Make (const std::vector<Byte> & usersDisk,
+                                   const std::string       & usersPath,
+                                   DWORD                     baud,
+                                   size_t                    blocks,
+                                   std::vector<Byte>       & outImage)
 {
     HRESULT                hr      = S_OK;
     std::vector<Byte>      sectors;
-    std::vector<Byte>      image (NibbleFormat::kImageByteSize, 0);
+    std::vector<Byte>      image;
     std::vector<Byte>      installer;
     std::vector<Byte>      startup;
     std::string            errors;
@@ -40,8 +44,10 @@ HRESULT CassoLinkProDosDisk::Make (const std::vector<Byte> & usersDisk, const st
     hr = VolumeImage::Load (usersDisk, usersPath, sectors, report);
     CHR (hr);
 
-    sized = sectors.size() == (size_t) NibbleFormat::kImageByteSize;
+    sized = ProDosSkeleton::IsValidVolumeSize (sectors.size());
     CBREx (sized, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    image.assign (blocks == k140KBlocks ? (size_t) NibbleFormat::kImageByteSize : blocks * (size_t) ProDosSkeleton::kBlockByteSize, 0);
 
     hr = ProDosSkeleton::Write (image, kVolumeName);
     CHR (hr);

@@ -889,7 +889,8 @@ void CassoLinkDriveManager::SaveLinkProDosDisk (const std::string & name)
     BAIL_OUT_IF (!chosen, S_OK);
 
     spec                  = FileDialogSpec();
-    spec.filters          = { FileDialogFilter { L"Disk images (*.dsk)", L"*.dsk" } };
+    spec.filters          = { FileDialogFilter { L"5.25-inch disk images (*.dsk)", L"*.dsk" },
+                              FileDialogFilter { L"3.5-inch disk images (*.po)",   L"*.po" } };
     spec.clientGuid       = s_kLinkDiskPickerGuid;
     spec.defaultFileName  = L"CassoLink ProDOS.dsk";
     spec.defaultExtension = L"dsk";
@@ -1004,7 +1005,7 @@ bool CassoLinkDriveManager::ChooseProDosDisk (const std::wstring & title, const 
 
 
 
-        spec.filters       = { FileDialogFilter { L"140K disk images (*.dsk, *.do, *.po)", L"*.dsk;*.do;*.po" },
+        spec.filters       = { FileDialogFilter { L"ProDOS disk images (*.dsk, *.do, *.po, *.2mg, *.hdv)", L"*.dsk;*.do;*.po;*.2mg;*.hdv" },
                                FileDialogFilter { L"All files (*.*)", L"*.*" } };
         spec.clientGuid    = s_kLinkDiskPickerGuid;
         spec.title         = L"Choose your ProDOS disk, with PRODOS and BASIC.SYSTEM";

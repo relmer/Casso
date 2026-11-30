@@ -35,7 +35,7 @@ public:
 
 private:
     CassoLinkSettings      FindLinkSettings   (const std::string & link) const;
-    ActionsTypes::Outcome  MakeLinkProDosDisk (const std::wstring & usersDisk, const CassoLinkSettings & settings, std::vector<Byte> & outDisk);
+    ActionsTypes::Outcome  MakeLinkProDosDisk (const std::wstring & usersDisk, const CassoLinkSettings & settings, size_t blocks, std::vector<Byte> & outDisk);
 
     CassoExplorerBrowser & m_browser;
 };
