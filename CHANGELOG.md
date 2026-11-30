@@ -12,7 +12,8 @@ Entries before versioning was introduced use dates only.
 
 - Ctrl++ and Ctrl+- zoom the window in 10% steps, keeping its aspect ratio. Both are in the View menu.
 - `--videorom <file>` runs any machine with this 2 KB or 4 KB character generator
-  ROM instead of the ROM the machine specifies.
+  ROM instead of the ROM the machine specifies, such as the Pig Font character
+  generator for the Apple ][+.
 - Casso Explorer has Form factor, Formatted size and Last used columns.
 - Casso Explorer's Casso node lists every disk and tape image in its folders,
   most recently used first. Cut, copy, rename and delete them there as in
@@ -73,6 +74,10 @@ Entries before versioning was introduced use dates only.
 
 ### Fixed
 
+- as65: a comma inside a double-quoted string, as in `db "A,B",0`, no longer
+  splits the operand.
+- as65: a directive keyword used as a label, as in `title nop`, is reported as
+  an error instead of being read as the directive.
 - The machine ROM download is offered in Casso Explorer before Casso has
   ever run, so thumbnails can be made.
 - The preview of an image on the Casso node includes its thumbnail.
