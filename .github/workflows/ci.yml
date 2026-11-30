@@ -69,14 +69,10 @@ jobs:
       #
       # Every project but ScenarioTests. CI doesn't run the scenario tests, and
       # building them took a sixth of each job. Build.ps1 builds them locally.
-      #
-      # Through scripts/CiBuild.proj, not Casso.sln -t:"...". The solution form
-      # built the projects one at a time on one node, so the program links and
-      # UnitTest ran in sequence. The project builds them in parallel.
       - name: Build
         shell: pwsh
         run: |
-          msbuild scripts/CiBuild.proj -m -p:CassoBuild=Ehm+CassoCore+Dxui+MeshCreator+CassoEmuCore+Casso+CassoCli+CassoExplorer+CassoShellExtension+CassoStorageCardBroker+UnitTest -p:Configuration=${{ matrix.configuration }} -p:Platform=${{ matrix.platform }} -p:PreBuildEventUseInBuild=false -p:PostBuildEventUseInBuild=false -p:PreferredToolArchitecture=x64
+          msbuild Casso.sln -m -t:"Ehm;CassoCore;Dxui;MeshCreator;CassoEmuCore;Casso;CassoCli;CassoExplorer;CassoShellExtension;CassoStorageCardBroker;UnitTest" -p:Configuration=${{ matrix.configuration }} -p:Platform=${{ matrix.platform }} -p:PreBuildEventUseInBuild=false -p:PostBuildEventUseInBuild=false -p:PreferredToolArchitecture=x64
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       # The ROMs are Apple's and are not in the repository. The suite reads
@@ -182,7 +178,8 @@ jobs:
       - name: Analyze
         shell: pwsh
         run: |
-          msbuild scripts/CiBuild.proj -m -p:CassoBuild=${{ matrix.projects }} -p:Configuration=Debug -p:Platform=x64 -p:PreBuildEventUseInBuild=false -p:PostBuildEventUseInBuild=false -p:PreferredToolArchitecture=x64 -p:CassoAnalyze=${{ matrix.projects }}
+          $targets = '${{ matrix.projects }}' -replace '\+', ';'
+          msbuild Casso.sln -m -t:"$targets" -p:Configuration=Debug -p:Platform=x64 -p:PreBuildEventUseInBuild=false -p:PostBuildEventUseInBuild=false -p:PreferredToolArchitecture=x64 -p:CassoAnalyze=${{ matrix.projects }}
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   build-arm64:
@@ -208,10 +205,9 @@ jobs:
       # then six and a half for its link-time code generation. The x64 jobs
       # compile and run the same test code.
       #
-      # No code analysis, for the reason given at the analyze job. Built
-      # through scripts/CiBuild.proj, for the reason given at the x64 build.
+      # No code analysis, for the reason given at the analyze job.
       - name: Build ARM64
-        run: msbuild scripts/CiBuild.proj -m -p:CassoBuild=Casso+CassoCli+CassoExplorer+CassoShellExtension+CassoStorageCardBroker -p:Configuration=${{ matrix.configuration }} -p:Platform=ARM64 -p:PreBuildEventUseInBuild=false -p:PostBuildEventUseInBuild=false -p:PreferredToolArchitecture=x64
+        run: msbuild Casso.sln -m -t:"Casso;CassoCli;CassoExplorer;CassoShellExtension;CassoStorageCardBroker" -p:Configuration=${{ matrix.configuration }} -p:Platform=ARM64 -p:PreBuildEventUseInBuild=false -p:PostBuildEventUseInBuild=false -p:PreferredToolArchitecture=x64
 
       # Hand the Release ARM64 binaries to the release job so it doesn't rebuild
       # them. Only on master pushes (the only place the release job runs).
