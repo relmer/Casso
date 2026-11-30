@@ -91,13 +91,13 @@ public:
     void     SetLayout     (std::unique_ptr<IDxuiLayout> layout);
 
     void  PropagateDpi   (const DxuiDpiScaler & scaler);
+    void  PropagateTheme ();
 
     //  The zoom for the panel's contents, 1 by default: the children are laid
     //  out with the panel's scaler zoomed by it. A change relays them out on
     //  the next layout pass.
     void   SetZoom        (float zoom);
     float  GetZoom        () const { return m_zoom; }
-    void  PropagateTheme ();
 
     bool  IsDirty        () const { return m_dirty; }
     void  ClearDirty     ()       { m_dirty = false; }
