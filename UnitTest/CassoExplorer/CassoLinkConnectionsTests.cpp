@@ -257,6 +257,30 @@ public:
 
 
 
+    //  A drive being read again is listed with the volume last read, so its
+    //  node stays in the tree and stays selected.
+    TEST_METHOD (TreeEntries_ListADriveBeingReadAgain)
+    {
+        Rig                         rig;
+        VolumeListing               listing;
+        HRESULT                     result = S_OK;
+        std::vector<LinkTreeEntry>  entries;
+
+
+
+        Assert::IsTrue (rig.WaitForListing (1, listing, result));
+        Assert::IsTrue (rig.WaitForListing (2, listing, result));
+
+        rig.links->Invalidate ("Test", 1);
+        entries = rig.links->BuildTreeEntries();
+
+        Assert::AreEqual ((size_t) 2, entries[0].drives.size());
+        Assert::AreEqual (1, entries[0].drives[0].drive);
+        Assert::AreEqual (std::wstring (L"DOS 3.3 volume 200"), entries[0].drives[0].volume);
+    }
+
+
+
 
     //  A connected Apple's drives are read without being opened, and a drive
     //  is listed only once its catalog has arrived; until then the link has
