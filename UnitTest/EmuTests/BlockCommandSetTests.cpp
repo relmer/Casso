@@ -213,8 +213,9 @@ public:
 
         AssertSucceeded (BlockImageFile::Open (rig.io, "other.po", file, error));
         AssertSucceeded (rig.model.CompareWith (std::move (file)));
+        rig.panel.Refresh();
 
-        Assert::AreEqual (std::wstring (L"1 difference"), rig.commands.differenceCount->GetLabelText());
+        Assert::AreEqual (std::wstring (L"1 difference"), rig.commands.differenceCount->GetLabelText(), L"the first row, Free space, isn't one of the steps");
         Assert::IsTrue   (rig.set.TryRunWindowKey (MakeKey ('N', false, true), isResult));
         Assert::IsTrue   (isResult);
         Assert::AreEqual (kChanged, rig.model.GetBlock());

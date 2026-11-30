@@ -221,6 +221,10 @@ public:
     bool              FindDifference (bool isForward, uint32_t & outBlock) const;
     BlockImageFile  * GetOther       () const { return m_otherModel != nullptr ? &m_otherModel->GetFile() : nullptr; }
 
+    //  Image B opened as a second model while comparing, for B's maps;
+    //  null while not comparing.
+    BlockInspectorModel  * GetOtherModel () const { return m_otherModel.get(); }
+
     //  While comparing, the other image's volumes, found and mapped as this
     //  image's are.
     int               GetOtherVolumeCount () const           { return m_otherModel != nullptr ? m_otherModel->GetVolumeCount() : 0; }

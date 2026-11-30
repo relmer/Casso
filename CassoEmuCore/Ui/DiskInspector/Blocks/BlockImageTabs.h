@@ -20,15 +20,16 @@ class BlockInspectorModel;
 //  narrow to click, labeled with its name and file system; a click on one
 //  calls the band function with its band. While comparing, the A and B
 //  tabs: each with its image's file name and a thumbnail of its map in the
-//  difference coloring. A is the active image. Refresh reads the model, so
-//  Paint doesn't.
+//  difference coloring; a click on one calls the image function. Refresh
+//  reads the models, so Paint doesn't.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 class BlockImageTabs : public IDxuiControl
 {
 public:
-    using BandFn = std::function<void (int band)>;
+    using BandFn  = std::function<void (int band)>;
+    using ImageFn = std::function<void (int image)>;
 
     static constexpr float     kMinSegmentDip = 40.0f;
     static constexpr float     kPadDip        = 4.0f;
@@ -48,15 +49,21 @@ public:
     static int  HitTest (const vector<RECT> & rects, POINT point);
 
     //  A thumbnail's cells, kThumbColumns by kThumbRows, row by row, from
-    //  each block's role and whether it differs. A cell has the color of
-    //  its most notable block.
-    static vector<uint32_t>  BuildThumbnail (const vector<SectorRole> & roles, const vector<bool> & differs, const DiskInspectorPalette & palette);
+    //  each block's role and the kind of the difference that covers it. A
+    //  cell has the color of its most notable block.
+    static vector<uint32_t>  BuildThumbnail (const vector<SectorRole> & roles, const vector<int8_t> & kinds, const DiskInspectorPalette & palette);
 
-    void  SetOnBand (BandFn fn) { m_onBand = std::move (fn); }
+    void  SetOnBand  (BandFn fn)  { m_onBand  = std::move (fn); }
+
+    //  A press on a tab, with its image, 0 for A and 1 for B.
+    void  SetOnImage (ImageFn fn) { m_onImage = std::move (fn); }
+
+    //  The image whose tab is drawn as the active one.
+    void  SetActiveImage (int image) { m_activeImage = image; }
 
     //  The partitions, the tabs' labels and the thumbnails from the model,
     //  read again when its maps or its comparison change.
-    void  Refresh (const BlockInspectorModel & model, const DiskInspectorPalette & palette);
+    void  Refresh (const BlockInspectorModel & model, const BlockInspectorModel & active, const DiskInspectorPalette & palette);
 
     //  The band whose segment is drawn as the one on the map.
     void  SetActiveBand (int band) { m_activeBand = band; }
@@ -78,19 +85,24 @@ public:
 private:
     void  PaintTab (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, size_t index) const;
 
-    DxuiDpiScaler             m_scaler;
-    BandFn                    m_onBand;
-    vector<int>               m_bands;
-    vector<uint32_t>          m_counts;
-    vector<std::wstring>      m_labels;
-    vector<std::wstring>      m_names;                      // each image's tab label
-    vector<uint32_t>          m_thumbnail;
-    vector<RECT>              m_segments;
-    vector<RECT>              m_tabRects;
-    RECT                      m_tabArea        = {};
-    RECT                      m_barArea        = {};
-    int                       m_activeBand     = -1;
-    uint32_t                  m_mapGeneration  = 0;
-    uint32_t                  m_diffGeneration = 0;
-    const void              * m_other          = nullptr;   // the other image the thumbnails were built for
+    static vector<uint32_t>  BuildImageThumbnail (const BlockInspectorModel & image, bool isB, const BlockInspectorModel & model, const DiskInspectorPalette & palette);
+
+    DxuiDpiScaler                      m_scaler;
+    BandFn                             m_onBand;
+    ImageFn                            m_onImage;
+    vector<int>                        m_bands;
+    vector<uint32_t>                   m_counts;
+    vector<std::wstring>               m_labels;
+    vector<std::wstring>               m_names;                      // each image's tab label
+    std::array<vector<uint32_t>, 2>    m_thumbnails;                 // A's, then B's
+    vector<RECT>                       m_segments;
+    vector<RECT>                       m_tabRects;
+    RECT                               m_tabArea        = {};
+    RECT                               m_barArea        = {};
+    int                                m_activeBand     = -1;
+    uint32_t                           m_mapGeneration  = 0;
+    uint32_t                           m_diffGeneration = 0;
+    const void                       * m_other          = nullptr;   // the other image the thumbnails were built for
+    const void                       * m_active         = nullptr;   // and the image the partitions were read from
+    int                                m_activeImage    = 0;
 };

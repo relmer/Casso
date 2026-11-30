@@ -32,6 +32,10 @@ public:
 
     void  Create (DxuiPanel & host, BlockInspectorModel * model, const IDxuiTheme * theme, HWND hwnd, IDxuiTextRenderer * text);
 
+    //  The model whose maps the tree is built from, as for the active image
+    //  while comparing; the tree is built again at the next Sync.
+    void  SetModel (BlockInspectorModel * model) { m_model = model; m_tree.SetModel (model); m_generation = 0; }
+
     //  The text for the card's row; with none, the file's name.
     void  SetRootLabel (const std::wstring & label) { m_rootLabel = label; }
 

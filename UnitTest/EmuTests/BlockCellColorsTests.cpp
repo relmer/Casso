@@ -23,14 +23,14 @@ public:
     TEST_METHOD (GetCompareColor_DifferenceThenGrayThenBackground)
     {
         DiskInspectorPalette  palette = DiskInspectorPalette::MakeFallback (true);
-        uint32_t              used    = BlockCellColors::GetCompareColor (palette, SectorRole::FileData, false);
+        uint32_t              used    = BlockCellColors::GetCompareColor (palette, SectorRole::FileData, BlockCellColors::kNoKind);
 
 
 
-        Assert::AreEqual (palette.colors.difference, BlockCellColors::GetCompareColor (palette, SectorRole::Free, true));
-        Assert::AreEqual (palette.background,        BlockCellColors::GetCompareColor (palette, SectorRole::Free, false));
+        Assert::AreEqual (palette.colors.difference, BlockCellColors::GetCompareColor (palette, SectorRole::Free, (int8_t) VolumeDifferenceKind::Changed));
+        Assert::AreEqual (palette.background,        BlockCellColors::GetCompareColor (palette, SectorRole::Free, BlockCellColors::kNoKind));
         Assert::AreNotEqual (palette.background, used);
-        Assert::AreEqual (used, BlockCellColors::GetCompareColor (palette, SectorRole::VolumeBitmap, false), L"every block in use is the same gray");
+        Assert::AreEqual (used, BlockCellColors::GetCompareColor (palette, SectorRole::VolumeBitmap, BlockCellColors::kNoKind), L"every block in use is the same gray");
     }
 
 
@@ -44,5 +44,38 @@ public:
 
         Assert::AreEqual (6,  BlockCellColors::GetMarkPx (1, scaler));
         Assert::AreEqual (20, BlockCellColors::GetMarkPx (20, scaler));
+    }
+
+
+    TEST_METHOD (BuildKinds_ColorsEachImagesBlocksByTheRowThatCoversThem)
+    {
+        DiskInspectorPalette       palette = DiskInspectorPalette::MakeFallback (true);
+        vector<VolumeDifferences>  volumes (1);
+        DifferenceRow              changed;
+        DifferenceRow              onlyB;
+        vector<int8_t>             kindsA;
+        vector<int8_t>             kindsB;
+
+
+
+        volumes[0].firstA = 10;
+        volumes[0].firstB = 20;
+
+        changed.kind    = VolumeDifferenceKind::Changed;
+        changed.blocksA = { 1, 2 };
+        changed.blocksB = { 3 };
+        onlyB.kind      = VolumeDifferenceKind::OnlyInB;
+        onlyB.blocksB   = { 3, 4 };
+
+        volumes[0].rows = { changed, onlyB };
+
+        kindsA = BlockCellColors::BuildKinds (volumes, false, 40);
+        kindsB = BlockCellColors::BuildKinds (volumes, true, 40);
+
+        Assert::IsTrue (kindsA[11] == (int8_t) VolumeDifferenceKind::Changed, L"in A's numbers, after the volume's start");
+        Assert::IsTrue (kindsA[13] == BlockCellColors::kNoKind);
+        Assert::IsTrue (kindsB[23] == (int8_t) VolumeDifferenceKind::Changed, L"the first row that covers a block");
+        Assert::IsTrue (kindsB[24] == (int8_t) VolumeDifferenceKind::OnlyInB);
+        Assert::AreEqual (BlockCellColors::kOnlyInBArgb, BlockCellColors::GetCompareColor (palette, SectorRole::FileData, kindsB[24]));
     }
 };

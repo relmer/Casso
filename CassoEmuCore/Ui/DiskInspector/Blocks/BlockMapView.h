@@ -62,6 +62,10 @@ public:
     uint32_t  GetRangeFirst () const { return m_rangeFirst; }
     uint32_t  GetRangeCount () const;
 
+    //  While comparing, the kind of the difference that covers each of the
+    //  image's blocks, as BlockCellColors::BuildKinds has them.
+    void  SetDifferenceKinds (vector<int8_t> kinds) { m_kinds = std::move (kinds); }
+
     //  Whether each file's blocks have a different color, in place of the
     //  one color for all files' data.
     void  SetFilesColored (bool isColored) { m_isFilesColored = isColored; }
@@ -176,6 +180,10 @@ private:
     uint32_t                    m_rangeFirst       = 0;
     uint32_t                    m_rangeCount       = 0;
     uint32_t                    m_labelsFirst      = 0;
+    const void                * m_blocksModel      = nullptr;   // the model the roles were read from
+    const void                * m_labelsModel      = nullptr;   // and the labels
+    vector<int8_t>              m_kinds;
+    vector<int8_t>              m_cellKinds;
     bool                        m_isFilesColored   = false;
     vector<bool>                m_highlighted;
     vector<std::wstring>        m_labels;   // each cell in view's file or structure, where the cells are labeled

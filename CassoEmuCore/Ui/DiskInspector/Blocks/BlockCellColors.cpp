@@ -12,11 +12,11 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-uint32_t BlockCellColors::GetCompareColor (const DiskInspectorPalette & palette, SectorRole role, bool isDifferent)
+uint32_t BlockCellColors::GetCompareColor (const DiskInspectorPalette & palette, SectorRole role, int8_t kind)
 {
-    if (isDifferent)
+    if (kind != kNoKind)
     {
-        return palette.colors.difference;
+        return GetKindColor (palette, (VolumeDifferenceKind) kind);
     }
 
     if (role == SectorRole::Free)
@@ -33,6 +33,32 @@ uint32_t BlockCellColors::GetCompareColor (const DiskInspectorPalette & palette,
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BlockCellColors::GetKindColor
+//
+//  A changed block has the theme's difference color.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t BlockCellColors::GetKindColor (const DiskInspectorPalette & palette, VolumeDifferenceKind kind)
+{
+    switch (kind)
+    {
+        case VolumeDifferenceKind::OnlyInA:   return kOnlyInAArgb;
+        case VolumeDifferenceKind::OnlyInB:   return kOnlyInBArgb;
+        case VolumeDifferenceKind::Volume:    return kVolumeArgb;
+        case VolumeDifferenceKind::FreeSpace: return kFreeSpaceArgb;
+        case VolumeDifferenceKind::Changed:   break;
+    }
+
+    return palette.colors.difference;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BlockCellColors::GetMarkPx
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -40,4 +66,60 @@ uint32_t BlockCellColors::GetCompareColor (const DiskInspectorPalette & palette,
 int BlockCellColors::GetMarkPx (int cellPx, const DxuiDpiScaler & scaler)
 {
     return std::max (cellPx, (int) std::ceil (scaler.ToPxf (kMinMarkDip)));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockCellColors::BuildKinds
+//
+////////////////////////////////////////////////////////////////////////////////
+
+vector<int8_t> BlockCellColors::BuildKinds (const vector<VolumeDifferences> & volumes, bool isB, uint32_t blockCount)
+{
+    vector<int8_t>  kinds (blockCount, kNoKind);
+
+
+
+    for (const VolumeDifferences & volume : volumes)
+    {
+        for (const DifferenceRow & row : volume.rows)
+        {
+            MarkRow (row, isB ? volume.firstB : volume.firstA, isB, kinds);
+        }
+    }
+
+    return kinds;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockCellColors::MarkRow
+//
+//  A row's blocks, then its children's. A block marked already is left
+//  with the first kind marked.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockCellColors::MarkRow (const DifferenceRow & row, uint32_t first, bool isB, vector<int8_t> & ioKinds)
+{
+    for (uint32_t block : isB ? row.blocksB : row.blocksA)
+    {
+        if (block != BlockMap::kNoBlock && first + block < ioKinds.size() && ioKinds[first + block] == kNoKind)
+        {
+            ioKinds[first + block] = (int8_t) row.kind;
+        }
+    }
+
+    for (const DifferenceRow & child : row.children)
+    {
+        MarkRow (child, first, isB, ioKinds);
+    }
 }

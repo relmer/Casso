@@ -38,6 +38,12 @@ public:
     void  Create       (DxuiPanel & parent);
     void  SetPopupHost (DxuiHwndSource * host) { m_fieldTip.SetPopupHost (host); }
 
+    //  B's block compared with the current block while comparing; with
+    //  kSameBlock, B's block at the current block's number.
+    static constexpr uint32_t  kSameBlock = UINT32_MAX;
+
+    void  SetOtherBlock (uint32_t block) { m_otherBlock = block; }
+
     //  The band under a byte that differs from the other image's.
     void  SetDifferenceArgb (uint32_t argb) { m_differenceArgb = argb; }
 
@@ -129,4 +135,5 @@ private:
     HoverField         m_hoverField;
     vector<bool>       m_isMatch;               // while comparing, each byte that matches the other image's
     uint32_t           m_composedRow    = 0;     // the bytes in a row the view's bytes were composed for
+    uint32_t           m_otherBlock     = kSameBlock;
 };

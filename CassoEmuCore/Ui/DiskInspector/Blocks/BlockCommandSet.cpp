@@ -131,9 +131,9 @@ void BlockCommandSet::Build()
     c.nextSector                    = make (L"&Next block", L"Page Down", [&navigation] () { navigation.Step (1); });
     c.nextSector->isEnabled         = [&model] () { return model.IsOpen() && model.GetBlock() + 1 < model.GetBlockCount(); };
     c.previousDifference            = make (L"Previous &difference", L"Shift+F8", [this] () { StepDifference (false); });
-    c.previousDifference->isEnabled = [&model] () { return model.IsOpen() && model.CountDifferent() > 0; };
+    c.previousDifference->isEnabled = [&model, &display] () { return model.IsOpen() && display.GetDifferenceStepCount() > 0; };
     c.nextDifference                = make (L"Next d&ifference", L"F8", [this] () { StepDifference (true); });
-    c.nextDifference->isEnabled     = [&model] () { return model.IsOpen() && model.CountDifferent() > 0; };
+    c.nextDifference->isEnabled     = [&model, &display] () { return model.IsOpen() && display.GetDifferenceStepCount() > 0; };
 
     //  The difference buttons and their count on the toolbar while comparing.
     c.previousDifference->shortLabel     = L"Previous difference";
@@ -146,7 +146,7 @@ void BlockCommandSet::Build()
     c.nextDifference->isGlyphInMenus     = true;
     c.differenceCount                    = make (L"Differences", L"", [&display] () { display.ShowDifferences(); });
     c.differenceCount->isEnabled         = [&model, &jobs] () { return model.IsOpen() && !jobs.IsBusy() && model.IsComparing(); };
-    c.differenceCount->labelText         = [&model] () { return BlockComparison::FormatCount (model.CountDifferent()); };
+    c.differenceCount->labelText         = [&display] () { return display.FormatDifferencePosition(); };
     c.differenceCount->tip               = L"Open the Differences list";
 
     //  Disk
@@ -377,12 +377,5 @@ void BlockCommandSet::GoToBlock()
 
 void BlockCommandSet::StepDifference (bool isForward)
 {
-    uint32_t  block = 0;
-
-
-
-    if (m_parts.model.FindDifference (isForward, block))
-    {
-        m_parts.navigation.SelectBlock (block);
-    }
+    m_parts.display.StepDifference (isForward);
 }

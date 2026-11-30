@@ -189,12 +189,16 @@ bool BlockHexPane::ShowBytes (BlockInspectorModel & model)
 
     if (m_isComparing)
     {
-        hr = model.ReadOtherBlock (block, other);
+        hr = model.ReadOtherBlock (m_otherBlock == kSameBlock ? block : m_otherBlock, other);
         IGNORE_RETURN_VALUE (hr, S_OK);
 
         m_bytesB.assign (other.begin(), other.end());
         m_isMatch.assign (bytes.size(), true);
-        model.GetFields (block, other, fieldsB);
+        //  B's fields from B's maps, at B's block.
+        if (model.GetOtherModel() != nullptr)
+        {
+            model.GetOtherModel()->GetFields (m_otherBlock == kSameBlock ? block : m_otherBlock, other, fieldsB);
+        }
 
         for (i = 0; i < bytes.size(); i++)
         {

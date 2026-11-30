@@ -16,12 +16,13 @@ class BlockInspectorModel;
 //
 //  BlockDifferencesView
 //
-//  Block mode's Differences list while comparing: a row for each block that
-//  is different, under a row of filter pills, one for each kind with its
-//  count, and a row with the Dates option: while it is on, a block whose
-//  only differences are dates isn't different. With no blocks that differ,
-//  "No blocks differ" is drawn in place of the pills. Selecting a row calls
-//  the view's select function with the row.
+//  Block mode's Differences tab while comparing: the comparison's rows as a
+//  tree, under a row of pills, one for each kind with its count, a click
+//  turning the kind off or on, and the Dates and Location options at the
+//  right. A row opens and closes as a Contents row does: a click on its
+//  arrow, a double-click, Enter, and Left and Right. Selecting a row, or
+//  stepping to one, calls the pair function with the blocks it selects in
+//  each image.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -29,39 +30,63 @@ class BlockDifferencesView : public InspectorTableView
 {
 public:
     using ChangedFn = std::function<void ()>;
+    using PairFn    = std::function<void (const BlockDifferenceItem & item)>;
 
     BlockDifferencesView (InspectorViewContext & context, BlockInspectorModel & model);
 
-    //  Builds the rows again from the model, keeping the filter and sort.
+    //  Builds the items again from the model, keeping the hidden kinds.
     void  Refresh ();
 
-    //  The block a row refers to, or false.
-    bool  TryGetBlock (const TableRow & row, uint32_t & outBlock) const;
+    void  SetOnPair (PairFn fn) { m_onPair = std::move (fn); }
 
-    //  Selects the row of a block, without calling the select function.
-    void  SelectBlock (uint32_t block);
+    //  Dates or Location was turned on or off, which changes the rows.
+    void  SetOnOptionsChanged (ChangedFn fn) { m_onOptionsChanged = std::move (fn); }
 
-    //  Ignore Dates was turned on or off, which changes the blocks that are
-    //  different.
-    void  SetOnIgnoreChanged (ChangedFn fn) { m_onIgnoreChanged = std::move (fn); }
+    //  The first row selected, as when a comparison opens.
+    void  SelectFirst ();
+
+    //  The next or the previous field or block, in list order, from the
+    //  selected item. The count's text, as "2 of 5 differences".
+    void          Step           (bool isForward);
+    size_t        GetStepCount   () const { return m_steps.size(); }
+    std::wstring  FormatPosition () const;
+
+    //  Opens or closes an item, and Right and Left on the selected one.
+    void  Toggle     (int item);
+    bool  OnArrowKey (const DxuiKeyEvent & ev);
+
+    const vector<BlockDifferenceItem> &  GetItems    () const { return m_items; }
+    int                                  GetSelected () const { return m_selected; }
 
     bool  OnMouse (const DxuiMouseEvent & ev) override;
+    bool  OnKey   (const DxuiKeyEvent & ev) override;
 
 protected:
     int   GetTopHeightPx () const override;
     void  PaintTop       (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, const RECT & top) override;
 
 private:
-    void  OnSort    (int column);
+    static constexpr int     kDatesOption    = 0;
+    static constexpr int     kLocationOption = 1;
+    static constexpr size_t  kIndentSpaces   = 4;
+
+    void  ShowRows  ();
+    void  Choose    (int item, bool isCalled);
+    void  Reveal    (int item);
     void  FlowPills (IDxuiTextRenderer & text);
+    bool  OnPress   (const DxuiMouseEvent & ev);
 
     BlockInspectorModel                   & m_model;
     vector<BlockDifferenceItem>             m_items;
-    vector<std::pair<std::wstring, int>>    m_kinds;
-    std::set<std::wstring>                  m_hidden;
-    int                                     m_sortColumn   = -1;
-    bool                                    m_isDescending = false;
+    vector<int>                             m_rows;          // the items on screen, in order
+    vector<int>                             m_steps;
+    vector<BlockDifferenceText::KindCount>  m_kinds;
+    std::set<VolumeDifferenceKind>          m_hidden;
+    int                                     m_selected     = -1;
+    bool                                    m_isChoosing   = false;
     InspectorPillRows                       m_pills;
     int                                     m_topHeightPx  = 0;
-    ChangedFn                               m_onIgnoreChanged;
+    IDxuiTextRenderer                     * m_text         = nullptr;
+    PairFn                                  m_onPair;
+    ChangedFn                               m_onOptionsChanged;
 };

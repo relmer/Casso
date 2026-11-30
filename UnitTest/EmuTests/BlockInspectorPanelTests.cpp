@@ -14,6 +14,8 @@
 #include "Ui/DiskInspector/Blocks/BlockHexSource.h"
 #include "Ui/DiskInspector/Blocks/BlockHexView.h"
 #include "Ui/DiskInspector/Blocks/BlockCompareRows.h"
+#include "Ui/DiskInspector/Blocks/BlockDifferencesView.h"
+#include "Ui/DiskInspector/Blocks/BlockImageTabs.h"
 #include "Ui/DiskInspector/Blocks/BlockInspectorPanel.h"
 #include "Ui/DiskInspector/Blocks/BlockMapGrid.h"
 #include "Ui/DiskInspector/Blocks/BlockMapView.h"
@@ -790,6 +792,57 @@ public:
         Assert::AreEqual ((uint64_t) kBlockBytes, panel.GetHexView()->GetSource()->GetByteCount(), L"one block's bytes when comparing ends");
     }
 
+
+    TEST_METHOD (Panel_OpeningAComparisonSelectsTheDifferencesTabAndItsFirstRow)
+    {
+        FakeDiskFileIo        io;
+        BlockInspectorModel   model;
+        BlockInspectorPanel   panel;
+        DxuiDarkTheme         theme;
+        MockDxuiTextRenderer  text;
+
+
+
+        OpenComparison (io, model, panel, theme, text);
+
+        Assert::IsTrue   (panel.GetShownTab() == BlockInspectorPanel::Tab::Differences);
+        Assert::AreEqual (0, panel.GetDifferences().GetSelected(), L"the first row");
+        Assert::IsFalse  (panel.GetDifferences().GetItems().empty());
+        Assert::IsTrue   (HasText (text, BlockDifferenceText::FormatTotals (BlockDifferenceText::CountKinds (model.GetVolumeDifferences()))), L"the totals are over the tabs");
+    }
+
+    TEST_METHOD (Panel_AClickOnTabBMakesBTheActiveImage)
+    {
+        FakeDiskFileIo        io;
+        BlockInspectorModel   model;
+        BlockInspectorPanel   panel;
+        DxuiDarkTheme         theme;
+        MockDxuiTextRenderer  text;
+        DxuiMouseEvent        ev;
+        RECT                  tab   = {};
+
+
+
+        OpenComparison (io, model, panel, theme, text);
+
+        Assert::AreEqual ((size_t) 2, panel.GetImageTabs().GetTabs().size());
+
+        tab            = panel.GetImageTabs().GetTabs()[1];
+        ev.button      = DxuiMouseButton::Left;
+        ev.positionDip = { (tab.left + tab.right) / 2, (tab.top + tab.bottom) / 2 };
+        ev.kind        = DxuiMouseEventKind::Down;
+        panel.OnMouse (ev);
+        ev.kind        = DxuiMouseEventKind::Up;
+        panel.OnMouse (ev);
+
+        Assert::IsTrue (&panel.GetActiveModel() == model.GetOtherModel(), L"B's maps are drawn");
+        Assert::IsTrue (panel.GetContents().GetTree().GetItemCount() > 0, L"and Contents is B's");
+
+        model.EndComparison();
+        panel.Refresh();
+
+        Assert::IsTrue (&panel.GetActiveModel() == &model, L"A again once comparing ends");
+    }
 
     TEST_METHOD (Panel_TypingInABRowChangesNothingAndInAnARowEditsA)
     {

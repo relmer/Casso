@@ -1,4 +1,5 @@
 #include "Pch.h"
+#include "Ui/DiskInspector/Blocks/BlockCellColors.h"
 #include "Ui/DiskInspector/Blocks/BlockImageTabs.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -78,16 +79,16 @@ public:
         DiskInspectorPalette  palette = DiskInspectorPalette::MakeFallback (true);
         size_t                count   = (size_t) BlockImageTabs::kThumbColumns * BlockImageTabs::kThumbRows * 4;
         vector<SectorRole>    roles   (count, SectorRole::Free);
-        vector<bool>          differs (count, false);
+        vector<int8_t>        kinds   (count, BlockCellColors::kNoKind);
         vector<uint32_t>      cells;
 
 
 
         roles[1]   = SectorRole::FileData;
         roles[4]   = SectorRole::FileData;
-        differs[5] = true;
+        kinds[5]   = (int8_t) VolumeDifferenceKind::Changed;
 
-        cells = BlockImageTabs::BuildThumbnail (roles, differs, palette);
+        cells = BlockImageTabs::BuildThumbnail (roles, kinds, palette);
 
         Assert::AreEqual ((size_t) BlockImageTabs::kThumbColumns * BlockImageTabs::kThumbRows, cells.size());
         Assert::AreNotEqual (palette.background, cells[0], L"a block in use makes the cell gray");

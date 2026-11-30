@@ -87,7 +87,8 @@ void BlockMapView::Refresh()
     m_roles.assign (m_grid.GetCellCount(), SectorRole::Free);
     m_owners.assign (m_grid.GetCellCount(), -1);
     m_highlighted.assign (m_grid.GetCellCount(), false);
-    m_differs.assign (m_grid.GetCellCount(), false);
+    m_differs.assign   (m_grid.GetCellCount(), false);
+    m_cellKinds.assign (m_grid.GetCellCount(), BlockCellColors::kNoKind);
     m_hasHighlight = false;
     m_highlightBox = {};
 
@@ -113,9 +114,10 @@ void BlockMapView::Refresh()
             m_hasHighlight      = true;
         }
 
-        if (m_isDiffsShown && m_model->IsDifferent (m_rangeFirst + block))
+        if (m_isDiffsShown && m_rangeFirst + block < m_kinds.size() && m_kinds[m_rangeFirst + block] != BlockCellColors::kNoKind)
         {
-            m_differs[cell] = true;
+            m_differs[cell]   = true;
+            m_cellKinds[cell] = m_cellKinds[cell] == BlockCellColors::kNoKind ? m_kinds[m_rangeFirst + block] : m_cellKinds[cell];
         }
     }
 
@@ -148,13 +150,14 @@ void BlockMapView::ReadBlocks()
         return;
     }
 
-    if (m_blockRoles.size() == m_blockCount && m_blocksGeneration == m_model->GetMapGeneration() && m_blocksFirst == m_rangeFirst)
+    if (m_blockRoles.size() == m_blockCount && m_blocksGeneration == m_model->GetMapGeneration() && m_blocksFirst == m_rangeFirst && m_blocksModel == m_model)
     {
         return;
     }
 
     m_blocksGeneration = m_model->GetMapGeneration();
     m_blocksFirst      = m_rangeFirst;
+    m_blocksModel      = m_model;
     m_blockRoles.assign (m_blockCount, SectorRole::Free);
     m_blockOwners.assign (m_blockCount, -1);
 
@@ -1393,10 +1396,11 @@ void BlockMapView::ReadLabels (const RECT & grid)
         return;
     }
 
-    if (m_labelGeneration != m_model->GetMapGeneration() || m_labelsFirst != m_rangeFirst)
+    if (m_labelGeneration != m_model->GetMapGeneration() || m_labelsFirst != m_rangeFirst || m_labelsModel != m_model)
     {
         m_labelGeneration = m_model->GetMapGeneration();
         m_labelsFirst     = m_rangeFirst;
+        m_labelsModel     = m_model;
         m_blockLabels.clear();
     }
 
@@ -1571,7 +1575,7 @@ uint32_t BlockMapView::GetCellColor (const DiskInspectorPalette & palette, uint3
 
 
 
-    color = isCompare ? BlockCellColors::GetCompareColor (palette, m_roles[cell], m_differs[cell]) : color;
+    color = isCompare ? BlockCellColors::GetCompareColor (palette, m_roles[cell], m_cellKinds[cell]) : color;
 
     return m_hasHighlight && !m_highlighted[cell] && m_roles[cell] != SectorRole::Free && !isCompare ? InspectorMarquee::Dim (palette, color) : color;
 }
@@ -1765,7 +1769,6 @@ void BlockMapView::PaintDiffMarks (IDxuiPainter & painter, float left, float top
 {
     int       cellPx = m_grid.GetCellPx();
     int       markPx = BlockCellColors::GetMarkPx (cellPx, m_scaler);
-    uint32_t  argb   = BlockCellColors::GetCompareColor (m_palette, SectorRole::FileData, true);
     uint32_t  cell   = 0;
     RECT      at     = {};
     float     cx     = 0.0f;
@@ -1793,7 +1796,7 @@ void BlockMapView::PaintDiffMarks (IDxuiPainter & painter, float left, float top
             cx = left + (float) (at.left + at.right) / 2.0f;
             cy = top + (float) (at.top + at.bottom) / 2.0f;
 
-            painter.FillRect (cx - (float) markPx / 2.0f, cy - (float) markPx / 2.0f, (float) markPx, (float) markPx, argb);
+            painter.FillRect (cx - (float) markPx / 2.0f, cy - (float) markPx / 2.0f, (float) markPx, (float) markPx, BlockCellColors::GetCompareColor (m_palette, m_roles[cell], m_cellKinds[cell]));
         }
     }
 }

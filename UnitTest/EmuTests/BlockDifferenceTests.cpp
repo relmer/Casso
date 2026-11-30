@@ -106,19 +106,6 @@ public:
     }
 
 
-    static BlockDifferenceItem MakeItem (uint32_t block, const std::wstring & file, const std::wstring & kind)
-    {
-        BlockDifferenceItem  item;
-
-
-
-        item.block = block;
-        item.file  = file;
-        item.kind  = kind;
-
-        return item;
-    }
-
     TEST_METHOD (TryCompare_CountsTheBytesThatDifferAndTheFirst)
     {
         std::array<Byte, kBlockBytes>  mine   = {};
@@ -218,7 +205,6 @@ public:
         Assert::IsFalse  (model.IsDifferent (kDirectory), L"its only change is a date");
         Assert::IsTrue   (model.FindDifference (true, block));
         Assert::AreEqual (kFreeBlock, block);
-        Assert::AreEqual ((size_t) 1, BlockDifferenceText::BuildItems (model).size());
         Assert::AreEqual ((size_t) 2, model.GetDifferences().size(), L"the differences include the ones in dates");
 
         model.SetIgnoringDates (false);
@@ -227,14 +213,17 @@ public:
     }
 
 
-    TEST_METHOD (BuildItems_HasTheFileTheKindAndTheDetails)
+    //  A changed file's row, then its block that differs; the free block
+    //  that differs is under the Free space row.
+    TEST_METHOD (BuildItems_AChangedFileHasItsPathAndTheBlockThatDiffers)
     {
-        FakeDiskFileIo                io;
-        BlockInspectorModel           model;
-        vector<Byte>                  volume = MakeProDos();
-        vector<Byte>                  other  = volume;
-        uint32_t                      seed   = 0;
-        vector<BlockDifferenceItem>   items;
+        FakeDiskFileIo               io;
+        BlockInspectorModel          model;
+        vector<Byte>                 volume  = MakeProDos();
+        vector<Byte>                 other   = volume;
+        uint32_t                     seed    = 0;
+        vector<BlockDifferenceItem>  items;
+        bool                         isFound = false;
 
 
 
@@ -249,31 +238,37 @@ public:
 
         other[seed * kBlockBytes + 0x40] ^= 0xFF;
         other[seed * kBlockBytes + 0x41] ^= 0xFF;
-        other[kFreeBlock * kBlockBytes]  ^= 0xFF;
 
         Compare (io, volume, other, model);
-        items = BlockDifferenceText::BuildItems (model);
+        items = BlockDifferenceText::BuildItems (model.GetVolumeDifferences(), {});
 
-        Assert::AreEqual ((size_t) 2, items.size());
-        Assert::AreEqual (seed, items[0].block);
-        Assert::AreEqual (std::wstring (L"SEED"), items[0].file);
-        Assert::AreEqual (std::wstring (BlockMap::GetRoleName (model.GetRole (seed))), items[0].kind);
-        Assert::AreEqual (std::wstring (L"2 bytes differ, first at +$040"), items[0].details);
-        Assert::AreEqual (kFreeBlock, items[1].block);
-        Assert::IsTrue   (items[1].file.empty(), L"a free block is in no file");
+        for (size_t i = 0; i < items.size(); i++)
+        {
+            if (items[i].type == BlockDifferenceItem::Type::Row && items[i].cells[BlockDifferenceText::kName].find (L"SEED") != std::wstring::npos)
+            {
+                isFound = true;
+
+                Assert::IsTrue   (items[i].kind == VolumeDifferenceKind::Changed);
+                Assert::AreEqual (std::wstring (L"Contents"), items[i].cells[BlockDifferenceText::kDetails]);
+                Assert::IsFalse  (items[i].children.empty());
+                Assert::AreEqual (std::wstring (L"2 bytes differ, first at +$040"), items[(size_t) items[i].children[0]].cells[BlockDifferenceText::kDetails]);
+                Assert::AreEqual (seed, items[(size_t) items[i].children[0]].blockA, L"the block row selects the block in A");
+            }
+        }
+
+        Assert::IsTrue (isFound, L"SEED is a changed file");
     }
 
 
-    TEST_METHOD (BuildItems_ABlockPastTheOtherImagesEndIsOnlyInThisOne)
+    TEST_METHOD (Compare_ABlockPastTheOtherImagesEndIsOnlyInThisOne)
     {
         static constexpr uint32_t  kShortBlocks = 1550;
         static constexpr uint32_t  kPast        = 1560;
 
-        FakeDiskFileIo                io;
-        BlockInspectorModel           model;
-        vector<Byte>                  volume = MakeProDos();
-        vector<Byte>                  other;
-        vector<BlockDifferenceItem>   items;
+        FakeDiskFileIo       io;
+        BlockInspectorModel  model;
+        vector<Byte>         volume = MakeProDos();
+        vector<Byte>         other;
 
 
 
@@ -281,54 +276,125 @@ public:
         other.assign (volume.begin(), volume.begin() + (ptrdiff_t) (kShortBlocks * kBlockBytes));
 
         Compare (io, volume, other, model);
-        items = BlockDifferenceText::BuildItems (model);
 
-        Assert::AreEqual ((size_t) 1, items.size());
-        Assert::AreEqual (kPast, items[0].block);
-        Assert::AreEqual (std::wstring (L"Only in a.po"), items[0].kind);
+        Assert::AreEqual ((size_t) 1, model.GetDifferences().size());
+        Assert::AreEqual (kPast, model.GetDifferences()[0].block);
         Assert::AreEqual (0, model.GetDifferences()[0].onlyIn);
     }
 
 
-    TEST_METHOD (CountKinds_AndFormatKind)
+    //  One volume's rows of each kind, built here rather than compared.
+    static vector<VolumeDifferences> MakeVolumes()
     {
-        vector<BlockDifferenceItem>             items = { MakeItem (5, L"", L"Volume bitmap"), MakeItem (6, L"", L"Volume bitmap"), MakeItem (2, L"", L"Directory") };
-        vector<std::pair<std::wstring, int>>    kinds = BlockDifferenceText::CountKinds (items);
+        vector<VolumeDifferences>  volumes (1);
+        DifferenceRow              changed;
+        DifferenceRow              onlyA;
+        DifferenceRow              onlyB;
+        DifferenceRow              header;
+        BlockPairDifference        pair;
+        FieldDifference            field;
 
 
 
-        Assert::AreEqual ((size_t) 2, kinds.size());
-        Assert::AreEqual (std::wstring (L"Directory"), kinds[0].first);
-        Assert::AreEqual (1, kinds[0].second);
-        Assert::AreEqual (2, kinds[1].second);
-        Assert::AreEqual (std::wstring (L"2 volume bitmap"), BlockDifferenceText::FormatKind (kinds[1].first, kinds[1].second));
+        volumes[0].firstA = 100;
+        volumes[0].firstB = 200;
+
+        pair.number                = 2;
+        pair.blockA                = 7;
+        pair.blockB                = 9;
+        pair.difference.byteCount  = 1;
+        pair.difference.firstByte  = 0x10;
+
+        field.label = L"EOF";
+        field.a     = L"300";
+        field.b     = L"301";
+
+        changed.kind       = VolumeDifferenceKind::Changed;
+        changed.path       = L"GAMES/HELLO";
+        changed.isContents = true;
+        changed.isEntry    = true;
+        changed.fields     = { field };
+        changed.blocks     = { pair };
+        changed.blocksA    = { 5, 7 };
+        changed.blocksB    = { 6, 9 };
+
+        onlyA.kind    = VolumeDifferenceKind::OnlyInA;
+        onlyA.path    = L"OLD";
+        onlyA.blocksA = { 11 };
+
+        onlyB.kind    = VolumeDifferenceKind::OnlyInB;
+        onlyB.path    = L"NEW";
+        onlyB.blocksB = { 12 };
+
+        header.kind   = VolumeDifferenceKind::Volume;
+        header.part   = VolumePart::Header;
+        header.fields = { field };
+
+        volumes[0].rows = { changed, onlyA, onlyB, header };
+
+        return volumes;
     }
 
 
-    TEST_METHOD (BuildRows_FiltersByKindAndSortsByAnyColumn)
+    TEST_METHOD (BuildItems_EachKindsRowsFieldsAndBlocks)
     {
-        vector<BlockDifferenceItem>  items = { MakeItem (9, L"B", L"File data"), MakeItem (3, L"C", L"Directory"), MakeItem (5, L"A", L"File data") };
-        vector<TableRow>             rows;
+        vector<VolumeDifferences>    volumes = MakeVolumes();
+        vector<BlockDifferenceItem>  items   = BlockDifferenceText::BuildItems (volumes, {});
 
 
 
-        rows = BlockDifferenceText::BuildRows (items, {}, -1, false);
+        Assert::AreEqual ((size_t) 7, items.size(), L"four rows, the changed file's field and block, and the header's field");
 
-        Assert::AreEqual ((size_t) 3, rows.size());
-        Assert::AreEqual (std::wstring (L"3"), rows[0].cells[BlockDifferenceText::kBlock], L"block order by default");
-        Assert::AreEqual (1, rows[0].finding);
+        Assert::AreEqual (std::wstring (L"GAMES/HELLO"), items[0].cells[BlockDifferenceText::kName]);
+        Assert::AreEqual (std::wstring (L"Contents and entry"), items[0].cells[BlockDifferenceText::kDetails]);
+        Assert::AreEqual (105u, items[0].blockA, L"a row selects its first block, in the image's numbers");
+        Assert::AreEqual (206u, items[0].blockB);
 
-        rows = BlockDifferenceText::BuildRows (items, {}, BlockDifferenceText::kFile, false);
+        Assert::IsTrue   (items[1].type == BlockDifferenceItem::Type::Field);
+        Assert::AreEqual (std::wstring (L"EOF"), items[1].cells[BlockDifferenceText::kName]);
+        Assert::AreEqual (std::wstring (L"300"), items[1].cells[BlockDifferenceText::kA]);
+        Assert::AreEqual (std::wstring (L"301"), items[1].cells[BlockDifferenceText::kB]);
 
-        Assert::AreEqual (std::wstring (L"A"), rows[0].cells[BlockDifferenceText::kFile]);
+        Assert::IsTrue   (items[2].type == BlockDifferenceItem::Type::Block);
+        Assert::AreEqual (std::wstring (L"Block 2"), items[2].cells[BlockDifferenceText::kName]);
+        Assert::AreEqual (std::wstring (L"1 byte differs, at +$010"), items[2].cells[BlockDifferenceText::kDetails]);
+        Assert::AreEqual (107u, items[2].blockA);
+        Assert::AreEqual (209u, items[2].blockB, L"B's block at B's number");
 
-        rows = BlockDifferenceText::BuildRows (items, {}, BlockDifferenceText::kFile, true);
+        Assert::AreEqual (std::wstring (L"Only in A"), items[3].cells[BlockDifferenceText::kDetails]);
+        Assert::AreEqual (BlockDifferenceItem::kNoBlock, items[4].blockA, L"a row only in B has no block in A");
+        Assert::AreEqual (212u, items[4].blockB);
+        Assert::AreEqual (std::wstring (L"Header"), items[5].cells[BlockDifferenceText::kName]);
 
-        Assert::AreEqual (std::wstring (L"C"), rows[0].cells[BlockDifferenceText::kFile], L"a second click reverses the sort");
+        Assert::IsTrue (BlockDifferenceText::GetSteps (items) == vector<int> { 1, 2, 6 }, L"the fields and the blocks, in list order");
+    }
 
-        rows = BlockDifferenceText::BuildRows (items, { L"File data" }, -1, false);
 
-        Assert::AreEqual ((size_t) 1, rows.size());
-        Assert::AreEqual (std::wstring (L"Directory"), rows[0].cells[BlockDifferenceText::kKind]);
+    TEST_METHOD (BuildItems_AHiddenKindHasNoRows)
+    {
+        vector<BlockDifferenceItem>  items = BlockDifferenceText::BuildItems (MakeVolumes(), { VolumeDifferenceKind::Changed, VolumeDifferenceKind::Volume });
+
+
+
+        Assert::AreEqual ((size_t) 2, items.size());
+        Assert::AreEqual (std::wstring (L"OLD"), items[0].cells[BlockDifferenceText::kName]);
+        Assert::IsTrue   (BlockDifferenceText::GetSteps (items).empty(), L"no fields or blocks to step through");
+    }
+
+
+    TEST_METHOD (CountsPillsTotalsAndPosition)
+    {
+        vector<BlockDifferenceText::KindCount>  counts = BlockDifferenceText::CountKinds (MakeVolumes());
+
+
+
+        Assert::AreEqual ((size_t) 4, counts.size());
+        Assert::IsTrue   (counts[0].first == VolumeDifferenceKind::Changed);
+        Assert::AreEqual (1, counts[0].second);
+        Assert::AreEqual (std::wstring (L"1 only in B"), BlockDifferenceText::FormatKind (VolumeDifferenceKind::OnlyInB, 1));
+        Assert::AreEqual (std::wstring (L"1 changed, 1 only in A, 1 only in B, 1 volume"), BlockDifferenceText::FormatTotals (counts));
+        Assert::AreEqual (std::wstring (L"The images are identical"), BlockDifferenceText::FormatTotals ({}));
+        Assert::AreEqual (std::wstring (L"2 of 5 differences"), BlockDifferenceText::FormatPosition (1, 5));
+        Assert::AreEqual (std::wstring (L"5 differences"), BlockDifferenceText::FormatPosition (-1, 5));
     }
 };
