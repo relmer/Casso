@@ -2401,4 +2401,4 @@ The saved reads are in `Downloads`: `Karateka recapture 8.woz.reads` (written an
 - [x] T1547 Phase D: the Differences tab as a tree over `VolumeComparison`'s result, with the pills, the options, the infobar's totals, and Previous and Next over the block and field rows
 - [ ] T1548 Phase D: the map's and thumbnails' coloring by kind, a selected row selected in both images, and the owner's look with pairs of the same and of different layouts
 - [x] T1549 Phase E: `BlockStripView` over `FileBlockList`, two aligned rows while comparing, with unit tests for the cells and the hit test
-- [ ] T1550 Run the whole unit test suite and the tree style check, update Story 40 and its FRs in spec.md, record the results in validation.md, and add the CHANGELOG entry
+- [x] T1550 Run the whole unit test suite and the tree style check, update Story 40 and its FRs in spec.md, record the results in validation.md, and add the CHANGELOG entry

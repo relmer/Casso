@@ -1594,3 +1594,49 @@ from the Status to the next request. The estimate from saved reads was about
 Each of the five captures of Karateka side A has the loader's marks: `D5 AA AA`
 and `B7 AB AA` at 2.0, and `B5 AA AB` and `BC AB AB` at 2.5, each pair half a
 turn apart as in the original (T1449).
+
+## Block inspector redesign, unit tests only (2026-11-30)
+
+Debug x64 build from this branch. Only the unit tests have run; nothing in
+this section has been checked on screen, and the owner's look is pending.
+
+- The layout around the map:
+  - `BlockInspectorLayoutTests`: the map column, the tabs, the strip and the
+    block area are placed for each window size, with and without a
+    comparison or a card.
+  - `BlockPanelSplittersTests`: the splitters move, are clamped, and are saved.
+  - `BlockContentsTests`: the Contents tree for a card, a volume, system
+    areas, directories, files and a file's parts, built when first drawn,
+    with search over the volume.
+  - `BlockIssuesViewTests`: the findings as rows, with Repair.
+  - `BlockImageTabsTests`: the A and B tabs and the partition bar's segments.
+  - `BlockCellColorsTests`: the map's coloring by kind of difference.
+  - `BlockSelectionHistoryTests`: Back and Forward over the one selection.
+  - `BlockInspectorPanelTests`: the panel's selection between the map,
+    Contents and the block area.
+- The block area while comparing:
+  - `BlockCompareRowsTests`: hex rows that match are drawn once, and rows
+    that differ are drawn A over B with the differing bytes marked.
+  - `BlockInspectorPanelTests`: the fields' A and B columns, the header line
+    with both block numbers, and Ctrl+C in a B row.
+- The comparison by file:
+  - `FileBlockListTests`: a file's blocks in file order by fork, with sparse
+    blocks, for ProDOS, Pascal and HFS.
+  - `VolumeComparisonTests`: files matched by path, contents fork by fork,
+    entries field by field, the Dates and Location options, volume
+    structures, free space, and an unrecognized volume compared block by
+    block.
+- The Differences tab:
+  - `BlockDifferenceTests`: the tree's rows, pills, stepping, the position
+    text and the totals.
+  - `BlockCommandSetTests`: Previous, Next, Alt+P and Alt+N.
+  - `BlockInspectorPanelTests`: a new comparison selects the Differences tab
+    and its first row.
+- The file strip:
+  - `BlockStripCellsTests`: a seedling, a tree file with its index blocks
+    first, a sparse block, two forks with a gap, two images aligned by each
+    block's number in the file and drawn A over B whichever image is active,
+    more blocks than cells, and the hit test.
+  - `BlockCounterpartTests`: B's block for the same layout, for a file at
+    other blocks, for a block past the other file's end, and for a file only
+    in one image.
