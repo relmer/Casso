@@ -15,7 +15,7 @@ pieces:
    history and keys as its members;
 3. a checked state for buttons, in place of `DxuiButton::SetEmphasis`.
 
-`FindWidgetSet` was to keep only the debugger's part: which pane has which box,
+`FindWidgetSet` was to be reduced to the debugger's part: which pane has which box,
 placing a box over its pane, floating windows, saving, and key precedence.
 
 ## What the review found
@@ -24,10 +24,10 @@ placing a box over its pane, floating windows, saving, and key precedence.
   searchable: the console, the source documents, the code and disassembly
   views, the memory windows and the list panes. The proposal assumed the
   console and the source documents only.
-- **The accessory area mostly exists.** `DxuiTextInput::SetRightInsetPx` keeps
-  the text, caret and selection clear of the toggles, which `FindWidgetSet`
+- **The accessory area mostly exists.** `DxuiTextInput::SetRightInsetPx` stops
+  the text, caret and selection short of the toggles, which `FindWidgetSet`
   lays inside the field and hit-tests ahead of it.
-- **No new tab rule is needed.** The option buttons are tab stops after the
+- **A new tab rule adds nothing.** The option buttons are tab stops after the
   field while the widget is open, and the widget is hidden while it is closed.
   A focus-dependent tab stop, such as the one 048 plans, changes nothing here.
 - **The toggles already draw as checked.** The find buttons use
