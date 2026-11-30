@@ -1,106 +1,50 @@
-# Find box redesign (proposal)
+# Find box redesign (declined)
 
-**Status**: proposal for review. Nothing here is approved or scheduled.
-**Written**: 2026-11-30, from the 048-smartport-drives session, after a read of
-`FindWidgets.h` and a skim of `FindWidgets.cpp` at `cf90fd570`. Verify every
-statement below against the code before acting on it.
+**Status**: declined by the owner, 2026-11-30, after a review against the code
+at `cf90fd570`. Nothing here is scheduled.
 
-## Why
+## What was proposed
 
-The searching half of find is in Dxui: `IDxuiFindTarget`, `DxuiTextFind` and
-`DxuiTextViewFind`. The box half is in the debugger:
+The debugger's find widget (`FindWidgetSet` in
+`CassoEmuCore/Ui/Debugger/Panes/FindWidgets.*`) was to move into Dxui as three
+pieces:
 
-- `FindWidget` is a struct of loose control pointers: a plate, a
-  `DxuiTextInput`, and a `DxuiButton` for each option and action.
-- `FindWidgetSet` creates the controls, lays the option buttons over the text
-  input, routes the keys, steps the history, moves a widget into a floating
-  window, and saves the options and history.
-- The option buttons are out of the tab order only because the whole widget is
-  hidden while find is closed. There is no rule for "a tab stop inside a field".
-- The on state of the case, word and regex buttons is drawn with
-  `DxuiButton::SetEmphasis`, which is the dialog default-button emphasis.
+1. a `DxuiTextInput` accessory area for controls drawn inside the field, with
+   a tab stop that applies only while the field has the focus;
+2. a `DxuiFindBox` control that calls an `IDxuiFindTarget`, with the options,
+   history and keys as its members;
+3. a checked state for buttons, in place of `DxuiButton::SetEmphasis`.
 
-A second consumer (the explorer preview's hex search, `PreviewFindBar`) cannot
-reuse any of it.
+`FindWidgetSet` was to keep only the debugger's part: which pane has which box,
+placing a box over its pane, floating windows, saving, and key precedence.
 
-## Proposed design
+## What the review found
 
-### 1. A field with embedded controls (Dxui)
+- **Scope.** Every pane whose `IDebuggerPane::GetFindView` returns a target is
+  searchable: the console, the source documents, the code and disassembly
+  views, the memory windows and the list panes. The proposal assumed the
+  console and the source documents only.
+- **The accessory area mostly exists.** `DxuiTextInput::SetRightInsetPx` keeps
+  the text, caret and selection clear of the toggles, which `FindWidgetSet`
+  lays inside the field and hit-tests ahead of it.
+- **No new tab rule is needed.** The option buttons are tab stops after the
+  field while the widget is open, and the widget is hidden while it is closed.
+  A focus-dependent tab stop, such as the one 048 plans, changes nothing here.
+- **The toggles already draw as checked.** The find buttons use
+  `DxuiButton::Variant::Toolbar`, where emphasis draws the pressed fill. The
+  dialog default-button outline applies to the other variants only. The one
+  gap was the accessible role, fixed by `DxuiButton::SetIsToggle`.
+- **No second consumer.** `PreviewFindBar` in the explorer is a pair of toolbar
+  boxes, Search and Go to, that search bytes or Apple text with or without the
+  high bit. The disk inspector's `FindBar` builds a `DiskSearchQuery` with a
+  kind drop-down and Whole disk and Any bit offset checkboxes, and lists its
+  hits in a results tab. Neither uses `IDxuiFindTarget` or the case, word and
+  regex options.
 
-`DxuiTextInput` gets a trailing accessory area.
+## If it comes up again
 
-- Child controls are drawn inside the field's frame, at its right end.
-- The text, caret and selection are clipped short of the accessory area.
-- A click on an accessory goes to the accessory, not to the text.
-- Each accessory is a tab stop only while the field or an accessory in it has
-  the focus. Tab from the text goes to the first accessory. Shift+Tab into the
-  field from outside lands on the text.
-
-### 2. `DxuiFindBox` (Dxui)
-
-A control built on that field.
-
-- **Contents**: the field with the case, whole-word and regex toggles embedded;
-  previous and next; find in selection; close; the status line.
-- **Target**: `SetTarget (IDxuiFindTarget *)`. The box calls the target
-  directly. The comment on `IDxuiFindTarget` is written for that use.
-- **State**: the three options, find in selection, and the history are members
-  of the box, with getters and setters for a host that saves them.
-- **Keys**: Enter and Shift+Enter find forward and back. Up and Down step the
-  history. Esc closes. The editing chords go to the text.
-- **Callbacks**: closed; options changed; history changed.
-
-### 3. A toggle state for buttons (Dxui)
-
-A checked state on `DxuiButton` or `DxuiIconButton`, drawn as a toggle, with the
-toggle accessible role. The find options use it in place of `SetEmphasis`.
-
-### 4. What stays in the debugger
-
-`FindWidgetSet` is reduced to the debugger's part:
-
-- which pane has which box, and which one is active;
-- where a box sits over its pane's text;
-- moving a box into and out of a floating window;
-- saving the options and histories with the debug project;
-- `DebuggerKeySchemes` decisions about which keys a box takes ahead of the
-  window's commands.
-
-## Dependencies
-
-### On 048-smartport-drives
-
-One piece, not yet built and not yet on master:
-
-- **A focus-dependent tab stop.** An option on `IDxuiControl`, applied by
-  `DxuiFocusManager` when it collects the tab order: the control is reachable
-  by Tab only while a given control, or the control itself, has the focus. 048
-  uses it for the note icon inside each slot row's dropdown on the settings
-  sheet's Slots page. The accessory rule in part 1 is the same rule.
-
-If this redesign starts before 048 is merged to master, either wait for that
-option or have it merged to master ahead of the rest of 048. Building a second
-copy on 035 means reconciling the two at merge.
-
-### Not shared with 048
-
-- 048 adds a frameless mode to `DxuiComboBox` and a reserved gap after the
-  dropdown's text. Neither applies to `DxuiTextInput`; the accessory area in
-  part 1 is separate work.
-- 048 adds a one-tab-stop group with arrow-key navigation. The find box has no
-  use for it, since Up and Down step the history.
-
-### Inside 035
-
-- Parts 2 and 4 depend on parts 1 and 3.
-- The window's tests that go through `FindWidgetSet::GetBox`, `GetWordButton`
-  and `GetActiveControls` change with part 4.
-
-## Open questions
-
-- Whether the plate (`FindWidgetPlate`) becomes the box's background or stays a
-  debugger control.
-- Whether `PreviewFindBar` moves to `DxuiFindBox` in the same change. Its
-  search is over bytes, so an `IDxuiFindTarget` for the hex view has to exist first.
-- Whether the toggle state is added to `DxuiButton`, to `DxuiIconButton`, or to
-  both.
+The overlap among the three find UIs is the field, the "3 of 16" count,
+previous, next and close, and Enter, Shift+Enter and Escape. A shared Dxui
+piece would have those, with the host supplying its options row and its search
+callback, and no `IDxuiFindTarget` built in. Build it when one of the three is
+reworked, not before.
