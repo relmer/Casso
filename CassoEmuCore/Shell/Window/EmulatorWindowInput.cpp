@@ -629,9 +629,17 @@ DxuiMessageResult EmulatorShell::OnMouseMove (WPARAM wParam, LPARAM lParam)
                 hoverExtra = m_scene->GetExtraAt (pointer.x, pointer.y, extraT);
             }
 
-            for (int i = 0; isOnDesk && hoverExtra < 0 && i < comp.driveCount && i < 2 && m_scene->AreDiskIiStacked() && hoverDisk < 0; i++)
+            // The ray test, not the projected bounds: a //c's bounds rectangle
+            // covers the drives stacked on it, so the gaps between them showed
+            // the //c's disk name.
+            if (isOnDesk && hoverExtra < 0 && m_scene->AreDiskIiStacked())
             {
-                hoverDisk = PtInRect (&comp.driveRectPx[i], pointer) ? i : -1;
+                SceneHitResult  hit = m_scene->DeskSceneHit (pointer.x, pointer.y);
+
+                if (hit.target == SceneHitResult::Target::Drive && hit.driveIndex >= 0 && hit.driveIndex < comp.driveCount && hit.driveIndex < 2)
+                {
+                    hoverDisk = hit.driveIndex;
+                }
             }
 
             if (m_scene->SetHoverDrive (hoverExtra, hoverDisk))
