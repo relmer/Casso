@@ -126,8 +126,7 @@ Error:
 
 std::vector<CassoLinkBlockDevice> CassoLinkConnections::GetBlockDevices (const std::string & name) const
 {
-    std::lock_guard<std::mutex>  lock (m_lock);
-    const Link                 * link = FindLink (name);
+    const Link  * link = FindLink (name);
 
 
 
