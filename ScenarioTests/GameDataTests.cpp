@@ -714,6 +714,9 @@ public:
         }
     }
 
+    //  The Ultima tests below have the OnDemand_ prefix, which excludes them
+    //  from every run whose filter doesn't contain OnDemand.
+    //
     //  A saved game disk read from the test disks folder and decoded as the
     //  preview's Saved game tab decodes it, or false when the disk isn't there.
     static bool DecodeSave (const char * diskName, DecodedFile & outFile)
@@ -737,7 +740,7 @@ public:
     //  party died, and the rest of the roster is alive. Track 4 sector 10
     //  doesn't read, so the game hangs on this disk and the values are
     //  checked against the decode only.
-    TEST_METHOD (UltimaIII_PlayerDiskHasThePartyAndTheRoster)
+    TEST_METHOD (OnDemand_UltimaIII_PlayerDiskHasThePartyAndTheRoster)
     {
         DecodedFile  file;
 
@@ -764,7 +767,7 @@ public:
     //  4am's crack of Ultima IV, side C, with a game in progress. Each value
     //  below matches the game's Ztats screen for the first character, booted
     //  in Casso from side A.
-    TEST_METHOD (UltimaIV_ASaveMatchesTheGamesZtats)
+    TEST_METHOD (OnDemand_UltimaIV_ASaveMatchesTheGamesZtats)
     {
         DecodedFile  file;
 
@@ -791,7 +794,7 @@ public:
     //  Ultima IV save disks from three other players: the owner's Disk C and
     //  two played disks from archive.org. The first character's name on the
     //  072 disk fails the American spelling check, so it isn't checked.
-    TEST_METHOD (UltimaIV_OtherSavesHaveTheirParties)
+    TEST_METHOD (OnDemand_UltimaIV_OtherSavesHaveTheirParties)
     {
         struct Save
         {
