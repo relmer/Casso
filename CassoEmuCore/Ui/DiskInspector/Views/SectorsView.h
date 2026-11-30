@@ -131,6 +131,8 @@ private:
     float  GetButtonsLeftPx        () const;
     void   AddMenuItems            (std::vector<DxuiPopupMenuItem> & items, bool isViewB);
     void   CopySelection           (DxuiHexView & from, DxuiHexView & to);
+    void   KeepInSector            (DxuiHexView & view);
+    void   NoteKeptRow             ();
     int    PickBytesPerRow         (float widthPx) const;
     int    CountShown              (bool isSide, float widthPx, float roomPx, float gapPx) const;
     void   PaintTitleRow           (IDxuiPainter & painter, IDxuiTextRenderer & text);
@@ -175,6 +177,10 @@ private:
     int             m_shownSlot       = -1;    // the slot last scrolled to the top
     int             m_shownPerRow     = 0;     // and the bytes across a row then
     int             m_shownHit        = -1;    // the offset of the find hit last centered, in the slot scrolled to
+    int             m_keptSlot        = -1;    // the slot of the byte kept in place when the row width changes
+    uint64_t        m_keptByte        = 0;     // that byte's offset in its slot
+    uint64_t        m_keptScreenRow   = 0;     // and the row of the view it was on
+    int             m_shownSide       = -1;    // 1 with B's view beside A's when last scrolled, 0 below it, -1 with no B
     size_t          m_slotLen         = DiskFieldFormat::kSectorBytes;  // a sector's slot: its bytes, then padding to the end of the row
     DxuiHexView   * m_dragView        = nullptr;
     int             m_activeSide      = 0;     // the view last clicked, 0 for A and 1 for B

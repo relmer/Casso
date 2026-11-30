@@ -141,7 +141,7 @@ SectorsView::SectorsView (InspectorViewContext & context) :
     });
 
     m_hexA.SetOnSelectionChanged ([this] () { TakeSelection(); CopySelection (m_hexA, m_hexB); });
-    m_hexB.SetOnSelectionChanged ([this] () { CopySelection (m_hexB, m_hexA); });
+    m_hexB.SetOnSelectionChanged ([this] () { KeepInSector (m_hexB); CopySelection (m_hexB, m_hexA); });
 
     m_link.Link (m_hexA, m_hexB);
     m_link.SetOnSettingsChanged ([this] () { PlaceBytes (m_isB); });
@@ -190,6 +190,43 @@ void SectorsView::CopySelection (DxuiHexView & from, DxuiHexView & to)
     }
 
     m_isCopyingSel = false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SectorsView::KeepInSector
+//
+//  A selection ends at the edge of its anchor's sector, as the selection in
+//  A's view does, since the commands act on one sector's bytes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SectorsView::KeepInSector (DxuiHexView & view)
+{
+    static constexpr uint64_t  s_kSector = DiskFieldFormat::kSectorBytes;
+    uint64_t                   anchor    = view.GetSelectionAnchor();
+    uint64_t                   caret     = view.GetCaret();
+    uint64_t                   base      = 0;
+    uint64_t                   kept      = 0;
+
+
+
+    if (!view.HasSelection() || m_slotLen == 0)
+    {
+        return;
+    }
+
+    base = anchor / m_slotLen * m_slotLen;
+    kept = std::clamp (caret, base, base + s_kSector - 1);
+
+    if (kept != caret)
+    {
+        view.ExtendSelectionTo (kept);
+    }
 }
 
 
@@ -693,6 +730,7 @@ void SectorsView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const
     ShowBytes (*track);
     ScrollToSelectedIfMoved();
     FollowSelection();
+    NoteKeptRow();
 
     m_hexA.GetHostEdit().SetEditing (m_isEditing && GetActiveSide() == 0 && GetEdit() >= 0);
     m_hexA.OnFocusChanged (m_isEditing && GetActiveSide() == 0 && GetEdit() >= 0 && m_hasKeys);
@@ -704,6 +742,11 @@ void SectorsView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const
     if (isB)
     {
         m_hexB.SetVisible (true);
+
+        //  A new row width or arrangement gives B's view its bytes again,
+        //  which clears its selection while it is hidden for the frame.
+        CopySelection (m_hexA, m_hexB);
+
         m_hexB.Paint      (painter, text, m_panelTheme);
         PaintTitleRow     (painter, text);
     }
@@ -923,9 +966,11 @@ void SectorsView::ShowBytes (const TrackAnalysis & track)
     vector<uint8_t>                   marksB;
     vector<BlockHexSource::Region>    regionsA;
     vector<BlockHexSource::Region>    regionsB;
+    uint64_t                          oldSlots  = 0;
 
 
 
+    oldSlots       = (m_slotLen > 0) ? countA / m_slotLen : 0;
     m_slots.clear();
     m_selectedSlot = -1;
     m_slotLen      = slotLen;
@@ -1067,11 +1112,12 @@ void SectorsView::ShowBytes (const TrackAnalysis & track)
         }
     }
 
-    //  A new count of bytes is a new set of sectors.
+    //  A new count of sectors is a new set of sectors. A new row width alone
+    //  changes the count of bytes, and the selection is kept in place then.
     if (m_sourceA.GetByteCount() != countA)
     {
         m_hexA.SetSource (&m_sourceA);
-        m_shownSlot = -1;
+        m_shownSlot = (oldSlots == m_slots.size()) ? m_shownSlot : -1;
     }
 
     if (m_sourceB.GetByteCount() != countB)
@@ -1279,9 +1325,12 @@ void SectorsView::ScrollToSelected()
 //  SectorsView::ScrollToSelectedIfMoved
 //
 //  A sector selected anywhere but in the views, such as on the platter, is
-//  scrolled to the top, and again when the row width changes; one clicked
-//  in the views stays where it is. The selected find hit in the sector is
-//  centered in the view instead.
+//  scrolled to the top; one clicked in the views stays where it is. The
+//  selected find hit in the sector is centered in the view instead. When
+//  the row width changes, the selected byte stays on the same row of the
+//  view, or the top byte at the top when the selection is out of view.
+//  When B's view moves between beside A's and below it, the selected byte
+//  is centered.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1291,6 +1340,7 @@ void SectorsView::ScrollToSelectedIfMoved()
     int                 hit    = -1;
     uint64_t            row    = 0;
     uint64_t            half   = static_cast<uint64_t> (std::max (m_hexA.GetRowCap(), 0) / 2);
+    int                 side   = !m_isB ? -1 : m_isSide ? 1 : 0;
 
 
 
@@ -1301,7 +1351,23 @@ void SectorsView::ScrollToSelectedIfMoved()
         hit = (current.track == m_context.model->GetTrack() && current.sectorIndex >= 0 && current.sectorIndex == m_slots[static_cast<size_t> (m_selectedSlot)].sector) ? current.offset : -1;
     }
 
-    if (m_selectedSlot >= 0 && (m_selectedSlot != m_shownSlot || perRow != m_shownPerRow || hit != m_shownHit))
+    if (m_selectedSlot >= 0 && m_selectedSlot == m_shownSlot && hit == m_shownHit && m_keptSlot >= 0 && side >= 0 && m_shownSide >= 0 && side != m_shownSide)
+    {
+        row = static_cast<uint64_t> (m_selectedSlot) * (m_slotLen / perRow) + static_cast<uint64_t> (std::max (m_context.model->GetFirstByte(), 0) / perRow);
+        row = (row > half) ? row - half : 0;
+
+        m_hexA.SetTopRow (row);
+        m_shownPerRow = perRow;
+    }
+    else if (m_selectedSlot >= 0 && m_selectedSlot == m_shownSlot && hit == m_shownHit && perRow != m_shownPerRow && m_keptSlot >= 0)
+    {
+        row = static_cast<uint64_t> (m_keptSlot) * (m_slotLen / perRow) + m_keptByte / static_cast<uint64_t> (perRow);
+        row = (row > m_keptScreenRow) ? row - m_keptScreenRow : 0;
+
+        m_hexA.SetTopRow (row);
+        m_shownPerRow = perRow;
+    }
+    else if (m_selectedSlot >= 0 && (m_selectedSlot != m_shownSlot || perRow != m_shownPerRow || hit != m_shownHit))
     {
         row = static_cast<uint64_t> (m_selectedSlot) * (m_slotLen / perRow);
 
@@ -1316,6 +1382,43 @@ void SectorsView::ScrollToSelectedIfMoved()
         m_shownPerRow  = perRow;
         m_shownHit     = hit;
     }
+
+    m_shownSide = side;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SectorsView::NoteKeptRow
+//
+//  The byte to keep in place if the row width changes: the selected byte
+//  when it is in view, otherwise the top row's first byte, with the row of
+//  the view it is on.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SectorsView::NoteKeptRow()
+{
+    uint64_t  perRow = static_cast<uint64_t> (std::max (m_hexA.GetBytesPerRow(), 1));
+    uint64_t  top    = m_hexA.GetTopRow();
+    uint64_t  rows   = static_cast<uint64_t> (std::max (m_hexA.GetRowCap(), 1));
+    uint64_t  caret  = m_hexA.GetCaret() / perRow;
+    uint64_t  at     = (m_hexA.HasSelection() && caret >= top && caret < top + rows) ? m_hexA.GetCaret() : top * perRow;
+
+
+
+    if (m_slotLen == 0)
+    {
+        m_keptSlot = -1;
+        return;
+    }
+
+    m_keptSlot      = static_cast<int> (at / m_slotLen);
+    m_keptByte      = at % m_slotLen;
+    m_keptScreenRow = at / perRow - top;
 }
 
 
@@ -1567,6 +1670,7 @@ void SectorsView::TakeSelection()
         m_context.model->SelectSector (m_context.model->GetQuarterTrack(), m_slots[slot].sector);
         m_selectedSlot = slot;
         m_shownSlot    = slot;
+        m_shownPerRow  = std::max (m_hexA.GetBytesPerRow(), 1);
         m_unpairedSlot = -1;
     }
 
