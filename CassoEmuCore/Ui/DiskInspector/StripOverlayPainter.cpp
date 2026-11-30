@@ -242,6 +242,12 @@ void StripOverlayPainter::PaintShimmer (IDxuiPainter & painter, const StripGeome
         InspectorMarquee::PaintShimmer (painter, parts[k].x0, static_cast<float> (bar.top), parts[k].x1 - parts[k].x0, height, now, box);
     }
 
+    //  The nibble under the pointer is not part of the band pass.
+    if (InspectorMarquee::GetPart() == InspectorMarquee::Part::Band)
+    {
+        return;
+    }
+
     if (PtInRect (&bar, m_scene.context.hoverPx) && !m_scene.isPanning && m_scene.context.GetTrack() != nullptr)
     {
         nibble = m_scene.hits.GetNibbleAt (g, static_cast<float> (m_scene.context.hoverPx.x));

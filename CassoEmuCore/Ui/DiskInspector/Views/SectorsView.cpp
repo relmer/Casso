@@ -43,6 +43,9 @@ static constexpr uint8_t  s_kMarkConflict = 4;
 static constexpr uint8_t  s_kMarkMatches  = 5;
 static constexpr uint8_t  s_kMarkMissing  = 6;   // B has no sector paired with A's
 static constexpr uint8_t  s_kMarkPad      = 7;   // past a sector's last byte, to the end of its row
+static constexpr uint8_t  s_kMarkCurrent  = 8;   // the selected Find hit
+
+static constexpr uint32_t  s_kOtherHitArgb = 0xFF5A3E1Bu;   // dark brown, for a Find hit that isn't the selected one
 
 //  While comparing, a byte that matches the other image's is drawn this much
 //  of the way from the panel's color to the text's; one that differs is
@@ -1007,7 +1010,7 @@ void SectorsView::ShowBytes (const TrackAnalysis & track)
             }
             else if (index >= 0 && m_context.findMarks != nullptr && m_context.findMarks->IsByteMarked (&track, index, at))
             {
-                marksA[base + i] = s_kMarkHit;
+                marksA[base + i] = m_context.findMarks->IsByteCurrent (&track, index, at) ? s_kMarkCurrent : s_kMarkHit;
             }
             else if (isB && !paired.empty())
             {
@@ -1030,7 +1033,7 @@ void SectorsView::ShowBytes (const TrackAnalysis & track)
             marksB[base + i] = paired.empty()                                  ? s_kMarkMissing  :
                                (changeB != nullptr && changeB->IsConflict (at)) ? s_kMarkConflict :
                                (changeB != nullptr && changeB->IsChanged (at))  ? s_kMarkChanged  :
-                               (sectorB >= 0 && m_context.findMarks != nullptr && m_context.findMarks->IsByteMarked (m_context.trackB, sectorB, at)) ? s_kMarkHit :
+                               (sectorB >= 0 && m_context.findMarks != nullptr && m_context.findMarks->IsByteMarked (m_context.trackB, sectorB, at)) ? (m_context.findMarks->IsByteCurrent (m_context.trackB, sectorB, at) ? s_kMarkCurrent : s_kMarkHit) :
                                (i >= shown.size() || shown[i] != bytesB[base + i]) ? s_kMarkDiffers : s_kMarkMatches;
         }
 
@@ -1277,21 +1280,41 @@ void SectorsView::ScrollToSelected()
 //
 //  A sector selected anywhere but in the views, such as on the platter, is
 //  scrolled to the top, and again when the row width changes; one clicked
-//  in the views stays where it is.
+//  in the views stays where it is. The selected find hit in the sector is
+//  centered in the view instead.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void SectorsView::ScrollToSelectedIfMoved()
 {
-    int  perRow = std::max (m_hexA.GetBytesPerRow(), 1);
+    int                 perRow = std::max (m_hexA.GetBytesPerRow(), 1);
+    int                 hit    = -1;
+    uint64_t            row    = 0;
+    uint64_t            half   = static_cast<uint64_t> (std::max (m_hexA.GetRowCap(), 0) / 2);
 
 
 
-    if (m_selectedSlot >= 0 && (m_selectedSlot != m_shownSlot || perRow != m_shownPerRow))
+    if (m_selectedSlot >= 0 && m_context.findMarks != nullptr)
     {
-        m_hexA.SetTopRow (static_cast<uint64_t> (m_selectedSlot) * (m_slotLen / perRow));
+        const SearchHit &  current = m_context.findMarks->GetCurrent();
+
+        hit = (current.track == m_context.model->GetTrack() && current.sectorIndex >= 0 && current.sectorIndex == m_slots[static_cast<size_t> (m_selectedSlot)].sector) ? current.offset : -1;
+    }
+
+    if (m_selectedSlot >= 0 && (m_selectedSlot != m_shownSlot || perRow != m_shownPerRow || hit != m_shownHit))
+    {
+        row = static_cast<uint64_t> (m_selectedSlot) * (m_slotLen / perRow);
+
+        if (hit >= 0)
+        {
+            row += static_cast<uint64_t> (hit / perRow);
+            row  = (row > half) ? row - half : 0;
+        }
+
+        m_hexA.SetTopRow (row);
         m_shownSlot    = m_selectedSlot;
         m_shownPerRow  = perRow;
+        m_shownHit     = hit;
     }
 }
 
@@ -1341,6 +1364,10 @@ bool SectorsView::PickStyle (const BlockHexSource & source, uint64_t offset, uin
             break;
 
         case s_kMarkHit:
+            outStyle.fill    = s_kOtherHitArgb;
+            break;
+
+        case s_kMarkCurrent:
             outStyle.fill    = DxuiColor::Mix (s_kPanelArgb, colors.findHit | 0xFF000000u, s_kHitShare);
             outStyle.outline = colors.findHit | 0xFF000000u;
             break;

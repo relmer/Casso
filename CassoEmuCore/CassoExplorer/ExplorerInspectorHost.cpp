@@ -213,10 +213,11 @@ void ExplorerInspectorHost::Reload()
 
 void ExplorerInspectorHost::Retarget (const std::wstring & path)
 {
-    m_path     = path;
-    m_utf8Path = TextEncoding::WideToUtf8 (path);
+    m_path      = path;
+    m_utf8Path  = TextEncoding::WideToUtf8 (path);
     m_firstBytes.reset();
-    m_isRead   = false;
+    m_isRead    = false;
+    m_isChanged = false;
 }
 
 
@@ -285,6 +286,8 @@ DiskImage * ExplorerInspectorHost::GetImageForEdit (int drive)
     InspectorDiskIdentity  identity;
 
 
+
+    m_isChanged = true;
 
     return const_cast<DiskImage *> (GetImage (drive, identity));
 }
@@ -446,6 +449,8 @@ void ExplorerInspectorHost::Load()
     {
         m_firstBytes = std::make_shared<const vector<Byte>> (bytes);
     }
+
+    m_isChanged = m_isChanged || *m_firstBytes != bytes;
 
     DiskManager::ProbeFileWritability (RepairCopy::GetHostPath (m_utf8Path), readOnly, noPermission);
     m_identity.fileSize   = bytes.size();

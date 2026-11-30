@@ -61,6 +61,37 @@ void TrackStripView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, co
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TrackStripView::PaintSweep
+//
+//  The selection's band, from the hits the last Paint found.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TrackStripView::PaintSweep (IDxuiPainter & painter, const IDxuiTheme & theme)
+{
+    const TrackAnalysis *  track = m_context.GetTrack();
+    StripGeometry          g     = MakeGeometry();
+    RECT                   bar   = GetBarRect();
+
+
+
+    (void) theme;
+
+    if (track != nullptr && track->framed.cellCount > 0 && !track->framed.nibbles.empty())
+    {
+        StripPaintScene      scene   = { m_context, m_scaler, m_hits, m_boundsDip, bar, m_side, m_isPanning, m_lightTop, m_lightEnd };
+        StripOverlayPainter  overlay (scene);
+
+        overlay.PaintShimmer (painter, g);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TrackStripView::PaintTrack
 //
 //  The nibbles, then the overlays: the Files band, the dividers, the

@@ -39,8 +39,9 @@ struct CompareSide
 //
 //  "Compare with..." (FR-117): left and right sides. Each side picks a disk
 //  (the disk in a drive, or an image file) and, for a disk, which version of
-//  it: now or as inserted. An image file is entered by path or with Browse. A window on an image file offers that image, now or as
-//  first opened, or another image file. Compare is enabled once both sides
+//  it: now or as inserted. An image file is entered by path or with Browse.
+//  A window on an image file offers that image, now or as first opened
+//  once it has changed, or another image file. Compare is enabled once both sides
 //  are complete and differ.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -48,7 +49,7 @@ struct CompareSide
 class CompareDialog : public DxuiDialogWindow
 {
 public:
-    void  Configure (const IDxuiTheme * theme, int driveCount, const ComparisonSource & a, const ComparisonSource & b);
+    void  Configure (const IDxuiTheme * theme, int driveCount, const ComparisonSource & a, const ComparisonSource & b, bool isVersioned = true);
 
     bool                      IsChosen  () const { return m_isChosen; }
     const ComparisonSource &  GetSource (int side) const { return m_sources[side]; }
@@ -60,7 +61,7 @@ public:
     static ComparisonSource      MakeSource       (int driveCount, int disk, int version, const std::wstring & path);
     static void                  SplitSource      (int driveCount, const ComparisonSource & source, int & disk, int & version);
     static bool                  IsComplete       (const ComparisonSource & source);
-    static ComparisonSource      GetDefaultB      (const ComparisonSource & a, const std::wstring & lastPath);
+    static ComparisonSource      GetDefaultB      (const ComparisonSource & a, const std::wstring & lastPath, bool isVersioned = true);
 
 protected:
     void  OnCreate () override;
@@ -72,13 +73,14 @@ private:
     void              OnOkClicked ();
     void              Browse      (int side);
 
-    const IDxuiTheme *               m_theme      = nullptr;   // non-owning
-    int                              m_driveCount = 0;
+    const IDxuiTheme *               m_theme       = nullptr;   // non-owning
+    int                              m_driveCount  = 0;
     std::array<ComparisonSource, 2>  m_sources;
-    bool                             m_isChosen   = false;
+    bool                             m_isChosen    = false;
+    bool                             m_isVersioned = true;      // the disk has a version other than now
 
-    CompareBody *                    m_body       = nullptr;   // non-owning
+    CompareBody *                    m_body        = nullptr;   // non-owning
     std::array<CompareSide, 2>       m_sides;
     DxuiLabel                        m_error;
-    DxuiButton *                     m_ok         = nullptr;   // non-owning
+    DxuiButton *                     m_ok          = nullptr;   // non-owning
 };

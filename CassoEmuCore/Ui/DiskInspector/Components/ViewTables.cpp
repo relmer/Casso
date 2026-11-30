@@ -77,11 +77,18 @@ void ViewTables::RefreshTables()
 
         SortTracks (rows, m_tracksSortColumn, m_isTracksDescending);
 
-        if (!m_isTracksSet || m_session.comparison.IsComparing() != m_isTracksCompared)
+        //  A column empty on every track, such as the drive's counts for an
+        //  image file, is left out.
+        vector<int>  shown = GetFilledColumns (columns, rows);
+
+        KeepColumns (shown, columns, rows);
+
+        if (!m_isTracksSet || m_session.comparison.IsComparing() != m_isTracksCompared || shown != m_tracksShown)
         {
+            m_tracksShown = std::move (shown);
             m_session.views.tracks->SetSeverityColumn (0);
             m_session.views.tracks->SetColumns (columns);
-            m_session.views.tracks->SetSortIndicator (m_tracksSortColumn, m_isTracksDescending);
+            m_session.views.tracks->SetSortIndicator (GetShownTrackColumn (m_tracksSortColumn), m_isTracksDescending);
             m_isTracksSet      = true;
             m_isTracksCompared = m_session.comparison.IsComparing();
         }
@@ -171,7 +178,7 @@ std::wstring ViewTables::GetSideName (int side) const
 //  ViewTables::MergeImageRows
 //
 //  A's rows with B's value for the same item beside each, then the items
-//  only B has.
+//  only B has. A row whose two values differ is marked.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -197,6 +204,7 @@ vector<TableRow> ViewTables::MergeImageRows (vector<TableRow> rowsA, const vecto
 
         row.cells.resize (2);
         row.cells.push_back (value);
+        row.isDifferent = row.cells[1] != value;
     }
 
     for (size_t j = 0; j < rowsB.size(); j++)
@@ -206,6 +214,7 @@ vector<TableRow> ViewTables::MergeImageRows (vector<TableRow> rowsA, const vecto
             TableRow  row = rowsB[j];
 
             row.cells = { rowsB[j].cells[0], std::wstring(), rowsB[j].cells[1] };
+            row.isDifferent = !rowsB[j].cells[1].empty();
             rowsA.push_back (std::move (row));
         }
     }
@@ -334,11 +343,109 @@ void ViewTables::SelectSectorB (int quarterTrack, int sector)
 
 void ViewTables::SortTracksBy (int column)
 {
-    m_isTracksDescending = (column == m_tracksSortColumn) ? !m_isTracksDescending : column == 0;
-    m_tracksSortColumn   = column;
+    int  full = (column >= 0 && column < static_cast<int> (m_tracksShown.size())) ? m_tracksShown[static_cast<size_t> (column)] : column;
 
-    m_session.views.tracks->SetSortIndicator (m_tracksSortColumn, m_isTracksDescending);
+
+
+    m_isTracksDescending = (full == m_tracksSortColumn) ? !m_isTracksDescending : full == 0;
+    m_tracksSortColumn   = full;
+
+    m_session.views.tracks->SetSortIndicator (column, m_isTracksDescending);
     m_session.isTablesDirty = true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ViewTables::GetFilledColumns
+//
+//  The index of each column with text in any row. The first column, the
+//  severity, is always included.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+vector<int> ViewTables::GetFilledColumns (const vector<std::wstring> & columns, const vector<TableRow> & rows)
+{
+    vector<int>  filled;
+
+
+
+    for (size_t c = 0; c < columns.size(); c++)
+    {
+        bool  isFilled = c == 0;
+
+        for (size_t r = 0; !isFilled && r < rows.size(); r++)
+        {
+            isFilled = c < rows[r].cells.size() && !rows[r].cells[c].empty();
+        }
+
+        if (isFilled)
+        {
+            filled.push_back (static_cast<int> (c));
+        }
+    }
+
+    return filled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ViewTables::KeepColumns
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ViewTables::KeepColumns (const vector<int> & keep, vector<std::wstring> & inOutColumns, vector<TableRow> & inOutRows)
+{
+    vector<std::wstring>  columns;
+
+
+
+    for (int c : keep)
+    {
+        columns.push_back (inOutColumns[static_cast<size_t> (c)]);
+    }
+
+    inOutColumns = std::move (columns);
+
+    for (TableRow & row : inOutRows)
+    {
+        vector<std::wstring>  cells;
+
+        for (int c : keep)
+        {
+            cells.push_back ((static_cast<size_t> (c) < row.cells.size()) ? row.cells[static_cast<size_t> (c)] : std::wstring());
+        }
+
+        row.cells = std::move (cells);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ViewTables::GetShownTrackColumn
+//
+//  Where a Tracks column is in view, or -1 for one left out.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int ViewTables::GetShownTrackColumn (int column) const
+{
+    auto  at = std::find (m_tracksShown.begin(), m_tracksShown.end(), column);
+
+
+
+    return (at != m_tracksShown.end()) ? static_cast<int> (at - m_tracksShown.begin()) : -1;
 }
 
 

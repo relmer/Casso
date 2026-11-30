@@ -302,18 +302,18 @@ bool CompareDialog::IsComplete (const ComparisonSource & source)
 //  CompareDialog::GetDefaultB
 //
 //  B starts on A's disk as inserted, so its changes since then show. When A
-//  is already that version, or an image file, B is an image file at the
-//  last path used.
+//  is already that version, or an image file, or the disk has only one
+//  version, B is an image file at the last path used.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-ComparisonSource CompareDialog::GetDefaultB (const ComparisonSource & a, const std::wstring & lastPath)
+ComparisonSource CompareDialog::GetDefaultB (const ComparisonSource & a, const std::wstring & lastPath, bool isVersioned)
 {
     ComparisonSource  b { ComparisonSourceKind::AsInserted, a.drive };
 
 
 
-    if (a.kind == ComparisonSourceKind::AsInserted || a.kind == ComparisonSourceKind::ImageFile)
+    if (!isVersioned || a.kind == ComparisonSourceKind::AsInserted || a.kind == ComparisonSourceKind::ImageFile)
     {
         b = { ComparisonSourceKind::ImageFile, 0, lastPath };
     }
@@ -331,11 +331,12 @@ ComparisonSource CompareDialog::GetDefaultB (const ComparisonSource & a, const s
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void CompareDialog::Configure (const IDxuiTheme * theme, int driveCount, const ComparisonSource & a, const ComparisonSource & b)
+void CompareDialog::Configure (const IDxuiTheme * theme, int driveCount, const ComparisonSource & a, const ComparisonSource & b, bool isVersioned)
 {
-    m_theme      = theme;
-    m_driveCount = driveCount;
-    m_sources    = { a, b };
+    m_theme       = theme;
+    m_driveCount  = driveCount;
+    m_sources     = { a, b };
+    m_isVersioned = isVersioned;
 }
 
 
@@ -438,7 +439,7 @@ ComparisonSource CompareDialog::ReadSide (int side) const
 
 
 
-    return MakeSource (m_driveCount, s.disk.GetSelectedIndex(), s.version.GetSelected(), s.path.GetText());
+    return MakeSource (m_driveCount, s.disk.GetSelectedIndex(), m_isVersioned ? s.version.GetSelected() : 0, s.path.GetText());
 }
 
 
@@ -450,8 +451,9 @@ ComparisonSource CompareDialog::ReadSide (int side) const
 //  CompareDialog::Validate
 //
 //  The version radios apply to a disk and the path to an image file, so
-//  each is disabled for the other. Compare is enabled once both sides are
-//  complete and differ.
+//  each is hidden for the other. A window's image that hasn't changed since
+//  it was first opened has one version, so it has no radios. Compare is
+//  enabled once both sides are complete and differ.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -467,7 +469,7 @@ void CompareDialog::Validate()
     {
         bool  isFile = ReadSide (side).kind == ComparisonSourceKind::ImageFile;
 
-        m_sides[side].version.SetVisible (!isFile);
+        m_sides[side].version.SetVisible (!isFile && m_isVersioned);
         m_sides[side].path.SetVisible    (isFile);
         m_sides[side].browse.SetVisible  (isFile);
     }

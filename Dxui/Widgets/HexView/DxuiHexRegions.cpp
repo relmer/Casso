@@ -89,6 +89,97 @@ int DxuiHexRegions::GetUnitsPerRow() const
 
 uint16_t DxuiHexRegions::GetUnitRegion (int64_t row, int unit) const
 {
+    int64_t  cacheRow = row - m_cacheFirstRow;
+
+
+
+    if (unit >= 0 && unit < m_cacheUnits && unit < GetUnitsPerRow() && cacheRow >= 0 && cacheRow < m_cacheRows)
+    {
+        return m_cachedRegions[(size_t) (cacheRow * m_cacheUnits + unit)];
+    }
+
+    return ReadUnitRegion (row, unit);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiHexRegions::CacheRegions
+//
+//  Each value's region on the rows given, with one read of the source for
+//  all of their bytes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiHexRegions::CacheRegions (int64_t firstRow, int64_t lastRow) const
+{
+    int                    units    = GetUnitsPerRow();
+    uint64_t               bytes    = (m_view.m_source != nullptr) ? m_view.m_source->GetByteCount() : 0;
+    uint64_t               perRow   = (uint64_t) m_view.m_bytesPerRow;
+    uint64_t               grouping = (uint64_t) (std::max) (m_view.m_grouping, 1);
+    uint64_t               start    = 0;
+    uint64_t               end      = 0;
+    std::vector<uint16_t>  raw;
+
+
+
+    m_cacheRows  = 0;
+    m_cacheUnits = 0;
+
+    if (m_view.m_source == nullptr || lastRow < firstRow || perRow == 0)
+    {
+        return;
+    }
+
+    firstRow = (std::max) (firstRow, (int64_t) 0);
+    start    = (uint64_t) firstRow * perRow;
+    end      = (std::min) (bytes, ((uint64_t) lastRow + 1) * perRow);
+
+    if (start < end)
+    {
+        raw.resize ((size_t) (end - start));
+        m_view.m_source->ReadRegions (start, raw);
+    }
+
+    m_cachedRegions.assign ((size_t) ((lastRow - firstRow + 1) * units), 0);
+
+    for (int64_t row = firstRow; row <= lastRow; row++)
+    {
+        for (int unit = 0; unit < units; unit++)
+        {
+            uint64_t  offset = (uint64_t) row * perRow + (uint64_t) unit * grouping;
+            uint16_t  region = 0;
+
+            if (offset < end && offset >= start)
+            {
+                region = raw[(size_t) (offset - start)];
+                region = (region == IDxuiHexSource::kRegionUnknown) ? GetNearestKnownRegion (offset) : region;
+            }
+
+            m_cachedRegions[(size_t) ((row - firstRow) * units + unit)] = region;
+        }
+    }
+
+    m_cacheFirstRow = firstRow;
+    m_cacheRows     = lastRow - firstRow + 1;
+    m_cacheUnits    = units;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiHexRegions::ReadUnitRegion
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint16_t DxuiHexRegions::ReadUnitRegion (int64_t row, int unit) const
+{
     uint16_t  region = 0;
     uint64_t  bytes  = (m_view.m_source != nullptr) ? m_view.m_source->GetByteCount() : 0;
     uint64_t  offset = 0;
@@ -434,6 +525,7 @@ void DxuiHexRegions::RefreshLanes() const
 
     m_laneTops.clear();
     m_lanesTopRow = m_view.m_scroll.GetTopRow();
+    CacheRegions ((int64_t) m_lanesTopRow - 2, (int64_t) m_lanesTopRow + rows + 1);
     m_lanesUnits  = GetUnitsPerRow();
     m_lanesCellH  = cellH;
     m_lanesHeight = height;
@@ -660,6 +752,7 @@ void DxuiHexRegions::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, co
     lastRow = (std::min) (lastRow, (int64_t) m_view.m_layout.GetRowCount() - 1);
 
     m_runs.clear();
+    CacheRegions (firstRow - 1, lastRow + 1);
     m_cutLabels.clear();
 
     for (int64_t row = firstRow; row <= lastRow; row++)

@@ -45,7 +45,9 @@ public:
     uint32_t      GetByteColor (const IDxuiTheme & theme, uint8_t mark) const;
     void          PaintLineRow (IDxuiTextRenderer & text, const IDxuiTheme & theme, uint64_t row);
     static void   FillCell     (IDxuiTextRenderer & text, const RECT & rect, uint32_t argb);
-    static void   FillStyled   (IDxuiTextRenderer & text, const RECT & rect, const DxuiHexViewTypes::ByteStyle & style);
+    void          FillStyled   (const RECT & rect, const DxuiHexViewTypes::ByteStyle & style);
+    void          QueueFill    (const RECT & rect, uint32_t argb);
+    void          DrawQueued   (IDxuiTextRenderer & text, const DxuiFontHandle & font);
     bool          GetByteStyle (const IDxuiTheme & theme, uint64_t offset, uint8_t mark, bool isSelected, DxuiHexViewTypes::Column column, DxuiHexViewTypes::ByteStyle & outStyle) const;
 
     //  The face the row addresses are drawn in: `grid`, or the proportional
@@ -82,4 +84,18 @@ private:
     std::wstring                   m_runChars;
     std::vector<uint32_t>          m_runInks;
     std::wstring                   m_runText;
+
+    //  The row's fills and styled bytes, drawn after the row is read: fills
+    //  first, a fill that continues the one before it in the same color
+    //  merged into it, then the styled bytes over them.
+    struct QueuedText
+    {
+        RECT          rect   = {};
+        std::wstring  chars;
+        uint32_t      argb   = 0;
+        bool          isBold = false;
+    };
+
+    std::vector<std::pair<RECT, uint32_t>>  m_rowFills;
+    std::vector<QueuedText>                 m_rowTexts;
 };

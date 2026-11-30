@@ -161,6 +161,14 @@ public:
         return false;
     }
 
+    //  The moving part of the view's shimmer alone, drawn over a copy of the
+    //  window's content while InspectorMarquee::GetPart is Band.
+    virtual void  PaintSweep (IDxuiPainter & painter, const IDxuiTheme & theme)
+    {
+        (void) painter;
+        (void) theme;
+    }
+
     //  Called when a focusable view gets the focus, by Tab or by a click, so
     //  the window can move the keys to it.
     using FocusFn = std::function<void()>;

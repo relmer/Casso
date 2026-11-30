@@ -872,14 +872,15 @@ int ComparisonPart::FindSector (const TrackAnalysis & track, int sector)
 
 void ComparisonPart::OpenCompare()
 {
-    HRESULT                   hr      = S_OK;
+    HRESULT                   hr          = S_OK;
     CompareDialog             dialog;
     DxuiWindow::CreateParams  params;
-    ComparisonSource          b       = m_session.comparison.IsComparing() ? m_session.comparison.GetSourceB() : CompareDialog::GetDefaultB (m_session.sourceA, m_lastImagePath);
+    bool                      isVersioned = m_session.host->GetDriveCount() > 0 || m_session.host->IsChangedSinceOpened();
+    ComparisonSource          b           = m_session.comparison.IsComparing() ? m_session.comparison.GetSourceB() : CompareDialog::GetDefaultB (m_session.sourceA, m_lastImagePath, isVersioned);
 
 
 
-    dialog.Configure (m_session.theme, m_session.host->GetDriveCount(), m_session.sourceA, b);
+    dialog.Configure (m_session.theme, m_session.host->GetDriveCount(), m_session.sourceA, b, isVersioned);
 
     params.title                    = L"Compare with";
     params.hInstance                = GetModuleHandle (nullptr);
@@ -1185,10 +1186,18 @@ void ComparisonPart::SelectDifference (const Difference & difference)
             orphan = (orphan < 0 && OrphanFields::GuessSector (*track, f) == difference.sector) ? f : orphan;
         }
 
-        //  Nibbles only in the other image select the nibble they come before.
+        //  Nibbles only in the other image select the nibble they come before
+        //  on A, and themselves on B, so B's platter frames all of them.
         if (difference.firstNibbleA >= 0)
         {
             m_session.model.SelectNibbles (difference.quarterTrack, difference.firstNibbleA, std::max (difference.nibbleCountA, 1));
+
+            if (difference.nibbleCountA == 0 && difference.nibbleCountB > 0 && difference.firstNibbleB >= 0)
+            {
+                m_session.modelB.SelectQuarterTrack (difference.quarterTrack);
+                m_session.modelB.SelectNibbles (difference.quarterTrack, difference.firstNibbleB, difference.nibbleCountB);
+                m_session.modelB.StartFlight (InspectorMarquee::GetClockMs());
+            }
         }
         else if (sector >= 0)
         {

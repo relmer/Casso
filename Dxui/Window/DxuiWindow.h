@@ -224,6 +224,11 @@ public:
     //
     void     Invalidate () override;
 
+    //  A frame of the content last painted under the top layer hook's
+    //  drawing, for a window with DxuiRenderTarget::SetTopLayerHook set.
+    //  False, with nothing drawn, when the window has to be painted.
+    bool     PaintTopLayer () { return m_batchDepth == 0 && m_source != nullptr && m_source->PaintTopLayer(); }
+
     //  Every mouse event, key and character is a batch. A subclass makes
     //  one of its other messages a batch with these two, or with a
     //  PaintBatch for the length of a scope.

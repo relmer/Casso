@@ -187,8 +187,8 @@ void ComparisonPlatters::Update()
         PlatterRingFeed::Feed (b, m_cache[1], m_session.views.platterB->GetRenderer(), m_mainSentB);
     }
 
-    m_session.views.platter->SetVisible  (!isShown || m_session.activeDisk == 0);
-    m_session.views.platterB->SetVisible (isShown && m_session.activeDisk == 1);
+    m_session.views.platter->SetVisible  (!isShown || m_session.activeDisk == 0 || (m_growFrom >= 0 && m_growFrom != 0));
+    m_session.views.platterB->SetVisible (isShown && (m_session.activeDisk == 1 || (m_growFrom >= 0 && m_growFrom != 1)));
 }
 
 
@@ -266,6 +266,21 @@ void ComparisonPlatters::Tick (int64_t nowMs)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ComparisonPlatters::IsAnimating
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ComparisonPlatters::IsAnimating() const
+{
+    return m_growFrom >= 0 || m_session.modelB.IsFlying();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ComparisonPlatters::OnMouse
 //
 //  Ahead of the main platter, whose square takes in the corners: a press on
@@ -331,19 +346,24 @@ void ComparisonPlatters::Layout (const RECT & platterPx, const RECT & columnPx, 
 //
 //  While it grows, the active main platter is between the small platter's
 //  square and the main platter's place, eased out so it slows near the end.
+//  The platter switched from shrinks into its small platter's square at the
+//  same time.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void ComparisonPlatters::PlaceMain()
 {
-    RECT    rect = m_platterPx;
-    double  t    = 1.0;
+    RECT    rect   = m_platterPx;
+    RECT    shrink = m_platterPx;
+    double  t      = 1.0;
+    int     old    = (m_growFrom >= 0) ? 1 - m_growFrom : -1;
 
 
 
     if (m_growFrom >= 0)
     {
         RECT  from = GetSmallRect (m_growFrom);
+        RECT  to   = GetSmallRect (old);
 
         t    = std::clamp (static_cast<double> (static_cast<int64_t> (GetTickCount64()) - m_growStartMs) / kGrowMs, 0.0, 1.0);
         t    = 1.0 - (1.0 - t) * (1.0 - t);
@@ -351,10 +371,20 @@ void ComparisonPlatters::PlaceMain()
                  static_cast<LONG> (from.top    + (m_platterPx.top    - from.top)    * t),
                  static_cast<LONG> (from.right  + (m_platterPx.right  - from.right)  * t),
                  static_cast<LONG> (from.bottom + (m_platterPx.bottom - from.bottom) * t) };
+        shrink = { static_cast<LONG> (m_platterPx.left   + (to.left   - m_platterPx.left)   * t),
+                   static_cast<LONG> (m_platterPx.top    + (to.top    - m_platterPx.top)    * t),
+                   static_cast<LONG> (m_platterPx.right  + (to.right  - m_platterPx.right)  * t),
+                   static_cast<LONG> (m_platterPx.bottom + (to.bottom - m_platterPx.bottom) * t) };
     }
 
-    m_session.views.platter->Layout  ((m_session.activeDisk == 0) ? rect : m_platterPx, m_scaler);
-    m_session.views.platterB->Layout ((m_session.activeDisk == 1) ? rect : m_platterPx, m_scaler);
+    m_session.views.platter->Layout  ((m_session.activeDisk == 0) ? rect : (old == 0) ? shrink : m_platterPx, m_scaler);
+    m_session.views.platterB->Layout ((m_session.activeDisk == 1) ? rect : (old == 1) ? shrink : m_platterPx, m_scaler);
+
+    if (m_isShown)
+    {
+        m_session.views.platter->SetVisible  (m_session.activeDisk == 0 || old == 0);
+        m_session.views.platterB->SetVisible (m_session.activeDisk == 1 || old == 1);
+    }
 }
 
 
@@ -401,6 +431,31 @@ RECT ComparisonPlatters::GetLabelRect (int side) const
 
     return (side == 0) ? RECT { square.left, square.bottom, square.left + wide, square.bottom + m_scaler.ToPx (s_kLabelDip) }
                        : RECT { square.right - wide, square.bottom, square.right, square.bottom + m_scaler.ToPx (s_kLabelDip) };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ComparisonPlatters::GetCovers
+//
+////////////////////////////////////////////////////////////////////////////////
+
+vector<RECT> ComparisonPlatters::GetCovers() const
+{
+    vector<RECT>  covers;
+
+
+
+    for (int side = 0; m_isShown && side < 2; side++)
+    {
+        covers.push_back (GetSmallRect (side));
+        covers.push_back (GetLabelRect (side));
+    }
+
+    return covers;
 }
 
 

@@ -92,6 +92,7 @@ private:
     static int       GetAlignedNibble    (const TrackAnalysis & a, const TrackAnalysis & b);
     static int       CompareSectors      (const TrackAnalysis & a, const TrackAnalysis & b, int quarterTrack, vector<Difference> & inOutDiffs);
     static uint32_t  GetSectorCell       (const TrackAnalysis & track, const AnalyzedSector & sector);
+    static uint32_t  GetByteCell         (const TrackAnalysis & track, const AnalyzedSector & sector, int byte);
     static void      CountSectorBits     (const TrackAnalysis & a, const vector<Difference> & nibbleDiffs, Difference & inOut);
     static void      ListTiming          (const TrackAnalysis & a, const TrackAnalysis & b, int quarterTrack, int rotation, vector<Difference> & inOutDiffs);
     static void      CompareFiles        (const DiskAnalysis & a, const DiskAnalysis & b, DiskComparison & inOut);

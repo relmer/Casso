@@ -94,6 +94,8 @@ public:
     //  The note for a reply from Casso, or empty for a reload (FR-105).
     static std::wstring  DescribeCassoReply (const Byte * bytes, size_t byteCount);
 
+    bool  IsChangedSinceOpened () const override { return m_isChanged; }
+
 private:
     const DiskImage     * GetImage        (int drive, InspectorDiskIdentity & outIdentity) override;
     DiskImage           * GetImageForEdit (int drive) override;
@@ -122,6 +124,7 @@ private:
     std::wstring                         m_openError;
     std::wstring                         m_hostNote;
     bool                                 m_isRead     = false;
+    std::atomic<bool>                    m_isChanged  = false;   // edited, saved, or read again with other bytes since first read
     std::function<void ()>         m_onClosed;
     std::function<void (const std::wstring &)>  m_onRepaired;
     std::function<void (const InspectorRawTransfer &)>  m_onTransferRaw;

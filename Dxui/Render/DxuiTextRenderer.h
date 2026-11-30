@@ -443,6 +443,15 @@ private:
 
     std::map<TextFormatKey, CellFont>    m_cellFonts;
 
+    //  The cell font and brush found last, checked ahead of their maps, as a
+    //  hex view asks for the same ones for every value it draws.
+    const CellFont                     * m_lastCellFont   = nullptr;
+    std::wstring                         m_lastCellFamily;
+    float                                m_lastCellSize   = 0.0f;
+    DxuiFontWeight                       m_lastCellWeight = DxuiFontWeight::Normal;
+    ID2D1SolidColorBrush               * m_lastBrush      = nullptr;
+    uint32_t                             m_lastBrushArgb  = 0;
+
     // DrawCellRun's glyphs and advances, kept so a run does not allocate.
     std::vector<UINT16>                  m_cellGlyphs;
     std::vector<FLOAT>                   m_cellAdvances;

@@ -45,8 +45,12 @@ public:
     //  their text, each tie in track order.
     static void  SortTracks (vector<TableRow> & inOutRows, int column, bool isDescending);
 
+    static vector<int>  GetFilledColumns (const vector<std::wstring> & columns, const vector<TableRow> & rows);
+    static void         KeepColumns      (const vector<int> & keep, vector<std::wstring> & inOutColumns, vector<TableRow> & inOutRows);
+
 private:
-    void  SelectSectorB (int quarterTrack, int sector);
+    void  SelectSectorB       (int quarterTrack, int sector);
+    int   GetShownTrackColumn (int column) const;
 
     InspectorSession         & m_session;
     IInspectorComponentHost  & m_host;
@@ -56,4 +60,5 @@ private:
     int                        m_syncedQuarterTrack = -1;
     int                        m_tracksSortColumn   = 0;       // the severity column
     bool                       m_isTracksDescending = true;
+    vector<int>                m_tracksShown;                  // each Tracks column in view, by its index among all of them
 };

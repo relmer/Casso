@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Devices/Disk/Inspector/DiskComparer.h"
+#include "Devices/Disk/DiskFieldFormat.h"
 #include "Devices/Disk/Inspector/DiskCopy.h"
 #include "Devices/Disk/Inspector/InspectorFormat.h"
 #include "Devices/Disk/Inspector/TrackAnalyzer.h"
@@ -663,7 +664,7 @@ int DiskComparer::CompareSectors (const TrackAnalysis & a, const TrackAnalysis &
             d.count       = (bytesA == nullptr || bytesB == nullptr) ? DiskFieldFormat::kSectorBytes : count;
             d.firstOffset = (first < 0) ? 0 : first;
             d.lastOffset  = (last < 0) ? DiskFieldFormat::kSectorBytes - 1 : last;
-            d.cell        = GetSectorCell (a, sa);
+            d.cell        = (first >= 0) ? GetByteCell (a, sa, first) : GetSectorCell (a, sa);
             inOutDiffs.push_back (d);
             differing++;
         }
@@ -742,6 +743,51 @@ int DiskComparer::FindPairedSector (const TrackAnalysis & a, int sectorIndex, co
     }
 
     return paired;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskComparer::GetByteCell
+//
+//  The first cell of the earliest nibble with any of a data byte's bits: its
+//  low bits' nibble, which comes before its high bits', in 6-and-2. The
+//  sector's start for a sector with no data field.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t DiskComparer::GetByteCell (const TrackAnalysis & track, const AnalyzedSector & sector, int byte)
+{
+    static constexpr int  kDataPrologNibbles = 3;
+
+
+
+    int          count  = static_cast<int> (track.framed.nibbles.size());
+    int          high   = 0;
+    vector<int>  low;
+    int          first  = 0;
+    uint32_t     cell   = GetSectorCell (track, sector);
+
+
+
+    if (sector.dataField >= 0 && count > 0)
+    {
+        DiskFieldFormat::GetByteNibbles (sector.kind, byte, high, low);
+
+        first = high;
+
+        for (int n : low)
+        {
+            first = std::min (first, n);
+        }
+
+        cell = track.framed.nibbles[(track.fields[sector.dataField].firstNibble + kDataPrologNibbles + first) % count].startCell;
+    }
+
+    return cell;
 }
 
 

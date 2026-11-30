@@ -147,6 +147,35 @@ void PlatterView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  PlatterView::PaintSweep
+//
+//  The selection's band and outline, clipped to the view as Paint is.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PlatterView::PaintSweep (IDxuiPainter & painter, const IDxuiTheme & theme)
+{
+    PlatterPlacement  view    = MakeView();
+    RECT              oldClip = {};
+    bool              hadClip = painter.GetClipRect (oldClip);
+    RECT              clip    = m_boundsDip;
+
+
+
+    if (m_context.hasDisk && m_context.analysis != nullptr && m_context.model != nullptr)
+    {
+        painter.SetClipRect (&clip);
+        m_overlays->PaintSelectedArc (painter, theme, view);
+        painter.SetClipRect (hadClip ? &oldClip : nullptr);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  PlatterView::PaintDisk
 //
 //  The index mark is drawn only on a stationary disk, as its label is.
@@ -966,7 +995,7 @@ bool PlatterView::OnMouse (const DxuiMouseEvent & ev)
 
         case DxuiMouseEventKind::Move:
             hit         = HitTest (p);
-            m_hoverRing = (isInside && hit.isOnDisk) ? hit.quarterTrack : -1;
+            m_hoverRing = (isInside && hit.isOnDisk && !hit.isEmpty) ? hit.quarterTrack : -1;
 
             if (m_isPressed && !m_isPanning && (std::abs (p.x - m_pressAt.x) > GetSystemMetrics (SM_CXDRAG) / 2 || std::abs (p.y - m_pressAt.y) > GetSystemMetrics (SM_CYDRAG) / 2))
             {
@@ -985,7 +1014,11 @@ bool PlatterView::OnMouse (const DxuiMouseEvent & ev)
         case DxuiMouseEventKind::Up:
             isHandled = m_isPressed;
 
-            if (m_isPressed && !m_isPanning)
+            if (m_isPressed && !m_isPanning && HitTest (p).isEmpty)
+            {
+                m_lastClickMs = 0;
+            }
+            else if (m_isPressed && !m_isPanning)
             {
                 if (now - m_lastClickMs <= static_cast<int64_t> (GetDoubleClickTime()))
                 {
@@ -1153,7 +1186,8 @@ bool PlatterView::BuildTipFor (POINT pointPx, const InspectorViewContext & conte
 //
 //  PlatterView::HitTest
 //
-//  A ring that repeats a recording is hit as the recording's center ring.
+//  A ring that repeats a recording is hit as the recording's center ring. A
+//  ring with no recording is marked empty, and a click there is ignored.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1165,7 +1199,10 @@ PlatterHit PlatterView::HitTest (POINT pointPx) const
 
     if (hit.isOnDisk && m_context.analysis != nullptr && m_context.analysis->copy != nullptr)
     {
-        hit.quarterTrack = PlatterCells::GetCenterRing (m_context.analysis->copy->playedSlot, hit.quarterTrack);
+        const auto &  slots = m_context.analysis->copy->playedSlot;
+
+        hit.isEmpty      = hit.quarterTrack < 0 || hit.quarterTrack >= static_cast<int> (slots.size()) || slots[hit.quarterTrack] < 0;
+        hit.quarterTrack = PlatterCells::GetCenterRing (slots, hit.quarterTrack);
     }
 
     return hit;

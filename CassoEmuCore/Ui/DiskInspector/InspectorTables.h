@@ -33,6 +33,7 @@ struct TableRow
     int                   field        = -1;
     int                   finding      = -1;
     int                   severity     = -1;     // a finding's FindingSeverity
+    bool                  isDifferent  = false;  // while comparing, the two images' values differ
 };
 
 

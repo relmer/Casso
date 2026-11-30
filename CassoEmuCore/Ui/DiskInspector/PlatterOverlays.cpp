@@ -456,8 +456,12 @@ void PlatterOverlays::PaintArcMark (IDxuiPainter & painter, const PlatterPlaceme
     double    m      = 0;
     auto      getX   = [&] (double turn, double r) { float x = 0.0f; float y = 0.0f; PlatterGeometry::ProjectAt (view, turn, r, x, y); return x; };
     auto      getY   = [&] (double turn, double r) { float x = 0.0f; float y = 0.0f; PlatterGeometry::ProjectAt (view, turn, r, x, y); return y; };
-    bool      isError = isSelected && m_view.m_context.IsErrorSelected();
-    int       phase   = static_cast<int> (now / s_kErrorDashStepMs);
+    bool                    isError = isSelected && m_view.m_context.IsErrorSelected();
+    int                     phase   = static_cast<int> (now / s_kErrorDashStepMs);
+    InspectorMarquee::Part  light   = InspectorMarquee::GetPart();
+    double                  share   = (light == InspectorMarquee::Part::Whole) ? 1.0
+                                    : (light == InspectorMarquee::Part::Glow)  ? InspectorMarquee::kShimmerGlowShare
+                                    : (1.0 - InspectorMarquee::kShimmerGlowShare) * InspectorMarquee::GetBandAloneScale();
     auto      drawOutline = [&] (float w, const std::function<uint32_t (float, float, int)> & colorAt)
     {
         for (const std::pair<double, double> & part : GetVisibleParts (view, start, end))
@@ -490,18 +494,28 @@ void PlatterOverlays::PaintArcMark (IDxuiPainter & painter, const PlatterPlaceme
 
     end    = (end <= start) ? end + 1.0 : end;
     box    = GetArcBox (view, start, end, r0, r1);
-    //  The selection's fill shimmers per pixel: a band of light at 45
-    //  degrees sweeps across the mark's box.
-    if (isSelected)
+
+    //  The band pass draws the selection's band and outline alone, and not
+    //  where something is drawn over the mark.
+    if (light == InspectorMarquee::Part::Band && (!isSelected || InspectorMarquee::IsCovered (box)))
     {
-        painter.SetShimmerBand (static_cast<float> (box.left + box.top + InspectorMarquee::GetBandCenter (now, box)),
-                                static_cast<float> (InspectorMarquee::GetBandPx (box)), static_cast<float> (InspectorMarquee::kShimmerGlowShare));
+        return;
     }
 
-    for (const std::pair<double, double> & part : GetVisibleParts (view, start, end))
+    //  The selection's fill shimmers per pixel: a band of light at 45
+    //  degrees sweeps across the mark's box. The glow alone has no band, and
+    //  the band alone has no glow.
+    if (isSelected && light != InspectorMarquee::Part::Glow)
     {
-        m_view.ShadeArc (painter, view, part.first, part.second, r0, r1,
-                         isSelected ? (static_cast<uint32_t> (InspectorMarquee::kShimmerPeakAlpha) << 24) | 0x00FFFFFFu : InspectorMarquee::GetHoverFill());
+        painter.SetShimmerBand (static_cast<float> (box.left + box.top + InspectorMarquee::GetBandCenter (now, box)),
+                                static_cast<float> (InspectorMarquee::GetBandPx (box)),
+                                (light == InspectorMarquee::Part::Band) ? 0.0f : static_cast<float> (InspectorMarquee::kShimmerGlowShare));
+    }
+
+    for (const std::pair<double, double> & visible : GetVisibleParts (view, start, end))
+    {
+        m_view.ShadeArc (painter, view, visible.first, visible.second, r0, r1,
+                         isSelected ? (static_cast<uint32_t> (std::clamp (InspectorMarquee::kShimmerPeakAlpha * share, 0.0, 255.0)) << 24) | 0x00FFFFFFu : InspectorMarquee::GetHoverFill());
     }
 
     painter.SetShimmerBand (0.0f, 0.0f, 0.0f);
@@ -509,6 +523,11 @@ void PlatterOverlays::PaintArcMark (IDxuiPainter & painter, const PlatterPlaceme
     //  The outline: for the selection, the edge wider than the line, then
     //  the selection color, dimmed to mid gray while the band sweeps so the
     //  band is plain to see against it.
+    if (isError && light == InspectorMarquee::Part::Band)
+    {
+        return;
+    }
+
     if (isError)
     {
         drawOutline (thick + 2.0f, [&] (float, float, int) { return s_kErrorEdgeArgb; });
@@ -518,7 +537,7 @@ void PlatterOverlays::PaintArcMark (IDxuiPainter & painter, const PlatterPlaceme
 
     if (isSelected)
     {
-        ink = DxuiColor::Lerp (ink, s_kSweepLineArgb, static_cast<float> (InspectorMarquee::GetSweepWeight (now)));
+        ink = DxuiColor::Lerp (ink, s_kSweepLineArgb, (light == InspectorMarquee::Part::Glow) ? 0.0f : static_cast<float> (InspectorMarquee::GetSweepWeight (now)));
         drawOutline (thick + 2.0f, [&] (float, float, int) { return edge; });
     }
 

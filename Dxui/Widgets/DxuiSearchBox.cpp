@@ -417,6 +417,7 @@ void DxuiSearchBox::Tick (int64_t nowMs)
 
     if (m_glyphShown != prev)
     {
+        DxuiFrameRequest::NoteNow();
         RelayoutInput();
     }
 }

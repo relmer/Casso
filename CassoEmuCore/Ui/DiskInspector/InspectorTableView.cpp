@@ -45,6 +45,7 @@ InspectorTableView::InspectorTableView (InspectorViewContext & context) :
     InspectorView (context)
 {
     m_list.SetShowHeader (true);
+    m_list.SetPreciseAutoFit (true);
     m_list.SetAlwaysShowSelection (true);
     m_list.SetHorizontalScrollEnabled (true);
     m_list.SetOnSelectionChanged ([this] (int row)
@@ -123,6 +124,7 @@ void InspectorTableView::SetColumns (const vector<std::wstring> & titles, int tr
     }
 
     m_list.SetColumns (std::move (columns));
+    m_list.ResetAutoFit();
 }
 
 
@@ -155,6 +157,7 @@ void InspectorTableView::SetColumns (const vector<std::wstring> & titles, const 
     }
 
     m_list.SetColumns (std::move (columns));
+    m_list.ResetAutoFit();
 }
 
 
@@ -226,6 +229,10 @@ void InspectorTableView::ShowRows()
             cell.isStrong  = m_isGrouped && IsGroupRow (row);
             cell.isHeading = cell.isStrong && &text == &row.cells[0];
             cell.isOpen    = cell.isHeading && !m_collapsed.contains (row.cells[0].substr (s_kHeadingIndent.size()));
+
+            //  While comparing, values that differ between the images are in
+            //  the difference color.
+            cell.argb = (row.isDifferent && !line.empty()) ? (m_context.palette.colors.difference | 0xFF000000u) : 0;
 
             //  A path is cut from its start, so the file's name at its end
             //  is visible.

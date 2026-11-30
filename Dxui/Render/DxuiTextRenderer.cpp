@@ -497,6 +497,7 @@ void DxuiTextRenderer::SyncTypography()
         m_formatCache.clear();
         m_capMidCache.clear();
         m_cellFonts.clear();
+        m_lastCellFont = nullptr;
         m_layoutCache.clear();
         m_typographyGeneration = s_typographyGeneration;
     }
@@ -587,8 +588,10 @@ void DxuiTextRenderer::Shutdown()
     m_targets.ReleaseOffscreen();
     m_icons.ReleaseBitmaps();
     m_brushCache.clear();
+    m_lastBrush = nullptr;
     m_layoutCache.clear();
     m_cellFonts.clear();
+    m_lastCellFont = nullptr;
     m_formatCache.clear();
     m_dwriteFactory.Reset();
     m_d2dContext.Reset();
@@ -972,6 +975,11 @@ HRESULT DxuiTextRenderer::EnsureBrush (uint32_t argb, ID2D1SolidColorBrush ** ou
 
     *outBrush = nullptr;
 
+    if (m_lastBrush != nullptr && m_lastBrushArgb == argb)
+    {
+        *outBrush = m_lastBrush;
+    }
+    else
     {
         auto  it = m_brushCache.find (argb);
 
@@ -991,6 +999,9 @@ HRESULT DxuiTextRenderer::EnsureBrush (uint32_t argb, ID2D1SolidColorBrush ** ou
         m_brushCache[argb] = brush;
         *outBrush          = brush.Get();
     }
+
+    m_lastBrush     = *outBrush;
+    m_lastBrushArgb = argb;
 
     (*outBrush)->AddRef();
 
@@ -1412,17 +1423,30 @@ HRESULT DxuiTextRenderer::DrawString (
     {
         // No-wrap means single-line clipped to the layout box, so a value wider
         // than its column is truncated horizontally instead of spilling into
-        // the neighbour (CLIP stops the overflow). Wrapped text keeps the
+        // the neighbour. Wrapped text keeps the
         // legacy unclipped behavior. The layout owns the box (widthDip x
         // heightDip); the origin carries any cap-height vertical shift applied
         // to layoutRect above.
-        bool                    isMono = m_monochromeGlyphs || s_monochromeGlyphsForced;
-        D2D1_DRAW_TEXT_OPTIONS  opts   = isMono ? D2D1_DRAW_TEXT_OPTIONS_NONE
-                                                : D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT;
+        bool                    isMono    = m_monochromeGlyphs || s_monochromeGlyphsForced;
+        bool                    isClipped = false;
+        DWRITE_TEXT_METRICS     metrics   = {};
+        D2D1_DRAW_TEXT_OPTIONS  opts      = isMono ? D2D1_DRAW_TEXT_OPTIONS_NONE
+                                                   : D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT;
 
+        //  The clip is pushed here, aliased, and only for text larger than
+        //  its box. D2D1_DRAW_TEXT_OPTIONS_CLIP pushes an antialiased clip
+        //  for every string, and Direct2D sends its queued drawing to the
+        //  GPU at each one, which was most of the cost of a frame.
         if (!wrap)
         {
-            opts |= D2D1_DRAW_TEXT_OPTIONS_CLIP;
+            HRESULT  hrMetrics = layout->GetMetrics (&metrics);
+
+            isClipped = FAILED (hrMetrics) || metrics.widthIncludingTrailingWhitespace > widthDip || metrics.height > heightDip;
+        }
+
+        if (isClipped)
+        {
+            m_d2dContext->PushAxisAlignedClip (layoutRect, D2D1_ANTIALIAS_MODE_ALIASED);
         }
 
         // No halo on kSystemFace text, which is drawn as print on hardware
@@ -1441,6 +1465,11 @@ HRESULT DxuiTextRenderer::DrawString (
                                       layout.Get(),
                                       brush.Get(),
                                       opts);
+
+        if (isClipped)
+        {
+            m_d2dContext->PopAxisAlignedClip();
+        }
     }
 
 Error:
@@ -2496,6 +2525,13 @@ HRESULT DxuiTextRenderer::EnsureCellFont (const DxuiFontHandle & font, const Cel
 
     *outFont = nullptr;
 
+    if (m_lastCellFont != nullptr && m_lastCellSize == font.sizeDip && m_lastCellWeight == font.weight && wcscmp (m_lastCellFamily.c_str(), useFamily) == 0)
+    {
+        *outFont = m_lastCellFont;
+    }
+
+    BAIL_OUT_IF (*outFont != nullptr, S_OK);
+
     key.family  = useFamily;
     key.sizeDip = font.sizeDip;
     key.weight  = font.weight;
@@ -2505,6 +2541,10 @@ HRESULT DxuiTextRenderer::EnsureCellFont (const DxuiFontHandle & font, const Cel
     if (cached != m_cellFonts.end())
     {
         *outFont = &cached->second;
+        m_lastCellFont   = *outFont;
+        m_lastCellFamily = key.family;
+        m_lastCellSize   = key.sizeDip;
+        m_lastCellWeight = key.weight;
     }
 
     BAIL_OUT_IF (*outFont != nullptr, S_OK);

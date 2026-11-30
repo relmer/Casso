@@ -81,12 +81,17 @@ public:
     static constexpr int     kMinHeightDip     = 720;
     static constexpr double  kZoomStep         = 1.25;
 
+    //  After input or news from the host, frames are drawn for kActiveMs so
+    //  hover fades and menus animate.
+    static constexpr int64_t  kActiveMs        = 500;
+
     DiskInspectorWindow  ();
     ~DiskInspectorWindow () override;
 
     HRESULT  Create      (HINSTANCE hInstance, HWND hwndOwner, const DxuiTheme * theme, IDiskInspectorHost * host, bool activate);
     HRESULT  ShowDrive   (int drive) override;
-    HRESULT  RenderFrame ();
+    HRESULT  RenderFrame  ();
+    void     NoteActivity () { m_activeUntilMs = static_cast<int64_t> (GetTickCount64()) + kActiveMs; }
     int      GetDrive    () const { return m_session.drive; }
 
     //  Before something discards the pending edits (FR-108): true when there
@@ -182,6 +187,30 @@ private:
 
     void          UpdateTitle    ();
 
+    //  What the timer's updates can change with no input, compared from one
+    //  timer tick to the next to find whether a frame is due.
+    struct TimedState
+    {
+        bool          isHeadShown       = false;
+        int           headQuarterTrack  = -1;
+        double        headTurn          = 0.0;
+        int           headActivity      = 0;
+        const void *  drive             = nullptr;
+        const void *  comparison        = nullptr;
+        const void *  analysisB         = nullptr;
+        uint64_t      comparisonVersion = 0;
+        int           quarterTrack      = -1;
+        bool          hasPending        = false;
+        bool          isCoasting        = false;
+
+        bool  operator== (const TimedState & other) const = default;
+    };
+
+    TimedState    GetTimedState  () const;
+    bool          CanSweepOnTop  () const;
+    vector<RECT>  GetCoversOf    (const IDxuiControl & view) const;
+    void          PaintSweep     (IDxuiPainter & painter);
+
 
 
     RECT          GetWalkthroughArea (WalkthroughArea area) const;
@@ -235,6 +264,13 @@ private:
     bool                    m_wasEditing        = false;
     bool                    m_isFileGone        = false;
     bool                    m_isRepairWanted    = false;
+    bool                    m_wasSweeping       = false;
+    bool                    m_isSweepOnTop      = false;   // the last Paint left the band to the pass over it
+    int64_t                 m_activeUntilMs     = 0;
+    int64_t                 m_frameDueMs        = 0;       // when the last Paint's content next changes with no input
+    int64_t                 m_antStep           = -1;
+    int64_t                 m_dashStep          = -1;
+    TimedState              m_timedState;
 
 
     double                                  m_zoom               = 1.0;

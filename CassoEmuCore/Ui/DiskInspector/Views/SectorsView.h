@@ -174,6 +174,7 @@ private:
     int             m_pendingSectorB  = -1;    // B's sector to select at the next layout of the slots
     int             m_shownSlot       = -1;    // the slot last scrolled to the top
     int             m_shownPerRow     = 0;     // and the bytes across a row then
+    int             m_shownHit        = -1;    // the offset of the find hit last centered, in the slot scrolled to
     size_t          m_slotLen         = DiskFieldFormat::kSectorBytes;  // a sector's slot: its bytes, then padding to the end of the row
     DxuiHexView   * m_dragView        = nullptr;
     int             m_activeSide      = 0;     // the view last clicked, 0 for A and 1 for B

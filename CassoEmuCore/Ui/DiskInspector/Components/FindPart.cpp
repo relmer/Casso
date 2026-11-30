@@ -371,9 +371,9 @@ void FindPart::RunFind (const DiskSearchQuery & query)
 
 
 
-    //  While comparing, the current track is searched in both images, which
-    //  are both in view; the whole disk in the active image.
-    m_session.findImage      = !m_session.comparison.IsComparing() ? 0 : !query.isWholeDisk ? 2 : m_session.activeDisk;
+    //  While comparing, both images are searched, so their hits are drawn
+    //  on whichever disk the main platter draws.
+    m_session.findImage      = m_session.comparison.IsComparing() ? 2 : 0;
     m_session.findImageMedia = m_session.comparison.GetB().mediaId;
     m_session.isTablesDirty  = true;
     isRead                   = m_session.find.Run (GetSearched(), m_session.model.GetQuarterTrack(), query, m_session.findImage != 1 && m_session.scheduler->HasPending());
@@ -527,6 +527,11 @@ void FindPart::RepeatFind()
 
 void FindPart::SyncFindMarks()
 {
+    int  index = m_session.find.GetIndex();
+
+
+
+    m_session.findMarks.SetCurrent ((index >= 0 && index < m_session.find.GetCount()) ? &m_session.find.GetHits()[index] : nullptr);
     m_session.context.findMarks  = (m_session.isFindOpen && !m_session.findMarks.IsEmpty()) ? &m_session.findMarks : nullptr;
     m_session.contextB.findMarks = m_session.context.findMarks;
     m_session.isTablesDirty      = true;
@@ -570,7 +575,8 @@ void FindPart::StepFind (int step)
 //  A sector hit selects its sector; a nibble hit its nibbles, and one off
 //  the framed nibbles the nibble its first cell falls in. A hit in the
 //  second image is selected on its side, and the first image's views follow
-//  as they do a selection made there.
+//  as they do a selection made there. While comparing, the platter switches
+//  to the hit's disk.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -580,6 +586,12 @@ void FindPart::SelectHit (const SearchHit & hit)
     int                    nibble = hit.firstNibble;
 
 
+
+    //  While comparing, the platter switches to the disk the hit is on.
+    if (m_session.comparison.IsComparing() && hit.image != m_session.activeDisk && m_session.activateDisk)
+    {
+        m_session.activateDisk (hit.image);
+    }
 
     if (hit.image == 1 && m_session.comparison.IsComparing())
     {
@@ -597,6 +609,7 @@ void FindPart::SelectHit (const SearchHit & hit)
         m_session.model.SelectNibbles (hit.quarterTrack, nibble, hit.nibbleCount);
     }
 
+    SyncFindMarks();
     m_host.OnSelection();
 }
 

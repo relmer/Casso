@@ -92,6 +92,8 @@ private:
     //  first byte. Rows past either end are in no region.
     int       GetUnitsPerRow        () const;
     uint16_t  GetUnitRegion         (int64_t row, int unit) const;
+    uint16_t  ReadUnitRegion        (int64_t row, int unit) const;
+    void      CacheRegions          (int64_t firstRow, int64_t lastRow) const;
     uint16_t  GetNearestKnownRegion (uint64_t offset) const;
     bool      IsRegionStart         (int64_t row, int unit) const;
     float     GetUnitLeft           (int unit) const;
@@ -134,4 +136,12 @@ private:
     mutable int               m_lanesUnits  = 0;
     mutable int               m_lanesCellH  = 0;
     mutable int               m_lanesHeight = 0;
+
+    //  Each value's region on the rows from m_cacheFirstRow on, read once when
+    //  the lanes are found and once per paint, as the outlines and lanes look
+    //  up each value's region many times.
+    mutable std::vector<uint16_t>  m_cachedRegions;
+    mutable int64_t                m_cacheFirstRow = 0;
+    mutable int64_t                m_cacheRows     = 0;
+    mutable int                    m_cacheUnits    = 0;
 };

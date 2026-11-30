@@ -860,6 +860,18 @@ void InspectorViewModel::StartFlight (double nowMs)
 
 
 
+    //  A byte selection is flown to with every nibble of its bits in view,
+    //  the low bits' too, so a change in a byte's low bits is on screen.
+    for (const auto & [first, second] : GetByteRuns())
+    {
+        double  from = (first < start - 0.5) ? first + 1.0 : first;
+        double  to   = (second < from) ? second + 1.0 : second;
+
+        end   = (end < start) ? end + 1.0 : end;
+        start = std::min (start, from);
+        end   = std::max (end, to);
+    }
+
     if (start >= 0)
     {
         end             = (end < start) ? end + 1.0 : end;

@@ -36,6 +36,7 @@ public:
     ~PlatterView () override;
 
     void  Paint              (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
+    void  PaintSweep         (IDxuiPainter & painter, const IDxuiTheme & theme) override;
     bool  OnMouse            (const DxuiMouseEvent & ev) override;
     bool  GetTooltip         (POINT pointPx, std::wstring & outText, RECT & outAnchorPx) const override;
     bool  GetTooltipSwatches (POINT pointPx, vector<DxuiTooltipSwatch> & outSwatches) const override;

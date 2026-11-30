@@ -922,8 +922,11 @@ bool DxuiScrollbar::Tick (int64_t nowMs)
     if (!DxuiSystemSettings::Instance().AreAnimationsEnabled())
     {
         m_hoverAmount = target;
+        DxuiFrameRequest::NoteNow();
         return true;
     }
+
+    DxuiFrameRequest::NoteNow();
 
     m_hoverAmount = (target > m_hoverAmount) ? (std::min) (target, m_hoverAmount + dt / s_kGrowMs)
                                              : (std::max) (target, m_hoverAmount - dt / s_kShrinkMs);

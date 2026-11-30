@@ -102,6 +102,7 @@ void DxuiInfoBar::Tick (int64_t nowMs)
 {
     if (m_visible && m_untilMs != 0 && !IsShowing (nowMs))
     {
+        DxuiFrameRequest::NoteNow();
         SetVisible (false);
     }
 }

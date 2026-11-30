@@ -60,7 +60,8 @@ public:
 
     void  Create    () override;
     void  Update    () override;
-    void  Tick      (int64_t nowMs) override;
+    void  Tick        (int64_t nowMs) override;
+    bool  IsAnimating () const override;
     bool  OnMouse   (const DxuiMouseEvent & ev) override;
     void  PaintOver (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
 
@@ -73,6 +74,9 @@ public:
 
     //  Whether a point is on a small platter or its label.
     bool  Contains (POINT pointPx) const;
+
+    //  The small platters' and their labels' rectangles while they are shown.
+    vector<RECT>  GetCovers () const;
 
 private:
     static constexpr float  s_kSmallShare  = 0.13f;   // a small platter's side, of the column's width

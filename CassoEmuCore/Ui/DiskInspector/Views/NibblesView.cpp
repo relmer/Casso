@@ -161,7 +161,7 @@ void NibblesView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const
     const IDxuiTheme &     theme  = GetPanelTheme (surface);
     const TrackAnalysis *  track  = m_context.GetTrack();
     float                  rowH   = m_scaler.ToPxf (static_cast<float> (kRowDip));
-    float                  y      = static_cast<float> (m_boundsDip.top);
+    float                  y      = GetContentTop();
     int                    line   = 0;
 
 
@@ -182,6 +182,15 @@ void NibblesView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const
         painter.FillRoundedRect (m_boundsDip.left - m_scaler.ToPxf (s_kPanelPadDip), m_boundsDip.top - m_scaler.ToPxf (s_kPanelPadDip / 2.0f),
                                  GetWidth() + m_scaler.ToPxf (s_kPanelPadDip), GetHeight() + m_scaler.ToPxf (s_kPanelPadDip / 2.0f),
                                  m_scaler.ToPxf (s_kPanelRadiusDip), s_kPanelArgb);
+
+        //  While comparing, which image the nibbles are from, and that the
+        //  other image's differing values are beside them.
+        if (m_context.comparison != nullptr && m_context.trackB != nullptr)
+        {
+            text.DrawString (std::format (L"{}. Where {} differs, its value is beside the nibble.", m_context.GetSideName (0), m_context.GetSideName (1)).c_str(),
+                             static_cast<float> (m_boundsDip.left), static_cast<float> (m_boundsDip.top), GetWidth(), rowH,
+                             theme.ForegroundMuted(), m_scaler.ToPxf (kSmallDip), DxuiTheme::kBodyFace, DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
+        }
 
         for (line = m_firstLine; line < static_cast<int> (m_lines.size()) && y + GetLineHeight (line) <= m_boundsDip.bottom; line++)
         {
@@ -730,13 +739,34 @@ float NibblesView::GetLineHeight (int line) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  NibblesView::GetContentTop
+//
+//  The top of the first line, below the caption row while comparing.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+float NibblesView::GetContentTop() const
+{
+    bool  isComparing = m_context.comparison != nullptr && m_context.trackB != nullptr;
+
+
+
+    return static_cast<float> (m_boundsDip.top) + (isComparing ? m_scaler.ToPxf (static_cast<float> (kRowDip)) : 0.0f);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  NibblesView::GetLineTop
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 float NibblesView::GetLineTop (int line) const
 {
-    float  y = static_cast<float> (m_boundsDip.top);
+    float  y = GetContentTop();
 
 
 
@@ -762,7 +792,7 @@ float NibblesView::GetLineTop (int line) const
 
 int NibblesView::GetVisibleLines() const
 {
-    return std::max (1, static_cast<int> (GetHeight() / m_scaler.ToPxf (static_cast<float> (kRowDip))));
+    return std::max (1, static_cast<int> ((GetHeight() - (GetContentTop() - static_cast<float> (m_boundsDip.top))) / m_scaler.ToPxf (static_cast<float> (kRowDip))));
 }
 
 
@@ -805,7 +835,7 @@ int NibblesView::GetLastFirstLine() const
 
 int NibblesView::HitLine (POINT pointPx) const
 {
-    float  y   = static_cast<float> (m_boundsDip.top);
+    float  y   = GetContentTop();
     int    hit = -1;
 
 

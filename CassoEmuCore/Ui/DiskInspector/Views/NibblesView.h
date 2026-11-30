@@ -67,6 +67,7 @@ private:
     void             Rebuild          () const;
     void             CompareSections  () const;
     bool             IsSectionChanged (const NibbleSection & section) const;
+    float            GetContentTop    () const;
     float            GetLineTop       (int line) const;
     float            GetLineHeight    (int line) const;
     int              GetVisibleLines  () const;

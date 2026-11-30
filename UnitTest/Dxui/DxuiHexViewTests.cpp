@@ -955,8 +955,8 @@ public:
             }
         }
 
-        Assert::AreEqual (6, fills,
-            L"Three selected bytes are lit twice each, once under each column");
+        Assert::AreEqual (2, fills,
+            L"Three selected bytes in a row are lit by one fill under each column");
     }
 
 

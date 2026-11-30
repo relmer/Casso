@@ -635,7 +635,7 @@ std::wstring ComparisonText::FormatNibbleDetail (const Difference & difference, 
 
     if (d.isSyncOnly)
     {
-        text += L". Only sync nibbles differ";
+        text += L". Only sync nibbles differ.";
     }
 
     return text;
