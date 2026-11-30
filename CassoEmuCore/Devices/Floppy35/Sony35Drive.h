@@ -103,7 +103,10 @@ private:
     int                  GetRegister  () const;
     void                 RunCommand   (int command);
     std::vector<Byte>  & GetTrackBits ();
-    void                 Emit         (Floppy35Op op);
+    void                 Emit         (Floppy35Op op, Byte sector = 0);
+    void                 WatchMarks   (Byte bit);
+    void                 TurnUnread   ();
+    bool                 IsTurning    () const { return m_motorOn && HasDisk() && GetSide() < m_sides; }
     HRESULT              InsertWoz    (IDiskFileIo & fileIo, const std::string & path, const std::vector<Byte> & bytes, const WriteProtectInfo & hostProtect, std::wstring & outError);
     HRESULT              FlushBlocks  ();
     HRESULT              FlushWoz     ();
@@ -127,6 +130,11 @@ private:
     uint64_t                                    m_ejectLeftNs = 0;
     uint64_t                                    m_offLeftNs   = 0;
     size_t                                      m_position   = 0;
+    uint64_t                                    m_unreadNs   = 0;     // time the disk turned with no cell read or written
+    uint32_t                                    m_markShift  = 0;
+    Byte                                        m_markByte   = 0;
+    int                                         m_markLeft   = 0;     // bytes after a mark, to its sector byte
+    Floppy35Op                                  m_markOp     = Floppy35Op::AddressMark;
     std::map<int, std::vector<Byte>>            m_tracks;
     std::set<int>                               m_dirty;
     std::unique_ptr<DiskImage>                  m_woz;
