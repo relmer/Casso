@@ -96,6 +96,7 @@ namespace FullSendRig
         std::map<int, Image>                   blockDisks;
         std::set<uint32_t>                     badBlocks;
         bool                                   statusSensesDisk = true;
+        bool                                   reportsBlocks    = false;   // GetBlockCount has each disk's size, not 0
         bool                                   failEject        = false;
         std::vector<int>                       ejects;      // the drive of each eject
         std::vector<int>                       blockReads;  // the drive of each block read
@@ -140,6 +141,12 @@ namespace FullSendRig
         HRESULT  HasBlockDisk (int drive, bool & outHasDisk) override
         {
             outHasDisk = !statusSensesDisk || !blockDisks[drive].empty();
+            return S_OK;
+        }
+
+        HRESULT  GetBlockCount (int drive, uint32_t & outBlocks) override
+        {
+            outBlocks = reportsBlocks ? (uint32_t) (blockDisks[drive].size() / FullSendDrive::kBlockBytes) : 0;
             return S_OK;
         }
 

@@ -201,6 +201,11 @@ public:
     //  fails with FullSendDrive::kNoDisk is an empty drive.
     virtual HRESULT  HasBlockDisk (int drive, bool & outHasDisk) { UNREFERENCED_PARAMETER (drive); outHasDisk = true; return S_OK; }
 
+    //  A 3.5-inch drive's blocks for the disk in it now, which may differ from
+    //  the disk's in it when the Full Send started; 0 when unknown, and then
+    //  the drive's listed blocks are used.
+    virtual HRESULT  GetBlockCount (int drive, uint32_t & outBlocks) { UNREFERENCED_PARAMETER (drive); outBlocks = 0; return S_OK; }
+
     //  A 3.5-inch drive's disk ejected, by a SmartPort CONTROL eject. The
     //  drive's error is ignored; the HRESULT is the link's.
     virtual HRESULT  EjectDisk (int drive) { UNREFERENCED_PARAMETER (drive); return S_OK; }

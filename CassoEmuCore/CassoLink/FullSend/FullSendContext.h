@@ -37,6 +37,9 @@ public:
     //  or a drive not listed.
     const FullSendDrive  * FindBlockDrive (int drive) const;
 
+    //  A 3.5-inch drive's blocks, for a disk of another size put in it.
+    void                   SetBlockCount  (int drive, uint32_t blocks);
+
     IFullSendLink               & link;
     FullSendStatus              & status;
     FullSendFolder              & folder;

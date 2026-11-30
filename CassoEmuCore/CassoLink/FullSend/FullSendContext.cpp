@@ -149,3 +149,24 @@ const FullSendDrive * FullSendContext::FindBlockDrive (int drive) const
 
     return found == blockDrives.end() ? nullptr : &*found;
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendContext::SetBlockCount
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void FullSendContext::SetBlockCount (int drive, uint32_t blocks)
+{
+    for (FullSendDrive & device : blockDrives)
+    {
+        if (device.number == drive)
+        {
+            device.blocks = blocks;
+        }
+    }
+}

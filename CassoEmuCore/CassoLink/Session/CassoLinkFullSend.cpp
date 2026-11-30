@@ -246,6 +246,45 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CassoLinkFullSend::GetBlockCount
+//
+//  The Apple's block devices listed again, for the blocks of the disk in the
+//  drive now. The drive's device is the one listed, so the reads' runs are
+//  the new disk's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoLinkFullSend::GetBlockCount (int drive, uint32_t & outBlocks)
+{
+    HRESULT                            hr      = S_OK;
+    std::vector<CassoLinkBlockDevice>  devices;
+    size_t                             index   = (size_t) (drive - CassoLinkBlockDevices::kFirstDrive);
+
+
+
+    outBlocks = 0;
+
+    hr = m_session.m_blockDevices.List (*m_operation);
+    CHR (hr);
+
+    devices = m_session.m_blockDevices.GetDevices();
+
+    if (drive >= CassoLinkBlockDevices::kFirstDrive && index < devices.size() && IsDisk35 (devices[index]))
+    {
+        outBlocks        = devices[index].blocks;
+        m_disks35[drive] = devices[index];
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CassoLinkFullSend::IsDisk35
 //
 //  A SmartPort unit of type $01, a 3.5-inch drive, with a 400K or 800K disk.

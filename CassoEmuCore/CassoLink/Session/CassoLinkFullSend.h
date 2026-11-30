@@ -37,6 +37,7 @@ public:
     bool                        HasDrive         (int drive) override;
     std::vector<FullSendDrive>  GetBlockDrives   () override;
     HRESULT                     ReadBlocks       (int drive, uint32_t first, uint32_t count, std::vector<Byte> & outData, Byte & outError) override;
+    HRESULT                     GetBlockCount    (int drive, uint32_t & outBlocks) override;
     HRESULT                     ReadTrack        (int drive, int track, std::vector<Byte> & ioImage, bool & outHasDisk, bool & outWhole) override;
     HRESULT                     ReadDisk         (int drive, std::vector<Byte> & ioImage, std::span<const int> haveTracks, std::vector<std::pair<int, int>> & outUnreadable, FullSendReadReport & outReport) override;
     void                        SetMeasuring     (bool measuring) override { m_measuring = measuring; }

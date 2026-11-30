@@ -45,9 +45,9 @@ public:
     //  An 800K ProDOS volume with a file counted in its directory, or with
     //  none for a blank, and a seed in block 5 so no two disks of one seed
     //  match.
-    static Image  Disk800K (const char * volume, Byte seed = 1, bool blank = false)
+    static Image  Disk800K (const char * volume, Byte seed = 1, bool blank = false, uint32_t blocks = kBlocks800K)
     {
-        Image  disk ((size_t) kBlocks800K * FullSendDrive::kBlockBytes, 0);
+        Image  disk ((size_t) blocks * FullSendDrive::kBlockBytes, 0);
 
         AssertSucceeded (ProDosSkeleton::Write (disk, volume));
         disk[(size_t) 5 * FullSendDrive::kBlockBytes + 500] = seed;
@@ -139,6 +139,30 @@ public:
         Assert::AreEqual ((size_t) 2, rig.link.pauseLines.size());
         Assert::IsTrue (rig.link.waitDrives[0] == std::vector<int> ({ 3 }));
         Assert::AreEqual ((size_t) 1, session->GetManifest().GetRows().size());
+    }
+
+
+
+    //  A 400K disk put in a drive that had an 800K disk when the Full Send
+    //  started is sent at that disk's size.
+    TEST_METHOD (DiskOfAnotherSize_PutInDuringTheFullSend_IsSentAtItsSize)
+    {
+        constexpr uint32_t  kBlocks400K = 800;
+
+        Rig  rig;
+
+        UseBlockDrivesOnly (rig);
+        rig.link.blockDrives   = { Drive35 (3, 1) };
+        rig.link.blockDisks[3] = Disk800K ("FIRST");
+        rig.link.reportsBlocks = true;
+        rig.link.keys          = { FullSendKey::Quit };
+        rig.link.beforeKey[1]  = [] (ScriptedLink & link) { link.blockDisks[3] = Disk800K ("SMALL", 2, false, kBlocks400K); };
+
+        auto  session = rig.Run (IFullSendLink::kQuit);
+
+        Assert::IsTrue (rig.io.files.contains ("C:\\Box\\0002 SMALL.po"));
+        Assert::AreEqual ((size_t) kBlocks400K * FullSendDrive::kBlockBytes, rig.io.files["C:\\Box\\0002 SMALL.po"].size());
+        Assert::AreEqual ((size_t) 2, session->GetManifest().GetRows().size());
     }
 
 

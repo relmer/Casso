@@ -164,6 +164,7 @@ HRESULT FullSendDriveCheck::CheckBlockDisk (int drive, FullSendCheckedDisk & out
     HRESULT                 hr          = S_OK;
     const FullSendDrive   * device      = m_context.FindBlockDrive (drive);
     bool                    hasDisk     = false;
+    uint32_t                size        = 0;
     Byte                    error       = 0;
     std::vector<Byte>       blocks;
     std::vector<Byte>       previous;
@@ -182,6 +183,16 @@ HRESULT FullSendDriveCheck::CheckBlockDisk (int drive, FullSendCheckedDisk & out
 
     record.empty = !hasDisk;
     BAIL_OUT_IF (!hasDisk, S_OK);
+
+    //  A disk put in during the Full Send may be another size than the one
+    //  the drive had when it started.
+    hr = m_context.link.GetBlockCount (drive, size);
+    CHR (hr);
+
+    if (size != 0 && size != device->blocks)
+    {
+        m_context.SetBlockCount (drive, size);
+    }
 
     for (int read = 0; read < kFingerprintReads && !outStable; read++)
     {
