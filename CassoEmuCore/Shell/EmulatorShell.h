@@ -329,6 +329,7 @@ private:
     void               ReleaseGuestKeys         ();
     DxuiMessageResult  OnCancelMode             () override;
     DxuiMessageResult  OnMove                   (int x, int y) override;
+    void               OnEnterSizeMove          () override;
     void               OnExitSizeMove           () override;
     void               OnUserWindowStateCommand () override;
     DxuiMessageResult  OnNotify                 (WPARAM wParam, LPARAM lParam) override;
@@ -864,6 +865,11 @@ private:
     // m_host->Create() returns. The chrome-band dock scales its band
     // thicknesses through this member.
     DxuiDpiScaler       m_scaler;
+
+    // Whether the user is dragging the window's caption or a border. The
+    // auto-hide drives stay up meanwhile: the pointer is on the frame, off
+    // the strip.
+    bool                m_inSizeMove = false;
 
     //  Winsock for the Uthernet II. Declared ahead of the machine so it is
     //  destroyed after it: the card's host sockets close before WSACleanup.

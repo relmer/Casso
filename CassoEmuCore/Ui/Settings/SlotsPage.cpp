@@ -357,9 +357,9 @@ void SlotsPage::RebuildDetail()
     m_cardDropdown.SetSelected     (cardIndex);
     m_cardDropdown.SetEnabled      (!isLocked);
 
-    m_promptLabel.SetText ((isLocked && m_prompt.empty()) ? Widen (selected->lockReason) : m_prompt);
+    m_promptLabel.SetText ((selected != nullptr && isLocked && m_prompt.empty()) ? Widen (selected->lockReason) : m_prompt);
 
-    if (IsDiskIiSelected())
+    if (selected != nullptr && IsDiskIiSelected())
     {
         bool  hasSecond = selected->ports.size() < 2 || !selected->ports[1].empty();
 
@@ -498,17 +498,17 @@ void SlotsPage::Relayout()
         return;
     }
 
-    m_list.SetDpi  (dpi);
+    m_list.Layout (m_list.GetBounds(), s);
     m_list.SetRect (MakeRect (rect.left + pad, rect.top + pad, listW, s.ToPx (s_kListHeightDp)));
     listBottom = m_list.GetBounds().bottom;
 
-    m_cardLabel.SetDpi     (dpi);
-    m_cardDropdown.SetDpi  (dpi);
+    m_cardLabel.Layout (m_cardLabel.GetBounds(), s);
+    m_cardDropdown.Layout (m_cardDropdown.GetBounds(), s);
     m_cardLabel.SetRect    (MakeRect (x, y, labelW, rowH));
     m_cardDropdown.SetRect (MakeRect (controlsX, y, colRight - controlsX, rowH));
     y += rowH + gap;
 
-    m_promptLabel.SetDpi     (dpi);
+    m_promptLabel.Layout (m_promptLabel.GetBounds(), s);
     m_promptLabel.SetVisible (!m_promptLabel.GetText().empty());
     m_promptLabel.SetRect    (MakeRect (controlsX, y, right - controlsX, rowH));
 
@@ -522,7 +522,7 @@ void SlotsPage::Relayout()
     {
         bool  showFirmware = showBlock && card->hasCassoFirmware;
 
-        m_firmwareNote.SetDpi     (dpi);
+        m_firmwareNote.Layout (m_firmwareNote.GetBounds(), s);
         m_firmware.SetVisible     (showFirmware);
         m_firmwareNote.SetVisible (showFirmware);
         m_firmware.Layout         (MakeRect (x, y, colRight - x, rowH), s);
@@ -548,8 +548,8 @@ void SlotsPage::Relayout()
         }
     }
 
-    m_countLabel.SetDpi        (dpi);
-    m_countDropdown.SetDpi     (dpi);
+    m_countLabel.Layout (m_countLabel.GetBounds(), s);
+    m_countDropdown.Layout (m_countDropdown.GetBounds(), s);
     m_countLabel.SetVisible    (showCount);
     m_countDropdown.SetVisible (showCount);
     m_countLabel.SetRect       (MakeRect (x, y, labelW, rowH));
@@ -564,9 +564,9 @@ void SlotsPage::Relayout()
     {
         bool  isShown = showBlock && port < m_portRows;
 
-        m_portLabels[port].SetDpi        (dpi);
-        m_portDropdowns[port].SetDpi     (dpi);
-        m_timingBoxes[port].SetDpi       (dpi);
+        m_portLabels[port].Layout (m_portLabels[port].GetBounds(), s);
+        m_portDropdowns[port].Layout (m_portDropdowns[port].GetBounds(), s);
+        m_timingBoxes[port].Layout (m_timingBoxes[port].GetBounds(), s);
         m_portLabels[port].SetVisible    (isShown);
         m_portDropdowns[port].SetVisible (isShown);
 

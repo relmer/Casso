@@ -43,7 +43,6 @@ public:
     DxuiSearchBox ();
     ~DxuiSearchBox() override = default;
 
-    void  SetDpi         (UINT dpi);
     void  SetTheme       (const IDxuiTheme * theme)     { m_theme = theme; m_input.SetTheme (theme); }
     void  SetRect        (const RECT & rect);
     void  SetHwnd        (HWND hwnd)                    { m_input.SetHwnd (hwnd); }

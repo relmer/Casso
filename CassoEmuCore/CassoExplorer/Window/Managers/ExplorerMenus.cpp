@@ -127,7 +127,7 @@ const wchar_t * ExplorerMenus::GetVerbLabel (CassoExplorerActions::Verb verb)
         case CassoExplorerActions::Verb::Boot:           return L"Set as &startup program";
         case CassoExplorerActions::Verb::InsertDrive1:   return L"Insert into Casso drive &1";
         case CassoExplorerActions::Verb::InsertDrive2:   return L"Insert into Casso drive &2";
-        case CassoExplorerActions::Verb::OpenInNewCasso: return L"Open in &new Casso";
+        case CassoExplorerActions::Verb::OpenInNewCasso: return L"Open in &Casso";
         case CassoExplorerActions::Verb::NewDisk:        return L"&Disk image...";
         case CassoExplorerActions::Verb::NewFolder:      return L"&Folder";
         case CassoExplorerActions::Verb::Format:         return L"&Format disk image...";
@@ -981,32 +981,16 @@ void ExplorerMenus::AddMenuCommand (std::vector<DxuiPopupMenuItem> & items, cons
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ExplorerMenus::AddOpenOnMenu
+//  ExplorerMenus::AddChooseMachine
 //
-//  A row per stock model, each opening the image in a new Casso on a
-//  temporary copy of that model. Every row is listed for every image, and
-//  choosing a model that can't take the image shows why.
+//  "Open in Casso...", which starts a new Casso on its machine picker.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ExplorerMenus::AddOpenOnMenu (std::vector<DxuiPopupMenuItem> & items, std::function<std::wstring()> imagePath)
+void ExplorerMenus::AddChooseMachine (std::vector<DxuiPopupMenuItem> & items, std::function<std::wstring()> imagePath)
 {
-    std::vector<DxuiPopupMenuItem>  rows;
-    std::shared_ptr<DxuiCommand>    parent = std::make_shared<DxuiCommand>();
-
-
-
-    for (const StockMachine & machine : StockMachines::GetAll())
-    {
-        std::wstring  id = TextEncoding::NarrowToWide (machine.id);
-
-        AddMenuCommand (rows, machine.label, [this, imagePath, id]() { m_context.cassoTarget.OpenInNewCasso (imagePath(), id); });
-    }
-
-    parent->label = L"Open o&n";
-
-    items.push_back (DxuiPopupMenuItem::ForSubmenu (parent, std::move (rows)));
-    m_menuCommands.push_back (std::move (parent));
+    AddMenuCommand (items, L"&Open in Casso...", [this, imagePath]() { m_context.cassoTarget.OpenInNewCasso (imagePath(), LaunchCommand::CassoOpen::Choose); });
+    m_menuCommands.back()->menuImage = m_context.shellIcons.GetForKind (IShellIcons::Kind::Casso);
 }
 
 

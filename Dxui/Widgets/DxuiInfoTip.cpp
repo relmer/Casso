@@ -80,7 +80,8 @@ void DxuiInfoTip::CloseOpenOutside (POINT pointDip)
 void DxuiInfoTip::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
 {
     SetBounds (boundsDip);
-    SetDpi    (scaler.GetDpi());
+    m_scaler = scaler;
+    m_tooltip.Layout (m_tooltip.GetBounds(), scaler);
 }
 
 

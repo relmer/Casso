@@ -614,12 +614,8 @@ void ExplorerImageTools::CreateDisk (const CassoExplorerNewDiskDialog::Outcome &
 
 bool ExplorerImageTools::CreateDiskForPicker (std::wstring & outPath)
 {
-    static constexpr int  kContainerPo  = 2;   // indices into CassoExplorerNewDiskChoices::kContainers and kSizes
+    static constexpr int  kContainerPo  = 2;   // indices into CassoExplorerNewDiskChoices::kContainers
     static constexpr int  kContainerHdv = 5;
-    static constexpr int  kSize800K     = 1;
-    static constexpr int  kSize5Mb      = 2;
-    static constexpr int  kSize10Mb     = 3;
-    static constexpr int  kSize32Mb     = 5;
 
 
 
@@ -662,13 +658,15 @@ bool ExplorerImageTools::CreateDiskForPicker (std::wstring & outPath)
         case ReceivingDriveKind::UniDisk35:
             format    = CassoExplorerNewDiskChoices::kFormatProDos;
             container = kContainerPo;
-            size      = kSize800K;
+            size      = CassoExplorerNewDiskChoices::kSize800K;
             break;
 
         case ReceivingDriveKind::HardDisk:
             format    = CassoExplorerNewDiskChoices::kFormatProDos;
             container = kContainerHdv;
-            size      = (request->receivingDrive->maxBlocks >= 65535) ? kSize32Mb : (request->receivingDrive->maxBlocks >= 19456) ? kSize10Mb : kSize5Mb;
+            size      = (request->receivingDrive->maxBlocks >= 65535) ? CassoExplorerNewDiskChoices::kSize32M
+                      : (request->receivingDrive->maxBlocks >= 19456) ? CassoExplorerNewDiskChoices::kSize10M
+                                                                      : CassoExplorerNewDiskChoices::kSize5M;
             break;
 
         default:

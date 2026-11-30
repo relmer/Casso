@@ -25,7 +25,7 @@ public:
 
     void  SetPopupHost (DxuiHwndSource * host) { m_tooltip.SetPopupHost (host); }
     void  SetTheme     (const IDxuiTheme & theme) { m_tooltip.SetTheme (theme); }
-    void  Layout       (UINT dpi, int widthPx, int heightPx);
+    void  Layout       (const DxuiDpiScaler & scaler, int widthPx, int heightPx);
     void  Tick         (int64_t nowMs) { m_tooltip.Tick (nowMs); }
     void  OnMouse      (const DxuiMouseEvent & ev);
 

@@ -10,6 +10,7 @@
 #include "Machines/Apple2/Common/Dos33Skeleton.h"
 #include "Machines/Apple2/Common/Dos33Volume.h"
 #include "Machines/Apple2/Common/HfsVolume.h"
+#include "Machines/Apple2/Common/HfsWriter.h"
 #include "Machines/Apple2/Common/GutenbergVolume.h"
 #include "Machines/Apple2/Common/PascalVolume.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
@@ -1379,13 +1380,19 @@ Error:
 //
 //  VolumeImage::LoadBlockPayload
 //
+//  A ProDOS-sized payload, or any whole number of blocks an HFS volume can
+//  have, from 400K to 4G.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT VolumeImage::LoadBlockPayload (const vector<Byte> & payload, vector<Byte> & outSectors)
 {
     HRESULT  hr       = S_OK;
     bool     isFloppy = payload.size() == (size_t) NibbleFormat::kImageByteSize;
-    bool     sizeOk   = ProDosSkeleton::IsValidVolumeSize (payload.size());
+    size_t   blocks   = payload.size() / (size_t) ProDosSkeleton::kBlockByteSize;
+    bool     isWhole  = payload.size() % (size_t) ProDosSkeleton::kBlockByteSize == 0;
+    bool     isHfs    = isWhole && blocks >= HfsWriter::kMinVolumeSectors && blocks <= HfsWriter::kMaxVolumeSectors;
+    bool     sizeOk   = isHfs || ProDosSkeleton::IsValidVolumeSize (payload.size());
 
 
 

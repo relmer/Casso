@@ -191,18 +191,23 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
 
     std::wstring  wideError;
     std::string   error;
+    std::string   charRomPath;
 
 
 
-    // Load character generator ROM (used by video renderers, not on bus)
-    if (!config.characterRom.resolvedPath.empty())
+    // Load character generator ROM (used by video renderers, not on bus). A
+    // --videorom file replaces the one the config specifies.
+    charRomPath = m_host.GetCharacterRomOverride().empty() ? config.characterRom.resolvedPath
+                                                           : m_host.GetCharacterRomOverride();
+
+    if (!charRomPath.empty())
     {
-        HRESULT hrChar = m_host.GetCharacterRom().LoadFromFile (config.characterRom.resolvedPath);
+        HRESULT hrChar = m_host.GetCharacterRom().LoadFromFile (charRomPath);
 
         if (FAILED (hrChar))
         {
             DEBUGMSG (L"Failed to load character ROM '%hs', using fallback\n",
-                      config.characterRom.resolvedPath.c_str());
+                      charRomPath.c_str());
             m_host.GetCharacterRom().LoadEmbeddedFallback();
         }
     }

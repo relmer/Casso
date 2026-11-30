@@ -107,19 +107,20 @@ void ThemePage::PaintPreviewWindow (IDxuiPainter                         & paint
                                    uint32_t                               frameArgb,
                                    PreviewSceneRequest                  & outScene)
 {
-    RECT     fitRect      = availRect;
-    RECT     prevRect     = {};
-    float    shadowPx     = DxuiShadow::kMarginDip * pageScale;
-    float    scale        = 0.0f;
-    HRESULT  hr           = S_OK;
-    int      prevW        = 0;
-    int      prevH        = 0;
-    int      titleH       = 0;
-    int      navH         = 0;
-    int      driveBarH    = 0;
-    int      screenH      = 0;
-    UINT     effectiveDpi = 0;
-    auto      ScalePx  = [&scale] (int dp) -> int { return (int) ((float) dp * scale); };
+    RECT           fitRect       = availRect;
+    RECT           prevRect      = {};
+    float          shadowPx      = DxuiShadow::kMarginDip * pageScale;
+    float          scale         = 0.0f;
+    HRESULT        hr            = S_OK;
+    int            prevW         = 0;
+    int            prevH         = 0;
+    int            titleH        = 0;
+    int            navH          = 0;
+    int            driveBarH     = 0;
+    int            screenH       = 0;
+    UINT           effectiveDpi  = 0;
+    DxuiDpiScaler  previewScaler;
+    auto           ScalePx       = [&scale] (int dp) -> int { return (int) ((float) dp * scale); };
 
 
 
@@ -163,7 +164,10 @@ void ThemePage::PaintPreviewWindow (IDxuiPainter                         & paint
     navH = ScalePx (kPrevNavStripDp);
     driveBarH = ScalePx (driveBandDp);
     screenH = std::max (0, prevH - titleH - navH - driveBarH);
-    effectiveDpi = (UINT) std::max (24, (int) (96.0f * scale));
+    // The preview's controls are laid out at 96 DPI zoomed to the preview's
+    // scale.
+    previewScaler = DxuiDpiScaler().Zoomed (std::max (0.25f, scale));
+    effectiveDpi  = previewScaler.GetDpi();
 
     // Caption and menu strip: the REAL ones, laid out small.
     //
@@ -177,12 +181,9 @@ void ThemePage::PaintPreviewWindow (IDxuiPainter                         & paint
     // Neither widget needs a window, a command sink or a popup host to lay
     // out and paint; input is what those are for, and a preview takes none.
     {
-        DxuiDpiScaler  chromeScaler;
         RECT           captionDip = {};
         RECT           navPx      = { prevRect.left, prevRect.top + titleH,
                                       prevRect.right, prevRect.top + titleH + navH };
-
-        chromeScaler.SetDpi (effectiveDpi);
 
         // The caption takes DIP bounds and scales them itself at paint, so
         // hand it the preview rect divided back down by the same factor.
@@ -203,7 +204,7 @@ void ThemePage::PaintPreviewWindow (IDxuiPainter                         & paint
             chromeConfigured = true;
         }
 
-        previewCaption.Layout (captionDip, chromeScaler);
+        previewCaption.Layout (captionDip, previewScaler);
         previewCaption.Paint  (painter, text, theme);
 
         // The menu bar is the other convention: PIXEL bounds, with the dpi
@@ -214,7 +215,7 @@ void ThemePage::PaintPreviewWindow (IDxuiPainter                         & paint
         menuVisual.dpi = effectiveDpi;
 
         previewMenu.SetTextRendererForMeasure (&text);
-        previewMenu.Layout                    (navPx, chromeScaler);
+        previewMenu.Layout                    (navPx, previewScaler);
         previewMenu.PaintStrip                (painter, text, menuVisual, theme);
     }
 
@@ -275,7 +276,6 @@ void ThemePage::PaintPreviewWindow (IDxuiPainter                         & paint
         ChromeVisualState  visual        = {};
         DriveWidgetState   mount0;
         DriveWidgetState   mount1;
-        DxuiDpiScaler      previewScaler;
         RECT               previewAnchor = {};
         RECT               probe         = {};
         int                widgetW       = 0;
@@ -336,7 +336,6 @@ void ThemePage::PaintPreviewWindow (IDxuiPainter                         & paint
         // LayoutDriveWidgetsInCommandBar does for the live chrome.
         previewAnchor = { 0, 0, 0, 0 };
 
-        previewScaler.SetDpi (effectiveDpi);
         previewDrives[0].Layout (previewAnchor, previewScaler);
 
         probe = previewDrives[0].GetOuterRect();
@@ -683,7 +682,6 @@ void ThemePage::SetThemes (std::vector<std::string>  themeIds,
 
 void ThemePage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
 {
-    UINT  dpi        = scaler.GetDpi();
     int   pad        = scaler.ToPx (kPagePadDp);
     int   rowHeight  = scaler.ToPx (kRowHeightDp);
     int   labelWidth = scaler.ToPx (kLabelWidthDp);
@@ -729,8 +727,8 @@ void ThemePage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
     // form's Arrange call above) are unaffected.
     DxuiPanel::SetBounds (rect);
 
-    m_themeLabel.SetDpi    (dpi);
-    m_themeDropdown.SetDpi (dpi);
+    m_themeLabel.Layout (m_themeLabel.GetBounds(), scaler);
+    m_themeDropdown.Layout (m_themeDropdown.GetBounds(), scaler);
 
     // FR-132: the form policy stretches the theme dropdown to fill the
     // row, leaving no room for a button. Re-fix the dropdown to its
@@ -746,7 +744,7 @@ void ThemePage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
 
     m_applyNowButton.Layout (MakeRect ((int) dropB.right + applyGap, (int) dropB.top,
                                        applyWidth, (int) (dropB.bottom - dropB.top)));
-    m_applyNowButton.SetDpi (dpi);
+    m_applyNowButton.Layout (m_applyNowButton.GetBounds(), scaler);
 
     // CRT-monitor opt-in row directly under the theme row, spanning the
     // label + dropdown + button width so the caption never truncates.
@@ -756,7 +754,7 @@ void ThemePage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
                                  rowHeight);
 
         m_crtMonitorCheckbox.Layout (cbRect, scaler);
-        m_crtMonitorCheckbox.SetDpi (dpi);
+        m_crtMonitorCheckbox.Layout (m_crtMonitorCheckbox.GetBounds(), scaler);
 
         // Layout writes bounds unconditionally, so re-assert the hidden state
         // the selection put the row in -- a compact theme keeps it away.
@@ -771,7 +769,7 @@ void ThemePage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
                                  rowHeight);
 
         m_autoHideDrivesCheckbox.Layout (cbRect, scaler);
-        m_autoHideDrivesCheckbox.SetDpi (dpi);
+        m_autoHideDrivesCheckbox.Layout (m_autoHideDrivesCheckbox.GetBounds(), scaler);
     }
 
     // Edge-smoothing row under it, laid out on the same grid as the theme row
@@ -782,10 +780,10 @@ void ThemePage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
         int   aaSliderW = scaler.ToPx (150);
 
         m_aaLabel.Layout  (MakeRect (x, aaTop, labelWidth, rowHeight), scaler);
-        m_aaLabel.SetDpi  (dpi);
+        m_aaLabel.Layout (m_aaLabel.GetBounds(), scaler);
 
         m_aaSlider.Layout (MakeRect (x + labelWidth, aaTop, aaSliderW, rowHeight), scaler);
-        m_aaSlider.SetDpi (dpi);
+        m_aaSlider.Layout (m_aaSlider.GetBounds(), scaler);
     }
 
     m_lastLayoutRect     = rect;

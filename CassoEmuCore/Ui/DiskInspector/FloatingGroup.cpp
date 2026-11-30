@@ -26,7 +26,7 @@ static constexpr float     s_kRadiusDip   = 20.0f;
 void FloatingGroup::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
 {
     SetBounds (boundsDip);
-    m_scaler.SetDpi (scaler.GetDpi());
+    m_scaler = scaler;
 }
 
 

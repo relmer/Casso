@@ -186,14 +186,6 @@ public:
     //  Room between the tree's left edge and its top level.
     void  SetLeftPadDip  (float dip) { m_leftPadDip  = dip; }
     int   GetLeftPadPx   () const    { return (int) std::lround (m_scaler.ToPxf (m_leftPadDip)); }
-    void  SetDpi       (UINT dpi)
-    {
-        m_scaler.SetDpi (dpi);
-        m_rowHeightPx = m_scaler.ToPx (s_kRowHeightDip);
-        m_indentPx    = m_scaler.ToPx (m_indentDip);
-        m_checkboxPx  = m_scaler.ToPx (16);
-        m_twistyPx    = m_scaler.ToPx (16);
-    }
 
     const std::vector<DxuiTreeNode>  & GetNodes        () const { return m_nodes; }
     int                                GetHighlight    () const { return m_highlight; }
@@ -281,6 +273,15 @@ public:
     void  RebuildFlatRows ();
 
 private:
+    void  ApplyScaler (const DxuiDpiScaler & scaler)
+    {
+        m_scaler      = scaler;
+        m_rowHeightPx = m_scaler.ToPx (s_kRowHeightDip);
+        m_indentPx    = m_scaler.ToPx (m_indentDip);
+        m_checkboxPx  = m_scaler.ToPx (16);
+        m_twistyPx    = m_scaler.ToPx (16);
+    }
+
     struct FlatRow
     {
         std::vector<int>  pathStack;   // indices into m_nodes children

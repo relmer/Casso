@@ -43,7 +43,6 @@ public:
 
     void  SetText      (const std::wstring & text) { m_text = text; }
     void  SetRect      (const RECT & rect)         { SetBounds (rect); }
-    void  SetDpi       (UINT dpi)                  { m_scaler.SetDpi (dpi); m_tooltip.SetDpi (dpi); }
     void  SetPopupHost (DxuiHwndSource * host)     { m_tooltip.SetPopupHost (host); }
     void  SetTable     (const std::vector<std::vector<std::wstring>> & rows) { m_tooltip.SetTable (rows); }
 

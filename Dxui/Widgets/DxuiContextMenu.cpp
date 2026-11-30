@@ -36,7 +36,7 @@ void DxuiContextMenu::Show (DxuiHwndSource & host, int x, int y, std::vector<Dxu
 
     menu.SetPopupHost  (&host);
     menu.SetTheme      (host.GetTheme());
-    menu.SetDpi        (host.GetScaler().GetDpi());
+    menu.Layout        (menu.GetBounds(), host.GetScaler());
     menu.SetOnClosed   (std::move (onClosed));
 
     //  The menu is shared, so a width floor a drop-down set is cleared.
@@ -109,7 +109,7 @@ void DxuiContextMenu::ShowBelow (DxuiHwndSource & host, const RECT & anchor, std
 
     menu.SetPopupHost  (&host);
     menu.SetTheme      (host.GetTheme());
-    menu.SetDpi        (host.GetScaler().GetDpi());
+    menu.Layout        (menu.GetBounds(), host.GetScaler());
     menu.SetOnClosed   (std::move (onClosed));
     menu.SetMinWidthPx (minWidthPx);
     menu.ShowUnder     (anchor, std::move (items), *text, client);

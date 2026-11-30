@@ -267,7 +267,6 @@ public:
 
 
         menu.SetClock ([&] () { return now; });
-        menu.SetDpi (96);
 
         menu.ShowAt (0, 0, f.FlatList(), text, MakeHost (800, 600));
         bare = menu.GetRect().right - menu.GetRect().left;
