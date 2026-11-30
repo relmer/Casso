@@ -179,7 +179,7 @@ void DxuiAddressBar::Layout (const RECT & boundsDip, const DxuiDpiScaler & scale
 
 
     SetBounds (boundsDip);
-    m_scaler.SetDpi (scaler.GetDpi());
+    m_scaler = scaler;
 
     padX = m_scaler.ToPx (s_kPadXDip);
 

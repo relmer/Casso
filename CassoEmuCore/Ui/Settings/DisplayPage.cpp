@@ -244,7 +244,6 @@ void DisplayPage::SetDefaultsHint (const DisplayDefaultsHint & hint)
 
 void DisplayPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
 {
-    UINT  dpi          = scaler.GetDpi();
     int   pad          = scaler.ToPx (s_kPagePadDp);
     int   rowHeight    = scaler.ToPx (s_kRowHeightDp);
     int   labelWidth   = scaler.ToPx (s_kLabelWidthDp);
@@ -451,34 +450,34 @@ void DisplayPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
     // controls don't extend that far.
     m_indicatorX = controlsX + sliderWidth + scaler.ToPx (28);
 
-    m_intro.SetDpi               (dpi);
-    m_monitorLabel.SetDpi        (dpi);
-    m_textColorLabel.SetDpi      (dpi);
-    m_brightnessLabel.SetDpi     (dpi);
-    m_contrastLabel.SetDpi       (dpi);
-    m_gammaLabel.SetDpi          (dpi);
-    m_persistenceLabel.SetDpi    (dpi);
-    m_scanlinesLabel.SetDpi      (dpi);
-    m_bloomLabel.SetDpi          (dpi);
-    m_colorBleedLabel.SetDpi     (dpi);
-    m_scanlinesIntLabel.SetDpi   (dpi);
-    m_bloomRadiusLabel.SetDpi    (dpi);
-    m_bloomStrengthLabel.SetDpi  (dpi);
-    m_colorBleedWLabel.SetDpi    (dpi);
-    m_monitor.SetDpi             (dpi);
-    m_textColor.SetDpi           (dpi);
-    m_brightness.SetDpi          (dpi);
-    m_contrast.SetDpi            (dpi);
-    m_gamma.SetDpi               (dpi);
-    m_persistence.SetDpi         (dpi);
-    m_scanlinesEn.SetDpi         (dpi);
-    m_scanlinesInt.SetDpi        (dpi);
-    m_bloomEn.SetDpi             (dpi);
-    m_bloomRadius.SetDpi         (dpi);
-    m_bloomStrength.SetDpi       (dpi);
-    m_colorBleedEn.SetDpi        (dpi);
-    m_colorBleedW.SetDpi         (dpi);
-    m_restore.SetDpi             (dpi);
+    m_intro.Layout (m_intro.GetBounds(), scaler);
+    m_monitorLabel.Layout (m_monitorLabel.GetBounds(), scaler);
+    m_textColorLabel.Layout (m_textColorLabel.GetBounds(), scaler);
+    m_brightnessLabel.Layout (m_brightnessLabel.GetBounds(), scaler);
+    m_contrastLabel.Layout (m_contrastLabel.GetBounds(), scaler);
+    m_gammaLabel.Layout (m_gammaLabel.GetBounds(), scaler);
+    m_persistenceLabel.Layout (m_persistenceLabel.GetBounds(), scaler);
+    m_scanlinesLabel.Layout (m_scanlinesLabel.GetBounds(), scaler);
+    m_bloomLabel.Layout (m_bloomLabel.GetBounds(), scaler);
+    m_colorBleedLabel.Layout (m_colorBleedLabel.GetBounds(), scaler);
+    m_scanlinesIntLabel.Layout (m_scanlinesIntLabel.GetBounds(), scaler);
+    m_bloomRadiusLabel.Layout (m_bloomRadiusLabel.GetBounds(), scaler);
+    m_bloomStrengthLabel.Layout (m_bloomStrengthLabel.GetBounds(), scaler);
+    m_colorBleedWLabel.Layout (m_colorBleedWLabel.GetBounds(), scaler);
+    m_monitor.Layout (m_monitor.GetBounds(), scaler);
+    m_textColor.Layout (m_textColor.GetBounds(), scaler);
+    m_brightness.Layout (m_brightness.GetBounds(), scaler);
+    m_contrast.Layout (m_contrast.GetBounds(), scaler);
+    m_gamma.Layout (m_gamma.GetBounds(), scaler);
+    m_persistence.Layout (m_persistence.GetBounds(), scaler);
+    m_scanlinesEn.Layout (m_scanlinesEn.GetBounds(), scaler);
+    m_scanlinesInt.Layout (m_scanlinesInt.GetBounds(), scaler);
+    m_bloomEn.Layout (m_bloomEn.GetBounds(), scaler);
+    m_bloomRadius.Layout (m_bloomRadius.GetBounds(), scaler);
+    m_bloomStrength.Layout (m_bloomStrength.GetBounds(), scaler);
+    m_colorBleedEn.Layout (m_colorBleedEn.GetBounds(), scaler);
+    m_colorBleedW.Layout (m_colorBleedW.GetBounds(), scaler);
+    m_restore.Layout (m_restore.GetBounds(), scaler);
 
     // Mirror the page's footprint into the IDxuiControl tree so future
     // centralized walks see this page as a panel covering `rect`.

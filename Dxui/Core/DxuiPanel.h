@@ -93,6 +93,12 @@ public:
     void  PropagateDpi   (const DxuiDpiScaler & scaler);
     void  PropagateTheme ();
 
+    //  The zoom for the panel's contents, 1 by default: the children are laid
+    //  out with the panel's scaler zoomed by it. A change relays them out on
+    //  the next layout pass.
+    void   SetZoom        (float zoom);
+    float  GetZoom        () const { return m_zoom; }
+
     bool  IsDirty        () const { return m_dirty; }
     void  ClearDirty     ()       { m_dirty = false; }
 
@@ -139,4 +145,5 @@ private:
     RECT                          m_lastBoundsDip = {};
     DxuiDpiScaler                 m_lastScaler;
     bool                          m_haveLast      = false;
+    float                         m_zoom          = 1.0f;
 };

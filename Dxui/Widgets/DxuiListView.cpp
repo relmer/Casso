@@ -1166,7 +1166,7 @@ bool DxuiListView::InvokeCommand (DxuiStandardCommand command)
 //
 //  DxuiListView::Layout  (IDxuiControl override)
 //
-//  Delegates to the existing SetRect / SetDpi pair so column widths,
+//  Delegates to the existing SetRect / ApplyScaler pair so column widths,
 //  scroll positions, and sticky-tail state are preserved.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1176,9 +1176,9 @@ void DxuiListView::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
     //  The DPI first, since the top row is clamped by the row height; and the
     //  horizontal scroll again, since a wider window or narrower columns mean
     //  less to scroll.
-    SetBounds (boundsDip);
-    SetDpi    (scaler.GetDpi());
-    SetRect   (boundsDip);
+    SetBounds   (boundsDip);
+    ApplyScaler (scaler);
+    SetRect     (boundsDip);
     m_scrollbars.SetLeftPx (m_leftPx);
 }
 
@@ -1188,7 +1188,7 @@ void DxuiListView::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DxuiListView::SetDpi
+//  DxuiListView::ApplyScaler
 //
 //  A width the user gave a column is held in pixels, so a new DPI scales it
 //  with everything else: a column set before the window knew its monitor, or
@@ -1198,13 +1198,14 @@ void DxuiListView::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DxuiListView::SetDpi (UINT dpi)
+void DxuiListView::ApplyScaler (const DxuiDpiScaler & scaler)
 {
     UINT  old = m_scaler.GetDpi();
+    UINT  dpi = scaler.GetDpi();
 
 
 
-    m_scaler.SetDpi (dpi);
+    m_scaler = scaler;
     m_wrapCache.Clear();
 
     if (old == 0 || old == dpi)

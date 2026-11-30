@@ -875,7 +875,7 @@ void DxuiInfoBanner::Layout (const RECT & boundsDip, const DxuiDpiScaler & scale
 
 
     SetBounds (boundsDip);
-    m_scaler.SetDpi (scaler.GetDpi());
+    m_scaler = scaler;
 
     m_dismissRect = {};
 

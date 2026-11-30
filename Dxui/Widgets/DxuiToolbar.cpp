@@ -1023,7 +1023,7 @@ void DxuiToolbar::RefreshMetrics()
 
 int DxuiToolbar::PlanForWidth (int clientWidthPx, const DxuiDpiScaler & scaler)
 {
-    m_scaler.SetDpi (scaler.GetDpi());
+    m_scaler = scaler;
     RefreshMetrics();
     PlanSeeMore (clientWidthPx);
 

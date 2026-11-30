@@ -325,12 +325,11 @@ void CassoExplorerFullSendPage::Layout (const RECT & boundsDip, const DxuiDpiSca
     m_note->Layout               (RECT { boundsDip.left, boundsDip.top, boundsDip.right, noteEnd }, scaler);
     m_folderLabel->Layout        (RECT { boundsDip.left, folderLabelTop, boundsDip.right, folderTop }, scaler);
     m_folder->Layout             (RECT { boundsDip.left, folderTop, browseX - scaler.ToPx (ExplorerMetrics::kStackGapDip), folderEnd }, scaler);
-    m_browse->SetDpi             (scaler.GetDpi());
+    m_browse->Layout (m_browse->GetBounds(), scaler);
     m_browse->Layout             (RECT { browseX, folderTop, boundsDip.right, folderEnd });
     m_soundsLabel->Layout        (RECT { boundsDip.left, soundsLabelTop, boundsDip.right, soundsTop }, scaler);
     m_sounds->Layout             (RECT { boundsDip.left, soundsTop, soundsRight, soundsEnd }, scaler);
     m_format->label.Layout       (RECT { boundsDip.left, formatLabelTop, boundsDip.right, formatTop }, scaler);
-    m_format->list.SetDpi        (scaler.GetDpi());
     m_format->list.Layout        (RECT { boundsDip.left, formatTop, boundsDip.right, formatEnd }, scaler);
     m_format->note.Layout        (RECT { boundsDip.left, formatNoteTop, boundsDip.right, formatNoteEnd }, scaler);
     m_format->volume.Layout      (RECT { boundsDip.left, volumeTop, boundsDip.right, volumeEnd }, scaler);
@@ -559,7 +558,6 @@ void CassoExplorerVerifyPage::Layout (const RECT & boundsDip, const DxuiDpiScale
         noteH = GetNoteHeightPx (row.note, width, scaler, &row == &m_rows->back() ? kShortNoteDip : kNoteHeightDip);
 
         row.label.Layout (RECT { boundsDip.left, y, toggleX, y + rowH }, scaler);
-        row.toggle.SetDpi (scaler.GetDpi());
         row.toggle.Layout (RECT { toggleX, y, toggleX + toggleW, y + rowH }, scaler);
         row.state.Layout (RECT { toggleX + toggleW + gap, y, toggleX + toggleW + gap + stateW, y + rowH }, scaler);
 

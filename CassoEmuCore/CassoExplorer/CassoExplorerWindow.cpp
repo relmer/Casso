@@ -446,7 +446,7 @@ void CassoExplorerWindow::Layout (const RECT & boundsDip, const DxuiDpiScaler & 
     SetBounds (boundsDip);
 
     m_parts->layout.SetClient (boundsDip);
-    m_scaler.SetDpi (scaler.GetDpi());
+    m_scaler = scaler;
 
     m_parts->layout.RecomputeLayout();
 }

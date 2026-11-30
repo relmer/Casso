@@ -828,7 +828,6 @@ void DxuiPropertySheet::Layout (const RECT & boundsPx, const DxuiDpiScaler & sca
         m_tabs->SetTabs     (std::move (tabs));
         m_tabs->SetSelected (TabIndexOfPage (m_active));
         m_tabs->Layout      (strip, scaler);
-        m_tabs->SetDpi      (scaler.GetDpi());
     }
 
     page.top     = boundsPx.top + tabH;
@@ -882,8 +881,7 @@ void DxuiPropertySheet::Layout (const RECT & boundsPx, const DxuiDpiScaler & sca
 
         for (i = 0; i < n; ++i)
         {
-            vis[i].btn->Layout (rects[i]);
-            vis[i].btn->SetDpi  (scaler.GetDpi());
+            vis[i].btn->Layout (rects[i], scaler);
         }
     }
 }

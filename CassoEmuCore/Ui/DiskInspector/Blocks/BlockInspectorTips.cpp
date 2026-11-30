@@ -29,9 +29,9 @@ BlockInspectorTips::BlockInspectorTips (IBlockDisplay & display, IBlockJobs & jo
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void BlockInspectorTips::Layout (UINT dpi, int widthPx, int heightPx)
+void BlockInspectorTips::Layout (const DxuiDpiScaler & scaler, int widthPx, int heightPx)
 {
-    m_tooltip.SetDpi          (dpi);
+    m_tooltip.Layout          (m_tooltip.GetBounds(), scaler);
     m_tooltip.SetViewportSize (widthPx, heightPx);
 }
 

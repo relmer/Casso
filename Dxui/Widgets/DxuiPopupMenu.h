@@ -150,7 +150,6 @@ public:
     DxuiPopupMenu  ();
     ~DxuiPopupMenu () override;
 
-    void  SetDpi      (UINT dpi)                { m_scaler.SetDpi (dpi); RefreshMetrics(); }
     void  SetTheme    (const IDxuiTheme * th)   { m_theme = th; }
     void  SetOnSelect (SelectFn fn)             { m_onSelect = std::move (fn); }
 

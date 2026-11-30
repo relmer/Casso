@@ -297,7 +297,7 @@ void DxuiPanel::PropagateDpi (const DxuiDpiScaler & scaler)
 
         if (childPanel != nullptr)
         {
-            childPanel->PropagateDpi (scaler);
+            childPanel->PropagateDpi (scaler.Zoomed (m_zoom));
         }
     }
 
@@ -340,6 +340,7 @@ void DxuiPanel::PropagateTheme()
 void DxuiPanel::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
 {
     std::vector<IDxuiControl *>  visibleRaw;
+    DxuiDpiScaler                zoomed     = scaler.Zoomed (m_zoom);
 
 
 
@@ -363,7 +364,7 @@ void DxuiPanel::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
         }
 
         m_layout->Arrange (boundsDip,
-                           scaler,
+                           zoomed,
                            std::span<IDxuiControl * const> (visibleRaw.data(), visibleRaw.size()));
     }
 
@@ -376,12 +377,13 @@ void DxuiPanel::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
     //  scale their text; child panels recurse as before. Layout is cheap
     //  and idempotent (bounds were just set; this re-applies them plus the
     //  scaler), and IDxuiControl::Layout is implemented by every control.
+    //  The children of a zoomed panel are laid out with the zoomed scaler.
     //
     for (auto & slot : m_children)
     {
         if (slot.raw->IsVisible())
         {
-            slot.raw->Layout (slot.raw->GetBounds(), scaler);
+            slot.raw->Layout (slot.raw->GetBounds(), zoomed);
         }
     }
 }
@@ -638,4 +640,25 @@ void DxuiPanel::OnChildVisibilityChanged (IDxuiControl * /*child*/)
 void DxuiPanel::MarkDirty()
 {
     m_dirty = true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetZoom
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiPanel::SetZoom (float zoom)
+{
+    zoom = (zoom > 0.0f) ? zoom : 1.0f;
+
+    if (zoom != m_zoom)
+    {
+        m_zoom = zoom;
+        MarkDirty();
+    }
 }

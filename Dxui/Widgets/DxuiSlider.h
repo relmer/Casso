@@ -74,7 +74,6 @@ public:
     //  per drag step; set a coarser interval when the step is fine (e.g. a
     //  0-100 step-1 volume slider) so the ticks don't become a solid picket.
     void   SetTickInterval (float interval) { m_tickInterval = interval; }
-    void   SetDpi     (UINT dpi) { m_scaler.SetDpi (dpi); }
     void   SetEnabled (bool enabled) { IDxuiControl::SetEnabled (enabled); m_enabled = enabled; if (!enabled) { m_dragging = false; m_hover = false; } }
     void   SetFocused (bool focused) { m_focused = focused; }
     void   SetOnChange (ChangeFn fn) { m_change = std::move (fn); }
