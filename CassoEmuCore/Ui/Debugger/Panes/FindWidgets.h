@@ -114,8 +114,10 @@ struct FindWidget
 //
 //  FindWidgetSet
 //
-//  The find widgets of the searchable panes -- the console and the source
-//  documents -- each made the first time find opens in its pane, and the
+//  The find widgets of the searchable panes -- every pane whose
+//  IDebuggerPane::GetFindView returns a target: the console, the source
+//  documents, the code and disassembly views, the memory windows and the
+//  list panes -- each made the first time find opens in its pane, and the
 //  one the keys and the search act on. Each widget has its own text,
 //  options and history, so two panes can each have theirs open. The options
 //  and the history of each pane are saved with the debug project.
