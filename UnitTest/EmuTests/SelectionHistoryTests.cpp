@@ -96,6 +96,52 @@ public:
 
 
 
+    TEST_METHOD (SwitchingTheActiveDiskAddsAStep)
+    {
+        SelectionHistory    history;
+        InspectorSelection  onB       = MakeSector (0, 3);
+        InspectorSelection  selection;
+
+
+
+        onB.activeDisk = 1;
+
+        history.Record (MakeSector (0, 3));
+        history.Record (onB);
+
+        Assert::IsTrue   (history.GoBack (selection));
+        Assert::AreEqual (0, selection.activeDisk);
+        Assert::IsTrue   (history.GoForward (selection));
+        Assert::AreEqual (1, selection.activeDisk);
+    }
+
+
+
+    TEST_METHOD (TheViewIsRecordedWithASelectionButDoesNotMakeItAnother)
+    {
+        SelectionHistory    history;
+        InspectorSelection  zoomed    = MakeSector (0, 3);
+        InspectorSelection  selection;
+
+
+
+        zoomed.zoom = 8.0;
+
+        history.Record (MakeSector (0, 3));
+        history.Record (zoomed);
+        Assert::IsFalse (history.CanGoBack(), L"the same selection at another zoom is one step");
+
+        history.SetCurrentView (5.0, 0.25, -0.5);
+        history.Record (MakeSector (4, 1));
+
+        Assert::IsTrue   (history.GoBack (selection));
+        Assert::AreEqual (5.0,   selection.zoom);
+        Assert::AreEqual (0.25,  selection.panX);
+        Assert::AreEqual (-0.5,  selection.panY);
+    }
+
+
+
     TEST_METHOD (TheOldestSelectionIsDroppedPastTheLimit)
     {
         SelectionHistory    history;

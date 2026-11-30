@@ -8,9 +8,12 @@
 #include "Ui/DiskInspector/Blocks/BlockJobQueue.h"
 #include "Ui/DiskInspector/Blocks/BlockNavigator.h"
 #include "Ui/DiskInspector/Blocks/BlockPanelSplitters.h"
+#include "Ui/DiskInspector/InspectorView.h"
 
+class BlockDifferencesView;
 class BlockFieldsView;
 class BlockHexView;
+class BlockImageFile;
 class BlockInspectorModel;
 class BlockMapView;
 class FloatingGroup;
@@ -75,8 +78,8 @@ public:
 
     //  The infobar over the list: the volume's verdict and first finding,
     //  with Repair... while Repair is available; empty text hides it.
-    void                    SetNotice (const std::wstring & text, bool isBad, bool canRepair, ActionFn onRepair);
-    const DxuiInfoBanner  & GetNotice () const { return *m_notice; }
+    void                 SetNotice (const std::wstring & text, bool isBad, bool canRepair, ActionFn onRepair);
+    const DxuiInfoBar  & GetNotice () const { return *m_notice; }
 
     //  Reads the model again after a change, once the current block is
     //  loaded. A block not loaded yet is loaded by a job first.
@@ -121,6 +124,12 @@ public:
     void  SetFilesOn     (bool isOn) override;
     void  SetDiffsOn     (bool isOn) override;
 
+    //  While comparing, the tabs over the list select the files or the
+    //  Differences list.
+    void                    ShowDifferences    () override { ShowDiffsTab (true); }
+    bool                    IsDifferencesShown () const;
+    BlockDifferencesView  & GetDifferences     () const { return *m_diffs; }
+
     //  The levels, Card, Volume, Files, File and Block.
     BlockNavigator        & GetNavigator ()       override { return m_nav; }
     const BlockNavigator  & GetNavigator () const override { return m_nav; }
@@ -148,6 +157,9 @@ public:
     BlockMapView  & GetMap     () const override { return *m_map; }
     BlockHexView  * GetHexView () const override { return &m_hexPane.GetHexView(); }
 
+    //  The other image's block while comparing.
+    BlockHexView  * GetHexViewB () const { return &m_hexPane.GetHexViewB(); }
+
     void     Layout            (const RECT & boundsPx, const DxuiDpiScaler & scaler) override;
     void     Paint             (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
     bool     OnMouse           (const DxuiMouseEvent & ev) override;
@@ -169,6 +181,10 @@ private:
     void  LayoutGrid        (const RECT & column, const DxuiDpiScaler & scaler);
     void  LayoutMiddle      (const RECT & column, const DxuiDpiScaler & scaler);
     void  ApplyHighlight    ();
+    void  InitDifferences   ();
+    void  SetToolEntries    (bool isComparing);
+    void  ShowDiffsTab      (bool isShown);
+    void  PresentDiffs      ();
 
     BlockInspectorModel   * m_model           = nullptr;
     IDxuiTextRenderer     * m_text            = nullptr;
@@ -188,16 +204,25 @@ private:
     ChangedFn               m_onChanged;
     ActionFn                m_onQueued;
 
-    ActionFn                m_onCopy;
-    ActionFn                m_onRepair;
-    DxuiInfoBanner        * m_notice          = nullptr;
-    HintFn                  m_onHint;
-    bool                    m_isFilesOn       = true;
-    bool                    m_isDiffsOn       = true;
-    const IDxuiTheme      * m_theme           = nullptr;
-    bool                    m_isMapSelecting  = false;   // a click on the map is selecting its row, so the map stays where it is
-    bool                    m_isEditing       = false;
-    bool                    m_isRecording     = false;   // the next block drawn goes in the Back history
-    bool                    m_isStepping      = false;   // the next block drawn replaces the current location
-    int                     m_laidOutLevel    = -1;   // the level the right column was last laid out for
+    ActionFn            m_onCopy;
+    ActionFn            m_onRepair;
+    DxuiInfoBar       * m_notice         = nullptr;
+    HintFn              m_onHint;
+    bool                m_isFilesOn      = true;
+    bool                m_isDiffsOn      = true;
+    const IDxuiTheme  * m_theme          = nullptr;
+    bool                m_isMapSelecting = false;   // a click on the map is selecting its row, so the map stays where it is
+    bool                m_isEditing      = false;
+    bool                m_isRecording    = false;   // the next block drawn goes in the Back history
+    bool                m_isStepping     = false;   // the next block drawn replaces the current location
+    int                 m_laidOutLevel   = -1;   // the level the right column was last laid out for
+
+    const InspectorCommands  * m_commands       = nullptr;
+    InspectorViewContext       m_viewContext;
+    BlockDifferencesView     * m_diffs          = nullptr;
+    DxuiTabStrip             * m_listTabs       = nullptr;
+    bool                       m_isDiffsShown   = false;
+    bool                       m_isDiffsSyncing = false;   // the list's row is being selected for the current block
+    const BlockImageFile     * m_shownOther     = nullptr; // the other image the list was last built for
+    uint32_t                   m_diffGeneration = 0;
 };

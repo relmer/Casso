@@ -3,6 +3,7 @@
 #include "Widgets/HexView/DxuiHexPainter.h"
 #include "Widgets/DxuiHexView.h"
 #include "Theme/DxuiColor.h"
+#include "Theme/DxuiTheme.h"
 
 
 
@@ -55,10 +56,16 @@ void DxuiHexPainter::PaintLineRow (IDxuiTextRenderer & text, const IDxuiTheme & 
     if (starts)
     {
         label = std::to_wstring (line);
-        label.insert (0, (size_t) (std::max) (0, m_view.m_layout.GetLineDigits() - (int) label.size()), L' ');
+
+        //  Right-aligned with spaces only in the grid; in the proportional
+        //  face the numbers start at the column's left.
+        if (!m_view.m_isProportionalOffsets)
+        {
+            label.insert (0, (size_t) (std::max) (0, m_view.m_layout.GetLineDigits() - (int) label.size()), L' ');
+        }
 
         DrawCell (text, m_view.m_layout.GetRowOffsetRect (row), label.c_str(),
-                  DxuiColor::Mix (theme.ContentBackground(), theme.Foreground(), m_textStrength * s_kAddressStrength), font);
+                  DxuiColor::Mix (theme.TextViewBackground(), theme.Foreground(), m_textStrength * s_kAddressStrength), GetOffsetFont (font));
     }
 
     length = m_view.m_layout.GetShownLength (start, end);
@@ -76,8 +83,8 @@ void DxuiHexPainter::PaintLineRow (IDxuiTextRenderer & text, const IDxuiTheme & 
             fill.top    -= margin;
             fill.bottom += margin;
 
-            FillCell (text, fill, theme.SelectionBackground());
-            argb = theme.Foreground();
+            FillCell (text, fill, DxuiHexView::GetSelectionFill (theme));
+            argb = DxuiHexView::GetSelectionInk (theme);
         }
 
         DrawCell (text, cell, chars, argb, font);
@@ -158,7 +165,7 @@ std::wstring DxuiHexPainter::FormatValue (uint64_t value, int present) const
 
 uint32_t DxuiHexPainter::GetByteColor (const IDxuiTheme & theme, uint8_t mark) const
 {
-    uint32_t  argb = DxuiColor::Mix (theme.ContentBackground(), theme.Foreground(), m_textStrength);
+    uint32_t  argb = DxuiColor::Mix (theme.TextViewBackground(), theme.Foreground(), m_textStrength);
 
 
 
@@ -255,6 +262,12 @@ int DxuiHexPainter::ReadRow (uint64_t row)
     m_view.m_source->ReadBytes (start, std::span<uint8_t> (m_rowBytes.data(), (size_t) count));
     m_view.m_source->ReadMarks (start, std::span<uint8_t> (m_rowMarks.data(), (size_t) count));
 
+    //  Absent bytes at the row's end are left blank.
+    while (count > 0 && m_view.m_source->IsByteAbsent (start + (uint64_t) count - 1))
+    {
+        count--;
+    }
+
     return count;
 }
 
@@ -270,14 +283,26 @@ int DxuiHexPainter::ReadRow (uint64_t row)
 //  lit in both columns at once, which is the whole point of selecting bytes
 //  rather than characters.
 //
+//  The fills go out as each byte is reached, and its characters into a line
+//  of cells for the row, drawn once the fills are down as runs of one color
+//  each: a row is a few draws rather than one for every value and every
+//  character.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void DxuiHexPainter::PaintRow (IDxuiTextRenderer & text, const IDxuiTheme & theme, uint64_t row, int count)
 {
-    DxuiFontHandle  font    = theme.MonospaceFont();
-    RECT            gutter  = {};
-    int             digits  = m_view.m_layout.GetOffsetDigits();
-    uint64_t        address = m_view.m_originAddress + (row * (uint64_t) m_view.m_bytesPerRow);
+    DxuiFontHandle  font      = theme.MonospaceFont();
+    RECT            gutter    = {};
+    int             digits    = m_view.m_layout.GetOffsetDigits();
+    uint64_t        address   = m_view.m_layout.GetRowAddress (row);
+    int             firstCell = m_view.m_layout.GetColumnStartCell (DxuiHexViewTypes::Column::Hex);
+    int             textCell  = m_view.m_layout.GetColumnStartCell (DxuiHexViewTypes::Column::Text);
+    uint64_t        caret     = m_view.m_selection.GetCaret();
+    bool            hasFocus  = m_view.m_hasFocus;
+    int             cellW     = m_view.m_cellWidthDip;
+    int             valueW    = m_view.m_layout.GetValueCells();
+    RECT            rowCell   = {};
     std::wstring    label;
 
 
@@ -290,7 +315,16 @@ void DxuiHexPainter::PaintRow (IDxuiTextRenderer & text, const IDxuiTheme & them
         return;
     }
 
+    m_runChars.assign ((size_t) (std::max) (0, textCell + count - firstCell), L' ');
+    m_runInks.assign  (m_runChars.size(), 0);
+    m_rowFills.clear();
+    m_rowTexts.clear();
+
     gutter = m_view.m_layout.GetRowOffsetRect (row);
+
+    //  Every cell on the row is found from its first, as working each one
+    //  out again costs a lot for a row of many values.
+    rowCell = m_view.m_layout.GetCellRect (0, row, 1);
 
     //  The theme's size is in DIPs; the renderer draws in pixels, and the cell
     //  size was measured at this same pixel size.
@@ -301,7 +335,7 @@ void DxuiHexPainter::PaintRow (IDxuiTextRenderer & text, const IDxuiTheme & them
     }
 
     //  The addresses are a shade darker than the bytes, so the bytes stand out.
-    DrawCell (text, gutter, label.c_str(), DxuiColor::Mix (theme.ContentBackground(), theme.Foreground(), m_textStrength * s_kAddressStrength), font);
+    DrawCell (text, gutter, label.c_str(), DxuiColor::Mix (theme.TextViewBackground(), theme.Foreground(), m_textStrength * s_kAddressStrength), GetOffsetFont (font));
 
     //  The value column, a value at a time.
     for (int first = 0; m_view.m_showValues && (first < count); first += m_view.m_grouping)
@@ -311,8 +345,9 @@ void DxuiHexPainter::PaintRow (IDxuiTextRenderer & text, const IDxuiTheme & them
         uint64_t                     value    = 0;
         bool                         selected = false;
         uint32_t                     argb     = GetByteColor (theme, m_rowMarks[(size_t) first]);
-        RECT                         cell     = m_view.m_layout.GetCellRect (m_view.m_layout.GetColumnStartCell (DxuiHexViewTypes::Column::Hex) + ((first / m_view.m_grouping) * (m_view.m_layout.GetValueCells() + 1)),
-                                                                             row, m_view.m_layout.GetValueCells());
+        int                          cellX    = firstCell + ((first / m_view.m_grouping) * (valueW + 1));
+        RECT                         cell     = { rowCell.left + cellX * cellW, rowCell.top, rowCell.left + (cellX + valueW) * cellW, rowCell.bottom };
+        std::wstring                 shown;
         DxuiHexViewTypes::ByteStyle  style;
 
         for (int index = 0; index < present; index++)
@@ -323,25 +358,69 @@ void DxuiHexPainter::PaintRow (IDxuiTextRenderer & text, const IDxuiTheme & them
 
         if (GetByteStyle (theme, offset, m_rowMarks[(size_t) first], selected, DxuiHexViewTypes::Column::Hex, style))
         {
-            FillStyled (text, m_view.m_layout.GetValueSelectionRect (offset, cell), style);
-
-            DrawCell (text, cell, FormatValue (value, present).c_str(), style.ink != 0 ? style.ink : argb, font, style.isBold ? DxuiFontWeight::Bold : DxuiFontWeight::Normal);
+            FillStyled (m_view.m_layout.GetValueSelectionRect (offset, cell), style);
+            m_rowTexts.push_back ({ cell, FormatValue (value, present), style.ink != 0 ? style.ink : argb, style.isBold });
             continue;
         }
 
-        if (selected)
+        //  A search's match is drawn as a match whatever else the byte is, in
+        //  the ink that reads on its fill. Otherwise the byte the keys act
+        //  on, while the view has them, differs from a selection: the
+        //  accent behind it and the brightest ink on it.
+        if (m_matchFill && m_matchFill (offset) != 0)
         {
-            FillCell (text, m_view.m_layout.GetValueSelectionRect (offset, cell), theme.SelectionBackground());
+            QueueFill (m_view.m_layout.GetValueSelectionRect (offset, cell), m_matchFill (offset));
+            argb     = DxuiTheme::GetContrastingText (m_matchFill (offset));
+            selected = false;
+        }
+        else if (hasFocus && caret >= offset && caret < offset + (uint64_t) present)
+        {
+            QueueFill (m_view.m_layout.GetValueSelectionRect (offset, cell), theme.Accent());
+            argb     = DxuiHexView::GetCaretInk (theme);
+            selected = false;
+        }
+        else if (selected)
+        {
+            QueueFill (m_view.m_layout.GetValueSelectionRect (offset, cell), DxuiHexView::GetSelectionFill (theme));
+        }
+        else if (m_byteFill && m_byteFill (offset) != 0)
+        {
+            QueueFill (m_view.m_layout.GetValueSelectionRect (offset, cell), m_byteFill (offset));
         }
 
-        DrawCell (text, cell, FormatValue (value, present).c_str(), selected ? theme.Foreground() : argb, font);
+        shown = FormatValue (value, present);
+
+        //  A value being edited is drawn in a box, as the Registers pane's edit
+        //  box is: the view's background inside an accent outline.
+        if (m_view.m_sourceEdit.IsEditing() && offset == m_view.m_sourceEdit.GetEditStart())
+        {
+            RECT  box  = m_view.m_layout.GetValueSelectionRect (offset, cell);
+            LONG  edge = std::max<LONG> (1, (box.bottom - box.top) / 12);
+
+
+
+            QueueFill (box, theme.Accent());
+            QueueFill (RECT { box.left + edge, box.top + edge, box.right - edge, box.bottom - edge }, theme.TextViewBackground());
+
+            argb     = theme.Foreground();
+            selected = false;
+        }
+
+        //  The digits typed so far stand in for the value's leading ones, so the
+        //  cell shows what will be written.
+        if (m_view.m_sourceEdit.HasPendingDigits() && offset == m_view.m_sourceEdit.GetEditStart() && m_view.m_sourceEdit.GetPendingDigits().size() <= shown.size())
+        {
+            shown.replace (0, m_view.m_sourceEdit.GetPendingDigits().size(), m_view.m_sourceEdit.GetPendingDigits());
+        }
+
+        PutRunCells (firstCell, cellX, shown, selected ? DxuiHexView::GetSelectionInk (theme) : argb);
     }
 
     //  The text column, a byte at a time.
     for (int index = 0; index < count; index++)
     {
         uint64_t                     offset  = (row * (uint64_t) m_view.m_bytesPerRow) + (uint64_t) index;
-        RECT                         txtRect = m_view.m_layout.GetByteRect (offset, DxuiHexViewTypes::Column::Text);
+        RECT                         txtRect = { rowCell.left + (textCell + index) * cellW, rowCell.top, rowCell.left + (textCell + index + 1) * cellW, rowCell.bottom };
         uint32_t                     argb    = GetByteColor (theme, m_rowMarks[(size_t) index]);
         std::wstring                 charOf  = { GetCharFor (m_rowBytes[(size_t) index]) };
         DxuiHexViewTypes::ByteStyle  style;
@@ -350,20 +429,148 @@ void DxuiHexPainter::PaintRow (IDxuiTextRenderer & text, const IDxuiTheme & them
         //  are drawn in the full foreground, over the selection.
         if (GetByteStyle (theme, offset, m_rowMarks[(size_t) index], m_view.IsByteSelected (offset), DxuiHexViewTypes::Column::Text, style))
         {
-            FillStyled (text, m_view.m_layout.GetSelectionCellRect (offset, index, txtRect, false), style);
-
-            DrawCell (text, txtRect, charOf.c_str(), style.ink != 0 ? style.ink : argb, font, style.isBold ? DxuiFontWeight::Bold : DxuiFontWeight::Normal);
+            FillStyled (m_view.m_layout.GetSelectionCellRect (offset, index, txtRect, false), style);
+            m_rowTexts.push_back ({ txtRect, charOf, style.ink != 0 ? style.ink : argb, style.isBold });
             continue;
         }
 
-        if (m_view.IsByteSelected (offset))
+        //  A search's match first, as in the value column. Selected bytes are
+        //  drawn in the full foreground, over the selection; the byte the
+        //  keys act on, in the brightest ink over the accent.
+        if (m_matchFill && m_matchFill (offset) != 0)
         {
-            FillCell (text, m_view.m_layout.GetSelectionCellRect (offset, index, txtRect, false), theme.SelectionBackground());
-            argb = theme.Foreground();
+            QueueFill (m_view.m_layout.GetSelectionCellRect (offset, index, txtRect, false), m_matchFill (offset));
+            argb = DxuiTheme::GetContrastingText (m_matchFill (offset));
+        }
+        else if (hasFocus && offset == caret)
+        {
+            QueueFill (m_view.m_layout.GetSelectionCellRect (offset, index, txtRect, false), theme.Accent());
+            argb = DxuiHexView::GetCaretInk (theme);
+        }
+        else if (m_view.IsByteSelected (offset))
+        {
+            QueueFill (m_view.m_layout.GetSelectionCellRect (offset, index, txtRect, false), DxuiHexView::GetSelectionFill (theme));
+            argb = DxuiHexView::GetSelectionInk (theme);
+        }
+        else if (m_byteFill && m_byteFill (offset) != 0)
+        {
+            QueueFill (m_view.m_layout.GetSelectionCellRect (offset, index, txtRect, false), m_byteFill (offset));
         }
 
-        DrawCell (text, txtRect, charOf.c_str(), argb, font);
+        PutRunCells (firstCell, textCell + index, charOf, argb);
     }
+
+    DrawQueued (text, font);
+    DrawRuns   (text, firstCell, row, font);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiHexPainter::PutRunCells
+//
+//  Writes `chars` into the row's line of cells from cell `cellX`, in `argb`.
+//  The line starts at cell `firstCell`; a cell nothing is written to keeps a
+//  space and no color, and joins whichever run it falls inside.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiHexPainter::PutRunCells (int firstCell, int cellX, const std::wstring & chars, uint32_t argb)
+{
+    for (size_t i = 0; i < chars.size(); i++)
+    {
+        size_t  at = (size_t) (cellX - firstCell) + i;
+
+        if (at < m_runChars.size())
+        {
+            m_runChars[at] = chars[i];
+            m_runInks[at]  = argb;
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiHexPainter::DrawRuns
+//
+//  The row's line of cells, a run of one color at a time. A run starts at a
+//  colored cell and takes in every cell after it of the same color or of
+//  none, then ends at its last colored cell, so the spaces between values
+//  of a color go out with them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiHexPainter::DrawRuns (IDxuiTextRenderer & text, int firstCell, uint64_t row, const DxuiFontHandle & font)
+{
+    HRESULT  hr    = S_OK;
+    size_t   start = 0;
+    size_t   end   = 0;
+    size_t   last  = 0;
+    RECT     cell  = {};
+
+
+
+    while (start < m_runChars.size())
+    {
+        if (m_runInks[start] == 0)
+        {
+            start++;
+            continue;
+        }
+
+        last = start;
+
+        for (end = start + 1; end < m_runChars.size(); end++)
+        {
+            if (m_runInks[end] != 0 && m_runInks[end] != m_runInks[start])
+            {
+                break;
+            }
+
+            last = (m_runInks[end] != 0) ? end : last;
+        }
+
+        cell = m_view.m_layout.GetCellRect (firstCell + (int) start, row, 1);
+
+        m_runText.assign (m_runChars, start, last + 1 - start);
+
+        hr = text.DrawCells (m_runText.c_str(), (float) cell.left, (float) cell.top, (float) m_view.m_cellWidthDip,
+                             (float) (cell.bottom - cell.top), m_runInks[start], font);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+
+        start = last + 1;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiHexPainter::GetOffsetFont
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiFontHandle DxuiHexPainter::GetOffsetFont (const DxuiFontHandle & grid) const
+{
+    DxuiFontHandle  font = grid;
+
+
+
+    if (m_view.m_isProportionalOffsets)
+    {
+        font.face = DxuiTheme::GetUiFace();
+    }
+
+    return font;
 }
 
 
@@ -410,13 +617,39 @@ void DxuiHexPainter::DrawCell (IDxuiTextRenderer & text, const RECT & rect, cons
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DxuiHexPainter::DrawStyledCells
+//
+//  A byte the host styles, drawn one character to a cell like the runs
+//  around it, so it lines up with them and is as wide.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiHexPainter::DrawStyledCells (IDxuiTextRenderer & text, const RECT & rect, const wchar_t * chars, uint32_t argb, const DxuiFontHandle & font, bool isBold) const
+{
+    HRESULT         hr     = S_OK;
+    DxuiFontHandle  styled = font;
+
+
+
+    styled.weight = isBold ? DxuiFontWeight::Bold : DxuiFontWeight::Normal;
+
+    hr = text.DrawCells (chars, (float) rect.left, (float) rect.top, (float) m_view.m_cellWidthDip, (float) (rect.bottom - rect.top), argb, styled);
+    IGNORE_RETURN_VALUE (hr, S_OK);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DxuiHexPainter::GetByteStyle
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DxuiHexPainter::GetByteStyle (const IDxuiTheme & theme, uint64_t offset, uint8_t mark, bool isSelected, DxuiHexViewTypes::Column column, DxuiHexViewTypes::ByteStyle & outStyle) const
 {
-    return m_view.GetByteStyle (theme, offset, mark, isSelected, column, outStyle);
+    return m_view.m_hostEdit.GetByteStyle (theme, m_byteStyle, offset, mark, isSelected, column, m_view.m_hasFocus && offset == m_view.GetCaret(), outStyle);
 }
 
 
@@ -427,28 +660,89 @@ bool DxuiHexPainter::GetByteStyle (const IDxuiTheme & theme, uint64_t offset, ui
 //
 //  DxuiHexPainter::FillStyled
 //
-//  A styled byte's fill, inside its outline when it has one. The outline is
-//  a twelfth of the cell's height, and at least a pixel.
+//  A styled byte's fill, inside its outline when it has one, then its
+//  underline band. The outline is a twelfth of the cell's height and the
+//  band a sixth, each at least a pixel.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DxuiHexPainter::FillStyled (IDxuiTextRenderer & text, const RECT & rect, const DxuiHexViewTypes::ByteStyle & style)
+void DxuiHexPainter::FillStyled (const RECT & rect, const DxuiHexViewTypes::ByteStyle & style)
 {
     constexpr LONG  kEdgeShare = 12;
+    constexpr LONG  kBandShare = 6;
     LONG            edge       = std::max<LONG> (1, (rect.bottom - rect.top) / kEdgeShare);
+    LONG            band       = std::max<LONG> (1, (rect.bottom - rect.top) / kBandShare);
 
 
 
     if (style.outline != 0)
     {
-        FillCell (text, rect, style.outline);
-        FillCell (text, RECT { rect.left + edge, rect.top + edge, rect.right - edge, rect.bottom - edge }, style.fill);
-        return;
+        QueueFill (rect, style.outline);
+        QueueFill (RECT { rect.left + edge, rect.top + edge, rect.right - edge, rect.bottom - edge }, style.fill);
+    }
+    else if (style.fill != 0)
+    {
+        QueueFill (rect, style.fill);
     }
 
-    if (style.fill != 0)
+    if (style.underline != 0)
     {
-        FillCell (text, rect, style.fill);
+        QueueFill (RECT { rect.left, rect.bottom - band, rect.right, rect.bottom }, style.underline);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiHexPainter::QueueFill
+//
+//  A fill that starts inside or at the end of the last one, in its color and
+//  on its lines, widens it rather than adding another, as each fill costs
+//  far more to draw than its size.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiHexPainter::QueueFill (const RECT & rect, uint32_t argb)
+{
+    if (!m_rowFills.empty())
+    {
+        RECT  & last = m_rowFills.back().first;
+
+        if (m_rowFills.back().second == argb && last.top == rect.top && last.bottom == rect.bottom && rect.left >= last.left && rect.left <= last.right)
+        {
+            last.right = (std::max) (last.right, rect.right);
+            return;
+        }
+    }
+
+    m_rowFills.emplace_back (rect, argb);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiHexPainter::DrawQueued
+//
+//  The row's fills, then its styled bytes over them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiHexPainter::DrawQueued (IDxuiTextRenderer & text, const DxuiFontHandle & font)
+{
+    for (const auto & fill : m_rowFills)
+    {
+        FillCell (text, fill.first, fill.second);
+    }
+
+    for (const QueuedText & queued : m_rowTexts)
+    {
+        DrawStyledCells (text, queued.rect, queued.chars.c_str(), queued.argb, font, queued.isBold);
     }
 }
 

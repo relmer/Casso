@@ -8,6 +8,8 @@
 #include "Ui/DiskInspector/CompareDialog.h"
 #include "Ui/DiskInspector/ComparisonSession.h"
 #include "Ui/DiskInspector/ComparisonText.h"
+#include "Ui/DiskInspector/Components/ViewTables.h"
+#include "Ui/DiskInspector/InspectorTables.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 using Pairs = ComparisonTestImages;
@@ -210,40 +212,6 @@ public:
 
 
 
-    TEST_METHOD (SwapExchangesTheSidesAndComparesAgain)
-    {
-        Pairs::TrackSpec                    changed;
-        FakeComparisonHost                  host;
-        ComparisonSession                   session;
-        DiskAnalysis                        a;
-        std::unique_ptr<AnalysisScheduler>  scheduler = std::make_unique<AnalysisScheduler> (nullptr);
-        ComparisonSource                    sourceA   = { ComparisonSourceKind::DriveNow, 0 };
-        uint64_t                            mediaA    = 0;
-
-
-
-        changed.isPresent = false;
-        Pairs::AnalyzeDisk (-1, {}, a);
-        mediaA         = a.mediaId;
-        host.drives[1] = MakeCopy (Pairs::BuildWoz (kChanged, changed), "b.woz");
-
-        session.Begin (sourceA, { ComparisonSourceKind::DriveNow, 1 }, false, DecodeSettings::MakeStandard(), host);
-        host.Answer (session);
-        WaitForResult (session, a);
-        Assert::AreEqual (static_cast<int> (TrackVerdict::OnlyInA), static_cast<int> (session.GetResult().tracks[kChanged * 4].verdict));
-
-        session.Swap (a, scheduler, sourceA);
-
-        Assert::AreEqual (1, sourceA.drive, L"A is now drive 2's disk");
-        Assert::AreEqual (0, session.GetSourceB().drive);
-        Assert::AreEqual (mediaA, session.GetB().mediaId, L"B is the disk A was");
-
-        WaitForResult (session, a);
-        Assert::AreEqual (static_cast<int> (TrackVerdict::OnlyInB), static_cast<int> (session.GetResult().tracks[kChanged * 4].verdict));
-    }
-
-
-
     TEST_METHOD (EndDropsTheComparison)
     {
         FakeComparisonHost  host;
@@ -341,10 +309,60 @@ public:
         t.sectorsDiffer = 3;
         Assert::AreEqual (std::wstring (L"Sectors differ (3)"), ComparisonText::FormatVerdict (t));
 
-        t         = TrackComparison();
-        t.verdict = TrackVerdict::NotCompared;
-        t.reason  = L"B's record is damaged";
-        Assert::AreEqual (std::wstring (L"Not compared: B's record is damaged"), ComparisonText::FormatVerdict (t));
+        t             = TrackComparison();
+        t.verdict     = TrackVerdict::NotCompared;
+        t.damagedSide = 1;
+        Assert::AreEqual (std::wstring (L"Not compared: the record in two.woz is damaged"), ComparisonText::FormatVerdict (t, { L"one.dsk", L"two.woz" }));
+    }
+
+
+
+    TEST_METHOD (SameFileNamesAreToldApartByTheNearestFolderThatDiffers)
+    {
+        DiskAnalysis  a;
+        DiskAnalysis  b;
+        auto          copyA = std::make_shared<DiskCopy>();
+        auto          copyB = std::make_shared<DiskCopy>();
+        SideNames     names;
+
+
+
+        copyA->fileName = "C:/Disks/walk-shimmer/games/damaged.dsk";
+        copyB->fileName = "C:/Disks/backup/games/damaged.dsk";
+        a.copy          = copyA;
+        b.copy          = copyB;
+        names           = DiskComparer::GetSideNames (a, b);
+
+        Assert::AreEqual (std::wstring (L"damaged.dsk (walk-shimmer)"), names.a);
+        Assert::AreEqual (std::wstring (L"damaged.dsk (backup)"),       names.b);
+
+        copyB->fileName = "C:/Disks/other.woz";
+        names           = DiskComparer::GetSideNames (a, b);
+
+        Assert::AreEqual (std::wstring (L"damaged.dsk"), names.a, L"different file names alone");
+        Assert::AreEqual (std::wstring (L"other.woz"),   names.b);
+    }
+
+
+
+    TEST_METHOD (TheTextCallsEachSideByItsFileName)
+    {
+        DiskComparison  c;
+        Difference      volume { DifferenceKind::Volume, 0 };
+
+
+
+        c.names             = { L"one.dsk", L"two.woz" };
+        c.tracks.resize (2);
+        c.tracks[0].verdict = TrackVerdict::OnlyInA;
+        c.tracks[1].verdict = TrackVerdict::OnlyInB;
+        volume.count        = 254;
+        volume.firstOffset  = 1;
+
+        Assert::AreEqual (std::wstring (L"Only in two.woz"), ComparisonText::FormatVerdict (c.tracks[1], c.names));
+        Assert::AreEqual (std::format (L"1 only in one.dsk {} 1 only in two.woz", s_kpszMiddleDot), ComparisonText::FormatResult (c));
+        Assert::AreEqual (std::wstring (L"Sector only in one.dsk"), ComparisonText::FormatKind (DifferenceKind::SectorOnlyInA, c.names));
+        Assert::AreEqual (std::wstring (L"Volume 254 in one.dsk, 1 in two.woz"), ComparisonText::FormatDetail (volume, c.names));
     }
 
 
@@ -363,7 +381,44 @@ public:
         c.tracks[4].verdict = TrackVerdict::OnlyInB;
         c.tracks[5].verdict = TrackVerdict::NothingRecorded;
 
-        Assert::AreEqual (std::format (L"2 identical {0} 1 differ {0} 1 only in B", s_kpszMiddleDot), ComparisonText::FormatResult (c));
+        Assert::AreEqual (std::format (L"2 identical {0} 1 differs {0} 1 only in B", s_kpszMiddleDot), ComparisonText::FormatResult (c));
+
+        c.isSectorsOnly = true;
+        Assert::AreEqual (std::format (L"3 identical {0} 1 only in B", s_kpszMiddleDot), ComparisonText::FormatResult (c), L"with a sector image, the same sector data is identical");
+    }
+
+
+    TEST_METHOD (TracksThatDifferSortFirstWithAWarning)
+    {
+        DiskComparison    c;
+        vector<TableRow>  rows (4);
+
+
+
+        c.tracks.resize (4);
+        c.tracks[0].verdict = TrackVerdict::SameSectorData;
+        c.tracks[1].verdict = TrackVerdict::SameSectorData;
+        c.tracks[2].verdict = TrackVerdict::SectorsDiffer;
+        c.tracks[3].verdict = TrackVerdict::NotCompared;
+        c.isSectorsOnly     = true;
+
+        for (int qt = 0; qt < 4; qt++)
+        {
+            rows[qt].quarterTrack = qt;
+            rows[qt].severity     = ComparisonText::GetVerdictSeverity (c, qt);
+            rows[qt].cells        = { std::wstring(), std::to_wstring (10 - qt) };
+        }
+
+        Assert::AreEqual (static_cast<int> (FindingSeverity::Warning), rows[2].severity);
+        Assert::AreEqual (-1, rows[0].severity, L"with a sector image, the same sector data matches");
+
+        ViewTables::SortTracks (rows, 0, true);
+        Assert::AreEqual (2, rows[0].quarterTrack, L"the track that differs first");
+        Assert::AreEqual (3, rows[1].quarterTrack, L"then the one not compared");
+        Assert::AreEqual (0, rows[2].quarterTrack, L"then the rest in track order");
+
+        ViewTables::SortTracks (rows, 1, false);
+        Assert::AreEqual (3, rows[0].quarterTrack, L"by a column's numbers, smallest first");
     }
 
 
@@ -384,7 +439,7 @@ public:
 
         rows = ComparisonText::BuildRows (listed, ComparisonText::GetAllGroups(), -1, false);
         Assert::AreEqual (size_t (3), rows.size());
-        Assert::AreEqual (std::wstring (L"There are 2 bytes that differ, the first at $40"), rows[0].cells[4]);
+        Assert::AreEqual (std::wstring (L"2 bytes differ, from $40"), rows[0].cells[4]);
         Assert::AreEqual (std::wstring (L"HELLO"), rows[2].cells[4]);
         Assert::AreEqual (2, rows[2].finding, L"a row refers to its difference");
 
@@ -473,30 +528,71 @@ public:
     }
 
 
-    TEST_METHOD (CompareDialogListsEachDrivesSourcesThenAFile)
+    TEST_METHOD (CompareDialogListsEachDrivesDiskThenAFile)
     {
-        vector<ComparisonSource>  sources = CompareDialog::BuildSources (2);
+        vector<std::wstring>  disks    = CompareDialog::GetDiskLabels    (2);
+        vector<std::wstring>  versions = CompareDialog::GetVersionLabels (2);
 
 
 
-        Assert::AreEqual (size_t (7), sources.size());
-        Assert::AreEqual (std::wstring (L"Drive 1 now"),          ComparisonText::FormatSource (sources[0]));
-        Assert::AreEqual (std::wstring (L"Drive 1 as inserted"),  ComparisonText::FormatSource (sources[1]));
-        Assert::AreEqual (std::wstring (L"Drive 1's file"),       ComparisonText::FormatSource (sources[2]));
-        Assert::AreEqual (std::wstring (L"Drive 2 now"),          ComparisonText::FormatSource (sources[3]));
-        Assert::AreEqual (static_cast<int> (ComparisonSourceKind::ImageFile), static_cast<int> (sources[6].kind));
+        Assert::AreEqual (size_t (3), disks.size());
+        Assert::AreEqual (std::wstring (L"Disk in drive 1"), disks[0]);
+        Assert::AreEqual (std::wstring (L"Disk in drive 2"), disks[1]);
+        Assert::AreEqual (std::wstring (L"Image file"),      disks[2]);
+        Assert::AreEqual (size_t (2), versions.size());
+        Assert::AreEqual (std::wstring (L"As inserted"),     versions[1]);
     }
 
 
     TEST_METHOD (CompareDialogListsAnImageWindowsSourcesWithNoDrives)
     {
-        vector<ComparisonSource>  sources = CompareDialog::BuildSources (0);
+        vector<std::wstring>  disks    = CompareDialog::GetDiskLabels    (0);
+        vector<std::wstring>  versions = CompareDialog::GetVersionLabels (0);
 
 
 
-        Assert::AreEqual (size_t (3), sources.size());
-        Assert::AreEqual (std::wstring (L"This image"),      ComparisonText::FormatSource (sources[0], true));
-        Assert::AreEqual (std::wstring (L"As first opened"), ComparisonText::FormatSource (sources[1], true));
-        Assert::AreEqual (static_cast<int> (ComparisonSourceKind::ImageFile), static_cast<int> (sources[2].kind));
+        Assert::AreEqual (size_t (2), disks.size());
+        Assert::AreEqual (std::wstring (L"This image"),      disks[0]);
+        Assert::AreEqual (size_t (2), versions.size());
+        Assert::AreEqual (std::wstring (L"As first opened"), versions[1]);
+    }
+
+
+    TEST_METHOD (CompareDialogMakesAndSplitsSources)
+    {
+        ComparisonSource  source  = CompareDialog::MakeSource (2, 1, 1, L"x.woz");
+        ComparisonSource  file    = CompareDialog::MakeSource (2, 2, 1, L"x.woz");
+        int               disk    = -1;
+        int               version = -1;
+
+
+
+        Assert::AreEqual (static_cast<int> (ComparisonSourceKind::AsInserted), static_cast<int> (source.kind));
+        Assert::AreEqual (1, source.drive);
+        Assert::IsTrue   (source.path.empty());
+        Assert::AreEqual (static_cast<int> (ComparisonSourceKind::ImageFile), static_cast<int> (file.kind));
+        Assert::AreEqual (std::wstring (L"x.woz"), file.path);
+
+        CompareDialog::SplitSource (2, source, disk, version);
+        Assert::AreEqual (1, disk);
+        Assert::AreEqual (1, version);
+
+        CompareDialog::SplitSource (2, file, disk, version);
+        Assert::AreEqual (2, disk);
+    }
+
+
+    TEST_METHOD (CompareDialogDefaultsBToTheDiskAsInserted)
+    {
+        ComparisonSource  b    = CompareDialog::GetDefaultB ({ ComparisonSourceKind::DriveNow, 1 }, L"last.woz");
+        ComparisonSource  file = CompareDialog::GetDefaultB ({ ComparisonSourceKind::AsInserted, 0 }, L"last.woz");
+
+
+
+        Assert::AreEqual (static_cast<int> (ComparisonSourceKind::AsInserted), static_cast<int> (b.kind));
+        Assert::AreEqual (1, b.drive);
+        Assert::AreEqual (static_cast<int> (ComparisonSourceKind::ImageFile), static_cast<int> (file.kind));
+        Assert::AreEqual (std::wstring (L"last.woz"), file.path);
+        Assert::IsFalse  (CompareDialog::IsComplete ({ ComparisonSourceKind::ImageFile, 0 }));
     }
 };

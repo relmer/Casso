@@ -623,7 +623,7 @@ void ProDosBlockLayout::AnnotateHeader (const BlockMap & map, uint32_t at, Block
         list.AddRun  (at + kOffSubdirMarker + 1, kReserved - 1, head + L"reserved");
     }
 
-    list.AddRun  (at + kOffCreated,         kDateBytes, head + L"created");
+    list.AddDate (at + kOffCreated,         kDateBytes, head + L"created");
     list.AddByte (at + kOffVersion,                      head + L"version");
     list.AddByte (at + kOffMinVersion,                   head + L"minimum version");
     list.AddByte (at + kOffAccess,          head + L"access");
@@ -672,12 +672,12 @@ void ProDosBlockLayout::AnnotateEntry (const BlockMap & map, uint32_t at, int nu
     list.AddLink (at + kOffKeyPointer,    head + L"key pointer", count);
     list.AddWord (at + kOffBlocksUsed,    head + L"blocks used");
     list.AddLong (at + kOffEof,           kEofBytes, head + L"EOF");
-    list.AddRun  (at + kOffCreated,       kDateBytes, head + L"created");
+    list.AddDate (at + kOffCreated,       kDateBytes, head + L"created");
     list.AddByte (at + kOffVersion,                    head + L"version");
     list.AddByte (at + kOffMinVersion,                 head + L"minimum version");
     list.AddByte (at + kOffAccess,        head + L"access");
     list.AddWord (at + kOffAuxType,       head + L"aux type");
-    list.AddRun  (at + kOffModified,      kDateBytes, head + L"modified");
+    list.AddDate (at + kOffModified,      kDateBytes, head + L"modified");
     list.AddLink (at + kOffHeaderPointer, head + L"header pointer", count);
 }
 

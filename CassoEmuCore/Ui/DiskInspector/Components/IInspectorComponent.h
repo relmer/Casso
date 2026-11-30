@@ -49,6 +49,7 @@ public:
     virtual void          Create     () = 0;
     virtual void          Update     ()                                                                       {}
     virtual void          Tick       (int64_t nowMs)                                                          { (void) nowMs; }
+    virtual bool          IsAnimating() const                                                                 { return false; }
     virtual void          PaintUnder (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) { (void) painter; (void) text; (void) theme; }
     virtual void          PaintOver  (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) { (void) painter; (void) text; (void) theme; }
     virtual bool          OnMouse    (const DxuiMouseEvent & ev)                                              { (void) ev; return false; }

@@ -11,6 +11,39 @@
 
 
 
+static constexpr uint32_t  s_kDimMatch = 0xCC000000u;   // over a block that matches the other image's, as the disk inspector dims a match
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DimMatch
+//
+//  A color as it is drawn under s_kDimMatch.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+static uint32_t DimMatch (uint32_t argb)
+{
+    uint32_t  keep   = 0xFFu - (s_kDimMatch >> 24);
+    uint32_t  result = argb & 0xFF000000u;
+
+
+
+    for (int shift = 0; shift < 24; shift += 8)
+    {
+        result |= ((((argb >> shift) & 0xFFu) * keep / 0xFFu) << shift);
+    }
+
+    return result;
+}
+
+
+
+
+
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  BlockMapView::Layout
@@ -962,7 +995,6 @@ void BlockMapView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, cons
 void BlockMapView::PaintCells (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, const RECT & grid) const
 {
     const DiskInspectorPalette  & palette  = m_palette;
-    float                         corner   = std::max (2.0f, std::floor (m_grid.GetCellPx() / 2.0f));
     float                         outline  = m_scaler.ToPxf (kOutlineDip);
     float                         left     = (float) std::floor (grid.left - m_panX);
     float                         top      = (float) std::floor (grid.top - m_panY);
@@ -1033,18 +1065,9 @@ void BlockMapView::PaintCells (IDxuiPainter & painter, IDxuiTextRenderer & text,
 
     PaintLabelGaps (painter, palette, left, top, c0, c1, r0, r1);
 
-    for (int r = r0; m_isDiffsShown && r <= r1; r++)
+    if (m_isDiffsShown)
     {
-        for (int c = c0; c <= c1; c++)
-        {
-            cell = (uint32_t) (r * m_grid.GetColumns() + c);
-            at   = m_grid.GetCellRect (cell);
-
-            if (cell < m_grid.GetCellCount() && m_differs[cell] && m_grid.HasBlocks (cell))
-            {
-                painter.FillRect (left + at.right - corner, top + at.top, corner, corner, palette.colors.difference);
-            }
-        }
+        PaintDiffOutlines (painter, palette, left, top, c0, c1, r0, r1);
     }
 
     if (m_isZoomable && m_hoverCell >= 0 && (uint64_t) m_hoverCell < m_grid.GetCellCount())
@@ -1095,6 +1118,117 @@ void BlockMapView::PaintCells (IDxuiPainter & painter, IDxuiTextRenderer & text,
 bool BlockMapView::IsSameLabel (uint32_t a, uint32_t b) const
 {
     return a < m_labels.size() && b < m_labels.size() && !m_labels[a].empty() && m_labels[a] == m_labels[b];
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockMapView::PaintDiffOutlines
+//
+//  Each cell that matches the other image's is dimmed, as the disk
+//  inspector dims what matches, and each run of touching cells that differ
+//  is outlined in the difference color. A cell's edge is drawn only where the cell beside it doesn't
+//  differ, halfway across the gap to it, so the edges of touching cells
+//  join into one outline around the run.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockMapView::PaintDiffOutlines (IDxuiPainter & painter, const DiskInspectorPalette & palette, float left, float top, int c0, int c1, int r0, int r1) const
+{
+    int       columns = (int) m_grid.GetColumns();
+    float     line    = std::max (1.0f, m_scaler.ToPxf (kOutlineDip));
+    float     half    = (float) m_grid.GetGapPx() / 2.0f;
+    uint32_t  argb    = palette.colors.difference | 0xFF000000u;
+    uint32_t  dim     = s_kDimMatch;
+    uint32_t  edge    = 0xFF000000u;
+
+
+
+    auto  isDiff = [this, columns] (int r, int c)
+    {
+        uint32_t  cell = (uint32_t) (r * columns + c);
+
+
+
+        return r >= 0 && c >= 0 && c < columns && cell < m_grid.GetCellCount() && m_differs[cell] && m_grid.HasBlocks (cell);
+    };
+
+    auto  rectOf = [this, columns] (int r, int c) { return m_grid.GetCellRect ((uint32_t) (r * columns + c)); };
+
+    for (int r = r0; r <= r1; r++)
+    {
+        for (int c = c0; c <= c1; c++)
+        {
+            RECT   at      = {};
+            float  x0      = 0.0f;
+            float  x1      = 0.0f;
+            float  y0      = 0.0f;
+            float  y1      = 0.0f;
+            bool   isUp    = false;
+            bool   isDown  = false;
+            bool   isLeft  = false;
+            bool   isRight = false;
+
+
+
+            if (!isDiff (r, c))
+            {
+                if ((uint32_t) (r * columns + c) < m_grid.GetCellCount() && m_grid.HasBlocks ((uint32_t) (r * columns + c)))
+                {
+                    at = rectOf (r, c);
+
+                    painter.FillRect (left + at.left, top + at.top, (float) (at.right - at.left), (float) (at.bottom - at.top), dim);
+                }
+
+                continue;
+            }
+
+            at      = rectOf (r, c);
+            isUp    = isDiff (r - 1, c);
+            isDown  = isDiff (r + 1, c);
+            isLeft  = isDiff (r, c - 1);
+            isRight = isDiff (r, c + 1);
+
+            //  Each edge lies halfway across the gap to the neighbor, which
+            //  may be wider above a row with labels.
+            y0 = top  + (isUp    ? (float) (rectOf (r - 1, c).bottom + at.top) / 2.0f    : (float) at.top - half);
+            y1 = top  + (isDown  ? (float) (at.bottom + rectOf (r + 1, c).top) / 2.0f    : (float) at.bottom + half);
+            x0 = left + (isLeft  ? (float) (rectOf (r, c - 1).right + at.left) / 2.0f    : (float) at.left - half);
+            x1 = left + (isRight ? (float) (at.right + rectOf (r, c + 1).left) / 2.0f    : (float) at.right + half);
+
+            //  A dark line inside the outline makes it visible on a bright cell.
+            for (int pass = 0; pass < 2; pass++)
+            {
+                float     in    = (pass == 0) ? line : 0.0f;
+                uint32_t  color = (pass == 0) ? edge : argb;
+
+
+
+                if (!isUp)
+                {
+                    painter.FillRect (x0, y0, x1 - x0, in + line, color);
+                }
+
+                if (!isDown)
+                {
+                    painter.FillRect (x0, y1 - in - line, x1 - x0, in + line, color);
+                }
+
+                if (!isLeft)
+                {
+                    painter.FillRect (x0, y0, in + line, y1 - y0, color);
+                }
+
+                if (!isRight)
+                {
+                    painter.FillRect (x1 - in - line, y0, in + line, y1 - y0, color);
+                }
+            }
+        }
+    }
 }
 
 
@@ -1359,10 +1493,19 @@ void BlockMapView::PaintLabels (IDxuiTextRenderer & text, const DiskInspectorPal
         const LabelSpot     & place = spots[index];
         const std::wstring  & label = m_labels[place.cell];
 
+        uint32_t              under = GetCellColor (palette, place.cell);
+
+        //  A cell that matches the other image's is drawn dimmed, so the
+        //  text contrasts with the dimmed color.
+        if (m_isDiffsShown && !m_differs[place.cell])
+        {
+            under = DimMatch (under);
+        }
+
         textPx = std::min (m_scaler.ToPxf (kFontDip), place.height / 1.6f);
 
         hr = text.DrawString (label.c_str(), place.x0, place.y, place.x1 - place.x0, place.height,
-                              DiskInspectorPalette::GetTextColorOn (GetCellColor (palette, place.cell)), textPx, DxuiTheme::kBodyFace,
+                              DiskInspectorPalette::GetTextColorOn (under), textPx, DxuiTheme::kBodyFace,
                               DxuiTextHAlign::Center, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
         IGNORE_RETURN_VALUE (hr, S_OK);
     }

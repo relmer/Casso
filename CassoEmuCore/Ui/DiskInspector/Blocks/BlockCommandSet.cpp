@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "Devices/Disk/Inspector/Blocks/BlockComparison.h"
 #include "Devices/Disk/Inspector/Blocks/BlockInspectorModel.h"
 #include "Ui/DiskInspector/Blocks/BlockCommandSet.h"
 #include "Ui/DiskInspector/Blocks/BlockGoToDialog.h"
@@ -135,6 +136,20 @@ void BlockCommandSet::Build()
     c.nextDifference                = make (L"Next d&ifference", L"F8", [this] () { StepDifference (true); });
     c.nextDifference->isEnabled     = [&model] () { return model.IsOpen() && model.CountDifferent() > 0; };
 
+    //  The difference buttons and their count on the toolbar while comparing.
+    c.previousDifference->shortLabel     = L"Previous difference";
+    c.previousDifference->glyph          = kpszGlyphUp;
+    c.previousDifference->tip            = L"Go to the previous difference (Shift+F8 or Alt+P)";
+    c.previousDifference->isGlyphInMenus = true;
+    c.nextDifference->shortLabel         = L"Next difference";
+    c.nextDifference->glyph              = kpszGlyphDown;
+    c.nextDifference->tip                = L"Go to the next difference (F8 or Alt+N)";
+    c.nextDifference->isGlyphInMenus     = true;
+    c.differenceCount                    = make (L"Differences", L"", [&display] () { display.ShowDifferences(); });
+    c.differenceCount->isEnabled         = [&model, &jobs] () { return model.IsOpen() && !jobs.IsBusy() && model.IsComparing(); };
+    c.differenceCount->labelText         = [&model] () { return BlockComparison::FormatCount (model.CountDifferent()); };
+    c.differenceCount->tip               = L"Open the Differences list";
+
     //  Disk
     c.compareWith              = make (L"&Compare with...", L"", [&session] () { session.CompareWithPicked(); });
     c.compareWith->isEnabled   = isOpen;
@@ -184,8 +199,9 @@ bool BlockCommandSet::Run (const InspectorCommands::Command & command)
 //  BlockCommandSet::TryRunWindowKey
 //
 //  The keys that act before text being typed takes its keys: Ctrl with +,
-//  - and 0 zoom the window, and Alt with the arrows go back and forward.
-//  False for any other key; otherwise `outResult` is whether it was handled.
+//  - and 0 zoom the window, Alt with the arrows go back and forward, and Alt
+//  with N and P go to the next and previous difference. False for any other
+//  key; otherwise `outResult` is whether it was handled.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -205,6 +221,14 @@ bool BlockCommandSet::TryRunWindowKey (const DxuiKeyEvent & ev, bool & outResult
     if (ev.alt && !ev.ctrl && !ev.shift && (ev.vk == VK_LEFT || ev.vk == VK_RIGHT))
     {
         outResult = Run (ev.vk == VK_LEFT ? m_commands.back : m_commands.forward);
+        return true;
+    }
+
+    //  Alt+N and Alt+P step through the differences, as in the track
+    //  inspector. No menu has N or P as its access key.
+    if (ev.alt && !ev.ctrl && !ev.shift && (ev.vk == 'N' || ev.vk == 'P'))
+    {
+        outResult = Run (ev.vk == 'P' ? m_commands.previousDifference : m_commands.nextDifference);
         return true;
     }
 

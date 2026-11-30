@@ -57,6 +57,7 @@ struct BlockListRow
     uint32_t              first  = 0;
     uint32_t              count  = 0;
     vector<uint32_t>      blocks;
+    bool                  isSame = false;     // while comparing, none of its blocks differ
 };
 
 
@@ -92,7 +93,7 @@ struct BlockListing
 class BlockBrowser
 {
 public:
-    enum EntryColumn { kName, kType, kAux, kBlocks, kEof, kStorage, kBlock, kModified, kEntryColumns };
+    enum EntryColumn { kName, kType, kAux, kBlocks, kEof, kStorage, kBlock, kModified, kDiffers, kEntryColumns };
 
     struct Run
     {
@@ -196,15 +197,17 @@ private:
     void                  AddEntryRows        (BlockListing & listing, int volume, int directory) const;
     void                  AddFileRows         (BlockListing & listing, int volume, int file) const;
     void                  AddSearchRows       (BlockListing & listing, int volume, const std::wstring & query) const;
-    BlockListRow          MakeEntryRow        (int volume, int entry, uint32_t blocks, bool isPath) const;
+    BlockListRow          MakeEntryRow        (int volume, int entry, uint32_t blocks, uint32_t changes, bool isPath) const;
     BlockListRow          MakeBlocksRow       (BlockListRow::Kind kind, int volume, const std::wstring & name, const vector<uint32_t> & blocks) const;
-    vector<DxuiTreeNode>  BuildDirectoryNodes (int volume, int directory) const;
+    vector<DxuiTreeNode>  BuildDirectoryNodes (int volume, int directory, const vector<uint32_t> & changes) const;
     DxuiTreeNode          BuildVolumeNode     (int volume, const vector<int> & containers, bool isExpanded) const;
     vector<int>           GetVolumes          () const;
     vector<int>           FindContainers      (const vector<int> & volumes) const;
     int                   FindPartitionOf     (int volume) const;
     vector<int>           GetTopVolumes       () const;
-    static void           SetEntryColumns     (BlockListing & listing);
+    void                  SetEntryColumns     (BlockListing & listing) const;
+    size_t                GetEntryColumnCount () const;
+    vector<uint32_t>      CountChanges        (int volume) const;
     static LPCWSTR        GetStructureName    (BlockStructure structure, uint32_t tree);
 
     struct Visit

@@ -886,8 +886,9 @@ void HfsBlockLayout::AnnotateBoot (BlockFieldList & list)
 
 void HfsBlockLayout::AnnotateMdb (const BlockMap & map, BlockFieldList & list)
 {
-    constexpr uint32_t  kWordBytes = 2;
-    constexpr uint32_t  kLongBytes = 4;
+    constexpr uint32_t  kWordBytes    = 2;
+    constexpr uint32_t  kLongBytes    = 4;
+    constexpr uint32_t  kDateFields[] = { 2, 6, 64 };     // created, modified and last backup
 
 
 
@@ -900,6 +901,11 @@ void HfsBlockLayout::AnnotateMdb (const BlockMap & map, BlockFieldList & list)
         else if (field.length == kLongBytes)
         {
             list.AddBigLong (field.offset, field.label);
+
+            if (std::find (std::begin (kDateFields), std::end (kDateFields), field.offset) != std::end (kDateFields))
+            {
+                list.MarkLastDate (field.offset);
+            }
         }
         else if (field.offset == kVolumeName)
         {

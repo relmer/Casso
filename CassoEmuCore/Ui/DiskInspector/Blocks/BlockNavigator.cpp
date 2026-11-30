@@ -71,6 +71,11 @@ void BlockNavigator::Create (DxuiPanel & host, BlockInspectorModel * model, cons
         {
             m_query = value;
             FillList();
+
+            if (m_onQuery)
+            {
+                m_onQuery();
+            }
         }
     });
 
@@ -114,21 +119,26 @@ void BlockNavigator::Create (DxuiPanel & host, BlockInspectorModel * model, cons
 //
 //  BlockNavigator::Sync
 //
+//  The tree and the list are built again when the maps are read again, and
+//  when the blocks that are different change, for their dimmed rows.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void BlockNavigator::Sync()
 {
     uint32_t  generation = m_model->GetMapGeneration();
+    uint32_t  diffs      = m_model->GetComparisonGeneration();
     bool      isFirst    = m_generation == 0;
 
 
 
-    if ((generation == m_generation && !m_isIconsStale) || !m_model->IsOpen())
+    if ((generation == m_generation && diffs == m_diffsBuilt && !m_isIconsStale) || !m_model->IsOpen())
     {
         return;
     }
 
     m_generation   = generation;
+    m_diffsBuilt   = diffs;
     m_isIconsStale = false;
 
     if (isFirst)
@@ -512,7 +522,7 @@ const vector<DxuiListView::Cell> & BlockNavigator::GetRowCells (int row)
 
         for (const std::wstring & text : m_rowOrder[(size_t) row]->cells)
         {
-            cells.push_back ({ text });
+            cells.push_back ({ text, m_rowOrder[(size_t) row]->isSame });
         }
 
         if (!cells.empty())

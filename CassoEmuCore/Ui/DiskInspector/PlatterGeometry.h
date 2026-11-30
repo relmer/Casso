@@ -31,6 +31,7 @@ struct PlatterHit
     bool    isOnDisk     = false;
     int     quarterTrack = -1;
     double  turn         = 0.0;
+    bool    isEmpty      = false;   // on a ring with no recording
 };
 
 

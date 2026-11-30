@@ -38,6 +38,11 @@ WozSyntheticTrack ComparisonTestImages::MakeTrack (int track, const TrackSpec & 
                                      bytes[0x40] ^= (sector == changed) ? 0x01 : 0x00;
                                  });
 
+    for (int n = 0; n < spec.extraNibbles; n++)
+    {
+        builder.AppendNibble ((n % 2 == 0) ? 0x96 : 0x97);
+    }
+
     if (spec.rotation != 0)
     {
         vector<Byte>  cells = builder.GetCells();

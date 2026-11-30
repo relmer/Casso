@@ -45,6 +45,7 @@ InspectorTableView::InspectorTableView (InspectorViewContext & context) :
     InspectorView (context)
 {
     m_list.SetShowHeader (true);
+    m_list.SetPreciseAutoFit (true);
     m_list.SetAlwaysShowSelection (true);
     m_list.SetHorizontalScrollEnabled (true);
     m_list.SetOnSelectionChanged ([this] (int row)
@@ -55,7 +56,31 @@ InspectorTableView::InspectorTableView (InspectorViewContext & context) :
         }
         else if (!m_isSelecting && m_select && row >= 0 && row < static_cast<int> (m_rows.size()))
         {
-            m_select (m_rows[row]);
+            m_select (GetRowToSelect (row));
+        }
+    });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  InspectorTableView::SetOnActivate
+//
+//  A double-click or Enter on a row, even one already selected.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void InspectorTableView::SetOnActivate (SelectFn activate)
+{
+    m_list.SetActivateOnDoubleClick (true);
+    m_list.SetOnActivateRow ([this, activate = std::move (activate)] (int row)
+    {
+        if (activate && row >= 0 && row < static_cast<int> (m_rows.size()) && !(m_isGrouped && IsGroupRow (m_rows[row])))
+        {
+            activate (m_rows[row]);
         }
     });
 }
@@ -82,8 +107,9 @@ void InspectorTableView::SetColumns (const vector<std::wstring> & titles, int tr
     {
         DxuiListView::Column  column;
 
-        column.title = title;
-        column.elide = DxuiElide::Tail;
+        column.title    = title;
+        column.elide    = DxuiElide::Tail;
+        column.widthDip = (m_isSeverityDrawn && static_cast<int> (columns.size()) == m_iconColumn) ? kSeverityColumnDip : 0;
         columns.push_back (column);
     }
 
@@ -98,6 +124,7 @@ void InspectorTableView::SetColumns (const vector<std::wstring> & titles, int tr
     }
 
     m_list.SetColumns (std::move (columns));
+    m_list.ResetAutoFit();
 }
 
 
@@ -130,6 +157,7 @@ void InspectorTableView::SetColumns (const vector<std::wstring> & titles, const 
     }
 
     m_list.SetColumns (std::move (columns));
+    m_list.ResetAutoFit();
 }
 
 
@@ -201,6 +229,10 @@ void InspectorTableView::ShowRows()
             cell.isStrong  = m_isGrouped && IsGroupRow (row);
             cell.isHeading = cell.isStrong && &text == &row.cells[0];
             cell.isOpen    = cell.isHeading && !m_collapsed.contains (row.cells[0].substr (s_kHeadingIndent.size()));
+
+            //  While comparing, values that differ between the images are in
+            //  the difference color.
+            cell.argb = (row.isDifferent && !line.empty()) ? (m_context.palette.colors.difference | 0xFF000000u) : 0;
 
             //  A path is cut from its start, so the file's name at its end
             //  is visible.
@@ -348,6 +380,17 @@ void InspectorTableView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text
     m_list.SetTheme (&theme);
     m_list.Paint (painter, text, theme);
 
+    for (int row = m_list.GetTopRow(); m_isSeverityDrawn && row < static_cast<int> (m_rows.size()); row++)
+    {
+        RECT  rect = GetBadgeRect (row, static_cast<size_t> (m_iconColumn));
+
+        if (rect.right > rect.left && m_rows[static_cast<size_t> (row)].severity >= 0)
+        {
+            DxuiSeverityBadge::Draw (painter, static_cast<DxuiSeverity> (m_rows[static_cast<size_t> (row)].severity), static_cast<float> (rect.left), static_cast<float> (rect.top),
+                                     static_cast<float> (rect.right - rect.left), theme, m_context.palette.colors.sectorBad);
+        }
+    }
+
     //  An empty list has its line where its first row would be.
     if (m_rows.empty() && !m_emptyText.empty())
     {
@@ -464,6 +507,45 @@ bool InspectorTableView::OnKey (const DxuiKeyEvent & ev)
 int InspectorTableView::GetTopHeightPx() const
 {
     return m_caption.empty() ? 0 : m_scaler.ToPx (kCaptionDip);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  InspectorTableView::GetBadgeRect
+//
+//  Centered in the row's whole cell, not the text's part of it, which starts
+//  past the column's padding.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+RECT InspectorTableView::GetBadgeRect (int row, size_t column) const
+{
+    RECT  cell   = {};
+    RECT  list   = m_list.GetBounds();
+    int   sizePx = m_scaler.ToPx (kSeverityIconDip);
+    int   left   = 0;
+    int   top    = 0;
+
+
+
+    if (row < 0 || row >= static_cast<int> (m_rows.size()) || !m_list.GetCellRectPx (row, static_cast<int> (column), cell))
+    {
+        return RECT {};
+    }
+
+    left = list.left + (cell.left + cell.right - sizePx) / 2;
+    top  = list.top + (cell.top + cell.bottom - sizePx) / 2;
+
+    if (top < list.top + m_list.GetHeaderHeightPx() || top + sizePx > list.bottom)
+    {
+        return RECT {};
+    }
+
+    return RECT { left, top, left + sizePx, top + sizePx };
 }
 
 

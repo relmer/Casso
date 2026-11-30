@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "Core/IntRange.h"
 #include "Ui/DiskInspector/Components/InspectorWindowLayout.h"
 
 
@@ -11,7 +12,8 @@
 //  InspectorWindowLayout::Plan
 //
 //  The platter is as large as its column allows, above a band for its
-//  corner groups. B's strip is under A's while comparing (FR-121).
+//  corner groups. B's strip is under A's while comparing (FR-121), and the
+//  comparison's infobar is under the toolbar.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -22,45 +24,40 @@ InspectorWindowLayout::Frames InspectorWindowLayout::Plan (const Inputs & in, co
     int           row       = scaler.ToPx (s_kRowDip);
     int           width     = b.right - b.left;
     int           splitX    = b.left + static_cast<int> (width * in.splitFraction);
-    int           bar       = in.isComparing ? scaler.ToPx (s_kBarDip) : 0;
-    int           top       = b.top + in.toolbarPx + bar;
+    int           notice    = in.isComparing ? in.noticePx : 0;
+    int           top       = b.top + in.toolbarPx + notice;
     int           strip     = scaler.ToPx (s_kStripDip);
     int           band      = 2 * margin + strip + (in.isComparing ? strip + margin / 2 : 0) + margin / 2 + row;
     int           bandTop   = std::max (top, static_cast<int> (b.bottom) - band);
     int           x         = b.left + margin;
     int           column    = splitX - b.left - 2 * margin;
     int           areaH     = std::max (0, bandTop - top - 2 * margin);
-    int           side      = std::max (0, std::min (column, areaH));
-    int           minColumn = std::max (scaler.ToPx (s_kMinPlatterColumnDip), in.minColumnPx);
-    int           fitted    = 0;
+    int           side      = IntRange::Limit (column, areaH, 0);
+    int           minColumn = in.minColumnPx;
+    int           maxColumn = std::max (minColumn, width - 4 * margin - scaler.ToPx (s_kSplitterDip) - in.minTrackPx);
+    int           room      = 0;
     int           y         = 0;
     Frames        f;
 
 
 
-    if (column < minColumn)
+    if (column < minColumn || column > maxColumn)
     {
-        column = std::max (0, std::min (minColumn, static_cast<int> (width * kMaxSplit) - 2 * margin));
+        column = std::clamp (column, minColumn, maxColumn);
         splitX = b.left + 2 * margin + column;
-        side   = std::max (0, std::min (column, areaH));
-    }
-
-    fitted = std::max (minColumn, std::min (areaH, width - 4 * margin - scaler.ToPx (s_kSplitterDip) - in.sectorsPx));
-
-    if (column > fitted)
-    {
-        column = fitted;
-        splitX = b.left + 2 * margin + column;
-        side   = std::min (column, areaH);
+        side   = IntRange::Limit (column, areaH, 0);
     }
 
     f.toolbar       = { b.left, b.top, b.right, b.top + in.toolbarPx };
     f.findArea      = { b.left, top, b.right, bandTop };
     f.splitter      = { splitX, top, splitX + scaler.ToPx (s_kSplitterDip), bandTop };
     f.trackColumn   = { f.splitter.right + margin, top + margin, b.right - margin, bandTop - margin / 2 };
-    f.compareBar    = { b.left, top - bar, b.right, top };
-    f.platter       = { b.left + margin + (column - side) / 2, top + margin, b.left + margin + (column - side) / 2 + side, top + margin + side };
-    f.platter.bottom = std::max<LONG> (f.platter.top + 1, std::min<LONG> (f.platter.bottom, top + margin + areaH - in.cornerBandPx));
+    f.notice        = { b.left + margin, top - notice + ((notice > 0) ? margin : 0), b.right - margin, top };
+    //  The platter is centered in the room above the corner band, across and
+    //  down.
+    room            = std::max (1, areaH - in.cornerBandPx);
+    side            = std::max (1, std::min (side, room));
+    f.platter       = { b.left + margin + (column - side) / 2, top + margin + (room - side) / 2, b.left + margin + (column - side) / 2 + side, top + margin + (room - side) / 2 + side };
     f.platterArea   = { b.left, top, splitX, bandTop };
     f.platterColumn = { b.left + margin, top + margin, splitX - margin, top + margin + areaH };
     f.trackArea     = { f.splitter.right, top, b.right, top };

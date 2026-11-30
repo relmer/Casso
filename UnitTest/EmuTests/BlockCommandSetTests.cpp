@@ -192,6 +192,35 @@ public:
     }
 
 
+    TEST_METHOD (AltN_GoesToTheNextDifferenceAndTheCountIsOnTheToolbar)
+    {
+        static constexpr uint32_t  kChanged = 100;
+
+        Rig                              rig;
+        bool                             isResult = false;
+        vector<Byte>                     other    = rig.io.files["vol.po"];
+        std::unique_ptr<BlockImageFile>  file;
+        std::wstring                     error;
+
+
+
+        Assert::IsTrue  (rig.set.TryRunWindowKey (MakeKey ('N', false, true), isResult));
+        Assert::IsFalse (isResult, L"nothing differs before a comparison");
+
+        other[kChanged * kBlockBytes] ^= 0xFF;
+        rig.io.files["other.po"]  = other;
+        rig.io.stamps["other.po"] = { other.size(), kTime };
+
+        AssertSucceeded (BlockImageFile::Open (rig.io, "other.po", file, error));
+        AssertSucceeded (rig.model.CompareWith (std::move (file)));
+
+        Assert::AreEqual (std::wstring (L"1 difference"), rig.commands.differenceCount->GetLabelText());
+        Assert::IsTrue   (rig.set.TryRunWindowKey (MakeKey ('N', false, true), isResult));
+        Assert::IsTrue   (isResult);
+        Assert::AreEqual (kChanged, rig.model.GetBlock());
+    }
+
+
     TEST_METHOD (MouseBackButton_IsTakenOnItsRelease)
     {
         Rig             rig;

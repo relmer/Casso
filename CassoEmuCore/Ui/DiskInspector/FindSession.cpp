@@ -57,6 +57,31 @@ void FindSession::Repeat (const DiskAnalysis & analysis, bool isAnalysisPartial)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  FindSession::AddSecondImage
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void FindSession::AddSecondImage (const DiskAnalysis & analysis)
+{
+    vector<SearchHit>  hits = m_query.text.empty() ? vector<SearchHit>() : InspectorSearch::Find (analysis, m_quarterTrack, m_query);
+
+
+
+    for (SearchHit & hit : hits)
+    {
+        hit.image = 1;
+        m_hits.push_back (hit);
+    }
+
+    m_index = std::min (m_index, GetCount() - 1);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  FindSession::Clear
 //
 //  The hits and the selection go; the query stays for the next search.
@@ -133,14 +158,16 @@ bool FindSession::Choose (int index)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-vector<SearchHit> FindSession::GetCurrentHits (const DiskAnalysis & analysis) const
+vector<SearchHit> FindSession::GetCurrentHits (const DiskAnalysis & analysis, const DiskAnalysis * second) const
 {
     vector<SearchHit>  current;
 
 
 
-    std::copy_if (m_hits.begin(), m_hits.end(), std::back_inserter (current),
-                  [&analysis] (const SearchHit & hit) { return !InspectorSearch::IsOutOfDate (hit, analysis); });
+    std::copy_if (m_hits.begin(), m_hits.end(), std::back_inserter (current), [&analysis, second] (const SearchHit & hit)
+    {
+        return (hit.image == 1) ? (second != nullptr && !InspectorSearch::IsOutOfDate (hit, *second)) : !InspectorSearch::IsOutOfDate (hit, analysis);
+    });
 
     return current;
 }

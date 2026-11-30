@@ -2284,7 +2284,7 @@ HRESULT DxuiHwndSource::CreateBackBufferRtv()
     // base's BindTextTarget so the text-target binding state stays tracked
     // across resizes. No-op if the text renderer hasn't been Initialized yet
     // (e.g. mid-tear-down).
-    hr = BindTextTarget (HasComposeHook());
+    hr = BindTextTarget (HasComposeHook() || HasTopLayerHook());
     CHRA (hr);
 
 Error:
@@ -2621,6 +2621,36 @@ void DxuiHwndSource::PaintPump()
 
     WaitForFrameSlot();
     RenderFrame (m_theme);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PaintTopLayer
+//
+//  Nothing is drawn for a minimized window, or one with a paint pending,
+//  whose content is about to change.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiHwndSource::PaintTopLayer()
+{
+    bool  isDrawn = false;
+
+
+
+    DXUI_ASSERT_UI_THREAD();
+
+    if (m_hwnd != nullptr && !IsIconic (m_hwnd) && GetUpdateRect (m_hwnd, nullptr, FALSE) == FALSE)
+    {
+        WaitForFrameSlot();
+        isDrawn = RenderTopLayer();
+    }
+
+    return isDrawn;
 }
 
 

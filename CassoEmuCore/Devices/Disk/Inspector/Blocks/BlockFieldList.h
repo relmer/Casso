@@ -14,7 +14,8 @@
 //  what it is and the value it has. A field split in two, as a ProDOS index
 //  block's pointer is, low byte in the first half and high byte in the
 //  second, has the second part at `pairOffset`. A field that is a block
-//  number has that block in `link`, which a click steps to.
+//  number has that block in `link`, which a click steps to. `isDate` is true
+//  for a catalog entry's date or time, which a comparison can ignore.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -28,6 +29,7 @@ struct BlockField
     std::wstring  label;
     std::wstring  value;
     int64_t       link       = kNoLink;
+    bool          isDate     = false;
 
     bool  Contains (uint32_t at) const
     {
@@ -66,9 +68,13 @@ public:
     void  AddBigLink   (uint32_t offset, uint32_t length, const std::wstring & label, int64_t link);
     void  AddSplitLink (uint32_t lowOffset, uint32_t highOffset, const std::wstring & label, uint32_t blockCount);
     void  AddName      (uint32_t offset, uint32_t length, const std::wstring & label, bool isHighBitStripped);
+    void  AddDate      (uint32_t offset, uint32_t length, const std::wstring & label);
 
     //  Replaces the value of the field added last.
     void  SetLastValue (const std::wstring & value);
+
+    //  Marks the field added last as a date when it starts at `offset`.
+    void  MarkLastDate (uint32_t offset);
 
     //  A run of bytes as text: printable ASCII as it is, the rest as '.'.
     std::wstring  GetText (uint32_t offset, uint32_t length) const;

@@ -712,6 +712,10 @@ public:
     HRESULT         ShowSystemMenu      (POINT ptScreen);
     void            ClickWindowIcon     (POINT ptScreen);
     bool            IsSystemMenuDropped () const;
+
+    //  A frame of the content last painted under the top layer hook's
+    //  drawing. False, with nothing drawn, when the window has to be painted.
+    bool            PaintTopLayer       ();
     POINT           GetSystemMenuPoint  () const;
     HMENU           GetWindowSystemMenu () const;
     static HMENU    DropSystemMenuStyle (HWND hwnd);
