@@ -2,14 +2,14 @@
 .SYNOPSIS
     Runs the pre-merge gate: the style sweep, all four configurations rebuilt
     with code analysis, the Debug and Release unit suites, the scenario suite
-    and the AddressSanitizer scenario run.
+    and the unit suite under Debug AddressSanitizer.
 
 .DESCRIPTION
     By default the independent steps overlap. The style sweep runs beside
     everything else, the x64 builds go first so their tests run while the
-    ARM64 configurations build, and the AddressSanitizer build runs beside
-    the ARM64 builds. The unit suites are sharded across processes by
-    RunTests.ps1.
+    ARM64 configurations build, and the AddressSanitizer build and its unit
+    run go beside the ARM64 builds. The unit suites are sharded across
+    processes by RunTests.ps1.
 
     -Serial runs every step in one process after another, and the unit suites
     in one vstest process each. Use it when a parallel run runs out of
@@ -66,9 +66,9 @@ $buildArmDbg  = New-Step 'build-arm64-debug' 'Build.ps1'     @('-Configuration',
 $buildArmRel  = New-Step 'build-arm64-release' 'Build.ps1'   @('-Configuration', 'Release', '-Platform', 'ARM64', '-Target', 'Rebuild', '-RunCodeAnalysis')
 $testsDbg     = New-Step 'tests-debug'      'RunTests.ps1'   (@('-Configuration', 'Debug') + $shardArg)
 $testsRel     = New-Step 'tests-release'    'RunTests.ps1'   (@('-Configuration', 'Release') + $shardArg)
-$buildAsan    = New-Step 'build-asan'       'Build.ps1'      @('-Configuration', 'Release', '-Platform', 'x64', '-Sanitize')
+$buildAsan    = New-Step 'build-asan'       'Build.ps1'      @('-Configuration', 'Debug', '-Platform', 'x64', '-Sanitize')
 $scenario     = New-Step 'scenario-debug'   'RunTests.ps1'   (@('-Configuration', 'Debug', '-Scenario') + $shardArg)
-$asanScenario = New-Step 'asan-scenario'    'RunTests.ps1'   (@('-Configuration', 'Release', '-Sanitize', '-Scenario') + $shardArg)
+$asanTests    = New-Step 'tests-asan'       'RunTests.ps1'   (@('-Configuration', 'Debug', '-Sanitize') + $shardArg)
 
 #
 #  Stages run one after another; the steps inside a stage run at the same
@@ -77,9 +77,8 @@ $asanScenario = New-Step 'asan-scenario'    'RunTests.ps1'   (@('-Configuration'
 $stages = @(
     , @($style, $buildX64Dbg)
     , @($buildX64Rel, $testsDbg)
-    , @($buildArmDbg, $testsRel, $scenario)
-    , @($buildArmRel, $buildAsan)
-    , @($asanScenario)
+    , @($buildArmDbg, $testsRel, $scenario, $buildAsan)
+    , @($buildArmRel, $asanTests)
 )
 
 if ($Serial) {
