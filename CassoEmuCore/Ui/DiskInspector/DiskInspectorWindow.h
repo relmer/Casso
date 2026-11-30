@@ -88,11 +88,11 @@ public:
     DiskInspectorWindow  ();
     ~DiskInspectorWindow () override;
 
-    HRESULT  Create      (HINSTANCE hInstance, HWND hwndOwner, const DxuiTheme * theme, IDiskInspectorHost * host, bool activate);
-    HRESULT  ShowDrive   (int drive) override;
+    HRESULT  Create       (HINSTANCE hInstance, HWND hwndOwner, const DxuiTheme * theme, IDiskInspectorHost * host, bool activate);
+    HRESULT  ShowDrive    (int drive) override;
     HRESULT  RenderFrame  ();
     void     NoteActivity () { m_activeUntilMs = static_cast<int64_t> (GetTickCount64()) + kActiveMs; }
-    int      GetDrive    () const { return m_session.drive; }
+    int      GetDrive     () const { return m_session.drive; }
 
     //  Before something discards the pending edits (FR-108): true when there
     //  are none, or the user confirms that they are discarded.
