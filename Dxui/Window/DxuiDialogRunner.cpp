@@ -158,7 +158,7 @@ void DxuiDialogRunner::End (int result)
         if (source != nullptr)
         {
             hr = source->KillTimer (kDialogTimerId);
-        IGNORE_RETURN_VALUE (hr, S_OK);
+            IGNORE_RETURN_VALUE (hr, S_OK);
         }
 
         m_host.HideDialogWindow();
@@ -216,6 +216,6 @@ void DxuiDialogRunner::SetTickIntervalMs (UINT ms)
     if (m_dialog.IsActive() && source != nullptr)
     {
         hr = source->SetTimer (kDialogTimerId, m_tickMs);
-    IGNORE_RETURN_VALUE (hr, S_OK);
+        IGNORE_RETURN_VALUE (hr, S_OK);
     }
 }
