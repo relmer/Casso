@@ -203,7 +203,28 @@ private:
 
     void  ApplyIndex (size_t catalogIndex, CommandLineOptions & inOutOptions);
 
+    //  A large block image opened for Read, reused by the reads that follow
+    //  within kReuseMs while the file's size and time match, so copying out
+    //  a folder reads the catalog once.
+    struct OpenBlockVolume
+    {
+        std::string                   path;
+        VolumeKind                    choice   = VolumeKind::Unknown;
+        FileStamp                     stamp;
+        uint64_t                      openedMs = 0;
+        std::unique_ptr<IBlockStore>  store;
+        std::unique_ptr<IVolume>      volume;
+        VolumeKind                    kind     = VolumeKind::Unknown;
+    };
+
+    static constexpr uint64_t  kReuseMs = 2000;
+
+    bool  TryOpenBlockVolume   (const std::string & imagePath);
+    void  ForgetBlockVolume    ();
+
     IDiskFileIo              & m_fileIo;
     IIntentChannel           * m_intentChannel = nullptr;
     const FilesystemChoices  * m_choices       = nullptr;
+    std::mutex                 m_openLock;
+    OpenBlockVolume            m_open;
 };

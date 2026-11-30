@@ -9,6 +9,8 @@
 #include "Config/GlobalUserPrefs.h"
 #include "Config/UserConfigStore.h"
 #include "Config/LaunchPlacement.h"
+#include "Config/MachinePickerModel.h"
+#include "Ui/Dialogs/MachinePickerDialog.h"
 #include "Config/StockMachines.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Seams/Win32DiskFileIo.h"
@@ -27,6 +29,7 @@
 #include "CassoExplorer/Model/KnownFolderStore.h"
 #include "CassoExplorer/Picker/StartupDiskPicker.h"
 #include "Machines/MachineDefinitions.h"
+#include "Machines/Apple2/Common/CharacterRomData.h"
 #include "Shell/BootDriveRule.h"
 #include "Shell/Layout/DriveLabel.h"
 #include "Ui/Settings/SettingsPanelState.h"
@@ -424,7 +427,6 @@ static HRESULT LoadMachineConfig (
 {
     HRESULT             hr             = S_OK;
     fs::path            configPath;
-    string              jsonText;
     vector<fs::path>    romSearchPaths;
     fs::path            romDir;
     fs::path            diskDir;
@@ -480,47 +482,12 @@ static HRESULT LoadMachineConfig (
         BAIL_OUT_IF (outUserExited, S_OK);
     }
 
-    // Now load the config text, from the file unless a newer build wrote
-    // it, and parse it
-    hr = MachineConfigSource::ReadConfigText (hInstance, machineName, configPath, jsonText);
-    CHRN (hr, format (L"Cannot open machine config:\n{}",
-                      configPath.wstring()).c_str());
-
-    // Apply the user's per-machine delta (e.g. a slot disabled in Settings >
-    // Hardware) to the base config before building, so machine-level edits
-    // persist across launches -- matching MachineManager::SwitchMachine for an
-    // in-session reboot. Falls back to the base text on any merge failure.
-    {
-        Win32FileSystem  fsMerge;
-        JsonValue        mergedJson;
-        JsonParseError   parseErr;
-        HRESULT          hrParse     = S_OK;
-        HRESULT          hrMerge     = S_OK;
-        UserConfigStore  storeMerge (AssetBootstrap::GetAssetBaseDirectory().wstring());
-        hrMerge = E_FAIL;
-
-        // The merge only runs when the parse produced something to merge, so
-        // hrMerge starts failed rather than being tested unconditionally.
-        hrParse = JsonParser::Parse (jsonText, defaultJson, parseErr);
-
-        if (SUCCEEDED (hrParse))
-        {
-            hrMerge = storeMerge.Load (fs::path (machineName).string(), defaultJson, fsMerge, mergedJson);
-        }
-
-        if (SUCCEEDED (hrMerge) && mergedJson.GetType() == JsonType::Object)
-        {
-            jsonText = JsonWriter::Write (mergedJson);
-        }
-    }
-
-    hr = MachineConfigLoader::Load (jsonText,
-                                    fs::path (machineName).string(),
-                                    romSearchPaths,
-                                    outConfig,
-                                    error);
-    CHRN (hr, format (L"Failed to load machine config:\n{}",
-                      TextEncoding::NarrowToWide (error)).c_str());
+    // The user's changes to the machine are applied, so machine-level edits
+    // persist across launches, matching MachineManager::SwitchMachine for an
+    // in-session reboot.
+    hr = StockMachines::LoadSavedConfig (hInstance, machineName, configPath, AssetBootstrap::GetAssetBaseDirectory().wstring(),
+                                         romSearchPaths, outConfig, defaultJson, error);
+    CHRN (hr, TextEncoding::NarrowToWide (error).c_str());
 
     //  The startup form, for the drive the machine boots from, when that drive
     //  has no image and none was given on the command line.
@@ -556,10 +523,10 @@ Error:
 //
 //  LoadLaunchConfig
 //
-//  --launch: a temporary copy of a stock machine, with the image placed on a
-//  drive the copy has or gains. The user's saved changes to the model aren't
-//  applied, and nothing here writes UserPrefs.json: the download dialog's
-//  choices aren't saved, and there is no startup form. A model that can't
+//  --launch: a temporary copy of the user's saved machine, from --machine,
+//  else the last one selected, with the image placed on a drive the copy has
+//  or gains. Nothing here writes UserPrefs.json: the download dialog's
+//  choices aren't saved, and there is no startup form. A machine that can't
 //  take the image stops startup with the reason.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -573,11 +540,12 @@ static HRESULT LoadLaunchConfig (
     MachineConfig                              & outConfig)
 {
     HRESULT               hr        = S_OK;
-    const StockMachine  * machine   = parsed.machine.empty() ? &StockMachines::GetDefault() : StockMachines::Find (parsed.machine);
+    const StockMachine  * machine   = nullptr;
     wstring               image     = TextEncoding::Utf8ToWide (parsed.launch);
     fs::path              configPath;
     vector<fs::path>      romSearchPaths;
-    MachineConfig         stock;
+    MachineConfig         saved;
+    JsonValue             defaultJson;
     LaunchPlan            plan;
     DiskImageFacts        facts;
     Win32DiskFileIo       fileIo;
@@ -594,6 +562,11 @@ static HRESULT LoadLaunchConfig (
 
     outUserExited = false;
 
+    hrPrefs = prefs.Load (AssetBootstrap::GetAssetBaseDirectory().wstring(), prefsFs);
+    IGNORE_RETURN_VALUE (hrPrefs, S_OK);
+
+    machine = StockMachines::Find (parsed.machine.empty() ? prefs.lastSelectedMachine : parsed.machine);
+    machine = (machine == nullptr && parsed.machine.empty()) ? &StockMachines::GetDefault() : machine;
     CBRA (machine != nullptr);
 
     outMachineName = TextEncoding::NarrowToWide (machine->id);
@@ -604,9 +577,6 @@ static HRESULT LoadLaunchConfig (
     hr = FindRomSearchPaths (outMachineName, configPath, romSearchPaths);
     CHR (hr);
 
-    hrPrefs = prefs.Load (AssetBootstrap::GetAssetBaseDirectory().wstring(), prefsFs);
-    IGNORE_RETURN_VALUE (hrPrefs, S_OK);
-
     hrHasDisk = AssetBootstrap::HasDiskController (hInstance, outMachineName, hasDisk, error);
     IGNORE_RETURN_VALUE (hrHasDisk, S_OK);
 
@@ -616,11 +586,12 @@ static HRESULT LoadLaunchConfig (
     CHRN (hr, format (L"Asset download failed:\n{}", TextEncoding::NarrowToWide (error)).c_str());
     BAIL_OUT_IF (outUserExited, S_OK);
 
-    hr = StockMachines::LoadConfig (hInstance, *machine, romSearchPaths, stock, error);
-    CHRN (hr, format (L"Failed to load machine config:\n{}", TextEncoding::NarrowToWide (error)).c_str());
+    hr = StockMachines::LoadSavedConfig (hInstance, outMachineName, configPath, AssetBootstrap::GetAssetBaseDirectory().wstring(),
+                                         romSearchPaths, saved, defaultJson, error);
+    CHRN (hr, TextEncoding::NarrowToWide (error).c_str());
 
     facts = DiskImageFacts::Read (fileIo, parsed.launch);
-    plan  = LaunchPlacement::Place (facts, parsed.launch, *machine, stock);
+    plan  = LaunchPlacement::Place (facts, parsed.launch, *machine, saved);
     canOpen = !plan.IsRefused();
     CBRN (canOpen, plan.refusal.c_str());
 
@@ -629,6 +600,221 @@ static HRESULT LoadLaunchConfig (
 
     outConfig    = std::move (plan.config);
     outDisk1Path = TextEncoding::Utf8ToWide (plan.disk1Path);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LoadSavedForImage
+//
+//  The machine's saved config, after the download dialog for its missing
+//  ROMs when `runDownloader` is set.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+static HRESULT LoadSavedForImage (
+    HINSTANCE              hInstance,
+    const StockMachine   & machine,
+    GlobalUserPrefs      & prefs,
+    bool                   runDownloader,
+    vector<fs::path>     & outRomSearchPaths,
+    bool                 & outUserExited,
+    MachineConfig        & outConfig,
+    string               & outError)
+{
+    HRESULT    hr          = S_OK;
+    HRESULT    hrHasDisk   = S_OK;
+    wstring    machineName = TextEncoding::NarrowToWide (machine.id);
+    fs::path   configPath;
+    JsonValue  defaultJson;
+    bool       hasDisk     = false;
+
+
+
+    outUserExited = false;
+
+    hr = FindRomSearchPaths (machineName, configPath, outRomSearchPaths);
+    CHR (hr);
+
+    if (runDownloader)
+    {
+        hrHasDisk = AssetBootstrap::HasDiskController (hInstance, machineName, hasDisk, outError);
+        IGNORE_RETURN_VALUE (hrHasDisk, S_OK);
+
+        hr = AssetBootstrap::RunStartupDownloader (hInstance, machineName, nullptr, outRomSearchPaths,
+                                                   AssetBootstrap::GetAssetBaseDirectory(), hasDisk,
+                                                   prefs, outUserExited, outError);
+        CHRF (hr, outError = "Asset download failed:\n" + outError);
+        BAIL_OUT_IF (outUserExited, S_OK);
+    }
+
+    hr = StockMachines::LoadSavedConfig (hInstance, machineName, configPath, AssetBootstrap::GetAssetBaseDirectory().wstring(),
+                                         outRomSearchPaths, outConfig, defaultJson, outError);
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CheckSavedMachines
+//
+//  The picker's rows: every saved machine checked against the image. A
+//  machine whose config doesn't load, such as one without its ROMs, can't
+//  open the image, and the reason is its row's warning.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+static vector<MachinePickerModel::Row> CheckSavedMachines (
+    HINSTANCE                hInstance,
+    GlobalUserPrefs        & prefs,
+    const DiskImageFacts   & facts,
+    const string           & image)
+{
+    vector<MachinePickerModel::Row>  rows;
+
+
+
+    for (const StockMachine & machine : StockMachines::GetAll())
+    {
+        MachinePickerModel::Row  row;
+        MachineConfig            saved;
+        vector<fs::path>         romSearchPaths;
+        string                   error;
+        bool                     userExited = false;
+        HRESULT                  hr         = S_OK;
+
+
+
+        row.machine = &machine;
+        hr          = LoadSavedForImage (hInstance, machine, prefs, false, romSearchPaths, userExited, saved, error);
+
+        if (SUCCEEDED (hr))
+        {
+            row.check = LaunchPlacement::Check (facts, image, machine, saved);
+        }
+        else
+        {
+            row.check.fit     = MachineFit::CantBoot;
+            row.check.warning = TextEncoding::NarrowToWide (error.substr (0, error.find ('\n')));
+        }
+
+        rows.push_back (std::move (row));
+    }
+
+    return rows;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LoadOpenConfig
+//
+//  --open boots the saved machine, from --machine or else the last one
+//  selected, with the image on a drive it has. When the machine can't take
+//  the image as it is, and for --prompt-for-machine, the machine picker opens, and the
+//  machine chosen there boots as it is or as a temporary copy. Closing the
+//  picker exits.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+static HRESULT LoadOpenConfig (
+    HINSTANCE                                    hInstance,
+    const CommandLineOptions::EmulatorOptions  & parsed,
+    wstring                                    & outMachineName,
+    wstring                                    & outDisk1Path,
+    bool                                       & outUserExited,
+    MachineConfig                              & outConfig)
+{
+    HRESULT               hr         = S_OK;
+    HRESULT               hrPrefs    = S_OK;
+    const string        & image      = parsed.open.empty() ? parsed.choose : parsed.open;
+    wstring               imageWide  = TextEncoding::Utf8ToWide (image);
+    const StockMachine  * machine    = nullptr;
+    GlobalUserPrefs       prefs;
+    Win32FileSystem       prefsFs;
+    Win32DiskFileIo       fileIo;
+    DiskImageFacts        facts;
+    MachineConfig         saved;
+    MachinePickerModel    model;
+    LaunchPlan            plan;
+    vector<fs::path>      romSearchPaths;
+    string                error;
+    bool                  hasImage   = false;
+    bool                  isPicked   = false;
+    bool                  canOpen    = false;
+
+
+
+    outUserExited = false;
+
+    hasImage = fs::exists (fs::path (imageWide));
+    CBRN (hasImage, format (L"Disk image not found:\n{}", imageWide).c_str());
+
+    hrPrefs = prefs.Load (AssetBootstrap::GetAssetBaseDirectory().wstring(), prefsFs);
+    IGNORE_RETURN_VALUE (hrPrefs, S_OK);
+
+    facts = DiskImageFacts::Read (fileIo, image);
+
+    if (!parsed.open.empty())
+    {
+        machine = StockMachines::Find (parsed.machine.empty() ? prefs.lastSelectedMachine : parsed.machine);
+        machine = (machine == nullptr) ? StockMachines::Find ("Apple2e") : machine;
+
+        hr = LoadSavedForImage (hInstance, *machine, prefs, true, romSearchPaths, outUserExited, saved, error);
+        CHRN (hr, TextEncoding::NarrowToWide (error).c_str());
+        BAIL_OUT_IF (outUserExited, S_OK);
+
+        plan = LaunchPlacement::PlaceAsIs (facts, image, *machine, saved);
+    }
+
+    if (parsed.open.empty() || plan.IsRefused())
+    {
+        model.SetRows (CheckSavedMachines (hInstance, prefs, facts, image), machine != nullptr ? std::string (machine->id) : prefs.lastSelectedMachine);
+
+        isPicked      = MachinePickerDialog::Run (hInstance, prefs.activeTheme, fs::path (imageWide).filename().wstring(), model);
+        outUserExited = !isPicked;
+        BAIL_OUT_IF (outUserExited, S_OK);
+
+        machine = StockMachines::Find (model.GetSelectedId());
+        CBRA (machine != nullptr);
+
+        hr = LoadSavedForImage (hInstance, *machine, prefs, true, romSearchPaths, outUserExited, saved, error);
+        CHRN (hr, TextEncoding::NarrowToWide (error).c_str());
+        BAIL_OUT_IF (outUserExited, S_OK);
+
+        plan = model.IsTemporary() ? LaunchPlacement::Place (facts, image, *machine, saved)
+                                   : LaunchPlacement::PlaceAsIs (facts, image, *machine, saved);
+    }
+
+    CBRA (machine != nullptr);
+
+    canOpen = !plan.IsRefused();
+    CBRN (canOpen, plan.refusal.c_str());
+
+    if (plan.config.isTemporary)
+    {
+        hr = LaunchPlacement::ResolveFirmware (plan, machine->id, romSearchPaths, PathResolver::FindFile, error);
+        CHRN (hr, format (L"Failed to load machine config:\n{}", TextEncoding::NarrowToWide (error)).c_str());
+    }
+
+    outMachineName = TextEncoding::NarrowToWide (machine->id);
+    outConfig      = std::move (plan.config);
+    outDisk1Path   = TextEncoding::Utf8ToWide (plan.disk1Path);
 
 Error:
     return hr;
@@ -1019,6 +1205,11 @@ extern "C" int WINAPI wCassoMain (
     bool                                 userExited    = false;
     bool                                 answered      = false;
     bool                                 firewall      = false;
+    bool                                 hasVideoRom   = false;
+    bool                                 isVideoRomOk  = false;
+    std::error_code                      videoRomError;
+    std::uintmax_t                       videoRomSize  = 0;
+    CharacterRomData                     videoRomProbe;
     CommandLineOptions::EmulatorOptions  parsed;
     MachineConfig                        config;
     std::unique_ptr<EmulatorShell>       shell         = std::make_unique<EmulatorShell>();
@@ -1122,6 +1313,26 @@ extern "C" int WINAPI wCassoMain (
         shell->SetPrngSeed (parsed.seed);
     }
 
+    // --videorom replaces the character ROM of whatever machine boots, and of
+    // any machine chosen later. A file that cannot be used stops the launch
+    // rather than quietly booting with the machine's own font.
+    hasVideoRom = !parsed.videoRom.empty();
+
+    if (hasVideoRom)
+    {
+        videoRomSize = fs::file_size (fs::path (parsed.videoRom), videoRomError);
+        isVideoRomOk = !videoRomError
+                    && (videoRomSize == CharacterRomData::kSetSize || videoRomSize == CharacterRomData::kTwoSetSize);
+        CBRN (isVideoRomOk,
+              format (L"Cannot use the video ROM {}.\nIt must be an existing 2 KB or 4 KB character generator ROM file.",
+                      TextEncoding::NarrowToWide (parsed.videoRom)).c_str());
+
+        hr = videoRomProbe.LoadFromFile (parsed.videoRom);
+        CHRN (hr, L"Failed to load the --videorom file");
+
+        shell->GetMachine().SetCharacterRomOverride (parsed.videoRom);
+    }
+
     // --title: set before the window exists, so the first caption the shell
     // composes already carries the launcher's label.
     shell->SetWindowTitlePrefix (titlePrefix);
@@ -1191,15 +1402,20 @@ extern "C" int WINAPI wCassoMain (
         IGNORE_RETURN_VALUE (hrFont, S_OK);
     }
 
-    // --launch boots a temporary copy of a stock machine; otherwise the
+    // --launch boots a temporary copy of the saved machine, --open and
+    // --prompt-for-machine place an image in a saved machine or a copy; otherwise the
     // saved machine boots.
-    if (parsed.launch.empty())
+    if (!parsed.launch.empty())
     {
-        hr = LoadSavedMachineConfig (hInstance, parsed, machineName, disk1Path, userExited, config);
+        hr = LoadLaunchConfig (hInstance, parsed, machineName, disk1Path, userExited, config);
+    }
+    else if (!parsed.open.empty() || !parsed.choose.empty())
+    {
+        hr = LoadOpenConfig (hInstance, parsed, machineName, disk1Path, userExited, config);
     }
     else
     {
-        hr = LoadLaunchConfig (hInstance, parsed, machineName, disk1Path, userExited, config);
+        hr = LoadSavedMachineConfig (hInstance, parsed, machineName, disk1Path, userExited, config);
     }
 
     CHR (hr);

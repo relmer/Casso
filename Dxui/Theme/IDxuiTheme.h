@@ -3,6 +3,8 @@
 #include "Pch.h"
 #include "Theme/DxuiColor.h"
 
+struct DiskInspectorColors;
+
 
 
 
@@ -195,6 +197,10 @@ public:
     virtual uint32_t  ForegroundDisabled  () const = 0;  // disabled-state text
     virtual uint32_t  ErrorForeground     () const = 0;  // invalid-input / error text
     virtual uint32_t  HeadingForeground   () const = 0;  // column header / title text
+
+    //  The disk inspector colors the theme sets, or nullptr for a theme that
+    //  sets none.
+    virtual const DiskInspectorColors * GetDiskInspectorColors () const { return nullptr; }
 
     //
     //  Resolve a semantic text role to a packed-ARGB color. Default maps

@@ -81,6 +81,8 @@ public:
 private:
     void  Run ();
 
+    static void  RemoveVolumeChips (vector<SummaryChip> & ioChips);
+
     Notify                   m_notify;
     Builder                  m_build;
     std::thread              m_thread;

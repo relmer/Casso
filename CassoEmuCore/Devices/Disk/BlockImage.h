@@ -45,6 +45,10 @@ public:
     //  Every byte, read from the store when the image is over one.
     std::vector<Byte>  ToVector () const;
 
+    //  The bytes from `at`, read from a store in one call for each run of
+    //  chunks not read yet.
+    void  CopyBytes (size_t at, std::span<Byte> outBytes) const;
+
     //  True for an image over a store.
     bool     IsLazy       () const { return m_store != nullptr; }
 
@@ -59,6 +63,7 @@ public:
 private:
     Byte                       ReadStoreByte (size_t at) const;
     const std::vector<Byte>  & LoadChunk     (size_t chunk) const;
+    void                       LoadChunks    (size_t first, size_t last) const;
 
     const std::vector<Byte>                       * m_view      = nullptr;
     const BlockBuffer                             * m_buffer    = nullptr;

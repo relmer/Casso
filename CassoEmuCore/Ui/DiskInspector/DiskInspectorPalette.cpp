@@ -44,7 +44,7 @@ DiskInspectorPalette DiskInspectorPalette::MakeFallback (bool isDarkSurface)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DiskInspectorPalette DiskInspectorPalette::Resolve (const DxuiTheme & theme)
+DiskInspectorPalette DiskInspectorPalette::Resolve (const IDxuiTheme & theme)
 {
     using ColorArray = std::array<uint32_t, sizeof (DiskInspectorColors) / sizeof (uint32_t)>;
 
@@ -52,10 +52,11 @@ DiskInspectorPalette DiskInspectorPalette::Resolve (const DxuiTheme & theme)
 
 
 
-    DiskInspectorPalette  palette  = MakeFallback (IsDarkSurface (theme.panelBg));
-    ColorArray            resolved = std::bit_cast<ColorArray> (palette.colors);
-    ColorArray            own      = std::bit_cast<ColorArray> (theme.diskInspector);
-    size_t                i        = 0;
+    DiskInspectorPalette         palette  = MakeFallback (IsDarkSurface (theme.Background()));
+    const DiskInspectorColors  * set      = theme.GetDiskInspectorColors();
+    ColorArray                   resolved = std::bit_cast<ColorArray> (palette.colors);
+    ColorArray                   own      = std::bit_cast<ColorArray> (set != nullptr ? *set : DiskInspectorColors {});
+    size_t                       i        = 0;
 
 
 
@@ -68,8 +69,8 @@ DiskInspectorPalette DiskInspectorPalette::Resolve (const DxuiTheme & theme)
     }
 
     palette.colors     = std::bit_cast<DiskInspectorColors> (resolved);
-    palette.background = theme.panelBg;
-    palette.text       = theme.bodyText;
+    palette.background = theme.Background();
+    palette.text       = theme.Foreground();
 
     Fill (palette);
 

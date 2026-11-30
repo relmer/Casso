@@ -68,20 +68,24 @@ public:
     //  A cut-off field row under the pointer, drawn whole over the row.
     void  UpdateFieldTip (const DxuiMouseEvent & ev, IDxuiTextRenderer * text, const IDxuiTheme * theme);
 
-private:
-    static constexpr uint32_t  s_kChangedColor = 0xFFE0A030;
-    static constexpr uint32_t  s_kDiffersColor = 0xFFF06060;
-    static constexpr uint32_t  s_kFieldColor   = 0xFF60B0F0;
-    static constexpr uint32_t  s_kLinkColor    = 0xFF60D090;
+    //  The marks' colors from a theme: a pending edit and a difference as the
+    //  disk inspector draws them, a link as the fields list draws one, and
+    //  the field under the pointer with a list's hover fill.
+    void  SetTheme (const IDxuiTheme & theme);
 
+private:
     uint32_t  GetMarkColor (uint8_t mark) const;
 
     void  FitRows (int widthPx, const DxuiDpiScaler & scaler);
 
-    BlockHexView     * m_hex       = nullptr;
-    BlockFieldsView  * m_fields    = nullptr;
+    BlockHexView     * m_hex         = nullptr;
+    BlockFieldsView  * m_fields      = nullptr;
     BlockHexSource     m_source;
     DxuiInPlaceTip     m_fieldTip;
-    int64_t            m_drawn     = -1;
-    int                m_contentPx = 0;     // the hex view's width for all its columns when the rows were fitted
+    int64_t            m_drawn       = -1;
+    int                m_contentPx   = 0;     // the hex view's width for all its columns when the rows were fitted
+    uint32_t           m_changedArgb = 0;
+    uint32_t           m_differsArgb = 0;
+    uint32_t           m_linkArgb    = 0;
+    uint32_t           m_hoverArgb   = 0;
 };

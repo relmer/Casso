@@ -43,6 +43,10 @@ public:
     void  RunCreate (const CommandLineOptions & options, DiskCommandResult & result);
     void  RunInit   (const CommandLineOptions & options, DiskCommandResult & result);
 
+    //  The 512-byte blocks of an HFS size such as 800K, 1500M or 2G: a whole
+    //  number of K, M or G from 400K to 4G. An empty size is 800K.
+    static bool  TryParseHfsSize (const std::string & sizeName, uint32_t & outBlocks);
+
 private:
     //  A disk that starts a binary with no operating system on it. Its own
     //  path rather than a flag on the formatted one: there is no filesystem

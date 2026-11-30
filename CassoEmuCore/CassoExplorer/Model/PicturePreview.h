@@ -106,10 +106,13 @@ public:
 private:
     static constexpr size_t  kAddressSpace = 0x10000;
 
-    static bool  IsMonochromeName (std::string_view name);
-    static bool  IsColorName      (std::string_view name);
-    static bool  HasSuffix        (std::string_view name, std::string_view suffix);
-    static void  RenderMonochrome (std::span<const Byte> bytes, Word address, std::vector<uint32_t> & outBgra);
-    static void  RenderWindowed   (std::vector<uint32_t> & ioBgra, bool latched);
-    static int   CountLit         (const bool * lit, int end);
+    static bool                 IsMonochromeName (std::string_view name);
+    static bool                 IsColorName      (std::string_view name);
+    static bool                 HasSuffix        (std::string_view name, std::string_view suffix);
+    static void                 RenderMonochrome (std::span<const Byte> bytes, Word address, std::vector<uint32_t> & outBgra);
+    static void                 RenderWindowed   (std::vector<uint32_t> & ioBgra, bool latched);
+    static int                  CountLit         (const bool * lit, int end);
+
+    //  The cosine, or the sine, of each of `count` equal steps around a turn.
+    static std::vector<double>  MakeWave         (int count, bool sine);
 };

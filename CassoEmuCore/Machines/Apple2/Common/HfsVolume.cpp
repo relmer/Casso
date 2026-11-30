@@ -405,7 +405,9 @@ Error:
 //
 //  HfsVolume::LoadCatalog
 //
-//  Every directory and file record. Threads are left out.
+//  Every directory and file record. Threads are left out. The first call
+//  parses the catalog into m_catalog, and later calls copy it, since a
+//  volume's image doesn't change.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -417,6 +419,12 @@ HRESULT HfsVolume::LoadCatalog (const Mdb & mdb, vector<CatalogRecord> & outReco
 
 
     outRecords.clear();
+
+    if (m_isCatalogLoaded)
+    {
+        outRecords = m_catalog;
+        return S_OK;
+    }
 
     hr = GetForkExtents (mdb, kCatalogFileId, kForkData, mdb.catalogFile, mdb.catalogFileBytes, catalog);
     CHR (hr);
@@ -466,6 +474,9 @@ HRESULT HfsVolume::LoadCatalog (const Mdb & mdb, vector<CatalogRecord> & outReco
     });
     CHR (hr);
 
+    m_catalog         = outRecords;
+    m_isCatalogLoaded = true;
+
 Error:
     return hr;
 }
@@ -497,10 +508,14 @@ HRESULT HfsVolume::FindDirectory (const vector<CatalogRecord> & records, const F
 
         for (const CatalogRecord & record : records)
         {
+            if (found || record.type != kRecordDirectory || record.parentId != outId)
+            {
+                continue;
+            }
+
             std::wstring  name = TextEncoding::Utf8ToWide (record.name);
 
-            if (!found && record.type == kRecordDirectory && record.parentId == outId &&
-                CompareStringOrdinal (name.c_str(), (int) name.size(), wanted.c_str(), (int) wanted.size(), TRUE) == CSTR_EQUAL)
+            if (CompareStringOrdinal (name.c_str(), (int) name.size(), wanted.c_str(), (int) wanted.size(), TRUE) == CSTR_EQUAL)
             {
                 outId = record.id;
                 found = true;
@@ -690,10 +705,14 @@ HRESULT HfsVolume::Read (const FilePath & path, FilePayload & outPayload) const
 
         for (const CatalogRecord & record : records)
         {
+            if (file != nullptr || record.type != kRecordFile || record.parentId != parent)
+            {
+                continue;
+            }
+
             std::wstring  name = TextEncoding::Utf8ToWide (record.name);
 
-            if (file == nullptr && record.type == kRecordFile && record.parentId == parent &&
-                CompareStringOrdinal (name.c_str(), (int) name.size(), wanted.c_str(), (int) wanted.size(), TRUE) == CSTR_EQUAL)
+            if (CompareStringOrdinal (name.c_str(), (int) name.size(), wanted.c_str(), (int) wanted.size(), TRUE) == CSTR_EQUAL)
             {
                 file = &record;
             }
