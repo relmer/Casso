@@ -77,7 +77,7 @@ HRESULT BlockInspectorWindow::Open (
 
     SetTheme (theme);
     m_tips->SetTheme (*theme);
-    m_panel->GetNavigator().SetRootLabel (m_session.GetFileName());
+    m_panel->GetContents().SetRootLabel (m_session.GetFileName());
     Show (true);
     m_session.Open();
 
@@ -111,16 +111,8 @@ void BlockInspectorWindow::OnCreate()
     CreateParts();
     m_menus.Rebuild (m_commands);
 
-    m_panel->Init (&m_model, &m_worker, m_theme, GetHwnd(), GetTextRenderer(), &m_commands);
-
-    m_isDarkSurface = m_theme == nullptr || DiskInspectorPalette::IsDarkSurface (m_theme->Background());
-
-    m_icons.SetDpi         (GetDpiForWindow (GetHwnd()));
-    m_icons.SetSizePx      (MulDiv (DxuiTreeView::s_kIconDip, (int) GetDpiForWindow (GetHwnd()), USER_DEFAULT_SCREEN_DPI));
-    m_icons.SetDarkSurface (m_isDarkSurface);
-    m_panel->GetNavigator().SetIcons     (&m_icons);
-    m_panel->GetNavigator().SetPopupHost (GetPopupHost());
-    m_panel->SetPopupHost                (GetPopupHost());
+    m_panel->Init         (&m_model, &m_worker, m_theme, GetHwnd(), GetTextRenderer(), &m_commands);
+    m_panel->SetPopupHost (GetPopupHost());
 
     m_panel->SetOnChildPressed ([this] (IDxuiControl * child) { FocusControl (child); });
     m_panel->SetOnChanged      ([this] () { m_isDirty = true; });
@@ -155,9 +147,9 @@ void BlockInspectorWindow::CreateParts()
     m_session.Attach (jobs, panel);
 
     m_edits      = std::make_unique<BlockEditController>   (BlockEditController::Parts   { m_model, jobs, panel, *this, *this, m_session, m_session, m_clipboard });
-    m_repair     = std::make_unique<BlockRepairController> (BlockRepairController::Parts { m_model, jobs, panel, panel, *this, m_session, *m_edits, m_drives });
+    m_repair     = std::make_unique<BlockRepairController> (BlockRepairController::Parts { m_model, jobs, panel, panel.GetSelector(), *this, m_session, *m_edits, m_drives });
     m_tips       = std::make_unique<BlockInspectorTips>    (panel, jobs);
-    m_commandSet = std::make_unique<BlockCommandSet>       (BlockCommandSet::Parts       { m_model, jobs, panel, panel, panel, *this, *this, m_session, m_session, *m_edits, *m_repair }, m_commands);
+    m_commandSet = std::make_unique<BlockCommandSet>       (BlockCommandSet::Parts       { m_model, jobs, panel, panel.GetSelector(), panel, *this, *this, m_session, m_session, *m_edits, *m_repair }, m_commands);
 
     m_tips->SetPopupHost (GetPopupHost());
     m_commandSet->Build();
@@ -461,9 +453,15 @@ bool BlockInspectorWindow::OnKey (const DxuiKeyEvent & ev)
 
     //  Text being typed takes its keys first: Ctrl+A, the clipboard, undo,
     //  Escape and the arrows.
-    if (m_panel->GetNavigator().IsTyping (focused))
+    if (m_panel->GetContents().IsTyping (focused))
     {
         return DxuiPanel::OnKey (ev);
+    }
+
+    //  Left and Right open and close the selected Contents row.
+    if (focused == (IDxuiControl *) &m_panel->GetContents().GetList() && m_panel->GetContents().OnArrowKey (ev))
+    {
+        return true;
     }
 
     if (m_panel->IsEditing() && focused == (IDxuiControl *) m_panel->GetHexView() && m_edits->HandleKey (ev))
@@ -476,10 +474,9 @@ bool BlockInspectorWindow::OnKey (const DxuiKeyEvent & ev)
         return isResult;
     }
 
-    //  Enter and F4 open the address bar for a path, so they go to the
-    //  focused control alone. Otherwise Enter in the hex view opens the
-    //  address bar without the focus, and nothing ends that edit but Escape.
-    if ((ev.vk == VK_RETURN || ev.vk == VK_F4) && focused != (IDxuiControl *) &m_panel->GetNavigator().GetCrumbs())
+    //  Enter opens or closes a Contents row, so it goes to the focused
+    //  control alone.
+    if (ev.vk == VK_RETURN)
     {
         return focused != nullptr && focused->OnKey (ev);
     }
@@ -578,23 +575,10 @@ void BlockInspectorWindow::OnWindowClose()
 
 void BlockInspectorWindow::ChangeTheme (const IDxuiTheme * theme)
 {
-    bool  isDark = DiskInspectorPalette::IsDarkSurface (theme->Background());
-
-
-
     m_theme = theme;
 
     SetTheme (theme);
     m_tips->SetTheme (*theme);
-
-    //  A theme on the other surface takes the icons drawn for it.
-    if (isDark != m_isDarkSurface && m_panel != nullptr)
-    {
-        m_isDarkSurface = isDark;
-        m_icons.SetDarkSurface (isDark);
-        m_panel->GetNavigator().InvalidateIcons();
-        m_panel->GetNavigator().Sync();
-    }
 
     Invalidate();
 }

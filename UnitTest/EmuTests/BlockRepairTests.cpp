@@ -19,7 +19,6 @@
 #include "Machines/Apple2/Common/PascalVolume.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
 #include "Machines/Apple2/Common/ProDosVolume.h"
-#include "Ui/DiskInspector/Blocks/BlockBrowser.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -327,9 +326,6 @@ public:
         vector<Byte>                     buffer = MakeVolume();
         vector<Byte>                     damaged;
         RepairPlan                       plan;
-        BlockBrowser                     browser (&model);
-        BlockListing                     listing;
-        BlockPlace                       place;
         bool                             isListed = false;
 
 
@@ -344,19 +340,12 @@ public:
         AssertSucceeded (BlockImageFile::Open (io, "vol.po", file, error));
         AssertSucceeded (model.Open (std::move (file)));
 
-        place.kind   = BlockPlace::Kind::Volume;
-        place.volume = 0;
-        listing      = browser.BuildListing (place);
-
-        for (const BlockListGroup & group : listing.groups)
+        for (const BlockCount & count : model.GetVolumeMap (0).counts)
         {
-            for (const BlockListRow & row : group.rows)
-            {
-                isListed = isListed || (group.title == L"Findings" && row.cells[0] == L"The volume directory's file count is 9, but it has 2 files");
-            }
+            isListed = isListed || count.finding == L"The volume directory's file count is 9, but it has 2 files";
         }
 
-        Assert::IsTrue (isListed, L"the Volume level lists the count");
+        Assert::IsTrue (isListed, L"the volume's map has the count's finding");
 
         plan = model.PlanRepair (0, {});
         Assert::IsTrue (plan.canRepair, plan.reason.c_str());

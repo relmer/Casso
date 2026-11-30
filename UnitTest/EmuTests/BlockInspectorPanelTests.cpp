@@ -694,13 +694,13 @@ public:
 
         panel.Init   (&model, nullptr, &theme, nullptr, &text);
         panel.Layout (RECT { 0, 0, 1180, 700 }, scaler);
-        panel.SelectBlock (2);
+        panel.GetSelector().SelectBlock (2);
         panel.Paint  (painter, text, theme);
 
         Assert::IsTrue (HasText (text, L"Block 2"));
         Assert::IsTrue (HasText (text, L"Volume header"));
 
-        panel.SelectBlock (300);
+        panel.GetSelector().SelectBlock (300);
         panel.GetHexView()->GoToOffset (4);
 
         Assert::IsFalse (panel.GetHexView()->OnChar (L'C'), L"typing doesn't edit until Edit block");
@@ -747,7 +747,7 @@ public:
 
         panel.Init   (&model, nullptr, &theme, nullptr, &text);
         panel.Layout (RECT { 0, 0, 1180, 700 }, scaler);
-        panel.SelectBlock (300);
+        panel.GetSelector().SelectBlock (300);
 
         //  The hex views measure their cells on the first paint.
         panel.Paint  (painter, text, theme);
@@ -785,7 +785,7 @@ public:
 
         worker.WaitForWork();
         worker.RunFinished();
-        panel.SelectBlock (2);
+        panel.GetSelector().SelectBlock (2);
 
         Assert::IsTrue  (panel.IsBusy(), L"block 2 is loaded by a job");
         Assert::IsFalse (panel.GetHexView()->OnChar (L'C'), L"typing is ignored while the job runs");
@@ -824,7 +824,7 @@ public:
 
         panel.Init   (&model, nullptr, &theme, nullptr, &text);
         panel.Layout (RECT { 0, 0, 1180, 700 }, scaler);
-        panel.SelectBlock (2);
+        panel.GetSelector().SelectBlock (2);
         panel.Paint  (painter, text, theme);
 
         hex            = panel.GetHexView()->GetBounds();
@@ -858,7 +858,7 @@ public:
 
         panel.Init   (&model, nullptr, &theme, nullptr, &text);
         panel.Layout (RECT { 0, 0, 1180, 700 }, scaler);
-        panel.SelectBlock (2);
+        panel.GetSelector().SelectBlock (2);
         panel.Paint  (painter, text, theme);
 
         hex = panel.GetHexView()->GetBounds();
@@ -875,7 +875,7 @@ public:
     }
 
 
-    TEST_METHOD (Panel_SelectingARowDrawsItsFirstBlockBelowTheList)
+    TEST_METHOD (Panel_SelectingARowDrawsItsFirstBlockBesideTheTabs)
     {
         FakeDiskFileIo        io;
         BlockInspectorModel   model;
@@ -883,7 +883,7 @@ public:
         DxuiDarkTheme         theme;
         DxuiDpiScaler         scaler;
         MockDxuiTextRenderer  text;
-        int                   row   = 0;
+        int                   seed  = -1;
 
 
 
@@ -892,19 +892,21 @@ public:
         panel.Init   (&model, nullptr, &theme, nullptr, &text);
         panel.Layout (RECT { 0, 0, 1180, 700 }, scaler);
 
-        BlockNavigator  & nav = panel.GetNavigator();
+        const BlockContentsTree  & tree = panel.GetContents().GetTree();
 
-        for (row = 0; nav.GetRow (row) != nullptr && nav.GetRow (row)->cells[0] != L"SEED"; row++)
+        for (int item : tree.GetRows())
         {
+            seed = tree.GetItem (item).name == L"SEED" ? item : seed;
         }
 
-        Assert::IsTrue (nav.GetRow (row) != nullptr);
+        Assert::IsTrue (seed >= 0, L"the volume's file is a row");
 
         //  As a click on the row does.
-        nav.SelectForBlock (nav.GetRow (row)->first);
+        panel.GetSelector().SelectItem (seed);
 
-        Assert::AreEqual (nav.GetRow (row)->first, model.GetBlock());
-        Assert::IsTrue   (panel.GetHexView()->IsVisible() && nav.GetList().IsVisible());
+        Assert::AreEqual (tree.GetFirstBlock (seed), model.GetBlock());
+        Assert::AreEqual (seed, panel.GetSelector().GetCurrentItem());
+        Assert::IsTrue   (panel.GetHexView()->IsVisible() && panel.GetContents().GetList().IsVisible());
     }
 
 
@@ -924,19 +926,19 @@ public:
         panel.Init   (&model, nullptr, &theme, nullptr, &text);
         panel.Layout (RECT { 0, 0, 1180, 700 }, scaler);
 
-        //  As a click on the volume directory's row, then on its link to the
-        //  next directory block.
-        panel.GetNavigator().SelectForBlock (2);
+        //  As a click on the volume directory's block, then on its link to
+        //  the next directory block.
+        panel.GetSelector().SelectBlock (2);
         Assert::AreEqual ((uint32_t) 2, model.GetBlock());
 
-        panel.SelectBlock (3);
+        panel.GetSelector().SelectBlock (3);
         Assert::AreEqual ((uint32_t) 3, model.GetBlock());
-        Assert::IsTrue   (panel.GetNavigator().GetBrowser().CanGoBack());
+        Assert::IsTrue   (panel.GetSelector().CanGoBack());
 
-        panel.GoBack();
+        panel.GetSelector().GoBack();
         Assert::AreEqual ((uint32_t) 2, model.GetBlock(), L"Back draws block 2 again");
 
-        panel.GoForward();
+        panel.GetSelector().GoForward();
         Assert::AreEqual ((uint32_t) 3, model.GetBlock(), L"Forward draws block 3 again");
     }
 
@@ -959,7 +961,7 @@ public:
 
         //  Block 2 is the volume directory's key block, so its row, blocks 2
         //  to 5, is selected and highlighted.
-        panel.GoToBlock (2);
+        panel.GetSelector().GoToBlock (2);
         Assert::IsTrue (panel.GetMap().HasSeveralHighlighted());
         Assert::IsTrue (panel.GetMap().IsFlying(), L"the map flies to blocks 2 to 5");
 
@@ -993,7 +995,7 @@ public:
 
         panel.Init   (&model, nullptr, &theme, nullptr, &text);
         panel.Layout (RECT { 0, 0, 1180, 700 }, scaler);
-        panel.SelectBlock (2);
+        panel.GetSelector().SelectBlock (2);
         panel.Paint  (painter, text, theme);
 
         before         = panel.GetHexView()->GetBounds();
@@ -1042,7 +1044,7 @@ public:
 
         panel.Init   (&model, nullptr, &theme, nullptr, &text);
         panel.Layout (RECT { 0, 0, 1600, 700 }, scaler);
-        panel.SelectBlock (2);
+        panel.GetSelector().SelectBlock (2);
         panel.Paint  (painter, text, theme);
         panel.Paint  (painter, text, theme);
 
@@ -1144,12 +1146,14 @@ public:
             panel.OnMouse (ev);
         }
 
-        Assert::IsFalse (panel.GetNavigator().IsBlockPlace(), L"the list stays at its place");
-        Assert::IsTrue  (model.GetBlock() > 100, L"the block at the middle of the map is drawn below the list");
+        Assert::IsTrue (model.GetBlock() > 100, L"the block at the middle of the map is drawn");
+        Assert::IsTrue (panel.GetSelector().GetCurrentItem() >= 0, L"and the row it is part of is selected");
     }
 
 
-    TEST_METHOD (Panel_APressOutsideTheAddressBarEndsItsEdit)
+    //  DxuiPanel passes every press to every child, so the panel sends a
+    //  press to the control under it and to no other.
+    TEST_METHOD (Panel_APressReachesTheSearchBoxAndNotTheMap)
     {
         FakeDiskFileIo        io;
         BlockInspectorModel   model;
@@ -1158,7 +1162,9 @@ public:
         DxuiDpiScaler         scaler;
         MockDxuiTextRenderer  text;
         DxuiMouseEvent        ev;
-        RECT                  map    = {};
+        RECT                  search  = {};
+        IDxuiControl        * pressed = nullptr;
+        uint32_t              block   = 0;
 
 
 
@@ -1166,17 +1172,60 @@ public:
 
         panel.Init   (&model, nullptr, &theme, nullptr, &text);
         panel.Layout (RECT { 0, 0, 1180, 700 }, scaler);
+        panel.SetOnChildPressed ([&pressed] (IDxuiControl * child) { pressed = child; });
 
-        panel.GetNavigator().GetCrumbs().BeginEdit();
-        Assert::IsTrue (panel.GetNavigator().GetCrumbs().IsEditing());
-
-        map            = panel.GetMap().GetBounds();
+        block          = model.GetBlock();
+        search         = panel.GetContents().GetSearch().GetBounds();
         ev.kind        = DxuiMouseEventKind::Down;
         ev.button      = DxuiMouseButton::Left;
-        ev.positionDip = { (map.left + map.right) / 2, (map.top + map.bottom) / 2 };
+        ev.positionDip = { (search.left + search.right) / 2, (search.top + search.bottom) / 2 };
+        panel.OnMouse (ev);
+        ev.kind        = DxuiMouseEventKind::Up;
         panel.OnMouse (ev);
 
-        Assert::IsFalse (panel.GetNavigator().GetCrumbs().IsEditing(), L"a press on the map ends the edit");
+        Assert::IsTrue   (pressed == &panel.GetContents().GetSearch(), L"the search box has the keyboard");
+        Assert::AreEqual (block, model.GetBlock(), L"the press went to no other control");
+    }
+
+
+    TEST_METHOD (Panel_AClickOnAPathLinkSelectsItsRow)
+    {
+        FakeDiskFileIo        io;
+        BlockInspectorModel   model;
+        BlockInspectorPanel   panel;
+        DxuiDarkTheme         theme;
+        DxuiDpiScaler         scaler;
+        MockDxuiTextRenderer  text;
+        DxuiMouseEvent        ev;
+        RECT                  link   = {};
+        int                   item   = -1;
+        vector<int>           path;
+
+
+
+        OpenModel (io, model);
+
+        panel.Init   (&model, nullptr, &theme, nullptr, &text);
+        panel.Layout (RECT { 0, 0, 1180, 700 }, scaler);
+        panel.GetSelector().SelectBlock (2);
+
+        item = panel.GetSelector().GetCurrentItem();
+        path = panel.GetContents().GetTree().GetPath (item);
+
+        Assert::AreEqual ((size_t) 2, path.size(), L"the volume, then its directory");
+        Assert::AreEqual ((size_t) 2, panel.GetHeader().GetPath().size());
+        Assert::IsTrue   (panel.GetHeader().GetPathLink (0).IsVisible());
+
+        link           = panel.GetHeader().GetPathLink (0).GetBounds();
+        ev.button      = DxuiMouseButton::Left;
+        ev.positionDip = { (link.left + link.right) / 2, (link.top + link.bottom) / 2 };
+        ev.kind        = DxuiMouseEventKind::Down;
+        panel.OnMouse (ev);
+        ev.kind        = DxuiMouseEventKind::Up;
+        panel.OnMouse (ev);
+
+        Assert::AreEqual (path[0], panel.GetSelector().GetCurrentItem(), L"the volume's row is selected");
+        Assert::AreEqual (path[0], panel.GetContents().GetSelectedItem());
     }
 
 

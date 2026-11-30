@@ -91,7 +91,8 @@ void ProDosBlockLayout::MarkBlock (
     SectorRole        role,
     BlockStructure    structure,
     int               owner,
-    uint32_t          node)
+    uint32_t          node,
+    uint32_t          tree)
 {
     BlockMapEntry  * entry = nullptr;
 
@@ -109,6 +110,7 @@ void ProDosBlockLayout::MarkBlock (
         entry->role      = role;
         entry->structure = structure;
         entry->node      = node;
+        entry->tree      = tree;
     }
 
     if (owner >= 0 && std::find (entry->owners.begin(), entry->owners.end(), owner) == entry->owners.end())
@@ -360,12 +362,12 @@ void ProDosBlockLayout::WalkEntry (
         MarkBlock (walker, key, SectorRole::IndexBlock, BlockStructure::ProDosExtendedKey, file);
         ReadBlock (walker.image, key, bytes);
 
-        WalkFork (walker, file, bytes[0], GetWord (&bytes[1]));
-        WalkFork (walker, file, bytes[kResourceFork], GetWord (&bytes[kResourceFork + 1]));
+        WalkFork (walker, file, bytes[0], GetWord (&bytes[1]), BlockMapEntry::kDataFork);
+        WalkFork (walker, file, bytes[kResourceFork], GetWord (&bytes[kResourceFork + 1]), BlockMapEntry::kResourceFork);
         return;
     }
 
-    WalkFork (walker, file, storage, key);
+    WalkFork (walker, file, storage, key, BlockMapEntry::kDataFork);
 }
 
 
@@ -378,7 +380,7 @@ void ProDosBlockLayout::WalkEntry (
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ProDosBlockLayout::WalkFork (Walker & walker, int file, Byte storage, uint32_t key)
+void ProDosBlockLayout::WalkFork (Walker & walker, int file, Byte storage, uint32_t key, uint32_t fork)
 {
     uint32_t  node   = 0;
     Block     master = {};
@@ -394,15 +396,15 @@ void ProDosBlockLayout::WalkFork (Walker & walker, int file, Byte storage, uint3
 
     if (storage == kSeedling)
     {
-        MarkBlock (walker, key, SectorRole::FileData, BlockStructure::FileData, file, 0);
+        MarkBlock (walker, key, SectorRole::FileData, BlockStructure::FileData, file, 0, fork);
     }
     else if (storage == kSapling)
     {
-        WalkIndex (walker, file, key, node);
+        WalkIndex (walker, file, key, node, fork);
     }
     else if (storage == kTree)
     {
-        MarkBlock (walker, key, SectorRole::IndexBlock, BlockStructure::ProDosMasterIndex, file);
+        MarkBlock (walker, key, SectorRole::IndexBlock, BlockStructure::ProDosMasterIndex, file, 0, fork);
         ReadBlock (walker.image, key, master);
 
         for (i = 0; i < kPointers; i++)
@@ -412,7 +414,7 @@ void ProDosBlockLayout::WalkFork (Walker & walker, int file, Byte storage, uint3
 
             if (IsInside (walker.map, index))
             {
-                WalkIndex (walker, file, index, node);
+                WalkIndex (walker, file, index, node, fork);
             }
         }
     }
@@ -431,7 +433,7 @@ void ProDosBlockLayout::WalkFork (Walker & walker, int file, Byte storage, uint3
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ProDosBlockLayout::WalkIndex (Walker & walker, int file, uint32_t index, uint32_t & ioNode)
+void ProDosBlockLayout::WalkIndex (Walker & walker, int file, uint32_t index, uint32_t & ioNode, uint32_t fork)
 {
     Block     bytes = {};
     uint32_t  i     = 0;
@@ -439,7 +441,7 @@ void ProDosBlockLayout::WalkIndex (Walker & walker, int file, uint32_t index, ui
 
 
 
-    MarkBlock (walker, index, SectorRole::IndexBlock, BlockStructure::ProDosIndex, file);
+    MarkBlock (walker, index, SectorRole::IndexBlock, BlockStructure::ProDosIndex, file, 0, fork);
     ReadBlock (walker.image, index, bytes);
 
     for (i = 0; i < kPointers; i++)
@@ -448,7 +450,7 @@ void ProDosBlockLayout::WalkIndex (Walker & walker, int file, uint32_t index, ui
 
         if (IsInside (walker.map, data))
         {
-            MarkBlock (walker, data, SectorRole::FileData, BlockStructure::FileData, file, ioNode + i);
+            MarkBlock (walker, data, SectorRole::FileData, BlockStructure::FileData, file, ioNode + i, fork);
         }
     }
 

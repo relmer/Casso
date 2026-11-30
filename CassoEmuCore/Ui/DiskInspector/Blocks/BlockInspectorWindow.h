@@ -6,7 +6,6 @@
 #include "Seams/Win32Clipboard.h"
 #include "Seams/Win32DriveSpace.h"
 #include "Seams/Win32HostDialogs.h"
-#include "Seams/Win32ShellIcons.h"
 #include "Ui/DiskInspector/Blocks/BlockFileSession.h"
 #include "Ui/DiskInspector/Components/InspectorCommands.h"
 #include "Ui/DiskInspector/Components/InspectorMenuBar.h"
@@ -127,12 +126,10 @@ private:
     std::unique_ptr<BlockRepairController>  m_repair;
     std::unique_ptr<BlockInspectorTips>     m_tips;
     std::unique_ptr<BlockCommandSet>        m_commandSet;
-    Win32ShellIcons                         m_icons;
     const IDxuiTheme                      * m_theme         = nullptr;
     std::function<void ()>                  m_onClosed;
     std::function<void (const InspectorRawTransfer &)>  m_onTransferRaw;
     double                                  m_zoom          = 1.0;
     bool                                    m_isDirty       = true;
     bool                                    m_isClosed      = false;
-    bool                                    m_isDarkSurface = true;     // the surface the icons were last drawn for
 };

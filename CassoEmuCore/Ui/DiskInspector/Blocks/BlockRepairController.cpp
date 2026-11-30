@@ -9,7 +9,6 @@
 #include "Devices/Disk/Inspector/Repair/RepairCopy.h"
 #include "Seams/IDriveSpace.h"
 #include "Seams/IHostDialogs.h"
-#include "Ui/DiskInspector/Blocks/BlockNavigator.h"
 #include "Ui/DiskInspector/Blocks/BlockRepairController.h"
 #include "Ui/DiskInspector/Blocks/BlockRepairTarget.h"
 #include "Ui/DiskInspector/RepairDialog.h"
@@ -37,13 +36,13 @@ BlockRepairController::BlockRepairController (const Parts & parts) :
 //
 //  BlockRepairController::GetVolume
 //
-//  The volume of the current place, or the image's only volume.
+//  The volume of the current selection, or the image's only volume.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 int BlockRepairController::GetVolume() const
 {
-    int  volume = m_parts.navigation.GetNavigator().GetPlace().volume;
+    int  volume = m_parts.navigation.GetCurrentVolume();
 
 
 

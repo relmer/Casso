@@ -5,7 +5,6 @@
 #include "Ui/DiskInspector/Blocks/BlockCommandSet.h"
 #include "Ui/DiskInspector/Blocks/BlockGoToDialog.h"
 #include "Ui/DiskInspector/Blocks/BlockMapView.h"
-#include "Ui/DiskInspector/Blocks/BlockNavigator.h"
 
 
 
@@ -103,24 +102,24 @@ void BlockCommandSet::Build()
     c.overlays.back()->isChecked = [&display] () { return display.IsDiffsOn(); };
     c.overlays.back()->isEnabled = [&model] () { return model.IsOpen() && model.IsComparing(); };
 
-    for (const auto & [label, kind] : { std::pair<LPCWSTR, BlockPlace::Kind> (L"&Card",   BlockPlace::Kind::Card),
-                                        std::pair<LPCWSTR, BlockPlace::Kind> (L"&Volume", BlockPlace::Kind::Volume),
-                                        std::pair<LPCWSTR, BlockPlace::Kind> (L"&Block",  BlockPlace::Kind::Block) })
+    for (const auto & [label, level] : { std::pair<LPCWSTR, BlockLevel> (L"&Card",   BlockLevel::Card),
+                                         std::pair<LPCWSTR, BlockLevel> (L"&Volume", BlockLevel::Volume),
+                                         std::pair<LPCWSTR, BlockLevel> (L"&Block",  BlockLevel::Block) })
     {
-        c.views.push_back (make (label, L"", [this, kind] () { ShowLevel (kind); }));
+        c.views.push_back (make (label, L"", [&navigation, level] () { navigation.ShowLevel (level); }));
         c.views.back()->radio     = true;
-        c.views.back()->isChecked = [&navigation, kind] () { return navigation.GetNavigator().GetPlace().kind == kind; };
-        c.views.back()->isEnabled = [&model, &jobs, &navigation, kind] ()
+        c.views.back()->isChecked = [&navigation, level] () { return navigation.IsAtLevel (level); };
+        c.views.back()->isEnabled = [&model, &jobs, &navigation, level] ()
         {
-            return model.IsOpen() && !jobs.IsBusy() && (kind == BlockPlace::Kind::Card ? navigation.GetNavigator().GetBrowser().HasCard() : kind == BlockPlace::Kind::Block || model.GetVolumeCount() > 0);
+            return model.IsOpen() && !jobs.IsBusy() && (level == BlockLevel::Card ? navigation.HasCard() : level == BlockLevel::Block || model.GetVolumeCount() > 0);
         };
     }
 
     //  Go
     c.back                          = make (L"&Back", L"Alt+Left", [&navigation] () { navigation.GoBack(); });
-    c.back->isEnabled               = [&model, &jobs, &navigation] () { return model.IsOpen() && !jobs.IsBusy() && navigation.GetNavigator().GetBrowser().CanGoBack(); };
+    c.back->isEnabled               = [&model, &jobs, &navigation] () { return model.IsOpen() && !jobs.IsBusy() && navigation.CanGoBack(); };
     c.forward                       = make (L"&Forward", L"Alt+Right", [&navigation] () { navigation.GoForward(); });
-    c.forward->isEnabled            = [&model, &jobs, &navigation] () { return model.IsOpen() && !jobs.IsBusy() && navigation.GetNavigator().GetBrowser().CanGoForward(); };
+    c.forward->isEnabled            = [&model, &jobs, &navigation] () { return model.IsOpen() && !jobs.IsBusy() && navigation.CanGoForward(); };
     c.goTo                          = make (L"&Go to block...", L"Ctrl+G", [this] () { GoToBlock(); });
     c.goTo->isEnabled               = isOpen;
     c.goTo->shortLabel              = L"Go to";
@@ -342,35 +341,6 @@ bool BlockCommandSet::TryRunMouseButton (const DxuiMouseEvent & ev)
     (void) Run (ev.button == DxuiMouseButton::Back ? m_commands.back : m_commands.forward);
 
     return true;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BlockCommandSet::ShowLevel
-//
-//  The View menu's places: the card, the volume of the current place or
-//  block, and the current block.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void BlockCommandSet::ShowLevel (BlockPlace::Kind kind)
-{
-    BlockNavigator  & navigator = m_parts.navigation.GetNavigator();
-    int               volume    = navigator.GetPlace().volume >= 0 ? navigator.GetPlace().volume : std::max (0, m_parts.model.FindVolume (m_parts.model.GetBlock()));
-
-
-
-    if (kind == BlockPlace::Kind::Block)
-    {
-        m_parts.navigation.SelectBlock (m_parts.model.GetBlock());
-        return;
-    }
-
-    navigator.GoTo ({ kind, kind == BlockPlace::Kind::Card ? -1 : volume, -1 });
 }
 
 

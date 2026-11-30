@@ -62,12 +62,16 @@ enum class BlockStructure
 //  it is part of, and the files that use it, as indexes into BlockMap::files.
 //  For an HFS B-tree node, `tree` is the B-tree's file ID and `node` the
 //  node's number in it; for a file's data, `node` is the block's number in
-//  the file, from 0.
+//  the file, from 0, and for a file's data or index block, `tree` is
+//  nonzero in the file's resource fork.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 struct BlockMapEntry
 {
+    static constexpr uint32_t  kDataFork     = 0;
+    static constexpr uint32_t  kResourceFork = 1;
+
     SectorRole      role      = SectorRole::Free;
     BlockStructure  structure = BlockStructure::None;
     vector<int>     owners;

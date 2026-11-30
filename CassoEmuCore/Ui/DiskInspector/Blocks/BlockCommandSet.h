@@ -2,7 +2,6 @@
 
 #include "Pch.h"
 
-#include "Ui/DiskInspector/Blocks/BlockBrowser.h"
 #include "Ui/DiskInspector/Blocks/BlockInspectorInterfaces.h"
 #include "Ui/DiskInspector/Components/InspectorCommands.h"
 
@@ -55,7 +54,6 @@ private:
     static constexpr const wchar_t *  kpszGlyphUp   = L"\xE70E";
     static constexpr const wchar_t *  kpszGlyphDown = L"\xE70D";
 
-    void  ShowLevel           (BlockPlace::Kind kind);
     void  GoToBlock           ();
     void  StepDifference      (bool isForward);
     void  CancelOrStopEditing ();

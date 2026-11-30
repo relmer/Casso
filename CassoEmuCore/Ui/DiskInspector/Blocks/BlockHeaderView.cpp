@@ -16,8 +16,9 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void BlockHeaderView::Create (DxuiPanel & parent, StepFn step, ActionFn copy, ActionFn cancel)
+void BlockHeaderView::Create (DxuiPanel & parent, StepFn step, ActionFn copy, ActionFn cancel, IDxuiTextRenderer * text)
 {
+    m_text     = text;
     m_previous = parent.CreateChild<DxuiIconButton>();
     m_next     = parent.CreateChild<DxuiIconButton>();
     m_edit     = parent.CreateChild<DxuiButton> (L"Edit");
@@ -43,6 +44,43 @@ void BlockHeaderView::Create (DxuiPanel & parent, StepFn step, ActionFn copy, Ac
     m_undo->SetVisible     (false);
     m_useOther->SetVisible (false);
     m_cancel->SetVisible   (false);
+
+    for (size_t i = 0; i < kMaxPathLinks; i++)
+    {
+        m_links[i] = parent.CreateChild<DxuiButton>();
+        m_links[i]->SetVariant          (DxuiButton::Variant::Link);
+        m_links[i]->SetUnderlineOnHover (true);
+        m_links[i]->SetElide            (DxuiElide::Tail);
+        m_links[i]->SetVisible          (false);
+        m_links[i]->SetOnClick          ([this, i] ()
+        {
+            if (m_onPathLink && m_pathOffset + i < m_path.size())
+            {
+                m_onPathLink (m_pathOffset + i);
+            }
+        });
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockHeaderView::SetPath
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockHeaderView::SetPath (vector<std::wstring> path)
+{
+    m_path       = std::move (path);
+    m_pathOffset = m_path.size() > kMaxPathLinks ? m_path.size() - kMaxPathLinks : 0;
+
+    for (size_t i = 0; i < kMaxPathLinks; i++)
+    {
+        m_links[i]->SetLabel (m_pathOffset + i < m_path.size() ? m_path[m_pathOffset + i] : std::wstring());
+    }
 }
 
 
@@ -81,6 +119,7 @@ int BlockHeaderView::Layout (const RECT & column, int top, bool isLongJob, const
     m_titleRect = { column.left + 2 * row + pad, y, column.right - button - edit - 2 * pad, y + row };
     m_edit->Layout ({ column.right - button - pad - edit, y, column.right - button - pad, y + row }, scaler);
     m_copy->Layout ({ column.right - button, y, column.right, y + row }, scaler);
+    LayoutPath (y, row, scaler);
     y += row + pad;
 
     m_rowRect = { column.left, y, column.right, y + row };
@@ -104,6 +143,78 @@ int BlockHeaderView::Layout (const RECT & column, int top, bool isLongJob, const
     m_cancel->Layout ({ column.right - button, y, column.right, y + row }, scaler);
 
     return m_rowRect.bottom + pad;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockHeaderView::LayoutPath
+//
+//  The path's links after "Block 2", with " / " between them, and the
+//  capsules after the links. A link that doesn't fit before Edit is hidden,
+//  and so is every link after it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockHeaderView::LayoutPath (int top, int row, const DxuiDpiScaler & scaler)
+{
+    float    title  = scaler.ToPxf (kTitleDip);
+    float    font   = scaler.ToPxf (kLinkFontDip);
+    float    gap    = scaler.ToPxf (kPadDip);
+    float    x      = (float) m_titleRect.left;
+    float    w      = 0.0f;
+    float    h      = 0.0f;
+    float    sepW   = 0.0f;
+    bool     isRoom = m_text != nullptr;
+    size_t   at     = 0;
+    HRESULT  hr     = S_OK;
+
+
+
+    m_separators.clear();
+
+    if (m_text != nullptr)
+    {
+        hr = m_text->MeasureStringWeighted (m_title.c_str(), title, DxuiTheme::kBodyFace, DxuiFontWeight::SemiBold, w, h);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+
+        x += w + gap;
+
+        m_text->MeasureString (kpszSeparator, font, DxuiTheme::GetUiFace(), sepW, h);
+    }
+
+    for (size_t i = 0; i < kMaxPathLinks; i++)
+    {
+        at     = m_pathOffset + i;
+        isRoom = isRoom && at < m_path.size();
+
+        if (isRoom)
+        {
+            m_text->MeasureString (m_path[at].c_str(), font, DxuiTheme::GetUiFace(), w, h);
+            isRoom = x + (i > 0 ? sepW : 0.0f) + w + 1.0f <= (float) m_titleRect.right;
+        }
+
+        m_links[i]->SetVisible (isRoom);
+
+        if (!isRoom)
+        {
+            continue;
+        }
+
+        if (i > 0)
+        {
+            m_separators.push_back (x);
+            x += sepW;
+        }
+
+        m_links[i]->Layout ({ (int) x, top, (int) std::ceil (x + w + 1.0f), top + row }, scaler);
+        x += w + 1.0f;
+    }
+
+    m_capsuleLeft = x + gap;
 }
 
 
@@ -277,7 +388,14 @@ void BlockHeaderView::PaintTitle (IDxuiPainter & painter, IDxuiTextRenderer & te
                           DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::SemiBold, false);
     IGNORE_RETURN_VALUE (hr, S_OK);
 
-    x += w + gap;
+    for (float separator : m_separators)
+    {
+        hr = text.DrawString (kpszSeparator, separator, top, (float) m_titleRect.right - separator, height, theme.Foreground(), scaler.ToPxf (kLinkFontDip),
+                              DxuiTheme::GetUiFace(), DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
+
+    x = std::max (x + w + gap, m_capsuleLeft);
 
     for (const BlockCapsule & capsule : m_capsules)
     {

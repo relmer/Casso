@@ -9,7 +9,7 @@
 #include "Devices/Disk/Inspector/Blocks/BlockInspectorModel.h"
 #include "Devices/Disk/Inspector/Blocks/BlockMapBuilder.h"
 #include "Devices/Disk/Inspector/Blocks/BlockRepair.h"
-#include "Ui/DiskInspector/Blocks/BlockBrowser.h"
+#include "Ui/DiskInspector/Blocks/BlockContentsTree.h"
 #include "Machines/Apple2/Common/HfsVolume.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
 #include "Machines/Apple2/Common/ProDosVolume.h"
@@ -303,7 +303,7 @@ public:
                 const BlockMap     & map     = model.GetVolumeMap (volume);
                 FileSystemVerdict    verdict = BlockRepair::GetVerdict (map);
                 RepairPlan           plan    = model.PlanRepair (volume, {});
-                std::wstring         line    = std::format (L"{} volume {} ({}): verdict {}, plan: {}\n", name, volume, BlockBrowser::GetFileSystemName (map.fileSystem),
+                std::wstring         line    = std::format (L"{} volume {} ({}): verdict {}, plan: {}\n", name, volume, BlockContentsTree::GetFileSystemName (map.fileSystem),
                                                             (int) verdict, plan.canRepair ? std::to_wstring (plan.changes.size()) + L" changes" : plan.reason);
 
                 for (const BlockCount & count : map.counts)

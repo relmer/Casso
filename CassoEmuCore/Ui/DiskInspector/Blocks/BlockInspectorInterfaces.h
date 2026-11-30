@@ -7,7 +7,6 @@
 class BlockHeaderView;
 class BlockHexView;
 class BlockMapView;
-class BlockNavigator;
 class IDiskFileIo;
 class IHostDialogs;
 struct BlockEditState;
@@ -62,19 +61,34 @@ public:
 };
 
 
-//  The panel's places: the tree's levels, and steps between blocks.
+//  The View menu's levels: the card's row, the current volume's row, or the
+//  current block's row.
+enum class BlockLevel
+{
+    Card,
+    Volume,
+    Block,
+};
+
+
+//  The panel's selection: the current block and the Contents row it is
+//  part of, its history, and steps between blocks.
 class IBlockNavigation
 {
 public:
     virtual ~IBlockNavigation() = default;
 
-    virtual BlockNavigator        & GetNavigator ()       = 0;
-    virtual const BlockNavigator  & GetNavigator () const = 0;
-    virtual void                    SelectBlock  (uint32_t block) = 0;
-    virtual void                    GoToBlock    (uint32_t block) = 0;
-    virtual void                    Step         (int64_t delta) = 0;
-    virtual void                    GoBack       () = 0;
-    virtual void                    GoForward    () = 0;
+    virtual bool  CanGoBack        () const = 0;
+    virtual bool  CanGoForward     () const = 0;
+    virtual bool  HasCard          () const = 0;
+    virtual int   GetCurrentVolume () const = 0;
+    virtual bool  IsAtLevel        (BlockLevel level) const = 0;
+    virtual void  ShowLevel        (BlockLevel level) = 0;
+    virtual void  SelectBlock      (uint32_t block) = 0;
+    virtual void  GoToBlock        (uint32_t block) = 0;
+    virtual void  Step             (int64_t delta) = 0;
+    virtual void  GoBack           () = 0;
+    virtual void  GoForward        () = 0;
 };
 
 

@@ -16,12 +16,12 @@
 //
 //  BlockMapView
 //
-//  Block mode's map: the partitions as bands across the top, then a cell for
-//  each block or run of blocks, colored by its role. The current block is
-//  outlined, and the highlighted file's blocks are marked. While comparing,
-//  the blocks that match are dimmed and each run of touching blocks that
-//  differ is outlined. Pointing at a cell reports its blocks, role and
-//  files; a click on a cell or a band steps to its first block. Refresh
+//  Block mode's map of one volume, or of the whole image: a cell for each
+//  block or run of blocks, colored by its role. The current block is
+//  outlined, and the highlighted file's blocks are marked. While comparing
+//  with the Differences overlay on, a block that differs has the difference
+//  color and every other block in use is gray. Pointing at a cell reports
+//  its blocks, role and files; a click on a cell steps to its first block. Refresh
 //  copies what is drawn from the model, so Paint doesn't read the model
 //  while a worker's thread uses it.
 //
@@ -53,8 +53,14 @@ public:
     //  they do the platter. A map that doesn't zoom selects on a press.
     void  SetZoomable (bool isZoomable) { m_isZoomable = isZoomable; }
 
-    //  Whether a block that differs from the other image has its mark.
+    //  Whether the map has the difference coloring while comparing.
     void  SetDiffsShown (bool isShown) { m_isDiffsShown = isShown; }
+
+    //  The image's blocks the map draws, count from irst; a count of 0
+    //  draws every block from irst.
+    void      SetRange      (uint32_t first, uint32_t count);
+    uint32_t  GetRangeFirst () const { return m_rangeFirst; }
+    uint32_t  GetRangeCount () const;
 
     //  Whether each file's blocks have a different color, in place of the
     //  one color for all files' data.
@@ -130,7 +136,9 @@ private:
     bool             IsDiffersShown    (int64_t cell) const;
     void             PaintCells        (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, const RECT & grid) const;
     void             PaintLabelGaps    (IDxuiPainter & painter, const DiskInspectorPalette & palette, float left, float top, int c0, int c1, int r0, int r1) const;
-    void             PaintDiffOutlines (IDxuiPainter & painter, const DiskInspectorPalette & palette, float left, float top, int c0, int c1, int r0, int r1) const;
+    void             PaintDiffMarks    (IDxuiPainter & painter, float left, float top, int c0, int c1, int r0, int r1) const;
+    bool             IsCompareColored  () const;
+    int64_t          FindMarkedCellAt  (int xPx, int yPx) const;
     bool             IsSameLabel       (uint32_t a, uint32_t b) const;
     void             PaintMarquee      (IDxuiPainter & painter, const DiskInspectorPalette & palette, const RECT & grid) const;
     uint32_t         GetCellColor      (const DiskInspectorPalette & palette, uint32_t cell) const;
@@ -164,6 +172,10 @@ private:
     vector<SectorRole>          m_blockRoles;   // each block's role and file, read once for the map's generation
     vector<int64_t>             m_blockOwners;
     uint32_t                    m_blocksGeneration = 0;
+    uint32_t                    m_blocksFirst      = 0;   // the range's first block the roles were read for
+    uint32_t                    m_rangeFirst       = 0;
+    uint32_t                    m_rangeCount       = 0;
+    uint32_t                    m_labelsFirst      = 0;
     bool                        m_isFilesColored   = false;
     vector<bool>                m_highlighted;
     vector<std::wstring>        m_labels;   // each cell in view's file or structure, where the cells are labeled

@@ -64,12 +64,26 @@ public:
     static constexpr float  kUndoDip   = 150.0f;
     static constexpr float  kUseDip    = 220.0f;
 
+    static constexpr size_t  kMaxPathLinks = 8;
+    static constexpr float   kLinkFontDip  = 13.0f;     // a link button's label
+
     using StepFn   = std::function<void (int64_t delta)>;
     using ActionFn = std::function<void ()>;
+    using LinkFn   = std::function<void (size_t index)>;
 
     //  The controls created on `parent`. Previous and Next call `step`, Copy
-    //  block calls `copy`, and Cancel calls `cancel`.
-    void  Create (DxuiPanel & parent, StepFn step, ActionFn copy, ActionFn cancel);
+    //  block calls `copy`, and Cancel calls `cancel`. `text` measures the
+    //  path's links; with none, the links are hidden.
+    void  Create (DxuiPanel & parent, StepFn step, ActionFn copy, ActionFn cancel, IDxuiTextRenderer * text = nullptr);
+
+    //  The path of what the block is part of, from the top, after the
+    //  block's number. Each part is a link that calls the link function
+    //  with its index. Of a long path, the last kMaxPathLinks parts are links.
+    void  SetPath       (vector<std::wstring> path);
+    void  SetOnPathLink (LinkFn fn) { m_onPathLink = std::move (fn); }
+
+    const vector<std::wstring> &  GetPath     () const { return m_path; }
+    DxuiButton                 &  GetPathLink (size_t index) const { return *m_links[index]; }
 
     //  Edit or Done, Undo block changes, and Use B's bytes.
     void  SetOnEdit     (ActionFn fn) { m_onEdit     = std::move (fn); }
@@ -80,6 +94,9 @@ public:
     //  the second row during a long job. Returns the y under the header,
     //  which is the same whatever the edit controls are.
     int  Layout (const RECT & column, int top, bool isLongJob, const DxuiDpiScaler & scaler);
+
+    //  The height Layout takes: the two rows, each with the gap under it.
+    static int  GetHeightPx (const DxuiDpiScaler & scaler) { return 2 * (scaler.ToPx ((int) kRowDip) + scaler.ToPx ((int) kPadDip)); }
 
     //  The block's number and capsules, the field line, and whether there is
     //  a block before and after it.
@@ -107,6 +124,7 @@ public:
     void  Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, const DxuiDpiScaler & scaler, const BlockJobQueue & jobs, bool isOpen) const;
 
 private:
+    void  LayoutPath    (int top, int row, const DxuiDpiScaler & scaler);
     void  PaintTitle    (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, const DxuiDpiScaler & scaler) const;
     void  PaintInfo     (IDxuiTextRenderer & text, const IDxuiTheme & theme, const DxuiDpiScaler & scaler) const;
     void  PaintProgress (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, const DxuiDpiScaler & scaler, const BlockJobQueue & jobs) const;
@@ -114,6 +132,15 @@ private:
     static constexpr const wchar_t *  s_kpszFont       = L"Segoe UI";
     static constexpr const wchar_t *  s_kpszGlyphPrev  = L"\xE76B";
     static constexpr const wchar_t *  s_kpszGlyphNext  = L"\xE76C";
+    static constexpr const wchar_t *  kpszSeparator  = L" / ";
+
+    IDxuiTextRenderer                         * m_text        = nullptr;
+    std::array<DxuiButton *, kMaxPathLinks>     m_links       = {};
+    vector<std::wstring>                        m_path;
+    size_t                                      m_pathOffset  = 0;      // the path's index of the first link on screen
+    LinkFn                                      m_onPathLink;
+    vector<float>                               m_separators;           // where each " / " between the links is drawn
+    float                                       m_capsuleLeft = 0.0f;
 
     DxuiIconButton        * m_previous   = nullptr;
     DxuiIconButton        * m_next       = nullptr;

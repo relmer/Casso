@@ -57,7 +57,7 @@ public:
         InspectorCommands      commands;
         BlockFileSession       session  { model, dialogs, frame };
         BlockEditController    edits    { { model, jobs, view, dialogs, frame, session, session, clipboard } };
-        BlockCommandSet        set      { { model, jobs, view, panel, panel, dialogs, frame, session, session, edits, repair }, commands };
+        BlockCommandSet        set      { { model, jobs, view, panel.GetSelector(), panel, dialogs, frame, session, session, edits, repair }, commands };
 
         Rig()
         {
