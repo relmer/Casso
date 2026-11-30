@@ -344,7 +344,6 @@ std::wstring PrintingPage::GetBannerText (const PrinterConnection & connection, 
 
 void PrintingPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
 {
-    UINT dpi         = scaler.GetDpi();
     int  pad         = scaler.ToPx (s_kPagePadDp);
     int  rowHeight   = scaler.ToPx (s_kRowHeightDp);
     int  labelWidth  = scaler.ToPx (s_kLabelWidthDp);
@@ -366,7 +365,7 @@ void PrintingPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
     int    bannerHeight = (int) std::ceil (m_printerBanner.GetPreferredHeightPx ((float) bannerWidth, scaler));
 
     m_printerBanner.SetRect (MakeRect (x, y, bannerWidth, bannerHeight));
-    m_printerBanner.SetDpi  (dpi);
+    m_printerBanner.Layout (m_printerBanner.GetBounds(), scaler);
     y += bannerHeight + sectionGap;
 
     // Its items follow the staged machine, so SyncConnection sets them.
@@ -413,20 +412,20 @@ void PrintingPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
     m_reset.Layout   (MakeRect (controlsX, y, resetWidth, rowHeight));
     y += rowHeight + sectionGap;
 
-    m_connectionLabel.SetDpi (dpi);
-    m_connection.SetDpi    (dpi);
-    m_dpiLabel.SetDpi      (dpi);
-    m_dpi.SetDpi           (dpi);
-    m_styleLabel.SetDpi    (dpi);
-    m_dotStyle.SetDpi      (dpi);
-    m_audioLabel.SetDpi    (dpi);
-    m_soundsToggle.SetDpi  (dpi);
-    m_volumeLabel.SetDpi   (dpi);
-    m_volume.SetDpi        (dpi);
-    m_panOverride.SetDpi   (dpi);
-    m_panLabel.SetDpi      (dpi);
-    m_pan.SetDpi           (dpi);
-    m_reset.SetDpi         (dpi);
+    m_connectionLabel.Layout (m_connectionLabel.GetBounds(), scaler);
+    m_connection.Layout (m_connection.GetBounds(), scaler);
+    m_dpiLabel.Layout (m_dpiLabel.GetBounds(), scaler);
+    m_dpi.Layout (m_dpi.GetBounds(), scaler);
+    m_styleLabel.Layout (m_styleLabel.GetBounds(), scaler);
+    m_dotStyle.Layout (m_dotStyle.GetBounds(), scaler);
+    m_audioLabel.Layout (m_audioLabel.GetBounds(), scaler);
+    m_soundsToggle.Layout (m_soundsToggle.GetBounds(), scaler);
+    m_volumeLabel.Layout (m_volumeLabel.GetBounds(), scaler);
+    m_volume.Layout (m_volume.GetBounds(), scaler);
+    m_panOverride.Layout (m_panOverride.GetBounds(), scaler);
+    m_panLabel.Layout (m_panLabel.GetBounds(), scaler);
+    m_pan.Layout (m_pan.GetBounds(), scaler);
+    m_reset.Layout (m_reset.GetBounds(), scaler);
 
     DxuiPanel::SetBounds (rect);
 

@@ -24,6 +24,9 @@
 #include "Devices/Disk/Partitions/PhysicalCards.h"
 #include "CassoExplorerBrowserTestHost.h"
 
+// The browser test host is large on the stack. Suppress C6262 for this file only.
+#pragma warning (disable: 6262)
+
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 using namespace CassoExplorerBrowserTestHost;
 

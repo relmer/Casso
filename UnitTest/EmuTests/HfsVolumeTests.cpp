@@ -152,6 +152,77 @@ public:
     }
 
 
+    //  The smallest whole number of sectors for which a volume has 65,535
+    //  allocation blocks or fewer, on each side of 32 MB, 64 MB, 1 GB and 4 GB.
+    //  1500 MB takes 47, which is not a power of two.
+    TEST_METHOD (GetAllocationSectors_IsTheSmallestThatFits)
+    {
+        static constexpr struct { size_t sectors; uint32_t perBlock; }  kCases[] =
+        {
+            { 65536,   1   },     // 32 MB
+            { 65540,   1   },
+            { 65541,   2   },
+            { 131072,  2   },     // 64 MB
+            { 131076,  2   },
+            { 131077,  3   },
+            { 2097152, 32  },     // 1 GB
+            { 2097158, 33  },
+            { 3072000, 47  },     // 1500 MB
+            { 8388608, 128 },     // 4 GB
+        };
+
+
+
+        for (const auto & c : kCases)
+        {
+            uint32_t  perBlock = HfsWriter::GetAllocationSectors (c.sectors);
+
+            Assert::AreEqual (c.perBlock, perBlock);
+            Assert::IsTrue ((c.sectors - 5) / perBlock <= 65535);
+            Assert::IsTrue (perBlock == 1 || (c.sectors - 5) / (perBlock - 1) > 65535);
+        }
+    }
+
+
+    //  96 MB takes three sectors to an allocation block, a size that is not a
+    //  power of two. The header reads back with it, and a file several
+    //  allocation blocks long reads back whole.
+    TEST_METHOD (Format_LargeVolumeReadsBackItsHeaderAndAFile)
+    {
+        constexpr size_t  k96MBSectors = 196608;
+        constexpr size_t  kFileBytes   = 1000000;
+
+        vector<Byte>   image   = MakeVolume (k96MBSectors);
+        Word           count   = (Word) ((image[1024 + 18] << 8) | image[1024 + 19]);
+        uint32_t       size    = ((uint32_t) image[1024 + 20] << 24) | ((uint32_t) image[1024 + 21] << 16) | ((uint32_t) image[1024 + 22] << 8) | image[1024 + 23];
+        FilePayload    payload = MakePayload (kFileBytes);
+        FilePayload    read;
+        VolumeListing  listing;
+
+
+
+        for (size_t i = 0; i < payload.bytes.size(); i++)
+        {
+            payload.bytes[i] = (Byte) (i * 7);
+        }
+
+        Assert::AreEqual ((uint32_t) 1536, size);
+        Assert::IsTrue (count > 65500);
+        Assert::IsTrue (std::equal (image.begin() + 1024, image.begin() + 1536, image.end() - 1024));
+
+        image = Apply (image, [&] (HfsVolume & volume, vector<Byte> & out) { return volume.Write (FilePath::Parse ("Big"), payload, out); });
+
+        HfsVolume  after (image);
+
+        AssertSucceeded (after.Read (FilePath::Parse ("Big"), read));
+        Assert::IsTrue (read.bytes == payload.bytes);
+
+        listing = List (image);
+        Assert::AreEqual (std::string ("Untitled"), listing.volumeName);
+        Assert::AreEqual ((uint32_t) (count * 3), listing.totalUnits);
+    }
+
+
     TEST_METHOD (Format_RejectsAnInvalidName)
     {
         vector<Byte>  image;

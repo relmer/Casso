@@ -1496,6 +1496,44 @@ This capture was made before part turns were counted, so it is the "before"
 number only. T1461 stays open: in a capture made with the current program,
 far fewer tracks must take the second batch, about 2 by the replay.
 
+## Choosing the machine an image opens in (T1531 to T1536, 2026-11-28)
+
+Debug x64 build from this branch, launched with `--title`.
+
+- `--prompt-for-machine` with an 800K ProDOS image opened the picker. The ][ row has the
+  reason it can't boot the image, the ][+ and //c rows have "doesn't have a
+  3.5-inch drive", and the //e, //e Enhanced and //c Plus rows have no
+  warning. The last selected machine, the //e Enhanced, was selected.
+- Selecting the ][+ changed the checkbox to "Use a temporary copy of your
+  Apple ][+ with a 3.5-inch drive and controller in slot 7 and a language
+  card added" and disabled Open. Checking it enabled Open. Open booted
+  "Apple ][ plus (temporary)".
+- `--open` with a 5.25-inch disk booted the saved //e Enhanced, without
+  "(temporary)" in the title.
+- `--open --machine Apple2c` with the 800K image opened the picker with the
+  //c selected and the checkbox "Use a temporary copy of your Apple //c with
+  a 3.5-inch drive on the disk port added".
+- Casso Explorer's Casso submenu for a disk image lists "Open in Casso (Apple
+  //e Enhanced)" and "Open in Casso...", and no Open on submenu.
+- Found and fixed on screen: the warnings were laid out in the radio
+  buttons' description area and were hard to read, and an early layout
+  pass measured them at zero width, which asserted.
+
+The owner checked File Explorer on 2026-11-29, with this build registered
+from Casso Explorer's Options and Casso Explorer started outside Claude Code:
+
+- Turning the Options checkbox on and off adds and removes the verbs in File
+  Explorer at once, without restarting it.
+- "Open in Casso..." is under Show more options and opens the picker.
+- Double-clicking an image the saved machine takes boots it, and
+  double-clicking one it can't take opens the picker with that machine
+  selected.
+- The picker's checks and Casso Explorer's two Casso submenu items pass.
+
+The owner approved the picker's title, heading and buttons, and the help
+lines once `--choose` was renamed `--prompt-for-machine`. Not checked: the
+package's context menu.
+
 ## Raw capture with a stored turn on the owner's //c (T1458, T1462, T1449, T1461, 2026-11-28)
 
 Karateka side A, the copy written as arcs on drive 1, captured on drive 2

@@ -441,7 +441,7 @@ void DialogBodyContent::Layout (const RECT & boundsPx, const DxuiDpiScaler & sca
 
 
     SetBounds (boundsPx);
-    m_scaler.SetDpi (scaler.GetDpi());
+    m_scaler = scaler;
 
     m_scaler      = scaler;
     m_iconRectPx  = {};

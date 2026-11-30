@@ -1708,8 +1708,8 @@ public:
         static constexpr int  kContainerDsk = 1;
         static constexpr int  kContainerPo  = 2;
         static constexpr int  kContainerHdv = 5;
-        static constexpr int  kSize800K     = 1;
-        static constexpr int  kSize32M      = 5;
+        static constexpr int  kSize800K     = CassoExplorerNewDiskChoices::kSize800K;
+        static constexpr int  kSize32M      = CassoExplorerNewDiskChoices::kSize32M;
 
         using Choices = CassoExplorerNewDiskChoices;
 
@@ -1730,6 +1730,46 @@ public:
         Assert::IsFalse (Choices::ValidateVolume (Choices::kFormatHfs, L"A:B").empty());
         Assert::IsFalse (Choices::ValidateVolume (Choices::kFormatHfs, std::wstring (28, L'x')).empty());
         Assert::AreEqual ((size_t) 27, Choices::GetVolumeMaxLength (Choices::kFormatHfs));
+    }
+
+
+    //  Past 32 MB only HFS fits, in a .hdv or a .2mg under 4 GB, and a typed
+    //  size goes to the request as typed.
+    TEST_METHOD (NewDiskChoices_HfsTakesLargeAndCustomSizes)
+    {
+        static constexpr int  kContainerPo   = 2;
+        static constexpr int  kContainerHdv  = 5;
+        static constexpr int  kContainer2mg  = 6;
+        static constexpr int  kContainerDc42 = 7;
+        static constexpr int  kSize1G        = CassoExplorerNewDiskChoices::kSize1G;
+
+        using Choices = CassoExplorerNewDiskChoices;
+
+        DiskOperations::NewDiskRequest  request = Choices::MakeRequest (Choices::kFormatHfs, kContainerHdv, L"", false, Choices::kSizeCustom, L"1500M");
+
+
+
+        Assert::AreEqual (std::string ("1500M"), request.sizeName);
+
+        Assert::IsTrue  (Choices::ValidateSize (Choices::kFormatHfs,    kContainerHdv, kSize1G).empty());
+        Assert::IsTrue  (Choices::ValidateSize (Choices::kFormatHfs,    kContainer2mg, kSize1G).empty());
+        Assert::IsFalse (Choices::ValidateSize (Choices::kFormatHfs,    kContainerPo,  kSize1G).empty());
+        Assert::IsFalse (Choices::ValidateSize (Choices::kFormatProDos, kContainerHdv, kSize1G).empty());
+
+        Assert::IsTrue  (Choices::ValidateSize (Choices::kFormatHfs,    kContainerHdv, Choices::kSizeCustom, L"1500M").empty());
+        Assert::IsTrue  (Choices::ValidateSize (Choices::kFormatHfs,    kContainerHdv, Choices::kSizeCustom, L"4G").empty());
+        Assert::IsFalse (Choices::ValidateSize (Choices::kFormatHfs,    kContainer2mg, Choices::kSizeCustom, L"4G").empty());
+        Assert::IsFalse (Choices::ValidateSize (Choices::kFormatHfs,    kContainerHdv, Choices::kSizeCustom, L"5G").empty());
+        Assert::IsFalse (Choices::ValidateSize (Choices::kFormatHfs,    kContainerHdv, Choices::kSizeCustom, L"1.5G").empty());
+        Assert::IsFalse (Choices::ValidateSize (Choices::kFormatHfs,    kContainerHdv, Choices::kSizeCustom, L"").empty());
+        Assert::IsFalse (Choices::ValidateSize (Choices::kFormatProDos, kContainerPo,  Choices::kSizeCustom, L"10M").empty());
+
+        Assert::IsTrue  (Choices::ValidateSize (Choices::kFormatHfs,    kContainerDc42, Choices::kSize400K).empty());
+        Assert::IsTrue  (Choices::ValidateSize (Choices::kFormatProDos, kContainerDc42, Choices::kSize1440K).empty());
+        Assert::IsTrue  (Choices::ValidateSize (Choices::kFormatProDos, kContainerDc42, Choices::kSize720K).empty());
+        Assert::IsFalse (Choices::ValidateSize (Choices::kFormatProDos, kContainerDc42, Choices::kSize5M).empty());
+        Assert::IsTrue  (Choices::ValidateSize (Choices::kFormatHfs,    kContainerPo,   Choices::kSizeCustom, L"400K").empty());
+        Assert::IsFalse (Choices::ValidateSize (Choices::kFormatHfs,    kContainerPo,   Choices::kSizeCustom, L"399K").empty());
     }
 
 

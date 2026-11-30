@@ -869,6 +869,14 @@ void PreviewDecoder::RenderCatalog (const VolumeListing & listing, VolumeKind ki
         outContent.heading = TextEncoding::NarrowToWide (VolumeImage::GetSystemName (kind)) + L" disk";
     }
 
+    //  The volume name of a catalog in columns goes above the columns. A DOS
+    //  3.3 or ProDOS listing has it in its text.
+    if (outContent.lines.empty() && !listing.volumeName.empty())
+    {
+        outContent.details.emplace_back (L"Volume:", TextEncoding::NarrowToWide (listing.volumeName));
+        outContent.detailsAbove = true;
+    }
+
     outContent.warning = CatalogModel::DescribeDamage (listing);
 }
 

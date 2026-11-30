@@ -5,6 +5,7 @@
 #include "Config/StockMachineList.h"
 
 struct MachineConfig;
+class JsonValue;
 
 
 
@@ -36,4 +37,16 @@ public:
                                                          const std::vector<fs::path>  & romSearchPaths,
                                                          MachineConfig                & outConfig,
                                                          std::string                  & outError);
+
+    //  The machine's configuration with the user's saved changes to it, read
+    //  from `configPath` unless a newer build wrote it. `outDefaultJson` is
+    //  the configuration without the changes.
+    static HRESULT                        LoadSavedConfig (HINSTANCE                      hInstance,
+                                                           const std::wstring           & machineName,
+                                                           const fs::path               & configPath,
+                                                           const std::wstring           & assetBaseDir,
+                                                           const std::vector<fs::path>  & romSearchPaths,
+                                                           MachineConfig                & outConfig,
+                                                           JsonValue                    & outDefaultJson,
+                                                           std::string                  & outError);
 };

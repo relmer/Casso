@@ -1041,7 +1041,6 @@ void BlockInspectorPanel::Layout (const RECT & boundsPx, const DxuiDpiScaler & s
     }
 
     m_nav.GetCrumbs().Layout ({ boundsPx.left + pad, barTop, boundsPx.right - 2 * pad - tools - search - pad, barTop + row }, scaler);
-    m_nav.GetSearch().SetDpi (scaler.GetDpi());
     m_nav.GetSearch().Layout ({ boundsPx.right - 2 * pad - tools - search, barTop, boundsPx.right - 2 * pad - tools, barTop + row }, scaler);
 
     treeX = m_splitters.PlaceColumns (boundsPx, mapX);
@@ -1049,9 +1048,8 @@ void BlockInspectorPanel::Layout (const RECT & boundsPx, const DxuiDpiScaler & s
     m_splitters.SetBarRect (BlockPanelSplitters::Bar::Tree, { treeX, top, treeX + splitter, boundsPx.bottom });
     m_splitters.SetBarRect (BlockPanelSplitters::Bar::Map,  { mapX, top, mapX + splitter, boundsPx.bottom });
 
-    m_nav.GetTree().SetDpi (scaler.GetDpi());
     m_nav.GetTree().Layout ({ boundsPx.left + pad, top + pad, treeX, boundsPx.bottom - pad }, scaler);
-    m_nav.GetList().SetDpi (scaler.GetDpi());
+    m_nav.GetList().Layout (m_nav.GetList().GetBounds(), scaler);
 
     LayoutMiddle ({ treeX + splitter + pad, top + pad, mapX - pad, boundsPx.bottom - pad }, scaler);
     LayoutGrid   ({ mapX + splitter + pad, top + pad, boundsPx.right - pad, boundsPx.bottom - pad }, scaler);
@@ -1222,6 +1220,7 @@ bool BlockInspectorPanel::GetHexTooltip (POINT pointPx, std::wstring & outText, 
 
 void BlockInspectorPanel::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
 {
+    m_hexPane.SetTheme (theme);
     m_splitters.Paint (painter, theme);
 
     DxuiPanel::Paint (painter, text, theme);

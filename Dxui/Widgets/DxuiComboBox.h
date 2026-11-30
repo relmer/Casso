@@ -102,7 +102,6 @@ public:
     void  Paint         (IDxuiPainter & painter, IDxuiTextRenderer & text) const;
     void  PaintBase     (IDxuiPainter & painter, IDxuiTextRenderer & text) const;
     void  PaintMenu     (IDxuiPainter & painter, IDxuiTextRenderer & text) const;
-    void  SetDpi        (UINT dpi) { m_scaler.SetDpi (dpi); }
 
     //
     //  IDxuiControl overrides — additive shims for DxuiPanel trees.

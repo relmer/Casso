@@ -411,11 +411,10 @@ void DxuiPopupMenu::ShowCore (
     m_anchor           = anchor;
     m_popupPointerSeen = false;
 
-    // Popup DPI follows its host window, folding what used to be an
-    // explicit SetDpi push from the consumer into the show path.
+    // Popup DPI follows its host window.
     if (m_popupHost != nullptr)
     {
-        m_scaler.SetDpi (m_popupHost->GetScaler().GetDpi());
+        m_scaler = m_popupHost->GetScaler();
         RefreshMetrics();
     }
 
@@ -1388,7 +1387,7 @@ void DxuiPopupMenu::OpenChild (int index, bool highlightFirst)
     m_child->m_colorsSet    = m_colorsSet;
     m_child->m_colors       = m_colors;
     m_child->m_clock        = m_clock;
-    m_child->m_scaler.SetDpi (m_scaler.GetDpi());
+    m_child->m_scaler = m_scaler;
 
     if (m_activePopup != nullptr && m_popupHost != nullptr)
     {
@@ -2068,7 +2067,12 @@ void DxuiPopupMenu::OnPopupClick (POINT localPx)
 void DxuiPopupMenu::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
 {
     SetBounds (boundsDip);
-    m_scaler.SetDpi (scaler.GetDpi());
+
+    if (!(m_scaler == scaler))
+    {
+        m_scaler = scaler;
+        RefreshMetrics();
+    }
 }
 
 

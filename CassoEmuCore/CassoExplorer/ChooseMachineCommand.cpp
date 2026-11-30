@@ -1,16 +1,15 @@
 #include "Pch.h"
 
-#include "CassoExplorer/OpenOnCommand.h"
+#include "CassoExplorer/ChooseMachineCommand.h"
 #include "CassoExplorer/Model/LaunchCommand.h"
 #include "Config/FileAssociations.h"
-#include "Config/StockMachineList.h"
 #include "Seams/Win32ProcessLauncher.h"
 
 
 
 
 
-std::atomic<LONG>  OpenOnCommand::s_objects = 0;
+std::atomic<LONG>  ChooseMachineCommand::s_objects = 0;
 
 
 
@@ -18,13 +17,13 @@ std::atomic<LONG>  OpenOnCommand::s_objects = 0;
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  OpenOnCommand::ClassFactory
+//  ChooseMachineCommand::ClassFactory
 //
 //  The top command starts the Casso.exe in the DLL's folder.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class OpenOnCommand::ClassFactory : public IClassFactory
+class ChooseMachineCommand::ClassFactory : public IClassFactory
 {
 public:
     ClassFactory()          { s_objects++; }
@@ -80,13 +79,13 @@ public:
         CBREx (outer == nullptr, CLASS_E_NOAGGREGATION);
 
         found = GetModuleHandleExW (GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                                    reinterpret_cast<LPCWSTR> (&OpenOnCommand::s_objects), &module);
+                                    reinterpret_cast<LPCWSTR> (&ChooseMachineCommand::s_objects), &module);
         CWR (found);
 
         length = GetModuleFileNameW (module, path, ARRAYSIZE (path));
         CBREx (length > 0 && length < MAX_PATH, HRESULT_FROM_WIN32 (ERROR_INSUFFICIENT_BUFFER));
 
-        hr = OpenOnCommand::Create (std::make_shared<Win32ProcessLauncher>(),
+        hr = ChooseMachineCommand::Create (std::make_shared<Win32ProcessLauncher>(),
                                     LaunchCommand::GetSiblingPath (std::filesystem::path (path).parent_path().wstring(), LaunchCommand::kCassoExe),
                                     riid, ppv);
         CHR (hr);
@@ -119,135 +118,13 @@ private:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  OpenOnCommand::Enumerator
-//
-//  The subcommands, in model order.
+//  ChooseMachineCommand::ChooseMachineCommand
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class OpenOnCommand::Enumerator : public IEnumExplorerCommand
-{
-public:
-    explicit Enumerator (std::vector<Microsoft::WRL::ComPtr<IExplorerCommand>> commands) : m_commands (std::move (commands)) { s_objects++; }
-    virtual ~Enumerator() { s_objects--; }
-
-    STDMETHODIMP QueryInterface (REFIID riid, void ** ppv) override
-    {
-        HRESULT  hr = S_OK;
-
-
-
-        CBREx (ppv != nullptr, E_POINTER);
-
-        *ppv = nullptr;
-        CBREx (riid == IID_IUnknown || riid == IID_IEnumExplorerCommand, E_NOINTERFACE);
-
-        *ppv = static_cast<IEnumExplorerCommand *> (this);
-        AddRef();
-
-    Error:
-        return hr;
-    }
-
-    STDMETHODIMP_(ULONG) AddRef() override
-    {
-        return ++m_refCount;
-    }
-
-    STDMETHODIMP_(ULONG) Release() override
-    {
-        ULONG  count = --m_refCount;
-
-
-
-        if (count == 0)
-        {
-            delete this;
-        }
-
-        return count;
-    }
-
-    STDMETHODIMP Next (ULONG count, IExplorerCommand ** commands, ULONG * fetched) override
-    {
-        ULONG  taken = 0;
-
-
-
-        if (commands == nullptr)
-        {
-            return E_POINTER;
-        }
-
-        while (taken < count && m_next < m_commands.size())
-        {
-            commands[taken] = m_commands[m_next].Get();
-            commands[taken]->AddRef();
-
-            taken++;
-            m_next++;
-        }
-
-        if (fetched != nullptr)
-        {
-            *fetched = taken;
-        }
-
-        return taken == count ? S_OK : S_FALSE;
-    }
-
-    STDMETHODIMP Skip (ULONG count) override
-    {
-        m_next = std::min (m_next + count, m_commands.size());
-        return m_next < m_commands.size() ? S_OK : S_FALSE;
-    }
-
-    STDMETHODIMP Reset() override
-    {
-        m_next = 0;
-        return S_OK;
-    }
-
-    STDMETHODIMP Clone (IEnumExplorerCommand ** copy) override
-    {
-        HRESULT       hr    = S_OK;
-        Enumerator  * clone = nullptr;
-
-
-
-        CBREx (copy != nullptr, E_POINTER);
-
-        *copy = nullptr;
-        clone = new (std::nothrow) Enumerator (m_commands);
-        CBREx (clone != nullptr, E_OUTOFMEMORY);
-
-        clone->m_next = m_next;
-        *copy         = clone;
-
-    Error:
-        return hr;
-    }
-
-private:
-    std::atomic<ULONG>                                     m_refCount = 1;
-    std::vector<Microsoft::WRL::ComPtr<IExplorerCommand>>  m_commands;
-    size_t                                                 m_next     = 0;
-};
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  OpenOnCommand::OpenOnCommand
-//
-////////////////////////////////////////////////////////////////////////////////
-
-OpenOnCommand::OpenOnCommand (std::shared_ptr<IProcessLauncher> launcher, std::wstring cassoExe, const StockMachine * machine) :
+ChooseMachineCommand::ChooseMachineCommand (std::shared_ptr<IProcessLauncher> launcher, std::wstring cassoExe) :
     m_launcher (std::move (launcher)),
-    m_cassoExe (std::move (cassoExe)),
-    m_machine  (machine)
+    m_cassoExe (std::move (cassoExe))
 {
     s_objects++;
 }
@@ -258,11 +135,11 @@ OpenOnCommand::OpenOnCommand (std::shared_ptr<IProcessLauncher> launcher, std::w
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  OpenOnCommand::~OpenOnCommand
+//  ChooseMachineCommand::~ChooseMachineCommand
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-OpenOnCommand::~OpenOnCommand()
+ChooseMachineCommand::~ChooseMachineCommand()
 {
     s_objects--;
 }
@@ -273,14 +150,14 @@ OpenOnCommand::~OpenOnCommand()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  OpenOnCommand::Create
+//  ChooseMachineCommand::Create
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT OpenOnCommand::Create (std::shared_ptr<IProcessLauncher> launcher, const std::wstring & cassoExe, REFIID riid, void ** ppv)
+HRESULT ChooseMachineCommand::Create (std::shared_ptr<IProcessLauncher> launcher, const std::wstring & cassoExe, REFIID riid, void ** ppv)
 {
-    HRESULT          hr      = S_OK;
-    OpenOnCommand  * command = new (std::nothrow) OpenOnCommand (std::move (launcher), cassoExe, nullptr);
+    HRESULT                 hr      = S_OK;
+    ChooseMachineCommand  * command = new (std::nothrow) ChooseMachineCommand (std::move (launcher), cassoExe);
 
 
 
@@ -304,11 +181,11 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  OpenOnCommand::CreateClassFactory
+//  ChooseMachineCommand::CreateClassFactory
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT OpenOnCommand::CreateClassFactory (REFIID riid, void ** ppv)
+HRESULT ChooseMachineCommand::CreateClassFactory (REFIID riid, void ** ppv)
 {
     HRESULT          hr      = S_OK;
     ClassFactory   * factory = new (std::nothrow) ClassFactory();
@@ -335,28 +212,22 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  OpenOnCommand::OpenImages
-//
-//  The top command has no model, so it starts nothing.
+//  ChooseMachineCommand::OpenImages
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT OpenOnCommand::OpenImages (const std::vector<std::wstring> & paths)
+HRESULT ChooseMachineCommand::OpenImages (const std::vector<std::wstring> & paths)
 {
-    HRESULT       hr     = S_OK;
-    std::wstring  id;
-    bool          exists = m_launcher->Exists (m_cassoExe);
+    HRESULT  hr     = S_OK;
+    bool     exists = m_launcher->Exists (m_cassoExe);
 
 
 
-    CBREx (m_machine != nullptr, E_NOTIMPL);
     CBREx (exists, HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND));
-
-    id.assign (m_machine->id, m_machine->id + strlen (m_machine->id));   // ASCII
 
     for (const std::wstring & path : paths)
     {
-        hr = m_launcher->Launch (m_cassoExe, LaunchCommand::MakeCassoArguments (path, L"", id));
+        hr = m_launcher->Launch (m_cassoExe, LaunchCommand::MakeCassoArguments (path, L"", LaunchCommand::CassoOpen::Choose));
         CHR (hr);
     }
 
@@ -370,11 +241,11 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  OpenOnCommand::QueryInterface
+//  ChooseMachineCommand::QueryInterface
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-STDMETHODIMP OpenOnCommand::QueryInterface (REFIID riid, void ** ppv)
+STDMETHODIMP ChooseMachineCommand::QueryInterface (REFIID riid, void ** ppv)
 {
     HRESULT  hr = S_OK;
 
@@ -398,11 +269,11 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  OpenOnCommand::AddRef
+//  ChooseMachineCommand::AddRef
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-STDMETHODIMP_(ULONG) OpenOnCommand::AddRef()
+STDMETHODIMP_(ULONG) ChooseMachineCommand::AddRef()
 {
     return ++m_refCount;
 }
@@ -413,11 +284,11 @@ STDMETHODIMP_(ULONG) OpenOnCommand::AddRef()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  OpenOnCommand::Release
+//  ChooseMachineCommand::Release
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-STDMETHODIMP_(ULONG) OpenOnCommand::Release()
+STDMETHODIMP_(ULONG) ChooseMachineCommand::Release()
 {
     ULONG  count = --m_refCount;
 
@@ -437,15 +308,13 @@ STDMETHODIMP_(ULONG) OpenOnCommand::Release()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  OpenOnCommand::GetTitle
-//
-//  The submenu's label, or the model's row label.
+//  ChooseMachineCommand::GetTitle
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-STDMETHODIMP OpenOnCommand::GetTitle (IShellItemArray *, LPWSTR * name)
+STDMETHODIMP ChooseMachineCommand::GetTitle (IShellItemArray *, LPWSTR * name)
 {
-    return SHStrDupW (m_machine != nullptr ? m_machine->label : FileAssociations::kOpenOnLabel, name);
+    return SHStrDupW (FileAssociations::kChooseLabel, name);
 }
 
 
@@ -454,13 +323,13 @@ STDMETHODIMP OpenOnCommand::GetTitle (IShellItemArray *, LPWSTR * name)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  OpenOnCommand::GetIcon
+//  ChooseMachineCommand::GetIcon
 //
-//  Casso's icon beside the submenu's label; the model rows have none.
+//  Casso's icon.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-STDMETHODIMP OpenOnCommand::GetIcon (IShellItemArray *, LPWSTR * icon)
+STDMETHODIMP ChooseMachineCommand::GetIcon (IShellItemArray *, LPWSTR * icon)
 {
     HRESULT  hr = S_OK;
 
@@ -469,7 +338,6 @@ STDMETHODIMP OpenOnCommand::GetIcon (IShellItemArray *, LPWSTR * icon)
     CBREx (icon != nullptr, E_POINTER);
 
     *icon = nullptr;
-    CBREx (m_machine == nullptr, E_NOTIMPL);
 
     hr = SHStrDupW ((m_cassoExe + L",0").c_str(), icon);
     CHR (hr);
@@ -484,11 +352,11 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  OpenOnCommand::GetToolTip
+//  ChooseMachineCommand::GetToolTip
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-STDMETHODIMP OpenOnCommand::GetToolTip (IShellItemArray *, LPWSTR * tip)
+STDMETHODIMP ChooseMachineCommand::GetToolTip (IShellItemArray *, LPWSTR * tip)
 {
     if (tip != nullptr)
     {
@@ -504,11 +372,11 @@ STDMETHODIMP OpenOnCommand::GetToolTip (IShellItemArray *, LPWSTR * tip)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  OpenOnCommand::GetCanonicalName
+//  ChooseMachineCommand::GetCanonicalName
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-STDMETHODIMP OpenOnCommand::GetCanonicalName (GUID * guid)
+STDMETHODIMP ChooseMachineCommand::GetCanonicalName (GUID * guid)
 {
     if (guid == nullptr)
     {
@@ -525,11 +393,11 @@ STDMETHODIMP OpenOnCommand::GetCanonicalName (GUID * guid)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  OpenOnCommand::GetState
+//  ChooseMachineCommand::GetState
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-STDMETHODIMP OpenOnCommand::GetState (IShellItemArray *, BOOL, EXPCMDSTATE * state)
+STDMETHODIMP ChooseMachineCommand::GetState (IShellItemArray *, BOOL, EXPCMDSTATE * state)
 {
     if (state == nullptr)
     {
@@ -546,14 +414,14 @@ STDMETHODIMP OpenOnCommand::GetState (IShellItemArray *, BOOL, EXPCMDSTATE * sta
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  OpenOnCommand::Invoke
+//  ChooseMachineCommand::Invoke
 //
 //  The file system path of each selected image. An item with no path, such
 //  as one inside a ZIP folder, is passed over.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-STDMETHODIMP OpenOnCommand::Invoke (IShellItemArray * items, IBindCtx *)
+STDMETHODIMP ChooseMachineCommand::Invoke (IShellItemArray * items, IBindCtx *)
 {
     HRESULT                    hr    = S_OK;
     DWORD                      count = 0;
@@ -597,18 +465,18 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  OpenOnCommand::GetFlags
+//  ChooseMachineCommand::GetFlags
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-STDMETHODIMP OpenOnCommand::GetFlags (EXPCMDFLAGS * flags)
+STDMETHODIMP ChooseMachineCommand::GetFlags (EXPCMDFLAGS * flags)
 {
     if (flags == nullptr)
     {
         return E_POINTER;
     }
 
-    *flags = m_machine == nullptr ? ECF_HASSUBCOMMANDS : ECF_DEFAULT;
+    *flags = ECF_DEFAULT;
     return S_OK;
 }
 
@@ -618,40 +486,18 @@ STDMETHODIMP OpenOnCommand::GetFlags (EXPCMDFLAGS * flags)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  OpenOnCommand::EnumSubCommands
+//  ChooseMachineCommand::EnumSubCommands
 //
-//  A subcommand per stock model, in the order of kStockMachines.
+//  The command has no submenu.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-STDMETHODIMP OpenOnCommand::EnumSubCommands (IEnumExplorerCommand ** commands)
+STDMETHODIMP ChooseMachineCommand::EnumSubCommands (IEnumExplorerCommand ** commands)
 {
-    HRESULT                                                hr         = S_OK;
-    std::vector<Microsoft::WRL::ComPtr<IExplorerCommand>>  rows;
-    Enumerator                                           * enumerator = nullptr;
-
-
-
-    CBREx (commands != nullptr, E_POINTER);
-
-    *commands = nullptr;
-    CBREx (m_machine == nullptr, E_NOTIMPL);
-
-    for (const StockMachine & machine : kStockMachines)
+    if (commands != nullptr)
     {
-        Microsoft::WRL::ComPtr<IExplorerCommand>  row;
-
-        row.Attach (new (std::nothrow) OpenOnCommand (m_launcher, m_cassoExe, &machine));
-        CBREx (row != nullptr, E_OUTOFMEMORY);
-
-        rows.push_back (std::move (row));
+        *commands = nullptr;
     }
 
-    enumerator = new (std::nothrow) Enumerator (std::move (rows));
-    CBREx (enumerator != nullptr, E_OUTOFMEMORY);
-
-    *commands = enumerator;
-
-Error:
-    return hr;
+    return E_NOTIMPL;
 }

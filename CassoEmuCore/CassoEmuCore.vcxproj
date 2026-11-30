@@ -146,6 +146,8 @@
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|ARM64'">Create</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="Ui\Dialogs\TapePositionDialog.cpp" />
+    <ClCompile Include="Ui\Dialogs\MachinePickerBody.cpp" />
+    <ClCompile Include="Ui\Dialogs\MachinePickerDialog.cpp" />
     <ClCompile Include="Ui\Dialogs\CommandLineHelpDialog.cpp" />
     <ClCompile Include="Ui\Dialogs\CommandLineHelpLayout.cpp" />
     <ClCompile Include="Ui\Dialogs\CommandLineHelpPanel.cpp" />
@@ -515,7 +517,7 @@
     <ClCompile Include="CassoExplorer\Browser\BrowserSelection.cpp" />
     <ClCompile Include="CassoExplorer\CassoExplorerCommands.cpp" />
     <ClCompile Include="CassoExplorer\CassoExplorerDragOut.cpp" />
-    <ClCompile Include="CassoExplorer\OpenOnCommand.cpp" />
+    <ClCompile Include="CassoExplorer\ChooseMachineCommand.cpp" />
     <ClCompile Include="CassoExplorer\RawCopyDropHandler.cpp" />
     <ClCompile Include="CassoExplorer\ShellExtensionMain.cpp" />
     <ClCompile Include="CassoExplorer\CassoExplorerNewDiskDialog.cpp" />
@@ -1472,6 +1474,7 @@
     <ClCompile Include="Seams\Win32NetworkChanges.cpp" />
     <ClCompile Include="Devices\Network\W5100.cpp" />
     <ClCompile Include="Config\LaunchPlacement.cpp" />
+    <ClCompile Include="Config\MachinePickerModel.cpp" />
     <ClCompile Include="Config\MacAddress.cpp" />
     <ClCompile Include="Config\StockMachines.cpp" />
     <ClCompile Include="Config\NetworkCardSettings.cpp" />
@@ -1549,6 +1552,8 @@
     <ClInclude Include="Devices\Disk\DiskSectorCommands.h" />
     <ClInclude Include="Devices\Disk\IDiskCommandContext.h" />
     <ClInclude Include="Ui\Dialogs\TapePositionDialog.h" />
+    <ClInclude Include="Ui\Dialogs\MachinePickerBody.h" />
+    <ClInclude Include="Ui\Dialogs\MachinePickerDialog.h" />
     <ClInclude Include="Ui\Dialogs\CommandLineHelpDialog.h" />
     <ClInclude Include="Ui\Dialogs\CommandLineHelpLayout.h" />
     <ClInclude Include="Ui\Dialogs\CommandLineHelpPanel.h" />
@@ -1838,7 +1843,7 @@
     <ClInclude Include="CassoExplorer\Browser\IBrowserSelectionSource.h" />
     <ClInclude Include="CassoExplorer\CassoExplorerCommands.h" />
     <ClInclude Include="CassoExplorer\CassoExplorerDragOut.h" />
-    <ClInclude Include="CassoExplorer\OpenOnCommand.h" />
+    <ClInclude Include="CassoExplorer\ChooseMachineCommand.h" />
     <ClInclude Include="CassoExplorer\RawCopyDropHandler.h" />
     <ClInclude Include="CassoExplorer\CassoExplorerNamedControl.h" />
     <ClInclude Include="CassoExplorer\CassoExplorerNewDiskDialog.h" />
@@ -2694,6 +2699,7 @@
     <ClInclude Include="Devices\Network\W5100Registers.h" />
     <ClInclude Include="Devices\Network\IW5100Backend.h" />
     <ClInclude Include="Config\LaunchPlacement.h" />
+    <ClInclude Include="Config\MachinePickerModel.h" />
     <ClInclude Include="Config\MacAddress.h" />
     <ClInclude Include="Config\StockMachineList.h" />
     <ClInclude Include="Config\StockMachines.h" />

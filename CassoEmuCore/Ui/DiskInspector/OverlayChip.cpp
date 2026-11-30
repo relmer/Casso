@@ -62,7 +62,7 @@ int OverlayChip::GetWidthPx (IDxuiTextRenderer & text, const DxuiDpiScaler & sca
 void OverlayChip::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
 {
     SetBounds (boundsDip);
-    m_scaler.SetDpi (scaler.GetDpi());
+    m_scaler = scaler;
 }
 
 

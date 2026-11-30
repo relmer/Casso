@@ -6,6 +6,7 @@
 #include "CassoExplorer/Model/DiskOperations.h"
 #include "Core/TextEncoding.h"
 #include "Devices/Disk/DiskCommandRunner.h"
+#include "Machines/Apple2/Common/HfsWriter.h"
 #include "Machines/Apple2/Common/VolumeImage.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
 #include "Machines/Apple2/Common/ProDosVolume.h"
@@ -525,5 +526,46 @@ public:
         }
 
         Assert::AreEqual (std::string (kFacadeProDos), channel.stated[2].imagePath);
+    }
+
+    //  Reads that follow one another on a large image read its catalog once,
+    //  and a write between them opens the image again.
+    TEST_METHOD (Read_ReusesALargeImageUntilAWrite)
+    {
+        constexpr size_t  k40MBSectors = 81920;
+        constexpr size_t  kFileBytes   = 4096;
+
+        FakeDiskFileIo  io;
+        DiskOperations  ops (io);
+        vector<Byte>    image;
+        FilePayload     source;
+        FilePayload     read;
+        uint64_t        firstRead  = 0;
+        uint64_t        secondRead = 0;
+        HRESULT         hrGone     = S_OK;
+
+
+
+        AssertSucceeded (HfsWriter::Format (image, k40MBSectors, "Big"));
+
+        source.bytes.assign (kFileBytes, 0x5A);
+        AssertSucceeded (HfsWriter::Write (image, FilePath::Parse ("A"), source));
+        AssertSucceeded (HfsWriter::Write (image, FilePath::Parse ("B"), source));
+
+        io.files["big.hdv"]  = image;
+        io.stamps["big.hdv"] = FileStamp { image.size(), 100 };
+
+        AssertCleanFacade (ops.Read ("big.hdv", "A", read));
+        firstRead = io.bytesReadAt;
+
+        AssertCleanFacade (ops.Read ("big.hdv", "B", read));
+        secondRead = io.bytesReadAt - firstRead;
+
+        Assert::IsTrue (read.bytes == source.bytes);
+        Assert::IsTrue (secondRead <= kFileBytes * 2, L"the second read reads only the file");
+
+        AssertCleanFacade (ops.Delete ("big.hdv", "A"));
+        hrGone = ops.Read ("big.hdv", "A", read).hr;
+        Assert::IsTrue (FAILED (hrGone), L"the deleted file is gone");
     }
 };

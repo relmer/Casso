@@ -120,7 +120,7 @@ void StickPositionView::SetAxisLabels (const std::wstring & horizontal, const st
 
 void StickPositionView::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
 {
-    m_scaler.SetDpi (scaler.GetDpi());
+    m_scaler = scaler;
     SetBounds (boundsDip);
 }
 
@@ -388,7 +388,7 @@ uint32_t ButtonLightView::BlendColor (uint32_t from, uint32_t to, float amount)
 
 void ButtonLightView::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
 {
-    m_scaler.SetDpi (scaler.GetDpi());
+    m_scaler = scaler;
     SetBounds (boundsDip);
 }
 

@@ -4,6 +4,11 @@
 #include "Core/MachineConfig.h"
 #include "Core/MachineConfigSource.h"
 #include "Core/TextEncoding.h"
+#include "Config/UserConfigStore.h"
+#include "Config/Win32FileSystem.h"
+#include "Core/JsonParser.h"
+#include "Core/JsonValue.h"
+#include "Core/JsonWriter.h"
 
 
 
@@ -132,6 +137,64 @@ HRESULT StockMachines::LoadConfig (
 
     hr = MachineConfigLoader::Load (jsonText, machine.id, romSearchPaths, outConfig, outError);
     CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StockMachines::LoadSavedConfig
+//
+//  The user's changes, such as a slot disabled in Settings > Hardware, are
+//  merged over the configuration before it's built. When the merge fails,
+//  the configuration is built without them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT StockMachines::LoadSavedConfig (
+    HINSTANCE                      hInstance,
+    const std::wstring           & machineName,
+    const fs::path               & configPath,
+    const std::wstring           & assetBaseDir,
+    const std::vector<fs::path>  & romSearchPaths,
+    MachineConfig                & outConfig,
+    JsonValue                    & outDefaultJson,
+    std::string                  & outError)
+{
+    HRESULT          hr        = S_OK;
+    HRESULT          hrParse   = S_OK;
+    HRESULT          hrMerge   = E_FAIL;
+    std::string      jsonText;
+    std::string      machineId = TextEncoding::WideToNarrow (machineName);
+    JsonValue        mergedJson;
+    JsonParseError   parseErr;
+    Win32FileSystem  fileSystem;
+    UserConfigStore  store (assetBaseDir);
+
+
+
+    hr = MachineConfigSource::ReadConfigText (hInstance, machineName, configPath, jsonText);
+    CHRF (hr, outError = "Cannot open machine config:\n" + TextEncoding::WideToNarrow (configPath.wstring()));
+
+    hrParse = JsonParser::Parse (jsonText, outDefaultJson, parseErr);
+
+    if (SUCCEEDED (hrParse))
+    {
+        hrMerge = store.Load (machineId, outDefaultJson, fileSystem, mergedJson);
+    }
+
+    if (SUCCEEDED (hrMerge) && mergedJson.GetType() == JsonType::Object)
+    {
+        jsonText = JsonWriter::Write (mergedJson);
+    }
+
+    hr = MachineConfigLoader::Load (jsonText, machineId, romSearchPaths, outConfig, outError);
+    CHRF (hr, outError = "Failed to load machine config:\n" + outError);
 
 Error:
     return hr;
