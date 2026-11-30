@@ -2,6 +2,7 @@
 
 #include "CassoLink/LinkProgram.h"
 #include "CassoLink/CassoLinkCodec.h"
+#include "Machines/Apple2/Common/BlockBootBuilder.h"
 #include "Machines/Apple2/Common/DirectBootBuilder.h"
 #include "Assembler.h"
 #include "Cpu.h"
@@ -433,6 +434,38 @@ HRESULT LinkProgram::BuildUniversalBootDisk (const LinkShimOptions & options, st
     spec.entryAddress = kUniversalAddress;
 
     hr = DirectBootBuilder::Build (payload, spec, outDisk, refusal);
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkProgram::BuildUniversalBlockBootDisk
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT LinkProgram::BuildUniversalBlockBootDisk (const LinkShimOptions & options, size_t blocks, std::vector<Byte> & outDisk)
+{
+    HRESULT            hr = S_OK;
+    std::vector<Byte>  payload;
+    std::string        refusal;
+    DirectBootSpec     spec;
+
+
+
+    hr = BuildUniversalPayload (options, payload);
+    CHR (hr);
+
+    spec.loadAddress  = kUniversalAddress;
+    spec.entryAddress = kUniversalAddress;
+
+    hr = BlockBootBuilder::Build (payload, spec, blocks, outDisk, refusal);
     CHR (hr);
 
 Error:

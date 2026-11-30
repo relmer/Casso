@@ -830,7 +830,8 @@ void CassoLinkDriveManager::SaveLinkDiskImage (const std::string & name)
         }
     }
 
-    spec.filters          = { FileDialogFilter { L"Disk images (*.dsk)", L"*.dsk" } };
+    spec.filters          = { FileDialogFilter { L"5.25-inch disk images (*.dsk)", L"*.dsk" },
+                              FileDialogFilter { L"3.5-inch disk images (*.po)",   L"*.po" } };
     spec.clientGuid       = s_kLinkDiskPickerGuid;
     spec.defaultFileName  = L"CassoLink.dsk";
     spec.defaultExtension = L"dsk";
