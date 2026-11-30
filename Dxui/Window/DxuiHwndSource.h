@@ -424,6 +424,16 @@ public:
     //  or is maximized.
     int   GetResizeBorderPx  () const;
 
+    //  Resizes the swap chain and lays out the root for a client size the
+    //  window is about to take, so a frame at that size can be presented before
+    //  the window grows. The next WM_SIZE at that size skips the resize.
+    void  PrepareClientSize  (UINT widthPx, UINT heightPx);
+
+    //  Waits until the last presented frame is displayed, bounded to a few
+    //  compositions. Call after presenting a prepared frame and before the
+    //  window grows.
+    void  WaitForFrameShown  ();
+
     // Hides the host-owned caption strip outright (fullscreen
     // presentations): it stops painting, reserves no height, and routes no
     // NC mouse. No-op on a window without a host caption; the consumer's
@@ -767,6 +777,7 @@ private:
     void     ReleaseRenderResources    ();
     HRESULT  CreateBackBufferRtv       ();
     void     ReleaseBackBufferRtv      ();
+    void     ResizeSwapChain           (UINT widthPx, UINT heightPx);
     void     PaintPump                 ();
     void     ApplyDwmConfiguration     ();
 
@@ -841,6 +852,7 @@ private:
     static constexpr LONG    s_kExtendFrameInsetPx   = 1;
     static constexpr size_t  s_kPopupPoolInitialSize = 3;
     static constexpr DWORD   s_kFrameWaitMs          = 50;   // three frames at 60 Hz; see WaitForFrameSlot
+    static constexpr int     s_kMaxShownWaits        = 4;    // compositions; see WaitForFrameShown
 
     // Distinct per-instance window class names — every Create()
     // generates a fresh class so multiple host windows in one
@@ -881,6 +893,10 @@ private:
     DxuiPanel *                       m_rootRef            = nullptr;
     std::unique_ptr<DxuiCaptionBar>   m_caption;
     bool                              m_captionVisible     = true;
+
+    //  The client size PrepareClientSize resized the swap chain for, until
+    //  the WM_SIZE that matches it, or zero.
+    SIZE                              m_preparedClientPx   = {};
 
     //  The last Alt key-down was a shortcut the client took, so the character
     //  that follows it is not a mnemonic.
