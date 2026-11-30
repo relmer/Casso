@@ -379,6 +379,7 @@
     <ClCompile Include="Devices\Disk\SectorFieldWriter.cpp" />
     <ClCompile Include="Devices\Disk\Inspector\FieldLocator.cpp" />
     <ClCompile Include="Devices\Disk\Inspector\Blocks\ApplePartitionMap.cpp" />
+    <ClCompile Include="Devices\Disk\Inspector\Blocks\BlockComparison.cpp" />
     <ClCompile Include="Devices\Disk\Inspector\Blocks\BlockEditBuffer.cpp" />
     <ClCompile Include="Devices\Disk\Inspector\Blocks\BlockHistory.cpp" />
     <ClCompile Include="Devices\Disk\Inspector\Blocks\BlockImageFile.cpp" />
@@ -386,6 +387,7 @@
     <ClCompile Include="Devices\Disk\ImageClassCache.cpp" />
     <ClCompile Include="Devices\Disk\DriveImageRule.cpp" />
     <ClCompile Include="Devices\Disk\Inspector\Blocks\BlockInspectorModel.cpp" />
+    <ClCompile Include="Devices\Disk\Inspector\Blocks\BlockInspectorModelCompare.cpp" />
     <ClCompile Include="Devices\Disk\Inspector\Blocks\BlockInspectorModelRepair.cpp" />
     <ClCompile Include="Devices\Disk\Inspector\Blocks\BlockInspectorWorker.cpp" />
     <ClCompile Include="Devices\Disk\Inspector\Blocks\BlockFieldList.cpp" />
@@ -1307,6 +1309,8 @@
     <ClCompile Include="Ui\DiskInspector\Blocks\BlockRepairController.cpp" />
     <ClCompile Include="Ui\DiskInspector\Blocks\BlockInspectorTips.cpp" />
     <ClCompile Include="Ui\DiskInspector\Blocks\BlockCommandSet.cpp" />
+    <ClCompile Include="Ui\DiskInspector\Blocks\BlockDifferenceText.cpp" />
+    <ClCompile Include="Ui\DiskInspector\Blocks\BlockDifferencesView.cpp" />
     <ClCompile Include="Ui\DiskInspector\Blocks\BlockRepairTarget.cpp" />
     <ClCompile Include="Ui\DiskInspector\Blocks\BlockPanelSplitters.cpp" />
     <ClCompile Include="Ui\DiskInspector\Blocks\BlockJobQueue.cpp" />
@@ -1363,6 +1367,7 @@
     <ClCompile Include="Ui\DiskInspector\InspectorTables.cpp" />
     <ClCompile Include="Ui\DiskInspector\InspectorTableView.cpp" />
     <ClCompile Include="Ui\DiskInspector\InspectorMarquee.cpp" />
+    <ClCompile Include="Ui\DiskInspector\InspectorPillRows.cpp" />
     <ClCompile Include="Ui\DiskInspector\InspectorPlacement.cpp" />
     <ClCompile Include="Ui\DiskInspector\InspectorText.cpp" />
     <ClCompile Include="Ui\DiskInspector\InspectorTip.cpp" />
@@ -1687,6 +1692,7 @@
     <ClInclude Include="Devices\Disk\SectorWrite.h" />
     <ClInclude Include="Devices\Disk\Inspector\FieldLocator.h" />
     <ClInclude Include="Devices\Disk\Inspector\Blocks\ApplePartitionMap.h" />
+    <ClInclude Include="Devices\Disk\Inspector\Blocks\BlockComparison.h" />
     <ClInclude Include="Devices\Disk\Inspector\Blocks\BlockEditBuffer.h" />
     <ClInclude Include="Devices\Disk\Inspector\Blocks\BlockHistory.h" />
     <ClInclude Include="Devices\Disk\Inspector\Blocks\BlockImageFile.h" />
@@ -2513,6 +2519,8 @@
     <ClInclude Include="Ui\DiskInspector\Blocks\BlockRepairController.h" />
     <ClInclude Include="Ui\DiskInspector\Blocks\BlockInspectorTips.h" />
     <ClInclude Include="Ui\DiskInspector\Blocks\BlockCommandSet.h" />
+    <ClInclude Include="Ui\DiskInspector\Blocks\BlockDifferenceText.h" />
+    <ClInclude Include="Ui\DiskInspector\Blocks\BlockDifferencesView.h" />
     <ClInclude Include="Ui\DiskInspector\Blocks\BlockRepairTarget.h" />
     <ClInclude Include="Ui\DiskInspector\Blocks\BlockPanelSplitters.h" />
     <ClInclude Include="Ui\DiskInspector\Blocks\BlockJobQueue.h" />
@@ -2576,6 +2584,7 @@
     <ClInclude Include="Ui\DiskInspector\InspectorTables.h" />
     <ClInclude Include="Ui\DiskInspector\InspectorTableView.h" />
     <ClInclude Include="Ui\DiskInspector\InspectorMarquee.h" />
+    <ClInclude Include="Ui\DiskInspector\InspectorPillRows.h" />
     <ClInclude Include="Ui\DiskInspector\InspectorPlacement.h" />
     <ClInclude Include="Ui\DiskInspector\InspectorText.h" />
     <ClInclude Include="Ui\DiskInspector\InspectorTip.h" />

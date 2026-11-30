@@ -207,28 +207,29 @@ void PascalBlockLayout::Annotate (const BlockMap & map, uint32_t block, BlockByt
         uint32_t  length;
         LPCWSTR   label;
         bool      isLink;
+        bool      isDate;
     };
 
     static constexpr EntryField  kVolumeFields[] =
     {
-        { kFirstBlock,   2, L"first block",   false },
-        { kLastBlock,    2, L"directory end", false },
-        { kKind,         2, L"kind",          false },
-        { kVolumeName,   8, L"name",          false },
-        { kVolumeBlocks, 2, L"blocks",        false },
-        { kFileCount,    2, L"files",         false },
-        { 18,            2, L"last access",   false },
-        { 20,            2, L"last boot",     false },
+        { kFirstBlock,   2, L"first block",   false, false },
+        { kLastBlock,    2, L"directory end", false, false },
+        { kKind,         2, L"kind",          false, false },
+        { kVolumeName,   8, L"name",          false, false },
+        { kVolumeBlocks, 2, L"blocks",        false, false },
+        { kFileCount,    2, L"files",         false, false },
+        { 18,            2, L"last access",   false, true  },
+        { 20,            2, L"last boot",     false, true  },
     };
 
     static constexpr EntryField  kFileFields[] =
     {
-        { kFirstBlock,   2, L"first block",          true  },
-        { kLastBlock,    2, L"block after the file", false },
-        { kKind,         2, L"kind",                 false },
-        { kFileName,    16, L"name",                 false },
-        { kLastByte,     2, L"bytes in last block",  false },
-        { kModified,     2, L"modified",             false },
+        { kFirstBlock,   2, L"first block",          true,  false },
+        { kLastBlock,    2, L"block after the file", false, false },
+        { kKind,         2, L"kind",                 false, false },
+        { kFileName,    16, L"name",                 false, false },
+        { kLastByte,     2, L"bytes in last block",  false, false },
+        { kModified,     2, L"modified",             false, true  },
     };
 
     BlockFieldList         list (bytes, outFields);
@@ -276,6 +277,11 @@ void PascalBlockLayout::Annotate (const BlockMap & map, uint32_t block, BlockByt
             else if (field.length == 2)
             {
                 list.AddWord (at, head + field.label);
+
+                if (field.isDate)
+                {
+                    list.MarkLastDate (at);
+                }
             }
             else
             {

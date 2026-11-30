@@ -19,10 +19,11 @@
 //  Block mode's map: the partitions as bands across the top, then a cell for
 //  each block or run of blocks, colored by its role. The current block is
 //  outlined, and the highlighted file's blocks are marked. While comparing,
-//  a block that differs has a mark in its top right corner. Pointing at a
-//  cell reports its blocks, role and files; a click on a cell or a band
-//  steps to its first block. Refresh copies what is drawn from the model,
-//  so Paint doesn't read the model while a worker's thread uses it.
+//  the blocks that match are dimmed and each run of touching blocks that
+//  differ is outlined. Pointing at a cell reports its blocks, role and
+//  files; a click on a cell or a band steps to its first block. Refresh
+//  copies what is drawn from the model, so Paint doesn't read the model
+//  while a worker's thread uses it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -129,6 +130,7 @@ private:
     bool             IsDiffersShown    (int64_t cell) const;
     void             PaintCells        (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, const RECT & grid) const;
     void             PaintLabelGaps    (IDxuiPainter & painter, const DiskInspectorPalette & palette, float left, float top, int c0, int c1, int r0, int r1) const;
+    void             PaintDiffOutlines (IDxuiPainter & painter, const DiskInspectorPalette & palette, float left, float top, int c0, int c1, int r0, int r1) const;
     bool             IsSameLabel       (uint32_t a, uint32_t b) const;
     void             PaintMarquee      (IDxuiPainter & painter, const DiskInspectorPalette & palette, const RECT & grid) const;
     uint32_t         GetCellColor      (const DiskInspectorPalette & palette, uint32_t cell) const;

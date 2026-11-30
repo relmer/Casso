@@ -8,9 +8,12 @@
 #include "Ui/DiskInspector/Blocks/BlockJobQueue.h"
 #include "Ui/DiskInspector/Blocks/BlockNavigator.h"
 #include "Ui/DiskInspector/Blocks/BlockPanelSplitters.h"
+#include "Ui/DiskInspector/InspectorView.h"
 
+class BlockDifferencesView;
 class BlockFieldsView;
 class BlockHexView;
+class BlockImageFile;
 class BlockInspectorModel;
 class BlockMapView;
 class FloatingGroup;
@@ -121,6 +124,12 @@ public:
     void  SetFilesOn     (bool isOn) override;
     void  SetDiffsOn     (bool isOn) override;
 
+    //  While comparing, the tabs over the list select the files or the
+    //  Differences list.
+    void                    ShowDifferences    () override { ShowDiffsTab (true); }
+    bool                    IsDifferencesShown () const;
+    BlockDifferencesView  & GetDifferences     () const { return *m_diffs; }
+
     //  The levels, Card, Volume, Files, File and Block.
     BlockNavigator        & GetNavigator ()       override { return m_nav; }
     const BlockNavigator  & GetNavigator () const override { return m_nav; }
@@ -172,6 +181,10 @@ private:
     void  LayoutGrid        (const RECT & column, const DxuiDpiScaler & scaler);
     void  LayoutMiddle      (const RECT & column, const DxuiDpiScaler & scaler);
     void  ApplyHighlight    ();
+    void  InitDifferences   ();
+    void  SetToolEntries    (bool isComparing);
+    void  ShowDiffsTab      (bool isShown);
+    void  PresentDiffs      ();
 
     BlockInspectorModel   * m_model           = nullptr;
     IDxuiTextRenderer     * m_text            = nullptr;
@@ -203,4 +216,13 @@ private:
     bool                m_isRecording    = false;   // the next block drawn goes in the Back history
     bool                m_isStepping     = false;   // the next block drawn replaces the current location
     int                 m_laidOutLevel   = -1;   // the level the right column was last laid out for
+
+    const InspectorCommands  * m_commands       = nullptr;
+    InspectorViewContext       m_viewContext;
+    BlockDifferencesView     * m_diffs          = nullptr;
+    DxuiTabStrip             * m_listTabs       = nullptr;
+    bool                       m_isDiffsShown   = false;
+    bool                       m_isDiffsSyncing = false;   // the list's row is being selected for the current block
+    const BlockImageFile     * m_shownOther     = nullptr; // the other image the list was last built for
+    uint32_t                   m_diffGeneration = 0;
 };

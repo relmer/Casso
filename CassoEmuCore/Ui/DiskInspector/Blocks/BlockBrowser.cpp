@@ -359,7 +359,7 @@ DxuiTreeNode BlockBrowser::BuildVolumeNode (int volume, const vector<int> & cont
     node.id       = MakeId ({ BlockPlace::Kind::Volume, volume });
     node.label    = GetVolumeName (volume);
     node.expanded = isExpanded;
-    node.children = BuildDirectoryNodes (volume, -1);
+    node.children = BuildDirectoryNodes (volume, -1, CountChanges (volume));
 
     for (size_t i = 0; i < all.size(); i++)
     {
@@ -565,9 +565,12 @@ vector<BlockPlace> BlockBrowser::GetAncestors (int volume) const
 //
 //  BlockBrowser::BuildDirectoryNodes
 //
+//  While comparing, a directory with no blocks that differ in it or under
+//  it is dimmed.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-vector<DxuiTreeNode> BlockBrowser::BuildDirectoryNodes (int volume, int directory) const
+vector<DxuiTreeNode> BlockBrowser::BuildDirectoryNodes (int volume, int directory, const vector<uint32_t> & changes) const
 {
     const BlockMap        & map = m_model->GetVolumeMap (volume);
     vector<DxuiTreeNode>    nodes;
@@ -586,7 +589,8 @@ vector<DxuiTreeNode> BlockBrowser::BuildDirectoryNodes (int volume, int director
         node.id       = MakeId ({ BlockPlace::Kind::Directory, volume, i });
         node.label    = map.entries[i].name;
         node.expanded = false;
-        node.children = BuildDirectoryNodes (volume, i);
+        node.dimmed   = (size_t) i < changes.size() && changes[(size_t) i] == 0;
+        node.children = BuildDirectoryNodes (volume, i, changes);
         nodes.push_back (std::move (node));
     }
 
@@ -762,12 +766,80 @@ BlockListing BlockBrowser::BuildListing (const BlockPlace & place, const std::ws
 //
 //  BlockBrowser::SetEntryColumns
 //
+//  While comparing, a last column has how many of each entry's blocks
+//  differ.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-void BlockBrowser::SetEntryColumns (BlockListing & listing)
+void BlockBrowser::SetEntryColumns (BlockListing & listing) const
 {
     listing.columns  = { L"Name", L"Type", L"Aux", L"Blocks", L"EOF", L"Storage", L"Block", L"Modified" };
     listing.isNumber = { false, false, false, true, true, false, true, false };
+
+    if (GetEntryColumnCount() > kDiffers)
+    {
+        listing.columns.push_back  (L"Differences");
+        listing.isNumber.push_back (true);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockBrowser::GetEntryColumnCount
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t BlockBrowser::GetEntryColumnCount() const
+{
+    return (m_model != nullptr && m_model->IsComparing()) ? kEntryColumns : kDiffers;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockBrowser::CountChanges
+//
+//  For each entry of a volume, how many blocks differ in it, and for a
+//  directory, in it and under it. Empty while not comparing.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+vector<uint32_t> BlockBrowser::CountChanges (int volume) const
+{
+    vector<uint32_t>   own     = m_model->CountDifferentOfEach (volume);
+    vector<uint32_t>   changes = own;
+    const BlockMap   * map     = nullptr;
+    int                parent  = -1;
+    size_t             steps   = 0;
+
+
+
+    if (own.empty())
+    {
+        return changes;
+    }
+
+    map = &m_model->GetVolumeMap (volume);
+
+    for (size_t i = 0; i < own.size() && i < map->entries.size(); i++)
+    {
+        //  A broken catalog can loop, so the walk is no longer than the
+        //  entries.
+        for (parent = map->entries[i].parent, steps = 0; parent >= 0 && (size_t) parent < changes.size() && parent != (int) i && steps < map->entries.size(); steps++)
+        {
+            changes[(size_t) parent] += own[i];
+            parent                    = map->entries[(size_t) parent].parent;
+        }
+    }
+
+    return changes;
 }
 
 
@@ -918,6 +990,7 @@ void BlockBrowser::AddEntryRows (BlockListing & listing, int volume, int directo
     vector<vector<uint32_t>>    blocks = map.GetBlocksOfEach();
     BlockListGroup              folders = { L"Directories" };
     BlockListGroup              files   = { L"Files" };
+    vector<uint32_t>            changes = CountChanges (volume);
 
 
 
@@ -925,7 +998,7 @@ void BlockBrowser::AddEntryRows (BlockListing & listing, int volume, int directo
     {
         if (map.entries[i].parent == directory && i != directory)
         {
-            (map.entries[i].isDirectory ? folders : files).rows.push_back (MakeEntryRow (volume, i, (uint32_t) blocks[i].size(), false));
+            (map.entries[i].isDirectory ? folders : files).rows.push_back (MakeEntryRow (volume, i, (uint32_t) blocks[i].size(), (size_t) i < changes.size() ? changes[(size_t) i] : 0, false));
         }
     }
 
@@ -950,6 +1023,7 @@ void BlockBrowser::AddSearchRows (BlockListing & listing, int volume, const std:
     std::wstring                lower  = query;
     std::wstring                name;
     BlockListGroup              found  = { L"Found in " + GetVolumeName (volume) };
+    vector<uint32_t>            diffs  = CountChanges (volume);
 
 
 
@@ -962,7 +1036,7 @@ void BlockBrowser::AddSearchRows (BlockListing & listing, int volume, const std:
 
         if (name.find (lower) != std::wstring::npos)
         {
-            found.rows.push_back (MakeEntryRow (volume, i, (uint32_t) blocks[i].size(), true));
+            found.rows.push_back (MakeEntryRow (volume, i, (uint32_t) blocks[i].size(), (size_t) i < diffs.size() ? diffs[(size_t) i] : 0, true));
         }
     }
 
@@ -1042,7 +1116,7 @@ void BlockBrowser::AddFileRows (BlockListing & listing, int volume, int file) co
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-BlockListRow BlockBrowser::MakeEntryRow (int volume, int entry, uint32_t blocks, bool isPath) const
+BlockListRow BlockBrowser::MakeEntryRow (int volume, int entry, uint32_t blocks, uint32_t changes, bool isPath) const
 {
     const BlockMap        & map      = m_model->GetVolumeMap (volume);
     const BlockFileEntry  & e        = map.entries[entry];
@@ -1056,7 +1130,7 @@ BlockListRow BlockBrowser::MakeEntryRow (int volume, int entry, uint32_t blocks,
     row.volume = volume;
     row.entry  = entry;
     row.first  = e.keyBlock != BlockFileEntry::kNoBlock && e.keyBlock < map.GetBlockCount() ? first + e.keyBlock : first;
-    row.cells.assign (kEntryColumns, std::wstring());
+    row.cells.assign (GetEntryColumnCount(), std::wstring());
 
     row.cells[kName]   = isPath ? map.files[entry] : e.name;
     row.cells[kBlocks] = NumberFormat::FormatInteger (blocks);
@@ -1073,6 +1147,13 @@ BlockListRow BlockBrowser::MakeEntryRow (int volume, int entry, uint32_t blocks,
     else if (e.isDirectory)
     {
         row.cells[kType] = L"Directory";
+    }
+
+    //  While comparing, how many blocks differ; a row with none is dimmed.
+    if (row.cells.size() > kDiffers)
+    {
+        row.cells[kDiffers] = changes == 0 ? std::wstring() : changes == 1 ? std::wstring (L"1 block differs") : NumberFormat::FormatInteger (changes) + L" blocks differ";
+        row.isSame          = changes == 0;
     }
 
     return row;
@@ -1098,7 +1179,7 @@ BlockListRow BlockBrowser::MakeBlocksRow (BlockListRow::Kind kind, int volume, c
     row.kind   = kind;
     row.volume = volume;
     row.first  = blocks.empty() ? 0 : blocks[0];
-    row.cells.assign (kEntryColumns, std::wstring());
+    row.cells.assign (GetEntryColumnCount(), std::wstring());
 
     if (runs.size() == 1)
     {

@@ -38,10 +38,9 @@ void BlockHexPane::Create (DxuiPanel & parent)
         });
         hex->SetByteStyle    ([this] (uint64_t offset, uint8_t mark, bool isSelected, DxuiHexViewTypes::Column column, DxuiHexViewTypes::ByteStyle & outStyle)
         {
-            (void) offset;
             (void) column;
 
-            return PickStyle (mark, isSelected, outStyle);
+            return PickStyle (offset, mark, isSelected, outStyle);
         });
     }
 
@@ -71,18 +70,25 @@ void BlockHexPane::Create (DxuiPanel & parent)
 //
 //  BlockHexPane::PickStyle
 //
-//  A byte that differs from the other image's has a band under it, as in
-//  the Sectors tab, and the field under the pointer a fill behind it.
+//  While comparing, a byte that matches the other image's is dimmed, as in
+//  the Sectors tab, and one that differs has a band under it. The field
+//  under the pointer has a fill behind it. The two views have bytes at the
+//  same offsets, so one set of matches serves both.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool BlockHexPane::PickStyle (uint8_t mark, bool isSelected, DxuiHexViewTypes::ByteStyle & outStyle) const
+bool BlockHexPane::PickStyle (uint64_t offset, uint8_t mark, bool isSelected, DxuiHexViewTypes::ByteStyle & outStyle) const
 {
     outStyle = DxuiHexViewTypes::ByteStyle();
 
     if (!isSelected && mark == BlockHexSource::kMarkDiffers)
     {
         outStyle.underline = m_differenceArgb | 0xFF000000u;
+    }
+
+    if (!isSelected && m_isComparing && offset < m_isMatch.size() && m_isMatch[(size_t) offset])
+    {
+        outStyle.ink = m_matchInkArgb;
     }
 
     //  The field under the pointer in the field list has the list's hover
@@ -92,7 +98,7 @@ bool BlockHexPane::PickStyle (uint8_t mark, bool isSelected, DxuiHexViewTypes::B
         outStyle.fill = m_hoverArgb;
     }
 
-    return outStyle.underline != 0 || outStyle.fill != 0;
+    return outStyle.underline != 0 || outStyle.fill != 0 || outStyle.ink != 0;
 }
 
 
@@ -174,6 +180,7 @@ void BlockHexPane::SetTheme (const IDxuiTheme & theme)
     m_differenceArgb = palette.colors.difference;
     m_linkArgb       = theme.Accent();
     m_hoverArgb      = theme.ContentHover();
+    m_matchInkArgb   = DxuiColor::Mix (theme.TextViewBackground(), theme.Foreground(), kMatchInkShare);
 }
 
 
@@ -218,14 +225,20 @@ bool BlockHexPane::ShowBytes (BlockInspectorModel & model)
         }
     }
 
-    if (model.IsDifferent (block))
+    m_isMatch.clear();
+
+    if (model.IsComparing())
     {
         hr = model.ReadOtherBlock (block, other);
         IGNORE_RETURN_VALUE (hr, S_OK);
 
+        m_isMatch.assign (bytes.size(), true);
+
         for (i = 0; i < bytes.size(); i++)
         {
-            if (bytes[i] != other[i])
+            m_isMatch[i] = bytes[i] == other[i];
+
+            if (!m_isMatch[i] && model.IsDifferent (block))
             {
                 m_source.SetMark (i, BlockHexSource::kMarkDiffers);
             }
@@ -250,6 +263,23 @@ bool BlockHexPane::ShowBytes (BlockInspectorModel & model)
         {
             m_source.SetMark ((uint64_t) field.pairOffset, BlockHexSource::kMarkLink);
         }
+    }
+
+    //  The field under the pointer in the field list, marked again each time
+    //  the marks are rebuilt; a new block has none under the pointer yet.
+    if (isNew)
+    {
+        m_hoverField = {};
+    }
+
+    for (i = m_hoverField.offset; i < m_hoverField.offset + m_hoverField.length && i < bytes.size(); i++)
+    {
+        m_source.SetMark (i, BlockHexSource::kMarkField);
+    }
+
+    if (m_hoverField.length > 0 && m_hoverField.pairOffset >= 0)
+    {
+        m_source.SetMark ((uint64_t) m_hoverField.pairOffset, BlockHexSource::kMarkField);
     }
 
     if (isNew)
@@ -344,26 +374,9 @@ void BlockHexPane::ShowOtherBytes (BlockInspectorModel & model, uint32_t block, 
 
 void BlockHexPane::MarkField (BlockInspectorModel & model, const BlockField * field)
 {
-    uint32_t  i = 0;
-
-
+    m_hoverField = (field != nullptr) ? HoverField { field->offset, field->length, field->pairOffset } : HoverField {};
 
     (void) ShowBytes (model);
-
-    if (field == nullptr)
-    {
-        return;
-    }
-
-    for (i = field->offset; i < field->offset + field->length; i++)
-    {
-        m_source.SetMark (i, BlockHexSource::kMarkField);
-    }
-
-    if (field->pairOffset >= 0)
-    {
-        m_source.SetMark ((uint64_t) field->pairOffset, BlockHexSource::kMarkField);
-    }
 }
 
 

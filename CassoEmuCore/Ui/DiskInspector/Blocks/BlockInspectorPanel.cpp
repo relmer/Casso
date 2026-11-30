@@ -2,6 +2,7 @@
 
 #include "Devices/Disk/Inspector/Blocks/BlockInspectorModel.h"
 #include "Devices/Disk/Inspector/InspectorFormat.h"
+#include "Ui/DiskInspector/Blocks/BlockDifferencesView.h"
 #include "Ui/DiskInspector/Blocks/BlockFieldsView.h"
 #include "Ui/DiskInspector/Blocks/BlockHeaderText.h"
 #include "Ui/DiskInspector/Blocks/BlockHeaderView.h"
@@ -55,13 +56,15 @@ BlockInspectorPanel::~BlockInspectorPanel() = default;
 void BlockInspectorPanel::Init (BlockInspectorModel * model, BlockInspectorWorker * worker, const IDxuiTheme * theme, HWND hwnd, IDxuiTextRenderer * text,
                                 const InspectorCommands * commands)
 {
-    m_model = model;
-    m_text  = text;
-    m_theme = theme;
+    m_model    = model;
+    m_text     = text;
+    m_theme    = theme;
+    m_commands = commands;
 
     if (const DxuiTheme * dxuiTheme = dynamic_cast<const DxuiTheme *> (theme))
     {
-        m_hexPane.SetDifferenceArgb (DiskInspectorPalette::Resolve (*dxuiTheme).colors.difference);
+        m_viewContext.palette = DiskInspectorPalette::Resolve (*dxuiTheme);
+        m_hexPane.SetDifferenceArgb (m_viewContext.palette.colors.difference);
     }
 
     m_jobs.SetWorker   (worker);
@@ -79,7 +82,7 @@ void BlockInspectorPanel::Init (BlockInspectorModel * model, BlockInspectorWorke
     {
         m_tools = CreateChild<DxuiToolbar>();
         m_tools->SetTextRenderer (text);
-        m_tools->SetEntries      ({ { commands->goTo, DxuiToolbar::Kind::Command, 1 } });
+        SetToolEntries (false);
     }
 
     m_map = CreateChild<BlockMapView>();
@@ -97,6 +100,7 @@ void BlockInspectorPanel::Init (BlockInspectorModel * model, BlockInspectorWorke
 
     InitCorners();
     InitRightColumn (theme, hwnd);
+    InitDifferences();
 
     m_notice = CreateChild<DxuiInfoBar>();
     m_notice->SetVisible  (false);
@@ -326,6 +330,96 @@ void BlockInspectorPanel::InitRightColumn (const IDxuiTheme * theme, HWND hwnd)
             SelectBlock ((uint32_t) field->link);
         }
     });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorPanel::InitDifferences
+//
+//  The tabs over the list, and the Differences list in the list's place. A
+//  row selected in the list goes to its block, as F8 does.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockInspectorPanel::InitDifferences()
+{
+    m_listTabs = CreateChild<DxuiTabStrip>();
+    m_listTabs->SetTabs     ({ { {}, L"Files" }, { {}, L"Differences" } });
+    m_listTabs->SetSelected (0);
+    m_listTabs->SetVisible  (false);
+    m_listTabs->SetOnChange ([this] (int index) { ShowDiffsTab (index == 1); });
+
+    m_diffs = CreateChild<BlockDifferencesView> (m_viewContext, *m_model);
+    m_diffs->SetVisible  (false);
+    m_diffs->SetOnSelect ([this] (const TableRow & row)
+    {
+        uint32_t  block = 0;
+
+
+
+        if (!m_isDiffsSyncing && m_diffs->TryGetBlock (row, block))
+        {
+            SelectBlock (block);
+        }
+    });
+
+    //  A search filters the files, so their list replaces the Differences list.
+    m_nav.SetOnQuery ([this] ()
+    {
+        if (m_isDiffsShown)
+        {
+            ShowDiffsTab (false);
+        }
+    });
+
+    //  Ignoring dates changes the blocks that are different everywhere.
+    m_diffs->SetOnIgnoreChanged ([this] () { Refresh(); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorPanel::SetToolEntries
+//
+//  Go to, and while comparing, the previous and next difference buttons
+//  around the count of differences before it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockInspectorPanel::SetToolEntries (bool isComparing)
+{
+    vector<DxuiToolbar::Entry>  entries;
+
+
+
+    if (m_tools == nullptr || m_commands == nullptr)
+    {
+        return;
+    }
+
+    if (isComparing && m_commands->previousDifference != nullptr && m_commands->nextDifference != nullptr && m_commands->differenceCount != nullptr)
+    {
+        DxuiToolbar::Entry  previous = { m_commands->previousDifference, DxuiToolbar::Kind::Command, 0 };
+        DxuiToolbar::Entry  next     = { m_commands->nextDifference,     DxuiToolbar::Kind::Command, 0 };
+
+        previous.iconOnly = true;
+        next.iconOnly     = true;
+
+        entries.push_back (previous);
+        entries.push_back ({ m_commands->differenceCount, DxuiToolbar::Kind::Command, 0 });
+        entries.push_back (next);
+    }
+
+    entries.push_back ({ m_commands->goTo, DxuiToolbar::Kind::Command, 1 });
+
+    m_tools->SetEntries (std::move (entries));
 }
 
 
@@ -871,7 +965,8 @@ void BlockInspectorPanel::UpdateBusy()
     m_map->SetFrozen     (IsBusy());
     m_header.SetBusy     (isLong, m_jobs.CanCancel());
 
-    for (IDxuiControl * control : { (IDxuiControl *) &m_nav.GetList(), (IDxuiControl *) &m_nav.GetTree(), (IDxuiControl *) m_filesChip, (IDxuiControl *) m_diffsChip })
+    for (IDxuiControl * control : { (IDxuiControl *) &m_nav.GetList(), (IDxuiControl *) &m_nav.GetTree(), (IDxuiControl *) m_filesChip, (IDxuiControl *) m_diffsChip,
+                                    (IDxuiControl *) m_diffs, (IDxuiControl *) m_listTabs })
     {
         control->SetEnabled (!isLong);
     }
@@ -960,17 +1055,113 @@ void BlockInspectorPanel::Present()
     m_diffsChip->SetOn   (m_isDiffsOn);
     m_diffsChip->SetVisible (isComparing);
 
+    if (isComparing != m_listTabs->IsVisible())
+    {
+        SetToolEntries (isComparing);
+        m_listTabs->SetVisible (isComparing);
+    }
+
     if (isRelayout && m_scaler.GetDpi() != 0)
     {
         Layout (GetBounds(), m_scaler);
     }
 
     m_map->Refresh();
+    PresentDiffs();
 
     if (m_onChanged)
     {
         m_onChanged();
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorPanel::PresentDiffs
+//
+//  The Differences list built again when the blocks that are different
+//  change, with the current block's row selected. When a comparison has
+//  just opened, its Differences tab is selected and so is the block of its
+//  first row.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockInspectorPanel::PresentDiffs()
+{
+    bool      isNew = m_model->GetOther() != m_shownOther && m_model->GetOther() != nullptr;
+    uint32_t  block = 0;
+
+
+
+    if (m_model->GetOther() != m_shownOther || m_model->GetComparisonGeneration() != m_diffGeneration)
+    {
+        m_shownOther     = m_model->GetOther();
+        m_diffGeneration = m_model->GetComparisonGeneration();
+        m_diffs->Refresh();
+    }
+
+    if (isNew)
+    {
+        ShowDiffsTab (true);
+
+        if (!m_diffs->GetRows().empty() && m_diffs->TryGetBlock (m_diffs->GetRows().front(), block))
+        {
+            SelectBlock (block);
+            return;
+        }
+    }
+
+    m_isDiffsSyncing = true;
+    m_diffs->SelectBlock (m_model->GetBlock());
+    m_isDiffsSyncing = false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorPanel::ShowDiffsTab
+//
+//  The Differences list in the list's place, or the files. The tabs are
+//  visible only while comparing.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockInspectorPanel::ShowDiffsTab (bool isShown)
+{
+    m_isDiffsShown = isShown;
+    m_listTabs->SetSelected (isShown ? 1 : 0);
+
+    if (m_scaler.GetDpi() != 0)
+    {
+        Layout (GetBounds(), m_scaler);
+    }
+
+    if (m_onChanged)
+    {
+        m_onChanged();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorPanel::IsDifferencesShown
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BlockInspectorPanel::IsDifferencesShown() const
+{
+    return m_isDiffsShown && m_model != nullptr && m_model->IsComparing();
 }
 
 
@@ -1150,22 +1341,32 @@ void BlockInspectorPanel::LayoutGrid (const RECT & column, const DxuiDpiScaler &
 //
 //  BlockInspectorPanel::LayoutMiddle
 //
-//  The infobar and the list at the top, then a splitter, then the current
-//  block: its title row with Copy block at its right end, the field line,
-//  the edit bar or a long job's progress row, then the hex view beside the
-//  fields, with a splitter between them. The hex view is as wide as its
-//  columns, and the fields list has the rest.
+//  The infobar, the tabs while comparing, and the list or the Differences
+//  list at the top, then a splitter, then the current block: its title row
+//  with Copy block at its right end, the field line, the edit bar or a long
+//  job's progress row, then the hex view beside the fields, with a splitter
+//  between them. The hex view is as wide as its columns, and the fields
+//  list has the rest.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void BlockInspectorPanel::LayoutMiddle (const RECT & column, const DxuiDpiScaler & scaler)
 {
-    int  pad      = scaler.ToPx ((int) kPadDip);
-    int  splitter = scaler.ToPx ((int) kSplitterDip);
-    int  listEnd  = m_splitters.PlaceListEnd (column);
-    int  y        = 0;
-    int  hexEnd   = 0;
-    int  notice   = 0;
+    constexpr int  kTabsDip = 30;      // the tabs over the list while comparing
+    constexpr int  kTabDip  = 110;
+
+
+
+    int   pad      = scaler.ToPx ((int) kPadDip);
+    int   splitter = scaler.ToPx ((int) kSplitterDip);
+    int   listEnd  = m_splitters.PlaceListEnd (column);
+    int   y        = 0;
+    int   hexEnd   = 0;
+    int   notice   = 0;
+    int   tabs     = 0;
+    int   tabW     = scaler.ToPx (kTabDip);
+    bool  isDiffs  = IsDifferencesShown();
+    RECT  list     = {};
 
 
 
@@ -1179,8 +1380,27 @@ void BlockInspectorPanel::LayoutMiddle (const RECT & column, const DxuiDpiScaler
         notice += pad;
     }
 
-    m_nav.GetList().SetVisible (true);
-    m_nav.GetList().Layout ({ column.left, column.top + notice, column.right, std::max (listEnd, (int) column.top + notice) }, scaler);
+    //  While comparing, the tabs for the files and the Differences list.
+    if (m_listTabs != nullptr && m_listTabs->IsVisible())
+    {
+        tabs = scaler.ToPx (kTabsDip);
+
+        m_listTabs->SetTabs     ({ { { column.left, column.top + notice, column.left + tabW, column.top + notice + tabs }, L"Files" },
+                                   { { column.left + tabW, column.top + notice, column.left + 2 * tabW, column.top + notice + tabs }, L"Differences" } });
+        m_listTabs->SetSelected (isDiffs ? 1 : 0);
+        m_listTabs->Layout      ({ column.left, column.top + notice, column.right, column.top + notice + tabs }, scaler);
+    }
+
+    list = { column.left, column.top + notice + tabs, column.right, std::max (listEnd, (int) column.top + notice + tabs) };
+
+    m_nav.GetList().SetVisible (!isDiffs);
+    m_nav.GetList().Layout (list, scaler);
+
+    if (m_diffs != nullptr)
+    {
+        m_diffs->SetVisible (isDiffs);
+        m_diffs->Layout     (list, scaler);
+    }
 
     m_splitters.SetBarRect (BlockPanelSplitters::Bar::List, { column.left, listEnd + pad / 2, column.right, listEnd + pad / 2 + splitter });
 
@@ -1357,7 +1577,7 @@ bool BlockInspectorPanel::OnMouse (const DxuiMouseEvent & ev)
     if (ev.kind == DxuiMouseEventKind::Down && m_onPressed)
     {
         for (IDxuiControl * child : { (IDxuiControl *) &m_hexPane.GetHexView(), (IDxuiControl *) &m_nav.GetCrumbs(), (IDxuiControl *) &m_nav.GetSearch(),
-                                      (IDxuiControl *) &m_nav.GetTree(), (IDxuiControl *) &m_nav.GetList() })
+                                      (IDxuiControl *) &m_nav.GetTree(), (IDxuiControl *) &m_nav.GetList(), (IDxuiControl *) m_diffs })
         {
             RECT  r = child->GetBounds();
 
@@ -1379,7 +1599,8 @@ bool BlockInspectorPanel::OnMouse (const DxuiMouseEvent & ev)
 
     if (ev.kind == DxuiMouseEventKind::Wheel && !ev.ctrl)
     {
-        for (IDxuiControl * child : { (IDxuiControl *) &m_hexPane.GetHexView(), (IDxuiControl *) &m_hexPane.GetFields(), (IDxuiControl *) &m_nav.GetList(), (IDxuiControl *) &m_nav.GetTree() })
+        for (IDxuiControl * child : { (IDxuiControl *) &m_hexPane.GetHexView(), (IDxuiControl *) &m_hexPane.GetFields(), (IDxuiControl *) &m_nav.GetList(), (IDxuiControl *) &m_nav.GetTree(),
+                                      (IDxuiControl *) m_diffs })
         {
             RECT  r = child->GetBounds();
 

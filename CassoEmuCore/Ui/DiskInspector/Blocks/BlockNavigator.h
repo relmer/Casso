@@ -56,6 +56,9 @@ public:
     void  SetOnOpenBlock (BlockFn fn)   { m_onOpenBlock = std::move (fn); }
     void  SetOnHighlight (ChangedFn fn) { m_onHighlight = std::move (fn); }
 
+    //  The search text changed, so the list of files is the one to show.
+    void  SetOnQuery     (ChangedFn fn) { m_onQuery     = std::move (fn); }
+
     //  After the model's maps are read: the start for an image just opened,
     //  or the tree and the list built again from the new maps.
     void  Sync ();
@@ -136,9 +139,11 @@ private:
     ChangedFn                               m_onPlace;
     BlockFn                                 m_onOpenBlock;
     ChangedFn                               m_onHighlight;
+    ChangedFn                               m_onQuery;
     vector<BlockPlace>                      m_targets;
     std::wstring                            m_query;
     uint32_t                                m_generation   = 0;
+    uint32_t                                m_diffsBuilt   = 0;     // the comparison generation the tree and list were built for
     int                                     m_selected     = -1;
     int                                     m_sortColumn   = 0;
     bool                                    m_isDescending = false;

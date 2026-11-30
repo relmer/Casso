@@ -239,7 +239,7 @@ LPCWSTR BlockMap::GetRoleName (SectorRole role)
         case SectorRole::IndexBlock:          return L"Index block";
         case SectorRole::FileData:            return L"File data";
         case SectorRole::BadBlocksFile:       return L"Bad blocks";
-        case SectorRole::AllocatedUnowned:    return L"Marked used, in no file";
+        case SectorRole::AllocatedUnowned:    return L"Marked used, not in any file";
         case SectorRole::OwnedMarkedFree:     return L"In a file, marked free";
         case SectorRole::CrossLinked:         return L"In two or more files";
         case SectorRole::Free:                return L"Free";
@@ -270,7 +270,7 @@ std::wstring BlockMap::FormatRoleFinding (SectorRole role, size_t count, bool is
     switch (role)
     {
         case SectorRole::OwnedMarkedFree:  text = units + (isOne ? L" in use that is marked free"           : L" in use that are marked free");           break;
-        case SectorRole::AllocatedUnowned: text = units + (isOne ? L" that is marked used but is in no file" : L" that are marked used but are in no file"); break;
+        case SectorRole::AllocatedUnowned: text = units + (isOne ? L" that is marked used but isn't in any file" : L" that are marked used but aren't in any file"); break;
         case SectorRole::CrossLinked:      text = units + L" in two or more files";                                                                          break;
         default:                                                                                                                                             break;
     }
@@ -297,7 +297,7 @@ std::wstring BlockMap::FormatBlockFinding (SectorRole role)
     switch (role)
     {
         case SectorRole::OwnedMarkedFree:  text = L"This block is in use but is marked free";    break;
-        case SectorRole::AllocatedUnowned: text = L"This block is marked used but is in no file"; break;
+        case SectorRole::AllocatedUnowned: text = L"This block is marked used but isn't in any file"; break;
         case SectorRole::CrossLinked:      text = L"This block is in two or more files";         break;
         default:                                                                                  break;
     }

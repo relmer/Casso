@@ -84,12 +84,22 @@ private:
     static constexpr uint32_t  s_kEdgeColor  = 0xFF707880;   // the outline around each image's block while comparing
     static constexpr float     s_kViewGapDip = 8.0f;         // between the two views while comparing
 
+    static constexpr float  kMatchInkShare = 0.35f;     // a matching byte's ink, as the Sectors tab mixes it
+
     uint32_t  GetMarkColor   (uint8_t mark) const;
-    bool      PickStyle      (uint8_t mark, bool isSelected, DxuiHexViewTypes::ByteStyle & outStyle) const;
+    bool      PickStyle      (uint64_t offset, uint8_t mark, bool isSelected, DxuiHexViewTypes::ByteStyle & outStyle) const;
     void      CopySelection  (DxuiHexView & from, DxuiHexView & to);
     void      ShowOtherBytes (BlockInspectorModel & model, uint32_t block, std::span<const Byte> bytes);
 
     static std::wstring  GetThisName (const BlockInspectorModel & model);
+
+    //  The bytes of the field under the pointer in the field list.
+    struct HoverField
+    {
+        uint32_t  offset     = 0;
+        uint32_t  length     = 0;
+        int32_t   pairOffset = -1;
+    };
 
     void  FitRows (int widthPx, const DxuiDpiScaler & scaler);
 
@@ -106,6 +116,9 @@ private:
     uint32_t           m_changedArgb    = 0xFFE0A030;
     uint32_t           m_linkArgb       = 0xFF60D090;
     uint32_t           m_hoverArgb      = 0;
+    uint32_t           m_matchInkArgb   = 0;
     bool               m_isComparing    = false;
     bool               m_isCopyingSel   = false; // one view's selection is being copied to the other
+    HoverField         m_hoverField;
+    vector<bool>       m_isMatch;               // while comparing, each byte that matches the other image's
 };

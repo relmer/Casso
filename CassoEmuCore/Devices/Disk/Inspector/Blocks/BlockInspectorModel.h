@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "Devices/Disk/BlockImage.h"
+#include "Devices/Disk/Inspector/Blocks/BlockComparison.h"
 #include "Devices/Disk/Inspector/Blocks/BlockEditBuffer.h"
 #include "Devices/Disk/Inspector/Blocks/BlockFieldList.h"
 #include "Devices/Disk/Inspector/Blocks/BlockHistory.h"
@@ -219,6 +220,21 @@ public:
     bool              FindDifference (bool isForward, uint32_t & outBlock) const;
     BlockImageFile  * GetOther       () const { return m_other.get(); }
 
+    //  Every block whose bytes differ, in block order, dates included.
+    const vector<BlockDifference> &  GetDifferences () const { return m_differences; }
+
+    //  While dates are ignored, a block whose differing bytes are all in
+    //  catalog entries' dates and times isn't different. Off at first.
+    void  SetIgnoringDates (bool isIgnoring);
+    bool  IsIgnoringDates  () const { return m_isIgnoringDates; }
+
+    //  Counts each time the blocks that are different change, as when a
+    //  comparison starts or ends; zero before the first.
+    uint32_t  GetComparisonGeneration () const { return m_diffGeneration; }
+
+    //  For each file of a volume, how many of its blocks are different.
+    vector<uint32_t>  CountDifferentOfEach (int volume) const;
+
 private:
     static constexpr uint32_t  kRunBlocks = 256;     // blocks read at once while comparing
 
@@ -274,6 +290,7 @@ private:
     void     AnnotateSector      (const Place & place, const Block & bytes, vector<BlockField> & ioFields) const;
     bool     IsMapBlock          (uint32_t block, bool & outIsDescriptor) const;
     HRESULT  ComputeDifferences  (BlockJobProgress * progress);
+    void     ApplyIgnoring       ();
     void     ClearCache          ();
 
     std::unique_ptr<BlockImageFile>  m_file;
@@ -293,6 +310,9 @@ private:
     std::unique_ptr<BlockImageFile>  m_other;
     vector<bool>                     m_differs;
     size_t                           m_differCount     = 0;
+    vector<BlockDifference>          m_differences;
+    bool                             m_isIgnoringDates = false;
+    uint32_t                         m_diffGeneration  = 0;
     std::map<uint32_t, Block>        m_stored;
     std::map<uint32_t, Block>        m_storedOther;
     std::map<uint32_t, Tags>         m_tags;
