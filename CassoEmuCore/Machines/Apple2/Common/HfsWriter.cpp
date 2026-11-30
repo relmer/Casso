@@ -1869,9 +1869,8 @@ Error:
 //  HfsWriter::Format
 //
 //  Boot blocks 0 and 1, the master directory block in block 2, the volume
-//  bitmap from block 3, then the allocation blocks. An allocation block is
-//  the smallest power of two of 512-byte blocks that brings the count under
-//  65,536. The extents and catalog files are
+//  bitmap from block 3, then the allocation blocks. GetAllocationSectors
+//  returns the size of an allocation block. The extents and catalog files are
 //  the first allocation blocks, each about a 128th of the volume, and the
 //  root directory and its thread the catalog's only records. The copy of the
 //  master directory block is in the second-last block.
@@ -1899,14 +1898,11 @@ HRESULT HfsWriter::Format (std::vector<Byte> & outImage, size_t sectors, const s
 
     outImage.clear();
 
-    CBREx (sectors >= 800 && sectors <= 4194304, HRESULT_FROM_WIN32 (ERROR_INVALID_PARAMETER));
+    CBREx (sectors >= kMinVolumeSectors && sectors <= kMaxVolumeSectors, HRESULT_FROM_WIN32 (ERROR_INVALID_PARAMETER));
     valid = EncodeName (name, encoded) && encoded.size() <= kMaxVolumeNameLength;
     CBREx (valid, HRESULT_FROM_WIN32 (ERROR_INVALID_NAME));
 
-    while ((sectors - 5) / perBlock > 65535)
-    {
-        perBlock *= 2;
-    }
+    perBlock = GetAllocationSectors (sectors);
 
     bitmap     = (uint32_t) (((sectors - 5) / perBlock + 4095) / 4096);
     blocks     = (uint32_t) ((sectors - 3 - bitmap - 2) / perBlock);
@@ -1993,4 +1989,34 @@ Error:
     }
 
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HfsWriter::GetAllocationSectors
+//
+//  The smallest whole number of 512-byte sectors for which the volume has
+//  65,535 allocation blocks or fewer. The boot blocks, the master directory
+//  block, its copy and the last sector are outside the allocation
+//  blocks.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t HfsWriter::GetAllocationSectors (size_t sectors)
+{
+    constexpr size_t  kReservedSectors = 5;
+    constexpr size_t  kMaxBlocks       = 65535;
+
+
+
+    if (sectors <= kReservedSectors)
+    {
+        return 1;
+    }
+
+    return (uint32_t) ((sectors - kReservedSectors) / (kMaxBlocks + 1) + 1);
 }

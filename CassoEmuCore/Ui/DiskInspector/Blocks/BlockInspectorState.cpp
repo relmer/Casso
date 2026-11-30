@@ -74,12 +74,13 @@ BlockEditState BlockInspectorState::BuildEditState (const BlockInspectorModel & 
 //  BlockInspectorState::BuildLead
 //
 //  The status band's left end: the count of unsaved blocks, the
-//  comparison's result while comparing, the volume's chips, "Opening" while
-//  the file opens, and the selection.
+//  comparison's result while comparing, the volume's chips from
+//  InspectorText::BuildBlockChips, "Opening" while the file opens, and the
+//  selection.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-vector<InspectorStatusBar::LeadItem> BlockInspectorState::BuildLead (const BlockInspectorModel & model, bool isBusy, const std::wstring & selectionLine)
+vector<InspectorStatusBar::LeadItem> BlockInspectorState::BuildLead (const BlockInspectorModel & model, bool isBusy, const vector<SummaryChip> & chips, const std::wstring & selectionLine)
 {
     using LeadKind = InspectorStatusBar::LeadKind;
 
@@ -114,7 +115,7 @@ vector<InspectorStatusBar::LeadItem> BlockInspectorState::BuildLead (const Block
                            LeadKind::Result });
     }
 
-    for (const SummaryChip & chip : InspectorText::BuildBlockChips (model))
+    for (const SummaryChip & chip : chips)
     {
         items.push_back ({ chip.text, chip.isBad ? LeadKind::BadChip : LeadKind::Chip });
     }

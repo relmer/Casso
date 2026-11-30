@@ -139,7 +139,7 @@ public:
     TEST_METHOD (Lead_ClosedModelIsOpening)
     {
         BlockInspectorModel                   model;
-        vector<InspectorStatusBar::LeadItem>  items = BlockInspectorState::BuildLead (model, false, L"Selected: block 2");
+        vector<InspectorStatusBar::LeadItem>  items = BlockInspectorState::BuildLead (model, false, InspectorText::BuildBlockChips (model), L"Selected: block 2");
 
 
 
@@ -159,7 +159,7 @@ public:
         OpenModel (io, model);
         EditOneByte (model);
 
-        items = BlockInspectorState::BuildLead (model, true, L"Selected: block 2");
+        items = BlockInspectorState::BuildLead (model, true, InspectorText::BuildBlockChips (model), L"Selected: block 2");
 
         Assert::AreEqual ((size_t) 1, items.size());
         Assert::AreEqual (std::wstring (L"1 unsaved block"), items[0].text);
@@ -177,7 +177,7 @@ public:
 
         OpenModel (io, model);
 
-        items = BlockInspectorState::BuildLead (model, false, L"Selected: block 2");
+        items = BlockInspectorState::BuildLead (model, false, InspectorText::BuildBlockChips (model), L"Selected: block 2");
 
         Assert::IsTrue (items.size() > 1, L"the volume's chips come first");
         Assert::AreEqual (std::wstring (L"Selected: block 2"), items.back().text);

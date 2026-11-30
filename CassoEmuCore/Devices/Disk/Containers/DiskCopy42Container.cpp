@@ -192,3 +192,44 @@ void DiskCopy42Container::WriteBig32 (std::vector<Byte> & bytes, size_t at, uint
     bytes[at + 2] = (Byte) ((value >> 8) & 0xFF);
     bytes[at + 3] = (Byte) (value & 0xFF);
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskCopy42Container::TryMakeBlankHeader
+//
+//  A 400K or 800K disk is GCR and has 12 tag bytes for each block. A 720K or
+//  1.44 MB disk is MFM and has no tags. The format byte is $02 for 400K, $24
+//  for a ProDOS 800K disk, and $22 for a Mac 800K disk and for MFM disks.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskCopy42Container::TryMakeBlankHeader (uint32_t blocks, bool isMac, DiskCopy42Header & ioHeader)
+{
+    static constexpr struct { uint32_t blocks; Byte diskFormat; Byte proDosByte; Byte macByte; bool hasTags; }  kDisks[] =
+    {
+        { 800,  0, 0x02, 0x02, true  },
+        { 1440, 2, 0x22, 0x22, false },
+        { 1600, 1, 0x24, 0x22, true  },
+        { 2880, 3, 0x22, 0x22, false },
+    };
+
+
+
+    for (const auto & disk : kDisks)
+    {
+        if (disk.blocks == blocks)
+        {
+            ioHeader.diskFormat = disk.diskFormat;
+            ioHeader.formatByte = isMac ? disk.macByte : disk.proDosByte;
+            ioHeader.tags.assign (disk.hasTags ? (size_t) blocks * kTagBytesPerBlock : 0, 0);
+
+            return true;
+        }
+    }
+
+    return false;
+}

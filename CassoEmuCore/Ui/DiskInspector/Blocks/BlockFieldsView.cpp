@@ -268,7 +268,7 @@ void BlockFieldsView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, c
 
         if (m_top + i == m_hoverRow)
         {
-            painter.FillRect (left, y, width, row, theme.HoverBackground());
+            painter.FillRect (left, y, width, row, theme.ContentHover());
         }
 
         swprintf_s (at, L"+$%03X", field.offset);

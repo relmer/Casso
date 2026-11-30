@@ -22,6 +22,9 @@
 //  written back, so a copy onto a 32 MB partition reads and sends a few
 //  dozen blocks rather than the partition.
 //
+//  A .po, .hdv or .2mg file over 32 MB is changed the same way, in place,
+//  so a file copied onto a 1.5 GB volume doesn't rewrite 1.5 GB.
+//
 //  Any other image, a small partition among them, is read and written
 //  whole.
 //
@@ -37,7 +40,7 @@ public:
     CardVolumeEdit & operator= (const CardVolumeEdit &) = delete;
 
     //  False, with nothing opened, for any image but a ProDOS or HFS volume
-    //  on a partition of a card.
+    //  on a partition of a card or in a block image file over 32 MB.
     bool  TryOpen (IDiskFileIo & fileIo, const std::string & imagePath);
 
     const IVolume       & GetVolume () const { return *m_volume; }
@@ -55,7 +58,8 @@ public:
     //  reason for a failure.
     HRESULT  Commit (const BlockBuffer & edited, std::string & outRefusal);
 
-    //  "Partition 2: GAMES", or "Partition 2" for a volume with no name.
+    //  "Partition 2: GAMES", or "Partition 2" for a volume with no name. A
+    //  file's label is its path.
     std::string  GetLabel () const;
 
     //  "could not be written", followed by the reason for `hr` when one is known.
@@ -67,5 +71,6 @@ private:
     std::unique_ptr<IBlockStore>     m_store;
     std::unique_ptr<IVolume>         m_volume;
     VolumeKind                       m_kind   = VolumeKind::Unknown;
+    bool                             m_isFile = false;
     FileStamp                        m_stamp;
 };

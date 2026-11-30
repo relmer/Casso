@@ -334,6 +334,7 @@ static constexpr const char *  s_kpszEmulatorOptions[] =
     "hd",
     "smartport",
     "tape",
+    "videorom",
     "trace",
     "seed",
 
@@ -375,6 +376,7 @@ static constexpr CommandLineParser::EmulatorRelaunchRule  s_kEmulatorRelaunchRul
     { "hd",                 CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Drop   },
     { "smartport",          CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Drop   },
     { "tape",               CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Drop   },
+    { "videorom",           CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Repeat },
     { "trace",              CommandLineParser::OptionValue::OptionalSize, CommandLineParser::RelaunchRule::Repeat },
     { "seed",               CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Drop   },
     { "no-image-watch",     CommandLineParser::OptionValue::None,         CommandLineParser::RelaunchRule::Repeat },
@@ -414,6 +416,8 @@ static constexpr CommandLineParser::EmulatorFlag  s_kEmulatorFlags[] =
                                "Attach this image to the nth drive on the //c disk port, "
                                "for this run." },
     { "--tape",    " <file>",  "Insert this WAV, AIFF, MP3, or FLAC recording into the cassette recorder." },
+    { "--videorom", " <file>", "Use this character generator ROM, 2 KB or 4 KB, in place of the one "
+                               "the machine specifies." },
     { "--trace",   " [size]",  "Record a CPU execution trace, written to the desktop "
                               "by Debug > Save CPU trace or on a crash. A size takes "
                               "a K, M or G suffix." },
@@ -4496,6 +4500,7 @@ CommandLineOptions::EmulatorOptions CommandLineParser::ParseEmulator (int argc, 
         else if (arg == "--disk1"   && hasValue) { parsed.disk1   = argv[++i]; }
         else if (arg == "--disk2"   && hasValue) { parsed.disk2   = argv[++i]; }
         else if (arg == "--tape"    && hasValue) { parsed.tape    = argv[++i]; }
+        else if (arg == "--videorom" && hasValue) { parsed.videoRom = argv[++i]; }
         else if (arg == "--hd"        && hasValue) { ApplyBlockAttachment (argv[++i], false, parsed); }
         else if (arg == "--smartport" && hasValue) { ApplyBlockAttachment (argv[++i], true,  parsed); }
         else if (arg == "--explore" && hasValue) { parsed.explore = argv[++i]; }
@@ -4680,7 +4685,8 @@ void CommandLineParser::RefuseEmulatorArgument (const std::string               
           || canonical == "--tape"    || canonical == "--seed"
           || canonical == "--cleanup-old" || canonical == "--hd"
           || canonical == "--smartport" || canonical == "--launch"
-          || canonical == "--open"      || canonical == "--prompt-for-machine")
+          || canonical == "--open"      || canonical == "--prompt-for-machine"
+          || canonical == "--videorom")
     {
         parsed.refusalMessage = "Error: missing value for " + raw;
     }

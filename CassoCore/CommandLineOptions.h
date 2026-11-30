@@ -179,7 +179,7 @@ struct CommandLineOptions
         //  `init` takes the container as it finds it.
         //
         std::string  containerType;                    // --type: dsk, do, po, woz
-        std::string  sizeName;                         // --size: 140K, 800K, 5M, 10M, 20M, 32M
+        std::string  sizeName;                         // --size: 140K-32M, or 400K-4G for HFS
         std::string  formatName;                       // --format: dos33, prodos, none
         std::string  filesystem;                       // --filesystem: cpm, for an image with no recognized file system
         std::string  volumeName;                       // --volume: a DOS number or a ProDOS name
@@ -355,6 +355,7 @@ struct CommandLineOptions
         std::string  disk1;                            // --disk1 <image>
         std::string  disk2;                            // --disk2 <image>
         std::string  tape;                             // --tape <file>
+        std::string  videoRom;                         // --videorom <file>: replaces the machine's character ROM
 
         //  An image for one unit of a block device card, or for one device
         //  on a //c disk port chain, for this run only.

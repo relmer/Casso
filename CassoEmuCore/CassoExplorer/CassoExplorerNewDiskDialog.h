@@ -53,16 +53,36 @@ public:
         { L"13-sector (.d13)",      "d13"  },
     };
 
-    //  The sizes a ProDOS volume can be made at.
+    //  The sizes a ProDOS volume can be made at, then the larger HFS sizes and
+    //  an HFS size typed in.
     static constexpr Choice  kSizes[] =
     {
-        { L"140K (5.25\" disk)", "140k" },
-        { L"800K (3.5\" disk)",  "800k" },
-        { L"5 MB hard disk",     "5m"   },
-        { L"10 MB hard disk",    "10m"  },
-        { L"20 MB hard disk",    "20m"  },
-        { L"32 MB hard disk",    "32m"  },
+        { L"140K (5.25\" disk)",       "140k"  },
+        { L"400K (3.5\" disk)",        "400k"  },
+        { L"720K (3.5\" disk)",        "720k"  },
+        { L"800K (3.5\" disk)",        "800k"  },
+        { L"1.44 MB (3.5\" HD disk)",  "1440k" },
+        { L"5 MB hard disk",           "5m"    },
+        { L"10 MB hard disk",          "10m"   },
+        { L"20 MB hard disk",          "20m"   },
+        { L"32 MB hard disk",          "32m"   },
+        { L"100 MB hard disk (HFS)",   "100m"  },
+        { L"500 MB hard disk (HFS)",   "500m"  },
+        { L"1 GB hard disk (HFS)",     "1g"    },
+        { L"2 GB hard disk (HFS)",     "2g"    },
+        { L"Custom size (HFS)",        ""      },
     };
+
+    static constexpr int  kSize140K   = 0;   // indices into kSizes
+    static constexpr int  kSize400K   = 1;
+    static constexpr int  kSize720K   = 2;
+    static constexpr int  kSize800K   = 3;
+    static constexpr int  kSize1440K  = 4;
+    static constexpr int  kSize5M     = 5;
+    static constexpr int  kSize10M    = 6;
+    static constexpr int  kSize32M    = 8;
+    static constexpr int  kSize1G     = 11;
+    static constexpr int  kSizeCustom = (int) ARRAYSIZE (kSizes) - 1;
 
     //  CP/M's two boot disks, the default first.
     static constexpr const wchar_t *  kCpmSystems[] =
@@ -82,8 +102,10 @@ public:
     static std::string   MakeBootSource (int formatIndex, int cpmSystemIndex, const std::wstring & image);
 
     //  The request for the chosen indices. An index out of range takes the
-    //  first choice; an empty volume leaves the runner's default.
-    static DiskOperations::NewDiskRequest  MakeRequest (int formatIndex, int containerIndex, const std::wstring & volume, bool bootable, int sizeIndex = 0);
+    //  first choice; with an empty volume, the runner's default applies. The custom
+    //  size choice takes `customSize`, such as 1500M.
+    static DiskOperations::NewDiskRequest  MakeRequest (int formatIndex, int containerIndex, const std::wstring & volume, bool bootable, int sizeIndex = 0,
+                                                        const std::wstring & customSize = {});
 
     //  The file name with the container's extension, added when it has none.
     static std::wstring  ApplyExtension (const std::wstring & name, int containerIndex);
@@ -100,7 +122,7 @@ public:
     //  taken.
     static std::wstring  ValidateFileName  (const std::wstring & name, int containerIndex, const std::function<bool (const std::wstring &)> & exists);
     static std::wstring  ValidateVolume    (int formatIndex, const std::wstring & volume);
-    static std::wstring  ValidateSize      (int formatIndex, int containerIndex, int sizeIndex);
+    static std::wstring  ValidateSize      (int formatIndex, int containerIndex, int sizeIndex, const std::wstring & customSize = {});
 
     //  The most characters the volume field takes for a format: a DOS 3.3
     //  volume number's three digits, or a ProDOS name's fifteen characters.
@@ -124,6 +146,7 @@ public:
     static constexpr size_t  kMaxProDosVolumeLength = 15;
     static constexpr size_t  kMaxPascalVolumeLength = 7;
     static constexpr size_t  kMaxHfsVolumeLength    = 27;
+    static constexpr size_t  kMaxCustomSizeLength   = 11;
 };
 
 
@@ -155,6 +178,8 @@ public:
         DxuiComboBox    * format         = nullptr;
         DxuiLabel       * sizeLabel      = nullptr;
         DxuiComboBox    * size           = nullptr;
+        DxuiLabel       * customLabel    = nullptr;
+        DxuiTextInput   * custom         = nullptr;
         DxuiFieldError  * sizeError      = nullptr;
         DxuiLabel       * volumeLabel    = nullptr;
         DxuiTextInput   * volume         = nullptr;
@@ -286,6 +311,8 @@ private:
     DxuiComboBox          m_format;
     DxuiLabel             m_sizeLabel;
     DxuiComboBox          m_size;
+    DxuiLabel             m_customLabel;
+    DxuiTextInput         m_custom;
     DxuiFieldError        m_sizeError;
     DxuiLabel             m_volumeLabel;
     DxuiLabel             m_fileLabel;
