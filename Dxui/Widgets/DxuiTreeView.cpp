@@ -1531,8 +1531,8 @@ void DxuiTreeView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, cons
 
 void DxuiTreeView::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
 {
-    SetBounds (boundsDip);
-    SetDpi (scaler.GetDpi());
+    SetBounds   (boundsDip);
+    ApplyScaler (scaler);
 
     //  A shorter tree can leave the view scrolled past its own last row.
     SetTopRow (m_topRow);

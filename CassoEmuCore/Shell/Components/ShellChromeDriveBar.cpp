@@ -318,7 +318,7 @@ bool ShellChrome::ZoomDriveBar (POINT pt, float notches)
         m_driveBarZoomReadout.SetText        (std::format (L"Widgets: {:.0f}%", GetDriveBarZoom() * 100.0f));
         m_driveBarZoomReadout.SetFontSizeDip (s_kDriveBarZoomReadoutFontDp);
         m_driveBarZoomReadout.SetAlign       (DxuiTextHAlign::Center, DxuiTextVAlign::Center);
-        m_driveBarZoomReadout.SetDpi         (m_shell.m_scaler.GetDpi());
+        m_driveBarZoomReadout.Layout (m_driveBarZoomReadout.GetBounds(), m_shell.m_scaler);
         m_driveBarZoomReadout.SetOpacity     (1.0f);
         m_driveBarZoomReadout.Layout         (RECT { 0, middleY - halfH, rcClient.right, middleY + halfH }, m_shell.m_scaler);
         m_driveBarZoomReadout.SetVisible     (true);

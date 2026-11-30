@@ -181,7 +181,6 @@ void CompareDialog::OnCreate()
                                                      return s.kind == wanted.kind && (s.kind == ComparisonSourceKind::ImageFile || s.drive == wanted.drive);
                                                  });
 
-        group->SetDpi      (GetDpi());
         group->SetSelected (static_cast<int> (found - m_choices.begin()) % static_cast<int> (m_choices.size()));
         side++;
     }

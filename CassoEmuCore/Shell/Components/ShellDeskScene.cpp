@@ -1327,7 +1327,6 @@ void ShellDeskScene::SyncSceneViewReadout()
 
     m_sceneViewReadout.SetFontSizeDip (DxuiShadowedText::kFontDip);
     m_sceneViewReadout.SetAlign       (DxuiTextHAlign::Center, DxuiTextVAlign::Center);
-    m_sceneViewReadout.SetDpi         (m_shell.m_scaler.GetDpi());
     m_sceneViewReadout.Layout         (rc, m_shell.m_scaler);
     m_sceneViewReadout.SetVisible     (true);
 }
@@ -1374,7 +1373,7 @@ void ShellDeskScene::LayoutSceneCompass()
     rc.left   = rc.right  - sidePx;
     rc.top    = rc.bottom - sidePx;
 
-    m_sceneCompass.SetDpi     (m_shell.m_scaler.GetDpi());
+    m_sceneCompass.Layout (m_sceneCompass.GetBounds(), m_shell.m_scaler);
     m_sceneCompass.SetRect    (rc);
     m_sceneCompass.SetVisible (true);
 
@@ -1388,7 +1387,7 @@ void ShellDeskScene::LayoutSceneCompass()
     m_compassHint.SetText        (L"Hold Ctrl to pan");
     m_compassHint.SetFontSizeDip (DxuiShadowedText::kFontDip);
     m_compassHint.SetAlign       (DxuiTextHAlign::Center, DxuiTextVAlign::Center);
-    m_compassHint.SetDpi         (m_shell.m_scaler.GetDpi());
+    m_compassHint.Layout (m_compassHint.GetBounds(), m_shell.m_scaler);
     m_compassHint.SetOpacity     (m_compassHintOpacity);
     m_compassHint.Layout         (hint, m_shell.m_scaler);
     m_compassHint.SetVisible     (true);
@@ -1723,7 +1722,6 @@ void ShellDeskScene::SyncSceneDriveLabels()
         m_sceneDriveLabel[i].SetText        (name);
         m_sceneDriveLabel[i].SetFontSizeDip (fontDip);
         m_sceneDriveLabel[i].SetAlign       (DxuiTextHAlign::Center, DxuiTextVAlign::Center);
-        m_sceneDriveLabel[i].SetDpi         (m_shell.m_scaler.GetDpi());
         m_sceneDriveLabel[i].Layout         (nameRc, m_shell.m_scaler);
         m_sceneDriveLabel[i].SetVisible     (!name.empty() && !inScene && !IsBelowStripArea (rc, onStrip) && (!hoverOnly || m_sceneLabelHover == i));
 
@@ -1731,7 +1729,6 @@ void ShellDeskScene::SyncSceneDriveLabels()
         m_sceneDriveInfoIcon[i].SetFontFace    (DriveWidget::kInfoIconFamily);
         m_sceneDriveInfoIcon[i].SetFontSizeDip (fontDip);
         m_sceneDriveInfoIcon[i].SetAlign       (DxuiTextHAlign::Center, DxuiTextVAlign::Center);
-        m_sceneDriveInfoIcon[i].SetDpi         (m_shell.m_scaler.GetDpi());
         m_sceneDriveInfoIcon[i].Layout         (iconRc, m_shell.m_scaler);
         m_sceneDriveInfoIcon[i].SetVisible     (showIcon && !inScene && !IsBelowStripArea (rc, onStrip) && (!hoverOnly || m_sceneLabelHover == i));
 
@@ -1868,7 +1865,6 @@ void ShellDeskScene::SyncStripTapeLabels (const DeskSceneComposition            
         m_stripTapeLabel[i].SetText        (name);
         m_stripTapeLabel[i].SetFontSizeDip (s_kSceneDriveLabelFontDip);
         m_stripTapeLabel[i].SetAlign       (DxuiTextHAlign::Center, DxuiTextVAlign::Center);
-        m_stripTapeLabel[i].SetDpi         (m_shell.m_scaler.GetDpi());
         m_stripTapeLabel[i].Layout         (rc, m_shell.m_scaler);
         m_stripTapeLabel[i].SetVisible     (!name.empty() && !IsBelowStripArea (rc, onStrip));
     }

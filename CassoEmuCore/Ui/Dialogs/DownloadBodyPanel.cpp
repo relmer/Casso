@@ -18,6 +18,7 @@
 void DownloadBodyPanel::Layout (const RECT & boundsPx, const DxuiDpiScaler & scaler)
 {
     SetBounds  (boundsPx);
+    m_scaler   = scaler;
     m_dpiScale = (float) scaler.GetDpi() / (float) DxuiDpiScaler::kBaseDpi;
 }
 
@@ -42,6 +43,7 @@ void DownloadBodyPanel::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text,
     ctx.theme          = static_cast<const CassoTheme *> (&theme);
     ctx.customBodyRect = GetBounds();
     ctx.dpiScale       = m_dpiScale;
+    ctx.scaler         = m_scaler;
 
     if (m_paint)
     {

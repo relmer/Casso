@@ -473,7 +473,6 @@ void ShellChrome::SyncStandInBanner()
     m_standInBarSurface.Layout     (rc, m_shell.m_scaler);
     m_standInBarSurface.SetVisible (true);
 
-    m_standInBar.SetDpi     (m_shell.m_scaler.GetDpi());
     m_standInBar.Layout     (rc, m_shell.m_scaler);
     m_standInBar.SetVisible (true);
 }
@@ -539,7 +538,6 @@ void ShellChrome::SyncFrameRateReadout()
     m_fpsReadout.SetText        (text);
     m_fpsReadout.SetFontSizeDip (DxuiShadowedText::kFontDip);
     m_fpsReadout.SetAlign       (DxuiTextHAlign::Left, DxuiTextVAlign::Center);
-    m_fpsReadout.SetDpi         (m_shell.m_scaler.GetDpi());
     m_fpsReadout.Layout         (rc, m_shell.m_scaler);
     m_fpsReadout.SetVisible     (true);
 }
@@ -1994,7 +1992,6 @@ int ShellChrome::GetStandInBarHeightPx (float widthPx) const
     }
 
     measure.SetCentered (true);
-    measure.SetDpi      (m_shell.m_scaler.GetDpi());
 
     if (text != nullptr)
     {
@@ -2211,7 +2208,7 @@ void ShellChrome::SyncNotice()
 
     //  Measured where there is a renderer to ask; the estimate is the
     //  fallback for the frames before the renderer exists.
-    m_notices.SetDpi (m_shell.m_scaler.GetDpi());
+    m_notices.Layout (m_notices.GetBounds(), m_shell.m_scaler);
 
     rc.bottom = rc.top + (LONG) m_notices.MeasureHeightPx (text, width, m_shell.m_scaler);
 

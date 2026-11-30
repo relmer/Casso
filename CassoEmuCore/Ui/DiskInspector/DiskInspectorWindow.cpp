@@ -928,9 +928,9 @@ void DiskInspectorWindow::LayoutContent (const RECT & boundsDip, const DxuiDpiSc
     right            = f.trackColumn;
 
     m_session.scaler = scaler;
-    m_tooltip.SetDpi (scaler.GetDpi());
+    m_tooltip.Layout (m_tooltip.GetBounds(), scaler);
     m_tooltip.SetViewportSize (width, boundsDip.bottom - boundsDip.top);
-    m_zoomNote.SetDpi (scaler.GetDpi());
+    m_zoomNote.Layout (m_zoomNote.GetBounds(), scaler);
     m_zoomNote.SetViewportSize (width, boundsDip.bottom - boundsDip.top);
     m_session.context.scenePx = boundsDip;
 

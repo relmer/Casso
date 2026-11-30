@@ -107,20 +107,20 @@ void ThemePage::PaintPreviewWindow (IDxuiPainter                         & paint
                                    uint32_t                               frameArgb,
                                    PreviewSceneRequest                  & outScene)
 {
-    RECT     fitRect      = availRect;
-    RECT     prevRect     = {};
-    float    shadowPx     = DxuiShadow::kMarginDip * pageScale;
-    float    scale        = 0.0f;
-    HRESULT  hr           = S_OK;
-    int      prevW        = 0;
-    int      prevH        = 0;
-    int      titleH       = 0;
-    int      navH         = 0;
-    int      driveBarH    = 0;
-    int      screenH      = 0;
-    UINT     effectiveDpi = 0;
+    RECT           fitRect       = availRect;
+    RECT           prevRect      = {};
+    float          shadowPx      = DxuiShadow::kMarginDip * pageScale;
+    float          scale         = 0.0f;
+    HRESULT        hr            = S_OK;
+    int            prevW         = 0;
+    int            prevH         = 0;
+    int            titleH        = 0;
+    int            navH          = 0;
+    int            driveBarH     = 0;
+    int            screenH       = 0;
+    UINT           effectiveDpi  = 0;
     DxuiDpiScaler  previewScaler;
-    auto      ScalePx  = [&scale] (int dp) -> int { return (int) ((float) dp * scale); };
+    auto           ScalePx       = [&scale] (int dp) -> int { return (int) ((float) dp * scale); };
 
 
 
@@ -682,7 +682,6 @@ void ThemePage::SetThemes (std::vector<std::string>  themeIds,
 
 void ThemePage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
 {
-    UINT  dpi        = scaler.GetDpi();
     int   pad        = scaler.ToPx (kPagePadDp);
     int   rowHeight  = scaler.ToPx (kRowHeightDp);
     int   labelWidth = scaler.ToPx (kLabelWidthDp);
@@ -728,8 +727,8 @@ void ThemePage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
     // form's Arrange call above) are unaffected.
     DxuiPanel::SetBounds (rect);
 
-    m_themeLabel.SetDpi    (dpi);
-    m_themeDropdown.SetDpi (dpi);
+    m_themeLabel.Layout (m_themeLabel.GetBounds(), scaler);
+    m_themeDropdown.Layout (m_themeDropdown.GetBounds(), scaler);
 
     // FR-132: the form policy stretches the theme dropdown to fill the
     // row, leaving no room for a button. Re-fix the dropdown to its
@@ -745,7 +744,7 @@ void ThemePage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
 
     m_applyNowButton.Layout (MakeRect ((int) dropB.right + applyGap, (int) dropB.top,
                                        applyWidth, (int) (dropB.bottom - dropB.top)));
-    m_applyNowButton.SetDpi (dpi);
+    m_applyNowButton.Layout (m_applyNowButton.GetBounds(), scaler);
 
     // CRT-monitor opt-in row directly under the theme row, spanning the
     // label + dropdown + button width so the caption never truncates.
@@ -755,7 +754,7 @@ void ThemePage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
                                  rowHeight);
 
         m_crtMonitorCheckbox.Layout (cbRect, scaler);
-        m_crtMonitorCheckbox.SetDpi (dpi);
+        m_crtMonitorCheckbox.Layout (m_crtMonitorCheckbox.GetBounds(), scaler);
 
         // Layout writes bounds unconditionally, so re-assert the hidden state
         // the selection put the row in -- a compact theme keeps it away.
@@ -770,7 +769,7 @@ void ThemePage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
                                  rowHeight);
 
         m_autoHideDrivesCheckbox.Layout (cbRect, scaler);
-        m_autoHideDrivesCheckbox.SetDpi (dpi);
+        m_autoHideDrivesCheckbox.Layout (m_autoHideDrivesCheckbox.GetBounds(), scaler);
     }
 
     // Edge-smoothing row under it, laid out on the same grid as the theme row
@@ -781,10 +780,10 @@ void ThemePage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
         int   aaSliderW = scaler.ToPx (150);
 
         m_aaLabel.Layout  (MakeRect (x, aaTop, labelWidth, rowHeight), scaler);
-        m_aaLabel.SetDpi  (dpi);
+        m_aaLabel.Layout (m_aaLabel.GetBounds(), scaler);
 
         m_aaSlider.Layout (MakeRect (x + labelWidth, aaTop, aaSliderW, rowHeight), scaler);
-        m_aaSlider.SetDpi (dpi);
+        m_aaSlider.Layout (m_aaSlider.GetBounds(), scaler);
     }
 
     m_lastLayoutRect     = rect;

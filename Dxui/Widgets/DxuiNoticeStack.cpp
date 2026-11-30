@@ -44,7 +44,7 @@ void DxuiNoticeStack::Push (const std::wstring & text, int64_t nowMs)
 
     notice.banner = std::make_unique<DxuiTimedInfoBanner>();
     notice.banner->SetParent     (this);
-    notice.banner->SetDpi        (m_dpi);
+    notice.banner->Layout        (notice.banner->GetBounds(), m_scaler);
     notice.banner->SetDurationMs (m_durationMs);
     notice.banner->Show          (text, nowMs);
 
@@ -201,26 +201,6 @@ float DxuiNoticeStack::GetOffsetPx (size_t index, int64_t nowMs) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DxuiNoticeStack::SetDpi
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void DxuiNoticeStack::SetDpi (UINT dpi)
-{
-    m_dpi = dpi;
-
-    for (Notice & notice : m_notices)
-    {
-        notice.banner->SetDpi (dpi);
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  DxuiNoticeStack::MeasureHeightPx
 //
 //  Each notice's height is kept, not only the total: an expiry slides the
@@ -241,6 +221,7 @@ float DxuiNoticeStack::MeasureHeightPx (
 
 
 
+    m_scaler = scaler;
     m_gapPx = std::ceil (scaler.ToPxf ((float) kGapDip));
 
     for (Notice & notice : m_notices)
@@ -279,6 +260,7 @@ void DxuiNoticeStack::Layout (const RECT & boundsDip, const DxuiDpiScaler & scal
 
 
     SetBounds (boundsDip);
+    m_scaler = scaler;
 
     for (size_t i = 0; i < m_notices.size(); i++)
     {

@@ -1070,7 +1070,7 @@ void DxuiTabStrip::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
 
 
     SetBounds (boundsDip);
-    m_scaler.SetDpi (scaler.GetDpi());
+    m_scaler = scaler;
 
     //  A tab selected before the first layout, or one a narrower strip cuts
     //  off, comes into view; after any other layout the scroll is where the

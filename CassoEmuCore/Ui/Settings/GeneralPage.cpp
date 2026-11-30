@@ -189,7 +189,6 @@ void GeneralPage::SetSkippedText (const std::wstring & text)
 
 void GeneralPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
 {
-    UINT  dpi        = scaler.GetDpi();
     int   pad        = scaler.ToPx (kPagePadDp);
     int   rowHeight  = scaler.ToPx (kRowHeightDp);
     int   rowStep    = rowHeight + scaler.ToPx (kRowGapDp);
@@ -242,17 +241,17 @@ void GeneralPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
     m_folderMaxWidthPx = innerW;
     m_folderLink.Layout (MakeRect (x, y, innerW, rowHeight));
 
-    m_updatesHeading.SetDpi     (dpi);
-    m_autoUpdateCheckbox.SetDpi (dpi);
-    m_lastCheckedLabel.SetDpi   (dpi);
-    m_checkNowButton.SetDpi     (dpi);
-    m_skippedLabel.SetDpi       (dpi);
-    m_stopSkipButton.SetDpi     (dpi);
-    m_downloadsHeading.SetDpi   (dpi);
-    m_audioOfferCheckbox.SetDpi (dpi);
-    m_romOfferCheckbox.SetDpi   (dpi);
-    m_folderHeading.SetDpi      (dpi);
-    m_folderLink.SetDpi         (dpi);
+    m_updatesHeading.Layout (m_updatesHeading.GetBounds(), scaler);
+    m_autoUpdateCheckbox.Layout (m_autoUpdateCheckbox.GetBounds(), scaler);
+    m_lastCheckedLabel.Layout (m_lastCheckedLabel.GetBounds(), scaler);
+    m_checkNowButton.Layout (m_checkNowButton.GetBounds(), scaler);
+    m_skippedLabel.Layout (m_skippedLabel.GetBounds(), scaler);
+    m_stopSkipButton.Layout (m_stopSkipButton.GetBounds(), scaler);
+    m_downloadsHeading.Layout (m_downloadsHeading.GetBounds(), scaler);
+    m_audioOfferCheckbox.Layout (m_audioOfferCheckbox.GetBounds(), scaler);
+    m_romOfferCheckbox.Layout (m_romOfferCheckbox.GetBounds(), scaler);
+    m_folderHeading.Layout (m_folderHeading.GetBounds(), scaler);
+    m_folderLink.Layout (m_folderLink.GetBounds(), scaler);
 
     DxuiPanel::SetBounds (rect);
 

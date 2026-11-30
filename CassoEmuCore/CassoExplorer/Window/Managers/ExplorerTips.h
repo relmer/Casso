@@ -39,7 +39,7 @@ public:
     //  The tooltip, which follows the pointer, at the window's DPI and size.
     void  Create        (DxuiHwndSource * popupHost) { m_tooltip.SetPopupHost (popupHost); m_tooltip.SetFollowPointer (true); }
     void  ApplyTheme    (const DxuiTheme & theme) { m_tooltip.SetTheme (theme); }
-    void  Layout        (UINT dpi, int widthPx, int heightPx) { m_tooltip.SetDpi (dpi); m_tooltip.SetViewportSize (widthPx, heightPx); }
+    void  Layout        (const DxuiDpiScaler & scaler, int widthPx, int heightPx) { m_tooltip.Layout (m_tooltip.GetBounds(), scaler); m_tooltip.SetViewportSize (widthPx, heightPx); }
     void  HideImmediate () { m_tooltip.HideImmediate(); }
 
     TipOwner             GetOwner   () const { return m_tipOwner; }
