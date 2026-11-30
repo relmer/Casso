@@ -69,10 +69,14 @@ jobs:
       #
       # Every project but ScenarioTests. CI doesn't run the scenario tests, and
       # building them took a sixth of each job. Build.ps1 builds them locally.
+      #
+      # Through scripts/CiBuild.proj, not Casso.sln -t:"...". The solution form
+      # built the projects one at a time on one node, so the program links and
+      # UnitTest ran in sequence. The project builds them in parallel.
       - name: Build
         shell: pwsh
         run: |
-          msbuild Casso.sln -m -t:"Ehm;CassoCore;Dxui;MeshCreator;CassoEmuCore;Casso;CassoCli;CassoExplorer;CassoShellExtension;CassoStorageCardBroker;UnitTest" -p:Configuration=${{ matrix.configuration }} -p:Platform=${{ matrix.platform }} -p:PreBuildEventUseInBuild=false -p:PostBuildEventUseInBuild=false -p:PreferredToolArchitecture=x64
+          msbuild scripts/CiBuild.proj -m -p:CassoBuild=Ehm+CassoCore+Dxui+MeshCreator+CassoEmuCore+Casso+CassoCli+CassoExplorer+CassoShellExtension+CassoStorageCardBroker+UnitTest -p:Configuration=${{ matrix.configuration }} -p:Platform=${{ matrix.platform }} -p:PreBuildEventUseInBuild=false -p:PostBuildEventUseInBuild=false -p:PreferredToolArchitecture=x64
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       # The ROMs are Apple's and are not in the repository. The suite reads
@@ -177,17 +181,15 @@ jobs:
       - name: Analyze
         shell: pwsh
         run: |
-          $targets = '${{ matrix.projects }}' -replace '\+', ';'
-          msbuild Casso.sln -m -t:"$targets" -p:Configuration=Debug -p:Platform=x64 -p:PreBuildEventUseInBuild=false -p:PostBuildEventUseInBuild=false -p:PreferredToolArchitecture=x64 -p:CassoAnalyze=${{ matrix.projects }}
+          msbuild scripts/CiBuild.proj -m -p:CassoBuild=${{ matrix.projects }} -p:Configuration=Debug -p:Platform=x64 -p:PreBuildEventUseInBuild=false -p:PostBuildEventUseInBuild=false -p:PreferredToolArchitecture=x64 -p:CassoAnalyze=${{ matrix.projects }}
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+  # Release only. Debug ARM64 doesn't ship, and CI has no ARM64 machine to run
+  # any ARM64 binary on, so a Debug build here would only compile code that the
+  # x64 jobs and the Release build below already compile.
   build-arm64:
     runs-on: windows-latest
     timeout-minutes: 45
-    strategy:
-      matrix:
-        configuration: [Debug, Release]
-      fail-fast: false
 
     steps:
       - uses: actions/checkout@v6
@@ -197,22 +199,22 @@ jobs:
 
       # 64-bit tools, as the x64 build above uses and for the same reason.
       #
-      # Only the three programs, the shell extension and the libraries they
-      # link, not UnitTest or ScenarioTests. An ARM64 test DLL cannot run on
-      # this x64 runner, and
-      # building the two took over half of the Release job: about twelve
-      # minutes to compile and analyze UnitTest, then six and a half for its
-      # link-time code generation. The x64 jobs compile and run the same test
-      # code.
+      # Only what ships: the programs, the shell extension and the libraries
+      # they link. Not UnitTest or ScenarioTests, since an ARM64 test DLL
+      # cannot run on this x64 runner. Building the two took over half of this
+      # job when it did: about twelve minutes to compile and analyze UnitTest,
+      # then six and a half for its link-time code generation. The x64 jobs
+      # compile and run the same test code.
       #
-      # No code analysis, for the reason given at the analyze job.
+      # No code analysis, for the reason given at the analyze job. Built
+      # through scripts/CiBuild.proj, for the reason given at the x64 build.
       - name: Build ARM64
-        run: msbuild Casso.sln -m -t:"Casso;CassoCli;CassoExplorer;CassoShellExtension" -p:Configuration=${{ matrix.configuration }} -p:Platform=ARM64 -p:PreBuildEventUseInBuild=false -p:PostBuildEventUseInBuild=false -p:PreferredToolArchitecture=x64
+        run: msbuild scripts/CiBuild.proj -m -p:CassoBuild=Casso+CassoCli+CassoExplorer+CassoShellExtension+CassoStorageCardBroker -p:Configuration=Release -p:Platform=ARM64 -p:PreBuildEventUseInBuild=false -p:PostBuildEventUseInBuild=false -p:PreferredToolArchitecture=x64
 
       # Hand the Release ARM64 binaries to the release job so it doesn't rebuild
       # them. Only on master pushes (the only place the release job runs).
       - name: Upload Release ARM64 binaries
-        if: matrix.configuration == 'Release' && github.ref == 'refs/heads/master'
+        if: github.ref == 'refs/heads/master'
         uses: actions/upload-artifact@v7
         with:
           name: release-arm64
