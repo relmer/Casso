@@ -2395,9 +2395,9 @@ The saved reads are in `Downloads`: `Karateka recapture 8.woz.reads` (written an
 - [x] T1541 Phase A: `BlockImageTabs` with thumbnails while comparing, the Differences overlay chip and the difference coloring. Remove the dimming and outlines from `BlockMapView`
 - [ ] T1542 Phase A: the owner's look at the layout, the text approved, and every toolbar button and the search box checked with the mouse
 - [x] T1543 Phase B: a differing hex row drawn twice, A's over B's, with unit tests for the row arithmetic. The fields' A and B columns, both block numbers in the header line, and Ctrl+C in a B row
-- [ ] T1544 Phase C: `FileBlockList` for ProDOS, Pascal and HFS, with unit tests for each storage type, sparse blocks and forks
-- [ ] T1545 Phase C: `VolumeComparison` with the Dates and Location options, progress and cancel, and the unit tests the plan lists
-- [ ] T1546 Phase C: run `VolumeComparison` from `BlockInspectorModel` after `CompareWith`, with the same-layout shortcut
+- [x] T1544 Phase C: `FileBlockList` for ProDOS, Pascal and HFS, with unit tests for each storage type, sparse blocks and forks
+- [x] T1545 Phase C: `VolumeComparison` with the Dates and Location options, progress and cancel, and the unit tests the plan lists
+- [x] T1546 Phase C: run `VolumeComparison` from `BlockInspectorModel` after `CompareWith`, with the same-layout shortcut
 - [ ] T1547 Phase D: the Differences tab as a tree over `VolumeComparison`'s result, with the pills, the options, the infobar's totals, and Previous and Next over the block and field rows
 - [ ] T1548 Phase D: the map's and thumbnails' coloring by kind, a selected row selected in both images, and the owner's look with pairs of the same and of different layouts
 - [ ] T1549 Phase E: `BlockStripView` over `FileBlockList`, two aligned rows while comparing, with unit tests for the cells and the hit test

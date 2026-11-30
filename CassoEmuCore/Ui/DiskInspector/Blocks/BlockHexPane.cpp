@@ -426,6 +426,7 @@ void BlockHexPane::Layout (const RECT & hexPx, const RECT & fieldsPx, const Dxui
 
 
 
+
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  BlockHexPane::RefitRows

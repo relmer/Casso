@@ -65,6 +65,7 @@ private:
     static constexpr Byte      kSubdirHeader    = 0xE;
     static constexpr Byte      kVolumeHeader    = 0xF;
     static constexpr uint32_t  kResourceFork    = 0x100;
+    static constexpr uint32_t  kOffForkEof      = 0x05;
     static constexpr uint32_t  kFinderInfo      = 0x08;
     static constexpr uint32_t  kFinderEntry     = 18;
     static constexpr Byte      kNameMask        = 0x0F;

@@ -380,6 +380,8 @@
     <ClCompile Include="Devices\Disk\Inspector\FieldLocator.cpp" />
     <ClCompile Include="Devices\Disk\Inspector\Blocks\ApplePartitionMap.cpp" />
     <ClCompile Include="Devices\Disk\Inspector\Blocks\BlockComparison.cpp" />
+    <ClCompile Include="Devices\Disk\Inspector\Blocks\FileBlockList.cpp" />
+    <ClCompile Include="Devices\Disk\Inspector\Blocks\VolumeComparison.cpp" />
     <ClCompile Include="Devices\Disk\Inspector\Blocks\BlockEditBuffer.cpp" />
     <ClCompile Include="Devices\Disk\Inspector\Blocks\BlockHistory.cpp" />
     <ClCompile Include="Devices\Disk\Inspector\Blocks\BlockImageFile.cpp" />
@@ -1700,6 +1702,8 @@
     <ClInclude Include="Devices\Disk\Inspector\FieldLocator.h" />
     <ClInclude Include="Devices\Disk\Inspector\Blocks\ApplePartitionMap.h" />
     <ClInclude Include="Devices\Disk\Inspector\Blocks\BlockComparison.h" />
+    <ClInclude Include="Devices\Disk\Inspector\Blocks\FileBlockList.h" />
+    <ClInclude Include="Devices\Disk\Inspector\Blocks\VolumeComparison.h" />
     <ClInclude Include="Devices\Disk\Inspector\Blocks\BlockEditBuffer.h" />
     <ClInclude Include="Devices\Disk\Inspector\Blocks\BlockHistory.h" />
     <ClInclude Include="Devices\Disk\Inspector\Blocks\BlockImageFile.h" />

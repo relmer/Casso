@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Devices/Disk/Inspector/Blocks/BlockInspectorModel.h"
+#include "Devices/Disk/MemoryBlockStore.h"
 
 
 
@@ -21,10 +22,16 @@ HRESULT BlockInspectorModel::CompareWith (std::unique_ptr<BlockImageFile> other,
 
     CBRAEx (isOther, E_INVALIDARG);
 
-    m_other = std::move (other);
+    m_otherModel = std::make_unique<BlockInspectorModel>();
     m_storedOther.clear();
 
+    hr = m_otherModel->Open (std::move (other));
+    CHR (hr);
+
     hr = ComputeDifferences (progress);
+    CHR (hr);
+
+    hr = CompareVolumes (progress);
     CHR (hr);
 
 Error:
@@ -53,7 +60,7 @@ Error:
 HRESULT BlockInspectorModel::ComputeDifferences (BlockJobProgress * progress)
 {
     HRESULT             hr         = S_OK;
-    uint32_t            count      = std::max (GetBlockCount(), m_other->GetBlockCount());
+    uint32_t            count      = std::max (GetBlockCount(), m_otherModel->GetBlockCount());
     uint32_t            first      = 0;
     uint32_t            step       = 0;
     uint32_t            inMine     = 0;
@@ -86,8 +93,8 @@ HRESULT BlockInspectorModel::ComputeDifferences (BlockJobProgress * progress)
         }
 
         step    = std::min (kRunBlocks, count - first);
-        inMine  = first < GetBlockCount()           ? std::min (step, GetBlockCount() - first)           : 0;
-        inOther = first < m_other->GetBlockCount()  ? std::min (step, m_other->GetBlockCount() - first)  : 0;
+        inMine  = first < GetBlockCount()                ? std::min (step, GetBlockCount() - first)                : 0;
+        inOther = first < m_otherModel->GetBlockCount()  ? std::min (step, m_otherModel->GetBlockCount() - first)  : 0;
 
         std::fill (mine.begin(),   mine.end(),   Byte (0));
         std::fill (theirs.begin(), theirs.end(), Byte (0));
@@ -100,7 +107,7 @@ HRESULT BlockInspectorModel::ComputeDifferences (BlockJobProgress * progress)
 
         if (inOther > 0)
         {
-            hr = m_other->GetStore().ReadBlocks (first, inOther, theirs);
+            hr = m_otherModel->GetFile().GetStore().ReadBlocks (first, inOther, theirs);
             CHR (hr);
         }
 
@@ -148,7 +155,7 @@ Error:
 
 void BlockInspectorModel::ApplyIgnoring()
 {
-    uint32_t  count = m_other != nullptr ? std::max (GetBlockCount(), m_other->GetBlockCount()) : 0;
+    uint32_t  count = m_otherModel != nullptr ? std::max (GetBlockCount(), m_otherModel->GetBlockCount()) : 0;
 
 
 
@@ -185,6 +192,197 @@ void BlockInspectorModel::SetIgnoringDates (bool isIgnoring)
 
     m_isIgnoringDates = isIgnoring;
     ApplyIgnoring();
+    ApplyOptions();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorModel::SetComparingLocation
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockInspectorModel::SetComparingLocation (bool isComparing)
+{
+    if (isComparing == m_isComparingLocation)
+    {
+        return;
+    }
+
+    m_isComparingLocation = isComparing;
+    ApplyOptions();
+    m_diffGeneration++;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorModel::ApplyOptions
+//
+//  The comparison by file with the Dates and Location options applied.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockInspectorModel::ApplyOptions()
+{
+    VolumeComparisonOptions  options;
+
+
+
+    options.isComparingDates    = !m_isIgnoringDates;
+    options.isComparingLocation = m_isComparingLocation;
+
+    m_volumeDiffs.clear();
+
+    for (const VolumeDifferences & all : m_volumeDiffsAll)
+    {
+        m_volumeDiffs.push_back (VolumeComparison::Filter (all, options));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorModel::CompareVolumes
+//
+//  Each pair of volumes, paired by their position on the card. A volume in
+//  one image alone is compared with an empty one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT BlockInspectorModel::CompareVolumes (BlockJobProgress * progress)
+{
+    HRESULT            hr     = S_OK;
+    int                count  = std::max (GetVolumeCount(), m_otherModel->GetVolumeCount());
+    int                volume = 0;
+    VolumeDifferences  differences;
+
+
+
+    m_volumeDiffsAll.clear();
+
+    for (volume = 0; volume < count; volume++)
+    {
+        hr = CompareVolumePair (volume, progress, differences);
+        CHR (hr);
+
+        m_volumeDiffsAll.push_back (std::move (differences));
+    }
+
+Error:
+    ApplyOptions();
+
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorModel::MakeComparedVolume
+//
+//  A volume of blocks as its map and store. A DOS volume of sectors, whose
+//  map's units are sectors, is compared by position over its blocks, with
+//  a map of no file system in `ioSpareMap`; a volume the image doesn't have
+//  is empty.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+ComparedVolume BlockInspectorModel::MakeComparedVolume (
+    BlockInspectorModel            & model,
+    int                              volume,
+    BlockMap                       & ioSpareMap,
+    std::unique_ptr<IBlockStore>   & ioSpareStore)
+{
+    const Volume  * place = volume < model.GetVolumeCount() ? model.m_volumes[volume].get() : nullptr;
+
+
+
+    ioSpareMap = BlockMap();
+
+    if (place != nullptr && !place->isSectors)
+    {
+        return { place->map, *place->store };
+    }
+
+    if (place != nullptr)
+    {
+        ioSpareStore = std::make_unique<OffsetBlockStore> (model.m_file->GetStore(), place->first, place->count);
+        ioSpareMap.blocks.assign (place->count, BlockMapEntry());
+    }
+    else
+    {
+        ioSpareStore = std::make_unique<MemoryBlockStore> (vector<Byte>());
+    }
+
+    return { ioSpareMap, *ioSpareStore };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorModel::CompareVolumePair
+//
+//  Two volumes of blocks at the same place in both images are passed the
+//  blocks that differ by position, found as the images were compared.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT BlockInspectorModel::CompareVolumePair (int volume, BlockJobProgress * progress, VolumeDifferences & outDifferences)
+{
+    HRESULT                       hr        = S_OK;
+    BlockMap                      spareMapA;
+    BlockMap                      spareMapB;
+    std::unique_ptr<IBlockStore>  spareA;
+    std::unique_ptr<IBlockStore>  spareB;
+    ComparedVolume                a         = MakeComparedVolume (*this, volume, spareMapA, spareA);
+    ComparedVolume                b         = MakeComparedVolume (*m_otherModel, volume, spareMapB, spareB);
+    VolumeComparison              comparison (a, b, progress);
+    bool                          isPaired  = volume < GetVolumeCount() && volume < m_otherModel->GetVolumeCount();
+    uint32_t                      first     = isPaired ? GetVolumeFirst (volume) : 0;
+    uint32_t                      count     = isPaired ? GetVolumeSize (volume) : 0;
+    vector<bool>                  differs;
+
+
+
+    isPaired = isPaired && first == m_otherModel->GetVolumeFirst (volume) && count == m_otherModel->GetVolumeSize (volume);
+
+    if (isPaired)
+    {
+        differs.assign (count, false);
+
+        for (const BlockDifference & difference : m_differences)
+        {
+            if (difference.block >= first && difference.block - first < count)
+            {
+                differs[difference.block - first] = true;
+            }
+        }
+    }
+
+    hr = comparison.Compare (outDifferences, isPaired ? &differs : nullptr);
+    CHR (hr);
+
+    outDifferences.volume = volume;
+    outDifferences.firstA = volume < GetVolumeCount() ? GetVolumeFirst (volume) : 0;
+    outDifferences.firstB = volume < m_otherModel->GetVolumeCount() ? m_otherModel->GetVolumeFirst (volume) : 0;
+
+Error:
+    return hr;
 }
 
 
@@ -244,9 +442,11 @@ vector<uint32_t> BlockInspectorModel::CountDifferentOfEach (int volume) const
 
 void BlockInspectorModel::EndComparison()
 {
-    m_other.reset();
+    m_otherModel.reset();
     m_differs.clear();
     m_differences.clear();
+    m_volumeDiffsAll.clear();
+    m_volumeDiffs.clear();
     m_storedOther.clear();
 
     m_differCount = 0;
@@ -269,8 +469,8 @@ void BlockInspectorModel::EndComparison()
 HRESULT BlockInspectorModel::ReadOtherBlock (uint32_t block, Block & outBytes)
 {
     HRESULT  hr      = S_OK;
-    bool     isOther = m_other != nullptr;
-    bool     isPast  = isOther && block >= m_other->GetBlockCount();
+    bool     isOther = m_otherModel != nullptr;
+    bool     isPast  = isOther && block >= m_otherModel->GetBlockCount();
     auto     cached  = m_storedOther.find (block);
 
 
@@ -287,7 +487,7 @@ HRESULT BlockInspectorModel::ReadOtherBlock (uint32_t block, Block & outBytes)
 
     if (!isPast)
     {
-        hr = m_other->GetStore().ReadBlocks (block, 1, outBytes);
+        hr = m_otherModel->GetFile().GetStore().ReadBlocks (block, 1, outBytes);
         CHR (hr);
     }
 

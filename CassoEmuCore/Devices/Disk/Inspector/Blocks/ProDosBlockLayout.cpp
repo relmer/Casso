@@ -332,12 +332,23 @@ void ProDosBlockLayout::WalkEntry (
     record.storage     = storage;
     record.type        = entry[kOffFileType];
     record.aux         = GetWord (&entry[kOffAuxType]);
+    record.access      = entry[kOffAccess];
     record.eof         = GetWord (&entry[kOffEof]) | ((uint32_t) entry[kOffEof + 2] << (2 * kByteShift));
+    record.forkEof[0]  = record.eof;
     record.keyBlock    = key;
+    record.header      = GetWord (&entry[kOffHeaderPointer]);
     record.entryBlock  = block;
     record.blocksUsed  = GetWord (&entry[kOffBlocksUsed]);
     record.date        = (Word) GetWord (&entry[kOffModified]);
     record.time        = (Word) GetWord (&entry[kOffModified + 2]);
+
+    if (storage == kExtended && IsInside (walker.map, key))
+    {
+        ReadBlock (walker.image, key, bytes);
+
+        record.forkEof[BlockMapEntry::kDataFork]     = GetWord (&bytes[kOffForkEof]) | ((uint32_t) bytes[kOffForkEof + 2] << (2 * kByteShift));
+        record.forkEof[BlockMapEntry::kResourceFork] = GetWord (&bytes[kResourceFork + kOffForkEof]) | ((uint32_t) bytes[kResourceFork + kOffForkEof + 2] << (2 * kByteShift));
+    }
 
     walker.map.files.push_back (path);
     walker.map.entries.push_back (record);
@@ -360,7 +371,6 @@ void ProDosBlockLayout::WalkEntry (
         }
 
         MarkBlock (walker, key, SectorRole::IndexBlock, BlockStructure::ProDosExtendedKey, file);
-        ReadBlock (walker.image, key, bytes);
 
         WalkFork (walker, file, bytes[0], GetWord (&bytes[1]), BlockMapEntry::kDataFork);
         WalkFork (walker, file, bytes[kResourceFork], GetWord (&bytes[kResourceFork + 1]), BlockMapEntry::kResourceFork);

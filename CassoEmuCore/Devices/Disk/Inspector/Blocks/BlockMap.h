@@ -91,26 +91,36 @@ struct BlockMapEntry
 //  BlockMap::files: its name, the directory it is in (that directory's
 //  index, or -1 for the volume directory), the block its entry is in, and
 //  the entry's fields. A field a file system doesn't have is zero, and
-//  `date` and `time` are in ProDOS's form.
+//  `date` and `time` are in ProDOS's form, or Pascal's for a Pascal file.
+//  `forkEof` has the data fork's EOF and the resource fork's. `header` is a
+//  ProDOS entry's header pointer. `modified` and `finderInfo` are an HFS
+//  file's modification date, in seconds since 1904, and its FInfo.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 struct BlockFileEntry
 {
-    static constexpr uint32_t  kNoBlock = UINT32_MAX;
+    static constexpr uint32_t  kNoBlock         = UINT32_MAX;
+    static constexpr size_t    kForkCount       = 2;
+    static constexpr size_t    kFinderInfoBytes = 16;
 
-    std::wstring  name;
-    int           parent      = -1;
-    bool          isDirectory = false;
-    Byte          storage     = 0;
-    Byte          type        = 0;
-    uint32_t      aux         = 0;
-    uint32_t      eof         = 0;
-    uint32_t      keyBlock    = kNoBlock;
-    uint32_t      entryBlock  = kNoBlock;
-    uint32_t      blocksUsed  = 0;
-    Word          date        = 0;
-    Word          time        = 0;
+    std::wstring                          name;
+    int                                   parent      = -1;
+    bool                                  isDirectory = false;
+    Byte                                  storage     = 0;
+    Byte                                  type        = 0;
+    Byte                                  access      = 0;
+    uint32_t                              aux         = 0;
+    uint32_t                              eof         = 0;
+    std::array<uint32_t, kForkCount>      forkEof     = {};
+    uint32_t                              keyBlock    = kNoBlock;
+    uint32_t                              header      = kNoBlock;
+    uint32_t                              entryBlock  = kNoBlock;
+    uint32_t                              blocksUsed  = 0;
+    Word                                  date        = 0;
+    Word                                  time        = 0;
+    uint32_t                              modified    = 0;
+    std::array<Byte, kFinderInfoBytes>    finderInfo  = {};
 };
 
 

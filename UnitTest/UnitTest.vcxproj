@@ -412,6 +412,8 @@
     <ClCompile Include="EmuTests\BlockCompareRowsTests.cpp" />
     <ClCompile Include="EmuTests\BlockSelectionHistoryTests.cpp" />
     <ClCompile Include="EmuTests\BlockMapTests.cpp" />
+    <ClCompile Include="EmuTests\FileBlockListTests.cpp" />
+    <ClCompile Include="EmuTests\VolumeComparisonTests.cpp" />
     <ClCompile Include="EmuTests\BlockRepairTests.cpp" />
     <ClCompile Include="EmuTests\WrappedBlockImageTests.cpp" />
     <ClCompile Include="EmuTests\BootLoaderIdTests.cpp" />

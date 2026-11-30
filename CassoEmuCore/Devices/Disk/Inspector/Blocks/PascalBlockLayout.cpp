@@ -156,6 +156,7 @@ void PascalBlockLayout::Walk (const BlockImage & image, BlockMap & outMap)
         }
 
         outMap.files.push_back (GetName (image, at + kFileName, kFileNameMax));
+        outMap.entries.push_back (ReadEntry (image, at, kDirectoryBlock + i * kEntryBytes / kBlockBytes));
 
         for (block = std::max<uint32_t> (first, last); block < end; block++)
         {
@@ -183,6 +184,45 @@ void PascalBlockLayout::Walk (const BlockImage & image, BlockMap & outMap)
 
         outMap.counts.push_back (std::move (mismatch));
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalBlockLayout::ReadEntry
+//
+//  A file's entry at `at`: its kind as the type, its first block as the key
+//  block, its EOF from its blocks and the bytes used in its last block, and
+//  its date in Pascal's form.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+BlockFileEntry PascalBlockLayout::ReadEntry (const BlockImage & image, size_t at, uint32_t entryBlock)
+{
+    constexpr Word  kKindMask = 0x0F;
+
+
+
+    BlockFileEntry  entry;
+    uint32_t        first = GetWord (image, at + kFirstBlock);
+    uint32_t        next  = GetWord (image, at + kLastBlock);
+    uint32_t        last  = GetWord (image, at + kLastByte);
+
+
+
+    entry.name       = GetName (image, at + kFileName, kFileNameMax);
+    entry.type       = (Byte) (GetWord (image, at + kKind) & kKindMask);
+    entry.keyBlock   = first;
+    entry.entryBlock = entryBlock;
+    entry.blocksUsed = next > first ? next - first : 0;
+    entry.eof        = entry.blocksUsed > 0 ? (entry.blocksUsed - 1) * kBlockBytes + std::min (last, kBlockBytes) : 0;
+    entry.forkEof[0] = entry.eof;
+    entry.date       = GetWord (image, at + kModified);
+
+    return entry;
 }
 
 

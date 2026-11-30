@@ -10,6 +10,7 @@
 #include "Devices/Disk/Inspector/Blocks/BlockImageFile.h"
 #include "Devices/Disk/Inspector/Blocks/BlockInspectorWorker.h"
 #include "Devices/Disk/Inspector/Blocks/BlockMap.h"
+#include "Devices/Disk/Inspector/Blocks/VolumeComparison.h"
 #include "Devices/Disk/OffsetBlockStore.h"
 #include "Devices/Disk/Inspector/Repair/DiskRepair.h"
 
@@ -213,12 +214,24 @@ public:
     //  E_ABORT.
     HRESULT           CompareWith    (std::unique_ptr<BlockImageFile> other, BlockJobProgress * progress = nullptr);
     void              EndComparison  ();
-    bool              IsComparing    () const { return m_other != nullptr; }
+    bool              IsComparing    () const { return m_otherModel != nullptr; }
     bool              IsDifferent    (uint32_t block) const { return block < m_differs.size() && m_differs[block]; }
     size_t            CountDifferent () const { return m_differCount; }
     HRESULT           ReadOtherBlock (uint32_t block, Block & outBytes);
     bool              FindDifference (bool isForward, uint32_t & outBlock) const;
-    BlockImageFile  * GetOther       () const { return m_other.get(); }
+    BlockImageFile  * GetOther       () const { return m_otherModel != nullptr ? &m_otherModel->GetFile() : nullptr; }
+
+    //  While comparing, the other image's volumes, found and mapped as this
+    //  image's are.
+    int               GetOtherVolumeCount () const           { return m_otherModel != nullptr ? m_otherModel->GetVolumeCount() : 0; }
+    const BlockMap  & GetOtherVolumeMap   (int volume) const { return m_otherModel->GetVolumeMap (volume); }
+
+    //  While comparing, the comparison by file of each pair of volumes,
+    //  paired by their position on the card, with the Dates and Location
+    //  options applied. Location is off at first.
+    const vector<VolumeDifferences> &  GetVolumeDifferences () const { return m_volumeDiffs; }
+    void                               SetComparingLocation (bool isComparing);
+    bool                               IsComparingLocation  () const { return m_isComparingLocation; }
 
     //  Every block whose bytes differ, in block order, dates included.
     const vector<BlockDifference> &  GetDifferences () const { return m_differences; }
@@ -290,32 +303,40 @@ private:
     void     AnnotateSector      (const Place & place, const Block & bytes, vector<BlockField> & ioFields) const;
     bool     IsMapBlock          (uint32_t block, bool & outIsDescriptor) const;
     HRESULT  ComputeDifferences  (BlockJobProgress * progress);
+    HRESULT  CompareVolumes      (BlockJobProgress * progress);
+    HRESULT  CompareVolumePair   (int volume, BlockJobProgress * progress, VolumeDifferences & outDifferences);
     void     ApplyIgnoring       ();
+    void     ApplyOptions        ();
     void     ClearCache          ();
 
-    std::unique_ptr<BlockImageFile>  m_file;
-    vector<std::unique_ptr<Volume>>  m_volumes;
-    vector<BlockBand>                m_bands;
-    BlockHistory                     m_history;
-    BlockEditBuffer                  m_edits;
-    vector<AppliedEdit>              m_applied;
-    size_t                           m_appliedAt       = 0;
-    uint32_t                         m_block           = 0;
-    uint32_t                         m_generation      = 0;
-    int                              m_highlightVolume = -1;
-    int                              m_highlightFile   = -1;
-    vector<bool>                     m_highlightFiles;
-    vector<bool>                     m_highlightBlocks;
-    uint32_t                         m_mapBlocks       = 0;
-    std::unique_ptr<BlockImageFile>  m_other;
-    vector<bool>                     m_differs;
-    size_t                           m_differCount     = 0;
-    vector<BlockDifference>          m_differences;
-    bool                             m_isIgnoringDates = false;
-    uint32_t                         m_diffGeneration  = 0;
-    std::map<uint32_t, Block>        m_stored;
-    std::map<uint32_t, Block>        m_storedOther;
-    std::map<uint32_t, Tags>         m_tags;
-    std::set<uint32_t>               m_untagged;
-    vector<BlockField>               m_headerFields;
+    static ComparedVolume  MakeComparedVolume (BlockInspectorModel & model, int volume, BlockMap & ioSpareMap, std::unique_ptr<IBlockStore> & ioSpareStore);
+
+    std::unique_ptr<BlockImageFile>       m_file;
+    vector<std::unique_ptr<Volume>>       m_volumes;
+    vector<BlockBand>                     m_bands;
+    BlockHistory                          m_history;
+    BlockEditBuffer                       m_edits;
+    vector<AppliedEdit>                   m_applied;
+    size_t                                m_appliedAt           = 0;
+    uint32_t                              m_block               = 0;
+    uint32_t                              m_generation          = 0;
+    int                                   m_highlightVolume     = -1;
+    int                                   m_highlightFile       = -1;
+    vector<bool>                          m_highlightFiles;
+    vector<bool>                          m_highlightBlocks;
+    uint32_t                              m_mapBlocks           = 0;
+    std::unique_ptr<BlockInspectorModel>  m_otherModel;
+    vector<VolumeDifferences>             m_volumeDiffsAll;
+    vector<VolumeDifferences>             m_volumeDiffs;
+    bool                                  m_isComparingLocation = false;
+    vector<bool>                          m_differs;
+    size_t                                m_differCount         = 0;
+    vector<BlockDifference>               m_differences;
+    bool                                  m_isIgnoringDates     = false;
+    uint32_t                              m_diffGeneration      = 0;
+    std::map<uint32_t, Block>             m_stored;
+    std::map<uint32_t, Block>             m_storedOther;
+    std::map<uint32_t, Tags>              m_tags;
+    std::set<uint32_t>                    m_untagged;
+    vector<BlockField>                    m_headerFields;
 };

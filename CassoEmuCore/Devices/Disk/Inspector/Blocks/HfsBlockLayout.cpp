@@ -582,8 +582,12 @@ void HfsBlockLayout::ReadCatalog (Walker & walker, const vector<uint32_t> & node
         std::wstring    name;
         uint32_t        id     = 0;
         uint32_t        eof    = 0;
+        uint32_t        rsrc   = 0;
+        uint32_t        stamp  = 0;
         vector<Extent>  data;
         vector<Extent>  fork;
+
+        std::array<Byte, BlockFileEntry::kFinderInfoBytes>  finder = {};
     };
 
     vector<FileRecord>       files;
@@ -610,6 +614,10 @@ void HfsBlockLayout::ReadCatalog (Walker & walker, const vector<uint32_t> & node
             file.name   = name;
             file.id     = GetLong (&bytes[data + kFileId]);
             file.eof    = GetLong (&bytes[data + kDataSize]);
+            file.rsrc   = GetLong (&bytes[data + kForkSize]);
+            file.stamp  = GetLong (&bytes[data + kModifiedDate]);
+
+            std::copy_n (&bytes[data + kFinderInfo], file.finder.size(), file.finder.begin());
 
             ReadExtents (&bytes[data + kDataExtents], file.data);
             ReadExtents (&bytes[data + kForkExtents], file.fork);
@@ -646,7 +654,10 @@ void HfsBlockLayout::ReadCatalog (Walker & walker, const vector<uint32_t> & node
         entry        = BlockFileEntry();
         entry.name   = file.name;
         entry.parent = (parent != folderEntries.end()) ? parent->second : -1;
-        entry.eof    = file.eof;
+        entry.eof        = file.eof;
+        entry.forkEof    = { file.eof, file.rsrc };
+        entry.modified   = file.stamp;
+        entry.finderInfo = file.finder;
 
         walker.map.files.push_back (GetPath (walker, file.parent, file.name));
         walker.map.entries.push_back (entry);

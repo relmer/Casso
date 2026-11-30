@@ -323,7 +323,7 @@ public:
         BlockInspectorModel              model;
         std::unique_ptr<BlockImageFile>  file;
         std::wstring                     error;
-        vector<Byte>                     buffer = MakeVolume();
+        vector<Byte>                     buffer   = MakeVolume();
         vector<Byte>                     damaged;
         RepairPlan                       plan;
         bool                             isListed = false;
