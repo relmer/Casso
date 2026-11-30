@@ -75,12 +75,14 @@ public:
     //  A cut-off field row under the pointer, drawn whole over the row.
     void  UpdateFieldTip (const DxuiMouseEvent & ev, IDxuiTextRenderer * text, const IDxuiTheme * theme);
 
+    //  The marks' colors from a theme: a pending edit and a difference as the
+    //  disk inspector draws them, a link as the fields list draws one, and
+    //  the field under the pointer with a list's hover fill.
+    void  SetTheme (const IDxuiTheme & theme);
+
 private:
-    static constexpr uint32_t  s_kChangedColor = 0xFFE0A030;
-    static constexpr uint32_t  s_kFieldColor   = 0xFF60B0F0;
-    static constexpr uint32_t  s_kLinkColor    = 0xFF60D090;
-    static constexpr uint32_t  s_kEdgeColor    = 0xFF707880;   // the outline around each image's block while comparing
-    static constexpr float     s_kViewGapDip   = 8.0f;         // between the two views while comparing
+    static constexpr uint32_t  s_kEdgeColor  = 0xFF707880;   // the outline around each image's block while comparing
+    static constexpr float     s_kViewGapDip = 8.0f;         // between the two views while comparing
 
     uint32_t  GetMarkColor   (uint8_t mark) const;
     bool      PickStyle      (uint8_t mark, bool isSelected, DxuiHexViewTypes::ByteStyle & outStyle) const;
@@ -101,6 +103,9 @@ private:
     int64_t            m_drawn          = -1;
     int                m_contentPx      = 0;     // the hex view's width for all its columns when the rows were fitted
     uint32_t           m_differenceArgb = 0xFFC030A0;
+    uint32_t           m_changedArgb    = 0xFFE0A030;
+    uint32_t           m_linkArgb       = 0xFF60D090;
+    uint32_t           m_hoverArgb      = 0;
     bool               m_isComparing    = false;
     bool               m_isCopyingSel   = false; // one view's selection is being copied to the other
 };

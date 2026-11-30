@@ -10,6 +10,8 @@ Entries before versioning was introduced use dates only.
 
 ### Added
 
+- `--videorom <file>` runs any machine with this 2 KB or 4 KB character generator
+  ROM instead of the ROM the machine specifies.
 - Casso Explorer has Form factor, Formatted size and Last used columns.
 - Casso Explorer's Casso node lists every disk and tape image in its folders,
   most recently used first. Cut, copy, rename and delete them there as in

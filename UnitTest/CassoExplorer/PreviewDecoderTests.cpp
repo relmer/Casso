@@ -704,6 +704,33 @@ public:
 
 
 
+    //  The volume name of an HFS catalog in columns goes above the columns.
+    //  A ProDOS listing has it in its text.
+    TEST_METHOD (Catalog_ColumnsHaveTheVolumeNameAbove)
+    {
+        VolumeListing   listing;
+        PreviewContent  content;
+
+        listing.volumeName    = "Big Test";
+        listing.hasVolumeName = true;
+
+        PreviewDecoder::RenderCatalog (listing, VolumeKind::Hfs, content);
+
+        Assert::IsTrue   (content.lines.empty());
+        Assert::IsTrue   (content.detailsAbove);
+        Assert::AreEqual ((size_t) 1, content.details.size());
+        Assert::AreEqual (std::wstring (L"Volume:"), content.details[0].first);
+        Assert::AreEqual (std::wstring (L"Big Test"), content.details[0].second);
+
+        listing.volumeName = "CASSO";
+
+        PreviewDecoder::RenderCatalog (listing, VolumeKind::ProDos, content);
+
+        Assert::IsTrue (content.details.empty());
+    }
+
+
+
     TEST_METHOD (Catalog_ProDosReadsAsCatPrintsIt)
     {
         VolumeListing   listing;

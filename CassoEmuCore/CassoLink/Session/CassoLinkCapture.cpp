@@ -581,7 +581,7 @@ HRESULT CassoLinkCapture::ReadOnce (Run & run, int position, Byte delay, int rea
 
         if (SUCCEEDED (hr))
         {
-            hr = run.host.CaptureQuarterTrack (run.drive, (Byte) position, delay, after, after, syncPosition, marker, outBytes, status, timing);
+            hr = run.host.CaptureQuarterTrack (run.drive, (Byte) position, delay, after, after, syncPosition, marker, outBytes, status, timing, &run.turn);
         }
 
         if (SUCCEEDED (hr) || hr == HRESULT_FROM_WIN32 (ERROR_CANCELLED))

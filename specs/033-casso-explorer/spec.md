@@ -4352,15 +4352,15 @@ it was.
 - **FR-242**: Every format and protocol in FR-190 to FR-241 and FR-304 to
   FR-310 MUST be
   implemented by the rule FR-171 sets.
-- **FR-311**: Casso MUST take `--launch <image>`: it copies a stock machine
-  configuration in memory, changes the copy so the image can be mounted,
-  and boots it. The copy MUST NOT be saved, and settings changed during
-  that session MUST NOT be written back. The title bar MUST indicate that
-  the machine is temporary.
-- **FR-312**: With `--launch`, `--machine <id>` MUST pick the stock machine
+- **FR-311**: Casso MUST take `--launch <image>`: it copies the user's saved
+  machine configuration in memory, changes the copy so the image can be
+  mounted, and boots it. The copy MUST NOT be saved, and settings changed
+  during that session MUST NOT be written back. The title bar MUST indicate
+  that the machine is temporary.
+- **FR-312**: With `--launch`, `--machine <id>` MUST pick the saved machine
   copied: Apple2, Apple2Plus, Apple2e, Apple2eEnhanced, Apple2c or
-  Apple2cPlus, and the Apple /// once Casso emulates it. It MUST NOT refer to
-  a saved machine of the user's. Without it, Apple2eEnhanced is copied.
+  Apple2cPlus, and the Apple /// once Casso emulates it. Without it, the last
+  selected machine is copied.
 - **FR-313**: A 5.25-inch image MUST go in drive 1. A 140K, 400K or 800K
   block image MUST go on a UniDisk 3.5: on a model with slots, a UniDisk 3.5
   interface card in slot 7 of the copy, where the Apple II looks first; on
@@ -4372,21 +4372,31 @@ it was.
   MUST be computed from the image and the configuration alone, so unit
   tests can check every model and image size.
 - **FR-314**: Every registered disk image type MUST open with
-  `"Casso.exe" --launch "%1"`: .dsk, .do, .po, .woz, .nib, .nb2 and .d13,
+  `"Casso.exe" --open "%1"`, as FR-316's default item does: .dsk, .do, .po, .woz, .nib, .nb2 and .d13,
   and the block types .2mg, .2img, .hdv, .dc, .dc42 and .image. A 13-sector
   image boots on the Disk II's 13-sector ROM, which Casso swaps in for it.
   A registration
   made at startup by an earlier build MUST be updated on the next start.
 - **FR-315**: File Explorer's menu for these types and Casso Explorer's
-  context menu for a disk image MUST have an Open on submenu with one row
-  per stock model, each passing `--machine`. Every row MUST be listed for
-  every image; a model that can't take the image reports why when chosen.
-- **FR-316**: Casso Explorer's Open in Casso MUST launch with `--launch`.
+  context menu for a disk image MUST have "Open in Casso...", which opens a
+  machine picker in Casso.exe listing the six saved machines. Each machine
+  MUST be checked against the image. Beside a machine that can't take the
+  image as it is, the picker MUST display a warning icon and a line on what's
+  missing, and Open MUST be disabled. A checkbox MUST always be at the
+  bottom. It opens a temporary copy of the selected machine (FR-311), with
+  anything missing added, which enables Open. For a machine no setup of
+  which can boot the image, the reason MUST be displayed and Open MUST be
+  disabled. Opening a saved machine MUST make it the last selected machine.
+  There is no Open on submenu.
+- **FR-316**: Casso Explorer's default item MUST be "Open in Casso
+  (<machine>)", <machine> being the last selected machine. It MUST open that
+  saved machine with the image on one of its drives, and MUST open the
+  picker instead when the machine can't take the image as it is.
 - **FR-317**: The proposed UI text MUST be approved by the owner before it
-  ships: the submenu label, "Open in Casso on" in File Explorer and "Open
-  on" in Casso Explorer; the model rows ("Apple ][", "Apple ][+", "Apple
-  //e", "Apple //e Enhanced", "Apple //c", "Apple //c Plus"); the title bar suffix "(temporary)"; the `--launch` and `--machine` help
-  lines; and the notices in contracts/temporary-launch.md.
+  ships: "Open in Casso (<machine>)" and "Open in Casso..."; the picker's
+  warning lines and checkbox; the title bar suffix "(temporary)"; the
+  `--launch`, `--open`, `--prompt-for-machine` and `--machine` help lines; and the
+  notices in contracts/temporary-launch.md.
 - **FR-318**: Placement MUST check the model as well as the slots. For a
   block image on a machine with less than 64K, the temporary copy MUST get a
   language card in slot 0. A hard disk card MUST NOT be added to a 6502
@@ -4443,11 +4453,14 @@ it was.
   owner before it is pushed: the Apple's lines for a 3.5-inch drive, for an
   ejected disk already sent, and for the pause; the boot result for a disk
   that requires a IIgs; and the README's instructions.
-- **FR-329**: Make CassoLink ProDOS disk (FR-199) MUST also write an 800K
-  disk, from a 140K or an 800K ProDOS disk image the user picks, that
-  boots from a 3.5-inch drive and installs the virtual drives (FR-200).
-  The 800K disk MUST be written to a 3.5-inch drive over CassoLink and
-  saved as an image (owner, 2026-11-28).
+- **FR-329**: Make CassoLink ProDOS disk (FR-199), the disk with the
+  virtual drives, MUST also write an 800K disk, from a 140K or an 800K
+  ProDOS disk image the user picks, that boots from a 3.5-inch drive and
+  installs the virtual drives (FR-200) (owner, 2026-11-28).
+- **FR-330**: The CassoLink boot disk, which starts the link program with
+  no DOS, MUST also be made as an 800K disk that boots from a 3.5-inch
+  drive (owner, 2026-11-28). Each 800K disk MUST be written to a 3.5-inch
+  drive over CassoLink and saved as an image.
 
 ### Key Entities
 

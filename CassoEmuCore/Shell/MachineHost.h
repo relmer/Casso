@@ -231,6 +231,11 @@ public:
     const MachineConfig     &  GetConfig       () const noexcept { return *m_config; }
     const TapeDeck          &  GetTapeDeck     () const noexcept { return *m_tapeDeck; }
 
+    //  A character ROM file that replaces the one a machine config specifies, for
+    //  every machine this host builds. Empty means use the config's.
+    void                 SetCharacterRomOverride (const std::string & path) { m_characterRomOverride = path; }
+    const std::string  & GetCharacterRomOverride () const noexcept         { return m_characterRomOverride; }
+
     //  Raw pointers into the two collections above, reset whenever either is
     //  rebuilt. See MachineRefs.
     MachineRefs  &  GetRefs() noexcept { return m_refs; }
@@ -408,6 +413,7 @@ private:
 
     // 4K of glyphs; on the heap, see m_diskStore.
     std::unique_ptr<CharacterRomData>  m_charRom;
+    std::string                        m_characterRomOverride;
 
     SoftSwitchMirror  m_softSwitches;
 

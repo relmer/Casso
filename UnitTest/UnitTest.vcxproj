@@ -300,6 +300,7 @@
     <ClCompile Include="EmuTests\PathResolverTests.cpp" />
     <ClCompile Include="EmuTests\MachineConfigSourceTests.cpp" />
     <ClCompile Include="EmuTests\LaunchPlacementTests.cpp" />
+    <ClCompile Include="EmuTests\MachinePickerModelTests.cpp" />
     <ClCompile Include="EmuTests\MachineConfigTests.cpp" />
     <ClCompile Include="EmuTests\StockMachinesTests.cpp" />
     <ClCompile Include="EmuTests\Apple2cRomBankTests.cpp" />
@@ -614,6 +615,7 @@
     <ClCompile Include="CassoLink\ModuleFitTests.cpp" />
     <ClCompile Include="CassoLink\CassoLinkBlockTransferTests.cpp" />
     <ClCompile Include="CassoLink\CassoLinkVirtualDrivesTests.cpp" />
+    <ClCompile Include="CassoLink\CaptureCardTests.cpp" />
     <ClCompile Include="CassoLink\CaptureProgramTests.cpp" />
     <ClCompile Include="CassoLink\ProgramDriveTests.cpp" />
     <ClCompile Include="CassoLink\ProgramKeyTests.cpp" />
@@ -701,7 +703,7 @@
     <ClCompile Include="CassoExplorer\StockDisksListingTests.cpp" />
     <ClCompile Include="CassoExplorer\ApplesoftVariablesTests.cpp" />
     <ClCompile Include="CassoExplorer\PreviewDecoderTests.cpp" />
-    <ClCompile Include="CassoExplorer\OpenOnCommandTests.cpp" />
+    <ClCompile Include="CassoExplorer\ChooseMachineCommandTests.cpp" />
     <ClCompile Include="CassoExplorer\RawCopyDropHandlerTests.cpp" />
     <ClCompile Include="CassoExplorer\DiskOperationsTests.cpp" />
     <ClCompile Include="CassoExplorer\TreeChildChecksTests.cpp" />

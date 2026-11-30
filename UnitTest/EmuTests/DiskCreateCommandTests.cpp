@@ -8,8 +8,10 @@
 #include "../EhmTestHelper.h"
 #include "FakeDiskFileIo.h"
 #include "Devices/Disk/DiskCommandRunner.h"
+#include "Devices/Disk/DiskCreateCommand.h"
 #include "Devices/Disk/DiskImage.h"
 #include "Machines/Apple2/Common/HfsVolume.h"
+#include "Machines/Apple2/Common/HfsWriter.h"
 #include "Devices/Disk/BlockImage.h"
 #include "Machines/Apple2/Common/Dos33Geometry.h"
 #include "Machines/Apple2/Common/ThirteenSectorCodec.h"
@@ -267,6 +269,160 @@ public:
         Assert::IsTrue (HfsVolume::IsFound (BlockImage (written)));
     }
 
+    TEST_METHOD (TryParseHfsSize_TakesKMOrGFrom400KTo4G)
+    {
+        uint32_t  blocks = 0;
+
+
+
+        Assert::IsTrue  (DiskCreateCommand::TryParseHfsSize ("800K",  blocks));
+        Assert::AreEqual ((uint32_t) 1600, blocks);
+        Assert::IsTrue  (DiskCreateCommand::TryParseHfsSize ("1500m", blocks));
+        Assert::AreEqual ((uint32_t) 3072000, blocks);
+        Assert::IsTrue  (DiskCreateCommand::TryParseHfsSize ("4G",    blocks));
+        Assert::AreEqual ((uint32_t) 8388608, blocks);
+        Assert::IsTrue  (DiskCreateCommand::TryParseHfsSize ("",      blocks));
+        Assert::AreEqual ((uint32_t) 1600, blocks);
+
+        Assert::IsFalse (DiskCreateCommand::TryParseHfsSize ("399K",  blocks));
+        Assert::IsFalse (DiskCreateCommand::TryParseHfsSize ("4097M", blocks));
+        Assert::IsFalse (DiskCreateCommand::TryParseHfsSize ("1.5G",  blocks));
+        Assert::IsFalse (DiskCreateCommand::TryParseHfsSize ("100",   blocks));
+        Assert::IsFalse (DiskCreateCommand::TryParseHfsSize ("-1M",   blocks));
+        Assert::IsFalse (DiskCreateCommand::TryParseHfsSize ("M",     blocks));
+    }
+
+    //  A size past 32 MB is written as a .hdv, never a .po, and init sizes an
+    //  HFS volume to the blank file it is given.
+    TEST_METHOD (Create_WritesAnHfsVolumeOver32MBAndInitFitsAFile)
+    {
+        constexpr size_t  k40MBBytes = 40 * 1024 * 1024;
+
+        FakeDiskFileIo      io;
+        DiskCommandRunner   runner (io);
+        CommandLineOptions  options = DiskRunnerFixtures::MakeCreate ("big.hdv");
+        vector<Byte>        written;
+        DiskCommandResult   result;
+
+
+
+        options.disk.formatName = "hfs";
+        options.disk.sizeName   = "40M";
+
+        result = runner.Run (options);
+        Assert::AreEqual (DiskCommandResult::kClean, result.exitStatus, TextEncoding::NarrowToWide (result.diagnostics).c_str());
+        AssertSucceeded (io.ReadAllBytes ("big.hdv", written));
+        Assert::AreEqual (k40MBBytes, written.size());
+        Assert::IsTrue (HfsVolume::IsFound (BlockImage (written)));
+
+        options.disk.imagePath = "big.po";
+        result = runner.Run (options);
+        Assert::AreEqual (DiskCommandResult::kNoOutput, result.exitStatus);
+        Assert::IsFalse (io.Exists ("big.po"));
+
+        io.files["blank.hdv"]  = vector<Byte> (k40MBBytes, 0);
+        io.stamps["blank.hdv"] = FileStamp { k40MBBytes, 100 };
+
+        options.disk.command    = CommandLineOptions::DiskOptions::Command::Init;
+        options.disk.imagePath  = "blank.hdv";
+        options.disk.sizeName   = "";
+
+        result = runner.Run (options);
+        Assert::AreEqual (DiskCommandResult::kClean, result.exitStatus, TextEncoding::NarrowToWide (result.diagnostics).c_str());
+        Assert::IsTrue (result.output.find ("81920 blocks") != std::string::npos);
+        AssertSucceeded (io.ReadAllBytes ("blank.hdv", written));
+        Assert::IsTrue (HfsVolume::IsFound (BlockImage (written)));
+    }
+
+    //  A put and a mkdir on a volume over 32 MB read and write only the blocks
+    //  they touch, in place, rather than reading and replacing the file.
+    TEST_METHOD (Put_ChangesAVolumeOver32MBByTheBlock)
+    {
+        constexpr size_t  k40MBSectors = 81920;
+        constexpr size_t  kFileBytes   = 5000;
+        constexpr size_t  kMaxRead     = 2 * 1024 * 1024;
+
+        FakeDiskFileIo      io;
+        DiskCommandRunner   runner (io);
+        CommandLineOptions  options;
+        vector<Byte>        image;
+        vector<Byte>        written;
+        DiskCommandResult   result;
+        FilePayload         read;
+
+
+
+        AssertSucceeded (HfsWriter::Format (image, k40MBSectors, "Big"));
+
+        io.files["big.hdv"]  = image;
+        io.stamps["big.hdv"] = FileStamp { image.size(), 100 };
+        io.files["note.bin"] = vector<Byte> (kFileBytes, 0x42);
+
+        options           = DiskRunnerFixtures::MakeOptions (CommandLineOptions::DiskOptions::Command::Mkdir, "big.hdv");
+        options.disk.path = "Docs";
+
+        result = runner.Run (options);
+        Assert::AreEqual (DiskCommandResult::kClean, result.exitStatus, TextEncoding::NarrowToWide (result.diagnostics).c_str());
+
+        options = DiskRunnerFixtures::MakePutOptions ("big.hdv", "note.bin", "Docs/Note");
+
+        result = runner.Run (options);
+        Assert::AreEqual (DiskCommandResult::kClean, result.exitStatus, TextEncoding::NarrowToWide (result.diagnostics).c_str());
+
+        Assert::AreEqual (0, io.replaceCount, L"the file is not replaced whole");
+        Assert::IsTrue (io.bytesReadAt < kMaxRead, L"only a few blocks are read");
+
+        written = io.files["big.hdv"];
+        Assert::AreEqual (image.size(), written.size());
+
+        HfsVolume  after (written);
+
+        AssertSucceeded (after.Read (FilePath::Parse ("Docs/Note"), read));
+        Assert::IsTrue (read.bytes == io.files["note.bin"]);
+    }
+
+    //  A Disk Copy 4.2 image is 400K or 800K with tags, or 720K or 1.44 MB without,
+    //  with the disk format and format byte Disk Copy writes for each.
+    TEST_METHOD (Create_WritesEachDiskCopy42Size)
+    {
+        static constexpr struct { const char * size; const char * format; size_t blocks; Byte diskFormat; Byte formatByte; size_t tagBytes; }  kCases[] =
+        {
+            { "400K",  "hfs",    800,  0, 0x02, 9600     },
+            { "720K",  "prodos", 1440, 2, 0x22, 0        },
+            { "800K",  "hfs",    1600, 1, 0x22, 19200    },
+            { "800K",  "prodos", 1600, 1, 0x24, 19200    },
+            { "1440K", "hfs",    2880, 3, 0x22, 0        },
+            { "1440K", "prodos", 2880, 3, 0x22, 0        },
+        };
+
+
+
+        for (const auto & c : kCases)
+        {
+            FakeDiskFileIo      io;
+            DiskCommandRunner   runner (io);
+            CommandLineOptions  options = DiskRunnerFixtures::MakeCreate ("disk.dc42");
+            DiskCommandResult   result;
+            DiskCopy42Header    header;
+            vector<Byte>        written;
+            vector<Byte>        data;
+            std::string         error;
+
+            options.disk.formatName = c.format;
+            options.disk.sizeName   = c.size;
+
+            result = runner.Run (options);
+            Assert::AreEqual (DiskCommandResult::kClean, result.exitStatus, TextEncoding::NarrowToWide (result.diagnostics).c_str());
+
+            AssertSucceeded (io.ReadAllBytes ("disk.dc42", written));
+            AssertSucceeded (DiskCopy42Container::Parse (written, header, data, error));
+            Assert::AreEqual (c.blocks * 512, data.size());
+            Assert::AreEqual (c.diskFormat, header.diskFormat);
+            Assert::AreEqual (c.formatByte, header.formatByte);
+            Assert::AreEqual (c.tagBytes, header.tags.size());
+        }
+    }
+
     TEST_METHOD (Create_RefusesA140KHfsVolumeAndAColonInItsName)
     {
         FakeDiskFileIo      io;
@@ -281,7 +437,7 @@ public:
         DiskCommandResult  tiny = runner.Run (options);
 
         Assert::AreEqual (DiskCommandResult::kNoOutput, tiny.exitStatus);
-        Assert::IsTrue (tiny.diagnostics.find ("800K or larger") != std::string::npos);
+        Assert::IsTrue (tiny.diagnostics.find ("400K to 4G") != std::string::npos);
 
         options.disk.sizeName   = "";
         options.disk.volumeName = "A:B";

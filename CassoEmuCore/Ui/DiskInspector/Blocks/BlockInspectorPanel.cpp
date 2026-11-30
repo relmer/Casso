@@ -1259,6 +1259,7 @@ bool BlockInspectorPanel::GetHexTooltip (POINT pointPx, std::wstring & outText, 
 
 void BlockInspectorPanel::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
 {
+    m_hexPane.SetTheme (theme);
     m_splitters.Paint (painter, theme);
 
     DxuiPanel::Paint (painter, text, theme);

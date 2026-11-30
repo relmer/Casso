@@ -50,6 +50,13 @@
 ;
 ;   0 n      n of 1 to 127: n + 2 values the same as those a revolution earlier
 ;   0 $80+n  n of 0 to 127: the next value, repeated n + 3 times
+;   0 0 d    the byte a revolution earlier moves by d, a signed byte, from
+;            here to the read's end
+;
+; A track's second revolution is now and then a byte longer or shorter than
+; the first in a gap, and the copies stop there. At each of the MOVETRY values
+; after a copy ends, a move of 1, -1, 2 and -2 is compared (tokmove), and the
+; first of them with MOVELEN values the same is sent; a copy starts there.
 ;
 ; Then the marks: a byte of 1, then eight bytes' marks to a byte of the
 ; encoding, the first byte's in the top bit: 1 for a byte stored with its top
@@ -60,14 +67,49 @@
 ; differ from the one before every few bytes, where its values don't; the
 ; marks apart from the values let the copies run on. Its runs are several
 ; times RUNBUF, so its marks are sent as bits with no runs built first.
+;
+; The build with CARD defined is version 17, for a machine whose language
+; card is free. The program reports one (Program.s, lccheck), and the PC then
+; loads this build. Its read is shorter, and the card's bank 2 has the stored
+; turn: STPAGES pages of an earlier read of the position, each byte with its
+; top bit set. The delay byte has two more bits: REQCMP to compare the read
+; with the stored turn, and REQSTORE to store this read once it is sent,
+; when it has a revolution. After the revolution's length, the encoding has
+; the place in the stored turn of the read's first byte, low byte first,
+; $FFFF for none (search). A byte's predecessor, for copies and moves, is the
+; stored turn's byte at the place plus the byte's offset, on a page before
+; evpage whose 256 predecessors are all in the stored turn; and from evpage
+; on, the byte a revolution earlier, the move cleared to 0 there. A copy in
+; the stored turn ends at its page's end.
+;
+; The card is read only in the search and the encoding, from LCRAM. Around
+; each packet sent the ROM is selected (emitb), and it is selected when the
+; request ends. The store writes the card with the ROM read (LCWRITE), so no
+; vector is read from the card while it changes, and it writes the card's
+; vectors with stubs that select the ROM and jump through the ROM's vector:
+; a reset of a ][ Plus, whose card a reset doesn't change, goes through the
+; stub to the ROM's reset and from there to the program's exitlink.
+;
+; The stored turn starts at $D100, not $D000. tokcopy's operands are a page
+; below the predecessor, and an NMOS 6502 whose indexed read crosses a page
+; first reads the same offset on the page before. With the turn at $D000 that
+; read could be $CFFF, which switches off a slot card's $C800 ROM; from $D100
+; the lowest address any compare reads is $D000.
 ; ---------------------------------------------------------------------------
 
 ; CMDCAPTURE and CMDCAPDATA are assigned ahead of this source by
 ; LinkProgram, from CassoLinkCodec::kCommands.
-CAPBUF     = $5900
+        ifdef CARD
+CAPBUF     = $5B00              ; 53 pages, 13,568 bytes
+CAPCODE    = $56A0              ; the loop, a copy of 21 bytes for each page and an RTS, up to CAPBUF
+DELAYMASK  = $1F                ; the delay byte's bits for the delay
+        else
+CAPBUF     = $5A00              ; 54 pages, 13,824 bytes
+CAPCODE    = $5590              ; the loop, a copy of 21 bytes for each page and an RTS, up to CAPBUF
+DELAYMASK  = $7F
+        endif
 CAPEND     = $9000
 CAPPAGES   = (CAPEND - CAPBUF) / 256
-CAPCODE    = $5478              ; the loop, a copy for each page, up to CAPBUF
 RUNBUF     = CAPCODE            ; the marks as runs, over the loop once the read ends
 RUNEND     = CAPBUF
 
@@ -78,13 +120,34 @@ SAMPLE     = 1024
 SAMPLEN    = 32
 
 RUNMAX     = 129                ; the most bytes in a repeat or a copy
+MOVETRY    = 32                 ; the values after a copy at which moves are compared
+MOVELEN    = 12                 ; the values a move must match
 CMARKMAX   = 16                 ; the longest marker
 CMARK      = p_PAGEBUF          ; the marker, where sendpage's bytes go after the read
 CFMAX      = 20000              ; the bytes cpfind reads before giving up, about 3 revolutions
 CAPPAGE1   = CAPBUF / 256 + 1   ; the page after CAPBUF's first
 
+        ifdef CARD
+REQCMP     = $40                ; the delay byte's bit to compare with the stored turn
+REQSTORE   = $20                ; and to store this read
+STORED     = $D100              ; the stored turn, from the card's bank 2's second page
+STPAGES    = 46
+STLAST     = STORED + (STPAGES - 1) * 256 ; the last page of it
+FINDAT     = 256                ; the read's bytes search finds in the stored turn
+FINDLEN    = 32
+CONFIRM    = 1280               ; and those that confirm the place
+SCENDPG    = >(STORED + FINDAT + LMAX) + 1 ; the page search ends at
+LCRAM      = $C080              ; the card's bank 2 read, not written
+LCWRITE    = $C081              ; read twice: the ROM read, and bank 2 written
+LCROM      = $C082              ; the ROM read, the card not written
+        endif
+
         .org $5000
-        .byte 'C', 'M', 1, 14   ; capture, version 14
+        ifdef CARD
+        .byte 'C', 'M', 1, 17   ; capture for a language card, version 17
+        else
+        .byte 'C', 'M', 1, 15   ; capture, version 15
+        endif
         .word PROGVER
         .word modend - $5000
         .word 0                 ; the CRC, which the PC fills in
@@ -102,6 +165,9 @@ csta     = $46                  ; the offset of its store's page
 esrc     = $47                  ; and $48: the next byte to encode
 epred    = $49                  ; and $4A: the byte a revolution before it
 elen     = $4B                  ; and $4C: the revolution's length, or 0
+emoves   = $4D                  ; the values left at which a move is compared
+edelta   = $4E                  ; tokmove: the move being compared
+emp      = $4F                  ; and $50: tokmove: etq moved by it
 ecount   = $51                  ; the bytes in PAGEBUF not yet sent
 esavy    = $52                  ; emitb: Y as it came
 eseq     = $53                  ; the next packet's sequence number
@@ -121,6 +187,12 @@ cspun    = $64                  ; the drive whose motor ran before the request
 crecal   = $65                  ; $80 when the arm is taken to track 0 first
 cdelay   = $66                  ; the second read's delay: 0 for 8 cycles
 cphase   = $5D                  ; cpphases: on or off
+        ifdef CARD
+creq     = $67                  ; the request's REQCMP and REQSTORE
+ecsel    = $68                  ; LCRAM's offset after each packet: 0 for the card, 2 for the ROM
+eplace   = $69                  ; and $6A: the read's place in the stored turn, $FFFF for none
+ebase    = $6B                  ; incard: the low byte of the page's address
+        endif
 
 capture: lda #p_OPCAPT
         sta p_op
@@ -133,8 +205,13 @@ capture: lda #p_OPCAPT
         lda p_PKTBUF+4          ; the second read's delay, and in its top
         and #$80                ; bit the arm taken to track 0 first
         sta crecal
+        ifdef CARD
         lda p_PKTBUF+4
-        and #$7F
+        and #REQCMP+REQSTORE
+        sta creq
+        endif
+        lda p_PKTBUF+4
+        and #DELAYMASK
         sta cdelay
         jsr cpdelay
         lda p_PKTBUF+3
@@ -227,6 +304,9 @@ cpread: ldx p_diskx
         beq cpsend
         jsr cpoff
 cpsend: jsr encode
+        ifdef CARD
+        jsr cpstore
+        endif
         jmp p_opdone
 
 ; cpfind: the latch read until the cmlen bytes of CMARK pass in a row,
@@ -406,7 +486,8 @@ sta12:  sta CAPBUF,y            ; patched: the copy's page
 copy12end:
 
 ; encode: CAPBUF's bytes in the encoding above: at each byte, a copy of
-; the revolution before when the next 3 values match it, else a repeat when
+; the revolution before when the next 3 values match it, else a move
+; (tokmove) at the first MOVETRY values after a copy, else a repeat when
 ; the next 3 values are the same, else the value as it is; then the marks
 ; (emarks). Values are compared with the top bit shifted out, or set. Copies
 ; start only from the page after the one with the first byte a revolution in,
@@ -416,11 +497,19 @@ encode: lda #0
         sta eseq
         sta evalid
         sta eend
+        sta emoves
         jsr findrev
         lda elen
         jsr emitb
         lda elen+1
         jsr emitb
+        ifdef CARD
+        jsr search
+        lda eplace
+        jsr emitb
+        lda eplace+1
+        jsr emitb
+        endif
         lda #$FF                ; no copies without a revolution
         sta evpage
         lda elen
@@ -439,18 +528,35 @@ ensrc:  lda #<CAPBUF
         sta esrc+1
         sbc elen+1
         sta epred+1
+        ifdef CARD
+        lda eplace              ; before evpage, the stored turn's byte at the place
+        clc
+        adc #<STORED
+        sta epred
+        lda eplace+1
+        adc #>STORED
+        sta epred+1
+        jsr cardok
+        endif
         ldy #0
 enloop: bit evalid
         bpl enrun
         lda (esrc),y            ; a copy may start here
         eor (epred),y
         asl a
-        bne enrun
+        bne enmove
         sty eyy
         jsr tokcopy
         bcs ennext
         ldy eyy
-enrun:  sty eyy                 ; a repeat may start here; at a page's end
+enmove: lda emoves              ; a move may start here, MOVETRY values after a copy
+        beq enrun
+        dec emoves
+        sty eyy
+        jsr tokmove
+        ldy eyy
+        bcs enloop              ; and a copy then starts here
+enrun:  sty eyy                ; a repeat may start here; at a page's end
         lda (esrc),y            ; the check is skipped
         ora #$80
         sta ebyte
@@ -485,32 +591,139 @@ enpad:  lda ecount              ; zeros to the end of the last packet
         lda #0
         jsr emitb
         jmp enpad
-endone: rts
+endone:
+        ifdef CARD
+        bit LCROM
+        endif
+        rts
 
 ; tokcopy: from esrc+eyy, a copy token when 3 or more values match those a
 ; revolution before, returning with C set and Y past them; else C clear.
-tokcopy: jsr setptrs
-        ldy #0
-tcloop: cpy ecap
-        beq tcend
-        lda (etp),y
-        eor (etq),y
+; The loop's operands are etp and etq less 256 less ecap, and Y counts from
+; 256 less ecap to 0, so the loop ends at ecap values with no compare: 17
+; cycles a value, and one more for each operand past a page from its base.
+tokcopy:
+        ifdef CARD
+        jsr setcopy
+        else
+        jsr setptrs
+        endif
+        lda etp
+        clc
+        adc ecap
+        sta tcsrc+1
+        lda etp+1
+        adc #$FF
+        sta tcsrc+2
+        lda etq
+        clc
+        adc ecap
+        sta tcprd+1
+        lda etq+1
+        adc #$FF
+        sta tcprd+2
+        lda #0
+        sec
+        sbc ecap
+        tay
+tcsrc:  lda $FFFF,y             ; patched: etp less 256 less ecap
+tcprd:  eor $FFFF,y             ; patched: etq less 256 less ecap
         asl a
         bne tcend
         iny
-        bne tcloop
-tcend:  cpy #3
+        bne tcsrc
+tcend:  tya                     ; the values matched: Y plus ecap, less 256
+        clc
+        adc ecap
+        cmp #3
         bcc tcnone
-        sty en
+        sta en
         lda #0
         jsr emitb
         lda en
         sec
         sbc #2
         jsr emitb
+        lda #MOVETRY            ; moves compared again after this copy
+        sta emoves
         jmp advance
 tcnone: clc
         rts
+
+; tokmove: from esrc+eyy, a move token for the first of 1, -1, 2 and -2
+; by which the predecessor moved matches the next MOVELEN values, staying at
+; or above CAPBUF and below the byte; epred moved by it, returning with C
+; set; else C clear. No move is compared where fewer than MOVELEN values are
+; left on the read's last page.
+tokmove:
+        ifdef CARD
+        jsr setcopy
+        else
+        jsr setptrs
+        endif
+        lda ecap
+        cmp #MOVELEN
+        bcc tmnone
+        ldx #0
+tmtry:  lda tmdist,x
+        sta edelta
+        clc
+        adc etq
+        sta emp
+        lda #0
+        bit edelta
+        bpl tmhigh
+        lda #$FF                ; a move back
+tmhigh: adc etq+1
+        sta emp+1
+        ifdef CARD
+        ldy esrc+1              ; before evpage, a move in the stored turn
+        cpy evpage
+        bcs tmread
+        jsr tmcard
+        bcs tmnext
+        bcc tmcmp0              ; always
+tmread:
+        endif
+        cmp #>CAPBUF
+        bcc tmnext
+        lda emp                 ; and below the byte
+        cmp etp
+        lda emp+1
+        sbc etp+1
+        bcs tmnext
+tmcmp0: ldy #MOVELEN-1
+tmcmp:  lda (etp),y
+        eor (emp),y
+        asl a
+        bne tmnext
+        dey
+        bpl tmcmp
+        lda #0
+        jsr emitb
+        lda #0
+        jsr emitb
+        lda edelta
+        jsr emitb
+        lda edelta
+        clc
+        adc epred
+        sta epred
+        lda #0
+        bit edelta
+        bpl tmpred
+        lda #$FF
+tmpred: adc epred+1
+        sta epred+1
+        sec
+        rts
+tmnext: inx
+        cpx #4
+        bne tmtry
+tmnone: clc
+        rts
+
+tmdist: .byte 1, $FF, 2, $FE    ; the moves, in the order compared
 
 ; tokrun: from esrc+eyy, a repeat token when 3 or more values are ebyte,
 ; returning with C set and Y past them; else C clear.
@@ -584,17 +797,209 @@ avdone: sec
         rts
 
 ; newpage: esrc and epred on a page, copies allowed from evpage, and Z set
-; at CAPEND.
+; at CAPEND. Only A is changed. In the card's build, a page before evpage
+; allows copies when its predecessors are in the stored turn (cardok), and
+; at evpage epred is the byte a revolution earlier, with no move.
 newpage: inc esrc+1
         inc epred+1
         lda esrc+1
         cmp evpage
+        ifdef CARD
+        bcc npcard
+        bne npread
+        lda #0                  ; esrc less elen
+        sec
+        sbc elen
+        sta epred
+        lda esrc+1
+        sbc elen+1
+        sta epred+1
+npread: lda #$80
+        sta evalid
+        bne npend               ; always
+npcard: jsr cardok
+        else
         bcc npend
         lda #$80
         sta evalid
+        endif
 npend:  lda esrc+1
         cmp #>CAPEND
         rts
+
+        ifdef CARD
+; setcopy: setptrs, and before evpage, ecap no more than the bytes left on
+; the page, so a copy or a move in the stored turn ends on its page.
+setcopy: jsr setptrs
+        lda esrc+1
+        cmp evpage
+        bcs scpdone
+        lda #0                  ; 256 less eyy
+        sec
+        sbc eyy
+        beq scpdone
+        cmp ecap
+        bcs scpdone
+        sta ecap
+scpdone: rts
+
+; cardok: evalid $80 when the read has a place in the stored turn and the
+; page at epred is in it, else 0. Only A is changed.
+cardok: lda #0
+        sta evalid
+        lda eplace+1
+        cmp #$FF
+        beq ckout
+        lda epred
+        sta ebase
+        lda epred+1
+        jsr incard
+        bcs ckout
+        lda #$80
+        sta evalid
+ckout:  rts
+
+; tmcard: C clear when the page at epred moved by edelta is in the stored
+; turn (incard).
+tmcard: lda edelta
+        clc
+        adc epred
+        sta ebase
+        lda #0
+        bit edelta
+        bpl tmcup
+        lda #$FF
+tmcup:  adc epred+1
+
+; incard: C clear when the 256 bytes from A, the high byte, and ebase, the
+; low byte, are in the stored turn: the address from STORED to STLAST.
+incard: cmp #>STORED
+        bcc icout
+        cmp #>STLAST
+        bcc icin
+        bne icout
+        lda ebase
+        bne icout
+icin:   clc
+        rts
+icout:  sec
+        rts
+
+; search: in eplace, the place in the stored turn of CAPBUF's first byte,
+; when the request has REQCMP: the first place from FINDAT on at which the
+; stored turn has the read's FINDLEN bytes at FINDAT, and those at CONFIRM
+; as well, top bits ignored; $FFFF for none, or without REQCMP. With a
+; place, the card is read from here to the encoding's end, and ecsel selects
+; it again after each packet; else the ROM. A wrong place makes the encoding
+; longer, not wrong.
+search: lda #$FF
+        sta eplace
+        sta eplace+1
+        ldx #LCROM-LCRAM
+        bit creq
+        bvc scdone
+        bit LCRAM
+        lda #<(STORED+FINDAT)
+        sta etp
+        lda #>(STORED+FINDAT)
+        sta etp+1
+        lda CAPBUF+FINDAT
+        ora #$80
+        sta ebyte
+        ldy #0
+scloop: lda (etp),y
+        cmp ebyte
+        beq scfirst
+scnext: inc etp
+        bne scloop
+        inc etp+1
+        lda etp+1
+        cmp #SCENDPG
+        bne scloop
+        beq scdone              ; always
+scfirst: ldy #FINDLEN-1         ; the first byte matches: the others
+sc1:    lda CAPBUF+FINDAT,y
+        ora #$80
+        cmp (etp),y
+        bne scmiss
+        dey
+        bne sc1
+        lda etp                 ; and those at CONFIRM
+        sta emp
+        lda etp+1
+        clc
+        adc #>(CONFIRM-FINDAT)
+        sta emp+1
+        ldy #FINDLEN-1
+sc2:    lda CAPBUF+CONFIRM,y
+        ora #$80
+        cmp (emp),y
+        bne scmiss
+        dey
+        bpl sc2
+        lda etp                 ; the place: etp less STORED less FINDAT
+        sec
+        sbc #<(STORED+FINDAT)
+        sta eplace
+        lda etp+1
+        sbc #>(STORED+FINDAT)
+        sta eplace+1
+        ldx #0
+scdone: stx ecsel
+        lda LCRAM,x
+        rts
+scmiss: ldy #0
+        beq scnext              ; always
+
+; cpstore: CAPBUF's first STPAGES pages, each byte with its top bit set, as
+; the stored turn, when the request has REQSTORE and the read a revolution;
+; then the card's vectors, the stubs' addresses. The card is written with
+; the ROM read, so no vector is read from the card while it changes. The ROM
+; is selected at the end.
+cpstore: lda creq
+        and #REQSTORE
+        beq csdone
+        lda elen
+        ora elen+1
+        beq csdone
+        bit LCWRITE
+        bit LCWRITE
+        lda #<CAPBUF
+        sta etp
+        lda #>CAPBUF
+        sta etp+1
+        lda #<STORED
+        sta emp
+        lda #>STORED
+        sta emp+1
+        ldx #STPAGES
+        ldy #0
+csloop: lda (etp),y
+        ora #$80
+        sta (emp),y
+        iny
+        bne csloop
+        inc etp+1
+        inc emp+1
+        dex
+        bne csloop
+        ldx #5
+csvec:  lda cvecs,x
+        sta $FFFA,x
+        dex
+        bpl csvec
+csdone: bit LCROM
+        rts
+
+; The card's vectors: each selects the ROM and jumps through the ROM's.
+cnmi:   bit LCROM
+        jmp ($FFFA)
+creset: bit LCROM
+        jmp ($FFFC)
+cirq:   bit LCROM
+        jmp ($FFFE)
+cvecs:  .word cnmi, creset, cirq
+        endif
 
 ; emarks: CAPBUF's marks, as runs (emruns) when they fit in RUNBUF, after a
 ; byte of 0, or else eight to a byte (embits), after a byte of 1. The runs
@@ -759,16 +1164,24 @@ fr3:    lda elen
 
 ; emitb: A as the encoding's next byte, in the program's PAGEBUF; once it
 ; has 256, they are sent as a Capture data packet, at the line's rate, by
-; the program's sendpage. Y is saved; X is changed.
+; the program's sendpage. Y is saved; X is changed. In the card's build, the
+; ROM is selected for sendpage, and ecsel's selection after it.
 emitb:  ldx ecount
         sta p_PAGEBUF,x
         inx
         stx ecount
         bne ebdone
         sty esavy
+        ifdef CARD
+        bit LCROM
+        endif
         lda #CMDCAPDATA
         ldx eseq
         jsr p_sendpage
+        ifdef CARD
+        ldx ecsel
+        lda LCRAM,x
+        endif
         inc eseq
         ldy esavy
 ebdone: rts

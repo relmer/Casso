@@ -5,6 +5,7 @@
 #include "Ui/DiskInspector/Blocks/BlockHeaderText.h"
 #include "Ui/DiskInspector/Blocks/BlockHexPane.h"
 #include "Ui/DiskInspector/Blocks/BlockHexView.h"
+#include "Ui/DiskInspector/DiskInspectorPalette.h"
 #include "Core/NumberFormat.h"
 #include "Core/TextEncoding.h"
 #include "Devices/Disk/Inspector/DiskComparer.h"
@@ -33,7 +34,7 @@ void BlockHexPane::Create (DxuiPanel & parent)
         {
             outArgb = GetMarkColor (mark);
 
-            return mark != BlockHexSource::kMarkNone && mark != BlockHexSource::kMarkDiffers;
+            return mark != BlockHexSource::kMarkNone && mark != BlockHexSource::kMarkDiffers && mark != BlockHexSource::kMarkField;
         });
         hex->SetByteStyle    ([this] (uint64_t offset, uint8_t mark, bool isSelected, DxuiHexViewTypes::Column column, DxuiHexViewTypes::ByteStyle & outStyle)
         {
@@ -71,7 +72,7 @@ void BlockHexPane::Create (DxuiPanel & parent)
 //  BlockHexPane::PickStyle
 //
 //  A byte that differs from the other image's has a band under it, as in
-//  the Sectors tab.
+//  the Sectors tab, and the field under the pointer a fill behind it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -84,7 +85,14 @@ bool BlockHexPane::PickStyle (uint8_t mark, bool isSelected, DxuiHexViewTypes::B
         outStyle.underline = m_differenceArgb | 0xFF000000u;
     }
 
-    return outStyle.underline != 0;
+    //  The field under the pointer in the field list has the list's hover
+    //  fill behind its bytes.
+    if (!isSelected && mark == BlockHexSource::kMarkField)
+    {
+        outStyle.fill = m_hoverArgb;
+    }
+
+    return outStyle.underline != 0 || outStyle.fill != 0;
 }
 
 
@@ -140,10 +148,32 @@ void BlockHexPane::CopySelection (DxuiHexView & from, DxuiHexView & to)
 
 uint32_t BlockHexPane::GetMarkColor (uint8_t mark) const
 {
-    return mark == BlockHexSource::kMarkChanged ? s_kChangedColor
+    return mark == BlockHexSource::kMarkChanged ? m_changedArgb
          : mark == BlockHexSource::kMarkDiffers ? m_differenceArgb | 0xFF000000u
-         : mark == BlockHexSource::kMarkField   ? s_kFieldColor
-         :                                        s_kLinkColor;
+         : mark == BlockHexSource::kMarkField   ? m_hoverArgb
+         :                                        m_linkArgb;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockHexPane::SetTheme
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockHexPane::SetTheme (const IDxuiTheme & theme)
+{
+    DiskInspectorPalette  palette = DiskInspectorPalette::Resolve (theme);
+
+
+
+    m_changedArgb    = palette.colors.pendingEdit;
+    m_differenceArgb = palette.colors.difference;
+    m_linkArgb       = theme.Accent();
+    m_hoverArgb      = theme.ContentHover();
 }
 
 

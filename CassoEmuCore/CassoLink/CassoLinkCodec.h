@@ -161,11 +161,19 @@ public:
     //  the drive, the quarter-track position and the delay. Its reply is the
     //  read's kCapturePages pages encoded (CaptureStream::Decode), in Capture
     //  data packets of a sequence number, 256 bytes of the encoding and their
-    //  CRC-16/XMODEM, low byte first; then a Status.
-    static constexpr Byte    kCapture         = 0xEA;
-    static constexpr Byte    kCaptureData     = 0xEB;
-    static constexpr size_t  kCapturePages    = 55;
-    static constexpr int     kQuarterTracks   = 140;
+    //  CRC-16/XMODEM, low byte first; then a Status. The build for a
+    //  language card reads kCaptureCardPages, and its delay byte has
+    //  kCompareTurn to compare the read with the stored turn, the first
+    //  kStoredTurnPages pages of an earlier read, and kStoreTurn to store this
+    //  read once it is sent (CaptureStream::DecodeTurn).
+    static constexpr Byte    kCapture          = 0xEA;
+    static constexpr Byte    kCaptureData      = 0xEB;
+    static constexpr size_t  kCapturePages     = 54;
+    static constexpr size_t  kCaptureCardPages = 53;
+    static constexpr size_t  kStoredTurnPages  = 46;
+    static constexpr Byte    kCompareTurn      = 0x40;
+    static constexpr Byte    kStoreTurn        = 0x20;
+    static constexpr int     kQuarterTracks    = 140;
 
     //  The block module's requests (Block.s): List block devices, with
     //  Block devices in reply; Read blocks, with a Block data packet for

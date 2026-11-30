@@ -698,6 +698,7 @@ void ExplorerListMenus::ShowListContextMenu (int x, int y, int group)
         {
             if (verb == CassoExplorerActions::Verb::OpenInNewCasso)
             {
+                command->label     = m_context.cassoTarget.GetOpenLabel();
                 command->menuImage = m_context.shellIcons.GetForKind (IShellIcons::Kind::Casso);
             }
 
@@ -707,7 +708,7 @@ void ExplorerListMenus::ShowListContextMenu (int x, int y, int group)
 
             if (verb == CassoExplorerActions::Verb::OpenInNewCasso)
             {
-                m_context.menus.AddOpenOnMenu (cassoChoices, [this]() { return m_context.cassoTarget.GetSelectedImagePath(); });
+                m_context.menus.AddChooseMachine (cassoChoices,[this]() { return m_context.cassoTarget.GetSelectedImagePath(); });
             }
 
             continue;

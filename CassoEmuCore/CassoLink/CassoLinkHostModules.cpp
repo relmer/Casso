@@ -7,6 +7,7 @@
 #include "CassoLink/CassoLinkCodec.h"
 #include "CassoLink/LinkProgram.h"
 #include "CassoLink/Session/CaptureStream.h"
+#include "CassoLink/Session/CaptureTurn.h"
 
 
 
@@ -97,6 +98,8 @@ HRESULT CassoLinkHost::LoadModule (std::span<const Byte> module)
     valid = reply.command == CassoLinkCodec::kLoadModule && reply.payload.size() == 2
          && reply.payload[0] == module[2] && reply.payload[1] == module[3];
     CBREx (valid, HRESULT_FROM_WIN32 (ERROR_CRC));
+
+    m_cardCapture = module[2] == LinkProgram::kCaptureModuleId && module[3] == LinkProgram::kCaptureCardVersion;
 
 Error:
     return hr;
@@ -214,6 +217,8 @@ HRESULT CassoLinkHost::EnsureModule (std::span<const Byte> module)
         CHR (hr);
     }
 
+    m_cardCapture = module[2] == LinkProgram::kCaptureModuleId && module[3] == LinkProgram::kCaptureCardVersion;
+
 Error:
     return hr;
 }
@@ -226,21 +231,32 @@ Error:
 //
 //  CassoLinkHost::CaptureQuarterTrack
 //
+//  With the build for a language card and a stored turn, the request has
+//  the bits CaptureTurn::GetRequest returns, and the stored turn is updated
+//  from the reply. After a read that fails, the stored turn is cleared, as
+//  the Apple may or may not have stored the read.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT CassoLinkHost::CaptureQuarterTrack (Byte drive, Byte position, Byte delay, Byte startPercent, Byte endPercent, Byte syncPosition, std::span<const Byte> marker,
-                                            std::vector<Byte> & outBytes, CassoLinkStatus & outStatus, CaptureTiming & outTiming)
+                                            std::vector<Byte> & outBytes, CassoLinkStatus & outStatus, CaptureTiming & outTiming, CaptureTurn * ioTurn)
 {
-    HRESULT            hr        = S_OK;
-    std::vector<Byte>  request   = { startPercent, endPercent, drive, position, delay, syncPosition, (Byte) marker.size() };
-    CassoLinkPacket    packet;
-    std::vector<Byte>  encoded;
-    LARGE_INTEGER      frequency = {};
-    LARGE_INTEGER      sent      = {};
-    LARGE_INTEGER      first     = {};
-    LARGE_INTEGER      last      = {};
-    size_t             sequence  = 0;
-    bool               decoded   = false;
+    HRESULT                hr        = S_OK;
+    bool                   useTurn   = m_cardCapture && ioTurn != nullptr;
+    Byte                   bits      = useTurn ? ioTurn->GetRequest (position) : (Byte) 0;
+    std::vector<Byte>      request   = { startPercent, endPercent, drive, position, (Byte) (delay | bits), syncPosition, (Byte) marker.size() };
+    std::span<const Byte>  stored    = useTurn ? std::span<const Byte> (ioTurn->GetStored()) : std::span<const Byte>();
+    size_t                 pages     = m_cardCapture ? CassoLinkCodec::kCaptureCardPages : CassoLinkCodec::kCapturePages;
+    CassoLinkPacket        packet;
+    std::vector<Byte>      encoded;
+    LARGE_INTEGER          frequency = {};
+    LARGE_INTEGER          sent      = {};
+    LARGE_INTEGER          first     = {};
+    LARGE_INTEGER          last      = {};
+    size_t                 sequence  = 0;
+    size_t                 place     = CaptureStream::kNoPlace;
+    size_t                 length    = 0;
+    bool                   decoded   = false;
 
 
 
@@ -299,14 +315,33 @@ HRESULT CassoLinkHost::CaptureQuarterTrack (Byte drive, Byte position, Byte dela
 
     BAIL_OUT_IF (outStatus.error != 0, S_OK);
 
-    decoded = CaptureStream::Decode (encoded, CassoLinkCodec::kCapturePages * CassoLinkCodec::kPageSize, LinkProgram::kCaptureModuleVersion, outBytes);
+    if (m_cardCapture)
+    {
+        decoded = CaptureStream::DecodeTurn (encoded, pages * CassoLinkCodec::kPageSize, LinkProgram::kCaptureCardVersion, stored, outBytes, place);
+    }
+    else
+    {
+        decoded = CaptureStream::Decode (encoded, pages * CassoLinkCodec::kPageSize, LinkProgram::kCaptureModuleVersion, outBytes);
+    }
+
     CBREx (decoded, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    if (useTurn)
+    {
+        length = (size_t) (encoded[0] | (encoded[1] << 8));
+        ioTurn->Update (position, bits, length, place, outBytes);
+    }
 
     outTiming.diskMs    = (double) (first.QuadPart - sent.QuadPart)  * 1000.0 / (double) frequency.QuadPart;
     outTiming.lineMs    = (double) (last.QuadPart  - first.QuadPart) * 1000.0 / (double) frequency.QuadPart;
     outTiming.sentBytes = encoded.size();
 
 Error:
+    if (useTurn && (FAILED (hr) || outStatus.error != 0))
+    {
+        ioTurn->Clear();
+    }
+
     return hr;
 }
 
@@ -601,7 +636,7 @@ Error:
 
 HRESULT CassoLinkHost::BuildCaptureModule (std::vector<Byte> & outModule) const
 {
-    return LinkProgram::BuildCaptureModule (outModule, m_programChip, m_faultProgram);
+    return LinkProgram::BuildCaptureModule (outModule, m_programChip, m_faultProgram, m_client.hasFreeCard);
 }
 
 

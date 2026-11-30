@@ -60,21 +60,91 @@ bool CaptureStream::FindRevolution (std::span<const Byte> bytes, size_t & outLen
 
 bool CaptureStream::Decode (std::span<const Byte> encoded, size_t count, Byte moduleVersion, std::vector<Byte> & outBytes)
 {
-    size_t  at       = 2;
-    size_t  distance = 0;
-    bool    valid    = encoded.size() >= 2;
+    Predecessors  from;
+    size_t        at    = 2;
+    bool          valid = encoded.size() >= 2;
 
 
 
     outBytes.clear();
+
+    from.length = valid ? (size_t) (encoded[0] | (encoded[1] << 8)) : 0;
+    valid       = valid && DecodeValues (encoded, at, count, from, {}, outBytes) && CaptureMarks::Apply (encoded, moduleVersion, at, outBytes);
+
+    return valid;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CaptureStream::DecodeTurn
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CaptureStream::DecodeTurn (std::span<const Byte> encoded, size_t count, Byte moduleVersion, std::span<const Byte> stored, std::vector<Byte> & outBytes, size_t & outPlace)
+{
+    Predecessors  from;
+    size_t        at    = 4;
+    bool          valid = encoded.size() >= 4;
+
+
+
+    outBytes.clear();
+    outPlace = kNoPlace;
+
+    if (valid)
+    {
+        from.length      = (size_t) (encoded[0] | (encoded[1] << 8));
+        from.place       = (size_t) (encoded[2] | (encoded[3] << 8));
+        from.storedBytes = stored.size();
+        outPlace         = from.place;
+    }
+
+    valid = valid && DecodeValues (encoded, at, count, from, stored, outBytes) && CaptureMarks::Apply (encoded, moduleVersion, at, outBytes);
+
+    return valid;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CaptureStream::DecodeValues
+//
+//  The values from ioAt, until `count` are given. Where the predecessor
+//  changes from the stored turn to the read, the move is cleared, as the
+//  module clears it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CaptureStream::DecodeValues (std::span<const Byte> encoded, size_t & ioAt, size_t count, const Predecessors & from, std::span<const Byte> stored, std::vector<Byte> & outBytes)
+{
+    size_t     readFrom = from.place != kNoPlace ? GetReadPage (from.length) * kPageBytes : SIZE_MAX;
+    ptrdiff_t  move     = 0;
+    size_t     source   = 0;
+    bool       isStored = false;
+    bool       valid    = true;
+
+
+
     outBytes.reserve (count);
 
-    distance = valid ? (size_t) (encoded[0] | (encoded[1] << 8)) : 0;
-
-    while (valid && outBytes.size() < count && at < encoded.size())
+    while (valid && outBytes.size() < count && ioAt < encoded.size())
     {
-        Byte  value = encoded[at++];
-        Byte  token = 0;
+        Byte    value  = encoded[ioAt++];
+        Byte    token  = 0;
+        size_t  copies = 0;
+
+        if (outBytes.size() >= readFrom)
+        {
+            move     = 0;
+            readFrom = SIZE_MAX;
+        }
 
         if (value != s_kEscape)
         {
@@ -82,36 +152,123 @@ bool CaptureStream::Decode (std::span<const Byte> encoded, size_t count, Byte mo
             continue;
         }
 
-        valid = at < encoded.size();
-        token = valid ? encoded[at++] : 0;
+        valid = ioAt < encoded.size();
+        token = valid ? encoded[ioAt++] : 0;
 
         if (valid && token == s_kEscape)
         {
-            valid = false;
+            valid = ioAt < encoded.size();
+
+            if (valid)
+            {
+                move += (int8_t) encoded[ioAt++];
+                valid = GetPredecessor (outBytes.size(), from, move, source, isStored);
+            }
         }
         else if (valid && token < s_kRepeatToken)
         {
-            valid = distance > 0 && outBytes.size() >= distance;
+            copies = (size_t) token + s_kCopyBase;
+            valid  = GetPredecessor (outBytes.size(), from, move, source, isStored);
+            valid  = valid && (!isStored || source + copies <= stored.size());
 
-            for (size_t each = 0; valid && each < (size_t) token + s_kCopyBase; each++)
+            for (size_t each = 0; valid && each < copies; each++)
             {
-                outBytes.push_back (outBytes[outBytes.size() - distance]);
+                outBytes.push_back (isStored ? stored[source + each] : outBytes[source + each]);
             }
         }
         else if (valid)
         {
-            valid = at < encoded.size();
+            valid = ioAt < encoded.size();
 
             if (valid)
             {
-                outBytes.insert (outBytes.end(), (size_t) (token & s_kCountMask) + s_kRepeatBase, encoded[at++]);
+                outBytes.insert (outBytes.end(), (size_t) (token & s_kCountMask) + s_kRepeatBase, encoded[ioAt++]);
             }
         }
     }
 
-    valid = valid && outBytes.size() == count && CaptureMarks::Apply (encoded, moduleVersion, at, outBytes);
+    return valid && outBytes.size() == count;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CaptureStream::GetPredecessor
+//
+//  On a page before GetReadPage, with a place in the stored turn, the
+//  predecessor is the stored turn's byte at the place plus `at`, moved: when
+//  the page's 256 predecessors are all in the stored turn, else none. From
+//  that page on, or with no place, it is the byte a revolution earlier.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CaptureStream::GetPredecessor (size_t at, const Predecessors & from, ptrdiff_t move, size_t & outAt, bool & outStored)
+{
+    size_t     page     = at / kPageBytes;
+    bool       isStored = from.place != kNoPlace && page < GetReadPage (from.length);
+    ptrdiff_t  base     = (ptrdiff_t) (from.place + page * kPageBytes) + move;
+    bool       valid    = false;
+
+
+
+    outAt     = 0;
+    outStored = isStored;
+
+    if (isStored)
+    {
+        valid = base >= 0 && (size_t) base + kPageBytes <= from.storedBytes;
+        outAt = valid ? (size_t) base + at % kPageBytes : 0;
+    }
+    else
+    {
+        valid = GetPredecessor (at, from.length, move, outAt);
+    }
 
     return valid;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CaptureStream::GetPredecessor
+//
+//  The byte `length` bytes before `at`, moved by `move`. False when the read
+//  has no revolution, or the place is before the read's first byte or not
+//  before `at`.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CaptureStream::GetPredecessor (size_t at, size_t length, ptrdiff_t move, size_t & outAt)
+{
+    ptrdiff_t  place = (ptrdiff_t) at - (ptrdiff_t) length + move;
+    bool       valid = length > 0 && place >= 0 && place < (ptrdiff_t) at;
+
+
+
+    outAt = valid ? (size_t) place : 0;
+
+    return valid;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CaptureStream::GetReadPage
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t CaptureStream::GetReadPage (size_t length)
+{
+    return length == 0 ? SIZE_MAX / kPageBytes : length / kPageBytes + 1;
 }
 
 

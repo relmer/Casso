@@ -2,6 +2,7 @@
 
 #include "Ui/DiskInspector/Blocks/BlockHeaderView.h"
 #include "Ui/DiskInspector/Blocks/BlockJobQueue.h"
+#include "Ui/DiskInspector/DiskInspectorPalette.h"
 #include "Ui/DiskInspector/InspectorText.h"
 #include "Core/NumberFormat.h"
 
@@ -250,22 +251,22 @@ void BlockHeaderView::PaintTitle (IDxuiPainter & painter, IDxuiTextRenderer & te
 {
     constexpr float     kChipPadDip    = 8.0f;
     constexpr float     kChipHeightDip = 20.0f;
-    constexpr uint32_t  kBadColor      = 0xFFE03C3C;
 
 
 
-    float    font   = scaler.ToPxf (kFontDip);
-    float    title  = scaler.ToPxf (kTitleDip);
-    float    chipH  = scaler.ToPxf (kChipHeightDip);
-    float    chipP  = scaler.ToPxf (kChipPadDip);
-    float    gap    = scaler.ToPxf (kPadDip);
-    float    top    = (float) m_titleRect.top;
-    float    height = (float) (m_titleRect.bottom - m_titleRect.top);
-    float    chipY  = top + (height - chipH) / 2.0f;
-    float    x      = (float) m_titleRect.left;
-    float    w      = 0.0f;
-    float    h      = 0.0f;
-    HRESULT  hr     = S_OK;
+    uint32_t  bad    = DiskInspectorPalette::Resolve (theme).colors.sectorBad;
+    float     font   = scaler.ToPxf (kFontDip);
+    float     title  = scaler.ToPxf (kTitleDip);
+    float     chipH  = scaler.ToPxf (kChipHeightDip);
+    float     chipP  = scaler.ToPxf (kChipPadDip);
+    float     gap    = scaler.ToPxf (kPadDip);
+    float     top    = (float) m_titleRect.top;
+    float     height = (float) (m_titleRect.bottom - m_titleRect.top);
+    float     chipY  = top + (height - chipH) / 2.0f;
+    float     x      = (float) m_titleRect.left;
+    float     w      = 0.0f;
+    float     h      = 0.0f;
+    HRESULT   hr     = S_OK;
 
 
 
@@ -289,9 +290,9 @@ void BlockHeaderView::PaintTitle (IDxuiPainter & painter, IDxuiTextRenderer & te
         }
 
         painter.FillRoundedRect    (x, chipY, w, chipH, chipH / 2, theme.ButtonIdle());
-        painter.OutlineRoundedRect (x, chipY, w, chipH, chipH / 2, scaler.ToPxf (1.0f), capsule.isBad ? kBadColor : theme.ButtonBorder());
+        painter.OutlineRoundedRect (x, chipY, w, chipH, chipH / 2, scaler.ToPxf (1.0f), capsule.isBad ? bad : theme.ButtonBorder());
 
-        hr = text.DrawString (capsule.text.c_str(), x, chipY, w, chipH, capsule.isBad ? kBadColor : theme.Foreground(), font, DxuiTheme::kBodyFace,
+        hr = text.DrawString (capsule.text.c_str(), x, chipY, w, chipH, capsule.isBad ? bad : theme.Foreground(), font, DxuiTheme::kBodyFace,
                               DxuiTextHAlign::Center, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
         IGNORE_RETURN_VALUE (hr, S_OK);
 
