@@ -58,12 +58,12 @@ public:
 
     ComparisonPlatters (InspectorSession & session, IInspectorComponentHost & host);
 
-    void  Create    () override;
-    void  Update    () override;
+    void  Create      () override;
+    void  Update      () override;
     void  Tick        (int64_t nowMs) override;
     bool  IsAnimating () const override;
-    bool  OnMouse   (const DxuiMouseEvent & ev) override;
-    void  PaintOver (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
+    bool  OnMouse     (const DxuiMouseEvent & ev) override;
+    void  PaintOver   (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
 
     //  The main platter's place and the column the small platters go in.
     void  Layout (const RECT & platterPx, const RECT & columnPx, const DxuiDpiScaler & scaler);
