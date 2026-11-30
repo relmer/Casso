@@ -281,7 +281,7 @@ void NetworkPage::Layout (
     errorH =m_error.IsVisible() ? (int) std::ceil (m_error.GetPreferredHeightPx ((float) width, scaler)) : 0;
     m_error.SetRect (MakeRect (x, y, width, errorH));
 
-    ApplyDpi (scaler.GetDpi());
+    ApplyScaler (scaler);
 
     DxuiPanel::SetBounds (rect);
     SetContentHeightPx (GetLowestChildBottomPx() + pad - rect.top);
@@ -386,26 +386,26 @@ int NetworkPage::LayoutForwardRows (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  NetworkPage::ApplyDpi
+//  NetworkPage::ApplyScaler
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void NetworkPage::ApplyDpi (UINT dpi)
+void NetworkPage::ApplyScaler (const DxuiDpiScaler & scaler)
 {
-    m_banner.SetDpi         (dpi);
-    m_error.SetDpi          (dpi);
-    m_macLabel.SetDpi       (dpi);
-    m_mac.SetDpi            (dpi);
-    m_lan.SetDpi            (dpi);
-    m_forwardsLabel.SetDpi  (dpi);
-    m_forwards.SetDpi       (dpi);
-    m_protocol.SetDpi       (dpi);
-    m_hostPortLabel.SetDpi  (dpi);
-    m_hostPort.SetDpi       (dpi);
-    m_guestPortLabel.SetDpi (dpi);
-    m_guestPort.SetDpi      (dpi);
-    m_add.SetDpi            (dpi);
-    m_remove.SetDpi         (dpi);
+    m_banner.Layout (m_banner.GetBounds(), scaler);
+    m_error.Layout (m_error.GetBounds(), scaler);
+    m_macLabel.Layout (m_macLabel.GetBounds(), scaler);
+    m_mac.Layout (m_mac.GetBounds(), scaler);
+    m_lan.Layout (m_lan.GetBounds(), scaler);
+    m_forwardsLabel.Layout (m_forwardsLabel.GetBounds(), scaler);
+    m_forwards.Layout (m_forwards.GetBounds(), scaler);
+    m_protocol.Layout (m_protocol.GetBounds(), scaler);
+    m_hostPortLabel.Layout (m_hostPortLabel.GetBounds(), scaler);
+    m_hostPort.Layout (m_hostPort.GetBounds(), scaler);
+    m_guestPortLabel.Layout (m_guestPortLabel.GetBounds(), scaler);
+    m_guestPort.Layout (m_guestPort.GetBounds(), scaler);
+    m_add.Layout (m_add.GetBounds(), scaler);
+    m_remove.Layout (m_remove.GetBounds(), scaler);
 }
 
 

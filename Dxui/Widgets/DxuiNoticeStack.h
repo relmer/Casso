@@ -50,7 +50,6 @@ public:
 
     //  Applies to notices pushed from now on.
     void  SetDurationMs        (int64_t durationMs) { m_durationMs = durationMs; }
-    void  SetDpi               (UINT dpi);
     void  SetAnimationsEnabled (bool isEnabled)     { m_isAnimated = isEnabled; }
 
     //  Measures every notice at this width, with the renderer when there is
@@ -86,6 +85,6 @@ private:
     int64_t              m_durationMs = DxuiTimedInfoBar::ResolveDefaultDurationMs();
     int64_t              m_nowMs      = 0;
     float                m_gapPx      = (float) kGapDip;
-    UINT                 m_dpi        = DxuiDpiScaler::kBaseDpi;
+    DxuiDpiScaler        m_scaler;
     bool                 m_isAnimated = true;
 };

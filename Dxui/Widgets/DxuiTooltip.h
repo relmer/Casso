@@ -150,7 +150,6 @@ public:
     //  grid has every cell at the left, a rule under its first row and a rule
     //  between columns. With text of only spaces, the grid is at the top.
     void  SetTable        (const std::vector<std::vector<std::wstring>> & rows, bool isHeaded = false);
-    void  SetDpi          (UINT dpi) { m_scaler.SetDpi (dpi); }
     UINT  GetDpi          () const   { return m_scaler.GetDpi(); }
     void  SetViewportSize (int widthPx, int heightPx) { m_viewportWPx = widthPx; m_viewportHPx = heightPx; }
     void  SetTheme        (const IDxuiTheme & theme)  { m_bgArgb = theme.TooltipBackground(); m_borderArgb = theme.TooltipBorder(); m_textArgb = theme.TooltipForeground(); }

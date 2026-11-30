@@ -318,7 +318,6 @@ void DxuiMenuBar::Layout (int x, int y, int width, UINT dpi, IDxuiTextRenderer *
     m_stripRect.bottom = y + height;
     m_dpi              = eDpi;
     m_titleRects.assign (m_items.size(), RECT {});
-    m_dropdown.SetDpi (eDpi);
 
     // Menu-item text widths depend only on the item set and DPI, never
     // on window size. Cache successful measurements and reuse them so a
@@ -1140,6 +1139,8 @@ void DxuiMenuBar::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
             boundsDip.right - boundsDip.left,
             scaler.GetDpi(),
             m_textRendererForMeasure);
+
+    m_dropdown.Layout (m_dropdown.GetBounds(), scaler);
 
     if (controlBounds.bottom <= controlBounds.top)
     {

@@ -43,9 +43,6 @@ class DxuiListView : public IDxuiControl, public DxuiListViewTypes
 {
 public:
 
-    // Configuration.
-    void  SetDpi          (UINT dpi);
-
     //  How many labels were wrapped since the list was made, for tests.
     size_t  GetLabelWrapCount () const { return m_wrapCache.GetWrapCount(); }
     UINT    GetDpi            () const                         { return m_scaler.GetDpi(); }
@@ -581,6 +578,7 @@ public:
     DxuiAccessibleRole              GetAccessibleRole () const override { return DxuiAccessibleRole::ListView; }
 
 private:
+    void     ApplyScaler       (const DxuiDpiScaler & scaler);
     bool     OnMouse           (const DxuiMouseEvent & ev) override;
     LPCWSTR  GetCursorForPoint (POINT clientPx) const      override;
     bool     TryGetHoverState  (uint64_t & outState) const override;

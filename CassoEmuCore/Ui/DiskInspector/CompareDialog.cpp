@@ -395,7 +395,6 @@ void CompareDialog::InitSide (int side)
     s.title.SetTextRole (DxuiTextRole::Heading);
 
     s.disk.SetPopupHost (GetPopupHost());
-    s.disk.SetDpi       (GetDpi());
     s.disk.SetItems     (GetDiskLabels (m_driveCount));
     s.disk.SetSelected  (disk);
     s.disk.SetSelect    ([this] (int) { Validate(); });
@@ -405,7 +404,6 @@ void CompareDialog::InitSide (int side)
         options.push_back ({ RECT {}, label });
     }
 
-    s.version.SetDpi      (GetDpi());
     s.version.SetOptions  (std::move (options));
     s.version.SetSelected (version);
     s.version.SetOnChange ([this] (int) { Validate(); });
@@ -419,7 +417,6 @@ void CompareDialog::InitSide (int side)
     s.path.SetOnChange     ([this] (const std::wstring &) { Validate(); });
 
     s.browse.SetLabel   (L"Browse...");
-    s.browse.SetDpi     (GetDpi());
     s.browse.SetOnClick ([this, side] () { Browse (side); });
 }
 

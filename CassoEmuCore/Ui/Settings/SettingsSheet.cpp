@@ -1519,7 +1519,7 @@ void SettingsSheet::Layout (const RECT & boundsPx, const DxuiDpiScaler & scaler)
         if (r.right < r.left) { r.right = r.left; }
 
         m_restartNotice->SetRect (r);
-        m_restartNotice->SetDpi  (scaler.GetDpi());
+        m_restartNotice->Layout (m_restartNotice->GetBounds(), scaler);
     }
 }
 

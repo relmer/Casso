@@ -131,7 +131,7 @@ bool DiskInspectorWindow::FitsZoom (double zoom)
 
 
 
-    DxuiDpiScaler  zoomed;
+    DxuiDpiScaler  zoomed  = m_session.hostScaler.Zoomed ((float) zoom);
     int            menus   = m_menus->GetHeightPx (m_session.hostScaler);
     int            status  = m_statusBand->GetHeightPx (m_session.hostScaler);
     RECT           content = { m_boundsDip.left, m_boundsDip.top + menus, m_boundsDip.right, m_boundsDip.bottom - status };
@@ -144,7 +144,6 @@ bool DiskInspectorWindow::FitsZoom (double zoom)
         return true;
     }
 
-    zoomed.SetDpi (static_cast<UINT> (std::lround (m_session.hostScaler.GetDpi() * zoom)));
     LayoutContent (content, zoomed);
 
     room = m_session.views.sectors->GetBounds();

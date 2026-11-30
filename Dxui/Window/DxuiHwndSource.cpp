@@ -3736,7 +3736,6 @@ void DxuiHwndSource::UpdateCaptionTip (UINT msg, WPARAM wp, LPARAM lp)
     if (tip != nullptr)
     {
         GetClientRect (m_hwnd, &clientPx);
-        m_captionTip->SetDpi (m_scaler.GetDpi());
         m_captionTip->SetViewportSize (clientPx.right - clientPx.left, clientPx.bottom - clientPx.top);
 
         if (m_theme != nullptr)

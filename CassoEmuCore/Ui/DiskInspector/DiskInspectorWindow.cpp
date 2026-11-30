@@ -944,7 +944,7 @@ void DiskInspectorWindow::OnWindowClose()
 
 void DiskInspectorWindow::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
 {
-    DxuiDpiScaler  zoomed;
+    DxuiDpiScaler  zoomed  = scaler.Zoomed ((float) m_zoom);
     int            menus   = m_menus->GetHeightPx (scaler);
     int            status  = m_statusBand->GetHeightPx (scaler);
     RECT           content = { boundsDip.left, boundsDip.top + menus, boundsDip.right, boundsDip.bottom - status };
@@ -952,7 +952,6 @@ void DiskInspectorWindow::Layout (const RECT & boundsDip, const DxuiDpiScaler & 
 
 
     m_session.hostScaler = scaler;
-    zoomed.SetDpi (static_cast<UINT> (std::lround (scaler.GetDpi() * m_zoom)));
 
     SetBounds (boundsDip);
     m_menus->Layout      ({ boundsDip.left, boundsDip.top, boundsDip.right, content.top }, scaler);
@@ -997,9 +996,9 @@ void DiskInspectorWindow::LayoutContent (const RECT & boundsDip, const DxuiDpiSc
     right            = f.trackColumn;
 
     m_session.scaler = scaler;
-    m_tooltip.SetDpi (scaler.GetDpi());
+    m_tooltip.Layout (m_tooltip.GetBounds(), scaler);
     m_tooltip.SetViewportSize (width, boundsDip.bottom - boundsDip.top);
-    m_zoomNote.SetDpi (scaler.GetDpi());
+    m_zoomNote.Layout (m_zoomNote.GetBounds(), scaler);
     m_zoomNote.SetViewportSize (width, boundsDip.bottom - boundsDip.top);
     m_session.context.scenePx = boundsDip;
 

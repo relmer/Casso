@@ -183,7 +183,6 @@ public:
     static int64_t  ResolveDefaultDurationMs ();
 
     void  SetRect (const RECT & rect) { SetBounds (rect); }
-    void  SetDpi  (UINT dpi) { m_scaler.SetDpi (dpi); }   // the fit cache keys off the dpi itself
 
     // The height (in the caller's layout space) the banner needs to show its text
     // wrapped to `widthPx`: the estimated wrapped-line count times the line

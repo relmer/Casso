@@ -74,7 +74,6 @@ public:
     void  SetEnabled  (bool enabled) { IDxuiControl::SetEnabled (enabled); m_enabled = enabled; }
     void  SetFocused  (bool focused) { m_focused = focused; }
     void  SetOnChange (ChangeFn fn)  { m_change = std::move (fn); }
-    void  SetDpi      (UINT dpi)     { m_scaler.SetDpi (dpi); }
 
     const std::vector<DxuiRadioOption> & GetOptions    () const { return m_options;  }
     int                              GetSelected   () const { return m_selected; }

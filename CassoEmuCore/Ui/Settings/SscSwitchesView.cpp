@@ -56,7 +56,7 @@ static_assert (s_kCaptionDip + s_kBodyHeightDip     <= (float) SscSwitchesView::
 
 void SscSwitchesView::Layout (const RECT & boundsPx, const DxuiDpiScaler & scaler)
 {
-    m_scaler.SetDpi (scaler.GetDpi());
+    m_scaler = scaler;
     SetBounds (boundsPx);
 }
 

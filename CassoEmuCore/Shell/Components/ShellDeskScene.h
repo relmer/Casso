@@ -80,6 +80,10 @@ public:
     // bar, or the recorder is docked there.
     bool  AreDrivesOnBar    () const;
 
+    // Whether the auto-hide strip is on the screen, at any point of its slide.
+    bool  IsStripShowing    () const { return m_stripRectPx.bottom > m_stripRectPx.top; }
+    RECT  GetStripRectPx    () const { return m_stripRectPx; }
+
     // Whether a drive was active within `windowCycles` of `now`: a hard disk
     // after a command, a 3.5-inch drive while its motor runs.
     bool  IsDriveBusy (const DeskDrive & drive, uint64_t now, uint64_t windowCycles) const;

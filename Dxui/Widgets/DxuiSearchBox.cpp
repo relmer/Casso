@@ -50,23 +50,6 @@ DxuiSearchBox::DxuiSearchBox()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  SetDpi
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void DxuiSearchBox::SetDpi (UINT dpi)
-{
-    m_scaler.SetDpi (dpi);
-    m_input.SetDpi (dpi);
-    RelayoutInput();
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  SetRect
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -347,8 +330,7 @@ void DxuiSearchBox::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text) con
 void DxuiSearchBox::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
 {
     SetBounds (boundsDip);
-    m_scaler.SetDpi (scaler.GetDpi());
-    m_input.SetDpi (scaler.GetDpi());
+    m_scaler = scaler;
     RelayoutInput();
 }
 
@@ -527,7 +509,7 @@ void DxuiSearchBox::RelayoutInput()
         r.right = r.left;
     }
 
-    m_input.SetRect (r);
+    m_input.Layout (r, m_scaler);
 }
 
 

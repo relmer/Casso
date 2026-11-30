@@ -219,7 +219,6 @@ void HardwarePage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
 
 void HardwarePage::SetRect (const RECT & rect, const DxuiDpiScaler & scaler)
 {
-    UINT    dpi        = scaler.GetDpi();
     int     pad        = scaler.ToPx (s_kPagePadDp);
     int     labelWidth = scaler.ToPx (s_kInfoLabelWidthDp);
     int     rowHeight  = scaler.ToPx (s_kInfoRowHeightDp);
@@ -260,8 +259,8 @@ void HardwarePage::SetRect (const RECT & rect, const DxuiDpiScaler & scaler)
         m_serialLabels[i].SetText    (std::format (L"Serial port {}:", i + 1));
         m_serialLabels[i].SetVisible (m_showSerial);
         m_serialDropdowns[i].SetVisible (m_showSerial);
-        m_serialLabels[i].SetDpi     (dpi);
-        m_serialDropdowns[i].SetDpi  (dpi);
+        m_serialLabels[i].Layout (m_serialLabels[i].GetBounds(), scaler);
+        m_serialDropdowns[i].Layout (m_serialDropdowns[i].GetBounds(), scaler);
 
         if (m_showSerial)
         {
@@ -307,9 +306,9 @@ void HardwarePage::SetRect (const RECT & rect, const DxuiDpiScaler & scaler)
             y += rowHeight;
         }
 
-        m_infoLabels[i].SetDpi (dpi);
-        m_infoValues[i].SetDpi (dpi);
-        m_infoExtras[i].SetDpi (dpi);
+        m_infoLabels[i].Layout (m_infoLabels[i].GetBounds(), scaler);
+        m_infoValues[i].Layout (m_infoValues[i].GetBounds(), scaler);
+        m_infoExtras[i].Layout (m_infoExtras[i].GetBounds(), scaler);
     }
 
     // y now sits one row PAST the Memory header (which holds the RAM total).
@@ -323,12 +322,12 @@ void HardwarePage::SetRect (const RECT & rect, const DxuiDpiScaler & scaler)
     treeRect.left = x;
     treeRect.top  = y + sectionGap;
     m_tree.SetRect (treeRect);
-    m_tree.SetDpi  (dpi);
+    m_tree.Layout (m_tree.GetBounds(), scaler);
 
-    m_machineLabel.SetDpi    (dpi);
-    m_speedLabel.SetDpi      (dpi);
-    m_machineDropdown.SetDpi (dpi);
-    m_speed.SetDpi           (dpi);
+    m_machineLabel.Layout (m_machineLabel.GetBounds(), scaler);
+    m_speedLabel.Layout (m_speedLabel.GetBounds(), scaler);
+    m_machineDropdown.Layout (m_machineDropdown.GetBounds(), scaler);
+    m_speed.Layout (m_speed.GetBounds(), scaler);
 
     // Mirror the page's footprint into the IDxuiControl tree so future
     // centralized walks see this page as a panel covering `rect`.

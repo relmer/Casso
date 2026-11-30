@@ -18,7 +18,7 @@
 
 void DxuiShadowedText::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
 {
-    m_dpi = scaler.GetDpi();
+    m_scaler = scaler;
     SetBounds (boundsDip);
 }
 
@@ -58,7 +58,7 @@ void DxuiShadowedText::Paint (IDxuiPainter      & painter,
 {
     const wchar_t *  face    = (m_fontFace != nullptr) ? m_fontFace : DxuiTheme::GetUiFace();
     RECT             bounds  = GetBounds();
-    float            fontPx  = m_fontSizeDip * (float) m_dpi / 96.0f;
+    float            fontPx  = m_scaler.ToPxf (m_fontSizeDip);
     float            width   = (float) (bounds.right - bounds.left);
     float            height  = (float) (bounds.bottom - bounds.top);
     bool             clipped = false;

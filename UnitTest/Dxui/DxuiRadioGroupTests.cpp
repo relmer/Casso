@@ -236,7 +236,6 @@ public:
 
 
 
-        g.SetDpi (96);
         g.SetOptions ({ MakeOpt (10, 0, 200, 20, L"A"), MakeOpt (10, 20, 200, 40, L"Longer") });
         text.SetCannedMetrics (L"A", SIZE { 8, 16 });
         text.SetCannedMetrics (L"Longer", SIZE { 40, 16 });

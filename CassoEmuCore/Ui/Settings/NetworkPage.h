@@ -101,7 +101,7 @@ private:
 
     int       LayoutCardRows      (int x, int y, int width, const DxuiDpiScaler & scaler);
     int       LayoutForwardRows   (int controlsX, int y, const DxuiDpiScaler & scaler);
-    void      ApplyDpi            (UINT dpi);
+    void      ApplyScaler         (const DxuiDpiScaler & scaler);
     CardView  ReadCard            () const;
     void      SyncWidgets         ();
     void      SyncForwardList     ();

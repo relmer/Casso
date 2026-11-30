@@ -61,13 +61,13 @@ namespace SuperSerialCardMachineTestNs
     TEST_CLASS (SuperSerialCardMachineTests)
     {
     public:
-        TEST_METHOD (ShippedConfigsListTheCardTurnedOff)
+        TEST_METHOD (ShippedConfigsListTheCardTurnedOn)
         {
             for (const char * id : { "Apple2", "Apple2Plus", "Apple2e", "Apple2eEnhanced" })
             {
                 TestMachine  machine (id);
 
-                Assert::IsNull (machine.GetRefs().superSerialCard,
+                Assert::IsNotNull (machine.GetRefs().superSerialCard,
                                 TextEncoding::NarrowToWide (id).c_str());
             }
         }

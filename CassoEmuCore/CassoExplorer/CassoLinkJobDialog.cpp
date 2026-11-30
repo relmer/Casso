@@ -404,7 +404,7 @@ void CassoLinkJobPanel::LayTabs()
     m_tabs.SetTabs     (std::move (tabs));
     m_tabs.SetSelected (index);
     m_tabs.Layout      (m_tabsPx, m_scaler);
-    m_tabs.SetDpi      (m_scaler.GetDpi());
+    m_tabs.Layout (m_tabs.GetBounds(), m_scaler);
 }
 
 

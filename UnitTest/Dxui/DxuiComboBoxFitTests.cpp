@@ -46,7 +46,6 @@ namespace DxuiTests
 
             scaler.SetDpi (kDpi);
             combo.Layout  (RECT { 0, 0, widthPx, kRowHeightPx }, scaler);
-            combo.SetDpi  (kDpi);
             combo.PaintBase (painter, text);
 
             for (const RecordedTextCall & call : text.Calls())
@@ -111,10 +110,12 @@ namespace DxuiTests
             constexpr float       kExpectedPx = 120.0f;
             DxuiComboBox          combo;
             MockDxuiTextRenderer  text;
+            DxuiDpiScaler         scaler;
 
 
 
-            combo.SetDpi   (kDpi);
+            scaler.SetDpi  (kDpi);
+            combo.Layout   (RECT {}, scaler);
             combo.SetItems ({ L"Position", L"Paddle speed" });
 
             Assert::AreEqual (kExpectedPx, combo.GetFitWidthPx (text), 0.001f);

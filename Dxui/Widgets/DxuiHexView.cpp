@@ -821,7 +821,7 @@ void DxuiHexView::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
     m_frameDip = boundsDip;
 
     SetBounds ({ boundsDip.left + frame, boundsDip.top + frame, (std::max) (boundsDip.left + frame, boundsDip.right - frame), (std::max) (boundsDip.top + frame, boundsDip.bottom - frame) });
-    m_scaler.SetDpi (scaler.GetDpi());
+    m_scaler = scaler;
 
     m_layout.RecomputeRowWidth();
     m_layout.ClampTopRow();
