@@ -18,11 +18,13 @@
 ;
 ; Read blocks (CMDBLKREAD): the slot, the unit, the SmartPort flag, the first
 ; block (three bytes), the count, the flags (1 to verify, 2 for no CRC), the
-; percentages at the request's start and end, and the Full Send drive whose row
-; has the progress, or 0. The blocks are read RUNMAX at
-; a time into RUNBUF, each with verify read again and compared, and then
-; sent, so a 3.5-inch disk's next sector isn't missed while a block is on the
-; line. Each goes in a Block plain packet
+; percentages at the request's start and end, the Full Send drive whose row
+; has the progress, or 0, and the stride, or 0 for 1. The blocks are read
+; RUNMAX at a time into RUNBUF, each with verify read again and compared, and
+; then sent, so a 3.5-inch disk's next sector isn't missed while a block is on
+; the line. A run's blocks are read in passes of every stride'th block, each
+; to its place in RUNBUF, so the next block read is one the disk brings round
+; after the firmware's return; a stride of 1 reads them in order. Each goes in a Block plain packet
 ; (CMDBLKPLAIN): its number (three bytes), its 512 bytes and their
 ; CRC-16/XMODEM, low byte first, or 0 with no CRC; or, with runs of a byte, in
 ; a Block runs packet (CMDBLKRUNS), as sendrle has it. A block that fails
@@ -119,6 +121,10 @@ bfirst   = $74                  ; and $75, $76: the run's first block
 berr     = $77                  ; the error that ended the run, or 0
 bwn      = $78                  ; Wait for a disk or a key: its units
 bwi      = $79                  ; and the unit being read
+bstep    = $7A                  ; the request's stride, 1 to read a run's blocks in order
+bstp     = $7B                  ; and the run's, 1 once a block of the run fails
+bpass    = $7C                  ; the run's first block read in this pass
+bidx     = $7D                  ; and the block being read, from the run's first
 RESC     = $DB                  ; the escape byte in Block runs
 
 ; ---------------------------------------------------------------------------
@@ -457,6 +463,10 @@ bacrc:  sta srfcrc
         sta p_phi
         lda p_PKTBUF+10
         sta p_bardrv
+        lda p_PKTBUF+11
+        bne bastep
+        lda #1
+bastep: sta bstep
         jsr setbar
         jsr p_showop
         lda bslot
@@ -474,7 +484,9 @@ badrive: lda #p_ERRDRIVE
         rts
 
 ; readrun: up to RUNMAX of the request's blocks left read into RUNBUF, bgot
-; of them, and berr the error of the block that ended the run, or 0. bblk is
+; of them, and berr the error of the block that ended the run, or 0. The
+; blocks are read in passes of every bstep'th block. When one fails, the run
+; is read again in order, so the blocks read are the ones before it. bblk is
 ; the run's first block again after.
 readrun: lda p_count
         sec
@@ -483,22 +495,40 @@ readrun: lda p_count
         bcc rnsize
         lda #RUNMAX
 rnsize: sta brn
-        lda #0
-        sta bgot
-        sta berr
         lda bblk
         sta bfirst
         lda bblk+1
         sta bfirst+1
         lda bblk+2
         sta bfirst+2
-        jsr runstart
-rnloop: lda bgot
+        lda bstep
+        sta bstp
+rnagain: lda #0
+        sta bgot
+        sta berr
+        sta bpass
+rnpass: lda bpass
+        sta bidx
+rnloop: lda bidx
         cmp brn
-        beq rnend
-        lda bsrc
+        bcs rnnext
+        clc                     ; bblk: the run's first block and bidx
+        adc bfirst
+        sta bblk
+        lda bfirst+1
+        adc #0
+        sta bblk+1
+        lda bfirst+2
+        adc #0
+        sta bblk+2
+        lda #<RUNBUF            ; bsrc and bptr: its place in RUNBUF
+        sta bsrc
         sta bptr
-        lda bsrc+1
+        lda bidx
+        asl a
+        clc
+        adc #>RUNBUF
+        sta bsrc+1
         sta bptr+1
         lda #1
         jsr devio
@@ -508,11 +538,25 @@ rnloop: lda bgot
         jsr reread
         bcs rnfail
 rnok:   inc bgot
-        inc bsrc+1
-        inc bsrc+1
-        jsr incblk
+        lda bidx
+        clc
+        adc bstp
+        sta bidx
         jmp rnloop
-rnfail: sta berr
+rnnext: inc bpass
+        lda bpass
+        cmp bstp
+        bcs rnend
+        cmp brn
+        bcc rnpass
+        bcs rnend
+rnfail: ldx bstp
+        cpx #1
+        beq rnerr
+        ldx #1
+        stx bstp
+        jmp rnagain
+rnerr:  sta berr
 rnend:  lda bfirst
         sta bblk
         lda bfirst+1

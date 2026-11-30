@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "CassoLink/Host/BlockStrideTuner.h"
 #include "CassoLink/Host/CassoLinkAdtProServer.h"
 #include "CassoLink/LinkProgram.h"
 #include "CassoLink/CassoLinkClient.h"
@@ -642,7 +643,7 @@ private:
     void     TakeReceived      (std::span<const Byte> bytes);
 
     HRESULT  ReadStatus        (const CassoLinkPacket & packet, CassoLinkStatus & outStatus);
-    void     MakeBlockRequest  (const CassoLinkBlockDevice & device, uint32_t first, Byte count, bool verify, std::vector<Byte> & outRequest) const;
+    void     MakeBlockRequest  (const CassoLinkBlockDevice & device, uint32_t first, Byte count, bool verify, Byte stride, std::vector<Byte> & outRequest) const;
     HRESULT  SendBlock         (uint32_t block, std::span<const Byte> data);
     HRESULT  SendPacket        (Byte command, std::span<const Byte> payload);
     HRESULT  LoadProgram       ();
@@ -687,6 +688,7 @@ private:
     bool                            m_ignoreFreeCard  = false;
     bool                            m_cardCapture     = false;   // the capture module loaded is the build for a language card
     bool                            m_blockCrc        = true;
+    BlockStrideTuner                m_strideTuner;
     LinkByteFault                   m_pcFault;
     std::optional<LinkFault>        m_appleFault;
     int                             m_requests        = 0;   // requests sent since the Apple's fault was armed

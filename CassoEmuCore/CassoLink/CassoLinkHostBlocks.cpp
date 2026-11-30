@@ -138,11 +138,12 @@ Error:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void CassoLinkHost::MakeBlockRequest (const CassoLinkBlockDevice & device, uint32_t first, Byte count, bool verify, std::vector<Byte> & outRequest) const
+void CassoLinkHost::MakeBlockRequest (const CassoLinkBlockDevice & device, uint32_t first, Byte count, bool verify, Byte stride, std::vector<Byte> & outRequest) const
 {
     outRequest = { device.slot, device.unit, (Byte) (device.isSmartPort ? 1 : 0),
                    (Byte) (first & 0xFF), (Byte) ((first >> 8) & 0xFF), (Byte) ((first >> 16) & 0xFF),
-                   count, (Byte) ((verify ? CassoLinkCodec::kBlockVerify : 0) | (m_blockCrc ? 0 : CassoLinkCodec::kBlockNoCrc)), m_progressStart, m_progressEnd, m_barDrive };
+                   count, (Byte) ((verify ? CassoLinkCodec::kBlockVerify : 0) | (m_blockCrc ? 0 : CassoLinkCodec::kBlockNoCrc)), m_progressStart, m_progressEnd, m_barDrive,
+                   stride };
 }
 
 
@@ -154,7 +155,9 @@ void CassoLinkHost::MakeBlockRequest (const CassoLinkBlockDevice & device, uint3
 //  CassoLinkHost::ReadBlocks
 //
 //  Each Block plain or Block runs packet must be the next block, whole, and
-//  with its CRC when the host checks them (SetBlockCrc).
+//  with its CRC when the host checks them (SetBlockCrc). The module reads a
+//  run whole before it sends its first block, so the time to the first
+//  block is the read's, for the stride's trial (BlockStrideTuner).
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -164,6 +167,8 @@ HRESULT CassoLinkHost::ReadBlocks (const CassoLinkBlockDevice & device, uint32_t
     CassoLinkPacket    packet;
     std::vector<Byte>  request;
     uint32_t           next    = first;
+    Byte               stride  = m_strideTuner.GetStride (device, first, count);
+    auto               start   = std::chrono::steady_clock::time_point();
 
 
 
@@ -173,7 +178,9 @@ HRESULT CassoLinkHost::ReadBlocks (const CassoLinkBlockDevice & device, uint32_t
     hr = AwaitReady();
     CHR (hr);
 
-    MakeBlockRequest (device, first, count, verify, request);
+    MakeBlockRequest (device, first, count, verify, stride, request);
+
+    start = std::chrono::steady_clock::now();
 
     hr = SendPacket (CassoLinkCodec::kReadBlocks, request);
     CHR (hr);
@@ -199,6 +206,15 @@ HRESULT CassoLinkHost::ReadBlocks (const CassoLinkBlockDevice & device, uint32_t
 
         valid = block == next;
         CBREx (valid, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+        if (block == first)
+        {
+            auto  readUs = std::chrono::duration_cast<std::chrono::microseconds> (std::chrono::steady_clock::now() - start).count();
+
+
+
+            m_strideTuner.Record (device, first, count, stride, (uint64_t) readUs);
+        }
 
         outData.insert (outData.end(), data.begin(), data.end());
         next++;
@@ -231,7 +247,7 @@ HRESULT CassoLinkHost::EjectDisk (const CassoLinkBlockDevice & device, CassoLink
     hr = AwaitReady();
     CHR (hr);
 
-    MakeBlockRequest (device, 0, 0, false, request);
+    MakeBlockRequest (device, 0, 0, false, 1, request);
 
     hr = SendPacket (CassoLinkCodec::kEjectDisk, request);
     CHR (hr);
@@ -305,7 +321,7 @@ HRESULT CassoLinkHost::WriteBlocks (const CassoLinkBlockDevice & device, uint32_
     hr = AwaitReady();
     CHR (hr);
 
-    MakeBlockRequest (device, first, (Byte) count, verify, request);
+    MakeBlockRequest (device, first, (Byte) count, verify, 1, request);
 
     hr = SendPacket (CassoLinkCodec::kWriteBlocks, request);
     CHR (hr);
