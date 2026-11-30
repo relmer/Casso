@@ -13,6 +13,7 @@
 #include "Ui/DiskInspector/Blocks/BlockHexPane.h"
 #include "Ui/DiskInspector/Blocks/BlockHexSource.h"
 #include "Ui/DiskInspector/Blocks/BlockHexView.h"
+#include "Ui/DiskInspector/Blocks/BlockCompareRows.h"
 #include "Ui/DiskInspector/Blocks/BlockInspectorPanel.h"
 #include "Ui/DiskInspector/Blocks/BlockMapGrid.h"
 #include "Ui/DiskInspector/Blocks/BlockMapView.h"
@@ -720,15 +721,12 @@ public:
     }
 
 
-    TEST_METHOD (Panel_WhileComparingTheOtherBlockIsInASecondViewUnderTheFirst)
+    //  This image with byte 4 of block 300 changed in the other image, which
+    //  the model compares with it, and the panel at block 300.
+    static void OpenComparison (FakeDiskFileIo & io, BlockInspectorModel & model, BlockInspectorPanel & panel, DxuiDarkTheme & theme, MockDxuiTextRenderer & text)
     {
-        FakeDiskFileIo                   io;
-        BlockInspectorModel              model;
-        BlockInspectorPanel              panel;
-        DxuiDarkTheme                    theme;
         DxuiDpiScaler                    scaler;
         MockDxuiPainter                  painter;
-        MockDxuiTextRenderer             text;
         std::unique_ptr<BlockImageFile>  other;
         std::wstring                     error;
         vector<Byte>                     bytes;
@@ -749,21 +747,86 @@ public:
         panel.Layout (RECT { 0, 0, 1180, 700 }, scaler);
         panel.GetSelector().SelectBlock (300);
 
-        //  The hex views measure their cells on the first paint.
+        //  The hex view measures its cells on the first paint.
         panel.Paint  (painter, text, theme);
         panel.Paint  (painter, text, theme);
+    }
 
-        Assert::IsTrue (panel.GetHexViewB()->IsVisible(), L"the other image's block has a view");
-        Assert::IsTrue (panel.GetHexViewB()->GetBounds().top >= panel.GetHexView()->GetBounds().bottom, L"under this image's");
-        Assert::IsTrue (HasText (text, L"vol.po"),   L"this image's block is labeled with its name");
-        Assert::IsTrue (HasText (text, L"other.po"), L"and the other image's with its name");
+
+    TEST_METHOD (Panel_WhileComparingADifferingRowIsDrawnTwiceInOneView)
+    {
+        FakeDiskFileIo        io;
+        BlockInspectorModel   model;
+        BlockInspectorPanel   panel;
+        DxuiDarkTheme         theme;
+        MockDxuiTextRenderer  text;
+        uint32_t              width = 0;
+        uint8_t               byte  = 0;
+
+
+
+        OpenComparison (io, model, panel, theme, text);
+
+        const BlockCompareRows  & rows = panel.GetHexPane().GetRows();
+
+        width = rows.GetBytesPerRow();
+
+        Assert::AreEqual ((size_t) (kBlockBytes / width + 1), rows.GetRowCount(), L"one row more, for B's copy of the row that differs");
+        Assert::IsTrue   (rows.GetRow (0).isPair && !rows.GetRow (0).isB, L"A's row first");
+        Assert::IsTrue   (rows.GetRow (1).isPair && rows.GetRow (1).isB, L"then B's");
+        Assert::IsFalse  (rows.GetRow (2).isPair, L"a row that matches is drawn once");
+        Assert::IsTrue   (HasText (text, L"A000") && HasText (text, L"B000"), L"each of the two is labeled");
+
+        panel.GetHexView()->GetSource()->ReadBytes (width + 4, std::span<uint8_t> (&byte, 1));
+        Assert::AreEqual ((uint8_t) 0xFF, byte, L"B's row has B's bytes");
+
+        //  Ctrl+C copies the selected bytes, and in a B row they are B's.
+        panel.GetHexView()->SelectByte (width + 4, DxuiHexViewTypes::Column::Hex);
+        Assert::AreEqual (std::wstring (L"FF"), panel.GetHexView()->GetSelectionText());
 
         model.EndComparison();
         panel.Refresh();
 
-        Assert::IsFalse (panel.GetHexViewB()->IsVisible(), L"the second view goes when comparing ends");
+        Assert::AreEqual ((uint64_t) kBlockBytes, panel.GetHexView()->GetSource()->GetByteCount(), L"one block's bytes when comparing ends");
     }
 
+
+    TEST_METHOD (Panel_TypingInABRowChangesNothingAndInAnARowEditsA)
+    {
+        FakeDiskFileIo        io;
+        BlockInspectorModel   model;
+        BlockInspectorPanel   panel;
+        DxuiDarkTheme         theme;
+        MockDxuiTextRenderer  text;
+        uint32_t              width = 0;
+
+
+
+        OpenComparison (io, model, panel, theme, text);
+
+        width = panel.GetHexPane().GetRows().GetBytesPerRow();
+
+        panel.SetEditing (true);
+        panel.GetHexView()->GoToOffset (width + 4);
+
+        for (wchar_t ch : { L'C', L'3' })
+        {
+            (void) panel.GetHexView()->OnKey (DxuiKeyEvent { DxuiKeyEventKind::Down, (WPARAM) ch });
+            (void) panel.GetHexView()->OnKey (DxuiKeyEvent { DxuiKeyEventKind::Char, (WPARAM) ch });
+        }
+
+        Assert::IsTrue (model.GetEdits().IsEmpty(), L"B's rows are read-only");
+
+        panel.GetHexView()->GoToOffset (4);
+
+        for (wchar_t ch : { L'C', L'3' })
+        {
+            (void) panel.GetHexView()->OnKey (DxuiKeyEvent { DxuiKeyEventKind::Down, (WPARAM) ch });
+            (void) panel.GetHexView()->OnKey (DxuiKeyEvent { DxuiKeyEventKind::Char, (WPARAM) ch });
+        }
+
+        Assert::IsTrue (model.GetEdits().IsChanged (300, 4), L"A's row of the pair edits A's block");
+    }
 
     TEST_METHOD (Panel_ABlockIsDrawnOnlyAfterTheWorkerLoadsIt)
     {

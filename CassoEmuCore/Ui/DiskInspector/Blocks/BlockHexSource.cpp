@@ -149,3 +149,34 @@ bool BlockHexSource::TryGetRegionStyle (uint16_t region, uint32_t & outArgb, std
     outLabel = m_regions[region - 1].label;
     return true;
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockHexSource::TryGetRowLabel
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BlockHexSource::TryGetRowLabel (uint64_t offset, std::wstring & outLabel) const
+{
+    uint64_t  row = offset / m_labelRowBytes;
+
+
+
+    if (row >= m_rowLabels.size())
+    {
+        return false;
+    }
+
+    outLabel = m_rowLabels[(size_t) row];
+
+    return true;
+}
+
+
+
+
+

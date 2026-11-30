@@ -54,4 +54,8 @@ public:
     //  paths differ when the file names match. Empty when the model isn't
     //  comparing.
     static std::wstring  GetOtherName   (const BlockInspectorModel & model);
+
+    //  The header line's title: "Block 313", or while comparing with B's
+    //  block at another number, "Block 313 in A, 407 in B".
+    static std::wstring  BuildTitle (uint32_t blockA, uint32_t blockB, bool isComparing);
 };

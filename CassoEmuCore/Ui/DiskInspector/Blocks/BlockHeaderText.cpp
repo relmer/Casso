@@ -204,3 +204,28 @@ std::wstring BlockHeaderText::GetOtherName (const BlockInspectorModel & model)
 
     return DiskComparer::GetSideNames (TextEncoding::Utf8ToWide (model.GetFile().GetPath()), TextEncoding::Utf8ToWide (model.GetOther()->GetPath())).b;
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockHeaderText::BuildTitle
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring BlockHeaderText::BuildTitle (uint32_t blockA, uint32_t blockB, bool isComparing)
+{
+    if (!isComparing || blockA == blockB)
+    {
+        return L"Block " + NumberFormat::FormatInteger (blockA);
+    }
+
+    return L"Block " + NumberFormat::FormatInteger (blockA) + L" in A, " + NumberFormat::FormatInteger (blockB) + L" in B";
+}
+
+
+
+
+

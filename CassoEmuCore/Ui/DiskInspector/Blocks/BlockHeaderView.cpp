@@ -227,9 +227,9 @@ void BlockHeaderView::LayoutPath (int top, int row, const DxuiDpiScaler & scaler
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void BlockHeaderView::ShowBlock (uint32_t block, vector<BlockCapsule> capsules)
+void BlockHeaderView::ShowBlock (const std::wstring & title, vector<BlockCapsule> capsules)
 {
-    m_title    = L"Block " + NumberFormat::FormatInteger (block);
+    m_title    = title;
     m_capsules = std::move (capsules);
 }
 

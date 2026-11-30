@@ -98,9 +98,9 @@ public:
     //  The height Layout takes: the two rows, each with the gap under it.
     static int  GetHeightPx (const DxuiDpiScaler & scaler) { return 2 * (scaler.ToPx ((int) kRowDip) + scaler.ToPx ((int) kPadDip)); }
 
-    //  The block's number and capsules, the field line, and whether there is
+    //  The block's title and capsules, the field line, and whether there is
     //  a block before and after it.
-    void  ShowBlock    (uint32_t block, vector<BlockCapsule> capsules);
+    void  ShowBlock    (const std::wstring & title, vector<BlockCapsule> capsules);
     void  SetFieldLine (std::wstring line)            { m_fieldLine = std::move (line); }
     void  SetSteps     (bool hasPrevious, bool hasNext);
 

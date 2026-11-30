@@ -304,6 +304,7 @@ void DxuiHexPainter::PaintRow (IDxuiTextRenderer & text, const IDxuiTheme & them
     int             valueW    = m_view.m_layout.GetValueCells();
     RECT            rowCell   = {};
     std::wstring    label;
+    std::wstring    rowLabel;
 
 
 
@@ -332,6 +333,12 @@ void DxuiHexPainter::PaintRow (IDxuiTextRenderer & text, const IDxuiTheme & them
     for (int digit = digits - 1; digit >= 0; digit--)
     {
         label.push_back (GetHexDigit ((int) ((address >> (digit * 4)) & 0xF)));
+    }
+
+    //  A source can label a row in place of its address.
+    if (m_view.m_source != nullptr && m_view.m_source->TryGetRowLabel (row * (uint64_t) m_view.m_bytesPerRow, rowLabel))
+    {
+        label = rowLabel;
     }
 
     //  The addresses are a shade darker than the bytes, so the bytes stand out.

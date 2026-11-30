@@ -16,7 +16,9 @@
 //  offset, its label and its value. A field that links to a block has the
 //  block after its value, in the theme's link color, and a click on it follows the link.
 //  Pointing at a row reports the field, so its bytes can be marked. The
-//  wheel scrolls the list.
+//  wheel scrolls the list. While comparing, the columns are the field, A's
+//  value and B's value, and a field whose values differ has a bar in the
+//  difference color at its left.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -42,6 +44,19 @@ public:
 
     //  The line under the heading when there are no fields.
     void  SetEmptyText (const std::wstring & text) { m_emptyText = text; }
+
+    //  The other image's fields while comparing, for the B column; none
+    //  outside a comparison.
+    void  SetOtherFields    (vector<BlockField> fields) { m_others = std::move (fields); }
+    void  SetDifferenceArgb (uint32_t argb)             { m_differenceArgb = argb; }
+    bool  IsComparing       () const                    { return !m_others.empty(); }
+
+    //  A field's value with the block it links to, the other image's field
+    //  at the same offset with the same label, or null, and whether the two
+    //  values differ.
+    static std::wstring        FormatValue (const BlockField & field);
+    static const BlockField  * FindOther   (const vector<BlockField> & others, const BlockField & field);
+    static bool                IsDifferent (const BlockField & field, const BlockField * other);
 
     const vector<BlockField> &  GetFields () const { return m_fields; }
     int                         GetTopRow () const { return m_top; }
@@ -73,14 +88,20 @@ public:
 private:
     static constexpr const wchar_t *  s_kpszFont = L"Segoe UI";
 
-    int  GetRowsShown () const;
+    int   GetRowsShown () const;
+    void  PaintCompare (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, int index, float y) const;
+
+    static constexpr float  kLabelShare = 0.4f;     // the field column's share of the width after the offsets while comparing
+    static constexpr float  kBarDip     = 3.0f;     // the bar beside a field that differs
 
     vector<BlockField>  m_fields;
+    vector<BlockField>  m_others;
+    uint32_t            m_differenceArgb = 0xFFC030A0;
     std::wstring        m_heading;
     std::wstring        m_emptyText;
     DxuiDpiScaler       m_scaler;
     FieldFn             m_onFollow;
     FieldFn             m_onHover;
-    int                 m_top      = 0;
-    int                 m_hoverRow = -1;
+    int                 m_top            = 0;
+    int                 m_hoverRow       = -1;
 };

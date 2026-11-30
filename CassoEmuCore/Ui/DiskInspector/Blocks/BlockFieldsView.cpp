@@ -51,21 +51,75 @@ void BlockFieldsView::UpdateFields (vector<BlockField> fields)
 
 std::wstring BlockFieldsView::FormatRow (const BlockField & field)
 {
-    std::wstring  text = field.label;
+    std::wstring  value = FormatValue (field);
 
 
 
-    if (!field.value.empty())
-    {
-        text += L": " + field.value;
-    }
+    return value.empty() ? field.label : field.label + L": " + value;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockFieldsView::FormatValue
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring BlockFieldsView::FormatValue (const BlockField & field)
+{
+    std::wstring  text = field.value;
+
+
 
     if (field.link != BlockField::kNoLink)
     {
-        text += std::wstring (L"  ") + s_kpszRightArrow + L" block " + NumberFormat::FormatInteger (field.link);
+        text += (text.empty() ? std::wstring() : std::wstring (L"  ")) + s_kpszRightArrow + L" block " + NumberFormat::FormatInteger (field.link);
     }
 
     return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockFieldsView::FindOther
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const BlockField * BlockFieldsView::FindOther (const vector<BlockField> & others, const BlockField & field)
+{
+    for (const BlockField & other : others)
+    {
+        if (other.offset == field.offset && other.label == field.label)
+        {
+            return &other;
+        }
+    }
+
+    return nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockFieldsView::IsDifferent
+//
+//  A field B doesn't have differs.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BlockFieldsView::IsDifferent (const BlockField & field, const BlockField * other)
+{
+    return other == nullptr || FormatValue (field) != FormatValue (*other);
 }
 
 
@@ -249,9 +303,20 @@ void BlockFieldsView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, c
         return;
     }
 
-    hr = text.DrawString (m_heading.c_str(), left, y, width, row, theme.HeadingForeground(), font, s_kpszFont,
+    hr = text.DrawString (m_heading.c_str(), left, y, IsComparing() ? offset + (width - offset) * kLabelShare : width, row, theme.HeadingForeground(), font, s_kpszFont,
                           DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::SemiBold, false);
     IGNORE_RETURN_VALUE (hr, S_OK);
+
+    //  While comparing, the heading row has "A" and "B" over the value columns.
+    for (size_t column = 0; IsComparing() && column < 2; column++)
+    {
+        float  share = (1.0f - kLabelShare) / 2.0f;
+        float  x     = left + offset + (width - offset) * (kLabelShare + share * (float) column);
+
+        hr = text.DrawString (column == 0 ? L"A" : L"B", x, y, (width - offset) * share, row, theme.HeadingForeground(), font, s_kpszFont,
+                              DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::SemiBold, false);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
 
     if (m_fields.empty() && !m_emptyText.empty())
     {
@@ -277,11 +342,64 @@ void BlockFieldsView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, c
                               DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
         IGNORE_RETURN_VALUE (hr, S_OK);
 
+        if (IsComparing())
+        {
+            PaintCompare (painter, text, theme, m_top + i, y);
+            continue;
+        }
+
         hr = text.DrawString (FormatRow (field).c_str(), left + offset, y, width - offset, row,
                               field.link != BlockField::kNoLink ? theme.Accent() : theme.Foreground(), font, s_kpszFont,
                               DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
         IGNORE_RETURN_VALUE (hr, S_OK);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockFieldsView::PaintCompare
+//
+//  A row while comparing, after its offset: the field's label, A's value
+//  and B's value, each in its column, and the bar for a field that differs.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockFieldsView::PaintCompare (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, int index, float y) const
+{
+    const BlockField  & field  = m_fields[(size_t) index];
+    const BlockField  * other  = FindOther (m_others, field);
+    RECT                bounds = GetBounds();
+    float               left   = (float) bounds.left + m_scaler.ToPxf (kOffsetDip);
+    float               width  = (float) bounds.right - left;
+    float               row    = m_scaler.ToPxf (kRowDip);
+    float               font   = m_scaler.ToPxf (kFontDip);
+    float               labelW = width * kLabelShare;
+    float               valueW = (width - labelW) / 2.0f;
+    std::wstring        valueB = other != nullptr ? FormatValue (*other) : std::wstring();
+    HRESULT             hr     = S_OK;
+
+
+
+    if (IsDifferent (field, other))
+    {
+        painter.FillRect ((float) bounds.left, y, m_scaler.ToPxf (kBarDip), row, m_differenceArgb);
+    }
+
+    hr = text.DrawString (field.label.c_str(), left, y, labelW, row, theme.Foreground(), font, s_kpszFont,
+                          DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+    hr = text.DrawString (FormatValue (field).c_str(), left + labelW, y, valueW, row, field.link != BlockField::kNoLink ? theme.Accent() : theme.Foreground(), font, s_kpszFont,
+                          DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+    hr = text.DrawString (valueB.c_str(), left + labelW + valueW, y, valueW, row, theme.Foreground(), font, s_kpszFont,
+                          DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
+    IGNORE_RETURN_VALUE (hr, S_OK);
 }
 
 
@@ -309,7 +427,9 @@ int BlockFieldsView::MeasureWidthPx (IDxuiTextRenderer & text) const
 
     for (const BlockField & field : m_fields)
     {
-        hr = text.MeasureString (FormatRow (field).c_str(), font, s_kpszFont, width, height);
+        //  While comparing, a row is a label and two values, about twice
+        //  as wide as the label and one value.
+        hr = text.MeasureString ((IsComparing() ? FormatRow (field) + FormatValue (field) : FormatRow (field)).c_str(), font, s_kpszFont, width, height);
 
         if (SUCCEEDED (hr))
         {

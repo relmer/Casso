@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "Ui/DiskInspector/Blocks/BlockCompareRows.h"
 #include "Ui/DiskInspector/Blocks/BlockHexSource.h"
 
 class BlockFieldsView;
@@ -20,9 +21,10 @@ struct BlockField;
 //  The current block's hex view beside its fields list: the bytes with
 //  their marks, a byte's tip, a cut-off field row's tip, and the most bytes
 //  in a hex row that fit. The hex view draws the edit look. While comparing,
-//  the other image's block is in a second hex view under the first, linked
-//  to it, and each view's block is outlined with its image's name. The
-//  views are children of the panel that creates the pane.
+//  a row whose bytes match the other image's is drawn once, in dim ink, and
+//  a row that differs is drawn twice, A's over B's, labeled "A" and "B",
+//  as BlockCompareRows lays them out; the fields list has a column for each
+//  image. The views are children of the panel that creates the pane.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -39,9 +41,17 @@ public:
     //  The band under a byte that differs from the other image's.
     void  SetDifferenceArgb (uint32_t argb) { m_differenceArgb = argb; }
 
-    BlockHexView     & GetHexView  () const { return *m_hex; }
-    BlockHexView     & GetHexViewB () const { return *m_hexB; }
-    BlockFieldsView  & GetFields   () const { return *m_fields; }
+    BlockHexView     & GetHexView () const { return *m_hex; }
+    BlockFieldsView  & GetFields  () const { return *m_fields; }
+
+    //  The block's offset and image of a byte of the hex view, and the byte
+    //  of the view with a byte of A's block. Outside a comparison the
+    //  offsets are the same. False for a byte of no block.
+    bool      ToBlockOffset (uint64_t viewOffset, bool & outIsB, uint32_t & outOffset) const;
+    uint64_t  ToViewOffset  (uint32_t blockOffset) const;
+
+    //  The rows while comparing.
+    const BlockCompareRows  & GetRows () const { return m_rows; }
 
     //  The block's bytes with their marks, and its fields. True when the
     //  block differs from the last one drawn, so the hex view starts over
@@ -81,15 +91,12 @@ public:
     void  SetTheme (const IDxuiTheme & theme);
 
 private:
-    static constexpr uint32_t  s_kEdgeColor  = 0xFF707880;   // the outline around each image's block while comparing
-    static constexpr float     s_kViewGapDip = 8.0f;         // between the two views while comparing
-
     static constexpr float  kMatchInkShare = 0.35f;     // a matching byte's ink, as the Sectors tab mixes it
 
     uint32_t  GetMarkColor   (uint8_t mark) const;
     bool      PickStyle      (uint64_t offset, uint8_t mark, bool isSelected, DxuiHexViewTypes::ByteStyle & outStyle) const;
-    void      CopySelection  (DxuiHexView & from, DxuiHexView & to);
-    void      ShowOtherBytes (BlockInspectorModel & model, uint32_t block, std::span<const Byte> bytes);
+    void      ComposeBytes   ();
+    void      MarkFieldBytes (vector<uint8_t> & ioMarks, uint32_t offset, uint32_t length, int32_t pairOffset, uint8_t mark) const;
 
     static std::wstring  GetThisName (const BlockInspectorModel & model);
 
@@ -104,11 +111,12 @@ private:
     void  FitRows (int widthPx, const DxuiDpiScaler & scaler);
 
     BlockHexView     * m_hex            = nullptr;
-    BlockHexView     * m_hexB           = nullptr;
     BlockFieldsView  * m_fields         = nullptr;
     BlockHexSource     m_source;
-    BlockHexSource     m_sourceB;
-    DxuiHexViewLink    m_link;
+    BlockCompareRows   m_rows;
+    vector<Byte>       m_bytesA;
+    vector<Byte>       m_bytesB;
+    vector<uint8_t>    m_marksA;
     DxuiInPlaceTip     m_fieldTip;
     int64_t            m_drawn          = -1;
     int                m_contentPx      = 0;     // the hex view's width for all its columns when the rows were fitted
@@ -118,7 +126,7 @@ private:
     uint32_t           m_hoverArgb      = 0;
     uint32_t           m_matchInkArgb   = 0;
     bool               m_isComparing    = false;
-    bool               m_isCopyingSel   = false; // one view's selection is being copied to the other
     HoverField         m_hoverField;
     vector<bool>       m_isMatch;               // while comparing, each byte that matches the other image's
+    uint32_t           m_composedRow    = 0;     // the bytes in a row the view's bytes were composed for
 };

@@ -141,7 +141,6 @@ void BlockInspectorPanel::Init (BlockInspectorModel * model, BlockInspectorWorke
 void BlockInspectorPanel::InitHexMenu (HWND hwnd)
 {
     m_hexPane.GetHexView().SetOwnerWindow  (hwnd);
-    m_hexPane.GetHexViewB().SetOwnerWindow (hwnd);
 
     m_hexPane.GetHexView().SetOnContextMenu ([this, hwnd] (POINT atDip)
     {
@@ -323,7 +322,12 @@ void BlockInspectorPanel::InitHexEvents()
     hex.SetOnNavigate   ([this] (const DxuiKeyEvent & ev) { return OnNavigateKey (ev); });
     hex.SetOnClick      ([this] (uint64_t offset)
     {
-        if (!IsBusy() && m_model->IsLoaded (m_model->GetBlock()) && m_model->TryFollowLink ((int) offset))
+        bool      isB = false;
+        uint32_t  at  = 0;
+
+
+
+        if (!IsBusy() && m_model->IsLoaded (m_model->GetBlock()) && m_hexPane.ToBlockOffset (offset, isB, at) && !isB && m_model->TryFollowLink ((int) at))
         {
             m_selector.SelectModelBlock();
         }
@@ -628,7 +632,7 @@ void BlockInspectorPanel::ShowBlockByte (uint32_t block, int offset)
         m_selector.SelectBlock (block);
     }
 
-    m_hexPane.GetHexView().GoToOffset (static_cast<uint64_t> (offset));
+    m_hexPane.GetHexView().GoToOffset (m_hexPane.ToViewOffset ((uint32_t) offset));
 }
 
 
@@ -756,23 +760,26 @@ bool BlockInspectorPanel::OnNavigateKey (const DxuiKeyEvent & ev)
 //
 //  Typing changes the block only while editing, as Edit block turns on.
 //  The header isn't edited here, and a block is edited only once it is
-//  loaded, so typing reads the block from memory.
+//  loaded, so typing reads the block from memory. While comparing, B's
+//  rows are read-only.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool BlockInspectorPanel::OnType (uint64_t offset, bool isHexColumn, bool isHighNibble, wchar_t ch)
 {
-    bool  isChanged = false;
+    bool      isChanged = false;
+    bool      isB       = false;
+    uint32_t  at        = 0;
 
 
 
-    if (!m_isEditing || IsBusy() || !m_model->IsOpen() || !m_model->IsLoaded (m_model->GetBlock()))
+    if (!m_isEditing || IsBusy() || !m_model->IsOpen() || !m_model->IsLoaded (m_model->GetBlock()) || !m_hexPane.ToBlockOffset (offset, isB, at) || isB)
     {
         return false;
     }
 
-    isChanged = isHexColumn ? m_model->TypeHexDigit ((int) offset, isHighNibble, ch)
-                            : m_model->TypeCharacter ((int) offset, ch);
+    isChanged = isHexColumn ? m_model->TypeHexDigit ((int) at, isHighNibble, ch)
+                            : m_model->TypeCharacter ((int) at, ch);
 
     if (isChanged)
     {
@@ -1078,7 +1085,7 @@ bool BlockInspectorPanel::IsDifferencesShown() const
 
 void BlockInspectorPanel::ShowBytes()
 {
-    m_header.ShowBlock (m_model->GetBlock(), BlockHeaderText::BuildCapsules (*m_model, m_model->GetBlock()));
+    m_header.ShowBlock (BlockHeaderText::BuildTitle (m_model->GetBlock(), m_model->GetBlock(), m_model->IsComparing()), BlockHeaderText::BuildCapsules (*m_model, m_model->GetBlock()));
 
     if (m_hexPane.ShowBytes (*m_model))
     {

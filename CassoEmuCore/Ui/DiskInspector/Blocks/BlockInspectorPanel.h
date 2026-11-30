@@ -164,8 +164,8 @@ public:
     BlockMapView  & GetMap     () const override { return *m_map; }
     BlockHexView  * GetHexView () const override { return &m_hexPane.GetHexView(); }
 
-    //  The other image's block while comparing.
-    BlockHexView  * GetHexViewB () const { return &m_hexPane.GetHexViewB(); }
+    //  The hex view and the fields, with their rows while comparing.
+    const BlockHexPane  & GetHexPane () const { return m_hexPane; }
 
     void     Layout            (const RECT & boundsPx, const DxuiDpiScaler & scaler) override;
     void     Paint             (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;

@@ -70,6 +70,16 @@ public:
         return false;
     }
 
+    //  The text drawn in the offset column for the row that starts at
+    //  `offset`, in place of its address, as for rows whose bytes aren't at
+    //  their offsets. A source without one returns false.
+    virtual bool  TryGetRowLabel (uint64_t offset, std::wstring & outLabel) const
+    {
+        (void) offset;
+        (void) outLabel;
+        return false;
+    }
+
     //  One region per byte at `offset`, zero for a byte in none. A run of
     //  bytes with the same nonzero region is one region, which the view
     //  outlines while its outlines are on. A source with no regions leaves
