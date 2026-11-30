@@ -1000,7 +1000,7 @@ bool TreeModel::TryParseLinkId (const std::wstring & copyOrId, std::wstring & ou
             comma = id.find (L',', bar);
             link  = comma != std::wstring::npos
                  && swscanf_s (id.c_str() + bar + 1, L"%d,%d", &outSlot, &outDrive) == 2
-                 && outSlot >= 1 && outSlot <= 7 && (outDrive == 1 || outDrive == 2);
+                 && outSlot >= 1 && outSlot <= 7 && outDrive >= 1;
         }
     }
 

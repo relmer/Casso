@@ -6,6 +6,7 @@
 #include "../UiTests/InMemoryFileSystem.h"
 #include "CassoExplorer/Model/DiskImageCatalog.h"
 #include "CassoExplorer/Model/TreeModel.h"
+#include "CassoLink/Session/CassoLinkBlockDevices.h"
 #include "Core/TextEncoding.h"
 #include "Devices/Disk/Archives/ContainerDiskFileIo.h"
 
@@ -970,7 +971,24 @@ public:
         Assert::AreEqual (0, drive, L"a root has no drive");
 
         Assert::IsFalse  (TreeModel::TryParseLinkId (L"link:Apple|9,1", name, slot, drive));
+        Assert::IsFalse  (TreeModel::TryParseLinkId (L"link:Apple|6,0", name, slot, drive));
         Assert::IsFalse  (TreeModel::TryParseLinkId (L"pc:C:\\", name, slot, drive));
+    }
+
+
+
+    //  A 3.5-inch drive is numbered from CassoLinkBlockDevices::kFirstDrive.
+    TEST_METHOD (LinkIds_RoundTrip_ForA35InchDrive)
+    {
+        std::wstring  name;
+        int           slot  = 0;
+        int           drive = 0;
+
+
+
+        Assert::IsTrue   (TreeModel::TryParseLinkId (TreeModel::MakeLinkDriveId (L"Apple", 5, CassoLinkBlockDevices::kFirstDrive + 1), name, slot, drive));
+        Assert::AreEqual (5, slot);
+        Assert::AreEqual (CassoLinkBlockDevices::kFirstDrive + 1, drive);
     }
 
 
