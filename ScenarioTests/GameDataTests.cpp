@@ -7,6 +7,7 @@
 #include "Core/NumberFormat.h"
 #include "Core/TextEncoding.h"
 #include "Devices/Disk/FilePath.h"
+#include "FileTypes/DiskSaveTable.h"
 #include "FileTypes/FileFormatTable.h"
 #include "FileTypes/WizardryScenario.h"
 #include "Core/UnicodeSymbols.h"
@@ -30,6 +31,8 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  the party's items, and Zork I, release 88, whose
 //  story is found on its disk and decoded. The front door and the mailbox are
 //  in the room the game opens in, and the leaflet is in the mailbox.
+//  Ultima III and IV saves come from the owner's disks, from archive.org and
+//  from 4am's crack of Ultima IV.
 //  The stock disks come from scripts/FetchStockDisks.ps1, and the disk with
 //  a game in progress was read from the owner's disk on the //c.
 //
@@ -708,6 +711,115 @@ public:
             Assert::AreEqual (std::string ("Zork III (release 10): Endless Stair, score 0 of 7, 0 moves"), InfocomSave::Describe (positions[0]));
             Assert::IsTrue   (positions[0].carried.empty());
             Assert::IsTrue   (positions[0].here == std::vector<InfocomSave::Item> ({ { 0, L"lamp" } }));
+        }
+    }
+
+    //  A saved game disk read from the test disks folder and decoded as the
+    //  preview's Saved game tab decodes it, or false when the disk isn't there.
+    static bool DecodeSave (const char * diskName, DecodedFile & outFile)
+    {
+        std::vector<Byte>  image = GuestSession::FindTestDisk (diskName);
+
+
+
+        if (image.empty())
+        {
+            Logger::WriteMessage (std::format ("SKIPPED: {} is not in the test disks folder\n", diskName).c_str());
+            return false;
+        }
+
+        AssertSucceeded (DiskSaveTable::DecodeImage (image, diskName, [] (DiskSaveTable::IsFoundFn, std::vector<Byte> &) { return false; }, outFile));
+        return true;
+    }
+
+
+    //  The owner's Ultima III player disk, read on the //c. The four in the
+    //  party died, and the rest of the roster is alive. Track 4 sector 10
+    //  doesn't read, so the game hangs on this disk and the values are
+    //  checked against the decode only.
+    TEST_METHOD (UltimaIII_PlayerDiskHasThePartyAndTheRoster)
+    {
+        DecodedFile  file;
+
+
+
+        if (!DecodeSave ("ultima3-player-owner.woz", file))
+        {
+            return;
+        }
+
+        Assert::IsTrue (HasLine (file, L"Ultima III: Exodus"));
+        Assert::IsTrue (HasLine (file, L"Saved game, the party at column 45, row 18"));
+        Assert::IsTrue (HasLine (file, L"Lisa   Fuzzy thief, female"));
+        Assert::IsTrue (HasLine (file, L"Dead   HP 0 / 100   MP 0"));
+        Assert::IsTrue (HasLine (file, L"Mike   Elf paladin, male"));
+        Assert::IsTrue (HasLine (file, L"Armor Leather   Weapon 2-handed sword"));
+        Assert::IsTrue (HasLine (file, L"LOKIL   Bobbit cleric, male"));
+        Assert::IsTrue (HasLine (file, L"Good   HP 555 / 555   MP 30"));
+        Assert::IsTrue (HasLine (file, L"Exp 555   Food 954   Gold 392"));
+        Assert::IsTrue (HasLine (file, L"Armor Leather   Weapon +4 bow"));
+    }
+
+
+    //  4am's crack of Ultima IV, side C, with a game in progress. Each value
+    //  below matches the game's Ztats screen for the first character, booted
+    //  in Casso from side A.
+    TEST_METHOD (UltimaIV_ASaveMatchesTheGamesZtats)
+    {
+        DecodedFile  file;
+
+
+
+        if (!DecodeSave ("ultima4-c-4am.dsk", file))
+        {
+            return;
+        }
+
+        Assert::IsTrue (HasLine (file, L"Ultima IV: Quest of the Avatar"));
+        Assert::IsTrue (HasLine (file, L"SIR RAMBO   Paladin, male"));
+        Assert::IsTrue (HasLine (file, L"Good   HP 632 / 800   MP 32"));
+        Assert::IsTrue (HasLine (file, L"Str 50   Dex 49   Int 32"));
+        Assert::IsTrue (HasLine (file, L"Level 8   Exp 9999"));
+        Assert::IsTrue (HasLine (file, L"Armor Plate mail   Weapon Magic axe"));
+        Assert::IsTrue (HasLine (file, L"SHAMINO   Ranger, male"));
+        Assert::IsTrue (HasLine (file, L"Good   HP 600 / 600   MP 31"));
+        Assert::IsTrue (HasLine (file, L"IOLO   Bard, male"));
+        Assert::IsTrue (HasLine (file, L"Good   HP 700 / 700   MP 42"));
+    }
+
+
+    //  Ultima IV save disks from three other players: the owner's Disk C and
+    //  two played disks from archive.org. The first character's name on the
+    //  072 disk fails the American spelling check, so it isn't checked.
+    TEST_METHOD (UltimaIV_OtherSavesHaveTheirParties)
+    {
+        struct Save
+        {
+            const char *     diskName;
+            const wchar_t *  first;
+            const wchar_t *  hitPoints;
+            const wchar_t *  position;
+        };
+
+        static const Save  s_kSaves[] =
+        {
+            { "ultima4-c-owner.dsk", L"JAMES   Bard, male",     L"Good   HP 300 / 300   MP 16", L"Saved game, the party at column 86, row 107" },
+            { "ultima4-072.dsk",     nullptr,                  L"Good   HP 539 / 800   MP 75", L"Saved game, the party at column 233, row 229" },
+            { "ultima4-498.dsk",     L"ERIK   Bard, male",      L"Good   HP 522 / 800   MP 50", L"Saved game, the party at column 86, row 109" },
+        };
+
+
+
+        for (const Save & save : s_kSaves)
+        {
+            DecodedFile  file;
+
+            if (DecodeSave (save.diskName, file))
+            {
+                Assert::IsTrue (save.first == nullptr || HasLine (file, save.first), TextEncoding::Utf8ToWide (save.diskName).c_str());
+                Assert::IsTrue (HasLine (file, save.hitPoints),                           TextEncoding::Utf8ToWide (save.diskName).c_str());
+                Assert::IsTrue (HasLine (file, save.position),                            TextEncoding::Utf8ToWide (save.diskName).c_str());
+            }
         }
     }
 };
