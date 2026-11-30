@@ -1181,9 +1181,12 @@ void ComparisonPart::SelectDifference (const Difference & difference)
 
         //  A sector this image lacks: its data field with no address field,
         //  when one is most likely that sector.
-        for (int f : (track != nullptr && sector < 0 && difference.sector >= 0) ? OrphanFields::Find (*track) : vector<int>())
+        if (track != nullptr && sector < 0 && difference.sector >= 0)
         {
-            orphan = (orphan < 0 && OrphanFields::GuessSector (*track, f) == difference.sector) ? f : orphan;
+            for (int f : OrphanFields::Find (*track))
+            {
+                orphan = (orphan < 0 && OrphanFields::GuessSector (*track, f) == difference.sector) ? f : orphan;
+            }
         }
 
         //  Nibbles only in the other image select the nibble they come before
