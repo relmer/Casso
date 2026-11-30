@@ -784,11 +784,14 @@ work-in-progress commits, and running the full build/test/analysis suite on each
 one wastes time. Validate the full gates **once, just before merging/PRing the
 branch to `master`** (and re-run after resolving merge conflicts).
 - **`scripts\RunMergeGate.ps1` runs the whole gate**: the style sweep, all four
-  configurations rebuilt with code analysis, the Debug and Release unit suites,
-  the scenario suite and the unit suite under Debug AddressSanitizer.
-  Independent steps overlap. If a parallel run fails because it ran out of
-  commit memory (C3859, C1060, a linker out of heap), rerun with `-Serial`. CI analyzes x64 Debug only, so this is the only place
-  the other three configurations are analyzed.
+  configurations rebuilt, code analysis on x64 Debug, the Debug and Release
+  unit suites, the scenario suite and the unit suite under Debug
+  AddressSanitizer. Independent steps overlap. If a parallel run fails because
+  it ran out of commit memory (C3859, C1060, a linker out of heap), rerun with
+  `-Serial`. Code analysis runs on x64 Debug only, here and in CI. The other
+  three configurations are not analyzed anywhere, because analysis makes a
+  build about 2.3 times as long. To analyze one, run
+  `scripts\Build.ps1 -Configuration <config> -Platform <platform> -Target Rebuild -RunCodeAnalysis`.
 - **ALL** tests MUST pass before merging to master
 - Build MUST succeed with no errors before merging to master
 - Every commit that lands on `master` must leave the codebase compilable and tests-passing

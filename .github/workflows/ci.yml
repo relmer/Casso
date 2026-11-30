@@ -157,8 +157,9 @@ jobs:
   # about 2.3 times as long, and in one job CassoEmuCore and then UnitTest
   # took 36 of its 41 minutes. Each group below analyzes only the projects
   # listed for it (-p:CassoAnalyze, see Directory.Build.props) and builds
-  # their dependencies without analysis. The other configurations are analyzed
-  # by Build.ps1 -Target RebuildAll -RunCodeAnalysis before a master merge.
+  # their dependencies without analysis. The other configurations are not
+  # analyzed in CI or in the merge gate; Build.ps1 -RunCodeAnalysis analyzes
+  # one on request.
   analyze:
     runs-on: windows-latest
     timeout-minutes: 60
