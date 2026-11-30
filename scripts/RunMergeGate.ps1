@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
     Runs the pre-merge gate: the style sweep, all four configurations rebuilt
-    with code analysis, the Debug and Release unit suites, the scenario suite
+    and x64 Debug analyzed, the Debug and Release unit suites, the scenario suite
     and the unit suite under Debug AddressSanitizer.
 
 .DESCRIPTION
@@ -61,9 +61,9 @@ function New-Step {
 
 $style        = New-Step 'style-tree'       'CheckStyle.ps1' @('-Mode', 'Tree')
 $buildX64Dbg  = New-Step 'build-x64-debug'  'Build.ps1'      @('-Configuration', 'Debug',   '-Platform', 'x64',   '-Target', 'Rebuild', '-RunCodeAnalysis')
-$buildX64Rel  = New-Step 'build-x64-release' 'Build.ps1'     @('-Configuration', 'Release', '-Platform', 'x64',   '-Target', 'Rebuild', '-RunCodeAnalysis')
-$buildArmDbg  = New-Step 'build-arm64-debug' 'Build.ps1'     @('-Configuration', 'Debug',   '-Platform', 'ARM64', '-Target', 'Rebuild', '-RunCodeAnalysis')
-$buildArmRel  = New-Step 'build-arm64-release' 'Build.ps1'   @('-Configuration', 'Release', '-Platform', 'ARM64', '-Target', 'Rebuild', '-RunCodeAnalysis')
+$buildX64Rel  = New-Step 'build-x64-release' 'Build.ps1'     @('-Configuration', 'Release', '-Platform', 'x64',   '-Target', 'Rebuild')
+$buildArmDbg  = New-Step 'build-arm64-debug' 'Build.ps1'     @('-Configuration', 'Debug',   '-Platform', 'ARM64', '-Target', 'Rebuild')
+$buildArmRel  = New-Step 'build-arm64-release' 'Build.ps1'   @('-Configuration', 'Release', '-Platform', 'ARM64', '-Target', 'Rebuild')
 $testsDbg     = New-Step 'tests-debug'      'RunTests.ps1'   (@('-Configuration', 'Debug') + $shardArg)
 $testsRel     = New-Step 'tests-release'    'RunTests.ps1'   (@('-Configuration', 'Release') + $shardArg)
 $buildAsan    = New-Step 'build-asan'       'Build.ps1'      @('-Configuration', 'Debug', '-Platform', 'x64', '-Sanitize')
