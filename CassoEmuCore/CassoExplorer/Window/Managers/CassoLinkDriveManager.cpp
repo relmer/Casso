@@ -966,6 +966,14 @@ void CassoLinkDriveManager::SaveLinkDisk (const std::string & name)
     BAIL_OUT_IF (!chosen, S_OK);
 
     spec.filters          = { FileDialogFilter { L"Disk images (*.dsk)", L"*.dsk" } };
+
+    //  The Apple II boot disk is offered for a 3.5-inch drive too, as a .po image.
+    if (kind == LinkDiskChoices::Kind::AppleIIBoot)
+    {
+        spec.filters = { FileDialogFilter { L"5.25-inch disk images (*.dsk)", L"*.dsk" },
+                         FileDialogFilter { L"3.5-inch disk images (*.po)",   L"*.po" } };
+    }
+
     spec.clientGuid       = s_kLinkDiskPickerGuid;
     spec.defaultFileName  = (kind == LinkDiskChoices::Kind::ProDosVirtualDrives) ? L"CassoLink ProDOS.dsk"
                           : (kind == LinkDiskChoices::Kind::Apple3Boot)          ? L"CassoLink SOS.dsk"

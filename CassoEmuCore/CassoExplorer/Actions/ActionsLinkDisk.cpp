@@ -4,12 +4,15 @@
 #include "CassoExplorer/Actions/ActionsCopy.h"
 #include "CassoExplorer/Actions/ActionsLinkDisk.h"
 #include "CassoExplorer/CassoExplorerBrowser.h"
+#include "CassoExplorer/Model/CassoLinkConnections.h"
 #include "CassoExplorer/Model/CassoLinkShimBuilder.h"
 #include "CassoLink/CassoLinkProDosDisk.h"
 #include "CassoLink/CassoLinkSosDisk.h"
 #include "CassoLink/LinkProgram.h"
+#include "CassoLink/Session/CassoLinkBlockDevices.h"
 #include "CassoLink/Session/LinkImageSource.h"
 #include "Core/TextEncoding.h"
+#include "Machines/Apple2/Common/BlockBootBuilder.h"
 
 
 
@@ -35,7 +38,9 @@ ActionsLinkDisk::ActionsLinkDisk (CassoExplorerBrowser & browser)
 //  ActionsLinkDisk::SaveLinkToDisk
 //
 //  The link's boot disk, made in memory and written to the open Apple drive
-//  over the link: its boot sector loads the shim at the link's speed.
+//  over the link: its boot sector loads the shim at the link's speed. A
+//  block device, such as a 3.5-inch drive, gets the block boot disk at the
+//  device's size.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -44,9 +49,25 @@ ActionsTypes::Outcome ActionsLinkDisk::SaveLinkToDisk (const std::string & link,
     ActionsTypes::Outcome               outcome;
     std::vector<Byte>                   disk;
     std::shared_ptr<ILinkImageSource>   image;
-    HRESULT                             hr      = LinkProgram::BuildUniversalBootDisk (CassoLinkShimBuilder::MakeShimOptions (CassoLinkShimBuilder::GetPcName(), FindLinkSettings (link)), disk);
+    LinkShimOptions                     options = CassoLinkShimBuilder::MakeShimOptions (CassoLinkShimBuilder::GetPcName(), FindLinkSettings (link));
+    std::vector<CassoLinkBlockDevice>   devices = m_browser.GetLinks()->GetBlockDevices (link);
+    size_t                              index   = (size_t) (drive - CassoLinkBlockDevices::kFirstDrive);
+    HRESULT                             hr      = S_OK;
 
 
+
+    if (drive < CassoLinkBlockDevices::kFirstDrive)
+    {
+        hr = LinkProgram::BuildUniversalBootDisk (options, disk);
+    }
+    else if (index < devices.size())
+    {
+        hr = LinkProgram::BuildUniversalBlockBootDisk (options, devices[index].blocks, disk);
+    }
+    else
+    {
+        hr = HRESULT_FROM_WIN32 (ERROR_INVALID_DRIVE);
+    }
 
     if (FAILED (hr))
     {
@@ -71,7 +92,7 @@ ActionsTypes::Outcome ActionsLinkDisk::SaveLinkToDisk (const std::string & link,
 //
 //  The same boot disk as an image file on the PC, for an emulator or to
 //  write to a disk some other way. A Wi-Fi modem link's disk dials this PC
-//  before its first Ready.
+//  before its first Ready. A .po image is the 800K 3.5-inch disk.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -79,7 +100,10 @@ ActionsTypes::Outcome ActionsLinkDisk::SaveLinkDiskImage (const std::wstring & i
 {
     ActionsTypes::Outcome  outcome;
     std::vector<Byte>      disk;
-    HRESULT                hr      = LinkProgram::BuildUniversalBootDisk (CassoLinkShimBuilder::MakeShimOptions (CassoLinkShimBuilder::GetPcName(), settings), disk);
+    LinkShimOptions        options = CassoLinkShimBuilder::MakeShimOptions (CassoLinkShimBuilder::GetPcName(), settings);
+    bool                   block   = _wcsicmp (std::filesystem::path (imagePath).extension().c_str(), L".po") == 0;
+    HRESULT                hr      = block ? LinkProgram::BuildUniversalBlockBootDisk (options, BlockBootBuilder::k800KBlocks, disk)
+                                           : LinkProgram::BuildUniversalBootDisk (options, disk);
 
 
 

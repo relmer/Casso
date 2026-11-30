@@ -278,6 +278,10 @@ public:
     static HRESULT      AssembleUniversal      (std::vector<Byte> & outBytes, std::string & outErrors);
     static HRESULT      BuildUniversalBootDisk (const LinkShimOptions & options, std::vector<Byte> & outDisk);
 
+    //  The universal boot disk for a block device, such as an 800K 3.5-inch
+    //  drive, `blocks` blocks: block 0 loads the same payload.
+    static HRESULT      BuildUniversalBlockBootDisk (const LinkShimOptions & options, size_t blocks, std::vector<Byte> & outDisk);
+
     //  The disk's payload, as it is loaded from kUniversalAddress.
     static HRESULT      BuildUniversalPayload  (const LinkShimOptions & options, std::vector<Byte> & outPayload);
 
