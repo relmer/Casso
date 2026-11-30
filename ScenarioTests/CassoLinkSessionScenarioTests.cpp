@@ -78,7 +78,8 @@ public:
     static constexpr const char *  kD2Path     = "C:\\Disks\\drive2.po";
     static constexpr const char *  kD3Path     = "C:\\Disks\\drive3.po";
     static constexpr const char *  kLaterPath  = "C:\\Disks\\later.po";
-    static constexpr size_t        k800KBytes  = 1600 * 512;
+    static constexpr size_t        k800KBlocks = 1600;
+    static constexpr size_t        k400KBlocks = 800;
 
     //  Communications mode at 9,600 baud, and the second bank as it ships.
     static constexpr const char *  kCommunicationsSw1 = "off off off on on on on";
@@ -175,41 +176,159 @@ public:
         return machineId == "Apple2cPlus";
     }
 
-    //  The machine with its two standard drives: a Disk II card's two drives
-    //  on a ][, ][ plus, //e or enhanced //e; a //c's internal drive and a
-    //  Disk IIc on its disk port; and a //c Plus's internal Apple 3.5 Drive
-    //  and a second one on its disk port, with `drive1` and `drive2` in them
-    //  through `io`.
-    //  With `uniDisk` set, the machine also has a UniDisk 3.5 on a UniDisk
-    //  3.5 interface card in slot 5, with `drive3` in it.
-    static std::unique_ptr<TestMachine>  MakeMachine (const std::string        & machineId,
-                                                      FakeDiskFileIo           & io,
-                                                      const std::vector<Byte>  & drive1,
-                                                      const std::vector<Byte>  & drive2,
-                                                      bool                       uniDisk,
-                                                      const std::vector<Byte>  & drive3)
+    //  The drives a rig's machine has.
+    //
+    //      Standard        a Disk II card's two drives on a ][, ][ plus, //e
+    //                      or enhanced //e; a //c's internal drive and a Disk
+    //                      IIc on its disk port; a //c Plus's internal Apple
+    //                      3.5 Drive and a second one on its disk port
+    //      LironUniDisk    the Disk II drives, and a UniDisk 3.5 on a UniDisk
+    //                      3.5 interface card in slot 5
+    //      Apple35Card     the Disk II drives, and two Apple 3.5 Drives on an
+    //                      Apple 3.5 controller card in slot 5
+    //      IIcUniDisk      a //c's internal drive, and a UniDisk 3.5 on its
+    //                      disk port
+    //      IIcPlusDiskIIc  a //c Plus's internal drive, and a Disk IIc on its
+    //                      disk port
+    //      IIcPlusUniDisk  a //c Plus's internal drive, and a UniDisk 3.5 on
+    //                      its disk port
+    //      Apple35Card400K as Apple35Card, with a 400K disk in each drive
+    //
+    //  The //c Plus's and the UniDisk 3.5's firmware list a 400K disk as 1,600
+    //  blocks, so 400K disks are on the Apple 3.5 card, whose firmware lists
+    //  them as 800.
+    enum class Drives
     {
-        std::vector<PortConfig>  ports (2);
+        Standard,
+        LironUniDisk,
+        Apple35Card,
+        IIcUniDisk,
+        IIcPlusDiskIIc,
+        IIcPlusUniDisk,
+        Apple35Card400K,
+    };
+
+    //  The slot FindFloppy35 has the 3.5-inch drives at: the card's for a
+    //  card, and 0 for a //c's or a //c Plus's disk port.
+    static int  GetFloppy35Slot (Drives drives)
+    {
+        return (drives == Drives::LironUniDisk || IsApple35Card (drives)) ? kLironSlot : 0;
+    }
+
+    static bool  IsApple35Card (Drives drives)
+    {
+        return drives == Drives::Apple35Card || drives == Drives::Apple35Card400K;
+    }
+
+    //  The volume on each 3.5-inch drive, in FindFloppy35's order.
+    static std::vector<const char *>  GetVolumeNames (const std::string & machineId, Drives drives)
+    {
+        std::vector<const char *>  names;
 
 
 
-        if (uniDisk)
+        switch (drives)
         {
-            io.files[kD3Path]  = drive3;
-            io.stamps[kD3Path] = FileStamp { drive3.size(), 1 };
+            case Drives::Standard:       names = IsIIcPlus (machineId) ? std::vector<const char *> { "DRIVEONE", "DRIVETWO" } : std::vector<const char *> {}; break;
+            case Drives::LironUniDisk:   names = { "DRIVETHREE" };              break;
+            case Drives::Apple35Card:    names = { "CARDONE", "CARDTWO" };      break;
+            case Drives::IIcUniDisk:     names = { "UNIDISK" };                 break;
+            case Drives::IIcPlusDiskIIc: names = { "DRIVEONE" };                break;
+            case Drives::IIcPlusUniDisk: names = { "DRIVEONE", "UNIDISK" };     break;
+            case Drives::Apple35Card400K: names = { "SMALLONE", "SMALLTWO" };  break;
+        }
 
-            ports.assign (1, PortConfig {});
-            ports[0].device = kpszUniDisk35Device;
-            ports[0].image  = kD3Path;
+        return names;
+    }
 
-            return std::make_unique<TestMachine> (machineId, TestMachine::Slots::AsShipped, std::vector<TestMachine::BlockCard> { { kLironSlot, kpszLironCardDevice, ports } }, io,
-                                                  [machineId] (MachineConfig & config, MachineBuildServices &)
-                                                  {
-                                                      //  Slot 7's hard disk card would be a
-                                                      //  second block device.
-                                                      ConfigureCard (config, machineId);
-                                                      std::erase_if (config.slots, [] (const SlotConfig & slot) { return slot.slot == 7; });
-                                                  });
+    //  Whether the machine boots DOS 3.3's master from a 5.25-inch drive, or,
+    //  for a //c Plus with only 3.5-inch drives, starts at Applesoft's prompt.
+    static bool  BootsDos (const std::string & machineId, Drives drives)
+    {
+        return !IsIIcPlus (machineId) || drives == Drives::IIcPlusDiskIIc;
+    }
+
+    //  Whether slot 6's drive 2 has the DOS 3.3 fixture: a Disk II card's
+    //  second drive, or a //c's Disk IIc.
+    static bool  HasSecondFloppy (const std::string & machineId, Drives drives)
+    {
+        return !IsIIcPlus (machineId) && drives != Drives::IIcUniDisk;
+    }
+
+    //  The machine with `drives`, each 3.5-inch drive with its volume from
+    //  `volumes` through `io`.
+    static std::unique_ptr<TestMachine>  MakeMachine (const std::string                     & machineId,
+                                                      FakeDiskFileIo                        & io,
+                                                      Drives                                  drives,
+                                                      const std::vector<std::vector<Byte>>  & volumes)
+    {
+        static constexpr const char *  kPaths[] = { kD1Path, kD2Path, kD3Path };
+
+        std::vector<PortConfig>  ports;
+        PortConfig               internal;
+        PortConfig               diskPort;
+
+
+
+        for (size_t each = 0; each < volumes.size(); each++)
+        {
+            io.files[kPaths[each]]  = volumes[each];
+            io.stamps[kPaths[each]] = FileStamp { volumes[each].size(), 1 };
+        }
+
+        //  Slot 7's hard disk card would be another block device.
+        auto  configureSlots = [machineId] (MachineConfig & config, MachineBuildServices &)
+        {
+            ConfigureCard (config, machineId);
+            std::erase_if (config.slots, [] (const SlotConfig & slot) { return slot.slot == 7; });
+        };
+
+        internal.name   = "internal";
+        internal.device = kpszApple35DriveDevice;
+        internal.image  = kD1Path;
+        diskPort.name   = "disk";
+
+        switch (drives)
+        {
+            case Drives::LironUniDisk:
+                ports.assign (1, PortConfig {});
+                ports[0].device = kpszUniDisk35Device;
+                ports[0].image  = kD1Path;
+
+                return std::make_unique<TestMachine> (machineId, TestMachine::Slots::AsShipped, std::vector<TestMachine::BlockCard> { { kLironSlot, kpszLironCardDevice, ports } }, io, configureSlots);
+
+            case Drives::Apple35Card:
+            case Drives::Apple35Card400K:
+                ports.assign (2, PortConfig {});
+                ports[0].device = kpszApple35DriveDevice;
+                ports[0].image  = kD1Path;
+                ports[1].device = kpszApple35DriveDevice;
+                ports[1].image  = kD2Path;
+
+                return std::make_unique<TestMachine> (machineId, TestMachine::Slots::AsShipped, std::vector<TestMachine::BlockCard> { { kLironSlot, kpszApple35CardDevice, ports } }, io, configureSlots);
+
+            case Drives::IIcUniDisk:
+                diskPort.chain.resize (1);
+                diskPort.chain[0].device = kpszUniDisk35Device;
+                diskPort.chain[0].image  = kD1Path;
+
+                return std::make_unique<TestMachine> (machineId, std::vector<PortConfig> { diskPort }, io);
+
+            case Drives::IIcPlusDiskIIc:
+                diskPort.chain.resize (1);
+                diskPort.chain[0].device = kpszDiskIicDevice;
+
+                return std::make_unique<TestMachine> (machineId, std::vector<PortConfig> { internal, diskPort }, io);
+
+            case Drives::IIcPlusUniDisk:
+                diskPort.chain.resize (1);
+                diskPort.chain[0].device = kpszUniDisk35Device;
+                diskPort.chain[0].image  = kD2Path;
+
+                return std::make_unique<TestMachine> (machineId, std::vector<PortConfig> { internal, diskPort }, io);
+
+            case Drives::Standard:
+                break;
         }
 
         if (!IsIIcPlus (machineId))
@@ -228,26 +347,18 @@ public:
             });
         }
 
-        io.files[kD1Path]  = drive1;
-        io.stamps[kD1Path] = FileStamp { drive1.size(), 1 };
-        io.files[kD2Path]  = drive2;
-        io.stamps[kD2Path] = FileStamp { drive2.size(), 1 };
+        diskPort.chain.resize (1);
+        diskPort.chain[0].device = kpszApple35DriveDevice;
+        diskPort.chain[0].image  = kD2Path;
 
-        ports[0].name            = "internal";
-        ports[0].device          = kpszApple35DriveDevice;
-        ports[0].image           = kD1Path;
-        ports[1].name            = "disk";
-        ports[1].chain.resize (1);
-        ports[1].chain[0].device = kpszApple35DriveDevice;
-        ports[1].chain[0].image  = kD2Path;
-
-        return std::make_unique<TestMachine> (machineId, ports, io);
+        return std::make_unique<TestMachine> (machineId, std::vector<PortConfig> { internal, diskPort }, io);
     }
 
-    //  An 800K ProDOS volume, with a file on it when `withFile` is set.
-    static std::vector<Byte>  Make800K (const char * volume, bool withFile)
+    //  A ProDOS volume of `blocks` blocks, with a file on it when `withFile`
+    //  is set.
+    static std::vector<Byte>  MakeVolume (const char * volume, bool withFile, size_t blocks = k800KBlocks)
     {
-        std::vector<Byte>  image (k800KBytes, 0);
+        std::vector<Byte>  image (blocks * 512, 0);
         std::vector<Byte>  written;
 
 
@@ -263,21 +374,21 @@ public:
         return image;
     }
 
-    //  The machine at BASIC's prompt with IN#2 typed, a disk in each drive,
-    //  and a session bootstrapped onto it and ready. DOS 3.3 is booted from
-    //  its master in drive 1, and drive 2 has the DOS 3.3 fixture; a //c
-    //  Plus has an 800K ProDOS volume in each drive and starts at
-    //  Applesoft's prompt, and its drives are listed as block devices. With
-    //  `uniDisk` set, an enhanced //e also has an 800K ProDOS volume in a
-    //  UniDisk 3.5 on the card in slot 5, listed as a block device.
+    //  The machine with `drives` at BASIC's prompt with IN#2 typed, a disk
+    //  in each drive, and a session bootstrapped onto it and ready. DOS 3.3
+    //  is booted from its master in drive 1, and drive 2 has the DOS 3.3
+    //  fixture. Each 3.5-inch drive has a ProDOS volume, 800K or, for
+    //  Apple35Card400K, 400K, and the drives are listed as block devices. A //c
+    //  Plus with only 3.5-inch drives starts at Applesoft's prompt. On a
+    //  //c Plus with Standard drives, master and disk are its two volumes.
     struct Rig
     {
         std::string                           machineId;
-        bool                                  uniDisk = false;
+        Drives                                drives  = Drives::Standard;
         FakeDiskFileIo                        machineIo;
+        std::vector<std::vector<Byte>>        volumes;
         std::vector<Byte>                     master;
         std::vector<Byte>                     disk;
-        std::vector<Byte>                     blocks;
         std::unique_ptr<TestMachine>          owned;
         TestMachine                         & machine;
         std::shared_ptr<InProcessByteStream>  machineEnd;
@@ -290,13 +401,13 @@ public:
         std::unique_ptr<CassoLinkSession>     session;
         int                                   drive2  = 2;
 
-        explicit Rig (const char * id, bool withUniDisk = false)
+        explicit Rig (const char * id, Drives withDrives = Drives::Standard)
             : machineId (id),
-              uniDisk   (withUniDisk),
-              master    (IsIIcPlus (id) ? Make800K ("DRIVEONE", true) : GuestSession::RequireDos33Master()),
-              disk      (IsIIcPlus (id) ? Make800K ("DRIVETWO", true)  : ReadFixture()),
-              blocks    (withUniDisk ? Make800K ("DRIVETHREE", true) : std::vector<Byte>()),
-              owned     (MakeMachine (id, machineIo, master, disk, withUniDisk, blocks)),
+              drives    (withDrives),
+              volumes   (MakeVolumes (id, withDrives)),
+              master    (BootsDos (id, withDrives) ? GuestSession::RequireDos33Master() : volumes[0]),
+              disk      (HasSecondFloppy (id, withDrives) ? ReadFixture() : (volumes.size() > 1 ? volumes[1] : std::vector<Byte>())),
+              owned     (MakeMachine (id, machineIo, withDrives, volumes)),
               machine   (*owned)
         {
             CassoLinkSettings               settings;
@@ -307,9 +418,9 @@ public:
             machine.SetVideoTiming (std::make_unique<VideoTiming>());
             machine.GetCpu()->SetVideoTiming (machine.GetVideoTiming());
 
-            if (IsIIcPlus (machineId))
+            if (!BootsDos (machineId, drives))
             {
-                //  Neither volume is bootable: ROM 05 reports it, and
+                //  No volume is bootable: ROM 05 reports it, and
                 //  Control-Reset then goes to Applesoft's prompt.
                 machine.PowerCycle();
                 GuestSession::StartFromPowerOn (machine);
@@ -324,7 +435,11 @@ public:
             else
             {
                 GuestSession::BootToPrompt (machine, master);
-                AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 1, "", DiskFormat::Dsk, disk));
+
+                if (HasSecondFloppy (machineId, drives))
+                {
+                    AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 1, "", DiskFormat::Dsk, disk));
+                }
             }
 
             InProcessByteStream::CreatePair (machineEnd, pcEnd);
@@ -358,25 +473,41 @@ public:
                 machine.GetMemoryBus().WriteByte (at, GetOverlayByte (at));
             }
 
-            if (IsIIcPlus (machineId))
+            if (!volumes.empty())
             {
-                EmulatorLink::Finish (sink, session->ListBlockDevices(), kFileMs);
-                Assert::AreEqual<size_t> (2, session->GetBlockDevices().size(), Widen ("both 3.5-inch drives are block devices").c_str());
-
-                drive2 = CassoLinkBlockDevices::kFirstDrive + 1;
-            }
-            else if (uniDisk)
-            {
-                EmulatorLink::Finish (sink, session->ListBlockDevices(), kFileMs);
                 std::string  listed;
+
+
+
+                EmulatorLink::Finish (sink, session->ListBlockDevices(), kFileMs);
 
                 for (const CassoLinkBlockDevice & device : session->GetBlockDevices())
                 {
                     listed += std::format (" [s{} u{} {} blocks {} '{}']", device.slot, device.unit, device.device, device.blocks, device.volume);
                 }
 
-                Assert::AreEqual<size_t> (1, session->GetBlockDevices().size(), Widen ("the UniDisk 3.5 is a block device:" + listed).c_str());
+                Assert::AreEqual<size_t> (volumes.size(), session->GetBlockDevices().size(), Widen ("each 3.5-inch drive is a block device:" + listed).c_str());
             }
+
+            if (IsIIcPlus (machineId) && drives == Drives::Standard)
+            {
+                drive2 = CassoLinkBlockDevices::kFirstDrive + 1;
+            }
+        }
+
+        //  Each 3.5-inch drive's volume, with a file on it.
+        static std::vector<std::vector<Byte>>  MakeVolumes (const std::string & id, Drives drives)
+        {
+            std::vector<std::vector<Byte>>  made;
+
+
+
+            for (const char * name : GetVolumeNames (id, drives))
+            {
+                made.push_back (MakeVolume (name, true, drives == Drives::Apple35Card400K ? k400KBlocks : k800KBlocks));
+            }
+
+            return made;
         }
 
         static std::vector<Byte>  ReadFixture()
@@ -543,6 +674,39 @@ public:
     //  Drive 2 read to an image, an image written to it, and the disk read
     //  again. The //c Plus's 3.5-inch drive is read and written as a block
     //  device.
+    //  Two Apples in one process, each with a separate session, at once: a
+    //  //c Plus's 800K drive is read while a 5.25-inch disk is written on an
+    //  enhanced //e. Each image is that machine's disk, and the //e's disk
+    //  read back after is the one written.
+    static void  RunTwoApplesAtOnce()
+    {
+        Rig                             plus    ("Apple2cPlus");
+        Rig                             iie     ("Apple2eEnhanced");
+        std::vector<Byte>               toWrite (NibbleFormat::kImageByteSize, 0);
+        std::shared_ptr<LinkOperation>  read;
+        std::shared_ptr<LinkOperation>  write;
+
+
+
+        AssertSucceeded (Dos33Skeleton::Write (toWrite, 200));
+        iie.fileIo.files[kD2Written]  = toWrite;
+        iie.fileIo.stamps[kD2Written] = FileStamp { toWrite.size(), 1 };
+
+        read  = plus.session->ReadBlockDevice (plus.drive2, kD2Image, false);
+        write = iie.session->WriteDisk (iie.drive2, kD2Written);
+
+        EmulatorLink::Finish (iie.sink,  write, kWholeDiskMs);
+        EmulatorLink::Finish (plus.sink, read,  kWholeDiskMs);
+
+        Assert::IsTrue  (plus.fileIo.files[kD2Image] == plus.disk, plus.Widen ("drive 2's image is its disk").c_str());
+        Assert::IsFalse (iie.fileIo.files.contains (kD2Image), iie.Widen ("the //c Plus's image is only in its folder").c_str());
+
+        EmulatorLink::Finish (iie.sink, iie.session->ReadDisk (iie.drive2, kD2Again, false), kWholeDiskMs);
+        Assert::IsTrue (iie.fileIo.files[kD2Again] == toWrite, iie.Widen ("the disk read back is the one written").c_str());
+    }
+
+
+
     static void  RunReadAndWriteADisk (const char * machineId)
     {
         Rig                rig     (machineId);
@@ -553,7 +717,7 @@ public:
 
         if (blocks)
         {
-            toWrite = Make800K ("WRITTEN", true);
+            toWrite = MakeVolume ("WRITTEN", true);
         }
         else
         {
@@ -662,34 +826,41 @@ public:
 
 
 
-    //  A Full Send with 3.5-inch drives (SC-081): on a //c Plus, its internal
-    //  drive and a second Apple 3.5 Drive; with `uniDisk`, an enhanced //e's
-    //  Disk II drives and a UniDisk 3.5. Space at the entry screen sends
-    //  every drive's disk, and each 3.5-inch disk is ejected after it is
-    //  sent. Once each 3.5-inch drive is empty, another disk is put in the
-    //  first one, and the pause ends with no key and sends it. Q at the next
-    //  pause ends the Full Send.
-    static void  RunBlockFullSend (const char * machineId, bool uniDisk)
+    //  A Full Send with 3.5-inch drives (SC-081), on `machineId` with
+    //  `drives`. Space at the entry screen sends every drive's disk, and each
+    //  3.5-inch disk is ejected after it is sent. Once each 3.5-inch drive is
+    //  empty, another disk is put in the first one, 400K on an Apple 3.5 card
+    //  and 800K otherwise, and the pause ends with no key and sends it. Q at the next pause ends the Full Send.
+    static void  RunBlockFullSend (const char * machineId, Drives drives)
     {
-        std::vector<Byte>               later    = Make800K ("LATER", true);
+        std::vector<Byte>               later    = MakeVolume ("LATER", true, IsApple35Card (drives) ? k400KBlocks : k800KBlocks);
         std::atomic<bool>               inserted = false;
-        Rig                             rig (machineId, uniDisk);
-        Sony35Drive                   * refill   = uniDisk ? rig.machine.FindFloppy35 (kLironSlot, 0) : rig.machine.FindFloppy35 (0, 0);
-        Sony35Drive                   * second   = uniDisk ? nullptr : rig.machine.FindFloppy35 (0, 1);
-        size_t                          expected = uniDisk ? 4 : 3;
+        Rig                             rig (machineId, drives);
+        int                             slot     = GetFloppy35Slot (drives);
+        Sony35Drive                   * refill   = rig.machine.FindFloppy35 (slot, 0);
+        Sony35Drive                   * second   = (rig.volumes.size() > 1) ? rig.machine.FindFloppy35 (slot, 1) : nullptr;
         std::shared_ptr<LinkOperation>  send;
         FullSendSnapshot                snapshot;
         ULONGLONG                       deadline = GetTickCount64() + kBlockSendMs;
-        std::vector<std::vector<Byte>>  disks    = { rig.master, rig.disk, later };
+        std::vector<std::vector<Byte>>  disks    = rig.volumes;
+        size_t                          expected = 0;
 
 
 
         Assert::IsNotNull (refill, rig.Widen ("the first 3.5-inch drive").c_str());
 
-        if (uniDisk)
+        if (BootsDos (machineId, drives))
         {
-            disks.push_back (rig.blocks);
+            disks.push_back (rig.master);
         }
+
+        if (HasSecondFloppy (machineId, drives))
+        {
+            disks.push_back (rig.disk);
+        }
+
+        disks.push_back (later);
+        expected = disks.size();
 
         rig.machineIo.files[kLaterPath]  = later;
         rig.machineIo.stamps[kLaterPath] = FileStamp { later.size(), 1 };
@@ -736,11 +907,12 @@ public:
         Assert::IsTrue (send->state == LinkOperationState::Canceled, rig.WidenWithScreen (std::format ("{:08X} {}", (uint32_t) send->result, send->message)).c_str());
         Assert::IsTrue (send->message.find (std::format ("{} sent", expected)) != std::string::npos, rig.Widen (send->message).c_str());
 
-        for (const std::vector<Byte> & disk : disks)
+        for (size_t each = 0; each < disks.size(); each++)
         {
-            bool  isSent = std::any_of (rig.fileIo.files.begin(), rig.fileIo.files.end(), [&disk] (const auto & entry) { return IsImageOf (entry.second, disk); });
+            const std::vector<Byte>  & disk   = disks[each];
+            bool                       isSent = std::any_of (rig.fileIo.files.begin(), rig.fileIo.files.end(), [&disk] (const auto & entry) { return IsImageOf (entry.second, disk); });
 
-            Assert::IsTrue (isSent, rig.Widen (std::format ("an image of each disk; {} saved", rig.fileIo.files.size())).c_str());
+            Assert::IsTrue (isSent, rig.Widen (std::format ("an image of disk {} of {}, {} bytes; saved:{}", each + 1, disks.size(), disk.size(), saved)).c_str());
         }
 
         Assert::IsFalse (refill->HasDisk(), rig.Widen ("the inserted disk is ejected once it is sent").c_str());
@@ -764,6 +936,8 @@ public:
     TEST_METHOD (OnDemand_FileOperations_OnAnApple2c)                { RunFileOperations ("Apple2c"); }
     TEST_METHOD (OnDemand_FileOperations_OnAnApple2cPlus)            { RunFileOperations ("Apple2cPlus"); }
 
+    TEST_METHOD (OnDemand_TwoApples_TransferAtOnce)                  { RunTwoApplesAtOnce(); }
+
     TEST_METHOD (OnDemand_ADiskIsReadAndWritten_OnAnApple2)          { RunReadAndWriteADisk ("Apple2"); }
     TEST_METHOD (OnDemand_ADiskIsReadAndWritten_OnAnApple2Plus)      { RunReadAndWriteADisk ("Apple2Plus"); }
     TEST_METHOD (OnDemand_ADiskIsReadAndWritten_OnAnApple2e)         { RunReadAndWriteADisk ("Apple2e"); }
@@ -777,6 +951,13 @@ public:
     TEST_METHOD (OnDemand_AFullSend_SendsBothDrives_OnAnApple2eEnhanced) { RunFullSend ("Apple2eEnhanced"); }
     TEST_METHOD (OnDemand_AFullSend_SendsBothDrives_OnAnApple2c)         { RunFullSend ("Apple2c"); }
 
-    TEST_METHOD (OnDemand_AFullSend_Sends35InchDisks_OnAnApple2cPlus)            { RunBlockFullSend ("Apple2cPlus",     false); }
-    TEST_METHOD (OnDemand_AFullSend_SendsADiskIiAndAUniDisk_OnAnApple2eEnhanced) { RunBlockFullSend ("Apple2eEnhanced", true); }
+    TEST_METHOD (OnDemand_AFullSend_Sends35InchDisks_OnAnApple2cPlus)                { RunBlockFullSend ("Apple2cPlus",     Drives::Standard); }
+    TEST_METHOD (OnDemand_AFullSend_SendsADiskIiAndAUniDisk_OnAnApple2eEnhanced)     { RunBlockFullSend ("Apple2eEnhanced", Drives::LironUniDisk); }
+    TEST_METHOD (OnDemand_AFullSend_SendsADiskIiAndAnApple35Card_OnAnApple2eEnhanced) { RunBlockFullSend ("Apple2eEnhanced", Drives::Apple35Card); }
+    TEST_METHOD (OnDemand_AFullSend_SendsADiskIiAndAUniDisk_OnAnApple2c)             { RunBlockFullSend ("Apple2c",         Drives::IIcUniDisk); }
+    TEST_METHOD (OnDemand_AFullSend_SendsA35AndADiskIic_OnAnApple2cPlus)             { RunBlockFullSend ("Apple2cPlus",     Drives::IIcPlusDiskIIc); }
+    TEST_METHOD (OnDemand_AFullSend_SendsA35AndAUniDisk_OnAnApple2cPlus)             { RunBlockFullSend ("Apple2cPlus",     Drives::IIcPlusUniDisk); }
+    TEST_METHOD (OnDemand_AFullSend_SendsADiskIiAndAUniDisk_OnAnApple2Plus)          { RunBlockFullSend ("Apple2Plus",      Drives::LironUniDisk); }
+    TEST_METHOD (OnDemand_AFullSend_SendsADiskIiAndAUniDisk_OnAnApple2e)             { RunBlockFullSend ("Apple2e",         Drives::LironUniDisk); }
+    TEST_METHOD (OnDemand_AFullSend_Sends400KDisks_OnAnApple35Card)                  { RunBlockFullSend ("Apple2eEnhanced", Drives::Apple35Card400K); }
 };
