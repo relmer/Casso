@@ -740,6 +740,7 @@
     <ClCompile Include="CassoExplorer\FolderThumbnailsTests.cpp" />
     <ClCompile Include="CassoExplorer\HostAppleFileTests.cpp" />
     <ClCompile Include="CassoExplorer\SearchExpressionTests.cpp" />
+    <ClCompile Include="CassoExplorer\BrowserLoaderLinkDriveTests.cpp" />
     <ClCompile Include="CassoExplorer\CassoLinkJobPanelTests.cpp" />
     <ClCompile Include="CassoExplorer\CassoLinkJobViewTests.cpp" />
     <ClCompile Include="CassoExplorer\CassoLinkListActionsTests.cpp" />
