@@ -212,4 +212,15 @@
       <PreprocessorDefinitions>CASSO_SANITIZE_ADDRESS=1;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
   </ItemDefinitionGroup>
+
+  <!--
+    Code analysis for some projects only, with -p:CassoAnalyze=A+B. CI runs
+    analysis in parallel jobs, each analyzing one group of projects and
+    building their dependencies without analysis.
+  -->
+  <PropertyGroup Condition="'$(CassoAnalyze)' != '' and $([System.String]::Copy('+$(CassoAnalyze)+').Contains('+$(MSBuildProjectName)+'))">
+    <RunCodeAnalysis>true</RunCodeAnalysis>
+    <EnableCppCoreCheck>true</EnableCppCoreCheck>
+    <CodeAnalysisTreatWarningsAsErrors>true</CodeAnalysisTreatWarningsAsErrors>
+  </PropertyGroup>
 </Project>

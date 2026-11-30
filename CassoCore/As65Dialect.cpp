@@ -220,6 +220,10 @@ ParsedLine As65Dialect::ParseLine (const std::string & line, int lineNumber) con
         result.directive      = canonicalDirective;
         result.directiveToken = directiveToken;
 
+        // as65 reads a word in column 0 as a label and refuses a keyword
+        // there, so `title nop` is an error rather than a TITLE directive.
+        result.directiveAtColumn0 = startsAtColumn0;
+
         if (spacePos != std::string::npos)
         {
             result.directiveArg = Parser::Trim (remainder.substr (spacePos + 1));

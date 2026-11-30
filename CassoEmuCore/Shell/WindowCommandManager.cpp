@@ -458,6 +458,7 @@ WindowCommandRoute WindowCommandManager::GetCommandRoute (int id)
     else if (id == IDM_VIEW_AUTOHIDE_DRIVES)                               { route = WindowCommandRoute::View; }
     else if (id == IDM_VIEW_FLOPPIES_ON_DESK || id == IDM_VIEW_HARD_DISKS_ON_DESK) { route = WindowCommandRoute::View; }
     else if (id == IDM_VIEW_RECORDER_ON_DESK)                              { route = WindowCommandRoute::View; }
+    else if (id == IDM_VIEW_ZOOM_IN || id == IDM_VIEW_ZOOM_OUT)            { route = WindowCommandRoute::View; }
     else if (id == IDM_VIEW_FLOPPY_PAIR_BESIDE)                            { route = WindowCommandRoute::View; }
     else if (id == IDM_VIEW_FRAME_RATE)                                    { route = WindowCommandRoute::View; }
     else if (id == IDM_VIEW_SCENE_VIEW)                                    { route = WindowCommandRoute::View; }
@@ -848,7 +849,7 @@ void WindowCommandManager::OnMachineCommand (int id)
 //
 //  OnViewCommand
 //
-//  The View menu: monitor color, fullscreen, reset window size, the debug
+//  The View menu: monitor color, fullscreen, zoom, reset window size, the debug
 //  panels, and Settings.
 //
 //  Color mode is stored with release ordering because the CPU thread reads it
@@ -877,13 +878,6 @@ void WindowCommandManager::OnMachineCommand (int id)
 
 void WindowCommandManager::OnViewCommand (int id)
 {
-    HMONITOR    hMon  = nullptr;
-    MONITORINFO mi    = { sizeof (mi) };
-    int         w     = 0;
-    int         h     = 0;
-
-
-
     switch (id)
     {
         case IDM_VIEW_COLOR:
@@ -994,93 +988,25 @@ void WindowCommandManager::OnViewCommand (int id)
 
             if (!m_shell.m_renderer->GetD3D().IsFullscreen())
             {
-                RECT  rcCurrentClient = {};
-                RECT  rcCurrentWindow = {};
-                int   desiredClientW  = 0;
-                int   desiredClientH  = 0;
-                int   ncOverheadW     = 0;
-                int   ncOverheadH     = 0;
+                SIZE  desired = m_shell.m_window->GetClientSizeForFramebufferPx (
+                                    kFramebufferWidthPx,
+                                    kFramebufferHeightPx);
 
-
-                // Leave the maximized state before sizing. SetWindowPos on a
-                // zoomed window moves and resizes it but leaves WS_MAXIMIZE
-                // set, so the window keeps claiming to be maximized: the
-                // caption still offers Restore, and the next Restore snaps
-                // back to a stale rect. Restoring first also makes the
-                // non-client measurement below describe the presentation the
-                // window is about to have.
-                if (IsZoomed (m_shell.m_hwnd))
-                {
-                    ShowWindow (m_shell.m_hwnd, SW_RESTORE);
-                }
-
-                // Target client area: framebuffer at the current DPI
-                // (linear scale), with the chrome band insets summed by
-                // the single source of truth. EmulatorShell::
-                // GetClientSizeForFramebufferPx owns the framebuffer scale
-                // policy -- see it for the one-line toggle to switch to
-                // integer-only scaling.
-                {
-                    SIZE  desired = m_shell.m_window->GetClientSizeForFramebufferPx (
-                                        kFramebufferWidthPx,
-                                        kFramebufferHeightPx);
-                    desiredClientW = (int) desired.cx;
-                    desiredClientH = (int) desired.cy;
-                }
-
-                // Measure the current window's non-client overhead and
-                // size the new window from that, rather than computing
-                // it theoretically with AdjustWindowRectExForDpi. Our
-                // WM_NCCALCSIZE handler doesn't match the stock
-                // calculation, so the AdjustWindowRect path used to
-                // land on a wrong size and need a follow-up nudge --
-                // and that nudge was visible as a jitter on every
-                // Ctrl+0 press. Style/DPI don't change between the
-                // measurement and the SetWindowPos, so the real
-                // overhead is a stable input.
-                if (GetClientRect (m_shell.m_hwnd, &rcCurrentClient) && GetWindowRect (m_shell.m_hwnd, &rcCurrentWindow))
-                {
-                    ncOverheadW = (rcCurrentWindow.right  - rcCurrentWindow.left)
-                                  - (rcCurrentClient.right  - rcCurrentClient.left);
-                    ncOverheadH = (rcCurrentWindow.bottom - rcCurrentWindow.top)
-                                  - (rcCurrentClient.bottom - rcCurrentClient.top);
-                }
-
-                w = desiredClientW + ncOverheadW;
-                h = desiredClientH + ncOverheadH;
-
-                // The 100%-emulator framing can ask for a window larger than
-                // the display -- more so now that the scene is a full desk
-                // rather than a bare framebuffer. Fit the SIZE to the work
-                // area, uniformly, so an oversized reset shrinks to the
-                // monitor instead of running off it.
-                //
-                // Only the size: SWP_NOMOVE holds the top-left where the
-                // user dragged it. Resetting the view used to re-center the
-                // window on its monitor, which moved a window the user had
-                // deliberately parked -- a reset of the VIEW has no business
-                // moving the window. Keeping the top-left is also what keeps
-                // the caption reachable, which is why the fit needs no
-                // position rule of its own any more.
-                hMon = MonitorFromWindow (m_shell.m_hwnd, MONITOR_DEFAULTTONEAREST);
-
-                if (hMon != nullptr && GetMonitorInfo (hMon, &mi))
-                {
-                    RECT  sized = WindowPlacementProfile::FitToWorkArea (mi.rcWork, w, h);
-
-                    w = (int) (sized.right  - sized.left);
-                    h = (int) (sized.bottom - sized.top);
-
-                    SetWindowPos (m_shell.m_hwnd, nullptr, 0, 0, w, h, SWP_NOZORDER | SWP_NOMOVE);
-
-                    // Persisted here because nothing else will: placement is saved
-                    // only at the end of the OS drag loop or on a user maximize or
-                    // restore, precisely so a programmatic SetWindowPos cannot
-                    // stomp it. This one is the user's, so it has to say so.
-                    m_shell.m_window->GetWindowManager().SaveWindowPlacement (m_shell.m_hwnd, false);
-                }
+                SetWindowClientSize ((int) desired.cx, (int) desired.cy);
             }
 
+            break;
+        }
+
+        case IDM_VIEW_ZOOM_IN:
+        {
+            ZoomWindow (kZoomStepPercent);
+            break;
+        }
+
+        case IDM_VIEW_ZOOM_OUT:
+        {
+            ZoomWindow (-kZoomStepPercent);
             break;
         }
 
@@ -1110,6 +1036,224 @@ void WindowCommandManager::OnViewCommand (int id)
 
             break;
         }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ZoomWindow
+//
+//  Grows or shrinks the window by stepPercent of its 100% size. The current
+//  zoom is read from the client width relative to the 100% client size and
+//  snapped to the nearest step, so repeated presses land on 70, 80, 90, ...
+//  even after a manual resize. Only the picture is scaled. The chrome bands
+//  are a fixed size, so the aspect ratio of the picture does not change. A step that would go below the window's
+//  minimum size is skipped, since the minimum would change the aspect ratio.
+//  A no-op while fullscreen.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WindowCommandManager::ZoomWindow (int stepPercent)
+{
+    RECT  rcClient       = {};
+    SIZE  fullClient     = {};
+    SIZE  doubleClient   = {};
+    SIZE  targetClient   = {};
+    int   framebufferW   = 0;
+    int   framebufferH   = 0;
+    int   insetW         = 0;
+    int   insetH         = 0;
+    int   currentPercent = 0;
+    int   targetPercent  = 0;
+    bool  hasClientRect  = false;
+    bool  isFullscreen   = m_shell.m_renderer->GetD3D().IsFullscreen();
+
+
+
+    if (!isFullscreen)
+    {
+        hasClientRect = GetClientRect (m_shell.m_hwnd, &rcClient) != FALSE;
+    }
+
+    if (hasClientRect)
+    {
+        // The chrome bands around the picture are a fixed size, so only the
+        // picture is scaled. The difference between the client sizes for the
+        // framebuffer and twice the framebuffer is the size of the picture, and
+        // the rest is chrome.
+        fullClient   = m_shell.m_window->GetClientSizeForFramebufferPx (kFramebufferWidthPx,     kFramebufferHeightPx);
+        doubleClient = m_shell.m_window->GetClientSizeForFramebufferPx (kFramebufferWidthPx * 2, kFramebufferHeightPx * 2);
+        framebufferW = (int) (doubleClient.cx - fullClient.cx);
+        framebufferH = (int) (doubleClient.cy - fullClient.cy);
+        insetW       = (int) fullClient.cx - framebufferW;
+        insetH       = (int) fullClient.cy - framebufferH;
+
+        if (framebufferW > 0 && framebufferH > 0)
+        {
+            currentPercent  = MulDiv (rcClient.right - rcClient.left - insetW, kFullZoomPercent, framebufferW);
+            targetPercent   = ((currentPercent + kZoomStepPercent / 2) / kZoomStepPercent) * kZoomStepPercent + stepPercent;
+            targetPercent   = std::clamp (targetPercent, kMinZoomPercent, kMaxZoomPercent);
+            targetClient.cx = insetW + MulDiv (framebufferW, targetPercent, kFullZoomPercent);
+            targetClient.cy = insetH + MulDiv (framebufferH, targetPercent, kFullZoomPercent);
+
+            if (!IsBelowMinimumClient (targetClient))
+            {
+                SetWindowClientSize ((int) targetClient.cx, (int) targetClient.cy);
+            }
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsBelowMinimumClient
+//
+//  Whether a client size is smaller in either dimension than the window's
+//  minimum track size allows, less the measured non-client overhead.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool WindowCommandManager::IsBelowMinimumClient (const SIZE & client)
+{
+    MINMAXINFO  info     = {};
+    RECT        rcClient = {};
+    RECT        rcWindow = {};
+    int         minW     = 0;
+    int         minH     = 0;
+
+
+
+    SendMessage (m_shell.m_hwnd, WM_GETMINMAXINFO, 0, (LPARAM) &info);
+
+    minW = info.ptMinTrackSize.x;
+    minH = info.ptMinTrackSize.y;
+
+    if (GetClientRect (m_shell.m_hwnd, &rcClient) && GetWindowRect (m_shell.m_hwnd, &rcWindow))
+    {
+        minW -= (rcWindow.right  - rcWindow.left) - (rcClient.right  - rcClient.left);
+        minH -= (rcWindow.bottom - rcWindow.top)  - (rcClient.bottom - rcClient.top);
+    }
+
+    return client.cx < minW || client.cy < minH;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetWindowClientSize
+//
+//  Sizes the window so its client area is clientW x clientH, fitted to the
+//  monitor's work area, and saves the placement.
+//
+//  The non-client overhead is MEASURED from the current window rather than
+//  computed with AdjustWindowRectExForDpi: the custom WM_NCCALCSIZE handler
+//  does not match the stock calculation, so the computed size was wrong and
+//  the follow-up correction was visible as jitter. Style and DPI do not change between
+//  the measurement and the SetWindowPos, so the measured overhead is stable.
+//
+//  A maximized window is restored first. SetWindowPos on a maximized window
+//  does not clear WS_MAXIMIZE, and the next Restore snaps back to a stale rect.
+//
+//  A window that grows has its frame at the new size presented first; see
+//  GrowClientAhead.
+//
+//  Only the size changes. With SWP_NOMOVE the top-left stays where the user put
+//  it, and the caption stays reachable. Placement is saved here because the
+//  drag loop and maximize/restore are the only other places that save it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WindowCommandManager::SetWindowClientSize (int clientW, int clientH)
+{
+    HMONITOR    hMon            = nullptr;
+    MONITORINFO mi              = { sizeof (mi) };
+    RECT        rcCurrentClient = {};
+    RECT        rcCurrentWindow = {};
+    int         ncOverheadW     = 0;
+    int         ncOverheadH     = 0;
+    int         w               = 0;
+    int         h               = 0;
+
+
+
+    if (IsZoomed (m_shell.m_hwnd))
+    {
+        ShowWindow (m_shell.m_hwnd, SW_RESTORE);
+    }
+
+    // Recalculate the frame before measuring. Until the first recalculation
+    // after launch, the client rect equals the window rect.
+    SetWindowPos (m_shell.m_hwnd, nullptr, 0, 0, 0, 0,
+                  SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+
+    if (GetClientRect (m_shell.m_hwnd, &rcCurrentClient) && GetWindowRect (m_shell.m_hwnd, &rcCurrentWindow))
+    {
+        ncOverheadW = (rcCurrentWindow.right  - rcCurrentWindow.left)
+                      - (rcCurrentClient.right  - rcCurrentClient.left);
+        ncOverheadH = (rcCurrentWindow.bottom - rcCurrentWindow.top)
+                      - (rcCurrentClient.bottom - rcCurrentClient.top);
+    }
+
+    w = clientW + ncOverheadW;
+    h = clientH + ncOverheadH;
+
+    hMon = MonitorFromWindow (m_shell.m_hwnd, MONITOR_DEFAULTTONEAREST);
+
+    if (hMon != nullptr && GetMonitorInfo (hMon, &mi))
+    {
+        RECT  sized = WindowPlacementProfile::FitToWorkArea (mi.rcWork, w, h);
+
+        w = (int) (sized.right  - sized.left);
+        h = (int) (sized.bottom - sized.top);
+
+        GrowClientAhead (w - ncOverheadW, h - ncOverheadH, rcCurrentClient);
+
+        SetWindowPos (m_shell.m_hwnd, nullptr, 0, 0, w, h, SWP_NOZORDER | SWP_NOMOVE);
+        m_shell.m_window->GetWindowManager().SaveWindowPlacement (m_shell.m_hwnd, false);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GrowClientAhead
+//
+//  For a window about to grow to clientW x clientH: resizes the swap chain,
+//  lays the shell out at that size, and paints and presents a frame at it
+//  before the window grows. DWM crops that frame to the old window until
+//  SetWindowPos lands, so the edges the window gains are painted rather than
+//  black for the frame or two before the WM_SIZE paint arrives. The window
+//  grows only once that frame is on screen. Nothing is
+//  done for a window that shrinks or stays the same size.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WindowCommandManager::GrowClientAhead (int clientW, int clientH, const RECT & rcCurrentClient)
+{
+    bool  isGrowing = clientW > (rcCurrentClient.right  - rcCurrentClient.left) &&
+                      clientH > (rcCurrentClient.bottom - rcCurrentClient.top);
+
+
+
+    if (isGrowing && m_shell.m_host != nullptr)
+    {
+        m_shell.m_host->PrepareClientSize ((UINT) clientW, (UINT) clientH);
+        (void) m_shell.OnSize ((UINT) clientW, (UINT) clientH);
+        m_shell.m_host->WaitForFrameShown();
     }
 }
 

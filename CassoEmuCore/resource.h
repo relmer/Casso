@@ -167,6 +167,10 @@
 // The cassette recorder's place with the desk scene: the desk or the drive dock.
 #define IDM_VIEW_RECORDER_ON_DESK   40503
 
+// Grow or shrink the window in 10% steps, keeping its aspect ratio.
+#define IDM_VIEW_ZOOM_IN            40504
+#define IDM_VIEW_ZOOM_OUT           40505
+
 // The //c Plus's second 5.25-inch drive on its disk port, slot 6 drive 2.
 // Taken from a separate block above every open branch's ids.
 #define IDM_DISK_INSERT3            40600
