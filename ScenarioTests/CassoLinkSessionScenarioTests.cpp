@@ -405,8 +405,18 @@ public:
             }
         }
 
+        //  The session's Stop closes its line to end an operation, and a
+        //  RigStreams line's Close has no effect on the machine's end, so the
+        //  stepped stream is closed first. Otherwise an operation under way
+        //  when a wait fails goes on running the machine, and the join in
+        //  Stop never returns.
         ~Rig()
         {
+            if (stepped)
+            {
+                stepped->Close();
+            }
+
             session.reset();
         }
 
