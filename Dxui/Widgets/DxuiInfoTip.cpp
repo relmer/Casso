@@ -114,12 +114,12 @@ void DxuiInfoTip::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const
         const wchar_t *  glyph = kGlyph;
         uint32_t         color = m_isHovered ? theme.Foreground() : theme.ForegroundMuted();
 
-        if (m_severity == DxuiInfoBanner::Severity::Warning)
+        if (m_severity == DxuiInfoBar::Severity::Warning)
         {
             glyph = kWarningGlyph;
             color = theme.WarningAccent();
         }
-        else if (m_severity == DxuiInfoBanner::Severity::Error)
+        else if (m_severity == DxuiInfoBar::Severity::Error)
         {
             glyph = kErrorGlyph;
             color = theme.ErrorForeground();

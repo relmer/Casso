@@ -7,95 +7,161 @@
 
 
 
+static constexpr int                   s_kMaxPathChars = 260;
+static constexpr ComparisonSourceKind  s_kVersionKinds[] = { ComparisonSourceKind::DriveNow, ComparisonSourceKind::AsInserted, ComparisonSourceKind::ItsFile };
+
+
+
+
+
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  CompareBody
 //
-//  A's sources on the left and B's on the right, each under its title, then
-//  the error line.
+//  A's column on the left and B's on the right: the heading, the disk list,
+//  the version radios, then the path and Browse. The error line runs under
+//  both columns.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 class CompareBody : public DxuiPanel
 {
 public:
-    void  Init (DxuiRadioGroup & a, DxuiRadioGroup & b, DxuiLabel & titleA, DxuiLabel & titleB, DxuiLabel & error, const vector<ComparisonSource> & choices, bool isFileHost)
+    void  Init (std::array<CompareSide, 2> & sides, DxuiLabel & error, int versionCount, std::function<void (IDxuiControl *)> onPress)
     {
-        m_a          = &a;
-        m_b          = &b;
-        m_titleA     = &titleA;
-        m_titleB     = &titleB;
-        m_error      = &error;
-        m_choices    = &choices;
-        m_isFileHost = isFileHost;
+        m_sides        = &sides;
+        m_error        = &error;
+        m_versionCount = versionCount;
+        m_onPress      = std::move (onPress);
 
-        Adopt (a);
-        Adopt (b);
-        Adopt (titleA);
-        Adopt (titleB);
+        for (CompareSide & side : sides)
+        {
+            Adopt (side.title);
+            Adopt (side.disk);
+            Adopt (side.versionLabel);
+            Adopt (side.version);
+            Adopt (side.path);
+            Adopt (side.browse);
+        }
+
         Adopt (error);
     }
 
     void  Layout (const RECT & boundsPx, const DxuiDpiScaler & scaler) override
     {
-        int  pad  = scaler.ToPx (kPadDip);
-        int  rowH = scaler.ToPx (kRowDip);
-        int  w    = (boundsPx.right - boundsPx.left - 3 * pad) / 2;
-        int  x    = boundsPx.left + pad;
-        int  y    = boundsPx.top  + pad;
-        int  rows = static_cast<int> (m_choices->size());
+        int  pad    = scaler.ToPx (kPadDip);
+        int  rowH   = scaler.ToPx (kRowDip);
+        int  w      = (boundsPx.right - boundsPx.left - 3 * pad) / 2;
+        int  top    = boundsPx.top + pad;
+        int  bottom = top;
+        int  i      = 0;
 
 
 
         SetBounds (boundsPx);
+        m_boundsPx = boundsPx;
+        m_scaler   = scaler;
 
-        m_titleA->Layout (RECT { x,           y, x + w,           y + rowH }, scaler);
-        m_titleB->Layout (RECT { x + w + pad, y, x + 2 * w + pad, y + rowH }, scaler);
-        y += rowH;
+        for (i = 0; i < 2; i++)
+        {
+            bottom = std::max (bottom, LayoutColumn ((*m_sides)[i], boundsPx.left + pad + i * (w + pad), top, w, scaler));
+        }
 
-        LayoutColumn (*m_a, x,           y, w, rowH, scaler);
-        LayoutColumn (*m_b, x + w + pad, y, w, rowH, scaler);
-        y += rows * rowH + pad;
+        m_error->Layout (RECT { boundsPx.left + pad, bottom + pad / 2, boundsPx.right - pad, bottom + pad / 2 + 2 * rowH }, scaler);
+    }
 
-        m_error->Layout (RECT { x, y, boundsPx.right - pad, y + 2 * rowH }, scaler);
+    void  Relayout()
+    {
+        Layout (m_boundsPx, m_scaler);
     }
 
     bool  OnMouse (const DxuiMouseEvent & ev) override
     {
-        return m_a->OnMouse (ev) || m_b->OnMouse (ev);
+        bool  isHandled = false;
+
+
+
+        for (CompareSide & side : *m_sides)
+        {
+            isHandled = isHandled || (side.version.IsVisible() && side.version.OnMouse (ev));
+
+            for (IDxuiControl * control : std::initializer_list<IDxuiControl *> { &side.disk, &side.path, &side.browse })
+            {
+                RECT  bounds = control->GetBounds();
+
+                if (!control->IsVisible())
+                {
+                    continue;
+                }
+
+                if (ev.kind == DxuiMouseEventKind::Down && control->IsEnabled() && PtInRect (&bounds, ev.positionDip) && m_onPress)
+                {
+                    m_onPress (control);
+                }
+
+                isHandled = isHandled || control->OnMouse (ev);
+            }
+        }
+
+        return isHandled;
     }
 
 private:
-    static constexpr int  kPadDip = 12;
-    static constexpr int  kRowDip = 26;
-
-    void  LayoutColumn (DxuiRadioGroup & group, int x, int y, int w, int rowH, const DxuiDpiScaler & scaler)
+    //  Returns the bottom of the column.
+    int  LayoutColumn (CompareSide & side, int x, int y, int w, const DxuiDpiScaler & scaler)
     {
-        int                           sel     = group.GetSelected();
-        int                           i       = 0;
+        int                           rowH    = scaler.ToPx (kRowDip);
+        int                           fieldH  = scaler.ToPx (kFieldDip);
+        int                           gap     = scaler.ToPx (kGapDip);
+        int                           browseW = scaler.ToPx (kBrowseDip);
+        int                           sel     = side.version.GetSelected();
         std::vector<DxuiRadioOption>  options;
+        int                           i       = 0;
 
 
 
-        for (const ComparisonSource & source : *m_choices)
+        side.title.Layout (RECT { x, y, x + w, y + rowH }, scaler);
+        y += rowH;
+
+        static_cast<IDxuiControl &> (side.disk).Layout (RECT { x, y, x + w, y + fieldH }, scaler);
+        y += fieldH + gap;
+
+        //  A disk takes a version; an image file takes a path, with Browse
+        //  under it.
+        if (side.version.IsVisible())
         {
-            options.push_back ({ RECT { x, y + i * rowH, x + w, y + (i + 1) * rowH - 2 },
-                                 source.kind == ComparisonSourceKind::ImageFile ? std::wstring (L"Image file...") : ComparisonText::FormatSource (source, m_isFileHost) });
-            i++;
+            for (i = 0; i < m_versionCount; i++)
+            {
+                options.push_back ({ RECT { x, y + i * rowH, x + w, y + (i + 1) * rowH - 2 }, side.version.GetOptions()[static_cast<size_t> (i)].label });
+            }
+
+            side.version.SetOptions  (std::move (options));
+            side.version.SetSelected (sel);
+            side.version.Layout (RECT { x, y, x + w, y + m_versionCount * rowH }, scaler);
+
+            return y + m_versionCount * rowH;
         }
 
-        group.SetOptions  (std::move (options));
-        group.SetSelected (sel);
-        group.Layout (RECT { x, y, x + w, y + i * rowH }, scaler);
+        static_cast<IDxuiControl &> (side.path).Layout (RECT { x, y, x + w, y + fieldH }, scaler);
+        y += fieldH + gap;
+
+        static_cast<IDxuiControl &> (side.browse).Layout (RECT { x + w - browseW, y, x + w, y + fieldH }, scaler);
+
+        return y + fieldH;
     }
 
-    DxuiRadioGroup *                  m_a          = nullptr;
-    DxuiRadioGroup *                  m_b          = nullptr;
-    DxuiLabel *                       m_titleA     = nullptr;
-    DxuiLabel *                       m_titleB     = nullptr;
-    DxuiLabel *                       m_error      = nullptr;
-    const vector<ComparisonSource> *  m_choices    = nullptr;
-    bool                              m_isFileHost = false;
+    static constexpr int  kPadDip    = 12;
+    static constexpr int  kGapDip    = 6;
+    static constexpr int  kRowDip    = 26;
+    static constexpr int  kFieldDip  = 28;
+    static constexpr int  kBrowseDip = 80;
+
+    std::array<CompareSide, 2> *          m_sides        = nullptr;   // non-owning
+    DxuiLabel *                           m_error        = nullptr;   // non-owning
+    int                                   m_versionCount = 0;
+    std::function<void (IDxuiControl *)>  m_onPress;
+    RECT                                  m_boundsPx     = {};
+    DxuiDpiScaler                         m_scaler;
 };
 
 
@@ -104,37 +170,155 @@ private:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  CompareDialog::BuildSources
+//  CompareDialog::GetDiskLabels
 //
-//  Each drive's three sources in drive order, then an image file. With no
-//  drives, the window's image now and as first opened, then an image file.
+//  The disk in each drive, then an image file. With no drives, the window's
+//  image, then an image file.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-vector<ComparisonSource> CompareDialog::BuildSources (int driveCount)
+vector<std::wstring> CompareDialog::GetDiskLabels (int driveCount)
 {
-    vector<ComparisonSource>  sources;
-    int                       drive   = 0;
+    vector<std::wstring>  labels;
 
 
 
     if (driveCount == 0)
     {
-        sources.push_back ({ ComparisonSourceKind::DriveNow,   0 });
-        sources.push_back ({ ComparisonSourceKind::AsInserted, 0 });
+        labels.push_back (L"This image");
     }
 
-    for (drive = 0; drive < driveCount; drive++)
+    for (int drive = 0; drive < driveCount; drive++)
     {
-        for (ComparisonSourceKind kind : { ComparisonSourceKind::DriveNow, ComparisonSourceKind::AsInserted, ComparisonSourceKind::ItsFile })
-        {
-            sources.push_back ({ kind, drive });
-        }
+        labels.push_back (std::format (L"Disk in drive {}", drive + 1));
     }
 
-    sources.push_back ({ ComparisonSourceKind::ImageFile, 0 });
+    labels.push_back (L"Image file");
 
-    return sources;
+    return labels;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CompareDialog::GetVersionLabels
+//
+////////////////////////////////////////////////////////////////////////////////
+
+vector<std::wstring> CompareDialog::GetVersionLabels (int driveCount)
+{
+    return (driveCount == 0) ? vector<std::wstring> { L"Now", L"As first opened" }
+                             : vector<std::wstring> { L"Now", L"As inserted" };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CompareDialog::MakeSource
+//
+//  The source for a disk list index and version radio index. The last disk
+//  is an image file, which takes the path and no version.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+ComparisonSource CompareDialog::MakeSource (int driveCount, int disk, int version, const std::wstring & path)
+{
+    int               diskCount    = static_cast<int> (GetDiskLabels (driveCount).size());
+    int               versionCount = static_cast<int> (GetVersionLabels (driveCount).size());
+    ComparisonSource  source;
+
+
+
+    if (disk >= diskCount - 1)
+    {
+        source.kind = ComparisonSourceKind::ImageFile;
+        source.path = path;
+    }
+    else
+    {
+        source.kind  = s_kVersionKinds[std::clamp (version, 0, versionCount - 1)];
+        source.drive = std::max (disk, 0);
+    }
+
+    return source;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CompareDialog::SplitSource
+//
+//  The disk list index and version radio index for a source.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CompareDialog::SplitSource (int driveCount, const ComparisonSource & source, int & disk, int & version)
+{
+    int  diskCount = static_cast<int> (GetDiskLabels (driveCount).size());
+
+
+
+    disk    = (source.kind == ComparisonSourceKind::ImageFile) ? diskCount - 1 : std::clamp (source.drive, 0, diskCount - 2);
+    version = 0;
+
+    for (int i = 0; i < static_cast<int> (GetVersionLabels (driveCount).size()); i++)
+    {
+        version = (s_kVersionKinds[i] == source.kind) ? i : version;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CompareDialog::IsComplete
+//
+//  An image file is complete once it has a path.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CompareDialog::IsComplete (const ComparisonSource & source)
+{
+    return source.kind != ComparisonSourceKind::ImageFile || !source.path.empty();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CompareDialog::GetDefaultB
+//
+//  B starts on A's disk as inserted, so its changes since then show. When A
+//  is already that version, or an image file, or the disk has only one
+//  version, B is an image file at the last path used.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+ComparisonSource CompareDialog::GetDefaultB (const ComparisonSource & a, const std::wstring & lastPath, bool isVersioned)
+{
+    ComparisonSource  b { ComparisonSourceKind::AsInserted, a.drive };
+
+
+
+    if (!isVersioned || a.kind == ComparisonSourceKind::AsInserted || a.kind == ComparisonSourceKind::ImageFile)
+    {
+        b = { ComparisonSourceKind::ImageFile, 0, lastPath };
+    }
+
+    return b;
 }
 
 
@@ -147,12 +331,12 @@ vector<ComparisonSource> CompareDialog::BuildSources (int driveCount)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void CompareDialog::Configure (const IDxuiTheme * theme, int driveCount, const ComparisonSource & a, const ComparisonSource & b)
+void CompareDialog::Configure (const IDxuiTheme * theme, int driveCount, const ComparisonSource & a, const ComparisonSource & b, bool isVersioned)
 {
-    m_theme      = theme;
-    m_choices    = BuildSources (driveCount);
-    m_sources    = { a, b };
-    m_isFileHost = driveCount == 0;
+    m_theme       = theme;
+    m_driveCount  = driveCount;
+    m_sources     = { a, b };
+    m_isVersioned = isVersioned;
 }
 
 
@@ -167,38 +351,144 @@ void CompareDialog::Configure (const IDxuiTheme * theme, int driveCount, const C
 
 void CompareDialog::OnCreate()
 {
-    CompareBody *  body = nullptr;
-    DxuiButton *   ok   = nullptr;
-    int            side = 0;
+    m_error.SetTextRole  (DxuiTextRole::Error);
+    m_error.SetTextAlign (DxuiTextHAlign::Left, DxuiTextVAlign::Top);
 
+    InitSide (0);
+    InitSide (1);
 
+    m_body = CreateDialogContent<CompareBody>();
+    m_body->Init (m_sides, m_error, static_cast<int> (GetVersionLabels (m_driveCount).size()), [this] (IDxuiControl * control) { FocusControl (control); });
 
-    for (DxuiRadioGroup * group : { &m_sideA, &m_sideB })
-    {
-        ComparisonSource  wanted = m_sources[side];
-        auto              found  = std::find_if (m_choices.begin(), m_choices.end(), [&wanted] (const ComparisonSource & s)
-                                                 {
-                                                     return s.kind == wanted.kind && (s.kind == ComparisonSourceKind::ImageFile || s.drive == wanted.drive);
-                                                 });
-
-        group->SetSelected (static_cast<int> (found - m_choices.begin()) % static_cast<int> (m_choices.size()));
-        side++;
-    }
-
-    m_titleA.SetText      (L"A");
-    m_titleB.SetText      (L"B");
-    m_titleA.SetTextRole  (DxuiTextRole::Heading);
-    m_titleB.SetTextRole  (DxuiTextRole::Heading);
-    m_error.SetTextRole   (DxuiTextRole::Error);
-    m_error.SetTextAlign  (DxuiTextHAlign::Left, DxuiTextVAlign::Top);
-
-    body = CreateDialogContent<CompareBody>();
-    body->Init (m_sideA, m_sideB, m_titleA, m_titleB, m_error, m_choices, m_isFileHost);
-
-    ok = AddDialogButton (L"Compare", IDOK);
+    m_ok = AddDialogButton (L"Compare", IDOK);
     AddDialogButton (L"Cancel", IDCANCEL);
 
-    ok->SetOnClick ([this] () { OnOkClicked(); });
+    m_ok->SetOnClick ([this] () { OnOkClicked(); });
+
+    Validate();
+    SetInitialFocus (&m_sides[1].disk);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CompareDialog::InitSide
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CompareDialog::InitSide (int side)
+{
+    CompareSide &                 s        = m_sides[side];
+    vector<std::wstring>          versions = GetVersionLabels (m_driveCount);
+    std::vector<DxuiRadioOption>  options;
+    int                           disk     = 0;
+    int                           version  = 0;
+
+
+
+    SplitSource (m_driveCount, m_sources[side], disk, version);
+
+    s.title.SetText     (side == 0 ? L"Left" : L"Right");
+    s.title.SetTextRole (DxuiTextRole::Heading);
+
+    s.disk.SetPopupHost (GetPopupHost());
+    s.disk.SetItems     (GetDiskLabels (m_driveCount));
+    s.disk.SetSelected  (disk);
+    s.disk.SetSelect    ([this] (int) { Validate(); });
+
+    for (const std::wstring & label : versions)
+    {
+        options.push_back ({ RECT {}, label });
+    }
+
+    s.version.SetOptions  (std::move (options));
+    s.version.SetSelected (version);
+    s.version.SetOnChange ([this] (int) { Validate(); });
+
+    s.path.SetTheme        (m_theme);
+    s.path.SetHwnd         (GetHwnd());
+    s.path.SetMaxLength    (s_kMaxPathChars);
+    s.path.SetTextRenderer (GetTextRenderer());
+    s.path.SetPlaceholder  (L"Path to an image file");
+    s.path.SetText         (m_sources[side].path);
+    s.path.SetOnChange     ([this] (const std::wstring &) { Validate(); });
+
+    s.browse.SetLabel   (L"Browse...");
+    s.browse.SetOnClick ([this, side] () { Browse (side); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CompareDialog::ReadSide
+//
+////////////////////////////////////////////////////////////////////////////////
+
+ComparisonSource CompareDialog::ReadSide (int side) const
+{
+    const CompareSide &  s = m_sides[side];
+
+
+
+    return MakeSource (m_driveCount, s.disk.GetSelectedIndex(), m_isVersioned ? s.version.GetSelected() : 0, s.path.GetText());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CompareDialog::Validate
+//
+//  The version radios apply to a disk and the path to an image file, so
+//  each is hidden for the other. A window's image that hasn't changed since
+//  it was first opened has one version, so it has no radios. Compare is
+//  enabled once both sides are complete and differ.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CompareDialog::Validate()
+{
+    ComparisonSource  a       = ReadSide (0);
+    ComparisonSource  b       = ReadSide (1);
+    std::wstring      error;
+
+
+
+    for (int side = 0; side < 2; side++)
+    {
+        bool  isFile = ReadSide (side).kind == ComparisonSourceKind::ImageFile;
+
+        m_sides[side].version.SetVisible (!isFile && m_isVersioned);
+        m_sides[side].path.SetVisible    (isFile);
+        m_sides[side].browse.SetVisible  (isFile);
+    }
+
+    if (IsComplete (a) && IsComplete (b) && a == b)
+    {
+        error = L"Both sides are the same. Choose a different disk or version for one of them.";
+    }
+
+    m_error.SetText (error);
+
+    if (m_body != nullptr)
+    {
+        m_body->Relayout();
+    }
+
+    if (m_ok != nullptr)
+    {
+        m_ok->SetEnabled (IsComplete (a) && IsComplete (b) && error.empty());
+    }
+
+    Invalidate();
 }
 
 
@@ -209,40 +499,13 @@ void CompareDialog::OnCreate()
 //
 //  CompareDialog::OnOkClicked
 //
-//  An image file on either side is asked for now; backing out of the
-//  picker leaves the dialog open.
-//
 ////////////////////////////////////////////////////////////////////////////////
 
 void CompareDialog::OnOkClicked()
 {
-    std::wstring  error;
-    bool          isPicked = true;
+    m_sources = { ReadSide (0), ReadSide (1) };
 
-
-
-    m_sources[0] = m_choices[std::clamp (m_sideA.GetSelected(), 0, static_cast<int> (m_choices.size()) - 1)];
-    m_sources[1] = m_choices[std::clamp (m_sideB.GetSelected(), 0, static_cast<int> (m_choices.size()) - 1)];
-
-    if (m_sources[0] == m_sources[1] && m_sources[0].kind != ComparisonSourceKind::ImageFile)
-    {
-        error = L"Choose a different source for A and for B.";
-    }
-
-    for (ComparisonSource & source : m_sources)
-    {
-        if (error.empty() && isPicked && source.kind == ComparisonSourceKind::ImageFile)
-        {
-            isPicked = PickImage (source);
-        }
-    }
-
-    if (!error.empty())
-    {
-        m_error.SetText (error);
-        Invalidate();
-    }
-    else if (isPicked)
+    if (IsComplete (m_sources[0]) && IsComplete (m_sources[1]) && m_sources[0] != m_sources[1])
     {
         m_isChosen = true;
         EndDialog (IDOK);
@@ -255,11 +518,11 @@ void CompareDialog::OnOkClicked()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  CompareDialog::PickImage
+//  CompareDialog::Browse
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool CompareDialog::PickImage (ComparisonSource & inOut)
+void CompareDialog::Browse (int side)
 {
     HRESULT                hr       = S_OK;
     Win32HostDialogs       dialogs;
@@ -275,9 +538,11 @@ bool CompareDialog::PickImage (ComparisonSource & inOut)
 
     hr = dialogs.PickFileToOpen (GetHwnd(), spec, chosen, isPicked);
     CHR (hr);
+    BAIL_OUT_IF (!isPicked, S_OK);
 
-    inOut.path = isPicked ? chosen.wstring() : inOut.path;
+    m_sides[side].path.SetText (chosen.wstring());
+    Validate();
 
 Error:
-    return SUCCEEDED (hr) && isPicked;
+    return;
 }

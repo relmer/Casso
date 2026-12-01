@@ -50,7 +50,7 @@ std::string Disassembler::FormatHexWord (Word value)
 
 std::string Disassembler::FormatOperand (
     GlobalAddressingMode::AddressingMode    mode,
-    const Byte                            * operandBytes,
+    std::span<const Byte>                   operand,
     Word                                    instructionAddress)
 {
     constexpr size_t  kBranchLength    = 2;
@@ -58,8 +58,8 @@ std::string Disassembler::FormatOperand (
 
 
 
-    Byte  low  = (operandBytes != nullptr) ? operandBytes[0] : 0;
-    Byte  high = (operandBytes != nullptr) ? operandBytes[1] : 0;
+    Byte  low  = (operand.size() >= 1) ? operand[0] : 0;
+    Byte  high = (operand.size() >= 2) ? operand[1] : 0;
     Word  word = (Word) (low | (high << 8));
 
 
@@ -216,7 +216,7 @@ void Disassembler::Disassemble (
 
         line.bytes.assign (bytes.begin() + (ptrdiff_t) at, bytes.begin() + (ptrdiff_t) (at + length));
         line.mnemonic  = (undocumented != nullptr) ? undocumented->mnemonic : microcode.instructionName;
-        line.operand   = FormatOperand (mode, (operandSize > 0) ? &bytes[at + 1] : nullptr, line.address);
+        line.operand   = FormatOperand (mode, bytes.subspan (at + 1, operandSize), line.address);
         line.isDefined = true;
 
         if (options.symbols != nullptr)

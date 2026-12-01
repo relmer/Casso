@@ -94,8 +94,8 @@ public:
 
     // Rechecks the new forward's port fields, for a test that sets their
     // text directly.
-    void  OnPortChanged();
-    void  UpdateAddEnabled();
+    void  OnPortChanged    ();
+    void  UpdateAddEnabled ();
 
     // Accessors for tests and wiring.
     DxuiTextInput       & GetMacInput       () { return m_mac;     }
@@ -181,7 +181,7 @@ private:
     DxuiLabel         m_dhcpAddress;
     DxuiLabel         m_dhcpGatewayLabel;
     DxuiLabel         m_dhcpGateway;
-    DxuiInfoBanner    m_listenBanner;
+    DxuiInfoBar       m_listenBanner;
     DxuiLabel         m_macLabel;
     DxuiTextInput     m_mac;
     DxuiButton        m_newMac;
@@ -195,6 +195,6 @@ private:
     DxuiTextInput     m_hostPort;
     DxuiTextInput     m_guestPort;
     DxuiButton        m_add;
-    DxuiInfoBanner    m_firewallBanner;
+    DxuiInfoBar       m_firewallBanner;
     DxuiLabel         m_error;
 };

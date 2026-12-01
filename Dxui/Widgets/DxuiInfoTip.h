@@ -2,7 +2,7 @@
 
 #include "Pch.h"
 #include "Core/IDxuiControl.h"
-#include "Widgets/DxuiInfoBanner.h"
+#include "Widgets/DxuiInfoBar.h"
 #include "Widgets/DxuiTooltip.h"
 
 
@@ -50,8 +50,8 @@ public:
     //  How serious the tip is, with the same levels as an info banner. Info
     //  is the gray "i"; a warning is the warning triangle in the warning
     //  color, and an error the error mark in the error color.
-    void                      SetSeverity (DxuiInfoBanner::Severity severity) { m_severity = severity; }
-    DxuiInfoBanner::Severity  GetSeverity () const                            { return m_severity; }
+    void                   SetSeverity (DxuiInfoBar::Severity severity) { m_severity = severity; }
+    DxuiInfoBar::Severity  GetSeverity () const                            { return m_severity; }
 
     bool  IsFocused    () const { return m_isFocused; }
     void  SetRect      (const RECT & rect)         { SetBounds (rect); }
@@ -91,5 +91,5 @@ private:
     bool           m_isHovered = false;
     bool           m_isFocused = false;
 
-    DxuiInfoBanner::Severity  m_severity = DxuiInfoBanner::Severity::Info;
+    DxuiInfoBar::Severity  m_severity = DxuiInfoBar::Severity::Info;
 };

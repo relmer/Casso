@@ -154,6 +154,7 @@
     <ClCompile Include="CassoExplorer\DiskImageCatalogTests.cpp" />
     <ClCompile Include="CassoExplorer\DiskMessageTextTests.cpp" />
     <ClCompile Include="CassoExplorer\HostFolderReaderTests.cpp" />
+    <ClCompile Include="EmuTests\IntRangeTests.cpp" />
     <ClCompile Include="EmuTests\DiskCommandTextTests.cpp" />
     <ClCompile Include="EmuTests\DiskFilePayloadTests.cpp" />
     <ClCompile Include="Pch.cpp">
@@ -317,6 +318,7 @@
     <ClCompile Include="EmuTests\NibbleImageCodecTests.cpp" />
     <ClCompile Include="EmuTests\DenibblizerTests.cpp" />
     <ClCompile Include="EmuTests\SectorDecodeCacheTests.cpp" />
+    <ClCompile Include="CassoExplorer\BlockMapStoreTests.cpp" />
     <ClCompile Include="CassoExplorer\ImageRecordCodecTests.cpp" />
     <ClCompile Include="EmuTests\NibbleFieldWriterTests.cpp" />
     <ClCompile Include="EmuTests\DiskGetStampCommandTests.cpp" />
@@ -1044,6 +1046,10 @@
     <ClCompile Include="Dxui\DxuiSplitterTests.cpp" />
     <ClCompile Include="Dxui\DxuiStatusBarTests.cpp" />
     <ClCompile Include="Dxui\DxuiFramebufferViewTests.cpp" />
+    <ClCompile Include="Dxui\DxuiHexViewEditingTests.cpp" />
+    <ClCompile Include="Dxui\DxuiHexViewLinkTests.cpp" />
+    <ClCompile Include="Dxui\DxuiHexViewRegionTests.cpp" />
+    <ClCompile Include="Dxui\DxuiHexViewSelectionContrastTests.cpp" />
     <ClCompile Include="Dxui\DxuiRenderIconsTests.cpp" />
     <ClCompile Include="Dxui\DxuiHexViewTests.cpp" />
     <ClCompile Include="Dxui\DxuiStandardCommandTests.cpp" />
@@ -1051,8 +1057,8 @@
     <ClCompile Include="Dxui\DxuiDragDropSourceTests.cpp" />
     <ClCompile Include="Dxui\DxuiSvgPathTests.cpp" />
     <ClCompile Include="Dxui\DxuiListViewWrapTests.cpp" />
-    <ClCompile Include="Dxui\DxuiInfoBannerTests.cpp" />
-    <ClCompile Include="Dxui\DxuiTimedInfoBannerTests.cpp" />
+    <ClCompile Include="Dxui\DxuiInfoBarTests.cpp" />
+    <ClCompile Include="Dxui\DxuiTimedInfoBarTests.cpp" />
     <ClCompile Include="Dxui\DxuiNoticeStackTests.cpp" />
     <ClCompile Include="Dxui\DxuiSlideTests.cpp" />
     <ClCompile Include="Dxui\DxuiMagnifiedRowTests.cpp" />

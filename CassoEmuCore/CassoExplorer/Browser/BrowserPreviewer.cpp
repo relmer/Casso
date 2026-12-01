@@ -47,6 +47,34 @@ BrowserPreviewer::BrowserPreviewer (
 
 void BrowserPreviewer::UpdatePreview()
 {
+    PreviewContent  previous = std::move (m_preview);
+
+
+
+    FillPreview();
+
+    //  While a small image's catalog is listed, the previous contents are
+    //  restored, and replaced when the listing arrives.
+    m_isKept = m_diskImages.TakeListingPending();
+
+    if (m_isKept)
+    {
+        m_preview = std::move (previous);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BrowserPreviewer::FillPreview
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BrowserPreviewer::FillPreview()
+{
     const FileEntry         * entry     = nullptr;
     Location                  location  = GetLocation();
     std::wstring              imagePath;

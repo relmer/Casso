@@ -399,6 +399,9 @@ VolumeFacts CassoExplorerBrowser::ReadVolumeFacts (const std::string & path)
     {
         facts.fileSystem = TextEncoding::NarrowToWide (VolumeImage::GetSystemName (contents.kind));
         facts.volumeName = TextEncoding::NarrowToWide (CollectionWalk::GetVolumeName (contents.listing));
+        facts.kind       = contents.kind;
+        facts.summary    = contents.listing;
+        facts.summary.entries.clear();
     }
 
     //  An image with no file system opens to its sectors, so only another
@@ -512,6 +515,9 @@ bool CassoExplorerBrowser::ApplyVolumeFacts()
             isChanged                 = true;
         }
     }
+
+    //  A selected image's free space comes with its facts.
+    m_cells.UpdateStatus();
 
     return isChanged;
 }

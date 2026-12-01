@@ -664,8 +664,8 @@ public:
 
         source.SetBytes (bytes);
         hex.SetSource   (&source);
-        hex.SetEditing  (true);
-        hex.SetOnType  ([&] (uint64_t offset, bool isHex, bool isHigh, wchar_t ch) { (void) isHex; typed.push_back ({ offset, isHigh, ch }); return true; });
+        hex.GetHostEdit().SetEditing (true);
+        hex.GetHostEdit().SetOnType ([&] (uint64_t offset, bool isHex, bool isHigh, wchar_t ch) { (void) isHex; typed.push_back ({ offset, isHigh, ch }); return true; });
         hex.GoToOffset  (10);
 
         Assert::IsTrue (hex.OnChar (L'A'));
@@ -717,6 +717,51 @@ public:
 
         Assert::IsTrue (model.GetEdits().IsChanged (300, 4));
         Assert::AreEqual (1, model.GetEdits().CountChangedBytes(), L"both digits went into one byte");
+    }
+
+
+    TEST_METHOD (Panel_WhileComparingTheOtherBlockIsInASecondViewUnderTheFirst)
+    {
+        FakeDiskFileIo                   io;
+        BlockInspectorModel              model;
+        BlockInspectorPanel              panel;
+        DxuiDarkTheme                    theme;
+        DxuiDpiScaler                    scaler;
+        MockDxuiPainter                  painter;
+        MockDxuiTextRenderer             text;
+        std::unique_ptr<BlockImageFile>  other;
+        std::wstring                     error;
+        vector<Byte>                     bytes;
+
+
+
+        OpenModel (io, model);
+
+        bytes = io.files["vol.po"];
+        bytes[300 * kBlockBytes + 4] ^= 0xFF;
+        io.files["other.po"]  = bytes;
+        io.stamps["other.po"] = { bytes.size(), kTime };
+
+        AssertSucceeded (BlockImageFile::Open (io, "other.po", other, error));
+        AssertSucceeded (model.CompareWith (std::move (other)));
+
+        panel.Init   (&model, nullptr, &theme, nullptr, &text);
+        panel.Layout (RECT { 0, 0, 1180, 700 }, scaler);
+        panel.SelectBlock (300);
+
+        //  The hex views measure their cells on the first paint.
+        panel.Paint  (painter, text, theme);
+        panel.Paint  (painter, text, theme);
+
+        Assert::IsTrue (panel.GetHexViewB()->IsVisible(), L"the other image's block has a view");
+        Assert::IsTrue (panel.GetHexViewB()->GetBounds().top >= panel.GetHexView()->GetBounds().bottom, L"under this image's");
+        Assert::IsTrue (HasText (text, L"vol.po"),   L"this image's block is labeled with its name");
+        Assert::IsTrue (HasText (text, L"other.po"), L"and the other image's with its name");
+
+        model.EndComparison();
+        panel.Refresh();
+
+        Assert::IsFalse (panel.GetHexViewB()->IsVisible(), L"the second view goes when comparing ends");
     }
 
 
@@ -1040,20 +1085,20 @@ public:
 
 
 
-        Assert::IsFalse (DxuiHexView::PickEditStyle (colors, idleState,   idle),     L"a byte not edited, outside editing, is the hex view's");
-        Assert::IsFalse (DxuiHexView::PickEditStyle (colors, selState,    selected), L"a selected byte is the hex view's selection, edited or not");
+        Assert::IsFalse (DxuiHexHostEdit::PickEditStyle (colors, idleState,   idle),     L"a byte not edited, outside editing, is the hex view's");
+        Assert::IsFalse (DxuiHexHostEdit::PickEditStyle (colors, selState,    selected), L"a selected byte is the hex view's selection, edited or not");
 
-        Assert::IsTrue  (DxuiHexView::PickEditStyle (colors, plainState,  plain));
-        Assert::IsTrue  (DxuiHexView::PickEditStyle (colors, editedState, edited));
-        Assert::IsTrue  (DxuiHexView::PickEditStyle (colors, caretState,  caret));
-        Assert::IsTrue  (DxuiHexView::PickEditStyle (colors, bothState,   both));
-        Assert::IsTrue  (DxuiHexView::PickEditStyle (colors, typedState,  typed));
-        Assert::IsTrue  (DxuiHexView::PickEditStyle (colors, typedText,   typedChar));
+        Assert::IsTrue  (DxuiHexHostEdit::PickEditStyle (colors, plainState,  plain));
+        Assert::IsTrue  (DxuiHexHostEdit::PickEditStyle (colors, editedState, edited));
+        Assert::IsTrue  (DxuiHexHostEdit::PickEditStyle (colors, caretState,  caret));
+        Assert::IsTrue  (DxuiHexHostEdit::PickEditStyle (colors, bothState,   both));
+        Assert::IsTrue  (DxuiHexHostEdit::PickEditStyle (colors, typedState,  typed));
+        Assert::IsTrue  (DxuiHexHostEdit::PickEditStyle (colors, typedText,   typedChar));
 
         Assert::IsTrue   (plain.fill != 0 && plain.fill != colors.background, L"editable bytes have a tint");
         Assert::IsTrue   (!edited.isBold && !plain.isBold && !caret.isBold && !both.isBold, L"edited bytes are regular weight");
-        Assert::AreEqual (DxuiHexView::GetReadableInk (DxuiHexView::GetChangedInk (colors.background), edited.fill), edited.ink, L"an edited byte is in the changed-byte red");
-        Assert::IsTrue   (DxuiColor::ComputeContrastRatio (edited.ink, edited.fill) >= DxuiHexView::kMinContrast);
+        Assert::AreEqual (DxuiHexHostEdit::GetReadableInk (DxuiHexHostEdit::GetChangedInk (colors.background), edited.fill), edited.ink, L"an edited byte is in the changed-byte red");
+        Assert::IsTrue   (DxuiColor::ComputeContrastRatio (edited.ink, edited.fill) >= DxuiHexHostEdit::kMinContrast);
 
         Assert::AreEqual (colors.accent, caret.fill, L"the caret byte has the accent behind it");
         Assert::AreEqual (DxuiColor::GetContrastingInk (colors.accent), caret.ink);

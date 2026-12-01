@@ -15,9 +15,9 @@
 //
 //  Made-up disks for the comparison's tests (SC-021), built a track at a
 //  time so one track can be changed while the rest stay the same: a
-//  standard track, rotated, with extra sync, retimed on a flux track, with
-//  another volume, or in the 13-sector format; each disk a WOZ 2.1 in the
-//  standard layout, analyzed whole.
+//  standard track, rotated, with extra sync or other extra nibbles, retimed
+//  on a flux track, with another volume, or in the 13-sector format; each
+//  disk a WOZ 2.1 in the standard layout, analyzed whole.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -35,6 +35,7 @@ public:
         Byte  volume        = kVolume;
         int   rotation      = 0;
         int   extraSync     = 0;
+        int   extraNibbles  = 0;    // nibbles that aren't sync, after the last sector
         int   retimeFrom    = -1;
         int   changedSector = -1;
     };

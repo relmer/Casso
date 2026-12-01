@@ -38,6 +38,15 @@ public:
         bool                      IsHomeLocation() const override { return false; }
         BrowserRowPaths::Listing  GetRowListing() override        { return BrowserRowPaths::Listing { Location(), m_list.rows, m_list.rootChildren, false, false, nullptr }; }
 
+        bool TryGetVolumeFacts (const std::wstring &, const FileStamp &, VolumeFacts & outFacts) override
+        {
+            outFacts = facts;
+            return isRead;
+        }
+
+        VolumeFacts  facts;
+        bool         isRead = false;
+
     private:
         BrowserListState  & m_list;
     };
@@ -105,5 +114,32 @@ public:
 
         Assert::IsTrue (rig.list.status.selected.empty());
         Assert::IsTrue (rig.list.status.detail.empty());
+    }
+
+
+
+    TEST_METHOD (UpdateStatus_SelectedImage_ShowsItsFreeSpaceOnceRead)
+    {
+        Rig       rig;
+        TreeNode  node;
+
+
+
+        rig.AddRow (L"big.hdv", 1000);
+        node.location = Location::MakeDiskImage (L"C:\\big.hdv");
+        rig.list.rootChildren.push_back (node);
+        rig.list.selectedRows = { 0 };
+
+        rig.cells.UpdateStatus();
+        Assert::IsTrue (rig.list.status.freeSpace.empty(), L"Nothing is shown before the facts are read");
+
+        rig.host.facts.kind               = VolumeKind::Hfs;
+        rig.host.facts.summary.totalUnits = 4;
+        rig.host.facts.summary.freeUnits  = 2;
+        rig.host.isRead                   = true;
+
+        rig.cells.UpdateStatus();
+        Assert::IsTrue   (rig.list.status.freeSpace.find (L" free of ") != std::wstring::npos, rig.list.status.freeSpace.c_str());
+        Assert::IsTrue   (rig.list.status.freeSpaceTip.starts_with (L"big.hdv"));
     }
 };

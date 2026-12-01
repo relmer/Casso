@@ -201,6 +201,8 @@ void DxuiSegmentedControl::Tick (int64_t nowMs)
 
     if (m_isSliding)
     {
+        DxuiFrameRequest::NoteNow();
+
         if (m_slideStartMs < 0)
         {
             m_slideStartMs = nowMs;
@@ -472,7 +474,7 @@ void DxuiSegmentedControl::Paint (IDxuiPainter & painter, IDxuiTextRenderer & te
         if (m_selected >= 0)
         {
             painter.FillRoundedRect (left + inset + segment * m_pillPos, top + inset, segment, inner, inner / 2.0f,
-                                     m_enabled ? theme.ButtonHover() : theme.ButtonIdle());
+                                     m_enabled ? theme.SelectionBackground() : theme.ButtonIdle());
         }
 
         for (i = 0; i < static_cast<int> (m_labels.size()); i++)

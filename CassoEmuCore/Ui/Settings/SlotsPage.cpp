@@ -364,7 +364,7 @@ void SlotsPage::RebuildList()
             m_rowLabels[i].SetTextRole (isLocked ? DxuiTextRole::Disabled : DxuiTextRole::Body);
         }
 
-        tip.SetSeverity (advice.level == SlotAdvice::Level::Warning ? DxuiInfoBanner::Severity::Warning : DxuiInfoBanner::Severity::Info);
+        tip.SetSeverity (advice.level == SlotAdvice::Level::Warning ? DxuiInfoBar::Severity::Warning : DxuiInfoBar::Severity::Info);
         tip.SetText     (advice.text);
         tip.SetVisible  (!advice.text.empty());
 

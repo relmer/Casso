@@ -1959,6 +1959,25 @@ bool BrowserLoader::CanListImage (const std::wstring & imagePath)
         return false;
     }
 
+    if (auto found = m_blockListable.find (imagePath); found != m_blockListable.end() && found->second.time == time && found->second.size == size)
+    {
+        return true;
+    }
+
+    //  A large block image whose volume opens is listable, so its catalog,
+    //  which on a hard disk can take seconds, isn't read here.
+    {
+        DiskOperations::ListingVolume  opened;
+
+        result = m_parts.operations.OpenForListing (TextEncoding::WideToNarrow (imagePath), opened);
+
+        if (result.Succeeded() && opened.store != nullptr)
+        {
+            m_blockListable[imagePath] = ImageProblem { time, size, std::wstring() };
+            return true;
+        }
+    }
+
     result = m_parts.operations.List (TextEncoding::WideToNarrow (imagePath), listing, kind);
     listed = result.Succeeded();
 

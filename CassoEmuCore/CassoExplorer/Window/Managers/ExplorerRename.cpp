@@ -373,6 +373,11 @@ void ExplorerRename::EndRename (bool commit)
                 m_context.manifestSync.NoteRename (path, newName);
                 m_context.actions.GetA2retroNet().NoteMove (path, (std::filesystem::path (path).parent_path() / newName).wstring());
                 m_context.preview.GetThumbnail().MovePath (path, (std::filesystem::path (path).parent_path() / newName).wstring());
+
+                if (m_context.browser.GetImageRecords() != nullptr)
+                {
+                    m_context.browser.GetImageRecords()->CopyRecord (path, (std::filesystem::path (path).parent_path() / newName).wstring(), true);
+                }
             }
         }
 

@@ -272,11 +272,12 @@ void DiskThumbnailWorker::RemoveVolumeChips (vector<SummaryChip> & ioChips)
 //
 //  The image opened as the inspector's block mode opens it, which reads its
 //  blocks as they are touched, so a 32 MB volume or a card's partition is
-//  not read whole.
+//  not read whole. A volume with a map saved in `maps` isn't walked, and
+//  only its summary is read.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DiskThumbnailResult DiskThumbnailWorker::BuildBlocks (IDiskFileIo & fileIo, const std::wstring & path)
+DiskThumbnailResult DiskThumbnailWorker::BuildBlocks (IDiskFileIo & fileIo, const std::wstring & path, IBlockMapCache * maps, const BlocksProgress & progress)
 {
     HRESULT                          hr    = S_OK;
     DiskThumbnailResult              result;
@@ -291,8 +292,15 @@ DiskThumbnailResult DiskThumbnailWorker::BuildBlocks (IDiskFileIo & fileIo, cons
     hr = BlockImageFile::Open (fileIo, TextEncoding::WideToUtf8 (path), file, error);
     CHR (hr);
 
+    model->SetMapCache    (maps);
+    model->SetMapProgress (progress);
+    model->SetSummaryOnly (true);
+
     hr = model->Open (std::move (file));
     CHR (hr);
+
+    //  Read here, so drawing the map doesn't block the window.
+    model->ReadBlockRoles();
 
     result.isOpened = true;
     result.chips    = InspectorText::BuildBlockChips (*model);
@@ -302,6 +310,66 @@ DiskThumbnailResult DiskThumbnailWorker::BuildBlocks (IDiskFileIo & fileIo, cons
 
 Error:
     return result;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskThumbnailWorker::PostProgress
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskThumbnailWorker::PostProgress (DiskThumbnailProgress progress)
+{
+    bool  isNewest = false;
+
+
+
+    {
+        std::lock_guard<std::mutex>  lock (m_lock);
+
+        isNewest = m_building == m_latest && !m_hasResult;
+
+        if (isNewest)
+        {
+            m_progress    = std::move (progress);
+            m_hasProgress = true;
+        }
+    }
+
+    if (isNewest && m_notify)
+    {
+        m_notify();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskThumbnailWorker::TakeProgress
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskThumbnailWorker::TakeProgress (DiskThumbnailProgress & outProgress)
+{
+    std::lock_guard<std::mutex>  lock (m_lock);
+    bool                         isTaken = m_hasProgress && m_building == m_latest;
+
+
+
+    if (isTaken)
+    {
+        outProgress   = std::move (m_progress);
+        m_hasProgress = false;
+    }
+
+    return isTaken;
 }
 
 
@@ -338,9 +406,11 @@ void DiskThumbnailWorker::Run()
                 break;
             }
 
-            path      = m_path;
-            id        = m_pending;
-            m_hasWork = false;
+            path          = m_path;
+            id            = m_pending;
+            m_hasWork     = false;
+            m_building    = id;
+            m_hasProgress = false;
         }
 
         result         = m_build (path);
@@ -350,6 +420,8 @@ void DiskThumbnailWorker::Run()
             std::lock_guard<std::mutex>  lock (m_lock);
 
             isNewest = id == m_latest;
+
+            m_hasProgress = false;
 
             if (isNewest)
             {

@@ -177,15 +177,13 @@ vector<SummaryChip> InspectorText::BuildChips (const DiskSummary & summary)
 
 vector<SummaryChip> InspectorText::BuildBlockChips (const BlockInspectorModel & model)
 {
-    vector<SummaryChip>   chips;
-    const BlockMap      * map        = nullptr;
-    uint32_t              first      = 0;
-    uint32_t              inner      = 0;
-    int                   partitions = 0;
-    int                   used       = 0;
-    int                   crossed    = 0;
-    uint32_t              blocks     = model.GetBlockCount();
-    std::wstring          volume;
+    vector<SummaryChip>                 chips;
+    BlockInspectorModel::VolumeCounts   counts;
+    bool                                hasVolume  = false;
+    uint32_t                            first      = 0;
+    int                                 partitions = 0;
+    uint32_t                            blocks     = model.GetBlockCount();
+    std::wstring                        volume;
 
 
 
@@ -200,7 +198,7 @@ vector<SummaryChip> InspectorText::BuildBlockChips (const BlockInspectorModel & 
         }
     }
 
-    map = partitions <= 1 ? model.FindMap (first, inner) : nullptr;
+    hasVolume = partitions <= 1 && model.CountVolume (first, counts);
 
     if (partitions > 1)
     {
@@ -208,40 +206,34 @@ vector<SummaryChip> InspectorText::BuildBlockChips (const BlockInspectorModel & 
     }
     else
     {
-        chips.push_back ({ SummaryChipKind::Format, FormatFileSystem (map != nullptr ? map->fileSystem : BlockFileSystem::None), false });
+        chips.push_back ({ SummaryChipKind::Format, FormatFileSystem (counts.fileSystem), false });
     }
 
-    if (map != nullptr && !map->volumeName.empty())
+    if (hasVolume && !counts.volumeName.empty())
     {
-        volume = map->fileSystem == BlockFileSystem::ProDos || map->fileSystem == BlockFileSystem::Sos ? L"/" + map->volumeName : map->volumeName;
+        volume = counts.fileSystem == BlockFileSystem::ProDos || counts.fileSystem == BlockFileSystem::Sos ? L"/" + counts.volumeName : counts.volumeName;
         chips.push_back ({ SummaryChipKind::Volume, volume, false });
     }
 
     //  A ProDOS volume smaller than its image, such as a 140K volume in a
     //  32 MB partition, is counted at its size.
-    if (map != nullptr && (map->fileSystem == BlockFileSystem::ProDos || map->fileSystem == BlockFileSystem::Sos) &&
-        !map->blocks.empty() && map->blocks.size() < blocks)
+    if (hasVolume && (counts.fileSystem == BlockFileSystem::ProDos || counts.fileSystem == BlockFileSystem::Sos) &&
+        counts.blocks != 0 && counts.blocks < blocks)
     {
-        blocks = static_cast<uint32_t> (map->blocks.size());
+        blocks = counts.blocks;
     }
 
     chips.push_back ({ SummaryChipKind::Blocks, FormatCount (static_cast<int> (blocks), L"block", L"blocks"), false });
 
-    if (map != nullptr && map->fileSystem != BlockFileSystem::None)
+    if (hasVolume && counts.fileSystem != BlockFileSystem::None)
     {
-        for (const BlockMapEntry & entry : map->blocks)
-        {
-            used    += entry.role != SectorRole::Free        ? 1 : 0;
-            crossed += entry.role == SectorRole::CrossLinked ? 1 : 0;
-        }
-
-        chips.push_back ({ SummaryChipKind::BlocksUsed, FormatCount (used, L"block used", L"blocks used"), false });
-        chips.push_back ({ SummaryChipKind::Files, FormatCount (static_cast<int> (std::ranges::count_if (map->entries, [] (const BlockFileEntry & entry) { return !entry.isDirectory; })), L"file", L"files"), false });
+        chips.push_back ({ SummaryChipKind::BlocksUsed, FormatCount (counts.used, L"block used", L"blocks used"), false });
+        chips.push_back ({ SummaryChipKind::Files, FormatCount (counts.files, L"file", L"files"), false });
     }
 
-    if (crossed > 0)
+    if (hasVolume && counts.fileSystem != BlockFileSystem::None && counts.crossed > 0)
     {
-        chips.push_back ({ SummaryChipKind::CrossLinked, FormatCount (crossed, L"cross-linked block", L"cross-linked blocks"), true });
+        chips.push_back ({ SummaryChipKind::CrossLinked, FormatCount (counts.crossed, L"cross-linked block", L"cross-linked blocks"), true });
     }
 
     return chips;

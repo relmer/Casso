@@ -17,6 +17,7 @@
 #include "Config/BackgroundFileWriter.h"
 #include "Config/Win32FileSystem.h"
 #include "DiskCheck/GivenNames.h"
+#include "DiskCheck/BlockMapStore.h"
 #include "DiskCheck/ImageRecordStore.h"
 #include "Devices/Disk/Win32ImageWatcher.h"
 #include "Seams/Win32ByteStreamFactory.h"
@@ -252,6 +253,7 @@ private:
     ThumbnailStore                            m_thumbnails     { ThumbnailStore::GetDefaultFolder() };
     GivenNames                                m_givenNames     { ThumbnailStore::GetDefaultFolder() };
     ImageRecordStore                          m_records        { ImageRecordStore::GetDefaultFolder() };
+    BlockMapStore                             m_blockMaps      { BlockMapStore::GetDefaultFolder() };
     std::unique_ptr<ExplorerBootWorker>       m_bootWorker;
     std::vector<Byte>                         m_bootedSound;     // each as a WAV file, computed once
     std::vector<Byte>                         m_notBootedSound;

@@ -49,8 +49,7 @@ InspectorToolbar::InspectorToolbar (InspectorSession & session, IInspectorCompon
 
 void InspectorToolbar::Create()
 {
-    DxuiPanel &                 parent = m_host.GetControlParent();
-    vector<DxuiToolbar::Entry>  entries;
+    DxuiPanel &  parent = m_host.GetControlParent();
 
 
 
@@ -67,17 +66,54 @@ void InspectorToolbar::Create()
     m_rangeDown->SetOnClick ([this] () { StepRange (-1); });
     m_rangeUp->SetOnClick   ([this] () { StepRange (1); });
 
+    m_tools->SetTextRenderer (m_host.GetTextRenderer());
+    m_tools->SetPopupHost    (m_host.GetPopupHost());
+    SetEntries (false);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  InspectorToolbar::SetEntries
+//
+//  Follow head with a drive; while comparing, the steps through the
+//  differences and the end of the comparison; then Go to and Find.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void InspectorToolbar::SetEntries (bool isComparing)
+{
+    vector<DxuiToolbar::Entry>  entries;
+
+
+
     if (m_commands.followHead != nullptr && m_driveCount > 0)
     {
         entries.push_back ({ m_commands.followHead, DxuiToolbar::Kind::Toggle, 0 });
     }
 
+    if (isComparing)
+    {
+        DxuiToolbar::Entry  previous = { m_commands.previousDifference, DxuiToolbar::Kind::Command, 0 };
+        DxuiToolbar::Entry  next     = { m_commands.nextDifference,     DxuiToolbar::Kind::Command, 0 };
+
+        previous.iconOnly = true;
+        next.iconOnly     = true;
+
+        entries.push_back (previous);
+        entries.push_back ({ m_commands.differenceCount, DxuiToolbar::Kind::Command, 0 });
+        entries.push_back (next);
+        entries.push_back ({ m_commands.endComparison,      DxuiToolbar::Kind::Command, 0 });
+    }
+
     entries.push_back ({ m_commands.goTo, DxuiToolbar::Kind::Command, 1 });
     entries.push_back ({ m_commands.find, DxuiToolbar::Kind::Command, 1 });
 
-    m_tools->SetTextRenderer (m_host.GetTextRenderer());
-    m_tools->SetPopupHost    (m_host.GetPopupHost());
-    m_tools->SetEntries      (std::move (entries));
+    m_tools->SetEntries (std::move (entries));
+    m_isComparing = isComparing;
 }
 
 
@@ -174,6 +210,12 @@ void InspectorToolbar::Update()
     m_rangeUp->SetEnabled    (CanStepRange (1));
     m_rangeLabel->SetText    (std::wstring (s_kpszPlusMinus) + InspectorFormat::FormatPercent (m_session.context.timingRange).substr (1));
     m_tools->SetVisible      (hasDisk);
+
+    if (m_session.comparison.IsComparing() != m_isComparing)
+    {
+        SetEntries (m_session.comparison.IsComparing());
+        m_session.isLayoutStale = true;
+    }
 }
 
 

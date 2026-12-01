@@ -49,6 +49,10 @@ public:
 
     const PreviewContent  & GetPreview () const { return m_preview; }
 
+    //  True while the preview is the previous selection's, kept until a small
+    //  image's listing arrives.
+    bool                    IsPreviewKept () const { return m_isKept; }
+
     //  The choices made for the files previewed.
     PreviewViewState        & GetViewState ()       { return m_viewState; }
     const PreviewViewState  & GetViewState () const { return m_viewState; }
@@ -65,6 +69,7 @@ public:
     DiskImagePreviewer  & GetDiskImages () { return m_diskImages; }
 
 private:
+    void      FillPreview        ();
     void      PreviewSearchMatch (const CatalogRow & row);
     Location  GetLocation        () const { return m_parts.model.HasTabs() ? m_parts.model.GetActiveTab().location : Location(); }
 
@@ -74,13 +79,14 @@ private:
     BrowserSearchMatches    & m_searchMatches;
     const BrowserArchives   & m_archives;
 
-    PreviewContent                      m_preview;
-    MemoryBus                           m_bus;
-    PreviewViewState                    m_viewState      { *this };
-    PictureMonitorChoice                m_monitor        { m_preview, m_bus };
-    PreviewParts                        m_previewParts   { m_preview, m_bus, m_viewState, m_monitor };
-    DiskImagePreviewer                  m_diskImages     { m_parts, m_previewParts };
-    ShellItemPreviewer                  m_shellItems     { m_parts, m_previewParts, m_archives, m_diskImages };
-    HostFilePreviewer                   m_hostFiles      { m_parts, m_previewParts };
-    CassoLinkPreviewer                  m_cassoLink      { m_parts, m_previewParts };
+    PreviewContent        m_preview;
+    bool                  m_isKept       = false;
+    MemoryBus             m_bus;
+    PreviewViewState      m_viewState    { *this };
+    PictureMonitorChoice  m_monitor      { m_preview, m_bus };
+    PreviewParts          m_previewParts { m_preview, m_bus, m_viewState, m_monitor };
+    DiskImagePreviewer    m_diskImages   { m_parts, m_previewParts };
+    ShellItemPreviewer    m_shellItems   { m_parts, m_previewParts, m_archives, m_diskImages };
+    HostFilePreviewer     m_hostFiles    { m_parts, m_previewParts };
+    CassoLinkPreviewer    m_cassoLink    { m_parts, m_previewParts };
 };

@@ -38,6 +38,36 @@ class IDxuiLayout;
 
 
 
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiFrameRequest
+//
+//  Requests for a frame, for a window that draws only when something
+//  changes. A Tick that moved an animation calls NoteNow. A Paint whose
+//  content changes at a known time, such as a blinking caret, calls NoteAt
+//  with that time on the GetTickCount64 clock. The window calls Take around
+//  its Tick and around its Paint for the earliest time noted. UI thread
+//  only.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+class DxuiFrameRequest
+{
+public:
+    static constexpr int64_t  kNever = INT64_MAX;
+
+    static void     NoteNow ()              { s_dueMs = 0; }
+    static void     NoteAt  (int64_t atMs)  { s_dueMs = (std::min) (s_dueMs, atMs); }
+    static int64_t  Take    ()              { int64_t  dueMs = s_dueMs; s_dueMs = kNever; return dueMs; }
+
+private:
+    static inline int64_t  s_dueMs = kNever;
+};
+
+
+
 enum class DxuiHitTestKind
 {
     None,

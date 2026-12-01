@@ -36,7 +36,7 @@ public:
 
     using Block = std::array<Byte, kBlockBytes>;
 
-    static void  Walk     (const BlockImage & image, BlockMap & outMap);
+    static void  Walk     (const BlockImage & image, BlockMap & outMap, const BlockMapProgress & progress = {});
     static void  Annotate (const BlockMap & map, uint32_t block, BlockBytes bytes, vector<BlockField> & outFields);
 
 private:
@@ -116,6 +116,7 @@ private:
         std::map<uint32_t, Folder>                 folders;
         vector<ForkRecord>                         forks;
         std::map<std::pair<uint32_t, Byte>, vector<std::pair<uint32_t, vector<Extent>>>>  overflow;
+        BlockMapReporter                         * reporter = nullptr;
     };
 
     static void          ReadBlock    (const BlockImage & image, uint32_t block, Block & outBlock);
