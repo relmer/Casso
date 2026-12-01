@@ -431,7 +431,7 @@ BootVerdict BootProbe::Judge (const Trace & trace, const Limits & limits, std::s
         //  A GS/OS disk's boot code prints this and waits on a machine that
         //  isn't a IIgs.
         verdict   = BootVerdict::Booted;
-        outReason = "The disk booted to \"GS/OS REQUIRES APPLE IIGS HARDWARE\". Casso doesn't emulate the IIgs.";
+        outReason = "This image requires an Apple IIgs, which Casso doesn't emulate. Yet....";
     }
     else if (trace.isTextMode && last.starts_with ("*") && (HasRow (trace.rows, "Z-80") || HasRow (trace.rows, "Z80")))
     {
