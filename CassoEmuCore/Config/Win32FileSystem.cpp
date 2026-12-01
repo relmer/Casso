@@ -34,18 +34,33 @@ HRESULT Win32FileSystem::ReadAllText (
     DWORD          bytesRead     = 0;
     BOOL           fGotSize      = FALSE;
     BOOL           fGotBytes     = FALSE;
+    DWORD          waited        = 0;
+    bool           busy          = false;
 
 
 
     outContent.clear();
 
-    hFile = CreateFileW (path.c_str(),
-                         GENERIC_READ,
-                         FILE_SHARE_READ,
-                         nullptr,
-                         OPEN_EXISTING,
-                         FILE_ATTRIBUTE_NORMAL,
-                         nullptr);
+    //  FILE_SHARE_DELETE lets another Casso replace the file while it is read.
+    do
+    {
+        hFile = CreateFileW (path.c_str(),
+                             GENERIC_READ,
+                             FILE_SHARE_READ | FILE_SHARE_DELETE,
+                             nullptr,
+                             OPEN_EXISTING,
+                             FILE_ATTRIBUTE_NORMAL,
+                             nullptr);
+
+        busy = hFile == INVALID_HANDLE_VALUE && IsBusyError (GetLastError()) && waited < kBusyRetryMs;
+
+        if (busy)
+        {
+            Sleep (kBusyRetryStep);
+            waited += kBusyRetryStep;
+        }
+    }
+    while (busy);
 
     CWR (hFile != INVALID_HANDLE_VALUE);
 
@@ -91,6 +106,21 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  IsBusyError
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Win32FileSystem::IsBusyError (DWORD error)
+{
+    return error == ERROR_SHARING_VIOLATION || error == ERROR_ACCESS_DENIED || error == ERROR_LOCK_VIOLATION;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  WriteAllText
 //
 //  Atomic write: stages content into a sibling temp file, then
@@ -122,7 +152,9 @@ HRESULT Win32FileSystem::WriteAllText (
     size_t           contentSize    = 0;
     bool             created        = false;
     bool             taken          = false;
+    bool             busy           = false;
     int              attempt        = 0;
+    DWORD            waited         = 0;
     std::error_code  ec;
 
 
@@ -175,9 +207,23 @@ HRESULT Win32FileSystem::WriteAllText (
     CloseHandle (hTemp);
     hTemp = INVALID_HANDLE_VALUE;
 
-    fMoved = MoveFileExW (tempPath.c_str(),
-                          path.c_str(),
-                          MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+    //  Windows denies the replace while another process has the target
+    //  open, as another Casso does for a moment while it reads it.
+    do
+    {
+        fMoved = MoveFileExW (tempPath.c_str(),
+                              path.c_str(),
+                              MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+
+        busy = !fMoved && IsBusyError (GetLastError()) && waited < kBusyRetryMs;
+
+        if (busy)
+        {
+            Sleep (kBusyRetryStep);
+            waited += kBusyRetryStep;
+        }
+    }
+    while (busy);
 
     CWR (fMoved);
 

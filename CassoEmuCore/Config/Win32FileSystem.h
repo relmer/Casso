@@ -48,6 +48,13 @@ public:
     HRESULT ResolveFinalPath     (const std::wstring & path,
                                   std::wstring       & outPath) override;
 
+    //  Another Casso replacing a shared file blocks a read or a replace for
+    //  a moment. Either is repeated until kBusyRetryMs has passed.
+    static constexpr DWORD  kBusyRetryMs    = 1000;
+    static constexpr DWORD  kBusyRetryStep  = 5;
+
+    static bool  IsBusyError (DWORD error);
+
 private:
     static HRESULT  ListEntries (const std::wstring           & directory,
                                  bool                           includeHidden,
