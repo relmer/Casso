@@ -29,12 +29,6 @@ public:
     bool  OnKey       (const DxuiKeyEvent & ev);
     bool  IsActive    () const;
 
-    //  A press while a menu is open, sent to the bar ahead of the window's
-    //  other controls, so a press outside the menu closes it. True when the
-    //  press was on a title; a press elsewhere goes on to the control under
-    //  it.
-    bool  OnPress     (const DxuiMouseEvent & ev);
-
     const DxuiMenuBar &  GetMenuBar () const { return *m_menuBar; }
 
     //  The menus from the commands. A command left empty, as Casso's head

@@ -271,26 +271,6 @@ bool InspectorMenuBar::IsActive() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  InspectorMenuBar::OnPress
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool InspectorMenuBar::OnPress (const DxuiMouseEvent & ev)
-{
-    if (ev.kind != DxuiMouseEventKind::Down || !m_menuBar->IsOpen())
-    {
-        return false;
-    }
-
-    return static_cast<IDxuiControl *> (m_menuBar)->OnMouse (ev);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  InspectorMenuBar::OnKey
 //
 //  Alt and a menu's underlined letter open that menu. F10, or Alt pressed
