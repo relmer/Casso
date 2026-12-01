@@ -522,6 +522,7 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
     m_chrome->m_toolbarTooltip.SetTheme      (m_chrome->m_chromeTheme);
     m_chrome->m_statusTooltip.SetPopupHost   (m_host.get());
     m_chrome->m_statusTooltip.SetTheme       (m_chrome->m_chromeTheme);
+    m_chrome->m_statusTooltip.SetStaysBelow  (true);
 
     // The //c switch strip shares the same deferred-tooltip pattern.
     m_chrome->m_switchBarTooltip.SetPopupHost (m_host.get());
@@ -598,6 +599,9 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
     // the volume group drives the master output gain and persists in
     // GlobalUserPrefs through the coalescing save below.
     m_chrome->m_mainMenu.GetCommands().BuildToolbar (m_chrome->m_toolbar, m_printer->GetLed());
+
+    // Casso Explorer's button sparkles until Casso Explorer is first opened.
+    m_chrome->m_toolbar.SetSparkles (IDM_DISK_OPEN_CASSO_EXPLORER, !m_settings->GetPrefs().explorerButtonTried);
     m_chrome->m_status.Initialize (m_chrome->m_mainMenu.GetCommands(), m_chrome->m_volumeFlyout);
 
     // Mouse mode routes through the same toggle the band selector used, so
@@ -1284,6 +1288,7 @@ void EmulatorShell::WaitForFrameOrMessage()
     DWORD                   waited       = 0;
     std::optional<int64_t>  nextChangeMs = m_chrome->m_notices.GetNextChangeMs();
     std::optional<int64_t>  shimmerMs    = m_updater->GetMsUntilShimmer ((int64_t) GetTickCount64());
+    std::optional<int64_t>  sparkleMs    = m_chrome->m_toolbar.GetMsUntilSparkle ((int64_t) GetTickCount64());
     int64_t                 untilMs      = 0;
     int64_t                 nowMs        = (int64_t) std::chrono::duration_cast<std::chrono::milliseconds> (
                                                std::chrono::steady_clock::now().time_since_epoch()).count();
@@ -1315,6 +1320,12 @@ void EmulatorShell::WaitForFrameOrMessage()
     if (shimmerMs.has_value())
     {
         timeout = (DWORD) std::clamp (*shimmerMs, (int64_t) 0, (int64_t) timeout);
+    }
+
+    // And for a new toolbar button's next sparkle.
+    if (sparkleMs.has_value())
+    {
+        timeout = (DWORD) std::clamp (*sparkleMs, (int64_t) 0, (int64_t) timeout);
     }
 
     waited = MsgWaitForMultipleObjectsEx (1, &m_renderer->m_frameReadyEvent, timeout,

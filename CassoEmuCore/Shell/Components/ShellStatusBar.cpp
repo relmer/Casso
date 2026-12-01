@@ -161,7 +161,10 @@ void ShellStatusBar::Sync (const RECT & client)
         return;
     }
 
-    if (m_bar.SetLabelPriority (EmulatorCommands::kIdPaddle, m_commands->GetPickerLabelPriority()) || faceKey != m_faceKey)
+    bool  isLabelChanged    = m_bar.SetLabelPriority    (EmulatorCommands::kIdPaddle, m_commands->GetPickerLabelPriority());
+    bool  isOverflowChanged = m_bar.SetOverflowPriority (EmulatorCommands::kIdPaddle, m_commands->GetPickerOverflowPriority());
+
+    if (isLabelChanged || isOverflowChanged || faceKey != m_faceKey)
     {
         m_faceKey = std::move (faceKey);
         Relayout();

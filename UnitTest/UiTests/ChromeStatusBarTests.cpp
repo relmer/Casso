@@ -40,7 +40,7 @@ public:
     }
 
 
-    TEST_METHOD (Toolbar_OnePixelShort_PrinterLabelDroppedFirst)
+    TEST_METHOD (Toolbar_OnePixelShort_PauseLabelDroppedFirst)
     {
         EmulatorCommands  commands;
         PrinterStatusLed  led;
@@ -53,7 +53,7 @@ public:
         widthPx = PlanAt (toolbar, fullPx - 1);
 
         Assert::IsTrue  (widthPx < fullPx,                            L"a label was dropped");
-        Assert::IsFalse (toolbar.IsLabeled (IDM_PRINTER_PREVIEW),     L"the printer has the lowest priority");
+        Assert::IsFalse (toolbar.IsLabeled (IDM_MACHINE_PAUSE),       L"pause has the lowest priority");
         Assert::IsTrue  (toolbar.IsLabeled (IDM_MACHINE_POWERCYCLE),  L"power has the highest");
     }
 
@@ -67,7 +67,7 @@ public:
         commands.BuildToolbar (toolbar, led);
         PlanAt (toolbar, kWideWindowPx);
 
-        for (int id : { IDM_MACHINE_POWERCYCLE, IDM_MACHINE_RESET, IDM_MACHINE_PAUSE, IDM_EDIT_PASTE,
+        for (int id : { IDM_MACHINE_POWERCYCLE, IDM_MACHINE_RESET, IDM_MACHINE_PAUSE, IDM_DISK_OPEN_CASSO_EXPLORER, IDM_EDIT_PASTE,
                         IDM_EDIT_COPY_SCREENSHOT, IDM_VIEW_FULLSCREEN, IDM_PRINTER_PREVIEW })
         {
             Assert::IsTrue (toolbar.IsLabeled (id));

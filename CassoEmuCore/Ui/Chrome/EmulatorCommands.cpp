@@ -99,8 +99,8 @@ static constexpr EmulatorMenuEntry  s_kMenuEntries[] =
 // As a bar narrows, labels are dropped lowest priority first, and a row with
 // a negative priority is labeled at every width. The controller cell is one:
 // a controller's description cut short no longer identifies the controller.
-// While nothing drives the game port, its label is the first to go instead
-// (GetPickerLabelPriority).
+// While nothing drives the game port, its label goes after the theme's
+// instead (GetPickerLabelPriority).
 // A status cell's label is its value, so its width changes with the value,
 // and the bar is laid out again whenever one does.
 struct ToolbarRow
@@ -112,6 +112,7 @@ struct ToolbarRow
     const wchar_t *    shortLabel;
     const wchar_t *    label;        // the bar-only entries' full label
     int                priority;
+    int                rank;         // the order entries move into See more, lowest first
     bool               trailing;
 };
 
@@ -130,47 +131,79 @@ static constexpr const wchar_t * s_kGlyphMouse      = L"\uE962";   // mouse: the
 static constexpr const wchar_t * s_kGlyphPause      = L"\uE769";   // two bars
 static constexpr const wchar_t * s_kGlyphResume     = L"\uE768";   // play triangle
 static constexpr const wchar_t * s_kGlyphPaste      = L"\uE77F";   // clipboard
+static constexpr const wchar_t * s_kGlyphExplorer   = L"\uE8B7";   // folder
+
+// Casso Explorer's button: its app icon in outline, a folder with the tab at
+// its top left and the spine down its left side in the accent.
+static constexpr DxuiVectorIconLayer  s_kExplorerIconLayers[] =
+{
+    { 0x3u, false, 0.0f, 0.0f },
+    { 0x4u, true,  0.0f, 0.0f },
+};
+
+static constexpr DxuiVectorIcon  s_kExplorerIcon =
+{
+    L"M2 1.5H7L8.5 3.5H16A2 2 0 0 1 18 5.5V14.5A2 2 0 0 1 16 16.5H2A2 2 0 0 1 0 14.5V3.5A2 2 0 0 1 2 1.5Z"
+    L"M2 3A0.5 0.5 0 0 0 1.5 3.5V14.5A0.5 0.5 0 0 0 2 15H16A0.5 0.5 0 0 0 16.5 14.5V5.5A0.5 0.5 0 0 0 16 5H7.75L6.25 3Z"
+    L"M3 5H4.5V15H3Z",
+    18.0f, s_kExplorerIconLayers, std::size (s_kExplorerIconLayers)
+};
 
 static constexpr ToolbarRow  s_kToolbarRows[] =
 {
-    { IDM_MACHINE_POWERCYCLE,      DxuiToolbar::Kind::Command,  0, s_kGlyphPower,      L"Power",       nullptr, 9, false },
-    { IDM_MACHINE_RESET,           DxuiToolbar::Kind::Command,  0, s_kGlyphReset,      L"Reset",       nullptr, 8, false },
-    { IDM_MACHINE_PAUSE,           DxuiToolbar::Kind::Command,  0, s_kGlyphPause,      L"Pause",       nullptr, 6, false },
-    { IDM_EDIT_PASTE,              DxuiToolbar::Kind::Command,  1, s_kGlyphPaste,      L"Paste",       nullptr, 5, false },
-    { IDM_EDIT_COPY_SCREENSHOT,    DxuiToolbar::Kind::Command,  1, s_kGlyphScreenshot, L"Screenshot",  nullptr, 4, false },
-    { IDM_VIEW_FULLSCREEN,         DxuiToolbar::Kind::Command,  2, s_kGlyphFullscreen, L"Full screen", nullptr, 7, false },
-    { IDM_PRINTER_PREVIEW,         DxuiToolbar::Kind::Command,  2, s_kGlyphPrint,      L"Printer",     nullptr, 2, false },
-    { IDM_VIEW_SETTINGS,           DxuiToolbar::Kind::Command,  3, s_kGlyphSettings,   L"Settings",    nullptr, 0, true  },
+    { IDM_MACHINE_POWERCYCLE,       DxuiToolbar::Kind::Command,  0, s_kGlyphPower,      L"Power",          nullptr, 9, 9, false },
+    { IDM_MACHINE_RESET,            DxuiToolbar::Kind::Command,  0, s_kGlyphReset,      L"Reset",          nullptr, 8, 8, false },
+    { IDM_MACHINE_PAUSE,            DxuiToolbar::Kind::Command,  0, s_kGlyphPause,      L"Pause",          nullptr, 2, 2, false },
+    { IDM_DISK_OPEN_CASSO_EXPLORER, DxuiToolbar::Kind::Command,  1, s_kGlyphExplorer,   L"Casso Explorer", nullptr, 7, 7, false },
+    { IDM_EDIT_PASTE,               DxuiToolbar::Kind::Command,  1, s_kGlyphPaste,      L"Paste",          nullptr, 3, 3, false },
+    { IDM_EDIT_COPY_SCREENSHOT,     DxuiToolbar::Kind::Command,  1, s_kGlyphScreenshot, L"Screenshot",     nullptr, 4, 4, false },
+    { IDM_VIEW_FULLSCREEN,          DxuiToolbar::Kind::Command,  2, s_kGlyphFullscreen, L"Full screen",    nullptr, 6, 6, false },
+    { IDM_PRINTER_PREVIEW,          DxuiToolbar::Kind::Command,  2, s_kGlyphPrint,      L"Printer",        nullptr, 5, 5, false },
+    { IDM_VIEW_SETTINGS,            DxuiToolbar::Kind::Command,  3, s_kGlyphSettings,   L"Settings",       nullptr, 0, 0, true  },
 };
 
 // The machine, speed and zoom cells have no glyph, so they are labeled at
 // every width; the toolbar never drops the label of an entry without one.
 static constexpr ToolbarRow  s_kStatusRows[] =
 {
-    { EmulatorCommands::kIdMachine, DxuiToolbar::Kind::DropDown, 0, nullptr,        nullptr,      L"Machine",                    -1, false },
-    { EmulatorCommands::kIdSpeed,   DxuiToolbar::Kind::DropDown, 1, nullptr,        nullptr,      L"Speed",                      -1, false },
-    { EmulatorCommands::kIdPaddle,  DxuiToolbar::Kind::DropDown, 2, nullptr,        L"Controller", L"Joystick and paddle source", -1, false },
-    { EmulatorCommands::kIdMouse,   DxuiToolbar::Kind::Toggle,   3, s_kGlyphMouse,  L"Mouse",     L"Mouse",                       3, false },
-    { EmulatorCommands::kIdColor,   DxuiToolbar::Kind::DropDown, 4, nullptr,        nullptr,      L"Monitor color",               2, false },
-    { EmulatorCommands::kIdTheme,   DxuiToolbar::Kind::DropDown, 5, s_kGlyphColor,  nullptr,      L"Theme",                       1, false },
-    { EmulatorCommands::kIdVolume,  DxuiToolbar::Kind::Flyout,   6, s_kGlyphVolume, L"Volume",    L"Mute",                        0, true  },
-    { EmulatorCommands::kIdZoom,    DxuiToolbar::Kind::DropDown, 7, nullptr,        nullptr,      L"Zoom",                       -1, true  },
+    { EmulatorCommands::kIdMachine, DxuiToolbar::Kind::DropDown, 0, nullptr,        nullptr,      L"Machine",                    -1, 5, false },
+    { EmulatorCommands::kIdSpeed,   DxuiToolbar::Kind::DropDown, 1, nullptr,        nullptr,      L"Speed",                      -1, 6, false },
+    { EmulatorCommands::kIdPaddle,  DxuiToolbar::Kind::DropDown, 2, nullptr,        L"Controller", L"Joystick and paddle source", -1, 7, false },
+    { EmulatorCommands::kIdMouse,   DxuiToolbar::Kind::Toggle,   3, s_kGlyphMouse,  L"Mouse",     L"Mouse",                       1, 1, false },
+    { EmulatorCommands::kIdColor,   DxuiToolbar::Kind::DropDown, 4, nullptr,        nullptr,      L"Monitor color",              -1, 4, false },
+    { EmulatorCommands::kIdTheme,   DxuiToolbar::Kind::DropDown, 5, s_kGlyphColor,  nullptr,      L"Theme",                       3, 3, false },
+    { EmulatorCommands::kIdVolume,  DxuiToolbar::Kind::Flyout,   6, s_kGlyphVolume, L"Volume",    L"Mute",                        0, 9, true  },
+    { EmulatorCommands::kIdZoom,    DxuiToolbar::Kind::DropDown, 7, nullptr,        nullptr,      L"Zoom",                       -1, 8, true  },
 };
 
-// The speed picker's rows: the command each dispatches and its label, which
-// is also the speed cell's face while it is the checked row.
+// The speed picker's rows: the command each dispatches and its clock in MHz,
+// or 0 for the maximum. The label is also the speed cell's face while it is
+// the checked row.
 struct SpeedRow
 {
-    WORD             commandId;
-    const wchar_t *  label;
+    WORD  commandId;
+    int   mhz;
 };
 
 static constexpr SpeedRow  s_kSpeedRows[] =
 {
-    { IDM_MACHINE_SPEED_1X,  L"1 MHz" },
-    { IDM_MACHINE_SPEED_2X,  L"2 MHz" },
-    { IDM_MACHINE_SPEED_MAX, L"Max" },
+    { IDM_MACHINE_SPEED_1X,  1 },
+    { IDM_MACHINE_SPEED_2X,  2 },
+    { IDM_MACHINE_SPEED_MAX, 0 },
 };
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetSpeedRowLabel
+//
+////////////////////////////////////////////////////////////////////////////////
+
+static std::wstring GetSpeedRowLabel (const SpeedRow & speed)
+{
+    return (speed.mhz > 0) ? EmulatorCommands::FormatMhz (speed.mhz) : std::wstring (L"Max");
+}
 
 // The zoom picker's preset sizes, in percent of the default window.
 static constexpr int  s_kZoomPresets[] = { 50, 100, 150, 200 };
@@ -330,7 +363,7 @@ EmulatorCommands::EmulatorCommands()
         WORD                          commandId = speed.commandId;
 
         cmd->id        = commandId;
-        cmd->label     = speed.label;
+        cmd->label     = GetSpeedRowLabel (speed);
         cmd->isChecked = [this, commandId] () { return m_isChecked ? m_isChecked (commandId) : false; };
         cmd->dispatch  = [this, commandId] () { Dispatch (commandId); };
 
@@ -413,11 +446,29 @@ std::wstring EmulatorCommands::GetSpeedLabel() const
     {
         if (m_isChecked && m_isChecked (speed.commandId))
         {
-            return speed.label;
+            return GetSpeedRowLabel (speed);
         }
     }
 
-    return s_kSpeedRows[0].label;
+    return GetSpeedRowLabel (s_kSpeedRows[0]);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorCommands::FormatMhz
+//
+//  A clock speed in whole MHz, as the speed picker and the Machine page show
+//  it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring EmulatorCommands::FormatMhz (int mhz)
+{
+    return std::format (L"{} MHz", mhz);
 }
 
 
@@ -1447,13 +1498,32 @@ std::wstring EmulatorCommands::GetPickerLabel() const
 //
 //  The controller cell's label priority: labeled at every width while a
 //  controller, the arrow keys or the mouse paddle drives the game port, and
-//  the first status label dropped while nothing does.
+//  dropped after the theme's while nothing does.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 int EmulatorCommands::GetPickerLabelPriority() const
 {
-    return (m_picker.driver == InputModeRules::PickerDriver::None) ? 0 : -1;
+    return (m_picker.driver == InputModeRules::PickerDriver::None) ? 2 : -1;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorCommands::GetPickerOverflowPriority
+//
+//  The controller cell's See more priority: after only the volume while a
+//  controller, the arrow keys or the mouse paddle drives the game port, and
+//  after the theme while nothing does.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int EmulatorCommands::GetPickerOverflowPriority() const
+{
+    return (m_picker.driver == InputModeRules::PickerDriver::None) ? 2 : 10;
 }
 
 
@@ -1565,7 +1635,9 @@ std::vector<DxuiToolbar::Entry> EmulatorCommands::MakeEntries (std::span<const T
         e.command       = Find (row.id);
         e.kind          = row.kind;
         e.group         = row.group;
-        e.labelPriority = row.priority;
+        e.labelPriority    = row.priority;
+        e.overflowPriority = row.rank;
+        e.vectorIcon       = (row.id == IDM_DISK_OPEN_CASSO_EXPLORER) ? &s_kExplorerIcon : nullptr;
         e.trailing      = row.trailing;
         e.iconOnly      = row.id == IDM_VIEW_SETTINGS;
         e.pinned        = row.trailing;

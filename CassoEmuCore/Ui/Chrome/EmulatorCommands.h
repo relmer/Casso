@@ -108,6 +108,10 @@ public:
 
     EmulatorCommands ();
 
+    // A clock speed in whole MHz, as the speed picker and the Machine page
+    // show it.
+    static std::wstring  FormatMhz (int mhz);
+
     // The menu placement table and its helpers, for the parity test and the
     // generated parity document.
     static std::span<const EmulatorMenuEntry>  GetMenuEntries     ();
@@ -204,6 +208,7 @@ public:
     std::vector<DxuiPopupMenuItem>  GetPaddlePickerItems   () const;
     std::wstring                    GetPickerLabel         () const;
     int                             GetPickerLabelPriority () const;
+    int                             GetPickerOverflowPriority () const;
 
     // Which drawing the picker wears: the driving source's own, and a gamepad
     // while nothing is driving -- what COULD go there is the useful answer,

@@ -780,7 +780,7 @@ void DxuiTooltip::ShowPopup()
             showParams.placement        = DxuiPopupPlacement::Above;
         }
 
-        showParams.flipIfOffscreen  = true;
+        showParams.flipIfOffscreen  = !m_staysBelow;
         showParams.dismiss          = DxuiPopupDismiss::Manual;
         showParams.input            = DxuiPopupInput::PassThrough;
         showParams.shadow           = true;

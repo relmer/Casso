@@ -1106,6 +1106,12 @@ bool ShellRenderer::TryPresentUiFrame()
             m_d3dRenderer.MarkRedrawNeeded();
         }
 
+        // A new toolbar button's sparkle, the same way.
+        if (m_shell.m_chrome->m_toolbar.TickSparkle ((int64_t) GetTickCount64(), DxuiSystemSettings::Instance().AreAnimationsEnabled()))
+        {
+            m_d3dRenderer.MarkRedrawNeeded();
+        }
+
         // An open menu's submenu waits out the system's show delay before it
         // opens, and the pointer resting on the row produces no messages, so
         // a present is requested every frame one is armed, as for the compass.

@@ -1494,6 +1494,15 @@ void WindowCommandManager::OnDiskCommand (int id)
 
         case IDM_DISK_OPEN_CASSO_EXPLORER:
         {
+            // The first time stops the toolbar button's sparkle for good.
+            if (!m_shell.m_settings->GetPrefs().explorerButtonTried)
+            {
+                m_shell.m_settings->GetPrefs().explorerButtonTried = true;
+                m_shell.m_settings->SaveGlobalPrefs();
+                m_shell.m_chrome->GetToolbar().SetSparkles (IDM_DISK_OPEN_CASSO_EXPLORER, false);
+                m_shell.m_renderer->GetD3D().MarkRedrawNeeded();
+            }
+
             OpenCassoExplorer();
             break;
         }

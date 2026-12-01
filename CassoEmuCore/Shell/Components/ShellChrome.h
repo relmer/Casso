@@ -54,6 +54,9 @@ public:
     // The caption buttons' tooltip, which the update indicator in the caption
     // shares.
     DxuiTooltip &  GetCaptionTooltip () { return m_captionTooltip; }
+
+    // The command toolbar along the top.
+    DxuiToolbar &  GetToolbar () { return m_toolbar; }
     //  How many bands peel an edge off the client area before the emulator
     //  viewport gets the rest. Named so the two directions that walk them
     //  cannot size their arrays differently.

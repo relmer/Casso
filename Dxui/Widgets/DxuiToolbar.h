@@ -4,6 +4,7 @@
 #include "Core/DxuiCommand.h"
 #include "Core/IDxuiControl.h"
 #include "Widgets/DxuiPopupMenu.h"
+#include "Widgets/DxuiShimmer.h"
 
 
 
@@ -174,10 +175,19 @@ public:
         //  minimum widths to make room for it instead.
         bool  pinned = false;
 
+        //  A new entry: a shimmer sweeps across it now and then until the
+        //  host clears it with SetSparkles, and across See more while the
+        //  entry is in there.
+        bool  sparkles = false;
+
         //  With label collapse on, the order labels are dropped in as the
         //  strip narrows: lowest first. With a negative priority the label is drawn
         //  at every width.
         int   labelPriority = 0;
+
+        //  The order entries move into See more as the strip narrows: lowest
+        //  first, the rightmost first among equals.
+        int   overflowPriority = 0;
     };
 
     DxuiToolbar  ();
@@ -289,6 +299,18 @@ public:
     //  As the menu bar's: the open picker's submenu delay needs a heartbeat.
     bool  WantsTick () const { return m_dropdown.WantsTick(); }
 
+    //  Marks an entry new, or clears it. Returns whether it changed.
+    bool  SetSparkles (int commandId, bool sparkles);
+
+    //  Advances the sparkle to `nowMs`. True while a sweep runs and on the
+    //  frame after it ends, when the strip needs painting again. Off when
+    //  `animate` is false.
+    bool  TickSparkle (int64_t nowMs, bool animate);
+
+    //  How long the idle loop may sleep before the next sweep; nothing when
+    //  no entry sparkles.
+    std::optional<int64_t>  GetMsUntilSparkle (int64_t nowMs) const;
+
     //  Explorer's command bar look: a button shows only a faint fill on hover
     //  and press, with no border, and its text dims while pressed. Its menus
     //  leave the mouse with the window, so the bar keeps its hover and tips
@@ -341,6 +363,9 @@ public:
     //  Changes an entry's label priority; returns whether it changed, in
     //  which case the caller lays the strip out again.
     bool  SetLabelPriority (int commandId, int priority);
+
+    //  Changes an entry's See more priority; returns whether it changed.
+    bool  SetOverflowPriority (int commandId, int priority);
 
     // Where a click that dismissed a drop-down landed, in screen pixels, so
     // the owner can act on it. See DxuiPopupHost::Params::onClickOutside.
@@ -465,6 +490,8 @@ private:
 
     void  PaintSlot      (Slot & slot, IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme);
     void  PaintEntryIcon (const Slot & slot, IDxuiTextRenderer & text, const DxuiToolbarIconBox & icon, uint32_t ink, uint32_t accent);
+    bool  IsSparkling    (const Slot & slot) const;
+    bool  HasSparkle     () const;
     void  PaintFaceText  (const Slot & slot, IDxuiTextRenderer & text, float left, float top, float width, float height, uint32_t ink);
     void  PaintFlyout    (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme);
 
@@ -509,6 +536,16 @@ private:
     DxuiMenuMetrics                 m_metrics;
     std::shared_ptr<DxuiCommand>    m_seeMore;
     const DxuiVectorIcon          * m_seeMoreIcon     = nullptr;
+
+    //  The sparkle: when it started, the running sweep's progress, and where
+    //  that sweep's glints sit.
+    static constexpr int64_t  kSparkleFirstMs  = 2000;   // the update indicator's schedule
+    static constexpr int64_t  kSparklePeriodMs = 8000;
+
+    int64_t                         m_sparkleStartMs  = -1;
+    std::optional<float>            m_sparkleSweep;
+    DxuiSweepGlints                 m_sparkleGlints   = DxuiShimmer::MakeEvenSweepGlints();
+    uint32_t                        m_sparkleSeed     = 0x2545F491u;   // a linear congruential sequence for the glints
 
     bool      m_stripColorsSet      = false;
     uint32_t  m_stripOverride       = 0;

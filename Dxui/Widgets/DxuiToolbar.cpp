@@ -8,6 +8,7 @@
 #include "DxuiMenuBar.h"
 #include "Window/DxuiHwndSource.h"
 #include "Render/DxuiShadow.h"
+#include "Widgets/DxuiShimmer.h"
 
 
 
@@ -209,7 +210,9 @@ void DxuiToolbar::PlanSeeMore (int clientWidthPx)
 
         for (Slot & slot : m_slots)
         {
-            if (!slot.hidden && !slot.entry.trailing && !slot.entry.pinned && &slot != moreSlot && slot.entry.custom == nullptr)
+            bool  isCandidate = !slot.hidden && !slot.entry.trailing && !slot.entry.pinned && &slot != moreSlot && slot.entry.custom == nullptr;
+
+            if (isCandidate && (victim == nullptr || slot.entry.overflowPriority <= victim->entry.overflowPriority))
             {
                 victim = &slot;
             }
@@ -437,6 +440,36 @@ void DxuiToolbar::SetDropDownSinks (int commandId, ChoiceFn preview, ChoiceFn co
 {
     m_pickers[commandId].preview = std::move (preview);
     m_pickers[commandId].commit  = std::move (commit);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiToolbar::SetOverflowPriority
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiToolbar::SetOverflowPriority (int commandId, int priority)
+{
+    bool  isChanged = false;
+
+
+
+    for (Slot & slot : m_slots)
+    {
+        bool  isMatch = slot.entry.command != nullptr && slot.entry.command->id == commandId;
+
+        if (isMatch && slot.entry.overflowPriority != priority)
+        {
+            slot.entry.overflowPriority = priority;
+            isChanged                   = true;
+        }
+    }
+
+    return isChanged;
 }
 
 
@@ -2211,6 +2244,30 @@ void DxuiToolbar::PaintSlot (Slot & slot, IDxuiPainter & painter, IDxuiTextRende
         }
     }
 
+    //  The sparkle lights the icon and label, drawn again in its color, and
+    //  its glints span the button less its padding.
+    if (m_sparkleSweep.has_value() && IsSparkling (slot))
+    {
+        constexpr float  kGlintDip = 2.5f;
+
+        DxuiShimmer::Paint (text, bl, bt, bw, bh, bl + (float) padX, bw - 2.0f * (float) padX, fontDip,
+                            m_scaler.ToPxf (kGlintDip), *m_sparkleSweep, m_sparkleGlints,
+                            [&] (uint32_t argb)
+                            {
+                                HRESULT  hrDraw = S_OK;
+
+                                PaintEntryIcon (slot, text, icon, argb, argb);
+
+                                if (!label.empty())
+                                {
+                                    hrDraw = text.DrawString (label.c_str(), textX, bt, (float) slot.rc.right - textX, bh,
+                                                              argb, fontDip, DxuiTheme::GetUiFace(),
+                                                              DxuiTextHAlign::Left, DxuiTextVAlign::CenterOnCapHeight);
+                                    IGNORE_RETURN_VALUE (hrDraw, S_OK);
+                                }
+                            });
+    }
+
     //  The font's ChevronDown rather than two drawn lines, which stair-step:
     //  the glyph is smoothed the way the icon beside it is. It is drawn in
     //  the secondary ink File Explorer uses, a step dimmer than the label.
@@ -2226,6 +2283,171 @@ void DxuiToolbar::PaintSlot (Slot & slot, IDxuiPainter & painter, IDxuiTextRende
                               DxuiTextVAlign::Center);
         IGNORE_RETURN_VALUE (hr, S_OK);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiToolbar::SetSparkles
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiToolbar::SetSparkles (int commandId, bool sparkles)
+{
+    bool  isChanged = false;
+
+
+
+    for (Slot & slot : m_slots)
+    {
+        bool  isMatch = slot.entry.command != nullptr && slot.entry.command->id == commandId;
+
+        if (isMatch && slot.entry.sparkles != sparkles)
+        {
+            slot.entry.sparkles = sparkles;
+            isChanged           = true;
+        }
+    }
+
+    return isChanged;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiToolbar::HasSparkle
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiToolbar::HasSparkle() const
+{
+    return std::any_of (m_slots.begin(), m_slots.end(), [] (const Slot & slot) { return slot.entry.sparkles; });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiToolbar::IsSparkling
+//
+//  A new entry on the strip, or See more while a new entry is in it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiToolbar::IsSparkling (const Slot & slot) const
+{
+    bool  isMore = slot.entry.command != nullptr && slot.entry.command->id == kSeeMoreId;
+
+
+
+    if (isMore)
+    {
+        return std::any_of (m_slots.begin(), m_slots.end(), [] (const Slot & other) { return other.entry.sparkles && other.hidden; });
+    }
+
+    return slot.entry.sparkles;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiToolbar::TickSparkle
+//
+//  The first sweep runs kSparkleFirstMs after the first tick with a new
+//  entry, and then one every kSparklePeriodMs, as the update indicator's do.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiToolbar::TickSparkle (int64_t nowMs, bool animate)
+{
+    std::optional<float>  sweep;
+    int64_t               elapsed    = 0;
+    int64_t               intoPeriod = 0;
+    bool                  isChanged  = false;
+
+
+
+    if (!HasSparkle() || !animate)
+    {
+        m_sparkleStartMs = -1;
+    }
+    else
+    {
+        if (m_sparkleStartMs < 0)
+        {
+            m_sparkleStartMs = nowMs;
+        }
+
+        elapsed = nowMs - m_sparkleStartMs;
+
+        if (elapsed >= kSparkleFirstMs)
+        {
+            intoPeriod = (elapsed - kSparkleFirstMs) % kSparklePeriodMs;
+
+            if (intoPeriod < DxuiShimmer::kSweepMs)
+            {
+                sweep = (float) intoPeriod / (float) DxuiShimmer::kSweepMs;
+            }
+        }
+    }
+
+    // A new sweep scatters its glints afresh.
+    if (sweep.has_value() && !m_sparkleSweep.has_value())
+    {
+        m_sparkleGlints = DxuiShimmer::MakeSweepGlints ([this] (size_t count) { m_sparkleSeed = m_sparkleSeed * 1664525u + 1013904223u; return (size_t) (m_sparkleSeed >> 8) % count; });
+    }
+
+    isChanged      = sweep.has_value() || m_sparkleSweep.has_value();
+    m_sparkleSweep = sweep;
+
+    return isChanged;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiToolbar::GetMsUntilSparkle
+//
+//  0 during a sweep, so a frame is due now.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<int64_t> DxuiToolbar::GetMsUntilSparkle (int64_t nowMs) const
+{
+    int64_t  elapsed    = 0;
+    int64_t  intoPeriod = 0;
+
+
+
+    if (!HasSparkle() || m_sparkleStartMs < 0)
+    {
+        return std::nullopt;
+    }
+
+    elapsed = nowMs - m_sparkleStartMs;
+
+    if (elapsed < kSparkleFirstMs)
+    {
+        return kSparkleFirstMs - elapsed;
+    }
+
+    intoPeriod = (elapsed - kSparkleFirstMs) % kSparklePeriodMs;
+
+    return (intoPeriod < DxuiShimmer::kSweepMs) ? 0 : kSparklePeriodMs - intoPeriod;
 }
 
 
