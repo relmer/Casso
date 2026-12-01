@@ -100,6 +100,10 @@ struct SettingsUiPrefs
     // but-unused mouse has no UI footprint (firmware-live gate), so
     // MousePaint works zero-config.
     bool               mouseConnected         = true;
+    // ][ and ][+ only: whether slot 0 has a Language Card, which takes the
+    // machine from 48K to 64K. Saved as the machine document's top-level
+    // "languageCard", which the machine config reads.
+    bool               languageCard           = false;
     // Drive-audio component gains (0..1). Defaults mirror the
     // DriveAudioMixer / Disk2AudioSource sound-mix defaults.
     static constexpr float kDefaultDriveMotorVolume = 0.90f;
@@ -337,6 +341,10 @@ public:
     // The machine document as it would be saved now, for a caller that
     // changes a setting without a sheet -- the Storage menu's second drive.
     void       SetTapeRecorderConnected (bool connected) { m_current.prefs.tapeRecorderConnected = connected; }
+
+    // Slot 0's Language Card, on a machine that can be without one.
+    void       SetLanguageCard          (bool present) { m_current.prefs.languageCard = present; }
+    bool       IsLanguageCardRemovable  () const;
     JsonValue  BuildCurrentJson         () const;
 
     bool IsDirty       () const;
@@ -449,7 +457,7 @@ public:
     std::vector<SlotCardChoice>  GetCardChoices   () const { return SlotCards::GetChoices (m_machineName, GetStockCards()); }
     SlotAdvice                   GetSlotAdvice    (int slot) const;
     bool                         IsSlotFilled     (int slot) const { return SlotCards::FindSlot (m_current.hardware, slot) >= 0; }
-    HRESULT                      SetSlotCard      (int slot, const std::string & device, std::wstring & outError) { return SlotCards::SetCard (m_current.hardware, m_machineName, slot, device, GetStockCards(), outError); }
+    HRESULT                      SetSlotCard      (int slot, const std::string & device, std::wstring & outError);
     std::vector<HardwareEntry>   GetStockCards    () const;
     HRESULT                      SetPortImage     (size_t index, size_t port, const std::string & path) { return SlotCards::SetPortImage (m_current.hardware, index, port, path); }
     HRESULT                      SetSlotPortImage (int slot, size_t port, const std::string & path);
@@ -476,6 +484,8 @@ public:
 
 
 private:
+
+    void  AssignMissingMacs (std::vector<HardwareEntry> & hardware);
 
     struct Snapshot
     {

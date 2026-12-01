@@ -38,7 +38,10 @@
 // its folder row carries a path beside a Browse button -- both want room the
 // old width did not have. Every page is left-aligned, so the extra width falls
 // on the right margin and no existing page moves.
-static constexpr int    s_kSheetWidthDip     = 720;
+//
+// WIDENED FOR THE SUPER SERIAL CARD ON THE SLOTS PAGE, whose options sit to
+// the right of the slot list and show each choice in full.
+static constexpr int    s_kSheetWidthDip     = 780;
 // RAISED FOR THE MULTIPLAYER SECTION. The Controllers page grows by a heading
 // and the two player rows while the machine is in that mode, and the sheet is
 // one size for every page and every mode, so it is sized to the taller case.
@@ -107,7 +110,7 @@ void SettingsSheet::OnBuildPages()
     m_displayPage  = CreatePage<DisplayPage>  (L"Display");
     m_printingPage = CreatePage<PrintingPage> (L"Printing");
     m_serialPage   = &m_slotsPage->GetSerialPage();
-    m_networkPage  = CreatePage<NetworkPage>  (L"Network");
+    m_networkPage  = &m_slotsPage->GetNetworkPage();
     m_shotsPage    = CreatePage<ScreenshotsPage> (L"Screenshots");
     m_controllersPage = CreatePage<ControllersPage> (L"Controllers");
 
@@ -285,7 +288,6 @@ HRESULT SettingsSheet::OpenModeless (
 
     // The Network tab likewise exists only while the staged config has the
     // Uthernet II turned on.
-    m_networkPageIndex = IndexOfPage (m_networkPage);
 
     // Wire the pages against a fresh SettingsPanelState + machine/theme
     // catalog (the same objects the legacy SettingsPanel owns).
@@ -306,9 +308,10 @@ HRESULT SettingsSheet::OpenModeless (
     m_hardwarePage->SetState (&m_state);
     m_diskPage->SetState     (&m_state);
     m_displayPage->SetState  (&m_state);
-    m_networkPage->SetState  (&m_state);
     m_networkPage->SetFirewall (&emuShell.GetFirewall(), [&emuShell] () { return emuShell.GetGuestInboundPorts(); });
     m_networkPage->SetListenProblem ([&emuShell] () { return emuShell.GetNetworkCard().GetListenProblem(); });
+    m_networkPage->SetOnFocusRequest ([this] (IDxuiControl * control) { FocusControl (control); });
+    m_networkPage->SetOnLayoutChanged ([this] () { RefreshFocusOrder (m_networkPage); });
 
     // Disk page play (>) buttons audition the drive sounds live.
     m_diskPage->SetOnTestSound ([this] (int drive, int kind, bool centered)
@@ -522,7 +525,6 @@ HRESULT SettingsSheet::OpenModeless (
     m_themePage->SetPopupHost    (GetPopupHost());
     m_displayPage->SetPopupHost  (GetPopupHost());
     m_printingPage->SetPopupHost (GetPopupHost());
-    m_networkPage->SetPopupHost  (GetPopupHost());
     m_shotsPage->SetPopupHost    (GetPopupHost());
     m_controllersPage->SetPopupHost (GetPopupHost());
 
@@ -726,7 +728,6 @@ HRESULT SettingsSheet::OpenModeless (
     UpdateDiskTabVisibility();
     UpdateSlotsTabVisibility();
     UpdateSerialTabVisibility();
-    UpdateNetworkTabVisibility();
 
     // Show the window BEFORE the final Rebuild: the first valid layout only
     // happens once the window is shown (WM_SIZE against the real client size),
@@ -1057,7 +1058,6 @@ void SettingsSheet::OnDialogTick()
     UpdateDiskTabVisibility();
     UpdateSlotsTabVisibility();
     UpdateSerialTabVisibility();
-    UpdateNetworkTabVisibility();
     UpdateTabSparkles();
     UpdateTickInterval();
     ShowPendingNotice();
@@ -1504,6 +1504,18 @@ void SettingsSheet::Layout (const RECT & boundsPx, const DxuiDpiScaler & scaler)
         m_controllersPage->GetProfileDialog().SetTextRenderer (GetTextRenderer());
     }
 
+    if (m_networkPage != nullptr)
+    {
+        m_networkPage->GetMacInput().SetTextRenderer       (GetTextRenderer());
+        m_networkPage->GetHostPortInput().SetTextRenderer  (GetTextRenderer());
+        m_networkPage->GetGuestPortInput().SetTextRenderer (GetTextRenderer());
+    }
+
+    if (m_serialPage != nullptr)
+    {
+        m_serialPage->GetTcpPortInput().SetTextRenderer (GetTextRenderer());
+    }
+
     // Restart notice fills the bottom bar from the left edge to just short of
     // the OK / Cancel group (reserve the widest OK, "OK (reboot)").
     if (m_restartNotice != nullptr)
@@ -1595,6 +1607,12 @@ void SettingsSheet::UpdateDiskTabVisibility()
 
     m_diskTabVisible = want;
     SetPageVisible (m_diskPageIndex, want);
+
+    // A tab that appears for a setting on another tab sparkles, so it is seen.
+    if (want)
+    {
+        StartTabSparkle (m_diskPageIndex);
+    }
 }
 
 
@@ -1621,6 +1639,11 @@ void SettingsSheet::UpdateSlotsTabVisibility()
     {
         m_diskPortTabVisible = !want;
         SetPageVisible (m_diskPortPageIndex, !want);
+
+        if (!want)
+        {
+            StartTabSparkle (m_diskPortPageIndex);
+        }
     }
 
     if (m_slotsPageIndex < 0 || want == m_slotsTabVisible)
@@ -1630,6 +1653,11 @@ void SettingsSheet::UpdateSlotsTabVisibility()
 
     m_slotsTabVisible = want;
     SetPageVisible (m_slotsPageIndex, want);
+
+    if (want)
+    {
+        StartTabSparkle (m_slotsPageIndex);
+    }
 }
 
 
@@ -2118,40 +2146,6 @@ void SettingsSheet::SetSerialCardEnabled (bool enabled)
         m_hardwarePage->Rebuild();
         m_slotsPage->Rebuild();
     m_slotsPage->Rebuild();
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  UpdateNetworkTabVisibility
-//
-//  The Network tab is present only while the staged hardware config has the
-//  Uthernet II turned on, which the Machine tab's tree sets, as the Disk tab
-//  follows the Disk ][ controller.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void SettingsSheet::UpdateNetworkTabVisibility()
-{
-    bool  want = m_state.HasEnabledNetworkCard();
-
-
-
-    if (m_networkPageIndex < 0 || want == m_networkTabVisible)
-    {
-        return;
-    }
-
-    m_networkTabVisible = want;
-    SetPageVisible (m_networkPageIndex, want);
-
-    if (want)
-    {
-        StartTabSparkle (m_networkPageIndex);
     }
 }
 

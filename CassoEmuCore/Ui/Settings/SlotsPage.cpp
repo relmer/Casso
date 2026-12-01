@@ -11,7 +11,7 @@
 
 
 static constexpr int  s_kPagePadDp      = 16;
-static constexpr int  s_kListWidthDp    = 270;
+static constexpr int  s_kListWidthDp    = 300;
 static constexpr int  s_kAdviceIconDp   = 16;     // the note icon's box
 static constexpr int  s_kAdviceGapDp    = 4;      // between a card's name and its note icon, and after a row's label
 static constexpr int  s_kChevronRoomDp  = 24;     // a dropdown's arrow and the space around it
@@ -21,10 +21,11 @@ static constexpr int  s_kPanelGapDp     = 16;
 static constexpr int  s_kRowHeightDp    = 28;
 static constexpr int  s_kRowGapDp       = 8;
 static constexpr int  s_kLabelWidthDp   = 90;
-static constexpr int  s_kDropdownWidthDp = 240;
 static constexpr int  s_kIndentDp       = 20;
 static constexpr int  s_kPanelRadiusDp  = 6;
 static constexpr int  s_kRowInsetDp     = 2;
+static constexpr int      s_kLanguageCardSlot    = 0;
+static constexpr LPCWSTR  s_kpszLanguageCardName = L"Language Card";
 static constexpr float s_kOutlineBrighten = 0.3f;   // how far the outline is mixed from the selection color toward the text color
 
 
@@ -89,13 +90,36 @@ std::wstring SlotsPage::GetCardName (const HardwareEntry & entry)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SlotsPage::FindInstalled
+//
+//  The slot's card, or -1 when the slot is empty or its card is turned off.
+//  A machine can ship with a card in a slot turned off, such as the
+//  Uthernet II, and the page lists that slot as empty.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int SlotsPage::FindInstalled (const std::vector<HardwareEntry> & entries, int slot)
+{
+    int  found = SlotCards::FindSlot (entries, slot);
+
+
+
+    return (found >= 0 && entries[(size_t) found].enabled) ? found : -1;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SlotsPage::MakeSlotLabel
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::wstring SlotsPage::MakeSlotLabel (const std::vector<HardwareEntry> & entries, int slot)
 {
-    int  found = SlotCards::FindSlot (entries, slot);
+    int  found = FindInstalled (entries, slot);
 
 
 
@@ -125,7 +149,7 @@ SlotsPage::SlotsPage (std::wstring title)
         Adopt (m_rowDropdowns[i]);
 
         m_rowLabels[i].SetText (std::format (L"Slot {}:", slot));
-        m_rowDropdowns[i].SetQuiet          (true);
+        m_rowDropdowns[i].SetQuiet          (slot != m_selectedSlot);
         m_rowDropdowns[i].SetElide          (DxuiElide::Tail);
         m_rowDropdowns[i].SetMaxVisibleRows (0);
         m_rowDropdowns[i].SetSelect ([this, slot] (int index)
@@ -141,6 +165,7 @@ SlotsPage::SlotsPage (std::wstring title)
         {
             if (focused && slot != m_selectedSlot)
             {
+                m_newlyFocused = slot;
                 SelectSlot (slot);
             }
         });
@@ -191,6 +216,7 @@ SlotsPage::SlotsPage (std::wstring title)
     }
 
     m_detailGroup.Adopt (m_serial);
+    m_detailGroup.Adopt (m_network);
 
     Adopt (m_detailGroup);
 
@@ -230,6 +256,9 @@ void SlotsPage::SetState (SettingsPanelState * state)
 {
     m_state = state;
     m_serial.SetState (state);
+    m_serial.SetOnLayoutChanged ([this] () { if (m_onLayoutChanged) { m_onLayoutChanged(); } });
+    m_network.SetState (state);
+    m_network.SetOnLayoutChanged ([this] () { if (m_onLayoutChanged) { m_onLayoutChanged(); } });
     Rebuild();
 }
 
@@ -253,6 +282,7 @@ void SlotsPage::SetPopupHost (DxuiHwndSource * host)
 
     m_countDropdown.SetPopupHost (host);
     m_serial.SetPopupHost        (host);
+    m_network.SetPopupHost       (host);
 
     for (DxuiComboBox & dropdown : m_portDropdowns)
     {
@@ -326,6 +356,14 @@ void SlotsPage::RebuildList()
         dropdown.SetItemHeadings (headings);
         dropdown.SetSelected     (index);
 
+        // Slot 0 is the Language Card's, which only the ][ and ][+ can be
+        // without.
+        if (slot == s_kLanguageCardSlot)
+        {
+            dropdown.SetEnabled (!isLocked);
+            m_rowLabels[i].SetTextRole (isLocked ? DxuiTextRole::Disabled : DxuiTextRole::Body);
+        }
+
         tip.SetSeverity (advice.level == SlotAdvice::Level::Warning ? DxuiInfoBanner::Severity::Warning : DxuiInfoBanner::Severity::Info);
         tip.SetText     (advice.text);
         tip.SetVisible  (!advice.text.empty());
@@ -350,14 +388,48 @@ void SlotsPage::RebuildList()
 
 void SlotsPage::BuildChoices (int slot, std::vector<SlotCardChoice> & outChoices, int & outIndex, bool & outLocked) const
 {
-    int                    entry    = (m_state != nullptr) ? SlotCards::FindSlot (m_state->GetHardware(), slot) : -1;
+    int                    entry    = (m_state != nullptr) ? FindInstalled (m_state->GetHardware(), slot) : -1;
     const HardwareEntry  * selected = (entry >= 0) ? &m_state->GetHardware()[(size_t) entry] : nullptr;
+    SlotCardChoice         empty;
+    SlotCardChoice         languageCard;
 
 
+
+    if (slot == s_kLanguageCardSlot)
+    {
+        empty.label         = L"Empty";
+        languageCard.device = kpszLanguageCardDevice;
+        languageCard.label  = s_kpszLanguageCardName;
+
+        outLocked  = m_state == nullptr || !m_state->IsLanguageCardRemovable();
+        outIndex   = (outLocked || (m_state != nullptr && m_state->GetPrefs().languageCard)) ? 1 : 0;
+        outChoices = { empty, languageCard };
+        return;
+    }
 
     outIndex   = 0;
     outLocked  = selected != nullptr && selected->capability != CapabilityFlag::Optional;
     outChoices = (m_state != nullptr) ? m_state->GetCardChoices() : std::vector<SlotCardChoice>();
+
+    // One Uthernet II: Casso connects one card to the PC's network.
+    for (int other = kFirstSlot + 1; other <= kLastSlot && m_state != nullptr; other++)
+    {
+        int  found = FindInstalled (m_state->GetHardware(), other);
+
+        if (other == slot || found < 0 || m_state->GetHardware()[(size_t) found].type != SettingsPanelState::kpszNetworkCardDevice)
+        {
+            continue;
+        }
+
+        for (SlotCardChoice & choice : outChoices)
+        {
+            if (choice.device == SettingsPanelState::kpszNetworkCardDevice)
+            {
+                choice.allowed = false;
+                choice.tip     = std::format (L"Casso connects one Uthernet II to the network, and it's in slot {}.", other);
+            }
+        }
+    }
 
     if (selected != nullptr && BlockDeviceCatalog::FindCard (selected->type) == nullptr &&
         std::none_of (outChoices.begin(), outChoices.end(), [&] (const SlotCardChoice & c) { return c.device == selected->type; }))
@@ -424,7 +496,13 @@ void SlotsPage::RebuildDetail()
 
     m_promptLabel.SetText ((selected != nullptr && isLocked && m_prompt.empty()) ? Widen (selected->lockReason) : m_prompt);
 
-    if (m_promptLabel.GetText().empty() && selected != nullptr && card == nullptr && !IsDiskIiSelected() && !IsSerialSelected())
+    if (m_selectedSlot == s_kLanguageCardSlot && m_prompt.empty())
+    {
+        m_promptLabel.SetText (isLocked ? L"This machine has the Language Card's 16K of RAM built into its main board, so it can't be removed."
+                                        : L"The Language Card adds 16K of RAM for 64K in all. ProDOS and most later software need it.");
+    }
+
+    if (m_promptLabel.GetText().empty() && selected != nullptr && card == nullptr && !IsDiskIiSelected() && !IsSerialSelected() && !IsNetworkSelected())
     {
         m_promptLabel.SetText (std::format (L"The {} has no options.", GetCardName (*selected)));
     }
@@ -501,7 +579,13 @@ void SlotsPage::RebuildDetail()
 
     if (IsSerialSelected())
     {
+        m_serial.SetSlot (m_selectedSlot);
         m_serial.Rebuild();
+    }
+
+    if (IsNetworkSelected())
+    {
+        m_network.Rebuild();
     }
 }
 
@@ -538,29 +622,32 @@ void SlotsPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
 
 void SlotsPage::Relayout()
 {
-    const DxuiDpiScaler   & s          = m_scaler;
-    const RECT            & rect       = m_baseRect;
-    UINT                    dpi        = s.GetDpi();
-    int                     pad        = s.ToPx (s_kPagePadDp);
-    int                     rowH       = s.ToPx (s_kRowHeightDp);
-    int                     gap        = s.ToPx (s_kRowGapDp);
-    int                     listW      = s.ToPx (s_kListWidthDp);
-    int                     labelW     = s.ToPx (s_kLabelWidthDp);
-    int                     dropW      = s.ToPx (s_kDropdownWidthDp);
-    int                     indent     = s.ToPx (s_kIndentDp);
-    int                     x          = rect.left + pad + listW + s.ToPx (s_kPanelGapDp);
-    int                     right      = rect.right - pad;
-    int                     y          = rect.top + pad;
-    int                     controlsX  = x + labelW;
-    int                     colRight   = std::min (controlsX + dropW, right);
-    int                     entry      = GetSelectedEntry();
-    const HardwareEntry   * selected   = (m_state != nullptr && entry >= 0) ? &m_state->GetHardware()[(size_t) entry] : nullptr;
-    const BlockCardSpec   * card       = (selected != nullptr) ? BlockDeviceCatalog::FindCard (selected->type) : nullptr;
-    bool                    showBlock  = card != nullptr;
-    bool                    showCount  = (showBlock && m_isCounted) || IsDiskIiSelected();
-    bool                    showSerial = IsSerialSelected();
-    int                     listBottom = 0;
-    int                     top        = rect.top + pad;
+    const DxuiDpiScaler  & s           = m_scaler;
+    const RECT           & rect        = m_baseRect;
+    UINT                   dpi         = s.GetDpi();
+    int                    pad         = s.ToPx (s_kPagePadDp);
+    int                    rowH        = s.ToPx (s_kRowHeightDp);
+    int                    gap         = s.ToPx (s_kRowGapDp);
+    int                    listW       = s.ToPx (s_kListWidthDp);
+    int                    labelW      = std::max (s.ToPx (s_kLabelWidthDp), m_serial.GetLabelColumnPx (s));
+    int                    indent      = s.ToPx (s_kIndentDp);
+    int                    x           = rect.left + pad + listW + s.ToPx (s_kPanelGapDp);
+    int                    right       = rect.right - pad;
+    int                    y           = rect.top + pad;
+    int                    controlsX   = x + labelW;
+    int                    dropW       = right - controlsX;
+    int                    colRight    = controlsX + dropW;
+    int                    largest     = m_serial.GetLargestHeightPx (s, right - x + 2 * pad);
+    int                    panelBottom = 0;
+    int                    entry       = GetSelectedEntry();
+    const HardwareEntry  * selected    = (m_state != nullptr && entry >= 0) ? &m_state->GetHardware()[(size_t) entry] : nullptr;
+    const BlockCardSpec  * card        = (selected != nullptr) ? BlockDeviceCatalog::FindCard (selected->type) : nullptr;
+    bool                   showBlock   = card != nullptr;
+    bool                   showCount   = (showBlock && m_isCounted) || IsDiskIiSelected();
+    bool                   showSerial  = IsSerialSelected();
+    bool                   showNetwork = IsNetworkSelected();
+    int                    listBottom  = 0;
+    int                    top         = rect.top + pad;
 
 
 
@@ -608,12 +695,12 @@ void SlotsPage::Relayout()
         m_firmwareNote.Layout (m_firmwareNote.GetBounds(), s);
         m_firmware.SetVisible     (showFirmware);
         m_firmwareNote.SetVisible (showFirmware);
-        m_firmware.Layout         (MakeRect (x, y, colRight - x, rowH), s);
+        m_firmware.Layout         (MakeRect (x, y, right - x, rowH), s);
 
         if (showFirmware)
         {
             float    noteDip  = 0.0f;
-            float    widthDip = (float) (colRight - x) * (float) DxuiDpiScaler::kBaseDpi / (float) dpi;
+            float    widthDip = (float) (right - x) * (float) DxuiDpiScaler::kBaseDpi / (float) dpi;
             int      noteH    = 3 * rowH;
             HRESULT  hrNote   = m_firmwareNote.MeasureWrappedDip (widthDip, noteDip);
 
@@ -626,7 +713,7 @@ void SlotsPage::Relayout()
                 noteH = (int) std::ceil (s.ToPxf (noteDip));
             }
 
-            m_firmwareNote.SetRect (MakeRect (x, y, colRight - x, noteH));
+            m_firmwareNote.SetRect (MakeRect (x, y, right - x, noteH));
             y += noteH + 2 * gap;
         }
     }
@@ -673,17 +760,31 @@ void SlotsPage::Relayout()
     // The Super Serial Card: its switches and connection, under the card.
     m_serial.SetVisible (showSerial);
 
+    // Every card's options line up with the serial card's columns, and the
+    // panel is the serial card's tallest layout, so it is one size.
+    m_serial.SetColumnsPx (labelW, dropW);
+    panelBottom = std::max ({ (int) rect.top + largest, listBottom + pad / 2, y + pad / 2 });
+
     if (showSerial)
     {
-        RECT  serialRect = { x - pad, y - pad, rect.right, rect.bottom };
+        RECT  serialRect = { x - pad, y - pad, right + pad, panelBottom };
 
         m_serial.Layout (serialRect, s);
         y += m_serial.GetContentHeightPx();
     }
 
+    // The Uthernet II: its address, LAN access and port forwards.
+    m_network.SetVisible   (showNetwork);
+    m_network.SetColumnsPx (labelW, dropW);
+
+    if (showNetwork)
+    {
+        m_network.Layout (RECT { x - pad, y - pad, right + pad, panelBottom }, s);
+    }
+
     // The surface the selected slot's controls sit on, which the selected
     // row in the list joins.
-    m_panelRect = { x - pad, top - pad / 2, colRight + pad, std::max ((int) GetRowRect (kLastSlot - kFirstSlot).bottom, y) + pad / 2 };
+    m_panelRect = { x - pad, top - pad / 2, right + pad, panelBottom };
 
     // Tab reaches the selected slot's options right after the slot: their
     // group sorts level with the slot's dropdown, to the right of its note
@@ -692,7 +793,7 @@ void SlotsPage::Relayout()
     m_detailGroup.SetPlace  (MakeRect (x, GetSlotDropdown (m_selectedSlot).GetBounds().top, colRight - x, rowH));
 
     DxuiPanel::SetBounds (rect);
-    SetContentHeightPx (std::max (listBottom, y) + pad - rect.top);
+    SetContentHeightPx (panelBottom + pad - rect.top);
 }
 
 
@@ -857,9 +958,13 @@ void SlotsPage::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const I
 //
 //  SlotsPage::OnMouse
 //
-//  A press on a slot's row selects the slot first. A press on its label
-//  also moves the focus to its dropdown; a press on the dropdown then goes
-//  on to the dropdown, which opens.
+//  A press on another slot's row, its dropdown included, selects that slot
+//  and moves the focus to its dropdown without opening it. A press on the
+//  selected slot's dropdown opens it, and one on its label focuses it.
+//
+//  In a dialog the window focuses the dropdown under a press before the
+//  press reaches the page, which selects its slot. m_newlyFocused indicates
+//  that slot, so the press is still treated as one on another slot.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -869,6 +974,11 @@ bool SlotsPage::OnMouse (const DxuiMouseEvent & ev)
     bool   handled = false;
 
 
+
+    if (ev.kind == DxuiMouseEventKind::Move)
+    {
+        m_newlyFocused = -1;
+    }
 
     if (ev.kind == DxuiMouseEventKind::Down && ev.button == DxuiMouseButton::Left)
     {
@@ -882,12 +992,7 @@ bool SlotsPage::OnMouse (const DxuiMouseEvent & ev)
                 continue;
             }
 
-            if (row + kFirstSlot != m_selectedSlot)
-            {
-                SelectSlot (row + kFirstSlot);
-            }
-
-            if (PtInRect (&labelRect, pt))
+            if (row + kFirstSlot != m_selectedSlot || row + kFirstSlot == m_newlyFocused || PtInRect (&labelRect, pt))
             {
                 FocusRow (row + kFirstSlot);
                 handled = true;
@@ -953,7 +1058,7 @@ void SlotsPage::FocusRow (int slot)
 
 int SlotsPage::GetSelectedEntry() const
 {
-    return (m_state != nullptr) ? SlotCards::FindSlot (m_state->GetHardware(), m_selectedSlot) : -1;
+    return (m_state != nullptr) ? FindInstalled (m_state->GetHardware(), m_selectedSlot) : -1;
 }
 
 
@@ -1000,6 +1105,25 @@ bool SlotsPage::IsSerialSelected() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SlotsPage::IsNetworkSelected
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SlotsPage::IsNetworkSelected() const
+{
+    int  entry = GetSelectedEntry();
+
+
+
+    return entry >= 0 && m_state->GetHardware()[(size_t) entry].type == SettingsPanelState::kpszNetworkCardDevice;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SlotsPage::SelectSlot
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1008,6 +1132,13 @@ void SlotsPage::SelectSlot (int slot)
 {
     m_selectedSlot = std::clamp (slot, kFirstSlot, kLastSlot);
     m_prompt.clear();
+
+    //  Only the selected slot's card is drawn as a dropdown. The others read
+    //  as plain text until their row is selected.
+    for (int other = kFirstSlot; other <= kLastSlot; other++)
+    {
+        GetSlotDropdown (other).SetQuiet (other != m_selectedSlot);
+    }
 
     Rebuild();
 }
@@ -1047,6 +1178,13 @@ void SlotsPage::ChooseCard (int choice)
     {
         m_prompt = m_cardChoices[(size_t) choice].tip;
         Rebuild();
+        return;
+    }
+
+    if (m_selectedSlot == s_kLanguageCardSlot)
+    {
+        m_state->SetLanguageCard (choice == 1);
+        OnEdited (S_OK);
         return;
     }
 

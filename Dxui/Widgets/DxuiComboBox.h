@@ -61,8 +61,8 @@ public:
     DxuiElide  GetElide  () const         { return m_elide; }
 
     // A quiet box reads as plain text: its frame, fill and arrow are drawn
-    // only while the pointer is over it, it has the focus, or it is open.
-    // The text is in the same place either way.
+    // only while it has the focus or is open. The pointer over it doesn't
+    // draw them. The text is in the same place either way.
     void  SetQuiet (bool isQuiet) { m_isQuiet = isQuiet; }
     bool  IsQuiet  () const       { return m_isQuiet; }
 
@@ -82,7 +82,15 @@ public:
     // The width in pixels the closed box needs to show its longest item
     // whole beside the arrow, measured with `text`.
     float  GetFitWidthPx        (IDxuiTextRenderer & text) const;
+
+    // The open list's width in pixels: the box's, or wider to show its
+    // longest item whole when the rows are plain text.
+    int    GetPopupWidthPx      () const;
     void   SetSelected          (int index);
+
+    // Italic hint text in the closed box while nothing is chosen. It is not
+    // an item, so it can't be chosen, and SetSelected (-1) clears the choice.
+    void   SetPlaceholder       (std::wstring placeholder) { m_placeholder = std::move (placeholder); }
     void   SetEnabled           (bool enabled) { IDxuiControl::SetEnabled (enabled); m_enabled = enabled; if (!enabled) { m_hover = false; m_armed = false; if (m_open) { Close(); } } }
     void   SetFocused           (bool focused) { m_focused = focused; if (!focused && m_open) { Close(); } }
     bool   IsFocused            () const { return m_focused; }
@@ -244,6 +252,7 @@ private:
     std::vector<bool>          m_headings;
     std::vector<int>           m_rowHeightsDip;   // each row's, as measured when the list opened
     DxuiElide                  m_elide              = DxuiElide::None;
+    mutable float              m_fitWidthPx         = -1.0f;    // GetFitWidthPx as of the last paint, or -1 to measure again
     bool                       m_isQuiet            = false;
     bool                       m_arrowsOpen         = true;
     int                        m_trailingReserveDip = 0;
@@ -255,6 +264,7 @@ private:
     bool                         m_hover           = false;
     int                          m_highlight       = -1;
     int                          m_selected        = -1;
+    std::wstring                 m_placeholder;
     int                          m_scrollTop       = 0;
     int                          m_maxVisibleRows  = kMaxVisibleRows;
     int                          m_fitRows         = 0;    // the rows the monitor has room for; 0 before the list opens

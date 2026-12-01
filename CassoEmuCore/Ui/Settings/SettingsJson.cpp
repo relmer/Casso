@@ -523,6 +523,8 @@ HRESULT SettingsJson::ExtractUiPrefs (
     outPrefs   = SettingsUiPrefs {};
     hasUiPrefs = mergedJson.HasObject (SettingsPanelState::kpszUiPrefsKey, uiObj);
 
+    outPrefs.languageCard = TryGetBoolOpt (mergedJson, kpszLanguageCardKey, false);
+
     // THE COLOR MODE'S DEFAULT IS THE MONITOR'S PHOSPHOR, not the struct's.
     // Every other field's default is a constant, so the struct can carry it;
     // this one is a property of the tube the machine ships with, which only
@@ -1402,7 +1404,7 @@ JsonValue SettingsJson::BuildJson (
         const std::string & key = (*entries)[i].first;
         const JsonValue   & val = (*entries)[i].second;
 
-        if (key == "internalDevices" || key == "slots" || key == SettingsPanelState::kpszUiPrefsKey)
+        if (key == "internalDevices" || key == "slots" || key == SettingsPanelState::kpszUiPrefsKey || key == kpszLanguageCardKey)
         {
             continue;
         }
@@ -1729,6 +1731,11 @@ JsonValue SettingsJson::BuildJson (
 
     CarryUnmanagedUiPrefs (uiObj, mergedJson);
 
+    if (prefs.languageCard)
+    {
+        root.emplace_back (kpszLanguageCardKey, JsonValue (true));
+    }
+
     root.emplace_back (SettingsPanelState::kpszUiPrefsKey, JsonValue (std::move (uiObj)));
 
     result = JsonValue (std::move (root));
@@ -1820,6 +1827,7 @@ bool SettingsJson::ArePrefsEqual (
         && a.tapeRecorderConnected  == b.tapeRecorderConnected
         && a.externalDriveConnected == b.externalDriveConnected
         && a.mouseConnected         == b.mouseConnected
+        && a.languageCard           == b.languageCard
         && a.driveMotorVolume       == b.driveMotorVolume
         && a.driveHeadVolume        == b.driveHeadVolume
         && a.driveDoorVolume        == b.driveDoorVolume

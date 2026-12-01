@@ -2,6 +2,7 @@
 
 #include "Widgets/DxuiInfoTip.h"
 #include "Core/DxuiFocusRing.h"
+#include "Core/DxuiFocusManager.h"
 
 
 
@@ -147,6 +148,27 @@ void DxuiInfoTip::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const
 //
 //  DxuiInfoTip::OnMouse
 //
+//  DxuiInfoTip::CloseOpenUnlessFocused
+//
+//  Any focus change, from a click, Tab or an arrow key, closes the pinned
+//  tip unless the focus moved to the tip itself.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiInfoTip::CloseOpenUnlessFocused (IDxuiControl * focused)
+{
+    if (s_open != nullptr && s_open != focused)
+    {
+        s_open->Close();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Display the tip while the pointer is over the glyph, and hide it once the
 //  pointer moves off the glyph or out of the window, unless it is pinned. A
 //  press pins it, or closes it when it is pinned. Consume only the press,
@@ -188,7 +210,7 @@ bool DxuiInfoTip::OnMouse (const DxuiMouseEvent & ev)
     }
     else if (m_isHovered && !pinned)
     {
-        m_tooltip.RequestHide (nowMs);
+        m_tooltip.HideImmediate();
     }
 
     m_isHovered = inside;
@@ -273,6 +295,8 @@ void DxuiInfoTip::Open()
 
     if (!m_text.empty())
     {
+        DxuiFocusManager::SetFocusObserver (&DxuiInfoTip::CloseOpenUnlessFocused);
+
         m_tooltip.RequestShowNow (GetBounds(), m_text, GetNowMs());
         s_open = this;
     }

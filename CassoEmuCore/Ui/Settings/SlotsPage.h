@@ -4,6 +4,7 @@
 
 #include "SettingsPanelState.h"
 #include "Ui/Settings/SerialCardPage.h"
+#include "Ui/Settings/NetworkPage.h"
 
 
 
@@ -43,7 +44,7 @@ private:
 //
 //  The settings sheet's "Slots" tab, on a machine with slots. The slots are
 //  listed down the left, each with a dropdown of cards that reads as plain
-//  text until it is pointed at or focused, and a note icon when the card is
+//  text until its slot is selected, and a note icon when the card is
 //  in a slot software doesn't expect. Tab goes through the slots in order,
 //  and through the selected slot's options right after it. The selected slot's card options are on the right: how many drives are connected to a
 //  storage or Disk II card, or which kind of drive is on each SCSI ID, the
@@ -58,7 +59,7 @@ class SlotsPage : public DxuiPropertyPage
 public:
     explicit SlotsPage (std::wstring title = L"Slots");
 
-    static constexpr int     kFirstSlot = 1;
+    static constexpr int     kFirstSlot = 0;     // the Language Card's
     static constexpr int     kLastSlot  = 7;
     static constexpr size_t  kMaxPorts  = 8;
 
@@ -76,6 +77,9 @@ public:
 
     // The Super Serial Card's switches and connection, on the card's slot.
     SerialCardPage  & GetSerialPage () { return m_serial; }
+
+    // The Uthernet II's settings, on the card's slot.
+    NetworkPage     & GetNetworkPage () { return m_network; }
 
     // The edits, exposed for unit tests.
     void                  SelectSlot       (int slot);
@@ -112,22 +116,24 @@ public:
     static std::wstring  MakeSlotLabel (const std::vector<HardwareEntry> & entries, int slot);
 
 private:
-    static RECT          MakeRect         (int l, int t, int w, int h);
-    static std::wstring  Widen            (const std::string & narrow);
-    static std::wstring  GetCardName      (const HardwareEntry & entry);
-    int                  GetSelectedEntry () const;
-    bool                 IsDiskIiSelected () const;
-    bool                 IsSerialSelected () const;
-    void                 RebuildList      ();
-    void                 RebuildDetail    ();
-    void                 ApplyCard        (const std::string & device);
-    void                 OnEdited         (HRESULT hr, const std::wstring & error = std::wstring());
-    void                 Relayout         ();
-    RECT                 GetRowRect       (int row) const;
-    RECT                 GetRowLabelRect  (int row) const;
-    void                 BuildChoices     (int slot, std::vector<SlotCardChoice> & outChoices, int & outIndex, bool & outLocked) const;
-    void                 PlaceAdviceTips  (IDxuiTextRenderer & text);
-    void                 FocusRow         (int slot);
+    static RECT          MakeRect          (int l, int t, int w, int h);
+    static std::wstring  Widen             (const std::string & narrow);
+    static std::wstring  GetCardName       (const HardwareEntry & entry);
+    static int           FindInstalled     (const std::vector<HardwareEntry> & entries, int slot);
+    int                  GetSelectedEntry  () const;
+    bool                 IsDiskIiSelected  () const;
+    bool                 IsSerialSelected  () const;
+    bool                 IsNetworkSelected () const;
+    void                 RebuildList       ();
+    void                 RebuildDetail     ();
+    void                 ApplyCard         (const std::string & device);
+    void                 OnEdited          (HRESULT hr, const std::wstring & error = std::wstring());
+    void                 Relayout          ();
+    RECT                 GetRowRect        (int row) const;
+    RECT                 GetRowLabelRect   (int row) const;
+    void                 BuildChoices      (int slot, std::vector<SlotCardChoice> & outChoices, int & outIndex, bool & outLocked) const;
+    void                 PlaceAdviceTips   (IDxuiTextRenderer & text);
+    void                 FocusRow          (int slot);
 
     SettingsPanelState            * m_state          = nullptr;
     CardChosenFn                    m_onCardChosen;
@@ -152,13 +158,15 @@ private:
     std::array<DxuiComboBox, kMaxPorts>   m_portDropdowns;
     std::array<DxuiCheckbox, kMaxPorts>   m_timingBoxes;
     SerialCardPage                        m_serial;
+    NetworkPage                           m_network;
 
     // Last, so they are destroyed before the controls they list.
     SlotsTabGroup                         m_detailGroup;
 
     std::vector<SlotCardChoice>     m_cardChoices;
     std::wstring                    m_prompt;
-    int                             m_selectedSlot   = kFirstSlot;
+    int                             m_selectedSlot   = kFirstSlot + 1;   // slot 1, past the Language Card's
+    int                             m_newlyFocused   = -1;               // slot whose dropdown took focus since the pointer last moved
     int                             m_countBase      = 0;
     size_t                          m_portRows       = 0;
     bool                            m_isCounted      = false;

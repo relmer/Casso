@@ -42,6 +42,9 @@ public:
     //  whose own click toggles it.
     static void  CloseOpenOutside (POINT pointDip);
 
+    //  Close the pinned tip when the focus moves to any other control.
+    static void  CloseOpenUnlessFocused (IDxuiControl * focused);
+
     void  SetText      (const std::wstring & text) { m_text = text; }
 
     //  How serious the tip is, with the same levels as an info banner. Info

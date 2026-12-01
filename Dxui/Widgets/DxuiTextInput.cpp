@@ -369,6 +369,12 @@ bool DxuiTextInput::OnKey (WPARAM vk)
             }
             else if (m_caret > 0)
             {
+                // Over a separator, to the character before it.
+                if (m_caret > 1 && IsGroupSeparator (m_caret - 1))
+                {
+                    m_caret--;
+                }
+
                 RecordEdit (EditKind::Deleting);
                 m_text.erase (m_caret - 1, 1);
                 m_caret--;
@@ -387,6 +393,13 @@ bool DxuiTextInput::OnKey (WPARAM vk)
             }
             else if (m_caret < m_text.size())
             {
+                // Over a separator, to the character after it.
+                if (m_caret + 1 < m_text.size() && IsGroupSeparator (m_caret))
+                {
+                    m_caret++;
+                    m_anchor = m_caret;
+                }
+
                 RecordEdit (EditKind::Deleting);
                 m_text.erase (m_caret, 1);
                 FireChange();
@@ -1325,6 +1338,19 @@ float DxuiTextInput::GetRightPadPx() const
 
 void DxuiTextInput::FireChange()
 {
+    ApplyGroupedFormat();
+
+    if (m_validator && !m_validator (m_text))
+    {
+        m_text   = m_acceptedText;
+        m_caret  = (std::min) (m_acceptedCaret, m_text.size());
+        m_anchor = m_caret;
+        return;
+    }
+
+    m_acceptedText  = m_text;
+    m_acceptedCaret = m_caret;
+
     //  Where a run of typing or deleting has left the caret, so the next key
     //  there joins the run.
     m_runCaret = m_caret;
@@ -1333,6 +1359,58 @@ void DxuiTextInput::FireChange()
     {
         m_change (m_text);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTextInput::ApplyGroupedFormat
+//
+//  Rebuilds grouped text from its allowed characters, and puts the caret
+//  after the same number of them as before.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiTextInput::ApplyGroupedFormat()
+{
+    std::wstring  chars;
+    std::wstring  formatted;
+    size_t        before = 0;
+    size_t        limit  = m_groupSize * m_groupMax;
+    size_t        i      = 0;
+
+
+
+    if (m_groupSize == 0 || !m_groupAllowed)
+    {
+        return;
+    }
+
+    for (i = 0; i < m_text.size(); i++)
+    {
+        if (m_groupAllowed (m_text[i]) && chars.size() < limit)
+        {
+            chars.push_back ((wchar_t) towupper (m_text[i]));
+            before += (i < m_caret) ? 1 : 0;
+        }
+    }
+
+    for (i = 0; i < chars.size(); i++)
+    {
+        if (i > 0 && i % m_groupSize == 0)
+        {
+            formatted.push_back (m_groupSeparator);
+        }
+
+        formatted.push_back (chars[i]);
+    }
+
+    m_text   = formatted;
+    m_caret  = (before == 0) ? 0 : before + (before - 1) / m_groupSize;
+    m_anchor = m_caret;
 }
 
 

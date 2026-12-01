@@ -112,6 +112,10 @@ HRESULT SettingsPanelState::LoadFromMachine (
         m_original.prefs.externalDriveConnected = SecondDriveAttached();
     }
 
+    // A network card turned on in the machine's file with no MAC address
+    // gets one, as it does when it is turned on here.
+    AssignMissingMacs (m_original.hardware);
+
     m_current = m_original;
 
 Error:
@@ -174,10 +178,44 @@ bool SettingsPanelState::IsDirty() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  IsLanguageCardRemovable
+//
+//  A machine whose definition has no Language Card, the ][ and ][+, takes one
+//  in slot 0 or runs without it. The //e's is on its main board.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SettingsPanelState::IsLanguageCardRemovable() const
+{
+    const MachineDefinition  * definition = MachineDefinitions::Find (m_machineName);
+    bool                       isBuiltIn  = false;
+
+
+
+    if (definition == nullptr)
+    {
+        return false;
+    }
+
+    for (const InternalDevice & device : definition->internalDevices)
+    {
+        isBuiltIn = isBuiltIn || device.type == kpszLanguageCardDevice;
+    }
+
+    return !isBuiltIn;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  RequiresReset
 //
-//  A reset is required iff the hardware-enable bits changed, or a storage
-//  card was put in, replaced, taken out, or its drives or images changed.
+//  A reset is required iff the hardware-enable bits changed, a storage card
+//  was put in, replaced, taken out, or its drives or images changed, or the
+//  Language Card was put in or taken out.
 //  Speed / color / sound / mechanism / write-protect, every serial
 //  connector's attachment, the ImageWriter II's connector and the Uthernet
 //  II's settings are all live-applicable.
@@ -205,6 +243,8 @@ bool SettingsPanelState::RequiresReset() const
                               || before.portImages     != after.portImages
                               || before.portRealTiming != after.portRealTiming));
     }
+
+    changed = changed || m_original.prefs.languageCard != m_current.prefs.languageCard;
 
     // Drives plugged into or unplugged from the disk port's chain.
     changed = changed || ReadDiskPortChain (m_original.machinePorts) != ReadDiskPortChain (m_current.machinePorts);
@@ -1060,7 +1100,58 @@ SlotAdvice SettingsPanelState::GetSlotAdvice (int slot) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  SetSlotPortImage
+//  SettingsPanelState::SetSlotCard
+//
+//  Puts `device` in `slot`; a network card gets a MAC address.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT SettingsPanelState::SetSlotCard (int slot, const std::string & device, std::wstring & outError)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    hr = SlotCards::SetCard (m_current.hardware, m_machineName, slot, device, GetStockCards(), outError);
+    CHR (hr);
+
+    // A network card picked for the slot gets a MAC address.
+    AssignMissingMacs (m_current.hardware);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SettingsPanelState::AssignMissingMacs
+//
+//  Gives each turned-on network card without a MAC address a random one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SettingsPanelState::AssignMissingMacs (std::vector<HardwareEntry> & hardware)
+{
+    for (auto & entry : hardware)
+    {
+        if (entry.enabled && entry.type == kpszNetworkCardDevice && !entry.network.mac.IsSet())
+        {
+            entry.network.mac = m_connectors.MakeRandomMac();
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SettingsPanelState::SetSlotPortImage
 //
 //  The image on `port` of the card in `slot`.
 //

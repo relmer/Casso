@@ -100,6 +100,7 @@
 #include "Core/DxuiPanZoom.h"
 #include "Core/DxuiViewport.h"
 #include "Core/DxuiFocusManager.h"
+#include "Core/DxuiFocusRing.h"
 #include "Core/DxuiRovingFocus.h"
 #include "Core/DxuiPointerPath.h"
 #include "Core/DxuiWindowSizeMath.h"

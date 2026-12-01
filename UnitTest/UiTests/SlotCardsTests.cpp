@@ -430,6 +430,55 @@ public:
     }
 
 
+    //  Only the selected slot's card is drawn as a dropdown. A click on
+    //  another slot's card selects that slot and focuses its dropdown
+    //  without opening it.
+    TEST_METHOD (Page_ClickOnAnotherSlotFocusesItsDropdown)
+    {
+        SettingsPanelState  st;
+        SlotsPage           page;
+        DxuiDpiScaler       scaler;
+        DxuiMouseEvent      ev      = {};
+        RECT                box     = {};
+        IDxuiControl      * focus   = nullptr;
+        JsonValue           machine = Parse (kMachineJson);
+
+
+
+        AssertSucceeded (st.LoadFromMachine ("Apple2e", machine, machine));
+        page.SetState (&st);
+        page.SetOnFocusRequest ([&focus] (IDxuiControl * control) { focus = control; });
+        scaler.SetDpi (96);
+        page.SelectSlot (4);
+        page.Layout (RECT { 0, 0, 760, 700 }, scaler);
+
+        Assert::IsFalse (page.GetSlotDropdown (4).IsQuiet(), L"the selected slot's card is a dropdown");
+        Assert::IsTrue  (page.GetSlotDropdown (6).IsQuiet(), L"another slot's card reads as text");
+
+        box            = page.GetSlotDropdown (6).GetBounds();
+        ev.kind        = DxuiMouseEventKind::Down;
+        ev.button      = DxuiMouseButton::Left;
+        ev.positionDip = POINT { (box.left + box.right) / 2, (box.top + box.bottom) / 2 };
+
+        Assert::IsTrue  (page.OnMouse (ev));
+        Assert::AreEqual (6, page.GetSelectedSlot());
+        Assert::IsTrue  (focus == &page.GetSlotDropdown (6));
+        Assert::IsFalse (page.GetSlotDropdown (6).IsOpen(), L"the first click doesn't open it");
+        Assert::IsFalse (page.GetSlotDropdown (6).IsQuiet());
+        Assert::IsTrue  (page.GetSlotDropdown (4).IsQuiet());
+
+        //  A dialog window focuses the dropdown under the press before the
+        //  page gets the press. That first click doesn't open it either.
+        box            = page.GetSlotDropdown (5).GetBounds();
+        ev.positionDip = POINT { (box.left + box.right) / 2, (box.top + box.bottom) / 2 };
+        page.GetSlotDropdown (5).OnFocusChanged (true);
+
+        Assert::IsTrue  (page.OnMouse (ev));
+        Assert::AreEqual (5, page.GetSelectedSlot());
+        Assert::IsFalse (page.GetSlotDropdown (5).IsOpen(), L"the first click after the window focuses it doesn't open it");
+    }
+
+
     //  A card with no options says so on the right.
     TEST_METHOD (Page_CardWithNoOptionsSaysSo)
     {
@@ -493,5 +542,84 @@ public:
 
         Assert::AreEqual (1, page.GetSelectedSlot());
         Assert::IsTrue   (st.IsSlotFilled (1));
+    }
+
+
+    //  Slot 0 offers the Language Card on a ][+, and saving it puts the card
+    //  in the machine's document.
+    TEST_METHOD (Page_LanguageCardInSlotZeroOnAPlus)
+    {
+        SettingsPanelState  st;
+        SlotsPage           page;
+        JsonValue           machine   = Parse (kMachineJson);
+        JsonValue           saved;
+        bool                isPresent = false;
+
+
+
+        AssertSucceeded (st.LoadFromMachine ("Apple2Plus", machine, machine));
+        page.SetState (&st);
+        page.SelectSlot (0);
+
+        Assert::IsTrue  (page.GetSlotDropdown (0).IsEnabled());
+        Assert::AreEqual (0, page.GetSlotDropdown (0).GetSelectedIndex(), L"Empty");
+
+        page.ChooseCard (1);
+        Assert::IsTrue (st.GetPrefs().languageCard);
+        Assert::IsTrue (st.RequiresReset());
+
+        saved = st.BuildCurrentJson();
+        AssertSucceeded (saved.GetBool (kpszLanguageCardKey, isPresent));
+        Assert::IsTrue (isPresent);
+    }
+
+
+    //  A //e's Language Card is on its main board: slot 0 shows it, and its
+    //  dropdown is disabled.
+    TEST_METHOD (Page_LanguageCardBuiltInOnAnE)
+    {
+        SettingsPanelState  st;
+        SlotsPage           page;
+        JsonValue           machine = Parse (kMachineJson);
+
+
+
+        AssertSucceeded (st.LoadFromMachine ("Apple2e", machine, machine));
+        page.SetState (&st);
+        page.SelectSlot (0);
+
+        Assert::IsFalse  (page.GetSlotDropdown (0).IsEnabled());
+        Assert::AreEqual (1, page.GetSlotDropdown (0).GetSelectedIndex());
+        Assert::IsTrue   (page.GetPromptText().find (L"can't be removed") != std::wstring::npos, page.GetPromptText().c_str());
+    }
+
+
+    //  A second Uthernet II is listed but can't be picked.
+    TEST_METHOD (Page_OneUthernet)
+    {
+        SettingsPanelState  st;
+        SlotsPage           page;
+        JsonValue           machine = Parse (R"JSON({
+            "$cassoMachineVersion": 1,
+            "name": "Apple //e",
+            "slots": [ { "slot": 3, "device": "uthernet2" } ]
+        })JSON");
+
+
+
+        AssertSucceeded (st.LoadFromMachine ("Apple2e", machine, machine));
+        page.SetState (&st);
+        page.SelectSlot (7);
+
+        for (int i = 0; i < (int) page.GetSlotDropdown (7).GetItems().size(); i++)
+        {
+            if (page.GetSlotDropdown (7).GetItems()[(size_t) i].starts_with (L"Uthernet II"))
+            {
+                page.ChooseCard (i);
+            }
+        }
+
+        Assert::IsFalse (st.IsSlotFilled (7), L"slot 7 stays empty");
+        Assert::IsTrue  (page.GetPromptText().find (L"slot 3") != std::wstring::npos, page.GetPromptText().c_str());
     }
 };

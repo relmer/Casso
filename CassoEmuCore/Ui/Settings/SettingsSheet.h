@@ -285,8 +285,6 @@ private:
     bool           m_diskTabVisible = true;
 
     // The same pair for the Network tab, which follows the Uthernet II.
-    int            m_networkPageIndex  = -1;
-    bool           m_networkTabVisible = true;
 
     // The same pair for the Slots tab, which a machine without slots lacks.
     int            m_slotsPageIndex    = -1;
@@ -300,7 +298,6 @@ private:
     // config.
     void  UpdateDiskTabVisibility    ();
     void  UpdateSlotsTabVisibility   ();
-    void  UpdateNetworkTabVisibility ();
 
     // Whether the staged hardware had the Super Serial Card turned on at the
     // last tick, so turning it on offers its firmware download.

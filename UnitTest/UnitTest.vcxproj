@@ -902,6 +902,7 @@
     <ClCompile Include="Dxui\DxuiSearchBoxTests.cpp" />
     <ClCompile Include="Dxui\DxuiShimmerTests.cpp" />
     <ClCompile Include="Dxui\DxuiTextInputCaretTests.cpp" />
+    <ClCompile Include="Dxui\DxuiTextInputGroupedTests.cpp" />
     <ClCompile Include="Dxui\DxuiTextInputDegenerateTests.cpp" />
     <ClCompile Include="Dxui\DxuiTextInputWordSelectionTests.cpp" />
     <ClCompile Include="Dxui\DxuiOrbitControlTests.cpp" />
@@ -946,6 +947,7 @@
     <ClCompile Include="UiTests\DialogBodyContentTests.cpp" />
     <ClCompile Include="UiTests\SerialCardPageTests.cpp" />
     <ClCompile Include="UiTests\SscSettingsModelTests.cpp" />
+    <ClCompile Include="UiTests\SscSwitchStopTests.cpp" />
     <ClCompile Include="UiTests\ColorUtilTests.cpp" />
     <ClCompile Include="EmuTests\CreateDiskChoicesTests.cpp" />
     <ClCompile Include="UiTests\HardwareTreeTests.cpp" />

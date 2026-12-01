@@ -522,6 +522,11 @@ void DxuiFocusManager::ChangeFocus (IDxuiControl * ctl, bool showCue)
         {
             ctl->OnFocusChanged (true);
         }
+
+        if (s_focusObserver != nullptr)
+        {
+            s_focusObserver (ctl);
+        }
     }
 }
 

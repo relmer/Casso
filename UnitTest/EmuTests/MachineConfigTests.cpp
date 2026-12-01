@@ -23,6 +23,27 @@ TEST_CLASS (MachineConfigTests)
 {
 public:
 
+    //  A ][+ whose document has "languageCard" gets the card in slot 0, and
+    //  with it 64K.
+    TEST_METHOD (Load_LanguageCardKey_AddsTheCardToAPlus)
+    {
+        std::string            json  = MinimalJson();
+        MachineConfig          config;
+        std::string            error;
+        std::vector<fs::path>  paths = { "/mock" };
+
+
+
+        json.insert (json.find ('{') + 1, "\"languageCard\": true,");
+
+        AssertSucceeded (MachineConfigLoader::Load (json, "Apple2Plus", paths, MockResolveAll, config, error),
+                         TextEncoding::NarrowToWide (error).c_str());
+        Assert::IsTrue   (config.languageCard);
+        Assert::AreEqual (64u, config.GetTotalRamK());
+    }
+
+
+
     TEST_METHOD (Load_ValidJson_ParsesAllFields)
     {
         std::string   json = MinimalJson();
