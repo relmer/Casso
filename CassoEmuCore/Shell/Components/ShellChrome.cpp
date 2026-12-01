@@ -2391,7 +2391,7 @@ SIZE ShellChrome::GetClientSizeForCenterPx (int centerWidthPx, int centerHeightP
 
     for (size_t i = 0; i < std::size (bands); i++)
     {
-        saved[i] = bands[i]->GetBounds();
+        saved[i] = (bands[i] != nullptr) ? bands[i]->GetBounds() : RECT{};
     }
 
     SyncChromeBands();
@@ -2400,7 +2400,10 @@ SIZE ShellChrome::GetClientSizeForCenterPx (int centerWidthPx, int centerHeightP
 
     for (size_t i = 0; i < std::size (bands); i++)
     {
-        bands[i]->SetBounds (saved[i]);
+        if (bands[i] != nullptr)
+        {
+            bands[i]->SetBounds (saved[i]);
+        }
     }
 
     return client;
