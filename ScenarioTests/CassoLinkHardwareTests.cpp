@@ -1033,7 +1033,8 @@ public:
 
     //  Each image in the folder CASSO_PROBE_IMAGES checked as Casso Explorer
     //  checks it, on the installed machines booted at once, and then on each
-    //  machine alone. The results are written to check.txt in CASSO_LINK_OUT.
+    //  machine alone. The results are written to check.txt in CASSO_LINK_OUT,
+    //  and the screen the check ends on to a PNG with the image's file name.
     //  Run only when CASSO_PROBE_IMAGES is set.
     TEST_METHOD (OnDemand_ImagesInAFolder_AreCheckedAsCassoExplorerChecksThem)
     {
@@ -1055,6 +1056,7 @@ public:
             std::string               extension = entry.path().extension().string();
             DiskFormat                format    = extension == ".woz" ? DiskFormat::Woz : extension == ".po" ? DiskFormat::Po : DiskFormat::Dsk;
             std::vector<Byte>         bytes;
+            std::vector<Byte>         png;
             BootReport                report;
             std::string               machine;
             std::vector<std::string>  missing;
@@ -1070,17 +1072,19 @@ public:
                 bytes.assign (std::istreambuf_iterator<char> (in), std::istreambuf_iterator<char>());
             }
 
-            if (!IsFiveAndAQuarter (bytes, format == DiskFormat::Woz))
+            if (!IsFiveAndAQuarter (bytes, format == DiskFormat::Woz) && !BootProbe::IsThreeAndAHalf (bytes, format))
             {
-                log << entry.path().filename().string() << ": skipped, not a 5.25-inch disk." << std::endl;
+                log << entry.path().filename().string() << ": skipped, not a floppy disk." << std::endl;
                 continue;
             }
 
             AssertSucceeded (BootCheck::Run (bytes, format, "", BootProbe::Limits(), BootCheck::BuildInstalled, report, machine, missing));
+            AssertSucceeded (PicturePreview::EncodePng (report.frame, report.width, report.height, png));
+            WriteFile (out / (entry.path().filename().string() + ".png"), png);
 
             log << entry.path().filename().string() << ": at once, " << BootProbe::GetVerdictName (report.verdict) << " on " << machine << ". " << report.reason << std::endl;
 
-            for (const std::string & id : BootCheck::GetMachines (""))
+            for (const std::string & id : BootCheck::GetMachines ("", false, BootProbe::IsThreeAndAHalf (bytes, format)))
             {
                 BootCheck::Built  built;
                 BootReport        alone;

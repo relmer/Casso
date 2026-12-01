@@ -2,6 +2,9 @@
 
 #include "DiskCheck/BootProbe.h"
 #include "Devices/Disk/DiskImageStore.h"
+#include "Devices/Disk/MemoryImageFileIo.h"
+#include "Devices/Floppy35/Apple2cPlusDiskPort.h"
+#include "Devices/Floppy35/Sony35Drive.h"
 #include "Devices/RamDevice.h"
 #include "Machines/Apple2/Apple2e/Apple2eSoftSwitchBank.h"
 #include "Machines/Apple2/Common/Apple80ColTextMode.h"
@@ -9,6 +12,7 @@
 #include "Machines/Apple2/Common/AppleHiResMode.h"
 #include "Machines/Apple2/Common/AppleTextMode.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
+#include "Machines/Apple2/Common/WozLoader.h"
 #include "Shell/MachineBuilder.h"
 #include "Shell/MachineHost.h"
 #include "Ui/Chrome/ChromeMetrics.h"
@@ -21,15 +25,24 @@
 //
 //  BootProbe::Probe
 //
+//  The 3.5-inch drive reads its image through the in-memory file, so the
+//  image is ejected before the file goes away, on every path out.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT BootProbe::Probe (MachineHost & host, MachineBuilder & builder, const std::vector<Byte> & image, DiskFormat format, const Limits & limits, BootReport & outReport,
                           const std::atomic<bool> * stop)
 {
-    HRESULT      hr      = S_OK;
-    Trace        trace;
-    int          settled = 0;
-    std::string  path    = format == DiskFormat::Woz ? "probe.woz" : "probe.dsk";
+    HRESULT                             hr       = S_OK;
+    HRESULT                             hrEject  = S_OK;
+    Trace                               trace;
+    int                                 settled  = 0;
+    bool                                is35     = IsThreeAndAHalf (image, format);
+    std::string                         path     = format == DiskFormat::Woz ? "probe.woz" : is35 ? "probe.po" : "probe.dsk";
+    Apple2cPlusDiskPort               * port     = host.GetRefs().apple2cPlusDiskPort;
+    Sony35Drive                       * drive35  = nullptr;
+    std::unique_ptr<MemoryImageFileIo>  memory;
+    std::wstring                        error;
 
 
 
@@ -37,8 +50,22 @@ HRESULT BootProbe::Probe (MachineHost & host, MachineBuilder & builder, const st
 
     host.PowerCycle();
 
-    hr = host.GetDiskStore().MountFromBytes (kDiskSlot, kDiskDrive, path, format, image);
-    CHR (hr);
+    if (is35)
+    {
+        CBREx (port != nullptr, HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED));
+
+        memory = std::make_unique<MemoryImageFileIo> (path, image);
+
+        hr = port->GetInternalDrive().Insert (*memory, path, WriteProtectInfo(), error);
+        CHR (hr);
+
+        drive35 = &port->GetInternalDrive();
+    }
+    else
+    {
+        hr = host.GetDiskStore().MountFromBytes (kDiskSlot, kDiskDrive, path, format, image);
+        CHR (hr);
+    }
 
     for (int slice = 0; slice < limits.slices && settled < limits.bootedSlices; slice++)
     {
@@ -52,10 +79,19 @@ HRESULT BootProbe::Probe (MachineHost & host, MachineBuilder & builder, const st
 
         RenderFrame (host, builder, outReport.frame, outReport.width, outReport.height);
 
-        sample.frameHash    = HashFrame (outReport.frame);
-        sample.quarterTrack = drive != nullptr ? drive->GetQuarterTrack() : 0;
-        sample.isMotorOn    = drive != nullptr && drive->IsMotorOn();
-        sample.pc           = host.GetCpu()->GetPC();
+        sample.frameHash = HashFrame (outReport.frame);
+        sample.pc        = host.GetCpu()->GetPC();
+
+        if (drive35 != nullptr)
+        {
+            sample.quarterTrack = drive35->GetTrack() * s_kQuartersPerTrack;
+            sample.isMotorOn    = drive35->IsMotorOn();
+        }
+        else
+        {
+            sample.quarterTrack = drive != nullptr ? drive->GetQuarterTrack() : 0;
+            sample.isMotorOn    = drive != nullptr && drive->IsMotorOn();
+        }
 
         trace.samples.push_back (sample);
 
@@ -82,10 +118,49 @@ HRESULT BootProbe::Probe (MachineHost & host, MachineBuilder & builder, const st
     outReport.isTextMode = trace.isTextMode;
     outReport.verdict    = Judge (trace, limits, outReport.reason);
 
-    host.GetDiskStore().Eject (kDiskSlot, kDiskDrive);
+    if (drive35 == nullptr)
+    {
+        host.GetDiskStore().Eject (kDiskSlot, kDiskDrive);
+    }
 
 Error:
+    if (drive35 != nullptr)
+    {
+        hrEject = drive35->Eject();
+        IGNORE_RETURN_VALUE (hrEject, S_OK);
+    }
+
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BootProbe::IsThreeAndAHalf
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BootProbe::IsThreeAndAHalf (const std::vector<Byte> & image, DiskFormat format)
+{
+    WozLoader::Description  about;
+    bool                    is35 = false;
+
+
+
+    if (format == DiskFormat::Woz)
+    {
+        WozLoader::Describe (image, about);
+        is35 = about.isWoz && about.diskType == WozLoader::kDiskType35;
+    }
+    else
+    {
+        is35 = image.size() == s_kTwoSidedBytes || image.size() == s_kOneSidedBytes;
+    }
+
+    return is35;
 }
 
 
@@ -343,10 +418,11 @@ BootVerdict BootProbe::Judge (const Trace & trace, const Limits & limits, std::s
         verdict   = BootVerdict::NotBootable;
         outReason = "The disk is a data disk with no DOS to boot.";
     }
-    else if (HasRow (trace.rows, "Check Disk Drive") || HasRow (trace.rows, "CHECK DISK DRIVE"))
+    else if (HasRow (trace.rows, "Check Disk Drive") || HasRow (trace.rows, "CHECK DISK DRIVE") || HasRow (trace.rows, "UNABLE TO FIND A BOOTABLE DISK"))
     {
-        //  The //c ROM prints this when the disk in its drive has no boot
-        //  code it can load: a blank or a data disk.
+        //  The //c ROM prints the first when the disk in its drive has no
+        //  boot code it can load, a blank or a data disk, and the //c Plus
+        //  ROM prints the last.
         verdict   = BootVerdict::NotBootable;
         outReason = "The disk has no boot code on it.";
     }

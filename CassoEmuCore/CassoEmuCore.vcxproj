@@ -1067,6 +1067,7 @@
     <ClCompile Include="Devices\Disk\Archives\GzipFile.cpp" />
     <ClCompile Include="Devices\Disk\Archives\ArchiveVolume.cpp" />
     <ClCompile Include="Devices\Disk\MemoryBlockStore.cpp" />
+    <ClCompile Include="Devices\Disk\MemoryImageFileIo.cpp" />
     <ClCompile Include="Devices\Disk\OffsetBlockStore.cpp" />
     <ClCompile Include="Devices\Disk\CachingBlockStore.cpp" />
     <ClCompile Include="Devices\Disk\DosOrderBlockStore.cpp" />
@@ -2106,6 +2107,7 @@
     <ClInclude Include="Devices\Disk\Archives\ArchiveVolume.h" />
     <ClInclude Include="Devices\Disk\IBlockStore.h" />
     <ClInclude Include="Devices\Disk\MemoryBlockStore.h" />
+    <ClInclude Include="Devices\Disk\MemoryImageFileIo.h" />
     <ClInclude Include="Devices\Disk\OffsetBlockStore.h" />
     <ClInclude Include="Devices\Disk\CachingBlockStore.h" />
     <ClInclude Include="Devices\Disk\DosOrderBlockStore.h" />

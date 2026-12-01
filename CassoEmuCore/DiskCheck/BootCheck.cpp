@@ -267,7 +267,7 @@ std::string BootCheck::GetMachineName (const std::string & machineId)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::vector<std::string> BootCheck::GetMachines (const std::string & capturedFrom, bool isThirteen)
+std::vector<std::string> BootCheck::GetMachines (const std::string & capturedFrom, bool isThirteen, bool isThreeAndAHalf)
 {
     std::vector<std::string>  machines;
     std::string               first    = GetMachineId (capturedFrom);
@@ -275,11 +275,18 @@ std::vector<std::string> BootCheck::GetMachines (const std::string & capturedFro
 
 
 
-    for (const std::string & id : { thirteen, first, std::string (kEnhanced), std::string (kPlus) })
+    if (isThreeAndAHalf)
     {
-        if (!id.empty() && std::find (machines.begin(), machines.end(), id) == machines.end())
+        machines.push_back (kCPlus);
+    }
+    else
+    {
+        for (const std::string & id : { thirteen, first, std::string (kEnhanced), std::string (kPlus) })
         {
-            machines.push_back (id);
+            if (!id.empty() && std::find (machines.begin(), machines.end(), id) == machines.end())
+            {
+                machines.push_back (id);
+            }
         }
     }
 
@@ -375,7 +382,7 @@ HRESULT BootCheck::Run (const std::vector<Byte> & image, DiskFormat format, cons
     outMissing.clear();
 
     //  The machines are built on this thread, and each boots on another.
-    for (const std::string & id : GetMachines (capturedFrom, IsThirteenSector (image, format)))
+    for (const std::string & id : GetMachines (capturedFrom, IsThirteenSector (image, format), BootProbe::IsThreeAndAHalf (image, format)))
     {
         Built        built;
         std::string  error;

@@ -78,6 +78,7 @@ public:
 
     static constexpr const char *  kEnhanced = "Apple2eEnhanced";
     static constexpr const char *  kPlus     = "Apple2Plus";
+    static constexpr const char *  kCPlus    = "Apple2cPlus";
     static constexpr const char *  kThirteen = "/13";                  // after a machine's id, its Disk II has the 13-sector boot ROM
     static constexpr const char *  kRom13    = "Disk2_13Sector.rom";
 
@@ -86,8 +87,10 @@ public:
     static HRESULT      Run (const std::vector<Byte> & image, DiskFormat format, const std::string & capturedFrom, const BootProbe::Limits & limits,
                              const MachineFn & build, BootReport & outReport, std::string & outMachine, std::vector<std::string> & outMissing);
 
-    //  The machines, in order, with none twice: a 13-sector disk's first.
-    static std::vector<std::string>  GetMachines (const std::string & capturedFrom, bool isThirteen = false);
+    //  The machines, in order, with none twice: a 13-sector disk's first. A
+    //  3.5-inch disk's machine is the //c Plus alone, which boots its internal
+    //  3.5-inch drive at power on.
+    static std::vector<std::string>  GetMachines (const std::string & capturedFrom, bool isThirteen = false, bool isThreeAndAHalf = false);
 
     //  Whether an image is a WOZ whose boot sector format is 13-sector.
     static bool         IsThirteenSector (const std::vector<Byte> & image, DiskFormat format);
