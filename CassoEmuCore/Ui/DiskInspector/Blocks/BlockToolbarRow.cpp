@@ -29,8 +29,8 @@ void BlockToolbarRow::Create (DxuiPanel & parent, const InspectorCommands * comm
         return;
     }
 
-    m_goToBox.SetHint           (L"Block: 313 or $139");
-    m_goToBox.SetTooltip        (L"Go to a block: its number, or $ and its number in hex. Enter goes there.");
+    m_goToBox.SetHint           (L"Block: 2748 or $ABC");
+    m_goToBox.SetTooltip        (L"Type a block number in decimal, or in hex after $, and press Enter");
     m_goToBox.SetWidthDip       (kGoToWidthDip);
     m_goToBox.SetHwnd           (hwnd);
     m_goToBox.SetTextRenderer   (text);
