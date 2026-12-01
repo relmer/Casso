@@ -210,6 +210,46 @@ public:
 
 
 
+    //  A disk changed in a block device is listed when the drive is visited
+    //  again, as a Disk II drive's is.
+    TEST_METHOD (ABlockDeviceVisitedAgain_ListsItsNewDisk)
+    {
+        Rig                    rig;
+        std::vector<TreeNode>  nodes  = rig.WaitForDriveNodes();
+        std::vector<Byte>      volume (1600 * 512, 0);
+        VolumeListing          listing;
+        VolumeKind             kind   = VolumeKind::Unknown;
+        HRESULT                result = S_OK;
+        std::string            message;
+        bool                   listed = false;
+        auto                   until  = std::chrono::steady_clock::now() + std::chrono::seconds (20);
+
+
+
+        Assert::AreEqual ((size_t) 3, nodes.size());
+        AssertSucceeded  (ProDosSkeleton::Write (volume, "NEWDISK"));
+
+        //  The first disk is read before it is changed.
+        AssertSucceeded  (rig.Load (nodes[2].location));
+        Assert::AreEqual (std::string ("BIGDISK"), rig.fixture.list.listing.volumeName);
+
+        rig.apple.blockDisk = volume;
+        rig.loader.RevisitLink (nodes[2].location);
+
+        do
+        {
+            rig.links->ProbeDrives();
+            listed = rig.links->TryGetListing ("Test", CassoLinkBlockDevices::kFirstDrive, std::string(), listing, kind, result, message);
+            IGNORE_RETURN_VALUE (listed, true);
+            std::this_thread::yield();
+        }
+        while (listing.volumeName != "NEWDISK" && std::chrono::steady_clock::now() < until);
+
+        Assert::AreEqual (std::string ("NEWDISK"), listing.volumeName);
+    }
+
+
+
     TEST_METHOD (ABlockDevicesNode_ListsItsVolume)
     {
         Rig                    rig;

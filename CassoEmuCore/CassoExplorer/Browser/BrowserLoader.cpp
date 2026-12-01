@@ -931,6 +931,7 @@ void BrowserLoader::RevisitLink (const Location & location)
     ULONGLONG      now     = GetTickCount64();
     auto           readAt  = m_linkReadAt.find (location.path);
     bool           recent  = readAt != m_linkReadAt.end() && now - readAt->second < kLinkRevisitMs;
+    int            drives  = 0;
 
 
 
@@ -949,7 +950,11 @@ void BrowserLoader::RevisitLink (const Location & location)
         return;
     }
 
-    for (int each = 1; each <= CassoLinkSessionTypes::kDriveCount; each++)
+    //  The block drives follow the 5.25-inch pair, so a disk put in a 3.5-inch
+    //  drive or a UniDisk is listed on the next visit too.
+    drives = CassoLinkSessionTypes::kDriveCount + (int) m_parts.sources.links->GetBlockDevices (name).size();
+
+    for (int each = 1; each <= drives; each++)
     {
         if ((drive == 0 || drive == each) && !m_parts.sources.links->IsWritingDisk (name, each))
         {
