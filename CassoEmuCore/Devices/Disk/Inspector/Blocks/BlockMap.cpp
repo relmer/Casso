@@ -175,30 +175,24 @@ uint32_t BlockMap::GetNodeBlock (uint32_t tree, uint32_t node) const
 
 int BlockMap::GetPriority (SectorRole role)
 {
-    static constexpr SectorRole  kOrder[] =
+    //  Called for every block of a volume, so a switch rather than a search.
+    switch (role)
     {
-        SectorRole::Free,
-        SectorRole::FileData,
-        SectorRole::UnusedCatalogSector,
-        SectorRole::IndexBlock,
-        SectorRole::Subdirectory,
-        SectorRole::CatalogOrDirectory,
-        SectorRole::VolumeBitmap,
-        SectorRole::BootArea,
-        SectorRole::VtocOrKeyBlock,
-        SectorRole::BadBlocksFile,
-        SectorRole::AllocatedUnowned,
-        SectorRole::OwnedMarkedFree,
-        SectorRole::CrossLinked,
-    };
-
-
-
-    const SectorRole  * found = std::find (std::begin (kOrder), std::end (kOrder), role);
-
-
-
-    return found == std::end (kOrder) ? 0 : (int) (found - std::begin (kOrder));
+        case SectorRole::Free:                return 0;
+        case SectorRole::FileData:            return 1;
+        case SectorRole::UnusedCatalogSector: return 2;
+        case SectorRole::IndexBlock:          return 3;
+        case SectorRole::Subdirectory:        return 4;
+        case SectorRole::CatalogOrDirectory:  return 5;
+        case SectorRole::VolumeBitmap:        return 6;
+        case SectorRole::BootArea:            return 7;
+        case SectorRole::VtocOrKeyBlock:      return 8;
+        case SectorRole::BadBlocksFile:       return 9;
+        case SectorRole::AllocatedUnowned:    return 10;
+        case SectorRole::OwnedMarkedFree:     return 11;
+        case SectorRole::CrossLinked:         return 12;
+        default:                              return 0;
+    }
 }
 
 
@@ -303,4 +297,97 @@ std::wstring BlockMap::FormatBlockFinding (SectorRole role)
     }
 
     return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockMapReporter::Tick
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockMapReporter::Tick (const BlockMap & map)
+{
+    std::chrono::steady_clock::time_point  now = std::chrono::steady_clock::now();
+
+
+
+    if (!m_progress || now - m_last < kInterval)
+    {
+        return;
+    }
+
+    m_last = now;
+    m_progress (map);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockMapSummary::Summarize
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockMapSummary::Summarize (const BlockMap & map, BlockMapSummary & outSummary)
+{
+    uint32_t  count = map.GetBlockCount();
+
+
+
+    outSummary            = BlockMapSummary();
+    outSummary.fileSystem = map.fileSystem;
+    outSummary.volumeName = map.volumeName;
+    outSummary.files      = map.files;
+    outSummary.fileCount  = (uint32_t) std::ranges::count_if (map.entries, [] (const BlockFileEntry & entry) { return !entry.isDirectory; });
+
+    outSummary.roles.resize  (count);
+    outSummary.owners.resize (count);
+
+    for (uint32_t block = 0; block < count; block++)
+    {
+        const BlockMapEntry &  entry = map.blocks[block];
+
+        outSummary.roles[block]  = entry.role;
+        outSummary.owners[block] = !entry.owners.empty() && entry.owners[0] >= 0 ? entry.owners[0] : -1;
+
+        if (entry.owners.size() > 1)
+        {
+            outSummary.shared[block] = map.DescribeOwners (block);
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockMapSummary::DescribeOwners
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring BlockMapSummary::DescribeOwners (uint32_t block) const
+{
+    auto  found = shared.find (block);
+
+
+
+    if (found != shared.end())
+    {
+        return found->second;
+    }
+
+    if (block >= owners.size() || owners[block] < 0 || owners[block] >= (int32_t) files.size())
+    {
+        return std::wstring();
+    }
+
+    return files[owners[block]];
 }

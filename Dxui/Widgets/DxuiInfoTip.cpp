@@ -2,6 +2,7 @@
 
 #include "Widgets/DxuiInfoTip.h"
 #include "Core/DxuiFocusRing.h"
+#include "Core/DxuiFocusManager.h"
 
 
 
@@ -110,9 +111,23 @@ void DxuiInfoTip::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const
 
     if (IsVisible())
     {
-        hr = text.DrawString (kGlyph, (float) bounds.left, (float) bounds.top,
+        const wchar_t *  glyph = kGlyph;
+        uint32_t         color = m_isHovered ? theme.Foreground() : theme.ForegroundMuted();
+
+        if (m_severity == DxuiInfoBar::Severity::Warning)
+        {
+            glyph = kWarningGlyph;
+            color = theme.WarningAccent();
+        }
+        else if (m_severity == DxuiInfoBar::Severity::Error)
+        {
+            glyph = kErrorGlyph;
+            color = theme.ErrorForeground();
+        }
+
+        hr = text.DrawString (glyph, (float) bounds.left, (float) bounds.top,
                               (float) (bounds.right - bounds.left), (float) (bounds.bottom - bounds.top),
-                              m_isHovered ? theme.Foreground() : theme.ForegroundMuted(), fontPx, kGlyphFace,
+                              color, fontPx, kGlyphFace,
                               DxuiTextHAlign::Center, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
         IGNORE_RETURN_VALUE (hr, S_OK);
 
@@ -132,6 +147,27 @@ void DxuiInfoTip::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  DxuiInfoTip::OnMouse
+//
+//  DxuiInfoTip::CloseOpenUnlessFocused
+//
+//  Any focus change, from a click, Tab or an arrow key, closes the pinned
+//  tip unless the focus moved to the tip itself.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiInfoTip::CloseOpenUnlessFocused (IDxuiControl * focused)
+{
+    if (s_open != nullptr && s_open != focused)
+    {
+        s_open->Close();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
 //
 //  Display the tip while the pointer is over the glyph, and hide it once the
 //  pointer moves off the glyph or out of the window, unless it is pinned. A
@@ -166,11 +202,15 @@ bool DxuiInfoTip::OnMouse (const DxuiMouseEvent & ev)
     }
     else if (inside && !pinned && !m_text.empty())
     {
-        m_tooltip.RequestShow (bounds, m_text, nowMs);
+        // An info tip has nothing else to do on hover, so its tip shows at
+        // once rather than after the usual tooltip dwell, and is up for as
+        // long as the pointer is over the glyph. A repeat while it is up has
+        // no effect.
+        m_tooltip.RequestShowNow (bounds, m_text, nowMs);
     }
     else if (m_isHovered && !pinned)
     {
-        m_tooltip.RequestHide (nowMs);
+        m_tooltip.HideImmediate();
     }
 
     m_isHovered = inside;
@@ -255,6 +295,8 @@ void DxuiInfoTip::Open()
 
     if (!m_text.empty())
     {
+        DxuiFocusManager::SetFocusObserver (&DxuiInfoTip::CloseOpenUnlessFocused);
+
         m_tooltip.RequestShowNow (GetBounds(), m_text, GetNowMs());
         s_open = this;
     }

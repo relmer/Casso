@@ -96,8 +96,9 @@ public:
     RECT               GetPanelRect  (int classIndex) const;
     int                GetOpenClass  () const { return m_openClass; }
 
-    //  Opens the fan of the widget under the pointer. The fan remains open
-    //  while the pointer is in the class's box. Returns true when the open
+    //  Opens the fan of the box under the pointer, its arrow included. The
+    //  fan remains open while the pointer is in the class's box. Returns
+    //  true when the open
     //  fan changed. With every class expanded, nothing changes.
     bool  UpdateHover (POINT pt);
     void  Close       ();

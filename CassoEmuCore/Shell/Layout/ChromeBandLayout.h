@@ -28,6 +28,8 @@ struct ChromeBandInputs
     int    toolbarBandDp       = 0;
     int    changeBandPx        = 0;       // already measured against the client width
     int    captureBandPx       = 0;
+    bool   showStatusBar       = false;   // the status bar is turned on and the window is not fullscreen
+    int    statusBandDp        = 0;
 };
 
 
@@ -51,6 +53,7 @@ struct ChromeBandHeightsPx
     int  capture  = 0;
     int  drive    = 0;
     int  switches = 0;
+    int  status   = 0;
 };
 
 

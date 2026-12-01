@@ -108,6 +108,7 @@ private:
     HACCEL     m_accelTable            = nullptr;
 
     bool       m_initialSizeReconciled = false;
+    bool       m_frameApplied          = false;
 
     bool       m_startMaximized        = false;
 

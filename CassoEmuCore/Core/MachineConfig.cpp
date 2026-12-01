@@ -1547,6 +1547,7 @@ HRESULT MachineConfigLoader::Load (
     const JsonValue    * pInternalDevs  = nullptr;
     const JsonValue    * pKeyboard      = nullptr;
     bool                 fDefined       = false;
+    HRESULT              hrLanguageCard = S_OK;
 
 
 
@@ -1671,6 +1672,10 @@ HRESULT MachineConfigLoader::Load (
         LoadKeyboardConfig (*pKeyboard, outConfig);
     }
 
+    outConfig.languageCard = false;
+    hrLanguageCard         = root.GetBool (kpszLanguageCardKey, outConfig.languageCard);
+    IGNORE_RETURN_VALUE (hrLanguageCard, S_OK);
+
     //
     // Last, and deliberately last: a shipped machine's invariant hardware comes
     // from its definition in code, whatever the document just said.
@@ -1704,6 +1709,7 @@ void MachineConfigLoader::ApplyMachineDefinition (
     MachineConfig & outConfig)
 {
     const MachineDefinition *  definition = MachineDefinitions::Find (machineName);
+    bool                       hasCard    = false;
 
 
 
@@ -1716,6 +1722,17 @@ void MachineConfigLoader::ApplyMachineDefinition (
     outConfig.ram                = definition->ram;
     outConfig.internalDevices    = definition->internalDevices;
     outConfig.keyboardType       = definition->keyboardType;
+
+    // Slot 0's Language Card, on a machine that has none built in.
+    for (const InternalDevice & device : outConfig.internalDevices)
+    {
+        hasCard = hasCard || device.type == kpszLanguageCardDevice;
+    }
+
+    if (outConfig.languageCard && !hasCard)
+    {
+        outConfig.internalDevices.push_back (InternalDevice { .type = kpszLanguageCardDevice });
+    }
 }
 
 

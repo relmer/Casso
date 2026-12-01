@@ -240,29 +240,87 @@ void ExplorerClipboard::CopySelectedPaths()
 
 void ExplorerClipboard::PasteHere (const std::wstring & folder)
 {
-    IShellItemVerbs::PasteResult  pasted;
-    ComPtr<IDataObject>           data;
-    HRESULT                       hr     = OleGetClipboard (&data);
+    std::unique_ptr<PendingPaste>  pending = std::make_unique<PendingPaste>();
+    ComPtr<IDataObject>            data;
+    HRESULT                        hr      = OleGetClipboard (&data);
+    HWND                           hwnd    = m_context.window.GetHwnd();
+    IShellItemVerbs              & verbs   = m_context.shellVerbs;
 
 
+
+    pending->folder = folder;
 
     //  An image's or a linked Apple's files are written here rather than by
     //  the folder's drop target, whose name clash prompt has no Keep both and
     //  gives the files a folder they never came from.
     if (SUCCEEDED (hr) && ActionsCopy::IsCassoCopy (data.Get()))
     {
-        CassoExplorerActions::Outcome  outcome = m_context.actions.PasteVirtualFiles (data.Get(), folder, m_context.prompts.MakeCollisionPrompt(), pasted.created);
+        CassoExplorerActions::Outcome  outcome = m_context.actions.PasteVirtualFiles (data.Get(), folder, m_context.prompts.MakeCollisionPrompt(), pending->pasted.created);
 
         m_context.verbs.ReportOutcome (outcome, L"Copy");
-        pasted.sources.assign (pasted.created.size(), std::wstring());
+        pending->pasted.sources.assign (pending->pasted.created.size(), std::wstring());
 
         //  A cut's files are deleted where they were, now they are here.
         ReportPasted (data.Get(), outcome);
+
+        pending->hr = hr;
+        FinishPaste (std::move (pending));
+        return;
     }
-    else
+
+    //  The shell's copy blocks its thread until the last byte is written,
+    //  which from a slow memory card takes minutes, so it runs on a separate
+    //  thread. The shell's progress dialog is accurate only with an owner,
+    //  and an owner on another thread would block this window's input, so
+    //  the owner is a hidden window of the copy's thread over this window.
+    std::thread ([hwnd, &verbs, pending = std::move (pending)] () mutable
     {
-        hr = m_context.shellVerbs.PasteInto (m_context.window.GetHwnd(), folder, pasted);
-    }
+        HRESULT  hrOle  = OleInitialize (nullptr);
+        BOOL     posted = FALSE;
+        RECT     area   = {};
+        HWND     owner  = nullptr;
+
+        GetWindowRect (hwnd, &area);
+        owner = CreateWindowExW (WS_EX_TOOLWINDOW, L"STATIC", L"", WS_POPUP, area.left, area.top, area.right - area.left, area.bottom - area.top, nullptr, nullptr, nullptr, nullptr);
+
+        pending->hr = verbs.PasteInto (owner != nullptr ? owner : hwnd, pending->folder, pending->pasted);
+
+        if (owner != nullptr)
+        {
+            DestroyWindow (owner);
+        }
+
+        if (SUCCEEDED (hrOle))
+        {
+            OleUninitialize();
+        }
+
+        posted = PostMessageW (hwnd, (UINT) AppMessage::ExplorerPasteDone, 0, (LPARAM) pending.get());
+
+        if (posted)
+        {
+            pending.release();
+        }
+    }).detach();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerClipboard::FinishPaste
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExplorerClipboard::FinishPaste (std::unique_ptr<PendingPaste> pending)
+{
+    const std::wstring            & folder = pending->folder;
+    IShellItemVerbs::PasteResult  & pasted = pending->pasted;
+    HRESULT                         hr     = pending->hr;
+
+
 
     //  After a paste that failed or was canceled, the cut files remain cut,
     //  as in File Explorer. Any error is in the shell's dialog.
@@ -275,6 +333,15 @@ void ExplorerClipboard::PasteHere (const std::wstring & folder)
     for (size_t i = 0; pasted.moved && i < pasted.sources.size() && i < pasted.created.size(); i++)
     {
         m_context.actions.GetA2retroNet().NoteMove (pasted.sources[i], pasted.created[i]);
+    }
+
+    //  A large image's record follows it, so the copy isn't read again.
+    for (size_t i = 0; m_context.browser.GetImageRecords() != nullptr && i < pasted.sources.size() && i < pasted.created.size(); i++)
+    {
+        if (!pasted.sources[i].empty())
+        {
+            m_context.browser.GetImageRecords()->CopyRecord (pasted.sources[i], pasted.created[i], pasted.moved);
+        }
     }
 
     //  An image pasted onto an A2Pico card is set as a drive once Windows

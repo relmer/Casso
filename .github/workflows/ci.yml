@@ -65,21 +65,14 @@ jobs:
       # 2"). Code analysis runs on the same 64-bit compiler, as Build.ps1's
       # -RunCodeAnalysis does locally, so the two agree.
       #
-      # Code analysis in x64 Debug only. It makes a rebuild about 2.3 times
-      # as long, and on a 4-core runner it was most of every job. The other
-      # configurations are analyzed by Build.ps1 -Target RebuildAll
-      # -RunCodeAnalysis before a master merge.
+      # No code analysis here: the analyze job below runs it beside this one.
       #
       # Every project but ScenarioTests. CI doesn't run the scenario tests, and
       # building them took a sixth of each job. Build.ps1 builds them locally.
       - name: Build
         shell: pwsh
         run: |
-          $props = @()
-          if ('${{ matrix.configuration }}' -eq 'Debug') {
-              $props += '-p:EnableCppCoreCheck=true', '-p:RunCodeAnalysis=true', '-p:CodeAnalysisTreatWarningsAsErrors=true'
-          }
-          msbuild Casso.sln -m -t:"Ehm;CassoCore;Dxui;MeshCreator;CassoEmuCore;Casso;CassoCli;CassoExplorer;CassoShellExtension;CassoStorageCardBroker;UnitTest" -p:Configuration=${{ matrix.configuration }} -p:Platform=${{ matrix.platform }} -p:PreBuildEventUseInBuild=false -p:PostBuildEventUseInBuild=false -p:PreferredToolArchitecture=x64 @props
+          msbuild Casso.sln -m -t:"Ehm;CassoCore;Dxui;MeshCreator;CassoEmuCore;Casso;CassoCli;CassoExplorer;CassoShellExtension;CassoStorageCardBroker;UnitTest" -p:Configuration=${{ matrix.configuration }} -p:Platform=${{ matrix.platform }} -p:PreBuildEventUseInBuild=false -p:PostBuildEventUseInBuild=false -p:PreferredToolArchitecture=x64
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       # The ROMs are Apple's and are not in the repository. The suite reads
@@ -156,6 +149,83 @@ jobs:
             x64/Release/CassoShellExtension.dll
           retention-days: 1
 
+  # The unit suite under Debug AddressSanitizer, the same run as the merge
+  # gate's tests-asan step. A report fails the job even when vstest exits 0:
+  # RunTestShards.ps1 searches each shard's output for it. The instrumented
+  # build goes to x64/DebugAsan, and the sanitizer runtime is copied beside
+  # UnitTest.dll by MSBuild. No job waits on this one, so a slow run does not
+  # delay the release.
+  asan:
+    runs-on: windows-latest
+    timeout-minutes: 60
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Add MSBuild to PATH
+        uses: microsoft/setup-msbuild@v3
+
+      - name: Add VSTest to PATH
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vstest  = & $vswhere -latest -products * -find '**\TestPlatform\vstest.console.exe' |
+                     Select-Object -First 1
+          if (-not $vstest) { throw 'vstest.console.exe not found' }
+          Add-Content $env:GITHUB_PATH (Split-Path $vstest)
+
+      - name: Build
+        shell: pwsh
+        run: |
+          msbuild Casso.sln -m -t:"Ehm;CassoCore;Dxui;MeshCreator;CassoEmuCore;Casso;CassoCli;CassoExplorer;CassoShellExtension;CassoStorageCardBroker;UnitTest" -p:Configuration=Debug -p:Platform=x64 -p:CassoSanitize=Address -p:PreBuildEventUseInBuild=false -p:PostBuildEventUseInBuild=false -p:PreferredToolArchitecture=x64
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Fetch fixture ROMs
+        run: scripts/FetchRoms.ps1 -Fixtures
+
+      # A continue-on-error ASAN_OPTIONS lets a use-after-free print its
+      # report and exit 0. The runner doesn't define it, so clearing it here
+      # guards against a later change to the environment.
+      - name: Run Tests (AddressSanitizer)
+        shell: pwsh
+        run: |
+          Remove-Item Env:ASAN_OPTIONS -ErrorAction SilentlyContinue
+          scripts/RunTestShards.ps1 -TestDll x64/DebugAsan/UnitTest.dll
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+  # Code analysis of x64 Debug, split across runners. Analysis makes a build
+  # about 2.3 times as long, and in one job CassoEmuCore and then UnitTest
+  # took 36 of its 41 minutes. Each group below analyzes only the projects
+  # listed for it (-p:CassoAnalyze, see Directory.Build.props) and builds
+  # their dependencies without analysis. The other configurations are not
+  # analyzed in CI or in the merge gate; Build.ps1 -RunCodeAnalysis analyzes
+  # one on request.
+  analyze:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      matrix:
+        include:
+          - group: core
+            projects: Ehm+CassoCore+Dxui+MeshCreator+CassoEmuCore
+          - group: programs-and-tests
+            projects: Casso+CassoCli+CassoExplorer+CassoShellExtension+CassoStorageCardBroker+UnitTest
+      fail-fast: false
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Add MSBuild to PATH
+        uses: microsoft/setup-msbuild@v3
+
+      # 64-bit tools, for the reason given at the build-and-test build step.
+      - name: Analyze
+        shell: pwsh
+        run: |
+          $targets = '${{ matrix.projects }}' -replace '\+', ';'
+          msbuild Casso.sln -m -t:"$targets" -p:Configuration=Debug -p:Platform=x64 -p:PreBuildEventUseInBuild=false -p:PostBuildEventUseInBuild=false -p:PreferredToolArchitecture=x64 -p:CassoAnalyze=${{ matrix.projects }}
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
   build-arm64:
     runs-on: windows-latest
     timeout-minutes: 45
@@ -172,17 +242,16 @@ jobs:
 
       # 64-bit tools, as the x64 build above uses and for the same reason.
       #
-      # Only the three programs, the shell extension and the libraries they
-      # link, not UnitTest or ScenarioTests. An ARM64 test DLL cannot run on
-      # this x64 runner, and
-      # building the two took over half of the Release job: about twelve
-      # minutes to compile and analyze UnitTest, then six and a half for its
-      # link-time code generation. The x64 jobs compile and run the same test
-      # code.
+      # Only the programs, the shell extension and the libraries they link.
+      # Not UnitTest or ScenarioTests: they don't ship, and an ARM64 test DLL
+      # cannot run on this x64 runner. Building the two took over half of this
+      # job when it did: about twelve minutes to compile and analyze UnitTest,
+      # then six and a half for its link-time code generation. The x64 jobs
+      # compile and run the same test code.
       #
-      # No code analysis, for the reason given at the x64 build step.
+      # No code analysis, for the reason given at the analyze job.
       - name: Build ARM64
-        run: msbuild Casso.sln -m -t:"Casso;CassoCli;CassoExplorer;CassoShellExtension" -p:Configuration=${{ matrix.configuration }} -p:Platform=ARM64 -p:PreBuildEventUseInBuild=false -p:PostBuildEventUseInBuild=false -p:PreferredToolArchitecture=x64
+        run: msbuild Casso.sln -m -t:"Casso;CassoCli;CassoExplorer;CassoShellExtension;CassoStorageCardBroker" -p:Configuration=${{ matrix.configuration }} -p:Platform=ARM64 -p:PreBuildEventUseInBuild=false -p:PostBuildEventUseInBuild=false -p:PreferredToolArchitecture=x64
 
       # Hand the Release ARM64 binaries to the release job so it doesn't rebuild
       # them. Only on master pushes (the only place the release job runs).
@@ -205,7 +274,7 @@ jobs:
     # already exists, this job no-ops (so a re-push without a Version.h bump
     # doesn't overwrite the previous release). The Release x64/ARM64 binaries
     # are reused from the build jobs (download-artifact), not rebuilt here.
-    needs: [build-and-test, build-arm64]
+    needs: [build-and-test, build-arm64, analyze]
     if: github.event_name == 'push' && github.ref == 'refs/heads/master'
     runs-on: windows-latest
     timeout-minutes: 45

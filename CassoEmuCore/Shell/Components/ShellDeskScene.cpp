@@ -1939,7 +1939,37 @@ bool ShellDeskScene::UpdateSceneLabelHover (int x, int y, int64_t nowMs)
 
 
 
-    if (m_shell.DeskSceneActive() && (!stripOn || onStrip))
+    // On the desk, the ray test picks the drive, as a click does. The projected
+    // rectangles overlap in a stack: the //c's covers every drive on it.
+    if (m_shell.DeskSceneActive() && !stripOn)
+    {
+        float           extraT = 0.0f;
+        int             extra  = GetExtraAt (x, y, extraT);
+        SceneHitResult  hit    = DeskSceneHit (x, y);
+
+        if (extra >= 0 && extra < kMaxDeskExtras && GetExtraUnder (hit, x, y) == extra)
+        {
+            hovered = s_kSceneExtraNameCell + extra;
+        }
+        else if (hit.target == SceneHitResult::Target::Drive && hit.driveIndex >= 0 && hit.driveIndex < comp.driveCount)
+        {
+            hovered = hit.driveIndex;
+        }
+
+        for (int i = 0; hovered < 0 && i < comp.driveCount && i < (int) m_sceneDriveLabelRect.size(); i++)
+        {
+            if (PtInRect (&m_sceneDriveLabelRect[i], pt))
+            {
+                hovered = i;
+            }
+        }
+
+        if (hovered < 0 && (PtInRect (&comp.recorderRectPx, pt) || PtInRect (&m_sceneTapeNameRect, pt)))
+        {
+            hovered = s_kSceneTapeNameCell;
+        }
+    }
+    else if (m_shell.DeskSceneActive() && onStrip)
     {
         for (int i = 0; i < comp.driveCount && i < (int) m_sceneDriveLabelRect.size(); i++)
         {
@@ -2497,6 +2527,10 @@ bool ShellDeskScene::TryMakeDriveRowQuad (const DeskSceneComposition & comp, boo
     //  drives.
     isCovered = !m_shell.IsDeskSlideActive() &&
                 DeskSceneLayout::DoLabelRowsLeaveViewport (comp.viewportPx, (LONG) screen[1], gapPx, size.cy);
+
+    // In the auto-hide dock the drives stand at different heights, so every
+    // drive's rows go on its front, where they line up.
+    isCovered = isCovered || m_shell.IsDeskSlideActive();
 
     for (int j = 0; j < comp.driveCount && j < 2; j++)
     {

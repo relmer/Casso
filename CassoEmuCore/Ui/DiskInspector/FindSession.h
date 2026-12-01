@@ -32,6 +32,13 @@ public:
     //  hits where the new count allows.
     void  Repeat (const DiskAnalysis & analysis, bool isAnalysisPartial);
 
+    //  While comparing, the same search over the second image, its hits
+    //  marked as the second image's and added after the first image's.
+    void  AddSecondImage (const DiskAnalysis & analysis);
+
+    //  Marks every hit as the second image's, for a search of it alone.
+    void  SetSecondImage () { for (SearchHit & hit : m_hits) { hit.image = 1; } }
+
     void  Clear  ();
 
     //  The next or previous hit, wrapping; from no selection, the first for a
@@ -43,8 +50,9 @@ public:
 
     bool  IsRepeatDue (bool isAnalysisPartial) const { return m_isPartial && !isAnalysisPartial; }
 
-    //  The hits whose record has not been analyzed again since the search.
-    vector<SearchHit>  GetCurrentHits (const DiskAnalysis & analysis) const;
+    //  The hits whose record has not been analyzed again since the search,
+    //  each checked against its image's analysis.
+    vector<SearchHit>  GetCurrentHits (const DiskAnalysis & analysis, const DiskAnalysis * second = nullptr) const;
 
     const vector<SearchHit>  & GetHits  () const { return m_hits; }
     const DiskSearchQuery    & GetQuery () const { return m_query; }

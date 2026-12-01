@@ -126,10 +126,18 @@ public:
     static constexpr float  kDefaultMaxTextWidthDip = 340.0f;
     void  SetMaxTextWidthDip (float dip) { m_maxTextWidthDip = dip; }
 
+    //  A pointer tip starts this far right of the pointer, so a line drawn at
+    //  the pointer stays in sight; 0 centers it on the pointer.
+    void  SetPointerOffsetDip (int dip) { m_pointerOffsetDip = dip; }
+
     //  Explorer's tips: centered on the pointer and just above it, or just
     //  below where there is no room above on its monitor, rather than on the
     //  anchor; and a card with a shadow and no border.
     void  SetFollowPointer (bool follow) { m_followPointer = follow; }
+
+    //  A tip that opens below the pointer even where it runs past the bottom
+    //  of the work area, as over a status bar along a window's bottom edge.
+    void  SetStaysBelow    (bool staysBelow) { m_staysBelow = staysBelow; }
 
     //  A square of a color beside each of the given lines, for a tip about
     //  colors; with an empty list, no squares are drawn.
@@ -142,8 +150,10 @@ public:
 
     //  A grid under the text, one row of cells per row: each column as wide
     //  as its widest cell, the first column's cells at the left and the rest
-    //  centered. An empty grid draws nothing. Drawn in a popup only.
-    void  SetTable        (const std::vector<std::vector<std::wstring>> & rows);
+    //  centered. An empty grid draws nothing. Drawn in a popup only. A headed
+    //  grid has every cell at the left, a rule under its first row and a rule
+    //  between columns. With text of only spaces, the grid is at the top.
+    void  SetTable        (const std::vector<std::vector<std::wstring>> & rows, bool isHeaded = false);
     UINT  GetDpi          () const   { return m_scaler.GetDpi(); }
     void  SetViewportSize (int widthPx, int heightPx) { m_viewportWPx = widthPx; m_viewportHPx = heightPx; }
     void  SetTheme        (const IDxuiTheme & theme)  { m_bgArgb = theme.TooltipBackground(); m_borderArgb = theme.TooltipBorder(); m_textArgb = theme.TooltipForeground(); }
@@ -248,6 +258,10 @@ private:
     void     MeasureBox        (RECT & outAnchorScreen, SIZE & outSizeDip);
     float    GetSwatchColumnPx () const;
     void     MeasureTable      (float fontPx, float & outWidthPx, float & outHeightPx);
+    float    GetColumnGapPx    () const;
+    float    GetHeaderGapPx    () const;
+    bool     IsTextBlank       () const;
+    void     PaintTableRules   (IDxuiPainter & painter) const;
     int64_t  GetHideAtMs       (int64_t nowMs) const;
 
     //
@@ -283,6 +297,8 @@ private:
     std::vector<std::vector<std::wstring>>    m_table;
     std::vector<float>                        m_tableColumnsPx;
     float                                     m_tableTopPx        = 0.0f;
+    float                                     m_tableWPx          = 0.0f;
+    bool                                      m_isTableHeaded     = false;
     uint32_t                                  m_bgArgb            = 0xFF2D2D2D;
     uint32_t                                  m_borderArgb        = 0xFF606060;
     uint32_t                                  m_textArgb          = 0xFFE8EEF4;
@@ -294,6 +310,7 @@ private:
     bool                                      m_isInstant         = false;
     bool                                      m_hasLifetime       = false;
     bool                                      m_followPointer     = false;
+    bool                                      m_staysBelow        = false;
     float                                     m_maxTextWidthDip   = kDefaultMaxTextWidthDip;
     ActiveTest                                m_pfnIsActive       = nullptr;
     std::vector<DxuiTooltipSwatch>            m_swatches;
@@ -306,4 +323,5 @@ private:
     PointerLocator                            m_pfnLocatePointer  = LocatePointer;
     bool                                      m_isPointerTip      = true;
     bool                                      m_isBelowPointer    = false;
+    int                                       m_pointerOffsetDip  = 0;
 };

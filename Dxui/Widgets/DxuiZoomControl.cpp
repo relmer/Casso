@@ -327,6 +327,10 @@ void DxuiZoomControl::Tick (int64_t nowMs)
 
 
 
-    (void) isMoving;
+    if (isMoving)
+    {
+        DxuiFrameRequest::NoteNow();
+    }
+
     FitBounds();
 }

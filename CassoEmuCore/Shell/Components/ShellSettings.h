@@ -102,6 +102,7 @@ public:
     // like the other live toggles in Settings, and the settings folder.
     void  SetAudioDownloadConsent (const std::string & consent);
     void  SetRomRefreshConsent    (const std::string & consent);
+    void  CheckForDownloads       ();
     void  OpenSettingsFolder      ();
 
     // The data folder, where the preferences files live.
@@ -110,6 +111,7 @@ public:
     // The Settings dialog, shown modeless so the emulator keeps running
     // behind it. `showControllers` lands on the Controllers tab.
     void              OpenSettings          (bool showControllers = false);
+    void              OpenCrtSettings       ();
     SettingsSheet  *  GetSheet              () const { return m_settingsSheet.get(); }
 
     // Destroys a sheet that has closed, and says whether there was one.

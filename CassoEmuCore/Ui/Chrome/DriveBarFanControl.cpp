@@ -231,8 +231,8 @@ void DriveBarFanControl::PaintEntry (
 //
 //  DriveBarFanControl::PaintArrow
 //
-//  An up arrow in the room at the right of a closed class's box, level with
-//  the widget's name row, marking the drives that fan out above it.
+//  An up arrow in the room at the right of a closed class's box, centered
+//  on the widget's height, marking the drives that fan out above it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -240,7 +240,7 @@ void DriveBarFanControl::PaintArrow (IDxuiPainter & painter, const CassoTheme & 
 {
     float  half  = (float) m_scaler.ToPx (kArrowHalfPx);
     float  cx    = (float) (slot.right + panel.right) * 0.5f;
-    float  cy    = (float) slot.top + (float) m_scaler.ToPx (kNameHeightPx) * 0.5f;
+    float  cy    = (float) (slot.top + slot.bottom) * 0.5f;
     float  thick = std::max (1.0f, m_scaler.ToPxf (1.0f) * 1.5f);
 
 

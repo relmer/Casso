@@ -57,8 +57,8 @@ VolumeFlyout::VolumeFlyout()
 //
 //  Muted DISPLAYS as silence -- slider at the bottom, 0% -- while the stored
 //  level survives underneath, so unmuting restores exactly what the user
-//  had. The slider is disabled while muted, so the zeroed display can never
-//  be dragged into becoming the stored value.
+//  had. A press on the slider while muted unmutes, and the drag from 0 sets
+//  the new level.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -67,8 +67,7 @@ void VolumeFlyout::SetVolume (float volume01, bool muted)
     m_volume01 = std::clamp (volume01, 0.0f, 1.0f);
     m_muted    = muted;
 
-    m_slider.SetValue   (m_muted ? 0.0f : m_volume01 * 100.0f);
-    m_slider.SetEnabled (!m_muted);
+    m_slider.SetValue (m_muted ? 0.0f : m_volume01 * 100.0f);
 }
 
 
@@ -87,8 +86,7 @@ void VolumeFlyout::ToggleMute()
 //
 //  VolumeFlyout::Layout / Paint / OnMouse
 //
-//  The slider gets first claim on motion while it is tracking a drag, and
-//  only starts one while UNMUTED.
+//  Motion goes to the slider first while it is tracking a drag.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -101,7 +99,6 @@ void VolumeFlyout::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
 
 void VolumeFlyout::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
 {
-    m_slider.SetEnabled (!m_muted);
     m_slider.Paint (painter, text, theme);
 }
 
@@ -129,8 +126,23 @@ bool VolumeFlyout::OnMouse (const DxuiMouseEvent & ev)
         break;
 
     case DxuiMouseEventKind::Down:
-        handled = !m_muted && m_slider.OnLButtonDown (ev.positionDip.x, ev.positionDip.y);
+    {
+        bool  wasMuted = m_muted;
+
+        m_muted = false;
+        handled = m_slider.OnLButtonDown (ev.positionDip.x, ev.positionDip.y);
+
+        if (!handled)
+        {
+            m_muted = wasMuted;
+        }
+        else if (wasMuted && m_sink)
+        {
+            m_sink (m_volume01, m_muted);
+        }
+
         break;
+    }
 
     case DxuiMouseEventKind::Up:
         handled = m_slider.OnLButtonUp (ev.positionDip.x, ev.positionDip.y);

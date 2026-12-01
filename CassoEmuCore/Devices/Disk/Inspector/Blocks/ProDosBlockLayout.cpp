@@ -115,6 +115,8 @@ void ProDosBlockLayout::MarkBlock (
     {
         entry->owners.push_back (owner);
     }
+
+    walker.reporter->Tick (walker.map);
 }
 
 
@@ -127,9 +129,10 @@ void ProDosBlockLayout::MarkBlock (
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ProDosBlockLayout::Walk (const BlockImage & image, BlockFileSystem fileSystem, BlockMap & outMap)
+void ProDosBlockLayout::Walk (const BlockImage & image, BlockFileSystem fileSystem, BlockMap & outMap, const BlockMapProgress & progress)
 {
-    Walker    walker  { image, outMap, {} };
+    BlockMapReporter  reporter (progress);
+    Walker    walker  { image, outMap, {}, &reporter };
     Block     key     = {};
     uint32_t  blocks  = (uint32_t) (image.size() / kBlockBytes);
     uint32_t  bitmap  = 0;

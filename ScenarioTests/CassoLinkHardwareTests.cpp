@@ -43,8 +43,10 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  CassoLinkHardwareTests
 //
 //  A real Apple on a serial port, with the link program running and no
-//  other program on the port: run only when CASSO_LINK_PORT is set, as
-//  COM3, and pass with nothing done otherwise. CASSO_LINK_DRIVE is the drive,
+//  other program on the port, and tools that work on image files. Each
+//  test's OnDemand_ prefix excludes it from every run whose filter doesn't
+//  contain OnDemand, and a test whose setting isn't set fails. The port is
+//  CASSO_LINK_PORT, as COM3. CASSO_LINK_DRIVE is the drive,
 //  2 when unset, CASSO_LINK_LAST the last track, 34 when unset, and
 //  CASSO_LINK_OUT the folder the files go to, with every packet in trace.log. The host
 //  loads this build's program when the Apple runs another version.
@@ -70,6 +72,23 @@ public:
         }
 
         return text;
+    }
+
+    //  True for a 5.25-inch disk: BootProbe mounts its image in a Disk II, so
+    //  an 800K or hard disk image can't be probed.
+    static bool  IsFiveAndAQuarter (const std::vector<Byte> & bytes, bool isWoz)
+    {
+        WozLoader::Description  about;
+
+
+
+        if (!isWoz)
+        {
+            return bytes.size() == (size_t) NibbleFormat::kImageByteSize;
+        }
+
+        WozLoader::Describe (bytes, about);
+        return about.isWoz && about.diskType == WozLoader::kDiskType525;
     }
 
     //  A time as a WOZ image_date has it: RFC 3339 in UTC, to the second.
@@ -102,7 +121,7 @@ public:
 
     //  The disk captured into capture.woz, its reads into capture.reads, and
     //  each read's progress and the totals into capture.log as they come.
-    TEST_METHOD (RealApple_CapturesTheDisk)
+    TEST_METHOD (OnDemand_RealApple_CapturesTheDisk)
     {
         std::string                    port    = GetSetting ("CASSO_LINK_PORT", "");
         int                            drive   = std::stoi (GetSetting ("CASSO_LINK_DRIVE", "2"));
@@ -120,8 +139,7 @@ public:
 
         if (port.empty())
         {
-            Logger::WriteMessage ("CASSO_LINK_PORT isn't set; no Apple to capture from.\n");
-            return;
+            Assert::Fail (L"CASSO_LINK_PORT isn't set; no Apple to capture from.");
         }
 
         log.open (folder / "capture.log");
@@ -163,7 +181,7 @@ public:
     //  (CassoLinkCapture::ProbeRevolution), into probe.log in CASSO_LINK_OUT:
     //  a disk has a revolution both times and the second is the same; an
     //  empty drive's revolutions are empty.
-    TEST_METHOD (RealApple_ProbesTrackZero)
+    TEST_METHOD (OnDemand_RealApple_ProbesTrackZero)
     {
         std::string                    port   = GetSetting ("CASSO_LINK_PORT", "");
         std::filesystem::path          folder = GetSetting ("CASSO_LINK_OUT", ".");
@@ -178,8 +196,7 @@ public:
 
         if (port.empty())
         {
-            Logger::WriteMessage ("CASSO_LINK_PORT isn't set; no Apple to probe.\n");
-            return;
+            Assert::Fail (L"CASSO_LINK_PORT isn't set; no Apple to probe.");
         }
 
         log.open (folder / "probe.log");
@@ -209,7 +226,7 @@ public:
     //  CassoLinkCapture::kWholeReads times without waiting on a marker, into
     //  positions.reads and positions.woz in CASSO_LINK_OUT: run only when
     //  both CASSO_LINK_PORT and CASSO_READ_POSITIONS are set.
-    TEST_METHOD (RealApple_ReadsThePositions)
+    TEST_METHOD (OnDemand_RealApple_ReadsThePositions)
     {
         std::string                              port   = GetSetting ("CASSO_LINK_PORT", "");
         std::string                              list   = GetSetting ("CASSO_READ_POSITIONS", "");
@@ -229,8 +246,7 @@ public:
 
         if (port.empty() || list.empty())
         {
-            Logger::WriteMessage ("CASSO_LINK_PORT or CASSO_READ_POSITIONS isn't set; no positions to read.\n");
-            return;
+            Assert::Fail (L"CASSO_LINK_PORT or CASSO_READ_POSITIONS isn't set; no positions to read.");
         }
 
         OpenPort (factory, port, settings, opened);
@@ -274,7 +290,7 @@ public:
     //  A real capture's reads, from CASSO_CAPTURE_READS, built into a WOZ
     //  again as rebuilt.woz in CASSO_LINK_OUT, with each whole track's
     //  sectors decoded: run only when CASSO_CAPTURE_READS is set.
-    TEST_METHOD (RealReads_BuildAWoz)
+    TEST_METHOD (OnDemand_RealReads_BuildAWoz)
     {
         std::string                              path   = GetSetting ("CASSO_CAPTURE_READS", "");
         std::filesystem::path                    folder = GetSetting ("CASSO_LINK_OUT", ".");
@@ -291,8 +307,7 @@ public:
 
         if (path.empty())
         {
-            Logger::WriteMessage ("CASSO_CAPTURE_READS isn't set; no reads to build.\n");
-            return;
+            Assert::Fail (L"CASSO_CAPTURE_READS isn't set; no reads to build.");
         }
 
         {
@@ -416,7 +431,7 @@ public:
     //  tracks below to three above, that is the track's stream, and the
     //  range of positions at or above kReadsTrack. Run only when
     //  CASSO_CAPTURE_READS is set.
-    TEST_METHOD (RealReads_PositionsThatReadATrack)
+    TEST_METHOD (OnDemand_RealReads_PositionsThatReadATrack)
     {
         constexpr double  kReadsTrack = 0.9;
         constexpr int     kSpan       = 3;
@@ -432,8 +447,7 @@ public:
 
         if (path.empty())
         {
-            Logger::WriteMessage ("CASSO_CAPTURE_READS isn't set; no reads to measure.\n");
-            return;
+            Assert::Fail (L"CASSO_CAPTURE_READS isn't set; no reads to measure.");
         }
 
         {
@@ -587,7 +601,7 @@ public:
     //  A WOZ from CASSO_CAPTURE_WOZ mounted in an emulated //c and captured
     //  over the link, as a real Apple's disk is, into emulated.woz in
     //  CASSO_LINK_OUT, then booted: run only when CASSO_CAPTURE_WOZ is set.
-    TEST_METHOD (AnEmulatedWoz_IsCapturedAndBoots)
+    TEST_METHOD (OnDemand_AnEmulatedWoz_IsCapturedAndBoots)
     {
         std::string                path   = GetSetting ("CASSO_CAPTURE_WOZ", "");
         std::filesystem::path      folder = GetSetting ("CASSO_LINK_OUT", ".");
@@ -601,8 +615,7 @@ public:
 
         if (path.empty())
         {
-            Logger::WriteMessage ("CASSO_CAPTURE_WOZ isn't set; no image to capture.\n");
-            return;
+            Assert::Fail (L"CASSO_CAPTURE_WOZ isn't set; no image to capture.");
         }
 
         {
@@ -632,7 +645,7 @@ public:
     //  Apple when CASSO_LINK_PORT is set, and on an emulated //c with the
     //  WOZ from CASSO_CAPTURE_WOZ otherwise; run only when CASSO_SYNC_TRACKS
     //  is set.
-    TEST_METHOD (SyncDelay_IsMeasuredOnEachTrack)
+    TEST_METHOD (OnDemand_SyncDelay_IsMeasuredOnEachTrack)
     {
         std::string                    tracks = GetSetting ("CASSO_SYNC_TRACKS", "");
         std::string                    port   = GetSetting ("CASSO_LINK_PORT", "");
@@ -652,8 +665,7 @@ public:
 
         if (tracks.empty())
         {
-            Logger::WriteMessage ("CASSO_SYNC_TRACKS isn't set; no tracks to measure.\n");
-            return;
+            Assert::Fail (L"CASSO_SYNC_TRACKS isn't set; no tracks to measure.");
         }
 
         if (!port.empty())
@@ -746,7 +758,7 @@ public:
     //  track's sector 0 address field. On the real Apple
     //  when CASSO_LINK_PORT is set, and on an emulated //c with the WOZ from
     //  CASSO_CAPTURE_WOZ otherwise; run only when CASSO_STEP_TRACKS is set.
-    TEST_METHOD (StepToSectorZero_IsCounted)
+    TEST_METHOD (OnDemand_StepToSectorZero_IsCounted)
     {
         std::string                    tracks = GetSetting ("CASSO_STEP_TRACKS", "");
         std::string                    port   = GetSetting ("CASSO_LINK_PORT", "");
@@ -768,8 +780,7 @@ public:
 
         if (tracks.empty())
         {
-            Logger::WriteMessage ("CASSO_STEP_TRACKS isn't set; no steps to count.\n");
-            return;
+            Assert::Fail (L"CASSO_STEP_TRACKS isn't set; no steps to count.");
         }
 
         if (!port.empty())
@@ -867,7 +878,7 @@ public:
 
     //  An image from CASSO_BOOT_IMAGE, a WOZ or a DOS-ordered sector image,
     //  booted as LogBoot boots one: run only when CASSO_BOOT_IMAGE is set.
-    TEST_METHOD (AnImage_Boots)
+    TEST_METHOD (OnDemand_AnImage_Boots)
     {
         std::string        path = GetSetting ("CASSO_BOOT_IMAGE", "");
         std::vector<Byte>  sectors;
@@ -876,8 +887,7 @@ public:
 
         if (path.empty())
         {
-            Logger::WriteMessage ("CASSO_BOOT_IMAGE isn't set; no image to boot.\n");
-            return;
+            Assert::Fail (L"CASSO_BOOT_IMAGE isn't set; no image to boot.");
         }
 
         {
@@ -902,7 +912,7 @@ public:
 
     //  The image CASSO_SAVE_IMAGE's saved game drawn for its thumbnail, as
     //  save.png in CASSO_LINK_OUT: run only when CASSO_SAVE_IMAGE is set.
-    TEST_METHOD (ASaveDisk_IsDrawnForItsThumbnail)
+    TEST_METHOD (OnDemand_ASaveDisk_IsDrawnForItsThumbnail)
     {
         std::string            path = GetSetting ("CASSO_SAVE_IMAGE", "");
         std::filesystem::path  out  = GetSetting ("CASSO_LINK_OUT", ".");
@@ -914,8 +924,7 @@ public:
 
         if (path.empty())
         {
-            Logger::WriteMessage ("CASSO_SAVE_IMAGE isn't set; no save to draw.\n");
-            return;
+            Assert::Fail (L"CASSO_SAVE_IMAGE isn't set; no save to draw.");
         }
 
         {
@@ -934,7 +943,7 @@ public:
     //  seconds are written to probe.txt and its last frame to a PNG with the
     //  image's file name, in CASSO_LINK_OUT. Run only when
     //  CASSO_PROBE_IMAGES is set.
-    TEST_METHOD (ImagesInAFolder_AreProbed)
+    TEST_METHOD (OnDemand_ImagesInAFolder_AreProbed)
     {
         std::string            folder = GetSetting ("CASSO_PROBE_IMAGES", "");
         std::filesystem::path  out    = GetSetting ("CASSO_LINK_OUT", ".");
@@ -944,8 +953,7 @@ public:
 
         if (folder.empty())
         {
-            Logger::WriteMessage ("CASSO_PROBE_IMAGES isn't set; no images to probe.\n");
-            return;
+            Assert::Fail (L"CASSO_PROBE_IMAGES isn't set; no images to probe.");
         }
 
         log.open (out / "probe.txt");
@@ -971,6 +979,12 @@ public:
                 std::ifstream  in (entry.path(), std::ios::binary);
 
                 bytes.assign (std::istreambuf_iterator<char> (in), std::istreambuf_iterator<char>());
+            }
+
+            if (!IsFiveAndAQuarter (bytes, isWoz))
+            {
+                log << entry.path().filename().string() << ": skipped, not a 5.25-inch disk." << std::endl;
+                continue;
             }
 
             AssertSucceeded (BootProbe::Probe (machine, machine.GetBuilder(), bytes, isWoz ? DiskFormat::Woz : extension == ".po" ? DiskFormat::Po : DiskFormat::Dsk, BootProbe::Limits(), report));
@@ -1021,7 +1035,7 @@ public:
     //  checks it, on the installed machines booted at once, and then on each
     //  machine alone. The results are written to check.txt in CASSO_LINK_OUT.
     //  Run only when CASSO_PROBE_IMAGES is set.
-    TEST_METHOD (ImagesInAFolder_AreCheckedAsCassoExplorerChecksThem)
+    TEST_METHOD (OnDemand_ImagesInAFolder_AreCheckedAsCassoExplorerChecksThem)
     {
         std::string            folder = GetSetting ("CASSO_PROBE_IMAGES", "");
         std::filesystem::path  out    = GetSetting ("CASSO_LINK_OUT", ".");
@@ -1031,8 +1045,7 @@ public:
 
         if (folder.empty())
         {
-            Logger::WriteMessage ("CASSO_PROBE_IMAGES isn't set; no images to check.\n");
-            return;
+            Assert::Fail (L"CASSO_PROBE_IMAGES isn't set; no images to check.");
         }
 
         log.open (out / "check.txt");
@@ -1055,6 +1068,12 @@ public:
                 std::ifstream  in (entry.path(), std::ios::binary);
 
                 bytes.assign (std::istreambuf_iterator<char> (in), std::istreambuf_iterator<char>());
+            }
+
+            if (!IsFiveAndAQuarter (bytes, format == DiskFormat::Woz))
+            {
+                log << entry.path().filename().string() << ": skipped, not a 5.25-inch disk." << std::endl;
+                continue;
             }
 
             AssertSucceeded (BootCheck::Run (bytes, format, "", BootProbe::Limits(), BootCheck::BuildInstalled, report, machine, missing));
@@ -1127,7 +1146,7 @@ public:
     //  passes that check: after the boot it isn't in the ROM's BRK handler at
     //  $FA40, where a failed check ends. The sector image laid out as Casso
     //  lays out any other is the control, and fails. Run only when both are set.
-    TEST_METHOD (AWozBuiltToTheMeasuredLayouts_PassesWizardrysTrackCheck)
+    TEST_METHOD (OnDemand_AWozBuiltToTheMeasuredLayouts_PassesWizardrysTrackCheck)
     {
         static constexpr uint64_t  kBootCycles = 60'000'000;
         std::string                capture     = GetSetting ("CASSO_WIZARDRY_WOZ", "");
@@ -1146,8 +1165,7 @@ public:
 
         if (capture.empty() || sectorImage.empty())
         {
-            Logger::WriteMessage ("CASSO_WIZARDRY_WOZ and CASSO_WIZARDRY_PO aren't both set; no image to build.\n");
-            return;
+            Assert::Fail (L"CASSO_WIZARDRY_WOZ and CASSO_WIZARDRY_PO aren't both set; no image to build.");
         }
 
         captureBytes = ReadBytes (capture);
@@ -1174,7 +1192,7 @@ public:
     //  track run by the program on each of its tracks, the layouts computed
     //  from the measures, and a WOZ built to them from the sector image
     //  CASSO_WIZARDRY_PO. Run only when both are set.
-    TEST_METHOD (TheMeasuresOfAWizardryDisk_BuildAWozThatPassesItsCheck)
+    TEST_METHOD (OnDemand_TheMeasuresOfAWizardryDisk_BuildAWozThatPassesItsCheck)
     {
         static constexpr uint64_t                 kBootCycles = 60'000'000;
         std::string                               capture     = GetSetting ("CASSO_WIZARDRY_WOZ", "");
@@ -1190,8 +1208,7 @@ public:
 
         if (capture.empty() || sectorImage.empty())
         {
-            Logger::WriteMessage ("CASSO_WIZARDRY_WOZ and CASSO_WIZARDRY_PO aren't both set; no disk to measure.\n");
-            return;
+            Assert::Fail (L"CASSO_WIZARDRY_WOZ and CASSO_WIZARDRY_PO aren't both set; no disk to measure.");
         }
 
         captureBytes = ReadBytes (capture);
@@ -1213,7 +1230,7 @@ public:
     //  after it cover that much more, and the turn's nibbles are the disk's.
     //  The layouts have the disk's track lengths, and the WOZ built to them
     //  passes the check.
-    TEST_METHOD (TheMeasuresOfAWizardryDiskOnASlowDrive_BuildAWozThatPassesItsCheck)
+    TEST_METHOD (OnDemand_TheMeasuresOfAWizardryDiskOnASlowDrive_BuildAWozThatPassesItsCheck)
     {
         static constexpr uint64_t                 kBootCycles = 60'000'000;
         static constexpr double                   kSlow       = 1.02;
@@ -1233,8 +1250,7 @@ public:
 
         if (capture.empty() || sectorImage.empty())
         {
-            Logger::WriteMessage ("CASSO_WIZARDRY_WOZ and CASSO_WIZARDRY_PO aren't both set; no disk to measure.\n");
-            return;
+            Assert::Fail (L"CASSO_WIZARDRY_WOZ and CASSO_WIZARDRY_PO aren't both set; no disk to measure.");
         }
 
         captureBytes = ReadBytes (capture);
@@ -1330,21 +1346,20 @@ public:
     //  between steps. The text screen is written to run.txt and the two
     //  hi-res pages to run_pages.bin, in CASSO_LINK_OUT. Run only when
     //  CASSO_RUN_IMAGE is set.
-    TEST_METHOD (TheBootSounds_AreWrittenAsFiles)
+    TEST_METHOD (OnDemand_TheBootSounds_AreWrittenAsFiles)
     {
         std::filesystem::path  folder = GetSetting ("CASSO_LINK_OUT", "");
 
         if (GetSetting ("CASSO_BOOT_SOUNDS", "").empty())
         {
-            Logger::WriteMessage ("CASSO_BOOT_SOUNDS isn't set; no sounds are written.\n");
-            return;
+            Assert::Fail (L"CASSO_BOOT_SOUNDS isn't set; no sounds are written.");
         }
 
         WriteFile (folder / "booted.wav", BootSounds::MakeBooted());
         WriteFile (folder / "did-not-boot.wav", BootSounds::MakeDidNotBoot());
     }
 
-    TEST_METHOD (AnImage_IsRunWithKeys)
+    TEST_METHOD (OnDemand_AnImage_IsRunWithKeys)
     {
         std::string               path   = GetSetting ("CASSO_RUN_IMAGE", "");
         std::filesystem::path     folder = GetSetting ("CASSO_LINK_OUT", ".");
@@ -1362,8 +1377,7 @@ public:
 
         if (path.empty())
         {
-            Logger::WriteMessage ("CASSO_RUN_IMAGE isn't set; no image to run.\n");
-            return;
+            Assert::Fail (L"CASSO_RUN_IMAGE isn't set; no image to run.");
         }
 
         {

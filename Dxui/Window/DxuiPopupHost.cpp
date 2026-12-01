@@ -395,6 +395,7 @@ HRESULT DxuiPopupHost::Show (ShowParams params)
     m_completionPending  = true;
     m_open               = true;
     m_resultCode         = 0;
+    m_swallowRelease     = false;
 
     // Test mode: no HWND, no swap chain. The state set above is the entire
     // deliverable; tests inspect GetParams(), GetPlacedRectScreenPx(), and
@@ -1155,7 +1156,22 @@ LRESULT DxuiPopupHost::WndProc (UINT msg, WPARAM wp, LPARAM lp)
 
     switch (msg)
     {
+        case WM_LBUTTONUP:
+            //  The release of a press that picked a row and closed the menu
+            //  ends here, so the window under the pointer doesn't take it as
+            //  a click.
+            if (m_swallowRelease)
+            {
+                m_swallowRelease = false;
+                ReleaseCapture();
+                claimed = true;
+            }
+
+            break;
+
         case WM_CAPTURECHANGED:
+            m_swallowRelease = false;
+
             //  A submenu opening from this menu takes the mouse to show itself.
             //  That is not the menu losing the mouse to the rest of the screen,
             //  so the menu stays; the submenu hands the mouse back as it closes.
@@ -1233,11 +1249,13 @@ LRESULT DxuiPopupHost::WndProc (UINT msg, WPARAM wp, LPARAM lp)
                         ancestor->m_params.onClickInside (ancestorPx);
                     }
 
+                    SwallowReleaseIfClosed (msg);
                     claimed = true;
                 }
                 else if (inside && msg == WM_LBUTTONDOWN && m_params.onClickInside)
                 {
                     m_params.onClickInside (POINT { pt.x - m_shadowMarginPx, pt.y - m_shadowMarginPx });
+                    SwallowReleaseIfClosed (msg);
                     claimed = true;
                 }
                 else if (!inside && haveCapture &&
@@ -1698,6 +1716,30 @@ HRESULT DxuiPopupHost::ResizeSwapChain (int widthPx, int heightPx)
 Error:
 
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SwallowReleaseIfClosed
+//
+//  A left press that picked a row closes the menu while the button is down.
+//  The release would then go to whatever window is under the pointer, which
+//  takes it as the end of a click there; the popup takes the mouse until the
+//  release arrives and drops it instead.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiPopupHost::SwallowReleaseIfClosed (UINT msg)
+{
+    if (msg == WM_LBUTTONDOWN && !m_open && m_hwnd != nullptr)
+    {
+        SetCapture (m_hwnd);
+        m_swallowRelease = true;
+    }
 }
 
 
@@ -2788,6 +2830,36 @@ HRESULT DxuiPopupHost::MeasureTextWrapped (const wchar_t  * text,
 
     hr = m_textRenderer.MeasureStringWrapped (text, fontSizeDip, fontFamily, maxWidthDip,
                                               outWidthDip, outHeightDip);
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiPopupHost::MeasureTextWeighted
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DxuiPopupHost::MeasureTextWeighted (const wchar_t  * text,
+                                            float            fontSizeDip,
+                                            const wchar_t  * fontFamily,
+                                            DxuiFontWeight   weight,
+                                            float          & outWidthDip,
+                                            float          & outHeightDip)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    DXUI_ASSERT_UI_THREAD();
+
+    hr = m_textRenderer.MeasureStringWeighted (text, fontSizeDip, fontFamily, weight, outWidthDip, outHeightDip);
     CHR (hr);
 
 Error:

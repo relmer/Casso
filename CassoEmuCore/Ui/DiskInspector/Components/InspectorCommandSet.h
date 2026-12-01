@@ -40,9 +40,10 @@ public:
     bool  RunKey (const DxuiKeyEvent & ev);
 
 private:
-    static bool  IsZoomKey     (WPARAM vk);
-    int          StepRecording (int quarterTrack, int step) const;
-    void         TransferRaw   (bool isSave);
+    static bool  IsZoomKey          (WPARAM vk);
+    int          StepRecording      (int quarterTrack, int step) const;
+    void         TransferRaw        (bool isSave);
+    std::wstring GetDifferenceCount () const;
 
     InspectorSession         & m_session;
     IInspectorComponentHost  & m_host;

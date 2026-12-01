@@ -35,7 +35,95 @@ DiskImagePreviewer::DiskImagePreviewer (const BrowserParts & parts, const Previe
     : m_parts        (parts),
       m_previewParts (previewParts)
 {
-    m_decodes.SetLister (Decode);
+    m_decodes.SetLister  (Decode);
+    m_listings.SetLister ([this] (const std::wstring & imagePath, std::vector<ImageContents> & outContents)
+    {
+        return ListImage (m_parts.catalog.GetRecords(), imagePath, outContents);
+    });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImagePreviewer::ListImage
+//
+//  The image's catalog, read on the listing thread with a file reader and
+//  catalog separate from the window's. The catalog is stored in the image's
+//  record, so the next selection of a large image finds it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DiskImagePreviewer::ListImage (IImageRecords * records, const std::wstring & imagePath, std::vector<ImageContents> & outContents)
+{
+    Win32DiskFileIo   io;
+    DiskOperations    operations { io };
+    DiskImageCatalog  catalog    { operations };
+    ImageContents     contents;
+    HRESULT           hr         = S_OK;
+
+
+
+    catalog.SetRecords (records);
+
+    //  A failed read arrives with its contents, for the preview's message.
+    hr = catalog.Describe (imagePath, std::string(), contents);
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+    outContents.clear();
+    outContents.push_back (std::move (contents));
+
+    return S_OK;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImagePreviewer::TryTakeListing
+//
+//  The image is listed on the listing thread when there is a window to post
+//  to. True when its catalog arrived; outIsWaiting while it is being read,
+//  and outIsLarge when the image is larger than a floppy's largest.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskImagePreviewer::TryTakeListing (const std::wstring & imagePath, ImageContents & outContents, bool & outIsWaiting, bool & outIsLarge)
+{
+    static constexpr uint64_t  s_kLargeBytes = 4ull * 1024 * 1024;
+
+
+
+    FileStamp                   stamp;
+    std::vector<ImageContents>  items;
+    HRESULT                     hr     = S_OK;
+    HRESULT                     hrRead = S_OK;
+
+
+
+    outIsWaiting = false;
+    outIsLarge   = false;
+
+    if (!m_listings.HasTarget())
+    {
+        return false;
+    }
+
+    if (!m_listings.TryTake (imagePath, imagePath, items, hrRead) || items.empty())
+    {
+        hr           = m_parts.operations.GetFileIo().Stat (TextEncoding::WideToNarrow (imagePath), stamp);
+        outIsWaiting = true;
+        outIsLarge   = SUCCEEDED (hr) && stamp.sizeBytes >= s_kLargeBytes;
+        return false;
+    }
+
+    outContents = std::move (items.front());
+
+    return true;
 }
 
 
@@ -148,17 +236,36 @@ void DiskImagePreviewer::PreviewImageCatalog (const std::wstring & imagePath)
     {
         IImageRecords  * records   = m_parts.catalog.GetRecords();
         bool             hasRecord = records != nullptr && records->FindContents (imagePath, contents);
+        bool             isListed  = false;
+        bool             isWaiting = false;
+        bool             isLarge   = false;
 
-        if (!hasRecord && !IsDecodeReady (imagePath))
+        if (!hasRecord)
+        {
+            isListed = TryTakeListing (imagePath, contents, isWaiting, isLarge);
+        }
+
+        //  A small image is listed in moments, so the previous preview is
+        //  left in place until the listing arrives, rather than Working.
+        if (isWaiting && !isLarge)
+        {
+            m_isListingPending = true;
+            return;
+        }
+
+        if (isWaiting || (!hasRecord && !isListed && !IsDecodeReady (imagePath)))
         {
             m_previewParts.preview.kind    = PreviewContent::Kind::Error;
             m_previewParts.preview.message = CassoExplorerBrowser::s_kWorkingText;
             return;
         }
 
-        HRESULT  hrDescribe = m_parts.catalog.Describe (imagePath, std::string(), contents);
+        if (!isListed)
+        {
+            HRESULT  hrDescribe = m_parts.catalog.Describe (imagePath, std::string(), contents);
 
-        IGNORE_RETURN_VALUE (hrDescribe, S_OK);
+            IGNORE_RETURN_VALUE (hrDescribe, S_OK);
+        }
 
         listing = std::move (contents.listing);
         kind    = contents.kind;

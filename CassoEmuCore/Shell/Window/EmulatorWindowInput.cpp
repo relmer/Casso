@@ -123,6 +123,8 @@ void EmulatorShell::UpdateChromeFocusVisuals()
 
     m_chrome->m_toolbar.SetFocusIndex ((index >= s_kChromeFocusToolbarFirst && index <= s_kChromeFocusToolbarLast)
                                            ? index - s_kChromeFocusToolbarFirst : -1);
+    m_chrome->m_status.GetBar().SetFocusIndex ((index >= s_kChromeFocusStatusFirst && index <= s_kChromeFocusStatusLast)
+                                                   ? index - s_kChromeFocusStatusFirst : -1);
 
     m_disks->GetDriveChrome()[0].SetFocused (index == s_kChromeFocusDrive0);
     m_disks->GetDriveChrome()[1].SetFocused (index == s_kChromeFocusDrive1);
@@ -154,6 +156,7 @@ bool EmulatorShell::HandleChromeFocusKey (WPARAM vk)
     bool  menuIsOpen  = m_chrome->m_mainMenu.IsOpen();
     bool  onMenuTitle = index >= s_kChromeFocusMenuFirst && index <= s_kChromeFocusMenuLast;
     bool  onToolbar   = index >= s_kChromeFocusToolbarFirst && index <= s_kChromeFocusToolbarLast;
+    bool  onStatus    = index >= s_kChromeFocusStatusFirst  && index <= s_kChromeFocusStatusLast;
 
 
 
@@ -162,6 +165,10 @@ bool EmulatorShell::HandleChromeFocusKey (WPARAM vk)
     if (m_chrome->m_toolbar.OwnsKeyboard())
     {
         (void) m_chrome->m_toolbar.HandleKey (vk);
+    }
+    else if (m_chrome->m_status.GetBar().OwnsKeyboard())
+    {
+        (void) m_chrome->m_status.GetBar().HandleKey (vk);
     }
 
     // An open dropdown owns navigation; delegate and reconcile the ring.
@@ -225,6 +232,12 @@ bool EmulatorShell::HandleChromeFocusKey (WPARAM vk)
     else if (onToolbar && (vk == VK_DOWN || vk == VK_RETURN || vk == VK_SPACE))
     {
         m_chrome->m_toolbar.ActivateFocused();
+    }
+
+    // The status bar's menus open upward, so Up opens one there.
+    else if (onStatus && (vk == VK_UP || vk == VK_RETURN || vk == VK_SPACE))
+    {
+        m_chrome->m_status.GetBar().ActivateFocused();
     }
 
     // A toolbar entry or a drive widget is focused. Left/Right walk the whole
@@ -529,6 +542,26 @@ DxuiMessageResult EmulatorShell::OnMouseMove (WPARAM wParam, LPARAM lParam)
         }
     }
 
+    // The status bar, the same way.
+    if (m_chrome->m_status.GetBar().OnToolbarMouseMove (x, y))
+    {
+        m_renderer->m_d3dRenderer.MarkRedrawNeeded();
+    }
+
+    {
+        RECT             anchor = {};
+        const wchar_t *  tip    = m_chrome->m_status.GetBar().GetTooltipAt (x, y, anchor);
+
+        if (tip != nullptr)
+        {
+            m_chrome->m_statusTooltip.RequestShow (anchor, tip, nowMs);
+        }
+        else
+        {
+            m_chrome->m_statusTooltip.RequestHide (nowMs);
+        }
+    }
+
     // //c switch strip: hover state and a per-part tooltip (reset / 80/40 /
     // keyboard). Inert on non-//c machines (hidden).
     if (MachineHasCaseSwitches())
@@ -629,9 +662,17 @@ DxuiMessageResult EmulatorShell::OnMouseMove (WPARAM wParam, LPARAM lParam)
                 hoverExtra = m_scene->GetExtraAt (pointer.x, pointer.y, extraT);
             }
 
-            for (int i = 0; isOnDesk && hoverExtra < 0 && i < comp.driveCount && i < 2 && m_scene->AreDiskIiStacked() && hoverDisk < 0; i++)
+            // The ray test, not the projected bounds: a //c's bounds rectangle
+            // covers the drives stacked on it, so the gaps between them showed
+            // the //c's disk name.
+            if (isOnDesk && hoverExtra < 0 && m_scene->AreDiskIiStacked())
             {
-                hoverDisk = PtInRect (&comp.driveRectPx[i], pointer) ? i : -1;
+                SceneHitResult  hit = m_scene->DeskSceneHit (pointer.x, pointer.y);
+
+                if (hit.target == SceneHitResult::Target::Drive && hit.driveIndex >= 0 && hit.driveIndex < comp.driveCount && hit.driveIndex < 2)
+                {
+                    hoverDisk = hit.driveIndex;
+                }
             }
 
             if (m_scene->SetHoverDrive (hoverExtra, hoverDisk))
@@ -715,6 +756,8 @@ DxuiMessageResult EmulatorShell::OnMouseLeave()
 
     m_chrome->m_toolbar.OnToolbarMouseLeave();
     m_chrome->m_toolbarTooltip.RequestHide (nowMs);
+    m_chrome->m_status.GetBar().OnToolbarMouseLeave();
+    m_chrome->m_statusTooltip.RequestHide (nowMs);
     m_chrome->m_driveTooltip.RequestHide (nowMs);
 
     {
@@ -1344,7 +1387,7 @@ DxuiMessageResult EmulatorShell::OnLButtonDown (WPARAM wParam, LPARAM lParam)
     }
 
     // Command toolbar press (button press states + slider drag start).
-    toolbarTook = m_chrome->m_toolbar.OnToolbarLButtonDown (x, y);
+    toolbarTook = m_chrome->m_toolbar.OnToolbarLButtonDown (x, y) || m_chrome->m_status.GetBar().OnToolbarLButtonDown (x, y);
 
     if (toolbarTook)
     {
@@ -1733,7 +1776,7 @@ DxuiMessageResult EmulatorShell::OnLButtonUp (WPARAM wParam, LPARAM lParam)
     BAIL_OUT_IF (m_paddleCaptured, S_OK);
 
     // Command toolbar release: click dispatch / mute toggle / slider drop.
-    toolbarTook = m_chrome->m_toolbar.OnToolbarLButtonUp (x, y);
+    toolbarTook = m_chrome->m_toolbar.OnToolbarLButtonUp (x, y) || m_chrome->m_status.GetBar().OnToolbarLButtonUp (x, y);
 
     if (toolbarTook)
     {
@@ -2026,6 +2069,14 @@ DxuiMessageResult EmulatorShell::OnRButtonUp (WPARAM wParam, LPARAM lParam)
             return DxuiMessageResult::Handled;
         }
 
+        if (still && IsOnDriveBar (x, y))
+        {
+            m_chrome->MarkDriveBarRecent (POINT { x, y });
+            ShowDriveBarContextMenu (x, y);
+            m_scene->m_sceneOrbitTapMs = 0;
+            return DxuiMessageResult::Handled;
+        }
+
         // Two motionless right-clicks in double-click time reset the orbit
         // -- the pose home button, without stealing a key.
         if (still)
@@ -2063,6 +2114,12 @@ DxuiMessageResult EmulatorShell::OnRButtonUp (WPARAM wParam, LPARAM lParam)
         {
             m_chrome->MarkDriveBarRecent (POINT { x, y });
             ShowStorageContextMenu (device, x, y);
+            result = DxuiMessageResult::Handled;
+        }
+        else if (IsOnDriveBar (x, y))
+        {
+            m_chrome->MarkDriveBarRecent (POINT { x, y });
+            ShowDriveBarContextMenu (x, y);
             result = DxuiMessageResult::Handled;
         }
     }
@@ -2318,7 +2375,7 @@ ShellKeyRouting::State EmulatorShell::GetKeyRoutingState() const
 
 
     state.pointerMode         = m_pointerMode;
-    state.toolbarOwnsKeyboard = m_chrome->m_toolbar.OwnsKeyboard();
+    state.toolbarOwnsKeyboard = m_chrome->m_toolbar.OwnsKeyboard() || m_chrome->m_status.GetBar().OwnsKeyboard();
     state.isChromeFocused     = m_chromeFocusIndex != s_kChromeFocusNone;
     state.isMenuOpen          = m_chrome->m_mainMenu.IsOpen();
 
@@ -2358,7 +2415,15 @@ void EmulatorShell::DispatchShellKey (
         // An open picker is modal in practice: it owns arrows, Enter and
         // Escape, so browsing the rows previews rather than typing into
         // the //e. A flyout opened by keyboard owns them the same way.
-        (void) m_chrome->m_toolbar.HandleKey (vk);
+        if (m_chrome->m_status.GetBar().OwnsKeyboard())
+        {
+            (void) m_chrome->m_status.GetBar().HandleKey (vk);
+        }
+        else
+        {
+            (void) m_chrome->m_toolbar.HandleKey (vk);
+        }
+
         break;
 
     case ShellKeyOwner::Chrome:
@@ -3507,18 +3572,18 @@ void EmulatorShell::SyncPaddleSourceList()
 
     // Straight onto the command bar's drop-down rather than a submenu off the
     // Machine menu: this is a list the user picks from while playing.
-    m_chrome->m_toolbar.SetDropDownItems (EmulatorCommands::kIdPaddle,
-                                          m_chrome->m_mainMenu.GetCommands().GetPaddlePickerItems());
+    m_chrome->m_status.GetBar().SetDropDownItems (EmulatorCommands::kIdPaddle,
+                                                  m_chrome->m_mainMenu.GetCommands().GetPaddlePickerItems());
 
     // The picker wears what is playing, so its width moves with the answer.
     // Without laying the strip out again the new word paints into the rect
     // the old one left behind.
     {
-        RECT  bounds = m_chrome->m_toolbar.GetBounds();
+        RECT  bounds = m_chrome->m_status.GetBar().GetBounds();
 
         if (bounds.right > bounds.left)
         {
-            m_chrome->m_toolbar.Layout (bounds, m_scaler);
+            m_chrome->m_status.GetBar().Layout (bounds, m_scaler);
         }
     }
 }

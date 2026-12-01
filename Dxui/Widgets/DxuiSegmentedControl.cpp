@@ -12,6 +12,7 @@
 
 
 static constexpr float  s_kPillInsetDip = 2.0f;
+static constexpr float  s_kSegmentPadDip = 14.0f;   // a label's clearance from its segment's ends
 static constexpr float  s_kRingGapDip   = 2.0f;
 static constexpr float  s_kRingDip      = 1.0f;
 
@@ -29,6 +30,45 @@ DxuiSegmentedControl::DxuiSegmentedControl()
 {
     m_focusable         = true;
     m_animationsEnabled = DxuiSystemSettings::Instance().AreAnimationsEnabled();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiSegmentedControl::GetMinWidthPx
+//
+//  Each segment is as wide as the widest label, its badge and gap included,
+//  plus a pad on both sides between the text and the pill's rounded
+//  ends; then the inset on both sides.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DxuiSegmentedControl::GetMinWidthPx (const DxuiDpiScaler & scaler) const
+{
+    float   widest = 0.0f;
+    size_t  i      = 0;
+
+
+
+    for (i = 0; i < m_labels.size(); i++)
+    {
+        float    widthDip = 0.0f;
+        HRESULT  hr       = DxuiTextRenderer::MeasureLineDip (m_labels[i].c_str(), kLabelFontDip, DxuiTheme::kBodyFace, DxuiFontWeight::Normal, widthDip);
+
+        IGNORE_RETURN_VALUE (hr, S_OK);
+
+        if (i < m_badges.size() && !m_badges[i].empty())
+        {
+            widthDip += s_kBadgeGapDip + s_kBadgeDip;
+        }
+
+        widest = (std::max) (widest, widthDip);
+    }
+
+    return (int) std::ceil (scaler.ToPxf ((widest + 2.0f * s_kSegmentPadDip) * (float) m_labels.size() + 2.0f * s_kPillInsetDip));
 }
 
 
@@ -201,6 +241,8 @@ void DxuiSegmentedControl::Tick (int64_t nowMs)
 
     if (m_isSliding)
     {
+        DxuiFrameRequest::NoteNow();
+
         if (m_slideStartMs < 0)
         {
             m_slideStartMs = nowMs;
@@ -472,7 +514,7 @@ void DxuiSegmentedControl::Paint (IDxuiPainter & painter, IDxuiTextRenderer & te
         if (m_selected >= 0)
         {
             painter.FillRoundedRect (left + inset + segment * m_pillPos, top + inset, segment, inner, inner / 2.0f,
-                                     m_enabled ? theme.ButtonHover() : theme.ButtonIdle());
+                                     m_enabled ? theme.SelectionBackground() : theme.ButtonIdle());
         }
 
         for (i = 0; i < static_cast<int> (m_labels.size()); i++)

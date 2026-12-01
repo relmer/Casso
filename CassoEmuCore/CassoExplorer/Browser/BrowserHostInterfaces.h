@@ -3,7 +3,9 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Browser/BrowserRowPaths.h"
+#include "CassoExplorer/Model/ImageVolumeFacts.h"
 #include "CassoExplorer/Model/Location.h"
+#include "Devices/Disk/IDiskFileIo.h"
 
 
 
@@ -65,6 +67,9 @@ class IBrowserCellsHost
 public:
     virtual ~IBrowserCellsHost() = default;
 
-    virtual bool                      IsHomeLocation () const = 0;
-    virtual BrowserRowPaths::Listing  GetRowListing  ()       = 0;
+    virtual bool                      IsHomeLocation    () const = 0;
+    virtual BrowserRowPaths::Listing  GetRowListing     ()       = 0;
+
+    //  An image's facts once the facts worker has read them.
+    virtual bool                      TryGetVolumeFacts (const std::wstring & path, const FileStamp & stamp, VolumeFacts & outFacts) = 0;
 };

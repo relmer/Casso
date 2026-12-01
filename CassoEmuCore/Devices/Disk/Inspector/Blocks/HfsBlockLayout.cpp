@@ -190,7 +190,7 @@ void HfsBlockLayout::MarkBlock (
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void HfsBlockLayout::Walk (const BlockImage & image, BlockMap & outMap)
+void HfsBlockLayout::Walk (const BlockImage & image, BlockMap & outMap, const BlockMapProgress & progress)
 {
     constexpr uint32_t  kBitsPerBlock = kBlockBytes * 8;
     constexpr uint32_t  kNameMax      = 27;
@@ -199,7 +199,8 @@ void HfsBlockLayout::Walk (const BlockImage & image, BlockMap & outMap)
 
 
 
-    Walker          walker      { image, outMap, {}, {}, {} };
+    BlockMapReporter  reporter    (progress);
+    Walker          walker      { image, outMap, {}, {}, {}, &reporter };
     Block           mdb         = {};
     uint32_t        count       = (uint32_t) (image.size() / kBlockBytes);
     uint32_t        allocations = 0;
@@ -733,6 +734,8 @@ void HfsBlockLayout::ClaimFork (Walker & walker, const ForkRecord & fork)
             }
         }
     }
+
+    walker.reporter->Tick (walker.map);
 }
 
 

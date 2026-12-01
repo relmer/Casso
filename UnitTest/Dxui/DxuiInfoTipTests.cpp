@@ -1,5 +1,7 @@
 #include "Pch.h"
 
+#include "MockDxuiControl.h"
+
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
 
@@ -45,7 +47,11 @@ public:
         Assert::IsFalse (tip.GetTooltip().WantsTick(), L"nothing asked for away from the glyph");
 
         Assert::IsFalse (tip.OnMouse (Move (110, 20)), L"a hover is never consumed");
-        Assert::IsTrue  (tip.GetTooltip().WantsTick(), L"over the glyph the tip is on its way");
+        Assert::IsTrue  (tip.GetTooltip().IsVisible(), L"over the glyph the tip shows at once");
+
+        Assert::IsFalse (tip.OnMouse (Move (112, 22)));
+        tip.Tick (std::numeric_limits<int64_t>::max() / 2);
+        Assert::IsTrue  (tip.GetTooltip().IsVisible(), L"and stays up while the pointer is over the glyph, however long");
 
         Assert::IsFalse (tip.OnMouse (Move (0, 0, DxuiMouseEventKind::Leave)));
     }
@@ -120,6 +126,67 @@ public:
         Assert::IsTrue  (tip.OnKey (escape), L"Escape on the focused tip is consumed");
         Assert::IsFalse (tip.GetTooltip().IsVisible());
         Assert::IsFalse (tip.OnKey (escape), L"and passes on when it is closed");
+    }
+
+
+    //  The hover tip is gone the moment the pointer leaves the glyph, with no
+    //  dwell or fade.
+    TEST_METHOD (LeavingTheGlyphHidesTheTipAtOnce)
+    {
+        DxuiInfoTip  tip;
+
+
+
+        tip.SetText (L"Some tools read only 8-bit WAV files.");
+        tip.SetRect (RECT { 100, 10, 120, 30 });
+        tip.SetVisible (true);
+
+        tip.OnMouse (Move (110, 20));
+        Assert::IsTrue (tip.GetTooltip().IsVisible());
+
+        tip.OnMouse (Move (300, 300));
+        Assert::IsFalse (tip.GetTooltip().IsVisible(), L"moving off the glyph hides it at once");
+
+        tip.OnMouse (Move (110, 20));
+        tip.OnMouse (Move (0, 0, DxuiMouseEventKind::Leave));
+        Assert::IsFalse (tip.GetTooltip().IsVisible(), L"leaving the window hides it at once");
+    }
+
+
+    //  A pinned tip closes on any focus change, a click on another control or
+    //  Tab included, even when the tip never had the focus itself.
+    TEST_METHOD (AnyFocusChangeClosesAPinnedTip)
+    {
+        DxuiPanel          panel;
+        DxuiInfoTip &      tip    = panel.Add<DxuiInfoTip>();
+        MockDxuiControl &  other  = panel.Add<MockDxuiControl>();
+        MockDxuiControl &  next   = panel.Add<MockDxuiControl>();
+        DxuiFocusManager   focus;
+
+
+
+        tip.SetText (L"Some tools read only 8-bit WAV files.");
+        tip.SetRect (RECT { 100, 200, 120, 220 });
+        other.SetBounds (RECT { 0, 10, 50, 30 });
+        next.SetBounds  (RECT { 60, 10, 110, 30 });
+        focus.Attach (&panel);
+
+        focus.SetFocused (&other);
+        tip.OnMouse (Move (110, 210, DxuiMouseEventKind::Down));
+        Assert::IsTrue (tip.GetTooltip().IsVisible(), L"pinned while another control has the focus");
+
+        focus.HandleKey (DxuiFocusKey::Tab);
+        Assert::IsFalse (tip.GetTooltip().IsVisible(), L"Tab closes it");
+
+        tip.OnMouse (Move (110, 210, DxuiMouseEventKind::Down));
+        focus.SetFocused (&other);
+        Assert::IsFalse (tip.GetTooltip().IsVisible(), L"a click on another control closes it");
+
+        tip.OnMouse (Move (110, 210, DxuiMouseEventKind::Down));
+        focus.SetFocused (&tip);
+        Assert::IsTrue (tip.GetTooltip().IsVisible(), L"focusing the tip itself leaves it open");
+
+        DxuiInfoTip::CloseOpen();
     }
 
 

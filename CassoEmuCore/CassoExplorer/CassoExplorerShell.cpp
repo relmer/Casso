@@ -954,7 +954,7 @@ HRESULT CassoExplorerShell::Initialize (HINSTANCE instance, const CassoExplorerL
     m_instance    = instance;
     m_showCommand = showCommand;
     m_baseDir     = AssetBootstrap::GetAssetBaseDirectory().wstring();
-    m_inspectors  = std::make_unique<InspectorWindowSet> (m_imageWatcher, m_prefs.diskInspector, InspectorWindowSet::Seams { .fileIo = &m_containerIo, .explorer = this, .describePath = [this] (const std::wstring & path) { return DescribeInspectedPath (path); }, .filesystemChoices = &m_prefs.filesystemChoices });
+    m_inspectors  = std::make_unique<InspectorWindowSet> (m_imageWatcher, m_prefs.diskInspector, InspectorWindowSet::Seams { .fileIo = &m_containerIo, .explorer = this, .describePath = [this] (const std::wstring & path) { return DescribeInspectedPath (path); }, .filesystemChoices = &m_prefs.filesystemChoices, .blockMaps = BlockMapStore::GetDefaultFolder().empty() ? nullptr : &m_blockMaps });
 
 #if defined (_DEBUG)
     StartLinkFaults();
@@ -1084,15 +1084,18 @@ CassoExplorerWindow * CassoExplorerShell::OpenWindow (CassoExplorerWindowRequest
     context.links       = &m_links;
 
     //  For finding why a raw capture's image doesn't boot: the reads can be
-    //  made into the image again (RealReads_BuildAWoz).
+    //  made into the image again (OnDemand_RealReads_BuildAWoz).
     m_links.GetFullSendOptions().SetSavingReads (m_options.saveReads);
     context.running     = &m_running;
     context.announced   = &m_announcements;
     context.firewall    = &m_firewall;
     context.cards       = &m_cards;
     context.pictures    = &m_pictures;
+
+    m_records.SetFileIo (&m_cardIo);
     context.records     = ImageRecordStore::GetDefaultFolder().empty() ? nullptr : &m_records;
     context.givenNames  = &m_givenNames;
+    context.blockMaps   = BlockMapStore::GetDefaultFolder().empty() ? nullptr : &m_blockMaps;
 
     context.folderThumbnails = m_folderThumbnails.get();
 

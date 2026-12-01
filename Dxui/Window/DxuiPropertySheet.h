@@ -209,6 +209,7 @@ protected:
     void     OnDialogKeyHandled    (IDxuiControl * focused) override;
     bool     TryGetMaxClientSizePx (SIZE & outSizePx) const override;
     bool     TryGetMaxTrackSizePx  (SIZE & outSizePx) const override;
+    bool     TryGetMinClientSizePx (SIZE & outSizePx) const override;
 
     //
     //  Commit hooks (Template Method). The button row calls these so a

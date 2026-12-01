@@ -303,7 +303,7 @@ public:
     static constexpr int     s_kSceneHoverCell        = 6;   // on the face of the drive under the pointer
     static constexpr int     kSceneInfoIconCell       = 7;   // drive 0's info icon; drive 1's is the next cell
     static constexpr int     s_kSceneCaptionCell      = 9;   // drive 0's caption; drive 1's is the next cell
-    static constexpr int     s_kSceneExtraNameCell    = 11;
+    static constexpr int     s_kSceneExtraNameCell    = DeskScene::kFirstExtraLabel;
     static constexpr int     s_kSceneExtraCaptionCell = s_kSceneExtraNameCell + kMaxDeskExtras;
     static constexpr size_t  s_kSceneLabelCount       = (size_t) (s_kSceneExtraCaptionCell + kMaxDeskExtras);
 

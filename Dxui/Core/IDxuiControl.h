@@ -38,6 +38,36 @@ class IDxuiLayout;
 
 
 
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiFrameRequest
+//
+//  Requests for a frame, for a window that draws only when something
+//  changes. A Tick that moved an animation calls NoteNow. A Paint whose
+//  content changes at a known time, such as a blinking caret, calls NoteAt
+//  with that time on the GetTickCount64 clock. The window calls Take around
+//  its Tick and around its Paint for the earliest time noted. UI thread
+//  only.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+class DxuiFrameRequest
+{
+public:
+    static constexpr int64_t  kNever = INT64_MAX;
+
+    static void     NoteNow ()              { s_dueMs = 0; }
+    static void     NoteAt  (int64_t atMs)  { s_dueMs = (std::min) (s_dueMs, atMs); }
+    static int64_t  Take    ()              { int64_t  dueMs = s_dueMs; s_dueMs = kNever; return dueMs; }
+
+private:
+    static inline int64_t  s_dueMs = kNever;
+};
+
+
+
 enum class DxuiHitTestKind
 {
     None,
@@ -106,6 +136,11 @@ public:
     virtual LPCWSTR  GetCursorForPoint  (POINT clientPx) const                       { (void) clientPx; return nullptr; }
 
     virtual void  OnFocusChanged  (bool focused)                                { (void) focused; }
+
+    // A key that the focused control under this one didn't use. Returns true
+    // when it is used here. The dialog key routing offers the key to each
+    // ancestor of the focused control in turn, nearest first.
+    virtual bool  OnDescendantKey (const DxuiKeyEvent & ev)                     { (void) ev; return false; }
 
     // Focus arrived by a Tab walk, forward or backward. A control with stops
     // INSIDE it (a hex view's two columns, say) starts at the first when Tab
@@ -192,6 +227,12 @@ public:
     int   GetTabIndex  () const                                                  { return m_tabIndex; }
     void  SetTabIndex  (int tabIndex);
 
+    // A control that Tab reaches only while `anchor`, or this control, has
+    // the focus, such as a button inside a field: Tab reaches it from the
+    // field and passes over it from anywhere else. Null is an ordinary stop.
+    const IDxuiControl *  GetTabStopAnchor () const                              { return m_tabStopAnchor; }
+    void                  SetTabStopAnchor (const IDxuiControl * anchor)         { m_tabStopAnchor = anchor; }
+
     // Whether a focused control draws its focus rectangle. Focus given by a
     // click has it off, as in Windows: the control takes keys, and Tab moves
     // on from it, but the rectangle waits until the keyboard is used.
@@ -207,11 +248,12 @@ public:
 protected:
     virtual void  OnVisibilityChanged()                                        {}
 
-    IDxuiControl  * m_parent          = nullptr;
-    RECT            m_boundsDip       = {};
-    bool            m_visible         = true;
-    bool            m_enabled         = true;
-    bool            m_focusable       = false;
-    int             m_tabIndex        = kTabIndexGeometry;
-    bool            m_focusCueVisible = true;
+    IDxuiControl        * m_parent          = nullptr;
+    RECT                  m_boundsDip       = {};
+    bool                  m_visible         = true;
+    bool                  m_enabled         = true;
+    bool                  m_focusable       = false;
+    int                   m_tabIndex        = kTabIndexGeometry;
+    const IDxuiControl  * m_tabStopAnchor   = nullptr;
+    bool                  m_focusCueVisible = true;
 };

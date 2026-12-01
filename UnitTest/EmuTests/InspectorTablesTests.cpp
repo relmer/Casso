@@ -144,6 +144,37 @@ public:
 
 
 
+    TEST_METHOD (AlignedFindingsShareALineWhenBothImagesHaveThem)
+    {
+        auto  make = [] (const std::wstring & text, int finding)
+        {
+            TableRow  row;
+
+            row.cells   = { L"Error", text, L"Sector", L"17", L"$3", L"100" };
+            row.finding = finding;
+            return row;
+        };
+
+        vector<TableRow>  a = { make (L"bad checksum", 0), make (L"only in a", 1), make (L"missing sector", 2) };
+        vector<TableRow>  b = { make (L"bad checksum", 0), make (L"missing sector", 1), make (L"only in b", 2) };
+
+
+
+        a[2].cells[5] = L"900";
+        InspectorTables::AlignFindings (a, b);
+
+        Assert::AreEqual (size_t (4), a.size());
+        Assert::AreEqual (a.size(), b.size());
+        Assert::AreEqual (std::wstring (L"bad checksum"),   b[0].cells[1]);
+        Assert::AreEqual (std::wstring (L"only in a"),      a[1].cells[1]);
+        Assert::AreEqual (-1,                               b[1].finding, L"a blank row across from a finding only A has");
+        Assert::AreEqual (std::wstring (L"missing sector"), b[2].cells[1], L"the cell doesn't keep a finding from pairing");
+        Assert::AreEqual (-1,                               a[3].finding);
+        Assert::AreEqual (std::wstring (L"only in b"),      b[3].cells[1]);
+    }
+
+
+
     TEST_METHOD (EachFindingHasASeverity)
     {
         struct Case { FindingCategory category; FindingKind kind; FindingWeight weight; FindingSeverity severity; };
@@ -274,6 +305,8 @@ public:
         Assert::AreEqual (std::wstring (L"Address field \x00B7 sector $0"), sections[1].title);
         Assert::IsTrue   (sections[1].facts.starts_with (L"volume 17"));
         Assert::IsTrue   (sections[1].details.find (L"Address marks: D5 AA 96 / DE AA EB") != std::wstring::npos, L"the tooltip has the Fields columns");
+        Assert::IsTrue   (sections[1].facts.starts_with (sections[1].values), L"a field's values are its facts less its place");
+        Assert::IsTrue   (sections[1].values.find (L"cell") == std::wstring::npos);
 
         for (const NibbleSection & section : sections)
         {
@@ -443,6 +476,34 @@ public:
         Assert::IsFalse  (marks.IsByteMarked (track, 3, 0x2C));
         Assert::AreEqual (1, marks.GetSectorHits (track, 2));
         Assert::IsTrue   (marks.IsNibbleMarked (track, first + 2));
+    }
+
+
+    TEST_METHOD (FindAddsTheSecondImagesHitsMarkedAsItsOwn)
+    {
+        DiskAnalysis     analysis;
+        DiskAnalysis     second;
+        FindSession      find;
+        DiskSearchQuery  query;
+
+
+
+        analysis   = GetPlanted();
+        second     = GetPlanted();
+        query.text = L"D5 AA 96";
+
+        Assert::IsTrue (find.Run (analysis, 20, query, false));
+        find.AddSecondImage (second);
+
+        Assert::AreEqual (32, find.GetCount(), L"the current track's hits in each image");
+        Assert::AreEqual (0, find.GetHits()[0].image);
+        Assert::AreEqual (1, find.GetHits()[16].image, L"the second image's after the first's");
+        Assert::AreEqual (static_cast<size_t> (32), find.GetCurrentHits (analysis, &second).size());
+        Assert::AreEqual (static_cast<size_t> (16), find.GetCurrentHits (analysis).size(), L"without the second image, its hits are left out");
+
+        find.Run (analysis, 20, query, false);
+        find.SetSecondImage();
+        Assert::AreEqual (1, find.GetHits()[0].image, L"a search of the second image alone");
     }
 
 

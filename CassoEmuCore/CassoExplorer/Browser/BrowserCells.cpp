@@ -142,14 +142,20 @@ void BrowserCells::UpdateStatus()
     }
     else if (m_parts.list.selectedRows.size() == 1)
     {
-        Location       image;
-        VolumeListing  listing;
-        VolumeKind     kind = VolumeKind::Unknown;
+        Location  image;
 
-        if (BrowserRowPaths::TryGetRowLocation (m_host.GetRowListing(), m_parts.list.selectedRows[0], image) && image.kind == Location::Kind::DiskImage &&
-            m_parts.operations.List (TextEncoding::WideToNarrow (image.path), std::string(), listing, kind).Succeeded())
+        const CatalogRow  & row   = m_parts.list.rows[m_parts.list.selectedRows[0]];
+        FileStamp           stamp = { row.sizeBytes, row.modifiedUnix };
+        VolumeFacts         facts;
+
+        //  Listing a hard disk image reads its whole catalog, a second or more
+        //  from a slow memory card, so the free space is read with the
+        //  image's other facts on their worker's thread, and is empty until
+        //  then.
+        if (BrowserRowPaths::TryGetRowLocation (m_host.GetRowListing(), m_parts.list.selectedRows[0], image) && image.kind == Location::Kind::DiskImage
+            && m_host.TryGetVolumeFacts (image.path, stamp, facts) && facts.kind != VolumeKind::Unknown)
         {
-            DescribeVolumeSpace (image.path, listing, kind, m_parts.list.status);
+            DescribeVolumeSpace (image.path, facts.summary, facts.kind, m_parts.list.status);
         }
     }
 }

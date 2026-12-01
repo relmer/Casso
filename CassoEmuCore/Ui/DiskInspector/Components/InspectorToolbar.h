@@ -47,6 +47,8 @@ public:
     bool  HasTiming     () const;
 
 private:
+    void  SetEntries (bool isComparing);
+
     InspectorSession         & m_session;
     IInspectorComponentHost  & m_host;
     const InspectorCommands  & m_commands;
@@ -59,4 +61,5 @@ private:
     int                        m_rangeStep      = 3;
     int                        m_driveCount     = 0;
     bool                       m_isTimingChosen = false;
+    bool                       m_isComparing    = false;    // the toolbar has the comparison's commands
 };

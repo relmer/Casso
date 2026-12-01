@@ -311,6 +311,14 @@ public:
                                  float          & outWidthDip,
                                  float          & outHeightDip);
 
+    //  The extents of one line of text at a font weight.
+    HRESULT  MeasureTextWeighted (const wchar_t  * text,
+                                  float            fontSizeDip,
+                                  const wchar_t  * fontFamily,
+                                  DxuiFontWeight   weight,
+                                  float          & outWidthDip,
+                                  float          & outHeightDip);
+
     //  Word-wrapped variant: extents for the text flowed inside maxWidthDip.
     HRESULT  MeasureTextWrapped (const wchar_t  * text,
                                  float            fontSizeDip,
@@ -448,11 +456,13 @@ private:
     RECT  GetContentClientRect () const;
 
     //  The drawn shadow and the rounded card it sits under.
-    void  PaintShadowAndCard   ();
-    void  RepostPressBelow     (POINT screen, UINT msg, WPARAM keys);
+    void  PaintShadowAndCard     ();
+    void  RepostPressBelow       (POINT screen, UINT msg, WPARAM keys);
+    void  SwallowReleaseIfClosed (UINT msg);
 
     ShowParams  m_params;
     bool        m_open               = false;
+    bool        m_swallowRelease     = false;   // a press that closed the menu; its release ends here
     int         m_resultCode         = 0;
     RECT        m_placedRectScreenPx = {};
     bool        m_revealing          = false;

@@ -73,6 +73,10 @@ struct ParsedLine
     bool                                 startsAtColumn0;                         // true if line had no leading whitespace
     StringEncodingMode                   stringMode      = StringEncodingMode::Plain;  // meaningful only for Directive::StringData
 
+    // A bare directive written where a label goes. The as65 profile sets it, and
+    // pass 1 reports it when an instruction or directive follows.
+    bool                                 directiveAtColumn0 = false;
+
     // Where each field began in the source line, 1-based. 0 means the dialect
     // recorded none -- see the note above. They survive a profile rewriting the
     // fields themselves: an equate clears the label and opcode text once it has
@@ -161,10 +165,11 @@ public:
 
     // Lexical helpers shared with the dialect profiles, which need exactly the
     // same primitives to segment a line.
-    static std::string              StripComments (const std::string & line);
-    static size_t                   FindUnquoted  (const std::string & text, char target);
-    static std::string              Trim          (const std::string & s);
-    static std::string              ToUpper       (const std::string & s);
+    static std::string              StripComments    (const std::string & line);
+    static size_t                   FindUnquoted     (const std::string & text, char target);
+    static size_t                   FindClosingQuote (const std::string & text, size_t openPos);
+    static std::string              Trim             (const std::string & s);
+    static std::string              ToUpper          (const std::string & s);
 
     static ClassifiedOperand          ClassifyOperand   (const std::string & operand);
     static HRESULT                    ParseValue        (const std::string & text, int & value);
