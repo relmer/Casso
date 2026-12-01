@@ -60,21 +60,38 @@ public:
     void  RedoApplied    () override;
     void  Discard        () override;
     void  CopyBlock      () override;
+    bool  CanUndo        () const override;
+    bool  CanRedo        () const override;
+    bool  IsUndoSave     () const override;
+    bool  IsRedoSave     () const override;
 
     void  SetNote (const std::wstring & note) override { m_note = note; }
 
 private:
     using WriteFn = std::function<HRESULT (BlockInspectorModel & model, std::wstring & outError, BlockJobProgress & progress)>;
 
-    void  StartSave           ();
+    //  The next step of the undo order both images share: one image's edit
+    //  or save, or a save of both images.
+    struct UndoStep
+    {
+        std::array<BlockInspectorModel *, 2>  models = {};
+        bool                                  isSave = false;
+    };
+
+    UndoStep  FindUndoStep () const;
+    UndoStep  FindRedoStep () const;
+
+    static uint64_t  GetUndoSequence (const BlockInspectorModel & model, bool & outIsSave);
+    static uint64_t  GetRedoSequence (const BlockInspectorModel & model, bool & outIsSave);
+
+    void  StartSave           (uint64_t sequence);
     void  SaveToPreservedCopy ();
     void  QueueWrite          (BlockInspectorModel * model, const std::wstring & fileName, const std::wstring & label, const std::wstring & done, WriteFn write);
     void  PasteIntoBlock      ();
 
     BlockInspectorModel  & GetEditModel     () const;
-    BlockInspectorModel  & PickUndoModel    ();
-    BlockInspectorModel  * PickRedoModel    ();
     std::wstring           GetEditFileName  () const;
+    std::wstring           GetFileName      (const BlockInspectorModel & model) const;
     std::wstring           BuildUnsavedText () const;
 
     static constexpr int64_t  kRecompareDelayMs = 400;

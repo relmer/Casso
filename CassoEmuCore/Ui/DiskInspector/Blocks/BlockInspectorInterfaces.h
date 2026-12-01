@@ -204,6 +204,13 @@ public:
     virtual void  RedoApplied    () = 0;
     virtual void  Discard        () = 0;
     virtual void  CopyBlock      () = 0;
+
+    //  Whether the undo order both images share has a step to undo or redo,
+    //  and whether that step is a save.
+    virtual bool  CanUndo        () const = 0;
+    virtual bool  CanRedo        () const = 0;
+    virtual bool  IsUndoSave     () const = 0;
+    virtual bool  IsRedoSave     () const = 0;
 };
 
 

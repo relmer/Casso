@@ -50,7 +50,7 @@ BlockEditBuffer::Pending & BlockEditBuffer::Begin (uint32_t block, const Block &
 void BlockEditBuffer::Record (const std::map<uint32_t, Pending> & before)
 {
     m_actions.resize (m_undoAt);
-    m_actions.push_back ({ before, m_pending, ++s_lastSequence });
+    m_actions.push_back ({ before, m_pending, TakeSequence() });
 
     m_undoAt      = m_actions.size();
     m_digitAction = SIZE_MAX;

@@ -55,6 +55,10 @@ public:
     uint64_t  GetUndoSequence () const { return CanUndo() ? m_actions[m_undoAt - 1].sequence : 0; }
     uint64_t  GetRedoSequence () const { return CanRedo() ? m_actions[m_undoAt].sequence : 0; }
 
+    //  The next number of the shared counter, for a save to have a place in
+    //  the same undo order as the edits.
+    static uint64_t  TakeSequence () { return ++s_lastSequence; }
+
     void  DiscardAll   ();
     void  DiscardBlock (uint32_t block);
 

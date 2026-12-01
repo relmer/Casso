@@ -201,12 +201,18 @@ public:
     //  again, and RedoApplied saves those edits again; each fails when the
     //  file's blocks changed since. A save can be undone only with no unsaved
     //  changes, and redone only while the unsaved changes are the ones the
-    //  undo restored.
-    HRESULT  ApplyEdits     (std::wstring & outError, BlockJobProgress * progress = nullptr);
+    //  undo restored. A save has `sequence` in the undo order the edits
+    //  share, or the counter's next number for 0; a save of both images
+    //  has one number, so it is one step.
+    HRESULT  ApplyEdits     (std::wstring & outError, BlockJobProgress * progress = nullptr, uint64_t sequence = 0);
     HRESULT  UndoApplied    (std::wstring & outError, BlockJobProgress * progress = nullptr);
     HRESULT  RedoApplied    (std::wstring & outError, BlockJobProgress * progress = nullptr);
     bool     CanUndoApplied () const { return m_appliedAt > 0 && m_edits.IsEmpty(); }
     bool     CanRedoApplied () const { return m_appliedAt < m_applied.size() && m_edits.HasSameChanges (m_applied[m_appliedAt].edits); }
+
+    //  The undo order's number of the save to undo or redo next; 0 for none.
+    uint64_t  GetUndoAppliedSequence () const { return CanUndoApplied() ? m_applied[m_appliedAt - 1].sequence : 0; }
+    uint64_t  GetRedoAppliedSequence () const { return CanRedoApplied() ? m_applied[m_appliedAt].sequence : 0; }
 
     //  The pending edits written into a copy of the image that the caller
     //  made at `path`.
@@ -298,6 +304,7 @@ private:
         std::map<uint32_t, Block>  before;
         std::map<uint32_t, Block>  after;
         BlockEditBuffer            edits;
+        uint64_t                   sequence = 0;
     };
 
     HRESULT  WriteBlocks         (const std::map<uint32_t, Block> & blocks, std::wstring & outError, BlockJobProgress * progress);

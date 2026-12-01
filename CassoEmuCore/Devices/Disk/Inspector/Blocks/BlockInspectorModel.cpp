@@ -1483,7 +1483,7 @@ int BlockInspectorModel::Paste (int offset, const std::wstring & text, bool isTe
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT BlockInspectorModel::ApplyEdits (std::wstring & outError, BlockJobProgress * progress)
+HRESULT BlockInspectorModel::ApplyEdits (std::wstring & outError, BlockJobProgress * progress, uint64_t sequence)
 {
     HRESULT           hr      = S_OK;
     vector<uint32_t>  changed = m_edits.GetChangedBlocks();
@@ -1508,7 +1508,8 @@ HRESULT BlockInspectorModel::ApplyEdits (std::wstring & outError, BlockJobProgre
     hr = WriteBlocks (applied.after, outError, progress);
     CHR (hr);
 
-    applied.edits = m_edits;
+    applied.edits    = m_edits;
+    applied.sequence = sequence != 0 ? sequence : BlockEditBuffer::TakeSequence();
     m_applied.resize (m_appliedAt);
     m_applied.push_back (std::move (applied));
     m_appliedAt = m_applied.size();
