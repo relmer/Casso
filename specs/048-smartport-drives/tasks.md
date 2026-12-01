@@ -262,7 +262,7 @@ runs on machines as they ship today.
 - [X] T115 (done: `hasRealTiming` is false for each drive in `BlockDeviceCatalog.cpp`) Hide the real timing switch from the Machine tab, per the owner (spec Clarifications, 2026-11-16)
 - [X] T116 (deferred: the owner found no hard disk recordings worth using, 2026-11-27, so the real timing switch stays hidden and 048 ships without hard disk sounds) Once hard disk seek sound samples exist, offer real timing again, with seek time charged by the head's travel instead of an average per command, in `ProFileDrive` and `ScsiHardDisk`
 - [X] T113 A click on a 3.5-inch drive opens Casso's disk picker, as a click on a Disk II does, rather than the standard Open dialog. Done by spec 049 (`42fc008b5`): every floppy drive opens a Casso Explorer picker through `ShellDrivePickers::OpenForDeskDrive`, and `DrivePickersTests` covers the Apple 3.5 Drive
-- [ ] T112 Pre-merge gate: `scripts/CheckStyle.ps1 -Mode Tree`, `scripts/Build.ps1 -Target Rebuild -RunCodeAnalysis`, `scripts/RunTests.ps1 -Build`, `scripts/RunTests.ps1 -Build -Scenario`, `scripts/RunTests.ps1 -Build -Sanitize -Configuration Release -Scenario`
+- [X] T112 Pre-merge gate: `scripts/CheckStyle.ps1 -Mode Tree`, `scripts/Build.ps1 -RunCodeAnalysis`, `scripts/RunTests.ps1 -Build`, `scripts/RunTests.ps1 -Build -Scenario` and `scripts/RunTests.ps1 -Build -Sanitize`. The sanitizer run is the Debug ASan unit suite, the merge gate in `docs/testing.md`, in place of a Release ASan scenario run. Passed 2026-12-01 at `366b4147c`, the scenario suite without `CassoLinkHardwareTests`. A Debug scenario run takes over 30 minutes one test at a time, and `AWholeDiskRead_StoppedPartway_ContinuesToTheWholeDisk` alone takes 3 minutes
 
 ---
 

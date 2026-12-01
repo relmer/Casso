@@ -149,6 +149,50 @@ jobs:
             x64/Release/CassoShellExtension.dll
           retention-days: 1
 
+  # The unit suite under Debug AddressSanitizer, the same run as the merge
+  # gate's tests-asan step. A report fails the job even when vstest exits 0:
+  # RunTestShards.ps1 searches each shard's output for it. The instrumented
+  # build goes to x64/DebugAsan, and the sanitizer runtime is copied beside
+  # UnitTest.dll by MSBuild. No job waits on this one, so a slow run does not
+  # delay the release.
+  asan:
+    runs-on: windows-latest
+    timeout-minutes: 60
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Add MSBuild to PATH
+        uses: microsoft/setup-msbuild@v3
+
+      - name: Add VSTest to PATH
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vstest  = & $vswhere -latest -products * -find '**\TestPlatform\vstest.console.exe' |
+                     Select-Object -First 1
+          if (-not $vstest) { throw 'vstest.console.exe not found' }
+          Add-Content $env:GITHUB_PATH (Split-Path $vstest)
+
+      - name: Build
+        shell: pwsh
+        run: |
+          msbuild Casso.sln -m -t:"Ehm;CassoCore;Dxui;MeshCreator;CassoEmuCore;Casso;CassoCli;CassoExplorer;CassoShellExtension;CassoStorageCardBroker;UnitTest" -p:Configuration=Debug -p:Platform=x64 -p:CassoSanitize=Address -p:PreBuildEventUseInBuild=false -p:PostBuildEventUseInBuild=false -p:PreferredToolArchitecture=x64
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Fetch fixture ROMs
+        run: scripts/FetchRoms.ps1 -Fixtures
+
+      # A continue-on-error ASAN_OPTIONS lets a use-after-free print its
+      # report and exit 0. The runner doesn't define it, so clearing it here
+      # guards against a later change to the environment.
+      - name: Run Tests (AddressSanitizer)
+        shell: pwsh
+        run: |
+          Remove-Item Env:ASAN_OPTIONS -ErrorAction SilentlyContinue
+          scripts/RunTestShards.ps1 -TestDll x64/DebugAsan/UnitTest.dll
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
   # Code analysis of x64 Debug, split across runners. Analysis makes a build
   # about 2.3 times as long, and in one job CassoEmuCore and then UnitTest
   # took 36 of its 41 minutes. Each group below analyzes only the projects
