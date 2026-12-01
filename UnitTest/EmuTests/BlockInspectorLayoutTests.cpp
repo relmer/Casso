@@ -239,6 +239,26 @@ public:
     }
 
 
+    TEST_METHOD (IsFieldsBeside_APlaceChosenIsKeptWhateverTheWidth)
+    {
+        BlockInspectorLayout::Inputs  in;
+
+
+
+        in.hexMinPx    = 300;
+        in.fieldsMinPx = 200;
+
+        in.fieldsPlace = BlockInspectorLayout::FieldsPlace::Beside;
+        Assert::IsTrue  (BlockInspectorLayout::IsFieldsBeside (in, 100, 6), L"beside, though they don't fit");
+
+        in.fieldsPlace = BlockInspectorLayout::FieldsPlace::Below;
+        Assert::IsFalse (BlockInspectorLayout::IsFieldsBeside (in, 2000, 6), L"below, though they fit beside");
+
+        Assert::IsTrue (BlockInspectorLayout::ToFieldsPlace (2) == BlockInspectorLayout::FieldsPlace::Below);
+        Assert::IsTrue (BlockInspectorLayout::ToFieldsPlace (7) == BlockInspectorLayout::FieldsPlace::Auto, L"a value that isn't a place reads as Auto");
+    }
+
+
     TEST_METHOD (Plan_FieldsCollapsed_GivesTheHexTheBlockArea)
     {
         DxuiDpiScaler                 scaler;

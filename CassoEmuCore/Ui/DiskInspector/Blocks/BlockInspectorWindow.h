@@ -77,6 +77,11 @@ public:
     void                ChangeTheme     (const IDxuiTheme * theme);
     void                RenderIfChanged ();
 
+    //  Where the fields go, as DiskInspectorPrefs::blockFields has it: 0
+    //  placed by the width, 1 beside the hex, 2 below it.
+    void  SetFieldsPlace (int place);
+    int   GetFieldsPlace () const;
+
     //  True when the window can close: no job that can't be canceled is
     //  running, and the user confirms the unsaved edits.
     bool  ConfirmClose ();

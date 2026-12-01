@@ -5,6 +5,7 @@
 #include "Ui/DiskInspector/HexPairLayout.h"
 #include "Ui/DiskInspector/InspectorHexLook.h"
 #include "Ui/DiskInspector/InspectorView.h"
+#include "Ui/DiskInspector/SplitToggleButton.h"
 #include "Ui/DiskInspector/Blocks/BlockHexSource.h"
 
 
@@ -156,7 +157,7 @@ private:
     int               m_pressAt       = -1;
     int               m_pressSide     = 0;
     Arrangement       m_arrangement   = Arrangement::Auto;
-    RECT              m_toggleRect    = {};     // the button that moves B's view
+    SplitToggleButton m_toggle;                 // the button that moves B's view
     float             m_titleTopPx    = 0.0f;   // the row over the views while comparing
     bool              m_isSide        = false;  // B's view is beside A's
     struct Slot

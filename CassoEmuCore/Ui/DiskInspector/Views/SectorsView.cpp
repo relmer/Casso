@@ -456,42 +456,20 @@ void SectorsView::PaintTitleRow (IDxuiPainter & painter, IDxuiTextRenderer & tex
 //  SectorsView::PaintToggle
 //
 //  The button in the header's first line, left of Edit and Copy sector,
-//  that puts B's view below A's or beside it. Its glyph is the arrangement
-//  it switches to: a square split across, or down the middle.
+//  that puts B's view below A's or beside it, drawn by SplitToggleButton.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void SectorsView::PaintToggle (IDxuiPainter & painter)
 {
-    float     size   = m_scaler.ToPxf (s_kToggleDip);
-    float     right  = m_boundsDip.right - m_headerReservePx - m_scaler.ToPxf (s_kToggleGapDip);
-    float     inset  = size * 0.25f;
-    float     line   = std::max (1.0f, m_scaler.ToPxf (1.0f));
-    float     x      = right - size;
-    float     y      = static_cast<float> (m_boundsDip.top);
-    float     w      = size - 2.0f * inset;
-    uint32_t  ink    = m_look.GetPanelTheme().Foreground();
+    float  size  = m_scaler.ToPxf (s_kToggleDip);
+    float  right = m_boundsDip.right - m_headerReservePx - m_scaler.ToPxf (s_kToggleGapDip);
+    float  y     = static_cast<float> (m_boundsDip.top);
 
 
 
-    m_toggleRect = { static_cast<LONG> (x), static_cast<LONG> (y), static_cast<LONG> (right), static_cast<LONG> (y + size) };
-
-    painter.FillRoundedRect (x, y, size, size, m_scaler.ToPxf (4.0f), DxuiColor::Mix (m_look.GetPanelTheme().Background(), ink, 0.12f));
-
-    //  One square, split down the middle or across.
-    painter.FillRect (x + inset,            y + inset,            w,    line, ink);
-    painter.FillRect (x + inset,            y + inset + w - line, w,    line, ink);
-    painter.FillRect (x + inset,            y + inset,            line, w,    ink);
-    painter.FillRect (x + inset + w - line, y + inset,            line, w,    ink);
-
-    if (m_isSide)
-    {
-        painter.FillRect (x + inset, y + inset + (w - line) / 2.0f, w, line, ink);
-    }
-    else
-    {
-        painter.FillRect (x + inset + (w - line) / 2.0f, y + inset, line, w, ink);
-    }
+    m_toggle.Place ({ static_cast<LONG> (right - size), static_cast<LONG> (y), static_cast<LONG> (right), static_cast<LONG> (y + size) });
+    m_toggle.Paint (painter, m_isSide, m_look.GetPanelTheme().Background(), m_look.GetPanelTheme().Foreground(), m_scaler);
 }
 
 
@@ -1386,9 +1364,9 @@ bool SectorsView::OnMouse (const DxuiMouseEvent & ev)
 
 
 
-    if (ev.kind == DxuiMouseEventKind::Down && ev.button == DxuiMouseButton::Left && m_isB && PtInRect (&m_toggleRect, ev.positionDip))
+    if (m_isB && m_toggle.IsPress (ev))
     {
-        m_arrangement = m_isSide ? Arrangement::Stacked : Arrangement::SideBySide;
+        m_arrangement = HexPairLayout::GetToggled (m_isSide);
         isHandled     = true;
 
         PlaceBytes (m_isB);
@@ -1644,10 +1622,10 @@ bool SectorsView::GetTooltip (POINT pointPx, std::wstring & outText, RECT & outA
 
 
 
-    if (m_isB && PtInRect (&m_toggleRect, pointPx))
+    if (m_isB && m_toggle.IsHit (pointPx))
     {
         outText     = m_isSide ? L"Show the second image below" : L"Show the second image side by side";
-        outAnchorPx = m_toggleRect;
+        outAnchorPx = m_toggle.GetRect();
         return true;
     }
 
@@ -1682,7 +1660,7 @@ bool SectorsView::GetTooltipSwatches (POINT pointPx, vector<DxuiTooltipSwatch> &
 {
     std::wstring  text;
     RECT          anchor = {};
-    bool          hasTip = !(m_isB && PtInRect (&m_toggleRect, pointPx)) && GetTooltip (pointPx, text, anchor);
+    bool          hasTip = !(m_isB && m_toggle.IsHit (pointPx)) && GetTooltip (pointPx, text, anchor);
 
 
 

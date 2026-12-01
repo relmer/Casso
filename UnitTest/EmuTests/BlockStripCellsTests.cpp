@@ -12,7 +12,7 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  BlockStripCellsTests
 //
 //  The file strip's slots for a file, built from a block map made in
-//  memory, and where the strip draws them and finds them under a point.
+//  memory, and the order of A's and B's rows.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -160,42 +160,6 @@ public:
     }
 
 
-    TEST_METHOD (FitAndHitTest_OneSlotACellWhenTheyFit)
-    {
-        BlockStripCells::View  view = BlockStripCells::Fit (10, 200, 4, 24, 0.0, 1.0);
-        RECT                   area = { 0, 0, 200, 40 };
-        size_t                 row  = 0;
-
-
-
-        Assert::AreEqual ((size_t) 1,  view.perCell);
-        Assert::AreEqual ((size_t) 10, view.cells);
-        Assert::AreEqual (20,          view.cellPx);
-        Assert::AreEqual ((int64_t) 3, BlockStripCells::HitTest (view, area, 2, { 65, 30 }, row));
-        Assert::AreEqual ((size_t) 1,  row, L"the lower row");
-        Assert::AreEqual ((int64_t) -1, BlockStripCells::HitTest (view, area, 2, { 205, 10 }, row), L"past the cells");
-    }
-
-
-    TEST_METHOD (FitAndHitTest_ACellCoversSeveralSlotsWhenTheyDontFit)
-    {
-        BlockStripCells::View  view = BlockStripCells::Fit (1000, 100, 4, 24, 0.0, 1.0);
-        BlockStripCells::View  zoom = BlockStripCells::Fit (1000, 100, 4, 24, 0.5, 0.01);
-        RECT                   area = { 0, 0, 100, 20 };
-        size_t                 row  = 0;
-
-
-
-        Assert::AreEqual ((size_t) 40, view.perCell, L"25 cells of 4 pixels");
-        Assert::AreEqual ((size_t) 25, view.cells);
-        Assert::AreEqual ((int64_t) 80, BlockStripCells::HitTest (view, area, 1, { 9, 5 }, row), L"a cell's first slot");
-
-        Assert::AreEqual ((size_t) 1,   zoom.perCell, L"zoomed in to 10 slots");
-        Assert::AreEqual ((size_t) 500, zoom.first);
-        Assert::AreEqual ((int64_t) 502, BlockStripCells::HitTest (zoom, area, 1, { 25, 5 }, row));
-    }
-
-
     TEST_METHOD (OrderAOverB_AIsOnTopWhicheverImageIsActive)
     {
         vector<BlockStripCells::Row>  activeA = { { { 1 } }, { { 2 } } };
@@ -212,51 +176,5 @@ public:
         Assert::AreEqual (1u, activeB[0][0].block, L"B active: A's row moved to the top");
         Assert::AreEqual (2u, activeB[1][0].block);
         Assert::AreEqual (2u, single[0][0].block, L"one row stays in place");
-    }
-
-    TEST_METHOD (CaptionAndTip_CountTheRowsBlocks)
-    {
-        BlockStripCells::Row  row = { { 30 }, { 20 }, { BlockStripSlot::kNoBlock, true }, { 6 } };
-        BlockStripSlot        gap;
-
-
-
-        gap.isGap = true;
-        row.insert (row.begin() + 2, gap);
-
-        Assert::AreEqual (std::wstring (L"BRAVO: 3 blocks, 30, 20, 6"),  BlockStripCells::FormatCaption (L"BRAVO", row), L"a sparse slot and a gap aren't blocks");
-        Assert::AreEqual (std::wstring (L"Free space: 1 block, 9"),      BlockStripCells::FormatCaption (L"Free space", BlockStripCells::Row { { 9 } }));
-        Assert::AreEqual (std::wstring (L"Block 20, 2 of 3"), BlockStripCells::FormatTip (row, 1));
-        Assert::AreEqual (std::wstring (L"Block 6, 3 of 3"),  BlockStripCells::FormatTip (row, 4));
-        Assert::IsTrue   (BlockStripCells::FormatTip (row, 3).empty(), L"no tip for a sparse slot");
-        Assert::IsTrue   (BlockStripCells::FormatTip (row, 9).empty());
-    }
-
-    TEST_METHOD (Caption_ListsTheRunsAsFarAsTheyFit)
-    {
-        BlockStripCells::Row  row;
-        std::wstring          ellipsis (1, s_kchEllipsis);
-
-
-
-        for (uint32_t block = 313; block <= 320; block++)
-        {
-            row.push_back ({ block });
-        }
-
-        row.push_back ({ 400 });
-
-        for (uint32_t block = 410; block <= 415; block++)
-        {
-            row.push_back ({ block });
-        }
-
-        Assert::AreEqual (std::wstring (L"BRAVO: 15 blocks, 313-320, 400, 410-415"), BlockStripCells::FormatCaption (L"BRAVO", row));
-        Assert::AreEqual (L"BRAVO: 15 blocks, 313-320, " + ellipsis,
-                          BlockStripCells::FormatCaption (L"BRAVO", row, [] (const std::wstring & text) { return text.size() <= 32; }),
-                          L"the runs that don't fit are cut, with an ellipsis after the last run that fits");
-        Assert::AreEqual (std::wstring (L"BRAVO: 15 blocks, 313-320, 400, 410-415"),
-                          BlockStripCells::FormatCaption (L"BRAVO", row, [] (const std::wstring & text) { return text.size() <= 39; }),
-                          L"the whole caption fits, so nothing is cut");
     }
 };

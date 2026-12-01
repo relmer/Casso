@@ -15,8 +15,8 @@ class BlockJobQueue;
 //  BlockEditState
 //
 //  What the block pane's edit controls have for the current block: whether
-//  it can be edited and is, the bytes changed in it, whether B's bytes can
-//  be put into it while comparing, and the last save's result.
+//  it can be edited and is, the bytes changed in it, and the last save's
+//  result.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -26,8 +26,6 @@ struct BlockEditState
     bool          isEditing   = false;
     int           blockBytes  = 0;
     bool          canUndo     = false;
-    bool          canUseOther = false;
-    std::wstring  otherName;
     std::wstring  note;
 
     bool operator== (const BlockEditState & other) const = default;
@@ -62,7 +60,6 @@ public:
     static constexpr float  kButtonDip = 110.0f;
     static constexpr float  kEditDip   = 72.0f;
     static constexpr float  kUndoDip   = 150.0f;
-    static constexpr float  kUseDip    = 220.0f;
     static constexpr float  kPortDip   = 72.0f;     // Export and Import
 
     static constexpr size_t  kMaxPathLinks = 8;
@@ -86,10 +83,9 @@ public:
     const vector<std::wstring> &  GetPath     () const { return m_path; }
     DxuiButton                 &  GetPathLink (size_t index) const { return *m_links[index]; }
 
-    //  Edit or Done, Undo block changes, and Use B's bytes.
-    void  SetOnEdit     (ActionFn fn) { m_onEdit     = std::move (fn); }
-    void  SetOnUndo     (ActionFn fn) { m_onUndo     = std::move (fn); }
-    void  SetOnUseOther (ActionFn fn) { m_onUseOther = std::move (fn); }
+    //  Edit or Done, and Undo block changes.
+    void  SetOnEdit (ActionFn fn) { m_onEdit = std::move (fn); }
+    void  SetOnUndo (ActionFn fn) { m_onUndo = std::move (fn); }
 
     //  Export and Import, which save the blocks to a file and overwrite them
     //  from one, as File > Export blocks and Import blocks do. Each button is
@@ -156,7 +152,6 @@ private:
     DxuiButton            * m_edit       = nullptr;
     DxuiButton            * m_copy       = nullptr;
     DxuiButton            * m_undo       = nullptr;
-    DxuiButton            * m_useOther   = nullptr;
     DxuiButton            * m_cancel     = nullptr;
     DxuiButton            * m_export     = nullptr;
     DxuiButton            * m_import     = nullptr;
@@ -164,7 +159,6 @@ private:
     ActionFn                m_onExport;
     ActionFn                m_onImport;
     ActionFn                m_onUndo;
-    ActionFn                m_onUseOther;
     BlockEditState          m_state;
     bool                    m_isLongJob  = false;
     std::wstring            m_title;

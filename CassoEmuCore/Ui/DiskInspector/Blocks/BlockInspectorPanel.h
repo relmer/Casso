@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "Ui/DiskInspector/Blocks/BlockAreaButtons.h"
 #include "Ui/DiskInspector/Blocks/BlockCompareSession.h"
 #include "Ui/DiskInspector/Blocks/BlockContentsView.h"
 #include "Ui/DiskInspector/Blocks/BlockDifferenceText.h"
@@ -120,8 +121,16 @@ public:
     void               SetEditing   (bool isEditing) override;
     bool               IsEditing    () const override { return m_isEditing; }
     bool               IsEditingB   () const override;
-    void               SetEditState (const BlockEditState & state) override;
-    BlockHeaderView  & GetHeader    () override       { return m_header; }
+
+    //  The view the edit commands act on, and its caret's block and offset.
+    BlockHexView  * GetEditHexView  () const override;
+    bool            TryGetCaretByte (uint32_t & outBlock, int & outOffset) const override;
+
+    //  Whether `focused` is a hex view; if it is, the edit commands act on
+    //  its image.
+    bool               SelectEditView (const IDxuiControl * focused);
+    void               SetEditState   (const BlockEditState & state) override;
+    BlockHeaderView  & GetHeader      () override       { return m_header; }
 
     //  The overlays, as the corner chips and the View menu turn them.
     bool  IsFilesOn      () const override { return m_isFilesOn; }
@@ -159,6 +168,14 @@ public:
     //  The rects of the last layout.
     const BlockInspectorLayout::Frames  & GetFrames () const { return m_frames; }
 
+    //  Where the fields go: placed by the width until the button over them
+    //  is pressed, then beside or below the hex views as chosen.
+    void                               SetFieldsPlace (BlockInspectorLayout::FieldsPlace place);
+    BlockInspectorLayout::FieldsPlace  GetFieldsPlace () const { return m_fieldsPlace; }
+
+    //  The buttons over the fields and, while comparing, over the hex views.
+    const BlockAreaButtons  & GetAreaButtons () const { return m_buttons; }
+
     //  The current block as a hex dump with its text, for Copy block.
     std::wstring  BuildBlockText () const override;
 
@@ -187,6 +204,9 @@ public:
     //  The hex view and the fields, with their rows while comparing.
     const BlockHexPane  & GetHexPane () const { return m_hexPane; }
 
+    //  A hex view's menu: A's, or B's while comparing.
+    void  BuildHexMenu (bool isB, std::vector<DxuiPopupMenuItem> & items);
+
     void     Layout            (const RECT & boundsPx, const DxuiDpiScaler & scaler) override;
     void     Paint             (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
     bool     OnMouse           (const DxuiMouseEvent & ev) override;
@@ -202,6 +222,8 @@ private:
     void            InitTabs         ();
     void            InitHexMenu      (HWND hwnd);
     bool            OnType           (uint64_t offset, bool isHexColumn, bool isHighNibble, wchar_t ch, bool isB);
+    void            OpenByte         (uint64_t offset, bool isB);
+    void            CopyBlockAcross  (bool isIntoB);
     bool            OnNavigateKey    (const DxuiKeyEvent & ev);
     void            ShowBytes        ();
     void            Present          ();
@@ -212,6 +234,7 @@ private:
     void            ShowStrip        ();
     void            NotifyChanged    () const;
     bool            RouteMouse       (const DxuiMouseEvent & ev);
+    bool            OnAreaButton     (const DxuiMouseEvent & ev);
     IDxuiControl  * FindChildAt      (POINT point) const;
 
     BlockInspectorModel   * m_model           = nullptr;
@@ -243,15 +266,17 @@ private:
     bool                m_isEditingB     = false;   // B's view was clicked or typed in last, so the edit commands act on B
     IDxuiControl      * m_mouseOwner     = nullptr; // the child a press went to, which has the moves and the release
 
-    InspectorViewContext           m_viewContext;
-    BlockInspectorLayout::Frames   m_frames;
-    BlockDifferencesView         * m_diffs          = nullptr;
-    DxuiTabStrip                 * m_tabs           = nullptr;
-    Tab                            m_tab            = Tab::Contents;
-    BlockIssuesView              * m_issues         = nullptr;
-    BlockImageTabs               * m_imageTabs      = nullptr;
-    BlockToolbarRow                m_toolbar;
-    BlockStripView               * m_strip          = nullptr;
-    DxuiInfoBar                  * m_compareNotice  = nullptr;
-    BlockCompareSession            m_compare;
+    InspectorViewContext                 m_viewContext;
+    BlockInspectorLayout::Frames         m_frames;
+    BlockDifferencesView               * m_diffs         = nullptr;
+    DxuiTabStrip                       * m_tabs          = nullptr;
+    Tab                                  m_tab           = Tab::Contents;
+    BlockIssuesView                    * m_issues        = nullptr;
+    BlockImageTabs                     * m_imageTabs     = nullptr;
+    BlockToolbarRow                      m_toolbar;
+    BlockStripView                     * m_strip         = nullptr;
+    DxuiInfoBar                        * m_compareNotice = nullptr;
+    BlockCompareSession                  m_compare;
+    BlockAreaButtons                     m_buttons;
+    BlockInspectorLayout::FieldsPlace    m_fieldsPlace   = BlockInspectorLayout::FieldsPlace::Auto;
 };

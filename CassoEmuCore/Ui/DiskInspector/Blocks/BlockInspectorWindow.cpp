@@ -477,7 +477,8 @@ bool BlockInspectorWindow::OnKey (const DxuiKeyEvent & ev)
         return true;
     }
 
-    if (m_panel->IsEditing() && focused == (IDxuiControl *) m_panel->GetHexView() && m_edits->HandleKey (ev))
+    //  Keys in either hex view act on that view's image.
+    if (m_panel->SelectEditView (focused) && m_panel->IsEditing() && m_edits->HandleKey (ev))
     {
         return true;
     }
@@ -594,6 +595,39 @@ void BlockInspectorWindow::ChangeTheme (const IDxuiTheme * theme)
     m_tips->SetTheme (*theme);
 
     Invalidate();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorWindow::SetFieldsPlace
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockInspectorWindow::SetFieldsPlace (int place)
+{
+    if (m_panel != nullptr)
+    {
+        m_panel->SetFieldsPlace (BlockInspectorLayout::ToFieldsPlace (place));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorWindow::GetFieldsPlace
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int BlockInspectorWindow::GetFieldsPlace() const
+{
+    return m_panel != nullptr ? (int) m_panel->GetFieldsPlace() : 0;
 }
 
 

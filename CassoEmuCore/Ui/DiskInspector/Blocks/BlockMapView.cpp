@@ -575,6 +575,45 @@ void BlockMapView::StartFlight (double nowMs)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BlockMapView::ZoomToBlocks
+//
+//  A flight straight to the view that fits a run of the image's blocks, as
+//  for an extent clicked on the file strip.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockMapView::ZoomToBlocks (uint32_t first, uint32_t last, double nowMs)
+{
+    RECT          grid = GetGridRect();
+    BlockMapGrid  fit;
+    RECT          box  = {};
+    double        s    = 0.0;
+
+
+
+    if (!m_isZoomable || m_blockCount == 0 || first < m_rangeFirst || last < first || grid.right <= grid.left || grid.bottom <= grid.top)
+    {
+        return;
+    }
+
+    fit = BlockMapGrid (m_blockCount, (int) (grid.right - grid.left), (int) (grid.bottom - grid.top));
+    box = fit.GetBlocksBox (std::min (first - m_rangeFirst, m_blockCount - 1), std::min (last - m_rangeFirst, m_blockCount - 1));
+    s   = fit.GetBlockPx();
+
+    m_flightFrom    = GetView();
+    m_flightTo      = GetBoxView (box.left * s, box.top * s, box.right * s, box.bottom * s);
+    m_flightMid     = m_flightTo;
+    m_isTwoLegs     = false;
+    m_flightStartMs = nowMs;
+    m_isFlying      = true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BlockMapView::StepFlight
 //
 //  The view for the moment, eased as the platter's flight is, the two legs

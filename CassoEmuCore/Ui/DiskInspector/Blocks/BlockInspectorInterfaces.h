@@ -50,16 +50,18 @@ class IBlockView
 public:
     virtual ~IBlockView() = default;
 
-    virtual void               Refresh        () = 0;
-    virtual void               SetEditing     (bool isEditing) = 0;
-    virtual bool               IsEditing      () const = 0;
-    virtual bool               IsEditingB     () const = 0;
-    virtual void               SetEditState   (const BlockEditState & state) = 0;
-    virtual BlockHeaderView  & GetHeader      () = 0;
-    virtual BlockHexView     * GetHexView     () const = 0;
-    virtual std::wstring       BuildBlockText () const = 0;
-    virtual void               ShowBlockByte  (uint32_t block, int offset) = 0;
-    virtual void               FocusGoTo      () = 0;
+    virtual void               Refresh         () = 0;
+    virtual void               SetEditing      (bool isEditing) = 0;
+    virtual bool               IsEditing       () const = 0;
+    virtual bool               IsEditingB      () const = 0;
+    virtual void               SetEditState    (const BlockEditState & state) = 0;
+    virtual BlockHeaderView  & GetHeader       () = 0;
+    virtual BlockHexView     * GetHexView      () const = 0;
+    virtual BlockHexView     * GetEditHexView  () const = 0;
+    virtual bool               TryGetCaretByte (uint32_t & outBlock, int & outOffset) const = 0;
+    virtual std::wstring       BuildBlockText  () const = 0;
+    virtual void               ShowBlockByte   (uint32_t block, int offset) = 0;
+    virtual void               FocusGoTo       () = 0;
 };
 
 

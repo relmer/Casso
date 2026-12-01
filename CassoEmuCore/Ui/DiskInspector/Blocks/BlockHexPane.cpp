@@ -53,8 +53,8 @@ void BlockHexPane::Create (DxuiPanel & parent)
 //
 //  BlockHexPane::InitView
 //
-//  The Sector data tab's view settings, with a fixed row width the pane
-//  fits to the view.
+//  The Sector data tab's view settings, with as many bytes across as fit,
+//  or the columns chosen in the view's menu.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -67,7 +67,6 @@ void BlockHexPane::InitView (BlockHexView & view, BoxedHexStream & stream)
     stream.SetStyle      ([this] (uint32_t block) { return GetBoxStyle (block); });
 
     view.SetSource      (&stream);
-    view.SetBytesPerRow (kBytesPerRow);
     view.SetPaintTheme  (&m_look.GetPanelTheme());
     view.SetByteStyle   ([this, &stream] (uint64_t offset, uint8_t mark, bool isSelected, DxuiHexViewTypes::Column column, DxuiHexViewTypes::ByteStyle & outStyle)
     {
@@ -374,15 +373,11 @@ void BlockHexPane::MarkFieldBytes (vector<uint8_t> & ioMarks, uint32_t offset, u
 
 bool BlockHexPane::ToBlockOffset (uint64_t viewOffset, uint32_t & outBlock, uint32_t & outOffset) const
 {
-    if (viewOffset >= std::max (m_streamA.GetByteCount(), m_streamB.GetByteCount()))
-    {
-        return false;
-    }
+    const BoxedHexStream  & longer = m_streamB.GetBoxCount() > m_streamA.GetBoxCount() ? m_streamB : m_streamA;
 
-    outBlock  = (uint32_t) (viewOffset / BlockInspectorModel::kBlockBytes);
-    outOffset = (uint32_t) (viewOffset % BlockInspectorModel::kBlockBytes);
 
-    return true;
+
+    return longer.TryGetBoxOffset (viewOffset, outBlock, outOffset);
 }
 
 
@@ -423,7 +418,7 @@ void BlockHexPane::GetShownBlocks (uint32_t & outFirst, uint32_t & outLast) cons
     rows.heightPx   = (int) (bounds.bottom - bounds.top);
     rows.rowGuessPx = m_rowGuessPx;
 
-    FindShownBlocks (rows, m_streamA.GetBoxBytes(), m_streamA.GetBoxCount(), outFirst, outLast);
+    FindShownBlocks (rows, m_streamA.GetSlotBytes(), m_streamA.GetBoxCount(), outFirst, outLast);
 }
 
 
@@ -577,7 +572,13 @@ void BlockHexPane::ScrollToBlock (uint32_t block)
 
 void BlockHexPane::OnViewMoved()
 {
-    if (!m_isQuiet && m_onViewBlock)
+    bool  isSynced = m_hexA->GetBytesPerRow() == (int) m_streamA.GetRowBytes();
+
+
+
+    //  A view whose width changed as it painted has rows the streams don't
+    //  have yet, so its top row is no block's until SyncRows.
+    if (!m_isQuiet && isSynced && m_onViewBlock)
     {
         m_onViewBlock (GetViewBlock());
     }
@@ -631,7 +632,7 @@ void BlockHexPane::Layout (const RECT & hexPx, const RECT & fieldsPx, const Dxui
     in.arrangement = m_arrangement;
     in.rowDip      = InspectorHexLook::kRowDip;
     in.unitBytes   = (int) BlockInspectorModel::kBlockBytes;
-    in.pickBytes   = [&scaler] (float widthPx) { return HexPairLayout::FitBytesPerRow (scaler, widthPx, kBytesPerRow); };
+    in.pickBytes   = [this, &scaler] (float widthPx) { return PickBytesPerRow (widthPx, scaler); };
 
     m_pair = HexPairLayout::Place (in, scaler);
 
@@ -644,7 +645,7 @@ void BlockHexPane::Layout (const RECT & hexPx, const RECT & fieldsPx, const Dxui
     m_hexA->Layout   (m_pair.a, scaler);
     m_hexB->Layout   (m_isComparing ? m_pair.b : RECT {}, scaler);
     m_fields->Layout (fieldsPx, scaler);
-    FitRows ((int) (m_pair.a.right - m_pair.a.left), scaler);
+    (void) SyncRows();
 
     m_isQuiet = false;
 }
@@ -657,16 +658,61 @@ void BlockHexPane::Layout (const RECT & hexPx, const RECT & fieldsPx, const Dxui
 //
 //  BlockHexPane::RefitRows
 //
+//  A view with automatic columns finds how many fit once it has measured
+//  its text, so the streams' rows follow the view's as it paints.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-bool BlockHexPane::RefitRows (const DxuiDpiScaler & scaler)
+bool BlockHexPane::RefitRows()
 {
-    if (m_hexA->GetContentWidthPx() == m_contentPx)
+    return SyncRows();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockHexPane::SyncRows
+//
+//  Each block starts a row of A's width, so a block's rows begin at 000
+//  whatever the bytes across. The view has already taken the new width
+//  when this is called, so its top row no longer finds a block; the
+//  current block is put at the top instead, and the caret stays on the
+//  same byte.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BlockHexPane::SyncRows()
+{
+    uint32_t  perRow  = (uint32_t) std::max (1, m_hexA->GetBytesPerRow());
+    uint32_t  box     = 0;
+    uint32_t  at      = 0;
+    bool      isCaret = m_hexA->HasSelection() && m_streamA.TryGetBoxOffset (m_hexA->GetCaret(), box, at);
+    bool      quiet   = m_isQuiet;
+
+
+
+    if (perRow == m_streamA.GetRowBytes())
     {
         return false;
     }
 
-    FitRows ((int) (m_hexA->GetBounds().right - m_hexA->GetBounds().left), scaler);
+    m_isQuiet = true;
+
+    m_streamA.SetRowBytes (perRow);
+    m_streamB.SetRowBytes (perRow);
+    m_hexA->SetTopRow (m_streamA.GetBoxStart (m_current) / perRow);
+
+    if (isCaret)
+    {
+        m_hexA->SelectByte (m_streamA.GetBoxStart (box) + at, m_hexA->GetActiveColumn());
+    }
+
+    DxuiHexViewLink::CopyScroll (*m_hexA, *m_hexB);
+
+    m_isQuiet = quiet;
 
     return true;
 }
@@ -677,50 +723,26 @@ bool BlockHexPane::RefitRows (const DxuiDpiScaler & scaler)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  BlockHexPane::FitRows
+//  BlockHexPane::PickBytesPerRow
 //
-//  The most bytes in a row, of 16, 8 and 4, whose columns fit A's view, so
-//  no scroll bar across is drawn; B's view takes the same. Before the view
-//  has measured its text, the rows stay as they are. The views stay at the
-//  same block.
+//  The bytes across a row in a view `widthPx` wide: the columns chosen in
+//  the hex view's menu, or as many as fit.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void BlockHexPane::FitRows (int widthPx, const DxuiDpiScaler & scaler)
+int BlockHexPane::PickBytesPerRow (float widthPx, const DxuiDpiScaler & scaler) const
 {
-    int       room   = widthPx - scaler.ToPx ((int) kHexScrollDip);
-    int       bytes  = m_hexA->GetBytesPerRow();
-    int       was    = bytes;
-    uint64_t  topAt  = m_hexA->GetTopRow() * (uint64_t) std::max (1, was);
-    bool      quiet  = m_isQuiet;
-
-
-
-    for (int count : { 16, 8, 4 })
+    if (m_hexA->GetColumns() == DxuiHexViewTypes::s_kFixedRowWidth)
     {
-        m_hexA->SetBytesPerRow (count);
-        bytes = count;
-
-        if (m_hexA->GetContentWidthPx() == 0 || m_hexA->GetContentWidthPx() <= room)
-        {
-            break;
-        }
+        return m_hexA->GetBytesPerRow();
     }
 
-    m_isQuiet = true;
-
-    m_hexA->SetBytesPerRow (bytes);
-    m_hexB->SetBytesPerRow (bytes);
-
-    if (bytes != was)
+    if (m_hexA->GetColumns() > 0)
     {
-        m_hexA->SetTopRow (topAt / (uint64_t) bytes);
+        return m_hexA->GetColumns() * m_hexA->GetGrouping();
     }
 
-    DxuiHexViewLink::CopyScroll (*m_hexA, *m_hexB);
-
-    m_isQuiet   = quiet;
-    m_contentPx = m_hexA->GetContentWidthPx();
+    return HexPairLayout::FitBytesPerRow (scaler, widthPx, (int) BlockInspectorModel::kBlockBytes);
 }
 
 
@@ -733,18 +755,13 @@ void BlockHexPane::FitRows (int widthPx, const DxuiDpiScaler & scaler)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-int BlockHexPane::MeasureMinHexPx (const DxuiDpiScaler & scaler)
+int BlockHexPane::MeasureMinHexPx (const DxuiDpiScaler & scaler) const
 {
-    int  bytes  = m_hexA->GetBytesPerRow();
-    int  width  = 0;
+    int  content = m_hexA->GetContentWidthPxFor (kMinHexBytes);
 
 
 
-    m_hexA->SetBytesPerRow (kMinHexBytes);
-    width = m_hexA->GetContentWidthPx() > 0 ? m_hexA->GetContentWidthPx() + scaler.ToPx ((int) kHexScrollDip) + scaler.ToPx ((int) InspectorHexLook::kPanelPadDip) : 0;
-    m_hexA->SetBytesPerRow (bytes);
-
-    return width;
+    return content > 0 ? content + scaler.ToPx ((int) kHexScrollDip) + scaler.ToPx ((int) InspectorHexLook::kPanelPadDip) : 0;
 }
 
 
@@ -755,32 +772,35 @@ int BlockHexPane::MeasureMinHexPx (const DxuiDpiScaler & scaler)
 //
 //  BlockHexPane::FitHexWidthPx
 //
-//  The frame is counted whether or not the block is edited, so entering
-//  and leaving edit mode doesn't move the views. The panel's padding is
-//  at the left of the views.
+//  With automatic columns, the view fills its share with as many bytes
+//  across as fit. With columns chosen in the menu, it is as wide as they
+//  are. The frame is counted whether or not the block is edited, so
+//  entering and leaving edit mode doesn't move the views. The panel's
+//  padding is at the left of the views.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-int BlockHexPane::FitHexWidthPx (int widthPx, const DxuiDpiScaler & scaler)
+int BlockHexPane::FitHexWidthPx (int widthPx, const DxuiDpiScaler & scaler) const
 {
-    int  frame = std::max (1, scaler.ToPx (DxuiHexHostEdit::kEditFrameDip));
-    int  pad   = scaler.ToPx ((int) InspectorHexLook::kPanelPadDip);
+    int  frame   = std::max (1, scaler.ToPx (DxuiHexHostEdit::kEditFrameDip));
+    int  pad     = scaler.ToPx ((int) InspectorHexLook::kPanelPadDip);
+    int  content = 0;
 
 
 
-    if (m_isComparing)
+    if (m_isComparing || m_hexA->GetColumns() == 0)
     {
         return widthPx;
     }
 
-    FitRows (widthPx - 2 * frame - pad, scaler);
+    content = m_hexA->GetContentWidthPxFor (PickBytesPerRow ((float) widthPx, scaler));
 
-    if (m_contentPx == 0)
+    if (content == 0)
     {
         return widthPx;
     }
 
-    return std::min (widthPx, m_contentPx + scaler.ToPx ((int) kHexScrollDip) + 2 * frame + pad);
+    return std::min (widthPx, content + scaler.ToPx ((int) kHexScrollDip) + 2 * frame + pad);
 }
 
 

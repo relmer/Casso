@@ -28,22 +28,30 @@ public:
     static constexpr float  kPadDip      = 8.0f;
     static constexpr float  kSplitterDip = 6.0f;
 
+    //  Where the fields go: placed by the block area's width, or as chosen
+    //  with the button over them.
+    enum class FieldsPlace { Auto, Beside, Below };
+
+    //  A saved place, with any value that isn't one read as Auto.
+    static FieldsPlace  ToFieldsPlace (int value);
+
     struct Inputs
     {
-        RECT    bounds      = {};
-        int     toolbarPx   = 0;        // the toolbar row across the top; 0 for none
-        float   mapShare    = 0.5f;     // the map column's share of the content's width
-        float   tabsShare   = 0.45f;    // the tab content's share of the height under the tab row
-        float   hexShare    = 0.6f;     // the hex view's share of the block area's width, or of its height with the fields under it
-        int     hexMaxPx    = 0;        // the widest the hex view is drawn beside the fields; 0 for no limit
-        int     hexMinPx    = 0;        // the narrowest hex view beside the fields
-        int     fieldsMinPx = 0;        // the narrowest fields list beside the hex view
-        bool    isCollapsed = false;    // the fields are collapsed to their splitter
-        bool    isComparing = false;    // the image tabs over the map
-        bool    isCard      = false;    // the partition bar over the map
-        int     stripPx     = 0;        // the file strip's height; 0 for none
-        int     noticePx    = 0;        // the infobar over the tabs; 0 for none
-        int     headerPx    = 0;        // the block's header line
+        FieldsPlace  fieldsPlace = FieldsPlace::Auto;
+        RECT         bounds      = {};
+        int          toolbarPx   = 0;   // the toolbar row across the top; 0 for none
+        float        mapShare    = 0.5f;   // the map column's share of the content's width
+        float        tabsShare   = 0.45f;   // the tab content's share of the height under the tab row
+        float        hexShare    = 0.6f;   // the hex view's share of the block area's width, or of its height with the fields under it
+        int          hexMaxPx    = 0;   // the widest the hex view is drawn beside the fields; 0 for no limit
+        int          hexMinPx    = 0;   // the narrowest hex view beside the fields
+        int          fieldsMinPx = 0;   // the narrowest fields list beside the hex view
+        bool         isCollapsed = false;   // the fields are collapsed to their splitter
+        bool         isComparing = false;   // the image tabs over the map
+        bool         isCard      = false;   // the partition bar over the map
+        int          stripPx     = 0;   // the file strip's height; 0 for none
+        int          noticePx    = 0;   // the infobar over the tabs; 0 for none
+        int          headerPx    = 0;   // the block's header line
     };
 
     struct Frames
@@ -75,8 +83,9 @@ public:
     //  fit is empty.
     static Frames  Plan (const Inputs & in, const DxuiDpiScaler & scaler);
 
-    //  True when a block area `widthPx` wide fits the hex view and the
-    //  fields side by side.
+    //  True when the fields go beside the hex view: as chosen, or when a
+    //  block area `widthPx` wide fits the hex view and the fields side by
+    //  side.
     static bool  IsFieldsBeside (const Inputs & in, int widthPx, int splitterPx);
 
 private:

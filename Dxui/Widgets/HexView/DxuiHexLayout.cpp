@@ -566,6 +566,31 @@ int DxuiHexLayout::GetContentWidthPx() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DxuiHexLayout::GetContentWidthPx
+//
+//  The columns for `bytesPerRow` bytes across, counted as RecomputeRowWidth
+//  counts them: the offsets and their gutter, the text column's gutter less
+//  the space after the last value, and each value's cells and characters.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DxuiHexLayout::GetContentWidthPx (int bytesPerRow) const
+{
+    int  values = bytesPerRow / (std::max) (m_view.m_grouping, 1);
+    int  fixed  = GetOffsetDigits() + GetGutterCells() + (m_view.m_showValues ? (GetGutterCells() - 1) : 0);
+    int  each   = m_view.m_grouping + (m_view.m_showValues ? (GetValueCells() + 1) : 0);
+
+
+
+    return GetPadPx() + ((fixed + values * each) * m_view.m_cellWidthDip);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DxuiHexLayout::GetViewWidthPx
 //
 ////////////////////////////////////////////////////////////////////////////////

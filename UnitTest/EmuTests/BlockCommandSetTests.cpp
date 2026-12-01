@@ -128,6 +128,31 @@ public:
     }
 
 
+    TEST_METHOD (CtrlZ_UndoesAnEditInBsImageWhileBsViewHasTheKeys)
+    {
+        Rig                              rig;
+        std::unique_ptr<BlockImageFile>  other;
+        std::wstring                     error;
+        bool                             isResult = false;
+
+
+
+        rig.io.files["other.po"]  = rig.io.files["vol.po"];
+        rig.io.stamps["other.po"] = rig.io.stamps["vol.po"];
+
+        AssertSucceeded (BlockImageFile::Open (rig.io, "other.po", other, error));
+        AssertSucceeded (rig.model.CompareWith (std::move (other)));
+
+        Assert::IsTrue (rig.model.GetOtherModel()->TypeAt (kEdited, 0, true, true, L'C'));
+        rig.view.isEditingB = true;
+
+        Assert::IsTrue (rig.commands.undoApplied->IsEnabled(), L"Undo is enabled for B's edit");
+        Assert::IsTrue (rig.set.TryRunKey (MakeKey ('Z', true), isResult));
+        Assert::IsTrue (isResult);
+        Assert::IsTrue (rig.model.GetOtherModel()->GetEdits().IsEmpty(), L"B's edit is undone");
+    }
+
+
     TEST_METHOD (CtrlC_WithoutShiftGoesToTheFocusedControl)
     {
         Rig   rig;

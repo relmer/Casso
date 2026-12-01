@@ -378,6 +378,10 @@ public:
     //  its first paint; zero before then.
     int   GetContentWidthPx      () const { return m_cellWidthDip > 0 ? m_layout.GetContentWidthPx() : 0; }
 
+    //  The width every column would take with `bytesPerRow` bytes across;
+    //  zero before the view has measured its text.
+    int   GetContentWidthPxFor   (int bytesPerRow) const { return m_cellWidthDip > 0 ? m_layout.GetContentWidthPx (bytesPerRow) : 0; }
+
     //  Whether a point is on a scrollbar, and the hover that widens one.
     bool  IsOverScrollbar    (POINT pt) const override { return m_scroll.m_vertScroll.HitTest (pt.x, pt.y) || m_scroll.m_horzScroll.HitTest (pt.x, pt.y); }
     bool  SetScrollbarHover  (POINT pt)                { return ((int) m_scroll.m_vertScroll.SetHover (m_scroll.m_vertScroll.HitTest (pt.x, pt.y), pt) | (int) m_scroll.m_horzScroll.SetHover (m_scroll.m_horzScroll.HitTest (pt.x, pt.y), pt)) != 0; }

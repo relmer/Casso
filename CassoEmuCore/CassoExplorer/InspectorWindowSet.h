@@ -74,6 +74,9 @@ public:
         //  When the app exits: the window is hidden and its work stopped
         //  before the set releases it.
         virtual void     Close           ()                                                                                     {}
+
+        //  A window opened for a comparison fills the screen.
+        virtual void     Maximize        ()                                                                                     {}
     };
 
     //  The functions for the window, the block mode window and the check
@@ -146,9 +149,11 @@ private:
         std::unique_ptr<ExplorerInspectorHost>  host;
         std::unique_ptr<Window>                 window;
         std::unique_ptr<IIntentChannel>         intents;
-        ULONGLONG                               changedMs = 0;
-        bool                                    isChanged = false;
-        bool                                    isClosed  = false;
+        ULONGLONG                               changedMs    = 0;
+        bool                                    isChanged    = false;
+        bool                                    isClosed     = false;
+        bool                                    isBlock      = false;
+        bool                                    isComparison = false;   // opened maximized for a comparison, so its placement isn't saved
     };
 
     static VOID CALLBACK  OnTimer (HWND hwnd, UINT message, UINT_PTR id, DWORD timeMs);
@@ -161,6 +166,10 @@ private:
     void     Release       ();
     void     StartTimer    ();
     void     StopTimer     ();
+
+    //  A closing window's state into the saved state, all but the placement
+    //  for a window opened for a comparison.
+    void     SaveState     (const Entry & entry);
 
     //  Repair's copy in the window in place of the image, and selected in a
     //  Casso Explorer window.

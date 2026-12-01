@@ -140,9 +140,6 @@ void BlockInspectorPanel::Init (BlockInspectorModel * model, BlockInspectorWorke
 //
 //  BlockInspectorPanel::InitHexMenu
 //
-//  While comparing, A's hex menu can take the other image's block, and
-//  either view's menu has where B's view goes, as in the Sector data tab.
-//
 ////////////////////////////////////////////////////////////////////////////////
 
 void BlockInspectorPanel::InitHexMenu (HWND hwnd)
@@ -154,11 +151,10 @@ void BlockInspectorPanel::InitHexMenu (HWND hwnd)
 
 
         view->SetOwnerWindow   (hwnd);
-        view->SetOnContextMenu ([this, hwnd, view, isB] (POINT atDip)
+        view->SetOnContextMenu ([this, hwnd, isB] (POINT atDip)
         {
             DxuiHwndSource *                host = DxuiHwndSource::FromHwnd (hwnd);
             std::vector<DxuiPopupMenuItem>  items;
-            std::shared_ptr<DxuiCommand>    copy = std::make_shared<DxuiCommand>();
 
 
 
@@ -167,22 +163,77 @@ void BlockInspectorPanel::InitHexMenu (HWND hwnd)
                 return;
             }
 
-            view->BuildContextMenu (items);
-
-            if (m_model->IsComparing() && !isB)
-            {
-                copy->label     = L"Copy block from \"" + BlockHeaderText::GetOtherName (*m_model) + L"\"";
-                copy->isEnabled = [this] () { return !IsBusy() && m_model->IsDifferent (m_model->GetBlock()); };
-                copy->dispatch  = [this] () { if (!IsBusy() && m_model->UseOtherBlock (m_model->GetBlock())) { Refresh(); } };
-
-                items.push_back (DxuiPopupMenuItem::ForSeparator());
-                items.push_back (DxuiPopupMenuItem::ForCommand (copy));
-            }
-
-            m_hexPane.AddArrangementMenu (items, [this] () { Layout (GetBounds(), m_scaler); NotifyChanged(); });
-
+            BuildHexMenu (isB, items);
             DxuiContextMenu::Show (*host, atDip.x, atDip.y, std::move (items));
         });
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorPanel::BuildHexMenu
+//
+//  While comparing, each view's hex menu copies the other image's block
+//  into its image, and either view's menu has where B's view goes, as in
+//  the Sector data tab.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockInspectorPanel::BuildHexMenu (bool isB, std::vector<DxuiPopupMenuItem> & items)
+{
+    BlockHexView                  & view = isB ? m_hexPane.GetHexViewB() : m_hexPane.GetHexView();
+    std::shared_ptr<DxuiCommand>    copy = std::make_shared<DxuiCommand>();
+
+
+
+    view.BuildContextMenu (items);
+
+    if (m_model->IsComparing())
+    {
+        copy->label     = L"Copy block from \"" + (isB ? BlockHeaderText::GetSideNames (*m_model).a : BlockHeaderText::GetOtherName (*m_model)) + L"\"";
+        copy->isEnabled = [this] () { return !IsBusy() && m_model->IsDifferent (m_model->GetBlock()); };
+        copy->dispatch  = [this, isB] () { CopyBlockAcross (isB); };
+
+        items.push_back (DxuiPopupMenuItem::ForSeparator());
+        items.push_back (DxuiPopupMenuItem::ForCommand (copy));
+    }
+
+    m_hexPane.AddArrangementMenu (items, [this] () { Layout (GetBounds(), m_scaler); NotifyChanged(); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorPanel::CopyBlockAcross
+//
+//  The current block of the other image, as a pending edit of the view's
+//  image: B's bytes into A from A's menu, A's bytes into B from B's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockInspectorPanel::CopyBlockAcross (bool isIntoB)
+{
+    bool  isCopied = false;
+
+
+
+    if (IsBusy())
+    {
+        return;
+    }
+
+    isCopied = isIntoB ? m_model->CopyBlockToOther (m_model->GetBlock()) : m_model->UseOtherBlock (m_model->GetBlock());
+
+    if (isCopied)
+    {
+        Refresh();
     }
 }
 
@@ -339,15 +390,7 @@ void BlockInspectorPanel::InitHexEvents()
     //  B's view is edited as A's is, into B's image.
     m_hexPane.GetHexViewB().GetHostEdit().SetOnType ([this] (uint64_t offset, bool isHex, bool isHigh, wchar_t ch) { return OnType (offset, isHex, isHigh, ch, true); });
     m_hexPane.GetHexViewB().SetOnNavigate           ([this] (const DxuiKeyEvent & ev) { return OnNavigateKey (ev); });
-    m_hexPane.GetHexViewB().SetOnOpen               ([this] (uint64_t offset)
-    {
-        if (!m_isEditing && !IsBusy() && m_model->IsOpen() && m_model->IsComparing())
-        {
-            m_isEditingB = true;
-            SetEditing (true);
-            m_hexPane.GetHexViewB().GoToOffset (offset);
-        }
-    });
+    m_hexPane.GetHexViewB().SetOnOpen               ([this] (uint64_t offset) { OpenByte (offset, true); });
     hex.SetOnClick      ([this] (uint64_t offset)
     {
         uint32_t  block = 0;
@@ -380,16 +423,7 @@ void BlockInspectorPanel::InitHexEvents()
         }
     });
 
-    //  A double-click on a byte starts editing with the caret on it.
-    hex.SetOnOpen ([this] (uint64_t offset)
-    {
-        if (!m_isEditing && !IsBusy() && m_model->IsOpen())
-        {
-            m_isEditingB = false;
-            SetEditing (true);
-            m_hexPane.GetHexView().GoToOffset (offset);
-        }
-    });
+    hex.SetOnOpen ([this] (uint64_t offset) { OpenByte (offset, false); });
 
     fields.SetOnHover ([this] (const BlockField * field)
     {
@@ -541,7 +575,7 @@ void BlockInspectorPanel::OnComparisonOpened()
 void BlockInspectorPanel::InitStrip()
 {
     m_strip = CreateChild<BlockStripView>();
-    m_strip->SetOnSelect ([this] (uint32_t block, bool isB) { m_compare.SelectStripBlock (block, isB); });
+    m_strip->SetOnSelect ([this] (uint32_t first, uint32_t last, bool isB) { m_compare.SelectStripExtent (first, last, isB); });
 }
 
 
@@ -568,7 +602,7 @@ void BlockInspectorPanel::ShowStrip()
     rows = BlockStripRows::Build ({ m_contents.GetTree(), m_selector.GetCurrentItem(), active, isB ? m_model : m_model->GetOtherModel(), block,
                                     m_compare.GetKinds (isB), m_compare.GetKinds (!isB), m_viewContext.palette, m_isDiffsOn && m_model->IsComparing(), isB }, name);
 
-    m_strip->SetCaptions (rows.size() == 2 ? vector<std::wstring> { names.a, names.b } : vector<std::wstring> { name }, rows.size() != 2);
+    m_strip->SetCaptions (rows.size() == 2 ? vector<std::wstring> { names.a, names.b } : vector<std::wstring> { name });
     m_strip->SetRows     (std::move (rows));
     m_strip->SetCurrent  (block, m_compare.GetOtherBlock (block));
 }
@@ -679,7 +713,7 @@ void BlockInspectorPanel::ShowBlockByte (uint32_t block, int offset)
         m_selector.SelectBlock (block);
     }
 
-    m_hexPane.GetHexView().GoToOffset (m_hexPane.ToViewOffset (block, (uint32_t) offset));
+    GetEditHexView()->GoToOffset (m_hexPane.ToViewOffset (block, (uint32_t) offset));
 }
 
 
@@ -756,6 +790,119 @@ void BlockInspectorPanel::SetEditing (bool isEditing)
 bool BlockInspectorPanel::IsEditingB() const
 {
     return m_isEditingB && m_model != nullptr && m_model->GetOtherModel() != nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorPanel::OpenByte
+//
+//  A double-click on a byte of either view edits that view's image, with
+//  the caret on the byte and the keys in that view, whether or not
+//  editing was on.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockInspectorPanel::OpenByte (uint64_t offset, bool isB)
+{
+    BlockHexView  & view = isB ? m_hexPane.GetHexViewB() : m_hexPane.GetHexView();
+
+
+
+    if (IsBusy() || !m_model->IsOpen() || (isB && !m_model->IsComparing()))
+    {
+        return;
+    }
+
+    m_isEditingB = isB;
+
+    if (!m_isEditing)
+    {
+        SetEditing (true);
+    }
+    else if (m_onPressed)
+    {
+        m_onPressed (&view);
+    }
+
+    view.GoToOffset (offset);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorPanel::SelectEditView
+//
+//  The keys go to the view focused, so the edit commands act on its image.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BlockInspectorPanel::SelectEditView (const IDxuiControl * focused)
+{
+    if (focused == (const IDxuiControl *) &m_hexPane.GetHexViewB())
+    {
+        m_isEditingB = true;
+        return true;
+    }
+
+    if (focused == (const IDxuiControl *) &m_hexPane.GetHexView())
+    {
+        m_isEditingB = false;
+        return true;
+    }
+
+    return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorPanel::GetEditHexView
+//
+////////////////////////////////////////////////////////////////////////////////
+
+BlockHexView * BlockInspectorPanel::GetEditHexView() const
+{
+    return IsEditingB() ? &m_hexPane.GetHexViewB() : &m_hexPane.GetHexView();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorPanel::TryGetCaretByte
+//
+//  The block and the offset in it of the caret in the view the edit
+//  commands act on.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BlockInspectorPanel::TryGetCaretByte (uint32_t & outBlock, int & outOffset) const
+{
+    BlockHexView  * view = GetEditHexView();
+    uint32_t        at   = 0;
+
+
+
+    if (view == nullptr || !view->HasSelection() || !m_hexPane.ToBlockOffset (view->GetCaret(), outBlock, at))
+    {
+        return false;
+    }
+
+    outOffset = (int) at;
+
+    return true;
 }
 
 
@@ -1222,6 +1369,7 @@ void BlockInspectorPanel::Layout (const RECT & boundsPx, const DxuiDpiScaler & s
     in.isComparing = m_model != nullptr && m_model->IsComparing();
     in.isCard      = m_contents.GetTree().HasCard();
     in.isCollapsed = m_splitters.IsCollapsed();
+    in.fieldsPlace = m_fieldsPlace;
     in.hexMinPx    = m_hexPane.MeasureMinHexPx (scaler);
     in.fieldsMinPx = m_text != nullptr ? m_hexPane.GetFields().MeasureWidthPx (*m_text) : 0;
 
@@ -1261,6 +1409,67 @@ void BlockInspectorPanel::Layout (const RECT & boundsPx, const DxuiDpiScaler & s
 
     (void) m_header.Layout (f.header, f.header.top, m_jobs.IsLongJob(), scaler);
     m_hexPane.Layout (f.hex, f.fields, scaler);
+    m_buttons.Layout (f.hex, f.fields, m_hexPane.IsComparing(), m_hexPane.GetPairFrames().titleA.top, scaler);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorPanel::SetFieldsPlace
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockInspectorPanel::SetFieldsPlace (BlockInspectorLayout::FieldsPlace place)
+{
+    m_fieldsPlace = place;
+
+    if (m_scaler.GetDpi() != 0)
+    {
+        Layout (GetBounds(), m_scaler);
+    }
+
+    NotifyChanged();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorPanel::OnAreaButton
+//
+//  The fields' button moves the fields to the other place, which then
+//  applies whatever the width. The images' button stacks views that are
+//  side by side, and puts stacked views side by side, as the hex menu's "Second
+//  image" items do.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BlockInspectorPanel::OnAreaButton (const DxuiMouseEvent & ev)
+{
+    BlockAreaButtons::Press  press = m_buttons.GetPress (ev);
+
+
+
+    if (press == BlockAreaButtons::Press::Fields)
+    {
+        SetFieldsPlace (m_frames.isFieldsBeside ? BlockInspectorLayout::FieldsPlace::Below : BlockInspectorLayout::FieldsPlace::Beside);
+        return true;
+    }
+
+    if (press == BlockAreaButtons::Press::Images)
+    {
+        m_hexPane.ToggleArrangement();
+        Layout (GetBounds(), m_scaler);
+        NotifyChanged();
+        return true;
+    }
+
+    return false;
 }
 
 
@@ -1411,9 +1620,10 @@ void BlockInspectorPanel::FitFields()
 //
 //  BlockInspectorPanel::GetHexTooltip
 //
-//  How images are compared, over the comparison infobar's icon; a file strip
-//  cell's block and its place in the row; or a byte's offset, then its field
-//  and the field's value, then what the byte's color marks.
+//  How images are compared, over the comparison infobar's icon; what a
+//  button over the block area does; a file strip extent's blocks; or a
+//  byte's offset, then its field and the field's value, then what the
+//  byte's color marks.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1427,6 +1637,12 @@ bool BlockInspectorPanel::GetHexTooltip (POINT pointPx, std::wstring & outText, 
     {
         outText     = BlockDifferenceText::GetMethodTip();
         outAnchorPx = icon;
+        return true;
+    }
+
+    if (m_buttons.GetTooltip (pointPx, { m_frames.isFieldsBeside, m_hexPane.GetPairFrames().isSide }, outText, outAnchorPx))
+    {
+        outSwatches.clear();
         return true;
     }
 
@@ -1468,9 +1684,10 @@ void BlockInspectorPanel::Paint (IDxuiPainter & painter, IDxuiTextRenderer & tex
     if (isOpen)
     {
         m_hexPane.PaintTitles (text, *m_model, m_scaler);
+        m_buttons.Paint (painter, { m_frames.isFieldsBeside, m_hexPane.GetPairFrames().isSide }, theme, m_hexPane.GetPanelTheme(), m_scaler);
     }
 
-    if (m_hexPane.RefitRows (m_scaler))
+    if (m_hexPane.RefitRows())
     {
         Layout (GetBounds(), m_scaler);
         NotifyChanged();
@@ -1531,6 +1748,11 @@ bool BlockInspectorPanel::OnMouse (const DxuiMouseEvent & ev)
             NotifyChanged();
         }
 
+        return true;
+    }
+
+    if (m_mouseOwner == nullptr && OnAreaButton (ev))
+    {
         return true;
     }
 

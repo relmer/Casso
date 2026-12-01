@@ -246,8 +246,9 @@ HRESULT InspectorWindowSet::Open (HINSTANCE hInstance, HWND anchor, const std::w
     entry->key    = key;
     entry->folder = fs::path (TextEncoding::Utf8ToWide (RepairCopy::GetHostPath (TextEncoding::WideToUtf8 (path)))).parent_path().wstring();
     entry->host   = std::make_unique<ExplorerInspectorHost> (path, *m_seams.fileIo);
-    isBlock       = m_seams.isBlockImage (path);
-    entry->window = isBlock ? m_seams.makeBlockWindow (path) : m_seams.makeWindow();
+    isBlock        = m_seams.isBlockImage (path);
+    entry->window  = isBlock ? m_seams.makeBlockWindow (path) : m_seams.makeWindow();
+    entry->isBlock = isBlock;
 
     entry->host->SetFilesystemChoices (m_seams.filesystemChoices);
 
@@ -268,7 +269,7 @@ HRESULT InspectorWindowSet::Open (HINSTANCE hInstance, HWND anchor, const std::w
 
     entry->host->SetOnClosed ([this, raw = entry.get()] ()
     {
-        raw->window->GetPrefs (m_prefs);
+        SaveState (*raw);
         raw->isClosed = true;
     });
 
@@ -307,14 +308,17 @@ Error:
 //  InspectorWindowSet::Compare
 //
 //  A is compared with B in A's window, which is opened or brought to the
-//  front (FR-117).
+//  front (FR-117). A block inspector window opened for the comparison is
+//  maximized, and its placement isn't saved as the one other windows open
+//  with.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT InspectorWindowSet::Compare (HINSTANCE hInstance, HWND anchor, const std::wstring & pathA, const std::wstring & pathB, const DxuiTheme & theme)
 {
     HRESULT  hr    = S_OK;
-    Entry  * found = nullptr;
+    Entry  * found = Find (MakeKey (pathA));
+    bool     isNew = found == nullptr;
 
 
 
@@ -323,6 +327,12 @@ HRESULT InspectorWindowSet::Compare (HINSTANCE hInstance, HWND anchor, const std
 
     found = Find (MakeKey (pathA));
     CBRA (found != nullptr);
+
+    if (isNew && found->isBlock)
+    {
+        found->isComparison = true;
+        found->window->Maximize();
+    }
 
     found->window->CompareWith (pathB);
 
@@ -432,7 +442,7 @@ void InspectorWindowSet::CloseAll()
     {
         if (!entry->isClosed)
         {
-            entry->window->GetPrefs (m_prefs);
+            SaveState (*entry);
             entry->isClosed = true;
             entry->window->Close();
         }
@@ -440,6 +450,34 @@ void InspectorWindowSet::CloseAll()
 
     Release();
     StopTimer();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  InspectorWindowSet::SaveState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void InspectorWindowSet::SaveState (const Entry & entry)
+{
+    DiskInspectorPrefs  before = m_prefs;
+
+
+
+    entry.window->GetPrefs (m_prefs);
+
+    if (entry.isComparison)
+    {
+        m_prefs.x           = before.x;
+        m_prefs.y           = before.y;
+        m_prefs.w           = before.w;
+        m_prefs.h           = before.h;
+        m_prefs.isMaximized = before.isMaximized;
+    }
 }
 
 

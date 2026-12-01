@@ -1321,7 +1321,7 @@ public:
     }
 
 
-    TEST_METHOD (Panel_TheHexViewIsAsWideAsItsColumns)
+    TEST_METHOD (Panel_TheHexViewShowsAsManyColumnsAsFit)
     {
         FakeDiskFileIo        io;
         BlockInspectorModel   model;
@@ -1333,6 +1333,9 @@ public:
         BlockEditState        state;
         RECT                  before = {};
         RECT                  after  = {};
+        int                   perRow = 0;
+        int                   room   = 0;
+        std::wstring          label;
 
 
 
@@ -1345,10 +1348,19 @@ public:
         panel.Paint  (painter, text, theme);
 
         before = panel.GetHexView()->GetBounds();
+        perRow = panel.GetHexView()->GetBytesPerRow();
+        room   = (int) (before.right - before.left) - scaler.ToPx ((int) BlockHexPane::kHexScrollDip);
 
+        Assert::AreEqual (0, panel.GetHexView()->GetColumns(), L"the columns are Auto");
         Assert::IsTrue   (panel.GetHexView()->GetContentWidthPx() > 0);
-        Assert::AreEqual (panel.GetHexView()->GetContentWidthPx() + scaler.ToPx ((int) BlockHexPane::kHexScrollDip), (int) (before.right - before.left),
-                          L"no blank width is left right of the ASCII column");
+        Assert::IsTrue   (panel.GetHexView()->GetContentWidthPx() <= room, L"the columns fit");
+        Assert::IsTrue   (panel.GetHexView()->GetContentWidthPxFor (perRow + 1) > room, L"one more column doesn't fit");
+
+        //  Each block starts a row, whatever the bytes across, so its rows
+        //  start at 000.
+        Assert::AreEqual ((uint64_t) 0, panel.GetHexPane().ToViewOffset (3, 0) % (uint64_t) perRow);
+        Assert::IsTrue   (panel.GetHexView()->GetSource()->TryGetRowLabel (panel.GetHexPane().ToViewOffset (3, 0), label));
+        Assert::AreEqual (std::wstring (L"000"), label);
 
         state.canEdit   = true;
         state.isEditing = true;

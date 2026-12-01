@@ -615,3 +615,39 @@ size_t BlockInspectorModel::CountUnsavedBlocks() const
 
     return count;
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorModel::CopyBlockToOther
+//
+//  This image's bytes for a block, with its pending edits, as a pending
+//  edit of the other image's block of the same number.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BlockInspectorModel::CopyBlockToOther (uint32_t block)
+{
+    Block    mine  = {};
+    Block    base  = {};
+    HRESULT  hr    = S_OK;
+    bool     isSet = false;
+
+
+
+    BAIL_OUT_IF (!IsComparing() || block >= GetBlockCount() || block >= m_otherModel->GetBlockCount(), S_OK);
+
+    hr = ReadBlock (block, mine);
+    CHR (hr);
+
+    hr = m_otherModel->ReadStoredBlock (block, base);
+    CHR (hr);
+
+    isSet = m_otherModel->m_edits.SetBlock (block, base, mine);
+
+Error:
+    return isSet;
+}

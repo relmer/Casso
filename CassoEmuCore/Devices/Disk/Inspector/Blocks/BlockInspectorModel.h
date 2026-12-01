@@ -175,8 +175,11 @@ public:
     const BlockEditBuffer  & GetEdits      () const           { return m_edits; }
 
     //  The other image's bytes for a block, as a pending edit. False when
-    //  not comparing or when the block has those bytes.
-    bool  UseOtherBlock (uint32_t block);
+    //  not comparing or when the block has those bytes. CopyBlockToOther is
+    //  the reverse: this image's bytes, as a pending edit of the other
+    //  image's block.
+    bool  UseOtherBlock    (uint32_t block);
+    bool  CopyBlockToOther (uint32_t block);
 
     //  A volume's repair, planned over the volume as the file has it, without
     //  the pending edits. WriteRepairTo writes the plan's blocks into a copy

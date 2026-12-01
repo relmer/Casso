@@ -92,14 +92,40 @@ BlockInspectorLayout::Frames BlockInspectorLayout::Plan (const Inputs & in, cons
 //
 //  BlockInspectorLayout::IsFieldsBeside
 //
-//  Before the hex view and the fields are measured, both minimums are 0,
-//  and the fields go beside the hex view.
+//  A place chosen with the button applies whatever the width. Before the
+//  hex view and the fields are measured, both minimums are 0, and the
+//  fields go beside the hex view.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool BlockInspectorLayout::IsFieldsBeside (const Inputs & in, int widthPx, int splitterPx)
 {
+    if (in.fieldsPlace != FieldsPlace::Auto)
+    {
+        return in.fieldsPlace == FieldsPlace::Beside;
+    }
+
     return widthPx >= in.hexMinPx + splitterPx + in.fieldsMinPx;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorLayout::ToFieldsPlace
+//
+////////////////////////////////////////////////////////////////////////////////
+
+BlockInspectorLayout::FieldsPlace BlockInspectorLayout::ToFieldsPlace (int value)
+{
+    if (value == (int) FieldsPlace::Beside || value == (int) FieldsPlace::Below)
+    {
+        return (FieldsPlace) value;
+    }
+
+    return FieldsPlace::Auto;
 }
 
 

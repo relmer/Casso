@@ -32,6 +32,7 @@ BlockCommandSet::BlockCommandSet (const Parts & parts, InspectorCommands & comma
 //  BlockCommandSet::Build
 //
 //  The commands block mode has, in the slots of the track inspector's menus.
+//  Undo and Redo act on the image of the hex view the keys were last in.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -50,6 +51,7 @@ void BlockCommandSet::Build()
     IBlockRepair         & repair      = m_parts.repair;
     auto                   isOpen      = [&model, &jobs] () { return model.IsOpen() && !jobs.IsBusy(); };
     auto                   hasEdits    = [&model, &jobs] () { return model.IsOpen() && !jobs.IsBusy() && model.HasUnsavedEdits(); };
+    auto                   editModel   = [&model, &view] () -> BlockInspectorModel & { return (view.IsEditingB() && model.GetOtherModel() != nullptr) ? *model.GetOtherModel() : model; };
 
 
 
@@ -72,11 +74,11 @@ void BlockCommandSet::Build()
 
     //  Edit
     c.undoApplied                = make (L"&Undo save", L"Ctrl+Z", [&editing] () { editing.Undo(); });
-    c.undoApplied->isEnabled     = [&model, isOpen] () { return isOpen() && (model.GetEdits().CanUndo() || model.CanUndoApplied()); };
-    c.undoApplied->labelText     = [&model] () { return std::wstring (model.GetEdits().CanUndo() ? L"&Undo" : L"&Undo save"); };
+    c.undoApplied->isEnabled     = [editModel, isOpen] () { return isOpen() && (editModel().GetEdits().CanUndo() || editModel().CanUndoApplied()); };
+    c.undoApplied->labelText     = [editModel] () { return std::wstring (editModel().GetEdits().CanUndo() ? L"&Undo" : L"&Undo save"); };
     c.redoApplied                = make (L"&Redo save", L"Ctrl+Y", [&editing] () { editing.Redo(); });
-    c.redoApplied->isEnabled     = [&model, isOpen] () { return isOpen() && (model.GetEdits().CanRedo() || model.CanRedoApplied()); };
-    c.redoApplied->labelText     = [&model] () { return std::wstring (model.GetEdits().CanRedo() ? L"&Redo" : L"&Redo save"); };
+    c.redoApplied->isEnabled     = [editModel, isOpen] () { return isOpen() && (editModel().GetEdits().CanRedo() || editModel().CanRedoApplied()); };
+    c.redoApplied->labelText     = [editModel] () { return std::wstring (editModel().GetEdits().CanRedo() ? L"&Redo" : L"&Redo save"); };
     c.copySector                 = make (L"Copy &block", L"Ctrl+Shift+C", [&editing] () { editing.CopyBlock(); });
     c.copySector->isEnabled      = isOpen;
     c.copySector->glyph          = kpszGlyphCopy;

@@ -57,12 +57,10 @@ BlockEditState BlockInspectorState::BuildEditState (const BlockInspectorModel & 
         state.blockBytes += model.GetEdits().IsChanged (block, offset) ? 1 : 0;
     }
 
-    state.canEdit     = isOpen;
-    state.isEditing   = isEditing;
-    state.canUndo     = isOpen && state.blockBytes > 0;
-    state.canUseOther = isOpen && model.IsComparing() && model.IsDifferent (block);
-    state.otherName   = BlockHeaderText::GetOtherName (model);
-    state.note        = note;
+    state.canEdit   = isOpen;
+    state.isEditing = isEditing;
+    state.canUndo   = isOpen && state.blockBytes > 0;
+    state.note      = note;
 
     return state;
 }

@@ -66,6 +66,43 @@ public:
     }
 
 
+    TEST_METHOD (Stream_EachBoxStartsARowWhateverTheBytesAcross)
+    {
+        constexpr uint32_t  kRowBytes = 22;     // 24 rows of 22 bytes hold a 512-byte box
+        constexpr uint32_t  kSlot     = 528;
+
+        BoxedHexStream   stream;
+        vector<Byte>     bytes (kBoxBytes, 0xA5);
+        vector<uint8_t>  out   (1, 0);
+        std::wstring     label;
+        uint32_t         box   = 0;
+        uint32_t         at    = 0;
+
+
+
+        stream.SetLayout   (kBoxes, kBoxBytes);
+        stream.SetBox      (1, bytes, {});
+        stream.SetRowBytes (kRowBytes);
+
+        Assert::AreEqual (kSlot, stream.GetSlotBytes());
+        Assert::AreEqual ((uint64_t) kSlot, stream.GetBoxStart (1), L"box 1 starts the row after box 0's last");
+        Assert::AreEqual ((uint64_t) kBoxes * kSlot, stream.GetByteCount());
+        Assert::IsTrue   (stream.HasBox (1), L"a new row width keeps the boxes copied in");
+
+        Assert::IsTrue   (stream.TryGetBoxOffset (kSlot + 7, box, at));
+        Assert::AreEqual (1u, box);
+        Assert::AreEqual (7u, at);
+        Assert::IsFalse  (stream.TryGetBoxOffset (kSlot + kBoxBytes, box, at), L"a byte past the box's last is no byte of it");
+        Assert::IsTrue   (stream.IsByteAbsent (kSlot + kBoxBytes), L"and is drawn as absent");
+
+        stream.ReadBytes (kSlot + 7, out);
+        Assert::AreEqual ((uint8_t) 0xA5, out[0]);
+
+        Assert::IsTrue   (stream.TryGetRowLabel (kSlot + kRowBytes, label));
+        Assert::AreEqual (std::wstring (L"016"), label, L"the box's second row is at 0x16 in it");
+    }
+
+
     TEST_METHOD (Stream_ARegionIdFindsItsBox)
     {
         BoxedHexStream     stream;

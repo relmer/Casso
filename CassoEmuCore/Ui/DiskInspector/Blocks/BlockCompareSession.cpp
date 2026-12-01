@@ -10,6 +10,7 @@
 #include "Ui/DiskInspector/Blocks/BlockImageTabs.h"
 #include "Ui/DiskInspector/Blocks/BlockMapView.h"
 #include "Ui/DiskInspector/Blocks/BlockSelector.h"
+#include "Ui/DiskInspector/InspectorMarquee.h"
 
 
 
@@ -265,6 +266,45 @@ void BlockCompareSession::SelectStripBlock (uint32_t block, bool isB)
     }
 
     m_parts->selector.SelectBlock (a);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockCompareSession::SelectStripExtent
+//
+//  The extent's first block is selected as a cell of the strip selects
+//  its block, and the map flies to fit the extent. The map draws the
+//  active image, so an extent of the other image is fitted by its first
+//  and last blocks' counterparts there.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockCompareSession::SelectStripExtent (uint32_t first, uint32_t last, bool isB)
+{
+    BlockInspectorModel  * other = m_parts->model.GetOtherModel();
+    uint32_t               from  = first;
+    uint32_t               to    = last;
+
+
+
+    SelectStripBlock (first, isB);
+
+    if (other != nullptr && isB != m_isActiveB)
+    {
+        const BlockInspectorModel  & image  = isB ? *other : m_parts->model;
+        const BlockInspectorModel  & active = GetActiveModel();
+
+        from = FindCounterpart (image, active, first);
+        to   = FindCounterpart (image, active, last);
+        from = from == BlockCounterpart::kNoBlock ? first : from;
+        to   = to == BlockCounterpart::kNoBlock ? last : to;
+    }
+
+    m_parts->map.ZoomToBlocks (std::min (from, to), std::max (from, to), InspectorMarquee::GetClockMs());
 }
 
 

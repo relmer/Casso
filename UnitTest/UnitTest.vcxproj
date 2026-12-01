@@ -411,8 +411,10 @@
     <ClCompile Include="EmuTests\BlockCellColorsTests.cpp" />
     <ClCompile Include="EmuTests\BlockCompareTextTests.cpp" />
     <ClCompile Include="EmuTests\BlockHexStreamTests.cpp" />
+    <ClCompile Include="EmuTests\BlockInspectorEditingTests.cpp" />
     <ClCompile Include="EmuTests\BlockCounterpartTests.cpp" />
     <ClCompile Include="EmuTests\BlockStripCellsTests.cpp" />
+    <ClCompile Include="EmuTests\BlockStripExtentsTests.cpp" />
     <ClCompile Include="EmuTests\BlockSelectionHistoryTests.cpp" />
     <ClCompile Include="EmuTests\BlockMapTests.cpp" />
     <ClCompile Include="EmuTests\FileBlockListTests.cpp" />

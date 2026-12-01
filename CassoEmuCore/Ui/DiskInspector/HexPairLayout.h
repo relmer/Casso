@@ -55,6 +55,10 @@ public:
 
     static Frames  Place (const Inputs & in, const DxuiDpiScaler & scaler);
 
+    //  The arrangement after a press on the views' toggle button: stacked
+    //  for views side by side, and side by side for stacked views.
+    static Arrangement  GetToggled (bool isSide) { return isSide ? Arrangement::Stacked : Arrangement::SideBySide; }
+
     //  The width a hex view takes with `bytesPerRow` bytes across, its edit
     //  frame and its scroll bar.
     static int  GetViewWidthPx (const DxuiDpiScaler & scaler, int bytesPerRow);

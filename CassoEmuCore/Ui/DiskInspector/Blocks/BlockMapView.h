@@ -97,8 +97,11 @@ public:
     //  StopFlight end the flight.
     void  StartFlight (double nowMs);
     bool  StepFlight  (double nowMs);
-    void  StopFlight  () { m_isFlying = false; }
-    bool  IsFlying    () const { return m_isFlying; }
+
+    //  A flight to the view that fits the image's blocks first to last.
+    void  ZoomToBlocks (uint32_t first, uint32_t last, double nowMs);
+    void  StopFlight   () { m_isFlying = false; }
+    bool  IsFlying     () const { return m_isFlying; }
 
     //  Whether the highlight, as Refresh last read it, is more than one block.
     bool  HasSeveralHighlighted () const { return m_hasHighlight && (m_highlightBox.right - m_highlightBox.left) * (m_highlightBox.bottom - m_highlightBox.top) > 1; }

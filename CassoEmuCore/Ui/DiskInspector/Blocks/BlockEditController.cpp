@@ -36,9 +36,8 @@ BlockEditController::BlockEditController (const Parts & parts) :
 //
 //  BlockEditController::ConnectEditControls
 //
-//  The block pane's edit buttons: Edit and Done, Undo block changes, and
-//  Use B's bytes. Saving and discarding every edit are in the File and Edit
-//  menus.
+//  The block pane's edit buttons: Edit and Done, and Undo block changes.
+//  Saving and discarding every edit are in the File and Edit menus.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -48,9 +47,8 @@ void BlockEditController::ConnectEditControls()
 
 
 
-    header.SetOnEdit     ([this] () { if (!m_parts.jobs.IsBusy()) { m_parts.view.SetEditing (!m_parts.view.IsEditing()); } });
-    header.SetOnUndo     ([this] () { UndoBlock(); });
-    header.SetOnUseOther ([this] () { if (!m_parts.jobs.IsBusy() && m_parts.model.UseOtherBlock (m_parts.model.GetBlock())) { m_parts.view.Refresh(); } });
+    header.SetOnEdit ([this] () { if (!m_parts.jobs.IsBusy()) { m_parts.view.SetEditing (!m_parts.view.IsEditing()); } });
+    header.SetOnUndo ([this] () { UndoBlock(); });
 }
 
 
@@ -756,36 +754,38 @@ void BlockEditController::CopyBlock()
 //  BlockEditController::PasteIntoBlock
 //
 //  Ctrl+V while editing: the clipboard's hex digits, or its text in the
-//  text column, over the block from the caret, as the sector editor
-//  pastes.
+//  text column, over the block from the caret of the view the keys are in,
+//  into that view's image, as the sector editor pastes. Only the current
+//  block is pasted into.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void BlockEditController::PasteIntoBlock()
 {
-    BlockHexView         * hex      = m_parts.view.GetHexView();
+    BlockHexView         * hex      = m_parts.view.GetEditHexView();
     BlockInspectorModel  & model    = GetEditModel();
     bool                   isText   = hex != nullptr && hex->GetActiveColumn() == DxuiHexView::Column::Text;
     std::wstring           text;
     vector<Byte>           values;
+    uint32_t               block    = 0;
+    int                    offset   = 0;
     int                    overflow = 0;
     int                    written  = 0;
 
 
 
-    if (&model != &m_parts.model)
-    {
-        model.ReplaceBlock (m_parts.model.GetBlock());
-    }
-
-    if (hex == nullptr || m_parts.jobs.IsBusy() || !model.IsOpen() || !m_parts.model.IsLoaded (m_parts.model.GetBlock()) || !m_parts.clipboard.GetText (m_parts.dialogs.GetDialogOwner(), text))
+    if (hex == nullptr || m_parts.jobs.IsBusy() || !model.IsOpen() || !m_parts.model.IsLoaded (m_parts.model.GetBlock()) || !m_parts.view.TryGetCaretByte (block, offset) ||
+        block != m_parts.model.GetBlock() || !m_parts.clipboard.GetText (m_parts.dialogs.GetDialogOwner(), text))
     {
         return;
     }
 
-    //  The hex view's offsets run through every block, and the caret is on
-    //  the current block.
-    written = model.Paste ((int) (hex->GetCaret() % BlockInspectorModel::kBlockBytes), text, isText, overflow);
+    if (&model != &m_parts.model)
+    {
+        model.ReplaceBlock (block);
+    }
+
+    written = model.Paste (offset, text, isText, overflow);
     m_note  = (written == 0) ? (isText ? std::wstring (L"Nothing to paste: the clipboard has no printable text") : InspectorClipboard::GetHexPasteNote (InspectorClipboard::ParseHex (text, values)))
             : (overflow > 0) ? InspectorText::FormatCount (overflow, L"byte", L"bytes") + L" did not fit before the end of the block"
                              : std::wstring();

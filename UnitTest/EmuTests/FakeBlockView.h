@@ -31,14 +31,16 @@ public:
     std::wstring     blockText;
     BlockHeaderView  header;
 
-    void               Refresh        () override                             { refreshes++; }
-    void               SetEditing     (bool editing) override                 { isEditing = editing; }
-    bool               IsEditing      () const override                       { return isEditing; }
-    bool               IsEditingB     () const override                       { return isEditingB; }
-    void               SetEditState   (const BlockEditState & state) override { lastState = state; }
-    BlockHeaderView  & GetHeader      () override                             { return header; }
-    BlockHexView     * GetHexView     () const override                       { return nullptr; }
-    std::wstring       BuildBlockText () const override                       { return blockText; }
-    void               ShowBlockByte  (uint32_t block, int offset) override   { shownBlock = block; shownOffset = offset; }
-    void               FocusGoTo      () override                             { goToFocuses++; }
+    void               Refresh         () override                             { refreshes++; }
+    void               SetEditing      (bool editing) override                 { isEditing = editing; }
+    bool               IsEditing       () const override                       { return isEditing; }
+    bool               IsEditingB      () const override                       { return isEditingB; }
+    void               SetEditState    (const BlockEditState & state) override { lastState = state; }
+    BlockHeaderView  & GetHeader       () override                             { return header; }
+    BlockHexView     * GetHexView      () const override                       { return nullptr; }
+    BlockHexView     * GetEditHexView  () const override                       { return nullptr; }
+    bool               TryGetCaretByte (uint32_t &, int &) const override     { return false; }
+    std::wstring       BuildBlockText  () const override                       { return blockText; }
+    void               ShowBlockByte   (uint32_t block, int offset) override   { shownBlock = block; shownOffset = offset; }
+    void               FocusGoTo       () override                             { goToFocuses++; }
 };

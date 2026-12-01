@@ -36,7 +36,7 @@ struct BlockField;
 class BlockHexPane
 {
 public:
-    static constexpr int    kBytesPerRow  = 16;
+    static constexpr int    kBytesPerRow  = 16;      // the bytes in a row of Copy block's text
     static constexpr int    kMinHexBytes  = 8;       // the fewest bytes in a hex row when the fields are fitted
     static constexpr float  kHexScrollDip = 12.0f;   // room for the hex view's vertical scroll bar
 
@@ -104,19 +104,20 @@ public:
     //  the fields list in `fieldsPx`.
     void  Layout (const RECT & hexPx, const RECT & fieldsPx, const DxuiDpiScaler & scaler);
 
-    //  The hex views measure their text as they paint, so their rows are
-    //  fitted again once their width is known. True when the rows were
-    //  fitted.
-    bool  RefitRows (const DxuiDpiScaler & scaler);
+    //  The hex views measure their text as they paint, so the blocks' rows
+    //  follow the views' once their width is known. True when the rows
+    //  changed.
+    bool  RefitRows ();
 
     //  A hex view's width for kMinHexBytes in a row, with its scroll bar,
     //  or 0 before the view has measured its text.
-    int  MeasureMinHexPx (const DxuiDpiScaler & scaler);
+    int  MeasureMinHexPx (const DxuiDpiScaler & scaler) const;
 
-    //  The views' width within `widthPx`: a single view's columns for the
-    //  most bytes in a row that fit, its scroll bar and the edit frame, or
-    //  `widthPx` while comparing or before the view has measured its text.
-    int  FitHexWidthPx (int widthPx, const DxuiDpiScaler & scaler);
+    //  The views' width within `widthPx`: a single view's columns chosen in
+    //  its menu, its scroll bar and the edit frame, or `widthPx` with
+    //  automatic columns, while comparing, or before the view has measured
+    //  its text.
+    int  FitHexWidthPx (int widthPx, const DxuiDpiScaler & scaler) const;
 
     //  The tip for a byte under a point: its block and offset, its field,
     //  and what its color marks; or a box's label the view cuts off.
@@ -133,7 +134,14 @@ public:
     //  The hex view's menu items for where B's view goes, while comparing.
     void  AddArrangementMenu (std::vector<DxuiPopupMenuItem> & items, std::function<void()> onChanged);
 
+    //  Where B's view goes, as the menu items and the button over the views
+    //  set it. ToggleArrangement stacks views that are side by side, and
+    //  puts stacked views side by side.
+    HexPairLayout::Arrangement  GetArrangement    () const { return m_arrangement; }
+    void                        ToggleArrangement ()       { m_arrangement = HexPairLayout::GetToggled (m_pair.isSide); }
+
     const HexPairLayout::Frames  & GetPairFrames () const { return m_pair; }
+    const IDxuiTheme             & GetPanelTheme () const { return m_look.GetPanelTheme(); }
     bool                           IsComparing   () const { return m_isComparing; }
 
     //  The look's colors from a theme and the inspector's palette.
@@ -148,11 +156,12 @@ private:
         int32_t   pairOffset = -1;
     };
 
-    void      InitView       (BlockHexView & view, BoxedHexStream & stream);
-    void      CopyBlock      (BlockInspectorModel & model, uint32_t block);
-    void      MarkFieldBytes (vector<uint8_t> & ioMarks, uint32_t offset, uint32_t length, int32_t pairOffset, uint8_t mark) const;
-    void      FitRows        (int widthPx, const DxuiDpiScaler & scaler);
-    void      OnViewMoved    ();
+    void  InitView        (BlockHexView & view, BoxedHexStream & stream);
+    void  CopyBlock       (BlockInspectorModel & model, uint32_t block);
+    void  MarkFieldBytes  (vector<uint8_t> & ioMarks, uint32_t offset, uint32_t length, int32_t pairOffset, uint8_t mark) const;
+    bool  SyncRows        ();
+    int   PickBytesPerRow (float widthPx, const DxuiDpiScaler & scaler) const;
+    void  OnViewMoved     ();
 
     static uint8_t  PickMark (bool isChanged, bool isCompared, bool isSame, bool isDifferent, uint8_t fieldMark);
 
@@ -170,7 +179,6 @@ private:
     ViewBlockFn                   m_onViewBlock;
     int64_t                       m_drawn        = -1;
     uint32_t                      m_current      = 0;
-    int                           m_contentPx    = 0;   // a hex view's width for all its columns when the rows were fitted
     int                           m_rowGuessPx   = 0;   // a row's height before the view has measured one
     RECT                          m_area         = {};   // the views' area, which the panel is behind
     HexPairLayout::Arrangement    m_arrangement  = HexPairLayout::Arrangement::Auto;

@@ -96,6 +96,10 @@ public:
     //  counterpart in A current.
     void  SelectStripBlock (uint32_t block, bool isB);
 
+    //  An extent of the file strip selected: its first block, as by
+    //  SelectStripBlock, with the map zoomed to fit the extent.
+    void  SelectStripExtent (uint32_t first, uint32_t last, bool isB);
+
     //  A block of B selected, as by a link in B's column of the fields: B
     //  is the active image, and the block is current.
     void  SelectOtherBlock (uint32_t block);

@@ -1300,9 +1300,11 @@
     <ClCompile Include="Ui\Dialogs\DownloadDialog.cpp" />
     <ClCompile Include="Ui\Dialogs\StartupDownloadDialog.cpp" />
     <ClCompile Include="Ui\DiskInspector\Blocks\BlockCellColors.cpp" />
+    <ClCompile Include="Ui\DiskInspector\Blocks\BlockAreaButtons.cpp" />
     <ClCompile Include="Ui\DiskInspector\Blocks\BlockCompareSession.cpp" />
     <ClCompile Include="Ui\DiskInspector\Blocks\BlockCounterpart.cpp" />
     <ClCompile Include="Ui\DiskInspector\Blocks\BlockStripCells.cpp" />
+    <ClCompile Include="Ui\DiskInspector\Blocks\BlockStripExtents.cpp" />
     <ClCompile Include="Ui\DiskInspector\Blocks\BlockStripRows.cpp" />
     <ClCompile Include="Ui\DiskInspector\Blocks\BlockStripView.cpp" />
     <ClCompile Include="Ui\DiskInspector\Blocks\BlockToolbarRow.cpp" />
@@ -1390,6 +1392,7 @@
     <ClCompile Include="Ui\DiskInspector\Views\SectorHeaderPainter.cpp" />
     <ClCompile Include="Ui\DiskInspector\Views\SectorsView.cpp" />
     <ClCompile Include="Ui\DiskInspector\BoxedHexStream.cpp" />
+    <ClCompile Include="Ui\DiskInspector\SplitToggleButton.cpp" />
     <ClCompile Include="Ui\DiskInspector\HexPairLayout.cpp" />
     <ClCompile Include="Ui\DiskInspector\InspectorHexLook.cpp" />
     <ClCompile Include="Ui\DiskInspector\SectorRowView.cpp" />
@@ -2527,9 +2530,11 @@
     <ClInclude Include="Ui\Settings\ThemePage.h" />
     <ClInclude Include="Ui\UiShell.h" />
     <ClInclude Include="Ui\DiskInspector\Blocks\BlockCellColors.h" />
+    <ClInclude Include="Ui\DiskInspector\Blocks\BlockAreaButtons.h" />
     <ClInclude Include="Ui\DiskInspector\Blocks\BlockCompareSession.h" />
     <ClInclude Include="Ui\DiskInspector\Blocks\BlockCounterpart.h" />
     <ClInclude Include="Ui\DiskInspector\Blocks\BlockStripCells.h" />
+    <ClInclude Include="Ui\DiskInspector\Blocks\BlockStripExtents.h" />
     <ClInclude Include="Ui\DiskInspector\Blocks\BlockStripRows.h" />
     <ClInclude Include="Ui\DiskInspector\Blocks\BlockStripView.h" />
     <ClInclude Include="Ui\DiskInspector\Blocks\BlockToolbarRow.h" />
@@ -2627,6 +2632,7 @@
     <ClInclude Include="Ui\DiskInspector\Views\SectorHeaderPainter.h" />
     <ClInclude Include="Ui\DiskInspector\Views\SectorsView.h" />
     <ClInclude Include="Ui\DiskInspector\BoxedHexStream.h" />
+    <ClInclude Include="Ui\DiskInspector\SplitToggleButton.h" />
     <ClInclude Include="Ui\DiskInspector\HexPairLayout.h" />
     <ClInclude Include="Ui\DiskInspector\InspectorHexLook.h" />
     <ClInclude Include="Ui\DiskInspector\SectorRowView.h" />

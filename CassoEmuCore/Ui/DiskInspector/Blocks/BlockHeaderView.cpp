@@ -24,7 +24,6 @@ void BlockHeaderView::Create (DxuiPanel & parent, StepFn step, ActionFn copy, Ac
     m_edit     = parent.CreateChild<DxuiButton> (L"Edit");
     m_copy     = parent.CreateChild<DxuiButton> (L"Copy block");
     m_undo     = parent.CreateChild<DxuiButton> (L"Undo block changes");
-    m_useOther = parent.CreateChild<DxuiButton> (L"Use these bytes");
     m_cancel   = parent.CreateChild<DxuiButton> (L"Cancel");
     m_export   = parent.CreateChild<DxuiButton> (L"Export");
     m_import   = parent.CreateChild<DxuiButton> (L"Import");
@@ -36,20 +35,17 @@ void BlockHeaderView::Create (DxuiPanel & parent, StepFn step, ActionFn copy, Ac
     m_next->SetAccessibleName     (L"Next block");
     m_next->SetOnClick            ([step] () { step (1); });
 
-    m_edit->SetOnClick     ([this] () { if (m_onEdit) { m_onEdit(); } });
-    m_undo->SetOnClick     ([this] () { if (m_onUndo) { m_onUndo(); } });
-    m_useOther->SetOnClick ([this] () { if (m_onUseOther) { m_onUseOther(); } });
-    m_copy->SetOnClick     (std::move (copy));
-    m_cancel->SetOnClick   (std::move (cancel));
-    m_export->SetOnClick   ([this] () { if (m_onExport) { m_onExport(); } });
-    m_import->SetOnClick   ([this] () { if (m_onImport) { m_onImport(); } });
+    m_edit->SetOnClick   ([this] () { if (m_onEdit) { m_onEdit(); } });
+    m_undo->SetOnClick   ([this] () { if (m_onUndo) { m_onUndo(); } });
+    m_copy->SetOnClick   (std::move (copy));
+    m_cancel->SetOnClick (std::move (cancel));
+    m_export->SetOnClick ([this] () { if (m_onExport) { m_onExport(); } });
+    m_import->SetOnClick ([this] () { if (m_onImport) { m_onImport(); } });
 
-    m_useOther->SetElide   (DxuiElide::Middle);
-    m_undo->SetVisible     (false);
-    m_useOther->SetVisible (false);
-    m_cancel->SetVisible   (false);
-    m_export->SetVisible   ((bool) m_onExport);
-    m_import->SetVisible   ((bool) m_onImport);
+    m_undo->SetVisible   (false);
+    m_cancel->SetVisible (false);
+    m_export->SetVisible ((bool) m_onExport);
+    m_import->SetVisible ((bool) m_onImport);
 
     for (size_t i = 0; i < kMaxPathLinks; i++)
     {
@@ -139,7 +135,7 @@ void BlockHeaderView::SetPath (vector<std::wstring> path)
 //
 //  The title row with Edit, Copy block, Export and Import at its right end,
 //  Export and Import only once they have functions, then the second
-//  row: Undo block changes and Use B's bytes while editing, then the count,
+//  row: Undo block changes while editing, then the count,
 //  the field line and the note; or a long job's progress and Cancel.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -151,13 +147,11 @@ int BlockHeaderView::Layout (const RECT & column, int top, bool isLongJob, const
     int   button = scaler.ToPx ((int) kButtonDip);
     int   edit   = scaler.ToPx ((int) kEditDip);
     int   undo   = scaler.ToPx ((int) kUndoDip);
-    int   use    = scaler.ToPx ((int) kUseDip);
     int   port   = scaler.ToPx ((int) kPortDip);
     int   right  = column.right;
     int   y      = top;
     int   x      = column.left;
     bool  isUndo = !isLongJob && m_state.isEditing;
-    bool  isUseB = !isLongJob && m_state.canUseOther;
 
 
 
@@ -186,19 +180,12 @@ int BlockHeaderView::Layout (const RECT & column, int top, bool isLongJob, const
 
     m_rowRect = { column.left, y, column.right, y + row };
 
-    m_undo->SetVisible     (isUndo);
-    m_useOther->SetVisible (isUseB);
+    m_undo->SetVisible (isUndo);
 
     if (isUndo)
     {
         m_undo->Layout ({ x, y, x + undo, y + row }, scaler);
         x += undo + pad;
-    }
-
-    if (isUseB)
-    {
-        m_useOther->Layout ({ x, y, x + use, y + row }, scaler);
-        x += use + pad;
     }
 
     m_infoRect = { x, y, isLongJob ? x : (int) column.right, y + row };
@@ -345,7 +332,7 @@ void BlockHeaderView::SetBusy (bool isLongJob, bool canCancel)
 
 bool BlockHeaderView::SetEditState (const BlockEditState & state)
 {
-    bool  isMoved = state.isEditing != m_state.isEditing || state.canUseOther != m_state.canUseOther;
+    bool  isMoved = state.isEditing != m_state.isEditing;
 
 
 
@@ -356,12 +343,10 @@ bool BlockHeaderView::SetEditState (const BlockEditState & state)
 
     m_state = state;
 
-    m_edit->SetLabel       (state.isEditing ? L"Done" : L"Edit");
-    m_edit->SetVariant     (state.isEditing ? DxuiButton::Variant::Primary : DxuiButton::Variant::Default);
-    m_edit->SetEnabled     (!m_isLongJob && (state.canEdit || state.isEditing));
-    m_undo->SetEnabled     (!m_isLongJob && state.canUndo);
-    m_useOther->SetEnabled (!m_isLongJob && state.canUseOther);
-    m_useOther->SetLabel   (L"Use bytes from " + state.otherName);
+    m_edit->SetLabel   (state.isEditing ? L"Done" : L"Edit");
+    m_edit->SetVariant (state.isEditing ? DxuiButton::Variant::Primary : DxuiButton::Variant::Default);
+    m_edit->SetEnabled (!m_isLongJob && (state.canEdit || state.isEditing));
+    m_undo->SetEnabled (!m_isLongJob && state.canUndo);
 
     return isMoved;
 }

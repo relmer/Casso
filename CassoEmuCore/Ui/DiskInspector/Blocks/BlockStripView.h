@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "Ui/DiskInspector/Blocks/BlockStripCells.h"
+#include "Ui/DiskInspector/Blocks/BlockStripExtents.h"
 
 
 
@@ -12,52 +13,60 @@
 //
 //  BlockStripView
 //
-//  The file strip: the current item's blocks in file order, one row, or A's
-//  over B's while comparing, laid out by BlockStripCells. Each row has a
-//  caption at its left: what the blocks are of and how many, or while
-//  comparing, its image's label. A cell has its
-//  block's color, a sparse block is drawn hollow, and the current block's
-//  cell is outlined. A click on a cell calls the select function with its
-//  block and whether it is B's. The wheel zooms about the pointer and a
-//  drag pans, as the disk inspector's track strip does.
+//  The file strip: the current item's blocks in file order as extents, laid
+//  out by BlockStripExtents, one row, or A's over B's while comparing. Each
+//  row has its caption first, "<name>, N extents, M blocks", then its
+//  extents left to right, each a rounded rect in its first block's color
+//  joined to the next by a short line. A rect is labeled "Extent n" when
+//  the label fits, with its first block's number at its left edge and its
+//  last's at its right edge when they fit; a one-block extent has its block
+//  number. The current block is marked in its extent. A click on an extent
+//  calls the select function with its first and last blocks and whether
+//  they are B's.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 class BlockStripView : public IDxuiControl
 {
 public:
-    using SelectFn = std::function<void (uint32_t block, bool isB)>;
+    using SelectFn = std::function<void (uint32_t first, uint32_t last, bool isB)>;
 
-    static constexpr float   kRowDip     = 22.0f;   // a row's height
-    static constexpr float   kMinCellDip = 4.0f;
-    static constexpr float   kMaxCellDip = 24.0f;
-    static constexpr double  kZoomRatio  = 1.25;
-    static constexpr float   kOutlineDip = 2.0f;    // the current block's outline
-    static constexpr float   kCaptionDip = 240.0f;  // the captions' width at the left
-    static constexpr float   kFontDip    = 12.0f;
-    static constexpr float   kPadDip     = 6.0f;    // between the captions and the cells
+    static constexpr float  kRowDip      = 22.0f;   // a row's height
+    static constexpr float  kInsetDip    = 2.0f;    // above and below a row's rects
+    static constexpr float  kMinRectDip  = 14.0f;   // the narrowest extent
+    static constexpr float  kLinkDip     = 8.0f;    // the line between two extents
+    static constexpr float  kRadiusDip   = 4.0f;
+    static constexpr float  kMarkDip     = 2.0f;    // the current block's mark
+    static constexpr float  kCaptionDip  = 280.0f;  // the widest the captions are
+    static constexpr float  kFontDip     = 12.0f;
+    static constexpr float  kLabelDip    = 11.0f;
+    static constexpr float  kPadDip      = 8.0f;    // between the captions and the extents
+    static constexpr float  kTextPadDip  = 4.0f;    // inside a rect, at each edge
 
     void  SetOnSelect (SelectFn fn) { m_onSelect = std::move (fn); }
 
-    //  New rows, zoomed out to the whole of them when they differ from the
-    //  rows the strip has.
-    void  SetRows    (vector<BlockStripCells::Row> rows);
+    //  New rows, and their extents.
+    void  SetRows (vector<BlockStripCells::Row> rows);
 
-    //  A name for each row, drawn as it is, or with withBlocks, with the
-    //  row's count and runs of blocks after it, as far as they fit.
-    void  SetCaptions (vector<std::wstring> names, bool withBlocks) { m_captions = std::move (names); m_hasRuns = withBlocks; }
+    //  The name in each row's caption.
+    void  SetCaptions (vector<std::wstring> captions) { m_captions = std::move (captions); }
 
-    //  The blocks outlined: A's current block, and B's.
+    //  The blocks marked: A's current block, and B's.
     void  SetCurrent (uint32_t blockA, uint32_t blockB) { m_currentA = blockA; m_currentB = blockB; }
 
-    const vector<BlockStripCells::Row> &  GetRows () const { return m_rows; }
-    BlockStripCells::View                 GetView () const;
-    double                                GetSpan () const { return m_span; }
+    const vector<BlockStripCells::Row>        & GetRows    () const { return m_rows; }
+    const vector<BlockStripExtents::Extents>  & GetExtents () const { return m_extents; }
 
-    //  The cells' part of the strip, after the captions.
-    RECT  GetCellArea () const;
+    //  Each row's caption as drawn.
+    std::wstring  GetCaption (size_t row) const;
 
-    //  The block under a point, as "Block 313, 3 of 24", and its cell.
+    //  The extents' part of the strip, after the captions, and each extent's
+    //  rect in a row.
+    RECT          GetExtentArea  () const;
+    vector<RECT>  GetExtentRects (size_t row) const;
+
+    //  The extent under a point, as "Extent 2: blocks 313-320 (8 blocks)",
+    //  and its rect.
     bool  GetTooltip (POINT pointPx, std::wstring & outText, RECT & outAnchorPx) const;
 
     void  Layout  (const RECT & boundsPx, const DxuiDpiScaler & scaler) override;
@@ -68,20 +77,18 @@ public:
     DxuiAccessibleRole  GetAccessibleRole () const override { return DxuiAccessibleRole::Custom; }
 
 private:
-    size_t  GetSlotCount () const;
-    void    ZoomAt       (int steps, int xPx);
+    bool  FindExtentAt  (POINT point, size_t & outRow, int & outExtent) const;
+    void  PaintExtent   (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, size_t row, size_t index, const RECT & rect) const;
+    bool  DrawFitted    (IDxuiTextRenderer & text, const std::wstring & label, float x, float y, float w, float h, uint32_t ink, DxuiTextHAlign align) const;
+    float MeasureText   (IDxuiTextRenderer & text, const std::wstring & label, float fontPx) const;
 
-    DxuiDpiScaler                   m_scaler;
-    vector<BlockStripCells::Row>    m_rows;
-    vector<std::wstring>            m_captions;
-    SelectFn                        m_onSelect;
-    bool                            m_hasRuns   = false;
-    uint32_t                        m_currentA  = BlockStripSlot::kNoBlock;
-    uint32_t                        m_currentB  = BlockStripSlot::kNoBlock;
-    double                          m_start     = 0.0;   // the first slot in view, a share of the slots
-    double                          m_span      = 1.0;   // the slots in view, a share of the slots
-    bool                            m_isPressed = false;
-    bool                            m_isPanning = false;
-    POINT                           m_pressAt   = {};
-    double                          m_pressFrom = 0.0;   // m_start when the press began
+    DxuiDpiScaler                         m_scaler;
+    vector<BlockStripCells::Row>          m_rows;
+    vector<BlockStripExtents::Extents>    m_extents;
+    vector<std::wstring>                  m_captions;
+    SelectFn                              m_onSelect;
+    uint32_t                              m_currentA  = BlockStripSlot::kNoBlock;
+    uint32_t                              m_currentB  = BlockStripSlot::kNoBlock;
+    int                                   m_captionPx = 0;     // the captions' width as last drawn, or 0 before the first paint
+    bool                                  m_isPressed = false;
 };
