@@ -11,6 +11,26 @@
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BlockFieldsView::BlockFieldsView
+//
+////////////////////////////////////////////////////////////////////////////////
+
+BlockFieldsView::BlockFieldsView()
+{
+    m_list.SetShowHeader              (true);
+    m_list.SetPreciseAutoFit          (true);
+    m_list.SetHorizontalScrollEnabled (true);
+    m_list.SetFontDip                 (kFontDip);
+
+    ShowColumns();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BlockFieldsView::SetFields
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -18,8 +38,10 @@
 void BlockFieldsView::SetFields (vector<BlockField> fields)
 {
     m_fields   = std::move (fields);
-    m_top      = 0;
     m_hoverRow = -1;
+
+    ShowRows();
+    m_list.EnsureVisible (0);
 }
 
 
@@ -35,8 +57,9 @@ void BlockFieldsView::SetFields (vector<BlockField> fields)
 void BlockFieldsView::UpdateFields (vector<BlockField> fields)
 {
     m_fields   = std::move (fields);
-    m_top      = std::clamp (m_top, 0, std::max (0, (int) m_fields.size() - GetRowsShown()));
     m_hoverRow = m_hoverRow < (int) m_fields.size() ? m_hoverRow : -1;
+
+    ShowRows();
 }
 
 
@@ -45,17 +68,138 @@ void BlockFieldsView::UpdateFields (vector<BlockField> fields)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  BlockFieldsView::FormatRow
+//  BlockFieldsView::SetOtherFields
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring BlockFieldsView::FormatRow (const BlockField & field)
+void BlockFieldsView::SetOtherFields (vector<BlockField> fields)
 {
-    std::wstring  value = FormatValue (field);
+    m_others = std::move (fields);
+
+    if (IsComparing() != m_isCompareShown)
+    {
+        ShowColumns();
+    }
+
+    ShowRows();
+}
 
 
 
-    return value.empty() ? field.label : field.label + L": " + value;
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockFieldsView::SetColumnNames
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockFieldsView::SetColumnNames (const SideNames & names)
+{
+    bool  isNew = names.a != m_names.a || names.b != m_names.b;
+
+
+
+    m_names = names;
+
+    if (isNew && m_isCompareShown)
+    {
+        ShowColumns();
+        ShowRows();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockFieldsView::ShowColumns
+//
+//  Each column fitted to its cells but the last, which stretches.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockFieldsView::ShowColumns()
+{
+    vector<DxuiListView::Column>  columns;
+    vector<std::wstring>          titles = { L"Offset", L"Field" };
+
+
+
+    m_isCompareShown = IsComparing();
+
+    if (m_isCompareShown)
+    {
+        titles.push_back (m_names.a);
+        titles.push_back (m_names.b);
+    }
+    else
+    {
+        titles.push_back (L"Value");
+    }
+
+    for (const std::wstring & title : titles)
+    {
+        DxuiListView::Column  column;
+
+        column.title = title;
+        column.elide = DxuiElide::Tail;
+        columns.push_back (column);
+    }
+
+    columns.back().stretch = true;
+
+    m_list.SetColumns (std::move (columns));
+    m_list.ResetAutoFit();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockFieldsView::ShowRows
+//
+//  A row for each field: its offset in hex, muted, its label, and its
+//  value, or each image's value while comparing. A value that links to a
+//  block is in the link color.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockFieldsView::ShowRows()
+{
+    vector<vector<DxuiListView::Cell>>  rows;
+    wchar_t                             at[16] = {};
+
+
+
+    for (const BlockField & field : m_fields)
+    {
+        const BlockField            * other = IsComparing() ? FindOther (m_others, field) : nullptr;
+        vector<DxuiListView::Cell>    line (m_isCompareShown ? 4 : 3);
+
+        swprintf_s (at, L"%04X", field.offset);
+
+        line[kOffsetColumn].text = at;
+        line[kOffsetColumn].dim  = true;
+        line[kLabelColumn].text  = field.label;
+        line[kValueColumn].text  = FormatValue (field);
+        line[kValueColumn].argb  = field.link != BlockField::kNoLink ? m_linkArgb : 0;
+
+        if (m_isCompareShown)
+        {
+            line[kOtherColumn].text = other != nullptr ? FormatValue (*other) : std::wstring();
+            line[kOtherColumn].argb = other != nullptr && other->link != BlockField::kNoLink ? m_linkArgb : 0;
+        }
+
+        rows.push_back (std::move (line));
+    }
+
+    m_list.SetRows (std::move (rows));
+    m_list.UpdateAutoFitFromRows();
 }
 
 
@@ -130,35 +274,22 @@ bool BlockFieldsView::IsDifferent (const BlockField & field, const BlockField * 
 //
 //  BlockFieldsView::Layout
 //
+//  The heading line on top, and the list under it.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void BlockFieldsView::Layout (const RECT & boundsPx, const DxuiDpiScaler & scaler)
 {
+    RECT  list = boundsPx;
+
+
+
     SetBounds (boundsPx);
 
     m_scaler = scaler;
-}
+    list.top = std::min (list.bottom, list.top + (LONG) scaler.ToPx ((int) kRowDip));
 
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BlockFieldsView::GetRowsShown
-//
-//  The heading takes the first row.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-int BlockFieldsView::GetRowsShown() const
-{
-    RECT   bounds = GetBounds();
-    float  row    = m_scaler.ToPxf (kRowDip);
-
-
-
-    return row <= 0.0f ? 0 : std::max (0, (int) ((bounds.bottom - bounds.top) / row) - 1);
+    m_list.Layout (list, scaler);
 }
 
 
@@ -173,20 +304,19 @@ int BlockFieldsView::GetRowsShown() const
 
 int BlockFieldsView::FindRowAt (POINT pointPx) const
 {
-    RECT   bounds = GetBounds();
-    float  row    = m_scaler.ToPxf (kRowDip);
-    int    index  = 0;
+    RECT  list = m_list.GetBounds();
+    int   row  = -1;
 
 
 
-    if (row <= 0.0f || pointPx.x < bounds.left || pointPx.x >= bounds.right || pointPx.y < bounds.top + row || pointPx.y >= bounds.bottom)
+    if (!IsVisible() || PtInRect (&list, pointPx) == FALSE)
     {
         return -1;
     }
 
-    index = m_top + (int) ((pointPx.y - bounds.top - row) / row);
+    row = m_list.HitTestRow (pointPx.x - list.left, pointPx.y - list.top);
 
-    return index < (int) m_fields.size() ? index : -1;
+    return row >= 0 && row < (int) m_fields.size() ? row : -1;
 }
 
 
@@ -195,17 +325,29 @@ int BlockFieldsView::FindRowAt (POINT pointPx) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  BlockFieldsView::GetCursorForPoint
+//  BlockFieldsView::FindColumnAt
+//
+//  The column of a row's cell under a point, or -1.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-LPCWSTR BlockFieldsView::GetCursorForPoint (POINT clientPx) const
+int BlockFieldsView::FindColumnAt (int row, POINT pointPx) const
 {
-    bool  isOther = false;
+    RECT  list = m_list.GetBounds();
+    RECT  cell = {};
+    POINT at   = { pointPx.x - list.left, pointPx.y - list.top };
 
 
 
-    return FindLinkAt (clientPx, isOther) != nullptr ? IDC_HAND : nullptr;
+    for (size_t column = 0; column < (m_isCompareShown ? 4u : 3u); column++)
+    {
+        if (m_list.GetCellRectPx (row, column, cell) && PtInRect (&cell, at))
+        {
+            return (int) column;
+        }
+    }
+
+    return -1;
 }
 
 
@@ -220,21 +362,17 @@ LPCWSTR BlockFieldsView::GetCursorForPoint (POINT clientPx) const
 
 int BlockFieldsView::FindValueColumnAt (POINT pointPx) const
 {
-    RECT   bounds = GetBounds();
-    float  left   = (float) bounds.left + m_scaler.ToPxf (kOffsetDip);
-    float  width  = (float) bounds.right - left;
-    float  labelW = width * kLabelShare;
-    float  valueW = (width - labelW) / 2.0f;
-    float  x      = (float) pointPx.x - left - labelW;
+    int  row    = FindRowAt (pointPx);
+    int  column = row >= 0 ? FindColumnAt (row, pointPx) : -1;
 
 
 
-    if (!IsComparing() || x < 0.0f || valueW <= 0.0f || x >= 2.0f * valueW)
+    if (!IsComparing() || (column != kValueColumn && column != kOtherColumn))
     {
         return -1;
     }
 
-    return x < valueW ? 0 : 1;
+    return column == kValueColumn ? 0 : 1;
 }
 
 
@@ -245,33 +383,28 @@ int BlockFieldsView::FindValueColumnAt (POINT pointPx) const
 //
 //  BlockFieldsView::FindLinkAt
 //
-//  Outside a comparison, anywhere on a row with a link. While comparing,
-//  each value column follows the link in that image's field.
+//  A value cell with a link. While comparing, each value column follows
+//  the link in that image's field.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 const BlockField * BlockFieldsView::FindLinkAt (POINT pointPx, bool & outIsOther) const
 {
     int                 row    = FindRowAt (pointPx);
-    int                 column = FindValueColumnAt (pointPx);
+    int                 column = row >= 0 ? FindColumnAt (row, pointPx) : -1;
     const BlockField  * field  = nullptr;
 
 
 
-    outIsOther = false;
+    outIsOther = column == kOtherColumn;
 
-    if (row < 0)
+    if (column != kValueColumn && column != kOtherColumn)
     {
         return nullptr;
     }
 
     field = &m_fields[(size_t) row];
-
-    if (IsComparing())
-    {
-        outIsOther = column == 1;
-        field      = column < 0 ? nullptr : outIsOther ? FindOther (m_others, *field) : field;
-    }
+    field = outIsOther ? FindOther (m_others, *field) : field;
 
     return field != nullptr && field->link != BlockField::kNoLink ? field : nullptr;
 }
@@ -282,68 +415,95 @@ const BlockField * BlockFieldsView::FindLinkAt (POINT pointPx, bool & outIsOther
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BlockFieldsView::GetCursorForPoint
+//
+//  IDC_HAND over a link; otherwise the list's cursor, such as the resize
+//  arrows over a header's divider.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+LPCWSTR BlockFieldsView::GetCursorForPoint (POINT clientPx) const
+{
+    bool  isOther = false;
+
+
+
+    if (FindLinkAt (clientPx, isOther) != nullptr)
+    {
+        return IDC_HAND;
+    }
+
+    return static_cast<const IDxuiControl &> (m_list).GetCursorForPoint (clientPx);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockFieldsView::GetTooltip
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BlockFieldsView::GetTooltip (POINT pointPx, std::wstring & outText, RECT & outAnchorPx) const
+{
+    RECT  list  = m_list.GetBounds();
+    bool  isCut = IsVisible() && PtInRect (&list, pointPx) && m_list.GetClippedCellText (pointPx.x - list.left, pointPx.y - list.top, outText);
+
+
+
+    if (isCut)
+    {
+        outAnchorPx = { pointPx.x, pointPx.y, pointPx.x + 1, pointPx.y + 1 };
+    }
+
+    return isCut;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BlockFieldsView::OnMouse
+//
+//  A press on a link follows it; every other event goes to the list. A
+//  move reports the field under the pointer.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool BlockFieldsView::OnMouse (const DxuiMouseEvent & ev)
 {
-    int  row     = FindRowAt (ev.positionDip);
-    int  maximum = std::max (0, (int) m_fields.size() - GetRowsShown());
+    int                 row     = ev.kind == DxuiMouseEventKind::Leave ? -1 : FindRowAt (ev.positionDip);
+    bool                isOther = false;
+    const BlockField  * link    = nullptr;
 
 
 
-    switch (ev.kind)
+    if ((ev.kind == DxuiMouseEventKind::Move || ev.kind == DxuiMouseEventKind::Enter || ev.kind == DxuiMouseEventKind::Leave) && row != m_hoverRow)
     {
-        case DxuiMouseEventKind::Wheel:
+        m_hoverRow = row;
+
+        if (m_onHover)
         {
-            RECT  bounds = GetBounds();
-
-            if (ev.wheelHorizontal || !PtInRect (&bounds, ev.positionDip))
-            {
-                return false;
-            }
-
-            m_top = std::clamp (m_top - (int) std::lround (ev.wheelDelta * kWheelRows), 0, maximum);
-            return true;
+            m_onHover (row >= 0 ? &m_fields[(size_t) row] : nullptr);
         }
-
-        case DxuiMouseEventKind::Leave:
-            row = -1;
-            [[fallthrough]];
-
-        case DxuiMouseEventKind::Move:
-        case DxuiMouseEventKind::Enter:
-            if (row != m_hoverRow)
-            {
-                m_hoverRow = row;
-
-                if (m_onHover)
-                {
-                    m_onHover (row >= 0 ? &m_fields[row] : nullptr);
-                }
-            }
-
-            return false;
-
-        case DxuiMouseEventKind::Down:
-        {
-            bool                isOther = false;
-            const BlockField  * link    = ev.button == DxuiMouseButton::Left ? FindLinkAt (ev.positionDip, isOther) : nullptr;
-            const FieldFn     & follow  = isOther ? m_onFollowOther : m_onFollow;
-
-            if (link != nullptr && follow)
-            {
-                follow (link);
-                return true;
-            }
-
-            return false;
-        }
-
-        default:
-            return false;
     }
+
+    if (ev.kind == DxuiMouseEventKind::Down && ev.button == DxuiMouseButton::Left)
+    {
+        link = FindLinkAt (ev.positionDip, isOther);
+    }
+
+    if (link != nullptr && (isOther ? m_onFollowOther : m_onFollow))
+    {
+        (isOther ? m_onFollowOther : m_onFollow) (link);
+        return true;
+    }
+
+    return m_list.AsControl().OnMouse (ev);
 }
 
 
@@ -354,21 +514,20 @@ bool BlockFieldsView::OnMouse (const DxuiMouseEvent & ev)
 //
 //  BlockFieldsView::Paint
 //
+//  The heading, then the list, then the bars beside the fields that differ
+//  while comparing.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void BlockFieldsView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
 {
-    RECT      bounds = GetBounds();
-    float     left   = (float) bounds.left;
-    float     width  = (float) (bounds.right - bounds.left);
-    float     row    = m_scaler.ToPxf (kRowDip);
-    float     font   = m_scaler.ToPxf (kFontDip);
-    float     offset = m_scaler.ToPxf (kOffsetDip);
-    float     y      = (float) bounds.top;
-    int       shown  = GetRowsShown();
-    int       i      = 0;
-    HRESULT   hr     = S_OK;
-    wchar_t   at[16] = {};
+    RECT     bounds = GetBounds();
+    RECT     list   = m_list.GetBounds();
+    RECT     cell   = {};
+    float    font   = m_scaler.ToPxf (kFontDip);
+    float    pad    = m_scaler.ToPxf (kPadDip) / 2.0f;
+    float    top    = 0.0f;
+    HRESULT  hr     = S_OK;
 
 
 
@@ -377,104 +536,41 @@ void BlockFieldsView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, c
         return;
     }
 
-    //  While comparing, the heading row has "Field" over the field column
-    //  and each image's file name over its value column.
-    hr = text.DrawString (IsComparing() ? L"Field" : m_heading.c_str(), left, y, IsComparing() ? offset + (width - offset) * kLabelShare : width, row, theme.HeadingForeground(), font, s_kpszFont,
-                          DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::SemiBold, false);
-    IGNORE_RETURN_VALUE (hr, S_OK);
-
-    for (size_t column = 0; IsComparing() && column < 2; column++)
+    if ((theme.Accent() | 0xFF000000u) != m_linkArgb)
     {
-        float  share = (1.0f - kLabelShare) / 2.0f;
-        float  x     = left + offset + (width - offset) * (kLabelShare + share * (float) column);
-
-        hr = text.DrawString (m_names.Get ((int) column).c_str(), x, y, (width - offset) * share, row, theme.HeadingForeground(), font, s_kpszFont,
-                              DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::SemiBold, false);
-        IGNORE_RETURN_VALUE (hr, S_OK);
+        m_linkArgb = theme.Accent() | 0xFF000000u;
+        ShowRows();
     }
 
+    hr = text.DrawString (m_heading.c_str(), (float) bounds.left, (float) bounds.top, (float) (bounds.right - bounds.left), (float) (list.top - bounds.top),
+                          theme.HeadingForeground(), font, DxuiTheme::GetUiFace(), DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::SemiBold, false);
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+    m_list.SetTheme (&theme);
+    m_list.Paint (painter, text, theme);
+
+    for (int row = m_list.GetTopRow(); IsComparing() && row < (int) m_fields.size(); row++)
+    {
+        if (!m_list.GetCellRectPx (row, kOffsetColumn, cell))
+        {
+            break;
+        }
+
+        if (IsDifferent (m_fields[(size_t) row], FindOther (m_others, m_fields[(size_t) row])))
+        {
+            painter.FillRect ((float) list.left, (float) (list.top + cell.top), m_scaler.ToPxf (kBarDip), (float) (cell.bottom - cell.top), m_differenceArgb);
+        }
+    }
+
+    //  An empty list has its line where its first row would be.
     if (m_fields.empty() && !m_emptyText.empty())
     {
-        hr = text.DrawString (m_emptyText.c_str(), left, y + row, width, row, theme.ForegroundMuted(), font, s_kpszFont,
-                              DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
+        top = (float) (list.top + m_list.GetHeaderHeightPx()) + pad;
+
+        hr = text.DrawString (m_emptyText.c_str(), (float) list.left + pad, top, (float) (list.right - list.left) - 2.0f * pad, (float) list.bottom - top,
+                              theme.ForegroundMuted(), font, DxuiTheme::GetUiFace(), DxuiTextHAlign::Left, DxuiTextVAlign::Top, DxuiFontWeight::Normal, true);
         IGNORE_RETURN_VALUE (hr, S_OK);
     }
-
-    for (i = 0; i < shown && m_top + i < (int) m_fields.size(); i++)
-    {
-        const BlockField &  field = m_fields[m_top + i];
-
-        y = bounds.top + row * (i + 1);
-
-        if (m_top + i == m_hoverRow)
-        {
-            painter.FillRect (left, y, width, row, theme.ContentHover());
-        }
-
-        swprintf_s (at, L"%04X", field.offset);
-
-        hr = text.DrawString (at, left, y, offset, row, theme.ForegroundMuted(), font, s_kpszFont,
-                              DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
-        IGNORE_RETURN_VALUE (hr, S_OK);
-
-        if (IsComparing())
-        {
-            PaintCompare (painter, text, theme, m_top + i, y);
-            continue;
-        }
-
-        hr = text.DrawString (FormatRow (field).c_str(), left + offset, y, width - offset, row,
-                              field.link != BlockField::kNoLink ? theme.Accent() : theme.Foreground(), font, s_kpszFont,
-                              DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
-        IGNORE_RETURN_VALUE (hr, S_OK);
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BlockFieldsView::PaintCompare
-//
-//  A row while comparing, after its offset: the field's label, A's value
-//  and B's value, each in its column, and the bar for a field that differs.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void BlockFieldsView::PaintCompare (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, int index, float y) const
-{
-    const BlockField  & field  = m_fields[(size_t) index];
-    const BlockField  * other  = FindOther (m_others, field);
-    RECT                bounds = GetBounds();
-    float               left   = (float) bounds.left + m_scaler.ToPxf (kOffsetDip);
-    float               width  = (float) bounds.right - left;
-    float               row    = m_scaler.ToPxf (kRowDip);
-    float               font   = m_scaler.ToPxf (kFontDip);
-    float               labelW = width * kLabelShare;
-    float               valueW = (width - labelW) / 2.0f;
-    std::wstring        valueB = other != nullptr ? FormatValue (*other) : std::wstring();
-    HRESULT             hr     = S_OK;
-
-
-
-    if (IsDifferent (field, other))
-    {
-        painter.FillRect ((float) bounds.left, y, m_scaler.ToPxf (kBarDip), row, m_differenceArgb);
-    }
-
-    hr = text.DrawString (field.label.c_str(), left, y, labelW, row, theme.Foreground(), font, s_kpszFont,
-                          DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
-    IGNORE_RETURN_VALUE (hr, S_OK);
-
-    hr = text.DrawString (FormatValue (field).c_str(), left + labelW, y, valueW, row, field.link != BlockField::kNoLink ? theme.Accent() : theme.Foreground(), font, s_kpszFont,
-                          DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
-    IGNORE_RETURN_VALUE (hr, S_OK);
-
-    hr = text.DrawString (valueB.c_str(), left + labelW + valueW, y, valueW, row, other != nullptr && other->link != BlockField::kNoLink ? theme.Accent() : theme.Foreground(), font, s_kpszFont,
-                          DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
-    IGNORE_RETURN_VALUE (hr, S_OK);
 }
 
 
@@ -485,116 +581,28 @@ void BlockFieldsView::PaintCompare (IDxuiPainter & painter, IDxuiTextRenderer & 
 //
 //  BlockFieldsView::MeasureWidthPx
 //
+//  The heading's width or every column fitted to its cells, whichever is
+//  wider, and the list's vertical scroll bar.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 int BlockFieldsView::MeasureWidthPx (IDxuiTextRenderer & text) const
 {
-    float    font   = m_scaler.ToPxf (kFontDip);
-    float    widest = 0.0f;
-    float    width  = 0.0f;
-    float    height = 0.0f;
-    HRESULT  hr     = S_OK;
+    float    font    = m_scaler.ToPxf (kFontDip);
+    float    heading = 0.0f;
+    float    height  = 0.0f;
+    int      columns = 0;
+    HRESULT  hr      = S_OK;
 
 
 
-    hr = text.MeasureStringWeighted (m_heading.c_str(), font, s_kpszFont, DxuiFontWeight::SemiBold, widest, height);
+    hr = text.MeasureStringWeighted (m_heading.c_str(), font, DxuiTheme::GetUiFace(), DxuiFontWeight::SemiBold, heading, height);
     IGNORE_RETURN_VALUE (hr, S_OK);
 
-    for (const BlockField & field : m_fields)
+    for (size_t column = 0; column < (m_isCompareShown ? 4u : 3u); column++)
     {
-        //  While comparing, a row is a label and two values, about twice
-        //  as wide as the label and one value.
-        hr = text.MeasureString ((IsComparing() ? FormatRow (field) + FormatValue (field) : FormatRow (field)).c_str(), font, s_kpszFont, width, height);
-
-        if (SUCCEEDED (hr))
-        {
-            widest = std::max (widest, m_scaler.ToPxf (kOffsetDip) + width);
-        }
+        columns += m_list.MeasureColumnContentPx (text, column);
     }
 
-    return (int) std::ceil (widest) + m_scaler.ToPx ((int) kPadDip);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BlockFieldsView::GetClippedRowRect
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool BlockFieldsView::GetClippedRowRect (int row, IDxuiTextRenderer & text, RECT & outRect) const
-{
-    RECT     bounds = GetBounds();
-    int      rowPx  = m_scaler.ToPx ((int) kRowDip);
-    int      top    = 0;
-    float    width  = 0.0f;
-    float    height = 0.0f;
-    HRESULT  hr     = S_OK;
-
-
-
-    if (!IsVisible() || row < m_top || row >= (int) m_fields.size() || row - m_top >= GetRowsShown())
-    {
-        return false;
-    }
-
-    hr = text.MeasureString (FormatRow (m_fields[(size_t) row]).c_str(), m_scaler.ToPxf (kFontDip), s_kpszFont, width, height);
-
-    if (FAILED (hr) || bounds.left + m_scaler.ToPxf (kOffsetDip) + width <= bounds.right)
-    {
-        return false;
-    }
-
-    top     = (int) bounds.top + rowPx * (row - m_top + 1);
-    outRect = { bounds.left, top - 1, bounds.left + (LONG) std::ceil (m_scaler.ToPxf (kOffsetDip) + width) + m_scaler.ToPx ((int) kPadDip), top + rowPx + 1 };
-
-    return true;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BlockFieldsView::PaintRowTip
-//
-//  The row's offset and text at the places the row has them, inside the
-//  tooltip's border, as the tree's tip draws a name.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void BlockFieldsView::PaintRowTip (int row, IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) const
-{
-    RECT     box    = {};
-    float    rowPx  = m_scaler.ToPxf (kRowDip);
-    float    font   = m_scaler.ToPxf (kFontDip);
-    float    offset = m_scaler.ToPxf (kOffsetDip);
-    HRESULT  hr     = S_OK;
-    wchar_t  at[16] = {};
-
-
-
-    if (!GetClippedRowRect (row, text, box))
-    {
-        return;
-    }
-
-    const BlockField  & field = m_fields[(size_t) row];
-
-    painter.OutlineRect (0.0f, 0.0f, (float) (box.right - box.left), (float) (box.bottom - box.top), 1.0f, theme.TooltipBorder());
-
-    swprintf_s (at, L"%04X", field.offset);
-
-    hr = text.DrawString (at, 0.0f, 1.0f, offset, rowPx, theme.ForegroundMuted(), font, s_kpszFont,
-                          DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
-    IGNORE_RETURN_VALUE (hr, S_OK);
-
-    hr = text.DrawString (FormatRow (field).c_str(), offset, 1.0f, (float) (box.right - box.left) - offset, rowPx,
-                          field.link != BlockField::kNoLink ? theme.Accent() : theme.Foreground(), font, s_kpszFont,
-                          DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
-    IGNORE_RETURN_VALUE (hr, S_OK);
+    return std::max ((int) std::ceil (heading), columns + m_list.GetScrollbarWidthPx()) + m_scaler.ToPx ((int) kPadDip);
 }

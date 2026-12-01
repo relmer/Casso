@@ -81,10 +81,12 @@ void BlockPanelSplitters::FitHex (float share, float minShare)
 
 bool BlockPanelSplitters::OnMouse (const DxuiMouseEvent & ev, const Areas & areas, bool & outIsMoved)
 {
-    POINT         p     = ev.positionDip;
-    const RECT  & block = areas.block;
-    const RECT  & tabs  = areas.tabs;
-    const RECT  & all   = areas.bounds;
+    POINT         p        = ev.positionDip;
+    const RECT  & block    = areas.block;
+    const RECT  & tabs     = areas.tabs;
+    const RECT  & all      = areas.bounds;
+    float         height   = 0.0f;
+    float         maxShare = kMaxHex;
 
 
 
@@ -140,7 +142,11 @@ bool BlockPanelSplitters::OnMouse (const DxuiMouseEvent & ev, const Areas & area
     }
     else if (m_dragged == Bar::Hex && !m_isCollapsed && !areas.isFieldsBeside && block.bottom > block.top)
     {
-        m_hexShare = std::clamp ((float) (p.y - block.top) / (float) (block.bottom - block.top), kMinHex, kMaxHex);
+        //  Under the hex view, the fields can shrink to a few rows, not to
+        //  a share of the height.
+        height     = (float) (block.bottom - block.top);
+        maxShare   = areas.minFieldsPx > 0 ? std::max (kMaxHex, 1.0f - (float) areas.minFieldsPx / height) : kMaxHex;
+        m_hexShare = std::clamp ((float) (p.y - block.top) / height, kMinHex, maxShare);
         outIsMoved = true;
     }
     else if (m_dragged == Bar::Tabs && tabs.bottom > tabs.top)

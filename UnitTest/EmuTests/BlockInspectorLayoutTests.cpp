@@ -26,6 +26,8 @@ public:
     static constexpr UINT  kDpi96  = 96;
     static constexpr UINT  kDpi144 = 144;
 
+    //  The fields beside the hex view, as the button puts them, so every
+    //  part of the block area has a place across.
     static BlockInspectorLayout::Inputs MakeInputs (const RECT & bounds, bool isFull)
     {
         BlockInspectorLayout::Inputs  in;
@@ -33,6 +35,7 @@ public:
 
 
         in.bounds      = bounds;
+        in.fieldsPlace = BlockInspectorLayout::FieldsPlace::Beside;
         in.toolbarPx   = 40;
         in.headerPx    = 80;
         in.isComparing = isFull;
@@ -201,62 +204,39 @@ public:
     }
 
 
-    TEST_METHOD (Plan_ARightColumnTooNarrowForBoth_PutsTheFieldsUnderTheHex)
+    TEST_METHOD (Plan_ByDefault_PutsTheFieldsUnderTheHex)
     {
         DxuiDpiScaler                 scaler;
         RECT                          bounds = { 0, 0, 1400, 900 };
         BlockInspectorLayout::Inputs  in     = MakeInputs (bounds, false);
-        BlockInspectorLayout::Frames  wide;
-        BlockInspectorLayout::Frames  narrow;
+        BlockInspectorLayout::Frames  f;
 
 
 
-        in.hexMinPx    = 300;
-        in.fieldsMinPx = 200;
-        wide           = BlockInspectorLayout::Plan (in, scaler);
+        in.fieldsPlace = BlockInspectorLayout::FieldsPlace::Auto;
+        f              = BlockInspectorLayout::Plan (in, scaler);
 
-        Assert::IsTrue (wide.isFieldsBeside, L"the right column fits both");
-        Assert::IsTrue (wide.hex.right <= wide.fields.left && wide.hex.top == wide.fields.top);
+        AssertSound (bounds, f);
 
-        in.fieldsMinPx = 900;
-        narrow         = BlockInspectorLayout::Plan (in, scaler);
-
-        AssertSound (bounds, narrow);
-
-        Assert::IsFalse (narrow.isFieldsBeside, L"the right column doesn't fit both");
-        Assert::IsTrue  (narrow.hex.bottom <= narrow.hexSplitter.top && narrow.hexSplitter.bottom <= narrow.fields.top, L"the fields are under the hex view");
-        Assert::AreEqual (narrow.hex.left, narrow.fields.left);
+        Assert::IsFalse  (f.isFieldsBeside, L"a wide right column still has the fields under the hex view");
+        Assert::IsTrue   (f.hex.bottom <= f.hexSplitter.top && f.hexSplitter.bottom <= f.fields.top, L"the fields are under the hex view");
+        Assert::AreEqual (f.hex.left, f.fields.left);
     }
 
 
-    TEST_METHOD (IsFieldsBeside_OnlyWhenTheNarrowestOfEachFits)
+    TEST_METHOD (IsFieldsBeside_OnlyWhenChosen)
     {
         BlockInspectorLayout::Inputs  in;
 
 
 
-        in.hexMinPx    = 300;
-        in.fieldsMinPx = 200;
-
-        Assert::IsTrue  (BlockInspectorLayout::IsFieldsBeside (in, 506, 6));
-        Assert::IsFalse (BlockInspectorLayout::IsFieldsBeside (in, 505, 6));
-    }
-
-
-    TEST_METHOD (IsFieldsBeside_APlaceChosenIsKeptWhateverTheWidth)
-    {
-        BlockInspectorLayout::Inputs  in;
-
-
-
-        in.hexMinPx    = 300;
-        in.fieldsMinPx = 200;
+        Assert::IsFalse (BlockInspectorLayout::IsFieldsBeside (in), L"under the hex view by default");
 
         in.fieldsPlace = BlockInspectorLayout::FieldsPlace::Beside;
-        Assert::IsTrue  (BlockInspectorLayout::IsFieldsBeside (in, 100, 6), L"beside, though they don't fit");
+        Assert::IsTrue  (BlockInspectorLayout::IsFieldsBeside (in), L"beside, as chosen");
 
         in.fieldsPlace = BlockInspectorLayout::FieldsPlace::Below;
-        Assert::IsFalse (BlockInspectorLayout::IsFieldsBeside (in, 2000, 6), L"below, though they fit beside");
+        Assert::IsFalse (BlockInspectorLayout::IsFieldsBeside (in), L"below, as chosen");
 
         Assert::IsTrue (BlockInspectorLayout::ToFieldsPlace (2) == BlockInspectorLayout::FieldsPlace::Below);
         Assert::IsTrue (BlockInspectorLayout::ToFieldsPlace (7) == BlockInspectorLayout::FieldsPlace::Auto, L"a value that isn't a place reads as Auto");

@@ -637,7 +637,7 @@ public:
 
 
 
-        Assert::IsTrue (rig.panel.GetFrames().isFieldsBeside, L"the fields are beside the hex views");
+        Assert::IsFalse (rig.panel.GetFrames().isFieldsBeside, L"the fields are under the hex views by default");
 
         button         = rig.panel.GetAreaButtons().GetFieldsButton().GetRect();
         ev.button      = DxuiMouseButton::Left;
@@ -645,11 +645,11 @@ public:
         ev.positionDip = { (button.left + button.right) / 2, (button.top + button.bottom) / 2 };
 
         Assert::IsTrue  (rig.panel.GetHexTooltip (ev.positionDip, tip, anchor, swatches));
-        Assert::AreEqual (std::wstring (L"Move the fields below the hex view"), tip);
+        Assert::AreEqual (std::wstring (L"Move the fields beside the hex view"), tip);
 
         Assert::IsTrue  (rig.panel.OnMouse (ev));
-        Assert::IsFalse (rig.panel.GetFrames().isFieldsBeside, L"the button moves them below");
-        Assert::IsTrue  (rig.panel.GetFieldsPlace() == BlockInspectorLayout::FieldsPlace::Below, L"and the place chosen is saved");
+        Assert::IsTrue  (rig.panel.GetFrames().isFieldsBeside, L"the button moves them beside");
+        Assert::IsTrue  (rig.panel.GetFieldsPlace() == BlockInspectorLayout::FieldsPlace::Beside, L"and the place chosen is saved");
 
         button         = rig.panel.GetAreaButtons().GetImagesButton().GetRect();
         ev.positionDip = { (button.left + button.right) / 2, (button.top + button.bottom) / 2 };

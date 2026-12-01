@@ -1672,6 +1672,11 @@ bool BlockInspectorPanel::GetHexTooltip (POINT pointPx, std::wstring & outText, 
         return true;
     }
 
+    if (m_hexPane.GetFields().GetTooltip (pointPx, outText, outAnchorPx))
+    {
+        return true;
+    }
+
     if (m_strip->GetTooltip (pointPx, outText, outAnchorPx))
     {
         return true;
@@ -1713,6 +1718,8 @@ void BlockInspectorPanel::Paint (IDxuiPainter & painter, IDxuiTextRenderer & tex
         m_buttons.Paint (painter, { m_frames.isFieldsBeside, m_hexPane.GetPairFrames().isSide }, theme, m_hexPane.GetPanelTheme(), m_scaler);
     }
 
+    m_imageTabs->PaintOverlay (painter, theme);
+
     if (m_hexPane.RefitRows())
     {
         Layout (GetBounds(), m_scaler);
@@ -1749,7 +1756,7 @@ bool BlockInspectorPanel::OnMouse (const DxuiMouseEvent & ev)
     RECT                        bounds  = GetBounds();
     bool                        isMoved = false;
     BlockPanelSplitters::Areas  areas   = { bounds, { m_frames.mapColumn.left, m_frames.tabContent.top, m_frames.mapColumn.right, m_frames.mapColumn.bottom },
-                                            m_frames.blockArea, m_frames.isFieldsBeside };
+                                            m_frames.blockArea, m_frames.isFieldsBeside, m_scaler.ToPx (BlockPanelSplitters::kMinFieldsDip) };
 
 
 
@@ -1757,8 +1764,6 @@ bool BlockInspectorPanel::OnMouse (const DxuiMouseEvent & ev)
     {
         return m_header.GetCancel().IsVisible() && PtInRect (&cancel, ev.positionDip) ? DxuiPanel::OnMouse (ev) : true;
     }
-
-    m_hexPane.UpdateFieldTip (ev, m_text, m_theme);
 
     if (m_toolbar.OnMouse (ev))
     {

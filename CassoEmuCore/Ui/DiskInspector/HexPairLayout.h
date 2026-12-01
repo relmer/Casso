@@ -32,6 +32,7 @@ public:
     static constexpr int    kMinSidePerRow = 8;       // the fewest bytes across each view for side by side
 
     using PickBytesFn = std::function<int (float widthPx)>;
+    using ViewWidthFn = std::function<int (int bytesPerRow)>;
 
     struct Inputs
     {
@@ -41,6 +42,7 @@ public:
         int          rowDip      = 18;
         int          unitBytes   = 256;      // the most bytes worth showing at once
         PickBytesFn  pickBytes;              // the bytes across a row in a view this wide
+        ViewWidthFn  viewWidth;              // a view's width for this many bytes across, as measured; GetViewWidthPx's estimate when not set
     };
 
     struct Frames

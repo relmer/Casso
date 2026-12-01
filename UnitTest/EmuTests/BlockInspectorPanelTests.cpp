@@ -607,27 +607,33 @@ public:
     }
 
 
-    TEST_METHOD (FieldsView_ACutOffRowHasItsWholeRectForTheTip)
+    TEST_METHOD (FieldsView_IsAListWithAHeaderUnderItsHeading)
     {
         DxuiDpiScaler         scaler;
         BlockFieldsView       view;
+        DxuiDarkTheme         theme;
+        MockDxuiPainter       painter;
         MockDxuiTextRenderer  text;
         vector<BlockField>    fields (2);
-        RECT                  box = {};
+        RECT                  list = {};
+        RECT                  cell = {};
 
 
 
-        fields[0].label = L"Data, block 173 of the file: X/LAST.GLADIATR.1, a name long enough to be cut off";
-        fields[1].label = L"Next";
+        fields[0].label = L"Next";
+        fields[1].label = L"Previous";
 
-        view.SetFields (fields);
-        view.Layout    (RECT { 0, 0, 160, 200 }, scaler);
+        view.SetHeading (L"Fields in block 2");
+        view.SetFields  (fields);
+        view.Layout     (RECT { 0, 0, 300, 200 }, scaler);
+        view.Paint      (painter, text, theme);
 
-        Assert::IsTrue  (view.GetClippedRowRect (0, text, box));
-        Assert::IsTrue  (box.right > 160, L"the tip extends past the view's right edge");
-        Assert::AreEqual (0L, box.left);
-        Assert::IsFalse (view.GetClippedRowRect (1, text, box), L"a row that fits has no tip");
-        Assert::AreEqual (0, view.FindRowAt ({ 10, scaler.ToPx ((int) BlockFieldsView::kRowDip) + 2 }));
+        list = view.GetList().GetBounds();
+
+        Assert::AreEqual (scaler.ToPx ((int) BlockFieldsView::kRowDip), (int) list.top, L"the list is under the heading");
+        Assert::IsTrue   (view.GetList().GetHeaderHeightPx() > 0, L"the list has a header, so its columns resize");
+        Assert::IsTrue   (view.GetList().GetCellRectPx (1, 1, cell));
+        Assert::AreEqual (1, view.FindRowAt ({ list.left + (cell.left + cell.right) / 2, list.top + (cell.top + cell.bottom) / 2 }));
     }
 
 
@@ -647,25 +653,34 @@ public:
         ev.wheelDelta  = -2.0f;
         ev.positionDip = { 10, 100 };
         Assert::IsTrue (view.OnMouse (ev));
-        Assert::IsTrue (view.GetTopRow() > 0);
+        Assert::IsTrue (view.GetList().GetTopRow() > 0);
 
         //  As marking the field under the pointer draws the block again.
         view.UpdateFields (fields);
-        Assert::IsTrue (view.GetTopRow() > 0, L"the rows stay scrolled");
+        Assert::IsTrue (view.GetList().GetTopRow() > 0, L"the rows stay scrolled");
 
         view.SetFields (fields);
-        Assert::AreEqual (0, view.GetTopRow(), L"a new block's fields start at the top");
+        Assert::AreEqual (0, view.GetList().GetTopRow(), L"a new block's fields start at the top");
     }
 
 
     TEST_METHOD (FieldsView_AClickOnALinkedFieldFollowsIt)
     {
-        DxuiDpiScaler       scaler;
-        BlockFieldsView     view;
-        vector<BlockField>  fields (2);
-        DxuiMouseEvent      ev;
-        int64_t             followed = -1;
-        float               row      = scaler.ToPxf (BlockFieldsView::kRowDip);
+        DxuiDpiScaler         scaler;
+        BlockFieldsView       view;
+        DxuiDarkTheme         theme;
+        MockDxuiPainter       painter;
+        MockDxuiTextRenderer  text;
+        vector<BlockField>    fields (2);
+        DxuiMouseEvent        ev;
+        int64_t               followed = -1;
+        RECT                  list     = {};
+        RECT                  cell     = {};
+        auto                  center   = [&] (int row, size_t column) -> POINT
+        {
+            Assert::IsTrue (view.GetList().GetCellRectPx (row, column, cell));
+            return { list.left + (cell.left + cell.right) / 2, list.top + (cell.top + cell.bottom) / 2 };
+        };
 
 
 
@@ -676,18 +691,25 @@ public:
         view.SetFields   (fields);
         view.SetOnFollow ([&] (const BlockField * field) { followed = field->link; });
         view.Layout      (RECT { 0, 0, 300, 200 }, scaler);
+        view.Paint       (painter, text, theme);
 
+        list           = view.GetList().GetBounds();
         ev.kind        = DxuiMouseEventKind::Down;
         ev.button      = DxuiMouseButton::Left;
-        ev.positionDip = { 10, (LONG) (row * 1.5f) };
+        ev.positionDip = center (0, 2);
         view.OnMouse (ev);
 
         Assert::AreEqual ((int64_t) -1, followed, L"a field with no link isn't followed");
 
-        ev.positionDip = { 10, (LONG) (row * 2.5f) };
+        ev.positionDip = center (1, 1);
         view.OnMouse (ev);
 
-        Assert::AreEqual ((int64_t) 3, followed);
+        Assert::AreEqual ((int64_t) -1, followed, L"a click on the field's label isn't on its link");
+
+        ev.positionDip = center (1, 2);
+        view.OnMouse (ev);
+
+        Assert::AreEqual ((int64_t) 3, followed, L"a click on the linked value follows it");
     }
 
 
@@ -859,15 +881,26 @@ public:
 
         Assert::AreEqual ((size_t) 2, panel.GetImageTabs().GetTabs().size());
 
+        //  A click on the bar beside the preview does nothing; the preview
+        //  takes the clicks.
         tab            = panel.GetImageTabs().GetTabs()[1];
         ev.button      = DxuiMouseButton::Left;
+        ev.positionDip = { tab.left + 2, (tab.top + tab.bottom) / 2 };
+        ev.kind        = DxuiMouseEventKind::Down;
+        panel.OnMouse (ev);
+        ev.kind        = DxuiMouseEventKind::Up;
+        panel.OnMouse (ev);
+
+        Assert::IsTrue (&panel.GetCompare().GetActiveModel() == &model, L"A's maps are drawn after a click on the bar");
+
+        tab            = panel.GetImageTabs().GetThumbRect (1);
         ev.positionDip = { (tab.left + tab.right) / 2, (tab.top + tab.bottom) / 2 };
         ev.kind        = DxuiMouseEventKind::Down;
         panel.OnMouse (ev);
         ev.kind        = DxuiMouseEventKind::Up;
         panel.OnMouse (ev);
 
-        Assert::IsTrue (&panel.GetCompare().GetActiveModel() == model.GetOtherModel(), L"B's maps are drawn");
+        Assert::IsTrue (&panel.GetCompare().GetActiveModel() == model.GetOtherModel(), L"B's maps are drawn after a click on B's preview");
         Assert::IsTrue (panel.GetContents().GetTree().GetItemCount() > 0, L"and Contents is B's");
 
         model.EndComparison();
@@ -1353,7 +1386,7 @@ public:
 
         Assert::AreEqual (0, panel.GetHexView()->GetColumns(), L"the columns are Auto");
         Assert::IsTrue   (panel.GetHexView()->GetContentWidthPx() > 0);
-        Assert::IsTrue   (panel.GetHexView()->GetContentWidthPx() <= room, L"the columns fit");
+        Assert::IsFalse  (panel.GetHexView()->IsHorzScrollbarVisible(), L"the columns fit");
         Assert::IsTrue   (panel.GetHexView()->GetContentWidthPxFor (perRow + 1) > room, L"one more column doesn't fit");
 
         //  Each block starts a row, whatever the bytes across, so its rows

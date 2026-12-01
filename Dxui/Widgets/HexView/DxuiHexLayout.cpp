@@ -790,7 +790,8 @@ uint64_t DxuiHexLayout::GetMaxTopRow() const
 //  Four hex digits while the last address fits in sixteen bits, eight after
 //  that. A 64 KB file and a machine's memory both label in the four digits
 //  their own listings use. In an address space that wraps, the last address
-//  is the space's, wherever the rows start.
+//  is the space's, wherever the rows start. A source that labels its rows
+//  in place of their addresses can set the width to its labels'.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -804,6 +805,11 @@ int DxuiHexLayout::GetOffsetDigits() const
     if (m_view.IsLineMode())
     {
         return GetLineDigits();
+    }
+
+    if (m_view.m_source != nullptr && m_view.m_source->GetRowLabelChars() > 0)
+    {
+        return m_view.m_source->GetRowLabelChars();
     }
 
     if (m_view.m_addressSpace > 0)

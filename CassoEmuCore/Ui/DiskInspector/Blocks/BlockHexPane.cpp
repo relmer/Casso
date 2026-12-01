@@ -205,7 +205,6 @@ bool BlockHexPane::ShowBytes (BlockInspectorModel & model)
     if (isNew)
     {
         m_fields->SetFields (std::move (fields));
-        m_fieldTip.Hide();
 
         m_drawn = block;
         m_hexA->GetHostEdit().ResetNibble();
@@ -638,6 +637,12 @@ void BlockHexPane::Layout (const RECT & hexPx, const RECT & fieldsPx, const Dxui
     in.rowDip      = InspectorHexLook::kRowDip;
     in.unitBytes   = (int) BlockInspectorModel::kBlockBytes;
     in.pickBytes   = [this, &scaler] (float widthPx) { return PickBytesPerRow (widthPx, scaler); };
+    in.viewWidth   = [this, &scaler] (int bytes)
+    {
+        int  content = m_hexA->GetContentWidthPxFor (bytes);
+
+        return content > 0 ? content + GetChromePx (scaler) : HexPairLayout::GetViewWidthPx (scaler, bytes);
+    };
 
     m_pair = HexPairLayout::Place (in, scaler);
 
@@ -731,12 +736,18 @@ bool BlockHexPane::SyncRows()
 //  BlockHexPane::PickBytesPerRow
 //
 //  The bytes across a row in a view `widthPx` wide: the columns chosen in
-//  the hex view's menu, or as many as fit.
+//  the hex view's menu, or as many as fit, by the view's measured width
+//  once it has measured its text.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 int BlockHexPane::PickBytesPerRow (float widthPx, const DxuiDpiScaler & scaler) const
 {
+    int  count  = (int) BlockInspectorModel::kBlockBytes;
+    int  chrome = GetChromePx (scaler);
+
+
+
     if (m_hexA->GetColumns() == DxuiHexViewTypes::s_kFixedRowWidth)
     {
         return m_hexA->GetBytesPerRow();
@@ -747,7 +758,18 @@ int BlockHexPane::PickBytesPerRow (float widthPx, const DxuiDpiScaler & scaler) 
         return m_hexA->GetColumns() * m_hexA->GetGrouping();
     }
 
-    return HexPairLayout::FitBytesPerRow (scaler, widthPx, (int) BlockInspectorModel::kBlockBytes);
+    //  Before the view has measured its text, the bytes are estimated.
+    if (m_hexA->GetContentWidthPxFor (1) <= 0)
+    {
+        return HexPairLayout::FitBytesPerRow (scaler, widthPx, count);
+    }
+
+    while (count > 1 && (float) (m_hexA->GetContentWidthPxFor (count) + chrome) > widthPx)
+    {
+        count--;
+    }
+
+    return count;
 }
 
 
@@ -787,8 +809,6 @@ int BlockHexPane::MeasureMinHexPx (const DxuiDpiScaler & scaler) const
 
 int BlockHexPane::FitHexWidthPx (int widthPx, const DxuiDpiScaler & scaler) const
 {
-    int  frame   = std::max (1, scaler.ToPx (DxuiHexHostEdit::kEditFrameDip));
-    int  pad     = scaler.ToPx ((int) InspectorHexLook::kPanelPadDip);
     int  content = 0;
 
 
@@ -805,7 +825,29 @@ int BlockHexPane::FitHexWidthPx (int widthPx, const DxuiDpiScaler & scaler) cons
         return widthPx;
     }
 
-    return std::min (widthPx, content + scaler.ToPx ((int) kHexScrollDip) + 2 * frame + pad);
+    return std::min (widthPx, content + GetChromePx (scaler));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockHexPane::GetChromePx
+//
+//  A view's width past its content: its scroll bar, the edit frame on both
+//  sides, and the panel's padding at its left.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int BlockHexPane::GetChromePx (const DxuiDpiScaler & scaler)
+{
+    int  frame = std::max (1, scaler.ToPx (DxuiHexHostEdit::kEditFrameDip));
+
+
+
+    return scaler.ToPx ((int) kHexScrollDip) + 2 * frame + scaler.ToPx ((int) InspectorHexLook::kPanelPadDip);
 }
 
 
@@ -946,43 +988,4 @@ void BlockHexPane::AddArrangementMenu (std::vector<DxuiPopupMenuItem> & items, s
     {
         InspectorHexLook::AddArrangementMenu (items, m_arrangement, std::move (onChanged));
     }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BlockHexPane::UpdateFieldTip
-//
-//  As Casso Explorer's tree draws a name its pane cuts off: the field row
-//  under the pointer whole, laid over the row and on over the map, at
-//  once, with the pointer passing through to the row. A press, the wheel
-//  or leaving the row hides it.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void BlockHexPane::UpdateFieldTip (const DxuiMouseEvent & ev, IDxuiTextRenderer * text, const IDxuiTheme * theme)
-{
-    int   row = -1;
-    RECT  box = {};
-
-
-
-    if (ev.kind == DxuiMouseEventKind::Move && text != nullptr && theme != nullptr && m_fields->IsVisible())
-    {
-        row = m_fields->FindRowAt (ev.positionDip);
-    }
-
-    if (row < 0 || !m_fields->GetClippedRowRect (row, *text, box))
-    {
-        m_fieldTip.Hide();
-        return;
-    }
-
-    m_fieldTip.Show (box, theme->BackgroundElevated() | 0xFF000000u, [this, row, theme] (IDxuiPainter & painter, IDxuiTextRenderer & rowText)
-    {
-        m_fields->PaintRowTip (row, painter, rowText, *theme);
-    });
 }

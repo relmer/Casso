@@ -20,10 +20,10 @@ class BlockInspectorModel;
 //  narrow to click, labeled with its name and file system; a click on one
 //  calls the band function with its band. While comparing, the A and B
 //  tabs: each with its image's file name and a preview of its map in the
-//  difference coloring, the preview at the tab's outside end; a click on one
-//  calls the image function, and its preview grows into the map while the
-//  map shrinks into the other tab. Refresh reads the models, so Paint
-//  doesn't.
+//  difference coloring, the preview at the tab's outside end; a click on a
+//  preview calls the image function, and the preview grows into the map
+//  while the map shrinks into the other tab. Refresh reads the models, so
+//  Paint doesn't.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -86,6 +86,13 @@ public:
     //  True while a clicked tab's preview grows into the map.
     bool  IsAnimating () const;
 
+    //  A clicked tab's preview growing into the map, drawn after the rest
+    //  of the panel so it passes over the tab pane.
+    void  PaintOverlay (IDxuiPainter & painter, const IDxuiTheme & theme) const;
+
+    //  A tab's preview, which takes the clicks for its tab.
+    RECT  GetThumbRect (size_t index) const;
+
     void  Layout  (const RECT & boundsPx, const DxuiDpiScaler & scaler) override;
     void  Paint   (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
     bool  OnMouse (const DxuiMouseEvent & ev) override;
@@ -99,7 +106,6 @@ private:
     void   PaintSwap      (IDxuiPainter & painter, const IDxuiTheme & theme) const;
     void   StartSwap      (int toImage, int64_t nowMs);
     float  GetSwapShare   (int64_t nowMs) const;
-    RECT   GetThumbRect   (size_t index) const;
 
     static RECT  LerpRect (const RECT & from, const RECT & to, float share);
 

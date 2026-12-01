@@ -112,8 +112,7 @@ void BlockInspectorWindow::OnCreate()
     CreateParts();
     m_menus.Rebuild (m_commands);
 
-    m_panel->Init         (&m_model, &m_worker, m_theme, GetHwnd(), GetTextRenderer(), &m_commands);
-    m_panel->SetPopupHost (GetPopupHost());
+    m_panel->Init (&m_model, &m_worker, m_theme, GetHwnd(), GetTextRenderer(), &m_commands);
 
     m_panel->SetOnChildPressed ([this] (IDxuiControl * child) { FocusControl (child); });
     m_panel->SetOnChanged      ([this] () { m_isDirty = true; });

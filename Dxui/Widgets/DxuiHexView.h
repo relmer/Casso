@@ -80,6 +80,13 @@ public:
         return false;
     }
 
+    //  The width of the row labels, in characters, so the offset column is
+    //  as wide as they are. 0 sizes the column for the addresses.
+    virtual int  GetRowLabelChars () const
+    {
+        return 0;
+    }
+
     //  One region per byte at `offset`, zero for a byte in none. A run of
     //  bytes with the same nonzero region is one region, which the view
     //  outlines while its outlines are on. A source with no regions leaves

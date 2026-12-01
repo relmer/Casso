@@ -54,8 +54,7 @@ public:
         int       rowGuessPx = 0;
     };
 
-    void  Create       (DxuiPanel & parent);
-    void  SetPopupHost (DxuiHwndSource * host) { m_fieldTip.SetPopupHost (host); }
+    void  Create (DxuiPanel & parent);
 
     //  B's block whose fields go beside the current block's while comparing;
     //  with kSameBlock, B's block at the current block's number.
@@ -123,9 +122,6 @@ public:
     //  and what its color marks; or a box's label the view cuts off.
     bool  GetTooltip (POINT pointPx, const BlockInspectorModel & model, std::wstring & outText, RECT & outAnchorPx, vector<DxuiTooltipSwatch> & outSwatches) const;
 
-    //  A cut-off field row under the pointer, drawn whole over the row.
-    void  UpdateFieldTip (const DxuiMouseEvent & ev, IDxuiTextRenderer * text, const IDxuiTheme * theme);
-
     //  The panel behind the views, before the views paint, and each image's
     //  file name over its view while comparing, after.
     void  PaintPanel  (IDxuiPainter & painter, const DxuiDpiScaler & scaler) const;
@@ -161,7 +157,9 @@ private:
     void  MarkFieldBytes  (vector<uint8_t> & ioMarks, uint32_t offset, uint32_t length, int32_t pairOffset, uint8_t mark) const;
     bool  SyncRows        ();
     int   PickBytesPerRow (float widthPx, const DxuiDpiScaler & scaler) const;
-    void  OnViewMoved     ();
+
+    static int  GetChromePx (const DxuiDpiScaler & scaler);
+    void        OnViewMoved ();
 
     static uint8_t  PickMark (bool isChanged, bool isCompared, bool isSame, bool isDifferent, uint8_t fieldMark);
 
@@ -175,7 +173,6 @@ private:
     DxuiHexViewLink               m_link;
     HexPairLayout::Frames         m_pair;
     InspectorHexLook              m_look;
-    DxuiInPlaceTip                m_fieldTip;
     ViewBlockFn                   m_onViewBlock;
     int64_t                       m_drawn        = -1;
     uint32_t                      m_current      = 0;

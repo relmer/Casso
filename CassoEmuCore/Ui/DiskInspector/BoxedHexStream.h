@@ -71,6 +71,7 @@ public:
     bool      IsRegionRaised     (uint16_t region) const override;
     bool      IsByteAbsent       (uint64_t offset) const override;
     bool      TryGetRowLabel     (uint64_t offset, std::wstring & outLabel) const override;
+    int       GetRowLabelChars   () const override;
     uint32_t  GetRegionLabelArgb (uint16_t region, uint32_t outlineArgb) const override;
 
 private:

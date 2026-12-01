@@ -134,8 +134,9 @@ bool HexPairLayout::IsSideFitting (const Inputs & in, const DxuiDpiScaler & scal
     float  width  = (float) (in.area.right - in.area.left);
     float  each   = (width - gap) / 2.0f;
     int    perRow = in.pickBytes ? in.pickBytes (each) : FitBytesPerRow (scaler, each, in.unitBytes);
+    int    viewPx = in.viewWidth ? in.viewWidth (perRow) : GetViewWidthPx (scaler, perRow);
 
 
 
-    return perRow >= kMinSidePerRow && (float) GetViewWidthPx (scaler, perRow) <= each;
+    return perRow >= kMinSidePerRow && (float) viewPx <= each;
 }

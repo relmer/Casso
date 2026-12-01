@@ -195,9 +195,6 @@ public:
     //  "Selected: " and the current Contents row, for the status line.
     std::wstring  GetSelectionLine () const override;
 
-    //  The popup host for a cut-off field row's tip.
-    void  SetPopupHost (DxuiHwndSource * host) { m_hexPane.SetPopupHost (host); }
-
     //  The tip for a byte of the hex view under a point: its field, and what
     //  its color marks. False where there is no byte.
     bool  GetHexTooltip (POINT pointPx, std::wstring & outText, RECT & outAnchorPx, vector<DxuiTooltipSwatch> & outSwatches) const override;

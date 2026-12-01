@@ -28,8 +28,8 @@ public:
     static constexpr float  kPadDip      = 8.0f;
     static constexpr float  kSplitterDip = 6.0f;
 
-    //  Where the fields go: placed by the block area's width, or as chosen
-    //  with the button over them.
+    //  Where the fields go: Auto and Below put them under the hex view, and
+    //  Beside, chosen with the button over them, puts them beside it.
     enum class FieldsPlace { Auto, Beside, Below };
 
     //  A saved place, with any value that isn't one read as Auto.
@@ -83,10 +83,9 @@ public:
     //  fit is empty.
     static Frames  Plan (const Inputs & in, const DxuiDpiScaler & scaler);
 
-    //  True when the fields go beside the hex view: as chosen, or when a
-    //  block area `widthPx` wide fits the hex view and the fields side by
-    //  side.
-    static bool  IsFieldsBeside (const Inputs & in, int widthPx, int splitterPx);
+    //  True when the fields go beside the hex view, as chosen with the
+    //  button; otherwise they go under it.
+    static bool  IsFieldsBeside (const Inputs & in);
 
 private:
     static constexpr int  kImageTabsDip    = 36;

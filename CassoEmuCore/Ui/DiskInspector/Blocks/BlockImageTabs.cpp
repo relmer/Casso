@@ -328,8 +328,24 @@ void BlockImageTabs::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, co
     {
         PaintTab (painter, text, theme, i);
     }
+}
 
-    if (IsAnimating())
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockImageTabs::PaintOverlay
+//
+//  The swap is drawn after every other part of the panel, so a preview
+//  passes over the tab pane between the tabs and the map.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockImageTabs::PaintOverlay (IDxuiPainter & painter, const IDxuiTheme & theme) const
+{
+    if (IsVisible() && IsAnimating())
     {
         PaintSwap (painter, theme);
     }
@@ -555,29 +571,24 @@ void BlockImageTabs::PaintSwap (IDxuiPainter & painter, const IDxuiTheme & theme
 //
 //  The preview at the tab's outside end with the name inside it: A's
 //  preview at the left with its name after it, and B's at the right with
-//  its name before it. The selected tab has Casso Explorer's selected-tab
-//  fill, and a glow in the accent color behind its preview.
+//  its name before it. The bar has no fill; the selected image's preview
+//  has a glow in the accent color behind it, and its name is in the text
+//  color, the other's muted.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void BlockImageTabs::PaintTab (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, size_t index) const
 {
-    const RECT       & r          = m_tabRects[index];
-    const DxuiTheme  * dxuiTheme  = dynamic_cast<const DxuiTheme *> (&theme);
-    float              pad        = m_scaler.ToPxf (kPadDip);
-    RECT               thumb      = GetThumbRect (index);
-    bool               isSelected = (int) index == m_activeImage;
-    uint32_t           selected   = (dxuiTheme != nullptr && dxuiTheme->navStrip != 0) ? dxuiTheme->navStrip : theme.BackgroundElevated();
-    uint32_t           fill       = isSelected ? selected : theme.ButtonIdle();
-    bool               isLeft     = index == 0;
-    float              textLeft   = isLeft ? (float) thumb.right + pad : (float) r.left + pad;
-    float              textRight  = isLeft ? (float) r.right - pad : (float) thumb.left - pad;
-    HRESULT            hr         = S_OK;
+    const RECT  & r          = m_tabRects[index];
+    float         pad        = m_scaler.ToPxf (kPadDip);
+    RECT          thumb      = GetThumbRect (index);
+    bool          isSelected = (int) index == m_activeImage;
+    bool          isLeft     = index == 0;
+    float         textLeft   = isLeft ? (float) thumb.right + pad : (float) r.left + pad;
+    float         textRight  = isLeft ? (float) r.right - pad : (float) thumb.left - pad;
+    HRESULT       hr         = S_OK;
 
 
-
-    painter.FillRect    ((float) r.left, (float) r.top, (float) (r.right - r.left), (float) (r.bottom - r.top), fill | 0xFF000000u);
-    painter.OutlineRect ((float) r.left, (float) r.top, (float) (r.right - r.left), (float) (r.bottom - r.top), 1.0f, theme.ButtonBorder());
 
     if (isSelected)
     {
@@ -585,9 +596,10 @@ void BlockImageTabs::PaintTab (IDxuiPainter & painter, IDxuiTextRenderer & text,
     }
 
     PaintThumbnail (painter, index, thumb);
+    painter.OutlineRect ((float) thumb.left, (float) thumb.top, (float) (thumb.right - thumb.left), (float) (thumb.bottom - thumb.top), 1.0f, theme.ButtonBorder());
 
     hr = text.DrawString (m_names[index].c_str(), textLeft, (float) r.top, std::max (0.0f, textRight - textLeft), (float) (r.bottom - r.top),
-                          DiskInspectorPalette::GetTextColorOn (fill | 0xFF000000u), m_scaler.ToPxf (kFontDip), DxuiTheme::GetUiFace(),
+                          isSelected ? theme.Foreground() : theme.ForegroundMuted(), m_scaler.ToPxf (kFontDip), DxuiTheme::GetUiFace(),
                           isLeft ? DxuiTextHAlign::Left : DxuiTextHAlign::Right, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
     IGNORE_RETURN_VALUE (hr, S_OK);
 }
@@ -601,14 +613,15 @@ void BlockImageTabs::PaintTab (IDxuiPainter & painter, IDxuiTextRenderer & text,
 //  BlockImageTabs::OnMouse
 //
 //  A press on a segment changes the map to its partition, and a press on a
-//  tab makes its image the active one.
+//  tab's preview makes its image the active one.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool BlockImageTabs::OnMouse (const DxuiMouseEvent & ev)
 {
-    int  segment = -1;
-    int  tab     = -1;
+    int           segment = -1;
+    int           tab     = -1;
+    vector<RECT>  thumbs;
 
 
 
@@ -631,7 +644,12 @@ bool BlockImageTabs::OnMouse (const DxuiMouseEvent & ev)
         return true;
     }
 
-    tab = HitTest (m_tabRects, ev.positionDip);
+    for (size_t i = 0; i < m_tabRects.size(); i++)
+    {
+        thumbs.push_back (GetThumbRect (i));
+    }
+
+    tab = HitTest (thumbs, ev.positionDip);
 
     if (tab >= 0)
     {

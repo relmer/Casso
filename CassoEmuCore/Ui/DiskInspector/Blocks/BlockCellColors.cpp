@@ -35,8 +35,9 @@ uint32_t BlockCellColors::GetCompareColor (const DiskInspectorPalette & palette,
 //
 //  BlockCellColors::GetKindColor
 //
-//  A changed block and a block of the volume's structures have the
-//  difference color the disk inspector draws.
+//  A block that differs in both images, whether changed, in the volume's
+//  structures or free, has the difference color the disk inspector draws.
+//  A block in only one image has that image's color.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -46,7 +47,7 @@ uint32_t BlockCellColors::GetKindColor (const DiskInspectorPalette & palette, Vo
     {
         case VolumeDifferenceKind::OnlyInA:   return kOnlyInAArgb;
         case VolumeDifferenceKind::OnlyInB:   return kOnlyInBArgb;
-        case VolumeDifferenceKind::FreeSpace: return kFreeSpaceArgb;
+        case VolumeDifferenceKind::FreeSpace: break;
         case VolumeDifferenceKind::Volume:    break;
         case VolumeDifferenceKind::Changed:   break;
     }

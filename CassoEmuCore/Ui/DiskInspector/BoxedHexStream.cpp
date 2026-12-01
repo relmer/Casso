@@ -309,9 +309,41 @@ bool BoxedHexStream::IsByteAbsent (uint64_t offset) const
 
 bool BoxedHexStream::TryGetRowLabel (uint64_t offset, std::wstring & outLabel) const
 {
-    outLabel = std::format (L"{:03X}", offset % m_slotBytes);
+    outLabel = std::format (L"{:0{}X}", offset % m_slotBytes, GetRowLabelChars());
 
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BoxedHexStream::GetRowLabelChars
+//
+//  The hex digits of a box's last offset, and at least three, so the
+//  offset column is no wider than its labels.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int BoxedHexStream::GetRowLabelChars() const
+{
+    constexpr int  kLeastDigits = 3;
+
+
+
+    int       digits = 0;
+    uint32_t  last   = m_slotBytes > 0 ? m_slotBytes - 1 : 0;
+
+
+
+    for ( ; last != 0; last >>= 4)
+    {
+        digits++;
+    }
+
+    return std::max (digits, kLeastDigits);
 }
 
 

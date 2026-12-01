@@ -95,20 +95,13 @@ BlockInspectorLayout::Frames BlockInspectorLayout::Plan (const Inputs & in, cons
 //
 //  BlockInspectorLayout::IsFieldsBeside
 //
-//  A place chosen with the button applies whatever the width. Before the
-//  hex view and the fields are measured, both minimums are 0, and the
-//  fields go beside the hex view.
+//  The fields go under the hex view unless the button put them beside it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool BlockInspectorLayout::IsFieldsBeside (const Inputs & in, int widthPx, int splitterPx)
+bool BlockInspectorLayout::IsFieldsBeside (const Inputs & in)
 {
-    if (in.fieldsPlace != FieldsPlace::Auto)
-    {
-        return in.fieldsPlace == FieldsPlace::Beside;
-    }
-
-    return widthPx >= in.hexMinPx + splitterPx + in.fieldsMinPx;
+    return in.fieldsPlace == FieldsPlace::Beside;
 }
 
 
@@ -155,7 +148,7 @@ void BlockInspectorLayout::PlanBlockArea (const Inputs & in, int splitter, Frame
 
 
 
-    f.isFieldsBeside = IsFieldsBeside (in, width, splitter);
+    f.isFieldsBeside = IsFieldsBeside (in);
 
     if (in.isCollapsed)
     {
