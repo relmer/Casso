@@ -97,16 +97,22 @@ public:
     }
 
 
-    //  An image that isn't a floppy isn't booted: a hard disk, a sector
-    //  image of an odd size, or a file of another kind.
-    TEST_METHOD (GetDisk_FailsForAnythingButAFloppy)
+    //  A floppy or a ProDOS hard disk is booted. A sector image of an odd
+    //  size, a volume larger than ProDOS reads, or a file of another kind
+    //  isn't.
+    TEST_METHOD (GetDisk_FailsForAnythingButAFloppyOrAHardDisk)
     {
         std::vector<Byte>  disk;
         DiskFormat         format = DiskFormat::Woz;
 
 
 
-        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED), BootImage::GetDisk ("Hard.hdv", MakeDisk (kHardBytes, 0), disk, format), L"a 32 MB volume");
+        AssertSucceeded (BootImage::GetDisk ("Hard.hdv", MakeDisk (kHardBytes, 0), disk, format));
+        Assert::IsTrue (format == DiskFormat::Po, L"a 32 MB volume");
+        Assert::IsTrue (BootImage::IsHardDisk (disk, format));
+        Assert::IsFalse (BootImage::IsHardDisk (MakeDisk (k800KBytes, 0), DiskFormat::Po), L"an 800K disk is a floppy");
+
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED), BootImage::GetDisk ("Huge.hdv", MakeDisk (kHardBytes + 2 * kBlockBytes, 0), disk, format), L"more than 65535 blocks");
         Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED), BootImage::GetDisk ("Odd.po", MakeDisk (k800KBytes - kBlockBytes, 0), disk, format), L"an odd size");
 
         AssertSucceeded (BootImage::GetDisk ("Floppy.hdv", MakeDisk (k800KBytes, 0), disk, format));

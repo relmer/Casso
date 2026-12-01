@@ -44,12 +44,12 @@ bool BootImage::IsKnownExtension (const std::string & path)
 
 HRESULT BootImage::GetDisk (const std::string & path, const std::vector<Byte> & file, std::vector<Byte> & outDisk, DiskFormat & outFormat)
 {
-    HRESULT           hr        = S_OK;
-    std::string       extension = GetExtension (path);
+    HRESULT           hr         = S_OK;
+    std::string       extension  = GetExtension (path);
     std::string       error;
     TwoImgHeader      twoImg;
     DiskCopy42Header  diskCopy;
-    bool              isFloppy  = false;
+    bool              isBootable = false;
 
 
 
@@ -84,8 +84,8 @@ HRESULT BootImage::GetDisk (const std::string & path, const std::vector<Byte> & 
         outDisk = file;
     }
 
-    isFloppy = IsFloppy (outDisk, outFormat);
-    CBREx (isFloppy, HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED));
+    isBootable = IsFloppy (outDisk, outFormat) || IsHardDisk (outDisk, outFormat);
+    CBREx (isBootable, HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED));
 
 Error:
     return hr;
@@ -124,6 +124,25 @@ bool BootImage::IsFloppy (const std::vector<Byte> & disk, DiskFormat format)
     }
 
     return isFloppy;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BootImage::IsHardDisk
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BootImage::IsHardDisk (const std::vector<Byte> & disk, DiskFormat format)
+{
+    size_t  bytes = disk.size();
+
+
+
+    return format == DiskFormat::Po && bytes % s_kBlockBytes == 0 && bytes > s_k800KBytes && bytes <= kMaxHardDiskBytes;
 }
 
 

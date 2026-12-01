@@ -57,16 +57,17 @@ public:
 
 
 
-    TEST_METHOD (AFloppysImage_IsAtMostAn800KDiskAndItsHeader_OrAWoz)
+    TEST_METHOD (ABootableImage_IsAtMostAProDosVolumeAndItsHeader_OrAWoz)
     {
-        Assert::IsTrue  (DiskImagePictures::IsFloppySize (L".dsk", 143360));
-        Assert::IsTrue  (DiskImagePictures::IsFloppySize (L".nib", 232960));
-        Assert::IsTrue  (DiskImagePictures::IsFloppySize (L".po", 819200), L"An 800K disk");
-        Assert::IsTrue  (DiskImagePictures::IsFloppySize (L".2mg", 819264), L"An 800K disk in a 2IMG");
-        Assert::IsTrue  (DiskImagePictures::IsFloppySize (L".dc42", 838484), L"An 800K Disk Copy 4.2 image with its tags");
-        Assert::IsFalse (DiskImagePictures::IsFloppySize (L".hdv", 33553920), L"A 32 MB hard disk");
-        Assert::IsTrue  (DiskImagePictures::IsFloppySize (L".WOZ", 1300000), L"A WOZ with flux tracks");
-        Assert::IsFalse (DiskImagePictures::IsFloppySize (L".dsk", 0));
+        Assert::IsTrue  (DiskImagePictures::IsBootableSize (L".dsk", 143360));
+        Assert::IsTrue  (DiskImagePictures::IsBootableSize (L".nib", 232960));
+        Assert::IsTrue  (DiskImagePictures::IsBootableSize (L".po", 819200), L"An 800K disk");
+        Assert::IsTrue  (DiskImagePictures::IsBootableSize (L".2mg", 819264), L"An 800K disk in a 2IMG");
+        Assert::IsTrue  (DiskImagePictures::IsBootableSize (L".dc42", 838484), L"An 800K Disk Copy 4.2 image with its tags");
+        Assert::IsTrue  (DiskImagePictures::IsBootableSize (L".hdv", 33553920), L"A 32 MB hard disk");
+        Assert::IsFalse (DiskImagePictures::IsBootableSize (L".hdv", 64 * 1024 * 1024), L"Larger than a ProDOS volume");
+        Assert::IsTrue  (DiskImagePictures::IsBootableSize (L".WOZ", 1300000), L"A WOZ with flux tracks");
+        Assert::IsFalse (DiskImagePictures::IsBootableSize (L".dsk", 0));
     }
 
 

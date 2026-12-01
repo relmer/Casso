@@ -126,6 +126,10 @@ public:
     //  image, or a WOZ whose disk type is 3.5-inch.
     static bool         IsThreeAndAHalf (const std::vector<Byte> & image, DiskFormat format);
 
+    //  Whether a block image's first block is all zeros, so it has no boot
+    //  loader.
+    static bool         IsBlockZeroEmpty (const std::vector<Byte> & image);
+
     static BootVerdict  Judge (const Trace & trace, const Limits & limits, std::string & outReason);
 
     //  Whether the program is in a short loop with no reference to the
@@ -177,6 +181,7 @@ private:
     static constexpr size_t  s_kTwoSidedBytes     = 1600 * 512;
     static constexpr size_t  s_kOneSidedBytes     = 800 * 512;
     static constexpr int     s_kQuartersPerTrack  = 4;
+    static constexpr size_t  s_kBlockBytes        = 512;
 
     static constexpr uint32_t  s_kTextArgb         = 0xFFFFFFFF;
     static constexpr Word      s_kTextPage1        = 0x0400;

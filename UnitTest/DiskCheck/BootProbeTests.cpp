@@ -277,6 +277,23 @@ public:
 
 
     //  An 800K or 400K sector image, or a 3.5-inch WOZ, is a 3.5-inch disk.
+    TEST_METHOD (IsBlockZeroEmpty_IsAFirstBlockOfZeros)
+    {
+        std::vector<Byte>  volume (4 * 512, 0);
+
+
+
+        Assert::IsTrue (BootProbe::IsBlockZeroEmpty (volume));
+
+        volume[1] = 0x01;
+        Assert::IsFalse (BootProbe::IsBlockZeroEmpty (volume), L"a boot loader's first bytes");
+
+        volume[1]   = 0;
+        volume[512] = 0xFF;
+        Assert::IsTrue (BootProbe::IsBlockZeroEmpty (volume), L"block 1 isn't the boot block");
+    }
+
+
     TEST_METHOD (IsThreeAndAHalf_IsTheImagesSize_OrItsWozDiskType)
     {
         std::vector<Byte>  woz35 (80, 0);

@@ -143,7 +143,7 @@ bool DiskImagePictures::Read (const std::wstring & path, RgbaImage & outPicture,
     std::filesystem::path  file     = path;
     std::error_code        failed;
     uint64_t               bytes    = std::filesystem::file_size (file, failed);
-    bool                   isFloppy = !failed && IsFloppySize (file.extension().wstring(), bytes);
+    bool                   isSized  = !failed && IsBootableSize (file.extension().wstring(), bytes);
     int64_t                time     = 0;
     std::vector<Byte>      png;
     bool                   isNew    = false;
@@ -152,7 +152,7 @@ bool DiskImagePictures::Read (const std::wstring & path, RgbaImage & outPicture,
 
 
 
-    BAIL_OUT_IF (!isFloppy, S_OK);
+    BAIL_OUT_IF (!isSized, S_OK);
 
     hr = m_store.Find (file, png, outRecord, outIsUserSet);
     CHR (hr);
@@ -301,7 +301,7 @@ bool DiskImagePictures::IsCandidate (const std::filesystem::path & file)
 
 
 
-    return !failed && IsFloppySize (file.extension().wstring(), bytes);
+    return !failed && IsBootableSize (file.extension().wstring(), bytes);
 }
 
 
@@ -526,15 +526,14 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DiskImagePictures::IsFloppySize
+//  DiskImagePictures::IsBootableSize
 //
-//  A sector, nibble, 2IMG or Disk Copy 4.2 image of a floppy is at most an
-//  800K disk and its header; a WOZ with flux tracks is larger. A hard disk
-//  image is larger, and isn't booted.
+//  A sector, nibble, 2IMG or Disk Copy 4.2 image is at most a 65535-block
+//  ProDOS volume and its header; a WOZ with flux tracks is at most 4 MB.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool DiskImagePictures::IsFloppySize (const std::wstring & extension, uint64_t bytes)
+bool DiskImagePictures::IsBootableSize (const std::wstring & extension, uint64_t bytes)
 {
     bool  isWoz = _wcsicmp (extension.c_str(), L".woz") == 0;
 
