@@ -344,7 +344,9 @@ void ExplorerStatusBar::Layout (const RECT & band)
     bool   preview = m_context.preview.IsShown() && (m_context.preview.GetRect().right > m_context.preview.GetRect().left);
     RECT   sash    = m_context.layout.GetPreviewSplitter()->GetSashRect();
     int    seam    = (int) (DxuiSplitter::GetSeam (sash.left, sash.right, m_context.scaler) + DxuiSplitter::GetLinePx (m_context.scaler));
-    int    zoomPx  = m_context.scaler.ToPx (kStatusZoomDip);
+    bool   hasZoom = !m_context.IsPicker();
+    int    zoomDip = hasZoom ? kStatusZoomDip : 0;
+    int    zoomPx  = m_context.scaler.ToPx (zoomDip);
     int    detail  = preview ? (std::max) ((int) band.right - seam - zoomPx, 0) : m_context.scaler.ToPx (kStatusDetailDip);
     bool   job     = m_context.app.links != nullptr && !m_context.app.links->GetPendingJobs().empty();
     RECT   zoom    = {};
@@ -368,11 +370,11 @@ void ExplorerStatusBar::Layout (const RECT & band)
                            { L"", 0, true },
                            { L"", kStatusFreeDip, false },
                            { L"", 0, false, detail },
-                           { L"", kStatusZoomDip, false } });
+                           { L"", zoomDip, false } });
     m_status->Layout (band, m_context.scaler);
 
     zoom = m_status->GetFieldRect (kStatusZoom);
-    m_zoom->SetVisible (m_status->IsVisible());
+    m_zoom->SetVisible (hasZoom && m_status->IsVisible());
     m_zoom->PlaceInRow ({ zoom.left, band.top, zoom.right - m_context.scaler.ToPx (kStatusZoomPadDip), band.bottom }, RECT {}, m_context.scaler);
 
     Fill();
