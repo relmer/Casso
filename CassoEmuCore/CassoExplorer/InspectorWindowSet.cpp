@@ -489,7 +489,8 @@ void InspectorWindowSet::SaveState (const Entry & entry)
 //  InspectorWindowSet::ConfirmExit
 //
 //  Each open window prompts in turn, minimized or not, and a Cancel in any
-//  one of them stops the exit before any window closes.
+//  one of them stops the exit before any window closes. A second exit while
+//  a prompt is open returns false, so each window prompts once.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -499,6 +500,13 @@ bool InspectorWindowSet::ConfirmExit()
 
 
 
+    if (m_isConfirming)
+    {
+        return false;
+    }
+
+    m_isConfirming = true;
+
     for (const std::unique_ptr<Entry> & entry : m_entries)
     {
         if (isConfirmed && !entry->isClosed)
@@ -506,6 +514,8 @@ bool InspectorWindowSet::ConfirmExit()
             isConfirmed = entry->window->ConfirmExit();
         }
     }
+
+    m_isConfirming = false;
 
     return isConfirmed;
 }

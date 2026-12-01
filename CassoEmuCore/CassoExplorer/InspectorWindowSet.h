@@ -183,13 +183,14 @@ private:
     std::map<std::wstring, int>       m_folders;
     std::mutex                        m_changeLock;
     vector<std::wstring>              m_changes;
-    UINT_PTR                          m_timer       = 0;
-    bool                              m_isClockFast = false;   // timeBeginPeriod succeeded for the frame timer
+    UINT_PTR                          m_timer        = 0;
+    bool                              m_isClockFast  = false;  // timeBeginPeriod succeeded for the frame timer
+    bool                              m_isConfirming = false;  // ConfirmExit's prompts are open
     DxuiLightTheme                    m_lightTheme;
     DxuiDarkTheme                     m_darkTheme;
     CassoTheme                        m_cassoTheme;
     DxuiTheme                         m_otherTheme;
-    const DxuiTheme                 * m_theme       = &m_darkTheme;
+    const DxuiTheme                 * m_theme        = &m_darkTheme;
 
     static bool  IsWrappedBlockImage (const std::wstring & path);
 

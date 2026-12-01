@@ -508,6 +508,8 @@ bool BlockInspectorWindow::OnKey (const DxuiKeyEvent & ev)
 //
 //  A job that can be canceled is canceled; while one that can't be is
 //  running, the window stays open. Then the unsaved edits are confirmed.
+//  A close while the unsaved prompt is open brings that prompt to the front
+//  instead of opening another.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -517,8 +519,23 @@ bool BlockInspectorWindow::ConfirmClose()
     bool          canCancel = false;
     uint64_t      done      = 0;
     uint64_t      total     = 0;
+    HWND          prompt    = nullptr;
+    BOOL          isFront   = FALSE;
 
 
+
+    if (m_edits != nullptr && m_edits->IsAsking())
+    {
+        prompt = GetWindow (GetHwnd(), GW_ENABLEDPOPUP);
+
+        if (prompt != nullptr)
+        {
+            isFront = SetForegroundWindow (prompt);
+            IGNORE_RETURN_VALUE (isFront, TRUE);
+        }
+
+        return false;
+    }
 
     if (m_worker.TryGetLongJob (label, canCancel, done, total) && !canCancel)
     {
@@ -539,16 +556,35 @@ bool BlockInspectorWindow::ConfirmClose()
 //
 //  BlockInspectorWindow::CloseWindow
 //
+//  An open unsaved prompt, as when the app exits, ends as Cancel, so its
+//  modal loop ends with the window.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void BlockInspectorWindow::CloseWindow()
 {
+    HWND  prompt   = nullptr;
+    BOOL  isPosted = FALSE;
+
+
+
     if (m_isClosed)
     {
         return;
     }
 
     m_isClosed = true;
+
+    if (m_edits != nullptr && m_edits->IsAsking())
+    {
+        prompt = GetWindow (GetHwnd(), GW_ENABLEDPOPUP);
+
+        if (prompt != nullptr)
+        {
+            isPosted = PostMessageW (prompt, WM_CLOSE, 0, 0);
+            IGNORE_RETURN_VALUE (isPosted, TRUE);
+        }
+    }
 
     m_worker.Cancel();
     Hide();

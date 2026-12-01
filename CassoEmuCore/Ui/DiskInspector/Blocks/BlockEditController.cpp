@@ -239,32 +239,77 @@ bool BlockEditController::HandleKey (const DxuiKeyEvent & ev)
 //
 //  BlockEditController::ConfirmUnsaved
 //
-//  With unsaved changes, the user picks Save, Discard or Cancel. True when
-//  the window closes now; after Save, it closes once the save succeeds.
+//  With unsaved changes in A, B or both, one prompt offers Save, Discard
+//  or Cancel. True when the window closes now; after Save, it closes once
+//  both images are saved. A close that arrives while the prompt is open
+//  returns false without a second prompt.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool BlockEditController::ConfirmUnsaved()
 {
-    int                 blocks = m_parts.model.IsOpen() ? (int) m_parts.model.CountUnsavedBlocks() : 0;
+    std::wstring        text;
     BlockUnsavedChoice  choice = BlockUnsavedChoice::Cancel;
 
 
 
-    if (blocks == 0)
+    if (m_isAsking)
+    {
+        return false;
+    }
+
+    text = BuildUnsavedText();
+
+    if (text.empty())
     {
         return true;
     }
 
-    choice = m_parts.dialogs.AskUnsaved (InspectorText::FormatUnsavedChanges (blocks, L"block", L"blocks", m_parts.file.GetFileName()));
+    m_isAsking = true;
+    choice     = m_parts.dialogs.AskUnsaved (text);
+    m_isAsking = false;
 
     if (choice == BlockUnsavedChoice::Save)
     {
         m_isCloseAfterSave = true;
-        StartSave();
+        Save();
     }
 
     return choice == BlockUnsavedChoice::Discard;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockEditController::BuildUnsavedText
+//
+//  A line for each image with unsaved edits, or empty when neither has any.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring BlockEditController::BuildUnsavedText() const
+{
+    BlockInspectorModel  * other   = m_parts.model.IsOpen() ? m_parts.model.GetOtherModel() : nullptr;
+    size_t                 blocksA = m_parts.model.IsOpen() ? m_parts.model.GetEdits().GetChangedBlocks().size() : 0;
+    size_t                 blocksB = other != nullptr ? other->GetEdits().GetChangedBlocks().size() : 0;
+    std::wstring           text;
+
+
+
+    if (blocksA > 0)
+    {
+        text = InspectorText::FormatUnsavedChanges ((int) blocksA, L"block", L"blocks", m_parts.file.GetFileName());
+    }
+
+    if (blocksB > 0)
+    {
+        text += (text.empty() ? L"" : L"\n") + InspectorText::FormatUnsavedChanges ((int) blocksB, L"block", L"blocks", BlockHeaderText::GetSideNames (m_parts.model).b);
+    }
+
+    return text;
 }
 
 
@@ -388,11 +433,13 @@ void BlockEditController::SaveToPreservedCopy()
                              },
                              [this, result, target] ()
                              {
-                                 bool  isClosing = m_isCloseAfterSave && SUCCEEDED (result->hr);
+                                 BlockInspectorModel  * other     = m_parts.model.GetOtherModel();
+                                 bool                   isSaved   = SUCCEEDED (result->hr);
+                                 bool                   isClosing = m_isCloseAfterSave && isSaved && (other == nullptr || other->GetEdits().IsEmpty());
 
-                                 m_isCloseAfterSave = false;
-                                 m_note             = SUCCEEDED (result->hr) ? L"Saved to a preserved copy, since the file changed outside Casso: " + target.filename().wstring()
-                                                                             : L"Not saved: the copy could not be written to " + target.filename().wstring();
+                                 m_isCloseAfterSave = m_isCloseAfterSave && isSaved && !isClosing;
+                                 m_note             = isSaved ? L"Saved to a preserved copy, since the file changed outside Casso: " + target.filename().wstring()
+                                                              : L"Not saved: the copy could not be written to " + target.filename().wstring();
 
                                  if (SUCCEEDED (result->hr))
                                  {
@@ -599,11 +646,13 @@ void BlockEditController::QueueWrite (BlockInspectorModel * model, const std::ws
                              [result, model, write] (BlockJobProgress & progress) { result->hr = write (*model, result->message, progress); },
                              [this, result, done, fileName, isA] ()
                              {
-                                 bool  isClosing = m_isCloseAfterSave && SUCCEEDED (result->hr);
+                                 bool  isSaved   = SUCCEEDED (result->hr);
+                                 bool  isClosing = m_isCloseAfterSave && isSaved && !m_parts.model.HasUnsavedEdits();
 
-                                 m_isCloseAfterSave = false;
-                                 m_note             = SUCCEEDED (result->hr) ? done + L" " + fileName
-                                                                             : (result->message.empty() ? L"The edits weren't saved." : result->message);
+                                 //  A close after Save waits for the other image's write.
+                                 m_isCloseAfterSave = m_isCloseAfterSave && isSaved && !isClosing;
+                                 m_note             = isSaved ? done + L" " + fileName
+                                                              : (result->message.empty() ? L"The edits weren't saved." : result->message);
 
                                  if (isA && m_parts.model.GetOtherModel() != nullptr)
                                  {

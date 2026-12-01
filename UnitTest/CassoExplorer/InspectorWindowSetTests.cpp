@@ -34,22 +34,23 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  What the set did to one window.
 struct FakeInspectorWindowLog
 {
-    int                   created      = 0;
-    int                   fronted      = 0;
-    int                   walkthroughs = 0;
-    int                   shown        = 0;
-    int                   frames       = 0;
-    int                   reloads      = 0;
-    int                   goneNotes    = 0;
-    int                   exitPrompts  = 0;
-    int                   closes       = 0;
-    int                   destroyed    = 0;
-    int                   maximized    = 0;
-    bool                  isExitOk     = true;
-    vector<std::wstring>  compared;
-    const DxuiTheme     * theme        = nullptr;
-    IDiskInspectorHost  * host         = nullptr;
-    bool                  isPositioned = false;
+    int                     created      = 0;
+    int                     fronted      = 0;
+    int                     walkthroughs = 0;
+    int                     shown        = 0;
+    int                     frames       = 0;
+    int                     reloads      = 0;
+    int                     goneNotes    = 0;
+    int                     exitPrompts  = 0;
+    int                     closes       = 0;
+    int                     destroyed    = 0;
+    int                     maximized    = 0;
+    bool                    isExitOk     = true;
+    vector<std::wstring>    compared;
+    const DxuiTheme       * theme        = nullptr;
+    IDiskInspectorHost    * host         = nullptr;
+    bool                    isPositioned = false;
+    std::function<void()>   onExitPrompt;               // runs while the exit prompt is open
 };
 
 
@@ -71,7 +72,7 @@ public:
     void     CompareWith (const std::wstring & pathB) override { m_log.compared.push_back (pathB); }
     void     ChangeTheme (const DxuiTheme * theme) override { m_log.theme = theme; }
     HWND     GetHwnd() const override { return nullptr; }
-    bool     ConfirmExit() override { m_log.exitPrompts++; return m_log.isExitOk; }
+    bool     ConfirmExit() override { m_log.exitPrompts++; if (m_log.onExitPrompt) { m_log.onExitPrompt(); } return m_log.isExitOk; }
     void     Close() override { m_log.closes++; }
     void     Maximize() override { m_log.maximized++; }
 
@@ -478,6 +479,27 @@ public:
         Assert::AreEqual ((size_t) 3, rig.set->GetCount(), L"a canceled exit closes no window");
     }
 
+
+
+    TEST_METHOD (ExitWhileAPromptIsOpenPromptsOnce)
+    {
+        Rig   rig;
+        bool  isInnerExit = true;
+
+
+
+        Assert::AreEqual (S_OK, rig.Open (kMist));
+        rig.logs[0]->onExitPrompt = [&rig, &isInnerExit] () { isInnerExit = rig.set->ConfirmExit(); };
+
+        Assert::IsTrue  (rig.set->ConfirmExit(), L"Discard in the open prompt lets the exit finish");
+        Assert::IsFalse (isInnerExit, L"a second close while the prompt is open stops there");
+        Assert::AreEqual (1, rig.logs[0]->exitPrompts);
+
+        rig.set->CloseAll();
+
+        Assert::AreEqual (1, rig.logs[0]->closes);
+        Assert::AreEqual ((size_t) 0, rig.set->GetCount());
+    }
 
 
     TEST_METHOD (ExitPassesOverAClosedWindow)

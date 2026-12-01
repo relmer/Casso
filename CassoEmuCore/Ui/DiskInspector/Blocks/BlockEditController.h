@@ -46,6 +46,7 @@ public:
     void  UndoBlock           ();
     bool  HandleKey           (const DxuiKeyEvent & ev);
     bool  ConfirmUnsaved      ();
+    bool  IsAsking            () const { return m_isAsking; }
 
     //  Called once a frame: while comparing, the images are compared again
     //  once the pending edits stop changing.
@@ -72,12 +73,14 @@ private:
 
     BlockInspectorModel  & GetEditModel    () const;
     std::wstring           GetEditFileName () const;
+    std::wstring           BuildUnsavedText () const;
 
     static constexpr int64_t  kRecompareDelayMs = 400;
 
     Parts            m_parts;
     std::wstring     m_note;                       // the edit controls' note: the last save's result, or why it failed
     bool             m_isCloseAfterSave = false;
+    bool             m_isAsking         = false;   // the unsaved prompt is open
     BlockEditBuffer  m_seenA;                  // the pending edits at the last frame, for finding a change
     BlockEditBuffer  m_seenB;
     BlockEditBuffer  m_comparedA;              // and as they were when the images were last compared
