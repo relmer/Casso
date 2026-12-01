@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "CassoExplorer/CassoExplorerActions.h"
+#include "Seams/IShellItemVerbs.h"
 
 struct ExplorerContext;
 
@@ -35,6 +36,17 @@ public:
     void                               CutEntriesToClipboard      (HostFileNaming::Style style);
     void                               FinishCut                  ();
     void                               CopySelectedPaths          ();
+
+    //  A paste into a PC folder. Its copy runs on a separate thread, so the
+    //  window is not blocked, and FinishPaste runs once the copy ends.
+    struct PendingPaste
+    {
+        std::wstring                  folder;
+        IShellItemVerbs::PasteResult  pasted;
+        HRESULT                       hr     = S_OK;
+    };
+
+    void                               FinishPaste                (std::unique_ptr<PendingPaste> pending);
 
 private:
     //  What the last cut takes away once it is pasted, read when it was cut.

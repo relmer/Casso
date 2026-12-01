@@ -5,6 +5,7 @@
 #include "CassoExplorer/InspectorWindowSet.h"
 
 class BlockInspectorWindow;
+class IBlockMapCache;
 class IDiskFileIo;
 
 
@@ -24,7 +25,7 @@ class IDiskFileIo;
 class ExplorerBlockInspectorWindow : public InspectorWindowSet::Window
 {
 public:
-    ExplorerBlockInspectorWindow  (const std::wstring & path, IDiskFileIo & fileIo, const std::wstring & displayName = {});
+    ExplorerBlockInspectorWindow  (const std::wstring & path, IDiskFileIo & fileIo, const std::wstring & displayName = {}, IBlockMapCache * maps = nullptr);
     ~ExplorerBlockInspectorWindow () override;
 
     HRESULT  Create          (HINSTANCE hInstance, HWND anchor, const DxuiTheme * theme, IDiskInspectorHost * host) override;

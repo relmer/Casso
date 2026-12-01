@@ -1342,6 +1342,12 @@ bool ExplorerDragDrop::TryDropStreamless (IDataObject * data, const std::wstring
 
     m_context.actions.GetA2retroNet().ExpectArrivals (pasted.created);
 
+    //  A large image's record follows it, so the copy isn't read again.
+    for (size_t i = 0; m_context.browser.GetImageRecords() != nullptr && i < pasted.sources.size() && i < pasted.created.size(); i++)
+    {
+        m_context.browser.GetImageRecords()->CopyRecord (pasted.sources[i], pasted.created[i], pasted.moved);
+    }
+
     //  Undo removes what was dropped, or moves it back, as after a paste.
     if (!pasted.created.empty())
     {

@@ -9,6 +9,7 @@
 #include "Devices/Disk/Inspector/Blocks/BlockImageFile.h"
 #include "Devices/Disk/Inspector/Blocks/BlockInspectorWorker.h"
 #include "Devices/Disk/Inspector/Blocks/BlockMap.h"
+#include "Devices/Disk/Inspector/Blocks/IBlockMapCache.h"
 #include "Devices/Disk/OffsetBlockStore.h"
 #include "Devices/Disk/Inspector/Repair/DiskRepair.h"
 
@@ -122,6 +123,27 @@ public:
     //  block of the file and different for each file on the image, or -1.
     int64_t       GetOwnerKey (uint32_t block) const;
 
+    //  Every block's role and owner key, read once for the map's generation.
+    //  A large volume takes seconds, so the thumbnail's worker calls
+    //  ReadBlockRoles before the map is drawn.
+    void                        ReadBlockRoles  ();
+
+    //  Where each volume's map is looked up before it is built, and stored
+    //  after. Set before Open. Without one, every map is built.
+    void                        SetMapCache     (IBlockMapCache * cache) { m_mapCache = cache; }
+
+    //  Whether a volume with a saved map reads only its summary, as a preview
+    //  does: roles, owners and the summary chips, without fields or repairs.
+    //  Set before Open.
+    void                        SetSummaryOnly  (bool isSummaryOnly) { m_isSummaryOnly = isSummaryOnly; }
+
+    //  Called on Open's thread with every block's role and file as the maps
+    //  are built, so a map can be drawn as it fills in. Set before Open.
+    using MapProgressFn = std::function<void (const vector<SectorRole> &, const vector<int64_t> &)>;
+    void                        SetMapProgress  (MapProgressFn fn) { m_mapProgress = std::move (fn); }
+    const vector<SectorRole>  & GetBlockRoles   () const { return m_blockRoles; }
+    const vector<int64_t>     & GetBlockOwners  () const { return m_blockOwners; }
+
     //  "Driver descriptor" or "Partition map" for a block of an Apple
     //  Partition Map, or null for any other block.
     LPCWSTR  GetMapLabel (uint32_t block) const;
@@ -158,6 +180,20 @@ public:
 
     //  The map of the volume a block is in, with the block's number in it.
     const BlockMap *  FindMap (uint32_t block, uint32_t & outInner) const;
+
+    //  The summary chips' counts for the volume a block is in. False for a
+    //  block in no volume.
+    struct VolumeCounts
+    {
+        BlockFileSystem  fileSystem = BlockFileSystem::None;
+        std::wstring     volumeName;
+        uint32_t         blocks     = 0;
+        int              used       = 0;
+        int              crossed    = 0;
+        int              files      = 0;
+    };
+
+    bool  CountVolume (uint32_t block, VolumeCounts & outCounts) const;
 
     //  Typing into the current block.
     bool                     TypeHexDigit  (int offset, bool isHighNibble, wchar_t digit);
@@ -235,6 +271,7 @@ private:
         int                                half            = -1;
         int                                sectorsPerTrack = 0;
         int                                number          = 0;
+        std::unique_ptr<BlockMapSummary>   summary;   // in place of the map's blocks, read for a preview
     };
 
     //  Where a block is in a volume: its unit, and for a sector volume the
@@ -262,12 +299,15 @@ private:
     HRESULT  IsStoredAs          (const std::map<uint32_t, Block> & blocks, bool & outIsSame);
     HRESULT  BuildVolumes        ();
     void     AddVolume           (uint32_t first, uint32_t count, const std::wstring & label);
+    void     ReportMapProgress   (uint32_t first, int volume, const BlockMap & map);
     void     AddSectorVolume     (const Partition & partition);
     void     AddPartitionMap     ();
     void     AddPartitions       ();
     void     AddContainingVolume ();
     void     AddNestedPartitions (size_t container);
     void     ClaimPartition      (BlockMap & map, uint32_t first, const BlockBand & band);
+    void     ReadFullMap         (Volume & volume);
+    uint32_t GetUnitCount        (const Volume & volume) const { return volume.summary ? volume.summary->GetBlockCount() : volume.map.GetBlockCount(); }
     void     FindPlaces          (uint32_t block, vector<Place> & outPlaces) const;
     uint32_t GetUnitBlock        (const Volume & volume, uint32_t unit) const;
     void     AnnotateSector      (const Place & place, const Block & bytes, vector<BlockField> & ioFields) const;
@@ -297,4 +337,13 @@ private:
     std::map<uint32_t, Tags>         m_tags;
     std::set<uint32_t>               m_untagged;
     vector<BlockField>               m_headerFields;
+    vector<SectorRole>               m_blockRoles;
+    vector<int64_t>                  m_blockOwners;
+    uint32_t                         m_rolesGeneration = 0;
+    IBlockMapCache                 * m_mapCache        = nullptr;
+    bool                             m_isSummaryOnly   = false;
+    bool                             m_isOpening       = false;
+    MapProgressFn                    m_mapProgress;
+    vector<SectorRole>               m_partialRoles;
+    vector<int64_t>                  m_partialOwners;
 };

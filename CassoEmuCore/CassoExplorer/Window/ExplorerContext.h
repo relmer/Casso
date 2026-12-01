@@ -12,6 +12,7 @@ class CassoLinkDriveManager;
 class CassoLinkListActions;
 class CassoLinkManager;
 class GivenNames;
+class IBlockMapCache;
 class IDiskPictures;
 class IFolderThumbnails;
 class IImageRecords;
@@ -92,6 +93,7 @@ public:
     IFolderThumbnails          * folderThumbnails = nullptr;   // without it, only the disk images in view are booted for thumbnails
     GivenNames                 * givenNames       = nullptr;   // without it, a renamed image's name isn't stored for its disk's fingerprint
     IImageRecords              * records          = nullptr;   // without it, every image is read each time it's listed or previewed
+    IBlockMapCache             * blockMaps        = nullptr;   // without it, a block image's map is built each time it's previewed
     const PickerRequest        * picker           = nullptr;   // with it, the window is a picker for this request
     PickerOutcome              * outcome          = nullptr;   // where a picker's confirm puts the path
 };

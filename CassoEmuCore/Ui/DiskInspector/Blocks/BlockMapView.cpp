@@ -60,13 +60,15 @@ RECT BlockMapView::GetGridRect() const
 
 void BlockMapView::Refresh()
 {
-    bool          isOpen = m_model != nullptr && m_model->IsOpen();
-    uint32_t      count  = isOpen ? m_model->GetBlockCount() : 0;
-    uint32_t      block  = 0;
-    uint32_t      cell   = 0;
-    SectorRole    role   = SectorRole::Free;
-    RECT          grid   = {};
+    bool          isOpen      = m_model != nullptr && m_model->IsOpen();
+    uint32_t      count       = isOpen ? m_model->GetBlockCount() : (uint32_t) m_progressRoles.size();
+    uint32_t      block       = 0;
+    uint32_t      cell        = 0;
+    RECT          grid        = {};
     BlockMapGrid  fit;
+    CellsKey      key;
+    bool          isHighlight = false;
+    bool          isDiffs     = false;
 
 
 
@@ -83,22 +85,31 @@ void BlockMapView::Refresh()
 
     ReadBlocks();
 
-    m_roles.assign (m_grid.GetCellCount(), SectorRole::Free);
-    m_owners.assign (m_grid.GetCellCount(), -1);
+    key = { isOpen ? m_model->GetMapGeneration() : UINT32_MAX - m_progressUpdates, count, m_grid.GetCellCount(), m_grid.GetGroup(), m_grid.GetColumns() };
+
+    //  A large volume has millions of blocks, so the cells' roles and files
+    //  are read again only for new maps or a new grid, not on every refresh.
+    if (key != m_cellsKey || m_roles.size() != m_grid.GetCellCount())
+    {
+        m_cellsKey = key;
+        m_roles.assign (m_grid.GetCellCount(), SectorRole::Free);
+        m_owners.assign (m_grid.GetCellCount(), -1);
+
+        ReadCells();
+    }
+
     m_highlighted.assign (m_grid.GetCellCount(), false);
     m_differs.assign (m_grid.GetCellCount(), false);
     m_hasHighlight = false;
     m_highlightBox = {};
+    isHighlight    = isOpen && m_model->HasHighlight();
+    isDiffs        = isOpen && m_isDiffsShown && m_model->IsComparing();
 
-    for (block = 0; block < count && m_grid.GetCellCount() != 0; block++)
+    for (block = 0; (isHighlight || isDiffs) && block < count && m_grid.GetCellCount() != 0; block++)
     {
         cell = m_grid.GetCellOf (block);
-        role = m_blockRoles[block];
 
-        m_roles[cell]  = BlockMap::PickRole (m_roles[cell], role);
-        m_owners[cell] = m_blockOwners[block] >= 0 ? m_blockOwners[block] : m_owners[cell];
-
-        if (m_model->HasHighlight() && m_model->IsHighlighted (block))
+        if (isHighlight && m_model->IsHighlighted (block))
         {
             LONG  column = (LONG) (block % (uint32_t) m_grid.GetBlockColumns());
             LONG  row    = (LONG) (block / (uint32_t) m_grid.GetBlockColumns());
@@ -112,13 +123,32 @@ void BlockMapView::Refresh()
             m_hasHighlight      = true;
         }
 
-        if (m_isDiffsShown && m_model->IsDifferent (block))
+        if (isDiffs && m_model->IsDifferent (block))
         {
             m_differs[cell] = true;
         }
     }
 
     ReadLabels (grid);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockMapView::SetProgress
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockMapView::SetProgress (vector<SectorRole> roles, vector<int64_t> owners)
+{
+    m_model          = nullptr;
+    m_progressRoles  = std::move (roles);
+    m_progressOwners = std::move (owners);
+
+    m_progressUpdates++;
 }
 
 
@@ -136,30 +166,71 @@ void BlockMapView::Refresh()
 
 void BlockMapView::ReadBlocks()
 {
-    uint32_t  block = 0;
+    const vector<SectorRole>  * roles  = &m_progressRoles;
+    const vector<int64_t>     * owners = &m_progressOwners;
 
 
 
-    if (m_model == nullptr || !m_model->IsOpen())
+    if (m_model != nullptr && m_model->IsOpen())
     {
-        m_blockRoles.assign (m_blockCount, SectorRole::Free);
-        m_blockOwners.assign (m_blockCount, -1);
+        m_model->ReadBlockRoles();
+
+        roles  = &m_model->GetBlockRoles();
+        owners = &m_model->GetBlockOwners();
+    }
+
+    m_blockRoles  = roles->data();
+    m_blockOwners = owners->data();
+    m_blocksRead  = (uint32_t) std::min ({ (size_t) m_blockCount, roles->size(), owners->size() });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockMapView::ReadCells
+//
+//  Each cell's most notable role and a file in it. The blocks are read in
+//  order, a row of the grid at a time, so the cell is found without
+//  dividing for every block.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockMapView::ReadCells()
+{
+    uint32_t  blockColumns = (uint32_t) m_grid.GetBlockColumns();
+    uint32_t  group        = m_grid.GetGroup();
+    uint32_t  columns      = (uint32_t) m_grid.GetColumns();
+    uint32_t  block        = 0;
+    uint32_t  row          = 0;
+
+
+
+    if (m_grid.GetCellCount() == 0 || blockColumns == 0 || group == 0 || columns == 0)
+    {
         return;
     }
 
-    if (m_blockRoles.size() == m_blockCount && m_blocksGeneration == m_model->GetMapGeneration())
+    for (row = 0; block < m_blocksRead; row++)
     {
-        return;
-    }
+        SectorRole  * roles  = &m_roles[(row / group) * columns];
+        int64_t     * owners = &m_owners[(row / group) * columns];
+        uint32_t      end    = std::min (block + blockColumns, m_blocksRead);
+        uint32_t      column = 0;
 
-    m_blocksGeneration = m_model->GetMapGeneration();
-    m_blockRoles.assign (m_blockCount, SectorRole::Free);
-    m_blockOwners.assign (m_blockCount, -1);
+        for (; block < end; block++, column++)
+        {
+            uint32_t  cell = column / group;
 
-    for (block = 0; block < m_blockCount; block++)
-    {
-        m_blockRoles[block]  = m_model->GetRole (block);
-        m_blockOwners[block] = m_model->GetOwnerKey (block);
+            roles[cell] = BlockMap::PickRole (roles[cell], m_blockRoles[block]);
+
+            if (m_blockOwners[block] >= 0)
+            {
+                owners[cell] = m_blockOwners[block];
+            }
+        }
     }
 }
 
@@ -1394,7 +1465,7 @@ void BlockMapView::ReadLabels (const RECT & grid)
 
     m_labels.clear();
 
-    if (m_grid.GetColumns() == 0)
+    if (m_grid.GetColumns() == 0 || m_model == nullptr)
     {
         return;
     }

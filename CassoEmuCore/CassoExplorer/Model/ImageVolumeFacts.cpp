@@ -195,6 +195,9 @@ VolumeFacts ImageVolumeFacts::Read (IDiskFileIo & fileIo, const std::string & pa
     CHR (hr);
 
     facts.volumeName = TextEncoding::NarrowToWide (CollectionWalk::GetVolumeName (listing));
+    facts.kind       = kind;
+    facts.summary    = std::move (listing);
+    facts.summary.entries.clear();
 
 Error:
     return facts;
