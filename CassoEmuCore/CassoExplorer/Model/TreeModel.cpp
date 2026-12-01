@@ -1055,7 +1055,11 @@ std::wstring TreeModel::GetLinkDriveLabel (const LinkTreeEntry::Drive & drive)
 
 
 
-    if (drive.empty)
+    if (drive.empty && drive.isBlockDevice)
+    {
+        label += L" (no disk)";
+    }
+    else if (drive.empty)
     {
         //  No address field was found: no disk, or one never formatted, which
         //  the drive reads alike.

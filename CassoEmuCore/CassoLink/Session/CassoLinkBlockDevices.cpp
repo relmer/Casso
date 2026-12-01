@@ -180,14 +180,16 @@ HRESULT CassoLinkBlockDevices::Execute (LinkOperation & operation)
             break;
     }
 
-    if (FAILED (hr) && unit->store != nullptr && !unit->store->GetError().empty())
+    CHR (hr);
+
+Error:
+    //  A failure in any step, the volume's opening too, has the device's
+    //  words.
+    if (FAILED (hr) && unit != nullptr && unit->store != nullptr && !unit->store->GetError().empty())
     {
         operation.message = unit->store->GetError();
     }
 
-    CHR (hr);
-
-Error:
     return hr;
 }
 
@@ -366,7 +368,7 @@ HRESULT CassoLinkBlockDevices::OpenVolume (Unit & unit, bool isFresh, VolumeKind
 
     if (!unit.store->GetError().empty())
     {
-        hr = HRESULT_FROM_WIN32 (ERROR_READ_FAULT);
+        hr = unit.store->GetResult();
         CHR (hr);
     }
 
@@ -542,8 +544,9 @@ HRESULT CassoLinkBlockDevices::LinkStore::ReadBlocks (uint32_t first, uint32_t c
 
         if (status.error != CassoLinkHost::kErrorNone || status.done != run)
         {
-            m_error = CassoLinkHost::DescribeBlockError (status.error, first + done + status.done);
-            hr      = HRESULT_FROM_WIN32 (ERROR_READ_FAULT);
+            m_error  = CassoLinkHost::DescribeBlockError (status.error, first + done + status.done);
+            m_result = HRESULT_FROM_WIN32 (status.error == CassoLinkHost::kBlockOffline ? ERROR_NOT_READY : ERROR_READ_FAULT);
+            hr       = m_result;
             CHR (hr);
         }
 

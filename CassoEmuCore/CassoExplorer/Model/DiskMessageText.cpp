@@ -74,13 +74,19 @@ std::wstring DiskMessageText::ShortenPaths (const std::wstring & message)
 //  DiskMessageText::FormatLinkError
 //
 //  A disk whose sectors read but whose data is no volume detection recognizes
-//  gets the same sentence as an image with no file system; any other failure
-//  with no message is a drive that could not be read.
+//  gets the same sentence as an image with no file system, and a block
+//  device with no disk is reported as one; any other failure with no message
+//  is a drive that could not be read.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::wstring DiskMessageText::FormatLinkError (HRESULT result, const std::string & message)
 {
+    if (result == HRESULT_FROM_WIN32 (ERROR_NOT_READY))
+    {
+        return L"There's no disk in this drive.";
+    }
+
     if (!message.empty())
     {
         return TextEncoding::NarrowToWide (message);

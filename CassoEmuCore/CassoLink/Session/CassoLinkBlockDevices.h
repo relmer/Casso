@@ -76,12 +76,16 @@ private:
         HRESULT   Commit        () override { return S_OK; }
 
         //  The device's error in words, for the last failure; empty with none.
-        const std::string &  GetError () const { return m_error; }
+        //  GetResult returns ERROR_NOT_READY for a read of a drive with no
+        //  disk, and ERROR_READ_FAULT for any other failed read.
+        const std::string &  GetError  () const { return m_error; }
+        HRESULT              GetResult () const { return m_result; }
 
     private:
         ICassoLinkBlockIo           & m_io;
         CassoLinkBlockDevice          m_device;
         std::string                   m_error;
+        HRESULT                       m_result = S_OK;
     };
 
     struct Unit

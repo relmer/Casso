@@ -166,6 +166,9 @@ void CassoLinkConnections::AddBlockDevices (const Link & link, LinkTreeEntry & i
         row.volume        = devices[each].volume.empty() ? std::wstring() : L"/" + TextEncoding::NarrowToWide (devices[each].volume);
         row.device        = TextEncoding::NarrowToWide (devices[each].device);
 
+        row.empty = catalog != link.requests.end() && catalog->second->state == LinkOperationState::Failed
+                    && catalog->second->result == HRESULT_FROM_WIN32 (ERROR_NOT_READY);
+
         if (catalog != link.requests.end() && catalog->second->state == LinkOperationState::Done)
         {
             for (const FileEntry & file : catalog->second->listing.entries)

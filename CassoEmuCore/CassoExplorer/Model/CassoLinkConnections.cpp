@@ -1372,10 +1372,13 @@ void CassoLinkConnections::Invalidate (const std::string & name, int drive)
     {
         if (link->settings.name == name)
         {
+            //  Copy a failed read too, so an empty drive's row stays in the tree
+            //  while the drive is read again.
             for (const auto & request : link->requests)
             {
-                bool  listed = request.second->kind == LinkOperationKind::Enumerate && request.second->state == LinkOperationState::Done
-                               && SUCCEEDED (request.second->result);
+                LinkOperationState  state  = request.second->state;
+                bool                listed = request.second->kind == LinkOperationKind::Enumerate
+                                             && ((state == LinkOperationState::Done && SUCCEEDED (request.second->result)) || state == LinkOperationState::Failed);
 
                 if (request.first.starts_with (prefix) && listed)
                 {
