@@ -1299,7 +1299,6 @@
     <ClCompile Include="Ui\Dialogs\DownloadDialog.cpp" />
     <ClCompile Include="Ui\Dialogs\StartupDownloadDialog.cpp" />
     <ClCompile Include="Ui\DiskInspector\Blocks\BlockCellColors.cpp" />
-    <ClCompile Include="Ui\DiskInspector\Blocks\BlockCompareRows.cpp" />
     <ClCompile Include="Ui\DiskInspector\Blocks\BlockCompareSession.cpp" />
     <ClCompile Include="Ui\DiskInspector\Blocks\BlockCounterpart.cpp" />
     <ClCompile Include="Ui\DiskInspector\Blocks\BlockStripCells.cpp" />
@@ -1387,6 +1386,7 @@
     <ClCompile Include="Ui\DiskInspector\InspectorTip.cpp" />
     <ClCompile Include="Ui\DiskInspector\Views\NibblesView.cpp" />
     <ClCompile Include="Ui\DiskInspector\PlatterView.cpp" />
+    <ClCompile Include="Ui\DiskInspector\Views\SectorHeaderPainter.cpp" />
     <ClCompile Include="Ui\DiskInspector\Views\SectorsView.cpp" />
     <ClCompile Include="Ui\DiskInspector\BoxedHexStream.cpp" />
     <ClCompile Include="Ui\DiskInspector\HexPairLayout.cpp" />
@@ -2524,7 +2524,6 @@
     <ClInclude Include="Ui\Settings\ThemePage.h" />
     <ClInclude Include="Ui\UiShell.h" />
     <ClInclude Include="Ui\DiskInspector\Blocks\BlockCellColors.h" />
-    <ClInclude Include="Ui\DiskInspector\Blocks\BlockCompareRows.h" />
     <ClInclude Include="Ui\DiskInspector\Blocks\BlockCompareSession.h" />
     <ClInclude Include="Ui\DiskInspector\Blocks\BlockCounterpart.h" />
     <ClInclude Include="Ui\DiskInspector\Blocks\BlockStripCells.h" />
@@ -2622,6 +2621,7 @@
     <ClInclude Include="Ui\DiskInspector\InspectorWalkthrough.h" />
     <ClInclude Include="Ui\DiskInspector\Views\NibblesView.h" />
     <ClInclude Include="Ui\DiskInspector\PlatterView.h" />
+    <ClInclude Include="Ui\DiskInspector\Views\SectorHeaderPainter.h" />
     <ClInclude Include="Ui\DiskInspector\Views\SectorsView.h" />
     <ClInclude Include="Ui\DiskInspector\BoxedHexStream.h" />
     <ClInclude Include="Ui\DiskInspector\HexPairLayout.h" />

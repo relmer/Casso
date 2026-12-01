@@ -10,10 +10,12 @@
 //
 //  BlockPanelSplitters
 //
-//  The three splitters of block mode's panel: between the map column and
-//  the right column, between the tabs and the block area, and between the
-//  hex view and the fields. Each splitter's place is a share of the width
-//  or height it divides. A drag moves the share, within its range.
+//  The three splitters of block mode's panel: between the left column and
+//  the right column, between the tabs and the map, and between the hex
+//  view and the fields. Each splitter's place is a share of the width or
+//  height it divides. A drag moves the share, within its range. A click on
+//  the hex view's splitter without a drag collapses the fields, or opens
+//  them again.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -49,15 +51,27 @@ public:
     //  Sets the hex view's share, within `minShare` and kMaxHex.
     void  FitHex (float share, float minShare);
 
+    //  What each bar divides: `bounds` is the width the map bar divides,
+    //  `tabs` the height the tabs bar divides, and `block` the width or,
+    //  with the fields under the hex view, the height the hex bar divides.
+    struct Areas
+    {
+        RECT  bounds         = {};
+        RECT  tabs           = {};
+        RECT  block          = {};
+        bool  isFieldsBeside = true;
+    };
+
     //  A press on a bar starts its drag, a move drags it, and a release ends
-    //  it. `bounds` is the width the map bar divides; `right` is the right
-    //  column, the width the hex bar divides and the top of the height the
-    //  tabs bar divides; `footPx` is the bottom of that height. True when the
-    //  event is taken; `outIsMoved` is set when a share changes.
-    bool  OnMouse (const DxuiMouseEvent & ev, const RECT & bounds, const RECT & right, int footPx, bool & outIsMoved);
+    //  it. True when the event is taken; `outIsMoved` is set when a share
+    //  changes or the fields collapse or open.
+    bool  OnMouse (const DxuiMouseEvent & ev, const Areas & areas, bool & outIsMoved);
+
+    bool  IsCollapsed  () const { return m_isCollapsed; }
+    void  SetCollapsed (bool isCollapsed) { m_isCollapsed = isCollapsed; }
 
     //  The resize cursor over a bar or during a drag, or null.
-    LPCWSTR  GetCursor (POINT pointPx) const;
+    LPCWSTR  GetCursor (POINT pointPx, bool isFieldsBeside) const;
 
     void  Paint (IDxuiPainter & painter, const IDxuiTheme & theme) const;
 
@@ -70,4 +84,6 @@ private:
     bool                  m_isMapMoved  = false;    // the map bar was dragged, so the default width no longer applies
     std::array<RECT, 3>   m_bars        = {};
     Bar                   m_dragged     = Bar::None;
+    bool                  m_isDragMoved = false;    // the bar pressed was dragged, so its release doesn't collapse the fields
+    bool                  m_isCollapsed = false;
 };

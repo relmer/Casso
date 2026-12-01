@@ -377,12 +377,12 @@ void BlockFieldsView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, c
         return;
     }
 
-    hr = text.DrawString (m_heading.c_str(), left, y, IsComparing() ? offset + (width - offset) * kLabelShare : width, row, theme.HeadingForeground(), font, s_kpszFont,
+    //  While comparing, the heading row has "Field" over the field column
+    //  and each image's file name over its value column.
+    hr = text.DrawString (IsComparing() ? L"Field" : m_heading.c_str(), left, y, IsComparing() ? offset + (width - offset) * kLabelShare : width, row, theme.HeadingForeground(), font, s_kpszFont,
                           DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::SemiBold, false);
     IGNORE_RETURN_VALUE (hr, S_OK);
 
-    //  While comparing, the heading row has each image's label over its
-    //  value column.
     for (size_t column = 0; IsComparing() && column < 2; column++)
     {
         float  share = (1.0f - kLabelShare) / 2.0f;

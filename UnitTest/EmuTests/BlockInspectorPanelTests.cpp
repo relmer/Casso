@@ -14,7 +14,6 @@
 #include "Ui/DiskInspector/Blocks/BlockHexPane.h"
 #include "Ui/DiskInspector/Blocks/BlockHexSource.h"
 #include "Ui/DiskInspector/Blocks/BlockHexView.h"
-#include "Ui/DiskInspector/Blocks/BlockCompareRows.h"
 #include "Ui/DiskInspector/Blocks/BlockDifferencesView.h"
 #include "Ui/DiskInspector/Blocks/BlockImageTabs.h"
 #include "Ui/DiskInspector/Blocks/BlockInspectorPanel.h"
@@ -809,7 +808,7 @@ public:
         viewB = &panel.GetHexPane().GetHexViewB();
         at    = panel.GetHexPane().ToViewOffset (300, 4);
 
-        Assert::IsTrue (viewB->IsVisible(), L"B's view is shown while comparing");
+        Assert::IsTrue (viewB->IsVisible(), L"B's view is visible while comparing");
         Assert::IsTrue (HasText (text, L"vol.po") && HasText (text, L"other.po"), L"each view is titled with its file name");
 
         viewB->GetSource()->ReadBytes (at, std::span<uint8_t> (&byte, 1));
@@ -1089,6 +1088,34 @@ public:
 
         panel.GetSelector().GoForward();
         Assert::AreEqual ((uint32_t) 3, model.GetBlock(), L"Forward draws block 3 again");
+    }
+
+
+    TEST_METHOD (Panel_ScrollingTheHexViewMakesTheBlockInViewCurrent)
+    {
+        FakeDiskFileIo        io;
+        BlockInspectorModel   model;
+        BlockInspectorPanel   panel;
+        DxuiDarkTheme         theme;
+        DxuiDpiScaler         scaler;
+        MockDxuiTextRenderer  text;
+        uint64_t              perRow = 0;
+
+
+
+        OpenModel (io, model);
+
+        panel.Init   (&model, nullptr, &theme, nullptr, &text);
+        panel.Layout (RECT { 0, 0, 1180, 700 }, scaler);
+
+        panel.GetSelector().SelectBlock (2);
+        Assert::AreEqual ((uint32_t) 2, panel.GetHexPane().GetViewBlock(), L"a selected block is scrolled to");
+
+        perRow = (uint64_t) panel.GetHexView()->GetBytesPerRow();
+        panel.GetHexView()->SetTopRow (panel.GetHexPane().ToViewOffset (7, 0) / perRow);
+
+        Assert::AreEqual ((uint32_t) 7, panel.GetHexPane().GetViewBlock());
+        Assert::AreEqual ((uint32_t) 7, model.GetBlock(), L"the block scrolled to is current");
     }
 
 

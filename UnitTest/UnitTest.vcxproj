@@ -409,7 +409,8 @@
     <ClCompile Include="EmuTests\BlockImageTabsTests.cpp" />
     <ClCompile Include="EmuTests\BlockIssuesViewTests.cpp" />
     <ClCompile Include="EmuTests\BlockCellColorsTests.cpp" />
-    <ClCompile Include="EmuTests\BlockCompareRowsTests.cpp" />
+    <ClCompile Include="EmuTests\BlockCompareTextTests.cpp" />
+    <ClCompile Include="EmuTests\BlockHexStreamTests.cpp" />
     <ClCompile Include="EmuTests\BlockCounterpartTests.cpp" />
     <ClCompile Include="EmuTests\BlockStripCellsTests.cpp" />
     <ClCompile Include="EmuTests\BlockSelectionHistoryTests.cpp" />

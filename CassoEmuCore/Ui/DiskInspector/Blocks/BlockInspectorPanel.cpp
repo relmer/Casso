@@ -1143,7 +1143,8 @@ std::wstring BlockInspectorPanel::GetSelectionLine() const
 //  BlockInspectorPanel::Layout
 //
 //  The plan is made twice. The infobar's height and the hex view's fitted
-//  width are measured for the widths from the first.
+//  width are measured for the widths from the first. The fields go beside
+//  the hex view when the right column fits the narrowest of each.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1167,6 +1168,9 @@ void BlockInspectorPanel::Layout (const RECT & boundsPx, const DxuiDpiScaler & s
     in.stripPx     = m_strip->GetRows().empty() ? 0 : (int) m_strip->GetRows().size() * scaler.ToPx ((int) BlockStripView::kRowDip);
     in.isComparing = m_model != nullptr && m_model->IsComparing();
     in.isCard      = m_contents.GetTree().HasCard();
+    in.isCollapsed = m_splitters.IsCollapsed();
+    in.hexMinPx    = m_hexPane.MeasureMinHexPx (scaler);
+    in.fieldsMinPx = m_text != nullptr ? m_hexPane.GetFields().MeasureWidthPx (*m_text) : 0;
 
     f = BlockInspectorLayout::Plan (in, scaler);
 
@@ -1175,7 +1179,7 @@ void BlockInspectorPanel::Layout (const RECT & boundsPx, const DxuiDpiScaler & s
         if (bar != nullptr && bar->IsVisible())
         {
             in.noticePx += (in.noticePx > 0 ? scaler.ToPx ((int) BlockInspectorLayout::kPadDip) : 0)
-                         + static_cast<int> (std::ceil (bar->GetPreferredHeightPx (static_cast<float> (f.rightColumn.right - f.rightColumn.left), scaler)));
+                         + static_cast<int> (std::ceil (bar->GetPreferredHeightPx (static_cast<float> (f.mapColumn.right - f.mapColumn.left), scaler)));
         }
     }
 
@@ -1334,7 +1338,7 @@ void BlockInspectorPanel::FitFields()
 
 
 
-    if (m_text == nullptr || width <= 0 || m_scaler.GetDpi() == 0)
+    if (m_text == nullptr || width <= 0 || m_scaler.GetDpi() == 0 || !m_frames.isFieldsBeside || m_splitters.IsCollapsed())
     {
         return;
     }
@@ -1427,11 +1431,12 @@ void BlockInspectorPanel::Paint (IDxuiPainter & painter, IDxuiTextRenderer & tex
 
 bool BlockInspectorPanel::OnMouse (const DxuiMouseEvent & ev)
 {
-    RECT  cancel  = m_header.GetCancel().GetBounds();
-    RECT  map     = m_map->GetBounds();
-    RECT  bounds  = GetBounds();
-    RECT  right   = { m_frames.rightColumn.left, m_frames.tabContent.top, m_frames.rightColumn.right, m_frames.rightColumn.bottom };
-    bool  isMoved = false;
+    RECT                        cancel  = m_header.GetCancel().GetBounds();
+    RECT                        map     = m_map->GetBounds();
+    RECT                        bounds  = GetBounds();
+    bool                        isMoved = false;
+    BlockPanelSplitters::Areas  areas   = { bounds, { m_frames.mapColumn.left, m_frames.tabContent.top, m_frames.mapColumn.right, m_frames.mapColumn.bottom },
+                                            m_frames.blockArea, m_frames.isFieldsBeside };
 
 
 
@@ -1448,7 +1453,7 @@ bool BlockInspectorPanel::OnMouse (const DxuiMouseEvent & ev)
         return true;
     }
 
-    if (m_mouseOwner == nullptr && m_splitters.OnMouse (ev, bounds, right, (int) m_frames.rightColumn.bottom, isMoved))
+    if (m_mouseOwner == nullptr && m_splitters.OnMouse (ev, areas, isMoved))
     {
         if (isMoved)
         {
@@ -1600,7 +1605,7 @@ IDxuiControl * BlockInspectorPanel::FindChildAt (POINT point) const
 
 LPCWSTR BlockInspectorPanel::GetCursorForPoint (POINT clientPx) const
 {
-    LPCWSTR  cursor = m_splitters.GetCursor (clientPx);
+    LPCWSTR  cursor = m_splitters.GetCursor (clientPx, m_frames.isFieldsBeside);
 
 
 

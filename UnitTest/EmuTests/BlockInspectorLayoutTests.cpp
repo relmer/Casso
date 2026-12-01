@@ -97,8 +97,9 @@ public:
         AssertSound    (bounds, f);
         AssertAllShown (f);
 
-        Assert::IsTrue (f.map.right <= f.columnSplitter.left && f.columnSplitter.right <= f.tabs.left, L"the map is the left column");
-        Assert::IsTrue (f.tabs.bottom <= f.tabContent.top && f.tabContent.bottom <= f.header.top, L"the tabs are over the block");
+        Assert::IsTrue (f.map.right <= f.columnSplitter.left && f.tabs.right <= f.columnSplitter.left && f.columnSplitter.right <= f.header.left, L"the tabs and the map are the left column");
+        Assert::IsTrue (f.tabs.bottom <= f.tabContent.top && f.tabContent.bottom <= f.tabsSplitter.top && f.tabsSplitter.bottom <= f.map.top, L"the tabs are over the map");
+        Assert::IsTrue (f.header.bottom <= f.strip.top && f.strip.bottom <= f.hex.top, L"the header line and the strip are over the hex view");
         Assert::IsTrue (f.search.left >= f.tabs.right && f.search.top == f.tabs.top, L"the search box is in the tab row");
         Assert::IsTrue (f.hex.right <= f.fields.left && f.hex.top == f.fields.top, L"the hex view is beside the fields");
         Assert::IsTrue (f.toolbar.left <= f.map.left && f.toolbar.right >= f.fields.right && f.toolbar.bottom <= f.imageTabs.top, L"the toolbar is across both columns, over them");
@@ -141,7 +142,7 @@ public:
 
         AssertSound (bounds, f);
 
-        Assert::AreEqual (f.mapColumn.top, f.map.top);
+        Assert::AreEqual (f.tabsSplitter.bottom, f.map.top);
         Assert::IsTrue   (IsRectEmpty (&f.imageTabs) && IsRectEmpty (&f.partitionBar) && IsRectEmpty (&f.strip) && IsRectEmpty (&f.notice));
     }
 
@@ -179,7 +180,7 @@ public:
     }
 
 
-    TEST_METHOD (Plan_AShortWindow_KeepsTheHeaderLine)
+    TEST_METHOD (Plan_AllTabs_KeepsTheTabsSplitter)
     {
         DxuiDpiScaler                 scaler;
         RECT                          bounds = { 0, 0, 1000, 260 };
@@ -191,6 +192,69 @@ public:
         in.tabsShare = 1.0f;
         f            = BlockInspectorLayout::Plan (in, scaler);
 
-        Assert::AreEqual (in.headerPx, (int) (f.header.bottom - f.header.top), L"the tab content is made shorter first");
+        Assert::IsFalse  (IsRectEmpty (&f.tabsSplitter), L"the tab content is made shorter first");
+        Assert::AreEqual (in.headerPx, (int) (f.header.bottom - f.header.top));
+    }
+
+
+    TEST_METHOD (Plan_ARightColumnTooNarrowForBoth_PutsTheFieldsUnderTheHex)
+    {
+        DxuiDpiScaler                 scaler;
+        RECT                          bounds = { 0, 0, 1400, 900 };
+        BlockInspectorLayout::Inputs  in     = MakeInputs (bounds, false);
+        BlockInspectorLayout::Frames  wide;
+        BlockInspectorLayout::Frames  narrow;
+
+
+
+        in.hexMinPx    = 300;
+        in.fieldsMinPx = 200;
+        wide           = BlockInspectorLayout::Plan (in, scaler);
+
+        Assert::IsTrue (wide.isFieldsBeside, L"the right column fits both");
+        Assert::IsTrue (wide.hex.right <= wide.fields.left && wide.hex.top == wide.fields.top);
+
+        in.fieldsMinPx = 900;
+        narrow         = BlockInspectorLayout::Plan (in, scaler);
+
+        AssertSound (bounds, narrow);
+
+        Assert::IsFalse (narrow.isFieldsBeside, L"the right column doesn't fit both");
+        Assert::IsTrue  (narrow.hex.bottom <= narrow.hexSplitter.top && narrow.hexSplitter.bottom <= narrow.fields.top, L"the fields are under the hex view");
+        Assert::AreEqual (narrow.hex.left, narrow.fields.left);
+    }
+
+
+    TEST_METHOD (IsFieldsBeside_OnlyWhenTheNarrowestOfEachFits)
+    {
+        BlockInspectorLayout::Inputs  in;
+
+
+
+        in.hexMinPx    = 300;
+        in.fieldsMinPx = 200;
+
+        Assert::IsTrue  (BlockInspectorLayout::IsFieldsBeside (in, 506, 6));
+        Assert::IsFalse (BlockInspectorLayout::IsFieldsBeside (in, 505, 6));
+    }
+
+
+    TEST_METHOD (Plan_FieldsCollapsed_GivesTheHexTheBlockArea)
+    {
+        DxuiDpiScaler                 scaler;
+        RECT                          bounds = { 0, 0, 1400, 900 };
+        BlockInspectorLayout::Inputs  in     = MakeInputs (bounds, false);
+        BlockInspectorLayout::Frames  f;
+
+
+
+        in.isCollapsed = true;
+        f              = BlockInspectorLayout::Plan (in, scaler);
+
+        AssertSound (bounds, f);
+
+        Assert::IsTrue   (IsRectEmpty (&f.fields), L"no fields");
+        Assert::IsFalse  (IsRectEmpty (&f.hexSplitter), L"the splitter is left to open them again");
+        Assert::AreEqual (f.hexSplitter.left, f.hex.right);
     }
 };

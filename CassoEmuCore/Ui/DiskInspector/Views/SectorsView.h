@@ -6,8 +6,6 @@
 #include "Ui/DiskInspector/InspectorView.h"
 #include "Ui/DiskInspector/Blocks/BlockHexSource.h"
 
-struct HeaderItem;
-
 
 
 
@@ -115,8 +113,6 @@ public:
     void  GoToByte   (int offset);
 
 private:
-    void   PaintHeader             (IDxuiTextRenderer & text, const IDxuiTheme & theme, const AnalyzedSector & sector, const TrackAnalysis & track);
-    void   PaintHeaderItem         (IDxuiTextRenderer & text, const IDxuiTheme & theme, const HeaderItem & item, float x, float y, float rowH) const;
     int    GetEdit                 () const;
     int    GetEditB                () const;
     void   ShowBytes               (const TrackAnalysis & track);

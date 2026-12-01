@@ -11,9 +11,7 @@
 //  BlockInspectorLayout::Plan
 //
 //  Each part is cut from what is left of its column, top to bottom or left
-//  to right, so no part overlaps another or extends past its column. The tab
-//  content is made shorter before the header line is, so the block area
-//  stays on screen.
+//  to right, so no part overlaps another or extends past its column.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -27,11 +25,9 @@ BlockInspectorLayout::Frames BlockInspectorLayout::Plan (const Inputs & in, cons
     RECT    column    = {};
     RECT    right     = {};
     RECT    row       = {};
-    RECT    block     = {};
     int     width     = 0;
     int     mapW      = 0;
     int     tabsH     = 0;
-    int     hexW      = 0;
     int     room      = 0;
     Frames  f;
 
@@ -57,43 +53,105 @@ BlockInspectorLayout::Frames BlockInspectorLayout::Plan (const Inputs & in, cons
     (void) TakeLeft (right, pad);
     f.rightColumn    = right;
 
-    //  The map column.
+    //  The left column: the tabs over the map.
     column         = f.mapColumn;
     f.imageTabs    = TakeTop (column, in.isComparing ? scaler.ToPx (kImageTabsDip) : 0);
     (void) TakeTop (column, in.isComparing ? pad : 0);
-    f.partitionBar = TakeTop (column, in.isCard ? scaler.ToPx (kPartitionBarDip) : 0);
-    (void) TakeTop (column, in.isCard ? pad : 0);
-    f.map          = column;
-
-    //  The tabs, with the search box at the right end of their row.
-    f.notice = TakeTop (right, in.noticePx);
-    (void) TakeTop (right, in.noticePx > 0 ? pad : 0);
-    f.tabRow = TakeTop (right, tabRow);
+    f.notice       = TakeTop (column, in.noticePx);
+    (void) TakeTop (column, in.noticePx > 0 ? pad : 0);
+    f.tabRow       = TakeTop (column, tabRow);
 
     row      = f.tabRow;
     f.search = TakeRight (row, std::min (searchW, (int) (row.right - row.left) / 2));
     (void) TakeRight (row, pad);
     f.tabs   = row;
 
-    //  The tab content, then the block area under its splitter.
-    room           = std::max (0, (int) (right.bottom - right.top) - splitter - in.stripPx - in.headerPx);
-    tabsH          = std::min (GetShare (right.bottom - right.top, in.tabsShare), room);
-    f.tabContent   = TakeTop (right, tabsH);
-    f.tabsSplitter = TakeTop (right, splitter);
-    f.strip        = TakeTop (right, in.stripPx);
-    f.header       = TakeTop (right, in.headerPx);
-    f.blockArea    = right;
+    room           = std::max (0, (int) (column.bottom - column.top) - splitter);
+    tabsH          = std::min (GetShare (column.bottom - column.top, in.tabsShare), room);
+    f.tabContent   = TakeTop (column, tabsH);
+    f.tabsSplitter = TakeTop (column, splitter);
+    f.partitionBar = TakeTop (column, in.isCard ? scaler.ToPx (kPartitionBarDip) : 0);
+    (void) TakeTop (column, in.isCard ? pad : 0);
+    f.map          = column;
 
-    block         = right;
-    width         = block.right - block.left;
-    hexW          = GetShare (width, in.hexShare);
-    hexW          = in.hexMaxPx > 0 ? std::min (hexW, in.hexMaxPx) : hexW;
-    hexW          = std::min (hexW, std::max (0, width - splitter));
-    f.hex         = TakeLeft (block, hexW);
-    f.hexSplitter = TakeLeft (block, splitter);
-    f.fields      = block;
+    //  The right column: the header line and the strip over the block area.
+    f.header    = TakeTop (right, in.headerPx);
+    f.strip     = TakeTop (right, in.stripPx);
+    f.blockArea = right;
+
+    PlanBlockArea (in, splitter, f);
 
     return f;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorLayout::IsFieldsBeside
+//
+//  Before the hex view and the fields are measured, both minimums are 0,
+//  and the fields go beside the hex view.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BlockInspectorLayout::IsFieldsBeside (const Inputs & in, int widthPx, int splitterPx)
+{
+    return widthPx >= in.hexMinPx + splitterPx + in.fieldsMinPx;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorLayout::PlanBlockArea
+//
+//  The hex view and the fields side by side, or the fields under the hex
+//  view, with the splitter between them. Collapsed, the fields are empty
+//  and the splitter is at the block area's right or bottom edge.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockInspectorLayout::PlanBlockArea (const Inputs & in, int splitter, Frames & f)
+{
+    RECT  block  = f.blockArea;
+    int   width  = block.right - block.left;
+    int   height = block.bottom - block.top;
+    int   hexW   = 0;
+    int   hexH   = 0;
+
+
+
+    f.isFieldsBeside = IsFieldsBeside (in, width, splitter);
+
+    if (in.isCollapsed)
+    {
+        f.hexSplitter = f.isFieldsBeside ? TakeRight (block, splitter) : TakeBottom (block, splitter);
+        f.hex         = block;
+        f.fields      = { block.right, block.bottom, block.right, block.bottom };
+        return;
+    }
+
+    if (f.isFieldsBeside)
+    {
+        hexW          = GetShare (width, in.hexShare);
+        hexW          = in.hexMaxPx > 0 ? std::min (hexW, in.hexMaxPx) : hexW;
+        hexW          = std::max (hexW, std::min (in.hexMinPx, width - splitter - in.fieldsMinPx));
+        hexW          = std::clamp (hexW, 0, std::max (0, width - splitter));
+        f.hex         = TakeLeft (block, hexW);
+        f.hexSplitter = TakeLeft (block, splitter);
+        f.fields      = block;
+        return;
+    }
+
+    hexH          = std::min (GetShare (height, in.hexShare), std::max (0, height - splitter));
+    f.hex         = TakeTop (block, hexH);
+    f.hexSplitter = TakeTop (block, splitter);
+    f.fields      = block;
 }
 
 
@@ -158,6 +216,28 @@ RECT BlockInspectorLayout::TakeRight (RECT & area, int size)
 
 
     area.right -= width;
+
+    return part;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorLayout::TakeBottom
+//
+////////////////////////////////////////////////////////////////////////////////
+
+RECT BlockInspectorLayout::TakeBottom (RECT & area, int size)
+{
+    int   height = std::clamp (size, 0, std::max (0, (int) (area.bottom - area.top)));
+    RECT  part   = { area.left, area.bottom - height, area.right, area.bottom };
+
+
+
+    area.bottom -= height;
 
     return part;
 }

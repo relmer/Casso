@@ -11,12 +11,14 @@
 //  BlockInspectorLayout
 //
 //  Where block mode's content goes under its menus. The toolbar row is
-//  across the top. Under it, the map column is at the left: the image tabs while comparing, the partition bar for a card,
-//  then the map with its legend, chips and zoom. A splitter divides it from
-//  the right column: any infobar, the tab row with the search box at its
-//  right end, the tab's content, a splitter, the file strip, the block's
-//  header line, and the hex view beside the fields with a splitter between
-//  them. The header line, the hex view and the fields are always on screen.
+//  across the top. Under it, the left column has the image tabs while
+//  comparing, any infobar, the tab row with the search box at its right
+//  end, the tab's content, a splitter, the partition bar for a card, and
+//  the map with its legend, chips and zoom. A splitter divides it from the
+//  right column: the block's header line, the file strip, and the hex view
+//  with the fields beside it when the column is wide enough for both, else
+//  under it. A splitter divides the hex view from the fields, and the
+//  fields can be collapsed to that splitter alone.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -32,8 +34,11 @@ public:
         int     toolbarPx   = 0;        // the toolbar row across the top; 0 for none
         float   mapShare    = 0.5f;     // the map column's share of the content's width
         float   tabsShare   = 0.45f;    // the tab content's share of the height under the tab row
-        float   hexShare    = 0.6f;     // the hex view's share of the block area's width
-        int     hexMaxPx    = 0;        // the widest the hex view is drawn; 0 for no limit
+        float   hexShare    = 0.6f;     // the hex view's share of the block area's width, or of its height with the fields under it
+        int     hexMaxPx    = 0;        // the widest the hex view is drawn beside the fields; 0 for no limit
+        int     hexMinPx    = 0;        // the narrowest hex view beside the fields
+        int     fieldsMinPx = 0;        // the narrowest fields list beside the hex view
+        bool    isCollapsed = false;    // the fields are collapsed to their splitter
         bool    isComparing = false;    // the image tabs over the map
         bool    isCard      = false;    // the partition bar over the map
         int     stripPx     = 0;        // the file strip's height; 0 for none
@@ -62,12 +67,17 @@ public:
         RECT  hex            = {};
         RECT  hexSplitter    = {};
         RECT  fields         = {};
+        bool  isFieldsBeside = true;    // the fields are beside the hex view, not under it
     };
 
     //  Every rect is inside the bounds, none has a negative size, and none
     //  overlaps another, however small the bounds are. A part that doesn't
     //  fit is empty.
     static Frames  Plan (const Inputs & in, const DxuiDpiScaler & scaler);
+
+    //  True when a block area `widthPx` wide fits the hex view and the
+    //  fields side by side.
+    static bool  IsFieldsBeside (const Inputs & in, int widthPx, int splitterPx);
 
 private:
     static constexpr int  kImageTabsDip    = 56;
@@ -77,8 +87,10 @@ private:
 
     //  The strip of `size` at an edge of `area`, cut to what `area` has, and
     //  `area` made smaller by it.
-    static RECT  TakeTop   (RECT & area, int size);
-    static RECT  TakeLeft  (RECT & area, int size);
-    static RECT  TakeRight (RECT & area, int size);
-    static int   GetShare  (int length, float share);
+    static RECT  TakeTop       (RECT & area, int size);
+    static RECT  TakeLeft      (RECT & area, int size);
+    static RECT  TakeRight     (RECT & area, int size);
+    static RECT  TakeBottom    (RECT & area, int size);
+    static int   GetShare      (int length, float share);
+    static void  PlanBlockArea (const Inputs & in, int splitter, Frames & f);
 };
