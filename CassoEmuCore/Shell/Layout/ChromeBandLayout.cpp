@@ -89,6 +89,7 @@ ChromeBandHeightsPx ChromeBandLayout::Compute (const ChromeBandInputs & inputs, 
     px.capture  = inputs.captureBandPx;
     px.drive    = scaler.ToPx (DriveBandDp (inputs));
     px.switches = scaler.ToPx (SwitchBandDp (inputs));
+    px.status   = inputs.showStatusBar ? scaler.ToPx (inputs.statusBandDp) : 0;
 
     return px;
 }

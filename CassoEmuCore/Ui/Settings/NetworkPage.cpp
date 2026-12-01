@@ -15,6 +15,8 @@
 
 // Layout metrics (DIP).
 static constexpr int  s_kRowHeightDp     = 28;
+static constexpr float s_kTogglePillDip    = 36.0f;  // DxuiToggle's pill
+static constexpr float s_kToggleTextGapDip = 8.0f;   // DxuiToggle's gap between the pill and its text
 static constexpr int  s_kLabelWidthDp    = 130;
 static constexpr int  s_kMacWidthDp      = 220;
 static constexpr int  s_kListRowDp       = 26;
@@ -30,6 +32,10 @@ static constexpr int  s_kButtonWidthDp   = 80;
 static constexpr int  s_kSmallGapDp      = 8;
 static constexpr int  s_kSectionGapDp    = 14;
 static constexpr int  s_kPagePadDp       = 16;
+static constexpr int  s_kLabelGapDp      = 12;     // after the widest label
+static constexpr int  s_kFieldInsetDp    = 8;      // a field's text inset on each side
+static constexpr float s_kTextDip        = 13.0f;  // the size the labels and fields draw their text in
+static constexpr const wchar_t *  s_kpszWidestMac = L"WW:WW:WW:WW:WW:WW";   // measures a MAC in any face
 
 // The program in the firewall's words.
 static constexpr const wchar_t *  s_kFirewallTitle = L"Casso";
@@ -105,13 +111,14 @@ NetworkPage::NetworkPage (std::wstring title)
     m_protocol.SetSelected           (-1);
 
     m_intro.SetTextAlign  (DxuiTextHAlign::Left, DxuiTextVAlign::Top);
+    m_macLabel.SetText         (L"MAC address:");
     m_dhcpAddressLabel.SetText (L"DHCP address:");
     m_dhcpGatewayLabel.SetText (L"DHCP gateway:");
     m_dhcpAddress.SetText      (FormatIp (VirtualSubnet::kGuestIp));
     m_dhcpGateway.SetText      (FormatIp (VirtualSubnet::kGatewayIp));
     m_newMac.SetLabel          (L"New");
 
-    m_lanLabel.SetText     (L"Inbound connections from other computers:");
+    m_lanLabel.SetText     (L"Connections from other computers:");
     m_lanLabel.SetTextAlign (DxuiTextHAlign::Left, DxuiTextVAlign::Top);
     m_lan.SetLabel         (L"Don't allow");
     m_lanNote.SetText      (s_kpszLanDenyNote);
@@ -711,6 +718,84 @@ int NetworkPage::LayoutIntro (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  NetworkPage::GetLabelColumnPx
+//
+//  The LAN access label wraps inside the column, so it isn't measured.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int NetworkPage::GetLabelColumnPx (const DxuiDpiScaler & scaler) const
+{
+    int  widest = 0;
+
+
+
+    for (const DxuiLabel * label : { &m_macLabel, &m_dhcpAddressLabel, &m_dhcpGatewayLabel })
+    {
+        widest = std::max (widest, MeasureTextPx (label->GetText().c_str(), scaler));
+    }
+
+    return widest + scaler.ToPx (s_kLabelGapDp);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  NetworkPage::GetMinWidthPx
+//
+//  The widest of the MAC row, the new port forward row, and the
+//  connections row: its label on one line, then the toggle and its text.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int NetworkPage::GetMinWidthPx (const DxuiDpiScaler & scaler) const
+{
+    int  gap      = scaler.ToPx (s_kSmallGapDp);
+    int  macRow   = GetLabelColumnPx (scaler) + MeasureTextPx (s_kpszWidestMac, scaler) + 2 * scaler.ToPx (s_kFieldInsetDp)
+                  + gap + scaler.ToPx (s_kButtonWidthDp);
+    int  fieldRow = scaler.ToPx (s_kProtocolWidthDp) + 2 * scaler.ToPx (s_kPortWidthDp) + 3 * gap + scaler.ToPx (s_kButtonWidthDp);
+    int  lanRow   = MeasureTextPx (m_lanLabel.GetText().c_str(), scaler) + 1 + scaler.ToPx (s_kLabelGapDp)
+                  + (int) std::ceil (scaler.ToPxf (s_kTogglePillDip + s_kToggleTextGapDip))
+                  + std::max (MeasureTextPx (L"Don't allow", scaler), MeasureTextPx (L"Allow", scaler)) + 2;
+
+
+
+    return std::max ({ macRow, fieldRow, lanRow });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  NetworkPage::MeasureTextPx
+//
+//  One line in the face and size the page's labels and fields draw in.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int NetworkPage::MeasureTextPx (const wchar_t * text, const DxuiDpiScaler & scaler)
+{
+    float    widthDip = 0.0f;
+    HRESULT  hr       = DxuiTextRenderer::MeasureLineDip (text, s_kTextDip, DxuiTheme::GetUiFace(), DxuiFontWeight::Normal, widthDip);
+
+
+
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+    return (int) std::ceil (scaler.ToPxf (widthDip));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  NetworkPage::GetMachineTitle
 //
 //  The machine's display name, such as "Apple //e Enhanced", or "machine"
@@ -770,14 +855,17 @@ int NetworkPage::LayoutCardRows (
     int  gap        = scaler.ToPx (s_kSectionGapDp);
     int  controlsX  = x + labelWidth;
     int  lanH       = 0;
+    int  lanLabelW  = 0;
     int  newWidth   = scaler.ToPx (s_kButtonWidthDp);
     int  macWidth   = (m_controlPx > 0) ? m_controlPx : scaler.ToPx (s_kMacWidthDp);
 
 
 
+    //  The field is wide enough for a whole address plus its text inset on
+    //  both sides.
     m_macLabel.SetRect (MakeRect (x, y, labelWidth, rowHeight));
-    m_macLabel.SetText (L"MAC address:");
     macWidth = std::min (macWidth, width - labelWidth - newWidth - scaler.ToPx (s_kSmallGapDp));
+    macWidth = std::max (macWidth, MeasureTextPx (s_kpszWidestMac, scaler) + 2 * scaler.ToPx (s_kFieldInsetDp));
     m_mac.SetRect      (MakeRect (controlsX, y, macWidth, rowHeight));
     m_newMac.Layout    (MakeRect (controlsX + macWidth + scaler.ToPx (s_kSmallGapDp), y, newWidth, rowHeight));
     y += rowHeight;
@@ -789,8 +877,11 @@ int NetworkPage::LayoutCardRows (
 
     y += gap;
 
-    lanH = scaler.ToPx (s_kSmallGapDp) / 2 + LayoutWrapped (m_lanLabel, x, y + scaler.ToPx (s_kSmallGapDp) / 2, labelWidth - scaler.ToPx (s_kSmallGapDp), scaler);
-    m_lan.SetRect         (MakeRect (controlsX, y, width - labelWidth, rowHeight));
+    //  The label is on one line, and the toggle follows it rather than lining
+    //  up with the other controls.
+    lanLabelW = MeasureTextPx (m_lanLabel.GetText().c_str(), scaler) + 1;
+    lanH      = scaler.ToPx (s_kSmallGapDp) / 2 + LayoutWrapped (m_lanLabel, x, y + scaler.ToPx (s_kSmallGapDp) / 2, lanLabelW, scaler);
+    m_lan.SetRect         (MakeRect (x + lanLabelW + scaler.ToPx (s_kLabelGapDp), y, width - lanLabelW - scaler.ToPx (s_kLabelGapDp), rowHeight));
     m_lan.SetLabelVisible (true);
     y += std::max (lanH, rowHeight) + scaler.ToPx (s_kSmallGapDp) / 2;
 
@@ -845,12 +936,17 @@ int NetworkPage::LayoutForwardRows (
     m_newLabel.SetText (L"New port forward:");
     y += rowHeight;
 
-    //  Each field under its column.
+    //  Each field under its column, no wider than the column, and Add after
+    //  them inside the list's right edge.
     for (size_t i = 0; i < 3; i++)
     {
-        fields[i]->Layout (MakeRect (x, y, fieldW[i], rowHeight), scaler);
-        x += m_forwards.GetColumnEffectiveWidthPx (i);
+        int  columnW = m_forwards.GetColumnEffectiveWidthPx (i);
+
+        fields[i]->Layout (MakeRect (x, y, std::min (fieldW[i], columnW - smallGap), rowHeight), scaler);
+        x += columnW;
     }
+
+    x = std::min (x, left + width - scaler.ToPx (s_kButtonWidthDp));
 
     m_add.SetLabel (L"Add");
     m_add.Layout   (MakeRect (x, y, scaler.ToPx (s_kButtonWidthDp), rowHeight));
@@ -1592,6 +1688,13 @@ void NetworkPage::OnAddForward()
     hr = m_state->AddPortForward (forward, error);
     CHRF (hr, ShowError (error));
 
+    //  Ready for the next forward. The focus moves before Add is disabled,
+    //  so it doesn't pass to the next control in the tab order.
+    if (m_onFocusRequest)
+    {
+        m_onFocusRequest (&m_protocol);
+    }
+
     ShowError ("");
     m_protocol.SetSelected (-1);
     m_hostPort.SetText     (L"");
@@ -1601,12 +1704,6 @@ void NetworkPage::OnAddForward()
     m_view = ReadCard();
     SyncForwardList();
     MarkDirty();
-
-    //  Ready for the next forward.
-    if (m_onFocusRequest)
-    {
-        m_onFocusRequest (&m_protocol);
-    }
 
 Error:
     return;

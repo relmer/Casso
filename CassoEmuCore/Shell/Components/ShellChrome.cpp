@@ -78,7 +78,8 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 ShellChrome::ShellChrome (EmulatorShell & shell)
-    : m_shell (shell)
+    : m_shell (shell),
+      m_status (shell)
 {
 }
 
@@ -745,9 +746,9 @@ void ShellChrome::RefreshToolbarThemeList()
         m_toolbarThemeIds = std::move (ids);
         m_mainMenu.GetCommands().SetThemeNames (displayNames);
         m_mainMenu.GetCommands().SetThemeIndex (activeIndex);
-        m_toolbar.SetDropDownItems (EmulatorCommands::kIdTheme, m_mainMenu.GetCommands().GetThemeItems());
+        m_status.GetBar().SetDropDownItems (EmulatorCommands::kIdTheme, m_mainMenu.GetCommands().GetThemeItems());
     }
-    else if (activeIndex >= 0 && !m_toolbar.IsMenuOpen())
+    else if (activeIndex >= 0 && !m_status.GetBar().IsMenuOpen())
     {
         m_mainMenu.GetCommands().SetThemeIndex (activeIndex);
     }
@@ -803,17 +804,27 @@ void ShellChrome::SyncToolbarState()
         }
     }
 
-    if (m_shell.m_hwnd != nullptr && GetClientRect (m_shell.m_hwnd, &client))
-    {
-        m_toolbar.SetHostClientRect (client);
-    }
-
     m_mainMenu.GetCommands().SetMachineDisplayName (std::wstring (m_shell.m_machine.GetConfig().name.begin(), m_shell.m_machine.GetConfig().name.end()));
     m_switchBar.SetMachineDisplayName (std::wstring (m_shell.m_machine.GetConfig().name.begin(), m_shell.m_machine.GetConfig().name.end()));
     m_mainMenu.GetCommands().SetFullscreen (m_shell.m_renderer->GetD3D().IsFullscreen());
 
+    // Pause and Resume differ in width, so the strip is laid out again when
+    // the button changes between them.
+    if (m_shell.m_cpuManager.IsPaused() != m_toolbarShowsPaused)
+    {
+        RECT  bounds = m_toolbar.GetBounds();
+
+        m_toolbarShowsPaused = m_shell.m_cpuManager.IsPaused();
+        m_mainMenu.GetCommands().SetPaused (m_toolbarShowsPaused);
+
+        if (bounds.right > bounds.left)
+        {
+            m_toolbar.Layout (bounds, m_shell.m_scaler);
+        }
+    }
+
     // An OPEN picker is mid-preview and owns its index; see RefreshToolbarThemeList.
-    if (!m_toolbar.IsMenuOpen())
+    if (!m_status.GetBar().IsMenuOpen())
     {
         m_mainMenu.GetCommands().SetMonitorColorIndex (colorIndex);
 
@@ -821,6 +832,12 @@ void ShellChrome::SyncToolbarState()
         {
             m_mainMenu.GetCommands().SetThemeIndex (themeIndex);
         }
+    }
+
+    if (m_shell.m_hwnd != nullptr && GetClientRect (m_shell.m_hwnd, &client))
+    {
+        m_toolbar.SetHostClientRect (client);
+        m_status.Sync (client);
     }
 }
 
@@ -1288,6 +1305,8 @@ void ShellChrome::SyncChromeBands()
     inputs.chromeSceneScale    = m_chromeSceneScale;
     inputs.driveBarZoom        = GetDriveBarZoom() * s_kDriveBarBaseScale;
     inputs.toolbarBandDp       = m_toolbar.GetBandDp();
+    inputs.showStatusBar       = m_status.IsDocked();
+    inputs.statusBandDp        = m_status.GetBar().GetBandDp();
 
     // Measured against the CLIENT width, which is what the band will be given.
     // Measuring against the viewport is what put the text off the edge: the
@@ -1306,6 +1325,7 @@ void ShellChrome::SyncChromeBands()
     m_standInBand.SetBounds (RECT{ 0, 0, 0, px.capture });
     m_driveBand.SetBounds   (RECT{ 0, 0, 0, px.drive });
     m_switchBand.SetBounds  (RECT{ 0, 0, 0, px.switches });
+    m_status.GetBand().SetBounds (RECT{ 0, 0, 0, px.status });
 }
 
 
@@ -1335,8 +1355,9 @@ void ShellChrome::CollectDockedBands (IDxuiControl * (& outBands)[kDockedBandCou
     outBands[2] = &m_toolbarBand;
     outBands[3] = &m_changeBand;
     outBands[4] = &m_standInBand;
-    outBands[5] = &m_driveBand;
-    outBands[6] = &m_switchBand;
+    outBands[5] = &m_status.GetBand();   // ahead of the drive band, so it is at the very bottom
+    outBands[6] = &m_driveBand;
+    outBands[7] = &m_switchBand;
 }
 
 
@@ -1373,6 +1394,7 @@ RECT ShellChrome::ComputeViewportRect (int widthPx, int heightPx)
     // / ribbon / icon-only), which depends on the width -- plan it BEFORE the
     // bands dock so the strip gets the right height for this window size.
     m_toolbar.PlanForWidth (widthPx, m_shell.m_scaler);
+    m_status.GetBar().PlanForWidth (widthPx, m_shell.m_scaler);
 
     //  The notice's height depends on the width it is about to be given, and
     //  SyncChromeBands is where every band's thickness is decided -- so the
@@ -1393,6 +1415,11 @@ RECT ShellChrome::ComputeViewportRect (int widthPx, int heightPx)
     if (!m_shell.m_renderer->GetD3D().IsFullscreen())
     {
         m_toolbar.Layout (m_toolbarBand.GetBounds(), m_shell.m_scaler);
+
+        // The status bar in its band; hidden when it is turned off. In
+        // fullscreen the drive strip's slide places it instead.
+        m_status.GetBar().Layout     (m_status.GetBand().GetBounds(), m_shell.m_scaler);
+        m_status.GetBar().SetVisible (m_status.IsDocked());
     }
 
     //  The notices ride their band the way the toolbar rides its own, so a
@@ -1603,6 +1630,7 @@ void ShellChrome::ApplyThemeToChrome (const CassoTheme & theme)
     // labels take the bar's ink; neither is a color the generic theme
     // mapping carries.
     m_toolbar.SetStripColors (theme.navStrip, theme.navItemText);
+    m_status.GetBar().SetStripColors (theme.navStrip, theme.navItemText);
 
     // Push the nav/dropdown palette onto the menu bar so both the
     // in-window strip and the popup-backed dropdown render with chrome
@@ -1624,6 +1652,7 @@ void ShellChrome::ApplyThemeToChrome (const CassoTheme & theme)
     // colors, and nothing repaints its background. Take it down; the next
     // hover raises it in the new palette.
     m_toolbarTooltip.HideImmediate();
+    m_statusTooltip.HideImmediate();
     m_switchBarTooltip.HideImmediate();
     m_driveTooltip.HideImmediate();
     m_captionTooltip.HideImmediate();
@@ -2096,6 +2125,7 @@ void ShellChrome::ShowNotice (const std::wstring & text)
 void ShellChrome::HideTooltips()
 {
     m_toolbarTooltip.HideImmediate();
+    m_statusTooltip.HideImmediate();
     m_switchBarTooltip.HideImmediate();
     m_driveTooltip.HideImmediate();
     m_captionTooltip.HideImmediate();
@@ -2346,15 +2376,32 @@ SIZE ShellChrome::GetClientSizeForCenterPx (int centerWidthPx, int centerHeightP
     //  the window a machine or theme change resizes to) came out short by
     //  the notice's height, and the viewport it exists to preserve shrank by
     //  exactly that.
+    //
+    //  SyncChromeBands sets each band to its thickness alone, so the bands'
+    //  docked rects are put back afterward. Without that, a size query made
+    //  between layouts, such as the status bar's zoom measure, left every
+    //  band zero wide until the next resize.
     IDxuiControl *  bands[ShellChrome::kDockedBandCount] = {};
+    RECT            saved[ShellChrome::kDockedBandCount] = {};
+    SIZE            client                               = {};
 
 
 
     CollectDockedBands (bands);
 
-
+    for (size_t i = 0; i < std::size (bands); i++)
+    {
+        saved[i] = bands[i]->GetBounds();
+    }
 
     SyncChromeBands();
 
-    return m_chromeDock.GetContainerSizeForFill (SIZE{ centerWidthPx, centerHeightPx }, bands);
+    client = m_chromeDock.GetContainerSizeForFill (SIZE{ centerWidthPx, centerHeightPx }, bands);
+
+    for (size_t i = 0; i < std::size (bands); i++)
+    {
+        bands[i]->SetBounds (saved[i]);
+    }
+
+    return client;
 }

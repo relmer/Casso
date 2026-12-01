@@ -173,6 +173,11 @@ public:
         //  Never moves into See more. Custom entries shrink toward their
         //  minimum widths to make room for it instead.
         bool  pinned = false;
+
+        //  With label collapse on, the order labels are dropped in as the
+        //  strip narrows: lowest first. With a negative priority the label is drawn
+        //  at every width.
+        int   labelPriority = 0;
     };
 
     DxuiToolbar  ();
@@ -203,6 +208,10 @@ public:
     //  Explorer draws it on both, so a toolbar following Explorer sets this;
     //  the emulator's own chrome does not.
     void  SetChevronOnIcons (bool on)                    { m_chevronOnIcons = on; }
+
+    //  Whether drop-downs draw a chevron at all. A status bar, where every
+    //  cell opens a picker, turns them off.
+    void  SetChevrons       (bool on)                    { m_chevrons = on; }
 
     //  Whether a line divides one group of buttons from the next, as File
     //  Explorer's command bar has. Off for the emulator's own chrome.
@@ -245,11 +254,25 @@ public:
     //  The labels' font size; zero, the default, is the chrome font.
     void  SetLabelFontDip  (float fontDip)               { m_labelFontDip = fontDip; }
 
+    //  With label collapse on, a strip too wide drops labels in priority
+    //  order, then closes its group gaps to the tight gap, before any entry
+    //  moves into See more. Off by default: every label is drawn and entries
+    //  move into See more from the right.
+    void  SetLabelCollapse   (bool on)                   { m_labelCollapse = on; }
+    void  SetTightGroupGapDp (int groupGapDp)            { m_tightGroupGapDp = groupGapDp; }
+
+    //  The strip's thickness; the default is kBandDp.
+    void  SetBandDp          (int bandDp)                { m_bandDp = bandDp; }
+
+    //  Drop-downs, See more and the flyout open above the strip, for a bar
+    //  along the bottom of a window.
+    void  SetOpensAbove      (bool above)                { m_opensAbove = above; }
+
     //  Decides which entries still fit on the strip at this width and
     //  returns the band thickness (dp) the strip needs. Call BEFORE docking
     //  the chrome bands.
     int   PlanForWidth      (int clientWidthPx, const DxuiDpiScaler & scaler);
-    int   GetPlannedWidthPx () const                    { return GetTotalWidthPx (m_labeledCount); }
+    int   GetPlannedWidthPx () const                    { return GetTotalWidthPx(); }
     int   GetBandDp         () const;
     bool  IsLabeled         (int commandId) const;
     bool  TryGetEntryRect   (int commandId, RECT & outRect) const;
@@ -315,6 +338,10 @@ public:
     //  the snap-back.
     void  SetDropDownItems (int commandId, std::vector<DxuiPopupMenuItem> items);
 
+    //  Changes an entry's label priority; returns whether it changed, in
+    //  which case the caller lays the strip out again.
+    bool  SetLabelPriority (int commandId, int priority);
+
     // Where a click that dismissed a drop-down landed, in screen pixels, so
     // the owner can act on it. See DxuiPopupHost::Params::onClickOutside.
     void  SetDropDownClickOutsideFn (std::function<void (POINT screenPx)> fn)
@@ -369,12 +396,13 @@ private:
     struct Slot
     {
         Entry  entry;
-        RECT   rc       = {};
-        bool   hovered  = false;
-        bool   pressed  = false;
-        bool   labeled  = true;
-        bool   hidden   = false;   // in the See more menu rather than on the strip
-        int    shrinkPx = 0;       // a custom entry's width less this, to fit a pinned entry
+        RECT   rc          = {};
+        bool   hovered     = false;
+        bool   pressed     = false;
+        bool   labeled     = true;
+        bool   planLabeled = true;    // the width plan keeps the label
+        bool   hidden      = false;   // in the See more menu rather than on the strip
+        int    shrinkPx    = 0;       // a custom entry's width less this, to fit a pinned entry
     };
 
     struct Picker
@@ -395,6 +423,10 @@ private:
     static bool  HasGlyph (const Slot & slot) { return slot.entry.vectorIcon != nullptr || slot.entry.faceText != nullptr || static_cast<bool> (slot.entry.decoration) ||
                                                        (slot.entry.command != nullptr && slot.entry.command->glyph != nullptr && slot.entry.command->glyph[0] != 0); }
 
+    //  Whether the plan draws the entry's label: an entry without a glyph is
+    //  always labeled, an icon-only one never.
+    static bool  IsSlotLabeled (const Slot & slot) { return !slot.entry.iconOnly && (slot.planLabeled || !HasGlyph (slot)); }
+
     static constexpr int    kChevronDp      = 8;
     static constexpr float  kChevronFontDip = 6.67f;   // its glyph: 8 pixels of ink at 150%, as File Explorer's
 
@@ -413,7 +445,9 @@ private:
     Slot       *  FindSlot             (int commandId);
     int           MeasureLabelPx       (const wchar_t * text, float fontPx) const;
     int           GetEntryWidthPx      (const Slot & slot, bool labeled) const;
-    int           GetTotalWidthPx      (int labeledCount) const;
+    int           GetTotalWidthPx      () const;
+    int           GetGroupGapPx        () const;
+    void          PlanLabels           (int clientWidthPx);
     RECT          GetFlyoutKeepAliveRc () const;
     void          LayoutFlyout         ();
     void          PlaceTrailingEntries (int rightPx);
@@ -460,6 +494,7 @@ private:
     const wchar_t                 * m_iconFace        = kMdl2IconFace;
     float                           m_iconDip         = kIconDip;
     bool                            m_chevronOnIcons  = false;
+    bool                            m_chevrons        = true;
     bool                            m_groupSeparators = false;
     float                           m_buttonPadDip    = (float) kBtnPadXDp;
     float                           m_labeledLeadDip  = -1.0f;
@@ -472,7 +507,6 @@ private:
     RECT                            m_hostClient      = {};
     DxuiDpiScaler                   m_scaler;
     DxuiMenuMetrics                 m_metrics;
-    int                             m_labeledCount    = 0;
     std::shared_ptr<DxuiCommand>    m_seeMore;
     const DxuiVectorIcon          * m_seeMoreIcon     = nullptr;
 
@@ -484,4 +518,9 @@ private:
     int       m_barPadDp            = kBarPadXDp;
     bool      m_overflowed          = false;
     float     m_labelFontDip        = 0.0f;
+    bool      m_labelCollapse       = false;
+    int       m_tightGroupGapDp     = -1;      // none
+    bool      m_tight               = false;   // the plan closed the group gaps
+    int       m_bandDp              = kBandDp;
+    bool      m_opensAbove          = false;
 };

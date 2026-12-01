@@ -11,6 +11,7 @@
 
 class PrinterStatusLed;
 class VolumeFlyout;
+struct ToolbarRow;
 
 
 
@@ -47,14 +48,13 @@ struct EmulatorMenuEntry
 //
 //  EmulatorCommands
 //
-//  Every emulator action declared once. One DxuiCommand per IDM_* the menu
-//  bar or the toolbar shows, plus the four toolbar entries that are not
-//  commands of the menu's (the theme and monitor-color pickers, the volume
-//  flyout, the paddle picker and the mouse toggle), with dispatch, checked,
-//  enabled and label
-//  bound to the shell through sinks set at startup. Beside the commands sit
-//  two placement tables: menu title to item list, and the toolbar's entry
-//  list with kinds and groups.
+//  Every emulator action declared once. One DxuiCommand per IDM_* on the menu
+//  bar, the toolbar or the status bar, plus the status cells that are
+//  not commands of the menu's (the machine, speed, controller, theme,
+//  monitor-color and zoom pickers, the volume flyout and the mouse toggle),
+//  with dispatch, checked, enabled and label bound to the shell through sinks
+//  set at startup. Beside the commands sit three placement tables: menu title
+//  to item list, the toolbar's actions, and the status bar's cells.
 //
 //  A command shown on both surfaces has one declaration: the menu reads its
 //  mnemonic label and accelerator, the toolbar its short label, glyph and
@@ -85,15 +85,26 @@ public:
     // is under.
     using NewProfileFn = std::function<void (const ControllerUnitKey & unit)>;
 
-    // Ids for the toolbar entries that are not menu commands. Menu command
-    // ids start at 40001, so nothing collides.
+    // Ids for the bar entries that are not menu commands. Menu command ids
+    // start at 40001, so nothing collides.
     static constexpr int  kIdTheme   = 1;
     static constexpr int  kIdColor   = 2;
     static constexpr int  kIdVolume  = 3;
     static constexpr int  kIdPaddle  = 5;
     static constexpr int  kIdMouse   = 6;
+    static constexpr int  kIdMachine = 7;
+    static constexpr int  kIdSpeed   = 8;
+    static constexpr int  kIdZoom    = 9;
 
     static constexpr int  kMenuCount = 7;
+
+    // The bars' metrics, in DIPs.
+    static constexpr int    kToolbarBandDp      = 32;
+    static constexpr int    kTightGroupGapDp    = 8;
+    static constexpr int    kStatusBandDp       = kToolbarBandDp;
+    static constexpr int    kStatusGroupGapDp   = 4;
+    static constexpr int    kStatusBarPadDp     = 4;
+    static constexpr int    kDefaultZoomPercent = 100;
 
     EmulatorCommands ();
 
@@ -131,6 +142,20 @@ public:
     void  SetMachineDisplayName (const std::wstring & displayName);
     void  SetFullscreen         (bool fullscreen);
     void  SetMuted              (bool muted);
+    void  SetPaused             (bool paused);
+
+    // Machine picker: the display names in the host's machine order,
+    // the row of the running one, and the sink a pick reports its row to.
+    void  SetMachineList        (const std::vector<std::wstring> & displayNames, int activeIndex);
+    void  SetMachinePickedFn    (std::function<void (size_t index)> fn) { m_onMachinePicked = std::move (fn); }
+
+    // Zoom picker: the window's zoom in percent, and the sink a preset size
+    // reports its percent to.
+    void  SetZoomQuery          (std::function<int()> fn)              { m_zoomPercent  = std::move (fn); }
+    void  SetZoomPickedFn       (std::function<void (int percent)> fn) { m_onZoomPicked = std::move (fn); }
+    // Every status cell's label in one string; it changes when a cell's
+    // width can have changed.
+    std::wstring  GetStatusFaceKey() const;
 
     // Theme picker: display names in the order the shell holds their ids,
     // and the row the active theme sits on. Monitor color is the fixed
@@ -149,6 +174,9 @@ public:
     std::vector<DxuiMenuBarItem>    BuildMenuItems  () const;
     std::vector<DxuiPopupMenuItem>  GetThemeItems   () const;
     std::vector<DxuiPopupMenuItem>  GetMonitorItems () const;
+    std::vector<DxuiPopupMenuItem>  GetMachineItems () const;
+    std::vector<DxuiPopupMenuItem>  GetSpeedItems   () const;
+    std::vector<DxuiPopupMenuItem>  GetZoomItems    ();
 
     // What drives the paddle axes: a row for each player, each opening a
     // submenu of that player's entries with a profile section at its foot
@@ -175,23 +203,32 @@ public:
     std::vector<DxuiPopupMenuItem>  GetPlayerItems       () const;
     std::vector<DxuiPopupMenuItem>  GetPaddlePickerItems () const;
     std::wstring                    GetPickerLabel       () const;
+    int                             GetPickerLabelPriority () const;
 
     // Which drawing the picker wears: the driving source's own, and a gamepad
     // while nothing is driving -- what COULD go there is the useful answer,
     // and the disabled ink already says it is not there (FR-008b).
     InputMonoGlyphKind              GetPickerGlyph       () const;
 
-    // Fills the toolbar: eleven entries in strip order, the LED as the printer
-    // entry's decoration and
-    // the flyout as the volume entry's panel, with the pickers' rows
-    // installed as drop-down lists.
-    void  BuildToolbar (DxuiToolbar       & toolbar,
-                        PrinterStatusLed  & led,
-                        VolumeFlyout      & volume);
+    // Fills the toolbar with the actions in strip order, the LED as the
+    // printer entry's decoration.
+    void  BuildToolbar   (DxuiToolbar & toolbar, PrinterStatusLed & led);
+
+    // Fills the status bar with the state cells, the flyout as the volume
+    // cell's panel, with the pickers' rows installed as drop-down lists.
+    void  BuildStatusBar (DxuiToolbar & bar, VolumeFlyout & volume);
 
 private:
     std::shared_ptr<DxuiCommand>  FindMutable          (int commandId);
     void                          RebuildActionTips    ();
+    void                          BindStatusFaces      ();
+    std::wstring                  GetSpeedLabel        () const;
+    std::wstring                  GetMonitorColorLabel () const;
+    std::wstring                  GetThemeLabel        () const;
+
+    std::vector<DxuiToolbar::Entry>  MakeEntries            (std::span<const ToolbarRow> rows) const;
+    DxuiToolbar::DecorationFn        MakePickerDecoration   ();
+    DxuiToolbar::DecorationFn        MakePhosphorDecoration ();
 
     std::vector<DxuiPopupMenuItem>  BuildPlayerSubmenu (size_t player, const InputModeRules::PlayerRow & row);
     void                            AddModeChoices     (size_t                                                 player,
@@ -212,6 +249,14 @@ private:
     std::vector<std::shared_ptr<DxuiCommand>>  m_commands;
     std::vector<std::shared_ptr<DxuiCommand>>  m_themeRows;
     std::vector<std::shared_ptr<DxuiCommand>>  m_colorRows;
+    std::vector<std::shared_ptr<DxuiCommand>>  m_machineRows;
+    std::vector<std::shared_ptr<DxuiCommand>>  m_speedRows;
+    std::vector<std::shared_ptr<DxuiCommand>>  m_zoomRows;
+    std::shared_ptr<DxuiCommand>               m_crtSettings;
+
+    std::function<void (size_t index)>         m_onMachinePicked;
+    std::function<int()>                       m_zoomPercent;
+    std::function<void (int percent)>          m_onZoomPicked;
 
     // The picker as last set, and the player rows built from it, each a
     // submenu of its player's entries and profiles.
@@ -226,5 +271,4 @@ private:
 
     std::wstring  m_machineName;
     int           m_themeIndex = -1;
-    int           m_colorIndex = 0;
-};
+    int           m_colorIndex = 0;};

@@ -237,5 +237,7 @@ static constexpr int     s_kChromeFocusToolbarFirst  = 7;
 static constexpr int     s_kChromeFocusToolbarLast   = 16;
 static constexpr int     s_kChromeFocusDrive0        = 17;
 static constexpr int     s_kChromeFocusDrive1        = 18;
-static constexpr int     s_kChromeFocusCount         = 19;
+static constexpr int     s_kChromeFocusStatusFirst   = 19;
+static constexpr int     s_kChromeFocusStatusLast    = 28;
+static constexpr int     s_kChromeFocusCount         = 29;
 

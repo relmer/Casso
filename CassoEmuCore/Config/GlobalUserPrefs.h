@@ -49,6 +49,9 @@ struct GlobalUserPrefs
     // theme, flat or desk scene.
     bool         autoHideDrives      = false;
 
+    // The status bar along the bottom of the window.
+    bool         showStatusBar       = true;
+
     // Where the floppy drives and the hard disks go: "auto", "desk" or
     // "bar" (DeskDrivePlan::ParsePlace).
     std::string  deskFloppies        = "auto";

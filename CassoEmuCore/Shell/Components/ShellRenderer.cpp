@@ -925,7 +925,7 @@ bool ShellRenderer::TryPresentUiFrame()
         // A drive's menu pins the strip too, or the drive it was opened on
         // would slide away while the pointer is on the menu. So does a drag
         // of the window's frame, which takes the pointer off the strip.
-        inputs.pinned        = m_shell.m_inSizeMove ||
+        inputs.pinned        = m_shell.m_inSizeMove || m_shell.m_chrome->m_status.IsHolding (cursor) ||
                                m_shell.m_scene->m_stripBrowseOpen || m_shell.m_chrome->m_driveTooltip.IsVisible() ||
                                (m_shell.m_host != nullptr && m_shell.m_host->GetContextMenu().IsVisible());
 
@@ -1019,6 +1019,8 @@ bool ShellRenderer::TryPresentUiFrame()
         SetFlatStripTextClip (nullptr);
     }
 
+    PlaceFullscreenStatusBar ((m_shell.AreDrivesOnStrip() || m_shell.IsDeskSlideActive()) && stripHasDrives);
+
     // Keep presenting while the drives' visible state is CHANGING, plus the
     // one frame after it settles so the last change actually reaches the
     // screen. Doors mid-swing vote separately above; this covers the activity
@@ -1074,7 +1076,7 @@ bool ShellRenderer::TryPresentUiFrame()
     // forced present the preview would wait for the next unrelated redraw.
     m_shell.m_chrome->SyncToolbarState();
 
-    if (m_shell.m_chrome->m_toolbar.IsMenuOpen())
+    if (m_shell.m_chrome->m_toolbar.IsMenuOpen() || m_shell.m_chrome->m_status.GetBar().IsMenuOpen())
     {
         m_d3dRenderer.MarkRedrawNeeded();
     }
@@ -1087,6 +1089,7 @@ bool ShellRenderer::TryPresentUiFrame()
                              std::chrono::steady_clock::now().time_since_epoch()).count();
 
         m_shell.m_chrome->m_toolbarTooltip.Tick   (nowMs);
+        m_shell.m_chrome->m_statusTooltip.Tick    (nowMs);
         m_shell.m_chrome->m_switchBarTooltip.Tick (nowMs);
         m_shell.m_chrome->m_driveTooltip.Tick     (nowMs);
         m_shell.m_chrome->m_captionTooltip.Tick   (nowMs);
@@ -1106,10 +1109,11 @@ bool ShellRenderer::TryPresentUiFrame()
         // An open menu's submenu waits out the system's show delay before it
         // opens, and the pointer resting on the row produces no messages, so
         // a present is requested every frame one is armed, as for the compass.
-        if (m_shell.m_chrome->m_mainMenu.WantsTick() || m_shell.m_chrome->m_toolbar.WantsTick())
+        if (m_shell.m_chrome->m_mainMenu.WantsTick() || m_shell.m_chrome->m_toolbar.WantsTick() || m_shell.m_chrome->m_status.GetBar().WantsTick())
         {
-            m_shell.m_chrome->m_mainMenu.TickMenus (nowMs);
-            m_shell.m_chrome->m_toolbar.TickMenus  (nowMs);
+            m_shell.m_chrome->m_mainMenu.TickMenus         (nowMs);
+            m_shell.m_chrome->m_toolbar.TickMenus          (nowMs);
+            m_shell.m_chrome->m_status.GetBar().TickMenus (nowMs);
 
             m_d3dRenderer.MarkRedrawNeeded();
         }
@@ -1914,6 +1918,53 @@ void ShellRenderer::AllocateFramebuffers()
     m_cpuFramebuffer.resize (framebufferSize, 0);
     m_textOverlay.resize (framebufferSize, 0);
     m_uiFramebuffer.resize (framebufferSize, 0);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellRenderer::PlaceFullscreenStatusBar
+//
+//  In fullscreen the status bar rides the drive strip's slide, on top of the
+//  strip. With no strip, it is up while the pointer is at the bottom edge or
+//  on the bar, and while one of its menus is open.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellRenderer::PlaceFullscreenStatusBar (bool isStripRunning)
+{
+    ShellStatusBar  & status   = m_shell.m_chrome->m_status;
+    RECT              client   = {};
+    POINT             cursor   = {};
+    RECT              strip    = m_shell.m_scene->m_stripRectPx;
+    float             progress = 0.0f;
+    int               stripTop = 0;
+    int               edgePx   = m_shell.m_scaler.ToPx (status.GetBar().GetBandDp());
+    int64_t           nowMs    = (int64_t) std::chrono::duration_cast<std::chrono::milliseconds> (
+                                     std::chrono::steady_clock::now().time_since_epoch()).count();
+
+
+
+    if (!m_d3dRenderer.IsFullscreen() || m_shell.m_hwnd == nullptr || !GetClientRect (m_shell.m_hwnd, &client))
+    {
+        return;
+    }
+
+    stripTop = (strip.bottom > strip.top) ? (int) strip.top : (int) client.bottom;
+
+    if (isStripRunning)
+    {
+        progress = m_shell.m_scene->m_stripState.SlideProgress (nowMs);
+    }
+    else if (GetCursorPos (&cursor) && ScreenToClient (m_shell.m_hwnd, &cursor))
+    {
+        progress = (cursor.y >= client.bottom - edgePx || status.IsHolding (cursor)) ? 1.0f : 0.0f;
+    }
+
+    status.PlaceFullscreen (client, progress, stripTop);
 }
 
 

@@ -21,14 +21,79 @@
 
 bool DxuiWindowSizer::GetMinMax (MINMAXINFO & info) const
 {
-    DxuiHwndSource  * source = m_host.GetSizerSource();
-    UINT              dpi    = source != nullptr ? source->GetScaler().GetDpi() : USER_DEFAULT_SCREEN_DPI;
-    SIZE              maxPx  = {};
-    bool              hasMax = m_host.GetMaxTrackSizePx (maxPx);
+    DxuiHwndSource  * source  = m_host.GetSizerSource();
+    UINT              dpi     = source != nullptr ? source->GetScaler().GetDpi() : USER_DEFAULT_SCREEN_DPI;
+    SIZE              maxPx   = {};
+    SIZE              minPx   = {};
+    bool              hasMax  = m_host.GetMaxTrackSizePx (maxPx);
+    bool              hasMin  = m_host.GetMinClientSizePx (minPx);
+    bool              applied = DxuiWindowSizeMath::TryApplyTrackLimits (m_minSizeDip, dpi, hasMax, maxPx, info);
 
 
 
-    return DxuiWindowSizeMath::TryApplyTrackLimits (m_minSizeDip, dpi, hasMax, maxPx, info);
+    //  The content's minimum raises the fixed one, and the maximum never
+    //  falls below it.
+    if (hasMin)
+    {
+        info.ptMinTrackSize.x = std::max (info.ptMinTrackSize.x, minPx.cx);
+        info.ptMinTrackSize.y = std::max (info.ptMinTrackSize.y, minPx.cy);
+        info.ptMaxTrackSize.x = std::max (info.ptMaxTrackSize.x, info.ptMinTrackSize.x);
+        info.ptMaxTrackSize.y = std::max (info.ptMaxTrackSize.y, info.ptMinTrackSize.y);
+        applied               = true;
+    }
+
+    return applied;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiWindowSizer::GrowToMinSize
+//
+//  The window's top-left corner stays put unless growing would run it off the
+//  work area, in which case it moves back onto it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiWindowSizer::GrowToMinSize()
+{
+    HRESULT           hr      = S_OK;
+    DxuiHwndSource  * source  = m_host.GetSizerSource();
+    HWND              hwnd    = source != nullptr ? source->GetHwnd() : nullptr;
+    MONITORINFO       info    = { sizeof (info) };
+    RECT              rect    = {};
+    SIZE              minPx   = {};
+    int               width   = 0;
+    int               height  = 0;
+    int               left    = 0;
+    int               top     = 0;
+    BOOL              done    = FALSE;
+
+
+
+    BAIL_OUT_IF (hwnd == nullptr || !m_host.GetMinClientSizePx (minPx), S_OK);
+
+    done = GetWindowRect (hwnd, &rect);
+    CWRA (done);
+
+    width  = std::max ((int) (rect.right - rect.left), (int) minPx.cx);
+    height = std::max ((int) (rect.bottom - rect.top), (int) minPx.cy);
+    BAIL_OUT_IF (width == rect.right - rect.left && height == rect.bottom - rect.top, S_OK);
+
+    done = GetMonitorInfoW (MonitorFromWindow (hwnd, MONITOR_DEFAULTTONEAREST), &info);
+    CWRA (done);
+
+    left = std::max ((int) info.rcWork.left, std::min ((int) rect.left, (int) info.rcWork.right  - width));
+    top  = std::max ((int) info.rcWork.top,  std::min ((int) rect.top,  (int) info.rcWork.bottom - height));
+
+    done = SetWindowPos (hwnd, nullptr, left, top, width, height, SWP_NOZORDER | SWP_NOACTIVATE);
+    CWRA (done);
+
+Error:
+    return;
 }
 
 

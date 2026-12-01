@@ -458,9 +458,11 @@ private:
     //  The drawn shadow and the rounded card it sits under.
     void  PaintShadowAndCard   ();
     void  RepostPressBelow     (POINT screen, UINT msg, WPARAM keys);
+    void  SwallowReleaseIfClosed (UINT msg);
 
     ShowParams  m_params;
     bool        m_open               = false;
+    bool        m_swallowRelease     = false;   // a press that closed the menu; its release ends here
     int         m_resultCode         = 0;
     RECT        m_placedRectScreenPx = {};
     bool        m_revealing          = false;

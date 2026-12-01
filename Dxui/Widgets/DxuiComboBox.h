@@ -79,6 +79,19 @@ public:
     // it doesn't fit. Measured with `text`.
     float GetTextRightPx (IDxuiTextRenderer & text) const;
 
+    // The closed box's width, in pixels, at which a text `textPx` wide is
+    // drawn whole: the insets, the arrow when it is drawn, and the trailing
+    // reserve. The same arithmetic cuts the text short in Paint.
+    int   GetWidthForTextPx (float textPx, bool withArrow) const;
+
+    // The closed box's width, in pixels, at which its longest item is drawn
+    // whole beside the arrow, measured without a renderer for a layout pass.
+    int   GetWidthForItemsPx () const;
+
+    // The width of one text in the box's face and size, in pixels, measured
+    // without a renderer.
+    float MeasureTextPx      (const std::wstring & text) const;
+
     // The width in pixels the closed box needs to show its longest item
     // whole beside the arrow, measured with `text`.
     float  GetFitWidthPx        (IDxuiTextRenderer & text) const;

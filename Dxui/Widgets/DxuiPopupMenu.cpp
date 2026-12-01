@@ -282,6 +282,31 @@ void DxuiPopupMenu::ShowUnder (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DxuiPopupMenu::ShowAbove
+//
+//  Places the menu above an anchor rect, left edges aligned, for a bar
+//  along the bottom of a window. It opens below the anchor instead when the
+//  room above runs out.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiPopupMenu::ShowAbove (
+    const RECT                     & anchor,
+    std::vector<DxuiPopupMenuItem>   items,
+    IDxuiTextRenderer              & text,
+    const RECT                     & hostClient)
+{
+    m_holdAtPointer = false;
+
+    ShowCore (anchor.left, anchor.top, anchor, Anchoring::Above, std::move (items), text, hostClient);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DxuiPopupMenu::ShowAt
 //
 //  Raises the menu with its top-left at a point, as a right-click does.
@@ -441,6 +466,11 @@ void DxuiPopupMenu::ShowCore (
         m_layout.m_viewportPx = height;
     }
 
+    if (anchoring == Anchoring::Above)
+    {
+        top = originY - height;
+    }
+
     if (left + width  > hostClient.right)  { left = hostClient.right  - width;  }
     if (top  + height > hostClient.bottom) { top  = hostClient.bottom - height; }
     if (left < hostClient.left) { left = hostClient.left; }
@@ -538,6 +568,7 @@ void DxuiPopupMenu::AcquirePopup (const RECT & anchor, Anchoring anchoring)
     switch (anchoring)
     {
     case Anchoring::Below:   params.placement = DxuiPopupPlacement::Below;    break;
+    case Anchoring::Above:   params.placement = DxuiPopupPlacement::Above;    break;
     case Anchoring::Beside:  params.placement = DxuiPopupPlacement::Right;    break;
     case Anchoring::AtPoint: params.placement = DxuiPopupPlacement::AtCursor; break;
     }

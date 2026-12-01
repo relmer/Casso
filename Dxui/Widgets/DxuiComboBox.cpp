@@ -1269,13 +1269,16 @@ void DxuiComboBox::PaintBase (IDxuiPainter & painter, IDxuiTextRenderer & text) 
 std::wstring DxuiComboBox::GetClosedLabel (IDxuiTextRenderer & text, float fontPx, float & outWidth) const
 {
     std::wstring  label;
+    bool          isArrow = !m_isQuiet || m_open || m_focused;
     int           inset   = m_scaler.ToPx (kTextInsetDip);
-    int           arrow   = m_scaler.ToPx (s_kChevronRightDip) + m_scaler.ToPx (s_kChevronWidthDip);
+    int           arrow   = isArrow ? m_scaler.ToPx (s_kChevronRightDip) + m_scaler.ToPx (s_kChevronWidthDip) : 0;
     int           reserve = m_scaler.ToPx (m_trailingReserveDip);
 
 
 
     // The inset again on the right, as a gap between the text and the arrow.
+    // A quiet box at rest doesn't draw its arrow, so its text has that room
+    // too.
     outWidth = (std::max) (0.0f, (float) ((m_boundsDip.right - m_boundsDip.left) - 2 * inset - arrow - reserve));
 
     if (m_selected >= 0 && m_selected < (int) m_items.size())
@@ -1289,6 +1292,81 @@ std::wstring DxuiComboBox::GetClosedLabel (IDxuiTextRenderer & text, float fontP
     }
 
     return label;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetWidthForTextPx
+//
+//  The inverse of GetClosedLabel's room: the box width at which a text of
+//  `textPx` fits without being cut short. Rounded up a pixel, since the
+//  text is placed on fractional pixels.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DxuiComboBox::GetWidthForTextPx (float textPx, bool withArrow) const
+{
+    float  fontPx = m_scaler.ToPxf (s_kFontDip);
+    int    inset  = m_scaler.ToPx (kTextInsetDip);
+    int    arrow  = withArrow ? m_scaler.ToPx (s_kChevronRightDip) + m_scaler.ToPx (s_kChevronWidthDip) : 0;
+    int    extra  = m_scaler.ToPx (m_trailingReserveDip);
+
+
+
+    return (int) std::ceil (textPx + GetGlyphIndent (fontPx)) + 2 * inset + arrow + extra + 1;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetWidthForItemsPx
+//
+//  An item with tab-separated columns is measured as one line, with
+//  DirectWrite's default tab stops.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DxuiComboBox::GetWidthForItemsPx() const
+{
+    float  widest = 0.0f;
+
+
+
+    for (const std::wstring & item : m_items)
+    {
+        widest = (std::max) (widest, MeasureTextPx (item));
+    }
+
+    return GetWidthForTextPx (widest, true);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MeasureTextPx
+//
+////////////////////////////////////////////////////////////////////////////////
+
+float DxuiComboBox::MeasureTextPx (const std::wstring & text) const
+{
+    float    widthDip = 0.0f;
+    HRESULT  hr       = DxuiTextRenderer::MeasureLineDip (text.c_str(), s_kFontDip, s_kFontFamily, DxuiFontWeight::Normal, widthDip);
+
+
+
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+    return m_scaler.ToPxf (widthDip);
 }
 
 
@@ -1377,18 +1455,20 @@ float DxuiComboBox::GetFitWidthPx (IDxuiTextRenderer & text) const
 //
 //  GetPopupWidthPx
 //
-//  Rows with commentary wrap to the box's width, so only a list of plain
-//  rows is widened.
+//  Rows with commentary wrap to the box's width, so a list with any is the
+//  box's width. Section headings don't wrap, so a list with only those is
+//  widened to its longest item like a plain one.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 int DxuiComboBox::GetPopupWidthPx() const
 {
-    int  boxPx = m_boundsDip.right - m_boundsDip.left;
+    int   boxPx         = m_boundsDip.right - m_boundsDip.left;
+    bool  hasCommentary = std::any_of (m_descriptions.begin(), m_descriptions.end(), [] (const std::wstring & text) { return !text.empty(); });
 
 
 
-    if (HasRichRows() || m_fitWidthPx < 0.0f)
+    if (hasCommentary || m_fitWidthPx < 0.0f)
     {
         return boxPx;
     }

@@ -72,6 +72,7 @@ public:
     // Places the auto-hide strip's band and drives where its slide is at
     // nowMs, in the window's current layout.
     void PlaceStripSlide (int64_t nowMs);
+    void PlaceFullscreenStatusBar (bool isStripRunning);
 
     void RenderFramebuffer();
 

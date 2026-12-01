@@ -456,6 +456,7 @@ WindowCommandRoute WindowCommandManager::GetCommandRoute (int id)
     else if (id >= IDM_VIEW_COLOR     && id <= IDM_VIEW_SETTINGS)           { route = WindowCommandRoute::View; }
     else if (id == IDM_VIEW_DRIVE_STRIP)                                   { route = WindowCommandRoute::View; }
     else if (id == IDM_VIEW_AUTOHIDE_DRIVES)                               { route = WindowCommandRoute::View; }
+    else if (id == IDM_VIEW_STATUS_BAR)                                    { route = WindowCommandRoute::View; }
     else if (id == IDM_VIEW_FLOPPIES_ON_DESK || id == IDM_VIEW_HARD_DISKS_ON_DESK) { route = WindowCommandRoute::View; }
     else if (id == IDM_VIEW_RECORDER_ON_DESK)                              { route = WindowCommandRoute::View; }
     else if (id == IDM_VIEW_ZOOM_IN || id == IDM_VIEW_ZOOM_OUT)            { route = WindowCommandRoute::View; }
@@ -463,6 +464,7 @@ WindowCommandRoute WindowCommandManager::GetCommandRoute (int id)
     else if (id == IDM_VIEW_FRAME_RATE)                                    { route = WindowCommandRoute::View; }
     else if (id == IDM_VIEW_SCENE_VIEW)                                    { route = WindowCommandRoute::View; }
     else if (id == IDM_VIEW_CONTROLLER_SETTINGS)                           { route = WindowCommandRoute::View; }
+    else if (id == IDM_VIEW_CRT_SETTINGS)                                  { route = WindowCommandRoute::View; }
     else if (id == IDM_DEBUG_SAVE_TRACE)                                   { route = WindowCommandRoute::Machine; }
     else if (id == IDM_PRINTER_DISCARD)                                    { route = WindowCommandRoute::Printer; }
     else if (id == IDM_PRINTER_COPY)                                       { route = WindowCommandRoute::Printer; }
@@ -949,6 +951,16 @@ void WindowCommandManager::OnViewCommand (int id)
             break;
         }
 
+        // The picture shrinks or grows by the bar's height. The window size
+        // is the same, as for a notice.
+        case IDM_VIEW_STATUS_BAR:
+        {
+            m_shell.m_settings->GetPrefs().showStatusBar = !m_shell.m_settings->GetPrefs().showStatusBar;
+            m_shell.m_settings->SaveGlobalPrefs();
+            m_shell.m_chrome->ReflowChromeForChangeBand();
+            break;
+        }
+
         case IDM_VIEW_FLOPPIES_ON_DESK:
         case IDM_VIEW_HARD_DISKS_ON_DESK:
         {
@@ -1022,6 +1034,12 @@ void WindowCommandManager::OnViewCommand (int id)
             break;
         }
 
+        case IDM_VIEW_CRT_SETTINGS:
+        {
+            m_shell.m_settings->OpenCrtSettings();
+            break;
+        }
+
         case IDM_VIEW_DRIVE_STRIP:
         {
             // Only meaningful while the drives are auto-hidden, in fullscreen
@@ -1045,66 +1063,134 @@ void WindowCommandManager::OnViewCommand (int id)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TryGetZoomGeometry
+//
+//  The picture's size at 100%, the chrome around it, and the current zoom,
+//  read from the client width relative to the 100% client size. The chrome
+//  bands around the picture are a fixed size, so only the picture is scaled.
+//  The difference between the client sizes for the framebuffer and twice the
+//  framebuffer is the size of the picture, and the rest is chrome. False
+//  while fullscreen.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool WindowCommandManager::TryGetZoomGeometry (ZoomGeometry & out)
+{
+    RECT  rcClient      = {};
+    SIZE  fullClient    = {};
+    SIZE  doubleClient  = {};
+    bool  hasClientRect = false;
+    bool  isFullscreen  = m_shell.m_renderer->GetD3D().IsFullscreen();
+
+
+
+    if (!isFullscreen && m_shell.m_hwnd != nullptr)
+    {
+        hasClientRect = GetClientRect (m_shell.m_hwnd, &rcClient) != FALSE;
+    }
+
+    if (!hasClientRect)
+    {
+        return false;
+    }
+
+    fullClient       = m_shell.m_window->GetClientSizeForFramebufferPx (kFramebufferWidthPx,     kFramebufferHeightPx);
+    doubleClient     = m_shell.m_window->GetClientSizeForFramebufferPx (kFramebufferWidthPx * 2, kFramebufferHeightPx * 2);
+    out.framebufferW = (int) (doubleClient.cx - fullClient.cx);
+    out.framebufferH = (int) (doubleClient.cy - fullClient.cy);
+    out.insetW       = (int) fullClient.cx - out.framebufferW;
+    out.insetH       = (int) fullClient.cy - out.framebufferH;
+
+    if (out.framebufferW <= 0 || out.framebufferH <= 0)
+    {
+        return false;
+    }
+
+    out.percent = MulDiv (rcClient.right - rcClient.left - out.insetW, kFullZoomPercent, out.framebufferW);
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetZoomPercent
+//
+//  The window's zoom, rounded to a whole percent; 100 while fullscreen.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int WindowCommandManager::GetZoomPercent()
+{
+    ZoomGeometry  geometry;
+
+
+
+    return TryGetZoomGeometry (geometry) ? geometry.percent : kFullZoomPercent;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetZoomPercent
+//
+//  Sizes the window so the picture is at `percent` of its 100% size, clamped
+//  to the zoom range. A size below the window's minimum is skipped, since
+//  the minimum would change the aspect ratio. A no-op while fullscreen.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WindowCommandManager::SetZoomPercent (int percent)
+{
+    ZoomGeometry  geometry;
+    SIZE          targetClient = {};
+    int           target       = std::clamp (percent, kMinZoomPercent, kMaxZoomPercent);
+
+
+
+    if (!TryGetZoomGeometry (geometry))
+    {
+        return;
+    }
+
+    targetClient.cx = geometry.insetW + MulDiv (geometry.framebufferW, target, kFullZoomPercent);
+    targetClient.cy = geometry.insetH + MulDiv (geometry.framebufferH, target, kFullZoomPercent);
+
+    if (!IsBelowMinimumClient (targetClient))
+    {
+        SetWindowClientSize ((int) targetClient.cx, (int) targetClient.cy);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ZoomWindow
 //
 //  Grows or shrinks the window by stepPercent of its 100% size. The current
-//  zoom is read from the client width relative to the 100% client size and
-//  snapped to the nearest step, so repeated presses land on 70, 80, 90, ...
-//  even after a manual resize. Only the picture is scaled. The chrome bands
-//  are a fixed size, so the aspect ratio of the picture does not change. A step that would go below the window's
-//  minimum size is skipped, since the minimum would change the aspect ratio.
-//  A no-op while fullscreen.
+//  zoom is snapped to the nearest step first, so repeated presses land on
+//  70, 80, 90, ... even after a manual resize.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void WindowCommandManager::ZoomWindow (int stepPercent)
 {
-    RECT  rcClient       = {};
-    SIZE  fullClient     = {};
-    SIZE  doubleClient   = {};
-    SIZE  targetClient   = {};
-    int   framebufferW   = 0;
-    int   framebufferH   = 0;
-    int   insetW         = 0;
-    int   insetH         = 0;
-    int   currentPercent = 0;
-    int   targetPercent  = 0;
-    bool  hasClientRect  = false;
-    bool  isFullscreen   = m_shell.m_renderer->GetD3D().IsFullscreen();
+    ZoomGeometry  geometry;
 
 
 
-    if (!isFullscreen)
+    if (TryGetZoomGeometry (geometry))
     {
-        hasClientRect = GetClientRect (m_shell.m_hwnd, &rcClient) != FALSE;
-    }
-
-    if (hasClientRect)
-    {
-        // The chrome bands around the picture are a fixed size, so only the
-        // picture is scaled. The difference between the client sizes for the
-        // framebuffer and twice the framebuffer is the size of the picture, and
-        // the rest is chrome.
-        fullClient   = m_shell.m_window->GetClientSizeForFramebufferPx (kFramebufferWidthPx,     kFramebufferHeightPx);
-        doubleClient = m_shell.m_window->GetClientSizeForFramebufferPx (kFramebufferWidthPx * 2, kFramebufferHeightPx * 2);
-        framebufferW = (int) (doubleClient.cx - fullClient.cx);
-        framebufferH = (int) (doubleClient.cy - fullClient.cy);
-        insetW       = (int) fullClient.cx - framebufferW;
-        insetH       = (int) fullClient.cy - framebufferH;
-
-        if (framebufferW > 0 && framebufferH > 0)
-        {
-            currentPercent  = MulDiv (rcClient.right - rcClient.left - insetW, kFullZoomPercent, framebufferW);
-            targetPercent   = ((currentPercent + kZoomStepPercent / 2) / kZoomStepPercent) * kZoomStepPercent + stepPercent;
-            targetPercent   = std::clamp (targetPercent, kMinZoomPercent, kMaxZoomPercent);
-            targetClient.cx = insetW + MulDiv (framebufferW, targetPercent, kFullZoomPercent);
-            targetClient.cy = insetH + MulDiv (framebufferH, targetPercent, kFullZoomPercent);
-
-            if (!IsBelowMinimumClient (targetClient))
-            {
-                SetWindowClientSize ((int) targetClient.cx, (int) targetClient.cy);
-            }
-        }
+        SetZoomPercent (((geometry.percent + kZoomStepPercent / 2) / kZoomStepPercent) * kZoomStepPercent + stepPercent);
     }
 }
 

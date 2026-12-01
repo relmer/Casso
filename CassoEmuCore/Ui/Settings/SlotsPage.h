@@ -118,6 +118,7 @@ public:
 private:
     static RECT          MakeRect          (int l, int t, int w, int h);
     static std::wstring  Widen             (const std::string & narrow);
+    static std::wstring  GetPortLabel      (bool isScsi, size_t port);
     static std::wstring  GetCardName       (const HardwareEntry & entry);
     static int           FindInstalled     (const std::vector<HardwareEntry> & entries, int slot);
     int                  GetSelectedEntry  () const;
@@ -133,6 +134,11 @@ private:
     RECT                 GetRowLabelRect   (int row) const;
     void                 BuildChoices      (int slot, std::vector<SlotCardChoice> & outChoices, int & outIndex, bool & outLocked) const;
     void                 PlaceAdviceTips   (IDxuiTextRenderer & text);
+    void                 MeasureColumns    ();
+    int                  MeasureTextPx     (const std::wstring & str) const;
+    int                  GetListWidthPx    () const;
+    int                  GetDetailLabelColumnPx () const;
+    int                  GetPanelMinWidthPx     ();
     void                 FocusRow          (int slot);
 
     SettingsPanelState            * m_state          = nullptr;
@@ -141,6 +147,8 @@ private:
     RECT                            m_baseRect       = {};
     RECT                            m_panelRect      = {};
     DxuiDpiScaler                   m_scaler;
+    int                             m_slotLabelPx    = 0;   // measured at paint; 0 before the first
+    int                             m_listWidthPx    = 0;
 
     static constexpr size_t  kSlotCount = kLastSlot - kFirstSlot + 1;
 

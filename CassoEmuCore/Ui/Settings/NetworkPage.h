@@ -84,6 +84,14 @@ public:
     // up with the other cards'.
     void  SetColumnsPx (int labelPx, int controlPx) { m_labelPx = labelPx; m_controlPx = controlPx; }
 
+    // The label column: the widest one-line label, then the gap before the
+    // controls.
+    int   GetLabelColumnPx (const DxuiDpiScaler & scaler) const;
+
+    // The narrowest the page's rows can be laid out in with nothing clipped:
+    // the MAC row, and the new forward's fields with Add.
+    int   GetMinWidthPx    (const DxuiDpiScaler & scaler) const;
+
     // Called after a banner shows or hides, which changes what Tab reaches.
     void  SetOnLayoutChanged (std::function<void()> fn) { m_onLayoutChanged = std::move (fn); }
     void  SetOnFocusRequest  (std::function<void (IDxuiControl *)> fn) { m_onFocusRequest = std::move (fn); }
@@ -127,6 +135,7 @@ private:
     int                  LayoutIntro     (int x, int y, int width, const DxuiDpiScaler & scaler);
     int                  LayoutPage      (const RECT & rect, const DxuiDpiScaler & scaler);
     std::wstring         GetMachineTitle () const;
+    static int           MeasureTextPx   (const wchar_t * text, const DxuiDpiScaler & scaler);
 
     int       LayoutCardRows      (int x, int y, int width, const DxuiDpiScaler & scaler);
     int       LayoutForwardRows   (int x, int y, int width, const DxuiDpiScaler & scaler);

@@ -973,6 +973,7 @@
     <ClCompile Include="UiTests\CurvedDisplayMathTests.cpp" />
     <ClCompile Include="UiTests\DeskSceneLayoutTests.cpp" />
     <ClCompile Include="UiTests\ChromeBandLayoutTests.cpp" />
+    <ClCompile Include="UiTests\ChromeStatusBarTests.cpp" />
     <ClCompile Include="UiTests\DeskSceneModelTests.cpp" />
     <ClCompile Include="UiTests\DeskSceneRecorderTests.cpp" />
     <ClCompile Include="UiTests\DeskSceneHitTesterTests.cpp" />
@@ -1018,6 +1019,7 @@
     <ClCompile Include="Dxui\DxuiPopupMenuScrollTests.cpp" />
     <ClCompile Include="Dxui\DxuiPopupMenuIconRowTests.cpp" />
     <ClCompile Include="Dxui\DxuiToolbarTests.cpp" />
+    <ClCompile Include="Dxui\DxuiToolbarLabelPlanTests.cpp" />
     <ClCompile Include="Dxui\DxuiCalendarTests.cpp" />
     <ClCompile Include="Dxui\DxuiCaptionBarTests.cpp" />
     <ClCompile Include="Dxui\DxuiRowLookTests.cpp" />
