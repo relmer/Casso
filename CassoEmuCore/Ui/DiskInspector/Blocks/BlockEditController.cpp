@@ -464,14 +464,15 @@ void BlockEditController::SaveToPreservedCopy()
 //
 //  BlockEditController::Undo
 //
-//  Undoes the last unsaved edit, in or out of editing. With no unsaved edit
-//  to undo, undoes the last save.
+//  Undoes the last unsaved edit, in or out of editing, in whichever image
+//  it was made: both images' edits are one undo order. With no unsaved
+//  edit to undo, undoes the last save of the image being edited.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void BlockEditController::Undo()
 {
-    BlockInspectorModel  & model   = GetEditModel();
+    BlockInspectorModel  & model   = PickUndoModel();
     bool                   canUndo = model.GetEdits().CanUndo();
     uint32_t               block   = 0;
     int                    offset  = 0;
@@ -510,17 +511,17 @@ void BlockEditController::Undo()
 //
 //  BlockEditController::Redo
 //
-//  Redoes the last undone edit, in or out of editing. With no edit to redo,
-//  redoes the last undone save.
+//  Redoes the last undone edit, in or out of editing, in whichever image
+//  it was made. With no edit to redo, redoes the last undone save of the
+//  image being edited.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void BlockEditController::Redo()
 {
-    BlockInspectorModel  & model   = GetEditModel();
-    bool                   canRedo = model.GetEdits().CanRedo();
-    uint32_t               block   = 0;
-    int                    offset  = 0;
+    BlockInspectorModel  * picked = PickRedoModel();
+    uint32_t               block  = 0;
+    int                    offset = 0;
 
 
 
@@ -529,7 +530,7 @@ void BlockEditController::Redo()
         return;
     }
 
-    if (!canRedo)
+    if (picked == nullptr)
     {
         RedoApplied();
         return;
@@ -537,15 +538,82 @@ void BlockEditController::Redo()
 
     m_note.clear();
 
-    if (model.GetEdits().GetRedoAt (block, offset) && model.Redo())
+    if (picked->GetEdits().GetRedoAt (block, offset) && picked->Redo())
     {
         m_parts.view.ShowBlockByte (block, offset);
         m_parts.view.Refresh();
     }
-    else if (model.Redo())
+    else if (picked->Redo())
     {
         m_parts.view.Refresh();
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockEditController::PickUndoModel
+//
+//  The image whose newest unsaved edit is newer: A, or B while comparing.
+//  With no edit to undo in either, the image being edited, for its save.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+BlockInspectorModel & BlockEditController::PickUndoModel()
+{
+    BlockInspectorModel  * other = m_parts.model.GetOtherModel();
+    uint64_t               a     = m_parts.model.GetEdits().GetUndoSequence();
+    uint64_t               b     = other != nullptr ? other->GetEdits().GetUndoSequence() : 0;
+
+
+
+    if (a == 0 && b == 0)
+    {
+        return GetEditModel();
+    }
+
+    return b > a ? *other : m_parts.model;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockEditController::PickRedoModel
+//
+//  The image whose next edit to redo is older, or null for none. An edit
+//  to redo is stale once a newer edit was made in either image, as a new
+//  edit empties the redo of a single undo order.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+BlockInspectorModel * BlockEditController::PickRedoModel()
+{
+    BlockInspectorModel  * other = m_parts.model.GetOtherModel();
+    uint64_t               done  = std::max (m_parts.model.GetEdits().GetUndoSequence(), other != nullptr ? other->GetEdits().GetUndoSequence() : 0);
+    uint64_t               a     = m_parts.model.GetEdits().GetRedoSequence();
+    uint64_t               b     = other != nullptr ? other->GetEdits().GetRedoSequence() : 0;
+    bool                   isA   = a > done;
+    bool                   isB   = b > done;
+
+
+
+    if (isA && isB)
+    {
+        return b < a ? other : &m_parts.model;
+    }
+
+    if (isB)
+    {
+        return other;
+    }
+
+    return isA ? &m_parts.model : nullptr;
 }
 
 

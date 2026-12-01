@@ -72,6 +72,8 @@ private:
     void  PasteIntoBlock      ();
 
     BlockInspectorModel  & GetEditModel     () const;
+    BlockInspectorModel  & PickUndoModel    ();
+    BlockInspectorModel  * PickRedoModel    ();
     std::wstring           GetEditFileName  () const;
     std::wstring           BuildUnsavedText () const;
 

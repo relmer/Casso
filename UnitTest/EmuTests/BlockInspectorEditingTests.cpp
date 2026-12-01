@@ -496,9 +496,12 @@ public:
     }
 
 
-    TEST_METHOD (Undo_CtrlZInBsViewUndoesBsEdit)
+    //  Both images' edits are one undo order: Ctrl+Z undoes the newest edit
+    //  wherever it was made, whichever view has the keys.
+    TEST_METHOD (Undo_BothImagesShareOneUndoOrder)
     {
-        Rig  rig (true);
+        Rig                   rig (true);
+        BlockInspectorModel & b = *rig.model.GetOtherModel();
 
 
 
@@ -506,13 +509,43 @@ public:
         rig.Type (rig.GetViewA());
         rig.Type (rig.GetViewB());
 
-        //  The keys go to A's view, then to B's, as the window routes them.
+        //  The keys are in A's view, but B's edit is the newest.
         Assert::IsTrue (rig.panel.SelectEditView (&rig.GetViewA()));
-        Assert::IsTrue (rig.panel.SelectEditView (&rig.GetViewB()));
         Assert::IsTrue (rig.edits->HandleKey (MakeCtrlKey ('Z')));
 
-        Assert::IsTrue  (rig.model.GetOtherModel()->GetEdits().IsEmpty(), L"Ctrl+Z in B's view undoes B's edit");
+        Assert::IsTrue  (b.GetEdits().IsEmpty(), L"the first Ctrl+Z undoes B's edit, the newest");
         Assert::IsFalse (rig.model.GetEdits().IsEmpty(), L"A's edit is pending");
+
+        Assert::IsTrue (rig.edits->HandleKey (MakeCtrlKey ('Z')));
+        Assert::IsTrue (rig.model.GetEdits().IsEmpty(), L"the second undoes A's");
+
+        Assert::IsTrue  (rig.edits->HandleKey (MakeCtrlKey ('Y')));
+        Assert::IsFalse (rig.model.GetEdits().IsEmpty(), L"the first Ctrl+Y redoes A's edit, the older");
+        Assert::IsTrue  (b.GetEdits().IsEmpty());
+
+        Assert::IsTrue  (rig.edits->HandleKey (MakeCtrlKey ('Y')));
+        Assert::IsFalse (b.GetEdits().IsEmpty(), L"the second redoes B's");
+    }
+
+
+    //  A new edit in one image ends the redo of an edit undone in the other.
+    TEST_METHOD (Undo_ANewEditInEitherImageEndsTheRedo)
+    {
+        Rig                   rig (true);
+        BlockInspectorModel & b = *rig.model.GetOtherModel();
+
+
+
+        rig.panel.SetEditing (true);
+        rig.Type (rig.GetViewB());
+        rig.edits->Undo();
+
+        Assert::IsTrue (b.GetEdits().IsEmpty());
+
+        rig.Type (rig.GetViewA());
+        rig.edits->Redo();
+
+        Assert::IsTrue (b.GetEdits().IsEmpty(), L"B's undone edit isn't redone after A's new edit");
     }
 
 
