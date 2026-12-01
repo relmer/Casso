@@ -98,8 +98,7 @@ void ExplorerAddressBar::Configure()
     {
         if (index >= 0 && index < (int) m_addressSegments.size())
         {
-            m_context.browser.GetNavigator().NavigateToLocation (m_addressSegments[(size_t) index].location);
-            m_context.listPane.FillList();
+            NavigateFromAddress (m_addressSegments[(size_t) index].location);
         }
     });
     m_address->SetOnSubmit    ([this] (const std::wstring & text) { SubmitAddress (text); });
@@ -703,19 +702,28 @@ void ExplorerAddressBar::FillAddress()
 //
 //  ExplorerAddressBar::SubmitAddress
 //
-//  A path that goes nowhere says so and leaves the text as typed.
+//  A path that goes nowhere is reported, and the text is left as typed.
+//  Quotes around a pasted path are removed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ExplorerAddressBar::SubmitAddress (const std::wstring & text)
+void ExplorerAddressBar::SubmitAddress (const std::wstring & typed)
 {
     //  A path past MAX_PATH reaches the file system only with the long-path prefix.
-    bool  isLong = text.size() >= MAX_PATH && text.size() > 2 && text[1] == L':';
+    bool          isQuoted = typed.size() >= 2 && typed.front() == L'"' && typed.back() == L'"';
+    std::wstring  text     = isQuoted ? typed.substr (1, typed.size() - 2) : typed;
+    bool          isLong   = text.size() >= MAX_PATH && text.size() > 2 && text[1] == L':';
 
 
 
-    if (m_context.browser.GetNavigator().NavigateToAddress (isLong ? L"\\\\?\\" + text : text))
+    if (TrySelectPickedFile (text))
     {
+        AddTypedPath (BrowserNavigator::RootOnSystemDrive (text));
+        m_context.window.SaveSession();
+    }
+    else if (m_context.browser.GetNavigator().NavigateToAddress (isLong ? L"\\\\?\\" + text : text))
+    {
+        m_context.pickerSearch.Clear();
         m_context.input.SetFocusPane (ExplorerPane::List);
         m_context.listPane.FillList();
 
@@ -734,6 +742,59 @@ void ExplorerAddressBar::SubmitAddress (const std::wstring & text)
     {
         m_context.window.ShowMessage (L"Casso Explorer can't find \"" + text + L"\". Check the path and try again.", MB_ICONWARNING);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerAddressBar::NavigateFromAddress
+//
+//  A picker's search is emptied, so every file in a place picked from the
+//  address bar is listed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExplorerAddressBar::NavigateFromAddress (const Location & location)
+{
+    m_context.pickerSearch.Clear();
+    m_context.browser.GetNavigator().NavigateToLocation (location);
+    m_context.listPane.FillList();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerAddressBar::TrySelectPickedFile
+//
+//  A picker given a file's path opens the file's folder and selects the file,
+//  ready to be inserted, rather than opening the disk image. False in a
+//  window that isn't a picker, or for a path that isn't a file.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ExplorerAddressBar::TrySelectPickedFile (const std::wstring & path)
+{
+    std::filesystem::path  file   = BrowserNavigator::RootOnSystemDrive (BrowserNavigator::ExpandVariables (path));
+    bool                   isFile = m_context.IsPicker() && m_context.app.fs != nullptr && file.has_parent_path() && m_context.app.fs->Exists (file.wstring());
+
+
+
+    if (isFile)
+    {
+        m_context.pickerSearch.Clear();
+        m_context.browser.GetNavigator().NavigateToLocation (Location::MakeHostFolder (file.parent_path().wstring()));
+        m_context.listPane.FillList();
+        m_context.listPane.SelectRowNamed (file.filename().wstring());
+        m_context.input.SetFocusPane (ExplorerPane::List);
+    }
+
+    return isFile;
 }
 
 
@@ -795,11 +856,7 @@ void ExplorerAddressBar::ShowAddressMenu (int index, const RECT & anchor)
 
         command->label = EscapeMnemonics (child.label);
 
-        command->dispatch = [this, target]()
-        {
-            m_context.browser.GetNavigator().NavigateToLocation (target);
-            m_context.listPane.FillList();
-        };
+        command->dispatch = [this, target]() { NavigateFromAddress (target); };
 
         items.push_back (DxuiPopupMenuItem::ForCommand (command));
         m_context.menus.GetMenuCommands().push_back (std::move (command));
@@ -1164,11 +1221,7 @@ void ExplorerAddressBar::ShowAddressOverflowMenu (const RECT & anchor)
         Location                      target  = m_addressSegments[(size_t) i].location;
 
         command->label    = EscapeMnemonics (m_addressSegments[(size_t) i].label);
-        command->dispatch = [this, target]()
-        {
-            m_context.browser.GetNavigator().NavigateToLocation (target);
-            m_context.listPane.FillList();
-        };
+        command->dispatch = [this, target]() { NavigateFromAddress (target); };
 
         items.push_back (DxuiPopupMenuItem::ForCommand (command));
         m_context.menus.GetMenuCommands().push_back (std::move (command));
@@ -1591,6 +1644,8 @@ void ExplorerAddressBar::ShowAddressRootsMenu (const RECT & anchor)
         command->menuImage = m_context.shellIcons.GetForPath (target, true);
         command->dispatch  = [this, target, own]()
         {
+            m_context.pickerSearch.Clear();
+
             if (own.kind != Location::Kind::None)
             {
                 m_context.browser.GetNavigator().NavigateToLocation (own);
@@ -1652,6 +1707,8 @@ void ExplorerAddressBar::ShowHistoryMenu (bool forward, const RECT & anchor)
         command->label    = EscapeMnemonics (BrowserCells::GetLocationLabel (stack[stack.size() - 1 - i]));
         command->dispatch = [this, forward, steps]()
         {
+            m_context.pickerSearch.Clear();
+
             if (forward ? m_context.browser.GetNavigator().GoForwardBy (steps) : m_context.browser.GetNavigator().GoBackBy (steps))
             {
                 m_context.listPane.FillList();

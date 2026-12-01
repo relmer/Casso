@@ -6,6 +6,7 @@
 #include "CassoExplorer/Window/IExplorerWindow.h"
 #include "CassoExplorer/Window/Managers/ExplorerInput.h"
 #include "CassoExplorer/Window/Managers/ExplorerPickerMode.h"
+#include "CassoExplorer/Window/Panes/ExplorerAddressBar.h"
 #include "CassoExplorer/Window/Panes/ExplorerListPane.h"
 #include "CassoExplorer/Window/Panes/ExplorerPickerBar.h"
 #include "CassoExplorer/Window/Panes/ExplorerPickerSearch.h"
@@ -50,12 +51,13 @@ void ExplorerPickerSearch::Create()
     m_context.window.SetMouseHandler (m_box, [this] (const DxuiMouseEvent & ev) { return HandleMouse (ev); });
 
     m_box->SetPlaceholder (L"Search by name");
-    m_box->SetOnChange    ([this] (const std::wstring & text) { ApplyFilter (text); });
+    m_box->SetOnChange    ([this] (const std::wstring & text) { HandleChange (text); });
 
     if (!m_context.app.picker->initialSearch.empty())
     {
         m_box->SetText (m_context.app.picker->initialSearch);
         m_context.browser.SetNameFilter (m_context.app.picker->initialSearch);
+        m_lastText = m_context.app.picker->initialSearch;
     }
 }
 
@@ -134,6 +136,50 @@ void ExplorerPickerSearch::Focus()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ExplorerPickerSearch::Clear
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExplorerPickerSearch::Clear()
+{
+    if (m_box == nullptr || m_box->GetText().empty())
+    {
+        return;
+    }
+
+    m_box->SetText (L"");
+    m_lastText.clear();
+    m_context.browser.SetNameFilter (L"");
+    m_context.pickerBar.Update();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerPickerSearch::IsRootedPath
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ExplorerPickerSearch::IsRootedPath (const std::wstring & text)
+{
+    std::wstring  path    = text.starts_with (L'"') ? text.substr (1) : text;
+    bool          isDrive = path.size() >= 3 && iswalpha (path[0]) && path[1] == L':' && path[2] == L'\\';
+    bool          isUnc   = path.starts_with (L"\\\\");
+
+
+
+    return isDrive || isUnc;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ExplorerPickerSearch::GetText
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -204,7 +250,11 @@ bool ExplorerPickerSearch::HandleKey (const DxuiKeyEvent & ev)
 
     if (isDown && ev.vk == VK_RETURN)
     {
-        if (m_context.browser.GetRows().size() == 1)
+        if (IsRootedPath (m_box->GetText()))
+        {
+            m_context.addressBar.SubmitAddress (m_box->GetText());
+        }
+        else if (m_context.browser.GetRows().size() == 1)
         {
             m_context.listPane.SetListSelection ({ 0 });
             m_context.pickerMode.Confirm();
@@ -220,6 +270,7 @@ bool ExplorerPickerSearch::HandleKey (const DxuiKeyEvent & ev)
     if (isDown && ev.vk == VK_ESCAPE && !m_box->GetText().empty())
     {
         m_box->SetText (L"");
+        m_lastText.clear();
         ApplyFilter (L"");
         return true;
     }
@@ -258,6 +309,37 @@ void ExplorerPickerSearch::HandleFocusChanged (bool isFocused)
 bool ExplorerPickerSearch::IsCaretOn() const
 {
     return m_box != nullptr && m_box->IsCaretOn();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerPickerSearch::HandleChange
+//
+//  A paste is a change that adds more than one character at once. A pasted
+//  path goes to that path, as the address bar does. A path typed a key at a
+//  time goes there on Enter, so a folder partway along isn't opened.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExplorerPickerSearch::HandleChange (const std::wstring & text)
+{
+    bool  isPaste = text.size() > m_lastText.size() + 1;
+
+
+
+    m_lastText = text;
+
+    if (isPaste && IsRootedPath (text))
+    {
+        m_context.addressBar.SubmitAddress (text);
+        return;
+    }
+
+    ApplyFilter (text);
 }
 
 
