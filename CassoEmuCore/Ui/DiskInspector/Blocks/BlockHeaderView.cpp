@@ -48,8 +48,8 @@ void BlockHeaderView::Create (DxuiPanel & parent, StepFn step, ActionFn copy, Ac
     m_undo->SetVisible     (false);
     m_useOther->SetVisible (false);
     m_cancel->SetVisible   (false);
-    m_export->SetVisible   (false);
-    m_import->SetVisible   (false);
+    m_export->SetVisible   ((bool) m_onExport);
+    m_import->SetVisible   ((bool) m_onImport);
 
     for (size_t i = 0; i < kMaxPathLinks; i++)
     {
@@ -81,7 +81,11 @@ void BlockHeaderView::Create (DxuiPanel & parent, StepFn step, ActionFn copy, Ac
 void BlockHeaderView::SetOnExport (ActionFn fn)
 {
     m_onExport = std::move (fn);
-    m_export->SetVisible ((bool) m_onExport);
+
+    if (m_export != nullptr)
+    {
+        m_export->SetVisible ((bool) m_onExport);
+    }
 }
 
 
@@ -97,7 +101,11 @@ void BlockHeaderView::SetOnExport (ActionFn fn)
 void BlockHeaderView::SetOnImport (ActionFn fn)
 {
     m_onImport = std::move (fn);
-    m_import->SetVisible ((bool) m_onImport);
+
+    if (m_import != nullptr)
+    {
+        m_import->SetVisible ((bool) m_onImport);
+    }
 }
 
 
