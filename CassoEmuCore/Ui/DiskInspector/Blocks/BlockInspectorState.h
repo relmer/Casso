@@ -24,7 +24,16 @@ struct BlockEditState;
 class BlockInspectorState
 {
 public:
-    static std::wstring                          BuildTitle        (const std::wstring & fileName, const std::wstring & note, bool hasEdits, size_t & outMarkAt);
+    struct TitleParts
+    {
+        std::wstring  fileName;
+        std::wstring  otherName;                  // the image compared with; empty outside a comparison
+        std::wstring  note;                       // at the end, such as that the file can't be read
+        bool          hasEdits      = false;      // the image has unsaved changes
+        bool          hasOtherEdits = false;      // and the image compared with
+    };
+
+    static std::wstring                          BuildTitle        (const TitleParts & parts, vector<size_t> & outMarks);
     static BlockEditState                        BuildEditState    (const BlockInspectorModel & model, bool isBusy, bool isEditing, const std::wstring & note);
     static vector<InspectorStatusBar::LeadItem>  BuildLead         (const BlockInspectorModel & model, bool isBusy, const vector<SummaryChip> & chips, const std::wstring & selectionLine);
 

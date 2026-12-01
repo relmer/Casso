@@ -50,9 +50,10 @@ HRESULT BlockInspectorWindow::Open (
 
 
 
-    HRESULT                   hr     = S_OK;
-    DxuiWindow::CreateParams  params;
-    size_t                    markAt = std::wstring::npos;
+    HRESULT                          hr     = S_OK;
+    DxuiWindow::CreateParams         params;
+    BlockInspectorState::TitleParts  parts;
+    vector<size_t>                   marks;
 
 
 
@@ -61,7 +62,8 @@ HRESULT BlockInspectorWindow::Open (
 
     outError.clear();
 
-    params.title                    = BlockInspectorState::BuildTitle (m_session.GetFileName(), std::wstring(), false, markAt);
+    parts.fileName                  = m_session.GetFileName();
+    params.title                    = BlockInspectorState::BuildTitle (parts, marks);
     params.hInstance                = hInstance;
     params.ownerHwnd                = nullptr;
     params.placementAnchorHwnd      = owner;

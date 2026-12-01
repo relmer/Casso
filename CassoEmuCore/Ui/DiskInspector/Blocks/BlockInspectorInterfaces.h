@@ -158,7 +158,7 @@ public:
     virtual void    CloseWindow  () = 0;
     virtual void    RequestClose () = 0;
     virtual void    MarkDirty    () = 0;
-    virtual void    SetCaption   (const std::wstring & title, size_t markAt) = 0;
+    virtual void    SetCaption   (const std::wstring & title, const vector<size_t> & marks) = 0;
     virtual double  GetZoom      () const = 0;
     virtual void    SetZoom      (double zoom) = 0;
 };

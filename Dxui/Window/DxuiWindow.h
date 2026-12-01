@@ -251,6 +251,7 @@ public:
     void                SetTheme           (const IDxuiTheme * theme);
     const IDxuiTheme  * GetTheme           () const { return m_theme; }
     void                SetTitle           (const std::wstring & title, size_t markAt = std::wstring::npos);
+    void                SetTitle           (const std::wstring & title, const std::vector<size_t> & marks);
     void                SetTitleChips      (const std::vector<DxuiTitleChip> & chips);
 
     //  The icon for the taskbar, Alt+Tab and the caption's top left corner.

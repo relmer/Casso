@@ -59,26 +59,62 @@ public:
     }
 
 
-    TEST_METHOD (Title_HasTheNameAndTheNoteWithNoMark)
+    TEST_METHOD (Title_ComparingHasBothNamesWithNoMark)
     {
-        size_t  markAt = 0;
+        BlockInspectorState::TitleParts  parts;
+        vector<size_t>                   marks;
 
 
 
-        Assert::AreEqual (std::wstring (L"Block inspector - vol.po compared with b.po"), BlockInspectorState::BuildTitle (L"vol.po", L" compared with b.po", false, markAt));
-        Assert::IsTrue (markAt == std::wstring::npos);
+        parts.fileName  = L"vol.po";
+        parts.otherName = L"b.po";
+
+        Assert::AreEqual (std::wstring (L"Block inspector - Comparing vol.po with b.po"), BlockInspectorState::BuildTitle (parts, marks));
+        Assert::IsTrue   (marks.empty());
     }
 
 
     TEST_METHOD (Title_WithEditsMarksAfterTheName)
     {
-        size_t        markAt = 0;
-        std::wstring  title  = BlockInspectorState::BuildTitle (L"vol.po", L" (the file can't be read)", true, markAt);
+        BlockInspectorState::TitleParts  parts;
+        vector<size_t>                   marks;
+        std::wstring                     title;
 
 
 
-        Assert::AreEqual (std::wstring (L"Block inspector - vol.po").size(), markAt);
-        Assert::AreEqual (std::wstring (L" (the file can't be read)"), title.substr (markAt));
+        parts.fileName = L"vol.po";
+        parts.note     = L" (the file can't be read)";
+        parts.hasEdits = true;
+        title          = BlockInspectorState::BuildTitle (parts, marks);
+
+        Assert::AreEqual ((size_t) 1, marks.size());
+        Assert::AreEqual (std::wstring (L"Block inspector - vol.po").size(), marks[0]);
+        Assert::AreEqual (std::wstring (L" (the file can't be read)"), title.substr (marks[0]));
+    }
+
+
+    TEST_METHOD (Title_ComparingMarksEachImageWithEdits)
+    {
+        BlockInspectorState::TitleParts  parts;
+        vector<size_t>                   marks;
+        std::wstring                     title;
+
+
+
+        parts.fileName      = L"a.po";
+        parts.otherName     = L"b.po";
+        parts.hasOtherEdits = true;
+        title               = BlockInspectorState::BuildTitle (parts, marks);
+
+        Assert::AreEqual ((size_t) 1, marks.size(), L"only B has edits");
+        Assert::AreEqual (title.size(), marks[0], L"B's dot is after its name");
+
+        parts.hasEdits = true;
+        title          = BlockInspectorState::BuildTitle (parts, marks);
+
+        Assert::AreEqual ((size_t) 2, marks.size(), L"a dot for each image");
+        Assert::AreEqual (std::wstring (L"Block inspector - Comparing a.po").size(), marks[0]);
+        Assert::AreEqual (std::wstring (L" with b.po"), title.substr (marks[0], marks[1] - marks[0]));
     }
 
 

@@ -4287,11 +4287,40 @@ void DxuiHwndSource::LayoutCaption (const RECT & clientDip)
 
 void DxuiHwndSource::SetTitle (const std::wstring & title, size_t markAt)
 {
-    std::wstring  text = (markAt <= title.size()) ? title.substr (0, markAt) + L" " + s_kpszUnsavedMark + title.substr (markAt) : title;
+    SetTitle (title, markAt <= title.size() ? std::vector<size_t> { markAt } : std::vector<size_t>());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetTitle
+//
+//  A dot at each position in `marks`, as for a window that edits two
+//  files. The window text has a black circle at each.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiHwndSource::SetTitle (const std::wstring & title, const std::vector<size_t> & marks)
+{
+    std::vector<size_t>  sorted = marks;
+    std::wstring         text   = title;
 
 
 
     DXUI_ASSERT_UI_THREAD();
+
+    std::sort (sorted.begin(), sorted.end());
+
+    for (auto it = sorted.rbegin(); it != sorted.rend(); ++it)
+    {
+        if (*it <= text.size())
+        {
+            text.insert (*it, std::wstring (L" ") + s_kpszUnsavedMark);
+        }
+    }
 
     m_params.title = text;
 
@@ -4302,7 +4331,7 @@ void DxuiHwndSource::SetTitle (const std::wstring & title, size_t markAt)
 
     if (m_caption)
     {
-        m_caption->SetTitle (title, markAt);
+        m_caption->SetTitle (title, sorted);
         if (m_hwnd != nullptr)
         {
             InvalidateRect (m_hwnd, nullptr, FALSE);

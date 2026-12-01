@@ -330,7 +330,7 @@ void BlockFileSession::CompareWithFile (const std::wstring & path)
                             }
                             else if (SUCCEEDED (result->hr))
                             {
-                                m_titleNote = L" compared with " + name;
+                                m_otherName = name;
                                 UpdateTitle();
                             }
 
@@ -351,7 +351,7 @@ void BlockFileSession::CompareWithFile (const std::wstring & path)
 void BlockFileSession::EndComparison()
 {
     m_model.EndComparison();
-    m_titleNote.clear();
+    m_otherName.clear();
     UpdateTitle();
     m_view->Refresh();
 }
@@ -364,22 +364,32 @@ void BlockFileSession::EndComparison()
 //
 //  BlockFileSession::UpdateTitle
 //
-//  The window's title, set only when it changes.
+//  The window's title, set only when it changes. Each image with unsaved
+//  changes has a dot after its name.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void BlockFileSession::UpdateTitle()
 {
-    size_t        markAt = std::wstring::npos;
-    std::wstring  title  = BlockInspectorState::BuildTitle (GetFileName(), m_titleNote, m_model.IsOpen() && m_model.HasUnsavedEdits(), markAt);
+    const BlockInspectorModel        * other = m_model.GetOtherModel();
+    BlockInspectorState::TitleParts    parts;
+    vector<size_t>                     marks;
+    std::wstring                       title;
 
 
 
-    if (title != m_title || markAt != m_titleMark)
+    parts.fileName      = GetFileName();
+    parts.otherName     = other != nullptr ? m_otherName : std::wstring();
+    parts.note          = m_titleNote;
+    parts.hasEdits      = m_model.IsOpen() && !m_model.GetEdits().IsEmpty();
+    parts.hasOtherEdits = other != nullptr && !other->GetEdits().IsEmpty();
+    title               = BlockInspectorState::BuildTitle (parts, marks);
+
+    if (title != m_title || marks != m_titleMarks)
     {
-        m_title     = title;
-        m_titleMark = markAt;
-        m_frame.SetCaption (title, markAt);
+        m_title      = title;
+        m_titleMarks = marks;
+        m_frame.SetCaption (title, marks);
     }
 }
 

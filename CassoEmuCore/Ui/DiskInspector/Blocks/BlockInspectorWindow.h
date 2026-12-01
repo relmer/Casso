@@ -100,7 +100,7 @@ public:
     void    CloseWindow  () override;
     void    RequestClose () override                                         { OnWindowClose(); }
     void    MarkDirty    () override                                         { m_isDirty = true; }
-    void    SetCaption   (const std::wstring & title, size_t markAt) override { SetTitle (title, markAt); }
+    void    SetCaption   (const std::wstring & title, const vector<size_t> & marks) override { SetTitle (title, marks); }
     double  GetZoom      () const override                                   { return m_zoom; }
     void    SetZoom      (double zoom) override;
 

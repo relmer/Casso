@@ -91,6 +91,10 @@ public:
     void  ConfigureButtons (Buttons buttons);
     void  SetSystemHwnd    (HWND hwnd);
     void  SetTitle         (const std::wstring & title, size_t markAt = std::wstring::npos);
+
+    //  A title with an unsaved-changes dot at each position in `marks`, as
+    //  for a window that edits two files.
+    void  SetTitle         (const std::wstring & title, const std::vector<size_t> & marks);
     void  SetAppIcon       (std::vector<uint32_t> bgraPremul, int widthPx, int heightPx);
     void  SetMaximized     (bool maximized);
 
@@ -156,7 +160,7 @@ private:
     bool                                 m_renderCaption     = false;
     Buttons                              m_buttons           = Buttons::None;
     std::wstring                         m_title;
-    size_t                               m_markAt            = std::wstring::npos;
+    std::vector<size_t>                  m_marks;                       // the unsaved-changes dots' positions in m_title, ascending
     bool                                 m_titleCut          = false;
     RECT                                 m_titleRectPx       = {};
     std::vector<DxuiTitleChip>           m_chips;

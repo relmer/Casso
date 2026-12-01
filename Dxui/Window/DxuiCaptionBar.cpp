@@ -120,10 +120,37 @@ void DxuiCaptionBar::SetSystemHwnd (HWND hwnd)
 
 void DxuiCaptionBar::SetTitle (const std::wstring & title, size_t markAt)
 {
+    SetTitle (title, markAt <= title.size() ? std::vector<size_t> { markAt } : std::vector<size_t>());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetTitle
+//
+//  Positions past the title's end are dropped.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiCaptionBar::SetTitle (const std::wstring & title, const std::vector<size_t> & marks)
+{
     DXUI_ASSERT_UI_THREAD();
 
-    m_title  = title;
-    m_markAt = (markAt <= title.size()) ? markAt : std::wstring::npos;
+    m_title = title;
+    m_marks.clear();
+
+    for (size_t at : marks)
+    {
+        if (at <= title.size())
+        {
+            m_marks.push_back (at);
+        }
+    }
+
+    std::sort (m_marks.begin(), m_marks.end());
 }
 
 
@@ -494,11 +521,11 @@ void DxuiCaptionBar::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, co
 //
 //  PaintTitle
 //
-//  One line, as Windows draws a caption. The unsaved-changes dot at
-//  m_markAt always has its room. A title too long for the rest is cut in
-//  the middle with an ellipsis: first the text before the dot, then, if
-//  the title is too wide after that, the text after it. Returns the width
-//  drawn, where the chips start.
+//  One line, as Windows draws a caption. Each unsaved-changes dot in
+//  m_marks always has its room, with a gap before it and one after it. A
+//  title too long for the rest is cut in the middle with an ellipsis: the
+//  text before the first dot first, then each later piece in turn until
+//  the title fits. Returns the width drawn, where the chips start.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -509,44 +536,71 @@ float DxuiCaptionBar::PaintTitle (IDxuiPainter & painter, IDxuiTextRenderer & te
 
 
 
-    bool          isMarked = m_markAt != std::wstring::npos;
-    float         leftPx   = (float) areaPx.left;
-    float         topPx    = (float) areaPx.top;
-    float         widthPx  = (float) (areaPx.right - areaPx.left);
-    float         heightPx = (float) (areaPx.bottom - areaPx.top);
-    float         dotPx    = fontPx * kDotFraction;
-    float         markPx   = isMarked ? fontPx * kGapFraction + dotPx : 0.0f;
-    float         roomPx   = std::max (0.0f, widthPx - markPx);
-    std::wstring  head     = isMarked ? m_title.substr (0, m_markAt) : m_title;
-    std::wstring  tail     = isMarked ? m_title.substr (m_markAt) : std::wstring();
-    float         headPx   = MeasureTitle (text, head, fontPx);
-    float         tailPx   = MeasureTitle (text, tail, fontPx);
-    HRESULT       hr       = S_OK;
+    float                      leftPx   = (float) areaPx.left;
+    float                      topPx    = (float) areaPx.top;
+    float                      widthPx  = (float) (areaPx.right - areaPx.left);
+    float                      heightPx = (float) (areaPx.bottom - areaPx.top);
+    float                      dotPx    = fontPx * kDotFraction;
+    float                      gapPx    = fontPx * kGapFraction;
+    float                      markPx   = gapPx + dotPx + gapPx;
+    float                      roomPx   = std::max (0.0f, widthPx - markPx * (float) m_marks.size());
+    float                      totalPx  = 0.0f;
+    float                      x        = leftPx;
+    size_t                     start    = 0;
+    std::vector<std::wstring>  pieces;
+    std::vector<float>         widths;
+    std::wstring               shown;
+    HRESULT                    hr       = S_OK;
 
 
 
-    if (headPx + tailPx > roomPx)
+    //  The pieces of the title between the dots, before the first and after
+    //  the last.
+    for (size_t at : m_marks)
     {
-        head   = FitTitle (text, head, fontPx, roomPx - tailPx);
-        headPx = MeasureTitle (text, head, fontPx);
-        tail   = FitTitle (text, tail, fontPx, roomPx - headPx);
+        pieces.push_back (m_title.substr (start, at - start));
+        start = at;
     }
 
-    m_titleCut    = head + tail != m_title;
+    pieces.push_back (m_title.substr (start));
+
+    for (const std::wstring & piece : pieces)
+    {
+        widths.push_back (MeasureTitle (text, piece, fontPx));
+        totalPx += widths.back();
+    }
+
+    for (size_t i = 0; i < pieces.size() && totalPx > roomPx; i++)
+    {
+        totalPx  -= widths[i];
+        pieces[i] = FitTitle (text, pieces[i], fontPx, std::max (0.0f, roomPx - totalPx));
+        widths[i] = MeasureTitle (text, pieces[i], fontPx);
+        totalPx  += widths[i];
+    }
+
+    for (const std::wstring & piece : pieces)
+    {
+        shown += piece;
+    }
+
+    m_titleCut    = shown != m_title;
     m_titleRectPx = areaPx;
 
-    hr = text.DrawString (head.c_str(), leftPx, topPx, widthPx, heightPx, theme.CaptionForeground(), fontPx, kTitleFamily, DxuiTextHAlign::Left, DxuiTextVAlign::Center);
-    IGNORE_RETURN_VALUE (hr, S_OK);
-
-    if (isMarked)
+    for (size_t i = 0; i < pieces.size(); i++)
     {
-        painter.FillCircle (leftPx + headPx + markPx - dotPx / 2.0f, topPx + heightPx / 2.0f, dotPx / 2.0f, theme.ErrorForeground());
-
-        hr = text.DrawString (tail.c_str(), leftPx + headPx + markPx, topPx, std::max (0.0f, widthPx - headPx - markPx), heightPx, theme.CaptionForeground(), fontPx, kTitleFamily, DxuiTextHAlign::Left, DxuiTextVAlign::Center);
+        hr = text.DrawString (pieces[i].c_str(), x, topPx, std::max (0.0f, leftPx + widthPx - x), heightPx, theme.CaptionForeground(), fontPx, kTitleFamily, DxuiTextHAlign::Left, DxuiTextVAlign::Center);
         IGNORE_RETURN_VALUE (hr, S_OK);
+
+        x += widths[i];
+
+        if (i < m_marks.size())
+        {
+            painter.FillCircle (x + gapPx + dotPx / 2.0f, topPx + heightPx / 2.0f, dotPx / 2.0f, theme.ErrorForeground());
+            x += markPx;
+        }
     }
 
-    return std::min (widthPx, headPx + markPx + MeasureTitle (text, tail, fontPx));
+    return std::min (widthPx, x - leftPx);
 }
 
 

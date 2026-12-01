@@ -15,21 +15,44 @@
 //
 //  BlockInspectorState::BuildTitle
 //
-//  "Block inspector - " and the file's name, then a note such as the image
-//  it is compared with. `outMarkAt` is where the red dot goes after the
-//  name while edits are pending, or npos.
+//  "Block inspector - " and the file's name, or while comparing,
+//  "Block inspector - Comparing <A> with <B>"; then a note, such as that
+//  the file can't be read. `outMarks` has where a red dot goes after each
+//  name with pending edits.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring BlockInspectorState::BuildTitle (const std::wstring & fileName, const std::wstring & note, bool hasEdits, size_t & outMarkAt)
+std::wstring BlockInspectorState::BuildTitle (const TitleParts & parts, vector<size_t> & outMarks)
 {
-    std::wstring  name = kpszTitlePrefix + fileName;
+    std::wstring  title = kpszTitlePrefix;
 
 
 
-    outMarkAt = hasEdits ? name.size() : std::wstring::npos;
+    outMarks.clear();
 
-    return name + note;
+    if (!parts.otherName.empty())
+    {
+        title += L"Comparing ";
+    }
+
+    title += parts.fileName;
+
+    if (parts.hasEdits)
+    {
+        outMarks.push_back (title.size());
+    }
+
+    if (!parts.otherName.empty())
+    {
+        title += L" with " + parts.otherName;
+
+        if (parts.hasOtherEdits)
+        {
+            outMarks.push_back (title.size());
+        }
+    }
+
+    return title + parts.note;
 }
 
 
