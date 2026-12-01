@@ -161,10 +161,12 @@ std::wstring CassoExplorerNewDiskChoices::ApplyExtension (const std::wstring & n
 {
     int           containers = (int) ARRAYSIZE (kContainers);
     const char  * extension  = kContainers[(containerIndex >= 0 && containerIndex < containers) ? containerIndex : 0].value;
+    int           container  = 0;
+    int           format     = 0;
 
 
 
-    if (name.rfind (L'.') != std::wstring::npos)
+    if (GetChoicesForExtension (name, container, format))
     {
         return name;
     }
