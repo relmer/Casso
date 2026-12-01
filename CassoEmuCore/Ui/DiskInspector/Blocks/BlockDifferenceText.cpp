@@ -546,11 +546,11 @@ std::wstring BlockDifferenceText::MakeKey (const vector<BlockDifferenceItem> & i
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  BlockDifferenceText::GetExpandedKeys
+//  BlockDifferenceText::GetCollapsedKeys
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::set<std::wstring> BlockDifferenceText::GetExpandedKeys (const std::set<std::wstring> & earlier, const vector<BlockDifferenceItem> & items)
+std::set<std::wstring> BlockDifferenceText::GetCollapsedKeys (const std::set<std::wstring> & earlier, const vector<BlockDifferenceItem> & items)
 {
     std::set<std::wstring>  keys = earlier;
 
@@ -558,13 +558,13 @@ std::set<std::wstring> BlockDifferenceText::GetExpandedKeys (const std::set<std:
 
     for (const BlockDifferenceItem & item : items)
     {
-        if (item.isExpanded)
+        if (item.children.empty() || item.isExpanded)
         {
-            keys.insert (item.key);
+            keys.erase (item.key);
         }
         else
         {
-            keys.erase (item.key);
+            keys.insert (item.key);
         }
     }
 
@@ -577,15 +577,15 @@ std::set<std::wstring> BlockDifferenceText::GetExpandedKeys (const std::set<std:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  BlockDifferenceText::ExpandKeys
+//  BlockDifferenceText::ExpandAllBut
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void BlockDifferenceText::ExpandKeys (const std::set<std::wstring> & keys, vector<BlockDifferenceItem> & ioItems)
+void BlockDifferenceText::ExpandAllBut (const std::set<std::wstring> & keys, vector<BlockDifferenceItem> & ioItems)
 {
     for (BlockDifferenceItem & item : ioItems)
     {
-        item.isExpanded = !item.children.empty() && keys.contains (item.key);
+        item.isExpanded = !item.children.empty() && !keys.contains (item.key);
     }
 }
 

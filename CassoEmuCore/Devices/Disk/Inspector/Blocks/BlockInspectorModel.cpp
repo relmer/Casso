@@ -1421,6 +1421,39 @@ bool BlockInspectorModel::TypeCharacter (int offset, wchar_t ch)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BlockInspectorModel::TypeAt
+//
+//  Typing into any block, as into the other image's block while comparing.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BlockInspectorModel::TypeAt (uint32_t block, int offset, bool isHexColumn, bool isHighNibble, wchar_t ch)
+{
+    HRESULT  hr        = S_OK;
+    Block    base      = {};
+    bool     isInside  = block < GetBlockCount();
+    bool     isChanged = false;
+
+
+
+    CBR (isInside);
+
+    hr = ReadStoredBlock (block, base);
+    CHR (hr);
+
+    isChanged = isHexColumn ? m_edits.TypeHexDigit (block, base, offset, isHighNibble, ch)
+                            : m_edits.TypeCharacter (block, base, offset, ch);
+
+Error:
+    return isChanged;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BlockInspectorModel::Paste
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1711,7 +1744,7 @@ HRESULT BlockInspectorModel::WriteBlocks (const std::map<uint32_t, Block> & bloc
 
     if (IsComparing())
     {
-        hr = ComputeDifferences (progress);
+        hr = Recompare (progress);
 
         if (hr == E_ABORT)
         {

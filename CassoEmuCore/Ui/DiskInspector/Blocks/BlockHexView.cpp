@@ -70,3 +70,18 @@ bool BlockHexView::OnMouse (const DxuiMouseEvent & ev)
 
     return isHandled;
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockHexView::Paint
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockHexView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
+{
+    DxuiHexView::Paint (painter, text, m_paintTheme != nullptr ? *m_paintTheme : theme);
+}

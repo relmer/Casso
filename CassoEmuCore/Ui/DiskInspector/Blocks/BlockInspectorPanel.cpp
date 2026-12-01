@@ -69,7 +69,6 @@ void BlockInspectorPanel::Init (BlockInspectorModel * model, BlockInspectorWorke
     if (const DxuiTheme * dxuiTheme = dynamic_cast<const DxuiTheme *> (theme))
     {
         m_viewContext.palette = DiskInspectorPalette::Resolve (*dxuiTheme);
-        m_hexPane.SetDifferenceArgb (m_viewContext.palette.colors.difference);
     }
 
     m_jobs.SetWorker   (worker);
@@ -141,41 +140,50 @@ void BlockInspectorPanel::Init (BlockInspectorModel * model, BlockInspectorWorke
 //
 //  BlockInspectorPanel::InitHexMenu
 //
-//  While comparing, A's hex menu can take the other image's block.
+//  While comparing, A's hex menu can take the other image's block, and
+//  either view's menu has where B's view goes, as in the Sector data tab.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void BlockInspectorPanel::InitHexMenu (HWND hwnd)
 {
-    m_hexPane.GetHexView().SetOwnerWindow  (hwnd);
-
-    m_hexPane.GetHexView().SetOnContextMenu ([this, hwnd] (POINT atDip)
+    for (BlockHexView * view : { &m_hexPane.GetHexView(), &m_hexPane.GetHexViewB() })
     {
-        DxuiHwndSource *                host = DxuiHwndSource::FromHwnd (hwnd);
-        std::vector<DxuiPopupMenuItem>  items;
-        std::shared_ptr<DxuiCommand>    copy = std::make_shared<DxuiCommand>();
+        bool  isB = view == &m_hexPane.GetHexViewB();
 
 
 
-        if (host == nullptr)
+        view->SetOwnerWindow   (hwnd);
+        view->SetOnContextMenu ([this, hwnd, view, isB] (POINT atDip)
         {
-            return;
-        }
+            DxuiHwndSource *                host = DxuiHwndSource::FromHwnd (hwnd);
+            std::vector<DxuiPopupMenuItem>  items;
+            std::shared_ptr<DxuiCommand>    copy = std::make_shared<DxuiCommand>();
 
-        m_hexPane.GetHexView().BuildContextMenu (items);
 
-        if (m_model->IsComparing())
-        {
-            copy->label     = L"Copy block from \"" + BlockHeaderText::GetOtherName (*m_model) + L"\"";
-            copy->isEnabled = [this] () { return !IsBusy() && m_model->IsDifferent (m_model->GetBlock()); };
-            copy->dispatch  = [this] () { if (!IsBusy() && m_model->UseOtherBlock (m_model->GetBlock())) { Refresh(); } };
 
-            items.push_back (DxuiPopupMenuItem::ForSeparator());
-            items.push_back (DxuiPopupMenuItem::ForCommand (copy));
-        }
+            if (host == nullptr)
+            {
+                return;
+            }
 
-        DxuiContextMenu::Show (*host, atDip.x, atDip.y, std::move (items));
-    });
+            view->BuildContextMenu (items);
+
+            if (m_model->IsComparing() && !isB)
+            {
+                copy->label     = L"Copy block from \"" + BlockHeaderText::GetOtherName (*m_model) + L"\"";
+                copy->isEnabled = [this] () { return !IsBusy() && m_model->IsDifferent (m_model->GetBlock()); };
+                copy->dispatch  = [this] () { if (!IsBusy() && m_model->UseOtherBlock (m_model->GetBlock())) { Refresh(); } };
+
+                items.push_back (DxuiPopupMenuItem::ForSeparator());
+                items.push_back (DxuiPopupMenuItem::ForCommand (copy));
+            }
+
+            m_hexPane.AddArrangementMenu (items, [this] () { Layout (GetBounds(), m_scaler); NotifyChanged(); });
+
+            DxuiContextMenu::Show (*host, atDip.x, atDip.y, std::move (items));
+        });
+    }
 }
 
 
@@ -325,8 +333,21 @@ void BlockInspectorPanel::InitHexEvents()
 
 
 
-    hex.GetHostEdit().SetOnType ([this] (uint64_t offset, bool isHex, bool isHigh, wchar_t ch) { return OnType (offset, isHex, isHigh, ch); });
+    hex.GetHostEdit().SetOnType ([this] (uint64_t offset, bool isHex, bool isHigh, wchar_t ch) { return OnType (offset, isHex, isHigh, ch, false); });
     hex.SetOnNavigate   ([this] (const DxuiKeyEvent & ev) { return OnNavigateKey (ev); });
+
+    //  B's view is edited as A's is, into B's image.
+    m_hexPane.GetHexViewB().GetHostEdit().SetOnType ([this] (uint64_t offset, bool isHex, bool isHigh, wchar_t ch) { return OnType (offset, isHex, isHigh, ch, true); });
+    m_hexPane.GetHexViewB().SetOnNavigate           ([this] (const DxuiKeyEvent & ev) { return OnNavigateKey (ev); });
+    m_hexPane.GetHexViewB().SetOnOpen               ([this] (uint64_t offset)
+    {
+        if (!m_isEditing && !IsBusy() && m_model->IsOpen() && m_model->IsComparing())
+        {
+            m_isEditingB = true;
+            SetEditing (true);
+            m_hexPane.GetHexViewB().GoToOffset (offset);
+        }
+    });
     hex.SetOnClick      ([this] (uint64_t offset)
     {
         uint32_t  block = 0;
@@ -364,6 +385,7 @@ void BlockInspectorPanel::InitHexEvents()
     {
         if (!m_isEditing && !IsBusy() && m_model->IsOpen())
         {
+            m_isEditingB = false;
             SetEditing (true);
             m_hexPane.GetHexView().GoToOffset (offset);
         }
@@ -699,20 +721,41 @@ void BlockInspectorPanel::OpenBlock (uint32_t block)
 //
 //  BlockInspectorPanel::SetEditing
 //
-//  Starting to edit moves the keys to the hex view, as Edit sector does for
-//  a sector.
+//  Starting to edit moves the keys to the hex view last clicked, as Edit
+//  sector does for a sector. While comparing, both views are edited: A's
+//  view changes A's image and B's view changes B's image.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void BlockInspectorPanel::SetEditing (bool isEditing)
 {
+    bool  isB = IsEditingB();
+
+
+
     m_isEditing = isEditing && m_model->IsOpen();
-    m_hexPane.GetHexView().GetHostEdit().SetEditing (m_isEditing);
+    m_hexPane.GetHexView().GetHostEdit().SetEditing  (m_isEditing);
+    m_hexPane.GetHexViewB().GetHostEdit().SetEditing (m_isEditing && m_model->IsComparing());
 
     if (m_isEditing && m_onPressed)
     {
-        m_onPressed (&m_hexPane.GetHexView());
+        m_onPressed (isB ? &m_hexPane.GetHexViewB() : &m_hexPane.GetHexView());
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorPanel::IsEditingB
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BlockInspectorPanel::IsEditingB() const
+{
+    return m_isEditingB && m_model != nullptr && m_model->GetOtherModel() != nullptr;
 }
 
 
@@ -786,15 +829,17 @@ bool BlockInspectorPanel::OnNavigateKey (const DxuiKeyEvent & ev)
 //  Typing changes the block only while editing, as Edit block turns on.
 //  The header isn't edited here, and a block is edited only once it is
 //  loaded, so typing reads the block from memory. Only the current block
-//  is edited, and B's view is read-only.
+//  is edited: in A's view, A's block, and in B's view, B's block of the
+//  same number.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool BlockInspectorPanel::OnType (uint64_t offset, bool isHexColumn, bool isHighNibble, wchar_t ch)
+bool BlockInspectorPanel::OnType (uint64_t offset, bool isHexColumn, bool isHighNibble, wchar_t ch, bool isB)
 {
-    bool      isChanged = false;
-    uint32_t  block     = 0;
-    uint32_t  at        = 0;
+    BlockInspectorModel  * modelB    = m_model->GetOtherModel();
+    bool                   isChanged = false;
+    uint32_t               block     = 0;
+    uint32_t               at        = 0;
 
 
 
@@ -803,7 +848,15 @@ bool BlockInspectorPanel::OnType (uint64_t offset, bool isHexColumn, bool isHigh
         return false;
     }
 
-    isChanged = isHexColumn ? m_model->TypeHexDigit ((int) at, isHighNibble, ch)
+    if (isB && modelB == nullptr)
+    {
+        return false;
+    }
+
+    m_isEditingB = isB;
+
+    isChanged = isB         ? modelB->TypeAt (block, (int) at, isHexColumn, isHighNibble, ch)
+              : isHexColumn ? m_model->TypeHexDigit ((int) at, isHighNibble, ch)
                             : m_model->TypeCharacter ((int) at, ch);
 
     if (isChanged)
@@ -1200,6 +1253,7 @@ void BlockInspectorPanel::Layout (const RECT & boundsPx, const DxuiDpiScaler & s
     m_imageTabs->SetVisible (!IsRectEmpty (&f.imageTabs) || !IsRectEmpty (&f.partitionBar));
 
     LayoutMap (f.map, scaler);
+    m_imageTabs->SetMapArea (m_map->GetBounds());
 
     LayoutNotices (f.notice, scaler);
 
@@ -1396,21 +1450,37 @@ bool BlockInspectorPanel::GetHexTooltip (POINT pointPx, std::wstring & outText, 
 
 void BlockInspectorPanel::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
 {
-    m_hexPane.SetTheme (theme);
+    bool  isOpen = m_model != nullptr && m_model->IsOpen();
+
+
+
+    m_hexPane.SetTheme (theme, m_viewContext.palette.colors);
     m_splitters.Paint (painter, theme);
 
-    DxuiPanel::Paint (painter, text, theme);
-    m_header.Paint (painter, text, theme, m_scaler, m_jobs, m_model != nullptr && m_model->IsOpen());
-
-    if (m_model != nullptr && m_model->IsOpen())
+    if (isOpen)
     {
-        m_hexPane.PaintTitles (text, theme, *m_model, m_scaler);
+        m_hexPane.PaintPanel (painter, m_scaler);
+    }
+
+    DxuiPanel::Paint (painter, text, theme);
+    m_header.Paint (painter, text, theme, m_scaler, m_jobs, isOpen);
+
+    if (isOpen)
+    {
+        m_hexPane.PaintTitles (text, *m_model, m_scaler);
     }
 
     if (m_hexPane.RefitRows (m_scaler))
     {
         Layout (GetBounds(), m_scaler);
         NotifyChanged();
+    }
+
+    //  The views measure their rows as they paint, so the blocks in view are
+    //  known only now; any not drawn yet are loaded and drawn.
+    if (isOpen && !IsBusy() && m_hexPane.IsMissingBlocks())
+    {
+        Refresh();
     }
 }
 
@@ -1476,6 +1546,7 @@ bool BlockInspectorPanel::OnMouse (const DxuiMouseEvent & ev)
 
             if (child->IsVisible() && PtInRect (&r, ev.positionDip))
             {
+                m_isEditingB = child == (IDxuiControl *) &m_hexPane.GetHexViewB() ? true : child == (IDxuiControl *) &m_hexPane.GetHexView() ? false : m_isEditingB;
                 m_onPressed (child);
                 break;
             }

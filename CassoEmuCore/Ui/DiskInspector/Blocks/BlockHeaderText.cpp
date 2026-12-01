@@ -5,7 +5,7 @@
 #include "Devices/Disk/Inspector/Blocks/BlockInspectorModel.h"
 #include "Devices/Disk/Inspector/DiskComparer.h"
 #include "Ui/DiskInspector/Blocks/BlockHeaderText.h"
-#include "Ui/DiskInspector/Blocks/BlockHexSource.h"
+#include "Ui/DiskInspector/InspectorHexLook.h"
 #include "Core/NumberFormat.h"
 
 
@@ -120,10 +120,10 @@ std::wstring BlockHeaderText::BuildByteTip (uint64_t offset, uint8_t mark, const
         text += L"\n" + field->label + (field->value.empty() ? L"" : L": " + field->value);
     }
 
-    note = mark == BlockHexSource::kMarkLink    ? (field != nullptr && field->link != BlockField::kNoLink ? L"Links to block " + NumberFormat::FormatInteger (field->link) + L". Ctrl+click to open it." : L"Links to another block")
-         : mark == BlockHexSource::kMarkChanged ? L"Changed, not yet written"
-         : mark == BlockHexSource::kMarkDiffers ? L"Differs from " + otherName
-         : mark == BlockHexSource::kMarkField   ? L"In the field under the pointer in the field list"
+    note = mark == InspectorHexLook::kMarkLink    ? (field != nullptr && field->link != BlockField::kNoLink ? L"Links to block " + NumberFormat::FormatInteger (field->link) + L". Ctrl+click to open it." : L"Links to another block")
+         : mark == InspectorHexLook::kMarkChanged ? L"Changed, not yet written"
+         : mark == InspectorHexLook::kMarkDiffers ? L"Differs from " + otherName
+         : mark == InspectorHexLook::kMarkField   ? L"In the field under the pointer in the field list"
          :                                        L"";
 
     outNoteLine = -1;

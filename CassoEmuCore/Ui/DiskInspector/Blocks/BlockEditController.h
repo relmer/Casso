@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "Devices/Disk/Inspector/Blocks/BlockEditBuffer.h"
 #include "Ui/DiskInspector/Blocks/BlockInspectorInterfaces.h"
 
 class BlockInspectorModel;
@@ -46,6 +47,10 @@ public:
     bool  HandleKey           (const DxuiKeyEvent & ev);
     bool  ConfirmUnsaved      ();
 
+    //  Called once a frame: while comparing, the images are compared again
+    //  once the pending edits stop changing.
+    void  RecompareAfterEdits (int64_t nowMs);
+
     void  Save           () override;
     void  SaveEditedCopy () override;
     void  Undo           () override;
@@ -62,10 +67,20 @@ private:
 
     void  StartSave           ();
     void  SaveToPreservedCopy ();
-    void  QueueWrite          (const std::wstring & label, const std::wstring & done, WriteFn write);
+    void  QueueWrite          (BlockInspectorModel * model, const std::wstring & fileName, const std::wstring & label, const std::wstring & done, WriteFn write);
     void  PasteIntoBlock      ();
 
-    Parts         m_parts;
-    std::wstring  m_note;                       // the edit controls' note: the last save's result, or why it failed
-    bool          m_isCloseAfterSave = false;
+    BlockInspectorModel  & GetEditModel    () const;
+    std::wstring           GetEditFileName () const;
+
+    static constexpr int64_t  kRecompareDelayMs = 400;
+
+    Parts            m_parts;
+    std::wstring     m_note;                       // the edit controls' note: the last save's result, or why it failed
+    bool             m_isCloseAfterSave = false;
+    BlockEditBuffer  m_seenA;                  // the pending edits at the last frame, for finding a change
+    BlockEditBuffer  m_seenB;
+    BlockEditBuffer  m_comparedA;              // and as they were when the images were last compared
+    BlockEditBuffer  m_comparedB;
+    int64_t          m_changedMs        = 0;   // when the pending edits last changed
 };

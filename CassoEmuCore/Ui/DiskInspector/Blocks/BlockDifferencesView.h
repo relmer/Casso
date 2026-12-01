@@ -84,7 +84,7 @@ private:
     vector<BlockDifferenceText::KindCount>  m_kinds;
     SideNames                               m_names;
     std::set<VolumeDifferenceKind>          m_hidden;
-    std::set<std::wstring>                  m_expanded;      // the keys of the open rows, hidden ones too
+    std::set<std::wstring>                  m_collapsed;     // the keys of the rows the user closed, hidden ones too
     int                                     m_selected     = -1;
     bool                                    m_isChoosing   = false;
     InspectorPillRows                       m_pills;

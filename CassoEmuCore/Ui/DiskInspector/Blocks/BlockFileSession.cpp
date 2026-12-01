@@ -371,7 +371,7 @@ void BlockFileSession::EndComparison()
 void BlockFileSession::UpdateTitle()
 {
     size_t        markAt = std::wstring::npos;
-    std::wstring  title  = BlockInspectorState::BuildTitle (GetFileName(), m_titleNote, m_model.IsOpen() && !m_model.GetEdits().IsEmpty(), markAt);
+    std::wstring  title  = BlockInspectorState::BuildTitle (GetFileName(), m_titleNote, m_model.IsOpen() && m_model.HasUnsavedEdits(), markAt);
 
 
 

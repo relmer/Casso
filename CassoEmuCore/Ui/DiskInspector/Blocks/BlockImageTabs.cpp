@@ -209,7 +209,8 @@ void BlockImageTabs::Refresh (const BlockInspectorModel & model, const BlockInsp
         return;
     }
 
-    m_names = { BlockHeaderText::GetSideNames (model).a, BlockHeaderText::GetSideNames (model).b };
+    m_names      = { BlockHeaderText::GetSideNames (model).a, BlockHeaderText::GetSideNames (model).b };
+    m_background = palette.background;
 
     m_thumbnails[0] = BuildImageThumbnail (model, false, model, palette);
     m_thumbnails[1] = BuildImageThumbnail (*model.GetOtherModel(), true, model, palette);
@@ -278,7 +279,8 @@ void BlockImageTabs::Place (const RECT & tabs, const RECT & bar, const DxuiDpiSc
 void BlockImageTabs::Layout (const RECT & boundsPx, const DxuiDpiScaler & scaler)
 {
     SetBounds (boundsPx);
-    m_scaler = scaler;
+    m_scaler     = scaler;
+    m_isAnimated = DxuiSystemSettings::Instance().AreAnimationsEnabled();
 
     m_segments = IsRectEmpty (&m_barArea) ? vector<RECT>() : PlanSegments (m_barArea, m_counts, (int) std::lround (scaler.ToPxf (kMinSegmentDip)));
     m_tabRects = IsRectEmpty (&m_tabArea) ? vector<RECT>() : PlanTabs (m_tabArea, m_names.size());
@@ -326,6 +328,221 @@ void BlockImageTabs::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, co
     {
         PaintTab (painter, text, theme, i);
     }
+
+    if (IsAnimating())
+    {
+        PaintSwap (painter, theme);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockImageTabs::GetThumbRect
+//
+//  A tab's preview, as tall as the tab less its padding, at the tab's
+//  outside end: the left end of A's tab and the right end of B's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+RECT BlockImageTabs::GetThumbRect (size_t index) const
+{
+    const RECT  & r      = m_tabRects[index];
+    int           pad    = (int) std::lround (m_scaler.ToPxf (kPadDip));
+    int           thumbH = std::max (0, (int) (r.bottom - r.top) - 2 * pad);
+    int           thumbW = thumbH * (int) kThumbColumns / (int) kThumbRows;
+    int           x      = (index == 0) ? r.left + pad : r.right - pad - thumbW;
+
+
+
+    return { x, r.top + pad, x + thumbW, r.top + pad + thumbH };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockImageTabs::PaintThumbnail
+//
+//  An image's preview stretched over a rect, cell by cell.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockImageTabs::PaintThumbnail (IDxuiPainter & painter, size_t index, const RECT & r) const
+{
+    float  cellW = (float) (r.right - r.left) / (float) kThumbColumns;
+    float  cellH = (float) (r.bottom - r.top) / (float) kThumbRows;
+
+
+
+    painter.FillRect ((float) r.left, (float) r.top, (float) (r.right - r.left), (float) (r.bottom - r.top), m_background);
+
+    for (size_t cell = 0; index < m_thumbnails.size() && cell < m_thumbnails[index].size(); cell++)
+    {
+        painter.FillRect ((float) r.left + cellW * (float) (cell % kThumbColumns), (float) r.top + cellH * (float) (cell / kThumbColumns), cellW, cellH, m_thumbnails[index][cell]);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockImageTabs::PaintGlow
+//
+//  A soft glow in the accent color behind the selected tab's preview, as
+//  rings that fade out from its edge.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockImageTabs::PaintGlow (IDxuiPainter & painter, const RECT & r, uint32_t accent) const
+{
+    constexpr int    kRings     = 4;
+    constexpr float  kRingDip   = 1.5f;
+    constexpr float  kAlphaMost = 96.0f;
+
+
+
+    float     ring  = m_scaler.ToPxf (kRingDip);
+    float     grow  = 0.0f;
+    uint32_t  alpha = 0;
+
+
+
+    for (int i = kRings; i >= 1; i--)
+    {
+        grow  = ring * (float) i;
+        alpha = (uint32_t) (kAlphaMost * (float) (kRings + 1 - i) / (float) (kRings + 1));
+
+        painter.FillRoundedRect ((float) r.left - grow, (float) r.top - grow, (float) (r.right - r.left) + 2.0f * grow, (float) (r.bottom - r.top) + 2.0f * grow,
+                                 grow, (accent & 0x00FFFFFFu) | (alpha << 24));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockImageTabs::StartSwap
+//
+//  The clicked tab's preview grows into the map while the map shrinks into
+//  the other tab's preview, over a tab's slide time. With the system's
+//  animations off, the map changes at once.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockImageTabs::StartSwap (int toImage, int64_t nowMs)
+{
+    bool  isTab = toImage >= 0 && (size_t) toImage < m_tabRects.size() && m_tabRects.size() == m_thumbnails.size();
+
+
+
+    if (!isTab || toImage == m_activeImage || IsRectEmpty (&m_mapArea) || !m_isAnimated)
+    {
+        m_swapStartMs = -1;
+        return;
+    }
+
+    m_swapTo      = toImage;
+    m_swapFrom    = m_activeImage;
+    m_swapStartMs = nowMs;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockImageTabs::GetSwapShare
+//
+//  How far the swap has gone, eased as a tab's slide is, from 0 to 1; 1
+//  with no swap under way.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+float BlockImageTabs::GetSwapShare (int64_t nowMs) const
+{
+    float  share = 0.0f;
+
+
+
+    if (m_swapStartMs < 0 || nowMs - m_swapStartMs >= kSwapMs)
+    {
+        return 1.0f;
+    }
+
+    share = std::clamp ((float) (nowMs - m_swapStartMs) / (float) kSwapMs, 0.0f, 1.0f);
+
+    return DxuiAnimation::ApplyEase (DxuiTweenEase::EaseOut, share);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockImageTabs::IsAnimating
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BlockImageTabs::IsAnimating() const
+{
+    return GetSwapShare ((int64_t) GetTickCount64()) < 1.0f;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockImageTabs::LerpRect
+//
+////////////////////////////////////////////////////////////////////////////////
+
+RECT BlockImageTabs::LerpRect (const RECT & from, const RECT & to, float share)
+{
+    auto  mix = [share] (LONG a, LONG b) { return (LONG) std::lround ((float) a + (float) (b - a) * share); };
+
+
+
+    return { mix (from.left, to.left), mix (from.top, to.top), mix (from.right, to.right), mix (from.bottom, to.bottom) };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockImageTabs::PaintSwap
+//
+//  Over the map, which already draws the new image: the map's area cleared,
+//  then the old image's preview shrinking from the map into its tab and the
+//  new image's growing from its tab into the map.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockImageTabs::PaintSwap (IDxuiPainter & painter, const IDxuiTheme & theme) const
+{
+    float  share = GetSwapShare ((int64_t) GetTickCount64());
+
+
+
+    painter.FillRect ((float) m_mapArea.left, (float) m_mapArea.top, (float) (m_mapArea.right - m_mapArea.left), (float) (m_mapArea.bottom - m_mapArea.top), theme.Background());
+
+    PaintThumbnail (painter, (size_t) m_swapFrom, LerpRect (m_mapArea, GetThumbRect ((size_t) m_swapFrom), share));
+    PaintThumbnail (painter, (size_t) m_swapTo,   LerpRect (GetThumbRect ((size_t) m_swapTo), m_mapArea, share));
 }
 
 
@@ -336,36 +553,42 @@ void BlockImageTabs::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, co
 //
 //  BlockImageTabs::PaintTab
 //
-//  The thumbnail at the tab's left, as tall as the tab, then the name.
+//  The preview at the tab's outside end with the name inside it: A's
+//  preview at the left with its name after it, and B's at the right with
+//  its name before it. The selected tab has Casso Explorer's selected-tab
+//  fill, and a glow in the accent color behind its preview.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void BlockImageTabs::PaintTab (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, size_t index) const
 {
-    const RECT  & r      = m_tabRects[index];
-    float         pad    = m_scaler.ToPxf (kPadDip);
-    float         thumbH = std::max (0.0f, (float) (r.bottom - r.top) - 2 * pad);
-    float         thumbW = thumbH * (float) kThumbColumns / (float) kThumbRows;
-    float         cellW  = thumbW / (float) kThumbColumns;
-    float         cellH  = thumbH / (float) kThumbRows;
-    float         x      = (float) r.left + pad;
-    float         y      = (float) r.top + pad;
-    uint32_t      fill   = (int) index == m_activeImage ? theme.Accent() : theme.ButtonIdle();
-    HRESULT       hr     = S_OK;
+    const RECT       & r          = m_tabRects[index];
+    const DxuiTheme  * dxuiTheme  = dynamic_cast<const DxuiTheme *> (&theme);
+    float              pad        = m_scaler.ToPxf (kPadDip);
+    RECT               thumb      = GetThumbRect (index);
+    bool               isSelected = (int) index == m_activeImage;
+    uint32_t           selected   = (dxuiTheme != nullptr && dxuiTheme->navStrip != 0) ? dxuiTheme->navStrip : theme.BackgroundElevated();
+    uint32_t           fill       = isSelected ? selected : theme.ButtonIdle();
+    bool               isLeft     = index == 0;
+    float              textLeft   = isLeft ? (float) thumb.right + pad : (float) r.left + pad;
+    float              textRight  = isLeft ? (float) r.right - pad : (float) thumb.left - pad;
+    HRESULT            hr         = S_OK;
 
 
 
-    painter.FillRect    ((float) r.left, (float) r.top, (float) (r.right - r.left), (float) (r.bottom - r.top), fill);
+    painter.FillRect    ((float) r.left, (float) r.top, (float) (r.right - r.left), (float) (r.bottom - r.top), fill | 0xFF000000u);
     painter.OutlineRect ((float) r.left, (float) r.top, (float) (r.right - r.left), (float) (r.bottom - r.top), 1.0f, theme.ButtonBorder());
 
-    for (size_t cell = 0; index < m_thumbnails.size() && cell < m_thumbnails[index].size(); cell++)
+    if (isSelected)
     {
-        painter.FillRect (x + cellW * (float) (cell % kThumbColumns), y + cellH * (float) (cell / kThumbColumns), cellW, cellH, m_thumbnails[index][cell]);
+        PaintGlow (painter, thumb, theme.Accent());
     }
 
-    hr = text.DrawString (m_names[index].c_str(), x + thumbW + pad, (float) r.top, std::max (0.0f, (float) r.right - x - thumbW - 2 * pad), (float) (r.bottom - r.top),
-                          DiskInspectorPalette::GetTextColorOn (fill), m_scaler.ToPxf (kFontDip), DxuiTheme::GetUiFace(), DxuiTextHAlign::Left,
-                          DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
+    PaintThumbnail (painter, index, thumb);
+
+    hr = text.DrawString (m_names[index].c_str(), textLeft, (float) r.top, std::max (0.0f, textRight - textLeft), (float) (r.bottom - r.top),
+                          DiskInspectorPalette::GetTextColorOn (fill | 0xFF000000u), m_scaler.ToPxf (kFontDip), DxuiTheme::GetUiFace(),
+                          isLeft ? DxuiTextHAlign::Left : DxuiTextHAlign::Right, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
     IGNORE_RETURN_VALUE (hr, S_OK);
 }
 
@@ -409,6 +632,11 @@ bool BlockImageTabs::OnMouse (const DxuiMouseEvent & ev)
     }
 
     tab = HitTest (m_tabRects, ev.positionDip);
+
+    if (tab >= 0)
+    {
+        StartSwap (tab, (int64_t) GetTickCount64());
+    }
 
     if (tab >= 0 && m_onImage)
     {

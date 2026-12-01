@@ -23,6 +23,7 @@ class FakeBlockView : public IBlockView
 public:
     int              refreshes   = 0;
     bool             isEditing   = false;
+    bool             isEditingB  = false;
     uint32_t         shownBlock  = 0;
     int              shownOffset = -1;
     int              goToFocuses = 0;
@@ -33,6 +34,7 @@ public:
     void               Refresh        () override                             { refreshes++; }
     void               SetEditing     (bool editing) override                 { isEditing = editing; }
     bool               IsEditing      () const override                       { return isEditing; }
+    bool               IsEditingB     () const override                       { return isEditingB; }
     void               SetEditState   (const BlockEditState & state) override { lastState = state; }
     BlockHeaderView  & GetHeader      () override                             { return header; }
     BlockHexView     * GetHexView     () const override                       { return nullptr; }

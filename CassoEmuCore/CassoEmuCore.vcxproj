@@ -390,6 +390,7 @@
     <ClCompile Include="Devices\Disk\DriveImageRule.cpp" />
     <ClCompile Include="Devices\Disk\Inspector\Blocks\BlockInspectorModel.cpp" />
     <ClCompile Include="Devices\Disk\Inspector\Blocks\BlockInspectorModelCompare.cpp" />
+    <ClCompile Include="Devices\Disk\Inspector\Blocks\EditedBlockStore.cpp" />
     <ClCompile Include="Devices\Disk\Inspector\Blocks\BlockInspectorModelRepair.cpp" />
     <ClCompile Include="Devices\Disk\Inspector\Blocks\BlockInspectorWorker.cpp" />
     <ClCompile Include="Devices\Disk\Inspector\Blocks\BlockFieldList.cpp" />
@@ -1390,6 +1391,7 @@
     <ClCompile Include="Ui\DiskInspector\Views\SectorsView.cpp" />
     <ClCompile Include="Ui\DiskInspector\BoxedHexStream.cpp" />
     <ClCompile Include="Ui\DiskInspector\HexPairLayout.cpp" />
+    <ClCompile Include="Ui\DiskInspector\InspectorHexLook.cpp" />
     <ClCompile Include="Ui\DiskInspector\SectorRowView.cpp" />
     <ClCompile Include="Ui\DiskInspector\StripGeometry.cpp" />
     <ClCompile Include="Ui\DiskInspector\OrphanFields.cpp" />
@@ -1718,6 +1720,7 @@
     <ClInclude Include="Devices\Disk\ImageClassCache.h" />
     <ClInclude Include="Devices\Disk\DriveImageRule.h" />
     <ClInclude Include="Devices\Disk\Inspector\Blocks\BlockInspectorModel.h" />
+    <ClInclude Include="Devices\Disk\Inspector\Blocks\EditedBlockStore.h" />
     <ClInclude Include="Devices\Disk\Inspector\Blocks\BlockInspectorWorker.h" />
     <ClInclude Include="Devices\Disk\Inspector\Blocks\BlockFieldList.h" />
     <ClInclude Include="Devices\Disk\Inspector\Blocks\BlockMap.h" />
@@ -2625,6 +2628,7 @@
     <ClInclude Include="Ui\DiskInspector\Views\SectorsView.h" />
     <ClInclude Include="Ui\DiskInspector\BoxedHexStream.h" />
     <ClInclude Include="Ui\DiskInspector\HexPairLayout.h" />
+    <ClInclude Include="Ui\DiskInspector\InspectorHexLook.h" />
     <ClInclude Include="Ui\DiskInspector\SectorRowView.h" />
     <ClInclude Include="Ui\DiskInspector\StripGeometry.h" />
     <ClInclude Include="Ui\DiskInspector\OrphanFields.h" />

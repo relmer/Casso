@@ -98,7 +98,7 @@ vector<InspectorStatusBar::LeadItem> BlockInspectorState::BuildLead (const Block
         return items;
     }
 
-    unsaved = model.GetEdits().GetChangedBlocks().size();
+    unsaved = model.CountUnsavedBlocks();
 
     if (unsaved > 0)
     {

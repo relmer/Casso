@@ -119,6 +119,7 @@ public:
     //  the window's.
     void               SetEditing   (bool isEditing) override;
     bool               IsEditing    () const override { return m_isEditing; }
+    bool               IsEditingB   () const override;
     void               SetEditState (const BlockEditState & state) override;
     BlockHeaderView  & GetHeader    () override       { return m_header; }
 
@@ -200,7 +201,7 @@ private:
     void            InitHexEvents    ();
     void            InitTabs         ();
     void            InitHexMenu      (HWND hwnd);
-    bool            OnType           (uint64_t offset, bool isHexColumn, bool isHighNibble, wchar_t ch);
+    bool            OnType           (uint64_t offset, bool isHexColumn, bool isHighNibble, wchar_t ch, bool isB);
     bool            OnNavigateKey    (const DxuiKeyEvent & ev);
     void            ShowBytes        ();
     void            Present          ();
@@ -239,6 +240,7 @@ private:
     bool                m_isDiffsOn      = true;
     const IDxuiTheme  * m_theme          = nullptr;
     bool                m_isEditing      = false;
+    bool                m_isEditingB     = false;   // B's view was clicked or typed in last, so the edit commands act on B
     IDxuiControl      * m_mouseOwner     = nullptr; // the child a press went to, which has the moves and the release
 
     InspectorViewContext           m_viewContext;

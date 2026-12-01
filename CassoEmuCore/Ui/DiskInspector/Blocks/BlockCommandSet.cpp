@@ -49,7 +49,7 @@ void BlockCommandSet::Build()
     IBlockFileSession    & session     = m_parts.session;
     IBlockRepair         & repair      = m_parts.repair;
     auto                   isOpen      = [&model, &jobs] () { return model.IsOpen() && !jobs.IsBusy(); };
-    auto                   hasEdits    = [&model, &jobs] () { return model.IsOpen() && !jobs.IsBusy() && !model.GetEdits().IsEmpty(); };
+    auto                   hasEdits    = [&model, &jobs] () { return model.IsOpen() && !jobs.IsBusy() && model.HasUnsavedEdits(); };
 
 
 

@@ -33,7 +33,8 @@ BlockDifferencesView::BlockDifferencesView (InspectorViewContext & context, Bloc
 //  BlockDifferencesView::Refresh
 //
 //  A kind that is no longer listed is dropped from the filter, so it isn't
-//  hidden if it is listed again. The open rows and the selected row stay as
+//  hidden if it is listed again. Every row is open when the list is first
+//  built; after that, the rows the user closed and the selected row stay as
 //  they were, found again by their keys.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -62,13 +63,15 @@ void BlockDifferencesView::Refresh()
         }
     }
 
-    m_expanded = BlockDifferenceText::GetExpandedKeys (m_expanded, m_items);
+    //  A new comparison starts with every row open.
+    m_collapsed = m_model.IsComparing() ? BlockDifferenceText::GetCollapsedKeys (m_collapsed, m_items) : std::set<std::wstring>();
+
     m_hidden   = std::move (hidden);
     m_items    = BlockDifferenceText::BuildItems (m_model.GetVolumeDifferences(), m_hidden, m_names);
     m_steps    = BlockDifferenceText::GetSteps (m_items);
     m_selected = BlockDifferenceText::FindKey (m_items, selected);
 
-    BlockDifferenceText::ExpandKeys (m_expanded, m_items);
+    BlockDifferenceText::ExpandAllBut (m_collapsed, m_items);
 
     ShowRows();
 }

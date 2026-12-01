@@ -72,7 +72,7 @@ public:
     //  from one. With it set, the File menu has commands for them.
     void                SetOnTransferRaw (std::function<void (const InspectorRawTransfer &)> fn) { m_onTransferRaw = std::move (fn); }
 
-    bool                HasUnsavedEdits () const                    { return m_model.IsOpen() && !m_model.GetEdits().IsEmpty(); }
+    bool                HasUnsavedEdits () const                    { return m_model.IsOpen() && m_model.HasUnsavedEdits(); }
     BlockFileSession  & GetFileSession  ()                          { return m_session; }
     void                ChangeTheme     (const IDxuiTheme * theme);
     void                RenderIfChanged ();

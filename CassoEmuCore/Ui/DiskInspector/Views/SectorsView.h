@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "Ui/DiskInspector/HexPairLayout.h"
+#include "Ui/DiskInspector/InspectorHexLook.h"
 #include "Ui/DiskInspector/InspectorView.h"
 #include "Ui/DiskInspector/Blocks/BlockHexSource.h"
 
@@ -138,27 +139,26 @@ private:
     void   SelectUnpairedSlot      (int slot);
     bool   IsUnpairedSelected      () const;
     int    HitTest                 (POINT pointPx) const;
-    bool   PickStyle               (const BlockHexSource & source, uint64_t offset, uint8_t mark, bool isSelected, DxuiHexViewTypes::ByteStyle & outStyle) const;
 
     static int  HitTest (const DxuiHexView & view, POINT pointPx);
 
-    DxuiHexView     m_hexA;
-    DxuiHexView     m_hexB;
-    DxuiHexViewLink m_link;
-    BlockHexSource  m_sourceA;
-    BlockHexSource  m_sourceB;
-    DxuiTheme       m_panelTheme;
-    EditRowFn       m_editRow;
-    OpenFn          m_onOpen;
-    CanCopyFn       m_canCopySector;
-    CopyFn          m_copySector;
-    int64_t         m_pressMs         = 0;
-    int             m_pressAt         = -1;
-    int             m_pressSide       = 0;
-    Arrangement     m_arrangement     = Arrangement::Auto;
-    RECT            m_toggleRect      = {};    // the button that moves B's view
-    float           m_titleTopPx      = 0.0f;  // the row over the views while comparing
-    bool            m_isSide          = false; // B's view is beside A's
+    DxuiHexView       m_hexA;
+    DxuiHexView       m_hexB;
+    DxuiHexViewLink   m_link;
+    BlockHexSource    m_sourceA;
+    BlockHexSource    m_sourceB;
+    InspectorHexLook  m_look;
+    EditRowFn         m_editRow;
+    OpenFn            m_onOpen;
+    CanCopyFn         m_canCopySector;
+    CopyFn            m_copySector;
+    int64_t           m_pressMs       = 0;
+    int               m_pressAt       = -1;
+    int               m_pressSide     = 0;
+    Arrangement       m_arrangement   = Arrangement::Auto;
+    RECT              m_toggleRect    = {};     // the button that moves B's view
+    float             m_titleTopPx    = 0.0f;   // the row over the views while comparing
+    bool              m_isSide        = false;  // B's view is beside A's
     struct Slot
     {
         int  sector  = -1;   // the sector of A, or -1 for a data field no address field leads

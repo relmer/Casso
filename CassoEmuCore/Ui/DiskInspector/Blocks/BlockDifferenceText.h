@@ -97,13 +97,14 @@ public:
 
     static vector<BlockDifferenceItem>  BuildItems (const vector<VolumeDifferences> & volumes, const std::set<VolumeDifferenceKind> & hidden, const SideNames & names);
 
-    //  The keys of the open items, and the items with those keys opened, so
-    //  a tree built again has the same rows open. A key in the earlier set
-    //  whose row the filter hides stays in the set, so the row is open when
-    //  it is listed again. FindKey returns the item with a key, or -1.
-    static std::set<std::wstring>  GetExpandedKeys (const std::set<std::wstring> & earlier, const vector<BlockDifferenceItem> & items);
-    static void                    ExpandKeys      (const std::set<std::wstring> & keys, vector<BlockDifferenceItem> & ioItems);
-    static int                     FindKey         (const vector<BlockDifferenceItem> & items, const std::wstring & key);
+    //  The keys of the closed items, and every item with children opened
+    //  except those, so a tree is fully open when first built and a tree
+    //  built again has the same rows closed. A key in the earlier set whose
+    //  row the filter hides stays in the set, so the row is closed when it
+    //  is listed again. FindKey returns the item with a key, or -1.
+    static std::set<std::wstring>  GetCollapsedKeys (const std::set<std::wstring> & earlier, const vector<BlockDifferenceItem> & items);
+    static void                    ExpandAllBut     (const std::set<std::wstring> & keys, vector<BlockDifferenceItem> & ioItems);
+    static int                     FindKey          (const vector<BlockDifferenceItem> & items, const std::wstring & key);
 
     //  The items that are fields or blocks, or rows of blocks, in list order.
     static vector<int>  GetSteps (const vector<BlockDifferenceItem> & items);

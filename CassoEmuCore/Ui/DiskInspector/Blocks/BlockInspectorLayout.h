@@ -80,7 +80,7 @@ public:
     static bool  IsFieldsBeside (const Inputs & in, int widthPx, int splitterPx);
 
 private:
-    static constexpr int  kImageTabsDip    = 56;
+    static constexpr int  kImageTabsDip    = 36;
     static constexpr int  kPartitionBarDip = 28;
     static constexpr int  kTabRowDip       = 32;
     static constexpr int  kSearchDip       = 220;

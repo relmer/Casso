@@ -10,22 +10,14 @@
 //
 //  BlockHexSource
 //
-//  The bytes in block mode's hex view: one block, or a container's header,
-//  with a mark for each byte. A changed byte, a byte of the field under the
-//  pointer and a byte of a link each have a separate mark.
+//  Bytes for a hex view, such as the sectors of a track, with a mark for
+//  each byte and outlined regions.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 class BlockHexSource : public IDxuiHexSource
 {
 public:
-    static constexpr uint8_t  kMarkNone    = 0;
-    static constexpr uint8_t  kMarkLink    = 1;
-    static constexpr uint8_t  kMarkField   = 2;
-    static constexpr uint8_t  kMarkDiffers = 3;
-    static constexpr uint8_t  kMarkChanged = 4;
-    static constexpr uint8_t  kMarkAbsent  = 5;     // padding at a short row's end, not drawn
-
     void  SetBytes   (std::span<const Byte> bytes);
     void  ClearMarks ();
     void  SetMark    (uint64_t offset, uint8_t mark);

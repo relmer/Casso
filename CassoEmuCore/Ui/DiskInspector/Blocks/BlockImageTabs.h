@@ -19,9 +19,11 @@ class BlockInspectorModel;
 //  for each partition, as wide as its share of the blocks but never too
 //  narrow to click, labeled with its name and file system; a click on one
 //  calls the band function with its band. While comparing, the A and B
-//  tabs: each with its image's file name and a thumbnail of its map in the
-//  difference coloring; a click on one calls the image function. Refresh
-//  reads the models, so Paint doesn't.
+//  tabs: each with its image's file name and a preview of its map in the
+//  difference coloring, the preview at the tab's outside end; a click on one
+//  calls the image function, and its preview grows into the map while the
+//  map shrinks into the other tab. Refresh reads the models, so Paint
+//  doesn't.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -78,12 +80,28 @@ public:
     //  The tabs in `tabs` and the bar in `bar`; either can be empty.
     void  Place (const RECT & tabs, const RECT & bar, const DxuiDpiScaler & scaler);
 
+    //  The block map's area, which a clicked tab's preview grows into.
+    void  SetMapArea (const RECT & map) { m_mapArea = map; }
+
+    //  True while a clicked tab's preview grows into the map.
+    bool  IsAnimating () const;
+
     void  Layout  (const RECT & boundsPx, const DxuiDpiScaler & scaler) override;
     void  Paint   (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
     bool  OnMouse (const DxuiMouseEvent & ev) override;
 
 private:
-    void  PaintTab (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, size_t index) const;
+    static constexpr int64_t  kSwapMs = 160;     // a Casso Explorer tab's slide to its new place
+
+    void   PaintTab       (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, size_t index) const;
+    void   PaintThumbnail (IDxuiPainter & painter, size_t index, const RECT & r) const;
+    void   PaintGlow      (IDxuiPainter & painter, const RECT & r, uint32_t accent) const;
+    void   PaintSwap      (IDxuiPainter & painter, const IDxuiTheme & theme) const;
+    void   StartSwap      (int toImage, int64_t nowMs);
+    float  GetSwapShare   (int64_t nowMs) const;
+    RECT   GetThumbRect   (size_t index) const;
+
+    static RECT  LerpRect (const RECT & from, const RECT & to, float share);
 
     static vector<uint32_t>  BuildImageThumbnail (const BlockInspectorModel & image, bool isB, const BlockInspectorModel & model, const DiskInspectorPalette & palette);
 
@@ -105,4 +123,10 @@ private:
     const void                       * m_other          = nullptr;   // the other image the thumbnails were built for
     const void                       * m_active         = nullptr;   // and the image the partitions were read from
     int                                m_activeImage    = 0;
+    RECT                               m_mapArea        = {};
+    uint32_t                           m_background     = 0;          // the map's background, behind a preview
+    bool                               m_isAnimated     = true;       // the system's animations are on
+    int64_t                            m_swapStartMs    = -1;         // when a clicked tab's preview started to grow, or -1
+    int                                m_swapTo         = 0;          // the image whose preview grows into the map
+    int                                m_swapFrom       = 0;          // and the image whose map shrinks into its tab
 };

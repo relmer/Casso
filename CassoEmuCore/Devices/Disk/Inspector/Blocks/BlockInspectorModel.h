@@ -162,9 +162,10 @@ public:
     //  The map of the volume a block is in, with the block's number in it.
     const BlockMap *  FindMap (uint32_t block, uint32_t & outInner) const;
 
-    //  Typing into the current block.
+    //  Typing into the current block, or with TypeAt into any block.
     bool                     TypeHexDigit  (int offset, bool isHighNibble, wchar_t digit);
     bool                     TypeCharacter (int offset, wchar_t ch);
+    bool                     TypeAt        (uint32_t block, int offset, bool isHexColumn, bool isHighNibble, wchar_t ch);
     int                      Paste         (int offset, const std::wstring & text, bool isTextColumn, int & outOverflow);
     bool                     Undo          ()                 { return m_edits.Undo(); }
     bool                     Redo          ()                 { return m_edits.Redo(); }
@@ -210,16 +211,23 @@ public:
 
     //  Another image compared block by block with this one: each block
     //  whose bytes differ, a block past either image's end differing when it
-    //  isn't all zeros. A comparison canceled through `progress` ends with
-    //  E_ABORT.
+    //  isn't all zeros. Both images' pending edits are compared. Recompare
+    //  reads both images again, after either is edited or saved. A comparison
+    //  canceled through `progress` ends with E_ABORT.
     HRESULT           CompareWith    (std::unique_ptr<BlockImageFile> other, BlockJobProgress * progress = nullptr);
     void              EndComparison  ();
-    bool              IsComparing    () const { return m_otherModel != nullptr; }
-    bool              IsDifferent    (uint32_t block) const { return block < m_differs.size() && m_differs[block]; }
-    size_t            CountDifferent () const { return m_differCount; }
-    HRESULT           ReadOtherBlock (uint32_t block, Block & outBytes);
-    bool              FindDifference (bool isForward, uint32_t & outBlock) const;
-    BlockImageFile  * GetOther       () const { return m_otherModel != nullptr ? &m_otherModel->GetFile() : nullptr; }
+    HRESULT           Recompare      (BlockJobProgress * progress = nullptr);
+
+    //  Whether this image, or while comparing either image, has pending
+    //  edits, and how many blocks they change in both.
+    bool              HasUnsavedEdits    () const;
+    size_t            CountUnsavedBlocks () const;
+    bool              IsComparing        () const { return m_otherModel != nullptr; }
+    bool              IsDifferent        (uint32_t block) const { return block < m_differs.size() && m_differs[block]; }
+    size_t            CountDifferent     () const { return m_differCount; }
+    HRESULT           ReadOtherBlock     (uint32_t block, Block & outBytes);
+    bool              FindDifference     (bool isForward, uint32_t & outBlock) const;
+    BlockImageFile  * GetOther           () const { return m_otherModel != nullptr ? &m_otherModel->GetFile() : nullptr; }
 
     //  Image B opened as a second model while comparing, for B's maps;
     //  null while not comparing.

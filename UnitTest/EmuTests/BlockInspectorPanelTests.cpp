@@ -876,7 +876,7 @@ public:
         Assert::IsTrue (&panel.GetCompare().GetActiveModel() == &model, L"A again once comparing ends");
     }
 
-    TEST_METHOD (Panel_TypingInBsViewChangesNothingAndInAsViewEditsA)
+    TEST_METHOD (Panel_TypingInEachViewEditsItsOwnImage)
     {
         FakeDiskFileIo        io;
         BlockInspectorModel   model;
@@ -892,7 +892,7 @@ public:
         viewB = &panel.GetHexPane().GetHexViewB();
 
         panel.SetEditing (true);
-        viewB->GoToOffset (panel.GetHexPane().ToViewOffset (300, 4));
+        viewB->GoToOffset (panel.GetHexPane().ToViewOffset (300, 6));
 
         for (wchar_t ch : { L'C', L'3' })
         {
@@ -900,7 +900,10 @@ public:
             (void) viewB->OnKey (DxuiKeyEvent { DxuiKeyEventKind::Char, (WPARAM) ch });
         }
 
-        Assert::IsTrue (model.GetEdits().IsEmpty(), L"B's view is read-only");
+        Assert::IsTrue (model.GetEdits().IsEmpty(), L"typing in B's view doesn't change A");
+        Assert::IsTrue (model.GetOtherModel()->GetEdits().IsChanged (300, 6), L"B's view edits B's block");
+        Assert::IsTrue (panel.IsEditingB(), L"the edit commands act on B");
+        Assert::IsTrue (model.HasUnsavedEdits(), L"B's edits are unsaved");
 
         panel.GetHexView()->GoToOffset (panel.GetHexPane().ToViewOffset (300, 4));
 
@@ -910,7 +913,103 @@ public:
             (void) panel.GetHexView()->OnKey (DxuiKeyEvent { DxuiKeyEventKind::Char, (WPARAM) ch });
         }
 
-        Assert::IsTrue (model.GetEdits().IsChanged (300, 4), L"A's view edits A's block");
+        Assert::IsTrue   (model.GetEdits().IsChanged (300, 4), L"A's view edits A's block");
+        Assert::IsFalse  (model.GetOtherModel()->GetEdits().IsChanged (300, 4));
+        Assert::AreEqual ((size_t) 2, model.CountUnsavedBlocks(), L"a block in each image");
+    }
+
+
+    TEST_METHOD (HexPane_ShownBlocksReachEveryRowInView)
+    {
+        BlockHexPane::ShownRows  rows;
+        uint32_t                 first = 0;
+        uint32_t                 last  = 0;
+
+
+
+        //  Before the view measures a row, its height is used: 600 pixels
+        //  of 18-pixel rows of 16 bytes is more than the first 512-byte block.
+        rows.perRow     = 16;
+        rows.heightPx   = 600;
+        rows.rowGuessPx = 18;
+
+        BlockHexPane::FindShownBlocks (rows, 512, 1600, first, last);
+        Assert::AreEqual (0u, first);
+        Assert::AreEqual (1u, last, L"the second block is in view before the rows are measured");
+
+        //  Once measured, the row partly in view at the bottom counts.
+        rows.rowCap = 32;
+        BlockHexPane::FindShownBlocks (rows, 512, 1600, first, last);
+        Assert::AreEqual (1u, last, L"the row partly in view is the next block's");
+
+        rows.topRow = 32 * 1599;
+        BlockHexPane::FindShownBlocks (rows, 512, 1600, first, last);
+        Assert::AreEqual (1599u, first);
+        Assert::AreEqual (1599u, last, L"the last block is the last");
+    }
+
+
+    TEST_METHOD (Panel_EveryBlockInViewIsDrawn)
+    {
+        FakeDiskFileIo        io;
+        BlockInspectorModel   model;
+        BlockInspectorPanel   panel;
+        DxuiDarkTheme         theme;
+        DxuiDpiScaler         scaler;
+        MockDxuiPainter       painter;
+        MockDxuiTextRenderer  text;
+        uint32_t              first  = 0;
+        uint32_t              last   = 0;
+        uint64_t              perRow = 1;
+
+
+
+        OpenModel (io, model);
+
+        panel.Init   (&model, nullptr, &theme, nullptr, &text);
+        panel.Layout (RECT { 0, 0, 1180, 700 }, scaler);
+        panel.GetSelector().SelectBlock (300);
+        panel.Paint  (painter, text, theme);
+
+        //  Block 300's last rows at the top, so block 301 starts in view.
+        perRow = (uint64_t) std::max (1, panel.GetHexView()->GetBytesPerRow());
+        panel.GetHexView()->SetTopRow ((panel.GetHexPane().ToViewOffset (301, 0) - 2 * perRow) / perRow);
+        panel.Paint  (painter, text, theme);
+        panel.Paint  (painter, text, theme);
+
+        panel.GetHexPane().GetShownBlocks (first, last);
+
+        Assert::IsTrue  (last > first, L"more than one block is in view");
+        Assert::IsFalse (panel.GetHexPane().IsMissingBlocks(), L"each block in view is drawn");
+
+        for (uint32_t block = first; block <= last; block++)
+        {
+            Assert::IsFalse (panel.GetHexView()->GetSource()->IsByteAbsent (panel.GetHexPane().ToViewOffset (block, 0)), std::format (L"block {} has bytes", block).c_str());
+        }
+    }
+
+
+    TEST_METHOD (Panel_SavingBsEditsWritesBsFile)
+    {
+        FakeDiskFileIo        io;
+        BlockInspectorModel   model;
+        BlockInspectorPanel   panel;
+        DxuiDarkTheme         theme;
+        MockDxuiTextRenderer  text;
+        std::wstring          error;
+        vector<Byte>          before;
+
+
+
+        OpenComparison (io, model, panel, theme, text);
+
+        before = io.files["vol.po"];
+
+        Assert::IsTrue (model.GetOtherModel()->TypeAt (300, 6, true, true, L'C'));
+        AssertSucceeded (model.GetOtherModel()->ApplyEdits (error));
+
+        Assert::AreEqual ((Byte) 0xC0, (Byte) (io.files["other.po"][300 * kBlockBytes + 6] & 0xF0), L"B's file has B's edit");
+        Assert::IsTrue   (io.files["vol.po"] == before, L"A's file is as it was");
     }
 
     TEST_METHOD (Panel_ABlockIsDrawnOnlyAfterTheWorkerLoadsIt)

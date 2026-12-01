@@ -53,6 +53,7 @@ public:
     virtual void               Refresh        () = 0;
     virtual void               SetEditing     (bool isEditing) = 0;
     virtual bool               IsEditing      () const = 0;
+    virtual bool               IsEditingB     () const = 0;
     virtual void               SetEditState   (const BlockEditState & state) = 0;
     virtual BlockHeaderView  & GetHeader      () = 0;
     virtual BlockHexView     * GetHexView     () const = 0;

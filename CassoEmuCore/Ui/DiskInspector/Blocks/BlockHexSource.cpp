@@ -15,7 +15,7 @@
 void BlockHexSource::SetBytes (std::span<const Byte> bytes)
 {
     m_bytes.assign (bytes.begin(), bytes.end());
-    m_marks.assign (m_bytes.size(), kMarkNone);
+    m_marks.assign (m_bytes.size(), uint8_t (0));
 }
 
 
@@ -30,7 +30,7 @@ void BlockHexSource::SetBytes (std::span<const Byte> bytes)
 
 void BlockHexSource::ClearMarks()
 {
-    std::fill (m_marks.begin(), m_marks.end(), kMarkNone);
+    std::fill (m_marks.begin(), m_marks.end(), uint8_t (0));
 }
 
 
@@ -41,13 +41,13 @@ void BlockHexSource::ClearMarks()
 //
 //  BlockHexSource::SetMark
 //
-//  A changed byte's mark isn't replaced by another.
+//  A byte marked twice has the higher mark.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void BlockHexSource::SetMark (uint64_t offset, uint8_t mark)
 {
-    if (offset < m_marks.size() && m_marks[offset] != kMarkChanged)
+    if (offset < m_marks.size())
     {
         m_marks[offset] = std::max (m_marks[offset], mark);
     }
@@ -93,7 +93,7 @@ void BlockHexSource::ReadMarks (uint64_t offset, std::span<uint8_t> out) const
 
     for (i = 0; i < out.size(); i++)
     {
-        out[i] = offset + i < m_marks.size() ? m_marks[offset + i] : kMarkNone;
+        out[i] = offset + i < m_marks.size() ? m_marks[offset + i] : uint8_t (0);
     }
 }
 

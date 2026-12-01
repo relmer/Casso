@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Devices/Disk/Inspector/Blocks/BlockInspectorModel.h"
+#include "Devices/Disk/Inspector/Blocks/EditedBlockStore.h"
 #include "Devices/Disk/MemoryBlockStore.h"
 
 
@@ -49,10 +50,42 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BlockInspectorModel::Recompare
+//
+//  The other image is read again, as after either image is saved.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT BlockInspectorModel::Recompare (BlockJobProgress * progress)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    BAIL_OUT_IF (!IsComparing(), S_OK);
+
+    m_storedOther.clear();
+
+    hr = ComputeDifferences (progress);
+    CHR (hr);
+
+    hr = CompareVolumes (progress);
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BlockInspectorModel::ComputeDifferences
 //
-//  Both images are read kRunBlocks at a time. A block past either image's
-//  end is compared as zeros. A block in both images is compared with its
+//  Both images are read kRunBlocks at a time, with their pending edits. A
+//  block past either image's end is compared as zeros. A block in both images is compared with its
 //  fields, for the dates. Fails with E_ABORT once canceled.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -110,6 +143,9 @@ HRESULT BlockInspectorModel::ComputeDifferences (BlockJobProgress * progress)
             hr = m_otherModel->GetFile().GetStore().ReadBlocks (first, inOther, theirs);
             CHR (hr);
         }
+
+        EditedBlockStore::Overlay (m_edits, first, inMine, mine);
+        EditedBlockStore::Overlay (m_otherModel->m_edits, first, inOther, theirs);
 
         for (i = 0; i < step; i++)
         {
@@ -292,10 +328,10 @@ Error:
 //
 //  BlockInspectorModel::MakeComparedVolume
 //
-//  A volume of blocks as its map and store. A DOS volume of sectors, whose
-//  map's units are sectors, is compared by position over its blocks, with
-//  a map of no file system in `ioSpareMap`; a volume the image doesn't have
-//  is empty.
+//  A volume of blocks as its map and store, with the model's pending edits.
+//  A DOS volume of sectors, whose map's units are sectors, is compared by
+//  position over its blocks, with a map of no file system in `ioSpareMap`;
+//  a volume the image doesn't have is empty.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -311,14 +347,18 @@ ComparedVolume BlockInspectorModel::MakeComparedVolume (
 
     ioSpareMap = BlockMap();
 
+    if (place != nullptr)
+    {
+        ioSpareStore = std::make_unique<EditedBlockStore> (model.m_file->GetStore(), model.m_edits, place->first, place->count);
+    }
+
     if (place != nullptr && !place->isSectors)
     {
-        return { place->map, *place->store };
+        return { place->map, *ioSpareStore };
     }
 
     if (place != nullptr)
     {
-        ioSpareStore = std::make_unique<OffsetBlockStore> (model.m_file->GetStore(), place->first, place->count);
         ioSpareMap.blocks.assign (place->count, BlockMapEntry());
     }
     else
@@ -462,7 +502,7 @@ void BlockInspectorModel::EndComparison()
 //  BlockInspectorModel::ReadOtherBlock
 //
 //  A block past the other image's end is zeros. From the cache, or read
-//  from the other image and cached.
+//  from the other image and cached, with the other image's pending edits.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -494,6 +534,11 @@ HRESULT BlockInspectorModel::ReadOtherBlock (uint32_t block, Block & outBytes)
     m_storedOther[block] = outBytes;
 
 Error:
+    if (SUCCEEDED (hr) && isOther)
+    {
+        m_otherModel->m_edits.Overlay (block, outBytes);
+    }
+
     return hr;
 }
 
@@ -530,4 +575,43 @@ bool BlockInspectorModel::FindDifference (bool isForward, uint32_t & outBlock) c
     }
 
     return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorModel::HasUnsavedEdits
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BlockInspectorModel::HasUnsavedEdits() const
+{
+    return CountUnsavedBlocks() > 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorModel::CountUnsavedBlocks
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t BlockInspectorModel::CountUnsavedBlocks() const
+{
+    size_t  count = m_edits.GetChangedBlocks().size();
+
+
+
+    if (m_otherModel != nullptr)
+    {
+        count += m_otherModel->m_edits.GetChangedBlocks().size();
+    }
+
+    return count;
 }

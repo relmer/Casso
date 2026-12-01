@@ -14,34 +14,18 @@
 
 
 
-static constexpr float     s_kRegionShare    = 0.45f;
 static constexpr float     s_kToggleDip      = 26.0f;   // the button that moves B's view, as tall as Edit and Copy sector
 static constexpr float     s_kToggleGapDip   = 6.0f;
-static constexpr float     s_kLabelEndsDip   = 24.0f;   // room at the ends of a box's top edge for its corners and the label's gaps
-static constexpr float     s_kHitShare       = 0.45f;
-static constexpr float     s_kConflictShare  = 0.25f;
-static constexpr uint32_t  s_kPanelArgb      = 0xFF0E121Au;
-static constexpr float     s_kPanelRadiusDip = 6.0f;
-static constexpr float     s_kPanelPadDip    = 8.0f;
-static constexpr int       s_kSectorRows     = DiskFieldFormat::kSectorBytes / SectorsView::kBytesPerRow;
 
-//  Each byte has one mark, the first of these that applies.
-static constexpr uint8_t  s_kMarkNone     = 0;
-static constexpr uint8_t  s_kMarkDiffers  = 1;
-static constexpr uint8_t  s_kMarkHit      = 2;
-static constexpr uint8_t  s_kMarkChanged  = 3;
-static constexpr uint8_t  s_kMarkConflict = 4;
-static constexpr uint8_t  s_kMarkMatches  = 5;
-static constexpr uint8_t  s_kMarkMissing  = 6;   // B has no sector paired with A's
-static constexpr uint8_t  s_kMarkPad      = 7;   // past a sector's last byte, to the end of its row
-static constexpr uint8_t  s_kMarkCurrent  = 8;   // the selected Find hit
-
-static constexpr uint32_t  s_kOtherHitArgb = 0xFF5A3E1Bu;   // dark brown, for a Find hit that isn't the selected one
-
-//  While comparing, a byte that matches the other image's is drawn this much
-//  of the way from the panel's color to the text's; one that differs is
-//  drawn at full strength with the difference band under it.
-static constexpr float    s_kMatchInkShare = 0.35f;
+static constexpr uint8_t  s_kMarkNone     = InspectorHexLook::kMarkNone;
+static constexpr uint8_t  s_kMarkDiffers  = InspectorHexLook::kMarkDiffers;
+static constexpr uint8_t  s_kMarkHit      = InspectorHexLook::kMarkHit;
+static constexpr uint8_t  s_kMarkChanged  = InspectorHexLook::kMarkChanged;
+static constexpr uint8_t  s_kMarkConflict = InspectorHexLook::kMarkConflict;
+static constexpr uint8_t  s_kMarkMatches  = InspectorHexLook::kMarkMatches;
+static constexpr uint8_t  s_kMarkMissing  = InspectorHexLook::kMarkMissing;
+static constexpr uint8_t  s_kMarkPad      = InspectorHexLook::kMarkPad;
+static constexpr uint8_t  s_kMarkCurrent  = InspectorHexLook::kMarkCurrent;
 
 
 
@@ -62,14 +46,10 @@ SectorsView::SectorsView (InspectorViewContext & context) :
 {
     for (DxuiHexView * hex : { &m_hexA, &m_hexB })
     {
-        hex->SetParent       (this);
-        hex->SetFocusable    (false);
-        hex->GetHostEdit().SetEditable (true);
-        hex->SetColumns      (0);
-        hex->SetTextEncoding (DxuiHexViewTypes::TextEncoding::AppleHighBit);
-        hex->SetMarkColor    ([] (uint8_t, uint32_t &) { return false; });
-        hex->SetShowRegions  (true);
-        hex->SetTightRegionEdges (true);
+        hex->SetParent    (this);
+        hex->SetFocusable (false);
+
+        InspectorHexLook::InitView (*hex);
     }
 
     m_sourceA.SetAbsentMark (s_kMarkPad);
@@ -79,17 +59,12 @@ SectorsView::SectorsView (InspectorViewContext & context) :
 
     m_hexA.SetByteStyle ([this] (uint64_t offset, uint8_t mark, bool isSelected, DxuiHexViewTypes::Column, DxuiHexViewTypes::ByteStyle & outStyle)
     {
-        return PickStyle (m_sourceA, offset, mark, isSelected, outStyle);
+        return m_look.PickStyle (m_sourceA, offset, mark, isSelected, outStyle);
     });
 
     m_hexB.SetByteStyle ([this] (uint64_t offset, uint8_t mark, bool isSelected, DxuiHexViewTypes::Column, DxuiHexViewTypes::ByteStyle & outStyle)
     {
-        return PickStyle (m_sourceB, offset, mark, isSelected, outStyle);
-    });
-
-    m_hexA.GetHostEdit().SetIsChanged ([] (uint64_t, uint8_t mark)
-    {
-        return mark == s_kMarkChanged || mark == s_kMarkConflict;
+        return m_look.PickStyle (m_sourceB, offset, mark, isSelected, outStyle);
     });
 
     m_hexA.GetHostEdit().SetOnType ([this] (uint64_t offset, bool isHexColumn, bool isHighNibble, wchar_t ch)
@@ -107,11 +82,6 @@ SectorsView::SectorsView (InspectorViewContext & context) :
 
         return isHexColumn ? m_context.edits->TypeHexDigit (edit, static_cast<int> (offset), isHighNibble, ch)
                            : m_context.edits->TypeCharacter (edit, static_cast<int> (offset), ch);
-    });
-
-    m_hexB.GetHostEdit().SetIsChanged ([] (uint64_t, uint8_t mark)
-    {
-        return mark == s_kMarkChanged || mark == s_kMarkConflict;
     });
 
     m_hexB.GetHostEdit().SetOnType ([this] (uint64_t offset, bool isHexColumn, bool isHighNibble, wchar_t ch)
@@ -156,31 +126,7 @@ SectorsView::SectorsView (InspectorViewContext & context) :
 
 void SectorsView::CopySelection (DxuiHexView & from, DxuiHexView & to)
 {
-    if (m_isCopyingSel || !to.IsVisible())
-    {
-        return;
-    }
-
-    m_isCopyingSel = true;
-
-    if (!from.HasSelection())
-    {
-        if (to.HasSelection())
-        {
-            to.ClearSelection();
-        }
-    }
-    else if (!to.HasSelection() || to.GetSelectionAnchor() != from.GetSelectionAnchor() || to.GetCaret() != from.GetCaret())
-    {
-        to.SelectByte (from.GetSelectionAnchor(), from.GetActiveColumn());
-
-        if (from.GetCaret() != from.GetSelectionAnchor())
-        {
-            to.ExtendSelectionTo (from.GetCaret());
-        }
-    }
-
-    m_isCopyingSel = false;
+    InspectorHexLook::CopySelection (from, to, m_isCopyingSel);
 }
 
 
@@ -348,7 +294,7 @@ float SectorsView::GetButtonsLeftPx() const
 
 void SectorsView::PlaceBytes (bool isB)
 {
-    float                          pad = m_scaler.ToPxf (s_kPanelRadiusDip);
+    float                          pad = m_scaler.ToPxf (InspectorHexLook::kPanelRadiusDip);
     HexPairLayout::Inputs          in;
     HexPairLayout::Frames          f;
 
@@ -415,29 +361,6 @@ int SectorsView::PickBytesPerRow (float widthPx) const
 
 void SectorsView::AddMenuItems (std::vector<DxuiPopupMenuItem> & items, bool isViewB)
 {
-    std::vector<DxuiPopupMenuItem>  places;
-    std::shared_ptr<DxuiCommand>    parent;
-
-
-
-    auto  choice = [this] (const wchar_t * label, std::function<bool()> checked, std::function<void()> apply)
-    {
-        std::shared_ptr<DxuiCommand>  command = std::make_shared<DxuiCommand>();
-
-
-
-        command->label     = label;
-        command->radio     = true;
-        command->isChecked = std::move (checked);
-        command->dispatch  = [this, apply = std::move (apply)] ()
-        {
-            apply();
-            PlaceBytes (m_isB);
-        };
-
-        return DxuiPopupMenuItem::ForCommand (command);
-    };
-
     if (m_context.trackB != nullptr)
     {
         std::shared_ptr<DxuiCommand>  copy = std::make_shared<DxuiCommand>();
@@ -451,13 +374,7 @@ void SectorsView::AddMenuItems (std::vector<DxuiPopupMenuItem> & items, bool isV
         items.push_back (DxuiPopupMenuItem::ForSeparator());
         items.push_back (DxuiPopupMenuItem::ForCommand (copy));
 
-        places.push_back (choice (L"&Auto",         [this] () { return m_arrangement == Arrangement::Auto; },       [this] () { m_arrangement = Arrangement::Auto; }));
-        places.push_back (choice (L"&Side by side", [this] () { return m_arrangement == Arrangement::SideBySide; }, [this] () { m_arrangement = Arrangement::SideBySide; }));
-        places.push_back (choice (L"S&tacked",      [this] () { return m_arrangement == Arrangement::Stacked; },    [this] () { m_arrangement = Arrangement::Stacked; }));
-
-        parent        = std::make_shared<DxuiCommand>();
-        parent->label = L"Second &image";
-        items.push_back (DxuiPopupMenuItem::ForSubmenu (parent, std::move (places)));
+        InspectorHexLook::AddArrangementMenu (items, m_arrangement, [this] () { PlaceBytes (m_isB); });
     }
 }
 
@@ -512,7 +429,6 @@ void SectorsView::PaintTitleRow (IDxuiPainter & painter, IDxuiTextRenderer & tex
 {
     SideNames  names  = (m_context.comparison != nullptr) ? m_context.comparison->names : SideNames();
     float      height = m_scaler.ToPxf (static_cast<float> (kRowDip)) * HexPairLayout::kTitleRows;
-    float      textPx = m_scaler.ToPxf (kSmallDip);
 
 
 
@@ -527,9 +443,7 @@ void SectorsView::PaintTitleRow (IDxuiPainter & painter, IDxuiTextRenderer & tex
 
 
 
-        text.DrawString (names.Get (side).c_str(), static_cast<float> (view.left), y, static_cast<float> (view.right - view.left), height,
-                         m_panelTheme.HeadingForeground(), textPx, DxuiTheme::kBodyFace, DxuiTextHAlign::Left, DxuiTextVAlign::Center,
-                         DxuiFontWeight::SemiBold, false);
+        m_look.PaintTitle (text, names.Get (side), { view.left, (LONG) y, view.right, (LONG) (y + height) }, m_scaler);
     }
 }
 
@@ -556,13 +470,13 @@ void SectorsView::PaintToggle (IDxuiPainter & painter)
     float     x      = right - size;
     float     y      = static_cast<float> (m_boundsDip.top);
     float     w      = size - 2.0f * inset;
-    uint32_t  ink    = m_panelTheme.Foreground();
+    uint32_t  ink    = m_look.GetPanelTheme().Foreground();
 
 
 
     m_toggleRect = { static_cast<LONG> (x), static_cast<LONG> (y), static_cast<LONG> (right), static_cast<LONG> (y + size) };
 
-    painter.FillRoundedRect (x, y, size, size, m_scaler.ToPxf (4.0f), DxuiColor::Mix (m_panelTheme.Background(), ink, 0.12f));
+    painter.FillRoundedRect (x, y, size, size, m_scaler.ToPxf (4.0f), DxuiColor::Mix (m_look.GetPanelTheme().Background(), ink, 0.12f));
 
     //  One square, split down the middle or across.
     painter.FillRect (x + inset,            y + inset,            w,    line, ink);
@@ -597,8 +511,6 @@ void SectorsView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const
 {
     const TrackAnalysis *   track   = m_context.GetTrack();
     const AnalyzedSector *  sector  = (track != nullptr) ? m_context.model->GetSector() : nullptr;
-    const DxuiTheme *       surface = dynamic_cast<const DxuiTheme *> (&GetPanelTheme (theme));
-    float                   pad     = m_scaler.ToPxf (s_kPanelPadDip);
     float                   top     = static_cast<float> (m_bytesTopPx);
     float                   rowDip  = m_scaler.ToPxf (static_cast<float> (kRowDip));
     bool                    isB     = false;
@@ -643,11 +555,8 @@ void SectorsView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const
         PlaceBytes (isB);
     }
 
-    //  The bytes on a near-black panel with a blue tint (FR-150).
-    m_panelTheme           = (surface != nullptr) ? *surface : DxuiTheme::Dark();
-    m_panelTheme.contentBg = s_kPanelArgb;
-
-    painter.FillRoundedRect (m_boundsDip.left - pad, top, GetWidth() + pad, m_boundsDip.bottom - top, m_scaler.ToPxf (s_kPanelRadiusDip), s_kPanelArgb);
+    m_look.SetTheme   (GetPanelTheme (theme), m_context.palette.colors);
+    m_look.PaintPanel (painter, { m_boundsDip.left, (LONG) top, m_boundsDip.right, m_boundsDip.bottom }, m_scaler);
 
     ShowBytes (*track);
     ScrollToSelectedIfMoved();
@@ -659,7 +568,7 @@ void SectorsView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const
     m_hexB.GetHostEdit().SetEditing (m_isEditing && GetActiveSide() == 1 && GetEditB() >= 0);
     m_hexB.OnFocusChanged (m_isEditing && GetActiveSide() == 1 && GetEditB() >= 0 && m_hasKeys);
     m_hexA.SetVisible     (true);
-    m_hexA.Paint          (painter, text, m_panelTheme);
+    m_hexA.Paint          (painter, text, m_look.GetPanelTheme());
 
     if (isB)
     {
@@ -669,7 +578,7 @@ void SectorsView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const
         //  which clears its selection while it is hidden for the frame.
         CopySelection (m_hexA, m_hexB);
 
-        m_hexB.Paint      (painter, text, m_panelTheme);
+        m_hexB.Paint      (painter, text, m_look.GetPanelTheme());
         PaintTitleRow     (painter, text);
     }
 
@@ -709,11 +618,10 @@ void SectorsView::ShowBytes (const TrackAnalysis & track)
     static constexpr size_t           s_kSector = DiskFieldFormat::kSectorBytes;
     size_t                            perRow    = static_cast<size_t> (std::max (m_hexA.GetBytesPerRow(), 1));
     size_t                            slotLen   = (s_kSector + perRow - 1) / perRow * perRow;
-    const DiskInspectorColors &       colors    = m_context.palette.colors;
     bool                              isB       = m_context.trackB != nullptr;
-    uint32_t                          edge      = DxuiColor::Mix (s_kPanelArgb, m_panelTheme.Foreground(), s_kRegionShare);
-    uint32_t                          selected  = m_panelTheme.Accent() | 0xFF000000u;
-    uint32_t                          failed    = colors.failedChecksum | 0xFF000000u;
+    uint32_t                          edge      = m_look.GetEdgeArgb();
+    uint32_t                          selected  = m_look.GetSelectedArgb();
+    uint32_t                          failed    = m_look.GetFailedArgb();
     uint64_t                          countA    = m_sourceA.GetByteCount();
     uint64_t                          countB    = m_sourceB.GetByteCount();
     int                               current   = m_context.model->GetSectorIndex();
@@ -1176,77 +1084,6 @@ void SectorsView::NoteKeptRow()
     m_keptSlot      = static_cast<int> (at / m_slotLen);
     m_keptByte      = at % m_slotLen;
     m_keptScreenRow = at / perRow - top;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  SectorsView::PickStyle
-//
-//  While comparing, a byte that matches the other side's is dimmed and one
-//  that differs is drawn at full strength. A byte of a find hit has the
-//  find color with an outline, and a byte the guest also wrote an outline
-//  in the failure color. Otherwise a zero byte is muted. A selected byte is
-//  the hex view's selection.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool SectorsView::PickStyle (const BlockHexSource & source, uint64_t offset, uint8_t mark, bool isSelected, DxuiHexViewTypes::ByteStyle & outStyle) const
-{
-    const DiskInspectorColors &  colors = m_context.palette.colors;
-
-
-
-    outStyle = DxuiHexViewTypes::ByteStyle();
-
-    if (isSelected)
-    {
-        return false;
-    }
-
-    switch (mark)
-    {
-        case s_kMarkDiffers:
-            outStyle.ink       = m_panelTheme.Foreground();
-            outStyle.underline = colors.difference | 0xFF000000u;
-            break;
-
-        case s_kMarkMatches:
-            outStyle.ink = DxuiColor::Mix (s_kPanelArgb, m_panelTheme.Foreground(), s_kMatchInkShare);
-            break;
-
-        case s_kMarkMissing:
-        case s_kMarkPad:
-            outStyle.ink = s_kPanelArgb;
-            break;
-
-        case s_kMarkHit:
-            outStyle.fill    = s_kOtherHitArgb;
-            break;
-
-        case s_kMarkCurrent:
-            outStyle.fill    = DxuiColor::Mix (s_kPanelArgb, colors.findHit | 0xFF000000u, s_kHitShare);
-            outStyle.outline = colors.findHit | 0xFF000000u;
-            break;
-
-        case s_kMarkConflict:
-            outStyle.fill    = DxuiColor::Mix (s_kPanelArgb, colors.failedChecksum | 0xFF000000u, s_kConflictShare);
-            outStyle.outline = colors.failedChecksum | 0xFF000000u;
-            break;
-
-        default:
-            break;
-    }
-
-    if (mark != s_kMarkDiffers && mark != s_kMarkMatches && mark != s_kMarkMissing && mark != s_kMarkPad && offset < source.GetBytes().size() && source.GetBytes()[offset] == 0)
-    {
-        outStyle.ink = m_panelTheme.ForegroundMuted();
-    }
-
-    return outStyle.fill != 0 || outStyle.ink != 0 || outStyle.underline != 0;
 }
 
 

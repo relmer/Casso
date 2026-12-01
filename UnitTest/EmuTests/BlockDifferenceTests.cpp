@@ -384,7 +384,26 @@ public:
     }
 
 
-    TEST_METHOD (Refilter_KeepsTheOpenRowsAndTheSelectionByKey)
+    TEST_METHOD (ExpandAllBut_OpensEveryRowWithChildrenAtFirst)
+    {
+        vector<BlockDifferenceItem>  items = BlockDifferenceText::BuildItems (MakeVolumes(), {}, s_kNames);
+        size_t                       open  = 0;
+
+
+
+        BlockDifferenceText::ExpandAllBut ({}, items);
+
+        for (const BlockDifferenceItem & item : items)
+        {
+            Assert::AreEqual (!item.children.empty(), item.isExpanded, item.key.c_str());
+            open += item.isExpanded ? 1 : 0;
+        }
+
+        Assert::IsTrue (open > 0, L"the tree has rows with children");
+    }
+
+
+    TEST_METHOD (Refilter_KeepsTheClosedRowsAndTheSelectionByKey)
     {
         vector<BlockDifferenceItem>  all      = BlockDifferenceText::BuildItems (MakeVolumes(), {}, s_kNames);
         int                          header   = BlockDifferenceText::FindKey (all, all[5].key);
@@ -395,24 +414,26 @@ public:
 
 
 
-        all[(size_t) header].isExpanded = true;
-        all[0].isExpanded               = true;
+        BlockDifferenceText::ExpandAllBut ({}, all);
+
+        all[(size_t) header].isExpanded = false;
+        all[0].isExpanded               = false;
 
         fewer = BlockDifferenceText::BuildItems (MakeVolumes(), { VolumeDifferenceKind::Changed }, s_kNames);
-        kept = BlockDifferenceText::GetExpandedKeys ({}, all);
-        BlockDifferenceText::ExpandKeys (kept, fewer);
+        kept = BlockDifferenceText::GetCollapsedKeys ({}, all);
+        BlockDifferenceText::ExpandAllBut (kept, fewer);
 
         Assert::AreEqual (5, header);
         Assert::AreNotEqual (all[3].key, all[4].key, L"the rows' keys differ");
         Assert::AreEqual (std::wstring (L"Header"), fewer[(size_t) BlockDifferenceText::FindKey (fewer, all[5].key)].cells[BlockDifferenceText::kName]);
-        Assert::IsTrue   (fewer[(size_t) BlockDifferenceText::FindKey (fewer, all[5].key)].isExpanded, L"the header stays open with the changed rows hidden");
+        Assert::IsFalse  (fewer[(size_t) BlockDifferenceText::FindKey (fewer, all[5].key)].isExpanded, L"the header stays closed with the changed rows hidden");
         Assert::AreEqual (3, BlockDifferenceText::FindKey (fewer, selected), L"the selected field is found again");
 
         again = BlockDifferenceText::BuildItems (MakeVolumes(), {}, s_kNames);
-        BlockDifferenceText::ExpandKeys (BlockDifferenceText::GetExpandedKeys (kept, fewer), again);
+        BlockDifferenceText::ExpandAllBut (BlockDifferenceText::GetCollapsedKeys (kept, fewer), again);
 
-        Assert::IsTrue   (again[5].isExpanded, L"and when the changed rows come back");
-        Assert::IsTrue   (again[0].isExpanded, L"a row the filter hid is open again when it is listed again");
+        Assert::IsFalse  (again[5].isExpanded, L"and when the changed rows come back");
+        Assert::IsFalse  (again[0].isExpanded, L"a row the filter hid is closed again when it is listed again");
         Assert::AreEqual (-1, BlockDifferenceText::FindKey (again, L"no such row"));
     }
 

@@ -3,6 +3,7 @@
 #include "Ui/DiskInspector/Blocks/BlockCommandSet.h"
 #include "Ui/DiskInspector/Blocks/BlockEditController.h"
 #include "Ui/DiskInspector/Blocks/BlockHexView.h"
+#include "Ui/DiskInspector/Blocks/BlockImageTabs.h"
 #include "Ui/DiskInspector/Blocks/BlockInspectorPanel.h"
 #include "Ui/DiskInspector/Blocks/BlockInspectorState.h"
 #include "Ui/DiskInspector/Blocks/BlockInspectorTips.h"
@@ -246,6 +247,7 @@ void BlockInspectorWindow::RenderIfChanged()
     m_panel->UpdateBusy();
     UpdateNotice();
     m_edits->UpdateEditControls();
+    m_edits->RecompareAfterEdits ((int64_t) GetTickCount64());
     m_session.UpdateTitle();
     DxuiPanel::Tick ((int64_t) GetTickCount64());
     m_menus.Tick ((int64_t) GetTickCount64());
@@ -277,7 +279,7 @@ void BlockInspectorWindow::RenderIfChanged()
     //  The map's marquee marches and its current block shimmers, as the
     //  disk inspector's do, so the map is drawn each frame while they're on
     //  it, and the Go to box's caret blinks while it has the keys.
-    if (m_isDirty || m_panel->IsLongJob() || m_panel->GetMap().IsAnimating() || m_panel->GetToolbarRow().IsGoToFocused())
+    if (m_isDirty || m_panel->IsLongJob() || m_panel->GetMap().IsAnimating() || m_panel->GetImageTabs().IsAnimating() || m_panel->GetToolbarRow().IsGoToFocused())
     {
         m_isDirty = false;
         Invalidate();
