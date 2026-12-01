@@ -130,7 +130,9 @@ void BlockHexPane::SetTheme (const IDxuiTheme & theme, const DiskInspectorColors
 //  The current block's fields, and while comparing, B's beside them. Each
 //  loaded block in view is copied into the streams, and the current block
 //  too, wherever the views are. A new current block that isn't the view's
-//  block is scrolled to, with the caret on its first byte.
+//  block is scrolled to, with the caret on its first byte. True for the
+//  first block drawn and when the comparison starts or ends, so the views
+//  are laid out again only then, not for each new block.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -143,6 +145,7 @@ bool BlockHexPane::ShowBytes (BlockInspectorModel & model)
     BlockInspectorModel         * modelB  = model.GetOtherModel();
     uint32_t                      block   = model.GetBlock();
     bool                          isNew   = (int64_t) block != m_drawn;
+    bool                          isFirst = m_drawn < 0;
     bool                          wasB    = m_isComparing;
     uint32_t                      first   = 0;
     uint32_t                      last    = 0;
@@ -218,7 +221,7 @@ bool BlockHexPane::ShowBytes (BlockInspectorModel & model)
 
     m_hexB->SetVisible (m_isComparing);
 
-    return isNew || wasB != m_isComparing;
+    return isFirst || wasB != m_isComparing;
 }
 
 
@@ -272,7 +275,7 @@ uint8_t BlockHexPane::PickMark (bool isChanged, bool isCompared, bool isSame, bo
 //  A block's bytes into A's stream, with their pending edits, marked by
 //  PickMark. While comparing, B's block of the same number goes into B's
 //  stream with B's pending edits, marked the same way, so a byte that
-//  differs is marked in both.
+//  differs and the field under the pointer are marked in both.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -281,6 +284,7 @@ void BlockHexPane::CopyBlock (BlockInspectorModel & model, uint32_t block)
     BlockInspectorModel::Block    bytes    = {};
     BlockInspectorModel::Block    other    = {};
     vector<uint8_t>               fieldOf (BlockInspectorModel::kBlockBytes, InspectorHexLook::kMarkNone);
+    vector<uint8_t>               hoverOf (BlockInspectorModel::kBlockBytes, InspectorHexLook::kMarkNone);
     vector<uint8_t>               marks   (BlockInspectorModel::kBlockBytes, InspectorHexLook::kMarkNone);
     vector<uint8_t>               marksB  (BlockInspectorModel::kBlockBytes, InspectorHexLook::kMarkNone);
     vector<BlockField>            fields;
@@ -313,6 +317,7 @@ void BlockHexPane::CopyBlock (BlockInspectorModel & model, uint32_t block)
     if (block == m_current && m_hoverField.length > 0)
     {
         MarkFieldBytes (fieldOf, m_hoverField.offset, m_hoverField.length, m_hoverField.pairOffset, InspectorHexLook::kMarkField);
+        MarkFieldBytes (hoverOf, m_hoverField.offset, m_hoverField.length, m_hoverField.pairOffset, InspectorHexLook::kMarkField);
     }
 
     if (isOther)
@@ -325,7 +330,7 @@ void BlockHexPane::CopyBlock (BlockInspectorModel & model, uint32_t block)
     {
         isSame    = bytes[i] == other[i];
         marks[i]  = PickMark (model.GetEdits().IsChanged (block, (int) i), isOther, isSame, isDiffer, fieldOf[i]);
-        marksB[i] = PickMark (isOther && modelB->GetEdits().IsChanged (block, (int) i), isOther, isSame, isDiffer, InspectorHexLook::kMarkNone);
+        marksB[i] = PickMark (isOther && modelB->GetEdits().IsChanged (block, (int) i), isOther, isSame, isDiffer, hoverOf[i]);
     }
 
     if (isOther)
@@ -611,8 +616,8 @@ void BlockHexPane::MarkField (BlockInspectorModel & model, const BlockField * fi
 //
 //  The views sit on the panel as the Sector data tab's do, inset by the
 //  panel's corner radius at the top and bottom and by its padding at the
-//  left. While comparing, they go side by side or stacked, whichever fits
-//  more of a block at once or as chosen, with a title row over each.
+//  left. While comparing, they go side by side or stacked, as
+//  HexPairLayout places them or as chosen, with a title row over each.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

@@ -543,6 +543,7 @@ void BlockDifferencesView::FlowPills (IDxuiTextRenderer & text)
     }
 
     m_pills.SetFilterLabel (L"Differences:");
+    m_pills.SetOneLine     (true);
     m_pills.SetPills       (std::move (filters), { { kDatesOption, L"Dates", !m_model.IsIgnoringDates() }, { kLocationOption, L"Location", m_model.IsComparingLocation() } });
     height = m_pills.Flow (text, m_boundsDip, m_scaler);
 
@@ -551,4 +552,32 @@ void BlockDifferencesView::FlowPills (IDxuiTextRenderer & text)
         m_topHeightPx = height;
         InspectorTableView::Layout (m_boundsDip, m_scaler);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockDifferencesView::Paint
+//
+//  A border in the theme's border color around the list.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockDifferencesView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
+{
+    RECT  list = m_list.GetBounds();
+
+
+
+    InspectorTableView::Paint (painter, text, theme);
+
+    if (IsRectEmpty (&list))
+    {
+        return;
+    }
+
+    painter.OutlineRect ((float) list.left, (float) list.top, (float) (list.right - list.left), (float) (list.bottom - list.top), std::max (1.0f, m_scaler.ToPxf (1.0f)), theme.Border());
 }

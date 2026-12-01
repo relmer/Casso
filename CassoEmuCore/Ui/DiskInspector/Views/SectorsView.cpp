@@ -304,7 +304,6 @@ void SectorsView::PlaceBytes (bool isB)
     in.isPair      = isB;
     in.arrangement = m_arrangement;
     in.rowDip      = kRowDip;
-    in.rowPx       = m_rowPx;
     in.unitBytes   = DiskFieldFormat::kSectorBytes;
     in.pickBytes   = [this] (float widthPx) { return PickBytesPerRow (widthPx); };
 
@@ -493,7 +492,6 @@ void SectorsView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const
     float                   rowDip  = m_scaler.ToPxf (static_cast<float> (kRowDip));
     bool                    isB     = false;
     bool                    hasData = false;
-    RECT                    cell    = {};
     std::wstring            empty;
 
 
@@ -558,16 +556,6 @@ void SectorsView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const
 
         m_hexB.Paint      (painter, text, m_look.GetPanelTheme());
         PaintTitleRow     (painter, text);
-    }
-
-    //  The hex view measures its rows as it paints. Once a row's height is
-    //  known, the views are placed again for it.
-    cell = m_hexA.GetByteRect (m_hexA.GetTopRow() * std::max (m_hexA.GetBytesPerRow(), 1), DxuiHexViewTypes::Column::Hex);
-
-    if (cell.bottom > cell.top && std::abs ((cell.bottom - cell.top) / m_hexA.GetZoom() - m_rowPx) >= 1.0f)
-    {
-        m_rowPx = (cell.bottom - cell.top) / m_hexA.GetZoom();
-        PlaceBytes (isB);
     }
 }
 

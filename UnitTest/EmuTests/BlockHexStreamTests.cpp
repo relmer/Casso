@@ -163,6 +163,60 @@ public:
     }
 
 
+    //  Automatic arrangement for an area `widthPx` wide and `heightPx` tall,
+    //  with as many bytes across each view as fit, up to a block.
+    static HexPairLayout::Frames PlaceAuto (int widthPx, int heightPx)
+    {
+        DxuiDpiScaler          scaler;
+        HexPairLayout::Inputs  in;
+
+
+
+        in.area      = { 0, 0, widthPx, heightPx };
+        in.isPair    = true;
+        in.unitBytes = 512;
+        in.pickBytes = [scaler] (float eachPx) { return HexPairLayout::FitBytesPerRow (scaler, eachPx, 512); };
+
+        return HexPairLayout::Place (in, scaler);
+    }
+
+
+    TEST_METHOD (Pair_AutoPutsTheViewsSideBySideWhenEachFitsEightBytes)
+    {
+        DxuiDpiScaler          scaler;
+        HexPairLayout::Frames  f;
+
+
+
+        //  The block inspector's hex area in a maximized window.
+        for (int height : { 400, 900, 1600 })
+        {
+            f = PlaceAuto (840, height);
+
+            Assert::IsTrue (f.isSide, L"an 840 px area puts the views side by side, whatever its height");
+            Assert::IsTrue (HexPairLayout::FitBytesPerRow (scaler, (float) (f.a.right - f.a.left), 512) >= HexPairLayout::kMinSidePerRow, L"with at least 8 bytes across each");
+        }
+
+        //  The narrowest area with 8 bytes across each view side by side.
+        f = PlaceAuto (2 * HexPairLayout::GetViewWidthPx (scaler, HexPairLayout::kMinSidePerRow) + scaler.ToPx ((int) HexPairLayout::kViewGapDip), 900);
+        Assert::IsTrue (f.isSide, L"8 bytes across each view is enough");
+    }
+
+
+    TEST_METHOD (Pair_AutoStacksTheViewsWhenEachFitsFewerThanEightBytes)
+    {
+        DxuiDpiScaler          scaler;
+        HexPairLayout::Frames  f;
+
+
+
+        f = PlaceAuto (2 * HexPairLayout::GetViewWidthPx (scaler, HexPairLayout::kMinSidePerRow - 1) + scaler.ToPx ((int) HexPairLayout::kViewGapDip), 1600);
+
+        Assert::IsFalse  (f.isSide, L"7 bytes across each view stacks them");
+        Assert::AreEqual (f.a.right - f.a.left, f.b.right - f.b.left, L"each as wide as the area");
+    }
+
+
     TEST_METHOD (Pair_TheFittedBytesPerRowFitTheWidth)
     {
         DxuiDpiScaler  scaler;

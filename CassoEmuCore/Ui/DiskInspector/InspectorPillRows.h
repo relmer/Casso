@@ -15,7 +15,8 @@
 //  options that drop differences from the list, filled while on. Each row
 //  starts with its label, "Show" or "Ignore". With no filter pills, a line
 //  is drawn in their place. Each pill has an id, which a click on it
-//  returns.
+//  returns. The rows can be one row instead, wrapping where they don't
+//  fit.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -38,6 +39,10 @@ public:
     //  The filter row's label, "Show" by default.
     void  SetFilterLabel (std::wstring label) { m_filterLabel = std::move (label); }
 
+    //  With isOneLine, "Ignore" and its pills follow the filter pills on
+    //  their row, and go to the next row together when they don't fit.
+    void  SetOneLine (bool isOneLine) { m_isOneLine = isOneLine; }
+
     //  Each pill as wide as its caption, left to right after its row's label,
     //  wrapping under the first pill when the next doesn't fit. Returns the
     //  rows' height.
@@ -53,6 +58,8 @@ public:
 private:
     static bool  TryHit (const vector<Pill> & pills, const vector<RECT> & rects, POINT point, int & outId);
 
+    int  FlowOneLine (IDxuiTextRenderer & text, const RECT & bounds, const DxuiDpiScaler & scaler);
+
     vector<Pill>  m_filters;
     vector<Pill>  m_options;
     vector<RECT>  m_filterRects;
@@ -60,4 +67,5 @@ private:
     RECT          m_showLabel   = {};
     RECT          m_ignoreLabel = {};
     std::wstring  m_filterLabel = L"Show";
+    bool          m_isOneLine   = false;
 };

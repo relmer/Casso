@@ -17,9 +17,9 @@ class BlockInspectorModel;
 //  BlockDifferencesView
 //
 //  Block mode's Differences tab while comparing: the comparison's rows as a
-//  tree, under a row of pills, one for each kind with its count, a click
-//  turning the kind off or on, and the Dates and Location options at the
-//  right. A row opens and closes as a Contents row does: a click on its
+//  tree in a bordered list, under a row of pills, one for each kind with
+//  its count, a click turning the kind off or on, and the Dates and
+//  Location options after them, on the next row when they don't fit. A row opens and closes as a Contents row does: a click on its
 //  arrow, a double-click, Enter, and Left and Right. Selecting a row, or
 //  stepping to one, calls the pair function with the blocks it selects in
 //  each image.
@@ -61,6 +61,7 @@ public:
 
     bool  OnMouse (const DxuiMouseEvent & ev) override;
     bool  OnKey   (const DxuiKeyEvent & ev) override;
+    void  Paint   (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
 
 protected:
     int   GetTopHeightPx () const override;

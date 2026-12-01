@@ -66,6 +66,9 @@ BlockInspectorLayout::Frames BlockInspectorLayout::Plan (const Inputs & in, cons
     (void) TakeRight (row, pad);
     f.tabs   = row;
 
+    //  A gap under the tabs, over the tab's contents.
+    (void) TakeTop (column, pad);
+
     room           = std::max (0, (int) (column.bottom - column.top) - splitter);
     tabsH          = std::min (GetShare (column.bottom - column.top, in.tabsShare), room);
     f.tabContent   = TakeTop (column, tabsH);

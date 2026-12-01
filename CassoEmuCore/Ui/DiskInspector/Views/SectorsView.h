@@ -184,7 +184,6 @@ private:
     float           m_headerReservePx = 0.0f;
     float           m_headerRightPx   = 0.0f;  // where the header's first line is cut off, short of the edit bar and the buttons
     int             m_bytesTopPx      = 0;     // where the bytes start, below the header and the edit row
-    float           m_rowPx           = 0.0f;  // a row of the bytes at full size, once the hex view has measured it
     bool            m_isEditing       = false;
     bool            m_isFollowing     = false; // the main hex view is being set from the view model
     bool            m_isCopyingSel    = false; // one view's selection is being copied to the other

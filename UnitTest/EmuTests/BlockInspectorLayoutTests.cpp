@@ -1,5 +1,7 @@
 #include "Pch.h"
+#include "../Dxui/MockDxuiTextRenderer.h"
 #include "Ui/DiskInspector/Blocks/BlockInspectorLayout.h"
+#include "Ui/DiskInspector/InspectorPillRows.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -103,6 +105,8 @@ public:
         Assert::IsTrue (f.search.left >= f.tabs.right && f.search.top == f.tabs.top, L"the search box is in the tab row");
         Assert::IsTrue (f.hex.right <= f.fields.left && f.hex.top == f.fields.top, L"the hex view is beside the fields");
         Assert::IsTrue (f.toolbar.left <= f.map.left && f.toolbar.right >= f.fields.right && f.toolbar.bottom <= f.imageTabs.top, L"the toolbar is across both columns, over them");
+
+        Assert::AreEqual ((LONG) scaler.ToPx ((int) BlockInspectorLayout::kPadDip), f.tabContent.top - f.tabs.bottom, L"a gap under the tabs");
     }
 
 
@@ -276,5 +280,45 @@ public:
         Assert::IsTrue   (IsRectEmpty (&f.fields), L"no fields");
         Assert::IsFalse  (IsRectEmpty (&f.hexSplitter), L"the splitter is left to open them again");
         Assert::AreEqual (f.hexSplitter.left, f.hex.right);
+    }
+
+    //  The Differences tab's pills on one row: "Differences:" and its pills,
+    //  then "Ignore" and its pills, which go to the next row together when
+    //  they don't fit.
+    TEST_METHOD (Pills_OneLineWrapsTheIgnoreGroupAsAWhole)
+    {
+        DxuiDpiScaler                    scaler;
+        MockDxuiTextRenderer             text;
+        InspectorPillRows                pills;
+        InspectorPillRows                filtersOnly;
+        vector<InspectorPillRows::Pill>  filters = { { 0, L"Blocks 12", true }, { 1, L"Files 3", true } };
+        vector<InspectorPillRows::Pill>  options = { { 0, L"Dates", true }, { 1, L"Location", false } };
+        int                              rowH    = scaler.ToPx (InspectorPillRows::kRowDip);
+        int                              width   = 4000;
+
+
+
+        for (InspectorPillRows * rows : { &pills, &filtersOnly })
+        {
+            rows->SetFilterLabel (L"Differences:");
+            rows->SetOneLine     (true);
+        }
+
+        pills.SetPills       (filters, options);
+        filtersOnly.SetPills (filters, {});
+
+        Assert::AreEqual (rowH, pills.Flow (text, RECT { 0, 0, width, 400 }, scaler), L"everything fits on one row");
+
+        while (width > 0 && pills.Flow (text, RECT { 0, 0, width, 400 }, scaler) == rowH)
+        {
+            width--;
+        }
+
+        Assert::AreEqual (2 * rowH, pills.Flow (text, RECT { 0, 0, width, 400 }, scaler), L"the Ignore group goes to the next row");
+        Assert::AreEqual (rowH, filtersOnly.Flow (text, RECT { 0, 0, width, 400 }, scaler), L"while the filter pills fit on the first");
+
+        pills.SetPills (vector<InspectorPillRows::Pill>(), options);
+
+        Assert::AreEqual (2 * rowH, pills.Flow (text, RECT { 0, 0, 4000, 400 }, scaler), L"with no filter pills, under the empty text");
     }
 };

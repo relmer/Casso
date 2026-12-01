@@ -258,8 +258,6 @@ void BlockInspectorPanel::SetNotice (const std::wstring & text, bool isBad, bool
 
     m_onRepair = std::move (onRepair);
 
-    m_issues->SetRepair (canRepair, [this] () { if (m_onRepair) { m_onRepair(); } });
-
     if (!isChanged)
     {
         return;
@@ -1273,7 +1271,8 @@ bool BlockInspectorPanel::IsDifferencesShown() const
 //  BlockInspectorPanel::ShowBytes
 //
 //  The block's number, its capsules and its bytes. The fields list is
-//  fitted again for each new block.
+//  fitted for the first block and when the comparison starts or ends, so
+//  a click on another block doesn't move the views.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1587,7 +1586,7 @@ void BlockInspectorPanel::LayoutMap (const RECT & column, const DxuiDpiScaler & 
 //
 //  BlockInspectorPanel::FitFields
 //
-//  For each new block, the splitter is moved so the fields list is as wide
+//  For the first block, the splitter is moved so the fields list is as wide
 //  as its rows, within the splitter's range, with room left in the hex view
 //  for at least BlockHexPane::kMinHexBytes in a row.
 //

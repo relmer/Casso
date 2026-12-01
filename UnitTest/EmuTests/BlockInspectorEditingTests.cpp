@@ -11,12 +11,14 @@
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
 #include "Machines/Apple2/Common/ProDosVolume.h"
 #include "Ui/DiskInspector/Blocks/BlockEditController.h"
+#include "Ui/DiskInspector/Blocks/BlockFieldsView.h"
 #include "Ui/DiskInspector/Blocks/BlockFileSession.h"
 #include "Ui/DiskInspector/Blocks/BlockHeaderText.h"
 #include "Ui/DiskInspector/Blocks/BlockHexView.h"
 #include "Ui/DiskInspector/Blocks/BlockInspectorPanel.h"
 #include "Ui/DiskInspector/Blocks/BlockMapView.h"
 #include "Ui/DiskInspector/Blocks/BlockStripView.h"
+#include "Ui/DiskInspector/InspectorHexLook.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -150,9 +152,20 @@ public:
         }
 
         //  Two presses and releases on a view's byte, a double-click.
-        void DoubleClick (BlockHexView & view, uint32_t offset)
+        void DoubleClick (BlockHexView & view, uint32_t offset, uint32_t block = kBlock)
         {
-            RECT            byte = view.GetByteRect (panel.GetHexPane().ToViewOffset (kBlock, offset), DxuiHexView::Column::Hex);
+            for (int click = 0; click < 2; click++)
+            {
+                Click (view, offset, block);
+            }
+        }
+
+        //  A press and a release on a view's byte, at the byte's place when
+        //  the press starts.
+        void Click (BlockHexView & view, uint32_t offset, uint32_t block = kBlock)
+        {
+            RECT            byte   = view.GetByteRect (panel.GetHexPane().ToViewOffset (block, offset), DxuiHexView::Column::Hex);
+            RECT            bounds = view.GetBounds();
             DxuiMouseEvent  ev;
 
 
@@ -160,15 +173,191 @@ public:
             ev.button      = DxuiMouseButton::Left;
             ev.positionDip = { (byte.left + byte.right) / 2, (byte.top + byte.bottom) / 2 };
 
-            for (int click = 0; click < 2; click++)
+            Assert::IsTrue (PtInRect (&bounds, ev.positionDip) != FALSE, L"the byte is in the view");
+
+            ev.kind = DxuiMouseEventKind::Down;
+            panel.OnMouse (ev);
+            ev.kind = DxuiMouseEventKind::Up;
+            panel.OnMouse (ev);
+        }
+
+        //  The panel at `boundsPx` with B's view beside A's or below it, as
+        //  the button over the views sets it, painted so the views measure
+        //  their text.
+        void Arrange (const RECT & boundsPx, bool isSide)
+        {
+            RECT            button = {};
+            DxuiMouseEvent  ev;
+
+
+
+            panel.Layout (boundsPx, scaler);
+            panel.Paint  (painter, text, theme);
+
+            if (panel.GetHexPane().GetPairFrames().isSide != isSide)
             {
-                ev.kind = DxuiMouseEventKind::Down;
-                panel.OnMouse (ev);
-                ev.kind = DxuiMouseEventKind::Up;
-                panel.OnMouse (ev);
+                button         = panel.GetAreaButtons().GetImagesButton().GetRect();
+                ev.button      = DxuiMouseButton::Left;
+                ev.kind        = DxuiMouseEventKind::Down;
+                ev.positionDip = { (button.left + button.right) / 2, (button.top + button.bottom) / 2 };
+
+                Assert::IsTrue (panel.OnMouse (ev), L"the images button switches the views");
+            }
+
+            panel.Paint (painter, text, theme);
+            panel.Paint (painter, text, theme);
+
+            Assert::AreEqual (isSide, panel.GetHexPane().GetPairFrames().isSide, L"the views are arranged");
+        }
+
+        //  Two hex digits typed in the control the keyboard was last moved
+        //  to, as the window routes keys to it.
+        void TypeInFocused()
+        {
+            Assert::IsNotNull (focused, L"a view has the keyboard");
+
+            for (wchar_t ch : { L'C', L'3' })
+            {
+                (void) focused->OnKey (DxuiKeyEvent { DxuiKeyEventKind::Down, (WPARAM) ch });
+                (void) focused->OnKey (DxuiKeyEvent { DxuiKeyEventKind::Char, (WPARAM) ch });
             }
         }
+
+        IDxuiControl  * focused = nullptr;
     };
+
+
+    //  A double-click on a byte of one view, at each arrangement, edits
+    //  that view's image and moves the keys to it.
+    static void AssertDoubleClickEdits (bool isSide, bool isB, uint32_t block)
+    {
+        Rig               rig (true);
+        BlockInspectorModel & image = isB ? *rig.model.GetOtherModel() : rig.model;
+        BlockInspectorModel & other = isB ? rig.model : *rig.model.GetOtherModel();
+
+
+
+        rig.panel.SetOnChildPressed ([&rig] (IDxuiControl * child) { rig.focused = child; });
+        rig.Arrange (RECT { 0, 0, 2000, 2000 }, isSide);
+
+        rig.DoubleClick (isB ? rig.GetViewB() : rig.GetViewA(), kOffset, block);
+
+        Assert::IsTrue   (rig.panel.IsEditing(), L"a double-click starts editing");
+        Assert::AreEqual (isB, rig.panel.IsEditingB(), L"in the view clicked");
+        Assert::IsTrue   (rig.focused == (isB ? (IDxuiControl *) &rig.GetViewB() : (IDxuiControl *) &rig.GetViewA()), L"the view clicked has the keys");
+
+        rig.TypeInFocused();
+
+        Assert::IsTrue (image.GetEdits().IsChanged (block, (int) kOffset), L"the typing edits the image clicked");
+        Assert::IsTrue (other.GetEdits().IsEmpty(), L"and not the other image");
+    }
+
+
+    TEST_METHOD (DoubleClick_InAsViewEditsA_Stacked)                  { AssertDoubleClickEdits (false, false, kBlock); }
+    TEST_METHOD (DoubleClick_InAsViewEditsA_SideBySide)               { AssertDoubleClickEdits (true,  false, kBlock); }
+    TEST_METHOD (DoubleClick_InBsViewEditsB_Stacked)                  { AssertDoubleClickEdits (false, true,  kBlock); }
+    TEST_METHOD (DoubleClick_InBsViewEditsB_SideBySide)               { AssertDoubleClickEdits (true,  true,  kBlock); }
+    TEST_METHOD (DoubleClick_InAsViewOnTheNextBlockEditsA_Stacked)    { AssertDoubleClickEdits (false, false, kBlock + 1); }
+    TEST_METHOD (DoubleClick_InAsViewOnTheNextBlockEditsA_SideBySide) { AssertDoubleClickEdits (true,  false, kBlock + 1); }
+    TEST_METHOD (DoubleClick_InBsViewOnTheNextBlockEditsB_Stacked)    { AssertDoubleClickEdits (false, true,  kBlock + 1); }
+    TEST_METHOD (DoubleClick_InBsViewOnTheNextBlockEditsB_SideBySide) { AssertDoubleClickEdits (true,  true,  kBlock + 1); }
+
+
+    //  A click on a byte of A's view in another block makes that block
+    //  current; the views stay where they are, with the same bytes across.
+    static void AssertClickKeepsTheLayout (bool isSide)
+    {
+        Rig                    rig (true);
+        HexPairLayout::Frames  before;
+        int                    perRow = 0;
+
+
+
+        rig.panel.SetOnChildPressed ([&rig] (IDxuiControl * child) { rig.focused = child; });
+        rig.Arrange (RECT { 0, 0, 2000, 2000 }, isSide);
+
+        before = rig.panel.GetHexPane().GetPairFrames();
+        perRow = rig.GetViewA().GetBytesPerRow();
+
+        rig.Click (rig.GetViewA(), kOffset, kBlock + 1);
+        rig.panel.Paint (rig.painter, rig.text, rig.theme);
+        rig.panel.Paint (rig.painter, rig.text, rig.theme);
+
+        Assert::AreEqual (kBlock + 1, rig.model.GetBlock(), L"the block clicked is current");
+        Assert::AreEqual (before.isSide, rig.panel.GetHexPane().GetPairFrames().isSide, L"the arrangement is the same");
+        Assert::IsTrue   (EqualRect (&before.a, &rig.panel.GetHexPane().GetPairFrames().a) != FALSE, L"A's view is where it was");
+        Assert::IsTrue   (EqualRect (&before.b, &rig.panel.GetHexPane().GetPairFrames().b) != FALSE, L"B's view is where it was");
+        Assert::AreEqual (perRow, rig.GetViewA().GetBytesPerRow(), L"with the same bytes across");
+    }
+
+
+    TEST_METHOD (Fields_HoverMarksTheFieldInBothViews)
+    {
+        Rig                 rig (true);
+        RECT                bounds = {};
+        DxuiMouseEvent      ev;
+        const BlockField  * field  = nullptr;
+        uint8_t             markA  = 0;
+        uint8_t             markB  = 0;
+        uint64_t            at     = 0;
+
+
+
+        //  The volume directory's key block has fields.
+        rig.panel.GetSelector().SelectBlock (2);
+        rig.panel.Paint (rig.painter, rig.text, rig.theme);
+
+        Assert::IsFalse (rig.panel.GetHexPane().GetFields().GetFields().empty(), L"the block has fields");
+
+        bounds  = rig.panel.GetHexPane().GetFields().GetBounds();
+        ev.kind = DxuiMouseEventKind::Move;
+
+        for (LONG y = bounds.top; y < bounds.bottom && rig.panel.GetHexPane().GetFields().FindRowAt (ev.positionDip) != 0; y++)
+        {
+            ev.positionDip = { (bounds.left + bounds.right) / 2, y };
+        }
+
+        Assert::AreEqual (0, rig.panel.GetHexPane().GetFields().FindRowAt (ev.positionDip), L"the pointer is on the first field");
+
+        rig.panel.OnMouse (ev);
+
+        field = &rig.panel.GetHexPane().GetFields().GetFields()[0];
+        at    = rig.panel.GetHexPane().ToViewOffset (2, field->offset);
+
+        rig.GetViewA().GetSource()->ReadMarks (at, std::span<uint8_t> (&markA, 1));
+        rig.GetViewB().GetSource()->ReadMarks (at, std::span<uint8_t> (&markB, 1));
+
+        Assert::AreEqual ((int) InspectorHexLook::kMarkField, (int) markA, L"A's byte is marked");
+        Assert::AreEqual ((int) InspectorHexLook::kMarkField, (int) markB, L"and B's");
+    }
+
+
+    TEST_METHOD (Click_InAsViewKeepsTheLayout_Stacked)     { AssertClickKeepsTheLayout (false); }
+    TEST_METHOD (Click_InAsViewKeepsTheLayout_SideBySide)   { AssertClickKeepsTheLayout (true); }
+
+
+    //  A window wide enough for a hex area of about 840 px: the views side by
+    //  side, each filled with as many bytes across as fit.
+    TEST_METHOD (Layout_AWideWindowPutsTheViewsSideBySideAndFillsThem)
+    {
+        Rig    rig (true);
+        RECT   a      = {};
+        int    perRow = 0;
+
+
+
+        rig.panel.Layout (RECT { 0, 0, 2870, 1100 }, rig.scaler);
+        rig.panel.Paint  (rig.painter, rig.text, rig.theme);
+        rig.panel.Paint  (rig.painter, rig.text, rig.theme);
+
+        a      = rig.GetViewA().GetBounds();
+        perRow = rig.GetViewA().GetBytesPerRow();
+
+        Assert::IsTrue (rig.panel.GetFrames().hex.right - rig.panel.GetFrames().hex.left >= 800, L"the hex area is about 840 px wide");
+        Assert::IsTrue (rig.panel.GetHexPane().GetPairFrames().isSide, L"side by side");
+        Assert::IsTrue (perRow >= 8, L"at least 8 bytes across");
+        Assert::IsTrue (rig.GetViewA().GetContentWidthPxFor (perRow + 1) > a.right - a.left - 30, L"no more bytes fit");
+    }
 
 
     static DxuiKeyEvent MakeCtrlKey (WPARAM vk)

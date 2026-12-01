@@ -32,8 +32,7 @@ HexPairLayout::Frames HexPairLayout::Place (const Inputs & in, const DxuiDpiScal
 
 
     f.isSide = in.isPair && (in.arrangement == Arrangement::SideBySide ||
-                             (in.arrangement == Arrangement::Auto && in.pickBytes && in.pickBytes ((width - gap) / 2.0f) >= kMinSidePerRow &&
-                              CountShown (in, scaler, true, room) >= CountShown (in, scaler, false, room)));
+                             (in.arrangement == Arrangement::Auto && IsSideFitting (in, scaler)));
 
     each = f.isSide ? (width - gap) / 2.0f : width;
 
@@ -120,32 +119,23 @@ int HexPairLayout::FitBytesPerRow (const DxuiDpiScaler & scaler, float widthPx, 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  HexPairLayout::CountShown
+//  HexPairLayout::IsSideFitting
 //
-//  A tie goes to side by side, so the views stay side by side as they widen
-//  while a whole unit fits. Side by side also requires at least
-//  kMinSidePerRow bytes across each view, so a narrow, tall area stacks the
-//  views rather than splitting them into narrow rows.
+//  Automatic arrangement puts the views side by side whenever each fits at
+//  least kMinSidePerRow bytes across, and stacks them only in an area too
+//  narrow for that. The height doesn't matter, so the views don't move
+//  between the two as the area grows taller or shorter.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-int HexPairLayout::CountShown (const Inputs & in, const DxuiDpiScaler & scaler, bool isSide, float roomPx)
+bool HexPairLayout::IsSideFitting (const Inputs & in, const DxuiDpiScaler & scaler)
 {
-    float  rowDip = scaler.ToPxf ((float) in.rowDip);
-    float  rowPx  = (in.rowPx > 0.0f) ? in.rowPx : rowDip;
     float  gap    = scaler.ToPxf (kViewGapDip);
     float  width  = (float) (in.area.right - in.area.left);
-    float  each   = isSide ? (width - gap) / 2.0f : width;
-    float  tall   = isSide ? roomPx : (roomPx - gap) / 2.0f;
+    float  each   = (width - gap) / 2.0f;
     int    perRow = in.pickBytes ? in.pickBytes (each) : FitBytesPerRow (scaler, each, in.unitBytes);
-    int    rows   = std::max (0, (int) ((tall - 2.0f * rowDip) / rowPx));
 
 
 
-    if ((float) GetViewWidthPx (scaler, perRow) > each)
-    {
-        return 0;
-    }
-
-    return std::min (perRow * rows, in.unitBytes);
+    return perRow >= kMinSidePerRow && (float) GetViewWidthPx (scaler, perRow) <= each;
 }

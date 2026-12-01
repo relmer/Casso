@@ -11,9 +11,9 @@
 //  HexPairLayout
 //
 //  Where an inspector's hex views go while two images are compared: A's
-//  view, then B's beside it or below it, whichever fits more bytes at
-//  once, or as chosen, with each image's title over its view. With one
-//  image, A's view fills the area. The Sector data tab and the block
+//  view, then B's beside it whenever each fits kMinSidePerRow bytes across
+//  and below it otherwise, or as chosen, with each image's title over its
+//  view. With one image, A's view fills the area. The Sector data tab and the block
 //  inspector place their views by this rule.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -29,7 +29,7 @@ public:
     static constexpr float  kScrollbarDip  = 12.0f;
     static constexpr float  kViewGapDip    = 16.0f;
     static constexpr float  kTitleRows     = 1.4f;    // a title row, in rows of the bytes
-    static constexpr int    kMinSidePerRow = 16;      // the fewest bytes across each view for side by side
+    static constexpr int    kMinSidePerRow = 8;       // the fewest bytes across each view for side by side
 
     using PickBytesFn = std::function<int (float widthPx)>;
 
@@ -39,7 +39,6 @@ public:
         bool         isPair      = false;
         Arrangement  arrangement = Arrangement::Auto;
         int          rowDip      = 18;
-        float        rowPx       = 0.0f;     // a row of bytes as measured, or 0 for rowDip
         int          unitBytes   = 256;      // the most bytes worth showing at once
         PickBytesFn  pickBytes;              // the bytes across a row in a view this wide
     };
@@ -66,7 +65,7 @@ public:
     //  The most bytes across a row, up to `most`, whose view fits `widthPx`.
     static int  FitBytesPerRow (const DxuiDpiScaler & scaler, float widthPx, int most);
 
-    //  The bytes visible in each view at once, up to unitBytes, with B's view
-    //  beside A's or below it.
-    static int  CountShown (const Inputs & in, const DxuiDpiScaler & scaler, bool isSide, float roomPx);
+    //  True when each view fits kMinSidePerRow bytes across with B's view
+    //  beside A's.
+    static bool  IsSideFitting (const Inputs & in, const DxuiDpiScaler & scaler);
 };

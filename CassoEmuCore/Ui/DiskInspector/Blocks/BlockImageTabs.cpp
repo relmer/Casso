@@ -464,8 +464,8 @@ void BlockImageTabs::StartSwap (int toImage, int64_t nowMs)
 //
 //  BlockImageTabs::GetSwapShare
 //
-//  How far the swap has gone, eased as a tab's slide is, from 0 to 1; 1
-//  with no swap under way.
+//  How far the swap has gone, eased in and out, from 0 to 1; 1 with no
+//  swap under way.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -482,7 +482,7 @@ float BlockImageTabs::GetSwapShare (int64_t nowMs) const
 
     share = std::clamp ((float) (nowMs - m_swapStartMs) / (float) kSwapMs, 0.0f, 1.0f);
 
-    return DxuiAnimation::ApplyEase (DxuiTweenEase::EaseOut, share);
+    return DxuiAnimation::ApplyEase (DxuiTweenEase::EaseInOut, share);
 }
 
 

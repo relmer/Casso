@@ -93,8 +93,8 @@ public:
     void  ScrollToBlock (uint32_t block);
 
     //  The loaded blocks in view and the current block, with their marks,
-    //  and the current block's fields. True when the current block or the
-    //  comparison changed, so the views are laid out again.
+    //  and the current block's fields. True for the first block drawn and
+    //  when the comparison changed, so the views are laid out again.
     bool  ShowBytes (BlockInspectorModel & model);
 
     //  The bytes again, with the field under the pointer marked.

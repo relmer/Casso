@@ -54,6 +54,11 @@ int InspectorPillRows::Flow (IDxuiTextRenderer & text, const RECT & bounds, cons
 
 
 
+    if (m_isOneLine)
+    {
+        return FlowOneLine (text, bounds, scaler);
+    }
+
     auto  measure = [&] (const std::wstring & caption)
     {
         w = 0;
@@ -94,6 +99,102 @@ int InspectorPillRows::Flow (IDxuiTextRenderer & text, const RECT & bounds, cons
     for (const Pill & pill : m_options)
     {
         m_optionRects.push_back (place (measure (pill.caption) + 2 * pad));
+    }
+
+    return (row + 1) * rowH;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  InspectorPillRows::FlowOneLine
+//
+//  The filter label and its pills, then "Ignore" and the options on the
+//  same row, after a wider gap. The filter pills wrap under the first
+//  filter pill. The Ignore group moves to the start of the next row as a
+//  whole when it doesn't fit after the last filter pill, or when there are
+//  no filter pills, since the empty text is drawn on the first row.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int InspectorPillRows::FlowOneLine (IDxuiTextRenderer & text, const RECT & bounds, const DxuiDpiScaler & scaler)
+{
+    int          rowH   = scaler.ToPx (kRowDip);
+    int          h      = scaler.ToPx (static_cast<int> (s_kToggleHDip));
+    int          gap    = scaler.ToPx (static_cast<int> (s_kToggleGapDip));
+    int          pad    = scaler.ToPx (static_cast<int> (s_kPillPadDip));
+    float        textPx = scaler.ToPxf (kSmallDip);
+    float        w      = 0;
+    float        unused = 0;
+    int          indent = 0;
+    int          x      = 0;
+    int          row    = 0;
+    int          labelW = 0;
+    int          groupW = 0;
+    vector<int>  widths;
+
+
+
+    auto  measure = [&] (const std::wstring & caption)
+    {
+        w = 0;
+        text.MeasureString (caption.c_str(), textPx, DxuiTheme::kBodyFace, w, unused);
+        return static_cast<int> (std::ceil (w));
+    };
+
+    auto  place = [&] (int width)
+    {
+        if (x > indent && x + width > bounds.right)
+        {
+            x = indent;
+            row++;
+        }
+
+        RECT  r = { x, bounds.top + row * rowH + (rowH - h) / 2, x + width, bounds.top + row * rowH + (rowH - h) / 2 + h };
+
+        x += width + gap;
+        return r;
+    };
+
+    labelW      = measure (m_filterLabel) + 2 * gap;
+    indent      = bounds.left + labelW;
+    x           = indent;
+    m_showLabel = { bounds.left, bounds.top, indent, bounds.top + rowH };
+    m_filterRects.clear();
+
+    for (const Pill & pill : m_filters)
+    {
+        m_filterRects.push_back (place (measure (pill.caption) + 2 * pad));
+    }
+
+    labelW = measure (s_kpszIgnore) + 2 * gap;
+    groupW = labelW;
+
+    for (const Pill & pill : m_options)
+    {
+        widths.push_back (measure (pill.caption) + 2 * pad);
+        groupW += widths.back() + gap;
+    }
+
+    x += 2 * gap;
+
+    if (m_filters.empty() || x + groupW - gap > bounds.right)
+    {
+        x = bounds.left;
+        row++;
+    }
+
+    m_ignoreLabel = { x, bounds.top + row * rowH, x + labelW, bounds.top + (row + 1) * rowH };
+    indent        = x + labelW;
+    x             = indent;
+    m_optionRects.clear();
+
+    for (int width : widths)
+    {
+        m_optionRects.push_back (place (width));
     }
 
     return (row + 1) * rowH;

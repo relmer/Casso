@@ -91,7 +91,7 @@ public:
     bool  OnMouse (const DxuiMouseEvent & ev) override;
 
 private:
-    static constexpr int64_t  kSwapMs = 160;     // a Casso Explorer tab's slide to its new place
+    static constexpr int64_t  kSwapMs = 400;     // a clicked tab's preview growing into the map
 
     void   PaintTab       (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, size_t index) const;
     void   PaintThumbnail (IDxuiPainter & painter, size_t index, const RECT & r) const;
