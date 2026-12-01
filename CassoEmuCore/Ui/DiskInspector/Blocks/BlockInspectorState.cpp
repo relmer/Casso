@@ -17,8 +17,8 @@
 //
 //  "Block inspector - " and the file's name, or while comparing,
 //  "Block inspector - Comparing <A> with <B>"; then a note, such as that
-//  the file can't be read. `outMarks` has where a red dot goes after each
-//  name with pending edits.
+//  the file can't be read. A name with a space is in quotes. `outMarks` has
+//  where a red dot goes after each name with pending edits.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -35,24 +35,50 @@ std::wstring BlockInspectorState::BuildTitle (const TitleParts & parts, vector<s
         title += L"Comparing ";
     }
 
-    title += parts.fileName;
-
-    if (parts.hasEdits)
-    {
-        outMarks.push_back (title.size());
-    }
+    AppendName (title, parts.fileName, !parts.isPartName, parts.hasEdits, outMarks);
 
     if (!parts.otherName.empty())
     {
-        title += L" with " + parts.otherName;
-
-        if (parts.hasOtherEdits)
-        {
-            outMarks.push_back (title.size());
-        }
+        title += L" with ";
+        AppendName (title, parts.otherName, true, parts.hasOtherEdits, outMarks);
     }
 
     return title + parts.note;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorState::AppendName
+//
+//  A file name with a space goes in quotes; a partition's name doesn't.
+//  With edits, a dot follows the name; after a closing quote, a space
+//  comes first, so the dot doesn't touch the quote.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockInspectorState::AppendName (std::wstring & ioTitle, const std::wstring & name, bool isQuotable, bool hasEdits, vector<size_t> & ioMarks)
+{
+    bool  isQuoted = isQuotable && name.find (L' ') != std::wstring::npos;
+
+
+
+    ioTitle += isQuoted ? L"\"" + name + L"\"" : name;
+
+    if (!hasEdits)
+    {
+        return;
+    }
+
+    if (isQuoted)
+    {
+        ioTitle += L" ";
+    }
+
+    ioMarks.push_back (ioTitle.size());
 }
 
 

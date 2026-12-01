@@ -27,6 +27,7 @@ public:
     struct TitleParts
     {
         std::wstring  fileName;
+        bool          isPartName    = false;      // fileName is a card partition's name, as "Partition 2: GAMES", not a file's
         std::wstring  otherName;                  // the image compared with; empty outside a comparison
         std::wstring  note;                       // at the end, such as that the file can't be read
         bool          hasEdits      = false;      // the image has unsaved changes
@@ -39,4 +40,6 @@ public:
 
 private:
     static constexpr const wchar_t *  kpszTitlePrefix = L"Block inspector - ";
+
+    static void  AppendName (std::wstring & ioTitle, const std::wstring & name, bool isQuotable, bool hasEdits, vector<size_t> & ioMarks);
 };

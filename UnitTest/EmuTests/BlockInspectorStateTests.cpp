@@ -118,6 +118,25 @@ public:
     }
 
 
+    TEST_METHOD (Title_ANameWithASpaceIsQuotedWithASpaceBeforeItsDot)
+    {
+        BlockInspectorState::TitleParts  parts;
+        vector<size_t>                   marks;
+        std::wstring                     title;
+
+
+
+        parts.fileName  = L"blocks A.po";
+        parts.otherName = L"b.po";
+        parts.hasEdits  = true;
+        title           = BlockInspectorState::BuildTitle (parts, marks);
+
+        Assert::AreEqual ((size_t) 1, marks.size());
+        Assert::AreEqual (std::wstring (L"Block inspector - Comparing \"blocks A.po\" with b.po"), title.substr (0, marks[0] - 1) + title.substr (marks[0]));
+        Assert::AreEqual (std::wstring (L"\" "), title.substr (marks[0] - 2, 2), L"a space after the closing quote, then the dot");
+    }
+
+
     TEST_METHOD (EditState_ClosedModelCantEdit)
     {
         BlockInspectorModel  model;

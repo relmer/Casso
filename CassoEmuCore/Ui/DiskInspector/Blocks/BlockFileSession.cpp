@@ -379,6 +379,7 @@ void BlockFileSession::UpdateTitle()
 
 
     parts.fileName      = GetFileName();
+    parts.isPartName    = !m_displayName.empty();
     parts.otherName     = other != nullptr ? m_otherName : std::wstring();
     parts.note          = m_titleNote;
     parts.hasEdits      = m_model.IsOpen() && !m_model.GetEdits().IsEmpty();
