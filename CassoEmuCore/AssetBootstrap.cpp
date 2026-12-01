@@ -3596,7 +3596,8 @@ HRESULT AssetBootstrap::RunStartupDownloader (
     bool                     considerDiskAudio,
     GlobalUserPrefs        & prefs,
     bool                   & outUserExited,
-    string                 & outError)
+    string                 & outError,
+    bool                   * outOffered)
 {
     HRESULT                hr              = S_OK;
     StartupDownloadSet     set;
@@ -3821,6 +3822,11 @@ HRESULT AssetBootstrap::RunStartupDownloader (
     }
 
     BAIL_OUT_IF (set.entries.empty(), S_OK);
+
+    if (outOffered != nullptr)
+    {
+        *outOffered = true;
+    }
 
     result = StartupDownloadDialog::Show (hInstance, hwndParent, prefs.activeTheme,
                                           MachineDisplayName (narrowMachine), set);

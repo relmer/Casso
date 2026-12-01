@@ -64,7 +64,7 @@ static constexpr SettingDef  s_kSettings[] =
            { L"Odd",  { 1, 0 } },
            { L"Even", { 0, 0 } } } },
 
-    { SscSetting::CrDelay, L"Delay after carriage return",
+    { SscSetting::CrDelay, L"Delay after CR",
       1, { { SscBank::Sw2, 2 } },
       2, { { L"None",         { 0 } },
            { L"1/4 second",   { 1 } } } },

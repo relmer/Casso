@@ -232,6 +232,7 @@
     <ClCompile Include="Widgets\TextView\DxuiPictureMap.cpp" />
     <ClCompile Include="Widgets\TextView\DxuiTextPictures.cpp" />
     <ClCompile Include="Widgets\DxuiToolbarEditBox.cpp" />
+    <ClCompile Include="Widgets\DxuiToolbarLabelPlan.cpp" />
     <ClCompile Include="Widgets\DxuiTabDragModel.cpp" />
     <ClCompile Include="Widgets\DxuiReorderStack.cpp" />
     <ClCompile Include="Widgets\DxuiTabDragVisual.cpp" />
@@ -401,6 +402,7 @@
     <ClInclude Include="Widgets\TextView\DxuiTextPictures.h" />
     <ClInclude Include="Widgets\TextView\DxuiTextPicture.h" />
     <ClInclude Include="Widgets\DxuiToolbarEditBox.h" />
+    <ClInclude Include="Widgets\DxuiToolbarLabelPlan.h" />
     <ClInclude Include="Widgets\DxuiTabDragModel.h" />
     <ClInclude Include="Widgets\DxuiReorderStack.h" />
     <ClInclude Include="Widgets\DxuiTabDragVisual.h" />

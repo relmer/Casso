@@ -69,6 +69,8 @@ public:
     //  lays it out, for sizing a window before its renderer exists.
     static HRESULT  MeasureWrappedDip (const wchar_t * text, float fontSizeDip, const wchar_t * fontFamily, DxuiFontWeight weight,
                                        float widthDip, float & outHeightDip);
+    static HRESULT  MeasureLineDip    (const wchar_t * text, float fontSizeDip, const wchar_t * fontFamily, DxuiFontWeight weight,
+                                       float & outWidthDip);
 
     // Process-wide typography, set from the active theme. Static for the same
     // reason as AddSymbolFont: each window creates a separate renderer, and a

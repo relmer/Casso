@@ -107,7 +107,7 @@ void SettingsSheet::OnBuildPages()
     m_diskPortPage = CreatePage<DiskPortPage> (L"Disk port");
     m_diskPage     = CreatePage<DiskPage>     (L"Storage");
     m_themePage    = CreatePage<ThemePage>    (L"Theme");
-    m_displayPage  = CreatePage<DisplayPage>  (L"Display");
+    m_displayPage  = CreatePage<DisplayPage>  (L"CRT effects");
     m_printingPage = CreatePage<PrintingPage> (L"Printing");
     m_serialPage   = &m_slotsPage->GetSerialPage();
     m_networkPage  = &m_slotsPage->GetNetworkPage();
@@ -355,8 +355,7 @@ HRESULT SettingsSheet::OpenModeless (
     // The General page: every control is live and persisted on the click, so
     // Cancel has nothing to revert.
     m_generalPage->SetAutoUpdateChecked (prefs.autoUpdateCheck);
-    m_generalPage->SetAudioOfferChecked (GeneralPageModel::IsOfferChecked (prefs.audioDownloadConsent));
-    m_generalPage->SetRomOfferChecked   (GeneralPageModel::IsOfferChecked (prefs.romRefreshConsent));
+    RefreshDownloadOffers();
     RefreshUpdateStatus();
 
     m_generalPage->SetOnAutoUpdateToggled ([this] (bool enabled)
@@ -374,6 +373,10 @@ HRESULT SettingsSheet::OpenModeless (
     m_generalPage->SetOnCheckNow ([this] ()
     {
         m_emuShell->GetUpdater().CheckForUpdatesNow();
+    });
+    m_generalPage->SetOnCheckDownloads ([this] ()
+    {
+        m_emuShell->GetSettings().CheckForDownloads();
     });
     m_generalPage->SetOnStopSkipping ([this] ()
     {
@@ -734,6 +737,15 @@ HRESULT SettingsSheet::OpenModeless (
     // and HardwarePage's tree view (plus any content that flows its rows at
     // Rebuild time) needs real bounds to flow into, else it collapses to the
     // top-left. ShowModelessDialog re-shows harmlessly below.
+    //
+    // The Slots page is filled first and the sheet fit again while hidden,
+    // since its list of cards sets the sheet's width: fit before it is
+    // filled, the sheet would open narrow and widen once shown.
+    m_serialPage->SetComPorts (m_hardwarePage->GetComPorts());
+    m_slotsPage->Rebuild();
+    GetSizer().ResizeToMaxSize (MaxSizeMode::Fit);
+    m_openedSizeDip = GetSizeDip();
+
     Show();
     m_hardwarePage->Rebuild();
     m_slotsPage->Rebuild();
@@ -783,6 +795,53 @@ void SettingsSheet::ShowControllersPage()
     }
 
     ActivateControllersPage();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShowDisplayPage
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SettingsSheet::ShowDisplayPage()
+{
+    int  index = IndexOfPage (m_displayPage);
+
+
+
+    if (index >= 0)
+    {
+        SetActivePage (index);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RefreshDownloadOffers
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SettingsSheet::RefreshDownloadOffers()
+{
+    const GlobalUserPrefs  & prefs = m_emuShell->GetSettings().GetPrefs();
+
+
+
+    if (m_generalPage == nullptr)
+    {
+        return;
+    }
+
+    m_generalPage->SetAudioOfferChecked (GeneralPageModel::IsOfferChecked (prefs.audioDownloadConsent));
+    m_generalPage->SetRomOfferChecked   (GeneralPageModel::IsOfferChecked (prefs.romRefreshConsent));
 }
 
 
@@ -988,12 +1047,15 @@ bool SettingsSheet::IsUserResized() const
 //  gaining a controller's settings, say -- would otherwise scroll in a sheet
 //  with room to grow. The sheet grows to fit, within the work area, unless
 //  the user has resized it this visit. It does not shrink when the content
-//  does, so it holds still while the content comes and goes.
+//  does, so it stays put while the content comes and goes. A page's minimum
+//  width applies even after a resize, so nothing on it is cut short.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void SettingsSheet::GrowToContent()
 {
+    GetSizer().GrowToMinSize();
+
     if (IsUserResized())
     {
         return;

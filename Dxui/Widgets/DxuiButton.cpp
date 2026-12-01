@@ -331,7 +331,7 @@ void DxuiButton::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const 
                                     (float) (m_boundsDip.bottom - m_boundsDip.top),
                                     m_scaler.ToPxf (DxuiTheme::kCornerRadiusDip),
                                     m_scaler.ToPxf (s_kEmphasisPx),
-                                    theme.HoverBackground());
+                                    theme.Accent());
     }
     else if (borderColor != 0)
     {

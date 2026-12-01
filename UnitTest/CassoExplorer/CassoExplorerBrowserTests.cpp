@@ -650,6 +650,30 @@ public:
     }
 
 
+    TEST_METHOD (RefreshKeepingSelection_KeepsTheRowPicked)
+    {
+        Host  host;
+        int   row = -1;
+
+        AssertSucceeded (host.fs.WriteAllText (L"C:\\Disks\\b.txt", "b"));
+        AssertSucceeded (host.browser.SelectTreeNode (host.OpenDisksFolder()));
+
+        row = FindRow (host.browser, L"b.txt");
+        host.browser.GetSelection().SetSelectedRows ({ row });
+
+        //  A file that arrives ahead of the picked one moves it down a row.
+        AssertSucceeded (host.fs.WriteAllText (L"C:\\Disks\\a.txt", "a"));
+        AssertSucceeded (host.browser.RefreshKeepingSelection());
+
+        row = FindRow (host.browser, L"b.txt");
+        Assert::AreEqual ((size_t) 1, host.browser.GetSelectedRows().size(), L"one row is selected");
+        Assert::AreEqual (row, host.browser.GetSelectedRows()[0], L"and it is the row picked");
+
+        AssertSucceeded (host.browser.Refresh());
+        Assert::IsTrue (host.browser.GetSelectedRows().empty(), L"Refresh alone clears the selection");
+    }
+
+
     TEST_METHOD (HiddenItems_FollowExplorersFolderOptions)
     {
         Host           host;

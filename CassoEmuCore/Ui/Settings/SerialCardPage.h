@@ -108,8 +108,15 @@ public:
     // every mode. A host that lines other controls up with these sets them
     // back with SetColumnsPx so the page uses the same ones.
     int   GetLabelColumnPx   (const DxuiDpiScaler & scaler) const;
-    int   GetDropdownWidthPx (const DxuiDpiScaler & scaler, int maxPx) const;
-    void  SetColumnsPx       (int labelPx, int dropdownPx) { m_labelPx = labelPx; m_dropdownPx = dropdownPx; }
+
+    // The narrowest the label column and controls can be laid out in with
+    // no dropdown cut short and the switches whole.
+    int   GetMinWidthPx      (const DxuiDpiScaler & scaler);
+
+    // GetMinWidthPx over every mode, so a host can size for the card once.
+    int   GetLargestMinWidthPx (const DxuiDpiScaler & scaler);
+    int   GetDropdownWidthPx   (const DxuiDpiScaler & scaler, int maxPx) const;
+    void  SetColumnsPx         (int labelPx, int dropdownPx) { m_labelPx = labelPx; m_dropdownPx = dropdownPx; }
 
     // The page's height in its tallest mode and connector, with every note
     // wrapped to `widthPx`, so a host can size for it once.
@@ -166,7 +173,9 @@ private:
     DxuiComboBox             m_attach;
     std::vector<string>      m_devices;
     std::vector<wstring>     m_comPorts;
+    int                      m_widestDropdownPx = 0;   // set by GetLargestMinWidthPx
     DxuiLabel                m_attachNote;
+    DxuiLabel                m_switchesNote;
     std::wstring             m_attachNoteText;
     DxuiLabel                m_pathLabel;
     DxuiLabel                m_pathValue;

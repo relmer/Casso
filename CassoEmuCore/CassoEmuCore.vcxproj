@@ -1444,6 +1444,7 @@
     <ClCompile Include="Shell\EmulatorShellDialogs.cpp" />
     <ClCompile Include="Shell\Components\ShellAudio.cpp" />
     <ClCompile Include="Shell\Components\EmulatorUpdaterHost.cpp" />
+    <ClCompile Include="Shell\Components\ShellStatusBar.cpp" />
     <ClCompile Include="Shell\Components\ShellUpdater.cpp" />
     <ClCompile Include="CassoExplorer\ExplorerUpdaterHost.cpp" />
     <ClCompile Include="CassoExplorer\ExplorerWindowFinder.cpp" />
@@ -2668,6 +2669,7 @@
     <ClInclude Include="Shell\Components\ShellDrivePickers.h" />
     <ClInclude Include="Shell\Components\ShellTapeDeck.h" />
     <ClInclude Include="Shell\Components\EmulatorUpdaterHost.h" />
+    <ClInclude Include="Shell\Components\ShellStatusBar.h" />
     <ClInclude Include="Shell\Components\ShellUpdater.h" />
     <ClInclude Include="CassoExplorer\ExplorerUpdaterHost.h" />
     <ClInclude Include="CassoExplorer\ExplorerWindowFinder.h" />

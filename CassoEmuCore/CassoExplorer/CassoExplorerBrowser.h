@@ -91,6 +91,10 @@ public:
     //  another program may have changed what it shows.
     HRESULT  Reload (bool keepSelection);
 
+    //  Lists the location again and reselects the same rows, without
+    //  dropping the cached catalogs, for a background listing that completes.
+    HRESULT  RefreshKeepingSelection ();
+
     //  Deletes what is stored of each listed disk image: its stored read,
     //  its catalog and its volume facts, so the images are read again on the
     //  next listing. Returns the images' paths.

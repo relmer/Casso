@@ -213,6 +213,9 @@ public:
     // user's choice (allow / decline). The caller is responsible for
     // flushing prefs to disk after this returns. Boot-disk selection is
     // StartupDiskPicker's.
+    //
+    // `outOffered`, when given, is set when anything was missing and the
+    // dialog appeared.
     static HRESULT  RunStartupDownloader  (HINSTANCE                hInstance,
                                            const wstring          & machineName,
                                            HWND                     hwndParent,
@@ -221,7 +224,8 @@ public:
                                            bool                     considerDiskAudio,
                                            struct GlobalUserPrefs & prefs,
                                            bool                   & outUserExited,
-                                           string                 & outError);
+                                           string                 & outError,
+                                           bool                   * outOffered = nullptr);
 
     // The stock OS masters the create-disk flow installs from. Availability
     // is the download cache under GetDiskDirectory(); Ensure downloads on

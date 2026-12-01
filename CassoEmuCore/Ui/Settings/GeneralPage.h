@@ -19,6 +19,7 @@
 //      Downloads
 //        * Disk drive sounds                 (DxuiCheckbox)
 //        * Updated ROMs                      (DxuiCheckbox)
+//        * Check for downloads...            (DxuiButton)
 //      Settings folder
 //        * The folder's path, as a link      (DxuiButton, Link variant)
 //          sized to its measured text and elided in the middle when it
@@ -41,6 +42,7 @@ public:
     void  SetOnAudioOfferToggled (ToggleFn fn) { m_onAudioOfferToggled = std::move (fn); }
     void  SetOnRomOfferToggled   (ToggleFn fn) { m_onRomOfferToggled   = std::move (fn); }
     void  SetOnCheckNow          (ActionFn fn) { m_onCheckNow          = std::move (fn); }
+    void  SetOnCheckDownloads    (ActionFn fn) { m_onCheckDownloads    = std::move (fn); }
     void  SetOnStopSkipping      (ActionFn fn) { m_onStopSkipping      = std::move (fn); }
     void  SetOnOpenFolder        (ActionFn fn) { m_onOpenFolder        = std::move (fn); }
 
@@ -59,25 +61,27 @@ public:
     void  Paint                  (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
 
     // Test / wiring accessors.
-    DxuiCheckbox       & GetAutoUpdateCheckbox ()       { return m_autoUpdateCheckbox; }
-    const DxuiCheckbox & GetAutoUpdateCheckbox () const { return m_autoUpdateCheckbox; }
-    DxuiCheckbox       & GetAudioOfferCheckbox ()       { return m_audioOfferCheckbox; }
-    DxuiCheckbox       & GetRomOfferCheckbox   ()       { return m_romOfferCheckbox;   }
-    DxuiLabel          & GetLastCheckedLabel   ()       { return m_lastCheckedLabel;   }
-    DxuiLabel          & GetSkippedLabel       ()       { return m_skippedLabel;       }
-    DxuiButton         & GetCheckNowButton     ()       { return m_checkNowButton;     }
-    DxuiButton         & GetStopSkippingButton ()       { return m_stopSkipButton;     }
-    DxuiButton         & GetFolderLink         ()       { return m_folderLink;         }
+    DxuiCheckbox        & GetAutoUpdateCheckbox   ()       { return m_autoUpdateCheckbox; }
+    const DxuiCheckbox  & GetAutoUpdateCheckbox   () const { return m_autoUpdateCheckbox; }
+    DxuiCheckbox        & GetAudioOfferCheckbox   ()       { return m_audioOfferCheckbox; }
+    DxuiCheckbox        & GetRomOfferCheckbox     ()       { return m_romOfferCheckbox;   }
+    DxuiLabel           & GetLastCheckedLabel     ()       { return m_lastCheckedLabel;   }
+    DxuiLabel           & GetSkippedLabel         ()       { return m_skippedLabel;       }
+    DxuiButton          & GetCheckNowButton       ()       { return m_checkNowButton;     }
+    DxuiButton          & GetCheckDownloadsButton ()     { return m_checkDownloadsButton; }
+    DxuiButton          & GetStopSkippingButton   ()       { return m_stopSkipButton;     }
+    DxuiButton          & GetFolderLink           ()       { return m_folderLink;         }
 
 private:
-    static constexpr int  kRowHeightDp    = 28;
-    static constexpr int  kRowGapDp       = 6;
-    static constexpr int  kSectionGapDp   = 18;
-    static constexpr int  kCheckWidthDp   = 360;
-    static constexpr int  kTextIndentDp   = 22;
-    static constexpr int  kStatusWidthDp  = 250;
-    static constexpr int  kButtonWidthDp  = 130;
-    static constexpr int  kPagePadDp      = 16;
+    static constexpr int  kRowHeightDp            = 28;
+    static constexpr int  kRowGapDp               = 6;
+    static constexpr int  kSectionGapDp           = 18;
+    static constexpr int  kCheckWidthDp           = 360;
+    static constexpr int  kTextIndentDp           = 22;
+    static constexpr int  kStatusWidthDp          = 250;
+    static constexpr int  kButtonWidthDp          = 130;
+    static constexpr int  kDownloadsButtonWidthDp = 180;
+    static constexpr int  kPagePadDp              = 16;
 
     // The face size DxuiButton draws its label in, for measuring the link.
     static constexpr float  kLinkFontDp   = 13.0f;
@@ -89,6 +93,7 @@ private:
     ToggleFn      m_onAudioOfferToggled;
     ToggleFn      m_onRomOfferToggled;
     ActionFn      m_onCheckNow;
+    ActionFn      m_onCheckDownloads;
     ActionFn      m_onStopSkipping;
     ActionFn      m_onOpenFolder;
 
@@ -102,6 +107,7 @@ private:
     DxuiLabel     m_downloadsHeading;
     DxuiCheckbox  m_audioOfferCheckbox;
     DxuiCheckbox  m_romOfferCheckbox;
+    DxuiButton    m_checkDownloadsButton;
 
     DxuiLabel     m_folderHeading;
     DxuiButton    m_folderLink;

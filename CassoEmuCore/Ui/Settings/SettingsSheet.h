@@ -83,12 +83,18 @@ public:
     //  on the menu and the paddle picker.
     //
     void    ShowControllersPage ();
+    void    ShowDisplayPage     ();
 
     //
     //  Re-reads the update check time and the skipped release into the
     //  General page, after a check finishes or the skip changes.
     //
     void    RefreshUpdateStatus ();
+
+    //
+    //  Re-reads the download offers into the General page's checkboxes.
+    //
+    void    RefreshDownloadOffers ();
 
     //
     //  The Controllers page on one controller with the New Profile dialog up,

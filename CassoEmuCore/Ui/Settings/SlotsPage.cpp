@@ -20,10 +20,12 @@ static constexpr int  s_kRowPitchDp     = 32;     // from one slot's row to the 
 static constexpr int  s_kPanelGapDp     = 16;
 static constexpr int  s_kRowHeightDp    = 28;
 static constexpr int  s_kRowGapDp       = 8;
-static constexpr int  s_kLabelWidthDp   = 90;
+static constexpr int  s_kLabelGapDp     = 12;     // after the widest option label
+static constexpr int  s_kCheckboxBoxDp  = 24;     // a checkbox's box and the gap before its label (16 + 6, rounded up)
 static constexpr int  s_kIndentDp       = 20;
 static constexpr int  s_kPanelRadiusDp  = 6;
 static constexpr int  s_kRowInsetDp     = 2;
+static constexpr float s_kTextDip       = 13.0f;  // the size the row labels and dropdowns draw their text in
 static constexpr int      s_kLanguageCardSlot    = 0;
 static constexpr LPCWSTR  s_kpszLanguageCardName = L"Language Card";
 static constexpr float s_kOutlineBrighten = 0.3f;   // how far the outline is mixed from the selection color toward the text color
@@ -60,6 +62,23 @@ RECT SlotsPage::MakeRect (int l, int t, int w, int h)
 std::wstring SlotsPage::Widen (const std::string & narrow)
 {
     return TextEncoding::Utf8ToWide (narrow);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SlotsPage::GetPortLabel
+//
+//  The label of a card's port row: a SCSI ID from 0, or a drive from 1.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring SlotsPage::GetPortLabel (bool isScsi, size_t port)
+{
+    return isScsi ? std::format (L"SCSI ID {}:", port) : std::format (L"Drive {}:", port + 1);
 }
 
 
@@ -259,6 +278,7 @@ void SlotsPage::SetState (SettingsPanelState * state)
     m_serial.SetOnLayoutChanged ([this] () { if (m_onLayoutChanged) { m_onLayoutChanged(); } });
     m_network.SetState (state);
     m_network.SetOnLayoutChanged ([this] () { if (m_onLayoutChanged) { m_onLayoutChanged(); } });
+    m_network.SetOnFocusRequest  ([this] (IDxuiControl * control) { if (m_onFocusRequest) { m_onFocusRequest (control); } });
     Rebuild();
 }
 
@@ -304,6 +324,7 @@ void SlotsPage::Rebuild()
 {
     RebuildList();
     RebuildDetail();
+    MeasureColumns();
     Relayout();
 
     if (m_onLayoutChanged)
@@ -569,7 +590,7 @@ void SlotsPage::RebuildDetail()
                 choice = (device == card->drives[i]) ? (int) i + 1 : choice;
             }
 
-            m_portLabels[port].SetText        (isScsi ? std::format (L"SCSI ID {}:", port) : std::format (L"Drive {}:", port + 1));
+            m_portLabels[port].SetText        (GetPortLabel (isScsi, port));
             m_portDropdowns[port].SetItems    (driveItems);
             m_portDropdowns[port].SetSelected (choice);
             m_timingBoxes[port].SetChecked    (port < selected->portRealTiming.size() && selected->portRealTiming[port]);
@@ -604,6 +625,7 @@ void SlotsPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
     m_baseRect = rect;
     m_scaler   = scaler;
 
+    MeasureColumns();
     Relayout();
 }
 
@@ -628,8 +650,8 @@ void SlotsPage::Relayout()
     int                    pad         = s.ToPx (s_kPagePadDp);
     int                    rowH        = s.ToPx (s_kRowHeightDp);
     int                    gap         = s.ToPx (s_kRowGapDp);
-    int                    listW       = s.ToPx (s_kListWidthDp);
-    int                    labelW      = std::max (s.ToPx (s_kLabelWidthDp), m_serial.GetLabelColumnPx (s));
+    int                    listW       = GetListWidthPx();
+    int                    labelW      = GetDetailLabelColumnPx();
     int                    indent      = s.ToPx (s_kIndentDp);
     int                    x           = rect.left + pad + listW + s.ToPx (s_kPanelGapDp);
     int                    right       = rect.right - pad;
@@ -678,13 +700,28 @@ void SlotsPage::Relayout()
 
     listBottom = GetRowRect ((int) kSlotCount - 1).bottom;
 
-    m_promptLabel.Layout (m_promptLabel.GetBounds(), s);
-    m_promptLabel.SetVisible (!m_promptLabel.GetText().empty());
-    m_promptLabel.SetRect    (MakeRect (x, y, right - x, rowH));
-
-    if (m_promptLabel.IsVisible())
+    //  The note wraps to as many lines as it takes, and the rows under it
+    //  start below the last.
     {
-        y += rowH + gap;
+        float    promptDip = 0.0f;
+        int      promptH   = rowH;
+        HRESULT  hrPrompt  = S_OK;
+
+        m_promptLabel.Layout     (m_promptLabel.GetBounds(), s);
+        m_promptLabel.SetVisible (!m_promptLabel.GetText().empty());
+
+        if (m_promptLabel.IsVisible())
+        {
+            hrPrompt = m_promptLabel.MeasureWrappedDip ((float) (right - x) * (float) DxuiDpiScaler::kBaseDpi / (float) dpi, promptDip);
+            promptH  = SUCCEEDED (hrPrompt) ? std::max (rowH, (int) std::ceil (s.ToPxf (promptDip))) : rowH;
+        }
+
+        m_promptLabel.SetRect (MakeRect (x, y, right - x, promptH));
+
+        if (m_promptLabel.IsVisible())
+        {
+            y += promptH + gap;
+        }
     }
 
     // A storage card's firmware, and the difference between the two under
@@ -794,6 +831,10 @@ void SlotsPage::Relayout()
 
     DxuiPanel::SetBounds (rect);
     SetContentHeightPx (panelBottom + pad - rect.top);
+
+    //  The sheet's minimum width is the list and the widest card's options,
+    //  so the sheet opens wide enough for every slot and card.
+    SetMinContentWidthPx (pad + listW + s.ToPx (s_kPanelGapDp) + GetPanelMinWidthPx() + pad);
 }
 
 
@@ -817,7 +858,7 @@ RECT SlotsPage::GetRowRect (int row) const
 
 
 
-    return MakeRect (left, top, s.ToPx (s_kListWidthDp), s.ToPx (s_kRowPitchDp));
+    return MakeRect (left, top, GetListWidthPx(), s.ToPx (s_kRowPitchDp));
 }
 
 
@@ -839,7 +880,11 @@ RECT SlotsPage::GetRowLabelRect (int row) const
 
 
 
-    return MakeRect (left, rect.top, m_scaler.ToPx (s_kSlotLabelDp), rect.bottom - rect.top);
+    int   width = (m_slotLabelPx > 0) ? m_slotLabelPx : m_scaler.ToPx (s_kSlotLabelDp);
+
+
+
+    return MakeRect (left, rect.top, width, rect.bottom - rect.top);
 }
 
 
@@ -867,6 +912,206 @@ void SlotsPage::PlaceAdviceTips (IDxuiTextRenderer & text)
             m_adviceTips[i].Layout (MakeRect (left, box.top, m_scaler.ToPx (s_kAdviceIconDp), box.bottom - box.top), m_scaler);
         }
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SlotsPage::MeasureColumns
+//
+//  The width of "Slot n:" and of the list, measured in the face the theme
+//  draws the page in. Every row's box is the width at which the longest card
+//  in any slot's list is drawn whole (GetWidthForTextPx) with the arrow, and
+//  a note icon after it on a row that has one. The list is that wide
+//  whichever slot is selected and whichever card is in it, so selecting a
+//  slot or changing a card never moves the panel. Nothing caps the list: the page's minimum width grows
+//  instead.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SlotsPage::MeasureColumns()
+{
+    const DxuiDpiScaler  & s       = m_scaler;
+    int                    labelPx = 0;
+    int                    boxPx   = 0;
+    float                  textPx  = 0.0f;
+
+
+
+    for (size_t i = 0; i < kSlotCount; i++)
+    {
+        DxuiComboBox  & box = m_rowDropdowns[i];
+
+        box.Layout (box.GetBounds(), s);
+        labelPx = std::max (labelPx, MeasureTextPx (m_rowLabels[i].GetText()));
+
+        for (const std::wstring & item : box.GetItems())
+        {
+            textPx = std::max (textPx, box.MeasureTextPx (item));
+        }
+    }
+
+    //  A row with a note has the icon's room in its box's width.
+    for (size_t i = 0; i < kSlotCount; i++)
+    {
+        boxPx = std::max (boxPx, m_rowDropdowns[i].GetWidthForTextPx (textPx, true));
+    }
+
+    //  The label is inset by the dropdown's text inset, and the box starts
+    //  the advice gap past it (Relayout), so the list is the label, the gap,
+    //  the widest box and the row's insets.
+    labelPx       = std::max (labelPx + s.ToPx (DxuiComboBox::kTextInsetDip), s.ToPx (s_kSlotLabelDp));
+    m_slotLabelPx = labelPx;
+    m_listWidthPx = labelPx + s.ToPx (s_kAdviceGapDp) + boxPx + 2 * s.ToPx (s_kRowInsetDp);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SlotsPage::GetPanelMinWidthPx
+//
+//  The narrowest the panel can be with no control of any card clipped or cut
+//  short: the Super Serial Card in every mode, the Uthernet II, the Disk II,
+//  and every storage card in the catalog, whichever card is selected. Each
+//  is its label column, then its widest control. A dropdown fits its longest
+//  item whole; a drive's timing checkbox fits its indent and label; the
+//  firmware choice, which spans the panel, fits each label on one line.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int SlotsPage::GetPanelMinWidthPx()
+{
+    const DxuiDpiScaler  & s         = m_scaler;
+    DxuiComboBox         & probe     = m_countDropdown;
+    int                    labelGap  = s.ToPx (s_kLabelGapDp);
+    int                    labelMin  = s.ToPx (s_kSlotLabelDp);
+    int                    countPx   = MeasureTextPx (m_countLabel.GetText());
+    int                    timingPx  = s.ToPx (s_kIndentDp) + s.ToPx (s_kCheckboxBoxDp) + MeasureTextPx (m_timingBoxes[0].GetLabel());
+    int                    widest    = 0;
+
+
+
+    probe.Layout (probe.GetBounds(), s);
+
+    widest = std::max (m_serial.GetLargestMinWidthPx (s), m_network.GetMinWidthPx (s));
+
+    //  The Disk II: its number of drives.
+    widest = std::max (widest, std::max (countPx, labelMin) + labelGap + probe.GetWidthForTextPx (probe.MeasureTextPx (L"2"), true));
+
+    for (const BlockCardSpec & card : BlockDeviceCatalog::GetCards())
+    {
+        bool   isScsi    = std::string (card.device) == kpszAppleScsiCardDevice;
+        bool   hasTiming = false;
+        int    labelPx   = countPx;
+        int    need      = 0;
+        float  textPx    = std::max (probe.MeasureTextPx (L"Not connected"), probe.MeasureTextPx (std::to_wstring (card.portCount)));
+
+        for (int port = 0; port < card.portCount && port < (int) kMaxPorts; port++)
+        {
+            labelPx = std::max (labelPx, MeasureTextPx (GetPortLabel (isScsi, (size_t) port)));
+        }
+
+        for (const char * device : card.drives)
+        {
+            const BlockDriveSpec  * drive = BlockDeviceCatalog::FindDrive (device);
+
+            textPx    = std::max (textPx, probe.MeasureTextPx (Widen ((drive != nullptr) ? drive->label : device)));
+            hasTiming = hasTiming || (drive != nullptr && drive->hasRealTiming);
+        }
+
+        need   = std::max (probe.GetWidthForTextPx (textPx, true), hasTiming ? timingPx : 0);
+        widest = std::max (widest, std::max (labelPx, labelMin) + labelGap + need);
+
+        if (card.hasCassoFirmware)
+        {
+            widest = std::max (widest, m_firmware.GetMinWidthPx (s));
+        }
+    }
+
+    return widest;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SlotsPage::GetDetailLabelColumnPx
+//
+//  The label column of the selected card's options: the serial or network
+//  page's column, or the widest visible drive count or port label plus the
+//  gap before the controls.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int SlotsPage::GetDetailLabelColumnPx() const
+{
+    int  widest = 0;
+
+
+
+    if (IsSerialSelected())
+    {
+        return m_serial.GetLabelColumnPx (m_scaler);
+    }
+
+    if (IsNetworkSelected())
+    {
+        return m_network.GetLabelColumnPx (m_scaler);
+    }
+
+    widest = MeasureTextPx (m_countLabel.GetText());
+
+    for (size_t port = 0; port < m_portRows; port++)
+    {
+        widest = std::max (widest, MeasureTextPx (m_portLabels[port].GetText()));
+    }
+
+    return std::max (widest, m_scaler.ToPx (s_kSlotLabelDp)) + m_scaler.ToPx (s_kLabelGapDp);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SlotsPage::GetListWidthPx
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int SlotsPage::GetListWidthPx() const
+{
+    return (m_listWidthPx > 0) ? m_listWidthPx : m_scaler.ToPx (s_kListWidthDp);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SlotsPage::MeasureTextPx
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int SlotsPage::MeasureTextPx (const std::wstring & str) const
+{
+    float    widthDip = 0.0f;
+    HRESULT  hr       = DxuiTextRenderer::MeasureLineDip (str.c_str(), s_kTextDip, DxuiTheme::GetUiFace(), DxuiFontWeight::Normal, widthDip);
+
+
+
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+    return (int) std::ceil (m_scaler.ToPxf (widthDip));
 }
 
 
