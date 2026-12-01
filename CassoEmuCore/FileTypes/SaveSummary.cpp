@@ -115,7 +115,12 @@ bool SaveSummary::FindInfocom (const std::vector<Byte> & sectors, std::vector<st
 //
 //  An Apple Pascal volume's SCENARIO.DATA decoded as the viewer decodes it:
 //  each character's first line from the roster's count on. A scenario with
-//  no characters has no save.
+//  no characters is the line "No characters.", since its disk stops at a
+//  monitor prompt or a missing-file message when booted.
+//
+//  The roster is a table, so its paragraphs are read flattened: the table's
+//  title is the count, and each record's card starts with the character's
+//  first line.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -148,7 +153,7 @@ bool SaveSummary::FindWizardry (const std::vector<Byte> & sectors, std::vector<s
     hr = WizardryScenario::Decode (payload.bytes, facts, DecodeOptions(), file, error);
     BAIL_OUT_IF (FAILED (hr), S_OK);
 
-    for (const Paragraph & paragraph : file.paragraphs)
+    for (const Paragraph & paragraph : FlattenRecordTables (file.paragraphs))
     {
         std::string  text;
 
@@ -198,8 +203,13 @@ bool SaveSummary::FindWizardry (const std::vector<Byte> & sectors, std::vector<s
         }
     }
 
+    if (isRoster && !hasCount)
+    {
+        outLines.push_back ("No characters.");
+    }
+
 Error:
-    return hasCount && !outLines.empty();
+    return isRoster && !outLines.empty();
 }
 
 
