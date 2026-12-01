@@ -1,0 +1,141 @@
+#include "Pch.h"
+
+#include "../EhmTestHelper.h"
+#include "Devices/Disk/Containers/DiskCopy42Container.h"
+#include "Devices/Disk/Containers/TwoImgContainer.h"
+#include "DiskCheck/BootImage.h"
+
+using namespace Microsoft::VisualStudio::CppUnitTestFramework;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BootImageTests
+//
+//  The disk a boot check boots, from each disk image extension: a raw file
+//  as it is, a container unwrapped, and a failure for anything but a floppy.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+TEST_CLASS (BootImageTests)
+{
+public:
+
+    //  A raw file is booted as it is, in the format of its extension, as
+    //  the Disk II reads it today.
+    TEST_METHOD (GetDisk_ARawFile_IsItsOwnDisk)
+    {
+        std::vector<Byte>  dsk    = MakeDisk (k140KBytes, 0x11);
+        std::vector<Byte>  po     = MakeDisk (k800KBytes, 0x22);
+        std::vector<Byte>  disk;
+        DiskFormat         format = DiskFormat::Woz;
+
+
+
+        AssertSucceeded (BootImage::GetDisk ("C:\\Disks\\Game.DSK", dsk, disk, format));
+        Assert::IsTrue (disk == dsk);
+        Assert::IsTrue (format == DiskFormat::Dsk);
+
+        AssertSucceeded (BootImage::GetDisk ("C:\\Disks\\Big.po", po, disk, format));
+        Assert::IsTrue (disk == po);
+        Assert::IsTrue (format == DiskFormat::Po);
+    }
+
+
+    //  A 2IMG file is the disk inside it, in its header's order.
+    TEST_METHOD (GetDisk_A2Img_IsItsPayloadInItsOrder)
+    {
+        std::vector<Byte>  dos    = MakeDisk (k140KBytes, 0x33);
+        std::vector<Byte>  prodos = MakeDisk (k800KBytes, 0x44);
+        std::vector<Byte>  file;
+        std::vector<Byte>  disk;
+        DiskFormat         format = DiskFormat::Woz;
+        TwoImgHeader       header;
+
+
+
+        header.format = TwoImgHeader::kFormatDosOrder;
+        TwoImgContainer::Build (header, dos, file);
+
+        AssertSucceeded (BootImage::GetDisk ("Game.2mg", file, disk, format));
+        Assert::IsTrue (disk == dos, L"the 140K disk inside");
+        Assert::IsTrue (format == DiskFormat::Do);
+
+        header.format     = TwoImgHeader::kFormatProDosOrder;
+        header.blockCount = (uint32_t) (k800KBytes / kBlockBytes);
+        TwoImgContainer::Build (header, prodos, file);
+
+        AssertSucceeded (BootImage::GetDisk ("Big.2IMG", file, disk, format));
+        Assert::IsTrue (disk == prodos, L"the 800K disk inside");
+        Assert::IsTrue (format == DiskFormat::Po);
+    }
+
+
+    //  A Disk Copy 4.2 image is its data, as ProDOS blocks.
+    TEST_METHOD (GetDisk_ADiskCopyImage_IsItsData)
+    {
+        std::vector<Byte>  data   = MakeDisk (k800KBytes, 0x55);
+        std::vector<Byte>  file;
+        std::vector<Byte>  disk;
+        DiskFormat         format = DiskFormat::Woz;
+        DiskCopy42Header   header;
+
+
+
+        Assert::IsTrue (DiskCopy42Container::TryMakeBlankHeader ((uint32_t) (k800KBytes / kBlockBytes), false, header));
+        DiskCopy42Container::Build (header, data, file);
+
+        for (const char * name : { "Disk.dc", "Disk.dc42", "Disk.image" })
+        {
+            AssertSucceeded (BootImage::GetDisk (name, file, disk, format));
+            Assert::IsTrue (disk == data);
+            Assert::IsTrue (format == DiskFormat::Po);
+        }
+    }
+
+
+    //  An image that isn't a floppy isn't booted: a hard disk, a sector
+    //  image of an odd size, or a file of another kind.
+    TEST_METHOD (GetDisk_FailsForAnythingButAFloppy)
+    {
+        std::vector<Byte>  disk;
+        DiskFormat         format = DiskFormat::Woz;
+
+
+
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED), BootImage::GetDisk ("Hard.hdv", MakeDisk (kHardBytes, 0), disk, format), L"a 32 MB volume");
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED), BootImage::GetDisk ("Odd.po", MakeDisk (k800KBytes - kBlockBytes, 0), disk, format), L"an odd size");
+
+        AssertSucceeded (BootImage::GetDisk ("Floppy.hdv", MakeDisk (k800KBytes, 0), disk, format));
+        Assert::IsTrue (format == DiskFormat::Po, L"an .hdv of a floppy's size is one");
+
+        Assert::IsTrue  (BootImage::IsKnownExtension ("A.nb2"));
+        Assert::IsTrue  (BootImage::IsKnownExtension ("A.2IMG"));
+        Assert::IsFalse (BootImage::IsKnownExtension ("A.txt"));
+        Assert::IsFalse (BootImage::IsKnownExtension ("C:\\Disks.old\\README"));
+    }
+
+private:
+
+    static std::vector<Byte> MakeDisk (size_t bytes, Byte fill)
+    {
+        std::vector<Byte>  disk (bytes, fill);
+
+
+
+        if (!disk.empty())
+        {
+            disk[0] = (Byte) (fill + 1);
+        }
+
+        return disk;
+    }
+
+    static constexpr size_t  k140KBytes  = 143360;
+    static constexpr size_t  k800KBytes  = 819200;
+    static constexpr size_t  kHardBytes  = 33553920;
+    static constexpr size_t  kBlockBytes = 512;
+};

@@ -75,7 +75,8 @@ public:
     //  A thumbnail's record as a line for the user.
     static std::wstring  DescribeRecord (const ThumbnailRecord & record, bool isUserSet);
 
-    //  Whether a file of the size can be the image of a 5.25" disk.
+    //  Whether a file of the size can be the image of a floppy, 5.25" or
+    //  3.5". BootImage::GetDisk checks whether it is one.
     static bool  IsFloppySize (const std::wstring & extension, uint64_t bytes);
 
 private:
@@ -91,7 +92,7 @@ private:
         UINT  message = 0;
     };
 
-    static constexpr uint64_t  s_kMaxSectorBytes = 250000;
+    static constexpr uint64_t  s_kMaxSectorBytes = 850000;     // an 800K disk with a 2IMG header, or Disk Copy 4.2's and its tags
     static constexpr uint64_t  s_kMaxWozBytes    = 4 * 1024 * 1024;
 
     ThumbnailStore          & m_store;

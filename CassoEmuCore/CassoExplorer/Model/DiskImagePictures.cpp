@@ -528,9 +528,9 @@ Error:
 //
 //  DiskImagePictures::IsFloppySize
 //
-//  A sector or nibble image of a 5.25" disk is under a quarter of a
-//  megabyte; a WOZ of one with flux tracks is larger. An 800K or hard disk
-//  image isn't booted.
+//  A sector, nibble, 2IMG or Disk Copy 4.2 image of a floppy is at most an
+//  800K disk and its header; a WOZ with flux tracks is larger. A hard disk
+//  image is larger, and isn't booted.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

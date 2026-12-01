@@ -1,0 +1,160 @@
+#include "Pch.h"
+
+#include "DiskCheck/BootImage.h"
+#include "Devices/Disk/Containers/DiskCopy42Container.h"
+#include "Devices/Disk/Containers/TwoImgContainer.h"
+#include "Devices/Disk/Store/DiskSourceFormat.h"
+#include "Machines/Apple2/Common/WozLoader.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BootImage::IsKnownExtension
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BootImage::IsKnownExtension (const std::string & path)
+{
+    std::string  extension = GetExtension (path);
+    DiskFormat   format    = DiskFormat::Dsk;
+    HRESULT      hrRaw     = DiskSourceFormat::GetSourceFormatByExtension (path, format);
+    bool         isRaw     = SUCCEEDED (hrRaw);
+
+
+
+    return isRaw || extension == "2mg" || extension == "2img" || extension == "dc" || extension == "dc42" || extension == "image" || extension == "hdv";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BootImage::GetDisk
+//
+//  A raw file is read by its extension, as the Disk II reads it. A 2IMG
+//  payload's order is its header's, and a Disk Copy 4.2 image and an .hdv
+//  file are ProDOS blocks.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT BootImage::GetDisk (const std::string & path, const std::vector<Byte> & file, std::vector<Byte> & outDisk, DiskFormat & outFormat)
+{
+    HRESULT           hr        = S_OK;
+    std::string       extension = GetExtension (path);
+    std::string       error;
+    TwoImgHeader      twoImg;
+    DiskCopy42Header  diskCopy;
+    bool              isFloppy  = false;
+
+
+
+    outDisk.clear();
+
+    if (extension == "2mg" || extension == "2img")
+    {
+        hr = TwoImgContainer::Parse (file, twoImg, outDisk, error);
+        CHR (hr);
+
+        outFormat = (twoImg.format == TwoImgHeader::kFormatDosOrder)  ? DiskFormat::Do
+                  : (twoImg.format == TwoImgHeader::kFormatNibbles)   ? DiskFormat::Nib
+                                                                      : DiskFormat::Po;
+    }
+    else if (extension == "dc" || extension == "dc42" || extension == "image")
+    {
+        hr = DiskCopy42Container::Parse (file, diskCopy, outDisk, error);
+        CHR (hr);
+
+        outFormat = DiskFormat::Po;
+    }
+    else if (extension == "hdv")
+    {
+        outDisk   = file;
+        outFormat = DiskFormat::Po;
+    }
+    else
+    {
+        hr = DiskSourceFormat::GetSourceFormatByExtension (path, outFormat);
+        CHR (hr);
+
+        outDisk = file;
+    }
+
+    isFloppy = IsFloppy (outDisk, outFormat);
+    CBREx (isFloppy, HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED));
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BootImage::IsFloppy
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BootImage::IsFloppy (const std::vector<Byte> & disk, DiskFormat format)
+{
+    WozLoader::Description  about;
+    size_t                  bytes    = disk.size();
+    bool                    isFloppy = false;
+
+
+
+    if (format == DiskFormat::Woz)
+    {
+        WozLoader::Describe (disk, about);
+        isFloppy = about.isWoz && (about.diskType == WozLoader::kDiskType525 || about.diskType == WozLoader::kDiskType35);
+    }
+    else if (format == DiskFormat::Nib)
+    {
+        isFloppy = bytes == s_kNibBytes || bytes == s_kNb2Bytes;
+    }
+    else
+    {
+        isFloppy = bytes == s_k525Bytes || bytes == s_k400KBytes || bytes == s_k800KBytes;
+    }
+
+    return isFloppy;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BootImage::GetExtension
+//
+//  The extension after the last dot, in lower case; empty for none.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string BootImage::GetExtension (const std::string & path)
+{
+    size_t       dot       = path.find_last_of ('.');
+    size_t       slash     = path.find_last_of ("\\/");
+    std::string  extension;
+
+
+
+    if (dot != std::string::npos && (slash == std::string::npos || dot > slash))
+    {
+        extension = path.substr (dot + 1);
+
+        for (char & ch : extension)
+        {
+            ch = (char) tolower ((unsigned char) ch);
+        }
+    }
+
+    return extension;
+}

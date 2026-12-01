@@ -57,12 +57,15 @@ public:
 
 
 
-    TEST_METHOD (AFloppysImage_IsUnderAQuarterMegabyte_OrAWoz)
+    TEST_METHOD (AFloppysImage_IsAtMostAn800KDiskAndItsHeader_OrAWoz)
     {
-        Assert::IsTrue (DiskImagePictures::IsFloppySize (L".dsk", 143360));
-        Assert::IsTrue (DiskImagePictures::IsFloppySize (L".nib", 232960));
-        Assert::IsFalse (DiskImagePictures::IsFloppySize (L".po", 819200), L"An 800K disk");
-        Assert::IsTrue (DiskImagePictures::IsFloppySize (L".WOZ", 1300000), L"A WOZ with flux tracks");
+        Assert::IsTrue  (DiskImagePictures::IsFloppySize (L".dsk", 143360));
+        Assert::IsTrue  (DiskImagePictures::IsFloppySize (L".nib", 232960));
+        Assert::IsTrue  (DiskImagePictures::IsFloppySize (L".po", 819200), L"An 800K disk");
+        Assert::IsTrue  (DiskImagePictures::IsFloppySize (L".2mg", 819264), L"An 800K disk in a 2IMG");
+        Assert::IsTrue  (DiskImagePictures::IsFloppySize (L".dc42", 838484), L"An 800K Disk Copy 4.2 image with its tags");
+        Assert::IsFalse (DiskImagePictures::IsFloppySize (L".hdv", 33553920), L"A 32 MB hard disk");
+        Assert::IsTrue  (DiskImagePictures::IsFloppySize (L".WOZ", 1300000), L"A WOZ with flux tracks");
         Assert::IsFalse (DiskImagePictures::IsFloppySize (L".dsk", 0));
     }
 

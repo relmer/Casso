@@ -175,6 +175,23 @@ public:
     }
 
 
+    //  A GS/OS disk's boot code prints GS/OS REQUIRES APPLE IIGS HARDWARE
+    //  and loops. The disk booted; Casso doesn't emulate the IIgs.
+    TEST_METHOD (Judge_AGsOsDiskOnAnEightBitApple_Booted)
+    {
+        BootProbe::Limits  limits;
+        std::string        reason;
+        BootProbe::Trace   gsos = MakeTrace (100, 1, 11, 22, 40);
+
+
+
+        gsos.rows = { "", " GS/OS REQUIRES APPLE IIGS HARDWARE" };
+
+        Assert::IsTrue (BootProbe::Judge (gsos, limits, reason) == BootVerdict::Booted);
+        Assert::IsTrue (reason.find ("IIgs") != std::string::npos, TextEncoding::NarrowToWide (reason).c_str());
+    }
+
+
     //  The //c ROM's "Check Disk Drive." screen is a disk with no boot code.
     TEST_METHOD (Judge_TheCheckDiskDriveScreen_IsNotBootable)
     {

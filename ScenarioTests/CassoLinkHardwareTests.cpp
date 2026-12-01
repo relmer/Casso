@@ -13,6 +13,7 @@
 #include "CassoExplorer/Model/PicturePreview.h"
 #include "Devices/Disk/DiskImage.h"
 #include "DiskCheck/BootCheck.h"
+#include "DiskCheck/BootImage.h"
 #include "DiskCheck/BootProbe.h"
 #include "DiskCheck/BootSounds.h"
 #include "Devices/Disk/Inspector/DiskAnalyzer.h"
@@ -1053,15 +1054,17 @@ public:
 
         for (const std::filesystem::directory_entry & entry : std::filesystem::directory_iterator (folder))
         {
-            std::string               extension = entry.path().extension().string();
-            DiskFormat                format    = extension == ".woz" ? DiskFormat::Woz : extension == ".po" ? DiskFormat::Po : DiskFormat::Dsk;
+            std::string               path    = entry.path().string();
+            DiskFormat                format  = DiskFormat::Dsk;
+            std::vector<Byte>         file;
             std::vector<Byte>         bytes;
             std::vector<Byte>         png;
             BootReport                report;
             std::string               machine;
             std::vector<std::string>  missing;
+            HRESULT                   hrDisk  = S_OK;
 
-            if (extension != ".woz" && extension != ".dsk" && extension != ".do" && extension != ".po")
+            if (!BootImage::IsKnownExtension (path))
             {
                 continue;
             }
@@ -1069,12 +1072,16 @@ public:
             {
                 std::ifstream  in (entry.path(), std::ios::binary);
 
-                bytes.assign (std::istreambuf_iterator<char> (in), std::istreambuf_iterator<char>());
+                file.assign (std::istreambuf_iterator<char> (in), std::istreambuf_iterator<char>());
             }
 
-            if (!IsFiveAndAQuarter (bytes, format == DiskFormat::Woz) && !BootProbe::IsThreeAndAHalf (bytes, format))
+            //  The disk is read as Casso Explorer reads it: a container
+            //  unwrapped, and only a floppy booted.
+            hrDisk = BootImage::GetDisk (path, file, bytes, format);
+
+            if (FAILED (hrDisk))
             {
-                log << entry.path().filename().string() << ": skipped, not a floppy disk." << std::endl;
+                log << entry.path().filename().string() << ": skipped, " << (hrDisk == HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED) ? "not a floppy disk." : "unreadable.") << std::endl;
                 continue;
             }
 

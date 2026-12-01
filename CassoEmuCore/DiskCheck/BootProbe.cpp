@@ -426,6 +426,13 @@ BootVerdict BootProbe::Judge (const Trace & trace, const Limits & limits, std::s
         verdict   = BootVerdict::NotBootable;
         outReason = "The disk has no boot code on it.";
     }
+    else if (HasRow (trace.rows, "REQUIRES APPLE IIGS"))
+    {
+        //  A GS/OS disk's boot code prints this and waits on a machine that
+        //  isn't a IIgs.
+        verdict   = BootVerdict::Booted;
+        outReason = "The disk booted to \"GS/OS REQUIRES APPLE IIGS HARDWARE\". Casso doesn't emulate the IIgs.";
+    }
     else if (trace.isTextMode && last.starts_with ("*") && (HasRow (trace.rows, "Z-80") || HasRow (trace.rows, "Z80")))
     {
         //  A CP/M disk's loader looks for its Z-80 card and stops at the
