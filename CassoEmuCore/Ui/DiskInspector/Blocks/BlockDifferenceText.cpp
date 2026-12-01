@@ -263,7 +263,7 @@ std::wstring BlockDifferenceText::FormatSummary (const vector<VolumeDifferences>
 
 std::wstring BlockDifferenceText::GetMethodTip()
 {
-    return L"Files are matched by path and compared by contents and catalog entry. The header, boot blocks, bitmap and free space are compared too. "
+    return L"Files are matched by path and compared by contents and catalog entry. The header, boot blocks, bitmap and free space are also compared. "
            L"Dates and locations are skipped unless Dates or Location is on.";
 }
 
