@@ -41,6 +41,9 @@ public:
     void  SetFields    (vector<BlockField> fields);
     void  UpdateFields (vector<BlockField> fields);
     void  SetOnFollow  (FieldFn fn) { m_onFollow = std::move (fn); }
+
+    //  A row selected by a click or the keys, with its field.
+    void  SetOnSelect  (FieldFn fn) { m_onSelect = std::move (fn); }
     void  SetOnHover   (FieldFn fn) { m_onHover  = std::move (fn); }
     void  SetHeading   (const std::wstring & heading) { m_heading = heading; }
 
@@ -118,6 +121,7 @@ private:
     FieldFn             m_onFollowOther;
     SideNames           m_names;
     FieldFn             m_onHover;
+    FieldFn             m_onSelect;
     int                 m_hoverRow       = -1;
     bool                m_isCompareShown = false;   // the columns are the comparison's
 };

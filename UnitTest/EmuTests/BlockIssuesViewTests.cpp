@@ -112,4 +112,36 @@ public:
         Assert::IsTrue   (model.IsHighlighted (kLoose));
         Assert::IsFalse  (model.IsHighlighted (2), L"only the finding's blocks");
     }
+
+
+    TEST_METHOD (Panel_ScrollingToAnotherBlockKeepsTheHighlightedBlocks)
+    {
+        FakeDiskFileIo        io;
+        BlockInspectorModel   model;
+        BlockInspectorPanel   panel;
+        DxuiDarkTheme         theme;
+        DxuiDpiScaler         scaler;
+        MockDxuiTextRenderer  text;
+
+
+
+        OpenModel (io, model, true);
+
+        panel.Init   (&model, nullptr, &theme, nullptr, &text);
+        panel.Layout (RECT { 0, 0, 1400, 800 }, scaler);
+
+        panel.GetSelector().SelectBlocks ({ 4, 5, 6, 7 });
+        panel.GetSelector().FollowBlock  (6);
+
+        Assert::AreEqual ((uint32_t) 6, model.GetBlock(), L"the block scrolled to is current");
+
+        for (uint32_t block : { 4u, 5u, 6u, 7u })
+        {
+            Assert::IsTrue (model.IsHighlighted (block), L"the selected blocks stay highlighted");
+        }
+
+        panel.GetSelector().FollowBlock (4);
+
+        Assert::IsTrue (model.IsHighlighted (7), L"scrolling back changes nothing");
+    }
 };

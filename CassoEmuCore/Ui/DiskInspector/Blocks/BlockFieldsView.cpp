@@ -21,6 +21,14 @@ BlockFieldsView::BlockFieldsView()
     m_list.SetPreciseAutoFit          (true);
     m_list.SetHorizontalScrollEnabled (true);
     m_list.SetFontDip                 (kFontDip);
+    m_list.SetAlwaysShowSelection     (true);
+    m_list.SetOnSelectionChanged      ([this] (int row)
+    {
+        if (m_onSelect && row >= 0 && row < (int) m_fields.size())
+        {
+            m_onSelect (&m_fields[(size_t) row]);
+        }
+    });
 
     ShowColumns();
 }

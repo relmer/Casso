@@ -109,6 +109,39 @@ BoxedHexStream::BoxStyle BlockHexPane::GetBoxStyle (uint32_t block) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BlockHexPane::SelectField
+//
+//  The views share the stream's layout, so a byte of the block has the
+//  same offset in both.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockHexPane::SelectField (uint32_t block, const BlockField & field)
+{
+    uint64_t  first = ToViewOffset (block, field.offset);
+    uint64_t  last  = first + std::max<uint32_t> (field.length, 1) - 1;
+
+
+
+    for (BlockHexView * view : { m_hexA, m_hexB })
+    {
+        if (view == m_hexB && !m_isComparing)
+        {
+            continue;
+        }
+
+        view->SelectByte        (first, DxuiHexView::Column::Hex);
+        view->ExtendSelectionTo (last);
+        view->EnsureByteVisible (first);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BlockHexPane::SetTheme
 //
 ////////////////////////////////////////////////////////////////////////////////

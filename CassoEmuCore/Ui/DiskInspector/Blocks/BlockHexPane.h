@@ -96,6 +96,10 @@ public:
     //  when the comparison changed, so the views are laid out again.
     bool  ShowBytes (BlockInspectorModel & model);
 
+    //  A field's bytes of `block` selected in A's view, and in B's while
+    //  comparing, in the hex and text columns both.
+    void  SelectField (uint32_t block, const BlockField & field);
+
     //  The bytes again, with the field under the pointer marked.
     void  MarkField (BlockInspectorModel & model, const BlockField * field);
 

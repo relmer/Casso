@@ -197,9 +197,9 @@ void BlockSelector::SelectMapBlock (uint32_t block)
 //
 //  BlockSelector::FollowBlock
 //
-//  The block scrolled to in the hex view, with its row. It replaces the
-//  current entry in the history, so scrolling doesn't fill Back with every
-//  block passed, and the map stays where it is.
+//  The block scrolled to in the hex view becomes the current block. The
+//  selection is left as it is: its row, its highlighted blocks and the
+//  history entry. The map stays where it is.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -210,9 +210,13 @@ void BlockSelector::FollowBlock (uint32_t block)
         return;
     }
 
-    m_isMapSelecting = true;
-    Select ({ block, m_contents->SelectForBlock (block) }, false);
-    m_isMapSelecting = false;
+    m_model->ReplaceBlock (block);
+    m_map->Refresh();
+
+    if (m_refresh)
+    {
+        m_refresh();
+    }
 }
 
 

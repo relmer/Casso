@@ -432,6 +432,15 @@ void BlockInspectorPanel::InitHexEvents()
         }
     });
 
+    fields.SetOnSelect ([this] (const BlockField * field)
+    {
+        if (field != nullptr && !IsBusy())
+        {
+            m_hexPane.SelectField (m_model->GetBlock(), *field);
+            NotifyChanged();
+        }
+    });
+
     fields.SetOnFollow ([this] (const BlockField * field)
     {
         if (field != nullptr && field->link != BlockField::kNoLink && !IsBusy())
@@ -1793,7 +1802,7 @@ bool BlockInspectorPanel::OnMouse (const DxuiMouseEvent & ev)
     if (ev.kind == DxuiMouseEventKind::Down && m_onPressed)
     {
         for (IDxuiControl * child : { (IDxuiControl *) &m_hexPane.GetHexView(), (IDxuiControl *) &m_hexPane.GetHexViewB(), (IDxuiControl *) &m_contents.GetSearch(), (IDxuiControl *) &m_contents.GetList(), (IDxuiControl *) m_diffs,
-                                      (IDxuiControl *) m_issues })
+                                      (IDxuiControl *) m_issues, (IDxuiControl *) &m_hexPane.GetFields() })
         {
             RECT  r = child->GetBounds();
 

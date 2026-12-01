@@ -392,13 +392,19 @@ void BlockInspectorWindow::SetZoom (double zoom)
 //
 //  BlockInspectorWindow::OnMouse
 //
-//  The mouse's Back and Forward buttons run their commands; Ctrl with the
+//  A press goes to an open menu first, so a press outside it closes it. The
+//  mouse's Back and Forward buttons run their commands; Ctrl with the
 //  wheel, or the wheel over the zoom, zooms the window.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool BlockInspectorWindow::OnMouse (const DxuiMouseEvent & ev)
 {
+    if (m_menus.OnPress (ev))
+    {
+        return true;
+    }
+
     if (m_commandSet->TryRunMouseButton (ev))
     {
         return true;
