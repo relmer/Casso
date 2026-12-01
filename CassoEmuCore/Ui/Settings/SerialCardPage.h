@@ -115,8 +115,8 @@ public:
 
     // GetMinWidthPx over every mode, so a host can size for the card once.
     int   GetLargestMinWidthPx (const DxuiDpiScaler & scaler);
-    int   GetDropdownWidthPx (const DxuiDpiScaler & scaler, int maxPx) const;
-    void  SetColumnsPx       (int labelPx, int dropdownPx) { m_labelPx = labelPx; m_dropdownPx = dropdownPx; }
+    int   GetDropdownWidthPx   (const DxuiDpiScaler & scaler, int maxPx) const;
+    void  SetColumnsPx         (int labelPx, int dropdownPx) { m_labelPx = labelPx; m_dropdownPx = dropdownPx; }
 
     // The page's height in its tallest mode and connector, with every note
     // wrapped to `widthPx`, so a host can size for it once.

@@ -456,8 +456,8 @@ private:
     RECT  GetContentClientRect () const;
 
     //  The drawn shadow and the rounded card it sits under.
-    void  PaintShadowAndCard   ();
-    void  RepostPressBelow     (POINT screen, UINT msg, WPARAM keys);
+    void  PaintShadowAndCard     ();
+    void  RepostPressBelow       (POINT screen, UINT msg, WPARAM keys);
     void  SwallowReleaseIfClosed (UINT msg);
 
     ShowParams  m_params;
