@@ -53,6 +53,11 @@ public:
     int                 GetTrackHits   (const TrackAnalysis * track) const;
     bool                IsCellMarked   (int cell) const;
 
+    //  The selected hit, drawn apart from the others. Cleared by Build.
+    void                SetCurrent     (const SearchHit * hit) { m_current = (hit != nullptr) ? *hit : SearchHit(); }
+    bool                IsByteCurrent  (const TrackAnalysis * track, int sectorIndex, int offset) const;
+    const SearchHit &   GetCurrent     () const { return m_current; }
+
     //  A tooltip line for a spot with hits, as `Find hit for "D5 AA 96"`, or
     //  with a count, as `3 find hits for "D5 AA 96"`.
     std::wstring        FormatHitLine  (int count) const;
@@ -78,4 +83,5 @@ private:
     std::map<const TrackAnalysis *, TrackMarks>  m_tracks;
     vector<Byte>                                 m_cells;
     std::wstring                                 m_queryText;
+    SearchHit                                    m_current;
 };

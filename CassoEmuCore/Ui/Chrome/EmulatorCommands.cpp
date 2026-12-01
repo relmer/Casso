@@ -73,6 +73,8 @@ static constexpr EmulatorMenuEntry  s_kMenuEntries[] =
     { IDM_VIEW_RECORDER_ON_DESK,    MainMenuId::View,    L"Show the &cassette recorder on the desk", nullptr },
     { IDM_VIEW_FLOPPY_PAIR_BESIDE,  MainMenuId::View,    L"Show floppy drives beside the &monitor", nullptr },
     { IDM_VIEW_DRIVE_STRIP,         MainMenuId::View,    L"Drive &strip",           L"F8"            },
+    { IDM_VIEW_ZOOM_IN,             MainMenuId::View,    L"Zoom &in",               L"Ctrl++"        },
+    { IDM_VIEW_ZOOM_OUT,            MainMenuId::View,    L"Zoom &out",              L"Ctrl+-"        },
     { IDM_VIEW_RESET_SIZE,          MainMenuId::View,    L"&Reset view",            L"Ctrl+0"        },
     { IDM_VIEW_FRAME_RATE,          MainMenuId::View,    L"Frame &rate",            nullptr,          true   },
     { IDM_VIEW_SCENE_VIEW,          MainMenuId::View,    L"Scene &pose",            nullptr,          true   },

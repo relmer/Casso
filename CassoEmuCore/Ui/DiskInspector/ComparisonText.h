@@ -69,17 +69,17 @@ public:
         kGroupCount,
     };
 
-    static std::wstring  FormatVerdict (const TrackComparison & track);
+    static std::wstring  FormatVerdict (const TrackComparison & track, const SideNames & names = {});
     static std::wstring  FormatResult  (const DiskComparison & comparison);
-    static std::wstring  FormatKind    (DifferenceKind kind);
-    static std::wstring  FormatDetail  (const Difference & difference);
+    static std::wstring  FormatKind    (DifferenceKind kind, const SideNames & names = {});
+    static std::wstring  FormatDetail  (const Difference & difference, const SideNames & names = {});
     static std::wstring  FormatSource  (const ComparisonSource & source, bool isFileHost = false);
-    static std::wstring  FormatGroup   (int group);
+    static std::wstring  FormatGroup   (int group, int count);
     static int           GetGroup      (DifferenceKind kind);
     static uint32_t      GetAllGroups  ();
 
     static vector<std::wstring>  GetColumns ();
-    static vector<TableRow>      BuildRows  (const vector<Difference> & listed, uint32_t groupMask, int sortColumn, bool isDescending);
+    static vector<TableRow>      BuildRows  (const vector<Difference> & listed, uint32_t groupMask, int sortColumn, bool isDescending, const SideNames & names = {});
 
     static std::array<int, kGroupCount>  CountGroups (const vector<Difference> & listed);
 
@@ -88,10 +88,16 @@ public:
     static void  AddVerdictColumn (vector<std::wstring> & inOutColumns, vector<TableRow> & inOutRows, const DiskComparison & comparison, bool isComparing,
                                   const std::set<int> & comparing = {});
 
+    //  A quarter track's verdict as a FindingSeverity: a warning for a track
+    //  that differs or is on one side only, information for one not
+    //  compared, and -1 for a match.
+    static int  GetVerdictSeverity (const DiskComparison & comparison, int quarterTrack);
+
     //  Whether A's nibble lies in a hunk that differs, with the nibble of B
     //  aligned with it, or -1 where B has none.
     static bool  FindInHunk (const vector<Difference> & hunks, int nibbleA, int & outNibbleB);
 
 private:
-    static std::wstring  FormatNibbles (int first, int count);
+    static std::wstring  FormatNibbles      (int first, int count);
+    static std::wstring  FormatNibbleDetail (const Difference & difference, const SideNames & names);
 };

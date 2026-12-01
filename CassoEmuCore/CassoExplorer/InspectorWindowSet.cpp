@@ -73,7 +73,7 @@ InspectorWindowSet::InspectorWindowSet (IImageWatcher & watcher, DiskInspectorPr
     {
         m_seams.makeBlockWindow = [this] (const std::wstring & path)
         {
-            return std::unique_ptr<Window> (std::make_unique<ExplorerBlockInspectorWindow> (path, *m_seams.fileIo, m_seams.describePath ? m_seams.describePath (path) : std::wstring()));
+            return std::unique_ptr<Window> (std::make_unique<ExplorerBlockInspectorWindow> (path, *m_seams.fileIo, m_seams.describePath ? m_seams.describePath (path) : std::wstring(), m_seams.blockMaps));
         };
     }
 

@@ -345,14 +345,14 @@ void DxuiPopupMenuPainter::PaintRow (
     {
         hr = text.DrawString (row.command->glyph,
                               left + (float) pad,
-                              y + (float) padTop,
+                              y,
                               (float) gutter,
                               (float) rowH,
                               labelArgb,
                               fontDip,
                               s_kpszGlyphFace,
                               DxuiTextHAlign::Center,
-                              DxuiTextVAlign::Top);
+                              DxuiTextVAlign::Center);
         IGNORE_RETURN_VALUE (hr, S_OK);
     }
 

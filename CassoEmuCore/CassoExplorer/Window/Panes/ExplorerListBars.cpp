@@ -26,10 +26,10 @@
 void ExplorerListBars::Create (RelayoutFn relayout)
 {
     m_relayout  = std::move (relayout);
-    m_searchBar = m_context.window.CreateChild<DxuiInfoBanner> (L"");
-    m_cardBar   = m_context.window.CreateChild<DxuiInfoBanner> (L"");
+    m_searchBar = m_context.window.CreateChild<DxuiInfoBar> (L"");
+    m_cardBar   = m_context.window.CreateChild<DxuiInfoBar> (L"");
 
-    m_searchBar->SetSeverity    (DxuiInfoBanner::Severity::Warning);
+    m_searchBar->SetSeverity    (DxuiInfoBar::Severity::Warning);
     m_searchBar->SetDismissible (true);
     m_searchBar->SetVisible     (false);
 
@@ -50,6 +50,133 @@ void ExplorerListBars::Create (RelayoutFn relayout)
         m_cardBar->SetVisible (false);
         m_relayout();
     });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerListBars::~ExplorerListBars
+//
+////////////////////////////////////////////////////////////////////////////////
+
+ExplorerListBars::~ExplorerListBars()
+{
+    {
+        std::lock_guard<std::mutex>  lock (m_readLock);
+
+        m_isStopping = true;
+    }
+
+    m_readWake.notify_all();
+
+    if (m_reader.joinable())
+    {
+        m_reader.join();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerListBars::StartReading
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExplorerListBars::StartReading (HWND hwnd, UINT msg)
+{
+    if (m_reader.joinable() || hwnd == nullptr)
+    {
+        return;
+    }
+
+    m_readHwnd = hwnd;
+    m_readMsg  = msg;
+    m_reader   = std::thread ([this]() { RunReads(); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerListBars::RunReads
+//
+//  Each request replaces the one before it, so only the folder on display
+//  is read.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExplorerListBars::RunReads()
+{
+    std::unique_lock<std::mutex>  lock (m_readLock);
+
+
+
+    for (;;)
+    {
+        CardRead  request;
+        CardRead  read;
+
+
+
+        m_readWake.wait (lock, [this]() { return m_isStopping || m_readRequest.has_value(); });
+
+        if (m_isStopping)
+        {
+            return;
+        }
+
+        request = std::move (*m_readRequest);
+        m_readRequest.reset();
+
+        lock.unlock();
+        read = ReadCard (request.folder, request.candidates);
+        lock.lock();
+
+        m_readDone = std::move (read);
+
+        PostMessageW (m_readHwnd, m_readMsg, 0, 0);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerListBars::TakeCardRead
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ExplorerListBars::TakeCardRead()
+{
+    std::optional<CardRead>  done;
+
+
+
+    {
+        std::lock_guard<std::mutex>  lock (m_readLock);
+
+        done.swap (m_readDone);
+    }
+
+    //  A read of a folder no longer on display is dropped.
+    if (!done.has_value() || done->folder != m_read.folder)
+    {
+        return false;
+    }
+
+    m_read = std::move (*done);
+
+    return ShowCardBar();
 }
 
 
@@ -88,7 +215,7 @@ RECT ExplorerListBars::Layout (const RECT & rect)
 
 
 
-    for (DxuiInfoBanner * bar : { m_searchBar, m_cardBar })
+    for (DxuiInfoBar * bar : { m_searchBar, m_cardBar })
     {
         if (bar->IsVisible())
         {
@@ -164,27 +291,14 @@ bool ExplorerListBars::FillSearchBar()
 
 bool ExplorerListBars::FillCardBar()
 {
-    const Location                                      & location  = m_context.browser.GetLocation();
-    std::wstring                                          root      = std::filesystem::path (location.path).root_path().wstring();
-    std::vector<std::wstring>                             labels;
+    const Location                                      & location   = m_context.browser.GetLocation();
+    std::wstring                                          root       = std::filesystem::path (location.path).root_path().wstring();
+    std::wstring                                          folder;
+    std::vector<std::wstring>                             candidates;
     std::vector<std::wstring>                             arrived;
     std::vector<std::pair<std::wstring, std::wstring>>    replaced;
-    std::wstring                                          text;
-    HRESULT                                               hr        = S_OK;
-    bool                                                  visible   = m_cardBar->IsVisible();
-    bool                                                  onCard    = false;
-    bool                                                  atRoot    = false;
-    bool                                                  problem   = false;
-    bool                                                  show      = false;
-    bool                                                  relabeled = false;
-    bool                                                  isOne     = false;
 
 
-
-    m_cardActions.clear();
-    m_convertible.clear();
-    m_setPath.clear();
-    m_setDrive = 0;
 
     //  Files dropped on or from a card that Windows has moved since.
     m_context.actions.GetA2retroNet().ResolveMoves();
@@ -208,22 +322,128 @@ bool ExplorerListBars::FillCardBar()
         m_context.folderSync.RefreshAfterHostChange();
     }
 
-    onCard = location.kind == Location::Kind::HostFolder && !root.empty() && m_context.actions.IsA2PicoCard (root) && location.path != m_cardBarClosed;
-    atRoot = onCard && location.path == root;
-
-    if (onCard)
+    if (location.kind == Location::Kind::HostFolder && !root.empty() && location.path != m_cardBarClosed)
     {
-        hr     = m_context.actions.ReadA2PicoCard (root, m_card);
-        onCard = SUCCEEDED (hr);
+        folder = location.path;
     }
 
-    if (onCard)
-    {
-        hr = m_context.actions.GetA2retroNet().FindConvertible (location.path, m_convertible);
-        IGNORE_RETURN_VALUE (hr, S_OK);
+    //  The selected images come first, then those copied or written to the
+    //  card.
+    m_context.browser.GetSelection().GetSelectedHostPaths (candidates);
+    candidates.insert (candidates.end(), m_settable.begin(), m_settable.end());
 
-        FindSettable (root);
+    if (!m_reader.joinable())
+    {
+        m_read = ReadCard (folder, candidates);
     }
+    else
+    {
+        //  The bar is hidden until the worker has read the new folder.
+        if (folder != m_read.folder)
+        {
+            m_read        = CardRead();
+            m_read.folder = folder;
+        }
+
+        {
+            std::lock_guard<std::mutex>  lock (m_readLock);
+
+            m_readRequest = CardRead { folder, candidates };
+        }
+
+        m_readWake.notify_one();
+    }
+
+    return ShowCardBar();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerListBars::ReadCard
+//
+//  Reads the card's settings, its drives and the folder's images, on either
+//  thread. Nothing in the window is accessed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+ExplorerListBars::CardRead ExplorerListBars::ReadCard (const std::wstring & folder, const std::vector<std::wstring> & candidates)
+{
+    ActionsA2retroNet  & a2retroNet = m_context.actions.GetA2retroNet();
+    std::wstring         root       = std::filesystem::path (folder).root_path().wstring();
+    CardRead             read;
+    HRESULT              hr         = S_OK;
+    int                  drive      = 0;
+
+
+
+    read.folder     = folder;
+    read.candidates = candidates;
+
+    if (folder.empty() || !m_context.actions.IsA2PicoCard (root))
+    {
+        return read;
+    }
+
+    hr          = m_context.actions.ReadA2PicoCard (root, read.card);
+    read.isCard = SUCCEEDED (hr);
+
+    if (!read.isCard)
+    {
+        return read;
+    }
+
+    hr = a2retroNet.FindConvertible (folder, read.convertible);
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+    for (const std::wstring & path : candidates)
+    {
+        bool  onCard = _wcsicmp (std::filesystem::path (path).root_path().wstring().c_str(), root.c_str()) == 0;
+
+        if (onCard && a2retroNet.TryGetFreeDrive (path, drive))
+        {
+            read.setPath  = path;
+            read.setDrive = drive;
+            break;
+        }
+    }
+
+    return read;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerListBars::ShowCardBar
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ExplorerListBars::ShowCardBar()
+{
+    std::wstring               root      = std::filesystem::path (m_read.folder).root_path().wstring();
+    std::vector<std::wstring>  labels;
+    std::wstring               text;
+    bool                       visible   = m_cardBar->IsVisible();
+    bool                       atRoot    = m_read.isCard && m_read.folder == root;
+    bool                       problem   = false;
+    bool                       show      = false;
+    bool                       relabeled = false;
+    bool                       isOne     = false;
+
+
+
+    m_cardActions.clear();
+
+    m_card        = m_read.isCard ? m_read.card : ActionsA2retroNet::Card();
+    m_convertible = m_read.convertible;
+    m_setPath     = m_read.setPath;
+    m_setDrive    = m_read.setDrive;
 
     if (atRoot)
     {
@@ -274,7 +494,7 @@ bool ExplorerListBars::FillCardBar()
     if (show)
     {
         m_cardBar->SetText     (text);
-        m_cardBar->SetSeverity (problem ? DxuiInfoBanner::Severity::Warning : DxuiInfoBanner::Severity::Info);
+        m_cardBar->SetSeverity (problem ? DxuiInfoBar::Severity::Warning : DxuiInfoBar::Severity::Info);
     }
 
     if (relabeled)
@@ -312,41 +532,6 @@ std::wstring ExplorerListBars::DescribeFiles (const std::vector<std::wstring> & 
     }
 
     return text;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  ExplorerListBars::FindSettable
-//
-//  The selected images come first, then those copied or written to the card.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void ExplorerListBars::FindSettable (const std::wstring & root)
-{
-    std::vector<std::wstring>  candidates;
-    int                        drive = 0;
-
-
-
-    m_context.browser.GetSelection().GetSelectedHostPaths (candidates);
-    candidates.insert (candidates.end(), m_settable.begin(), m_settable.end());
-
-    for (const std::wstring & path : candidates)
-    {
-        bool  onCard = _wcsicmp (std::filesystem::path (path).root_path().wstring().c_str(), root.c_str()) == 0;
-
-        if (onCard && m_context.actions.GetA2retroNet().TryGetFreeDrive (path, drive))
-        {
-            m_setPath  = path;
-            m_setDrive = drive;
-            return;
-        }
-    }
 }
 
 

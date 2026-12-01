@@ -10,6 +10,7 @@ Entries before versioning was introduced use dates only.
 
 ### Added
 
+- Ctrl++ and Ctrl+- zoom the window in 10% steps, keeping its aspect ratio. Both are in the View menu.
 - `--videorom <file>` runs any machine with this 2 KB or 4 KB character generator
   ROM instead of the ROM the machine specifies, such as the Pig Font character
   generator for the Apple ][+.

@@ -10,6 +10,7 @@
 #include "Ui/DiskInspector/Blocks/BlockMapGrid.h"
 #include "Ui/DiskInspector/Blocks/BlockMapView.h"
 #include "Ui/DiskInspector/Components/InspectorCommands.h"
+#include "Ui/DiskInspector/DiskInspectorPalette.h"
 #include "Ui/DiskInspector/FloatingGroup.h"
 #include "Ui/DiskInspector/InspectorMarquee.h"
 #include "Ui/DiskInspector/OverlayChip.h"
@@ -58,6 +59,11 @@ void BlockInspectorPanel::Init (BlockInspectorModel * model, BlockInspectorWorke
     m_text  = text;
     m_theme = theme;
 
+    if (const DxuiTheme * dxuiTheme = dynamic_cast<const DxuiTheme *> (theme))
+    {
+        m_hexPane.SetDifferenceArgb (DiskInspectorPalette::Resolve (*dxuiTheme).colors.difference);
+    }
+
     m_jobs.SetWorker   (worker);
     m_jobs.SetOnQueued ([this] ()
     {
@@ -92,7 +98,7 @@ void BlockInspectorPanel::Init (BlockInspectorModel * model, BlockInspectorWorke
     InitCorners();
     InitRightColumn (theme, hwnd);
 
-    m_notice = CreateChild<DxuiInfoBanner>();
+    m_notice = CreateChild<DxuiInfoBar>();
     m_notice->SetVisible  (false);
     m_notice->SetOnAction ([this] (size_t)
     {
@@ -102,7 +108,38 @@ void BlockInspectorPanel::Init (BlockInspectorModel * model, BlockInspectorWorke
         }
     });
 
-    m_hexPane.GetHexView().SetOwnerWindow (hwnd);
+    m_hexPane.GetHexView().SetOwnerWindow  (hwnd);
+    m_hexPane.GetHexViewB().SetOwnerWindow (hwnd);
+
+    //  While comparing, A's hex menu can take the other image's block.
+    m_hexPane.GetHexView().SetOnContextMenu ([this, hwnd] (POINT atDip)
+    {
+        DxuiHwndSource *                host = DxuiHwndSource::FromHwnd (hwnd);
+        std::vector<DxuiPopupMenuItem>  items;
+        std::shared_ptr<DxuiCommand>    copy = std::make_shared<DxuiCommand>();
+
+
+
+        if (host == nullptr)
+        {
+            return;
+        }
+
+        m_hexPane.GetHexView().BuildContextMenu (items);
+
+        if (m_model->IsComparing())
+        {
+            copy->label     = L"Copy block from \"" + BlockHeaderText::GetOtherName (*m_model) + L"\"";
+            copy->isEnabled = [this] () { return !IsBusy() && m_model->IsDifferent (m_model->GetBlock()); };
+            copy->dispatch  = [this] () { if (!IsBusy() && m_model->UseOtherBlock (m_model->GetBlock())) { Refresh(); } };
+
+            items.push_back (DxuiPopupMenuItem::ForSeparator());
+            items.push_back (DxuiPopupMenuItem::ForCommand (copy));
+        }
+
+        DxuiContextMenu::Show (*host, atDip.x, atDip.y, std::move (items));
+    });
+
     Refresh();
 }
 
@@ -134,7 +171,7 @@ void BlockInspectorPanel::SetNotice (const std::wstring & text, bool isBad, bool
 
     m_notice->SetText     (text);
     m_notice->SetVisible  (!text.empty());
-    m_notice->SetSeverity (isBad ? DxuiInfoBanner::Severity::Error : DxuiInfoBanner::Severity::Warning);
+    m_notice->SetSeverity (isBad ? DxuiInfoBar::Severity::Error : DxuiInfoBar::Severity::Warning);
     m_notice->SetActions  (canRepair ? vector<std::wstring> { L"Repair..." } : vector<std::wstring>());
 
     Layout (GetBounds(), m_scaler);
@@ -248,7 +285,7 @@ void BlockInspectorPanel::InitRightColumn (const IDxuiTheme * theme, HWND hwnd)
     BlockHexView     & hex    = m_hexPane.GetHexView();
     BlockFieldsView  & fields = m_hexPane.GetFields();
 
-    hex.SetOnType       ([this] (uint64_t offset, bool isHex, bool isHigh, wchar_t ch) { return OnType (offset, isHex, isHigh, ch); });
+    hex.GetHostEdit().SetOnType ([this] (uint64_t offset, bool isHex, bool isHigh, wchar_t ch) { return OnType (offset, isHex, isHigh, ch); });
     hex.SetOnNavigate   ([this] (const DxuiKeyEvent & ev) { return OnNavigateKey (ev); });
     hex.SetOnClick      ([this] (uint64_t offset)
     {
@@ -434,7 +471,7 @@ void BlockInspectorPanel::OpenBlock (uint32_t block)
 void BlockInspectorPanel::SetEditing (bool isEditing)
 {
     m_isEditing = isEditing && m_model->IsOpen();
-    m_hexPane.GetHexView().SetEditing (m_isEditing);
+    m_hexPane.GetHexView().GetHostEdit().SetEditing (m_isEditing);
 
     if (m_isEditing && m_onPressed)
     {

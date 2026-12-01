@@ -62,6 +62,26 @@ public:
 
 
 
+    void  CopyRecord (const std::wstring & from, const std::wstring & to, bool isMove) override
+    {
+        std::lock_guard  lock  (m_lock);
+        auto             found = m_contents.find (from);
+
+
+
+        if (found != m_contents.end())
+        {
+            m_contents[to] = found->second;
+
+            if (isMove)
+            {
+                m_contents.erase (from);
+            }
+        }
+    }
+
+
+
     bool  HasContents (const std::wstring & path)
     {
         std::lock_guard  lock (m_lock);

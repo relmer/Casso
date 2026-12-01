@@ -681,6 +681,16 @@ void DxuiTextInput::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text) con
             m_blinkAnchorMs = (int64_t) GetTickCount64();
         }
 
+        //  The caret turns on or off at the next multiple of the blink time
+        //  from the anchor, when a window that draws on change draws again.
+        if (GetCaretBlinkTime() != INFINITE && GetCaretBlinkTime() != 0)
+        {
+            int64_t  nowMs  = (int64_t) GetTickCount64();
+            int64_t  halfMs = (int64_t) GetCaretBlinkTime();
+
+            DxuiFrameRequest::NoteAt (nowMs + halfMs - ((nowMs - m_blinkAnchorMs) % halfMs));
+        }
+
         if (IsCaretOn())
         {
             float  caretH   = (textMeasH > 1.0f) ? textMeasH : fontPx * s_kEmptyCaretFactor;

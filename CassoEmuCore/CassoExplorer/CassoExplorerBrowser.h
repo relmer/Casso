@@ -250,7 +250,7 @@ public:
 
     //  An image's file system and volume name, when the facts worker has read
     //  them at that size and time.
-    bool                    TryGetVolumeFacts    (const std::wstring & path, const FileStamp & stamp, VolumeFacts & outFacts);
+    bool                    TryGetVolumeFacts    (const std::wstring & path, const FileStamp & stamp, VolumeFacts & outFacts) override;
     size_t                  GetScopedOutCount    () const                        { return m_scopedOut; }
 
     //  A picker's name filter: the rows are those whose file name contains
@@ -274,7 +274,8 @@ public:
 
     //  The stored records of what images contain; none set, every image is
     //  read each time.
-    void  SetImageRecords (IImageRecords * records) { m_records = records; m_catalog.SetRecords (records); }
+    void             SetImageRecords (IImageRecords * records) { m_records = records; m_catalog.SetRecords (records); }
+    IImageRecords  * GetImageRecords () const                  { return m_records.load(); }
 
     //  What lists the Recycle Bin. None set, it shows empty.
     void  SetShellVerbs (IShellItemVerbs * verbs);

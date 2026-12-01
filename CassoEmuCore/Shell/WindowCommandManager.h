@@ -71,6 +71,10 @@ public:
     void  OnEditCommand          (int id);
     void  OnMachineCommand       (int id);
     void  OnViewCommand          (int id);
+    void  ZoomWindow             (int stepPercent);
+    bool  IsBelowMinimumClient   (const SIZE & client);
+    void  SetWindowClientSize    (int clientW, int clientH);
+    void  GrowClientAhead        (int clientW, int clientH, const RECT & rcCurrentClient);
     void  OnDiskCommand          (int id);
     void  OpenCassoExplorer      ();
     void  OnPrinterCommand       (int id);
@@ -88,6 +92,11 @@ public:
     // write -> Mount.
 
 private:
+    static constexpr int  kZoomStepPercent  = 10;
+    static constexpr int  kMinZoomPercent   = 30;
+    static constexpr int  kMaxZoomPercent   = 500;
+    static constexpr int  kFullZoomPercent  = 100;
+
     // How a delivery attempt ended, reported separately from the HRESULT.
     // Backing out of a dialog is not a failure, so it must not ride on the
     // result code: an HRESULT that means "worked, but not the way you

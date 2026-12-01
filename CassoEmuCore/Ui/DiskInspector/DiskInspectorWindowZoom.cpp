@@ -106,8 +106,8 @@ void DiskInspectorWindow::SetZoom (double zoom)
 
     if (GetHwnd() != nullptr && GetWindowRect (GetHwnd(), &window))
     {
-        SetMinSizeDip ({ static_cast<LONG> (std::min (std::lround (kMinWidthDip  * std::max (1.0, m_zoom)), std::lround ((window.right - window.left) / scale))),
-                         static_cast<LONG> (std::min (std::lround (kMinHeightDip * std::max (1.0, m_zoom)), std::lround ((window.bottom - window.top) / scale))) });
+        GetSizer().SetMinSizeDip ({ static_cast<LONG> (std::min (std::lround (kMinWidthDip  * std::max (1.0, m_zoom)), std::lround ((window.right - window.left) / scale))),
+                                     static_cast<LONG> (std::min (std::lround (kMinHeightDip * std::max (1.0, m_zoom)), std::lround ((window.bottom - window.top) / scale))) });
     }
 
     Layout (m_boundsDip, m_session.hostScaler);
@@ -174,7 +174,7 @@ DxuiMessageResult DiskInspectorWindow::OnRButtonUp (WPARAM wParam, LPARAM lParam
 
     UNREFERENCED_PARAMETER (wParam);
 
-    if (m_session.views.platter->IsDragging())
+    if (m_session.GetActivePlatter()->IsDragging())
     {
         ReleaseCapture();
 
@@ -182,7 +182,7 @@ DxuiMessageResult DiskInspectorWindow::OnRButtonUp (WPARAM wParam, LPARAM lParam
         ev.button      = DxuiMouseButton::Right;
         ev.positionDip = { static_cast<short> (LOWORD (lParam)), static_cast<short> (HIWORD (lParam)) };
 
-        (void) m_session.views.platter->OnMouse (ev);
+        (void) m_session.GetActivePlatter()->OnMouse (ev);
 
         result = DxuiMessageResult::Handled;
         Invalidate();

@@ -91,6 +91,11 @@ public:
     virtual bool  IsReadAsCpm           () const                     { return false; }
     virtual void  SetReadAsCpm          (bool isCpm)                 { (void) isCpm; }
 
+    //  For a window on an image file: whether the image may differ from the
+    //  file as the window first read it, so "As first opened" is a version
+    //  worth comparing with.
+    virtual bool  IsChangedSinceOpened  () const                     { return true; }
+
     //  UI thread, for a host that saves the window's image's sectors or
     //  blocks to a file and overwrites them from one, as Casso Explorer
     //  does: whether it does, and the transfer.

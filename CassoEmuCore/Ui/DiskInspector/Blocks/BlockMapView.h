@@ -35,7 +35,11 @@ public:
     using SelectFn = std::function<void (uint32_t block)>;
     using HoverFn  = std::function<void (const std::wstring & text)>;
 
-    void  SetModel    (BlockInspectorModel * model) { m_model = model; }
+    void  SetModel    (BlockInspectorModel * model) { m_model = model; m_progressRoles.clear(); m_progressOwners.clear(); }
+
+    //  A map being built, drawn with no model until SetModel. Hover, labels
+    //  and clicks are off until the model is set.
+    void  SetProgress (vector<SectorRole> roles, vector<int64_t> owners);
     void  SetOnSelect (SelectFn fn) { m_onSelect = std::move (fn); }
     void  SetOnHover  (HoverFn fn)  { m_onHover  = std::move (fn); }
 
@@ -125,6 +129,18 @@ private:
 
     struct LabelSpot;
 
+    //  The maps and grid the cells' roles and files were read for.
+    struct CellsKey
+    {
+        uint32_t  generation = UINT32_MAX;
+        uint32_t  blocks     = 0;
+        uint32_t  cells      = 0;
+        uint32_t  group      = 0;
+        int       columns    = 0;
+
+        bool  operator== (const CellsKey &) const = default;
+    };
+
     RECT             GetGridRect       () const;
     bool             IsDiffersShown    (int64_t cell) const;
     void             PaintCells        (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, const RECT & grid) const;
@@ -136,6 +152,7 @@ private:
     void             FindLabelSpots    (const RECT & grid, float left, float top, vector<LabelSpot> & outSpots) const;
     void             GetCellsInView    (const RECT & grid, int & outFirstColumn, int & outLastColumn, int & outFirstRow, int & outLastRow) const;
     void             ReadBlocks        ();
+    void             ReadCells         ();
     static uint32_t  GetFileColor      (int64_t key, bool isDark);
     void             ReadLabels        (const RECT & grid);
     std::wstring     GetBlockLabel     (uint32_t block) const;
@@ -159,9 +176,13 @@ private:
     BlockMapGrid                m_grid;
     vector<SectorRole>          m_roles;
     vector<int64_t>             m_owners;   // each cell's file, as GetOwnerKey has it, or -1
-    vector<SectorRole>          m_blockRoles;   // each block's role and file, read once for the map's generation
-    vector<int64_t>             m_blockOwners;
-    uint32_t                    m_blocksGeneration = 0;
+    vector<SectorRole>          m_progressRoles;
+    vector<int64_t>             m_progressOwners;
+    uint32_t                    m_progressUpdates  = 0;
+    const SectorRole          * m_blockRoles       = nullptr;   // each block's role and file, in the model or the progress
+    const int64_t             * m_blockOwners      = nullptr;
+    uint32_t                    m_blocksRead       = 0;
+    CellsKey                    m_cellsKey;
     bool                        m_isFilesColored   = false;
     vector<bool>                m_highlighted;
     vector<std::wstring>        m_labels;   // each cell in view's file or structure, where the cells are labeled

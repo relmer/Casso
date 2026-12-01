@@ -323,6 +323,7 @@
     <ClCompile Include="CassoLink\Session\RawWriteArcs.cpp" />
     <ClCompile Include="CassoLink\Session\RawWritePass.cpp" />
     <ClCompile Include="CassoLink\Session\RawWriteStream.cpp" />
+    <ClCompile Include="DiskCheck\BlockMapStore.cpp" />
     <ClCompile Include="DiskCheck\ImageRecordStore.cpp" />
     <ClCompile Include="DiskCheck\ThumbnailStore.cpp" />
     <ClCompile Include="DiskCheck\GivenNames.cpp" />
@@ -1339,6 +1340,7 @@
     <ClCompile Include="Ui\DiskInspector\Components\InspectorSession.cpp" />
     <ClCompile Include="Ui\DiskInspector\Components\InspectorToolbar.cpp" />
     <ClCompile Include="Ui\DiskInspector\Components\InspectorTooltips.cpp" />
+    <ClCompile Include="Ui\DiskInspector\Components\ComparisonPlatters.cpp" />
     <ClCompile Include="Ui\DiskInspector\Components\PlatterCorners.cpp" />
     <ClCompile Include="Ui\DiskInspector\Components\InspectorDialogs.cpp" />
     <ClCompile Include="Ui\DiskInspector\Components\SelectionPart.cpp" />
@@ -1373,6 +1375,7 @@
     <ClCompile Include="Ui\DiskInspector\Views\SectorsView.cpp" />
     <ClCompile Include="Ui\DiskInspector\SectorRowView.cpp" />
     <ClCompile Include="Ui\DiskInspector\StripGeometry.cpp" />
+    <ClCompile Include="Ui\DiskInspector\OrphanFields.cpp" />
     <ClCompile Include="Ui\DiskInspector\StripHitTest.cpp" />
     <ClCompile Include="Ui\DiskInspector\StripTrackPainter.cpp" />
     <ClCompile Include="Ui\DiskInspector\StripOverlayPainter.cpp" />
@@ -1397,6 +1400,7 @@
     <ClCompile Include="Ui\DiskInspector\PlatterGeometry.cpp" />
     <ClCompile Include="Ui\DiskInspector\PlatterLegendView.cpp" />
     <ClCompile Include="Ui\DiskInspector\PlatterRenderer.cpp" />
+    <ClCompile Include="Ui\DiskInspector\PlatterRingFeed.cpp" />
     <ClCompile Include="Ui\Printer3DScene.cpp" />
     <ClCompile Include="Ui\Scene\DeskScene.cpp" />
     <ClCompile Include="Ui\Scene\DeskSceneHitTester.cpp" />
@@ -1589,6 +1593,7 @@
     <ClInclude Include="Devices\Tape\ITapeAudioDecoder.h" />
     <ClInclude Include="Devices\Tape\AiffCodec.h" />
     <ClInclude Include="Pch.h" />
+    <ClInclude Include="Core\IntRange.h" />
     <ClInclude Include="Core\AppMessages.h" />
     <ClInclude Include="Core\AppleSingleCodec.h" />
     <ClInclude Include="Core\MemoryDevice.h" />
@@ -2286,7 +2291,9 @@
     <ClInclude Include="CassoLink\Session\RawWritePass.h" />
     <ClInclude Include="CassoLink\Session\RawWriteStream.h" />
     <ClInclude Include="CassoLink\Session\CassoLinkFullSend.h" />
+    <ClInclude Include="DiskCheck\BlockMapStore.h" />
     <ClInclude Include="DiskCheck\ImageRecordStore.h" />
+    <ClInclude Include="Devices\Disk\Inspector\Blocks\IBlockMapCache.h" />
     <ClInclude Include="DiskCheck\ThumbnailStore.h" />
     <ClInclude Include="DiskCheck\GivenNames.h" />
     <ClInclude Include="DiskCheck\BootCheck.h" />
@@ -2548,6 +2555,7 @@
     <ClInclude Include="Ui\DiskInspector\Components\InspectorSession.h" />
     <ClInclude Include="Ui\DiskInspector\Components\InspectorToolbar.h" />
     <ClInclude Include="Ui\DiskInspector\Components\InspectorTooltips.h" />
+    <ClInclude Include="Ui\DiskInspector\Components\ComparisonPlatters.h" />
     <ClInclude Include="Ui\DiskInspector\Components\PlatterCorners.h" />
     <ClInclude Include="Ui\DiskInspector\Components\InspectorDialogs.h" />
     <ClInclude Include="Ui\DiskInspector\Components\SelectionPart.h" />
@@ -2588,6 +2596,7 @@
     <ClInclude Include="Ui\DiskInspector\Views\SectorsView.h" />
     <ClInclude Include="Ui\DiskInspector\SectorRowView.h" />
     <ClInclude Include="Ui\DiskInspector\StripGeometry.h" />
+    <ClInclude Include="Ui\DiskInspector\OrphanFields.h" />
     <ClInclude Include="Ui\DiskInspector\StripHitTest.h" />
     <ClInclude Include="Ui\DiskInspector\StripPaintScene.h" />
     <ClInclude Include="Ui\DiskInspector\StripTrackPainter.h" />
@@ -2611,6 +2620,7 @@
     <ClInclude Include="Ui\DiskInspector\PlatterGeometry.h" />
     <ClInclude Include="Ui\DiskInspector\PlatterLegendView.h" />
     <ClInclude Include="Ui\DiskInspector\PlatterRenderer.h" />
+    <ClInclude Include="Ui\DiskInspector\PlatterRingFeed.h" />
     <ClInclude Include="Ui\Printer3DScene.h" />
     <ClInclude Include="Ui\Scene\DeskScene.h" />
     <ClInclude Include="Ui\Scene\DeskSceneHitTester.h" />

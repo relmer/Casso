@@ -36,10 +36,10 @@ enum class PlatterOverlay
 //
 //  PlatterCorners
 //
-//  The platter's controls, in translucent groups in the corners of its
-//  column (FR-163): the legend at the top left, the tilt button and its
-//  slider at the top right, the overlay chips at the bottom left, and the
-//  zoom group at the bottom right.
+//  The platter's controls, in translucent groups along the bottom of its
+//  column (FR-163): the legend and the overlay chips at the left, and the
+//  tilt button, its slider opening upward, and the zoom group at the right.
+//  The top corners are left for the compared images' small platters.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -73,6 +73,10 @@ private:
     bool  IsSliderWanted   () const;
     int   GetChipsWidthPx  (const DxuiDpiScaler & scaler) const;
     int   GetZoomWidthPx   (const DxuiDpiScaler & scaler) const;
+
+    //  The main platter: the active image's, or with none set in the session,
+    //  the one the corners were made for.
+    PlatterView & GetPlatter () const;
 
     InspectorSession         & m_session;
     IInspectorComponentHost  & m_host;

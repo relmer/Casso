@@ -22,8 +22,10 @@ class ZoomStops
 public:
     //  Steps from `first` by `ratio` up to the first detail zoom, then each
     //  detail zoom in order. A stop within `minRatio` of the one before is
-    //  left out, so no step is too small to see.
-    static vector<double>  Build (double first, double ratio, const vector<double> & details, double minRatio);
+    //  left out, so no step is too small to see. With `maxRatio` above 1, a
+    //  gap wider than `maxRatio` between two stops is split into even steps
+    //  of at most `maxRatio`, so no step is too large either.
+    static vector<double>  Build (double first, double ratio, const vector<double> & details, double minRatio, double maxRatio = 0.0);
 
     //  The stop `steps` stops in (positive) or out (negative) from a zoom; a
     //  zoom between two stops steps to the nearer one in the step's

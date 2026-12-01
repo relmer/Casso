@@ -114,6 +114,107 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BlockVolumeOpener::TryReadKeyBlocks
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BlockVolumeOpener::TryReadKeyBlocks (IDiskFileIo & fileIo, const std::string & imagePath, std::vector<Byte> & outBytes)
+{
+    bool                          isOpen = false;
+    VolumeKind                    kind   = VolumeKind::Unknown;
+    std::unique_ptr<IBlockStore>  store;
+    std::unique_ptr<IVolume>      volume;
+
+
+
+    outBytes.clear();
+
+    isOpen = TryOpen (fileIo, imagePath, VolumeKind::Unknown, store, volume, kind);
+
+    return isOpen && TryReadStoreKeyBlocks (*store, outBytes);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockVolumeOpener::TryReadStoreKeyBlocks
+//
+//  The volume's kind is found as TryOpen finds it: HFS first.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BlockVolumeOpener::TryReadStoreKeyBlocks (IBlockStore & store, std::vector<Byte> & outBytes)
+{
+    HRESULT            hr       = S_OK;
+    bool               isHfs    = false;
+    bool               isProDos = false;
+    uint32_t           next     = 0;
+    uint32_t           bitmap   = 0;
+    uint32_t           bitmaps  = 0;
+    uint32_t           count    = store.GetBlockCount();
+    std::vector<Byte>  block (IBlockStore::kBlockBytes);
+
+
+
+    outBytes.clear();
+    CBR (count > s_kVolumeKeyBlock);
+
+    {
+        BlockImage  image (store);
+
+        isHfs    = HfsVolume::IsFound (image);
+        isProDos = !isHfs && (image[s_kVolumeHeaderAt] & 0xF0) == s_kVolumeHeaderType;
+    }
+
+    CBR (isHfs || isProDos);
+
+    outBytes.push_back ((Byte) (isHfs ? VolumeKind::Hfs : VolumeKind::ProDos));
+
+    hr = store.ReadBlocks (s_kVolumeKeyBlock, 1, block);
+    CHR (hr);
+
+    outBytes.insert (outBytes.end(), block.begin(), block.end());
+    BAIL_OUT_IF (isHfs, S_OK);
+
+    bitmap  = (uint32_t) block[s_kBitmapBlockAt] | ((uint32_t) block[s_kBitmapBlockAt + 1] << 8);
+    bitmaps = (((uint32_t) block[s_kTotalBlocksAt] | ((uint32_t) block[s_kTotalBlocksAt + 1] << 8)) + s_kBlocksPerBitmap - 1) / s_kBlocksPerBitmap;
+    next    = (uint32_t) block[s_kNextBlockAt] | ((uint32_t) block[s_kNextBlockAt + 1] << 8);
+
+    for (uint32_t i = 1; i < s_kMaxDirectoryBlocks && next != 0 && next < count; i++)
+    {
+        hr = store.ReadBlocks (next, 1, block);
+        CHR (hr);
+
+        outBytes.insert (outBytes.end(), block.begin(), block.end());
+        next = (uint32_t) block[s_kNextBlockAt] | ((uint32_t) block[s_kNextBlockAt + 1] << 8);
+    }
+
+    for (uint32_t i = 0; i < bitmaps && bitmap + i < count; i++)
+    {
+        hr = store.ReadBlocks (bitmap + i, 1, block);
+        CHR (hr);
+
+        outBytes.insert (outBytes.end(), block.begin(), block.end());
+    }
+
+Error:
+    if (FAILED (hr))
+    {
+        outBytes.clear();
+    }
+
+    return SUCCEEDED (hr);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BlockVolumeOpener::ReadLong
 //
 ////////////////////////////////////////////////////////////////////////////////

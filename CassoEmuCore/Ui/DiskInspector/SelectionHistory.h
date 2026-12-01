@@ -11,21 +11,32 @@
 //  InspectorSelection
 //
 //  One selection of the inspector window: its quarter track, sector,
-//  nibbles and bytes, with -1 for a part that is not selected.
+//  nibbles and bytes, with -1 for a part that is not selected, and while
+//  comparing the image the main platter draws, 1 for the second. The
+//  platter's zoom and pan are saved with it but are not part of what
+//  makes two selections the same.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 struct InspectorSelection
 {
-    int   quarterTrack = 0;
-    int   sectorIndex  = -1;
-    int   firstNibble  = -1;
-    int   nibbleCount  = 0;
-    int   firstByte    = -1;
-    int   byteCount    = 0;
-    bool  isTextColumn = false;
+    int     quarterTrack = 0;
+    int     sectorIndex  = -1;
+    int     firstNibble  = -1;
+    int     nibbleCount  = 0;
+    int     firstByte    = -1;
+    int     byteCount    = 0;
+    bool    isTextColumn = false;
+    int     activeDisk   = 0;
+    double  zoom         = 1.0;
+    double  panX         = 0.0;
+    double  panY         = 0.0;
 
-    bool  operator== (const InspectorSelection & other) const = default;
+    bool  operator== (const InspectorSelection & other) const
+    {
+        return quarterTrack == other.quarterTrack && sectorIndex == other.sectorIndex && firstNibble == other.firstNibble && nibbleCount == other.nibbleCount &&
+               firstByte == other.firstByte && byteCount == other.byteCount && isTextColumn == other.isTextColumn && activeDisk == other.activeDisk;
+    }
 };
 
 
@@ -53,6 +64,13 @@ public:
     bool  CanGoBack    () const { return m_current > 0; }
     bool  CanGoForward () const { return m_current + 1 < m_entries.size(); }
     bool  IsEmpty      () const { return m_entries.empty(); }
+
+    //  The selection stepped to last, or nullptr when the history is empty.
+    const InspectorSelection *  GetCurrent () const { return m_entries.empty() ? nullptr : &m_entries[m_current]; }
+
+    //  Updates the zoom and pan of the selection stepped to last, the view
+    //  the platter had when the user left it.
+    void  SetCurrentView (double zoom, double panX, double panY);
 
 private:
     vector<InspectorSelection>  m_entries;

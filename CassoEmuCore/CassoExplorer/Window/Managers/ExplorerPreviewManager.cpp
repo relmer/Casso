@@ -853,7 +853,9 @@ bool ExplorerPreviewManager::UpdateAutoPreview()
     }
 
     m_autoKey = key;
-    known     = !selected.empty() && IsKnownPreview (preview);
+    //  An image whose catalog is being listed opens the pane now, and the
+    //  catalog fills in when the listing arrives.
+    known     = !selected.empty() && (IsKnownPreview (preview) || m_context.browser.GetPreviewer().IsPreviewKept());
 
     //  Automatic preview only opens the pane, so the list doesn't move under
     //  the pointer as the selection changes.
@@ -881,8 +883,12 @@ bool ExplorerPreviewManager::UpdateAutoPreview()
 
 bool ExplorerPreviewManager::UpdateShown()
 {
-    bool  shown   = m_context.prefs.previewVisible && m_context.listPane.HasSelection();
-    bool  changed = shown != m_shown;
+    const std::vector<int> &         selected = m_context.browser.GetSelectedRows();
+    const std::vector<CatalogRow> &  rows     = m_context.browser.GetRows();
+    bool                             hasFile  = std::any_of (selected.begin(), selected.end(), [&rows] (int row)
+                                                             { return row >= 0 && (size_t) row < rows.size() && !rows[(size_t) row].isDirectory; });
+    bool                             shown    = m_context.prefs.previewVisible && hasFile;
+    bool                             changed  = shown != m_shown;
 
 
 

@@ -24,7 +24,8 @@ InspectorSession::InspectorSession() :
     context.analysis = &analysis;
     context.model    = &model;
     context.edits    = &edits;
-    contextB.model   = &modelB;
+    contextB.model         = &modelB;
+    contextB.isSecondImage = true;
     diskTab          = kTabTracks;
 }
 

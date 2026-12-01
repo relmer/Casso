@@ -262,6 +262,31 @@ double InspectorMarquee::GetBand (double distance, const RECT & boxPx)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  InspectorMarquee::IsCovered
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool InspectorMarquee::IsCovered (const RECT & rectPx)
+{
+    RECT  meet      = {};
+    bool  isCovered = false;
+
+
+
+    for (const RECT & cover : s_covers)
+    {
+        isCovered = isCovered || IntersectRect (&meet, &cover, &rectPx) != FALSE;
+    }
+
+    return isCovered;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  InspectorMarquee::PaintShimmer
 //
 //  The shimmer over a rectangle of an object whose box is given: the glow
@@ -283,20 +308,30 @@ void InspectorMarquee::PaintShimmer (IDxuiPainter & painter, float x, float y, f
     bool      hasPrior = painter.GetClipRect (prior);
     bool      isShown  = !hasPrior || IntersectRect (&clip, &box, &prior) != FALSE;
     uint32_t  white    = 0x00FFFFFFu;
+    Part      part     = GetPart();
+    double    scale    = (part == Part::Band) ? GetBandAloneScale() : 1.0;
 
 
 
-    painter.FillRect (x, y, w, h, (static_cast<uint32_t> (kShimmerPeakAlpha * kShimmerGlowShare) << 24) | white);
+    if (part == Part::Band && IsCovered (box))
+    {
+        return;
+    }
+
+    if (part != Part::Band)
+    {
+        painter.FillRect (x, y, w, h, (static_cast<uint32_t> (kShimmerPeakAlpha * kShimmerGlowShare) << 24) | white);
+    }
 
     //  Only the stripes that cross the rectangle: x + y runs from x + y at
     //  its top left to (x + w) + (y + h) at its bottom right.
-    if (isShown && center + reach > x + y && center - reach < x + w + y + h)
+    if (part != Part::Glow && isShown && center + reach > x + y && center - reach < x + w + y + h)
     {
         painter.SetClipRect (&clip);
 
         for (double k = center - reach; k < center + reach; k += stripePx)
         {
-            alpha = kShimmerPeakAlpha * (1.0 - kShimmerGlowShare) * GetBand (k + stripePx / 2 - center, boxPx);
+            alpha = kShimmerPeakAlpha * (1.0 - kShimmerGlowShare) * scale * GetBand (k + stripePx / 2 - center, boxPx);
 
             painter.FillConvexQuad (static_cast<float> (k - y),                 y,
                                     static_cast<float> (k + stripePx - y),      y,
