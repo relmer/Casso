@@ -71,8 +71,8 @@ private:
     void  QueueWrite          (BlockInspectorModel * model, const std::wstring & fileName, const std::wstring & label, const std::wstring & done, WriteFn write);
     void  PasteIntoBlock      ();
 
-    BlockInspectorModel  & GetEditModel    () const;
-    std::wstring           GetEditFileName () const;
+    BlockInspectorModel  & GetEditModel     () const;
+    std::wstring           GetEditFileName  () const;
     std::wstring           BuildUnsavedText () const;
 
     static constexpr int64_t  kRecompareDelayMs = 400;
