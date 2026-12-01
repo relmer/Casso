@@ -79,14 +79,14 @@ private:
     BrowserSearchMatches    & m_searchMatches;
     const BrowserArchives   & m_archives;
 
-    PreviewContent                      m_preview;
-    bool                                m_isKept = false;
-    MemoryBus                           m_bus;
-    PreviewViewState                    m_viewState      { *this };
-    PictureMonitorChoice                m_monitor        { m_preview, m_bus };
-    PreviewParts                        m_previewParts   { m_preview, m_bus, m_viewState, m_monitor };
-    DiskImagePreviewer                  m_diskImages     { m_parts, m_previewParts };
-    ShellItemPreviewer                  m_shellItems     { m_parts, m_previewParts, m_archives, m_diskImages };
-    HostFilePreviewer                   m_hostFiles      { m_parts, m_previewParts };
-    CassoLinkPreviewer                  m_cassoLink      { m_parts, m_previewParts };
+    PreviewContent        m_preview;
+    bool                  m_isKept       = false;
+    MemoryBus             m_bus;
+    PreviewViewState      m_viewState    { *this };
+    PictureMonitorChoice  m_monitor      { m_preview, m_bus };
+    PreviewParts          m_previewParts { m_preview, m_bus, m_viewState, m_monitor };
+    DiskImagePreviewer    m_diskImages   { m_parts, m_previewParts };
+    ShellItemPreviewer    m_shellItems   { m_parts, m_previewParts, m_archives, m_diskImages };
+    HostFilePreviewer     m_hostFiles    { m_parts, m_previewParts };
+    CassoLinkPreviewer    m_cassoLink    { m_parts, m_previewParts };
 };
