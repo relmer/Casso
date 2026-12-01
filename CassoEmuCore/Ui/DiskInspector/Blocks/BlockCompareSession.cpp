@@ -177,13 +177,13 @@ void BlockCompareSession::PresentDifferences()
         m_diffGeneration = model.GetComparisonGeneration();
         m_parts->diffs.Refresh();
 
-        m_kindsA = BlockCellColors::BuildKinds (model.GetVolumeDifferences(), false, model.GetBlockCount());
-        m_kindsB = model.GetOtherModel() != nullptr ? BlockCellColors::BuildKinds (model.GetVolumeDifferences(), true, model.GetOtherModel()->GetBlockCount()) : vector<int8_t>();
+        m_kindsA = model.IsComparing() ? BlockCellColors::BuildKinds (model.GetVolumeDifferences(), false, model.GetBlockCount()) : vector<int8_t>();
+        m_kindsB = model.IsComparing() && model.GetOtherModel() != nullptr ? BlockCellColors::BuildKinds (model.GetVolumeDifferences(), true, model.GetOtherModel()->GetBlockCount()) : vector<int8_t>();
 
-        m_parts->map.SetDifferenceKinds (m_isActiveB ? m_kindsB : m_kindsA);
+        SetMapKinds();
         m_parts->map.Refresh();
 
-        m_parts->notice.SetText    (model.IsComparing() ? BlockDifferenceText::FormatTotals (BlockDifferenceText::CountKinds (model.GetVolumeDifferences()), BlockHeaderText::GetSideNames (model)) : std::wstring());
+        m_parts->notice.SetText    (model.IsComparing() ? BlockDifferenceText::FormatSummary (model.GetVolumeDifferences(), BlockHeaderText::GetSideNames (model)) : std::wstring());
         m_parts->notice.SetVisible (model.IsComparing());
     }
 
@@ -205,14 +205,15 @@ void BlockCompareSession::PresentDifferences()
 //  A row of the Differences tree selected in both images: A's block is
 //  current, and B's block is the one the hex view and the header line
 //  compare it with. A row only in B makes B the active image, and its
-//  block is current.
+//  block is current. A run's blocks are all highlighted.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void BlockCompareSession::SelectDifference (const BlockDifferenceItem & item)
 {
-    bool      isOnlyInB = item.blockA == BlockDifferenceItem::kNoBlock && item.blockB != BlockDifferenceItem::kNoBlock;
-    uint32_t  block     = isOnlyInB ? item.blockB : item.blockA;
+    bool                      isOnlyInB = item.blockA == BlockDifferenceItem::kNoBlock && item.blockB != BlockDifferenceItem::kNoBlock;
+    uint32_t                  block     = isOnlyInB ? item.blockB : item.blockA;
+    const vector<uint32_t>  & run       = isOnlyInB ? item.runB : item.runA;
 
 
 
@@ -228,6 +229,12 @@ void BlockCompareSession::SelectDifference (const BlockDifferenceItem & item)
 
     m_pairA = block;
     m_pairB = item.blockB;
+
+    if (run.size() > 1)
+    {
+        m_parts->selector.SelectBlocks (run);
+        return;
+    }
 
     m_parts->selector.SelectBlock (block);
 }
@@ -391,9 +398,33 @@ void BlockCompareSession::ApplyActiveImage (bool isB)
     m_isActiveB = isB && m_parts->model.GetOtherModel() != nullptr;
 
     m_parts->map.SetModel            (&GetActiveModel());
-    m_parts->map.SetDifferenceKinds  (m_isActiveB ? m_kindsB : m_kindsA);
     m_parts->tabs.SetActiveImage     (m_isActiveB ? 1 : 0);
     m_parts->contents.SetModel       (&GetActiveModel());
+
+    SetMapKinds();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockCompareSession::SetMapKinds
+//
+//  The active image's difference kinds, and the other image's filename,
+//  so either image's map is colored by the differences.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockCompareSession::SetMapKinds()
+{
+    SideNames  names = BlockHeaderText::GetSideNames (m_parts->model);
+
+
+
+    m_parts->map.SetDifferenceKinds (m_isActiveB ? m_kindsB : m_kindsA);
+    m_parts->map.SetOtherName       (m_parts->model.IsComparing() ? (m_isActiveB ? names.a : names.b) : std::wstring());
 }
 
 

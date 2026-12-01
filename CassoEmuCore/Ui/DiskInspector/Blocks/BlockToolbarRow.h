@@ -60,15 +60,20 @@ public:
     bool  IsGoToFocused () const { return m_goToBox.IsFocused(); }
     bool  OnGoToKey     (const DxuiKeyEvent & ev);
 
+    //  A block or item selected anywhere clears the error mark of an empty
+    //  Go to box.
+    void  OnSelectionChanged ();
+
     DxuiToolbar         * GetToolbar        () const { return m_tools; }
     DxuiToolbar         * GetCompareToolbar () const { return m_compareTools; }
     DxuiToolbarEditBox  & GetGoToBox        ()       { return m_goToBox; }
 
 private:
-    void  SetEntries ();
-    bool  RouteMouse (DxuiToolbar * tools, const DxuiMouseEvent & ev);
-    void  SubmitGoTo ();
-    void  LeaveGoTo  ();
+    void  SetEntries  ();
+    bool  RouteMouse  (DxuiToolbar * tools, const DxuiMouseEvent & ev);
+    void  SubmitGoTo  ();
+    void  LeaveGoTo   ();
+    void  UnfocusGoTo ();
 
     DxuiToolbar              * m_tools        = nullptr;
     DxuiToolbar              * m_compareTools = nullptr;

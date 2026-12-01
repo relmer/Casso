@@ -30,7 +30,6 @@ public:
     static constexpr int8_t    kNoKind        = -1;
     static constexpr uint32_t  kOnlyInAArgb   = 0xFFE08A30;
     static constexpr uint32_t  kOnlyInBArgb   = 0xFF3A9AE0;
-    static constexpr uint32_t  kVolumeArgb    = 0xFFD0B030;
     static constexpr uint32_t  kFreeSpaceArgb = 0xFF9070E0;
 
     //  A block's color for its role and the kind of the difference that

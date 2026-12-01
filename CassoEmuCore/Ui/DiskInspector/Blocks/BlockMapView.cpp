@@ -1657,7 +1657,7 @@ bool BlockMapView::GetTooltip (POINT pointPx, std::wstring & outText, RECT & out
 
     if (IsDiffersShown (cell))
     {
-        outText += L"\nDiffers from " + fs::path (m_model->GetOther()->GetPath()).filename().wstring();
+        outText += L"\nDiffers from " + m_otherName;
     }
 
     outAnchorPx = { pointPx.x, pointPx.y, pointPx.x + 1, pointPx.y + 1 };
@@ -1674,8 +1674,8 @@ bool BlockMapView::GetTooltip (POINT pointPx, std::wstring & outText, RECT & out
 //  BlockMapView::GetTooltipSwatches
 //
 //  The cell's color, as drawn, beside the line with its role, and for a
-//  cell that differs from the other image, the mark's color beside the
-//  last line.
+//  cell that differs from the other image, its difference kind's color
+//  beside the last line, as the map draws the kind.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1696,7 +1696,7 @@ bool BlockMapView::GetTooltipSwatches (POINT pointPx, vector<DxuiTooltipSwatch> 
 
     if (IsDiffersShown (cell) && GetTooltip (pointPx, text, anchor))
     {
-        outSwatches.push_back ({ (int) std::count (text.begin(), text.end(), L'\n'), m_palette.colors.difference });
+        outSwatches.push_back ({ (int) std::count (text.begin(), text.end(), L'\n'), BlockCellColors::GetKindColor (m_palette, (VolumeDifferenceKind) m_cellKinds[(size_t) cell]) });
     }
 
     return true;
@@ -1762,15 +1762,16 @@ uint32_t BlockMapView::GetRangeCount() const
 //
 //  BlockMapView::IsCompareColored
 //
-//  While comparing with the Differences overlay on, a block that differs
-//  has the difference color, a block in use is gray, and a free block is
-//  the background.
+//  While the map has difference kinds and the Differences overlay is on, a
+//  block that differs has its kind's color, a block in use is gray, and a
+//  free block is the background. Either image's map has kinds while
+//  comparing.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool BlockMapView::IsCompareColored() const
 {
-    return m_isDiffsShown && m_model != nullptr && m_model->IsComparing();
+    return m_isDiffsShown && m_model != nullptr && !m_kinds.empty();
 }
 
 
@@ -1891,8 +1892,7 @@ int64_t BlockMapView::FindMarkedCellAt (int xPx, int yPx) const
 
 bool BlockMapView::IsDiffersShown (int64_t cell) const
 {
-    return m_isDiffsShown && m_model != nullptr && m_model->IsComparing() && m_model->GetOther() != nullptr &&
-           cell >= 0 && (size_t) cell < m_differs.size() && m_differs[(size_t) cell];
+    return IsCompareColored() && !m_otherName.empty() && cell >= 0 && (size_t) cell < m_differs.size() && m_differs[(size_t) cell];
 }
 
 

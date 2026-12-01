@@ -106,7 +106,7 @@ void BlockInspectorPanel::Init (BlockInspectorModel * model, BlockInspectorWorke
     m_contents.Create      (*this, m_model, theme, hwnd, m_text);
     m_contents.SetOnSelect ([this] (int item) { m_selector.SelectItem (item); });
 
-    m_selector.Init (m_model, &m_contents, m_map, &m_jobs, [this] () { Refresh(); });
+    m_selector.Init (m_model, &m_contents, m_map, &m_jobs, [this] () { m_toolbar.OnSelectionChanged(); Refresh(); });
 
     InitBlockArea();
     InitTabs();
@@ -1318,13 +1318,25 @@ void BlockInspectorPanel::FitFields()
 //
 //  BlockInspectorPanel::GetHexTooltip
 //
-//  A file strip cell's block and its place in the row; or a byte's offset,
-//  then its field and the field's value, then what the byte's color marks.
+//  How images are compared, over the comparison infobar's icon; a file strip
+//  cell's block and its place in the row; or a byte's offset, then its field
+//  and the field's value, then what the byte's color marks.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool BlockInspectorPanel::GetHexTooltip (POINT pointPx, std::wstring & outText, RECT & outAnchorPx, vector<DxuiTooltipSwatch> & outSwatches) const
 {
+    RECT  icon = m_compareNotice != nullptr ? m_compareNotice->GetIconBounds() : RECT {};
+
+
+
+    if (m_compareNotice != nullptr && m_compareNotice->IsVisible() && PtInRect (&icon, pointPx) != FALSE)
+    {
+        outText     = BlockDifferenceText::GetMethodTip();
+        outAnchorPx = icon;
+        return true;
+    }
+
     if (m_strip->GetTooltip (pointPx, outText, outAnchorPx))
     {
         return true;

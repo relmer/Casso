@@ -64,8 +64,10 @@ public:
     uint32_t  GetRangeCount () const;
 
     //  While comparing, the kind of the difference that covers each of the
-    //  image's blocks, as BlockCellColors::BuildKinds has them.
+    //  image's blocks, as BlockCellColors::BuildKinds has them, and the
+    //  other image's filename for the tooltip; empty kinds otherwise.
     void  SetDifferenceKinds (vector<int8_t> kinds) { m_kinds = std::move (kinds); }
+    void  SetOtherName       (std::wstring name)    { m_otherName = std::move (name); }
 
     //  Whether each file's blocks have a different color, in place of the
     //  one color for all files' data.
@@ -184,6 +186,7 @@ private:
     const void                * m_blocksModel      = nullptr;   // the model the roles were read from
     const void                * m_labelsModel      = nullptr;   // and the labels
     vector<int8_t>              m_kinds;
+    std::wstring                m_otherName;
     vector<int8_t>              m_cellKinds;
     bool                        m_isFilesColored   = false;
     vector<bool>                m_highlighted;

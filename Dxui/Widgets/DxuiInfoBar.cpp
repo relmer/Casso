@@ -649,6 +649,8 @@ void DxuiInfoBar::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const
         hAlign = DxuiTextHAlign::Center;
     }
 
+    m_iconRect = { (LONG) (iconCx - iconR), (LONG) (iconCy - iconR), (LONG) std::ceil (iconCx + iconR), (LONG) std::ceil (iconCy + iconR) };
+
     // Themed surface: a subtle tinted fill inside a muted border, so the banner
     // reads as a notice, not a button. A warning carries its own hue rather
     // than the theme accent -- caution should not depend on what the accent

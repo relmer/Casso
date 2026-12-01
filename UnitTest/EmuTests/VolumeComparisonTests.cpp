@@ -456,8 +456,11 @@ public:
             row   = FindPart (diffs, VolumePart::Bitmap);
 
             Assert::IsNotNull (row, GetName (fileSystem));
-            Assert::AreEqual  ((size_t) 1, row->fields.size(), GetName (fileSystem));
+            Assert::AreEqual  ((size_t) 1, row->children.size(), GetName (fileSystem));
             Assert::AreEqual  (block, row->blocksA[0]);
+            Assert::AreEqual  (1, row->children[0].usedIn, L"marked used in B");
+            Assert::IsTrue    (row->children[0].owner.empty(), L"no file uses it");
+            Assert::AreEqual  (block, row->children[0].blocksA[0]);
         }
     }
 
@@ -509,6 +512,76 @@ public:
         Assert::IsTrue   (diffs.rows[0].path.empty());
         Assert::AreEqual (kBlock, diffs.rows[0].blocks[0].number);
         Assert::AreEqual (kBlock, diffs.rows[0].blocksA[0]);
+    }
+
+
+    TEST_METHOD (SideBySideBlocksComparedByPosition_ShareARow)
+    {
+        constexpr size_t  kBlocks = 64;
+
+        vector<Byte>       a (kBlocks * kBlockBytes, 0);
+        vector<Byte>       b = a;
+        VolumeDifferences  diffs;
+
+
+
+        for (uint32_t block : { 7u, 8u, 9u, 20u })
+        {
+            b[block * kBlockBytes] = 1;
+        }
+
+        diffs = Compare (a, b);
+
+        Assert::AreEqual ((size_t) 2, diffs.rows.size(), L"blocks 7 to 9, then block 20");
+        Assert::AreEqual ((size_t) 3, diffs.rows[0].blocks.size());
+        Assert::IsTrue   ((vector<uint32_t> { 7, 8, 9 }) == diffs.rows[0].blocksA);
+        Assert::AreEqual (20u, diffs.rows[1].blocksB[0]);
+    }
+
+
+    TEST_METHOD (ProDos_ABlockFreedInTheBitmap_IsUsedByItsFileInTheOtherImage)
+    {
+        constexpr size_t  kKeyBlock        = 2 * kBlockBytes;
+        constexpr size_t  kBitmapPointer   = kKeyBlock + 0x27;
+        constexpr size_t  kEntryStart      = 4;
+        constexpr size_t  kEntryBytes      = 0x27;
+        constexpr size_t  kFirstFileEntry  = 1;
+        constexpr size_t  kEntriesPerBlock = 13;
+
+        vector<Byte>            a     = BlockVolumeBuilder::Make (TestFileSystem::ProDos);
+        vector<Byte>            b     = a;
+        BlockMap                map   = BlockVolumeBuilder::Map (a);
+        uint32_t                block = 0;
+        size_t                  at    = 0;
+        VolumeDifferences       diffs;
+        const DifferenceRow   * row   = nullptr;
+
+
+
+        while (block < map.GetBlockCount() && (map.blocks[block].owners.empty() || map.blocks[block].role != SectorRole::FileData))
+        {
+            block++;
+        }
+
+        Assert::IsTrue (block < map.GetBlockCount(), L"a file's block");
+
+        //  B is A with the volume directory's first block emptied of files,
+        //  and the block free in its bitmap.
+        for (size_t entry = kFirstFileEntry; entry < kEntriesPerBlock; entry++)
+        {
+            b[kKeyBlock + kEntryStart + entry * kEntryBytes] = 0;
+        }
+
+        at     = (a[kBitmapPointer] | (a[kBitmapPointer + 1] << 8)) * kBlockBytes + block / 8;
+        b[at] |= (Byte) (0x80 >> (block % 8));
+
+        diffs = Compare (a, b);
+        row   = FindPart (diffs, VolumePart::Bitmap);
+
+        Assert::IsNotNull (row);
+        Assert::AreEqual  ((size_t) 1, row->children.size());
+        Assert::AreEqual  (0, row->children[0].usedIn, L"used in A");
+        Assert::AreEqual  (map.files[(size_t) map.blocks[block].owners.front()], row->children[0].owner);
     }
 
 

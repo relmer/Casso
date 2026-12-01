@@ -101,8 +101,13 @@ struct BlockPairDifference
 //  differ. An Only in A or Only in B row has a file's or a directory's path,
 //  and a directory's files are its children. A Volume row has its part and
 //  the fields or blocks that differ, and the Free space row has a child for
-//  each run of blocks. `blocksA` and `blocksB` have the blocks the row
-//  covers in each image, in the volume's numbers.
+//  each run of blocks. The Bitmap row has a child for each run of blocks
+//  used in one image and free in the other: `usedIn` is 0 for A and 1 for
+//  B, and `owner` is the path of the file that uses the run, or its
+//  structure's role, or empty. A volume compared by position has a row for
+//  each run of side-by-side blocks that differ the same way. `blocksA` and
+//  `blocksB` have the blocks the row covers in each image, in the volume's
+//  numbers.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -118,6 +123,8 @@ struct DifferenceRow
     vector<DifferenceRow>        children;
     vector<uint32_t>             blocksA;
     vector<uint32_t>             blocksB;
+    int                          usedIn     = -1;
+    std::wstring                 owner;
 };
 
 
@@ -229,6 +236,7 @@ private:
     static std::wstring         GetMatchKey   (const std::wstring & path);
     static uint32_t             GetHeaderEnd  (BlockFileSystem fileSystem);
     static bool                 IsFree        (const BlockMap & map, uint32_t block);
+    static std::wstring         GetOwner      (const BlockMap & map, uint32_t block);
     static bool                 FilterRow     (DifferenceRow & ioRow, const VolumeComparisonOptions & options);
     static BlockDifference      CompareTail   (uint32_t number, const Block & a, const Block & b, uint32_t start, uint32_t minEof, uint32_t maxEof);
     static void                 TrimToEof     (uint32_t start, uint32_t eof, Block & ioBytes);

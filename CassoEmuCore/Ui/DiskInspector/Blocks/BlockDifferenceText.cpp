@@ -148,6 +148,131 @@ std::wstring BlockDifferenceText::FormatTotals (const vector<KindCount> & counts
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BlockDifferenceText::FormatSummary
+//
+//  The count of top rows, then a phrase for each kind there is: files
+//  changed, runs of blocks changed in a volume compared by position, rows
+//  only in each image, the volume's structures that differ, and runs of
+//  free space.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring BlockDifferenceText::FormatSummary (const vector<VolumeDifferences> & volumes, const SideNames & names)
+{
+    int                   files     = 0;
+    int                   runs      = 0;
+    int                   onlyA     = 0;
+    int                   onlyB     = 0;
+    int                   volumeCnt = 0;
+    int                   freeRuns  = 0;
+    vector<std::wstring>  parts;
+    vector<std::wstring>  phrases;
+    std::wstring          text;
+
+
+
+    for (const VolumeDifferences & volume : volumes)
+    {
+        for (const DifferenceRow & row : volume.rows)
+        {
+            switch (row.kind)
+            {
+                case VolumeDifferenceKind::Changed:   (IsPositionRun (row) ? runs : files)++;  break;
+                case VolumeDifferenceKind::OnlyInA:   onlyA++;                                 break;
+                case VolumeDifferenceKind::OnlyInB:   onlyB++;                                 break;
+                case VolumeDifferenceKind::FreeSpace: freeRuns += std::max (1, (int) row.children.size());  break;
+
+                case VolumeDifferenceKind::Volume:
+                {
+                    std::wstring  part = row.part == VolumePart::Header ? L"the header" : row.part == VolumePart::BootBlocks ? L"the boot blocks" : row.part == VolumePart::Bitmap ? L"the bitmap" : std::wstring();
+
+                    volumeCnt++;
+
+                    if (!part.empty() && std::find (parts.begin(), parts.end(), part) == parts.end())
+                    {
+                        parts.push_back (part);
+                    }
+
+                    break;
+                }
+            }
+        }
+    }
+
+    if (files > 0)
+    {
+        phrases.push_back (NumberFormat::FormatInteger (files) + (files == 1 ? L" file changed" : L" files changed"));
+    }
+
+    if (runs > 0)
+    {
+        phrases.push_back (NumberFormat::FormatInteger (runs) + (runs == 1 ? L" run of blocks changed" : L" runs of blocks changed"));
+    }
+
+    if (onlyA > 0)
+    {
+        phrases.push_back (NumberFormat::FormatInteger (onlyA) + L" only in " + names.a);
+    }
+
+    if (onlyB > 0)
+    {
+        phrases.push_back (NumberFormat::FormatInteger (onlyB) + L" only in " + names.b);
+    }
+
+
+    if (volumeCnt > 0)
+    {
+        std::wstring  list;
+
+        for (const std::wstring & part : parts)
+        {
+            list += (list.empty() ? L"" : L", ") + part;
+        }
+
+        phrases.push_back (NumberFormat::FormatInteger (volumeCnt) + L" in the volume's structures" + (list.empty() ? std::wstring() : L" (" + list + L")"));
+    }
+
+    if (freeRuns > 0)
+    {
+        phrases.push_back (NumberFormat::FormatInteger (freeRuns) + (freeRuns == 1 ? L" run of free space" : L" runs of free space"));
+    }
+
+
+    if (phrases.empty())
+    {
+        return L"The images are identical";
+    }
+
+    for (const std::wstring & phrase : phrases)
+    {
+        text += (text.empty() ? L"" : L", ") + phrase;
+    }
+
+    return BlockComparison::FormatCount ((size_t) (files + runs + onlyA + onlyB + volumeCnt + freeRuns)) + L": " + text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockDifferenceText::GetMethodTip
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring BlockDifferenceText::GetMethodTip()
+{
+    return L"Files are matched by path and compared by contents and catalog entry. The header, boot blocks, bitmap and free space are compared too. "
+           L"Dates and locations are skipped unless Dates or Location is on.";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BlockDifferenceText::BuildItems
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -200,7 +325,20 @@ void BlockDifferenceText::AddRow (const VolumeDifferences & volume, const Differ
     item.key    = MakeKey (ioItems, parent, L'R', row.kind, parent < 0 ? std::to_wstring (volume.firstA) + L"|" + item.cells[kName] : item.cells[kName]);
     item.blockA = row.blocksA.empty() ? BlockDifferenceItem::kNoBlock : ToImage (volume.firstA, row.blocksA[0]);
     item.blockB = row.blocksB.empty() ? BlockDifferenceItem::kNoBlock : ToImage (volume.firstB, row.blocksB[0]);
-    item.isRun  = row.path.empty() && row.part == VolumePart::None && row.children.empty() && row.fields.empty() && row.blocks.empty();
+    item.isRun  = IsPositionRun (row) || (row.path.empty() && row.part == VolumePart::None && row.children.empty() && row.fields.empty() && row.blocks.empty());
+
+    if (item.isRun)
+    {
+        for (uint32_t block : row.blocksA)
+        {
+            item.runA.push_back (ToImage (volume.firstA, block));
+        }
+
+        for (uint32_t block : row.blocksB)
+        {
+            item.runB.push_back (ToImage (volume.firstB, block));
+        }
+    }
 
     ioItems.push_back (std::move (item));
 
@@ -226,7 +364,7 @@ void BlockDifferenceText::AddRow (const VolumeDifferences & volume, const Differ
         ioItems.push_back (std::move (child));
     }
 
-    for (const BlockPairDifference & pair : row.blocks)
+    for (const BlockPairDifference & pair : IsPositionRun (row) ? std::span<const BlockPairDifference>() : std::span<const BlockPairDifference> (row.blocks))
     {
         BlockDifferenceItem  child;
         std::wstring         name = L"Block " + NumberFormat::FormatInteger (pair.number);
@@ -285,7 +423,52 @@ std::wstring BlockDifferenceText::GetRowName (const DifferenceRow & row)
         return L"Free space";
     }
 
-    return BlockContentsTree::DescribeBlocks (row.blocksA.empty() ? row.blocksB : row.blocksA);
+    return FormatRun (row.blocksA.empty() ? row.blocksB : row.blocksA);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockDifferenceText::IsPositionRun
+//
+//  A row of a volume compared by position: blocks that differ, and no path.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BlockDifferenceText::IsPositionRun (const DifferenceRow & row)
+{
+    return row.kind == VolumeDifferenceKind::Changed && row.path.empty() && row.part == VolumePart::None && !row.blocks.empty();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockDifferenceText::FormatRun
+//
+//  "Block 7" for one block, "Blocks 128-135" for side-by-side blocks, and
+//  as BlockContentsTree::DescribeBlocks has them otherwise.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring BlockDifferenceText::FormatRun (const vector<uint32_t> & blocks)
+{
+    if (blocks.size() == 1)
+    {
+        return L"Block " + NumberFormat::FormatInteger (blocks.front());
+    }
+
+    if (blocks.size() > 1 && blocks.back() - blocks.front() + 1 == blocks.size())
+    {
+        return L"Blocks " + NumberFormat::FormatInteger (blocks.front()) + L"-" + NumberFormat::FormatInteger (blocks.back());
+    }
+
+    return BlockContentsTree::DescribeBlocks (blocks);
 }
 
 
@@ -300,6 +483,23 @@ std::wstring BlockDifferenceText::GetRowName (const DifferenceRow & row)
 
 std::wstring BlockDifferenceText::GetRowDetail (const DifferenceRow & row, const SideNames & names)
 {
+    const std::wstring  & used = row.usedIn == 0 ? names.a : names.b;
+    const std::wstring  & free = row.usedIn == 0 ? names.b : names.a;
+
+
+
+    if (row.usedIn >= 0)
+    {
+        return row.owner.empty() ? L"Marked used, no file uses it, in " + used
+                                 : L"Used by " + row.owner + L" in " + used + L", free in " + free;
+    }
+
+    if (IsPositionRun (row))
+    {
+        return row.blocks.size() == 1 ? BlockComparison::FormatDetails (row.blocks.front().difference)
+                                      : NumberFormat::FormatInteger (row.blocks.size()) + L" blocks differ";
+    }
+
     switch (row.kind)
     {
         case VolumeDifferenceKind::Changed:

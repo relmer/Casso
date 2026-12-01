@@ -844,7 +844,7 @@ public:
         Assert::IsTrue   (panel.GetShownTab() == BlockInspectorPanel::Tab::Differences);
         Assert::AreEqual (0, panel.GetDifferences().GetSelected(), L"the first row");
         Assert::IsFalse  (panel.GetDifferences().GetItems().empty());
-        Assert::IsTrue   (HasText (text, BlockDifferenceText::FormatTotals (BlockDifferenceText::CountKinds (model.GetVolumeDifferences()), BlockHeaderText::GetSideNames (model))), L"the totals are over the tabs");
+        Assert::IsTrue   (HasText (text, BlockDifferenceText::FormatSummary (model.GetVolumeDifferences(), BlockHeaderText::GetSideNames (model))), L"the summary is over the tabs");
     }
 
     TEST_METHOD (Panel_AClickOnTabBMakesBTheActiveImage)
@@ -1174,6 +1174,27 @@ public:
         Assert::AreEqual (before.top, after.top, L"the hex view stays where it was");
         Assert::AreEqual (std::wstring (L"Done"), panel.GetHeader().GetEdit().GetAccessibleName());
         Assert::IsTrue   (panel.GetHeader().GetUndo().IsVisible());
+    }
+
+
+    TEST_METHOD (Panel_ExportSetBeforeCreate_ShowsExport)
+    {
+        FakeDiskFileIo        io;
+        BlockInspectorModel   model;
+        BlockInspectorPanel   panel;
+        DxuiTheme             theme;
+        MockDxuiTextRenderer  text;
+
+
+
+        OpenModel (io, model);
+
+        panel.GetHeader().SetOnExport ([] () {});
+        panel.GetHeader().SetOnImport ([] () {});
+        panel.Init (&model, nullptr, &theme, nullptr, &text);
+
+        Assert::IsTrue (panel.GetHeader().GetExport().IsVisible(), L"the window sets Export before the panel is created");
+        Assert::IsTrue (panel.GetHeader().GetImport().IsVisible());
     }
 
 

@@ -225,7 +225,7 @@ bool BlockToolbarRow::OnMouse (const DxuiMouseEvent & ev)
 
     if (ev.kind == DxuiMouseEventKind::Down && m_goToBox.IsFocused() && PtInRect (&box, ev.positionDip) == FALSE)
     {
-        m_goToBox.SetFocused (false);
+        UnfocusGoTo();
     }
 
     if (ev.kind == DxuiMouseEventKind::Up && m_pressed != nullptr)
@@ -320,7 +320,7 @@ bool BlockToolbarRow::OnGoToKey (const DxuiKeyEvent & ev)
 
     if (ev.kind == DxuiKeyEventKind::Down && ev.vk == VK_TAB)
     {
-        m_goToBox.SetFocused (false);
+        UnfocusGoTo();
         return false;
     }
 
@@ -366,4 +366,42 @@ void BlockToolbarRow::LeaveGoTo()
     m_goToBox.SetText    (std::wstring());
     m_goToBox.SetError   (false);
     m_goToBox.SetFocused (false);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockToolbarRow::UnfocusGoTo
+//
+//  Clear the box's focus and its error mark.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockToolbarRow::UnfocusGoTo()
+{
+    m_goToBox.SetError   (false);
+    m_goToBox.SetFocused (false);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockToolbarRow::OnSelectionChanged
+//
+//  A selection made elsewhere clears the error mark of an empty box.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockToolbarRow::OnSelectionChanged()
+{
+    if (m_goToBox.GetText().empty())
+    {
+        m_goToBox.SetError (false);
+    }
 }

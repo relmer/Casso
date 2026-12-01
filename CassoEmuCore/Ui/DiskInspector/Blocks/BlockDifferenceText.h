@@ -39,6 +39,8 @@ struct BlockDifferenceItem
     bool                  isRun      = false;     // a row of blocks, as a run of free space, with nothing under it
     uint32_t              blockA     = kNoBlock;
     uint32_t              blockB     = kNoBlock;
+    vector<uint32_t>      runA;     // a run's blocks in each image's numbers
+    vector<uint32_t>      runB;
     std::wstring          key;
 };
 
@@ -83,6 +85,16 @@ public:
     //  images are identical".
     static std::wstring  FormatTotals (const vector<KindCount> & counts, const SideNames & names);
 
+    //  The infobar's sentence, as "4 differences: 2 files changed, 1 only in
+    //  after.po, 1 in the volume's structures (the bitmap)", or "The images
+    //  are identical"; and the tooltip of its icon, on how images are
+    //  compared.
+    static std::wstring  FormatSummary (const vector<VolumeDifferences> & volumes, const SideNames & names);
+    static std::wstring  GetMethodTip  ();
+
+    //  "Block 7", or "Blocks 128-135" for side-by-side blocks.
+    static std::wstring  FormatRun (const vector<uint32_t> & blocks);
+
     static vector<BlockDifferenceItem>  BuildItems (const vector<VolumeDifferences> & volumes, const std::set<VolumeDifferenceKind> & hidden, const SideNames & names);
 
     //  The keys of the open items, and the items with those keys opened, so
@@ -100,9 +112,10 @@ public:
     static std::wstring  FormatPosition (int step, size_t count);
 
 private:
-    static void          AddRow       (const VolumeDifferences & volume, const DifferenceRow & row, int parent, int depth, const SideNames & names, vector<BlockDifferenceItem> & ioItems);
-    static std::wstring  GetRowName   (const DifferenceRow & row);
-    static std::wstring  GetRowDetail (const DifferenceRow & row, const SideNames & names);
-    static std::wstring  MakeKey      (const vector<BlockDifferenceItem> & items, int parent, wchar_t type, VolumeDifferenceKind kind, const std::wstring & name);
-    static uint32_t      ToImage      (uint32_t first, uint32_t block);
+    static void          AddRow        (const VolumeDifferences & volume, const DifferenceRow & row, int parent, int depth, const SideNames & names, vector<BlockDifferenceItem> & ioItems);
+    static std::wstring  GetRowName    (const DifferenceRow & row);
+    static std::wstring  GetRowDetail  (const DifferenceRow & row, const SideNames & names);
+    static std::wstring  MakeKey       (const vector<BlockDifferenceItem> & items, int parent, wchar_t type, VolumeDifferenceKind kind, const std::wstring & name);
+    static uint32_t      ToImage       (uint32_t first, uint32_t block);
+    static bool          IsPositionRun (const DifferenceRow & row);
 };

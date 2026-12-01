@@ -35,7 +35,8 @@ uint32_t BlockCellColors::GetCompareColor (const DiskInspectorPalette & palette,
 //
 //  BlockCellColors::GetKindColor
 //
-//  A changed block has the theme's difference color.
+//  A changed block and a block of the volume's structures have the
+//  difference color the disk inspector draws.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -45,8 +46,8 @@ uint32_t BlockCellColors::GetKindColor (const DiskInspectorPalette & palette, Vo
     {
         case VolumeDifferenceKind::OnlyInA:   return kOnlyInAArgb;
         case VolumeDifferenceKind::OnlyInB:   return kOnlyInBArgb;
-        case VolumeDifferenceKind::Volume:    return kVolumeArgb;
         case VolumeDifferenceKind::FreeSpace: return kFreeSpaceArgb;
+        case VolumeDifferenceKind::Volume:    break;
         case VolumeDifferenceKind::Changed:   break;
     }
 
@@ -103,18 +104,32 @@ vector<int8_t> BlockCellColors::BuildKinds (const vector<VolumeDifferences> & vo
 //
 //  BlockCellColors::MarkRow
 //
-//  A row's blocks, then its children's. A block marked already is left
-//  with the first kind marked.
+//  A row's blocks, then its children's. A row without a path, as the
+//  bitmap's, free space's or a volume compared by position, is for the
+//  same blocks in both volumes, so either image's blocks are marked on
+//  both maps. A block marked already is left with the first kind marked.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void BlockCellColors::MarkRow (const DifferenceRow & row, uint32_t first, bool isB, vector<int8_t> & ioKinds)
 {
-    for (uint32_t block : isB ? row.blocksB : row.blocksA)
+    bool  isBoth = row.path.empty();
+
+
+
+    for (const vector<uint32_t> * blocks : { &row.blocksA, &row.blocksB })
     {
-        if (block != BlockMap::kNoBlock && first + block < ioKinds.size() && ioKinds[first + block] == kNoKind)
+        if (!isBoth && blocks != (isB ? &row.blocksB : &row.blocksA))
         {
-            ioKinds[first + block] = (int8_t) row.kind;
+            continue;
+        }
+
+        for (uint32_t block : *blocks)
+        {
+            if (block != BlockMap::kNoBlock && first + block < ioKinds.size() && ioKinds[first + block] == kNoKind)
+            {
+                ioKinds[first + block] = (int8_t) row.kind;
+            }
         }
     }
 

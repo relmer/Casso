@@ -111,6 +111,7 @@ public:
 private:
     void      SelectDifference (const BlockDifferenceItem & item);
     void      ApplyActiveImage (bool isB);
+    void      SetMapKinds      ();
     void      PlaceMap         ();
     void      SelectBand       (int band);
     uint32_t  FindCounterpart  (const BlockInspectorModel & from, const BlockInspectorModel & to, uint32_t block) const;

@@ -129,8 +129,8 @@ Error:
 //  VolumeComparison::CompareByPosition
 //
 //  Both volumes read kRunBlocks at a time, a block past either's end as
-//  zeros. Each block that differs is flagged, and with `isListing`, listed
-//  as a separate row.
+//  zeros. Each block that differs is flagged, and with `isListing`, listed:
+//  side-by-side blocks in the same images share a row.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -200,6 +200,27 @@ HRESULT VolumeComparison::CompareByPosition (bool isListing, VolumeDifferences &
             pair.blockB = i < inB ? first + i : BlockPairDifference::kNoBlock;
 
             pair.difference.onlyIn = i >= inB ? 0 : i >= inA ? 1 : -1;
+
+            if (!ioDifferences.rows.empty())
+            {
+                DifferenceRow  & last = ioDifferences.rows.back();
+
+                if (!last.blocks.empty() && last.path.empty() && last.blocks.back().number + 1 == pair.number && last.blocks.back().difference.onlyIn == pair.difference.onlyIn)
+                {
+                    if (pair.blockA != BlockPairDifference::kNoBlock)
+                    {
+                        last.blocksA.push_back (pair.blockA);
+                    }
+
+                    if (pair.blockB != BlockPairDifference::kNoBlock)
+                    {
+                        last.blocksB.push_back (pair.blockB);
+                    }
+
+                    last.blocks.push_back (pair);
+                    continue;
+                }
+            }
 
             row         = DifferenceRow();
             row.blocks  = { pair };
@@ -464,7 +485,8 @@ bool VolumeComparison::IsFree (const BlockMap & map, uint32_t block)
 //  VolumeComparison::CompareBitmaps
 //
 //  The blocks used in one image and free in the other, for two volumes with
-//  free maps. A field for each block.
+//  free maps. Side-by-side blocks used in the same image by the same file
+//  or structure make one child run.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -472,8 +494,10 @@ void VolumeComparison::CompareBitmaps (VolumeDifferences & ioDifferences) const
 {
     uint32_t       count  = std::min (m_a.map.GetBlockCount(), m_b.map.GetBlockCount());
     uint32_t       block  = 0;
-    bool           isFree = false;
+    int            usedIn = -1;
+    std::wstring   owner;
     DifferenceRow  row;
+    DifferenceRow  run;
 
 
 
@@ -485,24 +509,76 @@ void VolumeComparison::CompareBitmaps (VolumeDifferences & ioDifferences) const
     row.kind = VolumeDifferenceKind::Volume;
     row.part = VolumePart::Bitmap;
 
-    for (block = 0; block < count; block++)
+    for (block = 0; block <= count; block++)
     {
-        isFree = IsFree (m_a.map, block);
+        usedIn = -1;
 
-        if (isFree == IsFree (m_b.map, block))
+        if (block < count && IsFree (m_a.map, block) != IsFree (m_b.map, block))
+        {
+            usedIn = IsFree (m_a.map, block) ? 1 : 0;
+            owner  = GetOwner (usedIn == 0 ? m_a.map : m_b.map, block);
+        }
+
+        if (!run.blocksA.empty() && (usedIn != run.usedIn || owner != run.owner || run.blocksA.back() + 1 != block))
+        {
+            row.children.push_back (std::move (run));
+            run = DifferenceRow();
+        }
+
+        if (usedIn < 0)
         {
             continue;
         }
 
-        row.fields.push_back ({ L"Block " + NumberFormat::FormatInteger (block), isFree ? L"Free" : L"Used", isFree ? L"Used" : L"Free" });
+        if (run.blocksA.empty())
+        {
+            run.kind   = VolumeDifferenceKind::Volume;
+            run.usedIn = usedIn;
+            run.owner  = owner;
+        }
+
+        run.blocksA.push_back (block);
+        run.blocksB.push_back (block);
         row.blocksA.push_back (block);
         row.blocksB.push_back (block);
     }
 
-    if (!row.fields.empty())
+    if (!row.children.empty())
     {
         ioDifferences.rows.push_back (std::move (row));
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  VolumeComparison::GetOwner
+//
+//  The path of the first file that uses a block, or its structure's role,
+//  or empty for neither.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring VolumeComparison::GetOwner (const BlockMap & map, uint32_t block)
+{
+    const BlockMapEntry  & entry = map.blocks[block];
+
+
+
+    if (!entry.owners.empty() && (size_t) entry.owners.front() < map.files.size())
+    {
+        return map.files[(size_t) entry.owners.front()];
+    }
+
+    if (entry.structure != BlockStructure::None)
+    {
+        return BlockMap::GetRoleName (entry.role);
+    }
+
+    return std::wstring();
 }
 
 
@@ -1166,7 +1242,7 @@ bool VolumeComparison::FilterRow (DifferenceRow & ioRow, const VolumeComparisonO
 
     if (ioRow.kind == VolumeDifferenceKind::Volume)
     {
-        return !ioRow.fields.empty() || !ioRow.blocks.empty();
+        return !ioRow.fields.empty() || !ioRow.blocks.empty() || !ioRow.children.empty();
     }
 
     return true;

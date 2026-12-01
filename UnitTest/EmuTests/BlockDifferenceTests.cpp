@@ -434,4 +434,98 @@ public:
         Assert::AreEqual (std::wstring (L"2 of 5 differences"), BlockDifferenceText::FormatPosition (1, 5));
         Assert::AreEqual (std::wstring (L"5 differences"), BlockDifferenceText::FormatPosition (-1, 5));
     }
+
+
+    TEST_METHOD (FormatSummary_IsASentenceOfEachKind)
+    {
+        vector<VolumeDifferences>  volumes = MakeVolumes();
+        DifferenceRow              bitmap;
+
+
+
+        bitmap.kind = VolumeDifferenceKind::Volume;
+        bitmap.part = VolumePart::Bitmap;
+        volumes[0].rows.push_back (bitmap);
+
+        Assert::AreEqual (std::wstring (L"5 differences: 1 file changed, 1 only in before.po, 1 only in after.po, 2 in the volume's structures (the header, the bitmap)"),
+                          BlockDifferenceText::FormatSummary (volumes, s_kNames));
+        Assert::AreEqual (std::wstring (L"The images are identical"), BlockDifferenceText::FormatSummary ({}, s_kNames));
+        Assert::IsTrue   (BlockDifferenceText::GetMethodTip().starts_with (L"Files are matched by path"));
+    }
+
+
+    TEST_METHOD (BuildItems_ABitmapRunIsOneRowWithItsOwner)
+    {
+        vector<VolumeDifferences>    volumes (1);
+        DifferenceRow                bitmap;
+        DifferenceRow                used;
+        DifferenceRow                marked;
+        vector<BlockDifferenceItem>  items;
+
+
+
+        used.kind    = VolumeDifferenceKind::Volume;
+        used.usedIn  = 1;
+        used.owner   = L"SAVES/GAME.DAT";
+        used.blocksA = { 128, 129, 130 };
+        used.blocksB = used.blocksA;
+
+        marked         = used;
+        marked.usedIn  = 0;
+        marked.owner   = std::wstring();
+        marked.blocksA = { 140 };
+        marked.blocksB = marked.blocksA;
+
+        bitmap.kind     = VolumeDifferenceKind::Volume;
+        bitmap.part     = VolumePart::Bitmap;
+        bitmap.children = { used, marked };
+
+        volumes[0].firstA = 1000;
+        volumes[0].firstB = 2000;
+        volumes[0].rows   = { bitmap };
+
+        items = BlockDifferenceText::BuildItems (volumes, {}, s_kNames);
+
+        Assert::AreEqual ((size_t) 3, items.size());
+        Assert::AreEqual (std::wstring (L"Blocks 128-130"), items[1].cells[BlockDifferenceText::kName]);
+        Assert::AreEqual (std::wstring (L"Used by SAVES/GAME.DAT in after.po, free in before.po"), items[1].cells[BlockDifferenceText::kDetails]);
+        Assert::IsTrue   ((vector<uint32_t> { 1128, 1129, 1130 }) == items[1].runA, L"the run's blocks in A's numbers");
+        Assert::AreEqual (std::wstring (L"Block 140"), items[2].cells[BlockDifferenceText::kName]);
+        Assert::AreEqual (std::wstring (L"Marked used, no file uses it, in before.po"), items[2].cells[BlockDifferenceText::kDetails]);
+        Assert::IsTrue   (BlockDifferenceText::GetSteps (items) == vector<int> { 1, 2 }, L"each run is one step");
+    }
+
+
+    TEST_METHOD (BuildItems_ARunComparedByPositionIsOneStep)
+    {
+        vector<VolumeDifferences>    volumes (1);
+        DifferenceRow                run;
+        vector<BlockDifferenceItem>  items;
+
+
+
+        for (uint32_t block : { 7u, 8u, 9u })
+        {
+            BlockPairDifference  pair;
+
+            pair.number = block;
+            pair.blockA = block;
+            pair.blockB = block;
+
+            run.blocks.push_back  (pair);
+            run.blocksA.push_back (block);
+            run.blocksB.push_back (block);
+        }
+
+        volumes[0].isByPosition = true;
+        volumes[0].rows         = { run };
+
+        items = BlockDifferenceText::BuildItems (volumes, {}, s_kNames);
+
+        Assert::AreEqual ((size_t) 1, items.size(), L"no row for each block");
+        Assert::AreEqual (std::wstring (L"Blocks 7-9"), items[0].cells[BlockDifferenceText::kName]);
+        Assert::AreEqual (std::wstring (L"3 blocks differ"), items[0].cells[BlockDifferenceText::kDetails]);
+        Assert::IsTrue   (BlockDifferenceText::GetSteps (items) == vector<int> { 0 });
+        Assert::AreEqual ((size_t) 3, items[0].runA.size());
+    }
 };

@@ -65,9 +65,11 @@ public:
         volumes[0].firstB = 20;
 
         changed.kind    = VolumeDifferenceKind::Changed;
+        changed.path    = L"GAME";
         changed.blocksA = { 1, 2 };
         changed.blocksB = { 3 };
         onlyB.kind      = VolumeDifferenceKind::OnlyInB;
+        onlyB.path      = L"SAVE";
         onlyB.blocksB   = { 3, 4 };
 
         volumes[0].rows = { changed, onlyB };
@@ -80,5 +82,30 @@ public:
         Assert::IsTrue (kindsB[23] == (int8_t) VolumeDifferenceKind::Changed, L"the first row that covers a block");
         Assert::IsTrue (kindsB[24] == (int8_t) VolumeDifferenceKind::OnlyInB);
         Assert::AreEqual (BlockCellColors::kOnlyInBArgb, BlockCellColors::GetCompareColor (palette, SectorRole::FileData, kindsB[24]));
+    }
+
+
+    TEST_METHOD (BuildKinds_AVolumeRowIsMarkedOnBothMapsInTheDifferenceColor)
+    {
+        DiskInspectorPalette       palette = DiskInspectorPalette::MakeFallback (true);
+        vector<VolumeDifferences>  volumes (1);
+        DifferenceRow              bitmap;
+        vector<int8_t>             kindsA;
+        vector<int8_t>             kindsB;
+
+
+
+        bitmap.kind    = VolumeDifferenceKind::Volume;
+        bitmap.blocksA = { 6 };
+        bitmap.blocksB = { 6 };
+
+        volumes[0].rows = { bitmap };
+
+        kindsA = BlockCellColors::BuildKinds (volumes, false, 10);
+        kindsB = BlockCellColors::BuildKinds (volumes, true, 10);
+
+        Assert::IsTrue   (kindsA[6] == (int8_t) VolumeDifferenceKind::Volume);
+        Assert::IsTrue   (kindsB[6] == (int8_t) VolumeDifferenceKind::Volume);
+        Assert::AreEqual (palette.colors.difference, BlockCellColors::GetCompareColor (palette, SectorRole::VolumeBitmap, kindsA[6]));
     }
 };
