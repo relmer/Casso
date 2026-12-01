@@ -68,6 +68,12 @@ public:
     // The PC's COM ports, offered for the connector.
     void  SetComPorts       (std::vector<std::wstring> ports) { m_comPorts = std::move (ports); }
 
+    // The card's slot, for the PR# and IN# commands in the mode's note.
+    void  SetSlot           (int slot) { m_slot = slot; }
+
+    // Called after the rows change, which changes what Tab reaches.
+    void  SetOnLayoutChanged (std::function<void()> fn) { m_onLayoutChanged = std::move (fn); }
+
     //  The sentence for an Uthernet II port the card's connector has, empty
     //  when there is none; read again by SyncListenProblem each dialog tick.
     void                  SetListenProblem  (std::function<std::wstring ()> fn) { m_listenProblem = std::move (fn); SyncListenProblem(); }
@@ -88,6 +94,7 @@ public:
     int                          GetRowCount       () const { return static_cast<int> (m_rowSettings.size()); }
     SscSetting                   GetRowSetting     (int row) const { return m_rowSettings[static_cast<size_t> (row)]; }
     DxuiComboBox               & GetRowDropdown    (int row) { return m_rowCombos[row]; }
+    DxuiToggle                 & GetRowToggle      (int row) { return m_rowToggles[row]; }
     DxuiComboBox               & GetAttachDropdown ()        { return m_attach; }
     SscSwitchesView            & GetSwitchesView   ()        { return m_switchesView; }
     const std::wstring         & GetRowNote        (int row) const { return m_rowNoteText[row]; }
@@ -95,6 +102,25 @@ public:
     const std::vector<string>  & GetAttachDevices  () const { return m_devices; }
     DxuiInfoTip                & GetRowInfoTip     (int row) { return m_rowTips[row]; }
     DxuiButton                 & GetRestoreButton  ()        { return m_restore; }
+    DxuiTextInput              & GetTcpPortInput   ()        { return m_tcpPort; }
+
+    // The label column and drop-down width, measured over every setting in
+    // every mode. A host that lines other controls up with these sets them
+    // back with SetColumnsPx so the page uses the same ones.
+    int   GetLabelColumnPx   (const DxuiDpiScaler & scaler) const;
+
+    // The narrowest the label column and controls can be laid out in with
+    // no dropdown cut short and the switches whole.
+    int   GetMinWidthPx      (const DxuiDpiScaler & scaler);
+
+    // GetMinWidthPx over every mode, so a host can size for the card once.
+    int   GetLargestMinWidthPx (const DxuiDpiScaler & scaler);
+    int   GetDropdownWidthPx   (const DxuiDpiScaler & scaler, int maxPx) const;
+    void  SetColumnsPx         (int labelPx, int dropdownPx) { m_labelPx = labelPx; m_dropdownPx = dropdownPx; }
+
+    // The page's height in its tallest mode and connector, with every note
+    // wrapped to `widthPx`, so a host can size for it once.
+    int   GetLargestHeightPx (const DxuiDpiScaler & scaler, int widthPx) const;
 
 private:
     static RECT          MakeRect          (int l, int t, int w, int h);
@@ -103,8 +129,7 @@ private:
     std::string          GetAttachedDevice (int choice) const;
 
     IDxuiTextRenderer  * GetMeasuringRenderer () const;
-    int                  GetLabelColumnPx     (const DxuiDpiScaler & scaler) const;
-    int                  GetDropdownWidthPx   (const DxuiDpiScaler & scaler, int maxPx) const;
+    int                  GetNoteHeightPx      (const std::wstring & note, int widthPx, const DxuiDpiScaler & scaler) const;
 
     SscSwitches  ReadStagedSwitches () const;
     void         StageSwitches      (const SscSwitches & switches);
@@ -114,6 +139,7 @@ private:
     void         OnRowPicked        (int row, int choice);
     void         OnAttachPicked     (int choice);
     void         OnBrowse           ();
+    void         OnTcpPortChanged   (const std::wstring & text);
     void         OnSwitchToggled    (SscBank bank, int number);
     void         OnRestoreDefaults  ();
 
@@ -129,20 +155,27 @@ private:
     DxuiButton               m_download;
     bool                     m_offerDownload = false;
 
-    DxuiLabel                m_switchesHeading;
     DxuiLabel                m_rowLabels[kMaxRows];
     DxuiComboBox             m_rowCombos[kMaxRows];
+    DxuiToggle               m_rowToggles[kMaxRows];
     DxuiInfoTip              m_rowTips[kMaxRows];
     std::vector<SscSetting>  m_rowSettings;
     DxuiLabel                m_rowNotes[kMaxRows];
     std::wstring             m_rowNoteText[kMaxRows];
     SscSwitchesView          m_switchesView;
 
+    static constexpr int     kSwitchStopCount = 2 * SscSwitches::kSwitchesPerBank;
+    SscSwitchStop            m_switchStops[kSwitchStopCount];
+
     DxuiLabel                m_attachLabel;
+    DxuiLabel                m_tcpPortLabel;
+    DxuiTextInput            m_tcpPort;
     DxuiComboBox             m_attach;
     std::vector<string>      m_devices;
     std::vector<wstring>     m_comPorts;
+    int                      m_widestDropdownPx = 0;   // set by GetLargestMinWidthPx
     DxuiLabel                m_attachNote;
+    DxuiLabel                m_switchesNote;
     std::wstring             m_attachNoteText;
     DxuiLabel                m_pathLabel;
     DxuiLabel                m_pathValue;
@@ -151,7 +184,11 @@ private:
 
     DxuiButton               m_restore;
 
-    bool                     m_hasLayout = false;
-    RECT                     m_lastRect  = {};
-    DxuiDpiScaler            m_lastScaler;
+    bool           m_hasLayout  = false;
+    int            m_labelPx    = 0;
+    int            m_dropdownPx = 0;
+    int            m_slot       = 2;
+    std::function<void()>  m_onLayoutChanged;
+    RECT           m_lastRect   = {};
+    DxuiDpiScaler  m_lastScaler;
 };

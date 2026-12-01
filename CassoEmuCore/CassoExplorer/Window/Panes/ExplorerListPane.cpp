@@ -1926,7 +1926,9 @@ void ExplorerListPane::HandleShellListed (const std::wstring & key)
         if (m_context.browser.GetLocation().kind == Location::Kind::Root && m_context.browser.GetLocation().path == TreeModel::kCassoRootId
             && m_context.browser.GetLoader().GetCassoImages().IsReadOrReading (key))
         {
-            hr = m_context.browser.Refresh();
+            //  A row the user picked while the list was being read stays
+            //  picked.
+            hr = m_context.browser.RefreshKeepingSelection();
             IGNORE_RETURN_VALUE (hr, S_OK);
             FillList();
         }
@@ -1935,7 +1937,7 @@ void ExplorerListPane::HandleShellListed (const std::wstring & key)
     {
         if (m_context.browser.GetLocation().kind == Location::Kind::HostFolder && m_context.browser.GetLocation().path == key.substr (hostKey.size()))
         {
-            hr = m_context.browser.Refresh();
+            hr = m_context.browser.RefreshKeepingSelection();
             IGNORE_RETURN_VALUE (hr, S_OK);
             FillList();
         }
@@ -1959,7 +1961,7 @@ void ExplorerListPane::HandleShellListed (const std::wstring & key)
                 || (m_context.browser.IsHomeLocation() && key.substr (listKey.size()) == IShellItemVerbs::kHomeId)))
         {
             //  Home reads again while it is shown, so its selection stays.
-            hr = m_context.browser.IsHomeLocation() ? m_context.browser.Reload (true) : m_context.browser.Refresh();
+            hr = m_context.browser.IsHomeLocation() ? m_context.browser.Reload (true) : m_context.browser.RefreshKeepingSelection();
             IGNORE_RETURN_VALUE (hr, S_OK);
             FillList();
         }

@@ -42,6 +42,10 @@ public:
     // puck is ever drawn, so the puck at the minimum stays inside the rect.
     static constexpr int  kTrackInsetDip = 11;
 
+    // The same for a vertical track at each end, plus a margin so the puck
+    // at either extreme clears the rect's edge and the readout below it.
+    static constexpr int  kVerticalTrackInsetDip = kTrackInsetDip + 4;
+
     DxuiSlider() { m_focusable = true; }
     ~DxuiSlider() override = default;
 

@@ -1084,7 +1084,7 @@ CassoExplorerWindow * CassoExplorerShell::OpenWindow (CassoExplorerWindowRequest
     context.links       = &m_links;
 
     //  For finding why a raw capture's image doesn't boot: the reads can be
-    //  made into the image again (RealReads_BuildAWoz).
+    //  made into the image again (OnDemand_RealReads_BuildAWoz).
     m_links.GetFullSendOptions().SetSavingReads (m_options.saveReads);
     context.running     = &m_running;
     context.announced   = &m_announcements;

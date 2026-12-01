@@ -941,6 +941,43 @@ HRESULT CassoExplorerBrowser::Reload (bool keepSelection)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CassoExplorerBrowser::RefreshKeepingSelection
+//
+//  Lists the location again with the same rows selected, by key, for a
+//  listing that finishes in the background while the user may already have
+//  selected something. Unlike Reload, it doesn't drop the catalogs read so
+//  far.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoExplorerBrowser::RefreshKeepingSelection()
+{
+    HRESULT                    hr = S_OK;
+    std::vector<std::wstring>  keys;
+
+
+
+    for (int row : m_list.selectedRows)
+    {
+        keys.push_back (m_selection.GetSelectionKey ((size_t) row));
+    }
+
+    hr = Refresh();
+
+    if (!keys.empty())
+    {
+        m_selection.SelectRowsByKeys (keys);
+    }
+
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CassoExplorerBrowser::ClearListedImageReads
 //
 //  The images are the disk image rows of a host folder or a search, and the

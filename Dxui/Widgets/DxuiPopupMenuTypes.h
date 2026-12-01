@@ -33,4 +33,5 @@ enum class DxuiPopupMenuAnchoring
     Below,
     AtPoint,
     Beside,
+    Above,
 };

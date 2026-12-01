@@ -498,6 +498,10 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
     //  still readable in the strip above them.
     m_host->GetRoot().Adopt (m_chrome->m_notices);
 
+    // Last, so the volume flyout, which opens above the status bar, is drawn
+    // over the drive bar and anything else docked above it.
+    m_host->GetRoot().Adopt (m_chrome->m_status.GetBar());
+
     // Give the host the chrome theme so its paint pump renders the
     // adopted chrome -- PaintPump no-ops when no theme is set.
     // m_chromeTheme is reassigned in place on theme switches, so this
@@ -516,6 +520,9 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
     // seeds the tooltip surface colors.
     m_chrome->m_toolbarTooltip.SetPopupHost  (m_host.get());
     m_chrome->m_toolbarTooltip.SetTheme      (m_chrome->m_chromeTheme);
+    m_chrome->m_statusTooltip.SetPopupHost   (m_host.get());
+    m_chrome->m_statusTooltip.SetTheme       (m_chrome->m_chromeTheme);
+    m_chrome->m_statusTooltip.SetStaysBelow  (true);
 
     // The //c switch strip shares the same deferred-tooltip pattern.
     m_chrome->m_switchBarTooltip.SetPopupHost (m_host.get());
@@ -591,7 +598,11 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
     // reads, so a click dispatches through HandleCommand like a menu row;
     // the volume group drives the master output gain and persists in
     // GlobalUserPrefs through the coalescing save below.
-    m_chrome->m_mainMenu.GetCommands().BuildToolbar (m_chrome->m_toolbar, m_printer->GetLed(), m_chrome->m_volumeFlyout);
+    m_chrome->m_mainMenu.GetCommands().BuildToolbar (m_chrome->m_toolbar, m_printer->GetLed());
+
+    // Casso Explorer's button sparkles until Casso Explorer is first opened.
+    m_chrome->m_toolbar.SetSparkles (IDM_DISK_OPEN_CASSO_EXPLORER, !m_settings->GetPrefs().explorerButtonTried);
+    m_chrome->m_status.Initialize (m_chrome->m_mainMenu.GetCommands(), m_chrome->m_volumeFlyout);
 
     // Mouse mode routes through the same toggle the band selector used, so
     // the leave-time release of a held guest button runs identically. It is
@@ -632,6 +643,10 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
             case IDM_VIEW_FRAME_RATE:         return m_settings->GetPrefs().showFrameRate;
             case IDM_VIEW_SCENE_VIEW:         return m_settings->GetPrefs().showSceneView;
             case IDM_VIEW_AUTOHIDE_DRIVES:    return m_settings->GetPrefs().autoHideDrives;
+            case IDM_VIEW_STATUS_BAR:         return m_settings->GetPrefs().showStatusBar;
+            case IDM_MACHINE_SPEED_1X:        return m_cpuManager.GetSpeedMode() == SpeedMode::Authentic;
+            case IDM_MACHINE_SPEED_2X:        return m_cpuManager.GetSpeedMode() == SpeedMode::Double;
+            case IDM_MACHINE_SPEED_MAX:       return m_cpuManager.GetSpeedMode() == SpeedMode::Maximum;
 
             default:                          return false;
         }
@@ -738,14 +753,15 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
             case IDM_DISK_INSPECT1:
             case IDM_DISK_THUMBNAIL1:         visible = !m_disks->GetMenuDrive (0).isBuiltIn35;                                     break;
 
-            // A machine without a cassette port has no recorder rows.
-            case IDM_STORAGE_RECORDER:
+            // A machine without a cassette port has no recorder rows. The
+            // tape commands appear only while the recorder is attached.
+            case IDM_STORAGE_RECORDER:        visible = m_tapeDeck->MachineHasCassettePort();                                       break;
             case IDM_TAPE_INSERT:
             case IDM_TAPE_PLAY:
             case IDM_TAPE_STOP:
             case IDM_TAPE_REWIND:
             case IDM_TAPE_FASTFORWARD:
-            case IDM_TAPE_EJECT:              visible = m_tapeDeck->MachineHasCassettePort();                                       break;
+            case IDM_TAPE_EJECT:              visible = m_tapeDeck->IsTapeRecorderShown();                                          break;
             default:                                                                                                                break;
         }
 
@@ -858,7 +874,8 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
     {
         RECT  vr            = m_chrome->ComputeViewportRect (clientW, clientH);
         RECT  driveRect     = m_chrome->m_driveBand.GetBounds();
-        int   bottomInsetPx = clientH - driveRect.top;   // drive band height only
+        int   driveBottomPx = driveRect.bottom;          // above the status bar
+        int   bottomInsetPx = driveBottomPx - driveRect.top;   // drive band height only
 
         (void) vr;                                        // dock side-effect: bands arranged
 
@@ -866,7 +883,7 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
         // when the machine has drives other than its Disk II drives.
         if (m_scene->AreDrivesOnBar())
         {
-            m_chrome->LayoutDriveBar (bottomInsetPx, clientW, clientH, dpi);
+            m_chrome->LayoutDriveBar (bottomInsetPx, clientW, driveBottomPx, dpi);
             m_scene->SyncSceneDriveChrome();
         }
         else if (DeskSceneActive())
@@ -877,14 +894,14 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
         else if (!AreDrivesOnStrip())
         {
             m_chrome->HideDriveBar();
-            m_chrome->LayoutDriveWidgetsInCommandBar (m_disks->GetDriveChrome(), bottomInsetPx, clientW, clientH, m_chrome->m_chromeSceneScale,
+            m_chrome->LayoutDriveWidgetsInCommandBar (m_disks->GetDriveChrome(), bottomInsetPx, clientW, driveBottomPx, m_chrome->m_chromeSceneScale,
                                                       m_disks->ShouldShowExternalDrive() ? 2 : 1);
         }
 
         if (!AreDrivesOnStrip())
         {
             m_chrome->m_driveBandSurface.SetVisible (!DeskSceneActive() || m_scene->AreDrivesOnBar());
-            m_chrome->m_driveBandSurface.SetBounds (RECT{ 0, driveRect.top, clientW, clientH });
+            m_chrome->m_driveBandSurface.SetBounds (RECT{ 0, driveRect.top, clientW, driveBottomPx });
         }
 
         m_chrome->LayoutSwitchBar (dpi);
@@ -1271,6 +1288,7 @@ void EmulatorShell::WaitForFrameOrMessage()
     DWORD                   waited       = 0;
     std::optional<int64_t>  nextChangeMs = m_chrome->m_notices.GetNextChangeMs();
     std::optional<int64_t>  shimmerMs    = m_updater->GetMsUntilShimmer ((int64_t) GetTickCount64());
+    std::optional<int64_t>  sparkleMs    = m_chrome->m_toolbar.GetMsUntilSparkle ((int64_t) GetTickCount64());
     int64_t                 untilMs      = 0;
     int64_t                 nowMs        = (int64_t) std::chrono::duration_cast<std::chrono::milliseconds> (
                                                std::chrono::steady_clock::now().time_since_epoch()).count();
@@ -1285,7 +1303,9 @@ void EmulatorShell::WaitForFrameOrMessage()
         m_scene->m_compassHintOpacity != (m_scene->m_sceneCompass.IsHovered() ? 1.0f : 0.0f) ||
         m_chrome->m_mainMenu.WantsTick()         ||
         (m_host != nullptr && m_host->GetContextMenu().WantsTick()) ||
-        m_chrome->m_toolbar.WantsTick())
+        m_chrome->m_toolbar.WantsTick()          ||
+        m_chrome->m_status.GetBar().WantsTick()  ||
+        m_chrome->m_statusTooltip.WantsTick())
     {
         timeout = s_kIdleAnimationTickMs;
     }
@@ -1300,6 +1320,12 @@ void EmulatorShell::WaitForFrameOrMessage()
     if (shimmerMs.has_value())
     {
         timeout = (DWORD) std::clamp (*shimmerMs, (int64_t) 0, (int64_t) timeout);
+    }
+
+    // And for a new toolbar button's next sparkle.
+    if (sparkleMs.has_value())
+    {
+        timeout = (DWORD) std::clamp (*sparkleMs, (int64_t) 0, (int64_t) timeout);
     }
 
     waited = MsgWaitForMultipleObjectsEx (1, &m_renderer->m_frameReadyEvent, timeout,
@@ -1548,7 +1574,6 @@ DxuiMessageResult EmulatorShell::OnGetMinMax (MINMAXINFO * info)
     RECT               rcClient    = {};
     RECT               rcWindow    = {};
     SIZE               minClient   = {};
-    int                menuWidthPx = 0;
     int                ncOverheadW = 0;
     int                ncOverheadH = 0;
 
@@ -1558,17 +1583,10 @@ DxuiMessageResult EmulatorShell::OnGetMinMax (MINMAXINFO * info)
 
     // Client size for the minimum center: the chrome-band dock adds the
     // live title / nav / drive-bar insets around the requested viewport.
-    minClient = m_chrome->GetClientSizeForCenterPx (m_scaler.ToPx (s_kMinCenterWidthDp),
-                                                    m_scaler.ToPx (s_kMinCenterHeightDp));
-
-    // Never narrower than the menu strip's content so every title stays
-    // on-strip. The width is physical client px, the same space as minClient.
-    menuWidthPx = m_chrome->m_mainMenu.GetMenuStripContentWidthPx() + m_scaler.ToPx (s_kMenuRightPadDp);
-
-    if (minClient.cx < menuWidthPx)
-    {
-        minClient.cx = menuWidthPx;
-    }
+    // The smallest window is the picture at 50%. The menu strip's titles past
+    // its right edge are cut off at that size.
+    minClient = m_chrome->GetClientSizeForCenterPx (m_scaler.ToPx (kFramebufferWidth) / 2,
+                                                    m_scaler.ToPx (kFramebufferHeight) / 2);
 
     // Translate the client floor to a window floor via the live NC overhead
     // (the custom chrome keeps this small -- just the resize borders -- but
@@ -1721,7 +1739,8 @@ DxuiMessageResult EmulatorShell::OnSize (UINT widthPx, UINT heightPx)
         {
             RECT  vr            = m_chrome->ComputeViewportRect (static_cast<int> (width), renderH);
             RECT  driveRect     = m_chrome->m_driveBand.GetBounds();
-            int   bottomInsetPx = renderH - driveRect.top;   // drive band height only
+            int   driveBottomPx = driveRect.bottom;          // above the status bar
+            int   bottomInsetPx = driveBottomPx - driveRect.top;   // drive band height only
             bool  fHasDisk      = (m_disks->GetManager() != nullptr) && m_disks->GetManager()->HasSlot6Controller();
 
             (void) vr;                                        // dock side-effect: bands arranged
@@ -1731,7 +1750,7 @@ DxuiMessageResult EmulatorShell::OnSize (UINT widthPx, UINT heightPx)
                 // Drives are on the drive bar, so the bar is laid out in the
                 // band under the scene or the compact theme's picture, or on
                 // the slide when auto-hidden.
-                m_chrome->LayoutDriveBar (bottomInsetPx, static_cast<int> (width), renderH, dpi);
+                m_chrome->LayoutDriveBar (bottomInsetPx, static_cast<int> (width), driveBottomPx, dpi);
             }
             else if (DeskSceneActive())
             {
@@ -1756,7 +1775,7 @@ DxuiMessageResult EmulatorShell::OnSize (UINT widthPx, UINT heightPx)
             else if (fHasDisk)
             {
                 m_chrome->HideDriveBar();
-                m_chrome->LayoutDriveWidgetsInCommandBar (m_disks->GetDriveChrome(), bottomInsetPx, static_cast<int> (width), renderH,
+                m_chrome->LayoutDriveWidgetsInCommandBar (m_disks->GetDriveChrome(), bottomInsetPx, static_cast<int> (width), driveBottomPx,
                                                           m_chrome->m_chromeSceneScale, m_disks->ShouldShowExternalDrive() ? 2 : 1);
 
                 // LayoutDriveWidgetsInCommandBar lays out (and un-hides) BOTH
@@ -1793,7 +1812,7 @@ DxuiMessageResult EmulatorShell::OnSize (UINT widthPx, UINT heightPx)
             if (!AreDrivesOnStrip())
             {
                 m_chrome->m_driveBandSurface.SetVisible (!DeskSceneActive() || m_scene->AreDrivesOnBar());
-                m_chrome->m_driveBandSurface.SetBounds (RECT{ 0, driveRect.top, static_cast<int> (width), renderH });
+                m_chrome->m_driveBandSurface.SetBounds (RECT{ 0, driveRect.top, static_cast<int> (width), driveBottomPx });
             }
 
             m_chrome->LayoutSwitchBar (dpi);

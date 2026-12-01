@@ -475,6 +475,8 @@ private:
     static constexpr int  kStorageMenuDeskExtra = 32;
     static constexpr int  kStorageMenuBar       = 64;
     void    ShowStorageContextMenu    (int device, int x, int y);
+    void    ShowDriveBarContextMenu   (int x, int y);
+    bool    IsOnDriveBar              (int x, int y) const;
     void    ShowDriveContextMenu      (const DeskDrive & drive, int x, int y);
 
     // Every floppy drive's menu, 5.25-inch and 3.5-inch alike: one list of
@@ -846,6 +848,7 @@ private:
     friend class ShellDrivePickers;
     friend class ShellPrinter;
     friend class ShellSettings;
+    friend class ShellStatusBar;
     friend class ShellSerialCard;
     friend class ShellNetworkCard;
     friend class ShellTapeDeck;

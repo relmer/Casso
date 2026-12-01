@@ -71,6 +71,7 @@ GeneralPage::GeneralPage (std::wstring title)
     Adopt (m_downloadsHeading);
     Adopt (m_audioOfferCheckbox);
     Adopt (m_romOfferCheckbox);
+    Adopt (m_checkDownloadsButton);
     Adopt (m_folderHeading);
     Adopt (m_folderLink);
 
@@ -101,6 +102,7 @@ GeneralPage::GeneralPage (std::wstring title)
 
     m_checkNowButton.SetLabel (L"Check now");
     m_stopSkipButton.SetLabel (L"Cancel skip");
+    m_checkDownloadsButton.SetLabel (L"Check for downloads...");
 
     // The path is long and its two ends identify it: the drive and user at
     // the front, the Casso folder at the back.
@@ -109,6 +111,7 @@ GeneralPage::GeneralPage (std::wstring title)
 
     m_checkNowButton.SetOnClick ([this] { if (m_onCheckNow)     { m_onCheckNow();     } });
     m_stopSkipButton.SetOnClick ([this] { if (m_onStopSkipping) { m_onStopSkipping(); } });
+    m_checkDownloadsButton.SetOnClick ([this] { if (m_onCheckDownloads) { m_onCheckDownloads(); } });
     m_folderLink.SetOnClick     ([this] { if (m_onOpenFolder)   { m_onOpenFolder();   } });
 }
 
@@ -231,6 +234,9 @@ void GeneralPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
     y += rowStep;
 
     m_romOfferCheckbox.Layout (MakeRect (x, y, checkW, rowHeight), scaler);
+    y += rowStep;
+
+    m_checkDownloadsButton.Layout (MakeRect (x + indent, y, scaler.ToPx (kDownloadsButtonWidthDp), rowHeight));
     y += rowStep + sectionGap;
 
     m_folderHeading.SetRect (MakeRect (x, y, innerW, rowHeight));
@@ -250,6 +256,7 @@ void GeneralPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
     m_downloadsHeading.Layout (m_downloadsHeading.GetBounds(), scaler);
     m_audioOfferCheckbox.Layout (m_audioOfferCheckbox.GetBounds(), scaler);
     m_romOfferCheckbox.Layout (m_romOfferCheckbox.GetBounds(), scaler);
+    m_checkDownloadsButton.Layout (m_checkDownloadsButton.GetBounds(), scaler);
     m_folderHeading.Layout (m_folderHeading.GetBounds(), scaler);
     m_folderLink.Layout (m_folderLink.GetBounds(), scaler);
 

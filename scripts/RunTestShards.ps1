@@ -28,6 +28,12 @@
 .PARAMETER VSTestPath
     vstest.console.exe. Default: vstest.console.exe on PATH, as CI sets it up.
 
+.PARAMETER Filter
+    A /TestCaseFilter expression. Only the tests it matches are listed,
+    counted and run: each shard's filter is its classes AND this expression.
+    OnDemand_ tests run when the expression matches them, so the caller adds
+    their exclusion. Without a filter, OnDemand_ tests are left out.
+
 .EXAMPLE
     .\RunTestShards.ps1 -TestDll x64\Debug\UnitTest.dll
 #>
@@ -37,7 +43,9 @@ param(
 
     [int]$Shards = [Environment]::ProcessorCount,
 
-    [string]$VSTestPath = 'vstest.console.exe'
+    [string]$VSTestPath = 'vstest.console.exe',
+
+    [string]$Filter = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -48,18 +56,28 @@ $listPath = Join-Path $workDir 'tests.txt'
 
 New-Item -ItemType Directory -Force $workDir | Out-Null
 
-& $VSTestPath $TestDll /ListFullyQualifiedTests "/ListTestsTargetPath:$listPath" | Out-Null
+#  The listing applies a filter the same way a run does, so the shards' totals
+#  can be checked against it.
+$listArgs = @($TestDll, '/ListFullyQualifiedTests', "/ListTestsTargetPath:$listPath")
+
+if ($Filter) {
+    $listArgs += "/TestCaseFilter:$Filter"
+}
+
+& $VSTestPath @listArgs | Out-Null
 
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path $listPath)) {
     throw "Listing the tests in $TestDll failed."
 }
 
 #  Tests whose names start with OnDemand_ run only when asked for, so they are
-#  left out of the shards and out of the count.
-$allTests = @(Get-Content $listPath | Where-Object { $_ -match '::' -and $_ -notmatch '::OnDemand_' })
+#  left out of the shards and out of the count. With a filter, they are
+#  listed when it matches them.
+$allTests = @(Get-Content $listPath | Where-Object { $_ -match '::' -and ($Filter -or $_ -notmatch '::OnDemand_') })
 
 if ($allTests.Count -eq 0) {
-    throw "No tests found in $TestDll."
+    Write-Host ($Filter ? "No tests in $TestDll match $Filter." : "No tests found in $TestDll.") -ForegroundColor Red
+    exit 1
 }
 
 #
@@ -72,7 +90,9 @@ if ($allTests.Count -eq 0) {
 #  ignores case. Classes whose filters overlap go in one shard, so no test
 #  runs in two shards.
 #
-$byClass = $allTests | Group-Object { $_.Substring(0, $_.LastIndexOf('::')) }
+#  Wrapped in @() so one class is still an array: a lone group's Count is its
+#  test count.
+$byClass = @($allTests | Group-Object { $_.Substring(0, $_.LastIndexOf('::')) })
 $groupOf = @{}
 
 foreach ($c in $byClass) {
@@ -94,7 +114,7 @@ foreach ($a in $byClass) {
     }
 }
 
-$classes = $byClass |
+$classes = @($byClass |
     Group-Object { $groupOf[$_.Name] } |
     ForEach-Object {
         [pscustomobject]@{
@@ -102,7 +122,7 @@ $classes = $byClass |
             Count = ($_.Group | Measure-Object Count -Sum).Sum
         }
     } |
-    Sort-Object Count -Descending
+    Sort-Object Count -Descending)
 
 $shardCount = [Math]::Max(1, [Math]::Min($Shards, $classes.Count))
 $shardTests = New-Object int[] $shardCount
@@ -122,16 +142,19 @@ Write-Host ("{0} tests in {1} classes, {2} shards" -f $allTests.Count, $byClass.
 
 #
 #  One vstest.console per shard. The filter selects each class by the
-#  "Class::" prefix of its tests' fully qualified names, excluding the
-#  tests whose names start with OnDemand_.
+#  "Class::" prefix of its tests' fully qualified names, AND the caller's
+#  filter, or else excluding the tests whose names start with OnDemand_.
 #
 $processes = @()
 
 for ($i = 0; $i -lt $shardCount; $i++) {
-    $filter  = ($shardNames[$i] | ForEach-Object { "FullyQualifiedName~$($_)::" }) -join '|'
-    $filter  = "($filter)&FullyQualifiedName!~OnDemand_"
+    #  Not $filter: PowerShell variables are case-insensitive, so that is the
+    #  -Filter parameter, and setting it here changes the filter for later
+    #  shards.
+    $byName  = ($shardNames[$i] | ForEach-Object { "FullyQualifiedName~$($_)::" }) -join '|'
+    $shard   = $Filter ? "($byName)&($Filter)" : "($byName)&FullyQualifiedName!~OnDemand_"
     $logPath = Join-Path $workDir "shard$i.log"
-    $vstestArgs = @("`"$TestDll`"", "`"/TestCaseFilter:$filter`"")
+    $vstestArgs = @("`"$TestDll`"", "`"/TestCaseFilter:$shard`"")
 
     $processes += [pscustomobject]@{
         Index    = $i

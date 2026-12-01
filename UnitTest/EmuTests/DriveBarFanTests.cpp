@@ -132,6 +132,17 @@ public:
     }
 
 
+    TEST_METHOD (Hover_OnTheArrow_OpensTheFan)
+    {
+        DriveBarFan  fan = MakeFan();
+
+
+
+        Assert::IsTrue   (fan.UpdateHover (POINT { 310, 520 }), L"right of the widget, on the arrow");
+        Assert::AreEqual (0, fan.GetOpenClass());
+    }
+
+
     TEST_METHOD (Panel_ClosedClass_BoxesItsWidget_WithRoomForTheArrow)
     {
         DriveBarFan  fan   = MakeFan();

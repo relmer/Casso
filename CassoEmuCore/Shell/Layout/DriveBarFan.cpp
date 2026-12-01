@@ -399,11 +399,13 @@ bool DriveBarFan::UpdateHover (POINT pt)
         }
     }
 
+    // The closed box, not only the widget, so the arrow at its right opens
+    // the fan too.
     for (int c = 0; c < (int) m_classes.size() && open < 0; c++)
     {
-        RECT  head = GetSlotRect (c, 0);
+        RECT  box = GetPanelRect (c);
 
-        if (m_classes[(size_t) c].size() > 1 && PtInRect (&head, pt))
+        if (m_classes[(size_t) c].size() > 1 && PtInRect (&box, pt))
         {
             open = c;
         }

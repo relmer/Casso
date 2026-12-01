@@ -72,6 +72,8 @@ public:
     void  OnMachineCommand       (int id);
     void  OnViewCommand          (int id);
     void  ZoomWindow             (int stepPercent);
+    int   GetZoomPercent         ();
+    void  SetZoomPercent         (int percent);
     bool  IsBelowMinimumClient   (const SIZE & client);
     void  SetWindowClientSize    (int clientW, int clientH);
     void  GrowClientAhead        (int clientW, int clientH, const RECT & rcCurrentClient);
@@ -93,9 +95,20 @@ public:
 
 private:
     static constexpr int  kZoomStepPercent  = 10;
-    static constexpr int  kMinZoomPercent   = 30;
+    static constexpr int  kMinZoomPercent   = 50;
     static constexpr int  kMaxZoomPercent   = 500;
     static constexpr int  kFullZoomPercent  = 100;
+
+    struct ZoomGeometry
+    {
+        int  framebufferW = 0;
+        int  framebufferH = 0;
+        int  insetW       = 0;
+        int  insetH       = 0;
+        int  percent      = 0;
+    };
+
+    bool  TryGetZoomGeometry (ZoomGeometry & out);
 
     // How a delivery attempt ended, reported separately from the HRESULT.
     // Backing out of a dialog is not a failure, so it must not ride on the

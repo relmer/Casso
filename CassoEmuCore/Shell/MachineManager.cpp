@@ -557,6 +557,14 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName)
         carryDisk2.clear();
     }
 
+    // A drive 2 disk stays behind when the new configuration has no drive 2,
+    // such as a //c whose port no longer has a 5.25-inch drive. Mounting it
+    // fails with an error on every switch and reboot.
+    if (!m_shell.m_machine.GetDiskStore().IsDriveAttached (6, 1))
+    {
+        carryDisk2.clear();
+    }
+
     m_shell.m_disks->GetManager()->MountCommandLineDisks (carryDisk1, carryDisk2);
 
     // Each machine keeps its own tape, as it keeps its own disks.

@@ -26,6 +26,10 @@ public:
     virtual DxuiHwndSource *  GetSizerSource       () const                      = 0;
     virtual bool              GetMaxClientSizePx   (SIZE & outSizePx) const      = 0;
     virtual bool              GetMaxTrackSizePx    (SIZE & outSizePx) const      = 0;
+
+    //  The smallest client size at which nothing is clipped, beyond the fixed
+    //  minimum; false when the fixed minimum is enough.
+    virtual bool              GetMinClientSizePx   (SIZE & outSizePx) const      { UNREFERENCED_PARAMETER (outSizePx); return false; }
 };
 
 
@@ -59,6 +63,10 @@ public:
 
     void  ResizeToMaxSize (MaxSizeMode mode);
     bool  GetMinMax       (MINMAXINFO & info) const;
+
+    //  Widens or heightens the window to the content's minimum client size
+    //  when it is smaller, within its monitor's work area.
+    void  GrowToMinSize   ();
 
 private:
     IDxuiWindowSizerHost  & m_host;
