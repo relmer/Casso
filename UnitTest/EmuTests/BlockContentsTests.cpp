@@ -403,8 +403,8 @@ public:
 
     TEST_METHOD (Panel_APressOnAToolbarButtonRunsItsCommandAndNothingElse)
     {
-        static constexpr int  kGoToId = 4101;
-        static constexpr int  kSaveId = 4102;
+        static constexpr int  kGoToId    = 4101;
+        static constexpr int  kCompareId = 4102;
 
         FakeDiskFileIo        io;
         BlockInspectorModel   model;
@@ -414,10 +414,10 @@ public:
         MockDxuiPainter       painter;
         MockDxuiTextRenderer  text;
         InspectorCommands     commands;
-        int                   goTo   = 0;
-        int                   save   = 0;
-        RECT                  button = {};
-        uint32_t              block  = 0;
+        int                   goTo    = 0;
+        int                   compare = 0;
+        RECT                  button  = {};
+        uint32_t              block   = 0;
 
 
 
@@ -426,11 +426,11 @@ public:
         commands.goTo->label     = L"Go to";
         commands.goTo->isEnabled = [] () { return true; };
         commands.goTo->dispatch  = [&goTo] () { goTo++; };
-        commands.save            = std::make_shared<DxuiCommand>();
-        commands.save->id        = kSaveId;
-        commands.save->label     = L"Save";
-        commands.save->isEnabled = [] () { return true; };
-        commands.save->dispatch  = [&save] () { save++; };
+        commands.compareWith            = std::make_shared<DxuiCommand>();
+        commands.compareWith->id        = kCompareId;
+        commands.compareWith->label     = L"Compare with...";
+        commands.compareWith->isEnabled = [] () { return true; };
+        commands.compareWith->dispatch  = [&compare] () { compare++; };
 
         OpenModel (io, model);
 
@@ -441,12 +441,18 @@ public:
         block = model.GetBlock();
 
         Assert::IsNotNull (panel.GetToolbar());
-        Assert::IsTrue    (panel.GetToolbar()->TryGetEntryRect (kGoToId, button));
+        Assert::IsTrue    (panel.GetToolbar()->TryGetEntryRect (kCompareId, button));
 
         Click (panel, { (button.left + button.right) / 2, (button.top + button.bottom) / 2 });
 
-        Assert::AreEqual (1, goTo, L"the button's command runs");
-        Assert::AreEqual (0, save, L"no other command runs");
+        Assert::AreEqual (1, compare, L"the button's command runs");
+        Assert::AreEqual (0, goTo, L"no other command runs");
+
+        Assert::IsTrue  (panel.GetToolbar()->TryGetEntryRect (kGoToId, button));
+        Click (panel, { (button.left + button.right) / 2, (button.top + button.bottom) / 2 });
+
+        Assert::IsTrue  (panel.GetToolbarRow().IsGoToFocused(), L"a click in the Go to box focuses it");
+        Assert::AreEqual (0, goTo);
         Assert::AreEqual (block, model.GetBlock(), L"and the press went to no other control");
     }
 

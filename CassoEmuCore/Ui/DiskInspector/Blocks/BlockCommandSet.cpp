@@ -1,9 +1,10 @@
 #include "Pch.h"
 
+#include "Core/UnicodeSymbols.h"
 #include "Devices/Disk/Inspector/Blocks/BlockComparison.h"
 #include "Devices/Disk/Inspector/Blocks/BlockInspectorModel.h"
 #include "Ui/DiskInspector/Blocks/BlockCommandSet.h"
-#include "Ui/DiskInspector/Blocks/BlockGoToDialog.h"
+
 #include "Ui/DiskInspector/Blocks/BlockMapView.h"
 
 
@@ -119,13 +120,17 @@ void BlockCommandSet::Build()
     //  Go
     c.back                          = make (L"&Back", L"Alt+Left", [&navigation] () { navigation.GoBack(); });
     c.back->isEnabled               = [&model, &jobs, &navigation] () { return model.IsOpen() && !jobs.IsBusy() && navigation.CanGoBack(); };
+    c.back->glyph                   = s_kpszMdl2Back;
+    c.back->tip                     = L"Back (Alt+Left)";
     c.forward                       = make (L"&Forward", L"Alt+Right", [&navigation] () { navigation.GoForward(); });
     c.forward->isEnabled            = [&model, &jobs, &navigation] () { return model.IsOpen() && !jobs.IsBusy() && navigation.CanGoForward(); };
-    c.goTo                          = make (L"&Go to block...", L"Ctrl+G", [this] () { GoToBlock(); });
+    c.forward->glyph                = s_kpszMdl2Forward;
+    c.forward->tip                  = L"Forward (Alt+Right)";
+    c.goTo                          = make (L"&Go to block", L"Ctrl+G", [&view] () { view.FocusGoTo(); });
     c.goTo->isEnabled               = isOpen;
     c.goTo->shortLabel              = L"Go to";
     c.goTo->glyph                   = kpszGlyphGoTo;
-    c.goTo->tip                     = L"Go to a block (Ctrl+G)";
+    c.goTo->tip                     = L"Go to a block: its number, or $ and its number in hex (Ctrl+G)";
     c.goTo->isGlyphInMenus          = true;
     c.previousSector                = make (L"&Previous block", L"Page Up", [&navigation] () { navigation.Step (-1); });
     c.previousSector->isEnabled     = [&model] () { return model.IsOpen() && model.GetBlock() > 0; };
@@ -342,28 +347,6 @@ bool BlockCommandSet::TryRunMouseButton (const DxuiMouseEvent & ev)
     (void) Run (ev.button == DxuiMouseButton::Back ? m_commands.back : m_commands.forward);
 
     return true;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BlockCommandSet::GoToBlock
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void BlockCommandSet::GoToBlock()
-{
-    uint32_t  block = 0;
-
-
-
-    if (BlockGoToDialog::Choose (m_parts.dialogs.GetDialogOwner(), m_parts.dialogs.GetDialogTheme(), m_parts.model.GetBlockCount(), m_parts.model.GetBlock(), block))
-    {
-        m_parts.navigation.GoToBlock (block);
-    }
 }
 
 

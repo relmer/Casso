@@ -202,7 +202,42 @@ std::wstring BlockHeaderText::GetOtherName (const BlockInspectorModel & model)
         return std::wstring();
     }
 
-    return DiskComparer::GetSideNames (TextEncoding::Utf8ToWide (model.GetFile().GetPath()), TextEncoding::Utf8ToWide (model.GetOther()->GetPath())).b;
+    return GetSideNames (model).b;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockHeaderText::GetSideNames
+//
+////////////////////////////////////////////////////////////////////////////////
+
+SideNames BlockHeaderText::GetSideNames (const std::string & pathA, const std::string & pathB)
+{
+    return DiskComparer::GetSideNames (TextEncoding::Utf8ToWide (pathA), TextEncoding::Utf8ToWide (pathB));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockHeaderText::GetSideNames
+//
+////////////////////////////////////////////////////////////////////////////////
+
+SideNames BlockHeaderText::GetSideNames (const BlockInspectorModel & model)
+{
+    if (!model.IsComparing() || !model.IsOpen() || model.GetOther() == nullptr)
+    {
+        return SideNames();
+    }
+
+    return GetSideNames (model.GetFile().GetPath(), model.GetOther()->GetPath());
 }
 
 
@@ -215,14 +250,14 @@ std::wstring BlockHeaderText::GetOtherName (const BlockInspectorModel & model)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring BlockHeaderText::BuildTitle (uint32_t blockA, uint32_t blockB, bool isComparing)
+std::wstring BlockHeaderText::BuildTitle (uint32_t blockA, uint32_t blockB, bool isComparing, const SideNames & names)
 {
     if (!isComparing || blockA == blockB)
     {
         return L"Block " + NumberFormat::FormatInteger (blockA);
     }
 
-    return L"Block " + NumberFormat::FormatInteger (blockA) + L" in A, " + NumberFormat::FormatInteger (blockB) + L" in B";
+    return L"Block " + NumberFormat::FormatInteger (blockA) + L" in " + names.a + L", " + NumberFormat::FormatInteger (blockB) + L" in " + names.b;
 }
 
 

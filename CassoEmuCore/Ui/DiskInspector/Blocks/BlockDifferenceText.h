@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "Devices/Disk/Inspector/Blocks/VolumeComparison.h"
+#include "Devices/Disk/Inspector/DiskComparison.h"
 
 
 
@@ -16,7 +17,9 @@
 //  or one of its blocks. A row of a kind has the volume's rows' text; a
 //  field row has the field's label and the two images' values; a block row
 //  has how its bytes differ. `blockA` and `blockB` are the image's blocks
-//  the row selects, in each image's numbers, kNoBlock for none.
+//  the row selects, in each image's numbers, kNoBlock for none. key is the
+//  same for the same row after the tree is built again, as after a filter
+//  changes: its parent's key, its kind and its name.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -36,6 +39,7 @@ struct BlockDifferenceItem
     bool                  isRun      = false;     // a row of blocks, as a run of free space, with nothing under it
     uint32_t              blockA     = kNoBlock;
     uint32_t              blockB     = kNoBlock;
+    std::wstring          key;
 };
 
 
@@ -61,23 +65,33 @@ public:
 
     using KindCount = std::pair<VolumeDifferenceKind, int>;
 
-    static vector<std::wstring>  GetColumns ();
+    //  The value columns have the two images' labels.
+    static vector<std::wstring>  GetColumns (const SideNames & names);
 
-    //  A kind's name, as "Only in A".
-    static std::wstring  GetKindName (VolumeDifferenceKind kind);
+    //  A kind's name, as "Only in before.po".
+    static std::wstring  GetKindName (VolumeDifferenceKind kind, const SideNames & names);
 
     //  How many top rows of each kind the volumes have, in the kinds'
     //  order, for each kind there is.
     static vector<KindCount>  CountKinds (const vector<VolumeDifferences> & volumes);
 
-    //  A kind's pill, as "3 changed".
-    static std::wstring  FormatKind (VolumeDifferenceKind kind, int count);
+    //  A kind in the totals, as "3 changed", and its pill, as "Changed (3)".
+    static std::wstring  FormatKind (VolumeDifferenceKind kind, int count, const SideNames & names);
+    static std::wstring  FormatPill (VolumeDifferenceKind kind, int count, const SideNames & names);
 
-    //  The infobar's totals, as "3 changed, 1 only in B", or "The images are
-    //  identical".
-    static std::wstring  FormatTotals (const vector<KindCount> & counts);
+    //  The infobar's totals, as "3 changed, 1 only in after.po", or "The
+    //  images are identical".
+    static std::wstring  FormatTotals (const vector<KindCount> & counts, const SideNames & names);
 
-    static vector<BlockDifferenceItem>  BuildItems (const vector<VolumeDifferences> & volumes, const std::set<VolumeDifferenceKind> & hidden);
+    static vector<BlockDifferenceItem>  BuildItems (const vector<VolumeDifferences> & volumes, const std::set<VolumeDifferenceKind> & hidden, const SideNames & names);
+
+    //  The keys of the open items, and the items with those keys opened, so
+    //  a tree built again has the same rows open. A key in the earlier set
+    //  whose row the filter hides stays in the set, so the row is open when
+    //  it is listed again. FindKey returns the item with a key, or -1.
+    static std::set<std::wstring>  GetExpandedKeys (const std::set<std::wstring> & earlier, const vector<BlockDifferenceItem> & items);
+    static void                    ExpandKeys      (const std::set<std::wstring> & keys, vector<BlockDifferenceItem> & ioItems);
+    static int                     FindKey         (const vector<BlockDifferenceItem> & items, const std::wstring & key);
 
     //  The items that are fields or blocks, or rows of blocks, in list order.
     static vector<int>  GetSteps (const vector<BlockDifferenceItem> & items);
@@ -86,8 +100,9 @@ public:
     static std::wstring  FormatPosition (int step, size_t count);
 
 private:
-    static void          AddRow       (const VolumeDifferences & volume, const DifferenceRow & row, int parent, int depth, vector<BlockDifferenceItem> & ioItems);
+    static void          AddRow       (const VolumeDifferences & volume, const DifferenceRow & row, int parent, int depth, const SideNames & names, vector<BlockDifferenceItem> & ioItems);
     static std::wstring  GetRowName   (const DifferenceRow & row);
-    static std::wstring  GetRowDetail (const DifferenceRow & row);
+    static std::wstring  GetRowDetail (const DifferenceRow & row, const SideNames & names);
+    static std::wstring  MakeKey      (const vector<BlockDifferenceItem> & items, int parent, wchar_t type, VolumeDifferenceKind kind, const std::wstring & name);
     static uint32_t      ToImage      (uint32_t first, uint32_t block);
 };

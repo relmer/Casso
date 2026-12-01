@@ -42,8 +42,8 @@ struct BlockEditState
 //  BlockHeaderView
 //
 //  The header over block mode's hex view: the previous and next block
-//  buttons, "Block 2" and its capsules, Edit and Copy block in the title
-//  row, and under it a row of the same height for the block's edit
+//  buttons, "Block 2" and its capsules, Edit, Copy block, Export and Import
+//  in the title row, and under it a row of the same height for the block's edit
 //  controls, the field line and the last save's result, or a long job's
 //  progress and Cancel. The second row is there whether or not the block is
 //  being edited, so the hex view doesn't move. The controls are children of
@@ -63,6 +63,7 @@ public:
     static constexpr float  kEditDip   = 72.0f;
     static constexpr float  kUndoDip   = 150.0f;
     static constexpr float  kUseDip    = 220.0f;
+    static constexpr float  kPortDip   = 72.0f;     // Export and Import
 
     static constexpr size_t  kMaxPathLinks = 8;
     static constexpr float   kLinkFontDip  = 13.0f;     // a link button's label
@@ -89,6 +90,12 @@ public:
     void  SetOnEdit     (ActionFn fn) { m_onEdit     = std::move (fn); }
     void  SetOnUndo     (ActionFn fn) { m_onUndo     = std::move (fn); }
     void  SetOnUseOther (ActionFn fn) { m_onUseOther = std::move (fn); }
+
+    //  Export and Import, which save the blocks to a file and overwrite them
+    //  from one, as File > Export blocks and Import blocks do. Each button is
+    //  visible once its function is set.
+    void  SetOnExport (ActionFn fn);
+    void  SetOnImport (ActionFn fn);
 
     //  Lays the header out across `column` from `top`, with the progress in
     //  the second row during a long job. Returns the y under the header,
@@ -118,6 +125,8 @@ public:
     DxuiButton  & GetCancel () const { return *m_cancel; }
     DxuiButton  & GetEdit   () const { return *m_edit; }
     DxuiButton  & GetUndo   () const { return *m_undo; }
+    DxuiButton  & GetExport () const { return *m_export; }
+    DxuiButton  & GetImport () const { return *m_import; }
 
     //  The title row and the second row for a block of an open image, and
     //  the progress during a long job.
@@ -149,7 +158,11 @@ private:
     DxuiButton            * m_undo       = nullptr;
     DxuiButton            * m_useOther   = nullptr;
     DxuiButton            * m_cancel     = nullptr;
+    DxuiButton            * m_export     = nullptr;
+    DxuiButton            * m_import     = nullptr;
     ActionFn                m_onEdit;
+    ActionFn                m_onExport;
+    ActionFn                m_onImport;
     ActionFn                m_onUndo;
     ActionFn                m_onUseOther;
     BlockEditState          m_state;

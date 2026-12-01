@@ -19,7 +19,7 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-vector<BlockStripCells::Row> BlockStripRows::Build (const Inputs & in)
+vector<BlockStripCells::Row> BlockStripRows::Build (const Inputs & in, std::wstring & outName)
 {
     const BlockContentsTree       & tree   = in.tree;
     const BlockInspectorModel     & active = in.active;
@@ -32,6 +32,8 @@ vector<BlockStripCells::Row> BlockStripRows::Build (const Inputs & in)
 
 
 
+    outName.clear();
+
     while (tree.IsItem (file) && (tree.GetItem (file).kind == BlockContentsItem::Kind::Part || tree.GetItem (file).kind == BlockContentsItem::Kind::Fork))
     {
         file = tree.GetItem (file).parent;
@@ -39,9 +41,10 @@ vector<BlockStripCells::Row> BlockStripRows::Build (const Inputs & in)
 
     if (tree.IsItem (file) && tree.GetItem (file).kind == BlockContentsItem::Kind::File)
     {
-        volume = tree.GetItem (file).volume;
-        a      = FileBlockList::Make (active.GetVolumeMap (volume), tree.GetItem (file).entry);
-        fileB  = in.other != nullptr && volume < in.other->GetVolumeCount() ? BlockCounterpart::FindFile (active.GetVolumeMap (volume), tree.GetItem (file).entry, in.other->GetVolumeMap (volume)) : -1;
+        volume  = tree.GetItem (file).volume;
+        outName = tree.GetItem (file).name;
+        a       = FileBlockList::Make (active.GetVolumeMap (volume), tree.GetItem (file).entry);
+        fileB   = in.other != nullptr && volume < in.other->GetVolumeCount() ? BlockCounterpart::FindFile (active.GetVolumeMap (volume), tree.GetItem (file).entry, in.other->GetVolumeMap (volume)) : -1;
 
         if (fileB >= 0)
         {
@@ -52,11 +55,13 @@ vector<BlockStripCells::Row> BlockStripRows::Build (const Inputs & in)
     }
     else if (tree.IsItem (in.item) && tree.GetItem (in.item).kind != BlockContentsItem::Kind::Volume && tree.GetItem (in.item).kind != BlockContentsItem::Kind::Card)
     {
-        rows = { BlockStripCells::BuildRun (tree.GetBlocks (in.item)) };
+        rows    = { BlockStripCells::BuildRun (tree.GetBlocks (in.item)) };
+        outName = tree.GetItem (in.item).name;
     }
     else if (volume >= 0)
     {
-        rows = { BlockStripCells::BuildRun (BlockStripCells::FindLooseRun (active.GetVolumeMap (volume), in.block - active.GetVolumeFirst (volume))) };
+        rows    = { BlockStripCells::BuildRun (BlockStripCells::FindLooseRun (active.GetVolumeMap (volume), in.block - active.GetVolumeFirst (volume))) };
+        outName = L"Free space";
 
         for (BlockStripSlot & slot : rows[0])
         {

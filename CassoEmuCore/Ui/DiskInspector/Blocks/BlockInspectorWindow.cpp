@@ -157,13 +157,16 @@ void BlockInspectorWindow::CreateParts()
     if (m_onTransferRaw)
     {
         m_commands.saveRaw                 = std::make_shared<DxuiCommand>();
-        m_commands.saveRaw->label          = L"Save bloc&ks to a file...";
+        m_commands.saveRaw->label          = L"E&xport blocks...";
         m_commands.saveRaw->dispatch       = [this] () { TransferRaw (true); };
         m_commands.saveRaw->isEnabled      = [this] () { return m_model.IsOpen(); };
         m_commands.overwriteRaw            = std::make_shared<DxuiCommand>();
-        m_commands.overwriteRaw->label     = L"&Overwrite blocks from a file...";
+        m_commands.overwriteRaw->label     = L"&Import blocks...";
         m_commands.overwriteRaw->dispatch  = [this] () { TransferRaw (false); };
         m_commands.overwriteRaw->isEnabled = [this] () { return m_model.IsOpen() && m_model.GetEdits().IsEmpty(); };
+
+        panel.GetHeader().SetOnExport ([this] () { BlockCommandSet::Run (m_commands.saveRaw); });
+        panel.GetHeader().SetOnImport ([this] () { BlockCommandSet::Run (m_commands.overwriteRaw); });
     }
 }
 
@@ -272,8 +275,9 @@ void BlockInspectorWindow::RenderIfChanged()
     }
 
     //  The map's marquee marches and its current block shimmers, as the
-    //  disk inspector's do, so the map is drawn each frame while they're on it.
-    if (m_isDirty || m_panel->IsLongJob() || m_panel->GetMap().IsAnimating())
+    //  disk inspector's do, so the map is drawn each frame while they're on
+    //  it, and the Go to box's caret blinks while it has the keys.
+    if (m_isDirty || m_panel->IsLongJob() || m_panel->GetMap().IsAnimating() || m_panel->GetToolbarRow().IsGoToFocused())
     {
         m_isDirty = false;
         Invalidate();
@@ -419,9 +423,9 @@ bool BlockInspectorWindow::OnMouse (const DxuiMouseEvent & ev)
 //
 //  BlockInspectorWindow::OnKey
 //
-//  The menus first, then the window's keys, then text being typed, then the
-//  hex view's keys while editing, then the shortcuts, then the focused
-//  control.
+//  The menus first, then the Go to box, then the window's keys, then text
+//  being typed, then the hex view's keys while editing, then the
+//  shortcuts, then the focused control.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -435,6 +439,13 @@ bool BlockInspectorWindow::OnKey (const DxuiKeyEvent & ev)
     m_isDirty = true;
 
     if (m_menus.OnKey (ev))
+    {
+        return true;
+    }
+
+    //  The toolbar's Go to box, while it has the keys, takes them all but
+    //  Tab.
+    if (m_panel->GetToolbarRow().OnGoToKey (ev))
     {
         return true;
     }

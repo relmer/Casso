@@ -93,6 +93,6 @@ public:
         Assert::AreEqual ((size_t) BlockImageTabs::kThumbColumns * BlockImageTabs::kThumbRows, cells.size());
         Assert::AreNotEqual (palette.background, cells[0], L"a block in use makes the cell gray");
         Assert::AreEqual (palette.colors.difference, cells[1], L"a block that differs makes the cell the difference color");
-        Assert::AreEqual (palette.background, cells[2], L"free blocks are the background");
+        Assert::AreEqual (BlockCellColors::GetCompareColor (palette, SectorRole::Free, BlockCellColors::kNoKind), cells[2], L"free blocks are a faint gray");
     }
 };

@@ -42,7 +42,9 @@ public:
         bool                         isActiveB;
     };
 
-    static vector<BlockStripCells::Row>  Build (const Inputs & in);
+    //  outName is what the rows are of: the file's or the row's name, or
+    //  "Free space" for a run no item covers.
+    static vector<BlockStripCells::Row>  Build (const Inputs & in, std::wstring & outName);
 
 private:
     static void  Color (BlockStripCells::Row & ioRow, const BlockInspectorModel & image, const vector<int8_t> & kinds, const Inputs & in);

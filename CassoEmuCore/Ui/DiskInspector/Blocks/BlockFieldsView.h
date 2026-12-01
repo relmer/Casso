@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "Devices/Disk/Inspector/Blocks/BlockFieldList.h"
+#include "Devices/Disk/Inspector/DiskComparison.h"
 
 
 
@@ -42,6 +43,9 @@ public:
     void  SetOnHover   (FieldFn fn) { m_onHover  = std::move (fn); }
     void  SetHeading   (const std::wstring & heading) { m_heading = heading; }
 
+    //  A click on a link in the other image's column, with that image's field.
+    void  SetOnFollowOther (FieldFn fn) { m_onFollowOther = std::move (fn); }
+
     //  The line under the heading when there are no fields.
     void  SetEmptyText (const std::wstring & text) { m_emptyText = text; }
 
@@ -49,6 +53,7 @@ public:
     //  outside a comparison.
     void  SetOtherFields    (vector<BlockField> fields) { m_others = std::move (fields); }
     void  SetDifferenceArgb (uint32_t argb)             { m_differenceArgb = argb; }
+    void  SetColumnNames    (const SideNames & names)   { m_names = names; }
     bool  IsComparing       () const                    { return !m_others.empty(); }
 
     //  A field's value with the block it links to, the other image's field
@@ -69,6 +74,13 @@ public:
 
     //  The row under a point, or -1.
     int  FindRowAt (POINT pointPx) const;
+
+    //  While comparing, the value column under a point: 0 for this image's,
+    //  1 for the other image's, or -1 for neither.
+    int  FindValueColumnAt (POINT pointPx) const;
+
+    //  The field a click on a row's column follows, or null.
+    const BlockField *  FindLinkAt (POINT pointPx, bool & outIsOther) const;
 
     //  A row the view's width cuts off: the rect it takes whole, laid over
     //  the row and a pixel past it above and below, as Casso Explorer's
@@ -101,6 +113,8 @@ private:
     std::wstring        m_emptyText;
     DxuiDpiScaler       m_scaler;
     FieldFn             m_onFollow;
+    FieldFn             m_onFollowOther;
+    SideNames           m_names;
     FieldFn             m_onHover;
     int                 m_top            = 0;
     int                 m_hoverRow       = -1;

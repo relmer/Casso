@@ -4,6 +4,7 @@
 #include "Devices/Disk/Inspector/Blocks/BlockInspectorModel.h"
 #include "Ui/DiskInspector/Blocks/BlockCellColors.h"
 #include "Ui/DiskInspector/Blocks/BlockContentsTree.h"
+#include "Ui/DiskInspector/Blocks/BlockHeaderText.h"
 #include "Ui/DiskInspector/Blocks/BlockImageTabs.h"
 
 
@@ -208,7 +209,7 @@ void BlockImageTabs::Refresh (const BlockInspectorModel & model, const BlockInsp
         return;
     }
 
-    m_names = { L"A  " + fs::path (model.GetFile().GetPath()).filename().wstring(), L"B  " + fs::path (model.GetOther()->GetPath()).filename().wstring() };
+    m_names = { BlockHeaderText::GetSideNames (model).a, BlockHeaderText::GetSideNames (model).b };
 
     m_thumbnails[0] = BuildImageThumbnail (model, false, model, palette);
     m_thumbnails[1] = BuildImageThumbnail (*model.GetOtherModel(), true, model, palette);

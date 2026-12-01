@@ -126,8 +126,27 @@ public:
 
     TEST_METHOD (Title_HasBothBlocksOnlyWhenTheyDiffer)
     {
-        Assert::AreEqual (std::wstring (L"Block 313"),               BlockHeaderText::BuildTitle (313, 313, true));
-        Assert::AreEqual (std::wstring (L"Block 313"),               BlockHeaderText::BuildTitle (313, 407, false));
-        Assert::AreEqual (std::wstring (L"Block 313 in A, 407 in B"), BlockHeaderText::BuildTitle (313, 407, true));
+        SideNames  names = BlockHeaderText::GetSideNames ("C:\\Disks\\before.po", "C:\\Disks\\after.po");
+
+
+
+        Assert::AreEqual (std::wstring (L"Block 313"),                               BlockHeaderText::BuildTitle (313, 313, true, names));
+        Assert::AreEqual (std::wstring (L"Block 313"),                               BlockHeaderText::BuildTitle (313, 407, false, names));
+        Assert::AreEqual (std::wstring (L"Block 313 in before.po, 407 in after.po"), BlockHeaderText::BuildTitle (313, 407, true, names));
+    }
+
+
+    TEST_METHOD (SideNames_AreTheFileNamesWithTheFolderThatTellsThemApart)
+    {
+        SideNames  differ = BlockHeaderText::GetSideNames ("C:\\Disks\\before.po", "C:\\Disks\\after.po");
+        SideNames  same   = BlockHeaderText::GetSideNames ("C:\\Disks\\Old\\game.po", "C:\\Disks\\New\\game.po");
+
+
+
+        Assert::AreEqual (std::wstring (L"before.po"), differ.a);
+        Assert::AreEqual (std::wstring (L"after.po"),  differ.b);
+        Assert::AreNotEqual (same.a, same.b, L"the same file name in two folders");
+        Assert::IsTrue (same.a.starts_with (L"game.po") && same.a.find (L"Old") != std::wstring::npos);
+        Assert::IsTrue (same.b.starts_with (L"game.po") && same.b.find (L"New") != std::wstring::npos);
     }
 };

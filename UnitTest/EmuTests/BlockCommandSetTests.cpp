@@ -165,6 +165,19 @@ public:
     }
 
 
+    TEST_METHOD (CtrlG_PutsTheKeysInTheGoToBox)
+    {
+        Rig   rig;
+        bool  isResult = false;
+
+
+
+        Assert::IsTrue   (rig.set.TryRunKey (MakeKey ('G', true), isResult));
+        Assert::AreEqual (1, rig.view.goToFocuses);
+        Assert::IsTrue   (rig.commands.back->glyph != nullptr && rig.commands.forward->glyph != nullptr, L"Back and Forward are arrows on the toolbar");
+    }
+
+
     TEST_METHOD (CtrlPlusAndCtrlZero_ZoomTheWindow)
     {
         Rig   rig;

@@ -34,7 +34,8 @@ public:
 
     BlockDifferencesView (InspectorViewContext & context, BlockInspectorModel & model);
 
-    //  Builds the items again from the model, keeping the hidden kinds.
+    //  Builds the items again from the model, keeping the hidden kinds, the
+    //  open rows and the selected row.
     void  Refresh ();
 
     void  SetOnPair (PairFn fn) { m_onPair = std::move (fn); }
@@ -81,7 +82,9 @@ private:
     vector<int>                             m_rows;          // the items on screen, in order
     vector<int>                             m_steps;
     vector<BlockDifferenceText::KindCount>  m_kinds;
+    SideNames                               m_names;
     std::set<VolumeDifferenceKind>          m_hidden;
+    std::set<std::wstring>                  m_expanded;      // the keys of the open rows, hidden ones too
     int                                     m_selected     = -1;
     bool                                    m_isChoosing   = false;
     InspectorPillRows                       m_pills;

@@ -55,7 +55,6 @@ private:
     static constexpr const wchar_t *  kpszGlyphUp   = L"\xE70E";
     static constexpr const wchar_t *  kpszGlyphDown = L"\xE70D";
 
-    void  GoToBlock           ();
     void  StepDifference      (bool isForward);
     void  CancelOrStopEditing ();
 

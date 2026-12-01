@@ -201,11 +201,79 @@ int BlockFieldsView::FindRowAt (POINT pointPx) const
 
 LPCWSTR BlockFieldsView::GetCursorForPoint (POINT clientPx) const
 {
-    int  row = FindRowAt (clientPx);
+    bool  isOther = false;
 
 
 
-    return row >= 0 && m_fields[row].link != BlockField::kNoLink ? IDC_HAND : nullptr;
+    return FindLinkAt (clientPx, isOther) != nullptr ? IDC_HAND : nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockFieldsView::FindValueColumnAt
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int BlockFieldsView::FindValueColumnAt (POINT pointPx) const
+{
+    RECT   bounds = GetBounds();
+    float  left   = (float) bounds.left + m_scaler.ToPxf (kOffsetDip);
+    float  width  = (float) bounds.right - left;
+    float  labelW = width * kLabelShare;
+    float  valueW = (width - labelW) / 2.0f;
+    float  x      = (float) pointPx.x - left - labelW;
+
+
+
+    if (!IsComparing() || x < 0.0f || valueW <= 0.0f || x >= 2.0f * valueW)
+    {
+        return -1;
+    }
+
+    return x < valueW ? 0 : 1;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockFieldsView::FindLinkAt
+//
+//  Outside a comparison, anywhere on a row with a link. While comparing,
+//  each value column follows the link in that image's field.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const BlockField * BlockFieldsView::FindLinkAt (POINT pointPx, bool & outIsOther) const
+{
+    int                 row    = FindRowAt (pointPx);
+    int                 column = FindValueColumnAt (pointPx);
+    const BlockField  * field  = nullptr;
+
+
+
+    outIsOther = false;
+
+    if (row < 0)
+    {
+        return nullptr;
+    }
+
+    field = &m_fields[(size_t) row];
+
+    if (IsComparing())
+    {
+        outIsOther = column == 1;
+        field      = column < 0 ? nullptr : outIsOther ? FindOther (m_others, *field) : field;
+    }
+
+    return field != nullptr && field->link != BlockField::kNoLink ? field : nullptr;
 }
 
 
@@ -259,13 +327,19 @@ bool BlockFieldsView::OnMouse (const DxuiMouseEvent & ev)
             return false;
 
         case DxuiMouseEventKind::Down:
-            if (ev.button == DxuiMouseButton::Left && row >= 0 && m_fields[row].link != BlockField::kNoLink && m_onFollow)
+        {
+            bool                isOther = false;
+            const BlockField  * link    = ev.button == DxuiMouseButton::Left ? FindLinkAt (ev.positionDip, isOther) : nullptr;
+            const FieldFn     & follow  = isOther ? m_onFollowOther : m_onFollow;
+
+            if (link != nullptr && follow)
             {
-                m_onFollow (&m_fields[row]);
+                follow (link);
                 return true;
             }
 
             return false;
+        }
 
         default:
             return false;
@@ -307,13 +381,14 @@ void BlockFieldsView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, c
                           DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::SemiBold, false);
     IGNORE_RETURN_VALUE (hr, S_OK);
 
-    //  While comparing, the heading row has "A" and "B" over the value columns.
+    //  While comparing, the heading row has each image's label over its
+    //  value column.
     for (size_t column = 0; IsComparing() && column < 2; column++)
     {
         float  share = (1.0f - kLabelShare) / 2.0f;
         float  x     = left + offset + (width - offset) * (kLabelShare + share * (float) column);
 
-        hr = text.DrawString (column == 0 ? L"A" : L"B", x, y, (width - offset) * share, row, theme.HeadingForeground(), font, s_kpszFont,
+        hr = text.DrawString (m_names.Get ((int) column).c_str(), x, y, (width - offset) * share, row, theme.HeadingForeground(), font, s_kpszFont,
                               DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::SemiBold, false);
         IGNORE_RETURN_VALUE (hr, S_OK);
     }
@@ -336,7 +411,7 @@ void BlockFieldsView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, c
             painter.FillRect (left, y, width, row, theme.ContentHover());
         }
 
-        swprintf_s (at, L"+$%03X", field.offset);
+        swprintf_s (at, L"%04X", field.offset);
 
         hr = text.DrawString (at, left, y, offset, row, theme.ForegroundMuted(), font, s_kpszFont,
                               DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
@@ -397,7 +472,7 @@ void BlockFieldsView::PaintCompare (IDxuiPainter & painter, IDxuiTextRenderer & 
                           DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
     IGNORE_RETURN_VALUE (hr, S_OK);
 
-    hr = text.DrawString (valueB.c_str(), left + labelW + valueW, y, valueW, row, theme.Foreground(), font, s_kpszFont,
+    hr = text.DrawString (valueB.c_str(), left + labelW + valueW, y, valueW, row, other != nullptr && other->link != BlockField::kNoLink ? theme.Accent() : theme.Foreground(), font, s_kpszFont,
                           DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
     IGNORE_RETURN_VALUE (hr, S_OK);
 }
@@ -512,7 +587,7 @@ void BlockFieldsView::PaintRowTip (int row, IDxuiPainter & painter, IDxuiTextRen
 
     painter.OutlineRect (0.0f, 0.0f, (float) (box.right - box.left), (float) (box.bottom - box.top), 1.0f, theme.TooltipBorder());
 
-    swprintf_s (at, L"+$%03X", field.offset);
+    swprintf_s (at, L"%04X", field.offset);
 
     hr = text.DrawString (at, 0.0f, 1.0f, offset, rowPx, theme.ForegroundMuted(), font, s_kpszFont,
                           DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);

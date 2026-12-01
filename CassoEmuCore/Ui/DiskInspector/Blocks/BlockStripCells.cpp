@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "Core/NumberFormat.h"
 #include "Ui/DiskInspector/Blocks/BlockStripCells.h"
 
 
@@ -286,4 +287,111 @@ void BlockStripCells::OrderAOverB (vector<Row> & ioRows, bool isActiveB)
     {
         std::swap (ioRows[0], ioRows[1]);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockStripCells::FormatCaption
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring BlockStripCells::FormatCaption (const std::wstring & name, const Row & row, const FitsFn & fits)
+{
+    vector<std::wstring>  runs;
+    std::wstring          caption;
+    std::wstring          kept;
+    size_t                count = 0;
+    uint32_t              first = 0;
+    uint32_t              last  = 0;
+
+
+
+    auto  endRun = [&] ()
+    {
+        runs.push_back (first == last ? NumberFormat::FormatInteger (first) : NumberFormat::FormatInteger (first) + L"-" + NumberFormat::FormatInteger (last));
+    };
+
+    for (const BlockStripSlot & slot : row)
+    {
+        if (slot.block == BlockStripSlot::kNoBlock)
+        {
+            continue;
+        }
+
+        if (count > 0 && slot.block == last + 1)
+        {
+            last = slot.block;
+        }
+        else
+        {
+            if (count > 0)
+            {
+                endRun();
+            }
+
+            first = slot.block;
+            last  = slot.block;
+        }
+
+        count++;
+    }
+
+    if (count > 0)
+    {
+        endRun();
+    }
+
+    caption = name + L": " + NumberFormat::FormatInteger (count) + (count == 1 ? L" block" : L" blocks");
+
+    for (size_t i = 0; i < runs.size(); i++)
+    {
+        kept = caption + L", " + runs[i];
+
+        if (fits && !fits (i + 1 < runs.size() ? kept + L", " + s_kchEllipsis : kept))
+        {
+            return caption + L", " + s_kchEllipsis;
+        }
+
+        caption = std::move (kept);
+    }
+
+    return caption;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockStripCells::FormatTip
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring BlockStripCells::FormatTip (const Row & row, size_t slot)
+{
+    size_t  number = 0;
+    size_t  count  = 0;
+
+
+
+    if (slot >= row.size() || row[slot].block == BlockStripSlot::kNoBlock)
+    {
+        return std::wstring();
+    }
+
+    for (size_t at = 0; at < row.size(); at++)
+    {
+        if (row[at].block != BlockStripSlot::kNoBlock)
+        {
+            count++;
+            number = at == slot ? count : number;
+        }
+    }
+
+    return L"Block " + NumberFormat::FormatInteger (row[slot].block) + L", " + NumberFormat::FormatInteger (number) + L" of " + NumberFormat::FormatInteger (count);
 }

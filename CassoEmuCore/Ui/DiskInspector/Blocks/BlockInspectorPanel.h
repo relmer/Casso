@@ -147,6 +147,7 @@ public:
     BlockIssuesView       & GetIssues          () const { return *m_issues; }
     BlockImageTabs        & GetImageTabs       () const { return *m_imageTabs; }
     DxuiToolbar           * GetToolbar         () const { return m_toolbar.GetToolbar(); }
+    BlockToolbarRow       & GetToolbarRow      ()       { return m_toolbar; }
     BlockStripView        & GetStrip           () const { return *m_strip; }
 
     //  The Contents tab and its search box.
@@ -163,6 +164,11 @@ public:
     //  A block selected with the caret on a byte, so an undo or a redo is
     //  seen as it happens.
     void  ShowBlockByte (uint32_t block, int offset) override;
+
+    //  The keys to the toolbar's Go to box, as Ctrl+G and Go > Go to block
+    //  move them; a block typed there and Enter go to it.
+    void  FocusGoTo () override { m_toolbar.FocusGoTo(); }
+    bool  GoToTyped (const std::wstring & text);
 
     //  "Selected: " and the current Contents row, for the status line.
     std::wstring  GetSelectionLine () const override;

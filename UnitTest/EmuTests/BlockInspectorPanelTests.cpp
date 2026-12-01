@@ -9,6 +9,7 @@
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
 #include "Machines/Apple2/Common/ProDosVolume.h"
 #include "Ui/DiskInspector/Blocks/BlockFieldsView.h"
+#include "Ui/DiskInspector/Blocks/BlockHeaderText.h"
 #include "Ui/DiskInspector/Blocks/BlockHeaderView.h"
 #include "Ui/DiskInspector/Blocks/BlockHexPane.h"
 #include "Ui/DiskInspector/Blocks/BlockHexSource.h"
@@ -124,6 +125,41 @@ public:
         }
 
         return false;
+    }
+
+
+    TEST_METHOD (Grid_EveryCellIsInsideTheFrame)
+    {
+        RECT  last = {};
+
+
+
+        for (uint32_t count : { 280u, 1600u, 65535u, 2'100'000u })
+        {
+            for (int width : { 97, 211, 437, 640, 1003 })
+            {
+                for (int height : { 61, 311, 800 })
+                {
+                    BlockMapGrid  grid (count, width, height);
+
+                    if (grid.GetCellCount() == 0)
+                    {
+                        continue;
+                    }
+
+                    Assert::IsTrue ((double) grid.GetColumns() * grid.GetPitch() <= (double) width + 1e-9, L"the columns fit the frame's width");
+
+                    for (uint32_t cell = 0; cell < grid.GetCellCount(); cell += std::max (1u, grid.GetCellCount() / 64))
+                    {
+                        last = grid.GetCellRect (cell);
+                        Assert::IsTrue (last.right <= width && last.bottom <= height, L"each cell is inside the frame");
+                    }
+
+                    last = grid.GetCellRect (grid.GetCellCount() - 1);
+                    Assert::IsTrue (last.right <= width && last.bottom <= height, L"the last cell too");
+                }
+            }
+        }
     }
 
 
@@ -808,7 +844,7 @@ public:
         Assert::IsTrue   (panel.GetShownTab() == BlockInspectorPanel::Tab::Differences);
         Assert::AreEqual (0, panel.GetDifferences().GetSelected(), L"the first row");
         Assert::IsFalse  (panel.GetDifferences().GetItems().empty());
-        Assert::IsTrue   (HasText (text, BlockDifferenceText::FormatTotals (BlockDifferenceText::CountKinds (model.GetVolumeDifferences()))), L"the totals are over the tabs");
+        Assert::IsTrue   (HasText (text, BlockDifferenceText::FormatTotals (BlockDifferenceText::CountKinds (model.GetVolumeDifferences()), BlockHeaderText::GetSideNames (model))), L"the totals are over the tabs");
     }
 
     TEST_METHOD (Panel_AClickOnTabBMakesBTheActiveImage)

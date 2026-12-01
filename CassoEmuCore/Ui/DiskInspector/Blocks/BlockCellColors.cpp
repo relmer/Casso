@@ -21,7 +21,7 @@ uint32_t BlockCellColors::GetCompareColor (const DiskInspectorPalette & palette,
 
     if (role == SectorRole::Free)
     {
-        return palette.background;
+        return DxuiColor::Mix (palette.background, palette.text, kFreeShare);
     }
 
     return DxuiColor::Mix (palette.background, palette.text, kGrayShare);

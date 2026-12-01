@@ -9,7 +9,6 @@
 static constexpr float    s_kPillPadDip   = 12.0f;
 static constexpr float    s_kToggleGapDip = 6.0f;
 static constexpr float    s_kToggleHDip   = 22.0f;
-static constexpr LPCWSTR  s_kpszShow      = L"Show";
 static constexpr LPCWSTR  s_kpszIgnore    = L"Ignore";
 
 
@@ -24,7 +23,7 @@ static constexpr LPCWSTR  s_kpszIgnore    = L"Ignore";
 
 void InspectorPillRows::SetPills (vector<Pill> filters, vector<Pill> options)
 {
-    m_filters   = std::move (filters);
+    m_filters = std::move (filters);
     m_options = std::move (options);
 }
 
@@ -76,7 +75,7 @@ int InspectorPillRows::Flow (IDxuiTextRenderer & text, const RECT & bounds, cons
         return r;
     };
 
-    indent = bounds.left + std::max (measure (s_kpszShow), measure (s_kpszIgnore)) + 2 * gap;
+    indent = bounds.left + std::max (measure (m_filterLabel), measure (s_kpszIgnore)) + 2 * gap;
 
     x           = indent;
     m_showLabel = { bounds.left, bounds.top, indent, bounds.top + rowH };
@@ -146,7 +145,7 @@ void InspectorPillRows::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text,
 
     if (!m_filters.empty())
     {
-        paintLabel (m_showLabel, s_kpszShow);
+        paintLabel (m_showLabel, m_filterLabel.c_str());
     }
     else
     {

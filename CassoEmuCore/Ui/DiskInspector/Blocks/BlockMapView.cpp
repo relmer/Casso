@@ -22,10 +22,32 @@ void BlockMapView::Layout (const RECT & boundsPx, const DxuiDpiScaler & scaler)
 {
     SetBounds (boundsPx);
 
-    m_scaler = scaler;
+    m_scaler  = scaler;
+    m_isStale = m_isFrozen;
 
     if (!m_isFrozen)
     {
+        Refresh();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockMapView::SetFrozen
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockMapView::SetFrozen (bool isFrozen)
+{
+    m_isFrozen = isFrozen;
+
+    if (!m_isFrozen && m_isStale)
+    {
+        m_isStale = false;
         Refresh();
     }
 }

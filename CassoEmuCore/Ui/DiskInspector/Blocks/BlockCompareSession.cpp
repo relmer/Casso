@@ -6,6 +6,7 @@
 #include "Ui/DiskInspector/Blocks/BlockContentsView.h"
 #include "Ui/DiskInspector/Blocks/BlockCounterpart.h"
 #include "Ui/DiskInspector/Blocks/BlockDifferencesView.h"
+#include "Ui/DiskInspector/Blocks/BlockHeaderText.h"
 #include "Ui/DiskInspector/Blocks/BlockImageTabs.h"
 #include "Ui/DiskInspector/Blocks/BlockMapView.h"
 #include "Ui/DiskInspector/Blocks/BlockSelector.h"
@@ -182,7 +183,7 @@ void BlockCompareSession::PresentDifferences()
         m_parts->map.SetDifferenceKinds (m_isActiveB ? m_kindsB : m_kindsA);
         m_parts->map.Refresh();
 
-        m_parts->notice.SetText    (model.IsComparing() ? BlockDifferenceText::FormatTotals (BlockDifferenceText::CountKinds (model.GetVolumeDifferences())) : std::wstring());
+        m_parts->notice.SetText    (model.IsComparing() ? BlockDifferenceText::FormatTotals (BlockDifferenceText::CountKinds (model.GetVolumeDifferences()), BlockHeaderText::GetSideNames (model)) : std::wstring());
         m_parts->notice.SetVisible (model.IsComparing());
     }
 
@@ -257,6 +258,33 @@ void BlockCompareSession::SelectStripBlock (uint32_t block, bool isB)
     }
 
     m_parts->selector.SelectBlock (a);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockCompareSession::SelectOtherBlock
+//
+//  As a Differences row only in B selects its block.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockCompareSession::SelectOtherBlock (uint32_t block)
+{
+    if (m_parts->model.GetOtherModel() == nullptr)
+    {
+        return;
+    }
+
+    SetActiveImage (true);
+
+    m_pairA = block;
+    m_pairB = block;
+
+    m_parts->selector.SelectBlock (block);
 }
 
 

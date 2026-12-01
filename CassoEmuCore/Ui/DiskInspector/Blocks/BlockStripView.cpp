@@ -65,9 +65,30 @@ size_t BlockStripView::GetSlotCount() const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
+RECT BlockStripView::GetCellArea() const
+{
+    RECT  area = GetBounds();
+
+
+
+    area.left = std::min (area.right, area.left + (LONG) m_scaler.ToPx ((int) (kCaptionDip + kPadDip)));
+
+    return area;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockStripView::GetView
+//
+////////////////////////////////////////////////////////////////////////////////
+
 BlockStripCells::View BlockStripView::GetView() const
 {
-    RECT  bounds = GetBounds();
+    RECT  bounds = GetCellArea();
 
 
 
@@ -108,7 +129,10 @@ void BlockStripView::Layout (const RECT & boundsPx, const DxuiDpiScaler & scaler
 void BlockStripView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
 {
     BlockStripCells::View  view    = GetView();
-    RECT                   area    = GetBounds();
+    RECT                   area    = GetCellArea();
+    RECT                   bounds  = GetBounds();
+    float                  rowPx   = m_rows.empty() ? 0.0f : (float) (bounds.bottom - bounds.top) / (float) m_rows.size();
+    HRESULT                hr      = S_OK;
     float                  gap     = view.cellPx > 2 ? 1.0f : 0.0f;
     RECT                   r       = {};
     const BlockStripSlot * first   = nullptr;
@@ -118,8 +142,6 @@ void BlockStripView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, co
 
 
 
-    (void) text;
-
     if (!IsVisible())
     {
         return;
@@ -127,6 +149,27 @@ void BlockStripView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, co
 
     for (size_t row = 0; row < m_rows.size(); row++)
     {
+        if (row < m_captions.size())
+        {
+            std::wstring  caption = m_captions[row];
+
+            if (m_hasRuns)
+            {
+                caption = BlockStripCells::FormatCaption (m_captions[row], m_rows[row], [&] (const std::wstring & candidate)
+                {
+                    float  w = 0.0f;
+                    float  h = 0.0f;
+
+                    text.MeasureString (candidate.c_str(), m_scaler.ToPxf (kFontDip), DxuiTheme::GetUiFace(), w, h);
+                    return w <= m_scaler.ToPxf (kCaptionDip);
+                });
+            }
+
+            hr = text.DrawString (caption.c_str(), (float) bounds.left, (float) bounds.top + rowPx * (float) row, m_scaler.ToPxf (kCaptionDip), rowPx,
+                                  theme.ForegroundMuted(), m_scaler.ToPxf (kFontDip), DxuiTheme::GetUiFace(), DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
+            IGNORE_RETURN_VALUE (hr, S_OK);
+        }
+
         for (size_t cell = 0; cell < view.cells; cell++)
         {
             first  = nullptr;
@@ -175,7 +218,7 @@ void BlockStripView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, co
 
 void BlockStripView::ZoomAt (int steps, int xPx)
 {
-    RECT    bounds  = GetBounds();
+    RECT    bounds  = GetCellArea();
     double  width   = std::max (1.0, (double) (bounds.right - bounds.left));
     double  least   = 1.0 / (double) std::max ((size_t) 1, GetSlotCount());
     double  newSpan = std::clamp (m_span * std::pow (kZoomRatio, -steps), least, 1.0);
@@ -210,9 +253,10 @@ bool BlockStripView::OnMouse (const DxuiMouseEvent & ev)
     RECT                   bounds = GetBounds();
     bool                   inside = PtInRect (&bounds, ev.positionDip) != FALSE;
     BlockStripCells::View  view   = GetView();
+    RECT                   cells  = GetCellArea();
     size_t                 row    = 0;
     int64_t                slot   = -1;
-    double                 width  = std::max (1.0, (double) (bounds.right - bounds.left));
+    double                 width  = std::max (1.0, (double) (cells.right - cells.left));
 
 
 
@@ -255,7 +299,7 @@ bool BlockStripView::OnMouse (const DxuiMouseEvent & ev)
         return true;
     }
 
-    slot = BlockStripCells::HitTest (view, bounds, m_rows.size(), ev.positionDip, row);
+    slot = BlockStripCells::HitTest (view, cells, m_rows.size(), ev.positionDip, row);
 
     for (int64_t at = slot; slot >= 0 && at < slot + (int64_t) view.perCell && (size_t) at < m_rows[row].size(); at++)
     {
@@ -271,4 +315,39 @@ bool BlockStripView::OnMouse (const DxuiMouseEvent & ev)
     }
 
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockStripView::GetTooltip
+//
+//  The first block of the cell under the point.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BlockStripView::GetTooltip (POINT pointPx, std::wstring & outText, RECT & outAnchorPx) const
+{
+    BlockStripCells::View  view  = GetView();
+    RECT                   cells = GetCellArea();
+    size_t                 row   = 0;
+    int64_t                slot  = IsVisible() ? BlockStripCells::HitTest (view, cells, m_rows.size(), pointPx, row) : -1;
+
+
+
+    for (int64_t at = slot; slot >= 0 && at < slot + (int64_t) view.perCell && (size_t) at < m_rows[row].size(); at++)
+    {
+        outText = BlockStripCells::FormatTip (m_rows[row], (size_t) at);
+
+        if (!outText.empty())
+        {
+            outAnchorPx = BlockStripCells::GetCellRect (view, cells, m_rows.size(), row, (size_t) (slot - (int64_t) view.first) / view.perCell);
+            return true;
+        }
+    }
+
+    return false;
 }

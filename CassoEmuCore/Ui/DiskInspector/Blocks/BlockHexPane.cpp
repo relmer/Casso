@@ -247,6 +247,7 @@ bool BlockHexPane::ShowBytes (BlockInspectorModel & model)
     }
 
     m_fields->SetOtherFields (std::move (fieldsB));
+    m_fields->SetColumnNames (BlockHeaderText::GetSideNames (model));
 
     if (isNew || wasB != m_isComparing)
     {
@@ -618,7 +619,7 @@ std::wstring BlockHexPane::GetThisName (const BlockInspectorModel & model)
         return std::wstring();
     }
 
-    return DiskComparer::GetSideNames (TextEncoding::Utf8ToWide (model.GetFile().GetPath()), TextEncoding::Utf8ToWide (model.GetOther()->GetPath())).a;
+    return BlockHeaderText::GetSideNames (model).a;
 }
 
 

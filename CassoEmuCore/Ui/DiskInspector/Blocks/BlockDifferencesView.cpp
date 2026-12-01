@@ -3,6 +3,7 @@
 #include "Core/UnicodeSymbols.h"
 #include "Devices/Disk/Inspector/Blocks/BlockInspectorModel.h"
 #include "Ui/DiskInspector/Blocks/BlockDifferencesView.h"
+#include "Ui/DiskInspector/Blocks/BlockHeaderText.h"
 
 
 
@@ -18,7 +19,7 @@ BlockDifferencesView::BlockDifferencesView (InspectorViewContext & context, Bloc
     InspectorTableView (context),
     m_model            (model)
 {
-    SetColumns    (BlockDifferenceText::GetColumns());
+    SetColumns    (BlockDifferenceText::GetColumns (m_names));
     SetOnSelect   ([this] (const TableRow & row) { Choose (row.finding, true); });
     SetOnActivate ([this] (const TableRow & row) { Toggle (row.finding); });
 }
@@ -32,15 +33,24 @@ BlockDifferencesView::BlockDifferencesView (InspectorViewContext & context, Bloc
 //  BlockDifferencesView::Refresh
 //
 //  A kind that is no longer listed is dropped from the filter, so it isn't
-//  hidden if it is listed again.
+//  hidden if it is listed again. The open rows and the selected row stay as
+//  they were, found again by their keys.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void BlockDifferencesView::Refresh()
 {
     std::set<VolumeDifferenceKind>  hidden;
+    std::wstring                    selected = m_selected >= 0 && (size_t) m_selected < m_items.size() ? m_items[(size_t) m_selected].key : std::wstring();
+    SideNames                       names    = BlockHeaderText::GetSideNames (m_model);
 
 
+
+    if (names.a != m_names.a || names.b != m_names.b)
+    {
+        m_names = names;
+        SetColumns (BlockDifferenceText::GetColumns (m_names));
+    }
 
     m_kinds = BlockDifferenceText::CountKinds (m_model.GetVolumeDifferences());
 
@@ -52,10 +62,13 @@ void BlockDifferencesView::Refresh()
         }
     }
 
+    m_expanded = BlockDifferenceText::GetExpandedKeys (m_expanded, m_items);
     m_hidden   = std::move (hidden);
-    m_items    = BlockDifferenceText::BuildItems (m_model.GetVolumeDifferences(), m_hidden);
+    m_items    = BlockDifferenceText::BuildItems (m_model.GetVolumeDifferences(), m_hidden, m_names);
     m_steps    = BlockDifferenceText::GetSteps (m_items);
-    m_selected = -1;
+    m_selected = BlockDifferenceText::FindKey (m_items, selected);
+
+    BlockDifferenceText::ExpandKeys (m_expanded, m_items);
 
     ShowRows();
 }
@@ -108,6 +121,7 @@ void BlockDifferencesView::ShowRows()
     m_isChoosing = true;
     SetRows (std::move (rows));
     SelectRowWhere ([selected] (const TableRow & row) { return row.finding == selected; });
+    FitColumnsToContent();
     m_isChoosing = false;
 }
 
@@ -522,10 +536,11 @@ void BlockDifferencesView::FlowPills (IDxuiTextRenderer & text)
 
     for (size_t i = 0; i < m_kinds.size(); i++)
     {
-        filters.push_back ({ (int) i, BlockDifferenceText::FormatKind (m_kinds[i].first, m_kinds[i].second), !m_hidden.contains (m_kinds[i].first) });
+        filters.push_back ({ (int) i, BlockDifferenceText::FormatPill (m_kinds[i].first, m_kinds[i].second, m_names), !m_hidden.contains (m_kinds[i].first) });
     }
 
-    m_pills.SetPills (std::move (filters), { { kDatesOption, L"Dates", !m_model.IsIgnoringDates() }, { kLocationOption, L"Location", m_model.IsComparingLocation() } });
+    m_pills.SetFilterLabel (L"Differences:");
+    m_pills.SetPills       (std::move (filters), { { kDatesOption, L"Dates", !m_model.IsIgnoringDates() }, { kLocationOption, L"Location", m_model.IsComparingLocation() } });
     height = m_pills.Flow (text, m_boundsDip, m_scaler);
 
     if (height != m_topHeightPx)

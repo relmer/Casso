@@ -20,15 +20,18 @@ TEST_CLASS (BlockCellColorsTests)
 {
 public:
 
-    TEST_METHOD (GetCompareColor_DifferenceThenGrayThenBackground)
+    TEST_METHOD (GetCompareColor_DifferenceThenGrayThenAFainterGrayForFree)
     {
         DiskInspectorPalette  palette = DiskInspectorPalette::MakeFallback (true);
         uint32_t              used    = BlockCellColors::GetCompareColor (palette, SectorRole::FileData, BlockCellColors::kNoKind);
+        uint32_t              loose   = BlockCellColors::GetCompareColor (palette, SectorRole::Free, BlockCellColors::kNoKind);
 
 
 
         Assert::AreEqual (palette.colors.difference, BlockCellColors::GetCompareColor (palette, SectorRole::Free, (int8_t) VolumeDifferenceKind::Changed));
-        Assert::AreEqual (palette.background,        BlockCellColors::GetCompareColor (palette, SectorRole::Free, BlockCellColors::kNoKind));
+        Assert::AreEqual (DxuiColor::Mix (palette.background, palette.text, BlockCellColors::kFreeShare), loose);
+        Assert::AreNotEqual (palette.background, loose, L"a free block is drawn, faintly");
+        Assert::AreNotEqual (used, loose);
         Assert::AreNotEqual (palette.background, used);
         Assert::AreEqual (used, BlockCellColors::GetCompareColor (palette, SectorRole::VolumeBitmap, BlockCellColors::kNoKind), L"every block in use is the same gray");
     }

@@ -14,9 +14,9 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-vector<std::wstring> BlockDifferenceText::GetColumns()
+vector<std::wstring> BlockDifferenceText::GetColumns (const SideNames & names)
 {
-    return { L"Difference", L"Details", L"A", L"B" };
+    return { L"Difference", L"Details", names.a, names.b };
 }
 
 
@@ -29,14 +29,14 @@ vector<std::wstring> BlockDifferenceText::GetColumns()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring BlockDifferenceText::GetKindName (VolumeDifferenceKind kind)
+std::wstring BlockDifferenceText::GetKindName (VolumeDifferenceKind kind, const SideNames & names)
 {
     switch (kind)
     {
         case VolumeDifferenceKind::Changed:   return L"Changed";
-        case VolumeDifferenceKind::OnlyInA:   return L"Only in A";
-        case VolumeDifferenceKind::OnlyInB:   return L"Only in B";
-        case VolumeDifferenceKind::Volume:    return L"Volume";
+        case VolumeDifferenceKind::OnlyInA:   return L"Only in " + names.a;
+        case VolumeDifferenceKind::OnlyInB:   return L"Only in " + names.b;
+        case VolumeDifferenceKind::Volume:    return L"Volume structure";
         case VolumeDifferenceKind::FreeSpace: return L"Free space";
     }
 
@@ -84,14 +84,14 @@ vector<BlockDifferenceText::KindCount> BlockDifferenceText::CountKinds (const ve
 //
 //  BlockDifferenceText::FormatKind
 //
-//  The kind's name in lowercase after the count, with "A" and "B" as they
-//  are.
+//  The kind's name after the count, its first letter in lowercase and the
+//  image's label as it is.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring BlockDifferenceText::FormatKind (VolumeDifferenceKind kind, int count)
+std::wstring BlockDifferenceText::FormatKind (VolumeDifferenceKind kind, int count, const SideNames & names)
 {
-    std::wstring  name = GetKindName (kind);
+    std::wstring  name = GetKindName (kind, names);
 
 
 
@@ -109,11 +109,26 @@ std::wstring BlockDifferenceText::FormatKind (VolumeDifferenceKind kind, int cou
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BlockDifferenceText::FormatPill
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring BlockDifferenceText::FormatPill (VolumeDifferenceKind kind, int count, const SideNames & names)
+{
+    return GetKindName (kind, names) + L" (" + NumberFormat::FormatInteger (count) + L")";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BlockDifferenceText::FormatTotals
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring BlockDifferenceText::FormatTotals (const vector<KindCount> & counts)
+std::wstring BlockDifferenceText::FormatTotals (const vector<KindCount> & counts, const SideNames & names)
 {
     std::wstring  text;
 
@@ -121,7 +136,7 @@ std::wstring BlockDifferenceText::FormatTotals (const vector<KindCount> & counts
 
     for (const auto & [kind, count] : counts)
     {
-        text += (text.empty() ? L"" : L", ") + FormatKind (kind, count);
+        text += (text.empty() ? L"" : L", ") + FormatKind (kind, count, names);
     }
 
     return text.empty() ? std::wstring (L"The images are identical") : text;
@@ -137,7 +152,7 @@ std::wstring BlockDifferenceText::FormatTotals (const vector<KindCount> & counts
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-vector<BlockDifferenceItem> BlockDifferenceText::BuildItems (const vector<VolumeDifferences> & volumes, const std::set<VolumeDifferenceKind> & hidden)
+vector<BlockDifferenceItem> BlockDifferenceText::BuildItems (const vector<VolumeDifferences> & volumes, const std::set<VolumeDifferenceKind> & hidden, const SideNames & names)
 {
     vector<BlockDifferenceItem>  items;
 
@@ -149,7 +164,7 @@ vector<BlockDifferenceItem> BlockDifferenceText::BuildItems (const vector<Volume
         {
             if (!hidden.contains (row.kind))
             {
-                AddRow (volume, row, -1, 0, items);
+                AddRow (volume, row, -1, 0, names, items);
             }
         }
     }
@@ -170,7 +185,7 @@ vector<BlockDifferenceItem> BlockDifferenceText::BuildItems (const vector<Volume
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void BlockDifferenceText::AddRow (const VolumeDifferences & volume, const DifferenceRow & row, int parent, int depth, vector<BlockDifferenceItem> & ioItems)
+void BlockDifferenceText::AddRow (const VolumeDifferences & volume, const DifferenceRow & row, int parent, int depth, const SideNames & names, vector<BlockDifferenceItem> & ioItems)
 {
     BlockDifferenceItem  item;
     int                  index = (int) ioItems.size();
@@ -181,7 +196,8 @@ void BlockDifferenceText::AddRow (const VolumeDifferences & volume, const Differ
     item.kind   = row.kind;
     item.parent = parent;
     item.depth  = depth;
-    item.cells  = { GetRowName (row), GetRowDetail (row), std::wstring(), std::wstring() };
+    item.cells  = { GetRowName (row), GetRowDetail (row, names), std::wstring(), std::wstring() };
+    item.key    = MakeKey (ioItems, parent, L'R', row.kind, parent < 0 ? std::to_wstring (volume.firstA) + L"|" + item.cells[kName] : item.cells[kName]);
     item.blockA = row.blocksA.empty() ? BlockDifferenceItem::kNoBlock : ToImage (volume.firstA, row.blocksA[0]);
     item.blockB = row.blocksB.empty() ? BlockDifferenceItem::kNoBlock : ToImage (volume.firstB, row.blocksB[0]);
     item.isRun  = row.path.empty() && row.part == VolumePart::None && row.children.empty() && row.fields.empty() && row.blocks.empty();
@@ -204,6 +220,7 @@ void BlockDifferenceText::AddRow (const VolumeDifferences & volume, const Differ
         child.cells  = { field.label, std::wstring(), field.a, field.b };
         child.blockA = ioItems[(size_t) index].blockA;
         child.blockB = ioItems[(size_t) index].blockB;
+        child.key    = MakeKey (ioItems, index, L'F', row.kind, field.label);
 
         ioItems[(size_t) index].children.push_back ((int) ioItems.size());
         ioItems.push_back (std::move (child));
@@ -223,6 +240,7 @@ void BlockDifferenceText::AddRow (const VolumeDifferences & volume, const Differ
                          pair.blockB == BlockPairDifference::kNoBlock ? std::wstring() : NumberFormat::FormatInteger (ToImage (volume.firstB, pair.blockB)) };
         child.blockA = pair.blockA == BlockPairDifference::kNoBlock ? BlockDifferenceItem::kNoBlock : ToImage (volume.firstA, pair.blockA);
         child.blockB = pair.blockB == BlockPairDifference::kNoBlock ? BlockDifferenceItem::kNoBlock : ToImage (volume.firstB, pair.blockB);
+        child.key    = MakeKey (ioItems, index, L'B', row.kind, child.cells[kName]);
 
         ioItems[(size_t) index].children.push_back ((int) ioItems.size());
         ioItems.push_back (std::move (child));
@@ -230,7 +248,7 @@ void BlockDifferenceText::AddRow (const VolumeDifferences & volume, const Differ
 
     for (const DifferenceRow & child : row.children)
     {
-        AddRow (volume, child, index, depth + 1, ioItems);
+        AddRow (volume, child, index, depth + 1, names, ioItems);
     }
 }
 
@@ -280,7 +298,7 @@ std::wstring BlockDifferenceText::GetRowName (const DifferenceRow & row)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring BlockDifferenceText::GetRowDetail (const DifferenceRow & row)
+std::wstring BlockDifferenceText::GetRowDetail (const DifferenceRow & row, const SideNames & names)
 {
     switch (row.kind)
     {
@@ -289,13 +307,109 @@ std::wstring BlockDifferenceText::GetRowDetail (const DifferenceRow & row)
 
         case VolumeDifferenceKind::OnlyInA:
         case VolumeDifferenceKind::OnlyInB:
-            return GetKindName (row.kind);
+            return GetKindName (row.kind, names);
 
         default:
             break;
     }
 
     return std::wstring();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockDifferenceText::MakeKey
+//
+//  The parent's key, then the item's type, its kind and its name, so a row
+//  keeps its key while other rows come and go around it. A top row's name
+//  starts with its volume's first block, as two volumes have rows of the
+//  same name.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring BlockDifferenceText::MakeKey (const vector<BlockDifferenceItem> & items, int parent, wchar_t type, VolumeDifferenceKind kind, const std::wstring & name)
+{
+    std::wstring  key = parent >= 0 ? items[(size_t) parent].key + L"/" : std::wstring();
+
+
+
+    return key + type + std::to_wstring ((int) kind) + L":" + name;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockDifferenceText::GetExpandedKeys
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::set<std::wstring> BlockDifferenceText::GetExpandedKeys (const std::set<std::wstring> & earlier, const vector<BlockDifferenceItem> & items)
+{
+    std::set<std::wstring>  keys = earlier;
+
+
+
+    for (const BlockDifferenceItem & item : items)
+    {
+        if (item.isExpanded)
+        {
+            keys.insert (item.key);
+        }
+        else
+        {
+            keys.erase (item.key);
+        }
+    }
+
+    return keys;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockDifferenceText::ExpandKeys
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockDifferenceText::ExpandKeys (const std::set<std::wstring> & keys, vector<BlockDifferenceItem> & ioItems)
+{
+    for (BlockDifferenceItem & item : ioItems)
+    {
+        item.isExpanded = !item.children.empty() && keys.contains (item.key);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockDifferenceText::FindKey
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int BlockDifferenceText::FindKey (const vector<BlockDifferenceItem> & items, const std::wstring & key)
+{
+    for (size_t i = 0; i < items.size() && !key.empty(); i++)
+    {
+        if (items[i].key == key)
+        {
+            return (int) i;
+        }
+    }
+
+    return -1;
 }
 
 

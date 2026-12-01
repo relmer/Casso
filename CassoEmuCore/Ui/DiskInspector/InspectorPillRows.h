@@ -35,6 +35,9 @@ public:
 
     void  SetPills (vector<Pill> filters, vector<Pill> options);
 
+    //  The filter row's label, "Show" by default.
+    void  SetFilterLabel (std::wstring label) { m_filterLabel = std::move (label); }
+
     //  Each pill as wide as its caption, left to right after its row's label,
     //  wrapping under the first pill when the next doesn't fit. Returns the
     //  rows' height.
@@ -56,4 +59,5 @@ private:
     vector<RECT>  m_optionRects;
     RECT          m_showLabel   = {};
     RECT          m_ignoreLabel = {};
+    std::wstring  m_filterLabel = L"Show";
 };

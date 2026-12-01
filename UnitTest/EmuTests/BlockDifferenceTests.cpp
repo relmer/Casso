@@ -34,6 +34,8 @@ public:
     static constexpr uint32_t  kDirectory  = 2;
     static constexpr uint32_t  kFreeBlock  = 1500;
 
+    static inline const SideNames  s_kNames = { L"before.po", L"after.po" };
+
     static vector<Byte> MakeProDos()
     {
         vector<Byte>  buffer (k800KBlocks * kBlockBytes, 0);
@@ -240,7 +242,7 @@ public:
         other[seed * kBlockBytes + 0x41] ^= 0xFF;
 
         Compare (io, volume, other, model);
-        items = BlockDifferenceText::BuildItems (model.GetVolumeDifferences(), {});
+        items = BlockDifferenceText::BuildItems (model.GetVolumeDifferences(), {}, s_kNames);
 
         for (size_t i = 0; i < items.size(); i++)
         {
@@ -339,7 +341,7 @@ public:
     TEST_METHOD (BuildItems_EachKindsRowsFieldsAndBlocks)
     {
         vector<VolumeDifferences>    volumes = MakeVolumes();
-        vector<BlockDifferenceItem>  items   = BlockDifferenceText::BuildItems (volumes, {});
+        vector<BlockDifferenceItem>  items   = BlockDifferenceText::BuildItems (volumes, {}, s_kNames);
 
 
 
@@ -361,7 +363,7 @@ public:
         Assert::AreEqual (107u, items[2].blockA);
         Assert::AreEqual (209u, items[2].blockB, L"B's block at B's number");
 
-        Assert::AreEqual (std::wstring (L"Only in A"), items[3].cells[BlockDifferenceText::kDetails]);
+        Assert::AreEqual (std::wstring (L"Only in before.po"), items[3].cells[BlockDifferenceText::kDetails]);
         Assert::AreEqual (BlockDifferenceItem::kNoBlock, items[4].blockA, L"a row only in B has no block in A");
         Assert::AreEqual (212u, items[4].blockB);
         Assert::AreEqual (std::wstring (L"Header"), items[5].cells[BlockDifferenceText::kName]);
@@ -372,13 +374,46 @@ public:
 
     TEST_METHOD (BuildItems_AHiddenKindHasNoRows)
     {
-        vector<BlockDifferenceItem>  items = BlockDifferenceText::BuildItems (MakeVolumes(), { VolumeDifferenceKind::Changed, VolumeDifferenceKind::Volume });
+        vector<BlockDifferenceItem>  items = BlockDifferenceText::BuildItems (MakeVolumes(), { VolumeDifferenceKind::Changed, VolumeDifferenceKind::Volume }, s_kNames);
 
 
 
         Assert::AreEqual ((size_t) 2, items.size());
         Assert::AreEqual (std::wstring (L"OLD"), items[0].cells[BlockDifferenceText::kName]);
         Assert::IsTrue   (BlockDifferenceText::GetSteps (items).empty(), L"no fields or blocks to step through");
+    }
+
+
+    TEST_METHOD (Refilter_KeepsTheOpenRowsAndTheSelectionByKey)
+    {
+        vector<BlockDifferenceItem>  all      = BlockDifferenceText::BuildItems (MakeVolumes(), {}, s_kNames);
+        int                          header   = BlockDifferenceText::FindKey (all, all[5].key);
+        std::wstring                 selected = all[6].key;
+        vector<BlockDifferenceItem>  fewer;
+        vector<BlockDifferenceItem>  again;
+        std::set<std::wstring>       kept;
+
+
+
+        all[(size_t) header].isExpanded = true;
+        all[0].isExpanded               = true;
+
+        fewer = BlockDifferenceText::BuildItems (MakeVolumes(), { VolumeDifferenceKind::Changed }, s_kNames);
+        kept = BlockDifferenceText::GetExpandedKeys ({}, all);
+        BlockDifferenceText::ExpandKeys (kept, fewer);
+
+        Assert::AreEqual (5, header);
+        Assert::AreNotEqual (all[3].key, all[4].key, L"the rows' keys differ");
+        Assert::AreEqual (std::wstring (L"Header"), fewer[(size_t) BlockDifferenceText::FindKey (fewer, all[5].key)].cells[BlockDifferenceText::kName]);
+        Assert::IsTrue   (fewer[(size_t) BlockDifferenceText::FindKey (fewer, all[5].key)].isExpanded, L"the header stays open with the changed rows hidden");
+        Assert::AreEqual (3, BlockDifferenceText::FindKey (fewer, selected), L"the selected field is found again");
+
+        again = BlockDifferenceText::BuildItems (MakeVolumes(), {}, s_kNames);
+        BlockDifferenceText::ExpandKeys (BlockDifferenceText::GetExpandedKeys (kept, fewer), again);
+
+        Assert::IsTrue   (again[5].isExpanded, L"and when the changed rows come back");
+        Assert::IsTrue   (again[0].isExpanded, L"a row the filter hid is open again when it is listed again");
+        Assert::AreEqual (-1, BlockDifferenceText::FindKey (again, L"no such row"));
     }
 
 
@@ -391,9 +426,11 @@ public:
         Assert::AreEqual ((size_t) 4, counts.size());
         Assert::IsTrue   (counts[0].first == VolumeDifferenceKind::Changed);
         Assert::AreEqual (1, counts[0].second);
-        Assert::AreEqual (std::wstring (L"1 only in B"), BlockDifferenceText::FormatKind (VolumeDifferenceKind::OnlyInB, 1));
-        Assert::AreEqual (std::wstring (L"1 changed, 1 only in A, 1 only in B, 1 volume"), BlockDifferenceText::FormatTotals (counts));
-        Assert::AreEqual (std::wstring (L"The images are identical"), BlockDifferenceText::FormatTotals ({}));
+        Assert::AreEqual (std::wstring (L"1 only in after.po"), BlockDifferenceText::FormatKind (VolumeDifferenceKind::OnlyInB, 1, s_kNames));
+        Assert::AreEqual (std::wstring (L"1 changed, 1 only in before.po, 1 only in after.po, 1 volume structure"), BlockDifferenceText::FormatTotals (counts, s_kNames));
+        Assert::AreEqual (std::wstring (L"Only in after.po (1)"),     BlockDifferenceText::FormatPill (VolumeDifferenceKind::OnlyInB, 1, s_kNames));
+        Assert::AreEqual (std::wstring (L"Volume structure (12)"),    BlockDifferenceText::FormatPill (VolumeDifferenceKind::Volume, 12, s_kNames));
+        Assert::AreEqual (std::wstring (L"The images are identical"), BlockDifferenceText::FormatTotals ({}, s_kNames));
         Assert::AreEqual (std::wstring (L"2 of 5 differences"), BlockDifferenceText::FormatPosition (1, 5));
         Assert::AreEqual (std::wstring (L"5 differences"), BlockDifferenceText::FormatPosition (-1, 5));
     }

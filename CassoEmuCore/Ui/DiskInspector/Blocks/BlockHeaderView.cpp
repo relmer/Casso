@@ -26,6 +26,8 @@ void BlockHeaderView::Create (DxuiPanel & parent, StepFn step, ActionFn copy, Ac
     m_undo     = parent.CreateChild<DxuiButton> (L"Undo block changes");
     m_useOther = parent.CreateChild<DxuiButton> (L"Use these bytes");
     m_cancel   = parent.CreateChild<DxuiButton> (L"Cancel");
+    m_export   = parent.CreateChild<DxuiButton> (L"Export");
+    m_import   = parent.CreateChild<DxuiButton> (L"Import");
 
     m_previous->SetGlyph          (s_kpszGlyphPrev);
     m_previous->SetAccessibleName (L"Previous block");
@@ -39,11 +41,15 @@ void BlockHeaderView::Create (DxuiPanel & parent, StepFn step, ActionFn copy, Ac
     m_useOther->SetOnClick ([this] () { if (m_onUseOther) { m_onUseOther(); } });
     m_copy->SetOnClick     (std::move (copy));
     m_cancel->SetOnClick   (std::move (cancel));
+    m_export->SetOnClick   ([this] () { if (m_onExport) { m_onExport(); } });
+    m_import->SetOnClick   ([this] () { if (m_onImport) { m_onImport(); } });
 
     m_useOther->SetElide   (DxuiElide::Middle);
     m_undo->SetVisible     (false);
     m_useOther->SetVisible (false);
     m_cancel->SetVisible   (false);
+    m_export->SetVisible   (false);
+    m_import->SetVisible   (false);
 
     for (size_t i = 0; i < kMaxPathLinks; i++)
     {
@@ -60,6 +66,38 @@ void BlockHeaderView::Create (DxuiPanel & parent, StepFn step, ActionFn copy, Ac
             }
         });
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockHeaderView::SetOnExport
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockHeaderView::SetOnExport (ActionFn fn)
+{
+    m_onExport = std::move (fn);
+    m_export->SetVisible ((bool) m_onExport);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockHeaderView::SetOnImport
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockHeaderView::SetOnImport (ActionFn fn)
+{
+    m_onImport = std::move (fn);
+    m_import->SetVisible ((bool) m_onImport);
 }
 
 
@@ -91,7 +129,8 @@ void BlockHeaderView::SetPath (vector<std::wstring> path)
 //
 //  BlockHeaderView::Layout
 //
-//  The title row with Edit and Copy block at its right end, then the second
+//  The title row with Edit, Copy block, Export and Import at its right end,
+//  Export and Import only once they have functions, then the second
 //  row: Undo block changes and Use B's bytes while editing, then the count,
 //  the field line and the note; or a long job's progress and Cancel.
 //
@@ -105,6 +144,8 @@ int BlockHeaderView::Layout (const RECT & column, int top, bool isLongJob, const
     int   edit   = scaler.ToPx ((int) kEditDip);
     int   undo   = scaler.ToPx ((int) kUndoDip);
     int   use    = scaler.ToPx ((int) kUseDip);
+    int   port   = scaler.ToPx ((int) kPortDip);
+    int   right  = column.right;
     int   y      = top;
     int   x      = column.left;
     bool  isUndo = !isLongJob && m_state.isEditing;
@@ -116,9 +157,22 @@ int BlockHeaderView::Layout (const RECT & column, int top, bool isLongJob, const
 
     m_previous->Layout ({ column.left, y, column.left + row, y + row }, scaler);
     m_next->Layout     ({ column.left + row, y, column.left + 2 * row, y + row }, scaler);
-    m_titleRect = { column.left + 2 * row + pad, y, column.right - button - edit - 2 * pad, y + row };
-    m_edit->Layout ({ column.right - button - pad - edit, y, column.right - button - pad, y + row }, scaler);
-    m_copy->Layout ({ column.right - button, y, column.right, y + row }, scaler);
+
+    if (m_import->IsVisible())
+    {
+        m_import->Layout ({ right - port, y, right, y + row }, scaler);
+        right -= port + pad;
+    }
+
+    if (m_export->IsVisible())
+    {
+        m_export->Layout ({ right - port, y, right, y + row }, scaler);
+        right -= port + pad;
+    }
+
+    m_titleRect = { column.left + 2 * row + pad, y, right - button - edit - 2 * pad, y + row };
+    m_edit->Layout ({ right - button - pad - edit, y, right - button - pad, y + row }, scaler);
+    m_copy->Layout ({ right - button, y, right, y + row }, scaler);
     LayoutPath (y, row, scaler);
     y += row + pad;
 
@@ -263,6 +317,8 @@ void BlockHeaderView::SetBusy (bool isLongJob, bool canCancel)
 {
     m_cancel->SetVisible (isLongJob && canCancel);
     m_copy->SetEnabled   (!isLongJob);
+    m_export->SetEnabled (!isLongJob);
+    m_import->SetEnabled (!isLongJob);
     m_edit->SetEnabled   (!isLongJob && m_state.canEdit);
     m_undo->SetEnabled   (!isLongJob && m_state.canUndo);
 }

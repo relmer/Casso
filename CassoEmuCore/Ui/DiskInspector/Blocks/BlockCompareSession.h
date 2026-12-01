@@ -96,6 +96,10 @@ public:
     //  counterpart in A current.
     void  SelectStripBlock (uint32_t block, bool isB);
 
+    //  A block of B selected, as by a link in B's column of the fields: B
+    //  is the active image, and the block is current.
+    void  SelectOtherBlock (uint32_t block);
+
     //  The kind of the difference over each of an image's blocks.
     const vector<int8_t> &  GetKinds (bool isB) const { return isB ? m_kindsB : m_kindsA; }
 

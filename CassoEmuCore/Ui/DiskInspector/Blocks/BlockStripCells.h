@@ -88,6 +88,16 @@ public:
     //  Rows built with the active image first, put in A over B order.
     static void  OrderAOverB (vector<Row> & ioRows, bool isActiveB);
 
+    using FitsFn = std::function<bool (const std::wstring & text)>;
+
+    //  A row's caption, as "BRAVO: 24 blocks, 313-320, 400-415": the blocks
+    //  it has, then their runs in file order. With a fits function, the
+    //  runs that don't fit are cut, and an ellipsis follows the last run
+    //  that fits. A slot's tip is "Block 313, 3 of 24", or empty for a slot
+    //  with no block.
+    static std::wstring  FormatCaption (const std::wstring & name, const Row & row, const FitsFn & fits = nullptr);
+    static std::wstring  FormatTip     (const Row & row, size_t slot);
+
 private:
     static void  AddFork (const FileFork & fork, uint32_t first, size_t length, size_t indexes, Row & ioRow);
 };

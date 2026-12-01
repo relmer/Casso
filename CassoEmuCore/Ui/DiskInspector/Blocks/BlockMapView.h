@@ -46,8 +46,9 @@ public:
     //  Whether the current block's cell is outlined.
     void  SetOutlined (bool isOutlined) { m_isOutlined = isOutlined; }
 
-    //  While frozen, Layout moves the map without reading the model again.
-    void  SetFrozen   (bool isFrozen)   { m_isFrozen = isFrozen; }
+    //  While frozen, Layout moves the map without reading the model again;
+    //  a map laid out while frozen is fitted to its frame when it thaws.
+    void  SetFrozen   (bool isFrozen);
 
     //  Whether the wheel, a drag and a double-click zoom and pan the map, as
     //  they do the platter. A map that doesn't zoom selects on a press.
@@ -56,8 +57,8 @@ public:
     //  Whether the map has the difference coloring while comparing.
     void  SetDiffsShown (bool isShown) { m_isDiffsShown = isShown; }
 
-    //  The image's blocks the map draws, count from irst; a count of 0
-    //  draws every block from irst.
+    //  The image's blocks the map draws, count from first; a count of 0
+    //  draws every block from first.
     void      SetRange      (uint32_t first, uint32_t count);
     uint32_t  GetRangeFirst () const { return m_rangeFirst; }
     uint32_t  GetRangeCount () const;
@@ -207,6 +208,7 @@ private:
     int64_t                     m_hoverCell        = -1;
     bool                        m_isOutlined       = true;
     bool                        m_isFrozen         = false;
+    bool                        m_isStale          = false;     // laid out while frozen, so the grid is for another frame
     uint32_t                    m_blockCount       = 0;
     uint32_t                    m_current          = 0;
     bool                        m_isZoomable       = false;

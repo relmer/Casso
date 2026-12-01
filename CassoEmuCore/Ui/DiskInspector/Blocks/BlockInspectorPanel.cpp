@@ -83,7 +83,8 @@ void BlockInspectorPanel::Init (BlockInspectorModel * model, BlockInspectorWorke
         }
     });
 
-    m_toolbar.Create (*this, commands, text);
+    m_toolbar.Create   (*this, commands, text, hwnd);
+    m_toolbar.SetOnGoTo ([this] (const std::wstring & typed) { return GoToTyped (typed); });
 
     m_map = CreateChild<BlockMapView>();
     m_map->SetModel    (model);
@@ -365,6 +366,14 @@ void BlockInspectorPanel::InitHexEvents()
             m_selector.SelectBlock ((uint32_t) field->link);
         }
     });
+
+    fields.SetOnFollowOther ([this] (const BlockField * field)
+    {
+        if (field != nullptr && field->link != BlockField::kNoLink && !IsBusy())
+        {
+            m_compare.SelectOtherBlock ((uint32_t) field->link);
+        }
+    });
 }
 
 
@@ -506,15 +515,55 @@ void BlockInspectorPanel::InitStrip()
 
 void BlockInspectorPanel::ShowStrip()
 {
-    const BlockInspectorModel  & active  = m_compare.GetActiveModel();
-    bool                         isB     = &active != m_model;
-    uint32_t                     block   = m_model->GetBlock();
+    const BlockInspectorModel     & active  = m_compare.GetActiveModel();
+    bool                            isB     = &active != m_model;
+    uint32_t                        block   = m_model->GetBlock();
+    SideNames                       names   = BlockHeaderText::GetSideNames (*m_model);
+    std::wstring                    name;
+    vector<BlockStripCells::Row>    rows;
 
 
 
-    m_strip->SetRows (BlockStripRows::Build ({ m_contents.GetTree(), m_selector.GetCurrentItem(), active, isB ? m_model : m_model->GetOtherModel(), block,
-                                               m_compare.GetKinds (isB), m_compare.GetKinds (!isB), m_viewContext.palette, m_isDiffsOn && m_model->IsComparing(), isB }));
-    m_strip->SetCurrent (block, m_compare.GetOtherBlock (block));
+    rows = BlockStripRows::Build ({ m_contents.GetTree(), m_selector.GetCurrentItem(), active, isB ? m_model : m_model->GetOtherModel(), block,
+                                    m_compare.GetKinds (isB), m_compare.GetKinds (!isB), m_viewContext.palette, m_isDiffsOn && m_model->IsComparing(), isB }, name);
+
+    m_strip->SetCaptions (rows.size() == 2 ? vector<std::wstring> { names.a, names.b } : vector<std::wstring> { name }, rows.size() != 2);
+    m_strip->SetRows     (std::move (rows));
+    m_strip->SetCurrent  (block, m_compare.GetOtherBlock (block));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorPanel::GoToTyped
+//
+//  A block of the image, in decimal or in hex after '$'. The block is
+//  selected and the keys go to the hex view.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BlockInspectorPanel::GoToTyped (const std::wstring & text)
+{
+    uint32_t  block = 0;
+
+
+
+    if (m_model == nullptr || !m_model->IsOpen() || IsBusy() || !TryParseBlock (text, block) || block >= m_model->GetBlockCount())
+    {
+        return false;
+    }
+
+    m_selector.GoToBlock (block);
+
+    if (m_onPressed)
+    {
+        m_onPressed (&m_hexPane.GetHexView());
+    }
+
+    return true;
 }
 
 
@@ -1000,7 +1049,7 @@ void BlockInspectorPanel::ShowBytes()
 
 
     m_hexPane.SetOtherBlock (blockB);
-    m_header.ShowBlock (BlockHeaderText::BuildTitle (m_model->GetBlock(), blockB, m_model->IsComparing()), BlockHeaderText::BuildCapsules (*m_model, m_model->GetBlock()));
+    m_header.ShowBlock (BlockHeaderText::BuildTitle (m_model->GetBlock(), blockB, m_model->IsComparing(), BlockHeaderText::GetSideNames (*m_model)), BlockHeaderText::BuildCapsules (*m_model, m_model->GetBlock()));
 
     if (m_hexPane.ShowBytes (*m_model))
     {
@@ -1105,7 +1154,7 @@ void BlockInspectorPanel::Layout (const RECT & boundsPx, const DxuiDpiScaler & s
     m_splitters.SetBarRect (BlockPanelSplitters::Bar::Tabs, f.tabsSplitter);
     m_splitters.SetBarRect (BlockPanelSplitters::Bar::Hex,  f.hexSplitter);
 
-    m_toolbar.Layout (f.toolbar, scaler);
+    m_toolbar.Layout (f.toolbar, (int) f.rightColumn.left, scaler);
     m_strip->Layout  (f.strip, scaler);
 
     m_imageTabs->Place (f.imageTabs, f.partitionBar, scaler);
@@ -1269,13 +1318,18 @@ void BlockInspectorPanel::FitFields()
 //
 //  BlockInspectorPanel::GetHexTooltip
 //
-//  A byte's offset, then its field and the field's value, then what the
-//  byte's color marks.
+//  A file strip cell's block and its place in the row; or a byte's offset,
+//  then its field and the field's value, then what the byte's color marks.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool BlockInspectorPanel::GetHexTooltip (POINT pointPx, std::wstring & outText, RECT & outAnchorPx, vector<DxuiTooltipSwatch> & outSwatches) const
 {
+    if (m_strip->GetTooltip (pointPx, outText, outAnchorPx))
+    {
+        return true;
+    }
+
     return m_hexPane.GetTooltip (pointPx, *m_model, outText, outAnchorPx, outSwatches);
 }
 
