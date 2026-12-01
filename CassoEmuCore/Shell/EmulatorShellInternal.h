@@ -181,15 +181,6 @@ static constexpr int     s_kSceneInfoIconWidthDp = 13;
 // itself is exact: ComputeStrip solves the standoff in the gaze's frame.)
 static constexpr int     s_kSceneDriveRowPadDp = 10;
 
-// Minimum emulator-viewport (center) the window must always host, plus a
-// small pad past the last menu title, so the bottom drive bar can never be
-// driven up into the menu strip / title (NC) area and menu titles never
-// clip. The drive-bar and title / nav insets are added live by the
-// chrome-band dock around this center.
-static constexpr int     s_kMinCenterWidthDp  = 420;
-static constexpr int     s_kMinCenterHeightDp = 160;
-static constexpr int     s_kMenuRightPadDp    = 12;
-
 // WM_KEYDOWN / WM_CHAR lParam bit 30: "previous key state" — set when the
 // key was already down, i.e. this event is a Windows OS auto-repeat. We
 // gate the emulated keyboard strobe on this so holding a key delivers a

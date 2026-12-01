@@ -95,7 +95,7 @@ public:
 
 private:
     static constexpr int  kZoomStepPercent  = 10;
-    static constexpr int  kMinZoomPercent   = 30;
+    static constexpr int  kMinZoomPercent   = 50;
     static constexpr int  kMaxZoomPercent   = 500;
     static constexpr int  kFullZoomPercent  = 100;
 

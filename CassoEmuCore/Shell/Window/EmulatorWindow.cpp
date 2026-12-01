@@ -1563,7 +1563,6 @@ DxuiMessageResult EmulatorShell::OnGetMinMax (MINMAXINFO * info)
     RECT               rcClient    = {};
     RECT               rcWindow    = {};
     SIZE               minClient   = {};
-    int                menuWidthPx = 0;
     int                ncOverheadW = 0;
     int                ncOverheadH = 0;
 
@@ -1573,17 +1572,10 @@ DxuiMessageResult EmulatorShell::OnGetMinMax (MINMAXINFO * info)
 
     // Client size for the minimum center: the chrome-band dock adds the
     // live title / nav / drive-bar insets around the requested viewport.
-    minClient = m_chrome->GetClientSizeForCenterPx (m_scaler.ToPx (s_kMinCenterWidthDp),
-                                                    m_scaler.ToPx (s_kMinCenterHeightDp));
-
-    // Never narrower than the menu strip's content so every title stays
-    // on-strip. The width is physical client px, the same space as minClient.
-    menuWidthPx = m_chrome->m_mainMenu.GetMenuStripContentWidthPx() + m_scaler.ToPx (s_kMenuRightPadDp);
-
-    if (minClient.cx < menuWidthPx)
-    {
-        minClient.cx = menuWidthPx;
-    }
+    // The smallest window is the picture at 50%. The menu strip's titles past
+    // its right edge are cut off at that size.
+    minClient = m_chrome->GetClientSizeForCenterPx (m_scaler.ToPx (kFramebufferWidth) / 2,
+                                                    m_scaler.ToPx (kFramebufferHeight) / 2);
 
     // Translate the client floor to a window floor via the live NC overhead
     // (the custom chrome keeps this small -- just the resize borders -- but
