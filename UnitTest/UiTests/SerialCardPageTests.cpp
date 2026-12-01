@@ -49,8 +49,9 @@ public:
     //  read again each tick, and gone once the port opens.
     TEST_METHOD (APortTheConnectorHas_IsAWarningUntilItOpens)
     {
-        SerialCardPage  page;
-        std::wstring    problem = L"The Uthernet II cannot listen on TCP port 6502.";
+        std::unique_ptr<SerialCardPage>    pPage   = std::make_unique<SerialCardPage>();
+        SerialCardPage                   & page    = *pPage;
+        std::wstring                       problem = L"The Uthernet II cannot listen on TCP port 6502.";
 
 
 
@@ -91,11 +92,12 @@ public:
     //  the connector, and the drop-downs follow.
     TEST_METHOD (RestoreDefaultsStagesTheShippedSwitchesAndNoConnector)
     {
-        SettingsPanelState  state;
-        SerialCardPage      page;
-        JsonValue           shipped  = ParseOrFail (kShipped);
-        SscSwitches         defaults = SscSwitches::MakeDefault();
-        int                 index    = -1;
+        SettingsPanelState                 state;
+        std::unique_ptr<SerialCardPage>    pPage    = std::make_unique<SerialCardPage>();
+        SerialCardPage                   & page     = *pPage;
+        JsonValue                          shipped  = ParseOrFail (kShipped);
+        SscSwitches                        defaults = SscSwitches::MakeDefault();
+        int                                index    = -1;
 
 
 
@@ -124,10 +126,11 @@ public:
     //  of the PC's COM ports, as a //c's port offers.
     TEST_METHOD (TheConnectorOffersATcpPortForItsSlot_AndTheComPorts)
     {
-        SettingsPanelState  state;
-        SerialCardPage      page;
-        JsonValue           shipped = ParseOrFail (kShipped);
-        int                 index   = -1;
+        SettingsPanelState                 state;
+        std::unique_ptr<SerialCardPage>    pPage   = std::make_unique<SerialCardPage>();
+        SerialCardPage                   & page    = *pPage;
+        JsonValue                          shipped = ParseOrFail (kShipped);
+        int                                index   = -1;
 
 
 
