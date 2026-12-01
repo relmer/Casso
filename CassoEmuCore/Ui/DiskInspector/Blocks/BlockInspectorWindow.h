@@ -109,9 +109,10 @@ protected:
     void  OnWindowClose () override;
 
 private:
-    void  CreateParts  ();
-    void  TransferRaw  (bool isSave);
-    void  UpdateNotice ();
+    void  CreateParts      ();
+    void  TransferRaw      (bool isSave);
+    void  UpdateNotice     ();
+    bool  SendKeyToFocused (IDxuiControl * focused, const DxuiKeyEvent & ev);
 
     //  m_worker follows m_model, so it is destroyed first and its thread
     //  ends before the model goes away.

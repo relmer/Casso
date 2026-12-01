@@ -129,8 +129,12 @@ public:
     //  Whether `focused` is a hex view; if it is, the edit commands act on
     //  its image.
     bool               SelectEditView (const IDxuiControl * focused);
-    void               SetEditState   (const BlockEditState & state) override;
-    BlockHeaderView  & GetHeader      () override       { return m_header; }
+
+    //  A key for a focused hex view, sent to that view alone; false when
+    //  `focused` isn't a hex view.
+    bool               SendKeyToHexView (IDxuiControl * focused, const DxuiKeyEvent & ev, bool & outHandled);
+    void               SetEditState     (const BlockEditState & state) override;
+    BlockHeaderView  & GetHeader        () override       { return m_header; }
 
     //  The overlays, as the corner chips and the View menu turn them.
     bool  IsFilesOn      () const override { return m_isFilesOn; }

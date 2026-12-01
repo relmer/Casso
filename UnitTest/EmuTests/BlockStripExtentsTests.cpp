@@ -140,6 +140,25 @@ public:
     }
 
 
+    TEST_METHOD (Place_ThousandsOfExtentsStayInsideTheRow)
+    {
+        BlockStripExtents::Extents  extents (50000, BlockStripExtent { 1, 1, 0 });
+        RECT                        area    = { 100, 0, 900, 20 };
+        vector<RECT>                rects   = BlockStripExtents::Place (extents, area, 14, 8);
+
+
+
+        Assert::AreEqual ((size_t) 50000, rects.size());
+
+        for (const RECT & rect : rects)
+        {
+            Assert::IsTrue (rect.left >= area.left && rect.right <= area.right && rect.right >= rect.left, L"every rect is inside the row");
+        }
+
+        Assert::AreEqual (area.right, rects.back().right);
+    }
+
+
     TEST_METHOD (BlockX_MarksTheBlocksShareOfItsExtent)
     {
         BlockStripExtent  extent = { 10, 13, 0 };

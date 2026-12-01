@@ -864,6 +864,33 @@ bool BlockInspectorPanel::SelectEditView (const IDxuiControl * focused)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BlockInspectorPanel::SendKeyToHexView
+//
+//  While comparing, both hex views are in edit mode and neither checks
+//  focus, so a key fanned out to the children goes to the view first in
+//  the list. A key for a focused hex view goes to that view alone, and its
+//  image is the one edited. False when `focused` isn't a hex view.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BlockInspectorPanel::SendKeyToHexView (IDxuiControl * focused, const DxuiKeyEvent & ev, bool & outHandled)
+{
+    if (focused == nullptr || !SelectEditView (focused))
+    {
+        return false;
+    }
+
+    outHandled = focused->OnKey (ev);
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BlockInspectorPanel::GetEditHexView
 //
 ////////////////////////////////////////////////////////////////////////////////

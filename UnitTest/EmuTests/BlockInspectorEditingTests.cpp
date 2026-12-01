@@ -223,8 +223,56 @@ public:
             }
         }
 
+        //  Two hex digits typed as the window sends them: each key to the
+        //  focused hex view alone.
+        void TypeAsTheWindowDoes()
+        {
+            bool  isHandled = false;
+
+
+
+            Assert::IsNotNull (focused, L"a view has the keyboard");
+
+            for (wchar_t ch : { L'C', L'3' })
+            {
+                for (DxuiKeyEventKind kind : { DxuiKeyEventKind::Down, DxuiKeyEventKind::Char })
+                {
+                    Assert::IsTrue (panel.SendKeyToHexView (focused, DxuiKeyEvent { kind, (WPARAM) ch }, isHandled), L"the focused control is a hex view");
+                }
+            }
+        }
+
         IDxuiControl  * focused = nullptr;
     };
+
+
+    //  A double-click on a byte of one view, then typing routed as the
+    //  window routes it, edits that view's image. Both views are in edit
+    //  mode while comparing, so a key fanned out to every child would
+    //  reach the first view in the list, whichever was clicked.
+    static void AssertTypingThroughTheWindowEdits (bool isSide, bool isB)
+    {
+        Rig                   rig (true);
+        BlockInspectorModel & image = isB ? *rig.model.GetOtherModel() : rig.model;
+        BlockInspectorModel & other = isB ? rig.model : *rig.model.GetOtherModel();
+
+
+
+        rig.panel.SetOnChildPressed ([&rig] (IDxuiControl * child) { rig.focused = child; });
+        rig.Arrange (RECT { 0, 0, 2000, 2000 }, isSide);
+
+        rig.DoubleClick (isB ? rig.GetViewB() : rig.GetViewA(), kOffset);
+        rig.TypeAsTheWindowDoes();
+
+        Assert::IsTrue (image.GetEdits().IsChanged (kBlock, (int) kOffset), L"the typing edits the image clicked");
+        Assert::IsTrue (other.GetEdits().IsEmpty(), L"and not the other image");
+    }
+
+
+    TEST_METHOD (Typing_AfterADoubleClickInAsViewEditsA_Stacked)    { AssertTypingThroughTheWindowEdits (false, false); }
+    TEST_METHOD (Typing_AfterADoubleClickInAsViewEditsA_SideBySide) { AssertTypingThroughTheWindowEdits (true,  false); }
+    TEST_METHOD (Typing_AfterADoubleClickInBsViewEditsB_Stacked)    { AssertTypingThroughTheWindowEdits (false, true); }
+    TEST_METHOD (Typing_AfterADoubleClickInBsViewEditsB_SideBySide) { AssertTypingThroughTheWindowEdits (true,  true); }
 
 
     //  A double-click on a byte of one view, at each arrangement, edits

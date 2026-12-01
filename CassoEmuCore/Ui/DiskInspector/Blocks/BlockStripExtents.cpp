@@ -158,8 +158,9 @@ std::wstring BlockStripExtents::FormatTip (size_t index, const BlockStripExtent 
 //
 //  Each extent has the least width, and the room left over is shared in
 //  proportion to the blocks, the last rect taking the width rounding left over so
-//  the rects end at the area's right. When even the least widths don't
-//  fit, the rects share the room equally.
+//  the rects end at the area's right. When even the least widths and the
+//  links don't fit, the links are dropped and the rects share the width
+//  equally, so every rect stays inside the area; a rect can then be empty.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -167,6 +168,7 @@ vector<RECT> BlockStripExtents::Place (const Extents & extents, const RECT & are
 {
     vector<RECT>  rects;
     int           count  = (int) extents.size();
+    int64_t       width  = area.right - area.left;
     int           room   = 0;
     int           spare  = 0;
     uint64_t      blocks = CountBlocks (extents);
@@ -175,24 +177,29 @@ vector<RECT> BlockStripExtents::Place (const Extents & extents, const RECT & are
 
 
 
-    if (count == 0 || area.right <= area.left)
+    if (count == 0 || width <= 0)
     {
         return rects;
     }
 
-    room  = std::max (0, (int) (area.right - area.left) - linkPx * (count - 1));
+    rects.reserve ((size_t) count);
+
+    if ((int64_t) (minPx + linkPx) * count - linkPx > width)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            rects.push_back ({ (LONG) (area.left + width * i / count), area.top, (LONG) (area.left + width * (i + 1) / count), area.bottom });
+        }
+
+        return rects;
+    }
+
+    room  = (int) width - linkPx * (count - 1);
     spare = std::max (0, room - minPx * count);
 
     for (int i = 0; i < count; i++)
     {
-        if (room < minPx * count)
-        {
-            w = room / count;
-        }
-        else
-        {
-            w = minPx + (int) ((uint64_t) spare * extents[(size_t) i].GetCount() / std::max<uint64_t> (blocks, 1));
-        }
+        w = minPx + (int) ((uint64_t) spare * extents[(size_t) i].GetCount() / std::max<uint64_t> (blocks, 1));
 
         if (i == count - 1)
         {

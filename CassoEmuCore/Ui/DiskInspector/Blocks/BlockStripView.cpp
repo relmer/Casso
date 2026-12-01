@@ -142,7 +142,9 @@ float BlockStripView::MeasureText (IDxuiTextRenderer & text, const std::wstring 
 //
 //  BlockStripView::DrawFitted
 //
-//  A label drawn only when it fits the width it has.
+//  A label drawn only when it fits the width it has. A width under half
+//  the font size is skipped without measuring, so a strip of thousands of
+//  thin extents doesn't lay out text for each one.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -153,7 +155,7 @@ bool BlockStripView::DrawFitted (IDxuiTextRenderer & text, const std::wstring & 
 
 
 
-    if (w <= 0.0f || MeasureText (text, label, fontPx) > w)
+    if (w < 0.5f * fontPx || MeasureText (text, label, fontPx) > w)
     {
         return false;
     }
@@ -212,9 +214,14 @@ void BlockStripView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, co
 
         for (size_t i = 0; i < rects.size(); i++)
         {
+            if (rects[i].right <= rects[i].left)
+            {
+                continue;
+            }
+
             mid = (float) (rects[i].top + rects[i].bottom) / 2.0f;
 
-            if (i + 1 < rects.size())
+            if (i + 1 < rects.size() && rects[i + 1].left > rects[i].right)
             {
                 painter.DrawLine ((float) rects[i].right, mid, (float) rects[i + 1].left, mid, line, theme.ForegroundMuted());
             }
@@ -263,7 +270,7 @@ void BlockStripView::PaintExtent (IDxuiPainter & painter, IDxuiTextRenderer & te
     {
         (void) DrawFitted (text, first, x, y, w, h, ink, DxuiTextHAlign::Center);
     }
-    else
+    else if (w >= fontPx)
     {
         ends = std::max (MeasureText (text, first, fontPx), MeasureText (text, last, fontPx)) + pad;
 

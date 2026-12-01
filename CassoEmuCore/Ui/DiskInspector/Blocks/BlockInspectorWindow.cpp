@@ -452,17 +452,17 @@ bool BlockInspectorWindow::OnKey (const DxuiKeyEvent & ev)
         return true;
     }
 
+    focused = GetFocusManager().GetFocusedControl();
+
     if (ev.kind != DxuiKeyEventKind::Down)
     {
-        return DxuiPanel::OnKey (ev);
+        return SendKeyToFocused (focused, ev);
     }
 
     if (m_commandSet->TryRunWindowKey (ev, isResult))
     {
         return isResult;
     }
-
-    focused = GetFocusManager().GetFocusedControl();
 
     //  Text being typed takes its keys first: Ctrl+A, the clipboard, undo,
     //  Escape and the arrows.
@@ -493,6 +493,33 @@ bool BlockInspectorWindow::OnKey (const DxuiKeyEvent & ev)
     if (ev.vk == VK_RETURN)
     {
         return focused != nullptr && focused->OnKey (ev);
+    }
+
+    return SendKeyToFocused (focused, ev);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorWindow::SendKeyToFocused
+//
+//  A key for a focused hex view goes to that view alone; any other key
+//  fans out to the children.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BlockInspectorWindow::SendKeyToFocused (IDxuiControl * focused, const DxuiKeyEvent & ev)
+{
+    bool  isHandled = false;
+
+
+
+    if (m_panel->SendKeyToHexView (focused, ev, isHandled))
+    {
+        return isHandled;
     }
 
     return DxuiPanel::OnKey (ev);
