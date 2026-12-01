@@ -7,8 +7,6 @@
 #include "Ui/DiskInspector/Blocks/BlockHexView.h"
 #include "Ui/DiskInspector/DiskInspectorPalette.h"
 #include "Core/NumberFormat.h"
-#include "Core/TextEncoding.h"
-#include "Devices/Disk/Inspector/DiskComparer.h"
 
 
 
@@ -18,38 +16,106 @@
 //
 //  BlockHexPane::Create
 //
+//  B's view is read-only. The link copies A's settings and scroll to B's
+//  view and back.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void BlockHexPane::Create (DxuiPanel & parent)
 {
-    m_hex    = parent.CreateChild<BlockHexView>();
+    m_hexA   = parent.CreateChild<BlockHexView>();
+    m_hexB   = parent.CreateChild<BlockHexView>();
     m_fields = parent.CreateChild<BlockFieldsView>();
 
-    m_source.SetAbsentMark (BlockHexSource::kMarkAbsent);
+    InitView (*m_hexA, m_streamA);
+    InitView (*m_hexB, m_streamB);
 
-    m_hex->SetBytesPerRow  (kBytesPerRow);
-    m_hex->SetTextEncoding (DxuiHexView::TextEncoding::AppleHighBit);
-    m_hex->SetMarkColor    ([this] (uint8_t mark, uint32_t & outArgb)
+    m_hexB->GetHostEdit().SetEditable (false);
+    m_hexB->SetVisible (false);
+
+    m_link.Link (*m_hexA, *m_hexB);
+    m_link.SetOnScrolled ([this] (bool fromFirst)
     {
-        outArgb = GetMarkColor (mark);
+        (void) fromFirst;
 
-        return mark != BlockHexSource::kMarkNone && mark != BlockHexSource::kMarkDiffers && mark != BlockHexSource::kMarkField && mark != BlockHexSource::kMarkAbsent;
+        OnViewMoved();
     });
-    m_hex->SetByteStyle    ([this] (uint64_t offset, uint8_t mark, bool isSelected, DxuiHexViewTypes::Column column, DxuiHexViewTypes::ByteStyle & outStyle)
+
+    m_hexA->SetOnSelectionChanged ([this] () { OnViewMoved(); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockHexPane::InitView
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockHexPane::InitView (BlockHexView & view, BoxedHexStream & stream)
+{
+    stream.SetAbsentMark (BlockHexSource::kMarkAbsent);
+    stream.SetLabel      ([] (uint32_t block) { return L"Block " + NumberFormat::FormatInteger (block); });
+    stream.SetStyle      ([this] (uint32_t block) { return GetBoxStyle (block); });
+
+    view.SetSource       (&stream);
+    view.SetBytesPerRow  (kBytesPerRow);
+    view.SetTextEncoding (DxuiHexView::TextEncoding::AppleHighBit);
+    view.SetMarkColor    ([this] (uint8_t mark, uint32_t & outArgb)
     {
+        uint8_t  kind = mark & kMarkMask;
+
+
+
+        outArgb = GetMarkColor (kind);
+
+        return kind != BlockHexSource::kMarkNone && kind != BlockHexSource::kMarkDiffers && kind != BlockHexSource::kMarkField && kind != BlockHexSource::kMarkAbsent;
+    });
+    view.SetByteStyle    ([this] (uint64_t offset, uint8_t mark, bool isSelected, DxuiHexViewTypes::Column column, DxuiHexViewTypes::ByteStyle & outStyle)
+    {
+        (void) offset;
         (void) column;
 
-        return PickStyle (offset, mark, isSelected, outStyle);
+        return PickStyle (mark, isSelected, outStyle);
     });
 
-    m_hex->GetHostEdit().SetIsChanged ([] (uint64_t offset, uint8_t mark)
+    view.GetHostEdit().SetIsChanged ([] (uint64_t offset, uint8_t mark)
     {
         (void) offset;
 
-        return mark == BlockHexSource::kMarkChanged;
+        return (mark & kMarkMask) == BlockHexSource::kMarkChanged;
     });
 
-    m_hex->SetTightRegionEdges (true);
+    view.SetTightRegionEdges (true);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockHexPane::GetBoxStyle
+//
+//  The current block's box is raised, and it and the blocks highlighted on
+//  the map are outlined in the accent color; any other box has a plain
+//  edge.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+BoxedHexStream::BoxStyle BlockHexPane::GetBoxStyle (uint32_t block) const
+{
+    BoxedHexStream::BoxStyle  style;
+    bool                      isLit = std::find (m_highlighted.begin(), m_highlighted.end(), block) != m_highlighted.end();
+
+
+
+    style.isRaised = block == m_current;
+    style.argb     = (style.isRaised || isLit) ? m_linkArgb : m_edgeArgb;
+
+    return style;
 }
 
 
@@ -66,28 +132,30 @@ void BlockHexPane::Create (DxuiPanel & parent)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool BlockHexPane::PickStyle (uint64_t offset, uint8_t mark, bool isSelected, DxuiHexViewTypes::ByteStyle & outStyle) const
+bool BlockHexPane::PickStyle (uint8_t mark, bool isSelected, DxuiHexViewTypes::ByteStyle & outStyle) const
 {
-    bool      isB = false;
-    uint32_t  at  = 0;
+    uint8_t  kind = mark & kMarkMask;
 
 
 
     outStyle = DxuiHexViewTypes::ByteStyle();
 
-    if (!isSelected && mark == BlockHexSource::kMarkDiffers)
+    if (isSelected)
+    {
+        return false;
+    }
+
+    if (kind == BlockHexSource::kMarkDiffers)
     {
         outStyle.underline = m_differenceArgb | 0xFF000000u;
     }
 
-    if (!isSelected && m_isComparing && ToBlockOffset (offset, isB, at) && at < m_isMatch.size() && m_isMatch[at])
+    if (m_isComparing && (mark & kMatchBit) != 0)
     {
         outStyle.ink = m_matchInkArgb;
     }
 
-    //  The field under the pointer in the field list has the list's hover
-    //  fill behind its bytes.
-    if (!isSelected && mark == BlockHexSource::kMarkField)
+    if (kind == BlockHexSource::kMarkField)
     {
         outStyle.fill = m_hoverArgb;
     }
@@ -134,6 +202,7 @@ void BlockHexPane::SetTheme (const IDxuiTheme & theme)
     m_linkArgb       = theme.Accent();
     m_hoverArgb      = theme.ContentHover();
     m_matchInkArgb   = DxuiColor::Mix (theme.TextViewBackground(), theme.Foreground(), kMatchInkShare);
+    m_edgeArgb       = DxuiColor::Mix (theme.TextViewBackground(), theme.Foreground(), kEdgeShare);
 
     m_fields->SetDifferenceArgb (m_differenceArgb);
 }
@@ -146,25 +215,37 @@ void BlockHexPane::SetTheme (const IDxuiTheme & theme)
 //
 //  BlockHexPane::ShowBytes
 //
-//  The block's bytes, or the header's, with their marks and fields. While
-//  comparing, the other image's block too, and its fields beside this one's.
+//  The current block's fields, and while comparing, B's beside them. Each
+//  loaded block in view is copied into the streams, and the current block
+//  too, wherever the views are. A new current block that isn't the view's
+//  block is scrolled to, with the caret on its first byte.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool BlockHexPane::ShowBytes (BlockInspectorModel & model)
 {
-    BlockInspectorModel::Block  bytes   = {};
-    BlockInspectorModel::Block  other   = {};
-    vector<BlockField>          fields;
-    vector<BlockField>          fieldsB;
-    uint32_t                    block   = model.GetBlock();
-    int64_t                     drawn   = (int64_t) block;
-    bool                        isNew   = drawn != m_drawn;
-    bool                        wasB    = m_isComparing;
-    HRESULT                     hr      = S_OK;
-    size_t                      i       = 0;
+    BlockInspectorModel::Block    bytes   = {};
+    BlockInspectorModel::Block    other   = {};
+    vector<BlockField>            fields;
+    vector<BlockField>            fieldsB;
+    BlockInspectorModel         * modelB  = model.GetOtherModel();
+    uint32_t                      block   = model.GetBlock();
+    bool                          isNew   = (int64_t) block != m_drawn;
+    bool                          wasB    = m_isComparing;
+    uint32_t                      first   = 0;
+    uint32_t                      last    = 0;
+    HRESULT                       hr      = S_OK;
 
 
+
+    m_isComparing = model.IsComparing() && model.IsOpen();
+    m_current     = block;
+
+    m_streamA.SetLayout (model.GetBlockCount(), (uint32_t) BlockInspectorModel::kBlockBytes);
+    m_streamB.SetLayout (m_isComparing && modelB != nullptr ? modelB->GetBlockCount() : 0, (uint32_t) BlockInspectorModel::kBlockBytes);
+    m_streamA.ClearBoxes();
+    m_streamB.ClearBoxes();
+    m_highlighted.clear();
 
     hr = model.ReadBlock (block, bytes);
     IGNORE_RETURN_VALUE (hr, S_OK);
@@ -173,73 +254,46 @@ bool BlockHexPane::ShowBytes (BlockInspectorModel & model)
     m_fields->SetHeading   (L"Fields in block " + NumberFormat::FormatInteger (block));
     m_fields->SetEmptyText (L"There are no fields in this block.");
 
-    m_isComparing = model.IsComparing() && model.IsOpen();
-    m_bytesA.assign (bytes.begin(), bytes.end());
-    m_marksA.assign (bytes.size(), BlockHexSource::kMarkNone);
-    m_bytesB.clear();
-    m_isMatch.clear();
-
-    for (i = 0; i < bytes.size(); i++)
-    {
-        if (model.GetEdits().IsChanged (block, (int) i))
-        {
-            m_marksA[i] = BlockHexSource::kMarkChanged;
-        }
-    }
-
-    if (m_isComparing)
+    if (m_isComparing && modelB != nullptr)
     {
         hr = model.ReadOtherBlock (m_otherBlock == kSameBlock ? block : m_otherBlock, other);
         IGNORE_RETURN_VALUE (hr, S_OK);
 
-        m_bytesB.assign (other.begin(), other.end());
-        m_isMatch.assign (bytes.size(), true);
-        //  B's fields from B's maps, at B's block.
-        if (model.GetOtherModel() != nullptr)
-        {
-            model.GetOtherModel()->GetFields (m_otherBlock == kSameBlock ? block : m_otherBlock, other, fieldsB);
-        }
-
-        for (i = 0; i < bytes.size(); i++)
-        {
-            m_isMatch[i] = bytes[i] == other[i];
-
-            if (!m_isMatch[i] && model.IsDifferent (block))
-            {
-                m_marksA[i] = BlockHexSource::kMarkDiffers;
-            }
-        }
+        modelB->GetFields (m_otherBlock == kSameBlock ? block : m_otherBlock, other, fieldsB);
     }
 
-    for (const BlockField & field : fields)
-    {
-        if (field.link != BlockField::kNoLink)
-        {
-            MarkFieldBytes (m_marksA, field.offset, field.length, field.pairOffset, BlockHexSource::kMarkLink);
-        }
-    }
-
-    //  The field under the pointer in the field list, marked again each time
-    //  the marks are rebuilt; no field of a new block is under the pointer yet.
+    //  The field under the pointer in the field list is marked again each
+    //  time the marks are rebuilt; no field of a new block is under the
+    //  pointer yet.
     if (isNew)
     {
         m_hoverField = {};
     }
 
-    if (m_hoverField.length > 0)
+    if (isNew && (int64_t) GetViewBlock() != (int64_t) block)
     {
-        MarkFieldBytes (m_marksA, m_hoverField.offset, m_hoverField.length, m_hoverField.pairOffset, BlockHexSource::kMarkField);
+        ScrollToBlock (block);
     }
 
-    ComposeBytes();
+    GetShownBlocks (first, last);
+
+    for (uint32_t shown = first; shown <= last && shown < model.GetBlockCount(); shown++)
+    {
+        if (shown != block && model.IsLoaded (shown))
+        {
+            CopyBlock (model, shown);
+        }
+    }
+
+    CopyBlock (model, block);
 
     if (isNew)
     {
         m_fields->SetFields (std::move (fields));
         m_fieldTip.Hide();
 
-        m_drawn = drawn;
-        m_hex->GetHostEdit().ResetNibble();
+        m_drawn = block;
+        m_hexA->GetHostEdit().ResetNibble();
     }
     else
     {
@@ -249,12 +303,99 @@ bool BlockHexPane::ShowBytes (BlockInspectorModel & model)
     m_fields->SetOtherFields (std::move (fieldsB));
     m_fields->SetColumnNames (BlockHeaderText::GetSideNames (model));
 
-    if (isNew || wasB != m_isComparing)
-    {
-        m_hex->SetSource (&m_source);
-    }
+    m_hexB->SetVisible (m_isComparing);
 
     return isNew || wasB != m_isComparing;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockHexPane::CopyBlock
+//
+//  A block's bytes into A's stream, marked: a pending edit, a byte that
+//  differs from B's, a link, and on the current block, the field under the
+//  pointer. While comparing, B's block of the same number goes into B's
+//  stream with its differing bytes marked, and a byte that matches has the
+//  match bit in both.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockHexPane::CopyBlock (BlockInspectorModel & model, uint32_t block)
+{
+    BlockInspectorModel::Block  bytes   = {};
+    BlockInspectorModel::Block  other   = {};
+    vector<uint8_t>             marks (BlockInspectorModel::kBlockBytes, BlockHexSource::kMarkNone);
+    vector<uint8_t>             marksB;
+    vector<BlockField>          fields;
+    bool                        isOther = m_isComparing && block < m_streamB.GetBoxCount();
+    HRESULT                     hr      = S_OK;
+
+
+
+    hr = model.ReadBlock (block, bytes);
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+    if (model.IsHighlighted (block))
+    {
+        m_highlighted.push_back (block);
+    }
+
+    for (size_t i = 0; i < marks.size(); i++)
+    {
+        if (model.GetEdits().IsChanged (block, (int) i))
+        {
+            marks[i] = BlockHexSource::kMarkChanged;
+        }
+    }
+
+    model.GetFields (block, bytes, fields);
+
+    for (const BlockField & field : fields)
+    {
+        if (field.link != BlockField::kNoLink)
+        {
+            MarkFieldBytes (marks, field.offset, field.length, field.pairOffset, BlockHexSource::kMarkLink);
+        }
+    }
+
+    if (block == m_current && m_hoverField.length > 0)
+    {
+        MarkFieldBytes (marks, m_hoverField.offset, m_hoverField.length, m_hoverField.pairOffset, BlockHexSource::kMarkField);
+    }
+
+    if (isOther)
+    {
+        hr = model.ReadOtherBlock (block, other);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+
+        marksB.assign (marks.size(), BlockHexSource::kMarkNone);
+
+        for (size_t i = 0; i < marks.size(); i++)
+        {
+            if (bytes[i] == other[i])
+            {
+                marks[i]  |= kMatchBit;
+                marksB[i] |= kMatchBit;
+            }
+            else
+            {
+                marksB[i] = BlockHexSource::kMarkDiffers;
+
+                if (marks[i] == BlockHexSource::kMarkNone && model.IsDifferent (block))
+                {
+                    marks[i] = BlockHexSource::kMarkDiffers;
+                }
+            }
+        }
+
+        m_streamB.SetBox (block, other, marksB);
+    }
+
+    m_streamA.SetBox (block, bytes, marks);
 }
 
 
@@ -288,92 +429,21 @@ void BlockHexPane::MarkFieldBytes (vector<uint8_t> & ioMarks, uint32_t offset, u
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  BlockHexPane::ComposeBytes
-//
-//  The hex view's bytes from A's and B's blocks. Outside a comparison they
-//  are A's block. While comparing they are BlockCompareRows' rows, each
-//  as wide as the view's, a pair's B row with its differing bytes marked,
-//  and the rest of a short row absent.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void BlockHexPane::ComposeBytes()
-{
-    uint32_t              width  = (uint32_t) std::max (1, m_hex->GetBytesPerRow());
-    vector<Byte>          view;
-    vector<uint8_t>       marks;
-    vector<std::wstring>  labels;
-    uint32_t              at     = 0;
-    size_t                i      = 0;
-
-
-
-    if (!m_isComparing)
-    {
-        m_composedRow = 0;
-        m_source.SetBytes     (m_bytesA);
-        m_source.SetRowLabels ({}, 1);
-
-        for (i = 0; i < m_marksA.size(); i++)
-        {
-            m_source.SetMark (i, m_marksA[i]);
-        }
-
-        return;
-    }
-
-    m_composedRow = width;
-    m_rows.Build (m_isMatch, width);
-
-    view.assign  (m_rows.GetRowCount() * width, 0);
-    marks.assign (view.size(), BlockHexSource::kMarkAbsent);
-
-    for (size_t row = 0; row < m_rows.GetRowCount(); row++)
-    {
-        const BlockCompareRow  & r = m_rows.GetRow (row);
-
-        labels.push_back (m_rows.GetRowLabel (row));
-
-        for (uint32_t column = 0; column < r.count; column++)
-        {
-            at = r.first + column;
-            i  = row * width + column;
-
-            view[i]  = r.isB ? m_bytesB[at] : m_bytesA[at];
-            marks[i] = !r.isB ? m_marksA[at] : m_isMatch[at] ? BlockHexSource::kMarkNone : BlockHexSource::kMarkDiffers;
-        }
-    }
-
-    m_source.SetBytes     (view);
-    m_source.SetRowLabels (std::move (labels), width);
-
-    for (i = 0; i < marks.size(); i++)
-    {
-        m_source.SetMark (i, marks[i]);
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  BlockHexPane::ToBlockOffset
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool BlockHexPane::ToBlockOffset (uint64_t viewOffset, bool & outIsB, uint32_t & outOffset) const
+bool BlockHexPane::ToBlockOffset (uint64_t viewOffset, uint32_t & outBlock, uint32_t & outOffset) const
 {
-    if (!m_isComparing)
+    if (viewOffset >= m_streamA.GetByteCount())
     {
-        outIsB    = false;
-        outOffset = (uint32_t) viewOffset;
-
-        return viewOffset < m_bytesA.size();
+        return false;
     }
 
-    return m_rows.ToBlock (viewOffset, outIsB, outOffset);
+    outBlock  = (uint32_t) (viewOffset / BlockInspectorModel::kBlockBytes);
+    outOffset = (uint32_t) (viewOffset % BlockInspectorModel::kBlockBytes);
+
+    return true;
 }
 
 
@@ -386,9 +456,117 @@ bool BlockHexPane::ToBlockOffset (uint64_t viewOffset, bool & outIsB, uint32_t &
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-uint64_t BlockHexPane::ToViewOffset (uint32_t blockOffset) const
+uint64_t BlockHexPane::ToViewOffset (uint32_t block, uint32_t offset) const
 {
-    return m_isComparing ? m_rows.ToView (blockOffset, false) : blockOffset;
+    return m_streamA.GetBoxStart (block) + offset;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockHexPane::GetShownBlocks
+//
+//  Before the view is laid out, the rows in view are unknown, and the top
+//  row's block alone is in view.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockHexPane::GetShownBlocks (uint32_t & outFirst, uint32_t & outLast) const
+{
+    uint64_t  perRow = (uint64_t) std::max (1, m_hexA->GetBytesPerRow());
+    uint64_t  rows   = (uint64_t) std::max (1, m_hexA->GetRowCap());
+    uint64_t  top    = m_hexA->GetTopRow() * perRow;
+
+
+
+    outFirst = m_streamA.GetBoxAt (top);
+    outLast  = m_streamA.GetBoxAt (top + rows * perRow - 1);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockHexPane::GetViewBlock
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t BlockHexPane::GetViewBlock() const
+{
+    uint32_t  first = 0;
+    uint32_t  last  = 0;
+    uint32_t  caret = 0;
+
+
+
+    GetShownBlocks (first, last);
+
+    if (m_hexA->HasSelection())
+    {
+        caret = m_streamA.GetBoxAt (m_hexA->GetCaret());
+
+        if (caret >= first && caret <= last)
+        {
+            return caret;
+        }
+    }
+
+    return first;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockHexPane::ScrollToBlock
+//
+//  The caret goes on the block's first byte, so the view's block is the
+//  block wherever the views scroll to next.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockHexPane::ScrollToBlock (uint32_t block)
+{
+    uint64_t  perRow = (uint64_t) std::max (1, m_hexA->GetBytesPerRow());
+
+
+
+    m_isQuiet = true;
+
+    if (m_hexA->HasSelection() && m_streamA.GetBoxAt (m_hexA->GetCaret()) != block)
+    {
+        m_hexA->SelectByte (m_streamA.GetBoxStart (block), DxuiHexViewTypes::Column::Hex);
+    }
+
+    m_hexA->SetTopRow (m_streamA.GetBoxStart (block) / perRow);
+    DxuiHexViewLink::CopyScroll (*m_hexA, *m_hexB);
+
+    m_isQuiet = false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockHexPane::OnViewMoved
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockHexPane::OnViewMoved()
+{
+    if (!m_isQuiet && m_onViewBlock)
+    {
+        m_onViewBlock (GetViewBlock());
+    }
 }
 
 
@@ -416,16 +594,37 @@ void BlockHexPane::MarkField (BlockInspectorModel & model, const BlockField * fi
 //
 //  BlockHexPane::Layout
 //
+//  While comparing, the views go side by side or stacked, whichever fits
+//  more of a block at once, with a title row over each.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void BlockHexPane::Layout (const RECT & hexPx, const RECT & fieldsPx, const DxuiDpiScaler & scaler)
 {
-    m_hex->SetVisible    (true);
-    m_fields->SetVisible (true);
+    HexPairLayout::Inputs  in;
 
-    m_hex->Layout    (hexPx, scaler);
+
+
+    in.area      = hexPx;
+    in.isPair    = m_isComparing;
+    in.rowDip    = kTitleRowDip;
+    in.unitBytes = (int) BlockInspectorModel::kBlockBytes;
+    in.pickBytes = [&scaler] (float widthPx) { return HexPairLayout::FitBytesPerRow (scaler, widthPx, kBytesPerRow); };
+
+    m_pair = HexPairLayout::Place (in, scaler);
+
+    m_isQuiet = true;
+
+    m_hexA->SetVisible   (true);
+    m_hexB->SetVisible   (m_isComparing);
+    m_fields->SetVisible (!IsRectEmpty (&fieldsPx));
+
+    m_hexA->Layout   (m_pair.a, scaler);
+    m_hexB->Layout   (m_isComparing ? m_pair.b : RECT {}, scaler);
     m_fields->Layout (fieldsPx, scaler);
-    FitRows ((int) (m_hex->GetBounds().right - m_hex->GetBounds().left), scaler);
+    FitRows ((int) (m_pair.a.right - m_pair.a.left), scaler);
+
+    m_isQuiet = false;
 }
 
 
@@ -440,12 +639,12 @@ void BlockHexPane::Layout (const RECT & hexPx, const RECT & fieldsPx, const Dxui
 
 bool BlockHexPane::RefitRows (const DxuiDpiScaler & scaler)
 {
-    if (m_hex->GetContentWidthPx() == m_contentPx)
+    if (m_hexA->GetContentWidthPx() == m_contentPx)
     {
         return false;
     }
 
-    FitRows ((int) (m_hex->GetBounds().right - m_hex->GetBounds().left), scaler);
+    FitRows ((int) (m_hexA->GetBounds().right - m_hexA->GetBounds().left), scaler);
 
     return true;
 }
@@ -458,37 +657,48 @@ bool BlockHexPane::RefitRows (const DxuiDpiScaler & scaler)
 //
 //  BlockHexPane::FitRows
 //
-//  The most bytes in a row, of 16, 8 and 4, whose columns fit the hex
-//  view's width, so no scroll bar across is drawn. Before the view has
-//  measured its text, the rows stay as they are.
+//  The most bytes in a row, of 16, 8 and 4, whose columns fit A's view, so
+//  no scroll bar across is drawn; B's view takes the same. Before the view
+//  has measured its text, the rows stay as they are. The views stay at the
+//  same block.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void BlockHexPane::FitRows (int widthPx, const DxuiDpiScaler & scaler)
 {
-    int  room  = widthPx - scaler.ToPx ((int) kHexScrollDip);
-    int  bytes = m_hex->GetBytesPerRow();
+    int       room   = widthPx - scaler.ToPx ((int) kHexScrollDip);
+    int       bytes  = m_hexA->GetBytesPerRow();
+    int       was    = bytes;
+    uint64_t  topAt  = m_hexA->GetTopRow() * (uint64_t) std::max (1, was);
+    bool      quiet  = m_isQuiet;
 
 
 
     for (int count : { 16, 8, 4 })
     {
-        m_hex->SetBytesPerRow (count);
+        m_hexA->SetBytesPerRow (count);
         bytes = count;
 
-        if (m_hex->GetContentWidthPx() == 0 || m_hex->GetContentWidthPx() <= room)
+        if (m_hexA->GetContentWidthPx() == 0 || m_hexA->GetContentWidthPx() <= room)
         {
             break;
         }
     }
 
-    m_hex->SetBytesPerRow (bytes);
-    m_contentPx = m_hex->GetContentWidthPx();
+    m_isQuiet = true;
 
-    if (m_isComparing && m_composedRow != (uint32_t) bytes)
+    m_hexA->SetBytesPerRow (bytes);
+    m_hexB->SetBytesPerRow (bytes);
+
+    if (bytes != was)
     {
-        ComposeBytes();
+        m_hexA->SetTopRow (topAt / (uint64_t) bytes);
     }
+
+    DxuiHexViewLink::CopyScroll (*m_hexA, *m_hexB);
+
+    m_isQuiet   = quiet;
+    m_contentPx = m_hexA->GetContentWidthPx();
 }
 
 
@@ -503,14 +713,14 @@ void BlockHexPane::FitRows (int widthPx, const DxuiDpiScaler & scaler)
 
 int BlockHexPane::MeasureMinHexPx (const DxuiDpiScaler & scaler)
 {
-    int  bytes  = m_hex->GetBytesPerRow();
+    int  bytes  = m_hexA->GetBytesPerRow();
     int  width  = 0;
 
 
 
-    m_hex->SetBytesPerRow (kMinHexBytes);
-    width = m_hex->GetContentWidthPx() > 0 ? m_hex->GetContentWidthPx() + scaler.ToPx ((int) kHexScrollDip) : 0;
-    m_hex->SetBytesPerRow (bytes);
+    m_hexA->SetBytesPerRow (kMinHexBytes);
+    width = m_hexA->GetContentWidthPx() > 0 ? m_hexA->GetContentWidthPx() + scaler.ToPx ((int) kHexScrollDip) : 0;
+    m_hexA->SetBytesPerRow (bytes);
 
     return width;
 }
@@ -534,6 +744,11 @@ int BlockHexPane::FitHexWidthPx (int widthPx, const DxuiDpiScaler & scaler)
 
 
 
+    if (m_isComparing)
+    {
+        return widthPx;
+    }
+
     FitRows (widthPx - 2 * frame, scaler);
 
     if (m_contentPx == 0)
@@ -552,43 +767,54 @@ int BlockHexPane::FitHexWidthPx (int widthPx, const DxuiDpiScaler & scaler)
 //
 //  BlockHexPane::GetTooltip
 //
-//  A split pointer's high byte lies outside its field, at pairOffset. A
-//  byte of the other image's block has the field at its offset in this
-//  block, since the two blocks are compared byte for byte.
+//  A split pointer's high byte lies outside its field, at pairOffset. The
+//  fields are the current block's, so a byte of another block has no field
+//  in the tip.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool BlockHexPane::GetTooltip (POINT pointPx, const BlockInspectorModel & model, std::wstring & outText, RECT & outAnchorPx, vector<DxuiTooltipSwatch> & outSwatches) const
 {
-    DxuiHexView::HitResult  hit      = m_hex->IsVisible() ? m_hex->HitTestPoint (pointPx) : DxuiHexView::HitResult();
+    RECT                    boundsB  = m_hexB->GetBounds();
+    bool                    isB      = m_hexB->IsVisible() && PtInRect (&boundsB, pointPx) != FALSE;
+    const BlockHexView    & view     = isB ? *m_hexB : *m_hexA;
+    DxuiHexView::HitResult  hit      = view.IsVisible() ? view.HitTestPoint (pointPx) : DxuiHexView::HitResult();
     uint8_t                 mark     = BlockHexSource::kMarkNone;
     const BlockField      * field    = nullptr;
     int                     noteLine = -1;
-    bool                    isB      = false;
+    uint32_t                block    = 0;
     uint32_t                at       = 0;
+    std::wstring            side;
 
 
 
-    if (!hit.hit || hit.offset >= m_source.GetByteCount() || !ToBlockOffset (hit.offset, isB, at))
+    if (!hit.hit || !ToBlockOffset (hit.offset, block, at) || view.GetSource()->IsByteAbsent (hit.offset))
     {
         return false;
     }
 
-    m_source.ReadMarks (hit.offset, std::span<uint8_t> (&mark, 1));
+    view.GetSource()->ReadMarks (hit.offset, std::span<uint8_t> (&mark, 1));
+    mark &= kMarkMask;
 
     for (const BlockField & candidate : m_fields->GetFields())
     {
-        if (field == nullptr && (candidate.Contains (at) || candidate.pairOffset == (int) at))
+        if (block == m_current && !isB && field == nullptr && (candidate.Contains (at) || candidate.pairOffset == (int) at))
         {
             field = &candidate;
         }
     }
 
-    outText = BlockHeaderText::BuildByteTip (at, mark, field, isB ? GetThisName (model) : BlockHeaderText::GetOtherName (model), noteLine);
+    if (m_isComparing)
+    {
+        side = isB ? BlockHeaderText::GetSideNames (model).b : BlockHeaderText::GetSideNames (model).a;
+    }
+
+    outText = L"Block " + NumberFormat::FormatInteger (block) + L"\n"
+            + BlockHeaderText::BuildByteTip (at, mark, field, side, noteLine);
 
     if (noteLine >= 0)
     {
-        outSwatches = { { noteLine, GetMarkColor (mark) } };
+        outSwatches = { { noteLine + 1, GetMarkColor (mark) } };
     }
     else
     {
@@ -606,20 +832,32 @@ bool BlockHexPane::GetTooltip (POINT pointPx, const BlockInspectorModel & model,
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  BlockHexPane::GetThisName
-//
-//  This image's name beside the other image's, while comparing.
+//  BlockHexPane::PaintTitles
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring BlockHexPane::GetThisName (const BlockInspectorModel & model)
+void BlockHexPane::PaintTitles (IDxuiTextRenderer & text, const IDxuiTheme & theme, const BlockInspectorModel & model, const DxuiDpiScaler & scaler) const
 {
-    if (!model.IsComparing() || !model.IsOpen())
+    float  textPx = scaler.ToPxf (kTitleTextDip);
+
+
+
+    if (!m_isComparing)
     {
-        return std::wstring();
+        return;
     }
 
-    return BlockHeaderText::GetSideNames (model).a;
+    for (int side = 0; side < 2; side++)
+    {
+        const RECT          & r    = (side == 0) ? m_pair.titleA : m_pair.titleB;
+        const std::wstring    name = (side == 0) ? BlockHeaderText::GetSideNames (model).a : BlockHeaderText::GetSideNames (model).b;
+
+
+
+        text.DrawString (name.c_str(), (float) r.left, (float) r.top, (float) (r.right - r.left), (float) (r.bottom - r.top),
+                         theme.HeadingForeground(), textPx, DxuiTheme::kBodyFace, DxuiTextHAlign::Left, DxuiTextVAlign::Center,
+                         DxuiFontWeight::SemiBold, false);
+    }
 }
 
 
@@ -644,7 +882,7 @@ void BlockHexPane::UpdateFieldTip (const DxuiMouseEvent & ev, IDxuiTextRenderer 
 
 
 
-    if (ev.kind == DxuiMouseEventKind::Move && text != nullptr && theme != nullptr)
+    if (ev.kind == DxuiMouseEventKind::Move && text != nullptr && theme != nullptr && m_fields->IsVisible())
     {
         row = m_fields->FindRowAt (ev.positionDip);
     }

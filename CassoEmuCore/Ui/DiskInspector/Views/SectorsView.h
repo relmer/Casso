@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "Ui/DiskInspector/HexPairLayout.h"
 #include "Ui/DiskInspector/InspectorView.h"
 #include "Ui/DiskInspector/Blocks/BlockHexSource.h"
 
@@ -37,7 +38,7 @@ public:
 
     //  Where B's hex view goes while comparing: beside A's or below it,
     //  whichever has more bytes visible at once, or as chosen.
-    enum class Arrangement { Auto, SideBySide, Stacked };
+    using Arrangement = HexPairLayout::Arrangement;
 
     explicit SectorsView (InspectorViewContext & context);
 
@@ -134,7 +135,6 @@ private:
     void   KeepInSector            (DxuiHexView & view);
     void   NoteKeptRow             ();
     int    PickBytesPerRow         (float widthPx) const;
-    int    CountShown              (bool isSide, float widthPx, float roomPx, float gapPx) const;
     void   PaintTitleRow           (IDxuiPainter & painter, IDxuiTextRenderer & text);
     void   PaintToggle             (IDxuiPainter & painter);
     void   FollowSelection         ();

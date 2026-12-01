@@ -44,6 +44,10 @@ public:
     //  it is unless the row covers several blocks.
     void  SelectMapBlock (uint32_t block);
 
+    //  The block scrolled to in the hex view, with its row, in place of the
+    //  current history entry.
+    void  FollowBlock (uint32_t block);
+
     //  The model's block, after a link in the hex view moved it, with its
     //  row.
     void  SelectModelBlock ();

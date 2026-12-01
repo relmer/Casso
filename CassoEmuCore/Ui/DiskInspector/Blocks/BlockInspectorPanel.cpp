@@ -329,14 +329,33 @@ void BlockInspectorPanel::InitHexEvents()
     hex.SetOnNavigate   ([this] (const DxuiKeyEvent & ev) { return OnNavigateKey (ev); });
     hex.SetOnClick      ([this] (uint64_t offset)
     {
-        bool      isB = false;
-        uint32_t  at  = 0;
+        uint32_t  block = 0;
+        uint32_t  at    = 0;
 
 
 
-        if (!IsBusy() && m_model->IsLoaded (m_model->GetBlock()) && m_hexPane.ToBlockOffset (offset, isB, at) && !isB && m_model->TryFollowLink ((int) at))
+        if (!IsBusy() && m_hexPane.ToBlockOffset (offset, block, at) && block == m_model->GetBlock() && m_model->IsLoaded (block) && m_model->TryFollowLink ((int) at))
         {
             m_selector.SelectModelBlock();
+        }
+    });
+
+    //  Scrolling the views or moving the caret makes the view's block
+    //  current, and loads the blocks scrolled into view.
+    m_hexPane.SetOnViewBlock ([this] (uint32_t block)
+    {
+        if (IsBusy() || m_model == nullptr || !m_model->IsOpen())
+        {
+            return;
+        }
+
+        if (block != m_model->GetBlock())
+        {
+            m_selector.FollowBlock (block);
+        }
+        else
+        {
+            Refresh();
         }
     });
 
@@ -638,7 +657,7 @@ void BlockInspectorPanel::ShowBlockByte (uint32_t block, int offset)
         m_selector.SelectBlock (block);
     }
 
-    m_hexPane.GetHexView().GoToOffset (m_hexPane.ToViewOffset ((uint32_t) offset));
+    m_hexPane.GetHexView().GoToOffset (m_hexPane.ToViewOffset (block, (uint32_t) offset));
 }
 
 
@@ -766,20 +785,20 @@ bool BlockInspectorPanel::OnNavigateKey (const DxuiKeyEvent & ev)
 //
 //  Typing changes the block only while editing, as Edit block turns on.
 //  The header isn't edited here, and a block is edited only once it is
-//  loaded, so typing reads the block from memory. While comparing, B's
-//  rows are read-only.
+//  loaded, so typing reads the block from memory. Only the current block
+//  is edited, and B's view is read-only.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool BlockInspectorPanel::OnType (uint64_t offset, bool isHexColumn, bool isHighNibble, wchar_t ch)
 {
     bool      isChanged = false;
-    bool      isB       = false;
+    uint32_t  block     = 0;
     uint32_t  at        = 0;
 
 
 
-    if (!m_isEditing || IsBusy() || !m_model->IsOpen() || !m_model->IsLoaded (m_model->GetBlock()) || !m_hexPane.ToBlockOffset (offset, isB, at) || isB)
+    if (!m_isEditing || IsBusy() || !m_model->IsOpen() || !m_model->IsLoaded (m_model->GetBlock()) || !m_hexPane.ToBlockOffset (offset, block, at) || block != m_model->GetBlock())
     {
         return false;
     }
@@ -844,15 +863,18 @@ void BlockInspectorPanel::SetDiffsOn (bool isOn)
 //
 //  BlockInspectorPanel::Refresh
 //
-//  A block not loaded yet is loaded by a job, and drawn when it ends. The
-//  last block drawn stays on screen until then.
+//  The current block and the blocks in the hex view that aren't loaded yet
+//  are loaded by a job, and drawn when it ends. The blocks drawn last stay
+//  on screen until then.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void BlockInspectorPanel::Refresh()
 {
-    BlockInspectorModel  * model = m_model;
-    uint32_t               block = 0;
+    BlockInspectorModel  * model  = m_model;
+    vector<uint32_t>       blocks;
+    uint32_t               first  = 0;
+    uint32_t               last   = 0;
 
 
 
@@ -861,12 +883,25 @@ void BlockInspectorPanel::Refresh()
         return;
     }
 
-    block = m_model->GetBlock();
+    m_hexPane.GetShownBlocks (first, last);
 
-    if (!m_model->IsLoaded (block))
+    if (!m_model->IsLoaded (m_model->GetBlock()))
+    {
+        blocks.push_back (m_model->GetBlock());
+    }
+
+    for (uint32_t block = first; block <= last && block < m_model->GetBlockCount(); block++)
+    {
+        if (!m_model->IsLoaded (block) && block != m_model->GetBlock())
+        {
+            blocks.push_back (block);
+        }
+    }
+
+    if (!blocks.empty())
     {
         m_jobs.QueueJob ({ L"", false,
-                    [model, block] (BlockJobProgress & progress) { (void) progress; model->LoadBlock (block); },
+                    [model, blocks] (BlockJobProgress & progress) { (void) progress; for (uint32_t block : blocks) { model->LoadBlock (block); } },
                     [this] () { Refresh(); } });
         return;
     }
@@ -1363,6 +1398,11 @@ void BlockInspectorPanel::Paint (IDxuiPainter & painter, IDxuiTextRenderer & tex
     DxuiPanel::Paint (painter, text, theme);
     m_header.Paint (painter, text, theme, m_scaler, m_jobs, m_model != nullptr && m_model->IsOpen());
 
+    if (m_model != nullptr && m_model->IsOpen())
+    {
+        m_hexPane.PaintTitles (text, theme, *m_model, m_scaler);
+    }
+
     if (m_hexPane.RefitRows (m_scaler))
     {
         Layout (GetBounds(), m_scaler);
@@ -1424,7 +1464,7 @@ bool BlockInspectorPanel::OnMouse (const DxuiMouseEvent & ev)
     //  keys once clicked, until a click elsewhere.
     if (ev.kind == DxuiMouseEventKind::Down && m_onPressed)
     {
-        for (IDxuiControl * child : { (IDxuiControl *) &m_hexPane.GetHexView(), (IDxuiControl *) &m_contents.GetSearch(), (IDxuiControl *) &m_contents.GetList(), (IDxuiControl *) m_diffs,
+        for (IDxuiControl * child : { (IDxuiControl *) &m_hexPane.GetHexView(), (IDxuiControl *) &m_hexPane.GetHexViewB(), (IDxuiControl *) &m_contents.GetSearch(), (IDxuiControl *) &m_contents.GetList(), (IDxuiControl *) m_diffs,
                                       (IDxuiControl *) m_issues })
         {
             RECT  r = child->GetBounds();
@@ -1447,7 +1487,7 @@ bool BlockInspectorPanel::OnMouse (const DxuiMouseEvent & ev)
 
     if (ev.kind == DxuiMouseEventKind::Wheel && !ev.ctrl)
     {
-        for (IDxuiControl * child : { (IDxuiControl *) &m_hexPane.GetHexView(), (IDxuiControl *) &m_hexPane.GetFields(), (IDxuiControl *) &m_contents.GetList(), (IDxuiControl *) m_diffs,
+        for (IDxuiControl * child : { (IDxuiControl *) &m_hexPane.GetHexView(), (IDxuiControl *) &m_hexPane.GetHexViewB(), (IDxuiControl *) &m_hexPane.GetFields(), (IDxuiControl *) &m_contents.GetList(), (IDxuiControl *) m_diffs,
                                       (IDxuiControl *) m_issues, (IDxuiControl *) m_strip })
         {
             RECT  r = child->GetBounds();

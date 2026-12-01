@@ -740,7 +740,7 @@ public:
         Assert::IsTrue (HasText (text, L"Volume header"));
 
         panel.GetSelector().SelectBlock (300);
-        panel.GetHexView()->GoToOffset (4);
+        panel.GetHexView()->GoToOffset (panel.GetHexPane().ToViewOffset (300, 4));
 
         Assert::IsFalse (panel.GetHexView()->OnChar (L'C'), L"typing doesn't edit until Edit block");
         Assert::IsTrue  (model.GetEdits().IsEmpty());
@@ -791,41 +791,38 @@ public:
     }
 
 
-    TEST_METHOD (Panel_WhileComparingADifferingRowIsDrawnTwiceInOneView)
+    TEST_METHOD (Panel_WhileComparingEachImageHasAViewAndADifferingByteIsMarkedInBoth)
     {
         FakeDiskFileIo        io;
         BlockInspectorModel   model;
         BlockInspectorPanel   panel;
         DxuiDarkTheme         theme;
         MockDxuiTextRenderer  text;
-        uint32_t              width = 0;
+        BlockHexView        * viewB = nullptr;
+        uint64_t              at    = 0;
         uint8_t               byte  = 0;
 
 
 
         OpenComparison (io, model, panel, theme, text);
 
-        const BlockCompareRows  & rows = panel.GetHexPane().GetRows();
+        viewB = &panel.GetHexPane().GetHexViewB();
+        at    = panel.GetHexPane().ToViewOffset (300, 4);
 
-        width = rows.GetBytesPerRow();
+        Assert::IsTrue (viewB->IsVisible(), L"B's view is shown while comparing");
+        Assert::IsTrue (HasText (text, L"vol.po") && HasText (text, L"other.po"), L"each view is titled with its file name");
 
-        Assert::AreEqual ((size_t) (kBlockBytes / width + 1), rows.GetRowCount(), L"one row more, for B's copy of the row that differs");
-        Assert::IsTrue   (rows.GetRow (0).isPair && !rows.GetRow (0).isB, L"A's row first");
-        Assert::IsTrue   (rows.GetRow (1).isPair && rows.GetRow (1).isB, L"then B's");
-        Assert::IsFalse  (rows.GetRow (2).isPair, L"a row that matches is drawn once");
-        Assert::IsTrue   (HasText (text, L"A000") && HasText (text, L"B000"), L"each of the two is labeled");
+        viewB->GetSource()->ReadBytes (at, std::span<uint8_t> (&byte, 1));
+        Assert::AreEqual ((uint8_t) 0xFF, byte, L"B's view has B's bytes");
 
-        panel.GetHexView()->GetSource()->ReadBytes (width + 4, std::span<uint8_t> (&byte, 1));
-        Assert::AreEqual ((uint8_t) 0xFF, byte, L"B's row has B's bytes");
-
-        //  Ctrl+C copies the selected bytes, and in a B row they are B's.
-        panel.GetHexView()->SelectByte (width + 4, DxuiHexViewTypes::Column::Hex);
-        Assert::AreEqual (std::wstring (L"FF"), panel.GetHexView()->GetSelectionText());
+        //  Ctrl+C copies the selected bytes, and in B's view they are B's.
+        viewB->SelectByte (at, DxuiHexViewTypes::Column::Hex);
+        Assert::AreEqual (std::wstring (L"FF"), viewB->GetSelectionText());
 
         model.EndComparison();
         panel.Refresh();
 
-        Assert::AreEqual ((uint64_t) kBlockBytes, panel.GetHexView()->GetSource()->GetByteCount(), L"one block's bytes when comparing ends");
+        Assert::IsFalse (viewB->IsVisible(), L"B's view is hidden when comparing ends");
     }
 
 
@@ -880,23 +877,33 @@ public:
         Assert::IsTrue (&panel.GetCompare().GetActiveModel() == &model, L"A again once comparing ends");
     }
 
-    TEST_METHOD (Panel_TypingInABRowChangesNothingAndInAnARowEditsA)
+    TEST_METHOD (Panel_TypingInBsViewChangesNothingAndInAsViewEditsA)
     {
         FakeDiskFileIo        io;
         BlockInspectorModel   model;
         BlockInspectorPanel   panel;
         DxuiDarkTheme         theme;
         MockDxuiTextRenderer  text;
-        uint32_t              width = 0;
+        BlockHexView        * viewB = nullptr;
 
 
 
         OpenComparison (io, model, panel, theme, text);
 
-        width = panel.GetHexPane().GetRows().GetBytesPerRow();
+        viewB = &panel.GetHexPane().GetHexViewB();
 
         panel.SetEditing (true);
-        panel.GetHexView()->GoToOffset (width + 4);
+        viewB->GoToOffset (panel.GetHexPane().ToViewOffset (300, 4));
+
+        for (wchar_t ch : { L'C', L'3' })
+        {
+            (void) viewB->OnKey (DxuiKeyEvent { DxuiKeyEventKind::Down, (WPARAM) ch });
+            (void) viewB->OnKey (DxuiKeyEvent { DxuiKeyEventKind::Char, (WPARAM) ch });
+        }
+
+        Assert::IsTrue (model.GetEdits().IsEmpty(), L"B's view is read-only");
+
+        panel.GetHexView()->GoToOffset (panel.GetHexPane().ToViewOffset (300, 4));
 
         for (wchar_t ch : { L'C', L'3' })
         {
@@ -904,17 +911,7 @@ public:
             (void) panel.GetHexView()->OnKey (DxuiKeyEvent { DxuiKeyEventKind::Char, (WPARAM) ch });
         }
 
-        Assert::IsTrue (model.GetEdits().IsEmpty(), L"B's rows are read-only");
-
-        panel.GetHexView()->GoToOffset (4);
-
-        for (wchar_t ch : { L'C', L'3' })
-        {
-            (void) panel.GetHexView()->OnKey (DxuiKeyEvent { DxuiKeyEventKind::Down, (WPARAM) ch });
-            (void) panel.GetHexView()->OnKey (DxuiKeyEvent { DxuiKeyEventKind::Char, (WPARAM) ch });
-        }
-
-        Assert::IsTrue (model.GetEdits().IsChanged (300, 4), L"A's row of the pair edits A's block");
+        Assert::IsTrue (model.GetEdits().IsChanged (300, 4), L"A's view edits A's block");
     }
 
     TEST_METHOD (Panel_ABlockIsDrawnOnlyAfterTheWorkerLoadsIt)
@@ -1151,7 +1148,7 @@ public:
         panel.Paint  (painter, text, theme);
 
         before         = panel.GetHexView()->GetBounds();
-        byte           = panel.GetHexView()->GetByteRect (5, DxuiHexView::Column::Hex);
+        byte           = panel.GetHexView()->GetByteRect (panel.GetHexPane().ToViewOffset (2, 5), DxuiHexView::Column::Hex);
         ev.button      = DxuiMouseButton::Left;
         ev.positionDip = { (byte.left + byte.right) / 2, (byte.top + byte.bottom) / 2 };
 
@@ -1164,7 +1161,7 @@ public:
         }
 
         Assert::IsTrue   (panel.IsEditing(), L"a double-click starts editing");
-        Assert::AreEqual ((uint64_t) 5, panel.GetHexView()->GetCaret());
+        Assert::AreEqual (panel.GetHexPane().ToViewOffset (2, 5), panel.GetHexView()->GetCaret());
 
         state.canEdit   = true;
         state.isEditing = true;

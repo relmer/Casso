@@ -195,6 +195,32 @@ void BlockSelector::SelectMapBlock (uint32_t block)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BlockSelector::FollowBlock
+//
+//  The block scrolled to in the hex view, with its row. It replaces the
+//  current entry in the history, so scrolling doesn't fill Back with every
+//  block passed, and the map stays where it is.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockSelector::FollowBlock (uint32_t block)
+{
+    if (!IsReady() || block >= m_model->GetBlockCount() || block == m_model->GetBlock())
+    {
+        return;
+    }
+
+    m_isMapSelecting = true;
+    Select ({ block, m_contents->SelectForBlock (block) }, false);
+    m_isMapSelecting = false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BlockSelector::SelectModelBlock
 //
 ////////////////////////////////////////////////////////////////////////////////

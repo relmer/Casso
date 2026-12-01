@@ -1388,6 +1388,8 @@
     <ClCompile Include="Ui\DiskInspector\Views\NibblesView.cpp" />
     <ClCompile Include="Ui\DiskInspector\PlatterView.cpp" />
     <ClCompile Include="Ui\DiskInspector\Views\SectorsView.cpp" />
+    <ClCompile Include="Ui\DiskInspector\BoxedHexStream.cpp" />
+    <ClCompile Include="Ui\DiskInspector\HexPairLayout.cpp" />
     <ClCompile Include="Ui\DiskInspector\SectorRowView.cpp" />
     <ClCompile Include="Ui\DiskInspector\StripGeometry.cpp" />
     <ClCompile Include="Ui\DiskInspector\OrphanFields.cpp" />
@@ -2621,6 +2623,8 @@
     <ClInclude Include="Ui\DiskInspector\Views\NibblesView.h" />
     <ClInclude Include="Ui\DiskInspector\PlatterView.h" />
     <ClInclude Include="Ui\DiskInspector\Views\SectorsView.h" />
+    <ClInclude Include="Ui\DiskInspector\BoxedHexStream.h" />
+    <ClInclude Include="Ui\DiskInspector\HexPairLayout.h" />
     <ClInclude Include="Ui\DiskInspector\SectorRowView.h" />
     <ClInclude Include="Ui\DiskInspector\StripGeometry.h" />
     <ClInclude Include="Ui\DiskInspector\OrphanFields.h" />

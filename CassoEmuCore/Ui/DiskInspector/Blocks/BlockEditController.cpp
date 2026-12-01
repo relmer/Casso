@@ -619,7 +619,9 @@ void BlockEditController::PasteIntoBlock()
         return;
     }
 
-    written = model.Paste ((int) hex->GetCaret(), text, isText, overflow);
+    //  The hex view's offsets run through every block, and the caret is on
+    //  the current block.
+    written = model.Paste ((int) (hex->GetCaret() % BlockInspectorModel::kBlockBytes), text, isText, overflow);
     m_note  = (written == 0) ? (isText ? std::wstring (L"Nothing to paste: the clipboard has no printable text") : InspectorClipboard::GetHexPasteNote (InspectorClipboard::ParseHex (text, values)))
             : (overflow > 0) ? InspectorText::FormatCount (overflow, L"byte", L"bytes") + L" did not fit before the end of the block"
                              : std::wstring();

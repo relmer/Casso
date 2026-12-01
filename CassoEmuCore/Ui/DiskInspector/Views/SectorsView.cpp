@@ -4,6 +4,7 @@
 #include "Devices/Disk/Inspector/DiskComparer.h"
 #include "Devices/Disk/Inspector/InspectorFormat.h"
 #include "Ui/DiskInspector/FileMapText.h"
+#include "Ui/DiskInspector/HexPairLayout.h"
 #include "Ui/DiskInspector/InspectorText.h"
 #include "Ui/DiskInspector/SectorAccess.h"
 #include "Shell/InspectorStatusPublisher.h"
@@ -15,18 +16,11 @@
 
 
 static constexpr float     s_kHeaderGapDip   = 20.0f;
-static constexpr float     s_kByteCells      = 4.0f;    // the hex view's character cells for each byte across a row
-static constexpr float     s_kRowCells       = 10.0f;   // and for the address and the gaps between the columns
-static constexpr float     s_kScrollbarDip   = 12.0f;
-static constexpr float     s_kViewGapDip     = 16.0f;
-static constexpr int       s_kMinSidePerRow  = 16;      // the fewest bytes across each view for side by side
 static constexpr float     s_kRegionShare    = 0.45f;
-static constexpr float     s_kTitleRows      = 1.4f;    // the row over the views while comparing, in rows of the bytes
 static constexpr float     s_kToggleDip      = 26.0f;   // the button that moves B's view, as tall as Edit and Copy sector
 static constexpr float     s_kToggleGapDip   = 6.0f;
 static constexpr size_t    s_kHeaderGroups   = 4;       // the header's groups of items: where, checks, role, owners and counts
 static constexpr float     s_kLabelEndsDip   = 24.0f;   // room at the ends of a box's top edge for its corners and the label's gaps
-static constexpr float     s_kCellDip        = 8.0f;
 static constexpr float     s_kHitShare       = 0.45f;
 static constexpr float     s_kConflictShare  = 0.25f;
 static constexpr uint32_t  s_kPanelArgb      = 0xFF0E121Au;
@@ -256,11 +250,8 @@ int SectorsView::GetFullWidthPx (const DxuiDpiScaler & scaler)
 
 int SectorsView::GetViewWidthPx (const DxuiDpiScaler & scaler, int bytesPerRow)
 {
-    float  cells = s_kByteCells * bytesPerRow + s_kRowCells;
+    return HexPairLayout::GetViewWidthPx (scaler, bytesPerRow);
 
-
-
-    return static_cast<int> (std::ceil (scaler.ToPxf (cells * s_kCellDip + 2.0f * DxuiHexHostEdit::kEditFrameDip + s_kScrollbarDip)));
 }
 
 
@@ -353,57 +344,35 @@ float SectorsView::GetButtonsLeftPx() const
 //
 //  SectorsView::PlaceBytes
 //
-//  The hex views below the header, filling the room there is. While comparing, each image's title is over its view, and
-//  B's view goes beside A's or below it, the two sharing the room.
+//  The hex views below the header, filling the room there is, placed by
+//  HexPairLayout.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void SectorsView::PlaceBytes (bool isB)
 {
-    float  pad     = m_scaler.ToPxf (s_kPanelRadiusDip);
-    float  rowDip  = m_scaler.ToPxf (static_cast<float> (kRowDip));
-    float  gap     = m_scaler.ToPxf (s_kViewGapDip);
-    float  top     = static_cast<float> (m_bytesTopPx) + pad;
-    float  title   = isB ? rowDip * s_kTitleRows : 0.0f;
-    float  room    = std::max (0.0f, static_cast<float> (m_boundsDip.bottom) - top - pad);
-    float  width   = GetWidth();
-    bool   isSide  = isB && (m_arrangement == Arrangement::SideBySide ||
-                             (m_arrangement == Arrangement::Auto && PickBytesPerRow ((width - gap) / 2.0f) >= s_kMinSidePerRow &&
-                              CountShown (true, width, room, gap) >= CountShown (false, width, room, gap)));
-    float  each    = isSide ? (width - gap) / 2.0f : width;
-    float  height  = 0;
-    LONG   left    = m_boundsDip.left;
-    LONG   y       = 0;
+    float                          pad = m_scaler.ToPxf (s_kPanelRadiusDip);
+    HexPairLayout::Inputs          in;
+    HexPairLayout::Frames          f;
 
 
+
+    in.area        = { m_boundsDip.left, (LONG) ((float) m_bytesTopPx + pad), m_boundsDip.right, std::max ((LONG) ((float) m_bytesTopPx + pad), (LONG) ((float) m_boundsDip.bottom - pad)) };
+    in.isPair      = isB;
+    in.arrangement = m_arrangement;
+    in.rowDip      = kRowDip;
+    in.rowPx       = m_rowPx;
+    in.unitBytes   = DiskFieldFormat::kSectorBytes;
+    in.pickBytes   = [this] (float widthPx) { return PickBytesPerRow (widthPx); };
+
+    f = HexPairLayout::Place (in, m_scaler);
 
     m_isB        = isB;
-    m_isSide     = isSide;
-    m_titleTopPx = top;
+    m_isSide     = f.isSide;
+    m_titleTopPx = (float) f.titleA.top;
 
-    //  Stacked, the gap over B's view is a title row, for its name.
-    if (isB && !isSide)
-    {
-        gap = std::max (gap, title);
-    }
-
-    top   += title;
-    room   = std::max (0.0f, room - title);
-    height = (isB && !isSide) ? (room - gap) / 2.0f : room;
-    height = std::max (height, 0.0f);
-    y      = static_cast<LONG> (top);
-
-    m_hexA.Layout ({ left, y, left + static_cast<LONG> (each), y + static_cast<LONG> (height) }, m_scaler);
-
-    if (isSide)
-    {
-        m_hexB.Layout ({ m_boundsDip.right - static_cast<LONG> (each), y, m_boundsDip.right, y + static_cast<LONG> (height) }, m_scaler);
-    }
-    else
-    {
-        y += static_cast<LONG> (height + gap);
-        m_hexB.Layout ({ left, y, left + static_cast<LONG> (each), y + static_cast<LONG> (height) }, m_scaler);
-    }
+    m_hexA.Layout (f.a, m_scaler);
+    m_hexB.Layout (f.b, m_scaler);
 }
 
 
@@ -421,10 +390,6 @@ void SectorsView::PlaceBytes (bool isB)
 
 int SectorsView::PickBytesPerRow (float widthPx) const
 {
-    int  count = DiskFieldFormat::kSectorBytes;
-
-
-
     if (m_hexA.GetColumns() == DxuiHexViewTypes::s_kFixedRowWidth)
     {
         return m_hexA.GetBytesPerRow();
@@ -435,47 +400,7 @@ int SectorsView::PickBytesPerRow (float widthPx) const
         return m_hexA.GetColumns() * m_hexA.GetGrouping();
     }
 
-    while (count > 1 && GetViewWidthPx (m_scaler, count) > widthPx)
-    {
-        count--;
-    }
-
-    return count;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  SectorsView::CountShown
-//
-//  The bytes visible in each view at once with B's view beside A's or below it,
-//  up to a sector's, for picking the arrangement with more of them visible.
-//  A tie goes to side by side, so the views stay side by side as they
-//  widen while a whole sector fits. Side by side also requires at least
-//  s_kMinSidePerRow bytes across each view, so a narrow, tall area stacks
-//  the views rather than splitting them into narrow rows.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-int SectorsView::CountShown (bool isSide, float widthPx, float roomPx, float gapPx) const
-{
-    float  rowPx  = (m_rowPx > 0.0f) ? m_rowPx : m_scaler.ToPxf (static_cast<float> (kRowDip));
-    float  each   = isSide ? (widthPx - gapPx) / 2.0f : widthPx;
-    float  tall   = isSide ? roomPx : (roomPx - gapPx) / 2.0f;
-    int    perRow = PickBytesPerRow (each);
-    int    rows   = std::max (0, static_cast<int> ((tall - 2.0f * m_scaler.ToPxf (static_cast<float> (kRowDip))) / rowPx));
-
-
-
-    if (GetViewWidthPx (m_scaler, perRow) > each)
-    {
-        return 0;
-    }
-
-    return std::min (perRow * rows, static_cast<int> (DiskFieldFormat::kSectorBytes));
+    return HexPairLayout::FitBytesPerRow (m_scaler, widthPx, DiskFieldFormat::kSectorBytes);
 }
 
 
@@ -589,7 +514,7 @@ bool SectorsView::TryShowHexMenu (POINT pointPx, DxuiHwndSource & host)
 void SectorsView::PaintTitleRow (IDxuiPainter & painter, IDxuiTextRenderer & text)
 {
     SideNames  names  = (m_context.comparison != nullptr) ? m_context.comparison->names : SideNames();
-    float      height = m_scaler.ToPxf (static_cast<float> (kRowDip)) * s_kTitleRows;
+    float      height = m_scaler.ToPxf (static_cast<float> (kRowDip)) * HexPairLayout::kTitleRows;
     float      textPx = m_scaler.ToPxf (kSmallDip);
 
 

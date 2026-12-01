@@ -1,0 +1,287 @@
+#include "Pch.h"
+
+#include "Ui/DiskInspector/BoxedHexStream.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BoxedHexStream::SetLayout
+//
+//  A new count or size of box empties the stream.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BoxedHexStream::SetLayout (uint32_t boxCount, uint32_t boxBytes)
+{
+    boxBytes = std::max (1u, boxBytes);
+
+    if (boxCount == m_boxCount && boxBytes == m_boxBytes)
+    {
+        return;
+    }
+
+    m_boxCount = boxCount;
+    m_boxBytes = boxBytes;
+    m_lastBox  = 0;
+    m_boxes.clear();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BoxedHexStream::SetBox
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BoxedHexStream::SetBox (uint32_t box, std::span<const Byte> bytes, std::span<const uint8_t> marks)
+{
+    Box  * entry = nullptr;
+
+
+
+    if (box >= m_boxCount)
+    {
+        return;
+    }
+
+    entry = &m_boxes[box];
+
+    entry->bytes.assign (m_boxBytes, 0);
+    entry->marks.assign (m_boxBytes, 0);
+
+    std::copy_n (bytes.begin(), std::min (bytes.size(), (size_t) m_boxBytes), entry->bytes.begin());
+    std::copy_n (marks.begin(), std::min (marks.size(), (size_t) m_boxBytes), entry->marks.begin());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BoxedHexStream::GetBoxAt
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t BoxedHexStream::GetBoxAt (uint64_t offset) const
+{
+    uint64_t  box = offset / m_boxBytes;
+
+
+
+    return (uint32_t) std::min (box, (uint64_t) (m_boxCount > 0 ? m_boxCount - 1 : 0));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BoxedHexStream::FindBox
+//
+//  The box with the region id nearest the box last read.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t BoxedHexStream::FindBox (uint16_t region) const
+{
+    int64_t  base = (int64_t) m_lastBox - (int64_t) (m_lastBox % kRegionSpan) + (int64_t) region - 1;
+    int64_t  best = base;
+
+
+
+    for (int64_t candidate : { base - (int64_t) kRegionSpan, base + (int64_t) kRegionSpan })
+    {
+        if (candidate >= 0 && candidate < (int64_t) m_boxCount && std::llabs (candidate - (int64_t) m_lastBox) < std::llabs (best - (int64_t) m_lastBox))
+        {
+            best = candidate;
+        }
+    }
+
+    return (uint32_t) std::max<int64_t> (0, best);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BoxedHexStream::ReadBytes
+//
+//  A box not copied in reads as zeros, and its bytes are absent.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BoxedHexStream::ReadBytes (uint64_t offset, std::span<uint8_t> out) const
+{
+    for (size_t i = 0; i < out.size(); i++)
+    {
+        uint64_t  at    = offset + i;
+        uint32_t  box   = (uint32_t) (at / m_boxBytes);
+        auto      found = m_boxes.find (box);
+
+
+
+        out[i] = (found != m_boxes.end()) ? found->second.bytes[at % m_boxBytes] : 0;
+    }
+
+    if (m_boxBytes > 0)
+    {
+        m_lastBox = (uint32_t) (offset / m_boxBytes);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BoxedHexStream::ReadMarks
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BoxedHexStream::ReadMarks (uint64_t offset, std::span<uint8_t> out) const
+{
+    for (size_t i = 0; i < out.size(); i++)
+    {
+        uint64_t  at    = offset + i;
+        auto      found = m_boxes.find ((uint32_t) (at / m_boxBytes));
+
+
+
+        out[i] = (found != m_boxes.end()) ? found->second.marks[at % m_boxBytes] : m_absentMark;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BoxedHexStream::ReadRegions
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BoxedHexStream::ReadRegions (uint64_t offset, std::span<uint16_t> out) const
+{
+    for (size_t i = 0; i < out.size(); i++)
+    {
+        out[i] = ToRegion ((uint32_t) ((offset + i) / m_boxBytes));
+    }
+
+    m_lastBox = (uint32_t) (offset / m_boxBytes);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BoxedHexStream::TryGetRegionStyle
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BoxedHexStream::TryGetRegionStyle (uint16_t region, uint32_t & outArgb, std::wstring & outLabel) const
+{
+    uint32_t  box = FindBox (region);
+
+
+
+    if (region == 0 || region == kRegionUnknown || box >= m_boxCount)
+    {
+        return false;
+    }
+
+    outArgb  = m_style ? m_style (box).argb : 0;
+    outLabel = m_label ? m_label (box) : std::wstring();
+
+    return outArgb != 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BoxedHexStream::IsRegionRaised
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BoxedHexStream::IsRegionRaised (uint16_t region) const
+{
+    return region != 0 && region != kRegionUnknown && m_style && m_style (FindBox (region)).isRaised;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BoxedHexStream::IsByteAbsent
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BoxedHexStream::IsByteAbsent (uint64_t offset) const
+{
+    auto  found = m_boxes.find ((uint32_t) (offset / m_boxBytes));
+
+
+
+    if (found == m_boxes.end())
+    {
+        return true;
+    }
+
+    return m_absentMark != 0 && found->second.marks[offset % m_boxBytes] == m_absentMark;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BoxedHexStream::TryGetRowLabel
+//
+//  A row's offset in its box, in hex, so every box's rows start at 000.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BoxedHexStream::TryGetRowLabel (uint64_t offset, std::wstring & outLabel) const
+{
+    outLabel = std::format (L"{:03X}", offset % m_boxBytes);
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BoxedHexStream::GetRegionLabelArgb
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t BoxedHexStream::GetRegionLabelArgb (uint16_t region, uint32_t outlineArgb) const
+{
+    uint32_t  argb = (m_style && region != 0 && region != kRegionUnknown) ? m_style (FindBox (region)).labelArgb : 0;
+
+
+
+    return argb != 0 ? argb : outlineArgb;
+}
