@@ -38,6 +38,7 @@ enum class VolumePart
     Header,
     BootBlocks,
     Bitmap,
+    Directory,
 };
 
 
@@ -220,6 +221,7 @@ private:
     HRESULT  CompareBootBlocks  (VolumeDifferences & ioDifferences);
     HRESULT  CompareHeaders     (VolumeDifferences & ioDifferences);
     void     CompareBitmaps     (VolumeDifferences & ioDifferences) const;
+    HRESULT  CompareDirectories (VolumeDifferences & ioDifferences);
     void     CompareFreeSpace   (VolumeDifferences & ioDifferences) const;
     HRESULT  CompareFiles       (VolumeDifferences & ioDifferences);
     HRESULT  CompareFile        (int fileA, int fileB, DifferenceRow & outRow);
@@ -236,6 +238,7 @@ private:
     static std::wstring         GetMatchKey   (const std::wstring & path);
     static uint32_t             GetHeaderEnd  (BlockFileSystem fileSystem);
     static bool                 IsFree        (const BlockMap & map, uint32_t block);
+    static bool                 IsDirectory   (const BlockMap & map, uint32_t block);
     static std::wstring         GetOwner      (const BlockMap & map, uint32_t block);
     static bool                 FilterRow     (DifferenceRow & ioRow, const VolumeComparisonOptions & options);
     static BlockDifference      CompareTail   (uint32_t number, const Block & a, const Block & b, uint32_t start, uint32_t minEof, uint32_t maxEof);

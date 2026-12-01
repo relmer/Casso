@@ -585,6 +585,38 @@ public:
     }
 
 
+    //  A byte past a directory block's entries doesn't change a file, but
+    //  the block differs, so it is listed with the volume's structures.
+    TEST_METHOD (ProDos_ADirectoryBlocksSlackThatDiffers_IsListed)
+    {
+        vector<Byte>            a     = BlockVolumeBuilder::Make (TestFileSystem::ProDos);
+        vector<Byte>            b     = a;
+        BlockMap                map   = BlockVolumeBuilder::Map (a);
+        uint32_t                block = 0;
+        VolumeDifferences       diffs;
+        const DifferenceRow   * row   = nullptr;
+
+
+
+        while (block < map.GetBlockCount() && map.blocks[block].role != SectorRole::CatalogOrDirectory)
+        {
+            block++;
+        }
+
+        Assert::IsTrue (block < map.GetBlockCount(), L"a directory block");
+
+        b[block * kBlockBytes + kBlockBytes - 1] ^= 0xFF;
+
+        diffs = Compare (a, b);
+        row   = FindPart (diffs, VolumePart::Directory);
+
+        Assert::IsNotNull (row, L"the directory block is listed");
+        Assert::IsTrue    (row->kind == VolumeDifferenceKind::Volume);
+        Assert::IsTrue    ((vector<uint32_t> { block }) == row->blocksA);
+        Assert::AreEqual  ((size_t) 1, row->blocks.size());
+    }
+
+
     TEST_METHOD (ACanceledComparison_EndsWithAbort)
     {
         for (TestFileSystem fileSystem : kAll)

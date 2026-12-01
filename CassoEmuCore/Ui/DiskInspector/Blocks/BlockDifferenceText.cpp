@@ -184,7 +184,8 @@ std::wstring BlockDifferenceText::FormatSummary (const vector<VolumeDifferences>
 
                 case VolumeDifferenceKind::Volume:
                 {
-                    std::wstring  part = row.part == VolumePart::Header ? L"the header" : row.part == VolumePart::BootBlocks ? L"the boot blocks" : row.part == VolumePart::Bitmap ? L"the bitmap" : std::wstring();
+                    std::wstring  part = row.part == VolumePart::Header ? L"the header" : row.part == VolumePart::BootBlocks ? L"the boot blocks" : row.part == VolumePart::Bitmap ? L"the bitmap"
+                                        : row.part == VolumePart::Directory ? L"the directory" : std::wstring();
 
                     volumeCnt++;
 
@@ -415,6 +416,7 @@ std::wstring BlockDifferenceText::GetRowName (const DifferenceRow & row)
         case VolumePart::Header:     return L"Header";
         case VolumePart::BootBlocks: return L"Boot blocks";
         case VolumePart::Bitmap:     return L"Bitmap";
+        case VolumePart::Directory:  return L"Directory blocks";
         case VolumePart::None:       break;
     }
 

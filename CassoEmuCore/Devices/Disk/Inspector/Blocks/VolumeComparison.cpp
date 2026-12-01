@@ -81,6 +81,9 @@ HRESULT VolumeComparison::Compare (VolumeDifferences & outDifferences, const vec
 
     CompareBitmaps (outDifferences);
 
+    hr = CompareDirectories (outDifferences);
+    CHR (hr);
+
     hr = CompareFiles (outDifferences);
     CHR (hr);
 
@@ -453,6 +456,92 @@ HRESULT VolumeComparison::CompareHeaders (VolumeDifferences & ioDifferences)
     }
 
     if (!row.fields.empty())
+    {
+        ioDifferences.rows.push_back (std::move (row));
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  VolumeComparison::IsDirectory
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool VolumeComparison::IsDirectory (const BlockMap & map, uint32_t block)
+{
+    SectorRole  role = block < map.GetBlockCount() ? map.blocks[block].role : SectorRole::Free;
+
+
+
+    return role == SectorRole::CatalogOrDirectory || role == SectorRole::UnusedCatalogSector || role == SectorRole::Subdirectory;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  VolumeComparison::CompareDirectories
+//
+//  The directory blocks at the same place in both volumes whose bytes
+//  differ, compared by position. A change to a directory's unused entries
+//  or slack doesn't change a file, so without this row it wouldn't be
+//  listed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT VolumeComparison::CompareDirectories (VolumeDifferences & ioDifferences)
+{
+    HRESULT              hr     = S_OK;
+    uint32_t             count  = std::min (m_a.map.GetBlockCount(), m_b.map.GetBlockCount());
+    uint32_t             block  = 0;
+    Block                bytesA = {};
+    Block                bytesB = {};
+    BlockPairDifference  pair;
+    DifferenceRow        row;
+
+
+
+    BAIL_OUT_IF (m_differs.empty(), S_OK);
+
+    row.kind = VolumeDifferenceKind::Volume;
+    row.part = VolumePart::Directory;
+
+    for (block = 0; block < count; block++)
+    {
+        if (!IsDirectory (m_a.map, block) || !IsDirectory (m_b.map, block) || IsSameByPosition (block, block))
+        {
+            continue;
+        }
+
+        hr = ReadBlock (m_a, block, bytesA);
+        CHR (hr);
+
+        hr = ReadBlock (m_b, block, bytesB);
+        CHR (hr);
+
+        pair        = BlockPairDifference();
+        pair.number = block;
+        pair.blockA = block;
+        pair.blockB = block;
+
+        if (BlockComparison::TryCompare (block, bytesA, bytesB, {}, pair.difference))
+        {
+            row.blocks.push_back (pair);
+            row.blocksA.push_back (block);
+            row.blocksB.push_back (block);
+        }
+    }
+
+    if (!row.blocks.empty())
     {
         ioDifferences.rows.push_back (std::move (row));
     }
