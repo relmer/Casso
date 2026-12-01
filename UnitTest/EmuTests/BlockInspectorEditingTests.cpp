@@ -408,7 +408,7 @@ public:
         ev.positionDip = { (button.left + button.right) / 2, (button.top + button.bottom) / 2 };
 
         Assert::IsTrue  (rig.panel.GetHexTooltip (ev.positionDip, tip, anchor, swatches));
-        Assert::AreEqual (std::wstring (L"Move the fields below the hex"), tip);
+        Assert::AreEqual (std::wstring (L"Move the fields below the hex view"), tip);
 
         Assert::IsTrue  (rig.panel.OnMouse (ev));
         Assert::IsFalse (rig.panel.GetFrames().isFieldsBeside, L"the button moves them below");

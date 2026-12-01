@@ -138,7 +138,7 @@ bool BlockAreaButtons::GetTooltip (POINT pointPx, const State & state, std::wstr
 
 std::wstring BlockAreaButtons::GetFieldsTip (bool isFieldsBeside)
 {
-    return isFieldsBeside ? L"Move the fields below the hex" : L"Move the fields beside the hex";
+    return isFieldsBeside ? L"Move the fields below the hex view" : L"Move the fields beside the hex view";
 }
 
 
