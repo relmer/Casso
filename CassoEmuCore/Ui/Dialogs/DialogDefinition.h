@@ -119,6 +119,7 @@ struct DialogPaintContext
     const CassoTheme  * theme          = nullptr;
     RECT                customBodyRect = {};
     float               dpiScale       = 1.0f;
+    DxuiDpiScaler       scaler         = {};
 };
 
 

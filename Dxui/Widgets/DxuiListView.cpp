@@ -750,6 +750,41 @@ LPCWSTR DxuiListView::GetCursorForPoint (POINT clientPx) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  GetColumnsRightPx
+//
+//  The right edge of the last shown column as the list lays the columns
+//  out, from the left of the content.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DxuiListView::GetColumnsRightPx() const
+{
+    ScrollLayout      layout = m_scrollbars.ComputeScrollLayout();
+    std::vector<int>  colXPx;
+    std::vector<int>  colWPx;
+    int               right  = 0;
+
+
+
+    m_columnSizing.ComputeColumnLayout ((float) layout.viewportW, colXPx, colWPx);
+
+    for (size_t c = 0; c < m_columns.size() && c < colXPx.size() && c < colWPx.size(); ++c)
+    {
+        if (m_columns[c].visible)
+        {
+            right = (std::max) (right, colXPx[c] + colWPx[c]);
+        }
+    }
+
+    return right;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  HitTestRow
 //
 //  xPx/yPx are relative to the list's rect.left/top. Returns the
@@ -780,8 +815,9 @@ int DxuiListView::HitTestRow (int xPx, int yPx) const
     }
 
     //  Past the last column is empty space, as in Explorer's Details view: a
-    //  click there selects nothing and gives the folder's own menu.
-    if (m_showHeader && !m_columns.empty() && xPx + m_leftPx >= m_columnSizing.GetContentWidthPx())
+    //  click there selects nothing and opens the folder's menu. The columns
+    //  end where they are drawn, a stretch column's fill included.
+    if (m_showHeader && !m_columns.empty() && xPx + m_leftPx >= GetColumnsRightPx())
     {
         return -1;
     }
@@ -1166,7 +1202,7 @@ bool DxuiListView::InvokeCommand (DxuiStandardCommand command)
 //
 //  DxuiListView::Layout  (IDxuiControl override)
 //
-//  Delegates to the existing SetRect / SetDpi pair so column widths,
+//  Delegates to the existing SetRect / ApplyScaler pair so column widths,
 //  scroll positions, and sticky-tail state are preserved.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1176,9 +1212,9 @@ void DxuiListView::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
     //  The DPI first, since the top row is clamped by the row height; and the
     //  horizontal scroll again, since a wider window or narrower columns mean
     //  less to scroll.
-    SetBounds (boundsDip);
-    SetDpi    (scaler.GetDpi());
-    SetRect   (boundsDip);
+    SetBounds   (boundsDip);
+    ApplyScaler (scaler);
+    SetRect     (boundsDip);
     m_scrollbars.SetLeftPx (m_leftPx);
 }
 
@@ -1188,7 +1224,7 @@ void DxuiListView::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DxuiListView::SetDpi
+//  DxuiListView::ApplyScaler
 //
 //  A width the user gave a column is held in pixels, so a new DPI scales it
 //  with everything else: a column set before the window knew its monitor, or
@@ -1198,13 +1234,14 @@ void DxuiListView::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DxuiListView::SetDpi (UINT dpi)
+void DxuiListView::ApplyScaler (const DxuiDpiScaler & scaler)
 {
     UINT  old = m_scaler.GetDpi();
+    UINT  dpi = scaler.GetDpi();
 
 
 
-    m_scaler.SetDpi (dpi);
+    m_scaler = scaler;
     m_wrapCache.Clear();
 
     if (old == 0 || old == dpi)
@@ -1254,6 +1291,27 @@ void DxuiListView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, cons
     }
 
     static_cast<const DxuiListView *> (this)->Paint (painter, text);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiListView::SetHoveredRow
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiListView::SetHoveredRow (int row)
+{
+
+    m_hovered = row;
+
+    if (row >= 0)
+    {
+        m_grouping.ClearHover();
+    }
 }
 
 

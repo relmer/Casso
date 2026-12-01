@@ -60,7 +60,6 @@ public:
     //  One line, cut to the label's width as the elision says, rather than
     //  wrapped onto lines below; None, the default, wraps.
     void  SetElide       (DxuiElide elide) { m_elide = elide; }
-    void  SetDpi         (UINT dpi) { m_scaler.SetDpi (dpi); }
 
     //
     //  Legacy explicit-color setter. Pins a resolved ARGB and opts the
@@ -88,7 +87,7 @@ public:
     void  Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler) override
     {
         SetBounds (boundsDip);
-        m_scaler.SetDpi (scaler.GetDpi());
+        m_scaler = scaler;
     }
 
     // Themed paint; resolves color and font size from the theme.

@@ -3233,6 +3233,27 @@ namespace CommandLineTests
             Assert::IsFalse  (missing.refusalMessage.empty(), L"--tape with no file is refused");
         }
 
+        //  A video ROM goes in by file either way, and a missing file is an
+        //  error rather than the next flag taken for one.
+        TEST_METHOD (Emulator_VideoRomTakesAFileInEitherPrefix)
+        {
+            ArgVector  dashes  = { "--videorom", "Pigfont.rom", "--machine", "Apple2e" };
+            ArgVector  slashes = { "/videorom", "C:\\Roms\\Pig font.rom" };
+            ArgVector  bare    = { "--videorom" };
+
+            CommandLineOptions::EmulatorOptions  dashed  =
+                CommandLineParser::ParseEmulator (dashes.Count(),  dashes.Data());
+            CommandLineOptions::EmulatorOptions  slashed =
+                CommandLineParser::ParseEmulator (slashes.Count(), slashes.Data());
+            CommandLineOptions::EmulatorOptions  missing =
+                CommandLineParser::ParseEmulator (bare.Count(),    bare.Data());
+
+            Assert::AreEqual (std::string ("Pigfont.rom"),            dashed.videoRom);
+            Assert::AreEqual (std::string ("Apple2e"),               dashed.machine);
+            Assert::AreEqual (std::string ("C:\\Roms\\Pig font.rom"), slashed.videoRom);
+            Assert::AreEqual (std::string ("Error: missing value for --videorom"), missing.refusalMessage);
+        }
+
         //  Bare, space-separated, and `=`; a suffix the table does not know
         //  leaves the bare number rather than failing at startup.
         TEST_METHOD (Emulator_TraceTakesItsThreeSpellings)

@@ -909,6 +909,12 @@ bool ShellRenderer::TryPresentUiFrame()
 
 
             inputs.pointerAtBottomEdge = PtInRect (&area, cursor) && cursor.y >= edgeTop;
+            // Mid-slide the strip extends below its area, over the //c switch
+            // strip. The strip stays raised only for a pointer on the part in
+            // the area; otherwise a pointer on the switch strip raised it
+            // again each time it went down.
+            IntersectRect (&engageRect, &engageRect, &area);
+
             inputs.pointerOverStrip    = m_shell.m_scene->m_stripState.Mode() != StripMode::Hidden &&
                                          (PtInRect (&engageRect, cursor) || m_shell.m_chrome->IsPointOnDriveBar (cursor));
         }
@@ -917,8 +923,10 @@ bool ShellRenderer::TryPresentUiFrame()
         m_shell.m_scene->m_stripHotkeyPending = false;
 
         // A drive's menu pins the strip too, or the drive it was opened on
-        // would slide away while the pointer is on the menu.
-        inputs.pinned        = m_shell.m_scene->m_stripBrowseOpen || m_shell.m_chrome->m_driveTooltip.IsVisible() ||
+        // would slide away while the pointer is on the menu. So does a drag
+        // of the window's frame, which takes the pointer off the strip.
+        inputs.pinned        = m_shell.m_inSizeMove ||
+                               m_shell.m_scene->m_stripBrowseOpen || m_shell.m_chrome->m_driveTooltip.IsVisible() ||
                                (m_shell.m_host != nullptr && m_shell.m_host->GetContextMenu().IsVisible());
 
         // LIVE, not Active: Mouse mode being CONFIGURED is not the guest
@@ -981,92 +989,7 @@ bool ShellRenderer::TryPresentUiFrame()
         // the row its drives compose into.
         else
         {
-            float  progress   = m_shell.m_scene->m_stripState.SlideProgress (stripNowMs);
-            int    bandH      = m_shell.DeskSceneActive() ? m_shell.m_scaler.ToPx (s_kStripBandDp)
-                                                          : m_shell.m_scaler.ToPx (m_shell.m_chrome->m_driveBarThicknessDp);
-            bool   wasShowing = m_shell.m_scene->m_stripRectPx.bottom > m_shell.m_scene->m_stripRectPx.top;
-
-            // The drive bar rides the strip's slide too.
-            if ((m_shell.DeskSceneActive() || m_shell.m_scene->AreDrivesOnBar()) && progress != m_shell.m_chrome->m_driveBarSlideProgress)
-            {
-                m_shell.m_chrome->SlideDriveBar (progress);
-                m_d3dRenderer.MarkRedrawNeeded();
-            }
-
-            // On the frame where the strip finishes hiding, the mode is
-            // already Hidden, so nothing else requests a present. Without
-            // this, the last partly-slid frame stays on screen.
-            if (progress <= 0.0f && wasShowing)
-            {
-                m_d3dRenderer.MarkRedrawNeeded();
-            }
-
-            if (progress > 0.0f)
-            {
-                m_shell.m_scene->m_stripRectPx = { area.left, area.bottom - (int) (progress * (float) bandH),
-                                                   area.right, area.bottom - (int) (progress * (float) bandH) + bandH };
-
-                if (m_shell.DeskSceneActive())
-                {
-                    HRESULT  hrStrip  = S_OK;
-                    RECT     driveRow = {};
-
-                    // The drives get the band LESS the name strip, the way the
-                    // windowed drive band reserves it: the disk's name and its
-                    // padlock belong under the drive here too, and a row composed
-                    // into the whole band would put them off the screen's edge.
-                    // The recorder has a second row, its counter, under its
-                    // tape name, so it needs one more strip.
-                    driveRow         = m_shell.m_scene->m_stripRectPx;
-                    driveRow.bottom -= m_shell.m_scaler.ToPx (s_kSceneDriveLabelStripDp + s_kSceneDriveLabelGapDp);
-
-                    if (m_shell.m_scene->m_deskScene.HasRecorder() && m_shell.m_tapeDeck->IsRecorderOnDesk())
-                    {
-                        driveRow.bottom -= m_shell.m_scaler.ToPx (s_kSceneDriveLabelStripDp);
-                    }
-
-                    // The drive band's calibrated look-down, not the desk's
-                    // near-level default: the band angle is what shows the
-                    // drives' tops, and the fullscreen strip is the same
-                    // drives-only row the windowed band composes.
-                    hrStrip = DeskSceneLayout::ComputeStrip (driveRow, m_shell.m_scaler.GetDpi(),
-                                                             m_shell.m_scene->DeskSceneDriveCount(),
-                                                             m_shell.m_scene->m_deskScene.Metrics(), m_shell.m_scene->m_stripComp,
-                                                             DeskSceneLayout::kDriveBandGazeDownRad);
-                    IGNORE_RETURN_VALUE (hrStrip, S_OK);
-                }
-                else if (!m_shell.m_scene->AreDrivesOnBar())
-                {
-                    // The flat widgets sit in the band wherever the slide has
-                    // put it this frame, bottom-anchored the way the windowed
-                    // bar anchors them, over the band's own surface. They paint
-                    // after the picture, so they ride over it.
-                    m_shell.m_chrome->m_driveBandSurface.SetBounds (m_shell.m_scene->m_stripRectPx);
-                    m_shell.m_chrome->m_driveBandSurface.SetVisible (true);
-                    m_shell.m_chrome->LayoutDriveWidgetsInCommandBar (m_shell.m_disks->GetDriveChrome(), bandH, area.right,
-                                                                      m_shell.m_scene->m_stripRectPx.bottom, m_shell.m_scaler.GetDpi(), 1.0f,
-                                                                      m_shell.m_disks->ShouldShowExternalDrive() ? 2 : 1);
-
-                    if (!m_shell.m_disks->ShouldShowExternalDrive())
-                    {
-                        m_shell.m_disks->GetDriveChrome()[1].Hide();
-                    }
-                }
-            }
-            else
-            {
-                m_shell.m_scene->m_stripRectPx = {};
-                m_shell.m_scene->m_stripComp   = {};
-
-                if (!m_shell.DeskSceneActive() && !m_shell.m_scene->AreDrivesOnBar())
-                {
-                    m_shell.m_chrome->m_driveBandSurface.SetVisible (false);
-                    m_shell.m_disks->GetDriveChrome()[0].SetVisible (false);
-                    m_shell.m_disks->GetDriveChrome()[1].SetVisible (false);
-                    m_shell.m_disks->GetDriveChrome()[0].Hide();
-                    m_shell.m_disks->GetDriveChrome()[1].Hide();
-                }
-            }
+            PlaceStripSlide (stripNowMs);
         }
 
         // The strip's names ride its slide: re-hung every pass so they track
@@ -1991,4 +1914,111 @@ void ShellRenderer::AllocateFramebuffers()
     m_cpuFramebuffer.resize (framebufferSize, 0);
     m_textOverlay.resize (framebufferSize, 0);
     m_uiFramebuffer.resize (framebufferSize, 0);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellRenderer::PlaceStripSlide
+//
+//  Places the auto-hide strip where its slide is at nowMs: its band, and the
+//  drives on it. Called each UI frame, and by a resize, so the strip follows
+//  the window's new size in the frame the resize draws.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellRenderer::PlaceStripSlide (int64_t nowMs)
+{
+    RECT   area       = m_shell.m_chrome->m_driveStripAreaPx;
+    float  progress   = m_shell.m_scene->m_stripState.SlideProgress (nowMs);
+    float  stripZoom  = m_shell.m_chrome->GetStripZoom();
+    int    bandH      = m_shell.DeskSceneActive() ? m_shell.m_scaler.ToPx (s_kStripBandDp)
+                                                  : m_shell.m_scaler.Zoomed (stripZoom).ToPx (m_shell.m_chrome->m_driveBarThicknessDp);
+    bool   wasShowing = m_shell.m_scene->m_stripRectPx.bottom > m_shell.m_scene->m_stripRectPx.top;
+
+
+
+    // The widgets' text is cropped to the area this layout has, which a
+    // resize moves.
+    SetFlatStripTextClip (&area);
+
+    // The drive bar rides the strip's slide too.
+    if ((m_shell.DeskSceneActive() || m_shell.m_scene->AreDrivesOnBar()) && progress != m_shell.m_chrome->m_driveBarSlideProgress)
+    {
+        m_shell.m_chrome->SlideDriveBar (progress);
+        m_d3dRenderer.MarkRedrawNeeded();
+    }
+
+    // On the frame where the strip finishes hiding, the mode is
+    // already Hidden, so nothing else requests a present. Without
+    // this, the last partly-slid frame stays on screen.
+    if (progress <= 0.0f && wasShowing)
+    {
+        m_d3dRenderer.MarkRedrawNeeded();
+    }
+
+    if (progress > 0.0f)
+    {
+        m_shell.m_scene->m_stripRectPx = { area.left, area.bottom - (int) (progress * (float) bandH),
+                                           area.right, area.bottom - (int) (progress * (float) bandH) + bandH };
+
+        if (m_shell.DeskSceneActive())
+        {
+            HRESULT  hrStrip  = S_OK;
+            RECT     driveRow = {};
+
+            // The drives get the band LESS the name strip, the way the
+            // windowed drive band reserves it: the disk's name and its
+            // padlock belong under the drive here too, and a row composed
+            // into the whole band would put them off the screen's edge.
+            // The recorder has a second row, its counter, under its
+            // tape name, so it needs one more strip.
+            driveRow         = m_shell.m_scene->m_stripRectPx;
+            driveRow.bottom -= m_shell.m_scaler.ToPx (s_kSceneDriveLabelStripDp + s_kSceneDriveLabelGapDp);
+
+            if (m_shell.m_scene->m_deskScene.HasRecorder() && m_shell.m_tapeDeck->IsRecorderOnDesk())
+            {
+                driveRow.bottom -= m_shell.m_scaler.ToPx (s_kSceneDriveLabelStripDp);
+            }
+
+            // The drive band's calibrated look-down, not the desk's
+            // near-level default: the band angle is what shows the
+            // drives' tops, and the fullscreen strip is the same
+            // drives-only row the windowed band composes.
+            hrStrip = DeskSceneLayout::ComputeStrip (driveRow, m_shell.m_scaler.GetDpi(),
+                                                     m_shell.m_scene->DeskSceneDriveCount(),
+                                                     m_shell.m_scene->m_deskScene.Metrics(), m_shell.m_scene->m_stripComp,
+                                                     DeskSceneLayout::kDriveBandGazeDownRad);
+            IGNORE_RETURN_VALUE (hrStrip, S_OK);
+        }
+        else if (!m_shell.m_scene->AreDrivesOnBar())
+        {
+            // The flat widgets sit in the band wherever the slide has
+            // put it this frame, bottom-anchored the way the windowed
+            // bar anchors them, over the band's own surface. They paint
+            // after the picture, so they ride over it.
+            m_shell.m_chrome->m_driveBandSurface.SetBounds (m_shell.m_scene->m_stripRectPx);
+            m_shell.m_chrome->m_driveBandSurface.SetVisible (true);
+            m_shell.m_chrome->LayoutDriveWidgetsInCommandBar (m_shell.m_disks->GetDriveChrome(), bandH, area.right,
+                                                              m_shell.m_scene->m_stripRectPx.bottom, stripZoom,
+                                                              m_shell.m_disks->ShouldShowExternalDrive() ? 2 : 1);
+        }
+    }
+    else
+    {
+        m_shell.m_scene->m_stripRectPx = {};
+        m_shell.m_scene->m_stripComp   = {};
+
+        if (!m_shell.DeskSceneActive() && !m_shell.m_scene->AreDrivesOnBar())
+        {
+            m_shell.m_chrome->m_driveBandSurface.SetVisible (false);
+            m_shell.m_disks->GetDriveChrome()[0].SetVisible (false);
+            m_shell.m_disks->GetDriveChrome()[1].SetVisible (false);
+            m_shell.m_disks->GetDriveChrome()[0].Hide();
+            m_shell.m_disks->GetDriveChrome()[1].Hide();
+        }
+    }
 }

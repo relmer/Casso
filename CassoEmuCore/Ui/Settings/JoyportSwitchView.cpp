@@ -84,7 +84,7 @@ static constexpr float  s_kHalfTurnDeg    = 180.0f;
 
 void JoyportSwitchView::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
 {
-    m_scaler.SetDpi (scaler.GetDpi());
+    m_scaler = scaler;
     SetBounds (boundsDip);
 }
 

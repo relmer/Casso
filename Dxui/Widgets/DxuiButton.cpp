@@ -396,7 +396,7 @@ Error:
 void DxuiButton::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
 {
     SetBounds (boundsDip);
-    m_scaler.SetDpi (scaler.GetDpi());
+    m_scaler = scaler;
 }
 
 

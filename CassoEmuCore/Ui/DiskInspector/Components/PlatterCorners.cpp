@@ -98,7 +98,7 @@ void PlatterCorners::Create()
                                 });
 
     m_tilt->SetOnClick  ([this] () { ToggleTilt(); });
-    m_tilt->SetIsTilted ([this] () { return m_session.model.IsTilted(); });
+    m_tilt->SetIsTilted ([this] () { return m_session.GetActiveModel().IsTilted(); });
 
     m_tiltSlider->SetVertical   (true);
     m_tiltSlider->SetRange      (0.0f, static_cast<float> (InspectorViewModel::kMaxTilt / s_kRadiansPerDeg));
@@ -108,14 +108,14 @@ void PlatterCorners::Create()
     m_tiltSlider->SetVisible    (false);
     m_tiltSlider->SetOnChange   ([this] (float degrees)
     {
-        m_session.model.SetTilt (degrees * s_kRadiansPerDeg);
+        m_session.GetActiveModel().SetTilt (degrees * s_kRadiansPerDeg);
 
         if (!m_tiltSlider->IsDragging())
         {
-            m_session.model.RefitSelection();
+            m_session.GetActiveModel().RefitSelection();
         }
     });
-    m_tiltSlider->SetOnDragEnd  ([this] () { m_session.model.RefitSelection(); });
+    m_tiltSlider->SetOnDragEnd  ([this] () { m_session.GetActiveModel().RefitSelection(); });
 
     m_filesChip->SetOnChange ([this] (bool isOn) { SetOverlay (PlatterOverlay::Files,       isOn); });
     m_readsChip->SetOnChange ([this] (bool isOn) { SetOverlay (PlatterOverlay::Reads,       isOn); });
@@ -124,8 +124,8 @@ void PlatterCorners::Create()
     m_alignChip->SetOnChange ([this] (bool isOn) { SetOverlay (PlatterOverlay::Alignment,   isOn); });
     m_diffsChip->SetOnChange ([this] (bool isOn) { SetOverlay (PlatterOverlay::Differences, isOn); });
 
-    m_zoomControl->SetOnZoom ([this] (double zoom) { m_platter.ZoomAboutCenter (zoom / std::max (m_session.model.GetZoom(), 1.0)); });
-    m_zoomControl->SetOnStep ([this] (double zoom, int steps) { return ZoomStops::Step (m_platter.GetZoomStops(), zoom, steps); });
+    m_zoomControl->SetOnZoom ([this] (double zoom) { GetPlatter().ZoomAboutCenter (zoom / std::max (m_session.GetActiveModel().GetZoom(), 1.0)); });
+    m_zoomControl->SetOnStep ([this] (double zoom, int steps) { return ZoomStops::Step (GetPlatter().GetZoomStops(), zoom, steps); });
 }
 
 
@@ -166,6 +166,21 @@ int PlatterCorners::GetChipsWidthPx (const DxuiDpiScaler & scaler) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  PlatterCorners::GetPlatter
+//
+////////////////////////////////////////////////////////////////////////////////
+
+PlatterView & PlatterCorners::GetPlatter() const
+{
+    return (m_session.GetActivePlatter() != nullptr) ? *m_session.GetActivePlatter() : m_platter;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  PlatterCorners::GetZoomWidthPx
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -184,13 +199,13 @@ int PlatterCorners::GetZoomWidthPx (const DxuiDpiScaler & scaler) const
 //  PlatterCorners::GetMinWidthPx
 //
 //  The platter column's least width: the bottom groups side by side, so the
-//  overlay chips never run under the zoom group.
+//  overlay chips never run under the tilt button or the zoom group.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 int PlatterCorners::GetMinWidthPx (const DxuiDpiScaler & scaler) const
 {
-    return GetChipsWidthPx (scaler) + GetZoomWidthPx (scaler) + 3 * scaler.ToPx (s_kInsetDip);
+    return GetChipsWidthPx (scaler) + GetZoomWidthPx (scaler) + 2 * scaler.ToPx (s_kGroupDip) + 5 * scaler.ToPx (s_kInsetDip);
 }
 
 
@@ -249,7 +264,6 @@ void PlatterCorners::Place()
     int                  slider = m_isSliderOut ? m_scaler.ToPx (s_kSliderDip) : 0;
     int                  puck   = m_scaler.ToPx (DxuiSlider::kTrackInsetDip);
     int                  left   = m_areaPx.left + inset;
-    int                  top    = m_areaPx.top + inset;
     int                  right  = m_areaPx.right - inset;
     int                  bottom = m_areaPx.bottom - inset;
     int                  chipsW = GetChipsWidthPx (m_scaler);
@@ -259,12 +273,16 @@ void PlatterCorners::Place()
 
 
 
-    m_legendGroup->Layout  ({ left, top, left + group, top + group }, m_scaler);
-    m_legendButton->Layout ({ left + pad, top + pad, left + group - pad, top + group - pad }, m_scaler);
+    //  Along the bottom: the legend, the overlay chips, then at the right the
+    //  tilt button, whose slider opens upward, and the zoom group.
+    m_legendGroup->Layout  ({ left, bottom - group, left + group, bottom }, m_scaler);
+    m_legendButton->Layout ({ left + pad, bottom - group + pad, left + group - pad, bottom - pad }, m_scaler);
+    left += group + inset;
 
-    m_tiltGroup->Layout  ({ right - group, top, right, top + group + slider }, m_scaler);
-    m_tilt->Layout       ({ right - group + pad, top + pad, right - pad, top + group - pad }, m_scaler);
-    m_tiltSlider->Layout ({ right - group + pad, top + group + puck, right - pad, top + group + slider - pad - puck }, m_scaler);
+    x = right - GetZoomWidthPx (m_scaler) - inset - group;
+    m_tiltGroup->Layout  ({ x, bottom - group - slider, x + group, bottom }, m_scaler);
+    m_tilt->Layout       ({ x + pad, bottom - group + pad, x + group - pad, bottom - pad }, m_scaler);
+    m_tiltSlider->Layout ({ x + pad, bottom - group - slider + pad + puck, x + group - pad, bottom - group - puck }, m_scaler);
 
     m_chipsGroup->Layout ({ left, bottom - group, left + chipsW, bottom }, m_scaler);
     x = left + pad;
@@ -302,7 +320,7 @@ void PlatterCorners::Update()
     bool            isFiles      = isShown && m_session.GetFileMap() != nullptr && m_session.GetFileMap()->notMapped == NotMappedReason::None;
     bool            isRelayout   = isReads != m_readsChip->IsVisible() || isDiffs != m_diffsChip->IsVisible() || isFiles != m_filesChip->IsVisible();
     bool            isSliderOut  = isShown && IsSliderWanted();
-    vector<double>  stops        = m_platter.GetZoomStops();
+    vector<double>  stops        = GetPlatter().GetZoomStops();
 
 
 
@@ -334,18 +352,18 @@ void PlatterCorners::Update()
     m_zoomControl->SetVisible (isShown);
     m_zoomControl->SetRange   (1.0, stops.empty() ? 1.0 : std::max (stops.back(), 1.0), true);
 
-    isRelayout = m_zoomControl->Follow (m_host.GetOwnerHwnd(), m_session.model.GetZoom(), (int64_t) GetTickCount64()) || isRelayout;
+    isRelayout = m_zoomControl->Follow (m_host.GetOwnerHwnd(), m_session.GetActiveModel().GetZoom(), (int64_t) GetTickCount64()) || isRelayout;
 
     if (!m_tiltSlider->IsDragging())
     {
-        m_tiltSlider->SetValue (static_cast<float> (m_session.model.GetTilt() / s_kRadiansPerDeg));
+        m_tiltSlider->SetValue (static_cast<float> (m_session.GetActiveModel().GetTilt() / s_kRadiansPerDeg));
     }
 
     //  The tilt last set, for the tilt button and View > "Tilted". A drag passes
     //  through tilts on its way, so only where it ends counts.
-    if (m_session.model.IsTilted() && !m_tiltSlider->IsDragging() && !m_platter.IsDragging())
+    if (m_session.GetActiveModel().IsTilted() && !m_tiltSlider->IsDragging() && !GetPlatter().IsDragging())
     {
-        m_lastTilt = m_session.model.GetTilt();
+        m_lastTilt = m_session.GetActiveModel().GetTilt();
     }
 
     if (isSliderOut != m_isSliderOut)
@@ -548,7 +566,7 @@ void PlatterCorners::SetOverlay (PlatterOverlay overlay, bool isOn)
         case PlatterOverlay::Reads:       m_session.context.isReadsOverlay = isOn; m_readsChip->SetOn (isOn); break;
         case PlatterOverlay::Writes:      m_session.context.isWritesOverlay = isOn; m_writesChip->SetOn (isOn); break;
         case PlatterOverlay::Scans:       m_session.context.isScansOverlay  = isOn; m_scansChip->SetOn  (isOn); break;
-        case PlatterOverlay::Alignment:   m_isAlignment = isOn; m_platter.SetAlignmentShown (isOn); m_alignChip->SetOn (isOn); break;
+        case PlatterOverlay::Alignment:   m_isAlignment = isOn; m_platter.SetAlignmentShown (isOn); if (m_session.views.platterB != nullptr) { m_session.views.platterB->SetAlignmentShown (isOn); } m_alignChip->SetOn (isOn); break;
         case PlatterOverlay::Differences: m_session.context.isDiffsOverlay = isOn; m_diffsChip->SetOn (isOn); break;
     }
 }
@@ -567,8 +585,8 @@ void PlatterCorners::SetOverlay (PlatterOverlay overlay, bool isOn)
 
 void PlatterCorners::ToggleTilt()
 {
-    m_session.model.SetTilt (m_session.model.IsTilted() ? 0.0 : m_lastTilt);
-    m_session.model.RefitSelection();
+    m_session.GetActiveModel().SetTilt (m_session.GetActiveModel().IsTilted() ? 0.0 : m_lastTilt);
+    m_session.GetActiveModel().RefitSelection();
 }
 
 
@@ -610,7 +628,7 @@ void PlatterCorners::ShowLegend (bool isPinned)
 
     params.ownerHwnd        = m_host.GetOwnerHwnd();
     params.anchorRectScreen = { topLeft.x, topLeft.y, botRight.x, botRight.y };
-    params.placement        = DxuiPopupPlacement::Below;
+    params.placement        = DxuiPopupPlacement::Above;
     params.flipIfOffscreen  = true;
     params.dismiss          = isPinned ? DxuiPopupDismiss::OnClickOutside : DxuiPopupDismiss::Manual;
     params.input            = isPinned ? DxuiPopupInput::Interactive : DxuiPopupInput::PassThrough;

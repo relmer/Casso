@@ -29,6 +29,7 @@
 #include "CassoExplorer/Model/KnownFolderStore.h"
 #include "CassoExplorer/Picker/StartupDiskPicker.h"
 #include "Machines/MachineDefinitions.h"
+#include "Machines/Apple2/Common/CharacterRomData.h"
 #include "Shell/BootDriveRule.h"
 #include "Shell/Layout/DriveLabel.h"
 #include "Ui/Settings/SettingsPanelState.h"
@@ -1204,6 +1205,11 @@ extern "C" int WINAPI wCassoMain (
     bool                                 userExited    = false;
     bool                                 answered      = false;
     bool                                 firewall      = false;
+    bool                                 hasVideoRom   = false;
+    bool                                 isVideoRomOk  = false;
+    std::error_code                      videoRomError;
+    std::uintmax_t                       videoRomSize  = 0;
+    CharacterRomData                     videoRomProbe;
     CommandLineOptions::EmulatorOptions  parsed;
     MachineConfig                        config;
     std::unique_ptr<EmulatorShell>       shell         = std::make_unique<EmulatorShell>();
@@ -1305,6 +1311,26 @@ extern "C" int WINAPI wCassoMain (
     if (parsed.hasSeed)
     {
         shell->SetPrngSeed (parsed.seed);
+    }
+
+    // --videorom replaces the character ROM of whatever machine boots, and of
+    // any machine chosen later. A file that cannot be used stops the launch
+    // rather than quietly booting with the machine's own font.
+    hasVideoRom = !parsed.videoRom.empty();
+
+    if (hasVideoRom)
+    {
+        videoRomSize = fs::file_size (fs::path (parsed.videoRom), videoRomError);
+        isVideoRomOk = !videoRomError
+                    && (videoRomSize == CharacterRomData::kSetSize || videoRomSize == CharacterRomData::kTwoSetSize);
+        CBRN (isVideoRomOk,
+              format (L"Cannot use the video ROM {}.\nIt must be an existing 2 KB or 4 KB character generator ROM file.",
+                      TextEncoding::NarrowToWide (parsed.videoRom)).c_str());
+
+        hr = videoRomProbe.LoadFromFile (parsed.videoRom);
+        CHRN (hr, L"Failed to load the --videorom file");
+
+        shell->GetMachine().SetCharacterRomOverride (parsed.videoRom);
     }
 
     // --title: set before the window exists, so the first caption the shell

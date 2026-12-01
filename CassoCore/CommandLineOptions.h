@@ -355,6 +355,7 @@ struct CommandLineOptions
         std::string  disk1;                            // --disk1 <image>
         std::string  disk2;                            // --disk2 <image>
         std::string  tape;                             // --tape <file>
+        std::string  videoRom;                         // --videorom <file>: replaces the machine's character ROM
 
         //  An image for one unit of a block device card, or for one device
         //  on a //c disk port chain, for this run only.

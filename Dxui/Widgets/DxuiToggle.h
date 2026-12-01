@@ -59,7 +59,6 @@ public:
     void  SetEnabled (bool enabled) { IDxuiControl::SetEnabled (enabled); m_enabled = enabled; if (!enabled) { m_hover = false; m_pressed = false; } }
     void  SetFocused (bool focused) { m_focused = focused; }
     void  SetOnChange (ChangeFn fn) { m_change = std::move (fn); }
-    void  SetDpi      (UINT dpi) { m_scaler.SetDpi (dpi); }
 
     // Which way the thumb travels when turned on; Right by default.
     void         SetOnDirection (OnDirection direction) { m_onDirection = direction; }

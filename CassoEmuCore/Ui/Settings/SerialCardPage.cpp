@@ -67,7 +67,7 @@ SerialCardPage::SerialCardPage (std::wstring title)
 {
     Adopt (m_firmwareBanner);
     Adopt (m_listenBanner);
-    m_listenBanner.SetSeverity (DxuiInfoBanner::Severity::Warning);
+    m_listenBanner.SetSeverity (DxuiInfoBar::Severity::Warning);
     m_listenBanner.SetVisible  (false);
     Adopt (m_download);
     Adopt (m_switchesHeading);
@@ -169,8 +169,8 @@ void SerialCardPage::SetPopupHost (DxuiHwndSource * host)
 void SerialCardPage::SetFirmwareStatus (const std::wstring & text, bool offerDownload)
 {
     m_firmwareBanner.SetText     (text);
-    m_firmwareBanner.SetSeverity (offerDownload ? DxuiInfoBanner::Severity::Warning
-                                                : DxuiInfoBanner::Severity::Info);
+    m_firmwareBanner.SetSeverity (offerDownload ? DxuiInfoBar::Severity::Warning
+                                                : DxuiInfoBar::Severity::Info);
     m_offerDownload = offerDownload;
     Relayout();
 }
@@ -192,7 +192,6 @@ void SerialCardPage::SetFirmwareStatus (const std::wstring & text, bool offerDow
 
 void SerialCardPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
 {
-    UINT  dpi          = scaler.GetDpi();
     int   pad          = scaler.ToPx (s_kPagePadDp);
     int   rowHeight    = scaler.ToPx (s_kRowHeightDp);
     int   labelWidth   = GetLabelColumnPx (scaler);
@@ -218,7 +217,7 @@ void SerialCardPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
     m_lastScaler = scaler;
 
     m_firmwareBanner.SetRect (MakeRect (x, y, bannerWidth, bannerHeight));
-    m_firmwareBanner.SetDpi  (dpi);
+    m_firmwareBanner.Layout (m_firmwareBanner.GetBounds(), scaler);
     y += bannerHeight + rowGap;
 
     if (m_listenBanner.IsVisible())
@@ -230,8 +229,7 @@ void SerialCardPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
 
     m_download.SetLabel   (L"Download firmware");
     m_download.SetVisible (m_offerDownload);
-    m_download.Layout     (MakeRect (x, y, buttonWidth, rowHeight));
-    m_download.SetDpi     (dpi);
+    m_download.Layout     (MakeRect (x, y, buttonWidth, rowHeight), scaler);
 
     if (m_offerDownload)
     {
@@ -242,7 +240,7 @@ void SerialCardPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
 
     m_switchesHeading.SetText (L"Switches");
     m_switchesHeading.SetRect (MakeRect (x, y, labelWidth, rowHeight));
-    m_switchesHeading.SetDpi  (dpi);
+    m_switchesHeading.Layout (m_switchesHeading.GetBounds(), scaler);
     y += rowHeight;
 
     for (int i = 0; i < kMaxRows; ++i)
@@ -273,10 +271,10 @@ void SerialCardPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
             y += noteHeight + sectionGap;
         }
 
-        m_rowLabels[i].SetDpi (dpi);
-        m_rowTips[i].SetDpi   (dpi);
-        m_rowCombos[i].SetDpi (dpi);
-        m_rowNotes[i].SetDpi  (dpi);
+        m_rowLabels[i].Layout (m_rowLabels[i].GetBounds(), scaler);
+        m_rowTips[i].Layout (m_rowTips[i].GetBounds(), scaler);
+        m_rowCombos[i].Layout (m_rowCombos[i].GetBounds(), scaler);
+        m_rowNotes[i].Layout (m_rowNotes[i].GetBounds(), scaler);
     }
 
     m_switchesView.Layout (MakeRect (controlsX, y, scaler.ToPx (SscSwitchesView::kWidthDip), scaler.ToPx (SscSwitchesView::kHeightDip)), scaler);
@@ -284,16 +282,16 @@ void SerialCardPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
 
     m_attachLabel.SetText (L"Serial connector:");
     m_attachLabel.SetRect (MakeRect (x, y, labelWidth, rowHeight));
-    m_attachLabel.SetDpi  (dpi);
+    m_attachLabel.Layout (m_attachLabel.GetBounds(), scaler);
     m_attach.SetRect      (MakeRect (controlsX, y, dropWidth, rowHeight));
-    m_attach.SetDpi       (dpi);
+    m_attach.Layout (m_attach.GetBounds(), scaler);
     y += rowHeight + rowGap;
 
     m_attachNoteText = GetAttachmentNote (GetAttachedDevice (fileChoice));
     m_attachNote.SetVisible (!m_attachNoteText.empty());
     m_attachNote.SetText    (m_attachNoteText);
     m_attachNote.SetRect    (MakeRect (controlsX, y, noteWidth, noteHeight));
-    m_attachNote.SetDpi     (dpi);
+    m_attachNote.Layout (m_attachNote.GetBounds(), scaler);
 
     if (!m_attachNoteText.empty())
     {
@@ -305,10 +303,10 @@ void SerialCardPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
     m_browse.SetVisible    (showPath);
     m_pathLabel.SetText    (L"File:");
     m_pathLabel.SetRect    (MakeRect (x, y, labelWidth, rowHeight));
-    m_pathLabel.SetDpi     (dpi);
+    m_pathLabel.Layout (m_pathLabel.GetBounds(), scaler);
     m_pathValue.SetText    (m_path.empty() ? std::wstring (L"(none chosen)") : TextEncoding::NarrowToWide (m_path));
     m_pathValue.SetRect    (MakeRect (controlsX, y, noteWidth, rowHeight));
-    m_pathValue.SetDpi     (dpi);
+    m_pathValue.Layout (m_pathValue.GetBounds(), scaler);
 
     // Below the path, at the width of the sheet's OK and Cancel.
     if (showPath)
@@ -318,7 +316,7 @@ void SerialCardPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
 
     m_browse.SetLabel      (L"Browse...");
     m_browse.Layout        (MakeRect (controlsX, y, scaler.ToPx (DxuiButtonRow::GetWidthForLabel (L"Browse...")), rowHeight));
-    m_browse.SetDpi        (dpi);
+    m_browse.Layout (m_browse.GetBounds(), scaler);
 
     if (showPath)
     {
@@ -330,7 +328,7 @@ void SerialCardPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
     // Below everything, because it restores the whole page.
     m_restore.SetLabel (L"Restore defaults");
     m_restore.Layout   (MakeRect (controlsX, y, scaler.ToPx (s_kRestoreWidthDp), rowHeight));
-    m_restore.SetDpi   (dpi);
+    m_restore.Layout (m_restore.GetBounds(), scaler);
 
     DxuiPanel::SetBounds (rect);
     SetContentHeightPx (GetLowestChildBottomPx() + pad - rect.top);

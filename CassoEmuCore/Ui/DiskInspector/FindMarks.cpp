@@ -98,6 +98,7 @@ void FindMarks::Clear()
     m_tracks.clear();
     m_cells.clear();
     m_queryText.clear();
+    m_current = SearchHit();
 }
 
 
@@ -209,6 +210,22 @@ bool FindMarks::IsByteMarked (const TrackAnalysis * track, int sectorIndex, int 
     }
 
     return isHit;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FindMarks::IsByteCurrent
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool FindMarks::IsByteCurrent (const TrackAnalysis * track, int sectorIndex, int offset) const
+{
+    return track != nullptr && m_current.track == track && m_current.sectorIndex == sectorIndex &&
+           offset >= m_current.offset && offset < m_current.offset + std::max (m_current.length, 1);
 }
 
 

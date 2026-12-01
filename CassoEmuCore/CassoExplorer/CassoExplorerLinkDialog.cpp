@@ -701,13 +701,12 @@ int CassoExplorerLinkPanel::PlaceRow (const RECT & bounds, int y, DxuiLabel * la
         if (tip != nullptr)
         {
             tip->SetRect (SettingsInfoTip::GetRect (*label, scaler, m_text));
-            tip->SetDpi  (scaler.GetDpi());
+            tip->Layout (tip->GetBounds(), scaler);
         }
 
         if (trailing != nullptr)
         {
-            trailing->Layout (RECT { fieldR + gap, y, bounds.right, y + row });
-            trailing->SetDpi (scaler.GetDpi());
+            trailing->Layout (RECT { fieldR + gap, y, bounds.right, y + row }, scaler);
         }
     }
 

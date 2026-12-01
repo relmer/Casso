@@ -135,9 +135,9 @@ static constexpr RomSpec s_kRomCatalog[] =
     { "",                 "Disk2.rom",             "DISK2.rom",                  "Devices/DiskII",              256, "Disk ][ Boot ROM (slot 6)"                 },
     { "",                 "Disk2_13Sector.rom",    "DISK2-13sector.rom",         "Devices/DiskII",              256, "Disk ][ Boot ROM (13-sector)"              },
     // Apple's Super Serial Card firmware, 341-0065-A, from the same mirror as
-    // the //c ROM. No machine config lists it under `rom`, so the startup
-    // dialog never offers it; Settings and the missing-firmware infobar
-    // download it on request through DownloadOptionalRom.
+    // the //c ROM. The startup dialog lists it under the card ROMs while a
+    // machine has the card enabled; Settings and the missing-firmware
+    // infobar download it on request through DownloadOptionalRom.
     { "",                 "SSC.rom",               "",                           "Devices/SuperSerialCard",    2048, "Super Serial Card firmware (341-0065-A)",
       "mirrors.apple2.org.za",
       "/Apple%20II%20Documentation%20Project/Interface%20Cards/Serial/Apple%20II%20Super%20Serial%20Card/ROM%20Images/Apple%20II%20Super%20Serial%20Card%20ROM%20-%20341-0065-A.bin",
@@ -480,6 +480,14 @@ static const MachineConfigPriorHash s_kPriorDefaultHashes[] =
     // in slot 5: Apple2e v16, Apple2eEnhanced v11.
     { "Apple2e",         "b0f9dc454a3e6d3bf1a9e5461618ea79e6097b8c0a4c8d5e82f4e29cb0397bc2" },
     { "Apple2eEnhanced", "4638ca69a0eaef913b88b794884369627f92b832122a12d724998bedc584ed48" },
+    // The ][ before the Mockingboard in slot 4, the ][+ before the UniDisk 3.5
+    // interface card in slot 5, and the //e and the enhanced //e with the SCSI
+    // card and a UniDisk 3.5: Apple2 v13, Apple2Plus v16, Apple2e v17,
+    // Apple2eEnhanced v12.
+    { "Apple2",          "ffd8186516ebda36d34c3b8f7588b11ec7ee77a0ea93cf0ba262ffff97a54db4" },
+    { "Apple2Plus",      "e720b2281ffde29bc2067f8947ab54862cf8d40c247d037f5fd88bffaee29d0d" },
+    { "Apple2e",         "9d51db710ea374ee1ce47865ea7f25669cfd3fc7f994a526098974860ee7b5eb" },
+    { "Apple2eEnhanced", "4c83153f08222e05af6f25dcaa1310014d2c98d579d4588483b2899381c4b702" },
 };
 
 
@@ -3475,9 +3483,10 @@ bool AssetBootstrap::TryGetCatalogRom (string_view cassoName, size_t & outSize, 
 //
 //  AddCardRomEntries
 //
-//  A row for each SmartPort or hard disk card ROM the machine's enabled
-//  cards list and the asset folders don't have. Each can be unchecked: the
-//  machine runs without the card, whose slot scan then passes over it.
+//  A row for each SmartPort or hard disk card ROM, and the Super Serial
+//  Card's firmware, that the machine's enabled cards list and the asset
+//  folders don't have. Each can be unchecked: the machine runs without the
+//  ROM, and a card without one is passed over by the slot scan.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -3523,12 +3532,20 @@ void AssetBootstrap::AddCardRomEntries (
 
         card = BlockDeviceCatalog::FindCard (device);
 
-        if (card == nullptr || (slot.HasBool ("enabled", enabled) && !enabled))
+        if ((card == nullptr && device != kpszSuperSerialCardDevice) || (slot.HasBool ("enabled", enabled) && !enabled))
         {
             continue;
         }
 
-        rom  = slot.HasString ("rom", rom) ? rom : string (card->defaultFirmware);
+        if (card != nullptr)
+        {
+            rom = slot.HasString ("rom", rom) ? rom : string (card->defaultFirmware);
+        }
+        else
+        {
+            rom = slot.HasString ("firmware", rom) ? rom : string (kpszSerialCardFirmware);
+        }
+
         spec = FindRomSpec ("", rom);
 
         if (spec == nullptr || !PathResolver::FindFile (searchPaths, fs::path (string (spec->localRelDir)) / spec->cassoName).empty())

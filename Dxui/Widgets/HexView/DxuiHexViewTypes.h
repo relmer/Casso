@@ -46,10 +46,11 @@ struct DxuiHexViewTypes
     //  the view does.
     struct ByteStyle
     {
-        uint32_t  fill    = 0;
-        uint32_t  ink     = 0;
-        bool      isBold  = false;
-        uint32_t  outline = 0;
+        uint32_t  fill      = 0;
+        uint32_t  ink       = 0;
+        bool      isBold    = false;
+        uint32_t  outline   = 0;
+        uint32_t  underline = 0;    // a band along the bottom of the byte's cell
     };
 
     using ByteStyleFn = std::function<bool (uint64_t offset, uint8_t mark, bool isSelected, Column column, ByteStyle & outStyle)>;
@@ -59,6 +60,12 @@ struct DxuiHexViewTypes
     //  The changed function returns true for a byte the host has edited.
     using TypeFn    = std::function<bool (uint64_t offset, bool isHexColumn, bool isHighNibble, wchar_t ch)>;
     using ChangedFn = std::function<bool (uint64_t offset, uint8_t mark)>;
+
+    //  A fill behind a byte, by its offset, or 0 for none.
+    using ByteFillFn = std::function<uint32_t (uint64_t offset)>;
+
+    //  Called with the offset of a value the source would not take.
+    using WriteRefusedFn = std::function<void (uint64_t offset)>;
 
     //  The theme's colors the edit look is made from.
     struct EditColors

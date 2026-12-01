@@ -101,7 +101,7 @@ private:
 
     int       LayoutCardRows      (int x, int y, int width, const DxuiDpiScaler & scaler);
     int       LayoutForwardRows   (int controlsX, int y, const DxuiDpiScaler & scaler);
-    void      ApplyDpi            (UINT dpi);
+    void      ApplyScaler         (const DxuiDpiScaler & scaler);
     CardView  ReadCard            () const;
     void      SyncWidgets         ();
     void      SyncForwardList     ();
@@ -134,20 +134,20 @@ private:
     bool                         m_firewallDrawn   = false;
     ListenProblemFn              m_listenProblem;
 
-    DxuiInfoBanner    m_banner;
-    DxuiInfoBanner    m_listenBanner;
-    DxuiLabel         m_macLabel;
-    DxuiTextInput     m_mac;
-    DxuiCheckbox      m_lan;
-    DxuiLabel         m_forwardsLabel;
-    DxuiListView      m_forwards;
-    DxuiComboBox      m_protocol;
-    DxuiLabel         m_hostPortLabel;
-    DxuiTextInput     m_hostPort;
-    DxuiLabel         m_guestPortLabel;
-    DxuiTextInput     m_guestPort;
-    DxuiButton        m_add;
-    DxuiButton        m_remove;
-    DxuiInfoBanner    m_firewallBanner;
-    DxuiInfoBanner    m_error;
+    DxuiInfoBar    m_banner;
+    DxuiInfoBar    m_listenBanner;
+    DxuiLabel      m_macLabel;
+    DxuiTextInput  m_mac;
+    DxuiCheckbox   m_lan;
+    DxuiLabel      m_forwardsLabel;
+    DxuiListView   m_forwards;
+    DxuiComboBox   m_protocol;
+    DxuiLabel      m_hostPortLabel;
+    DxuiTextInput  m_hostPort;
+    DxuiLabel      m_guestPortLabel;
+    DxuiTextInput  m_guestPort;
+    DxuiButton     m_add;
+    DxuiButton     m_remove;
+    DxuiInfoBar    m_firewallBanner;
+    DxuiInfoBar    m_error;
 };

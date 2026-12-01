@@ -42,10 +42,14 @@ public:
     RECT  paintClip          = {};
     bool  wasPaintClipped    = false;
 
+    // The scaler of the last layout.
+    DxuiDpiScaler  layoutScaler;
+
     void  Layout         (const RECT          & boundsDip,
-                          const DxuiDpiScaler & /*scaler*/) override
+                          const DxuiDpiScaler & scaler) override
     {
         SetBounds (boundsDip);
+        layoutScaler = scaler;
         layoutCount++;
     }
 

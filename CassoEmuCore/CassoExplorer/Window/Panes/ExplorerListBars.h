@@ -5,7 +5,7 @@
 #include "CassoExplorer/Actions/ActionsA2retroNet.h"
 
 struct ExplorerContext;
-class  DxuiInfoBanner;
+class  DxuiInfoBar;
 
 
 
@@ -57,7 +57,7 @@ public:
     //  The visible bars at the top of the rect, and the rect below them.
     RECT  Layout        (const RECT & rect);
 
-    DxuiInfoBanner & GetCardBar () { return *m_cardBar; }
+    DxuiInfoBar & GetCardBar () { return *m_cardBar; }
 
 private:
     enum class CardAction { Drives, Repair, WritePo, SetDrive };
@@ -84,8 +84,8 @@ private:
 
     ExplorerContext            & m_context;
     RelayoutFn                   m_relayout;
-    DxuiInfoBanner             * m_searchBar       = nullptr;
-    DxuiInfoBanner             * m_cardBar         = nullptr;
+    DxuiInfoBar             * m_searchBar       = nullptr;
+    DxuiInfoBar             * m_cardBar         = nullptr;
     std::wstring                 m_searchBarClosed;           // the search whose infobar was closed
     std::wstring                 m_cardBarClosed;             // the folder whose card infobar was closed
     ActionsA2retroNet::Card      m_card;

@@ -143,18 +143,25 @@ any `ERROR: AddressSanitizer` line in the output even when vstest exits 0.
 **What changes in these builds.** `/RTC` is off in Debug, because it is
 incompatible with AddressSanitizer.
 
-**Cost and when to run it.** Wall time per run, measured 2026-10-17 on one
-machine:
+**Cost and when to run it.** Measured 2026-11-30 on one machine, the unit
+suite in 12 shards:
 
-| Suite    | Release | Release ASan | Debug | Debug ASan |
-|----------|---------|--------------|-------|------------|
-| Unit     | 0:21    | 2:11         | 1:37  | 4:03       |
-| Scenario | 0:12    | 0:55         | 0:59  | 1:50       |
+| Step                     | Debug ASan | Release ASan |
+|--------------------------|------------|--------------|
+| Clean build              | 1:36       | 3:12         |
+| Unit suite               | 2:43       | 1:54         |
+| Scenario suite (partial) |            | 10+ min      |
 
-Release ASan with the scenario suite is the cheap pass: under a minute, over
-the code paths where real guests drive the devices. It is a merge-to-master
-gate (see `.github/copilot-instructions.md`); run Debug ASan over both suites
-before a release.
+The unit suite under Debug ASan is the merge-to-master gate (see
+`.github/copilot-instructions.md`). It exercises far more code than the
+scenario suite, and at `/Od` every load and store in the source is executed and
+checked, where the optimizer can drop a read whose value goes unused. The
+scenario suite under ASan spends most of its time in long CassoLink and
+Uthernet transfers, which ASan slows to several minutes each.
+
+A test with a time budget gets a larger one under `__SANITIZE_ADDRESS__`,
+since a sanitized build runs several times slower.
+
 ## The generated cycle reference
 
 `docs/cycle-reference.md` is not written, it is generated: `CycleReference` in

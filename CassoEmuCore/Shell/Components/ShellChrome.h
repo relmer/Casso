@@ -105,7 +105,6 @@ public:
         int                           bottomInsetPx,
         int                           clientW,
         int                           clientH,
-        UINT                          dpi,
         float                         sceneScale,
         int                           visibleCount);
 
@@ -134,6 +133,11 @@ public:
     bool   ZoomDriveBar            (POINT pt, float notches);
     float  GetDriveBarZoom         () const;
     float  GetDriveBarFitZoom      () const;
+
+    // The auto-hide strip's zoom: the drive bar's saved zoom, limited so the
+    // row fits across the window. 1 when the drives aren't on the strip.
+    float  GetStripZoom            () const;
+    float  GetStripFitZoom         () const;
     bool   TickDriveBarZoomReadout (int64_t nowMs);
     bool   IsDriveBarZoomReadoutUp () const { return m_driveBarZoomReadoutEndMs != 0; }
 
@@ -256,8 +260,14 @@ private:
     // themes and at the 100%-zoom default window size.
     float                      m_chromeSceneScale = 1.0f;
 
-    // The drive bar under the desk scene, and the DPI its slots were laid out
-    // at, which the Disk II widgets placed in them are laid out at too.
+    // The drive bar, the Disk II widgets and the flat recorder, zoomed
+    // together: by the drive bar's zoom on the bar, and by the scene's scale
+    // in the flat drive band. The panel lays them out at that zoom on every
+    // layout pass, resizes included.
+    DxuiPanel                  m_driveWidgetPanel;
+
+    // The drive bar under the desk scene, and the window's DPI at its last
+    // layout.
     DriveBarFanControl         m_driveBarFan;
     UINT                       m_driveBarDpi           = 96;
     int                        m_driveBarInsetPx       = 0;
@@ -268,8 +278,9 @@ private:
     int                        m_driveBarHoverClass    = -1;
     int                        m_driveBarHoverEntry    = -1;
 
-    // The DPI the bar is drawn at: the window's times the bar's zoom.
-    UINT                       m_driveBarZoomedDpi     = 96;
+    // The bar's zoom over the window's DPI: its base scale times its
+    // Ctrl+wheel zoom.
+    float                      m_driveBarPanelZoom     = 1.0f;
 
     // The height of the drive bar once it has slid up under auto-hide, or 0
     // when the bar is empty or the drives aren't auto-hidden.
@@ -352,7 +363,7 @@ private:
     // process. A message bar rather than a caption over the picture: it says
     // something and asks nothing, which is what an info banner is, and the
     // chrome under the command strip is the one place it covers nothing.
-    DxuiInfoBanner             m_standInBar;
+    DxuiInfoBar             m_standInBar;
 
     // An opaque panel behind it, the way the drive bar has one. The banner's
     // own fill is a tint meant to sit on chrome, and the bar does not: it
