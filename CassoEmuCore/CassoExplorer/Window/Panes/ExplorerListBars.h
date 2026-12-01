@@ -84,23 +84,23 @@ private:
 
     ExplorerContext            & m_context;
     RelayoutFn                   m_relayout;
-    DxuiInfoBar             * m_searchBar       = nullptr;
-    DxuiInfoBar             * m_cardBar         = nullptr;
-    std::wstring                 m_searchBarClosed;           // the search whose infobar was closed
-    std::wstring                 m_cardBarClosed;             // the folder whose card infobar was closed
+    DxuiInfoBar                * m_searchBar       = nullptr;
+    DxuiInfoBar                * m_cardBar         = nullptr;
+    std::wstring                 m_searchBarClosed;   // the search whose infobar was closed
+    std::wstring                 m_cardBarClosed;   // the folder whose card infobar was closed
     ActionsA2retroNet::Card      m_card;
-    std::vector<CardAction>      m_cardActions;               // the card infobar's buttons, in order
-    std::vector<std::wstring>    m_cardLabels;                // the labels the buttons were made with
-    std::vector<std::wstring>    m_convertible;               // the images to convert to .po
-    std::vector<std::wstring>    m_settable;                  // images copied or written to a card, offered as a drive
-    std::wstring                 m_setPath;                   // the image Set as drive sets
-    int                          m_setDrive        = 0;       // its drive, from 1, or 0 for no offer
-    CardRead                     m_read;                      // the last read of the folder on display
+    std::vector<CardAction>      m_cardActions;   // the card infobar's buttons, in order
+    std::vector<std::wstring>    m_cardLabels;   // the labels the buttons were made with
+    std::vector<std::wstring>    m_convertible;   // the images to convert to .po
+    std::vector<std::wstring>    m_settable;   // images copied or written to a card, offered as a drive
+    std::wstring                 m_setPath;   // the image Set as drive sets
+    int                          m_setDrive        = 0;   // its drive, from 1, or 0 for no offer
+    CardRead                     m_read;   // the last read of the folder on display
     std::thread                  m_reader;
     std::mutex                   m_readLock;
     std::condition_variable      m_readWake;
-    std::optional<CardRead>      m_readRequest;               // the folder to read next, set on the window's thread
-    std::optional<CardRead>      m_readDone;                  // the worker's last read, taken on the window's thread
+    std::optional<CardRead>      m_readRequest;   // the folder to read next, set on the window's thread
+    std::optional<CardRead>      m_readDone;   // the worker's last read, taken on the window's thread
     HWND                         m_readHwnd        = nullptr;
     UINT                         m_readMsg         = 0;
     bool                         m_isStopping      = false;
