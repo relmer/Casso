@@ -204,10 +204,10 @@ public:
                            std::function<void()> toggle);
 
 
-    std::vector<DxuiPopupMenuItem>  GetPlayerItems         () const;
-    std::vector<DxuiPopupMenuItem>  GetPaddlePickerItems   () const;
-    std::wstring                    GetPickerLabel         () const;
-    int                             GetPickerLabelPriority () const;
+    std::vector<DxuiPopupMenuItem>  GetPlayerItems            () const;
+    std::vector<DxuiPopupMenuItem>  GetPaddlePickerItems      () const;
+    std::wstring                    GetPickerLabel            () const;
+    int                             GetPickerLabelPriority    () const;
     int                             GetPickerOverflowPriority () const;
 
     // Which drawing the picker wears: the driving source's own, and a gamepad
