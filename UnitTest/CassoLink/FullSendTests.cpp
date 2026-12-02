@@ -430,6 +430,24 @@ public:
         Assert::IsTrue (session->GetScreen().drives[0] == FullSendDriveState::Repeat, L"Drive 1's disk is a repeat on the next Space");
     }
 
+    //  A disk whose track 0 is damaged past even a raw read, but whose
+    //  catalog track reads, is a damaged disk: captured raw, and reported so.
+    TEST_METHOD (Session_ADiskWithTrackZeroUnreadable_ButItsCatalogTrackReadable_IsCapturedRaw)
+    {
+        Rig  rig;
+
+        rig.link.drives[0]   = Dos ("HURT");
+        rig.link.blankTracks = { 0 };
+        rig.link.present[1]  = false;
+
+        auto  session = rig.Run();
+
+        Assert::IsTrue   (rig.link.captures == std::vector<int> { 1 }, L"Drive 1's disk is captured raw");
+        Assert::IsTrue   (rig.link.diskReads.empty(), L"With no sector read");
+        Assert::AreEqual ((size_t) 1, session->GetManifest().GetRows().size());
+        Assert::IsTrue   (std::any_of (rig.link.reports.begin(), rig.link.reports.end(), [] (const std::string & report) { return report.find ("its directory track does") != std::string::npos; }));
+    }
+
     //  A raw capture's reads, when the link returns them, are written beside
     //  the image with .reads added to its file.
     TEST_METHOD (Session_ARawCapturesReads_AreWrittenBesideItsImage)
