@@ -545,6 +545,7 @@ bool BlockInspectorWindow::OnKey (const DxuiKeyEvent & ev)
 {
     IDxuiControl  * focused  = nullptr;
     bool            isResult = false;
+    int64_t         wasUntil = m_activeUntilMs;
 
 
 
@@ -565,13 +566,20 @@ bool BlockInspectorWindow::OnKey (const DxuiKeyEvent & ev)
 
     focused = GetFocusManager().GetFocusedControl();
 
+    //  A key's release and a window or block command, such as a page key's
+    //  step to the next block, start no hover fade or menu, so they're drawn
+    //  in the one frame m_isDirty requests rather than every frame for
+    //  kActiveMs. Otherwise, while a page key repeats, the whole window is
+    //  drawn on every tick.
     if (ev.kind != DxuiKeyEventKind::Down)
     {
+        m_activeUntilMs = wasUntil;
         return SendKeyToFocused (focused, ev);
     }
 
     if (m_commandSet->TryRunWindowKey (ev, isResult))
     {
+        m_activeUntilMs = wasUntil;
         return isResult;
     }
 
@@ -596,6 +604,7 @@ bool BlockInspectorWindow::OnKey (const DxuiKeyEvent & ev)
 
     if (m_commandSet->TryRunKey (ev, isResult))
     {
+        m_activeUntilMs = wasUntil;
         return isResult;
     }
 
