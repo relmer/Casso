@@ -361,6 +361,9 @@ private:
     HRESULT  EnsureCellFont   (const DxuiFontHandle         & font,
                                const CellFont              ** outFont);
 
+    HRESULT  FindOrMakeCellFont (const DxuiFontHandle       & font,
+                                 const CellFont            ** outFont);
+
     void     DrawCellRun      (const CellFont               & cellFont,
                                const wchar_t                * text,
                                size_t                         count,

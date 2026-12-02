@@ -23,10 +23,11 @@ void BoxedHexStream::SetLayout (uint32_t boxCount, uint32_t boxBytes)
         return;
     }
 
-    m_boxCount  = boxCount;
-    m_boxBytes  = boxBytes;
-    m_slotBytes = (boxBytes + m_rowBytes - 1) / m_rowBytes * m_rowBytes;
-    m_lastBox   = 0;
+    m_boxCount   = boxCount;
+    m_boxBytes   = boxBytes;
+    m_slotBytes  = (boxBytes + m_rowBytes - 1) / m_rowBytes * m_rowBytes;
+    m_labelChars = CountLabelChars (m_slotBytes);
+    m_lastBox    = 0;
     m_boxes.clear();
 }
 
@@ -44,8 +45,9 @@ void BoxedHexStream::SetLayout (uint32_t boxCount, uint32_t boxBytes)
 
 void BoxedHexStream::SetRowBytes (uint32_t rowBytes)
 {
-    m_rowBytes  = std::max (1u, rowBytes);
-    m_slotBytes = (m_boxBytes + m_rowBytes - 1) / m_rowBytes * m_rowBytes;
+    m_rowBytes   = std::max (1u, rowBytes);
+    m_slotBytes  = (m_boxBytes + m_rowBytes - 1) / m_rowBytes * m_rowBytes;
+    m_labelChars = CountLabelChars (m_slotBytes);
 }
 
 
@@ -320,21 +322,21 @@ bool BoxedHexStream::TryGetRowLabel (uint64_t offset, std::wstring & outLabel) c
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  BoxedHexStream::GetRowLabelChars
+//  BoxedHexStream::CountLabelChars
 //
 //  The hex digits of a box's last offset, and at least three, so the
 //  offset column is no wider than its labels.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-int BoxedHexStream::GetRowLabelChars() const
+int BoxedHexStream::CountLabelChars (uint32_t slotBytes)
 {
     constexpr int  kLeastDigits = 3;
 
 
 
     int       digits = 0;
-    uint32_t  last   = m_slotBytes > 0 ? m_slotBytes - 1 : 0;
+    uint32_t  last   = slotBytes > 0 ? slotBytes - 1 : 0;
 
 
 

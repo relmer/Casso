@@ -71,10 +71,12 @@ public:
     bool      IsRegionRaised     (uint16_t region) const override;
     bool      IsByteAbsent       (uint64_t offset) const override;
     bool      TryGetRowLabel     (uint64_t offset, std::wstring & outLabel) const override;
-    int       GetRowLabelChars   () const override;
+    int       GetRowLabelChars   () const override { return m_labelChars; }
     uint32_t  GetRegionLabelArgb (uint16_t region, uint32_t outlineArgb) const override;
 
 private:
+    static int  CountLabelChars (uint32_t slotBytes);
+
     struct Box
     {
         vector<Byte>     bytes;
@@ -88,6 +90,7 @@ private:
     uint32_t                           m_boxBytes   = 1;
     uint32_t                           m_rowBytes   = 1;
     uint32_t                           m_slotBytes  = 1;    // a box's bytes, to the end of its last row
+    int                                m_labelChars = 3;    // the row labels' width, from m_slotBytes
     uint8_t                            m_absentMark = 0;
     mutable uint32_t                   m_lastBox    = 0;    // the box last read, for resolving region ids
 };
