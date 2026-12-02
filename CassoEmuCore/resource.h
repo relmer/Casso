@@ -177,6 +177,10 @@
 // Settings, opened on the CRT effects tab.
 #define IDM_VIEW_CRT_SETTINGS       40507
 
+// Show or hide the desk scene's monitor frame and the //c's switch bar.
+#define IDM_VIEW_MONITOR_FRAME      40508
+#define IDM_VIEW_SWITCH_BAR         40509
+
 // The //c Plus's second 5.25-inch drive on its disk port, slot 6 drive 2.
 // Taken from a separate block above every open branch's ids.
 #define IDM_DISK_INSERT3            40600

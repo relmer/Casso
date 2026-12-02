@@ -1,6 +1,8 @@
 # Zoom and DPI in Dxui
 
-Status: proposal, 2026-11-29. No code is written until the owner approves it.
+Status: steps 1 to 4 built and merged to master on 2026-11-29 (merge
+`1496fe778`). Step 5 is deferred to GitHub issue #109, which extends it: DPI
+stays entirely inside Dxui, and no caller passes a DPI in or gets one out.
 
 ## Problem
 
@@ -121,7 +123,15 @@ reads its scaler from the host.
 3. Convert the disk inspector, the block inspector and the theme preview.
 4. Remove `SetDpi` from the Dxui widgets and fix each caller the compiler
    reports, by calling the child's `Layout` from its parent's `Layout`.
-5. Move the window-level scalers into the host.
+5. Move the window-level scalers into the host. Deferred to #109, with the
+   rest of the work it lists: the scaler's public surface becomes `ToPx`, `ToPxf` and
+   `Zoomed`, only Dxui creates scalers, and the Dxui helpers and Casso layout
+   code that take a raw DPI take a scaler instead.
+
+Steps 1 and 2 also brought the auto-hide strip into the drive widgets' panel
+(its zoom is the drive bar's saved zoom, set with Ctrl+wheel). The strip is
+placed during a resize as well as each frame, and it stays up while the
+window's frame is dragged.
 
 Each step builds and passes the unit tests by itself, and each is checked on
 screen by resizing the window and moving it between monitors of different
