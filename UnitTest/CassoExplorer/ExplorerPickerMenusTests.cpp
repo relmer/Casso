@@ -134,14 +134,14 @@ public:
     }
 
 
-    //  The background has New folder, Refresh and Properties, and Paste is
-    //  grayed with nothing to paste.
+    //  The background has New folder, Refresh and Properties. Paste is left
+    //  off with nothing to paste, as in Casso Explorer's list menu.
     TEST_METHOD (BackgroundMenu_HasNewFolderAndProperties)
     {
         Rig                        rig;
         PickerRequest              request;
         std::vector<std::wstring>  labels;
-        bool                       pasteGrayed = false;
+        bool                       hasPaste = false;
 
 
 
@@ -158,10 +158,10 @@ public:
 
         for (const std::shared_ptr<DxuiCommand> & command : rig.parts->menus.GetMenuCommands())
         {
-            pasteGrayed = pasteGrayed || (command->label == ExplorerMenus::GetVerbLabel (Verb::Paste) && command->isEnabled && !command->isEnabled());
+            hasPaste = hasPaste || command->label == ExplorerMenus::GetVerbLabel (Verb::Paste);
         }
 
-        Assert::IsTrue (pasteGrayed, L"Paste is grayed");
+        Assert::IsFalse (hasPaste, L"no Paste");
         Assert::IsTrue (std::find (labels.begin(), labels.end(), std::wstring (ExplorerMenus::GetVerbLabel (Verb::NewDisk))) == labels.end(), L"no New disk");
     }
 
