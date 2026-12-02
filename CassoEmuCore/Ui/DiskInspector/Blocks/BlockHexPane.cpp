@@ -165,11 +165,13 @@ void BlockHexPane::SetTheme (const IDxuiTheme & theme, const DiskInspectorColors
 //  too, wherever the views are. A new current block that isn't the view's
 //  block is scrolled to, with the caret on its first byte. True for the
 //  first block drawn and when the comparison starts or ends, so the views
-//  are laid out again only then, not for each new block.
+//  are laid out again only then, not for each new block. After a scroll,
+//  isScroll keeps the blocks already copied, and only the blocks newly in
+//  view and the old and new current blocks are copied.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool BlockHexPane::ShowBytes (BlockInspectorModel & model)
+bool BlockHexPane::ShowBytes (BlockInspectorModel & model, bool isScroll)
 {
     BlockInspectorModel::Block    bytes   = {};
     BlockInspectorModel::Block    other   = {};
@@ -179,6 +181,7 @@ bool BlockHexPane::ShowBytes (BlockInspectorModel & model)
     uint32_t                      block   = model.GetBlock();
     bool                          isNew   = (int64_t) block != m_drawn;
     bool                          isFirst = m_drawn < 0;
+    int64_t                       drawn   = m_drawn;
     bool                          wasB    = m_isComparing;
     uint32_t                      first   = 0;
     uint32_t                      last    = 0;
@@ -191,9 +194,12 @@ bool BlockHexPane::ShowBytes (BlockInspectorModel & model)
 
     m_streamA.SetLayout (model.GetBlockCount(), (uint32_t) BlockInspectorModel::kBlockBytes);
     m_streamB.SetLayout (m_isComparing && modelB != nullptr ? std::max (model.GetBlockCount(), modelB->GetBlockCount()) : 0, (uint32_t) BlockInspectorModel::kBlockBytes);
-    m_streamA.ClearBoxes();
-    m_streamB.ClearBoxes();
-    m_highlighted.clear();
+    if (!isScroll)
+    {
+        m_streamA.ClearBoxes();
+        m_streamB.ClearBoxes();
+        m_highlighted.clear();
+    }
 
     hr = model.ReadBlock (block, bytes);
     IGNORE_RETURN_VALUE (hr, S_OK);
@@ -227,10 +233,15 @@ bool BlockHexPane::ShowBytes (BlockInspectorModel & model)
 
     for (uint32_t shown = first; shown <= last && shown < model.GetBlockCount(); shown++)
     {
-        if (shown != block && model.IsLoaded (shown))
+        if (shown != block && model.IsLoaded (shown) && (!isScroll || !m_streamA.HasBox (shown)))
         {
             CopyBlock (model, shown);
         }
+    }
+
+    if (isScroll && drawn >= 0 && drawn != (int64_t) block && m_streamA.HasBox ((uint32_t) drawn))
+    {
+        CopyBlock (model, (uint32_t) drawn);
     }
 
     CopyBlock (model, block);
@@ -331,7 +342,7 @@ void BlockHexPane::CopyBlock (BlockInspectorModel & model, uint32_t block)
     hr = model.ReadBlock (block, bytes);
     IGNORE_RETURN_VALUE (hr, S_OK);
 
-    if (model.IsHighlighted (block))
+    if (model.IsHighlighted (block) && std::find (m_highlighted.begin(), m_highlighted.end(), block) == m_highlighted.end())
     {
         m_highlighted.push_back (block);
     }

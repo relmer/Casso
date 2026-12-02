@@ -199,7 +199,8 @@ void BlockSelector::SelectMapBlock (uint32_t block)
 //
 //  The block scrolled to in the hex view becomes the current block. The
 //  selection is left as it is: its row, its highlighted blocks and the
-//  history entry. The map stays where it is.
+//  history entry. The map stays where it is. The caller updates the rest
+//  of the panel, as a scroll changes less than a selection.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -212,11 +213,6 @@ void BlockSelector::FollowBlock (uint32_t block)
 
     m_model->ReplaceBlock (block);
     m_map->Refresh();
-
-    if (m_refresh)
-    {
-        m_refresh();
-    }
 }
 
 

@@ -94,7 +94,7 @@ public:
     //  The loaded blocks in view and the current block, with their marks,
     //  and the current block's fields. True for the first block drawn and
     //  when the comparison changed, so the views are laid out again.
-    bool  ShowBytes (BlockInspectorModel & model);
+    bool  ShowBytes (BlockInspectorModel & model, bool isScroll = false);
 
     //  A field's bytes of `block` selected in A's view, and in B's while
     //  comparing, in the hex and text columns both.

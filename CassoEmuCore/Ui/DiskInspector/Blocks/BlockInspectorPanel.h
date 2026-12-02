@@ -226,8 +226,10 @@ private:
     void            OpenByte         (uint64_t offset, bool isB);
     void            CopyBlockAcross  (bool isIntoB);
     bool            OnNavigateKey    (const DxuiKeyEvent & ev);
-    void            ShowBytes        ();
+    void            ShowBytes        (bool isScroll = false);
     void            Present          ();
+    void            RefreshScrolled  ();
+    void            PresentScrolled  ();
     void            LayoutMap        (const RECT & column, const DxuiDpiScaler & scaler);
     void            LayoutTabs       (const BlockInspectorLayout::Frames & frames, const DxuiDpiScaler & scaler);
     void            LayoutNotices    (const RECT & area, const DxuiDpiScaler & scaler);

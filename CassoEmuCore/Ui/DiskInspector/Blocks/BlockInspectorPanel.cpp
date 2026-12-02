@@ -415,10 +415,8 @@ void BlockInspectorPanel::InitHexEvents()
         {
             m_selector.FollowBlock (block);
         }
-        else
-        {
-            Refresh();
-        }
+
+        RefreshScrolled();
     });
 
     hex.SetOnOpen ([this] (uint64_t offset) { OpenByte (offset, false); });
@@ -1149,6 +1147,94 @@ void BlockInspectorPanel::Refresh()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BlockInspectorPanel::RefreshScrolled
+//
+//  After a scroll of the hex views: the blocks scrolled into view are
+//  loaded, as Refresh loads them, and only what a scroll changes is shown
+//  again.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockInspectorPanel::RefreshScrolled()
+{
+    BlockInspectorModel  * model  = m_model;
+    vector<uint32_t>       blocks;
+    uint32_t               first  = 0;
+    uint32_t               last   = 0;
+
+
+
+    if (m_model == nullptr || IsBusy() || !m_model->IsOpen())
+    {
+        return;
+    }
+
+    m_hexPane.GetShownBlocks (first, last);
+
+    for (uint32_t block = first; block <= last && block < m_model->GetBlockCount(); block++)
+    {
+        if (!m_model->IsLoaded (block))
+        {
+            blocks.push_back (block);
+        }
+    }
+
+    if (!m_model->IsLoaded (m_model->GetBlock()) && std::find (blocks.begin(), blocks.end(), m_model->GetBlock()) == blocks.end())
+    {
+        blocks.push_back (m_model->GetBlock());
+    }
+
+    if (!blocks.empty())
+    {
+        m_jobs.QueueJob ({ L"", false,
+                    [model, blocks] (BlockJobProgress & progress) { (void) progress; for (uint32_t block : blocks) { model->LoadBlock (block); } },
+                    [this] () { RefreshScrolled(); } });
+        return;
+    }
+
+    PresentScrolled();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorPanel::PresentScrolled
+//
+//  The header, the fields and the strip for the current block, and the
+//  blocks scrolled into view. A scroll doesn't change the contents, the
+//  issues, the differences or the layout, so they aren't shown again.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockInspectorPanel::PresentScrolled()
+{
+    const BlockContentsTree  & tree = m_contents.GetTree();
+    vector<std::wstring>       path;
+
+
+
+    for (int item : tree.GetPath (m_selector.GetCurrentItem()))
+    {
+        path.push_back (tree.GetItem (item).name);
+    }
+
+    ShowBytes (true);
+    m_header.SetPath      (std::move (path));
+    m_header.SetFieldLine (BlockHeaderText::BuildFieldLine (*m_model, m_model->GetBlock()));
+    m_header.SetSteps     (m_model->GetBlock() > 0, m_model->GetBlock() + 1 < m_model->GetBlockCount());
+    ShowStrip();
+    NotifyChanged();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BlockInspectorPanel::UpdateBusy
 //
 //  While a long job is queued or running, every control but Cancel is
@@ -1312,7 +1398,7 @@ bool BlockInspectorPanel::IsDifferencesShown() const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void BlockInspectorPanel::ShowBytes()
+void BlockInspectorPanel::ShowBytes (bool isScroll)
 {
     uint32_t  blockB = m_compare.GetOtherBlock (m_model->GetBlock());
 
@@ -1321,7 +1407,7 @@ void BlockInspectorPanel::ShowBytes()
     m_hexPane.SetOtherBlock (blockB);
     m_header.ShowBlock (BlockHeaderText::BuildTitle (m_model->GetBlock(), blockB, m_model->IsComparing(), BlockHeaderText::GetSideNames (*m_model)), BlockHeaderText::BuildCapsules (*m_model, m_model->GetBlock()));
 
-    if (m_hexPane.ShowBytes (*m_model))
+    if (m_hexPane.ShowBytes (*m_model, isScroll))
     {
         FitFields();
     }
