@@ -2304,11 +2304,14 @@ Error:
 HRESULT DxuiTextRenderer::MeasureWrappedDip (const wchar_t * text, float fontSizeDip, const wchar_t * fontFamily, DxuiFontWeight weight,
                                              float widthDip, float & outHeightDip)
 {
-    HRESULT                     hr      = S_OK;
+    HRESULT                     hr           = S_OK;
     ComPtr<IDWriteFactory>      factory;
     ComPtr<IDWriteTextFormat>   format;
     ComPtr<IDWriteTextLayout>   layout;
-    DWRITE_TEXT_METRICS         metrics = {};
+    DWRITE_TEXT_METRICS         metrics      = {};
+    const wchar_t             * createFamily = fontFamily;
+    IDWriteFontCollection     * collection   = nullptr;
+    float                       createSize   = fontSizeDip;
 
 
 
@@ -2317,14 +2320,22 @@ HRESULT DxuiTextRenderer::MeasureWrappedDip (const wchar_t * text, float fontSiz
     CBRAEx (text != nullptr && fontFamily != nullptr, E_INVALIDARG);
     CBRAEx (widthDip > 0.0f, E_INVALIDARG);
 
+    //  A theme's body face replaces the UI face here as it does in DrawString.
+    if (s_bodyFaceFonts != nullptr && IsBodyFaceRequest (fontFamily))
+    {
+        createFamily = s_bodyFaceFamily.c_str();
+        collection   = s_bodyFaceFonts.Get();
+        createSize   = fontSizeDip * s_bodyFaceScale;
+    }
+
     hr = DWriteCreateFactory (DWRITE_FACTORY_TYPE_SHARED, __uuidof (IDWriteFactory),
                               reinterpret_cast<IUnknown **> (factory.GetAddressOf()));
     CHR (hr);
 
-    hr = factory->CreateTextFormat (fontFamily, nullptr,
+    hr = factory->CreateTextFormat (createFamily, collection,
                                     static_cast<DWRITE_FONT_WEIGHT> ((int) weight & 0xFFFF),
                                     (((int) weight & 0x10000) != 0) ? DWRITE_FONT_STYLE_ITALIC : DWRITE_FONT_STYLE_NORMAL,
-                                    DWRITE_FONT_STRETCH_NORMAL, fontSizeDip, L"en-us", &format);
+                                    DWRITE_FONT_STRETCH_NORMAL, createSize, L"en-us", &format);
     CHR (hr);
 
     hr = factory->CreateTextLayout (text, (UINT32) wcslen (text), format.Get(), widthDip, 1.0e6f, &layout);
@@ -2334,6 +2345,70 @@ HRESULT DxuiTextRenderer::MeasureWrappedDip (const wchar_t * text, float fontSiz
     CHR (hr);
 
     outHeightDip = metrics.height;
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTextRenderer::MeasureLineDip
+//
+//  The width of the text on one line, without a render target, so a layout
+//  pass can measure outside a paint. A theme's body face replaces the UI
+//  face here as it does in DrawString (EnsureTextFormat).
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DxuiTextRenderer::MeasureLineDip (const wchar_t * text, float fontSizeDip, const wchar_t * fontFamily, DxuiFontWeight weight,
+                                          float & outWidthDip)
+{
+    HRESULT                     hr           = S_OK;
+    ComPtr<IDWriteFactory>      factory;
+    ComPtr<IDWriteTextFormat>   format;
+    ComPtr<IDWriteTextLayout>   layout;
+    DWRITE_TEXT_METRICS         metrics      = {};
+    const wchar_t             * createFamily = fontFamily;
+    IDWriteFontCollection     * collection   = nullptr;
+    float                       createSize   = fontSizeDip;
+
+
+
+    outWidthDip = 0.0f;
+
+    CBRAEx (text != nullptr && fontFamily != nullptr, E_INVALIDARG);
+
+    if (s_bodyFaceFonts != nullptr && IsBodyFaceRequest (fontFamily))
+    {
+        createFamily = s_bodyFaceFamily.c_str();
+        collection   = s_bodyFaceFonts.Get();
+        createSize   = fontSizeDip * s_bodyFaceScale;
+    }
+
+    hr = DWriteCreateFactory (DWRITE_FACTORY_TYPE_SHARED, __uuidof (IDWriteFactory),
+                              reinterpret_cast<IUnknown **> (factory.GetAddressOf()));
+    CHR (hr);
+
+    hr = factory->CreateTextFormat (createFamily, collection,
+                                    static_cast<DWRITE_FONT_WEIGHT> ((int) weight & 0xFFFF),
+                                    (((int) weight & 0x10000) != 0) ? DWRITE_FONT_STYLE_ITALIC : DWRITE_FONT_STYLE_NORMAL,
+                                    DWRITE_FONT_STRETCH_NORMAL, createSize, L"en-us", &format);
+    CHR (hr);
+
+    hr = format->SetWordWrapping (DWRITE_WORD_WRAPPING_NO_WRAP);
+    CHR (hr);
+
+    hr = factory->CreateTextLayout (text, (UINT32) wcslen (text), format.Get(), 1.0e6f, 1.0e6f, &layout);
+    CHR (hr);
+
+    hr = layout->GetMetrics (&metrics);
+    CHR (hr);
+
+    outWidthDip = metrics.widthIncludingTrailingWhitespace;
 
 Error:
     return hr;

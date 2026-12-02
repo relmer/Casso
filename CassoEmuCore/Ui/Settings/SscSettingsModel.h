@@ -104,6 +104,10 @@ public:
     // that has none.
     static wstring             GetInfoTip     (SscSetting setting);
 
+    // Whether a setting is a switch that is off or on, shown as a toggle
+    // whose on state is its second choice.
+    static bool                IsOnOff        (SscSetting setting);
+
 private:
     static const SettingDef *  FindSetting    (SscSetting setting);
 };

@@ -81,9 +81,9 @@ HRESULT DiskImageCatalog::Describe (const std::wstring & path, const std::string
                              outContents.result.message.find (DiskImageSession::kNoFilesystemText) == std::string::npos;
     }
 
-    //  Stored only for an image file that was read, so a file that couldn't
-    //  be opened is read again next time.
-    if (directory.empty() && m_records != nullptr && opened.store == nullptr && !opened.opened.fileBytes.empty())
+    //  Stored only for an image file that was read or opened by the block,
+    //  so a file that couldn't be opened is read again next time.
+    if (directory.empty() && m_records != nullptr && (opened.store != nullptr || !opened.opened.fileBytes.empty()))
     {
         m_records->StoreContents (path, outContents);
     }

@@ -41,7 +41,7 @@ public:
     //  in blocks.
     static bool  IsFound (const BlockImage & image, uint32_t & outBlocks);
 
-    static void  Walk     (const BlockImage & image, BlockFileSystem fileSystem, BlockMap & outMap);
+    static void  Walk     (const BlockImage & image, BlockFileSystem fileSystem, BlockMap & outMap, const BlockMapProgress & progress = {});
     static void  Annotate (const BlockMap & map, uint32_t block, BlockBytes bytes, vector<BlockField> & outFields);
 
     static void  ReadBlock (const BlockImage & image, uint32_t block, Block & outBlock);
@@ -99,6 +99,7 @@ private:
         const BlockImage  & image;
         BlockMap          & map;
         std::set<uint32_t>  directoryBlocks;
+        BlockMapReporter  * reporter = nullptr;
     };
 
     static bool  IsInside      (const BlockMap & map, uint32_t block) { return block != 0 && block < map.GetBlockCount(); }

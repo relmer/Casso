@@ -3,6 +3,7 @@
 #include "HardwarePage.h"
 
 #include "Core/UnicodeSymbols.h"
+#include "Ui/Chrome/EmulatorCommands.h"
 #include "Core/TextEncoding.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Devices/BlockDevice/StockHardDiskImage.h"
@@ -248,8 +249,8 @@ void HardwarePage::SetRect (const RECT & rect, const DxuiDpiScaler & scaler)
     m_speedLabel.SetRect (MakeRect (x, y, labelWidth, rowHeight));
     m_speedLabel.SetText (L"CPU speed:");
     m_speed.SetRect  (MakeRect (controlsX, y, dropWidth, rowHeight));
-    m_speed.SetItems ({ L"Authentic (1.020 MHz)",
-                        L"2x (2.041 MHz)",
+    m_speed.SetItems ({ EmulatorCommands::FormatMhz (1),
+                        EmulatorCommands::FormatMhz (2),
                         std::wstring (L"Maximum (full afterburner ") + s_kpszRocket + L")" });
     y += rowHeight + sectionGap;
 

@@ -347,6 +347,12 @@ protected:
     virtual bool  TryGetMaxTrackSizePx (SIZE & outSizePx) const { return TryGetMaxClientSizePx (outSizePx); }
 
     //
+    //  The smallest client size at which nothing is clipped, above the fixed minimum.
+    //  Default none.
+    //
+    virtual bool  TryGetMinClientSizePx (SIZE & outSizePx) const { UNREFERENCED_PARAMETER (outSizePx); return false; }
+
+    //
     //  Modal in-content overlay (e.g. the Settings color picker). While
     //  HasModalOverlay() returns true the window paints PaintModalOverlay on
     //  top of the whole page every frame and routes ALL mouse / char / key
@@ -434,6 +440,7 @@ private:
     DxuiHwndSource *   GetSizerSource      () const override                      { return m_source.get(); }
     bool               GetMaxClientSizePx  (SIZE & outSizePx) const override      { return TryGetMaxClientSizePx (outSizePx); }
     bool               GetMaxTrackSizePx   (SIZE & outSizePx) const override      { return TryGetMaxTrackSizePx (outSizePx); }
+    bool               GetMinClientSizePx  (SIZE & outSizePx) const override      { return TryGetMinClientSizePx (outSizePx); }
 
     std::unique_ptr<DxuiHwndSource>    m_source;
     HWND                               m_ownerHwnd       = nullptr;

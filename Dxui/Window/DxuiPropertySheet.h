@@ -54,7 +54,7 @@ class DxuiPropertySheet : public DxuiWindow
 {
 public:
     DxuiPropertySheet  () = default;
-    ~DxuiPropertySheet () override = default;
+    ~DxuiPropertySheet () override;
 
     int   GetActiveIndex () const { return m_active; }
     void  SetActivePage  (int index);
@@ -209,6 +209,7 @@ protected:
     void     OnDialogKeyHandled    (IDxuiControl * focused) override;
     bool     TryGetMaxClientSizePx (SIZE & outSizePx) const override;
     bool     TryGetMaxTrackSizePx  (SIZE & outSizePx) const override;
+    bool     TryGetMinClientSizePx (SIZE & outSizePx) const override;
 
     //
     //  Commit hooks (Template Method). The button row calls these so a

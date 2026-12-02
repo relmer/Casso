@@ -156,7 +156,7 @@ bool ExplorerThumbnails::IsDiskImage (const std::wstring & path)
 
 
 
-    return !failed && DiskImagePictures::IsFloppySize (std::filesystem::path (path).extension().wstring(), bytes);
+    return !failed && DiskImagePictures::IsBootableSize (std::filesystem::path (path).extension().wstring(), bytes);
 }
 
 

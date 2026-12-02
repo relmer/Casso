@@ -52,6 +52,8 @@ static const std::set<std::string>  s_kKnownTopLevel = {
     "activeTheme",
     "crtMonitor",
     "autoHideDrives",
+    "showStatusBar",
+    "explorerButtonTried",
     "deskFloppies",
     "deskHardDisks",
     "recorderInDock",
@@ -1073,6 +1075,8 @@ JsonValue GlobalUserPrefs::ToJson() const
     root.emplace_back ("activeTheme",          JsonValue (activeTheme));
     root.emplace_back ("crtMonitor",            JsonValue (crtMonitor));
     root.emplace_back ("autoHideDrives",        JsonValue (autoHideDrives));
+    root.emplace_back ("showStatusBar",         JsonValue (showStatusBar));
+    root.emplace_back ("explorerButtonTried",   JsonValue (explorerButtonTried));
     root.emplace_back ("deskFloppies",          JsonValue (deskFloppies));
     root.emplace_back ("deskHardDisks",         JsonValue (deskHardDisks));
     root.emplace_back ("recorderInDock",        JsonValue (recorderInDock));
@@ -1264,6 +1268,8 @@ HRESULT GlobalUserPrefs::FromJson (const JsonValue & v)
     activeTheme          = GetStringOpt (v, "activeTheme",            activeTheme);
     crtMonitor            = TryGetBoolOpt   (v, "crtMonitor",              crtMonitor);
     autoHideDrives        = TryGetBoolOpt   (v, "autoHideDrives",          autoHideDrives);
+    showStatusBar         = TryGetBoolOpt   (v, "showStatusBar",           showStatusBar);
+    explorerButtonTried   = TryGetBoolOpt   (v, "explorerButtonTried",     explorerButtonTried);
     deskFloppies          = GetStringOpt    (v, "deskFloppies",            deskFloppies);
     deskHardDisks         = GetStringOpt    (v, "deskHardDisks",           deskHardDisks);
     recorderInDock        = TryGetBoolOpt   (v, "recorderInDock",          recorderInDock);

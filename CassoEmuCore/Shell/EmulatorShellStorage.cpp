@@ -821,6 +821,67 @@ void EmulatorShell::ShowStorageContextMenu (int device, int x, int y)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  EmulatorShell::ShowDriveBarContextMenu
+//
+//  The menu for a right-click on the drive bar away from any device: the
+//  drives and the recorder that can be attached, then the auto-hide switch
+//  and the recorder's place row that end every device's menu.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::ShowDriveBarContextMenu (int x, int y)
+{
+    const EmulatorCommands          & commands = m_chrome->m_mainMenu.GetCommands();
+    std::vector<DxuiPopupMenuItem>    items;
+    const int                         ids[]    = { IDM_STORAGE_ATTACH_APPLE35, IDM_STORAGE_ATTACH_FLOPPY, IDM_STORAGE_DRIVE2,
+                                                   IDM_STORAGE_RECORDER, 0, IDM_VIEW_AUTOHIDE_DRIVES, IDM_VIEW_RECORDER_ON_DESK };
+
+
+
+    if (m_host == nullptr)
+    {
+        return;
+    }
+
+    for (int id : ids)
+    {
+        items.push_back (id == 0 ? DxuiPopupMenuItem::ForSeparator() : DxuiPopupMenuItem::ForCommand (commands.Find (id)));
+    }
+
+    DxuiContextMenu::Show (*m_host, x, y, std::move (items));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::IsOnDriveBar
+//
+//  Whether a client point is on the docked drive band or on the auto-hide
+//  strip while it is on screen.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool EmulatorShell::IsOnDriveBar (int x, int y) const
+{
+    POINT  pt    = { x, y };
+    RECT   band  = m_chrome->m_driveBand.GetBounds();
+    RECT   strip = m_scene->GetStripRectPx();
+
+
+
+    return (band.bottom > band.top && PtInRect (&band, pt)) ||
+           (m_scene->IsStripShowing() && PtInRect (&strip, pt));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  EmulatorShell::ShowFloppyContextMenu
 //
 //  The drive's name, the disk's commands, the drive's place on the port, the

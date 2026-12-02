@@ -38,7 +38,7 @@ public:
     //  the Apply button). The sheet installs the callback via
     //  SetOnDirtyChanged when the page is added.
     //
-    void  MarkDirty        (bool dirty = true);
+    void  MarkDirty         (bool dirty = true);
     void  SetOnDirtyChanged (std::function<void()> fn) { m_onDirtyChanged = std::move (fn); }
 
     //
@@ -85,6 +85,14 @@ public:
     int   GetContentWidthPx         () const { return m_contentWidthPx; }
 
     //
+    //  The narrowest the rect the page is laid out in may be, in pixels, so
+    //  nothing on it is clipped or cut short, or 0 for no limit. The sheet
+    //  can't be resized narrower, and is widened when it is.
+    //
+    void  SetMinContentWidthPx      (int widthPx) { m_minContentWidthPx = widthPx; }
+    int   GetMinContentWidthPx      () const { return m_minContentWidthPx; }
+
+    //
     //  How wide the rect the page is laid out in would be at the sheet's
     //  design size, in pixels, or 0 when the sheet has none. The sheet sets
     //  it before each layout; a page that stretches with a wider sheet
@@ -118,11 +126,12 @@ protected:
     std::wstring           m_title;
     bool                   m_dirty           = false;
     std::function<void()>  m_onDirtyChanged;
-    bool                   m_hasViewport     = false;
-    RECT                   m_viewportPx      = {};
-    int                    m_contentHeightPx = 0;
-    int                    m_contentWidthPx  = 0;
-    int                    m_designWidthPx   = 0;
+    bool  m_hasViewport       = false;
+    RECT  m_viewportPx        = {};
+    int   m_contentHeightPx   = 0;
+    int   m_contentWidthPx    = 0;
+    int   m_minContentWidthPx = 0;
+    int   m_designWidthPx     = 0;
     std::function<void()>  m_onContentHeightChanged;
     std::function<void (const RECT &)>  m_onRevealRequested;
 };

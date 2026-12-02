@@ -4,9 +4,11 @@
 #include "Theme/DxuiTheme.h"
 
 #include "DxuiToolbar.h"
+#include "DxuiToolbarLabelPlan.h"
 #include "DxuiMenuBar.h"
 #include "Window/DxuiHwndSource.h"
 #include "Render/DxuiShadow.h"
+#include "Widgets/DxuiShimmer.h"
 
 
 
@@ -107,7 +109,7 @@ void DxuiToolbar::SetEntries (std::vector<Entry> entries)
         m_slots.push_back (std::move (more));
     }
 
-    m_labeledCount = (int) m_slots.size();
+    m_tight = false;
 }
 
 
@@ -202,13 +204,15 @@ void DxuiToolbar::PlanSeeMore (int clientWidthPx)
     moreSlot->hidden = !any;
     m_overflowed     = false;
 
-    while (GetTotalWidthPx ((int) m_slots.size()) > clientWidthPx)
+    while (GetTotalWidthPx() > clientWidthPx)
     {
         Slot *  victim = nullptr;
 
         for (Slot & slot : m_slots)
         {
-            if (!slot.hidden && !slot.entry.trailing && !slot.entry.pinned && &slot != moreSlot && slot.entry.custom == nullptr)
+            bool  isCandidate = !slot.hidden && !slot.entry.trailing && !slot.entry.pinned && &slot != moreSlot && slot.entry.custom == nullptr;
+
+            if (isCandidate && (victim == nullptr || slot.entry.overflowPriority <= victim->entry.overflowPriority))
             {
                 victim = &slot;
             }
@@ -253,7 +257,7 @@ void DxuiToolbar::PlanSeeMore (int clientWidthPx)
 
 void DxuiToolbar::ShrinkCustomEntries (int clientWidthPx)
 {
-    int  over = GetTotalWidthPx ((int) m_slots.size()) - clientWidthPx;
+    int  over = GetTotalWidthPx() - clientWidthPx;
     int  room = 0;
 
 
@@ -436,6 +440,66 @@ void DxuiToolbar::SetDropDownSinks (int commandId, ChoiceFn preview, ChoiceFn co
 {
     m_pickers[commandId].preview = std::move (preview);
     m_pickers[commandId].commit  = std::move (commit);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiToolbar::SetOverflowPriority
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiToolbar::SetOverflowPriority (int commandId, int priority)
+{
+    bool  isChanged = false;
+
+
+
+    for (Slot & slot : m_slots)
+    {
+        bool  isMatch = slot.entry.command != nullptr && slot.entry.command->id == commandId;
+
+        if (isMatch && slot.entry.overflowPriority != priority)
+        {
+            slot.entry.overflowPriority = priority;
+            isChanged                   = true;
+        }
+    }
+
+    return isChanged;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiToolbar::SetLabelPriority
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiToolbar::SetLabelPriority (int commandId, int priority)
+{
+    bool  isChanged = false;
+
+
+
+    for (Slot & slot : m_slots)
+    {
+        bool  isMatch = slot.entry.command != nullptr && slot.entry.command->id == commandId;
+
+        if (isMatch && slot.entry.labelPriority != priority)
+        {
+            slot.entry.labelPriority = priority;
+            isChanged                = true;
+        }
+    }
+
+    return isChanged;
 }
 
 
@@ -712,7 +776,7 @@ bool DxuiToolbar::HitTest (int x, int y) const
 
 int DxuiToolbar::GetBandDp() const
 {
-    return kBandDp;
+    return m_bandDp;
 }
 
 
@@ -769,7 +833,7 @@ bool DxuiToolbar::IsLabeled (int commandId) const
 
 
 
-    return slot != nullptr && slot->labeled;
+    return slot != nullptr && IsSlotLabeled (*slot);
 }
 
 
@@ -851,7 +915,7 @@ int DxuiToolbar::GetEntryWidthPx (const Slot & slot, bool labeled) const
         width += (HasGlyph (slot) ? iconGap : 0) + MeasureLabelPx (label.c_str(), fontPx);
     }
 
-    if (slot.entry.kind == Kind::DropDown && (m_chevronOnIcons || !HasGlyph (slot)))
+    if (slot.entry.kind == Kind::DropDown && m_chevrons && (m_chevronOnIcons || !HasGlyph (slot)))
     {
         width += (int) std::lround (m_scaler.ToPxf (m_chevronGapDip)) + m_scaler.ToPx (kChevronDp);
     }
@@ -951,13 +1015,12 @@ std::wstring DxuiToolbar::GetFittedButtonText (
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-int DxuiToolbar::GetTotalWidthPx (int labeledCount) const
+int DxuiToolbar::GetTotalWidthPx() const
 {
     int  barPad   = m_scaler.ToPx (m_barPadDp);
     int  btnGap   = m_scaler.ToPx (kBtnGapDp);
-    int  groupGap = m_scaler.ToPx (m_groupGapDp);
+    int  groupGap = GetGroupGapPx();
     int  width    = barPad * 2;
-    int  index    = 0;
 
 
 
@@ -969,7 +1032,6 @@ int DxuiToolbar::GetTotalWidthPx (int labeledCount) const
     {
         if (slot.hidden)
         {
-            index++;
             continue;
         }
 
@@ -978,13 +1040,104 @@ int DxuiToolbar::GetTotalWidthPx (int labeledCount) const
             width += (previous->entry.group != slot.entry.group) ? groupGap : btnGap;
         }
 
-        width   += GetEntryWidthPx (slot, !slot.entry.iconOnly && index < labeledCount);
+        width   += GetEntryWidthPx (slot, !slot.entry.iconOnly && slot.planLabeled);
         previous = &slot;
-
-        index++;
     }
 
     return width;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiToolbar::GetGroupGapPx
+//
+//  The tight gap once the plan has closed the gaps, the normal one otherwise.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DxuiToolbar::GetGroupGapPx() const
+{
+    return m_scaler.ToPx (m_tight ? m_tightGroupGapDp : m_groupGapDp);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiToolbar::PlanLabels
+//
+//  With label collapse on, works out which entries are labeled at
+//  this width and whether the group gaps close, over the entries that can be
+//  on the strip. See more's button and the entries that live in its menu take
+//  no part. Entries without a glyph, custom entries, icon-only entries and
+//  entries with a negative priority are drawn as they are.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiToolbar::PlanLabels (int clientWidthPx)
+{
+    std::vector<DxuiToolbarPlanItem>  items;
+    std::vector<Slot *>               planned;
+    DxuiToolbarLabelPlan::Result      result;
+    int                               barPad     = m_scaler.ToPx (m_barPadDp);
+    int                               btnGap     = m_scaler.ToPx (kBtnGapDp);
+    int                               normalGap  = m_scaler.ToPx (m_groupGapDp);
+    int                               tightGap   = (m_tightGroupGapDp >= 0) ? m_scaler.ToPx (m_tightGroupGapDp) : normalGap;
+    int                               spacing    = barPad * 2;
+    int                               tightSpace = barPad * 2;
+
+
+
+    m_tight = false;
+
+    for (Slot & slot : m_slots)
+    {
+        DxuiToolbarPlanItem  item;
+        bool                 isMore = slot.entry.command != nullptr && slot.entry.command->id == kSeeMoreId;
+
+        slot.planLabeled = true;
+
+        if (!m_labelCollapse || isMore || slot.entry.seeMoreOnly)
+        {
+            continue;
+        }
+
+        if (!planned.empty())
+        {
+            bool  isGroupChange = planned.back()->entry.group != slot.entry.group;
+
+            spacing    += isGroupChange ? normalGap : btnGap;
+            tightSpace += isGroupChange ? tightGap  : btnGap;
+        }
+
+        item.labeledPx   = GetEntryWidthPx (slot, !slot.entry.iconOnly);
+        item.iconPx      = GetEntryWidthPx (slot, false);
+        item.priority    = slot.entry.labelPriority;
+        item.collapsible = !slot.entry.iconOnly && HasGlyph (slot) && slot.entry.custom == nullptr && slot.entry.labelPriority >= 0;
+
+        items.push_back (item);
+        planned.push_back (&slot);
+    }
+
+    if (planned.empty())
+    {
+        return;
+    }
+
+    result = DxuiToolbarLabelPlan::Plan (items, spacing, tightSpace, clientWidthPx);
+
+    for (size_t i = 0; i < planned.size(); i++)
+    {
+        planned[i]->planLabeled = result.labeled[i];
+    }
+
+    m_tight = result.tight;
 }
 
 
@@ -1014,9 +1167,10 @@ void DxuiToolbar::RefreshMetrics()
 //
 //  DxuiToolbar::PlanForWidth
 //
-//  Moves whole entries into See more FROM THE RIGHT until the strip fits,
-//  so the leftmost entries stay longest and nothing is ever pushed off the
-//  end. Every entry keeps its label. The band thickness is fixed:
+//  With label collapse on, drops labels and closes the group gaps first (see
+//  PlanLabels). Then, while the strip is too wide, moves whole entries
+//  into See more FROM THE RIGHT, so the leftmost entries stay longest and
+//  nothing is ever pushed off the end. The band thickness is fixed:
 //  everything stays on one row.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1025,11 +1179,10 @@ int DxuiToolbar::PlanForWidth (int clientWidthPx, const DxuiDpiScaler & scaler)
 {
     m_scaler = scaler;
     RefreshMetrics();
+    PlanLabels  (clientWidthPx);
     PlanSeeMore (clientWidthPx);
 
-    m_labeledCount = (int) m_slots.size();
-
-    return kBandDp;
+    return m_bandDp;
 }
 
 
@@ -1056,7 +1209,6 @@ void DxuiToolbar::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
     int           x               = 0;
     int           top             = 0;
     int           bottom          = 0;
-    int           index           = 0;
     int           freeLeft        = 0;
     int           freeRight       = 0;
     const Slot  * previousVisible = nullptr;
@@ -1067,7 +1219,7 @@ void DxuiToolbar::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
 
     marginY  = m_scaler.ToPx (kBtnMarginYDp);
     btnGap   = m_scaler.ToPx (kBtnGapDp);
-    groupGap = m_scaler.ToPx (m_groupGapDp);
+    groupGap = GetGroupGapPx();
     barPad   = m_scaler.ToPx (m_barPadDp);
     x        = boundsDip.left + barPad;
     top      = boundsDip.top + marginY + (int) std::lround (m_scaler.ToPxf (m_contentDropDip));
@@ -1090,7 +1242,6 @@ void DxuiToolbar::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
             slot.rc      = RECT {};
             slot.hovered = false;
             slot.pressed = false;
-            index++;
             continue;
         }
 
@@ -1099,13 +1250,11 @@ void DxuiToolbar::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
             x += (previousVisible->entry.group != slot.entry.group) ? groupGap : btnGap;
         }
 
-        slot.labeled    = !slot.entry.iconOnly && (index < m_labeledCount || !HasGlyph (slot));
+        slot.labeled    = IsSlotLabeled (slot);
         width           = GetEntryWidthPx (slot, slot.labeled);
         slot.rc         = RECT { x, top, x + width, bottom };
         x              += width;
         previousVisible = &slot;
-
-        index++;
     }
 
     PlaceTrailingEntries (boundsDip.right - barPad);
@@ -1214,7 +1363,8 @@ void DxuiToolbar::LayoutFlyout()
     fx = slot->rc.left + ((slot->rc.right - slot->rc.left) - flyW) / 2;
     fx = (std::max) (fx, (int) m_barRect.left);
 
-    m_flyoutRc = RECT { fx, m_barRect.bottom + drop, fx + flyW, m_barRect.bottom + drop + flyH };
+    m_flyoutRc = m_opensAbove ? RECT { fx, m_barRect.top - drop - flyH, fx + flyW, m_barRect.top - drop }
+                              : RECT { fx, m_barRect.bottom + drop, fx + flyW, m_barRect.bottom + drop + flyH };
 
     inner = RECT { m_flyoutRc.left + flyPad,  m_flyoutRc.top + flyPad,
                    m_flyoutRc.right - flyPad, m_flyoutRc.bottom - flyPad };
@@ -1247,6 +1397,7 @@ RECT DxuiToolbar::GetFlyoutKeepAliveRc() const
         rc        = slot->rc;
         rc.left   = (std::min) (rc.left,   m_flyoutRc.left);
         rc.right  = (std::max) (rc.right,  m_flyoutRc.right);
+        rc.top    = (std::min) (rc.top,    m_flyoutRc.top);
         rc.bottom = (std::max) (rc.bottom, m_flyoutRc.bottom);
     }
 
@@ -1747,7 +1898,14 @@ void DxuiToolbar::OpenSeeMore()
 
     m_openPicker = kSeeMoreId;
     m_dropdown.SetOnClickOutside (m_onDropDownClickOutside);
-    m_dropdown.ShowUnder (anchor, std::move (overflow), *m_textRenderer, m_hostClient);
+    if (m_opensAbove)
+    {
+        m_dropdown.ShowAbove (anchor, std::move (overflow), *m_textRenderer, m_hostClient);
+    }
+    else
+    {
+        m_dropdown.ShowUnder (anchor, std::move (overflow), *m_textRenderer, m_hostClient);
+    }
 
     if (!m_dropdown.IsVisible())
     {
@@ -1804,7 +1962,14 @@ void DxuiToolbar::OpenDropDown (int commandId)
 
     m_openPicker = commandId;
     m_dropdown.SetOnClickOutside (m_onDropDownClickOutside);
-    m_dropdown.ShowUnder (anchor, it->second.items, *m_textRenderer, m_hostClient);
+    if (m_opensAbove)
+    {
+        m_dropdown.ShowAbove (anchor, it->second.items, *m_textRenderer, m_hostClient);
+    }
+    else
+    {
+        m_dropdown.ShowUnder (anchor, it->second.items, *m_textRenderer, m_hostClient);
+    }
 
     if (!m_dropdown.IsVisible())
     {
@@ -2079,10 +2244,34 @@ void DxuiToolbar::PaintSlot (Slot & slot, IDxuiPainter & painter, IDxuiTextRende
         }
     }
 
+    //  The sparkle lights the icon and label, drawn again in its color, and
+    //  its glints span the button less its padding.
+    if (m_sparkleSweep.has_value() && IsSparkling (slot))
+    {
+        constexpr float  kGlintDip = 2.5f;
+
+        DxuiShimmer::Paint (text, bl, bt, bw, bh, bl + (float) padX, bw - 2.0f * (float) padX, fontDip,
+                            m_scaler.ToPxf (kGlintDip), *m_sparkleSweep, m_sparkleGlints,
+                            [&] (uint32_t argb)
+                            {
+                                HRESULT  hrDraw = S_OK;
+
+                                PaintEntryIcon (slot, text, icon, argb, argb);
+
+                                if (!label.empty())
+                                {
+                                    hrDraw = text.DrawString (label.c_str(), textX, bt, (float) slot.rc.right - textX, bh,
+                                                              argb, fontDip, DxuiTheme::GetUiFace(),
+                                                              DxuiTextHAlign::Left, DxuiTextVAlign::CenterOnCapHeight);
+                                    IGNORE_RETURN_VALUE (hrDraw, S_OK);
+                                }
+                            });
+    }
+
     //  The font's ChevronDown rather than two drawn lines, which stair-step:
     //  the glyph is smoothed the way the icon beside it is. It is drawn in
     //  the secondary ink File Explorer uses, a step dimmer than the label.
-    if (slot.entry.kind == Kind::DropDown && (m_chevronOnIcons || !HasGlyph (slot)))
+    if (slot.entry.kind == Kind::DropDown && m_chevrons && (m_chevronOnIcons || !HasGlyph (slot)))
     {
         float     size      = m_scaler.ToPxf ((float) kChevronDp);
         float     left      = (float) slot.rc.right - (float) padX - size;
@@ -2094,6 +2283,171 @@ void DxuiToolbar::PaintSlot (Slot & slot, IDxuiPainter & painter, IDxuiTextRende
                               DxuiTextVAlign::Center);
         IGNORE_RETURN_VALUE (hr, S_OK);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiToolbar::SetSparkles
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiToolbar::SetSparkles (int commandId, bool sparkles)
+{
+    bool  isChanged = false;
+
+
+
+    for (Slot & slot : m_slots)
+    {
+        bool  isMatch = slot.entry.command != nullptr && slot.entry.command->id == commandId;
+
+        if (isMatch && slot.entry.sparkles != sparkles)
+        {
+            slot.entry.sparkles = sparkles;
+            isChanged           = true;
+        }
+    }
+
+    return isChanged;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiToolbar::HasSparkle
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiToolbar::HasSparkle() const
+{
+    return std::any_of (m_slots.begin(), m_slots.end(), [] (const Slot & slot) { return slot.entry.sparkles; });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiToolbar::IsSparkling
+//
+//  A new entry on the strip, or See more while a new entry is in it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiToolbar::IsSparkling (const Slot & slot) const
+{
+    bool  isMore = slot.entry.command != nullptr && slot.entry.command->id == kSeeMoreId;
+
+
+
+    if (isMore)
+    {
+        return std::any_of (m_slots.begin(), m_slots.end(), [] (const Slot & other) { return other.entry.sparkles && other.hidden; });
+    }
+
+    return slot.entry.sparkles;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiToolbar::TickSparkle
+//
+//  The first sweep runs kSparkleFirstMs after the first tick with a new
+//  entry, and then one every kSparklePeriodMs, as the update indicator's do.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiToolbar::TickSparkle (int64_t nowMs, bool animate)
+{
+    std::optional<float>  sweep;
+    int64_t               elapsed    = 0;
+    int64_t               intoPeriod = 0;
+    bool                  isChanged  = false;
+
+
+
+    if (!HasSparkle() || !animate)
+    {
+        m_sparkleStartMs = -1;
+    }
+    else
+    {
+        if (m_sparkleStartMs < 0)
+        {
+            m_sparkleStartMs = nowMs;
+        }
+
+        elapsed = nowMs - m_sparkleStartMs;
+
+        if (elapsed >= kSparkleFirstMs)
+        {
+            intoPeriod = (elapsed - kSparkleFirstMs) % kSparklePeriodMs;
+
+            if (intoPeriod < DxuiShimmer::kSweepMs)
+            {
+                sweep = (float) intoPeriod / (float) DxuiShimmer::kSweepMs;
+            }
+        }
+    }
+
+    // A new sweep scatters its glints afresh.
+    if (sweep.has_value() && !m_sparkleSweep.has_value())
+    {
+        m_sparkleGlints = DxuiShimmer::MakeSweepGlints ([this] (size_t count) { m_sparkleSeed = m_sparkleSeed * 1664525u + 1013904223u; return (size_t) (m_sparkleSeed >> 8) % count; });
+    }
+
+    isChanged      = sweep.has_value() || m_sparkleSweep.has_value();
+    m_sparkleSweep = sweep;
+
+    return isChanged;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiToolbar::GetMsUntilSparkle
+//
+//  0 during a sweep, so a frame is due now.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<int64_t> DxuiToolbar::GetMsUntilSparkle (int64_t nowMs) const
+{
+    int64_t  elapsed    = 0;
+    int64_t  intoPeriod = 0;
+
+
+
+    if (!HasSparkle() || m_sparkleStartMs < 0)
+    {
+        return std::nullopt;
+    }
+
+    elapsed = nowMs - m_sparkleStartMs;
+
+    if (elapsed < kSparkleFirstMs)
+    {
+        return kSparkleFirstMs - elapsed;
+    }
+
+    intoPeriod = (elapsed - kSparkleFirstMs) % kSparklePeriodMs;
+
+    return (intoPeriod < DxuiShimmer::kSweepMs) ? 0 : kSparklePeriodMs - intoPeriod;
 }
 
 

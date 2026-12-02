@@ -189,6 +189,7 @@ static constexpr int           kDiskIiPortCount = 2;
 // each 64K bank. Counted by the RAM total below, which the config's regions
 // alone would leave short.
 static constexpr const char *  kpszLanguageCardDevice = "language-card";
+static constexpr const char *  kpszLanguageCardKey    = "languageCard";   // top-level: slot 0 has a Language Card
 static constexpr uint32_t      kLanguageCardRamK      = 16;
 
 // The Super Serial Card, where its firmware lives under the asset roots, and
@@ -386,6 +387,10 @@ struct MachineConfig
     // is not a port and never appears in this list.
     vector<PortConfig>          ports;
     string                      keyboardType;
+
+    // A ][ or ][+ with a Language Card in slot 0, from the document's
+    // top-level "languageCard". A machine whose definition has one ignores it.
+    bool                        languageCard = false;
 
     // Set on the copy `--launch` boots. UserConfigStore doesn't write
     // UserPrefs.json while the running machine's config has it. JSON never

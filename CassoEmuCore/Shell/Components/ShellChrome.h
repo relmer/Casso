@@ -8,6 +8,7 @@
 #include "Ui/Chrome/DriveBarFanControl.h"
 #include "Ui/Chrome/MainMenu.h"
 #include "Ui/Chrome/VolumeFlyout.h"
+#include "Shell/Components/ShellStatusBar.h"
 #include "Ui/Scene/DeskSceneLayout.h"
 
 
@@ -53,10 +54,17 @@ public:
     // The caption buttons' tooltip, which the update indicator in the caption
     // shares.
     DxuiTooltip &  GetCaptionTooltip () { return m_captionTooltip; }
+
+    // The command toolbar along the top.
+    DxuiToolbar &  GetToolbar () { return m_toolbar; }
+
+    // The height the status bar takes along the bottom edge in fullscreen,
+    // or 0 when it is turned off.
+    int  GetFullscreenStatusPx ();
     //  How many bands peel an edge off the client area before the emulator
     //  viewport gets the rest. Named so the two directions that walk them
     //  cannot size their arrays differently.
-    static constexpr int  kDockedBandCount = 7;
+    static constexpr int  kDockedBandCount = 8;
 
     void  CollectDockedBands (class IDxuiControl * (& outBands)[kDockedBandCount]);
 
@@ -250,6 +258,13 @@ private:
     DxuiToolbar         m_toolbar;
     VolumeFlyout        m_volumeFlyout;
 
+    // The status bar along the bottom: the machine, speed, controller and
+    // the other values that were pickers on the toolbar.
+    ShellStatusBar      m_status;
+
+    // Whether the toolbar's pause button was last labeled Resume.
+    bool                m_toolbarShowsPaused = false;
+
     // Theme ids in the toolbar picker's row order, so a picked row resolves
     // to the id ThemeManager wants. Rebuilt whenever the catalog is.
     std::vector<std::string>  m_toolbarThemeIds;
@@ -318,6 +333,7 @@ private:
     void    SetDiskIiBarCaptions (bool onBar);
 
     DxuiTooltip          m_toolbarTooltip;   // labels for the toolbar's icon-only mode
+    DxuiTooltip          m_statusTooltip;    // and for the status bar's
 
     // Apple //c case-switch strip (reset button + 80/40 and keyboard latching
     // switches + disk-use / power LEDs), painted in its own chrome band between

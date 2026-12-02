@@ -2415,6 +2415,40 @@ public:
     }
 
 
+    TEST_METHOD (Merge_ChangesToACardNoLongerShipped_AreDropped)
+    {
+        JsonValue  m;
+
+
+
+        JsonValue d = ParseOrFail (R"JSON({
+            "slots": [
+                { "slot": 6, "device": "disk-ii" }
+            ]
+        })JSON");
+
+        //  Saved when slot 7 shipped a SCSI card, so only the changes were
+        //  kept and the device was left out.
+        JsonValue u = ParseOrFail (R"JSON({
+            "slots": [
+                { "slot": 6, "device": "disk-ii" },
+                { "slot": 7, "enabled": true, "ports": [ "", "" ] }
+            ]
+        })JSON");
+
+        JsonValue expected = ParseOrFail (R"JSON({
+            "slots": [
+                { "slot": 6, "device": "disk-ii" }
+            ]
+        })JSON");
+
+        m = UserConfigStore::MergeJson (d, u);
+
+        Assert::IsTrue (UserConfigStore::AreJsonEqual (expected, m),
+                        L"a slot entry without a device or ROM must not survive the merge");
+    }
+
+
     //  Saves one ui pref into a machine's block the way the shell does:
     //  splice into $cassoUiPrefs, then SaveDelta. The game-port adapter key is
     //  what builds before the Joyport setting went global wrote here.

@@ -2,6 +2,9 @@
 
 #include "Pch.h"
 
+#include "Machines/Apple2/Common/VolumeImage.h"
+#include "Machines/Apple2/Common/VolumeTypes.h"
+
 class IDiskFileIo;
 
 
@@ -20,11 +23,16 @@ class IDiskFileIo;
 
 struct VolumeFacts
 {
-    std::wstring  fileSystem;
-    std::wstring  volumeName;
-    std::wstring  problem;      // why the image can't be opened, or empty
+    std::wstring   fileSystem;
+    std::wstring   volumeName;
+    std::wstring   problem;                    // why the image can't be opened, or empty
+    VolumeKind     kind = VolumeKind::Unknown;
+    VolumeListing  summary;                    // the volume's listing without its entries, for the status bar's free space
 
-    bool  operator== (const VolumeFacts &) const = default;
+    bool  operator== (const VolumeFacts & other) const
+    {
+        return fileSystem == other.fileSystem && volumeName == other.volumeName && problem == other.problem;
+    }
 };
 
 

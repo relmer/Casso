@@ -9,6 +9,7 @@
 
 class ExplorerInspectorHost;
 class FilesystemChoices;
+class IBlockMapCache;
 class ICassoExplorerHost;
 class IDiskInspectorHost;
 class IIntentChannel;
@@ -86,6 +87,7 @@ public:
     //  mode window's title has for a path, such as a card's partition, or
     //  empty for the file's name. `filesystemChoices` is Casso Explorer's
     //  file system choice for each image, which Read as CP/M in a window sets.
+    //  `blockMaps` is where block mode's volume maps are saved.
     struct Seams
     {
         std::function<std::unique_ptr<Window> ()>                      makeWindow;
@@ -98,6 +100,7 @@ public:
         ICassoExplorerHost                                           * explorer = nullptr;
         std::function<std::wstring (const std::wstring &)>             describePath;
         FilesystemChoices                                            * filesystemChoices = nullptr;
+        IBlockMapCache                                               * blockMaps         = nullptr;
     };
 
     InspectorWindowSet (IImageWatcher & watcher, DiskInspectorPrefs & prefs, Seams seams = {});

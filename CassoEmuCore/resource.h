@@ -171,6 +171,12 @@
 #define IDM_VIEW_ZOOM_IN            40504
 #define IDM_VIEW_ZOOM_OUT           40505
 
+// The status bar along the bottom of the window.
+#define IDM_VIEW_STATUS_BAR         40506
+
+// Settings, opened on the CRT effects tab.
+#define IDM_VIEW_CRT_SETTINGS       40507
+
 // The //c Plus's second 5.25-inch drive on its disk port, slot 6 drive 2.
 // Taken from a separate block above every open branch's ids.
 #define IDM_DISK_INSERT3            40600

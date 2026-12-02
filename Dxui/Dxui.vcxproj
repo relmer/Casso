@@ -148,6 +148,7 @@
     <ClCompile Include="Widgets\DxuiDivider.cpp" />
     <ClCompile Include="Core\DxuiPaneMetrics.cpp" />
     <ClCompile Include="Core\DxuiFocusRing.cpp" />
+    <ClCompile Include="Core\DxuiRovingFocus.cpp" />
     <ClCompile Include="Core\DxuiTextElide.cpp" />
     <ClCompile Include="Core\DxuiWrapCache.cpp" />
     <ClCompile Include="Core\DxuiFrameRate.cpp" />
@@ -231,6 +232,7 @@
     <ClCompile Include="Widgets\TextView\DxuiPictureMap.cpp" />
     <ClCompile Include="Widgets\TextView\DxuiTextPictures.cpp" />
     <ClCompile Include="Widgets\DxuiToolbarEditBox.cpp" />
+    <ClCompile Include="Widgets\DxuiToolbarLabelPlan.cpp" />
     <ClCompile Include="Widgets\DxuiTabDragModel.cpp" />
     <ClCompile Include="Widgets\DxuiReorderStack.cpp" />
     <ClCompile Include="Widgets\DxuiTabDragVisual.cpp" />
@@ -292,6 +294,7 @@
     <ClInclude Include="Pch.h" />
     <ClInclude Include="Core\DxuiPaneMetrics.h" />
     <ClInclude Include="Core\DxuiFocusRing.h" />
+    <ClInclude Include="Core\DxuiRovingFocus.h" />
     <ClInclude Include="Core\DxuiTextElide.h" />
     <ClInclude Include="Core\DxuiWrapCache.h" />
     <ClInclude Include="Core\DxuiAbsoluteLayout.h" />
@@ -399,6 +402,7 @@
     <ClInclude Include="Widgets\TextView\DxuiTextPictures.h" />
     <ClInclude Include="Widgets\TextView\DxuiTextPicture.h" />
     <ClInclude Include="Widgets\DxuiToolbarEditBox.h" />
+    <ClInclude Include="Widgets\DxuiToolbarLabelPlan.h" />
     <ClInclude Include="Widgets\DxuiTabDragModel.h" />
     <ClInclude Include="Widgets\DxuiReorderStack.h" />
     <ClInclude Include="Widgets\DxuiTabDragVisual.h" />

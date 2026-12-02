@@ -55,6 +55,10 @@ public:
     // animation setting.
     void  SetAnimationsEnabled (bool on) { m_animationsEnabled = on; }
 
+    // The narrowest width, in pixels, at which every segment's label fits on
+    // one line, measured without a renderer; segments are equal widths.
+    int   GetMinWidthPx (const DxuiDpiScaler & scaler) const;
+
     const std::vector<std::wstring> & GetSegments   () const { return m_labels;   }
     int                               GetSelected   () const { return m_selected; }
     int                               GetHoverIndex () const { return m_hover;    }

@@ -118,10 +118,10 @@
 //  byte-identical DRAM at every PowerCycle, which is the first thing needed
 //  to chase a flaky illegal-opcode fault.
 //
-//  VideoTiming is owned at the SHELL level rather than per machine so all
-//  three machine kinds share one 17,030-cycle frame counter behind $C019
-//  (RDVBLBAR); a per-machine copy would restart the beam on every switch
-//  (FR-033 / T055).
+//  The machine host creates its VideoTiming, and the shell keeps one host
+//  across machine switches, so all three machine kinds share one
+//  17,030-cycle frame counter behind $C019 (RDVBLBAR) and a switch doesn't
+//  restart the beam (FR-033 / T055).
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -156,11 +156,6 @@ EmulatorShell::EmulatorShell() :
     m_scene         = std::make_unique<ShellDeskScene> (*this);
     m_chrome        = std::make_unique<ShellChrome> (*this);
     m_renderer      = std::make_unique<ShellRenderer> (*this);
-
-    // / FR-033 / T055. //e video timing model — owned at the
-    // shell level so all three machine kinds (][/][+/]e) share the same
-    // 17,030-cycle frame counter for $C019 (RDVBLBAR) reads.
-    m_machine.SetVideoTiming (make_unique<VideoTiming>());
 
     m_clipboardManager = std::make_unique<ClipboardManager> (m_hostClipboard,
                                                               m_machine.GetMemoryBus(),
@@ -1045,6 +1040,10 @@ void EmulatorShell::RegisterChromeDock()
     // Under the change notice, so a capture that starts while a disk question
     // stands does not push the question off the top of the chrome.
     m_chrome->m_chromeDock.SetDock (m_chrome->m_standInBand, DxuiDock::Top);
+
+    // The status bar, at the very bottom of the window under the drive bar;
+    // CollectDockedBands lists it ahead of the drive band.
+    m_chrome->m_chromeDock.SetDock (m_chrome->m_status.GetBand(), DxuiDock::Bottom);
     m_chrome->m_chromeDock.SetDock (m_chrome->m_driveBand,   DxuiDock::Bottom);
     // Registered AFTER the drive band so the dock peels the drive bar off the
     // very bottom first and the //c switch strip lands just above it (between
@@ -1450,6 +1449,7 @@ HRESULT EmulatorShell::WireUiShellChromeAndThemes()
     m_chrome->m_mainMenu.SetTextRendererForMeasure (&m_uiShell.GetTextRenderer());
     m_chrome->m_switchBar.SetTextRenderer          (&m_uiShell.GetTextRenderer());
     m_chrome->m_toolbar.SetTextRenderer            (&m_uiShell.GetTextRenderer());
+    m_chrome->m_status.GetBar().SetTextRenderer    (&m_uiShell.GetTextRenderer());
 
     // Global prefs are already loaded by PrimeChromeThemeEarly, so there is
     // no second LoadAll here. Discover scans the themes directory (an empty
@@ -1488,7 +1488,12 @@ Error:
 
 void EmulatorShell::WireToolbarPickers()
 {
+    std::function<void (POINT)>  clickOutside;
+
+
+
     m_chrome->m_toolbar.SetPopupHost (m_host.get());
+    m_chrome->m_status.GetBar().SetPopupHost (m_host.get());
 
     //  A CLICK ON A MENU TITLE SWITCHES TO THAT MENU, rather than being spent
     //  closing the drop-down that was open. The drop-down holds capture, so
@@ -1498,8 +1503,7 @@ void EmulatorShell::WireToolbarPickers()
     //  Only the titles. Anywhere else the click closes the picker and stops
     //  there, which is what a menu does everywhere: dismissing is not a
     //  reason to fire the button that happened to be underneath.
-    m_chrome->m_toolbar.SetDropDownClickOutsideFn (
-        [this] (POINT screenPx)
+    clickOutside = [this] (POINT screenPx)
         {
             POINT  client = screenPx;
 
@@ -1518,9 +1522,12 @@ void EmulatorShell::WireToolbarPickers()
                     return;
                 }
             }
-        });
+        };
 
-    m_chrome->m_toolbar.SetDropDownSinks (EmulatorCommands::kIdTheme,
+    m_chrome->m_toolbar.SetDropDownClickOutsideFn          (clickOutside);
+    m_chrome->m_status.GetBar().SetDropDownClickOutsideFn (clickOutside);
+
+    m_chrome->m_status.GetBar().SetDropDownSinks (EmulatorCommands::kIdTheme,
         [this] (int index)
         {
             HRESULT  hrTheme = S_OK;
@@ -1545,7 +1552,7 @@ void EmulatorShell::WireToolbarPickers()
             }
         });
 
-    m_chrome->m_toolbar.SetDropDownSinks (EmulatorCommands::kIdColor,
+    m_chrome->m_status.GetBar().SetDropDownSinks (EmulatorCommands::kIdColor,
         [this] (int index)
         {
             m_renderer->SetColorModeLive (index);

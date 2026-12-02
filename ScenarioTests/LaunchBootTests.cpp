@@ -7,7 +7,11 @@
 #include "Config/LaunchPlacement.h"
 #include "Config/StockMachines.h"
 #include "Core/TextEncoding.h"
+#include "Devices/BlockDevice/AppleScsiCard.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
+#include "Devices/BlockDevice/ScsiHardDisk.h"
+#include "DiskCheck/BootCheck.h"
+#include "DiskCheck/BootProbe.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -232,4 +236,66 @@ public:
         Assert::AreEqual (std::string ("Apple2 boots\nApple2Plus boots\nApple2e boots\nApple2eEnhanced boots\nApple2c refused\nApple2cPlus refused\n"),
                           Join (OpenOnEachModel (io, "C:\\disks\\a.hdv", {}, "PRODOS")));
     }
+
+
+
+    //  The boot check's hard disk machine: the enhanced //e with the card
+    //  the placement adds and no image on it. BootProbe attaches the image
+    //  from memory and judges the boot.
+    TEST_METHOD (A32MBHardDisk_BootChecks_OnThePlacedCard)
+    {
+        FakeDiskFileIo                        io;
+        std::vector<Byte>                     disk  = ToProDosOrder (GuestSession::RequireProDosUsersDisk(), kBlocks32M);
+        MachineConfig                         stock;
+        DiskImageFacts                        facts;
+        LaunchPlan                            plan;
+        std::vector<TestMachine::BlockCard>   cards;
+        BootReport                            report;
+
+
+
+        facts.kind   = LaunchImageKind::HardDisk;
+        facts.blocks = (uint32_t) kBlocks32M;
+
+        TestMachine::LoadConfig (BootCheck::kEnhanced, stock);
+        plan = LaunchPlacement::Place (facts, BootCheck::kHdImage, *StockMachines::Find (BootCheck::kEnhanced), stock);
+        Assert::IsFalse (plan.IsRefused());
+
+        for (SlotConfig & entry : plan.config.slots)
+        {
+            for (PortConfig & port : entry.ports)
+            {
+                port.image.clear();
+            }
+
+            if (std::ranges::find (plan.addedSlots, entry.slot) != plan.addedSlots.end() && !entry.cassoFirmware)
+            {
+                cards.push_back (TestMachine::BlockCard { entry.slot, entry.device, entry.ports, entry.cassoFirmware });
+            }
+        }
+
+        TestMachine  machine (BootCheck::kEnhanced, TestMachine::Slots::AsShipped, cards, io,
+                              [&plan] (MachineConfig & config, MachineBuildServices &) { config = plan.config; });
+
+        AssertSucceeded (BootProbe::Probe (machine, machine.GetBuilder(), disk, DiskFormat::Po, BootProbe::Limits(), report));
+
+        Assert::IsTrue (report.verdict == BootVerdict::Booted, TextEncoding::NarrowToWide (report.reason).c_str());
+        Assert::IsTrue (GuestSession::AnyRowContains (report.rows, "PRODOS") || !report.isTextMode, L"the Users Disk's menu or banner");
+
+        //  The blocks came from the drive at the placed SCSI ID, not from
+        //  another ID on the card.
+        Assert::AreEqual ((size_t) 1, machine.GetRefs().scsiCards.size());
+
+        for (int id = 0; id < AppleScsiCard::kTargets; id++)
+        {
+            const std::vector<Byte> & log   = machine.GetRefs().scsiCards.front()->GetTarget (id).GetCommandLog();
+            bool                      reads = std::ranges::any_of (log, [] (Byte op) { return op == s_kRead6 || op == s_kRead10; });
+
+            Assert::AreEqual (id == BootProbe::FindScsiDrive (plan.config), reads, std::format (L"reads at SCSI ID {}", id).c_str());
+        }
+    }
+
+private:
+    static constexpr Byte  s_kRead6  = 0x08;
+    static constexpr Byte  s_kRead10 = 0x28;
 };

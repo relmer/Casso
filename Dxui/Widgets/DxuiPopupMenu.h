@@ -257,6 +257,10 @@ public:
                           std::vector<DxuiPopupMenuItem>   items,
                           IDxuiTextRenderer              & text,
                           const RECT                     & hostClient);
+    void  ShowAbove      (const RECT                     & anchor,
+                          std::vector<DxuiPopupMenuItem>   items,
+                          IDxuiTextRenderer              & text,
+                          const RECT                     & hostClient);
     void  ShowAt         (int                              x,
                           int                              y,
                           std::vector<DxuiPopupMenuItem>   items,

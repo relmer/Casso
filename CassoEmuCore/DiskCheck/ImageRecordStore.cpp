@@ -4,6 +4,9 @@
 #include "CassoLink/FullSend/FullSendDisk.h"
 #include "Core/PathResolver.h"
 #include "Core/TextEncoding.h"
+#include "Devices/Disk/BlockVolumeOpener.h"
+#include "Devices/Disk/IDiskFileIo.h"
+#include "Devices/Disk/Partitions/PhysicalCards.h"
 
 
 
@@ -179,31 +182,204 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ImageRecordStore::CopyRecord
+//
+//  Windows copies a file's size and last write time with it, so the source's
+//  key is made from the destination's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ImageRecordStore::CopyRecord (const std::wstring & from, const std::wstring & to, bool isMove)
+{
+    HRESULT          hr      = S_OK;
+    uint64_t         size    = 0;
+    int64_t          time    = 0;
+    std::string      fromKey;
+    std::string      toKey;
+    Record           record;
+    bool             isFound = false;
+    std::error_code  error;
+
+
+
+    BAIL_OUT_IF (!TryStat (to, size, time) || !IsPathKeyed (to, size), S_OK);
+
+    hr = GetPathKey (from, size, time, fromKey);
+    CHR (hr);
+
+    hr = GetPathKey (to, size, time, toKey);
+    CHR (hr);
+
+    isFound = LoadKey (fromKey, record);
+    BAIL_OUT_IF (!isFound, S_OK);
+
+    record.hash = toKey;
+    Save (to, record);
+
+    if (isMove)
+    {
+        {
+            std::lock_guard  lock (m_lock);
+
+            m_records.erase (fromKey);
+            m_previous.erase (from);
+        }
+
+        std::filesystem::remove (GetCachePath (fromKey), error);
+    }
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ImageRecordStore::TryStat
+//
+//  The size and last write time of the file, or for a partition, of the
+//  image file before the '|'.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ImageRecordStore::TryStat (const std::wstring & path, uint64_t & outSize, int64_t & outTime)
+{
+    std::wstring               file    = path.substr (0, path.find (L'|'));
+    WIN32_FILE_ATTRIBUTE_DATA  data    = {};
+    BOOL                       hasData = ::GetFileAttributesExW (file.c_str(), GetFileExInfoStandard, &data);
+
+
+
+    outSize = ((uint64_t) data.nFileSizeHigh << 32) | data.nFileSizeLow;
+    outTime = (int64_t) (((uint64_t) data.ftLastWriteTime.dwHighDateTime << 32) | data.ftLastWriteTime.dwLowDateTime);
+
+    return hasData && (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ImageRecordStore::IsPathKeyed
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ImageRecordStore::IsPathKeyed (const std::wstring & path, uint64_t size)
+{
+    return size > kMaxImageBytes || path.find (L'|') != std::wstring::npos;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ImageRecordStore::GetPathKey
+//
+//  The path in lowercase, since Windows paths ignore case.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT ImageRecordStore::GetPathKey (const std::wstring & path, uint64_t size, int64_t time, std::string & outKey)
+{
+    std::wstring       lower = path;
+    std::string        text;
+    std::vector<Byte>  bytes;
+
+
+
+    std::transform (lower.begin(), lower.end(), lower.begin(), [] (wchar_t c) { return (wchar_t) ::towlower (c); });
+
+    text = std::format ("path:{}|{}|{}", TextEncoding::WideToUtf8 (lower), size, time);
+    bytes.assign (text.begin(), text.end());
+
+    return FullSendDisk::ComputeHash (bytes, outKey);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ImageRecordStore::TryGetVolumeKey
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ImageRecordStore::TryGetVolumeKey (const std::wstring & path, std::string & outKey)
+{
+    HRESULT            hr     = S_OK;
+    bool               isRead = false;
+    std::vector<Byte>  bytes;
+
+
+
+    outKey.clear();
+    CBREx (m_fileIo != nullptr, E_NOTIMPL);
+
+    isRead = BlockVolumeOpener::TryReadKeyBlocks (*m_fileIo, TextEncoding::WideToNarrow (path), bytes);
+    CBR (isRead);
+
+    //  A prefix no image file starts with, so a key is never the hash of a
+    //  small image's bytes.
+    bytes.insert (bytes.begin(), kVolumeKeyPrefix.begin(), kVolumeKeyPrefix.end());
+
+    hr = FullSendDisk::ComputeHash (bytes, outKey);
+    CHR (hr);
+
+Error:
+    return SUCCEEDED (hr);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ImageRecordStore::GetHash
 //
-//  E_NOT_SUFFICIENT_BUFFER for an image larger than kMaxImageBytes.
+//  A storage card has no write time, so its volume's key blocks are read on
+//  every call. A card volume that isn't ProDOS or HFS has no record.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT ImageRecordStore::GetHash (const std::wstring & path, std::string & outHash)
 {
-    HRESULT                    hr       = S_OK;
-    WIN32_FILE_ATTRIBUTE_DATA  data     = {};
-    BOOL                       hasData  = ::GetFileAttributesExW (path.c_str(), GetFileExInfoStandard, &data);
-    uint64_t                   size     = ((uint64_t) data.nFileSizeHigh << 32) | data.nFileSizeLow;
-    int64_t                    time     = (int64_t) (((uint64_t) data.ftLastWriteTime.dwHighDateTime << 32) | data.ftLastWriteTime.dwLowDateTime);
-    std::string                text;
-    std::vector<Byte>          bytes;
-    bool                       isKnown  = false;
-    bool                       isSmall  = size <= kMaxImageBytes;
-    bool                       isRead   = false;
+    HRESULT            hr          = S_OK;
+    uint64_t           size        = 0;
+    int64_t            time        = 0;
+    bool               hasData     = false;
+    std::string        text;
+    std::vector<Byte>  bytes;
+    bool               isKnown     = false;
+    bool               isRead      = false;
+    bool               isLarge     = false;
+    bool               isOnCard    = false;
+    bool               hasKey      = false;
 
 
 
     outHash.clear();
 
+    isOnCard = PhysicalCards::IsOnCard (path);
+
+    if (isOnCard)
+    {
+        hasKey = TryGetVolumeKey (path, outHash);
+        CBREx (hasKey, E_NOTIMPL);
+    }
+
+    BAIL_OUT_IF (isOnCard, S_OK);
+
+    hasData = TryStat (path, size, time);
     CBREx (hasData, HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND));
-    CBREx (isSmall, E_NOT_SUFFICIENT_BUFFER);
 
     {
         std::lock_guard  lock (m_lock);
@@ -215,13 +391,23 @@ HRESULT ImageRecordStore::GetHash (const std::wstring & path, std::string & outH
 
     BAIL_OUT_IF (isKnown, S_OK);
 
-    isRead = ReadText (path, text);
-    CBREx (isRead, HRESULT_FROM_WIN32 (ERROR_READ_FAULT));
+    isLarge = IsPathKeyed (path, size);
 
-    bytes.assign (text.begin(), text.end());
+    if (isLarge && !TryGetVolumeKey (path, outHash))
+    {
+        hr = GetPathKey (path, size, time, outHash);
+        CHR (hr);
+    }
+    else if (!isLarge)
+    {
+        isRead = ReadText (path, text);
+        CBREx (isRead, HRESULT_FROM_WIN32 (ERROR_READ_FAULT));
 
-    hr = FullSendDisk::ComputeHash (bytes, outHash);
-    CHR (hr);
+        bytes.assign (text.begin(), text.end());
+
+        hr = FullSendDisk::ComputeHash (bytes, outHash);
+        CHR (hr);
+    }
 
     {
         std::lock_guard  lock (m_lock);
@@ -248,8 +434,45 @@ Error:
 
 bool ImageRecordStore::Load (const std::wstring & path, Record & outRecord)
 {
-    HRESULT      hr        = S_OK;
+    HRESULT      hr      = S_OK;
     std::string  hash;
+    bool         isFound = false;
+
+
+
+    outRecord = Record();
+
+    hr = GetHash (path, hash);
+
+    if (SUCCEEDED (hr))
+    {
+        isFound = LoadKey (hash, outRecord);
+    }
+
+    if (!isFound)
+    {
+        outRecord      = Record();
+        outRecord.hash = hash;
+    }
+
+    return isFound;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ImageRecordStore::LoadKey
+//
+//  The record for a key: from memory, then the cache folder.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ImageRecordStore::LoadKey (const std::string & hash, Record & outRecord)
+{
+    HRESULT      hr        = S_OK;
     std::string  text;
     bool         isFound   = false;
     bool         isInCache = false;
@@ -257,9 +480,6 @@ bool ImageRecordStore::Load (const std::wstring & path, Record & outRecord)
 
 
     outRecord = Record();
-
-    hr = GetHash (path, hash);
-    CHR (hr);
 
     {
         std::lock_guard  lock (m_lock);
@@ -282,12 +502,6 @@ bool ImageRecordStore::Load (const std::wstring & path, Record & outRecord)
     }
 
 Error:
-    if (!isFound)
-    {
-        outRecord      = Record();
-        outRecord.hash = hash;
-    }
-
     return isFound;
 }
 
@@ -321,7 +535,9 @@ void ImageRecordStore::Save (const std::wstring & path, const Record & record)
         std::lock_guard  lock (m_lock);
         auto             found = m_previous.find (path);
 
-        earlier = (found != m_previous.end() && found->second != record.hash) ? found->second : std::string();
+        //  Every card put in a slot has the slot's path, so a record saved
+        //  for another card isn't deleted.
+        earlier = (found != m_previous.end() && found->second != record.hash && !PhysicalCards::IsOnCard (path)) ? found->second : std::string();
 
         m_records[record.hash] = record;
         m_previous[path]       = record.hash;

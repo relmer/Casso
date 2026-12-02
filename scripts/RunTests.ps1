@@ -66,15 +66,17 @@
     itself exits 0. See docs/testing.md.
 
 .PARAMETER Serial
-    Run the suite in one vstest.console process. By default an unfiltered run
-    is split across several processes by RunTestShards.ps1, one shard of test
-    classes each, because vstest runs one DLL's tests on one thread. Use this
-    when a parallel run runs out of memory, or to rule out two tests
-    interfering. A filtered run is always serial.
+    Run the tests in one vstest.console process. By default a run is split
+    across several processes by RunTestShards.ps1, one shard of test classes
+    each, because vstest runs one DLL's tests on one thread. A filtered run is
+    split the same way, over the classes the filter matches, so a filter that
+    matches one class runs in one process. Use this to see each test's output
+    as it runs, when a parallel run runs out of memory, or to rule out two
+    tests interfering.
 
 .PARAMETER Shards
-    How many processes an unfiltered run uses. Default: the logical core
-    count, up to 12.
+    How many processes a run uses at most. Default: the logical core count,
+    up to 12.
 
 .EXAMPLE
     ./scripts/RunTests.ps1 -Build -Scenario
@@ -392,10 +394,11 @@ if ($insideGit) {
     $stateBefore = Get-TrackedFileState
 }
 
-#  Sharded unless asked for one process. A filtered run stays serial: it is
-#  usually a handful of tests, and combining the filter with the shards'
-#  filters is not worth the complexity.
-$runSerial = $Serial -or $Filter
+#  Sharded unless -Serial is set. A filtered run is sharded too. Run serially,
+#  a filter that excludes one class runs the rest of the suite on one thread,
+#  which took the Debug scenario suite past 30 minutes.
+$runSerial   = $Serial
+$shardFilter = $Filter ? $expression : ''
 
 if (-not $runSerial) {
     Write-Host "Sharded run: up to $Shards vstest.console processes (-Serial for one)." -ForegroundColor DarkGray
@@ -412,7 +415,7 @@ if ($Sanitize) {
         if ($runSerial) {
             & $vstestPath @vstestArgs 2>&1 | Tee-Object -Variable vstestOutput
         } else {
-            & (Join-Path $PSScriptRoot 'RunTestShards.ps1') -TestDll $testAssembly -Shards $Shards -VSTestPath $vstestPath 2>&1 |
+            & (Join-Path $PSScriptRoot 'RunTestShards.ps1') -TestDll $testAssembly -Shards $Shards -VSTestPath $vstestPath -Filter $shardFilter 2>&1 |
                 Tee-Object -Variable vstestOutput
         }
         $testExit = $LASTEXITCODE
@@ -432,7 +435,7 @@ elseif ($runSerial) {
     $testExit = $LASTEXITCODE
 }
 else {
-    & (Join-Path $PSScriptRoot 'RunTestShards.ps1') -TestDll $testAssembly -Shards $Shards -VSTestPath $vstestPath
+    & (Join-Path $PSScriptRoot 'RunTestShards.ps1') -TestDll $testAssembly -Shards $Shards -VSTestPath $vstestPath -Filter $shardFilter
     $testExit = $LASTEXITCODE
 }
 

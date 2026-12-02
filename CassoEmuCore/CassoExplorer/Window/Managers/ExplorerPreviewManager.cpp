@@ -853,7 +853,9 @@ bool ExplorerPreviewManager::UpdateAutoPreview()
     }
 
     m_autoKey = key;
-    known     = !selected.empty() && IsKnownPreview (preview);
+    //  An image whose catalog is being listed opens the pane now, and the
+    //  catalog fills in when the listing arrives.
+    known     = !selected.empty() && (IsKnownPreview (preview) || m_context.browser.GetPreviewer().IsPreviewKept());
 
     //  Automatic preview only opens the pane, so the list doesn't move under
     //  the pointer as the selection changes.

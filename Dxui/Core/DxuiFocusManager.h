@@ -78,6 +78,12 @@ public:
     void            SetFocused (IDxuiControl * ctl);
     bool            FocusAtPoint (POINT pointDip);
 
+    //  Called after focus moves to another control, with the control that
+    //  took it. One observer is shared by every focus manager.
+    using FocusObserver = void (*) (IDxuiControl * focused);
+
+    static void  SetFocusObserver (FocusObserver observer)  { s_focusObserver = observer; }
+
     float  GetRowEpsilonDip () const;
     void   SetRowEpsilonDip (float epsilonDip)        { m_rowEpsilonOverrideDip = epsilonDip; m_rowEpsilonOverridden = true; }
 
@@ -94,6 +100,7 @@ private:
 
     void   CollectFocusables (IDxuiControl * root, std::vector<IDxuiControl *> & out) const;
     bool   MoveFocus         (int direction);   // +1 forward, -1 backward
+    bool   IsTabReachable    (const IDxuiControl * ctl) const;
     bool   MoveFocusSpatial  (DxuiFocusKey arrow);
     void   ChangeFocus       (IDxuiControl * ctl, bool showCue);
     void   RecoverFocus      (const std::vector<IDxuiControl *> & priorOrder);
@@ -103,6 +110,8 @@ private:
     static void  GetTabPlaces        (const IDxuiControl * ctl, std::vector<RECT> & places);
     static bool  IsBeforeInTabOrder  (const IDxuiControl * a, const IDxuiControl * b, float eps);
     static void  RevealInAncestors   (const IDxuiControl * ctl);
+
+    static inline FocusObserver    s_focusObserver         = nullptr;
 
     DxuiPanel                    * m_root                  = nullptr;
     const IDxuiTheme             * m_theme                 = nullptr;

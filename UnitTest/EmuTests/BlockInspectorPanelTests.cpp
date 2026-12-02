@@ -507,6 +507,52 @@ public:
     }
 
 
+    //  A second volume of the same size, set on a view that drew the first,
+    //  is drawn as a new view draws it.
+    TEST_METHOD (MapView_AnotherVolumeOfTheSameSize_IsDrawnAfresh)
+    {
+        FakeDiskFileIo        bigIo;
+        FakeDiskFileIo        seedIo;
+        BlockInspectorModel   big;
+        BlockInspectorModel   seed;
+        BlockMapView          reused;
+        BlockMapView          fresh;
+        DxuiDpiScaler         scaler;
+        DxuiDarkTheme         theme;
+        MockDxuiPainter       first;
+        MockDxuiPainter       reusedPainter;
+        MockDxuiPainter       freshPainter;
+        MockDxuiTextRenderer  text;
+        vector<uint32_t>      blocks;
+
+
+
+        OpenBigFileModel (bigIo, big, blocks);
+        OpenModel        (seedIo, seed);
+
+        reused.SetModel (&big);
+        reused.Layout   (RECT { 0, 0, 400, 400 }, scaler);
+        reused.Refresh();
+        reused.Paint    (first, text, theme);
+
+        reused.SetModel (&seed);
+        reused.Refresh();
+        reused.Paint    (reusedPainter, text, theme);
+
+        fresh.SetModel (&seed);
+        fresh.Layout   (RECT { 0, 0, 400, 400 }, scaler);
+        fresh.Refresh();
+        fresh.Paint    (freshPainter, text, theme);
+
+        Assert::AreEqual (freshPainter.Calls().size(), reusedPainter.Calls().size());
+
+        for (size_t i = 0; i < freshPainter.Calls().size(); i++)
+        {
+            Assert::AreEqual (freshPainter.Calls()[i].argb, reusedPainter.Calls()[i].argb, std::format (L"paint call {}", i).c_str());
+        }
+    }
+
+
     TEST_METHOD (MapView_FilesWithTheSameNameAreEachLabeled)
     {
         FakeDiskFileIo                   io;

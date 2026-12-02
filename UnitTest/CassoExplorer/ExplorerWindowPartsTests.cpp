@@ -1122,7 +1122,9 @@ public:
 
 
     //  SC-063: each step of the expanded preview, through a disk's files and a
-    //  64 KB binary, fills the preview within half a second.
+    //  64 KB binary, fills the preview within half a second. Under
+    //  AddressSanitizer a step's time varies with the runner's load, past two
+    //  seconds on CI, so that build steps through the files without a limit.
     TEST_METHOD (ExpandedPreview_StepsWithinHalfASecond)
     {
         static constexpr size_t  kBigBytes = 65536;
@@ -1166,7 +1168,9 @@ public:
 
         Logger::WriteMessage (std::format ("{} steps, the slowest {:.1f} ms\n", steps, slowest).c_str());
         Assert::IsTrue (steps >= 6);
+#ifndef __SANITIZE_ADDRESS__
         Assert::IsTrue (slowest < kLimitMs, std::format (L"A step took {:.1f} ms", slowest).c_str());
+#endif
     }
 
 

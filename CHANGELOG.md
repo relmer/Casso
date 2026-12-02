@@ -77,6 +77,8 @@ Entries before versioning was introduced use dates only.
 
 ### Fixed
 
+- The volume slider's knob no longer touches the top of the flyout or the
+  percentage readout at either end.
 - as65: a comma inside a double-quoted string, as in `db "A,B",0`, no longer
   splits the operand.
 - as65: a directive keyword used as a label, as in `title nop`, is reported as

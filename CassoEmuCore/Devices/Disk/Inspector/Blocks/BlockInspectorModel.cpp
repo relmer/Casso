@@ -3,6 +3,7 @@
 #include "Core/TextEncoding.h"
 #include "Devices/Disk/Inspector/Blocks/ApplePartitionMap.h"
 #include "Devices/Disk/Inspector/Blocks/BlockInspectorModel.h"
+#include "Devices/Disk/BlockVolumeOpener.h"
 #include "Devices/Disk/Inspector/Blocks/BlockMapBuilder.h"
 #include "Devices/Disk/Inspector/Blocks/Dos33SectorLayout.h"
 #include "Devices/Disk/Partitions/PartitionAccess.h"
@@ -48,7 +49,11 @@ HRESULT BlockInspectorModel::Open (std::unique_ptr<BlockImageFile> file)
     ClearHighlight();
     ClearCache();
 
-    hr = BuildVolumes();
+    //  Saved maps are read only at open. An edit can change the map without
+    //  changing the key blocks.
+    m_isOpening = true;
+    hr          = BuildVolumes();
+    m_isOpening = false;
     CHR (hr);
 
     m_headerFields.clear();
@@ -226,6 +231,12 @@ HRESULT BlockInspectorModel::BuildVolumes()
     m_mapBlocks = 0;
     m_generation++;
 
+    if (m_mapProgress)
+    {
+        m_partialRoles.assign  (GetBlockCount(), SectorRole::Free);
+        m_partialOwners.assign (GetBlockCount(), -1);
+    }
+
     AddPartitionMap();
 
     for (size_t i = 0, count = m_volumes.size(); i < count; i++)
@@ -273,6 +284,10 @@ void BlockInspectorModel::AddVolume (uint32_t first, uint32_t count, const std::
 {
     std::unique_ptr<Volume>  volume  = std::make_unique<Volume>();
     bool                     isWhole = label.empty();
+    bool                     hasKey  = false;
+    bool                     isFound = false;
+    std::vector<Byte>        keyBlocks;
+    BlockMapSummary          summary;
 
 
 
@@ -281,7 +296,56 @@ void BlockInspectorModel::AddVolume (uint32_t first, uint32_t count, const std::
     volume->store = std::make_unique<OffsetBlockStore> (m_file->GetStore(), first, count);
     volume->image = std::make_unique<BlockImage> (*volume->store);
 
-    BlockMapBuilder::Build (*volume->image, volume->map);
+    //  A volume whose key blocks match a saved map's isn't walked again.
+    hasKey = m_mapCache != nullptr && BlockVolumeOpener::TryReadStoreKeyBlocks (*volume->store, keyBlocks);
+
+    if (hasKey && m_isOpening && m_isSummaryOnly)
+    {
+        volume->summary = std::make_unique<BlockMapSummary>();
+
+        if (m_mapCache->FindSummary (keyBlocks, *volume->summary))
+        {
+            volume->map.fileSystem = volume->summary->fileSystem;
+            volume->map.volumeName = volume->summary->volumeName;
+        }
+        else
+        {
+            volume->summary.reset();
+        }
+    }
+
+    if (volume->summary != nullptr)
+    {
+        isFound = true;
+    }
+    else if (hasKey && m_isOpening && m_mapCache->FindMap (keyBlocks, volume->map))
+    {
+        isFound = true;
+
+        //  A map saved before its summary was has the summary saved now.
+        if (m_isSummaryOnly)
+        {
+            BlockMapSummary::Summarize (volume->map, summary);
+            m_mapCache->StoreSummary (keyBlocks, summary);
+        }
+    }
+
+    if (!isFound)
+    {
+        BlockMapProgress  progress;
+
+        if (m_mapProgress)
+        {
+            progress = [this, first, number = (int) m_volumes.size()] (const BlockMap & map) { ReportMapProgress (first, number, map); };
+        }
+
+        BlockMapBuilder::Build (*volume->image, volume->map, progress);
+
+        if (hasKey)
+        {
+            m_mapCache->StoreMap (keyBlocks, volume->map);
+        }
+    }
 
     if (volume->map.fileSystem == BlockFileSystem::None && !isWhole)
     {
@@ -294,6 +358,36 @@ void BlockInspectorModel::AddVolume (uint32_t first, uint32_t count, const std::
     }
 
     m_volumes.push_back (std::move (volume));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorModel::ReportMapProgress
+//
+//  A volume's map so far, copied into every block's role and file at the
+//  volume's place in the image, with its file keyed as GetOwnerKey keys it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockInspectorModel::ReportMapProgress (uint32_t first, int volume, const BlockMap & map)
+{
+    uint32_t  count = std::min<uint32_t> (map.GetBlockCount(), (uint32_t) m_partialRoles.size() - std::min<uint32_t> (first, (uint32_t) m_partialRoles.size()));
+
+
+
+    for (uint32_t i = 0; i < count; i++)
+    {
+        const BlockMapEntry &  entry = map.blocks[i];
+
+        m_partialRoles[first + i]  = entry.role;
+        m_partialOwners[first + i] = (!entry.owners.empty() && entry.owners[0] >= 0) ? (((int64_t) volume << 32) | (uint32_t) entry.owners[0]) : -1;
+    }
+
+    m_mapProgress (m_partialRoles, m_partialOwners);
 }
 
 
@@ -544,6 +638,9 @@ void BlockInspectorModel::AddNestedPartitions (size_t container)
         return;
     }
 
+    //  Marking the partitions' blocks requires the container's full map.
+    ReadFullMap (*m_volumes[container]);
+
     for (const PartitionEntry & entry : entries)
     {
         partition             = entry.partition;
@@ -614,6 +711,41 @@ void BlockInspectorModel::ClaimPartition (BlockMap & map, uint32_t first, const 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BlockInspectorModel::ReadFullMap
+//
+//  A volume read as a summary, read again as its saved map, or walked when
+//  the map isn't saved.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockInspectorModel::ReadFullMap (Volume & volume)
+{
+    std::vector<Byte>  keyBlocks;
+    bool               hasKey    = false;
+
+
+
+    if (volume.summary == nullptr)
+    {
+        return;
+    }
+
+    volume.summary.reset();
+
+    hasKey = BlockVolumeOpener::TryReadStoreKeyBlocks (*volume.store, keyBlocks);
+
+    if (!hasKey || !m_mapCache->FindMap (keyBlocks, volume.map))
+    {
+        BlockMapBuilder::Build (*volume.image, volume.map);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BlockInspectorModel::FindVolume
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -663,6 +795,59 @@ const BlockMap * BlockInspectorModel::FindMap (uint32_t block, uint32_t & outInn
     outInner = block - m_volumes[volume]->first;
 
     return &m_volumes[volume]->map;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorModel::CountVolume
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BlockInspectorModel::CountVolume (uint32_t block, VolumeCounts & outCounts) const
+{
+    int  volume = FindVolume (block);
+
+
+
+    outCounts = VolumeCounts();
+
+    if (volume < 0)
+    {
+        return false;
+    }
+
+    const Volume  & found = *m_volumes[volume];
+
+    outCounts.fileSystem = found.map.fileSystem;
+    outCounts.volumeName = found.map.volumeName;
+    outCounts.blocks     = GetUnitCount (found);
+
+    if (found.summary)
+    {
+        outCounts.files = (int) found.summary->fileCount;
+
+        for (SectorRole role : found.summary->roles)
+        {
+            outCounts.used    += role != SectorRole::Free        ? 1 : 0;
+            outCounts.crossed += role == SectorRole::CrossLinked ? 1 : 0;
+        }
+
+        return true;
+    }
+
+    outCounts.files = (int) std::ranges::count_if (found.map.entries, [] (const BlockFileEntry & entry) { return !entry.isDirectory; });
+
+    for (const BlockMapEntry & entry : found.map.blocks)
+    {
+        outCounts.used    += entry.role != SectorRole::Free        ? 1 : 0;
+        outCounts.crossed += entry.role == SectorRole::CrossLinked ? 1 : 0;
+    }
+
+    return true;
 }
 
 
@@ -893,7 +1078,7 @@ void BlockInspectorModel::FindPlaces (uint32_t block, vector<Place> & outPlaces)
         }
     }
 
-    std::erase_if (outPlaces, [this] (const Place & place) { return place.unit >= m_volumes[place.volume]->map.GetBlockCount(); });
+    std::erase_if (outPlaces, [this] (const Place & place) { return place.unit >= GetUnitCount (*m_volumes[place.volume]); });
 
     //  A partition's place comes before the place of the volume it is inside.
     std::stable_sort (outPlaces.begin(), outPlaces.end(), [this] (const Place & a, const Place & b) { return m_volumes[a.volume]->count < m_volumes[b.volume]->count; });
@@ -954,7 +1139,9 @@ SectorRole BlockInspectorModel::GetRole (uint32_t block) const
     {
         if (m_volumes[place.volume]->count == m_volumes[places.front().volume]->count)
         {
-            role = BlockMap::PickRole (role, m_volumes[place.volume]->map.blocks[place.unit].role);
+            const Volume  & volume = *m_volumes[place.volume];
+
+            role = BlockMap::PickRole (role, volume.summary ? volume.summary->roles[place.unit] : volume.map.blocks[place.unit].role);
         }
     }
 
@@ -1005,15 +1192,86 @@ int64_t BlockInspectorModel::GetOwnerKey (uint32_t block) const
 
     for (const Place & place : places)
     {
-        const vector<int> &  owners = m_volumes[place.volume]->map.blocks[place.unit].owners;
+        const Volume  & volume = *m_volumes[place.volume];
+        int             owner  = -1;
 
-        if (!owners.empty() && owners[0] >= 0)
+        if (volume.summary)
         {
-            return ((int64_t) place.volume << 32) | (uint32_t) owners[0];
+            owner = volume.summary->owners[place.unit];
+        }
+        else if (!volume.map.blocks[place.unit].owners.empty())
+        {
+            owner = volume.map.blocks[place.unit].owners[0];
+        }
+
+        if (owner >= 0)
+        {
+            return ((int64_t) place.volume << 32) | (uint32_t) owner;
         }
     }
 
     return -1;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorModel::ReadBlockRoles
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockInspectorModel::ReadBlockRoles()
+{
+    uint32_t  count = IsOpen() ? GetBlockCount() : 0;
+
+
+
+    if (m_rolesGeneration == m_generation && m_blockRoles.size() == count)
+    {
+        return;
+    }
+
+    m_rolesGeneration = m_generation;
+    m_blockRoles.resize (count);
+    m_blockOwners.resize (count);
+
+    //  A whole image that is one volume takes its roles straight from the map.
+    if (m_mapBlocks == 0 && m_volumes.size() == 1 && m_volumes[0]->first == 0 && m_volumes[0]->summary && m_volumes[0]->summary->GetBlockCount() == count)
+    {
+        const BlockMapSummary &  summary = *m_volumes[0]->summary;
+
+        for (uint32_t block = 0; block < count; block++)
+        {
+            m_blockRoles[block]  = summary.roles[block];
+            m_blockOwners[block] = summary.owners[block];
+        }
+
+        return;
+    }
+
+    if (m_mapBlocks == 0 && m_volumes.size() == 1 && m_volumes[0]->first == 0 && m_volumes[0]->map.blocks.size() == count)
+    {
+        const vector<BlockMapEntry> &  entries = m_volumes[0]->map.blocks;
+
+        for (uint32_t block = 0; block < count; block++)
+        {
+            const BlockMapEntry &  entry = entries[block];
+
+            m_blockRoles[block]  = entry.role;
+            m_blockOwners[block] = !entry.owners.empty() && entry.owners[0] >= 0 ? entry.owners[0] : -1;
+        }
+
+        return;
+    }
+
+    for (uint32_t block = 0; block < count; block++)
+    {
+        m_blockRoles[block]  = GetRole (block);
+        m_blockOwners[block] = GetOwnerKey (block);
+    }
 }
 
 
@@ -1038,7 +1296,9 @@ std::wstring BlockInspectorModel::GetOwners (uint32_t block) const
 
     for (const Place & place : places)
     {
-        owners = m_volumes[place.volume]->map.DescribeOwners (place.unit);
+        const Volume  & volume = *m_volumes[place.volume];
+
+        owners = volume.summary ? volume.summary->DescribeOwners (place.unit) : volume.map.DescribeOwners (place.unit);
 
         if (owners.empty() || text.find (owners) != std::wstring::npos)
         {

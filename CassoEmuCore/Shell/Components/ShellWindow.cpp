@@ -379,7 +379,20 @@ void ShellWindow::ReconcileInitialClientSize()
 
 
 
+    // A window restored to its saved size isn't resized, but its frame is
+    // still applied, so its client area is the same as when it was saved.
+    // Otherwise the client is the whole window and the picture opens wider
+    // than the size it was saved at.
+    if (!needsReconcile && !m_frameApplied && m_shell.m_hwnd != nullptr)
+    {
+        m_frameApplied = true;
+        SetWindowPos (m_shell.m_hwnd, nullptr, 0, 0, 0, 0,
+                      SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+    }
+
     BAIL_OUT_IF (!needsReconcile, S_OK);
+
+    m_frameApplied = true;
 
     m_initialSizeReconciled = true;
 

@@ -676,7 +676,7 @@ public:
         {
             rig.parts->layout.RecomputeLayout();
 
-            return rig.parts->preview.GetThumbnail().GetBlockMapRect().right > 0;
+            return rig.parts->preview.GetThumbnail().IsReady() && rig.parts->preview.GetThumbnail().GetBlockMapRect().right > 0;
         });
 
         Assert::IsTrue (isMap, L"the block map is drawn");

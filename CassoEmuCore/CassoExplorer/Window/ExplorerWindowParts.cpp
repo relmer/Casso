@@ -253,6 +253,7 @@ void ExplorerWindowParts::Configure()
     if (shell != nullptr)
     {
         shell->LoadTreeInBackground (hwnd, (UINT) AppMessage::ExplorerTreeIcons);
+        listPane.GetBars().StartReading (hwnd, (UINT) AppMessage::ExplorerCardRead);
     }
 
     services.infoTips->Start (hwnd, (UINT) AppMessage::ExplorerInfoTip);
@@ -384,9 +385,10 @@ bool ExplorerWindowParts::HandleAppMessage (UINT msg, WPARAM wParam, LPARAM lPar
         treePane.ApplyChildChecks();
         TakeShellRoots();
 
-        //  A disk image decoded for the preview: the preview is made again,
-        //  and the decode is now cached.
-        if (!context.browser.GetPreviewer().GetDiskImages().GetDecodes().TakeArrivedKeys().empty())
+        //  A disk image decoded or listed for the preview: the preview is made
+        //  again, from the cached decode or the listing.
+        if (!context.browser.GetPreviewer().GetDiskImages().GetDecodes().TakeArrivedKeys().empty()
+            | !context.browser.GetPreviewer().GetDiskImages().GetListings().TakeArrivedKeys().empty())
         {
             context.browser.GetPreviewer().UpdatePreview();
             preview.FillPreview();
@@ -419,6 +421,12 @@ bool ExplorerWindowParts::HandleAppMessage (UINT msg, WPARAM wParam, LPARAM lPar
         return true;
     }
 
+    if (msg == (UINT) AppMessage::ExplorerPasteDone)
+    {
+        clipboard.FinishPaste (std::unique_ptr<ExplorerClipboard::PendingPaste> ((ExplorerClipboard::PendingPaste *) lParam));
+        return true;
+    }
+
     if (msg == (UINT) AppMessage::ExplorerInfoTip)
     {
         listPane.RefreshTip();
@@ -438,6 +446,12 @@ bool ExplorerWindowParts::HandleAppMessage (UINT msg, WPARAM wParam, LPARAM lPar
             listPane.RefreshVolumeCells();
         }
 
+        return true;
+    }
+
+    if (msg == (UINT) AppMessage::ExplorerCardRead)
+    {
+        listPane.HandleCardRead();
         return true;
     }
 

@@ -370,6 +370,7 @@ private:
     std::shared_ptr<const DxuiIconImage>    m_picture;
     std::wstring                            m_path;
     State                                   m_state          = State::Analyzing;
+    bool                                    m_isFilling      = false;   // a block map in progress is drawn
     bool                                    m_isStale        = false;   // the last image is shown until the next one is read
     bool                                    m_isBooting      = false;   // the image is being booted for its picture
 };

@@ -399,6 +399,9 @@ VolumeFacts CassoExplorerBrowser::ReadVolumeFacts (const std::string & path)
     {
         facts.fileSystem = TextEncoding::NarrowToWide (VolumeImage::GetSystemName (contents.kind));
         facts.volumeName = TextEncoding::NarrowToWide (CollectionWalk::GetVolumeName (contents.listing));
+        facts.kind       = contents.kind;
+        facts.summary    = contents.listing;
+        facts.summary.entries.clear();
     }
 
     //  An image with no file system opens to its sectors, so only another
@@ -512,6 +515,9 @@ bool CassoExplorerBrowser::ApplyVolumeFacts()
             isChanged                 = true;
         }
     }
+
+    //  A selected image's free space comes with its facts.
+    m_cells.UpdateStatus();
 
     return isChanged;
 }
@@ -924,6 +930,43 @@ HRESULT CassoExplorerBrowser::Reload (bool keepSelection)
     if (m_list.selectedRows.empty())
     {
         m_selection.SelectRowAt (first);
+    }
+
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoExplorerBrowser::RefreshKeepingSelection
+//
+//  Lists the location again with the same rows selected, by key, for a
+//  listing that finishes in the background while the user may already have
+//  selected something. Unlike Reload, it doesn't drop the catalogs read so
+//  far.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoExplorerBrowser::RefreshKeepingSelection()
+{
+    HRESULT                    hr = S_OK;
+    std::vector<std::wstring>  keys;
+
+
+
+    for (int row : m_list.selectedRows)
+    {
+        keys.push_back (m_selection.GetSelectionKey ((size_t) row));
+    }
+
+    hr = Refresh();
+
+    if (!keys.empty())
+    {
+        m_selection.SelectRowsByKeys (keys);
     }
 
     return hr;

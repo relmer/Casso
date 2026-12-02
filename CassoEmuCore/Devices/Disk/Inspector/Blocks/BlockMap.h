@@ -227,3 +227,64 @@ struct BlockMap
     //  The first 512-byte block of an HFS allocation block.
     uint32_t          GetAllocationBlock (uint32_t allocationBlock) const { return allocationStart + allocationBlock * blocksPerAllocation; }
 };
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockMapSummary
+//
+//  What a preview draws of a volume's map: each block's role and first
+//  file, the files' paths, and the paths of a block in several files. It
+//  is a small part of the map's size, so a large volume's summary is read
+//  far faster than its map.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+struct BlockMapSummary
+{
+    BlockFileSystem                                 fileSystem = BlockFileSystem::None;
+    std::wstring                                    volumeName;
+    vector<SectorRole>                              roles;
+    vector<int32_t>                                 owners;   // each block's first file, or -1
+    vector<std::wstring>                            files;
+    uint32_t                                        fileCount  = 0;   // files, not counting directories
+    std::unordered_map<uint32_t, std::wstring>      shared;   // a block's paths, one a line, when several files use it
+
+    uint32_t  GetBlockCount () const { return (uint32_t) roles.size(); }
+
+    static void   Summarize      (const BlockMap & map, BlockMapSummary & outSummary);
+    std::wstring  DescribeOwners (uint32_t block) const;
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockMapReporter
+//
+//  Calls the progress function with the map as walked so far, at most once
+//  each kInterval, so a map being built can be drawn as it fills in. With no
+//  function, Tick does nothing.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+using BlockMapProgress = std::function<void (const BlockMap &)>;
+
+class BlockMapReporter
+{
+public:
+    static constexpr std::chrono::milliseconds  kInterval { 250 };
+
+    explicit BlockMapReporter (const BlockMapProgress & progress) : m_progress (progress) {}
+
+    void  Tick (const BlockMap & map);
+
+private:
+    const BlockMapProgress                 & m_progress;
+    std::chrono::steady_clock::time_point    m_last = std::chrono::steady_clock::now();
+};

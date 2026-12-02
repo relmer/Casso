@@ -60,6 +60,7 @@
 MachineHost::MachineHost() :
     m_memoryBus (std::make_unique<MemoryBus>()),
     m_charRom   (std::make_unique<CharacterRomData>()),
+    m_videoTiming (std::make_unique<VideoTiming>()),
     m_diskStore (std::make_unique<DiskImageStore>()),
     m_config    (std::make_unique<MachineConfig>()),
     m_tapeDeck  (std::make_unique<TapeDeck>()),

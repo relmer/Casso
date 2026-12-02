@@ -384,15 +384,18 @@ float DxuiInfoBar::FitCenteredBoxPx (IDxuiTextRenderer   &  text,
 
 float DxuiInfoBar::GetPreferredHeightPx (float widthPx, const DxuiDpiScaler & scaler) const
 {
-    float   padX      = scaler.ToPxf (s_kPadXDip);
-    float   padY      = scaler.ToPxf (m_padYDip);
-    float   iconCol   = scaler.ToPxf (s_kIconBoxDip) + scaler.ToPxf (s_kIconGapDip);
-    float   textWidth = widthPx - padX * 2.0f - iconCol - GetTextReservePx (widthPx, scaler);
-    float   lineH     = scaler.ToPxf (s_kFontDip) * s_kLineHeightEm;
-    float   lineBox   = (textWidth > 1.0f) ? textWidth : 1.0f;
-    int     lines     = 0;
-    float   textH     = 0.0f;
-    float   iconH     = scaler.ToPxf (s_kIconBoxDip);
+    float    padX        = scaler.ToPxf (s_kPadXDip);
+    float    padY        = scaler.ToPxf (m_padYDip);
+    float    iconCol     = scaler.ToPxf (s_kIconBoxDip) + scaler.ToPxf (s_kIconGapDip);
+    float    textWidth   = widthPx - padX * 2.0f - iconCol - GetTextReservePx (widthPx, scaler);
+    float    lineH       = scaler.ToPxf (s_kFontDip) * s_kLineHeightEm;
+    float    lineBox     = (textWidth > 1.0f) ? textWidth : 1.0f;
+    int      lines       = 0;
+    float    textH       = 0.0f;
+    float    iconH       = scaler.ToPxf (s_kIconBoxDip);
+    float    scale       = scaler.ToPxf (1.0f);
+    float    measuredDip = 0.0f;
+    HRESULT  hr          = S_OK;
 
 
 
@@ -411,6 +414,23 @@ float DxuiInfoBar::GetPreferredHeightPx (float widthPx, const DxuiDpiScaler & sc
 
     lines = EstimateLines (lineBox, scaler);
     textH = lineH * (float) lines;
+
+    //  MEASURED WHERE IT CAN BE. The estimate rounds up, so a one-line notice
+    //  often came out two lines tall. A left-aligned banner wraps as
+    //  DrawString does, which the renderer-free measure matches; the count of
+    //  lines it finds is kept at the banner's line height. Narrower than a
+    //  glyph, the estimate's single line stands.
+    if (!m_centered && lineBox >= scaler.ToPxf (s_kFontDip))
+    {
+        hr = DxuiTextRenderer::MeasureWrappedDip (m_text.c_str(), s_kFontDip, DxuiTheme::GetUiFace(), DxuiFontWeight::Normal,
+                                                  lineBox / scale, measuredDip);
+
+        if (SUCCEEDED (hr) && measuredDip > 0.0f)
+        {
+            lines = (std::max) (1, (int) std::lround (measuredDip / (s_kFontDip * s_kLineHeightEm)));
+            textH = lineH * (float) lines;
+        }
+    }
 
 
 

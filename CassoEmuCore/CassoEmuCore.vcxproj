@@ -322,6 +322,7 @@
     <ClCompile Include="CassoLink\Session\RawWriteArcs.cpp" />
     <ClCompile Include="CassoLink\Session\RawWritePass.cpp" />
     <ClCompile Include="CassoLink\Session\RawWriteStream.cpp" />
+    <ClCompile Include="DiskCheck\BlockMapStore.cpp" />
     <ClCompile Include="DiskCheck\ImageRecordStore.cpp" />
     <ClCompile Include="DiskCheck\ThumbnailStore.cpp" />
     <ClCompile Include="DiskCheck\GivenNames.cpp" />
@@ -329,6 +330,7 @@
     <ClCompile Include="CassoExplorer\ExplorerBootWorker.cpp" />
     <ClCompile Include="DiskCheck\BootTitle.cpp" />
     <ClCompile Include="DiskCheck\BootSounds.cpp" />
+    <ClCompile Include="DiskCheck\BootImage.cpp" />
     <ClCompile Include="DiskCheck\BootProbe.cpp" />
     <ClCompile Include="CassoLink\FullSend\FullSendDisk.cpp" />
     <ClCompile Include="CassoLink\FullSend\FullSendManifest.cpp" />
@@ -1071,6 +1073,7 @@
     <ClCompile Include="Devices\Disk\Archives\GzipFile.cpp" />
     <ClCompile Include="Devices\Disk\Archives\ArchiveVolume.cpp" />
     <ClCompile Include="Devices\Disk\MemoryBlockStore.cpp" />
+    <ClCompile Include="Devices\Disk\MemoryImageFileIo.cpp" />
     <ClCompile Include="Devices\Disk\OffsetBlockStore.cpp" />
     <ClCompile Include="Devices\Disk\CachingBlockStore.cpp" />
     <ClCompile Include="Devices\Disk\DosOrderBlockStore.cpp" />
@@ -1467,6 +1470,7 @@
     <ClCompile Include="Shell\EmulatorShellDialogs.cpp" />
     <ClCompile Include="Shell\Components\ShellAudio.cpp" />
     <ClCompile Include="Shell\Components\EmulatorUpdaterHost.cpp" />
+    <ClCompile Include="Shell\Components\ShellStatusBar.cpp" />
     <ClCompile Include="Shell\Components\ShellUpdater.cpp" />
     <ClCompile Include="CassoExplorer\ExplorerUpdaterHost.cpp" />
     <ClCompile Include="CassoExplorer\ExplorerWindowFinder.cpp" />
@@ -2135,6 +2139,7 @@
     <ClInclude Include="Devices\Disk\Archives\ArchiveVolume.h" />
     <ClInclude Include="Devices\Disk\IBlockStore.h" />
     <ClInclude Include="Devices\Disk\MemoryBlockStore.h" />
+    <ClInclude Include="Devices\Disk\MemoryImageFileIo.h" />
     <ClInclude Include="Devices\Disk\OffsetBlockStore.h" />
     <ClInclude Include="Devices\Disk\CachingBlockStore.h" />
     <ClInclude Include="Devices\Disk\DosOrderBlockStore.h" />
@@ -2314,13 +2319,16 @@
     <ClInclude Include="CassoLink\Session\RawWritePass.h" />
     <ClInclude Include="CassoLink\Session\RawWriteStream.h" />
     <ClInclude Include="CassoLink\Session\CassoLinkFullSend.h" />
+    <ClInclude Include="DiskCheck\BlockMapStore.h" />
     <ClInclude Include="DiskCheck\ImageRecordStore.h" />
+    <ClInclude Include="Devices\Disk\Inspector\Blocks\IBlockMapCache.h" />
     <ClInclude Include="DiskCheck\ThumbnailStore.h" />
     <ClInclude Include="DiskCheck\GivenNames.h" />
     <ClInclude Include="DiskCheck\BootCheck.h" />
     <ClInclude Include="CassoExplorer\ExplorerBootWorker.h" />
     <ClInclude Include="DiskCheck\BootTitle.h" />
     <ClInclude Include="DiskCheck\BootSounds.h" />
+    <ClInclude Include="DiskCheck\BootImage.h" />
     <ClInclude Include="DiskCheck\BootProbe.h" />
     <ClInclude Include="CassoLink\FullSend\FullSendDisk.h" />
     <ClInclude Include="CassoLink\FullSend\FullSendManifest.h" />
@@ -2712,6 +2720,7 @@
     <ClInclude Include="Shell\Components\ShellDrivePickers.h" />
     <ClInclude Include="Shell\Components\ShellTapeDeck.h" />
     <ClInclude Include="Shell\Components\EmulatorUpdaterHost.h" />
+    <ClInclude Include="Shell\Components\ShellStatusBar.h" />
     <ClInclude Include="Shell\Components\ShellUpdater.h" />
     <ClInclude Include="CassoExplorer\ExplorerUpdaterHost.h" />
     <ClInclude Include="CassoExplorer\ExplorerWindowFinder.h" />

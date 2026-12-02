@@ -68,6 +68,10 @@ public:
 
     void                SetOnClosed     (std::function<void ()> fn) { m_onClosed = std::move (fn); }
 
+    //  Before Open: where the volumes' maps are saved, so a volume opened
+    //  again is read from its saved map instead of walked.
+    void                SetMapCache     (IBlockMapCache * cache) { m_model.SetMapCache (cache); }
+
     //  Before Open: the host's save of blocks to a file and overwrite of them
     //  from one. With it set, the File menu has commands for them.
     void                SetOnTransferRaw (std::function<void (const InspectorRawTransfer &)> fn) { m_onTransferRaw = std::move (fn); }

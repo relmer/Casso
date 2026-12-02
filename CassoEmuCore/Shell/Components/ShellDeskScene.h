@@ -303,7 +303,7 @@ public:
     static constexpr int     s_kSceneHoverCell        = 6;   // on the face of the drive under the pointer
     static constexpr int     kSceneInfoIconCell       = 7;   // drive 0's info icon; drive 1's is the next cell
     static constexpr int     s_kSceneCaptionCell      = 9;   // drive 0's caption; drive 1's is the next cell
-    static constexpr int     s_kSceneExtraNameCell    = 11;
+    static constexpr int     s_kSceneExtraNameCell    = DeskScene::kFirstExtraLabel;
     static constexpr int     s_kSceneExtraCaptionCell = s_kSceneExtraNameCell + kMaxDeskExtras;
     static constexpr size_t  s_kSceneLabelCount       = (size_t) (s_kSceneExtraCaptionCell + kMaxDeskExtras);
 
@@ -371,7 +371,7 @@ public:
     bool         TryMakeHoverLabelQuad    (const DeskSceneComposition & comp, const SIZE & cellPx, float corners[4][3]);
     bool         GetExtraLabelAnchor      (const DeskSceneComposition & comp, int extra, float outAnchor[3]) const;
     bool         TryMakeDriveRowQuad      (const DeskSceneComposition & comp, bool isExtra, int index, int row,
-                                           const SIZE & size, int gapPx, int offsetXPx, float corners[4][3]) const;
+                                           const SIZE & size, int gapPx, int offsetXPx, float corners[4][3], int dropPx = 0) const;
     void         SetSceneCaptionNames     (const DeskSceneComposition & comp, std::array<std::wstring, s_kSceneLabelCount> & names) const;
 
     // Splits a drive's name strip between the name and the info icon after
