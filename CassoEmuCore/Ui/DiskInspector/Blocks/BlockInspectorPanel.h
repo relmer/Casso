@@ -98,7 +98,7 @@ public:
 
     //  The map's zoom control from the map's zoom and the cursor, on each
     //  frame. True when the control grew or shrank.
-    bool  UpdateZoom (HWND owner);
+    bool  UpdateZoom (const POINT * cursorPx);
 
     IBlockJobs  & GetJobs   ()       { return m_jobs; }
     bool          IsBusy    () const { return m_jobs.IsBusy(); }

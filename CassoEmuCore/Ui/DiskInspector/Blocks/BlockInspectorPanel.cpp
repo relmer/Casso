@@ -327,7 +327,7 @@ void BlockInspectorPanel::InitCorners()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool BlockInspectorPanel::UpdateZoom (HWND owner)
+bool BlockInspectorPanel::UpdateZoom (const POINT * cursorPx)
 {
     if (m_zoomControl == nullptr)
     {
@@ -336,7 +336,7 @@ bool BlockInspectorPanel::UpdateZoom (HWND owner)
 
     m_zoomControl->SetRange (1.0, std::max (m_map->GetMostZoom(), 1.0), true);
 
-    return m_zoomControl->Follow (owner, m_map->GetZoom(), (int64_t) GetTickCount64());
+    return m_zoomControl->FollowAt (cursorPx, m_map->GetZoom(), (int64_t) GetTickCount64());
 }
 
 

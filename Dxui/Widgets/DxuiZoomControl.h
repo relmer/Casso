@@ -64,6 +64,7 @@ public:
     //  where the cursor is in `owner`'s client area, so the panel stays open
     //  through a tooltip that ends the window's hover. True as UpdateHover.
     bool    Follow         (HWND owner, double zoom, int64_t nowMs);
+    bool    FollowAt       (const POINT * cursorPx, double zoom, int64_t nowMs);
 
     //  The button at the right end of a row, centered on it, and the panel
     //  no higher than the top of panelBoundsPx.

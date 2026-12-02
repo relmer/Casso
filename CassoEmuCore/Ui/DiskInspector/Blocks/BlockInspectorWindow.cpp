@@ -298,6 +298,8 @@ void BlockInspectorWindow::RenderIfChanged()
     bool     isSweeping  = false;
     bool     isAnimating = false;
     bool     isMoving    = false;
+    POINT    cursor      = {};
+    bool     isCursor    = false;
 
 
 
@@ -320,12 +322,16 @@ void BlockInspectorWindow::RenderIfChanged()
     m_session.UpdateTitle();
     DxuiPanel::Tick ((int64_t) GetTickCount64());
     m_menus.Tick ((int64_t) GetTickCount64());
-    if (m_status.Tick (GetHwnd()))
+    //  The cursor is read once for the frame: each read waits on the window
+    //  manager.
+    isCursor = GetCursorPos (&cursor) && ScreenToClient (GetHwnd(), &cursor);
+
+    if (isCursor && m_status.TickAt (cursor))
     {
         m_isDirty = true;
     }
 
-    if (m_panel->UpdateZoom (GetHwnd()))
+    if (m_panel->UpdateZoom (isCursor ? &cursor : nullptr))
     {
         m_isDirty = true;
     }
