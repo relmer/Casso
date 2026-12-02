@@ -12,6 +12,7 @@
 #include "Config/DiskInspectorPrefs.h"
 #include "Config/IFileSystem.h"
 #include "Core/JsonValue.h"
+#include "CassoExplorer/Model/LinkBootstrapChoices.h"
 #include "FileTypes/DecodedFile.h"
 
 
@@ -93,6 +94,13 @@ struct CassoExplorerPrefs
     //  The ProDOS disks CassoLink virtual drives disks were made from,
     //  newest first.
     std::vector<std::wstring>  linkProDosDisks;
+
+    //  The SOS disks CassoLink SOS disks were made from, newest first.
+    std::vector<std::wstring>  linkSosDisks;
+
+    //  How each connection's Apple is started by Bootstrap the Apple, by the
+    //  connection's name.
+    std::map<std::string, LinkBootstrapChoices>  linkBootstraps;
 
     //  The file system chosen for each image that detection doesn't recognize.
     FilesystemChoices      filesystemChoices;
@@ -239,9 +247,10 @@ struct CassoExplorerPrefs
     JsonValue  ToJson   () const;
     HRESULT    ToText   (std::string & outText) const;
 
-    //  Moves `disk` to the front of linkProDosDisks, adding it when it isn't
-    //  listed, and drops all but the newest kLinkProDosDiskMax.
+    //  Moves `disk` to the front of linkProDosDisks or linkSosDisks, adding it
+    //  when it isn't listed, and drops all but the newest kLinkProDosDiskMax.
     void  RememberLinkProDosDisk (const std::wstring & disk);
+    void  RememberLinkSosDisk    (const std::wstring & disk);
 
     static constexpr size_t  kLinkProDosDiskMax = 10;
     HRESULT    FromJson (const JsonValue & root);
@@ -313,4 +322,9 @@ private:
     static JsonValue         MakeIntArray        (const std::vector<int> & values);
     static std::vector<int>  ReadIntArray        (const JsonValue & object, const char * key);
     static bool              TryLocationFromJson (const JsonValue & value, Location & outLocation);
+
+    //  The list update behind RememberLink*Disk, and a disk list's JSON.
+    static void       RememberDisk  (std::vector<std::wstring> & disks, const std::wstring & disk);
+    static JsonValue  MakeDiskArray (const std::vector<std::wstring> & disks);
+    static void       ReadDiskArray (const JsonValue & root, const char * key, std::vector<std::wstring> & disks);
 };

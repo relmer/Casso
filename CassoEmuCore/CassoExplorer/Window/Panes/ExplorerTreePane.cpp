@@ -1143,9 +1143,10 @@ void ExplorerTreePane::ShowTreeContextMenu (int x, int y, const std::wstring & i
     //  A disk image's Casso commands, as its row in the list has them.
     if (hasLocation && !isCard && location.kind == Location::Kind::DiskImage)
     {
-        std::wstring  image     = location.path;
-        bool          partition = ActionsPartition::IsPartitionPath (image);
-        bool          inspect   = InspectorWindowSet::CanInspect (image);
+        std::wstring                image     = location.path;
+        bool                        partition = ActionsPartition::IsPartitionPath (image);
+        bool                        inspect   = InspectorWindowSet::CanInspect (image);
+        CassoExplorerActions::Verb  labelVerb = CassoExplorerActions::Verb::Separator;
 
         items.push_back (DxuiPopupMenuItem::ForSeparator());
 
@@ -1192,6 +1193,15 @@ void ExplorerTreePane::ShowTreeContextMenu (int x, int y, const std::wstring & i
                 m_context.addressBar.GoToLocation (location);
                 m_context.verbs.RunVerb (CassoExplorerActions::Verb::Krunch);
             }, L"", ExplorerMenus::GetVerbMenuGlyph (CassoExplorerActions::Verb::Krunch));
+        }
+
+        if (!partition && CassoExplorerActions::TryGetVolumeLabelVerb (m_context.actions.GetImageKind (image, true), labelVerb))
+        {
+            m_context.menus.AddMenuCommand (items, ExplorerMenus::GetVerbLabel (labelVerb), [this, location, labelVerb]()
+            {
+                m_context.addressBar.GoToLocation (location);
+                m_context.verbs.RunVerb (labelVerb);
+            });
         }
 
         if (!partition)

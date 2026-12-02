@@ -12,7 +12,7 @@
 #include "CassoExplorer/CassoExplorerNewDiskDialog.h"
 #include "CassoExplorer/CassoExplorerOptionsDialog.h"
 #include "CassoExplorer/CassoExplorerShell.h"
-#include "CassoExplorer/CassoLinkProDosDialog.h"
+#include "CassoExplorer/CassoLinkDiskDialog.h"
 #include "CassoExplorer/KrunchMapDialog.h"
 #include "CassoLink/FullSend/FullSendProtection.h"
 #include "Core/TextEncoding.h"
@@ -647,53 +647,6 @@ void CassoLinkDriveManager::OpenSelectedLinkDrive()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  CassoLinkDriveManager::SaveLinkToDisk
-//
-//  The link's boot disk onto the open Apple drive, once the user confirms,
-//  since everything on the disk is replaced.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void CassoLinkDriveManager::SaveLinkToDisk (const Location & drive)
-{
-    std::wstring                   message;
-    Location                       target;
-    std::wstring                   link;
-    int                            number  = 0;
-    CassoExplorerActions::Outcome  outcome;
-
-
-
-    if (!TryGetTargetDrive (drive, target, link, number))
-    {
-        return;
-    }
-
-    message = std::format (L"Overwrite {} with CassoLink?\n\nEverything on the disk is replaced, and the Apple then starts CassoLink when it boots from the disk.",
-                           m_context.browser.GetTreeModel().GetLinkDriveTitle (target.path));
-
-    if (DxuiMessageBox (m_context.window.GetHwnd(), m_context.theme, message.c_str(), L"Write CassoLink to disk",
-                        MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2, { L"Overwrite", L"Cancel" }) != IDOK)
-    {
-        return;
-    }
-
-    outcome = m_context.actions.GetLinkDisks().SaveLinkToDisk (TextEncoding::WideToNarrow (link), number);
-
-    if (!outcome.Succeeded())
-    {
-        m_context.window.ShowMessage (outcome.message, MB_ICONERROR);
-    }
-
-    m_context.cassoLinkManager.HandleConnectionChanged();
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  CassoLinkDriveManager::FormatAppleDisk
 //
 //  A linked drive's disk formatted, from the format dialog's choices, once
@@ -804,126 +757,10 @@ void CassoLinkDriveManager::KrunchAppleDisk (const Location & location)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  CassoLinkDriveManager::SaveLinkDiskImage
-//
-//  The link's boot disk as an image file on the PC, for an emulator, at the
-//  link's speed.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void CassoLinkDriveManager::SaveLinkDiskImage (const std::string & name)
-{
-    HRESULT                        hr     = S_OK;
-    std::filesystem::path          picked;
-    bool                           chosen = false;
-    FileDialogSpec                 spec;
-    CassoLinkSettings              link;
-    CassoExplorerActions::Outcome  outcome;
-
-
-
-    for (const CassoLinkSettings & settings : m_context.app.links->GetLinks())
-    {
-        if (settings.name == name)
-        {
-            link = settings;
-        }
-    }
-
-    spec.filters          = { FileDialogFilter { L"5.25-inch disk images (*.dsk)", L"*.dsk" },
-                              FileDialogFilter { L"3.5-inch disk images (*.po)",   L"*.po" } };
-    spec.clientGuid       = s_kLinkDiskPickerGuid;
-    spec.defaultFileName  = L"CassoLink.dsk";
-    spec.defaultExtension = L"dsk";
-    spec.title            = L"Save CassoLink disk image";
-    spec.content          = FileDialogContent::Images;
-
-    hr = m_context.dialogs.PickFileToSave (m_context.window.GetHwnd(), spec, picked, chosen);
-    CHR (hr);
-    BAIL_OUT_IF (!chosen, S_OK);
-
-    outcome = m_context.actions.GetLinkDisks().SaveLinkDiskImage (picked.wstring(), link);
-
-    if (!outcome.Succeeded())
-    {
-        m_context.window.ShowMessage (outcome.message, MB_ICONERROR);
-    }
-
-Error:
-    IGNORE_RETURN_VALUE (hr, S_OK);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  CassoLinkDriveManager::SaveLinkProDosDisk
-//
-//  The user's ProDOS disk and the file the new disk is saved to are chosen
-//  in one dialog, and Save makes the disk.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void CassoLinkDriveManager::SaveLinkProDosDisk (const std::string & name)
-{
-    std::filesystem::path          users;
-    std::filesystem::path          picked;
-    bool                           chosen = false;
-    CassoLinkSettings              link;
-    CassoExplorerActions::Outcome  outcome;
-
-
-
-    for (const CassoLinkSettings & settings : m_context.app.links->GetLinks())
-    {
-        if (settings.name == name)
-        {
-            link = settings;
-        }
-    }
-
-    chosen = ChooseProDosDisk (L"Make CassoLink virtual drives disk", GetProDosDiskNote(), L"Save", false, users, &picked);
-
-    if (chosen)
-    {
-        outcome = m_context.actions.GetLinkDisks().SaveLinkProDosDisk (users.wstring(), picked.wstring(), link);
-    }
-
-    if (chosen && !outcome.Succeeded())
-    {
-        m_context.window.ShowMessage (outcome.message, MB_ICONERROR);
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  CassoLinkDriveManager::GetProDosDiskNote
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::wstring CassoLinkDriveManager::GetProDosDiskNote()
-{
-    return L"This boot disk contains a ProDOS driver that allows an Apple to access virtual drives via a CassoLink connection to "
-           L"Casso Explorer. Edit the CassoLink connection to configure the virtual drives connected to it.\n\n"
-           L"Select a ProDOS disk with PRODOS and BASIC.SYSTEM to use as the template for the virtual drives disk.";
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  CassoLinkDriveManager::GetOverwriteTarget
 //
-//  A linked drive as an overwrite button lists it: "5.25 drive (140K)
-//  S6,D1", with its volume in parentheses once known.
+//  A linked drive as an overwrite button lists it: "Slot 6, Drive 1", with
+//  its volume in parentheses once known.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -939,7 +776,7 @@ std::wstring CassoLinkDriveManager::GetOverwriteTarget (const std::wstring & dri
 
     if (m_context.browser.GetTreeModel().TryGetLinkDrive (driveId, drive))
     {
-        target = TreeModel::GetLinkDriveName (drive);
+        target = drive.isBlockDevice ? TreeModel::GetBlockDeviceLabel (drive) : TreeModel::GetLinkDriveLabel (drive.slot, drive.drive);
 
         if (!drive.empty && !drive.thirteenSector && !drive.volume.empty())
         {
@@ -960,107 +797,263 @@ std::wstring CassoLinkDriveManager::GetOverwriteTarget (const std::wstring & dri
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  CassoLinkDriveManager::ChooseProDosDisk
-//
-//  The user's ProDOS disk that a CassoLink virtual drives disk is made from,
-//  from the disks used before or by Browse. A chosen disk is put first in the
-//  list. With outSavePath, the same dialog also has the file the new disk is
-//  saved to. False when canceled.
+//  CassoLinkDriveManager::TryFindLink
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool CassoLinkDriveManager::ChooseProDosDisk (const std::wstring & title, const std::wstring & note, const std::wstring & confirm, bool destructive, std::filesystem::path & outDisk, std::filesystem::path * outSavePath)
+bool CassoLinkDriveManager::TryFindLink (const std::string & name, CassoLinkSettings & outSettings) const
 {
-    CassoLinkProDosDialog::Request  request;
-    std::wstring                    disk;
-    std::wstring                    savePath;
-    bool                            chosen = false;
+    bool  found = false;
 
 
 
-    request.title   = title;
-    request.note    = note;
-    request.confirm     = confirm;
-    request.destructive = destructive;
-    request.history = m_context.prefs.linkProDosDisks;
-
-    request.checkDisk   = [this] (const std::wstring & path) { return m_context.actions.GetLinkDisks().CheckLinkProDosTemplate (path); };
-    request.isDirectory = [] (const std::wstring & path)
+    if (m_context.app.links == nullptr)
     {
-        std::error_code  ec;
+        return false;
+    }
 
-
-
-        return std::filesystem::is_directory (path, ec);
-    };
-    request.browse  = [this] (HWND owner, std::wstring & ioDisk)
+    for (const CassoLinkSettings & settings : m_context.app.links->GetLinks())
     {
-        HRESULT                hr     = S_OK;
-        FileDialogSpec         spec;
-        std::filesystem::path  picked;
-        bool                   picks  = false;
-
-
-
-        spec.filters       = { FileDialogFilter { L"ProDOS disk images (*.dsk, *.do, *.po, *.2mg, *.hdv)", L"*.dsk;*.do;*.po;*.2mg;*.hdv" },
-                               FileDialogFilter { L"All files (*.*)", L"*.*" } };
-        spec.clientGuid    = s_kLinkDiskPickerGuid;
-        spec.title         = L"Choose your ProDOS disk, with PRODOS and BASIC.SYSTEM";
-        spec.content       = FileDialogContent::Images;
-        spec.startInCasso  = true;
-        spec.initialSearch = L"prodos";
-
-        hr = m_context.dialogs.PickFileToOpen (owner, spec, picked, picks);
-
-        if (SUCCEEDED (hr) && picks)
+        if (settings.name == name)
         {
-            ioDisk = picked.wstring();
+            outSettings = settings;
+            found       = true;
         }
+    }
 
-        return SUCCEEDED (hr) && picks;
+    return found;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkDriveManager::WriteLinkDisk
+//
+//  A CassoLink disk onto a linked drive, chosen in the CassoLink disk dialog
+//  and confirmed, since everything on the disk is replaced.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoLinkDriveManager::WriteLinkDisk (const Location & drive)
+{
+    HRESULT                  hr        = S_OK;
+    Location                 target;
+    std::wstring             link;
+    int                      number    = 0;
+    CassoLinkSettings        settings;
+    LinkTreeEntry::Drive     entry;
+    LinkDiskChoices::Target  where     = LinkDiskChoices::Target::FloppyDrive;
+    LinkDiskChoices::Kind    kind      = LinkDiskChoices::Kind::AppleIIBoot;
+    std::wstring             usersDisk;
+    std::wstring             message;
+    bool                     chosen    = false;
+
+
+
+    BAIL_OUT_IF (!TryGetTargetDrive (drive, target, link, number), S_OK);
+    BAIL_OUT_IF (!TryFindLink (TextEncoding::WideToNarrow (link), settings), S_OK);
+
+    if (m_context.browser.GetTreeModel().TryGetLinkDrive (target.path, entry) && entry.isBlockDevice)
+    {
+        where = LinkDiskChoices::Target::BlockDrive;
+    }
+
+    chosen = ChooseLinkDisk (L"Write CassoLink disk", L"Write", true, LinkDiskChoices::Build (settings.transport, where), kind, usersDisk);
+    BAIL_OUT_IF (!chosen, S_OK);
+
+    message = std::format (L"Overwrite {} with the CassoLink disk?\n\nEverything on the disk is replaced.", m_context.browser.GetTreeModel().GetLinkDriveTitle (target.path));
+
+    BAIL_OUT_IF (DxuiMessageBox (m_context.window.GetHwnd(), m_context.theme, message.c_str(), L"Write CassoLink disk",
+                                 MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2, { L"Overwrite", L"Cancel" }) != IDOK, S_OK);
+
+    StartLinkDiskWrite (m_context.browser.GetTreeModel().GetLinkDriveTitle (target.path), settings.name, number, kind, usersDisk);
+
+Error:
+    IGNORE_RETURN_VALUE (hr, S_OK);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkDriveManager::StartLinkDiskWrite
+//
+//  The write job for the disk. A drive with no disk in it when the job runs
+//  gets an error with Try again, which starts the write again, and Cancel.
+//  The error opens after the job's completion, not during it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoLinkDriveManager::StartLinkDiskWrite (const std::wstring & title, const std::string & link, int number, LinkDiskChoices::Kind kind, const std::wstring & usersDisk)
+{
+    CassoExplorerActions::Outcome  outcome;
+    std::function<void()>          onNoDisk;
+
+
+
+    onNoDisk = [this, title, link, number, kind, usersDisk]()
+    {
+        m_context.cassoLinkManager.Defer ([this, title, link, number, kind, usersDisk]()
+        {
+            std::wstring  message = std::format (L"There's no disk in {}.\n\nPut a disk in the drive, then choose Try again.", title);
+
+            if (DxuiMessageBox (m_context.window.GetHwnd(), m_context.theme, message.c_str(), L"Write CassoLink disk",
+                                MB_RETRYCANCEL | MB_ICONERROR, { L"Try again", L"Cancel" }) == IDRETRY)
+            {
+                StartLinkDiskWrite (title, link, number, kind, usersDisk);
+            }
+        });
+    };
+
+    switch (kind)
+    {
+        case LinkDiskChoices::Kind::AppleIIBoot:
+            outcome = m_context.actions.GetLinkDisks().SaveLinkToDisk (link, number, std::move (onNoDisk));
+            break;
+
+        case LinkDiskChoices::Kind::ProDosVirtualDrives:
+            outcome = m_context.actions.GetLinkDisks().SaveLinkProDosToDisk (link, number, usersDisk, std::move (onNoDisk));
+            break;
+
+        case LinkDiskChoices::Kind::Apple3Boot:
+            outcome = m_context.actions.GetLinkDisks().SaveLinkSosToDisk (link, number, usersDisk, std::move (onNoDisk));
+            break;
+    }
+
+    if (!outcome.Succeeded())
+    {
+        m_context.window.ShowMessage (outcome.message, MB_ICONERROR);
+    }
+
+    m_context.cassoLinkManager.HandleConnectionChanged();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkDriveManager::SaveLinkDisk
+//
+//  A CassoLink disk as an image file on the PC, for an emulator or to write
+//  to a disk some other way: the disk and the file it goes to are chosen in
+//  the CassoLink disk dialog, and Save makes it. A .po file is the 800K
+//  disk.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoLinkDriveManager::SaveLinkDisk (const std::string & name)
+{
+    HRESULT                        hr        = S_OK;
+    CassoLinkSettings              settings;
+    LinkDiskChoices::Kind          kind      = LinkDiskChoices::Kind::AppleIIBoot;
+    std::wstring                   usersDisk;
+    std::wstring                   picked;
+    bool                           chosen    = false;
+    CassoExplorerActions::Outcome  outcome;
+
+
+
+    BAIL_OUT_IF (!TryFindLink (name, settings), S_OK);
+
+    chosen = ChooseLinkDisk (L"Save CassoLink disk image", L"Save", false, LinkDiskChoices::Build (settings.transport, LinkDiskChoices::Target::ImageFile), kind, usersDisk, &picked);
+    BAIL_OUT_IF (!chosen, S_OK);
+
+    switch (kind)
+    {
+        case LinkDiskChoices::Kind::AppleIIBoot:
+            outcome = m_context.actions.GetLinkDisks().SaveLinkDiskImage (picked, settings);
+            break;
+
+        case LinkDiskChoices::Kind::ProDosVirtualDrives:
+            outcome = m_context.actions.GetLinkDisks().SaveLinkProDosDisk (usersDisk, picked, settings);
+            break;
+
+        case LinkDiskChoices::Kind::Apple3Boot:
+            outcome = m_context.actions.GetLinkDisks().SaveLinkSosDisk (usersDisk, picked, settings);
+            break;
+    }
+
+    if (!outcome.Succeeded())
+    {
+        m_context.window.ShowMessage (outcome.message, MB_ICONERROR);
+    }
+
+Error:
+    IGNORE_RETURN_VALUE (hr, S_OK);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkDriveManager::ChooseLinkDisk
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoLinkDriveManager::ChooseLinkDisk (const std::wstring & title, const std::wstring & confirm, bool destructive, const std::vector<LinkDiskChoices::Choice> & choices,
+                                            LinkDiskChoices::Kind & outKind, std::wstring & outUsersDisk, std::wstring * outSavePath)
+{
+    CassoLinkDiskDialog::Request  request;
+    CassoLinkDiskDialog::Result   result;
+    bool                          chosen = false;
+
+
+
+    request.title         = title;
+    request.confirm       = confirm;
+    request.destructive   = destructive;
+    request.choices       = choices;
+    request.prodosHistory = m_context.prefs.linkProDosDisks;
+    request.sosHistory    = m_context.prefs.linkSosDisks;
+    request.browse        = [this] (HWND owner, LinkDiskChoices::Kind kind, std::wstring & ioDisk) { return BrowseUsersDisk (owner, kind, ioDisk); };
+    request.checkDisk     = [this] (LinkDiskChoices::Kind kind, const std::wstring & disk)
+    {
+        return (kind == LinkDiskChoices::Kind::Apple3Boot) ? m_context.actions.GetLinkDisks().CheckLinkSosTemplate (disk)
+                                                           : m_context.actions.GetLinkDisks().CheckLinkProDosTemplate (disk);
     };
 
     if (outSavePath != nullptr)
     {
-        request.saveBrowse = [this] (HWND owner, std::wstring & ioPath)
+        request.saveBrowse  = [this] (HWND owner, LinkDiskChoices::Kind kind, std::wstring & ioPath) { return BrowseSavePath (owner, kind, ioPath); };
+        request.isDirectory = [] (const std::wstring & path)
         {
-            HRESULT                hr     = S_OK;
-            FileDialogSpec         spec;
-            std::filesystem::path  picked;
-            bool                   picks  = false;
+            std::error_code  ec;
 
 
 
-            spec.filters          = { FileDialogFilter { L"5.25-inch disk images (*.dsk)", L"*.dsk" },
-                                      FileDialogFilter { L"3.5-inch disk images (*.po)",   L"*.po" } };
-            spec.clientGuid       = s_kLinkDiskPickerGuid;
-            spec.defaultFileName  = ioPath.empty() ? std::wstring (L"CassoLink ProDOS.dsk") : std::filesystem::path (ioPath).filename().wstring();
-            spec.defaultExtension = L"dsk";
-            spec.title            = L"Save CassoLink virtual drives disk";
-            spec.content          = FileDialogContent::Images;
-
-            hr = m_context.dialogs.PickFileToSave (owner, spec, picked, picks);
-
-            if (SUCCEEDED (hr) && picks)
-            {
-                ioPath = picked.wstring();
-            }
-
-            return SUCCEEDED (hr) && picks;
+            return std::filesystem::is_directory (path, ec);
         };
     }
 
-    chosen = CassoLinkProDosDialog::Choose (m_context.window.GetHwnd(), m_context.theme, request, disk, savePath);
+    chosen = CassoLinkDiskDialog::Choose (m_context.window.GetHwnd(), m_context.theme, request, result);
+
+    if (chosen && result.kind == LinkDiskChoices::Kind::ProDosVirtualDrives)
+    {
+        m_context.prefs.RememberLinkProDosDisk (result.usersDisk);
+    }
+    else if (chosen && result.kind == LinkDiskChoices::Kind::Apple3Boot)
+    {
+        m_context.prefs.RememberLinkSosDisk (result.usersDisk);
+    }
 
     if (chosen)
     {
-        m_context.prefs.RememberLinkProDosDisk (disk);
-        outDisk = disk;
+        outKind      = result.kind;
+        outUsersDisk = result.usersDisk;
+    }
 
-        if (outSavePath != nullptr)
-        {
-            *outSavePath = savePath;
-        }
+    if (chosen && outSavePath != nullptr)
+    {
+        *outSavePath = result.savePath;
     }
 
     return chosen;
@@ -1072,43 +1065,40 @@ bool CassoLinkDriveManager::ChooseProDosDisk (const std::wstring & title, const 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  CassoLinkDriveManager::SaveLinkProDosToDisk
+//  CassoLinkDriveManager::BrowseUsersDisk
 //
-//  The CassoLink ProDOS disk, made from the user's ProDOS disk, onto the
-//  open Apple drive once the user confirms, with no image file saved
-//  first.
+//  The file picker for the user's ProDOS or SOS disk that a CassoLink disk
+//  is made from.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void CassoLinkDriveManager::SaveLinkProDosToDisk (const Location & drive)
+bool CassoLinkDriveManager::BrowseUsersDisk (HWND owner, LinkDiskChoices::Kind kind, std::wstring & ioDisk)
 {
-    HRESULT                        hr      = S_OK;
-    std::filesystem::path          users;
-    std::wstring                   title;
-    Location                       target;
-    std::wstring                   link;
-    int                            number  = 0;
-    CassoExplorerActions::Outcome  outcome;
+    HRESULT                hr     = S_OK;
+    FileDialogSpec         spec;
+    std::filesystem::path  picked;
+    bool                   picks  = false;
+    bool                   sos    = kind == LinkDiskChoices::Kind::Apple3Boot;
 
 
 
-    BAIL_OUT_IF (!TryGetTargetDrive (drive, target, link, number), S_OK);
+    spec.filters       = { sos ? FileDialogFilter { L"140K disk images (*.dsk, *.do, *.po)", L"*.dsk;*.do;*.po" }
+                               : FileDialogFilter { L"ProDOS disk images (*.dsk, *.do, *.po, *.2mg, *.hdv)", L"*.dsk;*.do;*.po;*.2mg;*.hdv" },
+                           FileDialogFilter { L"All files (*.*)", L"*.*" } };
+    spec.clientGuid    = s_kLinkDiskPickerGuid;
+    spec.title         = sos ? L"Choose your SOS disk, with SOS.KERNEL and SOS.DRIVER" : L"Choose your ProDOS disk, with PRODOS and BASIC.SYSTEM";
+    spec.content       = FileDialogContent::Images;
+    spec.startInCasso  = true;
+    spec.initialSearch = sos ? L"sos" : L"prodos";
 
-    title = L"Overwrite " + GetOverwriteTarget (target.path);
+    hr = m_context.dialogs.PickFileToOpen (owner, spec, picked, picks);
 
-    BAIL_OUT_IF (!ChooseProDosDisk (L"Write CassoLink virtual drives disk", GetProDosDiskNote(), title, true, users), S_OK);
-
-    outcome = m_context.actions.GetLinkDisks().SaveLinkProDosToDisk (TextEncoding::WideToNarrow (link), number, users.wstring());
-
-    if (!outcome.Succeeded())
+    if (SUCCEEDED (hr) && picks)
     {
-        m_context.window.ShowMessage (outcome.message, MB_ICONERROR);
+        ioDisk = picked.wstring();
     }
 
-    m_context.cassoLinkManager.HandleConnectionChanged();
-
-Error:
-    IGNORE_RETURN_VALUE (hr, S_OK);
+    return SUCCEEDED (hr) && picks;
 }
 
 
@@ -1117,63 +1107,44 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  CassoLinkDriveManager::SaveLinkSosDisk
+//  CassoLinkDriveManager::BrowseSavePath
 //
-//  The user's SOS disk is picked first, then where the new disk goes.
+//  The file picker for where a CassoLink disk is saved. The Apple /// disk
+//  is a .dsk; any other can be a .po, the 800K disk.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void CassoLinkDriveManager::SaveLinkSosDisk (const std::string & name)
+bool CassoLinkDriveManager::BrowseSavePath (HWND owner, LinkDiskChoices::Kind kind, std::wstring & ioPath)
 {
-    HRESULT                        hr     = S_OK;
-    std::filesystem::path          users;
-    std::filesystem::path          picked;
-    bool                           chosen = false;
-    FileDialogSpec                 spec;
-    CassoLinkSettings              link;
-    CassoExplorerActions::Outcome  outcome;
+    HRESULT                hr     = S_OK;
+    FileDialogSpec         spec;
+    std::filesystem::path  picked;
+    bool                   picks  = false;
+    std::wstring           named  = (kind == LinkDiskChoices::Kind::ProDosVirtualDrives) ? L"CassoLink ProDOS.dsk"
+                                  : (kind == LinkDiskChoices::Kind::Apple3Boot)          ? L"CassoLink SOS.dsk"
+                                  :                                                        L"CassoLink.dsk";
 
 
 
-    for (const CassoLinkSettings & settings : m_context.app.links->GetLinks())
+    spec.filters = { FileDialogFilter { L"5.25-inch disk images (*.dsk)", L"*.dsk" } };
+
+    if (kind != LinkDiskChoices::Kind::Apple3Boot)
     {
-        if (settings.name == name)
-        {
-            link = settings;
-        }
+        spec.filters.push_back (FileDialogFilter { L"3.5-inch disk images (*.po)", L"*.po" });
     }
 
-    spec.filters       = { FileDialogFilter { L"140K disk images (*.dsk, *.do, *.po)", L"*.dsk;*.do;*.po" },
-                           FileDialogFilter { L"All files (*.*)", L"*.*" } };
-    spec.clientGuid    = s_kLinkDiskPickerGuid;
-    spec.title         = L"Choose your SOS disk, with SOS.KERNEL and SOS.DRIVER";
-    spec.content       = FileDialogContent::Images;
-    spec.startInCasso  = true;
-    spec.initialSearch = L"sos";
-
-    hr = m_context.dialogs.PickFileToOpen (m_context.window.GetHwnd(), spec, users, chosen);
-    CHR (hr);
-    BAIL_OUT_IF (!chosen, S_OK);
-
-    spec                  = FileDialogSpec();
-    spec.filters          = { FileDialogFilter { L"Disk images (*.dsk)", L"*.dsk" } };
     spec.clientGuid       = s_kLinkDiskPickerGuid;
-    spec.defaultFileName  = L"CassoLink SOS.dsk";
+    spec.defaultFileName  = ioPath.empty() ? named : std::filesystem::path (ioPath).filename().wstring();
     spec.defaultExtension = L"dsk";
-    spec.title            = L"Save CassoLink SOS disk";
+    spec.title            = L"Save CassoLink disk image";
     spec.content          = FileDialogContent::Images;
 
-    hr = m_context.dialogs.PickFileToSave (m_context.window.GetHwnd(), spec, picked, chosen);
-    CHR (hr);
-    BAIL_OUT_IF (!chosen, S_OK);
+    hr = m_context.dialogs.PickFileToSave (owner, spec, picked, picks);
 
-    outcome = m_context.actions.GetLinkDisks().SaveLinkSosDisk (users.wstring(), picked.wstring(), link);
-
-    if (!outcome.Succeeded())
+    if (SUCCEEDED (hr) && picks)
     {
-        m_context.window.ShowMessage (outcome.message, MB_ICONERROR);
+        ioPath = picked.wstring();
     }
 
-Error:
-    IGNORE_RETURN_VALUE (hr, S_OK);
+    return SUCCEEDED (hr) && picks;
 }

@@ -6,11 +6,6 @@
 #include "Core/JsonParser.h"
 #include "Core/TextEncoding.h"
 #include "DiskCheck/BootCheck.h"
-#include "Devices/Disk/Containers/TwoImgContainer.h"
-#include "Machines/Apple2/Common/HfsVolume.h"
-#include "Machines/Apple2/Common/HfsWriter.h"
-#include "Machines/Apple2/Common/ProDosSkeleton.h"
-#include "Machines/Apple2/Common/ProDosVolume.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -69,6 +64,15 @@ public:
         Assert::IsTrue (BootCheck::GetMachines ("Apple //c (ROM 3)", true) == std::vector<std::string> { "Apple2Plus/13", "Apple2c", "Apple2eEnhanced", "Apple2Plus" });
         Assert::AreEqual (std::string ("Apple ][ plus with a 13-sector Disk II"), BootCheck::GetMachineName ("Apple2Plus/13"));
 
+        //  A 3.5-inch disk's machine is the //c Plus, the one with a 3.5-inch
+        //  drive it boots at power on, whatever the disk was captured from.
+        Assert::IsTrue (BootCheck::GetMachines ("Apple //c (ROM 3)", false, true) == std::vector<std::string> { "Apple2cPlus" });
+
+        //  A hard disk's machine is the enhanced //e with a SCSI card, as
+        //  --launch places a hard disk.
+        Assert::IsTrue (BootCheck::GetMachines ("Apple //c (ROM 3)", false, false, true) == std::vector<std::string> { "Apple2eEnhanced/hd" });
+        Assert::AreEqual (std::string ("enhanced Apple //e with a SCSI card"), BootCheck::GetMachineName ("Apple2eEnhanced/hd"));
+
         Assert::IsTrue (BootCheck::IsBetter (BootVerdict::Booted, BootVerdict::Unclear));
         Assert::IsTrue (BootCheck::IsBetter (BootVerdict::Unclear, BootVerdict::DidNotBoot));
         Assert::IsFalse (BootCheck::IsBetter (BootVerdict::DidNotBoot, BootVerdict::DidNotBoot));
@@ -119,115 +123,5 @@ public:
         Assert::AreEqual (std::string ("Disk2_13Sector.rom"), rom);
         Assert::IsTrue (slots->GetArrayElement (0).HasString ("device", rom));
         Assert::AreEqual (std::string ("disk-ii"), rom);
-    }
-
-    //  An 800K ProDOS volume, with a file in SYSTEM when one is given.
-    static std::vector<Byte>  Make800K (const std::string & systemFile = std::string())
-    {
-        std::vector<Byte>  image (1600 * 512, 0);
-        std::vector<Byte>  next;
-        FilePayload        payload;
-
-
-
-        AssertSucceeded (ProDosSkeleton::Write (image, "GAMES"));
-
-        if (!systemFile.empty())
-        {
-            AssertSucceeded (ProDosVolume (image).CreateDirectory (FilePath::Parse ("SYSTEM"), next));
-            image = next;
-
-            payload.bytes.assign (600, 0x60);
-            payload.type = ProDosVolume::kTypeSystem;
-            AssertSucceeded (ProDosVolume (image).Write (FilePath::Parse ("SYSTEM/" + systemFile), payload, next));
-            image = next;
-        }
-
-        return image;
-    }
-
-    //  A 3.5-inch disk's image is 800 or 1,600 blocks, in a 2MG or not.
-    TEST_METHOD (IsBlockImage_IsTrueFor400KAnd800K)
-    {
-        std::vector<Byte>  wrapped;
-        TwoImgHeader       header;
-
-
-
-        header.blockCount = 1600;
-        TwoImgContainer::Build (header, Make800K(), wrapped);
-
-        Assert::IsTrue  (BootCheck::IsBlockImage (Make800K()));
-        Assert::IsTrue  (BootCheck::IsBlockImage (std::vector<Byte> (800 * 512, 0)));
-        Assert::IsTrue  (BootCheck::IsBlockImage (wrapped));
-        Assert::IsFalse (BootCheck::IsBlockImage (std::vector<Byte> (143360, 0)), L"a 5.25-inch disk");
-        Assert::IsFalse (BootCheck::IsBlockImage (std::vector<Byte> (65535 * 512, 0)), L"a hard disk");
-    }
-
-    //  GS/OS and ProDOS 16 are found by their files in SYSTEM.
-    TEST_METHOD (IsForIIgs_FindsGsOsAndProDos16)
-    {
-        std::vector<Byte>  hfs;
-
-
-
-        AssertSucceeded (HfsWriter::Format (hfs, 1600, "Untitled"));
-
-        Assert::IsTrue  (BootCheck::IsForIIgs (Make800K ("START.GS.OS")));
-        Assert::IsTrue  (BootCheck::IsForIIgs (Make800K ("P16")));
-        Assert::IsFalse (BootCheck::IsForIIgs (Make800K ("PRODOS")), L"a SYSTEM folder of another program");
-        Assert::IsFalse (BootCheck::IsForIIgs (Make800K()));
-        Assert::IsFalse (BootCheck::IsForIIgs (hfs));
-    }
-
-    //  A GS/OS disk isn't booted, and is not bootable rather than a disk
-    //  that did not boot.
-    TEST_METHOD (RunBlocks_GsOsDisk_IsNotBootableWithNoBoot)
-    {
-        BootReport                report;
-        std::string               machine;
-        std::vector<std::string>  missing;
-        bool                      isBuilt = false;
-        BootCheck::MachineFn      build   = [&isBuilt] (const std::string & id, BootCheck::Built & outBuilt, std::string & outError)
-        {
-            isBuilt = true;
-            return BuildFromFixtures (id, outBuilt, outError);
-        };
-
-
-
-        AssertSucceeded (BootCheck::RunBlocks (Make800K ("START.GS.OS"), BootProbe::Limits(), build, report, machine, missing));
-
-        Assert::IsFalse  (isBuilt);
-        Assert::IsTrue   (report.verdict == BootVerdict::NotBootable);
-        Assert::AreEqual (std::string (BootCheck::kNeedsIIgs), report.reason);
-    }
-
-    //  An 800K image is booted on the //c Plus from its internal drive, whose
-    //  motor the boot turns on.
-    TEST_METHOD (RunBlocks_800KImage_BootsOnTheCPlusFromItsInternalDrive)
-    {
-        BootReport                report;
-        std::string               machine;
-        std::vector<std::string>  missing;
-        BootProbe::Limits         limits;
-        std::vector<Byte>         wrapped;
-        TwoImgHeader              header;
-
-
-
-        limits.slices = 10;
-
-        AssertSucceeded (BootCheck::RunBlocks (Make800K(), limits, BuildFromFixtures, report, machine, missing));
-
-        Assert::AreEqual (std::string ("Apple2cPlus"), machine);
-        Assert::IsTrue   (report.reason.find ("never turned on the disk drive") == std::string::npos, TextEncoding::NarrowToWide (report.reason).c_str());
-
-        header.blockCount = 1600;
-        TwoImgContainer::Build (header, Make800K(), wrapped);
-
-        AssertSucceeded (BootCheck::RunBlocks (wrapped, limits, BuildFromFixtures, report, machine, missing));
-
-        Assert::IsTrue (report.reason.find ("never turned on the disk drive") == std::string::npos, L"a .2mg as well");
     }
 };

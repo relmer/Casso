@@ -6,6 +6,7 @@
 
 class MachineBuilder;
 class MachineHost;
+struct MachineConfig;
 
 
 
@@ -117,13 +118,21 @@ public:
     //  run to a verdict. The machine is the caller's, built by the builder.
     //  With a stop flag, the boot ends with E_ABORT once the flag is set,
     //  as another thread sets it when the result won't be used.
+    //  A 3.5-inch image goes in the machine's internal 3.5-inch drive, as
+    //  the //c Plus has, and every other in slot 6, drive 1.
     static HRESULT      Probe (MachineHost & host, MachineBuilder & builder, const std::vector<Byte> & image, DiskFormat format, const Limits & limits, BootReport & outReport,
                                const std::atomic<bool> * stop = nullptr);
 
-    //  The same for an 800K or 400K image's file, a .2mg or a .po, in the
-    //  //c Plus's internal 3.5-inch drive.
-    static HRESULT      ProbeBlocks (MachineHost & host, MachineBuilder & builder, const std::vector<Byte> & file, bool is2mg, const Limits & limits, BootReport & outReport,
-                                     const std::atomic<bool> * stop = nullptr);
+    //  Whether an image is of a 3.5-inch disk: an 800K or 400K sector
+    //  image, or a WOZ whose disk type is 3.5-inch.
+    static bool         IsThreeAndAHalf (const std::vector<Byte> & image, DiskFormat format);
+
+    //  Whether a block image's first block is all zeros, so it has no boot
+    //  loader.
+    static bool         IsBlockZeroEmpty (const std::vector<Byte> & image);
+
+    //  The SCSI ID of the first drive on the config's SCSI card.
+    static int          FindScsiDrive    (const MachineConfig & config);
 
     static BootVerdict  Judge (const Trace & trace, const Limits & limits, std::string & outReason);
 
@@ -165,13 +174,18 @@ public:
     static bool         IsBarePrompt (const Trace & trace);
 
 private:
-    static HRESULT      Watch     (MachineHost & host, MachineBuilder & builder, const Limits & limits, const class Sony35Drive * drive35, BootReport & outReport,
-                                   const std::atomic<bool> * stop);
     static uint64_t     HashFrame (const std::vector<uint32_t> & frame);
     static bool         HasRow    (const std::vector<std::string> & rows, std::string_view text);
 
     static constexpr Word  s_kDosVector = 0x03D0;
     static constexpr Byte  s_kJmp       = 0x4C;
+
+    //  A 3.5-inch disk's sector image, both sides and one, and its track as
+    //  the Disk II's quarter tracks, so Judge reads the head's moves alike.
+    static constexpr size_t  s_kTwoSidedBytes     = 1600 * 512;
+    static constexpr size_t  s_kOneSidedBytes     = 800 * 512;
+    static constexpr int     s_kQuartersPerTrack  = 4;
+    static constexpr size_t  s_kBlockBytes        = 512;
 
     static constexpr uint32_t  s_kTextArgb         = 0xFFFFFFFF;
     static constexpr Word      s_kTextPage1        = 0x0400;

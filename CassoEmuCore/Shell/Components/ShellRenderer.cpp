@@ -1934,9 +1934,9 @@ void ShellRenderer::AllocateFramebuffers()
 //
 //  ShellRenderer::PlaceFullscreenStatusBar
 //
-//  In fullscreen the status bar rides the drive strip's slide, on top of the
-//  strip. With no strip, it is up while the pointer is at the bottom edge or
-//  on the bar, and while one of its menus is open.
+//  In fullscreen the status bar is along the bottom edge, under the drive
+//  strip, and slides up with it. With no strip, it is up while the pointer
+//  is at the bottom edge or on the bar, and while one of its menus is open.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1945,9 +1945,7 @@ void ShellRenderer::PlaceFullscreenStatusBar (bool isStripRunning)
     ShellStatusBar  & status   = m_shell.m_chrome->m_status;
     RECT              client   = {};
     POINT             cursor   = {};
-    RECT              strip    = m_shell.m_scene->m_stripRectPx;
     float             progress = 0.0f;
-    int               stripTop = 0;
     int               edgePx   = m_shell.m_scaler.ToPx (status.GetBar().GetBandDp());
     int64_t           nowMs    = (int64_t) std::chrono::duration_cast<std::chrono::milliseconds> (
                                      std::chrono::steady_clock::now().time_since_epoch()).count();
@@ -1959,8 +1957,6 @@ void ShellRenderer::PlaceFullscreenStatusBar (bool isStripRunning)
         return;
     }
 
-    stripTop = (strip.bottom > strip.top) ? (int) strip.top : (int) client.bottom;
-
     if (isStripRunning)
     {
         progress = m_shell.m_scene->m_stripState.SlideProgress (nowMs);
@@ -1970,7 +1966,7 @@ void ShellRenderer::PlaceFullscreenStatusBar (bool isStripRunning)
         progress = (cursor.y >= client.bottom - edgePx || status.IsHolding (cursor)) ? 1.0f : 0.0f;
     }
 
-    status.PlaceFullscreen (client, progress, stripTop);
+    status.PlaceFullscreen (client, progress);
 }
 
 

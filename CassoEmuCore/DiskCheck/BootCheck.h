@@ -25,8 +25,10 @@ public:
     BootMachine ();
 
     //  The machine's directory name, as Apple2c, and BootCheck::kThirteen
-    //  after it for its Disk II with the 13-sector boot ROM. Fails with
-    //  outError when the configuration or a ROM isn't installed.
+    //  after it for its Disk II with the 13-sector boot ROM, or
+    //  BootCheck::kHardDisk for the card --launch adds for a hard disk,
+    //  with no image on it. Fails with outError when the configuration or
+    //  a ROM isn't installed.
     HRESULT           Build      (const std::string & machineId, std::string & outError);
 
     MachineBuilder  & GetBuilder () noexcept { return m_builder; }
@@ -34,6 +36,10 @@ public:
     //  The machine's JSON again, with only its Disk II cards in its slots,
     //  each with the 13-sector boot ROM when `thirteen` is set.
     static HRESULT  KeepDiskSlots (std::string & ioJson, bool thirteen = false);
+
+    //  The config with the card LaunchPlacement adds for a hard disk, and
+    //  the card's drive empty.
+    static HRESULT  AddHardDiskCard (const std::string & machineId, const std::vector<fs::path> & searchPaths, MachineConfig & ioConfig, std::string & outError);
 
 private:
     static constexpr uint64_t  s_kSeed = 0xCA550002ULL;
@@ -78,33 +84,22 @@ public:
 
     static constexpr const char *  kEnhanced = "Apple2eEnhanced";
     static constexpr const char *  kPlus     = "Apple2Plus";
+    static constexpr const char *  kCPlus    = "Apple2cPlus";
     static constexpr const char *  kThirteen = "/13";                  // after a machine's id, its Disk II has the 13-sector boot ROM
+    static constexpr const char *  kHardDisk = "/hd";                  // after a machine's id, it has the card --launch adds for a hard disk
     static constexpr const char *  kRom13    = "Disk2_13Sector.rom";
+    static constexpr const char *  kHdImage  = "probe.hdv";            // the hard disk's path in the placement; BootProbe attaches the image
 
     //  S_OK with a report from at least one machine; a failure with none,
     //  as when no machine's ROMs are installed.
     static HRESULT      Run (const std::vector<Byte> & image, DiskFormat format, const std::string & capturedFrom, const BootProbe::Limits & limits,
                              const MachineFn & build, BootReport & outReport, std::string & outMachine, std::vector<std::string> & outMissing);
 
-    //  An 800K or 400K image's file, a .2mg or a .po, booted on the //c Plus
-    //  from its internal drive. A ProDOS disk that starts GS/OS or ProDOS 16
-    //  isn't booted: it is not bootable, for kNeedsIIgs.
-    static HRESULT      RunBlocks (const std::vector<Byte> & file, const BootProbe::Limits & limits, const MachineFn & build, BootReport & outReport,
-                                   std::string & outMachine, std::vector<std::string> & outMissing);
-
-    //  Whether a file is a 3.5-inch disk's image: 800 or 1,600 blocks, with
-    //  a 2MG header or none.
-    static bool         IsBlockImage (const std::vector<Byte> & file);
-
-    //  Whether a 3.5-inch disk's blocks are a ProDOS volume that starts GS/OS
-    //  or ProDOS 16: SYSTEM/START.GS.OS, or ProDOS 16's SYSTEM/P16.
-    static bool         IsForIIgs (const std::vector<Byte> & blocks);
-
-    static constexpr const char *  kPlus35    = "Apple2cPlus";
-    static constexpr const char *  kNeedsIIgs = "This disk requires an Apple IIgs to boot.";
-
-    //  The machines, in order, with none twice: a 13-sector disk's first.
-    static std::vector<std::string>  GetMachines (const std::string & capturedFrom, bool isThirteen = false);
+    //  The machines, in order, with none twice: a 13-sector disk's first. A
+    //  3.5-inch disk's machine is the //c Plus alone, which boots its internal
+    //  3.5-inch drive at power on. A hard disk's machine is the enhanced
+    //  //e, with the card LaunchPlacement adds for a hard disk.
+    static std::vector<std::string>  GetMachines (const std::string & capturedFrom, bool isThirteen = false, bool isThreeAndAHalf = false, bool isHardDisk = false);
 
     //  Whether an image is a WOZ whose boot sector format is 13-sector.
     static bool         IsThirteenSector (const std::vector<Byte> & image, DiskFormat format);

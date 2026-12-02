@@ -1,15 +1,14 @@
 #include "Pch.h"
 
 #include "CassoExplorer/ExplorerBootWorker.h"
-#include "CassoExplorer/Model/FileSystemCheckScheduler.h"
 #include "CassoExplorer/Model/PicturePreview.h"
 #include "CassoLink/FullSend/FullSendDisk.h"
 #include "CassoLink/FullSend/FullSendManifestFile.h"
 #include "Core/TextEncoding.h"
+#include "DiskCheck/BootImage.h"
 #include "DiskCheck/BootProbe.h"
 #include "DiskCheck/BootTitle.h"
 #include "DiskCheck/GivenNames.h"
-#include "Devices/Disk/Store/DiskSourceFormat.h"
 #include "Devices/Disk/Inspector/Repair/FileSystemCheck.h"
 #include "FileTypes/SaveSummary.h"
 #include "Machines/Apple2/Common/CpmVolume.h"
@@ -367,8 +366,8 @@ void ExplorerBootWorker::WaitUntilIdle()
 //
 //  ExplorerBootWorker::Check
 //
-//  A file that can't be read, or isn't a disk image by its extension, has
-//  no report.
+//  A file that can't be read, isn't a disk image by its extension, or isn't
+//  a floppy has no report.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -380,16 +379,15 @@ ExplorerBootWorker::Result ExplorerBootWorker::Check (const std::wstring & path,
     std::string            narrow   = TextEncoding::WideToNarrow (path);
     DiskFormat             format   = DiskFormat::Dsk;
     std::vector<Byte>      bytes;
+    std::vector<Byte>      disk;
     std::vector<Byte>      png;
     BootReport             report;
     ThumbnailRecord        record;
     BootProbe::Limits      limits;
     IDiskFileIo          * fileIo   = nullptr;
     GivenNames           * given    = nullptr;
+    bool                   isKnown  = false;
     bool                   isOpen   = false;
-    bool                   isBlocks = false;
-    bool                   isFormat = false;
-    bool                   is2mg    = false;
 
 
 
@@ -403,11 +401,8 @@ ExplorerBootWorker::Result ExplorerBootWorker::Check (const std::wstring & path,
         given  = m_given;
     }
 
-    //  A .2mg has no format of its own: it is a 3.5-inch disk or nothing.
-    hr       = DiskSourceFormat::GetSourceFormatByExtension (narrow, format);
-    isFormat = SUCCEEDED (hr);
-    is2mg    = _wcsicmp (file.extension().c_str(), L".2mg") == 0;
-    CBR (isFormat || is2mg);
+    isKnown = BootImage::IsKnownExtension (narrow);
+    CBREx (isKnown, HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED));
 
     {
         std::ifstream  in (file, std::ios::binary);
@@ -422,11 +417,12 @@ ExplorerBootWorker::Result ExplorerBootWorker::Check (const std::wstring & path,
 
     CBREx (isOpen, HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND));
 
-    isBlocks = BootCheck::IsBlockImage (bytes);
-    CBR (isBlocks || isFormat);
+    //  A container is booted as the disk inside it. The steps after the boot
+    //  read the file as it is, since VolumeImage opens containers itself.
+    hr = BootImage::GetDisk (narrow, bytes, disk, format);
+    CHR (hr);
 
-    hr = isBlocks ? BootCheck::RunBlocks (bytes, limits, m_build, report, result.machine, result.missing)
-                  : BootCheck::Run (bytes, format, model, limits, m_build, report, result.machine, result.missing);
+    hr = BootCheck::Run (disk, format, model, limits, m_build, report, result.machine, result.missing);
     CHR (hr);
 
     //  A CP/M data disk has no system on tracks 0 to 2, and its boot runs
@@ -470,14 +466,7 @@ ExplorerBootWorker::Result ExplorerBootWorker::Check (const std::wstring & path,
         std::string  print;
         bool         isRaw    = false;
 
-        if (isBlocks)
-        {
-            CheckBlockFileSystem (*fileIo, path, result);
-        }
-        else
-        {
-            CheckFileSystem (bytes, path, result);
-        }
+        CheckFileSystem (bytes, path, result);
 
         //  A raw capture is of a disk that is likely copy-protected, whose
         //  file system's bookkeeping is often odd on purpose, so it has no
@@ -562,36 +551,6 @@ void ExplorerBootWorker::CheckFileSystem (const std::vector<Byte> & bytes, const
 
 Error:
     return;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  ExplorerBootWorker::CheckBlockFileSystem
-//
-//  The block inspector's check of a 3.5-inch disk's image: its ProDOS,
-//  Pascal or HFS volume.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void ExplorerBootWorker::CheckBlockFileSystem (IDiskFileIo & fileIo, const std::wstring & path, Result & ioResult)
-{
-    FileSystemCheckKey      key;
-    FileSystemCheckOutcome  outcome;
-    std::atomic<bool>       isCanceled { false };
-
-
-
-    key.path = path;
-
-    if (FileSystemCheckScheduler::CheckBlockImage (fileIo, key, isCanceled, outcome))
-    {
-        ioResult.fsCheck   = GetCheckName (outcome.verdict);
-        ioResult.fsFinding = TextEncoding::WideToNarrow (outcome.finding);
-    }
 }
 
 

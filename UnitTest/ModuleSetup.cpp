@@ -18,7 +18,8 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  ModuleSetup
 //
 //  Numbers are written with English (United States) settings, not the PC's
-//  region.
+//  region. Text fields treat Shift, Ctrl and Alt as up, whatever keys are
+//  pressed while the tests run.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -30,4 +31,5 @@ TEST_MODULE_INITIALIZE (ModuleSetup)
 
     UnitTestHelpers::SetupForUnitTests();
     NumberFormat::SetSettings (&s_kEnglish);
+    DxuiTextInput::SetKeyStateSource ([] (int) -> SHORT { return 0; });
 }

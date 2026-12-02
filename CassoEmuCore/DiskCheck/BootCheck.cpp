@@ -1,7 +1,11 @@
 #include "Pch.h"
 
 #include "DiskCheck/BootCheck.h"
+#include "Config/LaunchPlacement.h"
+#include "Config/StockMachines.h"
 #include "Config/Win32FileSystem.h"
+#include "Devices/BlockDevice/BlockDeviceMedia.h"
+#include "DiskCheck/BootImage.h"
 #include "Core/JsonParser.h"
 #include "Core/JsonWriter.h"
 #include "Core/MachineConfig.h"
@@ -9,9 +13,6 @@
 #include "Core/PathResolver.h"
 #include "Core/Prng.h"
 #include "Core/TextEncoding.h"
-#include "Devices/Disk/Containers/TwoImgContainer.h"
-#include "Machines/Apple2/Common/ProDosVolume.h"
-#include "Machines/Apple2/Common/VolumeImage.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 
 
@@ -56,7 +57,9 @@ HRESULT BootMachine::Build (const std::string & machineId, std::string & outErro
     HRESULT                hr          = S_OK;
     Win32FileSystem        files;
     bool                   thirteen    = machineId.ends_with (BootCheck::kThirteen);
-    std::string            baseId      = thirteen ? machineId.substr (0, machineId.size() - std::strlen (BootCheck::kThirteen)) : machineId;
+    bool                   isHardDisk  = machineId.ends_with (BootCheck::kHardDisk);
+    size_t                 suffix      = thirteen ? std::strlen (BootCheck::kThirteen) : isHardDisk ? std::strlen (BootCheck::kHardDisk) : 0;
+    std::string            baseId      = machineId.substr (0, machineId.size() - suffix);
     std::vector<fs::path>  searchPaths = PathResolver::BuildSearchPaths (PathResolver::GetExecutableDirectory(), PathResolver::GetWorkingDirectory());
     fs::path               configPath  = PathResolver::FindFile (searchPaths, fs::path ("Machines") / baseId / (baseId + ".json"));
     bool                   hasConfig   = !configPath.empty();
@@ -77,6 +80,12 @@ HRESULT BootMachine::Build (const std::string & machineId, std::string & outErro
 
     hr = MachineConfigLoader::Load (jsonText, baseId, searchPaths, config, outError);
     CHR (hr);
+
+    if (isHardDisk)
+    {
+        hr = AddHardDiskCard (baseId, searchPaths, config, outError);
+        CHR (hr);
+    }
 
     SetPrng (std::make_unique<Prng> (s_kSeed));
     SetCurrentMachineName (TextEncoding::NarrowToWide (baseId));
@@ -154,6 +163,60 @@ HRESULT BootMachine::KeepDiskSlots (std::string & ioJson, bool thirteen)
     }
 
     ioJson = JsonWriter::Write (JsonValue (std::move (entries)));
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BootMachine::AddHardDiskCard
+//
+//  LaunchPlacement places a hard disk as --launch does, at kHdImage. The
+//  card keeps its drive and loses the image: BootProbe attaches the image
+//  from memory, so the file on the PC is never opened.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT BootMachine::AddHardDiskCard (const std::string & machineId, const std::vector<fs::path> & searchPaths, MachineConfig & ioConfig, std::string & outError)
+{
+    HRESULT               hr        = S_OK;
+    const StockMachine  * machine   = StockMachines::Find (machineId);
+    DiskImageFacts        facts;
+    LaunchPlan            plan;
+    bool                  isRefused = false;
+
+
+
+    CBREx (machine != nullptr, HRESULT_FROM_WIN32 (ERROR_NOT_FOUND));
+
+    facts.kind   = LaunchImageKind::HardDisk;
+    facts.blocks = (uint32_t) (BootImage::kMaxHardDiskBytes / BlockDeviceMedia::kBlockBytes);
+    plan         = LaunchPlacement::Place (facts, BootCheck::kHdImage, *machine, ioConfig);
+
+    outError  = TextEncoding::WideToUtf8 (plan.refusal);
+    isRefused = plan.IsRefused();
+    CBREx (!isRefused, HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED));
+
+    hr = LaunchPlacement::ResolveFirmware (plan, machineId, searchPaths, PathResolver::FindFile, outError);
+    CHR (hr);
+
+    for (SlotConfig & slot : plan.config.slots)
+    {
+        for (PortConfig & port : slot.ports)
+        {
+            if (port.image == BootCheck::kHdImage)
+            {
+                port.image.clear();
+            }
+        }
+    }
+
+    ioConfig = std::move (plan.config);
 
 Error:
     return hr;
@@ -251,6 +314,11 @@ std::string BootCheck::GetMachineName (const std::string & machineId)
         return GetMachineName (machineId.substr (0, machineId.size() - std::strlen (kThirteen))) + " with a 13-sector Disk II";
     }
 
+    if (machineId.ends_with (kHardDisk))
+    {
+        return GetMachineName (machineId.substr (0, machineId.size() - std::strlen (kHardDisk))) + " with a SCSI card";
+    }
+
     return machineId == "Apple2cPlus" ? "Apple //c Plus"
          : machineId == "Apple2c"     ? "Apple //c"
          : machineId == kEnhanced     ? "enhanced Apple //e"
@@ -270,7 +338,7 @@ std::string BootCheck::GetMachineName (const std::string & machineId)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::vector<std::string> BootCheck::GetMachines (const std::string & capturedFrom, bool isThirteen)
+std::vector<std::string> BootCheck::GetMachines (const std::string & capturedFrom, bool isThirteen, bool isThreeAndAHalf, bool isHardDisk)
 {
     std::vector<std::string>  machines;
     std::string               first    = GetMachineId (capturedFrom);
@@ -278,11 +346,22 @@ std::vector<std::string> BootCheck::GetMachines (const std::string & capturedFro
 
 
 
-    for (const std::string & id : { thirteen, first, std::string (kEnhanced), std::string (kPlus) })
+    if (isHardDisk)
     {
-        if (!id.empty() && std::find (machines.begin(), machines.end(), id) == machines.end())
+        machines.push_back (std::string (kEnhanced) + kHardDisk);
+    }
+    else if (isThreeAndAHalf)
+    {
+        machines.push_back (kCPlus);
+    }
+    else
+    {
+        for (const std::string & id : { thirteen, first, std::string (kEnhanced), std::string (kPlus) })
         {
-            machines.push_back (id);
+            if (!id.empty() && std::find (machines.begin(), machines.end(), id) == machines.end())
+            {
+                machines.push_back (id);
+            }
         }
     }
 
@@ -378,7 +457,7 @@ HRESULT BootCheck::Run (const std::vector<Byte> & image, DiskFormat format, cons
     outMissing.clear();
 
     //  The machines are built on this thread, and each boots on another.
-    for (const std::string & id : GetMachines (capturedFrom, IsThirteenSector (image, format)))
+    for (const std::string & id : GetMachines (capturedFrom, IsThirteenSector (image, format), BootProbe::IsThreeAndAHalf (image, format), BootImage::IsHardDisk (image, format)))
     {
         Built        built;
         std::string  error;
@@ -442,131 +521,4 @@ HRESULT BootCheck::Run (const std::vector<Byte> & image, DiskFormat format, cons
 
 Error:
     return hr;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BootCheck::RunBlocks
-//
-//  A disk for the IIgs has no boot on the //c Plus, so a GS/OS disk isn't
-//  listed with the disks that failed to boot.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-HRESULT BootCheck::RunBlocks (const std::vector<Byte> & file, const BootProbe::Limits & limits, const MachineFn & build, BootReport & outReport,
-                              std::string & outMachine, std::vector<std::string> & outMissing)
-{
-    HRESULT            hr      = S_OK;
-    bool               is2mg   = TwoImgContainer::IsTwoImg (file);
-    TwoImgHeader       header;
-    std::vector<Byte>  blocks;
-    std::string        error;
-    Built              built;
-
-
-
-    outReport = BootReport();
-    outMachine.clear();
-    outMissing.clear();
-
-    if (is2mg)
-    {
-        hr = TwoImgContainer::Parse (file, header, blocks, error);
-        CHR (hr);
-    }
-    else
-    {
-        blocks = file;
-    }
-
-    if (IsForIIgs (blocks))
-    {
-        outReport.verdict = BootVerdict::NotBootable;
-        outReport.reason  = kNeedsIIgs;
-        BAIL_OUT_IF (true, S_OK);
-    }
-
-    hr = build (kPlus35, built, error);
-
-    if (FAILED (hr) || built.host == nullptr || built.builder == nullptr)
-    {
-        outMissing.push_back (error.empty() ? std::string (kPlus35) : error);
-        CBREx (false, HRESULT_FROM_WIN32 (ERROR_NOT_READY));
-    }
-
-    hr = BootProbe::ProbeBlocks (*built.host, *built.builder, file, is2mg, limits, outReport);
-    CHR (hr);
-
-    outMachine = kPlus35;
-
-Error:
-    return hr;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BootCheck::IsBlockImage
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool BootCheck::IsBlockImage (const std::vector<Byte> & file)
-{
-    constexpr size_t   kBlockBytes = 512;
-    constexpr size_t   kOneSide    = 800 * kBlockBytes;
-    constexpr size_t   kTwoSides   = 1600 * kBlockBytes;
-    HRESULT            hr          = S_OK;
-    TwoImgHeader       header;
-    std::vector<Byte>  payload;
-    std::string        error;
-    size_t             bytes       = file.size();
-
-
-
-    if (TwoImgContainer::IsTwoImg (file))
-    {
-        hr    = TwoImgContainer::Parse (file, header, payload, error);
-        bytes = SUCCEEDED (hr) ? payload.size() : 0;
-    }
-
-    return bytes == kOneSide || bytes == kTwoSides;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BootCheck::IsForIIgs
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool BootCheck::IsForIIgs (const std::vector<Byte> & blocks)
-{
-    HRESULT        hr     = S_OK;
-    VolumeListing  listing;
-    bool           isIIgs = false;
-
-
-
-    BAIL_OUT_IF (VolumeImage::DetectFilesystem (blocks) != VolumeKind::ProDos, S_OK);
-
-    hr = ProDosVolume (blocks).EnumerateDirectory (FilePath::Parse ("SYSTEM"), listing);
-    CHR (hr);
-
-    isIIgs = std::any_of (listing.entries.begin(), listing.entries.end(), [] (const FileEntry & entry)
-    {
-        return _stricmp (entry.name.c_str(), "START.GS.OS") == 0 || _stricmp (entry.name.c_str(), "P16") == 0;
-    });
-
-Error:
-    return isIIgs;
 }

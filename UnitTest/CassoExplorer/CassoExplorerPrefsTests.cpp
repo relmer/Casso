@@ -494,4 +494,28 @@ public:
 
         Assert::IsTrue (loaded.linkProDosDisks == saved.linkProDosDisks);
     }
+
+
+
+    TEST_METHOD (LinkSosDisks_RememberApartFromProDos_AndRoundTrip)
+    {
+        InMemoryFileSystem  fs;
+        CassoExplorerPrefs  saved;
+        CassoExplorerPrefs  loaded;
+
+
+
+        saved.RememberLinkSosDisk    (L"C:/Disks/System Demo.dsk");
+        saved.RememberLinkSosDisk    (L"C:/Disks/Utilities.dsk");
+        saved.RememberLinkProDosDisk (L"C:/Disks/ProDOS.po");
+
+        Assert::AreEqual ((size_t) 2, saved.linkSosDisks.size());
+        Assert::AreEqual (std::wstring (L"C:/Disks/Utilities.dsk"), saved.linkSosDisks[0]);
+
+        AssertSucceeded (saved.Save (kBase, fs));
+        AssertSucceeded (loaded.Load (kBase, fs));
+
+        Assert::IsTrue (loaded.linkSosDisks    == saved.linkSosDisks);
+        Assert::IsTrue (loaded.linkProDosDisks == saved.linkProDosDisks);
+    }
 };

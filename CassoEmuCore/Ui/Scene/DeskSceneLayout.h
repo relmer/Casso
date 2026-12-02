@@ -506,7 +506,7 @@ public:
     // A drive's hover label, lying in a plane parallel to the drive's front,
     // kFaceLabelStandoffMm in front of the model's frontmost point: centered
     // across the face, kFaceLabelWidthFrac of its width, its center
-    // kFaceLabelHeightFrac of the way up, with `aspect` (width over height).
+    // `heightFrac` of the way up, with `aspect` (width over height).
     // The corners are world space, top-left, top-right, bottom-left,
     // bottom-right as the front is seen; `outNormal` is the face's outward
     // normal in world space. The label turns with the drive.
@@ -514,12 +514,17 @@ public:
     static constexpr float  kFaceLabelWidthFrac  = 0.8f;
     static constexpr float  kFaceLabelHeightFrac = 0.28f;
 
+    // A Disk II's name goes in the plain band between the DRIVE stencil and
+    // the door slot, clear of the IN USE light and the logos below the slot.
+    static constexpr float  kDiskIiFaceLabelHeightFrac = 0.74f;
+
     static bool     TryMakeFaceLabelQuad  (const float  world[16],
                                            const float  modelMin[3],
                                            const float  modelMax[3],
                                            float        aspect,
                                            float        outCorners[4][3],
-                                           float        outNormal[3]);
+                                           float        outNormal[3],
+                                           float        heightFrac = kFaceLabelHeightFrac);
 
     // How squarely a face is seen: the cosine between its outward normal and
     // the direction from `center` to the eye. Negative from behind.

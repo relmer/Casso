@@ -1,8 +1,15 @@
 #include "Pch.h"
 
 #include "DiskCheck/BootProbe.h"
-#include "DiskCheck/BootImageFileIo.h"
+#include "Core/MachineConfig.h"
+#include "Devices/BlockDevice/AppleScsiCard.h"
+#include "Devices/BlockDevice/BlockDeviceCatalog.h"
+#include "Devices/BlockDevice/BlockDeviceMedia.h"
+#include "Devices/BlockDevice/ScsiHardDisk.h"
 #include "Devices/Disk/DiskImageStore.h"
+#include "DiskCheck/BootImage.h"
+#include "Devices/Disk/MemoryImageFileIo.h"
+#include "Devices/Floppy35/Apple2cPlusDiskPort.h"
 #include "Devices/Floppy35/Sony35Drive.h"
 #include "Devices/RamDevice.h"
 #include "Machines/Apple2/Apple2e/Apple2eSoftSwitchBank.h"
@@ -11,6 +18,7 @@
 #include "Machines/Apple2/Common/AppleHiResMode.h"
 #include "Machines/Apple2/Common/AppleTextMode.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
+#include "Machines/Apple2/Common/WozLoader.h"
 #include "Shell/MachineBuilder.h"
 #include "Shell/MachineHost.h"
 #include "Ui/Chrome/ChromeMetrics.h"
@@ -23,97 +31,67 @@
 //
 //  BootProbe::Probe
 //
+//  The 3.5-inch drive and a hard disk read their image through the
+//  in-memory file, so the image is ejected before the file goes away, on
+//  every path out. A hard disk goes on the first SCSI card's drive.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT BootProbe::Probe (MachineHost & host, MachineBuilder & builder, const std::vector<Byte> & image, DiskFormat format, const Limits & limits, BootReport & outReport,
                           const std::atomic<bool> * stop)
 {
-    HRESULT      hr   = S_OK;
-    std::string  path = format == DiskFormat::Woz ? "probe.woz" : "probe.dsk";
+    HRESULT                             hr           = S_OK;
+    HRESULT                             hrEject      = S_OK;
+    Trace                               trace;
+    int                                 settled      = 0;
+    bool                                is35         = IsThreeAndAHalf (image, format);
+    bool                                isHard       = BootImage::IsHardDisk (image, format);
+    std::string                         path         = format == DiskFormat::Woz ? "probe.woz" : isHard ? "probe.hdv" : is35 ? "probe.po" : "probe.dsk";
+    Apple2cPlusDiskPort               * port         = host.GetRefs().apple2cPlusDiskPort;
+    Sony35Drive                       * drive35      = nullptr;
+    BlockDeviceMedia                  * hardDisk     = nullptr;
+    ScsiHardDisk                      * scsiTarget   = nullptr;
+    uint64_t                            lastActivity = 0;
+    std::unique_ptr<MemoryImageFileIo>  memory;
+    std::wstring                        error;
+    bool                                hasScsi      = !host.GetRefs().scsiCards.empty();
 
 
 
     outReport = BootReport();
 
+    if (isHard)
+    {
+        CBREx (hasScsi, HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED));
+
+        memory     = std::make_unique<MemoryImageFileIo> (path, image);
+        scsiTarget = &host.GetRefs().scsiCards.front()->GetTarget (FindScsiDrive (host.GetConfig()));
+        hardDisk   = &scsiTarget->GetMedia();
+
+        hr = hardDisk->Attach (*memory, path, (uint32_t) (BootImage::kMaxHardDiskBytes / BlockDeviceMedia::kBlockBytes), WriteProtectInfo(), error);
+        CHR (hr);
+    }
+
+    //  A hard disk is attached before the power cycle, which starts the
+    //  card's boot.
     host.PowerCycle();
 
-    hr = host.GetDiskStore().MountFromBytes (kDiskSlot, kDiskDrive, path, format, image);
-    CHR (hr);
+    if (is35)
+    {
+        CBREx (port != nullptr, HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED));
 
-    hr = Watch (host, builder, limits, nullptr, outReport, stop);
+        memory = std::make_unique<MemoryImageFileIo> (path, image);
 
-    host.GetDiskStore().Eject (kDiskSlot, kDiskDrive);
-    CHR (hr);
+        hr = port->GetInternalDrive().Insert (*memory, path, WriteProtectInfo(), error);
+        CHR (hr);
 
-Error:
-    return hr;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BootProbe::ProbeBlocks
-//
-//  The image is in memory for the drive, so a write the boot makes never
-//  reaches the image's file.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-HRESULT BootProbe::ProbeBlocks (MachineHost & host, MachineBuilder & builder, const std::vector<Byte> & file, bool is2mg, const Limits & limits, BootReport & outReport,
-                                const std::atomic<bool> * stop)
-{
-    HRESULT          hr      = S_OK;
-    HRESULT          hrEject = S_OK;
-    std::string      path    = is2mg ? "probe.2mg" : "probe.po";
-    BootImageFileIo  fileIo  (path, file);
-    Sony35Drive    * drive   = nullptr;
-    std::wstring     error;
-
-
-
-    outReport = BootReport();
-
-    host.PowerCycle();
-
-    drive = host.FindFloppy35 (0, 0);
-    CBREx (drive != nullptr, HRESULT_FROM_WIN32 (ERROR_NOT_FOUND));
-
-    hr = drive->Insert (fileIo, path, WriteProtectInfo(), error);
-    CHR (hr);
-
-    hr = Watch (host, builder, limits, drive, outReport, stop);
-
-    hrEject = drive->Eject();
-    IGNORE_RETURN_VALUE (hrEject, S_OK);
-    CHR (hr);
-
-Error:
-    return hr;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BootProbe::Watch
-//
-//  The machine run in slices to a verdict, with the motor and head of the
-//  3.5-inch drive when there is one, and of slot 6's Disk II otherwise.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-HRESULT BootProbe::Watch (MachineHost & host, MachineBuilder & builder, const Limits & limits, const Sony35Drive * drive35, BootReport & outReport, const std::atomic<bool> * stop)
-{
-    HRESULT  hr      = S_OK;
-    Trace    trace;
-    int      settled = 0;
-
-
+        drive35 = &port->GetInternalDrive();
+    }
+    else if (!isHard)
+    {
+        hr = host.GetDiskStore().MountFromBytes (kDiskSlot, kDiskDrive, path, format, image);
+        CHR (hr);
+    }
 
     for (int slice = 0; slice < limits.slices && settled < limits.bootedSlices; slice++)
     {
@@ -127,10 +105,28 @@ HRESULT BootProbe::Watch (MachineHost & host, MachineBuilder & builder, const Li
 
         RenderFrame (host, builder, outReport.frame, outReport.width, outReport.height);
 
-        sample.frameHash    = HashFrame (outReport.frame);
-        sample.quarterTrack = drive35 != nullptr ? drive35->GetTrack() * 4 : drive != nullptr ? drive->GetQuarterTrack() : 0;
-        sample.isMotorOn    = drive35 != nullptr ? drive35->IsMotorOn()    : drive != nullptr && drive->IsMotorOn();
-        sample.pc           = host.GetCpu()->GetPC();
+        sample.frameHash = HashFrame (outReport.frame);
+        sample.pc        = host.GetCpu()->GetPC();
+
+        if (hardDisk != nullptr)
+        {
+            //  A hard disk has no motor to watch, so a command in the slice,
+            //  which lights the drive's lamp, stands for one that is on.
+            uint64_t  activity = scsiTarget->GetLastActivityCycle();
+
+            sample.isMotorOn = activity != lastActivity;
+            lastActivity     = activity;
+        }
+        else if (drive35 != nullptr)
+        {
+            sample.quarterTrack = drive35->GetTrack() * s_kQuartersPerTrack;
+            sample.isMotorOn    = drive35->IsMotorOn();
+        }
+        else
+        {
+            sample.quarterTrack = drive != nullptr ? drive->GetQuarterTrack() : 0;
+            sample.isMotorOn    = drive != nullptr && drive->IsMotorOn();
+        }
 
         trace.samples.push_back (sample);
 
@@ -157,8 +153,120 @@ HRESULT BootProbe::Watch (MachineHost & host, MachineBuilder & builder, const Li
     outReport.isTextMode = trace.isTextMode;
     outReport.verdict    = Judge (trace, limits, outReport.reason);
 
+    //  A volume with nothing in block 0 has no boot loader for the card to
+    //  start. The card passes over it, as it passes over an empty drive.
+    if (isHard && outReport.verdict != BootVerdict::Booted && IsBlockZeroEmpty (image))
+    {
+        outReport.verdict = BootVerdict::NotBootable;
+        outReport.reason  = "This hard disk has no boot loader in its first block.";
+    }
+    else if (isHard && trace.driveStarted < 0)
+    {
+        outReport.reason = "The screen never changed after the hard disk was attached.";
+    }
+
+    if (drive35 == nullptr && hardDisk == nullptr)
+    {
+        host.GetDiskStore().Eject (kDiskSlot, kDiskDrive);
+    }
+
 Error:
+    if (drive35 != nullptr)
+    {
+        hrEject = drive35->Eject();
+        IGNORE_RETURN_VALUE (hrEject, S_OK);
+    }
+
+    if (hardDisk != nullptr)
+    {
+        hrEject = hardDisk->Detach();
+        IGNORE_RETURN_VALUE (hrEject, S_OK);
+    }
+
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BootProbe::FindScsiDrive
+//
+//  The SCSI ID of the first drive on the first SCSI card in the config, as
+//  LaunchPlacement places one; 0 with none.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int BootProbe::FindScsiDrive (const MachineConfig & config)
+{
+    for (const SlotConfig & slot : config.slots)
+    {
+        if (slot.device != kpszAppleScsiCardDevice)
+        {
+            continue;
+        }
+
+        for (size_t id = 0; id < slot.ports.size(); id++)
+        {
+            if (!slot.ports[id].device.empty())
+            {
+                return (int) id;
+            }
+        }
+    }
+
+    return 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BootProbe::IsBlockZeroEmpty
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BootProbe::IsBlockZeroEmpty (const std::vector<Byte> & image)
+{
+    size_t  bytes = std::min (image.size(), s_kBlockBytes);
+
+
+
+    return std::all_of (image.begin(), image.begin() + (ptrdiff_t) bytes, [] (Byte each) { return each == 0; });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BootProbe::IsThreeAndAHalf
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BootProbe::IsThreeAndAHalf (const std::vector<Byte> & image, DiskFormat format)
+{
+    WozLoader::Description  about;
+    bool                    is35 = false;
+
+
+
+    if (format == DiskFormat::Woz)
+    {
+        WozLoader::Describe (image, about);
+        is35 = about.isWoz && about.diskType == WozLoader::kDiskType35;
+    }
+    else
+    {
+        is35 = image.size() == s_kTwoSidedBytes || image.size() == s_kOneSidedBytes;
+    }
+
+    return is35;
 }
 
 
@@ -416,12 +524,20 @@ BootVerdict BootProbe::Judge (const Trace & trace, const Limits & limits, std::s
         verdict   = BootVerdict::NotBootable;
         outReason = "The disk is a data disk with no DOS to boot.";
     }
-    else if (HasRow (trace.rows, "Check Disk Drive") || HasRow (trace.rows, "CHECK DISK DRIVE"))
+    else if (HasRow (trace.rows, "Check Disk Drive") || HasRow (trace.rows, "CHECK DISK DRIVE") || HasRow (trace.rows, "UNABLE TO FIND A BOOTABLE DISK"))
     {
-        //  The //c ROM prints this when the disk in its drive has no boot
-        //  code it can load: a blank or a data disk.
+        //  The //c ROM prints the first when the disk in its drive has no
+        //  boot code it can load, a blank or a data disk, and the //c Plus
+        //  ROM prints the last.
         verdict   = BootVerdict::NotBootable;
         outReason = "The disk has no boot code on it.";
+    }
+    else if (HasRow (trace.rows, "REQUIRES APPLE IIGS"))
+    {
+        //  A GS/OS disk's boot code prints this and waits on a machine that
+        //  isn't a IIgs.
+        verdict   = BootVerdict::Booted;
+        outReason = "This image requires an Apple IIgs, which Casso doesn't emulate. Yet....";
     }
     else if (trace.isTextMode && last.starts_with ("*") && (HasRow (trace.rows, "Z-80") || HasRow (trace.rows, "Z80")))
     {

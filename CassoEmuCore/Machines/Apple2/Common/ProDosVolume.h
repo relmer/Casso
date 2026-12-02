@@ -69,6 +69,7 @@ public:
     HRESULT  SetStartupProgram (const FilePath & path, vector<Byte> & outBuffer) const override;
     HRESULT  Rename            (const FilePath & from, const std::string & to, vector<Byte> & outBuffer) const override;
     HRESULT  SetAttributes     (const FilePath & path, const FileAttributes & attributes, vector<Byte> & outBuffer) const override;
+    HRESULT  SetVolumeName     (const std::string & name, vector<Byte> & outBuffer) const override;
 
     //  The same, into a buffer of the blocks the change touches, which is all
     //  a write to a large volume over a store reads.
@@ -76,6 +77,7 @@ public:
     HRESULT  Write             (const FilePath & path, const FilePayload & payload, BlockBuffer & outBuffer) const override { return m_writer.Write (path, payload, outBuffer); }
     HRESULT  Rename            (const FilePath & from, const std::string & to, BlockBuffer & outBuffer) const override { return m_writer.Rename (from, to, outBuffer); }
     HRESULT  SetAttributes     (const FilePath & path, const FileAttributes & attributes, BlockBuffer & outBuffer) const override { return m_writer.SetAttributes (path, attributes, outBuffer); }
+    HRESULT  SetVolumeName     (const std::string & name, BlockBuffer & outBuffer) const override { return m_writer.SetVolumeName (name, outBuffer); }
     HRESULT  RemoveDirectory   (const FilePath & path, bool force, BlockBuffer & outBuffer, DeleteOutcome & outOutcome) const override { return m_remover.RemoveDirectory (path, force, outBuffer, outOutcome); }
     HRESULT  Delete            (const FilePath & path, BlockBuffer & outBuffer, DeleteOutcome & outOutcome) const override { return m_remover.Delete (path, outBuffer, outOutcome); }
 

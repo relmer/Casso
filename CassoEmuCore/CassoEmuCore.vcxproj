@@ -331,7 +331,7 @@
     <ClCompile Include="CassoExplorer\ExplorerBootWorker.cpp" />
     <ClCompile Include="DiskCheck\BootTitle.cpp" />
     <ClCompile Include="DiskCheck\BootSounds.cpp" />
-    <ClCompile Include="DiskCheck\BootImageFileIo.cpp" />
+    <ClCompile Include="DiskCheck\BootImage.cpp" />
     <ClCompile Include="DiskCheck\BootProbe.cpp" />
     <ClCompile Include="CassoLink\FullSend\FullSendDisk.cpp" />
     <ClCompile Include="CassoLink\FullSend\FullSendManifest.cpp" />
@@ -533,7 +533,8 @@
     <ClCompile Include="CassoExplorer\CassoExplorerPromptDialog.cpp" />
     <ClCompile Include="CassoExplorer\CassoLinkActivityDialog.cpp" />
     <ClCompile Include="CassoExplorer\CassoLinkJobDialog.cpp" />
-    <ClCompile Include="CassoExplorer\CassoLinkProDosDialog.cpp" />
+    <ClCompile Include="CassoExplorer\CassoLinkBootstrapDialog.cpp" />
+    <ClCompile Include="CassoExplorer\CassoLinkDiskDialog.cpp" />
     <ClCompile Include="CassoLink\Session\CassoLinkDiskStatus.cpp" />
     <ClCompile Include="CassoExplorer\Window\Managers\CassoLinkJobManager.cpp" />
     <ClCompile Include="CassoExplorer\Window\Managers\CassoLinkListActions.cpp" />
@@ -682,6 +683,8 @@
     <ClCompile Include="CassoExplorer\Model\CassoLinkConnectionText.cpp" />
     <ClCompile Include="CassoExplorer\Model\CassoLinkFullSendOptions.cpp" />
     <ClCompile Include="CassoExplorer\Model\CassoLinkShimBuilder.cpp" />
+    <ClCompile Include="CassoExplorer\Model\LinkBootstrapChoices.cpp" />
+    <ClCompile Include="CassoExplorer\Model\LinkDiskChoices.cpp" />
     <ClCompile Include="CassoExplorer\Model\CassoLinkLogFile.cpp" />
     <ClCompile Include="Machines\Apple2\Common\VolumeImage.cpp" />
     <ClCompile Include="Machines\Apple2\Common\SectorDecodeCache.cpp" />
@@ -1069,6 +1072,7 @@
     <ClCompile Include="Devices\Disk\Archives\GzipFile.cpp" />
     <ClCompile Include="Devices\Disk\Archives\ArchiveVolume.cpp" />
     <ClCompile Include="Devices\Disk\MemoryBlockStore.cpp" />
+    <ClCompile Include="Devices\Disk\MemoryImageFileIo.cpp" />
     <ClCompile Include="Devices\Disk\OffsetBlockStore.cpp" />
     <ClCompile Include="Devices\Disk\CachingBlockStore.cpp" />
     <ClCompile Include="Devices\Disk\DosOrderBlockStore.cpp" />
@@ -1866,7 +1870,8 @@
     <ClInclude Include="CassoExplorer\CassoExplorerPromptDialog.h" />
     <ClInclude Include="CassoExplorer\CassoLinkActivityDialog.h" />
     <ClInclude Include="CassoExplorer\CassoLinkJobDialog.h" />
-    <ClInclude Include="CassoExplorer\CassoLinkProDosDialog.h" />
+    <ClInclude Include="CassoExplorer\CassoLinkBootstrapDialog.h" />
+    <ClInclude Include="CassoExplorer\CassoLinkDiskDialog.h" />
     <ClInclude Include="CassoLink\Session\CassoLinkDiskStatus.h" />
     <ClInclude Include="CassoExplorer\Window\Managers\CassoLinkJobManager.h" />
     <ClInclude Include="CassoExplorer\Window\Managers\CassoLinkListActions.h" />
@@ -2030,6 +2035,8 @@
     <ClInclude Include="CassoExplorer\Model\CassoLinkConnectionText.h" />
     <ClInclude Include="CassoExplorer\Model\CassoLinkFullSendOptions.h" />
     <ClInclude Include="CassoExplorer\Model\CassoLinkShimBuilder.h" />
+    <ClInclude Include="CassoExplorer\Model\LinkBootstrapChoices.h" />
+    <ClInclude Include="CassoExplorer\Model\LinkDiskChoices.h" />
     <ClInclude Include="CassoExplorer\Model\CassoLinkLogFile.h" />
     <ClInclude Include="Devices\Disk\IDiskFileIo.h" />
     <ClInclude Include="Machines\Apple2\Common\VolumeImage.h" />
@@ -2111,6 +2118,7 @@
     <ClInclude Include="Devices\Disk\Archives\ArchiveVolume.h" />
     <ClInclude Include="Devices\Disk\IBlockStore.h" />
     <ClInclude Include="Devices\Disk\MemoryBlockStore.h" />
+    <ClInclude Include="Devices\Disk\MemoryImageFileIo.h" />
     <ClInclude Include="Devices\Disk\OffsetBlockStore.h" />
     <ClInclude Include="Devices\Disk\CachingBlockStore.h" />
     <ClInclude Include="Devices\Disk\DosOrderBlockStore.h" />
@@ -2301,7 +2309,7 @@
     <ClInclude Include="CassoExplorer\ExplorerBootWorker.h" />
     <ClInclude Include="DiskCheck\BootTitle.h" />
     <ClInclude Include="DiskCheck\BootSounds.h" />
-    <ClInclude Include="DiskCheck\BootImageFileIo.h" />
+    <ClInclude Include="DiskCheck\BootImage.h" />
     <ClInclude Include="DiskCheck\BootProbe.h" />
     <ClInclude Include="CassoLink\FullSend\FullSendDisk.h" />
     <ClInclude Include="CassoLink\FullSend\FullSendManifest.h" />

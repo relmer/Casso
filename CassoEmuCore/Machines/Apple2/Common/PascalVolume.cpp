@@ -1343,6 +1343,60 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  PascalVolume::SetVolumeName
+//
+//  The name in the directory's header entry. The file entries are written
+//  back as they were read.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT PascalVolume::SetVolumeName (const std::string & to, vector<Byte> & outBuffer) const
+{
+    HRESULT                hr     = S_OK;
+    bool                   whole  = IsValidSize (m_sectors.size());
+    bool                   nameOk = IsValidVolumeName (to);
+    size_t                 i      = 0;
+    vector<Byte>           directory;
+    vector<Byte>           result;
+    vector<RawEntry>       entries;
+    vector<std::string>    damage;
+    VolumeIntegrityReport  report;
+
+
+
+    CBREx (whole,  E_INVALIDARG);
+    CBREx (nameOk, HRESULT_FROM_WIN32 (ERROR_INVALID_NAME));
+
+    ReadDirectory (directory);
+    ReadEntries   (directory, entries, damage);
+
+    hr = BuildIntegrityReport (report);
+    CHR (hr);
+
+    directory[s_kOffNameLength] = (Byte) to.size();
+
+    for (i = 0; i < s_kVolumeNameMax; i++)
+    {
+        directory[s_kOffName + i] = (i < to.size()) ? (Byte) toupper ((unsigned char) to[i]) : (Byte) 0;
+    }
+
+    result = m_sectors;
+
+    WriteDirectory (result, directory, entries, (int) entries.size());
+
+    hr = HandBackResult (report, result, outBuffer);
+    CHRA (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  PascalVolume::SetAttributes
 //
 //  Pascal stores a kind and one date, and no access or aux type.

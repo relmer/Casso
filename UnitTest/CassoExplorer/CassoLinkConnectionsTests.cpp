@@ -1134,15 +1134,16 @@ public:
 
 
 
-    //  A line that closes or goes quiet during an operation is reported as
-    //  that, not as the Apple failing the operation.
     //  A link connected again reads its drives again, so a disk changed while
-    //  it was gone has its own volume on the drive's row.
+    //  it was gone has its volume on the drive's row. The disk is changed
+    //  before the line drops: the session reconnects at once, and could read
+    //  the drive before a change made after the drop.
     TEST_METHOD (ALinkConnectedAgain_ReadsItsDrivesAgain)
     {
         Rig                         rig;
         std::vector<LinkTreeEntry>  entries;
         std::vector<Byte>           other (NibbleFormat::kImageByteSize, 0);
+        std::wstring                volume;
         auto                        until = std::chrono::steady_clock::now() + std::chrono::seconds (30);
 
         auto  volumeOf = [&rig, &entries] () -> std::wstring
@@ -1161,6 +1162,8 @@ public:
 
         Assert::AreEqual (std::wstring (L"DOS 3.3 volume 200"), volumeOf());
 
+        AssertSucceeded (Dos33Skeleton::Write (other, 201));
+        rig.apple.drives[0] = other;
         rig.apple.Detach();
 
         while (entries[0].replying && std::chrono::steady_clock::now() < until)
@@ -1171,15 +1174,14 @@ public:
 
         Assert::IsFalse (entries[0].replying, L"the line is lost");
 
-        AssertSucceeded (Dos33Skeleton::Write (other, 201));
-        rig.apple.drives[0] = other;
-
-        while (volumeOf() != L"DOS 3.3 volume 201" && std::chrono::steady_clock::now() < until)
+        do
         {
+            volume = volumeOf();
             std::this_thread::yield();
         }
+        while (volume != L"DOS 3.3 volume 201" && std::chrono::steady_clock::now() < until);
 
-        Assert::AreEqual (std::wstring (L"DOS 3.3 volume 201"), volumeOf(), L"the drive read again once connected again");
+        Assert::AreEqual (std::wstring (L"DOS 3.3 volume 201"), volume, L"the drive read again once connected again");
     }
 
 

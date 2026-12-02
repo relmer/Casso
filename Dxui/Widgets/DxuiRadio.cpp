@@ -51,7 +51,7 @@ int DxuiRadioGroup::HitTest (int x, int y) const
         {
             const RECT & r = m_options[(size_t) i].rect;
 
-            if (x >= r.left && x < r.right && y >= r.top && y < r.bottom)
+            if (m_options[(size_t) i].enabled && x >= r.left && x < r.right && y >= r.top && y < r.bottom)
             {
                 hit = i;
             }
@@ -181,13 +181,14 @@ bool DxuiRadioGroup::OnLButtonUp (int x, int y)
 //
 //  An unselected group (index -1) enters at the first option going forward and
 //  the last going backward, so the first arrow press always lands somewhere
-//  sensible.
+//  sensible. A disabled option is passed over.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DxuiRadioGroup::OnKey (WPARAM vk)
 {
     int     next     = m_selected;
+    int     step     = 0;
     size_t  n        = m_options.size();
     bool    isActive = false;
     bool    handled  = false;
@@ -198,13 +199,25 @@ bool DxuiRadioGroup::OnKey (WPARAM vk)
 
     if (isActive && (vk == VK_LEFT || vk == VK_UP))
     {
-        next    = (m_selected <= 0) ? (int) (n - 1) : m_selected - 1;
-        handled = true;
+        step = -1;
     }
     else if (isActive && (vk == VK_RIGHT || vk == VK_DOWN))
     {
-        next    = (m_selected < 0 || m_selected >= (int) n - 1) ? 0 : m_selected + 1;
-        handled = true;
+        step = 1;
+    }
+
+    for (size_t tries = 0; step != 0 && tries < n && !handled; tries++)
+    {
+        if (step < 0)
+        {
+            next = (next <= 0) ? (int) (n - 1) : next - 1;
+        }
+        else
+        {
+            next = (next < 0 || next >= (int) n - 1) ? 0 : next + 1;
+        }
+
+        handled = m_options[(size_t) next].enabled;
     }
 
     if (handled)
@@ -302,7 +315,8 @@ int DxuiRadioGroup::MeasureOptionHeightPx (const DxuiRadioOption & option, int w
 //
 //  Disabled state changes three colors together -- circle, dot, and label -- so
 //  the row reads as disabled as a whole rather than as a grayed label beside a
-//  live-looking control.
+//  live-looking control. A disabled option in an enabled group is drawn the
+//  same way.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -318,10 +332,6 @@ void DxuiRadioGroup::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, co
     float    dotInset   = m_scaler.ToPxf (s_kDotInsetDip);
     float    labelGap   = m_scaler.ToPxf (kLabelGapDip);
     float    fontDip    = m_scaler.ToPxf (kFontDip);
-    uint32_t textColor  = m_enabled ? theme.Foreground() : theme.ForegroundDisabled();
-    uint32_t outline    = m_enabled ? ((theme.Foreground() & 0x00FFFFFFu) | 0x99000000u) : theme.ForegroundDisabled();
-    uint32_t chosenFill = m_enabled ? theme.Accent() : theme.ForegroundDisabled();
-    uint32_t dotColor   = DxuiTheme::GetContrastingText (chosenFill);
     float    labelsW    = 0.0f;
 
 
@@ -341,12 +351,17 @@ void DxuiRadioGroup::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, co
 
     for (i = 0; i < (int) n; ++i)
     {
-        const DxuiRadioOption  & opt     = m_options[(size_t) i];
-        float                    boxLeft = (float) opt.rect.left;
-        float                    cx      = 0.0f;
-        float                    cy      = 0.0f;
-        float                    outerR  = 0.0f;
-        float                    innerR  = 0.0f;
+        const DxuiRadioOption  & opt        = m_options[(size_t) i];
+        bool                     live       = m_enabled && opt.enabled;
+        uint32_t                 textColor  = live ? theme.Foreground() : theme.ForegroundDisabled();
+        uint32_t                 outline    = live ? ((theme.Foreground() & 0x00FFFFFFu) | 0x99000000u) : theme.ForegroundDisabled();
+        uint32_t                 chosenFill = live ? theme.Accent() : theme.ForegroundDisabled();
+        uint32_t                 dotColor   = DxuiTheme::GetContrastingText (chosenFill);
+        float                    boxLeft    = (float) opt.rect.left;
+        float                    cx         = 0.0f;
+        float                    cy         = 0.0f;
+        float                    outerR     = 0.0f;
+        float                    innerR     = 0.0f;
         float               labelBand = opt.description.empty()
                                         ? (float) (opt.rect.bottom - opt.rect.top)
                                         : m_scaler.ToPxf (s_kLabelLineDip);
@@ -355,7 +370,7 @@ void DxuiRadioGroup::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, co
         cy = boxTop  + boxSize * 0.5f;
         outerR = boxSize * 0.5f;
         innerR = (boxSize - dotInset * 2.0f) * 0.5f;
-        uint32_t            boxColor = m_enabled
+        uint32_t            boxColor = live
                                             ? (m_hover == i ? theme.ButtonHover() : theme.ButtonIdle())
                                             : theme.PressedBackground();
 
@@ -404,7 +419,7 @@ void DxuiRadioGroup::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, co
                                   (float) opt.rect.top,
                                   textLeft + textWidth - sampleLeft,
                                   labelH,
-                                  m_enabled ? theme.ForegroundMuted() : theme.ForegroundDisabled(),
+                                  live ? theme.ForegroundMuted() : theme.ForegroundDisabled(),
                                   fontDip,
                                   DxuiTheme::kMonoFace,
                                   DxuiTextHAlign::Left,
@@ -434,7 +449,7 @@ void DxuiRadioGroup::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, co
             //  Muted, and disabled-muted when the group is: a description
             //  that stayed sharp while its label dimmed would read as the
             //  live part of a dead control.
-            uint32_t   descColor = m_enabled ? theme.ForegroundMuted() : theme.ForegroundDisabled();
+            uint32_t   descColor = live ? theme.ForegroundMuted() : theme.ForegroundDisabled();
 
             hr = text.DrawString (opt.description.c_str(),
                                   textLeft,

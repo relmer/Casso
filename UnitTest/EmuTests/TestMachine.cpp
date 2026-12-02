@@ -28,6 +28,7 @@ namespace fs = std::filesystem;
 TestMachine::TestMachine (const std::string & machineId, Slots slots)
     : m_builder (*this, m_nothingListening)
 {
+    SetVideoTiming (nullptr);     // untimed unless built with Video::Timed
     Construct (machineId, slots, nullptr);
 }
 
@@ -67,6 +68,7 @@ TestMachine::TestMachine (
     : m_nothingListening (MakeServices (machineId, customize)),
       m_builder          (*this, m_nothingListening)
 {
+    SetVideoTiming (nullptr);     // untimed unless built with Video::Timed
     Construct (machineId, slots, customize);
 }
 
@@ -89,6 +91,7 @@ TestMachine::TestMachine (
     : m_nothingListening (MakeServices (machineId, customize)),
       m_builder          (*this, m_nothingListening)
 {
+    SetVideoTiming (nullptr);     // untimed unless built with Video::Timed
     FixtureProvider  fixtures;
     fs::path         root = fs::path (fixtures.GetRoot());
 
@@ -143,6 +146,7 @@ TestMachine::TestMachine (
     IDiskFileIo                    & fileIo)
     : m_builder (*this, m_nothingListening)
 {
+    SetVideoTiming (nullptr);     // untimed unless built with Video::Timed
     FixtureProvider  fixtures;
     fs::path         root = fs::path (fixtures.GetRoot());
 
@@ -186,6 +190,7 @@ TestMachine::TestMachine (
     const std::function<void (MachineConfig &)> & configure)
     : m_builder (*this, m_nothingListening)
 {
+    SetVideoTiming (nullptr);     // untimed unless built with Video::Timed
     MachineConfig  config;
 
 
@@ -215,9 +220,9 @@ TestMachine::TestMachine (
 
 
 
-    if (video == Video::Timed)
+    if (video == Video::Untimed)
     {
-        SetVideoTiming (std::make_unique<VideoTiming>());
+        SetVideoTiming (nullptr);
     }
 
     LoadConfig (machineId, config);

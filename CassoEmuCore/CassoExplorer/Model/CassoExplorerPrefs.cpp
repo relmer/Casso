@@ -755,14 +755,21 @@ JsonValue CassoExplorerPrefs::ToJson() const
 
     root.emplace_back ("linkFolderSeen",   JsonValue (std::move (seenValues)));
 
-    std::vector<JsonValue>  diskValues;
+    root.emplace_back ("linkProDosDisks", MakeDiskArray (linkProDosDisks));
+    root.emplace_back ("linkSosDisks",    MakeDiskArray (linkSosDisks));
 
-    for (const std::wstring & disk : linkProDosDisks)
+    std::vector<JsonValue>  bootstrapValues;
+
+    for (const auto & [link, choices] : linkBootstraps)
     {
-        diskValues.push_back (JsonValue (TextEncoding::WideToUtf8 (disk)));
+        std::vector<std::pair<std::string, JsonValue>>  bootstrap;
+
+        bootstrap.emplace_back ("link",    JsonValue (link));
+        bootstrap.emplace_back ("choices", choices.ToJson());
+        bootstrapValues.push_back (JsonValue (std::move (bootstrap)));
     }
 
-    root.emplace_back ("linkProDosDisks", JsonValue (std::move (diskValues)));
+    root.emplace_back ("linkBootstraps", JsonValue (std::move (bootstrapValues)));
 
     std::vector<JsonValue>  choiceValues;
 
@@ -848,13 +855,103 @@ std::vector<int> CassoExplorerPrefs::ReadIntArray (const JsonValue & object, con
 
 void CassoExplorerPrefs::RememberLinkProDosDisk (const std::wstring & disk)
 {
-    std::erase_if (linkProDosDisks, [&disk] (const std::wstring & listed) { return _wcsicmp (listed.c_str(), disk.c_str()) == 0; });
+    RememberDisk (linkProDosDisks, disk);
+}
 
-    linkProDosDisks.insert (linkProDosDisks.begin(), disk);
 
-    if (linkProDosDisks.size() > kLinkProDosDiskMax)
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoExplorerPrefs::RememberLinkSosDisk
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoExplorerPrefs::RememberLinkSosDisk (const std::wstring & disk)
+{
+    RememberDisk (linkSosDisks, disk);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoExplorerPrefs::RememberDisk
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoExplorerPrefs::RememberDisk (std::vector<std::wstring> & disks, const std::wstring & disk)
+{
+    std::erase_if (disks, [&disk] (const std::wstring & listed) { return _wcsicmp (listed.c_str(), disk.c_str()) == 0; });
+
+    disks.insert (disks.begin(), disk);
+
+    if (disks.size() > kLinkProDosDiskMax)
     {
-        linkProDosDisks.resize (kLinkProDosDiskMax);
+        disks.resize (kLinkProDosDiskMax);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoExplorerPrefs::MakeDiskArray
+//
+////////////////////////////////////////////////////////////////////////////////
+
+JsonValue CassoExplorerPrefs::MakeDiskArray (const std::vector<std::wstring> & disks)
+{
+    std::vector<JsonValue>  values;
+
+
+
+    for (const std::wstring & disk : disks)
+    {
+        values.push_back (JsonValue (TextEncoding::WideToUtf8 (disk)));
+    }
+
+    return JsonValue (std::move (values));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoExplorerPrefs::ReadDiskArray
+//
+//  The disk paths under a key, newest first, up to kLinkProDosDiskMax.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoExplorerPrefs::ReadDiskArray (const JsonValue & root, const char * key, std::vector<std::wstring> & disks)
+{
+    const JsonValue  * array = nullptr;
+
+
+
+    if (!root.HasArray (key, array))
+    {
+        return;
+    }
+
+    disks.clear();
+
+    for (size_t i = 0; i < array->GetArraySize() && disks.size() < kLinkProDosDiskMax; i++)
+    {
+        const JsonValue &  value = array->GetArrayElement (i);
+
+        if (value.GetType() == JsonType::String && !value.GetString().empty())
+        {
+            disks.push_back (TextEncoding::Utf8ToWide (value.GetString()));
+        }
     }
 }
 
@@ -1106,17 +1203,23 @@ HRESULT CassoExplorerPrefs::FromJson (const JsonValue & root)
         }
     }
 
-    if (root.HasArray ("linkProDosDisks", diskArray))
+    ReadDiskArray (root, "linkProDosDisks", linkProDosDisks);
+    ReadDiskArray (root, "linkSosDisks",    linkSosDisks);
+
+    if (root.HasArray ("linkBootstraps", diskArray))
     {
-        linkProDosDisks.clear();
+        linkBootstraps.clear();
 
-        for (i = 0; i < diskArray->GetArraySize() && linkProDosDisks.size() < kLinkProDosDiskMax; i++)
+        for (i = 0; i < diskArray->GetArraySize(); i++)
         {
-            const JsonValue &  value = diskArray->GetArrayElement (i);
+            const JsonValue      & value   = diskArray->GetArrayElement (i);
+            const JsonValue      * fields  = nullptr;
+            std::string            link;
+            LinkBootstrapChoices   choices;
 
-            if (value.GetType() == JsonType::String && !value.GetString().empty())
+            if (value.HasString ("link", link) && value.HasObject ("choices", fields) && LinkBootstrapChoices::TryFromJson (*fields, choices))
             {
-                linkProDosDisks.push_back (TextEncoding::Utf8ToWide (value.GetString()));
+                linkBootstraps[link] = choices;
             }
         }
     }

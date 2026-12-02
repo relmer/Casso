@@ -177,6 +177,11 @@ public:
     std::wstring        GetAccessibleName () const override { return m_text; }
     DxuiAccessibleRole  GetAccessibleRole () const override { return DxuiAccessibleRole::TextInput; }
 
+    //  Where Shift, Ctrl and Alt are read from: GetKeyState, or a function a
+    //  test supplies so the real keyboard has no effect on it.
+    using KeyStateFn = SHORT (WINAPI *) (int vk);
+    static void  SetKeyStateSource (KeyStateFn fn) { s_pfnGetKeyState = (fn != nullptr) ? fn : &::GetKeyState; }
+
 private:
     void             ClampCaret      ();
     size_t           CaretFromX      (IDxuiTextRenderer & text, int xPx) const;
@@ -210,9 +215,12 @@ private:
     bool              IsGroupSeparator   (size_t index) const { return m_groupSize > 0 && index < m_text.size() && m_text[index] == m_groupSeparator; }
     void              ResetBlink         () const { m_blinkAnchorMs = 0; }
 
-    static bool IsShiftKeyDown   () { return (GetKeyState (VK_SHIFT)   & 0x8000) != 0; }
-    static bool IsControlKeyDown () { return (GetKeyState (VK_CONTROL) & 0x8000) != 0; }
-    static bool IsAltKeyDown     () { return (GetKeyState (VK_MENU)    & 0x8000) != 0; }
+    static bool IsShiftKeyDown   () { return (s_pfnGetKeyState (VK_SHIFT)   & 0x8000) != 0; }
+    static bool IsControlKeyDown () { return (s_pfnGetKeyState (VK_CONTROL) & 0x8000) != 0; }
+    static bool IsAltKeyDown     () { return (s_pfnGetKeyState (VK_MENU)    & 0x8000) != 0; }
+
+    static inline KeyStateFn  s_pfnGetKeyState = &::GetKeyState;
+
     std::wstring         m_text;
     std::wstring         m_placeholder;
     bool                 m_pasteKeepsBreaks  = false;

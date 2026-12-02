@@ -120,10 +120,9 @@ private:
     void  Run ();
     void  Add (BootQueue::Item item);
 
-    static std::string  FindGivenName        (IDiskFileIo & fileIo, GivenNames * given, const std::string & folder, const std::string & name);
-    static std::string  DescribeCheck        (const Result & result);
-    static void         CheckFileSystem      (const std::vector<Byte> & bytes, const std::wstring & path, Result & ioResult);
-    static void         CheckBlockFileSystem (IDiskFileIo & fileIo, const std::wstring & path, Result & ioResult);
+    static std::string  FindGivenName   (IDiskFileIo & fileIo, GivenNames * given, const std::string & folder, const std::string & name);
+    static std::string  DescribeCheck   (const Result & result);
+    static void         CheckFileSystem (const std::vector<Byte> & bytes, const std::wstring & path, Result & ioResult);
 
     static constexpr DWORD   s_kBusyPollMs    = 250;
 

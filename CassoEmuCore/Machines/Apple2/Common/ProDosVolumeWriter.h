@@ -43,6 +43,8 @@ public:
                             const FileAttributes  & attributes,
                             BlockBuffer           & outBuffer) const;
 
+    HRESULT  SetVolumeName (const std::string & name, BlockBuffer & outBuffer) const;
+
     //  Fifteen characters, a letter first, then letters digits and periods --
     //  ProDOS's own rule. THIS VALIDATES ONLY NAMES BEING CREATED; reading
     //  imposes no rule at all, on either filesystem.
