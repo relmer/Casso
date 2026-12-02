@@ -65,8 +65,9 @@ void BlockInspectorTips::OnMouse (const DxuiMouseEvent & ev)
 //
 //  BlockInspectorTips::Update
 //
-//  The map's tip with its swatches, at once, or the hex view's, after the
-//  delay and only when its text changes. A hex tip whose text changes
+//  The map's tip with its swatches, at once, and again only when its text
+//  changes or the pointer moves. The hex view's, after the delay and only
+//  when its text changes. A hex tip whose text changes
 //  with the pointer stationary has had its bytes scrolled away, so it is
 //  hidden. None while a job runs.
 //
@@ -98,8 +99,11 @@ void BlockInspectorTips::Update (POINT pointPx)
     }
     else if (isMap)
     {
-        m_tooltip.SetSwatches    (swatches);
-        m_tooltip.RequestShowNow (anchor, tip, now);
+        if (tip != m_text || pointPx.x != m_point.x || pointPx.y != m_point.y || !m_tooltip.IsShown())
+        {
+            m_tooltip.SetSwatches    (swatches);
+            m_tooltip.RequestShowNow (anchor, tip, now);
+        }
     }
     else if (tip != m_text && pointPx.x == m_point.x && pointPx.y == m_point.y)
     {
