@@ -31,8 +31,8 @@ public:
     //  buffers the view reuses frame after frame.
     int   ReadRow         (uint64_t row);
     void  PaintRow        (IDxuiTextRenderer & text, const IDxuiTheme & theme, uint64_t row, int count);
-    void  PutRunCells     (int firstCell, int cellX, const std::wstring & chars, uint32_t argb);
-    void  QueueStyledText (int firstCell, int cellX, const RECT & rect, std::wstring chars, uint32_t argb, bool isBold);
+    void  PutRunCells     (int firstCell, int cellX, std::wstring_view chars, uint32_t argb);
+    void  QueueStyledText (int firstCell, int cellX, const RECT & rect, std::wstring_view chars, uint32_t argb, bool isBold);
     void  DrawRuns        (IDxuiTextRenderer & text, int firstCell, uint64_t row, const DxuiFontHandle & font);
     void  EnsureCellSize  (IDxuiTextRenderer & text, const IDxuiTheme & theme);
 

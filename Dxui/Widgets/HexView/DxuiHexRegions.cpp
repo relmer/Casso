@@ -524,6 +524,7 @@ void DxuiHexRegions::RefreshLanes() const
 
 
     m_laneTops.clear();
+    m_lanesCap    = 0;
     m_lanesTopRow = m_view.m_scroll.GetTopRow();
     CacheRegions ((int64_t) m_lanesTopRow - 2, (int64_t) m_lanesTopRow + rows + 1);
     m_lanesUnits  = GetUnitsPerRow();
@@ -534,8 +535,12 @@ void DxuiHexRegions::RefreshLanes() const
     {
         y += GetLaneAbove (m_lanesTopRow + (uint64_t) index);
         m_laneTops.push_back (y);
+        m_lanesCap += (y + cellH <= height && m_lanesCap == index) ? 1 : 0;
         y += cellH;
     }
+
+    //  Every row fit, so the rows past the lanes found are counted again.
+    m_lanesCap = (m_lanesCap == rows) ? -1 : m_lanesCap;
 }
 
 
@@ -662,7 +667,8 @@ float DxuiHexRegions::GetEdgeY (int64_t row) const
 //
 //  DxuiHexRegions::GetRowCapWithLanes
 //
-//  The rows whose values end inside the bounds.
+//  The rows whose values end inside the bounds, counted when the lanes are
+//  refreshed, since the paint of every visible row calls this.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -674,6 +680,13 @@ int DxuiHexRegions::GetRowCapWithLanes() const
     int       rows   = 0;
 
 
+
+    (void) GetRowTop (topRow);
+
+    if (m_lanesCap >= 0)
+    {
+        return m_lanesCap;
+    }
 
     while (GetRowTop (topRow + (uint64_t) rows) + cellH <= height)
     {

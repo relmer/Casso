@@ -311,7 +311,17 @@ bool BoxedHexStream::IsByteAbsent (uint64_t offset) const
 
 bool BoxedHexStream::TryGetRowLabel (uint64_t offset, std::wstring & outLabel) const
 {
-    outLabel = std::format (L"{:0{}X}", offset % m_slotBytes, GetRowLabelChars());
+    uint64_t  at     = offset % m_slotBytes;
+    int       digits = GetRowLabelChars();
+
+
+
+    outLabel.resize ((size_t) digits);
+
+    for (int index = digits - 1; index >= 0; index--, at >>= 4)
+    {
+        outLabel[(size_t) index] = L"0123456789ABCDEF"[at & 0xF];
+    }
 
     return true;
 }

@@ -136,6 +136,7 @@ private:
     mutable int               m_lanesUnits  = 0;
     mutable int               m_lanesCellH  = 0;
     mutable int               m_lanesHeight = 0;
+    mutable int               m_lanesCap    = -1;   // the rows the lanes fit, -1 when not counted
 
     //  Each value's region on the rows from m_cacheFirstRow on, read once when
     //  the lanes are found and once per paint, as the outlines and lanes look

@@ -338,7 +338,7 @@ void DxuiHexPainter::PaintRow (IDxuiTextRenderer & text, const IDxuiTheme & them
     //  A source can label a row in place of its address.
     if (m_view.m_source != nullptr && m_view.m_source->TryGetRowLabel (row * (uint64_t) m_view.m_bytesPerRow, rowLabel))
     {
-        label = rowLabel;
+        label.swap (rowLabel);
     }
 
     //  The addresses are a shade darker than the bytes, so the bytes stand out.
@@ -429,7 +429,7 @@ void DxuiHexPainter::PaintRow (IDxuiTextRenderer & text, const IDxuiTheme & them
         uint64_t                     offset  = (row * (uint64_t) m_view.m_bytesPerRow) + (uint64_t) index;
         RECT                         txtRect = { rowCell.left + (textCell + index) * cellW, rowCell.top, rowCell.left + (textCell + index + 1) * cellW, rowCell.bottom };
         uint32_t                     argb    = GetByteColor (theme, m_rowMarks[(size_t) index]);
-        std::wstring                 charOf  = { GetCharFor (m_rowBytes[(size_t) index]) };
+        wchar_t                      charOf  = GetCharFor (m_rowBytes[(size_t) index]);
         DxuiHexViewTypes::ByteStyle  style;
 
         //  A byte the host styles is drawn its way. Otherwise selected bytes
@@ -437,7 +437,7 @@ void DxuiHexPainter::PaintRow (IDxuiTextRenderer & text, const IDxuiTheme & them
         if (GetByteStyle (theme, offset, m_rowMarks[(size_t) index], m_view.IsByteSelected (offset), DxuiHexViewTypes::Column::Text, style))
         {
             FillStyled (m_view.m_layout.GetSelectionCellRect (offset, index, txtRect, false), style);
-            QueueStyledText (firstCell, textCell + index, txtRect, charOf, style.ink != 0 ? style.ink : argb, style.isBold);
+            QueueStyledText (firstCell, textCell + index, txtRect, std::wstring_view (&charOf, 1), style.ink != 0 ? style.ink : argb, style.isBold);
             continue;
         }
 
@@ -464,7 +464,7 @@ void DxuiHexPainter::PaintRow (IDxuiTextRenderer & text, const IDxuiTheme & them
             QueueFill (m_view.m_layout.GetSelectionCellRect (offset, index, txtRect, false), m_byteFill (offset));
         }
 
-        PutRunCells (firstCell, textCell + index, charOf, argb);
+        PutRunCells (firstCell, textCell + index, std::wstring_view (&charOf, 1), argb);
     }
 
     DrawQueued (text, font);
@@ -485,7 +485,7 @@ void DxuiHexPainter::PaintRow (IDxuiTextRenderer & text, const IDxuiTheme & them
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DxuiHexPainter::PutRunCells (int firstCell, int cellX, const std::wstring & chars, uint32_t argb)
+void DxuiHexPainter::PutRunCells (int firstCell, int cellX, std::wstring_view chars, uint32_t argb)
 {
     for (size_t i = 0; i < chars.size(); i++)
     {
@@ -513,7 +513,7 @@ void DxuiHexPainter::PutRunCells (int firstCell, int cellX, const std::wstring &
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DxuiHexPainter::QueueStyledText (int firstCell, int cellX, const RECT & rect, std::wstring chars, uint32_t argb, bool isBold)
+void DxuiHexPainter::QueueStyledText (int firstCell, int cellX, const RECT & rect, std::wstring_view chars, uint32_t argb, bool isBold)
 {
     if (!isBold && argb != 0)
     {
@@ -521,7 +521,7 @@ void DxuiHexPainter::QueueStyledText (int firstCell, int cellX, const RECT & rec
         return;
     }
 
-    m_rowTexts.push_back ({ rect, std::move (chars), argb, isBold });
+    m_rowTexts.push_back ({ rect, std::wstring (chars), argb, isBold });
 }
 
 
