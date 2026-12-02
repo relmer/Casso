@@ -2597,14 +2597,15 @@ bool DeskSceneLayout::TryMakeFaceLabelQuad (const float  world[16],
                                             const float  modelMax[3],
                                             float        aspect,
                                             float        outCorners[4][3],
-                                            float        outNormal[3])
+                                            float        outNormal[3],
+                                            float        heightFrac)
 {
     float  faceW     = modelMax[0] - modelMin[0];
     float  faceH     = modelMax[2] - modelMin[2];
     float  halfW     = faceW * kFaceLabelWidthFrac * 0.5f;
     float  halfH     = (aspect > 0.0f) ? halfW / aspect : 0.0f;
     float  cx        = (modelMin[0] + modelMax[0]) * 0.5f;
-    float  cz        = modelMin[2] + faceH * kFaceLabelHeightFrac;
+    float  cz        = modelMin[2] + faceH * heightFrac;
     float  y         = modelMin[1] - kFaceLabelStandoffMm;
     float  inner[3]  = { cx, y + 1.0f, cz };
     float  outer[3]  = { cx, y, cz };
