@@ -514,6 +514,7 @@
     <ClCompile Include="EmuTests\InspectorTrackBuilder.cpp" />
     <ClCompile Include="EmuTests\LatchFramerTests.cpp" />
     <ClCompile Include="EmuTests\SectorFieldWriterTests.cpp" />
+    <ClCompile Include="EmuTests\VolumeLabelTests.cpp" />
     <ClCompile Include="EmuTests\SectorWriteThroughVolumeTests.cpp" />
     <ClCompile Include="EmuTests\WozFileLayoutTests.cpp" />
     <ClCompile Include="EmuTests\WozImageDetailsTests.cpp" />
@@ -720,6 +721,9 @@
     <ClCompile Include="CassoExplorer\CassoLinkConnectionsTests.cpp" />
     <ClCompile Include="CassoExplorer\CassoLinkLogFileTests.cpp" />
     <ClCompile Include="CassoExplorer\AppleDriveActionsTests.cpp" />
+    <ClCompile Include="CassoExplorer\LinkBootstrapChoicesTests.cpp" />
+    <ClCompile Include="CassoExplorer\LinkDiskChoicesTests.cpp" />
+    <ClCompile Include="CassoExplorer\VolumeLabelActionsTests.cpp" />
     <ClCompile Include="CassoExplorer\LinkDiskActionsTests.cpp" />
     <ClCompile Include="CassoExplorer\DriveImageActionsTests.cpp" />
     <ClCompile Include="CassoExplorer\LinkCompletionGuardTests.cpp" />

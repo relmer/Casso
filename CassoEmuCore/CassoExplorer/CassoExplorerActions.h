@@ -233,6 +233,19 @@ public:
     bool     IsTargetPascal () const;
     bool     IsImagePascal  (const std::wstring & image, bool canRead = false) const;
 
+    //  The file system of an image, from the facts read for the list, or by
+    //  reading the image when canRead is set. Unknown until it is known.
+    VolumeKind  GetImageKind (const std::wstring & image, bool canRead = false) const;
+
+    //  Change volume name for ProDOS and Pascal, Change volume number for DOS
+    //  3.3. False for any other file system.
+    static bool  TryGetVolumeLabelVerb (VolumeKind kind, Verb & outVerb);
+
+    //  The volume name or number of the image the format verb acts on.
+    bool     TryGetVolumeLabel (std::wstring & outLabel) const;
+    Outcome  SetVolumeName     (const std::wstring & name);
+    Outcome  SetVolumeNumber   (Byte number);
+
     //  The image a format would act on, or empty. The raw sector and block
     //  verbs act on the same image.
     std::wstring  GetFormatTarget() const override;
@@ -296,11 +309,11 @@ private:
     //  image's tracks takes far longer than a frame.
     struct ImageFacts
     {
-        FileStamp  stamp;
-        bool       checkedFormat = false;
-        bool       unrecognized  = false;
-        bool       checkedKind   = false;
-        bool       isPascal      = false;
+        FileStamp   stamp;
+        bool        checkedFormat = false;
+        bool        unrecognized  = false;
+        bool        checkedKind   = false;
+        VolumeKind  kind          = VolumeKind::Unknown;
     };
 
     static constexpr size_t  kMaxImageFacts = 256;
