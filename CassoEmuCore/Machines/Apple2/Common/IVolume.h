@@ -138,6 +138,26 @@ public:
                                     const FileAttributes  & attributes,
                                     std::vector<Byte>     & outBuffer) const = 0;
 
+    //  Sets the name in the volume directory header, under the file system's
+    //  name rules. Returns ERROR_NOT_SUPPORTED for a volume without a name.
+    virtual HRESULT  SetVolumeName (const std::string & name, std::vector<Byte> & outBuffer) const
+    {
+        UNREFERENCED_PARAMETER (name);
+        UNREFERENCED_PARAMETER (outBuffer);
+
+        return HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED);
+    }
+
+    //  Sets the volume number in the VTOC. Only DOS 3.3 has one. A nibble
+    //  image's address fields are rewritten apart from this.
+    virtual HRESULT  SetVolumeNumber (Byte number, std::vector<Byte> & outBuffer) const
+    {
+        UNREFERENCED_PARAMETER (number);
+        UNREFERENCED_PARAMETER (outBuffer);
+
+        return HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED);
+    }
+
     //  The same changes into a buffer of the blocks the change touches, which
     //  is all a change to a large volume over a store reads. ProDOS and HFS
     //  have them; any other volume fails with ERROR_NOT_SUPPORTED.
@@ -147,6 +167,7 @@ public:
     virtual HRESULT  Delete          (const FilePath &, BlockBuffer &, DeleteOutcome &) const        { return HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED); }
     virtual HRESULT  Rename          (const FilePath &, const std::string &, BlockBuffer &) const    { return HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED); }
     virtual HRESULT  SetAttributes   (const FilePath &, const FileAttributes &, BlockBuffer &) const { return HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED); }
+    virtual HRESULT  SetVolumeName   (const std::string &, BlockBuffer &) const                      { return HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED); }
 };
 
 

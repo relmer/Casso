@@ -3,9 +3,9 @@
 #include "AppleDriveRig.h"
 #include "CassoExplorer/Model/CassoLinkShimBuilder.h"
 #include "CassoLink/CassoLinkProDosDisk.h"
-#include "CassoLink/LinkAudioBootstrap.h"
 #include "CassoLink/LinkProgram.h"
-#include "Devices/Tape/WavCodec.h"
+#include "CassoLink/Session/CassoLinkBlockDevices.h"
+#include "Machines/Apple2/Common/BlockBootBuilder.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -103,6 +103,60 @@ public:
 
 
 
+    TEST_METHOD (SaveLinkDiskImage_AsAPoImage_WritesThe35InchDisk)
+    {
+        Rig                rig;
+        std::vector<Byte>  disk;
+        CassoLinkSettings  serial;
+        LinkShimOptions    options;
+
+        serial.baud  = 9600;
+        options.baud = 9600;
+
+        AssertSucceeded (LinkProgram::BuildUniversalBlockBootDisk (options, BlockBootBuilder::k800KBlocks, disk));
+        AssertSucceeded (rig.actions->GetLinkDisks().SaveLinkDiskImage (L"C:\\Disks\\link.po", serial).hr);
+
+        Assert::IsTrue (rig.io.files["C:\\Disks\\link.po"] == disk);
+    }
+
+
+
+
+    //  A block device gets the block boot disk at the device's size.
+    TEST_METHOD (SaveLinkToDisk_OnABlockDevice_WritesTheBlockBootDisk)
+    {
+        Rig                rig;
+        std::vector<Byte>  volume (BlockBootBuilder::k800KBlocks * BlockBootBuilder::kBlockSize, 0);
+        std::vector<Byte>  disk;
+        LinkShimOptions    options;
+
+        AssertSucceeded (ProDosSkeleton::Write (volume, "BIGDISK"));
+        rig.apple.blockDisk = volume;
+
+        options.baud = CassoLinkSettings::kDefaultBaud;
+        AssertSucceeded (LinkProgram::BuildUniversalBlockBootDisk (options, BlockBootBuilder::k800KBlocks, disk));
+
+        AssertSucceeded (rig.links->Start ("Test"));
+
+        for (auto until = std::chrono::steady_clock::now() + std::chrono::seconds (20);
+             rig.links->GetBlockDevices ("Test").empty() && std::chrono::steady_clock::now() < until; )
+        {
+            rig.links->ProbeDrives();
+            rig.links->BuildTreeEntries();
+            std::this_thread::yield();
+        }
+
+        Assert::AreEqual ((size_t) 1, rig.links->GetBlockDevices ("Test").size(), L"the block device is listed");
+
+        AssertSucceeded (rig.actions->GetLinkDisks().SaveLinkToDisk ("Test", CassoLinkBlockDevices::kFirstDrive).hr);
+        FinishWrite (rig);
+
+        Assert::IsTrue (rig.apple.blockDisk == disk, L"the block device is the block boot disk");
+    }
+
+
+
+
     TEST_METHOD (SaveLinkDiskImage_WriteFails_ReportsTheMessage)
     {
         Rig                    rig;
@@ -165,6 +219,7 @@ public:
         CassoLinkSettings  slow;
         std::vector<Byte>  users = MakeUsersProDos();
         std::vector<Byte>  built;
+        LinkShimOptions    options;
 
         slow.name      = "Test";
         slow.transport = LinkTransport::Emulated;
@@ -175,7 +230,8 @@ public:
         rig.io.files["C:/Disks/Users.dsk"]  = users;
         rig.io.stamps["C:/Disks/Users.dsk"] = FileStamp { users.size(), 1 };
 
-        AssertSucceeded (CassoLinkProDosDisk::Make (users, "C:/Disks/Users.dsk", kSlowBaud, built));
+        options.baud = kSlowBaud;
+        AssertSucceeded (CassoLinkProDosDisk::Make (users, "C:/Disks/Users.dsk", options, built));
 
         rig.Open (2);
         AssertSucceeded (rig.actions->GetLinkDisks().SaveLinkProDosToDisk ("Test", 2, L"C:/Disks/Users.dsk").hr);
@@ -200,77 +256,5 @@ public:
         Assert::IsFalse (outcome.Succeeded());
         Assert::IsTrue  (rig.links->GetPendingJobs().empty(), L"nothing was queued");
         Assert::IsTrue  (rig.Drive (2) == before);
-    }
-
-
-
-
-    TEST_METHOD (SaveCassetteBootstrap_SerialLink_WritesTheShimWav)
-    {
-        Rig                    rig;
-        CassoLinkSettings      serial;
-        std::vector<Byte>      built;
-        std::string            builtCommand;
-        std::string            command;
-        ActionsTypes::Outcome  outcome;
-
-        serial.transport = LinkTransport::Serial;
-
-        AssertSucceeded (LinkAudioBootstrap::BuildWav (CassoLinkShimBuilder::MakeShimOptions (CassoLinkShimBuilder::GetPcName(), serial), built, builtCommand));
-
-        outcome = rig.actions->GetLinkDisks().SaveCassetteBootstrap (L"C:\\Tapes\\link.wav", serial, command);
-
-        AssertSucceeded (outcome.hr);
-        Assert::AreEqual (1, outcome.written);
-        Assert::IsFalse  (built.empty());
-        Assert::IsTrue   (rig.io.files["C:\\Tapes\\link.wav"] == built);
-        Assert::AreEqual (builtCommand, command);
-    }
-
-
-
-
-    TEST_METHOD (SaveCassetteBootstrap_CassetteLink_WritesTheProgramWav)
-    {
-        Rig                    rig;
-        CassoLinkSettings      cassette;
-        TapeAudio              audio;
-        std::vector<Byte>      built;
-        std::string            builtCommand;
-        std::string            command;
-        ActionsTypes::Outcome  outcome;
-
-        cassette.transport = LinkTransport::Cassette;
-
-        AssertSucceeded (LinkAudioBootstrap::BuildCassetteLinkAudio (audio, builtCommand));
-        WavCodec::Encode (audio, built);
-
-        outcome = rig.actions->GetLinkDisks().SaveCassetteBootstrap (L"C:\\Tapes\\link.wav", cassette, command);
-
-        AssertSucceeded (outcome.hr);
-        Assert::AreEqual (1, outcome.written);
-        Assert::IsFalse  (built.empty());
-        Assert::IsTrue   (rig.io.files["C:\\Tapes\\link.wav"] == built);
-        Assert::AreEqual (builtCommand, command);
-    }
-
-
-
-
-    TEST_METHOD (SaveCassetteBootstrap_WriteFails_ReportsTheMessage)
-    {
-        Rig                    rig;
-        CassoLinkSettings      serial;
-        std::string            command;
-        ActionsTypes::Outcome  outcome;
-
-        rig.io.failNextWrite  = true;
-        rig.io.nextWriteError = E_FAIL;
-
-        outcome = rig.actions->GetLinkDisks().SaveCassetteBootstrap (L"C:\\Tapes\\link.wav", serial, command);
-
-        Assert::IsTrue   (outcome.hr == E_FAIL);
-        Assert::AreEqual (std::wstring (L"The cassette bootstrap could not be saved."), outcome.message);
-        Assert::AreEqual (0, outcome.written);
     }
 };

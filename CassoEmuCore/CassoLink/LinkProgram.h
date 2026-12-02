@@ -231,10 +231,11 @@ public:
     //  The CassoLink ProDOS disk's CASSOLINK file, loaded and run at
     //  kInstallerAddress: the installer, then the driver as assembled at
     //  kDriverAddress, then the offset of each of its bytes with a high byte
-    //  in it, two bytes each, low first. speedControl is the 6551's control
-    //  byte for the connection's speed (GetSpeedControl). outErrors has the
-    //  assembler's errors.
-    static HRESULT      BuildVirtualDrive  (Byte speedControl, std::vector<Byte> & outFile, std::string & outErrors);
+    //  in it, two bytes each, low first. A 6551 build runs at the options'
+    //  speed and, with a dial command, dials a Wi-Fi modem first; a W5100
+    //  build uses the options' slot and network. Any other chip is
+    //  ERROR_NOT_SUPPORTED. outErrors has the assembler's errors.
+    static HRESULT      BuildVirtualDrive  (const LinkShimOptions & options, std::vector<Byte> & outFile, std::string & outErrors);
 
     //  The CassoLink SOS disk's SOS.INTERP, as SOS loads it: the header
     //  Apple's SOS Reference Manual specifies, then the SOS build, its speed
@@ -245,7 +246,7 @@ public:
 
     static constexpr Word    kInstallerAddress = 0x2000;
     static constexpr Word    kDriverAddress    = 0x9200;
-    static constexpr size_t  kDriverLimit      = 0x300;
+    static constexpr size_t  kDriverLimit      = 0x400;
 
     static constexpr Word    kModuleAddress   = 0x5000;
     static constexpr size_t  kModuleLimit     = 0x4000;
@@ -276,6 +277,10 @@ public:
     //  both.
     static HRESULT      AssembleUniversal      (std::vector<Byte> & outBytes, std::string & outErrors);
     static HRESULT      BuildUniversalBootDisk (const LinkShimOptions & options, std::vector<Byte> & outDisk);
+
+    //  The universal boot disk for a block device, such as an 800K 3.5-inch
+    //  drive, `blocks` blocks: block 0 loads the same payload.
+    static HRESULT      BuildUniversalBlockBootDisk (const LinkShimOptions & options, size_t blocks, std::vector<Byte> & outDisk);
 
     //  The disk's payload, as it is loaded from kUniversalAddress.
     static HRESULT      BuildUniversalPayload  (const LinkShimOptions & options, std::vector<Byte> & outPayload);

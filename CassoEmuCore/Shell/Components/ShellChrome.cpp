@@ -1046,7 +1046,9 @@ void ShellChrome::UpdateViewportLayout (int widthPx, int heightPx)
     // covers the picture, and the //c switch strip under it stays in view.
     // A 2D theme has no center band, so its strip ends at the top of the
     // switch strip, or at the client's bottom on a machine without one.
-    m_driveStripAreaPx = m_shell.m_renderer->GetD3D().IsFullscreen() ? RECT { 0, 0, widthPx, heightPx }
+    // Fullscreen, it ends at the top of the status bar, which is along the
+    // bottom edge as it is in a window.
+    m_driveStripAreaPx = m_shell.m_renderer->GetD3D().IsFullscreen() ? RECT { 0, 0, widthPx, heightPx - GetFullscreenStatusPx() }
                                                                      : m_centerBand.GetBounds();
 
     if (IsRectEmpty (&m_driveStripAreaPx))
@@ -1644,6 +1646,7 @@ void ShellChrome::ApplyThemeToChrome (const CassoTheme & theme)
     // window was built, leaving skeuomorphic blue tips over a green
     // RetroTerminal chrome.
     m_toolbarTooltip.SetTheme   (theme);
+    m_statusTooltip.SetTheme    (theme);
     m_switchBarTooltip.SetTheme (theme);
     m_driveTooltip.SetTheme     (theme);
     m_captionTooltip.SetTheme   (theme);
@@ -2376,6 +2379,21 @@ void ShellChrome::SetStandInOverlaysHidden (bool hidden)
         SyncStandInBanner();
         SyncNotice();
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellChrome::GetFullscreenStatusPx
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int ShellChrome::GetFullscreenStatusPx()
+{
+    return m_shell.m_settings->GetPrefs().showStatusBar ? m_shell.m_scaler.ToPx (m_status.GetBar().GetBandDp()) : 0;
 }
 
 

@@ -204,10 +204,10 @@ void ShellStatusBar::Relayout()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ShellStatusBar::PlaceFullscreen (const RECT & client, float progress, int stripTopPx)
+void ShellStatusBar::PlaceFullscreen (const RECT & client, float progress)
 {
     int   heightPx = m_shell.m_scaler.ToPx (m_bar.GetBandDp());
-    int   bottom   = stripTopPx;
+    int   bottom   = client.bottom + heightPx - (int) (progress * (float) heightPx);
 
 
 
@@ -215,12 +215,6 @@ void ShellStatusBar::PlaceFullscreen (const RECT & client, float progress, int s
     {
         HideFullscreen();
         return;
-    }
-
-    //  With no strip showing, the bar slides up from the bottom edge itself.
-    if (stripTopPx >= client.bottom)
-    {
-        bottom = client.bottom + heightPx - (int) (progress * (float) heightPx);
     }
 
     m_bar.Layout     (RECT { client.left, bottom - heightPx, client.right, bottom }, m_shell.m_scaler);

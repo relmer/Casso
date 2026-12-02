@@ -39,6 +39,20 @@ Entries before versioning was introduced use dates only.
 - A Phosphor theme: green phosphor on black glass, in the VT323 terminal font,
   with inverse-video menu highlights.
 - A proper `--help` dialog.
+- Casso Explorer's Bootstrap the Apple opens one dialog for every way of
+  starting the Apple: a Super Serial Card, either //c serial port, or the
+  cassette input. Only the steps for that choice are listed.
+- Write CassoLink disk to, on a linked drive, and Save CassoLink disk image,
+  on a connection, open one dialog with the Apple II boot disk, the ProDOS disk
+  with virtual drives and the Apple /// boot disk. A disk that doesn't fit the
+  drive or connection is grayed out with the reason.
+- Change volume name and Change volume number on a disk image's right-click
+  menu in Casso Explorer. A .nib or .woz image gets the new DOS 3.3 volume
+  number in every sector's address field too.
+- The CassoLink ProDOS disk's virtual drives work over a Wi-Fi modem and an
+  Uthernet II.
+- A CassoLink boot disk for a 3.5-inch drive or a hard disk. Save it as an 800K
+  image, or write it to a linked block device.
 
 ### Changed
 

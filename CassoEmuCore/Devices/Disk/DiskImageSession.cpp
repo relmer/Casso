@@ -1184,14 +1184,16 @@ Error:
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT DiskImageSession::SaveAndCommit (
-    const OpenedImage   & opened,
-    const vector<Byte>  & editedSectors,
-    DiskCommandResult   & result)
+    const OpenedImage          & opened,
+    const vector<Byte>         & editedSectors,
+    DiskCommandResult          & result,
+    const std::optional<Byte>  & addressVolume)
 {
     HRESULT       hr = S_OK;
     std::string   refusal;
     std::string   reason;
     vector<Byte>  newFileBytes;
+    vector<Byte>  saved;
 
 
 
@@ -1203,6 +1205,18 @@ HRESULT DiskImageSession::SaveAndCommit (
            : refusal;
 
     CHRF (hr, RefuseCommit (opened.imagePath, reason, result));
+
+    if (addressVolume.has_value())
+    {
+        saved = std::move (newFileBytes);
+
+        hr     = VolumeImage::SetAddressVolume (saved, opened.imagePath, *addressVolume, newFileBytes, refusal);
+        reason = refusal.empty()
+               ? std::string ("could not be rewritten with the new volume number")
+               : refusal;
+
+        CHRF (hr, RefuseCommit (opened.imagePath, reason, result));
+    }
 
     hr = CommitImage (opened, newFileBytes, result);
     CHR (hr);

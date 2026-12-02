@@ -522,7 +522,6 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
     m_chrome->m_toolbarTooltip.SetTheme      (m_chrome->m_chromeTheme);
     m_chrome->m_statusTooltip.SetPopupHost   (m_host.get());
     m_chrome->m_statusTooltip.SetTheme       (m_chrome->m_chromeTheme);
-    m_chrome->m_statusTooltip.SetStaysBelow  (true);
 
     // The //c switch strip shares the same deferred-tooltip pattern.
     m_chrome->m_switchBarTooltip.SetPopupHost (m_host.get());

@@ -2,6 +2,8 @@
 
 #include "Pch.h"
 
+struct LinkShimOptions;
+
 
 
 
@@ -28,6 +30,7 @@ public:
     //  usersDisk is a 140K ProDOS disk image's file, in any 140K format
     //  VolumeImage loads; outImage is the new disk in DOS 3.3 sector order,
     //  as a .dsk has it. ERROR_FILE_NOT_FOUND when the user's disk lacks
-    //  PRODOS or BASIC.SYSTEM.
-    static HRESULT  Make (const std::vector<Byte> & usersDisk, const std::string & usersPath, DWORD baud, std::vector<Byte> & outImage);
+    //  PRODOS or BASIC.SYSTEM. The driver is built for the options'
+    //  connection; ERROR_INVALID_NETNAME for a W5100 with no address.
+    static HRESULT  Make (const std::vector<Byte> & usersDisk, const std::string & usersPath, const LinkShimOptions & options, std::vector<Byte> & outImage);
 };

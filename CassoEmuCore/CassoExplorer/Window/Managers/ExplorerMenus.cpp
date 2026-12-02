@@ -132,6 +132,8 @@ const wchar_t * ExplorerMenus::GetVerbLabel (CassoExplorerActions::Verb verb)
         case CassoExplorerActions::Verb::NewFolder:      return L"&Folder";
         case CassoExplorerActions::Verb::Format:         return L"&Format disk image...";
         case CassoExplorerActions::Verb::Krunch:         return L"&Krunch disk";
+        case CassoExplorerActions::Verb::ChangeVolumeName:   return L"Change volume na&me...";
+        case CassoExplorerActions::Verb::ChangeVolumeNumber: return L"Change volume num&ber...";
         case CassoExplorerActions::Verb::ReadSectors:    return L"Save &sectors to a file...";
         case CassoExplorerActions::Verb::WriteSectors:   return L"&Overwrite sectors from a file...";
         case CassoExplorerActions::Verb::ReadBlocks:     return L"Save &blocks to a file...";

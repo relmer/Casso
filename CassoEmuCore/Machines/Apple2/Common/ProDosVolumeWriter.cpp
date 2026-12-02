@@ -1612,6 +1612,67 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ProDosVolumeWriter::SetVolumeName
+//
+//  The volume directory header's name and its GS/OS case word, which sits in
+//  the header at the offset a file entry has it. No block moves.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT ProDosVolumeWriter::SetVolumeName (const std::string & to, BlockBuffer & outBuffer) const
+{
+    HRESULT                hr         = S_OK;
+    bool                   sizeOk     = ProDosSkeleton::IsValidVolumeSize (m_volume.m_sectors.size());
+    bool                   nameOk     = false;
+    bool                   isVolume   = false;
+    size_t                 headerAt   = ProDosSkeleton::kOffFirstEntry;
+    size_t                 i          = 0;
+    Word                   caseFlags  = 0;
+    Byte                   headerType = 0;
+    std::string            name;
+    BlockBuffer            result;
+    VolumeIntegrityReport  report;
+
+
+
+    CBREx (sizeOk, E_INVALIDARG);
+
+    nameOk = TryEncodeDirectoryName (to, name, caseFlags);
+    CBREx (nameOk, HRESULT_FROM_WIN32 (ERROR_INVALID_NAME));
+
+    headerType = m_volume.ReadByte (ProDosSkeleton::kDirKeyBlock, headerAt + ProDosSkeleton::kHdrOffTypeName);
+    isVolume   = (headerType & 0xF0) == ProDosSkeleton::kStorageVolumeDir;
+    CBREx (isVolume, HRESULT_FROM_WIN32 (ERROR_UNRECOGNIZED_VOLUME));
+
+    hr = m_volume.BuildIntegrityReport (report);
+    CHRA (hr);
+
+    result = BlockBuffer (m_volume.m_sectors);
+
+    WriteByteAt (result, ProDosSkeleton::kDirKeyBlock, headerAt + ProDosSkeleton::kHdrOffTypeName,
+                 (Byte) (ProDosSkeleton::kStorageVolumeDir | (Byte) name.size()));
+
+    for (i = 0; i < ProDosSkeleton::kVolumeNameBytes; i++)
+    {
+        WriteByteAt (result, ProDosSkeleton::kDirKeyBlock, headerAt + ProDosSkeleton::kHdrOffName + i,
+                     (i < name.size()) ? (Byte) name[i] : (Byte) 0);
+    }
+
+    WriteWordAt (result, ProDosSkeleton::kDirKeyBlock, headerAt + ProDosSkeleton::kEntOffCaseFlags, caseFlags);
+
+    hr = ProDosVolume::HandBackVerifiedResult (report, result, outBuffer);
+    CHRA (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ProDosVolumeWriter::SetAttributes
 //
 //  Each field of the record whose has flag is set, and nothing else: no block

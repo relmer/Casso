@@ -371,7 +371,7 @@ public:
     bool         TryMakeHoverLabelQuad    (const DeskSceneComposition & comp, const SIZE & cellPx, float corners[4][3]);
     bool         GetExtraLabelAnchor      (const DeskSceneComposition & comp, int extra, float outAnchor[3]) const;
     bool         TryMakeDriveRowQuad      (const DeskSceneComposition & comp, bool isExtra, int index, int row,
-                                           const SIZE & size, int gapPx, int offsetXPx, float corners[4][3]) const;
+                                           const SIZE & size, int gapPx, int offsetXPx, float corners[4][3], int dropPx = 0) const;
     void         SetSceneCaptionNames     (const DeskSceneComposition & comp, std::array<std::wstring, s_kSceneLabelCount> & names) const;
 
     // Splits a drive's name strip between the name and the info icon after

@@ -3975,9 +3975,15 @@ it was.
   two drives in a free slot's entries in ProDOS's device table, and each
   block read or written MUST go to the image set for that drive in the
   connection's settings, written in place at its offset in the file. The
-  driver MUST lower HIMEM by no more than 1 KB beside BASIC.SYSTEM.
+  driver MUST take only the pages below HIMEM that it needs, and its setup
+  code MUST NOT stay in memory.
 - **FR-201**: A block write the link doesn't complete MUST return ProDOS's
   I/O error, and the image MUST have that block whole or not at all.
+- **FR-331**: The CassoLink ProDOS disk MUST serve its virtual drives over a
+  Wi-Fi modem and an Uthernet II as well as a serial port. The disk MUST be
+  made with the driver for the connection it is made on: the 6551 driver for
+  a serial port or a Wi-Fi modem, which dials this PC first, and a W5100
+  driver for an Uthernet II.
 
 **Cassette disks**
 
@@ -4693,6 +4699,9 @@ it was.
 - **SC-056**: A file saved on a CassoLink virtual drive from BASIC.SYSTEM is
   in the image on the PC when the save returns, on an emulated //c and on
   the owner's //c.
+- **SC-084**: On an emulated Apple, a file saved from BASIC.SYSTEM to each
+  CassoLink virtual drive over a Wi-Fi modem and over an Uthernet II is in
+  the image on the PC when the save returns.
 - **SC-057**: A 140K disk sent each way over cassette audio in Casso is
   identical to its source.
 - **SC-058**: Each file in a tape recording Casso Explorer writes loads and

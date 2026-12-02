@@ -204,6 +204,29 @@ bool BlockImageFile::IsBlockExtension (const std::string & path)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BlockImageFile::IsTrackExtension
+//
+//  The raw extensions the track inspector also opens.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BlockImageFile::IsTrackExtension (const std::string & path)
+{
+    std::string  lower = path;
+
+
+
+    std::transform (lower.begin(), lower.end(), lower.begin(), [] (char c) { return (char) std::tolower ((unsigned char) c); });
+
+    return lower.ends_with (".po") || lower.ends_with (".dsk") || lower.ends_with (".do");
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BlockImageFile::IsBlockImage
 //
 //  An image in a gzip file or a ZIP is opened to look at its header.
@@ -242,12 +265,11 @@ bool BlockImageFile::IsBlockImage (IDiskFileIo & fileIo, const std::string & pat
     }
     else if (IsTwoImgHeader (header))
     {
-        isBlock = ReadLittleLong (header, kTwoImgFormat) == kTwoImgProDos
-               && GetTwoImgDataBytes (header) > kFloppyBytes;
+        isBlock = ReadLittleLong (header, kTwoImgFormat) == kTwoImgProDos;
     }
     else
     {
-        isBlock = stamp.sizeBytes > kFloppyBytes && stamp.sizeBytes % kBlockBytes == 0;
+        isBlock = stamp.sizeBytes % kBlockBytes == 0 && (stamp.sizeBytes > kFloppyBytes || !IsTrackExtension (path));
     }
 
 Error:

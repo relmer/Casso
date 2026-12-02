@@ -175,6 +175,23 @@ public:
     }
 
 
+    //  A GS/OS disk's boot code prints GS/OS REQUIRES APPLE IIGS HARDWARE
+    //  and loops. The disk booted; Casso doesn't emulate the IIgs.
+    TEST_METHOD (Judge_AGsOsDiskOnAnEightBitApple_Booted)
+    {
+        BootProbe::Limits  limits;
+        std::string        reason;
+        BootProbe::Trace   gsos = MakeTrace (100, 1, 11, 22, 40);
+
+
+
+        gsos.rows = { "", " GS/OS REQUIRES APPLE IIGS HARDWARE" };
+
+        Assert::IsTrue (BootProbe::Judge (gsos, limits, reason) == BootVerdict::Booted);
+        Assert::IsTrue (reason.find ("IIgs") != std::string::npos, TextEncoding::NarrowToWide (reason).c_str());
+    }
+
+
     //  The //c ROM's "Check Disk Drive." screen is a disk with no boot code.
     TEST_METHOD (Judge_TheCheckDiskDriveScreen_IsNotBootable)
     {
@@ -257,4 +274,104 @@ public:
 
         Assert::IsTrue (report.verdict == BootVerdict::DidNotBoot, TextEncoding::NarrowToWide (report.reason).c_str());
     }
+
+
+    //  An 800K or 400K sector image, or a 3.5-inch WOZ, is a 3.5-inch disk.
+    TEST_METHOD (IsBlockZeroEmpty_IsAFirstBlockOfZeros)
+    {
+        std::vector<Byte>  volume (4 * 512, 0);
+
+
+
+        Assert::IsTrue (BootProbe::IsBlockZeroEmpty (volume));
+
+        volume[1] = 0x01;
+        Assert::IsFalse (BootProbe::IsBlockZeroEmpty (volume), L"a boot loader's first bytes");
+
+        volume[1]   = 0;
+        volume[512] = 0xFF;
+        Assert::IsTrue (BootProbe::IsBlockZeroEmpty (volume), L"block 1 isn't the boot block");
+    }
+
+
+    TEST_METHOD (IsThreeAndAHalf_IsTheImagesSize_OrItsWozDiskType)
+    {
+        std::vector<Byte>  woz35 (80, 0);
+        std::vector<Byte>  woz525 (80, 0);
+
+
+
+        for (std::vector<Byte> * woz : { &woz35, &woz525 })
+        {
+            std::copy_n ("WOZ2\xFF\x0A\x0D\x0A", 8, woz->begin());
+            std::copy_n ("INFO", 4, woz->begin() + 12);
+            (*woz)[16] = 60;
+            (*woz)[20] = 2;
+        }
+
+        woz35[21]  = 2;
+        woz525[21] = 1;
+
+        Assert::IsTrue  (BootProbe::IsThreeAndAHalf (std::vector<Byte> (k800KBytes, 0), DiskFormat::Po));
+        Assert::IsTrue  (BootProbe::IsThreeAndAHalf (std::vector<Byte> (k800KBytes / 2, 0), DiskFormat::Po), L"a single-sided disk");
+        Assert::IsFalse (BootProbe::IsThreeAndAHalf (std::vector<Byte> (NibbleFormat::kImageByteSize, 0), DiskFormat::Po));
+        Assert::IsTrue  (BootProbe::IsThreeAndAHalf (woz35, DiskFormat::Woz));
+        Assert::IsFalse (BootProbe::IsThreeAndAHalf (woz525, DiskFormat::Woz));
+    }
+
+
+    //  An 800K disk boots in the //c Plus's internal 3.5-inch drive: its
+    //  block 0, loaded at $800 and run at $801, waits a moment as a loader
+    //  does, puts a character on the screen and waits for a key.
+    TEST_METHOD (Probe_OfAn800KBootBlock_BootsOnTheIIcPlus)
+    {
+        TestMachine        machine ("Apple2cPlus");
+        BootReport         report;
+        std::vector<Byte>  image (k800KBytes, 0);
+        BootProbe::Limits  limits;
+        const Byte         code[] =
+        {
+            0x01,                   //  one block to load
+            0xA2, 0x20,             //  $801  LDX #$20
+            0xA9, 0xFF,             //  $803  LDA #$FF
+            0x20, 0xA8, 0xFC,       //  $805  JSR WAIT
+            0xCA,                   //  $808  DEX
+            0xD0, 0xF8,             //  $809  BNE $803
+            0xA9, 0xC1,             //  $80B  LDA #'A'
+            0x8D, 0x00, 0x04,       //  $80D  STA $0400
+            0xAD, 0x00, 0xC0,       //  $810  LDA KBD
+            0x10, 0xFB,             //  $813  BPL $810
+            0x4C, 0x10, 0x08,       //  $815  JMP $0810
+        };
+
+
+
+        std::copy (std::begin (code), std::end (code), image.begin());
+
+        AssertSucceeded (BootProbe::Probe (machine, machine.GetBuilder(), image, DiskFormat::Po, limits, report));
+
+        Assert::IsTrue (report.verdict == BootVerdict::Booted, TextEncoding::NarrowToWide (report.reason).c_str());
+    }
+
+
+    //  An 800K disk with no boot code ends at the //c Plus ROM's message,
+    //  not at a missing drive.
+    TEST_METHOD (Probe_OfAnEmpty800KDisk_IsNotBootable)
+    {
+        TestMachine        machine ("Apple2cPlus");
+        BootReport         report;
+        std::vector<Byte>  image (k800KBytes, 0);
+        BootProbe::Limits  limits;
+
+
+
+        AssertSucceeded (BootProbe::Probe (machine, machine.GetBuilder(), image, DiskFormat::Po, limits, report));
+
+        Assert::IsTrue (report.verdict != BootVerdict::Booted, TextEncoding::NarrowToWide (report.reason).c_str());
+        Assert::IsTrue (report.reason.find ("never turned on") == std::string::npos, TextEncoding::NarrowToWide (report.reason).c_str());
+    }
+
+private:
+
+    static constexpr size_t  k800KBytes = 1600 * 512;
 };

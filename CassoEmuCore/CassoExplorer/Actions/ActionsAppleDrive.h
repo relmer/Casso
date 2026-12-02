@@ -90,7 +90,10 @@ public:
     void     PutItemsOnAppleDrive     (const std::string & link, int drive, const std::string & directory, std::vector<std::string> taken,
                                        const std::vector<std::wstring> & hostPaths, const ActionsTypes::AddressFn & askAddress, ActionsTypes::Outcome & inOutOutcome);
 
-    static void  SubmitWrite (CassoLinkConnections & links, const std::string & link, int drive, CassoLinkConnections::Queuer queue, ActionsTypes::Outcome & inOutOutcome);
+    //  onNoDisk, when set, is called instead of reporting a write that failed
+    //  because the drive has no disk.
+    static void  SubmitWrite (CassoLinkConnections & links, const std::string & link, int drive, CassoLinkConnections::Queuer queue, ActionsTypes::Outcome & inOutOutcome,
+                              std::function<void()> onNoDisk = {});
 
 private:
     friend class CassoExplorerActions;

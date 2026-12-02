@@ -5,10 +5,10 @@
 #include "CassoLink/FullSend/FullSendDisk.h"
 #include "CassoLink/FullSend/FullSendManifestFile.h"
 #include "Core/TextEncoding.h"
+#include "DiskCheck/BootImage.h"
 #include "DiskCheck/BootProbe.h"
 #include "DiskCheck/BootTitle.h"
 #include "DiskCheck/GivenNames.h"
-#include "Devices/Disk/Store/DiskSourceFormat.h"
 #include "Devices/Disk/Inspector/Repair/FileSystemCheck.h"
 #include "FileTypes/SaveSummary.h"
 #include "Machines/Apple2/Common/CpmVolume.h"
@@ -366,8 +366,8 @@ void ExplorerBootWorker::WaitUntilIdle()
 //
 //  ExplorerBootWorker::Check
 //
-//  A file that can't be read, or isn't a disk image by its extension, has
-//  no report.
+//  A file that can't be read, isn't a disk image by its extension, or isn't
+//  a floppy has no report.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -379,12 +379,14 @@ ExplorerBootWorker::Result ExplorerBootWorker::Check (const std::wstring & path,
     std::string            narrow   = TextEncoding::WideToNarrow (path);
     DiskFormat             format   = DiskFormat::Dsk;
     std::vector<Byte>      bytes;
+    std::vector<Byte>      disk;
     std::vector<Byte>      png;
     BootReport             report;
     ThumbnailRecord        record;
     BootProbe::Limits      limits;
     IDiskFileIo          * fileIo   = nullptr;
     GivenNames           * given    = nullptr;
+    bool                   isKnown  = false;
     bool                   isOpen   = false;
 
 
@@ -399,8 +401,8 @@ ExplorerBootWorker::Result ExplorerBootWorker::Check (const std::wstring & path,
         given  = m_given;
     }
 
-    hr = DiskSourceFormat::GetSourceFormatByExtension (narrow, format);
-    CHR (hr);
+    isKnown = BootImage::IsKnownExtension (narrow);
+    CBREx (isKnown, HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED));
 
     {
         std::ifstream  in (file, std::ios::binary);
@@ -415,7 +417,12 @@ ExplorerBootWorker::Result ExplorerBootWorker::Check (const std::wstring & path,
 
     CBREx (isOpen, HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND));
 
-    hr = BootCheck::Run (bytes, format, model, limits, m_build, report, result.machine, result.missing);
+    //  A container is booted as the disk inside it. The steps after the boot
+    //  read the file as it is, since VolumeImage opens containers itself.
+    hr = BootImage::GetDisk (narrow, bytes, disk, format);
+    CHR (hr);
+
+    hr = BootCheck::Run (disk, format, model, limits, m_build, report, result.machine, result.missing);
     CHR (hr);
 
     //  A CP/M data disk has no system on tracks 0 to 2, and its boot runs

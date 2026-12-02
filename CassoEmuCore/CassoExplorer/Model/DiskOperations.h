@@ -157,6 +157,11 @@ public:
     Result  SetAttributes (const std::string & imagePath, const std::string & name, const FileAttributes & attributes,
                            size_t catalogIndex = kNoIndex);
 
+    //  The name in the volume directory header, or a DOS 3.3 volume's number,
+    //  which a .nib or .woz image also has in every address field.
+    Result  SetVolumeName   (const std::string & imagePath, const std::string & name);
+    Result  SetVolumeNumber (const std::string & imagePath, Byte number);
+
     //  The options a command-line invocation of this verb would parse to.
     static CommandLineOptions  MakeOptions (Command command, const std::string & imagePath);
 
@@ -188,7 +193,7 @@ private:
     VolumeKind  GetChoice (const std::string & imagePath) const;
 
     Result  CommitEdit (const std::string & imagePath, const DiskImageSession::OpenedImage & opened,
-                        const std::vector<Byte> & edited);
+                        const std::vector<Byte> & edited, const std::optional<Byte> & addressVolume = std::nullopt);
 
     //  A change to a ProDOS or HFS volume on a partition of a card, made by
     //  the block through CardVolumeEdit. False, with nothing done, for any

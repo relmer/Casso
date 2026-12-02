@@ -127,6 +127,15 @@ public:
                           vector<Byte>        & outFileBytes,
                           std::string         & outRefusalReason);
 
+    //  A .nib or .woz file with the volume in every address field set to
+    //  olume, for a DOS 3.3 volume number change. Any other file comes back
+    //  as it is, since its address fields are made when it is read.
+    static HRESULT  SetAddressVolume (const vector<Byte>  & fileBytes,
+                                      const std::string   & path,
+                                      Byte                  volume,
+                                      vector<Byte>        & outFileBytes,
+                                      std::string         & outRefusalReason);
+
     //  Tracks whose sectors differ between two buffers of the same volume.
     //  Ascending, and empty when the two agree.
     static void     CollectChangedTracks (const vector<Byte> & priorSectors,
