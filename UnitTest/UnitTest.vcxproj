@@ -602,6 +602,7 @@
     <ClCompile Include="CassoLink\TrackVerifierTests.cpp" />
     <ClCompile Include="CassoLink\LinkedDiskTests.cpp" />
     <ClCompile Include="CassoLink\AdtProServerSessionTests.cpp" />
+    <ClCompile Include="CassoLink\CassoLinkBlockBootDiskTests.cpp" />
     <ClCompile Include="CassoLink\CassoLinkBootDiskTests.cpp" />
     <ClCompile Include="CassoLink\CassoLinkFaultTests.cpp" />
     <ClCompile Include="CassoLink\FakeAppleContractTests.cpp" />
@@ -808,6 +809,7 @@
     <ClCompile Include="EmuTests\Phase9IntegrationTests.cpp" />
     <ClCompile Include="EmuTests\Phase11IntegrationTests.cpp" />
     <ClCompile Include="EmuTests\BootRomDecoderTests.cpp" />
+    <ClCompile Include="EmuTests\BlockBootBuilderTests.cpp" />
     <ClCompile Include="EmuTests\BootDiskTests.cpp" />
     <ClCompile Include="EmuTests\GameBootTests.cpp" />
     <ClCompile Include="EmuTests\DiskWritePathTests.cpp" />

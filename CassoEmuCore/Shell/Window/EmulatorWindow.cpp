@@ -731,6 +731,8 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
             case IDM_VIEW_FLOPPIES_ON_DESK:   visible = m_scene->HasDriveClass (DeskDriveClass::Floppy);                            break;
             case IDM_VIEW_HARD_DISKS_ON_DESK: visible = m_scene->HasDriveClass (DeskDriveClass::HardDisk);                          break;
             case IDM_VIEW_RECORDER_ON_DESK:   visible = m_tapeDeck->IsTapeRecorderShown() && DeskSceneActive();                     break;
+            case IDM_VIEW_MONITOR_FRAME:      visible = DeskSceneActive();                                                          break;
+            case IDM_VIEW_SWITCH_BAR:         visible = MachineHasCaseSwitches();                                                   break;
 
             // The //c Plus's port drives are plugged in from the plug-in rows.
             // Each row is visible only while the port has room for its kind.
@@ -805,6 +807,18 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
             case IDM_VIEW_RECORDER_ON_DESK:
             {
                 return EmulatorCommands::GetRecorderPlaceLabel (!m_tapeDeck->IsRecorderDocked());
+            }
+
+            case IDM_VIEW_MONITOR_FRAME:
+            {
+                return m_settings->GetPrefs().crtMonitor ? std::wstring (L"Hide mo&nitor frame")
+                                                         : std::wstring (L"Show mo&nitor frame");
+            }
+
+            case IDM_VIEW_SWITCH_BAR:
+            {
+                return m_settings->GetPrefs().showSwitchBar ? std::wstring (L"Hide //c s&witch bar")
+                                                            : std::wstring (L"Show //c s&witch bar");
             }
 
             case IDM_DISK_WP1:
@@ -1718,7 +1732,7 @@ DxuiMessageResult EmulatorShell::OnSize (UINT widthPx, UINT heightPx)
             }
 
             m_chrome->m_chromeSizedForHasDisk = (m_disks->GetManager() != nullptr) && m_disks->GetManager()->HasSlot6Controller();
-            m_chrome->m_chromeSizedForApple2c = MachineHasCaseSwitches();
+            m_chrome->m_chromeSizedForApple2c = IsSwitchBarShown();
         }
         else
         {
@@ -1804,7 +1818,7 @@ DxuiMessageResult EmulatorShell::OnSize (UINT widthPx, UINT heightPx)
             // window size now accounts for. ReflowChromeForMachineChange reads
             // these pre-switch values to grow/shrink the window by the band delta.
             m_chrome->m_chromeSizedForHasDisk = fHasDisk;
-            m_chrome->m_chromeSizedForApple2c = MachineHasCaseSwitches();
+            m_chrome->m_chromeSizedForApple2c = IsSwitchBarShown();
 
             // On the auto-hide strip, the band surface is the strip's, which
             // places it each frame; a resize doesn't change it.

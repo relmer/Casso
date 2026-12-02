@@ -52,6 +52,10 @@ struct GlobalUserPrefs
     // The status bar along the bottom of the window.
     bool         showStatusBar       = true;
 
+    // The //c's switch bar under the drives. Only a machine with case switches
+    // has one.
+    bool         showSwitchBar       = true;
+
     // Whether Casso Explorer has been opened, which stops its toolbar
     // button's sparkle.
     bool         explorerButtonTried = false;

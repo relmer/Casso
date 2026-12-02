@@ -40,16 +40,11 @@ std::vector<LinkDiskChoices::Choice> LinkDiskChoices::Build (LinkTransport trans
         appleII.enabled = false;
         appleII.reason  = L"A cassette connection is started with Bootstrap the Apple.";
     }
-    else if (block)
-    {
-        appleII.enabled = false;
-        appleII.reason  = L"This disk is made for a 5.25\" drive.";
-    }
 
     if (!HasVirtualDrives (transport))
     {
         prodos.enabled = false;
-        prodos.reason  = L"Virtual drives work over a serial cable or Casso's emulated serial port.";
+        prodos.reason  = L"Virtual drives work over a serial cable, a Wi-Fi modem, an Uthernet II, or Casso's emulated serial port.";
     }
     else if (block)
     {
@@ -117,7 +112,8 @@ bool LinkDiskChoices::NeedsUsersDisk (Kind kind)
 
 bool LinkDiskChoices::HasVirtualDrives (LinkTransport transport)
 {
-    return transport == LinkTransport::Serial || transport == LinkTransport::Tcp || transport == LinkTransport::Emulated;
+    return transport == LinkTransport::Serial || transport == LinkTransport::Tcp || transport == LinkTransport::Emulated
+        || transport == LinkTransport::WifiModem || transport == LinkTransport::Uthernet;
 }
 
 

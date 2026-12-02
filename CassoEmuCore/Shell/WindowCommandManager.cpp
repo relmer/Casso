@@ -457,6 +457,7 @@ WindowCommandRoute WindowCommandManager::GetCommandRoute (int id)
     else if (id == IDM_VIEW_DRIVE_STRIP)                                   { route = WindowCommandRoute::View; }
     else if (id == IDM_VIEW_AUTOHIDE_DRIVES)                               { route = WindowCommandRoute::View; }
     else if (id == IDM_VIEW_STATUS_BAR)                                    { route = WindowCommandRoute::View; }
+    else if (id == IDM_VIEW_MONITOR_FRAME || id == IDM_VIEW_SWITCH_BAR)    { route = WindowCommandRoute::View; }
     else if (id == IDM_VIEW_FLOPPIES_ON_DESK || id == IDM_VIEW_HARD_DISKS_ON_DESK) { route = WindowCommandRoute::View; }
     else if (id == IDM_VIEW_RECORDER_ON_DESK)                              { route = WindowCommandRoute::View; }
     else if (id == IDM_VIEW_ZOOM_IN || id == IDM_VIEW_ZOOM_OUT)            { route = WindowCommandRoute::View; }
@@ -958,6 +959,20 @@ void WindowCommandManager::OnViewCommand (int id)
             m_shell.m_settings->GetPrefs().showStatusBar = !m_shell.m_settings->GetPrefs().showStatusBar;
             m_shell.m_settings->SaveGlobalPrefs();
             m_shell.m_chrome->ReflowChromeForChangeBand();
+            break;
+        }
+
+        case IDM_VIEW_MONITOR_FRAME:
+        {
+            m_shell.m_chrome->SetCrtMonitorEnabled (!m_shell.m_settings->GetPrefs().crtMonitor);
+            break;
+        }
+
+        // The picture grows or shrinks by the bar's height, as for the status
+        // bar.
+        case IDM_VIEW_SWITCH_BAR:
+        {
+            m_shell.m_chrome->SetSwitchBarShown (!m_shell.m_settings->GetPrefs().showSwitchBar);
             break;
         }
 

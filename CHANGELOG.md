@@ -49,6 +49,10 @@ Entries before versioning was introduced use dates only.
 - Change volume name and Change volume number on a disk image's right-click
   menu in Casso Explorer. A .nib or .woz image gets the new DOS 3.3 volume
   number in every sector's address field too.
+- The CassoLink ProDOS disk's virtual drives work over a Wi-Fi modem and an
+  Uthernet II.
+- A CassoLink boot disk for a 3.5-inch drive or a hard disk. Save it as an 800K
+  image, or write it to a linked block device.
 
 ### Changed
 

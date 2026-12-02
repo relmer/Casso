@@ -4,6 +4,8 @@
 #include "CassoExplorer/Model/CassoLinkShimBuilder.h"
 #include "CassoLink/CassoLinkProDosDisk.h"
 #include "CassoLink/LinkProgram.h"
+#include "CassoLink/Session/CassoLinkBlockDevices.h"
+#include "Machines/Apple2/Common/BlockBootBuilder.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -101,6 +103,60 @@ public:
 
 
 
+    TEST_METHOD (SaveLinkDiskImage_AsAPoImage_WritesThe35InchDisk)
+    {
+        Rig                rig;
+        std::vector<Byte>  disk;
+        CassoLinkSettings  serial;
+        LinkShimOptions    options;
+
+        serial.baud  = 9600;
+        options.baud = 9600;
+
+        AssertSucceeded (LinkProgram::BuildUniversalBlockBootDisk (options, BlockBootBuilder::k800KBlocks, disk));
+        AssertSucceeded (rig.actions->GetLinkDisks().SaveLinkDiskImage (L"C:\\Disks\\link.po", serial).hr);
+
+        Assert::IsTrue (rig.io.files["C:\\Disks\\link.po"] == disk);
+    }
+
+
+
+
+    //  A block device gets the block boot disk at the device's size.
+    TEST_METHOD (SaveLinkToDisk_OnABlockDevice_WritesTheBlockBootDisk)
+    {
+        Rig                rig;
+        std::vector<Byte>  volume (BlockBootBuilder::k800KBlocks * BlockBootBuilder::kBlockSize, 0);
+        std::vector<Byte>  disk;
+        LinkShimOptions    options;
+
+        AssertSucceeded (ProDosSkeleton::Write (volume, "BIGDISK"));
+        rig.apple.blockDisk = volume;
+
+        options.baud = CassoLinkSettings::kDefaultBaud;
+        AssertSucceeded (LinkProgram::BuildUniversalBlockBootDisk (options, BlockBootBuilder::k800KBlocks, disk));
+
+        AssertSucceeded (rig.links->Start ("Test"));
+
+        for (auto until = std::chrono::steady_clock::now() + std::chrono::seconds (20);
+             rig.links->GetBlockDevices ("Test").empty() && std::chrono::steady_clock::now() < until; )
+        {
+            rig.links->ProbeDrives();
+            rig.links->BuildTreeEntries();
+            std::this_thread::yield();
+        }
+
+        Assert::AreEqual ((size_t) 1, rig.links->GetBlockDevices ("Test").size(), L"the block device is listed");
+
+        AssertSucceeded (rig.actions->GetLinkDisks().SaveLinkToDisk ("Test", CassoLinkBlockDevices::kFirstDrive).hr);
+        FinishWrite (rig);
+
+        Assert::IsTrue (rig.apple.blockDisk == disk, L"the block device is the block boot disk");
+    }
+
+
+
+
     TEST_METHOD (SaveLinkDiskImage_WriteFails_ReportsTheMessage)
     {
         Rig                    rig;
@@ -163,6 +219,7 @@ public:
         CassoLinkSettings  slow;
         std::vector<Byte>  users = MakeUsersProDos();
         std::vector<Byte>  built;
+        LinkShimOptions    options;
 
         slow.name      = "Test";
         slow.transport = LinkTransport::Emulated;
@@ -173,7 +230,8 @@ public:
         rig.io.files["C:/Disks/Users.dsk"]  = users;
         rig.io.stamps["C:/Disks/Users.dsk"] = FileStamp { users.size(), 1 };
 
-        AssertSucceeded (CassoLinkProDosDisk::Make (users, "C:/Disks/Users.dsk", kSlowBaud, built));
+        options.baud = kSlowBaud;
+        AssertSucceeded (CassoLinkProDosDisk::Make (users, "C:/Disks/Users.dsk", options, built));
 
         rig.Open (2);
         AssertSucceeded (rig.actions->GetLinkDisks().SaveLinkProDosToDisk ("Test", 2, L"C:/Disks/Users.dsk").hr);
