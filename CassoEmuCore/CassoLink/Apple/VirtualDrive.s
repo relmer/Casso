@@ -86,7 +86,7 @@ IRSENDOK = $10
 NETCFGLEN = 18                  ; the gateway, mask, MAC address and address
         endif
 
-PDCMD   = $42                  ; ProDOS's request: the command
+PDCMD    = $42                 ; ProDOS's request: the command
 PDUNIT   = $43                  ; the unit, bit 7 set for drive 2
 PDBUF    = $44                  ; and $45: the buffer
 PDBLK    = $46                  ; and $47: the block
