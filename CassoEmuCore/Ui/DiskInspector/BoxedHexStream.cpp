@@ -28,6 +28,7 @@ void BoxedHexStream::SetLayout (uint32_t boxCount, uint32_t boxBytes)
     m_slotBytes  = (boxBytes + m_rowBytes - 1) / m_rowBytes * m_rowBytes;
     m_labelChars = CountLabelChars (m_slotBytes);
     m_lastBox    = 0;
+    m_foundEntry = nullptr;
     m_boxes.clear();
 }
 
@@ -163,6 +164,35 @@ uint32_t BoxedHexStream::FindBox (uint16_t region) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BoxedHexStream::FindEntry
+//
+//  The box's bytes and marks, or null for a box not copied in. The box last
+//  found is checked first, as a row's bytes are all in one box. The pointer
+//  stays valid when a box is inserted; clearing the boxes resets it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const BoxedHexStream::Box * BoxedHexStream::FindEntry (uint32_t box) const
+{
+    if (m_foundEntry == nullptr || m_foundBox != box)
+    {
+        auto  found = m_boxes.find (box);
+
+
+
+        m_foundBox   = box;
+        m_foundEntry = (found != m_boxes.end()) ? &found->second : nullptr;
+    }
+
+    return m_foundEntry;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BoxedHexStream::ReadBytes
 //
 //  A box not copied in reads as zeros, and its bytes are absent, as are the
@@ -174,13 +204,13 @@ void BoxedHexStream::ReadBytes (uint64_t offset, std::span<uint8_t> out) const
 {
     for (size_t i = 0; i < out.size(); i++)
     {
-        uint64_t  at    = offset + i;
-        uint64_t  in    = at % m_slotBytes;
-        auto      found = m_boxes.find ((uint32_t) (at / m_slotBytes));
+        uint64_t     at    = offset + i;
+        uint64_t     in    = at % m_slotBytes;
+        const Box  * found = FindEntry ((uint32_t) (at / m_slotBytes));
 
 
 
-        out[i] = (found != m_boxes.end() && in < m_boxBytes) ? found->second.bytes[in] : 0;
+        out[i] = (found != nullptr && in < m_boxBytes) ? found->bytes[in] : 0;
     }
 
     m_lastBox = (uint32_t) (offset / m_slotBytes);
@@ -200,13 +230,13 @@ void BoxedHexStream::ReadMarks (uint64_t offset, std::span<uint8_t> out) const
 {
     for (size_t i = 0; i < out.size(); i++)
     {
-        uint64_t  at    = offset + i;
-        uint64_t  in    = at % m_slotBytes;
-        auto      found = m_boxes.find ((uint32_t) (at / m_slotBytes));
+        uint64_t     at    = offset + i;
+        uint64_t     in    = at % m_slotBytes;
+        const Box  * found = FindEntry ((uint32_t) (at / m_slotBytes));
 
 
 
-        out[i] = (found != m_boxes.end() && in < m_boxBytes) ? found->second.marks[in] : m_absentMark;
+        out[i] = (found != nullptr && in < m_boxBytes) ? found->marks[in] : m_absentMark;
     }
 }
 
@@ -284,17 +314,17 @@ bool BoxedHexStream::IsRegionRaised (uint16_t region) const
 
 bool BoxedHexStream::IsByteAbsent (uint64_t offset) const
 {
-    auto      found = m_boxes.find ((uint32_t) (offset / m_slotBytes));
-    uint64_t  in    = offset % m_slotBytes;
+    const Box  * found = FindEntry ((uint32_t) (offset / m_slotBytes));
+    uint64_t     in    = offset % m_slotBytes;
 
 
 
-    if (found == m_boxes.end() || in >= m_boxBytes)
+    if (found == nullptr || in >= m_boxBytes)
     {
         return true;
     }
 
-    return m_absentMark != 0 && found->second.marks[in] == m_absentMark;
+    return m_absentMark != 0 && found->marks[in] == m_absentMark;
 }
 
 

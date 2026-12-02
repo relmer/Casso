@@ -47,7 +47,7 @@ public:
 
     //  A box's bytes and their marks, copied in. Marks may be empty.
     void  SetBox        (uint32_t box, std::span<const Byte> bytes, std::span<const uint8_t> marks);
-    void  ClearBoxes    ()               { m_boxes.clear(); }
+    void  ClearBoxes    ()               { m_boxes.clear(); m_foundEntry = nullptr; }
     bool  HasBox        (uint32_t box) const { return m_boxes.contains (box); }
 
     uint32_t  GetBoxCount  () const { return m_boxCount; }
@@ -75,13 +75,14 @@ public:
     uint32_t  GetRegionLabelArgb (uint16_t region, uint32_t outlineArgb) const override;
 
 private:
-    static int  CountLabelChars (uint32_t slotBytes);
-
     struct Box
     {
         vector<Byte>     bytes;
         vector<uint8_t>  marks;
     };
+
+    static int   CountLabelChars (uint32_t slotBytes);
+    const Box *  FindEntry       (uint32_t box) const;
 
     std::unordered_map<uint32_t, Box>  m_boxes;
     LabelFn                            m_label;
@@ -93,4 +94,8 @@ private:
     int                                m_labelChars = 3;    // the row labels' width, from m_slotBytes
     uint8_t                            m_absentMark = 0;
     mutable uint32_t                   m_lastBox    = 0;    // the box last read, for resolving region ids
+
+    //  The box FindEntry last found, as a row's bytes are all in one box.
+    mutable uint32_t                   m_foundBox   = 0;
+    mutable const Box                * m_foundEntry = nullptr;
 };

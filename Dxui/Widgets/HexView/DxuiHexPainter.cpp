@@ -305,6 +305,8 @@ void DxuiHexPainter::PaintRow (IDxuiTextRenderer & text, const IDxuiTheme & them
     RECT            rowCell   = {};
     std::wstring    label;
     std::wstring    rowLabel;
+    uint32_t        addrInk   = 0;
+    HRESULT         hr        = S_OK;
 
 
 
@@ -342,7 +344,19 @@ void DxuiHexPainter::PaintRow (IDxuiTextRenderer & text, const IDxuiTheme & them
     }
 
     //  The addresses are a shade darker than the bytes, so the bytes stand out.
-    DrawCell (text, gutter, label.c_str(), DxuiColor::Mix (theme.TextViewBackground(), theme.Foreground(), m_textStrength * s_kAddressStrength), GetOffsetFont (font));
+    //  In the grid's face, an address is drawn a cell at a time like the
+    //  bytes, which costs far less than laying it out as text.
+    addrInk = DxuiColor::Mix (theme.TextViewBackground(), theme.Foreground(), m_textStrength * s_kAddressStrength);
+
+    if (m_view.m_isProportionalOffsets)
+    {
+        DrawCell (text, gutter, label.c_str(), addrInk, GetOffsetFont (font));
+    }
+    else if (gutter.bottom > gutter.top)
+    {
+        hr = text.DrawCells (label.c_str(), (float) gutter.left, (float) gutter.top, (float) cellW, (float) (gutter.bottom - gutter.top), addrInk, font);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
 
     //  The value column, a value at a time.
     for (int first = 0; m_view.m_showValues && (first < count); first += m_view.m_grouping)
