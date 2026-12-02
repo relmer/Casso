@@ -281,6 +281,28 @@ void DxuiFocusManager::SetFocused (IDxuiControl * ctl)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  FocusInitial
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiFocusManager::FocusInitial (IDxuiControl * preferred)
+{
+    IDxuiControl *  ctl = (preferred == nullptr || IsInTabOrder (preferred)) ? preferred : GetTabOrderAt (0);
+
+
+
+    if (ctl != nullptr)
+    {
+        ChangeFocus (ctl, false);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  IsClippedByAncestor
 //
 //  A control scrolled out of its container's viewport keeps its bounds, so

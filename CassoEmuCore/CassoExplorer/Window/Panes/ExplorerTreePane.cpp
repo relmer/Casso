@@ -183,18 +183,28 @@ void ExplorerTreePane::Configure()
 //
 //  The tree has no height until its first layout, so the node revealed at
 //  startup is scrolled into view here: to the middle, since the layouts that
-//  follow as the window settles can make the tree shorter.
+//  follow as the window settles can make the tree shorter. A highlighted row
+//  on screen stays on screen when the tree gets shorter.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void ExplorerTreePane::Layout (const RECT & rect)
 {
+    int   highlight = m_tree->GetHighlight();
+    bool  onScreen  = highlight >= m_tree->GetTopRow() && highlight < m_tree->GetTopRow() + m_tree->GetRowCap();
+
+
+
     m_tree->Layout (rect, m_context.scaler);
 
     if (m_revealPending && m_tree->GetRowCap() > 0)
     {
         m_tree->SetTopRow (m_tree->GetHighlight() - m_tree->GetRowCap() / 2);
         m_revealPending = false;
+    }
+    else if (onScreen)
+    {
+        m_tree->EnsureRowVisible (highlight);
     }
 }
 
@@ -575,22 +585,39 @@ void ExplorerTreePane::RevealLocationInTree()
     }
 
     //  A root is a node of its own. A CassoLink connection or one of its
-    //  drives is under CassoLink, which is opened down to it.
+    //  drives is under CassoLink at the top of the tree, which is opened down
+    //  to it, or else under This PC. A node at the location that is on
+    //  screen stays highlighted, as one just clicked is; one off screen, as
+    //  one restored with the window can be, gives way to the top's.
     if (location.kind == Location::Kind::Root)
     {
-        if (TreeModel::TryParseLinkId (location.path, link, slot, drive) && TreeModel::StripLinkCopy (current) != location.path)
-        {
-            m_tree->SetRowExpanded (m_tree->FindRowById (TreeModel::kCassoLinkRootId), true);
+        std::wstring  top     = std::wstring (TreeModel::kLinkCopyTag) + location.path;
+        bool          isLink  = TreeModel::TryParseLinkId (location.path, link, slot, drive);
+        int           shown   = m_tree->GetHighlight();
+        bool          keep    = TreeModel::StripLinkCopy (current) == location.path && shown >= m_tree->GetTopRow() && shown < m_tree->GetTopRow() + m_tree->GetRowCap();
 
-            if (drive != 0)
+        if (isLink && !keep)
+        {
+            for (const std::wstring & tag : { std::wstring (TreeModel::kLinkCopyTag), std::wstring() })
             {
-                m_tree->SetRowExpanded (m_tree->FindRowById (TreeModel::MakeLinkId (link)), true);
+                m_tree->SetRowExpanded (m_tree->FindRowById (tag + TreeModel::kCassoLinkRootId), true);
+
+                if (drive != 0)
+                {
+                    m_tree->SetRowExpanded (m_tree->FindRowById (tag + TreeModel::MakeLinkId (link)), true);
+                }
+
+                if (m_tree->FindRowById (tag + location.path) >= 0)
+                {
+                    break;
+                }
             }
         }
 
-        row = m_tree->FindRowById (location.path);
+        row = keep ? shown : m_tree->FindRowById (top);
+        row = (row >= 0) ? row : m_tree->FindRowById (location.path);
 
-        if (row >= 0 && TreeModel::StripLinkCopy (current) != location.path)
+        if (row >= 0)
         {
             m_tree->HighlightRow (row);
             ScrollTreeToRow (row);

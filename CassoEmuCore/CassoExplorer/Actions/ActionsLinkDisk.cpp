@@ -12,7 +12,11 @@
 #include "CassoLink/Session/CassoLinkBlockDevices.h"
 #include "CassoLink/Session/LinkImageSource.h"
 #include "Core/TextEncoding.h"
+#include "Devices/Disk/Containers/DiskCopy42Container.h"
+#include "Devices/Disk/Containers/TwoImgContainer.h"
+#include "Machines/Apple2/Common/BlankDiskBuilder.h"
 #include "Machines/Apple2/Common/BlockBootBuilder.h"
+#include "Machines/Apple2/Common/NibbleImageCodec.h"
 #include "Machines/Apple2/Common/VolumeImage.h"
 
 
@@ -93,29 +97,55 @@ ActionsTypes::Outcome ActionsLinkDisk::SaveLinkToDisk (const std::string & link,
 //
 //  The same boot disk as an image file on the PC, for an emulator or to
 //  write to a disk some other way. A Wi-Fi modem link's disk dials this PC
-//  before its first Ready. A .po image is the 800K 3.5-inch disk.
+//  before its first Ready.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-ActionsTypes::Outcome ActionsLinkDisk::SaveLinkDiskImage (const std::wstring & imagePath, const CassoLinkSettings & settings)
+ActionsTypes::Outcome ActionsLinkDisk::SaveLinkDiskImage (const std::wstring & imagePath, LinkDiskChoices::Size size, const CassoLinkSettings & settings)
 {
     ActionsTypes::Outcome  outcome;
     std::vector<Byte>      disk;
     LinkShimOptions        options = CassoLinkShimBuilder::MakeShimOptions (CassoLinkShimBuilder::GetPcName(), settings);
-    bool                   block   = _wcsicmp (std::filesystem::path (imagePath).extension().c_str(), L".po") == 0;
-    HRESULT                hr      = block ? LinkProgram::BuildUniversalBlockBootDisk (options, BlockBootBuilder::k800KBlocks, disk)
-                                           : LinkProgram::BuildUniversalBootDisk (options, disk);
+    HRESULT                hr      = (size == LinkDiskChoices::Size::Disk35) ? LinkProgram::BuildUniversalBlockBootDisk (options, BlockBootBuilder::k800KBlocks, disk)
+                                                                             : LinkProgram::BuildUniversalBootDisk (options, disk);
+
+
+
+    if (FAILED (hr))
+    {
+        ActionsCopy::AppendMessage (outcome, hr, L"The CassoLink disk could not be saved.");
+        return outcome;
+    }
+
+    return WriteLinkDiskFile (disk, imagePath, L"The CassoLink disk could not be saved.");
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ActionsLinkDisk::WriteLinkDiskFile
+//
+////////////////////////////////////////////////////////////////////////////////
+
+ActionsTypes::Outcome ActionsLinkDisk::WriteLinkDiskFile (const std::vector<Byte> & disk, const std::wstring & imagePath, const wchar_t * failure)
+{
+    ActionsTypes::Outcome  outcome;
+    std::vector<Byte>      file;
+    HRESULT                hr      = WrapLinkDisk (disk, imagePath, file);
 
 
 
     if (SUCCEEDED (hr))
     {
-        hr = m_browser.GetOperations().GetFileIo().WriteAllBytes (TextEncoding::WideToNarrow (imagePath), disk);
+        hr = m_browser.GetOperations().GetFileIo().WriteAllBytes (TextEncoding::WideToNarrow (imagePath), file);
     }
 
     if (FAILED (hr))
     {
-        ActionsCopy::AppendMessage (outcome, hr, L"The CassoLink disk could not be saved.");
+        ActionsCopy::AppendMessage (outcome, hr, failure);
     }
     else
     {
@@ -131,20 +161,92 @@ ActionsTypes::Outcome ActionsLinkDisk::SaveLinkDiskImage (const std::wstring & i
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ActionsLinkDisk::SaveLinkProDosDisk
+//  ActionsLinkDisk::WrapLinkDisk
 //
-//  The CassoLink ProDOS disk, from the user's ProDOS disk at usersDisk, for
-//  the link's speed, saved as an image file on the PC. A .po image is the
-//  800K 3.5-inch disk.
+//  A 140K disk goes through the blank disk builder's containers, which take
+//  DOS 3.3 sector order; a .2mg of it is in ProDOS block order. An 800K disk
+//  is in block order, as a .po and a .hdv have it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-ActionsTypes::Outcome ActionsLinkDisk::SaveLinkProDosDisk (const std::wstring & usersDisk, const std::wstring & imagePath, const CassoLinkSettings & settings)
+HRESULT ActionsLinkDisk::WrapLinkDisk (const std::vector<Byte> & disk, const std::wstring & imagePath, std::vector<Byte> & outFile)
+{
+    static constexpr size_t  k140KBytes = 280 * 512;
+    std::wstring             extension  = std::filesystem::path (imagePath).extension().wstring();
+    bool                     is140K     = disk.size() == k140KBytes;
+    HRESULT                  hr         = S_OK;
+    std::vector<Byte>        ordered;
+    DiskCopy42Header         diskCopy;
+
+
+
+    std::transform (extension.begin(), extension.end(), extension.begin(), [] (wchar_t c) { return (wchar_t) towlower (c); });
+
+    outFile.clear();
+
+    if (is140K && (extension == L".dsk" || extension == L".do"))
+    {
+        outFile = disk;
+    }
+    else if (is140K && extension == L".po")
+    {
+        hr = BlankDiskBuilder::WrapInContainer (DiskFormat::Po, 0, false, 0, disk, outFile);
+    }
+    else if (is140K && extension == L".woz")
+    {
+        hr = BlankDiskBuilder::WrapInContainer (DiskFormat::Woz, 0, false, 0, disk, outFile);
+    }
+    else if (is140K && (extension == L".nib" || extension == L".nb2"))
+    {
+        hr = BlankDiskBuilder::WrapInContainer (DiskFormat::Nib, extension == L".nb2" ? NibbleImageCodec::kNb2TrackSize : NibbleImageCodec::kNibTrackSize, false, 0, disk, outFile);
+    }
+    else if (is140K && extension == L".2mg")
+    {
+        hr = BlankDiskBuilder::WrapInContainer (DiskFormat::Po, 0, false, 0, disk, ordered);
+
+        if (SUCCEEDED (hr))
+        {
+            TwoImgContainer::Build (TwoImgHeader(), ordered, outFile);
+        }
+    }
+    else if (!is140K && (extension == L".po" || extension == L".hdv"))
+    {
+        outFile = disk;
+    }
+    else if (!is140K && extension == L".2mg")
+    {
+        TwoImgContainer::Build (TwoImgHeader(), disk, outFile);
+    }
+    else if (!is140K && extension == L".dc42" && DiskCopy42Container::TryMakeBlankHeader ((uint32_t) (disk.size() / 512), false, diskCopy))
+    {
+        diskCopy.name = "CassoLink";
+        DiskCopy42Container::Build (diskCopy, disk, outFile);
+    }
+    else
+    {
+        hr = HRESULT_FROM_WIN32 (ERROR_BAD_FORMAT);
+    }
+
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ActionsLinkDisk::SaveLinkProDosDisk
+//
+//  The CassoLink ProDOS disk, from the user's ProDOS disk at usersDisk, for
+//  the link's speed, saved as an image file on the PC.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+ActionsTypes::Outcome ActionsLinkDisk::SaveLinkProDosDisk (const std::wstring & usersDisk, const std::wstring & imagePath, LinkDiskChoices::Size size, const CassoLinkSettings & settings)
 {
     std::vector<Byte>      disk;
-    bool                   block   = _wcsicmp (std::filesystem::path (imagePath).extension().c_str(), L".po") == 0;
-    ActionsTypes::Outcome  outcome = MakeLinkProDosDisk (usersDisk, settings, block ? BlockBootBuilder::k800KBlocks : CassoLinkProDosDisk::k140KBlocks, disk);
-    HRESULT                hr      = S_OK;
+    ActionsTypes::Outcome  outcome = MakeLinkProDosDisk (usersDisk, settings, LinkDiskChoices::GetBlocks (size), disk);
 
 
 
@@ -153,18 +255,7 @@ ActionsTypes::Outcome ActionsLinkDisk::SaveLinkProDosDisk (const std::wstring & 
         return outcome;
     }
 
-    hr = m_browser.GetOperations().GetFileIo().WriteAllBytes (TextEncoding::WideToNarrow (imagePath), disk);
-
-    if (FAILED (hr))
-    {
-        ActionsCopy::AppendMessage (outcome, hr, L"The CassoLink ProDOS disk could not be saved.");
-    }
-    else
-    {
-        outcome.written++;
-    }
-
-    return outcome;
+    return WriteLinkDiskFile (disk, imagePath, L"The CassoLink ProDOS disk could not be saved.");
 }
 
 
@@ -180,7 +271,7 @@ ActionsTypes::Outcome ActionsLinkDisk::SaveLinkProDosDisk (const std::wstring & 
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring ActionsLinkDisk::CheckLinkProDosTemplate (const std::wstring & usersDisk)
+std::wstring ActionsLinkDisk::CheckLinkProDosTemplate (const std::wstring & usersDisk, LinkDiskChoices::Size size, bool matchSize)
 {
     std::string        source = TextEncoding::WideToNarrow (usersDisk);
     std::vector<Byte>  users;
@@ -196,7 +287,7 @@ std::wstring ActionsLinkDisk::CheckLinkProDosTemplate (const std::wstring & user
     }
     else
     {
-        hr = CassoLinkProDosDisk::Make (users, source, CassoLinkSettings().baud, CassoLinkProDosDisk::k140KBlocks, disk);
+        hr = CassoLinkProDosDisk::Make (users, source, CassoLinkSettings().baud, LinkDiskChoices::GetBlocks (size), disk);
     }
 
     if (error.empty() && (hr == HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND) || hr == HRESULT_FROM_WIN32 (ERROR_INVALID_DATA)))
@@ -208,7 +299,43 @@ std::wstring ActionsLinkDisk::CheckLinkProDosTemplate (const std::wstring & user
         error = L"A virtual drives disk can't be made from this disk.";
     }
 
+    if (error.empty() && matchSize)
+    {
+        error = CheckDiskSize (users, source, size);
+    }
+
     return error;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ActionsLinkDisk::CheckDiskSize
+//
+//  Why the user's disk doesn't match the disk size chosen, or nothing when
+//  it does.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring ActionsLinkDisk::CheckDiskSize (const std::vector<Byte> & users, const std::string & source, LinkDiskChoices::Size size)
+{
+    std::vector<Byte>   sectors;
+    SectorDecodeReport  report;
+    HRESULT             hr      = VolumeImage::Load (users, source, sectors, report);
+    bool                is35    = size == LinkDiskChoices::Size::Disk35;
+
+
+
+    if (SUCCEEDED (hr) && sectors.size() != LinkDiskChoices::GetBlocks (size) * 512)
+    {
+        return is35 ? L"This disk isn't 800K. Choose an 800K disk, or change the disk size."
+                    : L"This disk isn't 140K. Choose a 140K disk, or change the disk size.";
+    }
+
+    return std::wstring();
 }
 
 
@@ -461,7 +588,6 @@ ActionsTypes::Outcome ActionsLinkDisk::SaveLinkSosDisk (const std::wstring & use
 {
     std::vector<Byte>      disk;
     ActionsTypes::Outcome  outcome = MakeLinkSosDisk (usersDisk, settings, disk);
-    HRESULT                hr      = S_OK;
 
 
 
@@ -470,18 +596,7 @@ ActionsTypes::Outcome ActionsLinkDisk::SaveLinkSosDisk (const std::wstring & use
         return outcome;
     }
 
-    hr = m_browser.GetOperations().GetFileIo().WriteAllBytes (TextEncoding::WideToNarrow (imagePath), disk);
-
-    if (FAILED (hr))
-    {
-        ActionsCopy::AppendMessage (outcome, hr, L"The CassoLink SOS disk could not be saved.");
-    }
-    else
-    {
-        outcome.written++;
-    }
-
-    return outcome;
+    return WriteLinkDiskFile (disk, imagePath, L"The CassoLink SOS disk could not be saved.");
 }
 
 

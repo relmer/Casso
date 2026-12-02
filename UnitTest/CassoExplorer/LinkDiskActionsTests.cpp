@@ -97,7 +97,7 @@ public:
         options.baud = 9600;
 
         AssertSucceeded (LinkProgram::BuildUniversalBootDisk (options, disk));
-        AssertSucceeded (rig.actions->GetLinkDisks().SaveLinkDiskImage (L"C:\\Disks\\link.dsk", serial).hr);
+        AssertSucceeded (rig.actions->GetLinkDisks().SaveLinkDiskImage (L"C:\\Disks\\link.dsk", LinkDiskChoices::Size::Disk525, serial).hr);
 
         Assert::IsTrue (rig.io.files["C:\\Disks\\link.dsk"] == disk);
     }
@@ -116,7 +116,7 @@ public:
         options.baud = 9600;
 
         AssertSucceeded (LinkProgram::BuildUniversalBlockBootDisk (options, BlockBootBuilder::k800KBlocks, disk));
-        AssertSucceeded (rig.actions->GetLinkDisks().SaveLinkDiskImage (L"C:\\Disks\\link.po", serial).hr);
+        AssertSucceeded (rig.actions->GetLinkDisks().SaveLinkDiskImage (L"C:\\Disks\\link.po", LinkDiskChoices::Size::Disk35, serial).hr);
 
         Assert::IsTrue (rig.io.files["C:\\Disks\\link.po"] == disk);
     }
@@ -171,7 +171,7 @@ public:
         rig.io.failNextWrite  = true;
         rig.io.nextWriteError = E_FAIL;
 
-        outcome = rig.actions->GetLinkDisks().SaveLinkDiskImage (L"C:\\Disks\\link.dsk", serial);
+        outcome = rig.actions->GetLinkDisks().SaveLinkDiskImage (L"C:\\Disks\\link.dsk", LinkDiskChoices::Size::Disk525, serial);
 
         Assert::IsTrue   (outcome.hr == E_FAIL);
         Assert::AreEqual (std::wstring (L"The CassoLink disk could not be saved."), outcome.message);
@@ -197,7 +197,7 @@ public:
         rig.io.files["C:/Disks/Users.dsk"]  = users;
         rig.io.stamps["C:/Disks/Users.dsk"] = FileStamp { users.size(), 1 };
 
-        AssertSucceeded (rig.actions->GetLinkDisks().SaveLinkProDosDisk (L"C:/Disks/Users.dsk", L"C:/Disks/Link.dsk", serial).hr);
+        AssertSucceeded (rig.actions->GetLinkDisks().SaveLinkProDosDisk (L"C:/Disks/Users.dsk", L"C:/Disks/Link.dsk", LinkDiskChoices::Size::Disk525, serial).hr);
 
         for (const char * name : { "PRODOS", "BASIC.SYSTEM", "CASSOLINK", "STARTUP" })
         {
@@ -208,7 +208,7 @@ public:
         rig.io.files["C:/Disks/Empty.dsk"]  = blank;
         rig.io.stamps["C:/Disks/Empty.dsk"] = FileStamp { blank.size(), 1 };
 
-        Assert::IsFalse (rig.actions->GetLinkDisks().SaveLinkProDosDisk (L"C:/Disks/Empty.dsk", L"C:/Disks/Link2.dsk", serial).Succeeded(), L"A disk without PRODOS is turned down");
+        Assert::IsFalse (rig.actions->GetLinkDisks().SaveLinkProDosDisk (L"C:/Disks/Empty.dsk", L"C:/Disks/Link2.dsk", LinkDiskChoices::Size::Disk525, serial).Succeeded(), L"A disk without PRODOS is turned down");
     }
 
 
@@ -229,9 +229,11 @@ public:
         rig.io.files["C:/Disks/Empty.dsk"]  = blank;
         rig.io.stamps["C:/Disks/Empty.dsk"] = FileStamp { blank.size(), 1 };
 
-        Assert::IsTrue  (rig.actions->GetLinkDisks().CheckLinkProDosTemplate (L"C:/Disks/Users.dsk").empty(), L"a disk with PRODOS and BASIC.SYSTEM");
-        Assert::AreEqual (std::wstring (L"This disk must be a ProDOS disk with PRODOS and BASIC.SYSTEM."), rig.actions->GetLinkDisks().CheckLinkProDosTemplate (L"C:/Disks/Empty.dsk"));
-        Assert::AreEqual (std::wstring (L"This disk can't be read."),                                     rig.actions->GetLinkDisks().CheckLinkProDosTemplate (L"C:/Disks/Gone.dsk"));
+        Assert::IsTrue  (rig.actions->GetLinkDisks().CheckLinkProDosTemplate (L"C:/Disks/Users.dsk", LinkDiskChoices::Size::Disk525, true).empty(), L"a disk with PRODOS and BASIC.SYSTEM");
+        Assert::AreEqual (std::wstring (L"This disk must be a ProDOS disk with PRODOS and BASIC.SYSTEM."), rig.actions->GetLinkDisks().CheckLinkProDosTemplate (L"C:/Disks/Empty.dsk", LinkDiskChoices::Size::Disk525, true));
+        Assert::AreEqual (std::wstring (L"This disk can't be read."),                                     rig.actions->GetLinkDisks().CheckLinkProDosTemplate (L"C:/Disks/Gone.dsk", LinkDiskChoices::Size::Disk525, true));
+        Assert::AreEqual (std::wstring (L"This disk isn't 800K. Choose an 800K disk, or change the disk size."), rig.actions->GetLinkDisks().CheckLinkProDosTemplate (L"C:/Disks/Users.dsk", LinkDiskChoices::Size::Disk35, true));
+        Assert::IsTrue  (rig.actions->GetLinkDisks().CheckLinkProDosTemplate (L"C:/Disks/Users.dsk", LinkDiskChoices::Size::Disk35, false).empty(), L"a disk of another size, with no size to match");
     }
 
 
@@ -243,16 +245,51 @@ public:
     {
         auto  isDirectory = [] (const std::wstring & path) { return path == L"C:\\Disks" || path == L"C:\\Disks\\Old"; };
 
-        Assert::IsTrue  (CassoLinkDiskDialog::ValidateSavePath (L"C:\\Disks\\Link.po",  LinkDiskChoices::Kind::ProDosVirtualDrives, isDirectory).empty());
-        Assert::IsTrue  (CassoLinkDiskDialog::ValidateSavePath (L"C:\\Disks\\Link.DSK", LinkDiskChoices::Kind::ProDosVirtualDrives, isDirectory).empty());
-        Assert::IsFalse (CassoLinkDiskDialog::ValidateSavePath (L"",                    LinkDiskChoices::Kind::ProDosVirtualDrives, isDirectory).empty(), L"empty");
-        Assert::IsFalse (CassoLinkDiskDialog::ValidateSavePath (L"Link.po",             LinkDiskChoices::Kind::ProDosVirtualDrives, isDirectory).empty(), L"not a full path");
-        Assert::IsFalse (CassoLinkDiskDialog::ValidateSavePath (L"C:\\Disks\\Old",      LinkDiskChoices::Kind::ProDosVirtualDrives, isDirectory).empty(), L"a folder");
-        Assert::IsFalse (CassoLinkDiskDialog::ValidateSavePath (L"C:\\Disks\\Link.txt", LinkDiskChoices::Kind::ProDosVirtualDrives, isDirectory).empty(), L"not .dsk or .po");
-        Assert::IsFalse (CassoLinkDiskDialog::ValidateSavePath (L"C:\\Disks\\Li?k.po",  LinkDiskChoices::Kind::ProDosVirtualDrives, isDirectory).empty(), L"a character a file name can't have");
-        Assert::IsFalse (CassoLinkDiskDialog::ValidateSavePath (L"C:\\Gone\\Link.po",   LinkDiskChoices::Kind::ProDosVirtualDrives, isDirectory).empty(), L"a folder that isn't there");
-        Assert::IsTrue  (CassoLinkDiskDialog::ValidateSavePath (L"C:\\Disks\\Link.dsk", LinkDiskChoices::Kind::Apple3Boot,          isDirectory).empty(), L"an Apple /// disk as a .dsk");
-        Assert::IsFalse (CassoLinkDiskDialog::ValidateSavePath (L"C:\\Disks\\Link.po",  LinkDiskChoices::Kind::Apple3Boot,          isDirectory).empty(), L"an Apple /// disk is 140K alone");
+        Assert::IsTrue  (CassoLinkDiskDialog::ValidateSavePath (L"C:\\Disks\\Link.po",  LinkDiskChoices::Size::Disk525, isDirectory).empty());
+        Assert::IsTrue  (CassoLinkDiskDialog::ValidateSavePath (L"C:\\Disks\\Link.DSK", LinkDiskChoices::Size::Disk525, isDirectory).empty());
+        Assert::IsFalse (CassoLinkDiskDialog::ValidateSavePath (L"",                    LinkDiskChoices::Size::Disk525, isDirectory).empty(), L"empty");
+        Assert::IsFalse (CassoLinkDiskDialog::ValidateSavePath (L"Link.po",             LinkDiskChoices::Size::Disk525, isDirectory).empty(), L"not a full path");
+        Assert::IsFalse (CassoLinkDiskDialog::ValidateSavePath (L"C:\\Disks\\Old",      LinkDiskChoices::Size::Disk525, isDirectory).empty(), L"a folder");
+        Assert::IsFalse (CassoLinkDiskDialog::ValidateSavePath (L"C:\\Disks\\Link.txt", LinkDiskChoices::Size::Disk525, isDirectory).empty(), L"not .dsk or .po");
+        Assert::IsFalse (CassoLinkDiskDialog::ValidateSavePath (L"C:\\Disks\\Li?k.po",  LinkDiskChoices::Size::Disk525, isDirectory).empty(), L"a character a file name can't have");
+        Assert::IsFalse (CassoLinkDiskDialog::ValidateSavePath (L"C:\\Gone\\Link.po",   LinkDiskChoices::Size::Disk525, isDirectory).empty(), L"a folder that isn't there");
+        Assert::IsTrue  (CassoLinkDiskDialog::ValidateSavePath (L"C:\\Disks\\Link.woz", LinkDiskChoices::Size::Disk525, isDirectory).empty(), L"a 140K .woz");
+        Assert::IsTrue  (CassoLinkDiskDialog::ValidateSavePath (L"C:\\Disks\\Link.dc42", LinkDiskChoices::Size::Disk35, isDirectory).empty(), L"an 800K .dc42");
+        Assert::AreEqual (std::wstring (L"This file type can't store an 800K disk."), CassoLinkDiskDialog::ValidateSavePath (L"C:\\Disks\\Link.dsk", LinkDiskChoices::Size::Disk35, isDirectory));
+        Assert::AreEqual (std::wstring (L"This file type can't store a 140K disk."),  CassoLinkDiskDialog::ValidateSavePath (L"C:\\Disks\\Link.hdv", LinkDiskChoices::Size::Disk525, isDirectory));
+    }
+
+
+
+
+    //  A 140K disk in each 140K file type, and an 800K disk in each 800K
+    //  file type; a file type that can't store the size is turned down.
+    TEST_METHOD (WrapLinkDisk_WritesEachFileType)
+    {
+        LinkShimOptions    options;
+        std::vector<Byte>  disk525;
+        std::vector<Byte>  disk35;
+        std::vector<Byte>  file;
+
+        options.baud = CassoLinkSettings::kDefaultBaud;
+
+        AssertSucceeded (LinkProgram::BuildUniversalBootDisk (options, disk525));
+        AssertSucceeded (LinkProgram::BuildUniversalBlockBootDisk (options, BlockBootBuilder::k800KBlocks, disk35));
+
+        for (const wchar_t * path : { L"C:\\d.dsk", L"C:\\d.do", L"C:\\d.po", L"C:\\d.woz", L"C:\\d.nib", L"C:\\d.nb2", L"C:\\d.2mg" })
+        {
+            AssertSucceeded (ActionsLinkDisk::WrapLinkDisk (disk525, path, file));
+            Assert::IsFalse (file.empty(), path);
+        }
+
+        for (const wchar_t * path : { L"C:\\d.po", L"C:\\d.hdv", L"C:\\d.2mg", L"C:\\d.dc42" })
+        {
+            AssertSucceeded (ActionsLinkDisk::WrapLinkDisk (disk35, path, file));
+            Assert::IsTrue (file.size() >= disk35.size(), path);
+        }
+
+        Assert::IsTrue (ActionsLinkDisk::WrapLinkDisk (disk525, L"C:\\d.hdv", file) == HRESULT_FROM_WIN32 (ERROR_BAD_FORMAT));
+        Assert::IsTrue (ActionsLinkDisk::WrapLinkDisk (disk35, L"C:\\d.woz", file) == HRESULT_FROM_WIN32 (ERROR_BAD_FORMAT));
     }
 
 
@@ -306,7 +343,7 @@ public:
         rig.io.files["C:/Disks/Users.po"]  = users;
         rig.io.stamps["C:/Disks/Users.po"] = FileStamp { users.size(), 1 };
 
-        AssertSucceeded (rig.actions->GetLinkDisks().SaveLinkProDosDisk (L"C:/Disks/Users.po", L"C:/Disks/Link.po", serial).hr);
+        AssertSucceeded (rig.actions->GetLinkDisks().SaveLinkProDosDisk (L"C:/Disks/Users.po", L"C:/Disks/Link.po", LinkDiskChoices::Size::Disk35, serial).hr);
 
         Assert::AreEqual (k800K, rig.io.files["C:/Disks/Link.po"].size());
         Assert::AreEqual (BlockBootBuilder::k800KBlocks, (size_t) ProDosSkeleton::GetVolumeBlockCount (rig.io.files["C:/Disks/Link.po"]));
@@ -316,7 +353,7 @@ public:
             AssertSucceeded (ProDosReader::ExtractFile (rig.io.files["C:/Disks/Link.po"], name, file, fileType, auxType));
         }
 
-        AssertSucceeded (rig.actions->GetLinkDisks().SaveLinkProDosDisk (L"C:/Disks/Users.po", L"C:/Disks/Link.dsk", serial).hr);
+        AssertSucceeded (rig.actions->GetLinkDisks().SaveLinkProDosDisk (L"C:/Disks/Users.po", L"C:/Disks/Link.dsk", LinkDiskChoices::Size::Disk525, serial).hr);
         Assert::AreEqual ((size_t) NibbleFormat::kImageByteSize, rig.io.files["C:/Disks/Link.dsk"].size(), L"the 800K disk makes a 140K .dsk too");
     }
 

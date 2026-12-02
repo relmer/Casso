@@ -66,9 +66,9 @@ private:
     //  when it is made from one. The disk is put first in its history. False
     //  when canceled.
     bool  ChooseLinkDisk     (const std::wstring & title, const std::wstring & confirm, bool destructive, const std::vector<LinkDiskChoices::Choice> & choices,
-                              LinkDiskChoices::Kind & outKind, std::wstring & outUsersDisk, std::wstring * outSavePath = nullptr);
-    bool  BrowseUsersDisk    (HWND owner, LinkDiskChoices::Kind kind, std::wstring & ioDisk);
-    bool  BrowseSavePath     (HWND owner, LinkDiskChoices::Kind kind, std::wstring & ioPath);
+                              LinkDiskChoices::Size & ioSize, bool showSize, LinkDiskChoices::Kind & outKind, std::wstring & outUsersDisk, std::wstring * outSavePath = nullptr);
+    bool  BrowseUsersDisk    (HWND owner, LinkDiskChoices::Kind kind, LinkDiskChoices::Size size, std::wstring & ioDisk);
+    bool  BrowseSavePath     (HWND owner, LinkDiskChoices::Kind kind, LinkDiskChoices::Size size, std::wstring & ioPath);
     void  StartLinkDiskWrite (const std::wstring & title, const std::string & link, int number, LinkDiskChoices::Kind kind, const std::wstring & usersDisk);
 
     std::wstring  GetOverwriteTarget (const std::wstring & driveId) const;

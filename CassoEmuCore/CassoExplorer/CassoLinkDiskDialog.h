@@ -13,7 +13,8 @@
 //  CassoLinkDiskPanel
 //
 //  The CassoLink disks as radio options, each with its description, over a
-//  row of the user's disk's label, its dropdown and the Browse button, and,
+//  row of the disk's sizes, side by side, then a row of the user's disk's
+//  label, its dropdown and the Browse button, and,
 //  for a disk saved to a file, a row of the file's path and its Browse
 //  button. The user's disk's row is hidden for a disk that isn't made from
 //  one of the user's. Each row's error, when it has one, is under it.
@@ -28,6 +29,8 @@ public:
     struct Parts
     {
         DxuiRadioGroup  * kinds      = nullptr;
+        DxuiLabel       * sizeLabel  = nullptr;     // these two are null without a size row
+        DxuiRadioGroup  * sizes      = nullptr;
         DxuiLabel       * label      = nullptr;
         DxuiComboBox    * disks      = nullptr;
         DxuiButton      * browse     = nullptr;
@@ -50,12 +53,14 @@ public:
     int   GetRequiredHeightPx (int widthPx) { return Arrange (RECT { 0, 0, widthPx, 0 }, m_scaler, false); }
 
 private:
-    static constexpr int  kLabelWidthDip  = 100;
-    static constexpr int  kOptionGapDip   = 8;
-    static constexpr int  kSectionGapDip  = 14;
+    static constexpr int  kLabelWidthDip      = 100;
+    static constexpr int  kOptionGapDip       = 8;
+    static constexpr int  kSectionGapDip      = 14;
+    static constexpr int  kSizeOptionWidthDip = 120;
 
     int  Arrange          (const RECT & bounds, const DxuiDpiScaler & scaler, bool place);
     int  PlaceRow         (DxuiLabel & label, IDxuiControl & field, DxuiButton & browse, const RECT & bounds, int top, const DxuiDpiScaler & scaler, bool place) const;
+    int  PlaceSizes       (const RECT & bounds, int top, const DxuiDpiScaler & scaler, bool place);
     int  PlaceError       (DxuiFieldError & error, int fieldBottom, int left, int right, const DxuiDpiScaler & scaler, bool place) const;
     int  GetErrorHeightPx (const DxuiFieldError & error, int widthPx, const DxuiDpiScaler & scaler) const;
 
@@ -76,11 +81,13 @@ private:
 //
 //  Write CassoLink disk to and Save CassoLink disk image: the CassoLink
 //  disks, each disabled with the reason when it doesn't fit the connection
-//  or drive. The ProDOS and SOS disks are made from a disk of the user's,
-//  chosen from the disks used before, newest first, by file name, or by
-//  Browse. A tip over the dropdown, and over each row of its open list, has
-//  the disk's full path. Saving to a file, the dialog also has the file's
-//  path, typed or picked with its Browse button. The user's disk and the
+//  or drive. The disk's size is chosen for a file, and set by the drive
+//  otherwise; it selects the file types offered. The ProDOS and SOS disks
+//  are made from a disk of the user's, chosen from the disks of the size's
+//  file types used before, newest first, by file name, or by Browse. A tip
+//  over the dropdown, and over each row of its open list, has the disk's
+//  full path. Saving to a file, the dialog also has the file's path, typed
+//  or picked with its Browse button. The user's disk and the
 //  path are checked as they change, each with its error under it, and the
 //  confirm button is enabled only once both can be used. It ends the dialog
 //  with the choice.
@@ -90,8 +97,8 @@ private:
 class CassoLinkDiskDialog : public DxuiDialogWindow
 {
 public:
-    using BrowseFn = std::function<bool (HWND owner, LinkDiskChoices::Kind kind, std::wstring & ioDisk)>;
-    using CheckFn  = std::function<std::wstring (LinkDiskChoices::Kind kind, const std::wstring & disk)>;
+    using BrowseFn = std::function<bool (HWND owner, LinkDiskChoices::Kind kind, LinkDiskChoices::Size size, std::wstring & ioDisk)>;
+    using CheckFn  = std::function<std::wstring (LinkDiskChoices::Kind kind, LinkDiskChoices::Size size, const std::wstring & disk)>;
     using IsDirFn  = std::function<bool (const std::wstring & path)>;
 
     struct Request
@@ -100,6 +107,8 @@ public:
         std::wstring                          confirm;
         bool                                  destructive = false;     // a red confirm button, for one that erases a disk
         std::vector<LinkDiskChoices::Choice>  choices;
+        LinkDiskChoices::Size                 size        = LinkDiskChoices::Size::Disk525;
+        bool                                  showSize    = true;      // false for a drive of neither size
         std::vector<std::wstring>             prodosHistory;
         std::vector<std::wstring>             sosHistory;
         BrowseFn                              browse;
@@ -111,6 +120,7 @@ public:
     struct Result
     {
         LinkDiskChoices::Kind  kind = LinkDiskChoices::Kind::AppleIIBoot;
+        LinkDiskChoices::Size  size = LinkDiskChoices::Size::Disk525;
         std::wstring           usersDisk;
         std::wstring           savePath;
     };
@@ -119,9 +129,8 @@ public:
     static bool  Choose (HWND owner, const IDxuiTheme * theme, const Request & request, Result & outResult);
 
     //  Why a path can't take the disk, or nothing: a full path to a file in
-    //  a folder that exists, a .dsk, or a .po for a disk that can be 800K.
-    //  The Apple /// disk is 140K alone, so it is a .dsk.
-    static std::wstring  ValidateSavePath (const std::wstring & path, LinkDiskChoices::Kind kind, const IsDirFn & isDirectory);
+    //  a folder that exists, of a file type that stores the disk's size.
+    static std::wstring  ValidateSavePath (const std::wstring & path, LinkDiskChoices::Size size, const IsDirFn & isDirectory);
 
 protected:
     void  OnCreate      () override;
@@ -131,35 +140,42 @@ private:
     static constexpr UINT  kTipTickMs = 50;
 
     void  ChooseKind    (int index);
-    void  ShowDisks     (int selected);
+    void  ChooseSize    ();
+    void  ShowDisks     (const std::wstring & selected);
     void  ShowTip       (const DxuiMouseEvent & ev);
     void  ShowListTip   (int index);
     void  FitToContent  ();
     void  Revalidate    ();
 
-    LinkDiskChoices::Kind        GetKind    () const;
-    std::vector<std::wstring>  & GetHistory ();
+    LinkDiskChoices::Kind        GetKind       () const;
+    LinkDiskChoices::Size        GetSize       () const;
+    std::vector<std::wstring>  & GetHistory    ();
+    std::wstring                 GetChosenDisk () const;
 
-    Request                  m_request;
-    const IDxuiTheme       * m_theme        = nullptr;
-    DxuiTooltip              m_tip;
-    bool                     m_listTip      = false;
-    bool                     m_fitted       = false;
-    Result                   m_result;
-    bool                     m_confirmed    = false;
-    DxuiRadioGroup           m_kinds;
-    DxuiLabel                m_label;
-    DxuiComboBox             m_combo;
-    DxuiButton               m_browse;
-    DxuiFieldError           m_diskError;
-    DxuiLabel                m_saveLabel;
-    DxuiTextInput            m_savePath;
-    DxuiButton               m_saveBrowse;
-    DxuiFieldError           m_saveError;
-    DxuiFieldValidator       m_validator;
-    std::wstring             m_checkedDisk;   // the user's disk last checked
-    LinkDiskChoices::Kind    m_checkedKind  = LinkDiskChoices::Kind::AppleIIBoot;
-    std::wstring             m_checkedError;   // and why it can't be used
-    DxuiButton             * m_ok           = nullptr;
-    CassoLinkDiskPanel     * m_body         = nullptr;
+    Request                      m_request;
+    const IDxuiTheme           * m_theme        = nullptr;
+    DxuiTooltip                  m_tip;
+    bool                         m_listTip      = false;
+    bool                         m_fitted       = false;
+    Result                       m_result;
+    bool                         m_confirmed    = false;
+    DxuiRadioGroup               m_kinds;
+    DxuiLabel                    m_sizeLabel;
+    DxuiRadioGroup               m_sizes;
+    std::vector<std::wstring>    m_shown;   // the disks in the dropdown: the history's of the size's file types
+    DxuiLabel                    m_label;
+    DxuiComboBox                 m_combo;
+    DxuiButton                   m_browse;
+    DxuiFieldError               m_diskError;
+    DxuiLabel                    m_saveLabel;
+    DxuiTextInput                m_savePath;
+    DxuiButton                   m_saveBrowse;
+    DxuiFieldError               m_saveError;
+    DxuiFieldValidator           m_validator;
+    std::wstring                 m_checkedDisk;   // the user's disk last checked
+    LinkDiskChoices::Kind        m_checkedKind  = LinkDiskChoices::Kind::AppleIIBoot;
+    LinkDiskChoices::Size        m_checkedSize  = LinkDiskChoices::Size::Disk525;
+    std::wstring                 m_checkedError;   // and why it can't be used
+    DxuiButton                 * m_ok           = nullptr;
+    CassoLinkDiskPanel         * m_body         = nullptr;
 };

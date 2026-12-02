@@ -20,6 +20,13 @@ void CassoLinkDiskPanel::Init (const Parts & parts)
     m_parts = parts;
 
     Adopt (*parts.kinds);
+
+    if (parts.sizes != nullptr)
+    {
+        Adopt (*parts.sizeLabel);
+        Adopt (*parts.sizes);
+    }
+
     Adopt (*parts.label);
     Adopt (*parts.disks);
     Adopt (*parts.browse);
@@ -101,9 +108,10 @@ bool CassoLinkDiskPanel::TryMeasureHeightPx (IDxuiTextRenderer & text, const IDx
 //
 //  CassoLinkDiskPanel::Arrange
 //
-//  Returns the height of the options and, under them, the user's disk's row
-//  when it is visible and the file's row when there is one, each with its
-//  error. Each option is as tall as its description wraps.
+//  Returns the height of the options and, under them, the size row when
+//  there is one, the user's disk's row when it is visible and the file's
+//  row when there is one, each with its error. Each option is as tall as
+//  its description wraps.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -115,6 +123,7 @@ int CassoLinkDiskPanel::Arrange (const RECT & bounds, const DxuiDpiScaler & scal
     int                           browseX = bounds.right - scaler.ToPx (DxuiButtonRow::kButtonWidthDip);
     int                           optGap  = scaler.ToPx (kOptionGapDip);
     int                           top     = bounds.top;
+    int                           kindsBottom = 0;
     std::vector<DxuiRadioOption>  options = m_parts.kinds->GetOptions();
 
 
@@ -135,19 +144,78 @@ int CassoLinkDiskPanel::Arrange (const RECT & bounds, const DxuiDpiScaler & scal
         m_parts.kinds->SetOptions (std::move (options));
     }
 
+    kindsBottom = top;
+    top        += scaler.ToPx (kSectionGapDip);
+
+    if (m_parts.sizes != nullptr)
+    {
+        top = PlaceSizes (bounds, top, scaler, place) + scaler.ToPx (ExplorerMetrics::kStackGapDip);
+    }
+
     if (m_parts.disks->IsVisible())
     {
-        top = PlaceRow   (*m_parts.label, *m_parts.disks, *m_parts.browse, bounds, top + scaler.ToPx (kSectionGapDip), scaler, place);
+        top = PlaceRow   (*m_parts.label, *m_parts.disks, *m_parts.browse, bounds, top, scaler, place);
         top = PlaceError (*m_parts.diskError, top, fieldX, browseX - gap, scaler, place);
+        top += scaler.ToPx (ExplorerMetrics::kStackGapDip);
     }
 
     if (m_parts.savePath != nullptr)
     {
-        top = PlaceRow   (*m_parts.saveLabel, *m_parts.savePath, *m_parts.saveBrowse, bounds, top + scaler.ToPx (m_parts.disks->IsVisible() ? ExplorerMetrics::kStackGapDip : kSectionGapDip), scaler, place);
+        top = PlaceRow   (*m_parts.saveLabel, *m_parts.savePath, *m_parts.saveBrowse, bounds, top, scaler, place);
         top = PlaceError (*m_parts.saveError, top, fieldX, browseX - gap, scaler, place);
+        top += scaler.ToPx (ExplorerMetrics::kStackGapDip);
+    }
+
+    top -= scaler.ToPx (ExplorerMetrics::kStackGapDip);
+
+    //  With no row under the options, there's no gap under them either.
+    if (m_parts.sizes == nullptr && !m_parts.disks->IsVisible() && m_parts.savePath == nullptr)
+    {
+        top = kindsBottom;
     }
 
     return top - bounds.top;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkDiskPanel::PlaceSizes
+//
+//  The size label, then the sizes side by side in the field's column.
+//  Returns the row's bottom.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int CassoLinkDiskPanel::PlaceSizes (const RECT & bounds, int top, const DxuiDpiScaler & scaler, bool place)
+{
+    int                           height  = scaler.ToPx (ExplorerMetrics::kStackFieldHeightDip);
+    int                           fieldX  = bounds.left + scaler.ToPx (kLabelWidthDip);
+    int                           width   = scaler.ToPx (kSizeOptionWidthDip);
+    int                           left    = fieldX;
+    std::vector<DxuiRadioOption>  options = m_parts.sizes->GetOptions();
+
+
+
+    if (!place)
+    {
+        return top + height;
+    }
+
+    for (DxuiRadioOption & option : options)
+    {
+        option.rect = RECT { left, top, left + width, top + height };
+        left       += width;
+    }
+
+    m_parts.sizeLabel->Layout (RECT { bounds.left, top, fieldX, top + height }, scaler);
+    m_parts.sizes->Layout     (RECT { fieldX, top, left, top + height }, scaler);
+    m_parts.sizes->SetOptions (std::move (options));
+
+    return top + height;
 }
 
 
@@ -287,6 +355,26 @@ void CassoLinkDiskDialog::OnCreate()
         m_tip.SetTheme (*m_theme);
     }
 
+    if (m_request.showSize)
+    {
+        DxuiRadioOption  disk525;
+        DxuiRadioOption  disk35;
+
+        disk525.label = L"5.25\" 140K";
+        disk35.label  = L"3.5\" 800K";
+
+        m_sizeLabel.SetText (L"Disk size:");
+        ExplorerTextStyles::Apply (m_sizeLabel, ExplorerTextStyles::kFormLabel);
+        m_sizeLabel.SetTextAlign (DxuiTextHAlign::Left, DxuiTextVAlign::Center);
+
+        m_sizes.SetOptions  ({ disk525, disk35 });
+        m_sizes.SetSelected (m_request.size == LinkDiskChoices::Size::Disk35 ? 1 : 0);
+        m_sizes.SetOnChange ([this] (int) { ChooseSize(); });
+
+        parts.sizeLabel = &m_sizeLabel;
+        parts.sizes     = &m_sizes;
+    }
+
     parts.kinds     = &m_kinds;
     parts.label     = &m_label;
     parts.disks     = &m_combo;
@@ -302,7 +390,7 @@ void CassoLinkDiskDialog::OnCreate()
         m_saveLabel.SetTextAlign (DxuiTextHAlign::Left, DxuiTextVAlign::Center);
 
         m_savePath.SetMaxLength   (MAX_PATH);
-        m_savePath.SetPlaceholder (L"C:\\Disks\\CassoLink.dsk");
+        m_savePath.SetPlaceholder (m_request.size == LinkDiskChoices::Size::Disk35 ? L"C:\\Disks\\CassoLink.po" : L"C:\\Disks\\CassoLink.dsk");
         m_savePath.SetOnChange    ([this] (const std::wstring &) { Revalidate(); });
         m_saveBrowse.SetLabel     (L"Browse...");
 
@@ -312,7 +400,7 @@ void CassoLinkDiskDialog::OnCreate()
 
 
 
-            if (m_request.saveBrowse (GetHwnd(), GetKind(), path) && !path.empty())
+            if (m_request.saveBrowse (GetHwnd(), GetKind(), GetSize(), path) && !path.empty())
             {
                 m_savePath.SetText (path);
                 Revalidate();
@@ -336,22 +424,22 @@ void CassoLinkDiskDialog::OnCreate()
 
     m_validator.AddField ([this]()
     {
-        std::vector<std::wstring>  & history = GetHistory();
-        int                          index   = m_combo.GetSelectedIndex();
-        bool                         needs   = LinkDiskChoices::NeedsUsersDisk (GetKind());
+        std::wstring  disk  = GetChosenDisk();
+        bool          needs = LinkDiskChoices::NeedsUsersDisk (GetKind());
 
 
 
-        if (!needs || index < 0 || index >= (int) history.size() || !m_request.checkDisk)
+        if (!needs || disk.empty() || !m_request.checkDisk)
         {
             return std::wstring();
         }
 
-        if (m_checkedKind != GetKind() || _wcsicmp (m_checkedDisk.c_str(), history[(size_t) index].c_str()) != 0)
+        if (m_checkedKind != GetKind() || m_checkedSize != GetSize() || _wcsicmp (m_checkedDisk.c_str(), disk.c_str()) != 0)
         {
             m_checkedKind  = GetKind();
-            m_checkedDisk  = history[(size_t) index];
-            m_checkedError = m_request.checkDisk (m_checkedKind, m_checkedDisk);
+            m_checkedSize  = GetSize();
+            m_checkedDisk  = disk;
+            m_checkedError = m_request.checkDisk (m_checkedKind, m_checkedSize, m_checkedDisk);
         }
 
         return m_checkedError;
@@ -361,42 +449,37 @@ void CassoLinkDiskDialog::OnCreate()
     {
         m_validator.AddField ([this]()
         {
-            return m_savePath.GetText().empty() ? std::wstring() : ValidateSavePath (m_savePath.GetText(), GetKind(), m_request.isDirectory);
+            return m_savePath.GetText().empty() ? std::wstring() : ValidateSavePath (m_savePath.GetText(), GetSize(), m_request.isDirectory);
         }, &m_saveError);
     }
 
     m_browse.SetOnClick ([this]()
     {
         std::vector<std::wstring>  & history = GetHistory();
-        int                          index   = m_combo.GetSelectedIndex();
-        std::wstring                 disk    = (index >= 0 && index < (int) history.size()) ? history[(size_t) index] : std::wstring();
+        std::wstring                 disk    = GetChosenDisk();
 
 
 
-        if (m_request.browse && m_request.browse (GetHwnd(), GetKind(), disk) && !disk.empty())
+        if (m_request.browse && m_request.browse (GetHwnd(), GetKind(), GetSize(), disk) && !disk.empty())
         {
             std::erase_if (history, [&disk] (const std::wstring & listed) { return _wcsicmp (listed.c_str(), disk.c_str()) == 0; });
             history.insert (history.begin(), disk);
-            ShowDisks (0);
+            ShowDisks (disk);
         }
     });
 
     m_ok->SetOnClick ([this]()
     {
-        std::vector<std::wstring>  & history = GetHistory();
-        int                          index   = m_combo.GetSelectedIndex();
-        bool                         needs   = LinkDiskChoices::NeedsUsersDisk (GetKind());
+        bool  needs = LinkDiskChoices::NeedsUsersDisk (GetKind());
 
 
 
-        if (needs && index >= 0 && index < (int) history.size())
-        {
-            m_result.usersDisk = history[(size_t) index];
-        }
+        m_result.usersDisk = needs ? GetChosenDisk() : std::wstring();
 
         if (m_ok->IsEnabled() && (!needs || !m_result.usersDisk.empty()))
         {
             m_result.kind     = GetKind();
+            m_result.size     = GetSize();
             m_result.savePath = m_savePath.GetText();
             m_confirmed       = true;
             EndDialog (IDOK);
@@ -405,7 +488,7 @@ void CassoLinkDiskDialog::OnCreate()
 
     ChooseKind (first);
 
-    SetInitialFocus (first >= 0 ? (IDxuiControl *) m_ok : &m_kinds);
+    SetInitialFocus (&m_kinds);
 }
 
 
@@ -425,6 +508,47 @@ LinkDiskChoices::Kind CassoLinkDiskDialog::GetKind() const
 
 
     return (index >= 0 && index < (int) m_request.choices.size()) ? m_request.choices[(size_t) index].kind : LinkDiskChoices::Kind::AppleIIBoot;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkDiskDialog::GetSize
+//
+////////////////////////////////////////////////////////////////////////////////
+
+LinkDiskChoices::Size CassoLinkDiskDialog::GetSize() const
+{
+    if (!m_request.showSize)
+    {
+        return m_request.size;
+    }
+
+    return (m_sizes.GetSelected() == 1) ? LinkDiskChoices::Size::Disk35 : LinkDiskChoices::Size::Disk525;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkDiskDialog::GetChosenDisk
+//
+//  The full path of the disk chosen in the dropdown, or nothing.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring CassoLinkDiskDialog::GetChosenDisk() const
+{
+    int  index = m_combo.GetSelectedIndex();
+
+
+
+    return (index >= 0 && index < (int) m_shown.size()) ? m_shown[(size_t) index] : std::wstring();
 }
 
 
@@ -454,13 +578,15 @@ std::vector<std::wstring> & CassoLinkDiskDialog::GetHistory()
 //  CassoLinkDiskDialog::ChooseKind
 //
 //  The disk row is shown for a disk made from one of the user's, labeled
-//  for its system, and the window fitted to it.
+//  for its system, and the window fitted to it. A size the kind can't be is
+//  disabled, and the other size chosen.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void CassoLinkDiskDialog::ChooseKind (int index)
 {
-    bool  needs = index >= 0 && LinkDiskChoices::NeedsUsersDisk (GetKind());
+    bool                          needs   = index >= 0 && LinkDiskChoices::NeedsUsersDisk (GetKind());
+    std::vector<DxuiRadioOption>  options = m_sizes.GetOptions();
 
 
 
@@ -469,7 +595,53 @@ void CassoLinkDiskDialog::ChooseKind (int index)
     m_combo.SetVisible (needs);
     m_browse.SetVisible (needs);
 
-    ShowDisks (GetHistory().empty() ? -1 : 0);
+    if (m_request.showSize && options.size() == 2)
+    {
+        options[1].enabled = LinkDiskChoices::CanBeSize (GetKind(), LinkDiskChoices::Size::Disk35);
+        m_sizes.SetOptions (std::move (options));
+
+        if (!LinkDiskChoices::CanBeSize (GetKind(), GetSize()))
+        {
+            m_sizes.SetSelected (0);
+            ChooseSize();
+        }
+    }
+
+    ShowDisks (GetHistory().empty() ? std::wstring() : GetHistory().front());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkDiskDialog::ChooseSize
+//
+//  The dropdown lists the disks of the size's file types, keeping the one
+//  chosen when it's still listed. A path whose file type can't store the
+//  size gets the size's usual extension: .dsk for 140K, .po for 800K.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoLinkDiskDialog::ChooseSize()
+{
+    std::filesystem::path  path = m_savePath.GetText();
+    bool                   is35 = GetSize() == LinkDiskChoices::Size::Disk35;
+
+
+
+    if (m_request.saveBrowse)
+    {
+        m_savePath.SetPlaceholder (is35 ? L"C:\\Disks\\CassoLink.po" : L"C:\\Disks\\CassoLink.dsk");
+
+        if (path.has_filename() && !LinkDiskChoices::IsSizeExtension (GetSize(), path.wstring()))
+        {
+            m_savePath.SetText (path.replace_extension (is35 ? L".po" : L".dsk").wstring());
+        }
+    }
+
+    ShowDisks (GetChosenDisk());
 }
 
 
@@ -480,26 +652,41 @@ void CassoLinkDiskDialog::ChooseKind (int index)
 //
 //  CassoLinkDiskDialog::ShowDisks
 //
-//  The dropdown lists the disks by file name, and the fields are checked
-//  again.
+//  The dropdown lists the history's disks of the size's file types by file
+//  name, with selected chosen when it's listed and the first disk
+//  otherwise. The fields are checked again.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void CassoLinkDiskDialog::ShowDisks (int selected)
+void CassoLinkDiskDialog::ShowDisks (const std::wstring & selected)
 {
-    std::vector<std::wstring>  & history = GetHistory();
-    std::vector<std::wstring>    files;
+    std::vector<std::wstring>  files;
+    int                        chosen = -1;
 
 
 
-    for (const std::wstring & disk : history)
+    m_shown.clear();
+
+    for (const std::wstring & disk : GetHistory())
     {
-        files.push_back (std::filesystem::path (disk).filename().wstring());
+        if (!m_request.showSize || LinkDiskChoices::IsSizeExtension (GetSize(), disk))
+        {
+            m_shown.push_back (disk);
+            files.push_back (std::filesystem::path (disk).filename().wstring());
+        }
+    }
+
+    for (size_t i = 0; i < m_shown.size() && chosen < 0; i++)
+    {
+        if (_wcsicmp (m_shown[i].c_str(), selected.c_str()) == 0)
+        {
+            chosen = (int) i;
+        }
     }
 
     m_combo.SetItems    (files);
-    m_combo.SetSelected (selected);
-    m_combo.SetEnabled  (!history.empty());
+    m_combo.SetSelected (chosen >= 0 ? chosen : (m_shown.empty() ? -1 : 0));
+    m_combo.SetEnabled  (!m_shown.empty());
 
     Revalidate();
 }
@@ -551,12 +738,9 @@ void CassoLinkDiskDialog::Revalidate()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring CassoLinkDiskDialog::ValidateSavePath (const std::wstring & path, LinkDiskChoices::Kind kind, const IsDirFn & isDirectory)
+std::wstring CassoLinkDiskDialog::ValidateSavePath (const std::wstring & path, LinkDiskChoices::Size size, const IsDirFn & isDirectory)
 {
     std::filesystem::path  file      (path);
-    std::wstring           extension = file.extension().wstring();
-    bool                   isDsk     = _wcsicmp (extension.c_str(), L".dsk") == 0;
-    bool                   isPo      = _wcsicmp (extension.c_str(), L".po") == 0;
     std::wstring           error;
 
 
@@ -577,13 +761,9 @@ std::wstring CassoLinkDiskDialog::ValidateSavePath (const std::wstring & path, L
     {
         error = L"A file name cannot contain \\ / : * ? \" < > |, end in a period or a space, or be a name Windows reserves.";
     }
-    else if (kind == LinkDiskChoices::Kind::Apple3Boot && !isDsk)
+    else if (!LinkDiskChoices::IsSizeExtension (size, path))
     {
-        error = L"The file name must end in .dsk.";
-    }
-    else if (!isDsk && !isPo)
-    {
-        error = L"The file name must end in .dsk for a 5.25-inch disk or .po for a 3.5-inch disk.";
+        error = (size == LinkDiskChoices::Size::Disk35) ? L"This file type can't store an 800K disk." : L"This file type can't store a 140K disk.";
     }
     else if (isDirectory && !isDirectory (file.parent_path().wstring()))
     {
@@ -602,15 +782,17 @@ std::wstring CassoLinkDiskDialog::ValidateSavePath (const std::wstring & path, L
 //  CassoLinkDiskDialog::ShowTip
 //
 //  With the pointer over the closed dropdown, the tip has the chosen disk's
-//  full path; anywhere else, the tip is hidden.
+//  full path. Over the 3.5" size while the Apple /// disk is chosen, the tip
+//  has why it's disabled. Anywhere else, the tip is hidden.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void CassoLinkDiskDialog::ShowTip (const DxuiMouseEvent & ev)
 {
-    std::vector<std::wstring>  & history = GetHistory();
-    int64_t                      now     = (int64_t) GetTickCount64();
-    int                          index   = m_combo.GetSelectedIndex();
+    int64_t                       now     = (int64_t) GetTickCount64();
+    std::wstring                  disk    = GetChosenDisk();
+    std::vector<DxuiRadioOption>  sizes   = m_sizes.GetOptions();
+    bool                          overBig = false;
 
 
 
@@ -619,9 +801,20 @@ void CassoLinkDiskDialog::ShowTip (const DxuiMouseEvent & ev)
         return;
     }
 
-    if (m_combo.IsVisible() && m_combo.HitTest (ev.positionDip.x, ev.positionDip.y) && index >= 0 && index < (int) history.size())
+    if (m_request.showSize && sizes.size() == 2 && !LinkDiskChoices::CanBeSize (GetKind(), LinkDiskChoices::Size::Disk35))
     {
-        m_tip.RequestShow (m_combo.GetRect(), history[(size_t) index], now);
+        POINT  pointer = { (LONG) ev.positionDip.x, (LONG) ev.positionDip.y };
+
+        overBig = PtInRect (&sizes[1].rect, pointer) != FALSE;
+    }
+
+    if (overBig)
+    {
+        m_tip.RequestShow (sizes[1].rect, L"An Apple /// boots from a 5.25\" disk.", now);
+    }
+    else if (m_combo.IsVisible() && m_combo.HitTest (ev.positionDip.x, ev.positionDip.y) && !disk.empty())
+    {
+        m_tip.RequestShow (m_combo.GetRect(), disk, now);
     }
     else
     {
@@ -644,15 +837,14 @@ void CassoLinkDiskDialog::ShowTip (const DxuiMouseEvent & ev)
 
 void CassoLinkDiskDialog::ShowListTip (int index)
 {
-    std::vector<std::wstring>  & history = GetHistory();
-    int64_t                      now     = (int64_t) GetTickCount64();
-    POINT                        pointer = {};
+    int64_t  now     = (int64_t) GetTickCount64();
+    POINT    pointer = {};
 
 
 
-    if (m_combo.IsOpen() && index >= 0 && index < (int) history.size() && DxuiTooltip::LocatePointer (GetHwnd(), pointer))
+    if (m_combo.IsOpen() && index >= 0 && index < (int) m_shown.size() && DxuiTooltip::LocatePointer (GetHwnd(), pointer))
     {
-        m_tip.RequestShowNowBelowPointer (pointer, history[(size_t) index], now);
+        m_tip.RequestShowNowBelowPointer (pointer, m_shown[(size_t) index], now);
         m_listTip = true;
     }
     else

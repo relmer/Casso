@@ -1568,6 +1568,8 @@ void CassoLinkManager::HandleRunningChanged()
     int                        drive   = 0;
     bool                       showing = false;
     bool                       gone    = false;
+    bool                       listed  = false;
+    DxuiTreeNode               node;
 
 
 
@@ -1590,8 +1592,17 @@ void CassoLinkManager::HandleRunningChanged()
         m_context.addressBar.GoToLocation (Location::MakeRoot (TreeModel::kThisPcRootId));
     }
 
+    listed = showing && m_context.browser.TryGetTreeNode (m_context.browser.GetLocation().path, node);
+
     m_context.browser.GetTreeModel().SetLinks (m_context.app.links->BuildTreeEntries());
     m_context.treePane.RefreshTree();
+
+    //  A window opened on a running Casso's connection shows it before the
+    //  connection is found, so its node is revealed when it's first listed.
+    if (showing && !gone && !listed)
+    {
+        m_context.treePane.RevealLocationInTree();
+    }
 
 Error:
     IGNORE_RETURN_VALUE (hr, S_OK);
