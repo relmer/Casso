@@ -692,18 +692,30 @@ int DxuiHexRegions::GetRowCapWithLanes() const
 //  DxuiHexRegions::GetMaxTopRowWithLanes
 //
 //  Counted up from the last row: the rows that fit with the lanes above each
-//  and the one below the last.
+//  and the one below the last. The regions of the rows at the end are read
+//  once for the count, and the rows cached before it are cached again after,
+//  as every scroll calls this.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 uint64_t DxuiHexRegions::GetMaxTopRowWithLanes() const
 {
-    uint64_t  row    = m_view.m_layout.GetRowCount();
-    int       height = m_view.m_layout.GetHeightDip();
-    int       used   = GetLaneAbove (row);
-    int       needed = 0;
+    uint64_t               row        = m_view.m_layout.GetRowCount();
+    int                    height     = m_view.m_layout.GetHeightDip();
+    int                    cellH      = m_view.m_layout.m_cellHeightDip;
+    int64_t                fitRows    = (cellH > 0) ? (int64_t) (height / cellH) + 3 : 0;
+    std::vector<uint16_t>  savedCache = std::move (m_cachedRegions);
+    int64_t                savedFirst = m_cacheFirstRow;
+    int64_t                savedRows  = m_cacheRows;
+    int                    savedUnits = m_cacheUnits;
+    int                    used       = 0;
+    int                    needed     = 0;
 
 
+
+    CacheRegions ((int64_t) row - fitRows, (int64_t) row + 1);
+
+    used = GetLaneAbove (row);
 
     while (row > 0)
     {
@@ -717,6 +729,11 @@ uint64_t DxuiHexRegions::GetMaxTopRowWithLanes() const
         used += needed;
         row--;
     }
+
+    m_cachedRegions = std::move (savedCache);
+    m_cacheFirstRow = savedFirst;
+    m_cacheRows     = savedRows;
+    m_cacheUnits    = savedUnits;
 
     return row;
 }
