@@ -35,7 +35,9 @@ public:
     using SelectFn = std::function<void (uint32_t block)>;
     using HoverFn  = std::function<void (const std::wstring & text)>;
 
-    void  SetModel    (BlockInspectorModel * model) { m_model = model; m_progressRoles.clear(); m_progressOwners.clear(); }
+    //  Another model's cells and labels are read again, even at the same
+    //  size and map generation as the last.
+    void  SetModel    (BlockInspectorModel * model);
 
     //  A map being built, drawn with no model until SetModel. Hover, labels
     //  and clicks are off until the model is set.
