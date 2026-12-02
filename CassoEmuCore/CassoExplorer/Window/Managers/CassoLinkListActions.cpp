@@ -395,6 +395,13 @@ void CassoLinkListActions::PollFirewall()
         }
     }
 
+    //  Reading the firewall crosses into its service, so it's skipped until
+    //  a connection listens on a port.
+    if (!HasInboundPort())
+    {
+        return;
+    }
+
     m_context.app.firewall->Update();
 
     if (m_context.app.firewall->GetVersion() != m_firewallVersion)
@@ -408,6 +415,38 @@ void CassoLinkListActions::PollFirewall()
 
         m_context.cassoLinkManager.RefreshCassoLinkViews();
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkListActions::HasInboundPort
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoLinkListActions::HasInboundPort() const
+{
+    FirewallPort  port;
+
+
+
+    if (m_context.app.links == nullptr)
+    {
+        return false;
+    }
+
+    for (const CassoLinkSettings & settings : m_context.app.links->GetLinks())
+    {
+        if (CassoLinkConnections::GetInboundPort (settings, port))
+        {
+            return true;
+        }
+    }
+
+    return false;
 }
 
 

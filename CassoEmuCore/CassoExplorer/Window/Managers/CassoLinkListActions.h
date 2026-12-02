@@ -49,6 +49,7 @@ public:
 private:
     std::string  GetBootstrapConnection () const;
     bool         IsStoppedServer        (const std::string & name) const;
+    bool         HasInboundPort         () const;
 
     ExplorerContext  & m_context;
     uint32_t           m_firewallVersion      = 0;   // FirewallMonitor::GetVersion the views were drawn from
