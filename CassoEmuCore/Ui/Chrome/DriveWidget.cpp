@@ -386,7 +386,6 @@ void DriveWidget::PaintCompactHeadBar (IDxuiPainter & painter, const CassoTheme 
                            std::chrono::steady_clock::now().time_since_epoch()).count();
     float  coreHalf  = (float) Scale (kCompactBarCoreHalfPx, dpi);
     float  cx        = 0.0f;
-    int    layer     = 0;
 
 
 
@@ -413,6 +412,38 @@ void DriveWidget::PaintCompactHeadBar (IDxuiPainter & painter, const CassoTheme 
 
     cx = GetHeadCoreCenterX (quarter, m_barRect.left, barW, coreHalf);
 
+    PaintHeadCore (painter, theme, cx, cy, coreHalf, (float) barH, active, m_state.lastActiveMs, nowMs);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PaintHeadCore
+//
+//  The lit core on a 2D drive's rail. The Disk II widget and the drive bar's
+//  3.5-inch drives and hard disks share it, so every drive's lamp glows and
+//  fades the same way.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveWidget::PaintHeadCore (
+    IDxuiPainter        & painter,
+    const CassoTheme    & theme,
+    float                 cx,
+    float                 cy,
+    float                 coreHalf,
+    float                 barH,
+    bool                  active,
+    int64_t               lastActiveMs,
+    int64_t               nowMs)
+{
+    int  layer = 0;
+
+
+
     // Stacked ellipses, widest and faintest first, so the alpha accumulates
     // toward the middle and the edge feathers out. Alpha is scaled rather
     // than the color swapped, so the two states differ in intensity and not
@@ -433,7 +464,7 @@ void DriveWidget::PaintCompactHeadBar (IDxuiPainter & painter, const CassoTheme 
         // then long tailed, the way a phosphor or a warm filament goes out,
         // which reads as the light dying rather than a value changing. A
         // linear ramp over the same duration looks mechanical.
-        int64_t  sinceMs = nowMs - m_state.lastActiveMs;
+        int64_t  sinceMs = nowMs - lastActiveMs;
         float    t       = (float) sinceMs / (float) DriveWidgetState::kActivityFadeMs;
         float    fall    = 0.0f;
         float    base    = kCompactBarIdleAlpha;
@@ -454,7 +485,7 @@ void DriveWidget::PaintCompactHeadBar (IDxuiPainter & painter, const CassoTheme 
             float     f    = (float) layer / (float) kCompactBarLayers;
             float     fade = (span > 0.0f) ? ((float) (layer - 1) / span) : 0.0f;
             float     rx   = coreHalf * f * 2.0f;
-            float     ry   = (float) barH * 0.5f * (0.45f + 0.55f * f);
+            float     ry   = barH * 0.5f * (0.45f + 0.55f * f);
             float     a    = base * (1.0f - 0.75f * fade);
             uint32_t  argb = DxuiColor::ScaleAlpha (theme.ledActive, a);
 
