@@ -78,6 +78,10 @@ SettingsSheet::~SettingsSheet()
 
     m_compositor.Shutdown();
 
+    // The pages and the overlays are in the window's tree, so the window goes
+    // before they do.
+    DestroyBackend();
+
     // The page is gone, so the controller thread stops reading its controller.
     if (m_emuShell != nullptr && m_emuShell->GetControllerService() != nullptr)
     {

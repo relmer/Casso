@@ -532,7 +532,12 @@ DxuiMessageResult EmulatorShell::OnMouseMove (WPARAM wParam, LPARAM lParam)
         RECT             anchor = {};
         const wchar_t *  tip    = m_chrome->m_toolbar.GetTooltipAt (x, y, anchor);
 
-        if (tip != nullptr)
+        //  No tip while an item's menu or flyout is open.
+        if (m_chrome->m_toolbar.IsPopupOpen())
+        {
+            m_chrome->m_toolbarTooltip.HideImmediate();
+        }
+        else if (tip != nullptr)
         {
             m_chrome->m_toolbarTooltip.RequestShow (anchor, tip, nowMs);
         }
@@ -552,7 +557,11 @@ DxuiMessageResult EmulatorShell::OnMouseMove (WPARAM wParam, LPARAM lParam)
         RECT             anchor = {};
         const wchar_t *  tip    = m_chrome->m_status.GetBar().GetTooltipAt (x, y, anchor);
 
-        if (tip != nullptr)
+        if (m_chrome->m_status.GetBar().IsPopupOpen())
+        {
+            m_chrome->m_statusTooltip.HideImmediate();
+        }
+        else if (tip != nullptr)
         {
             m_chrome->m_statusTooltip.RequestShow (anchor, tip, nowMs);
         }
@@ -1389,6 +1398,17 @@ DxuiMessageResult EmulatorShell::OnLButtonDown (WPARAM wParam, LPARAM lParam)
     // Command toolbar press (button press states + slider drag start).
     toolbarTook = m_chrome->m_toolbar.OnToolbarLButtonDown (x, y) || m_chrome->m_status.GetBar().OnToolbarLButtonDown (x, y);
 
+    //  A click that opens an item's menu closes that item's tip.
+    if (m_chrome->m_toolbar.IsPopupOpen())
+    {
+        m_chrome->m_toolbarTooltip.HideImmediate();
+    }
+
+    if (m_chrome->m_status.GetBar().IsPopupOpen())
+    {
+        m_chrome->m_statusTooltip.HideImmediate();
+    }
+
     if (toolbarTook)
     {
         m_renderer->m_d3dRenderer.MarkRedrawNeeded();
@@ -1777,6 +1797,17 @@ DxuiMessageResult EmulatorShell::OnLButtonUp (WPARAM wParam, LPARAM lParam)
 
     // Command toolbar release: click dispatch / mute toggle / slider drop.
     toolbarTook = m_chrome->m_toolbar.OnToolbarLButtonUp (x, y) || m_chrome->m_status.GetBar().OnToolbarLButtonUp (x, y);
+
+    //  A click that opens an item's menu closes that item's tip.
+    if (m_chrome->m_toolbar.IsPopupOpen())
+    {
+        m_chrome->m_toolbarTooltip.HideImmediate();
+    }
+
+    if (m_chrome->m_status.GetBar().IsPopupOpen())
+    {
+        m_chrome->m_statusTooltip.HideImmediate();
+    }
 
     if (toolbarTook)
     {

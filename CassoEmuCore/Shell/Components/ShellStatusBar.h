@@ -51,11 +51,10 @@ public:
     //  when a cell's value, and so its width, changed.
     void  Sync (const RECT & client);
 
-    //  Fullscreen placement: on top of the drive strip while it is up, or at
-    //  the bottom edge while the pointer is there when there is no strip.
-    //  `stripTopPx` is the strip's top edge, or the client's bottom with no
-    //  strip showing.
-    void  PlaceFullscreen (const RECT & client, float progress, int stripTopPx);
+    //  Fullscreen placement: along the bottom edge, slid up by `progress`,
+    //  the drive strip's slide or 1 while the pointer is at the bottom edge
+    //  when there is no strip. The strip ends at the bar's top.
+    void  PlaceFullscreen (const RECT & client, float progress);
     void  HideFullscreen  ();
 
     //  Whether the pointer is on the bar or one of its menus is open. While it

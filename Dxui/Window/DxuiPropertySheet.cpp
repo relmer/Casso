@@ -24,6 +24,24 @@ static constexpr int  s_kWheelLines        = 3;     // lines per wheel notch
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ~DxuiPropertySheet
+//
+//  The tab strip, the buttons and the pages are in the window's tree, so the
+//  window goes before they do.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiPropertySheet::~DxuiPropertySheet()
+{
+    DestroyBackend();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  OnCreate
 //
 //  Let the subclass add its pages, then build the tab strip (from the page
