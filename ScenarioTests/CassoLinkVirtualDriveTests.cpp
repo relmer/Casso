@@ -9,6 +9,7 @@
 #include "CassoLink/CassoLinkHost.h"
 #include "CassoLink/CassoLinkProDosDisk.h"
 #include "CassoLink/InMemoryCassoLinkFolder.h"
+#include "CassoLink/LinkProgram.h"
 #include "CassoLink/Host/CassoLinkVirtualDrives.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Machines/Apple2/Common/BlockBootBuilder.h"
@@ -171,10 +172,12 @@ public:
         Byte                      fileType = 0;
         Word                      auxType  = 0;
         int                       slot     = 0;
+        LinkShimOptions           options;
 
 
 
-        AssertSucceeded (CassoLinkProDosDisk::Make (GuestSession::RequireProDosUsersDisk(), "Users.dsk", kLinkBaud, CassoLinkProDosDisk::k140KBlocks, disk));
+        options.baud = kLinkBaud;
+        AssertSucceeded (CassoLinkProDosDisk::Make (GuestSession::RequireProDosUsersDisk(), "Users.dsk", options, CassoLinkProDosDisk::k140KBlocks, disk));
 
         GuestSession::BootToPrompt (machine, disk);
         GuestSession::CollectRows (machine, rows);
@@ -226,7 +229,7 @@ public:
 
 
 
-        AssertSucceeded (CassoLinkProDosDisk::Make (GuestSession::RequireProDosUsersDisk(), "Users.dsk", kLinkBaud, BlockBootBuilder::k800KBlocks, disk));
+        AssertSucceeded (CassoLinkProDosDisk::Make (GuestSession::RequireProDosUsersDisk(), "Users.dsk", LinkShimOptions { .baud = kLinkBaud }, BlockBootBuilder::k800KBlocks, disk));
         Assert::AreEqual (BlockBootBuilder::k800KBlocks * BlockBootBuilder::kBlockSize, disk.size(), L"The disk is 800K, in block order");
 
         io.files[kDiskPath]  = disk;

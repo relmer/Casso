@@ -99,6 +99,17 @@ public:
         bool                  page2           = false;
         std::array<Byte, 40>  auxLine         = {};   // auxiliary memory's bottom line
 
+        //  A Wi-Fi modem on the 6551, when `modem` is set. Until a reply
+        //  with CONNECT, each line from the Apple is a command. The command
+        //  is stored in `dialed` and the count of requests before it in
+        //  `requestsWhenDialed`, and `modemReply` is queued as the reply.
+        bool                      modem      = false;
+        bool                      connected  = false;
+        std::string               modemReply;
+        std::string               line;
+        std::vector<std::string>  dialed;
+        std::vector<size_t>       requestsWhenDialed;
+
         Byte  ReadByteSlow (Word address) override
         {
             Byte  value = memory[address];
@@ -141,6 +152,10 @@ public:
             {
                 auxLine[(size_t) (address - kBottomLine)] = value;
             }
+            else if (address == kAciaData && modem && !connected)
+            {
+                TakeModemByte (value);
+            }
             else if (address == kAciaData)
             {
                 sending.push_back (value);
@@ -161,6 +176,22 @@ public:
         }
 
     private:
+        void  TakeModemByte (Byte value)
+        {
+            if (value != '\r')
+            {
+                line += (char) value;
+                return;
+            }
+
+            dialed.push_back (line);
+            requestsWhenDialed.push_back (requests.size());
+            line.clear();
+
+            arriving.insert (arriving.end(), modemReply.begin(), modemReply.end());
+            connected = modemReply.find ("CONNECT") != std::string::npos;
+        }
+
         void  TakeRequest()
         {
             size_t   length = 0;
@@ -316,7 +347,7 @@ public:
     //  slot 7's drives have too, GETBUFR returns kDriverPage, and COUT's stub
     //  logs each character at kPrinted. The installer's status call is
     //  has a reply when `pcAnswers`, and is taken out of the requests after.
-    static void  Install (DriverCpu & cpu, bool pcAnswers = false)
+    static void  Install (DriverCpu & cpu, bool pcAnswers = false, const LinkShimOptions & options = LinkShimOptions())
     {
         std::vector<Byte>  file;
         std::string        errors;
@@ -324,8 +355,8 @@ public:
 
 
 
-        Assert::IsTrue (LinkProgram::GetSpeedControl (115200, speed));
-        AssertSucceeded (LinkProgram::BuildVirtualDrive (speed, file, errors));
+        Assert::IsTrue (LinkProgram::GetSpeedControl (options.baud, speed));
+        AssertSucceeded (LinkProgram::BuildVirtualDrive (options, file, errors));
 
         cpu.InitForTest (kFile);
 
@@ -701,6 +732,95 @@ public:
         Assert::IsTrue (cpu.requests.empty());
         Assert::IsTrue (cpu.sending.empty());
         Assert::IsTrue (cpu.Status().flags.carry != 0, L"an error");
+        Assert::AreEqual (kErrIo, cpu.RegA());
+    }
+
+
+    static constexpr const char *  kDial = "ATDT pc.local:6502";
+
+
+    //  The driver built with kDial, installed with no reply from the modem
+    //  to the installer's dial. The dial list is cleared after.
+    static void  InstallOnAModem (DriverCpu & cpu)
+    {
+        LinkShimOptions  options;
+
+
+
+        options.dial = kDial;
+        cpu.modem    = true;
+
+        Install (cpu, false, options);
+
+        cpu.dialed.clear();
+        cpu.requestsWhenDialed.clear();
+        cpu.line.clear();
+        cpu.arriving.clear();
+    }
+
+
+    //  On a Wi-Fi modem, the first call dials before its request. Past the
+    //  modem's echo of the command and CONNECT, the read has the PC's block.
+    TEST_METHOD (AModem_IsDialedFirst_ThenTheReadHasThePcsBlock)
+    {
+        DriverCpu          cpu;
+        std::vector<Byte>  block = MakeBlock (4);
+
+
+
+        InstallOnAModem (cpu);
+        cpu.modemReply = std::string (kDial) + "\r\n\r\nCONNECT 115200\r\n";
+        cpu.answer     = [&] (const Request &) { return MakeReadReply (block); };
+
+        CallDriver (cpu, kRead, 0x70, 3);
+
+        Assert::AreEqual ((size_t) 1, cpu.dialed.size(), L"one dial");
+        Assert::AreEqual (std::string (kDial), cpu.dialed[0]);
+        Assert::AreEqual ((size_t) 0, cpu.requestsWhenDialed[0], L"dialed before the request");
+        Assert::AreEqual ((size_t) 1, cpu.requests.size());
+        Assert::AreEqual (block[0], cpu.Peek (kBuffer));
+        Assert::AreEqual (block[kBlock - 1], cpu.Peek ((Word) (kBuffer + kBlock - 1)));
+        Assert::IsFalse  (cpu.Status().flags.carry != 0, L"no error");
+    }
+
+
+    //  After CONNECT from the modem, the next call doesn't dial.
+    TEST_METHOD (AModem_IsNotDialedAgain_OnceConnected)
+    {
+        DriverCpu          cpu;
+        std::vector<Byte>  block = MakeBlock (6);
+
+
+
+        InstallOnAModem (cpu);
+        cpu.modemReply = "CONNECT\r\n";
+        cpu.answer     = [&] (const Request &) { return MakeReadReply (block); };
+
+        CallDriver (cpu, kRead, 0x70, 3);
+        CallDriver (cpu, kRead, 0x70, 4);
+
+        Assert::AreEqual ((size_t) 1, cpu.dialed.size(), L"one dial");
+        Assert::AreEqual ((size_t) 2, cpu.requests.size());
+        Assert::IsFalse  (cpu.Status().flags.carry != 0, L"no error");
+    }
+
+
+    //  With NO CARRIER from the modem, no request is sent, and after the
+    //  retries the call returns ProDOS's I/O error.
+    TEST_METHOD (AModem_NoCarrier_IsAnIoErrorAfterTheTries)
+    {
+        DriverCpu  cpu;
+
+
+
+        InstallOnAModem (cpu);
+        cpu.modemReply = std::string (kDial) + "\r\nNO CARRIER\r\n";
+
+        CallDriver (cpu, kRead, 0x70, 3);
+
+        Assert::AreEqual ((size_t) kTries / 2, cpu.dialed.size(), L"a dial at each attempt on port 2");
+        Assert::IsTrue   (cpu.requests.empty(), L"no request");
+        Assert::IsTrue   (cpu.Status().flags.carry != 0, L"an error");
         Assert::AreEqual (kErrIo, cpu.RegA());
     }
 };

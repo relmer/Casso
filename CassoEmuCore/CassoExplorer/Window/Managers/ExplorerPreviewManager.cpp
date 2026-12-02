@@ -580,6 +580,15 @@ void ExplorerPreviewManager::FillContent()
         m_toolbar->SetDropDownItems (CassoExplorerCommands::kViewAs, std::move (views));
     }
 
+    //  Text encoding lists the character sets.
+    if (sets)
+    {
+        m_toolbar->SetDropDownItems (CassoExplorerCommands::kTextEncoding,
+                                     { DxuiPopupMenuItem::ForCommand (m_context.commands.Find (CassoExplorerCommands::kCharsetAppleText)),
+                                       DxuiPopupMenuItem::ForCommand (m_context.commands.Find (CassoExplorerCommands::kCharsetMacOsRoman)),
+                                       DxuiPopupMenuItem::ForCommand (m_context.commands.Find (CassoExplorerCommands::kCharsetIso8859)) });
+    }
+
     m_hex.Fill (preview, hex, opened, charset);
 
     m_message->SetText (!error                  ? std::wstring()

@@ -61,8 +61,8 @@ public:
     //  virtual drives disk, SOS for the Apple /// disk.
     static bool  NeedsUsersDisk   (Kind kind);
 
-    //  The ProDOS disk's driver uses a 6551: a serial port, or Casso's
-    //  emulated one on TCP.
+    //  The ProDOS disk's driver uses a 6551, for a serial port, a Wi-Fi
+    //  modem or Casso's emulated serial port on TCP, or an Uthernet II.
     static bool  HasVirtualDrives (LinkTransport transport);
 
     //  The SOS disk's program uses the Apple ///'s serial port through

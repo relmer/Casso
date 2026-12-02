@@ -305,6 +305,7 @@ public:
         CassoLinkSettings  slow;
         std::vector<Byte>  users = MakeUsersProDos();
         std::vector<Byte>  built;
+        LinkShimOptions    options;
 
         slow.name      = "Test";
         slow.transport = LinkTransport::Emulated;
@@ -315,7 +316,8 @@ public:
         rig.io.files["C:/Disks/Users.dsk"]  = users;
         rig.io.stamps["C:/Disks/Users.dsk"] = FileStamp { users.size(), 1 };
 
-        AssertSucceeded (CassoLinkProDosDisk::Make (users, "C:/Disks/Users.dsk", kSlowBaud, CassoLinkProDosDisk::k140KBlocks, built));
+        options.baud = kSlowBaud;
+        AssertSucceeded (CassoLinkProDosDisk::Make (users, "C:/Disks/Users.dsk", options, CassoLinkProDosDisk::k140KBlocks, built));
 
         rig.Open (2);
         AssertSucceeded (rig.actions->GetLinkDisks().SaveLinkProDosToDisk ("Test", 2, L"C:/Disks/Users.dsk").hr);
@@ -376,7 +378,7 @@ public:
         rig.io.files["C:/Disks/Users.dsk"]  = users;
         rig.io.stamps["C:/Disks/Users.dsk"] = FileStamp { users.size(), 1 };
 
-        AssertSucceeded (CassoLinkProDosDisk::Make (users, "C:/Disks/Users.dsk", CassoLinkSettings::kDefaultBaud, BlockBootBuilder::k800KBlocks, built));
+        AssertSucceeded (CassoLinkProDosDisk::Make (users, "C:/Disks/Users.dsk", LinkShimOptions(), BlockBootBuilder::k800KBlocks, built));
 
         AssertSucceeded (rig.links->Start ("Test"));
 

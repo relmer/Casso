@@ -44,7 +44,7 @@ std::vector<LinkDiskChoices::Choice> LinkDiskChoices::Build (LinkTransport trans
     if (!HasVirtualDrives (transport))
     {
         prodos.enabled = false;
-        prodos.reason  = L"Virtual drives work over a serial cable or Casso's emulated serial port.";
+        prodos.reason  = L"Virtual drives work over a serial cable, a Wi-Fi modem, an Uthernet II, or Casso's emulated serial port.";
     }
 
     if (!CanMakeSosDisk (transport))
@@ -107,7 +107,8 @@ bool LinkDiskChoices::NeedsUsersDisk (Kind kind)
 
 bool LinkDiskChoices::HasVirtualDrives (LinkTransport transport)
 {
-    return transport == LinkTransport::Serial || transport == LinkTransport::Tcp || transport == LinkTransport::Emulated;
+    return transport == LinkTransport::Serial || transport == LinkTransport::Tcp || transport == LinkTransport::Emulated
+        || transport == LinkTransport::WifiModem || transport == LinkTransport::Uthernet;
 }
 
 

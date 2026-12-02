@@ -857,6 +857,100 @@ void EmulatorShell::ShowDriveBarContextMenu (int x, int y)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  EmulatorShell::ShowViewContextMenu
+//
+//  The menu for a right-click on the picture or on the desk scene away from
+//  any drive: show or hide the monitor frame and the //c switch bar, each row
+//  only where it applies. The desk scene adds Reset view, since the menu
+//  opens on the click that used to start a double-click reset of the scene.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::ShowViewContextMenu (int x, int y)
+{
+    const EmulatorCommands          & commands = m_chrome->m_mainMenu.GetCommands();
+    std::vector<DxuiPopupMenuItem>    items;
+
+
+
+    if (m_host == nullptr)
+    {
+        return;
+    }
+
+    if (DeskSceneActive())
+    {
+        items.push_back (DxuiPopupMenuItem::ForCommand (commands.Find (IDM_VIEW_MONITOR_FRAME)));
+    }
+
+    if (MachineHasCaseSwitches())
+    {
+        items.push_back (DxuiPopupMenuItem::ForCommand (commands.Find (IDM_VIEW_SWITCH_BAR)));
+    }
+
+    if (DeskSceneActive())
+    {
+        items.push_back (DxuiPopupMenuItem::ForSeparator());
+        items.push_back (DxuiPopupMenuItem::ForCommand (commands.Find (IDM_VIEW_RESET_SIZE)));
+    }
+
+    if (!items.empty())
+    {
+        DxuiContextMenu::Show (*m_host, x, y, std::move (items));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::ShowSwitchBarContextMenu
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::ShowSwitchBarContextMenu (int x, int y)
+{
+    std::vector<DxuiPopupMenuItem>  items;
+
+
+
+    if (m_host == nullptr)
+    {
+        return;
+    }
+
+    items.push_back (DxuiPopupMenuItem::ForCommand (m_chrome->m_mainMenu.GetCommands().Find (IDM_VIEW_SWITCH_BAR)));
+    DxuiContextMenu::Show (*m_host, x, y, std::move (items));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::IsOnSwitchBar
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool EmulatorShell::IsOnSwitchBar (int x, int y) const
+{
+    POINT  pt  = { x, y };
+    RECT   bar = m_chrome->m_switchBar.GetBounds();
+
+
+
+    return IsSwitchBarShown() && bar.right > bar.left && PtInRect (&bar, pt);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  EmulatorShell::IsOnDriveBar
 //
 //  Whether a client point is on the docked drive band or on the auto-hide

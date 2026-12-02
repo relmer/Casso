@@ -146,7 +146,9 @@ public:
         kSortByRelevance,
 
         //  The character set a text preview is read in, a choice of one, and
-        //  the record length a random-access text file is split by.
+        //  the record length a random-access text file is split by. Text
+        //  encoding is the toolbar's drop-down of the character sets.
+        kTextEncoding,
         kCharsetAppleText,
         kCharsetMacOsRoman,
         kCharsetIso8859,
@@ -468,6 +470,7 @@ private:
         { kPictureCrt,        Menu::Count, L"CRT effect",          nullptr,     true  },
         { kGetFonts,          Menu::Count, L"Get fonts",           nullptr,     false },
         { kEditWozMetadata,   Menu::Count, L"&Edit metadata...",   nullptr,     false },
+        { kTextEncoding,      Menu::Count, L"Text encoding",       nullptr,     false },
         { kCharsetAppleText,  Menu::Count, L"&Apple text",         nullptr,     true  },
         { kCharsetMacOsRoman, Menu::Count, L"&Mac OS Roman",       nullptr,     true  },
         { kCharsetIso8859,    Menu::Count, L"&ISO 8859-1",         nullptr,     true  },
@@ -614,9 +617,7 @@ private:
         { kPictureColor,      DxuiToolbar::Kind::Toggle,  0, s_kpszMdl2Palette,   L"Color",         L"Draw the picture in color, on the color monitor"      },
         { kPictureCrt,        DxuiToolbar::Kind::Toggle,  0, s_kpszMdl2Monitor,   L"CRT",           L"Apply CRT effects" },
         { kEditWozMetadata,   DxuiToolbar::Kind::Command, 0, s_kpszMdl2Edit,      L"Edit metadata", L"Edit the image's title, publisher and other metadata" },
-        { kCharsetAppleText,  DxuiToolbar::Kind::Toggle,  0, nullptr,             L"Apple text",    L"Read the text as Apple II text"                        },
-        { kCharsetMacOsRoman, DxuiToolbar::Kind::Toggle,  0, nullptr,             L"Mac OS Roman",  L"Read the text as Mac OS Roman, the Apple IIgs set"     },
-        { kCharsetIso8859,    DxuiToolbar::Kind::Toggle,  0, nullptr,             L"ISO 8859-1",    L"Read the text as ISO 8859-1"                           },
+        { kTextEncoding,      DxuiToolbar::Kind::DropDown, 0, nullptr,            L"Text encoding", L"Text encoding"                                         },
         { kRecordLength,      DxuiToolbar::Kind::Command, 1, nullptr,             L"Record length", L"Set the length the file is split into records by"      },
         { kSheetValues,       DxuiToolbar::Kind::Toggle,  0, nullptr,             L"Values",        L"List each cell's value, as VisiCalc draws it"          },
         { kSheetFormulas,     DxuiToolbar::Kind::Toggle,  0, nullptr,             L"Formulas",      L"List each cell's formula, as it was typed"             },

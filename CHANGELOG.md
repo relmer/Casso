@@ -49,6 +49,10 @@ Entries before versioning was introduced use dates only.
 - Change volume name and Change volume number on a disk image's right-click
   menu in Casso Explorer. A .nib or .woz image gets the new DOS 3.3 volume
   number in every sector's address field too.
+- The CassoLink ProDOS disk's virtual drives work over a Wi-Fi modem and an
+  Uthernet II.
+- A CassoLink boot disk for a 3.5-inch drive or a hard disk. Save it as an 800K
+  image, or write it to a linked block device.
 
 ### Changed
 
@@ -84,6 +88,9 @@ Entries before versioning was introduced use dates only.
 
 ### Fixed
 
+- ProDOS boots on the //c Plus after switching to it from another machine.
+- The activity light under a 3.5-inch drive or hard disk glows and fades like a
+  Disk II's. A 3.5-inch drive's light follows its head.
 - The volume slider's knob no longer touches the top of the flyout or the
   percentage readout at either end.
 - as65: a comma inside a double-quoted string, as in `db "A,B",0`, no longer

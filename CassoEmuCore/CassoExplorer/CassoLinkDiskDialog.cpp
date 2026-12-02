@@ -117,14 +117,14 @@ bool CassoLinkDiskPanel::TryMeasureHeightPx (IDxuiTextRenderer & text, const IDx
 
 int CassoLinkDiskPanel::Arrange (const RECT & bounds, const DxuiDpiScaler & scaler, bool place)
 {
-    int                           width   = bounds.right - bounds.left;
-    int                           gap     = scaler.ToPx (ExplorerMetrics::kStackGapDip);
-    int                           fieldX  = bounds.left + scaler.ToPx (kLabelWidthDip);
-    int                           browseX = bounds.right - scaler.ToPx (DxuiButtonRow::kButtonWidthDip);
-    int                           optGap  = scaler.ToPx (kOptionGapDip);
-    int                           top     = bounds.top;
+    int                           width       = bounds.right - bounds.left;
+    int                           gap         = scaler.ToPx (ExplorerMetrics::kStackGapDip);
+    int                           fieldX      = bounds.left + scaler.ToPx (kLabelWidthDip);
+    int                           browseX     = bounds.right - scaler.ToPx (DxuiButtonRow::kButtonWidthDip);
+    int                           optGap      = scaler.ToPx (kOptionGapDip);
+    int                           top         = bounds.top;
     int                           kindsBottom = 0;
-    std::vector<DxuiRadioOption>  options = m_parts.kinds->GetOptions();
+    std::vector<DxuiRadioOption>  options     = m_parts.kinds->GetOptions();
 
 
 

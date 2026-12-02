@@ -20,7 +20,7 @@
 
 HRESULT CassoLinkProDosDisk::Make (const std::vector<Byte> & usersDisk,
                                    const std::string       & usersPath,
-                                   DWORD                     baud,
+                                   const LinkShimOptions   & options,
                                    size_t                    blocks,
                                    std::vector<Byte>       & outImage)
 {
@@ -32,14 +32,17 @@ HRESULT CassoLinkProDosDisk::Make (const std::vector<Byte> & usersDisk,
     std::string            errors;
     SectorDecodeReport     report;
     ApplesoftListingError  listingError;
-    Byte                   control = 0;
-    bool                   known   = LinkProgram::GetSpeedControl (baud, control);
+    const auto           & address = options.network.address;
+    bool                   w5100   = options.chip == LinkChip::W5100;
+    bool                   unset   = std::all_of (address.begin(), address.end(), [] (Byte b) { return b == 0; });
     bool                   sized   = false;
 
 
 
     outImage.clear();
-    CBREx (known, E_INVALIDARG);
+
+    //  The virtual drives listen at the card's address, which has no default.
+    BAIL_OUT_IF (w5100 && unset, HRESULT_FROM_WIN32 (ERROR_INVALID_NETNAME));
 
     hr = VolumeImage::Load (usersDisk, usersPath, sectors, report);
     CHR (hr);
@@ -55,7 +58,7 @@ HRESULT CassoLinkProDosDisk::Make (const std::vector<Byte> & usersDisk,
     hr = ProDosSkeleton::InstallBoot (image, sectors);
     CHR (hr);
 
-    hr = LinkProgram::BuildVirtualDrive (control, installer, errors);
+    hr = LinkProgram::BuildVirtualDrive (options, installer, errors);
     CHR (hr);
 
     hr = ProDosFileWriter::WriteFile (image, kInstallerName, kBinaryType, LinkProgram::kInstallerAddress, installer);

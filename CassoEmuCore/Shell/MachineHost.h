@@ -167,6 +167,9 @@ public:
     void  SetJoyport        (std::unique_ptr<SiriusJoyport>   joyport);
     void  SetVideoTiming    (std::unique_ptr<VideoTiming>     videoTiming);
 
+    //  Replaces the memory bus with an empty one for a machine switch.
+    void  ResetMemoryBus    ();
+
     //  Everything the machine owns and destroys as a unit. The ACIA
     //  endpoints are held apart from the devices because an IAciaEndpoint
     //  is not a MemoryDevice.

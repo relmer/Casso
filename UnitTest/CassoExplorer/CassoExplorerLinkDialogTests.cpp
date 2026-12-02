@@ -137,7 +137,7 @@ public:
         Assert::IsTrue  (CassoExplorerLinkChoices::UsesDrives    (LinkTransport::Serial), L"a serial link's virtual drives");
         Assert::IsTrue  (CassoExplorerLinkChoices::UsesDrives    (LinkTransport::Tcp),       L"a serial card over TCP");
         Assert::IsTrue  (CassoExplorerLinkChoices::UsesDrives    (LinkTransport::Emulated),  L"Casso's serial card");
-        Assert::IsFalse (CassoExplorerLinkChoices::UsesDrives    (LinkTransport::Uthernet),  L"Ethernet has no serial card");
+        Assert::IsTrue  (CassoExplorerLinkChoices::UsesDrives    (LinkTransport::Uthernet),  L"the Uthernet II driver");
         Assert::IsFalse (CassoExplorerLinkChoices::UsesDrives    (LinkTransport::AdtProServer));
         Assert::IsTrue  (CassoExplorerLinkChoices::UsesSound     (LinkTransport::Cassette), L"a cassette link's sound devices");
         Assert::IsFalse (CassoExplorerLinkChoices::UsesSound     (LinkTransport::Serial));

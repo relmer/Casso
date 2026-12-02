@@ -113,19 +113,70 @@ public:
 
 
     //  CASSOLINK: the installer at $2000, the driver after it within its
-    //  three pages, and the relocation list after the driver.
-    TEST_METHOD (TheVirtualDrive_Assembles_WithTheDriverInItsThreePages)
+    //  four pages, and the relocation list after the driver.
+    TEST_METHOD (TheVirtualDrive_Assembles_WithTheDriverInItsFourPages)
     {
         std::vector<Byte>  file;
         std::string        errors;
-        Byte               control = 0;
+        LinkShimOptions    options;
         HRESULT            hr      = S_OK;
 
-        Assert::IsTrue (LinkProgram::GetSpeedControl (115200, control));
-
-        hr = LinkProgram::BuildVirtualDrive (control, file, errors);
+        hr = LinkProgram::BuildVirtualDrive (options, file, errors);
         Assert::IsTrue (SUCCEEDED (hr), TextEncoding::NarrowToWide (errors).c_str());
         Assert::IsTrue (file.size() > LinkProgram::kDriverLimit);
+    }
+
+
+
+
+    //  The Uthernet II build fits the same pages.
+    TEST_METHOD (TheVirtualDrive_ForAW5100_Assembles)
+    {
+        std::vector<Byte>  file;
+        std::string        errors;
+        LinkShimOptions    options;
+        HRESULT            hr      = S_OK;
+
+        options.chip            = LinkChip::W5100;
+        options.slot            = 3;
+        options.network.address = { 192, 168, 1, 50 };
+
+        hr = LinkProgram::BuildVirtualDrive (options, file, errors);
+        Assert::IsTrue (SUCCEEDED (hr), TextEncoding::NarrowToWide (errors).c_str());
+        Assert::IsTrue (std::search (file.begin(), file.end(), options.network.address.begin(), options.network.address.end()) != file.end(), L"the card's address in the installer");
+    }
+
+
+
+
+    //  A Wi-Fi modem's build has the dial command in the driver.
+    TEST_METHOD (TheVirtualDrive_ForAWifiModem_HasTheDialCommand)
+    {
+        std::vector<Byte>  file;
+        std::string        errors;
+        LinkShimOptions    options;
+        HRESULT            hr      = S_OK;
+
+        options.dial = "ATDT pc.local:6502";
+
+        hr = LinkProgram::BuildVirtualDrive (options, file, errors);
+        Assert::IsTrue (SUCCEEDED (hr), TextEncoding::NarrowToWide (errors).c_str());
+        Assert::IsTrue (std::search (file.begin(), file.end(), options.dial.begin(), options.dial.end()) != file.end());
+    }
+
+
+
+
+    //  Only a 6551 and a W5100 have a driver.
+    TEST_METHOD (TheVirtualDrive_ForTheNetworkShim_IsNotSupported)
+    {
+        std::vector<Byte>  file;
+        std::string        errors;
+        LinkShimOptions    options;
+
+        options.chip = LinkChip::Network;
+
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED), LinkProgram::BuildVirtualDrive (options, file, errors));
     }
 
 

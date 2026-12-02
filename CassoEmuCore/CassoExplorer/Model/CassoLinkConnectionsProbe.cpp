@@ -126,6 +126,7 @@ Error:
 
 std::vector<CassoLinkBlockDevice> CassoLinkConnections::GetBlockDevices (const std::string & name) const
 {
+    //  FindLink locks m_lock, which isn't recursive.
     const Link  * link = FindLink (name);
 
 
