@@ -894,11 +894,46 @@ public:
 
         Assert::AreEqual ((size_t) 2, drives.size());
         Assert::IsTrue   (drives[0].kind == TreeNode::Kind::AppleDrive);
-        Assert::AreEqual (std::wstring (L"Slot 6, Drive 1 (DOS 3.3 volume 254)"), drives[0].label);
+        Assert::AreEqual (std::wstring (L"5.25 drive (140K) S6,D1: DOS 3.3 volume 254"), drives[0].label);
         Assert::AreEqual (std::wstring (L"link:Apple II (COM3)|6,1"), drives[0].id);
         Assert::IsTrue   (drives[0].location == Location::MakeAppleDrive (L"link:Apple II (COM3)|6,1", std::string()));
-        Assert::AreEqual (std::wstring (L"Slot 6, Drive 2 (no disk or unformatted)"), drives[1].label);
+        Assert::AreEqual (std::wstring (L"5.25 drive (140K) S6,D2 (no disk or unformatted)"), drives[1].label);
         Assert::IsFalse  (drives[1].missing, L"a drive with no readable disk can be formatted, so it is not dimmed");
+    }
+
+
+
+
+    //  A linked Apple's drives are listed in the Apple's order: by slot, then
+    //  by drive or unit, whatever order the link found them in.
+    TEST_METHOD (Links_ListTheirDrives_InTheApplesOrder)
+    {
+        InMemoryFileSystem          fs;
+        HostFolderReader            hostFolders;
+        TreeModel                   model (fs, hostFolders);
+        std::vector<LinkTreeEntry>  links = TwoLinks();
+        std::vector<TreeNode>       drives;
+        LinkTreeEntry::Drive        unit;
+
+        unit.isBlockDevice = true;
+        unit.slot          = 5;
+        unit.blocks        = 1600;
+
+        for (int number : { 3, 1, 2 })
+        {
+            unit.unit  = number;
+            unit.drive = 2 + number;
+            links[0].drives.push_back (unit);
+        }
+
+        model.SetLinks (links);
+        AssertSucceeded (model.GetChildren (L"link:Apple II (COM3)", drives));
+
+        Assert::AreEqual ((size_t) 5, drives.size());
+        Assert::AreEqual (std::wstring (L"Disk (800K) S5,D1"),       drives[0].label);
+        Assert::AreEqual (std::wstring (L"Disk (800K) S5,D2"),       drives[1].label);
+        Assert::AreEqual (std::wstring (L"Disk (800K) S5, Unit 3"),  drives[2].label);
+        Assert::IsTrue   (drives[3].label.starts_with (L"5.25 drive (140K) S6,D1"));
     }
 
 
@@ -911,7 +946,56 @@ public:
         drive.drive          = 2;
         drive.thirteenSector = true;
 
-        Assert::AreEqual (std::wstring (L"Slot 6, Drive 2 (13-sector disk)"), TreeModel::GetLinkDriveLabel (drive));
+        Assert::AreEqual (std::wstring (L"5.25 drive (140K) S6,D2 (13-sector disk)"), TreeModel::GetLinkDriveLabel (drive));
+    }
+
+
+
+
+    //  A block device is labeled with its type, its size and where DOS and
+    //  BASIC.SYSTEM find it. A slot's third unit has no S,D.
+    TEST_METHOD (ABlockDevice_IsLabeledWithItsTypeSizeAndPlace)
+    {
+        LinkTreeEntry::Drive  drive;
+
+        drive.isBlockDevice = true;
+        drive.isSmartPort   = true;
+        drive.slot          = 5;
+        drive.unit          = 1;
+        drive.blocks        = 1600;
+        drive.kind          = 0x01;
+        drive.device        = L"UNIDISK 3.5";
+        drive.volume        = L"/CASSOLINK";
+
+        Assert::AreEqual (std::wstring (L"UniDisk 3.5 (800K) S5,D1: /CASSOLINK"), TreeModel::GetLinkDriveLabel (drive));
+        Assert::AreEqual (std::wstring (L"Slot 5, SmartPort unit 1"),          TreeModel::GetLinkDriveTip (drive));
+
+        drive.device = L"DISK 3.5";
+        drive.unit   = 3;
+        drive.volume.clear();
+        Assert::AreEqual (std::wstring (L"Apple 3.5 (800K) S5, Unit 3"), TreeModel::GetLinkDriveLabel (drive));
+
+        drive.isSmartPort = false;
+        drive.kind        = 0xFF;
+        drive.device.clear();
+        drive.slot        = 7;
+        drive.unit        = 2;
+        drive.blocks      = 280;
+        Assert::AreEqual (std::wstring (L"5.25 drive (140K) S7,D2"), TreeModel::GetLinkDriveLabel (drive));
+        Assert::AreEqual (std::wstring (L"Slot 7, ProDOS drive 2"),   TreeModel::GetLinkDriveTip (drive));
+
+        drive.isSmartPort = true;
+        drive.kind        = 0x02;
+        drive.device      = L"PROFILE";
+        drive.unit        = 1;
+        drive.blocks      = 9728;
+        Assert::AreEqual (std::wstring (L"ProFile (5 MB) S7,D1"), TreeModel::GetLinkDriveLabel (drive));
+
+        drive.isInternal = true;
+        drive.kind       = 0x01;
+        drive.device     = L"DISK 3.5";
+        drive.blocks     = 1600;
+        Assert::AreEqual (std::wstring (L"Internal Apple 3.5 (800K) S7,D1"), TreeModel::GetLinkDriveLabel (drive));
     }
 
 
@@ -951,7 +1035,7 @@ public:
         AssertSucceeded (model.GetChildren (L"link:Apple II (Casso)", children));
 
         Assert::AreEqual ((size_t) 1, children.size());
-        Assert::AreEqual (std::wstring (L"Slot 6, Drive 1 (LINKED)"), children[0].label);
+        Assert::AreEqual (std::wstring (L"5.25 drive (140K) S6,D1: LINKED"), children[0].label);
     }
 
 

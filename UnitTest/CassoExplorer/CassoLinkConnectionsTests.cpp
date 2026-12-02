@@ -394,7 +394,7 @@ public:
         Assert::IsTrue   (device.isBlockDevice);
         Assert::AreEqual (7, device.slot);
         Assert::AreEqual (CassoLinkBlockDevices::kFirstDrive, device.drive);
-        Assert::AreEqual (std::wstring (L"Slot 7, Unit 1, 800K (/BIGDISK)"), TreeModel::GetLinkDriveLabel (device));
+        Assert::AreEqual (std::wstring (L"HARD DISK (800K) S7,D1: /BIGDISK"), TreeModel::GetLinkDriveLabel (device));
     }
 
 
@@ -426,7 +426,7 @@ public:
         while ((entries[0].drives.size() < 3 || !entries[0].drives.back().empty) && std::chrono::steady_clock::now() < until);
 
         Assert::AreEqual ((size_t) 3, entries[0].drives.size());
-        Assert::AreEqual (std::wstring (L"Slot 7, Unit 1, 800K (no disk)"), TreeModel::GetLinkDriveLabel (entries[0].drives[2]));
+        Assert::AreEqual (std::wstring (L"HARD DISK (800K) S7,D1 (no disk)"), TreeModel::GetLinkDriveLabel (entries[0].drives[2]));
 
         Assert::IsTrue   (rig.links->TryGetListing ("Test", CassoLinkBlockDevices::kFirstDrive, std::string(), listing, kind, result, message));
         Assert::IsTrue   (result == HRESULT_FROM_WIN32 (ERROR_NOT_READY));
@@ -448,7 +448,7 @@ public:
         device.device        = L".D1";
         device.volume        = L"/UTILITIES";
 
-        Assert::AreEqual (std::wstring (L".D1, 140K (/UTILITIES)"), TreeModel::GetLinkDriveLabel (device));
+        Assert::AreEqual (std::wstring (L".D1, 140K: /UTILITIES"), TreeModel::GetLinkDriveLabel (device));
     }
 
 

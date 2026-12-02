@@ -916,6 +916,7 @@ std::vector<LinkTreeEntry> CassoLinkConnections::BuildTreeEntries() const
         if (entry.replying)
         {
             AddBlockDevices (**found, entry);
+            MarkInternalDrive (entry);
         }
 
         if (entry.probing && entry.drives.empty())

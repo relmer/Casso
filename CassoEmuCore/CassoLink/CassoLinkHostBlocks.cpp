@@ -13,6 +13,7 @@
 static constexpr size_t  s_kEntryBytes    = 23;     // slot, unit, SmartPort, blocks (3), kind, volume name (16)
 static constexpr size_t  s_kNameBytes     = 16;
 static constexpr size_t  s_kSosEntryBytes = s_kEntryBytes + s_kNameBytes;   // and the SOS device's name
+static constexpr size_t  s_kUnitEntryBytes = s_kSosEntryBytes + 1;          // and the SmartPort unit's name and subtype
 static constexpr Byte    s_kNameLength   = 0x0F;
 
 
@@ -64,9 +65,10 @@ HRESULT CassoLinkHost::BuildBlockModule (std::vector<Byte> & outModule) const
 //
 //  CassoLinkHost::ListBlockDevices
 //
-//  The SOS program's entries have the device's name after the volume's, as
-//  SOS has it: its length, then the name. The block module's reply from
-//  version 3 ends with the blocks it reads before it sends them.
+//  Each entry has the device's name after the volume's, its length, then the
+//  name: SOS's name, or a SmartPort unit's from its device information
+//  block, with the unit's subtype after it. The block module's reply ends
+//  with the blocks it reads before it sends them.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -75,7 +77,7 @@ HRESULT CassoLinkHost::ListBlockDevices (std::vector<CassoLinkBlockDevice> & out
     HRESULT          hr         = S_OK;
     CassoLinkPacket  reply;
     size_t           count      = 0;
-    size_t           entryBytes = m_client.isSos ? s_kSosEntryBytes : s_kEntryBytes;
+    size_t           entryBytes = m_client.isSos ? s_kSosEntryBytes : s_kUnitEntryBytes;
     bool             valid      = false;
     Byte             runBlocks  = 0;
 
@@ -112,10 +114,13 @@ HRESULT CassoLinkHost::ListBlockDevices (std::vector<CassoLinkBlockDevice> & out
         device.runBlocks   = runBlocks;
         device.volume.assign ((const char *) entry + 8, std::min (length, s_kNameBytes - 1));
 
-        if (entryBytes == s_kSosEntryBytes)
+        length = entry[s_kEntryBytes] & s_kNameLength;
+        device.device.assign ((const char *) entry + s_kEntryBytes + 1, std::min (length, s_kNameBytes - 1));
+        device.device.erase (device.device.find_last_not_of (' ') + 1);
+
+        if (entryBytes == s_kUnitEntryBytes)
         {
-            length = entry[s_kEntryBytes] & s_kNameLength;
-            device.device.assign ((const char *) entry + s_kEntryBytes + 1, std::min (length, s_kNameBytes - 1));
+            device.subtype = entry[s_kSosEntryBytes];
         }
 
         outDevices.push_back (device);

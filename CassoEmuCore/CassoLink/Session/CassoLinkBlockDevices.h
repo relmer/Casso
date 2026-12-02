@@ -57,8 +57,9 @@ public:
     //  The devices forgotten, as a dropped line makes them unknown.
     void     Clear   ();
 
-    //  A device as the Apple's label has it: S5,U1, and its volume.
+    //  A device as the Apple's label has it: S5,D1, and its volume.
     static std::string  DescribeDevice (const CassoLinkBlockDevice & device);
+    static std::string  DescribePlace  (const CassoLinkBlockDevice & device);
 
     //  The block module loaded, as a disk operation overwrites it.
     HRESULT  EnsureModule ();

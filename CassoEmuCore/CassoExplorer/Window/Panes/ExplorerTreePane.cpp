@@ -1908,8 +1908,17 @@ void ExplorerTreePane::UpdateTip (const DxuiMouseEvent & ev, POINT point)
                       ? entry.firewall : std::wstring();
     }
 
-    bool          problem  = (broken || warning) && !m_treeTipText.empty();
-    std::wstring  fullPath = (node != nullptr && !problem) ? GetFullPathTip (*node) : std::wstring();
+    bool                  problem  = (broken || warning) && !m_treeTipText.empty();
+    std::wstring          fullPath = (node != nullptr && !problem) ? GetFullPathTip (*node) : std::wstring();
+    LinkTreeEntry::Drive  linkDrive;
+
+
+
+    //  A linked Apple's drive has where it is on the Apple as its tip.
+    if (fullPath.empty() && node != nullptr && !problem && m_context.browser.GetTreeModel().TryGetLinkDrive (TreeModel::StripLinkCopy (node->id), linkDrive))
+    {
+        fullPath = TreeModel::GetLinkDriveTip (linkDrive);
+    }
 
     if (node == nullptr || (node->id != TreeModel::kCassoRootId && !node->dimmed && !adtPro && !problem && fullPath.empty()))
     {

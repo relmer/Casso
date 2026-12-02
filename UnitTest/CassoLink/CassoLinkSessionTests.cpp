@@ -530,8 +530,8 @@ public:
 
         AssertSucceeded (rig.Finish (rig.session->ReadBlockDevice (drive, kImage, false))->result);
 
-        Assert::IsTrue (rig.apple.WaitForLabel ("READ S7,U1 BLOCK 64 OF 64"), L"the label has the device and the block");
-        Assert::IsTrue (rig.apple.WaitForLabel ("CATALOG S7,U1 (/BIGDISK)"), L"and the catalog's label, its volume");
+        Assert::IsTrue (rig.apple.WaitForLabel ("READ S7,D1 BLOCK 64 OF 64"), L"the label has the device and the block");
+        Assert::IsTrue (rig.apple.WaitForLabel ("CATALOG S7,D1 (/BIGDISK)"), L"and the catalog's label, its volume");
 
         std::lock_guard<std::mutex>  guard (rig.apple.lock);
 

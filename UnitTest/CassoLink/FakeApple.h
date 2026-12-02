@@ -653,8 +653,13 @@ private:
         }
         else if (!blockDisk.empty())
         {
+            //  The firmware's name, padded with spaces as SmartPort pads it,
+            //  and the subtype.
+            static constexpr Byte  kUnit[17] = { 11, 'H', 'A', 'R', 'D', ' ', 'D', 'I', 'S', 'K', ' ', ' ', 0, 0, 0, 0, 0x20 };
+
             reply.insert (reply.end(), { 7, 1, 1, (Byte) blocks, (Byte) (blocks >> 8), (Byte) (blocks >> 16), 2, (Byte) (blockDisk[2 * 512 + 4] & 0x0F) });
             reply.insert (reply.end(), blockDisk.begin() + 2 * 512 + 5, blockDisk.begin() + 2 * 512 + 20);
+            reply.insert (reply.end(), std::begin (kUnit), std::end (kUnit));
         }
 
         SendPacket (line, CassoLinkCodec::kBlockDevices, reply);

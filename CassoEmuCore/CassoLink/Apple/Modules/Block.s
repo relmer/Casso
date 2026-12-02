@@ -13,8 +13,10 @@
 ; unit's number or a ProDOS drive, 1 or 2; 1 for a SmartPort unit; its
 ; blocks, three bytes, low first; its kind, a SmartPort unit's type or $FF;
 ; and its volume name, 16 bytes as block 2's volume header has them, the
-; first the name's length, or zeros when block 2 isn't a volume header.
-; Then RUNMAX, the blocks a read takes into RUNBUF before it sends them.
+; first the name's length, or zeros when block 2 isn't a volume header;
+; then a SmartPort unit's name from its device information block, 16 bytes,
+; the first its length, and its subtype, or 17 zeros for a ProDOS driver's
+; drive. Then RUNMAX, the blocks a read takes into RUNBUF before it sends them.
 ;
 ; Read blocks (CMDBLKREAD): the slot, the unit, the SmartPort flag, the first
 ; block (three bytes), the count, the flags (1 to verify, 2 for no CRC), the
@@ -63,17 +65,18 @@
 BLKBUF     = $5C00              ; a block
 VFYBUF     = $5E00              ; and the same block read again
 ZPBUF      = $6000              ; the zero page during a firmware call
-DEVTAB     = $6100              ; each unit's entry in List's reply
-STBUF      = $6400              ; a SmartPort STATUS's reply
+DEVTAB     = $6100              ; each unit's entry in List's reply, to $65FF
+STBUF      = $6600              ; a SmartPort STATUS's reply
 RUNBUF     = $6800              ; a run of blocks read before it is sent, to $8FFF
 RUNMAX     = 20
-ENTRYLEN   = 23                 ; an entry: slot, unit, SmartPort, blocks (3), kind, name (16)
+ENTRYLEN   = 40                 ; an entry: slot, unit, SmartPort, blocks (3), kind, name (16), device (16), subtype
+IDSTART    = 23                 ; the entry's device name
 RAMREADY   = $077C              ; $A5 once a //c's RAM disk firmware has set it up
 MAXUNITS   = 32
 TRIES      = 8
 
         .org $5000
-        .byte 'C', 'M', 2, 3    ; block, version 3
+        .byte 'C', 'M', 2, 4    ; block, version 4
         .word PROGVER
         .word modend - $5000
         .word 0                 ; the CRC, which the PC fills in
@@ -187,6 +190,7 @@ lsone:  lda bu
         lda STBUF+21            ; its type
         sta bkind
         jsr addunit
+        jsr addid
         jsr addname
 lsnext: inc bu
         lda bn
@@ -219,6 +223,7 @@ lpdrv:  lda bdrv
         lda #$FF
         sta bkind
         jsr addunit
+        jsr addid
         jsr addname
 lpnext: inc bdrv
         lda bdrv
@@ -255,6 +260,35 @@ addunit: ldy #0
         inc bn
         rts
 
+; addid: a SmartPort unit's name and subtype from its device information
+; block in STBUF into the entry at bdev, the name as SOS has a device's: its
+; length, then 15 characters. A ProDOS driver's drive has zeros.
+addid:  ldy #IDSTART
+        lda bsp
+        beq aizero
+        lda STBUF+4             ; the name's length
+        cmp #16
+        bcc ailen
+        lda #15
+ailen:  sta (bdev),y
+        ldx #0
+aicopy: iny
+        lda STBUF+5,x
+        sta (bdev),y
+        inx
+        cpx #15
+        bne aicopy
+        iny
+        lda STBUF+22            ; the subtype
+        sta (bdev),y
+        rts
+aizero: lda #0
+aiz:    sta (bdev),y
+        iny
+        cpy #ENTRYLEN
+        bne aiz
+        rts
+
 ; addname: block 2's volume name into the entry at bdev, or zeros when the
 ; block can't be read or isn't a volume header; then bdev past the entry.
 addname: lda #2
@@ -288,7 +322,7 @@ ancopy: iny
 anzero: lda #0
 anz:    sta (bdev),y
         iny
-        cpy #ENTRYLEN
+        cpy #IDSTART
         bne anz
 annext: lda bdev
         clc

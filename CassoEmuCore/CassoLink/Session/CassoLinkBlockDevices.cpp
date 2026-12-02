@@ -238,15 +238,37 @@ void CassoLinkBlockDevices::Clear()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CassoLinkBlockDevices::DescribePlace
+//
+//  Where DOS and BASIC.SYSTEM find the drive, as "S5,D1". A slot's third
+//  and later SmartPort units have no drive number, so "S5,U3".
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string CassoLinkBlockDevices::DescribePlace (const CassoLinkBlockDevice & device)
+{
+    static constexpr Byte  kDrivesPerSlot = 2;
+
+
+
+    return std::format ("S{},{}{}", device.slot, device.unit <= kDrivesPerSlot ? 'D' : 'U', device.unit);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CassoLinkBlockDevices::DescribeDevice
 //
-//  "S5,U1", or an Apple ///'s device by its SOS name, as ".D1".
+//  "S5,D1", or an Apple ///'s device by its SOS name, as ".D1".
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::string CassoLinkBlockDevices::DescribeDevice (const CassoLinkBlockDevice & device)
 {
-    std::string  text = device.device.empty() ? std::format ("S{},U{}", device.slot, device.unit) : device.device;
+    std::string  text = device.device.starts_with (".") ? device.device : DescribePlace (device);
 
 
 
@@ -486,7 +508,7 @@ Error:
 
 void CassoLinkBlockDevices::ReportTransfer (LinkOperation & operation, const Unit & unit, bool isRead, uint32_t done, uint32_t total)
 {
-    HRESULT  hr = SendLabel (std::format ("{} S{},U{} BLOCK {} OF {}", isRead ? "READ" : "WRITE", unit.device.slot, unit.device.unit, done, total));
+    HRESULT  hr = SendLabel (std::format ("{} {} BLOCK {} OF {}", isRead ? "READ" : "WRITE", DescribePlace (unit.device), done, total));
 
 
 

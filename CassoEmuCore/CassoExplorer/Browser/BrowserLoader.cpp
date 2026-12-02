@@ -676,7 +676,9 @@ HRESULT BrowserLoader::LoadRoot (const std::wstring & id)
         }
         else if (m_parts.list.rootChildren[index].kind == TreeNode::Kind::AppleDrive)
         {
-            m_parts.list.rows.back().typeText = L"Apple II disk drive";
+            //  Sorted by name, a linked Apple's drives are in the Apple's order.
+            m_parts.list.rows.back().typeText   = L"Apple II disk drive";
+            m_parts.list.rows.back().shellOrder = (int) index + 1;
         }
 
         //  A drive's tile has its name, its type and how full it is.
