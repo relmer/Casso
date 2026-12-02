@@ -54,7 +54,7 @@ class DxuiPropertySheet : public DxuiWindow
 {
 public:
     DxuiPropertySheet  () = default;
-    ~DxuiPropertySheet () override = default;
+    ~DxuiPropertySheet () override;
 
     int   GetActiveIndex () const { return m_active; }
     void  SetActivePage  (int index);
