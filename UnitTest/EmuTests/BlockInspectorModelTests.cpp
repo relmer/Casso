@@ -125,6 +125,25 @@ public:
     }
 
 
+    TEST_METHOD (IsBlockImage_OpensA525DiskInABlockContainer)
+    {
+        FakeDiskFileIo  io;
+        TwoImgHeader    header;
+        vector<Byte>    twoImg;
+
+
+
+        header.blockCount = 280;
+        TwoImgContainer::Build (header, vector<Byte> (280 * kBlockBytes), twoImg);
+
+        Seed (io, "small.hdv", vector<Byte> (280 * kBlockBytes));
+        Seed (io, "small.2mg", twoImg);
+
+        Assert::IsTrue (BlockImageFile::IsBlockImage (io, "small.hdv"), L"the track inspector can't open an .hdv file");
+        Assert::IsTrue (BlockImageFile::IsBlockImage (io, "small.2mg"), L"the track inspector can't open a 2IMG file");
+    }
+
+
     TEST_METHOD (FollowLink_StepsToTheBlockAndBackAndForwardReturn)
     {
         FakeDiskFileIo       io;

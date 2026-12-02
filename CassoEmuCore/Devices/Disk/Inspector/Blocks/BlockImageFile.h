@@ -57,9 +57,9 @@ public:
     ~BlockImageFile();
 
     //  Whether a file opens in block mode rather than the track inspector:
-    //  a block image larger than a 5.25" disk, a 2IMG file of more than 280
-    //  blocks in ProDOS order, or a Disk Copy 4.2 image. Only the header is
-    //  read.
+    //  a raw image larger than a 5.25" disk, any .hdv or other block file the
+    //  track inspector can't open, a 2IMG file in ProDOS order, or a Disk
+    //  Copy 4.2 image. Only the header is read.
     static bool     IsBlockImage (IDiskFileIo & fileIo, const std::string & path);
 
     static HRESULT  Open (IDiskFileIo                       & fileIo,
@@ -118,6 +118,7 @@ public:
     static bool  IsTwoImgHeader    (std::span<const Byte> header);
     static bool  IsDiskCopyHeader  (std::span<const Byte> header, uint64_t fileBytes);
     static bool  IsBlockExtension  (const std::string & path);
+    static bool  IsTrackExtension  (const std::string & path);
 
     //  A 2IMG payload's length. Sweet16 writes 0 for a ProDOS-order image,
     //  which is then its block count times 512, as other readers take it.

@@ -20,7 +20,7 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
 static constexpr uint64_t   s_kDskBytes   = 143360;
 static constexpr uint64_t   s_kWozBytes   = 1024 * 1024;
-static constexpr uint64_t   s_kHardBytes  = 819200;
+static constexpr uint64_t   s_kHardBytes  = 64 * 1024 * 1024;  // larger than a ProDOS volume
 static constexpr int64_t    s_kTime       = 1000;
 static constexpr int64_t    s_kLaterTime  = 2000;
 static constexpr ULONGLONG  s_kStartMs    = 5000;

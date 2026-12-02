@@ -219,9 +219,26 @@ public:
 
         s.SetSuffix (L"%");
 
-        Assert::IsTrue (s.OnLButtonDown (14, 76));
+        Assert::IsTrue (s.OnLButtonDown (14, 61));
         Assert::IsTrue (NearlyEqual (0.0f, s.GetValue()),
                         L"the shortened track bottom must map exactly to min");
+    }
+
+    TEST_METHOD (Vertical_TrackEnds_ClearThePuckAtBothExtremes)
+    {
+        // The puck is up to 11 dip in radius and rides the track ends, so each
+        // end sits inside the rect by that radius plus a margin.
+        DxuiSlider  s = MakeVerticalSlider();
+
+        s.SetSuffix (L"%");
+
+        Assert::IsTrue (s.OnLButtonDown (14, DxuiSlider::kVerticalTrackInsetDip));
+        Assert::IsTrue (NearlyEqual (1.0f, s.GetValue()), L"the track top is max");
+        s.OnLButtonUp (14, DxuiSlider::kVerticalTrackInsetDip);
+
+        Assert::IsTrue (s.OnLButtonDown (14, DxuiSlider::kVerticalTrackInsetDip + 10));
+        Assert::IsFalse (NearlyEqual (1.0f, s.GetValue()), L"ten dip below the track top is under max");
+        Assert::IsTrue (DxuiSlider::kVerticalTrackInsetDip > DxuiSlider::kTrackInsetDip, L"a margin beyond the puck radius");
     }
 
     TEST_METHOD (Vertical_Keys_UpIncreases)
