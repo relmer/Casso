@@ -67,13 +67,24 @@ public:
 
 
 
-    TEST_METHOD (Build_WifiModem_OffersTheAppleIIAndSosDisks)
+    TEST_METHOD (Build_WifiModem_OffersEveryDisk)
     {
         std::vector<LinkDiskChoices::Choice>  choices = LinkDiskChoices::Build (LinkTransport::WifiModem, LinkDiskChoices::Target::ImageFile);
 
+        Assert::IsTrue (choices[0].enabled);
+        Assert::IsTrue (choices[1].enabled);
+        Assert::IsTrue (choices[2].enabled);
+    }
+
+
+
+    TEST_METHOD (Build_Uthernet_OffersTheProDosDiskButNotSos)
+    {
+        std::vector<LinkDiskChoices::Choice>  choices = LinkDiskChoices::Build (LinkTransport::Uthernet, LinkDiskChoices::Target::ImageFile);
+
         Assert::IsTrue  (choices[0].enabled);
-        Assert::IsFalse (choices[1].enabled);
-        Assert::IsTrue  (choices[2].enabled);
+        Assert::IsTrue  (choices[1].enabled);
+        Assert::IsFalse (choices[2].enabled);
     }
 
 

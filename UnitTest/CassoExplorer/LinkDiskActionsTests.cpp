@@ -163,6 +163,7 @@ public:
         CassoLinkSettings  slow;
         std::vector<Byte>  users = MakeUsersProDos();
         std::vector<Byte>  built;
+        LinkShimOptions    options;
 
         slow.name      = "Test";
         slow.transport = LinkTransport::Emulated;
@@ -173,7 +174,8 @@ public:
         rig.io.files["C:/Disks/Users.dsk"]  = users;
         rig.io.stamps["C:/Disks/Users.dsk"] = FileStamp { users.size(), 1 };
 
-        AssertSucceeded (CassoLinkProDosDisk::Make (users, "C:/Disks/Users.dsk", kSlowBaud, built));
+        options.baud = kSlowBaud;
+        AssertSucceeded (CassoLinkProDosDisk::Make (users, "C:/Disks/Users.dsk", options, built));
 
         rig.Open (2);
         AssertSucceeded (rig.actions->GetLinkDisks().SaveLinkProDosToDisk ("Test", 2, L"C:/Disks/Users.dsk").hr);

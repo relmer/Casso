@@ -850,33 +850,59 @@ Error:
 //  LinkProgram::BuildVirtualDrive
 //
 //  The driver is assembled a page apart, and a byte that differs is a high
-//  byte of one of its addresses, which the installer relocates.
+//  byte of one of its addresses, which the installer relocates. Both
+//  assemblies have zeros for the dial command and the network settings,
+//  which are copied in after.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT LinkProgram::BuildVirtualDrive (Byte speedControl, std::vector<Byte> & outFile, std::string & outErrors)
+HRESULT LinkProgram::BuildVirtualDrive (const LinkShimOptions & options, std::vector<Byte> & outFile, std::string & outErrors)
 {
-    HRESULT                                 hr      = S_OK;
-    std::string                             source  = GetVirtualDriveSource();
+    HRESULT                                 hr        = S_OK;
+    std::string                             source    = GetVirtualDriveSource();
+    std::string                             lines;
     std::vector<Byte>                       driver;
     std::vector<Byte>                       raised;
     std::vector<Byte>                       installer;
     std::vector<Byte>                       relocations;
+    std::vector<Byte>                       netcfg;
     std::unordered_map<std::string, Word>   symbols;
-    bool                                    sized   = false;
-    bool                                    fits    = false;
-    bool                                    shifted = true;
-    Word                                    slot    = 0;
+    std::unordered_map<std::string, Word>   installerSymbols;
+    const LinkNetworkConfig               & network   = options.network;
+    bool                                    w5100     = options.chip == LinkChip::W5100;
+    bool                                    supported = w5100 || options.chip == LinkChip::Acia;
+    bool                                    dials     = !w5100 && !options.dial.empty();
+    bool                                    dialFits  = options.dial.size() < kDialLength;
+    bool                                    slotted   = options.slot >= 1 && options.slot <= 7;
+    bool                                    known     = false;
+    bool                                    sized     = false;
+    bool                                    fits      = false;
+    bool                                    shifted   = true;
+    bool                                    placed    = false;
+    Byte                                    control   = 0;
+    Word                                    slot      = 0;
+    size_t                                  at        = 0;
 
 
 
     outFile.clear();
     outErrors.clear();
 
-    hr = Assemble (std::format ("DRIVER = 1\nDRVORG = ${:04X}\n", kDriverAddress) + source, kDriverAddress, LinkChip::Acia, driver, outErrors, false, &symbols);
+    CBREx (supported, HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED));
+
+    known = w5100 || GetSpeedControl (options.baud, control);
+    CBREx (known,    E_INVALIDARG);
+    CBREx (dialFits, E_INVALIDARG);
+    CBREx (slotted,  E_INVALIDARG);
+
+    lines = w5100 ? std::format ("NETPORT = {}\n", network.port)
+          : dials ? std::format ("DIALLEN = {}\n", options.dial.size() + 1)
+          : std::string();
+
+    hr = Assemble (std::format ("DRIVER = 1\nDRVORG = ${:04X}\n", kDriverAddress) + lines + source, kDriverAddress, options.chip, driver, outErrors, false, &symbols);
     CHR (hr);
 
-    hr = Assemble (std::format ("DRIVER = 1\nDRVORG = ${:04X}\n", kDriverAddress + 0x100) + source, (Word) (kDriverAddress + 0x100), LinkChip::Acia, raised, outErrors);
+    hr = Assemble (std::format ("DRIVER = 1\nDRVORG = ${:04X}\n", kDriverAddress + 0x100) + lines + source, (Word) (kDriverAddress + 0x100), options.chip, raised, outErrors);
     CHR (hr);
 
     sized = driver.size() == raised.size();
@@ -899,11 +925,36 @@ HRESULT LinkProgram::BuildVirtualDrive (Byte speedControl, std::vector<Byte> & o
     outErrors = shifted ? "" : "A byte of the driver assembled a page higher isn't one more.";
     CBREx (shifted, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
-    slot = (Word) (symbols["sltx"] - kDriverAddress);
+    if (dials)
+    {
+        at     = (size_t) (symbols["dvdial"] - kDriverAddress);
+        placed = at + options.dial.size() < driver.size();
+        CBREx (placed, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
-    hr = Assemble (std::format ("DRVLEN = {}\nRELOCN = {}\nSLTXOFF = {}\nSPEED = ${:02X}\n", driver.size(), relocations.size() / 2, slot, speedControl) + source,
-                   kInstallerAddress, LinkChip::Acia, installer, outErrors);
+        std::copy (options.dial.begin(), options.dial.end(), driver.begin() + (ptrdiff_t) at);
+    }
+
+    slot  = (Word) (symbols["sltx"] - kDriverAddress);
+    lines = std::format ("DRVLEN = {}\nRELOCN = {}\nSLTXOFF = {}\n", driver.size(), relocations.size() / 2, slot);
+    lines += w5100 ? std::format ("SLOT = {}\nNETPORT = {}\n", options.slot, network.port) : std::format ("SPEED = ${:02X}\n", control);
+
+    hr = Assemble (lines + source, kInstallerAddress, options.chip, installer, outErrors, false, &installerSymbols);
     CHR (hr);
+
+    if (w5100)
+    {
+        //  In the W5100's register order, from $0001.
+        netcfg.insert (netcfg.end(), network.gateway.begin(), network.gateway.end());
+        netcfg.insert (netcfg.end(), network.mask.begin(),    network.mask.end());
+        netcfg.insert (netcfg.end(), network.mac.begin(),     network.mac.end());
+        netcfg.insert (netcfg.end(), network.address.begin(), network.address.end());
+
+        at     = (size_t) (installerSymbols["netcfg"] - kInstallerAddress);
+        placed = at + netcfg.size() <= installer.size();
+        CBREx (placed, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+        std::copy (netcfg.begin(), netcfg.end(), installer.begin() + (ptrdiff_t) at);
+    }
 
     outFile = installer;
     outFile.insert (outFile.end(), driver.begin(), driver.end());

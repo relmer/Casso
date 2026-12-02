@@ -9,6 +9,7 @@
 #include "CassoLink/CassoLinkHost.h"
 #include "CassoLink/CassoLinkProDosDisk.h"
 #include "CassoLink/InMemoryCassoLinkFolder.h"
+#include "CassoLink/LinkProgram.h"
 #include "CassoLink/Host/CassoLinkVirtualDrives.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
 #include "Seams/InProcessByteStream.h"
@@ -168,10 +169,12 @@ public:
         Byte                      fileType = 0;
         Word                      auxType  = 0;
         int                       slot     = 0;
+        LinkShimOptions           options;
 
 
 
-        AssertSucceeded (CassoLinkProDosDisk::Make (GuestSession::RequireProDosUsersDisk(), "Users.dsk", kLinkBaud, disk));
+        options.baud = kLinkBaud;
+        AssertSucceeded (CassoLinkProDosDisk::Make (GuestSession::RequireProDosUsersDisk(), "Users.dsk", options, disk));
 
         GuestSession::BootToPrompt (machine, disk);
         GuestSession::CollectRows (machine, rows);

@@ -109,7 +109,7 @@ ActionsTypes::Outcome ActionsLinkDisk::SaveLinkDiskImage (const std::wstring & i
 //  ActionsLinkDisk::SaveLinkProDosDisk
 //
 //  The CassoLink ProDOS disk, from the user's ProDOS disk at usersDisk, for
-//  the link's speed, saved as an image file on the PC.
+//  the link's connection, saved as an image file on the PC.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -149,7 +149,7 @@ ActionsTypes::Outcome ActionsLinkDisk::SaveLinkProDosDisk (const std::wstring & 
 //  ActionsLinkDisk::MakeLinkProDosDisk
 //
 //  The CassoLink ProDOS disk's bytes, from the user's ProDOS disk, for the
-//  link's speed.
+//  link's connection.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -166,12 +166,16 @@ ActionsTypes::Outcome ActionsLinkDisk::MakeLinkProDosDisk (const std::wstring & 
 
     if (SUCCEEDED (hr))
     {
-        hr = CassoLinkProDosDisk::Make (users, source, settings.baud, outDisk);
+        hr = CassoLinkProDosDisk::Make (users, source, CassoLinkShimBuilder::MakeShimOptions (CassoLinkShimBuilder::GetPcName(), settings), outDisk);
     }
 
     if (hr == HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND) || hr == HRESULT_FROM_WIN32 (ERROR_INVALID_DATA))
     {
         ActionsCopy::AppendMessage (outcome, hr, L"The CassoLink ProDOS disk could not be made. The disk chosen must be a 140K ProDOS disk with PRODOS and BASIC.SYSTEM.");
+    }
+    else if (hr == HRESULT_FROM_WIN32 (ERROR_INVALID_NETNAME))
+    {
+        ActionsCopy::AppendMessage (outcome, hr, L"The CassoLink ProDOS disk could not be made. For virtual drives over an Uthernet II, set the Apple's address in the connection's settings.");
     }
     else if (FAILED (hr))
     {
@@ -189,7 +193,7 @@ ActionsTypes::Outcome ActionsLinkDisk::MakeLinkProDosDisk (const std::wstring & 
 //
 //  ActionsLinkDisk::SaveLinkProDosToDisk
 //
-//  The CassoLink ProDOS disk, made in memory for the link's speed, written
+//  The CassoLink ProDOS disk, made in memory for the link's connection, written
 //  to the linked Apple's drive.
 //
 ////////////////////////////////////////////////////////////////////////////////
