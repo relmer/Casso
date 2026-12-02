@@ -2,6 +2,7 @@
 
 #include "CassoExplorer/CassoLinkJobDialog.h"
 #include "CassoLink/Session/CassoLinkDiskStatus.h"
+#include "CassoExplorer/Model/TreeModel.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -85,6 +86,46 @@ public:
         Assert::IsNotNull (panel.GetSelected());
         Assert::AreEqual  (std::string (kCPlus), panel.GetSelected()->link);
         Assert::AreEqual  (std::wstring (L"Apple //c Plus (COM3)"), panel.GetSelected()->tabLabel);
+    }
+
+
+
+    //  A job on a 3.5-inch drive draws each of the Apple's drives under its
+    //  label from the tree, and its heading has the job's drive by that label.
+    TEST_METHOD (AJob_DrawsEveryDrive_WithItsTreeLabel)
+    {
+        LinkOperation         write;
+        LinkTreeEntry         entry;
+        LinkTreeEntry::Drive  disk;
+        LinkTreeEntry::Drive  unit;
+        CassoLinkJobView      view;
+
+        disk.slot  = 6;
+        disk.drive = 1;
+
+        unit.isBlockDevice = true;
+        unit.isSmartPort   = true;
+        unit.isInternal    = true;
+        unit.slot          = 5;
+        unit.unit          = 1;
+        unit.drive         = 3;
+        unit.blocks        = 1600;
+        unit.kind          = 0x01;
+
+        entry.drives = { disk, unit };
+
+        write.kind  = LinkOperationKind::WriteDisk;
+        write.drive = 3;
+        write.state = LinkOperationState::Running;
+
+        view = CassoLinkJobView::Build (write, kCPlus, L"Apple //c Plus", LinkTransport::Tcp, L"", &entry);
+
+        Assert::AreEqual (std::wstring (L"Writing to Internal Apple 3.5 (800K) S5,D1"), view.heading);
+        Assert::IsTrue   (view.drive.snapshot.present[0], L"the 5.25-inch drive");
+        Assert::IsFalse  (view.drive.snapshot.present[1], L"no second 5.25-inch drive");
+        Assert::IsTrue   (view.drive.snapshot.present[2], L"the job's 3.5-inch drive");
+        Assert::AreEqual (std::wstring (L"5.25 drive (140K) S6,D1"), view.drive.driveNames[0]);
+        Assert::AreEqual (std::wstring (L"Internal Apple 3.5 (800K) S5,D1"), view.drive.driveNames[2]);
     }
 
 

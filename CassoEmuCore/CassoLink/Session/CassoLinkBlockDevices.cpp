@@ -5,6 +5,7 @@
 #include "CassoLink/Session/LinkImageSource.h"
 #include "CassoLink/CassoLinkCodec.h"
 #include "CassoLink/CassoLinkSession.h"
+#include "CassoLink/FullSend/FullSendManifest.h"
 #include "Devices/Disk/BlockBuffer.h"
 #include "Machines/Apple2/Common/HfsVolume.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
@@ -457,7 +458,9 @@ Error:
 //  CassoLinkBlockDevices::Transfer
 //
 //  The Apple's label has the last block done, after each run of blocks; the
-//  volume is opened again by the next operation, as a write changes it.
+//  volume is opened again by the next operation, as a write changes it. The
+//  job's status has the drive's blocks done and a line for its start and
+//  its end, for the job window.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -468,10 +471,30 @@ HRESULT CassoLinkBlockDevices::Transfer (LinkOperation & operation, Unit & unit,
     CassoLinkBlockTransfer::ProgressFn  report;
     CassoLinkBlockTransfer::CancelFn    cancel;
     bool                                verify  = isRead ? operation.verifyReads : operation.verifyWrites;
+    FullSendStatus                    * status  = operation.status.get();
+    std::string                         file    = std::filesystem::path (operation.imagePath).filename().string();
+    FullSendRow                         row;
 
 
 
     report = [this, &operation, &unit, isRead] (uint32_t done, uint32_t total) { ReportTransfer (operation, unit, isRead, done, total); };
+
+    if (status != nullptr)
+    {
+        status->Begin();
+        status->SetActivity (FullSendActivity::Sending, operation.drive);
+        status->BeginBlockDisk (operation.drive, (int) unit.device.blocks);
+        status->SetTitle (operation.drive, std::filesystem::path (operation.imagePath).stem().string(), std::string());
+
+        if (!isRead)
+        {
+            status->SetWriting (operation.drive);
+        }
+
+        status->AddLine (isRead ? std::format ("Reading {} into {}", DescribePlace (unit.device), file)
+                                : std::format ("Writing {} to {}", file, DescribePlace (unit.device)), operation.drive);
+    }
+
     cancel = [this] () { return m_session.m_canceled.load(); };
 
     unit.volume.reset();
@@ -486,6 +509,23 @@ HRESULT CassoLinkBlockDevices::Transfer (LinkOperation & operation, Unit & unit,
     if (SUCCEEDED (hr) && isRead)
     {
         m_session.m_sink.OnImageWritten (operation.imagePath, std::string());
+    }
+
+    //  Ending the disk stops its clock and marks it sent.
+    if (status != nullptr && SUCCEEDED (hr))
+    {
+        row.file   = file;
+        row.drive  = operation.drive;
+        row.status = FullSendManifest::kStatusSent;
+
+        status->MarkBlocks (operation.drive, (int) unit.device.blocks, 0);
+        status->EndDisk    (operation.drive, row, (uint64_t) unit.device.blocks * CassoLinkCodec::kBlockSize);
+        status->AddLine (std::format ("{} {} blocks", isRead ? "Read" : "Wrote", unit.device.blocks), operation.drive);
+    }
+    else if (status != nullptr)
+    {
+        status->FailDisk (operation.drive);
+        status->AddLine (result.message.empty() ? std::string ("The transfer failed") : result.message, operation.drive);
     }
 
     CHR (hr);
@@ -513,6 +553,11 @@ void CassoLinkBlockDevices::ReportTransfer (LinkOperation & operation, const Uni
 
 
     IGNORE_RETURN_VALUE (hr, S_OK);
+
+    if (operation.status != nullptr)
+    {
+        operation.status->MarkBlocks (operation.drive, (int) done, 0);
+    }
 
     m_session.Report (operation, total > 0 ? (int) ((uint64_t) done * 100 / total) : 100);
 }

@@ -533,6 +533,18 @@ public:
         Assert::IsTrue (rig.apple.WaitForLabel ("READ S7,D1 BLOCK 64 OF 64"), L"the label has the device and the block");
         Assert::IsTrue (rig.apple.WaitForLabel ("CATALOG S7,D1 (/BIGDISK)"), L"and the catalog's label, its volume");
 
+        //  Writing the image back ends the job's drive: every block written,
+        //  and sent, so its clock stops.
+        {
+            auto              write    = rig.Finish (rig.session->WriteDisk (drive, kImage, std::string(), false));
+            FullSendSnapshot  snapshot = write->status->GetSnapshot();
+
+            AssertSucceeded  (write->result);
+            Assert::IsTrue   (snapshot.drives[(size_t) drive - 1].state == FullSendDiskState::Sent, L"the drive is sent");
+            Assert::IsTrue   (snapshot.drives[(size_t) drive - 1].writing, L"as a write");
+            Assert::AreEqual ((int) kBlockDeviceBlocks, snapshot.drives[(size_t) drive - 1].blocksRead, L"every block");
+        }
+
         std::lock_guard<std::mutex>  guard (rig.apple.lock);
 
         Assert::IsTrue (rig.fileIo.files[kImage] == rig.apple.blockDisk, L"the image is the device");

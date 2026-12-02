@@ -760,7 +760,7 @@ std::wstring FullSendPanel::DescribeBlocks (const FullSendDriveStatus & drive)
 
     if (drive.state == FullSendDiskState::Sending)
     {
-        line += std::format (L", {} of {} blocks read", drive.blocksRead, drive.blocks);
+        line += std::format (L", {} of {} blocks {}", drive.blocksRead, drive.blocks, drive.writing ? L"written" : L"read");
     }
 
     if (drive.badBlocks == 1)
@@ -974,6 +974,7 @@ void FullSendPanel::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, con
     float     bottom  = 0.0f;
     int       placed  = 0;
     int       across  = 0;
+    int       present = 0;
     float     gain    = m_magnifier.GetStrength ((int64_t) GetTickCount64());
     MapSpans  spans   = {};
 
@@ -989,15 +990,15 @@ void FullSendPanel::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, con
     m_activity = {};
     m_theme    = &theme;
 
+    //  A window made shorter than the drives and the activity cuts them off
+    //  at its edge instead of drawing them over the controls below.
+    painter.PushClipRect (left, top, width, (float) (bounds.bottom - bounds.top));
+
     UpdateCover (gain);
 
     m_maps = {};
 
-    if (m_view.isJob)
-    {
-        column = width;
-    }
-    else
+    if (!m_view.isJob)
     {
         DrawLine (text, DescribeActivity (m_view.snapshot, m_view.machine), left, top, width, theme.Foreground(), true);
 
@@ -1009,14 +1010,20 @@ void FullSendPanel::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, con
         top += m_scaler.ToPxf (kHeadingDip) + section;
     }
 
-    //  A drive the Apple lacks is omitted, and the next one takes its place:
-    //  two to a row, or one in a job's single column.
-    across = (m_view.isJob || column * 2.0f + gap > width + 0.5f) ? 1 : 2;
-    rowTop = top;
-    bottom = top;
+    //  A drive the Apple lacks is omitted, and the next one takes its place,
+    //  two to a row. Up to kFullDrives drives are drawn whole; past that, a
+    //  drive that isn't busy is a heading and its disk's line.
+    across  = (column * 2.0f + gap > width + 0.5f) ? 1 : 2;
+    rowTop  = top;
+    bottom  = top;
+    present = (int) std::count (m_view.snapshot.present.begin(), m_view.snapshot.present.end(), true);
 
     for (size_t i = 0; i < FullSendScreen::kDrives; i++)
     {
+        const FullSendDriveStatus  & drive = m_view.snapshot.drives[i];
+        bool                         busy  = drive.state == FullSendDiskState::Sending || drive.state == FullSendDiskState::Capturing;
+        float                        x     = left + (float) (placed % across) * (column + gap);
+
         if (!m_view.snapshot.present[i])
         {
             continue;
@@ -1027,7 +1034,8 @@ void FullSendPanel::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, con
             rowTop = bottom + section * 0.5f;
         }
 
-        bottom = std::max (bottom, PaintDrive (painter, text, theme, (int) i + 1, m_view.snapshot.drives[i], left + (float) (placed % across) * (column + gap), rowTop, column));
+        bottom = std::max (bottom, (present > kFullDrives && !busy) ? PaintCompactDrive (text, theme, (int) i + 1, drive, x, rowTop, column)
+                                                                    : PaintDrive (painter, text, theme, (int) i + 1, drive, x, rowTop, column));
         placed++;
     }
 
@@ -1055,6 +1063,8 @@ void FullSendPanel::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, con
     }
 
     PaintActivity (painter, text, theme, top);
+
+    painter.PopClipRect();
 }
 
 
@@ -1087,7 +1097,7 @@ float FullSendPanel::PaintDrive (IDxuiPainter & painter, IDxuiTextRenderer & tex
 
 
 
-    DrawLine (text, std::format (L"Drive {}", number), left, top, width, theme.HeadingForeground(), true);
+    DrawLine (text, m_view.driveNames[(size_t) number - 1].empty() ? std::format (L"Drive {}", number) : m_view.driveNames[(size_t) number - 1], left, top, width, theme.HeadingForeground(), true);
     DrawLine (text, DescribeDrive (drive), left, top, width, theme.ForegroundMuted(), false, DxuiTextHAlign::Right);
     top += heading;
 
@@ -1132,6 +1142,37 @@ float FullSendPanel::PaintDrive (IDxuiPainter & painter, IDxuiTextRenderer & tex
     top += lineH;
 
     DrawLine (text, DescribeCapture (drive), left, top, width, theme.ForegroundMuted());
+
+    return top + lineH;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendPanel::PaintCompactDrive
+//
+//  A drive that isn't busy, when there are too many to draw whole: its
+//  heading and state, and its disk's title. Returns the bottom.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+float FullSendPanel::PaintCompactDrive (IDxuiTextRenderer & text, const IDxuiTheme & theme, int number, const FullSendDriveStatus & drive, float left, float top, float width) const
+{
+    float         heading = m_scaler.ToPxf (kHeadingDip);
+    float         lineH   = m_scaler.ToPxf (kLineDip);
+    std::wstring  name    = m_view.driveNames[(size_t) number - 1];
+    std::wstring  title   = drive.title.empty() ? std::wstring (L"No disk") : TextEncoding::NarrowToWide (drive.title);
+
+
+
+    DrawLine (text, name.empty() ? std::format (L"Drive {}", number) : name, left, top, width, theme.HeadingForeground(), true);
+    DrawLine (text, DescribeDrive (drive), left, top, width, theme.ForegroundMuted(), false, DxuiTextHAlign::Right);
+    top += heading;
+
+    DrawLine (text, title, left, top, width, theme.Foreground());
 
     return top + lineH;
 }

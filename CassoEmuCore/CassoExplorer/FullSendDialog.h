@@ -38,6 +38,9 @@ public:
         //  across the whole width, the legend and the activity, without the
         //  session's state line, totals or disks done.
         bool              isJob = false;
+
+        //  Each drive's heading, as the tree has it; empty for "Drive 1" and on.
+        std::array<std::wstring, FullSendScreen::kDrives>  driveNames;
     };
 
     static constexpr float  kHeadingDip     = 26.0f;
@@ -180,18 +183,21 @@ private:
         float  width     = 0.0f;
     };
 
-    using Maps     = std::array<Map, FullSendScreen::kDrives>;
+    using                 Maps        = std::array<Map, FullSendScreen::kDrives>;
+    static constexpr int  kFullDrives = 4;   // drawn whole; past this, drives that aren't busy are compact
+
     using MapItems = std::array<DxuiMagnifiedItem, FullSendDriveStatus::kTracks>;
     using MapSpans = std::array<DxuiMagnifiedSpan, FullSendDriveStatus::kTracks>;
 
-    void   AddCell       (float left, float top, float width, float height, int number, int position) const;
-    bool   HandleClick   (const DxuiMouseEvent & ev);
-    bool   HandleWheel   (const DxuiMouseEvent & ev);
-    void   UpdateTip     (int drive, int track, POINT pointPx, int64_t nowMs);
-    int    FindMapAt     (POINT pointPx) const;
-    void   LayMap        (int drive, float pointer, float strength, MapSpans & outSpans) const;
-    void   UpdateCover   (float strength) const;
-    void   PaintCells    (IDxuiPainter & painter, const IDxuiTheme & theme, const FullSendDriveStatus & drive, const Map & map, const MapSpans & spans) const;
+    void   AddCell           (float left, float top, float width, float height, int number, int position) const;
+    bool   HandleClick       (const DxuiMouseEvent & ev);
+    bool   HandleWheel       (const DxuiMouseEvent & ev);
+    void   UpdateTip         (int drive, int track, POINT pointPx, int64_t nowMs);
+    int    FindMapAt         (POINT pointPx) const;
+    void   LayMap            (int drive, float pointer, float strength, MapSpans & outSpans) const;
+    void   UpdateCover       (float strength) const;
+    void   PaintCells        (IDxuiPainter & painter, const IDxuiTheme & theme, const FullSendDriveStatus & drive, const Map & map, const MapSpans & spans) const;
+    float  PaintCompactDrive (IDxuiTextRenderer & text, const IDxuiTheme & theme, int number, const FullSendDriveStatus & drive, float left, float top, float width) const;
 
     static void      MakeMapItems (const Map & map, MapItems & outItems);
     static uint32_t  GetCellColor (const FullSendDriveStatus & drive, int track, const IDxuiTheme & theme);

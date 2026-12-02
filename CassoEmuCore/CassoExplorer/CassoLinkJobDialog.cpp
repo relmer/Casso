@@ -2,6 +2,7 @@
 
 #include "CassoExplorer/CassoLinkJobDialog.h"
 #include "Core/TextEncoding.h"
+#include "CassoExplorer/Model/TreeModel.h"
 
 
 //  What a read that couldn't read every sector offers, above its buttons.
@@ -115,11 +116,13 @@ std::wstring CassoLinkJobView::DescribeTab (const std::wstring & model, const st
 //  CassoLinkJobView::Build
 //
 //  The drive is the job's Full Send status, as the session's thread last
-//  wrote it.
+//  wrote it. With the connection's tree entry, each of the Apple's drives is
+//  drawn under its label from the tree, the job's drive among them.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-CassoLinkJobView CassoLinkJobView::Build (const LinkOperation & operation, const std::string & link, const std::wstring & model, LinkTransport transport, const std::wstring & port)
+CassoLinkJobView CassoLinkJobView::Build (const LinkOperation & operation, const std::string & link, const std::wstring & model, LinkTransport transport, const std::wstring & port,
+                                          const LinkTreeEntry * entry)
 {
     CassoLinkJobView    view;
     LinkOperationState  state   = operation.state;
@@ -128,6 +131,11 @@ CassoLinkJobView CassoLinkJobView::Build (const LinkOperation & operation, const
     bool                isWrite = operation.kind == LinkOperationKind::WriteDisk;
 
 
+
+    for (const LinkTreeEntry::Drive & each : (entry != nullptr) ? entry->drives : std::vector<LinkTreeEntry::Drive>())
+    {
+        drive = (each.drive == operation.drive) ? TreeModel::GetLinkDriveName (each) : drive;
+    }
 
     view.link       = link;
     view.tabLabel   = DescribeTab (model, link, transport, port);
@@ -157,10 +165,30 @@ CassoLinkJobView CassoLinkJobView::Build (const LinkOperation & operation, const
     view.drive.isJob   = true;
     view.drive.machine = model;
 
-    //  A job is for one drive, so the other one isn't drawn.
-    if (operation.drive == 1 || operation.drive == 2)
+    //  Without the connection's drives, a job's other 5.25-inch drive isn't
+    //  drawn.
+    if (entry == nullptr && (operation.drive == 1 || operation.drive == 2))
     {
         view.drive.snapshot.present[(size_t) (2 - operation.drive)] = false;
+    }
+
+    if (entry != nullptr)
+    {
+        view.drive.snapshot.present.fill (false);
+
+        if (operation.drive >= 1 && operation.drive <= (int) FullSendScreen::kDrives)
+        {
+            view.drive.snapshot.present[(size_t) operation.drive - 1] = true;
+        }
+
+        for (const LinkTreeEntry::Drive & each : entry->drives)
+        {
+            if (each.drive >= 1 && each.drive <= (int) FullSendScreen::kDrives)
+            {
+                view.drive.snapshot.present[(size_t) each.drive - 1] = true;
+                view.drive.driveNames[(size_t) each.drive - 1]       = TreeModel::GetLinkDriveName (each);
+            }
+        }
     }
 
     //  A failed job wrote no image, so it has no link to one.
