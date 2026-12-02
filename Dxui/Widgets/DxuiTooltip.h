@@ -135,10 +135,6 @@ public:
     //  anchor; and a card with a shadow and no border.
     void  SetFollowPointer (bool follow) { m_followPointer = follow; }
 
-    //  A tip that opens below the pointer even where it runs past the bottom
-    //  of the work area, as over a status bar along a window's bottom edge.
-    void  SetStaysBelow    (bool staysBelow) { m_staysBelow = staysBelow; }
-
     //  A square of a color beside each of the given lines, for a tip about
     //  colors; with an empty list, no squares are drawn.
     void  SetSwatches     (const std::vector<DxuiTooltipSwatch> & swatches);
@@ -310,7 +306,6 @@ private:
     bool                                      m_isInstant         = false;
     bool                                      m_hasLifetime       = false;
     bool                                      m_followPointer     = false;
-    bool                                      m_staysBelow        = false;
     float                                     m_maxTextWidthDip   = kDefaultMaxTextWidthDip;
     ActiveTest                                m_pfnIsActive       = nullptr;
     std::vector<DxuiTooltipSwatch>            m_swatches;

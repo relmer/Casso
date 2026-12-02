@@ -350,6 +350,7 @@ public:
     int   GetFocusIndex     () const                      { return m_focusIndex; }
     void  ActivateFocused   ();
     bool  IsMenuOpen        () const;
+    bool  IsPopupOpen       () const                      { return IsMenuOpen() || m_flyoutOpen; }
     bool  OwnsKeyboard      () const;
     bool  HandleKey         (WPARAM vk);
 

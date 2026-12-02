@@ -1646,6 +1646,7 @@ void ShellChrome::ApplyThemeToChrome (const CassoTheme & theme)
     // window was built, leaving skeuomorphic blue tips over a green
     // RetroTerminal chrome.
     m_toolbarTooltip.SetTheme   (theme);
+    m_statusTooltip.SetTheme    (theme);
     m_switchBarTooltip.SetTheme (theme);
     m_driveTooltip.SetTheme     (theme);
     m_captionTooltip.SetTheme   (theme);
@@ -2360,7 +2361,6 @@ void ShellChrome::SetStandInOverlaysHidden (bool hidden)
 
 
 ////////////////////////////////////////////////////////////////////////////////
-////////////////////////////////////////////////////////////////////////////////
 //
 //  ShellChrome::GetFullscreenStatusPx
 //
@@ -2375,6 +2375,7 @@ int ShellChrome::GetFullscreenStatusPx()
 
 
 
+////////////////////////////////////////////////////////////////////////////////
 //
 //  ShellChrome::GetClientSizeForCenterPx
 //
