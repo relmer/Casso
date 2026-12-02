@@ -49,6 +49,9 @@ public:
     const RECT  & GetBarRect  (Bar bar) const;
     Bar           GetDragged  () const { return m_dragged; }
 
+    //  Sets the hex view's share of the height with the fields under it.
+    void  FitHexAbove (float share);
+
     //  Sets the hex view's share, within `minShare` and kMaxHex.
     void  FitHex (float share, float minShare);
 

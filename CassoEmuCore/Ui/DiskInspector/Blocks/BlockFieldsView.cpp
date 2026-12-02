@@ -587,6 +587,27 @@ void BlockFieldsView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, c
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BlockFieldsView::MeasureHeightPx
+//
+//  With no fields, room for the empty line under the header.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int BlockFieldsView::MeasureHeightPx() const
+{
+    int  rows = std::max (1, (int) m_fields.size());
+
+
+
+    return m_scaler.ToPx ((int) kRowDip) + m_list.GetHeaderHeightPx() + rows * m_scaler.ToPx (m_list.GetRowHeightDip()) + m_scaler.ToPx ((int) kPadDip);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BlockFieldsView::MeasureWidthPx
 //
 //  The heading's width or every column fitted to its cells, whichever is

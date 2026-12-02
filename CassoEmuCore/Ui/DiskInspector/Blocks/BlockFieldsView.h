@@ -70,8 +70,10 @@ public:
     const vector<BlockField> &  GetFields () const { return m_fields; }
     const DxuiListView       &  GetList   () const { return m_list; }
 
-    //  The width at which the heading and every column fit whole.
-    int  MeasureWidthPx (IDxuiTextRenderer & text) const;
+    //  The width at which the heading and every column fit whole, and the
+    //  height at which the heading, the list's header and every row fit.
+    int  MeasureWidthPx  (IDxuiTextRenderer & text) const;
+    int  MeasureHeightPx () const;
 
     //  The row under a point, or -1.
     int  FindRowAt (POINT pointPx) const;

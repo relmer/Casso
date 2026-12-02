@@ -71,6 +71,24 @@ void BlockPanelSplitters::FitHex (float share, float minShare)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BlockPanelSplitters::FitHexAbove
+//
+//  The hex view's share of the height with the fields under it. The
+//  fields may take less than kMaxHex leaves, as few fields need little room.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockPanelSplitters::FitHexAbove (float share)
+{
+    m_hexShare = std::clamp (share, kMinHex, 1.0f);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BlockPanelSplitters::OnMouse
 //
 //  A press is checked against the hex view's bar, the tabs' and the map's,

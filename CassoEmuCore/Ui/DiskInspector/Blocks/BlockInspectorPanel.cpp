@@ -1630,20 +1630,35 @@ void BlockInspectorPanel::LayoutMap (const RECT & column, const DxuiDpiScaler & 
 
 void BlockInspectorPanel::FitFields()
 {
-    int  width  = (int) (m_frames.blockArea.right - m_frames.blockArea.left);
-    int  pad    = m_scaler.ToPx ((int) BlockInspectorLayout::kPadDip);
-    int  hexMin = 0;
+    int  width    = (int) (m_frames.blockArea.right - m_frames.blockArea.left);
+    int  height   = (int) (m_frames.blockArea.bottom - m_frames.blockArea.top);
+    int  pad      = m_scaler.ToPx ((int) BlockInspectorLayout::kPadDip);
+    int  splitter = m_scaler.ToPx ((int) BlockInspectorLayout::kSplitterDip);
+    int  hexMin   = 0;
+    int  fieldsH  = 0;
 
 
 
-    if (m_text == nullptr || width <= 0 || m_scaler.GetDpi() == 0 || !m_frames.isFieldsBeside || m_splitters.IsCollapsed())
+    if (m_text == nullptr || width <= 0 || height <= 0 || m_scaler.GetDpi() == 0 || m_splitters.IsCollapsed())
     {
         return;
     }
 
-    hexMin = m_hexPane.MeasureMinHexPx (m_scaler);
+    if (m_frames.isFieldsBeside)
+    {
+        hexMin = m_hexPane.MeasureMinHexPx (m_scaler);
 
-    m_splitters.FitHex ((float) (width - pad - m_hexPane.GetFields().MeasureWidthPx (*m_text)) / (float) width, (float) hexMin / (float) width);
+        m_splitters.FitHex ((float) (width - pad - m_hexPane.GetFields().MeasureWidthPx (*m_text)) / (float) width, (float) hexMin / (float) width);
+    }
+    else
+    {
+        //  Under the hex view, the fields are as tall as their rows, no
+        //  shorter than BlockPanelSplitters::kMinFieldsDip.
+        fieldsH = std::max (m_hexPane.GetFields().MeasureHeightPx(), m_scaler.ToPx (BlockPanelSplitters::kMinFieldsDip));
+
+        m_splitters.FitHexAbove ((float) (height - splitter - fieldsH) / (float) height);
+    }
+
     Layout (GetBounds(), m_scaler);
 }
 
