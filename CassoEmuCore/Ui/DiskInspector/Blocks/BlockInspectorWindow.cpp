@@ -123,6 +123,10 @@ void BlockInspectorWindow::OnCreate()
     m_panel->SetOnHint         ([this] (const std::wstring & hint) { m_status.SetHint (hint); m_isDirty = true; });
     m_edits->ConnectEditControls();
 
+    //  The marquee and the shimmer's band are drawn over a copy of the
+    //  window's content, so they don't paint the hex views again.
+    GetPopupHost()->SetTopLayerHook ([this] (IDxuiPainter & painter) { PaintSweep (painter); });
+
     FocusControl (m_panel->GetHexView());
 }
 
@@ -227,6 +231,59 @@ void BlockInspectorWindow::TransferRaw (bool isSave)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BlockInspectorWindow::CanSweepOnTop
+//
+//  Whether the shimmer's band can be drawn in the top layer over the rest of
+//  the window, with the marquee. A flight moves the map, so its frames are
+//  painted whole, as are the image tabs' swap and an opening context menu.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BlockInspectorWindow::CanSweepOnTop() const
+{
+    const BlockMapView &  map = m_panel->GetMap();
+
+
+
+    return GetPopupHost() != nullptr && GetPopupHost()->HasTopLayerHook() && (map.HasShimmer() || map.HasMarquee()) && !map.IsFlying()
+           && !m_panel->GetImageTabs().IsAnimating() && !GetPopupHost()->GetContextMenu().WantsTick();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorWindow::PaintSweep
+//
+//  The pass over a copy of the content last painted: the map's marquee and
+//  band, but no band where the image tabs are drawn over the map.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockInspectorWindow::PaintSweep (IDxuiPainter & painter)
+{
+    if (!m_isSweepOnTop || m_panel == nullptr)
+    {
+        return;
+    }
+
+    InspectorMarquee::SetPart   (InspectorMarquee::Part::Band);
+    InspectorMarquee::SetCovers (m_panel->GetImageTabs().IsVisible() ? vector<RECT> { m_panel->GetImageTabs().GetBounds() } : vector<RECT> {});
+
+    m_panel->GetMap().PaintSweep (painter);
+
+    InspectorMarquee::SetCovers ({});
+    InspectorMarquee::SetPart   (InspectorMarquee::Part::Whole);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BlockInspectorWindow::RenderIfChanged
 //
 //  Each finished job's completion, then a reload that came in while a job
@@ -236,10 +293,21 @@ void BlockInspectorWindow::TransferRaw (bool isSave)
 
 void BlockInspectorWindow::RenderIfChanged()
 {
+    int64_t  nowMs       = 0;
+    int64_t  antStep     = -1;
+    bool     isSweeping  = false;
+    bool     isAnimating = false;
+    bool     isMoving    = false;
+
+
+
     if (GetHwnd() == nullptr || m_panel == nullptr)
     {
         return;
     }
+
+    //  Requests noted outside this window's updates are not for it.
+    (void) DxuiFrameRequest::Take();
 
     m_worker.RunFinished();
 
@@ -277,14 +345,37 @@ void BlockInspectorWindow::RenderIfChanged()
         m_panel->GetMap().StepFlight (InspectorMarquee::GetClockMs());
     }
 
-    //  The map's marquee marches and its current block shimmers, as the
-    //  disk inspector's do, so the map is drawn each frame while they're on
-    //  it, and the Go to box's caret blinks while it has the keys.
-    if (m_isDirty || m_panel->IsLongJob() || m_panel->GetMap().IsAnimating() || m_panel->GetImageTabs().IsAnimating() || m_panel->GetToolbarRow().IsGoToFocused())
+    //  The window is drawn whole, hex views included, so a frame is drawn
+    //  only when something on it can have changed: after input, when a
+    //  control requested one, when the marquee and shimmer move between
+    //  the top layer and the window, and every tick while the map flies,
+    //  the image tabs swap or a long job runs.
+    nowMs       = (int64_t) GetTickCount64();
+    antStep     = m_panel->GetMap().HasMarquee() ? nowMs / InspectorMarquee::kStepMs : -1;
+    isSweeping  = m_panel->GetMap().HasShimmer() && InspectorMarquee::IsSweeping (InspectorMarquee::GetClockMs());
+    isAnimating = m_isDirty
+               || nowMs < m_activeUntilMs
+               || nowMs >= m_frameDueMs
+               || DxuiFrameRequest::Take() <= nowMs
+               || m_isSweepOnTop != CanSweepOnTop()
+               || m_panel->IsLongJob()
+               || m_panel->GetMap().IsFlying()
+               || m_panel->GetImageTabs().IsAnimating();
+    isMoving    = antStep != m_antStep || isSweeping || m_wasSweeping;
+
+    m_antStep = antStep;
+
+    //  The marquee moves each step and the shimmer during a sweep, plus one
+    //  frame to clear it. Where they're drawn in the top layer, those
+    //  frames are the content last painted with them over it; elsewhere
+    //  they're a paint.
+    if (isAnimating || (isMoving && (!m_isSweepOnTop || !PaintTopLayer())))
     {
         m_isDirty = false;
         Invalidate();
     }
+
+    m_wasSweeping = isSweeping;
 }
 
 
@@ -354,10 +445,21 @@ void BlockInspectorWindow::Paint (IDxuiPainter & painter, IDxuiTextRenderer & te
         }
     }
 
+    //  The requests the controls note while they paint are for this window.
+    (void) DxuiFrameRequest::Take();
+
     //  The band first, since its background would cover the zoom's slider,
     //  which is one of the window's children.
+    //  Where the band is drawn in the top layer, this pass draws only the glow.
+    m_isSweepOnTop = CanSweepOnTop();
+    InspectorMarquee::SetPart (m_isSweepOnTop ? InspectorMarquee::Part::Glow : InspectorMarquee::Part::Whole);
+
     m_status.Paint (painter, text, theme, BlockInspectorState::BuildLead (m_model, isBusy, m_chips, selection), palette.colors.sectorBad);
     DxuiPanel::Paint (painter, text, theme);
+
+    InspectorMarquee::SetPart (InspectorMarquee::Part::Whole);
+
+    m_frameDueMs = DxuiFrameRequest::Take();
 }
 
 
@@ -412,7 +514,8 @@ bool BlockInspectorWindow::OnMouse (const DxuiMouseEvent & ev)
         return true;
     }
 
-    m_isDirty = true;
+    m_isDirty       = true;
+    m_activeUntilMs = (int64_t) GetTickCount64() + kActiveMs;
     m_tips->OnMouse (ev);
 
     return DxuiPanel::OnMouse (ev);
@@ -439,7 +542,8 @@ bool BlockInspectorWindow::OnKey (const DxuiKeyEvent & ev)
 
 
 
-    m_isDirty = true;
+    m_isDirty       = true;
+    m_activeUntilMs = (int64_t) GetTickCount64() + kActiveMs;
 
     if (m_menus.OnKey (ev))
     {

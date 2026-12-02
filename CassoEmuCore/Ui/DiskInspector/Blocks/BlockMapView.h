@@ -116,9 +116,14 @@ public:
     bool  GetTooltip         (POINT pointPx, std::wstring & outText, RECT & outAnchorPx) const;
     bool  GetTooltipSwatches (POINT pointPx, vector<DxuiTooltipSwatch> & outSwatches) const;
 
-    //  Whether the map is animated: the marquee around the highlighted
-    //  blocks marches, the current block shimmers, and a flight moves it.
-    bool  IsAnimating () const;
+    //  Whether the marquee around the highlighted blocks marches, and
+    //  whether the current block shimmers.
+    bool  HasMarquee () const;
+    bool  HasShimmer () const;
+
+    //  The marquee, and the current block's shimmer where the last Paint
+    //  drew it.
+    void  PaintSweep (IDxuiPainter & painter) const;
 
     void  Layout  (const RECT & boundsPx, const DxuiDpiScaler & scaler) override;
     void  Paint   (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
@@ -174,6 +179,19 @@ private:
 
     using LabelMap = std::unordered_map<uint32_t, std::wstring>;
 
+    //  Where the last Paint drew the current block's shimmer.
+    struct ShimmerSpot
+    {
+        float     x         = 0.0f;
+        float     y         = 0.0f;
+        float     w         = 0.0f;
+        float     h         = 0.0f;
+        RECT      box       = {};
+        float     outline   = 0.0f;   // the focus ring's width
+        uint32_t  ringArgb  = 0;
+        bool      isShown   = false;
+    };
+
     BlockInspectorModel       * m_model            = nullptr;
     DxuiDpiScaler               m_scaler;
     BlockMapGrid                m_grid;
@@ -213,6 +231,7 @@ private:
     HoverFn                     m_onHover;
     int64_t                     m_hoverCell        = -1;
     bool                        m_isOutlined       = true;
+    mutable ShimmerSpot         m_shimmer;
     bool                        m_isFrozen         = false;
     bool                        m_isStale          = false;     // laid out while frozen, so the grid is for another frame
     uint32_t                    m_blockCount       = 0;

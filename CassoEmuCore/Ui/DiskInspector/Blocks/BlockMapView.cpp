@@ -1117,10 +1117,13 @@ void BlockMapView::PaintCells (IDxuiPainter & painter, IDxuiTextRenderer & text,
 
     PaintLabels (text, palette, grid, left, top);
 
-    if (m_hasHighlight)
+    //  Where the marquee is drawn in the top layer, it isn't drawn here.
+    if (m_hasHighlight && InspectorMarquee::GetPart() != InspectorMarquee::Part::Glow)
     {
         PaintMarquee (painter, palette, grid);
     }
+
+    m_shimmer.isShown = false;
 
     if (m_isOutlined && m_grid.GetCellCount() != 0 && m_current < m_blockCount)
     {
@@ -1130,6 +1133,8 @@ void BlockMapView::PaintCells (IDxuiPainter & painter, IDxuiTextRenderer & text,
         w   = (float) (at.right - at.left);
         h   = (float) (at.bottom - at.top);
         box = { (LONG) std::max (x, (float) grid.left), (LONG) std::max (y, (float) grid.top), (LONG) std::min (x + w, (float) grid.right), (LONG) std::min (y + h, (float) grid.bottom) };
+
+        m_shimmer = { x, y, w, h, box, outline, theme.FocusRing(), true };
 
         InspectorMarquee::PaintShimmer (painter, x, y, w, h, InspectorMarquee::GetClockMs(), box);
         painter.OutlineRect (x - 1.0f, y - 1.0f, w + 2.0f, h + 2.0f, outline, theme.FocusRing());
@@ -1647,13 +1652,57 @@ uint32_t BlockMapView::GetCellColor (const DiskInspectorPalette & palette, uint3
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  BlockMapView::IsAnimating
+//  BlockMapView::PaintSweep
+//
+//  The marquee around the highlighted blocks, and the current block's
+//  shimmer where the last Paint drew it, for a pass over that frame.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool BlockMapView::IsAnimating() const
+void BlockMapView::PaintSweep (IDxuiPainter & painter) const
 {
-    return IsVisible() && m_model != nullptr && m_model->IsOpen() && (m_hasHighlight || m_isOutlined || m_isFlying);
+    if (m_hasHighlight && IsVisible() && m_model != nullptr && m_model->IsOpen())
+    {
+        PaintMarquee (painter, m_palette, GetGridRect());
+    }
+
+    if (m_shimmer.isShown && IsVisible())
+    {
+        InspectorMarquee::PaintShimmer (painter, m_shimmer.x, m_shimmer.y, m_shimmer.w, m_shimmer.h, InspectorMarquee::GetClockMs(), m_shimmer.box);
+
+        //  The focus ring again, over the marquee, as Paint draws it last.
+        painter.OutlineRect (m_shimmer.x - 1.0f, m_shimmer.y - 1.0f, m_shimmer.w + 2.0f, m_shimmer.h + 2.0f, m_shimmer.outline, m_shimmer.ringArgb);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockMapView::HasMarquee
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BlockMapView::HasMarquee() const
+{
+    return IsVisible() && m_model != nullptr && m_model->IsOpen() && m_hasHighlight;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockMapView::HasShimmer
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BlockMapView::HasShimmer() const
+{
+    return IsVisible() && m_model != nullptr && m_model->IsOpen() && m_isOutlined && m_current < m_blockCount;
 }
 
 

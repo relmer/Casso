@@ -113,6 +113,8 @@ private:
     void  TransferRaw      (bool isSave);
     void  UpdateNotice     ();
     bool  SendKeyToFocused (IDxuiControl * focused, const DxuiKeyEvent & ev);
+    bool  CanSweepOnTop    () const;
+    void  PaintSweep       (IDxuiPainter & painter);
 
     //  m_worker follows m_model, so it is destroyed first and its thread
     //  ends before the model goes away.
@@ -138,4 +140,13 @@ private:
     double                                  m_zoom          = 1.0;
     bool                                    m_isDirty       = true;
     bool                                    m_isClosed      = false;
+    bool                                    m_wasSweeping   = false;
+    bool                                    m_isSweepOnTop  = false;  // the last Paint left the shimmer's band to its own pass
+    int64_t                                 m_antStep       = -1;     // the marquee's step last drawn
+    int64_t                                 m_activeUntilMs = 0;
+    int64_t                                 m_frameDueMs    = 0;      // when the last Paint's content next changes with no input
+
+    //  After input, frames are drawn for kActiveMs so hover fades and
+    //  menus animate.
+    static constexpr int64_t  kActiveMs = 500;
 };
