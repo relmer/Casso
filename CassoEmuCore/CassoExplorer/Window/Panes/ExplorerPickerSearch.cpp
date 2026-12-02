@@ -50,6 +50,8 @@ void ExplorerPickerSearch::Create()
 
     m_context.window.SetMouseHandler (m_box, [this] (const DxuiMouseEvent & ev) { return HandleMouse (ev); });
 
+    //  A path pasted here can be as long as any path.
+    m_box->SetMaxLength   (MAX_PATH);
     m_box->SetPlaceholder (L"Search by name");
     m_box->SetOnChange    ([this] (const std::wstring & text) { HandleChange (text); });
 
