@@ -34,8 +34,9 @@ DxuiHexRegions::DxuiHexRegions (DxuiHexView & view) :
 
 void DxuiHexRegions::SetShow (bool show)
 {
-    m_showRegions = show;
-    m_lanesTopRow = UINT64_MAX;
+    m_showRegions   = show;
+    m_lanesTopRow   = UINT64_MAX;
+    m_isMaxTopFound = false;
 
     m_view.m_layout.RecomputeRowWidth();
     m_view.m_layout.ClampTopRow();
@@ -454,17 +455,25 @@ bool DxuiHexRegions::TryGetLabelSegment (uint64_t row, int unit, LabelSegment & 
 
 int DxuiHexRegions::GetLaneAbove (uint64_t row) const
 {
-    int           units    = GetUnitsPerRow();
-    bool          hasEdge  = false;
-    bool          hasLabel = false;
+    int           units     = GetUnitsPerRow();
+    bool          hasEdge   = false;
+    bool          hasLabel  = false;
     LabelSegment  segment;
+    uint16_t      lastAbove = 0;
+    uint16_t      lastBelow = 0;
 
 
 
-    if (!IsDrawn() || m_view.m_layout.m_cellHeightDip <= 0)
+    if (!IsDrawn() || m_view.m_layout.m_cellHeightDip <= 0 || units <= 0)
     {
         return 0;
     }
+
+    //  The region of the value before each one comes from the loop's last
+    //  pass, so only a value that starts a region, the only place a label can
+    //  begin, is looked up.
+    lastAbove = GetUnitRegion ((int64_t) row - 2, units - 1);
+    lastBelow = GetUnitRegion ((int64_t) row - 1, units - 1);
 
     for (int unit = 0; unit < units && !hasLabel; unit++)
     {
@@ -473,15 +482,18 @@ int DxuiHexRegions::GetLaneAbove (uint64_t row) const
 
         hasEdge = hasEdge || above != below;
 
-        if (below != 0 && TryGetLabelSegment (row, unit, segment) && segment.row == row)
+        if (below != 0 && below != lastBelow && TryGetLabelSegment (row, unit, segment) && segment.row == row)
         {
             hasLabel = true;
         }
 
-        if (row > 0 && above != 0 && TryGetLabelSegment (row - 1, unit, segment) && segment.row == row)
+        if (row > 0 && above != 0 && above != lastAbove && TryGetLabelSegment (row - 1, unit, segment) && segment.row == row)
         {
             hasLabel = true;
         }
+
+        lastAbove = above;
+        lastBelow = below;
     }
 
     if (hasLabel)
@@ -723,8 +735,14 @@ uint64_t DxuiHexRegions::GetMaxTopRowWithLanes() const
     int                    savedUnits = m_cacheUnits;
     int                    used       = 0;
     int                    needed     = 0;
+    MaxTopKey              key        = { row, height, cellH, GetUnitsPerRow(), m_view.m_source };
 
 
+
+    if (m_isMaxTopFound && key == m_maxTopKey)
+    {
+        return m_maxTop;
+    }
 
     CacheRegions ((int64_t) row - fitRows, (int64_t) row + 1);
 
@@ -747,6 +765,10 @@ uint64_t DxuiHexRegions::GetMaxTopRowWithLanes() const
     m_cacheFirstRow = savedFirst;
     m_cacheRows     = savedRows;
     m_cacheUnits    = savedUnits;
+
+    m_isMaxTopFound = true;
+    m_maxTopKey     = key;
+    m_maxTop        = row;
 
     return row;
 }
