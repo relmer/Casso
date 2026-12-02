@@ -6,6 +6,7 @@
 
 class MachineBuilder;
 class MachineHost;
+struct MachineConfig;
 
 
 
@@ -129,6 +130,9 @@ public:
     //  Whether a block image's first block is all zeros, so it has no boot
     //  loader.
     static bool         IsBlockZeroEmpty (const std::vector<Byte> & image);
+
+    //  The SCSI ID of the first drive on the config's SCSI card.
+    static int          FindScsiDrive    (const MachineConfig & config);
 
     static BootVerdict  Judge (const Trace & trace, const Limits & limits, std::string & outReason);
 

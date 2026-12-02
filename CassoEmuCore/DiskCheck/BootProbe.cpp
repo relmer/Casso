@@ -1,7 +1,9 @@
 #include "Pch.h"
 
 #include "DiskCheck/BootProbe.h"
+#include "Core/MachineConfig.h"
 #include "Devices/BlockDevice/AppleScsiCard.h"
+#include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Devices/BlockDevice/BlockDeviceMedia.h"
 #include "Devices/BlockDevice/ScsiHardDisk.h"
 #include "Devices/Disk/DiskImageStore.h"
@@ -31,26 +33,28 @@
 //
 //  The 3.5-inch drive and a hard disk read their image through the
 //  in-memory file, so the image is ejected before the file goes away, on
-//  every path out. A hard disk goes on the first SCSI card's ID 0.
+//  every path out. A hard disk goes on the first SCSI card's drive.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT BootProbe::Probe (MachineHost & host, MachineBuilder & builder, const std::vector<Byte> & image, DiskFormat format, const Limits & limits, BootReport & outReport,
                           const std::atomic<bool> * stop)
 {
-    HRESULT                             hr       = S_OK;
-    HRESULT                             hrEject  = S_OK;
+    HRESULT                             hr           = S_OK;
+    HRESULT                             hrEject      = S_OK;
     Trace                               trace;
-    int                                 settled  = 0;
-    bool                                is35     = IsThreeAndAHalf (image, format);
-    bool                                isHard   = BootImage::IsHardDisk (image, format);
-    std::string                         path     = format == DiskFormat::Woz ? "probe.woz" : isHard ? "probe.hdv" : is35 ? "probe.po" : "probe.dsk";
-    Apple2cPlusDiskPort               * port     = host.GetRefs().apple2cPlusDiskPort;
-    Sony35Drive                       * drive35  = nullptr;
-    BlockDeviceMedia                  * hardDisk = nullptr;
+    int                                 settled      = 0;
+    bool                                is35         = IsThreeAndAHalf (image, format);
+    bool                                isHard       = BootImage::IsHardDisk (image, format);
+    std::string                         path         = format == DiskFormat::Woz ? "probe.woz" : isHard ? "probe.hdv" : is35 ? "probe.po" : "probe.dsk";
+    Apple2cPlusDiskPort               * port         = host.GetRefs().apple2cPlusDiskPort;
+    Sony35Drive                       * drive35      = nullptr;
+    BlockDeviceMedia                  * hardDisk     = nullptr;
+    ScsiHardDisk                      * scsiTarget   = nullptr;
+    uint64_t                            lastActivity = 0;
     std::unique_ptr<MemoryImageFileIo>  memory;
     std::wstring                        error;
-    bool                                hasScsi  = !host.GetRefs().scsiCards.empty();
+    bool                                hasScsi      = !host.GetRefs().scsiCards.empty();
 
 
 
@@ -60,8 +64,9 @@ HRESULT BootProbe::Probe (MachineHost & host, MachineBuilder & builder, const st
     {
         CBREx (hasScsi, HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED));
 
-        memory   = std::make_unique<MemoryImageFileIo> (path, image);
-        hardDisk = &host.GetRefs().scsiCards.front()->GetTarget (0).GetMedia();
+        memory     = std::make_unique<MemoryImageFileIo> (path, image);
+        scsiTarget = &host.GetRefs().scsiCards.front()->GetTarget (FindScsiDrive (host.GetConfig()));
+        hardDisk   = &scsiTarget->GetMedia();
 
         hr = hardDisk->Attach (*memory, path, (uint32_t) (BootImage::kMaxHardDiskBytes / BlockDeviceMedia::kBlockBytes), WriteProtectInfo(), error);
         CHR (hr);
@@ -105,9 +110,12 @@ HRESULT BootProbe::Probe (MachineHost & host, MachineBuilder & builder, const st
 
         if (hardDisk != nullptr)
         {
-            //  A hard disk has no motor to watch, so a screen that changes
-            //  stands for one that is on.
-            sample.isMotorOn = !trace.samples.empty() && sample.frameHash != trace.samples.back().frameHash;
+            //  A hard disk has no motor to watch, so a command in the slice,
+            //  which lights the drive's lamp, stands for one that is on.
+            uint64_t  activity = scsiTarget->GetLastActivityCycle();
+
+            sample.isMotorOn = activity != lastActivity;
+            lastActivity     = activity;
         }
         else if (drive35 != nullptr)
         {
@@ -176,6 +184,40 @@ Error:
     }
 
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BootProbe::FindScsiDrive
+//
+//  The SCSI ID of the first drive on the first SCSI card in the config, as
+//  LaunchPlacement places one; 0 with none.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int BootProbe::FindScsiDrive (const MachineConfig & config)
+{
+    for (const SlotConfig & slot : config.slots)
+    {
+        if (slot.device != kpszAppleScsiCardDevice)
+        {
+            continue;
+        }
+
+        for (size_t id = 0; id < slot.ports.size(); id++)
+        {
+            if (!slot.ports[id].device.empty())
+            {
+                return (int) id;
+            }
+        }
+    }
+
+    return 0;
 }
 
 
