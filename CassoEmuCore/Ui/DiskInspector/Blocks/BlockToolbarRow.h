@@ -69,11 +69,12 @@ public:
     DxuiToolbarEditBox  & GetGoToBox        ()       { return m_goToBox; }
 
 private:
-    void  SetEntries  ();
-    bool  RouteMouse  (DxuiToolbar * tools, const DxuiMouseEvent & ev);
-    void  SubmitGoTo  ();
-    void  LeaveGoTo   ();
-    void  UnfocusGoTo ();
+    void          SetEntries  ();
+    std::wstring  GetLabels   () const;
+    bool          RouteMouse  (DxuiToolbar * tools, const DxuiMouseEvent & ev);
+    void          SubmitGoTo  ();
+    void          LeaveGoTo   ();
+    void          UnfocusGoTo ();
 
     DxuiToolbar              * m_tools        = nullptr;
     DxuiToolbar              * m_compareTools = nullptr;
@@ -82,4 +83,12 @@ private:
     DxuiToolbarEditBox         m_goToBox;
     GoToFn                     m_onGoTo;
     bool                       m_isComparing  = false;
+
+    //  The last layout's halves, DPI and labels, so one that would place every
+    //  button where it is now is skipped.
+    bool                       m_isLaidOut    = false;
+    RECT                       m_laidLeft     = {};
+    RECT                       m_laidRight    = {};
+    UINT                       m_laidDpi      = 0;
+    std::wstring               m_laidLabels;
 };

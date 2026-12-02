@@ -136,6 +136,8 @@ void BlockToolbarRow::SetEntries()
         }
     }
 
+    m_isLaidOut = false;
+
     m_tools->SetEntries        (std::move (entries));
     m_compareTools->SetVisible (!compare.empty());
     m_compareTools->SetEntries (std::move (compare));
@@ -173,8 +175,9 @@ int BlockToolbarRow::GetHeightPx (const DxuiDpiScaler & scaler, int leastPx) con
 
 void BlockToolbarRow::Layout (const RECT & row, int splitX, const DxuiDpiScaler & scaler)
 {
-    RECT  left  = row;
-    RECT  right = row;
+    RECT          left   = row;
+    RECT          right  = row;
+    std::wstring  labels;
 
 
 
@@ -193,11 +196,63 @@ void BlockToolbarRow::Layout (const RECT & row, int splitX, const DxuiDpiScaler 
         right.left = row.right;
     }
 
+    //  Of the buttons, only the differences count's label changes with the
+    //  block, so the toolbars are laid out again only when the row or a label
+    //  moves.
+    labels = GetLabels();
+
+    if (m_isLaidOut && EqualRect (&left, &m_laidLeft) && EqualRect (&right, &m_laidRight) && scaler.GetDpi() == m_laidDpi && labels == m_laidLabels)
+    {
+        return;
+    }
+
+    m_isLaidOut  = true;
+    m_laidLeft   = left;
+    m_laidRight  = right;
+    m_laidDpi    = scaler.GetDpi();
+    m_laidLabels = std::move (labels);
+
     for (const auto & [tools, rect] : { std::pair<DxuiToolbar *, RECT> (m_tools, left), std::pair<DxuiToolbar *, RECT> (m_compareTools, right) })
     {
         (void) tools->PlanForWidth (rect.right - rect.left, scaler);
         tools->Layout (rect, scaler);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockToolbarRow::GetLabels
+//
+//  The text each toolbar command draws, one after another, for telling
+//  whether a label's width can have moved.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring BlockToolbarRow::GetLabels() const
+{
+    std::wstring  labels;
+
+
+
+    if (m_commands == nullptr)
+    {
+        return labels;
+    }
+
+    for (const InspectorCommands::Command & command : { m_commands->back, m_commands->forward, m_commands->compareWith, m_commands->previousDifference, m_commands->differenceCount, m_commands->nextDifference, m_commands->endComparison })
+    {
+        if (command != nullptr)
+        {
+            labels += command->GetShortText();
+            labels += L'\n';
+        }
+    }
+
+    return labels;
 }
 
 
