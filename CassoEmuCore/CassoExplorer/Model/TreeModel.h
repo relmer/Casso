@@ -366,6 +366,7 @@ public:
     //  A block device's: "Slot 5, Unit 1, 800K".
     static std::wstring  GetBlockDeviceLabel (const LinkTreeEntry::Drive & drive);
     static std::wstring  GetLinkDriveTip     (const LinkTreeEntry::Drive & drive);
+    static std::wstring  GetLinkDriveName    (const LinkTreeEntry::Drive & drive);
     static std::wstring  GetBlockDeviceType  (const LinkTreeEntry::Drive & drive);
 
     //  A drive of a link, by its id, as the tree labels it: its slot, its drive

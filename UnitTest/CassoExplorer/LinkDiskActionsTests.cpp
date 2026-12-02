@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "AppleDriveRig.h"
+#include "CassoExplorer/CassoLinkProDosDialog.h"
 #include "CassoExplorer/Model/CassoLinkShimBuilder.h"
 #include "CassoLink/CassoLinkProDosDisk.h"
 #include "CassoLink/LinkAudioBootstrap.h"
@@ -210,6 +211,48 @@ public:
         rig.io.stamps["C:/Disks/Empty.dsk"] = FileStamp { blank.size(), 1 };
 
         Assert::IsFalse (rig.actions->GetLinkDisks().SaveLinkProDosDisk (L"C:/Disks/Empty.dsk", L"C:/Disks/Link2.dsk", serial).Succeeded(), L"A disk without PRODOS is turned down");
+    }
+
+
+
+
+    //  The dialog's check of the user's disk: nothing for a disk with PRODOS
+    //  and BASIC.SYSTEM, a reason for one without them or one not there.
+    TEST_METHOD (CheckLinkProDosTemplate_ExplainsADiskThatCantBeUsed)
+    {
+        Rig                rig;
+        std::vector<Byte>  users = MakeUsersProDos();
+        std::vector<Byte>  blank (NibbleFormat::kImageByteSize, 0);
+
+        rig.io.files["C:/Disks/Users.dsk"]  = users;
+        rig.io.stamps["C:/Disks/Users.dsk"] = FileStamp { users.size(), 1 };
+
+        AssertSucceeded (ProDosSkeleton::Write (blank, "EMPTY"));
+        rig.io.files["C:/Disks/Empty.dsk"]  = blank;
+        rig.io.stamps["C:/Disks/Empty.dsk"] = FileStamp { blank.size(), 1 };
+
+        Assert::IsTrue  (rig.actions->GetLinkDisks().CheckLinkProDosTemplate (L"C:/Disks/Users.dsk").empty(), L"a disk with PRODOS and BASIC.SYSTEM");
+        Assert::AreEqual (std::wstring (L"This disk must be a ProDOS disk with PRODOS and BASIC.SYSTEM."), rig.actions->GetLinkDisks().CheckLinkProDosTemplate (L"C:/Disks/Empty.dsk"));
+        Assert::AreEqual (std::wstring (L"This disk can't be read."),                                     rig.actions->GetLinkDisks().CheckLinkProDosTemplate (L"C:/Disks/Gone.dsk"));
+    }
+
+
+
+
+    //  The path the virtual drives disk is saved to: a full path to a .dsk or
+    //  .po file in a folder that exists.
+    TEST_METHOD (ValidateSavePath_TakesAFullPathToADiskImage)
+    {
+        auto  isDirectory = [] (const std::wstring & path) { return path == L"C:\\Disks" || path == L"C:\\Disks\\Old"; };
+
+        Assert::IsTrue  (CassoLinkProDosDialog::ValidateSavePath (L"C:\\Disks\\Link.po",  isDirectory).empty());
+        Assert::IsTrue  (CassoLinkProDosDialog::ValidateSavePath (L"C:\\Disks\\Link.DSK", isDirectory).empty());
+        Assert::IsFalse (CassoLinkProDosDialog::ValidateSavePath (L"",                    isDirectory).empty(), L"empty");
+        Assert::IsFalse (CassoLinkProDosDialog::ValidateSavePath (L"Link.po",             isDirectory).empty(), L"not a full path");
+        Assert::IsFalse (CassoLinkProDosDialog::ValidateSavePath (L"C:\\Disks\\Old",      isDirectory).empty(), L"a folder");
+        Assert::IsFalse (CassoLinkProDosDialog::ValidateSavePath (L"C:\\Disks\\Link.txt", isDirectory).empty(), L"not .dsk or .po");
+        Assert::IsFalse (CassoLinkProDosDialog::ValidateSavePath (L"C:\\Disks\\Li?k.po",  isDirectory).empty(), L"a character a file name can't have");
+        Assert::IsFalse (CassoLinkProDosDialog::ValidateSavePath (L"C:\\Gone\\Link.po",   isDirectory).empty(), L"a folder that isn't there");
     }
 
 

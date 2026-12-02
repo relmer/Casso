@@ -1051,14 +1051,9 @@ std::wstring TreeModel::GetLinkDriveLabel (int slot, int drive)
 
 std::wstring TreeModel::GetLinkDriveLabel (const LinkTreeEntry::Drive & drive)
 {
-    std::wstring  label = drive.isBlockDevice ? GetBlockDeviceLabel (drive) : std::format (L"5.25 drive (140K) S{},D{}", drive.slot, drive.drive);
+    std::wstring  label = GetLinkDriveName (drive);
 
 
-
-    if (drive.isInternal)
-    {
-        label = L"Internal " + label;
-    }
 
     if (drive.empty && drive.isBlockDevice)
     {
@@ -1080,6 +1075,27 @@ std::wstring TreeModel::GetLinkDriveLabel (const LinkTreeEntry::Drive & drive)
     }
 
     return label;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TreeModel::GetLinkDriveName
+//
+//  The drive without its disk: "Internal Apple 3.5 (800K) S5,D1".
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring TreeModel::GetLinkDriveName (const LinkTreeEntry::Drive & drive)
+{
+    std::wstring  name = drive.isBlockDevice ? GetBlockDeviceLabel (drive) : std::format (L"5.25 drive (140K) S{},D{}", drive.slot, drive.drive);
+
+
+
+    return drive.isInternal ? L"Internal " + name : name;
 }
 
 

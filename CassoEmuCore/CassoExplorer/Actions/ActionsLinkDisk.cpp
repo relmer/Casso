@@ -175,6 +175,50 @@ ActionsTypes::Outcome ActionsLinkDisk::SaveLinkProDosDisk (const std::wstring & 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ActionsLinkDisk::CheckLinkProDosTemplate
+//
+//  Why a virtual drives disk can't be made from the user's ProDOS disk, or
+//  nothing when it can. The disk is made in memory and dropped.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring ActionsLinkDisk::CheckLinkProDosTemplate (const std::wstring & usersDisk)
+{
+    std::string        source = TextEncoding::WideToNarrow (usersDisk);
+    std::vector<Byte>  users;
+    std::vector<Byte>  disk;
+    std::wstring       error;
+    HRESULT            hr     = m_browser.GetOperations().GetFileIo().ReadAllBytes (source, users);
+
+
+
+    if (FAILED (hr))
+    {
+        error = L"This disk can't be read.";
+    }
+    else
+    {
+        hr = CassoLinkProDosDisk::Make (users, source, CassoLinkSettings().baud, CassoLinkProDosDisk::k140KBlocks, disk);
+    }
+
+    if (error.empty() && (hr == HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND) || hr == HRESULT_FROM_WIN32 (ERROR_INVALID_DATA)))
+    {
+        error = L"This disk must be a ProDOS disk with PRODOS and BASIC.SYSTEM.";
+    }
+    else if (error.empty() && FAILED (hr))
+    {
+        error = L"A virtual drives disk can't be made from this disk.";
+    }
+
+    return error;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ActionsLinkDisk::MakeLinkProDosDisk
 //
 //  The CassoLink ProDOS disk's bytes, from the user's ProDOS disk, for the

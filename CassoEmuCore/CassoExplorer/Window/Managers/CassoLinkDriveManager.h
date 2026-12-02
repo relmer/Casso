@@ -64,7 +64,7 @@ private:
     void                 OfferRawCapture   (const Location & drive, const std::filesystem::path & image);
     static std::wstring  GetProDosDiskNote ();
 
-    bool          ChooseProDosDisk   (const std::wstring & title, const std::wstring & note, const std::wstring & confirm, bool destructive, std::filesystem::path & outDisk);
+    bool          ChooseProDosDisk   (const std::wstring & title, const std::wstring & note, const std::wstring & confirm, bool destructive, std::filesystem::path & outDisk, std::filesystem::path * outSavePath = nullptr);
     std::wstring  GetOverwriteTarget (const std::wstring & driveId) const;
 
     void          AddWriteToFloppyRow (std::vector<DxuiPopupMenuItem> & rows, const std::wstring & link, const LinkTreeEntry::Drive & drive, const std::wstring & image);
