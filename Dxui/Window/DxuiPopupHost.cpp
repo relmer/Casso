@@ -1724,18 +1724,38 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  IsReleaseToSwallow
+//
+//  A left press that closed the popup, with the button down.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiPopupHost::IsReleaseToSwallow (UINT msg, bool isOpen, bool isButtonDown)
+{
+    return msg == WM_LBUTTONDOWN && !isOpen && isButtonDown;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SwallowReleaseIfClosed
 //
 //  A left press that picked a row closes the menu while the button is down.
 //  The release would then go to whatever window is under the pointer, which
 //  takes it as the end of a click there; the popup takes the mouse until the
-//  release arrives and drops it instead.
+//  release arrives and drops it instead. A row whose command opens a dialog
+//  returns after the dialog has had the release, so with the button up the
+//  popup doesn't take the mouse: it would wait for a release that never
+//  comes, and every click until the next left click would go to it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DxuiPopupHost::SwallowReleaseIfClosed (UINT msg)
 {
-    if (msg == WM_LBUTTONDOWN && !m_open && m_hwnd != nullptr)
+    if (IsReleaseToSwallow (msg, m_open, GetKeyState (VK_LBUTTON) < 0) && m_hwnd != nullptr)
     {
         SetCapture (m_hwnd);
         m_swallowRelease = true;
