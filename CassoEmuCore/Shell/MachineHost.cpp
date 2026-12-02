@@ -99,6 +99,26 @@ MachineHost::~MachineHost()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MachineHost::ResetMemoryBus
+//
+//  An empty bus for a machine switch. The floating-bus source is installed
+//  again: without it an unmapped I/O read returns the last byte written, and
+//  ProDOS hangs on the //c Plus polling an empty slot 4 for a nonzero value.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineHost::ResetMemoryBus()
+{
+    *m_memoryBus = MemoryBus();
+    m_memoryBus->SetFloatingBusSource ([this]() { return ReadFloatingBus(); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MachineHost::SetBlockMediaFileIo
 //
 //  Null restores the host's file system and its write-protect probe.

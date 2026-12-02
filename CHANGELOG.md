@@ -84,6 +84,7 @@ Entries before versioning was introduced use dates only.
 
 ### Fixed
 
+- ProDOS boots on the //c Plus after switching to it from another machine.
 - The activity light under a 3.5-inch drive or hard disk glows and fades like a
   Disk II's. A 3.5-inch drive's light follows its head.
 - The volume slider's knob no longer touches the top of the flyout or the
