@@ -57,6 +57,10 @@ public:
 
     // The command toolbar along the top.
     DxuiToolbar &  GetToolbar () { return m_toolbar; }
+
+    // The height the status bar takes along the bottom edge in fullscreen,
+    // or 0 when it is turned off.
+    int  GetFullscreenStatusPx ();
     //  How many bands peel an edge off the client area before the emulator
     //  viewport gets the rest. Named so the two directions that walk them
     //  cannot size their arrays differently.
