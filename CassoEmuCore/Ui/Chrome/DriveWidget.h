@@ -155,8 +155,8 @@ public:
     // Write-protect breakdown of the mounted image, refreshed by
     // SyncFromState. The shell reads it to decide whether to surface the
     // hover tooltip and to compose the source-specific message.
-    const WriteProtectInfo & WriteProtect () const { return m_state.writeProtect; }
-    bool               IsWriteProtected () const { return m_state.writeProtect.Any(); }
+    const WriteProtectInfo  & WriteProtect     () const { return m_state.writeProtect; }
+    bool                      IsWriteProtected () const { return m_state.writeProtect.Any(); }
 
     // Whether what the mounted WOZ image declares about the machine it needs
     // conflicts with the running one, refreshed by SyncFromState.
@@ -312,8 +312,8 @@ private:
     // The head-position bar spans the disk's 140 quarter-tracks. The lit core
     // is drawn as stacked ellipses of falling alpha rather than one shape,
     // which is how the diffuse edge is built without a blur.
-    static constexpr int     kCompactBarLayers     = 4;
-    static constexpr int     kMaxQuarterTrack       = 139;
+    static constexpr int  kCompactBarLayers = 4;
+    static constexpr int  kMaxQuarterTrack  = 139;
 
     // Alpha the lit core settles to once the drive has been quiet through the
     // whole fade.
