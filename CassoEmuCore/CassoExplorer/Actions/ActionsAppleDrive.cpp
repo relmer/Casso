@@ -927,19 +927,29 @@ ActionsTypes::Outcome ActionsAppleDrive::CreateFolderOnAppleDrive (const std::st
 //  ActionsAppleDrive::SubmitWrite
 //
 //  A write is reported when it is done; the drive's listings are read again
-//  then, whether it succeeded or not.
+//  then, whether it succeeded or not. A write to a drive with no disk calls
+//  onNoDisk when it is set, and isn't reported.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ActionsAppleDrive::SubmitWrite (CassoLinkConnections & links, const std::string & link, int drive, CassoLinkConnections::Queuer queue, ActionsTypes::Outcome & inOutOutcome)
+void ActionsAppleDrive::SubmitWrite (CassoLinkConnections & links, const std::string & link, int drive, CassoLinkConnections::Queuer queue, ActionsTypes::Outcome & inOutOutcome,
+                                     std::function<void()> onNoDisk)
 {
     HRESULT  hr = S_OK;
 
 
 
-    hr = links.Submit (link, queue, [&links, link, drive] (const LinkOperation & operation) -> std::wstring
+    hr = links.Submit (link, queue, [&links, link, drive, onNoDisk] (const LinkOperation & operation) -> std::wstring
     {
+        bool  noDisk = operation.result == HRESULT_FROM_WIN32 (ERROR_INVALID_DRIVE) || operation.result == HRESULT_FROM_WIN32 (ERROR_NOT_READY);
+
         links.Invalidate (link, drive);
+
+        if (noDisk && onNoDisk)
+        {
+            onNoDisk();
+            return std::wstring();
+        }
 
         return FAILED (operation.result) ? CassoLinkConnectionText::DescribeFailure (operation) : std::wstring();
     });

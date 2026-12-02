@@ -3,9 +3,7 @@
 #include "AppleDriveRig.h"
 #include "CassoExplorer/Model/CassoLinkShimBuilder.h"
 #include "CassoLink/CassoLinkProDosDisk.h"
-#include "CassoLink/LinkAudioBootstrap.h"
 #include "CassoLink/LinkProgram.h"
-#include "Devices/Tape/WavCodec.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -200,77 +198,5 @@ public:
         Assert::IsFalse (outcome.Succeeded());
         Assert::IsTrue  (rig.links->GetPendingJobs().empty(), L"nothing was queued");
         Assert::IsTrue  (rig.Drive (2) == before);
-    }
-
-
-
-
-    TEST_METHOD (SaveCassetteBootstrap_SerialLink_WritesTheShimWav)
-    {
-        Rig                    rig;
-        CassoLinkSettings      serial;
-        std::vector<Byte>      built;
-        std::string            builtCommand;
-        std::string            command;
-        ActionsTypes::Outcome  outcome;
-
-        serial.transport = LinkTransport::Serial;
-
-        AssertSucceeded (LinkAudioBootstrap::BuildWav (CassoLinkShimBuilder::MakeShimOptions (CassoLinkShimBuilder::GetPcName(), serial), built, builtCommand));
-
-        outcome = rig.actions->GetLinkDisks().SaveCassetteBootstrap (L"C:\\Tapes\\link.wav", serial, command);
-
-        AssertSucceeded (outcome.hr);
-        Assert::AreEqual (1, outcome.written);
-        Assert::IsFalse  (built.empty());
-        Assert::IsTrue   (rig.io.files["C:\\Tapes\\link.wav"] == built);
-        Assert::AreEqual (builtCommand, command);
-    }
-
-
-
-
-    TEST_METHOD (SaveCassetteBootstrap_CassetteLink_WritesTheProgramWav)
-    {
-        Rig                    rig;
-        CassoLinkSettings      cassette;
-        TapeAudio              audio;
-        std::vector<Byte>      built;
-        std::string            builtCommand;
-        std::string            command;
-        ActionsTypes::Outcome  outcome;
-
-        cassette.transport = LinkTransport::Cassette;
-
-        AssertSucceeded (LinkAudioBootstrap::BuildCassetteLinkAudio (audio, builtCommand));
-        WavCodec::Encode (audio, built);
-
-        outcome = rig.actions->GetLinkDisks().SaveCassetteBootstrap (L"C:\\Tapes\\link.wav", cassette, command);
-
-        AssertSucceeded (outcome.hr);
-        Assert::AreEqual (1, outcome.written);
-        Assert::IsFalse  (built.empty());
-        Assert::IsTrue   (rig.io.files["C:\\Tapes\\link.wav"] == built);
-        Assert::AreEqual (builtCommand, command);
-    }
-
-
-
-
-    TEST_METHOD (SaveCassetteBootstrap_WriteFails_ReportsTheMessage)
-    {
-        Rig                    rig;
-        CassoLinkSettings      serial;
-        std::string            command;
-        ActionsTypes::Outcome  outcome;
-
-        rig.io.failNextWrite  = true;
-        rig.io.nextWriteError = E_FAIL;
-
-        outcome = rig.actions->GetLinkDisks().SaveCassetteBootstrap (L"C:\\Tapes\\link.wav", serial, command);
-
-        Assert::IsTrue   (outcome.hr == E_FAIL);
-        Assert::AreEqual (std::wstring (L"The cassette bootstrap could not be saved."), outcome.message);
-        Assert::AreEqual (0, outcome.written);
     }
 };

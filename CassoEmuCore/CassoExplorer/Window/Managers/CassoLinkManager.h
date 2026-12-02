@@ -40,14 +40,10 @@ public:
     void          Connect                 (const std::string & name);
     void          SearchComPorts          (const std::string & name);
     void          BootstrapConnection     (const std::string & name);
-    void          PlayCassetteBootstrap   (const std::string & name);
-    void          SaveCassetteBootstrap   (const std::string & name);
     void          ArmLinkFaults           ();
     bool          IsSerialConnection      (const std::string & name) const;
-    bool          HasVirtualDrives        (const std::string & name) const;
     bool          IsCassetteConnection    (const std::string & name) const;
     bool          CanBootstrapConnection  (const std::string & name) const;
-    bool          CanMakeSosDisk          (const std::string & name) const;
     std::wstring  GetLatestActivity       () const;
     std::wstring  FormatActivity          (size_t lines) const;
 
@@ -78,6 +74,10 @@ public:
     void  HandleConnectionChanged ();
     void  HandleRunningChanged    ();
 
+    //  Runs `fn` on the next pass of HandleConnectionChanged, after the job
+    //  completions of the current pass.
+    void  Defer (std::function<void()> fn);
+
 private:
     void  UpdateUnseenFiles   ();
     void  UpdateTransferTimer ();
@@ -92,8 +92,14 @@ private:
     static constexpr int   kCassettePlays   = 5;
     static constexpr UINT  kCassetteGraceMs = 4000;
 
-    bool  PlayCassette         ();
-    bool  HasCassetteStarted   () const;
+    bool  PlayCassette          ();
+    bool  PlayCassetteBootstrap (const std::string & name, std::vector<Byte> wav);
+    bool  HasCassetteStarted    () const;
+
+    void  AddConnectionGroup   (std::vector<DxuiPopupMenuItem> & items, const std::string & name, bool saved);
+    void  AddBootstrapRow      (std::vector<DxuiPopupMenuItem> & items, const std::string & name);
+    void  AddSaveDiskRow       (std::vector<DxuiPopupMenuItem> & items, const std::string & name);
+    void  AddSubmenu           (std::vector<DxuiPopupMenuItem> & items, const wchar_t * label, std::vector<DxuiPopupMenuItem> children);
 
     ExplorerContext  & m_context;
     bool               m_transferTimer    = false;
@@ -108,4 +114,6 @@ private:
     std::vector<Byte>        m_cassetteWav;
     std::string              m_cassetteLink;
     int                      m_cassettePlays = 0;
+
+    std::vector<std::function<void()>>  m_deferred;
 };
