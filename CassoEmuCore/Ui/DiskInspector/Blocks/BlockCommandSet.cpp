@@ -4,6 +4,7 @@
 #include "Devices/Disk/Inspector/Blocks/BlockComparison.h"
 #include "Devices/Disk/Inspector/Blocks/BlockInspectorModel.h"
 #include "Ui/DiskInspector/Blocks/BlockCommandSet.h"
+#include "Ui/DiskInspector/Blocks/BlockDifferenceText.h"
 
 #include "Ui/DiskInspector/Blocks/BlockMapView.h"
 
@@ -155,6 +156,7 @@ void BlockCommandSet::Build()
     c.differenceCount                    = make (L"Differences", L"", [&differences] () { differences.ShowDifferences(); });
     c.differenceCount->isEnabled         = [&model, &jobs] () { return model.IsOpen() && !jobs.IsBusy() && model.IsComparing(); };
     c.differenceCount->labelText         = [&differences] () { return differences.FormatDifferencePosition(); };
+    c.differenceCount->widestLabelText   = [&differences] () { size_t count = differences.GetDifferenceStepCount(); return BlockDifferenceText::FormatPosition ((int) count - 1, count); };
     c.differenceCount->tip               = L"Open the Differences list";
 
     //  Disk

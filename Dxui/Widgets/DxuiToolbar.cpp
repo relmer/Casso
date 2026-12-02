@@ -913,6 +913,11 @@ int DxuiToolbar::GetEntryWidthPx (const Slot & slot, bool labeled) const
     {
         label  = GetFittedButtonText (*slot.entry.command, m_textRenderer, fontPx);
         width += (HasGlyph (slot) ? iconGap : 0) + MeasureLabelPx (label.c_str(), fontPx);
+
+        if (slot.entry.command->widestLabelText)
+        {
+            width += (std::max) (0, MeasureLabelPx (slot.entry.command->widestLabelText().c_str(), fontPx) - MeasureLabelPx (label.c_str(), fontPx));
+        }
     }
 
     if (slot.entry.kind == Kind::DropDown && m_chevrons && (m_chevronOnIcons || !HasGlyph (slot)))
@@ -2234,6 +2239,11 @@ void DxuiToolbar::PaintSlot (Slot & slot, IDxuiPainter & painter, IDxuiTextRende
         if (!label.empty())
         {
             textX = bl + (float) GetLeadPadPx (true) + (HasGlyph (slot) ? iconDip + (float) iconGap : 0.0f);
+
+            if (cmd->widestLabelText)
+            {
+                textX += (float) (std::max) (0, MeasureLabelPx (cmd->widestLabelText().c_str(), fontDip) - MeasureLabelPx (label.c_str(), fontDip)) * 0.5f;
+            }
 
             hr = text.DrawString (label.c_str(), textX, bt,
                                   (float) slot.rc.right - textX, bh,
