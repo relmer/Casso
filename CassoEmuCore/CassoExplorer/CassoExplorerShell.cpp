@@ -71,8 +71,9 @@ CassoExplorerShell::CassoExplorerShell()
     : m_linkFolder (m_fs, m_fileIo),
       m_links (m_streams, m_linkFolder, m_fileIo),
       m_running (m_fs, m_processProbe, RunningCassoRegistry::GetDefaultFolder()),
+      m_firewallChanges (m_networkChanges),
       m_announcements (LinkProgram::kAnnouncePort, &m_networkChanges),
-      m_firewall (m_hostFirewall, &m_networkChanges, Win32HostFirewall::ReadThisProgram())
+      m_firewall (m_hostFirewall, &m_firewallChanges, Win32HostFirewall::ReadThisProgram())
 {
     m_links.SetAnnouncements (&m_announcements);
     m_links.SetFirewall (&m_firewall);

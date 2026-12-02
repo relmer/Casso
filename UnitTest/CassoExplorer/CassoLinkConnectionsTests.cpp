@@ -706,7 +706,6 @@ public:
     {
     public:
         HRESULT  Read (FirewallSnapshot & outSnapshot) override { outSnapshot = snapshot; return S_OK; }
-        HRESULT  ReadActiveProfiles (FirewallProfile & outActive) override { outActive = snapshot.active; return S_OK; }
 
         FirewallSnapshot  snapshot;
     };

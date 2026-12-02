@@ -32,12 +32,6 @@ public:
             return result;
         }
 
-        HRESULT  ReadActiveProfiles (FirewallProfile & outActive) override
-        {
-            outActive = active;
-            return S_OK;
-        }
-
         FirewallSnapshot  snapshot;
         FirewallProfile   active = FirewallProfile::Public;
         HRESULT           result = S_OK;
@@ -79,21 +73,6 @@ public:
 
         Assert::IsTrue   (monitor.Update());
         Assert::AreEqual (2, firewall.reads);
-    }
-
-
-    //  Marking a network private changes no address, only the profile.
-    TEST_METHOD (ACategoryChange_ReadsAgain)
-    {
-        FakeFirewall     firewall;
-        FakeChanges      changes;
-        FirewallMonitor  monitor (firewall, &changes, FirewallProgram());
-
-        monitor.Update();
-        firewall.active = FirewallProfile::Private;
-
-        Assert::IsTrue (monitor.Update());
-        Assert::AreEqual ((uint32_t) FirewallProfile::Private, (uint32_t) monitor.GetSnapshot().active);
     }
 
 
