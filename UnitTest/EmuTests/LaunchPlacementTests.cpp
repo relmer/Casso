@@ -565,7 +565,7 @@ public:
     //  signature, so the card's slot is started for it.
     TEST_METHOD (Place_BlockImageOnUnenhancedIIe_StartsSlot7)
     {
-        LaunchPlan  plan = LaunchPlacement::Place (MakeFacts (LaunchImageKind::FloppyBlocks, 1600), "C:\800.po",
+        LaunchPlan  plan = LaunchPlacement::Place (MakeFacts (LaunchImageKind::FloppyBlocks, 1600), "C:\\800.po",
                                                    *StockMachines::Find ("Apple2e"), MakeIIe());
 
 
