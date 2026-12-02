@@ -420,7 +420,7 @@ void FolderThumbnails::Sweep (const FolderRequest & request)
             break;
         }
 
-        isFloppy = DiskImagePictures::IsFloppySize (std::filesystem::path (image.path).extension().wstring(), image.bytes);
+        isFloppy = DiskImagePictures::IsBootableSize (std::filesystem::path (image.path).extension().wstring(), image.bytes);
 
         if (!isFloppy || m_seams.hasThumbnail (image.path) || !m_seams.markQueued (image))
         {
