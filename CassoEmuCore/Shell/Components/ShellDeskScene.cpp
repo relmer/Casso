@@ -2417,8 +2417,7 @@ bool ShellDeskScene::TryMakeSceneLabelQuad (const DeskSceneComposition & comp, i
     // centers on the name's capitals rather than on its box.
     if (isIcon)
     {
-        return DeskSceneLayout::TryMakeDriveLabelQuad (comp, drive, size, gapPx + dropPx, corners,
-                                                       m_sceneLabelSpan[(size_t) cell].offsetPx);
+        return TryMakeDriveRowQuad (comp, false, drive, 0, size, gapPx, m_sceneLabelSpan[(size_t) cell].offsetPx, corners, dropPx);
     }
 
     // A drive's disk name, and its caption on the row under it.
@@ -2470,12 +2469,14 @@ bool ShellDeskScene::TryMakeSceneLabelQuad (const DeskSceneComposition & comp, i
 //  One of a drive's two label rows: its disk's name (row 0) or its caption
 //  (row 1). The rows hang under the drive, unless the row would land on
 //  another device, as under a drive stacked on another. Then both rows lie
-//  on the drive's front, centered on it, at the size they were baked.
+//  on the drive's front, centered on it, at the size they were baked. In
+//  both places the quad moves `offsetXPx` right and `dropPx` down, which
+//  puts the info icon after the name.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool ShellDeskScene::TryMakeDriveRowQuad (const DeskSceneComposition & comp, bool isExtra, int index, int row,
-                                          const SIZE & size, int gapPx, int offsetXPx, float corners[4][3]) const
+                                          const SIZE & size, int gapPx, int offsetXPx, float corners[4][3], int dropPx) const
 {
     float          anchor[3]    = {};
     float          screen[2]    = {};
@@ -2484,12 +2485,16 @@ bool ShellDeskScene::TryMakeDriveRowQuad (const DeskSceneComposition & comp, boo
     float          normal[3]    = {};
     float          center[3]    = {};
     float          topPx[2]     = {};
+    float          rightPx[2]   = {};
     float          bottomPx[2]  = {};
     float          down[3]      = {};
+    float          across[3]    = {};
     const float  * world        = nullptr;
-    int            rowGapPx     = gapPx + row * size.cy;
+    int            rowGapPx     = gapPx + dropPx + row * size.cy;
     size_t         nameCell     = (size_t) (isExtra ? s_kSceneExtraNameCell + index : index);
-    float          shift        = (row == 1 && m_sceneDiskLabelText[nameCell].empty()) ? 0.0f : (float) row - 0.5f;
+    size_t         captionCell  = (size_t) (isExtra ? s_kSceneExtraCaptionCell + index : s_kSceneCaptionCell + index);
+    bool           isAlone      = m_sceneDiskLabelText[(row == 1) ? nameCell : captionCell].empty();
+    float          shift        = isAlone ? 0.0f : (float) row - 0.5f;
     POINT          rowPx        = {};
     bool           isCovered    = false;
     bool           isMade       = false;
@@ -2549,19 +2554,26 @@ bool ShellDeskScene::TryMakeDriveRowQuad (const DeskSceneComposition & comp, boo
     }
 
     isMade = size.cy > 0 &&
-             DeskSceneLayout::TryMakeFaceLabelQuad (world, boundsMin, boundsMax, (float) size.cx / (float) size.cy, corners, normal) &&
+             DeskSceneLayout::TryMakeFaceLabelQuad (world, boundsMin, boundsMax, (float) size.cx / (float) size.cy, corners, normal,
+                                                    isExtra ? DeskSceneLayout::kFaceLabelHeightFrac
+                                                            : DeskSceneLayout::kDiskIiFaceLabelHeightFrac) &&
              SceneCamera::ProjectToScreen (comp.viewProj, corners[0], comp.viewportPx, topPx) &&
+             SceneCamera::ProjectToScreen (comp.viewProj, corners[1], comp.viewportPx, rightPx) &&
              SceneCamera::ProjectToScreen (comp.viewProj, corners[2], comp.viewportPx, bottomPx);
 
     if (isMade)
     {
         float  heightPx = std::hypot (bottomPx[0] - topPx[0], bottomPx[1] - topPx[1]);
+        float  widthPx  = std::hypot (rightPx[0]  - topPx[0], rightPx[1]  - topPx[1]);
         float  grow     = (heightPx > 0.0f) ? (float) size.cy / heightPx : 1.0f;
+        float  nudge    = (widthPx  > 0.0f) ? (float) offsetXPx / widthPx : 0.0f;
+        float  drop     = shift + ((size.cy > 0) ? (float) dropPx / (float) size.cy : 0.0f);
 
         for (int axis = 0; axis < 3; axis++)
         {
             center[axis] = (corners[0][axis] + corners[3][axis]) * 0.5f;
             down[axis]   = (corners[2][axis] - corners[0][axis]) * grow;
+            across[axis] = (corners[1][axis] - corners[0][axis]) * nudge;
         }
 
         // Grown in the face's plane to the baked height, then moved half a
@@ -2571,7 +2583,7 @@ bool ShellDeskScene::TryMakeDriveRowQuad (const DeskSceneComposition & comp, boo
         {
             for (int axis = 0; axis < 3; axis++)
             {
-                corners[corner][axis] = center[axis] + (corners[corner][axis] - center[axis]) * grow + down[axis] * shift;
+                corners[corner][axis] = center[axis] + (corners[corner][axis] - center[axis]) * grow + down[axis] * drop + across[axis];
             }
         }
     }
@@ -2746,18 +2758,17 @@ bool ShellDeskScene::TryMakeHoverLabelQuad (const DeskSceneComposition & comp, c
 //
 //  ShellDeskScene::SetSceneCaptionNames
 //
-//  Under each drive on the desk, its disk's name and then its caption: its
-//  label, model and size. A Disk II's name is the name strip's, so it has
-//  only a caption here. A drive with a second of its model has its slot and
-//  drive in its caption.
+//  Under each drive on the desk, its disk's name, or "Empty" in the caption
+//  row when there is no disk. The drive's model and size are in its context
+//  menu. A Disk II's name is the name strip's, so it has only a caption here.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void ShellDeskScene::SetSceneCaptionNames (const DeskSceneComposition                 & comp,
                                            std::array<std::wstring, s_kSceneLabelCount> & names) const
 {
-    std::map<DeskDriveModel, int>  kinds;
-    int                            extras = std::min ({ comp.extraCount, m_deskScene.GetExtraCount(), kMaxDeskExtras });
+    constexpr LPCWSTR  kpszEmpty = L"(Empty)";
+    int                extras    = std::min ({ comp.extraCount, m_deskScene.GetExtraCount(), kMaxDeskExtras });
 
 
 
@@ -2765,13 +2776,8 @@ void ShellDeskScene::SetSceneCaptionNames (const DeskSceneComposition           
     {
         if (comp.driveRectPx[i].right > comp.driveRectPx[i].left)
         {
-            names[(size_t) (s_kSceneCaptionCell + i)] = DriveLabel::GetCaption (GetDiskIiDrive (i), false, 0, 0);
+            names[(size_t) (s_kSceneCaptionCell + i)] = m_shell.m_machine.GetDiskStore().GetSourcePath (6, i).empty() ? kpszEmpty : L"";
         }
-    }
-
-    for (int i = 0; i < extras; i++)
-    {
-        kinds[m_deskScene.GetExtraDrive (i).model]++;
     }
 
     for (int i = 0; i < extras; i++)
@@ -2792,8 +2798,7 @@ void ShellDeskScene::SetSceneCaptionNames (const DeskSceneComposition           
         }
 
         names[(size_t) (s_kSceneExtraNameCell + i)]    = name;
-        names[(size_t) (s_kSceneExtraCaptionCell + i)] = DriveLabel::GetCaption (drive, kinds[drive.model] > 1,
-                                                                                 GetDriveDiskBlocks (drive), GetDriveCapacityBlocks (drive));
+        names[(size_t) (s_kSceneExtraCaptionCell + i)] = path.empty() ? kpszEmpty : L"";
     }
 }
 
