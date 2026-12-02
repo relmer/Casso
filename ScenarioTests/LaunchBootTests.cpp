@@ -7,7 +7,9 @@
 #include "Config/LaunchPlacement.h"
 #include "Config/StockMachines.h"
 #include "Core/TextEncoding.h"
+#include "Devices/BlockDevice/AppleScsiCard.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
+#include "Devices/BlockDevice/ScsiHardDisk.h"
 #include "DiskCheck/BootCheck.h"
 #include "DiskCheck/BootProbe.h"
 
@@ -279,5 +281,21 @@ public:
 
         Assert::IsTrue (report.verdict == BootVerdict::Booted, TextEncoding::NarrowToWide (report.reason).c_str());
         Assert::IsTrue (GuestSession::AnyRowContains (report.rows, "PRODOS") || !report.isTextMode, L"the Users Disk's menu or banner");
+
+        //  The blocks came from the drive at the placed SCSI ID, not from
+        //  another ID on the card.
+        Assert::AreEqual ((size_t) 1, machine.GetRefs().scsiCards.size());
+
+        for (int id = 0; id < AppleScsiCard::kTargets; id++)
+        {
+            const std::vector<Byte> & log   = machine.GetRefs().scsiCards.front()->GetTarget (id).GetCommandLog();
+            bool                      reads = std::ranges::any_of (log, [] (Byte op) { return op == s_kRead6 || op == s_kRead10; });
+
+            Assert::AreEqual (id == BootProbe::FindScsiDrive (plan.config), reads, std::format (L"reads at SCSI ID {}", id).c_str());
+        }
     }
+
+private:
+    static constexpr Byte  s_kRead6  = 0x08;
+    static constexpr Byte  s_kRead10 = 0x28;
 };

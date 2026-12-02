@@ -88,7 +88,6 @@ HRESULT BootMachine::Build (const std::string & machineId, std::string & outErro
     }
 
     SetPrng (std::make_unique<Prng> (s_kSeed));
-    SetVideoTiming (std::make_unique<VideoTiming>());
     SetCurrentMachineName (TextEncoding::NarrowToWide (baseId));
 
     GetConfig() = config;
