@@ -366,7 +366,7 @@ void DxuiHexPainter::PaintRow (IDxuiTextRenderer & text, const IDxuiTheme & them
         if (GetByteStyle (theme, offset, m_rowMarks[(size_t) first], selected, DxuiHexViewTypes::Column::Hex, style))
         {
             FillStyled (m_view.m_layout.GetValueSelectionRect (offset, cell), style);
-            m_rowTexts.push_back ({ cell, FormatValue (value, present), style.ink != 0 ? style.ink : argb, style.isBold });
+            QueueStyledText (firstCell, cellX, cell, FormatValue (value, present), style.ink != 0 ? style.ink : argb, style.isBold);
             continue;
         }
 
@@ -437,7 +437,7 @@ void DxuiHexPainter::PaintRow (IDxuiTextRenderer & text, const IDxuiTheme & them
         if (GetByteStyle (theme, offset, m_rowMarks[(size_t) index], m_view.IsByteSelected (offset), DxuiHexViewTypes::Column::Text, style))
         {
             FillStyled (m_view.m_layout.GetSelectionCellRect (offset, index, txtRect, false), style);
-            m_rowTexts.push_back ({ txtRect, charOf, style.ink != 0 ? style.ink : argb, style.isBold });
+            QueueStyledText (firstCell, textCell + index, txtRect, charOf, style.ink != 0 ? style.ink : argb, style.isBold);
             continue;
         }
 
@@ -497,6 +497,31 @@ void DxuiHexPainter::PutRunCells (int firstCell, int cellX, const std::wstring &
             m_runInks[at]  = argb;
         }
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiHexPainter::QueueStyledText
+//
+//  A styled byte's characters. A byte in the normal weight joins the row's
+//  runs, so a row of styled bytes is a few draws rather than one for each
+//  byte. A bold byte is drawn by itself.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiHexPainter::QueueStyledText (int firstCell, int cellX, const RECT & rect, std::wstring chars, uint32_t argb, bool isBold)
+{
+    if (!isBold && argb != 0)
+    {
+        PutRunCells (firstCell, cellX, chars, argb);
+        return;
+    }
+
+    m_rowTexts.push_back ({ rect, std::move (chars), argb, isBold });
 }
 
 

@@ -29,11 +29,12 @@ public:
 
     //  One row's bytes and marks, read straight from the source into the
     //  buffers the view reuses frame after frame.
-    int   ReadRow        (uint64_t row);
-    void  PaintRow       (IDxuiTextRenderer & text, const IDxuiTheme & theme, uint64_t row, int count);
-    void  PutRunCells    (int firstCell, int cellX, const std::wstring & chars, uint32_t argb);
-    void  DrawRuns       (IDxuiTextRenderer & text, int firstCell, uint64_t row, const DxuiFontHandle & font);
-    void  EnsureCellSize (IDxuiTextRenderer & text, const IDxuiTheme & theme);
+    int   ReadRow         (uint64_t row);
+    void  PaintRow        (IDxuiTextRenderer & text, const IDxuiTheme & theme, uint64_t row, int count);
+    void  PutRunCells     (int firstCell, int cellX, const std::wstring & chars, uint32_t argb);
+    void  QueueStyledText (int firstCell, int cellX, const RECT & rect, std::wstring chars, uint32_t argb, bool isBold);
+    void  DrawRuns        (IDxuiTextRenderer & text, int firstCell, uint64_t row, const DxuiFontHandle & font);
+    void  EnsureCellSize  (IDxuiTextRenderer & text, const IDxuiTheme & theme);
 
     //  One cell run of the fixed-width face, and the fill behind it.
     static void  DrawCell        (IDxuiTextRenderer & text, const RECT & rect, const wchar_t * chars, uint32_t argb, const DxuiFontHandle & font, DxuiFontWeight weight = DxuiFontWeight::Normal);
