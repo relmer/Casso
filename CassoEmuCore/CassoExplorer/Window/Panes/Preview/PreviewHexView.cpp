@@ -219,7 +219,9 @@ void PreviewHexView::Fill (const PreviewContent & preview, bool hex, bool opened
         m_fileBytes.Close();
     }
 
-    m_previewBytes.SetBytes ((hex && !opened) ? &preview.bytes : nullptr);
+    m_previewBytes.SetBytes   ((hex && !opened) ? &preview.bytes : nullptr);
+    m_previewBytes.SetRegions ((hex && !opened) ? &preview.regions : nullptr);
+    m_hex->SetShowRegions     (hex && !opened && !preview.regions.empty());
     m_hex->SetSource (!hex ? nullptr : opened ? (const IDxuiHexSource *) &m_fileBytes : (const IDxuiHexSource *) &m_previewBytes);
     m_hex->SetOriginAddress (preview.origin);
     m_hex->SetTextEncoding (GetHexEncoding (opened, charset));

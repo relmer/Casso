@@ -5,6 +5,7 @@
 #include "CassoExplorer/Model/CatalogModel.h"
 #include "CassoExplorer/Model/PicturePreview.h"
 #include "FileTypes/DecodedFile.h"
+#include "FileTypes/IigsResources.h"
 #include "Machines/Apple2/Common/VolumeTypes.h"
 
 
@@ -169,6 +170,10 @@ struct PreviewContent
     //  the rows it draws, rather than as rendered lines of text.
     std::vector<Byte>          bytes;
     Word                       origin = 0;
+
+    //  Labeled runs of the bytes the hex view outlines, such as a resource
+    //  fork's resources, in order of their first byte and not overlapping.
+    std::vector<IigsResources::Part>  regions;
 
     //  A hex preview of text, which opens showing only its characters.
     bool                       textFile = false;
