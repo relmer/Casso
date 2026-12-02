@@ -314,9 +314,9 @@ std::vector<ActionsTypes::Verb> CassoExplorerActions::GetListVerbs() const
         verbs.push_back (Verb::MoreOptions);
     }
 
-    //  Into the folder shown, or onto a linked Apple's drive, from its
-    //  background or from the drive's row in its connection's list.
-    if (!m_browser.IsImageLocation() && (location.kind == Location::Kind::HostFolder || m_browser.IsAppleDriveLocation()) && selected == 0)
+    //  Into the folder or disk image shown, or onto a linked Apple's drive,
+    //  from its background or from the drive's row in its connection's list.
+    if (selected == 0 && (m_browser.IsVolumeLocation() || (!m_browser.IsImageLocation() && (location.kind == Location::Kind::HostFolder || m_browser.IsAppleDriveLocation()))))
     {
         verbs.push_back (Verb::Paste);
     }

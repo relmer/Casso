@@ -698,6 +698,11 @@ public:
         Assert::IsFalse (has (CassoExplorerActions::Verb::OpenWith));
         Assert::IsFalse (has (CassoExplorerActions::Verb::MoreOptions));
         Assert::IsTrue  (has (CassoExplorerActions::Verb::Cut), L"Entries in an image are cut, and deleted once they are pasted");
+
+        //  An image's background takes a paste, as Ctrl+V there does.
+        host.browser.GetSelection().SetSelectedRows ({});
+        verbs = host.actions.GetListVerbs();
+        Assert::IsTrue  (has (CassoExplorerActions::Verb::Paste), L"an image's background");
     }
 
 
