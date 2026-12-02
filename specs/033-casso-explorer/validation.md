@@ -1594,3 +1594,12 @@ from the Status to the next request. The estimate from saved reads was about
 Each of the five captures of Karateka side A has the loader's marks: `D5 AA AA`
 and `B7 AB AA` at 2.0, and `B5 AA AB` and `BC AB AB` at 2.5, each pair half a
 turn apart as in the original (T1449).
+
+## IIgs pictures and the resource fork (T1430, T1431, T1552, 2026-12-02)
+
+The owner checked these on screen in Casso Explorer: the Beagle Clip Art
+PICTs, `PICTURE` and `PACKED` on `QuickDraw.po`, Draw Plus's
+`DRAWTOOLS:SCREEN`, and View as Resource fork.
+
+The 033 gate passed: the full unit suite except Harte, 11,181 of 11,181, and
+`scripts/CheckStyle.ps1 -Mode Tree`.
