@@ -1237,8 +1237,7 @@ void BlockMapView::PaintCells (IDxuiPainter & painter, IDxuiTextRenderer & text,
 
         m_shimmer = { x, y, w, h, box, outline, theme.FocusRing(), true };
 
-        InspectorMarquee::PaintShimmer (painter, x, y, w, h, InspectorMarquee::GetClockMs(), box);
-        painter.OutlineRect (x - 1.0f, y - 1.0f, w + 2.0f, h + 2.0f, outline, theme.FocusRing());
+        PaintCurrentBlock (painter, grid, x, y, w, h, box, outline, theme.FocusRing());
     }
 }
 
@@ -1753,6 +1752,36 @@ uint32_t BlockMapView::GetCellColor (const DiskInspectorPalette & palette, uint3
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BlockMapView::PaintCurrentBlock
+//
+//  The current block's shimmer, clipped to the grid, and its focus ring,
+//  clipped to the grid and the ring's width around it, so a block partly
+//  scrolled out of view doesn't draw over the splitter and the panes beside
+//  the map.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockMapView::PaintCurrentBlock (IDxuiPainter & painter, const RECT & grid, float x, float y, float w, float h, const RECT & box, float outline, uint32_t argb)
+{
+    float  margin = std::ceil (outline) + 1.0f;
+
+
+
+    painter.PushClipRect (grid.left, grid.top, (float) (grid.right - grid.left), (float) (grid.bottom - grid.top));
+    InspectorMarquee::PaintShimmer (painter, x, y, w, h, InspectorMarquee::GetClockMs(), box);
+    painter.PopClipRect();
+
+    painter.PushClipRect (grid.left - margin, grid.top - margin, (grid.right - grid.left) + 2.0f * margin, (grid.bottom - grid.top) + 2.0f * margin);
+    painter.OutlineRect  (x - 1.0f, y - 1.0f, w + 2.0f, h + 2.0f, outline, argb);
+    painter.PopClipRect  ();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BlockMapView::PaintSweep
 //
 //  The marquee around the highlighted blocks, and the current block's
@@ -1769,10 +1798,8 @@ void BlockMapView::PaintSweep (IDxuiPainter & painter) const
 
     if (m_shimmer.isShown && IsVisible())
     {
-        InspectorMarquee::PaintShimmer (painter, m_shimmer.x, m_shimmer.y, m_shimmer.w, m_shimmer.h, InspectorMarquee::GetClockMs(), m_shimmer.box);
-
         //  The focus ring again, over the marquee, as Paint draws it last.
-        painter.OutlineRect (m_shimmer.x - 1.0f, m_shimmer.y - 1.0f, m_shimmer.w + 2.0f, m_shimmer.h + 2.0f, m_shimmer.outline, m_shimmer.ringArgb);
+        PaintCurrentBlock (painter, GetGridRect(), m_shimmer.x, m_shimmer.y, m_shimmer.w, m_shimmer.h, m_shimmer.box, m_shimmer.outline, m_shimmer.ringArgb);
     }
 }
 

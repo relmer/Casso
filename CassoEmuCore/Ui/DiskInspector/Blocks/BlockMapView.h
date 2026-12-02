@@ -175,6 +175,7 @@ private:
     int64_t          FindMarkedCellAt  (int xPx, int yPx) const;
     bool             IsSameLabel       (uint32_t a, uint32_t b) const;
     void             PaintMarquee      (IDxuiPainter & painter, const DiskInspectorPalette & palette, const RECT & grid) const;
+    static void      PaintCurrentBlock (IDxuiPainter & painter, const RECT & grid, float x, float y, float w, float h, const RECT & box, float outline, uint32_t argb);
     uint32_t         GetCellColor      (const DiskInspectorPalette & palette, uint32_t cell) const;
     void             PaintLabels       (IDxuiTextRenderer & text, const DiskInspectorPalette & palette, const RECT & grid, float left, float top) const;
     void             FindLabelSpots    (const RECT & grid, float left, float top, vector<LabelSpot> & outSpots) const;
