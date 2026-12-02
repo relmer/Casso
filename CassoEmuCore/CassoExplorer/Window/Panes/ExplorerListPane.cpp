@@ -1135,6 +1135,14 @@ void ExplorerListPane::FillList()
 
     m_menus.InvalidateOfferedVerbs();
 
+    //  A picker's search applies to the folder it was typed in. Going
+    //  anywhere else, from the tree, a row or Back, empties it.
+    if (m_listLocation.kind != Location::Kind::None && m_context.browser.GetLocation() != m_listLocation)
+    {
+        m_context.pickerSearch.Clear();
+        count = m_context.browser.GetRows().size();
+    }
+
     m_context.cassoLinkManager.ReleaseIdleConnections();
     m_context.cassoLinkManager.NoteListFilled();
 

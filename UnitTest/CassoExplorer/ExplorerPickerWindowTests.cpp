@@ -341,6 +341,47 @@ public:
     }
 
 
+    //  Going somewhere else by any route, the tree's among them, empties the
+    //  search.
+    TEST_METHOD (Picker_LeavingTheFolder_EmptiesTheSearch)
+    {
+        Rig            rig;
+        PickerRequest  request;
+        PickerOutcome  outcome;
+
+
+
+        OpenDiskPicker (rig, request, outcome);
+
+        rig.parts->addressBar.SubmitAddress (L"C:\\Disks");
+        rig.parts->pickerSearch.Focus();
+        TypeInSearch (rig, L"zzz");
+        Assert::AreEqual (std::wstring (L"zzz"), rig.parts->pickerSearch.GetText(), L"the search is typed");
+        rig.browser.GetNavigator().NavigateToLocation (Location::MakeHostFolder (L"C:\\"));
+        rig.parts->listPane.FillList();
+
+        Assert::IsTrue (rig.parts->pickerSearch.GetText().empty(), L"the search box is empty");
+    }
+
+
+    //  A path longer than the text box's usual limit goes in whole.
+    TEST_METHOD (Picker_Search_TakesALongPath)
+    {
+        Rig            rig;
+        PickerRequest  request;
+        PickerOutcome  outcome;
+        std::wstring   path = L"C:\\" + std::wstring (100, L'x');
+
+
+
+        OpenDiskPicker (rig, request, outcome);
+
+        TypeInSearch (rig, path);
+
+        Assert::AreEqual (path, rig.parts->pickerSearch.GetText());
+    }
+
+
     //  Esc closes a picker with nothing confirmed, and a double-click on a
     //  file confirms it without opening the image.
     TEST_METHOD (Picker_EscCancels_AndOpeningAFileConfirmsIt)
