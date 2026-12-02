@@ -352,6 +352,12 @@ HRESULT SettingsSheet::OpenModeless (
         m_apply.StageAutoHideDrives (enabled);
     });
 
+    m_themePage->SetSwitchBarChecked (prefs.showSwitchBar);
+    m_themePage->SetOnSwitchBarToggled ([this] (bool shown)
+    {
+        m_apply.StageSwitchBar (shown);
+    });
+
     // The General page: every control is live and persisted on the click, so
     // Cancel has nothing to revert.
     m_generalPage->SetAutoUpdateChecked (prefs.autoUpdateCheck);

@@ -564,7 +564,7 @@ DxuiMessageResult EmulatorShell::OnMouseMove (WPARAM wParam, LPARAM lParam)
 
     // //c switch strip: hover state and a per-part tooltip (reset / 80/40 /
     // keyboard). Inert on non-//c machines (hidden).
-    if (MachineHasCaseSwitches())
+    if (IsSwitchBarShown())
     {
         const wchar_t * tip          = m_chrome->m_switchBar.GetTooltipTextAt (x, y);
         bool            hoverChanged = m_chrome->m_switchBar.SetHovered (m_chrome->m_switchBar.HitTest (x, y));
@@ -1396,7 +1396,7 @@ DxuiMessageResult EmulatorShell::OnLButtonDown (WPARAM wParam, LPARAM lParam)
 
     chromeTook = chromeTook || toolbarTook;
 
-    if (MachineHasCaseSwitches())
+    if (IsSwitchBarShown())
     {
         Apple2cSwitchBar::Part  part = m_chrome->m_switchBar.GetPartAt (x, y);
 
@@ -1787,7 +1787,7 @@ DxuiMessageResult EmulatorShell::OnLButtonUp (WPARAM wParam, LPARAM lParam)
 
     // //c switch strip: latch the switch / fire the (Ctrl-gated) reset on
     // release over a part. Captured before the pressed-part is cleared.
-    if (MachineHasCaseSwitches())
+    if (IsSwitchBarShown())
     {
         switchPart = m_chrome->m_switchBar.GetPartAt (x, y);
 
@@ -2053,8 +2053,6 @@ DxuiMessageResult EmulatorShell::OnRButtonUp (WPARAM wParam, LPARAM lParam)
         int      y     = (int) (short) HIWORD (lParam);
         bool     still = std::abs (x - m_scene->m_sceneOrbitStartPx.x) <= 3 &&
                          std::abs (y - m_scene->m_sceneOrbitStartPx.y) <= 3;
-        int64_t  nowMs = (int64_t) std::chrono::duration_cast<std::chrono::milliseconds> (
-                             std::chrono::steady_clock::now().time_since_epoch()).count();
 
         m_scene->m_sceneOrbiting = false;
         ReleaseCapture();
@@ -2065,7 +2063,6 @@ DxuiMessageResult EmulatorShell::OnRButtonUp (WPARAM wParam, LPARAM lParam)
         {
             m_chrome->MarkDriveBarRecent (POINT { x, y });
             ShowStorageContextMenu (StorageDeviceAt (x, y), x, y);
-            m_scene->m_sceneOrbitTapMs = 0;
             return DxuiMessageResult::Handled;
         }
 
@@ -2073,25 +2070,20 @@ DxuiMessageResult EmulatorShell::OnRButtonUp (WPARAM wParam, LPARAM lParam)
         {
             m_chrome->MarkDriveBarRecent (POINT { x, y });
             ShowDriveBarContextMenu (x, y);
-            m_scene->m_sceneOrbitTapMs = 0;
             return DxuiMessageResult::Handled;
         }
 
-        // Two motionless right-clicks in double-click time reset the orbit
-        // -- the pose home button, without stealing a key.
+        if (still && IsOnSwitchBar (x, y))
+        {
+            ShowSwitchBarContextMenu (x, y);
+            return DxuiMessageResult::Handled;
+        }
+
+        // A motionless right-click anywhere else on the scene opens the view
+        // menu, whose Reset view replaces the double right-click reset.
         if (still)
         {
-            if (nowMs - m_scene->m_sceneOrbitTapMs <= (int64_t) GetDoubleClickTime())
-            {
-                m_scene->m_sceneView.orbitYawRad   = 0.0f;
-                m_scene->m_sceneView.orbitPitchRad = 0.0f;
-                m_scene->m_sceneOrbitTapMs         = 0;
-                m_scene->InvalidateSceneComposition();
-            }
-            else
-            {
-                m_scene->m_sceneOrbitTapMs = nowMs;
-            }
+            ShowViewContextMenu (x, y);
         }
 
         return DxuiMessageResult::Handled;
@@ -2120,6 +2112,17 @@ DxuiMessageResult EmulatorShell::OnRButtonUp (WPARAM wParam, LPARAM lParam)
         {
             m_chrome->MarkDriveBarRecent (POINT { x, y });
             ShowDriveBarContextMenu (x, y);
+            result = DxuiMessageResult::Handled;
+        }
+        else if (IsOnSwitchBar (x, y))
+        {
+            ShowSwitchBarContextMenu (x, y);
+            result = DxuiMessageResult::Handled;
+        }
+        else if (x >= m_viewportBoundsPx.left && x < m_viewportBoundsPx.right &&
+                 y >= m_viewportBoundsPx.top  && y < m_viewportBoundsPx.bottom)
+        {
+            ShowViewContextMenu (x, y);
             result = DxuiMessageResult::Handled;
         }
     }

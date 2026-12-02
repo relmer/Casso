@@ -1299,7 +1299,7 @@ void ShellChrome::SyncChromeBands()
     inputs.crtMonitorActive    = m_shell.CrtMonitorActive();
     inputs.drivesOnStrip       = m_shell.AreDrivesAutoHidden();
     inputs.drivesOnBar         = m_shell.m_scene->AreDrivesOnBar();
-    inputs.hasCaseSwitches     = m_shell.MachineHasCaseSwitches();
+    inputs.hasCaseSwitches     = m_shell.IsSwitchBarShown();
     inputs.driveBarThicknessDp = m_driveBarThicknessDp;
     inputs.dockRecorderDp      = GetDockRecorderDp();
     inputs.chromeSceneScale    = m_chromeSceneScale;
@@ -1489,7 +1489,7 @@ void ShellChrome::ReflowChromeForMachineChange()
     if (haveWindow)
     {
         newHasDisk    = (m_shell.m_disks->GetManager() != nullptr) && m_shell.m_disks->GetManager()->HasSlot6Controller();
-        newIsApple2c  = m_shell.MachineHasCaseSwitches();
+        newIsApple2c  = m_shell.IsSwitchBarShown();
         layoutChanged = (newHasDisk != m_chromeSizedForHasDisk) ||
                         (newIsApple2c != m_chromeSizedForApple2c);
     }
@@ -1772,6 +1772,31 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ShellChrome::SetSwitchBarShown
+//
+//  Persists the choice and reflows the bands. The window size stays the
+//  same, so the picture grows or shrinks by the bar's height.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellChrome::SetSwitchBarShown (bool shown)
+{
+    if (m_shell.m_settings->GetPrefs().showSwitchBar == shown)
+    {
+        return;
+    }
+
+    m_shell.m_settings->GetPrefs().showSwitchBar = shown;
+    m_shell.m_settings->SaveGlobalPrefs();
+    ReflowChromeForChangeBand();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ShellChrome::SetAutoHideDrives
 //
 //  Persists the choice, then re-runs the OnSize layout at the current client
@@ -1822,7 +1847,7 @@ void ShellChrome::LayoutSwitchBar (UINT dpi)
 
 
 
-    if (!m_shell.MachineHasCaseSwitches())
+    if (!m_shell.IsSwitchBarShown())
     {
         m_switchBar.Hide();
         return;

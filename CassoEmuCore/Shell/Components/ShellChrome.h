@@ -162,6 +162,7 @@ public:
     // The drive bar's auto-hide, from Settings > Theme, the View menu and the
     // drive context menu. Applies live and persists to GlobalUserPrefs.
     void    SetAutoHideDrives    (bool enabled);
+    void    SetSwitchBarShown    (bool shown);
 
     // The rect the drive strip slides up into. See m_driveStripAreaPx.
     RECT    GetDriveStripAreaPx  () const { return m_driveStripAreaPx; }

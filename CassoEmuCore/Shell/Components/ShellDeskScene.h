@@ -652,7 +652,6 @@ private:
     POINT                    m_sceneOrbitStartPx  = {};
     float                    m_sceneOrbitStartYaw = 0.0f;
     float                    m_sceneOrbitStartPit = 0.0f;
-    int64_t                  m_sceneOrbitTapMs    = 0;
 
     // Touch gesture tracking. Windows reports a pinch as an ABSOLUTE
     // separation between the two fingers and a pan as an ABSOLUTE point, so
