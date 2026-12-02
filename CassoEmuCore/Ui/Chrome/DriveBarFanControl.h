@@ -16,8 +16,10 @@ struct DriveBarEntryView
     std::wstring  title;
     std::wstring  detail;
     std::wstring  name;
-    bool          busy   = false;
-    bool          diskII = false;
+    bool          busy         = false;
+    bool          diskII       = false;
+    float         head         = 0.5f;   // 0..1 along the rail; a hard disk sits in the middle
+    int64_t       lastActiveMs = 0;      // steady-clock ms the drive was last busy
 };
 
 
