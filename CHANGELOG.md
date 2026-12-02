@@ -10,6 +10,15 @@ Entries before versioning was introduced use dates only.
 
 ### Added
 
+- `--launch <image>` boots an image in a temporary copy of the last-used
+  machine, with the cards and drives the image requires to boot automatically
+  added. Settings changed in that copy aren't saved, and the title bar marks
+  the machine as temporary.
+- `--machine <name>` when used with `--launch` picks the temporary machine to
+  use, such as Apple2c.
+- Double-clicking a disk image in File Explorer boots it with `--launch`.
+- An Open on submenu in File Explorer and Casso Explorer boots a disk image on
+  the model you pick.
 - Ctrl++ and Ctrl+- zoom the window in 10% steps, keeping its aspect ratio. Both are in the View menu.
 - `--videorom <file>` runs any machine with this 2 KB or 4 KB character generator
   ROM instead of the ROM the machine specifies, such as the Pig Font character
