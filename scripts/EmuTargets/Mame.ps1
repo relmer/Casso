@@ -43,6 +43,11 @@
 .PARAMETER Port
     The TCP port.
 
+.PARAMETER Disks35
+    Disk1 and Disk2 are in the two 3.5-inch drives, and the 5.25-inch drives
+    are empty, so the machine boots from Disk1. For IIcPlus and the IIgs
+    targets.
+
 .PARAMETER Headless
     No window and no sound.
 
@@ -61,6 +66,7 @@ param (
     [string] $Disk1,
     [string] $Disk2,
     [int]    $Port = 19802,
+    [switch] $Disks35,
     [switch] $Headless,
     [switch] $Stop
 )
@@ -123,8 +129,9 @@ if ($Target -eq 'IIgsSsc')
     }
 }
 
-$secondDrive = ($Target -eq 'IIcPlus') ? '-flop3' : '-flop2'
-$arguments   = $machine + @('-flop1', "`"$((Resolve-Path $Disk1).Path)`"", $secondDrive, "`"$((Resolve-Path $Disk2).Path)`"",
+$firstDrive  = $Disks35 ? '-flop3' : '-flop1'
+$secondDrive = ($Disks35) ? '-flop4' : ($Target -eq 'IIcPlus') ? '-flop3' : '-flop2'
+$arguments   = $machine + @($firstDrive, "`"$((Resolve-Path $Disk1).Path)`"", $secondDrive, "`"$((Resolve-Path $Disk2).Path)`"",
                             '-skip_gameinfo', '-seconds_to_run', '3600')
 
 if ($Headless)

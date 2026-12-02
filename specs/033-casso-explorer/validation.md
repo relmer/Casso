@@ -1594,3 +1594,36 @@ from the Status to the next request. The estimate from saved reads was about
 Each of the five captures of Karateka side A has the loader's marks: `D5 AA AA`
 and `B7 AB AA` at 2.0, and `B5 AA AB` and `BC AB AB` at 2.5, each pair half a
 turn apart as in the original (T1449).
+
+## CassoLink from 3.5-inch drives in MAME (T1474, T1476, 2026-12-02)
+
+MAME 0.289, through `scripts/EmuTargets/Mame.ps1`. The machines and their
+3.5-inch drives:
+
+| Machine | 3.5-inch drives in MAME | Run |
+|---|---|---|
+| //c Plus (`apple2cp`) | the internal drive, `flop3`; `flop4` isn't a SmartPort unit | yes |
+| IIgs (`apple2gs`) | two drives on the built-in port, `flop3` and `flop4` | yes |
+| //e with a UniDisk 3.5 card | MAME has no UniDisk 3.5 (Liron) card | no |
+| //e with an Apple II 3.5" Disk Controller Card | `superdrive`, ROM 341-0438-A present | not yet |
+
+`CassoLinkMame35Tests` (`CASSO_35_EMULATOR` = `iicplus` or `iigs`) puts
+the 800K universal boot disk in the first 3.5-inch drive and an 800K
+ProDOS volume in the second, with the 5.25-inch drives empty, at 9,600
+baud:
+
+- **//c Plus:** boots the disk from the internal drive and connects. List
+  block devices returns `[s5 u1 1600 blocks]`. The drive, read through the
+  link, is the boot disk byte for byte. Passed in 3 m 59 s.
+- **IIgs:** boots the disk from the first 3.5-inch drive, dials the Wi-Fi
+  modem connection and connects. List block devices returns `[s5 u1 1600
+  blocks]` and `[s5 u2 1600 blocks 'DRIVETWO']`. `/DRIVETWO` lists
+  HELLO, and the volume read through the link is the one mounted. Passed in
+  3 m 6 s.
+
+`CassoLinkBlockEmulatorTests` with `iicplus` (the universal disk from the
+5.25-inch drive, the volume in the internal drive) also passed: 1,600
+blocks in 199.3 s, 8.0 blocks a second.
+
+Not done: the Full Send of two 800K disks with the eject and the start on
+an insert, and the IIgs's time with and without T1473.
