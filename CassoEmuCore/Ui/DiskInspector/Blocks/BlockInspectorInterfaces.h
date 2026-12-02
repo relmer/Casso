@@ -109,6 +109,7 @@ public:
     virtual void            SetDiffsOn       (bool isOn) = 0;
     virtual std::wstring    GetSelectionLine () const = 0;
     virtual bool            GetHexTooltip    (POINT pointPx, std::wstring & outText, RECT & outAnchorPx, vector<DxuiTooltipSwatch> & outSwatches) const = 0;
+    virtual bool            GetStripTooltip  (POINT pointPx, std::wstring & outText, RECT & outAnchorPx) const = 0;
 };
 
 

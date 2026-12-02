@@ -197,7 +197,8 @@ public:
 
     //  The tip for a byte of the hex view under a point: its field, and what
     //  its color marks. False where there is no byte.
-    bool  GetHexTooltip (POINT pointPx, std::wstring & outText, RECT & outAnchorPx, vector<DxuiTooltipSwatch> & outSwatches) const override;
+    bool  GetHexTooltip   (POINT pointPx, std::wstring & outText, RECT & outAnchorPx, vector<DxuiTooltipSwatch> & outSwatches) const override;
+    bool  GetStripTooltip (POINT pointPx, std::wstring & outText, RECT & outAnchorPx) const override;
 
     BlockMapView  & GetMap     () const override { return *m_map; }
     BlockHexView  * GetHexView () const override { return &m_hexPane.GetHexView(); }

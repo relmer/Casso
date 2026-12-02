@@ -228,6 +228,11 @@ void BlockStripView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, co
 
             PaintExtent (painter, text, theme, row, i, rects[i]);
         }
+
+        if (m_isHovered && m_hoverRow == row && !rects.empty())
+        {
+            painter.DrawLine ((float) m_hoverX + 0.5f, (float) rects.front().top, (float) m_hoverX + 0.5f, (float) rects.front().bottom, line, theme.Foreground());
+        }
     }
 }
 
@@ -240,8 +245,9 @@ void BlockStripView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, co
 //  BlockStripView::PaintExtent
 //
 //  The rect in its first block's color, "Extent n" in its middle when that
-//  fits between the block numbers at its edges, and the current block's
-//  mark across it. A one-block extent has its block number alone.
+//  fits between "Block" over the block number at each edge, or else
+//  between the numbers alone, and the current block's mark across it. A
+//  one-block extent has its block number, under "Block" when that fits.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -256,10 +262,15 @@ void BlockStripView::PaintExtent (IDxuiPainter & painter, IDxuiTextRenderer & te
     float                     y       = (float) rect.top;
     float                     w       = (float) (rect.right - rect.left) - 2.0f * pad;
     float                     h       = (float) (rect.bottom - rect.top);
+    float                     half    = h / 2.0f;
     float                     ends    = 0.0f;
+    float                     left    = 0.0f;
+    float                     right   = 0.0f;
     float                     fontPx  = m_scaler.ToPxf (kLabelDip);
+    std::wstring              word    = L"Block";
     std::wstring              first   = NumberFormat::FormatInteger (extent.first);
     std::wstring              last    = NumberFormat::FormatInteger (extent.last);
+    std::wstring              label   = BlockStripExtents::FormatLabel (index);
     float                     markX   = 0.0f;
 
 
@@ -268,21 +279,38 @@ void BlockStripView::PaintExtent (IDxuiPainter & painter, IDxuiTextRenderer & te
 
     if (extent.GetCount() == 1)
     {
-        (void) DrawFitted (text, first, x, y, w, h, ink, DxuiTextHAlign::Center);
-    }
-    else if (w >= fontPx)
-    {
-        ends = std::max (MeasureText (text, first, fontPx), MeasureText (text, last, fontPx)) + pad;
-
-        if (2.0f * ends <= w)
+        if (DrawFitted (text, word, x, y, w, half, ink, DxuiTextHAlign::Center))
         {
-            (void) DrawFitted (text, first, x, y, w, h, ink, DxuiTextHAlign::Left);
-            (void) DrawFitted (text, last,  x, y, w, h, ink, DxuiTextHAlign::Right);
-            (void) DrawFitted (text, BlockStripExtents::FormatLabel (index), x + ends, y, w - 2.0f * ends, h, ink, DxuiTextHAlign::Center);
+            (void) DrawFitted (text, first, x, y + half, w, half, ink, DxuiTextHAlign::Center);
         }
         else
         {
-            (void) DrawFitted (text, BlockStripExtents::FormatLabel (index), x, y, w, h, ink, DxuiTextHAlign::Center);
+            (void) DrawFitted (text, first, x, y, w, h, ink, DxuiTextHAlign::Center);
+        }
+    }
+    else if (w >= fontPx)
+    {
+        left  = std::max (MeasureText (text, word, fontPx), MeasureText (text, first, fontPx)) + pad;
+        right = std::max (MeasureText (text, word, fontPx), MeasureText (text, last,  fontPx)) + pad;
+        ends  = std::max (MeasureText (text, first, fontPx), MeasureText (text, last, fontPx)) + pad;
+
+        if (left + right + MeasureText (text, label, fontPx) <= w)
+        {
+            (void) DrawFitted (text, word,  x, y,        w, half, ink, DxuiTextHAlign::Left);
+            (void) DrawFitted (text, first, x, y + half, w, half, ink, DxuiTextHAlign::Left);
+            (void) DrawFitted (text, word,  x, y,        w, half, ink, DxuiTextHAlign::Right);
+            (void) DrawFitted (text, last,  x, y + half, w, half, ink, DxuiTextHAlign::Right);
+            (void) DrawFitted (text, label, x + left, y, w - left - right, h, ink, DxuiTextHAlign::Center);
+        }
+        else if (2.0f * ends <= w)
+        {
+            (void) DrawFitted (text, first, x, y, w, h, ink, DxuiTextHAlign::Left);
+            (void) DrawFitted (text, last,  x, y, w, h, ink, DxuiTextHAlign::Right);
+            (void) DrawFitted (text, label, x + ends, y, w - 2.0f * ends, h, ink, DxuiTextHAlign::Center);
+        }
+        else
+        {
+            (void) DrawFitted (text, label, x, y, w, h, ink, DxuiTextHAlign::Center);
         }
     }
 
@@ -342,6 +370,13 @@ bool BlockStripView::OnMouse (const DxuiMouseEvent & ev)
 
 
 
+    if (ev.kind == DxuiMouseEventKind::Move)
+    {
+        m_isHovered = inside && FindExtentAt (ev.positionDip, row, index);
+        m_hoverX    = ev.positionDip.x;
+        m_hoverRow  = row;
+    }
+
     if (ev.kind == DxuiMouseEventKind::Down && ev.button == DxuiMouseButton::Left && inside)
     {
         m_isPressed = true;
@@ -357,7 +392,9 @@ bool BlockStripView::OnMouse (const DxuiMouseEvent & ev)
 
     if (FindExtentAt (ev.positionDip, row, index) && m_onSelect)
     {
-        m_onSelect (m_extents[row][(size_t) index].first, m_extents[row][(size_t) index].last, row == 1);
+        const BlockStripExtent  & extent = m_extents[row][(size_t) index];
+
+        m_onSelect (BlockStripExtents::GetBlockAt (extent, GetExtentRects (row)[(size_t) index], ev.positionDip.x), extent.first, extent.last, row == 1);
     }
 
     return true;
@@ -375,8 +412,10 @@ bool BlockStripView::OnMouse (const DxuiMouseEvent & ev)
 
 bool BlockStripView::GetTooltip (POINT pointPx, std::wstring & outText, RECT & outAnchorPx) const
 {
-    size_t  row   = 0;
-    int     index = -1;
+    size_t        row   = 0;
+    int           index = -1;
+    RECT          rect  = {};
+    std::wstring  name;
 
 
 
@@ -385,8 +424,11 @@ bool BlockStripView::GetTooltip (POINT pointPx, std::wstring & outText, RECT & o
         return false;
     }
 
-    outText     = BlockStripExtents::FormatTip ((size_t) index, m_extents[row][(size_t) index]);
-    outAnchorPx = GetExtentRects (row)[(size_t) index];
+    rect        = GetExtentRects (row)[(size_t) index];
+    name        = row < m_captions.size() ? m_captions[row] : std::wstring();
+    outText     = (name.empty() ? std::wstring() : name + L"\n") + BlockStripExtents::FormatLabel ((size_t) index) + L"\nBlock "
+                + NumberFormat::FormatInteger (BlockStripExtents::GetBlockAt (m_extents[row][(size_t) index], rect, pointPx.x));
+    outAnchorPx = { pointPx.x, rect.top, pointPx.x + 1, rect.bottom };
 
     return true;
 }

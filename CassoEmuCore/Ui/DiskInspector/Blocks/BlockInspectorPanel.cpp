@@ -580,7 +580,7 @@ void BlockInspectorPanel::OnComparisonOpened()
 void BlockInspectorPanel::InitStrip()
 {
     m_strip = CreateChild<BlockStripView>();
-    m_strip->SetOnSelect ([this] (uint32_t first, uint32_t last, bool isB) { m_compare.SelectStripExtent (first, last, isB); });
+    m_strip->SetOnSelect ([this] (uint32_t block, uint32_t first, uint32_t last, bool isB) { m_compare.SelectStripExtent (block, first, last, isB); });
 }
 
 
@@ -1787,12 +1787,22 @@ bool BlockInspectorPanel::GetHexTooltip (POINT pointPx, std::wstring & outText, 
         return true;
     }
 
-    if (m_strip->GetTooltip (pointPx, outText, outAnchorPx))
-    {
-        return true;
-    }
-
     return m_hexPane.GetTooltip (pointPx, *m_model, outText, outAnchorPx, outSwatches);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorPanel::GetStripTooltip
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BlockInspectorPanel::GetStripTooltip (POINT pointPx, std::wstring & outText, RECT & outAnchorPx) const
+{
+    return m_strip->GetTooltip (pointPx, outText, outAnchorPx);
 }
 
 

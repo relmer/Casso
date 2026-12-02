@@ -41,7 +41,8 @@ struct BlockStripExtent
 //  block numbers, drawn left to right in file order as rounded rects
 //  joined by short lines. Each rect's width is in proportion to its
 //  blocks, with a least width so every extent can be clicked; one extent
-//  fills the row. The caption before them is "<name>, N extents, M blocks".
+//  fills the row. The caption before them is "<name>" over "N extents, M
+//  blocks".
 //  Pure.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -59,7 +60,7 @@ public:
     //  The extent with a block, or -1.
     static int  FindExtent (const Extents & extents, uint32_t block);
 
-    //  "SEED, 1 extent, 3 blocks"; an extent's label, "Extent 2"; and its
+    //  "SEED" over "1 extent, 3 blocks"; an extent's label, "Extent 2"; and its
     //  tip, "Extent 2: blocks 313-320 (8 blocks)" or "Extent 1: block 9
     //  (1 block)".
     static std::wstring  FormatCaption (const std::wstring & name, const Extents & extents);
@@ -75,4 +76,8 @@ public:
     //  Where a block of an extent is across its rect: the middle of its
     //  share of the rect.
     static int  GetBlockX (const BlockStripExtent & extent, const RECT & rect, uint32_t block);
+
+    //  The block of an extent whose share of its rect has `x`, clamped to
+    //  the extent.
+    static uint32_t  GetBlockAt (const BlockStripExtent & extent, const RECT & rect, int x);
 };

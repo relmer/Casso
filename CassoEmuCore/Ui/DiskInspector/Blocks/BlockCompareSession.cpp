@@ -276,14 +276,14 @@ void BlockCompareSession::SelectStripBlock (uint32_t block, bool isB)
 //
 //  BlockCompareSession::SelectStripExtent
 //
-//  The extent's first block is selected as a cell of the strip selects
-//  its block, and the map flies to fit the extent. The map draws the
+//  The block clicked is selected as a cell of the strip selects its
+//  block, and the map flies to fit the extent. The map draws the
 //  active image, so an extent of the other image is fitted by its first
 //  and last blocks' counterparts there.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void BlockCompareSession::SelectStripExtent (uint32_t first, uint32_t last, bool isB)
+void BlockCompareSession::SelectStripExtent (uint32_t block, uint32_t first, uint32_t last, bool isB)
 {
     BlockInspectorModel  * other = m_parts->model.GetOtherModel();
     uint32_t               from  = first;
@@ -291,7 +291,7 @@ void BlockCompareSession::SelectStripExtent (uint32_t first, uint32_t last, bool
 
 
 
-    SelectStripBlock (first, isB);
+    SelectStripBlock (block, isB);
 
     if (other != nullptr && isB != m_isActiveB)
     {

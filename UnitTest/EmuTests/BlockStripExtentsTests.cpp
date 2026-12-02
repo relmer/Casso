@@ -77,8 +77,8 @@ public:
 
 
 
-        Assert::AreEqual (std::wstring (L"FILE, 3 extents, 6 blocks"), BlockStripExtents::FormatCaption (L"FILE", BlockStripExtents::Build (MakeRow())));
-        Assert::AreEqual (std::wstring (L"ONE, 1 extent, 1 block"),    BlockStripExtents::FormatCaption (L"ONE", one));
+        Assert::AreEqual (std::wstring (L"FILE\n3 extents, 6 blocks"), BlockStripExtents::FormatCaption (L"FILE", BlockStripExtents::Build (MakeRow())));
+        Assert::AreEqual (std::wstring (L"ONE\n1 extent, 1 block"), BlockStripExtents::FormatCaption (L"ONE", one));
     }
 
 
@@ -168,6 +168,21 @@ public:
 
         Assert::AreEqual (5,  BlockStripExtents::GetBlockX (extent, rect, 10));
         Assert::AreEqual (35, BlockStripExtents::GetBlockX (extent, rect, 13));
+    }
+
+
+    TEST_METHOD (BlockAt_IsTheBlockWhoseShareHasThePoint)
+    {
+        BlockStripExtent  extent = { 10, 13, 0 };
+        RECT              rect   = { 0, 0, 40, 20 };
+
+
+
+        Assert::AreEqual (10u, BlockStripExtents::GetBlockAt (extent, rect, 0));
+        Assert::AreEqual (11u, BlockStripExtents::GetBlockAt (extent, rect, 10));
+        Assert::AreEqual (13u, BlockStripExtents::GetBlockAt (extent, rect, 39));
+        Assert::AreEqual (13u, BlockStripExtents::GetBlockAt (extent, rect, 50), L"clamped to the extent");
+        Assert::AreEqual (10u, BlockStripExtents::GetBlockAt (extent, rect, -5), L"clamped to the extent");
     }
 
 

@@ -65,7 +65,7 @@ void BlockInspectorTips::OnMouse (const DxuiMouseEvent & ev)
 //
 //  BlockInspectorTips::Update
 //
-//  The map's tip with its swatches, at once, and again only when its text
+//  The map's tip with its swatches, or the file strip's, at once, and again only when its text
 //  changes or the pointer moves. The hex view's, after the delay and only
 //  when its text changes. A hex tip whose text changes
 //  with the pointer stationary has had its bytes scrolled away, so it is
@@ -79,14 +79,18 @@ void BlockInspectorTips::Update (POINT pointPx)
     RECT                       anchor = {};
     vector<DxuiTooltipSwatch>  swatches;
     int64_t                    now    = (int64_t) GetTickCount64();
-    bool                       isMap  = false;
+    bool                       isNow  = false;
 
 
 
     if (!m_jobs.IsBusy() && m_display.GetMap().GetTooltip (pointPx, tip, anchor))
     {
         (void) m_display.GetMap().GetTooltipSwatches (pointPx, swatches);
-        isMap = true;
+        isNow = true;
+    }
+    else if (!m_jobs.IsBusy() && m_display.GetStripTooltip (pointPx, tip, anchor))
+    {
+        isNow = true;
     }
     else if (!m_jobs.IsBusy() && !m_display.GetHexTooltip (pointPx, tip, anchor, swatches))
     {
@@ -97,7 +101,7 @@ void BlockInspectorTips::Update (POINT pointPx)
     {
         m_tooltip.RequestHide (now);
     }
-    else if (isMap)
+    else if (isNow)
     {
         if (tip != m_text || pointPx.x != m_point.x || pointPx.y != m_point.y || !m_tooltip.IsShown())
         {

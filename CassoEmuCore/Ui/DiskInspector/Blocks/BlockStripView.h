@@ -15,23 +15,24 @@
 //
 //  The file strip: the current item's blocks in file order as extents, laid
 //  out by BlockStripExtents, one row, or A's over B's while comparing. Each
-//  row has its caption first, "<name>, N extents, M blocks", then its
+//  row has its caption first, "<name>" over "N extents, M blocks", then its
 //  extents left to right, each a rounded rect in its first block's color
 //  joined to the next by a short line. A rect is labeled "Extent n" when
-//  the label fits, with its first block's number at its left edge and its
-//  last's at its right edge when they fit; a one-block extent has its block
-//  number. The current block is marked in its extent. A click on an extent
-//  calls the select function with its first and last blocks and whether
-//  they are B's.
+//  the label fits, with "Block" over its first block's number at its left
+//  edge and over its last's at its right edge. Where those don't fit, the
+//  numbers are drawn alone, and then neither; a one-block extent has its
+//  block number, under "Block" when that fits. The current block is marked in its extent. A click on an extent
+//  calls the select function with the block clicked, the extent's first
+//  and last blocks, and whether they are B's.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 class BlockStripView : public IDxuiControl
 {
 public:
-    using SelectFn = std::function<void (uint32_t first, uint32_t last, bool isB)>;
+    using SelectFn = std::function<void (uint32_t block, uint32_t first, uint32_t last, bool isB)>;
 
-    static constexpr float  kRowDip      = 22.0f;   // a row's height
+    static constexpr float  kRowDip      = 36.0f;   // a row's height, two lines of labels
     static constexpr float  kInsetDip    = 2.0f;    // above and below a row's rects
     static constexpr float  kMinRectDip  = 14.0f;   // the narrowest extent
     static constexpr float  kLinkDip     = 8.0f;    // the line between two extents
@@ -65,8 +66,8 @@ public:
     RECT          GetExtentArea  () const;
     vector<RECT>  GetExtentRects (size_t row) const;
 
-    //  The extent under a point, as "Extent 2: blocks 313-320 (8 blocks)",
-    //  and its rect.
+    //  The file, extent and block under a point, one per line, anchored at
+    //  the point.
     bool  GetTooltip (POINT pointPx, std::wstring & outText, RECT & outAnchorPx) const;
 
     void  Layout  (const RECT & boundsPx, const DxuiDpiScaler & scaler) override;
@@ -91,4 +92,7 @@ private:
     uint32_t                              m_currentB  = BlockStripSlot::kNoBlock;
     int                                   m_captionPx = 0;     // the captions' width as last drawn, or 0 before the first paint
     bool                                  m_isPressed = false;
+    bool                                  m_isHovered = false; // the pointer is over an extent, and a line marks it
+    int                                   m_hoverX    = 0;
+    size_t                                m_hoverRow  = 0;
 };

@@ -104,7 +104,7 @@ std::wstring BlockStripExtents::FormatCaption (const std::wstring & name, const 
 
 
 
-    return name + L", " + NumberFormat::FormatInteger (extents.size()) + (extents.size() == 1 ? L" extent, " : L" extents, ")
+    return name + L"\n" +NumberFormat::FormatInteger (extents.size()) + (extents.size() == 1 ? L" extent, " : L" extents, ")
                 + NumberFormat::FormatInteger (blocks) + (blocks == 1 ? L" block" : L" blocks");
 }
 
@@ -254,4 +254,25 @@ int BlockStripExtents::GetBlockX (const BlockStripExtent & extent, const RECT & 
 
 
     return rect.left + (int) std::lround (share * (double) (rect.right - rect.left));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockStripExtents::GetBlockAt
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t BlockStripExtents::GetBlockAt (const BlockStripExtent & extent, const RECT & rect, int x)
+{
+    int     width = std::max (1, (int) (rect.right - rect.left));
+    double  share = (double) (x - rect.left) / (double) width;
+    int64_t index = (int64_t) std::floor (share * (double) extent.GetCount());
+
+
+
+    return extent.first + (uint32_t) std::clamp<int64_t> (index, 0, (int64_t) extent.GetCount() - 1);
 }
