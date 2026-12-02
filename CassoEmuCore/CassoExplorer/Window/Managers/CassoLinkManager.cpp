@@ -738,8 +738,7 @@ bool CassoLinkManager::HasVirtualDrives (const std::string & name) const
 
     return std::any_of (links.begin(), links.end(), [&name] (const CassoLinkSettings & settings)
     {
-        return settings.name == name
-            && (settings.transport == LinkTransport::Serial || settings.transport == LinkTransport::Tcp || settings.transport == LinkTransport::Emulated);
+        return settings.name == name && CassoExplorerLinkChoices::UsesDrives (settings.transport);
     });
 }
 

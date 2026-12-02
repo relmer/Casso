@@ -135,6 +135,9 @@ public:
         Assert::IsFalse (CassoExplorerLinkChoices::UsesAddress   (LinkTransport::WifiModem, 0), L"the modem's port is fixed");
         Assert::IsTrue  (CassoExplorerLinkChoices::UsesFolder    (LinkTransport::AdtProServer));
         Assert::IsTrue  (CassoExplorerLinkChoices::UsesDrives    (LinkTransport::Serial), L"a serial link's virtual drives");
+        Assert::IsTrue  (CassoExplorerLinkChoices::UsesDrives    (LinkTransport::Tcp),       L"a serial card over TCP");
+        Assert::IsTrue  (CassoExplorerLinkChoices::UsesDrives    (LinkTransport::Emulated),  L"Casso's serial card");
+        Assert::IsFalse (CassoExplorerLinkChoices::UsesDrives    (LinkTransport::Uthernet),  L"Ethernet has no serial card");
         Assert::IsFalse (CassoExplorerLinkChoices::UsesDrives    (LinkTransport::AdtProServer));
         Assert::IsTrue  (CassoExplorerLinkChoices::UsesSound     (LinkTransport::Cassette), L"a cassette link's sound devices");
         Assert::IsFalse (CassoExplorerLinkChoices::UsesSound     (LinkTransport::Serial));

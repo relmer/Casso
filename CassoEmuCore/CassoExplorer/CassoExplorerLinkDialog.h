@@ -67,7 +67,9 @@ public:
     static bool  UsesBootstrap (LinkTransport transport)                 { return transport == LinkTransport::Serial; }
     static bool  UsesHandshake (LinkTransport transport, int portIndex) { return UsesSpeed (transport, portIndex); }
     static bool  UsesFolder    (LinkTransport transport)                 { return transport == LinkTransport::AdtProServer; }
-    static bool  UsesDrives    (LinkTransport transport)                 { return transport == LinkTransport::Serial; }
+    //  The virtual drives' driver talks to the Apple's serial card: on a serial
+    //  port, over TCP, or in Casso.
+    static bool  UsesDrives    (LinkTransport transport)                 { return transport == LinkTransport::Serial || transport == LinkTransport::Tcp || transport == LinkTransport::Emulated; }
     static bool  UsesSound     (LinkTransport transport)                 { return transport == LinkTransport::Cassette; }
 
     //  A sound device drop-down: Default device, then the devices found. The
