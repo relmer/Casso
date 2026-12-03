@@ -1506,13 +1506,14 @@ std::vector<DxuiPopupMenuItem> ExplorerListMenus::GetSortChoices (bool commandBa
             continue;
         }
 
-        if (column < CatalogModel::kColumnCount)
+        if (column < CatalogModel::kColumnCount && m_context.commands.Find (id) != nullptr)
         {
             items.push_back (DxuiPopupMenuItem::ForCommand (m_context.commands.Find (id)));
             continue;
         }
 
-        //  A shell property's column has its command made here, by its title.
+        //  A column with no command in the table, such as a disk image's or a
+        //  shell property's, has its command made here, by its title.
         command            = std::make_shared<DxuiCommand>();
         command->label     = m_pane.GetColumns().GetListColumns()[column].title;
         command->radio     = true;
