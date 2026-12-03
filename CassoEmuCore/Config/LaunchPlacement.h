@@ -181,6 +181,10 @@ public:
     //  The picker's checkbox for a temporary copy.
     static std::wstring  FormatTemporaryLabel (const MachineCheck & check, const StockMachine & machine);
 
+    //  The picker's note beside a machine once its temporary copy is chosen;
+    //  empty when the copy adds nothing.
+    static std::wstring  FormatAddingNote     (const MachineCheck & check);
+
     //  Looks up the firmware of the cards the plan added and of the drives
     //  on the disk port, which the stock config's load didn't include.
     static HRESULT     ResolveFirmware (LaunchPlan                                & plan,

@@ -173,6 +173,7 @@ bool ExplorerCommandManager::IsEnabled (int id) const
         case CassoExplorerCommands::kPreviousFile:      return m_context.preview.CanStep (false);
         case CassoExplorerCommands::kNextFile:          return m_context.preview.CanStep (true);
         case CassoExplorerCommands::kEditWozMetadata:   return !m_context.browser.GetPreviewer().GetPreview().wozPath.empty();
+        case CassoExplorerCommands::kTextEncoding:
         case CassoExplorerCommands::kCharsetAppleText:
         case CassoExplorerCommands::kCharsetMacOsRoman:
         case CassoExplorerCommands::kCharsetIso8859:    return m_context.browser.GetPreviewer().GetPreview().charset != Charset::Default;
@@ -950,6 +951,17 @@ std::wstring ExplorerCommandManager::GetCommandLabel (int id) const
     if (id == CassoExplorerCommands::kViewAsDefault && !m_context.browser.GetPreviewer().GetPreview().defaultView.empty())
     {
         return m_context.browser.GetPreviewer().GetPreview().defaultView + L" (default)";
+    }
+
+    //  Text encoding is labeled with the set the text is read in.
+    if (id == CassoExplorerCommands::kTextEncoding)
+    {
+        Charset  charset = m_context.browser.GetPreviewer().GetPreview().charset;
+
+        return (charset == Charset::MacOsRoman) ? L"Mac OS Roman"
+             : (charset == Charset::Iso8859_1)  ? L"ISO 8859-1"
+             : (charset == Charset::AppleText)  ? L"Apple text"
+                                                : L"";
     }
 
     //  A linked Apple's drive by its slot, drive and volume: the open drive, or

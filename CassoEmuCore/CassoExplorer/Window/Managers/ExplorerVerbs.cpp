@@ -578,6 +578,11 @@ void ExplorerVerbs::RunVerb (CassoExplorerActions::Verb verb)
             m_context.listPane.FillList();
             break;
 
+        case CassoExplorerActions::Verb::ChangeVolumeName:
+        case CassoExplorerActions::Verb::ChangeVolumeNumber:
+            ChangeVolumeLabel (verb);
+            break;
+
         case CassoExplorerActions::Verb::MakeArchive:
         case CassoExplorerActions::Verb::MakeShrinkItDisk:
             m_context.imageTools.MakeArchive (verb == CassoExplorerActions::Verb::MakeShrinkItDisk);
@@ -702,6 +707,60 @@ std::wstring ExplorerVerbs::GetVerbTitle (CassoExplorerActions::Verb verb)
     }
 
     return title;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerVerbs::ChangeVolumeLabel
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExplorerVerbs::ChangeVolumeLabel (CassoExplorerActions::Verb verb)
+{
+    HWND            hwnd    = m_context.window.GetHwnd();
+    bool            number  = verb == CassoExplorerActions::Verb::ChangeVolumeNumber;
+    std::wstring    title   = GetVerbTitle (verb);
+    std::wstring    current;
+    std::wstring    label;
+    wchar_t       * end     = nullptr;
+    long            value   = 0;
+    bool            asked   = false;
+    bool            inRange = false;
+
+
+
+    asked = m_context.actions.TryGetVolumeLabel (current)
+         && CassoExplorerPromptDialog::Ask (hwnd, m_context.theme, title,
+                                            number ? L"Volume number, from 1 to 254:" : L"Volume name:",
+                                            current, number ? kMaxVolumeNumberLength : kMaxVolumeNameLength, label);
+
+    if (asked && number)
+    {
+        value   = wcstol (label.c_str(), &end, 10);
+        inRange = !label.empty() && *end == L'\0' && value >= 1 && value <= kHighestVolumeNumber;
+
+        if (inRange)
+        {
+            ReportOutcome (m_context.actions.SetVolumeNumber ((Byte) value), title.c_str());
+        }
+        else
+        {
+            DxuiMessageBox (hwnd, m_context.theme, L"The volume number has to be from 1 to 254.", title.c_str(), MB_OK | MB_ICONWARNING);
+        }
+    }
+    else if (asked)
+    {
+        ReportOutcome (m_context.actions.SetVolumeName (label), title.c_str());
+    }
+
+    if (asked)
+    {
+        m_context.listPane.FillList();
+    }
 }
 
 

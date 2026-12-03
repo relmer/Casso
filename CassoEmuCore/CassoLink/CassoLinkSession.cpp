@@ -1390,7 +1390,10 @@ HRESULT CassoLinkSession::Execute (LinkOperation & operation)
         BAIL_OUT_IF (true, S_OK);
     }
 
+    //  A Full Send is queued for drive 1 but sends every drive, so it also
+    //  runs on a //c Plus whose drives are all 3.5-inch drives.
     present = operation.drive >= 1 && operation.drive <= kDriveCount && (m_connector.m_driveMap & (1 << index)) != 0;
+    present = present || operation.kind == LinkOperationKind::FullSend;
     CBREx (present, HRESULT_FROM_WIN32 (ERROR_INVALID_DRIVE));
 
     disk = m_disks[index].get();

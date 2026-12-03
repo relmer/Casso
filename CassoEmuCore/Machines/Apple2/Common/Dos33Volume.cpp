@@ -287,3 +287,35 @@ HRESULT Dos33Volume::SetStartupProgram (const FilePath & path, vector<Byte> & ou
 
 
 
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Dos33Volume::SetVolumeNumber
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Dos33Volume::SetVolumeNumber (Byte number, vector<Byte> & outBuffer) const
+{
+    HRESULT                hr     = S_OK;
+    bool                   whole  = m_access.GetBuffer().size() == m_access.GetGeometry().GetImageByteSize();
+    bool                   inUse  = number != 0 && number != 0xFF;
+    size_t                 vtoc   = m_access.GetGeometry().GetSectorOffset (Dos33Skeleton::kVtocTrack, 0);
+    vector<Byte>           result;
+    VolumeIntegrityReport  report;
+
+
+
+    CBREx (whole, E_INVALIDARG);
+    CBREx (inUse, HRESULT_FROM_WIN32 (ERROR_INVALID_PARAMETER));
+
+    hr = m_scanner.BuildIntegrityReport (report);
+    CHRA (hr);
+
+    result = m_access.GetBuffer();
+    result[vtoc + Dos33Skeleton::kVtocOffVolumeNumber] = number;
+
+    hr = Dos33IntegrityScanner::HandBackVerifiedResult (report, result, outBuffer);
+    CHRA (hr);
+
+Error:
+    return hr;
+}

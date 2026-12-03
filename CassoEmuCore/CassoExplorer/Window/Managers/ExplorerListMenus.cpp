@@ -573,15 +573,7 @@ void ExplorerListMenus::ShowListContextMenu (int x, int y, int group)
 
         if (ExplorerMenus::GetVerbGlyph (verb) != nullptr)
         {
-            command           = std::make_shared<DxuiCommand>();
-            command->id       = (int) verb;
-            command->label    = ExplorerMenus::GetVerbLabel (verb);
-            command->glyph    = ExplorerMenus::GetVerbGlyph (verb);
-            command->menuSvg  = m_context.menus.GetMenuSvg (ExplorerMenus::GetVerbMenuSvgName (verb));
-            command->dispatch = [this, verb]() { m_context.verbs.RunVerb (verb); };
-
-            iconCommands.push_back (command);
-            m_context.menus.GetMenuCommands().push_back (std::move (command));
+            m_context.menus.AddIconCommand (iconCommands, verb);
             continue;
         }
 
@@ -874,9 +866,10 @@ void ExplorerListMenus::ShowListContextMenu (int x, int y, int group)
             AddHomeItemRows (items, m_context.browser.GetRows()[(size_t) m_context.browser.GetSelectedRows()[0]].shellId);
         }
 
-        //  A search's file opens its folder with it selected, as File
-        //  Explorer's Open file location does there.
-        if (m_context.browser.GetSelection().AreSelectedRowsSearchFiles() && m_context.browser.GetSelectedRows().size() == 1)
+        //  A file in a search, a disk list, duplicates or the Casso node opens
+        //  its folder with it selected, as File Explorer's Open file location
+        //  does in a search.
+        if (m_context.browser.GetSelection().CanOpenSelectedRowLocation())
         {
             AddOpenLocationRow (items, m_context.browser.GetSelectedRows()[0]);
         }
@@ -950,19 +943,7 @@ void ExplorerListMenus::ShowListContextMenu (int x, int y, int group)
         }
     }
 
-    //  In Explorer's order, whatever order the verbs came in.
-    std::stable_sort (iconCommands.begin(), iconCommands.end(), [] (const auto & a, const auto & b)
-    {
-        return ExplorerMenus::GetIconOrder ((CassoExplorerActions::Verb) a->id) < ExplorerMenus::GetIconOrder ((CassoExplorerActions::Verb) b->id);
-    });
-
-    if (!iconCommands.empty())
-    {
-        std::vector<DxuiPopupMenuItem>  primary = m_context.menus.GetPrimaryItems (std::move (iconCommands));
-
-        items.insert (items.begin(), DxuiPopupMenuItem::ForSeparator());
-        items.insert (items.begin(), std::make_move_iterator (primary.begin()), std::make_move_iterator (primary.end()));
-    }
+    m_context.menus.InsertPrimaryItems (items, std::move (iconCommands));
 
     //  The commands installed apps add for these items, as Explorer lists
     //  them, above the shell's own menu.
@@ -1525,13 +1506,14 @@ std::vector<DxuiPopupMenuItem> ExplorerListMenus::GetSortChoices (bool commandBa
             continue;
         }
 
-        if (column < CatalogModel::kColumnCount)
+        if (column < CatalogModel::kColumnCount && m_context.commands.Find (id) != nullptr)
         {
             items.push_back (DxuiPopupMenuItem::ForCommand (m_context.commands.Find (id)));
             continue;
         }
 
-        //  A shell property's column has its command made here, by its title.
+        //  A column with no command in the table, such as a disk image's or a
+        //  shell property's, has its command made here, by its title.
         command            = std::make_shared<DxuiCommand>();
         command->label     = m_pane.GetColumns().GetListColumns()[column].title;
         command->radio     = true;

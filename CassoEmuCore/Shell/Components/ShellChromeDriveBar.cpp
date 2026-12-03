@@ -11,6 +11,7 @@
 #include "Shell/Components/ShellTapeDeck.h"
 #include "Shell/Components/ShellWindow.h"
 #include "Shell/Layout/DriveLabel.h"
+#include "Devices/Floppy35/Sony35Drive.h"
 #include "Ui/Chrome/DriveWidget.h"
 
 
@@ -784,6 +785,10 @@ bool ShellChrome::SyncDriveBarViews()
     uint64_t                                       now    = (m_shell.m_machine.GetCpu() != nullptr) ? *m_shell.m_machine.GetCpu()->GetBusCyclePtr() : 0;
     uint64_t                                       window = m_shell.m_machine.GetConfig().clockSpeed / 10;
     bool                                           moved  = false;
+    bool                                           fading = false;
+    int64_t                                        nowMs  = (int64_t) std::chrono::duration_cast<std::chrono::milliseconds> (
+                                                                std::chrono::steady_clock::now().time_since_epoch()).count();
+    constexpr int                                  kSonyMaxTrack = 79;
 
 
 
@@ -813,9 +818,29 @@ bool ShellChrome::SyncDriveBarViews()
 
             if (!view.diskII)
             {
+                Sony35Drive  * sony = m_shell.m_machine.FindFloppy35 (drive.slot, drive.drive);
+
                 path      = m_shell.m_scene->GetDriveImagePath (drive);
                 view.name = path.empty() ? std::wstring() : fs::path (path).filename().wstring();
                 view.busy = m_shell.m_scene->IsDriveBusy (drive, now, window);
+
+                // A 3.5-inch drive's lamp rides its head across 80 tracks.
+                if (sony != nullptr)
+                {
+                    view.head = (float) sony->GetTrack() / (float) kSonyMaxTrack;
+                }
+
+                // The fade after the drive goes quiet runs from the last frame it was busy.
+                if (view.busy)
+                {
+                    view.lastActiveMs = nowMs;
+                }
+                else if (c < (int) m_driveBarViews.size() && i < (int) m_driveBarViews[c].size())
+                {
+                    view.lastActiveMs = m_driveBarViews[c][i].lastActiveMs;
+                }
+
+                fading = fading || (view.lastActiveMs != 0 && nowMs - view.lastActiveMs < DriveWidgetState::kActivityFadeMs);
             }
 
             row.push_back (std::move (view));
@@ -833,15 +858,15 @@ bool ShellChrome::SyncDriveBarViews()
         for (size_t i = 0; i < views[c].size() && !moved; i++)
         {
             moved = views[c][i].name  != m_driveBarViews[c][i].name  || views[c][i].busy   != m_driveBarViews[c][i].busy ||
-                    views[c][i].title != m_driveBarViews[c][i].title || views[c][i].detail != m_driveBarViews[c][i].detail;
+                    views[c][i].title != m_driveBarViews[c][i].title || views[c][i].detail != m_driveBarViews[c][i].detail ||
+                    views[c][i].head  != m_driveBarViews[c][i].head;
         }
     }
 
-    if (moved)
-    {
-        m_driveBarViews = views;
-        m_driveBarFan.SetViews (std::move (views));
-    }
+    // The lamp's last busy time moves every busy frame, so the views are always
+    // stored; only a visible change or a running fade asks for a repaint.
+    m_driveBarViews = views;
+    m_driveBarFan.SetViews (std::move (views));
 
-    return moved;
+    return moved || fading;
 }

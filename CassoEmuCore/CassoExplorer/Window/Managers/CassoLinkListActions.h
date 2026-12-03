@@ -66,4 +66,5 @@ private:
     std::array<DxuiLabel *, 2>   m_driveLabels     = {};
     std::array<std::wstring, 2>  m_driveLinkPaths;
     bool                         m_driveLinksShown = false;
+    std::string                  m_driveLinkConnection;          // the connection a drive with no image opens
 };

@@ -68,6 +68,7 @@ std::vector<ActionsTypes::Verb> CassoExplorerActions::GetListVerbs() const
     std::wstring               partition;
     bool                       isPartition = m_partitions.TryGetTarget (partition);
     bool                       imageMenu   = false;
+    Verb                       labelVerb   = Verb::Separator;
 
 
 
@@ -165,6 +166,11 @@ std::vector<ActionsTypes::Verb> CassoExplorerActions::GetListVerbs() const
         if (!nested && writable && m_browser.GetVolumeKind() == VolumeKind::Pascal)
         {
             verbs.push_back (Verb::Krunch);
+        }
+
+        if (!nested && writable && !isPartition && TryGetVolumeLabelVerb (m_browser.GetVolumeKind(), labelVerb))
+        {
+            verbs.push_back (labelVerb);
         }
 
         if (isPartition)
@@ -314,9 +320,9 @@ std::vector<ActionsTypes::Verb> CassoExplorerActions::GetListVerbs() const
         verbs.push_back (Verb::MoreOptions);
     }
 
-    //  Into the folder shown, or onto a linked Apple's drive, from its
-    //  background or from the drive's row in its connection's list.
-    if (!m_browser.IsImageLocation() && (location.kind == Location::Kind::HostFolder || m_browser.IsAppleDriveLocation()) && selected == 0)
+    //  Into the folder or disk image shown, or onto a linked Apple's drive,
+    //  from its background or from the drive's row in its connection's list.
+    if (selected == 0 && (m_browser.IsVolumeLocation() || (!m_browser.IsImageLocation() && (location.kind == Location::Kind::HostFolder || m_browser.IsAppleDriveLocation()))))
     {
         verbs.push_back (Verb::Paste);
     }
@@ -379,6 +385,7 @@ void CassoExplorerActions::AddImageVerbs (bool onDisk, std::vector<Verb> & inOut
     std::vector<std::wstring>     imagePaths;
     std::vector<DiskImageFormat>  targets;
     bool                          one        = false;
+    Verb                          labelVerb  = Verb::Separator;
 
 
 
@@ -440,6 +447,11 @@ void CassoExplorerActions::AddImageVerbs (bool onDisk, std::vector<Verb> & inOut
     if (IsTargetPascal())
     {
         inOutVerbs.push_back (Verb::Krunch);
+    }
+
+    if (one && TryGetVolumeLabelVerb (GetImageKind (imagePaths[0]), labelVerb))
+    {
+        inOutVerbs.push_back (labelVerb);
     }
 
     inOutVerbs.push_back (Verb::Format);
@@ -1541,7 +1553,7 @@ void CassoExplorerActions::Append (Outcome & inOutOutcome, const DiskOperations:
             inOutOutcome.message += L"\n";
         }
 
-        inOutOutcome.message += DiskMessageText::ShortenPaths (TextEncoding::NarrowToWide (result.message));
+        inOutOutcome.message += DiskMessageText::ShortenPaths (DiskMessageText::MakeSentences (TextEncoding::NarrowToWide (result.message)));
     }
 
     if (!result.Succeeded())
@@ -1557,7 +1569,7 @@ void CassoExplorerActions::Append (Outcome & inOutOutcome, const DiskOperations:
     //  it could not decode does: the complaint is shown as a warning.
     if (result.Succeeded() && result.exitStatus == DiskCommandResult::kWithComplaints && !result.message.empty())
     {
-        ActionsCopy::AppendWarning (inOutOutcome, DiskMessageText::ShortenPaths (TextEncoding::NarrowToWide (result.message)));
+        ActionsCopy::AppendWarning (inOutOutcome, DiskMessageText::ShortenPaths (DiskMessageText::MakeSentences (TextEncoding::NarrowToWide (result.message))));
     }
 }
 
@@ -2604,15 +2616,35 @@ bool CassoExplorerActions::IsTargetPascal() const
 //
 //  CassoExplorerActions::IsImagePascal
 //
-//  From the catalog the list or the preview read, or from the file system
-//  the facts worker read for the list. The image is read here only when
-//  canRead is set: the command bar's state is computed on every paint, so
-//  Krunch is left off until the facts worker has read the image.
-//
 ////////////////////////////////////////////////////////////////////////////////
 
 bool CassoExplorerActions::IsImagePascal (const std::wstring & image, bool canRead) const
 {
+    return GetImageKind (image, canRead) == VolumeKind::Pascal;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoExplorerActions::GetImageKind
+//
+//  From the catalog the list or the preview read, or from the file system
+//  the facts worker read for the list. The image is read here only when
+//  canRead is set: the command bar's state is computed on every paint, so
+//  the verbs that depend on the file system are left off until the facts
+//  worker has read the image.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+VolumeKind CassoExplorerActions::GetImageKind (const std::wstring & image, bool canRead) const
+{
+    static constexpr VolumeKind  kNamedKinds[] = { VolumeKind::Dos33, VolumeKind::ProDos, VolumeKind::Pascal, VolumeKind::Hfs, VolumeKind::Cpm };
+
+
+
     VolumeListing    listing;
     VolumeFacts      volume;
     VolumeKind       kind  = VolumeKind::Unknown;
@@ -2623,7 +2655,7 @@ bool CassoExplorerActions::IsImagePascal (const std::wstring & image, bool canRe
 
     if (image.empty())
     {
-        return false;
+        return VolumeKind::Unknown;
     }
 
     facts = &GetImageFacts (image);
@@ -2636,7 +2668,14 @@ bool CassoExplorerActions::IsImagePascal (const std::wstring & image, bool canRe
         }
         else if (m_browser.TryGetVolumeFacts (image, facts->stamp, volume))
         {
-            kind  = volume.fileSystem == TextEncoding::NarrowToWide (VolumeImage::GetSystemName (VolumeKind::Pascal)) ? VolumeKind::Pascal : VolumeKind::Unknown;
+            for (VolumeKind named : kNamedKinds)
+            {
+                if (volume.fileSystem == TextEncoding::NarrowToWide (VolumeImage::GetSystemName (named)))
+                {
+                    kind = named;
+                }
+            }
+
             known = true;
         }
         else if (canRead)
@@ -2645,11 +2684,97 @@ bool CassoExplorerActions::IsImagePascal (const std::wstring & image, bool canRe
             known = true;
         }
 
-        facts->isPascal    = known && kind == VolumeKind::Pascal;
+        facts->kind        = known ? kind : VolumeKind::Unknown;
         facts->checkedKind = known;
     }
 
-    return facts->isPascal;
+    return facts->kind;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoExplorerActions::TryGetVolumeLabelVerb
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoExplorerActions::TryGetVolumeLabelVerb (VolumeKind kind, Verb & outVerb)
+{
+    switch (kind)
+    {
+        case VolumeKind::Dos33:  outVerb = Verb::ChangeVolumeNumber; return true;
+        case VolumeKind::ProDos: outVerb = Verb::ChangeVolumeName;   return true;
+        case VolumeKind::Pascal: outVerb = Verb::ChangeVolumeName;   return true;
+        default:                                                    return false;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoExplorerActions::TryGetVolumeLabel
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoExplorerActions::TryGetVolumeLabel (std::wstring & outLabel) const
+{
+    VolumeListing  listing;
+    VolumeKind     kind   = VolumeKind::Unknown;
+    bool           listed = m_browser.GetOperations().List (TextEncoding::WideToNarrow (GetFormatTarget()), listing, kind).Succeeded();
+
+
+
+    outLabel = (kind == VolumeKind::Dos33) ? std::to_wstring (listing.volumeNumber) : TextEncoding::NarrowToWide (listing.volumeName);
+
+    return listed;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoExplorerActions::SetVolumeName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+ActionsTypes::Outcome CassoExplorerActions::SetVolumeName (const std::wstring & name)
+{
+    Outcome  outcome;
+
+
+
+    Append (outcome, m_browser.GetOperations().SetVolumeName (TextEncoding::WideToNarrow (GetFormatTarget()), TextEncoding::WideToNarrow (name)));
+
+    return outcome;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoExplorerActions::SetVolumeNumber
+//
+////////////////////////////////////////////////////////////////////////////////
+
+ActionsTypes::Outcome CassoExplorerActions::SetVolumeNumber (Byte number)
+{
+    Outcome  outcome;
+
+
+
+    Append (outcome, m_browser.GetOperations().SetVolumeNumber (TextEncoding::WideToNarrow (GetFormatTarget()), number));
+
+    return outcome;
 }
 
 

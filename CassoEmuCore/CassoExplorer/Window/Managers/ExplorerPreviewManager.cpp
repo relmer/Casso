@@ -580,6 +580,15 @@ void ExplorerPreviewManager::FillContent()
         m_toolbar->SetDropDownItems (CassoExplorerCommands::kViewAs, std::move (views));
     }
 
+    //  Text encoding lists the character sets.
+    if (sets)
+    {
+        m_toolbar->SetDropDownItems (CassoExplorerCommands::kTextEncoding,
+                                     { DxuiPopupMenuItem::ForCommand (m_context.commands.Find (CassoExplorerCommands::kCharsetAppleText)),
+                                       DxuiPopupMenuItem::ForCommand (m_context.commands.Find (CassoExplorerCommands::kCharsetMacOsRoman)),
+                                       DxuiPopupMenuItem::ForCommand (m_context.commands.Find (CassoExplorerCommands::kCharsetIso8859)) });
+    }
+
     m_hex.Fill (preview, hex, opened, charset);
 
     m_message->SetText (!error                  ? std::wstring()
@@ -1481,7 +1490,7 @@ int ExplorerPreviewManager::GetShownZoom() const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ExplorerPreviewManager::SetPreviewZoom (int percent)
+void ExplorerPreviewManager::SetPreviewZoom (int percent, std::optional<POINT> anchor)
 {
     int    clamped = (std::max) (CassoExplorerPrefs::kMinPreviewZoom, (std::min) (percent, CassoExplorerPrefs::kMaxPreviewZoom));
     float  zoom    = (float) clamped / 100.0f;
@@ -1498,7 +1507,7 @@ void ExplorerPreviewManager::SetPreviewZoom (int percent)
     {
         m_context.prefs.previewZoom = clamped;
 
-        m_text.SetZoom (zoom);
+        m_text.SetZoom (zoom, anchor);
         m_hex.SetZoom  (zoom);
     }
 

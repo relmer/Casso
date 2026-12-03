@@ -107,7 +107,8 @@ public:
     static DiskOperations::NewDiskRequest  MakeRequest (int formatIndex, int containerIndex, const std::wstring & volume, bool bootable, int sizeIndex = 0,
                                                         const std::wstring & customSize = {});
 
-    //  The file name with the container's extension, added when it has none.
+    //  The file name with the container's extension, added unless the name
+    //  ends in a disk image's extension. "Drive 3.5" becomes "Drive 3.5.po".
     static std::wstring  ApplyExtension (const std::wstring & name, int containerIndex);
 
     //  The container, and the format where the extension implies one, that a

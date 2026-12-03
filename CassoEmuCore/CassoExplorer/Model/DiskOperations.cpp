@@ -253,7 +253,8 @@ bool DiskOperations::IsUnrecognized (const std::string & imagePath)
 DiskOperations::Result DiskOperations::CommitEdit (
     const std::string                    & imagePath,
     const DiskImageSession::OpenedImage  & opened,
-    const std::vector<Byte>              & edited)
+    const std::vector<Byte>              & edited,
+    const std::optional<Byte>            & addressVolume)
 {
     DiskImageSession   session (m_fileIo);
     DiskCommandResult  command;
@@ -263,7 +264,7 @@ DiskOperations::Result DiskOperations::CommitEdit (
 
     ForgetBlockVolume();
 
-    result.hr         = session.SaveAndCommit (opened, edited, command);
+    result.hr         = session.SaveAndCommit (opened, edited, command, addressVolume);
     result.exitStatus = command.exitStatus;
     result.message    = command.diagnostics;
 
@@ -1171,6 +1172,96 @@ DiskOperations::Result DiskOperations::SetAttributes (
     if (result.Succeeded())
     {
         result = CommitEdit (imagePath, opened, edited);
+    }
+
+    return result;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskOperations::SetVolumeName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DiskOperations::Result DiskOperations::SetVolumeName (const std::string & imagePath, const std::string & name)
+{
+    DiskImageSession::OpenedImage  opened;
+    Result                         result;
+    HRESULT                        hr     = S_OK;
+    std::vector<Byte>              edited;
+    std::string                    failure = std::format ("Unable to change the volume name to {}", name);
+
+
+
+    if (TryEditCardVolume (imagePath, failure,
+                           [&] (const IVolume & volume, VolumeKind, BlockBuffer & outEdited) { return volume.SetVolumeName (name, outEdited); }, result))
+    {
+        return result;
+    }
+
+    result = OpenVolume (imagePath, opened);
+
+    if (result.Succeeded())
+    {
+        std::unique_ptr<IVolume>  volume = VolumeImage::CreateVolume (opened.kind, opened.sectors);
+
+        hr = volume->SetVolumeName (name, edited);
+
+        if (FAILED (hr))
+        {
+            result.hr      = hr;
+            result.message = DiskCommandResult::FormatFailure (imagePath, "", std::format ("{}: {}", failure, DescribeVolumeRefusal (hr, opened.kind)));
+        }
+    }
+
+    if (result.Succeeded())
+    {
+        result = CommitEdit (imagePath, opened, edited);
+    }
+
+    return result;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskOperations::SetVolumeNumber
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DiskOperations::Result DiskOperations::SetVolumeNumber (const std::string & imagePath, Byte number)
+{
+    DiskImageSession::OpenedImage  opened;
+    Result                         result  = OpenVolume (imagePath, opened);
+    HRESULT                        hr      = S_OK;
+    std::vector<Byte>              edited;
+    std::string                    failure = std::format ("Unable to change the volume number to {}", number);
+
+
+
+    if (result.Succeeded())
+    {
+        std::unique_ptr<IVolume>  volume = VolumeImage::CreateVolume (opened.kind, opened.sectors);
+
+        hr = volume->SetVolumeNumber (number, edited);
+
+        if (FAILED (hr))
+        {
+            result.hr      = hr;
+            result.message = DiskCommandResult::FormatFailure (imagePath, "", std::format ("{}: {}", failure, DescribeVolumeRefusal (hr, opened.kind)));
+        }
+    }
+
+    if (result.Succeeded())
+    {
+        result = CommitEdit (imagePath, opened, edited, number);
     }
 
     return result;

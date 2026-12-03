@@ -110,6 +110,8 @@ public:
     void                            AddPackagedCommandsFor (std::vector<DxuiPopupMenuItem> & items, const std::vector<std::wstring> & paths, Win32ExplorerCommandEntries::ItemKind kind);
     void                            AddMenuEnd             (std::vector<DxuiPopupMenuItem> & items, std::function<void()> showMore);
     std::vector<DxuiPopupMenuItem>  GetPrimaryItems        (std::vector<std::shared_ptr<const DxuiCommand>> commands) const;
+    void                            AddIconCommand         (std::vector<std::shared_ptr<const DxuiCommand>> & iconCommands, CassoExplorerActions::Verb verb);
+    void                            InsertPrimaryItems     (std::vector<DxuiPopupMenuItem> & items, std::vector<std::shared_ptr<const DxuiCommand>> iconCommands) const;
     Win32ContextMenuLayout          ReadLayout             () const;
     void                            AddFileActions         (std::vector<DxuiPopupMenuItem> & items, const std::vector<std::wstring> & paths);
     void                            AddSendToMenu          (std::vector<DxuiPopupMenuItem> & items, const std::vector<std::wstring> & paths);

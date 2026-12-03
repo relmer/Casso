@@ -50,6 +50,21 @@ public:
     static void      ReadPalette     (std::span<const Byte> bytes, std::array<uint32_t, 16> & outPalette, bool reversed = false);
     static void      Render          (const Screen & screen, DecodedFile & outFile);
 
+    //  A $C0 file of an aux type no format here claims, such as $8000, which
+    //  Draw Plus gives a Paintworks picture. Such a file is matched by its
+    //  bytes alone.
+    static bool  IsUnclaimedPnt (const FileFacts & facts);
+
+    //  Whether bytes are each format's layout, read for an unclaimed $C0
+    //  file: Apple Preferred's blocks end to end with a MAIN block; a packed
+    //  screen that unpacks to exactly 32 KB with every input byte used and
+    //  valid palettes; and a Paintworks valid palette and background color,
+    //  whose pixels use every input byte and unpack to 200 to 400 lines. A
+    //  Paintworks file's last run can be cut short, as Draw Plus's is.
+    static bool  IsPreferredLayout   (std::span<const Byte> bytes);
+    static bool  IsPackedLayout      (std::span<const Byte> bytes);
+    static bool  IsPaintworksLayout  (std::span<const Byte> bytes);
+
     static constexpr size_t  kScreenBytes  = 32768;
     static constexpr size_t  kPixelBytes   = 32000;
     static constexpr size_t  kScbOffset    = 0x7D00;
@@ -62,13 +77,17 @@ public:
     static constexpr float   kPixelAspect640 = 1.9f;
 
 private:
-    static constexpr Byte    kTypePnt      = 0xC0;
-    static constexpr Byte    kTypePic      = 0xC1;
-    static constexpr Byte    kTypeBin      = 0x06;
-    static constexpr Byte    kMode640      = 0x80;
-    static constexpr Byte    kFill         = 0x20;
+    static constexpr Byte    kTypePnt            = 0xC0;
+    static constexpr Byte    kTypePic            = 0xC1;
+    static constexpr Byte    kTypeBin            = 0x06;
+    static constexpr Byte    kMode640            = 0x80;
+    static constexpr Byte    kFill               = 0x20;
+    static constexpr size_t  kPaintworksPixelsAt = 0x222;
+    static constexpr size_t  kPaintworksMaxLines = 400;
+    static constexpr size_t  kPaletteBytes       = 32;
 
-    static HRESULT  DecodePreferred (std::span<const Byte> bytes, DecodedFile & outFile, std::wstring & outError);
+    static HRESULT  DecodePreferred  (std::span<const Byte> bytes, DecodedFile & outFile, std::wstring & outError);
+    static bool     IsPaletteLayout  (std::span<const Byte> bytes);
 };
 
 

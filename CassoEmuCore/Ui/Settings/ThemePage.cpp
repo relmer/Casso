@@ -452,6 +452,7 @@ ThemePage::ThemePage(std::wstring title)
     Adopt (m_applyNowButton);
     Adopt (m_crtMonitorCheckbox);
     Adopt (m_autoHideDrivesCheckbox);
+    Adopt (m_switchBarCheckbox);
 
     m_applyNowButton.SetLabel   (L"Apply now");
     m_applyNowButton.SetOnClick ([this] { if (m_onApplyThemeNow) { m_onApplyThemeNow(); } });
@@ -473,6 +474,15 @@ ThemePage::ThemePage(std::wstring title)
     m_autoHideDrivesCheckbox.SetOnChange ([this] (bool checked)
     {
         if (m_onAutoHideDrivesToggled) { m_onAutoHideDrivesToggled (checked); }
+    });
+
+    // Only the //c has a switch bar, but the choice is kept for whenever one
+    // is booted, so this row is never removed either.
+    m_switchBarCheckbox.SetLabel (L"Show the //c switch bar");
+    m_switchBarCheckbox.SetSingleLineLabel (true);
+    m_switchBarCheckbox.SetOnChange ([this] (bool checked)
+    {
+        if (m_onSwitchBarToggled) { m_onSwitchBarToggled (checked); }
     });
 
     // Antialiasing, as SAMPLES rather than a quality word, because that is
@@ -690,12 +700,13 @@ void ThemePage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
     int   y          = rect.top  + pad;
     int   rowGap     = scaler.ToPx (8);
     int   previewGap = scaler.ToPx (24);
-    // Theme, auto-hide, then edge smoothing, with the CRT opt-in under the
-    // theme row only on a skeuomorphic theme -- so the stack above the preview
-    // is three rows or four depending on whether the theme has a CRT row.
-    int   rowsAbove  = m_crtRowShown ? 4 : 3;
+    // Theme, auto-hide, the switch bar, then edge smoothing, with the CRT
+    // opt-in under the theme row only on a skeuomorphic theme -- so the stack
+    // above the preview is four rows or five depending on whether the theme
+    // has a CRT row.
+    int   rowsAbove  = m_crtRowShown ? 5 : 4;
     int   hideRowIdx = m_crtRowShown ? 2 : 1;
-    int   aaRowIndex = m_crtRowShown ? 3 : 2;
+    int   aaRowIndex = hideRowIdx + 2;
     int   previewTop = y + rowsAbove * rowHeight + (rowsAbove - 1) * rowGap + previewGap;
     RECT  rowBounds  = { x, y, x + labelWidth + dropWidth, y + rowHeight };
     int   applyGap   = 0;
@@ -770,6 +781,16 @@ void ThemePage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
 
         m_autoHideDrivesCheckbox.Layout (cbRect, scaler);
         m_autoHideDrivesCheckbox.Layout (m_autoHideDrivesCheckbox.GetBounds(), scaler);
+    }
+
+    // The switch bar row under the auto-hide row, at the same width.
+    {
+        RECT  cbRect = MakeRect (x, y + (rowHeight + rowGap) * (hideRowIdx + 1),
+                                 labelWidth + dropWidth + applyGap + applyWidth,
+                                 rowHeight);
+
+        m_switchBarCheckbox.Layout (cbRect, scaler);
+        m_switchBarCheckbox.Layout (m_switchBarCheckbox.GetBounds(), scaler);
     }
 
     // Edge-smoothing row under it, laid out on the same grid as the theme row
@@ -856,6 +877,7 @@ void ThemePage::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const I
     }
 
     m_autoHideDrivesCheckbox.Paint (painter, text, theme);
+    m_switchBarCheckbox.Paint      (painter, text, theme);
 
     m_aaLabel.Paint             (painter, text, theme);
     m_aaSlider.Paint            (painter, text, theme);

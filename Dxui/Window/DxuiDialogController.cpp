@@ -57,10 +57,7 @@ void DxuiDialogController::Begin (const IDxuiTheme * theme, int defaultButtonId,
     m_focus.Attach   (&m_root);
     m_focus.Rebuild();
 
-    if (initialFocus != nullptr)
-    {
-        m_focus.SetFocused (initialFocus);
-    }
+    m_focus.FocusInitial (initialFocus);
 }
 
 

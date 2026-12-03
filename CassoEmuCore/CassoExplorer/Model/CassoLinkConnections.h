@@ -322,6 +322,7 @@ private:
 
     void          ProbeBlockDevices (Link & link);
     static void   AddBlockDevices   (const Link & link, LinkTreeEntry & ioEntry);
+    static void   MarkInternalDrive (LinkTreeEntry & ioEntry);
 
     Link        * FindLink (const std::string & name);
     const Link  * FindLink (const std::string & name) const;

@@ -9,7 +9,10 @@
 #include "CassoLink/CassoLinkHost.h"
 #include "CassoLink/CassoLinkProDosDisk.h"
 #include "CassoLink/InMemoryCassoLinkFolder.h"
+#include "CassoLink/LinkProgram.h"
 #include "CassoLink/Host/CassoLinkVirtualDrives.h"
+#include "Devices/BlockDevice/BlockDeviceCatalog.h"
+#include "Machines/Apple2/Common/BlockBootBuilder.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
 #include "Seams/InProcessByteStream.h"
 
@@ -28,6 +31,7 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  its virtual drives on a thread of the test: the installer reports the drives'
 //  slot, BASIC.SYSTEM catalogs both, a program saved to each is in that
 //  image on the PC, and a catalog with the host stopped is an I/O error.
+//  The 800K disk boots the same way from a //c Plus's internal drive.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -168,10 +172,12 @@ public:
         Byte                      fileType = 0;
         Word                      auxType  = 0;
         int                       slot     = 0;
+        LinkShimOptions           options;
 
 
 
-        AssertSucceeded (CassoLinkProDosDisk::Make (GuestSession::RequireProDosUsersDisk(), "Users.dsk", kLinkBaud, disk));
+        options.baud = kLinkBaud;
+        AssertSucceeded (CassoLinkProDosDisk::Make (GuestSession::RequireProDosUsersDisk(), "Users.dsk", options, CassoLinkProDosDisk::k140KBlocks, disk));
 
         GuestSession::BootToPrompt (machine, disk);
         GuestSession::CollectRows (machine, rows);
@@ -202,5 +208,125 @@ public:
 
         AssertSucceeded (ProDosReader::ExtractFile (rig.io.files[kDrive2], "SECOND", saved, fileType, auxType));
         Assert::AreEqual ((Byte) CassoLinkProDosDisk::kBasicType, fileType, L"The second image has the program saved to drive 2");
+    }
+
+
+
+    TEST_METHOD (The800KDisk_BootsFromTheInternalDrive_OfAnApple2cPlus)
+    {
+        static constexpr const char *  kDiskPath  = "link.po";
+        static constexpr uint64_t      kBootCycles = 60'000'000;
+
+        Rig                       rig;
+        FakeDiskFileIo            io;
+        std::vector<PortConfig>   ports (1);
+        std::vector<Byte>         disk;
+        std::vector<std::string>  rows;
+        std::vector<Byte>         saved;
+        Byte                      fileType = 0;
+        Word                      auxType  = 0;
+        int                       slot     = 0;
+
+
+
+        AssertSucceeded (CassoLinkProDosDisk::Make (GuestSession::RequireProDosUsersDisk(), "Users.dsk", LinkShimOptions { .baud = kLinkBaud }, BlockBootBuilder::k800KBlocks, disk));
+        Assert::AreEqual (BlockBootBuilder::k800KBlocks * BlockBootBuilder::kBlockSize, disk.size(), L"The disk is 800K, in block order");
+
+        io.files[kDiskPath]  = disk;
+        io.stamps[kDiskPath] = FileStamp { disk.size(), 1 };
+
+        ports[0].name   = "internal";
+        ports[0].device = kpszApple35DriveDevice;
+        ports[0].image  = kDiskPath;
+
+        TestMachine  machine ("Apple2cPlus", ports, io);
+
+        machine.SetVideoTiming (std::make_unique<VideoTiming>());
+        machine.GetCpu()->SetVideoTiming (machine.GetVideoTiming());
+        machine.PowerCycle();
+        GuestSession::StartFromPowerOn (machine);
+        machine.RunCycles (kBootCycles);
+
+        Assert::IsTrue (GuestSession::TryPageToPrompt (machine, rows), L"The disk boots to BASIC.SYSTEM's prompt");
+
+        AssertSucceeded (machine.AttachSerialStream (kPort, rig.machineEnd));
+        rig.Serve();
+
+        slot = FindSlot (rows);
+        Assert::IsTrue (slot >= 1 && slot <= 7, L"The installer reports the drives' slot");
+
+        rows = GuestSession::TypeAndCollect (machine, std::format ("CAT ,S{},D1", slot));
+        Assert::IsTrue (GuestSession::AnyRowContains (rows, "/ONE"), L"Drive 1 is the first image's volume");
+
+        GuestSession::TypeAndCollect (machine, "10 PRINT 42");
+        GuestSession::TypeAndCollect (machine, "SAVE /ONE/FIRST");
+
+        rig.Stop();
+
+        AssertSucceeded (ProDosReader::ExtractFile (rig.io.files[kDrive1], "FIRST", saved, fileType, auxType));
+        Assert::AreEqual ((Byte) CassoLinkProDosDisk::kBasicType, fileType, L"The first image has the program saved to drive 1");
+    }
+
+
+
+    //  The 800K disk boots from a UniDisk 3.5 on an enhanced //e, through the
+    //  UniDisk 3.5 interface card in slot 5, and the virtual drives are on
+    //  a Super Serial Card in slot 2.
+    TEST_METHOD (The800KDisk_BootsFromAUniDisk_OnAnApple2e)
+    {
+        static constexpr const char *  kDiskPath   = "link.po";
+        static constexpr uint64_t      kBootCycles = 60'000'000;
+
+        Rig                       rig;
+        FakeDiskFileIo            io;
+        std::vector<PortConfig>   ports (1);
+        std::vector<Byte>         disk;
+        std::vector<std::string>  rows;
+        int                       slot     = 0;
+
+
+
+        AssertSucceeded (CassoLinkProDosDisk::Make (GuestSession::RequireProDosUsersDisk(), "Users.dsk", LinkShimOptions { .baud = kLinkBaud }, BlockBootBuilder::k800KBlocks, disk));
+
+        io.files[kDiskPath]  = disk;
+        io.stamps[kDiskPath] = FileStamp { disk.size(), 1 };
+
+        ports[0].device = kpszUniDisk35Device;
+        ports[0].image  = kDiskPath;
+
+        TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { { 5, kpszLironCardDevice, ports } }, io,
+                              [] (MachineConfig & config, MachineBuildServices &)
+                              {
+                                  SlotConfig  serial;
+
+                                  serial.slot           = kPort;
+                                  serial.device         = kpszSuperSerialCardDevice;
+                                  serial.enabled        = true;
+                                  serial.firmwarePath   = (PathResolver::GetDataFolder() / L"Devices" / L"SuperSerialCard" / L"SSC.rom").string();
+                                  serial.firmwareStatus = SlotFirmwareStatus::Present;
+
+                                  std::erase_if (config.slots, [] (const SlotConfig & each) { return each.slot == kPort || each.device == kpszSuperSerialCardDevice; });
+                                  config.slots.push_back (serial);
+                              });
+
+        machine.SetVideoTiming (std::make_unique<VideoTiming>());
+        machine.GetCpu()->SetVideoTiming (machine.GetVideoTiming());
+        machine.PowerCycle();
+        GuestSession::StartFromPowerOn (machine);
+        machine.RunCycles (kBootCycles);
+
+        Assert::IsTrue (GuestSession::TryPageToPrompt (machine, rows), L"The disk boots to BASIC.SYSTEM's prompt");
+
+        AssertSucceeded (machine.AttachSerialStream (kPort, rig.machineEnd));
+        rig.Serve();
+
+        slot = FindSlot (rows);
+        Assert::IsTrue (slot >= 1 && slot <= 7, L"The installer reports the drives' slot");
+
+        rows = GuestSession::TypeAndCollect (machine, std::format ("CAT ,S{},D1", slot));
+        Assert::IsTrue (GuestSession::AnyRowContains (rows, "/ONE"), L"Drive 1 is the first image's volume");
+
+        rows = GuestSession::TypeAndCollect (machine, std::format ("CAT ,S{},D2", slot));
+        Assert::IsTrue (GuestSession::AnyRowContains (rows, "/TWO"), L"Drive 2 is the second image's volume");
     }
 };

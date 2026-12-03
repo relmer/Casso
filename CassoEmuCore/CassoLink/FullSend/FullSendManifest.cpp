@@ -2,11 +2,14 @@
 
 #include "CassoLink/FullSend/FullSendManifest.h"
 
+#include "CassoLink/FullSend/FullSendScreen.h"
 
 
 
 
-static constexpr std::string_view  s_kHeader        = "sequence,file,drive,fingerprint,hash,time,unreadable,status,duplicateOf,verification,recovered,unreliable,boot,marks,writeProtected,fscheck";
+
+static constexpr std::string_view  s_kHeader        = "sequence,file,drive,fingerprint,hash,time,unreadable,status,duplicateOf,verification,recovered,unreliable,boot,marks,writeProtected,fscheck,sizeKb,badBlocks";
+static constexpr std::string_view  s_kCheckHeader   = "sequence,file,drive,fingerprint,hash,time,unreadable,status,duplicateOf,verification,recovered,unreliable,boot,marks,writeProtected,fscheck";
 static constexpr std::string_view  s_kProtectHeader = "sequence,file,drive,fingerprint,hash,time,unreadable,status,duplicateOf,verification,recovered,unreliable,boot,marks,writeProtected";
 static constexpr std::string_view  s_kBootHeader    = "sequence,file,drive,fingerprint,hash,time,unreadable,status,duplicateOf,verification,recovered,unreliable,boot,marks";
 static constexpr std::string_view  s_kPriorHeader   = "sequence,file,drive,fingerprint,hash,time,unreadable,status,duplicateOf,verification,recovered,unreliable";
@@ -89,7 +92,7 @@ Error:
 
 bool FullSendManifest::IsHeader (std::string_view line)
 {
-    return line == s_kHeader || line == s_kProtectHeader || line == s_kBootHeader || line == s_kPriorHeader || line == s_kLegacyHeader;
+    return line == s_kHeader || line == s_kCheckHeader || line == s_kProtectHeader || line == s_kBootHeader || line == s_kPriorHeader || line == s_kLegacyHeader;
 }
 
 
@@ -217,7 +220,7 @@ bool FullSendManifest::IsHexHash (const std::string & text)
 
 bool FullSendManifest::TryParseRow (const std::vector<std::string> & cells, FullSendRow & outRow)
 {
-    bool  valid = cells.size() == kColumns || cells.size() == kProtectColumns || cells.size() == kBootColumns || cells.size() == kPriorColumns || cells.size() == kLegacyColumns;
+    bool  valid = cells.size() == kColumns || cells.size() == kCheckColumns || cells.size() == kProtectColumns || cells.size() == kBootColumns || cells.size() == kPriorColumns || cells.size() == kLegacyColumns;
 
 
 
@@ -235,7 +238,7 @@ bool FullSendManifest::TryParseRow (const std::vector<std::string> & cells, Full
         valid = TryParseInt (cells[0], outRow.sequence)
              && TryParseInt (cells[2], outRow.drive)
              && TryParseInt (cells[6], outRow.unreadable)
-             && (outRow.drive == 1 || outRow.drive == 2)
+             && (outRow.drive >= 1 && outRow.drive <= (int) FullSendScreen::kDrives)
              && IsHexHash (outRow.fingerprint)
              && IsHexHash (outRow.hash)
              && (outRow.status == kStatusSent || outRow.status == kStatusDuplicate || outRow.status == kStatusProtected || outRow.status == kStatusRawCapture || outRow.status == kStatusDamaged || outRow.status == kStatusUnclear || outRow.status == kStatusLegacyProtected);
@@ -259,9 +262,16 @@ bool FullSendManifest::TryParseRow (const std::vector<std::string> & cells, Full
         outRow.writeProtected = cells[14] == "yes";
     }
 
-    if (valid && cells.size() == kColumns)
+    if (valid && cells.size() >= kCheckColumns)
     {
         outRow.fsCheck = cells[15];
+    }
+
+    if (valid && cells.size() == kColumns)
+    {
+        outRow.badBlocks = cells[17];
+
+        valid = cells[16].empty() || TryParseInt (cells[16], outRow.sizeKb);
     }
 
     return valid;
@@ -319,9 +329,10 @@ std::vector<Byte> FullSendManifest::Format() const
 
     for (const FullSendRow & row : m_rows)
     {
-        text += std::format ("{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}\r\n",
+        text += std::format ("{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}\r\n",
                              row.sequence, QuoteCell (row.file), row.drive, row.fingerprint, row.hash, row.time, row.unreadable, row.status, QuoteCell (row.duplicateOf),
-                             row.verification, row.recovered, row.unreliable, row.boot, QuoteCell (row.marks), row.writeProtected ? "yes" : "", row.fsCheck);
+                             row.verification, row.recovered, row.unreliable, row.boot, QuoteCell (row.marks), row.writeProtected ? "yes" : "", row.fsCheck,
+                             row.sizeKb == 0 ? std::string() : std::to_string (row.sizeKb), row.badBlocks);
     }
 
     return std::vector<Byte> (text.begin(), text.end());

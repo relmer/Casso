@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "CassoLink/Host/BlockStrideTuner.h"
 #include "CassoLink/Host/CassoLinkAdtProServer.h"
 #include "CassoLink/LinkProgram.h"
 #include "CassoLink/CassoLinkClient.h"
@@ -70,7 +71,9 @@ struct CassoLinkStatus
 //  its blocks; its kind, a SmartPort unit's type or kNoKind; and its volume
 //  name, empty when block 2 isn't a ProDOS volume header. On an Apple ///,
 //  the slot is the SOS device's number, the unit SOS's unit, and the device
-//  its name, as .D1.
+//  its name, as .D1. A SmartPort unit's device is the name its device
+//  information block has, such as UNIDISK 3.5, and subtype is the block's. runBlocks is the blocks the module reads before it
+//  sends them, 0 for a module that sends each block as it is read.
 struct CassoLinkBlockDevice
 {
     static constexpr Byte  kNoKind = 0xFF;
@@ -80,8 +83,15 @@ struct CassoLinkBlockDevice
     bool          isSmartPort = false;
     uint32_t      blocks      = 0;
     Byte          kind        = kNoKind;
+    Byte          subtype     = 0;
+    Byte          runBlocks   = 0;
     std::string   volume;
     std::string   device;
+
+    //  The blocks of a request from first, at most `most`. On a 400K or 800K
+    //  disk the request ends on a track or a side (Disk35Zones), so the
+    //  module's runs don't wait a turn for a sector of the next.
+    Byte  GetRunCount (uint32_t first, uint32_t most) const;
 };
 
 
@@ -102,8 +112,15 @@ class ICassoLinkBlockIo
 public:
     virtual ~ICassoLinkBlockIo () = default;
 
-    virtual HRESULT  ReadBlocks  (const CassoLinkBlockDevice & device, uint32_t first, Byte count, bool verify, std::vector<Byte> & outData, CassoLinkStatus & outStatus) = 0;
-    virtual HRESULT  WriteBlocks (const CassoLinkBlockDevice & device, uint32_t first, std::span<const Byte> data, bool verify, CassoLinkStatus & outStatus)          = 0;
+    virtual HRESULT  ReadBlocks       (const CassoLinkBlockDevice & device, uint32_t first, Byte count, bool verify, std::vector<Byte> & outData, CassoLinkStatus & outStatus) = 0;
+    virtual HRESULT  WriteBlocks      (const CassoLinkBlockDevice & device, uint32_t first, std::span<const Byte> data, bool verify, CassoLinkStatus & outStatus)          = 0;
+
+    //  The unit's disk ejected; the Status's error is the firmware's.
+    virtual HRESULT  EjectDisk        (const CassoLinkBlockDevice & device, CassoLinkStatus & outStatus)                                                                 = 0;
+
+    //  The lines drawn until a key is pressed, in outKey, or a disk is in
+    //  one of the units, outUnit its place in units from 1, or 0 for a key.
+    virtual HRESULT  WaitForDiskOrKey (const std::vector<CassoLinkBlockDevice> & units, const std::vector<std::string> & lines, Byte & outKey, Byte & outUnit)          = 0;
 };
 
 
@@ -358,6 +375,9 @@ public:
     //  0, with which the bar is not redrawn, until set. Only a whole-disk transfer
     //  sets them, as the bar has a cell for each track.
     void     SetProgress    (Byte start, Byte end) { m_progressStart = start; m_progressEnd = end; }
+
+    //  The Full Send drive whose row has a block read's progress, or 0.
+    void     SetBarDrive    (Byte drive)           { m_barDrive = drive; }
     Byte     GetProgressEnd () const                { return m_progressEnd; }
 
     //  Called with true once a wait for the client's Ready has lasted
@@ -500,6 +520,8 @@ public:
     HRESULT  ListBlockDevices    (std::vector<CassoLinkBlockDevice> & outDevices);
     HRESULT  ReadBlocks          (const CassoLinkBlockDevice & device, uint32_t first, Byte count, bool verify, std::vector<Byte> & outData, CassoLinkStatus & outStatus) override;
     HRESULT  WriteBlocks         (const CassoLinkBlockDevice & device, uint32_t first, std::span<const Byte> data, bool verify, CassoLinkStatus & outStatus) override;
+    HRESULT  EjectDisk           (const CassoLinkBlockDevice & device, CassoLinkStatus & outStatus) override;
+    HRESULT  WaitForDiskOrKey    (const std::vector<CassoLinkBlockDevice> & units, const std::vector<std::string> & lines, Byte & outKey, Byte & outUnit) override;
     HRESULT  BuildBlockModule    (std::vector<Byte> & outModule) const;
 
     //  A block device's error as words for the user, with the block.
@@ -508,7 +530,12 @@ public:
     //  A request of the module loaded, and the first packet in reply.
     HRESULT  RequestModule     (Byte command, std::span<const Byte> payload, CassoLinkPacket & outReply);
 
+    //  The rows in as many Session screen packets as their bytes take, each
+    //  with the index of its first row.
     HRESULT  SendSessionScreen (bool active, Byte tone, const std::vector<std::string> & rows);
+    HRESULT  SendScreenPart    (const std::vector<Byte> & screen);
+
+    static constexpr size_t  kSessionScreenBytes = 255;
 
     //  Space or Q on the Apple, with no drive running there: its code.
     //  Any Cancel ends the wait with ERROR_CANCELLED.
@@ -563,7 +590,7 @@ private:
 
     HRESULT  AwaitReady        ();
     HRESULT  ReadReply         (CassoLinkPacket & outPacket);
-    HRESULT  WaitForKeyOnce    (const std::vector<std::string> & lines, Byte mode, Byte & outKey);
+    HRESULT  WaitForKeyOnce    (Byte command, std::vector<Byte> prompt, const std::vector<std::string> & lines, Byte & outKey, Byte & outUnit);
     Byte     GetRequestDrive   (Byte drive) const { return m_quiet ? (Byte) (drive | kQuietDrive) : drive; }
     HRESULT  ReadSectorsOnce   (Byte drive, Byte track, std::span<const Byte> sectors, std::vector<Byte> & outData, std::vector<bool> & outRead, CassoLinkStatus & outStatus);
     HRESULT  ReadCrcsOnce      (Byte drive, Byte track, std::span<const Byte> sectors, std::vector<Word> & outCrcs, std::vector<bool> & outRead, CassoLinkStatus & outStatus);
@@ -618,7 +645,7 @@ private:
     void     TakeReceived      (std::span<const Byte> bytes);
 
     HRESULT  ReadStatus        (const CassoLinkPacket & packet, CassoLinkStatus & outStatus);
-    void     MakeBlockRequest  (const CassoLinkBlockDevice & device, uint32_t first, Byte count, bool verify, std::vector<Byte> & outRequest) const;
+    void     MakeBlockRequest  (const CassoLinkBlockDevice & device, uint32_t first, Byte count, bool verify, Byte stride, std::vector<Byte> & outRequest) const;
     HRESULT  SendBlock         (uint32_t block, std::span<const Byte> data);
     HRESULT  SendPacket        (Byte command, std::span<const Byte> payload);
     HRESULT  LoadProgram       ();
@@ -650,6 +677,7 @@ private:
     std::atomic<uint64_t>           m_lastHeardMs     { 0 };
     std::atomic<uint64_t>           m_lastPacketMs    { 0 };   // the last packet sent or decoded
     Byte                            m_progressStart   = 0;
+    Byte                            m_barDrive        = 0;
     Byte                            m_progressEnd     = 0;
     std::function<void (bool)>      m_waitObserver;
     std::array<bool, 2>             m_writeProtected  = { false, false };
@@ -662,6 +690,7 @@ private:
     bool                            m_ignoreFreeCard  = false;
     bool                            m_cardCapture     = false;   // the capture module loaded is the build for a language card
     bool                            m_blockCrc        = true;
+    BlockStrideTuner                m_strideTuner;
     LinkByteFault                   m_pcFault;
     std::optional<LinkFault>        m_appleFault;
     int                             m_requests        = 0;   // requests sent since the Apple's fault was armed

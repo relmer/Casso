@@ -2597,6 +2597,10 @@ void DxuiToolbar::PaintFlyout (IDxuiPainter & painter, IDxuiTextRenderer & text,
         return;
     }
 
+    // Text is composited after the fills it was queued with, so the text
+    // under the flyout is flushed first, or it is drawn over the panel.
+    painter.FlushLayer();
+
     // The flyout floats over the window like a popup, so it wears the same
     // shadow and overlay radius a popup's card does -- drawn here in the
     // window, since the flyout is not a separate surface.

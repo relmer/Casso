@@ -43,6 +43,10 @@ struct DxuiRadioOption
     // Optional text after the label on its line, muted and in the monospace
     // face, such as an example of what the option produces.
     std::wstring  sample;
+
+    // False grays the option out: it can't be clicked or arrowed to, and its
+    // button, label and description are drawn in the disabled color.
+    bool          enabled = true;
 };
 
 

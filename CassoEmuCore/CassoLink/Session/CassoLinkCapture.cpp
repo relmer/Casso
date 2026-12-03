@@ -474,6 +474,7 @@ HRESULT CassoLinkCapture::ProbeHasData (CassoLinkHost & host, Byte drive, std::s
     for (int track : kProbeTracks)
     {
         hr = ReadOnce (run, track * 4, 0, 1, 1, CassoLinkHost::kNoSync, {}, bytes, missed);
+        BAIL_OUT_IF (hr == s_kNoDisk, S_OK);
         CHR (hr);
 
         outHasData = FindReference (bytes, start, length) && length != 0;
@@ -516,6 +517,7 @@ HRESULT CassoLinkCapture::ProbeRevolution (CassoLinkHost & host, Byte drive, std
     outSame = false;
 
     hr = ReadOnce (run, 0, 0, 1, 1, CassoLinkHost::kNoSync, {}, bytes, missed);
+    BAIL_OUT_IF (hr == s_kNoDisk, S_OK);
     CHR (hr);
 
     isFound = FindReference (bytes, start, length) && length != 0;
@@ -596,6 +598,9 @@ HRESULT CassoLinkCapture::ReadOnce (Run & run, int position, Byte delay, int rea
     outMissed = syncPosition != CassoLinkHost::kNoSync && status.error == CassoLinkHost::kErrorNotFound;
     BAIL_OUT_IF (outMissed, S_OK);
 
+    //  With no marker to wait on, not found is a drive that didn't return a
+    //  nibble: no disk.
+    CBREx (status.error != CassoLinkHost::kErrorNotFound, s_kNoDisk);
     CBREx (status.error == 0, HRESULT_FROM_WIN32 (ERROR_READ_FAULT));
 
     run.writeProtected = run.writeProtected || status.done == CassoLinkHost::kCaptureProtected;

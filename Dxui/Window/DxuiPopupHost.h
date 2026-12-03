@@ -392,6 +392,12 @@ public:
     static bool  ShouldDismissForTest    (DxuiPopupDismiss        policy,
                                           DxuiPopupDismissReason  reason);
 
+    //
+    //  Returns true when a press's release has yet to come and the
+    //  popup takes the mouse to drop it.
+    //
+    static bool  IsReleaseToSwallow      (UINT msg, bool isOpen, bool isButtonDown);
+
 private:
     static RECT  GetWorkAreaForRect (const RECT & rectScreenPx);
     static RECT  PlaceOnEdge        (const RECT & anchor, DxuiPopupPlacement edge, SIZE popupSizePx);

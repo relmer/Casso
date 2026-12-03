@@ -3906,7 +3906,8 @@ void DxuiHwndSource::HandleDpiChanged (WPARAM wp, LPARAM lp)
 //  Resizes the swap chain's buffers to widthPx x heightPx and recreates the
 //  back-buffer RTV. The explicit size is passed rather than (0, 0), because a
 //  composition swap chain has no window to take its size from. A zero extent
-//  is skipped, so the buffers of a minimized window are not discarded.
+//  is skipped, so the buffers of a minimized window are not discarded, and
+//  so is one past the largest texture D3D11 creates.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -3916,7 +3917,8 @@ void DxuiHwndSource::ResizeSwapChain (UINT widthPx, UINT heightPx)
 
 
 
-    if (m_swapChain && widthPx > 0 && heightPx > 0)
+    if (m_swapChain && widthPx  > 0 && widthPx  <= D3D11_REQ_TEXTURE2D_U_OR_V_DIMENSION
+                    && heightPx > 0 && heightPx <= D3D11_REQ_TEXTURE2D_U_OR_V_DIMENSION)
     {
         ReleaseBackBufferRtv();
         (void) m_swapChain->ResizeBuffers (0, widthPx, heightPx, DXGI_FORMAT_UNKNOWN, m_swapChainFlags);
@@ -4064,6 +4066,14 @@ void DxuiHwndSource::HandleSize (WPARAM wp, LPARAM lp)
     else if (wp == SIZE_RESTORED)
     {
         NotifySystemButtonsMaximized (false);
+    }
+
+    // WM_SIZE reports a client height of -1, as 65535, while the window is
+    // shorter than its frame, so the client rect is the size used.
+    if (m_hwnd != nullptr && GetClientRect (m_hwnd, &rcClient))
+    {
+        widthPx  = (UINT) std::max<LONG> (rcClient.right  - rcClient.left, 0);
+        heightPx = (UINT) std::max<LONG> (rcClient.bottom - rcClient.top,  0);
     }
 
     // Resize the swap chain to the new client extent (see ResizeSwapChain),

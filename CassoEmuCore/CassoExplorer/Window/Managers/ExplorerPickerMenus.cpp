@@ -116,14 +116,13 @@ std::vector<DxuiPopupMenuItem> ExplorerPickerMenus::GetListItems (int group)
 //
 //  A file's first row is the picker's confirm and a folder's is Open, each
 //  as Enter does. Explorer's icon row of Cut, Copy, Paste, Rename and Delete
-//  goes above them, then Copy as path and Properties.
+//  goes above them, then Open file location, Copy as path and Properties.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void ExplorerPickerMenus::AddSelectionRows (std::vector<DxuiPopupMenuItem> & items)
 {
     std::vector<std::shared_ptr<const DxuiCommand>>  iconCommands;
-    std::vector<DxuiPopupMenuItem>                   primary;
     std::vector<int>                                 selected = m_context.browser.GetSelectedRows();
     std::wstring                                     file;
     Location                                         location;
@@ -146,40 +145,17 @@ void ExplorerPickerMenus::AddSelectionRows (std::vector<DxuiPopupMenuItem> & ite
         m_context.menus.AddMenuCommand (items, L"&Open", [this, location]() { m_context.addressBar.GoToLocation (location); }, L"Enter");
     }
 
-    for (CassoExplorerActions::Verb verb : GetPickerVerbs (m_context.actions.GetListVerbs()))
-    {
-        std::shared_ptr<DxuiCommand>  command;
-
-        if (ExplorerMenus::GetVerbGlyph (verb) == nullptr || (verb == CassoExplorerActions::Verb::Paste && !m_context.shellVerbs.ClipboardHasFiles()))
-        {
-            continue;
-        }
-
-        command           = std::make_shared<DxuiCommand>();
-        command->id       = (int) verb;
-        command->label    = ExplorerMenus::GetVerbLabel (verb);
-        command->glyph    = ExplorerMenus::GetVerbGlyph (verb);
-        command->menuSvg  = m_context.menus.GetMenuSvg (ExplorerMenus::GetVerbMenuSvgName (verb));
-        command->dispatch = [this, verb]() { m_context.verbs.RunVerb (verb); };
-
-        iconCommands.push_back (command);
-        m_context.menus.GetMenuCommands().push_back (std::move (command));
-    }
-
-    std::stable_sort (iconCommands.begin(), iconCommands.end(), [] (const auto & a, const auto & b)
-    {
-        return ExplorerMenus::GetIconOrder ((CassoExplorerActions::Verb) a->id) < ExplorerMenus::GetIconOrder ((CassoExplorerActions::Verb) b->id);
-    });
-
-    if (!iconCommands.empty())
-    {
-        primary = m_context.menus.GetPrimaryItems (std::move (iconCommands));
-
-        items.insert (items.begin(), DxuiPopupMenuItem::ForSeparator());
-        items.insert (items.begin(), std::make_move_iterator (primary.begin()), std::make_move_iterator (primary.end()));
-    }
+    AddIconCommands (iconCommands);
+    m_context.menus.InsertPrimaryItems (items, std::move (iconCommands));
 
     ExplorerListMenus::AddSeparator (items);
+
+    //  A file listed from several folders opens its folder with it selected.
+    if (m_context.browser.GetSelection().CanOpenSelectedRowLocation())
+    {
+        m_context.menus.AddMenuCommand (items, L"Open file &location", [this, row = selected[0]]() { m_context.listPane.HandleHomeRowAction (row, 0); });
+        m_context.menus.GetMenuCommands().back()->menuSvg = m_context.menus.GetMenuSvg (L"windows.shortcut.opencontaining");
+    }
 
     //  A stock disk has no file at its path until it is downloaded.
     if (!m_context.listPane.IsStockDiskToFetchSelected())
@@ -209,8 +185,9 @@ void ExplorerPickerMenus::AddSelectionRows (std::vector<DxuiPopupMenuItem> & ite
 
 void ExplorerPickerMenus::AddBackgroundRows (std::vector<DxuiPopupMenuItem> & items)
 {
-    Location  current = m_context.browser.GetLocation();
-    bool      host    = current.kind == Location::Kind::HostFolder && !SearchQuery::IsId (current.path);
+    std::vector<std::shared_ptr<const DxuiCommand>>  iconCommands;
+    Location                                         current = m_context.browser.GetLocation();
+    bool                                             host    = current.kind == Location::Kind::HostFolder && !SearchQuery::IsId (current.path);
 
 
 
@@ -226,10 +203,6 @@ void ExplorerPickerMenus::AddBackgroundRows (std::vector<DxuiPopupMenuItem> & it
 
     if (host)
     {
-        m_context.menus.AddMenuCommand (items, ExplorerMenus::GetVerbLabel (CassoExplorerActions::Verb::Paste), [this]() { m_context.verbs.RunVerb (CassoExplorerActions::Verb::Paste); }, L"Ctrl+V");
-        m_context.menus.GetMenuCommands().back()->menuSvg   = m_context.menus.GetMenuSvg (ExplorerMenus::GetVerbMenuSvgName (CassoExplorerActions::Verb::Paste));
-        m_context.menus.GetMenuCommands().back()->isEnabled = [this]() { return m_context.shellVerbs.ClipboardHasFiles(); };
-
         m_context.menus.AddMenuCommand (items, ExplorerMenus::GetVerbLabel (CassoExplorerActions::Verb::NewFolder), [this]() { m_context.verbs.RunVerb (CassoExplorerActions::Verb::NewFolder); }, L"Ctrl+Shift+N");
         m_context.menus.GetMenuCommands().back()->menuSvg = m_context.menus.GetMenuSvg (L"newfolder");
     }
@@ -240,6 +213,35 @@ void ExplorerPickerMenus::AddBackgroundRows (std::vector<DxuiPopupMenuItem> & it
     {
         ExplorerListMenus::AddSeparator (items);
         AddPropertiesRow (items, [this, current]() { m_context.properties.ShowLocationProperties (current); });
+    }
+
+    AddIconCommands (iconCommands);
+    m_context.menus.InsertPrimaryItems (items, std::move (iconCommands));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerPickerMenus::AddIconCommands
+//
+//  The picker's clipboard, rename and delete verbs for the icon row. Paste
+//  is left out with no files to paste, as in the list's menu.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExplorerPickerMenus::AddIconCommands (std::vector<std::shared_ptr<const DxuiCommand>> & iconCommands)
+{
+    for (CassoExplorerActions::Verb verb : GetPickerVerbs (m_context.actions.GetListVerbs()))
+    {
+        if (ExplorerMenus::GetVerbGlyph (verb) == nullptr || (verb == CassoExplorerActions::Verb::Paste && !m_context.shellVerbs.ClipboardHasFiles()))
+        {
+            continue;
+        }
+
+        m_context.menus.AddIconCommand (iconCommands, verb);
     }
 }
 

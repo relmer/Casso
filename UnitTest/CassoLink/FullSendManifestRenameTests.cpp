@@ -95,6 +95,20 @@ public:
         return dropped;
     }
 
+    static std::string DropLastColumns (const std::string & text, int count)
+    {
+        std::string  dropped = text;
+
+
+
+        for (int i = 0; i < count; i++)
+        {
+            dropped = DropLastColumn (dropped);
+        }
+
+        return dropped;
+    }
+
 
 
 
@@ -151,9 +165,9 @@ public:
         Assert::IsTrue  (read.GetRows()[0].writeProtected);
         Assert::IsFalse (read.GetRows()[1].writeProtected);
 
-        //  The same manifest without the file-system check's column and the
-        //  write-protect column before it.
-        dropped = DropLastColumn (DropLastColumn (std::string (bytes.begin(), bytes.end())));
+        //  The same manifest without the size, the unreadable blocks, the
+        //  file-system check's column and the write-protect column.
+        dropped = DropLastColumns (std::string (bytes.begin(), bytes.end()), 4);
 
         AssertSucceeded (older.Parse (std::vector<Byte> (dropped.begin(), dropped.end())));
         Assert::AreEqual ((size_t) 2, older.GetRows().size());
@@ -187,7 +201,7 @@ public:
         Assert::AreEqual (std::string (FullSendManifest::kCheckBad), read.GetRows()[0].fsCheck);
         Assert::IsTrue   (read.GetRows()[1].fsCheck.empty());
 
-        dropped = DropLastColumn (std::string (bytes.begin(), bytes.end()));
+        dropped = DropLastColumns (std::string (bytes.begin(), bytes.end()), 3);
 
         AssertSucceeded (older.Parse (std::vector<Byte> (dropped.begin(), dropped.end())));
         Assert::AreEqual ((size_t) 2, older.GetRows().size());

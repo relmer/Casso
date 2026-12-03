@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "CassoLink/FullSend/FullSendManifest.h"
+#include "CassoLink/FullSend/FullSendScreen.h"
 
 
 
@@ -73,7 +74,9 @@ enum class FullSendDiskState : Byte
 //
 //  One drive's disk in the Full Send window: its state, title, a mark per
 //  track, and in a raw capture a mark per quarter track with the pass and
-//  the reads done. Times are the status's clock, in seconds; a negative
+//  the reads done. A 3.5-inch disk has no tracks to mark: blocks is its
+//  size, 0 for a 5.25-inch disk, with the blocks read and those that
+//  couldn't be. Times are the status's clock, in seconds; a negative
 //  secondsLeft is no estimate.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -100,6 +103,12 @@ struct FullSendDriveStatus
     double                             secondsLeft = -1.0;
     double                             diskSeconds = 0.0;
     double                             lineSeconds = 0.0;
+    int                                blocks      = 0;
+    int                                blocksRead  = 0;
+    int                                badBlocks   = 0;
+
+    bool  IsBlockDisk () const { return blocks > 0; }
+    int   GetSizeKb   () const { return blocks / 2; }
 };
 
 
@@ -156,16 +165,16 @@ struct FullSendTotals
 
 struct FullSendSnapshot
 {
-    FullSendActivity                    activity = FullSendActivity::None;
-    int                                 drive    = 0;       // the activity's drive, or 0
-    double                              waited   = 0.0;     // seconds waiting for the Apple
-    std::string                         reason;             // why the session ended
-    std::array<FullSendDriveStatus, 2>  drives;
-    std::array<bool, 2>                 present  = { true, true };  // clear for a drive the Apple lacks
-    FullSendTotals                      totals;
-    std::vector<FullSendDoneDisk>       disks;              // newest first
-    std::vector<FullSendLine>           lines;
-    uint64_t                            revision = 0;
+    FullSendActivity                                          activity = FullSendActivity::None;
+    int                                                       drive    = 0;       // the activity's drive, or 0
+    double                                                    waited   = 0.0;     // seconds waiting for the Apple
+    std::string                                               reason;             // why the session ended
+    std::array<FullSendDriveStatus, FullSendScreen::kDrives>  drives;
+    std::array<bool, FullSendScreen::kDrives>                 present  = { true, true };  // clear for a drive the Apple lacks, and a 3.5-inch drive it doesn't list
+    FullSendTotals                                            totals;
+    std::vector<FullSendDoneDisk>                             disks;              // newest first
+    std::vector<FullSendLine>                                 lines;
+    uint64_t                                                  revision = 0;
 };
 
 
@@ -216,6 +225,11 @@ public:
     //  haveTracks are the tracks a check read, marked without counting
     //  toward the disk's rate.
     void  BeginDisk      (int drive, bool verified, std::span<const int> haveTracks);
+    //  A 3.5-inch disk of `blocks` blocks: begun, and its blocks read so far
+    //  and the unreadable ones among them.
+    void  BeginBlockDisk (int drive, int blocks);
+    void  MarkBlocks     (int drive, int read, int unreadable);
+
     void  SetTitle       (int drive, const std::string & title, const std::string & fileSystem);
     void  SetWriting     (int drive);
     void  MarkTrack      (int drive, int track, FullSendTrackMark mark);
@@ -265,11 +279,12 @@ private:
     struct Sample
     {
         bool    verified = false;
+        bool    blocks   = false;   // a 3.5-inch disk
         double  seconds  = 0.0;
     };
 
     FullSendDriveStatus & GetDrive      (int drive) { return m_snapshot.drives[GetIndex (drive)]; }
-    static size_t         GetIndex      (int drive) { return drive == 2 ? 1 : 0; }
+    static size_t         GetIndex      (int drive) { return (drive >= 1 && drive <= (int) FullSendScreen::kDrives) ? (size_t) drive - 1 : 0; }
     double                EstimateLeft  (size_t index, double now) const;
     static int            CountRead     (const FullSendDriveStatus & drive);
     void                  AddTimedLine  (const std::string & text, int drive = 0);
@@ -292,6 +307,6 @@ private:
     std::vector<Sample>                               m_samples;   // the sector images sent
     std::vector<FullSendBoot>                         m_boots;   // each boot result the session hasn't taken
     std::set<std::string>                             m_booted;  // each file with a boot result
-    std::array<int, 2>                                m_baseCount   = { 0, 0 };   // the tracks each drive's disk began with
-    std::array<double, 2>                             m_lastMark    = { 0.0, 0.0 };   // when each drive's latest track or read was marked
+    std::array<int, FullSendScreen::kDrives>          m_baseCount   = {};   // the tracks each drive's disk began with
+    std::array<double, FullSendScreen::kDrives>       m_lastMark    = {};   // when each drive's latest track or read was marked
 };

@@ -336,6 +336,18 @@ public:
     }
 
 
+    //  A row whose command opened a dialog returns with the button already
+    //  released, so the closed popup doesn't take the mouse; one that is
+    //  waiting for a release that never comes would take every click.
+    TEST_METHOD (PickedRow_TakesTheReleaseOnlyWhileTheButtonIsDown)
+    {
+        Assert::IsTrue  (DxuiPopupHost::IsReleaseToSwallow (WM_LBUTTONDOWN, false, true),  L"closed by the press, button down");
+        Assert::IsFalse (DxuiPopupHost::IsReleaseToSwallow (WM_LBUTTONDOWN, false, false), L"closed, and a dialog had the release");
+        Assert::IsFalse (DxuiPopupHost::IsReleaseToSwallow (WM_LBUTTONDOWN, true,  true),  L"still open");
+        Assert::IsFalse (DxuiPopupHost::IsReleaseToSwallow (WM_RBUTTONDOWN, false, true),  L"a right press");
+    }
+
+
     TEST_METHOD (OnClickAnywhere_DismissesOnEveryClick)
     {
         Assert::IsTrue  (DxuiPopupHost::ShouldDismissForTest (DxuiPopupDismiss::OnClickAnywhere,

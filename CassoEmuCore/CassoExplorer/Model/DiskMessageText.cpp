@@ -71,16 +71,73 @@ std::wstring DiskMessageText::ShortenPaths (const std::wstring & message)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DiskMessageText::MakeSentences
+//
+//  Each line of a disk command's refusals, "path: reason", as a sentence.
+//  A reason that continues the image's name, as "is write-protected" does,
+//  follows the path with a space in place of the colon. A line that starts
+//  with a path ends in a period. Other lines are left as they are.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DiskMessageText::MakeSentences (const std::wstring & message)
+{
+    std::wstring  out;
+    size_t        start = 0;
+
+
+
+    while (start < message.size())
+    {
+        size_t        end    = message.find (L'\n', start);
+        std::wstring  line   = message.substr (start, (end == std::wstring::npos) ? std::wstring::npos : end - start);
+        bool          isPath = line.size() > 3 && iswalpha (line[0]) && line[1] == L':' && line[2] == L'\\';
+        size_t        colon  = isPath ? line.find (L": ", 2) : std::wstring::npos;
+
+        while (!line.empty() && (line.back() == L'\r' || line.back() == L' '))
+        {
+            line.pop_back();
+        }
+
+        if (colon != std::wstring::npos && colon + 2 < line.size() && iswlower (line[colon + 2]))
+        {
+            line = line.substr (0, colon) + L" " + line.substr (colon + 2);
+        }
+
+        if (isPath && !line.empty() && line.back() != L'.' && line.back() != L'?' && line.back() != L'!')
+        {
+            line += L'.';
+        }
+
+        out  += line + ((end == std::wstring::npos) ? L"" : L"\n");
+        start = (end == std::wstring::npos) ? message.size() : end + 1;
+    }
+
+    return out;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DiskMessageText::FormatLinkError
 //
 //  A disk whose sectors read but whose data is no volume detection recognizes
-//  gets the same sentence as an image with no file system; any other failure
-//  with no message is a drive that could not be read.
+//  gets the same sentence as an image with no file system, and a block
+//  device with no disk is reported as one; any other failure with no message
+//  is a drive that could not be read.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::wstring DiskMessageText::FormatLinkError (HRESULT result, const std::string & message)
 {
+    if (result == HRESULT_FROM_WIN32 (ERROR_NOT_READY))
+    {
+        return L"There's no disk in this drive.";
+    }
+
     if (!message.empty())
     {
         return TextEncoding::NarrowToWide (message);

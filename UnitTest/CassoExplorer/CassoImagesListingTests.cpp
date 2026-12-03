@@ -156,6 +156,29 @@ public:
 
 
 
+    TEST_METHOD (LastUsedSortsADiskInADriveFirst)
+    {
+        std::vector<CatalogRow>  rows(3);
+        std::wstring             order;
+
+
+
+        rows[0].name = L"aztec.dsk";    rows[0].lastUsedUnix = 500;
+        rows[1].name = L"zork.dsk";     rows[1].lastUsedUnix = 0;    rows[1].inDrive = L"slot 6 drive 1";
+        rows[2].name = L"choplifter";   rows[2].lastUsedUnix = 300;
+
+        CatalogModel::Sort (rows, CatalogModel::Column::LastUsed, true);
+
+        for (const CatalogRow & row : rows)
+        {
+            order += row.name + L";";
+        }
+
+        Assert::AreEqual (std::wstring (L"zork.dsk;aztec.dsk;choplifter;"), order);
+    }
+
+
+
     TEST_METHOD (CassoNodeListsImagesNotFolders)
     {
         Host                       host;

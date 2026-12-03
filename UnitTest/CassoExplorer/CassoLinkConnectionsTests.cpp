@@ -9,6 +9,7 @@
 #include "CassoExplorer/CassoExplorerDragOut.h"
 #include "CassoExplorer/Model/CassoLinkConnections.h"
 #include "CassoExplorer/Model/CassoLinkConnectionText.h"
+#include "CassoExplorer/Model/DiskMessageText.h"
 #include "CassoLink/CassoLinkSession.h"
 #include "Core/TextEncoding.h"
 #include "Machines/Apple2/Common/Dos33Skeleton.h"
@@ -257,6 +258,64 @@ public:
 
 
 
+    //  A drive being read again is listed with the volume last read, so its
+    //  node stays in the tree and stays selected.
+    TEST_METHOD (TreeEntries_ListADriveBeingReadAgain)
+    {
+        Rig                         rig;
+        VolumeListing               listing;
+        HRESULT                     result = S_OK;
+        std::vector<LinkTreeEntry>  entries;
+
+
+
+        Assert::IsTrue (rig.WaitForListing (1, listing, result));
+        Assert::IsTrue (rig.WaitForListing (2, listing, result));
+
+        rig.links->Invalidate ("Test", 1);
+        entries = rig.links->BuildTreeEntries();
+
+        Assert::AreEqual ((size_t) 2, entries[0].drives.size());
+        Assert::AreEqual (1, entries[0].drives[0].drive);
+        Assert::AreEqual (std::wstring (L"DOS 3.3 volume 200"), entries[0].drives[0].volume);
+    }
+
+
+
+
+    //  An empty drive is listed with no disk while it is read again, so its
+    //  node stays in the tree too.
+    TEST_METHOD (TreeEntries_ListAnEmptyDriveBeingReadAgain)
+    {
+        Rig                         rig;
+        VolumeListing               listing;
+        HRESULT                     result = S_OK;
+        std::vector<LinkTreeEntry>  entries;
+
+
+
+        for (int track = 0; track < 35; track++)
+        {
+            for (int sector = 0; sector < 16; sector++)
+            {
+                rig.apple.badSectors.insert ({ track, sector });
+            }
+        }
+
+        Assert::IsTrue (rig.WaitForListing (1, listing, result));
+        Assert::IsTrue (rig.WaitForListing (2, listing, result));
+        Assert::IsTrue (FAILED (result), L"the empty drive can't be read");
+
+        rig.links->Invalidate ("Test", 2);
+        entries = rig.links->BuildTreeEntries();
+
+        Assert::AreEqual ((size_t) 2, entries[0].drives.size(), L"both drives are listed");
+        Assert::AreEqual (2,          entries[0].drives[1].drive);
+        Assert::IsTrue   (entries[0].drives[1].empty);
+    }
+
+
+
 
     //  A connected Apple's drives are read without being opened, and a drive
     //  is listed only once its catalog has arrived; until then the link has
@@ -335,7 +394,86 @@ public:
         Assert::IsTrue   (device.isBlockDevice);
         Assert::AreEqual (7, device.slot);
         Assert::AreEqual (CassoLinkBlockDevices::kFirstDrive, device.drive);
-        Assert::AreEqual (std::wstring (L"Slot 7, Unit 1, 800K (/BIGDISK)"), TreeModel::GetLinkDriveLabel (device));
+        Assert::AreEqual (std::wstring (L"HARD DISK (800K) S7,D1: /BIGDISK"), TreeModel::GetLinkDriveLabel (device));
+    }
+
+
+
+
+    //  A blank disk put in a block device in place of a ProDOS one has no
+    //  volume once the device's catalog is read again, though the device
+    //  list read at the start has the old disk's name.
+    TEST_METHOD (ABlockDeviceGivenABlankDisk_LosesTheOldVolumeOnTheNextRead)
+    {
+        Rig                         rig;
+        std::vector<LinkTreeEntry>  entries;
+        std::vector<Byte>           volume (1600 * 512, 0);
+        auto                        until = std::chrono::steady_clock::now() + std::chrono::seconds (20);
+
+        AssertSucceeded (ProDosSkeleton::Write (volume, "OLDDISK"));
+        rig.apple.blockDisk = volume;
+
+        AssertSucceeded (rig.links->Start ("Test"));
+
+        do
+        {
+            rig.links->ProbeDrives();
+            entries = rig.links->BuildTreeEntries();
+            std::this_thread::yield();
+        }
+        while ((entries[0].drives.size() < 3 || entries[0].drives.back().volume != L"/OLDDISK") && std::chrono::steady_clock::now() < until);
+
+        Assert::AreEqual (std::wstring (L"/OLDDISK"), entries[0].drives.back().volume);
+
+        //  The bytes are cleared in place, as the session may read them.
+        std::fill (rig.apple.blockDisk.begin(), rig.apple.blockDisk.end(), (Byte) 0);
+        rig.links->Invalidate ("Test", CassoLinkBlockDevices::kFirstDrive);
+
+        do
+        {
+            rig.links->ProbeDrives();
+            entries = rig.links->BuildTreeEntries();
+            std::this_thread::yield();
+        }
+        while (!entries[0].drives.back().volume.empty() && std::chrono::steady_clock::now() < until);
+
+        Assert::IsTrue (entries[0].drives.back().volume.empty(), L"the blank disk has no volume");
+    }
+
+
+
+
+    //  A block device with no disk is labeled so, and its listing fails as
+    //  a drive with no disk, which the pane reports in those words.
+    TEST_METHOD (ABlockDeviceWithNoDisk_IsListedWithNoDisk)
+    {
+        Rig                         rig;
+        std::vector<LinkTreeEntry>  entries;
+        VolumeListing               listing;
+        VolumeKind                  kind   = VolumeKind::Unknown;
+        HRESULT                     result = S_OK;
+        std::string                 message;
+        auto                        until  = std::chrono::steady_clock::now() + std::chrono::seconds (20);
+
+        rig.apple.blockDisk.assign (1600 * 512, 0);
+        rig.apple.blockOffline = true;
+
+        AssertSucceeded (rig.links->Start ("Test"));
+
+        do
+        {
+            rig.links->ProbeDrives();
+            entries = rig.links->BuildTreeEntries();
+            std::this_thread::yield();
+        }
+        while ((entries[0].drives.size() < 3 || !entries[0].drives.back().empty) && std::chrono::steady_clock::now() < until);
+
+        Assert::AreEqual ((size_t) 3, entries[0].drives.size());
+        Assert::AreEqual (std::wstring (L"HARD DISK (800K) S7,D1 (no disk)"), TreeModel::GetLinkDriveLabel (entries[0].drives[2]));
+
+        Assert::IsTrue   (rig.links->TryGetListing ("Test", CassoLinkBlockDevices::kFirstDrive, std::string(), listing, kind, result, message));
+        Assert::IsTrue   (result == HRESULT_FROM_WIN32 (ERROR_NOT_READY));
+        Assert::AreEqual (std::wstring (L"There's no disk in this drive."), DiskMessageText::FormatLinkError (result, message));
     }
 
 
@@ -353,7 +491,7 @@ public:
         device.device        = L".D1";
         device.volume        = L"/UTILITIES";
 
-        Assert::AreEqual (std::wstring (L".D1, 140K (/UTILITIES)"), TreeModel::GetLinkDriveLabel (device));
+        Assert::AreEqual (std::wstring (L".D1, 140K: /UTILITIES"), TreeModel::GetLinkDriveLabel (device));
     }
 
 

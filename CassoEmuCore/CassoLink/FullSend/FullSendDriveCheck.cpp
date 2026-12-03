@@ -50,9 +50,11 @@ HRESULT FullSendDriveCheck::Check (int drive, FullSendCheckedDisk & outDisk)
 
 
 
-    outDisk        = {};
-    record.repeat  = false;
-    record.swapped = false;
+    outDisk              = {};
+    record.repeat        = false;
+    record.swapped       = false;
+    record.ejectedRepeat = false;
+    record.ejectedBlank  = false;
 
     BAIL_OUT_IF (!present, S_OK);
 
@@ -63,8 +65,16 @@ HRESULT FullSendDriveCheck::Check (int drive, FullSendCheckedDisk & outDisk)
     hr = m_context.ShowScreen();
     CHR (hr);
 
-    hr = ReadFingerprint (drive, outDisk, stable);
-    CHR (hr);
+    if (FullSendDrive::IsBlockDrive (drive))
+    {
+        hr = CheckBlockDisk (drive, outDisk, stable);
+        CHR (hr);
+    }
+    else
+    {
+        hr = ReadFingerprint (drive, outDisk, stable);
+        CHR (hr);
+    }
 
     if (outDisk.noSectors)
     {
@@ -97,13 +107,114 @@ HRESULT FullSendDriveCheck::Check (int drive, FullSendCheckedDisk & outDisk)
 
     record.blank = false;
 
-    if (outDisk.check == FullSendDiskCheck::New)
+    if (outDisk.check == FullSendDiskCheck::New && !FullSendDrive::IsBlockDrive (drive))
     {
         hr = CheckBlank (drive, outDisk);
         CHR (hr);
     }
+    else if (outDisk.check == FullSendDiskCheck::New && FullSendDisk::IsBlankProDosVolume (outDisk.image))
+    {
+        MarkBlank (drive, outDisk, "ProDOS");
+    }
+    else if (outDisk.check == FullSendDiskCheck::New)
+    {
+        record.blankDisk.clear();
+    }
 
     hr = ShowResult (drive, outDisk);
+    CHR (hr);
+
+    //  A 3.5-inch repeat or blank goes out of the drive, except one that was
+    //  ejected before and put in again, which its drive's number sends.
+    if (record.repeat && FullSendDrive::IsBlockDrive (drive) && outDisk.fingerprint != record.ejected)
+    {
+        bool  blank = record.blank;
+
+        hr = Eject (drive, outDisk.fingerprint);
+        CHR (hr);
+
+        record.ejectedBlank  = blank;
+        record.ejectedRepeat = !blank;
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendDriveCheck::CheckBlockDisk
+//
+//  A 3.5-inch drive's disk by its boot blocks and directory, blocks 0 to 5,
+//  read until two reads match. Its fingerprint is a hash of blocks 0 and 2
+//  to 5: block 2 is a ProDOS or Pascal volume's directory or an HFS disk's
+//  master directory block. A drive whose STATUS has no disk isn't read, and a
+//  read that fails, with no disk or with one that doesn't read, is an empty
+//  drive. The check's image is the disk's size, with those blocks.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT FullSendDriveCheck::CheckBlockDisk (int drive, FullSendCheckedDisk & outDisk, bool & outStable)
+{
+    constexpr size_t        kPrintBytes = (size_t) FullSendDrive::kBootBlocks * FullSendDrive::kBlockBytes;
+    HRESULT                 hr          = S_OK;
+    const FullSendDrive   * device      = m_context.FindBlockDrive (drive);
+    bool                    hasDisk     = false;
+    uint32_t                size        = 0;
+    Byte                    error       = 0;
+    std::vector<Byte>       blocks;
+    std::vector<Byte>       previous;
+    std::vector<Byte>       printed;
+    DriveRecord           & record      = GetRecord (drive);
+
+
+
+    outStable    = false;
+    record.empty = false;
+
+    CBRAEx (device != nullptr, E_INVALIDARG);
+
+    hr = m_context.link.HasBlockDisk (drive, hasDisk);
+    CHR (hr);
+
+    record.empty = !hasDisk;
+    BAIL_OUT_IF (!hasDisk, S_OK);
+
+    //  A disk put in during the Full Send may be another size than the one
+    //  the drive had when it started.
+    hr = m_context.link.GetBlockCount (drive, size);
+    CHR (hr);
+
+    if (size != 0 && size != device->blocks)
+    {
+        m_context.SetBlockCount (drive, size);
+    }
+
+    for (int read = 0; read < kFingerprintReads && !outStable; read++)
+    {
+        hr = m_context.link.ReadBlocks (drive, 0, (uint32_t) FullSendDrive::kBootBlocks, blocks, error);
+        CHR (hr);
+
+        record.empty = error == FullSendDrive::kNoDisk;
+        BAIL_OUT_IF (error != 0 || blocks.size() != kPrintBytes, S_OK);
+
+        outStable = read > 0 && blocks == previous;
+        previous  = blocks;
+    }
+
+    BAIL_OUT_IF (!outStable, S_OK);
+
+    outDisk.image.assign ((size_t) device->blocks * FullSendDrive::kBlockBytes, 0);
+    std::copy (previous.begin(), previous.end(), outDisk.image.begin());
+
+    printed.assign (previous.begin(), previous.begin() + FullSendDrive::kBlockBytes);
+    printed.insert (printed.end(), previous.begin() + 2 * FullSendDrive::kBlockBytes, previous.end());
+
+    hr = FullSendDisk::ComputeHash (printed, outDisk.fingerprint);
     CHR (hr);
 
 Error:
@@ -411,7 +522,7 @@ void FullSendDriveCheck::ReportRepeat (int drive, const FullSendCheckedDisk & di
 
     if (match == nullptr)
     {
-        m_context.Report (std::format ("The disk in drive {} changed while it was read. Press {} on the Apple to read it again.", drive, drive), drive);
+        m_context.Report (std::format ("The disk in drive {} changed while it was being read. Press {} on the Apple to read it again.", drive, drive), drive);
     }
     else
     {
@@ -470,20 +581,7 @@ HRESULT FullSendDriveCheck::CheckBlank (int drive, FullSendCheckedDisk & ioDisk)
 
     if (isBlank)
     {
-        ioDisk.check  = FullSendDiskCheck::Blank;
-        ioDisk.system = system;
-        record.blank  = true;
-        record.repeat = true;
-
-        m_context.screen.GetName (drive) = system;
-
-        if (record.blankDisk != ioDisk.fingerprint)
-        {
-            record.blankDisk = ioDisk.fingerprint;
-            m_context.status.AddBlank();
-        }
-
-        m_context.Report (std::format ("The disk in drive {} is formatted for {} but is blank, so it wasn't sent. Press {} on the Apple to send it anyway.", drive, system, drive), drive);
+        MarkBlank (drive, ioDisk, system);
     }
     else
     {
@@ -492,6 +590,99 @@ HRESULT FullSendDriveCheck::CheckBlank (int drive, FullSendCheckedDisk & ioDisk)
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendDriveCheck::MarkBlank
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void FullSendDriveCheck::MarkBlank (int drive, FullSendCheckedDisk & ioDisk, const std::string & system)
+{
+    DriveRecord  & record = GetRecord (drive);
+
+
+
+    ioDisk.check  = FullSendDiskCheck::Blank;
+    ioDisk.system = system;
+    record.blank  = true;
+    record.repeat = true;
+
+    m_context.screen.GetName (drive) = system;
+
+    if (record.blankDisk != ioDisk.fingerprint)
+    {
+        record.blankDisk = ioDisk.fingerprint;
+        m_context.status.AddBlank();
+    }
+
+    m_context.Report (std::format ("The disk in drive {} is formatted for {} but is blank, so it wasn't sent. Press {} on the Apple to send it anyway.", drive, system, drive), drive);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendDriveCheck::Eject
+//
+//  The drive's error from the eject is ignored: a disk that stays in is
+//  found again by the next check, with the fingerprint ejected, and listed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT FullSendDriveCheck::Eject (int drive, const std::string & fingerprint)
+{
+    HRESULT        hr     = S_OK;
+    DriveRecord  & record = GetRecord (drive);
+
+
+
+    BAIL_OUT_IF (!FullSendDrive::IsBlockDrive (drive), S_OK);
+
+    hr = m_context.link.EjectDisk (drive);
+    CHR (hr);
+
+    record.ejected = fingerprint;
+    record.empty   = true;
+    record.repeat  = false;
+    record.blank   = false;
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendDriveCheck::GetEmptyDrives
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<int> FullSendDriveCheck::GetEmptyDrives (const std::vector<int> & drives) const
+{
+    std::vector<int>  empty;
+
+
+
+    for (int drive : drives)
+    {
+        if (FullSendDrive::IsBlockDrive (drive) && GetRecord (drive).empty)
+        {
+            empty.push_back (drive);
+        }
+    }
+
+    return empty;
 }
 
 

@@ -116,6 +116,7 @@ public:
     //  blocks when it has any; and the module the host loaded, by its
     //  header's id and version.
     std::vector<Byte>                 blockDisk;
+    std::atomic<bool>                 blockOffline   { false };   // a read fails as the drive with no disk does
     std::atomic<int>                  blocksRead     { 0 };
     std::atomic<int>                  blocksWritten  { 0 };
 
@@ -652,8 +653,13 @@ private:
         }
         else if (!blockDisk.empty())
         {
+            //  The firmware's name, padded with spaces as SmartPort pads it,
+            //  and the subtype.
+            static constexpr Byte  kUnit[17] = { 11, 'H', 'A', 'R', 'D', ' ', 'D', 'I', 'S', 'K', ' ', ' ', 0, 0, 0, 0, 0x20 };
+
             reply.insert (reply.end(), { 7, 1, 1, (Byte) blocks, (Byte) (blocks >> 8), (Byte) (blocks >> 16), 2, (Byte) (blockDisk[2 * 512 + 4] & 0x0F) });
             reply.insert (reply.end(), blockDisk.begin() + 2 * 512 + 5, blockDisk.begin() + 2 * 512 + 20);
+            reply.insert (reply.end(), std::begin (kUnit), std::end (kUnit));
         }
 
         SendPacket (line, CassoLinkCodec::kBlockDevices, reply);
@@ -664,6 +670,12 @@ private:
     {
         uint32_t  first = (uint32_t) request.at (3) | ((uint32_t) request.at (4) << 8) | ((uint32_t) request.at (5) << 16);
         Byte      count = request.at (6);
+
+        if (blockOffline)
+        {
+            SendPacket (line, CassoLinkCodec::kStatus, { 1, request.at (0), request.at (1), 0, CassoLinkHost::kBlockOffline });
+            return;
+        }
 
         for (uint32_t block = first; block < first + count; block++)
         {

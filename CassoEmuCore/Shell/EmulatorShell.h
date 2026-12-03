@@ -477,6 +477,9 @@ private:
     static constexpr int  kStorageMenuBar       = 64;
     void    ShowStorageContextMenu    (int device, int x, int y);
     void    ShowDriveBarContextMenu   (int x, int y);
+    void    ShowViewContextMenu       (int x, int y);
+    void    ShowSwitchBarContextMenu  (int x, int y);
+    bool    IsOnSwitchBar             (int x, int y) const;
     bool    IsOnDriveBar              (int x, int y) const;
     void    ShowDriveContextMenu      (const DeskDrive & drive, int x, int y);
 
@@ -591,6 +594,7 @@ private:
     // in, and the machine is who knows that. Asking the model directly meant
     // every new machine with a switch panel would need another arm added here.
     bool    MachineHasCaseSwitches () const;
+    bool    IsSwitchBarShown       () const;
 
 
     // The input mapping, per machine. Adopt seeds the live state from a

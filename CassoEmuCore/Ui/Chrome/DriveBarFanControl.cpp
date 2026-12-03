@@ -2,6 +2,7 @@
 
 #include "DriveBarFanControl.h"
 #include "Core/UnicodeSymbols.h"
+#include "DriveWidget.h"
 
 
 
@@ -169,7 +170,6 @@ void DriveBarFanControl::PaintEntry (
     int      railH    = m_scaler.ToPx (kBarHeightPx);
     int      capH     = m_scaler.ToPx (kCaptionHeightPx);
     float    scale    = m_scaler.ToPxf (1.0f);
-    float    third    = (float) bandW / 3.0f;
 
 
 
@@ -181,9 +181,15 @@ void DriveBarFanControl::PaintEntry (
     painter.FillRect ((float) bandX, (float) railTop, (float) bandW, (float) railH, theme.ledIdle);
     painter.FillRect ((float) bandX, (float) railTop, (float) bandW, (float) railH, DxuiColor::ScaleAlpha (theme.driveLabel, kIdleRailAlpha));
 
-    if (view.busy)
+    if (!view.name.empty())
     {
-        painter.FillRect ((float) bandX + third, (float) railTop, third, (float) railH, theme.ledActive);
+        float    coreHalf = (float) m_scaler.ToPx (DriveWidget::kCompactBarCoreHalfPx);
+        float    cx       = (float) bandX + coreHalf + std::clamp (view.head, 0.0f, 1.0f) * ((float) bandW - 2.0f * coreHalf);
+        float    cy       = (float) railTop + (float) railH * 0.5f;
+        int64_t  nowMs    = (int64_t) std::chrono::duration_cast<std::chrono::milliseconds> (
+                                std::chrono::steady_clock::now().time_since_epoch()).count();
+
+        DriveWidget::PaintHeadCore (painter, theme, cx, cy, coreHalf, (float) railH, view.busy, view.lastActiveMs, nowMs);
     }
 
     hr = text.DrawString (view.title.c_str(),

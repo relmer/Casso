@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "CassoExplorer/Model/LinkDiskChoices.h"
 #include "CassoExplorer/Model/Location.h"
 #include "CassoExplorer/Model/TreeModel.h"
 
@@ -47,13 +48,11 @@ public:
     bool  TryGetTargetDrive       (const Location & drive, Location & outDrive, std::wstring & outLink, int & outNumber) const;
     bool  IsOnLinkedMachine       () const;
     void  OpenSelectedLinkDrive   ();
-    void  SaveLinkToDisk          (const Location & drive = Location());
     void  FormatAppleDisk         (const Location & location);
     void  KrunchAppleDisk         (const Location & location);
-    void  SaveLinkDiskImage       (const std::string & name);
-    void  SaveLinkProDosDisk      (const std::string & name);
-    void  SaveLinkProDosToDisk    (const Location & drive);
-    void  SaveLinkSosDisk         (const std::string & name);
+    void  WriteLinkDisk           (const Location & drive);
+    void  SaveLinkDisk            (const std::string & name);
+    bool  TryFindLink             (const std::string & name, CassoLinkSettings & outSettings) const;
 
     //  The Write to CassoLink floppy submenu for `image`, inserted in `items`
     //  at `at`, when the image is a 5.25-inch one (CassoLinkDriveManagerMenu.cpp).
@@ -61,10 +60,17 @@ public:
     static bool  IsFloppyImage        (const std::wstring & path);
 
 private:
-    void                 OfferRawCapture   (const Location & drive, const std::filesystem::path & image);
-    static std::wstring  GetProDosDiskNote ();
+    void  OfferRawCapture (const Location & drive, const std::filesystem::path & image);
 
-    bool          ChooseProDosDisk   (const std::wstring & title, const std::wstring & note, const std::wstring & confirm, bool destructive, std::filesystem::path & outDisk);
+    //  The CassoLink disk dialog's choice, and the user's disk it is made from
+    //  when it is made from one. The disk is put first in its history. False
+    //  when canceled.
+    bool  ChooseLinkDisk     (const std::wstring & title, const std::wstring & confirm, bool destructive, const std::vector<LinkDiskChoices::Choice> & choices,
+                              LinkDiskChoices::Size & ioSize, bool showSize, LinkDiskChoices::Kind & outKind, std::wstring & outUsersDisk, std::wstring * outSavePath = nullptr);
+    bool  BrowseUsersDisk    (HWND owner, LinkDiskChoices::Kind kind, LinkDiskChoices::Size size, std::wstring & ioDisk);
+    bool  BrowseSavePath     (HWND owner, LinkDiskChoices::Kind kind, LinkDiskChoices::Size size, std::wstring & ioPath);
+    void  StartLinkDiskWrite (const std::wstring & title, const std::string & link, int number, LinkDiskChoices::Kind kind, const std::wstring & usersDisk);
+
     std::wstring  GetOverwriteTarget (const std::wstring & driveId) const;
 
     void          AddWriteToFloppyRow (std::vector<DxuiPopupMenuItem> & rows, const std::wstring & link, const LinkTreeEntry::Drive & drive, const std::wstring & image);

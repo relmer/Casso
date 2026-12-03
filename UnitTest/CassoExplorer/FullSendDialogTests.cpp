@@ -87,6 +87,44 @@ public:
 
 
 
+    TEST_METHOD (A35InchDrivesLine_HasItsSizeBlocksReadAndUnreadableBlocks)
+    {
+        FullSendDriveStatus  drive;
+
+
+
+        drive.blocks     = 1600;
+        drive.blocksRead = 400;
+        drive.state      = FullSendDiskState::Sending;
+        Assert::AreEqual (std::wstring (L"800K, 400 of 1600 blocks read"), FullSendPanel::DescribeBlocks (drive));
+
+        drive.badBlocks = 1;
+        Assert::AreEqual (std::wstring (L"800K, 400 of 1600 blocks read, 1 unreadable block"), FullSendPanel::DescribeBlocks (drive));
+
+        drive.state     = FullSendDiskState::Sent;
+        drive.badBlocks = 2;
+        Assert::AreEqual (std::wstring (L"800K, 2 unreadable blocks"), FullSendPanel::DescribeBlocks (drive));
+    }
+
+
+
+    //  A disk written from an image counts its blocks written.
+    TEST_METHOD (A35InchDiskBeingWritten_CountsBlocksWritten)
+    {
+        FullSendDriveStatus  drive;
+
+
+
+        drive.blocks     = 1600;
+        drive.blocksRead = 400;
+        drive.writing    = true;
+        drive.state      = FullSendDiskState::Sending;
+
+        Assert::AreEqual (std::wstring (L"800K, 400 of 1600 blocks written"), FullSendPanel::DescribeBlocks (drive));
+    }
+
+
+
     TEST_METHOD (ARawCapturesLine_HasThePassTrackAndRead_ThenItsTwoTimes)
     {
         FullSendDriveStatus  drive;

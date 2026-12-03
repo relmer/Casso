@@ -27,7 +27,7 @@ struct TwoImgHeader
     static constexpr uint32_t  kFlagLocked        = 0x80000000;
     static constexpr uint32_t  kFlagVolumeValid   = 0x00000100;
 
-    std::array<Byte, 4>  creator     = { 'C', 'S', 'S', 'O' };
+    std::array<Byte, 4>  creator     = { 'C', 'A', 'S', 'S' };
     uint32_t             format      = kFormatProDosOrder;
     uint32_t             flags       = 0;
     uint32_t             blockCount  = 0;

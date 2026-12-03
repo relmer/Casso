@@ -13,6 +13,10 @@
 #include "Core/TextEncoding.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Devices/Disk/DiskImageStore.h"
+#include "Devices/Floppy35/Apple2cSmartPort.h"
+#include "Devices/Floppy35/Sony35Drive.h"
+#include "Devices/Floppy35/UniDisk35Drive.h"
+#include "Machines/Apple2/Apple2e/Apple2eKeyboard.h"
 #include "Seams/InProcessByteStream.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -183,6 +187,36 @@ public:
             machine->GetCpu()->SetPC (LinkProgram::kShimAddress);
         }
 
+        Sony35Drive &  GetMechanism()
+        {
+            return machine->GetRefs().apple2cSmartPort->GetPort().GetDrive (0).GetMechanism();
+        }
+
+        //  The disk ejected, and the machine run until the mechanism has no
+        //  disk.
+        void  Eject (const CassoLinkBlockDevice & device)
+        {
+            CassoLinkStatus  status;
+
+            AssertSucceeded (host->EjectDisk (device, status));
+            Assert::AreEqual ((Byte) 0, status.error);
+
+            for (int i = 0; i < 100 && GetMechanism().HasDisk(); i++)
+            {
+                machine->RunCycles (100'000ULL);
+            }
+
+            Assert::IsFalse (GetMechanism().HasDisk(), L"The CONTROL call ejects the disk");
+        }
+
+        //  fn once the machine has run `steps` frames into the next request.
+        void  After (int steps, std::function<void()> fn)
+        {
+            auto  left = std::make_shared<int> (steps);
+
+            stream->SetStepHook ([left, fn] () { if (*left > 0 && --*left == 0) { fn(); } });
+        }
+
         CassoLinkBlockDevice  ListOne()
         {
             std::vector<Byte>                  module;
@@ -227,6 +261,124 @@ public:
         Assert::AreEqual ((uint32_t) kBlocks800K, device.blocks);
         Assert::AreEqual (kKind35Disk, device.kind);
         Assert::AreEqual (GetVolumeName (disk), device.volume);
+        Assert::AreEqual ((Byte) 20, device.runBlocks);
+    }
+
+
+
+    TEST_METHOD (Eject_EjectsTheDisk_AndItsReadsFailWithNoDisk)
+    {
+        Rig                   rig (MakeDisk());
+        CassoLinkBlockDevice  device = rig.ListOne();
+        std::vector<Byte>     data;
+        CassoLinkStatus       status;
+
+
+
+        rig.Eject (device);
+
+        AssertSucceeded (rig.host->ReadBlocks (device, 0, 1, false, data, status));
+        Assert::AreEqual (CassoLinkHost::kBlockOffline, status.error);
+    }
+
+
+
+    TEST_METHOD (WaitForADiskOrAKey_EndsOnAKey)
+    {
+        Rig                   rig (MakeDisk());
+        CassoLinkBlockDevice  device = rig.ListOne();
+        Byte                  key    = 0;
+        Byte                  unit   = 0;
+
+
+
+        rig.After (30, [&rig] () { rig.machine->GetRefs().iieKeyboard->PressKey ('3'); });
+
+        AssertSucceeded (rig.host->WaitForDiskOrKey ({ device }, { "Put in a disk" }, key, unit));
+
+        Assert::AreEqual ((Byte) 0xB3, key);
+        Assert::AreEqual ((Byte) 0, unit);
+    }
+
+
+
+    //  The first unit is one the SmartPort doesn't have, whose STATUS fails,
+    //  and the second is the UniDisk, empty until its disk is inserted.
+    TEST_METHOD (WaitForADiskOrAKey_EndsWhenADiskIsInsertedInTheSecondUnit)
+    {
+        Rig                   rig (MakeDisk());
+        CassoLinkBlockDevice  device = rig.ListOne();
+        CassoLinkBlockDevice  absent = device;
+        Byte                  key    = 0;
+        Byte                  unit   = 0;
+
+
+
+        absent.unit = 2;
+        rig.Eject (device);
+
+        rig.After (120, [&rig] ()
+        {
+            std::wstring  error;
+
+            AssertSucceeded (rig.GetMechanism().Insert (rig.io, kDiskPath, {}, error));
+        });
+
+        AssertSucceeded (rig.host->WaitForDiskOrKey ({ absent, device }, { "Put in a disk" }, key, unit));
+
+        Assert::AreEqual ((Byte) 2, unit);
+        Assert::AreEqual (CassoLinkCodec::kKeyNone, key);
+    }
+
+
+
+    //  A request longer than the module's run is read in runs, each verified
+    //  on the Apple, and its blocks are the disk's, in order.
+    TEST_METHOD (ARequestOfSeveralRuns_IsReadAsTheDiskHasIt)
+    {
+        static constexpr uint32_t  kFirst = 730;     // across track 31's end into track 32
+        static constexpr Byte      kCount = 45;
+
+        std::vector<Byte>      disk   = MakeDisk();
+        Rig                    rig (disk);
+        CassoLinkBlockDevice   device = rig.ListOne();
+        std::vector<Byte>      data;
+        CassoLinkStatus        status;
+
+
+
+        for (bool verify : { false, true })
+        {
+            AssertSucceeded (rig.host->ReadBlocks (device, kFirst, kCount, verify, data, status));
+
+            Assert::AreEqual ((Byte) 0, status.error);
+            Assert::AreEqual (kCount, status.done);
+            Assert::IsTrue   (data.size() == kCount * kBlock && std::equal (data.begin(), data.end(), disk.begin() + (ptrdiff_t) (kFirst * kBlock)));
+        }
+    }
+
+
+
+    //  A read past the disk's end fails at its first block past the end,
+    //  after the blocks before it in the run are sent.
+    TEST_METHOD (ABlockThatFailsInARun_EndsTheReadAfterTheBlocksBeforeIt)
+    {
+        static constexpr uint32_t  kFirst = kBlocks800K - 5;
+        static constexpr Byte      kCount = 10;
+
+        std::vector<Byte>      disk   = MakeDisk();
+        Rig                    rig (disk);
+        CassoLinkBlockDevice   device = rig.ListOne();
+        std::vector<Byte>      data;
+        CassoLinkStatus        status;
+
+
+
+        AssertSucceeded (rig.host->ReadBlocks (device, kFirst, kCount, false, data, status));
+
+        Assert::AreNotEqual ((Byte) 0, status.error);
+        Assert::AreEqual    ((Byte) 5, status.done);
+        Assert::IsTrue      (data.size() == 5 * kBlock && std::equal (data.begin(), data.end(), disk.begin() + (ptrdiff_t) (kFirst * kBlock)));
     }
 
 

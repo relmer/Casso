@@ -292,6 +292,7 @@
     <ClCompile Include="CassoLink\CassoLinkHostProgram.cpp" />
     <ClCompile Include="CassoLink\CassoLinkHostTextForm.cpp" />
     <ClCompile Include="CassoLink\CassoLinkPacketText.cpp" />
+    <ClCompile Include="CassoLink\Host\BlockStrideTuner.cpp" />
     <ClCompile Include="CassoLink\Host\CassoLinkAdtProServer.cpp" />
     <ClCompile Include="CassoLink\Host\CassoLinkVirtualDrives.cpp" />
     <ClCompile Include="CassoLink\CassoLinkProDosDisk.cpp" />
@@ -537,7 +538,8 @@
     <ClCompile Include="CassoExplorer\CassoExplorerPromptDialog.cpp" />
     <ClCompile Include="CassoExplorer\CassoLinkActivityDialog.cpp" />
     <ClCompile Include="CassoExplorer\CassoLinkJobDialog.cpp" />
-    <ClCompile Include="CassoExplorer\CassoLinkProDosDialog.cpp" />
+    <ClCompile Include="CassoExplorer\CassoLinkBootstrapDialog.cpp" />
+    <ClCompile Include="CassoExplorer\CassoLinkDiskDialog.cpp" />
     <ClCompile Include="CassoLink\Session\CassoLinkDiskStatus.cpp" />
     <ClCompile Include="CassoExplorer\Window\Managers\CassoLinkJobManager.cpp" />
     <ClCompile Include="CassoExplorer\Window\Managers\CassoLinkListActions.cpp" />
@@ -686,6 +688,8 @@
     <ClCompile Include="CassoExplorer\Model\CassoLinkConnectionText.cpp" />
     <ClCompile Include="CassoExplorer\Model\CassoLinkFullSendOptions.cpp" />
     <ClCompile Include="CassoExplorer\Model\CassoLinkShimBuilder.cpp" />
+    <ClCompile Include="CassoExplorer\Model\LinkBootstrapChoices.cpp" />
+    <ClCompile Include="CassoExplorer\Model\LinkDiskChoices.cpp" />
     <ClCompile Include="CassoExplorer\Model\CassoLinkLogFile.cpp" />
     <ClCompile Include="Machines\Apple2\Common\VolumeImage.cpp" />
     <ClCompile Include="Machines\Apple2\Common\SectorDecodeCache.cpp" />
@@ -725,6 +729,11 @@
     <ClCompile Include="FileTypes\IigsResources.cpp" />
     <ClCompile Include="FileTypes\IigsFormats.cpp" />
     <ClCompile Include="FileTypes\OmfFile.cpp" />
+    <ClCompile Include="FileTypes\CodeTracer.cpp" />
+    <ClCompile Include="FileTypes\Listing6502.cpp" />
+    <ClCompile Include="FileTypes\ListingData.cpp" />
+    <ClCompile Include="FileTypes\OmfListing.cpp" />
+    <ClCompile Include="FileTypes\IigsCalls.cpp" />
     <ClCompile Include="FileTypes\VisiCalcSheet.cpp" />
     <ClCompile Include="FileTypes\ZMachineStory.cpp" />
     <ClCompile Include="FileTypes\DiskSaveTable.cpp" />
@@ -1121,6 +1130,7 @@
     <ClCompile Include="Cli\HostFile.cpp" />
     <ClCompile Include="Cli\CliMain.cpp" />
     <ClCompile Include="Cli\CliOutput.cpp" />
+    <ClCompile Include="Machines\Apple2\Common\BlockBootBuilder.cpp" />
     <ClCompile Include="Machines\Apple2\Common\DirectBootBuilder.cpp" />
     <ClCompile Include="Machines\Apple2\Common\Dos33Skeleton.cpp" />
     <ClCompile Include="Machines\Apple2\Common\ProDosSkeleton.cpp" />
@@ -1534,6 +1544,7 @@
     <ClCompile Include="Devices\BlockDevice\ProFileDrive.cpp" />
     <ClCompile Include="Devices\BlockDevice\ProFileCard.cpp" />
     <ClCompile Include="Devices\Floppy35\Gcr35Track.cpp" />
+    <ClCompile Include="Devices\Floppy35\Disk35Zones.cpp" />
     <ClCompile Include="Devices\Floppy35\Sony35Drive.cpp" />
     <ClCompile Include="Devices\Floppy35\Iwm.cpp" />
     <ClCompile Include="Devices\Floppy35\DeviceCpu.cpp" />
@@ -1895,7 +1906,8 @@
     <ClInclude Include="CassoExplorer\CassoExplorerPromptDialog.h" />
     <ClInclude Include="CassoExplorer\CassoLinkActivityDialog.h" />
     <ClInclude Include="CassoExplorer\CassoLinkJobDialog.h" />
-    <ClInclude Include="CassoExplorer\CassoLinkProDosDialog.h" />
+    <ClInclude Include="CassoExplorer\CassoLinkBootstrapDialog.h" />
+    <ClInclude Include="CassoExplorer\CassoLinkDiskDialog.h" />
     <ClInclude Include="CassoLink\Session\CassoLinkDiskStatus.h" />
     <ClInclude Include="CassoExplorer\Window\Managers\CassoLinkJobManager.h" />
     <ClInclude Include="CassoExplorer\Window\Managers\CassoLinkListActions.h" />
@@ -2059,6 +2071,8 @@
     <ClInclude Include="CassoExplorer\Model\CassoLinkConnectionText.h" />
     <ClInclude Include="CassoExplorer\Model\CassoLinkFullSendOptions.h" />
     <ClInclude Include="CassoExplorer\Model\CassoLinkShimBuilder.h" />
+    <ClInclude Include="CassoExplorer\Model\LinkBootstrapChoices.h" />
+    <ClInclude Include="CassoExplorer\Model\LinkDiskChoices.h" />
     <ClInclude Include="CassoExplorer\Model\CassoLinkLogFile.h" />
     <ClInclude Include="Devices\Disk\IDiskFileIo.h" />
     <ClInclude Include="Machines\Apple2\Common\VolumeImage.h" />
@@ -2100,6 +2114,11 @@
     <ClInclude Include="FileTypes\IigsResources.h" />
     <ClInclude Include="FileTypes\IigsFormats.h" />
     <ClInclude Include="FileTypes\OmfFile.h" />
+    <ClInclude Include="FileTypes\CodeTracer.h" />
+    <ClInclude Include="FileTypes\Listing6502.h" />
+    <ClInclude Include="FileTypes\ListingData.h" />
+    <ClInclude Include="FileTypes\OmfListing.h" />
+    <ClInclude Include="FileTypes\IigsCalls.h" />
     <ClInclude Include="FileTypes\VisiCalcSheet.h" />
     <ClInclude Include="FileTypes\ZMachineStory.h" />
     <ClInclude Include="FileTypes\DiskSaveTable.h" />
@@ -2189,6 +2208,7 @@
     <ClInclude Include="Cli\HostFile.h" />
     <ClInclude Include="Cli\CliMain.h" />
     <ClInclude Include="Cli\CliOutput.h" />
+    <ClInclude Include="Machines\Apple2\Common\BlockBootBuilder.h" />
     <ClInclude Include="Machines\Apple2\Common\DirectBootBuilder.h" />
     <ClInclude Include="Machines\Apple2\Common\Dos33Skeleton.h" />
     <ClInclude Include="Machines\Apple2\Common\ProDosSkeleton.h" />
@@ -2292,6 +2312,7 @@
     <ClInclude Include="CassoLink\CassoLinkFolder.h" />
     <ClInclude Include="CassoLink\CassoLinkHost.h" />
     <ClInclude Include="CassoLink\CassoLinkPacketText.h" />
+    <ClInclude Include="CassoLink\Host\BlockStrideTuner.h" />
     <ClInclude Include="CassoLink\Host\CassoLinkAdtProServer.h" />
     <ClInclude Include="CassoLink\Host\CassoLinkVirtualDrives.h" />
     <ClInclude Include="CassoLink\CassoLinkProDosDisk.h" />
@@ -2798,6 +2819,7 @@
     <ClInclude Include="Devices\BlockDevice\ProFileDrive.h" />
     <ClInclude Include="Devices\BlockDevice\ProFileCard.h" />
     <ClInclude Include="Devices\Floppy35\Gcr35Track.h" />
+    <ClInclude Include="Devices\Floppy35\Disk35Zones.h" />
     <ClInclude Include="Devices\Floppy35\Sony35Drive.h" />
     <ClInclude Include="Devices\Floppy35\IDiskDriveBus.h" />
     <ClInclude Include="Devices\Floppy35\Iwm.h" />

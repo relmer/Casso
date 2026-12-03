@@ -298,6 +298,174 @@ public:
     }
 
 
+    //  The events a drive reports, whole.
+    struct FullEventLog : public IFloppy35EventSink
+    {
+        void  OnFloppy35Event (const Floppy35Event & event) override { events.push_back (event); }
+
+        std::vector<Floppy35Event>  events;
+    };
+
+
+    //  A turn of track 0 read cell by cell passes each of its twelve sectors'
+    //  address fields and data fields once, each with the sector's number, in
+    //  the 2:1 interleave's order.
+    TEST_METHOD (ReadCell_ReportsEachSectorsAddressAndDataFields)
+    {
+        FakeDiskFileIo     io;
+        Sony35Drive        drive (0);
+        FullEventLog       log;
+        std::vector<Byte>  addresses;
+        std::vector<Byte>  data;
+
+
+
+        Insert (io, drive, Gcr35Track::kBlocksTwoSides);
+        Command (drive, kCmdMotorOn);
+        drive.SetFloppy35EventSink (&log);
+
+        for (size_t cell = 0; cell < Gcr35Track::GetTrackBits (0); cell++)
+        {
+            (void) drive.ReadCell (0);
+        }
+
+        for (const Floppy35Event & event : log.events)
+        {
+            if (event.op == Floppy35Op::AddressMark)
+            {
+                addresses.push_back (event.sector);
+            }
+            else if (event.op == Floppy35Op::DataRead)
+            {
+                data.push_back (event.sector);
+            }
+        }
+
+        std::vector<Byte>  expected;
+
+        for (int sector : Gcr35Track::GetInterleave (12))
+        {
+            expected.push_back ((Byte) sector);
+        }
+
+        Assert::AreEqual ((size_t) 12, addresses.size());
+        Assert::IsTrue (data == addresses, L"each address field's sector has its data field next");
+        auto  start = std::find (expected.begin(), expected.end(), addresses[0]);
+
+        Assert::IsTrue (start != expected.end());
+        std::rotate (expected.begin(), start, expected.end());
+        Assert::IsTrue (addresses == expected, L"the sectors in the interleave's order");
+    }
+
+
+    //  THE DISK TURNS WHILE NO CELL IS READ: time that passes with the motor
+    //  on moves the head along the track by a cell each 2 microseconds, as
+    //  when a UniDisk's IWM is on the bus.
+    TEST_METHOD (Advance_TurnsTheDiskWhileNoCellIsRead)
+    {
+        constexpr size_t  kSkipped = 1000;
+
+        FakeDiskFileIo     io;
+        Sony35Drive        drive (0);
+        std::vector<Byte>  track (Gcr35Track::GetTrackBits (0));
+        std::vector<Byte>  read (64);
+        std::vector<Byte>  expected (64);
+
+
+
+        Insert (io, drive, Gcr35Track::kBlocksTwoSides, 0x3C);
+        Command (drive, kCmdMotorOn);
+
+        //  A whole turn, which leaves the head where it started.
+        for (Byte & bit : track)
+        {
+            bit = drive.ReadCell (0);
+        }
+
+        drive.Advance (kSkipped * Sony35Drive::kCellNs);
+        drive.Advance (0);
+
+        for (size_t i = 0; i < read.size(); i++)
+        {
+            read[i]     = drive.ReadCell (0);
+            expected[i] = track[(kSkipped + i) % track.size()];
+        }
+
+        Assert::IsTrue (read == expected);
+    }
+
+
+    //  A ONE-SIDED DISK TURNS WHILE SIDE 1 IS SELECTED: the cells read 0,
+    //  and the disk moves past them, as the //c Plus's firmware selects side
+    //  1 to read the drive's status between reads.
+    TEST_METHOD (ReadCell_OnAOneSidedDisksSideOne_TurnsTheDisk)
+    {
+        constexpr size_t  kOnSideOne = 700;
+
+        FakeDiskFileIo     io;
+        Sony35Drive        drive (0);
+        std::vector<Byte>  track (Gcr35Track::GetTrackBits (0));
+        Byte               bit   = 0;
+
+
+
+        Insert (io, drive, Gcr35Track::kBlocksOneSide, 0x3C);
+        Command (drive, kCmdMotorOn);
+
+        for (Byte & each : track)
+        {
+            each = drive.ReadCell (0);
+        }
+
+        drive.SetSel (true);
+
+        for (size_t i = 0; i < kOnSideOne; i++)
+        {
+            bit |= drive.ReadCell (0);
+        }
+
+        drive.SetSel (false);
+
+        Assert::AreEqual<int> (0, bit, L"side 1's cells read 0");
+        Assert::AreEqual (track[kOnSideOne], drive.ReadCell (0), L"and the disk turned past them");
+    }
+
+
+    //  Time the controller spends reading cells doesn't turn the disk again.
+    TEST_METHOD (Advance_DoesNotTurnTheDiskForCellsRead)
+    {
+        constexpr size_t  kCells = 500;
+
+        FakeDiskFileIo     io;
+        Sony35Drive        drive (0);
+        std::vector<Byte>  track (Gcr35Track::GetTrackBits (0));
+        Byte               next = 0;
+
+
+
+        Insert (io, drive, Gcr35Track::kBlocksTwoSides, 0x3C);
+        Command (drive, kCmdMotorOn);
+
+        //  A whole turn, which leaves the head where it started.
+        for (Byte & bit : track)
+        {
+            bit = drive.ReadCell (0);
+        }
+
+        drive.Advance (kCells * Sony35Drive::kCellNs);
+
+        for (size_t i = 0; i < kCells; i++)
+        {
+            (void) drive.ReadCell (0);
+        }
+
+        drive.Advance (0);
+        next = drive.ReadCell (0);
+
+        Assert::AreEqual (track[kCells], next);
+    }
+
+
     static void InsertWoz (FakeDiskFileIo & io, Sony35Drive & drive, const std::vector<Byte> & woz)
     {
         std::wstring  error;

@@ -7,6 +7,7 @@
 #include "KeystrokeInjector.h"
 #include "TestMachine.h"
 #include "Woz35Builder.h"
+#include "CassoLink/LinkProgram.h"
 #include "Core/TextEncoding.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Devices/Disk/Containers/DiskCopy42Container.h"
@@ -177,6 +178,65 @@ public:
         GuestSession::StartFromPowerOn (machine);
 
         Assert::IsTrue (RunUntilScreenShows (machine, "PRODOS 1.0", kBootCap), L"ProDOS boots from the UniDisk");
+    }
+
+
+    //  THE CASSOLINK BOOT DISK FOR A 3.5-INCH DRIVE BOOTS from a UniDisk 3.5:
+    //  its block 0 loader reads the universal stage through the card's
+    //  block driver, and the stage draws its title.
+    TEST_METHOD (LironCard_BootsTheCassoLinkBlockBootDisk)
+    {
+        FakeDiskFileIo           io;
+        std::vector<PortConfig>  ports;
+        std::vector<Byte>        image;
+        LinkShimOptions          options;
+
+
+
+        AssertSucceeded (LinkProgram::BuildUniversalBlockBootDisk (options, kBlocks800K, image));
+
+        Attach (io, image, ports);
+        ports[0].device = kpszUniDisk35Device;
+
+        TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { { 5, kpszLironCardDevice, ports } }, io);
+
+        Assert::IsTrue (machine.GetBlockMediaProblems().empty());
+
+        machine.PowerCycle();
+        GuestSession::StartFromPowerOn (machine);
+
+        Assert::IsTrue (RunUntilScreenShows (machine, "CASSOLINK LOADER", kBootCap), L"the stage runs from the UniDisk");
+    }
+
+
+    //  THE CASSOLINK BOOT DISK FOR A 3.5-INCH DRIVE BOOTS on a //c Plus from
+    //  its internal drive: the block 0 loader reads the stage through ROM
+    //  05's block driver.
+    TEST_METHOD (Apple2cPlus_BootsTheCassoLinkBlockBootDisk)
+    {
+        FakeDiskFileIo           io;
+        std::vector<PortConfig>  ports;
+        std::vector<PortConfig>  internal (1);
+        std::vector<Byte>        image;
+        LinkShimOptions          options;
+
+
+
+        AssertSucceeded (LinkProgram::BuildUniversalBlockBootDisk (options, kBlocks800K, image));
+
+        Attach (io, image, ports);
+        internal[0].name   = "internal";
+        internal[0].device = kpszApple35DriveDevice;
+        internal[0].image  = kDiskPath;
+
+        TestMachine  machine ("Apple2cPlus", internal, io);
+
+        Assert::IsTrue (machine.GetBlockMediaProblems().empty());
+
+        machine.PowerCycle();
+        GuestSession::StartFromPowerOn (machine);
+
+        Assert::IsTrue (RunUntilScreenShows (machine, "CASSOLINK LOADER", kBootCap), L"the stage runs from the internal drive");
     }
 
 

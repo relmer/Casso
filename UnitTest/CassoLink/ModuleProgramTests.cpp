@@ -256,6 +256,21 @@ public:
         }
     }
 
+    //  The block module's run of blocks, RUNBUF to RUNMAX blocks on, ends
+    //  below the program's MODLIMIT, so it fits a 48K Apple.
+    TEST_METHOD (BlockModule_RunBuffer_EndsBelowTheModuleLimit)
+    {
+        static constexpr size_t  kModuleLimit = 0x9000;
+
+        std::unordered_map<std::string, Word>  symbols;
+
+        AssertSucceeded (LinkProgram::GetBlockModuleSymbols (LinkChip::Acia, symbols));
+
+        Assert::IsTrue (symbols.contains ("RUNBUF") && symbols.contains ("RUNMAX"));
+        Assert::IsTrue ((size_t) symbols["RUNBUF"] >= LinkProgram::kModuleAddress + kBlockBufferOffset);
+        Assert::IsTrue ((size_t) symbols["RUNBUF"] + (size_t) symbols["RUNMAX"] * 512 <= kModuleLimit);
+    }
+
     //  Block.s's BLKBUF less the module's address.
     static constexpr size_t  kBlockBufferOffset = 0xC00;
 };
