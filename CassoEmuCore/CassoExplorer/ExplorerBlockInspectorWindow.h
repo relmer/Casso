@@ -7,6 +7,7 @@
 class BlockInspectorWindow;
 class IBlockMapCache;
 class IDiskFileIo;
+class IHostDialogs;
 
 
 
@@ -26,7 +27,7 @@ class IDiskFileIo;
 class ExplorerBlockInspectorWindow : public InspectorWindowSet::Window
 {
 public:
-    ExplorerBlockInspectorWindow  (const std::wstring & path, IDiskFileIo & fileIo, const std::wstring & displayName = {}, IBlockMapCache * maps = nullptr);
+    ExplorerBlockInspectorWindow  (const std::wstring & path, IDiskFileIo & fileIo, const std::wstring & displayName = {}, IBlockMapCache * maps = nullptr, IHostDialogs * dialogs = nullptr);
     ~ExplorerBlockInspectorWindow () override;
 
     HRESULT  Create          (HINSTANCE hInstance, HWND anchor, const DxuiTheme * theme, IDiskInspectorHost * host) override;

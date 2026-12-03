@@ -128,6 +128,10 @@ public:
     //  FR-117).
     void     CompareWithFile (const std::wstring & path);
 
+    //  The host's dialogs, such as Casso's disk image picker, or null for
+    //  Windows' dialogs.
+    void     SetHostDialogs  (IHostDialogs * dialogs) { m_session.dialogs = dialogs; }
+
     //  Another theme object, for a host whose theme is replaced rather than
     //  changed in place.
     void     ChangeTheme  (const DxuiTheme * theme);

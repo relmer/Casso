@@ -72,6 +72,10 @@ public:
     //  again is read from its saved map instead of walked.
     void                SetMapCache     (IBlockMapCache * cache) { m_model.SetMapCache (cache); }
 
+    //  The host's dialogs, such as Casso's disk image picker, or null for
+    //  Windows' dialogs.
+    void                SetHostDialogs  (IHostDialogs * dialogs) { m_hostDialogs = dialogs; }
+
     //  Before Open: the host's save of blocks to a file and overwrite of them
     //  from one. With it set, the File menu has commands for them.
     void                SetOnTransferRaw (std::function<void (const InspectorRawTransfer &)> fn) { m_onTransferRaw = std::move (fn); }
@@ -103,7 +107,7 @@ public:
     BlockUnsavedChoice   AskUnsaved     (const std::wstring & line) override;
     HWND                 GetDialogOwner () const override { return GetHwnd(); }
     const IDxuiTheme   * GetDialogTheme () const override { return m_theme; }
-    IHostDialogs       & GetHostDialogs () override       { return m_dialogs; }
+    IHostDialogs       & GetHostDialogs () override       { return m_hostDialogs != nullptr ? *m_hostDialogs : m_dialogs; }
 
     void    CloseWindow  () override;
     void    RequestClose () override                                         { OnWindowClose(); }
@@ -131,6 +135,7 @@ private:
     BlockInspectorWorker                    m_worker;
     BlockFileSession                        m_session       { m_model, *this, *this };
     Win32HostDialogs                        m_dialogs;
+    IHostDialogs                          * m_hostDialogs   = nullptr;
     Win32Clipboard                          m_clipboard;
     Win32DriveSpace                         m_drives;
     InspectorCommands                       m_commands;

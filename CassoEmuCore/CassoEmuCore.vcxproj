@@ -1352,6 +1352,7 @@
     <ClCompile Include="Ui\DiskInspector\Blocks\BlockSelector.cpp" />
     <ClCompile Include="Ui\DiskInspector\AnalysisScheduler.cpp" />
     <ClCompile Include="Ui\DiskInspector\CompareDialog.cpp" />
+    <ClCompile Include="Ui\DiskInspector\InspectorImagePicker.cpp" />
     <ClCompile Include="Ui\DiskInspector\ComparisonSession.cpp" />
     <ClCompile Include="Ui\DiskInspector\ComparisonText.cpp" />
     <ClCompile Include="Ui\DiskInspector\DecodeSettingsDialog.cpp" />
@@ -2601,6 +2602,7 @@
     <ClInclude Include="Ui\DiskInspector\Blocks\BlockSelector.h" />
     <ClInclude Include="Ui\DiskInspector\AnalysisScheduler.h" />
     <ClInclude Include="Ui\DiskInspector\CompareDialog.h" />
+    <ClInclude Include="Ui\DiskInspector\InspectorImagePicker.h" />
     <ClInclude Include="Ui\DiskInspector\ComparisonSession.h" />
     <ClInclude Include="Ui\DiskInspector\ComparisonText.h" />
     <ClInclude Include="Ui\DiskInspector\DecodeSettingsDialog.h" />

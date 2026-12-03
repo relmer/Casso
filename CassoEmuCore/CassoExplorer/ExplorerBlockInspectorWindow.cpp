@@ -15,13 +15,14 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-ExplorerBlockInspectorWindow::ExplorerBlockInspectorWindow (const std::wstring & path, IDiskFileIo & fileIo, const std::wstring & displayName, IBlockMapCache * maps) :
+ExplorerBlockInspectorWindow::ExplorerBlockInspectorWindow (const std::wstring & path, IDiskFileIo & fileIo, const std::wstring & displayName, IBlockMapCache * maps, IHostDialogs * dialogs) :
     m_path   (path),
     m_fileIo (fileIo),
     m_window (std::make_unique<BlockInspectorWindow>())
 {
     m_window->GetFileSession().SetDisplayName (displayName);
-    m_window->SetMapCache (maps);
+    m_window->SetMapCache    (maps);
+    m_window->SetHostDialogs (dialogs);
 }
 
 

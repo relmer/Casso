@@ -5,6 +5,7 @@
 #include "Ui/DiskInspector/ComparisonText.h"
 
 class CompareBody;
+class IHostDialogs;
 
 
 
@@ -51,6 +52,10 @@ class CompareDialog : public DxuiDialogWindow
 public:
     void  Configure (const IDxuiTheme * theme, int driveCount, const ComparisonSource & a, const ComparisonSource & b, bool isVersioned = true);
 
+    //  The app's dialogs, for Browse to open Casso's disk image picker, or
+    //  null for Windows' dialogs.
+    void  SetHostDialogs (IHostDialogs * dialogs) { m_dialogs = dialogs; }
+
     bool                      IsChosen  () const { return m_isChosen; }
     const ComparisonSource &  GetSource (int side) const { return m_sources[side]; }
 
@@ -74,6 +79,7 @@ private:
     void              Browse      (int side);
 
     const IDxuiTheme *               m_theme       = nullptr;   // non-owning
+    IHostDialogs *                   m_dialogs     = nullptr;   // non-owning
     int                              m_driveCount  = 0;
     std::array<ComparisonSource, 2>  m_sources;
     bool                             m_isChosen    = false;
