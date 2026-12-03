@@ -740,7 +740,7 @@ void PreviewDecoder::RenderDisassembly (
 
     for (const DisassembledLine & line : lines)
     {
-        std::string  text = Disassembler::FormatLine (line);
+        std::string  text = Disassembler::FormatLine (line, (cpu == DisassemblyCpu::Wdc65816) ? Disassembler::kLongBytesWidth : Disassembler::kShortBytesWidth);
 
         outLines.emplace_back (text.begin(), text.end());
     }
@@ -1031,7 +1031,8 @@ void PreviewDecoder::FromDecoded (const DecodedFile & decoded, PreviewContent & 
             break;
     }
 
-    outContent.fontNotes = decoded.fontNotes;
+    outContent.fontNotes   = decoded.fontNotes;
+    outContent.disassembly = decoded.disassembly;
 
     for (const std::wstring & note : decoded.notes)
     {

@@ -40,10 +40,9 @@ public:
     static constexpr uint32_t  s_kDarkLumaLimit   = 127500;
 
     //  The columns of Disassembler::FormatLine: four address digits, two
-    //  spaces, the bytes padded to nine, a space, then the instruction.
+    //  spaces, then the bytes, padded, before the instruction.
     static constexpr size_t    s_kAddressDigits     = 4;
     static constexpr size_t    s_kBytesColumn       = 6;
-    static constexpr size_t    s_kInstructionColumn = 16;
 
     //  The text view's rows for a preview; given colors, an assembler's source
     //  and a disassembly have their syntax colored.
@@ -82,6 +81,14 @@ public:
     //  An NMOS 6502 undocumented instruction's mnemonic, which a disassembly
     //  colors as an instruction.
     static bool  IsUndocumentedMnemonic (const std::wstring & word);
+
+    //  A 65816 instruction the 6502 and 65C02 lack, which a disassembly also
+    //  colors as an instruction.
+    static bool  Is65816Mnemonic        (const std::wstring & word);
+
+    //  A disassembled line's row, and the column its instruction starts in.
+    static DxuiTextView::Row  MakeDisassemblyRow   (const std::wstring & line, const SourceSyntax::Colors & colors);
+    static size_t             GetInstructionColumn (const std::wstring & line);
 
     //  Where a point in a BASIC listing's statements is: outside any string,
     //  REM or DATA payload, or inside one of them.

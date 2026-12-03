@@ -103,7 +103,10 @@ public:
                                        Word                                  instructionAddress);
 
     //  `2000  A9 00     LDA #$00`, one line per instruction.
-    static std::string  FormatLine (const DisassembledLine & line);
+    static std::string  FormatLine (const DisassembledLine & line, size_t bytesWidth = kShortBytesWidth);
+
+    static constexpr size_t        kShortBytesWidth   = 9;    // "AA BB CC "
+    static constexpr size_t        kLongBytesWidth    = 12;   // "AA BB CC DD "
 
     static constexpr const char *  kUndefinedMnemonic = "???";
     static constexpr const char *  kByteDirective     = "DFB";

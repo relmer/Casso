@@ -103,16 +103,13 @@ std::string Disassembler::FormatOperand (
 //
 //  Disassembler::FormatLine
 //
-//  Address, up to three bytes padded to a fixed column, mnemonic, operand.
+//  Address, the bytes padded to `bytesWidth` characters, mnemonic,
+//  operand: three bytes for the 6502, four for the 65816.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string Disassembler::FormatLine (const DisassembledLine & line)
+std::string Disassembler::FormatLine (const DisassembledLine & line, size_t bytesWidth)
 {
-    constexpr size_t  kBytesColumnWidth = 9;   // "AA BB CC "
-
-
-
     std::string  text = FormatHexWord (line.address) + "  ";
     std::string  hex;
 
@@ -124,7 +121,7 @@ std::string Disassembler::FormatLine (const DisassembledLine & line)
         hex += ' ';
     }
 
-    while (hex.size() < kBytesColumnWidth)
+    while (hex.size() < bytesWidth)
     {
         hex += ' ';
     }

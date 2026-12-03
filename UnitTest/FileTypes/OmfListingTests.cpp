@@ -1,0 +1,237 @@
+#include "Pch.h"
+#include "FileTypes/IigsCalls.h"
+#include "FileTypes/OmfListing.h"
+
+using namespace Microsoft::VisualStudio::CppUnitTestFramework;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OmfListingTests
+//
+//  Segment images built in each test, listed as code or data.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+TEST_CLASS (OmfListingTests)
+{
+public:
+
+    static std::vector<std::wstring> List (const OmfSegmentImage & image, bool code = true)
+    {
+        std::vector<std::wstring>  lines;
+
+
+
+        OmfListing::List (image, 0, code, lines);
+        return lines;
+    }
+
+
+    static bool HasLine (const std::vector<std::wstring> & lines, const std::wstring & text)
+    {
+        return std::ranges::find (lines, text) != lines.end();
+    }
+
+
+    static bool HasText (const std::vector<std::wstring> & lines, const std::wstring & text)
+    {
+        return std::ranges::any_of (lines, [&] (const std::wstring & line) { return line.find (text) != std::wstring::npos; });
+    }
+
+
+    TEST_METHOD (OsCall_NumberAndBlockAreData)
+    {
+        OmfSegmentImage            image;
+        std::vector<std::wstring>  lines;
+
+
+
+        image.bytes       = { 0x22, 0xA8, 0x00, 0xE1, 0x29, 0x00, 0x0A, 0x00, 0x00, 0x00, 0x60 };
+        image.relocations = { OmfRelocation { 6, 4, 0, 0x0A } };
+
+        lines = List (image);
+
+        Assert::AreEqual ((size_t) 5, lines.size());
+        Assert::AreEqual (std::wstring (L"0000  22 A8 00 E1  JSL $E100A8"),     lines[0]);
+        Assert::AreEqual (std::wstring (L"0004  29 00        DW $0029  ; QUIT"), lines[1], L"the call number, after the JSL");
+        Assert::AreEqual (std::wstring (L"0006  0A 00 00 00  ADRL L000A"),      lines[2], L"the parameter block's address");
+        Assert::AreEqual (std::wstring (L"      L000A"),                        lines[3]);
+        Assert::IsTrue   (lines[4].ends_with (L"RTS"),                          lines[4].c_str());
+    }
+
+
+    TEST_METHOD (OsCall_WithoutRelocation_IsStillData)
+    {
+        OmfSegmentImage            image;
+        std::vector<std::wstring>  lines;
+
+
+
+        image.bytes = { 0x22, 0xA8, 0x00, 0xE1, 0x10, 0x20, 0x00, 0x30, 0x00, 0x00 };
+
+        lines = List (image);
+
+        Assert::AreEqual ((size_t) 3, lines.size());
+        Assert::IsTrue   (lines[1].ends_with (L"DW $2010  ; Open"), lines[1].c_str());
+        Assert::IsTrue   (lines[2].ends_with (L"ADRL $00003000"),   lines[2].c_str());
+    }
+
+
+    TEST_METHOD (ToolCall_IsNamedFromTheLdx)
+    {
+        OmfSegmentImage            image;
+        std::vector<std::wstring>  lines;
+
+
+
+        image.bytes = { 0xA2, 0x02, 0x09, 0x22, 0x00, 0x00, 0xE1, 0x22, 0x00, 0x00, 0xE1 };
+
+        lines = List (image);
+
+        Assert::AreEqual ((size_t) 3, lines.size());
+        Assert::IsTrue   (lines[1].ends_with (L"JSL $E10000  ; NewHandle"), lines[1].c_str());
+        Assert::IsTrue   (lines[2].ends_with (L"JSL $E10000"),              L"A JSL with no LDX before it has no name");
+    }
+
+
+    TEST_METHOD (RelocatedPushes_AreTheLabelAndItsBank)
+    {
+        OmfSegmentImage            image;
+        std::vector<std::wstring>  lines;
+
+
+
+        image.bytes       = { 0xF4, 0x00, 0x00, 0xF4, 0x07, 0x00, 0x60, 0x02, 'O', 'K' };
+        image.relocations = { OmfRelocation { 1, 2, -16, 7 }, OmfRelocation { 4, 2, 0, 7 } };
+
+        lines = List (image);
+
+        Assert::IsTrue (HasText (lines, L"PEA ^L0007"), L"the bank of the address");
+        Assert::IsTrue (HasText (lines, L"PEA L0007"),  L"and the address");
+        Assert::IsTrue (HasLine (lines, L"      L0007"));
+        Assert::IsTrue (HasText (lines, L"STR \"OK\""), L"a label no code jumps to, over a Pascal string");
+    }
+
+
+    TEST_METHOD (JumpTarget_IsNeverAString)
+    {
+        OmfSegmentImage            image;
+        std::vector<std::wstring>  lines;
+
+
+
+        image.bytes       = { 0x20, 0x03, 0x00, 0x02, 0x41, 0x42 };
+        image.relocations = { OmfRelocation { 1, 2, 0, 3 } };
+
+        lines = List (image);
+
+        Assert::IsTrue  (HasText (lines, L"JSR L0003"));
+        Assert::IsFalse (HasText (lines, L"STR"), L"A JSR's target is code");
+    }
+
+
+    TEST_METHOD (Branch_TargetIsALabel)
+    {
+        OmfSegmentImage            image;
+        std::vector<std::wstring>  lines;
+
+
+
+        image.bytes = { 0x80, 0x01, 0xEA, 0x60 };
+
+        lines = List (image);
+
+        Assert::AreEqual ((size_t) 4, lines.size());
+        Assert::IsTrue   (lines[0].ends_with (L"BRA L0003"), lines[0].c_str());
+        Assert::AreEqual (std::wstring (L"      L0003"),    lines[2]);
+    }
+
+
+    TEST_METHOD (InstructionOverALabel_IsListedAsBytes)
+    {
+        OmfSegmentImage            image;
+        std::vector<std::wstring>  lines;
+
+
+
+        image.bytes  = { 0xA9, 0x34, 0x12 };
+        image.labels = { { 1, "MID" } };
+
+        lines = List (image);
+
+        Assert::IsTrue   (lines[0].ends_with (L"DFB $A9"), lines[0].c_str());
+        Assert::AreEqual (std::wstring (L"      MID"),    lines[1]);
+    }
+
+
+    TEST_METHOD (Notes_ComeBeforeTheirOffset)
+    {
+        OmfSegmentImage            image;
+        std::vector<std::wstring>  lines;
+
+
+
+        image.bytes = { 0xEA, 0xEA };
+        image.notes = { { 1, { "GLOBAL X" } }, { 2, { "END" } } };
+
+        lines = List (image);
+
+        Assert::AreEqual ((size_t) 4, lines.size());
+        Assert::AreEqual (std::wstring (L"; GLOBAL X"), lines[1]);
+        Assert::AreEqual (std::wstring (L"; END"),      lines[3], L"A note past the bytes comes last");
+    }
+
+
+    TEST_METHOD (DataSegment_IsHexEightBytesALine)
+    {
+        OmfSegmentImage            image;
+        std::vector<std::wstring>  lines;
+
+
+
+        image.bytes = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 };
+
+        lines = List (image, false);
+
+        Assert::AreEqual ((size_t) 2, lines.size());
+        Assert::IsTrue   (lines[0].ends_with (L"HEX 0102030405060708"), lines[0].c_str());
+        Assert::IsTrue   (lines[1].starts_with (L"0008"),               lines[1].c_str());
+        Assert::IsTrue   (lines[1].ends_with (L"HEX 090A"),             lines[1].c_str());
+    }
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IigsCallsTests
+//
+////////////////////////////////////////////////////////////////////////////////
+
+TEST_CLASS (IigsCallsTests)
+{
+public:
+
+    TEST_METHOD (GetToolCallName_TableThenStandardThenSet)
+    {
+        Assert::AreEqual (std::string ("NewHandle"),                    IigsCalls::GetToolCallName (0x0902));
+        Assert::AreEqual (std::string ("MMStartUp"),                    IigsCalls::GetToolCallName (0x0202), L"a standard call, with its set's prefix");
+        Assert::AreEqual (std::string ("QuickDraw II function $77"),    IigsCalls::GetToolCallName (0x7704), L"a call not in the table");
+        Assert::AreEqual (std::string ("tool set $99 function $05"),    IigsCalls::GetToolCallName (0x0599), L"a set not in the table");
+    }
+
+
+    TEST_METHOD (GetOsCallName_GsOsAndProDos16)
+    {
+        Assert::AreEqual (std::string ("Open"),  IigsCalls::GetOsCallName (0x2010));
+        Assert::AreEqual (std::string ("OPEN"),  IigsCalls::GetOsCallName (0x0010));
+        Assert::AreEqual (std::string(),         IigsCalls::GetOsCallName (0x1210), L"neither class");
+        Assert::AreEqual (std::string(),         IigsCalls::GetOsCallName (0x2003 + 0x80), L"no such call");
+    }
+};
