@@ -708,12 +708,12 @@ public:
     }
 
 
-    TEST_METHOD (Strip_AClickOnAnExtentGoesToItsFirstBlockAndZoomsTheMap)
+    TEST_METHOD (Strip_AClickOnAnExtentGoesToTheBlockClickedAndZoomsTheMap)
     {
         Rig             rig (false);
         vector<RECT>    rects;
         DxuiMouseEvent  ev;
-        uint32_t        first = 0;
+        uint32_t        block = 0;
 
 
 
@@ -725,16 +725,15 @@ public:
         Assert::IsFalse (rig.panel.GetStrip().GetExtents()[0].empty());
 
         rects = rig.panel.GetStrip().GetExtentRects (0);
-        first = rig.panel.GetStrip().GetExtents()[0].back().first;
-
         ev.button      = DxuiMouseButton::Left;
         ev.positionDip = { (rects.back().left + rects.back().right) / 2, (rects.back().top + rects.back().bottom) / 2 };
+        block          = BlockStripExtents::GetBlockAt (rig.panel.GetStrip().GetExtents()[0].back(), rects.back(), ev.positionDip.x);
         ev.kind        = DxuiMouseEventKind::Down;
         rig.panel.OnMouse (ev);
         ev.kind        = DxuiMouseEventKind::Up;
         rig.panel.OnMouse (ev);
 
-        Assert::AreEqual (first, rig.model.GetBlock(), L"the extent's first block is current");
+        Assert::AreEqual (block, rig.model.GetBlock(), L"the block clicked is current");
         Assert::IsTrue   (rig.panel.GetMap().IsFlying(), L"the map flies to the extent");
     }
 };
