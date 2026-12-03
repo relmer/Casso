@@ -34,14 +34,15 @@ public:
 
     TEST_METHOD (DataAfterAReturn_IsZerosAndText)
     {
-        std::vector<std::wstring>  lines = List ({ 0xA9, 0x00, 0x60, 0, 0, 0, 0, 0, 0xC8, 0xC5, 0xCC, 0xCC, 0xCF, 'h', 'i', '!', '!' });
+        std::vector<std::wstring>  lines = List ({ 0xA9, 0x00, 0x60, 0, 0, 0, 0, 0, 0xC8, 0xC5, 0xCC, 0xCC, 0xCF, 'h', 'e', 'y', '!', '!', 0xC5, 0xCC, 0xAF, 0xA3, 0xA1 });
 
 
 
-        Assert::AreEqual ((size_t) 5, lines.size());
-        Assert::IsTrue   (lines[2].ends_with (L"DS 5"),          lines[2].c_str());
-        Assert::IsTrue   (lines[3].ends_with (L"ASC \"HELLO\""), L"text with the high bit set is between double quotes");
-        Assert::IsTrue   (lines[4].ends_with (L"ASC 'hi!!'"),    L"and without it between single quotes");
+        Assert::AreEqual ((size_t) 6, lines.size());
+        Assert::IsTrue   (lines[2].ends_with (L"DS 5"),           lines[2].c_str());
+        Assert::IsTrue   (lines[3].ends_with (L"ASC \"HELLO\""),  L"text with the high bit set is between double quotes");
+        Assert::IsTrue   (lines[4].ends_with (L"ASC 'hey!!'"),    L"and without it between single quotes");
+        Assert::IsTrue   (lines[5].ends_with (L"HEX C5CCAFA3A1"), L"Mostly punctuation is not text");
     }
 
 

@@ -69,12 +69,13 @@ public:
     static constexpr size_t    kHexPerLine = 8;
     static constexpr size_t    kMinString  = 2;
     static constexpr size_t    kMinZeroRun = 4;
-    static constexpr size_t    kMinText    = 4;
+    static constexpr size_t    kMinText    = 5;
 
 private:
     static size_t  CountZeros   (std::span<const Byte> bytes, uint32_t at, uint32_t limit);
     static size_t  CountText    (std::span<const Byte> bytes, uint32_t at, uint32_t limit, bool highBit, char quote);
     static size_t  CountAnyText (std::span<const Byte> bytes, uint32_t at, uint32_t limit, const ListingDataStyle & style, bool & outHighBit);
+    static size_t  CountLikelyText (std::span<const Byte> bytes, uint32_t at, uint32_t limit, const ListingDataStyle & style, bool & outHighBit);
 
     static constexpr Byte  kFirstPrintable = 0x20;
     static constexpr Byte  kLastPrintable  = 0x7E;

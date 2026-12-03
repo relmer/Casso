@@ -46,7 +46,7 @@ DisassembledLine ListingData::MakeLine (
         return line;
     }
 
-    if ((length = CountAnyText (bytes, ioAt, limit, style, highBit)) >= kMinText)
+    if ((length = CountLikelyText (bytes, ioAt, limit, style, highBit)) > 0)
     {
         char  quote = highBit ? style.highBitQuote : style.plainQuote;
 
@@ -63,7 +63,7 @@ DisassembledLine ListingData::MakeLine (
 
     for (; end < limit && end - ioAt < kHexPerLine; end++)
     {
-        if (CountZeros (bytes, end, limit) >= kMinZeroRun || CountAnyText (bytes, end, limit, style, highBit) >= kMinText)
+        if (CountZeros (bytes, end, limit) >= kMinZeroRun || CountLikelyText (bytes, end, limit, style, highBit) > 0)
         {
             break;
         }
@@ -197,6 +197,42 @@ size_t ListingData::CountAnyText (std::span<const Byte> bytes, uint32_t at, uint
     }
 
     return length;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ListingData::CountLikelyText
+//
+//  A run of text at least kMinText long that is mostly letters, digits and
+//  spaces, or 0. Code and tables decode as short runs of punctuation, such
+//  as `EL/#`, that are not text.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t ListingData::CountLikelyText (std::span<const Byte> bytes, uint32_t at, uint32_t limit, const ListingDataStyle & style, bool & outHighBit)
+{
+    size_t  length = CountAnyText (bytes, at, limit, style, outHighBit);
+    size_t  words  = 0;
+
+
+
+    if (length < kMinText)
+    {
+        return 0;
+    }
+
+    for (size_t i = at; i < at + length; i++)
+    {
+        Byte  value = (Byte) (bytes[i] & ~kHighBit);
+
+        words += (std::isalnum (value) != 0 || value == ' ') ? 1 : 0;
+    }
+
+    return (words * 2 > length) ? length : 0;
 }
 
 
