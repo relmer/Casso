@@ -125,6 +125,7 @@ private:
     static std::wstring  MakeKey       (const vector<BlockDifferenceItem> & items, int parent, wchar_t type, VolumeDifferenceKind kind, const std::wstring & name);
     static uint32_t      ToImage       (uint32_t first, uint32_t block);
     static bool          IsPositionRun (const DifferenceRow & row);
-    static const DifferenceRow *  FindBlockRow (const DifferenceRow & row, uint32_t block, bool isB);
+
+    static const DifferenceRow *  FindBlockRow   (const DifferenceRow & row, uint32_t block, bool isB);
     static std::wstring           GetBlockReason (const DifferenceRow & row, bool isB, const SideNames & names);
 };

@@ -403,7 +403,7 @@ void BlockInspectorPanel::InitHexEvents()
         }
     });
 
-    m_hexPane.SetDescribe ([this] (uint32_t block, bool isB, std::wstring & outReason, uint32_t & ioArgb) { return DescribeDifference (block, isB, outReason, ioArgb); });
+    m_hexPane.SetDescribe ([this] (uint32_t block, bool isB, std::wstring & outReason, uint32_t & ioArgb) { return DescribeBlock (block, isB, outReason, ioArgb); });
 
     //  Scrolling the views or moving the caret makes the view's block
     //  current, and loads the blocks scrolled into view.
@@ -1399,14 +1399,14 @@ bool BlockInspectorPanel::IsDifferencesShown() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  BlockInspectorPanel::DescribeDifference
+//  BlockInspectorPanel::DescribeBlock
 //
 //  With the Differences overlay on, why an image's block differs and the
 //  map's color for the difference.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool BlockInspectorPanel::DescribeDifference (uint32_t block, bool isB, std::wstring & outReason, uint32_t & ioArgb) const
+bool BlockInspectorPanel::DescribeBlock (uint32_t block, bool isB, std::wstring & outReason, uint32_t & ioArgb) const
 {
     VolumeDifferenceKind  kind = VolumeDifferenceKind::Changed;
 
@@ -1455,7 +1455,7 @@ void BlockInspectorPanel::ShowBytes (bool isScroll)
 
 
 
-    (void) DescribeDifference (m_model->GetBlock(), false, reason, argb);
+    (void) DescribeBlock (m_model->GetBlock(), false, reason, argb);
 
     m_hexPane.SetOtherBlock (blockB);
     m_header.ShowBlock (reason.empty() ? title : title + L": " + reason, BlockHeaderText::BuildCapsules (*m_model, m_model->GetBlock()), argb);
