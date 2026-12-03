@@ -15,7 +15,9 @@
 
 void BlockStripView::SetRows (vector<BlockStripCells::Row> rows)
 {
-    m_rows = std::move (rows);
+    m_rows        = std::move (rows);
+    m_scrollPx    = 0;
+    m_isScrollDue = true;
     m_extents.clear();
 
     for (const BlockStripCells::Row & row : m_rows)
@@ -77,9 +79,37 @@ RECT BlockStripView::GetExtentArea() const
 //
 //  BlockStripView::GetExtentRects
 //
+//  Moved left by the scroll.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 vector<RECT> BlockStripView::GetExtentRects (size_t row) const
+{
+    vector<RECT>  rects = GetPlacedRects (row);
+
+
+
+    for (RECT & rect : rects)
+    {
+        OffsetRect (&rect, -m_scrollPx, 0);
+    }
+
+    return rects;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockStripView::GetPlacedRects
+//
+//  Each extent's rect in a row before the scroll.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+vector<RECT> BlockStripView::GetPlacedRects (size_t row) const
 {
     RECT  area  = GetExtentArea();
     int   rowH  = m_rows.empty() ? 0 : (int) (area.bottom - area.top) / (int) m_rows.size();
@@ -102,6 +132,108 @@ vector<RECT> BlockStripView::GetExtentRects (size_t row) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BlockStripView::GetMaxScrollPx
+//
+//  How far the widest row runs past the extents' area.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int BlockStripView::GetMaxScrollPx() const
+{
+    RECT          area   = GetExtentArea();
+    int           most   = 0;
+    vector<RECT>  rects;
+
+
+
+    for (size_t row = 0; row < m_rows.size(); row++)
+    {
+        rects = GetPlacedRects (row);
+
+        if (!rects.empty())
+        {
+            most = std::max (most, (int) (rects.back().right - area.right));
+        }
+    }
+
+    return most;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockStripView::ScrollBy
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockStripView::ScrollBy (int deltaPx)
+{
+    m_scrollPx = std::clamp (m_scrollPx + deltaPx, 0, GetMaxScrollPx());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockStripView::ScrollToCurrent
+//
+//  The first row's current block brought into view, with a link's width
+//  of margin, when it moves or the strip is laid out again.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockStripView::ScrollToCurrent()
+{
+    RECT          area   = GetExtentArea();
+    int           margin = m_scaler.ToPx ((int) kLinkDip);
+    vector<RECT>  rects;
+    int           index  = -1;
+    int           x      = 0;
+
+
+
+    if (m_extents.empty() || m_currentA == BlockStripSlot::kNoBlock)
+    {
+        ScrollBy (0);
+        return;
+    }
+
+    index = BlockStripExtents::FindExtent (m_extents[0], m_currentA);
+    rects = GetPlacedRects (0);
+
+    if (index < 0 || (size_t) index >= rects.size())
+    {
+        ScrollBy (0);
+        return;
+    }
+
+    x = BlockStripExtents::GetBlockX (m_extents[0][(size_t) index], rects[(size_t) index], m_currentA) - m_scrollPx;
+
+    if (x < area.left + margin)
+    {
+        ScrollBy (x - (area.left + margin));
+    }
+    else if (x > area.right - margin)
+    {
+        ScrollBy (x - (area.right - margin));
+    }
+    else
+    {
+        ScrollBy (0);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BlockStripView::Layout
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -109,7 +241,8 @@ vector<RECT> BlockStripView::GetExtentRects (size_t row) const
 void BlockStripView::Layout (const RECT & boundsPx, const DxuiDpiScaler & scaler)
 {
     SetBounds (boundsPx);
-    m_scaler = scaler;
+    m_scaler      = scaler;
+    m_isScrollDue = true;
 }
 
 
@@ -175,7 +308,9 @@ bool BlockStripView::DrawFitted (IDxuiTextRenderer & text, const std::wstring & 
 //  BlockStripView::Paint
 //
 //  The captions as wide as the widest, up to kCaptionDip, then each row's
-//  extents, joined by lines through their middles.
+//  extents, joined by lines through their middles and clipped to their
+//  area. A layout or a new current block first scrolls the current block
+//  into view.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -187,6 +322,7 @@ void BlockStripView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, co
     float         widest  = 0.0f;
     float         line    = std::max (1.0f, m_scaler.ToPxf (1.0f));
     float         mid     = 0.0f;
+    RECT          area    = {};
     vector<RECT>  rects;
     HRESULT       hr      = S_OK;
 
@@ -203,18 +339,32 @@ void BlockStripView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, co
     }
 
     m_captionPx = std::min ((int) std::ceil (widest), m_scaler.ToPx ((int) kCaptionDip));
+    area        = GetExtentArea();
+
+    if (m_isScrollDue)
+    {
+        m_isScrollDue = false;
+        ScrollToCurrent();
+    }
 
     for (size_t row = 0; row < m_rows.size(); row++)
     {
         hr = text.DrawString (GetCaption (row).c_str(), (float) bounds.left, (float) bounds.top + rowPx * (float) row, (float) m_captionPx, rowPx,
                               theme.ForegroundMuted(), fontPx, DxuiTheme::GetUiFace(), DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
         IGNORE_RETURN_VALUE (hr, S_OK);
+    }
 
+    painter.PushClipRect ((float) area.left, (float) area.top, (float) (area.right - area.left), (float) (area.bottom - area.top));
+    hr = text.PushClipRect ((float) area.left, (float) area.top, (float) (area.right - area.left), (float) (area.bottom - area.top));
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+    for (size_t row = 0; row < m_rows.size(); row++)
+    {
         rects = GetExtentRects (row);
 
         for (size_t i = 0; i < rects.size(); i++)
         {
-            if (rects[i].right <= rects[i].left)
+            if (rects[i].right <= rects[i].left || rects[i].left > area.right || (i + 1 < rects.size() ? rects[i + 1].left : rects[i].right) < area.left)
             {
                 continue;
             }
@@ -234,6 +384,10 @@ void BlockStripView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, co
             painter.DrawLine ((float) m_hoverX + 0.5f, (float) rects.front().top, (float) m_hoverX + 0.5f, (float) rects.front().bottom, line, theme.Foreground());
         }
     }
+
+    hr = text.PopClipRect();
+    IGNORE_RETURN_VALUE (hr, S_OK);
+    painter.PopClipRect();
 }
 
 
@@ -333,6 +487,15 @@ void BlockStripView::PaintExtent (IDxuiPainter & painter, IDxuiTextRenderer & te
 
 bool BlockStripView::FindExtentAt (POINT point, size_t & outRow, int & outExtent) const
 {
+    RECT  area = GetExtentArea();
+
+
+
+    if (PtInRect (&area, point) == FALSE)
+    {
+        return false;
+    }
+
     for (size_t row = 0; row < m_rows.size(); row++)
     {
         outExtent = BlockStripExtents::HitTest (GetExtentRects (row), point);
@@ -357,7 +520,7 @@ bool BlockStripView::FindExtentAt (POINT point, size_t & outRow, int & outExtent
 //
 //  The panel passes every event to each child, so a press outside the
 //  strip is left for the other controls. A press and release on one extent
-//  selects it.
+//  selects it. The wheel scrolls the extents sideways.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -369,6 +532,13 @@ bool BlockStripView::OnMouse (const DxuiMouseEvent & ev)
     int     index  = -1;
 
 
+
+    if (ev.kind == DxuiMouseEventKind::Wheel && inside)
+    {
+        ScrollBy ((int) std::lround (-ev.wheelDelta * (float) m_scaler.ToPx ((int) kWheelStepDip)) * (ev.wheelHorizontal ? -1 : 1));
+        m_isHovered = false;
+        return true;
+    }
 
     if (ev.kind == DxuiMouseEventKind::Move)
     {

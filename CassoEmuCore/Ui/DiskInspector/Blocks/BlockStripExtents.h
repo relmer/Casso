@@ -40,7 +40,7 @@ struct BlockStripExtent
 //  The file strip as extents: a row's blocks cut into runs of consecutive
 //  block numbers, drawn left to right in file order as rounded rects
 //  joined by short lines. Each rect's width is in proportion to its
-//  blocks, with a least width so every extent can be clicked; one extent
+//  blocks, with a least width that fits its block numbers; one extent
 //  fills the row. The caption before them is "<name>" over "N extents, M
 //  blocks".
 //  Pure.
@@ -68,8 +68,8 @@ public:
     static std::wstring  FormatTip     (size_t index, const BlockStripExtent & extent);
 
     //  Each extent's rect across `area`, with `linkPx` between rects and
-    //  none narrower than `minPx` while they fit, and the extent under a
-    //  point, or -1.
+    //  none narrower than `minPx`. Rects that don't fit run past the area's
+    //  right. HitTest returns the extent under a point, or -1.
     static vector<RECT>  Place   (const Extents & extents, const RECT & area, int minPx, int linkPx);
     static int           HitTest (const vector<RECT> & rects, POINT point);
 

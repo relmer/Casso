@@ -32,17 +32,18 @@ class BlockStripView : public IDxuiControl
 public:
     using SelectFn = std::function<void (uint32_t block, uint32_t first, uint32_t last, bool isB)>;
 
-    static constexpr float  kRowDip      = 36.0f;   // a row's height, two lines of labels
-    static constexpr float  kInsetDip    = 2.0f;    // above and below a row's rects
-    static constexpr float  kMinRectDip  = 14.0f;   // the narrowest extent
-    static constexpr float  kLinkDip     = 8.0f;    // the line between two extents
-    static constexpr float  kRadiusDip   = 4.0f;
-    static constexpr float  kMarkDip     = 2.0f;    // the current block's mark
-    static constexpr float  kCaptionDip  = 280.0f;  // the widest the captions are
-    static constexpr float  kFontDip     = 12.0f;
-    static constexpr float  kLabelDip    = 11.0f;
-    static constexpr float  kPadDip      = 8.0f;    // between the captions and the extents
-    static constexpr float  kTextPadDip  = 4.0f;    // inside a rect, at each edge
+    static constexpr float  kRowDip        = 36.0f;   // a row's height, two lines of labels
+    static constexpr float  kInsetDip      = 2.0f;    // above and below a row's rects
+    static constexpr float  kMinRectDip    = 72.0f;   // the narrowest extent, wide enough for its block numbers
+    static constexpr float  kWheelStepDip  = 48.0f;   // the scroll for a wheel notch
+    static constexpr float  kLinkDip       = 8.0f;    // the line between two extents
+    static constexpr float  kRadiusDip     = 4.0f;
+    static constexpr float  kMarkDip       = 2.0f;    // the current block's mark
+    static constexpr float  kCaptionDip    = 280.0f;  // the widest the captions are
+    static constexpr float  kFontDip       = 12.0f;
+    static constexpr float  kLabelDip      = 11.0f;
+    static constexpr float  kPadDip        = 8.0f;    // between the captions and the extents
+    static constexpr float  kTextPadDip    = 4.0f;    // inside a rect, at each edge
 
     void  SetOnSelect (SelectFn fn) { m_onSelect = std::move (fn); }
 
@@ -53,7 +54,7 @@ public:
     void  SetCaptions (vector<std::wstring> captions) { m_captions = std::move (captions); }
 
     //  The blocks marked: A's current block, and B's.
-    void  SetCurrent (uint32_t blockA, uint32_t blockB) { m_currentA = blockA; m_currentB = blockB; }
+    void  SetCurrent (uint32_t blockA, uint32_t blockB) { m_isScrollDue = m_isScrollDue || blockA != m_currentA; m_currentA = blockA; m_currentB = blockB; }
 
     const vector<BlockStripCells::Row>        & GetRows    () const { return m_rows; }
     const vector<BlockStripExtents::Extents>  & GetExtents () const { return m_extents; }
@@ -78,21 +79,27 @@ public:
     DxuiAccessibleRole  GetAccessibleRole () const override { return DxuiAccessibleRole::Custom; }
 
 private:
-    bool  FindExtentAt  (POINT point, size_t & outRow, int & outExtent) const;
-    void  PaintExtent   (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, size_t row, size_t index, const RECT & rect) const;
-    bool  DrawFitted    (IDxuiTextRenderer & text, const std::wstring & label, float x, float y, float w, float h, uint32_t ink, DxuiTextHAlign align) const;
-    float MeasureText   (IDxuiTextRenderer & text, const std::wstring & label, float fontPx) const;
+    bool          FindExtentAt    (POINT point, size_t & outRow, int & outExtent) const;
+    vector<RECT>  GetPlacedRects  (size_t row) const;
+    int           GetMaxScrollPx  () const;
+    void          ScrollBy        (int deltaPx);
+    void          ScrollToCurrent ();
+    void          PaintExtent     (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, size_t row, size_t index, const RECT & rect) const;
+    bool          DrawFitted      (IDxuiTextRenderer & text, const std::wstring & label, float x, float y, float w, float h, uint32_t ink, DxuiTextHAlign align) const;
+    float         MeasureText     (IDxuiTextRenderer & text, const std::wstring & label, float fontPx) const;
 
     DxuiDpiScaler                         m_scaler;
     vector<BlockStripCells::Row>          m_rows;
     vector<BlockStripExtents::Extents>    m_extents;
     vector<std::wstring>                  m_captions;
     SelectFn                              m_onSelect;
-    uint32_t                              m_currentA  = BlockStripSlot::kNoBlock;
-    uint32_t                              m_currentB  = BlockStripSlot::kNoBlock;
-    int                                   m_captionPx = 0;     // the captions' width as last drawn, or 0 before the first paint
-    bool                                  m_isPressed = false;
-    bool                                  m_isHovered = false; // the pointer is over an extent, and a line marks it
-    int                                   m_hoverX    = 0;
-    size_t                                m_hoverRow  = 0;
+    uint32_t                              m_currentA    = BlockStripSlot::kNoBlock;
+    uint32_t                              m_currentB    = BlockStripSlot::kNoBlock;
+    int                                   m_captionPx   = 0;     // the captions' width as last drawn, or 0 before the first paint
+    bool                                  m_isPressed   = false;
+    bool                                  m_isHovered   = false; // the pointer is over an extent, and a line marks it
+    int                                   m_hoverX      = 0;
+    size_t                                m_hoverRow    = 0;
+    int                                   m_scrollPx    = 0;     // how far the extents are scrolled left
+    bool                                  m_isScrollDue = true;  // the current block is to be scrolled into view at the next paint
 };

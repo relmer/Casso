@@ -126,7 +126,7 @@ public:
     }
 
 
-    TEST_METHOD (Place_ExtentsShareTheRowWhenTheLeastWidthsDontFit)
+    TEST_METHOD (Place_ExtentsKeepTheLeastWidthAndRunPastTheRowWhenTheyDontFit)
     {
         BlockStripExtents::Extents  extents (10, BlockStripExtent { 1, 1, 0 });
         RECT                        area    = { 0, 0, 100, 20 };
@@ -135,12 +135,13 @@ public:
 
 
         Assert::AreEqual ((size_t) 10, rects.size());
-        Assert::IsTrue   (rects[0].right - rects[0].left > 0, L"every extent has a rect to click");
-        Assert::AreEqual (area.right, rects[9].right);
+        Assert::AreEqual (20L, rects[0].right - rects[0].left, L"every extent has the least width");
+        Assert::AreEqual (2L,  rects[1].left - rects[0].right, L"with a link between");
+        Assert::AreEqual (218L, rects[9].right, L"and the last runs past the row");
     }
 
 
-    TEST_METHOD (Place_ThousandsOfExtentsStayInsideTheRow)
+    TEST_METHOD (Place_ThousandsOfExtentsEachHaveTheLeastWidth)
     {
         BlockStripExtents::Extents  extents (50000, BlockStripExtent { 1, 1, 0 });
         RECT                        area    = { 100, 0, 900, 20 };
@@ -152,10 +153,10 @@ public:
 
         for (const RECT & rect : rects)
         {
-            Assert::IsTrue (rect.left >= area.left && rect.right <= area.right && rect.right >= rect.left, L"every rect is inside the row");
+            Assert::IsTrue (rect.left >= area.left && rect.right - rect.left == 14, L"every rect has the least width");
         }
 
-        Assert::AreEqual (area.right, rects.back().right);
+        Assert::AreEqual ((LONG) (100 + 22 * 49999 + 14), rects.back().right, L"the last starts a link past the one before it");
     }
 
 

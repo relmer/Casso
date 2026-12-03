@@ -159,8 +159,8 @@ std::wstring BlockStripExtents::FormatTip (size_t index, const BlockStripExtent 
 //  Each extent has the least width, and the room left over is shared in
 //  proportion to the blocks, the last rect taking the width rounding left over so
 //  the rects end at the area's right. When even the least widths and the
-//  links don't fit, the links are dropped and the rects share the width
-//  equally, so every rect stays inside the area; a rect can then be empty.
+//  links don't fit, each rect has the least width and the rects run past
+//  the area's right, for the strip to scroll.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -188,7 +188,7 @@ vector<RECT> BlockStripExtents::Place (const Extents & extents, const RECT & are
     {
         for (int i = 0; i < count; i++)
         {
-            rects.push_back ({ (LONG) (area.left + width * i / count), area.top, (LONG) (area.left + width * (i + 1) / count), area.bottom });
+            rects.push_back ({ (LONG) (area.left + (int64_t) (minPx + linkPx) * i), area.top, (LONG) (area.left + (int64_t) (minPx + linkPx) * i + minPx), area.bottom });
         }
 
         return rects;
