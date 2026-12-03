@@ -1624,3 +1624,32 @@ Fixed during the check:
 
 Not checked here: the package's submenu, which can only be checked in an
 installed package.
+
+
+## CP/M disks, boot checks and new files in a receiving folder (T1421, 2026-12-02)
+
+The owner checked T1416 to T1420 on screen in Casso Explorer, one step at
+a time.
+
+- T1416: Unknown (CP-M).woz, whose directory has invalid entries, lists as
+  CP/M.
+- T1417: the preview pane and the disk inspector report CP/M damage the
+  way they report DOS 3.3 and ProDOS damage. Compared against a DOS 3.3
+  and a ProDOS disk with sectors in use but marked free, and against a
+  CP/M disk with a missing extent, whose file is marked incomplete.
+- T1418 and T1419: the boot checks count a CP/M loader that stops at the
+  Z-80 card check as booted, and the //c "Check disk drive" screen as not
+  bootable.
+- T1420: a file copied into the Full Send receiving folder is marked new.
+
+Fixed during the check:
+
+- The free space and the directory damage appear in full in the status bar.
+  The text was cut off before.
+- A CP/M disk Casso Explorer opens read-only has a notice in the preview
+  infobar, the disk inspector banner and the status bar, in yellow. Its sectors
+  can be changed in the disk inspector.
+- Paste, the other commands that write and drops are disabled in a
+  read-only disk. A paste failed with error 0x80070013 before.
+- The disk inspector's reason that Repair isn't available ends in "can be
+  automatically repaired".
