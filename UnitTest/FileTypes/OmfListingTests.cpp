@@ -268,6 +268,27 @@ public:
         Assert::IsTrue   (lines[1].starts_with (L"0008"),               lines[1].c_str());
         Assert::IsTrue   (lines[1].ends_with (L"HEX 090A"),             lines[1].c_str());
     }
+
+
+    //  At $2000: JSR $2007, RTS, then a call out of the program as data,
+    //  then the subroutine at $2007, LDA $200B and RTS, and a data byte.
+    TEST_METHOD (ListFixed_FollowsCallsAndLabelsTargets)
+    {
+        std::vector<Byte>              bytes = { 0x20, 0x07, 0x20, 0x60, 0x20, 0x00, 0x10, 0xAD, 0x0B, 0x20, 0x60, 0x99 };
+        std::vector<DisassembledLine>  lines;
+        std::map<Word, std::string>    labels;
+
+
+
+        OmfListing::ListFixed (bytes, 0x2000, false, true, lines, labels);
+
+        Assert::AreEqual ((size_t) 6, lines.size());
+        Assert::AreEqual (std::string ("L2007"), lines[0].operand,  L"the JSR goes to its label");
+        Assert::AreEqual (std::string ("HEX"),   lines[2].mnemonic, L"a JSR out of the program is data");
+        Assert::AreEqual (std::string ("L200B"), lines[3].operand,  L"an absolute operand in the program is a label");
+        Assert::AreEqual (std::string ("HEX"),   lines[5].mnemonic);
+        Assert::IsTrue   (labels.contains (0x2007) && labels.contains (0x200B));
+    }
 };
 
 

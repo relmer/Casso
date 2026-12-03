@@ -76,6 +76,58 @@ void OmfListing::List (const OmfSegmentImage & image, uint32_t origin, bool code
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  OmfListing::ListFixed
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void OmfListing::ListFixed (
+    std::span<const Byte>           bytes,
+    Word                            origin,
+    bool                            longRegisters,
+    bool                            followFlags,
+    std::vector<DisassembledLine> & outLines,
+    std::map<Word, std::string>   & outLabels)
+{
+    OmfSegmentImage  image;
+    State            state;
+
+
+
+    if (bytes.empty())
+    {
+        return;
+    }
+
+    image.bytes.assign (bytes.begin(), bytes.end());
+
+    state.image       = &image;
+    state.origin      = origin;
+    state.fixed       = true;
+    state.followFlags = followFlags;
+    state.start       = { longRegisters, longRegisters };
+
+    FindCode        (state);
+    AddFixedLabels  (state);
+    WalkCode        (state);
+    AddBranchLabels (state);
+
+    for (Item & item : state.items)
+    {
+        outLines.push_back (std::move (item.line));
+    }
+
+    for (const auto & [offset, label] : state.labels)
+    {
+        outLabels.emplace ((Word) (origin + offset), label);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  OmfListing::CollectTargets
 //
 //  A relocation in this segment of the address or its bank is a label at
@@ -156,7 +208,24 @@ void OmfListing::FindCode (State & state)
         tracer.MarkData (offset, 1 + (uint32_t) length);
     }
 
-    tracer.Follow (0);
+    tracer.Follow (0, state.start);
+
+    if (state.fixed)
+    {
+        for (auto [offset, widths] : tracer.GetInstructions())
+        {
+            DisassembledLine         line;
+            std::optional<uint32_t>  target;
+
+            Disassembler65816::TryDecodeOne (state.image->bytes, offset, (Word) state.origin, state.followFlags, widths.wideM, widths.wideX, line);
+            target = GetFixedTarget (state, line);
+
+            if (target.has_value())
+            {
+                starts.insert (*target);
+            }
+        }
+    }
 
     for (uint32_t jump : state.jumps)
     {
@@ -234,7 +303,7 @@ bool OmfListing::TraceTarget::TryStep (uint32_t address, CodeWidths & ioWidths, 
         return false;
     }
 
-    if (!Disassembler65816::TryDecodeOne (bytes, address, (Word) m_state.origin, true, widths.wideM, widths.wideX, line) ||
+    if (!Disassembler65816::TryDecodeOne (bytes, address, (Word) m_state.origin, m_state.followFlags, widths.wideM, widths.wideX, line) ||
         address + line.bytes.size() > GetNextBoundary (m_state, address))
     {
         return false;
@@ -243,7 +312,7 @@ bool OmfListing::TraceTarget::TryStep (uint32_t address, CodeWidths & ioWidths, 
     ioWidths              = widths;
     opcode                = line.bytes[0];
     outStep.length        = (uint32_t) line.bytes.size();
-    outStep.looksLikeData = !IsPlausible (m_state, address, line);
+    outStep.looksLikeData = !m_state.fixed && !IsPlausible (m_state, address, line);
     outStep.stops         = std::ranges::find (s_kEndOpcodes, opcode) != std::end (s_kEndOpcodes);
     branch                = Disassembler65816::GetBranchTarget (line);
 
@@ -266,6 +335,11 @@ bool OmfListing::TraceTarget::TryStep (uint32_t address, CodeWidths & ioWidths, 
         }
 
         outStep.stops |= opcode == kJmp || opcode == kJml;
+    }
+
+    if (m_state.fixed)
+    {
+        AddFixedStep (m_state, line, outStep);
     }
 
     if (opcode == kJsl)
@@ -309,7 +383,6 @@ bool OmfListing::TraceTarget::TryStep (uint32_t address, CodeWidths & ioWidths, 
 bool OmfListing::IsPlausible (const State & state, uint32_t at, const DisassembledLine & line)
 {
     Byte                 opcode    = line.bytes[0];
-    const std::string  & operand   = line.operand;
     bool                 relocated = state.fields.contains (at + 1);
     bool                 absolute  = false;
 
@@ -325,12 +398,197 @@ bool OmfListing::IsPlausible (const State & state, uint32_t at, const Disassembl
         return line.bytes[3] == kToolBankLow || line.bytes[3] == kToolBankHigh;
     }
 
+    absolute = GetAbsoluteOperand (line).has_value();
+
+    return !absolute || ReadField (line.bytes, 1, 2) >= kIoBase;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OmfListing::AddFixedStep
+//
+//  In code at a fixed address, a JSR, JMP, JSL or JML into the program goes
+//  on there. One out of the program is data unless it goes to the ROM, I/O
+//  or ProDOS area, to page 3 or to the toolbox.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void OmfListing::AddFixedStep (const State & state, const DisassembledLine & line, CodeStep & ioStep)
+{
+    Byte                     opcode = line.bytes[0];
+    std::optional<uint32_t>  target;
+    uint32_t                 called = 0;
+
+
+
+    if (opcode != kJsr && opcode != kJmp && opcode != kJsl && opcode != kJml)
+    {
+        return;
+    }
+
+    target = GetFixedTarget (state, line);
+
+    if (target.has_value())
+    {
+        ioStep.targets.push_back (*target);
+        return;
+    }
+
+    if (opcode == kJsl || opcode == kJml)
+    {
+        called                = (line.bytes.size() == 4) ? ReadField (line.bytes, 1, 3) : 0;
+        ioStep.looksLikeData |= line.bytes.size() == 4 && line.bytes[3] != kToolBankLow && line.bytes[3] != kToolBankHigh && (line.bytes[3] != 0 || called < kGlobals);
+        return;
+    }
+
+    called                = ReadField (line.bytes, 1, 2);
+    ioStep.looksLikeData |= called < kGlobals && (called < kPage3 || called >= kPage4);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OmfListing::AddFixedLabels
+//
+//  An address in the program an operand refers to is a label where a line
+//  starts there. One inside an instruction or a GS/OS call stays a number.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void OmfListing::AddFixedLabels (State & state)
+{
+    std::span<const Byte>  bytes = state.image->bytes;
+    std::set<uint32_t>     targets;
+
+
+
+    for (auto [offset, widths] : state.code)
+    {
+        DisassembledLine         line;
+        std::optional<uint32_t>  target;
+
+        Disassembler65816::TryDecodeOne (bytes, offset, (Word) state.origin, state.followFlags, widths.wideM, widths.wideX, line);
+        target = GetFixedTarget (state, line);
+
+        if (target.has_value())
+        {
+            targets.insert (*target);
+        }
+    }
+
+    for (uint32_t target : targets)
+    {
+        auto              before = state.code.upper_bound (target);
+        DisassembledLine  line;
+        CodeWidths        widths;
+        bool              inside = false;
+
+        if (!state.code.contains (target) && before != state.code.begin())
+        {
+            --before;
+            widths = before->second;
+            Disassembler65816::TryDecodeOne (bytes, before->first, (Word) state.origin, state.followFlags, widths.wideM, widths.wideX, line);
+            inside = target < before->first + line.bytes.size();
+        }
+
+        for (uint32_t call : state.osCalls)
+        {
+            inside |= target > call && target < call + kOsCallBytes;
+        }
+
+        if (!inside)
+        {
+            state.labels.emplace (target, ListingData::MakeLabel (state.origin + target));
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OmfListing::GetFixedTarget
+//
+//  The offset in the program that an absolute operand, or a long operand in
+//  bank 0, refers to.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<uint32_t> OmfListing::GetFixedTarget (const State & state, const DisassembledLine & line)
+{
+    Byte                 opcode   = line.bytes.empty() ? 0 : line.bytes[0];
+    std::optional<Word>  absolute = GetAbsoluteOperand (line);
+    uint32_t             address  = 0;
+
+
+
+    if (!line.isDefined)
+    {
+        return std::nullopt;
+    }
+
+    if ((opcode == kJsl || opcode == kJml) && line.bytes.size() == 4 && line.bytes[3] == 0)
+    {
+        address = ReadField (line.bytes, 1, 2);
+    }
+    else if (absolute.has_value())
+    {
+        address = *absolute;
+    }
+    else
+    {
+        return std::nullopt;
+    }
+
+    if (address < state.origin || address >= state.origin + state.image->bytes.size())
+    {
+        return std::nullopt;
+    }
+
+    return address - state.origin;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OmfListing::GetAbsoluteOperand
+//
+//  A three-byte instruction's 16-bit address operand, indexed or not. PEA,
+//  PER and BRL operands are constants and offsets.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<Word> OmfListing::GetAbsoluteOperand (const DisassembledLine & line)
+{
+    const std::string  & operand  = line.operand;
+    Byte                 opcode   = line.bytes.empty() ? 0 : line.bytes[0];
+    bool                 absolute = false;
+
+
+
     absolute = line.bytes.size() == 3 && opcode != kPea && opcode != kPer && opcode != kBrl &&
                operand.size() >= 5 && operand[0] == '$' &&
                std::all_of (operand.begin() + 1, operand.begin() + 5, [] (char c) { return std::isxdigit ((unsigned char) c) != 0; }) &&
                (operand.size() == 5 || operand[5] == ',');
 
-    return !absolute || ReadField (line.bytes, 1, 2) >= kIoBase;
+    if (!absolute)
+    {
+        return std::nullopt;
+    }
+
+    return (Word) ReadField (line.bytes, 1, 2);
 }
 
 
@@ -378,8 +636,19 @@ void OmfListing::WalkCode (State & state)
         }
 
         widths = found->second;
-        Disassembler65816::TryDecodeOne (bytes, at, (Word) state.origin, true, widths.wideM, widths.wideX, item.line);
+        Disassembler65816::TryDecodeOne (bytes, at, (Word) state.origin, state.followFlags, widths.wideM, widths.wideX, item.line);
         ApplyRelocations (state, at + 1, item.line);
+
+        if (state.fixed)
+        {
+            std::optional<uint32_t>  target = GetFixedTarget (state, item.line);
+
+            if (target.has_value() && state.labels.contains (*target))
+            {
+                ListingData::ReplaceNumber (item.line.operand, state.labels.at (*target));
+            }
+        }
+
         at += (uint32_t) item.line.bytes.size();
 
         if (item.line.bytes[0] == kJsl)

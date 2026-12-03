@@ -61,12 +61,26 @@ struct OmfSegmentImage
 //
 //  A data segment is listed as data the same way.
 //
+//  ListFixed lists code loaded at a fixed address, such as a SYS or BIN
+//  file. It has no relocations, so code is followed from the first byte and
+//  through each JSR, JMP, JSL and JML into the program, and each address in
+//  the program that an absolute operand refers to is a label. A call out of
+//  the program is data unless it goes to the ROM, I/O or ProDOS area at
+//  $BE00 and up, to page 3, or to the toolbox's banks.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 class OmfListing
 {
 public:
     static void  List (const OmfSegmentImage & image, uint32_t origin, bool code, std::vector<std::wstring> & outLines);
+
+    static void  ListFixed (std::span<const Byte>           bytes,
+                            Word                            origin,
+                            bool                            longRegisters,
+                            bool                            followFlags,
+                            std::vector<DisassembledLine> & outLines,
+                            std::map<Word, std::string>   & outLabels);
 
     //  The column a label line's text starts in: under the bytes.
     static constexpr const char *  kLabelIndent = "      ";
@@ -80,8 +94,8 @@ private:
 
     struct State
     {
-        const OmfSegmentImage                    * image   = nullptr;
-        uint32_t                                   origin  = 0;
+        const OmfSegmentImage                    * image       = nullptr;
+        uint32_t                                   origin      = 0;
         std::map<uint32_t, std::string>            labels;
         std::set<uint32_t>                         pointers;
         std::map<uint32_t, size_t>                 strings;     // offset to the string's length
@@ -90,6 +104,9 @@ private:
         std::map<uint32_t, CodeWidths>             code;        // each instruction's offset
         std::set<uint32_t>                         osCalls;     // each GS/OS call number's offset
         std::vector<Item>                          items;
+        bool                                       fixed       = false;   // loaded at `origin`, with no relocations
+        bool                                       followFlags = true;
+        CodeWidths                                 start;                 // the widths at the first byte
     };
 
     //  A segment's bytes, as 65816 code, for the CodeTracer.
@@ -108,6 +125,8 @@ private:
     static void         CollectTargets     (State & state);
     static void         FindCode           (State & state);
     static bool         IsPlausible        (const State & state, uint32_t at, const DisassembledLine & line);
+    static void         AddFixedStep       (const State & state, const DisassembledLine & line, CodeStep & ioStep);
+    static void         AddFixedLabels     (State & state);
     static void         WalkCode           (State & state);
     static void         WalkData           (State & state);
     static void         AddDataItem        (State & state, uint32_t & ioAt);
@@ -120,6 +139,9 @@ private:
     static uint32_t     GetNextBoundary    (const State & state, uint32_t at);
     static bool         IsJumpOperand      (std::span<const Byte> bytes, uint32_t fieldOffset);
     static uint32_t     ReadField          (std::span<const Byte> bytes, uint32_t at, size_t size);
+
+    static std::optional<uint32_t>  GetFixedTarget     (const State & state, const DisassembledLine & line);
+    static std::optional<Word>      GetAbsoluteOperand (const DisassembledLine & line);
 
     static constexpr size_t    kPointerSize    = 4;
     static constexpr size_t    kOsCallSize     = 2;
@@ -141,4 +163,7 @@ private:
     static constexpr Byte      kBrl            = 0x82;
     static constexpr Byte      kPea            = 0xF4;
     static constexpr Byte      kPer            = 0x62;
+    static constexpr Word      kPage3          = 0x0300;
+    static constexpr Word      kPage4          = 0x0400;
+    static constexpr Word      kGlobals        = 0xBE00;
 };

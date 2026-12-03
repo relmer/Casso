@@ -14,6 +14,7 @@
 #include "Core/MemoryBus.h"
 #include "FileTypes/Disassembler65816.h"
 #include "FileTypes/Listing6502.h"
+#include "FileTypes/OmfListing.h"
 #include "FileTypes/ListingData.h"
 #include "IntegerBasicDetokenizer.h"
 #include "Machines/Apple2/Common/CpmVolume.h"
@@ -729,7 +730,7 @@ void PreviewDecoder::RenderDisassembly (
 
     if (cpu == DisassemblyCpu::Wdc65816)
     {
-        Disassembler65816::Disassemble (code, origin, longRegisters, followFlags, lines);
+        OmfListing::ListFixed (code, origin, longRegisters, followFlags, lines, labels);
     }
     else
     {
