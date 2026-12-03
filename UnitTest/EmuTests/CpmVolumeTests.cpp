@@ -348,7 +348,8 @@ public:
         AssertSucceeded (CpmVolume (image).Enumerate (listing));
         Assert::AreEqual ((size_t) 4, listing.entries.size());
         Assert::AreEqual ((size_t) 1, listing.damage.size());
-        Assert::AreEqual (std::string ("There are 2 directory entries that aren't valid CP/M entries, so the disk is treated as read-only to prevent further damage"), listing.damage[0]);
+        Assert::AreEqual (std::string ("There are 2 directory entries that aren't valid CP/M entries, so Casso Explorer will open this disk in read-only mode to prevent further damage. You can still make low-level changes in the disk inspector"), listing.damage[0]);
+        Assert::IsTrue   (listing.isReadOnly, L"Casso opens the disk read-only");
 
         Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_WRITE_PROTECT), CpmVolume (image).Write  (FilePath::Parse ("NEW.COM"), MakePayload (10, 0), edited));
         Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_WRITE_PROTECT), CpmVolume (image).Delete (FilePath::Parse ("ONE.COM"), edited));
@@ -771,7 +772,7 @@ public:
         PutGarbage (image, 10, 0xAA);
 
         AssertSucceeded (CpmVolume (image).Enumerate (listing));
-        Assert::AreEqual (std::string ("There is 1 directory entry that isn't a valid CP/M entry, so the disk is treated as read-only to prevent further damage"), listing.damage[0], L"A bad entry below 48 is reported");
+        Assert::AreEqual (std::string ("There is 1 directory entry that isn't a valid CP/M entry, so Casso Explorer will open this disk in read-only mode to prevent further damage. You can still make low-level changes in the disk inspector"), listing.damage[0], L"A bad entry below 48 is reported");
     }
 
     TEST_METHOD (BlocksInAnInvalidEntryWithAUserNumberAreUsed)
@@ -820,7 +821,7 @@ public:
         AssertSucceeded (CpmVolume (image).Enumerate (listing));
 
         PreviewDecoder::RenderCatalog (listing, VolumeKind::Cpm, content);
-        Assert::AreEqual (std::wstring (L"There is 1 directory entry that isn't a valid CP/M entry, so the disk is treated as read-only to prevent further damage"), content.warning);
+        Assert::AreEqual (std::wstring (L"There is 1 directory entry that isn't a valid CP/M entry, so Casso Explorer will open this disk in read-only mode to prevent further damage. You can still make low-level changes in the disk inspector"), content.warning);
 
         BrowserCells::DescribeVolumeSpace (L"C:\\disks\\cpm.dsk", listing, VolumeKind::Cpm, status);
         Assert::IsTrue (status.freeSpace.find (L"isn't a valid CP/M entry") != std::wstring::npos);
@@ -862,7 +863,7 @@ public:
 
         AssertSucceeded (CpmVolume (image).Enumerate (listing));
         Assert::AreEqual ((size_t) 2, listing.entries.size());
-        Assert::AreEqual (std::string ("There is 1 directory entry that isn't a valid CP/M entry, so the disk is treated as read-only to prevent further damage"), listing.damage[0]);
+        Assert::AreEqual (std::string ("There is 1 directory entry that isn't a valid CP/M entry, so Casso Explorer will open this disk in read-only mode to prevent further damage. You can still make low-level changes in the disk inspector"), listing.damage[0]);
 
         Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_WRITE_PROTECT), CpmVolume (image).Write  (FilePath::Parse ("NEW.COM"), MakePayload (10, 0), edited));
         Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_WRITE_PROTECT), CpmVolume (image).Delete (FilePath::Parse ("ONE.COM"), edited));

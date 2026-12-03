@@ -253,7 +253,7 @@ public:
         plan = DiskRepair::Plan (analysis, {});
 
         Assert::IsTrue   (analysis.verdict == FileSystemVerdict::Suspect);
-        Assert::AreEqual (std::wstring (L"Only DOS 3.3, ProDOS and Apple Pascal volumes can be repaired."), plan.reason);
+        Assert::AreEqual (std::wstring (L"Only DOS 3.3, ProDOS and Apple Pascal volumes can be automatically repaired."), plan.reason);
     }
 
 

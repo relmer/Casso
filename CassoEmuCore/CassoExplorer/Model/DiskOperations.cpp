@@ -85,6 +85,7 @@ std::string DiskOperations::DescribeVolumeRefusal (HRESULT hr, VolumeKind kind)
     if (hr == HRESULT_FROM_WIN32 (ERROR_DIRECTORY_NOT_SUPPORTED)) { return "it is a directory, and this operation is for files only"; }
     if (hr == HRESULT_FROM_WIN32 (ERROR_INVALID_PARAMETER))       { return "it requires a load address"; }
     if (hr == HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED))           { return "this file system does not store that"; }
+    if (hr == HRESULT_FROM_WIN32 (ERROR_WRITE_PROTECT))           { return "Casso Explorer opened this disk in read-only mode to prevent further damage"; }
 
     return std::format ("the volume returned error 0x{:08X}", (unsigned) hr);
 }

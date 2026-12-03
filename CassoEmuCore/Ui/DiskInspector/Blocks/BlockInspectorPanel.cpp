@@ -128,6 +128,7 @@ void BlockInspectorPanel::Init (BlockInspectorModel * model, BlockInspectorWorke
         }
     });
 
+    m_viewContext.hwnd = hwnd;
     InitHexMenu (hwnd);
 
     Refresh();

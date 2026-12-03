@@ -286,6 +286,90 @@ vector<SummaryChip> InspectorText::BuildChips (const DiskSummary & summary, File
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  InspectorText::BuildChips
+//
+////////////////////////////////////////////////////////////////////////////////
+
+vector<SummaryChip> InspectorText::BuildChips (const DiskAnalysis & analysis)
+{
+    vector<SummaryChip>  chips = BuildChips (analysis.summary, analysis.verdict);
+
+
+
+    AddFileSystemChip (analysis.fileMaps, chips);
+
+    return chips;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  InspectorText::FormatMapFileSystem
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring InspectorText::FormatMapFileSystem (MapFileSystem fileSystem)
+{
+    std::wstring  text;
+
+
+
+    switch (fileSystem)
+    {
+        case MapFileSystem::None:                         break;
+        case MapFileSystem::Dos33:  text = L"DOS 3.3";      break;
+        case MapFileSystem::ProDos: text = L"ProDOS";       break;
+        case MapFileSystem::Pascal: text = L"Apple Pascal"; break;
+        case MapFileSystem::Cpm:    text = L"CP/M";         break;
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  InspectorText::AddFileSystemChip
+//
+//  First, as a block image's file system is. A disk with two file systems,
+//  such as DOS 3.3 and ProDOS, has both in the one chip: "DOS 3.3 + ProDOS".
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void InspectorText::AddFileSystemChip (const vector<FileMap> & fileMaps, vector<SummaryChip> & ioChips)
+{
+    std::wstring  text;
+
+
+
+    for (const FileMap & map : fileMaps)
+    {
+        std::wstring  name = FormatMapFileSystem (map.fileSystem);
+
+        if (!name.empty() && text.find (name) == std::wstring::npos)
+        {
+            text += (text.empty() ? L"" : L" + ") + name;
+        }
+    }
+
+    if (!text.empty())
+    {
+        ioChips.insert (ioChips.begin(), { SummaryChipKind::FileSystemName, text, false });
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  InspectorText::FormatFileSystem
 //
 ////////////////////////////////////////////////////////////////////////////////

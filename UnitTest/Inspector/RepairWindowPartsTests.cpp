@@ -313,6 +313,26 @@ public:
 
 
 
+    TEST_METHOD (TheIssuesInfobar_HasTheReadOnlyNotice)
+    {
+        DiskAnalysis  analysis;
+        RepairPlan    plan;
+        std::wstring  text;
+
+
+
+        Images::Analyze (RepairFixtures::MakeDos33Bitmap().damaged, false, analysis);
+        Assert::IsFalse (analysis.fileMaps.empty());
+        analysis.fileMaps[0].isReadOnly = true;
+        plan.canRepair = true;
+
+        text = IssuesView::FormatBanner (analysis, plan);
+
+        Assert::AreEqual (std::wstring (L"Track 18, sector $2 is used by HELLO but marked free, so Casso Explorer will open this disk in read-only mode to prevent further damage. You can still make low-level changes in the disk inspector."), text);
+    }
+
+
+
     TEST_METHOD (ShowFindingSelectsItEvenWhenItsCategoryIsHidden)
     {
         InspectorSession  session;

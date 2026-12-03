@@ -10,6 +10,7 @@ Entries before versioning was introduced use dates only.
 
 ### Added
 
+- The Disk Inspector's tables have column filters like Casso Explorer's.
 - Casso Explorer previews IIgs OMF files (S16, EXE and others) as colored
   65816 code, with labels and strings. A comment after each toolbox and GS/OS call contains the call's name.
 - Casso Explorer's disassembly of SYS, BIN and REL files follows the code
@@ -73,6 +74,7 @@ Entries before versioning was introduced use dates only.
 
 ### Changed
 
+- Columns in the Disk Inspector's Differences tab fit their contents.
 - Refresh (F5) in Casso Explorer reads the folder's disk images again, in
   place of the results stored from an earlier read.
 - While a disk image is booted for its thumbnail, Casso Explorer's preview has
@@ -105,6 +107,7 @@ Entries before versioning was introduced use dates only.
 
 ### Fixed
 
+- A column's filter button stays visible while its menu is open.
 - ProDOS boots on the //c Plus after switching to it from another machine.
 - The activity light under a 3.5-inch drive or hard disk glows and fades like a
   Disk II's. A 3.5-inch drive's light follows its head.

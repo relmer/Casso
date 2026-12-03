@@ -961,11 +961,16 @@ void PreviewDiskThumbnail::ApplyResult()
 
 void PreviewDiskThumbnail::ApplyVerdict()
 {
-    const Finding          * finding  = FileSystemCheck::GetVerdictFinding (*m_result.analysis);
-    std::wstring             text     = FormatVerdict (m_result.analysis->verdict, finding != nullptr ? FindingFormatter::Format (*finding) : std::wstring());
+    std::wstring             text     = FormatVerdict (m_result.analysis->verdict, FileSystemCheck::FormatVerdictFinding (*m_result.analysis));
     DxuiInfoBar::Severity    severity = (m_result.analysis->verdict == FileSystemVerdict::Bad) ? DxuiInfoBar::Severity::Error : DxuiInfoBar::Severity::Info;
 
 
+
+    //  A disk Casso Explorer opens read-only is a warning, since it can't be changed.
+    if (severity == DxuiInfoBar::Severity::Info && !text.empty() && FileSystemCheck::IsReadOnly (*m_result.analysis))
+    {
+        severity = DxuiInfoBar::Severity::Warning;
+    }
 
     if (text.empty() && !m_listingWarning.empty())
     {

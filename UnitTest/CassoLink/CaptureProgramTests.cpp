@@ -1744,9 +1744,9 @@ public:
     }
 
 
-    //  A whole track's reads of a standard 16-sector track, each read a
-    //  revolution and a half, starting at another byte.
-    static CassoLinkCapture::Position  MakeStandardPosition (int track)
+    //  A whole track's reads of a standard 16-sector track, each read
+    //  `tenths` tenths of a revolution, starting at another byte.
+    static CassoLinkCapture::Position  MakeStandardPosition (int track, size_t tenths = 15)
     {
         static constexpr int     kSectors = 16;
         static constexpr size_t  kSyncs   = 8;
@@ -1797,7 +1797,7 @@ public:
             std::vector<Byte>  bytes;
             size_t             first = read * 997;
 
-            for (size_t at = 0; at < revolution.size() * 3 / 2; at++)
+            for (size_t at = 0; at < revolution.size() * tenths / 10; at++)
             {
                 bytes.push_back (revolution[(first + at) % revolution.size()]);
             }
@@ -1897,6 +1897,216 @@ public:
         Assert::AreEqual (-1, woz.ResolveQuarterTrack (2), L"The half track");
     }
 
+
+    //  A read at kLoudDelay that doesn't align, as some of a //c's do on a
+    //  copy-protected disk, is left out: the track has the bits of the
+    //  reads that align and nothing weak or unstable. Here the read is of
+    //  another track.
+    TEST_METHOD (ALoudReadThatDoesNotAlign_LeavesTheTrackAsItIs)
+    {
+        std::vector<CassoLinkCapture::Position>  plain { MakeStandardPosition (0, 22) };
+        std::vector<CassoLinkCapture::Position>  loud  { MakeStandardPosition (0, 22) };
+        CassoLinkCapture::Result                 plainResult;
+        CassoLinkCapture::Result                 loudResult;
+        DiskImage                                plainWoz;
+        DiskImage                                loudWoz;
+        std::vector<Byte>                        other = MakeStandardPosition (17, 22).reads[0];
+
+
+
+        //  Data fields with a prologue DOS 3.3 doesn't read, as a protected
+        //  track's are, so the checksums can't vouch for the stream.
+        for (CassoLinkCapture::Position * position : { &plain[0], &loud[0] })
+        {
+            for (std::vector<Byte> & read : position->reads)
+            {
+                for (size_t at = 2; at < read.size(); at++)
+                {
+                    if (read[at - 2] == 0xD5 && read[at - 1] == 0xAA && read[at] == 0xAD)
+                    {
+                        read[at] = 0xAE;
+                    }
+                }
+            }
+        }
+
+        loud[0].reads.push_back (std::move (other));
+        loud[0].delays.resize (loud[0].reads.size() - 1, 0);
+        loud[0].delays.push_back (CassoLinkCapture::kLoudDelay);
+
+        AssertSucceeded (CassoLinkCapture::BuildWoz (plain, 0, "2026-12-03T00:00:00Z", 1, plainResult));
+        AssertSucceeded (CassoLinkCapture::BuildWoz (loud,  0, "2026-12-03T00:00:00Z", 1, loudResult));
+
+        Assert::IsTrue   (loudResult.unstable.empty(), L"The loud read doesn't make the track unstable");
+        Assert::IsTrue   (loudResult.weak.empty(),     L"Nor weak");
+        AssertSucceeded (WozLoader::Load (plainResult.woz, plainWoz));
+        AssertSucceeded (WozLoader::Load (loudResult.woz,  loudWoz));
+
+        int     plainTrack = plainWoz.ResolveQuarterTrack (0);
+        int     loudTrack  = loudWoz.ResolveQuarterTrack (0);
+        size_t  bits       = plainWoz.GetTrackBitCount (plainTrack);
+
+        Assert::AreEqual (bits, loudWoz.GetTrackBitCount (loudTrack), L"The track is as long as the one without the read");
+
+        for (size_t at = 0; at < bits; at++)
+        {
+            Assert::AreEqual (plainWoz.ReadBit (plainTrack, at), loudWoz.ReadBit (loudTrack, at), std::format (L"And has the same bits: bit {} of {}", at, bits).c_str());
+        }
+    }
+
+
+    //  Reads at kLoudDelay that read a stretch otherwise than the whole
+    //  reads do, as a //c's do on a protected track, don't make it weak:
+    //  weak bytes are found from the whole reads only.
+    TEST_METHOD (LoudReadsThatDiffer_DoNotMakeAStretchWeak)
+    {
+        std::vector<CassoLinkCapture::Position>  positions { MakeStandardPosition (0, 22) };
+        CassoLinkCapture::Result                 result;
+        std::vector<Byte>                        loud;
+
+
+
+        for (std::vector<Byte> & read : positions[0].reads)
+        {
+            for (size_t at = 2; at < read.size(); at++)
+            {
+                if (read[at - 2] == 0xD5 && read[at - 1] == 0xAA && read[at] == 0xAD)
+                {
+                    read[at] = 0xAE;
+                }
+            }
+        }
+
+        loud = positions[0].reads[0];
+        for (size_t turn = 0; turn + 1040 < loud.size(); turn += loud.size() * 10 / 22)
+        {
+            for (size_t at = turn + 1000; at < turn + 1040; at++)
+            {
+                loud[at] = (Byte) (loud[at] ^ 0x15);
+            }
+        }
+
+        for (int each = 0; each < CassoLinkCapture::kLoudReads; each++)
+        {
+            positions[0].reads.push_back (loud);
+            positions[0].delays.push_back (CassoLinkCapture::kLoudDelay);
+        }
+
+        AssertSucceeded (CassoLinkCapture::BuildWoz (positions, 0, "2026-12-03T00:00:00Z", 1, result));
+
+        Assert::IsTrue (result.weak.empty(),     L"The stretch isn't weak");
+        Assert::IsTrue (result.unstable.empty(), L"Nor unstable");
+    }
+
+
+    //  Reads at kLoudDelay with the same bytes on a stretch the whole reads
+    //  read otherwise outnumber them, but the track has the whole reads'
+    //  bytes there: the stretch is voted on by the whole reads only.
+    //  The stretch is in a gap, where no field is repaired.
+    TEST_METHOD (LoudReadsThatAgree_DoNotOutvoteTheWholeReads)
+    {
+        std::vector<CassoLinkCapture::Position>  positions { MakeStandardPosition (0, 22) };
+        CassoLinkCapture::Result                 result;
+        std::vector<Byte>                        loud;
+        std::vector<Byte>                        altered;
+        std::vector<Byte>                        nibbles;
+        size_t                                   gap       = 1000;
+
+
+
+        for (std::vector<Byte> & read : positions[0].reads)
+        {
+            for (size_t at = 2; at < read.size(); at++)
+            {
+                if (read[at - 2] == 0xD5 && read[at - 1] == 0xAA && read[at] == 0xAD)
+                {
+                    read[at] = 0xAE;
+                }
+            }
+        }
+
+        loud = positions[0].reads[0];
+
+        while (gap + 8 < loud.size() && std::any_of (loud.begin() + (ptrdiff_t) gap, loud.begin() + (ptrdiff_t) gap + 8, [] (Byte b) { return b != 0xFF; }))
+        {
+            gap++;
+        }
+
+        //  The same gap in each turn of the read: where the bytes before it
+        //  are again.
+        for (auto at = loud.begin() + (ptrdiff_t) gap; at != loud.end(); at = std::search (at + 1, loud.end(), loud.begin() + (ptrdiff_t) gap - 16, loud.begin() + (ptrdiff_t) gap))
+        {
+            size_t  first = (size_t) (at - loud.begin()) + (at == loud.begin() + (ptrdiff_t) gap ? 0 : 16);
+
+            for (size_t each = first + 2; each < first + 6 && each < loud.size(); each++)
+            {
+                loud[each] = 0xEA;
+            }
+        }
+
+        altered.assign (loud.begin() + (ptrdiff_t) gap - 8, loud.begin() + (ptrdiff_t) gap + 8);
+
+        for (int each = 0; each < 2 * CassoLinkCapture::kLoudReads; each++)
+        {
+            positions[0].reads.push_back (loud);
+            positions[0].delays.push_back (CassoLinkCapture::kLoudDelay);
+        }
+
+        AssertSucceeded (CassoLinkCapture::BuildWoz (positions, 0, "2026-12-03T00:00:00Z", 1, result));
+
+        for (const auto & [value, zeros] : FrameTrack (result.woz))
+        {
+            nibbles.push_back (value);
+        }
+
+        Assert::IsTrue  (result.weak.empty(),     L"The gap isn't weak");
+        Assert::IsTrue  (result.unstable.empty(), L"Nor unstable");
+        Assert::IsFalse (std::search (nibbles.begin(), nibbles.end(), altered.begin(), altered.end()) != nibbles.end(), L"And the track doesn't have the loud reads' bytes");
+    }
+
+    //  A track whose whole reads don't all align is aligned as noisy only
+    //  when it was read more than kWholeReads times. Reads at kLoudDelay
+    //  don't count toward that, so with them the track is built and
+    //  reported as it is without them.
+    TEST_METHOD (LoudReads_DoNotMakeATrackNoisy)
+    {
+        std::vector<CassoLinkCapture::Position>  plain { MakeStandardPosition (0, 22) };
+        CassoLinkCapture::Result                 plainResult;
+        CassoLinkCapture::Result                 loudResult;
+        DiskImage                                plainWoz;
+        DiskImage                                loudWoz;
+
+
+
+        for (std::vector<Byte> & read : plain[0].reads)
+        {
+            for (size_t at = 2; at < read.size(); at++)
+            {
+                if (read[at - 2] == 0xD5 && read[at - 1] == 0xAA && read[at] == 0xAD)
+                {
+                    read[at] = 0xAE;
+                }
+            }
+        }
+
+        plain[0].reads[1] = MakeStandardPosition (17, 22).reads[0];
+
+        std::vector<CassoLinkCapture::Position>  loud = plain;
+
+        for (int each = 0; each < 2 * CassoLinkCapture::kLoudReads; each++)
+        {
+            loud[0].reads.push_back (plain[0].reads[0]);
+            loud[0].delays.push_back (CassoLinkCapture::kLoudDelay);
+        }
+
+        AssertSucceeded (CassoLinkCapture::BuildWoz (plain, 0, "2026-12-03T00:00:00Z", 1, plainResult));
+        AssertSucceeded (CassoLinkCapture::BuildWoz (loud,  0, "2026-12-03T00:00:00Z", 1, loudResult));
+        AssertSucceeded (WozLoader::Load (plainResult.woz, plainWoz));
+        AssertSucceeded (WozLoader::Load (loudResult.woz,  loudWoz));
+
+        Assert::IsTrue   (plainResult.unstable == loudResult.unstable, L"The track is reported as it is without the loud reads");
+        Assert::AreEqual (plainWoz.GetTrackBitCount (plainWoz.ResolveQuarterTrack (0)), loudWoz.GetTrackBitCount (loudWoz.ResolveQuarterTrack (0)), L"And is as long");
+    }
 
     //  The index of the first byte of `sent` that differs from the model's,
     //  for the assertion's message.

@@ -1672,6 +1672,72 @@ Fixed during the check:
 Not checked here: the package's submenu, which can only be checked in an
 installed package.
 
+
+## CP/M disks, boot checks and new files in a receiving folder (T1421, 2026-12-02)
+
+The owner checked T1416 to T1420 on screen in Casso Explorer, one step at
+a time.
+
+- T1416: Unknown (CP-M).woz, whose directory has invalid entries, lists as
+  CP/M.
+- T1417: the preview pane and the disk inspector report CP/M damage the
+  way they report DOS 3.3 and ProDOS damage. Compared against a DOS 3.3
+  and a ProDOS disk with sectors in use but marked free, and against a
+  CP/M disk with a missing extent, whose file is marked incomplete.
+- T1418 and T1419: the boot checks count a CP/M loader that stops at the
+  Z-80 card check as booted, and the //c "Check disk drive" screen as not
+  bootable.
+- T1420: a file copied into the Full Send receiving folder is marked new.
+
+Fixed during the check:
+
+- The free space and the directory damage appear in full in the status bar.
+  The text was cut off before.
+- A CP/M disk Casso Explorer opens read-only has a notice in the preview
+  infobar, the disk inspector banner and the status bar, in yellow. Its sectors
+  can be changed in the disk inspector.
+- Paste, the other commands that write and drops are disabled in a
+  read-only disk. A paste failed with error 0x80070013 before.
+- The disk inspector's reason that Repair isn't available ends in "can be
+  automatically repaired".
+
+## Full Send on the owner's //c (T707, 2026-12-02 to 2026-12-03)
+
+The owner ran Full Send on the //c over CassoLink, with a DOS 3.3 disk, the
+same disk again, and Archon. The images are in `Downloads\Casso Full Send\CPM`.
+
+| Disk | Drive | Result | Time taken |
+|---|---|---|---|
+| DOS 3.3 disk, 0014 | D1 | 0 unreadable sectors, boots, file system OK | 1:37 |
+| The same disk again | D1 | Reported as a match of 0014.woz, with the choice to send it anyway | 0:00 |
+| Archon, 0015 to 0019 | D2 | Raw captures that don't boot | 32:59 to 37:31 |
+| Archon, 0020 | D1 | Raw capture that boots | 34:34 |
+| Archon, 0021 | D2 | Raw capture that boots | 35:10 |
+
+Each Archon capture is 642 to 666 reads, 16 at 10 cycles and 3 others on most
+tracks: about 12 minutes of stepping and reading and about 19 minutes of
+sending at 4.0 to 4.1 KB/s.
+
+Found and fixed: the 10-cycle reads a //c takes to count zero bits also counted
+when the reads were aligned, voted on and checked for weak bytes. On Archon's
+protected tracks those reads differ from the 8- and 12-cycle reads, so the
+tracks filled with random bits and 0015 to 0018 didn't boot. Rebuilt with the
+fix, 0016, 0017 and 0018 boot in Casso's //c.
+
+Found and left as is: 0019, from D2, doesn't boot even from the 8- and
+12-cycle reads alone. Its three reads of tracks 4, 14, 30 and 32 disagree, and
+those tracks have random bits. 0021, from the same drive, boots, so one pass
+in five read those tracks badly. Three reads of a track can't outvote a pass
+like that.
+
+Found, not fixed yet: a raw capture on a //c takes about 35 minutes, against
+about 7 before the 10-cycle reads. After Casso Explorer was restarted, a
+stale "Ready" from the //c led to a speed change the //c didn't answer, and
+the link took 34 seconds to connect. Renaming captures of the same disk can
+move a name to another capture, since their manifest rows have the same hash.
+
+The time left on screen wasn't compared with the time taken on this walk.
+
 ## Block inspector redesign, unit tests only (2026-11-30)
 
 Debug x64 build from this branch. Only the unit tests have run; nothing in

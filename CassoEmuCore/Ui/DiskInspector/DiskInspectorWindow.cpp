@@ -744,6 +744,11 @@ void DiskInspectorWindow::OnCreate()
     m_session.views.image->SetWrapsText (true);
     m_session.views.image->SetOnSelect  ([this] (const TableRow & row) { m_tables->SelectFromRow (row); });
     m_session.context.edits = &m_session.edits;
+    m_session.context.hwnd  = GetHwnd();
+    m_session.contextB.hwnd = GetHwnd();
+
+    m_session.views.tracks->SetFilterColumns (vector<std::wstring> { L"Severity", L"Track", L"Comparison", L"Recorded", L"Class", L"Sectors good", L"Edited" });
+    m_session.views.diffs->SetFilterColumns  (vector<std::wstring> { L"Track", L"Sector", L"Kind" });
 
     //  The sector row and the sector's bytes are each one stop for Tab; the
     //  arrows then step through the sectors or the bytes.

@@ -101,7 +101,8 @@ public:
         Assert::IsFalse (result.is35);
         Assert::IsNotNull (result.analysis.get());
         Assert::IsFalse (result.chips.empty());
-        Assert::AreEqual (static_cast<int> (SummaryChipKind::Format), static_cast<int> (result.chips[0].kind), L"the format chip first, as in the status band");
+        Assert::AreEqual (static_cast<int> (SummaryChipKind::FileSystemName), static_cast<int> (result.chips[0].kind), L"the file system chip first, as in the status band");
+        Assert::AreEqual (std::wstring (L"DOS 3.3"), result.chips[0].text);
         Assert::IsTrue  (std::any_of (result.levels.begin(), result.levels.end(), [] (const auto & levels) { return levels != nullptr; }), L"each record's ring levels");
     }
 
