@@ -36,6 +36,7 @@ void MachinePickerBody::Init (MachinePickerModel & model, const std::wstring & i
         option.label = row.machine->label;
         options.push_back (option);
         m_warnings.push_back (JoinModelNames (row.check.warning));
+        m_isNote.push_back (false);
     }
 
     m_machines.SetOptions  (std::move (options));
@@ -99,6 +100,8 @@ std::wstring MachinePickerBody::JoinModelNames (const std::wstring & text)
 //
 //  The checkbox follows the selected machine: its label lists what the
 //  copy adds, and it's disabled for a machine that can't boot the image.
+//  Once the copy is chosen, the selected machine's warning becomes a note of
+//  what the copy adds.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -111,6 +114,18 @@ void MachinePickerBody::Refresh()
     m_copy.SetLabel   (m_model->GetCopyLabel());
     m_copy.SetEnabled (canCopy);
     m_copy.SetChecked (canCopy && m_model->IsTemporary());
+
+    for (size_t i = 0; i < m_model->GetRows().size() && i < m_warnings.size(); i++)
+    {
+        const MachinePickerModel::Row  & row  = m_model->GetRows()[i];
+        std::wstring                     note = LaunchPlacement::FormatAddingNote (row.check);
+        bool                             show = (int) i == m_model->GetSelected() && canCopy && m_model->IsTemporary() && !note.empty();
+
+
+
+        m_isNote[i]   = show;
+        m_warnings[i] = JoinModelNames (show ? note : row.check.warning);
+    }
 }
 
 
@@ -267,11 +282,20 @@ void MachinePickerBody::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text,
     HRESULT                    hr           = S_OK;
     float                      iconW        = m_scaler.ToPxf ((float) kIconColumnDip);
     float                      lineH        = m_scaler.ToPxf (kWarningLineDip);
+    float                      lineHDip     = 0.0f;
     RECT                       copyRect     = m_copy.GetBounds();
 
 
 
     DxuiPanel::Paint (painter, text, theme);
+
+    //  The icon is centered on the text's first line.
+    hr = DxuiTextRenderer::MeasureWrappedDip (L"X", kWarningFontDip, DxuiTheme::GetUiFace(), DxuiFontWeight::Normal, 1000.0f, lineHDip);
+
+    if (SUCCEEDED (hr) && lineHDip > 0.0f)
+    {
+        lineH = m_scaler.ToPxf (lineHDip);
+    }
 
     painter.FillRect ((float) copyRect.left, (float) copyRect.top - (float) m_scaler.ToPx (kRuleGapDip),
                       (float) (copyRect.right - copyRect.left), (float) m_scaler.ToPx (1), theme.Divider());
@@ -287,8 +311,10 @@ void MachinePickerBody::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text,
             continue;
         }
 
-        hr = text.DrawString (s_kpszMdl2WarningSolid, (float) rect.left, (float) rect.top, iconW, lineH,
-                              theme.WarningAccent(), m_scaler.ToPxf (kIconDip), kpszIconFace,
+        //  The info ring is higher in its em box than the warning triangle.
+        hr = text.DrawString (m_isNote[i] ? s_kpszMdl2Info : s_kpszMdl2WarningSolid,
+                              (float) rect.left, (float) rect.top + (m_isNote[i] ? m_scaler.ToPxf (kInfoDropDip) : 0.0f), iconW, lineH,
+                              m_isNote[i] ? theme.Accent() : theme.WarningAccent(), m_scaler.ToPxf (kIconDip), kpszIconFace,
                               DxuiTextHAlign::Left, DxuiTextVAlign::Center);
         IGNORE_RETURN_VALUE (hr, S_OK);
 
