@@ -21,7 +21,8 @@ struct CaptureTiming;
 //  quarter-track positions between two whole tracks are read only when one
 //  of the two isn't a standard track (IsStandardTrack): a head between two
 //  standard tracks reads one of them, and data written between them would
-//  have damaged both. A position not read has the TMAP entry a standard disk
+//  have damaged both. A whole track a //c reads is given more reads to count
+//  its zero bits (ReadZeroBits) unless it is plain (IsPlainTrack). A position not read has the TMAP entry a standard disk
 //  has: a quarter track its nearer whole track's stream, a half track none.
 //
 //  A position that is read is read once: when its revolution is the whole
@@ -153,6 +154,17 @@ public:
     //  checksum right.
     static bool     IsStandardTrack (const Position & position);
 
+    //  Whether a whole track a //c's IWM read is plain, judged from its first
+    //  kWholeReads reads alone: each has a revolution with an address field
+    //  for every sector of a 16-sector track, its checksum right and ending
+    //  DE AA, a data field after it that decodes and ends DE AA, and gaps of
+    //  at most s_kPlainJunk bytes after a field's epilog and then
+    //  s_kPlainSyncs sync bytes or more; and the reads have the same data
+    //  fields. Such a track is given no more reads, and its stream is its
+    //  first read's revolution. Its weak bytes are those the whole reads'
+    //  stream marks weak, kept only in a gap's junk (MakePlainStream).
+    static bool     IsPlainTrack    (const Position & position);
+
     //  One read of track 0, for whether a drive whose track 0 has no sectors
     //  has a disk: a revolution that repeats from a window of varied bytes
     //  (FindReference), which an empty drive's noise doesn't. Empty when the
@@ -202,6 +214,20 @@ private:
         size_t             differ = 0;
         std::vector<int>   map;
         std::vector<bool>  stretch;
+    };
+
+    //  A read's revolution as a plain track's (ReadPlainTurn): each sector's
+    //  data field, the sync bytes that end each gap, and each gap's junk and
+    //  its first byte's place, the gap after sector n's address field at 2n
+    //  and after its data field at 2n + 1.
+    struct PlainTurn
+    {
+        size_t                          start = 0;
+        std::vector<Byte>               revolution;
+        std::vector<std::vector<Byte>>  sectors;
+        std::vector<bool>               syncs;
+        std::vector<std::vector<Byte>>  junk;
+        std::vector<size_t>             junkAt;
     };
 
     //  A capture's state between its reads.
@@ -295,9 +321,14 @@ private:
     static bool         IsMarkedOften      (int set, int read, double base);
     static bool         IsQuiet            (const std::vector<Byte> & bytes, const std::vector<bool> & weak, const Marks & marks);
     static bool         IsFourAndFourRun   (const std::vector<Byte> & bytes, size_t first, size_t end, bool either);
-    static bool         MakeStream         (const Position & position, Stream & outStream, bool & outUnstable, bool tolerant = false);
+    static bool         MakeStream         (const Position & position, Stream & outStream, bool & outUnstable, bool tolerant = false, bool raw = false);
     static bool         BuildStream        (const Position & position, Stream & outStream, bool & outUnstable, bool tolerant);
-    static uint64_t     HashReads          (const Position & position, bool tolerant);
+    static bool         MakePlainStream    (const Position & position, Stream & outStream);
+    static bool         CheckPlainReads    (const Position & position);
+    static void         CutToWholeReads    (const Position & position, Position & outFirst);
+    static bool         ReadPlainTurn      (std::span<const Byte> read, int track, PlainTurn & outTurn);
+    static bool         IsPlainGap         (std::span<const Byte> bytes, size_t from, size_t to, size_t length, PlainTurn & ioTurn, size_t gap);
+    static uint64_t     HashReads          (const Position & position, bool tolerant, bool raw);
     static int          FindWholeTrack     (const std::map<int, Stream> & streams, int position);
     static bool         IsSameStream       (std::span<const Byte> a, std::span<const Byte> b);
     static size_t       FindDataField      (std::span<const Byte> bytes, size_t at);
@@ -396,6 +427,14 @@ private:
     static constexpr double  s_kQuietBase          = 0.05;     // the baseline below which a byte's marks can settle its zero bits; a Disk II's is about 0.01 and a //c's about 0.1
     static constexpr size_t  s_kUnsureBytes        = 4;        // the unsure bytes that have a whole track read again
     static constexpr int     s_kTimingReads        = 9;        // and the reads it is given
+
+    //  A plain track (IsPlainTrack): its sectors, the bytes after a field's
+    //  epilog that may be other than sync bytes, the sync bytes in a row that
+    //  end each gap, and the zero bits written after each of those.
+    static constexpr size_t   s_kPlainSectors   = 16;
+    static constexpr size_t   s_kPlainJunk      = 16;
+    static constexpr size_t   s_kPlainSyncs     = 4;
+    static constexpr uint8_t  s_kPlainSyncZeros = 2;
 
     //  CountZeroBits: the marks at 10 cycles that count a zero bit after a
     //  byte, and the tenths of its catches there that count two.

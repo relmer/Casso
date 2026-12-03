@@ -15,13 +15,16 @@
 //
 //  The position's stream (BuildStream), made once for each set of reads:
 //  whether to read a track again, the next track's marker and the WOZ all
-//  come from the stream of the same reads.
+//  come from the stream of the same reads. A plain track's is its first
+//  read's revolution (MakePlainStream), unless `raw`, which makes every
+//  stream from the reads as they are; a stream that isn't a plain track's
+//  is the raw one.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool CassoLinkCapture::MakeStream (const Position & position, Stream & outStream, bool & outUnstable, bool tolerant)
+bool CassoLinkCapture::MakeStream (const Position & position, Stream & outStream, bool & outUnstable, bool tolerant, bool raw)
 {
-    uint64_t    key  = HashReads (position, tolerant);
+    uint64_t    key  = HashReads (position, tolerant, raw);
     MadeStream  made;
     bool        have = false;
 
@@ -40,7 +43,18 @@ bool CassoLinkCapture::MakeStream (const Position & position, Stream & outStream
 
     if (!have)
     {
-        made.made = BuildStream (position, made.stream, made.unstable, tolerant);
+        if (raw)
+        {
+            made.made = BuildStream (position, made.stream, made.unstable, tolerant);
+        }
+        else if (IsPlainTrack (position))
+        {
+            made.made = MakePlainStream (position, made.stream);
+        }
+        else
+        {
+            made.made = MakeStream (position, made.stream, made.unstable, tolerant, true);
+        }
 
         std::lock_guard<std::mutex>  lock (s_madeLock);
 
@@ -67,11 +81,11 @@ bool CassoLinkCapture::MakeStream (const Position & position, Stream & outStream
 //  CassoLinkCapture::HashReads
 //
 //  A 64-bit FNV-1a hash of a position's number, its reads and their delays,
-//  and the tolerant flag: what a stream is made from.
+//  and the tolerant and raw flags: what a stream is made from.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-uint64_t CassoLinkCapture::HashReads (const Position & position, bool tolerant)
+uint64_t CassoLinkCapture::HashReads (const Position & position, bool tolerant, bool raw)
 {
     uint64_t  hash = s_kFnvBasis;
 
@@ -84,6 +98,7 @@ uint64_t CassoLinkCapture::HashReads (const Position & position, bool tolerant)
 
     mix ((uint64_t) position.position);
     mix (tolerant ? 1 : 0);
+    mix (raw ? 1 : 0);
     mix (position.reads.size());
 
     for (const std::vector<Byte> & read : position.reads)
@@ -135,6 +150,84 @@ bool CassoLinkCapture::BuildStream (const Position & position, Stream & outStrea
     ToBits (outStream, outStream.bits, outStream.starts);
 
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkCapture::MakePlainStream
+//
+//  A plain track's stream (IsPlainTrack): its first read's revolution, from
+//  the start BuildStream's has, and s_kPlainSyncZeros zero bits after each
+//  sync byte that ends a gap and none after any other byte. A byte of a
+//  gap's junk is weak where the stream of the first kWholeReads reads as
+//  they are (BuildStream) marks it weak; no other byte is. Those marks are
+//  taken only from a stream that isn't unstable, with the same start and
+//  length, and with the same bytes over the gap. It is quiet, so no more
+//  reads are made to count its zero bits.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoLinkCapture::MakePlainStream (const Position & position, Stream & outStream)
+{
+    PlainTurn  turn;
+    Position   first;
+    Stream     raw;
+    bool       unstable = false;
+    bool       hasRaw   = false;
+    bool       made     = false;
+
+
+
+    outStream          = Stream();
+    outStream.position = position.position;
+    outStream.quiet    = true;
+
+    made = CheckPlainReads (position) && ReadPlainTurn (position.reads[0], position.position / 4, turn);
+
+    if (made)
+    {
+        CutToWholeReads (position, first);
+
+        hasRaw = MakeStream (first, raw, unstable, true, true) && !unstable && raw.start == turn.start && raw.bytes.size() == turn.revolution.size();
+    }
+
+    outStream.start = turn.start;
+    outStream.bytes = turn.revolution;
+    outStream.weak.assign (outStream.bytes.size(), false);
+    outStream.zeros.assign (outStream.bytes.size(), 0);
+
+    for (size_t at = 0; at < outStream.zeros.size() && at < turn.syncs.size(); at++)
+    {
+        outStream.zeros[at] = turn.syncs[at] ? s_kPlainSyncZeros : 0;
+    }
+
+    for (size_t gap = 0; hasRaw && gap < turn.junk.size(); gap++)
+    {
+        size_t  length = outStream.bytes.size();
+        bool    same   = true;
+
+        for (size_t each = 0; same && each < turn.junk[gap].size(); each++)
+        {
+            size_t  at = (turn.junkAt[gap] + each) % length;
+
+            same = (raw.bytes[at] | 0x80) == (outStream.bytes[at] | 0x80);
+        }
+
+        for (size_t each = 0; same && each < turn.junk[gap].size(); each++)
+        {
+            size_t  at = (turn.junkAt[gap] + each) % length;
+
+            outStream.weak[at] = raw.weak[at];
+        }
+    }
+
+    ToBits (outStream, outStream.bits, outStream.starts);
+
+    return made;
 }
 
 
