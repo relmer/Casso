@@ -408,7 +408,12 @@ public:
         Rig                         rig;
         std::vector<LinkTreeEntry>  entries;
         std::vector<Byte>           volume (1600 * 512, 0);
-        auto                        until = std::chrono::steady_clock::now() + std::chrono::seconds (60);
+        VolumeListing               listing;
+        VolumeKind                  kind   = VolumeKind::Unknown;
+        HRESULT                     result = S_OK;
+        std::string                 message;
+        bool                        read   = false;
+        auto                        until  = std::chrono::steady_clock::now() + std::chrono::seconds (20);
 
         AssertSucceeded (ProDosSkeleton::Write (volume, "OLDDISK"));
         rig.apple.blockDisk = volume;
@@ -419,16 +424,20 @@ public:
         {
             rig.links->ProbeDrives();
             entries = rig.links->BuildTreeEntries();
+            read    = entries[0].drives.size() >= 3 && rig.links->TryGetListing ("Test", CassoLinkBlockDevices::kFirstDrive, std::string(), listing, kind, result, message);
             std::this_thread::yield();
         }
-        while ((entries[0].drives.size() < 3 || entries[0].drives.back().volume != L"/OLDDISK") && std::chrono::steady_clock::now() < until);
+        while (!read && std::chrono::steady_clock::now() < until);
 
-        Assert::AreEqual (std::wstring (L"/OLDDISK"), entries[0].drives.back().volume);
+        //  The catalog is read before the disk is changed, so no read of the
+        //  old disk runs after the drive is invalidated.
+        Assert::IsTrue   (read);
+        Assert::AreEqual (std::wstring (L"/OLDDISK"), rig.links->BuildTreeEntries()[0].drives.back().volume);
 
         //  The bytes are cleared in place, as the session may read them.
         std::fill (rig.apple.blockDisk.begin(), rig.apple.blockDisk.end(), (Byte) 0);
         rig.links->Invalidate ("Test", CassoLinkBlockDevices::kFirstDrive);
-        until = std::chrono::steady_clock::now() + std::chrono::seconds (60);
+        until = std::chrono::steady_clock::now() + std::chrono::seconds (20);
 
         do
         {
