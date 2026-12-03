@@ -24,5 +24,6 @@ public:
     static std::wstring  FormatImageError        (const std::wstring & imagePath, const std::string & message, const std::wstring & displayName = std::wstring());
     static std::wstring  FormatLinkError         (HRESULT result, const std::string & message);
     static std::wstring  ShortenPaths            (const std::wstring & message);
+    static std::wstring  MakeSentences           (const std::wstring & message);
     static std::wstring  BreakAfterFirstSentence (std::wstring text);
 };

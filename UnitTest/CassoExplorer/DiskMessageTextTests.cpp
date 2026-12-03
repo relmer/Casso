@@ -28,6 +28,18 @@ public:
 
 
 
+    TEST_METHOD (MakeSentences_JoinsAReasonThatContinuesTheName_AndEndsEachLine)
+    {
+        Assert::AreEqual (std::wstring (L"C:\\Disks\\a.dsk is write-protected. Nothing was written.\n"),
+                          DiskMessageText::MakeSentences (L"C:\\Disks\\a.dsk: is write-protected. Nothing was written\n"));
+        Assert::AreEqual (std::wstring (L"C:\\Disks\\a.po: Unable to write HELLO: the disk is full.\nC:\\Disks\\b.po is empty."),
+                          DiskMessageText::MakeSentences (L"C:\\Disks\\a.po: Unable to write HELLO: the disk is full\nC:\\Disks\\b.po: is empty"));
+        Assert::AreEqual (std::wstring (L"These files weren't converted:\nNo path here"),
+                          DiskMessageText::MakeSentences (L"These files weren't converted:\nNo path here"), L"A line with no path is kept");
+    }
+
+
+
     TEST_METHOD (LinkError_DiffersForAnUnrecognizedDiskAndAnUnreadableOne)
     {
         Assert::AreEqual (std::wstring (L"The disk in this drive can't be previewed because it doesn't have a recognized file system."),
