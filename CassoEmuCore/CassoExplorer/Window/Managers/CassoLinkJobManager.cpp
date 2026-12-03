@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Window/Managers/CassoLinkJobManager.h"
+#include "CassoExplorer/Window/Managers/CassoLinkManager.h"
 #include "CassoExplorer/Window/Managers/ExplorerOpen.h"
 #include "CassoExplorer/Window/Managers/ExplorerTabManager.h"
 #include "CassoExplorer/Window/Panes/ExplorerAddressBar.h"
@@ -351,6 +352,8 @@ CassoLinkJobView CassoLinkJobManager::MakeView (const std::string & link, const 
     std::wstring        model   = (session != nullptr) ? session->GetModelName() : std::wstring();
     std::wstring        port    = (session != nullptr) ? session->GetPort() : std::wstring();
     LinkTransport       kind    = LinkTransport::Serial;
+    LinkTreeEntry       entry;
+    bool                known   = false;
 
 
 
@@ -359,7 +362,9 @@ CassoLinkJobView CassoLinkJobManager::MakeView (const std::string & link, const 
         kind = (settings.name == link) ? settings.transport : kind;
     }
 
-    return CassoLinkJobView::Build (operation, link, model, kind, port);
+    known = m_context.cassoLinkManager.TryGetConnectionEntry (TextEncoding::NarrowToWide (link), entry);
+
+    return CassoLinkJobView::Build (operation, link, model, kind, port, known ? &entry : nullptr);
 }
 
 

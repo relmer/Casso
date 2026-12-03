@@ -858,8 +858,10 @@ std::vector<LinkTreeEntry> CassoLinkConnections::BuildTreeEntries() const
 
         for (int drive = 1; entry.replying && drive <= CassoLinkSessionTypes::kDriveCount; drive++)
         {
-            LinkTreeEntry::Drive  row;
-            auto                  catalog = (*found)->requests.find (MakeKey (drive, std::string(), false));
+            LinkTreeEntry::Drive             row;
+            std::string                      key     = MakeKey (drive, std::string(), false);
+            auto                             request = (*found)->requests.find (key);
+            std::shared_ptr<LinkOperation>   catalog = (request != (*found)->requests.end()) ? request->second : nullptr;
 
             if ((map & (1 << (drive - 1))) == 0)
             {
@@ -869,20 +871,27 @@ std::vector<LinkTreeEntry> CassoLinkConnections::BuildTreeEntries() const
             row.slot  = 6;
             row.drive = drive;
 
-            if (catalog == (*found)->requests.end() || catalog->second->state == LinkOperationState::Queued || catalog->second->state == LinkOperationState::Running)
+            //  While a drive is read again, its row has the listing before,
+            //  so the node stays in the tree.
+            if (catalog == nullptr || catalog->state == LinkOperationState::Queued || catalog->state == LinkOperationState::Running)
             {
                 entry.probing = true;
-                continue;
+                catalog       = (*found)->shown.contains (key) ? (*found)->shown.at (key) : nullptr;
+
+                if (catalog == nullptr)
+                {
+                    continue;
+                }
             }
 
-            if (catalog->second->state == LinkOperationState::Done)
+            if (catalog->state == LinkOperationState::Done)
             {
-                const VolumeListing  & listing = catalog->second->listing;
+                const VolumeListing  & listing = catalog->listing;
 
-                row.volume = (catalog->second->volumeKind == VolumeKind::Pascal)    ? TextEncoding::NarrowToWide (listing.volumeName) + L":"
-                           : (catalog->second->volumeKind == VolumeKind::Cpm)       ? std::wstring (L"CP/M")
-                           : (catalog->second->volumeKind == VolumeKind::Gutenberg) ? TextEncoding::NarrowToWide (listing.volumeName)
-                           : (catalog->second->volumeKind == VolumeKind::Rdos)      ? std::wstring (L"RDOS")
+                row.volume = (catalog->volumeKind == VolumeKind::Pascal)    ? TextEncoding::NarrowToWide (listing.volumeName) + L":"
+                           : (catalog->volumeKind == VolumeKind::Cpm)       ? std::wstring (L"CP/M")
+                           : (catalog->volumeKind == VolumeKind::Gutenberg) ? TextEncoding::NarrowToWide (listing.volumeName)
+                           : (catalog->volumeKind == VolumeKind::Rdos)      ? std::wstring (L"RDOS")
                            : listing.hasVolumeName                                  ? L"/" + TextEncoding::NarrowToWide (listing.volumeName)
                            : listing.hasVolumeNumber                                ? std::format (L"DOS 3.3 volume {}", listing.volumeNumber)
                                                                                     : std::wstring();
@@ -895,10 +904,10 @@ std::vector<LinkTreeEntry> CassoLinkConnections::BuildTreeEntries() const
                     }
                 }
             }
-            else if (catalog->second->state == LinkOperationState::Failed)
+            else if (catalog->state == LinkOperationState::Failed)
             {
-                row.empty          = catalog->second->result == HRESULT_FROM_WIN32 (ERROR_SECTOR_NOT_FOUND);
-                row.thirteenSector = catalog->second->result == CassoLinkSession::kThirteenSectorDisk;
+                row.empty          = catalog->result == HRESULT_FROM_WIN32 (ERROR_SECTOR_NOT_FOUND);
+                row.thirteenSector = catalog->result == CassoLinkSession::kThirteenSectorDisk;
             }
 
             entry.drives.push_back (row);
@@ -907,6 +916,7 @@ std::vector<LinkTreeEntry> CassoLinkConnections::BuildTreeEntries() const
         if (entry.replying)
         {
             AddBlockDevices (**found, entry);
+            MarkInternalDrive (entry);
         }
 
         if (entry.probing && entry.drives.empty())
@@ -1363,10 +1373,13 @@ void CassoLinkConnections::Invalidate (const std::string & name, int drive)
     {
         if (link->settings.name == name)
         {
+            //  Copy a failed read too, so an empty drive's row stays in the tree
+            //  while the drive is read again.
             for (const auto & request : link->requests)
             {
-                bool  listed = request.second->kind == LinkOperationKind::Enumerate && request.second->state == LinkOperationState::Done
-                               && SUCCEEDED (request.second->result);
+                LinkOperationState  state  = request.second->state;
+                bool                listed = request.second->kind == LinkOperationKind::Enumerate
+                                             && ((state == LinkOperationState::Done && SUCCEEDED (request.second->result)) || state == LinkOperationState::Failed);
 
                 if (request.first.starts_with (prefix) && listed)
                 {

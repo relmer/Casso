@@ -24,16 +24,16 @@ std::vector<LinkDiskChoices::Choice> LinkDiskChoices::Build (LinkTransport trans
 
     appleII.kind        = Kind::AppleIIBoot;
     appleII.label       = L"Boot disk for an Apple II";
-    appleII.description = L"Starts CassoLink when the Apple boots it, with nothing to type.";
+    appleII.description = L"A bootable CassoLink disk, no manual bootstrapping required.";
 
     prodos.kind         = Kind::ProDosVirtualDrives;
     prodos.label        = L"ProDOS disk with virtual drives";
-    prodos.description  = L"A copy of your ProDOS disk with a CassoLink driver added. Once it boots, ProDOS has extra drives, "
-                          L"each a disk image on this PC that the Apple reads and writes over the connection.";
+    prodos.description  = L"A bootable ProDOS disk with a CassoLink virtual disk driver added. Transparently access disk images "
+                          L"on your PC using their volume names or slot 7 drive 1/2 over a CassoLink connection.";
 
     apple3.kind         = Kind::Apple3Boot;
     apple3.label        = L"Boot disk for an Apple ///";
-    apple3.description  = L"A copy of your SOS disk that starts CassoLink when an Apple /// boots it.";
+    apple3.description  = L"For the connoisseur of rare, vintage hardware: an SOS boot disk for CassoLink.";
 
     if (transport == LinkTransport::Cassette)
     {
@@ -45,11 +45,6 @@ std::vector<LinkDiskChoices::Choice> LinkDiskChoices::Build (LinkTransport trans
     {
         prodos.enabled = false;
         prodos.reason  = L"Virtual drives work over a serial cable, a Wi-Fi modem, an Uthernet II, or Casso's emulated serial port.";
-    }
-    else if (block)
-    {
-        prodos.enabled = false;
-        prodos.reason  = L"This disk is made for a 5.25\" drive.";
     }
 
     if (!CanMakeSosDisk (transport))
@@ -129,4 +124,102 @@ bool LinkDiskChoices::HasVirtualDrives (LinkTransport transport)
 bool LinkDiskChoices::CanMakeSosDisk (LinkTransport transport)
 {
     return transport == LinkTransport::Serial || transport == LinkTransport::WifiModem;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkDiskChoices::CanBeSize
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool LinkDiskChoices::CanBeSize (Kind kind, Size size)
+{
+    return size == Size::Disk525 || kind != Kind::Apple3Boot;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkDiskChoices::GetBlocks
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t LinkDiskChoices::GetBlocks (Size size)
+{
+    return (size == Size::Disk35) ? 1600 : 280;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkDiskChoices::GetFilterLabel
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const wchar_t * LinkDiskChoices::GetFilterLabel (Size size)
+{
+    return (size == Size::Disk35) ? L"800K disk images (*.po, *.2mg, *.hdv, *.dc42)"
+                                  : L"140K disk images (*.dsk, *.do, *.po, *.woz, *.nib, *.nb2, *.2mg)";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkDiskChoices::GetFilterPattern
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const wchar_t * LinkDiskChoices::GetFilterPattern (Size size)
+{
+    return (size == Size::Disk35) ? L"*.po;*.2mg;*.hdv;*.dc42"
+                                  : L"*.dsk;*.do;*.po;*.woz;*.nib;*.nb2;*.2mg";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkDiskChoices::IsSizeExtension
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool LinkDiskChoices::IsSizeExtension (Size size, const std::wstring & path)
+{
+    std::wstring  extension = std::filesystem::path (path).extension().wstring();
+    std::wstring  pattern   = GetFilterPattern (size);
+    size_t        start     = 0;
+
+
+
+    while (!extension.empty() && start < pattern.size())
+    {
+        size_t  end = pattern.find (L';', start);
+
+        end = (end == std::wstring::npos) ? pattern.size() : end;
+
+        //  Each pattern is "*" and the extension.
+        if (_wcsicmp (pattern.substr (start + 1, end - start - 1).c_str(), extension.c_str()) == 0)
+        {
+            return true;
+        }
+
+        start = end + 1;
+    }
+
+    return false;
 }

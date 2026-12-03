@@ -2,10 +2,9 @@
 
 #include "Pch.h"
 
+#include "CassoLink/FullSend/FullSendScreen.h"
 #include "CassoLink/Session/CassoLinkSessionTypes.h"
 #include "Machines/Apple2/Common/TrackLayoutWriter.h"
-
-struct FullSendScreen;
 
 
 
@@ -34,6 +33,43 @@ struct FullSendReadReport
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  FullSendDrive
+//
+//  A drive in a Full Send's round: drive 1 or 2, a Disk II drive, or from
+//  kFirstBlockDrive a 3.5-inch drive the block module lists, by its slot
+//  and unit. A 3.5-inch drive is read in 512-byte blocks.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+struct FullSendDrive
+{
+    static constexpr int       kFirstBlockDrive = 3;
+    static constexpr int       kMaxDrives       = 8;
+    static constexpr uint32_t  kBlockBytes      = 512;
+    static constexpr int       kBootBlocks      = 6;    // the boot blocks and the directory, for the fingerprint
+
+    //  ProDOS's error for a drive with no disk.
+    static constexpr Byte      kNoDisk          = 0x2F;
+
+    int       number = 0;
+    Byte      slot   = 0;
+    Byte      unit   = 0;
+    uint32_t  blocks = 0;
+
+    bool         IsBlock  () const { return number >= kFirstBlockDrive; }
+    std::string  GetLabel () const { return std::format ("D{}", number); }
+
+    static bool  IsBlockDrive (int drive) { return drive >= kFirstBlockDrive; }
+};
+
+static_assert (FullSendDrive::kMaxDrives == (int) FullSendScreen::kDrives);
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  IFullSendLink
 //
 //  The Apple, as a Full Send uses it. An image is DOS logical sectors in an
@@ -52,6 +88,12 @@ enum class FullSendKey
     Prefix,
     RawDrive1,      // a raw capture of the drive's disk, started on the PC
     RawDrive2,
+    Drive3,         // the drives from FullSendDrive::kFirstBlockDrive, in order
+    Drive4,
+    Drive5,
+    Drive6,
+    Drive7,
+    Drive8,
 };
 
 class IFullSendLink
@@ -136,6 +178,46 @@ public:
 
     //  The Apple's model, as Apple //c; empty when it isn't known.
     virtual std::string  GetModelName () { return std::string(); }
+
+    //  The 3.5-inch drives, numbered from FullSendDrive::kFirstBlockDrive:
+    //  the block devices of SmartPort type $01 with 400K or 800K.
+    virtual std::vector<FullSendDrive>  GetBlockDrives () { return {}; }
+
+    //  A 3.5-inch drive's blocks, count of them from first. outError is the
+    //  device's error, 0 for none and FullSendDrive::kNoDisk for no disk; the
+    //  HRESULT is the link's.
+    virtual HRESULT  ReadBlocks (int drive, uint32_t first, uint32_t count, std::vector<Byte> & outData, Byte & outError)
+    {
+        UNREFERENCED_PARAMETER (drive);
+        UNREFERENCED_PARAMETER (first);
+        UNREFERENCED_PARAMETER (count);
+        outData.clear();
+        outError = FullSendDrive::kNoDisk;
+        return S_OK;
+    }
+
+    //  Whether a 3.5-inch drive has a disk, by its SmartPort STATUS. True
+    //  when the drive's STATUS has no disk-in-drive bit, and then a read that
+    //  fails with FullSendDrive::kNoDisk is an empty drive.
+    virtual HRESULT  HasBlockDisk (int drive, bool & outHasDisk) { UNREFERENCED_PARAMETER (drive); outHasDisk = true; return S_OK; }
+
+    //  A 3.5-inch drive's blocks for the disk in it now, which may differ from
+    //  the disk's in it when the Full Send started; 0 when unknown, and then
+    //  the drive's listed blocks are used.
+    virtual HRESULT  GetBlockCount (int drive, uint32_t & outBlocks) { UNREFERENCED_PARAMETER (drive); outBlocks = 0; return S_OK; }
+
+    //  A 3.5-inch drive's disk ejected, by a SmartPort CONTROL eject. The
+    //  drive's error is ignored; the HRESULT is the link's.
+    virtual HRESULT  EjectDisk (int drive) { UNREFERENCED_PARAMETER (drive); return S_OK; }
+
+    //  As WaitForKey, which also ends when one of the 3.5-inch drives has a
+    //  disk: outDrive is its number, or 0 for a key.
+    virtual HRESULT  WaitForDiskOrKey (const std::vector<int> & drives, const std::vector<std::string> & lines, FullSendKey & outKey, int & outDrive)
+    {
+        UNREFERENCED_PARAMETER (drives);
+        outDrive = 0;
+        return WaitForKey (lines, outKey);
+    }
 
     //  A line for the activity log.
     virtual void     Report     (const std::string & text) = 0;

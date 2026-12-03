@@ -874,6 +874,59 @@ are measured (SC-082). If MAME finds a drive whose STATUS reports a disk
 late, the wait reads block 0 in its place. The estimates in R74 are from
 the disk's geometry and are replaced by measured times in validation.md.
 
+### The overlay: the Full Send screen code out of the resident program
+
+**Status: deferred until a change no longer fits.** The drive rows, eject
+and the wait for a disk took the program past `PAGEBUF` at `$3800` in its
+fault-injection build. Most of the overflow was padding: `msfind` and the
+player each began a page. They now begin a page only when their timed
+loops would cross one, ahead of every fault hook, which left the shipped
+6551 build at `$3683` and its fault build at `$37AD`. The overlay is the next
+step after that. The module area, `$5000` to `$8FFF`, is
+the disk buffers, and the block module is loaded there while a 3.5-inch
+Full Send draws its screen, so neither the screen code nor Krunch, whose
+reads and writes use the disk buffers, can be a module.
+
+**Memory.** `CassoEmuCore/CassoLink/Apple/MemoryMap.md` is the map. Outside a
+krunch, `$4400` to `$46FF` is unused in every build; Krunch's file tables are
+at `$4400` to `$45FF` during a krunch. The scenario rig fills the area with a
+pattern once the link is ready, and the file operations, a disk's read and
+write and a Full Send check it at their end, on every machine.
+
+**The overlay** (`Modules/FullSendScreen.s`) is a module's file in format:
+the magic, an id apart from the modules', a version, `PROGVER`, its length, its CRC and its
+requests, assembled at `OVLBASE`, `$4400`, and ending below `OVLLIMIT`,
+`$4700`.
+
+- Its requests are Session screen (`CMDSCREEN`) and Wait for key
+  (`CMDWAITKEY`). `doscreen`, `dowaitkey`, `fschrome`, `fsprog` and
+  `bartext` move into it.
+- `fsmode`, `fsclear` and `fsleave` stay in the program, since `cancel` and
+  a quit call them with or without the overlay.
+- `showprog` draws a read's progress at a drive's row through
+  `fsprogv`, a `JMP` the overlay's check points at `fsprog` and that is an
+  `RTS` with no overlay.
+- The program dispatches a command it lacks to the overlay's table first,
+  then to the module's.
+
+**Load module.** An offset with bit 15 set is into the overlay, from
+`OVLBASE`, and is checked against `OVLLIMIT`. `$FFFE` alone checks the
+overlay, as `$FFFF` checks the module, and the reply is the overlay's id and
+version. `modcheck` takes the area's base, so both checks share it. A store
+into the overlay clears `ovlok`, and `dokrunch` clears it along with
+`modok`.
+
+**On the PC.** `CassoLinkHost::EnsureOverlay` loads and checks the overlay
+as `EnsureModule` loads a module. `CassoLinkFullSend` calls it before the
+session's first screen and after a krunch. The program's version and the
+overlay's are raised together.
+
+**Tests.** A unit test assembles the overlay and checks that it ends below
+`OVLLIMIT`, and that the program in every build ends below `PAGEBUF`. The
+link program's hash test takes the new version. The Full Send scenarios run
+on every machine, the //c Plus's 3.5-inch drives with the block module
+loaded among them.
+
 ### Constitution check for Phase 36
 
 | Principle | Status | Notes |

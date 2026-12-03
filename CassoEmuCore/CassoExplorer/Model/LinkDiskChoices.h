@@ -37,6 +37,12 @@ public:
         BlockDrive,
     };
 
+    enum class Size
+    {
+        Disk525,        // 140K
+        Disk35,         // 800K
+    };
+
     struct Choice
     {
         Kind          kind        = Kind::AppleIIBoot;
@@ -63,4 +69,15 @@ public:
     //  .RS232: a serial cable, or a Wi-Fi modem connection, which accepts
     //  MAME's serial socket too.
     static bool  CanMakeSosDisk   (LinkTransport transport);
+
+    //  An Apple /// boots from a 5.25" disk alone.
+    static bool  CanBeSize        (Kind kind, Size size);
+
+    static size_t  GetBlocks (Size size);
+
+    //  The disk image types of the size, for a file picker's filter, and
+    //  whether a path has one of them.
+    static const wchar_t *  GetFilterLabel   (Size size);
+    static const wchar_t *  GetFilterPattern (Size size);
+    static bool             IsSizeExtension  (Size size, const std::wstring & path);
 };

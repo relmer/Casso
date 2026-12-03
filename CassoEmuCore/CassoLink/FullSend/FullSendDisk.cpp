@@ -5,6 +5,7 @@
 #include "CassoExplorer/Model/HostFileNaming.h"
 #include "Core/TextEncoding.h"
 #include "Machines/Apple2/Common/Dos33Volume.h"
+#include "Machines/Apple2/Common/HfsVolume.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
 #include "Machines/Apple2/Common/ProDosVolume.h"
@@ -246,6 +247,15 @@ std::string FullSendDisk::GetCatalogTitle (const std::vector<Byte> & image)
             }
         }
     }
+    else if (kind == VolumeKind::Hfs)
+    {
+        listed = HfsVolume (BlockImage (image)).Enumerate (listing);
+
+        if (SUCCEEDED (listed) && listing.hasVolumeName)
+        {
+            title = listing.volumeName;
+        }
+    }
     else if (!TryGetPascalVolume (image, title))
     {
         title.clear();
@@ -382,6 +392,34 @@ int FullSendDisk::FindDosEntries (const std::vector<Byte> & image, Byte & outLis
     }
 
     return count;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendDisk::IsBlankProDosVolume
+//
+//  The volume header follows block 2's two links: its storage type in the
+//  high nibble of its first byte, $F, and its file count at $21 and $22.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool FullSendDisk::IsBlankProDosVolume (const std::vector<Byte> & image)
+{
+    constexpr size_t  kHeader     = 2 * 512 + 4;
+    constexpr size_t  kFileCount  = kHeader + 0x21;
+    constexpr Byte    kVolumeType = 0xF0;
+
+
+
+    bool  isVolume = image.size() > kFileCount + 1 && (image[kHeader] & 0xF0) == kVolumeType && (image[kHeader] & 0x0F) != 0;
+
+
+
+    return isVolume && image[kFileCount] == 0 && image[kFileCount + 1] == 0;
 }
 
 

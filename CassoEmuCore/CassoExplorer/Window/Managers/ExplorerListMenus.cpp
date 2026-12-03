@@ -573,15 +573,7 @@ void ExplorerListMenus::ShowListContextMenu (int x, int y, int group)
 
         if (ExplorerMenus::GetVerbGlyph (verb) != nullptr)
         {
-            command           = std::make_shared<DxuiCommand>();
-            command->id       = (int) verb;
-            command->label    = ExplorerMenus::GetVerbLabel (verb);
-            command->glyph    = ExplorerMenus::GetVerbGlyph (verb);
-            command->menuSvg  = m_context.menus.GetMenuSvg (ExplorerMenus::GetVerbMenuSvgName (verb));
-            command->dispatch = [this, verb]() { m_context.verbs.RunVerb (verb); };
-
-            iconCommands.push_back (command);
-            m_context.menus.GetMenuCommands().push_back (std::move (command));
+            m_context.menus.AddIconCommand (iconCommands, verb);
             continue;
         }
 
@@ -950,19 +942,7 @@ void ExplorerListMenus::ShowListContextMenu (int x, int y, int group)
         }
     }
 
-    //  In Explorer's order, whatever order the verbs came in.
-    std::stable_sort (iconCommands.begin(), iconCommands.end(), [] (const auto & a, const auto & b)
-    {
-        return ExplorerMenus::GetIconOrder ((CassoExplorerActions::Verb) a->id) < ExplorerMenus::GetIconOrder ((CassoExplorerActions::Verb) b->id);
-    });
-
-    if (!iconCommands.empty())
-    {
-        std::vector<DxuiPopupMenuItem>  primary = m_context.menus.GetPrimaryItems (std::move (iconCommands));
-
-        items.insert (items.begin(), DxuiPopupMenuItem::ForSeparator());
-        items.insert (items.begin(), std::make_move_iterator (primary.begin()), std::make_move_iterator (primary.end()));
-    }
+    m_context.menus.InsertPrimaryItems (items, std::move (iconCommands));
 
     //  The commands installed apps add for these items, as Explorer lists
     //  them, above the shell's own menu.

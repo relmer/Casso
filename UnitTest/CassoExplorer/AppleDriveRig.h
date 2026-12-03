@@ -82,9 +82,16 @@ struct AppleDriveRig
 
         do
         {
-            AssertSucceeded (browser->Refresh());
+            //  While the drive is read again, the list has the last failed
+            //  read and its error.
+            HRESULT  hr = browser->Refresh();
 
-            if (browser->GetListError().empty() && !browser->IsListingKept())
+            if (FAILED (hr) && !browser->IsListingKept())
+            {
+                AssertSucceeded (hr);
+            }
+
+            if (SUCCEEDED (hr) && browser->GetListError().empty() && !browser->IsListingKept())
             {
                 return;
             }

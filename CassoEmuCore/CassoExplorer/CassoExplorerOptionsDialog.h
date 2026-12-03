@@ -107,11 +107,14 @@ public:
     //  The format list, its description, and the volume checkbox and note.
     struct FormatParts
     {
-        DxuiLabel     label;
-        DxuiComboBox  list;
-        DxuiLabel     note;
-        DxuiCheckbox  volume;
-        DxuiLabel     volumeNote;
+        DxuiLabel             label;
+        DxuiComboBox          list;
+        DxuiLabel             note;
+        DxuiCheckbox          volume;
+        DxuiLabel             volumeNote;
+        DxuiLabel             blocksLabel;
+        DxuiComboBox          blocks;
+        DxuiLabel             blocksNote;
     };
 
     explicit CassoExplorerFullSendPage (std::wstring title) : DxuiPropertyPage (std::move (title)) {}

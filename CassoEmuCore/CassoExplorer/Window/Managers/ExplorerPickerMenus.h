@@ -37,6 +37,7 @@ public:
 private:
     void  AddSelectionRows  (std::vector<DxuiPopupMenuItem> & items);
     void  AddBackgroundRows (std::vector<DxuiPopupMenuItem> & items);
+    void  AddIconCommands   (std::vector<std::shared_ptr<const DxuiCommand>> & iconCommands);
     void  AddPropertiesRow  (std::vector<DxuiPopupMenuItem> & items, std::function<void()> dispatch);
 
     ExplorerListMenus  & m_listMenus;

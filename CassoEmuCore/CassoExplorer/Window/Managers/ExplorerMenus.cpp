@@ -21,6 +21,7 @@
 #include "CassoExplorer/Window/Managers/ExplorerFolderSync.h"
 #include "CassoExplorer/Window/Managers/ExplorerUndo.h"
 #include "CassoExplorer/Window/Managers/ExplorerRename.h"
+#include "CassoExplorer/Window/Managers/ExplorerVerbs.h"
 
 
 
@@ -1514,6 +1515,69 @@ std::vector<DxuiPopupMenuItem> ExplorerMenus::GetPrimaryItems (std::vector<std::
     }
 
     return items;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerMenus::AddIconCommand
+//
+//  A clipboard, rename or delete verb for the icon row atop the menu.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExplorerMenus::AddIconCommand (std::vector<std::shared_ptr<const DxuiCommand>> & iconCommands, CassoExplorerActions::Verb verb)
+{
+    std::shared_ptr<DxuiCommand>  command = std::make_shared<DxuiCommand>();
+
+
+
+    command->id       = (int) verb;
+    command->label    = GetVerbLabel (verb);
+    command->glyph    = GetVerbGlyph (verb);
+    command->menuSvg  = GetMenuSvg (GetVerbMenuSvgName (verb));
+    command->dispatch = [this, verb]() { m_context.verbs.RunVerb (verb); };
+
+    iconCommands.push_back (command);
+    m_menuCommands.push_back (std::move (command));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerMenus::InsertPrimaryItems
+//
+//  The icon row, in Explorer's order, at the top of the menu with a
+//  separator below it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExplorerMenus::InsertPrimaryItems (std::vector<DxuiPopupMenuItem> & items, std::vector<std::shared_ptr<const DxuiCommand>> iconCommands) const
+{
+    std::vector<DxuiPopupMenuItem>  primary;
+
+
+
+    if (iconCommands.empty())
+    {
+        return;
+    }
+
+    std::stable_sort (iconCommands.begin(), iconCommands.end(), [] (const auto & a, const auto & b)
+    {
+        return GetIconOrder ((CassoExplorerActions::Verb) a->id) < GetIconOrder ((CassoExplorerActions::Verb) b->id);
+    });
+
+    primary = GetPrimaryItems (std::move (iconCommands));
+
+    items.insert (items.begin(), DxuiPopupMenuItem::ForSeparator());
+    items.insert (items.begin(), std::make_move_iterator (primary.begin()), std::make_move_iterator (primary.end()));
 }
 
 

@@ -78,6 +78,12 @@ public:
     void            SetFocused (IDxuiControl * ctl);
     bool            FocusAtPoint (POINT pointDip);
 
+    //  A dialog's first focus: preferred when it's in the tab order, the
+    //  first control in the tab order otherwise, so a disabled control is
+    //  never focused. Without preferred, nothing is focused. The focus
+    //  rectangle is hidden until a key moves focus, as Windows hides it.
+    void            FocusInitial (IDxuiControl * preferred);
+
     //  Called after focus moves to another control, with the control that
     //  took it. One observer is shared by every focus manager.
     using FocusObserver = void (*) (IDxuiControl * focused);

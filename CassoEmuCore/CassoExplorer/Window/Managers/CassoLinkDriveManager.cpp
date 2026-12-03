@@ -847,6 +847,7 @@ void CassoLinkDriveManager::WriteLinkDisk (const Location & drive)
     LinkTreeEntry::Drive     entry;
     LinkDiskChoices::Target  where     = LinkDiskChoices::Target::FloppyDrive;
     LinkDiskChoices::Kind    kind      = LinkDiskChoices::Kind::AppleIIBoot;
+    LinkDiskChoices::Size    size      = LinkDiskChoices::Size::Disk525;
     std::wstring             usersDisk;
     std::wstring             message;
     bool                     chosen    = false;
@@ -856,12 +857,14 @@ void CassoLinkDriveManager::WriteLinkDisk (const Location & drive)
     BAIL_OUT_IF (!TryGetTargetDrive (drive, target, link, number), S_OK);
     BAIL_OUT_IF (!TryFindLink (TextEncoding::WideToNarrow (link), settings), S_OK);
 
+    //  The drive sets the disk's size, so the dialog has no size row.
     if (m_context.browser.GetTreeModel().TryGetLinkDrive (target.path, entry) && entry.isBlockDevice)
     {
         where = LinkDiskChoices::Target::BlockDrive;
+        size  = LinkDiskChoices::Size::Disk35;
     }
 
-    chosen = ChooseLinkDisk (L"Write CassoLink disk", L"Write", true, LinkDiskChoices::Build (settings.transport, where), kind, usersDisk);
+    chosen = ChooseLinkDisk (L"Write CassoLink disk", L"Write", true, LinkDiskChoices::Build (settings.transport, where), size, false, kind, usersDisk);
     BAIL_OUT_IF (!chosen, S_OK);
 
     message = std::format (L"Overwrite {} with the CassoLink disk?\n\nEverything on the disk is replaced.", m_context.browser.GetTreeModel().GetLinkDriveTitle (target.path));
@@ -942,8 +945,8 @@ void CassoLinkDriveManager::StartLinkDiskWrite (const std::wstring & title, cons
 //  CassoLinkDriveManager::SaveLinkDisk
 //
 //  A CassoLink disk as an image file on the PC, for an emulator or to write
-//  to a disk some other way, chosen in the CassoLink disk dialog, then where
-//  it goes.
+//  to a disk some other way: the disk and the file it goes to are chosen in
+//  the CassoLink disk dialog, and Save makes it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -952,52 +955,31 @@ void CassoLinkDriveManager::SaveLinkDisk (const std::string & name)
     HRESULT                        hr        = S_OK;
     CassoLinkSettings              settings;
     LinkDiskChoices::Kind          kind      = LinkDiskChoices::Kind::AppleIIBoot;
+    LinkDiskChoices::Size          size      = LinkDiskChoices::Size::Disk525;
     std::wstring                   usersDisk;
-    std::filesystem::path          picked;
+    std::wstring                   picked;
     bool                           chosen    = false;
-    FileDialogSpec                 spec;
     CassoExplorerActions::Outcome  outcome;
 
 
 
     BAIL_OUT_IF (!TryFindLink (name, settings), S_OK);
 
-    chosen = ChooseLinkDisk (L"Save CassoLink disk image", L"Save...", false, LinkDiskChoices::Build (settings.transport, LinkDiskChoices::Target::ImageFile), kind, usersDisk);
-    BAIL_OUT_IF (!chosen, S_OK);
-
-    spec.filters          = { FileDialogFilter { L"Disk images (*.dsk)", L"*.dsk" } };
-
-    //  The Apple II boot disk is offered for a 3.5-inch drive too, as a .po image.
-    if (kind == LinkDiskChoices::Kind::AppleIIBoot)
-    {
-        spec.filters = { FileDialogFilter { L"5.25-inch disk images (*.dsk)", L"*.dsk" },
-                         FileDialogFilter { L"3.5-inch disk images (*.po)",   L"*.po" } };
-    }
-
-    spec.clientGuid       = s_kLinkDiskPickerGuid;
-    spec.defaultFileName  = (kind == LinkDiskChoices::Kind::ProDosVirtualDrives) ? L"CassoLink ProDOS.dsk"
-                          : (kind == LinkDiskChoices::Kind::Apple3Boot)          ? L"CassoLink SOS.dsk"
-                          :                                                        L"CassoLink.dsk";
-    spec.defaultExtension = L"dsk";
-    spec.title            = L"Save CassoLink disk image";
-    spec.content          = FileDialogContent::Images;
-
-    hr = m_context.dialogs.PickFileToSave (m_context.window.GetHwnd(), spec, picked, chosen);
-    CHR (hr);
+    chosen = ChooseLinkDisk (L"Save CassoLink disk image", L"Save", false, LinkDiskChoices::Build (settings.transport, LinkDiskChoices::Target::ImageFile), size, true, kind, usersDisk, &picked);
     BAIL_OUT_IF (!chosen, S_OK);
 
     switch (kind)
     {
         case LinkDiskChoices::Kind::AppleIIBoot:
-            outcome = m_context.actions.GetLinkDisks().SaveLinkDiskImage (picked.wstring(), settings);
+            outcome = m_context.actions.GetLinkDisks().SaveLinkDiskImage (picked, size, settings);
             break;
 
         case LinkDiskChoices::Kind::ProDosVirtualDrives:
-            outcome = m_context.actions.GetLinkDisks().SaveLinkProDosDisk (usersDisk, picked.wstring(), settings);
+            outcome = m_context.actions.GetLinkDisks().SaveLinkProDosDisk (usersDisk, picked, size, settings);
             break;
 
         case LinkDiskChoices::Kind::Apple3Boot:
-            outcome = m_context.actions.GetLinkDisks().SaveLinkSosDisk (usersDisk, picked.wstring(), settings);
+            outcome = m_context.actions.GetLinkDisks().SaveLinkSosDisk (usersDisk, picked, settings);
             break;
     }
 
@@ -1018,10 +1000,14 @@ Error:
 //
 //  CassoLinkDriveManager::ChooseLinkDisk
 //
+//  Saving to a file, the size starts at ioSize and is chosen in the dialog.
+//  Writing to a drive, ioSize is the drive's, shown disabled when showSize
+//  is set.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 bool CassoLinkDriveManager::ChooseLinkDisk (const std::wstring & title, const std::wstring & confirm, bool destructive, const std::vector<LinkDiskChoices::Choice> & choices,
-                                            LinkDiskChoices::Kind & outKind, std::wstring & outUsersDisk)
+                                            LinkDiskChoices::Size & ioSize, bool showSize, LinkDiskChoices::Kind & outKind, std::wstring & outUsersDisk, std::wstring * outSavePath)
 {
     CassoLinkDiskDialog::Request  request;
     CassoLinkDiskDialog::Result   result;
@@ -1033,9 +1019,29 @@ bool CassoLinkDriveManager::ChooseLinkDisk (const std::wstring & title, const st
     request.confirm       = confirm;
     request.destructive   = destructive;
     request.choices       = choices;
+    request.size          = ioSize;
+    request.showSize      = showSize;
     request.prodosHistory = m_context.prefs.linkProDosDisks;
     request.sosHistory    = m_context.prefs.linkSosDisks;
-    request.browse        = [this] (HWND owner, LinkDiskChoices::Kind kind, std::wstring & ioDisk) { return BrowseUsersDisk (owner, kind, ioDisk); };
+    request.browse        = [this] (HWND owner, LinkDiskChoices::Kind kind, LinkDiskChoices::Size size, std::wstring & ioDisk) { return BrowseUsersDisk (owner, kind, size, ioDisk); };
+    request.checkDisk     = [this, showSize] (LinkDiskChoices::Kind kind, LinkDiskChoices::Size size, const std::wstring & disk)
+    {
+        return (kind == LinkDiskChoices::Kind::Apple3Boot) ? m_context.actions.GetLinkDisks().CheckLinkSosTemplate (disk)
+                                                           : m_context.actions.GetLinkDisks().CheckLinkProDosTemplate (disk, size, showSize);
+    };
+
+    if (outSavePath != nullptr)
+    {
+        request.saveBrowse  = [this] (HWND owner, LinkDiskChoices::Kind kind, LinkDiskChoices::Size size, std::wstring & ioPath) { return BrowseSavePath (owner, kind, size, ioPath); };
+        request.isDirectory = [] (const std::wstring & path)
+        {
+            std::error_code  ec;
+
+
+
+            return std::filesystem::is_directory (path, ec);
+        };
+    }
 
     chosen = CassoLinkDiskDialog::Choose (m_context.window.GetHwnd(), m_context.theme, request, result);
 
@@ -1052,6 +1058,12 @@ bool CassoLinkDriveManager::ChooseLinkDisk (const std::wstring & title, const st
     {
         outKind      = result.kind;
         outUsersDisk = result.usersDisk;
+        ioSize       = result.size;
+    }
+
+    if (chosen && outSavePath != nullptr)
+    {
+        *outSavePath = result.savePath;
     }
 
     return chosen;
@@ -1066,11 +1078,11 @@ bool CassoLinkDriveManager::ChooseLinkDisk (const std::wstring & title, const st
 //  CassoLinkDriveManager::BrowseUsersDisk
 //
 //  The file picker for the user's ProDOS or SOS disk that a CassoLink disk
-//  is made from.
+//  is made from, filtered to the size's file types.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool CassoLinkDriveManager::BrowseUsersDisk (HWND owner, LinkDiskChoices::Kind kind, std::wstring & ioDisk)
+bool CassoLinkDriveManager::BrowseUsersDisk (HWND owner, LinkDiskChoices::Kind kind, LinkDiskChoices::Size size, std::wstring & ioDisk)
 {
     HRESULT                hr     = S_OK;
     FileDialogSpec         spec;
@@ -1080,7 +1092,7 @@ bool CassoLinkDriveManager::BrowseUsersDisk (HWND owner, LinkDiskChoices::Kind k
 
 
 
-    spec.filters       = { FileDialogFilter { L"140K disk images (*.dsk, *.do, *.po)", L"*.dsk;*.do;*.po" },
+    spec.filters       = { FileDialogFilter { LinkDiskChoices::GetFilterLabel (size), LinkDiskChoices::GetFilterPattern (size) },
                            FileDialogFilter { L"All files (*.*)", L"*.*" } };
     spec.clientGuid    = s_kLinkDiskPickerGuid;
     spec.title         = sos ? L"Choose your SOS disk, with SOS.KERNEL and SOS.DRIVER" : L"Choose your ProDOS disk, with PRODOS and BASIC.SYSTEM";
@@ -1093,6 +1105,49 @@ bool CassoLinkDriveManager::BrowseUsersDisk (HWND owner, LinkDiskChoices::Kind k
     if (SUCCEEDED (hr) && picks)
     {
         ioDisk = picked.wstring();
+    }
+
+    return SUCCEEDED (hr) && picks;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkDriveManager::BrowseSavePath
+//
+//  The file picker for where a CassoLink disk is saved, filtered to the
+//  size's file types.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoLinkDriveManager::BrowseSavePath (HWND owner, LinkDiskChoices::Kind kind, LinkDiskChoices::Size size, std::wstring & ioPath)
+{
+    HRESULT                hr        = S_OK;
+    FileDialogSpec         spec;
+    std::filesystem::path  picked;
+    bool                   picks     = false;
+    const wchar_t        * extension = (size == LinkDiskChoices::Size::Disk35) ? L"po" : L"dsk";
+    std::wstring           named     = (kind == LinkDiskChoices::Kind::ProDosVirtualDrives) ? L"CassoLink ProDOS"
+                                     : (kind == LinkDiskChoices::Kind::Apple3Boot)          ? L"CassoLink SOS"
+                                     :                                                        L"CassoLink";
+
+
+
+    spec.filters          = { FileDialogFilter { LinkDiskChoices::GetFilterLabel (size), LinkDiskChoices::GetFilterPattern (size) } };
+    spec.clientGuid       = s_kLinkDiskPickerGuid;
+    spec.defaultFileName  = ioPath.empty() ? named + L"." + extension : std::filesystem::path (ioPath).filename().wstring();
+    spec.defaultExtension = extension;
+    spec.title            = L"Save CassoLink disk image";
+    spec.content          = FileDialogContent::Images;
+
+    hr = m_context.dialogs.PickFileToSave (owner, spec, picked, picks);
+
+    if (SUCCEEDED (hr) && picks)
+    {
+        ioPath = picked.wstring();
     }
 
     return SUCCEEDED (hr) && picks;

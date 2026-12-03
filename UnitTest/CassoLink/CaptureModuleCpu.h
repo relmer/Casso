@@ -247,10 +247,15 @@ public:
     //  With `card`, the capture module's build for a language card.
     void  Load (bool card = false)
     {
+        LoadWith (card ? LinkProgram::GetCaptureCardModuleSource() : LinkProgram::GetCaptureModuleSource());
+    }
+
+    //  As Load, with the module assembled from `source`.
+    void  LoadWith (const std::string & source)
+    {
         std::vector<Byte>  program;
         std::string        errors;
         HRESULT            hr     = S_OK;
-        std::string        source = card ? LinkProgram::GetCaptureCardModuleSource() : LinkProgram::GetCaptureModuleSource();
 
 
 

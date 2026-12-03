@@ -169,7 +169,218 @@ Error:
 
 bool CassoLinkFullSend::HasDrive (int drive)
 {
+    if (FullSendDrive::IsBlockDrive (drive))
+    {
+        return FindDevice (drive) != nullptr;
+    }
+
     return (m_session.GetDriveMap() & (1 << (drive - 1))) != 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkFullSend::GetBlockDrives
+//
+//  The block module's devices, numbered as the session's drives from
+//  CassoLinkBlockDevices::kFirstDrive, less any that isn't a 3.5-inch
+//  drive. When the list fails, the Full Send reads the Apple's Disk II
+//  drives only.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<FullSendDrive> CassoLinkFullSend::GetBlockDrives()
+{
+    HRESULT                            hr     = S_OK;
+    std::vector<CassoLinkBlockDevice>  devices;
+    std::vector<FullSendDrive>         drives;
+    FullSendDrive                      drive;
+    int                                number = 0;
+
+
+
+    static_assert (CassoLinkBlockDevices::kFirstDrive == FullSendDrive::kFirstBlockDrive);
+
+    m_disks35.clear();
+
+    hr = m_session.m_blockDevices.List (*m_operation);
+    CHR (hr);
+
+    devices = m_session.m_blockDevices.GetDevices();
+
+    for (size_t i = 0; i < devices.size(); i++)
+    {
+        number = CassoLinkBlockDevices::kFirstDrive + (int) i;
+
+        if (!IsDisk35 (devices[i]) || number > FullSendDrive::kMaxDrives)
+        {
+            continue;
+        }
+
+        drive.number = number;
+        drive.slot   = devices[i].slot;
+        drive.unit   = devices[i].unit;
+        drive.blocks = devices[i].blocks;
+
+        drives.push_back (drive);
+        m_disks35[number] = devices[i];
+    }
+
+Error:
+    if (FAILED (hr))
+    {
+        Report ("The Apple's block devices could not be listed, so only its 5.25-inch drives are sent.");
+        drives.clear();
+        m_disks35.clear();
+    }
+
+    return drives;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkFullSend::GetBlockCount
+//
+//  The Apple's block devices listed again, for the blocks of the disk in the
+//  drive now. The drive's device is the one listed, so the reads' runs are
+//  the new disk's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoLinkFullSend::GetBlockCount (int drive, uint32_t & outBlocks)
+{
+    HRESULT                            hr      = S_OK;
+    std::vector<CassoLinkBlockDevice>  devices;
+    size_t                             index   = (size_t) (drive - CassoLinkBlockDevices::kFirstDrive);
+
+
+
+    outBlocks = 0;
+
+    hr = m_session.m_blockDevices.List (*m_operation);
+    CHR (hr);
+
+    devices = m_session.m_blockDevices.GetDevices();
+
+    if (drive >= CassoLinkBlockDevices::kFirstDrive && index < devices.size() && IsDisk35 (devices[index]))
+    {
+        outBlocks        = devices[index].blocks;
+        m_disks35[drive] = devices[index];
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkFullSend::IsDisk35
+//
+//  A SmartPort unit of type $01, a 3.5-inch drive, with a 400K or 800K disk.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoLinkFullSend::IsDisk35 (const CassoLinkBlockDevice & device)
+{
+    constexpr Byte  kKindDisk35 = 0x01;
+
+
+
+    return device.isSmartPort && device.kind == kKindDisk35 && (device.blocks == 800 || device.blocks == 1600);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkFullSend::FindDevice
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const CassoLinkBlockDevice * CassoLinkFullSend::FindDevice (int drive) const
+{
+    auto  found = m_disks35.find (drive);
+
+
+
+    return found == m_disks35.end() ? nullptr : &found->second;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkFullSend::ReadBlocks
+//
+//  Blocks through the block module, with the session's verified reads, in
+//  the requests CassoLinkBlockDevice::GetRunCount returns. The data has the
+//  blocks read before any error.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoLinkFullSend::ReadBlocks (int drive, uint32_t first, uint32_t count, std::vector<Byte> & outData, Byte & outError)
+{
+    HRESULT                       hr     = S_OK;
+    const CassoLinkBlockDevice  * device = FindDevice (drive);
+    CassoLinkStatus               status;
+    uint32_t                      done   = 0;
+    bool                          whole  = true;
+
+
+
+    outData.clear();
+    outError = 0;
+
+    CBRAEx (device != nullptr && count >= 1 && count <= 0xFF, E_INVALIDARG);
+
+    hr = m_session.m_blockDevices.EnsureModule();
+    CHR (hr);
+
+    while (done < count && outError == 0 && whole)
+    {
+        std::vector<Byte>  data;
+        Byte               run = device->GetRunCount (first + done, count - done);
+
+        CBRAEx (run != 0, E_INVALIDARG);
+
+        hr = CheckStop();
+        CHR (hr);
+
+        //  A disk's read, not a check's, has the progress on the drive's row.
+        if (count > (uint32_t) FullSendDrive::kBootBlocks)
+        {
+            m_session.m_host->SetProgress ((Byte) ((first + done) * 100 / device->blocks), (Byte) ((first + done + run) * 100 / device->blocks));
+            m_session.m_host->SetBarDrive ((Byte) drive);
+        }
+
+        hr = m_session.m_host->ReadBlocks (*device, first + done, run, m_verifying, data, status);
+        m_session.m_host->SetProgress (0, 0);
+        m_session.m_host->SetBarDrive (0);
+        CHR (hr);
+
+        outData.insert (outData.end(), data.begin(), data.end());
+        outError  = status.error;
+        whole     = status.done == run;
+        done     += run;
+    }
+
+Error:
+    return hr;
 }
 
 
@@ -509,17 +720,132 @@ HRESULT CassoLinkFullSend::WaitForKey (const std::vector<std::string> & lines, F
     hr = m_session.m_host->WaitForKey (lines, code);
     CHR (hr);
 
-    outKey = code == CassoLinkCodec::kKeyQuit  ? FullSendKey::Quit
-           : code == CassoLinkCodec::kKeyDrive1 ? FullSendKey::Drive1
-           : code == CassoLinkCodec::kKeyDrive2 ? FullSendKey::Drive2
-           : code == CassoLinkCodec::kKeyVerify ? FullSendKey::Verify
-           : code == CassoLinkCodec::kKeyPrefix ? FullSendKey::Prefix
-           : code == CassoLinkCodec::kKeyRawDrive1 ? FullSendKey::RawDrive1
-           : code == CassoLinkCodec::kKeyRawDrive2 ? FullSendKey::RawDrive2
-                                                : FullSendKey::Space;
+    outKey = ToKey (code);
 
 Error:
     m_operation->fullSendWaiting = false;
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkFullSend::ToKey
+//
+////////////////////////////////////////////////////////////////////////////////
+
+FullSendKey CassoLinkFullSend::ToKey (Byte code)
+{
+    return code == CassoLinkCodec::kKeyQuit  ? FullSendKey::Quit
+         : code == CassoLinkCodec::kKeyDrive1 ? FullSendKey::Drive1
+         : code == CassoLinkCodec::kKeyDrive2 ? FullSendKey::Drive2
+         : code >= CassoLinkCodec::kKeyDrive2 + 1 && code <= CassoLinkCodec::kKeyDrive2 + 6 ? (FullSendKey) ((int) FullSendKey::Drive3 + (code - CassoLinkCodec::kKeyDrive2 - 1))
+         : code == CassoLinkCodec::kKeyVerify ? FullSendKey::Verify
+         : code == CassoLinkCodec::kKeyPrefix ? FullSendKey::Prefix
+         : code == CassoLinkCodec::kKeyRawDrive1 ? FullSendKey::RawDrive1
+         : code == CassoLinkCodec::kKeyRawDrive2 ? FullSendKey::RawDrive2
+                                              : FullSendKey::Space;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkFullSend::WaitForDiskOrKey
+//
+//  The block module's Wait for a disk or a key, over the drives' units. With
+//  none of them a 3.5-inch drive, Wait for key.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoLinkFullSend::WaitForDiskOrKey (const std::vector<int> & drives, const std::vector<std::string> & lines, FullSendKey & outKey, int & outDrive)
+{
+    HRESULT                            hr    = S_OK;
+    std::vector<CassoLinkBlockDevice>  units;
+    std::vector<int>                   numbers;
+    Byte                               code  = 0;
+    Byte                               place = 0;
+
+
+
+    outDrive = 0;
+
+    for (int drive : drives)
+    {
+        const CassoLinkBlockDevice  * device = FindDevice (drive);
+
+        if (device != nullptr)
+        {
+            units.push_back (*device);
+            numbers.push_back (drive);
+        }
+    }
+
+    if (units.empty())
+    {
+        hr = WaitForKey (lines, outKey);
+        CHR (hr);
+        BAIL_OUT_IF (true, hr);
+    }
+
+    hr = CheckStop();
+    CHR (hr);
+
+    hr = m_session.m_blockDevices.EnsureModule();
+    CHR (hr);
+
+    m_operation->fullSendWaiting = true;
+    m_session.Report (*m_operation, m_operation->progress);
+
+    hr = m_session.m_host->WaitForDiskOrKey (units, lines, code, place);
+    CHR (hr);
+
+    outKey   = ToKey (code);
+    outDrive = place >= 1 && place <= numbers.size() ? numbers[place - 1] : 0;
+
+Error:
+    m_operation->fullSendWaiting = false;
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkFullSend::EjectDisk
+//
+//  The drive's error is ignored: a drive that can't eject its disk is read
+//  until the disk changes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoLinkFullSend::EjectDisk (int drive)
+{
+    HRESULT                       hr     = S_OK;
+    const CassoLinkBlockDevice  * device = FindDevice (drive);
+    CassoLinkStatus               status;
+
+
+
+    CBRAEx (device != nullptr, E_INVALIDARG);
+
+    hr = CheckStop();
+    CHR (hr);
+
+    hr = m_session.m_blockDevices.EnsureModule();
+    CHR (hr);
+
+    hr = m_session.m_host->EjectDisk (*device, status);
+    CHR (hr);
+
+Error:
     return hr;
 }
 

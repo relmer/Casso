@@ -33,7 +33,7 @@ public:
     static HRESULT  ComputeFingerprint (const std::vector<Byte> & image, std::string & outHex);
     static HRESULT  ComputeHash        (std::span<const Byte> image, std::string & outHex);
 
-    //  The volume's name on ProDOS or Apple Pascal, the first program's on
+    //  The volume's name on ProDOS, Apple Pascal or HFS, the first program's on
     //  DOS 3.3 unless it is HELLO; empty when the catalog has neither.
     static std::string  GetCatalogTitle (const std::vector<Byte> & image);
 
@@ -62,6 +62,10 @@ public:
     //  that file is a BASIC program of at most kGreetingSectors sectors, and
     //  -1 otherwise. IsBlank reads the program from that track.
     static int      FindLoneProgramTrack (const std::vector<Byte> & image);
+
+    //  Whether a block image's block 2 is a ProDOS volume directory with no
+    //  files, as a 3.5-inch disk has once it is formatted.
+    static bool     IsBlankProDosVolume (const std::vector<Byte> & image);
 
     //  Whether every byte of a track in the image is zero, as a formatter
     //  writes each data sector.

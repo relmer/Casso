@@ -162,6 +162,38 @@ public:
 
 
 
+    //  A 3.5-inch disk has its size, the percent of its blocks read and the
+    //  unreadable ones, and its time left at the rate of the blocks read.
+    TEST_METHOD (A35InchDisk_HasItsBlocksAndPercent_AndTimeLeftFromTheirRate)
+    {
+        Rig               rig;
+        FullSendSnapshot  snapshot;
+
+
+
+        rig.status.Begin();
+        rig.status.BeginBlockDisk (3, 1600);
+
+        snapshot = rig.status.GetSnapshot();
+
+        Assert::IsTrue (snapshot.drives[2].IsBlockDisk());
+        Assert::AreEqual (800, snapshot.drives[2].GetSizeKb());
+        Assert::IsTrue (snapshot.drives[2].secondsLeft < 0.0, L"no rate before a block is read");
+
+        rig.now += 10.0;
+        rig.status.MarkBlocks (3, 400, 1);
+
+        snapshot = rig.status.GetSnapshot();
+
+        Assert::AreEqual (400, snapshot.drives[2].blocksRead);
+        Assert::AreEqual (1, snapshot.drives[2].badBlocks);
+        Assert::AreEqual (25, snapshot.drives[2].percent);
+        Assert::AreEqual (30.0, snapshot.drives[2].secondsLeft, 0.001);
+        Assert::IsFalse (snapshot.drives[0].IsBlockDisk());
+    }
+
+
+
     TEST_METHOD (ACaptureOnItsOwn_TakesTheTimeFromItsStart)
     {
         Rig               rig;

@@ -455,6 +455,199 @@ wsavy    = $31                  ; getbt and putb: Y as it came
         jmp entry
         .word PROGVER           ; $0803: the version the shim draws
 
+; The timed loops come first, ahead of every FAULTS hook, so they are at the
+; same addresses in every build.
+
+; msfind's loop has few cycles to spare for each nibble, so none of its
+; branches may cross a page, which costs a cycle more. MSSPAN is its bytes to
+; msover, and it starts at a page boundary only when they would cross one
+; where it is. A unit test checks the span.
+MSSPAN   = $C4
+        if (* & $FF) > ($100 - MSSPAN)
+        .align 256
+        endif
+
+; msfind: the nibbles read counted in mcnt until sector 0's address field on
+; `track` is read through its sector number, with the field's volume in mvol.
+; Each nibble is compared as it arrives, so none is missed while another is
+; decoded. C is set when the count is $5000, about three turns.
+msfind: lda track
+        lsr a
+        ora #$AA
+        sta mtodd
+        lda track
+        ora #$AA
+        sta mteven
+        ldx diskx
+msread: lda Q6L,x
+        bpl msread
+        inc mcnt
+        bne msd5
+        inc mcnt+1
+        ldy mcnt+1
+        cpy #$50
+        bcc msd5
+        jmp msover
+msd5:   cmp #$D5
+        bne msread
+msr1:   lda Q6L,x
+        bpl msr1
+        inc mcnt
+        bne msaa
+        inc mcnt+1
+msaa:   cmp #$AA
+        bne msd5
+msr2:   lda Q6L,x
+        bpl msr2
+        inc mcnt
+        bne ms96
+        inc mcnt+1
+ms96:   cmp #$96
+        bne msd5
+msv1:   lda Q6L,x
+        bpl msv1
+        inc mcnt
+        bne msv1s
+        inc mcnt+1
+msv1s:  sta mvodd
+msv2:   lda Q6L,x
+        bpl msv2
+        inc mcnt
+        bne msv2s
+        inc mcnt+1
+msv2s:  sta mveven
+mst1:   lda Q6L,x
+        bpl mst1
+        inc mcnt
+        bne mst1c
+        inc mcnt+1
+mst1c:  cmp mtodd
+        bne msd5
+mst2:   lda Q6L,x
+        bpl mst2
+        inc mcnt
+        bne mst2c
+        inc mcnt+1
+mst2c:  cmp mteven
+        bne msmiss
+mss1:   lda Q6L,x
+        bpl mss1
+        inc mcnt
+        bne mss1c
+        inc mcnt+1
+mss1c:  cmp #$AA                ; sector 0's odd bits
+        bne msmiss
+mss2:   lda Q6L,x
+        bpl mss2
+        inc mcnt
+        bne mss2c
+        inc mcnt+1
+mss2c:  cmp #$AA                ; and its even bits
+        bne msmiss
+        lda mvodd
+        sec
+        rol a
+        and mveven
+        sta mvol
+        clc
+        rts
+msmiss: jmp msd5                ; out of a branch's range
+msover: sec
+        rts
+
+; The player's cycle counts are exact only while none of its branches crosses a
+; page, which costs a cycle more. PLAYSPAN is its bytes to dly12's end, and it
+; starts at a page boundary only when they would cross one where it is. A
+; unit test checks the span.
+PLAYSPAN = $89
+        if (* & $FF) > ($100 - PLAYSPAN)
+        .align 256
+        endif
+
+; play: the stream from page A, offset Y, up to its end mark, PEND, written
+; by the drive. A 0 in the stream is a self-sync byte; every nibble has bit 7
+; set, so one bpl finds both a sync and the end.
+;
+; The stores are indexed, as in Apple's RWTS: an indexed store reads its
+; address in the cycle before it writes it, and the first access starts the
+; controller's write loop, so the second is taken as data. The controller
+; then takes data only every fourth cycle. An absolute store is a cycle out
+; of step, and nothing is written (Sather, Understanding the Apple IIe).
+;
+; Cycles from one store to the next, each a whole number of 4-cycle bit
+; cells: data to data 32; data to sync, sync to sync 40; sync to data 32.
+; Every path from a store back to plda is 21 cycles, the one that steps the
+; page as well, so a page crossing adds no time. Extra time there would put
+; zero bits between two nibbles, three or more in a row, which Apple's own
+; disks never have and which a weak drive can read as a 1.
+play:   sta plda+2
+        ldx diskx
+        lda Q6H,x
+        lda Q7L,x
+        lda #$FF
+        sta Q7H,x               ; write mode, a self-sync byte loaded
+        ora Q6L,x               ; 4
+        jsr dly12               ; 12
+        nop                     ; 2
+        jmp plda                ; 3: 21 from the store
+plda:   lda WSTREAM,y           ; 4   (the page is set above)
+        bpl pspec               ; 2 / 3
+        sta Q6H,x               ; 5: a data byte 11 after plda
+        ora Q6L,x               ; 4   at once, or the latch loads twice
+        iny                     ; 2
+        beq pcross              ; 2 / 3
+        nop                     ; 2
+        nop                     ; 2
+        nop                     ; 2
+        nop                     ; 2
+        nop                     ; 2
+        jmp plda                ; 3: 21 from the store
+pspec:  bne pdone               ; 2 / 3   the end mark
+        bit $00                 ; 3
+        lda #$FF                ; 2
+        sta Q6H,x               ; 5: a self-sync byte 19 after plda
+        ora Q6L,x               ; 4
+        iny                     ; 2
+        beq pcross              ; 2 / 3
+        nop                     ; 2
+        nop                     ; 2
+        nop                     ; 2
+        nop                     ; 2
+        nop                     ; 2
+        jmp plda                ; 3: 21 from the store
+pcross: inc plda+2              ; 6
+        bit $00                 ; 3
+        jmp plda                ; 3: 21 from the store, as without a crossing; Two self-sync bytes follow the stream's last nibble before the write is
+; turned off. The //c's IWM writes a stored byte only after the byte before
+; it, so a write turned off just after the last store loses the end of the
+; stream: a sector's epilogue, and so the sector. The first sync is stored
+; 40 cycles after the last nibble, the second 40 after it, and the wait after
+; them is past both being written.
+pdone:  nop                     ; 31 cycles to here from the last store
+        lda #$FF                ; 2
+        sta Q6H,x               ; 5: 40 after the last store
+        ora Q6L,x               ; 4
+        jsr dly12               ; 12
+        jsr dly12               ; 12
+        nop                     ; 2
+        bit $00                 ; 3
+        lda #$FF                ; 2
+        sta Q6H,x               ; 5: 40 after the first
+        ora Q6L,x               ; 4
+        jsr dly12               ; 96 cycles: both out of the IWM
+        jsr dly12
+        jsr dly12
+        jsr dly12
+        jsr dly12
+        jsr dly12
+        jsr dly12
+        jsr dly12
+        lda Q7L,x               ; read mode
+        lda Q6L,x
+        rts
+dly12:  rts                     ; jsr and rts: 12 cycles
+
+
 entry:  sei
         cld
         ldx #$FF
@@ -905,99 +1098,6 @@ msnone: lda #ERRNOTFND
         sta err
 msdone: jmp opdone
 
-; msfind's loop has few cycles to spare for each nibble, so none of its
-; branches may cross a page, which costs a cycle more; it starts at a page
-; boundary.
-        .align 256
-
-; msfind: the nibbles read counted in mcnt until sector 0's address field on
-; `track` is read through its sector number, with the field's volume in mvol.
-; Each nibble is compared as it arrives, so none is missed while another is
-; decoded. C is set when the count is $5000, about three turns.
-msfind: lda track
-        lsr a
-        ora #$AA
-        sta mtodd
-        lda track
-        ora #$AA
-        sta mteven
-        ldx diskx
-msread: lda Q6L,x
-        bpl msread
-        inc mcnt
-        bne msd5
-        inc mcnt+1
-        ldy mcnt+1
-        cpy #$50
-        bcc msd5
-        jmp msover
-msd5:   cmp #$D5
-        bne msread
-msr1:   lda Q6L,x
-        bpl msr1
-        inc mcnt
-        bne msaa
-        inc mcnt+1
-msaa:   cmp #$AA
-        bne msd5
-msr2:   lda Q6L,x
-        bpl msr2
-        inc mcnt
-        bne ms96
-        inc mcnt+1
-ms96:   cmp #$96
-        bne msd5
-msv1:   lda Q6L,x
-        bpl msv1
-        inc mcnt
-        bne msv1s
-        inc mcnt+1
-msv1s:  sta mvodd
-msv2:   lda Q6L,x
-        bpl msv2
-        inc mcnt
-        bne msv2s
-        inc mcnt+1
-msv2s:  sta mveven
-mst1:   lda Q6L,x
-        bpl mst1
-        inc mcnt
-        bne mst1c
-        inc mcnt+1
-mst1c:  cmp mtodd
-        bne msd5
-mst2:   lda Q6L,x
-        bpl mst2
-        inc mcnt
-        bne mst2c
-        inc mcnt+1
-mst2c:  cmp mteven
-        bne msmiss
-mss1:   lda Q6L,x
-        bpl mss1
-        inc mcnt
-        bne mss1c
-        inc mcnt+1
-mss1c:  cmp #$AA                ; sector 0's odd bits
-        bne msmiss
-mss2:   lda Q6L,x
-        bpl mss2
-        inc mcnt
-        bne mss2c
-        inc mcnt+1
-mss2c:  cmp #$AA                ; and its even bits
-        bne msmiss
-        lda mvodd
-        sec
-        rol a
-        and mveven
-        sta mvol
-        clc
-        rts
-msmiss: jmp msd5                ; out of a branch's range
-msover: sec
-        rts
-
 ; sendmeasure: Track measure, with mfirst, mcnt and mvol.
 sendmeasure: ldx #0
 mshead: lda mshdr,x
@@ -1285,7 +1385,10 @@ modjmp: jmp main                ; modfind sets the entry
 ; cancel: the operation stops where it is, and the loop starts again.
 cancel: jsr motoroff
         jsr kmapoff             ; the history again, after a krunch's block map
-        ldx #$FF
+        lda fsmode              ; a Full Send's pause ended by the PC: no prompt
+        beq cnfull
+        jsr fsclear
+cnfull: ldx #$FF
         txs
         jmp main
 
@@ -1941,14 +2044,39 @@ rsbyte: lda (ptr),y
         lda $CFFF
         rts
 
-; probe: drive 2 into readymap. A drive at the port reads nibbles from a
-; disk, and noise with none, so its data latch changes many times a
-; revolution. With no drive at the //c's port the latch is $80 throughout,
-; as measured on a //c. Drive 1 is always there: the //c's own drive, or the
-; first on a card.
+; probe: the 5.25-inch drives into readymap. Drive 1 is the //c's own drive,
+; or the first on a card. A //c Plus's own drive is a 3.5-inch drive, so
+; its drive 1 is probed as drive 2 is: a 5.25-inch drive on its port.
 probe:  ldx diskx
-        lda DRIVE2,x
-        lda MOTORON,x
+        lda #0
+        sta readymap
+        lda $FBB3               ; a //c Plus: $06 at $FBB3, $00 at $FBC0,
+        cmp #$06                ; and ROM 05 at $FBBF
+        bne prone
+        lda $FBC0
+        bne prone
+        lda $FBBF
+        cmp #$05
+        bne prone
+        lda DRIVE1,x
+        jsr prdrive
+        bcc prtwo
+prone:  lda #$01
+        sta readymap
+prtwo:  lda DRIVE2,x
+        jsr prdrive
+        bcc prdone
+        lda readymap
+        ora #$02
+        sta readymap
+prdone: lda DRIVE1,x
+        rts
+
+; prdrive: C set when the selected drive is there. A drive at the port reads
+; nibbles from a disk, and noise with none, so its data latch changes many
+; times a revolution. With no drive at the //c's port the latch is $80
+; throughout, as measured on a //c.
+prdrive: lda MOTORON,x
         lda Q6L,x
         lda Q7L,x
         lda #50                 ; the drive's electronics, powered with the motor
@@ -1958,8 +2086,6 @@ probe:  ldx diskx
         sta pagecnt             ; the reads that differ from the one before
         lda #64
         sta tmp2
-        lda #$01
-        sta readymap
         lda Q6L,x
         sta acky                ; sendack's byte, free here: the read before
 prloop: lda Q6L,x
@@ -1974,11 +2100,11 @@ prnext: dec tmp
         bne prloop
         dec tmp2
         bne prloop
-        beq prdone
-prfound: lda #$03
-        sta readymap
-prdone: lda MOTOROFF,x
-        lda DRIVE1,x
+        lda MOTOROFF,x
+        clc
+        rts
+prfound: lda MOTOROFF,x
+        sec
         rts
 ; sendack: Acknowledge with the kind in A, then X and Y.
 sendack: sta tmp
@@ -4631,92 +4757,6 @@ put44:  sta tmp
         ora #$AA
         jmp putstream
 
-; The player's cycle counts are exact only while none of its branches crosses a
-; page, which costs a cycle more; it starts a page of its own.
-        .align 256
-
-; play: the stream from page A, offset Y, up to its end mark, PEND, written
-; by the drive. A 0 in the stream is a self-sync byte; every nibble has bit 7
-; set, so one bpl finds both a sync and the end.
-;
-; The stores are indexed, as in Apple's RWTS: an indexed store reads its
-; address in the cycle before it writes it, and the first access starts the
-; controller's write loop, so the second is taken as data. The controller
-; then takes data only every fourth cycle. An absolute store is a cycle out
-; of step, and nothing is written (Sather, Understanding the Apple IIe).
-;
-; Cycles from one store to the next, each a whole number of 4-cycle bit
-; cells: data to data 32; data to sync, sync to sync 40; sync to data 32.
-; Every path from a store back to plda is 21 cycles, the one that steps the
-; page as well, so a page crossing adds no time. Extra time there would put
-; zero bits between two nibbles, three or more in a row, which Apple's own
-; disks never have and which a weak drive can read as a 1.
-play:   sta plda+2
-        ldx diskx
-        lda Q6H,x
-        lda Q7L,x
-        lda #$FF
-        sta Q7H,x               ; write mode, a self-sync byte loaded
-        ora Q6L,x               ; 4
-        jsr dly12               ; 12
-        nop                     ; 2
-        jmp plda                ; 3: 21 from the store
-plda:   lda WSTREAM,y           ; 4   (the page is set above)
-        bpl pspec               ; 2 / 3
-        sta Q6H,x               ; 5: a data byte 11 after plda
-        ora Q6L,x               ; 4   at once, or the latch loads twice
-        iny                     ; 2
-        beq pcross              ; 2 / 3
-        nop                     ; 2
-        nop                     ; 2
-        nop                     ; 2
-        nop                     ; 2
-        nop                     ; 2
-        jmp plda                ; 3: 21 from the store
-pspec:  bne pdone               ; 2 / 3   the end mark
-        bit $00                 ; 3
-        lda #$FF                ; 2
-        sta Q6H,x               ; 5: a self-sync byte 19 after plda
-        ora Q6L,x               ; 4
-        iny                     ; 2
-        beq pcross              ; 2 / 3
-        nop                     ; 2
-        nop                     ; 2
-        nop                     ; 2
-        nop                     ; 2
-        nop                     ; 2
-        jmp plda                ; 3: 21 from the store
-pcross: inc plda+2              ; 6
-        bit $00                 ; 3
-        jmp plda                ; 3: 21 from the store, as without a crossing; Two self-sync bytes follow the stream's last nibble before the write is
-; turned off. The //c's IWM writes a stored byte only after the byte before
-; it, so a write turned off just after the last store loses the end of the
-; stream: a sector's epilogue, and so the sector. The first sync is stored
-; 40 cycles after the last nibble, the second 40 after it, and the wait after
-; them is past both being written.
-pdone:  nop                     ; 31 cycles to here from the last store
-        lda #$FF                ; 2
-        sta Q6H,x               ; 5: 40 after the last store
-        ora Q6L,x               ; 4
-        jsr dly12               ; 12
-        jsr dly12               ; 12
-        nop                     ; 2
-        bit $00                 ; 3
-        lda #$FF                ; 2
-        sta Q6H,x               ; 5: 40 after the first
-        ora Q6L,x               ; 4
-        jsr dly12               ; 96 cycles: both out of the IWM
-        jsr dly12
-        jsr dly12
-        jsr dly12
-        jsr dly12
-        jsr dly12
-        jsr dly12
-        jsr dly12
-        lda Q7L,x               ; read mode
-        lda Q6L,x
-        rts
-dly12:  rts                     ; jsr and rts: 12 cycles
 
 
 ; ---------------------------------------------------------------------------
@@ -5348,7 +5388,16 @@ stbar:  lda op
         beq stplain
         lda phi
         beq stplain
-        ldx drive
+        lda fsmode
+        beq stslot
+        lda bardrv              ; a block module's drive, or the Disk II's
+        bne stfs
+        lda drive
+stfs:   beq stnone
+        cmp #FSDRIVES+1
+        bcs stnone
+        jmp fsprog
+stslot: ldx drive
         dex
         cpx #2
         bcs stplain
@@ -5356,12 +5405,15 @@ stbar:  lda op
         sta barpct,x
         lda #1
         jmp drawbar
-stplain: lda #0
+stplain: lda fsmode             ; a Full Send's rows are the host's
+        bne stnone
+        lda #0
         ldx #0
         jsr drawbar
         lda #0
         ldx #1
         jmp drawbar
+stnone: rts
 
 ; stdrive1: the row at scr for the drive in A: its operation, or IDLE.
 stdrive1: sta pcsum+1
@@ -5492,43 +5544,7 @@ dbkeep: lda bartop
         lsr a
         tay
         ldx barx
-        lda barfail,x
-        beq dbtrack
-        lda #<ofailed
-        sta ptr
-        lda #>ofailed
-        sta ptr+1
-        jsr puttext
-        jmp dbtext
-dbtrack: lda #'T'
-        jsr putch
-        lda track
-        jsr putdec2
-        lda op                  ; a capture's quarter, as .25, .50 or .75
-        cmp #OPCAPT
-        beq dbquart
-        lda vflag
-        bne dbtext
-        lda #' '
-        jsr putch
-        lda #'S'
-        jsr putch
-        lda sector
-        jsr putdec2
-        jmp dbtext
-dbquart: ldx sector
-        beq dbtext
-        lda #'.'
-        jsr putch
-        ldx sector
-        lda qtens-1,x
-        jsr putch
-        lda #'5'
-        ldx sector
-        cpx #2
-        bne dbq5
-        lda #'0'
-dbq5:   jsr putch
+        jsr bartext
 dbtext: lda #0
         sta barcells
         ldy barwidth
@@ -5551,6 +5567,147 @@ dbspace: lda #' '
 dbpct2: jsr putdec
         lda #'%'
         jmp putch
+
+; bartext: from Y, FAILED when barfail at X is set, a block module's B and
+; its block, or the track and sector: a capture's T07 or T07.25, a verify's
+; T07, or T07 S05.
+bartext: lda barfail,x
+        beq bttrack
+        lda #<ofailed
+        sta ptr
+        lda #>ofailed
+        sta ptr+1
+        jmp puttext
+bttrack: lda bardrv
+        beq btdisk
+        lda #'B'
+        jsr putch
+        jmp putblknum
+btdisk: lda #'T'
+        jsr putch
+        lda track
+        jsr putdec2
+        lda op                  ; a capture's quarter, as .25, .50 or .75
+        cmp #OPCAPT
+        beq btquart
+        lda vflag
+        bne btdone
+        lda #' '
+        jsr putch
+        lda #'S'
+        jsr putch
+        lda sector
+        jmp putdec2
+btquart: ldx sector
+        beq btdone
+        lda #'.'
+        jsr putch
+        ldx sector
+        lda qtens-1,x
+        jsr putch
+        lda #'5'
+        ldx sector
+        cpx #2
+        bne btq5
+        lda #'0'
+btq5:   jmp putch
+btdone: rts
+
+; putblknum: barblk in decimal, four digits.
+putblknum: lda barblk
+        sta pcsum
+        lda barblk+1
+        sta pcsum+1
+        ldx #3
+pbdigit: lda #'0'
+        sta tmp2
+pbsub:  lda pcsum
+        sec
+        sbc pbtablo,x
+        sta tmp
+        lda pcsum+1
+        sbc pbtabhi,x
+        bcc pbput
+        sta pcsum+1
+        lda tmp
+        sta pcsum
+        inc tmp2
+        bne pbsub
+pbput:  lda tmp2
+        jsr putch
+        dex
+        bpl pbdigit
+        rts
+
+pbtablo: .byte <1, <10, <100, <1000
+pbtabhi: .byte >1, >10, >100, >1000
+
+; fsprog: drive A's progress on its Full Send row, after the host's text:
+; from column FSPCOL in 40 columns, and in 80 from the row's middle with a bar.
+; Then the percentage at the row's end.
+fsprog: sta fspdrv
+        clc
+        adc #FSDRIVE0-1
+        tax
+        lda fsrowlo,x
+        sta scr
+        lda fsrowhi,x
+        sta scr+1
+        lda #0
+        sta barcells
+        ldy #FSPCOL
+        bit wide
+        bpl fpclear
+        ldy #FSPCOL80
+fpclear: lda #' '
+        jsr putch
+        cpy rowwidth
+        bne fpclear
+        ldy #FSPCOL
+        bit wide
+        bpl fptext
+        ldy #FSPCOL80
+fptext: ldx fspdrv
+        dex
+        jsr bartext
+        bit wide
+        bpl fppct
+        ldy #FSBAR80
+        lda #'['
+        jsr putch
+        lda pct                 ; a cell a 4%
+        lsr a
+        lsr a
+        clc
+        adc #FSBAR80+1
+        sta barcells
+fpcell: lda #' '
+        cpy barcells
+        bcc fpput
+        lda #'.'
+fpput:  jsr putch
+        cpy #FSBAR80+FSCELLS+1
+        bne fpcell
+        lda #0
+        sta barcells
+        lda #']'
+        jsr putch
+fppct:  lda rowwidth
+        sec
+        sbc #2
+        tay
+        lda pct
+        cmp #10
+        bcc fppct2
+        dey
+        cmp #100
+        bcc fppct2
+        dey
+fppct2: jsr putdec
+        lda #'%'
+        jmp putch
+
+fspdrv: .byte 0
 
 ; barlen: the length in A of the text drawbar puts over drive X + 1's bar:
 ; FAILED, a capture's T07 or T07.25, a verify's T07, or T07 S05.
@@ -5580,7 +5737,9 @@ barx:    .byte 0
 bartop:  .byte 0
 barcells: .byte 0               ; putch inverts left of this column
 bardrawn: .byte $FF, $FF        ; each bar's cells filled when last drawn
-barfail: .byte 0, 0              ; each drive's last operation failed, until its next
+barfail: .byte 0, 0, 0, 0, 0, 0, 0, 0 ; each drive's last operation failed, until its next
+bardrv:  .byte 0                ; a block module's Full Send drive, while it reads one
+barblk:  .word 0                ; and the block
 barwidth: .byte BARCELLS
 ; The cells filled at each percentage.
 barcelltab:
@@ -5805,8 +5964,11 @@ pcnone: .text "No reply "
         .byte 0
 
 ; showerr: the last operation's error, as ERROR: WRITE-PROTECTED DISK IN D2 or
-; ERROR: BAD DATA D2, T17, S5, or the row cleared when it succeeded.
-showerr: ldx #<ROWER
+; ERROR: BAD DATA D2, T17, S5, or the row cleared when it succeeded. During a
+; Full Send the row is drive 7's, and each drive's row has its result.
+showerr: lda fsmode
+        bne sedone
+        ldx #<ROWER
         lda #>ROWER
         jsr fullrow
         lda err
@@ -5945,6 +6107,8 @@ dolog:  jsr logdraw
         bcs lgmain
         lda #1
         sta barfail,x
+        lda fsmode
+        bne lgmain
         lda #0
         jsr drawbar
 lgmain: jmp main
@@ -6037,9 +6201,16 @@ logrowhi: .byte $07, $04, $04, $05, $05, $06, $06, $07
 ; ---------------------------------------------------------------------------
 
 FSPROMPT = 0                    ; the first of Wait for key's lines, by its index in logrowlo
-FSROWS   = 7                    ; Session screen's rows
+FSROWS   = 11                   ; Session screen's rows: the title, the counts, a line and a row a drive
+FSDRIVES = 8
+FSDRIVE0 = 3                    ; the first drive's row, by its index in fsrowlo
+FSPCOL   = 27                   ; a drive's progress in 40 columns: T07 S05 or B0732, then the percentage
+FSPCOL80 = 40                   ; and in 80, with a bar after it
+FSBAR80  = 48
+FSCELLS  = 25
 FSTONE   = 1                    ; its tone, in PKTBUF
-FSTEXT   = 2                    ; and the start of its rows' text
+FSFIRST  = 2                    ; the index of its first row, as a screen over 255 bytes comes in parts
+FSTEXT   = 3                    ; and the start of its rows' text
 
 ; sendkey: Key with the code in A. It is sent at the next wait for a byte, or
 ; for a W5100 by flush.
@@ -6157,7 +6328,7 @@ dsstore: lda PKTBUF
 dsdraw: jsr fschrome
         lda #FSTEXT
         sta left
-        lda #0
+        lda PKTBUF+FSFIRST
         sta sbyte
 dsrow:  ldx sbyte
         lda fsrowhi,x
@@ -6193,8 +6364,8 @@ dssound: jsr fssound
 ; The rows of the Session screen: the title, the counts, a line, and each
 ; drive's row and map.
 dscol:  .byte 0
-fsrowlo: .byte <ROWLB, $80, $00, <ROWD1, $A8, <ROWD2, $28
-fsrowhi: .byte >ROWLB, $06, $07, >ROWD1, $04, >ROWD2, $06
+fsrowlo: .byte <ROWLB, $80, $00, $80, $28, $A8, $28, $A8, $28, $A8, $28
+fsrowhi: .byte >ROWLB, $06, $07, $07, $04, $04, $05, $05, $06, $06, $07
 
 ; fsclear: the rows a Full Send draws on cleared, and the label and history's.
 fsclear: ldx #LOGROWS-1
@@ -6232,12 +6403,13 @@ flrow:  ldx sbyte
         jmp showstatus
 
 ; fschrome: the history's heading on the standard screen and the keys on the
-; last row, for either screen.
-fschrome: ldx #<ROWHIST
+; last row, for either screen. During a Full Send the heading's row is drive
+; 8's.
+fschrome: lda fsmode
+        bne fcnohead
+        ldx #<ROWHIST
         lda #>ROWHIST
         jsr fullrow
-        lda fsmode
-        bne fcnohead
         lda #<histtxt
         sta ptr
         lda #>histtxt

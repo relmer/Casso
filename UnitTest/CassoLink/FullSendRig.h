@@ -65,12 +65,12 @@ namespace FullSendRig
         std::array<Image, 2>                   rawTrack0;   // each drive's revolution for ProbeRaw
         std::vector<int>                       probes;   // the drive of each ProbeRaw
         std::function<void (const std::string &)>  onAwait;               // with one, each image is booted, and this is the wait for its result
-        bool                                  bootTones      = false;
-        std::array<bool, 2>                   writeProtected = { false, false };
-        bool                                  measuring      = false;
-        double                              * clock          = nullptr;   // the status's clock, which a disk read and a raw capture advance
-        double                                readSeconds    = 0.0;
-        double                                captureSeconds = 0.0;
+        bool                                       bootTones      = false;
+        std::array<bool, FullSendScreen::kDrives>  writeProtected = {};
+        bool                                       measuring      = false;
+        double                                   * clock          = nullptr;   // the status's clock, which a disk read and a raw capture advance
+        double                                     readSeconds    = 0.0;
+        double                                     captureSeconds = 0.0;
 
         void  Advance (double seconds) { if (clock != nullptr) { *clock += seconds; } }
         std::vector<TrackLayout>              layouts;   // each track's, for a read when measuring and for MeasureLayouts
@@ -87,7 +87,80 @@ namespace FullSendRig
         std::array<int, 2>                    unseatedReads  = { 0, 0 };
         HRESULT                               failDiskRead   = S_OK;
 
-        bool  HasDrive (int drive) override { return present[(size_t) drive - 1]; }
+        //  The 3.5-inch drives, each drive's disk, empty for none, and the
+        //  blocks that fail every read. A drive whose STATUS has no
+        //  disk-in-drive bit has statusSensesDisk clear. With failEject, a
+        //  drive's disk is still in it after an eject. A pause's wait ends with no key
+        //  when one of the drives it lists has a disk.
+        std::vector<FullSendDrive>             blockDrives;
+        std::map<int, Image>                   blockDisks;
+        std::set<uint32_t>                     badBlocks;
+        bool                                   statusSensesDisk = true;
+        bool                                   reportsBlocks    = false;   // GetBlockCount has each disk's size, not 0
+        bool                                   failEject        = false;
+        std::vector<int>                       ejects;      // the drive of each eject
+        std::vector<int>                       blockReads;  // the drive of each block read
+        std::vector<std::vector<int>>          waitDrives;  // the empty drives each pause listed
+
+        static constexpr Byte  kIoError = 0x27;
+
+        bool  HasDrive (int drive) override
+        {
+            if (FullSendDrive::IsBlockDrive (drive))
+            {
+                return std::any_of (blockDrives.begin(), blockDrives.end(), [drive] (const FullSendDrive & device) { return device.number == drive; });
+            }
+
+            return present[(size_t) drive - 1];
+        }
+
+        std::vector<FullSendDrive>  GetBlockDrives () override { return blockDrives; }
+
+        HRESULT  ReadBlocks (int drive, uint32_t first, uint32_t count, Image & outData, Byte & outError) override
+        {
+            const Image  & disk = blockDisks[drive];
+
+            blockReads.push_back (drive);
+            outData.clear();
+            outError = disk.empty() ? FullSendDrive::kNoDisk : (Byte) 0;
+
+            for (uint32_t block = first; block < first + count && outError == 0; block++)
+            {
+                if (badBlocks.contains (block))
+                {
+                    outError = kIoError;
+                    break;
+                }
+
+                outData.insert (outData.end(), disk.begin() + (ptrdiff_t) (block * FullSendDrive::kBlockBytes), disk.begin() + (ptrdiff_t) ((block + 1) * FullSendDrive::kBlockBytes));
+            }
+
+            return S_OK;
+        }
+
+        HRESULT  HasBlockDisk (int drive, bool & outHasDisk) override
+        {
+            outHasDisk = !statusSensesDisk || !blockDisks[drive].empty();
+            return S_OK;
+        }
+
+        HRESULT  GetBlockCount (int drive, uint32_t & outBlocks) override
+        {
+            outBlocks = reportsBlocks ? (uint32_t) (blockDisks[drive].size() / FullSendDrive::kBlockBytes) : 0;
+            return S_OK;
+        }
+
+        HRESULT  EjectDisk (int drive) override
+        {
+            ejects.push_back (drive);
+
+            if (!failEject)
+            {
+                blockDisks[drive].clear();
+            }
+
+            return S_OK;
+        }
 
         HRESULT  ReadTrack (int drive, int track, Image & ioImage, bool & outHasDisk, bool & outWhole) override
         {
@@ -210,6 +283,15 @@ namespace FullSendRig
 
         HRESULT  WaitForKey (const std::vector<std::string> & lines, FullSendKey & outKey) override
         {
+            int  drive = 0;
+
+            return WaitForDiskOrKey ({}, lines, outKey, drive);
+        }
+
+        HRESULT  WaitForDiskOrKey (const std::vector<int> & drives, const std::vector<std::string> & lines, FullSendKey & outKey, int & outDrive) override
+        {
+            outDrive = 0;
+
             //  The first wait is the one that begins the session.
             if (!begun)
             {
@@ -220,11 +302,22 @@ namespace FullSendRig
             }
 
             pauseLines.push_back (lines);
+            waitDrives.push_back (drives);
             waits++;
 
             if (beforeKey.contains (waits))
             {
                 beforeKey[waits] (*this);
+            }
+
+            for (int drive : drives)
+            {
+                if (!blockDisks[drive].empty())
+                {
+                    outDrive = drive;
+                    outKey   = FullSendKey::Space;
+                    return S_OK;
+                }
             }
 
             if (keys.empty())

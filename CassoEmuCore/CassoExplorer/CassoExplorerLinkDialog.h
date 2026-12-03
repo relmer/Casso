@@ -5,6 +5,7 @@
 #include "CassoExplorer/CassetteLevelMeter.h"
 #include "CassoLink/Audio/WasapiCassetteAudio.h"
 #include "CassoLink/CassoLinkSettings.h"
+#include "CassoExplorer/Model/LinkDiskChoices.h"
 
 
 
@@ -67,7 +68,7 @@ public:
     static bool  UsesBootstrap (LinkTransport transport)                 { return transport == LinkTransport::Serial; }
     static bool  UsesHandshake (LinkTransport transport, int portIndex) { return UsesSpeed (transport, portIndex); }
     static bool  UsesFolder    (LinkTransport transport)                 { return transport == LinkTransport::AdtProServer; }
-    static bool  UsesDrives    (LinkTransport transport)                 { return transport == LinkTransport::Serial; }
+    static bool  UsesDrives    (LinkTransport transport)                 { return LinkDiskChoices::HasVirtualDrives (transport); }
     static bool  UsesSound     (LinkTransport transport)                 { return transport == LinkTransport::Cassette; }
 
     //  A sound device drop-down: Default device, then the devices found. The

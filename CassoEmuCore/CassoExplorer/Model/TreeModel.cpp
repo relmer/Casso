@@ -1000,7 +1000,7 @@ bool TreeModel::TryParseLinkId (const std::wstring & copyOrId, std::wstring & ou
             comma = id.find (L',', bar);
             link  = comma != std::wstring::npos
                  && swscanf_s (id.c_str() + bar + 1, L"%d,%d", &outSlot, &outDrive) == 2
-                 && outSlot >= 1 && outSlot <= 7 && (outDrive == 1 || outDrive == 2);
+                 && outSlot >= 1 && outSlot <= 7 && outDrive >= 1;
         }
     }
 
@@ -1051,11 +1051,15 @@ std::wstring TreeModel::GetLinkDriveLabel (int slot, int drive)
 
 std::wstring TreeModel::GetLinkDriveLabel (const LinkTreeEntry::Drive & drive)
 {
-    std::wstring  label = drive.isBlockDevice ? GetBlockDeviceLabel (drive) : GetLinkDriveLabel (drive.slot, drive.drive);
+    std::wstring  label = GetLinkDriveName (drive);
 
 
 
-    if (drive.empty)
+    if (drive.empty && drive.isBlockDevice)
+    {
+        label += L" (no disk)";
+    }
+    else if (drive.empty)
     {
         //  No address field was found: no disk, or one never formatted, which
         //  the drive reads alike.
@@ -1067,7 +1071,7 @@ std::wstring TreeModel::GetLinkDriveLabel (const LinkTreeEntry::Drive & drive)
     }
     else if (!drive.volume.empty())
     {
-        label += L" (" + drive.volume + L")";
+        label += L": " + drive.volume;
     }
 
     return label;
@@ -1079,28 +1083,135 @@ std::wstring TreeModel::GetLinkDriveLabel (const LinkTreeEntry::Drive & drive)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TreeModel::GetLinkDriveName
+//
+//  The drive without its disk: "Internal Apple 3.5 (800K) S5,D1".
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring TreeModel::GetLinkDriveName (const LinkTreeEntry::Drive & drive)
+{
+    std::wstring  name = drive.isBlockDevice ? GetBlockDeviceLabel (drive) : std::format (L"5.25 drive (140K) S{},D{}", drive.slot, drive.drive);
+
+
+
+    return drive.isInternal ? L"Internal " + name : name;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TreeModel::GetLinkDriveTip
+//
+//  Where the drive is on the Apple: "Slot 5, SmartPort unit 3", "Slot 7,
+//  ProDOS drive 2", or "Slot 6, Drive 1".
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring TreeModel::GetLinkDriveTip (const LinkTreeEntry::Drive & drive)
+{
+    if (!drive.isBlockDevice)
+    {
+        return std::format (L"Slot {}, Drive {}", drive.slot, drive.drive);
+    }
+
+    if (drive.device.starts_with (L"."))
+    {
+        return std::wstring();
+    }
+
+    return std::format (L"Slot {}, {} {}", drive.slot, drive.isSmartPort ? L"SmartPort unit" : L"ProDOS drive", drive.unit);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TreeModel::GetBlockDeviceLabel
 //
-//  "Slot 5, Unit 1, 800K": the size in K below a megabyte, in MB from it.
-//  An Apple ///'s device is labeled with its SOS name: ".D1, 140K".
+//  "UniDisk 3.5 (800K) S5,D1": the drive's type, its size in K below a
+//  megabyte and in MB from it, and where DOS and BASIC.SYSTEM find it. A
+//  slot's third and later SmartPort units have no S,D, so they are labeled
+//  with the unit: "Apple 3.5 (800K) S5, Unit 3". An Apple ///'s device is
+//  labeled with its SOS name: ".D1, 140K".
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::wstring TreeModel::GetBlockDeviceLabel (const LinkTreeEntry::Drive & drive)
 {
-    static constexpr uint32_t  kBlocksPerK  = 2;
-    static constexpr uint32_t  kBlocksPerMb = 2048;
-    std::wstring               size         = drive.blocks >= kBlocksPerMb ? std::format (L"{} MB", (drive.blocks + kBlocksPerMb / 2) / kBlocksPerMb)
-                                                                           : std::format (L"{}K", drive.blocks / kBlocksPerK);
+    static constexpr uint32_t  kBlocksPerK    = 2;
+    static constexpr uint32_t  kBlocksPerMb   = 2048;
+    static constexpr int       kDrivesPerSlot = 2;
+    std::wstring               size           = drive.blocks >= kBlocksPerMb ? std::format (L"{} MB", (drive.blocks + kBlocksPerMb / 2) / kBlocksPerMb)
+                                                                             : std::format (L"{}K", drive.blocks / kBlocksPerK);
+    std::wstring               place          = drive.unit <= kDrivesPerSlot ? std::format (L"S{},D{}", drive.slot, drive.unit)
+                                                                             : std::format (L"S{}, Unit {}", drive.slot, drive.unit);
 
 
 
-    if (!drive.device.empty())
+    if (drive.device.starts_with (L"."))
     {
         return std::format (L"{}, {}", drive.device, size);
     }
 
-    return std::format (L"Slot {}, Unit {}, {}", drive.slot, drive.unit, size);
+    return std::format (L"{} ({}) {}", GetBlockDeviceType (drive), size, place);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TreeModel::GetBlockDeviceType
+//
+//  The drive's type from the name and type its SmartPort firmware reports,
+//  or from its size when a ProDOS driver has no name for it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring TreeModel::GetBlockDeviceType (const LinkTreeEntry::Drive & drive)
+{
+    static constexpr Byte      kRamDisk    = 0x00;
+    static constexpr Byte      kDisk35     = 0x01;
+    static constexpr uint32_t  kBlocks140K = 280;
+    std::wstring               upper       = drive.device;
+
+
+
+    std::transform (upper.begin(), upper.end(), upper.begin(), towupper);
+
+    if (upper.find (L"UNIDISK") != std::wstring::npos)
+    {
+        return L"UniDisk 3.5";
+    }
+
+    if (drive.isSmartPort && drive.kind == kDisk35)
+    {
+        return L"Apple 3.5";
+    }
+
+    if (upper == L"PROFILE")
+    {
+        return L"ProFile";
+    }
+
+    if (drive.isSmartPort && drive.kind == kRamDisk)
+    {
+        return L"RAM disk";
+    }
+
+    if (!drive.device.empty())
+    {
+        return drive.device;
+    }
+
+    return drive.blocks == kBlocks140K ? L"5.25 drive" : L"Disk";
 }
 
 
@@ -1355,15 +1466,27 @@ bool TreeModel::IsLinkReplying (const std::wstring & name) const
 
 HRESULT TreeModel::ListLink (const std::wstring & name, std::vector<TreeNode> & outNodes)
 {
-    HRESULT  hr    = S_OK;
-    auto     found = std::find_if (m_links.begin(), m_links.end(), [&name] (const LinkTreeEntry & link) { return link.name == name; });
-    bool     known = found != m_links.end();
+    HRESULT                            hr     = S_OK;
+    auto                               found  = std::find_if (m_links.begin(), m_links.end(), [&name] (const LinkTreeEntry & link) { return link.name == name; });
+    bool                               known  = found != m_links.end();
+    std::vector<LinkTreeEntry::Drive>  drives;
 
 
 
     CBREx (known, HRESULT_FROM_WIN32 (ERROR_NOT_FOUND));
 
-    for (const LinkTreeEntry::Drive & drive : found->replying ? found->drives : std::vector<LinkTreeEntry::Drive>())
+    //  In the Apple's order: by slot, then by its drive or unit.
+    drives = found->replying ? found->drives : std::vector<LinkTreeEntry::Drive>();
+
+    std::stable_sort (drives.begin(), drives.end(), [] (const LinkTreeEntry::Drive & a, const LinkTreeEntry::Drive & b)
+    {
+        int  aNumber = a.isBlockDevice ? a.unit : a.drive;
+        int  bNumber = b.isBlockDevice ? b.unit : b.drive;
+
+        return (a.slot != b.slot) ? a.slot < b.slot : aNumber < bNumber;
+    });
+
+    for (const LinkTreeEntry::Drive & drive : drives)
     {
         TreeNode  node;
 

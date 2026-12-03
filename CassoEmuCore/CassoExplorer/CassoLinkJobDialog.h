@@ -8,6 +8,7 @@
 
 
 class IDxuiTheme;
+struct LinkTreeEntry;
 
 
 
@@ -45,7 +46,10 @@ struct CassoLinkJobView
     //  The view of an operation on a connection. The model is the Apple's, as
     //  Apple //c, and empty when it isn't known; the port is the COM port a
     //  serial connection opened.
-    static CassoLinkJobView  Build (const LinkOperation & operation, const std::string & link, const std::wstring & model, LinkTransport transport, const std::wstring & port);
+    //  With the connection's tree entry, every drive the Apple has is drawn,
+    //  each with its label from the tree.
+    static CassoLinkJobView  Build (const LinkOperation & operation, const std::string & link, const std::wstring & model, LinkTransport transport, const std::wstring & port,
+                                    const LinkTreeEntry * entry = nullptr);
 
     //  Whether an operation has a job window: a whole disk read, captured or
     //  written.

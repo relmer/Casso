@@ -107,10 +107,14 @@ struct LinkTreeEntry
 
         //  A block device or SmartPort unit: its unit and size, its drive the
         //  session's number for it, from 3, and an Apple ///'s SOS device
-        //  name, as .D1.
+        //  name, as .D1, or a SmartPort unit's name and type from its device
+        //  information block.
         bool          isBlockDevice = false;
+        bool          isSmartPort   = false;
+        bool          isInternal    = false;   // the drive built into a //c or //c Plus
         int           unit          = 0;
         uint32_t      blocks        = 0;
+        Byte          kind          = 0xFF;
         std::wstring  device;
 
         //  A ProDOS drive's top-level folders, once its catalog is read.
@@ -361,6 +365,9 @@ public:
 
     //  A block device's: "Slot 5, Unit 1, 800K".
     static std::wstring  GetBlockDeviceLabel (const LinkTreeEntry::Drive & drive);
+    static std::wstring  GetLinkDriveTip     (const LinkTreeEntry::Drive & drive);
+    static std::wstring  GetLinkDriveName    (const LinkTreeEntry::Drive & drive);
+    static std::wstring  GetBlockDeviceType  (const LinkTreeEntry::Drive & drive);
 
     //  A drive of a link, by its id, as the tree labels it: its slot, its drive
     //  and its volume once known.

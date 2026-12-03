@@ -56,17 +56,25 @@ public:
 
 
 
-    TEST_METHOD (Build_BlockDrive_OffersOnlyTheAppleIIBootDisk)
+    TEST_METHOD (Build_BlockDrive_DisablesTheAppleIIIDisk)
     {
         std::vector<LinkDiskChoices::Choice>  choices = LinkDiskChoices::Build (LinkTransport::Serial, LinkDiskChoices::Target::BlockDrive);
 
-
-
         Assert::IsTrue  (choices[0].enabled);
-        Assert::IsFalse (choices[1].enabled);
-        Assert::IsFalse (choices[1].reason.empty());
+        Assert::IsTrue  (choices[1].enabled);
         Assert::IsFalse (choices[2].enabled);
         Assert::IsFalse (choices[2].reason.empty());
+    }
+
+
+
+    TEST_METHOD (IsSizeExtension_MatchesTheSizesFileTypes)
+    {
+        Assert::IsTrue  (LinkDiskChoices::IsSizeExtension (LinkDiskChoices::Size::Disk525, L"C:\\a.NIB"));
+        Assert::IsTrue  (LinkDiskChoices::IsSizeExtension (LinkDiskChoices::Size::Disk35,  L"C:\\a.dc42"));
+        Assert::IsFalse (LinkDiskChoices::IsSizeExtension (LinkDiskChoices::Size::Disk35,  L"C:\\a.dsk"));
+        Assert::IsFalse (LinkDiskChoices::IsSizeExtension (LinkDiskChoices::Size::Disk525, L"C:\\a"));
+        Assert::IsFalse (LinkDiskChoices::CanBeSize (LinkDiskChoices::Kind::Apple3Boot, LinkDiskChoices::Size::Disk35));
     }
 
 

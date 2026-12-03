@@ -4,11 +4,11 @@
 
 #include "CassoLink/FullSend/FullSendBootResults.h"
 #include "CassoLink/FullSend/FullSendFolder.h"
+#include "CassoLink/FullSend/FullSendLink.h"
 #include "CassoLink/FullSend/FullSendQuips.h"
 #include "CassoLink/FullSend/FullSendScreen.h"
 
 class FullSendStatus;
-class IFullSendLink;
 
 
 
@@ -33,10 +33,18 @@ public:
     HRESULT  WriteManifest   ();
     HRESULT  FindMovedImages (const FullSendFolder::RowMatch & matches);
 
-    IFullSendLink        & link;
-    FullSendStatus       & status;
-    FullSendFolder       & folder;
-    FullSendScreen         screen;
-    FullSendQuips          quips;
-    FullSendBootResults    boots;
+    //  A 3.5-inch drive of the round by its number; nullptr for drive 1 or 2,
+    //  or a drive not listed.
+    const FullSendDrive  * FindBlockDrive (int drive) const;
+
+    //  A 3.5-inch drive's blocks, for a disk of another size put in it.
+    void                   SetBlockCount  (int drive, uint32_t blocks);
+
+    IFullSendLink               & link;
+    FullSendStatus              & status;
+    FullSendFolder              & folder;
+    FullSendScreen                screen;
+    FullSendQuips                 quips;
+    FullSendBootResults           boots;
+    std::vector<FullSendDrive>    blockDrives;
 };

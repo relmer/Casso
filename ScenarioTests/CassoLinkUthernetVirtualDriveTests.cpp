@@ -160,7 +160,7 @@ public:
         options.slot            = kCardSlot;
         options.network.address = { 127, 0, 0, 1 };
         options.network.port    = kPort;
-        AssertSucceeded (CassoLinkProDosDisk::Make (GuestSession::RequireProDosUsersDisk(), "Users.dsk", options, disk));
+        AssertSucceeded (CassoLinkProDosDisk::Make (GuestSession::RequireProDosUsersDisk(), "Users.dsk", options, CassoLinkProDosDisk::k140KBlocks, disk));
 
         GuestSession::Mount (machine, disk);
 

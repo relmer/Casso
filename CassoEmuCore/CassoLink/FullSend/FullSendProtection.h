@@ -50,6 +50,7 @@ struct FullSendProtectionChoices
     bool  otherBoot    = true;
     bool  captureRaw   = true;
     bool  volumeWoz    = true;
+    bool  blocksAs2mg  = true;     // a 3.5-inch disk's image is a .2mg, or a .po without it
 
     bool  IsMet (const ProtectionSigns & signs) const
     {
