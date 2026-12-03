@@ -304,6 +304,7 @@ vector<SummaryChip> InspectorText::BuildChips (const DiskAnalysis & analysis)
 
 
 
+
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  InspectorText::FormatMapFileSystem
@@ -362,6 +363,7 @@ void InspectorText::AddFileSystemChip (const vector<FileMap> & fileMaps, vector<
         ioChips.insert (ioChips.begin(), { SummaryChipKind::FileSystemName, text, false });
     }
 }
+
 
 
 
