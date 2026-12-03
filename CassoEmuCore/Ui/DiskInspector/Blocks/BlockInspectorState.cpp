@@ -109,6 +109,7 @@ BlockEditState BlockInspectorState::BuildEditState (const BlockInspectorModel & 
     state.canEdit   = isOpen;
     state.isEditing = isEditing;
     state.canUndo   = isOpen && state.blockBytes > 0;
+    state.canImport = isOpen && model.GetEdits().IsEmpty();
     state.note      = note;
 
     return state;

@@ -1782,6 +1782,12 @@ bool BlockInspectorPanel::GetHexTooltip (POINT pointPx, std::wstring & outText, 
         return true;
     }
 
+    if (m_header.GetTooltip (pointPx, outText, outAnchorPx))
+    {
+        outSwatches.clear();
+        return true;
+    }
+
     if (m_hexPane.GetFields().GetTooltip (pointPx, outText, outAnchorPx))
     {
         return true;

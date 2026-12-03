@@ -313,11 +313,37 @@ void BlockHeaderView::SetBusy (bool isLongJob, bool canCancel)
     m_cancel->SetVisible (isLongJob && canCancel);
     m_copy->SetEnabled   (!isLongJob);
     m_export->SetEnabled (!isLongJob);
-    m_import->SetEnabled (!isLongJob);
+    m_import->SetEnabled (!isLongJob && m_state.canImport);
     m_edit->SetEnabled   (!isLongJob && m_state.canEdit);
     m_undo->SetEnabled   (!isLongJob && m_state.canUndo);
 }
 
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockHeaderView::GetTooltip
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BlockHeaderView::GetTooltip (POINT pointPx, std::wstring & outText, RECT & outAnchorPx) const
+{
+    RECT  bounds = m_import != nullptr ? m_import->GetBounds() : RECT {};
+
+
+
+    if (m_import == nullptr || !m_import->IsVisible() || m_isLongJob || m_state.canImport || PtInRect (&bounds, pointPx) == FALSE)
+    {
+        return false;
+    }
+
+    outText     = L"Save or discard your edits before importing blocks";
+    outAnchorPx = bounds;
+
+    return true;
+}
 
 
 
@@ -347,6 +373,7 @@ bool BlockHeaderView::SetEditState (const BlockEditState & state)
     m_edit->SetVariant (state.isEditing ? DxuiButton::Variant::Primary : DxuiButton::Variant::Default);
     m_edit->SetEnabled (!m_isLongJob && (state.canEdit || state.isEditing));
     m_undo->SetEnabled (!m_isLongJob && state.canUndo);
+    m_import->SetEnabled (!m_isLongJob && state.canImport);
 
     return isMoved;
 }

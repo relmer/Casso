@@ -191,6 +191,26 @@ public:
     }
 
 
+    TEST_METHOD (EditState_ImportIsOffWhileThereAreUnsavedEdits)
+    {
+        FakeDiskFileIo       io;
+        BlockInspectorModel  model;
+        BlockEditState       clean;
+        BlockEditState       edited;
+
+
+
+        OpenModel (io, model);
+        clean = BlockInspectorState::BuildEditState (model, false, false, L"");
+
+        EditOneByte (model);
+        edited = BlockInspectorState::BuildEditState (model, false, false, L"");
+
+        Assert::IsTrue  (clean.canImport);
+        Assert::IsFalse (edited.canImport);
+    }
+
+
     TEST_METHOD (Lead_ClosedModelIsOpening)
     {
         BlockInspectorModel                   model;

@@ -26,6 +26,7 @@ struct BlockEditState
     bool          isEditing   = false;
     int           blockBytes  = 0;
     bool          canUndo     = false;
+    bool          canImport   = false;   // the image has no unsaved edits, so blocks can be imported over it
     std::wstring  note;
 
     bool operator== (const BlockEditState & other) const = default;
@@ -114,6 +115,9 @@ public:
     //  The edit controls. True when the controls in the second row change,
     //  so the panel lays the header out again.
     bool  SetEditState (const BlockEditState & state);
+
+    //  Why Import is disabled, over it while the image has unsaved edits.
+    bool  GetTooltip (POINT pointPx, std::wstring & outText, RECT & outAnchorPx) const;
 
     //  "3 bytes changed in this block", or empty with none.
     static std::wstring  FormatBlockCount (int bytes);
