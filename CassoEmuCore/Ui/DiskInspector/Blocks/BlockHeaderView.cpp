@@ -348,6 +348,7 @@ bool BlockHeaderView::GetTooltip (POINT pointPx, std::wstring & outText, RECT & 
 
 
 
+
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  BlockHeaderView::SetEditState
