@@ -82,7 +82,7 @@ void ExplorerStatusBar::Create()
 void ExplorerStatusBar::Configure()
 {
     m_status->SetFields ({ { L"", 0, false, -1, true }, { L"", 0, false, -1, true }, { L"", 0, false, -1, true }, { L"", 0, true },
-                           { L"", kStatusFreeDip, false }, { L"", kStatusDetailDip, false }, { L"", kStatusZoomDip, false } });
+                           { L"", 0, false, -1, true }, { L"", kStatusDetailDip, false }, { L"", kStatusZoomDip, false } });
 }
 
 
@@ -333,7 +333,8 @@ std::wstring ExplorerStatusBar::DescribeThumbnails (size_t queued)
 //
 //  ExplorerStatusBar::Layout
 //
-//  The item count stretches, and free space follows it. The preview's two
+//  The activity field stretches. The free space, with any directory damage,
+//  is as wide as its text. The preview's two
 //  fields together are as wide as the preview pane, so they begin at its
 //  left edge; with the preview hidden they keep a fixed width.
 //
@@ -368,7 +369,7 @@ void ExplorerStatusBar::Layout (const RECT & band)
                            { L"", 0, false, -1, true },
                            { L"", 0, false, -1, true },
                            { L"", 0, true },
-                           { L"", kStatusFreeDip, false },
+                           { L"", 0, false, -1, true },
                            { L"", 0, false, detail },
                            { L"", zoomDip, false } });
     m_status->Layout (band, m_context.scaler);
