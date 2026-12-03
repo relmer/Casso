@@ -106,6 +106,7 @@ void ExplorerBlockInspectorWindow::ApplyPrefs (const DiskInspectorPrefs & prefs,
 {
     InspectorPlacement::Apply (GetHwnd(), prefs, isPositioned);
     m_window->SetFieldsPlace (prefs.blockFields);
+    m_window->SetFilesOn     (prefs.isBlockFiles);
 }
 
 
@@ -121,7 +122,8 @@ void ExplorerBlockInspectorWindow::ApplyPrefs (const DiskInspectorPrefs & prefs,
 void ExplorerBlockInspectorWindow::GetPrefs (DiskInspectorPrefs & inOut) const
 {
     InspectorPlacement::Get (GetHwnd(), inOut);
-    inOut.blockFields = m_window->GetFieldsPlace();
+    inOut.blockFields  = m_window->GetFieldsPlace();
+    inOut.isBlockFiles = m_window->IsFilesOn();
 }
 
 

@@ -574,7 +574,8 @@ void PreviewDiskThumbnail::SetPath (const std::wstring & path)
     m_isStale = !path.empty() && m_state == State::Ready && IsBlocks() == BlockImageFile::IsBlockExtension (TextEncoding::WideToUtf8 (path));
 
     m_isVerdictReserved = !path.empty() && (HasVerdict() || m_isVerdictReserved);
-    m_blockMap->SetModel (nullptr);
+    m_blockMap->SetModel        (nullptr);
+    m_blockMap->SetFilesColored (m_context.prefs.diskInspector.isBlockFiles);
     m_isFilling = false;
 
     m_isVerdictShown = false;

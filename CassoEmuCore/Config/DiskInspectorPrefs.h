@@ -46,6 +46,7 @@ struct DiskInspectorPrefs
     bool    isWalkthroughSeen = false;
     int     goToKind          = 0;
     int     blockFields       = 0;     // the block inspector's fields: 0 placed by the width, 1 beside the hex, 2 below it
+    bool    isBlockFiles      = true;  // the block map's Files overlay, in the block inspector and the preview
 
     //  Whether the window was ever opened, so there is state to write.
     bool       IsSaved  () const { return w > 0 || isWalkthroughSeen; }

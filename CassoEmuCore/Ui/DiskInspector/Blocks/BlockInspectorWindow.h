@@ -86,6 +86,10 @@ public:
     void  SetFieldsPlace (int place);
     int   GetFieldsPlace () const;
 
+    //  The block map's Files overlay, as DiskInspectorPrefs::isBlockFiles has it.
+    void  SetFilesOn     (bool isOn);
+    bool  IsFilesOn      () const;
+
     //  True when the window can close: no job that can't be canceled is
     //  running, and the user confirms the unsaved edits.
     bool  ConfirmClose ();
