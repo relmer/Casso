@@ -11,10 +11,10 @@
 //  BlockInspectorLayout
 //
 //  Where block mode's content goes under its menus. The toolbar row is
-//  across the top. Under it, the left column has the image tabs while
-//  comparing, any infobar, the tab row with the search box at its right
-//  end, the tab's content, a splitter, the partition bar for a card, and
-//  the map with its legend, chips and zoom. A splitter divides it from the
+//  across the top. Under it, the left column has any infobar, the tab row
+//  with the search box at its right end, the tab's content, a splitter,
+//  the image tabs while comparing, the partition bar for a card, and the
+//  map with its legend, chips and zoom. A splitter divides it from the
 //  right column: the block's header line, the file strip, and the hex view
 //  with the fields beside it when the column is wide enough for both, else
 //  under it. A splitter divides the hex view from the fields, and the

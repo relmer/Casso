@@ -55,8 +55,6 @@ BlockInspectorLayout::Frames BlockInspectorLayout::Plan (const Inputs & in, cons
 
     //  The left column: the tabs over the map.
     column         = f.mapColumn;
-    f.imageTabs    = TakeTop (column, in.isComparing ? scaler.ToPx (kImageTabsDip) : 0);
-    (void) TakeTop (column, in.isComparing ? pad : 0);
     f.notice       = TakeTop (column, in.noticePx);
     (void) TakeTop (column, in.noticePx > 0 ? pad : 0);
     f.tabRow       = TakeTop (column, tabRow);
@@ -73,6 +71,8 @@ BlockInspectorLayout::Frames BlockInspectorLayout::Plan (const Inputs & in, cons
     tabsH          = std::min (GetShare (column.bottom - column.top, in.tabsShare), room);
     f.tabContent   = TakeTop (column, tabsH);
     f.tabsSplitter = TakeTop (column, splitter);
+    f.imageTabs    = TakeTop (column, in.isComparing ? scaler.ToPx (kImageTabsDip) : 0);
+    (void) TakeTop (column, in.isComparing ? pad : 0);
     f.partitionBar = TakeTop (column, in.isCard ? scaler.ToPx (kPartitionBarDip) : 0);
     (void) TakeTop (column, in.isCard ? pad : 0);
     f.map          = column;

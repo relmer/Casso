@@ -107,7 +107,8 @@ public:
         Assert::IsTrue (f.header.bottom <= f.strip.top && f.strip.bottom <= f.hex.top, L"the header line and the strip are over the hex view");
         Assert::IsTrue (f.search.left >= f.tabs.right && f.search.top == f.tabs.top, L"the search box is in the tab row");
         Assert::IsTrue (f.hex.right <= f.fields.left && f.hex.top == f.fields.top, L"the hex view is beside the fields");
-        Assert::IsTrue (f.toolbar.left <= f.map.left && f.toolbar.right >= f.fields.right && f.toolbar.bottom <= f.imageTabs.top, L"the toolbar is across both columns, over them");
+        Assert::IsTrue (f.toolbar.left <= f.map.left && f.toolbar.right >= f.fields.right && f.toolbar.bottom <= f.tabs.top, L"the toolbar is across both columns, over them");
+        Assert::IsTrue (f.tabsSplitter.bottom <= f.imageTabs.top && f.imageTabs.bottom <= f.partitionBar.top && f.partitionBar.bottom <= f.map.top, L"the image tabs are just over the map");
 
         Assert::AreEqual ((LONG) scaler.ToPx ((int) BlockInspectorLayout::kPadDip), f.tabContent.top - f.tabs.bottom, L"a gap under the tabs");
     }
