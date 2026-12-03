@@ -310,7 +310,7 @@ private:
     static bool         FindGap            (const Stream & stream, size_t & outFirst, size_t & outEnd);
     static void         FitGap             (Stream & ioStream, double bits);
     static void         FindGapMarker      (const std::vector<Byte> & revolution, std::vector<Byte> & outMarker);
-    static void         ToBits           (const Stream & stream, std::vector<uint8_t> & outBits, std::vector<size_t> & outStarts);
+    static void         ToBits             (const Stream & stream, std::vector<uint8_t> & outBits, std::vector<size_t> & outStarts);
 
     //  A read of a drive that didn't return a nibble.
     static inline const HRESULT  s_kNoDisk = HRESULT_FROM_WIN32 (ERROR_NOT_READY);
