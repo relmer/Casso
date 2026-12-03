@@ -652,7 +652,7 @@ void BlockContentsTree::AddForkParts (int parent, const vector<uint32_t> & block
         vector<uint32_t>  run (runs[i].count);
 
         std::iota (run.begin(), run.end(), runs[i].first);
-        (void) AddPart (parent, BlockContentsItem::Kind::Part, L"Data run " + NumberFormat::FormatInteger ((int64_t) i + 1), run);
+        (void) AddPart (parent, BlockContentsItem::Kind::Part, L"Extent " + NumberFormat::FormatInteger ((int64_t) i + 1), run);
     }
 }
 

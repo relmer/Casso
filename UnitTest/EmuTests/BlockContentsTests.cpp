@@ -501,7 +501,7 @@ public:
         Assert::AreEqual ((size_t) 3, parts.size());
         Assert::AreEqual (std::wstring (L"Catalog entry"), parts[0]);
         Assert::AreEqual (std::wstring (L"Index block"),   parts[1]);
-        Assert::AreEqual (std::wstring (L"Data run 1"),    parts[2]);
+        Assert::AreEqual (std::wstring (L"Extent 1"),      parts[2]);
         Assert::AreEqual (std::wstring (L"3"), tree.BuildCells (tree.GetItem (hello).children[2])[BlockContentsTree::kBlocks]);
         Assert::AreEqual (tree.GetFirstBlock (games), tree.GetFirstBlock (tree.GetItem (hello).children[0]), L"HELLO's entry is in GAMES's key block");
     }

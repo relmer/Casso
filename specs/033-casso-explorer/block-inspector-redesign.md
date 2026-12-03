@@ -98,7 +98,7 @@ One tree with columns, in place of the tree and the list:
 - Then its directories and files, with the columns of FR-300: Name, Type,
   Aux, Blocks, EOF, Storage, Key block and Modified.
 - A file expands to its parts: the catalog entry, its key and index blocks,
-  and its data runs. A file with two forks has each fork as a part.
+  and its extents. A file with two forks has each fork as a part.
 - A volume inside another (FR-256) is a row under the block range it is in.
 
 Rows are built when they are first drawn, so the tree stays responsive on a

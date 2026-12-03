@@ -2270,7 +2270,7 @@ back, and edit a byte and see it written.
     card, then its partitions; an image of one volume starts at the volume.
     Under a volume are its system areas, then its directories and files with
     Name, Type, Aux, Blocks, EOF, Storage, Key block and Modified, and a file
-    expands to its entry, its key and index blocks, and its data runs.
+    expands to its entry, its key and index blocks, and its extents.
 12. **Given** a volume of tens of thousands of files, **When** a name is
     typed in the search box in the tab row, **Then** Contents is filtered to
     the rows with a matching name anywhere on the volume, with their parents,
