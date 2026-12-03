@@ -2010,7 +2010,7 @@ public:
         std::vector<Byte>                        loud;
         std::vector<Byte>                        altered;
         std::vector<Byte>                        nibbles;
-        size_t                                   gap = 1000;
+        size_t                                   gap       = 1000;
 
 
 
