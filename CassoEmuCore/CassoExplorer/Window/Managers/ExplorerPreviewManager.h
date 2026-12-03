@@ -97,7 +97,7 @@ public:
     std::vector<DxuiPopupMenuItem>    GetScrollbarMenu       (const DxuiMouseEvent & ev) const;
     IDxuiControl                    * GetFocusedControl      () const;
     bool                              TryGetSelectionDetail  (std::wstring & outDetail) const;
-    void                              SetPreviewZoom         (int percent);
+    void                              SetPreviewZoom         (int percent, std::optional<POINT> anchor = std::nullopt);
     bool                              IsArchiveLocation      () const;
     int                               GetPreviewStopIndex    (int commandId) const;
     bool                              IsShown                () const      { return m_shown; }

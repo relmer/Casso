@@ -133,10 +133,20 @@ void DxuiTextPainter::PaintLine (IDxuiPainter & painter, IDxuiTextRenderer & tex
         painter.FillRect (left, (float) (y + m_layout.GetCellHeightPx() - m_geometry.GetScaler().ToPx (1)), (float) m_geometry.GetTextColumns (m_viewport.IsScrollbarVisible()) * m_layout.GetCellAdvance(), (float) m_geometry.GetScaler().ToPx (1), theme.Divider());
     }
 
+    //  The mark is centered against every line the row wraps to.
     if (line.first && row.HasMark())
     {
+        size_t  wrapped = 1;
+
+
+
+        while ((size_t) lineIndex + wrapped < m_layout.GetLines().size() && m_layout.GetLines()[(size_t) lineIndex + wrapped].row == line.row)
+        {
+            wrapped++;
+        }
+
         hr = text.DrawString (row.warning ? s_kpszMdl2WarningSolid : s_kpszMdl2InfoRing,
-                              left, (float) y, (float) (DxuiTextLayout::kWarningCells * m_layout.GetCellAdvance()), (float) m_layout.GetCellHeightPx(),
+                              left, (float) y, (float) (DxuiTextLayout::kWarningCells * m_layout.GetCellAdvance()), (float) (wrapped * m_layout.GetCellHeightPx()),
                               row.warning ? theme.WarningAccent() : theme.Accent(),
                               (float) m_layout.GetCellHeightPx() * 0.8f,
                               m_paintIconFace,

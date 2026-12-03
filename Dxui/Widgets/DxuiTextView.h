@@ -87,8 +87,10 @@ public:
 
     //  The face's size as a multiple of the theme's, and how far the text
     //  color goes from the background toward the theme's foreground (1 is
-    //  the full foreground).
-    void   SetZoom         (float zoom);
+    //  the full foreground). After a zoom at `anchor`, a point in the view,
+    //  the line under that point is at the same height; without one, the top
+    //  line is at the top.
+    void   SetZoom         (float zoom, std::optional<POINT> anchor = std::nullopt);
     float  GetZoom         () const          { return m_zoom; }
     void   SetTextStrength (float strength)  { m_textStrength = strength; }
 
@@ -151,4 +153,14 @@ private:
     RowClickFn         m_onRowClick;
     int                m_pressedLink   = -1;     // the link row a press began on, or -1
     DxuiDpiScaler      m_scaler;
+
+    //  The line to put back after a zoom, and its distance from the text's top,
+    //  until the text is laid out again at the new size.
+    struct ZoomAnchor
+    {
+        DxuiTextLayout::Line  line;
+        int                   offsetPx = 0;
+    };
+
+    std::optional<ZoomAnchor>  m_zoomAnchor;
 };

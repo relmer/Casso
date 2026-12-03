@@ -18,6 +18,7 @@
 //  picture's header and the version opcode. Beagle Bros clip art is
 //  $C1/$8000, and Beagle Draw saves pictures as $C1/$0002, the 3200-color
 //  screen's aux type. A file of a screen's aux type and size is a screen.
+//  An unclaimed $C0 file that begins the same way is a picture too.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -41,7 +42,7 @@ bool QuickDrawPicture::MatchesPicture (const FileFacts & facts, std::span<const 
         return !bytes.empty();
     }
 
-    return facts.HasProDosType (kTypePic) && !isScreen
+    return (SuperHiRes::IsUnclaimedPnt (facts) || (facts.HasProDosType (kTypePic) && !isScreen))
         && bytes.size() > kHeaderBytes + 1
         && bytes[kHeaderBytes] == kVersionLow && bytes[kHeaderBytes + 1] == kVersionHigh;
 }
