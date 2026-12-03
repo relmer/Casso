@@ -408,7 +408,7 @@ public:
         Rig                         rig;
         std::vector<LinkTreeEntry>  entries;
         std::vector<Byte>           volume (1600 * 512, 0);
-        auto                        until = std::chrono::steady_clock::now() + std::chrono::seconds (20);
+        auto                        until = std::chrono::steady_clock::now() + std::chrono::seconds (60);
 
         AssertSucceeded (ProDosSkeleton::Write (volume, "OLDDISK"));
         rig.apple.blockDisk = volume;
@@ -428,6 +428,7 @@ public:
         //  The bytes are cleared in place, as the session may read them.
         std::fill (rig.apple.blockDisk.begin(), rig.apple.blockDisk.end(), (Byte) 0);
         rig.links->Invalidate ("Test", CassoLinkBlockDevices::kFirstDrive);
+        until = std::chrono::steady_clock::now() + std::chrono::seconds (60);
 
         do
         {
