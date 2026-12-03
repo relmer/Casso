@@ -16,6 +16,20 @@ static constexpr Byte  s_kJumpOpcodes[] =
     0x20, 0x4C, 0x22, 0x5C, 0xFC, 0x6C, 0x7C, 0xDC,
 };
 
+//  The opcodes after which execution doesn't go on to the next byte: RTS,
+//  RTL, RTI and the indirect JMPs.
+static constexpr Byte  s_kEndOpcodes[] =
+{
+    0x60, 0x6B, 0x40, 0x6C, 0x7C, 0xDC,
+};
+
+//  BRK, COP, WDM and STP: rare in real code, and the usual result of
+//  decoding zeros and other data.
+static constexpr Byte  s_kStrayOpcodes[] =
+{
+    0x00, 0x02, 0x42, 0xDB,
+};
+
 
 
 
@@ -40,6 +54,7 @@ void OmfListing::List (const OmfSegmentImage & image, uint32_t origin, bool code
 
     if (code)
     {
+        FindCode (state);
         WalkCode (state);
         AddBranchLabels (state);
     }
@@ -68,17 +83,20 @@ void OmfListing::List (const OmfSegmentImage & image, uint32_t origin, bool code
 void OmfListing::CollectTargets (State & state)
 {
     std::span<const Byte>  bytes = state.image->bytes;
-    std::set<uint32_t>     jumps;
+    std::set<uint32_t> &   jumps = state.jumps;
 
 
+
+    state.covered.assign (bytes.size(), false);
 
     for (const OmfRelocation & relocation : state.image->relocations)
     {
         state.fields.emplace (relocation.offset, relocation);
 
-        if (relocation.size == kPointerSize && relocation.shift == 0)
+        if (relocation.size == kPointerSize && relocation.shift == 0 && relocation.offset + kPointerSize <= bytes.size())
         {
             state.pointers.insert (relocation.offset);
+            std::fill_n (state.covered.begin() + relocation.offset, kPointerSize, true);
         }
 
         if (relocation.segment != 0 || relocation.value >= bytes.size() || (relocation.shift != 0 && relocation.shift != kBankShift))
@@ -101,6 +119,7 @@ void OmfListing::CollectTargets (State & state)
         if (!jumps.contains (offset) && !state.pointers.contains (offset) && TryGetPascalString (bytes, offset, length))
         {
             state.strings.emplace (offset, length);
+            std::fill_n (state.covered.begin() + offset, 1 + length, true);
         }
     }
 }
@@ -111,10 +130,331 @@ void OmfListing::CollectTargets (State & state)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  OmfListing::FindCode
+//
+//  Code is followed from the segment's start and each relocated jump target,
+//  then each run of bytes not reached is tried, until no trial succeeds.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void OmfListing::FindCode (State & state)
+{
+    bool  found = true;
+
+
+
+    TryTrace (state, 0, false);
+
+    for (uint32_t target : state.jumps)
+    {
+        TryTrace (state, target, false);
+    }
+
+    while (found)
+    {
+        found = false;
+
+        for (uint32_t start : GetTrialStarts (state))
+        {
+            if (!state.covered[start] && TryTrace (state, start, true))
+            {
+                found = true;
+            }
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OmfListing::GetTrialStarts
+//
+//  In each run of bytes not yet reached: its first byte, its first byte that
+//  isn't zero, and each label in it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<uint32_t> OmfListing::GetTrialStarts (const State & state)
+{
+    std::span<const Byte>  bytes = state.image->bytes;
+    std::vector<uint32_t>  starts;
+    uint32_t               at    = 0;
+
+
+
+    while (at < bytes.size())
+    {
+        uint32_t  end     = at;
+        uint32_t  nonzero = at;
+
+        if (state.covered[at])
+        {
+            at++;
+            continue;
+        }
+
+        for (; end < bytes.size() && !state.covered[end]; end++)
+        {
+        }
+
+        for (; nonzero < end && bytes[nonzero] == 0; nonzero++)
+        {
+        }
+
+        starts.push_back (at);
+
+        if (nonzero != at && nonzero < end)
+        {
+            starts.push_back (nonzero);
+        }
+
+        for (auto label = state.labels.upper_bound (at); label != state.labels.end() && label->first < end; ++label)
+        {
+            starts.push_back (label->first);
+        }
+
+        at = end;
+    }
+
+    return starts;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OmfListing::TryTrace
+//
+//  Follows code from `start` along each branch. A trial succeeds only if
+//  every path ends in a return, a jump or code already found, and nothing on
+//  the way looks like data; what it found is kept only then. Following
+//  code that isn't a trial always succeeds, keeping what it reached.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool OmfListing::TryTrace (State & state, uint32_t start, bool trial)
+{
+    Trace  trace;
+
+
+
+    if (start >= state.covered.size())
+    {
+        return false;
+    }
+
+    trace.covered = state.covered;
+    trace.pending.push_back (Pending { start });
+
+    while (!trace.pending.empty())
+    {
+        Pending  from = trace.pending.back();
+
+        trace.pending.pop_back();
+
+        if (!TracePath (state, from, trial, trace))
+        {
+            return false;
+        }
+    }
+
+    state.covered = std::move (trace.covered);
+    state.code.merge (trace.code);
+    state.osCalls.merge (trace.osCalls);
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OmfListing::TracePath
+//
+//  Decodes from `from` until the code returns or jumps, adding each branch
+//  and relocated call target to the pending list. A JSL to GS/OS returns
+//  past its call number and parameter block, except QUIT; a JSL to the
+//  toolbox with SysFailMgr in X doesn't return.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool OmfListing::TracePath (const State & state, const Pending & from, bool trial, Trace & ioTrace)
+{
+    std::span<const Byte>  bytes  = state.image->bytes;
+    uint32_t               at     = from.offset;
+    Widths                 widths = from.widths;
+    std::optional<Word>    loadX;
+
+
+
+    while (true)
+    {
+        DisassembledLine     line;
+        Widths               start  = widths;
+        Byte                 opcode = 0;
+        uint32_t             next   = 0;
+        std::optional<Word>  target;
+        auto                 field  = state.fields.end();
+
+        if (at >= bytes.size())
+        {
+            return !trial;
+        }
+
+        if (ioTrace.code.contains (at) || state.code.contains (at))
+        {
+            return true;
+        }
+
+        opcode = bytes[at];
+
+        if (ioTrace.covered[at] ||
+            std::ranges::find (s_kStrayOpcodes, opcode) != std::end (s_kStrayOpcodes) ||
+            !Disassembler65816::TryDecodeOne (bytes, at, (Word) state.origin, true, widths.wideM, widths.wideX, line) ||
+            at + line.bytes.size() > GetNextBoundary (state, at) ||
+            std::any_of (ioTrace.covered.begin() + at + 1, ioTrace.covered.begin() + at + line.bytes.size(), [] (bool b) { return b; }) ||
+            (trial && !IsPlausible (state, at, line)))
+        {
+            return !trial;
+        }
+
+        if (trial && ++ioTrace.count > kMaxTrialCount)
+        {
+            return false;
+        }
+
+        ioTrace.code.emplace (at, start);
+        std::fill_n (ioTrace.covered.begin() + at, line.bytes.size(), true);
+        next   = at + (uint32_t) line.bytes.size();
+        target = Disassembler65816::GetBranchTarget (line);
+
+        if (target.has_value())
+        {
+            uint32_t  offset = (Word) (*target - (Word) state.origin);
+
+            if (offset < bytes.size())
+            {
+                ioTrace.pending.push_back (Pending { offset, widths });
+            }
+            else if (trial)
+            {
+                return false;
+            }
+
+            if (opcode == kBra || opcode == kBrl)
+            {
+                return true;
+            }
+        }
+
+        if (std::ranges::find (s_kEndOpcodes, opcode) != std::end (s_kEndOpcodes))
+        {
+            return true;
+        }
+
+        if (opcode == kJsr || opcode == kJmp || opcode == kJsl || opcode == kJml)
+        {
+            field = state.fields.find (at + 1);
+
+            if (field != state.fields.end() && field->second.segment == 0 && field->second.shift == 0 && field->second.value < bytes.size())
+            {
+                ioTrace.pending.push_back (Pending { field->second.value, widths });
+            }
+
+            if (opcode == kJmp || opcode == kJml)
+            {
+                return true;
+            }
+        }
+
+        if (opcode == kJsl)
+        {
+            uint32_t  entry = ReadField (line.bytes, 1, 3);
+
+            if (entry == IigsCalls::kOsEntry && next + kOsCallBytes <= bytes.size())
+            {
+                Word  number = (Word) ReadField (bytes, next, kOsCallSize);
+
+                ioTrace.osCalls.insert (next);
+                std::fill_n (ioTrace.covered.begin() + next, kOsCallBytes, true);
+                next += kOsCallBytes;
+
+                if (number == kQuitProDos16 || number == kQuitGsOs)
+                {
+                    return true;
+                }
+            }
+
+            if ((entry == IigsCalls::kToolEntry || entry == IigsCalls::kToolEntryAlt) && loadX == kSysFailMgr)
+            {
+                return true;
+            }
+        }
+
+        loadX = (opcode == kLdxImmediate && line.bytes.size() == 3) ? std::optional<Word> ((Word) ReadField (line.bytes, 1, 2)) : std::nullopt;
+        at    = next;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OmfListing::IsPlausible
+//
+//  Relocatable code reaches its own addresses only through relocated fields,
+//  so an unrelocated absolute operand below the I/O space, or an
+//  unrelocated JSL or JML outside the toolbox's banks, is data decoded as
+//  code. PEA, PER and BRL operands are constants and offsets.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool OmfListing::IsPlausible (const State & state, uint32_t at, const DisassembledLine & line)
+{
+    Byte                 opcode    = line.bytes[0];
+    const std::string  & operand   = line.operand;
+    bool                 relocated = state.fields.contains (at + 1);
+    bool                 absolute  = false;
+
+
+
+    if (relocated)
+    {
+        return true;
+    }
+
+    if ((opcode == kJsl || opcode == kJml) && line.bytes.size() == 4)
+    {
+        return line.bytes[3] == kToolBankLow || line.bytes[3] == kToolBankHigh;
+    }
+
+    absolute = line.bytes.size() == 3 && opcode != kPea && opcode != kPer && opcode != kBrl &&
+               operand.size() >= 5 && operand[0] == '$' &&
+               std::all_of (operand.begin() + 1, operand.begin() + 5, [] (char c) { return std::isxdigit ((unsigned char) c) != 0; }) &&
+               (operand.size() == 5 || operand[5] == ',');
+
+    return !absolute || ReadField (line.bytes, 1, 2) >= kIoBase;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  OmfListing::WalkCode
 //
-//  An instruction that would run over a label, a pointer or a string is
-//  listed as a DFB of its first byte, and the walk goes on from the next.
+//  Each instruction FindCode found is decoded with the widths it found for
+//  it; everything else is data.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -122,43 +462,35 @@ void OmfListing::WalkCode (State & state)
 {
     std::span<const Byte>  bytes = state.image->bytes;
     uint32_t               at    = 0;
-    bool                   wideM = true;
-    bool                   wideX = true;
     std::optional<Word>    loadX;
 
 
 
     while (at < bytes.size())
     {
-        Item  item   { at };
-        bool  savedM = wideM;
-        bool  savedX = wideX;
-        bool  fits   = false;
+        Item      item   { at };
+        auto      found  = state.code.find (at);
+        Widths    widths;
+        uint32_t  before = at;
 
-        if (TryAddDataItem (state, at))
+        if (found == state.code.end())
         {
+            if (state.osCalls.contains (at))
+            {
+                AddOsCall (state, at);
+            }
+
+            if (at == before)
+            {
+                AddDataItem (state, at);
+            }
+
             loadX.reset();
             continue;
         }
 
-        fits = Disassembler65816::TryDecodeOne (bytes, at, (Word) state.origin, true, wideM, wideX, item.line) &&
-               at + item.line.bytes.size() <= GetNextBoundary (state, at);
-
-        if (!fits)
-        {
-            wideM               = savedM;
-            wideX               = savedX;
-            item.line           = DisassembledLine();
-            item.line.address   = (Word) (state.origin + at);
-            item.line.bytes     = { bytes[at] };
-            item.line.mnemonic  = Disassembler::kByteDirective;
-            item.line.operand   = "$" + Disassembler::FormatHexByte (bytes[at]);
-            state.items.push_back (std::move (item));
-            loadX.reset();
-            at++;
-            continue;
-        }
-
+        widths = found->second;
+        Disassembler65816::TryDecodeOne (bytes, at, (Word) state.origin, true, widths.wideM, widths.wideX, item.line);
         ApplyRelocations (state, at + 1, item.line);
         at += (uint32_t) item.line.bytes.size();
 
@@ -170,16 +502,6 @@ void OmfListing::WalkCode (State & state)
             {
                 item.line.comment = IigsCalls::GetToolCallName (*loadX);
             }
-
-            state.items.push_back (std::move (item));
-
-            if (target == IigsCalls::kOsEntry)
-            {
-                AddOsCall (state, at);
-            }
-
-            loadX.reset();
-            continue;
         }
 
         loadX = (item.line.bytes[0] == kLdxImmediate && item.line.bytes.size() == 3) ? std::optional<Word> ((Word) ReadField (item.line.bytes, 1, 2)) : std::nullopt;
@@ -206,26 +528,154 @@ void OmfListing::WalkData (State & state)
 
     while (at < bytes.size())
     {
-        Item      item { at };
-        uint32_t  end  = 0;
+        AddDataItem (state, at);
+    }
+}
 
-        if (TryAddDataItem (state, at))
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OmfListing::AddDataItem
+//
+//  The data at `ioAt`, up to the next label, code or note: a pointer or a
+//  string, a run of zeros as DS, a run of text as ASC, or else up to eight
+//  bytes as HEX, ending where a run of zeros or text starts.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void OmfListing::AddDataItem (State & state, uint32_t & ioAt)
+{
+    std::span<const Byte>  bytes  = state.image->bytes;
+    Item                   item   { ioAt };
+    uint32_t               limit  = 0;
+    size_t                 length = 0;
+    uint32_t               end    = ioAt;
+
+
+
+    if (TryAddDataItem (state, ioAt))
+    {
+        return;
+    }
+
+    limit             = GetDataLimit (state, ioAt);
+    item.line.address = (Word) (state.origin + ioAt);
+
+    if (TryGetPascalString (bytes, ioAt, length) && length >= kMinText && ioAt + 1 + length <= limit)
+    {
+        item.line.mnemonic = "STR";
+        item.line.operand  = "\"" + std::string (bytes.begin() + ioAt + 1, bytes.begin() + ioAt + 1 + length) + "\"";
+        ioAt += 1 + (uint32_t) length;
+    }
+    else if ((length = CountZeros (bytes, ioAt, limit)) >= kMinZeroRun)
+    {
+        item.line.mnemonic = "DS";
+        item.line.operand  = std::to_string (length);
+        ioAt += (uint32_t) length;
+    }
+    else if ((length = CountText (bytes, ioAt, limit)) >= kMinText)
+    {
+        item.line.mnemonic = "ASC";
+        item.line.operand  = "\"" + std::string (bytes.begin() + ioAt, bytes.begin() + ioAt + length) + "\"";
+        ioAt += (uint32_t) length;
+    }
+    else
+    {
+        for (end = ioAt + 1; end < limit && end - ioAt < kHexPerLine; end++)
         {
-            continue;
+            if (CountZeros (bytes, end, limit) >= kMinZeroRun || CountText (bytes, end, limit) >= kMinText)
+            {
+                break;
+            }
         }
 
-        end = std::min ({ GetNextBoundary (state, at), (uint32_t) bytes.size(), at + (uint32_t) kHexPerLine });
-
-        item.line.address  = (Word) (state.origin + at);
         item.line.mnemonic = "HEX";
 
-        for (; at < end; at++)
+        for (; ioAt < end; ioAt++)
         {
-            item.line.operand += Disassembler::FormatHexByte (bytes[at]);
+            item.line.operand += Disassembler::FormatHexByte (bytes[ioAt]);
         }
-
-        state.items.push_back (std::move (item));
     }
+
+    state.items.push_back (std::move (item));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OmfListing::GetDataLimit
+//
+//  The end of the data at `at`: the next boundary, instruction or GS/OS
+//  call, or the end of the bytes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t OmfListing::GetDataLimit (const State & state, uint32_t at)
+{
+    uint32_t  limit = std::min (GetNextBoundary (state, at), (uint32_t) state.image->bytes.size());
+    auto      code  = state.code.upper_bound (at);
+    auto      call  = state.osCalls.upper_bound (at);
+
+
+
+    limit = (code != state.code.end())    ? std::min (limit, code->first) : limit;
+    limit = (call != state.osCalls.end()) ? std::min (limit, *call)       : limit;
+
+    return limit;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OmfListing::CountZeros
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t OmfListing::CountZeros (std::span<const Byte> bytes, uint32_t at, uint32_t limit)
+{
+    uint32_t  end = at;
+
+
+
+    for (; end < limit && bytes[end] == 0; end++)
+    {
+    }
+
+    return end - at;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OmfListing::CountText
+//
+//  Printable characters other than a quotation mark.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t OmfListing::CountText (std::span<const Byte> bytes, uint32_t at, uint32_t limit)
+{
+    uint32_t  end = at;
+
+
+
+    for (; end < limit && bytes[end] >= kFirstPrintable && bytes[end] <= kLastPrintable && bytes[end] != '"'; end++)
+    {
+    }
+
+    return end - at;
 }
 
 

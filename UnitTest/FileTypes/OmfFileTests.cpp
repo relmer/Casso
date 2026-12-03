@@ -72,7 +72,7 @@ public:
         Assert::AreEqual (std::wstring (L"; GLOBAL X, length 1, type 'N'"),             file.lines[4]);
         Assert::AreEqual (std::wstring (L"; EXPR 2 bytes: X $4 +"),                     file.lines[5]);
         Assert::AreEqual (std::wstring (L"      X"),                                    file.lines[6]);
-        Assert::AreEqual (std::wstring (L"0003  00 00        BRK #$00"),                file.lines[7]);
+        Assert::IsTrue   (file.lines[7].ends_with (L"HEX 0000"),                     L"the EXPR's zeros are data");
         Assert::IsTrue   (file.notes.empty());
     }
 

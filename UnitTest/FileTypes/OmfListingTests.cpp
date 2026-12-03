@@ -163,8 +163,74 @@ public:
 
         lines = List (image);
 
-        Assert::IsTrue   (lines[0].ends_with (L"DFB $A9"), lines[0].c_str());
-        Assert::AreEqual (std::wstring (L"      MID"),    lines[1]);
+        Assert::IsTrue   (lines[0].ends_with (L"HEX A9"), lines[0].c_str());
+        Assert::AreEqual (std::wstring (L"      MID"),   lines[1]);
+        Assert::IsTrue   (lines[2].ends_with (L"HEX 3412"), L"BIT $12,X runs off the end, so it is data");
+    }
+
+
+    TEST_METHOD (CodeAfterAReturn_IsTriedAndKept)
+    {
+        OmfSegmentImage            image;
+        std::vector<std::wstring>  lines;
+
+
+
+        image.bytes = { 0x6B, 0xA9, 0x01, 0x00, 0x6B };
+
+        lines = List (image);
+
+        Assert::AreEqual ((size_t) 3, lines.size());
+        Assert::IsTrue   (lines[1].ends_with (L"LDA #$0001"), lines[1].c_str());
+    }
+
+
+    TEST_METHOD (UnrelocatedJsr_IsData)
+    {
+        OmfSegmentImage            image;
+        std::vector<std::wstring>  lines;
+
+
+
+        image.bytes = { 0x60, 0x20, 0x20, 0x20, 0x41, 0x70, 0x70, 0x6C, 0x65, 0x60 };
+
+        lines = List (image);
+
+        Assert::AreEqual ((size_t) 2, lines.size());
+        Assert::IsTrue   (lines[1].ends_with (L"ASC \"   Apple`\""), lines[1].c_str());
+    }
+
+
+    TEST_METHOD (Zeros_AreStorage)
+    {
+        OmfSegmentImage            image;
+        std::vector<std::wstring>  lines;
+
+
+
+        image.bytes = { 0x60, 0, 0, 0, 0, 0, 0x12 };
+
+        lines = List (image);
+
+        Assert::AreEqual ((size_t) 3, lines.size());
+        Assert::IsTrue   (lines[1].ends_with (L"DS 5"),   lines[1].c_str());
+        Assert::IsTrue   (lines[2].ends_with (L"HEX 12"), lines[2].c_str());
+    }
+
+
+    TEST_METHOD (SysFailMgr_DoesNotReturn)
+    {
+        OmfSegmentImage            image;
+        std::vector<std::wstring>  lines;
+
+
+
+        image.bytes = { 0xA2, 0x03, 0x15, 0x22, 0x00, 0x00, 0xE1, 0x05, 'E', 'r', 'r', 'o', 'r' };
+
+        lines = List (image);
+
+        Assert::AreEqual ((size_t) 3, lines.size());
+        Assert::IsTrue   (lines[2].ends_with (L"STR \"Error\""), lines[2].c_str());
     }
 
 
