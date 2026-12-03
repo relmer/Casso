@@ -56,6 +56,52 @@ enum class BlockStructure
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BlockOwners
+//
+//  The files that use a block, as a vector<int> is used. Almost every block
+//  has one owner, so one is stored inline and a block map of 65,535 blocks
+//  isn't 65,535 allocations. Two or more are stored in a vector.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+class BlockOwners
+{
+public:
+    BlockOwners () = default;
+    BlockOwners (std::initializer_list<int> owners) { for (int owner : owners) { push_back (owner); } }
+
+    bool         empty    () const { return m_count == 0; }
+    size_t       size     () const { return m_count; }
+    int        * data     ()       { return m_count > 1 ? m_many.data() : &m_one; }
+    const int  * data     () const { return m_count > 1 ? m_many.data() : &m_one; }
+    int        * begin    ()       { return data(); }
+    int        * end      ()       { return data() + m_count; }
+    const int  * begin    () const { return data(); }
+    const int  * end      () const { return data() + m_count; }
+    int        & front    ()       { return data()[0]; }
+    int          front    () const { return data()[0]; }
+    int        & back     ()       { return data()[m_count - 1]; }
+    int          back     () const { return data()[m_count - 1]; }
+    int        & operator[] (size_t at)       { return data()[at]; }
+    int          operator[] (size_t at) const { return data()[at]; }
+
+    void  push_back (int owner);
+    void  resize    (size_t count);
+    void  clear     () { m_count = 0; m_many.clear(); }
+
+    bool  operator== (const BlockOwners & other) const { return std::equal (begin(), end(), other.begin(), other.end()); }
+
+private:
+    int          m_one   = 0;
+    size_t       m_count = 0;
+    vector<int>  m_many;
+};
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BlockMapEntry
 //
 //  One 512-byte block of a volume: its role on the block map, the structure
@@ -74,7 +120,7 @@ struct BlockMapEntry
 
     SectorRole      role      = SectorRole::Free;
     BlockStructure  structure = BlockStructure::None;
-    vector<int>     owners;
+    BlockOwners     owners;
     uint32_t        tree      = 0;
     uint32_t        node      = 0;
 };
