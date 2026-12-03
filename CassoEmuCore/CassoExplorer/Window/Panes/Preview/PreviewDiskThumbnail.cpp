@@ -965,6 +965,12 @@ void PreviewDiskThumbnail::ApplyVerdict()
 
 
 
+    //  A disk Casso Explorer opens read-only is a warning, since it can't be changed.
+    if (severity == DxuiInfoBar::Severity::Info && !text.empty() && FileSystemCheck::IsReadOnly (*m_result.analysis))
+    {
+        severity = DxuiInfoBar::Severity::Warning;
+    }
+
     if (text.empty() && !m_listingWarning.empty())
     {
         text     = FormatListingWarning (m_listingWarning);
