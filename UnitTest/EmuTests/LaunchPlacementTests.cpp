@@ -647,13 +647,22 @@ public:
     {
         for (const StockMachine & machine : StockMachines::GetAll())
         {
-            MachineConfig  saved = machine.hasSlots ? (machine.is6502 ? MakeII() : MakeIIe()) : MakeIIc (false);
+            MachineConfig   saved = machine.hasSlots ? (machine.is6502 ? MakeII() : MakeIIe()) : MakeIIc (false);
+            InternalDevice  lc;
 
 
 
             if (!machine.has525)
             {
                 continue;
+            }
+
+            //  A 48K machine takes an image only in a copy with a language card.
+            lc.type = kpszLanguageCardDevice;
+
+            if (machine.is6502)
+            {
+                saved.internalDevices.push_back (lc);
             }
 
             Assert::IsTrue (CheckOn (LaunchImageKind::Floppy525, machine.id, saved).fit == MachineFit::AsIs, machine.label);
@@ -698,7 +707,7 @@ public:
 
         Assert::IsTrue (check.fit == MachineFit::NeedsAdditions);
         Assert::AreEqual (std::wstring (L"Your Apple ][+ doesn't have a 5.25-inch drive"), check.warning);
-        Assert::IsTrue (check.added == std::vector<std::wstring> { L"a 5.25-inch drive and controller in slot 6" });
+        Assert::IsTrue (check.added == std::vector<std::wstring> { L"a 5.25-inch drive and controller in slot 6", L"a language card" });
         Assert::IsTrue (FindSlot (copy.config, 6)->enabled);
         Assert::IsFalse (FindSlot (saved, 6)->enabled);
     }
