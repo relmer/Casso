@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "Core/AppMessages.h"
 #include "Ui/DiskInspector/Blocks/BlockCommandSet.h"
 #include "Ui/DiskInspector/Blocks/BlockEditController.h"
 #include "Ui/DiskInspector/Blocks/BlockHexView.h"
@@ -103,6 +104,15 @@ Error:
 
 void BlockInspectorWindow::OnCreate()
 {
+    HWND  hwnd = GetHwnd();
+
+
+
+    //  A job's completion runs as soon as its work ends, not at the next
+    //  frame. The frame timer fires late while input and paint messages are
+    //  queued.
+    m_worker.SetOnFinished ([hwnd] () { PostMessage (hwnd, (UINT) AppMessage::BlockJobFinished, 0, 0); });
+
     m_menus.Create (*this, GetPopupHost(), GetTextRenderer(), m_commands);
 
     m_panel = CreateChild<BlockInspectorPanel>();
@@ -276,6 +286,31 @@ void BlockInspectorWindow::PaintSweep (IDxuiPainter & painter)
 
     InspectorMarquee::SetCovers ({});
     InspectorMarquee::SetPart   (InspectorMarquee::Part::Whole);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorWindow::OnAppMessage
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiMessageResult BlockInspectorWindow::OnAppMessage (UINT msg, WPARAM wParam, LPARAM lParam)
+{
+    UNREFERENCED_PARAMETER (wParam);
+    UNREFERENCED_PARAMETER (lParam);
+
+    if (msg != (UINT) AppMessage::BlockJobFinished)
+    {
+        return DxuiMessageResult::NotHandled;
+    }
+
+    RenderIfChanged();
+
+    return DxuiMessageResult::Handled;
 }
 
 

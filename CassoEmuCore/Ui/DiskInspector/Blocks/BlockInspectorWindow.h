@@ -109,8 +109,9 @@ public:
     void    SetZoom      (double zoom) override;
 
 protected:
-    void  OnCreate      () override;
-    void  OnWindowClose () override;
+    void               OnCreate      () override;
+    void               OnWindowClose () override;
+    DxuiMessageResult  OnAppMessage  (UINT msg, WPARAM wParam, LPARAM lParam) override;
 
 private:
     void  CreateParts      ();
