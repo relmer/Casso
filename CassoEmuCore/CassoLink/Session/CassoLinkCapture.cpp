@@ -62,12 +62,12 @@ HRESULT CassoLinkCapture::Capture (CassoLinkHost & host, Byte drive, std::span<c
     {
         Position  read;
         Stream    previous;
-        bool      unstable   = false;
-        bool      made       = false;
-        bool      isStandard = false;
-        bool      unsure     = false;
-        bool      loud       = false;
-        int       before     = run.done;
+        bool      unstable      = false;
+        bool      made          = false;
+        bool      isStandard    = false;
+        bool      unsure        = false;
+        bool      needsZeroBits = false;
+        int       before        = run.done;
 
         //  Each whole track after the first waits on a marker on the one
         //  before, so the tracks can be placed relative to each other. The
@@ -96,12 +96,12 @@ HRESULT CassoLinkCapture::Capture (CassoLinkHost & host, Byte drive, std::span<c
         hr = Analyze (run, [&] () { isStandard = IsStandardTrack (read); });
         CHR (hr);
 
-        hr = Analyze (run, [&] () { unsure = IsUnsure (read, isStandard); loud = IsLoud (read); });
+        hr = Analyze (run, [&] () { unsure = IsUnsure (read, isStandard); needsZeroBits = NeedsZeroBitReads (read); });
         CHR (hr);
 
-        if (loud)
+        if (needsZeroBits)
         {
-            hr = ReadLoud (run, read);
+            hr = ReadZeroBits (run, read);
             CHR (hr);
         }
         else if (unsure)
@@ -110,7 +110,7 @@ HRESULT CassoLinkCapture::Capture (CassoLinkHost & host, Byte drive, std::span<c
             CHR (hr);
         }
 
-        run.loud = run.loud || loud;
+        run.isIwm = run.isIwm || needsZeroBits;
 
         standard.push_back (isStandard);
         positions.push_back (std::move (read));
@@ -177,7 +177,7 @@ HRESULT CassoLinkCapture::Capture (CassoLinkHost & host, Byte drive, std::span<c
 
             //  Between the tracks of a disk a //c reads, nothing counts a
             //  byte's zero bits, so a position there isn't read again.
-            hr = Analyze (run, [&] () { isStandard = IsStandardTrack (read); unsure = !run.loud && IsUnsure (read, isStandard); });
+            hr = Analyze (run, [&] () { isStandard = IsStandardTrack (read); unsure = !run.isIwm && IsUnsure (read, isStandard); });
             CHR (hr);
 
             if (unsure)
@@ -758,7 +758,7 @@ Error:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT CassoLinkCapture::ReadMore (Run & run, int reads, Position & ioPosition, bool loud)
+HRESULT CassoLinkCapture::ReadMore (Run & run, int reads, Position & ioPosition, bool zeroBits)
 {
     HRESULT  hr = S_OK;
 
@@ -769,7 +769,7 @@ HRESULT CassoLinkCapture::ReadMore (Run & run, int reads, Position & ioPosition,
     for (int read = 0; read < reads; read++)
     {
         std::vector<Byte>  bytes;
-        Byte               delay   = loud ? kLoudDelay : kWholeDelays[read % kWholeReads];
+        Byte               delay   = zeroBits ? kZeroBitDelay : kWholeDelays[read % kWholeReads];
         bool               stopped = run.stop && run.stop();
         bool               missed  = false;
 
@@ -950,7 +950,7 @@ bool CassoLinkCapture::IsTimed (const Position & position)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  CassoLinkCapture::IsLoud
+//  CassoLinkCapture::NeedsZeroBitReads
 //
 //  Whether a //c's IWM read a position: its reads at 8 cycles mark the
 //  bytes with no zero bits after them too often to count a byte's zero bits
@@ -958,7 +958,7 @@ bool CassoLinkCapture::IsTimed (const Position & position)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool CassoLinkCapture::IsLoud (const Position & position)
+bool CassoLinkCapture::NeedsZeroBitReads (const Position & position)
 {
     Stream  stream;
     bool    unstable = false;
@@ -974,26 +974,26 @@ bool CassoLinkCapture::IsLoud (const Position & position)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  CassoLinkCapture::ReadLoud
+//  CassoLinkCapture::ReadZeroBits
 //
-//  kLoudReads more reads of a whole track a //c read, at kLoudDelay, and
-//  kLoudReads more when a byte outside the sync bytes is marked in only one
+//  kZeroBitReads more reads of a whole track a //c read, at kZeroBitDelay, and
+//  kZeroBitReads more when a byte outside the sync bytes is marked in only one
 //  catch: a byte followed by a zero bit is marked there in about three
 //  catches of eight, and a byte with none in about one of a hundred
 //  thousand, so two marks count a zero bit and one mark is unsure.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT CassoLinkCapture::ReadLoud (Run & run, Position & ioPosition)
+HRESULT CassoLinkCapture::ReadZeroBits (Run & run, Position & ioPosition)
 {
     HRESULT  hr     = S_OK;
     bool     unsure = false;
 
 
 
-    run.planned += kLoudReads;
+    run.planned += kZeroBitReads;
 
-    hr = ReadMore (run, kLoudReads, ioPosition, true);
+    hr = ReadMore (run, kZeroBitReads, ioPosition, true);
     CHR (hr);
 
     hr = Analyze (run, [&] ()
@@ -1007,9 +1007,9 @@ HRESULT CassoLinkCapture::ReadLoud (Run & run, Position & ioPosition)
 
     if (unsure)
     {
-        run.planned += kLoudReads;
+        run.planned += kZeroBitReads;
 
-        hr = ReadMore (run, kLoudReads, ioPosition, true);
+        hr = ReadMore (run, kZeroBitReads, ioPosition, true);
         CHR (hr);
     }
 

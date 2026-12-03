@@ -2418,4 +2418,4 @@ The saved reads are in `Downloads`: `Karateka recapture 8.woz.reads` (written an
 - [x] T1559 Closed as working as designed: 0021 from D2 was saved as "0021 Archon, works, D1" on 2026-12-03 because renaming 0020 stored "Archon, works, D1" for the disk's fingerprint, and `ExplorerBootWorker::FindGivenName` applies that name to a later raw capture with the same fingerprint. Archon's D1 and D2 have the same fingerprint, so the name went to D2. `FullSendFolder::FindMovedImages` wasn't involved
 - [ ] T1560 Fix the 34-second connect after Casso Explorer restarts: a "Ready" from the //c before it rebooted led to a speed change with no acknowledgment from the //c. Wait for an acknowledgment at the new speed, and fall back at once when none arrives
 - [ ] T1561 Lay out the Full Send dialog with one drive per row for 1 or 2 drives, and two per row from 3, at 720 by 650 DIP
-- [ ] T1562 Rename the code's "loud" reads after what they do, for example `kTimingDelay` and `ReadTiming`, to match T1554's text
+- [x] T1562 Rename the code's "loud" reads after what they do: `kZeroBitDelay`, `kZeroBitReads`, `ReadZeroBits`, `NeedsZeroBitReads` and `CountZeroBits`

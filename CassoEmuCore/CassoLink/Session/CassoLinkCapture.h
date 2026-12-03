@@ -75,9 +75,9 @@ public:
     static constexpr Byte    kWholeDelays[kWholeReads] = { 0, 1, 0 };
 
     //  The delay of the reads a //c's whole track is given after those: 2,
-    //  for 10 cycles. A track gets kLoudReads of them, once or twice.
-    static constexpr Byte    kLoudDelay      = 2;
-    static constexpr int     kLoudReads      = 8;
+    //  for 10 cycles. A track gets kZeroBitReads of them, once or twice.
+    static constexpr Byte    kZeroBitDelay = 2;
+    static constexpr int     kZeroBitReads = 8;
 
     struct Result
     {
@@ -216,7 +216,7 @@ private:
         int                      done           = 0;
         int                      planned        = 0;
         int                      pass           = 1;
-        bool                     loud           = false; // a //c read a whole track (IsLoud)
+        bool                     isIwm          = false; // a //c read a whole track (NeedsZeroBitReads)
         int                      percent        = 0;
         bool                     writeProtected = false;
         StopFn                   stop;
@@ -232,51 +232,51 @@ private:
 
     static int                  EstimateReadsLeft (const Run & run);
 
-    static HRESULT              ReadOnce       (Run & run, int position, Byte delay, int read, int reads, Byte syncPosition, std::span<const Byte> marker, std::vector<Byte> & outBytes, bool & outMissed);
-    static HRESULT              ReadPosition   (Run & run, int position, int reads, Position & outPosition);
-    static HRESULT              ReadMore       (Run & run, int reads, Position & ioPosition, bool loud = false);
-    static bool                 IsLoud         (const Position & position);
-    static HRESULT              ReadLoud       (Run & run, Position & ioPosition);
-    static bool                 IsUnsure       (const Position & position, bool isStandard);
-    static bool                 IsTimed        (const Position & position);
-    static HRESULT              ReadUnsure     (Run & run, bool isStandard, Position & ioPosition);
-    static HRESULT              Analyze        (Run & run, const std::function<void()> & work);
-    static void                 FindMarker     (const std::vector<Byte> & revolution, std::vector<Byte> & outMarker);
-    static void                 PlaceTracks    (const std::vector<Position> & positions, const std::map<int, Stream> & streams, double revolution, std::map<int, size_t> & outRotations, bool & outSynchronized);
-    static double               TimeRevolution (const std::vector<Position> & positions, const std::map<int, Stream> & streams);
-    static size_t               GetBitOffset   (const Stream & stream, size_t byte);
-    static void                 Write32        (std::vector<Byte> & bytes, size_t at, uint32_t value);
-    static bool                 CollectMarks   (const Position & position, Stream & outStream, Marks & outMarks, bool & outUnstable, bool tolerant);
-    static void                 CollectParts   (const Position & position, const std::vector<Byte> & stream, const std::vector<Alignment> & alignments, Marks & ioMarks);
-    static void                 CountPart      (std::span<const Byte> bytes, const std::vector<Byte> & stream, ptrdiff_t mine, ptrdiff_t at, int step, Marks & ioMarks);
-    static bool                 AlignStream    (const Position & position, Stream & outStream, std::vector<Alignment> & outAlignments, bool & outUnstable);
-    static bool                 AlignNoisy     (const Position & position, Stream & outStream, std::vector<Alignment> & outAlignments, bool & outUnstable);
-    static bool                 FindNoisyStart (std::span<const Byte> read, size_t & outStart, size_t & outLength);
-    static void                 AnchorRead     (std::span<const Byte> ring, const std::unordered_map<uint64_t, size_t> & places, size_t read,
-                                                std::span<const Byte> bytes, bool allowPart, std::vector<Alignment> & ioAlignments);
-    static bool                 MapAnchored    (std::span<const Byte> ring, std::span<const Byte> bytes, const std::vector<std::pair<size_t, size_t>> & hits, Alignment & outAlignment);
-    static void                 MapGap         (std::span<const Byte> ring, std::span<const Byte> bytes, size_t first, size_t end, Alignment & ioAlignment);
-    static bool                 TryMapInside   (std::span<const Byte> ring, std::span<const Byte> bytes, size_t from, size_t to, int after, Alignment & ioAlignment, size_t & outSplit);
-    static size_t               CountSameBits  (std::span<const Byte> a, std::span<const Byte> b, bool fromEnd);
-    static uint64_t             HashWindow     (std::span<const Byte> bytes, size_t at);
-    static void                 FitNoise       (const Position & position, const std::vector<Alignment> & alignments, Stream & ioStream);
-    static void                 AlignAll       (const Position & position, const std::vector<Byte> & revolution, std::vector<Alignment> & outAlignments, bool & outUnstable);
-    static void                 MakeConsensus  (const Position & position, const std::vector<Byte> & revolution, const std::vector<Alignment> & alignments, std::vector<Byte> & outAgreed);
-    static void                 FindDiffering  (const Position & position, const std::vector<Byte> & revolution, const std::vector<Alignment> & alignments,
-                                                std::vector<std::pair<size_t, size_t>> & outStretches);
-    static bool                 TryGetVersion  (const Position & position, const std::vector<Byte> & revolution, const Alignment & alignment, size_t before, size_t after,
-                                                std::vector<Byte> & outBytes);
-    static void                 MarkRandom     (const Position & position, const std::vector<Byte> & revolution, const std::vector<Alignment> & alignments, std::vector<bool> & ioWeak);
-    static bool                 FindReference  (std::span<const Byte> read, size_t & outStart, size_t & outLength);
-    static size_t               FindFramed     (std::span<const Byte> read, size_t limit);
-    static size_t               FindLength     (std::span<const Byte> read);
-    static size_t               FindRepeat     (std::span<const Byte> read);
-    static size_t               FindRepeatAt   (std::span<const Byte> read, size_t at, size_t from, size_t to);
-    static size_t               CountDiffer    (std::span<const Byte> a, size_t aAt, std::span<const Byte> b, size_t bAt, size_t limit);
-    static bool                 IsUnique       (std::span<const Byte> read, size_t start, size_t length);
-    static std::vector<size_t>  FindAnchors    (std::span<const Byte> revolution, std::span<const Byte> read);
-    static bool                 Align          (std::span<const Byte> revolution, std::span<const Byte> read, size_t from,
-                                                std::vector<int> & outMap, size_t & outDiffer, std::vector<bool> & outStretch);
+    static HRESULT              ReadOnce          (Run & run, int position, Byte delay, int read, int reads, Byte syncPosition, std::span<const Byte> marker, std::vector<Byte> & outBytes, bool & outMissed);
+    static HRESULT              ReadPosition      (Run & run, int position, int reads, Position & outPosition);
+    static HRESULT              ReadMore          (Run & run, int reads, Position & ioPosition, bool zeroBits = false);
+    static bool                 NeedsZeroBitReads (const Position & position);
+    static HRESULT              ReadZeroBits      (Run & run, Position & ioPosition);
+    static bool                 IsUnsure          (const Position & position, bool isStandard);
+    static bool                 IsTimed           (const Position & position);
+    static HRESULT              ReadUnsure        (Run & run, bool isStandard, Position & ioPosition);
+    static HRESULT              Analyze           (Run & run, const std::function<void()> & work);
+    static void                 FindMarker        (const std::vector<Byte> & revolution, std::vector<Byte> & outMarker);
+    static void                 PlaceTracks       (const std::vector<Position> & positions, const std::map<int, Stream> & streams, double revolution, std::map<int, size_t> & outRotations, bool & outSynchronized);
+    static double               TimeRevolution    (const std::vector<Position> & positions, const std::map<int, Stream> & streams);
+    static size_t               GetBitOffset      (const Stream & stream, size_t byte);
+    static void                 Write32           (std::vector<Byte> & bytes, size_t at, uint32_t value);
+    static bool                 CollectMarks      (const Position & position, Stream & outStream, Marks & outMarks, bool & outUnstable, bool tolerant);
+    static void                 CollectParts      (const Position & position, const std::vector<Byte> & stream, const std::vector<Alignment> & alignments, Marks & ioMarks);
+    static void                 CountPart         (std::span<const Byte> bytes, const std::vector<Byte> & stream, ptrdiff_t mine, ptrdiff_t at, int step, Marks & ioMarks);
+    static bool                 AlignStream       (const Position & position, Stream & outStream, std::vector<Alignment> & outAlignments, bool & outUnstable);
+    static bool                 AlignNoisy        (const Position & position, Stream & outStream, std::vector<Alignment> & outAlignments, bool & outUnstable);
+    static bool                 FindNoisyStart    (std::span<const Byte> read, size_t & outStart, size_t & outLength);
+    static void                 AnchorRead        (std::span<const Byte> ring, const std::unordered_map<uint64_t, size_t> & places, size_t read,
+                                                   std::span<const Byte> bytes, bool allowPart, std::vector<Alignment> & ioAlignments);
+    static bool                 MapAnchored       (std::span<const Byte> ring, std::span<const Byte> bytes, const std::vector<std::pair<size_t, size_t>> & hits, Alignment & outAlignment);
+    static void                 MapGap            (std::span<const Byte> ring, std::span<const Byte> bytes, size_t first, size_t end, Alignment & ioAlignment);
+    static bool                 TryMapInside      (std::span<const Byte> ring, std::span<const Byte> bytes, size_t from, size_t to, int after, Alignment & ioAlignment, size_t & outSplit);
+    static size_t               CountSameBits     (std::span<const Byte> a, std::span<const Byte> b, bool fromEnd);
+    static uint64_t             HashWindow        (std::span<const Byte> bytes, size_t at);
+    static void                 FitNoise          (const Position & position, const std::vector<Alignment> & alignments, Stream & ioStream);
+    static void                 AlignAll          (const Position & position, const std::vector<Byte> & revolution, std::vector<Alignment> & outAlignments, bool & outUnstable);
+    static void                 MakeConsensus     (const Position & position, const std::vector<Byte> & revolution, const std::vector<Alignment> & alignments, std::vector<Byte> & outAgreed);
+    static void                 FindDiffering     (const Position & position, const std::vector<Byte> & revolution, const std::vector<Alignment> & alignments,
+                                                   std::vector<std::pair<size_t, size_t>> & outStretches);
+    static bool                 TryGetVersion     (const Position & position, const std::vector<Byte> & revolution, const Alignment & alignment, size_t before, size_t after,
+                                                   std::vector<Byte> & outBytes);
+    static void                 MarkRandom        (const Position & position, const std::vector<Byte> & revolution, const std::vector<Alignment> & alignments, std::vector<bool> & ioWeak);
+    static bool                 FindReference     (std::span<const Byte> read, size_t & outStart, size_t & outLength);
+    static size_t               FindFramed        (std::span<const Byte> read, size_t limit);
+    static size_t               FindLength        (std::span<const Byte> read);
+    static size_t               FindRepeat        (std::span<const Byte> read);
+    static size_t               FindRepeatAt      (std::span<const Byte> read, size_t at, size_t from, size_t to);
+    static size_t               CountDiffer       (std::span<const Byte> a, size_t aAt, std::span<const Byte> b, size_t bAt, size_t limit);
+    static bool                 IsUnique          (std::span<const Byte> read, size_t start, size_t length);
+    static std::vector<size_t>  FindAnchors       (std::span<const Byte> revolution, std::span<const Byte> read);
+    static bool                 Align             (std::span<const Byte> revolution, std::span<const Byte> read, size_t from,
+                                                   std::vector<int> & outMap, size_t & outDiffer, std::vector<bool> & outStretch);
     static std::vector<bool>  FindAddressEndings   (std::span<const Byte> revolution);
     static std::vector<bool>  FindAddressBodies    (std::span<const Byte> revolution);
     static bool               IsAddressFieldAt     (std::span<const Byte> revolution, size_t at);
@@ -287,29 +287,29 @@ private:
     static bool               IsCrosstalk          (std::span<const Byte> revolution, int position);
     static void                 CountZeros     (const std::vector<Byte> & bytes, const std::vector<bool> & weak, const Marks & marks, const std::vector<int> & timed, bool fine,
                                                 std::vector<uint8_t> & outZeros, size_t & outUnsure, size_t & outUnsureData);
-    static void         TimeZeros        (const Position & position, const std::vector<Byte> & bytes, const std::vector<Alignment> & alignments, std::vector<int> & outZeros);
-    static bool         IsAboveBase      (double set, double read, double base);
-    static uint8_t      CountByteZeros   (const Marks & marks, size_t at, const double (&base)[2]);
-    static uint8_t      CountLoudZeros   (const std::vector<Byte> & bytes, const Marks & marks, size_t at);
-    static bool         IsLoudCandidate  (const Marks & marks, size_t at);
-    static bool         IsMarkedOften    (int set, int read, double base);
-    static bool         IsQuiet          (const std::vector<Byte> & bytes, const std::vector<bool> & weak, const Marks & marks);
-    static bool         IsFourAndFourRun (const std::vector<Byte> & bytes, size_t first, size_t end, bool either);
-    static bool         MakeStream       (const Position & position, Stream & outStream, bool & outUnstable, bool tolerant = false);
-    static bool         BuildStream      (const Position & position, Stream & outStream, bool & outUnstable, bool tolerant);
-    static uint64_t     HashReads        (const Position & position, bool tolerant);
-    static int          FindWholeTrack   (const std::map<int, Stream> & streams, int position);
-    static bool         IsSameStream     (std::span<const Byte> a, std::span<const Byte> b);
-    static size_t       FindDataField    (std::span<const Byte> bytes, size_t at);
-    static bool         RepairFields     (const Position & position, std::vector<Byte> & ioRevolution);
-    static bool         RepairProlog     (const Position & position, std::vector<Byte> & ioRevolution, std::vector<int> & outSectors);
-    static std::string  DescribeResult   (const Result & result, Byte drive);
-    static bool         IsAddressAt      (std::span<const Byte> bytes, size_t at);
-    static size_t       FindNextField    (std::span<const Byte> bytes, size_t at);
-    static void         UniteSyncZeros   (std::map<int, Stream> & ioStreams);
-    static bool         FindGap          (const Stream & stream, size_t & outFirst, size_t & outEnd);
-    static void         FitGap           (Stream & ioStream, double bits);
-    static void         FindGapMarker    (const std::vector<Byte> & revolution, std::vector<Byte> & outMarker);
+    static void         TimeZeros          (const Position & position, const std::vector<Byte> & bytes, const std::vector<Alignment> & alignments, std::vector<int> & outZeros);
+    static bool         IsAboveBase        (double set, double read, double base);
+    static uint8_t      CountByteZeros     (const Marks & marks, size_t at, const double (&base)[2]);
+    static uint8_t      CountZeroBits      (const std::vector<Byte> & bytes, const Marks & marks, size_t at);
+    static bool         IsZeroBitCandidate (const Marks & marks, size_t at);
+    static bool         IsMarkedOften      (int set, int read, double base);
+    static bool         IsQuiet            (const std::vector<Byte> & bytes, const std::vector<bool> & weak, const Marks & marks);
+    static bool         IsFourAndFourRun   (const std::vector<Byte> & bytes, size_t first, size_t end, bool either);
+    static bool         MakeStream         (const Position & position, Stream & outStream, bool & outUnstable, bool tolerant = false);
+    static bool         BuildStream        (const Position & position, Stream & outStream, bool & outUnstable, bool tolerant);
+    static uint64_t     HashReads          (const Position & position, bool tolerant);
+    static int          FindWholeTrack     (const std::map<int, Stream> & streams, int position);
+    static bool         IsSameStream       (std::span<const Byte> a, std::span<const Byte> b);
+    static size_t       FindDataField      (std::span<const Byte> bytes, size_t at);
+    static bool         RepairFields       (const Position & position, std::vector<Byte> & ioRevolution);
+    static bool         RepairProlog       (const Position & position, std::vector<Byte> & ioRevolution, std::vector<int> & outSectors);
+    static std::string  DescribeResult     (const Result & result, Byte drive);
+    static bool         IsAddressAt        (std::span<const Byte> bytes, size_t at);
+    static size_t       FindNextField      (std::span<const Byte> bytes, size_t at);
+    static void         UniteSyncZeros     (std::map<int, Stream> & ioStreams);
+    static bool         FindGap            (const Stream & stream, size_t & outFirst, size_t & outEnd);
+    static void         FitGap             (Stream & ioStream, double bits);
+    static void         FindGapMarker      (const std::vector<Byte> & revolution, std::vector<Byte> & outMarker);
     static void         ToBits           (const Stream & stream, std::vector<uint8_t> & outBits, std::vector<size_t> & outStarts);
 
     //  A read of a drive that didn't return a nibble.
@@ -397,11 +397,11 @@ private:
     static constexpr size_t  s_kUnsureBytes        = 4;        // the unsure bytes that have a whole track read again
     static constexpr int     s_kTimingReads        = 9;        // and the reads it is given
 
-    //  CountLoudZeros: the marks at 10 cycles that count a zero bit after a
+    //  CountZeroBits: the marks at 10 cycles that count a zero bit after a
     //  byte, and the tenths of its catches there that count two.
     static constexpr int     s_kTenths             = 10;
-    static constexpr int     s_kLoudMarks          = 2;
-    static constexpr int     s_kLoudTwoShare       = 7;
+    static constexpr int     s_kZeroBitMarks       = 2;
+    static constexpr int     s_kTwoZeroBitShare    = 7;
 
     //  TimeZeros: the cycles between polls of the latch, and a mask of every
     //  moment a byte can be caught in them; the cycles a whole byte stays in
