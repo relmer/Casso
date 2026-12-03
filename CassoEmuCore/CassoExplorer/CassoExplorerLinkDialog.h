@@ -83,9 +83,12 @@ public:
     static const wchar_t  * GetAddressPlaceholder (LinkTransport transport);
 
     //  An address split at its last colon into the host and the port, and
-    //  the two joined again; empty when both are empty.
+    //  the two joined again; empty when both are empty. An empty port is
+    //  joined as kDefaultNetPort.
     static void          SplitAddress (const std::wstring & address, std::wstring & outHost, std::wstring & outPort);
     static std::wstring  JoinAddress  (const std::wstring & host, const std::wstring & port);
+
+    static constexpr const wchar_t *  kDefaultNetPort = L"6502";
 
     //  The lines under the port, above the bootstrap speed and above the
     //  folder, and the info tip beside the handshake.
@@ -110,8 +113,7 @@ public:
     static std::wstring  ValidateAddressFor (LinkTransport transport, const std::wstring & text);
 
     //  Why the host and port boxes cannot be used, or empty when they can.
-    //  A host with no port yet has no error displayed; IsComplete is false
-    //  for it instead.
+    //  A host with an empty port is valid, with the default port.
     static std::wstring  ValidateHostAndPort (LinkTransport transport, const std::wstring & host, const std::wstring & port);
 
     //  Whether every row the settings use is filled in: the address where

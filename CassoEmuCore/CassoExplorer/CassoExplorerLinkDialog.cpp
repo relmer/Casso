@@ -394,8 +394,8 @@ void CassoExplorerLinkChoices::SplitAddress (const std::wstring & address, std::
 //
 //  CassoExplorerLinkChoices::JoinAddress
 //
-//  A host with no port is joined with no colon, so the address isn't
-//  complete until the port is entered.
+//  A host with no port is joined with kDefaultNetPort, the CassoLink
+//  network driver's default port.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -406,7 +406,7 @@ std::wstring CassoExplorerLinkChoices::JoinAddress (const std::wstring & host, c
         return std::wstring();
     }
 
-    return port.empty() ? host : host + L":" + port;
+    return host + L":" + (port.empty() ? std::wstring (kDefaultNetPort) : port);
 }
 
 
@@ -1048,10 +1048,13 @@ void CassoExplorerLinkDialog::OnCreate()
         Choices::SplitAddress (TextEncoding::NarrowToWide (m_initial.address), host, port);
     }
 
+    m_address.SetPlaceholderItalic (true);
+    m_netPort.SetPlaceholderItalic (true);
+
     m_address.SetText        (host);
     m_netPort.SetText        (port);
     m_netPort.SetMaxLength   (5);
-    m_netPort.SetPlaceholder (L"6502");
+    m_netPort.SetPlaceholder (Choices::kDefaultNetPort);
     m_folder.SetText  (m_initial.folder);
     m_drive1.SetText  (m_initial.virtualDrives.drive1);
     m_drive2.SetText  (m_initial.virtualDrives.drive2);

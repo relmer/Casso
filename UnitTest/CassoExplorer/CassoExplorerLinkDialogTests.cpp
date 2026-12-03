@@ -59,7 +59,7 @@ public:
         Assert::IsTrue   (port.empty());
 
         Assert::AreEqual (std::wstring (L"192.168.1.5:6502"), CassoExplorerLinkChoices::JoinAddress (L"192.168.1.5", L"6502"));
-        Assert::AreEqual (std::wstring (L"apple.local"),      CassoExplorerLinkChoices::JoinAddress (L"apple.local", L""));
+        Assert::AreEqual (std::wstring (L"apple.local:6502"), CassoExplorerLinkChoices::JoinAddress (L"apple.local", L""), L"an empty port is the default");
         Assert::IsTrue   (CassoExplorerLinkChoices::JoinAddress (L"", L"").empty());
     }
 
@@ -68,7 +68,7 @@ public:
     TEST_METHOD (HostAndPort_ErrorsAppearForABadPortOrAMissingHost)
     {
         Assert::IsTrue  (CassoExplorerLinkChoices::ValidateHostAndPort (LinkTransport::Tcp,      L"apple.local",  L"6502").empty());
-        Assert::IsTrue  (CassoExplorerLinkChoices::ValidateHostAndPort (LinkTransport::Tcp,      L"apple.local",  L"").empty(), L"a host with no port yet has no error displayed");
+        Assert::IsTrue  (CassoExplorerLinkChoices::ValidateHostAndPort (LinkTransport::Tcp,      L"apple.local",  L"").empty(), L"a host with no port takes the default");
         Assert::IsTrue  (CassoExplorerLinkChoices::ValidateHostAndPort (LinkTransport::Uthernet, L"",             L"").empty(), L"an Uthernet II with no address finds any card");
         Assert::IsFalse (CassoExplorerLinkChoices::ValidateHostAndPort (LinkTransport::Tcp,      L"",             L"6502").empty());
         Assert::IsFalse (CassoExplorerLinkChoices::ValidateHostAndPort (LinkTransport::Tcp,      L"apple.local",  L"0").empty());
