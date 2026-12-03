@@ -4,6 +4,7 @@
 #include "Devices/Disk/Inspector/InspectorFormat.h"
 #include "Ui/DiskInspector/Blocks/BlockCellColors.h"
 #include "Ui/DiskInspector/Blocks/BlockCompareSession.h"
+#include "Ui/DiskInspector/Blocks/BlockDifferenceText.h"
 #include "Ui/DiskInspector/Blocks/BlockDifferencesView.h"
 #include "Ui/DiskInspector/Blocks/BlockFieldsView.h"
 #include "Ui/DiskInspector/Blocks/BlockHeaderText.h"
@@ -401,6 +402,8 @@ void BlockInspectorPanel::InitHexEvents()
             m_selector.SelectModelBlock();
         }
     });
+
+    m_hexPane.SetDescribe ([this] (uint32_t block, bool isB, std::wstring & outReason, uint32_t & ioArgb) { return DescribeDifference (block, isB, outReason, ioArgb); });
 
     //  Scrolling the views or moving the caret makes the view's block
     //  current, and loads the blocks scrolled into view.
@@ -1396,9 +1399,48 @@ bool BlockInspectorPanel::IsDifferencesShown() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BlockInspectorPanel::DescribeDifference
+//
+//  With the Differences overlay on, why an image's block differs and the
+//  map's color for the difference.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BlockInspectorPanel::DescribeDifference (uint32_t block, bool isB, std::wstring & outReason, uint32_t & ioArgb) const
+{
+    VolumeDifferenceKind  kind = VolumeDifferenceKind::Changed;
+
+
+
+    outReason.clear();
+
+    if (!m_isDiffsOn || m_model == nullptr || !m_model->IsComparing())
+    {
+        return false;
+    }
+
+    outReason = BlockDifferenceText::DescribeBlock (m_model->GetVolumeDifferences(), block, isB, BlockHeaderText::GetSideNames (*m_model), kind);
+
+    if (outReason.empty())
+    {
+        return false;
+    }
+
+    ioArgb = BlockCellColors::GetKindColor (m_viewContext.palette, kind);
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BlockInspectorPanel::ShowBytes
 //
-//  The block's number, its capsules and its bytes. The fields list is
+//  The block's number, in the difference's color with why it differs for a
+//  block that differs, its capsules and its bytes. The fields list is
 //  fitted for the first block and when the comparison starts or ends, so
 //  a click on another block doesn't move the views.
 //
@@ -1406,12 +1448,17 @@ bool BlockInspectorPanel::IsDifferencesShown() const
 
 void BlockInspectorPanel::ShowBytes (bool isScroll)
 {
-    uint32_t  blockB = m_compare.GetOtherBlock (m_model->GetBlock());
+    uint32_t      blockB = m_compare.GetOtherBlock (m_model->GetBlock());
+    std::wstring  title  = BlockHeaderText::BuildTitle (m_model->GetBlock(), blockB, m_model->IsComparing(), BlockHeaderText::GetSideNames (*m_model));
+    std::wstring  reason;
+    uint32_t      argb   = 0;
 
 
+
+    (void) DescribeDifference (m_model->GetBlock(), false, reason, argb);
 
     m_hexPane.SetOtherBlock (blockB);
-    m_header.ShowBlock (BlockHeaderText::BuildTitle (m_model->GetBlock(), blockB, m_model->IsComparing(), BlockHeaderText::GetSideNames (*m_model)), BlockHeaderText::BuildCapsules (*m_model, m_model->GetBlock()));
+    m_header.ShowBlock (reason.empty() ? title : title + L": " + reason, BlockHeaderText::BuildCapsules (*m_model, m_model->GetBlock()), argb);
 
     if (m_hexPane.ShowBytes (*m_model, isScroll))
     {

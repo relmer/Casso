@@ -457,6 +457,44 @@ public:
     }
 
 
+    TEST_METHOD (DescribeBlock_GivesWhyEachImagesBlockDiffers)
+    {
+        vector<VolumeDifferences>  volumes (1);
+        DifferenceRow              bitmap;
+        DifferenceRow              run;
+        DifferenceRow              file;
+        VolumeDifferenceKind       kind = VolumeDifferenceKind::FreeSpace;
+
+
+
+        run.kind    = VolumeDifferenceKind::Volume;
+        run.usedIn  = 1;
+        run.blocksA = { 128, 129 };
+        run.blocksB = { 128, 129 };
+
+        bitmap.kind     = VolumeDifferenceKind::Volume;
+        bitmap.part     = VolumePart::Bitmap;
+        bitmap.children = { run };
+
+        file.kind       = VolumeDifferenceKind::Changed;
+        file.path       = L"SEED";
+        file.isContents = true;
+        file.blocksA    = { 300 };
+        file.blocksB    = { 310 };
+
+        volumes[0].firstA = 0;
+        volumes[0].firstB = 0;
+        volumes[0].rows   = { bitmap, file };
+
+        Assert::AreEqual (std::wstring (L"Marked as used but not part of any file"), BlockDifferenceText::DescribeBlock (volumes, 129, true, s_kNames, kind));
+        Assert::IsTrue   (kind == VolumeDifferenceKind::Volume);
+        Assert::AreEqual (std::wstring (L"Free here, marked as used in after.po but not part of any file"), BlockDifferenceText::DescribeBlock (volumes, 128, false, s_kNames, kind));
+        Assert::AreEqual (std::wstring (L"SEED: contents differ"), BlockDifferenceText::DescribeBlock (volumes, 300, false, s_kNames, kind));
+        Assert::AreEqual (std::wstring (L"SEED: contents differ"), BlockDifferenceText::DescribeBlock (volumes, 310, true, s_kNames, kind));
+        Assert::AreEqual (std::wstring(), BlockDifferenceText::DescribeBlock (volumes, 310, false, s_kNames, kind), L"a file's blocks are each image's");
+    }
+
+
     TEST_METHOD (FormatSummary_IsASentenceOfEachKind)
     {
         vector<VolumeDifferences>  volumes = MakeVolumes();

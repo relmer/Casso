@@ -102,9 +102,10 @@ public:
     //  The height Layout takes: the two rows, each with the gap under it.
     static int  GetHeightPx (const DxuiDpiScaler & scaler) { return 2 * (scaler.ToPx ((int) kRowDip) + scaler.ToPx ((int) kPadDip)); }
 
-    //  The block's title and capsules, the field line, and whether there is
-    //  a block before and after it.
-    void  ShowBlock    (const std::wstring & title, vector<BlockCapsule> capsules);
+    //  The block's title, in titleArgb or the text color for 0, and its
+    //  capsules, the field line, and whether there is a block before and
+    //  after it.
+    void  ShowBlock    (const std::wstring & title, vector<BlockCapsule> capsules, uint32_t titleArgb = 0);
     void  SetFieldLine (std::wstring line)            { m_fieldLine = std::move (line); }
     void  SetSteps     (bool hasPrevious, bool hasNext);
 
@@ -166,6 +167,7 @@ private:
     BlockEditState          m_state;
     bool                    m_isLongJob  = false;
     std::wstring            m_title;
+    uint32_t                m_titleArgb  = 0;   // the title's color, or 0 for the text color
     vector<BlockCapsule>    m_capsules;
     std::wstring            m_fieldLine;
     RECT                    m_titleRect  = {};

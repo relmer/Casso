@@ -28,8 +28,8 @@ void BlockHexPane::Create (DxuiPanel & parent)
     m_hexB   = parent.CreateChild<BlockHexView>();
     m_fields = parent.CreateChild<BlockFieldsView>();
 
-    InitView (*m_hexA, m_streamA);
-    InitView (*m_hexB, m_streamB);
+    InitView (*m_hexA, m_streamA, false);
+    InitView (*m_hexB, m_streamB, true);
 
     m_hexB->SetVisible (false);
 
@@ -54,17 +54,44 @@ void BlockHexPane::Create (DxuiPanel & parent)
 //  BlockHexPane::InitView
 //
 //  The Sector data tab's view settings, with as many bytes across as fit,
-//  or the columns chosen in the view's menu.
+//  or the columns chosen in the view's menu. A block that differs has why
+//  after its number, both in the difference's color.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void BlockHexPane::InitView (BlockHexView & view, BoxedHexStream & stream)
+void BlockHexPane::InitView (BlockHexView & view, BoxedHexStream & stream, bool isB)
 {
     InspectorHexLook::InitView (view);
 
     stream.SetAbsentMark (InspectorHexLook::kMarkPad);
-    stream.SetLabel      ([] (uint32_t block) { return L"Block " + NumberFormat::FormatInteger (block); });
-    stream.SetStyle      ([this] (uint32_t block) { return GetBoxStyle (block); });
+    stream.SetLabel      ([this, isB] (uint32_t block)
+    {
+        std::wstring  reason;
+        uint32_t      argb = 0;
+
+
+
+        if (m_describe)
+        {
+            (void) m_describe (block, isB, reason, argb);
+        }
+
+        return L"Block " + NumberFormat::FormatInteger (block) + (reason.empty() ? std::wstring() : L": " + reason);
+    });
+    stream.SetStyle      ([this, isB] (uint32_t block)
+    {
+        BoxedHexStream::BoxStyle  style = GetBoxStyle (block);
+        std::wstring              reason;
+
+
+
+        if (m_describe)
+        {
+            (void) m_describe (block, isB, reason, style.labelArgb);
+        }
+
+        return style;
+    });
 
     view.SetSource      (&stream);
     view.SetPaintTheme  (&m_look.GetPanelTheme());

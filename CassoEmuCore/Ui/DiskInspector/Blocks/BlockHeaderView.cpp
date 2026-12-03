@@ -276,10 +276,11 @@ void BlockHeaderView::LayoutPath (int top, int row, const DxuiDpiScaler & scaler
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void BlockHeaderView::ShowBlock (const std::wstring & title, vector<BlockCapsule> capsules)
+void BlockHeaderView::ShowBlock (const std::wstring & title, vector<BlockCapsule> capsules, uint32_t titleArgb)
 {
-    m_title    = title;
-    m_capsules = std::move (capsules);
+    m_title     = title;
+    m_titleArgb = titleArgb;
+    m_capsules  = std::move (capsules);
 }
 
 
@@ -461,7 +462,7 @@ void BlockHeaderView::PaintTitle (IDxuiPainter & painter, IDxuiTextRenderer & te
     hr = text.MeasureStringWeighted (m_title.c_str(), title, DxuiTheme::kBodyFace, DxuiFontWeight::SemiBold, w, h);
     IGNORE_RETURN_VALUE (hr, S_OK);
 
-    hr = text.DrawString (m_title.c_str(), x, top, w + 1.0f, height, theme.Foreground(), title, DxuiTheme::kBodyFace,
+    hr = text.DrawString (m_title.c_str(), x, top, w + 1.0f, height, m_titleArgb != 0 ? m_titleArgb : theme.Foreground(), title, DxuiTheme::kBodyFace,
                           DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::SemiBold, false);
     IGNORE_RETURN_VALUE (hr, S_OK);
 

@@ -41,6 +41,7 @@ public:
     static constexpr float  kHexScrollDip = 12.0f;   // room for the hex view's vertical scroll bar
 
     using ViewBlockFn = std::function<void (uint32_t block)>;
+    using DescribeFn  = std::function<bool (uint32_t block, bool isB, std::wstring & outReason, uint32_t & ioArgb)>;
 
     //  A view's rows in view: its top row, the bytes across a row, the whole
     //  rows that fit once it has measured a row, and its height and a guess
@@ -65,6 +66,9 @@ public:
     //  Called when the view's block changes by scrolling or a click, but
     //  not when the pane scrolls to the current block.
     void  SetOnViewBlock (ViewBlockFn fn) { m_onViewBlock = std::move (fn); }
+
+    //  Why a box's block differs, and the difference's color, for its label.
+    void  SetDescribe (DescribeFn fn) { m_describe = std::move (fn); }
 
     BlockHexView     & GetHexView  () const { return *m_hexA; }
     BlockHexView     & GetHexViewB () const { return *m_hexB; }
@@ -156,7 +160,7 @@ private:
         int32_t   pairOffset = -1;
     };
 
-    void  InitView        (BlockHexView & view, BoxedHexStream & stream);
+    void  InitView        (BlockHexView & view, BoxedHexStream & stream, bool isB);
     void  CopyBlock       (BlockInspectorModel & model, uint32_t block);
     void  MarkFieldBytes  (vector<uint8_t> & ioMarks, uint32_t offset, uint32_t length, int32_t pairOffset, uint8_t mark) const;
     bool  SyncRows        ();
@@ -178,6 +182,7 @@ private:
     HexPairLayout::Frames         m_pair;
     InspectorHexLook              m_look;
     ViewBlockFn                   m_onViewBlock;
+    DescribeFn                    m_describe;
     int64_t                       m_drawn        = -1;
     uint32_t                      m_current      = 0;
     int                           m_rowGuessPx   = 0;   // a row's height before the view has measured one

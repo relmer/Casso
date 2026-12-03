@@ -112,6 +112,12 @@ public:
     //  "2 of 5 differences", or "5 differences" with none selected.
     static std::wstring  FormatPosition (int step, size_t count);
 
+    //  Why an image's block is marked as differing, for the block's label, as
+    //  "Marked as used but not part of any file", with the kind of the
+    //  difference. Empty for a block that doesn't differ, and outKind isn't
+    //  set.
+    static std::wstring  DescribeBlock (const vector<VolumeDifferences> & volumes, uint32_t block, bool isB, const SideNames & names, VolumeDifferenceKind & outKind);
+
 private:
     static void          AddRow        (const VolumeDifferences & volume, const DifferenceRow & row, int parent, int depth, const SideNames & names, vector<BlockDifferenceItem> & ioItems);
     static std::wstring  GetRowName    (const DifferenceRow & row);
@@ -119,4 +125,6 @@ private:
     static std::wstring  MakeKey       (const vector<BlockDifferenceItem> & items, int parent, wchar_t type, VolumeDifferenceKind kind, const std::wstring & name);
     static uint32_t      ToImage       (uint32_t first, uint32_t block);
     static bool          IsPositionRun (const DifferenceRow & row);
+    static const DifferenceRow *  FindBlockRow (const DifferenceRow & row, uint32_t block, bool isB);
+    static std::wstring           GetBlockReason (const DifferenceRow & row, bool isB, const SideNames & names);
 };

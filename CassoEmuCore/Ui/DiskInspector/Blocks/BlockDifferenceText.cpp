@@ -679,3 +679,128 @@ std::wstring BlockDifferenceText::FormatPosition (int step, size_t count)
 
     return NumberFormat::FormatInteger (step + 1) + L" of " + total;
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockDifferenceText::DescribeBlock
+//
+//  The first row that marks the block, as BlockCellColors::BuildKinds
+//  colors the maps: a row before its children, and a row without a path
+//  for the same blocks in both images.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring BlockDifferenceText::DescribeBlock (const vector<VolumeDifferences> & volumes, uint32_t block, bool isB, const SideNames & names, VolumeDifferenceKind & outKind)
+{
+    const DifferenceRow  * found = nullptr;
+    uint32_t               first = 0;
+
+
+
+    for (const VolumeDifferences & volume : volumes)
+    {
+        first = isB ? volume.firstB : volume.firstA;
+
+        for (size_t i = 0; found == nullptr && block >= first && i < volume.rows.size(); i++)
+        {
+            found = FindBlockRow (volume.rows[i], block - first, isB);
+        }
+
+        if (found != nullptr)
+        {
+            outKind = found->kind;
+            return GetBlockReason (*found, isB, names);
+        }
+    }
+
+    return std::wstring();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockDifferenceText::FindBlockRow
+//
+//  The row or child row that marks a block of the volume, or null.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const DifferenceRow * BlockDifferenceText::FindBlockRow (const DifferenceRow & row, uint32_t block, bool isB)
+{
+    bool                   isBoth = row.path.empty();
+    const DifferenceRow  * found  = nullptr;
+
+
+
+    for (const vector<uint32_t> * blocks : { &row.blocksA, &row.blocksB })
+    {
+        if ((isBoth || blocks == (isB ? &row.blocksB : &row.blocksA)) && std::find (blocks->begin(), blocks->end(), block) != blocks->end())
+        {
+            return &row;
+        }
+    }
+
+    for (size_t i = 0; found == nullptr && i < row.children.size(); i++)
+    {
+        found = FindBlockRow (row.children[i], block, isB);
+    }
+
+    return found;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockDifferenceText::GetBlockReason
+//
+//  A run marked used in one image: "Marked as used but not part of any
+//  file", or "Used by PATH, free in B.po", in the image that marks it, and
+//  "Free here, ..." in the other. A file's row: what differs in it, or which image has
+//  it. A structure's or free space's row: that its blocks differ.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring BlockDifferenceText::GetBlockReason (const DifferenceRow & row, bool isB, const SideNames & names)
+{
+    bool                  isUsedHere = row.usedIn == (isB ? 1 : 0);
+    const std::wstring  & usedName   = row.usedIn == 0 ? names.a : names.b;
+
+
+
+    if (row.usedIn >= 0 && row.owner.empty())
+    {
+        return isUsedHere ? std::wstring (L"Marked as used but not part of any file") : L"Free here, marked as used in " + usedName + L" but not part of any file";
+    }
+
+    if (row.usedIn >= 0)
+    {
+        return isUsedHere ? L"Used by " + row.owner + L", free in " + (row.usedIn == 0 ? names.b : names.a) : L"Free here, used by " + row.owner + L" in " + usedName;
+    }
+
+    if (IsPositionRun (row))
+    {
+        return row.blocks.size() == 1 ? BlockComparison::FormatDetails (row.blocks.front().difference) : std::wstring (L"Contents differ");
+    }
+
+    if (row.kind == VolumeDifferenceKind::OnlyInA || row.kind == VolumeDifferenceKind::OnlyInB)
+    {
+        return row.path + L": " + GetKindName (row.kind, names);
+    }
+
+    if (!row.path.empty())
+    {
+        return row.path + (row.isContents && row.isEntry ? L": contents and entry differ" : row.isEntry ? L": entry differs" : L": contents differ");
+    }
+
+    return GetRowName (row) + L" differs";
+}

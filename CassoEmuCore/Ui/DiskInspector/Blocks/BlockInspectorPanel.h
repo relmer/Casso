@@ -228,6 +228,7 @@ private:
     void            CopyBlockAcross  (bool isIntoB);
     bool            OnNavigateKey    (const DxuiKeyEvent & ev);
     void            ShowBytes        (bool isScroll = false);
+    bool            DescribeDifference (uint32_t block, bool isB, std::wstring & outReason, uint32_t & ioArgb) const;
     void            Present          ();
     void            RefreshScrolled  ();
     void            PresentScrolled  ();
