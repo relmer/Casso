@@ -85,8 +85,8 @@ public:
 
     //  The infobar over the tabs: the volume's verdict and first finding,
     //  with Repair... while Repair is available; empty text hides it.
-    void                 SetNotice (const std::wstring & text, bool isBad, bool canRepair, ActionFn onRepair);
-    const DxuiInfoBar     & GetNotice () const { return *m_notice; }
+    void                  SetNotice (const std::wstring & text, bool isBad, bool canRepair, ActionFn onRepair);
+    const DxuiInfoBar   & GetNotice () const { return *m_notice; }
 
     //  Reads the model again after a change, once the current block is
     //  loaded. A block not loaded yet is loaded by a job first.
