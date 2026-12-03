@@ -141,6 +141,13 @@ public:
         drive.reads    = 3;
         Assert::AreEqual (std::wstring (L"Raw capture: between tracks, track 12.25, read 1 of 3"), FullSendPanel::DescribeCapture (drive));
 
+        //  A read after the first kWholeReads times the track's zero bits.
+        drive.pass     = 1;
+        drive.position = 16;
+        drive.read     = 7;
+        drive.reads    = 11;
+        Assert::AreEqual (std::wstring (L"Raw capture: whole tracks, track 4.00, measuring timing 7 of 11"), FullSendPanel::DescribeCapture (drive));
+
         drive.state       = FullSendDiskState::Sent;
         drive.diskSeconds = 143.0;
         drive.lineSeconds = 303.0;

@@ -754,13 +754,15 @@ Error:
 //
 //  `reads` more reads of a position, at 8, 12 and 8 cycles as a whole
 //  track's are, waiting on no marker,
-//  after the reads it has.
+//  after the reads it has. Progress is reported as a running count for the
+//  position.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT CassoLinkCapture::ReadMore (Run & run, int reads, Position & ioPosition, bool zeroBits)
 {
-    HRESULT  hr = S_OK;
+    HRESULT  hr     = S_OK;
+    int      before = (int) ioPosition.reads.size();
 
 
 
@@ -775,7 +777,7 @@ HRESULT CassoLinkCapture::ReadMore (Run & run, int reads, Position & ioPosition,
 
         CBREx (!stopped, HRESULT_FROM_WIN32 (ERROR_CANCELLED));
 
-        hr = ReadOnce (run, ioPosition.position, delay, read + 1, reads, CassoLinkHost::kNoSync, {}, bytes, missed);
+        hr = ReadOnce (run, ioPosition.position, delay, before + read + 1, before + reads, CassoLinkHost::kNoSync, {}, bytes, missed);
         CHR (hr);
 
         ioPosition.reads.push_back (std::move (bytes));

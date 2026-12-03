@@ -2,6 +2,7 @@
 
 #include "CassoExplorer/FullSendDialog.h"
 #include "CassoLink/FullSend/FullSendManifest.h"
+#include "CassoLink/Session/CassoLinkCapture.h"
 #include "Core/TextEncoding.h"
 
 
@@ -784,7 +785,8 @@ std::wstring FullSendPanel::DescribeBlocks (const FullSendDriveStatus & drive)
 //  FullSendPanel::DescribeCapture
 //
 //  Where a raw capture is, and once it is done, its time on the disk and on
-//  the line. Empty for a disk not captured raw.
+//  the line. A read after a position's first kWholeReads is one that times
+//  its zero bits. Empty for a disk not captured raw.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -805,8 +807,8 @@ std::wstring FullSendPanel::DescribeCapture (const FullSendDriveStatus & drive)
         return L"Raw capture: starting";
     }
 
-    return std::format (L"Raw capture: {}, track {:.2f}, read {} of {}", drive.pass == 1 ? L"whole tracks" : L"between tracks",
-                        drive.position / 4.0, drive.read, drive.reads);
+    return std::format (L"Raw capture: {}, track {:.2f}, {} {} of {}", drive.pass == 1 ? L"whole tracks" : L"between tracks",
+                        drive.position / 4.0, drive.read > CassoLinkCapture::kWholeReads ? L"measuring timing" : L"read", drive.read, drive.reads);
 }
 
 
