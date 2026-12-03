@@ -628,7 +628,7 @@ void CassoLinkDiskDialog::ChooseKind (int index)
 //  The dropdown lists the disks of the size's file types, keeping the one
 //  chosen when it's still listed. A path whose file type can't store the
 //  size gets the size's usual extension: .dsk for 140K, .po for 800K. A
-//  140K boot disk gets .dsk in place of .po; only the ProDOS disk keeps .po.
+//  140K boot disk gets .dsk in place of .po. A 140K ProDOS disk stays .po.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
