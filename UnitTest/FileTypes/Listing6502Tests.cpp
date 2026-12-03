@@ -46,6 +46,25 @@ public:
     }
 
 
+    //  LDA #$01, then a BNE past STA $E100BD, which the 6502 decodes as SAX
+    //  and the first byte of an SBC that the branch goes into, then RTS.
+    TEST_METHOD (BranchIntoAnInstruction_SkipsA65816Instruction)
+    {
+        std::vector<Byte>          bytes = { 0xA9, 0x01, 0xD0, 0x04, 0x8F, 0xBD, 0x00, 0xE1, 0x60 };
+        std::vector<std::wstring>  lines;
+
+
+
+        PreviewDecoder::RenderDisassembly (bytes, 0x2000, VolumeKind::ProDos, false, lines, DisassemblyCpu::Mos6502Undocumented);
+
+        Assert::AreEqual ((size_t) 5, lines.size());
+        Assert::IsTrue   (lines[1].ends_with (L"BNE L2008"),                  lines[1].c_str());
+        Assert::IsTrue   (lines[2].find (L"STA $E100BD") != std::wstring::npos, lines[2].c_str());
+        Assert::IsTrue   (lines[2].ends_with (L"65816"),                      lines[2].c_str());
+        Assert::IsTrue   (lines[4].ends_with (L"RTS"),                        lines[4].c_str());
+    }
+
+
     TEST_METHOD (BranchTarget_IsALabel)
     {
         std::vector<std::wstring>  lines = List ({ 0xA2, 0x03, 0xCA, 0xD0, 0xFD, 0x60 });
