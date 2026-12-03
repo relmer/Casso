@@ -35,7 +35,6 @@ public:
     static constexpr float     kHexShare      = 0.60f;   // the hex view's share of the width beside the fields at first
     static constexpr float     kMinHex        = 0.30f;
     static constexpr float     kMaxHex        = 0.85f;
-    static constexpr int       kMinFieldsDip  = 64;      // the shortest fields list under the hex view: its header and two rows
 
     float  GetMapShare  () const { return m_mapShare; }
     float  GetTabsShare () const { return m_tabsShare; }

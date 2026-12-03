@@ -1792,8 +1792,8 @@ void BlockInspectorPanel::FitFields()
     else
     {
         //  Under the hex view, the fields are as tall as their rows, no
-        //  shorter than BlockPanelSplitters::kMinFieldsDip.
-        fieldsH = std::max (m_hexPane.GetFields().MeasureHeightPx(), m_scaler.ToPx (BlockPanelSplitters::kMinFieldsDip));
+        //  shorter than BlockFieldsView::kLeastRows rows.
+        fieldsH = std::max (m_hexPane.GetFields().MeasureHeightPx(), m_hexPane.GetFields().MeasureLeastHeightPx());
 
         m_splitters.FitHexAbove ((float) (height - splitter - fieldsH) / (float) height);
     }
@@ -1935,7 +1935,7 @@ bool BlockInspectorPanel::OnMouse (const DxuiMouseEvent & ev)
     RECT                        bounds  = GetBounds();
     bool                        isMoved = false;
     BlockPanelSplitters::Areas  areas   = { bounds, { m_frames.mapColumn.left, m_frames.tabContent.top, m_frames.mapColumn.right, m_frames.mapColumn.bottom },
-                                            m_frames.blockArea, m_frames.isFieldsBeside, m_scaler.ToPx (BlockPanelSplitters::kMinFieldsDip) };
+                                            m_frames.blockArea, m_frames.isFieldsBeside, m_hexPane.GetFields().MeasureLeastHeightPx() };
 
 
 

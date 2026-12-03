@@ -27,9 +27,10 @@
 class BlockFieldsView : public IDxuiControl
 {
 public:
-    static constexpr float  kRowDip  = 20.0f;      // the heading line over the list
-    static constexpr float  kFontDip = 12.0f;
-    static constexpr float  kPadDip  = 12.0f;
+    static constexpr float  kRowDip    = 20.0f;      // the heading line over the list
+    static constexpr float  kFontDip   = 12.0f;
+    static constexpr float  kPadDip    = 12.0f;
+    static constexpr int    kLeastRows = 3;          // the fewest rows the list is drawn with under the hex view
 
     using FieldFn = std::function<void (const BlockField * field)>;
 
@@ -72,8 +73,12 @@ public:
 
     //  The width at which the heading and every column fit whole, and the
     //  height at which the heading, the list's header and every row fit.
-    int  MeasureWidthPx  (IDxuiTextRenderer & text) const;
-    int  MeasureHeightPx () const;
+    int  MeasureWidthPx       (IDxuiTextRenderer & text) const;
+    int  MeasureHeightPx      () const;
+
+    //  The height at which the heading, the list's header and kLeastRows rows
+    //  fit, the shortest the list is drawn under the hex view.
+    int  MeasureLeastHeightPx () const;
 
     //  The row under a point, or -1.
     int  FindRowAt (POINT pointPx) const;

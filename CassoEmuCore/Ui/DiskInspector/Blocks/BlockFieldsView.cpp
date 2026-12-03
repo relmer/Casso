@@ -608,6 +608,21 @@ int BlockFieldsView::MeasureHeightPx() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BlockFieldsView::MeasureLeastHeightPx
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int BlockFieldsView::MeasureLeastHeightPx() const
+{
+    return m_scaler.ToPx ((int) kRowDip) + m_list.GetHeaderHeightPx() + kLeastRows * m_scaler.ToPx (m_list.GetRowHeightDip()) + m_scaler.ToPx ((int) kPadDip);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BlockFieldsView::MeasureWidthPx
 //
 //  The heading's width or every column fitted to its cells, whichever is
