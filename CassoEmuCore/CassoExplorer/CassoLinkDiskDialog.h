@@ -51,6 +51,7 @@ public:
     bool  TryMeasureHeightPx (IDxuiTextRenderer & text, const IDxuiTheme & theme, int widthPx, int & heightPx) override;
 
     int   GetRequiredHeightPx (int widthPx) { return Arrange (RECT { 0, 0, widthPx, 0 }, m_scaler, false); }
+    void  Relayout            () { Layout (GetBounds(), m_scaler); }
 
 private:
     static constexpr int  kLabelWidthDip      = 100;

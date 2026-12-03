@@ -596,12 +596,6 @@ void CassoLinkDiskDialog::ChooseKind (int index)
     m_combo.SetVisible (needs);
     m_browse.SetVisible (needs);
 
-    //  Rebuild the Tab order so that it includes the disk row when visible.
-    if (GetHwnd() != nullptr)
-    {
-        RefreshFocusOrder (&m_kinds);
-    }
-
     if (m_request.showSize && options.size() == 2)
     {
         options[1].enabled = LinkDiskChoices::CanBeSize (GetKind(), LinkDiskChoices::Size::Disk35);
@@ -732,8 +726,12 @@ void CassoLinkDiskDialog::Revalidate()
 
     FitToContent();
 
-    if (GetHwnd() != nullptr)
+    //  The Tab order is sorted by position, so the rows are placed before
+    //  it is rebuilt to include the rows visible now.
+    if (GetHwnd() != nullptr && m_body != nullptr)
     {
+        m_body->Relayout();
+        RefreshFocusOrder (&m_kinds);
         Invalidate();
     }
 }
