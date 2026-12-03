@@ -1614,6 +1614,54 @@ void BlockInspectorPanel::SetFieldsPlace (BlockInspectorLayout::FieldsPlace plac
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BlockInspectorPanel::SetPanes
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockInspectorPanel::SetPanes (const BlockPanes & panes)
+{
+    m_splitters.SetPanes ((float) panes.mapShare, (float) panes.tabsShare, (float) panes.hexShare, panes.isFieldsCollapsed);
+
+    if (m_scaler.GetDpi() != 0)
+    {
+        Layout (GetBounds(), m_scaler);
+    }
+
+    NotifyChanged();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorPanel::GetPanes
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockInspectorPanel::GetPanes (BlockPanes & inOut) const
+{
+    float  map  = 0.0f;
+    float  tabs = 0.0f;
+    float  hex  = 0.0f;
+
+
+
+    m_splitters.GetPanes (map, tabs, hex);
+
+    inOut.mapShare          = map;
+    inOut.tabsShare         = tabs;
+    inOut.hexShare          = hex;
+    inOut.isFieldsCollapsed = m_splitters.IsCollapsed();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BlockInspectorPanel::OnAreaButton
 //
 //  The fields' button moves the fields to the other place, which then
@@ -1673,10 +1721,11 @@ void BlockInspectorPanel::LayoutTabs (const BlockInspectorLayout::Frames & f, co
     bool                       isList = m_tab == Tab::Issues;
     vector<DxuiTabStrip::Tab>  tabs;
     int                        x      = f.tabs.left;
+    std::wstring               issues = std::format (L"Issues ({})", m_issues->GetIssues().size());
 
 
 
-    for (LPCWSTR label : { L"Contents", L"Issues", L"Differences" })
+    for (const std::wstring & label : { std::wstring (L"Contents"), issues, std::wstring (L"Differences") })
     {
         if (tabs.size() == 2 && !m_model->IsComparing())
         {
@@ -1761,7 +1810,8 @@ void BlockInspectorPanel::LayoutMap (const RECT & column, const DxuiDpiScaler & 
 //
 //  BlockInspectorPanel::FitFields
 //
-//  For the first block, the splitter is moved so the fields list is as wide
+//  For the first block, until the hex bar is dragged or restored, the
+//  splitter is moved so the fields list is as wide
 //  as its rows, within the splitter's range, with room left in the hex view
 //  for at least BlockHexPane::kMinHexBytes in a row.
 //
@@ -1778,7 +1828,7 @@ void BlockInspectorPanel::FitFields()
 
 
 
-    if (m_text == nullptr || width <= 0 || height <= 0 || m_scaler.GetDpi() == 0 || m_splitters.IsCollapsed())
+    if (m_text == nullptr || width <= 0 || height <= 0 || m_scaler.GetDpi() == 0 || m_splitters.IsCollapsed() || m_splitters.IsHexMoved())
     {
         return;
     }

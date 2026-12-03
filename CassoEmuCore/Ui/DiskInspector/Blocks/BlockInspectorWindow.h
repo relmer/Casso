@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "Config/DiskInspectorPrefs.h"
 #include "Devices/Disk/Inspector/Blocks/BlockInspectorModel.h"
 #include "Seams/Win32Clipboard.h"
 #include "Seams/Win32DriveSpace.h"
@@ -90,6 +91,12 @@ public:
     void  SetFieldsPlace (int place);
     int   GetFieldsPlace () const;
 
+    //  The layouts on one image and while comparing. A comparison's start or
+    //  end stores the layout and maximized state of the previous mode and
+    //  applies the other's.
+    void  SetPanes       (const BlockPanes & single, const BlockPanes & compare);
+    void  GetPanes       (BlockPanes & outSingle, BlockPanes & outCompare);
+
     //  The block map's Files overlay, as DiskInspectorPrefs::isBlockFiles has it.
     void  SetFilesOn     (bool isOn);
     bool  IsFilesOn      () const;
@@ -129,6 +136,9 @@ private:
     bool  CanSweepOnTop    () const;
     void  PaintSweep       (IDxuiPainter & painter);
 
+    //  Stores the mode on screen's layout, then applies isComparing's.
+    void  SwitchMode       (bool isComparing);
+
     //  m_worker follows m_model, so it is destroyed first and its thread
     //  ends before the model goes away.
     BlockInspectorModel                     m_model;
@@ -136,6 +146,8 @@ private:
     BlockFileSession                        m_session       { m_model, *this, *this };
     Win32HostDialogs                        m_dialogs;
     IHostDialogs                          * m_hostDialogs   = nullptr;
+    std::array<BlockPanes, 2>               m_panes         = { BlockPanes(), BlockPanes { .isMaximized = true } };   // on one image, then while comparing
+    size_t                                  m_mode          = 0;      // m_panes' index of the mode on screen
     Win32Clipboard                          m_clipboard;
     Win32DriveSpace                         m_drives;
     InspectorCommands                       m_commands;

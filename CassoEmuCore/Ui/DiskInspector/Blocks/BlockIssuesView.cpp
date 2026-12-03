@@ -123,6 +123,7 @@ void BlockIssuesView::Refresh()
     }
 
     SetRows (std::move (rows));
+    FitColumnsToContent();
 }
 
 

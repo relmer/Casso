@@ -560,6 +560,12 @@ public:
     void                Layout         (const RECT & boundsDip, const DxuiDpiScaler & scaler) override;
     void                Paint          (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
 
+    //  A tree row's indent per level, and the width of its chevron's box.
+    int                 GetTreeStepPx  () const { return m_scaler.ToPx (s_kTreeStepDip); }
+
+    //  How far a tree row's depth and chevron move its text.
+    int                 GetTreeLeadPx  (const Cell & cell) const { return cell.treeDepth < 0 ? 0 : (cell.treeDepth + 1) * GetTreeStepPx(); }
+
     IDxuiControl        & AsControl    ()       { return *this; }
     const IDxuiControl  & AsControl    () const { return *this; }
 
@@ -615,6 +621,7 @@ private:
     static constexpr int    s_kSortGlyphWidthDip = 10;
     static constexpr int    s_kScrollbarWidthDip = 10;
     static constexpr int    s_kCellIconDip       = 16;
+    static constexpr int    s_kTreeStepDip       = 16;
     static constexpr int    s_kMinColWidthDip    = 48;
     static constexpr int    s_kWrapMinWidthDip   = 160;
     static constexpr int    s_kResizeGrabDip     = 4;

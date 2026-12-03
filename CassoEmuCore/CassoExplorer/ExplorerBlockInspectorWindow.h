@@ -20,7 +20,9 @@ class IHostDialogs;
 //  A BlockInspectorWindow as InspectorWindowSet drives it, for an image file
 //  of blocks: opened over the Explorer window with that window's icon. It
 //  has no walkthrough. Its saved state is the placement the inspector
-//  windows share, and where the block fields go.
+//  windows share, where the block fields go, and its layouts on one image
+//  and while comparing. A comparison maximizes the window as its layout
+//  has it, so the set's Maximize doesn't apply.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -44,7 +46,6 @@ public:
     HWND     GetHwnd         () const override;
     bool     ConfirmExit     () override;
     void     Close           () override;
-    void     Maximize        () override;
 
 private:
     std::wstring                           m_path;

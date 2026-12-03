@@ -363,8 +363,6 @@ public:
         RECT                  list   = {};
         int                   games  = -1;
         int                   row    = -1;
-        float                 indent = 0.0f;
-        float                 h      = 0.0f;
         DxuiKeyEvent          key;
 
 
@@ -384,10 +382,8 @@ public:
 
         Assert::IsTrue (contents.GetList().GetCellTextRectPx (row, BlockContentsTree::kName, cell));
 
-        text.MeasureString (std::wstring ((size_t) tree.GetItem (games).depth * 4, L' ').c_str(), contents.GetList().GetFontDip(), DxuiTheme::GetUiFace(), indent, h);
-
-        Click (panel, { list.left + cell.left + (LONG) indent + 2, list.top + (cell.top + cell.bottom) / 2 });
-        Assert::IsTrue (tree.GetItem (games).isExpanded, L"a click on the arrow opens the row");
+        Click (panel, { list.left + cell.left - contents.GetList().GetTreeStepPx() / 2, list.top + (cell.top + cell.bottom) / 2 });
+        Assert::IsTrue (tree.GetItem (games).isExpanded, L"a click on the chevron opens the row");
 
         contents.SelectItem (games);
         key.kind = DxuiKeyEventKind::Down;

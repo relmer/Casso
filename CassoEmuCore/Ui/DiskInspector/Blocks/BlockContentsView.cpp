@@ -67,7 +67,7 @@ void BlockContentsView::Create (DxuiPanel & host, BlockInspectorModel * model, c
     {
         width = (i == BlockContentsTree::kName) ? kNameDip : (i == BlockContentsTree::kType) ? kTypeDip : kColumnDip;
 
-        columns.push_back ({ titles[i], width, i + 1 == titles.size(), BlockContentsTree::IsNumberColumn (i) ? DxuiTextHAlign::Right : DxuiTextHAlign::Left });
+        columns.push_back ({ titles[i], width, false, BlockContentsTree::IsNumberColumn (i) ? DxuiTextHAlign::Right : DxuiTextHAlign::Left });
     }
 
     m_list->SetTheme                   (theme);
@@ -148,6 +148,12 @@ void BlockContentsView::ShowRows()
     m_list->SetRowNameSource ([this] (int at) { return (at >= 0 && (size_t) at < m_tree.GetRows().size()) ? m_tree.GetItem (m_tree.GetRows()[(size_t) at]).name : std::wstring(); });
     m_list->SetSelectedRow   (row);
     m_isFilling = false;
+
+    //  Each column is as wide as its title and its widest value.
+    for (size_t column = 0; column < m_list->GetColumnCount(); column++)
+    {
+        m_list->AutoFitColumnToContent (column);
+    }
 }
 
 
@@ -168,6 +174,7 @@ const vector<DxuiListView::Cell> & BlockContentsView::GetRowCells (int row)
 
     vector<std::wstring>  texts;
     int                   item  = -1;
+    DxuiListView::Cell  * name  = nullptr;
 
 
 
@@ -181,12 +188,14 @@ const vector<DxuiListView::Cell> & BlockContentsView::GetRowCells (int row)
         item  = m_tree.GetRows()[(size_t) row];
         texts = m_tree.BuildCells (item);
 
-        texts[BlockContentsTree::kName] = FormatName (item);
-
         for (const std::wstring & text : texts)
         {
             m_rowCells[(size_t) row].push_back ({ text });
         }
+
+        name            = &m_rowCells[(size_t) row][BlockContentsTree::kName];
+        name->treeDepth = m_tree.GetItem (item).depth;
+        name->twisty    = GetTwisty (item);
 
         m_rowBuilt[(size_t) row] = true;
     }
@@ -200,30 +209,25 @@ const vector<DxuiListView::Cell> & BlockContentsView::GetRowCells (int row)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  BlockContentsView::FormatName
+//  BlockContentsView::GetTwisty
 //
 //  While searching, every row on screen is open.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring BlockContentsView::FormatName (int item) const
+DxuiListView::Cell::Twisty BlockContentsView::GetTwisty (int item) const
 {
-    const BlockContentsItem  & it       = m_tree.GetItem (item);
-    bool                       isOpen   = it.isExpanded || !m_tree.GetQuery().empty();
-    std::wstring               name     = std::wstring ((size_t) it.depth * kIndentSpaces, L' ');
-
-
-
-    if (m_tree.IsExpandable (item))
+    if (!m_tree.IsExpandable (item))
     {
-        name += isOpen ? s_kpszSmallTriangleDown : s_kpszSmallTriangleRight;
-    }
-    else
-    {
-        name += L' ';
+        return DxuiListView::Cell::Twisty::None;
     }
 
-    return name + L' ' + it.name;
+    if (m_tree.GetItem (item).isExpanded || !m_tree.GetQuery().empty())
+    {
+        return DxuiListView::Cell::Twisty::Expanded;
+    }
+
+    return DxuiListView::Cell::Twisty::Collapsed;
 }
 
 
@@ -478,24 +482,17 @@ void BlockContentsView::Choose (int item)
 //
 //  BlockContentsView::OnPress
 //
-//  The arrow is after the row's indent at the start of its name, as
-//  FormatName writes it. A press from the indent's end to past the arrow's
-//  space is on the arrow.
+//  The chevron's box is the tree step just left of the name's text.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool BlockContentsView::OnPress (const DxuiMouseEvent & ev)
 {
-    RECT          bounds = m_list->GetBounds();
-    RECT          cell   = {};
-    int           row    = -1;
-    int           item   = -1;
-    float         font   = 0.0f;
-    float         indent = 0.0f;
-    float         arrow  = 0.0f;
-    float         h      = 0.0f;
-    float         x      = 0.0f;
-    std::wstring  lead;
+    RECT  bounds = m_list->GetBounds();
+    RECT  cell   = {};
+    int   row    = -1;
+    int   item   = -1;
+    int   x      = 0;
 
 
 
@@ -519,15 +516,9 @@ bool BlockContentsView::OnPress (const DxuiMouseEvent & ev)
         return false;
     }
 
-    font = m_list->GetFontDip() * (float) m_list->GetDpi() / (float) USER_DEFAULT_SCREEN_DPI;
-    lead = std::wstring ((size_t) m_tree.GetItem (item).depth * kIndentSpaces, L' ');
+    x = ev.positionDip.x - bounds.left;
 
-    m_text->MeasureString (lead.c_str(), font, DxuiTheme::GetUiFace(), indent, h);
-    m_text->MeasureString ((std::wstring (s_kpszSmallTriangleRight) + L"  ").c_str(), font, DxuiTheme::GetUiFace(), arrow, h);
-
-    x = (float) (ev.positionDip.x - bounds.left - cell.left);
-
-    if (x < indent || x > indent + arrow)
+    if (x < cell.left - m_list->GetTreeStepPx() || x >= cell.left)
     {
         return false;
     }

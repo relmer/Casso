@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "Config/DiskInspectorPrefs.h"
 #include "Ui/DiskInspector/Blocks/BlockAreaButtons.h"
 #include "Ui/DiskInspector/Blocks/BlockCompareSession.h"
 #include "Ui/DiskInspector/Blocks/BlockContentsView.h"
@@ -176,6 +177,11 @@ public:
     //  is pressed, then beside or below the hex views as chosen.
     void                               SetFieldsPlace (BlockInspectorLayout::FieldsPlace place);
     BlockInspectorLayout::FieldsPlace  GetFieldsPlace () const { return m_fieldsPlace; }
+
+    //  The splitters' places and the fields' collapse, as one mode's
+    //  BlockPanes has them. The window's maximized state isn't the panel's.
+    void  SetPanes (const BlockPanes & panes);
+    void  GetPanes (BlockPanes & inOut) const;
 
     //  The buttons over the fields and, while comparing, over the hex views.
     const BlockAreaButtons  & GetAreaButtons () const { return m_buttons; }

@@ -82,6 +82,14 @@ struct DxuiListViewTypes
 
         Check         check       = Check::None;
 
+        //  A tree row: the cell is indented by its depth, and an expandable
+        //  row has a chevron ahead of the text. A depth below zero draws
+        //  neither.
+        enum class Twisty { None, Collapsed, Expanded };
+
+        int           treeDepth   = -1;
+        Twisty        twisty      = Twisty::None;
+
         //  A usage bar drawn in place of the text, filled to this fraction;
         //  negative draws none. Explorer's drive tiles have one.
         float         meter       = -1.0f;

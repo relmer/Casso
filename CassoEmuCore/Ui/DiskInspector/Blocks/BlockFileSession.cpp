@@ -328,6 +328,11 @@ void BlockFileSession::CompareWithFile (const std::wstring & path)
                             {
                                 m_otherName = name;
                                 UpdateTitle();
+
+                                if (m_onComparing)
+                                {
+                                    m_onComparing (true);
+                                }
                             }
 
                             m_view->Refresh();
@@ -349,6 +354,12 @@ void BlockFileSession::EndComparison()
     m_model.EndComparison();
     m_otherName.clear();
     UpdateTitle();
+
+    if (m_onComparing)
+    {
+        m_onComparing (false);
+    }
+
     m_view->Refresh();
 }
 
