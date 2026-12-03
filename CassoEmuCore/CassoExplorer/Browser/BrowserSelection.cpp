@@ -5,6 +5,7 @@
 #include "CassoExplorer/Browser/IBrowserSelectionSource.h"
 #include "CassoExplorer/Model/BrowserModel.h"
 #include "CassoExplorer/Model/CatalogModel.h"
+#include "CassoExplorer/Model/CollectionQuery.h"
 #include "CassoExplorer/Model/SearchQuery.h"
 #include "CassoExplorer/Model/TreeModel.h"
 #include "Machines/Apple2/Common/VolumeTypes.h"
@@ -432,6 +433,34 @@ bool BrowserSelection::AreSelectedRowsSearchFiles() const
     }
 
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BrowserSelection::CanOpenSelectedRowLocation
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BrowserSelection::CanOpenSelectedRowLocation() const
+{
+    const std::wstring &  path  = m_source.GetLocation().path;
+    bool                  mixed = SearchQuery::IsId (path) || CollectionQuery::IsId (path) || IsCassoNodeLocation (m_source.GetLocation());
+    int                   row   = m_selectedRows.empty() ? -1 : m_selectedRows[0];
+
+
+
+    if (!mixed || m_selectedRows.size() != 1 || row < 0 || (size_t) row >= m_rows.size())
+    {
+        return false;
+    }
+
+    const CatalogRow &  entry = m_rows[(size_t) row];
+
+    return !entry.hostPath.empty() && entry.imagePath.empty() && !(entry.isStockDisk && !entry.stockDownloaded);
 }
 
 

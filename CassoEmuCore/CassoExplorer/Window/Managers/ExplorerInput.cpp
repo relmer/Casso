@@ -584,7 +584,7 @@ bool ExplorerInput::HandleMouse (const DxuiMouseEvent & ev)
             int  notches = (int) m_zoomWheelNotches;
 
             m_zoomWheelNotches -= (float) notches;
-            m_context.preview.SetPreviewZoom (m_context.preview.GetShownZoom() + notches * ExplorerCommandManager::kPreviewZoomStep);
+            m_context.preview.SetPreviewZoom (m_context.preview.GetShownZoom() + notches * ExplorerCommandManager::kPreviewZoomStep, point);
         }
 
         return true;

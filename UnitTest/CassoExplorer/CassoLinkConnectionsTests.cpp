@@ -400,6 +400,59 @@ public:
 
 
 
+    //  A blank disk put in a block device in place of a ProDOS one has no
+    //  volume once the device's catalog is read again, though the device
+    //  list read at the start has the old disk's name.
+    TEST_METHOD (ABlockDeviceGivenABlankDisk_LosesTheOldVolumeOnTheNextRead)
+    {
+        Rig                         rig;
+        std::vector<LinkTreeEntry>  entries;
+        std::vector<Byte>           volume (1600 * 512, 0);
+        VolumeListing               listing;
+        VolumeKind                  kind   = VolumeKind::Unknown;
+        HRESULT                     result = S_OK;
+        std::string                 message;
+        bool                        read   = false;
+        auto                        until  = std::chrono::steady_clock::now() + std::chrono::seconds (20);
+
+        AssertSucceeded (ProDosSkeleton::Write (volume, "OLDDISK"));
+        rig.apple.blockDisk = volume;
+
+        AssertSucceeded (rig.links->Start ("Test"));
+
+        do
+        {
+            rig.links->ProbeDrives();
+            entries = rig.links->BuildTreeEntries();
+            read    = entries[0].drives.size() >= 3 && rig.links->TryGetListing ("Test", CassoLinkBlockDevices::kFirstDrive, std::string(), listing, kind, result, message);
+            std::this_thread::yield();
+        }
+        while (!read && std::chrono::steady_clock::now() < until);
+
+        //  The catalog is read before the disk is changed, so no read of the
+        //  old disk runs after the drive is invalidated.
+        Assert::IsTrue   (read);
+        Assert::AreEqual (std::wstring (L"/OLDDISK"), rig.links->BuildTreeEntries()[0].drives.back().volume);
+
+        //  The bytes are cleared in place, as the session may read them.
+        std::fill (rig.apple.blockDisk.begin(), rig.apple.blockDisk.end(), (Byte) 0);
+        rig.links->Invalidate ("Test", CassoLinkBlockDevices::kFirstDrive);
+        until = std::chrono::steady_clock::now() + std::chrono::seconds (20);
+
+        do
+        {
+            rig.links->ProbeDrives();
+            entries = rig.links->BuildTreeEntries();
+            std::this_thread::yield();
+        }
+        while (!entries[0].drives.back().volume.empty() && std::chrono::steady_clock::now() < until);
+
+        Assert::IsTrue (entries[0].drives.back().volume.empty(), L"the blank disk has no volume");
+    }
+
+
+
+
     //  A block device with no disk is labeled so, and its listing fails as
     //  a drive with no disk, which the pane reports in those words.
     TEST_METHOD (ABlockDeviceWithNoDisk_IsListedWithNoDisk)
@@ -801,7 +854,6 @@ public:
     {
     public:
         HRESULT  Read (FirewallSnapshot & outSnapshot) override { outSnapshot = snapshot; return S_OK; }
-        HRESULT  ReadActiveProfiles (FirewallProfile & outActive) override { outActive = snapshot.active; return S_OK; }
 
         FirewallSnapshot  snapshot;
     };

@@ -10,6 +10,11 @@ Entries before versioning was introduced use dates only.
 
 ### Added
 
+- Casso Explorer previews IIgs OMF files (S16, EXE and others) as colored
+  65816 code, with labels and strings. A comment after each toolbox and GS/OS call contains the call's name.
+- Casso Explorer's disassembly of SYS, BIN and REL files follows the code
+  from where it starts, labels branch and call targets, and lists data as
+  DS, ASC and HEX instead of as instructions. This includes 65816 code.
 - `--launch <image>` boots an image in a temporary copy of the last-used
   machine, with the cards and drives the image requires to boot automatically
   added. Settings changed in that copy aren't saved, and the title bar marks
@@ -24,6 +29,9 @@ Entries before versioning was introduced use dates only.
   ROM instead of the ROM the machine specifies, such as the Pig Font character
   generator for the Apple ][+.
 - Casso Explorer has Form factor, Formatted size and Last used columns.
+- Casso Explorer has a block inspector for block images: a map of the volume,
+  its contents and issues, each block's bytes and fields, and a comparison of
+  two images file by file.
 - Casso Explorer's Casso node lists every disk and tape image in its folders,
   most recently used first. Cut, copy, rename and delete them there as in
   their folders.

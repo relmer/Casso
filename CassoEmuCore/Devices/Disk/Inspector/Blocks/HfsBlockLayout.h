@@ -81,6 +81,8 @@ private:
     static constexpr uint32_t  kValence       = 4;
     static constexpr uint32_t  kDataSize      = 26;
     static constexpr uint32_t  kForkSize      = 36;
+    static constexpr uint32_t  kFinderInfo    = 4;
+    static constexpr uint32_t  kModifiedDate  = 48;
     static constexpr uint32_t  kRootId        = 2;
     static constexpr uint32_t  kExtentCount   = 3;
     static constexpr uint32_t  kExtentBytes   = 4;

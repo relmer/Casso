@@ -119,6 +119,10 @@ public:
     //  every frame; GetTickCount64 advances only every 15.6 ms or so.
     static double    GetClockMs ();
 
+    //  Stops the clock at `ms` so that two paints draw alike, or restarts it
+    //  when `ms` is negative. For tests.
+    static void      SetFrozenClockMs (double ms) { s_frozenClockMs = ms; }
+
     //  The selection color, or white, at the given alpha, for a hover mark.
     static uint32_t  GetHoverFill () { return 0x38FFFFFFu; }
     static uint32_t  GetHoverLine () { return 0xD0FFFFFFu; }
@@ -143,6 +147,7 @@ private:
     RECT      m_cull        = {};
     bool      m_isCulled    = false;
 
-    static inline Part          s_part = Part::Whole;
+    static inline Part          s_part          = Part::Whole;
     static inline vector<RECT>  s_covers;
+    static inline double        s_frozenClockMs = -1.0;
 };

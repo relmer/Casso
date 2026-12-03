@@ -65,6 +65,7 @@ private:
     static constexpr Byte      kSubdirHeader    = 0xE;
     static constexpr Byte      kVolumeHeader    = 0xF;
     static constexpr uint32_t  kResourceFork    = 0x100;
+    static constexpr uint32_t  kOffForkEof      = 0x05;
     static constexpr uint32_t  kFinderInfo      = 0x08;
     static constexpr uint32_t  kFinderEntry     = 18;
     static constexpr Byte      kNameMask        = 0x0F;
@@ -102,12 +103,12 @@ private:
     };
 
     static bool  IsInside      (const BlockMap & map, uint32_t block) { return block != 0 && block < map.GetBlockCount(); }
-    static void  MarkBlock     (Walker & walker, uint32_t block, SectorRole role, BlockStructure structure, int owner, uint32_t node = 0);
+    static void  MarkBlock     (Walker & walker, uint32_t block, SectorRole role, BlockStructure structure, int owner, uint32_t node = 0, uint32_t tree = 0);
     static void  WalkDirectory (Walker & walker, uint32_t keyBlock, const std::wstring & prefix, int owner, int depth);
     static void  WalkEntry     (Walker & walker, const Byte * entry, uint32_t block, const std::wstring & prefix, int owner, int depth);
     static void  AddCount      (Walker & walker, uint32_t keyBlock, const std::wstring & prefix, int files, int active);
-    static void  WalkFork      (Walker & walker, int file, Byte storage, uint32_t key);
-    static void  WalkIndex     (Walker & walker, int file, uint32_t index, uint32_t & ioNode);
+    static void  WalkFork      (Walker & walker, int file, Byte storage, uint32_t key, uint32_t fork);
+    static void  WalkIndex     (Walker & walker, int file, uint32_t index, uint32_t & ioNode, uint32_t fork);
 
     static void  AnnotateDirectory    (const BlockMap & map, BlockFieldList & list);
     static void  AnnotateHeader       (const BlockMap & map, uint32_t at, BlockFieldList & list);

@@ -28,6 +28,7 @@
 #include "Seams/RawDevice/Win32PhysicalCardHost.h"
 #include "Seams/Win32LinkAnnouncements.h"
 #include "Seams/Win32NetworkChanges.h"
+#include "Seams/Win32FirewallChanges.h"
 #include "Seams/Win32HostFirewall.h"
 #include "Net/FirewallMonitor.h"
 #include "Seams/IProcessProbe.h"
@@ -278,6 +279,7 @@ private:
     Win32ProcessProbe                         m_processProbe;
     RunningCassoRegistry                      m_running;
     Win32NetworkChanges                       m_networkChanges;
+    Win32FirewallChanges                      m_firewallChanges;
     Win32LinkAnnouncements                    m_announcements;
     Win32HostFirewall                         m_hostFirewall;
     FirewallMonitor                           m_firewall;

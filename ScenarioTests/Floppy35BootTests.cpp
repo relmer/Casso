@@ -209,6 +209,37 @@ public:
     }
 
 
+    //  THE CASSOLINK BOOT DISK FOR A 3.5-INCH DRIVE BOOTS on a //c Plus from
+    //  its internal drive: the block 0 loader reads the stage through ROM
+    //  05's block driver.
+    TEST_METHOD (Apple2cPlus_BootsTheCassoLinkBlockBootDisk)
+    {
+        FakeDiskFileIo           io;
+        std::vector<PortConfig>  ports;
+        std::vector<PortConfig>  internal (1);
+        std::vector<Byte>        image;
+        LinkShimOptions          options;
+
+
+
+        AssertSucceeded (LinkProgram::BuildUniversalBlockBootDisk (options, kBlocks800K, image));
+
+        Attach (io, image, ports);
+        internal[0].name   = "internal";
+        internal[0].device = kpszApple35DriveDevice;
+        internal[0].image  = kDiskPath;
+
+        TestMachine  machine ("Apple2cPlus", internal, io);
+
+        Assert::IsTrue (machine.GetBlockMediaProblems().empty());
+
+        machine.PowerCycle();
+        GuestSession::StartFromPowerOn (machine);
+
+        Assert::IsTrue (RunUntilScreenShows (machine, "CASSOLINK LOADER", kBootCap), L"the stage runs from the internal drive");
+    }
+
+
     //  THE SAME DISK BOOTS FROM THE CARD on a ][+ and an unenhanced //e,
     //  whose ROMs don't start a SmartPort card at power on, so PR#5 starts
     //  it.

@@ -206,6 +206,7 @@
     <ClCompile Include="CassoLinkIIgsTests.cpp" />
     <ClCompile Include="CassoLinkEthernetTests.cpp" />
     <ClCompile Include="CassoLinkBlockEmulatorTests.cpp" />
+    <ClCompile Include="CassoLinkMame35Tests.cpp" />
     <ClCompile Include="CassoLinkUthernetBlockTests.cpp" />
     <ClCompile Include="CassoLinkUthernetVirtualDriveTests.cpp" />
     <ClCompile Include="CassoLinkSosDiskTests.cpp" />

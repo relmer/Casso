@@ -6,11 +6,6 @@
 
 
 
-static constexpr float    s_kPillPadDip   = 12.0f;
-static constexpr float    s_kToggleGapDip = 6.0f;
-static constexpr float    s_kToggleHDip   = 22.0f;
-static constexpr LPCWSTR  s_kpszShow      = L"Show";
-static constexpr LPCWSTR  s_kpszIgnore    = L"Ignore";
 static constexpr LPCWSTR  s_kpszOptions[] = { L"Sync widths and counts", L"Volume numbers", L"Dates" };
 
 
@@ -83,34 +78,22 @@ const Difference * DifferencesView::GetDifference (const TableRow & row) const
 bool DifferencesView::OnMouse (const DxuiMouseEvent & ev)
 {
     bool  isHandled = false;
-    int   i         = 0;
-    RECT  r         = {};
+    int   id        = 0;
 
 
 
     if (ev.kind == DxuiMouseEventKind::Down && ev.button == DxuiMouseButton::Left)
     {
-        for (i = 0; i < ComparisonText::kGroupCount && !isHandled; i++)
+        if (m_pills.TryHitFilter (ev.positionDip, id))
         {
-            r = GetToggleRect (i);
-
-            if (m_counts[i] > 0 && PtInRect (&r, ev.positionDip))
-            {
-                m_mask   ^= (1u << i);
-                isHandled = true;
-                Refresh();
-            }
+            m_mask   ^= (1u << id);
+            isHandled = true;
+            Refresh();
         }
-
-        for (i = 0; i < kOptionCount && !isHandled; i++)
+        else if (m_pills.TryHitOption (ev.positionDip, id))
         {
-            r = GetOptionRect (i);
-
-            if (PtInRect (&r, ev.positionDip))
-            {
-                ToggleOption (i);
-                isHandled = true;
-            }
+            ToggleOption (id);
+            isHandled = true;
         }
     }
 
@@ -153,66 +136,9 @@ int DifferencesView::GetTopHeightPx() const
 
 void DifferencesView::PaintTop (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, const RECT & top)
 {
-    int           i     = 0;
-    int           total = 0;
-    RECT          r     = {};
-    bool          isOn  = false;
-    std::wstring  label;
-
-
-
     FlowPills (text);
 
-    auto  paintLabel = [&] (const RECT & rect, LPCWSTR caption)
-    {
-        text.DrawString (caption, static_cast<float> (rect.left), static_cast<float> (rect.top), static_cast<float> (rect.right - rect.left),
-                         static_cast<float> (rect.bottom - rect.top), theme.ForegroundMuted(), m_scaler.ToPxf (kSmallDip), DxuiTheme::kBodyFace,
-                         DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
-    };
-
-    auto  paintToggle = [&] (const RECT & rect, const std::wstring & caption, bool isFilled)
-    {
-        painter.FillRoundedRect (static_cast<float> (rect.left), static_cast<float> (rect.top), static_cast<float> (rect.right - rect.left),
-                                 static_cast<float> (rect.bottom - rect.top), static_cast<float> (rect.bottom - rect.top) / 2,
-                                 isFilled ? theme.SelectionBackground() : theme.Background());
-        painter.OutlineRoundedRect (static_cast<float> (rect.left), static_cast<float> (rect.top), static_cast<float> (rect.right - rect.left),
-                                    static_cast<float> (rect.bottom - rect.top), static_cast<float> (rect.bottom - rect.top) / 2, m_scaler.ToPxf (1.0f),
-                                    theme.ButtonBorder());
-        text.DrawString (caption.c_str(), static_cast<float> (rect.left), static_cast<float> (rect.top), static_cast<float> (rect.right - rect.left),
-                         static_cast<float> (rect.bottom - rect.top), isFilled ? theme.Foreground() : theme.ForegroundMuted(), m_scaler.ToPxf (kSmallDip),
-                         DxuiTheme::kBodyFace, DxuiTextHAlign::Center, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
-    };
-
-    for (i = 0; i < ComparisonText::kGroupCount; i++)
-    {
-        total += m_counts[i];
-
-        if (m_counts[i] > 0)
-        {
-            isOn  = (m_mask & (1u << i)) != 0;
-            label = ComparisonText::FormatGroup (i, m_counts[i]);
-            paintToggle (GetToggleRect (i), label, isOn);
-        }
-    }
-
-    if (total > 0)
-    {
-        paintLabel (m_showLabel, s_kpszShow);
-    }
-    else
-    {
-        r = { top.left, top.top, top.right, top.top + m_scaler.ToPx (kRowDip) };
-        text.DrawString (m_session.IsBusy() ? L"Comparing" : L"No differences", static_cast<float> (r.left), static_cast<float> (r.top),
-                         static_cast<float> (r.right - r.left), static_cast<float> (r.bottom - r.top), theme.ForegroundMuted(), m_scaler.ToPxf (kTextDip),
-                         DxuiTheme::kBodyFace, DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
-    }
-
-    paintLabel (m_ignoreLabel, s_kpszIgnore);
-
-    for (i = 0; i < kOptionCount; i++)
-    {
-        paintToggle (GetOptionRect (i), s_kpszOptions[i], IsOptionOn (i));
-    }
+    m_pills.Paint (painter, text, theme, m_scaler, top, m_session.IsBusy() ? L"Comparing" : L"No differences");
 }
 
 
@@ -244,74 +170,34 @@ void DifferencesView::OnSort (int column)
 //
 //  DifferencesView::FlowPills
 //
-//  Each pill as wide as its caption, left to right after its row's label,
-//  wrapping under the first pill when the next doesn't fit. The labels
-//  share a width, so both rows of pills start at one edge. When the rows
-//  take a different height, the list is laid out again below them.
+//  A pill for each group that has differences, and the options. When the
+//  rows take a different height, the list is laid out again below them.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DifferencesView::FlowPills (IDxuiTextRenderer & text)
 {
-    int    rowH   = m_scaler.ToPx (kRowDip);
-    int    h      = m_scaler.ToPx (static_cast<int> (s_kToggleHDip));
-    int    gap    = m_scaler.ToPx (static_cast<int> (s_kToggleGapDip));
-    int    pad    = m_scaler.ToPx (static_cast<int> (s_kPillPadDip));
-    float  textPx = m_scaler.ToPxf (kSmallDip);
-    float  w      = 0;
-    float  unused = 0;
-    int    indent = 0;
-    int    x      = 0;
-    int    row    = 0;
-    int    height = 0;
+    vector<InspectorPillRows::Pill>  filters;
+    vector<InspectorPillRows::Pill>  options;
+    int                              height = 0;
 
 
-
-    auto  measure = [&] (const std::wstring & caption)
-    {
-        w = 0;
-        text.MeasureString (caption.c_str(), textPx, DxuiTheme::kBodyFace, w, unused);
-        return static_cast<int> (std::ceil (w));
-    };
-
-    auto  place = [&] (int width)
-    {
-        if (x > indent && x + width > m_boundsDip.right)
-        {
-            x = indent;
-            row++;
-        }
-
-        RECT  r = { x, m_boundsDip.top + row * rowH + (rowH - h) / 2, x + width, m_boundsDip.top + row * rowH + (rowH - h) / 2 + h };
-
-        x += width + gap;
-        return r;
-    };
-
-    indent = m_boundsDip.left + std::max (measure (s_kpszShow), measure (s_kpszIgnore)) + 2 * gap;
-
-    x            = indent;
-    m_showLabel  = { m_boundsDip.left, m_boundsDip.top, indent, m_boundsDip.top + rowH };
-    m_groupRects = {};
 
     for (int i = 0; i < ComparisonText::kGroupCount; i++)
     {
         if (m_counts[i] > 0)
         {
-            m_groupRects[i] = place (measure (ComparisonText::FormatGroup (i, m_counts[i])) + 2 * pad);
+            filters.push_back ({ i, ComparisonText::FormatGroup (i, m_counts[i]), (m_mask & (1u << i)) != 0 });
         }
     }
 
-    x = indent;
-    row++;
-    m_ignoreLabel = { m_boundsDip.left, m_boundsDip.top + row * rowH, indent, m_boundsDip.top + (row + 1) * rowH };
-
     for (int i = 0; i < kOptionCount; i++)
     {
-        m_optionRects[i] = place (measure (s_kpszOptions[i]) + 2 * pad);
+        options.push_back ({ i, s_kpszOptions[i], IsOptionOn (i) });
     }
 
-    height = (row + 1) * rowH;
+    m_pills.SetPills (std::move (filters), std::move (options));
+    height = m_pills.Flow (text, m_boundsDip, m_scaler);
 
     if (height != m_topHeightPx)
     {

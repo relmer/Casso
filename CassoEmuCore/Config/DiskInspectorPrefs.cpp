@@ -52,6 +52,7 @@ JsonValue DiskInspectorPrefs::ToJson (bool hasDriveState) const
 
     fields.emplace_back ("walkthroughSeen", JsonValue (isWalkthroughSeen));
     fields.emplace_back ("goToKind",        JsonValue ((double) goToKind));
+    fields.emplace_back ("blockFields",     JsonValue ((double) blockFields));
 
     return JsonValue (std::move (fields));
 }
@@ -91,6 +92,7 @@ void DiskInspectorPrefs::FromJson (const JsonValue & obj)
     ReadInt    (obj, "openDrives",      openDrives);
     ReadBool   (obj, "walkthroughSeen", isWalkthroughSeen);
     ReadInt    (obj, "goToKind",        goToKind);
+    ReadInt    (obj, "blockFields",     blockFields);
 
     w = std::max (w, 0);
     h = std::max (h, 0);

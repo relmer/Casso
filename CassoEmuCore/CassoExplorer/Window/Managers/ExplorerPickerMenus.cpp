@@ -116,7 +116,7 @@ std::vector<DxuiPopupMenuItem> ExplorerPickerMenus::GetListItems (int group)
 //
 //  A file's first row is the picker's confirm and a folder's is Open, each
 //  as Enter does. Explorer's icon row of Cut, Copy, Paste, Rename and Delete
-//  goes above them, then Copy as path and Properties.
+//  goes above them, then Open file location, Copy as path and Properties.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -149,6 +149,13 @@ void ExplorerPickerMenus::AddSelectionRows (std::vector<DxuiPopupMenuItem> & ite
     m_context.menus.InsertPrimaryItems (items, std::move (iconCommands));
 
     ExplorerListMenus::AddSeparator (items);
+
+    //  A file listed from several folders opens its folder with it selected.
+    if (m_context.browser.GetSelection().CanOpenSelectedRowLocation())
+    {
+        m_context.menus.AddMenuCommand (items, L"Open file &location", [this, row = selected[0]]() { m_context.listPane.HandleHomeRowAction (row, 0); });
+        m_context.menus.GetMenuCommands().back()->menuSvg = m_context.menus.GetMenuSvg (L"windows.shortcut.opencontaining");
+    }
 
     //  A stock disk has no file at its path until it is downloaded.
     if (!m_context.listPane.IsStockDiskToFetchSelected())

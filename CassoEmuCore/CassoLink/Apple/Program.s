@@ -4102,10 +4102,33 @@ fsnone: lda #ERRNOTFND
         sec
         rts
 
+; anynib: the carry is set, with tmp2 zero, when the drive doesn't return a
+; nibble in about 0.1 seconds. MAME's empty drive doesn't return any. Callers wait here
+; rather than in their read loops forever: counting slows a poll past the
+; few cycles a nibble is in the latch, so those loops don't count. X is the
+; drive's slot.
+anynib: ldx diskx
+        lda #0
+        sta tmp
+        lda #32
+        sta tmp2
+nbwait: lda Q6L,x
+        bmi nbok
+        dec tmp
+        bne nbwait
+        dec tmp2
+        bne nbwait
+        sec
+        rts
+nbok:   clc
+        rts
+
 ; rdaddr: the next address field, its volume, track, sector and checksum in
 ; avol to achk. The carry is set when none turns up in about a revolution, or
-; its epilogue or its checksum is wrong.
-rdaddr: ldx diskx
+; its epilogue or its checksum is wrong, or when the drive doesn't return a
+; nibble (anynib).
+rdaddr: jsr anynib
+        bcs rafail
         lda #0
         sta tmp
         lda #32

@@ -450,7 +450,6 @@ void ExplorerPreviewManager::FillContent()
     bool                    opened   = m_hex.OpenHostFile (preview, charset);
     bool                    error    = preview.kind == PreviewContent::Kind::Error || (hostFile && !opened);
     bool                    hex      = preview.kind == PreviewContent::Kind::Hex && (!preview.bytes.empty() || opened);
-    bool                    disasm   = preview.kind == PreviewContent::Kind::Hex && preview.disassembly;
     bool                    vars     = preview.kind == PreviewContent::Kind::Variables;
     bool                    columns  = (preview.kind == PreviewContent::Kind::Catalog && preview.lines.empty()) || vars || preview.kind == PreviewContent::Kind::Grid;
     bool                    program  = preview.kind == PreviewContent::Kind::Listing && !preview.bytes.empty();
@@ -465,7 +464,6 @@ void ExplorerPreviewManager::FillContent()
     bool                    hadThem  = m_summary->IsVisible();
     int                     mode     = !visible ? CassoExplorerCommands::kPreviewBarNone
                                      : hex      ? CassoExplorerCommands::kPreviewBarHex
-                                     : disasm   ? CassoExplorerCommands::kPreviewBarHex
                                      : program  ? CassoExplorerCommands::kPreviewBarListing
                                      : forms    ? CassoExplorerCommands::kPreviewBarPicture
                                      : picture  ? CassoExplorerCommands::kPreviewBarSave
@@ -1490,7 +1488,7 @@ int ExplorerPreviewManager::GetShownZoom() const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ExplorerPreviewManager::SetPreviewZoom (int percent)
+void ExplorerPreviewManager::SetPreviewZoom (int percent, std::optional<POINT> anchor)
 {
     int    clamped = (std::max) (CassoExplorerPrefs::kMinPreviewZoom, (std::min) (percent, CassoExplorerPrefs::kMaxPreviewZoom));
     float  zoom    = (float) clamped / 100.0f;
@@ -1507,7 +1505,7 @@ void ExplorerPreviewManager::SetPreviewZoom (int percent)
     {
         m_context.prefs.previewZoom = clamped;
 
-        m_text.SetZoom (zoom);
+        m_text.SetZoom (zoom, anchor);
         m_hex.SetZoom  (zoom);
     }
 

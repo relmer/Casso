@@ -573,7 +573,9 @@ bool CatalogModel::IsBefore (const CatalogRow & a, const CatalogRow & b, Column 
             if (a.imageClass.formattedBytes != b.imageClass.formattedBytes) { return a.imageClass.formattedBytes < b.imageClass.formattedBytes; }
             break;
 
+        //  A disk in a drive is in use now, so it is newer than any time.
         case Column::LastUsed:
+            if (a.inDrive.empty() != b.inDrive.empty()) { return a.inDrive.empty(); }
             if (a.lastUsedUnix != b.lastUsedUnix) { return a.lastUsedUnix < b.lastUsedUnix; }
             break;
 

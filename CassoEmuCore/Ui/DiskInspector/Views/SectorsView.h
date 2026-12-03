@@ -2,10 +2,11 @@
 
 #include "Pch.h"
 
+#include "Ui/DiskInspector/HexPairLayout.h"
+#include "Ui/DiskInspector/InspectorHexLook.h"
 #include "Ui/DiskInspector/InspectorView.h"
+#include "Ui/DiskInspector/SplitToggleButton.h"
 #include "Ui/DiskInspector/Blocks/BlockHexSource.h"
-
-struct HeaderItem;
 
 
 
@@ -37,7 +38,7 @@ public:
 
     //  Where B's hex view goes while comparing: beside A's or below it,
     //  whichever has more bytes visible at once, or as chosen.
-    enum class Arrangement { Auto, SideBySide, Stacked };
+    using Arrangement = HexPairLayout::Arrangement;
 
     explicit SectorsView (InspectorViewContext & context);
 
@@ -114,8 +115,6 @@ public:
     void  GoToByte   (int offset);
 
 private:
-    void   PaintHeader             (IDxuiTextRenderer & text, const IDxuiTheme & theme, const AnalyzedSector & sector, const TrackAnalysis & track);
-    void   PaintHeaderItem         (IDxuiTextRenderer & text, const IDxuiTheme & theme, const HeaderItem & item, float x, float y, float rowH) const;
     int    GetEdit                 () const;
     int    GetEditB                () const;
     void   ShowBytes               (const TrackAnalysis & track);
@@ -134,7 +133,6 @@ private:
     void   KeepInSector            (DxuiHexView & view);
     void   NoteKeptRow             ();
     int    PickBytesPerRow         (float widthPx) const;
-    int    CountShown              (bool isSide, float widthPx, float roomPx, float gapPx) const;
     void   PaintTitleRow           (IDxuiPainter & painter, IDxuiTextRenderer & text);
     void   PaintToggle             (IDxuiPainter & painter);
     void   FollowSelection         ();
@@ -142,27 +140,26 @@ private:
     void   SelectUnpairedSlot      (int slot);
     bool   IsUnpairedSelected      () const;
     int    HitTest                 (POINT pointPx) const;
-    bool   PickStyle               (const BlockHexSource & source, uint64_t offset, uint8_t mark, bool isSelected, DxuiHexViewTypes::ByteStyle & outStyle) const;
 
     static int  HitTest (const DxuiHexView & view, POINT pointPx);
 
-    DxuiHexView     m_hexA;
-    DxuiHexView     m_hexB;
-    DxuiHexViewLink m_link;
-    BlockHexSource  m_sourceA;
-    BlockHexSource  m_sourceB;
-    DxuiTheme       m_panelTheme;
-    EditRowFn       m_editRow;
-    OpenFn          m_onOpen;
-    CanCopyFn       m_canCopySector;
-    CopyFn          m_copySector;
-    int64_t         m_pressMs         = 0;
-    int             m_pressAt         = -1;
-    int             m_pressSide       = 0;
-    Arrangement     m_arrangement     = Arrangement::Auto;
-    RECT            m_toggleRect      = {};    // the button that moves B's view
-    float           m_titleTopPx      = 0.0f;  // the row over the views while comparing
-    bool            m_isSide          = false; // B's view is beside A's
+    DxuiHexView       m_hexA;
+    DxuiHexView       m_hexB;
+    DxuiHexViewLink   m_link;
+    BlockHexSource    m_sourceA;
+    BlockHexSource    m_sourceB;
+    InspectorHexLook  m_look;
+    EditRowFn         m_editRow;
+    OpenFn            m_onOpen;
+    CanCopyFn         m_canCopySector;
+    CopyFn            m_copySector;
+    int64_t           m_pressMs       = 0;
+    int               m_pressAt       = -1;
+    int               m_pressSide     = 0;
+    Arrangement       m_arrangement   = Arrangement::Auto;
+    SplitToggleButton m_toggle;                 // the button that moves B's view
+    float             m_titleTopPx    = 0.0f;   // the row over the views while comparing
+    bool              m_isSide        = false;  // B's view is beside A's
     struct Slot
     {
         int  sector  = -1;   // the sector of A, or -1 for a data field no address field leads
@@ -187,7 +184,6 @@ private:
     float           m_headerReservePx = 0.0f;
     float           m_headerRightPx   = 0.0f;  // where the header's first line is cut off, short of the edit bar and the buttons
     int             m_bytesTopPx      = 0;     // where the bytes start, below the header and the edit row
-    float           m_rowPx           = 0.0f;  // a row of the bytes at full size, once the hex view has measured it
     bool            m_isEditing       = false;
     bool            m_isFollowing     = false; // the main hex view is being set from the view model
     bool            m_isCopyingSel    = false; // one view's selection is being copied to the other

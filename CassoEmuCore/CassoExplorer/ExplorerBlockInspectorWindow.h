@@ -18,7 +18,8 @@ class IDiskFileIo;
 //
 //  A BlockInspectorWindow as InspectorWindowSet drives it, for an image file
 //  of blocks: opened over the Explorer window with that window's icon. It
-//  has no walkthrough and no saved state.
+//  has no walkthrough. Its saved state is the placement the inspector
+//  windows share, and where the block fields go.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -42,6 +43,7 @@ public:
     HWND     GetHwnd         () const override;
     bool     ConfirmExit     () override;
     void     Close           () override;
+    void     Maximize        () override;
 
 private:
     std::wstring                           m_path;

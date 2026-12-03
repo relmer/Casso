@@ -55,8 +55,9 @@ private:
     IDiskFileIo          * m_fileIo          = nullptr;
     std::wstring           m_path;
     std::wstring           m_displayName;
-    std::wstring           m_titleNote;                  // after the name in the title, as the image compared with
+    std::wstring           m_titleNote;                  // at the end of the title, such as that the file can't be read
+    std::wstring           m_otherName;                  // the image compared with, for the title
     std::wstring           m_title;
-    size_t                 m_titleMark       = std::wstring::npos;
+    vector<size_t>         m_titleMarks;
     bool                   m_isReloadPending = false;
 };

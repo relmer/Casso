@@ -866,9 +866,10 @@ void ExplorerListMenus::ShowListContextMenu (int x, int y, int group)
             AddHomeItemRows (items, m_context.browser.GetRows()[(size_t) m_context.browser.GetSelectedRows()[0]].shellId);
         }
 
-        //  A search's file opens its folder with it selected, as File
-        //  Explorer's Open file location does there.
-        if (m_context.browser.GetSelection().AreSelectedRowsSearchFiles() && m_context.browser.GetSelectedRows().size() == 1)
+        //  A file in a search, a disk list, duplicates or the Casso node opens
+        //  its folder with it selected, as File Explorer's Open file location
+        //  does in a search.
+        if (m_context.browser.GetSelection().CanOpenSelectedRowLocation())
         {
             AddOpenLocationRow (items, m_context.browser.GetSelectedRows()[0]);
         }
@@ -1505,13 +1506,14 @@ std::vector<DxuiPopupMenuItem> ExplorerListMenus::GetSortChoices (bool commandBa
             continue;
         }
 
-        if (column < CatalogModel::kColumnCount)
+        if (column < CatalogModel::kColumnCount && m_context.commands.Find (id) != nullptr)
         {
             items.push_back (DxuiPopupMenuItem::ForCommand (m_context.commands.Find (id)));
             continue;
         }
 
-        //  A shell property's column has its command made here, by its title.
+        //  A column with no command in the table, such as a disk image's or a
+        //  shell property's, has its command made here, by its title.
         command            = std::make_shared<DxuiCommand>();
         command->label     = m_pane.GetColumns().GetListColumns()[column].title;
         command->radio     = true;

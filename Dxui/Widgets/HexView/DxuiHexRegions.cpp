@@ -34,8 +34,9 @@ DxuiHexRegions::DxuiHexRegions (DxuiHexView & view) :
 
 void DxuiHexRegions::SetShow (bool show)
 {
-    m_showRegions = show;
-    m_lanesTopRow = UINT64_MAX;
+    m_showRegions   = show;
+    m_lanesTopRow   = UINT64_MAX;
+    m_isMaxTopFound = false;
 
     m_view.m_layout.RecomputeRowWidth();
     m_view.m_layout.ClampTopRow();
@@ -454,17 +455,25 @@ bool DxuiHexRegions::TryGetLabelSegment (uint64_t row, int unit, LabelSegment & 
 
 int DxuiHexRegions::GetLaneAbove (uint64_t row) const
 {
-    int           units    = GetUnitsPerRow();
-    bool          hasEdge  = false;
-    bool          hasLabel = false;
+    int           units     = GetUnitsPerRow();
+    bool          hasEdge   = false;
+    bool          hasLabel  = false;
     LabelSegment  segment;
+    uint16_t      lastAbove = 0;
+    uint16_t      lastBelow = 0;
 
 
 
-    if (!IsDrawn() || m_view.m_layout.m_cellHeightDip <= 0)
+    if (!IsDrawn() || m_view.m_layout.m_cellHeightDip <= 0 || units <= 0)
     {
         return 0;
     }
+
+    //  The region of the value before each one comes from the loop's last
+    //  pass, so only a value that starts a region, the only place a label can
+    //  begin, is looked up.
+    lastAbove = GetUnitRegion ((int64_t) row - 2, units - 1);
+    lastBelow = GetUnitRegion ((int64_t) row - 1, units - 1);
 
     for (int unit = 0; unit < units && !hasLabel; unit++)
     {
@@ -473,15 +482,18 @@ int DxuiHexRegions::GetLaneAbove (uint64_t row) const
 
         hasEdge = hasEdge || above != below;
 
-        if (below != 0 && TryGetLabelSegment (row, unit, segment) && segment.row == row)
+        if (below != 0 && below != lastBelow && TryGetLabelSegment (row, unit, segment) && segment.row == row)
         {
             hasLabel = true;
         }
 
-        if (row > 0 && above != 0 && TryGetLabelSegment (row - 1, unit, segment) && segment.row == row)
+        if (row > 0 && above != 0 && above != lastAbove && TryGetLabelSegment (row - 1, unit, segment) && segment.row == row)
         {
             hasLabel = true;
         }
+
+        lastAbove = above;
+        lastBelow = below;
     }
 
     if (hasLabel)
@@ -524,6 +536,7 @@ void DxuiHexRegions::RefreshLanes() const
 
 
     m_laneTops.clear();
+    m_lanesCap    = 0;
     m_lanesTopRow = m_view.m_scroll.GetTopRow();
     CacheRegions ((int64_t) m_lanesTopRow - 2, (int64_t) m_lanesTopRow + rows + 1);
     m_lanesUnits  = GetUnitsPerRow();
@@ -534,8 +547,12 @@ void DxuiHexRegions::RefreshLanes() const
     {
         y += GetLaneAbove (m_lanesTopRow + (uint64_t) index);
         m_laneTops.push_back (y);
+        m_lanesCap += (y + cellH <= height && m_lanesCap == index) ? 1 : 0;
         y += cellH;
     }
+
+    //  Every row fit, so the rows past the lanes found are counted again.
+    m_lanesCap = (m_lanesCap == rows) ? -1 : m_lanesCap;
 }
 
 
@@ -662,7 +679,8 @@ float DxuiHexRegions::GetEdgeY (int64_t row) const
 //
 //  DxuiHexRegions::GetRowCapWithLanes
 //
-//  The rows whose values end inside the bounds.
+//  The rows whose values end inside the bounds, counted when the lanes are
+//  refreshed, since the paint of every visible row calls this.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -674,6 +692,13 @@ int DxuiHexRegions::GetRowCapWithLanes() const
     int       rows   = 0;
 
 
+
+    (void) GetRowTop (topRow);
+
+    if (m_lanesCap >= 0)
+    {
+        return m_lanesCap;
+    }
 
     while (GetRowTop (topRow + (uint64_t) rows) + cellH <= height)
     {
@@ -692,18 +717,36 @@ int DxuiHexRegions::GetRowCapWithLanes() const
 //  DxuiHexRegions::GetMaxTopRowWithLanes
 //
 //  Counted up from the last row: the rows that fit with the lanes above each
-//  and the one below the last.
+//  and the one below the last. The regions of the rows at the end are read
+//  once for the count, and the rows cached before it are cached again after,
+//  as every scroll calls this.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 uint64_t DxuiHexRegions::GetMaxTopRowWithLanes() const
 {
-    uint64_t  row    = m_view.m_layout.GetRowCount();
-    int       height = m_view.m_layout.GetHeightDip();
-    int       used   = GetLaneAbove (row);
-    int       needed = 0;
+    uint64_t               row        = m_view.m_layout.GetRowCount();
+    int                    height     = m_view.m_layout.GetHeightDip();
+    int                    cellH      = m_view.m_layout.m_cellHeightDip;
+    int64_t                fitRows    = (cellH > 0) ? (int64_t) (height / cellH) + 3 : 0;
+    std::vector<uint16_t>  savedCache = std::move (m_cachedRegions);
+    int64_t                savedFirst = m_cacheFirstRow;
+    int64_t                savedRows  = m_cacheRows;
+    int                    savedUnits = m_cacheUnits;
+    int                    used       = 0;
+    int                    needed     = 0;
+    MaxTopKey              key        = { row, height, cellH, GetUnitsPerRow(), m_view.m_source };
 
 
+
+    if (m_isMaxTopFound && key == m_maxTopKey)
+    {
+        return m_maxTop;
+    }
+
+    CacheRegions ((int64_t) row - fitRows, (int64_t) row + 1);
+
+    used = GetLaneAbove (row);
 
     while (row > 0)
     {
@@ -717,6 +760,15 @@ uint64_t DxuiHexRegions::GetMaxTopRowWithLanes() const
         used += needed;
         row--;
     }
+
+    m_cachedRegions = std::move (savedCache);
+    m_cacheFirstRow = savedFirst;
+    m_cacheRows     = savedRows;
+    m_cacheUnits    = savedUnits;
+
+    m_isMaxTopFound = true;
+    m_maxTopKey     = key;
+    m_maxTop        = row;
 
     return row;
 }
