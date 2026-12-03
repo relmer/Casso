@@ -264,7 +264,11 @@ cpwait: lda #250
         dex
         bne cpwait
 cpsafe: jsr cpknown
-        php                     ; no interrupt from here to the read's end:
+        jsr p_anynib            ; an empty drive, before the reads that wait
+        bcc cpany               ; on its latch with no limit
+        lda #p_ERRNOTFND
+        bne cperr               ; always
+cpany:  php                     ; no interrupt from here to the read's end:
         sei                     ; one costs bytes, and the wait's timing
         lda csync
         cmp #$FF

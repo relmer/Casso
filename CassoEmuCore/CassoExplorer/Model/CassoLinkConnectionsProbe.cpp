@@ -172,8 +172,17 @@ void CassoLinkConnections::AddBlockDevices (const Link & link, LinkTreeEntry & i
         row.empty = catalog != link.requests.end() && catalog->second->state == LinkOperationState::Failed
                     && catalog->second->result == HRESULT_FROM_WIN32 (ERROR_NOT_READY);
 
+        //  A disk changed since the list was made has no volume, or another
+        //  one, so a catalog read since replaces the list's volume.
+        if (catalog != link.requests.end() && catalog->second->state == LinkOperationState::Failed)
+        {
+            row.volume.clear();
+        }
+
         if (catalog != link.requests.end() && catalog->second->state == LinkOperationState::Done)
         {
+            row.volume = catalog->second->listing.volumeName.empty() ? std::wstring() : L"/" + TextEncoding::NarrowToWide (catalog->second->listing.volumeName);
+
             for (const FileEntry & file : catalog->second->listing.entries)
             {
                 if (file.isDirectory)

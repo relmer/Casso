@@ -940,7 +940,11 @@ HRESULT CassoLinkConnector::AwaitProgram (std::stop_token stop, DWORD timeoutMs,
 
     while (!outReady && !stop.stop_requested() && m_session.m_factory.GetTickMs() < deadline)
     {
-        waiting = !m_session.m_host->HasClient() && !m_session.m_host->HasAdtProClient();
+        //  No prompt is sent on a cassette link. There, a prompt is a burst
+        //  of sound from the PC's speakers each second, and the program
+        //  loaded from tape sends its Ready unprompted.
+        waiting = !m_session.m_host->HasClient() && !m_session.m_host->HasAdtProClient()
+               && m_session.m_settings.transport != LinkTransport::Cassette;
 
         //  An Apple that sent its Ready before the line was open is waiting
         //  for a reply, and is prompted for another, once for each line

@@ -9,6 +9,7 @@
 #include "TestMachine.h"
 #include "TextScreenScraper.h"
 #include "CassoLink/CassoLinkCodec.h"
+#include "CassoLink/CassoLinkProDosDisk.h"
 #include "CassoLink/CassoLinkSession.h"
 #include "CassoLink/InMemoryCassoLinkFolder.h"
 #include "CassoLink/FullSend/FullSendStatus.h"
@@ -740,6 +741,50 @@ public:
         EmulatorLink::Finish (rig.sink, readDisk (kD2Again), kWholeDiskMs);
         Assert::IsTrue (rig.fileIo.files[kD2Again] == toWrite, rig.Widen ("drive 2 has the image written to it").c_str());
         rig.AssertOverlayUntouched();
+    }
+
+
+
+    //  The 800K CassoLink ProDOS disk, written over the link to a //c Plus's
+    //  second 3.5-inch drive and read back, boots another //c Plus from its
+    //  internal drive to BASIC.SYSTEM's prompt.
+    TEST_METHOD (OnDemand_The800KProDosDisk_IsWrittenAndBoots_OnAnApple2cPlus)
+    {
+        static constexpr uint64_t  kBootCycles = 60'000'000;
+
+        Rig                       rig ("Apple2cPlus");
+        std::vector<Byte>         linkDisk;
+        std::vector<PortConfig>   internal (1);
+        FakeDiskFileIo            bootIo;
+        std::vector<std::string>  rows;
+
+
+
+        AssertSucceeded (CassoLinkProDosDisk::Make (GuestSession::RequireProDosUsersDisk(), "Users.dsk", LinkShimOptions(), k800KBlocks, linkDisk));
+
+        rig.fileIo.files[kD2Written]  = linkDisk;
+        rig.fileIo.stamps[kD2Written] = FileStamp { linkDisk.size(), 1 };
+
+        EmulatorLink::Finish (rig.sink, rig.session->WriteBlockDevice (rig.drive2, kD2Written, false), kWholeDiskMs);
+        EmulatorLink::Finish (rig.sink, rig.session->ReadBlockDevice (rig.drive2, kD2Again, false), kWholeDiskMs);
+        Assert::IsTrue (rig.fileIo.files[kD2Again] == linkDisk, rig.Widen ("the drive has the CassoLink ProDOS disk").c_str());
+
+        bootIo.files[kD1Path]  = rig.fileIo.files[kD2Again];
+        bootIo.stamps[kD1Path] = FileStamp { linkDisk.size(), 1 };
+
+        internal[0].name   = "internal";
+        internal[0].device = kpszApple35DriveDevice;
+        internal[0].image  = kD1Path;
+
+        TestMachine  booted ("Apple2cPlus", internal, bootIo);
+
+        booted.SetVideoTiming (std::make_unique<VideoTiming>());
+        booted.GetCpu()->SetVideoTiming (booted.GetVideoTiming());
+        booted.PowerCycle();
+        GuestSession::StartFromPowerOn (booted);
+        booted.RunCycles (kBootCycles);
+
+        Assert::IsTrue (GuestSession::TryPageToPrompt (booted, rows), L"the written disk boots to BASIC.SYSTEM's prompt");
     }
 
 

@@ -312,6 +312,9 @@ private:
     static void         FindGapMarker    (const std::vector<Byte> & revolution, std::vector<Byte> & outMarker);
     static void         ToBits           (const Stream & stream, std::vector<uint8_t> & outBits, std::vector<size_t> & outStarts);
 
+    //  A read of a drive that didn't return a nibble.
+    static inline const HRESULT  s_kNoDisk = HRESULT_FROM_WIN32 (ERROR_NOT_READY);
+
     static constexpr Byte    s_kSyncByte      = 0xFF;
     static constexpr size_t  s_kMaxZeros      = 2;
     static constexpr size_t  s_kReadableZeros = 3;   // zero bits in a row a drive reads as zeros; the MC3470 makes up bits after that
