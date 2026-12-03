@@ -662,7 +662,7 @@ BlockEditController::UndoStep BlockEditController::FindUndoStep() const
 
     for (size_t i = 0; newest != 0 && i < models.size(); i++)
     {
-        if (numbers[i] == newest)
+        if (numbers[i] == newest && found < step.models.size())
         {
             step.models[found++] = models[i];
             step.isSave          = isSave[i];
