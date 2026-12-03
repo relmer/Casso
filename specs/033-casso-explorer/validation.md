@@ -1625,5 +1625,19 @@ baud:
 5.25-inch drive, the volume in the internal drive) also passed: 1,600
 blocks in 199.3 s, 8.0 blocks a second.
 
-Not done: the Full Send of two 800K disks with the eject and the start on
-an insert, and the IIgs's time with and without T1473.
+**IIgs Full Send:** `AFullSend_EjectsEach35Disk_AndSendsTheOneInserted_OnAnAppleIIgs`
+boots the universal disk from `flop3` with an 800K volume in `flop4` and
+the 5.25-inch drives empty. The Full Send sends both 3.5-inch disks and
+ejects each one. A MAME Lua script then loads a third 800K volume into
+`flop4`, and the Full Send sends it on its insert. Passed in 10 m 22 s.
+
+Two hangs on MAME's empty 5.25-inch drive came first, at "D1: Checking".
+That drive doesn't return nibbles, and real hardware and Casso's drive
+always do. The address field search waited forever for the first one,
+and so did the raw read that follows a track with no sectors. The program
+now waits about 0.1 seconds for any nibble before either one, and D1's row
+is "Unformatted, or no disk". The wait is outside the read loops: a first
+try at counting inside the search loop slowed each poll to 11 cycles,
+missed nibbles, and failed the Disk II read tests with sector not found.
+
+Not done: the IIgs's time with and without T1473.

@@ -3,8 +3,10 @@
 #include "EhmTestHelper.h"
 #include "EmulatorLink.h"
 #include "FakeDiskFileIo.h"
+#include "CassoLink/CassoLinkCodec.h"
 #include "CassoLink/CassoLinkSession.h"
 #include "CassoLink/InMemoryCassoLinkFolder.h"
+#include "CassoLink/FullSend/FullSendStatus.h"
 #include "CassoLink/LinkProgram.h"
 #include "CassoLink/Session/CassoLinkBlockDevices.h"
 #include "Devices/Disk/FilePath.h"
@@ -157,6 +159,155 @@ public:
 
             EmulatorLink::Finish (sink, session->ReadBlockDevice (drive, "C:\\blocks\\volume.po", false), kVolumeMs);
             Assert::IsTrue (fileIo.files["C:\\blocks\\volume.po"] == volume, L"the volume read through the link is the one mounted");
+        }
+
+        session.reset();
+    }
+
+
+
+    //  An image's bytes are `disk`'s, or `disk`'s after a 2MG header.
+    static bool  IsImageOf (const std::vector<Byte> & image, const std::vector<Byte> & disk)
+    {
+        static constexpr size_t  kHeaderBytes = 64;
+
+
+
+        if (image == disk)
+        {
+            return true;
+        }
+
+        return image.size() == disk.size() + kHeaderBytes && std::equal (disk.begin(), disk.end(), image.begin() + kHeaderBytes);
+    }
+
+
+
+    //  A Full Send on MAME's IIgs (T1474): Space at the entry screen sends
+    //  both 3.5-inch drives' disks, and each is ejected after it is sent.
+    //  Once both drives are empty, a Lua script puts a third 800K disk in the
+    //  second drive, and the Full Send sends it with no key. Q at the next
+    //  pause ends it. Each of the three disks has an image in the folder.
+    TEST_METHOD (AFullSend_EjectsEach35Disk_AndSendsTheOneInserted_OnAnAppleIIgs)
+    {
+        static constexpr DWORD         kSendMs  = 60 * 60 * 1000;
+        static constexpr DWORD         kPollMs  = 1000;
+        static constexpr const char *  kFolder  = "C:\\Box";
+
+        std::filesystem::path              folder    = std::filesystem::temp_directory_path() / "Casso35";
+        LinkShimOptions                    options;
+        std::vector<Byte>                  bootDisk;
+        std::vector<Byte>                  blank (kBlocks * BlockBootBuilder::kBlockSize, 0);
+        std::vector<Byte>                  volume;
+        std::vector<Byte>                  later;
+        Win32ByteStreamFactory             factory;
+        InMemoryCassoLinkFolder            linkFolder;
+        FakeDiskFileIo                     fileIo;
+        EmulatorLink::Sink                 sink;
+        std::unique_ptr<CassoLinkSession>  session;
+        CassoLinkSettings                  settings;
+        EmulatorLink::Process              emulator;
+        std::shared_ptr<LinkOperation>     send;
+        FullSendSnapshot                   snapshot;
+        ULONGLONG                          deadline  = 0;
+        std::string                        saved;
+
+
+
+        if (EmulatorLink::GetSetting ("CASSO_35_EMULATOR") != "iigs")
+        {
+            Logger::WriteMessage ("NOT RUN: set CASSO_35_EMULATOR to iigs to run a Full Send from 3.5-inch drives in MAME\n");
+            return;
+        }
+
+        options.baud = kBaud;
+        options.dial = std::format ("ATDT127.0.0.1:{}", kPort);
+        AssertSucceeded (LinkProgram::BuildUniversalBlockBootDisk (options, kBlocks, bootDisk));
+        AssertSucceeded (ProDosSkeleton::Write (blank, "DRIVETWO"));
+        AssertSucceeded (ProDosVolume (blank).Write (FilePath::Parse ("HELLO"), EmulatorLink::MakeBinary (1500, 9), volume));
+        std::fill (blank.begin(), blank.end(), (Byte) 0);
+        AssertSucceeded (ProDosSkeleton::Write (blank, "LATER"));
+        AssertSucceeded (ProDosVolume (blank).Write (FilePath::Parse ("HELLO"), EmulatorLink::MakeBinary (2500, 4), later));
+
+        std::filesystem::create_directories (folder);
+        EmulatorLink::WriteHostFile (folder / "boot.po",   bootDisk);
+        EmulatorLink::WriteHostFile (folder / "volume.po", volume);
+        EmulatorLink::WriteHostFile (folder / "later.po",  later);
+
+        //  Once both 3.5-inch drives have had a disk and are empty, the third
+        //  disk is put in the second drive.
+        {
+            std::ofstream  lua (folder / "insert.lua");
+
+            lua << "local path = [[" << (folder / "later.po").string() << "]]\n"
+                << "local drives, had, done = {}, {}, false\n"
+                << "for tag, image in pairs (manager.machine.images) do\n"
+                << "  if image.brief_instance_name == 'flop3' or image.brief_instance_name == 'flop4' then drives[#drives + 1] = image end\n"
+                << "end\n"
+                << "local frames = 0\n"
+                << "insertHook = emu.add_machine_frame_notifier (function()\n"
+                << "  frames = frames + 1\n"
+                << "  if frames % 120 == 0 then manager.machine.video:snapshot() end\n"
+                << "  if done then return end\n"
+                << "  local empty = true\n"
+                << "  for i, image in ipairs (drives) do\n"
+                << "    if image.exists then had[i] = true; empty = false end\n"
+                << "  end\n"
+                << "  if empty and had[1] and had[2] then\n"
+                << "    for i, image in ipairs (drives) do\n"
+                << "      if image.brief_instance_name == 'flop4' then image:load (path) end\n"
+                << "    end\n"
+                << "    done = true\n"
+                << "  end\n"
+                << "end)\n";
+        }
+
+        settings.name      = "Mame35";
+        settings.transport = LinkTransport::WifiModem;
+        settings.address   = std::format ("127.0.0.1:{}", kPort);
+        settings.baud      = kBaud;
+
+        session = std::make_unique<CassoLinkSession> (factory, linkFolder, fileIo, sink);
+        session->SetConnectTimeout (kConnectMs);
+        AssertSucceeded (session->Start (settings));
+
+        emulator.stopCommand = EmulatorLink::MakeTargetCommand (L"Mame.ps1", L"-Target IIgsModem -Stop");
+        emulator.Start (EmulatorLink::MakeTargetCommand (L"Mame.ps1", std::format (L"-Target IIgsModem -Disk1 \"{}\" -Disk2 \"{}\" -Port {} -Disks35 -Script \"{}\" -Headless",
+                                                                                   (folder / "boot.po").wstring(), (folder / "volume.po").wstring(), kPort,
+                                                                                   (folder / "insert.lua").wstring())),
+                        folder);
+
+        Assert::IsTrue (sink.WaitForState (LinkState::Ready, kConnectMs), L"the IIgs boots the 800K universal disk and connects");
+
+        send = session->FullSend (kFolder, "", "");
+        session->PressFullSendKey (CassoLinkCodec::kKeySpace);
+
+        deadline = GetTickCount64() + kSendMs;
+
+        do
+        {
+            std::this_thread::sleep_for (std::chrono::milliseconds (kPollMs));
+            snapshot = session->GetFullSendStatus().GetSnapshot();
+        }
+        while (snapshot.disks.size() < 3 && GetTickCount64() < deadline && !sink.WaitForDone (send, 0));
+
+        for (const auto & [path, bytes] : fileIo.files)
+        {
+            saved += std::format ("\n  {} ({} bytes)", path, bytes.size());
+        }
+
+        Logger::WriteMessage (("Saved:" + saved + "\n").c_str());
+        Assert::AreEqual<size_t> (3, snapshot.disks.size(), TextEncoding::NarrowToWide (std::format ("each disk is sent, the third on its insert; {:08X} {}; saved:{}", (uint32_t) send->result, send->message, saved)).c_str());
+
+        session->PressFullSendKey (CassoLinkCodec::kKeyQuit);
+        Assert::IsTrue (sink.WaitForDone (send, kFileMs), L"Q ends the Full Send");
+        Assert::IsTrue (send->message.find ("3 sent") != std::string::npos, TextEncoding::NarrowToWide (send->message).c_str());
+
+        for (const std::vector<Byte> * disk : { &bootDisk, &volume, &later })
+        {
+            bool  isSent = std::any_of (fileIo.files.begin(), fileIo.files.end(), [disk] (const auto & entry) { return IsImageOf (entry.second, *disk); });
+
+            Assert::IsTrue (isSent, TextEncoding::NarrowToWide ("an image of each disk; saved:" + saved).c_str());
         }
 
         session.reset();
