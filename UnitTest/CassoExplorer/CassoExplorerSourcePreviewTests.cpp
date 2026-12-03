@@ -242,6 +242,69 @@ public:
 
 
 
+    //  A HEX line's digits are a number, even when they start with a letter.
+    TEST_METHOD (DisassemblyRows_HexDataIsANumber)
+    {
+        PreviewContent                  preview;
+        SourceSyntax::Colors            colors;
+        std::vector<DxuiTextView::Row>  rows;
+        std::vector<std::wstring>       colored;
+
+
+
+        preview.kind        = PreviewContent::Kind::Text;
+        preview.disassembly = true;
+        preview.lines       = { L"2298            HEX D100030059FF019B" };
+
+        colors.mnemonic = 0xFF000001;
+        colors.symbol   = 0xFF000002;
+        colors.number   = 0xFF000003;
+        colors.address  = 0xFF000005;
+        colors.bytes    = 0xFF000006;
+
+        rows = PreviewText::BuildTextRows (preview, false, colors);
+
+        for (const DxuiTextView::Span & span : rows[0].spans)
+        {
+            colored.push_back (std::format (L"{:X}:{}", span.argb & 0xFF, rows[0].cells[0].substr ((size_t) span.start, (size_t) span.length)));
+        }
+
+        Assert::IsTrue (std::ranges::find (colored, std::wstring (L"3:D100030059FF019B")) != colored.end(), L"the digits in the number color");
+    }
+
+
+    //  A soft switch's name that starts with a digit is a symbol.
+    TEST_METHOD (DisassemblyRows_NameStartingWithADigitIsASymbol)
+    {
+        PreviewContent                  preview;
+        SourceSyntax::Colors            colors;
+        std::vector<DxuiTextView::Row>  rows;
+        std::vector<std::wstring>       colored;
+
+
+
+        preview.kind        = PreviewContent::Kind::Text;
+        preview.disassembly = true;
+        preview.lines       = { L"217B  8D 01 C0  STA 80STOREON" };
+
+        colors.mnemonic = 0xFF000001;
+        colors.symbol   = 0xFF000002;
+        colors.number   = 0xFF000003;
+        colors.address  = 0xFF000005;
+        colors.bytes    = 0xFF000006;
+
+        rows = PreviewText::BuildTextRows (preview, false, colors);
+
+        for (const DxuiTextView::Span & span : rows[0].spans)
+        {
+            colored.push_back (std::format (L"{:X}:{}", span.argb & 0xFF, rows[0].cells[0].substr ((size_t) span.start, (size_t) span.length)));
+        }
+
+        Assert::IsTrue (std::ranges::find (colored, std::wstring (L"2:80STOREON")) != colored.end(), L"the name in the symbol color");
+    }
+
+
+
     //  Visual Studio's dark code colors on a dark background, a listing's
     //  columns in the muted text color, and none without a theme.
     TEST_METHOD (SourceColors_OnADarkBackground_AreVisualStudiosDark)

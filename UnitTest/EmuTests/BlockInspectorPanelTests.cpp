@@ -530,6 +530,9 @@ public:
         OpenBigFileModel (bigIo, big, blocks);
         OpenModel        (seedIo, seed);
 
+        //  The marquee's dashes move with the clock, so both paints use one time.
+        InspectorMarquee::SetFrozenClockMs (1000.0);
+
         reused.SetModel (&big);
         reused.Layout   (RECT { 0, 0, 400, 400 }, scaler);
         reused.Refresh();
@@ -543,6 +546,8 @@ public:
         fresh.Layout   (RECT { 0, 0, 400, 400 }, scaler);
         fresh.Refresh();
         fresh.Paint    (freshPainter, text, theme);
+
+        InspectorMarquee::SetFrozenClockMs (-1.0);
 
         Assert::AreEqual (freshPainter.Calls().size(), reusedPainter.Calls().size());
 

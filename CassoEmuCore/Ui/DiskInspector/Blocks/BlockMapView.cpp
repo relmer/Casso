@@ -1650,7 +1650,7 @@ std::wstring BlockMapView::GetBlockLabel (uint32_t block) const
 
 void BlockMapView::PaintMarquee (IDxuiPainter & painter, const DiskInspectorPalette & palette, const RECT & grid) const
 {
-    InspectorMarquee  marquee (palette, m_scaler.ToPxf (InspectorMarquee::kDashDip), InspectorMarquee::kThicknessPx, (int64_t) GetTickCount64());
+    InspectorMarquee  marquee (palette, m_scaler.ToPxf (InspectorMarquee::kDashDip), InspectorMarquee::kThicknessPx, (int64_t) InspectorMarquee::GetClockMs());
     int               columns = m_grid.GetColumns();
     int               rows    = m_grid.GetRows();
     double            pitch   = m_grid.GetPitch();
