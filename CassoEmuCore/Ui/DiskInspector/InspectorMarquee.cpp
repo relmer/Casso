@@ -448,5 +448,10 @@ vector<InspectorMarquee::Span> InspectorMarquee::GetFileSpans (const TrackAnalys
 
 double InspectorMarquee::GetClockMs()
 {
+    if (s_frozenClockMs >= 0.0)
+    {
+        return s_frozenClockMs;
+    }
+
     return std::chrono::duration<double, std::milli> (std::chrono::steady_clock::now().time_since_epoch()).count();
 }
