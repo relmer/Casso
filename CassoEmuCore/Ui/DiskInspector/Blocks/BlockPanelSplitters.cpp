@@ -213,10 +213,10 @@ bool BlockPanelSplitters::OnMouse (const DxuiMouseEvent & ev, const Areas & area
     }
     else if (m_dragged == Bar::Hex && !m_isCollapsed && !areas.isFieldsBeside && block.bottom > block.top)
     {
-        //  Under the hex view, the fields can shrink to a few rows, not to
-        //  a share of the height.
+        //  Under the hex view, a drag can make the fields shorter than a
+        //  restored layout does, down to the splitter alone.
         height     = (float) (block.bottom - block.top);
-        maxShare   = areas.minFieldsPx > 0 ? std::max (kMinHex, 1.0f - (float) areas.minFieldsPx / height) : kMaxHex;
+        maxShare   = 1.0f;
         m_hexShare   = std::clamp ((float) (p.y - block.top) / height, kMinHex, maxShare);
         m_isHexMoved = true;
         outIsMoved   = true;

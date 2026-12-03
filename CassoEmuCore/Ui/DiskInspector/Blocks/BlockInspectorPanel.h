@@ -281,6 +281,7 @@ private:
     InspectorViewContext                 m_viewContext;
     BlockInspectorLayout::Frames         m_frames;
     int                                  m_mapPx         = 0;   // the left column's fitted width at the last layout
+    bool                                 m_isRestoring   = false;   // SetPanes ran; the next layout checks the fields' least height
     BlockDifferencesView               * m_diffs         = nullptr;
     DxuiTabStrip                       * m_tabs          = nullptr;
     Tab                                  m_tab           = Tab::Contents;

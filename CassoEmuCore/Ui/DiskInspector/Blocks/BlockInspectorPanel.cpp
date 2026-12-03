@@ -1566,12 +1566,16 @@ void BlockInspectorPanel::Layout (const RECT & boundsPx, const DxuiDpiScaler & s
     blockH      = f.blockArea.bottom - f.blockArea.top;
     in.hexMaxPx = std::max (1, m_hexPane.FitHexWidthPx ((int) ((float) blockW * in.hexShare), scaler));
 
-    //  Under the hex view, the fields are tall enough for their header and
-    //  BlockFieldsView::kLeastRows rows, whatever share was saved.
-    if (!f.isFieldsBeside && !in.isCollapsed && blockH > 0)
+    //  A restored share under the hex view is cut back so the fields have
+    //  room for their header and BlockFieldsView::kLeastRows rows. A drag
+    //  afterward can make them shorter.
+    if (m_isRestoring && !f.isFieldsBeside && !in.isCollapsed && blockH > 0)
     {
-        leastH       = m_hexPane.GetFields().MeasureLeastHeightPx() + scaler.ToPx ((int) BlockInspectorLayout::kSplitterDip);
-        in.hexShare  = std::max (BlockPanelSplitters::kMinHex, std::min (in.hexShare, 1.0f - (float) leastH / (float) blockH));
+        leastH      = m_hexPane.GetFields().MeasureLeastHeightPx() + scaler.ToPx ((int) BlockInspectorLayout::kSplitterDip);
+        in.hexShare = std::max (BlockPanelSplitters::kMinHex, std::min (in.hexShare, 1.0f - (float) leastH / (float) blockH));
+
+        m_splitters.FitHexAbove (in.hexShare);
+        m_isRestoring = false;
     }
 
     f        = BlockInspectorLayout::Plan (in, scaler);
@@ -1671,6 +1675,7 @@ void BlockInspectorPanel::SetFieldsPlace (BlockInspectorLayout::FieldsPlace plac
 void BlockInspectorPanel::SetPanes (const BlockPanes & panes)
 {
     m_splitters.SetPanes ((float) panes.mapShare, (float) panes.tabsShare, (float) panes.hexShare, panes.isFieldsCollapsed);
+    m_isRestoring = true;
 
     if (m_scaler.GetDpi() != 0)
     {
