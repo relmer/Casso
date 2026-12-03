@@ -31,17 +31,17 @@ class BlockStripRows
 public:
     struct Inputs
     {
-        const BlockContentsTree    & tree;
-        int                          item;
-        const BlockInspectorModel  & active;       // the image Contents is built from
-        const BlockInspectorModel  * other;        // the other image while comparing, or null
-        uint32_t                     block;
-        const vector<int8_t>       & kindsActive;
-        const vector<int8_t>       & kindsOther;
-        const DiskInspectorPalette & palette;
-        bool                         isCompareColored;
-        bool                         isActiveB;
-        const std::unordered_set<uint32_t> * problemsA = nullptr;   // image A's blocks that the file system check has findings for
+        const BlockContentsTree             & tree;
+        int                                   item;
+        const BlockInspectorModel           & active;   // the image Contents is built from
+        const BlockInspectorModel           * other;   // the other image while comparing, or null
+        uint32_t                              block;
+        const vector<int8_t>                & kindsActive;
+        const vector<int8_t>                & kindsOther;
+        const DiskInspectorPalette          & palette;
+        bool                                  isCompareColored;
+        bool                                  isActiveB;
+        const std::unordered_set<uint32_t>  * problemsA        = nullptr;   // image A's blocks that the file system check has findings for
     };
 
     //  outName is what the rows are of: the file's or the row's name, or
