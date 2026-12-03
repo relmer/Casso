@@ -234,6 +234,7 @@ void IssuesView::ShowColumns()
     }
 
     SetColumns (columns, widths, m_isCompared ? count + kCellColumn : kCellColumn);
+    SetFilterColumns (vector<std::wstring> { L"Severity", titles[kFindingColumn], titles[titles.size() - count + kFindingColumn], L"Category", L"Track", L"Sector" });
     m_titles = std::move (titles);
 }
 
@@ -253,11 +254,12 @@ void IssuesView::ShowColumns()
 const TableRow & IssuesView::GetRowToSelect (int index) const
 {
     size_t  i         = static_cast<size_t> (index);
-    bool    isOther   = IsComparing() && i < m_otherRows.size() && (m_isOtherSide ? m_otherRows[i].finding >= 0 : m_rows[i].finding < 0);
+    size_t  source    = GetSourceIndex (i);
+    bool    isOther   = IsComparing() && source < m_otherRows.size() && (m_isOtherSide ? m_otherRows[source].finding >= 0 : m_rows[i].finding < 0);
 
 
 
-    return isOther ? m_otherRows[i] : m_rows[i];
+    return isOther ? m_otherRows[source] : m_rows[i];
 }
 
 
@@ -385,7 +387,8 @@ void IssuesView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const 
     {
         for (int side = 0; side < (m_isCompared ? 2 : 1); side++)
         {
-            int  severity = (side == 0) ? m_rows[row].severity : (static_cast<size_t> (row) < m_otherRows.size() ? m_otherRows[row].severity : -1);
+            size_t  source   = GetSourceIndex (static_cast<size_t> (row));
+            int     severity = (side == 0) ? m_rows[row].severity : (source < m_otherRows.size() ? m_otherRows[source].severity : -1);
 
             rect = GetBadgeRect (row, (side == 0) ? 0 : second);
 
