@@ -866,9 +866,10 @@ void ExplorerListMenus::ShowListContextMenu (int x, int y, int group)
             AddHomeItemRows (items, m_context.browser.GetRows()[(size_t) m_context.browser.GetSelectedRows()[0]].shellId);
         }
 
-        //  A search's file opens its folder with it selected, as File
-        //  Explorer's Open file location does there.
-        if (m_context.browser.GetSelection().AreSelectedRowsSearchFiles() && m_context.browser.GetSelectedRows().size() == 1)
+        //  A file in a search, a disk list, duplicates or the Casso node opens
+        //  its folder with it selected, as File Explorer's Open file location
+        //  does in a search.
+        if (m_context.browser.GetSelection().CanOpenSelectedRowLocation())
         {
             AddOpenLocationRow (items, m_context.browser.GetSelectedRows()[0]);
         }
