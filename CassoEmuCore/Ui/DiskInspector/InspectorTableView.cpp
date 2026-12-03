@@ -182,6 +182,24 @@ void InspectorTableView::SetRows (vector<TableRow> rows)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  InspectorTableView::FitColumnsToContent
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void InspectorTableView::FitColumnsToContent()
+{
+    for (size_t column = 0; column + 1 < m_titles.size(); column++)
+    {
+        m_list.AutoFitColumnToContent (column);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  InspectorTableView::ShowRows
 //
 //  The rows in view: all of them, or with groups, each group's heading with

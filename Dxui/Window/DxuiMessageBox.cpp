@@ -41,6 +41,9 @@ static constexpr int  s_kGlyphSizeDip    =  28;
 // content row must reserve more than s_kGlyphSizeDip or a short message centers
 // the glyph in too small a cell and clips the top of the icon.
 static constexpr int  s_kGlyphRowDip     =  44;
+// The icon font's glyphs sit low in their line, so a glyph centered on the
+// message by its line is drawn this much higher to center its ink.
+static constexpr int  s_kGlyphLiftDip    =   9;
 static constexpr int  s_kLineHeightDip   =  20;
 static constexpr int  s_kCheckRowDip     =  28;   // the checkbox's row under the text
 static constexpr int  s_kCheckGapDip     =  12;   // between the text and the checkbox
@@ -121,7 +124,7 @@ public:
             //  The glyph's line is taller than a short message; a box of its own,
             //  centered on the message, keeps it from being clipped.
             float     glyphH    = m_scaler.ToPxf ((float) s_kGlyphRowDip) * 1.5f;
-            float     glyphTop  = (float) (m_bounds.top + m_bounds.bottom) * 0.5f - glyphH * 0.5f;
+            float     glyphTop  = (float) (m_bounds.top + m_bounds.bottom) * 0.5f - glyphH * 0.5f - m_scaler.ToPxf ((float) s_kGlyphLiftDip);
 
             for (const auto & [glyph, argb] : { std::pair<const wchar_t *, uint32_t> { shape, fill }, std::pair<const wchar_t *, uint32_t> { mark, ink } })
             {

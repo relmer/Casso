@@ -65,8 +65,11 @@ void BlockInspectorTips::OnMouse (const DxuiMouseEvent & ev)
 //
 //  BlockInspectorTips::Update
 //
-//  The map's tip with its swatches, or the hex view's, under the point.
-//  None while a job runs.
+//  The map's tip with its swatches, or the file strip's, at once, and again only when its text
+//  changes or the pointer moves. The hex view's, after the delay and only
+//  when its text changes. A hex tip whose text changes
+//  with the pointer stationary has had its bytes scrolled away, so it is
+//  hidden. None while a job runs.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -76,12 +79,18 @@ void BlockInspectorTips::Update (POINT pointPx)
     RECT                       anchor = {};
     vector<DxuiTooltipSwatch>  swatches;
     int64_t                    now    = (int64_t) GetTickCount64();
+    bool                       isNow  = false;
 
 
 
     if (!m_jobs.IsBusy() && m_display.GetMap().GetTooltip (pointPx, tip, anchor))
     {
         (void) m_display.GetMap().GetTooltipSwatches (pointPx, swatches);
+        isNow = true;
+    }
+    else if (!m_jobs.IsBusy() && m_display.GetStripTooltip (pointPx, tip, anchor))
+    {
+        isNow = true;
     }
     else if (!m_jobs.IsBusy() && !m_display.GetHexTooltip (pointPx, tip, anchor, swatches))
     {
@@ -92,9 +101,24 @@ void BlockInspectorTips::Update (POINT pointPx)
     {
         m_tooltip.RequestHide (now);
     }
-    else
+    else if (isNow)
     {
-        m_tooltip.SetSwatches    (swatches);
-        m_tooltip.RequestShowNow (anchor, tip, now);
+        if (tip != m_text || pointPx.x != m_point.x || pointPx.y != m_point.y || !m_tooltip.IsShown())
+        {
+            m_tooltip.SetSwatches    (swatches);
+            m_tooltip.RequestShowNow (anchor, tip, now);
+        }
     }
+    else if (tip != m_text && pointPx.x == m_point.x && pointPx.y == m_point.y)
+    {
+        m_tooltip.RequestHide (now);
+    }
+    else if (tip != m_text || (!m_tooltip.IsShown() && !m_tooltip.IsPending()))
+    {
+        m_tooltip.SetSwatches (swatches);
+        m_tooltip.RequestShow (anchor, tip, now);
+    }
+
+    m_text  = tip;
+    m_point = pointPx;
 }

@@ -382,6 +382,27 @@ void DxuiWindow::SetTitle (const std::wstring & title, size_t markAt)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SetTitle
+//
+//  An unsaved-changes dot at each position in `marks`, as for a window
+//  that edits two files.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiWindow::SetTitle (const std::wstring & title, const std::vector<size_t> & marks)
+{
+    if (m_source != nullptr)
+    {
+        m_source->SetTitle (title, marks);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SetTitleChips
 //
 //  Chips drawn after the title in the caption, such as "Read as CP/M".

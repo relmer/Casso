@@ -1595,6 +1595,53 @@ Each of the five captures of Karateka side A has the loader's marks: `D5 AA AA`
 and `B7 AB AA` at 2.0, and `B5 AA AB` and `BC AB AB` at 2.5, each pair half a
 turn apart as in the original (T1449).
 
+## CassoLink from 3.5-inch drives in MAME (T1474, T1476, 2026-12-02)
+
+MAME 0.289, through `scripts/EmuTargets/Mame.ps1`. The machines and their
+3.5-inch drives:
+
+| Machine | 3.5-inch drives in MAME | Run |
+|---|---|---|
+| //c Plus (`apple2cp`) | the internal drive, `flop3`; `flop4` isn't a SmartPort unit | yes |
+| IIgs (`apple2gs`) | two drives on the built-in port, `flop3` and `flop4` | yes |
+| //e with a UniDisk 3.5 card | MAME has no UniDisk 3.5 (Liron) card | no |
+| //e with an Apple II 3.5" Disk Controller Card | `superdrive`, ROM 341-0438-A present | not yet |
+
+`CassoLinkMame35Tests` (`CASSO_35_EMULATOR` = `iicplus` or `iigs`) puts
+the 800K universal boot disk in the first 3.5-inch drive and an 800K
+ProDOS volume in the second, with the 5.25-inch drives empty, at 9,600
+baud:
+
+- **//c Plus:** boots the disk from the internal drive and connects. List
+  block devices returns `[s5 u1 1600 blocks]`. The drive, read through the
+  link, is the boot disk byte for byte. Passed in 3 m 59 s.
+- **IIgs:** boots the disk from the first 3.5-inch drive, dials the Wi-Fi
+  modem connection and connects. List block devices returns `[s5 u1 1600
+  blocks]` and `[s5 u2 1600 blocks 'DRIVETWO']`. `/DRIVETWO` lists
+  HELLO, and the volume read through the link is the one mounted. Passed in
+  3 m 6 s.
+
+`CassoLinkBlockEmulatorTests` with `iicplus` (the universal disk from the
+5.25-inch drive, the volume in the internal drive) also passed: 1,600
+blocks in 199.3 s, 8.0 blocks a second.
+
+**IIgs Full Send:** `AFullSend_EjectsEach35Disk_AndSendsTheOneInserted_OnAnAppleIIgs`
+boots the universal disk from `flop3` with an 800K volume in `flop4` and
+the 5.25-inch drives empty. The Full Send sends both 3.5-inch disks and
+ejects each one. A MAME Lua script then loads a third 800K volume into
+`flop4`, and the Full Send sends it on its insert. Passed in 10 m 22 s.
+
+Two hangs on MAME's empty 5.25-inch drive came first, at "D1: Checking".
+That drive doesn't return nibbles, and real hardware and Casso's drive
+always do. The address field search waited forever for the first one,
+and so did the raw read that follows a track with no sectors. The program
+now waits about 0.1 seconds for any nibble before either one, and D1's row
+is "Unformatted, or no disk". The wait is outside the read loops: a first
+try at counting inside the search loop slowed each poll to 11 cycles,
+missed nibbles, and failed the Disk II read tests with sector not found.
+
+Not done: the IIgs's time with and without T1473.
+
 ## IIgs pictures and the resource fork (T1430, T1431, T1552, 2026-12-02)
 
 The owner checked these on screen in Casso Explorer: the Beagle Clip Art
@@ -1624,3 +1671,49 @@ Fixed during the check:
 
 Not checked here: the package's submenu, which can only be checked in an
 installed package.
+
+## Block inspector redesign, unit tests only (2026-11-30)
+
+Debug x64 build from this branch. Only the unit tests have run; nothing in
+this section has been checked on screen, and the owner's look is pending.
+
+- The layout around the map:
+  - `BlockInspectorLayoutTests`: the map column, the tabs, the strip and the
+    block area are placed for each window size, with and without a
+    comparison or a card.
+  - `BlockPanelSplittersTests`: the splitters move, are clamped, and are saved.
+  - `BlockContentsTests`: the Contents tree for a card, a volume, system
+    areas, directories, files and a file's parts, built when first drawn,
+    with search over the volume.
+  - `BlockIssuesViewTests`: the findings as rows, with Repair.
+  - `BlockImageTabsTests`: the A and B tabs and the partition bar's segments.
+  - `BlockCellColorsTests`: the map's coloring by kind of difference.
+  - `BlockSelectionHistoryTests`: Back and Forward over the one selection.
+  - `BlockInspectorPanelTests`: the panel's selection between the map,
+    Contents and the block area.
+- The block area while comparing:
+  - `BlockCompareRowsTests`: hex rows that match are drawn once, and rows
+    that differ are drawn A over B with the differing bytes marked.
+  - `BlockInspectorPanelTests`: the fields' A and B columns, the header line
+    with both block numbers, and Ctrl+C in a B row.
+- The comparison by file:
+  - `FileBlockListTests`: a file's blocks in file order by fork, with sparse
+    blocks, for ProDOS, Pascal and HFS.
+  - `VolumeComparisonTests`: files matched by path, contents fork by fork,
+    entries field by field, the Dates and Location options, volume
+    structures, free space, and an unrecognized volume compared block by
+    block.
+- The Differences tab:
+  - `BlockDifferenceTests`: the tree's rows, pills, stepping, the position
+    text and the totals.
+  - `BlockCommandSetTests`: Previous, Next, Alt+P and Alt+N.
+  - `BlockInspectorPanelTests`: a new comparison selects the Differences tab
+    and its first row.
+- The file strip:
+  - `BlockStripCellsTests`: a seedling, a tree file with its index blocks
+    first, a sparse block, two forks with a gap, two images aligned by each
+    block's number in the file and drawn A over B whichever image is active,
+    more blocks than cells, and the hit test.
+  - `BlockCounterpartTests`: B's block for the same layout, for a file at
+    other blocks, for a block past the other file's end, and for a file only
+    in one image.

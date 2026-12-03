@@ -98,7 +98,7 @@ One tree with columns, in place of the tree and the list:
 - Then its directories and files, with the columns of FR-300: Name, Type,
   Aux, Blocks, EOF, Storage, Key block and Modified.
 - A file expands to its parts: the catalog entry, its key and index blocks,
-  and its data runs. A file with two forks has each fork as a part.
+  and its extents. A file with two forks has each fork as a part.
 - A volume inside another (FR-256) is a row under the block range it is in.
 
 Rows are built when they are first drawn, so the tree stays responsive on a
@@ -244,6 +244,61 @@ first.
 
 `BlockHexPane`, `BlockFieldsView`, `BlockHeaderView` and `BlockMapView` are
 changed in place.
+
+## Item 8: the layout, revised
+
+The owner's review, 2026-11-30: the tabs move over the map, and the block
+area takes the whole right side. It works as the disk inspector's sector
+area does, with fields added.
+
+```
++--------------------------------------------------------------------------+
+| <- ->  [Block: 2748 or $ABC]  Compare with...  |  < 2 of 5 > End compare |
++-----------------------------+--------------------------------------------+
+| [ALPHA.po] [BRAVO.po]       | BRAVO > SAVES > GAME.DAT     Export Import |
+| [Contents][Issues][Differ.] | file strip                                 |
+|  tree with columns   Search +---------------------+----------------------+
+|                             | ALPHA.po            | BRAVO.po             |
++-----------------------------+ +- Block 313 -----+ | +- Block 313 -----+  |
+| partition bar (a card)      | | 000 hex  ascii  | | | 000 hex  ascii  |  |
+|                             | | ...             | | | ...             |  |
+| MAP of one volume           | +-----------------+ | +-----------------+  |
+|                             | +- Block 314 -----+ | +- Block 314 -----+  |
+| legend  overlays   zoom     | | ...             | | | ...             |  |
+|                             +---------------------+----------------------+
+|                             | fields: Field | ALPHA.po | BRAVO.po        |
++-----------------------------+--------------------------------------------+
+| status band                                                              |
++--------------------------------------------------------------------------+
+```
+
+- **Left column:** the image tabs, then the tab row with Contents, Issues,
+  Differences and Search, then the map. A splitter divides the tabs from
+  the map.
+- **Block area:** the whole right side. The path line and the file strip
+  are on top, the hex below them, and the fields beside or under the hex. Splitters
+  divide them, and the fields pane collapses.
+- **Hex:** the disk inspector's hex view. It is one continuous stream of
+  blocks. Each block is in a labeled, rounded box ("Block 313"), as each
+  sector is in the disk inspector. Scrolling moves through the blocks. The
+  block at the cursor, or else the topmost block in view, is current, and
+  the map, the strip, Contents and the fields follow it.
+- **The stream's order** is the volume's block order, as in the disk
+  inspector. Selecting a file or a system area highlights its blocks and
+  scrolls to the first one. A stream in file order can come later.
+- **While comparing:** two hex views, one per image, each headed with its
+  file name. They are side by side when the area is wide enough for two
+  full rows, and one over the other when it isn't, by the disk
+  inspector's rule. They scroll together by block number. Differing bytes are
+  marked in both. The A over B rows and their "A020" and "B020" labels are
+  removed.
+- **Fields:** the current block's fields, with Field, then each image's
+  file name, as columns while comparing.
+- **Shared code:** this area is built on the disk inspector's hex view and
+  its boxed sector rows, factored into Dxui or a shared inspector component,
+  not copied.
+- **Where the fields go:** in a column beside the hex when the area is
+  wide enough for it, and under the hex when it isn't.
 
 ## Text to approve
 

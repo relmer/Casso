@@ -91,7 +91,8 @@ void ProDosBlockLayout::MarkBlock (
     SectorRole        role,
     BlockStructure    structure,
     int               owner,
-    uint32_t          node)
+    uint32_t          node,
+    uint32_t          tree)
 {
     BlockMapEntry  * entry = nullptr;
 
@@ -109,6 +110,7 @@ void ProDosBlockLayout::MarkBlock (
         entry->role      = role;
         entry->structure = structure;
         entry->node      = node;
+        entry->tree      = tree;
     }
 
     if (owner >= 0 && std::find (entry->owners.begin(), entry->owners.end(), owner) == entry->owners.end())
@@ -333,12 +335,23 @@ void ProDosBlockLayout::WalkEntry (
     record.storage     = storage;
     record.type        = entry[kOffFileType];
     record.aux         = GetWord (&entry[kOffAuxType]);
+    record.access      = entry[kOffAccess];
     record.eof         = GetWord (&entry[kOffEof]) | ((uint32_t) entry[kOffEof + 2] << (2 * kByteShift));
+    record.forkEof[0]  = record.eof;
     record.keyBlock    = key;
+    record.header      = GetWord (&entry[kOffHeaderPointer]);
     record.entryBlock  = block;
     record.blocksUsed  = GetWord (&entry[kOffBlocksUsed]);
     record.date        = (Word) GetWord (&entry[kOffModified]);
     record.time        = (Word) GetWord (&entry[kOffModified + 2]);
+
+    if (storage == kExtended && IsInside (walker.map, key))
+    {
+        ReadBlock (walker.image, key, bytes);
+
+        record.forkEof[BlockMapEntry::kDataFork]     = GetWord (&bytes[kOffForkEof]) | ((uint32_t) bytes[kOffForkEof + 2] << (2 * kByteShift));
+        record.forkEof[BlockMapEntry::kResourceFork] = GetWord (&bytes[kResourceFork + kOffForkEof]) | ((uint32_t) bytes[kResourceFork + kOffForkEof + 2] << (2 * kByteShift));
+    }
 
     walker.map.files.push_back (path);
     walker.map.entries.push_back (record);
@@ -361,14 +374,13 @@ void ProDosBlockLayout::WalkEntry (
         }
 
         MarkBlock (walker, key, SectorRole::IndexBlock, BlockStructure::ProDosExtendedKey, file);
-        ReadBlock (walker.image, key, bytes);
 
-        WalkFork (walker, file, bytes[0], GetWord (&bytes[1]));
-        WalkFork (walker, file, bytes[kResourceFork], GetWord (&bytes[kResourceFork + 1]));
+        WalkFork (walker, file, bytes[0], GetWord (&bytes[1]), BlockMapEntry::kDataFork);
+        WalkFork (walker, file, bytes[kResourceFork], GetWord (&bytes[kResourceFork + 1]), BlockMapEntry::kResourceFork);
         return;
     }
 
-    WalkFork (walker, file, storage, key);
+    WalkFork (walker, file, storage, key, BlockMapEntry::kDataFork);
 }
 
 
@@ -381,7 +393,7 @@ void ProDosBlockLayout::WalkEntry (
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ProDosBlockLayout::WalkFork (Walker & walker, int file, Byte storage, uint32_t key)
+void ProDosBlockLayout::WalkFork (Walker & walker, int file, Byte storage, uint32_t key, uint32_t fork)
 {
     uint32_t  node   = 0;
     Block     master = {};
@@ -397,15 +409,15 @@ void ProDosBlockLayout::WalkFork (Walker & walker, int file, Byte storage, uint3
 
     if (storage == kSeedling)
     {
-        MarkBlock (walker, key, SectorRole::FileData, BlockStructure::FileData, file, 0);
+        MarkBlock (walker, key, SectorRole::FileData, BlockStructure::FileData, file, 0, fork);
     }
     else if (storage == kSapling)
     {
-        WalkIndex (walker, file, key, node);
+        WalkIndex (walker, file, key, node, fork);
     }
     else if (storage == kTree)
     {
-        MarkBlock (walker, key, SectorRole::IndexBlock, BlockStructure::ProDosMasterIndex, file);
+        MarkBlock (walker, key, SectorRole::IndexBlock, BlockStructure::ProDosMasterIndex, file, 0, fork);
         ReadBlock (walker.image, key, master);
 
         for (i = 0; i < kPointers; i++)
@@ -415,7 +427,7 @@ void ProDosBlockLayout::WalkFork (Walker & walker, int file, Byte storage, uint3
 
             if (IsInside (walker.map, index))
             {
-                WalkIndex (walker, file, index, node);
+                WalkIndex (walker, file, index, node, fork);
             }
         }
     }
@@ -434,7 +446,7 @@ void ProDosBlockLayout::WalkFork (Walker & walker, int file, Byte storage, uint3
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ProDosBlockLayout::WalkIndex (Walker & walker, int file, uint32_t index, uint32_t & ioNode)
+void ProDosBlockLayout::WalkIndex (Walker & walker, int file, uint32_t index, uint32_t & ioNode, uint32_t fork)
 {
     Block     bytes = {};
     uint32_t  i     = 0;
@@ -442,7 +454,7 @@ void ProDosBlockLayout::WalkIndex (Walker & walker, int file, uint32_t index, ui
 
 
 
-    MarkBlock (walker, index, SectorRole::IndexBlock, BlockStructure::ProDosIndex, file);
+    MarkBlock (walker, index, SectorRole::IndexBlock, BlockStructure::ProDosIndex, file, 0, fork);
     ReadBlock (walker.image, index, bytes);
 
     for (i = 0; i < kPointers; i++)
@@ -451,7 +463,7 @@ void ProDosBlockLayout::WalkIndex (Walker & walker, int file, uint32_t index, ui
 
         if (IsInside (walker.map, data))
         {
-            MarkBlock (walker, data, SectorRole::FileData, BlockStructure::FileData, file, ioNode + i);
+            MarkBlock (walker, data, SectorRole::FileData, BlockStructure::FileData, file, ioNode + i, fork);
         }
     }
 
@@ -626,7 +638,7 @@ void ProDosBlockLayout::AnnotateHeader (const BlockMap & map, uint32_t at, Block
         list.AddRun  (at + kOffSubdirMarker + 1, kReserved - 1, head + L"reserved");
     }
 
-    list.AddRun  (at + kOffCreated,         kDateBytes, head + L"created");
+    list.AddDate (at + kOffCreated,         kDateBytes, head + L"created");
     list.AddByte (at + kOffVersion,                      head + L"version");
     list.AddByte (at + kOffMinVersion,                   head + L"minimum version");
     list.AddByte (at + kOffAccess,          head + L"access");
@@ -675,12 +687,12 @@ void ProDosBlockLayout::AnnotateEntry (const BlockMap & map, uint32_t at, int nu
     list.AddLink (at + kOffKeyPointer,    head + L"key pointer", count);
     list.AddWord (at + kOffBlocksUsed,    head + L"blocks used");
     list.AddLong (at + kOffEof,           kEofBytes, head + L"EOF");
-    list.AddRun  (at + kOffCreated,       kDateBytes, head + L"created");
+    list.AddDate (at + kOffCreated,       kDateBytes, head + L"created");
     list.AddByte (at + kOffVersion,                    head + L"version");
     list.AddByte (at + kOffMinVersion,                 head + L"minimum version");
     list.AddByte (at + kOffAccess,        head + L"access");
     list.AddWord (at + kOffAuxType,       head + L"aux type");
-    list.AddRun  (at + kOffModified,      kDateBytes, head + L"modified");
+    list.AddDate (at + kOffModified,      kDateBytes, head + L"modified");
     list.AddLink (at + kOffHeaderPointer, head + L"header pointer", count);
 }
 

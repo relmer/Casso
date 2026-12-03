@@ -62,4 +62,5 @@ enum class AppMessage : UINT
     ExplorerTreeIcons      = WM_APP + 0x50,   // the tree's icons were read, posted to the Explorer window
     ExplorerPasteDone      = WM_APP + 0x51,   // a paste into a PC folder finished: lParam the ExplorerClipboard::PendingPaste *
     ExplorerCardRead       = WM_APP + 0x52,   // an A2Pico card's drives and images were read for the card infobar
+    BlockJobFinished       = WM_APP + 0x53,   // a block inspector job's work ended, posted to its window
 };

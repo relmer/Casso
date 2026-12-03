@@ -7,7 +7,6 @@
 class BlockHeaderView;
 class BlockHexView;
 class BlockMapView;
-class BlockNavigator;
 class IDiskFileIo;
 class IHostDialogs;
 struct BlockEditState;
@@ -51,30 +50,49 @@ class IBlockView
 public:
     virtual ~IBlockView() = default;
 
-    virtual void               Refresh        () = 0;
-    virtual void               SetEditing     (bool isEditing) = 0;
-    virtual bool               IsEditing      () const = 0;
-    virtual void               SetEditState   (const BlockEditState & state) = 0;
-    virtual BlockHeaderView  & GetHeader      () = 0;
-    virtual BlockHexView     * GetHexView     () const = 0;
-    virtual std::wstring       BuildBlockText () const = 0;
-    virtual void               ShowBlockByte  (uint32_t block, int offset) = 0;
+    virtual void               Refresh         () = 0;
+    virtual void               SetEditing      (bool isEditing) = 0;
+    virtual bool               IsEditing       () const = 0;
+    virtual bool               IsEditingB      () const = 0;
+    virtual void               SetEditState    (const BlockEditState & state) = 0;
+    virtual BlockHeaderView  & GetHeader       () = 0;
+    virtual BlockHexView     * GetHexView      () const = 0;
+    virtual BlockHexView     * GetEditHexView  () const = 0;
+    virtual bool               TryGetCaretByte (uint32_t & outBlock, int & outOffset) const = 0;
+    virtual std::wstring       BuildBlockText  () const = 0;
+    virtual void               ShowBlockByte   (uint32_t block, int offset) = 0;
+    virtual void               FocusGoTo       () = 0;
 };
 
 
-//  The panel's places: the tree's levels, and steps between blocks.
+//  The View menu's levels: the card's row, the current volume's row, or the
+//  current block's row.
+enum class BlockLevel
+{
+    Card,
+    Volume,
+    Block,
+};
+
+
+//  The panel's selection: the current block and the Contents row it is
+//  part of, its history, and steps between blocks.
 class IBlockNavigation
 {
 public:
     virtual ~IBlockNavigation() = default;
 
-    virtual BlockNavigator        & GetNavigator ()       = 0;
-    virtual const BlockNavigator  & GetNavigator () const = 0;
-    virtual void                    SelectBlock  (uint32_t block) = 0;
-    virtual void                    GoToBlock    (uint32_t block) = 0;
-    virtual void                    Step         (int64_t delta) = 0;
-    virtual void                    GoBack       () = 0;
-    virtual void                    GoForward    () = 0;
+    virtual bool  CanGoBack        () const = 0;
+    virtual bool  CanGoForward     () const = 0;
+    virtual bool  HasCard          () const = 0;
+    virtual int   GetCurrentVolume () const = 0;
+    virtual bool  IsAtLevel        (BlockLevel level) const = 0;
+    virtual void  ShowLevel        (BlockLevel level) = 0;
+    virtual void  SelectBlock      (uint32_t block) = 0;
+    virtual void  GoToBlock        (uint32_t block) = 0;
+    virtual void  Step             (int64_t delta) = 0;
+    virtual void  GoBack           () = 0;
+    virtual void  GoForward        () = 0;
 };
 
 
@@ -91,6 +109,21 @@ public:
     virtual void            SetDiffsOn       (bool isOn) = 0;
     virtual std::wstring    GetSelectionLine () const = 0;
     virtual bool            GetHexTooltip    (POINT pointPx, std::wstring & outText, RECT & outAnchorPx, vector<DxuiTooltipSwatch> & outSwatches) const = 0;
+    virtual bool            GetStripTooltip  (POINT pointPx, std::wstring & outText, RECT & outAnchorPx) const = 0;
+};
+
+
+//  The Differences tab while comparing, and stepping through its fields
+//  and blocks: how many there are, and the count's text.
+class IBlockDifferences
+{
+public:
+    virtual ~IBlockDifferences() = default;
+
+    virtual void          ShowDifferences          () = 0;
+    virtual void          StepDifference           (bool isForward) = 0;
+    virtual size_t        GetDifferenceStepCount   () const = 0;
+    virtual std::wstring  FormatDifferencePosition () const = 0;
 };
 
 
@@ -126,7 +159,7 @@ public:
     virtual void    CloseWindow  () = 0;
     virtual void    RequestClose () = 0;
     virtual void    MarkDirty    () = 0;
-    virtual void    SetCaption   (const std::wstring & title, size_t markAt) = 0;
+    virtual void    SetCaption   (const std::wstring & title, const vector<size_t> & marks) = 0;
     virtual double  GetZoom      () const = 0;
     virtual void    SetZoom      (double zoom) = 0;
 };
@@ -172,6 +205,13 @@ public:
     virtual void  RedoApplied    () = 0;
     virtual void  Discard        () = 0;
     virtual void  CopyBlock      () = 0;
+
+    //  Whether the undo order both images share has a step to undo or redo,
+    //  and whether that step is a save.
+    virtual bool  CanUndo        () const = 0;
+    virtual bool  CanRedo        () const = 0;
+    virtual bool  IsUndoSave     () const = 0;
+    virtual bool  IsRedoSave     () const = 0;
 };
 
 

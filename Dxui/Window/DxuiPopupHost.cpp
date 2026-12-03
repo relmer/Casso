@@ -586,6 +586,42 @@ void DxuiPopupHost::Close (int resultCode)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CloseChainForOutsidePress
+//
+//  A press outside every popup of the chain closes this popup and each
+//  popup above it that closes on an outside press. Only the innermost popup
+//  has the mouse capture, so the popups above it don't receive the press.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiPopupHost::CloseChainForOutsidePress()
+{
+    std::vector<DxuiPopupHost *>  chain;
+
+
+
+    for (DxuiPopupHost * up = m_parent; up != nullptr; up = up->m_parent)
+    {
+        chain.push_back (up);
+    }
+
+    Close (0);
+
+    for (DxuiPopupHost * up : chain)
+    {
+        if (up->m_open && (up->m_params.dismiss == DxuiPopupDismiss::OnClickOutside || up->m_params.dismiss == DxuiPopupDismiss::OnClickAnywhere))
+        {
+            up->Close (0);
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  IsSiblingPopup
 //
 //  Whether a window is another popup of this one's owner, as a submenu is.
@@ -1263,13 +1299,13 @@ LRESULT DxuiPopupHost::WndProc (UINT msg, WPARAM wp, LPARAM lp)
                           m_params.dismiss == DxuiPopupDismiss::OnClickAnywhere))
                 {
                     //  Both read BEFORE Close, which drops the content and
-                    //  may hand this host back to the pool.
+                    //  may return this host to the pool.
                     std::function<void (POINT)>  onOutside = m_params.onClickOutside;
                     POINT                        screen    = pt;
 
                     ClientToScreen (m_hwnd, &screen);
 
-                    Close (0);
+                    CloseChainForOutsidePress();
                     claimed = true;
 
                     if (onOutside)

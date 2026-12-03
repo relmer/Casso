@@ -1553,7 +1553,7 @@ void CassoExplorerActions::Append (Outcome & inOutOutcome, const DiskOperations:
             inOutOutcome.message += L"\n";
         }
 
-        inOutOutcome.message += DiskMessageText::ShortenPaths (TextEncoding::NarrowToWide (result.message));
+        inOutOutcome.message += DiskMessageText::ShortenPaths (DiskMessageText::MakeSentences (TextEncoding::NarrowToWide (result.message)));
     }
 
     if (!result.Succeeded())
@@ -1569,7 +1569,7 @@ void CassoExplorerActions::Append (Outcome & inOutOutcome, const DiskOperations:
     //  it could not decode does: the complaint is shown as a warning.
     if (result.Succeeded() && result.exitStatus == DiskCommandResult::kWithComplaints && !result.message.empty())
     {
-        ActionsCopy::AppendWarning (inOutOutcome, DiskMessageText::ShortenPaths (TextEncoding::NarrowToWide (result.message)));
+        ActionsCopy::AppendWarning (inOutOutcome, DiskMessageText::ShortenPaths (DiskMessageText::MakeSentences (TextEncoding::NarrowToWide (result.message))));
     }
 }
 

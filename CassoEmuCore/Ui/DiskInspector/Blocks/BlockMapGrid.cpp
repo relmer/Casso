@@ -290,3 +290,29 @@ int64_t BlockMapGrid::FindCellAt (int xPx, int yPx) const
 
     return (int64_t) cell;
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockMapGrid::GetBlocksBox
+//
+////////////////////////////////////////////////////////////////////////////////
+
+RECT BlockMapGrid::GetBlocksBox (uint32_t first, uint32_t last) const
+{
+    LONG  columns = (LONG) std::max (1, m_blockColumns);
+    LONG  top     = (LONG) (std::min (first, last) / (uint32_t) columns);
+    LONG  bottom  = (LONG) (std::max (first, last) / (uint32_t) columns);
+
+
+
+    if (top == bottom)
+    {
+        return { (LONG) (std::min (first, last) % (uint32_t) columns), top, (LONG) (std::max (first, last) % (uint32_t) columns) + 1, top + 1 };
+    }
+
+    return { 0, top, columns, bottom + 1 };
+}
