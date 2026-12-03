@@ -405,6 +405,7 @@ HRESULT ProDosSkeleton::InstallBoot (vector<Byte> & buffer, const vector<Byte> &
     size_t        bufferBytes = buffer.size();
     size_t        usersBytes  = usersDisk.size();
     bool          sizeValid   = IsValidVolumeSize (bufferBytes);
+    bool          usersValid  = IsValidVolumeSize (usersBytes);
     int           block       = 0;
     size_t        i           = 0;
     Byte          fileType    = 0;
@@ -413,16 +414,16 @@ HRESULT ProDosSkeleton::InstallBoot (vector<Byte> & buffer, const vector<Byte> &
 
 
 
-    //  The volume is a 140K disk in DOS order or a larger one in block order,
-    //  and the master a 140K disk in DOS order.
+    //  The volume and the master are each a 140K disk in DOS order or a
+    //  larger one in block order.
     CBRA (sizeValid);
-    CBRAEx (usersBytes == (size_t) NibbleFormat::kImageByteSize, E_INVALIDARG);
+    CBRAEx (usersValid, E_INVALIDARG);
 
     for (block = 0; block < 2; block++)
     {
         for (i = 0; i < (size_t) kBlockByteSize; i++)
         {
-            buffer[GetBlockByteOffset (bufferBytes, block, i)] = usersDisk[GetBlockByteOffset (block, i)];
+            buffer[GetBlockByteOffset (bufferBytes, block, i)] = usersDisk[GetBlockByteOffset (usersBytes, block, i)];
         }
     }
 

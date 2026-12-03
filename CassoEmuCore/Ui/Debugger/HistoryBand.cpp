@@ -283,8 +283,8 @@ void HistoryBand::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const
     float                      lead        = (float) DxuiPaneMetrics::GetContentTextInsetPx (m_scaler);
     float                      edge        = m_scaler.ToPxf ((float) kEdgeDip);
     bool                       isWarning   = m_status.outcome.has_value() && *m_status.outcome != ReverseOutcome::Moved;
-    uint32_t                   fill        = isWarning ? theme.InfoBannerWarningBackground() : theme.InfoBannerBackground();
-    uint32_t                   border      = isWarning ? theme.InfoBannerWarningBorder()     : theme.InfoBannerBorder();
+    uint32_t                   fill        = isWarning ? theme.InfoBarWarningBackground() : theme.InfoBarBackground();
+    uint32_t                   border      = isWarning ? theme.InfoBarWarningBorder()     : theme.InfoBarBorder();
     float                      linkWidth   = 0.0f;
     float                      measured    = 0.0f;
     float                      textHeight  = 0.0f;
@@ -326,7 +326,7 @@ void HistoryBand::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const
     }
 
     hr = text.DrawString (texts[placement.textIndex].c_str(), left + lead, top, (std::max) (0.0f, placement.textRight - left - lead), height,
-                          theme.InfoBannerForeground(), sizePx, font.face, DxuiTextHAlign::Left, DxuiTextVAlign::Center,
+                          theme.InfoBarForeground(), sizePx, font.face, DxuiTextHAlign::Left, DxuiTextVAlign::Center,
                           DxuiFontWeight::Normal, false);
     IGNORE_RETURN_VALUE (hr, S_OK);
 }

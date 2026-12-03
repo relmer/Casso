@@ -15,12 +15,13 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-ExplorerBlockInspectorWindow::ExplorerBlockInspectorWindow (const std::wstring & path, IDiskFileIo & fileIo, const std::wstring & displayName) :
+ExplorerBlockInspectorWindow::ExplorerBlockInspectorWindow (const std::wstring & path, IDiskFileIo & fileIo, const std::wstring & displayName, IBlockMapCache * maps) :
     m_path   (path),
     m_fileIo (fileIo),
     m_window (std::make_unique<BlockInspectorWindow>())
 {
     m_window->GetFileSession().SetDisplayName (displayName);
+    m_window->SetMapCache (maps);
 }
 
 
@@ -96,13 +97,15 @@ Error:
 //
 //  ExplorerBlockInspectorWindow::ApplyPrefs
 //
-//  Only the placement, which the inspector windows share.
+//  The placement, which the inspector windows share, and where the block
+//  fields go.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void ExplorerBlockInspectorWindow::ApplyPrefs (const DiskInspectorPrefs & prefs, bool isPositioned)
 {
     InspectorPlacement::Apply (GetHwnd(), prefs, isPositioned);
+    m_window->SetFieldsPlace (prefs.blockFields);
 }
 
 
@@ -118,6 +121,30 @@ void ExplorerBlockInspectorWindow::ApplyPrefs (const DiskInspectorPrefs & prefs,
 void ExplorerBlockInspectorWindow::GetPrefs (DiskInspectorPrefs & inOut) const
 {
     InspectorPlacement::Get (GetHwnd(), inOut);
+    inOut.blockFields = m_window->GetFieldsPlace();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerBlockInspectorWindow::Maximize
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExplorerBlockInspectorWindow::Maximize()
+{
+    BOOL  wasShown = FALSE;
+
+
+
+    if (GetHwnd() != nullptr)
+    {
+        wasShown = ShowWindow (GetHwnd(), SW_MAXIMIZE);
+        IGNORE_RETURN_VALUE (wasShown, FALSE);
+    }
 }
 
 

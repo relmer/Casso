@@ -116,17 +116,17 @@ void EmulatorShell::InputHost::SetPlayerPicker (InputModeRules::Picker picker)
 
     // Straight onto the command bar's drop-down rather than a submenu off the
     // Machine menu: this is a list the user picks from while playing.
-    m_shell.m_chrome->GetToolbar().SetDropDownItems (EmulatorCommands::kIdPaddle,
-                                                  m_shell.m_chrome->GetMainMenu().GetCommands().GetPaddlePickerItems());
+    m_shell.m_chrome->GetStatus().GetBar().SetDropDownItems (EmulatorCommands::kIdPaddle,
+                                                             m_shell.m_chrome->GetMainMenu().GetCommands().GetPaddlePickerItems());
 
     // The picker wears what is playing, so its width moves with the answer.
     // Without laying the strip out again the new word paints into the rect
     // the old one left behind.
-    bounds = m_shell.m_chrome->GetToolbar().GetBounds();
+    bounds = m_shell.m_chrome->GetStatus().GetBar().GetBounds();
 
     if (bounds.right > bounds.left)
     {
-        m_shell.m_chrome->GetToolbar().Layout (bounds, m_shell.m_scaler);
+        m_shell.m_chrome->GetStatus().GetBar().Layout (bounds, m_shell.m_scaler);
     }
 }
 

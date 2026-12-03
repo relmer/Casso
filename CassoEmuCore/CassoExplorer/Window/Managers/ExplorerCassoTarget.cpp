@@ -9,7 +9,10 @@
 #include "CassoExplorer/Model/KnownFolderStore.h"
 #include "CassoExplorer/Model/LaunchCommand.h"
 #include "AssetBootstrap.h"
+#include "Config/GlobalUserPrefs.h"
+#include "Config/StockMachines.h"
 #include "Config/UserConfigStore.h"
+#include "Config/Win32FileSystem.h"
 #include "Core/JsonWriter.h"
 #include "Core/MachineConfigSource.h"
 #include "Core/MachineScanner.h"
@@ -113,7 +116,7 @@ void ExplorerCassoTarget::InsertIntoDrive (const std::wstring & imagePath, int d
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ExplorerCassoTarget::OpenInNewCasso (const std::wstring & imagePath, const std::wstring & machineId)
+void ExplorerCassoTarget::OpenInNewCasso (const std::wstring & imagePath, LaunchCommand::CassoOpen how)
 {
     wchar_t       module[MAX_PATH] = {};
     DWORD         length           = GetModuleFileNameW (nullptr, module, ARRAYSIZE (module));
@@ -135,7 +138,7 @@ void ExplorerCassoTarget::OpenInNewCasso (const std::wstring & imagePath, const 
         return;
     }
 
-    hr = m_launcher.Launch (exe, LaunchCommand::MakeCassoArguments (imagePath, m_context.app.titlePrefix, machineId));
+    hr = m_launcher.Launch (exe, LaunchCommand::MakeCassoArguments (imagePath, m_context.app.titlePrefix, how));
 
     if (FAILED (hr))
     {
@@ -150,6 +153,38 @@ void ExplorerCassoTarget::OpenInNewCasso (const std::wstring & imagePath, const 
         hr = store.Append (std::filesystem::path (imagePath).parent_path().wstring(), (int64_t) _time64 (nullptr));
         IGNORE_RETURN_VALUE (hr, S_OK);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerCassoTarget::GetOpenLabel
+//
+//  "Open in Casso (<machine>)", with the machine Casso last selected, read
+//  each time the menu opens since Casso changes it. The Apple //e when none
+//  is, as Casso chooses.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring ExplorerCassoTarget::GetOpenLabel() const
+{
+    GlobalUserPrefs       prefs;
+    Win32FileSystem       files;
+    const StockMachine  * machine = nullptr;
+    HRESULT               hr      = S_OK;
+
+
+
+    hr = prefs.Load (AssetBootstrap::GetAssetBaseDirectory().wstring(), files);
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+    machine = StockMachines::Find (prefs.lastSelectedMachine);
+    machine = machine != nullptr ? machine : StockMachines::Find ("Apple2e");
+
+    return std::format (L"Open in &Casso ({})", machine->label);
 }
 
 

@@ -151,11 +151,21 @@ void DxuiTextViewPainter::PaintLine (IDxuiPainter & painter, IDxuiTextRenderer &
         painter.FillRect ((float) left, (float) (y + height - m_viewport.scaler.ToPx (1)), m_viewport.textWidthPx, (float) m_viewport.scaler.ToPx (1), theme.Divider());
     }
 
-    if (line.first && row.warning)
+    //  The mark is centered against every line the row wraps to.
+    if (line.first && row.HasMark())
     {
-        hr = text.DrawString (s_kpszMdl2WarningSolid,
-                              (float) left, (float) y, (float) (DxuiTextLayout::kWarningCells * advance), (float) height,
-                              theme.WarningAccent(),
+        int  wrappedPx = height;
+
+
+
+        for (size_t next = (size_t) lineIndex + 1; next < m_layout.GetLines().size() && m_layout.GetLines()[next].row == line.row; next++)
+        {
+            wrappedPx += m_layout.GetLineHeightPx ((int) next);
+        }
+
+        hr = text.DrawString (row.warning ? s_kpszMdl2WarningSolid : s_kpszMdl2InfoRing,
+                              (float) left, (float) y, (float) (DxuiTextLayout::kWarningCells * advance), (float) wrappedPx,
+                              row.warning ? theme.WarningAccent() : theme.Accent(),
                               (float) height * 0.8f,
                               m_viewport.iconFace,
                               DxuiTextHAlign::Left,

@@ -21,8 +21,8 @@ static const InspectorWalkthrough::Step  s_kSteps[] =
     { WalkthroughArea::Platter, L"The platter",
       L"This is the disk, seen from above. Each ring is one quarter track: track 0 is the outermost ring and the innermost rings are near the hub. "
       L"Along each ring, colors mark what is written there: dark sync between sectors, then each sector's address field and data field.\n\n"
-      L"Click a ring to select that track and the sector under the pointer. Use the mouse wheel to zoom in, drag to move around, and "
-      L"double-click to see the whole disk again. In the corners are the legend, the tilt, the overlays such as Files, and the zoom." },
+      L"Click a ring to select that track and the sector under the pointer. Use the mouse wheel to zoom in, drag to move around, "
+      L"double-click a field to zoom to it, and press 0 to see the whole disk again. In the corners are the legend, the tilt, the overlays such as Files, and the zoom." },
 
     { WalkthroughArea::Toolbar, L"The menus and toolbar",
       L"The menus have every command with its shortcut. Under them, choose Drive 1 or Drive 2 to see the disk in that drive, and Structure "

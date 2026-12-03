@@ -212,6 +212,11 @@ public:
     //  so the drive after it is drawn; with no name in it, the end is cut.
     static std::string  FitToApple        (const LinkOperation & operation, const std::string & text, size_t limit);
 
+    //  The note for a floppy drive's row after an operation: Read: or Wrote:
+    //  and the image's name for a whole disk read, captured or written, an
+    //  empty note for a disk changed another way, or none when the note stays.
+    static std::optional<std::string>  GetDriveNote (const LinkOperation & operation, bool succeeded);
+
     //  A drive as the label has it: D2, and the disk's volume, as
     //  D2 (/GAMES) or D2 (VOL 254), once its catalog is read; the label has 38 characters.
     static std::string  DescribeDrive     (int drive, const std::optional<VolumeListing> & listing);
@@ -224,6 +229,10 @@ private:
     std::atomic<bool>  m_verifyReads  { false };
     std::atomic<bool>  m_verifyWrites { false };
     std::atomic<bool>  m_autoVerify   { true };
+
+    static constexpr const char *  s_kFarewell       = "Disconnected by the PC";
+    static constexpr ULONGLONG     s_kFarewellMs     = 500;    // the longest Stop waits for the farewell before closing the line
+    static constexpr DWORD         s_kFarewellPollMs = 10;
 
 
     std::shared_ptr<LinkOperation>  Queue (LinkOperationKind kind, int drive, const FilePath & path, std::shared_ptr<LinkOperation> operation = nullptr);
@@ -259,6 +268,7 @@ private:
     std::atomic<bool>                              m_stopping       { false };   // Stop closed the line
     std::atomic<bool>                              m_servingVirtual { false };   // a reply to a virtual drive request was sent
     std::atomic<bool>                              m_canceled       { false };   // Cancel was called for the running operation
+    std::atomic<bool>                              m_runEnded       { false };   // the session's thread sent its farewell and is closing
     std::shared_ptr<LinkOperation>                 m_running;
     const ListenGate                             * m_gate           = nullptr;
 

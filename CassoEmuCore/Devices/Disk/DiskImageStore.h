@@ -136,6 +136,13 @@ public:
     bool                        IsMounted                 (int slot, int drive) const;
     const string              & GetSourcePath             (int slot, int drive) const;
 
+    //  Whether the machine has a drive at the bay: a Disk II connector with a
+    //  drive on it, or the //c's disk port with a Disk IIc. A mount into a
+    //  bay with no drive fails with MountFailure::NoDrive. Every bay has a
+    //  drive until SetDriveAttached detaches it. Safe on any thread.
+    void                        SetDriveAttached          (int slot, int drive, bool attached);
+    bool                        IsDriveAttached           (int slot, int drive) const;
+
     //  Set once at mount. Free to call: no decoding.
     bool                        IsSalvageOffered          (int slot, int drive) const;
 
@@ -192,16 +199,18 @@ private:
     //  and leaves the bay empty. No flush, no bay change.
     void                        RetireBay                   (DiskBay & entry);
 
-    DiskStoreHooks           m_hooks;
-    DiskBayTable             m_bays;
-    BayFileAccess            m_files          { m_hooks };
-    DiskSalvager             m_salvager       { m_bays, m_hooks };
-    DiskFlusher              m_flusher        { m_bays, m_hooks, m_files, *this };
-    ExternalChangeActions    m_changeActions  { m_bays, m_hooks, m_files, *this, *this };
-    ExternalChangeMonitor    m_changeMonitor  { m_bays, m_hooks, m_files, m_changeActions };
-    BayWatchRegistry         m_watches        { m_bays, m_hooks, m_changeMonitor };
-    string                   m_emptyPath;
-    std::vector<DiskBay>     m_retained;
-    const uint64_t         * m_positionSource = nullptr;
-    bool                     m_isRetaining    = false;
+    DiskStoreHooks              m_hooks;
+    DiskBayTable                m_bays;
+    BayFileAccess               m_files          { m_hooks };
+    DiskSalvager                m_salvager       { m_bays, m_hooks };
+    DiskFlusher                 m_flusher        { m_bays, m_hooks, m_files, *this };
+    ExternalChangeActions       m_changeActions  { m_bays, m_hooks, m_files, *this, *this };
+    ExternalChangeMonitor       m_changeMonitor  { m_bays, m_hooks, m_files, m_changeActions };
+    BayWatchRegistry            m_watches        { m_bays, m_hooks, m_changeMonitor };
+    string                      m_emptyPath;
+    std::vector<DiskBay>        m_retained;
+    const uint64_t            * m_positionSource = nullptr;
+    bool                        m_isRetaining    = false;
+
+    std::array<std::array<std::atomic<bool>, DiskBayTable::kDriveCount>, DiskBayTable::kSlotCount>  m_detached {};
 };

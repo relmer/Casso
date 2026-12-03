@@ -3604,7 +3604,8 @@ HRESULT DeskScene::DrawDiskLabels (const DeskSceneComposition & comp, const D3D1
         hr = m_renderer.DrawStatic (m_diskLabelMesh[drive],
                                     m_diskLabelVerts[drive].data(),
                                     m_diskLabelVerts[drive].size(),
-                                    m_diskLabelRev, comp.viewProj, true, viewport, drive != kTipLabel, false);
+                                    m_diskLabelRev, comp.viewProj, true, viewport,
+                                    drive != kTipLabel && drive < kFirstExtraLabel, false);
 
         m_renderer.SetContentSrv (nullptr);
         CHRA (hr);

@@ -29,7 +29,6 @@ public:
     // custom click handler -- an auto-wired click that calls EndDialog(id).
     void  SetCommandId    (int id) { m_commandId = id; }
     int   GetCommandId    () const { return m_commandId; }
-    void  SetDpi          (UINT dpi) { m_scaler.SetDpi (dpi); }
 
     // Visual variant. Default uses the theme's neutral button tokens;
     // Primary fills with the theme accent (darkened to a WCAG 4.5:1

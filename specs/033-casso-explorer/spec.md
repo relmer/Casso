@@ -725,6 +725,76 @@ hardware.
   2026-11-24). File Explorer's submenu is "Open in Casso on", since its menu
   lists other programs' rows; Casso Explorer's is "Open on".
 
+### Session 2026-11-28
+
+- Q: Does a Full Send take 3.5-inch disks? -> A: Yes, as block devices
+  (owner, 2026-11-28). Their absence was an oversight. A raw capture or raw
+  write of a copy-protected 3.5-inch disk is left for a later release: such
+  disks are common for the IIgs and rare for the 8-bit machines, and the
+  read is possible only on a IIgs in fast mode or a //c Plus with its
+  accelerator on.
+- Q: Which block devices does a Full Send take? -> A: A SmartPort unit whose
+  type is a 3.5-inch disk drive, with a disk of 800 or 1,600 blocks. A hard
+  disk, a RAM disk and a block device that isn't a SmartPort unit are left
+  to Create image, so a Full Send on an Apple with a hard disk card doesn't
+  send a 32 MB volume.
+- Q: In which order are the drives of an Apple with both kinds checked? ->
+  A: One round over all of them: Disk II drives 1 and 2, then the 3.5-inch
+  drives in the order List block devices found them. The pause lists each
+  by its number.
+- Q: How is a new disk found in a 3.5-inch drive? -> A: By its fingerprint,
+  as in a Disk II: a hash of blocks 0 and 2 to 5, looked up in the
+  manifest. A read that fails with `$2F` is a drive with no disk. The
+  disk-switched bit of a SmartPort STATUS is not used, since drives and
+  firmware differ in when it is set and the owner has no 3.5-inch drive to
+  check it on.
+- Q: Is a 3.5-inch disk ejected when it is sent? -> A: Yes, a duplicate and
+  a blank disk too (owner, 2026-11-28). An ejected disk is a disk that is done,
+  and the drive has no disk until the next one is inserted. To send a disk
+  that was ejected as already sent, the user inserts it again and presses
+  its drive's number; a disk with the fingerprint last ejected from that
+  drive is not ejected a second time. The instructions on the Apple and in
+  the README are changed to match.
+- Q: Does the pause end when a disk is inserted in a 3.5-inch drive? -> A:
+  Yes, with no key press (owner, 2026-11-28). SmartPort has no notice of an
+  insert, so the Apple makes a STATUS call to each 3.5-inch drive every
+  half second during the pause and reports the first with a disk. An empty
+  3.5-inch drive doesn't spin for the call. FR-110's rule against spinning
+  a drive during the pause was written for the Disk II, which has no disk
+  sensor, and applies to the Disk II alone.
+- Q: What is an 800K disk saved as? -> A: `.2mg` by default (owner,
+  2026-11-28), with `.po` on the Full Send page of Options. IIgs software
+  and hard disk images are mostly `.2mg`. Its header has the block order,
+  so a tool that guesses from a file's size doesn't mistake it, and a
+  write-protect flag that is set from the disk's tab. The name is the
+  ProDOS, Apple Pascal or HFS volume name.
+- Q: Which checks apply to an 800K image? -> A: The duplicate check by the
+  image's hash, the file-system check for ProDOS, Apple Pascal and HFS, and
+  the boot check on an emulated //c Plus. A GS/OS disk can't boot there,
+  and its result indicates that it requires a IIgs. The copy-protection
+  checks don't apply. The assessment is Likely damaged or Unclear, from its
+  unreadable blocks. A raw capture isn't offered.
+- Q: May the 3.5-inch and hard disk paths assume a faster Apple with 128K?
+  -> A: No. A //e or ][ Plus with a UniDisk 3.5 on Apple's UniDisk 3.5
+  Interface Card (code name Liron), a //c with a UniDisk 3.5 and a //e with
+  a hard disk card all run at 1 MHz, some with 48K. The design fits 48K at
+  1 MHz, and on a IIgs the block module runs its firmware calls and its CRC
+  at the fast speed.
+- Q: Is a block read and sent one at a time? -> A: No longer (owner,
+  2026-11-28). While a block is sent the next sector passes the head, so
+  each block waits most of a turn. The block module reads a run of blocks
+  into its buffer and then sends the run. The PC chooses runs that end on a
+  track or on one side of a track, as the buffer allows: a side is at most
+  12 blocks, a track 24, and a 48K Apple has room for 20. Both sides of a
+  track can't be read in one turn, since one head is read at a time and a
+  side takes two turns; a whole track in one run saves about half a turn.
+- Q: Where is CassoLink tested with a 3.5-inch drive? -> A: In Casso's
+  emulated //c Plus and //e, and in MAME, on a IIgs among others (owner,
+  2026-11-28). MAME's emulation of the drives is not Casso's, so a wrong
+  assumption shared by the block module and Casso's drives fails there. The
+  owner's //c has no 3.5-inch drive, and the README lists these drives as
+  tested in emulation only.
+
 ## User Scenarios & Testing *(mandatory)*
 ### User Story 1 - Browse and inspect a disk (Priority: P1)
 
@@ -2169,41 +2239,55 @@ back, and edit a byte and see it written.
    B-tree link, **When** it is clicked, **Then** the inspector steps to
    that block, and Back and Forward return as in a browser. Highlight file's
    blocks marks every block of the file under the cursor.
-6. **Given** an image with partitions, **When** it is opened, **Then** each
-   partition is a band over its blocks: an Apple Partition Map's driver
-   descriptor and entries, CFFA slices, MicroDrive and FocusDrive.
+6. **Given** an image with partitions, **When** it is opened, **Then** a
+   partition bar over the map has a segment for each partition, sized by its
+   blocks and labeled with its name and file system: an Apple Partition
+   Map's driver descriptor and entries, CFFA slices, MicroDrive and
+   FocusDrive. A click on a segment changes the map to that volume and
+   selects it in Contents.
 7. **Given** a 2MG or Disk Copy 4.2 container, **When** it is opened,
    **Then** its header is annotated, and Disk Copy's checksums and tag
    bytes are listed.
 8. **Given** two block images, **When** they are compared, **Then** the
-   blocks that differ are listed and stepped through, as Compare does for
-   tracks.
+   Differences tab opens at its first row and lists the differences by file:
+   files matched by path, their contents fork by fork and their entries
+   field by field, files only in A or only in B, the volume's structures,
+   and free space. Pills turn each kind off or on, Previous and Next step
+   through the rows, an infobar over the tabs has the totals, and the map
+   colors only the blocks that differ, by kind.
 9. **Given** a volume inside another, as the two DOS 3.3 volumes of a
    UniDOS, AmDOS or OzDOS 800K disk, or a ProDOS volume inside a DOS 3.3
    hybrid, **When** a block of it is selected, **Then** the block is also
    addressed in the inner volume's terms, track and sector for DOS 3.3, and
    annotated by the inner volume's structure.
 10. **Given** a volume, **When** it is opened in block mode, **Then** the
-    grid of the whole volume is on the left, and the right side has the
-    Volume level: the header's fields, the boot blocks and their loader, the
-    volume directory and the bitmap, the space used and free, the file
-    system verdict's findings with Repair, and a container's header.
-11. **Given** a card, **When** it is opened, **Then** the Card level lists
-    its partitions as bands and in a table of number, file system, name,
-    size, space used and verdict, and a partition opens at its Volume level.
-12. **Given** a volume of tens of thousands of files, **When** the Files
-    level is open, **Then** a tree of its directories and a list of the
-    selected directory's files, with Name, Type, Aux, Blocks, EOF, Storage,
-    Key block and Modified, find a file by browsing or by a search of the
-    whole volume, and the selected file's blocks are highlighted on the grid.
-13. **Given** a selected file, **When** Enter is pressed, **Then** the File
-    level has its directory entry, its key block, index blocks and data runs,
-    its fragmentation and its blocks, and a block opens at the Block level.
-14. **Given** an item at the Card, Volume, Files or File level that is
-    stored in blocks, **When** it is clicked, **Then** block mode steps to
-    its first block, and Back returns to the level it came from. The
-    breadcrumb has each level from the card or the volume down.
-
+    map of one volume is the left column, with its legend, overlay chips and
+    zoom. The right column has the Contents, Issues and Differences tabs on
+    top, then the file strip, then the current block: its header line, the
+    hex view and the fields. Splitters divide the columns, the tabs from the
+    block area, and the hex view from the fields.
+11. **Given** a card, **When** it is opened, **Then** Contents starts at the
+    card, then its partitions; an image of one volume starts at the volume.
+    Under a volume are its system areas, then its directories and files with
+    Name, Type, Aux, Blocks, EOF, Storage, Key block and Modified, and a file
+    expands to its entry, its key and index blocks, and its extents.
+12. **Given** a volume of tens of thousands of files, **When** a name is
+    typed in the search box in the tab row, **Then** Contents is filtered to
+    the rows with a matching name anywhere on the volume, with their parents,
+    and stays responsive.
+13. **Given** a selected Contents row, **When** it is a file, a directory or
+    a system area, **Then** its blocks are highlighted on the map, the file
+    strip has them in file order (key and index blocks first, a sparse block
+    hollow, a gap before a second fork), and its first block is current. A
+    click on a map cell or a strip cell makes that block current and selects
+    its row; the strip zooms and pans as the track strip does.
+14. **Given** two images being compared, **When** a block is current,
+    **Then** the header line has both block numbers when they differ, the hex
+    view draws a row that differs twice, A's over B's, the fields have A and
+    B columns, and the strip has two rows, A over B, aligned by each block's
+    number in the file. B's block is the same number in the same fork of the
+    file with the same path. Image tabs over the map select the active image
+    for the map and Contents, and B is read-only.
 ---
 
 ### User Story 41 - A2Pico cards (Priority: P3)
@@ -3422,11 +3506,11 @@ it was.
   .po for a ProDOS or Apple Pascal disk and .dsk for any other, CP/M included. The default folder MUST be
   `Casso Full Send` under the user's Downloads, made when a session needs it. No
   command on the PC starts a session. F during another operation MUST start the
-  session when that operation ends.
+  session when that operation ends. A 3.5-inch disk's format is in FR-324.
 - **FR-108**: A Full Send MUST read one drive at a time, and when a disk
   finishes MUST check the other drive first, alternating for as long as the
   session runs. The drive just read MUST be checked as well only when its disk
-  changed during the read.
+  changed during the read. With 3.5-inch drives the order is FR-320's.
 - **FR-109**: A disk's fingerprint MUST be a hash of track 0 and the catalog
   track. A track not read whole MUST read the same on two reads before the disk
   is sent. A disk whose fingerprint is not among those sent to the folder MUST be sent
@@ -3436,7 +3520,7 @@ it was.
 - **FR-110**: With no new disk in either drive, the session MUST pause until
   a key on the Apple, without spinning a drive while it waits. The status row MUST read WAITING FOR A DISK during the pause. Space MUST
   check both drives. A disk already sent MUST NOT be read and MUST NOT change the duplicate count. The Apple MUST list the drives that
-  may already have been sent, including a drive found in the round before the pause, and pressing a listed drive's number MUST send that drive's disk.
+  may already have been sent, including a drive found in the round before the pause, and pressing a listed drive's number MUST send that drive's disk. A 3.5-inch drive is polled during the pause (FR-323).
 - **FR-111**: An image whose whole-disk hash matches an earlier image in the
   folder's manifest MUST still be written, and unless it was sent with its drive's number, the manifest MUST list it as a duplicate of
   that image and the drive's row MUST add DUPE OF and that image's file. A duplicate MUST have a manifest row and a sequence number, so the numbers match the disks fed in.
@@ -3610,9 +3694,9 @@ it was.
   published under a license that allows it. Source code under the GPL MAY
   be read for a format's behavior, and MUST NOT be copied or
   paraphrased into Casso.
-- **FR-174**: A multiple selection's context menu MUST offer Convert to
-  folder, which writes each file with its conversion to a folder the user
-  picks. A file that fails MUST be skipped, and every failure listed when
+- **FR-174**: Get out and Copy to folder on a multiple selection MUST write
+  each file with its conversion to the folder the user picks, as a drag
+  does. A file that fails MUST be skipped, and every failure listed when
   the rest are written.
 
 **Large volumes**
@@ -3905,9 +3989,15 @@ it was.
   two drives in a free slot's entries in ProDOS's device table, and each
   block read or written MUST go to the image set for that drive in the
   connection's settings, written in place at its offset in the file. The
-  driver MUST lower HIMEM by no more than 1 KB beside BASIC.SYSTEM.
+  driver MUST take only the pages below HIMEM that it needs, and its setup
+  code MUST NOT stay in memory.
 - **FR-201**: A block write the link doesn't complete MUST return ProDOS's
   I/O error, and the image MUST have that block whole or not at all.
+- **FR-331**: The CassoLink ProDOS disk MUST serve its virtual drives over a
+  Wi-Fi modem and an Uthernet II as well as a serial port. The disk MUST be
+  made with the driver for the connection it is made on: the 6551 driver for
+  a serial port or a Wi-Fi modem, which dials this PC first, and a W5100
+  driver for an Uthernet II.
 
 **Cassette disks**
 
@@ -4051,33 +4141,42 @@ it was.
   on hover.
 - **FR-253**: A block number in an index block, directory link or B-tree
   link MUST step to that block when clicked, with Back and Forward.
-- **FR-254**: Each partition MUST be drawn as a band over its blocks.
-- **FR-255**: Block mode MUST compare two block images block by block.
+- **FR-254**: A card's partitions MUST be drawn as a partition bar over the
+  map, a segment for each partition sized by its blocks and labeled with its
+  name and file system. A click on a segment MUST change the map to that
+  volume and select it in Contents.
+- **FR-255**: Block mode MUST compare two block images by file: volumes
+  paired by position on the card, files and directories matched by path,
+  contents fork by fork to each EOF, entries field by field with location
+  fields and dates as options, the volume's structures, and free space. A
+  volume whose file system isn't recognized MUST be compared block by block.
+  The Differences tab MUST list the result as a tree with kind pills, step
+  through it with Previous and Next, and have the totals in an infobar.
 - **FR-256**: A volume inside another MUST be addressed and annotated by
   its file system over the outer volume's blocks: the DOS 3.3 volumes of
   UniDOS, AmDOS and OzDOS disks by track and sector, and a hybrid disk's
   second file system.
-- **FR-298**: In block mode, the window MUST have, from the left, a tree of
-  the card's partitions and the volume's directories; the list for the
-  selected place, with the current block's hex and fields under it; and the
-  map of the whole volume, with the selection's blocks highlighted: a file, a
-  directory and the files under it, a structure, or a finding's blocks. The
-  parts MUST be divided by splitters. Above them, an address bar MUST have
-  the place's path (card, volume, each directory and the file), with Back
-  and Forward, a search over the volume and Go to. A card opens at its
-  partitions, and a volume at its root.
-- **FR-299**: The Volume level MUST have the volume header's fields, the boot
-  blocks and their loader, the volume directory, the bitmap, the space used
-  and free, the file system verdict's findings with Repair, and the 2MG or
-  Disk Copy 4.2 header where there is one.
-- **FR-300**: A directory's list MUST have the blocks the directory is in, then
-  its directories and files, with the selection, sorting and keys of Casso
-  Explorer's list, and the columns Name, Type, Aux, Blocks, EOF, Storage,
-  Key block and Modified. The tree MUST have the volume's directories,
-  including an HFS volume's folders; a Pascal volume doesn't have any. The list
-  MUST stay responsive on a 1 GB HFS volume of about 2.1 million blocks and
-  on a volume of tens of thousands of files, building each row only when it
-  is first drawn.
+- **FR-298**: In block mode, the window MUST have the map of one volume on
+  the left, with its legend, overlay chips and zoom, and on the right the
+  Contents, Issues and Differences tabs, then the file strip, then the current
+  block's header line, hex view and fields, divided by splitters. A current
+  block and a current Contents row MUST be one selection: changing either
+  changes the other, and Back and Forward step through its history. While
+  comparing, image tabs over the map MUST select the active image, a
+  Differences overlay MUST color only the blocks that differ, and the hex
+  view, fields and strip MUST have A and B.
+- **FR-299**: Contents MUST have, under a volume, its system areas first: a
+  container's header, the boot blocks, the volume directory or master
+  directory block, the bitmap, and an HFS volume's catalog and extents
+  B-trees. The Issues tab MUST list the file system verdict's findings with
+  Repair where Repair is available.
+- **FR-300**: Contents MUST be one tree with columns: a card, its partitions,
+  each volume's system areas, then its directories and files with the columns
+  Name, Type, Aux, Blocks, EOF, Storage, Key block and Modified, and a file's
+  parts. Search MUST filter it to matching rows with their parents. It MUST
+  stay responsive on a 1 GB HFS volume of about 2.1 million blocks and on a
+  volume of tens of thousands of files, building each row only when it is
+  first drawn.
 - **FR-301**: The File level MUST have the file's directory entry, its
   storage as key block, index blocks and data runs, its fragmentation, and
   its blocks.
@@ -4282,15 +4381,15 @@ it was.
 - **FR-242**: Every format and protocol in FR-190 to FR-241 and FR-304 to
   FR-310 MUST be
   implemented by the rule FR-171 sets.
-- **FR-311**: Casso MUST take `--launch <image>`: it copies a stock machine
-  configuration in memory, changes the copy so the image can be mounted,
-  and boots it. The copy MUST NOT be saved, and settings changed during
-  that session MUST NOT be written back. The title bar MUST indicate that
-  the machine is temporary.
-- **FR-312**: With `--launch`, `--machine <id>` MUST pick the stock machine
+- **FR-311**: Casso MUST take `--launch <image>`: it copies the user's saved
+  machine configuration in memory, changes the copy so the image can be
+  mounted, and boots it. The copy MUST NOT be saved, and settings changed
+  during that session MUST NOT be written back. The title bar MUST indicate
+  that the machine is temporary.
+- **FR-312**: With `--launch`, `--machine <id>` MUST pick the saved machine
   copied: Apple2, Apple2Plus, Apple2e, Apple2eEnhanced, Apple2c or
-  Apple2cPlus, and the Apple /// once Casso emulates it. It MUST NOT refer to
-  a saved machine of the user's. Without it, Apple2eEnhanced is copied.
+  Apple2cPlus, and the Apple /// once Casso emulates it. Without it, the last
+  selected machine is copied.
 - **FR-313**: A 5.25-inch image MUST go in drive 1. A 140K, 400K or 800K
   block image MUST go on a UniDisk 3.5: on a model with slots, a UniDisk 3.5
   interface card in slot 7 of the copy, where the Apple II looks first; on
@@ -4302,27 +4401,95 @@ it was.
   MUST be computed from the image and the configuration alone, so unit
   tests can check every model and image size.
 - **FR-314**: Every registered disk image type MUST open with
-  `"Casso.exe" --launch "%1"`: .dsk, .do, .po, .woz, .nib, .nb2 and .d13,
+  `"Casso.exe" --open "%1"`, as FR-316's default item does: .dsk, .do, .po, .woz, .nib, .nb2 and .d13,
   and the block types .2mg, .2img, .hdv, .dc, .dc42 and .image. A 13-sector
   image boots on the Disk II's 13-sector ROM, which Casso swaps in for it.
   A registration
   made at startup by an earlier build MUST be updated on the next start.
 - **FR-315**: File Explorer's menu for these types and Casso Explorer's
-  context menu for a disk image MUST have an Open on submenu with one row
-  per stock model, each passing `--machine`. Every row MUST be listed for
-  every image; a model that can't take the image reports why when chosen.
-- **FR-316**: Casso Explorer's Open in Casso MUST launch with `--launch`.
+  context menu for a disk image MUST have "Open in Casso...", which opens a
+  machine picker in Casso.exe listing the six saved machines. Each machine
+  MUST be checked against the image. Beside a machine that can't take the
+  image as it is, the picker MUST display a warning icon and a line on what's
+  missing, and Open MUST be disabled. A checkbox MUST always be at the
+  bottom. It opens a temporary copy of the selected machine (FR-311), with
+  anything missing added, which enables Open. For a machine no setup of
+  which can boot the image, the reason MUST be displayed and Open MUST be
+  disabled. Opening a saved machine MUST make it the last selected machine.
+  There is no Open on submenu.
+- **FR-316**: Casso Explorer's default item MUST be "Open in Casso
+  (<machine>)", <machine> being the last selected machine. It MUST open that
+  saved machine with the image on one of its drives, and MUST open the
+  picker instead when the machine can't take the image as it is.
 - **FR-317**: The proposed UI text MUST be approved by the owner before it
-  ships: the submenu label, "Open in Casso on" in File Explorer and "Open
-  on" in Casso Explorer; the model rows ("Apple ][", "Apple ][+", "Apple
-  //e", "Apple //e Enhanced", "Apple //c", "Apple //c Plus"); the title bar suffix "(temporary)"; the `--launch` and `--machine` help
-  lines; and the notices in contracts/temporary-launch.md.
+  ships: "Open in Casso (<machine>)" and "Open in Casso..."; the picker's
+  warning lines and checkbox; the title bar suffix "(temporary)"; the
+  `--launch`, `--open`, `--prompt-for-machine` and `--machine` help lines; and the
+  notices in contracts/temporary-launch.md.
 - **FR-318**: Placement MUST check the model as well as the slots. For a
   block image on a machine with less than 64K, the temporary copy MUST get a
   language card in slot 0. A hard disk card MUST NOT be added to a 6502
   machine when its firmware requires a 65C02; Casso then reports that the model
   can't take the image. Unit tests MUST include the Apple ][ and ][+ with
   a block image.
+
+**Full Send from 3.5-inch drives**
+
+- **FR-319**: A Full Send MUST send the disks of the Apple's 3.5-inch
+  drives as well as its Disk II drives. A 3.5-inch drive is a SmartPort unit
+  whose type is a 3.5-inch disk drive; its disk MUST have 800 or 1,600
+  blocks. A hard disk, a RAM disk and a block device that isn't a SmartPort
+  unit MUST NOT be sent. A raw capture MUST NOT be offered for a 3.5-inch
+  drive.
+- **FR-320**: A round MUST check Disk II drives 1 and 2, then each 3.5-inch
+  drive in the order List block devices found them, and FR-108's
+  alternation MUST apply to that order. The pause MUST list every drive by
+  its number, and pressing a listed drive's number MUST send that drive's
+  disk.
+- **FR-321**: A 3.5-inch disk's fingerprint MUST be a hash of blocks 0 and
+  2 to 5. A drive whose read fails with `$2F` MUST count as having no disk.
+  A write-protected disk MUST be sent.
+- **FR-322**: A 3.5-inch disk MUST be ejected when its image is saved, and
+  when it is found to be a duplicate or blank. An eject that fails MUST be
+  ignored. A disk with the fingerprint last ejected from its drive MUST NOT
+  be ejected again; the pause MUST list its drive, and its drive's number
+  MUST send it.
+- **FR-323**: During a pause the Apple MUST make a STATUS call to each
+  3.5-inch drive every half second, and a disk found in one MUST end the
+  pause as Space does, with no key press. A Disk II drive MUST NOT spin
+  during the pause.
+- **FR-324**: A 3.5-inch disk MUST be saved as `.2mg` by default, with the
+  header's write-protect flag set for a write-protected disk, and the Full
+  Send page of Options MUST offer `.po`. Its file name MUST follow FR-112,
+  with the ProDOS, Apple Pascal or HFS volume name.
+- **FR-325**: An 800K image MUST get the duplicate check, the file-system
+  check for ProDOS, Apple Pascal and HFS, and the boot check on an emulated
+  //c Plus. A GS/OS disk's boot result MUST indicate that the disk requires
+  a IIgs, and MUST NOT count as a disk that failed to boot. Its assessment
+  MUST be Likely damaged or Unclear. The manifest MUST have each image's
+  size and its unreadable blocks. A block that fails to read MUST be read
+  again, MUST NOT stop the session, and MUST be zeros in the image.
+- **FR-326**: A 3.5-inch drive's row on the Apple MUST have FR-128's bar,
+  filled by the share of blocks read, with the block number overlaid in
+  place of the track and sector.
+- **FR-327**: A read of several blocks MUST read a run of them into the
+  Apple's memory before any is sent. For a 3.5-inch disk the PC MUST choose
+  runs that end on a track, or on one side of a track when the Apple's
+  buffer has less room than a track. The program MUST run on a 48K Apple at
+  1 MHz, and on a IIgs the block module MUST run its firmware calls and its
+  CRC at the IIgs's fast speed.
+- **FR-328**: The text added for 3.5-inch drives MUST be approved by the
+  owner before it is pushed: the Apple's lines for a 3.5-inch drive, for an
+  ejected disk already sent, and for the pause; the boot result for a disk
+  that requires a IIgs; and the README's instructions.
+- **FR-329**: Make CassoLink ProDOS disk (FR-199), the disk with the
+  virtual drives, MUST also write an 800K disk, from a 140K or an 800K
+  ProDOS disk image the user picks, that boots from a 3.5-inch drive and
+  installs the virtual drives (FR-200) (owner, 2026-11-28).
+- **FR-330**: The CassoLink boot disk, which starts the link program with
+  no DOS, MUST also be made as an 800K disk that boots from a 3.5-inch
+  drive (owner, 2026-11-28). Each 800K disk MUST be written to a 3.5-inch
+  drive over CassoLink and saved as an image.
 
 ### Key Entities
 
@@ -4555,6 +4722,9 @@ it was.
 - **SC-056**: A file saved on a CassoLink virtual drive from BASIC.SYSTEM is
   in the image on the PC when the save returns, on an emulated //c and on
   the owner's //c.
+- **SC-084**: On an emulated Apple, a file saved from BASIC.SYSTEM to each
+  CassoLink virtual drive over a Wi-Fi modem and over an Uthernet II is in
+  the image on the PC when the save returns.
 - **SC-057**: A 140K disk sent each way over cassette audio in Casso is
   identical to its source.
 - **SC-058**: Each file in a tape recording Casso Explorer writes loads and
@@ -4627,6 +4797,16 @@ it was.
 - **SC-080**: Each row of the Open on submenu boots an image on that model,
   or reports why that model can't take it, for a 5.25-inch image, an 800K
   image and a 32 MB image.
+- **SC-081**: A Full Send on an emulated //c Plus with two 3.5-inch drives
+  saves an 800K image from each, ejects each disk, and starts on the next
+  disk inserted with no key press; one on an emulated //e with a Disk II
+  and a UniDisk 3.5 sends both kinds in one session.
+- **SC-082**: A whole-disk read of an 800K disk on the emulated //c Plus
+  spends less than half the drive time of the same read with each block
+  read and sent in turn. The measured times are in validation.md.
+- **SC-083**: A Full Send of an 800K disk runs in MAME on a IIgs with an
+  Apple 3.5 Drive, and on each other machine with a 3.5-inch drive that
+  MAME runs, and each image equals the disk's image byte for byte.
 
 ## Assumptions
 
@@ -4746,7 +4926,7 @@ write; Full Send; verified reads and writes; the cassette bootstrap.
 
 **2. File types**: Story 18, in this order, the most used first in each group.
 
-1. RTF and CSV writers, and Convert to folder (FR-174).
+1. RTF and CSV writers, and conversions on Get out (FR-174).
 2. Text: Pascal textfiles, random-access text.
 3. Business: AppleWorks Classic, then AppleWorks GS, Teach, VisiCalc,
    Gutenberg and Magic Window. VisiCalc recalculation, as DiskBrowser does

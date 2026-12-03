@@ -15,9 +15,9 @@
 //  FileAssociations
 //
 //  Casso as the current user's program for the disk image types it reads:
-//  each shows Casso's disk icon in File Explorer, opens in Casso with the
-//  image in a temporary stock machine, has an Open in Casso on submenu with a
-//  row per stock model, and lists Casso Explorer under Open with. Each
+//  each shows Casso's disk icon in File Explorer, opens in Casso's last
+//  selected machine, has "Open in Casso...", which opens Casso's machine
+//  picker, and lists Casso Explorer under Open with. Each
 //  extension is a separate type, with the text Casso Explorer's Type column
 //  has for it, so File Explorer sorts and groups them apart.
 //
@@ -60,9 +60,14 @@ public:
     static constexpr const wchar_t *  kExplorerProgId   = L"CassoExplorer.DiskImage";
     static constexpr const wchar_t *  kPreviousName     = L"Casso.PreviousProgId";
 
-    //  Every type's Open in Casso on submenu lists the rows under this key.
+    //  Every type's "Open in Casso..." verb, which opens Casso's machine
+    //  picker. An earlier build's Open in Casso on submenu listed its rows
+    //  under kOpenOnKey, from each type's kOpenOnVerb; Register and
+    //  Unregister remove both.
+    static constexpr const wchar_t *  kChooseVerb       = L"ChooseMachine";
+    static constexpr const wchar_t *  kChooseLabel      = L"Open in Casso...";
+    static constexpr const wchar_t *  kOpenOnVerb       = L"OpenOn";
     static constexpr const wchar_t *  kOpenOnKey        = L"Casso.OpenOn";
-    static constexpr const wchar_t *  kOpenOnLabel      = L"Open in Casso on";
     static constexpr int              kDiskIconId       = IDI_DISK_IMAGE;
     static constexpr const wchar_t *  kSettingsKey      = L"FileAssociations";
     static constexpr const wchar_t *  kDeclinedName     = L"Declined";
@@ -86,11 +91,9 @@ public:
 private:
     static HRESULT  WriteProgId  (IUserClasses & classes, const std::wstring & progId, const std::wstring & typeName,
                                   const std::wstring & appName, const std::wstring & iconExe, const std::wstring & command);
-    static HRESULT       WriteOpenOn        (IUserClasses & classes, const std::wstring & cassoExe);
-    static bool          IsOpenOnCurrent    (const IUserClasses & classes, const std::wstring & cassoExe);
+    static HRESULT       WriteChooseVerb    (IUserClasses & classes, const std::wstring & progId, const std::wstring & cassoExe);
     static std::wstring  GetOpenCommand     (const std::wstring & cassoExe);
-    static std::wstring  GetOpenOnCommand   (const std::wstring & cassoExe, const char * machineId);
-    static std::wstring  GetOpenOnRowKey    (size_t index, const char * machineId);
+    static std::wstring  GetChooseCommand   (const std::wstring & cassoExe);
     static bool          IsCassoType        (const std::wstring & extension, const std::wstring & progId);
     static HRESULT       TakeType           (IUserClasses & classes, const std::wstring & extension);
     static HRESULT       ReturnType         (IUserClasses & classes, const std::wstring & extension);

@@ -2,6 +2,8 @@
 
 #include "Pch.h"
 
+#include "CassoLink/Session/CaptureTurn.h"
+
 class CassoLinkHost;
 class DiskImage;
 struct CaptureTiming;
@@ -71,6 +73,11 @@ public:
 
     //  The delays of a whole track's reads.
     static constexpr Byte    kWholeDelays[kWholeReads] = { 0, 1, 0 };
+
+    //  The delay of the reads a //c's whole track is given after those: 2,
+    //  for 10 cycles. A track gets kLoudReads of them, once or twice.
+    static constexpr Byte    kLoudDelay      = 2;
+    static constexpr int     kLoudReads      = 8;
 
     struct Result
     {
@@ -155,6 +162,11 @@ public:
     //  each time.
     static HRESULT  ProbeRevolution (CassoLinkHost & host, Byte drive, std::span<const Byte> module, std::span<const Byte> previous, std::vector<Byte> & outRevolution, bool & outSame);
 
+    //  One read each of track 0, DOS's catalog track and CP/M's directory
+    //  track, for whether a disk has anything written on it before a whole
+    //  capture. outHasData is set when any of them repeats.
+    static HRESULT  ProbeHasData    (CassoLinkHost & host, Byte drive, std::span<const Byte> module, bool & outHasData);
+
 private:
     struct Stream
     {
@@ -174,11 +186,12 @@ private:
         std::vector<int>      timed;             // each byte's zero bits from the moments the reads caught it, -1 unknown (TimeZeros)
     };
 
-    //  The marks of each byte, at each delay: the count set and the count read.
+    //  The marks of each byte, at 8, at 12 and at 10 cycles: the count set
+    //  and the count read.
     struct Marks
     {
-        std::vector<int>  set[2];
-        std::vector<int>  read[2];
+        std::vector<int>  set[3];
+        std::vector<int>  read[3];
     };
 
     //  A revolution of a read aligned to a stream (Align).
@@ -203,15 +216,27 @@ private:
         int                      done           = 0;
         int                      planned        = 0;
         int                      pass           = 1;
+        bool                     loud           = false; // a //c read a whole track (IsLoud)
         int                      percent        = 0;
         bool                     writeProtected = false;
         StopFn                   stop;
         int                      position       = 0;     // the position last read
+        int                      tracks         = 0;     // the whole tracks to read
+        int                      tracksDone     = 0;
+        int                      trackReads     = 0;     // the reads of the whole tracks done
+        int                      gaps           = 0;     // the positions between tracks to read, as far as known
+        int                      gapsDone       = 0;
+        int                      gapReads       = 0;     // the reads of the positions between tracks done
+        CaptureTurn              turn;                   // the stored turn of the module for a language card
     };
+
+    static int                  EstimateReadsLeft (const Run & run);
 
     static HRESULT              ReadOnce       (Run & run, int position, Byte delay, int read, int reads, Byte syncPosition, std::span<const Byte> marker, std::vector<Byte> & outBytes, bool & outMissed);
     static HRESULT              ReadPosition   (Run & run, int position, int reads, Position & outPosition);
-    static HRESULT              ReadMore       (Run & run, int reads, Position & ioPosition);
+    static HRESULT              ReadMore       (Run & run, int reads, Position & ioPosition, bool loud = false);
+    static bool                 IsLoud         (const Position & position);
+    static HRESULT              ReadLoud       (Run & run, Position & ioPosition);
     static bool                 IsUnsure       (const Position & position, bool isStandard);
     static bool                 IsTimed        (const Position & position);
     static HRESULT              ReadUnsure     (Run & run, bool isStandard, Position & ioPosition);
@@ -222,6 +247,8 @@ private:
     static size_t               GetBitOffset   (const Stream & stream, size_t byte);
     static void                 Write32        (std::vector<Byte> & bytes, size_t at, uint32_t value);
     static bool                 CollectMarks   (const Position & position, Stream & outStream, Marks & outMarks, bool & outUnstable, bool tolerant);
+    static void                 CollectParts   (const Position & position, const std::vector<Byte> & stream, const std::vector<Alignment> & alignments, Marks & ioMarks);
+    static void                 CountPart      (std::span<const Byte> bytes, const std::vector<Byte> & stream, ptrdiff_t mine, ptrdiff_t at, int step, Marks & ioMarks);
     static bool                 AlignStream    (const Position & position, Stream & outStream, std::vector<Alignment> & outAlignments, bool & outUnstable);
     static bool                 AlignNoisy     (const Position & position, Stream & outStream, std::vector<Alignment> & outAlignments, bool & outUnstable);
     static bool                 FindNoisyStart (std::span<const Byte> read, size_t & outStart, size_t & outLength);
@@ -263,6 +290,8 @@ private:
     static void         TimeZeros        (const Position & position, const std::vector<Byte> & bytes, const std::vector<Alignment> & alignments, std::vector<int> & outZeros);
     static bool         IsAboveBase      (double set, double read, double base);
     static uint8_t      CountByteZeros   (const Marks & marks, size_t at, const double (&base)[2]);
+    static uint8_t      CountLoudZeros   (const std::vector<Byte> & bytes, const Marks & marks, size_t at);
+    static bool         IsLoudCandidate  (const Marks & marks, size_t at);
     static bool         IsMarkedOften    (int set, int read, double base);
     static bool         IsQuiet          (const std::vector<Byte> & bytes, const std::vector<bool> & weak, const Marks & marks);
     static bool         IsFourAndFourRun (const std::vector<Byte> & bytes, size_t first, size_t end, bool either);
@@ -283,6 +312,9 @@ private:
     static void         FindGapMarker    (const std::vector<Byte> & revolution, std::vector<Byte> & outMarker);
     static void         ToBits           (const Stream & stream, std::vector<uint8_t> & outBits, std::vector<size_t> & outStarts);
 
+    //  A read of a drive that didn't return a nibble.
+    static inline const HRESULT  s_kNoDisk = HRESULT_FROM_WIN32 (ERROR_NOT_READY);
+
     static constexpr Byte    s_kSyncByte      = 0xFF;
     static constexpr size_t  s_kMaxZeros      = 2;
     static constexpr size_t  s_kReadableZeros = 3;   // zero bits in a row a drive reads as zeros; the MC3470 makes up bits after that
@@ -292,6 +324,7 @@ private:
     static constexpr uint8_t  s_kMaxSyncZeros = 3;
     static constexpr size_t   s_kGapSyncs     = 32;
     static constexpr size_t   s_kResyncBytes  = 8;
+    static constexpr size_t   s_kUnitedRun    = 5;     // the FF in a row whose zero bits UniteSyncZeros makes the same
 
     //  The range of revolution lengths for FindLength, and its sample; the
     //  step between FindReference's starts, the values a start's bytes
@@ -336,6 +369,8 @@ private:
     static constexpr size_t  s_kSpliceBytes        = 16;
     static constexpr size_t  s_kEndingBytes        = 2;      // where DE AA is: read before a write starts, so no splice falls there
     static constexpr size_t  s_kAddressNibbles     = 8;      // volume, track, sector and checksum, two 4-and-4 nibbles each
+    static constexpr int     s_kPartSkip           = 24;     // the bytes a part turn's read and the stream can differ by at one place, at most
+    static constexpr int     s_kPartSame           = 8;      // the bytes that pair up, past one a part turn's read has more or fewer
     static constexpr int     s_kEndingMarks        = 2;      // the reads at 8 cycles that mark an ending's byte, at least, to count its zero bits
     static constexpr uint8_t s_kEndingZeros        = 2;
     static constexpr size_t  s_kEndingFieldShare   = 2;      // one address field in this many, at least, has a marked ending for any to count
@@ -358,9 +393,15 @@ private:
     static constexpr double  s_kDeviations         = 3.0;
     static constexpr double  s_kMinimumReads       = 4.0;
     static constexpr double  s_kChanceBytes        = 1000.0;   // the bytes in which a byte's marks may be set by chance once
-    static constexpr double  s_kQuietBase          = 0.1;      // the baseline below which a byte's marks can settle its zero bits
+    static constexpr double  s_kQuietBase          = 0.05;     // the baseline below which a byte's marks can settle its zero bits; a Disk II's is about 0.01 and a //c's about 0.1
     static constexpr size_t  s_kUnsureBytes        = 4;        // the unsure bytes that have a whole track read again
     static constexpr int     s_kTimingReads        = 9;        // and the reads it is given
+
+    //  CountLoudZeros: the marks at 10 cycles that count a zero bit after a
+    //  byte, and the tenths of its catches there that count two.
+    static constexpr int     s_kTenths             = 10;
+    static constexpr int     s_kLoudMarks          = 2;
+    static constexpr int     s_kLoudTwoShare       = 7;
 
     //  TimeZeros: the cycles between polls of the latch, and a mask of every
     //  moment a byte can be caught in them; the cycles a whole byte stays in

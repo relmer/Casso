@@ -1433,3 +1433,287 @@ so only the new seven prompted.
 
 Not checked here: the guest screen after each boot, Casso Explorer's Open on
 rows on screen, and the package's submenu, which can only be checked in an installed package.
+
+## Hex dump as a copy conversion (T1432, 2026-11-26)
+
+The owner checked the hex dump conversion on screen in Casso Explorer.
+
+Not checked here: the hex dump item on File Explorer's right-drag menu, as
+the registered shell extension was an older build. The 033 gate wasn't run.
+
+## Explorer speed in big folders (T1436 to T1441, 2026-11-27)
+
+Checked on screen with the Debug x64 build of 2026-11-27 20:14, opened on the
+Temp folder:
+
+- The tree draws with Casso, This PC and the other fixed roots, and the pinned
+  folders appear once the shell's read finishes (T1441).
+- Under C: and AppData\Local, a folder has an expander only when it has a
+  subfolder or a disk image: AMD, Google and NuGet have one; DiscCache,
+  inetpub, gk and matplotlib don't (T1436).
+- At startup the tree opens down to Temp, including folders whose check
+  hadn't finished yet. The first build stopped at Users; the fix is in the same
+  change.
+- The list draws its rows and labels, and the toolbar's buttons are enabled
+  for the selection (T1437, T1439).
+
+Unit tests for each task pass.
+
+Checked again with the Debug x64 build of 2026-11-27 23:35:
+
+- In a scratch folder under Temp, a subfolder with a child folder has an
+  expander and an empty one doesn't. With the parent open, a folder made in
+  the empty one and the child deleted from the other swapped the expanders
+  within 5 seconds. The first build left both expanders as they were, even
+  after Refresh: the parent's subfolder names were the same, so the tree
+  skipped reading it again. A closed subfolder whose modified time changed
+  is now checked again; the fix is in the same change.
+- The Screenshots folder, about 1,700 pictures and no subfolders, drew its
+  thumbnails within 3 seconds of launch, and its tree row has no expander.
+
+Not checked here: traces before and after, since WPR needs an elevated
+prompt, and the 033 gate.
+
+Not checked here: traces before and after, since WPR needs an elevated prompt;
+the Screenshots folder; and the 033 gate.
+
+## Second batch of reads at 10 cycles, before the part-turn count (T1461, 2026-11-27)
+
+Counted from the saved reads of the "Karateka recapture 9 (D1)" capture
+(drive 1, 2026-11-27, 19:20 to 19:57). The link log has one request and one
+status line per read and no cycle count, so the delay of each read comes from
+the reads file. The log has 671 read requests and the reads file has 660
+reads, 188 at 8 cycles, 48 at 12 and 424 at 10.
+
+| Whole tracks | Count |
+|---|---|
+| in the capture | 35 |
+| with one batch of 8 reads at 10 cycles | 15 |
+| with the second batch, 16 reads at 10 cycles | 19 |
+| with no read at 10 cycles | 1 |
+
+This capture was made before part turns were counted, so it is the "before"
+number only. T1461 stays open: in a capture made with the current program,
+far fewer tracks must take the second batch, about 2 by the replay.
+
+## Choosing the machine an image opens in (T1531 to T1536, 2026-11-28)
+
+Debug x64 build from this branch, launched with `--title`.
+
+- `--prompt-for-machine` with an 800K ProDOS image opened the picker. The ][ row has the
+  reason it can't boot the image, the ][+ and //c rows have "doesn't have a
+  3.5-inch drive", and the //e, //e Enhanced and //c Plus rows have no
+  warning. The last selected machine, the //e Enhanced, was selected.
+- Selecting the ][+ changed the checkbox to "Use a temporary copy of your
+  Apple ][+ with a 3.5-inch drive and controller in slot 7 and a language
+  card added" and disabled Open. Checking it enabled Open. Open booted
+  "Apple ][ plus (temporary)".
+- `--open` with a 5.25-inch disk booted the saved //e Enhanced, without
+  "(temporary)" in the title.
+- `--open --machine Apple2c` with the 800K image opened the picker with the
+  //c selected and the checkbox "Use a temporary copy of your Apple //c with
+  a 3.5-inch drive on the disk port added".
+- Casso Explorer's Casso submenu for a disk image lists "Open in Casso (Apple
+  //e Enhanced)" and "Open in Casso...", and no Open on submenu.
+- Found and fixed on screen: the warnings were laid out in the radio
+  buttons' description area and were hard to read, and an early layout
+  pass measured them at zero width, which asserted.
+
+The owner checked File Explorer on 2026-11-29, with this build registered
+from Casso Explorer's Options and Casso Explorer started outside Claude Code:
+
+- Turning the Options checkbox on and off adds and removes the verbs in File
+  Explorer at once, without restarting it.
+- "Open in Casso..." is under Show more options and opens the picker.
+- Double-clicking an image the saved machine takes boots it, and
+  double-clicking one it can't take opens the picker with that machine
+  selected.
+- The picker's checks and Casso Explorer's two Casso submenu items pass.
+
+The owner approved the picker's title, heading and buttons, and the help
+lines once `--choose` was renamed `--prompt-for-machine`. Not checked: the
+package's context menu.
+
+## Raw capture with a stored turn on the owner's //c (T1458, T1462, T1449, T1461, 2026-11-28)
+
+Karateka side A, the copy written as arcs on drive 1, captured on drive 2
+of the owner's //c with program 118 and the capture module's build for a
+free language card, version 17. The //c was started from the bootstrap with
+no DOS, reported a free card, and was sent that build. The capture is
+`T1449 Karateka D2 capture of D1 write.woz` in `Downloads`. Casso Explorer's
+boot check booted it on the emulated //c.
+
+| Capture | Program, module | Reads | Time | Seconds a read |
+|---|---|---|---|---|
+| Drive 2, 2026-11-27 | 115, 11 | 598 | 34 min | 3.17 median |
+| Drive 1, 2026-11-28 | 116, 13 | 653 | 29.8 min | 2.67 median, 2.74 mean |
+| Drive 2, 2026-11-28, this one | 118, 17 | 596 | 20.4 min | 2.05 mean |
+
+From the link log, for a read of this capture: 0.99 s from the request to
+the first packet (0.67 s before), 0.79 s from the first packet to the last
+for a mean of 13.6 packets and a median of 7 (35 and 32 before), and 0.16 s
+from the Status to the next request. The estimate from saved reads was 14.5
+packets a read and about 21 minutes (research.md R77).
+
+The reads are 53 pages. `RealReads_BuildAWoz` builds a WOZ from the saved
+reads with 49 streams, 14 weak and none unstable, against 50, 18 and 1 for
+the drive 1 capture of the same disk; its last check, track 0's first sector
+as a standard sector, fails for both, as Karateka's track 0 is not a
+standard track. `RealReads_PositionsThatReadATrack` has each track read from
+two quarter tracks below its position to one above on drive 2.
+
+Second batch of reads at 10 cycles (T1461), by whole track:
+
+| Capture | One batch | Second batch | No read at 10 cycles |
+|---|---|---|---|
+| 2026-11-27, before part turns were counted | 15 | 19 | 1 |
+| Drive 1, 2026-11-28 | 22 | 13 | 0 |
+| Drive 2, 2026-11-28, this one | 27 | 7 | 1 |
+
+The replay's estimate was about 2 tracks with the second batch; real
+captures have 13 and 7.
+
+### The build for a machine with no card (T1462)
+
+The same disk in the same drive, captured with Casso Explorer's
+`--link-ignore-card`, so the //c was sent capture module version 15, the
+build for a ][ Plus. The capture is
+`T1449 Karateka D2 capture of D1 (no LC use) write.woz` in `Downloads`, and
+Casso Explorer's boot check booted it on the emulated //c.
+
+| Capture | Program, module | Reads | Time | Seconds a read | Packets a read |
+|---|---|---|---|---|---|
+| Free card | 118, 17 | 596 | 20.4 min | 2.05 mean | 13.6 mean, 7 median |
+| Card ignored | 118, 15 | 648 | 26.5 min | 2.45 mean | 29.9 mean, 27 median |
+
+From the link log, for a read with the card ignored: 0.65 s from the request
+to the first packet, 1.65 s from the first packet to the last, and 0.16 s
+from the Status to the next request. The estimate from saved reads was about
+28 minutes.
+
+Each of the five captures of Karateka side A has the loader's marks: `D5 AA AA`
+and `B7 AB AA` at 2.0, and `B5 AA AB` and `BC AB AB` at 2.5, each pair half a
+turn apart as in the original (T1449).
+
+## CassoLink from 3.5-inch drives in MAME (T1474, T1476, 2026-12-02)
+
+MAME 0.289, through `scripts/EmuTargets/Mame.ps1`. The machines and their
+3.5-inch drives:
+
+| Machine | 3.5-inch drives in MAME | Run |
+|---|---|---|
+| //c Plus (`apple2cp`) | the internal drive, `flop3`; `flop4` isn't a SmartPort unit | yes |
+| IIgs (`apple2gs`) | two drives on the built-in port, `flop3` and `flop4` | yes |
+| //e with a UniDisk 3.5 card | MAME has no UniDisk 3.5 (Liron) card | no |
+| //e with an Apple II 3.5" Disk Controller Card | `superdrive`, ROM 341-0438-A present | not yet |
+
+`CassoLinkMame35Tests` (`CASSO_35_EMULATOR` = `iicplus` or `iigs`) puts
+the 800K universal boot disk in the first 3.5-inch drive and an 800K
+ProDOS volume in the second, with the 5.25-inch drives empty, at 9,600
+baud:
+
+- **//c Plus:** boots the disk from the internal drive and connects. List
+  block devices returns `[s5 u1 1600 blocks]`. The drive, read through the
+  link, is the boot disk byte for byte. Passed in 3 m 59 s.
+- **IIgs:** boots the disk from the first 3.5-inch drive, dials the Wi-Fi
+  modem connection and connects. List block devices returns `[s5 u1 1600
+  blocks]` and `[s5 u2 1600 blocks 'DRIVETWO']`. `/DRIVETWO` lists
+  HELLO, and the volume read through the link is the one mounted. Passed in
+  3 m 6 s.
+
+`CassoLinkBlockEmulatorTests` with `iicplus` (the universal disk from the
+5.25-inch drive, the volume in the internal drive) also passed: 1,600
+blocks in 199.3 s, 8.0 blocks a second.
+
+**IIgs Full Send:** `AFullSend_EjectsEach35Disk_AndSendsTheOneInserted_OnAnAppleIIgs`
+boots the universal disk from `flop3` with an 800K volume in `flop4` and
+the 5.25-inch drives empty. The Full Send sends both 3.5-inch disks and
+ejects each one. A MAME Lua script then loads a third 800K volume into
+`flop4`, and the Full Send sends it on its insert. Passed in 10 m 22 s.
+
+Two hangs on MAME's empty 5.25-inch drive came first, at "D1: Checking".
+That drive doesn't return nibbles, and real hardware and Casso's drive
+always do. The address field search waited forever for the first one,
+and so did the raw read that follows a track with no sectors. The program
+now waits about 0.1 seconds for any nibble before either one, and D1's row
+is "Unformatted, or no disk". The wait is outside the read loops: a first
+try at counting inside the search loop slowed each poll to 11 cycles,
+missed nibbles, and failed the Disk II read tests with sector not found.
+
+Not done: the IIgs's time with and without T1473.
+
+## IIgs pictures and the resource fork (T1430, T1431, T1552, 2026-12-02)
+
+The owner checked these on screen in Casso Explorer: the Beagle Clip Art
+PICTs, `PICTURE` and `PACKED` on `QuickDraw.po`, Draw Plus's
+`DRAWTOOLS:SCREEN`, and View as Resource fork.
+
+The 033 gate passed: the full unit suite except Harte, 11,181 of 11,181, and
+`scripts/CheckStyle.ps1 -Mode Tree`.
+
+## Opening images in Casso from Casso Explorer (T1414, 2026-12-02)
+
+The owner opened a 140K ProDOS disk, an 800K disk and a 32 MB hard disk
+image with Open in Casso (the last machine) and Open in Casso... (the
+machine picker), and checked each guest screen.
+
+Fixed during the check:
+
+- A 48K ][ or ][+ now takes any image only in a temporary copy with a
+  language card. A 140K ProDOS disk stopped at "REQUIRES 64K" before.
+- An 800K image opened on a saved ][+ mounts on the UniDisk 3.5 of the
+  slot 5 card. The drive came up empty before.
+- The reason a picker row's machine fails to load, such as a missing ROM,
+  appears in the row.
+- Once "Use a temporary copy" is checked, the selected machine's warning
+  becomes an info note listing what the copy adds.
+- Hard disks are silent.
+
+Not checked here: the package's submenu, which can only be checked in an
+installed package.
+
+## Block inspector redesign, unit tests only (2026-11-30)
+
+Debug x64 build from this branch. Only the unit tests have run; nothing in
+this section has been checked on screen, and the owner's look is pending.
+
+- The layout around the map:
+  - `BlockInspectorLayoutTests`: the map column, the tabs, the strip and the
+    block area are placed for each window size, with and without a
+    comparison or a card.
+  - `BlockPanelSplittersTests`: the splitters move, are clamped, and are saved.
+  - `BlockContentsTests`: the Contents tree for a card, a volume, system
+    areas, directories, files and a file's parts, built when first drawn,
+    with search over the volume.
+  - `BlockIssuesViewTests`: the findings as rows, with Repair.
+  - `BlockImageTabsTests`: the A and B tabs and the partition bar's segments.
+  - `BlockCellColorsTests`: the map's coloring by kind of difference.
+  - `BlockSelectionHistoryTests`: Back and Forward over the one selection.
+  - `BlockInspectorPanelTests`: the panel's selection between the map,
+    Contents and the block area.
+- The block area while comparing:
+  - `BlockCompareRowsTests`: hex rows that match are drawn once, and rows
+    that differ are drawn A over B with the differing bytes marked.
+  - `BlockInspectorPanelTests`: the fields' A and B columns, the header line
+    with both block numbers, and Ctrl+C in a B row.
+- The comparison by file:
+  - `FileBlockListTests`: a file's blocks in file order by fork, with sparse
+    blocks, for ProDOS, Pascal and HFS.
+  - `VolumeComparisonTests`: files matched by path, contents fork by fork,
+    entries field by field, the Dates and Location options, volume
+    structures, free space, and an unrecognized volume compared block by
+    block.
+- The Differences tab:
+  - `BlockDifferenceTests`: the tree's rows, pills, stepping, the position
+    text and the totals.
+  - `BlockCommandSetTests`: Previous, Next, Alt+P and Alt+N.
+  - `BlockInspectorPanelTests`: a new comparison selects the Differences tab
+    and its first row.
+- The file strip:
+  - `BlockStripCellsTests`: a seedling, a tree file with its index blocks
+    first, a sparse block, two forks with a gap, two images aligned by each
+    block's number in the file and drawn A over B whichever image is active,
+    more blocks than cells, and the hit test.
+  - `BlockCounterpartTests`: B's block for the same layout, for a file at
+    other blocks, for a block past the other file's end, and for a file only
+    in one image.

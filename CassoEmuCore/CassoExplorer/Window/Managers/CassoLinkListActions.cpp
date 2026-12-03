@@ -118,11 +118,17 @@ void CassoLinkListActions::CreateListActions()
         m_driveLinks[i]->SetVariant          (DxuiButton::Variant::Link);
         m_driveLinks[i]->SetUnderlineOnHover (true);
         m_driveLinks[i]->SetVisible          (false);
+        //  A drive's image opens; a drive with none opens the connection,
+        //  where its image is chosen.
         m_driveLinks[i]->SetOnClick ([this, i] ()
         {
             if (!m_driveLinkPaths[i].empty())
             {
                 m_context.addressBar.GoToLocation (Location::MakeDiskImage (m_driveLinkPaths[i]));
+            }
+            else if (!m_driveLinkConnection.empty())
+            {
+                m_context.cassoLinkManager.EditConnection (m_driveLinkConnection);
             }
         });
     }
@@ -332,7 +338,8 @@ void CassoLinkListActions::FillListAction (bool hasMessage)
         drives = {};
     }
 
-    m_driveLinksShown = !drives.empty();
+    m_driveLinksShown     = !drives.empty();
+    m_driveLinkConnection = drives.empty() ? std::string() : TextEncoding::WideToNarrow (name);
 
     m_context.listPane.AlignMessage (m_listActionFirewall || m_driveLinksShown);
     m_listAction->SetLabel      (m_listActionFirewall ? FirewallText::kAllowAction : server ? L"Start server" : m_listActionConnects ? L"Connect" : L"Bootstrap the Apple");
@@ -346,7 +353,6 @@ void CassoLinkListActions::FillListAction (bool hasMessage)
         m_driveLinkPaths[i] = drives.empty() ? std::wstring() : drives[i];
 
         m_driveLinks[i]->SetLabel    (CassoLinkConnectionText::DescribeDriveImage (m_driveLinkPaths[i]));
-        m_driveLinks[i]->SetEnabled  (!m_driveLinkPaths[i].empty());
         m_driveLinks[i]->Layout      (GetDriveLinkRect ((int) i), m_context.scaler);
         m_driveLinks[i]->SetVisible  (!drives.empty());
         m_driveLabels[i]->Layout     (GetDriveLabelRect ((int) i), m_context.scaler);
@@ -395,6 +401,13 @@ void CassoLinkListActions::PollFirewall()
         }
     }
 
+    //  Reading the firewall crosses into its service, so it's skipped until
+    //  a connection listens on a port.
+    if (!HasInboundPort())
+    {
+        return;
+    }
+
     m_context.app.firewall->Update();
 
     if (m_context.app.firewall->GetVersion() != m_firewallVersion)
@@ -408,6 +421,38 @@ void CassoLinkListActions::PollFirewall()
 
         m_context.cassoLinkManager.RefreshCassoLinkViews();
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkListActions::HasInboundPort
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoLinkListActions::HasInboundPort() const
+{
+    FirewallPort  port;
+
+
+
+    if (m_context.app.links == nullptr)
+    {
+        return false;
+    }
+
+    for (const CassoLinkSettings & settings : m_context.app.links->GetLinks())
+    {
+        if (CassoLinkConnections::GetInboundPort (settings, port))
+        {
+            return true;
+        }
+    }
+
+    return false;
 }
 
 

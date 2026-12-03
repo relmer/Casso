@@ -6,11 +6,11 @@
 #include "Seams/Win32Clipboard.h"
 #include "Seams/Win32DriveSpace.h"
 #include "Seams/Win32HostDialogs.h"
-#include "Seams/Win32ShellIcons.h"
 #include "Ui/DiskInspector/Blocks/BlockFileSession.h"
 #include "Ui/DiskInspector/Components/InspectorCommands.h"
 #include "Ui/DiskInspector/Components/InspectorMenuBar.h"
 #include "Ui/DiskInspector/Components/InspectorStatusBar.h"
+#include "Ui/DiskInspector/InspectorText.h"
 
 class BlockCommandSet;
 class BlockEditController;
@@ -68,14 +68,23 @@ public:
 
     void                SetOnClosed     (std::function<void ()> fn) { m_onClosed = std::move (fn); }
 
+    //  Before Open: where the volumes' maps are saved, so a volume opened
+    //  again is read from its saved map instead of walked.
+    void                SetMapCache     (IBlockMapCache * cache) { m_model.SetMapCache (cache); }
+
     //  Before Open: the host's save of blocks to a file and overwrite of them
     //  from one. With it set, the File menu has commands for them.
     void                SetOnTransferRaw (std::function<void (const InspectorRawTransfer &)> fn) { m_onTransferRaw = std::move (fn); }
 
-    bool                HasUnsavedEdits () const                    { return m_model.IsOpen() && !m_model.GetEdits().IsEmpty(); }
+    bool                HasUnsavedEdits () const                    { return m_model.IsOpen() && m_model.HasUnsavedEdits(); }
     BlockFileSession  & GetFileSession  ()                          { return m_session; }
     void                ChangeTheme     (const IDxuiTheme * theme);
     void                RenderIfChanged ();
+
+    //  Where the fields go, as DiskInspectorPrefs::blockFields has it: 0
+    //  placed by the width, 1 beside the hex, 2 below it.
+    void  SetFieldsPlace (int place);
+    int   GetFieldsPlace () const;
 
     //  True when the window can close: no job that can't be canceled is
     //  running, and the user confirms the unsaved edits.
@@ -95,18 +104,22 @@ public:
     void    CloseWindow  () override;
     void    RequestClose () override                                         { OnWindowClose(); }
     void    MarkDirty    () override                                         { m_isDirty = true; }
-    void    SetCaption   (const std::wstring & title, size_t markAt) override { SetTitle (title, markAt); }
+    void    SetCaption   (const std::wstring & title, const vector<size_t> & marks) override { SetTitle (title, marks); }
     double  GetZoom      () const override                                   { return m_zoom; }
     void    SetZoom      (double zoom) override;
 
 protected:
-    void  OnCreate      () override;
-    void  OnWindowClose () override;
+    void               OnCreate      () override;
+    void               OnWindowClose () override;
+    DxuiMessageResult  OnAppMessage  (UINT msg, WPARAM wParam, LPARAM lParam) override;
 
 private:
-    void  CreateParts  ();
-    void  TransferRaw  (bool isSave);
-    void  UpdateNotice ();
+    void  CreateParts      ();
+    void  TransferRaw      (bool isSave);
+    void  UpdateNotice     ();
+    bool  SendKeyToFocused (IDxuiControl * focused, const DxuiKeyEvent & ev);
+    bool  CanSweepOnTop    () const;
+    void  PaintSweep       (IDxuiPainter & painter);
 
     //  m_worker follows m_model, so it is destroyed first and its thread
     //  ends before the model goes away.
@@ -119,17 +132,26 @@ private:
     InspectorCommands                       m_commands;
     InspectorMenuBar                        m_menus;
     InspectorStatusBar                      m_status;
+    vector<SummaryChip>                     m_chips;   // the volume's chips, built once for each generation of the map
+    uint32_t                                m_chipsGen      = 0;
     BlockInspectorPanel                   * m_panel         = nullptr;
     std::unique_ptr<BlockEditController>    m_edits;
     std::unique_ptr<BlockRepairController>  m_repair;
     std::unique_ptr<BlockInspectorTips>     m_tips;
     std::unique_ptr<BlockCommandSet>        m_commandSet;
-    Win32ShellIcons                         m_icons;
     const IDxuiTheme                      * m_theme         = nullptr;
     std::function<void ()>                  m_onClosed;
     std::function<void (const InspectorRawTransfer &)>  m_onTransferRaw;
     double                                  m_zoom          = 1.0;
     bool                                    m_isDirty       = true;
     bool                                    m_isClosed      = false;
-    bool                                    m_isDarkSurface = true;     // the surface the icons were last drawn for
+    bool                                    m_wasSweeping   = false;
+    bool                                    m_isSweepOnTop  = false;  // the last Paint left the shimmer's band to its own pass
+    int64_t                                 m_antStep       = -1;     // the marquee's step last drawn
+    int64_t                                 m_activeUntilMs = 0;
+    int64_t                                 m_frameDueMs    = 0;      // when the last Paint's content next changes with no input
+
+    //  After input, frames are drawn for kActiveMs so hover fades and
+    //  menus animate.
+    static constexpr int64_t  kActiveMs = 500;
 };

@@ -83,6 +83,23 @@ void Win32ShellIcons::LoadInBackground (HWND hwnd, UINT message)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Win32ShellIcons::LoadTreeInBackground
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Win32ShellIcons::LoadTreeInBackground (HWND hwnd, UINT message)
+{
+    m_treeOnly = true;
+
+    LoadInBackground (hwnd, message);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Win32ShellIcons::TakeLoaded
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -356,7 +373,8 @@ bool Win32ShellIcons::HasThumbnail (const std::wstring & extension)
 
 void Win32ShellIcons::RunLoader()
 {
-    HRESULT  hrCom = CoInitializeEx (nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+    HRESULT       hrCom  = CoInitializeEx (nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+    ParentFolder  parent;
 
 
 
@@ -388,7 +406,7 @@ void Win32ShellIcons::RunLoader()
         }
         else if (request.thumbnail)
         {
-            HICON  thumbnail = LoadThumbnail (request.path, request.sizePx);
+            HICON  thumbnail = LoadThumbnail (parent, request.path, request.sizePx);
 
             image = Rasterize ((thumbnail != nullptr) ? thumbnail : LoadSized (request.path, false, request.sizePx, request.overlays, &overlay), request.sizePx, m_dpi);
         }
@@ -436,6 +454,9 @@ void Win32ShellIcons::RunLoader()
             PostMessageW (m_notifyHwnd, m_notifyMessage, 0, 0);
         }
     }
+
+    //  Released before COM is uninitialized on this thread.
+    parent = ParentFolder();
 
     if (SUCCEEDED (hrCom))
     {
@@ -894,9 +915,16 @@ std::shared_ptr<const DxuiIconImage> Win32ShellIcons::GetIconForPath (const std:
         return m_lastThumbnails.contains (path) ? m_lastThumbnails[path] : waiting;
     }
 
+    //  A tree folder that can't have a desktop.ini or a cloud state has the
+    //  icon of every plain folder, so the shell isn't asked about it.
+    if (!overlays && isDirectory && IsPlainFolder (path))
+    {
+        return GetForKind (Kind::Folder);
+    }
+
     //  A per-path icon is the slow kind; one by extension is quick, and the
     //  same for every file of its type.
-    if (!m_loaders.empty() && GetCacheKey (path, isDirectory).starts_with (L"*path:"))
+    if (!m_loaders.empty() && (!m_treeOnly || !overlays) && GetCacheKey (path, isDirectory).starts_with (L"*path:"))
     {
         return Queue (key, path, isDirectory, overlays);
     }
@@ -917,6 +945,38 @@ std::shared_ptr<const DxuiIconImage> Win32ShellIcons::GetIconForPath (const std:
 
         return Remember (key, icon, overlay);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Win32ShellIcons::IsPlainFolder
+//
+//  The shell reads a folder's desktop.ini only when the folder is read-only
+//  or a system folder. A reparse point can be a cloud folder, and a drive's
+//  root has the drive's icon. A network folder isn't accessed at all.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Win32ShellIcons::IsPlainFolder (const std::wstring & path)
+{
+    DWORD  attributes = 0;
+
+
+
+    if (path.size() <= 3 || path[1] != L':' || PathResolver::IsNetworkPath (path))
+    {
+        return false;
+    }
+
+    attributes = GetFileAttributesW (path.c_str());
+
+    return attributes != INVALID_FILE_ATTRIBUTES
+        && (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0
+        && (attributes & (FILE_ATTRIBUTE_READONLY | FILE_ATTRIBUTE_SYSTEM | FILE_ATTRIBUTE_REPARSE_POINT)) == 0;
 }
 
 
@@ -1159,6 +1219,53 @@ std::shared_ptr<const DxuiIconImage> Win32ShellIcons::GetLinkBadge()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Win32ShellIcons::CreateItem
+//
+//  A file path's item, created from its folder's item. An encoded id, or a
+//  path without a folder, is parsed whole.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Win32ShellIcons::CreateItem (ParentFolder & parent, const std::wstring & path, REFIID iid, void ** outItem)
+{
+    HRESULT       hr     = S_OK;
+    size_t        slash  = path.find_last_of (L'\\');
+    bool          whole  = ShellItemId::IsEncoded (path) || slash == std::wstring::npos || slash + 1 == path.size();
+    std::wstring  folder = whole ? std::wstring() : path.substr (0, slash);
+
+
+
+    //  A backslash is added after a drive letter, so "C:" is not read as the
+    //  drive's current folder.
+    if (!folder.empty() && folder.back() == L':')
+    {
+        folder += L'\\';
+    }
+
+    if (!whole && (parent.item == nullptr || parent.path != folder))
+    {
+        parent = ParentFolder();
+
+        hr = SHCreateItemFromParsingName (folder.c_str(), nullptr, IID_PPV_ARGS (&parent.item));
+        CHR (hr);
+
+        parent.path = folder;
+    }
+
+    hr = whole ? ShellItemId::ToItem (path, iid, outItem)
+               : SHCreateItemFromRelativeName (parent.item.Get(), path.c_str() + slash + 1, nullptr, iid, outItem);
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Win32ShellIcons::LoadThumbnail
 //
 //  The shell's thumbnail, fitted into the square and set on its bottom
@@ -1168,7 +1275,7 @@ std::shared_ptr<const DxuiIconImage> Win32ShellIcons::GetLinkBadge()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HICON Win32ShellIcons::LoadThumbnail (const std::wstring & path, int sizePx)
+HICON Win32ShellIcons::LoadThumbnail (ParentFolder & parent, const std::wstring & path, int sizePx)
 {
     HRESULT                         hr       = S_OK;
     ComPtr<IShellItemImageFactory>  factory;
@@ -1189,7 +1296,7 @@ HICON Win32ShellIcons::LoadThumbnail (const std::wstring & path, int sizePx)
 
 
 
-    hr = ShellItemId::ToItem (path, IID_PPV_ARGS (&factory));
+    hr = CreateItem (parent, path, IID_PPV_ARGS (&factory));
     CHR (hr);
 
     hr = factory->GetImage (SIZE { sizePx, sizePx }, SIIGBF_THUMBNAILONLY, &thumb);

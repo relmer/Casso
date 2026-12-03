@@ -9,7 +9,6 @@
 #include "Devices/Disk/Inspector/Repair/RepairCopy.h"
 #include "Seams/IDriveSpace.h"
 #include "Seams/IHostDialogs.h"
-#include "Ui/DiskInspector/Blocks/BlockNavigator.h"
 #include "Ui/DiskInspector/Blocks/BlockRepairController.h"
 #include "Ui/DiskInspector/Blocks/BlockRepairTarget.h"
 #include "Ui/DiskInspector/RepairDialog.h"
@@ -37,13 +36,15 @@ BlockRepairController::BlockRepairController (const Parts & parts) :
 //
 //  BlockRepairController::GetVolume
 //
-//  The volume of the current place, or the image's only volume.
+//  The volume of the current selection, or the image's only volume. -1 for
+//  a selection whose volume this image doesn't have, as when Contents is
+//  the other image's, or this image's map was just read again.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 int BlockRepairController::GetVolume() const
 {
-    int  volume = m_parts.navigation.GetNavigator().GetPlace().volume;
+    int  volume = m_parts.navigation.GetCurrentVolume();
 
 
 
@@ -52,7 +53,7 @@ int BlockRepairController::GetVolume() const
         volume = 0;
     }
 
-    return volume;
+    return volume < m_parts.model.GetVolumeCount() ? volume : -1;
 }
 
 
@@ -68,7 +69,8 @@ int BlockRepairController::GetVolume() const
 std::wstring BlockRepairController::GetNotice (bool & outIsBad, bool & outCanRepair)
 {
     BlockInspectorModel                       & model   = m_parts.model;
-    int                                         volume  = model.IsOpen() ? GetVolume() : -1;
+    bool                                        isBusy  = m_parts.jobs.IsBusy();
+    int                                         volume  = (model.IsOpen() && !isBusy) ? GetVolume() : -1;
     uint32_t                                    current = model.GetMapGeneration();
     FileSystemVerdict                           verdict = FileSystemVerdict::None;
     RepairPlan                                  plan;
@@ -76,7 +78,9 @@ std::wstring BlockRepairController::GetNotice (bool & outIsBad, bool & outCanRep
 
 
 
-    if (current != m_noticeGeneration || volume != m_noticeVolume)
+    //  A job may be writing the image and reading its map again, so the
+    //  model isn't read and the last notice stays until the job ends.
+    if (!isBusy && (current != m_noticeGeneration || volume != m_noticeVolume))
     {
         m_noticeGeneration = current;
         m_noticeVolume     = volume;

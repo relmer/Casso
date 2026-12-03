@@ -32,7 +32,7 @@ public:
     bool            TickScrollbars        (int64_t nowMs) override;
     void            Fill                  (const PreviewContent & preview);
     void            SetVisible            (bool visible);
-    void            SetZoom               (float zoom);
+    void            SetZoom               (float zoom, std::optional<POINT> anchor = std::nullopt);
     bool            IsShowing             () const;
     bool            IsPinging             () const;
     LPCWSTR         GetCursorForPoint     (POINT clientPx) const;

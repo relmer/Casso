@@ -13,15 +13,24 @@
 ; unit's number or a ProDOS drive, 1 or 2; 1 for a SmartPort unit; its
 ; blocks, three bytes, low first; its kind, a SmartPort unit's type or $FF;
 ; and its volume name, 16 bytes as block 2's volume header has them, the
-; first the name's length, or zeros when block 2 isn't a volume header.
+; first the name's length, or zeros when block 2 isn't a volume header;
+; then a SmartPort unit's name from its device information block, 16 bytes,
+; the first its length, and its subtype, or 17 zeros for a ProDOS driver's
+; drive. Then RUNMAX, the blocks a read takes into RUNBUF before it sends them.
 ;
 ; Read blocks (CMDBLKREAD): the slot, the unit, the SmartPort flag, the first
-; block (three bytes), the count, the flags (1 to verify, 2 for no CRC), and the
-; percentages at the request's start and end. Each block is read, and with
-; verify read again and compared, then sent in a Block plain packet
+; block (three bytes), the count, the flags (1 to verify, 2 for no CRC), the
+; percentages at the request's start and end, the Full Send drive whose row
+; has the progress, or 0, and the stride, or 0 for 1. The blocks are read
+; RUNMAX at a time into RUNBUF, each with verify read again and compared, and
+; then sent, so a 3.5-inch disk's next sector isn't missed while a block is on
+; the line. A run's blocks are read in passes of every stride'th block, each
+; to its place in RUNBUF, so the next block read is one the disk brings round
+; after the firmware's return; a stride of 1 reads them in order. Each goes in a Block plain packet
 ; (CMDBLKPLAIN): its number (three bytes), its 512 bytes and their
 ; CRC-16/XMODEM, low byte first, or 0 with no CRC; or, with runs of a byte, in
-; a Block runs packet (CMDBLKRUNS), as sendrle has it. Then Status:
+; a Block runs packet (CMDBLKRUNS), as sendrle has it. A block that fails
+; ends the request once the blocks before it are sent. Then Status:
 ; the drive is the slot, the track the unit, the count the blocks done, and
 ; the error the firmware's ($27 I/O error, $28 no device, $2B write
 ; protected, $2F offline) or ERRVERIFY.
@@ -31,6 +40,18 @@
 ; packet is checked by its CRC, with a NAK for another copy, up to 8 times;
 ; ERRLINK after that. The block is written, and with verify read back and
 ; compared. Then Status.
+;
+; Eject (CMDBLKEJECT): as Read blocks, with a count of 0. A SmartPort
+; CONTROL call, code 4, ejects the unit's disk. Then Status, its error the
+; firmware's, or ERRDRIVE for a unit that isn't a SmartPort's.
+;
+; Wait for a disk or a key (CMDBLKWAIT): a count of units, each unit's slot
+; and unit, then lines drawn as Wait for key draws them. The keyboard is read
+; as Wait for key reads it, with 1 to 8 for the drives, and every half
+; second each unit's STATUS is read. The reply is Key: the key pressed, or
+; for the first unit whose status has a disk in the drive, its place in the
+; list from 1. A unit whose STATUS fails has no disk. Key 0 is sent every
+; half second with neither, so a reset or unplugged Apple times out on the PC.
 ;
 ; A firmware call saves the zero page and restores it after, as a card's
 ; firmware may use any of it; $42 to $47 have a ProDOS driver's request.
@@ -44,25 +65,32 @@
 BLKBUF     = $5C00              ; a block
 VFYBUF     = $5E00              ; and the same block read again
 ZPBUF      = $6000              ; the zero page during a firmware call
-DEVTAB     = $6100              ; each unit's entry in List's reply
-STBUF      = $6400              ; a SmartPort STATUS's reply
-ENTRYLEN   = 23                 ; an entry: slot, unit, SmartPort, blocks (3), kind, name (16)
+DEVTAB     = $6100              ; each unit's entry in List's reply, to $65FF
+STBUF      = $6600              ; a SmartPort STATUS's reply
+RUNBUF     = $6800              ; a run of blocks read before it is sent, to $8FFF
+RUNMAX     = 20
+ENTRYLEN   = 40                 ; an entry: slot, unit, SmartPort, blocks (3), kind, name (16), device (16), subtype
+IDSTART    = 23                 ; the entry's device name
 RAMREADY   = $077C              ; $A5 once a //c's RAM disk firmware has set it up
 MAXUNITS   = 32
 TRIES      = 8
 
         .org $5000
-        .byte 'C', 'M', 2, 2    ; block, version 2
+        .byte 'C', 'M', 2, 4    ; block, version 4
         .word PROGVER
         .word modend - $5000
         .word 0                 ; the CRC, which the PC fills in
-        .byte 3
+        .byte 5
         .byte CMDBLKLIST
         .word blist
         .byte CMDBLKREAD
         .word bread
         .byte CMDBLKWRITE
         .word bwrite
+        .byte CMDBLKEJECT
+        .word beject
+        .byte CMDBLKWAIT
+        .word bwait
 
 ; Zero page the program doesn't use, past the ProDOS driver's request.
 bslot    = $50                  ; the slot
@@ -89,6 +117,17 @@ rmode    = $6B                  ; 0 to write at rbase and up, 1 to the one addre
 rbase    = $6C                  ; and $6D: where the packet is written
 rsp      = $6E                  ; the stack pointer, for a packet that grows too long
 brun     = $6F                  ; nonzero when the last block read had runs
+bsrc     = $70                  ; and $71: a block in RUNBUF, or the block reread checks
+bgot     = $72                  ; the blocks of the run read
+brn      = $73                  ; the blocks the run asks for, then the ones sent
+bfirst   = $74                  ; and $75, $76: the run's first block
+berr     = $77                  ; the error that ended the run, or 0
+bwn      = $78                  ; Wait for a disk or a key: its units
+bwi      = $79                  ; and the unit being read
+bstep    = $7A                  ; the request's stride, 1 to read a run's blocks in order
+bstp     = $7B                  ; and the run's, 1 once a block of the run fails
+bpass    = $7C                  ; the run's first block read in this pass
+bidx     = $7D                  ; and the block being read, from the run's first
 RESC     = $DB                  ; the escape byte in Block runs
 
 ; ---------------------------------------------------------------------------
@@ -151,6 +190,7 @@ lsone:  lda bu
         lda STBUF+21            ; its type
         sta bkind
         jsr addunit
+        jsr addid
         jsr addname
 lsnext: inc bu
         lda bn
@@ -183,6 +223,7 @@ lpdrv:  lda bdrv
         lda #$FF
         sta bkind
         jsr addunit
+        jsr addid
         jsr addname
 lpnext: inc bdrv
         lda bdrv
@@ -219,6 +260,35 @@ addunit: ldy #0
         inc bn
         rts
 
+; addid: a SmartPort unit's name and subtype from its device information
+; block in STBUF into the entry at bdev, the name as SOS has a device's: its
+; length, then 15 characters. A ProDOS driver's drive has zeros.
+addid:  ldy #IDSTART
+        lda bsp
+        beq aizero
+        lda STBUF+4             ; the name's length
+        cmp #16
+        bcc ailen
+        lda #15
+ailen:  sta (bdev),y
+        ldx #0
+aicopy: iny
+        lda STBUF+5,x
+        sta (bdev),y
+        inx
+        cpx #15
+        bne aicopy
+        iny
+        lda STBUF+22            ; the subtype
+        sta (bdev),y
+        rts
+aizero: lda #0
+aiz:    sta (bdev),y
+        iny
+        cpy #ENTRYLEN
+        bne aiz
+        rts
+
 ; addname: block 2's volume name into the entry at bdev, or zeros when the
 ; block can't be read or isn't a volume header; then bdev past the entry.
 addname: lda #2
@@ -252,7 +322,7 @@ ancopy: iny
 anzero: lda #0
 anz:    sta (bdev),y
         iny
-        cpy #ENTRYLEN
+        cpy #IDSTART
         bne anz
 annext: lda bdev
         clc
@@ -276,8 +346,11 @@ sdmul:  lda blen
         inc blen+1
 sdnext: dex
         bne sdmul
-sdlen:  inc blen                ; and the count
-        bne sdhdr
+sdlen:  lda blen                ; and the count and RUNMAX
+        clc
+        adc #2
+        sta blen
+        bcc sdhdr
         inc blen+1
 sdhdr:  lda #$C1
         jsr p_putb
@@ -315,7 +388,9 @@ sdbyte: lda (bdev),y
         inc bdev+1
 sdunext: dex
         bne sdunit
-sdend:  lda p_peor
+sdend:  lda #RUNMAX
+        jsr p_putpe
+        lda p_peor
         jmp p_putb
 
 ; ---------------------------------------------------------------------------
@@ -330,44 +405,12 @@ bread:  lda #p_OPREAD
 brloop: lda p_index
         cmp p_count
         beq brdone
-        lda bvfy                ; a read goes into the datagram, except with verify
-        ora brun                ; or after a block with runs, as the next likely has them
-        bne brbuf
-        jsr p_rawbeg
-        bcs brbuf
-        sta rbase
-        sty rbase+1
-        clc
-        adc #8                  ; past the envelope and the block number
-        sta bptr
-        tya
-        adc #0
-        sta bptr+1
-        lda #1
-        jsr devio
-        bcs brfail
-        jsr sendraw
-        jmp brnext
-brbuf:  lda #<BLKBUF
-        sta bptr
-        lda #>BLKBUF
-        sta bptr+1
-        lda #1
-        jsr devio
-        bcs brfail
-        lda bvfy
-        beq brsend
-        jsr reread
-        bcs brfail
-brsend: lda #<BLKBUF
-        ldy #>BLKBUF
-        jsr setsrc
-        jsr sendrle
-brnext: jsr p_pollcancel
-        jsr nextblk
-        jmp brloop
+        jsr readrun
+        jsr sendrun
+        lda berr
+        beq brloop
 brfail: sta p_err
-brdone: jmp p_opdone
+brdone: jmp bdone
 
 bwrite: lda #p_OPWRITE
         jsr bargs
@@ -392,8 +435,10 @@ bwlink: lda #p_ERRLINK
         bne bwfail              ; always
 bwgot:  lda #<BLKBUF
         sta bptr
+        sta bsrc
         lda #>BLKBUF
         sta bptr+1
+        sta bsrc+1
         lda #2
         jsr devio
         bcs bwfail
@@ -404,7 +449,7 @@ bwgot:  lda #<BLKBUF
 bwnext: jsr nextblk
         jmp bwloop
 bwfail: sta p_err
-bwdone: jmp p_opdone
+bwdone: jmp bdone
 
 ; bargs: the request's fields, for the operation in A; C set, with
 ; ERRDRIVE, when the slot's firmware isn't a block device's. Errors aren't
@@ -450,6 +495,13 @@ bacrc:  sta srfcrc
         sta p_plo
         lda p_PKTBUF+9
         sta p_phi
+        lda p_PKTBUF+10
+        sta p_bardrv
+        lda p_PKTBUF+11
+        bne bastep
+        lda #1
+bastep: sta bstep
+        jsr setbar
         jsr p_showop
         lda bslot
         beq badrive
@@ -465,17 +517,179 @@ badrive: lda #p_ERRDRIVE
         sec
         rts
 
-; nextblk: the next block, and the request's progress drawn.
-nextblk: inc bblk
-        bne nbcount
-        inc bblk+1
-        bne nbcount
-        inc bblk+2
-nbcount: inc p_index
+; readrun: up to RUNMAX of the request's blocks left read into RUNBUF, bgot
+; of them, and berr the error of the block that ended the run, or 0. The
+; blocks are read in passes of every bstep'th block. When one fails, the run
+; is read again in order, so the blocks read are the ones before it. bblk is
+; the run's first block again after.
+readrun: lda p_count
+        sec
+        sbc p_index
+        cmp #RUNMAX
+        bcc rnsize
+        lda #RUNMAX
+rnsize: sta brn
+        lda bblk
+        sta bfirst
+        lda bblk+1
+        sta bfirst+1
+        lda bblk+2
+        sta bfirst+2
+        lda bstep
+        sta bstp
+rnagain: lda #0
+        sta bgot
+        sta berr
+        sta bpass
+rnpass: lda bpass
+        sta bidx
+rnloop: lda bidx
+        cmp brn
+        bcs rnnext
+        clc                     ; bblk: the run's first block and bidx
+        adc bfirst
+        sta bblk
+        lda bfirst+1
+        adc #0
+        sta bblk+1
+        lda bfirst+2
+        adc #0
+        sta bblk+2
+        lda #<RUNBUF            ; bsrc and bptr: its place in RUNBUF
+        sta bsrc
+        sta bptr
+        lda bidx
+        asl a
+        clc
+        adc #>RUNBUF
+        sta bsrc+1
+        sta bptr+1
+        lda #1
+        jsr devio
+        bcs rnfail
+        lda bvfy
+        beq rnok
+        jsr reread
+        bcs rnfail
+rnok:   inc bgot
+        lda bidx
+        clc
+        adc bstp
+        sta bidx
+        jmp rnloop
+rnnext: inc bpass
+        lda bpass
+        cmp bstp
+        bcs rnend
+        cmp brn
+        bcc rnpass
+        bcs rnend
+rnfail: ldx bstp
+        cpx #1
+        beq rnerr
+        ldx #1
+        stx bstp
+        jmp rnagain
+rnerr:  sta berr
+rnend:  lda bfirst
+        sta bblk
+        lda bfirst+1
+        sta bblk+1
+        lda bfirst+2
+        sta bblk+2
+        ; falls through
+
+; runstart: bsrc at the first block of RUNBUF.
+runstart: lda #<RUNBUF
+        sta bsrc
+        lda #>RUNBUF
+        sta bsrc+1
+        rts
+
+; sendrun: the bgot blocks of RUNBUF sent, each into the datagram except
+; with verify or after a block with runs, as the next likely has them.
+sendrun: jsr runstart
+        lda #0
+        sta brn
+snloop: lda brn
+        cmp bgot
+        beq sndone
+        lda bvfy
+        ora brun
+        bne snbuf
+        jsr p_rawbeg
+        bcs snbuf
+        sta rbase
+        sty rbase+1
+        clc
+        adc #8                  ; past the envelope and the block number
+        sta bptr
+        tya
+        adc #0
+        sta bptr+1
+        jsr cprun
+        jsr sendraw
+        jmp snnext
+snbuf:  lda #<BLKBUF
+        sta bptr
+        lda #>BLKBUF
+        sta bptr+1
+        jsr cprun
+        lda #<BLKBUF
+        ldy #>BLKBUF
+        jsr setsrc
+        jsr sendrle
+snnext: jsr p_pollcancel
+        jsr nextblk
+        inc bsrc+1
+        inc bsrc+1
+        inc brn
+        jmp snloop
+sndone: rts
+
+; cprun: the block at bsrc copied to bptr.
+cprun:  ldy #0
+cprlo:  lda (bsrc),y
+        sta (bptr),y
+        iny
+        bne cprlo
+        inc bsrc+1
+        inc bptr+1
+cprhi:  lda (bsrc),y
+        sta (bptr),y
+        iny
+        bne cprhi
+        dec bsrc+1
+        dec bptr+1
+        rts
+
+; nextblk: the next block, and the request's progress drawn; incblk: the
+; next block alone.
+nextblk: jsr incblk
+        inc p_index
+        jsr setbar
         jmp p_showprog
 
-; reread: the block read again into VFYBUF and compared with BLKBUF; the
-; C set with the firmware's error or ERRVERIFY in A.
+; setbar: the block over the progress, bblk.
+setbar: lda bblk
+        sta p_barblk
+        lda bblk+1
+        sta p_barblk+1
+        rts
+
+; bdone: the request's Status, and no Full Send drive's progress after it.
+bdone:  lda #0
+        sta p_bardrv
+        jmp p_opdone
+incblk: inc bblk
+        bne ibdone
+        inc bblk+1
+        bne ibdone
+        inc bblk+2
+ibdone: rts
+
+; reread: the block read again into VFYBUF and compared with the one at
+; bsrc; the C set with the firmware's error or ERRVERIFY in A.
 reread: lda #<VFYBUF
         sta bptr
         lda #>VFYBUF
@@ -484,18 +698,21 @@ reread: lda #<VFYBUF
         jsr devio
         bcs rrdone
         ldy #0
-rrlo:   lda BLKBUF,y
+rrlo:   lda (bsrc),y
         cmp VFYBUF,y
         bne rrbad
         iny
         bne rrlo
-rrhi:   lda BLKBUF+256,y
+        inc bsrc+1
+rrhi:   lda (bsrc),y
         cmp VFYBUF+256,y
-        bne rrbad
+        bne rrhbad
         iny
         bne rrhi
+        dec bsrc+1
         clc
 rrdone: rts
+rrhbad: dec bsrc+1
 rrbad:  lda #p_ERRVERIFY
         sec
         rts
@@ -1089,6 +1306,137 @@ gbchi:  lda BLKBUF+256,y
         clc
         rts
 gbfail: sec
+        rts
+
+; ---------------------------------------------------------------------------
+; Eject, and Wait for a disk or a key
+; ---------------------------------------------------------------------------
+
+beject: lda #p_OPREAD
+        jsr bargs
+        bcs bedone
+        lda bsp
+        bne bego
+        lda #p_ERRDRIVE
+        bne befail              ; always
+bego:   lda #3
+        sta splist
+        lda bunit
+        sta splist+1
+        lda #<ejlist
+        sta splist+2
+        lda #>ejlist
+        sta splist+3
+        lda #4                  ; the control code: eject
+        sta splist+4
+        lda #4                  ; CONTROL
+        jsr spcall
+        bcc bedone
+befail: sta p_err
+bedone: jmp bdone
+
+ejlist: .byte 0, 0              ; the control list: its length, none
+
+bwait:  jsr p_motoroff
+        lda #p_OPDISK
+        sta p_op
+        jsr p_showop
+        sta $C010
+        lda p_PKTBUF
+        sta bwn
+        asl a
+        clc
+        adc #1
+        sta p_left
+        lda #p_FSPROMPT
+        sta p_sbyte
+wdline: ldx p_sbyte
+        jsr p_fsrow
+wdchar: ldx p_left
+        cpx p_lenlo
+        bcs wdround
+        inc p_left
+        lda p_PKTBUF,x
+        beq wdnext
+        jsr p_putch
+        jmp wdchar
+wdnext: inc p_sbyte
+        jmp wdline
+wdround: lda #50
+        sta btry
+wdpoll: lda $C000
+        bpl wdtick
+        sta $C010
+        jsr keymap
+        bne wdsend
+wdtick: jsr p_pollcancel
+        lda #10
+        jsr p_delayms
+        dec btry
+        bne wdpoll
+        jsr hasdisk
+        bcc wdsend
+        lda #0
+        jsr p_sendkey
+        ifdef p_BUFFERED
+        jsr p_flush
+        endif
+        jmp wdround
+wdsend: jsr p_sendkey
+        jsr p_fsclear
+        jmp p_main
+
+; keymap: the key in A as Wait for a disk or a key sends it, with Z clear,
+; or 0 with Z set for a key it passes over. Lower case is upper case.
+keymap: cmp #$A0
+        beq kmok
+        cmp #$B1
+        bcc kmno
+        cmp #$B9
+        bcc kmok
+        and #$DF
+        cmp #$D6
+        beq kmok
+        cmp #$D0
+        beq kmok
+        cmp #$D1
+        beq kmok
+kmno:   lda #0
+        rts
+kmok:   ora #0
+        rts
+
+; hasdisk: C clear with A the place from 1 of the first unit in the request
+; whose STATUS has a disk in the drive; C set when none has.
+hasdisk: lda #0
+        sta bwi
+hdloop: lda bwi
+        cmp bwn
+        beq hdnone
+        asl a
+        tax
+        lda p_PKTBUF+1,x
+        sta bslot
+        lda p_PKTBUF+2,x
+        sta bunit
+        jsr isblock
+        bcs hdnext
+        cmp #0
+        bne hdnext              ; a ProDOS driver alone, with no STATUS
+        jsr entry
+        jsr spstatus
+        bcs hdnext
+        lda STBUF
+        and #$10                ; the disk in the drive
+        bne hdhas
+hdnext: inc bwi
+        jmp hdloop
+hdhas:  lda bwi
+        clc
+        adc #1
+        clc
+        rts
+hdnone: sec
         rts
 
 ; ---------------------------------------------------------------------------

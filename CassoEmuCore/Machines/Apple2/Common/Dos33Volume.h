@@ -81,6 +81,9 @@ public:
                             const FileAttributes  & attributes,
                             vector<Byte>          & outBuffer) const override;
 
+    //  1 to 254, in the VTOC.
+    HRESULT  SetVolumeNumber (Byte number, vector<Byte> & outBuffer) const override;
+
     //  DOS 3.3 file types, as stored in the catalog's type byte below the lock
     //  bit. Exposed because callers name types on the command line.
     static constexpr Byte  kTypeText        = 0x00;

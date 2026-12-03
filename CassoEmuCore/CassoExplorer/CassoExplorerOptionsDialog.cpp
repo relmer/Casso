@@ -27,6 +27,16 @@ struct FullSendFormat
     const char     * extension;
 };
 
+//  A 3.5-inch disk's types, in the order of FullSendProtectionChoices::blocksAs2mg:
+//  .2mg first.
+static constexpr FullSendFormat  s_kBlockFormats[] =
+{
+    { L".2mg: ProDOS-order blocks after a header that records the disk's size and write-protect",
+      L"The Honda Odyssey of disk image formats. It hauls six 5.25-inch disks' worth of stuff, has all the creature comforts, and still fits in a compact parking space.",      ".2mg" },
+    { L".po: The same blocks with no header, for tools that won't open a .2mg",
+      L"Vinyl seats, AM radio, and no A/C. It's a Ford Aerostar, but hey, it's paid off and it hauls just as many disks as your smug neighbor's Odyssey.",                     ".po"  },
+};
+
 //  The common types first, then the rest under a heading. The first
 //  CassoExplorerFullSendPage::kCommonFormatCount entries are the common ones.
 //  Each type's second line is the car it would be.
@@ -95,7 +105,7 @@ std::vector<FileDialogFilter> CassoExplorerFullSendPage::GetFormatFilters()
 ////////////////////////////////////////////////////////////////////////////////
 
 void CassoExplorerGeneralPage::Init (DxuiLabel & previewNote, DxuiCheckbox & autoPreview, DxuiCheckbox & enterExpands, DxuiCheckbox & registration, DxuiCheckbox & rawCopyMenu,
-                                     DxuiCheckbox & autoThumbnails)
+                                     DxuiCheckbox & autoThumbnails, DxuiCheckbox & folderThumbnails)
 {
     m_previewNote  = &previewNote;
     m_autoPreview  = &autoPreview;
@@ -103,6 +113,7 @@ void CassoExplorerGeneralPage::Init (DxuiLabel & previewNote, DxuiCheckbox & aut
     m_register     = &registration;
     m_rawCopyMenu  = &rawCopyMenu;
     m_thumbnails   = &autoThumbnails;
+    m_folderThumbs = &folderThumbnails;
 
     Adopt (previewNote);
     Adopt (autoPreview);
@@ -110,6 +121,7 @@ void CassoExplorerGeneralPage::Init (DxuiLabel & previewNote, DxuiCheckbox & aut
     Adopt (registration);
     Adopt (rawCopyMenu);
     Adopt (autoThumbnails);
+    Adopt (folderThumbnails);
 }
 
 
@@ -124,17 +136,23 @@ void CassoExplorerGeneralPage::Init (DxuiLabel & previewNote, DxuiCheckbox & aut
 
 void CassoExplorerGeneralPage::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
 {
-    int  previewEnd   = boundsDip.top + scaler.ToPx (ExplorerMetrics::kStackFieldHeightDip);
-    int  noteTop      = previewEnd + scaler.ToPx (ExplorerMetrics::kStackGapDip);
+    int  fieldH       = scaler.ToPx (ExplorerMetrics::kStackFieldHeightDip);
+    int  groupGap     = scaler.ToPx (kGroupGapDip);
+    int  previewEnd   = boundsDip.top + fieldH;
+    int  noteTop      = previewEnd;
     int  noteBottom   = noteTop + scaler.ToPx (kNoteHeightDip);
-    int  enterTop     = noteBottom + scaler.ToPx (ExplorerMetrics::kStackGapDip * 2);
-    int  enterEnd     = enterTop + scaler.ToPx (ExplorerMetrics::kStackFieldHeightDip);
-    int  registerTop  = enterEnd + scaler.ToPx (ExplorerMetrics::kStackGapDip * 4);
-    int  registerEnd  = registerTop + scaler.ToPx (ExplorerMetrics::kStackFieldHeightDip);
-    int  rawCopyTop   = registerEnd + scaler.ToPx (ExplorerMetrics::kStackGapDip * 2);
-    int  rawCopyEnd   = rawCopyTop + scaler.ToPx (ExplorerMetrics::kStackFieldHeightDip);
-    int  thumbsTop    = rawCopyEnd + scaler.ToPx (ExplorerMetrics::kStackGapDip * 4);
-    int  thumbsEnd    = thumbsTop + scaler.ToPx (ExplorerMetrics::kStackFieldHeightDip);
+    int  enterTop     = noteBottom;
+    int  enterEnd     = enterTop + fieldH;
+    int  registerTop  = enterEnd + groupGap;
+    int  registerEnd  = registerTop + fieldH;
+    int  rawCopyTop   = registerEnd;
+    int  rawCopyEnd   = rawCopyTop + fieldH;
+    int  thumbsTop    = rawCopyEnd + groupGap;
+    int  thumbsEnd    = thumbsTop + fieldH;
+    int  foldersTop   = thumbsEnd;
+    int  foldersEnd   = foldersTop + fieldH;
+    int  devTop       = foldersEnd + groupGap;
+    int  devEnd       = devTop + fieldH;
 
 
 
@@ -146,8 +164,14 @@ void CassoExplorerGeneralPage::Layout (const RECT & boundsDip, const DxuiDpiScal
     m_register->Layout    (RECT { boundsDip.left, registerTop, boundsDip.right, registerEnd }, scaler);
     m_rawCopyMenu->Layout (RECT { boundsDip.left, rawCopyTop, boundsDip.right, rawCopyEnd }, scaler);
     m_thumbnails->Layout  (RECT { boundsDip.left, thumbsTop, boundsDip.right, thumbsEnd }, scaler);
+    m_folderThumbs->Layout (RECT { boundsDip.left + scaler.ToPx (kNoteIndentDip), foldersTop, boundsDip.right, foldersEnd }, scaler);
 
-    SetContentHeightPx (thumbsEnd - boundsDip.top);
+    if (m_devRegister != nullptr)
+    {
+        m_devRegister->Layout (RECT { boundsDip.left, devTop, boundsDip.left + scaler.ToPx (DxuiButtonRow::GetWidthForLabel (m_devRegister->GetAccessibleName())), devEnd }, scaler);
+    }
+
+    SetContentHeightPx (((m_devRegister != nullptr) ? devEnd : foldersEnd) - boundsDip.top);
 }
 
 
@@ -162,7 +186,8 @@ void CassoExplorerGeneralPage::Layout (const RECT & boundsDip, const DxuiDpiScal
 
 bool CassoExplorerGeneralPage::OnMouse (const DxuiMouseEvent & ev)
 {
-    return m_autoPreview->OnMouse (ev) || m_enterExpands->OnMouse (ev) || m_register->OnMouse (ev) || m_rawCopyMenu->OnMouse (ev) || m_thumbnails->OnMouse (ev);
+    return m_autoPreview->OnMouse (ev) || m_enterExpands->OnMouse (ev) || m_register->OnMouse (ev) || m_rawCopyMenu->OnMouse (ev) || m_thumbnails->OnMouse (ev)
+        || m_folderThumbs->OnMouse (ev) || (m_devRegister != nullptr && m_devRegister->OnMouse (ev));
 }
 
 
@@ -266,6 +291,9 @@ void CassoExplorerFullSendPage::Init (DxuiLabel & note, DxuiLabel & folderLabel,
     Adopt (format.note);
     Adopt (format.volume);
     Adopt (format.volumeNote);
+    Adopt (format.blocksLabel);
+    Adopt (format.blocks);
+    Adopt (format.blocksNote);
 }
 
 
@@ -302,6 +330,11 @@ void CassoExplorerFullSendPage::Layout (const RECT & boundsDip, const DxuiDpiSca
     int  volumeEnd      = volumeTop + fieldH;
     int  volumeNoteTop  = volumeEnd + scaler.ToPx (ExplorerMetrics::kStackGapDip);
     int  volumeNoteEnd  = volumeNoteTop + CassoExplorerVerifyPage::GetNoteHeightPx (m_format->volumeNote, width - indent, scaler, 0);
+    int  blocksLabelTop = volumeNoteEnd + scaler.ToPx (ExplorerMetrics::kStackGapDip * 2);
+    int  blocksTop      = blocksLabelTop + labelH;
+    int  blocksEnd      = blocksTop + fieldH;
+    int  blocksNoteTop  = blocksEnd + scaler.ToPx (ExplorerMetrics::kStackGapDip);
+    int  blocksNoteEnd  = blocksNoteTop + CassoExplorerVerifyPage::GetNoteHeightPx (m_format->blocksNote, width, scaler, kOptionDescHeightDip * 2);
 
 
 
@@ -310,18 +343,20 @@ void CassoExplorerFullSendPage::Layout (const RECT & boundsDip, const DxuiDpiSca
     m_note->Layout               (RECT { boundsDip.left, boundsDip.top, boundsDip.right, noteEnd }, scaler);
     m_folderLabel->Layout        (RECT { boundsDip.left, folderLabelTop, boundsDip.right, folderTop }, scaler);
     m_folder->Layout             (RECT { boundsDip.left, folderTop, browseX - scaler.ToPx (ExplorerMetrics::kStackGapDip), folderEnd }, scaler);
-    m_browse->SetDpi             (scaler.GetDpi());
+    m_browse->Layout (m_browse->GetBounds(), scaler);
     m_browse->Layout             (RECT { browseX, folderTop, boundsDip.right, folderEnd });
     m_soundsLabel->Layout        (RECT { boundsDip.left, soundsLabelTop, boundsDip.right, soundsTop }, scaler);
     m_sounds->Layout             (RECT { boundsDip.left, soundsTop, soundsRight, soundsEnd }, scaler);
     m_format->label.Layout       (RECT { boundsDip.left, formatLabelTop, boundsDip.right, formatTop }, scaler);
-    m_format->list.SetDpi        (scaler.GetDpi());
     m_format->list.Layout        (RECT { boundsDip.left, formatTop, boundsDip.right, formatEnd }, scaler);
     m_format->note.Layout        (RECT { boundsDip.left, formatNoteTop, boundsDip.right, formatNoteEnd }, scaler);
     m_format->volume.Layout      (RECT { boundsDip.left, volumeTop, boundsDip.right, volumeEnd }, scaler);
     m_format->volumeNote.Layout  (RECT { boundsDip.left + indent, volumeNoteTop, boundsDip.right, volumeNoteEnd }, scaler);
+    m_format->blocksLabel.Layout (RECT { boundsDip.left, blocksLabelTop, boundsDip.right, blocksTop }, scaler);
+    m_format->blocks.Layout      (RECT { boundsDip.left, blocksTop, boundsDip.right, blocksEnd }, scaler);
+    m_format->blocksNote.Layout  (RECT { boundsDip.left, blocksNoteTop, boundsDip.right, blocksNoteEnd }, scaler);
 
-    SetContentHeightPx (volumeNoteEnd - boundsDip.top);
+    SetContentHeightPx (blocksNoteEnd - boundsDip.top);
 }
 
 
@@ -336,7 +371,7 @@ void CassoExplorerFullSendPage::Layout (const RECT & boundsDip, const DxuiDpiSca
 
 bool CassoExplorerFullSendPage::OnMouse (const DxuiMouseEvent & ev)
 {
-    return m_format->list.OnMouse (ev) || m_browse->OnMouse (ev) || m_sounds->OnMouse (ev) || m_format->volume.OnMouse (ev);
+    return m_format->list.OnMouse (ev) || m_browse->OnMouse (ev) || m_sounds->OnMouse (ev) || m_format->volume.OnMouse (ev) || m_format->blocks.OnMouse (ev);
 }
 
 
@@ -544,7 +579,6 @@ void CassoExplorerVerifyPage::Layout (const RECT & boundsDip, const DxuiDpiScale
         noteH = GetNoteHeightPx (row.note, width, scaler, &row == &m_rows->back() ? kShortNoteDip : kNoteHeightDip);
 
         row.label.Layout (RECT { boundsDip.left, y, toggleX, y + rowH }, scaler);
-        row.toggle.SetDpi (scaler.GetDpi());
         row.toggle.Layout (RECT { toggleX, y, toggleX + toggleW, y + rowH }, scaler);
         row.state.Layout (RECT { toggleX + toggleW + gap, y, toggleX + toggleW + gap + stateW, y + rowH }, scaler);
 
@@ -639,7 +673,7 @@ void CassoExplorerOptionsDialog::OnBuildPages()
     m_namingNote.SetTextAlign (DxuiTextHAlign::Left, DxuiTextVAlign::Top);
 
     //  Writes the user's file types only when OK is pressed with it changed.
-    m_register.SetLabel   (L"Open disk images in Casso (.dsk, .do, .po, .woz, .nib, .nb2)");
+    m_register.SetLabel   (L"Boot disk images in Casso when you double-click them in File Explorer (.dsk, .do, .po, .woz, .nib, .nb2)");
     m_register.SetChecked (m_choices.registered);
     m_register.SetEnabled (!m_choices.packaged);
 
@@ -660,9 +694,21 @@ void CassoExplorerOptionsDialog::OnBuildPages()
     m_general = CreatePage<CassoExplorerGeneralPage> (L"General");
     m_autoThumbnails.SetLabel   (L"Automatically create thumbnails for disk images by booting them headlessly and capturing the screen");
     m_autoThumbnails.SetChecked (m_choices.autoThumbnails);
+    m_autoThumbnails.SetOnChange ([this] (bool checked) { m_folderThumbnails.SetEnabled (checked); });
+
+    m_folderThumbnails.SetLabel   (L"Create thumbnails for disk images in Casso's known folders list and folders that you browse");
+    m_folderThumbnails.SetChecked (m_choices.folderThumbnails);
+    m_folderThumbnails.SetEnabled (m_choices.autoThumbnails);
 
 
-    m_general->Init (m_previewNote, m_autoPreview, m_enterExpands, m_register, m_rawCopyMenu, m_autoThumbnails);
+    m_general->Init (m_previewNote, m_autoPreview, m_enterExpands, m_register, m_rawCopyMenu, m_autoThumbnails, m_folderThumbnails);
+
+    if (m_display.registerShellExtension)
+    {
+        m_devRegister.SetLabel   (L"DEBUG: Register CassoShellExtension");
+        m_devRegister.SetOnClick ([this]() { m_display.registerShellExtension (GetHwnd()); });
+        m_general->SetDevButton  (m_devRegister);
+    }
 
     m_hostNames = CreatePage<CassoExplorerHostNamesPage> (L"Host file names");
     m_hostNames->Init (m_namingNote, m_naming);
@@ -672,6 +718,7 @@ void CassoExplorerOptionsDialog::OnBuildPages()
     m_fullSend = CreatePage<CassoExplorerFullSendPage> (L"Full Send");
     m_fullSend->Init (m_fullSendNote, m_fullSendFolderLabel, m_fullSendFolder, m_fullSendBrowse, m_fullSendSoundsLabel, m_fullSendSounds, m_fullSendFormat);
     m_fullSendFormat.list.SetPopupHost (GetPopupHost());
+    m_fullSendFormat.blocks.SetPopupHost (GetPopupHost());
 
     WireProtection();
 
@@ -746,7 +793,8 @@ void CassoExplorerOptionsDialog::WireFullSend()
     std::vector<std::wstring>  rows;
     std::vector<bool>          enabled;
     std::vector<bool>          headings;
-    int                        selected = 0;
+    int                        selected   = 0;
+    int                        blockIndex = 0;
 
 
 
@@ -796,7 +844,7 @@ void CassoExplorerOptionsDialog::WireFullSend()
     m_fullSendFolderLabel.SetText (L"Save images to");
     ExplorerTextStyles::Apply (m_fullSendFolderLabel, ExplorerTextStyles::kFormLabel);
 
-    m_fullSendFormat.label.SetText (L"Image type");
+    m_fullSendFormat.label.SetText (L"Image type for 5.25-inch disks");
     ExplorerTextStyles::Apply (m_fullSendFormat.label, ExplorerTextStyles::kFormLabel);
 
     m_fullSendFolder.SetText (m_choices.fullSendFolder);
@@ -807,6 +855,19 @@ void CassoExplorerOptionsDialog::WireFullSend()
     m_fullSendSounds.SetOnChange ([this] (int) { UpdateTickRate(); });
     m_fullSendSounds.SetSegments ({ L"The PC", L"The Apple", L"Both", L"Neither" });
     m_fullSendSounds.SetSelected (m_choices.bootSoundPlace);
+
+    m_fullSendFormat.blocksLabel.SetText (L"Image type for 3.5-inch disks");
+    ExplorerTextStyles::Apply (m_fullSendFormat.blocksLabel, ExplorerTextStyles::kFormLabel);
+
+    blockIndex = m_choices.fullSendProtection.blocksAs2mg ? 0 : 1;
+
+    m_fullSendFormat.blocks.SetItems    ({ s_kBlockFormats[0].label, s_kBlockFormats[1].label });
+    m_fullSendFormat.blocks.SetSelected (blockIndex);
+    m_fullSendFormat.blocks.SetSelect   ([this] (int row) { m_fullSendFormat.blocksNote.SetText (s_kBlockFormats[(size_t) std::clamp (row, 0, 1)].car); });
+
+    m_fullSendFormat.blocksNote.SetText (s_kBlockFormats[(size_t) blockIndex].car);
+    ExplorerTextStyles::Apply (m_fullSendFormat.blocksNote, ExplorerTextStyles::kFormNote);
+    m_fullSendFormat.blocksNote.SetTextAlign (DxuiTextHAlign::Left, DxuiTextVAlign::Top);
 
     m_fullSendBrowse.SetLabel   (L"Browse...");
     m_fullSendBrowse.SetOnClick ([this] ()
@@ -1154,6 +1215,7 @@ HRESULT CassoExplorerOptionsDialog::OnOk()
     m_choices.autoPreview  = m_autoPreview.IsChecked();
     m_choices.enterExpands = m_enterExpands.IsChecked();
     m_choices.autoThumbnails = m_autoThumbnails.IsChecked();
+    m_choices.folderThumbnails = m_folderThumbnails.IsChecked();
     m_choices.fullSendExtension = s_kFullSendFormats[(size_t) GetFormatIndex (m_fullSendFormat.list.GetSelectedIndex())].extension;
     m_choices.bootSoundPlace    = m_fullSendSounds.GetSelected();
     m_choices.verifyReads       = m_verifyRows[0].toggle.IsChecked();
@@ -1165,6 +1227,7 @@ HRESULT CassoExplorerOptionsDialog::OnOk()
     m_choices.fullSendProtection.otherBoot    = m_fullSendProtection.conditions[3].IsChecked();
     m_choices.fullSendProtection.captureRaw   = m_fullSendProtection.action.GetSelected() == 0;
     m_choices.fullSendProtection.volumeWoz    = m_fullSendFormat.volume.IsChecked();
+    m_choices.fullSendProtection.blocksAs2mg  = m_fullSendFormat.blocks.GetSelectedIndex() == 0;
     m_choices.hostNaming = m_naming.GetSelected();
     m_confirmed          = true;
 

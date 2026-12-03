@@ -532,7 +532,7 @@ void MachineStorage::SetDisk2Roms (std::vector<Byte> rom16, std::vector<Byte> ro
 void MachineStorage::MatchDisk2Rom()
 {
     DiskImage  *  image  = m_diskStore.GetImage (kDiskControllerSlot, 0);
-    bool          want13 = image != nullptr && ThirteenSectorCodec::IsThirteenSector (*image);
+    bool          want13 = image != nullptr && ThirteenSectorCodec::IsThirteenSectorBoot (*image);
 
 
 

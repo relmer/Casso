@@ -252,6 +252,26 @@ void MachineHost::SetVideoTiming (std::unique_ptr<VideoTiming> videoTiming)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MachineHost::ResetMemoryBus
+//
+//  An empty bus for a machine switch. The build that follows installs the
+//  floating-bus source again: without it an unmapped I/O read returns the
+//  last byte written, and ProDOS hangs on the //c Plus polling an empty slot
+//  4 for a nonzero value.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineHost::ResetMemoryBus()
+{
+    *m_parts.memoryBus = MemoryBus();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MachineHost::GetPendingPrintDir
 //
 ////////////////////////////////////////////////////////////////////////////////

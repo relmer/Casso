@@ -80,6 +80,9 @@ public:
     //  Called for a click on a link: its row and its index in the row's spans.
     using LinkFn        = std::function<void (int row, int span)>;
 
+    //  Called for a click on a link row, by its index.
+    using RowClickFn    = std::function<void (int row)>;
+
     DxuiTextView() { m_focusable = true; }
     ~DxuiTextView() override = default;
 
@@ -105,6 +108,7 @@ public:
     void  SetOwnerWindow   (HWND hwnd)            { m_hwnd = hwnd; }
     void  SetOnContextMenu (ContextMenuFn fn)     { m_onContextMenu = std::move (fn); }
     void  SetOnLink        (LinkFn fn)            { m_onLink = std::move (fn); }
+    void  SetOnRowClick    (RowClickFn fn)        { m_onRowClick = std::move (fn); }
 
     //  A column ahead of the text for each row's icon, none by default. The
     //  icon is drawn at the given size, centered in the column.
@@ -166,8 +170,10 @@ public:
 
     //  The face's size as a multiple of the theme's, and how far the text
     //  color goes from the background toward the theme's foreground (1 is
-    //  the full foreground).
-    void   SetZoom         (float zoom);
+    //  the full foreground). After a zoom at `anchor`, a point in the view,
+    //  the line under that point is at the same height; without one, the top
+    //  line is at the top.
+    void   SetZoom         (float zoom, std::optional<POINT> anchor = std::nullopt);
     float  GetZoom         () const               { return m_zoom; }
     void   SetTextStrength (float strength)       { m_textStrength = strength; }
 
@@ -256,7 +262,7 @@ public:
 
     //  The link under a point: its row, its index in the row's spans, and the
     //  part of it drawn on the line the point is on. False off every link.
-    bool      TryGetLinkAt (POINT point, int & outRow, int & outSpan, RECT & outRect) const { return !IsOverScrollbar (point) && DxuiTextViewHitTest (m_layout, GetViewport()).TryGetLinkAt (point, outRow, outSpan, outRect); }
+    bool      TryGetLinkAt (POINT point, int & outRow, int & outSpan, RECT & outRect) const { return !IsOverScrollbar (point) && DxuiTextViewHitTest (m_layout, GetViewport()).TryGetLinkAt (point, outRow, outSpan, outRect) && (outSpan >= 0 || static_cast<bool> (m_onRowClick)); }
 
     //  The pointer's place, which sets the link drawn underlined; true when
     //  that link changed, so the view is drawn again. A point outside the view
@@ -391,6 +397,7 @@ private:
     static constexpr int  s_kScrollbarWidthDip  = 10;
 
     void              Rebuild           ();
+    void              RestoreZoomAnchor ();
     int               GetTextColumns    (bool scrollbar) const;
     float             GetTextWidthPx    (bool scrollbar) const;
     void              MeasureCharacters (IDxuiTextRenderer & text, const DxuiFontHandle & font);
@@ -421,7 +428,7 @@ private:
     void              FocusRowOnPress    (int row) override                                        { m_focusRow = m_rowFocus ? row : m_focusRow; }
     bool              TryMoveInputRow    (WPARAM vk, bool ctrl) override                           { return m_rowFocus && TryMoveFocusRow (vk, ctrl); }
     void              ShowInputMenu      (POINT point) override                                    { if (m_onContextMenu) { m_onContextMenu (point); } }
-    void              ClickInputLink     (int row, int span) override                              { if (m_onLink) { m_onLink (row, span); } }
+    void              ClickInputLink     (int row, int span) override;
 
     //  IDxuiTextPictureHost: the view, for its pictures.
     int                      GetPictureLineCount () const override         { return m_layout.GetLineCount(); }
@@ -463,6 +470,7 @@ private:
     const wchar_t    * m_iconFace      = L"Segoe MDL2 Assets";
     ContextMenuFn      m_onContextMenu;
     LinkFn             m_onLink;
+    RowClickFn         m_onRowClick;
     int                m_hoverRow      = -1;   // the link under the pointer, -1 for none
     int                m_hoverSpan     = -1;
 
@@ -472,4 +480,14 @@ private:
     bool               m_isFocused     = false;
     int                m_highlightRow  = -1;
     int                m_highlightCell = 0;
+
+    //  The line to put back after a zoom, and its distance from the text's top,
+    //  until the text is laid out again at the new size.
+    struct ZoomAnchor
+    {
+        DxuiTextLayout::Line  line;
+        int                   offsetPx = 0;
+    };
+
+    std::optional<ZoomAnchor>  m_zoomAnchor;
 };

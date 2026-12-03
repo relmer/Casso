@@ -5,6 +5,7 @@
 #include "CassoExplorer/Model/CatalogModel.h"
 #include "CassoExplorer/Model/PicturePreview.h"
 #include "FileTypes/DecodedFile.h"
+#include "FileTypes/IigsResources.h"
 #include "Machines/Apple2/Common/VolumeTypes.h"
 
 
@@ -137,9 +138,16 @@ struct PreviewContent
     std::vector<uint32_t>      bgra;
     int                        width  = 0;
     int                        height = 0;
+
+    //  A picture's pixel height over its width on the machine's monitor. A
+    //  IIgs screen fills a 4:3 monitor, so its pixels are taller than wide.
+    float                      pixelAspect = 1.0f;
     std::vector<CatalogRow>    rows;
     std::vector<Paragraph>     paragraphs;
     Grid                       grid;
+
+    //  A note for each font of the picture's text that isn't available.
+    std::vector<std::wstring>  fontNotes;
 
     //  The rows are what an archive holds, shown as the file list shows a
     //  folder rather than as a catalog.
@@ -148,6 +156,10 @@ struct PreviewContent
     //  What an image with no file system says about itself, as label and value.
     std::vector<std::pair<std::wstring, std::wstring>>  details;
     std::wstring                                        message;
+
+    //  The details are listed above the view, as an AppleSingle file's are
+    //  above the file it holds.
+    bool                                                detailsAbove = false;
 
     //  A VAR file's simple variables and array elements, and its arrays.
     std::vector<VariableRow>                            variables;
@@ -158,6 +170,10 @@ struct PreviewContent
     //  the rows it draws, rather than as rendered lines of text.
     std::vector<Byte>          bytes;
     Word                       origin = 0;
+
+    //  Labeled runs of the bytes the hex view outlines, such as a resource
+    //  fork's resources, in order of their first byte and not overlapping.
+    std::vector<IigsResources::Part>  regions;
 
     //  A hex preview of text, which opens showing only its characters.
     bool                       textFile = false;

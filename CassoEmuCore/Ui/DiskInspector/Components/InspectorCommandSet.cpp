@@ -59,6 +59,9 @@ void InspectorCommandSet::Build()
     static constexpr LPCWSTR  kpszGlyphExport   = L"\xE72D";
     static constexpr LPCWSTR  kpszGlyphCompare  = L"\xE8AB";
     static constexpr LPCWSTR  kpszGlyphSettings = L"\xE713";
+    static constexpr LPCWSTR  kpszGlyphUp       = L"\xE70E";
+    static constexpr LPCWSTR  kpszGlyphDown     = L"\xE70D";
+    static constexpr LPCWSTR  kpszGlyphStop     = L"\xE711";
     static constexpr int      kPerTrack         = DiskImage::kQuarterTracksPerWholeTrack;
 
 
@@ -153,18 +156,18 @@ void InspectorCommandSet::Build()
     c.widerRange->isEnabled     = [this] () { return m_session.context.isTimingMode && m_parts.GetToolbar().CanStepRange (1); };
     c.narrowerRange             = make (L"&Narrower timing range", L"", [this] () { m_parts.GetToolbar().StepRange (-1); });
     c.narrowerRange->isEnabled  = [this] () { return m_session.context.isTimingMode && m_parts.GetToolbar().CanStepRange (-1); };
-    c.zoomIn                    = make (L"Zoom &in", L"+", [this] () { m_session.views.platter->StepZoom (1); });
+    c.zoomIn                    = make (L"Zoom &in", L"+", [this] () { m_session.GetActivePlatter()->StepZoom (1); });
     c.zoomIn->isEnabled         = hasDisk;
-    c.zoomOut                   = make (L"Zoom &out", L"-", [this] () { m_session.views.platter->StepZoom (-1); });
-    c.zoomOut->isEnabled        = [this] () { return m_session.context.hasDisk && !m_session.model.IsAtFit(); };
-    c.fit                       = make (L"&Fit", L"0", [this] () { m_session.model.Fit(); });
-    c.fit->isEnabled            = [this] () { return m_session.context.hasDisk && !m_session.model.IsAtFit(); };
-    c.flat                      = make (L"F&lat", L"", [this] () { m_session.model.SetTilt (0.0); m_session.model.RefitSelection(); });
+    c.zoomOut                   = make (L"Zoom &out", L"-", [this] () { m_session.GetActivePlatter()->StepZoom (-1); });
+    c.zoomOut->isEnabled        = [this] () { return m_session.context.hasDisk && !m_session.GetActiveModel().IsAtFit(); };
+    c.fit                       = make (L"&Fit", L"0", [this] () { m_session.GetActiveModel().Fit(); });
+    c.fit->isEnabled            = [this] () { return m_session.context.hasDisk && !m_session.GetActiveModel().IsAtFit(); };
+    c.flat                      = make (L"F&lat", L"", [this] () { m_session.GetActiveModel().SetTilt (0.0); m_session.GetActiveModel().RefitSelection(); });
     c.flat->isEnabled           = hasDisk;
-    c.flat->isChecked           = [this] () { return !m_session.model.IsTilted(); };
-    c.tilted                    = make (L"Tilte&d", L"", [this] () { m_session.model.SetTilt (m_parts.GetCorners().GetLastTilt()); m_session.model.RefitSelection(); });
+    c.flat->isChecked           = [this] () { return !m_session.GetActiveModel().IsTilted(); };
+    c.tilted                    = make (L"Tilte&d", L"", [this] () { m_session.GetActiveModel().SetTilt (m_parts.GetCorners().GetLastTilt()); m_session.GetActiveModel().RefitSelection(); });
     c.tilted->isEnabled         = hasDisk;
-    c.tilted->isChecked         = [this] () { return m_session.model.IsTilted(); };
+    c.tilted->isChecked         = [this] () { return m_session.GetActiveModel().IsTilted(); };
     c.legend                    = make (L"Le&gend", L"", [this] () { m_parts.GetCorners().ShowLegend (true); });
     c.legend->isEnabled         = hasDisk;
 
@@ -221,10 +224,14 @@ void InspectorCommandSet::Build()
     c.previousTrack->isEnabled      = hasDisk;
     c.nextTrack                     = make (L"Next t&rack", L"PgDn", [selectTrack, this] () { selectTrack ((m_session.model.GetQuarterTrack() / kPerTrack + 1) * kPerTrack); });
     c.nextTrack->isEnabled          = hasDisk;
-    c.previousDifference            = make (L"Previous &difference", L"", [this] () { m_parts.GetComparison().StepDifference (-1); });
+    c.previousDifference            = make (L"Previous &difference", L"Shift+F8", [this] () { m_parts.GetComparison().StepDifference (-1); });
     c.previousDifference->isEnabled = [this] () { return m_session.comparison.IsComparing() && !m_session.comparison.GetListed().empty(); };
-    c.nextDifference                = make (L"Next diff&erence", L"", [this] () { m_parts.GetComparison().StepDifference (1); });
+    c.nextDifference                = make (L"Next diff&erence", L"F8", [this] () { m_parts.GetComparison().StepDifference (1); });
     c.nextDifference->isEnabled     = [this] () { return m_session.comparison.IsComparing() && !m_session.comparison.GetListed().empty(); };
+    c.differenceCount               = make (L"Differences", L"", [this] () { m_host.ShowDiskTab (kTabDifferences); });
+    c.differenceCount->isEnabled    = [this] () { return m_session.comparison.IsComparing(); };
+    c.differenceCount->labelText    = [this] () { return GetDifferenceCount(); };
+    c.differenceCount->tip          = L"Open the Differences tab";
     c.nextPane                      = make (L"Next &pane", L"F6", [this] () { m_parts.GetSelection().StepKeyTarget (1); });
     c.nextPane->isEnabled           = hasDisk;
     toolbarCommand (c.goTo, L"Go to", kpszGlyphGoTo, L"Go to a track, sector, block, nibble or cell (Ctrl+G)");
@@ -243,15 +250,20 @@ void InspectorCommandSet::Build()
     c.compareWith              = make (L"&Compare with...", L"", [this] () { m_parts.GetComparison().OpenCompare(); });
     c.compareWith->isEnabled    = [this] () { return m_session.context.hasDisk || m_session.comparison.IsComparing(); };
     c.compareWith->glyph        = kpszGlyphCompare;
-    c.swapSides                 = make (L"&Swap A and B", L"", [this] () { m_parts.GetComparison().SwapSides(); });
-    c.swapSides->isEnabled      = [this] () { return m_session.comparison.IsComparing() && m_session.context.hasDisk && m_session.comparison.GetB().copy != nullptr; };
-    c.bSettings                 = make (L"Decode settings for &B...", L"", [this] () { m_parts.GetComparison().OpenBSettings(); });
+
+    c.bSettings                 = make (L"&Decode settings...", L"", [this] () { m_parts.GetComparison().OpenBSettings(); });
     c.bSettings->isEnabled      = [this] () { return m_session.comparison.IsComparing() && m_session.comparison.GetB().copy != nullptr; };
+    c.bSettings->isVisible      = isComparing;
+    c.bSettings->labelText      = [this] () { return L"Decode settings for " + m_parts.GetComparison().GetImageName (ComparisonSession::kSideB) + L"..."; };
     c.endComparison             = make (L"&End comparison", L"", [this] () { m_parts.GetComparison().StopComparing(); });
     c.endComparison->isEnabled  = isComparing;
+    toolbarCommand (c.previousDifference, L"Previous difference", kpszGlyphUp,   L"Go to the previous difference (Shift+F8 or Alt+P)");
+    toolbarCommand (c.nextDifference,     L"Next difference",     kpszGlyphDown, L"Go to the next difference (F8 or Alt+N)");
+    toolbarCommand (c.endComparison,      L"Stop comparing",      kpszGlyphStop, L"End the comparison");
     c.decodeSettings            = make (L"&Decode settings...", L"", [this] () { m_parts.GetDialogs().OpenDecodeSettings(); });
     c.decodeSettings->isEnabled = hasDisk;
     c.decodeSettings->glyph     = kpszGlyphSettings;
+    c.decodeSettings->labelText = [this] () { return m_session.comparison.IsComparing() ? L"Decode settings for " + m_parts.GetComparison().GetImageName (ComparisonSession::kSideA) + L"..." : std::wstring (L"&Decode settings..."); };
 
     if (m_session.host->CanChooseFilesystem())
     {
@@ -351,8 +363,19 @@ bool InspectorCommandSet::RunKey (const DxuiKeyEvent & ev)
         //  Alt+Left and Alt+Right step through the selections (FR-164).
         isHandled = Run (ev.vk == VK_LEFT ? m_commands.back : m_commands.forward);
     }
+    else if (ev.kind == DxuiKeyEventKind::Down && ev.alt && !ev.ctrl && !ev.shift && (ev.vk == 'P' || ev.vk == 'N'))
+    {
+        isHandled = Run (ev.vk == 'P' ? m_commands.previousDifference : m_commands.nextDifference);
+    }
     else if (ev.kind == DxuiKeyEventKind::Down && ev.vk == VK_F2 && !ev.ctrl && !ev.alt && !ev.shift)
     {
+        isHandled = Run (m_commands.editSector);
+    }
+    else if (ev.kind == DxuiKeyEventKind::Down && ev.vk == VK_RETURN && !ev.ctrl && !ev.alt && !ev.shift && m_session.keyTarget == KeyTarget::SectorData &&
+             !m_parts.GetEditing().GetState().isEditing)
+    {
+        //  Enter in the hex view starts editing at the selected byte, as F2
+        //  and a double-click do.
         isHandled = Run (m_commands.editSector);
     }
     else if (ev.kind == DxuiKeyEventKind::Down && !ev.alt && m_session.context.hasDisk)
@@ -363,10 +386,10 @@ bool InspectorCommandSet::RunKey (const DxuiKeyEvent & ev)
         {
             switch (ev.vk)
             {
-                case VK_LEFT:  m_session.model.PanBy ({  kPanStep, 0.0 }); break;
-                case VK_RIGHT: m_session.model.PanBy ({ -kPanStep, 0.0 }); break;
-                case VK_UP:    m_session.model.PanBy ({ 0.0,  kPanStep }); break;
-                case VK_DOWN:  m_session.model.PanBy ({ 0.0, -kPanStep }); break;
+                case VK_LEFT:  m_session.GetActiveModel().PanBy ({  kPanStep, 0.0 }); break;
+                case VK_RIGHT: m_session.GetActiveModel().PanBy ({ -kPanStep, 0.0 }); break;
+                case VK_UP:    m_session.GetActiveModel().PanBy ({ 0.0,  kPanStep }); break;
+                case VK_DOWN:  m_session.GetActiveModel().PanBy ({ 0.0, -kPanStep }); break;
                 case 'A':      m_parts.GetSelection().SelectAll();                          break;
                 case 'C':      if (ev.shift) { m_parts.GetSelection().CopySector(); } else { m_parts.GetSelection().Copy(); } break;
                 case 'F':      m_parts.GetFind().OpenFindBar();            break;
@@ -399,9 +422,9 @@ bool InspectorCommandSet::RunKey (const DxuiKeyEvent & ev)
         {
             switch (ev.vk)
             {
-                case VK_OEM_PLUS:  case VK_ADD:      m_session.views.platter->StepZoom (1);  break;
-                case VK_OEM_MINUS: case VK_SUBTRACT: m_session.views.platter->StepZoom (-1); break;
-                case '0':          case VK_NUMPAD0:  m_session.model.Fit();                                    break;
+                case VK_OEM_PLUS:  case VK_ADD:      m_session.GetActivePlatter()->StepZoom (1);  break;
+                case VK_OEM_MINUS: case VK_SUBTRACT: m_session.GetActivePlatter()->StepZoom (-1); break;
+                case '0':          case VK_NUMPAD0:  m_session.GetActiveModel().Fit();                         break;
                 case VK_UP:    m_session.model.SelectQuarterTrack (StepRecording (qt, -1));           m_host.OnSelection(); break;
                 case VK_DOWN:  m_session.model.SelectQuarterTrack (StepRecording (qt, 1));            m_host.OnSelection(); break;
                 case VK_PRIOR: m_session.model.SelectQuarterTrack ((qt - 1) / kPerTrack * kPerTrack); m_host.OnSelection(); break;
@@ -410,6 +433,7 @@ bool InspectorCommandSet::RunKey (const DxuiKeyEvent & ev)
                 case VK_RIGHT: m_parts.GetSelection().StepSector ( 1, false); break;
                 case VK_HOME:  m_parts.GetSelection().StepSector (-1, true);  break;
                 case VK_F3:    m_parts.GetFind().StepFind (ev.shift ? -1 : 1); break;
+                case VK_F8:    isHandled = Run (ev.shift ? m_commands.previousDifference : m_commands.nextDifference); break;
                 case VK_F6:    m_parts.GetSelection().StepKeyTarget (ev.shift ? -1 : 1); break;
                 case VK_END:   m_parts.GetSelection().StepSector ( 1, true);  break;
                 default:       isHandled = false;      break;
@@ -494,4 +518,32 @@ void InspectorCommandSet::TransferRaw (bool isSave)
     transfer.isPhysical = sector != nullptr;
 
     m_session.host->TransferRaw (transfer);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  InspectorCommandSet::GetDifferenceCount
+//
+//  Which difference is selected of how many, as "3 of 12", or how many there
+//  are while none of them is selected.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring InspectorCommandSet::GetDifferenceCount() const
+{
+    int  count = static_cast<int> (m_session.comparison.GetListed().size());
+    int  at    = m_parts.GetComparison().GetDifferenceIndex();
+
+
+
+    if (at >= 0 && at < count)
+    {
+        return std::format (L"{} of {}", at + 1, count);
+    }
+
+    return (count == 1) ? L"1 difference" : std::format (L"{} differences", count);
 }

@@ -213,8 +213,6 @@ void ShellNotices::SyncNotice()
 
     //  Measured where there is a renderer to ask; the estimate is the
     //  fallback for the frames before the renderer exists.
-    m_notices.SetDpi (m_shell.m_scaler.GetDpi());
-
     rc.bottom = rc.top + (LONG) m_notices.MeasureHeightPx (text, width, m_shell.m_scaler);
 
     m_notices.Layout     (rc, m_shell.m_scaler);

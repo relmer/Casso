@@ -221,6 +221,20 @@
 // The cassette recorder's place with the desk scene: the desk or the drive dock.
 #define IDM_VIEW_RECORDER_ON_DESK   40503
 
+// Grow or shrink the window in 10% steps, keeping its aspect ratio.
+#define IDM_VIEW_ZOOM_IN            40504
+#define IDM_VIEW_ZOOM_OUT           40505
+
+// The status bar along the bottom of the window.
+#define IDM_VIEW_STATUS_BAR         40506
+
+// Settings, opened on the CRT effects tab.
+#define IDM_VIEW_CRT_SETTINGS       40507
+
+// Show or hide the desk scene's monitor frame and the //c's switch bar.
+#define IDM_VIEW_MONITOR_FRAME      40508
+#define IDM_VIEW_SWITCH_BAR         40509
+
 // The //c Plus's second 5.25-inch drive on its disk port, slot 6 drive 2.
 // Taken from a separate block above every open branch's ids.
 #define IDM_DISK_INSERT3            40600

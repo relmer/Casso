@@ -92,7 +92,7 @@ public:
         Assert::IsTrue (classes.notified > 0, L"File Explorer is told to redraw its icons");
 
         Assert::IsTrue (classes.GetValue (L"Casso.DiskImage.woz\\shell\\open\\command", L"", value));
-        Assert::AreEqual (std::wstring (L"\"C:\\Casso\\Casso.exe\" --launch \"%1\""), value);
+        Assert::AreEqual (std::wstring (L"\"C:\\Casso\\Casso.exe\" --open \"%1\""), value);
 
         Assert::IsTrue (classes.GetValue (L"Applications\\CassoExplorer.exe\\shell\\open\\command", L"", value));
         Assert::AreEqual (std::wstring (L"\"C:\\Casso\\CassoExplorer.exe\" \"%1\""), value);
@@ -125,9 +125,8 @@ public:
 
 
 
-    //  Every type's Open in Casso on submenu lists every stock model in order,
-    //  each opening the image on that model.
-    TEST_METHOD (Register_AddsAnOpenOnSubmenuWithARowPerModel)
+    //  Every type has "Open in Casso...", which opens Casso's machine picker.
+    TEST_METHOD (Register_AddsOpenInCassoToEveryType)
     {
         FakeUserClasses  classes;
         std::wstring     value;
@@ -136,26 +135,40 @@ public:
 
         for (const wchar_t * extension : { L".d13", L".2mg", L".hdv", L".image", L".dsk" })
         {
-            std::wstring  openOn = FileAssociations::GetProgId (extension) + L"\\shell\\OpenOn";
+            std::wstring  verb = FileAssociations::GetProgId (extension) + L"\\shell\\ChooseMachine";
 
-            Assert::IsTrue   (classes.GetValue (extension, L"", value));
-            Assert::AreEqual (FileAssociations::GetProgId (extension), value);
-            Assert::IsTrue   (classes.GetValue (openOn, L"MUIVerb", value));
-            Assert::AreEqual (std::wstring (L"Open in Casso on"), value);
-            Assert::IsTrue   (classes.GetValue (openOn, L"ExtendedSubCommandsKey", value));
-            Assert::AreEqual (std::wstring (L"Casso.OpenOn"), value);
+            Assert::IsTrue   (classes.GetValue (verb, L"MUIVerb", value));
+            Assert::AreEqual (std::wstring (L"Open in Casso..."), value);
+            Assert::IsTrue   (classes.GetValue (verb + L"\\command", L"", value));
+            Assert::AreEqual (std::wstring (L"\"C:\\Casso\\Casso.exe\" --prompt-for-machine \"%1\""), value);
         }
+    }
 
-        Assert::IsTrue   (classes.GetValue (L"Casso.OpenOn\\shell\\01Apple2", L"MUIVerb", value));
-        Assert::AreEqual (std::wstring (L"Apple ]["), value);
-        Assert::IsTrue   (classes.GetValue (L"Casso.OpenOn\\shell\\05Apple2c\\command", L"", value));
-        Assert::AreEqual (std::wstring (L"\"C:\\Casso\\Casso.exe\" --launch \"%1\" --machine Apple2c"), value);
+
+
+    //  An earlier build's Open in Casso on submenu is removed, and a
+    //  registration that has it is out of date.
+    TEST_METHOD (Register_RemovesTheOpenOnSubmenu)
+    {
+        FakeUserClasses  classes;
+        std::wstring     value;
+
+        AssertSucceeded (FileAssociations::Register (classes, kCasso, kExplorer));
+        classes.SetValue (L"Casso.DiskImage.dsk\\shell\\OpenOn", L"MUIVerb", L"Open in Casso on");
+        classes.SetValue (L"Casso.OpenOn\\shell\\01Apple2", L"MUIVerb", L"Apple ][");
+        Assert::IsFalse (FileAssociations::IsRegistered (classes, kCasso, kExplorer));
+
+        AssertSucceeded (FileAssociations::Register (classes, kCasso, kExplorer));
+
+        Assert::IsTrue  (FileAssociations::IsRegistered (classes, kCasso, kExplorer));
+        Assert::IsFalse (classes.GetValue (L"Casso.DiskImage.dsk\\shell\\OpenOn", L"MUIVerb", value));
+        Assert::IsFalse (classes.GetValue (L"Casso.OpenOn\\shell\\01Apple2", L"MUIVerb", value));
     }
 
 
 
     //  A registration from a build that opened the images with --disk1 is out
-    //  of date, so startup registers again with --launch.
+    //  of date, so startup registers again with --open.
     TEST_METHOD (RegisterForInstall_ReplacesADisk1Registration)
     {
         FakeUserClasses  classes;
@@ -164,14 +177,13 @@ public:
 
         AssertSucceeded (FileAssociations::Register (classes, kCasso, kExplorer));
         classes.SetValue (L"Casso.DiskImage.dsk\\shell\\open\\command", L"", std::wstring (L"\"") + kCasso + L"\" --disk1 \"%1\"");
-        classes.DeleteKey (L"Casso.OpenOn");
         Assert::IsFalse (FileAssociations::IsRegistered (classes, kCasso, kExplorer));
 
         AssertSucceeded (FileAssociations::RegisterForInstall (classes, settings, InstallType::Developer, kCasso, kExplorer, IsAnywhere));
 
         Assert::IsTrue   (FileAssociations::IsRegistered (classes, kCasso, kExplorer));
         Assert::IsTrue   (classes.GetValue (L"Casso.DiskImage.dsk\\shell\\open\\command", L"", value));
-        Assert::AreEqual (std::wstring (L"\"") + kCasso + L"\" --launch \"%1\"", value);
+        Assert::AreEqual (std::wstring (L"\"") + kCasso + L"\" --open \"%1\"", value);
     }
 
 
@@ -404,6 +416,25 @@ public:
     }
 
 
+    TEST_METHOD (RegisterDeveloper_WritesASecondHandler_AndLeavesTheReleasesAlone)
+    {
+        FakeUserClasses  classes;
+        std::wstring     value;
+
+        AssertSucceeded (ShellExtensionRegistration::Register (classes, kDll));
+        AssertSucceeded (ShellExtensionRegistration::RegisterDeveloper (classes, L"C:\\Dev\\CassoShellExtension-1.dll"));
+        AssertSucceeded (ShellExtensionRegistration::RegisterDeveloper (classes, L"C:\\Dev\\CassoShellExtension-2.dll"));
+
+        Assert::IsTrue   (classes.GetValue (L"CLSID\\{E79562C9-1380-4A9B-90BF-61BED8E3F1EA}\\InprocServer32", L"", value));
+        Assert::AreEqual (std::wstring (L"C:\\Dev\\CassoShellExtension-2.dll"), value, L"the later copy replaces the earlier one");
+        Assert::IsTrue   (classes.GetValue (L"Directory\\shellex\\DragDropHandlers\\CassoExplorerDev", L"", value));
+        Assert::AreEqual (std::wstring (L"{E79562C9-1380-4A9B-90BF-61BED8E3F1EA}"), value);
+        Assert::IsTrue   (classes.GetValue (L"Drive\\shellex\\DragDropHandlers\\CassoExplorerDev", L"", value));
+
+        Assert::IsTrue   (ShellExtensionRegistration::IsRegistered (classes, kDll), L"the release's registration is untouched");
+    }
+
+
     TEST_METHOD (IsRegistered_OnlyForThisDll)
     {
         FakeUserClasses  classes;
@@ -460,4 +491,4 @@ public:
         AssertSucceeded (ShellExtensionRegistration::RegisterForInstall (classes, environment, verifier, kDll));
         Assert::AreEqual (0, classes.notified, L"a registration that matches is not written again");
     }
-};
+};

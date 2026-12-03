@@ -129,7 +129,6 @@ void BreakpointDialogPanel::Layout (const RECT & boundsDip, const DxuiDpiScaler 
         {
             int  left = std::min<int> (boundsDip.left + GetTextWidthPx (*each.label, scaler) + tipGap, split - tip - tipGap);
 
-            each.tip->SetDpi (scaler.GetDpi());
             each.tip->Layout (RECT { left, y, left + tip, y + row }, scaler);
         }
 
@@ -1352,7 +1351,6 @@ void BreakpointDialog::OnCreate()
     for (DxuiInfoTip * tip : { &m_conditionTip, &m_eventTip, &m_choiceTip, &m_logTip })
     {
         tip->SetPopupHost (GetPopupHost());
-        tip->SetDpi       (GetDpi());
     }
 
     m_conditionTip.SetText (GetConditionTip (fields.type));

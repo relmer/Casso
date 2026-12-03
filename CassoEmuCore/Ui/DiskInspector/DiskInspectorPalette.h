@@ -81,7 +81,7 @@ public:
     bool                                 isDarkSurface = true;
 
     static DiskInspectorPalette  MakeFallback   (bool isDarkSurface);
-    static DiskInspectorPalette  Resolve        (const DxuiTheme & theme);
+    static DiskInspectorPalette  Resolve        (const IDxuiTheme & theme);
     static bool                  IsDarkSurface  (uint32_t background);
     static uint32_t              GetTextColorOn (uint32_t background);
     static LPCWSTR               GetStateSymbol (SectorState state);

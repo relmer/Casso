@@ -139,6 +139,25 @@ void ImageVolumeFacts::Cancel()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ImageVolumeFacts::Erase
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ImageVolumeFacts::Erase (const std::wstring & path)
+{
+    std::lock_guard<std::mutex>  lock (m_lock);
+
+
+
+    m_entries.erase (path);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ImageVolumeFacts::Read
 //
 //  The image decoded to sectors as Disk list decodes it, then its volume's
@@ -177,6 +196,9 @@ VolumeFacts ImageVolumeFacts::Read (IDiskFileIo & fileIo, const std::string & pa
     CHR (hr);
 
     facts.volumeName = TextEncoding::NarrowToWide (CollectionWalk::GetVolumeName (listing));
+    facts.kind       = kind;
+    facts.summary    = std::move (listing);
+    facts.summary.entries.clear();
 
 Error:
     return facts;

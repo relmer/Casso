@@ -748,6 +748,10 @@ Casso also builds on several third-party components and assets:
 - **ImageWriter II printer sounds**: recorded from a real ImageWriter II by [Scott Lawrence](https://github.com/BleuLlama/ImageWriterIISimulator), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - **Disk II mechanical sounds**: recordings from the [OpenEmulator](https://github.com/openemulator/libemulation) project.
 
+Casso's design also owes a debt to other emulators:
+
+- **[AppleEm](https://retrotech71.co.uk/applem.html)** by Mike Daley: its disk inspector inspired Casso Explorer's disk and block inspectors.
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for commit conventions, build instructions, code style guidelines, and other contributor guidelines.

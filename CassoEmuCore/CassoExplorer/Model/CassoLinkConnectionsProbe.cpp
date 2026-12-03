@@ -126,8 +126,8 @@ Error:
 
 std::vector<CassoLinkBlockDevice> CassoLinkConnections::GetBlockDevices (const std::string & name) const
 {
-    std::lock_guard<std::mutex>  lock (m_lock);
-    const Link                 * link = FindLink (name);
+    //  FindLink locks m_lock, which isn't recursive.
+    const Link  * link = FindLink (name);
 
 
 
@@ -162,13 +162,27 @@ void CassoLinkConnections::AddBlockDevices (const Link & link, LinkTreeEntry & i
         row.slot          = devices[each].slot;
         row.drive         = drive;
         row.isBlockDevice = true;
+        row.isSmartPort   = devices[each].isSmartPort;
         row.unit          = devices[each].unit;
+        row.kind          = devices[each].kind;
         row.blocks        = devices[each].blocks;
         row.volume        = devices[each].volume.empty() ? std::wstring() : L"/" + TextEncoding::NarrowToWide (devices[each].volume);
         row.device        = TextEncoding::NarrowToWide (devices[each].device);
 
+        row.empty = catalog != link.requests.end() && catalog->second->state == LinkOperationState::Failed
+                    && catalog->second->result == HRESULT_FROM_WIN32 (ERROR_NOT_READY);
+
+        //  A disk changed since the list was made has no volume, or another
+        //  one, so a catalog read since replaces the list's volume.
+        if (catalog != link.requests.end() && catalog->second->state == LinkOperationState::Failed)
+        {
+            row.volume.clear();
+        }
+
         if (catalog != link.requests.end() && catalog->second->state == LinkOperationState::Done)
         {
+            row.volume = catalog->second->listing.volumeName.empty() ? std::wstring() : L"/" + TextEncoding::NarrowToWide (catalog->second->listing.volumeName);
+
             for (const FileEntry & file : catalog->second->listing.entries)
             {
                 if (file.isDirectory)
@@ -179,5 +193,34 @@ void CassoLinkConnections::AddBlockDevices (const Link & link, LinkTreeEntry & i
         }
 
         ioEntry.drives.push_back (row);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkConnections::MarkInternalDrive
+//
+//  The drive built into the Apple: a //c's 5.25-inch drive, S6,D1, and a
+//  //c Plus's 3.5-inch drive, its SmartPort's first unit.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoLinkConnections::MarkInternalDrive (LinkTreeEntry & ioEntry)
+{
+    static constexpr int  kDiskSlot      = 6;
+    static constexpr int  kSmartPortSlot = 5;
+    bool                  isPlus         = ioEntry.model.starts_with (L"Apple //c Plus");
+    bool                  isC            = !isPlus && ioEntry.model.starts_with (L"Apple //c");
+
+
+
+    for (LinkTreeEntry::Drive & drive : ioEntry.drives)
+    {
+        drive.isInternal = (isC && !drive.isBlockDevice && drive.slot == kDiskSlot && drive.drive == 1)
+                        || (isPlus && drive.isBlockDevice && drive.isSmartPort && drive.slot == kSmartPortSlot && drive.unit == 1);
     }
 }

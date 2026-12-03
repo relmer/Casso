@@ -621,4 +621,274 @@ public:
 
 
         Assert::IsTrue (std::ranges::find (asked, "Devices/UniDisk35/UniDisk35.rom") != asked.end());
-    }};
+    }
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineCheckTests
+//
+////////////////////////////////////////////////////////////////////////////////
+
+TEST_CLASS (MachineCheckTests)
+{
+public:
+
+    static MachineCheck CheckOn (LaunchImageKind kind, const char * machineId, const MachineConfig & saved)
+    {
+        return LaunchPlacement::Check (MakeFacts (kind, 1600), "C:\\disks\\image.po", *StockMachines::Find (machineId), saved);
+    }
+
+    TEST_METHOD (Check_525OnModelsWithADrive_IsAsIs)
+    {
+        for (const StockMachine & machine : StockMachines::GetAll())
+        {
+            MachineConfig   saved = machine.hasSlots ? (machine.is6502 ? MakeII() : MakeIIe()) : MakeIIc (false);
+            InternalDevice  lc;
+
+
+
+            if (!machine.has525)
+            {
+                continue;
+            }
+
+            //  A 48K machine takes an image only in a copy with a language card.
+            lc.type = kpszLanguageCardDevice;
+
+            if (machine.is6502)
+            {
+                saved.internalDevices.push_back (lc);
+            }
+
+            Assert::IsTrue (CheckOn (LaunchImageKind::Floppy525, machine.id, saved).fit == MachineFit::AsIs, machine.label);
+        }
+    }
+
+    TEST_METHOD (Check_525OnIIcPlus_NeedsADriveOnTheDiskPort)
+    {
+        MachineCheck  check = CheckOn (LaunchImageKind::Floppy525, "Apple2cPlus", MakeIIc (true));
+
+
+
+        Assert::IsTrue (check.fit == MachineFit::NeedsAdditions);
+        Assert::AreEqual (std::wstring (L"Your Apple //c Plus doesn't have a 5.25-inch drive"), check.warning);
+        Assert::IsTrue (check.added == std::vector<std::wstring> { L"a 5.25-inch drive on the disk port" });
+    }
+
+    TEST_METHOD (Check_525OnIIcPlusWithADrive_IsAsIs)
+    {
+        MachineConfig  saved = MakeIIc (true);
+        PortConfig     drive;
+
+
+
+        drive.device = kpszDiskIicDevice;
+        saved.ports.back().chain.push_back (drive);
+
+        Assert::IsTrue (CheckOn (LaunchImageKind::Floppy525, "Apple2cPlus", saved).fit == MachineFit::AsIs);
+    }
+
+    TEST_METHOD (Check_525WithDisabledDiskII_NeedsTheController)
+    {
+        MachineConfig  saved = MakeII();
+        MachineCheck   check;
+        LaunchPlan     copy;
+
+
+
+        saved.slots.back().enabled = false;
+        check = CheckOn (LaunchImageKind::Floppy525, "Apple2Plus", saved);
+        copy  = LaunchPlacement::Place (MakeFacts (LaunchImageKind::Floppy525), "C:\\a.dsk", *StockMachines::Find ("Apple2Plus"), saved);
+
+        Assert::IsTrue (check.fit == MachineFit::NeedsAdditions);
+        Assert::AreEqual (std::wstring (L"Your Apple ][+ doesn't have a 5.25-inch drive"), check.warning);
+        Assert::IsTrue (check.added == std::vector<std::wstring> { L"a 5.25-inch drive and controller in slot 6", L"a language card" });
+        Assert::IsTrue (FindSlot (copy.config, 6)->enabled);
+        Assert::IsFalse (FindSlot (saved, 6)->enabled);
+    }
+
+    TEST_METHOD (Check_525WithNoDiskII_CantBoot)
+    {
+        MachineConfig  saved = MakeII();
+
+
+
+        saved.slots.pop_back();
+
+        Assert::IsTrue (CheckOn (LaunchImageKind::Floppy525, "Apple2Plus", saved).fit == MachineFit::CantBoot);
+    }
+
+    TEST_METHOD (Check_800KOnIIe_IsAsIsOnTheUniDiskCard)
+    {
+        LaunchPlan          plan = LaunchPlacement::PlaceAsIs (MakeFacts (LaunchImageKind::FloppyBlocks, 1600), "C:\\800.po",
+                                                               StockMachines::GetDefault(), MakeIIe());
+        const SlotConfig  * card = FindSlot (plan.config, 5);
+
+
+
+        Assert::IsTrue (CheckOn (LaunchImageKind::FloppyBlocks, "Apple2eEnhanced", MakeIIe()).fit == MachineFit::AsIs);
+        Assert::IsFalse (plan.IsRefused(), plan.refusal.c_str());
+        Assert::AreEqual (std::string ("C:\\800.po"), card->ports[0].image);
+        Assert::AreEqual (5, plan.config.bootSlot);
+        Assert::IsFalse (plan.config.isTemporary);
+        Assert::IsTrue (plan.addedSlots.empty());
+    }
+
+    TEST_METHOD (Check_800KOnIIPlus_NeedsTheControllerAndALanguageCard)
+    {
+        MachineCheck  check = CheckOn (LaunchImageKind::FloppyBlocks, "Apple2Plus", MakeII());
+
+
+
+        Assert::IsTrue (check.fit == MachineFit::NeedsAdditions);
+        Assert::AreEqual (std::wstring (L"Your Apple ][+ doesn't have a 3.5-inch drive"), check.warning);
+        Assert::AreEqual (std::wstring (L"Use a temporary copy of your Apple ][+ with a 3.5-inch drive and controller in slot 7 and a language card added"),
+                          LaunchPlacement::FormatTemporaryLabel (check, *StockMachines::Find ("Apple2Plus")));
+    }
+
+    TEST_METHOD (Check_525OnA48KIIPlus_NeedsOnlyALanguageCard)
+    {
+        MachineCheck  check = CheckOn (LaunchImageKind::Floppy525, "Apple2Plus", MakeII());
+
+
+
+        Assert::IsTrue (check.fit == MachineFit::NeedsAdditions);
+        Assert::AreEqual (std::wstring (L"Your Apple ][+ has less than 64K of memory"), check.warning);
+        Assert::AreEqual (std::wstring (L"Temporarily adding a language card"), LaunchPlacement::FormatAddingNote (check));
+    }
+
+    TEST_METHOD (Check_800KOnII_CantBoot)
+    {
+        MachineCheck  check = CheckOn (LaunchImageKind::FloppyBlocks, "Apple2", MakeII());
+
+
+
+        Assert::IsTrue (check.fit == MachineFit::CantBoot);
+        Assert::IsTrue (check.warning.starts_with (L"The Apple ][ can't open image.po: "), check.warning.c_str());
+        Assert::IsTrue (check.added.empty());
+    }
+
+    TEST_METHOD (Check_800KOnIIc_NeedsADriveOnTheDiskPort)
+    {
+        MachineCheck  check = CheckOn (LaunchImageKind::FloppyBlocks, "Apple2c", MakeIIc (false));
+
+
+
+        Assert::IsTrue (check.fit == MachineFit::NeedsAdditions);
+        Assert::AreEqual (std::wstring (L"Your Apple //c doesn't have a 3.5-inch drive"), check.warning);
+        Assert::IsTrue (check.added == std::vector<std::wstring> { L"a 3.5-inch drive on the disk port" });
+    }
+
+    TEST_METHOD (Check_800KOnIIcWithAUniDisk_GoesOnThatDrive)
+    {
+        MachineConfig       saved = MakeIIc (false);
+        PortConfig          floppy;
+        PortConfig          uniDisk;
+        LaunchPlan          plan;
+        const PortConfig  * disk  = nullptr;
+
+
+
+        floppy.device  = kpszDiskIicDevice;
+        uniDisk.device = kpszUniDisk35Device;
+        saved.ports.back().chain = { floppy, uniDisk };
+
+        plan = LaunchPlacement::PlaceAsIs (MakeFacts (LaunchImageKind::FloppyBlocks, 1600), "C:\\800.po", *StockMachines::Find ("Apple2c"), saved);
+        disk = plan.config.FindPort ("disk");
+
+        Assert::IsFalse (plan.IsRefused(), plan.refusal.c_str());
+        Assert::AreEqual (size_t (2), disk->chain.size());
+        Assert::AreEqual (std::string ("C:\\800.po"), disk->chain[1].image);
+    }
+
+    TEST_METHOD (Check_800KOnIIcPlus_IsAsIs)
+    {
+        Assert::IsTrue (CheckOn (LaunchImageKind::FloppyBlocks, "Apple2cPlus", MakeIIc (true)).fit == MachineFit::AsIs);
+    }
+
+    TEST_METHOD (Check_HardDiskOnIIe_IsAsIs)
+    {
+        Assert::IsTrue (CheckOn (LaunchImageKind::HardDisk, "Apple2e", MakeIIe()).fit == MachineFit::AsIs);
+    }
+
+    TEST_METHOD (Check_HardDiskOnII_NeedsAControllerAndALanguageCard)
+    {
+        MachineCheck  check = CheckOn (LaunchImageKind::HardDisk, "Apple2", MakeII());
+
+
+
+        Assert::IsTrue (check.fit == MachineFit::NeedsAdditions);
+        Assert::AreEqual (std::wstring (L"Your Apple ][ doesn't have a hard disk controller"), check.warning);
+        Assert::IsTrue (check.added == std::vector<std::wstring> { L"a hard disk controller in slot 7", L"a language card" });
+    }
+
+    TEST_METHOD (Check_HardDiskOnIIc_CantBoot)
+    {
+        Assert::IsTrue (CheckOn (LaunchImageKind::HardDisk, "Apple2c", MakeIIc (false)).fit == MachineFit::CantBoot);
+    }
+
+    TEST_METHOD (Check_Unsupported_CantBoot)
+    {
+        MachineCheck  check = CheckOn (LaunchImageKind::Unsupported, "Apple2e", MakeIIe());
+
+
+
+        Assert::IsTrue (check.fit == MachineFit::CantBoot);
+        Assert::AreEqual (std::wstring (L"The Apple //e can't open image.po: it isn't a disk image Casso can boot."), check.warning);
+    }
+
+    TEST_METHOD (FormatTemporaryLabel_WhenNothingIsMissing_OffersACopy)
+    {
+        MachineCheck  check;
+
+
+
+        check.fit = MachineFit::AsIs;
+
+        Assert::AreEqual (std::wstring (L"Use a temporary copy of your Apple //e"), LaunchPlacement::FormatTemporaryLabel (check, *StockMachines::Find ("Apple2e")));
+    }
+
+    TEST_METHOD (Check_800KOnIIeWithoutAUniDiskCard_ReplacesTheScsiCard)
+    {
+        MachineConfig  saved = MakeIIe();
+        MachineCheck   check;
+
+
+
+        std::erase_if (saved.slots, [] (const SlotConfig & entry) { return entry.slot == 5; });
+        check = CheckOn (LaunchImageKind::FloppyBlocks, "Apple2e", saved);
+
+        Assert::IsTrue (check.fit == MachineFit::NeedsAdditions);
+        Assert::AreEqual (std::wstring (L"Use a temporary copy of your Apple //e with a 3.5-inch drive and controller in slot 7 added and the Apple II SCSI Card in slot 7 removed"),
+                          LaunchPlacement::FormatTemporaryLabel (check, *StockMachines::Find ("Apple2e")));
+    }
+
+    TEST_METHOD (FormatTemporaryLabel_ThreeAdditions_UsesSerialCommas)
+    {
+        MachineCheck  check;
+
+
+
+        check.fit   = MachineFit::NeedsAdditions;
+        check.added = { L"a", L"b", L"c" };
+
+        Assert::AreEqual (std::wstring (L"Use a temporary copy of your Apple ][ with a, b, and c added"), LaunchPlacement::FormatTemporaryLabel (check, *StockMachines::Find ("Apple2")));
+    }
+
+    TEST_METHOD (FormatAddingNote_ListsTheAdditions)
+    {
+        MachineCheck  check = CheckOn (LaunchImageKind::FloppyBlocks, "Apple2Plus", MakeII());
+
+
+
+        Assert::AreEqual (std::wstring (L"Temporarily adding a 3.5-inch drive and controller in slot 7 and a language card"), LaunchPlacement::FormatAddingNote (check));
+
+        check.added.clear();
+        Assert::IsTrue (LaunchPlacement::FormatAddingNote (check).empty(), L"a copy that adds nothing");
+    }
+};

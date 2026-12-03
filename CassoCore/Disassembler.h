@@ -121,8 +121,29 @@ public:
                               std::vector<DisassembledInstruction> & outLines,
                               const DisassemblyContext             & options = {});
 
+    //  One instruction at `at`, for a caller that follows code itself. False
+    //  for an opcode the table has no instruction for, or one the bytes end
+    //  inside; `outLine` is then the undefined bytes.
+    static bool  TryDecodeOne (std::span<const Byte>        bytes,
+                               size_t                       at,
+                               Word                         origin,
+                               const Microcode            * instructionSet,
+                               const DisassemblyContext   & options,
+                               DisassembledInstruction    & outLine);
+
+    //  A branch's destination, or the location, pointer or jump target an
+    //  absolute or zero page operand refers to.
+    static std::optional<Word>  GetOperandAddress (const Microcode * instructionSet, const DisassembledInstruction & line);
+
+    //  An NMOS opcode the table has no instruction for, decoded only when
+    //  DisassemblyContext::nmosUndocumented is set.
+    static bool  IsUndocumented (const Microcode * instructionSet, Byte opcode);
+
+    static constexpr size_t  kShortBytesWidth = 9;    // "AA BB CC "
+    static constexpr size_t  kLongBytesWidth  = 12;   // "AA BB CC DD "
+
     //  `2000  A9 00     LDA #$00`, one line per instruction.
-    static std::string  FormatLine (const DisassembledInstruction & line);
+    static std::string  FormatLine (const DisassembledInstruction & line, size_t bytesWidth = kShortBytesWidth);
 
     static constexpr const char *  kUndefinedMnemonic = "???";
     static constexpr const char *  kByteDirective     = "DFB";

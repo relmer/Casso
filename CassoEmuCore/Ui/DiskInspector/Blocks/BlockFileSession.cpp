@@ -300,14 +300,14 @@ void BlockFileSession::CompareWithFile (const std::wstring & path)
 
 
     m_jobs->QueueJob ({ L"Comparing with " + name, true,
-                        [result, fileIo, other, model] (BlockJobProgress & progress)
+                        [result, fileIo, other, model, name] (BlockJobProgress & progress)
                         {
                             std::unique_ptr<BlockImageFile>  file;
 
                             if (!BlockImageFile::IsBlockImage (*fileIo, other))
                             {
                                 result->hr      = E_INVALIDARG;
-                                result->message = L"Only another image of blocks can be compared with this one.";
+                                result->message = name + L" isn't an image of blocks, so it can't be compared with this one.";
                                 return;
                             }
 
@@ -315,12 +315,12 @@ void BlockFileSession::CompareWithFile (const std::wstring & path)
 
                             if (FAILED (result->hr))
                             {
-                                result->message = result->message.empty() ? L"The other image can't be read." : result->message;
+                                result->message = result->message.empty() ? name + L" can't be read." : result->message;
                                 return;
                             }
 
                             result->hr      = model->CompareWith (std::move (file), &progress);
-                            result->message = FAILED (result->hr) && result->hr != E_ABORT ? L"The other image's blocks can't be read." : L"";
+                            result->message = FAILED (result->hr) && result->hr != E_ABORT ? L"The blocks in " + name + L" can't be read." : L"";
                         },
                         [this, result, name] ()
                         {
@@ -330,7 +330,7 @@ void BlockFileSession::CompareWithFile (const std::wstring & path)
                             }
                             else if (SUCCEEDED (result->hr))
                             {
-                                m_titleNote = L" compared with " + name;
+                                m_otherName = name;
                                 UpdateTitle();
                             }
 
@@ -351,7 +351,7 @@ void BlockFileSession::CompareWithFile (const std::wstring & path)
 void BlockFileSession::EndComparison()
 {
     m_model.EndComparison();
-    m_titleNote.clear();
+    m_otherName.clear();
     UpdateTitle();
     m_view->Refresh();
 }
@@ -364,22 +364,33 @@ void BlockFileSession::EndComparison()
 //
 //  BlockFileSession::UpdateTitle
 //
-//  The window's title, set only when it changes.
+//  The window's title, set only when it changes. Each image with unsaved
+//  changes has a dot after its name.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void BlockFileSession::UpdateTitle()
 {
-    size_t        markAt = std::wstring::npos;
-    std::wstring  title  = BlockInspectorState::BuildTitle (GetFileName(), m_titleNote, m_model.IsOpen() && !m_model.GetEdits().IsEmpty(), markAt);
+    const BlockInspectorModel        * other = m_model.GetOtherModel();
+    BlockInspectorState::TitleParts    parts;
+    vector<size_t>                     marks;
+    std::wstring                       title;
 
 
 
-    if (title != m_title || markAt != m_titleMark)
+    parts.fileName      = GetFileName();
+    parts.isPartName    = !m_displayName.empty();
+    parts.otherName     = other != nullptr ? m_otherName : std::wstring();
+    parts.note          = m_titleNote;
+    parts.hasEdits      = m_model.IsOpen() && !m_model.GetEdits().IsEmpty();
+    parts.hasOtherEdits = other != nullptr && !other->GetEdits().IsEmpty();
+    title               = BlockInspectorState::BuildTitle (parts, marks);
+
+    if (title != m_title || marks != m_titleMarks)
     {
-        m_title     = title;
-        m_titleMark = markAt;
-        m_frame.SetCaption (title, markAt);
+        m_title      = title;
+        m_titleMarks = marks;
+        m_frame.SetCaption (title, marks);
     }
 }
 

@@ -1140,6 +1140,11 @@ void DxuiListRows::PaintCell (
             DxuiListIcons::PaintBrokenBadge (text, iconX, iconY, iconPx, scaler.ToPxf (DxuiListView::s_kBrokenBadgeMinDip));
         }
 
+        if (cell.iconNew)
+        {
+            DxuiListIcons::PaintActivityDot (text, iconX, iconY, iconPx, m_list.m_theme->Accent(), m_list.m_theme->ContentBackground(), 1.0f);
+        }
+
         iconShift = iconPx + (float) m_list.GetCellIconGapPx();
     }
     else if ((int) c == m_list.m_iconColumn)

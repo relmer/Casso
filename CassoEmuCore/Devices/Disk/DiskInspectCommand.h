@@ -35,8 +35,8 @@ class DiskInspectCommand
 {
 public:
     //  A block volume's finding and the map units it covers. A finding of
-    //  damaged blocks is a role, as "Marked used, in no file", and its
-    //  sentence is "7 blocks are marked used but are in no file"; any other
+    //  damaged blocks is a role, as "Marked used, not in any file", and its
+    //  sentence is "7 blocks are marked used but aren't in any file"; any other
     //  finding's sentence is its text.
     struct BlockFinding
     {

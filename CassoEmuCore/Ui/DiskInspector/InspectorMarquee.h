@@ -28,7 +28,7 @@ public:
     //  large, from its top left to its bottom right, and the rest between
     //  one sweep and the next.
     static constexpr int    kSweepMs     = 2000;
-    static constexpr int    kRestMs      = 1000;
+    static constexpr int    kRestMs      = 6000;
     static constexpr int    kFadeMs      = 200;
 
     //  The shimmer: its peak alpha; the share of it the glow outside the band
@@ -78,6 +78,29 @@ public:
     //  the band a stripe at 45 degrees.
     static void  PaintShimmer (IDxuiPainter & painter, float x, float y, float w, float h, double nowMs, const RECT & boxPx);
 
+    //  Which of the shimmer PaintShimmer and the platter's selection draw.
+    //  The disk inspector paints the glow with the rest of its content and
+    //  the band in a later pass over a copy of that content, so a sweep
+    //  redraws the band alone. Whole is both at once, for everything else.
+    enum class Part
+    {
+        Whole,
+        Glow,
+        Band,
+    };
+
+    static Part  GetPart   ()           { return s_part; }
+    static void  SetPart   (Part part)  { s_part = part; }
+
+    //  The rectangles of what is drawn over the object the band pass is on.
+    //  A band that would cross one is left out, as the pass draws over all.
+    static void  SetCovers (vector<RECT> coversPx)  { s_covers = std::move (coversPx); }
+    static bool  IsCovered (const RECT & rectPx);
+
+    //  The scale for the band's alpha when it is drawn over the glow instead
+    //  of with it, so the two layers match one fill of both.
+    static double  GetBandAloneScale () { return 1.0 / (1.0 - kShimmerPeakAlpha * kShimmerGlowShare / 255.0); }
+
     //  The band for an object's box: its width, its center along the box's
     //  diagonal, and its strength at a distance from that center.
     static double  GetBandPx     (const RECT & boxPx);
@@ -89,9 +112,16 @@ public:
     //  a change that follows the sweep without a jump.
     static double  GetSweepWeight (double nowMs);
 
+    //  True while a sweep is under way, when the shimmer moves each frame.
+    static bool    IsSweeping     (double nowMs) { return std::fmod (nowMs, static_cast<double> (kSweepMs + kRestMs)) < kSweepMs; }
+
     //  A clock in milliseconds fine enough that the shimmer moves a little
     //  every frame; GetTickCount64 advances only every 15.6 ms or so.
     static double    GetClockMs ();
+
+    //  Stops the clock at `ms` so that two paints draw alike, or restarts it
+    //  when `ms` is negative. For tests.
+    static void      SetFrozenClockMs (double ms) { s_frozenClockMs = ms; }
 
     //  The selection color, or white, at the given alpha, for a hover mark.
     static uint32_t  GetHoverFill () { return 0x38FFFFFFu; }
@@ -116,4 +146,8 @@ private:
     uint32_t  m_colorB      = 0;
     RECT      m_cull        = {};
     bool      m_isCulled    = false;
+
+    static inline Part          s_part          = Part::Whole;
+    static inline vector<RECT>  s_covers;
+    static inline double        s_frozenClockMs = -1.0;
 };

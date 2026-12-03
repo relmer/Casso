@@ -13,6 +13,9 @@
 #include "Core/Cpu65C02.h"
 #include "Core/MemoryBus.h"
 #include "FileTypes/Disassembler65816.h"
+#include "FileTypes/Listing6502.h"
+#include "FileTypes/OmfListing.h"
+#include "FileTypes/ListingData.h"
 #include "IntegerBasicDetokenizer.h"
 #include "Machines/Apple2/Common/CpmVolume.h"
 #include "Machines/Apple2/Common/Dos33Volume.h"
@@ -694,6 +697,7 @@ void PreviewDecoder::RenderDisassembly (
 {
     std::vector<DisassembledInstruction>  lines;
     DisassemblyContext                    options;
+    std::map<Word, std::string>           labels;
     std::span<const Byte>                 code     = bytes;
     std::span<const Byte>                 trailer;
     size_t                                codeSize = 0;
@@ -726,11 +730,11 @@ void PreviewDecoder::RenderDisassembly (
 
     if (cpu == DisassemblyCpu::Wdc65816)
     {
-        Disassembler65816::Disassemble (code, origin, longRegisters, followFlags, lines);
+        OmfListing::ListFixed (code, origin, longRegisters, followFlags, lines, labels);
     }
     else
     {
-        Disassembler::Disassemble (code, origin, (cpu == DisassemblyCpu::Wdc65C02) ? GetCmosTable() : GetNmosTable(), lines, options);
+        Listing6502::List (code, origin, (cpu == DisassemblyCpu::Wdc65C02) ? GetCmosTable() : GetNmosTable(), options, lines, labels);
     }
 
     if (!trailer.empty())
@@ -740,7 +744,13 @@ void PreviewDecoder::RenderDisassembly (
 
     for (const DisassembledInstruction & line : lines)
     {
-        std::string  text = Disassembler::FormatLine (line);
+        auto         label = labels.find (line.address);
+        std::string  text  = Disassembler::FormatLine (line, (cpu == DisassemblyCpu::Wdc65816) ? Disassembler::kLongBytesWidth : Disassembler::kShortBytesWidth);
+
+        if (label != labels.end())
+        {
+            outLines.push_back (TextEncoding::NarrowToWide (ListingData::kLabelIndent + label->second));
+        }
 
         outLines.emplace_back (text.begin(), text.end());
     }
@@ -867,6 +877,14 @@ void PreviewDecoder::RenderCatalog (const VolumeListing & listing, VolumeKind ki
     if (!outContent.lines.empty())
     {
         outContent.heading = TextEncoding::NarrowToWide (VolumeImage::GetSystemName (kind)) + L" disk";
+    }
+
+    //  The volume name of a catalog in columns goes above the columns. A DOS
+    //  3.3 or ProDOS listing has it in its text.
+    if (outContent.lines.empty() && !listing.volumeName.empty())
+    {
+        outContent.details.emplace_back (L"Volume:", TextEncoding::NarrowToWide (listing.volumeName));
+        outContent.detailsAbove = true;
     }
 
     outContent.warning = CatalogModel::DescribeDamage (listing);
@@ -1009,10 +1027,11 @@ void PreviewDecoder::FromDecoded (const DecodedFile & decoded, PreviewContent & 
             break;
 
         case DecodedFile::Kind::Picture:
-            outContent.kind   = PreviewContent::Kind::Picture;
-            outContent.bgra   = decoded.bgra;
-            outContent.width  = decoded.width;
-            outContent.height = decoded.height;
+            outContent.kind        = PreviewContent::Kind::Picture;
+            outContent.bgra        = decoded.bgra;
+            outContent.width       = decoded.width;
+            outContent.height      = decoded.height;
+            outContent.pixelAspect = decoded.pixelAspect;
             break;
 
         default:
@@ -1021,6 +1040,9 @@ void PreviewDecoder::FromDecoded (const DecodedFile & decoded, PreviewContent & 
             outContent.assembler = decoded.format == FileFormat::Merlin || decoded.format == FileFormat::ScAssembler || decoded.format == FileFormat::Lisa;
             break;
     }
+
+    outContent.fontNotes   = decoded.fontNotes;
+    outContent.disassembly = decoded.disassembly;
 
     for (const std::wstring & note : decoded.notes)
     {

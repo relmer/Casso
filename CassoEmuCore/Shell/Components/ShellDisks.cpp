@@ -1089,7 +1089,7 @@ void ShellDisks::InstallChangeReporting()
         return true;
     });
 
-    m_changeBanner.SetSeverity (DxuiInfoBanner::Severity::Info);
+    m_changeBanner.SetSeverity (DxuiInfoBar::Severity::Info);
     m_changeBanner.SetVisible  (false);
 
     //  EVERY BUTTON ON THE STRIP DISMISSES IT, and that is all any of them
@@ -1806,7 +1806,7 @@ void ShellDisks::ResolvePendingChange (int slot, int drive, int action, const st
 //  InsertFloppy35
 //
 //  CPU thread. A disk that doesn't go in is reported in a notice, and the
-//  drive stays empty.
+//  drive is empty. A disk that goes in adds its folder to the Casso list.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1820,6 +1820,10 @@ void ShellDisks::InsertFloppy35 (int slot, int drive, const std::string & path)
     if (FAILED (hr))
     {
         m_shell.m_chrome->PostNotice (error.empty() ? std::wstring (L"The disk could not be inserted.") : error);
+    }
+    else
+    {
+        RecordKnownFolder (path);
     }
 }
 
@@ -1851,8 +1855,8 @@ void ShellDisks::EjectFloppy35 (int slot, int drive)
 //  AttachHardDisk
 //
 //  CPU thread. An image that doesn't attach is reported in a notice, and the
-//  drive has its image from before. An attached one is posted to the UI
-//  thread to be saved with the machine.
+//  drive has its image from before. An attached one adds its folder to the
+//  Casso list, and is posted to the UI thread to be saved with the machine.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1868,7 +1872,12 @@ HRESULT ShellDisks::AttachHardDisk (int slot, int drive, const std::string & pat
     {
         m_shell.m_chrome->PostNotice (error.empty() ? std::wstring (L"The hard disk image could not be attached.") : error);
     }
-    else if (m_shell.m_hwnd != nullptr)
+    else
+    {
+        RecordKnownFolder (path);
+    }
+
+    if (SUCCEEDED (hr) && m_shell.m_hwnd != nullptr)
     {
         // The message handler deletes the change once it is saved, so the
         // change is released only when the post succeeds.

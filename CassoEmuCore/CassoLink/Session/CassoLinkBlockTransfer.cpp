@@ -69,7 +69,7 @@ HRESULT CassoLinkBlockTransfer::ReadDevice (ICassoLinkBlockIo & blocks, IDiskFil
 
     while (SUCCEEDED (stop) && next < device.blocks)
     {
-        Byte  count = (Byte) std::min<uint32_t> (kRunBlocks, device.blocks - next);
+        Byte  count = device.GetRunCount (next, kRunBlocks);
 
         stop = (cancel && cancel()) ? HRESULT_FROM_WIN32 (ERROR_CANCELLED) : blocks.ReadBlocks (device, next, count, verify, data, status);
 

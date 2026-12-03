@@ -162,6 +162,10 @@ public:
     // decal, so it is drawn over everything, and the recorder's own front
     // lip never cuts through it.
     static constexpr int  kTipLabel   = 4;
+    // The first extra drive's name. An extra drive's labels hang below it,
+    // over whatever is under it, such as a //c's open door under a stacked
+    // drive, so they are drawn over everything too.
+    static constexpr int  kFirstExtraLabel = 11;
 
     // `alpha` fades the label: a drive's hover name fades as its face turns
     // away from the viewer.

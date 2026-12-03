@@ -399,6 +399,16 @@ VolumeFacts CassoExplorerBrowser::ReadVolumeFacts (const std::string & path)
     {
         facts.fileSystem = TextEncoding::NarrowToWide (VolumeImage::GetSystemName (contents.kind));
         facts.volumeName = TextEncoding::NarrowToWide (CollectionWalk::GetVolumeName (contents.listing));
+        facts.kind       = contents.kind;
+        facts.summary    = contents.listing;
+        facts.summary.entries.clear();
+    }
+
+    //  An image with no file system opens to its sectors, so only another
+    //  failure is a problem.
+    if (FAILED (hr) && contents.result.message.find (BrowserLoader::s_kNoFileSystem) == std::string::npos)
+    {
+        facts.problem = contents.error;
     }
 
     return facts;
@@ -441,6 +451,7 @@ void CassoExplorerBrowser::QueueVolumeFacts (const std::wstring & folder)
         {
             row.collection.fileSystem = facts.fileSystem;
             row.collection.volumeName = facts.volumeName;
+            row.imageProblem          = facts.problem;
             continue;
         }
 
@@ -448,6 +459,21 @@ void CassoExplorerBrowser::QueueVolumeFacts (const std::wstring & folder)
     }
 
     m_volumeFacts.Queue (requests);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoExplorerBrowser::TryGetVolumeFacts
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoExplorerBrowser::TryGetVolumeFacts (const std::wstring & path, const FileStamp & stamp, VolumeFacts & outFacts)
+{
+    return m_volumeFacts.TryGet (path, stamp.sizeBytes, stamp.modifiedUnix, outFacts);
 }
 
 
@@ -476,7 +502,7 @@ bool CassoExplorerBrowser::ApplyVolumeFacts()
 
 
 
-        if (!row.isDiskImage || row.isDirectory || path.empty() || !row.collection.fileSystem.empty())
+        if (!row.isDiskImage || row.isDirectory || path.empty() || !row.collection.fileSystem.empty() || !row.imageProblem.empty())
         {
             continue;
         }
@@ -485,9 +511,13 @@ bool CassoExplorerBrowser::ApplyVolumeFacts()
         {
             row.collection.fileSystem = facts.fileSystem;
             row.collection.volumeName = facts.volumeName;
+            row.imageProblem          = facts.problem;
             isChanged                 = true;
         }
     }
+
+    //  A selected image's free space comes with its facts.
+    m_cells.UpdateStatus();
 
     return isChanged;
 }
@@ -709,6 +739,33 @@ bool CassoExplorerBrowser::OpenRow (int row)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CassoExplorerBrowser::OpensInExplorer
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoExplorerBrowser::OpensInExplorer (int row)
+{
+    Location  target;
+    bool      valid = row >= 0 && (size_t) row < m_list.rows.size();
+
+
+
+    if (!valid || m_list.rows[(size_t) row].isMissing)
+    {
+        return false;
+    }
+
+    return !m_list.rows[(size_t) row].imagePath.empty()
+        || BrowserRowPaths::TryGetRowLocation (GetRowListing(), row, target)
+        || m_loader.TryGetImageLocation (row, target);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CassoExplorerBrowser::GetRowListing
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -884,6 +941,103 @@ HRESULT CassoExplorerBrowser::Reload (bool keepSelection)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CassoExplorerBrowser::RefreshKeepingSelection
+//
+//  Lists the location again with the same rows selected, by key, for a
+//  listing that finishes in the background while the user may already have
+//  selected something. Unlike Reload, it doesn't drop the catalogs read so
+//  far.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoExplorerBrowser::RefreshKeepingSelection()
+{
+    HRESULT                    hr = S_OK;
+    std::vector<std::wstring>  keys;
+
+
+
+    for (int row : m_list.selectedRows)
+    {
+        keys.push_back (m_selection.GetSelectionKey ((size_t) row));
+    }
+
+    hr = Refresh();
+
+    if (!keys.empty())
+    {
+        m_selection.SelectRowsByKeys (keys);
+    }
+
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoExplorerBrowser::ClearListedImageReads
+//
+//  The images are the disk image rows of a host folder or a search, and the
+//  image whose contents are listed. What is stored of images in other
+//  folders is not deleted.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::wstring> CassoExplorerBrowser::ClearListedImageReads()
+{
+    Location                   location = GetLocation();
+    IImageRecords            * records  = m_records.load();
+    bool                       isFolder = location.kind == Location::Kind::HostFolder && !location.path.empty();
+    bool                       isImage  = location.kind == Location::Kind::DiskImage || location.kind == Location::Kind::DiskDirectory;
+    std::vector<std::wstring>  paths;
+
+
+
+    if (isImage)
+    {
+        paths.push_back (location.path);
+    }
+
+    for (const CatalogRow & row : m_list.rows)
+    {
+        if (!row.isDiskImage || row.isDirectory)
+        {
+            continue;
+        }
+
+        if (!row.hostPath.empty())
+        {
+            paths.push_back (row.hostPath);
+        }
+        else if (isFolder)
+        {
+            paths.push_back (BrowserRowPaths::JoinPath (location.path, row.name));
+        }
+    }
+
+    for (const std::wstring & path : paths)
+    {
+        if (records != nullptr)
+        {
+            records->Remove (path);
+        }
+
+        m_volumeFacts.Erase (path);
+        m_model.InvalidateCatalog (path);
+    }
+
+    return paths;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CassoExplorerBrowser::TryGetNodePath
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -927,6 +1081,35 @@ bool CassoExplorerBrowser::TryGetNodeLocation (const std::wstring & id, Location
     }
 
     return has;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoExplorerBrowser::ApplyChildChecks
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::pair<std::wstring, bool>> CassoExplorerBrowser::ApplyChildChecks()
+{
+    std::vector<std::pair<std::wstring, bool>>  ids = m_tree.ApplyChildChecks();
+
+
+
+    for (const auto & [id, expands] : ids)
+    {
+        auto  found = m_loader.GetNodes().find (id);
+
+        if (found != m_loader.GetNodes().end())
+        {
+            found->second.canExpand = expands;
+        }
+    }
+
+    return ids;
 }
 
 

@@ -67,6 +67,7 @@ struct InspectorViewContext
     bool                        isWritesOverlay   = false;
     bool                        isScansOverlay    = false;
     const DiskComparison      * comparison        = nullptr;
+    bool                        isSecondImage     = false;   // the view is of B's image, so a difference is at its B nibbles
     const DiskAnalysis        * analysisB         = nullptr;
     const TrackAnalysis       * trackB            = nullptr;
     const vector<Difference>  * nibbleDiffs       = nullptr;
@@ -100,6 +101,10 @@ struct InspectorViewContext
     }
 
     const TrackAnalysis *  GetTrack () const { return (model != nullptr && hasDisk) ? model->GetTrack() : nullptr; }
+
+    //  The name a comparison's text uses for a side: its file name, with a
+    //  folder added where the two match, from DiskComparer::GetSideNames.
+    std::wstring  GetSideName (int side) const { return (comparison != nullptr) ? comparison->names.Get (side) : SideNames().Get (side); }
 };
 
 
@@ -154,6 +159,14 @@ public:
         (void) outText;
         (void) outAnchorPx;
         return false;
+    }
+
+    //  The moving part of the view's shimmer alone, drawn over a copy of the
+    //  window's content while InspectorMarquee::GetPart is Band.
+    virtual void  PaintSweep (IDxuiPainter & painter, const IDxuiTheme & theme)
+    {
+        (void) painter;
+        (void) theme;
     }
 
     //  Called when a focusable view gets the focus, by Tab or by a click, so

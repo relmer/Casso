@@ -211,7 +211,7 @@ void DiskReportSender::GatherLink (const Sources & sources, DiskProblemFacts & i
         std::wstring         model   = (session != nullptr) ? session->GetModelName() : std::wstring();
         CassoLinkClient      client;
 
-        if (model.empty())
+        if (session == nullptr || model.empty())
         {
             continue;
         }

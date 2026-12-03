@@ -161,11 +161,19 @@ public:
     //  the drive, the quarter-track position and the delay. Its reply is the
     //  read's kCapturePages pages encoded (CaptureStream::Decode), in Capture
     //  data packets of a sequence number, 256 bytes of the encoding and their
-    //  CRC-16/XMODEM, low byte first; then a Status.
-    static constexpr Byte    kCapture         = 0xEA;
-    static constexpr Byte    kCaptureData     = 0xEB;
-    static constexpr size_t  kCapturePages    = 55;
-    static constexpr int     kQuarterTracks   = 140;
+    //  CRC-16/XMODEM, low byte first; then a Status. The build for a
+    //  language card reads kCaptureCardPages, and its delay byte has
+    //  kCompareTurn to compare the read with the stored turn, the first
+    //  kStoredTurnPages pages of an earlier read, and kStoreTurn to store this
+    //  read once it is sent (CaptureStream::DecodeTurn).
+    static constexpr Byte    kCapture          = 0xEA;
+    static constexpr Byte    kCaptureData      = 0xEB;
+    static constexpr size_t  kCapturePages     = 54;
+    static constexpr size_t  kCaptureCardPages = 53;
+    static constexpr size_t  kStoredTurnPages  = 46;
+    static constexpr Byte    kCompareTurn      = 0x40;
+    static constexpr Byte    kStoreTurn        = 0x20;
+    static constexpr int     kQuarterTracks    = 140;
 
     //  The block module's requests (Block.s): List block devices, with
     //  Block devices in reply; Read blocks, with a Block data packet for
@@ -202,6 +210,18 @@ public:
     static constexpr Byte    kNibbleData       = 0xF4;
     static constexpr size_t  kMaxNibbleStream  = 0x3500;
 
+    //  The 13-sector module's Write raw track: the drive, the quarter-track
+    //  position and the count of bytes, low byte first; then the stream as
+    //  Write nibble track's (RawWriteStream::BuildModuleStream).
+    static constexpr Byte    kWriteRawTrack    = 0xFA;
+
+    //  A drive's note: the drive, then the text, at most kNoteLength
+    //  characters, drawn on the drive's row in place of its idle text until
+    //  another note replaces it. An empty text clears it. The program's
+    //  NOTELEN is the same.
+    static constexpr Byte    kDriveNote        = 0xFB;
+    static constexpr size_t  kNoteLength       = 36;
+
     //  The 13-sector module's Read 13-sector track: the drive, the track and
     //  the sectors requested, a bit each, low byte first. The reply is a
     //  13-sector data packet for each sector found, in physical order: the
@@ -220,6 +240,13 @@ public:
     //  block and its CRC. The reply has ProDOS's error, then for a status the
     //  drive's blocks and for a read the block and its CRC.
     static constexpr Byte    kVirtualBlock     = 0xF5;
+
+    //  The block module's Eject, a Read blocks request with a count of 0, and
+    //  its Wait for a disk or a key: a count of units, each unit's slot and
+    //  unit, then the lines. Its reply is Key, the key pressed or the place
+    //  from 1 of the first unit with a disk in the drive.
+    static constexpr Byte    kEjectDisk        = 0xFC;
+    static constexpr Byte    kWaitForDisk      = 0xFD;
     static constexpr Byte    kVirtualStatus    = 0x00;
     static constexpr Byte    kVirtualRead      = 0x01;
     static constexpr Byte    kVirtualWrite     = 0x02;
@@ -311,9 +338,13 @@ public:
         { kBlockData,     "CMDBLKDATA"  },
         { kWriteBlocks,   "CMDBLKWRITE" },
         { kBlockRuns,     "CMDBLKRUNS"  },
+        { kEjectDisk,     "CMDBLKEJECT" },
+        { kWaitForDisk,   "CMDBLKWAIT"  },
         { kBlockPlain,    "CMDBLKPLAIN" },
         { kWriteNibbleTrack, "CMDWNIBS"  },
         { kNibbleData,    "CMDNIBDATA"  },
+        { kWriteRawTrack, "CMDWRAW"     },
+        { kDriveNote,     "CMDNOTE"     },
         { kReadThirteenTrack, "CMDRD13" },
         { kThirteenData,  "CMDSEC13"    },
         { kVirtualBlock,  "CMDVBLOCK"   },

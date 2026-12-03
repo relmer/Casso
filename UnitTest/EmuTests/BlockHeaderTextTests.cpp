@@ -1,7 +1,7 @@
 #include "Pch.h"
 #include "Devices/Disk/Inspector/Blocks/BlockFieldList.h"
 #include "Ui/DiskInspector/Blocks/BlockHeaderText.h"
-#include "Ui/DiskInspector/Blocks/BlockHexSource.h"
+#include "Ui/DiskInspector/InspectorHexLook.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -27,7 +27,7 @@ public:
 
 
 
-        Assert::AreEqual (std::wstring (L"Byte $01F"), BlockHeaderText::BuildByteTip (0x1F, BlockHexSource::kMarkNone, nullptr, L"", noteLine));
+        Assert::AreEqual (std::wstring (L"Byte $01F"), BlockHeaderText::BuildByteTip (0x1F, InspectorHexLook::kMarkNone, nullptr, L"", noteLine));
         Assert::AreEqual (-1, noteLine);
     }
 
@@ -43,8 +43,8 @@ public:
         field.value = L"2";
         field.link  = 2;
 
-        Assert::AreEqual (std::wstring (L"Byte $004\nKey block: 2\nLinks to block 2. Click to open it."),
-                          BlockHeaderText::BuildByteTip (4, BlockHexSource::kMarkLink, &field, L"", noteLine));
+        Assert::AreEqual (std::wstring (L"Byte $004\nKey block: 2\nLinks to block 2. Ctrl+click to open it."),
+                          BlockHeaderText::BuildByteTip (4, InspectorHexLook::kMarkLink, &field, L"", noteLine));
         Assert::AreEqual (2, noteLine);
     }
 
@@ -55,7 +55,7 @@ public:
 
 
 
-        Assert::AreEqual (std::wstring (L"Byte $000\nDiffers from other.po"), BlockHeaderText::BuildByteTip (0, BlockHexSource::kMarkDiffers, nullptr, L"other.po", noteLine));
+        Assert::AreEqual (std::wstring (L"Byte $000\nDiffers from other.po"), BlockHeaderText::BuildByteTip (0, InspectorHexLook::kMarkDiffers, nullptr, L"other.po", noteLine));
         Assert::AreEqual (1, noteLine);
     }
 

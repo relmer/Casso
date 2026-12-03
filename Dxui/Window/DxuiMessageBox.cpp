@@ -42,6 +42,9 @@ static constexpr int  s_kGlyphSizeDip    =  28;
 // content row must reserve more than s_kGlyphSizeDip or a short message centers
 // the glyph in too small a cell and clips the top of the icon.
 static constexpr int  s_kGlyphRowDip     =  44;
+// The icon font's glyphs sit low in their line, so a glyph centered on the
+// message by its line is drawn this much higher to center its ink.
+static constexpr int  s_kGlyphLiftDip    =   9;
 static constexpr int  s_kLineHeightDip   =  20;
 static constexpr int  s_kChromeHeightDip = 124;   // caption + button row + a margin above and below the content
 static constexpr int  s_kMinHeightDip    = 148;
@@ -93,7 +96,6 @@ public:
         {
             m_bounds.bottom -= scaler.ToPx (s_kCheckRowDip);
             check.top        = m_bounds.bottom;
-            m_check->SetDpi (scaler.GetDpi());
             m_check->Layout (check, scaler);
         }
     }
@@ -119,7 +121,7 @@ public:
             //  The glyph's line is taller than a short message; a box of its own,
             //  centered on the message, keeps it from being clipped.
             float     glyphH    = m_scaler.ToPxf ((float) s_kGlyphRowDip) * 1.5f;
-            float     glyphTop  = (float) (m_bounds.top + m_bounds.bottom) * 0.5f - glyphH * 0.5f;
+            float     glyphTop  = (float) (m_bounds.top + m_bounds.bottom) * 0.5f - glyphH * 0.5f - m_scaler.ToPxf ((float) s_kGlyphLiftDip);
 
             for (const auto & [glyph, argb] : { std::pair<const wchar_t *, uint32_t> { shape, fill }, std::pair<const wchar_t *, uint32_t> { mark, ink } })
             {
@@ -727,7 +729,43 @@ static std::wstring StripRunMarks (const std::wstring & text)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DxuiMessageBox
+//  GetFrontWindow
+//
+//  The frontmost visible, enabled window of this process, which a message
+//  box is owned by so that it opens above every window of the app, such as a
+//  dialog open over the window that asked for it. Tool windows, as menus and
+//  tips are, are passed over. `fallback` when there is none.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+static HWND GetFrontWindow (HWND fallback)
+{
+    DWORD  process = GetCurrentProcessId();
+
+
+
+    for (HWND window = GetTopWindow (nullptr); window != nullptr; window = GetWindow (window, GW_HWNDNEXT))
+    {
+        DWORD  owner = 0;
+
+        GetWindowThreadProcessId (window, &owner);
+
+        if (owner == process && IsWindowVisible (window) && IsWindowEnabled (window) && (GetWindowLongW (window, GWL_EXSTYLE) & WS_EX_TOOLWINDOW) == 0)
+        {
+            return window;
+        }
+    }
+
+    return fallback;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShowMessageBox
 //
 //  A themed replacement for the Win32 MessageBox, matching its signature.
 //
@@ -750,8 +788,8 @@ static std::wstring StripRunMarks (const std::wstring & text)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-int DxuiMessageBox (HWND owner, const IDxuiTheme * theme, const wchar_t * text, const wchar_t * caption, UINT uType,
-                    const std::vector<const wchar_t *> & buttonLabels, int dangerButton, const wchar_t * checkLabel, bool * ioChecked)
+static int ShowMessageBox (HWND owner, const IDxuiTheme * theme, const wchar_t * text, const wchar_t * caption, UINT uType,
+                           const std::vector<const wchar_t *> & buttonLabels, int dangerButton, const wchar_t * checkLabel, bool * ioChecked)
 {
     std::vector<DxuiMessageBoxButton>  buttons;
     int                                defIndex  = 0;
@@ -1226,4 +1264,42 @@ int DxuiLayOutTextRuns (const std::vector<std::vector<DxuiTextRun>> & lines,
     }
 
     return rows;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiMessageBox
+//
+//  The box is owned by the app's frontmost window, and the window that asked
+//  for it, when that is another, is disabled while it is open, as its owner
+//  would be.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DxuiMessageBox (HWND owner, const IDxuiTheme * theme, const wchar_t * text, const wchar_t * caption, UINT uType,
+                    const std::vector<const wchar_t *> & buttonLabels, int dangerButton, const wchar_t * checkLabel, bool * ioChecked)
+{
+    HWND  front    = GetFrontWindow (owner);
+    bool  disabled = owner != nullptr && front != owner && IsWindowEnabled (owner);
+    int   choice   = 0;
+
+
+
+    if (disabled)
+    {
+        EnableWindow (owner, FALSE);
+    }
+
+    choice = ShowMessageBox (front, theme, text, caption, uType, buttonLabels, dangerButton, checkLabel, ioChecked);
+
+    if (disabled)
+    {
+        EnableWindow (owner, TRUE);
+    }
+
+    return choice;
 }

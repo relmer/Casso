@@ -16,8 +16,10 @@ struct DriveBarEntryView
     std::wstring  title;
     std::wstring  detail;
     std::wstring  name;
-    bool          busy   = false;
-    bool          diskII = false;
+    bool          busy         = false;
+    bool          diskII       = false;
+    float         head         = 0.5f;   // 0..1 along the rail; a hard disk sits in the middle
+    int64_t       lastActiveMs = 0;      // steady-clock ms the drive was last busy
 };
 
 
@@ -46,7 +48,6 @@ public:
     const DriveBarFan  &  GetFan () const { return m_fan; }
 
     void  SetViews   (std::vector<std::vector<DriveBarEntryView>> views) { m_views = std::move (views); }
-    void  SetDpi     (UINT dpi)                                          { m_dpi = (dpi == 0) ? kBaseDpi : dpi; }
     void  SetHovered (int classIndex, int entry)                         { m_hoverClass = classIndex; m_hoverEntry = entry; }
 
     //  The label column's width, the same as the Disk II widgets' on the bar.
@@ -62,7 +63,6 @@ public:
     void  Paint  (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
 
 private:
-    static constexpr UINT     kBaseDpi           = 96;
     static constexpr int      kBodyWidthPx       = 140;
     static constexpr int      kNameHeightPx      = 20;
     static constexpr int      kBarGapPx          = 3;
@@ -77,15 +77,13 @@ private:
     static constexpr float    kIdleRailAlpha     = 0.14f;
     static constexpr size_t   kMaxNameChars      = 22;
 
-    static int  Scale (int value, UINT dpi);
-
     void  PaintEntry (IDxuiPainter & painter, IDxuiTextRenderer & text, const CassoTheme & theme,
                       const RECT & slot, const DriveBarEntryView & view, bool hovered);
     void  PaintArrow (IDxuiPainter & painter, const CassoTheme & theme, const RECT & slot, const RECT & panel);
 
     DriveBarFan                                   m_fan;
     std::vector<std::vector<DriveBarEntryView>>   m_views;
-    UINT                                          m_dpi             = kBaseDpi;
+    DxuiDpiScaler                                 m_scaler;
     int                                           m_hoverClass      = -1;
     int                                           m_hoverEntry      = -1;
     int                                           m_captionWidthDip = 44;

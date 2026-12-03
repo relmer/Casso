@@ -351,6 +351,39 @@ public:
         Assert::AreEqual (1, tv.GetHighlight());
     }
 
+    TEST_METHOD (HomeEndAndPageKeys_MoveTheHighlight)
+    {
+        DxuiTreeView               tv;
+        std::vector<DxuiTreeNode>  nodes;
+        RECT                       rect  = { 0, 0, 200, 100 };
+
+        for (int i = 0; i < 20; i++)
+        {
+            nodes.push_back (MakeNode (std::format (L"n{}", i).c_str(), DxuiTreeCapabilityFlag::Optional, false));
+        }
+
+        tv.SetRect      (rect);
+        tv.SetRowHeight (20);
+        tv.SetNodes     (std::move (nodes));
+        tv.SetFocused   (true);
+
+        Assert::IsTrue   (tv.OnKey (VK_END));
+        Assert::AreEqual (19, tv.GetHighlight());
+
+        Assert::IsTrue   (tv.OnKey (VK_PRIOR));
+        Assert::AreEqual (19 - (tv.GetRowCap() - 1), tv.GetHighlight(), L"a page is one row less than the rows in view");
+
+        Assert::IsTrue   (tv.OnKey (VK_HOME));
+        Assert::AreEqual (0, tv.GetHighlight());
+
+        Assert::IsTrue   (tv.OnKey (VK_NEXT));
+        Assert::AreEqual (tv.GetRowCap() - 1, tv.GetHighlight());
+
+        Assert::IsTrue   (tv.OnKey (VK_PRIOR));
+        Assert::IsTrue   (tv.OnKey (VK_PRIOR));
+        Assert::AreEqual (0, tv.GetHighlight(), L"Page Up stops at the first row");
+    }
+
     TEST_METHOD (KeyboardToggle_OnlyAffectsInteractiveRow)
     {
         DxuiTreeView  tv = MakeFlatTree();
@@ -842,5 +875,37 @@ public:
         tv.ReplaceRoots ({ MakeUnread (L"casso:"), MakeUnread (L"pc:") });
 
         Assert::IsTrue (std::vector<std::wstring> { L"casso:", L"k1", L"pc:" } == RowIds (tv));
+    }
+
+
+    TEST_METHOD (FindRowById_FollowsExpandCollapseAddAndRemove)
+    {
+        DxuiTreeView  tv;
+        DxuiTreeNode  a = MakeUnread (L"a");
+
+        a.childrenLoaded = true;
+        a.expanded       = true;
+        a.children.push_back (MakeUnread (L"a1"));
+        a.children.push_back (MakeUnread (L"a2"));
+
+        tv.SetNodes ({ a, MakeUnread (L"b") });
+        Assert::AreEqual (3, tv.FindRowById (L"b"));
+        Assert::AreEqual (2, tv.FindRowById (L"a2"));
+
+        tv.SetRowExpanded (0, false);
+        Assert::AreEqual (1,  tv.FindRowById (L"b"),  L"collapsed");
+        Assert::AreEqual (-1, tv.FindRowById (L"a2"), L"a collapsed child has no row");
+
+        tv.SetRowExpanded (0, true);
+        Assert::AreEqual (3, tv.FindRowById (L"b"), L"expanded");
+
+        Assert::IsTrue  (tv.ReplaceChildren (L"a", { MakeUnread (L"a1") }));
+        Assert::AreEqual (2,  tv.FindRowById (L"b"),  L"a child removed");
+        Assert::AreEqual (-1, tv.FindRowById (L"a2"));
+
+        Assert::IsTrue  (tv.ReplaceChildren (L"a", { MakeUnread (L"a1"), MakeUnread (L"a3"), MakeUnread (L"a4") }));
+        Assert::AreEqual (4, tv.FindRowById (L"b"),  L"children added");
+        Assert::AreEqual (3, tv.FindRowById (L"a4"));
+        Assert::AreEqual (std::wstring (L"a4"), tv.GetNodeAt (3)->id);
     }
 };

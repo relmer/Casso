@@ -438,9 +438,10 @@ void DebuggerWindow::ApplyColumnWidths()
             continue;
         }
 
-        //  The list scales a width it has when its DPI changes, so it takes the
-        //  window's DPI first, and the widths in pixels at that DPI.
-        list->SetDpi (m_scaler.GetDpi());
+        //  The list scales a width it has when its DPI changes, so it is laid
+        //  out at the window's DPI first, and takes the widths in pixels at
+        //  that DPI.
+        list->Layout (list->GetBounds(), m_scaler);
 
         for (size_t c = 0; c < widths->second.size() && c < list->GetColumnCount(); c++)
         {

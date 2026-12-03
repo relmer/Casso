@@ -34,6 +34,7 @@ public:
     bool                       RunRecycleBinVerb  (CassoExplorerActions::Verb verb);
     std::vector<std::wstring>  GetRecycledPaths   (const std::vector<std::wstring> & ids);
     void                       ReportOutcome      (const CassoExplorerActions::Outcome & outcome, const wchar_t * verbName);
+    void                       OpenCopyFolder     (const CassoExplorerActions::Outcome & outcome, const std::wstring & folder);
 
     //  A raw save or overwrite of an inspector window's image, starting at
     //  its selection.
@@ -44,7 +45,15 @@ public:
                           const CassoExplorerRawDialog::Outcome    & initial);
 
 private:
-    void  ReportRawOutcome (HWND owner, const CassoExplorerActions::Outcome & outcome, const std::wstring & title);
+    static constexpr size_t  kMaxVolumeNameLength   = 15;
+    static constexpr size_t  kMaxVolumeNumberLength = 3;
+    static constexpr long    kHighestVolumeNumber   = 254;
+
+    void  ReportRawOutcome  (HWND owner, const CassoExplorerActions::Outcome & outcome, const std::wstring & title);
+
+    //  Opens a prompt for a new volume name, or a DOS 3.3 volume number,
+    //  filled in with the image's current one, and writes the new value.
+    void  ChangeVolumeLabel (CassoExplorerActions::Verb verb);
 
     ExplorerContext  & m_context;
 };

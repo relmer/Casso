@@ -1,9 +1,11 @@
 #include "Pch.h"
 
 #include "Devices/Disk/Inspector/Blocks/BlockFieldList.h"
+#include "Core/TextEncoding.h"
 #include "Devices/Disk/Inspector/Blocks/BlockInspectorModel.h"
+#include "Devices/Disk/Inspector/DiskComparer.h"
 #include "Ui/DiskInspector/Blocks/BlockHeaderText.h"
-#include "Ui/DiskInspector/Blocks/BlockHexSource.h"
+#include "Ui/DiskInspector/InspectorHexLook.h"
 #include "Core/NumberFormat.h"
 
 
@@ -118,10 +120,10 @@ std::wstring BlockHeaderText::BuildByteTip (uint64_t offset, uint8_t mark, const
         text += L"\n" + field->label + (field->value.empty() ? L"" : L": " + field->value);
     }
 
-    note = mark == BlockHexSource::kMarkLink    ? (field != nullptr && field->link != BlockField::kNoLink ? L"Links to block " + NumberFormat::FormatInteger (field->link) + L". Click to open it." : L"Links to another block")
-         : mark == BlockHexSource::kMarkChanged ? L"Changed, not yet written"
-         : mark == BlockHexSource::kMarkDiffers ? L"Differs from " + otherName
-         : mark == BlockHexSource::kMarkField   ? L"In the field under the pointer in the field list"
+    note = mark == InspectorHexLook::kMarkLink    ? (field != nullptr && field->link != BlockField::kNoLink ? L"Links to block " + NumberFormat::FormatInteger (field->link) + L". Ctrl+click to open it." : L"Links to another block")
+         : mark == InspectorHexLook::kMarkChanged ? L"Changed, not yet written"
+         : mark == InspectorHexLook::kMarkDiffers ? L"Differs from " + otherName
+         : mark == InspectorHexLook::kMarkField   ? L"In the field under the pointer in the field list"
          :                                        L"";
 
     outNoteLine = -1;
@@ -195,5 +197,70 @@ std::wstring BlockHeaderText::BuildBlockText (std::span<const Byte> bytes, size_
 
 std::wstring BlockHeaderText::GetOtherName (const BlockInspectorModel & model)
 {
-    return model.IsComparing() ? fs::path (model.GetOther()->GetPath()).filename().wstring() : std::wstring();
+    if (!model.IsComparing() || !model.IsOpen())
+    {
+        return std::wstring();
+    }
+
+    return GetSideNames (model).b;
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockHeaderText::GetSideNames
+//
+////////////////////////////////////////////////////////////////////////////////
+
+SideNames BlockHeaderText::GetSideNames (const std::string & pathA, const std::string & pathB)
+{
+    return DiskComparer::GetSideNames (TextEncoding::Utf8ToWide (pathA), TextEncoding::Utf8ToWide (pathB));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockHeaderText::GetSideNames
+//
+////////////////////////////////////////////////////////////////////////////////
+
+SideNames BlockHeaderText::GetSideNames (const BlockInspectorModel & model)
+{
+    if (!model.IsComparing() || !model.IsOpen() || model.GetOther() == nullptr)
+    {
+        return SideNames();
+    }
+
+    return GetSideNames (model.GetFile().GetPath(), model.GetOther()->GetPath());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockHeaderText::BuildTitle
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring BlockHeaderText::BuildTitle (uint32_t blockA, uint32_t blockB, bool isComparing, const SideNames & names)
+{
+    if (!isComparing || blockA == blockB)
+    {
+        return L"Block " + NumberFormat::FormatInteger (blockA);
+    }
+
+    return L"Block " + NumberFormat::FormatInteger (blockA) + L" in " + names.a + L", " + NumberFormat::FormatInteger (blockB) + L" in " + names.b;
+}
+
+
+
+
+

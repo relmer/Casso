@@ -31,7 +31,7 @@ public:
     SourcePane         & GetModel      () const { return *m_model; }
     DxuiTextView       * GetView       () const { return m_view; }
     DxuiToolbar        * GetBar        () const { return m_bar.GetBar(); }
-    DxuiInfoBanner     * GetBanner     () const { return m_banner; }
+    DxuiInfoBar        * GetBanner     () const { return m_banner; }
     DebuggerPaneFrame  * GetFrame      () const { return m_frame.get(); }
     bool                 IsShown       () const { return m_isShown; }
     bool                 IsBannerShown () const { return m_isBannerShown; }
@@ -85,7 +85,7 @@ private:
     std::wstring                          m_id;
     PaneBarSlot                           m_bar;
     DxuiTextView                        * m_view          = nullptr;
-    DxuiInfoBanner                      * m_banner        = nullptr;
+    DxuiInfoBar                         * m_banner        = nullptr;
     std::unique_ptr<SourcePane>           m_model;
     std::unique_ptr<DebuggerPaneFrame>    m_frame;
     bool                                  m_isShown       = false;

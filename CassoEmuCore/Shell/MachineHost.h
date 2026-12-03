@@ -125,6 +125,9 @@ public:
     void  SetJoyport        (std::unique_ptr<SiriusJoyport>          joyport);
     void  SetVideoTiming    (std::unique_ptr<VideoTiming>            videoTiming);
 
+    //  Replaces the memory bus with an empty one for a machine switch.
+    void  ResetMemoryBus    ();
+
     VideoScanner        &  GetVideoScanner()       noexcept { return m_parts.videoScanner; }
     const VideoScanner  &  GetVideoScanner() const noexcept { return m_parts.videoScanner; }
 
@@ -148,6 +151,11 @@ public:
     const CharacterRomData  &  GetCharacterRom () const noexcept { return *m_parts.charRom; }
     const DiskImageStore    &  GetDiskStore    () const noexcept { return *m_diskStore; }
     const MachineConfig     &  GetConfig       () const noexcept { return *m_config; }
+
+    //  A character ROM file that replaces the one a machine config specifies, for
+    //  every machine this host builds. Empty means use the config's.
+    void                 SetCharacterRomOverride (const std::string & path) { m_characterRomOverride = path; }
+    const std::string  & GetCharacterRomOverride () const noexcept         { return m_characterRomOverride; }
 
     //  The components.
     MachineConnectors         & GetConnectors       ()       noexcept { return m_connectors; }
@@ -241,6 +249,7 @@ private:
     void  ApplyPowerOnOverrides ();
 
     MachineParts                       m_parts;
+    std::string                        m_characterRomOverride;
     SoftSwitchMirror                   m_softSwitches;
     std::shared_mutex                  m_lifetimeLock;
 

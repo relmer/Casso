@@ -676,7 +676,9 @@ HRESULT BrowserLoader::LoadRoot (const std::wstring & id)
         }
         else if (m_parts.list.rootChildren[index].kind == TreeNode::Kind::AppleDrive)
         {
-            m_parts.list.rows.back().typeText = L"Apple II disk drive";
+            //  Sorted by name, a linked Apple's drives are in the Apple's order.
+            m_parts.list.rows.back().typeText   = L"Apple II disk drive";
+            m_parts.list.rows.back().shellOrder = (int) index + 1;
         }
 
         //  A drive's tile has its name, its type and how full it is.
@@ -728,6 +730,77 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BrowserLoader::GetCassoImagesId
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT BrowserLoader::GetCassoImagesId (std::vector<TreeNode> & outNodes, std::wstring & outId)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    outId.clear();
+
+    hr = m_parts.tree.GetChildren (TreeModel::kCassoRootId, outNodes);
+    CHR (hr);
+
+    for (const TreeNode & node : outNodes)
+    {
+        if (!node.missing && node.location.kind == Location::Kind::HostFolder && !node.location.path.empty())
+        {
+            outId += node.location.path + L"\n";
+        }
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BrowserLoader::StartCassoImages
+//
+//  A read that finished and wasn't taken is the one the next visit takes,
+//  so it isn't started again.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BrowserLoader::StartCassoImages()
+{
+    HRESULT                  hr      = S_OK;
+    HRESULT                  hrList  = S_OK;
+    std::vector<TreeNode>    nodes;
+    std::vector<CatalogRow>  rows;
+    std::wstring             id;
+    bool                     arrived = false;
+
+
+
+    if (!m_cassoImages.HasLister() || !m_cassoImages.HasTarget() || m_cassoImages.IsReadOrReading (s_kCassoImagesKey))
+    {
+        return;
+    }
+
+    hr = GetCassoImagesId (nodes, id);
+
+    if (SUCCEEDED (hr))
+    {
+        arrived = m_cassoImages.TryTake (s_kCassoImagesKey, id, rows, hrList);
+        IGNORE_RETURN_VALUE (arrived, false);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BrowserLoader::LoadCassoImages
 //
 //  The images of the Casso node's folders, as CassoImagesListing builds
@@ -738,27 +811,26 @@ Error:
 
 HRESULT BrowserLoader::LoadCassoImages()
 {
-    HRESULT                      hr = S_OK;
+    HRESULT                      hr     = S_OK;
+    HRESULT                      hrList = S_OK;
     std::vector<TreeNode>        nodes;
     std::vector<std::wstring>    folders;
     std::vector<DiskMru::Entry>  recent;
     std::vector<CatalogRow>      rows;
     std::vector<CatalogRow>      stock;
     std::set<std::wstring>       listed;
+    std::wstring                 id;
 
 
 
     m_parts.list.rootChildren.clear();
 
-    hr = m_parts.tree.GetChildren (TreeModel::kCassoRootId, nodes);
+    hr = GetCassoImagesId (nodes, id);
     CHR (hr);
 
-    for (const TreeNode & node : nodes)
+    for (size_t start = 0, end = id.find (L'\n'); end != std::wstring::npos; start = end + 1, end = id.find (L'\n', start))
     {
-        if (!node.missing && node.location.kind == Location::Kind::HostFolder && !node.location.path.empty())
-        {
-            folders.push_back (node.location.path);
-        }
+        folders.push_back (id.substr (start, end - start));
     }
 
     if (m_parts.sources.recentLoads)
@@ -766,7 +838,22 @@ HRESULT BrowserLoader::LoadCassoImages()
         recent = m_parts.sources.recentLoads();
     }
 
-    CassoImagesListing::Build (m_parts.fs, m_parts.fileIo, m_parts.imageClasses, folders, recent, rows);
+    //  Without a window to post to, the images are read here, through the
+    //  browser's file system.
+    if (m_cassoImages.HasLister() && m_cassoImages.HasTarget())
+    {
+        if (!m_cassoImages.TryTake (s_kCassoImagesKey, id, rows, hrList))
+        {
+            m_cassoImages.TryGetLatest (s_kCassoImagesKey, rows);
+        }
+
+        //  The read on the thread has no load times; they are set here.
+        CassoImagesListing::SetLoadTimes (recent, rows);
+    }
+    else
+    {
+        CassoImagesListing::Build (m_parts.fs, m_parts.fileIo, m_parts.imageClasses, folders, recent, rows);
+    }
 
     for (const CatalogRow & row : rows)
     {
@@ -846,6 +933,7 @@ void BrowserLoader::RevisitLink (const Location & location)
     ULONGLONG      now     = GetTickCount64();
     auto           readAt  = m_linkReadAt.find (location.path);
     bool           recent  = readAt != m_linkReadAt.end() && now - readAt->second < kLinkRevisitMs;
+    int            drives  = 0;
 
 
 
@@ -864,7 +952,11 @@ void BrowserLoader::RevisitLink (const Location & location)
         return;
     }
 
-    for (int each = 1; each <= CassoLinkSessionTypes::kDriveCount; each++)
+    //  The block drives follow the 5.25-inch pair, so a disk put in a 3.5-inch
+    //  drive or a UniDisk is listed on the next visit too.
+    drives = CassoLinkSessionTypes::kDriveCount + (int) m_parts.sources.links->GetBlockDevices (name).size();
+
+    for (int each = 1; each <= drives; each++)
     {
         if ((drive == 0 || drive == each) && !m_parts.sources.links->IsWritingDisk (name, each))
         {
@@ -1851,16 +1943,45 @@ bool BrowserLoader::CanListImage (const std::wstring & imagePath)
         return true;
     }
 
-    if (GetFileAttributesExW (imagePath.c_str(), GetFileExInfoStandard, &file))
+    //  A file inside an image has no attributes of its own, so its answer is
+    //  kept by the time and size of the image file it is in: a write to the
+    //  image reads it again.
+    for (std::filesystem::path at = imagePath; !at.empty(); at = at.parent_path())
     {
-        auto  found = m_unlistable.find (imagePath);
-
-        time = ((uint64_t) file.ftLastWriteTime.dwHighDateTime << 32) | file.ftLastWriteTime.dwLowDateTime;
-        size = ((uint64_t) file.nFileSizeHigh << 32) | file.nFileSizeLow;
-
-        if (found != m_unlistable.end() && found->second.time == time && found->second.size == size)
+        if (GetFileAttributesExW (at.c_str(), GetFileExInfoStandard, &file))
         {
-            return false;
+            time = ((uint64_t) file.ftLastWriteTime.dwHighDateTime << 32) | file.ftLastWriteTime.dwLowDateTime;
+            size = ((uint64_t) file.nFileSizeHigh << 32) | file.nFileSizeLow;
+            break;
+        }
+
+        if (at == at.parent_path())
+        {
+            break;
+        }
+    }
+
+    if (auto found = m_unlistable.find (imagePath); found != m_unlistable.end() && found->second.time == time && found->second.size == size)
+    {
+        return false;
+    }
+
+    if (auto found = m_blockListable.find (imagePath); found != m_blockListable.end() && found->second.time == time && found->second.size == size)
+    {
+        return true;
+    }
+
+    //  A large block image whose volume opens is listable, so its catalog,
+    //  which on a hard disk can take seconds, isn't read here.
+    {
+        DiskOperations::ListingVolume  opened;
+
+        result = m_parts.operations.OpenForListing (TextEncoding::WideToNarrow (imagePath), opened);
+
+        if (result.Succeeded() && opened.store != nullptr)
+        {
+            m_blockListable[imagePath] = ImageProblem { time, size, std::wstring() };
+            return true;
         }
     }
 

@@ -40,6 +40,13 @@ public:
     void    SetQueuedCount (CountFn count) { m_count = std::move (count); }
     size_t  GetQueued      () override     { return m_count ? m_count() : 0; }
 
+    //  IsBooting returns what the function set here returns; false with none
+    //  set.
+    using PendingFn = std::function<bool (const std::wstring & path)>;
+
+    void    SetPendingCheck (PendingFn isPending)        { m_isPending = std::move (isPending); }
+    bool    IsBooting       (const std::wstring & path) override { return m_isPending ? m_isPending (path) : false; }
+
     bool                      HasThumbnail    (const std::wstring & path) override;
     HRESULT                   RemoveThumbnail (const std::wstring & path) override;
     HRESULT                   SetThumbnail    (const std::wstring & path, std::span<const Byte> png) override;
@@ -56,6 +63,10 @@ public:
     //  installed.
     void  ForgetQueued ();
 
+    //  False for an image passed to the queue function before at its size and
+    //  time; otherwise the image is marked as passed.
+    bool  TryMarkQueued (const std::wstring & path, uint64_t bytes, int64_t time);
+
     //  The picture scaled to sizePx wide and three quarters as tall, the
     //  proportions of an Apple's screen, centered in a square of sizePx with
     //  the rest clear.
@@ -64,8 +75,10 @@ public:
     //  A thumbnail's record as a line for the user.
     static std::wstring  DescribeRecord (const ThumbnailRecord & record, bool isUserSet);
 
-    //  Whether a file of the size can be the image of a 5.25" disk.
-    static bool  IsFloppySize (const std::wstring & extension, uint64_t bytes);
+    //  Whether a file of the size can be the image of a floppy, 5.25" or
+    //  3.5", or of a ProDOS hard disk. BootImage::GetDisk checks whether it
+    //  is one.
+    static bool  IsBootableSize (const std::wstring & extension, uint64_t bytes);
 
 private:
     //  The image's thumbnail, decoded. False with none, once the image has
@@ -80,12 +93,13 @@ private:
         UINT  message = 0;
     };
 
-    static constexpr uint64_t  s_kMaxSectorBytes = 250000;
+    static constexpr uint64_t  s_kMaxSectorBytes = 32 * 1024 * 1024;     // a 65535-block ProDOS volume with a 2IMG header
     static constexpr uint64_t  s_kMaxWozBytes    = 4 * 1024 * 1024;
 
     ThumbnailStore          & m_store;
     QueueFn                   m_queue;
     CountFn                   m_count;
+    PendingFn                 m_isPending;
     std::mutex                m_lock;
     std::vector<Target>       m_targets;
     std::set<std::wstring>    m_queued;      // each image passed to the queue function, by path, size and time

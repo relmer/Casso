@@ -30,6 +30,19 @@ public:
                               bool                            followFlags,
                               std::vector<DisassembledInstruction> & outLines);
 
+    //  The instruction at `at`, and the flags after it; false when its operand
+    //  runs past the end of the bytes.
+    static bool  TryDecodeOne (std::span<const Byte>  bytes,
+                               size_t                 at,
+                               Word                   origin,
+                               bool                   followFlags,
+                               bool                 & ioWideM,
+                               bool                 & ioWideX,
+                               DisassembledInstruction     & outLine);
+
+    //  The target of a branch or BRL, or nothing for any other instruction.
+    static std::optional<Word>  GetBranchTarget (const DisassembledInstruction & line);
+
 private:
     //  Each addressing mode is a letter in s_kModes.
     static constexpr char  kImplied          = 'i';
@@ -59,6 +72,7 @@ private:
     static constexpr char  kRelativeLong     = 'R';
     static constexpr char  kBlockMove        = 'm';
 
+    static constexpr Byte  kPer   = 0x62;
     static constexpr Byte  kRep   = 0xC2;
     static constexpr Byte  kSep   = 0xE2;
     static constexpr Byte  kFlagM = 0x20;

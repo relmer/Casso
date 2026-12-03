@@ -85,7 +85,7 @@ namespace DebuggerTests
         {
             DebuggerViewSnapshot  snapshot = MakeNested();
             DxuiTextView          view;
-            DxuiInfoBanner        banner;
+            DxuiInfoBar           banner;
             SourcePane            pane (&view, &banner,
                                         [] (const DebugSourceFile &, const std::wstring &, const std::string &)
                                         {

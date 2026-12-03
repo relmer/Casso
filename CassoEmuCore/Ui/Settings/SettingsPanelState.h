@@ -90,7 +90,7 @@ struct SettingsUiPrefs
     bool               tapeAutoStop          = true;        // the deck stops at the end of the tape
     bool               tapeIdleStop          = true;        // playback stops once the computer stops reading
     bool               tapeEightBit          = false;       // new blank tapes are 8-bit WAVs rather than 16-bit
-    bool               tapeRecorderConnected = true;        // the cassette recorder is plugged in (Storage menu)
+    bool               tapeRecorderConnected = false;       // the cassette recorder is plugged in (Storage menu)
     bool               writeProtect[2]       = { false, false };
     // //c only: whether the optional external 5.25" drive is plugged into
     // the disk port. Reveals/hides the second drive-mount widget. Defaults
@@ -101,6 +101,10 @@ struct SettingsUiPrefs
     // but-unused mouse has no UI footprint (firmware-live gate), so
     // MousePaint works zero-config.
     bool               mouseConnected         = true;
+    // ][ and ][+ only: whether slot 0 has a Language Card, which takes the
+    // machine from 48K to 64K. Saved as the machine document's top-level
+    // "languageCard", which the machine config reads.
+    bool               languageCard           = false;
     // Drive-audio component gains (0..1). Defaults mirror the
     // DriveAudioMixer / Disk2AudioSource sound-mix defaults.
     static constexpr float kDefaultDriveMotorVolume = 0.90f;
@@ -154,6 +158,11 @@ struct HardwareEntry
     // set, so saving the tab keeps a card's images.
     std::vector<std::string>  portImages;
     std::vector<bool>         portRealTiming;
+
+    // The card's slot ROM and firmware files, as the slot's `rom` and
+    // `firmware` keys give them. They are written for a card put in a slot.
+    std::string  rom;
+    std::string  firmware;
 
     // A hard disk card runs Casso's block firmware in place of Apple's ROM.
     bool  cassoFirmware = false;
@@ -333,6 +342,10 @@ public:
     // The machine document as it would be saved now, for a caller that
     // changes a setting without a sheet -- the Storage menu's second drive.
     void       SetTapeRecorderConnected (bool connected) { m_current.prefs.tapeRecorderConnected = connected; }
+
+    // Slot 0's Language Card, on a machine that can be without one.
+    void       SetLanguageCard          (bool present) { m_current.prefs.languageCard = present; }
+    bool       IsLanguageCardRemovable  () const;
     JsonValue  BuildCurrentJson         () const;
 
     bool IsDirty       () const;
@@ -442,9 +455,11 @@ public:
 
     // The Machine tab's storage card edits; see SlotCards. Each takes a
     // machine reset to apply.
-    std::vector<SlotCardChoice>  GetCardChoices   () const { return SlotCards::GetChoices (m_machineName); }
+    std::vector<SlotCardChoice>  GetCardChoices   () const { return SlotCards::GetChoices (m_machineName, GetStockCards()); }
+    SlotAdvice                   GetSlotAdvice    (int slot) const;
     bool                         IsSlotFilled     (int slot) const { return SlotCards::FindSlot (m_current.hardware, slot) >= 0; }
-    HRESULT                      SetSlotCard      (int slot, const std::string & device, std::wstring & outError) { return SlotCards::SetCard (m_current.hardware, m_machineName, slot, device, outError); }
+    HRESULT                      SetSlotCard      (int slot, const std::string & device, std::wstring & outError);
+    std::vector<HardwareEntry>   GetStockCards    () const;
     HRESULT                      SetPortImage     (size_t index, size_t port, const std::string & path) { return SlotCards::SetPortImage (m_current.hardware, index, port, path); }
     HRESULT                      SetSlotPortImage (int slot, size_t port, const std::string & path);
     HRESULT                      AddChainDrive    (size_t index, std::wstring & outError) { return SlotCards::AddChainDrive (m_current.hardware, index, outError); }
@@ -470,6 +485,8 @@ public:
 
 
 private:
+
+    void  AssignMissingMacs (std::vector<HardwareEntry> & hardware);
 
     struct Snapshot
     {

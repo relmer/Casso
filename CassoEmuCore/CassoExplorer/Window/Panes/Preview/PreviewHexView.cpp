@@ -219,7 +219,9 @@ void PreviewHexView::Fill (const PreviewContent & preview, bool hex, bool opened
         m_fileBytes.Close();
     }
 
-    m_previewBytes.SetBytes ((hex && !opened) ? &preview.bytes : nullptr);
+    m_previewBytes.SetBytes   ((hex && !opened) ? &preview.bytes : nullptr);
+    m_previewBytes.SetRegions ((hex && !opened) ? &preview.regions : nullptr);
+    m_hex->SetShowRegions     (hex && !opened && !preview.regions.empty());
     m_hex->SetSource (!hex ? nullptr : opened ? (const IDxuiHexSource *) &m_fileBytes : (const IDxuiHexSource *) &m_previewBytes);
     m_hex->SetOriginAddress (preview.origin);
     m_hex->SetTextEncoding (GetHexEncoding (opened, charset));
@@ -227,8 +229,9 @@ void PreviewHexView::Fill (const PreviewContent & preview, bool hex, bool opened
     if (hex)
     {
         //  UTF-8 too large to read as text opens on its bytes: the view draws
-        //  one character for each byte.
-        m_hex->SetShowValues (!(opened ? charset != HostCharset::None && charset != HostCharset::Utf8 : preview.textFile));
+        //  one character for each byte. Text chosen as View as Hex shows its
+        //  bytes.
+        m_hex->SetShowValues (preview.viewAs == ViewChoice::Hex || !(opened ? charset != HostCharset::None && charset != HostCharset::Utf8 : preview.textFile));
     }
 }
 

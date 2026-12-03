@@ -96,7 +96,7 @@ void SourceDocumentPane::CreateControls()
 
 
     m_view   = parent.CreateChild<DxuiTextView>();
-    m_banner = parent.CreateChild<DxuiInfoBanner>();
+    m_banner = parent.CreateChild<DxuiInfoBar>();
     m_bar.Create();
 
     m_model = std::make_unique<SourcePane> (
@@ -1020,7 +1020,7 @@ bool SourceDocumentGroup::RouteMouse (const DxuiMouseEvent & ev)
     bool                  onBanner = false;
     SourceDocumentPane  * document = nullptr;
     DxuiTextView        * view     = nullptr;
-    DxuiInfoBanner      * banner   = nullptr;
+    DxuiInfoBar         * banner   = nullptr;
 
 
 

@@ -174,13 +174,21 @@ private:
 class ThumbnailScreen : public IDxuiControl
 {
 public:
-    void  Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler) override { SetBounds (boundsDip); (void) scaler; }
+    static constexpr float  kWaitingTextDip = 12.0f;
+
+    void  Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler) override { SetBounds (boundsDip); m_textPx = scaler.ToPxf (kWaitingTextDip); }
     void  Paint  (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
 
     void  SetPicture (std::shared_ptr<const DxuiIconImage> picture) { m_picture = std::move (picture); }
 
+    //  Text centered where the picture goes, while there is no picture.
+    void                  SetWaitingText (const std::wstring & waiting) { m_waiting = waiting; }
+    const std::wstring  & GetWaitingText () const                       { return m_waiting; }
+
 private:
     std::shared_ptr<const DxuiIconImage>  m_picture;
+    std::wstring                          m_waiting;
+    float                                 m_textPx = 0.0f;
 };
 
 
@@ -255,15 +263,16 @@ public:
     bool                  IsScreenShown () const { return HasScreen(); }
     RECT                  GetScreenRect () const { return HasScreen() ? m_screen->GetBounds() : RECT {}; }
     const std::wstring  & GetResultLine () const { return m_bootLine->GetText(); }
+    const std::wstring  & GetScreenText () const { return m_screen->GetWaitingText(); }
 
     //  The verdict's infobar above the thumbnail, the pane's bar, and
     //  Inspect... at the platter's bottom right; for a test.
-    const DxuiInfoBanner  & GetVerdict       () const { return *m_verdict; }
-    ThumbnailScrollbar    & GetScrollbar     () const { return *m_scrollbar; }
-    const DxuiButton      & GetInspectButton () const { return *m_inspect; }
-    RECT                    GetPlatterRect   () const { return m_platter->GetBounds(); }
-    RECT                    GetBlockMapRect  () const { return m_blockMap->IsVisible() ? m_blockMap->GetBounds() : RECT {}; }
-    bool                    IsBlockMapHot    () const { return m_blockMap->IsHot(); }
+    const DxuiInfoBar   & GetVerdict       () const { return *m_verdict; }
+    ThumbnailScrollbar  & GetScrollbar     () const { return *m_scrollbar; }
+    const DxuiButton    & GetInspectButton () const { return *m_inspect; }
+    RECT                  GetPlatterRect   () const { return m_platter->GetBounds(); }
+    RECT                  GetBlockMapRect  () const { return m_blockMap->IsVisible() ? m_blockMap->GetBounds() : RECT {}; }
+    bool                  IsBlockMapHot    () const { return m_blockMap->IsHot(); }
 
     //  A disk image's file-system verdict above its thumbnail: Bad as an
     //  error infobar with its first finding of damage, Suspect as an info
@@ -330,36 +339,38 @@ private:
     //  The picture comes from the thumbnail store, not the analysis, so it is
     //  drawn while the analysis runs and the pane isn't laid out again when
     //  the analysis finishes.
-    bool  HasScreen          () const { return m_picture != nullptr && (m_state == State::Ready || m_state == State::Analyzing); }
+    bool  HasScreen          () const { return (m_picture != nullptr || m_isBooting) && (m_state == State::Ready || m_state == State::Analyzing); }
     void  GetFit             (int widthPx, int & outScreenPx, int & outPlatterPx) const;
     bool  HasVerdict         () const { return m_state == State::Ready && m_isVerdictShown; }
     int   GetVerdictHeightPx (int widthPx) const;
     void  PlaceVerdict       (const RECT & area, int top, int height);
 
-    ExplorerContext                       & m_context;
-    InspectorViewContext                    m_view;
-    InspectorViewModel                      m_model;
-    DiskThumbnailWorker                     m_worker;
-    BackgroundWorkQueue                     m_checkQueue;                    // before m_checks, so a check is canceled before the queue is joined
-    FileSystemCheckScheduler                m_checks;
-    DiskThumbnailResult                     m_result;
-    std::list<KeptResult>                   m_recent;   // the results read last, newest first, so a pane opened again isn't read again
-    DxuiScrollPanel                       * m_header            = nullptr;   // the controls below, clipped where the pane scrolls them away
-    ThumbnailPlatterView                  * m_platter           = nullptr;
-    ThumbnailBlockMap                     * m_blockMap          = nullptr;
-    ThumbnailChips                        * m_chips             = nullptr;
-    ThumbnailScreen                       * m_screen            = nullptr;
-    DxuiLabel                             * m_bootLine          = nullptr;   // the boot result, under the picture
-    DxuiInfoBanner                        * m_verdict           = nullptr;
-    DxuiButton                            * m_inspect           = nullptr;   // Inspect..., at the platter area's bottom right
-    ThumbnailScrollbar                    * m_scrollbar         = nullptr;   // a window child after the views, so it's offered the mouse first
-    bool                                    m_isVerdictShown    = false;
-    std::wstring                            m_listingWarning;
-    bool                                    m_isVerdictReserved = false;     // the last image's infobar space is reserved while the next is read
-    bool                                    m_isChipTipShown    = false;
+    ExplorerContext           & m_context;
+    InspectorViewContext        m_view;
+    InspectorViewModel          m_model;
+    DiskThumbnailWorker         m_worker;
+    BackgroundWorkQueue         m_checkQueue;   // before m_checks, so a check is canceled before the queue is joined
+    FileSystemCheckScheduler    m_checks;
+    DiskThumbnailResult         m_result;
+    std::list<KeptResult>       m_recent;   // the results read last, newest first, so a pane opened again isn't read again
+    DxuiScrollPanel           * m_header            = nullptr;   // the controls below, clipped where the pane scrolls them away
+    ThumbnailPlatterView      * m_platter           = nullptr;
+    ThumbnailBlockMap         * m_blockMap          = nullptr;
+    ThumbnailChips            * m_chips             = nullptr;
+    ThumbnailScreen           * m_screen            = nullptr;
+    DxuiLabel                 * m_bootLine          = nullptr;   // the boot result, under the picture
+    DxuiInfoBar               * m_verdict           = nullptr;
+    DxuiButton                * m_inspect           = nullptr;   // Inspect..., at the platter area's bottom right
+    ThumbnailScrollbar        * m_scrollbar         = nullptr;   // a window child after the views, so it's offered the mouse first
+    bool                        m_isVerdictShown    = false;
+    std::wstring                m_listingWarning;
+    bool                        m_isVerdictReserved = false;   // the last image's infobar space is reserved while the next is read
+    bool                        m_isChipTipShown    = false;
 
     std::shared_ptr<const DxuiIconImage>    m_picture;
     std::wstring                            m_path;
     State                                   m_state          = State::Analyzing;
+    bool                                    m_isFilling      = false;   // a block map in progress is drawn
     bool                                    m_isStale        = false;   // the last image is shown until the next one is read
+    bool                                    m_isBooting      = false;   // the image is being booted for its picture
 };

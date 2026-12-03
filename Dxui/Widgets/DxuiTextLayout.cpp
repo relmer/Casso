@@ -371,7 +371,7 @@ bool DxuiTextLayout::GetLinePart (const Row & row, const Line & line, int cell, 
 
 int DxuiTextLayout::GetRowExtent (const Row & row) const
 {
-    int  extent = row.warning ? kWarningCells : 0;
+    int  extent = row.HasMark() ? kWarningCells : 0;
 
 
 
@@ -403,7 +403,7 @@ int DxuiTextLayout::GetRowExtent (const Row & row) const
 
 int DxuiTextLayout::GetCellStart (const Row & row, int cell) const
 {
-    int                       column  = row.warning ? kWarningCells : 0;
+    int                       column  = row.HasMark() ? kWarningCells : 0;
     const std::vector<int>  * columns = FindGroupColumns (m_columnCells, row);
 
 
@@ -716,7 +716,7 @@ void DxuiTextLayout::BuildLines (int columns, float pxPerDip)
         std::wstring    last   = row.cells.empty() ? std::wstring() : row.cells.back();
         int             start  = GetCellStart (row, (int) row.cells.size() - 1);
         int             indent = (std::max) (0, row.wrapIndent);
-        int             avail  = (m_noWrap && !row.warning) ? INT_MAX : (std::max) (1, columns - start);
+        int             avail  = (m_noWrap && !row.HasMark()) ? INT_MAX : (std::max) (1, columns - start);
         int             length = (int) last.size();
         int             pos    = 0;
         bool            first  = true;
@@ -727,7 +727,7 @@ void DxuiTextLayout::BuildLines (int columns, float pxPerDip)
             continue;
         }
 
-        m_widestColumns = row.warning ? m_widestColumns : (std::max) (m_widestColumns, GetRowExtent (row));
+        m_widestColumns = row.HasMark() ? m_widestColumns : (std::max) (m_widestColumns, GetRowExtent (row));
 
         do
         {
@@ -744,7 +744,7 @@ void DxuiTextLayout::BuildLines (int columns, float pxPerDip)
 
             pos  += take;
             first = false;
-            avail = (m_noWrap && !row.warning) ? INT_MAX : (std::max) (1, columns - start - indent);
+            avail = (m_noWrap && !row.HasMark()) ? INT_MAX : (std::max) (1, columns - start - indent);
         }
         while (pos < length);
     }

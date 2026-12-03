@@ -71,7 +71,19 @@ public:
             Assert::AreEqual (1, model.Paste (0, L"A5", false, overflow));
         }
 
-        Byte GetFileByte() { return io.files["vol.po"][kEdited * kBlockBytes]; }
+        Byte GetFileByte (const char * file = "vol.po") { return io.files[file][kEdited * kBlockBytes]; }
+
+        //  vol.po compared with a copy of it, b.po.
+        void Compare()
+        {
+            io.files["b.po"]  = io.files["vol.po"];
+            io.stamps["b.po"] = io.stamps["vol.po"];
+
+            session.CompareWithFile (L"b.po");
+            Assert::IsTrue (model.IsComparing());
+        }
+
+        void EditB() { Assert::IsTrue (model.GetOtherModel()->TypeAt (kEdited, 0, true, true, L'C')); }
     };
 
 
@@ -267,5 +279,167 @@ public:
         Assert::IsFalse (rig.edits.ConfirmUnsaved(), L"the window stays open until the save finishes");
         Assert::AreEqual (kValue, rig.GetFileByte());
         Assert::AreEqual (1, rig.frame.closes);
+    }
+
+
+    TEST_METHOD (ConfirmUnsaved_EditsInBOnlyAskOnceAboutB)
+    {
+        Rig  rig;
+
+
+
+        rig.Compare();
+        rig.EditB();
+
+        Assert::IsFalse (rig.edits.ConfirmUnsaved());
+        Assert::AreEqual ((size_t) 1, rig.dialogs.questions.size());
+        Assert::AreEqual (std::wstring (L"There are unsaved changes to 1 block in b.po."), rig.dialogs.questions[0]);
+    }
+
+
+    TEST_METHOD (ConfirmUnsaved_EditsInAOnlyAskOnceAboutA)
+    {
+        Rig  rig;
+
+
+
+        rig.Compare();
+        rig.EditOneByte();
+
+        Assert::IsFalse (rig.edits.ConfirmUnsaved());
+        Assert::AreEqual ((size_t) 1, rig.dialogs.questions.size());
+        Assert::AreEqual (std::wstring (L"There are unsaved changes to 1 block in vol.po."), rig.dialogs.questions[0]);
+    }
+
+
+    TEST_METHOD (ConfirmUnsaved_EditsInBothAskOnceAboutBoth)
+    {
+        Rig  rig;
+
+
+
+        rig.Compare();
+        rig.EditOneByte();
+        rig.EditB();
+
+        Assert::IsFalse (rig.edits.ConfirmUnsaved());
+        Assert::AreEqual ((size_t) 1, rig.dialogs.questions.size());
+        Assert::AreEqual (std::wstring (L"There are unsaved changes to 1 block in vol.po.\nThere are unsaved changes to 1 block in b.po."), rig.dialogs.questions[0]);
+    }
+
+
+    TEST_METHOD (ConfirmUnsaved_CloseWhileThePromptIsOpenAsksNothing)
+    {
+        Rig   rig;
+        bool  isInnerClosing = true;
+
+
+
+        rig.Compare();
+        rig.EditB();
+        rig.dialogs.unsavedAnswer = BlockUnsavedChoice::Discard;
+        rig.dialogs.onAsk         = [&rig, &isInnerClosing] () { isInnerClosing = rig.edits.ConfirmUnsaved(); };
+
+        Assert::IsTrue  (rig.edits.ConfirmUnsaved(), L"Discard closes the window");
+        Assert::IsFalse (isInnerClosing, L"a second close returns false while the prompt is open");
+        Assert::AreEqual ((size_t) 1, rig.dialogs.questions.size());
+        Assert::IsFalse (rig.edits.IsAsking());
+    }
+
+
+    TEST_METHOD (ConfirmUnsaved_DiscardWithBEditsCloses)
+    {
+        Rig  rig;
+
+
+
+        rig.Compare();
+        rig.EditB();
+        rig.dialogs.unsavedAnswer = BlockUnsavedChoice::Discard;
+
+        Assert::IsTrue (rig.edits.ConfirmUnsaved());
+        Assert::AreEqual ((Byte) 0, rig.GetFileByte ("b.po"));
+    }
+
+
+    TEST_METHOD (ConfirmUnsaved_SaveWritesBToItsFileAndCloses)
+    {
+        Rig  rig;
+
+
+
+        rig.Compare();
+        rig.EditOneByte();
+        rig.EditB();
+        rig.dialogs.unsavedAnswer = BlockUnsavedChoice::Save;
+
+        Assert::IsFalse (rig.edits.ConfirmUnsaved());
+        Assert::AreEqual (kValue, rig.GetFileByte());
+        Assert::AreNotEqual ((Byte) 0, rig.GetFileByte ("b.po"), L"B's edit is written to b.po");
+        Assert::AreEqual (1, rig.frame.closes, L"the window closes once, after both writes");
+    }
+
+
+    //  Two edits in B, then two in A, the first over the same byte as B's
+    //  first, then a save of both: Undo goes back through the save as one
+    //  step and then each edit, newest first, whichever image it was in, and
+    //  Redo comes forward the same way.
+    TEST_METHOD (Undo_EditsAndASaveOfBothImagesAreOneOrder)
+    {
+        Rig                    rig;
+        BlockInspectorModel  * b        = nullptr;
+        int                    overflow = 0;
+        auto                   byteAt   = [&rig] (const char * file, int offset) { return rig.io.files[file][kEdited * kBlockBytes + offset]; };
+
+
+
+        rig.Compare();
+        b = rig.model.GetOtherModel();
+
+        b->SelectBlock (kEdited);
+        rig.model.SelectBlock (kEdited);
+
+        Assert::AreEqual (1, b->Paste (0, L"BB", false, overflow));
+        Assert::AreEqual (1, b->Paste (1, L"BB", false, overflow));
+        Assert::AreEqual (1, rig.model.Paste (0, L"AA", false, overflow));
+        Assert::AreEqual (1, rig.model.Paste (2, L"AA", false, overflow));
+
+        rig.edits.Save();
+
+        Assert::AreEqual ((Byte) 0xAA, byteAt ("vol.po", 0));
+        Assert::AreEqual ((Byte) 0xBB, byteAt ("b.po", 1));
+
+        //  The save, both images in one step.
+        Assert::IsTrue (rig.edits.IsUndoSave());
+        rig.edits.Undo();
+        Assert::AreEqual ((Byte) 0, byteAt ("vol.po", 0), L"A's save is undone");
+        Assert::AreEqual ((Byte) 0, byteAt ("b.po", 1),   L"and B's, in the same step");
+
+        //  Then the edits, newest first, across both images.
+        rig.edits.Undo();
+        Assert::IsFalse (rig.model.GetEdits().IsChanged (kEdited, 2), L"A's second edit");
+        Assert::IsTrue  (rig.model.GetEdits().IsChanged (kEdited, 0));
+
+        rig.edits.Undo();
+        Assert::IsTrue  (rig.model.GetEdits().IsEmpty(), L"A's first edit");
+        Assert::IsFalse (b->GetEdits().IsEmpty());
+
+        rig.edits.Undo();
+        Assert::IsFalse (b->GetEdits().IsChanged (kEdited, 1), L"B's second edit");
+
+        rig.edits.Undo();
+        Assert::IsTrue  (b->GetEdits().IsEmpty(), L"B's first edit");
+        Assert::IsFalse (rig.edits.CanUndo(), L"the start of the order");
+
+        //  Redo comes forward through the same steps to the save.
+        for (int step = 0; step < 5; step++)
+        {
+            Assert::IsTrue (rig.edits.CanRedo(), std::format (L"redo step {}", step + 1).c_str());
+            rig.edits.Redo();
+        }
+
+        Assert::IsFalse  (rig.edits.CanRedo());
+        Assert::AreEqual ((Byte) 0xAA, byteAt ("vol.po", 2), L"A's save is written again");
+        Assert::AreEqual ((Byte) 0xBB, byteAt ("b.po", 1),   L"and B's");
     }
 };

@@ -11,7 +11,7 @@
 #include "Devices/Disk/Inspector/FindingFormatter.h"
 #include "Devices/Disk/Inspector/InspectorImageLoader.h"
 #include "Devices/Disk/Inspector/Repair/FileSystemCheck.h"
-#include "Ui/DiskInspector/Blocks/BlockBrowser.h"
+#include "Ui/DiskInspector/Blocks/BlockContentsTree.h"
 
 
 
@@ -201,7 +201,7 @@ std::string DiskInspectCommand::FormatVolume (const BlockInspectorModel & model,
     }
     else
     {
-        text += TextEncoding::WideToNarrow (BlockBrowser::GetFileSystemName (map.fileSystem));
+        text += TextEncoding::WideToNarrow (BlockContentsTree::GetFileSystemName (map.fileSystem));
     }
 
     if (!map.volumeName.empty())

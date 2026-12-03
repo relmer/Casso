@@ -49,9 +49,9 @@ public:
     //  read again each tick, and gone once the port opens.
     TEST_METHOD (APortTheConnectorHas_IsAWarningUntilItOpens)
     {
-        std::unique_ptr<SerialCardPage>    pageOwner = std::make_unique<SerialCardPage>();   // heap: more than a function's stack allows (C6262)
-        SerialCardPage                   & page      = *pageOwner;
-        std::wstring    problem = L"The Uthernet II cannot listen on TCP port 6502.";
+        std::unique_ptr<SerialCardPage>    pPage   = std::make_unique<SerialCardPage>();
+        SerialCardPage                   & page    = *pPage;
+        std::wstring                       problem = L"The Uthernet II cannot listen on TCP port 6502.";
 
 
 
@@ -76,8 +76,12 @@ public:
 
         SerialCardPage::BuildAttachments (2, {}, "tcp:6600", labels, devices);
 
-        Assert::AreEqual (std::string ("tcp:6600"), devices.back());
-        Assert::AreEqual (std::wstring (L"TCP port 6600 on this PC"), labels.back());
+        Assert::AreEqual (std::string ("tcp:6600"), devices[SerialCardPage::kTcpChoice], L"any TCP port is the TCP choice, with its port");
+        Assert::AreEqual (std::wstring (L"TCP port on this PC"), labels[SerialCardPage::kTcpChoice]);
+        Assert::AreEqual ((size_t) SerialCardPage::kTcpChoice + 1, devices.size(), L"and nothing is added for it");
+
+        SerialCardPage::BuildAttachments (2, {}, std::string(), labels, devices);
+        Assert::AreEqual (std::string ("tcp:6502"), devices[SerialCardPage::kTcpChoice], L"6500 plus the slot by default");
 
         SerialCardPage::BuildAttachments (2, {}, "imagewriter", labels, devices);
         Assert::AreEqual (std::wstring (L"ImageWriter II"), labels.back());
@@ -88,12 +92,12 @@ public:
     //  the connector, and the drop-downs follow.
     TEST_METHOD (RestoreDefaultsStagesTheShippedSwitchesAndNoConnector)
     {
-        SettingsPanelState               state;
-        std::unique_ptr<SerialCardPage>  held     = std::make_unique<SerialCardPage>();   // heap: the page overflows the frame (C6262)
-        SerialCardPage                 & page     = *held;
-        JsonValue                        shipped  = ParseOrFail (kShipped);
-        SscSwitches                      defaults = SscSwitches::MakeDefault();
-        int                              index    = -1;
+        SettingsPanelState                 state;
+        std::unique_ptr<SerialCardPage>    pPage    = std::make_unique<SerialCardPage>();
+        SerialCardPage                   & page     = *pPage;
+        JsonValue                          shipped  = ParseOrFail (kShipped);
+        SscSwitches                        defaults = SscSwitches::MakeDefault();
+        int                                index    = -1;
 
 
 
@@ -123,10 +127,10 @@ public:
     TEST_METHOD (TheConnectorOffersATcpPortForItsSlot_AndTheComPorts)
     {
         SettingsPanelState                 state;
-        std::unique_ptr<SerialCardPage>    pageOwner = std::make_unique<SerialCardPage>();   // heap: more than a function's stack allows (C6262)
-        SerialCardPage                   & page      = *pageOwner;
-        JsonValue                          shipped   = ParseOrFail (kShipped);
-        int                                index     = -1;
+        std::unique_ptr<SerialCardPage>    pPage   = std::make_unique<SerialCardPage>();
+        SerialCardPage                   & page    = *pPage;
+        JsonValue                          shipped = ParseOrFail (kShipped);
+        int                                index   = -1;
 
 
 

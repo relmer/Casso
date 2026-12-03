@@ -69,6 +69,8 @@ ExplorerListPane::ExplorerListPane (ExplorerContext & context)
 
 ExplorerListPane::~ExplorerListPane()
 {
+    m_context.browser.GetBrowserModel().SetTopRowSource (nullptr);
+
     if (m_context.app.pictures != nullptr && m_picturesHwnd != nullptr)
     {
         m_context.app.pictures->RemoveTarget (m_picturesHwnd);
@@ -102,6 +104,9 @@ void ExplorerListPane::Create()
     m_listMessage = m_context.window.CreateChild<DxuiLabel> (L"", DxuiTextRole::Muted, DxuiTextHAlign::Center, DxuiTextVAlign::Center);
 
     m_context.window.SetMouseHandler (m_list, [this] (const DxuiMouseEvent & ev) { return HandleListMouse (ev); });
+
+    //  The row the list is scrolled to is saved with a location left, for Back.
+    m_context.browser.GetBrowserModel().SetTopRowSource ([this]() { return m_list->GetTopRow(); });
 
     m_bars.Create ([this]()
     {
@@ -1129,6 +1134,16 @@ void ExplorerListPane::FillList()
 
 
 
+    m_menus.InvalidateOfferedVerbs();
+
+    //  A picker's search applies to the folder it was typed in. Going
+    //  anywhere else, from the tree, a row or Back, empties it.
+    if (m_listLocation.kind != Location::Kind::None && m_context.browser.GetLocation() != m_listLocation)
+    {
+        m_context.pickerSearch.Clear();
+        count = m_context.browser.GetRows().size();
+    }
+
     m_context.cassoLinkManager.ReleaseIdleConnections();
     m_context.cassoLinkManager.NoteListFilled();
 
@@ -1186,6 +1201,7 @@ void ExplorerListPane::FillList()
     m_homeShown = m_context.browser.IsHomeLocation();
 
     m_context.folderSync.CheckOpenedCard();
+    m_context.folderSync.UpdateThumbnailFolders (true);
 
     if (m_context.browser.GetRowOrder().IsHomeSectioned())
     {
@@ -1219,17 +1235,18 @@ void ExplorerListPane::FillList()
     }
 
     //  A new location opens at its top-left corner, as Explorer's does, rather
-    //  than wherever the list was scrolled for the last one. THE COLUMNS STAY AS
-    //  THEY ARE: their widths belong to the view rather than to the folder, so
-    //  they neither twitch from one folder to the next nor pay to re-measure
-    //  every cell of every row on each navigation.
+    //  than wherever the list was scrolled for the last one; Back or Forward
+    //  opens at the row the list was scrolled to when it was left. THE
+    //  COLUMNS STAY AS THEY ARE: their widths are the view's rather than the
+    //  folder's, so they neither twitch from one folder to the next nor cost
+    //  a re-measure of every cell of every row on each navigation.
     if (m_context.browser.GetLocation() != m_listLocation)
     {
         m_listLocation = m_context.browser.GetLocation();
         m_context.addressBar.HandleLocationChanged (m_listLocation);
         m_context.toolbars.SetCommandBarDropDowns();
 
-        m_list->SetTopRow (0);
+        m_list->SetTopRow (m_context.browser.GetTabTopRow());
         m_list->SetLeftPx (0);
 
         if (m_context.treePane.IsNavOptionOn (&CassoExplorerPrefs::navExpandToCurrent))
@@ -1411,11 +1428,18 @@ const std::vector<DxuiListView::Cell> & ExplorerListPane::GetListRowCells (int r
             cells[0].iconGhosted = true;
         }
 
-        //  A disk image that is not one says so on its icon.
-        if (rows[(size_t) row].isDiskImage && m_rowLocation.kind == Location::Kind::HostFolder && BrowserRowPaths::TryGetRowPath (m_context.browser.GetRowListing(), row, path))
+        //  A disk image that is not one says so on its icon, once the image
+        //  is read in the background.
+        if (rows[(size_t) row].isDiskImage && m_rowLocation.kind == Location::Kind::HostFolder)
         {
-            m_rowProblems[(size_t) row] = m_context.browser.GetLoader().GetImageProblem (path);
-            cells[0].iconBroken                  = !m_rowProblems[(size_t) row].empty();
+            m_rowProblems[(size_t) row] = rows[(size_t) row].imageProblem;
+            cells[0].iconBroken         = !m_rowProblems[(size_t) row].empty();
+        }
+
+        //  A file that arrived in a receiving folder since its last listing.
+        if (m_rowLocation.kind == Location::Kind::HostFolder && BrowserRowPaths::TryGetRowPath (m_context.browser.GetRowListing(), row, path))
+        {
+            cells[0].iconNew = m_context.cassoLinkManager.IsNewFile (path);
         }
 
         //  In Content view a host item has the lines the shell lists for its
@@ -1533,6 +1557,12 @@ void ExplorerListPane::RefreshVolumeCells()
         {
             m_rowCells[at][fileSystem].text = rows[at].collection.fileSystem;
             m_rowCells[at][volumeName].text = rows[at].collection.volumeName;
+        }
+
+        if (m_rowBuilt[at] && !m_rowCells[at].empty() && at < m_rowProblems.size() && rows[at].isDiskImage && m_rowLocation.kind == Location::Kind::HostFolder)
+        {
+            m_rowProblems[at]           = rows[at].imageProblem;
+            m_rowCells[at][0].iconBroken = !m_rowProblems[at].empty();
         }
     }
 
@@ -1900,11 +1930,23 @@ void ExplorerListPane::HandleShellListed (const std::wstring & key)
             }
         }
     }
+    else if (key.starts_with (BrowserLoader::s_kCassoImagesKey))
+    {
+        if (m_context.browser.GetLocation().kind == Location::Kind::Root && m_context.browser.GetLocation().path == TreeModel::kCassoRootId
+            && m_context.browser.GetLoader().GetCassoImages().IsReadOrReading (key))
+        {
+            //  A row the user picked while the list was being read stays
+            //  picked.
+            hr = m_context.browser.RefreshKeepingSelection();
+            IGNORE_RETURN_VALUE (hr, S_OK);
+            FillList();
+        }
+    }
     else if (key.starts_with (hostKey))
     {
         if (m_context.browser.GetLocation().kind == Location::Kind::HostFolder && m_context.browser.GetLocation().path == key.substr (hostKey.size()))
         {
-            hr = m_context.browser.Refresh();
+            hr = m_context.browser.RefreshKeepingSelection();
             IGNORE_RETURN_VALUE (hr, S_OK);
             FillList();
         }
@@ -1928,7 +1970,7 @@ void ExplorerListPane::HandleShellListed (const std::wstring & key)
                 || (m_context.browser.IsHomeLocation() && key.substr (listKey.size()) == IShellItemVerbs::kHomeId)))
         {
             //  Home reads again while it is shown, so its selection stays.
-            hr = m_context.browser.IsHomeLocation() ? m_context.browser.Reload (true) : m_context.browser.Refresh();
+            hr = m_context.browser.IsHomeLocation() ? m_context.browser.Reload (true) : m_context.browser.RefreshKeepingSelection();
             IGNORE_RETURN_VALUE (hr, S_OK);
             FillList();
         }
@@ -2175,6 +2217,26 @@ void ExplorerListPane::StartLoaders()
     m_propertyValues.Start (m_context.window.GetHwnd(), (UINT) AppMessage::ExplorerContentDetails);
 
     m_context.browser.SetVolumeFactsNotify ([hwnd = m_context.window.GetHwnd()] () { PostMessageW (hwnd, (UINT) AppMessage::ExplorerVolumeFacts, 0, 0); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerListPane::HandleCardRead
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExplorerListPane::HandleCardRead()
+{
+    if (m_bars.TakeCardRead())
+    {
+        Layout (m_paneRect);
+    }
+
+    m_context.window.Invalidate();
 }
 
 

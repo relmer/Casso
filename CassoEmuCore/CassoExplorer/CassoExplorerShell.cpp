@@ -3,6 +3,7 @@
 
 #include "CassoExplorer/CassoExplorerShell.h"
 #include "CassoExplorer/Model/HostFolderNames.h"
+#include "CassoExplorer/Model/HostFolderReader.h"
 #include "DiskCheck/BootSounds.h"
 #include "AssetBootstrap.h"
 #include "BuildInfo.h"
@@ -70,8 +71,9 @@ CassoExplorerShell::CassoExplorerShell()
     : m_linkFolder (m_fs, m_fileIo),
       m_links (m_streams, m_linkFolder, m_fileIo),
       m_running (m_fs, m_processProbe, RunningCassoRegistry::GetDefaultFolder()),
+      m_firewallChanges (m_networkChanges),
       m_announcements (LinkProgram::kAnnouncePort, &m_networkChanges),
-      m_firewall (m_hostFirewall, &m_networkChanges, Win32HostFirewall::ReadThisProgram())
+      m_firewall (m_hostFirewall, &m_firewallChanges, Win32HostFirewall::ReadThisProgram())
 {
     m_links.SetAnnouncements (&m_announcements);
     m_links.SetFirewall (&m_firewall);
@@ -114,6 +116,14 @@ CassoExplorerShell::~CassoExplorerShell()
     m_windows.clear();
 
     m_links.GetFullSendOptions().SetImageHandler (nullptr);
+
+    //  The worker's thread ranks images through the sweep.
+    if (m_bootWorker != nullptr)
+    {
+        m_bootWorker->SetRank (nullptr);
+    }
+
+    m_folderThumbnails.reset();
     m_bootWorker.reset();
 
     if (m_oleInitialized)
@@ -154,7 +164,21 @@ void CassoExplorerShell::StartBootWorker()
     m_bootWorker->SetManifestIo (&m_fileIo);
     m_bootWorker->SetOnCount ([this]() { m_pictures.NotifyReady (IDiskPictures::kQueueChanged); });
     m_pictures.SetQueuedCount ([this]() { return m_bootWorker != nullptr ? m_bootWorker->GetPending() : 0; });
+    m_pictures.SetPendingCheck ([this] (const std::wstring & path) { return m_bootWorker != nullptr && m_bootWorker->IsPending (path); });
     m_bootWorker->SetGivenNames (&m_givenNames);
+
+    m_folderThumbnails = std::make_unique<FolderThumbnails> (FolderThumbnails::Seams
+    {
+        FolderThumbnails::ListFiles,
+        [this] (const std::wstring & path) { return m_pictures.HasThumbnail (path); },
+        [this] (const FolderThumbnails::ImageFile & image) { return m_pictures.TryMarkQueued (image.path, image.bytes, image.time); },
+        [this] (const std::wstring & path) { m_bootWorker->QueueFolderImage (path); },
+        [this]() { m_bootWorker->RemoveFolderImages(); m_pictures.ForgetQueued(); },
+        [this]() { return m_prefs.autoThumbnails && m_prefs.folderThumbnails; }
+    }, GetTickCount64());
+
+    m_bootWorker->SetRank ([this] (const std::wstring & folder) { return m_folderThumbnails->GetRank (folder); });
+    m_folderThumbnails->Start();
     m_bootWorker->SetDone ([this] (const ExplorerBootWorker::Result & result)
     {
         std::string  file = TextEncoding::WideToNarrow (std::filesystem::path (result.path).filename().wstring());
@@ -425,6 +449,10 @@ HRESULT CassoExplorerShell::ParseArguments (const std::vector<std::wstring> & ar
                 outOptions.refusal = L"--link-faults takes a list such as pc:flip@40;apple:unreadable@T17S3, not \"" + value + L"\".";
             }
         }
+        else if (argument == L"--link-ignore-card")
+        {
+            outOptions.linkIgnoreCard = true;
+        }
 #endif
         else if (!argument.empty() && !isSwitch && outOptions.openPath.empty())
         {
@@ -552,6 +580,25 @@ std::wstring CassoExplorerShell::GetFullPath (const std::wstring & path)
     full.resize (length < full.size() ? length : 0);
 
     return full;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoExplorerShell::SelectOpenedFile
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoExplorerShell::SelectOpenedFile (const std::wstring & fullPath, bool isFile, CassoExplorerLaunchOptions & options)
+{
+    if (isFile && !HostFolderReader::IsSupportedImage (fullPath))
+    {
+        options.selectPath = fullPath;
+        options.openPath.clear();
+    }
 }
 
 
@@ -844,13 +891,15 @@ void CassoExplorerShell::ReportAssertion (const wchar_t * message)
 //
 //  A Debug build's fault injection: the Apple's program is built with the
 //  Fault command, --link-faults's list is armed, and each fault applied
-//  outside a connection is logged.
+//  outside a connection is logged. With --link-ignore-card, every Apple is
+//  treated as having no free language card.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void CassoExplorerShell::StartLinkFaults()
 {
     LinkFaults::Enable();
+    LinkFaults::SetFreeCardIgnored (m_options.linkIgnoreCard);
     LinkFaults::SetReporter ([this] (const std::string & text) { m_links.AppendLogRow (kFaultLogName, text); });
     LinkFaults::Arm (m_options.linkFaults);
 }
@@ -906,7 +955,7 @@ HRESULT CassoExplorerShell::Initialize (HINSTANCE instance, const CassoExplorerL
     m_instance    = instance;
     m_showCommand = showCommand;
     m_baseDir     = AssetBootstrap::GetAssetBaseDirectory().wstring();
-    m_inspectors  = std::make_unique<InspectorWindowSet> (m_imageWatcher, m_prefs.diskInspector, InspectorWindowSet::Seams { .fileIo = &m_containerIo, .explorer = this, .describePath = [this] (const std::wstring & path) { return DescribeInspectedPath (path); }, .filesystemChoices = &m_prefs.filesystemChoices });
+    m_inspectors  = std::make_unique<InspectorWindowSet> (m_imageWatcher, m_prefs.diskInspector, InspectorWindowSet::Seams { .fileIo = &m_containerIo, .explorer = this, .describePath = [this] (const std::wstring & path) { return DescribeInspectedPath (path); }, .filesystemChoices = &m_prefs.filesystemChoices, .blockMaps = BlockMapStore::GetDefaultFolder().empty() ? nullptr : &m_blockMaps });
 
 #if defined (_DEBUG)
     StartLinkFaults();
@@ -1036,15 +1085,20 @@ CassoExplorerWindow * CassoExplorerShell::OpenWindow (CassoExplorerWindowRequest
     context.links       = &m_links;
 
     //  For finding why a raw capture's image doesn't boot: the reads can be
-    //  made into the image again (RealReads_BuildAWoz).
+    //  made into the image again (OnDemand_RealReads_BuildAWoz).
     m_links.GetFullSendOptions().SetSavingReads (m_options.saveReads);
     context.running     = &m_running;
     context.announced   = &m_announcements;
     context.firewall    = &m_firewall;
     context.cards       = &m_cards;
     context.pictures    = &m_pictures;
+
+    m_records.SetFileIo (&m_cardIo);
     context.records     = ImageRecordStore::GetDefaultFolder().empty() ? nullptr : &m_records;
     context.givenNames  = &m_givenNames;
+    context.blockMaps   = BlockMapStore::GetDefaultFolder().empty() ? nullptr : &m_blockMaps;
+
+    context.folderThumbnails = m_folderThumbnails.get();
 
     slot->window = std::make_unique<CassoExplorerWindow> (*slot->browser, *slot->actions, m_prefs, std::move (context));
 
@@ -1405,6 +1459,7 @@ void CassoExplorerShell::SaveSessionWith (const std::vector<CassoExplorerSession
 {
     HRESULT                                  hr      = S_OK;
     std::vector<CassoExplorerSessionWindow>  session = GetOpenSession();
+    std::string                              prefs;
 
 
 
@@ -1417,11 +1472,14 @@ void CassoExplorerShell::SaveSessionWith (const std::vector<CassoExplorerSession
 
     session.insert (session.end(), closed.begin(), closed.end());
 
-    hr = CassoExplorerSession::Save (m_fs, m_baseDir, session);
-    IGNORE_RETURN_VALUE (hr, S_OK);
+    m_writer.Write (CassoExplorerSession::GetFilePath (m_baseDir), CassoExplorerSession::Write (session));
 
-    hr = m_prefs.Save (m_baseDir, m_fs);
-    IGNORE_RETURN_VALUE (hr, S_OK);
+    hr = m_prefs.ToText (prefs);
+
+    if (SUCCEEDED (hr))
+    {
+        m_writer.Write (CassoExplorerPrefs::GetFilePath (m_baseDir), std::move (prefs));
+    }
 }
 
 
@@ -1858,6 +1916,9 @@ int CassoExplorerShell::RunMessageLoop()
     {
         m_inspectors->CloseAll();
     }
+
+    //  The queued saves land first, so this one is the last.
+    m_writer.Flush();
 
     hr = m_prefs.Save (m_baseDir, m_fs);
     IGNORE_RETURN_VALUE (hr, S_OK);

@@ -60,6 +60,10 @@ public:
     static void      Build           (const DiskCopy42Header & header, std::span<const Byte> data, std::vector<Byte> & outBytes);
     static uint32_t  ComputeChecksum (std::span<const Byte> bytes);
 
+    //  The disk format, format byte and blank tags of a new 400K, 720K, 800K
+    //  or 1.44 MB disk, as Disk Copy writes them. False for any other size.
+    static bool      TryMakeBlankHeader (uint32_t blocks, bool isMac, DiskCopy42Header & ioHeader);
+
 private:
     static constexpr size_t  kNameBytes      = 64;
     static constexpr size_t  kOffDataSize    = 64;

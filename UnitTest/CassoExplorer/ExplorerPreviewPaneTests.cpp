@@ -107,6 +107,40 @@ public:
     }
 
 
+    //  An image with no picture yet, booted for one, has waiting text where
+    //  its picture goes, and its picture and result line once it has one.
+    TEST_METHOD (Preview_AnImageBeingBooted_SaysTheThumbnailIsComing)
+    {
+        Rig               rig;
+        FakeDiskPictures  pictures;
+
+
+
+        pictures.hasPicture = false;
+        pictures.isBooting  = true;
+
+        rig.app.pictures         = &pictures;
+        rig.prefs.previewVisible = true;
+        rig.Seed ("CassoExplorer/dos33.dsk", L"C:\\Disks\\a.dsk");
+        rig.Open();
+        Assert::IsTrue (rig.browser.GetNavigator().NavigateToAddress (L"C:\\Disks"));
+        rig.parts->listPane.FillList();
+        Assert::IsTrue (rig.parts->listPane.SelectRowNamed (L"a.dsk"));
+        rig.parts->preview.FillPreview();
+
+        Assert::IsTrue   (rig.parts->preview.GetThumbnail().IsScreenShown(), L"the picture's place is laid out while it is made");
+        Assert::AreEqual (std::wstring (L"Getting thumbnail..."), rig.parts->preview.GetThumbnail().GetScreenText());
+        Assert::AreEqual (std::wstring(), rig.parts->preview.GetThumbnail().GetResultLine());
+
+        pictures.hasPicture = true;
+        pictures.isBooting  = false;
+        rig.parts->preview.HandlePicturesReady();
+
+        Assert::AreEqual (pictures.resultLine, rig.parts->preview.GetThumbnail().GetResultLine());
+        Assert::AreEqual (std::wstring(), rig.parts->preview.GetThumbnail().GetScreenText());
+    }
+
+
     //  From one disk image with a picture to the next, the picture and its
     //  result line are drawn while the next image is analyzed, so the catalog
     //  stays put through the analysis and after it.
@@ -203,15 +237,15 @@ public:
     //  the test's in the temporary folder as well.
     TEST_METHOD (Preview_HasTheFileSystemVerdictAboveTheThumbnail_At100And150Percent)
     {
-        struct Case { const wchar_t * name; vector<Byte> bytes; const wchar_t * text; DxuiInfoBanner::Severity severity; const wchar_t * action; };
+        struct Case { const wchar_t * name; vector<Byte> bytes; const wchar_t * text; DxuiInfoBar::Severity severity; const wchar_t * action; };
 
         const Case  cases[] =
         {
             { L"bad.dsk",     RepairFixtures::MakeDos33Bitmap().damaged,       L"Track 18, sector $2 is used by HELLO but marked free.\nClick Inspect for more information.",
-              DxuiInfoBanner::Severity::Error, L"" },
+              DxuiInfoBar::Severity::Error, L"" },
             { L"suspect.dsk", RepairFixtures::MakeDos33NextTrackOff().damaged, L"The VTOC's next track to allocate, track 40, is off the disk.\nClick Inspect for more information.",
-              DxuiInfoBanner::Severity::Info,  L"" },
-            { L"ok.dsk",      RepairFixtures::MakeDos33(),                     L"", DxuiInfoBanner::Severity::Info, L"" },
+              DxuiInfoBar::Severity::Info,  L"" },
+            { L"ok.dsk",      RepairFixtures::MakeDos33(),                     L"", DxuiInfoBar::Severity::Info, L"" },
         };
 
 
@@ -642,7 +676,7 @@ public:
         {
             rig.parts->layout.RecomputeLayout();
 
-            return rig.parts->preview.GetThumbnail().GetBlockMapRect().right > 0;
+            return rig.parts->preview.GetThumbnail().IsReady() && rig.parts->preview.GetThumbnail().GetBlockMapRect().right > 0;
         });
 
         Assert::IsTrue (isMap, L"the block map is drawn");

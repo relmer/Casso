@@ -84,6 +84,8 @@ struct DxuiTextRow
 {
     std::vector<std::wstring>               cells;
     bool                                    warning    = false;
+    bool                                    info       = false;   // an info mark in the warning mark's place
+    bool                                    link       = false;   // a click on the row calls the view's row click function
     bool                                    heading    = false;   // drawn in the accent color
     uint32_t                                background = 0;
     std::shared_ptr<const DxuiIconImage>    icon;
@@ -106,6 +108,8 @@ struct DxuiTextRow
     std::shared_ptr<const DxuiTextPicture>  picture;
     bool                                    rule        = false;   // a line across the text under the row, in the divider color
     int                                     columnGroup = 0;   // rows of one group line their cells up in columns; groups are apart
+
+    bool  HasMark () const { return warning || info; }
 };
 
 

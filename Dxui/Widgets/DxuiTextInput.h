@@ -52,7 +52,7 @@ public:
 
     void  SetRect       (const RECT & rect)           { SetBounds (rect); }
     //  New text is a new start: what came before it cannot be undone into.
-    void  SetText       (const std::wstring & text)   { m_text = text; ClampCaret(); m_undo.clear(); m_redo.clear(); m_lastEdit = EditKind::None; }
+    void  SetText       (const std::wstring & text)   { m_text = text; ClampCaret(); m_undo.clear(); m_redo.clear(); m_lastEdit = EditKind::None; m_acceptedText = m_text; m_acceptedCaret = m_caret; }
     void  SetMaxLength  (size_t maxLen)               { m_maxLen = maxLen; }
 
     //  The clipboard's text is pasted through this. Line breaks and tabs
@@ -75,7 +75,6 @@ public:
     void  SetWindowActive       (bool active)               { m_windowActive = active; ResetBlink(); }
     void  OnWindowActiveChanged (bool active) override { SetWindowActive (active); }
     void  SetEnabled            (bool enabled)                { IDxuiControl::SetEnabled (enabled); m_enabled = enabled; if (!enabled) { m_focused = false; m_hover = false; m_dragging = false; m_anchor = m_caret; } }
-    void  SetDpi                (UINT dpi)                    { m_scaler.SetDpi (dpi); }
     void  SetTheme              (const IDxuiTheme * theme)    { m_theme = theme; }
     void  SetOnChange           (ChangeFn fn)                 { m_change = std::move (fn); }
     void  SetHwnd               (HWND hwnd)                   { m_hwnd = hwnd; }
@@ -135,6 +134,23 @@ public:
     //  File Explorer's search box draws its hint. On by default.
     void  SetPlaceholderItalic (bool italic)          { m_placeholderItalic = italic; }
     void  SetFont              (const wchar_t * face, float sizeDip) { m_face = face; m_fontDip = sizeDip; }
+
+    //  Text in groups of `groupSize` characters that `isAllowed` accepts, with
+    //  `separator` between groups and at most `maxGroups` groups, such as a
+    //  MAC address. Every edit drops other characters, makes letters upper
+    //  case and puts the separators back, and Backspace or Delete next to a
+    //  separator removes the character beyond it.
+    void  SetGroupedFormat (wchar_t separator, size_t groupSize, size_t maxGroups, std::function<bool (wchar_t)> isAllowed)
+    {
+        m_groupSeparator = separator;
+        m_groupSize      = groupSize;
+        m_groupMax       = maxGroups;
+        m_groupAllowed   = std::move (isAllowed);
+    }
+
+    //  An edit whose text `isValid` rejects is undone, so the field never
+    //  shows text it rejects, such as a port number past 65535.
+    void  SetValidator (std::function<bool (const std::wstring &)> isValid) { m_validator = std::move (isValid); }
 
     // Double-click seam. The clock supplies milliseconds for click timing
     // (GetTickCount64 when unset); the metrics override the system
@@ -221,19 +237,22 @@ private:
     void              PasteFromClipboard ();
     void              FireChange         ();
     bool              OnKeyWithModifiers (WPARAM vk, bool shift, bool ctrl, bool alt);
+    void              ApplyGroupedFormat ();
+    bool              IsGroupSeparator   (size_t index) const { return m_groupSize > 0 && index < m_text.size() && m_text[index] == m_groupSeparator; }
     void              ResetBlink         () const { m_blinkAnchorMs = 0; }
 
     static bool IsShiftKeyDown   () { return DxuiInputState::IsKeyDown (VK_SHIFT); }
     static bool IsControlKeyDown () { return DxuiInputState::IsKeyDown (VK_CONTROL); }
     static bool IsAltKeyDown     () { return DxuiInputState::IsKeyDown (VK_MENU); }
-    std::wstring   m_text;
-    std::wstring   m_placeholder;
-    std::wstring   m_prompt;
-    std::wstring   m_ghost;
-    mutable float  m_promptPx         = 0.0f;
-    bool           m_pasteKeepsBreaks = false;
-    size_t         m_maxLen           = 64;
-    size_t         m_caret            = 0;
+
+    std::wstring         m_text;
+    std::wstring         m_placeholder;
+    std::wstring         m_prompt;
+    std::wstring         m_ghost;
+    mutable float        m_promptPx          = 0.0f;
+    bool                 m_pasteKeepsBreaks  = false;
+    size_t               m_maxLen            = 64;
+    size_t               m_caret             = 0;
 
     //  Undo and redo, as an edit box has them: each step the text and the
     //  selection before it. A run of typing is one step, and so is a run of
@@ -297,6 +316,13 @@ private:
     IDxuiTextRenderer       * m_renderer          = nullptr;   // non-owning
     ChangeFn                  m_change;
     std::function<void()>     m_focusLost;
+    wchar_t                   m_groupSeparator    = 0;
+    size_t                    m_groupSize         = 0;
+    size_t                    m_groupMax          = 0;
+    std::function<bool (wchar_t)> m_groupAllowed;
+    std::function<bool (const std::wstring &)> m_validator;
+    std::wstring              m_acceptedText;
+    size_t                    m_acceptedCaret     = 0;
     DxuiDpiScaler             m_scaler;
 
     // Click counting and word-drag state. The word anchor is the span of the

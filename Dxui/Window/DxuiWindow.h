@@ -194,7 +194,7 @@ public:
     //  emphasis, auto-EndDialog button wiring, and the periodic tick --
     //  but does NOT disable the owner and does NOT run a private loop:
     //  it shows the window and returns immediately. The host's own
-    //  message loop drives it; call ProcessDialogMessage() before
+    //  message loop drives it; call GetKeyRouter().ProcessDialogMessage() before
     //  TranslateMessage / DispatchMessage to mirror Win32
     //  CreateDialog + IsDialogMessage.
     //
@@ -286,6 +286,11 @@ public:
     void  Invalidate               () override;
     void  InvalidateAnimationLayer ();
 
+    //  A frame of the content last painted under the top layer hook's
+    //  drawing, for a window with DxuiRenderTarget::SetTopLayerHook set.
+    //  False, with nothing drawn, when the window has to be painted.
+    bool     PaintTopLayer () { return m_batchDepth == 0 && m_source != nullptr && m_source->PaintTopLayer(); }
+
     //  Every mouse event, key and character is a batch. A subclass makes
     //  one of its other messages a batch with these two, or with a
     //  PaintBatch for the length of a scope.
@@ -308,6 +313,7 @@ public:
     void                SetTheme           (const IDxuiTheme * theme);
     const IDxuiTheme  * GetTheme           () const { return m_theme; }
     void                SetTitle           (const std::wstring & title, size_t markAt = std::wstring::npos);
+    void                SetTitle           (const std::wstring & title, const std::vector<size_t> & marks);
     void                SetTitleChips      (const std::vector<DxuiTitleChip> & chips);
 
     //  The icon for the taskbar, Alt+Tab and the caption's top left corner.
@@ -433,6 +439,12 @@ protected:
     //  Default TryGetMaxClientSizePx.
     //
     virtual bool  TryGetMaxTrackSizePx (SIZE & outSizePx) const { return TryGetMaxClientSizePx (outSizePx); }
+
+    //
+    //  The smallest client size at which nothing is clipped, above the fixed minimum.
+    //  Default none.
+    //
+    virtual bool  TryGetMinClientSizePx (SIZE & outSizePx) const { UNREFERENCED_PARAMETER (outSizePx); return false; }
 
     //
     //  Modal in-content overlay (e.g. the Settings color picker). While
@@ -561,6 +573,7 @@ private:
     DxuiHwndSource *   GetSizerSource      () const override                      { return m_source.get(); }
     bool               GetMaxClientSizePx  (SIZE & outSizePx) const override      { return TryGetMaxClientSizePx (outSizePx); }
     bool               GetMaxTrackSizePx   (SIZE & outSizePx) const override      { return TryGetMaxTrackSizePx (outSizePx); }
+    bool               GetMinClientSizePx  (SIZE & outSizePx) const override      { return TryGetMinClientSizePx (outSizePx); }
     void               NotifyWindowPlaced  () override                            { OnWindowPlaced(); }
 
     //  IDxuiDialogRunnerHost

@@ -4,6 +4,7 @@
 #include "Core/DxuiInputState.h"
 #include "Core/IDxuiControl.h"
 #include "Widgets/DxuiInfoTip.h"
+#include "Widgets/DxuiMenuBar.h"
 #include "Widgets/DxuiTextInput.h"
 
 
@@ -144,13 +145,16 @@ DxuiMessageResult DxuiMouseRouter::Dispatch (DxuiMouseEventKind kind, DxuiMouseB
     }
     else
     {
-        //  A press anywhere but on a pinned info tip's "i" closes the tip. In
+        //  A press anywhere but on a pinned info tip's "i" closes the tip,
+        //  and one outside an open menu bar's titles and menu closes the
+        //  menu, whichever control is in front of the bar. In
         //  a dialog a press focuses the control under it before the control
         //  sees the press, so a drop-down or slider already has focus when it
         //  handles the click, and Tab continues from it.
         if (kind == DxuiMouseEventKind::Down)
         {
             DxuiInfoTip::CloseOpenOutside (ev.positionDip);
+            DxuiMenuBar::CloseOpenOutside (m_host.GetMouseHwnd(), ev.positionDip);
             m_host.FocusPressedControl (POINT { x, y });
         }
 

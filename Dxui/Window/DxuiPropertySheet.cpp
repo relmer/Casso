@@ -24,6 +24,24 @@ static constexpr int  s_kWheelLines        = 3;     // lines per wheel notch
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ~DxuiPropertySheet
+//
+//  The tab strip, the buttons and the pages are in the window's tree, so the
+//  window goes before they do.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiPropertySheet::~DxuiPropertySheet()
+{
+    DestroyBackend();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  OnCreate
 //
 //  Let the subclass add its pages, then build the tab strip (from the page
@@ -828,7 +846,6 @@ void DxuiPropertySheet::Layout (const RECT & boundsPx, const DxuiDpiScaler & sca
         m_tabs->SetTabs     (std::move (tabs));
         m_tabs->SetSelected (TabIndexOfPage (m_active));
         m_tabs->Layout      (strip, scaler);
-        m_tabs->SetDpi      (scaler.GetDpi());
     }
 
     page.top     = boundsPx.top + tabH;
@@ -882,8 +899,7 @@ void DxuiPropertySheet::Layout (const RECT & boundsPx, const DxuiDpiScaler & sca
 
         for (i = 0; i < n; ++i)
         {
-            vis[i].btn->Layout (rects[i]);
-            vis[i].btn->SetDpi  (scaler.GetDpi());
+            vis[i].btn->Layout (rects[i], scaler);
         }
     }
 }
@@ -1269,7 +1285,7 @@ SIZE DxuiPropertySheet::GetMaxClientSizePx() const
             continue;
         }
 
-        contentPx.cx = std::max (contentPx.cx, (LONG) m_pages[i]->GetContentWidthPx());
+        contentPx.cx = std::max ({ contentPx.cx, (LONG) m_pages[i]->GetContentWidthPx(), (LONG) m_pages[i]->GetMinContentWidthPx() });
         contentPx.cy = std::max (contentPx.cy, (LONG) m_pages[i]->GetContentHeightPx());
     }
 
@@ -1330,6 +1346,44 @@ bool DxuiPropertySheet::TryGetMaxClientSizePx (SIZE & outSizePx) const
     }
 
     outSizePx = GetMaxClientSizePx();
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TryGetMinClientSizePx
+//
+//  Wide enough for the widest page's minimum content width with the content
+//  inset on both sides; no height limit beyond the fixed one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiPropertySheet::TryGetMinClientSizePx (SIZE & outSizePx) const
+{
+    int     widest = 0;
+    int     pad    = m_lastScaler.ToPx (s_kContentPadDip);
+    size_t  i      = 0;
+
+
+
+    for (i = 0; i < m_pages.size(); ++i)
+    {
+        if (m_present[i])
+        {
+            widest = std::max (widest, m_pages[i]->GetMinContentWidthPx());
+        }
+    }
+
+    if (!m_haveLayout || widest <= 0)
+    {
+        return false;
+    }
+
+    outSizePx = SIZE { pad + widest + pad, 0 };
     return true;
 }
 

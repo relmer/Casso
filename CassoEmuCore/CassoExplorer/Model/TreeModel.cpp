@@ -29,6 +29,7 @@ TreeModel::TreeModel (IFileSystem & fs, HostFolderReader & hostFolders)
     : m_fs          (fs),
       m_hostFolders (hostFolders)
 {
+    m_childChecks.SetChecker ([this] (const std::wstring & path) { return HasTreeChildren (path); });
 }
 
 
@@ -1000,7 +1001,7 @@ bool TreeModel::TryParseLinkId (const std::wstring & copyOrId, std::wstring & ou
             comma = id.find (L',', bar);
             link  = comma != std::wstring::npos
                  && swscanf_s (id.c_str() + bar + 1, L"%d,%d", &outSlot, &outDrive) == 2
-                 && outSlot >= 1 && outSlot <= 7 && (outDrive == 1 || outDrive == 2);
+                 && outSlot >= 1 && outSlot <= 7 && outDrive >= 1;
         }
     }
 
@@ -1051,11 +1052,15 @@ std::wstring TreeModel::GetLinkDriveLabel (int slot, int drive)
 
 std::wstring TreeModel::GetLinkDriveLabel (const LinkTreeEntry::Drive & drive)
 {
-    std::wstring  label = drive.isBlockDevice ? GetBlockDeviceLabel (drive) : GetLinkDriveLabel (drive.slot, drive.drive);
+    std::wstring  label = GetLinkDriveName (drive);
 
 
 
-    if (drive.empty)
+    if (drive.empty && drive.isBlockDevice)
+    {
+        label += L" (no disk)";
+    }
+    else if (drive.empty)
     {
         //  No address field was found: no disk, or one never formatted, which
         //  the drive reads alike.
@@ -1067,7 +1072,7 @@ std::wstring TreeModel::GetLinkDriveLabel (const LinkTreeEntry::Drive & drive)
     }
     else if (!drive.volume.empty())
     {
-        label += L" (" + drive.volume + L")";
+        label += L": " + drive.volume;
     }
 
     return label;
@@ -1079,28 +1084,135 @@ std::wstring TreeModel::GetLinkDriveLabel (const LinkTreeEntry::Drive & drive)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TreeModel::GetLinkDriveName
+//
+//  The drive without its disk: "Internal Apple 3.5 (800K) S5,D1".
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring TreeModel::GetLinkDriveName (const LinkTreeEntry::Drive & drive)
+{
+    std::wstring  name = drive.isBlockDevice ? GetBlockDeviceLabel (drive) : std::format (L"5.25 drive (140K) S{},D{}", drive.slot, drive.drive);
+
+
+
+    return drive.isInternal ? L"Internal " + name : name;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TreeModel::GetLinkDriveTip
+//
+//  Where the drive is on the Apple: "Slot 5, SmartPort unit 3", "Slot 7,
+//  ProDOS drive 2", or "Slot 6, Drive 1".
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring TreeModel::GetLinkDriveTip (const LinkTreeEntry::Drive & drive)
+{
+    if (!drive.isBlockDevice)
+    {
+        return std::format (L"Slot {}, Drive {}", drive.slot, drive.drive);
+    }
+
+    if (drive.device.starts_with (L"."))
+    {
+        return std::wstring();
+    }
+
+    return std::format (L"Slot {}, {} {}", drive.slot, drive.isSmartPort ? L"SmartPort unit" : L"ProDOS drive", drive.unit);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TreeModel::GetBlockDeviceLabel
 //
-//  "Slot 5, Unit 1, 800K": the size in K below a megabyte, in MB from it.
-//  An Apple ///'s device is labeled with its SOS name: ".D1, 140K".
+//  "UniDisk 3.5 (800K) S5,D1": the drive's type, its size in K below a
+//  megabyte and in MB from it, and where DOS and BASIC.SYSTEM find it. A
+//  slot's third and later SmartPort units have no S,D, so they are labeled
+//  with the unit: "Apple 3.5 (800K) S5, Unit 3". An Apple ///'s device is
+//  labeled with its SOS name: ".D1, 140K".
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::wstring TreeModel::GetBlockDeviceLabel (const LinkTreeEntry::Drive & drive)
 {
-    static constexpr uint32_t  kBlocksPerK  = 2;
-    static constexpr uint32_t  kBlocksPerMb = 2048;
-    std::wstring               size         = drive.blocks >= kBlocksPerMb ? std::format (L"{} MB", (drive.blocks + kBlocksPerMb / 2) / kBlocksPerMb)
-                                                                           : std::format (L"{}K", drive.blocks / kBlocksPerK);
+    static constexpr uint32_t  kBlocksPerK    = 2;
+    static constexpr uint32_t  kBlocksPerMb   = 2048;
+    static constexpr int       kDrivesPerSlot = 2;
+    std::wstring               size           = drive.blocks >= kBlocksPerMb ? std::format (L"{} MB", (drive.blocks + kBlocksPerMb / 2) / kBlocksPerMb)
+                                                                             : std::format (L"{}K", drive.blocks / kBlocksPerK);
+    std::wstring               place          = drive.unit <= kDrivesPerSlot ? std::format (L"S{},D{}", drive.slot, drive.unit)
+                                                                             : std::format (L"S{}, Unit {}", drive.slot, drive.unit);
 
 
 
-    if (!drive.device.empty())
+    if (drive.device.starts_with (L"."))
     {
         return std::format (L"{}, {}", drive.device, size);
     }
 
-    return std::format (L"Slot {}, Unit {}, {}", drive.slot, drive.unit, size);
+    return std::format (L"{} ({}) {}", GetBlockDeviceType (drive), size, place);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TreeModel::GetBlockDeviceType
+//
+//  The drive's type from the name and type its SmartPort firmware reports,
+//  or from its size when a ProDOS driver has no name for it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring TreeModel::GetBlockDeviceType (const LinkTreeEntry::Drive & drive)
+{
+    static constexpr Byte      kRamDisk    = 0x00;
+    static constexpr Byte      kDisk35     = 0x01;
+    static constexpr uint32_t  kBlocks140K = 280;
+    std::wstring               upper       = drive.device;
+
+
+
+    std::transform (upper.begin(), upper.end(), upper.begin(), towupper);
+
+    if (upper.find (L"UNIDISK") != std::wstring::npos)
+    {
+        return L"UniDisk 3.5";
+    }
+
+    if (drive.isSmartPort && drive.kind == kDisk35)
+    {
+        return L"Apple 3.5";
+    }
+
+    if (upper == L"PROFILE")
+    {
+        return L"ProFile";
+    }
+
+    if (drive.isSmartPort && drive.kind == kRamDisk)
+    {
+        return L"RAM disk";
+    }
+
+    if (!drive.device.empty())
+    {
+        return drive.device;
+    }
+
+    return drive.blocks == kBlocks140K ? L"5.25 drive" : L"Disk";
 }
 
 
@@ -1121,7 +1233,9 @@ void TreeModel::AppendLinkRoots (std::vector<TreeNode> & outNodes, bool copy) co
 
         node.id        = MakeLinkId (link.name);
         node.kind      = TreeNode::Kind::CassoLinkConnection;
-        node.label     = link.model.empty() ? link.name : std::format (L"{} ({})", link.name, link.model);
+        std::wstring  shown = link.label.empty() ? link.name : link.label;
+
+        node.label     = link.model.empty() ? shown : std::format (L"{} ({})", shown, link.model);
         node.location  = Location::MakeRoot (node.id);
         node.id        = copy ? kLinkCopyTag + node.id : node.id;
         node.offline   = !link.replying;
@@ -1353,15 +1467,27 @@ bool TreeModel::IsLinkReplying (const std::wstring & name) const
 
 HRESULT TreeModel::ListLink (const std::wstring & name, std::vector<TreeNode> & outNodes)
 {
-    HRESULT  hr    = S_OK;
-    auto     found = std::find_if (m_links.begin(), m_links.end(), [&name] (const LinkTreeEntry & link) { return link.name == name; });
-    bool     known = found != m_links.end();
+    HRESULT                            hr     = S_OK;
+    auto                               found  = std::find_if (m_links.begin(), m_links.end(), [&name] (const LinkTreeEntry & link) { return link.name == name; });
+    bool                               known  = found != m_links.end();
+    std::vector<LinkTreeEntry::Drive>  drives;
 
 
 
     CBREx (known, HRESULT_FROM_WIN32 (ERROR_NOT_FOUND));
 
-    for (const LinkTreeEntry::Drive & drive : found->replying ? found->drives : std::vector<LinkTreeEntry::Drive>())
+    //  In the Apple's order: by slot, then by its drive or unit.
+    drives = found->replying ? found->drives : std::vector<LinkTreeEntry::Drive>();
+
+    std::stable_sort (drives.begin(), drives.end(), [] (const LinkTreeEntry::Drive & a, const LinkTreeEntry::Drive & b)
+    {
+        int  aNumber = a.isBlockDevice ? a.unit : a.drive;
+        int  bNumber = b.isBlockDevice ? b.unit : b.drive;
+
+        return (a.slot != b.slot) ? a.slot < b.slot : aNumber < bNumber;
+    });
+
+    for (const LinkTreeEntry::Drive & drive : drives)
     {
         TreeNode  node;
 
@@ -1420,6 +1546,7 @@ void TreeModel::Invalidate (const std::wstring & id)
 void TreeModel::InvalidateAll()
 {
     m_children.clear();
+    m_childChecks.Clear();
 }
 
 
@@ -1677,6 +1804,90 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TreeModel::GetFolderExpands
+//
+//  A folder already listed expands when it has children. A network folder
+//  expands without a check. Any other is checked on the worker, and has no
+//  expander until the check finishes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool TreeModel::GetFolderExpands (const std::wstring & id, const HostFolderItem & item)
+{
+    auto  listed      = m_children.find (id);
+    bool  hasChildren = false;
+
+
+
+    if (listed != m_children.end())
+    {
+        return !listed->second.empty();
+    }
+
+    if (PathResolver::IsNetworkPath (item.path))
+    {
+        return true;
+    }
+
+    if (!m_childChecks.TryGet (item.path, item.entry.modifiedUnix, hasChildren))
+    {
+        hasChildren = false;
+    }
+
+    return hasChildren;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TreeModel::ApplyChildChecks
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::pair<std::wstring, bool>> TreeModel::ApplyChildChecks()
+{
+    std::vector<TreeChildChecks::Result>        results = m_childChecks.TakeResults();
+    std::map<std::wstring, bool>                byPath;
+    std::vector<std::pair<std::wstring, bool>>  ids;
+
+
+
+    for (const TreeChildChecks::Result & result : results)
+    {
+        byPath[result.path] = result.hasChildren;
+    }
+
+    if (byPath.empty())
+    {
+        return ids;
+    }
+
+    for (auto & [parent, nodes] : m_children)
+    {
+        for (TreeNode & node : nodes)
+        {
+            auto  found = node.kind == TreeNode::Kind::HostFolder ? byPath.find (node.location.path) : byPath.end();
+
+            if (found != byPath.end() && !m_children.contains (node.id))
+            {
+                node.canExpand = found->second;
+                ids.emplace_back (node.id, node.canExpand);
+            }
+        }
+    }
+
+    return ids;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TreeModel::ListHostFolder
 //
 //  Subfolders first, then the disk images, each group in name order. Plain
@@ -1724,16 +1935,16 @@ HRESULT TreeModel::ListHostFolder (bool underCasso, const std::wstring & path, s
 
         if (item.kind == HostFolderItem::Kind::Folder)
         {
-            node.id        = MakeFolderId (underCasso, item.path);
+            node.id        = GetHostItemId (underCasso, item);
             node.kind      = TreeNode::Kind::HostFolder;
             node.location  = Location::MakeHostFolder (item.path);
-            node.canExpand = HasTreeChildren (item.path);
+            node.canExpand = GetFolderExpands (node.id, item);
 
             folders.push_back (node);
         }
         else if (item.kind == HostFolderItem::Kind::Archive)
         {
-            node.id        = std::wstring (kShellRootTag) + item.path;
+            node.id        = GetHostItemId (underCasso, item);
             node.kind      = TreeNode::Kind::ShellRoot;
             node.location  = Location::MakeShellFolder (item.path, item.entry.name);
             node.canExpand = true;
@@ -1743,7 +1954,7 @@ HRESULT TreeModel::ListHostFolder (bool underCasso, const std::wstring & path, s
         }
         else if (item.kind == HostFolderItem::Kind::Image)
         {
-            node.id       = MakeImageId (underCasso, item.path);
+            node.id       = GetHostItemId (underCasso, item);
             node.kind     = TreeNode::Kind::DiskImage;
             node.location = Location::MakeDiskImage (item.path);
 
@@ -1769,6 +1980,104 @@ HRESULT TreeModel::ListHostFolder (bool underCasso, const std::wstring & path, s
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TreeModel::GetHostItemId
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring TreeModel::GetHostItemId (bool underCasso, const HostFolderItem & item)
+{
+    switch (item.kind)
+    {
+        case HostFolderItem::Kind::Folder:  return MakeFolderId (underCasso, item.path);
+        case HostFolderItem::Kind::Archive: return std::wstring (kShellRootTag) + item.path;
+        case HostFolderItem::Kind::Image:   return MakeImageId (underCasso, item.path);
+        default:                            return std::wstring();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TreeModel::IsHostListingCurrent
+//
+//  One read of the folder, without looking into each subfolder for an
+//  expander. A closed subfolder whose modified time changed is queued for a
+//  check. An open subfolder is watched and read separately.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool TreeModel::IsHostListingCurrent (const std::wstring & id)
+{
+    //  A node's id, label and whether it is hidden.
+    using NodeKey = std::tuple<std::wstring, std::wstring, bool>;
+
+
+
+    HRESULT                       hr         = S_OK;
+    auto                          cached     = m_children.find (id);
+    bool                          underCasso = id.rfind (kCassoRootId, 0) == 0;
+    bool                          thisPc     = id.rfind (kThisPcRootId, 0) == 0;
+    std::wstring                  path;
+    std::vector<FileSystemEntry>  entries;
+    std::vector<HostFolderItem>   items;
+    std::vector<NodeKey>          before;
+    std::vector<NodeKey>          after;
+    bool                          current    = false;
+
+
+
+    BAIL_OUT_IF (cached == m_children.end() || (!underCasso && !thisPc), S_OK);
+
+    path = id.substr (wcslen (underCasso ? kCassoRootId : kThisPcRootId));
+    BAIL_OUT_IF (path.empty() || PathResolver::IsNetworkPath (path), S_OK);
+
+    hr = m_fs.EnumerateAllEntries (path, entries);
+    CHR (hr);
+
+    m_hostFolders.Classify (path, entries, items);
+
+    for (const HostFolderItem & item : items)
+    {
+        std::wstring  itemId = GetHostItemId (underCasso, item);
+
+        if (!itemId.empty())
+        {
+            after.emplace_back (itemId, item.label, item.entry.isHidden);
+        }
+
+        //  A closed subfolder modified since its check is checked again, so
+        //  its expander appears or goes away once the check finishes.
+        if (item.kind == HostFolderItem::Kind::Folder && !itemId.empty() && !m_children.contains (itemId))
+        {
+            bool  expands = false;
+
+            m_childChecks.TryGet (item.path, item.entry.modifiedUnix, expands);
+        }
+    }
+
+    for (const TreeNode & node : cached->second)
+    {
+        before.emplace_back (node.id, node.label, node.hidden);
+    }
+
+    std::sort (before.begin(), before.end());
+    std::sort (after.begin(), after.end());
+
+    current = before == after;
+
+Error:
+    return current;
 }
 
 

@@ -126,9 +126,13 @@ public:
     //  puts it where the old one was. One helper because the two orderings it
     //  imposes -- render first, then commit -- are what keep a refused write
     //  from ever reaching the target.
-    HRESULT  SaveAndCommit (const OpenedImage        & opened,
-                            const std::vector<Byte>  & editedSectors,
-                            DiskCommandResult        & result);
+    //
+    //  With an address volume, a .nib or .woz image's address fields are set
+    //  to it too.
+    HRESULT  SaveAndCommit (const OpenedImage          & opened,
+                            const std::vector<Byte>    & editedSectors,
+                            DiskCommandResult          & result,
+                            const std::optional<Byte>  & addressVolume = std::nullopt);
 
     //
     //  Everything an image still says about itself once neither filesystem

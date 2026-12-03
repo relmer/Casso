@@ -10,6 +10,7 @@
 #include "Machines/Apple2/Common/Dos33Skeleton.h"
 #include "Machines/Apple2/Common/Dos33Volume.h"
 #include "Machines/Apple2/Common/HfsVolume.h"
+#include "Machines/Apple2/Common/HfsWriter.h"
 #include "Machines/Apple2/Common/GutenbergVolume.h"
 #include "Machines/Apple2/Common/PascalVolume.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
@@ -547,6 +548,60 @@ HRESULT VolumeImage::SerializeBitStream (DiskFormat format, const DiskImage & im
             break;
     }
 
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  VolumeImage::SetAddressVolume
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT VolumeImage::SetAddressVolume (
+    const vector<Byte>  & fileBytes,
+    const std::string   & path,
+    Byte                  volume,
+    vector<Byte>        & outFileBytes,
+    std::string         & outRefusalReason)
+{
+    HRESULT                   hr        = S_OK;
+    DiskFormat                format    = DiskFormat::Dsk;
+    bool                      contained = ImageContainer::GetKind (path, fileBytes.size()) != ImageContainerKind::None;
+    bool                      bitStream = false;
+    DiskImage                 image;
+    vector<Byte>              serialized;
+    vector<SectorWriteError>  errors;
+
+
+
+    outRefusalReason.clear();
+
+    outFileBytes = fileBytes;
+
+    BAIL_OUT_IF (contained, S_OK);
+
+    hr = DiskSourceFormat::GetSourceFormatByExtension (path, format);
+    BAIL_OUT_IF (FAILED (hr), S_OK);
+
+    bitStream = format == DiskFormat::Woz || format == DiskFormat::Nib;
+    BAIL_OUT_IF (!bitStream, S_OK);
+
+    hr = LoadBitStream (format, fileBytes, image);
+    CHR (hr);
+
+    hr = SectorFieldWriter::WriteVolume (image, NibbleFormat::kTrackCount, volume, errors);
+    CHRF (hr, outRefusalReason = errors.empty() ? std::string() : SectorFieldWriter::Describe (errors.front()));
+
+    hr = SerializeBitStream (format, image, fileBytes, serialized);
+    CHR (hr);
+
+    outFileBytes = serialized;
+
+Error:
     return hr;
 }
 
@@ -1380,13 +1435,19 @@ Error:
 //
 //  VolumeImage::LoadBlockPayload
 //
+//  A ProDOS-sized payload, or any whole number of blocks an HFS volume can
+//  have, from 400K to 4G.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT VolumeImage::LoadBlockPayload (const vector<Byte> & payload, vector<Byte> & outSectors)
 {
     HRESULT  hr       = S_OK;
     bool     isFloppy = payload.size() == (size_t) NibbleFormat::kImageByteSize;
-    bool     sizeOk   = ProDosSkeleton::IsValidVolumeSize (payload.size());
+    size_t   blocks   = payload.size() / (size_t) ProDosSkeleton::kBlockByteSize;
+    bool     isWhole  = payload.size() % (size_t) ProDosSkeleton::kBlockByteSize == 0;
+    bool     isHfs    = isWhole && blocks >= HfsWriter::kMinVolumeSectors && blocks <= HfsWriter::kMaxVolumeSectors;
+    bool     sizeOk   = isHfs || ProDosSkeleton::IsValidVolumeSize (payload.size());
 
 
 

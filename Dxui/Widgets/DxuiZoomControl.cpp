@@ -82,7 +82,30 @@ bool DxuiZoomControl::Follow (HWND owner, double zoom, int64_t nowMs)
 {
     POINT  cursor   = {};
     bool   isCursor = false;
-    bool   wasOpen  = m_popup.IsOpen();
+
+
+
+    isCursor = owner != nullptr && IsVisible() && GetCursorPos (&cursor) && ScreenToClient (owner, &cursor);
+
+    return FollowAt (isCursor ? &cursor : nullptr, zoom, nowMs);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiZoomControl::FollowAt
+//
+//  Follow with the cursor already read, in the owner's client pixels, or
+//  null where it isn't known.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiZoomControl::FollowAt (const POINT * cursorPx, double zoom, int64_t nowMs)
+{
+    bool  wasOpen = m_popup.IsOpen();
 
 
 
@@ -91,11 +114,9 @@ bool DxuiZoomControl::Follow (HWND owner, double zoom, int64_t nowMs)
         m_popup.SetZoom (zoom);
     }
 
-    isCursor = owner != nullptr && IsVisible() && GetCursorPos (&cursor) && ScreenToClient (owner, &cursor);
-
-    if (isCursor && !m_popup.IsDragging())
+    if (cursorPx != nullptr && IsVisible() && !m_popup.IsDragging())
     {
-        m_popup.OnHover (cursor);
+        m_popup.OnHover (*cursorPx);
     }
 
     return Advance (nowMs, wasOpen);
@@ -327,6 +348,10 @@ void DxuiZoomControl::Tick (int64_t nowMs)
 
 
 
-    (void) isMoving;
+    if (isMoving)
+    {
+        DxuiFrameRequest::NoteNow();
+    }
+
     FitBounds();
 }

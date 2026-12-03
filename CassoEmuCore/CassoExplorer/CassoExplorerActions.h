@@ -54,7 +54,8 @@ public:
     //  The verbs the list's context menu offers for the current selection.
     std::vector<Verb>  GetListVerbs() const;
 
-    Outcome  GetSelected    (const std::wstring & hostFolder, HostFileNaming::Style style, const CollisionFn & collision = nullptr, bool raw = false);
+    Outcome  GetSelected    (const std::wstring & hostFolder, HostFileNaming::Style style, const CollisionFn & collision = nullptr, CopyForm form = CopyForm::Converted,
+                             NamingScope scope = NamingScope::ByStyle);
 
     //  Files a copy put on the clipboard as file descriptors and contents,
     //  written into the host folder by Get's rules for a name in use, so a
@@ -230,7 +231,20 @@ public:
     //  Combines the free space of the Apple Pascal disk the format verb acts on.
     Outcome  KrunchImage    ();
     bool     IsTargetPascal () const;
-    bool     IsImagePascal  (const std::wstring & image) const;
+    bool     IsImagePascal  (const std::wstring & image, bool canRead = false) const;
+
+    //  The file system of an image, from the facts read for the list, or by
+    //  reading the image when canRead is set. Unknown until it is known.
+    VolumeKind  GetImageKind (const std::wstring & image, bool canRead = false) const;
+
+    //  Change volume name for ProDOS and Pascal, Change volume number for DOS
+    //  3.3. False for any other file system.
+    static bool  TryGetVolumeLabelVerb (VolumeKind kind, Verb & outVerb);
+
+    //  The volume name or number of the image the format verb acts on.
+    bool     TryGetVolumeLabel (std::wstring & outLabel) const;
+    Outcome  SetVolumeName     (const std::wstring & name);
+    Outcome  SetVolumeNumber   (Byte number);
 
     //  The image a format would act on, or empty. The raw sector and block
     //  verbs act on the same image.
@@ -295,11 +309,11 @@ private:
     //  image's tracks takes far longer than a frame.
     struct ImageFacts
     {
-        FileStamp  stamp;
-        bool       checkedFormat = false;
-        bool       unrecognized  = false;
-        bool       checkedKind   = false;
-        bool       isPascal      = false;
+        FileStamp   stamp;
+        bool        checkedFormat = false;
+        bool        unrecognized  = false;
+        bool        checkedKind   = false;
+        VolumeKind  kind          = VolumeKind::Unknown;
     };
 
     static constexpr size_t  kMaxImageFacts = 256;

@@ -110,6 +110,8 @@ public:
     void                            AddPackagedCommandsFor (std::vector<DxuiPopupMenuItem> & items, const std::vector<std::wstring> & paths, Win32ExplorerCommandEntries::ItemKind kind);
     void                            AddMenuEnd             (std::vector<DxuiPopupMenuItem> & items, std::function<void()> showMore);
     std::vector<DxuiPopupMenuItem>  GetPrimaryItems        (std::vector<std::shared_ptr<const DxuiCommand>> commands) const;
+    void                            AddIconCommand         (std::vector<std::shared_ptr<const DxuiCommand>> & iconCommands, CassoExplorerActions::Verb verb);
+    void                            InsertPrimaryItems     (std::vector<DxuiPopupMenuItem> & items, std::vector<std::shared_ptr<const DxuiCommand>> iconCommands) const;
     Win32ContextMenuLayout          ReadLayout             () const;
     void                            AddFileActions         (std::vector<DxuiPopupMenuItem> & items, const std::vector<std::wstring> & paths);
     void                            AddSendToMenu          (std::vector<DxuiPopupMenuItem> & items, const std::vector<std::wstring> & paths);
@@ -123,7 +125,7 @@ public:
     void                            ShowListContextMenu    (int x, int y, int group = -1);
     void  AddMenuCommand         (std::vector<DxuiPopupMenuItem> & items, const wchar_t * label, std::function<void()> dispatch, const wchar_t * accelerator = L"", const wchar_t * menuGlyph = nullptr);
     void                                    AddOpenWithMenu        (std::vector<DxuiPopupMenuItem> & items);
-    void                                    AddOpenOnMenu          (std::vector<DxuiPopupMenuItem> & items, std::function<std::wstring()> imagePath);
+    void                                    AddChooseMachine       (std::vector<DxuiPopupMenuItem> & items, std::function<std::wstring()> imagePath);
     static const wchar_t                  * GetVerbGlyph           (CassoExplorerActions::Verb verb);
     static int                              GetIconOrder           (CassoExplorerActions::Verb verb);
     void                                    ShowViewOnButton       ();

@@ -980,6 +980,161 @@ void EmulatorShell::ShowStorageContextMenu (int device, int x, int y)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  EmulatorShell::ShowDriveBarContextMenu
+//
+//  The menu for a right-click on the drive bar away from any device: the
+//  drives and the recorder that can be attached, then the auto-hide switch
+//  and the recorder's place row that end every device's menu.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::ShowDriveBarContextMenu (int x, int y)
+{
+    const EmulatorCommands          & commands = m_chrome->GetMainMenu().GetCommands();
+    std::vector<DxuiPopupMenuItem>    items;
+    const int                         ids[]    = { IDM_STORAGE_ATTACH_APPLE35, IDM_STORAGE_ATTACH_FLOPPY, IDM_STORAGE_DRIVE2,
+                                                   IDM_STORAGE_RECORDER, 0, IDM_VIEW_AUTOHIDE_DRIVES, IDM_VIEW_RECORDER_ON_DESK };
+
+
+
+    if (m_host == nullptr)
+    {
+        return;
+    }
+
+    for (int id : ids)
+    {
+        items.push_back (id == 0 ? DxuiPopupMenuItem::ForSeparator() : DxuiPopupMenuItem::ForCommand (commands.Find (id)));
+    }
+
+    DxuiContextMenu::Show (*m_host, x, y, std::move (items));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::ShowViewContextMenu
+//
+//  The menu for a right-click on the picture or on the desk scene away from
+//  any drive: show or hide the monitor frame and the //c switch bar, each row
+//  only where it applies. The desk scene adds Reset view, since the menu
+//  opens on the click that used to start a double-click reset of the scene.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::ShowViewContextMenu (int x, int y)
+{
+    const EmulatorCommands          & commands = m_chrome->GetMainMenu().GetCommands();
+    std::vector<DxuiPopupMenuItem>    items;
+
+
+
+    if (m_host == nullptr)
+    {
+        return;
+    }
+
+    if (DeskSceneActive())
+    {
+        items.push_back (DxuiPopupMenuItem::ForCommand (commands.Find (IDM_VIEW_MONITOR_FRAME)));
+    }
+
+    if (MachineHasCaseSwitches())
+    {
+        items.push_back (DxuiPopupMenuItem::ForCommand (commands.Find (IDM_VIEW_SWITCH_BAR)));
+    }
+
+    if (DeskSceneActive())
+    {
+        items.push_back (DxuiPopupMenuItem::ForSeparator());
+        items.push_back (DxuiPopupMenuItem::ForCommand (commands.Find (IDM_VIEW_RESET_SIZE)));
+    }
+
+    if (!items.empty())
+    {
+        DxuiContextMenu::Show (*m_host, x, y, std::move (items));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::ShowSwitchBarContextMenu
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::ShowSwitchBarContextMenu (int x, int y)
+{
+    std::vector<DxuiPopupMenuItem>  items;
+
+
+
+    if (m_host == nullptr)
+    {
+        return;
+    }
+
+    items.push_back (DxuiPopupMenuItem::ForCommand (m_chrome->GetMainMenu().GetCommands().Find (IDM_VIEW_SWITCH_BAR)));
+    DxuiContextMenu::Show (*m_host, x, y, std::move (items));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::IsOnSwitchBar
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool EmulatorShell::IsOnSwitchBar (int x, int y) const
+{
+    POINT  pt  = { x, y };
+    RECT   bar = m_chrome->GetSwitchBar().GetBounds();
+
+
+
+    return IsSwitchBarShown() && bar.right > bar.left && PtInRect (&bar, pt);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::IsOnDriveBar
+//
+//  Whether a client point is on the docked drive band or on the auto-hide
+//  strip while it is on screen.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool EmulatorShell::IsOnDriveBar (int x, int y) const
+{
+    POINT  pt    = { x, y };
+    RECT   band  = m_chrome->GetDriveBand().GetBounds();
+    RECT   strip = m_scene->GetStripRectPx();
+
+
+
+    return (band.bottom > band.top && PtInRect (&band, pt)) ||
+           (m_scene->IsStripShowing() && PtInRect (&strip, pt));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  EmulatorShell::ShowFloppyContextMenu
 //
 //  The drive's name, the disk's commands, the drive's place on the port, the

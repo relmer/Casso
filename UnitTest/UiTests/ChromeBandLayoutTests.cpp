@@ -142,6 +142,22 @@ public:
     }
 
 
+    TEST_METHOD (StatusBand_ScalesWithTheDpi_ZeroWhenOff)
+    {
+        ChromeBandInputs  inputs = Typical();
+
+        inputs.showStatusBar = true;
+        inputs.statusBandDp  = 24;
+
+        Assert::AreEqual (24, ChromeBandLayout::Compute (inputs, At (96)).status);
+        Assert::AreEqual (48, ChromeBandLayout::Compute (inputs, At (192)).status);
+
+        inputs.showStatusBar = false;
+
+        Assert::AreEqual (0, ChromeBandLayout::Compute (inputs, At (96)).status, L"the picture takes the room");
+    }
+
+
 private:
 
     //  A //c under a flat theme with a change notice up: every band present.

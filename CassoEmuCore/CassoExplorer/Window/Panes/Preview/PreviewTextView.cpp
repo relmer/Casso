@@ -454,9 +454,9 @@ void PreviewTextView::SetVisible (bool visible)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void PreviewTextView::SetZoom (float zoom)
+void PreviewTextView::SetZoom (float zoom, std::optional<POINT> anchor)
 {
-    m_text->SetZoom (zoom);
+    m_text->SetZoom (zoom, anchor);
 }
 
 

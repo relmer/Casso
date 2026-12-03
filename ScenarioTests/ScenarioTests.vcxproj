@@ -210,7 +210,9 @@
     <ClCompile Include="CassoLinkIIgsTests.cpp" />
     <ClCompile Include="CassoLinkEthernetTests.cpp" />
     <ClCompile Include="CassoLinkBlockEmulatorTests.cpp" />
+    <ClCompile Include="CassoLinkMame35Tests.cpp" />
     <ClCompile Include="CassoLinkUthernetBlockTests.cpp" />
+    <ClCompile Include="CassoLinkUthernetVirtualDriveTests.cpp" />
     <ClCompile Include="CassoLinkSosDiskTests.cpp" />
     <ClCompile Include="CassoLinkSccTests.cpp" />
     <ClCompile Include="CassoLinkAdtProAudioTests.cpp" />
@@ -219,6 +221,7 @@
     <ClCompile Include="NestedContainerTests.cpp" />
     <ClCompile Include="StockDiskBootTests.cpp" />
     <ClCompile Include="CassoLinkVirtualDriveTests.cpp" />
+    <ClCompile Include="CaptureCardDosTests.cpp" />
     <ClCompile Include="CaptureProgramScenarioTests.cpp" />
     <ClCompile Include="CassoLinkCaptureTests.cpp" />
     <ClCompile Include="CassoLinkHardwareTests.cpp" />
@@ -229,6 +232,7 @@
     <ClCompile Include="DurableCommitFileTests.cpp" />
     <ClCompile Include="FolderWatcherTests.cpp" />
     <ClCompile Include="HostAccessJunctionTests.cpp" />
+    <ClCompile Include="SharedPrefsFileTests.cpp" />
     <ClCompile Include="GuestVisibleDiskAccessTests.cpp" />
     <ClCompile Include="GuestVisibleInspectorEditTests.cpp" />
     <ClCompile Include="GuestVisibleSharedImageTests.cpp" />
@@ -248,6 +252,8 @@
     <ClCompile Include="MachineStateCompatibilityTests.cpp" />
     <ClCompile Include="RealPascalCpmDiskTests.cpp" />
     <ClCompile Include="CassoLinkDosProbeTests.cpp" />
+    <ClCompile Include="CassoLinkOldApplesTests.cpp" />
+    <ClCompile Include="CassoLinkSessionScenarioTests.cpp" />
     <ClCompile Include="CassoLinkDriveLinksTests.cpp" />
     <ClCompile Include="CassoLinkNetworkTests.cpp" />
     <ClCompile Include="CassoLinkSuperSerialTests.cpp" />

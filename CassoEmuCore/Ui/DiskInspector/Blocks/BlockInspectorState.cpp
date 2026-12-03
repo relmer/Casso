@@ -2,6 +2,7 @@
 
 #include "Core/NumberFormat.h"
 #include "Devices/Disk/Inspector/Blocks/BlockInspectorModel.h"
+#include "Ui/DiskInspector/Blocks/BlockHeaderText.h"
 #include "Ui/DiskInspector/Blocks/BlockHeaderView.h"
 #include "Ui/DiskInspector/Blocks/BlockInspectorState.h"
 #include "Ui/DiskInspector/InspectorText.h"
@@ -14,21 +15,70 @@
 //
 //  BlockInspectorState::BuildTitle
 //
-//  "Block inspector - " and the file's name, then a note such as the image
-//  it is compared with. `outMarkAt` is where the red dot goes after the
-//  name while edits are pending, or npos.
+//  "Block inspector - " and the file's name, or while comparing,
+//  "Block inspector - Comparing <A> with <B>"; then a note, such as that
+//  the file can't be read. A name with a space is in quotes. `outMarks` has
+//  where a red dot goes after each name with pending edits.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring BlockInspectorState::BuildTitle (const std::wstring & fileName, const std::wstring & note, bool hasEdits, size_t & outMarkAt)
+std::wstring BlockInspectorState::BuildTitle (const TitleParts & parts, vector<size_t> & outMarks)
 {
-    std::wstring  name = kpszTitlePrefix + fileName;
+    std::wstring  title = kpszTitlePrefix;
 
 
 
-    outMarkAt = hasEdits ? name.size() : std::wstring::npos;
+    outMarks.clear();
 
-    return name + note;
+    if (!parts.otherName.empty())
+    {
+        title += L"Comparing ";
+    }
+
+    AppendName (title, parts.fileName, !parts.isPartName, parts.hasEdits, outMarks);
+
+    if (!parts.otherName.empty())
+    {
+        title += L" with ";
+        AppendName (title, parts.otherName, true, parts.hasOtherEdits, outMarks);
+    }
+
+    return title + parts.note;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorState::AppendName
+//
+//  A file name with a space goes in quotes; a partition's name doesn't.
+//  With edits, a dot follows the name; after a closing quote, a space
+//  comes first, so the dot doesn't touch the quote.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockInspectorState::AppendName (std::wstring & ioTitle, const std::wstring & name, bool isQuotable, bool hasEdits, vector<size_t> & ioMarks)
+{
+    bool  isQuoted = isQuotable && name.find (L' ') != std::wstring::npos;
+
+
+
+    ioTitle += isQuoted ? L"\"" + name + L"\"" : name;
+
+    if (!hasEdits)
+    {
+        return;
+    }
+
+    if (isQuoted)
+    {
+        ioTitle += L" ";
+    }
+
+    ioMarks.push_back (ioTitle.size());
 }
 
 
@@ -56,11 +106,11 @@ BlockEditState BlockInspectorState::BuildEditState (const BlockInspectorModel & 
         state.blockBytes += model.GetEdits().IsChanged (block, offset) ? 1 : 0;
     }
 
-    state.canEdit     = isOpen;
-    state.isEditing   = isEditing;
-    state.canUndo     = isOpen && state.blockBytes > 0;
-    state.canUseOther = isOpen && model.IsComparing() && model.IsDifferent (block);
-    state.note        = note;
+    state.canEdit   = isOpen;
+    state.isEditing = isEditing;
+    state.canUndo   = isOpen && state.blockBytes > 0;
+    state.canImport = isOpen && model.GetEdits().IsEmpty();
+    state.note      = note;
 
     return state;
 }
@@ -74,12 +124,13 @@ BlockEditState BlockInspectorState::BuildEditState (const BlockInspectorModel & 
 //  BlockInspectorState::BuildLead
 //
 //  The status band's left end: the count of unsaved blocks, the
-//  comparison's result while comparing, the volume's chips, "Opening" while
-//  the file opens, and the selection.
+//  comparison's result while comparing, the volume's chips from
+//  InspectorText::BuildBlockChips, "Opening" while the file opens, and the
+//  selection.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-vector<InspectorStatusBar::LeadItem> BlockInspectorState::BuildLead (const BlockInspectorModel & model, bool isBusy, const std::wstring & selectionLine)
+vector<InspectorStatusBar::LeadItem> BlockInspectorState::BuildLead (const BlockInspectorModel & model, bool isBusy, const vector<SummaryChip> & chips, const std::wstring & selectionLine)
 {
     using LeadKind = InspectorStatusBar::LeadKind;
 
@@ -95,7 +146,7 @@ vector<InspectorStatusBar::LeadItem> BlockInspectorState::BuildLead (const Block
         return items;
     }
 
-    unsaved = model.GetEdits().GetChangedBlocks().size();
+    unsaved = model.CountUnsavedBlocks();
 
     if (unsaved > 0)
     {
@@ -114,7 +165,7 @@ vector<InspectorStatusBar::LeadItem> BlockInspectorState::BuildLead (const Block
                            LeadKind::Result });
     }
 
-    for (const SummaryChip & chip : InspectorText::BuildBlockChips (model))
+    for (const SummaryChip & chip : chips)
     {
         items.push_back ({ chip.text, chip.isBad ? LeadKind::BadChip : LeadKind::Chip });
     }

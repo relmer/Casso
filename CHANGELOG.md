@@ -12,9 +12,31 @@ Entries before versioning was introduced use dates only.
 
 - Machine states: File > Save state and Load state, and an automatic save at
   exit that resumes at the next start, on by default (Settings > General).
+- Casso Explorer previews IIgs OMF files (S16, EXE and others) as colored
+  65816 code, with labels and strings. A comment after each toolbox and GS/OS call contains the call's name.
+- Casso Explorer's disassembly of SYS, BIN and REL files follows the code
+  from where it starts, labels branch and call targets, and lists data as
+  DS, ASC and HEX instead of as instructions. This includes 65816 code.
+- `--launch <image>` boots an image in a temporary copy of the last-used
+  machine, with the cards and drives the image requires to boot automatically
+  added. Settings changed in that copy aren't saved, and the title bar marks
+  the machine as temporary.
+- `--machine <name>` when used with `--launch` picks the temporary machine to
+  use, such as Apple2c.
+- Double-clicking a disk image in File Explorer boots it with `--launch`.
+- An Open on submenu in File Explorer and Casso Explorer boots a disk image on
+  the model you pick.
+- Ctrl++ and Ctrl+- zoom the window in 10% steps, keeping its aspect ratio. Both are in the View menu.
+- `--videorom <file>` runs any machine with this 2 KB or 4 KB character generator
+  ROM instead of the ROM the machine specifies, such as the Pig Font character
+  generator for the Apple ][+.
 - Casso Explorer has Form factor, Formatted size and Last used columns.
+- Casso Explorer has a block inspector for block images: a map of the volume,
+  its contents and issues, each block's bytes and fields, and a comparison of
+  two images file by file.
 - Casso Explorer's Casso node lists every disk and tape image in its folders,
-  most recently used first.
+  most recently used first. Cut, copy, rename and delete them there as in
+  their folders.
 - Picking an image for a hard disk, or dropping one on it, sets it for the next
   restart.
 - Apple's Super Serial Card, in slot 2 of the ][, ][+, //e and Enhanced //e.
@@ -36,14 +58,35 @@ Entries before versioning was introduced use dates only.
 - A Phosphor theme: green phosphor on black glass, in the VT323 terminal font,
   with inverse-video menu highlights.
 - A proper `--help` dialog.
+- Casso Explorer's Bootstrap the Apple opens one dialog for every way of
+  starting the Apple: a Super Serial Card, either //c serial port, or the
+  cassette input. Only the steps for that choice are listed.
+- Write CassoLink disk to, on a linked drive, and Save CassoLink disk image,
+  on a connection, open one dialog with the Apple II boot disk, the ProDOS disk
+  with virtual drives and the Apple /// boot disk. A disk that doesn't fit the
+  drive or connection is grayed out with the reason.
+- Change volume name and Change volume number on a disk image's right-click
+  menu in Casso Explorer. A .nib or .woz image gets the new DOS 3.3 volume
+  number in every sector's address field too.
+- The CassoLink ProDOS disk's virtual drives work over a Wi-Fi modem and an
+  Uthernet II.
+- A CassoLink boot disk for a 3.5-inch drive or a hard disk. Save it as an 800K
+  image, or write it to a linked block device.
 
 ### Changed
 
+- Refresh (F5) in Casso Explorer reads the folder's disk images again, in
+  place of the results stored from an earlier read.
+- While a disk image is booted for its thumbnail, Casso Explorer's preview has
+  "Getting thumbnail..." where the thumbnail goes.
 - Replaced Casso's disk image picker with one based on Casso Explorer. Each
   drive's picker lists only the images that drive can use, most recently used
   first, and stays open until you insert a disk or close it.
 - Every request to open or save a disk or tape image, in Casso and in Casso
   Explorer, uses the new picker, as does the boot disk choice at startup.
+  Right-click a file or folder in the picker to cut, copy, paste, rename or
+  delete it, or to see its properties. Right-click empty space for View, Sort
+  by, New folder and Refresh.
 - The pointer is the no-drop cursor while you drag an image over a drive that
   can't use it.
 - The recent list has room for 1,000 images, up from 16.
@@ -64,6 +107,18 @@ Entries before versioning was introduced use dates only.
 
 ### Fixed
 
+- ProDOS boots on the //c Plus after switching to it from another machine.
+- The activity light under a 3.5-inch drive or hard disk glows and fades like a
+  Disk II's. A 3.5-inch drive's light follows its head.
+- The volume slider's knob no longer touches the top of the flyout or the
+  percentage readout at either end.
+- as65: a comma inside a double-quoted string, as in `db "A,B",0`, no longer
+  splits the operand.
+- as65: a directive keyword used as a label, as in `title nop`, is reported as
+  an error instead of being read as the directive.
+- The machine ROM download is offered in Casso Explorer before Casso has
+  ever run, so thumbnails can be made.
+- The preview of an image on the Casso node includes its thumbnail.
 - After going back to an older release, a machine that a newer release had set up no longer fails to start with a missing ROM error.
 - Going back to an older release no longer lists machines it doesn't support.
 - Speaker music made with pulse-width modulation, such as Archon's, sounds

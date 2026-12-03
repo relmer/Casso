@@ -2,7 +2,6 @@
 
 #include "Pch.h"
 
-#include "Ui/DiskInspector/Blocks/BlockBrowser.h"
 #include "Ui/DiskInspector/Blocks/BlockInspectorInterfaces.h"
 #include "Ui/DiskInspector/Components/InspectorCommands.h"
 
@@ -32,6 +31,7 @@ public:
         IBlockView           & view;
         IBlockNavigation     & navigation;
         IBlockDisplay        & display;
+        IBlockDifferences    & differences;
         IBlockDialogs        & dialogs;
         IBlockFrame          & frame;
         IBlockFileInfo       & file;
@@ -52,9 +52,9 @@ private:
     static constexpr const wchar_t *  kpszGlyphGoTo = L"\xE8AD";
     static constexpr const wchar_t *  kpszGlyphCopy = L"\xE8C8";
     static constexpr const wchar_t *  kpszGlyphEdit = L"\xE70F";
+    static constexpr const wchar_t *  kpszGlyphUp   = L"\xE70E";
+    static constexpr const wchar_t *  kpszGlyphDown = L"\xE70D";
 
-    void  ShowLevel           (BlockPlace::Kind kind);
-    void  GoToBlock           ();
     void  StepDifference      (bool isForward);
     void  CancelOrStopEditing ();
 

@@ -69,6 +69,8 @@ public:
     //  lays it out, for sizing a window before its renderer exists.
     static HRESULT  MeasureWrappedDip (const wchar_t * text, float fontSizeDip, const wchar_t * fontFamily, DxuiFontWeight weight,
                                        float widthDip, float & outHeightDip);
+    static HRESULT  MeasureLineDip    (const wchar_t * text, float fontSizeDip, const wchar_t * fontFamily, DxuiFontWeight weight,
+                                       float & outWidthDip);
 
     // A theme's typography: the face drawn for DxuiTheme::kBodyFace and the
     // scale it is drawn at, the text glow, and whether color glyphs are drawn
@@ -238,9 +240,10 @@ public:
                                float            destXDip,
                                float            destYDip,
                                float            destWidthDip,
-                               float            destHeightDip) override
+                               float            destHeightDip,
+                               bool             sharp = false) override
     {
-        return m_icons.DrawFramebuffer (srcBgraPixels, srcWidthPx, srcHeightPx, destXDip, destYDip, destWidthDip, destHeightDip);
+        return m_icons.DrawFramebuffer (srcBgraPixels, srcWidthPx, srcHeightPx, destXDip, destYDip, destWidthDip, destHeightDip, sharp);
     }
 
     // Same shape as DrawFramebuffer but keeps its own cache, one bitmap per
@@ -404,6 +407,9 @@ private:
     HRESULT  EnsureCellFont   (const DxuiFontHandle         & font,
                                const CellFont              ** outFont);
 
+    HRESULT  FindOrMakeCellFont (const DxuiFontHandle       & font,
+                                 const CellFont            ** outFont);
+
     void     DrawCellRun      (const CellFont               & cellFont,
                                const wchar_t                * text,
                                size_t                         count,
@@ -486,6 +492,15 @@ private:
     std::map<TextFormatKey, float>       m_capMidCache;
 
     std::map<TextFormatKey, CellFont>    m_cellFonts;
+
+    //  The cell font and brush found last, checked ahead of their maps, as a
+    //  hex view asks for the same ones for every value it draws.
+    const CellFont                     * m_lastCellFont   = nullptr;
+    std::wstring                         m_lastCellFamily;
+    float                                m_lastCellSize   = 0.0f;
+    DxuiFontWeight                       m_lastCellWeight = DxuiFontWeight::Normal;
+    ID2D1SolidColorBrush               * m_lastBrush      = nullptr;
+    uint32_t                             m_lastBrushArgb  = 0;
 
     // DrawCellRun's glyphs and advances, kept so a run does not allocate.
     std::vector<UINT16>                  m_cellGlyphs;

@@ -548,12 +548,12 @@ void DebuggerWindow::ShowPaneReply (const std::wstring & paneName, const std::ve
 
     if (m_replyBanner == nullptr)
     {
-        m_replyBanner = CreateChild<DxuiTimedInfoBanner>();
+        m_replyBanner = CreateChild<DxuiTimedInfoBar>();
         m_replyBanner->SetOverContent (true);
     }
 
     m_replyBannerPane = paneName;
-    m_replyBanner->SetSeverity (isError ? DxuiInfoBanner::Severity::Warning : DxuiInfoBanner::Severity::Info);
+    m_replyBanner->SetSeverity (isError ? DxuiInfoBar::Severity::Warning : DxuiInfoBar::Severity::Info);
     m_replyBanner->Show        (text, (int64_t) GetTickCount64());
     m_replyBanner->SetVisible  (true);
     UpdateTopLayer();
@@ -640,7 +640,6 @@ void DebuggerWindow::PlaceReplyBanner (int64_t nowMs)
         bounds = content->GetBounds();
         height = m_replyBanner->GetPreferredHeightPx ((float) (bounds.right - bounds.left), m_scaler);
 
-        m_replyBanner->SetDpi (m_scaler.GetDpi());
         m_replyBanner->Layout (RECT { bounds.left, bounds.top, bounds.right, bounds.top + (LONG) std::ceil (height) }, m_scaler);
     }
 

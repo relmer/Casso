@@ -62,6 +62,11 @@ public:
     void                              TakeThumbnail          ();
     void                              TakeFileSystemCheck    ();
 
+    //  The downloaded IIgs fonts loaded into the preview's decode options,
+    //  and the preview made again; false when they're loaded already or
+    //  haven't been downloaded.
+    bool                              TryLoadFonts           ();
+
     //  The text view filled from the preview, with an image's File system
     //  detail from the thumbnail's analysis once it has one: an image that
     //  doesn't mount reads as having no file system, though the analysis may
@@ -92,7 +97,7 @@ public:
     std::vector<DxuiPopupMenuItem>    GetScrollbarMenu       (const DxuiMouseEvent & ev) const;
     IDxuiControl                    * GetFocusedControl      () const;
     bool                              TryGetSelectionDetail  (std::wstring & outDetail) const;
-    void                              SetPreviewZoom         (int percent);
+    void                              SetPreviewZoom         (int percent, std::optional<POINT> anchor = std::nullopt);
     bool                              IsArchiveLocation      () const;
     int                               GetPreviewStopIndex    (int commandId) const;
     bool                              IsShown                () const      { return m_shown; }
@@ -172,4 +177,7 @@ private:
     std::wstring  GetAutoKey        () const;
     bool          UpdateAutoPreview ();
     bool          UpdateShown       ();
+    void          FillContent       ();
+
+    std::vector<DxuiTextView::Row>  BuildNoteRows (const PreviewContent & preview) const;
 };

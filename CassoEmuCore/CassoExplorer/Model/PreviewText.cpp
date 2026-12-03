@@ -600,32 +600,9 @@ std::vector<DxuiTextView::Row> PreviewText::BuildTextRows (const PreviewContent 
     }
     else if (preview.disassembly)
     {
-        //  A disassembled line is its address, its bytes and its instruction
-        //  at fixed columns, colored as the debugger colors them.
         for (const std::wstring & line : preview.lines)
         {
-            DxuiTextView::Row  row { { line } };
-
-            if (colors.mnemonic != 0 && line.size() > s_kInstructionColumn)
-            {
-                row.spans.push_back ({ 0, 0, (int) s_kAddressDigits, colors.address });
-                row.spans.push_back ({ 0, (int) s_kBytesColumn, (int) (s_kInstructionColumn - s_kBytesColumn), colors.bytes });
-
-                for (SourceSyntax::Run run : SourceSyntax::GetInstructionRuns (line.substr (s_kInstructionColumn)))
-                {
-                    //  A data line's DFB or DW, and ??? over bytes that aren't
-                    //  an instruction, are not mnemonics.
-                    if (run.token == SourceSyntax::Token::Mnemonic && !SourceSyntax::IsMnemonic (line.substr (s_kInstructionColumn + run.start, run.length)) &&
-                        !IsUndocumentedMnemonic (line.substr (s_kInstructionColumn + run.start, run.length)))
-                    {
-                        run.token = SourceSyntax::Token::Directive;
-                    }
-
-                    row.spans.push_back ({ 0, (int) s_kInstructionColumn + run.start, run.length, colors.Get (run.token) });
-                }
-            }
-
-            rows.push_back (std::move (row));
+            rows.push_back (MakeDisassemblyRow (line, colors));
         }
     }
     else if (preview.kind == PreviewContent::Kind::Listing)
@@ -1043,6 +1020,96 @@ size_t PreviewText::MatchBasicKeyword (const std::wstring & text, size_t at)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  PreviewText::MakeDisassemblyRow
+//
+//  A disassembled line is its address, its bytes and its instruction,
+//  colored as the debugger colors them. A line starting with a semicolon is
+//  a comment, and one starting with a space is a label.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiTextView::Row PreviewText::MakeDisassemblyRow (const std::wstring & line, const SourceSyntax::Colors & colors)
+{
+    DxuiTextView::Row  row    { { line } };
+    size_t             column = GetInstructionColumn (line);
+
+
+
+    if (colors.mnemonic == 0 || line.empty())
+    {
+        return row;
+    }
+
+    if (line[0] == L';' || line[0] == L' ')
+    {
+        row.spans.push_back ({ 0, 0, (int) line.size(), colors.Get ((line[0] == L';') ? SourceSyntax::Token::Comment : SourceSyntax::Token::Symbol) });
+        return row;
+    }
+
+    if (column >= line.size())
+    {
+        return row;
+    }
+
+    row.spans.push_back ({ 0, 0, (int) s_kAddressDigits, colors.address });
+    row.spans.push_back ({ 0, (int) s_kBytesColumn, (int) (column - s_kBytesColumn), colors.bytes });
+
+    for (SourceSyntax::Run run : SourceSyntax::GetInstructionRuns (line.substr (column)))
+    {
+        std::wstring  word = line.substr (column + run.start, run.length);
+
+        //  A data line's DFB, DW, ADRL, STR or HEX, and ??? over bytes that
+        //  aren't an instruction, are not mnemonics.
+        if (run.token == SourceSyntax::Token::Mnemonic && !SourceSyntax::IsMnemonic (word) && !IsUndocumentedMnemonic (word) && !Is65816Mnemonic (word))
+        {
+            run.token = SourceSyntax::Token::Directive;
+        }
+
+        row.spans.push_back ({ 0, (int) column + run.start, run.length, colors.Get (run.token) });
+    }
+
+    return row;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PreviewText::GetInstructionColumn
+//
+//  Past the bytes: hex pairs each followed by a space, from the bytes
+//  column, then the spaces that pad them. A 65816 line has a fourth byte
+//  and so starts its instruction further right than a 6502 line.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t PreviewText::GetInstructionColumn (const std::wstring & line)
+{
+    size_t  at = s_kBytesColumn;
+
+
+
+    while (at + 2 < line.size() && iswxdigit (line[at]) && iswxdigit (line[at + 1]) && line[at + 2] == L' ')
+    {
+        at += 3;
+    }
+
+    while (at < line.size() && line[at] == L' ')
+    {
+        at++;
+    }
+
+    return at;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  PreviewText::IsUndocumentedMnemonic
 //
 //  The NMOS 6502's undocumented instructions, as a disassembly writes them.
@@ -1055,6 +1122,32 @@ bool PreviewText::IsUndocumentedMnemonic (const std::wstring & word)
     {
         L"ALR", L"ANC", L"ANE", L"ARR", L"DCP", L"ISC", L"JAM", L"LAS", L"LAX", L"LXA", L"RLA", L"RRA",
         L"SAX", L"SBX", L"SHA", L"SHX", L"SHY", L"SLO", L"SRE", L"TAS",
+    };
+
+
+
+    return s_kMnemonics.contains (word);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PreviewText::Is65816Mnemonic
+//
+//  The 65816's instructions the 6502 and 65C02 don't have.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PreviewText::Is65816Mnemonic (const std::wstring & word)
+{
+    static const std::set<std::wstring>  s_kMnemonics =
+    {
+        L"BRL", L"COP", L"JML", L"JSL", L"MVN", L"MVP", L"PEA", L"PEI", L"PER", L"PHB", L"PHD", L"PHK",
+        L"PLB", L"PLD", L"REP", L"RTL", L"SEP", L"TCD", L"TCS", L"TDC", L"TSC", L"TXY", L"TYX", L"WDM",
+        L"XBA", L"XCE",
     };
 
 

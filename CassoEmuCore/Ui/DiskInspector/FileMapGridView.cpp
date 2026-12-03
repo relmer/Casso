@@ -932,8 +932,8 @@ bool FileMapGridView::OnMouse (const DxuiMouseEvent & ev)
             isHandled = m_isPressed;
             break;
 
-        //  A click chooses a cell; a second click soon after it returns the
-        //  grid to fit.
+        //  A click chooses a cell, on a disk with no files too; a second click
+        //  soon after it returns the grid to fit.
         case DxuiMouseEventKind::Up:
             isHandled = m_isPressed;
 
@@ -947,7 +947,7 @@ bool FileMapGridView::OnMouse (const DxuiMouseEvent & ev)
             {
                 m_lastClickMs = now;
 
-                if (m_choose && m_map != nullptr && m_map->notMapped == NotMappedReason::None)
+                if (m_choose && m_map != nullptr)
                 {
                     m_choose (cell);
                 }

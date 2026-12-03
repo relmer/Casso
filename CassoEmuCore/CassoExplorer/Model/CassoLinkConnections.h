@@ -232,8 +232,16 @@ public:
     //  Whether any connection is in a transfer.
     bool  IsAnyTransferring () const;
 
+    //  Whether any connection has a job queued or running, a transfer, or a
+    //  Full Send, during which the PC is kept from sleeping.
+    bool  IsAnyBusy         () const;
+
     //  Whether an image is being written to a drive, or waits to be.
     bool  IsWritingDisk (const std::string & name, int drive) const;
+
+    //  Whether a drive has a job running or waiting, or its connection is in
+    //  a Full Send.
+    bool  IsDriveBusy   (const std::string & name, int drive) const;
 
     //  A file's contents, waiting up to timeoutMs for them. Only for a drop,
     //  where the target requests the bytes and cannot finish without them.
@@ -314,6 +322,7 @@ private:
 
     void          ProbeBlockDevices (Link & link);
     static void   AddBlockDevices   (const Link & link, LinkTreeEntry & ioEntry);
+    static void   MarkInternalDrive (LinkTreeEntry & ioEntry);
 
     Link        * FindLink (const std::string & name);
     const Link  * FindLink (const std::string & name) const;

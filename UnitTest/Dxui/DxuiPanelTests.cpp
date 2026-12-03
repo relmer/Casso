@@ -620,5 +620,103 @@ public:
         Assert::AreEqual (0, painter.aftersAtPop,            L"and before its after pass");
         Assert::AreEqual (1, clipped.afterCount);
     }
+
+
+    TEST_METHOD (Scaler_ZoomMultipliesTheDpi)
+    {
+        DxuiDpiScaler  scaler;
+
+
+        scaler.SetDpi  (120);
+        scaler.SetZoom (1.2f);
+
+        Assert::AreEqual ((UINT) 144, scaler.GetDpi());
+        Assert::AreEqual ((UINT) 120, scaler.GetMonitorDpi());
+        Assert::AreEqual (15,         scaler.ToPx (10));
+        Assert::AreEqual (15.0f,      scaler.ToPxf (10.0f), 1e-4f);
+    }
+
+
+    TEST_METHOD (Scaler_ZoomedCopiesNest)
+    {
+        DxuiDpiScaler  scaler;
+        DxuiDpiScaler  zoomed;
+
+
+        scaler.SetDpi (96);
+        zoomed = scaler.Zoomed (1.5f).Zoomed (2.0f);
+
+        Assert::AreEqual (3.0f,       zoomed.GetZoom(), 1e-6f);
+        Assert::AreEqual ((UINT) 288, zoomed.GetDpi());
+        Assert::AreEqual (1.0f,       scaler.GetZoom(), 1e-6f);
+    }
+
+
+    TEST_METHOD (Scaler_ZoomOfOneMatchesTheDpi)
+    {
+        DxuiDpiScaler  scaler;
+
+
+        scaler.SetDpi (120);
+
+        Assert::AreEqual ((UINT) 120, scaler.GetDpi());
+        Assert::AreEqual (MulDiv (7, 120, 96), scaler.ToPx (7));
+        Assert::AreEqual (MulDiv (3, 120, 96), scaler.ToPx (3));
+    }
+
+
+    TEST_METHOD (Layout_ZoomedPanelZoomsItsChildren)
+    {
+        DxuiPanel        panel;
+        DxuiDpiScaler    scaler;
+        MockDxuiControl  child;
+
+
+        scaler.SetDpi (120);
+        panel.Adopt   (child);
+        panel.SetZoom (1.5f);
+
+        panel.Layout (MakeRect (0, 0, 100, 100), scaler);
+
+        Assert::AreEqual ((UINT) 180, child.layoutScaler.GetDpi());
+        Assert::AreEqual ((UINT) 120, child.layoutScaler.GetMonitorDpi());
+    }
+
+
+    TEST_METHOD (Layout_NestedZoomedPanelsMultiply)
+    {
+        DxuiPanel        outer;
+        DxuiPanel        inner;
+        DxuiDpiScaler    scaler;
+        MockDxuiControl  child;
+
+
+        scaler.SetDpi (96);
+        inner.Adopt   (child);
+        outer.Adopt   (inner);
+        outer.SetZoom (2.0f);
+        inner.SetZoom (1.5f);
+
+        outer.Layout (MakeRect (0, 0, 100, 100), scaler);
+
+        Assert::AreEqual ((UINT) 288, child.layoutScaler.GetDpi());
+    }
+
+
+    TEST_METHOD (SetZoom_ChangeMarksThePanelDirty)
+    {
+        DxuiPanel      panel;
+        DxuiDpiScaler  scaler;
+
+
+        panel.Layout (MakeRect (0, 0, 100, 100), scaler);
+        Assert::IsFalse (panel.IsDirty());
+
+        panel.SetZoom (1.0f);
+        Assert::IsFalse (panel.IsDirty());
+
+        panel.SetZoom (1.25f);
+        Assert::IsTrue (panel.IsDirty());
+    }
 };
 

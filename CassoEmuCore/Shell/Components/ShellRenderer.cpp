@@ -776,7 +776,7 @@ bool ShellRenderer::TryPresentUiFrame()
     // forced present the preview would wait for the next unrelated redraw.
     m_shell.m_chrome->GetToolbarEntries().SyncToolbarState();
 
-    if (m_shell.m_chrome->GetToolbar().IsMenuOpen())
+    if (m_shell.m_chrome->GetToolbar().IsMenuOpen() || m_shell.m_chrome->GetStatus().GetBar().IsMenuOpen())
     {
         m_d3dRenderer.MarkRedrawNeeded();
     }
@@ -802,13 +802,20 @@ bool ShellRenderer::TryPresentUiFrame()
             m_d3dRenderer.MarkRedrawNeeded();
         }
 
+        // A new toolbar button's sparkle, the same way.
+        if (m_shell.m_chrome->GetToolbar().TickSparkle ((int64_t) GetTickCount64(), DxuiSystemSettings::Instance().AreAnimationsEnabled()))
+        {
+            m_d3dRenderer.MarkRedrawNeeded();
+        }
+
         // An open menu's submenu waits out the system's show delay before it
         // opens, and the pointer resting on the row produces no messages, so
         // a present is requested every frame one is armed, as for the compass.
-        if (m_shell.m_chrome->GetMainMenu().WantsTick() || m_shell.m_chrome->GetToolbar().WantsTick())
+        if (m_shell.m_chrome->GetMainMenu().WantsTick() || m_shell.m_chrome->GetToolbar().WantsTick() || m_shell.m_chrome->GetStatus().GetBar().WantsTick())
         {
-            m_shell.m_chrome->GetMainMenu().TickMenus (nowMs);
-            m_shell.m_chrome->GetToolbar().TickMenus  (nowMs);
+            m_shell.m_chrome->GetMainMenu().TickMenus         (nowMs);
+            m_shell.m_chrome->GetToolbar().TickMenus          (nowMs);
+            m_shell.m_chrome->GetStatus().GetBar().TickMenus (nowMs);
 
             m_d3dRenderer.MarkRedrawNeeded();
         }

@@ -157,14 +157,12 @@ void DxuiDialogWindow::Layout (const RECT & boundsPx, const DxuiDpiScaler & scal
 
         for (i = 0; i < right.size(); ++i)
         {
-            right[i]->button->Layout (rRects[i]);
-            right[i]->button->SetDpi  (scaler.GetDpi());
+            right[i]->button->Layout (rRects[i], scaler);
         }
 
         for (i = 0; i < left.size(); ++i)
         {
-            left[i]->button->Layout (lRects[i]);
-            left[i]->button->SetDpi  (scaler.GetDpi());
+            left[i]->button->Layout (lRects[i], scaler);
         }
     }
 }

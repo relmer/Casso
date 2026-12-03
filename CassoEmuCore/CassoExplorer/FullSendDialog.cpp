@@ -175,6 +175,7 @@ std::wstring FullSendPanel::DescribeSummary (const FullSendSnapshot & snapshot, 
         case FullSendActivity::EditingPrefix:   text = prefix + L"a file name prefix is being typed on the Apple";           break;
         case FullSendActivity::Checking:        text = prefix + std::format (L"checking drive {}, {}", snapshot.drive, tally); break;
         case FullSendActivity::Validating:      text = prefix + std::format (L"validating the image, {}", tally);             break;
+        case FullSendActivity::Saving:          text = prefix + std::format (L"saving the image, {}", tally);                 break;
         default:                                                                                                                break;
     }
 
@@ -209,7 +210,7 @@ std::wstring FullSendPanel::DescribeSummary (const FullSendSnapshot & snapshot, 
 std::wstring FullSendPanel::DescribeCell (const FullSendDriveStatus & drive, int position)
 {
     std::wstring  track = (position % 4 == 0) ? std::format (L"Track {}", position / 4) : std::format (L"Track {:.2f}", position / 4.0);
-    std::wstring  state = L"not read yet";
+    std::wstring  state = drive.writing ? L"not written yet" : L"not read yet";
 
 
 
@@ -227,11 +228,12 @@ std::wstring FullSendPanel::DescribeCell (const FullSendDriveStatus & drive, int
     {
         switch (drive.tracks[(size_t) position / 4])
         {
-            case FullSendTrackMark::Read:       state = L"read";                                  break;
-            case FullSendTrackMark::Verified:   state = L"read and verified";                     break;
-            case FullSendTrackMark::Unreliable: state = L"a sector's reads disagree";             break;
-            case FullSendTrackMark::Unreadable: state = L"a sector could not be read";            break;
-            default:                                                                              break;
+            case FullSendTrackMark::Read:       state = drive.writing ? L"written" : L"read";                           break;
+            case FullSendTrackMark::Verified:   state = drive.writing ? L"written and verified" : L"read and verified"; break;
+            case FullSendTrackMark::NotInImage: state = L"no data in the image";                                        break;
+            case FullSendTrackMark::Unreliable: state = L"a sector's reads disagree";                                   break;
+            case FullSendTrackMark::Unreadable: state = L"a sector could not be read";                                  break;
+            default:                                                                                                    break;
         }
     }
 
@@ -650,6 +652,7 @@ std::wstring FullSendPanel::DescribeActivity (const FullSendSnapshot & snapshot,
         case FullSendActivity::Capturing:       return std::format (L"The disk in drive {} is likely copy-protected; using raw capture mode.", snapshot.drive);
         case FullSendActivity::WaitingForDisk:  return std::format (L"The {} is waiting for more disks to send.", apple);
         case FullSendActivity::Validating:      return std::format (L"Validating the image of the disk in drive {}: booting it to check that it runs.", snapshot.drive);
+        case FullSendActivity::Saving:          return std::format (L"Saving the image of the disk in drive {}.", snapshot.drive);
         case FullSendActivity::WaitingForApple: return std::format (L"Waiting for the Apple to reply, {}.", FormatSeconds (snapshot.waited));
         case FullSendActivity::EditingPrefix:   return L"A file name prefix is being typed on the Apple.";
         case FullSendActivity::Ended:           return L"The session ended. " + TextEncoding::NarrowToWide (snapshot.reason);
@@ -683,6 +686,7 @@ std::wstring FullSendPanel::DescribeDrive (const FullSendDriveStatus & drive)
         case FullSendDiskState::Duplicate: state = L"Duplicate";                             break;
         case FullSendDiskState::Empty:     state = L"Unformatted, or no disk";               break;
         case FullSendDiskState::Blank:     state = L"Blank";                                 break;
+        case FullSendDiskState::Failed:    state = L"Failed";                                break;
         default:                           state = L"No disk read yet";                      break;
     }
 
@@ -718,6 +722,11 @@ std::wstring FullSendPanel::DescribeTimes (const FullSendDriveStatus & drive)
         return std::format (L"Took {}", FormatSeconds (drive.elapsed));
     }
 
+    if (drive.state == FullSendDiskState::Failed)
+    {
+        return std::format (L"Failed after {}", FormatSeconds (drive.elapsed));
+    }
+
     if (!busy)
     {
         return std::wstring();
@@ -729,6 +738,41 @@ std::wstring FullSendPanel::DescribeTimes (const FullSendDriveStatus & drive)
     }
 
     return std::format (L"{} elapsed, about {} left", FormatSeconds (drive.elapsed), FormatSeconds (drive.secondsLeft));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendPanel::DescribeBlocks
+//
+//  A 3.5-inch disk's size, the blocks read, and the unreadable ones.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring FullSendPanel::DescribeBlocks (const FullSendDriveStatus & drive)
+{
+    std::wstring  line = std::format (L"{}K", drive.GetSizeKb());
+
+
+
+    if (drive.state == FullSendDiskState::Sending)
+    {
+        line += std::format (L", {} of {} blocks {}", drive.blocksRead, drive.blocks, drive.writing ? L"written" : L"read");
+    }
+
+    if (drive.badBlocks == 1)
+    {
+        line += L", 1 unreadable block";
+    }
+    else if (drive.badBlocks > 1)
+    {
+        line += std::format (L", {} unreadable blocks", drive.badBlocks);
+    }
+
+    return line;
 }
 
 
@@ -926,8 +970,11 @@ void FullSendPanel::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, con
     float     section = m_scaler.ToPxf (kSectionGapDip);
     float     column  = (width - gap) * 0.5f;
     float     top     = (float) bounds.top;
-    float     first   = 0.0f;
-    float     second  = 0.0f;
+    float     rowTop  = 0.0f;
+    float     bottom  = 0.0f;
+    int       placed  = 0;
+    int       across  = 0;
+    int       present = 0;
     float     gain    = m_magnifier.GetStrength ((int64_t) GetTickCount64());
     MapSpans  spans   = {};
 
@@ -943,15 +990,15 @@ void FullSendPanel::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, con
     m_activity = {};
     m_theme    = &theme;
 
+    //  A window made shorter than the drives and the activity cuts them off
+    //  at its edge instead of drawing them over the controls below.
+    painter.PushClip (left, top, width, (float) (bounds.bottom - bounds.top));
+
     UpdateCover (gain);
 
     m_maps = {};
 
-    if (m_view.isJob)
-    {
-        column = width;
-    }
-    else
+    if (!m_view.isJob)
     {
         DrawLine (text, DescribeActivity (m_view.snapshot, m_view.machine), left, top, width, theme.Foreground(), true);
 
@@ -963,19 +1010,33 @@ void FullSendPanel::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, con
         top += m_scaler.ToPxf (kHeadingDip) + section;
     }
 
-    //  A drive the Apple lacks is omitted, and the other one is at the left.
-    first  = top;
-    second = top;
+    //  A drive the Apple lacks is omitted, and the next one takes its place,
+    //  two to a row. Up to kFullDrives drives are drawn whole; past that, a
+    //  drive that isn't busy is a heading and its disk's line.
+    across  = (column * 2.0f + gap > width + 0.5f) ? 1 : 2;
+    rowTop  = top;
+    bottom  = top;
+    present = (int) std::count (m_view.snapshot.present.begin(), m_view.snapshot.present.end(), true);
 
-    if (m_view.snapshot.present[0])
+    for (size_t i = 0; i < FullSendScreen::kDrives; i++)
     {
-        first = PaintDrive (painter, text, theme, 1, m_view.snapshot.drives[0], left, top, column);
-    }
+        const FullSendDriveStatus  & drive = m_view.snapshot.drives[i];
+        bool                         busy  = drive.state == FullSendDiskState::Sending || drive.state == FullSendDiskState::Capturing;
+        float                        x     = left + (float) (placed % across) * (column + gap);
 
-    //  Side by side only when both fit; a job's one column is the width.
-    if (m_view.snapshot.present[1] && (!m_view.snapshot.present[0] || left + column + gap + column <= left + width + 0.5f))
-    {
-        second = PaintDrive (painter, text, theme, 2, m_view.snapshot.drives[1], m_view.snapshot.present[0] ? left + column + gap : left, top, column);
+        if (!m_view.snapshot.present[i])
+        {
+            continue;
+        }
+
+        if (placed > 0 && placed % across == 0)
+        {
+            rowTop = bottom + section * 0.5f;
+        }
+
+        bottom = std::max (bottom, (present > kFullDrives && !busy) ? PaintCompactDrive (text, theme, (int) i + 1, drive, x, rowTop, column)
+                                                                    : PaintDrive (painter, text, theme, (int) i + 1, drive, x, rowTop, column));
+        placed++;
     }
 
     //  A magnified map's cells are drawn over the text near them: the text
@@ -989,7 +1050,7 @@ void FullSendPanel::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, con
         PaintCells (painter, theme, m_view.snapshot.drives[(size_t) m_hotDrive], m_maps[(size_t) m_hotDrive], spans);
     }
 
-    top = std::max (first, second) + section * 0.5f;
+    top = bottom + section * 0.5f;
 
     top = PaintLegend (painter, text, theme, top) + section;
 
@@ -1002,6 +1063,8 @@ void FullSendPanel::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, con
     }
 
     PaintActivity (painter, text, theme, top);
+
+    painter.PopClip();
 }
 
 
@@ -1034,12 +1097,26 @@ float FullSendPanel::PaintDrive (IDxuiPainter & painter, IDxuiTextRenderer & tex
 
 
 
-    DrawLine (text, std::format (L"Drive {}", number), left, top, width, theme.HeadingForeground(), true);
+    DrawLine (text, m_view.driveNames[(size_t) number - 1].empty() ? std::format (L"Drive {}", number) : m_view.driveNames[(size_t) number - 1], left, top, width, theme.HeadingForeground(), true);
     DrawLine (text, DescribeDrive (drive), left, top, width, theme.ForegroundMuted(), false, DxuiTextHAlign::Right);
     top += heading;
 
     DrawLine (text, title, left, top, width, theme.Foreground());
     top += lineH + space * 2.0f;
+
+    //  A 3.5-inch disk has no tracks to map: its bar spans the column.
+    if (drive.IsBlockDisk())
+    {
+        PaintBar (painter, theme, drive, left, top, width - space, busy);
+        top += barH + space * 2.0f;
+
+        DrawLine (text, DescribeTimes (drive), left, top, width, theme.ForegroundMuted());
+        top += lineH;
+
+        DrawLine (text, DescribeBlocks (drive), left, top, width, theme.ForegroundMuted());
+
+        return top + lineH;
+    }
 
     //  The map at rest, unless Paint draws it magnified after the text.
     m_maps[(size_t) number - 1] = { true, left, top, pitch, pitch - space, cellH, header, width };
@@ -1057,12 +1134,7 @@ float FullSendPanel::PaintDrive (IDxuiPainter & painter, IDxuiTextRenderer & tex
 
     top += cellH + space * 4.0f;
 
-    painter.FillRect (left, top, pitch * FullSendDriveStatus::kTracks - space, barH, theme.BackgroundElevated());
-
-    if (busy || drive.state == FullSendDiskState::Sent)
-    {
-        PaintProgress (painter, left, top, (pitch * FullSendDriveStatus::kTracks - space) * (float) std::clamp (drive.percent, 0, 100) / 100.0f, barH, busy);
-    }
+    PaintBar (painter, theme, drive, left, top, pitch * FullSendDriveStatus::kTracks - space, busy);
 
     top += barH + space * 2.0f;
 
@@ -1070,6 +1142,37 @@ float FullSendPanel::PaintDrive (IDxuiPainter & painter, IDxuiTextRenderer & tex
     top += lineH;
 
     DrawLine (text, DescribeCapture (drive), left, top, width, theme.ForegroundMuted());
+
+    return top + lineH;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendPanel::PaintCompactDrive
+//
+//  A drive that isn't busy, when there are too many to draw whole: its
+//  heading and state, and its disk's title. Returns the bottom.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+float FullSendPanel::PaintCompactDrive (IDxuiTextRenderer & text, const IDxuiTheme & theme, int number, const FullSendDriveStatus & drive, float left, float top, float width) const
+{
+    float         heading = m_scaler.ToPxf (kHeadingDip);
+    float         lineH   = m_scaler.ToPxf (kLineDip);
+    std::wstring  name    = m_view.driveNames[(size_t) number - 1];
+    std::wstring  title   = drive.title.empty() ? std::wstring (L"No disk") : TextEncoding::NarrowToWide (drive.title);
+
+
+
+    DrawLine (text, name.empty() ? std::format (L"Drive {}", number) : name, left, top, width, theme.HeadingForeground(), true);
+    DrawLine (text, DescribeDrive (drive), left, top, width, theme.ForegroundMuted(), false, DxuiTextHAlign::Right);
+    top += heading;
+
+    DrawLine (text, title, left, top, width, theme.Foreground());
 
     return top + lineH;
 }
@@ -1104,6 +1207,11 @@ void FullSendPanel::PaintCells (IDxuiPainter & painter, const IDxuiTheme & theme
 
         painter.FillRect (span.left, cellTop, span.width, height, GetCellColor (drive, track, theme));
 
+        if (drive.positions.empty() && drive.tracks[(size_t) track] == FullSendTrackMark::NotInImage)
+        {
+            PaintNoData (painter, theme, span.left, cellTop, span.width, height);
+        }
+
         for (int quarter = 1; quarter < 4 && (size_t) (track * 4 + quarter) < drive.positions.size(); quarter++)
         {
             if (TryGetQuarterColor (drive.positions[(size_t) (track * 4 + quarter)], quarter, shade))
@@ -1112,6 +1220,29 @@ void FullSendPanel::PaintCells (IDxuiPainter & painter, const IDxuiTheme & theme
             }
         }
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendPanel::PaintNoData
+//
+//  A track with no data in the image: the cell's lower-right half is blue,
+//  below the diagonal from its bottom-left to its top-right corner.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void FullSendPanel::PaintNoData (IDxuiPainter & painter, const IDxuiTheme & theme, float left, float top, float width, float height)
+{
+    float  right  = left + width;
+    float  bottom = top + height;
+
+
+
+    painter.FillConvexQuad (right, top, right, bottom, left, bottom, left, bottom, GetColor (FullSendTrackMark::Read, theme));
 }
 
 
@@ -1146,6 +1277,33 @@ void FullSendPanel::UpdateCover (float strength) const
                     (LONG) std::floor (map.header),
                     (LONG) std::ceil  (std::max (map.left + map.width, spans.back().left + spans.back().width)),
                     (LONG) std::ceil  (map.top + map.cellH) };
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendPanel::PaintBar
+//
+//  A drive's progress bar: its track, and the part done once the disk is
+//  being read or has been sent.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void FullSendPanel::PaintBar (IDxuiPainter & painter, const IDxuiTheme & theme, const FullSendDriveStatus & drive, float left, float top, float width, bool isGrowing) const
+{
+    float  barH = m_scaler.ToPxf (kBarDip);
+
+
+
+    painter.FillRect (left, top, width, barH, theme.BackgroundElevated());
+
+    if (isGrowing || drive.state == FullSendDiskState::Sent)
+    {
+        PaintProgress (painter, left, top, width * (float) std::clamp (drive.percent, 0, 100) / 100.0f, barH, isGrowing);
     }
 }
 
@@ -1197,9 +1355,10 @@ float FullSendPanel::PaintLegend (IDxuiPainter & painter, IDxuiTextRenderer & te
     {
         uint32_t         color;
         const wchar_t  * label;
+        bool             noData = false;
     };
 
-    const Entry  entries[] =
+    const Entry  readEntries[] =
     {
         { GetColor (FullSendTrackMark::Read, theme),          L"Read" },
         { GetColor (FullSendTrackMark::Verified, theme),      L"Verified" },
@@ -1208,12 +1367,22 @@ float FullSendPanel::PaintLegend (IDxuiPainter & painter, IDxuiTextRenderer & te
         { GetColor (FullSendPositionMark::Unstable, theme),   L"Reads differ in length" },
     };
 
-    HRESULT  hr     = S_OK;
-    RECT     bounds = GetBounds();
-    float    x      = (float) bounds.left;
-    float    lineH  = m_scaler.ToPxf (kLineDip);
-    float    swatch = m_scaler.ToPxf (kSwatchDip);
-    float    gap    = m_scaler.ToPxf (kColumnGapDip);
+    const Entry  writeEntries[] =
+    {
+        { GetColor (FullSendTrackMark::Read, theme),          L"Written" },
+        { GetColor (FullSendTrackMark::Verified, theme),      L"Verified" },
+        { GetColor (FullSendTrackMark::NotInImage, theme),    L"No data in the image", true },
+    };
+
+    HRESULT                 hr      = S_OK;
+    RECT                    bounds  = GetBounds();
+    float                   x       = (float) bounds.left;
+    float                   lineH   = m_scaler.ToPxf (kLineDip);
+    float                   swatch  = m_scaler.ToPxf (kSwatchDip);
+    float                   gap     = m_scaler.ToPxf (kColumnGapDip);
+    bool                    writing = (m_view.snapshot.present[0] && m_view.snapshot.drives[0].writing)
+                                   || (m_view.snapshot.present[1] && m_view.snapshot.drives[1].writing);
+    std::span<const Entry>  entries = writing ? std::span<const Entry> (writeEntries) : std::span<const Entry> (readEntries);
 
 
 
@@ -1226,6 +1395,12 @@ float FullSendPanel::PaintLegend (IDxuiPainter & painter, IDxuiTextRenderer & te
         IGNORE_RETURN_VALUE (hr, S_OK);
 
         painter.FillRect (x, top + (lineH - swatch) * 0.5f, swatch, swatch, entry.color);
+
+        if (entry.noData)
+        {
+            PaintNoData (painter, theme, x, top + (lineH - swatch) * 0.5f, swatch, swatch);
+        }
+
         DrawLine (text, entry.label, x + swatch * 1.6f, top, width + swatch, theme.ForegroundMuted());
 
         x += swatch * 1.6f + width + gap;

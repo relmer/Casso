@@ -64,10 +64,11 @@ std::vector<ActionsTypes::Verb> CassoExplorerActions::GetListVerbs() const
     Location                   location    = m_browser.GetLocation();
     Location                   rowLocation;
     bool                       nested      = location.kind == Location::Kind::DiskDirectory && !location.innerPath.empty();
-    bool                       onDisk      = location.kind == Location::Kind::HostFolder || m_browser.GetSelection().AreSelectedRowsSearchFiles();
+    bool                       onDisk      = location.kind == Location::Kind::HostFolder || m_browser.GetSelection().AreSelectedRowsSearchFiles() || m_browser.GetSelection().AreSelectedRowsCassoFiles();
     std::wstring               partition;
     bool                       isPartition = m_partitions.TryGetTarget (partition);
     bool                       imageMenu   = false;
+    Verb                       labelVerb   = Verb::Separator;
 
 
 
@@ -165,6 +166,11 @@ std::vector<ActionsTypes::Verb> CassoExplorerActions::GetListVerbs() const
         if (!nested && writable && m_browser.GetVolumeKind() == VolumeKind::Pascal)
         {
             verbs.push_back (Verb::Krunch);
+        }
+
+        if (!nested && writable && !isPartition && TryGetVolumeLabelVerb (m_browser.GetVolumeKind(), labelVerb))
+        {
+            verbs.push_back (labelVerb);
         }
 
         if (isPartition)
@@ -314,9 +320,9 @@ std::vector<ActionsTypes::Verb> CassoExplorerActions::GetListVerbs() const
         verbs.push_back (Verb::MoreOptions);
     }
 
-    //  Into the folder shown, or onto a linked Apple's drive, from its
-    //  background or from the drive's row in its connection's list.
-    if (!m_browser.IsImageLocation() && (location.kind == Location::Kind::HostFolder || m_browser.IsAppleDriveLocation()) && selected == 0)
+    //  Into the folder or disk image shown, or onto a linked Apple's drive,
+    //  from its background or from the drive's row in its connection's list.
+    if (selected == 0 && (m_browser.IsVolumeLocation() || (!m_browser.IsImageLocation() && (location.kind == Location::Kind::HostFolder || m_browser.IsAppleDriveLocation()))))
     {
         verbs.push_back (Verb::Paste);
     }
@@ -379,6 +385,7 @@ void CassoExplorerActions::AddImageVerbs (bool onDisk, std::vector<Verb> & inOut
     std::vector<std::wstring>     imagePaths;
     std::vector<DiskImageFormat>  targets;
     bool                          one        = false;
+    Verb                          labelVerb  = Verb::Separator;
 
 
 
@@ -440,6 +447,11 @@ void CassoExplorerActions::AddImageVerbs (bool onDisk, std::vector<Verb> & inOut
     if (IsTargetPascal())
     {
         inOutVerbs.push_back (Verb::Krunch);
+    }
+
+    if (one && TryGetVolumeLabelVerb (GetImageKind (imagePaths[0]), labelVerb))
+    {
+        inOutVerbs.push_back (labelVerb);
     }
 
     inOutVerbs.push_back (Verb::Format);
@@ -1541,7 +1553,7 @@ void CassoExplorerActions::Append (Outcome & inOutOutcome, const DiskOperations:
             inOutOutcome.message += L"\n";
         }
 
-        inOutOutcome.message += DiskMessageText::ShortenPaths (TextEncoding::NarrowToWide (result.message));
+        inOutOutcome.message += DiskMessageText::ShortenPaths (DiskMessageText::MakeSentences (TextEncoding::NarrowToWide (result.message)));
     }
 
     if (!result.Succeeded())
@@ -1557,7 +1569,7 @@ void CassoExplorerActions::Append (Outcome & inOutOutcome, const DiskOperations:
     //  it could not decode does: the complaint is shown as a warning.
     if (result.Succeeded() && result.exitStatus == DiskCommandResult::kWithComplaints && !result.message.empty())
     {
-        ActionsCopy::AppendWarning (inOutOutcome, DiskMessageText::ShortenPaths (TextEncoding::NarrowToWide (result.message)));
+        ActionsCopy::AppendWarning (inOutOutcome, DiskMessageText::ShortenPaths (DiskMessageText::MakeSentences (TextEncoding::NarrowToWide (result.message))));
     }
 }
 
@@ -1600,22 +1612,29 @@ void CassoExplorerActions::FinishWrite (const std::wstring & imagePath)
 //  walks it. A file of the same name in the folder is replaced or skipped,
 //  or the copy gets a numbered name, by the choice `collision` returns. A
 //  raw copy has each file's bytes as they are on the volume, under its raw
-//  name.
+//  name. A hex dump is written as text in any host file style. `scope`
+//  selects the files written under the naming style.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-ActionsTypes::Outcome CassoExplorerActions::GetSelected (const std::wstring & hostFolder, HostFileNaming::Style style, const CollisionFn & collision, bool raw)
+ActionsTypes::Outcome CassoExplorerActions::GetSelected (const std::wstring & hostFolder, HostFileNaming::Style style, const CollisionFn & collision, CopyForm form, NamingScope scope)
 {
-    Outcome                    outcome;
-    std::vector<FileEntry>     entries;
-    std::vector<std::wstring>  hostNames;
-    std::vector<FileFormat>    formats;
-    std::string                image     = TextEncoding::WideToNarrow (m_browser.GetLocation().path);
-    VolumeKind                 kind      = m_browser.GetVolumeKind();
-    bool                       converted = false;
-    int                        index     = 0;
-    int                        count     = 0;
-    size_t                     i         = 0;
+    Outcome                     outcome;
+    std::vector<FileEntry>      entries;
+    std::vector<std::wstring>   hostNames;
+    std::vector<FileFormat>     formats;
+    std::vector<DecodeOptions>  options;
+    std::vector<Encoding>       encodings;
+    std::vector<bool>           wrapped;
+    std::string                 image     = TextEncoding::WideToNarrow (m_browser.GetLocation().path);
+    VolumeKind                  kind      = m_browser.GetVolumeKind();
+    bool                        raw       = form == CopyForm::Raw;
+    bool                        hexDump   = form == CopyForm::HexDump;
+    bool                        converted = false;
+    bool                        named     = false;
+    int                         index     = 0;
+    int                         count     = 0;
+    size_t                      i         = 0;
 
 
 
@@ -1624,18 +1643,50 @@ ActionsTypes::Outcome CassoExplorerActions::GetSelected (const std::wstring & ho
         return m_appleDrive.GetFromAppleDrive (hostFolder, style, collision);
     }
 
+    if (scope == NamingScope::ByStyle)
+    {
+        scope = (style == HostFileNaming::Style::AppleSingle) ? NamingScope::All : NamingScope::Unconverted;
+    }
+
+    //  All files under the naming style are copied unconverted, as a raw copy
+    //  is. A hex dump converts every file.
+    raw = raw || (scope == NamingScope::All && !hexDump);
+
     m_browser.GetSelection().GetSelectedEntries (entries);
 
     for (const FileEntry & entry : entries)
     {
-        formats.push_back ((raw || style == HostFileNaming::Style::AppleSingle) ? FileFormat::None
-                                                                                : CopyOutConversion::Find (m_browser.GetOperations(), image, BrowserRowPaths::GetEntryPath (m_browser.GetLocation(), entry), entry, kind,
-                                                                                                           m_browser.GetPreviewer().GetViewState().GetDecodeOptions (m_browser.GetLocation().path, BrowserRowPaths::GetEntryPath (m_browser.GetLocation(), entry))));
-        hostNames.push_back (entry.isDirectory ? std::wstring() : DragPayload::GetHostName (entry, kind, style, converted, formats.back(), raw));
+        std::string  entryPath = BrowserRowPaths::GetEntryPath (m_browser.GetLocation(), entry);
 
+        options.push_back (m_browser.GetPreviewer().GetViewState().GetDecodeOptions (m_browser.GetLocation().path, entryPath));
+        options.back().hexDump = hexDump;
+
+        formats.push_back (raw ? FileFormat::None : CopyOutConversion::Find (m_browser.GetOperations(), image, entryPath, entry, kind, options.back()));
+        hostNames.push_back (entry.isDirectory ? std::wstring() : DragPayload::GetHostName (entry, kind, HostFileNaming::Style::Descriptive, converted, formats.back(), raw));
+        encodings.push_back (GetEncoding (entry, kind));
+        wrapped.push_back (false);
+
+        if (entry.isDirectory)
+        {
+            continue;
+        }
+
+        //  A file that isn't converted has a plain name, or one in the naming
+        //  style, in which an AppleSingle file holds it whole.
         if (converted)
         {
-            BasicListingOutput::RenameForOptions (hostNames.back(), m_browser.GetPreviewer().GetViewState().GetDecodeOptions (m_browser.GetLocation().path, BrowserRowPaths::GetEntryPath (m_browser.GetLocation(), entry)));
+            BasicListingOutput::RenameForOptions (hostNames.back(), options.back());
+        }
+        else if (scope == NamingScope::None && !raw)
+        {
+            hostNames.back() = HostFileNaming::MakeHostLegal (entry.name, named);
+            encodings.back() = Encoding::Verbatim;
+        }
+        else
+        {
+            hostNames.back() = DragPayload::GetHostName (entry, kind, style, named, FileFormat::None, true);
+            encodings.back() = Encoding::Verbatim;
+            wrapped.back()   = style == HostFileNaming::Style::AppleSingle;
         }
     }
 
@@ -1659,14 +1710,14 @@ ActionsTypes::Outcome CassoExplorerActions::GetSelected (const std::wstring & ho
             continue;
         }
 
-        if (style == HostFileNaming::Style::AppleSingle)
+        if (wrapped[at])
         {
             m_appleDrive.GetAppleSingle (image, entry, hostPath, outcome);
             continue;
         }
 
-        Append (outcome, CopyOutConversion::GetToFile (m_browser.GetOperations(), m_fs, m_browser.GetPreviewer().GetViewState().GetDecodeOptions (m_browser.GetLocation().path, BrowserRowPaths::GetEntryPath (m_browser.GetLocation(), entry)),
-                                                       image, BrowserRowPaths::GetEntryPath (m_browser.GetLocation(), entry), entry, kind, formats[at], raw ? Encoding::Verbatim : GetEncoding (entry, kind), hostPath));
+        Append (outcome, CopyOutConversion::GetToFile (m_browser.GetOperations(), m_fs, options[at], image, BrowserRowPaths::GetEntryPath (m_browser.GetLocation(), entry),
+                                                       entry, kind, formats[at], encodings[at], hostPath));
     }
 
     return outcome;
@@ -2567,32 +2618,163 @@ bool CassoExplorerActions::IsTargetPascal() const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool CassoExplorerActions::IsImagePascal (const std::wstring & image) const
+bool CassoExplorerActions::IsImagePascal (const std::wstring & image, bool canRead) const
 {
+    return GetImageKind (image, canRead) == VolumeKind::Pascal;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoExplorerActions::GetImageKind
+//
+//  From the catalog the list or the preview read, or from the file system
+//  the facts worker read for the list. The image is read here only when
+//  canRead is set: the command bar's state is computed on every paint, so
+//  the verbs that depend on the file system are left off until the facts
+//  worker has read the image.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+VolumeKind CassoExplorerActions::GetImageKind (const std::wstring & image, bool canRead) const
+{
+    static constexpr VolumeKind  kNamedKinds[] = { VolumeKind::Dos33, VolumeKind::ProDos, VolumeKind::Pascal, VolumeKind::Hfs, VolumeKind::Cpm };
+
+
+
     VolumeListing    listing;
+    VolumeFacts      volume;
     VolumeKind       kind  = VolumeKind::Unknown;
     ImageFacts     * facts = nullptr;
-    bool             read  = false;
+    bool             known = false;
 
 
 
     if (image.empty())
     {
-        return false;
+        return VolumeKind::Unknown;
     }
 
     facts = &GetImageFacts (image);
 
-    //  The catalog the list or the preview read, when there is one.
     if (!facts->checkedKind)
     {
-        read               = m_browser.GetBrowserModel().TryGetCachedCatalog (image, listing, kind)
-                          || m_browser.GetOperations().List (TextEncoding::WideToNarrow (image), listing, kind).Succeeded();
-        facts->isPascal    = read && kind == VolumeKind::Pascal;
-        facts->checkedKind = true;
+        if (m_browser.GetBrowserModel().TryGetCachedCatalog (image, listing, kind))
+        {
+            known = true;
+        }
+        else if (m_browser.TryGetVolumeFacts (image, facts->stamp, volume))
+        {
+            for (VolumeKind named : kNamedKinds)
+            {
+                if (volume.fileSystem == TextEncoding::NarrowToWide (VolumeImage::GetSystemName (named)))
+                {
+                    kind = named;
+                }
+            }
+
+            known = true;
+        }
+        else if (canRead)
+        {
+            kind  = m_browser.GetOperations().List (TextEncoding::WideToNarrow (image), listing, kind).Succeeded() ? kind : VolumeKind::Unknown;
+            known = true;
+        }
+
+        facts->kind        = known ? kind : VolumeKind::Unknown;
+        facts->checkedKind = known;
     }
 
-    return facts->isPascal;
+    return facts->kind;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoExplorerActions::TryGetVolumeLabelVerb
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoExplorerActions::TryGetVolumeLabelVerb (VolumeKind kind, Verb & outVerb)
+{
+    switch (kind)
+    {
+        case VolumeKind::Dos33:  outVerb = Verb::ChangeVolumeNumber; return true;
+        case VolumeKind::ProDos: outVerb = Verb::ChangeVolumeName;   return true;
+        case VolumeKind::Pascal: outVerb = Verb::ChangeVolumeName;   return true;
+        default:                                                    return false;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoExplorerActions::TryGetVolumeLabel
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoExplorerActions::TryGetVolumeLabel (std::wstring & outLabel) const
+{
+    VolumeListing  listing;
+    VolumeKind     kind   = VolumeKind::Unknown;
+    bool           listed = m_browser.GetOperations().List (TextEncoding::WideToNarrow (GetFormatTarget()), listing, kind).Succeeded();
+
+
+
+    outLabel = (kind == VolumeKind::Dos33) ? std::to_wstring (listing.volumeNumber) : TextEncoding::NarrowToWide (listing.volumeName);
+
+    return listed;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoExplorerActions::SetVolumeName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+ActionsTypes::Outcome CassoExplorerActions::SetVolumeName (const std::wstring & name)
+{
+    Outcome  outcome;
+
+
+
+    Append (outcome, m_browser.GetOperations().SetVolumeName (TextEncoding::WideToNarrow (GetFormatTarget()), TextEncoding::WideToNarrow (name)));
+
+    return outcome;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoExplorerActions::SetVolumeNumber
+//
+////////////////////////////////////////////////////////////////////////////////
+
+ActionsTypes::Outcome CassoExplorerActions::SetVolumeNumber (Byte number)
+{
+    Outcome  outcome;
+
+
+
+    Append (outcome, m_browser.GetOperations().SetVolumeNumber (TextEncoding::WideToNarrow (GetFormatTarget()), number));
+
+    return outcome;
 }
 
 

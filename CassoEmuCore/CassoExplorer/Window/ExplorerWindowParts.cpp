@@ -220,13 +220,25 @@ void ExplorerWindowParts::CreateControls()
 
 void ExplorerWindowParts::Configure()
 {
-    HWND  hwnd = context.window.GetHwnd();
-    int   dpi  = (hwnd != nullptr) ? (int) GetDpiForWindow (hwnd) : (int) DxuiDpiScaler::kBaseDpi;
+    HWND               hwnd  = context.window.GetHwnd();
+    int                dpi   = (hwnd != nullptr) ? (int) GetDpiForWindow (hwnd) : (int) DxuiDpiScaler::kBaseDpi;
+    Win32ShellIcons  * shell = dynamic_cast<Win32ShellIcons *> (services.shellIcons.get());
 
 
 
     services.shellIcons->SetSizePx (MulDiv (DxuiTreeView::s_kIconDip, dpi, (int) DxuiDpiScaler::kBaseDpi));
     context.browser.SetShellIcons (services.shellIcons.get());
+
+    //  With a window to post to, the tree starts with its fixed roots, and
+    //  the shell's are added when the read finishes.
+    if (hwnd != nullptr && services.shellVerbs != nullptr)
+    {
+        shellRoots = std::make_unique<PickerShellRoots> (&PickerShellRoots::ReadFromShell);
+        shellRoots->SetTarget (hwnd, (UINT) AppMessage::ExplorerShellListed);
+        shellRoots->Refresh();
+        context.browser.GetTreeModel().SetShellRoots ({}, {});
+    }
+
     context.browser.SetShellVerbs (services.shellVerbs.get());
     context.browser.GetPreviewer().GetMonitorChoice().SetPreviewMonitor (preview.GetPicture().GetMonitor(), context.prefs.previewCustomArgb);
     context.browser.GetPreviewer().GetViewState().SetDefaultDecodeOptions (context.prefs.copyOptions);
@@ -235,9 +247,48 @@ void ExplorerWindowParts::Configure()
     treePane.ApplyNavPaneOptions();
     listPane.SizeListIcons();
     listPane.StartLoaders();
+
+    //  The tree's icons load in the background when the shell supplies them;
+    //  a test's stand-in loads none.
+    if (shell != nullptr)
+    {
+        shell->LoadTreeInBackground (hwnd, (UINT) AppMessage::ExplorerTreeIcons);
+        listPane.GetBars().StartReading (hwnd, (UINT) AppMessage::ExplorerCardRead);
+    }
+
     services.infoTips->Start (hwnd, (UINT) AppMessage::ExplorerInfoTip);
 
     layout.ConfigureWidgets();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerWindowParts::TakeShellRoots
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExplorerWindowParts::TakeShellRoots()
+{
+    PickerShellRoots::Folders  navRoots;
+    PickerShellRoots::Folders  pinned;
+
+
+
+    if (shellRoots == nullptr || !shellRoots->TryGet (navRoots, pinned))
+    {
+        return;
+    }
+
+    shellRoots.reset();
+
+    context.browser.GetTreeModel().SetShellRoots (std::move (navRoots), std::move (pinned));
+    context.browser.GetTreeModel().SetShellVerbs (services.shellVerbs.get());
+    treePane.RefreshTree();
+    treePane.RevealLocationInTree();
 }
 
 
@@ -326,9 +377,18 @@ bool ExplorerWindowParts::HandleAppMessage (UINT msg, WPARAM wParam, LPARAM lPar
             listPane.HandleShellListed (key);
         }
 
-        //  A disk image decoded for the preview: the preview is made again,
-        //  and the decode is now cached.
-        if (!context.browser.GetPreviewer().GetDiskImages().GetDecodes().TakeArrivedKeys().empty())
+        for (const std::wstring & key : context.browser.GetLoader().GetCassoImages().TakeArrivedKeys())
+        {
+            listPane.HandleShellListed (key);
+        }
+
+        treePane.ApplyChildChecks();
+        TakeShellRoots();
+
+        //  A disk image decoded or listed for the preview: the preview is made
+        //  again, from the cached decode or the listing.
+        if (!context.browser.GetPreviewer().GetDiskImages().GetDecodes().TakeArrivedKeys().empty()
+            | !context.browser.GetPreviewer().GetDiskImages().GetListings().TakeArrivedKeys().empty())
         {
             context.browser.GetPreviewer().UpdatePreview();
             preview.FillPreview();
@@ -361,6 +421,12 @@ bool ExplorerWindowParts::HandleAppMessage (UINT msg, WPARAM wParam, LPARAM lPar
         return true;
     }
 
+    if (msg == (UINT) AppMessage::ExplorerPasteDone)
+    {
+        clipboard.FinishPaste (std::unique_ptr<ExplorerClipboard::PendingPaste> ((ExplorerClipboard::PendingPaste *) lParam));
+        return true;
+    }
+
     if (msg == (UINT) AppMessage::ExplorerInfoTip)
     {
         listPane.RefreshTip();
@@ -378,6 +444,24 @@ bool ExplorerWindowParts::HandleAppMessage (UINT msg, WPARAM wParam, LPARAM lPar
         if (context.browser.ApplyVolumeFacts())
         {
             listPane.RefreshVolumeCells();
+        }
+
+        return true;
+    }
+
+    if (msg == (UINT) AppMessage::ExplorerCardRead)
+    {
+        listPane.HandleCardRead();
+        return true;
+    }
+
+    if (msg == (UINT) AppMessage::ExplorerTreeIcons)
+    {
+        Win32ShellIcons *  shell = dynamic_cast<Win32ShellIcons *> (services.shellIcons.get());
+
+        if (shell != nullptr && shell->TakeLoaded())
+        {
+            treePane.RefreshTreeIcons();
         }
 
         return true;

@@ -499,7 +499,7 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName)
         m_shell.m_machine.DetachSerialPorts();
         m_shell.m_machine.GetOwnedDevices().clear();
         m_shell.m_machine.GetVideoModes().clear();
-        m_shell.m_machine.GetMemoryBus() = MemoryBus();
+        m_shell.m_machine.ResetMemoryBus();
         m_shell.m_machine.GetRefs()      = {};
         m_shell.m_machine.SetMmu (nullptr);
 
@@ -578,6 +578,14 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName)
     if (!m_shell.m_disks->GetManager()->HasSlot6Controller())
     {
         carryDisk1.clear();
+        carryDisk2.clear();
+    }
+
+    // A drive 2 disk stays behind when the new configuration has no drive 2,
+    // such as a //c whose port no longer has a 5.25-inch drive. Mounting it
+    // fails with an error on every switch and reboot.
+    if (!m_shell.m_machine.GetDiskStore().IsDriveAttached (6, 1))
+    {
         carryDisk2.clear();
     }
 

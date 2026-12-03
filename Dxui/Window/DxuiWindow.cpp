@@ -149,7 +149,7 @@ void DxuiWindow::AttachSource()
         [this] () { return HasTopLayer(); },
         [this] (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
         {
-            PaintTopLayer (painter, text, theme);
+            DxuiPanel::PaintTopLayer (painter, text, theme);
         });
 
     // What a drag shows gets a flush above both, so it covers their pictures.
@@ -564,6 +564,27 @@ void DxuiWindow::SetTitle (const std::wstring & title, size_t markAt)
     if (m_source != nullptr)
     {
         m_source->SetTitle (title, markAt);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetTitle
+//
+//  An unsaved-changes dot at each position in `marks`, as for a window
+//  that edits two files.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiWindow::SetTitle (const std::wstring & title, const std::vector<size_t> & marks)
+{
+    if (m_source != nullptr)
+    {
+        m_source->SetTitle (title, marks);
     }
 }
 

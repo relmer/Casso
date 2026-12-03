@@ -5,6 +5,7 @@
 #include "CassoExplorer/Browser/IBrowserSelectionSource.h"
 #include "CassoExplorer/Model/BrowserModel.h"
 #include "CassoExplorer/Model/CatalogModel.h"
+#include "CassoExplorer/Model/CollectionQuery.h"
 #include "CassoExplorer/Model/SearchQuery.h"
 #include "CassoExplorer/Model/TreeModel.h"
 #include "Machines/Apple2/Common/VolumeTypes.h"
@@ -384,6 +385,34 @@ bool BrowserSelection::TryGetSelectedShellIds (std::vector<std::wstring> & outId
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BrowserSelection::AreSelectedRowsCassoFiles
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BrowserSelection::AreSelectedRowsCassoFiles() const
+{
+    if (m_selectedRows.empty() || !IsCassoNodeLocation (m_source.GetLocation()))
+    {
+        return false;
+    }
+
+    for (int row : m_selectedRows)
+    {
+        if (row < 0 || (size_t) row >= m_rows.size() || m_rows[(size_t) row].hostPath.empty() || !m_rows[(size_t) row].imagePath.empty() || m_rows[(size_t) row].isStockDisk)
+        {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BrowserSelection::AreSelectedRowsSearchFiles
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -412,6 +441,34 @@ bool BrowserSelection::AreSelectedRowsSearchFiles() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BrowserSelection::CanOpenSelectedRowLocation
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BrowserSelection::CanOpenSelectedRowLocation() const
+{
+    const std::wstring &  path  = m_source.GetLocation().path;
+    bool                  mixed = SearchQuery::IsId (path) || CollectionQuery::IsId (path) || IsCassoNodeLocation (m_source.GetLocation());
+    int                   row   = m_selectedRows.empty() ? -1 : m_selectedRows[0];
+
+
+
+    if (!mixed || m_selectedRows.size() != 1 || row < 0 || (size_t) row >= m_rows.size())
+    {
+        return false;
+    }
+
+    const CatalogRow &  entry = m_rows[(size_t) row];
+
+    return !entry.hostPath.empty() && entry.imagePath.empty() && !(entry.isStockDisk && !entry.stockDownloaded);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BrowserSelection::AreSelectedRowsImages
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -419,17 +476,22 @@ bool BrowserSelection::AreSelectedRowsSearchFiles() const
 bool BrowserSelection::AreSelectedRowsImages() const
 {
     bool  search = AreSelectedRowsSearchFiles();
+    bool  casso  = IsCassoNodeLocation (m_source.GetLocation());
 
 
 
-    if (m_source.IsImageLocation() || m_selectedRows.empty() || (m_source.GetLocation().kind != Location::Kind::HostFolder && !search))
+    if (m_source.IsImageLocation() || m_selectedRows.empty() || (m_source.GetLocation().kind != Location::Kind::HostFolder && !search && !casso))
     {
         return false;
     }
 
     for (int row : m_selectedRows)
     {
-        if (!m_rows[row].isDiskImage || (search && !m_rows[row].containerPath.empty()))
+        const CatalogRow  & entry      = m_rows[row];
+        bool                isInZip    = search && !entry.containerPath.empty();
+        bool                isUnloaded = casso && (entry.hostPath.empty() || (entry.isStockDisk && !entry.stockDownloaded));
+
+        if (!entry.isDiskImage || isInZip || isUnloaded)
         {
             return false;
         }

@@ -221,6 +221,15 @@ bool DxuiTextViewHitTest::TryGetLinkAt (POINT point, int & outRow, int & outSpan
         return true;
     }
 
+    //  A link row is a link across its text, with no span.
+    if (row->link)
+    {
+        outRow  = line->row;
+        outSpan = -1;
+        outRect = RECT { (LONG) m_viewport.textLeft, (LONG) top, (LONG) m_viewport.bounds.right, (LONG) (top + m_layout.GetLineHeightPx (lineIndex)) };
+        return true;
+    }
+
     return false;
 }
 

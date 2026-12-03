@@ -3,7 +3,7 @@
 #include "FileTypes/OmfFile.h"
 #include "Core/TextEncoding.h"
 #include "FileTypes/AppleWorks.h"
-#include "FileTypes/Disassembler65816.h"
+#include "FileTypes/OmfListing.h"
 #include "FileTypes/TextCharset.h"
 #include "Machines/Apple2/Common/VolumeImage.h"
 
@@ -351,78 +351,20 @@ std::wstring OmfFile::ReadExpression (Reader & reader)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  OmfFile::AppendHex
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void OmfFile::AppendHex (std::span<const Byte> bytes, const std::wstring & indent, std::vector<std::wstring> & outLines)
-{
-    for (size_t start = 0; start < bytes.size(); start += kHexPerLine)
-    {
-        std::wstring  line = indent + std::format (L"{:04X}:", start);
-
-        for (size_t i = start; i < std::min (bytes.size(), start + kHexPerLine); i++)
-        {
-            line += std::format (L" {:02X}", bytes[i]);
-        }
-
-        outLines.push_back (std::move (line));
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  OmfFile::AppendCode
-//
-//  Each CONST or LCONST record is disassembled separately, so an
-//  instruction whose operand is an expression record is cut short.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void OmfFile::AppendCode (std::span<const Byte> bytes, uint32_t address, const std::wstring & indent, std::vector<std::wstring> & outLines)
-{
-    std::vector<DisassembledInstruction>  lines;
-
-
-
-    Disassembler65816::Disassemble (bytes, (Word) address, true, true, lines);
-
-    for (const DisassembledInstruction & line : lines)
-    {
-        outLines.push_back (indent + TextEncoding::NarrowToWide (Disassembler::FormatLine (line)));
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  OmfFile::DecodeRecords
+//  OmfFile::BuildImage
 //
 //  A GLOBAL, LOCAL, EQU or GEQU record's length is a byte in version 1 and
-//  a word after. An opcode not in the appendix ends the segment's listing.
-//  A byte's address is the segment's origin plus the bytes of the CONST,
-//  LCONST, DS and expression records ahead of it.
+//  a word after. An opcode not in the appendix ends the segment's image.
+//  CONST and LCONST bytes are copied, DS and expression records are zeros,
+//  and each other record is a note at the offset it comes at.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void OmfFile::DecodeRecords (const Header & header, std::span<const Byte> segment, std::vector<std::wstring> & outLines)
+void OmfFile::BuildImage (const Header & header, std::span<const Byte> segment, OmfSegmentImage & outImage)
 {
-    static constexpr const wchar_t *  kIndent = L"    ";
-
-
-
-    Reader    reader;
-    size_t    numberLen = header.numberLen;
-    size_t    lengthLen = (header.version == 1) ? 1 : 2;
-    bool      code      = (header.kind & 0x1F) == 0;
-    uint32_t  address   = header.org;
+    Reader                 reader;
+    std::vector<size_t>    fromImage;
+    bool                   ended = false;
 
 
 
@@ -431,199 +373,380 @@ void OmfFile::DecodeRecords (const Header & header, std::span<const Byte> segmen
     reader.labelLen  = header.labelLen;
     reader.numberLen = header.numberLen;
 
-    while (!reader.failed && reader.at < segment.size())
+    while (!reader.failed && !ended && reader.at < segment.size())
     {
-        Byte          op = reader.ReadByte();
-        std::wstring  line;
+        Byte  op = reader.ReadByte();
 
         if (op == 0x00)
         {
-            outLines.push_back (L"  END");
-            return;
+            ended = true;
+        }
+        else if (op <= 0xDF || op == 0xF2)
+        {
+            size_t  count = (op == 0xF2) ? reader.ReadNumber (header.numberLen) : op;
+
+            count = std::min (count, segment.size() - std::min (reader.at, segment.size()));
+            outImage.bytes.insert (outImage.bytes.end(), segment.begin() + reader.at, segment.begin() + reader.at + count);
+            reader.at += count;
+        }
+        else if (op == 0xF7)
+        {
+            ReadSuper (reader, outImage, fromImage);
+        }
+        else if (!TryReadRecord (op, header, reader, outImage))
+        {
+            AddNote (outImage, std::format ("Opcode ${:02X} isn't an OMF record; the rest of the segment isn't listed.", op));
+            ended = true;
+        }
+    }
+
+    if (!ended)
+    {
+        AddNote (outImage, "The segment ends before its END record.");
+    }
+
+    ResolveRelocations (fromImage, outImage);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OmfFile::TryReadRecord
+//
+//  A record other than bytes, END and SUPER; false for an opcode that isn't
+//  a record.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool OmfFile::TryReadRecord (Byte op, const Header & header, Reader & reader, OmfSegmentImage & ioImage)
+{
+    size_t  numberLen = header.numberLen;
+    size_t  lengthLen = (header.version == 1) ? 1 : 2;
+
+
+
+    switch (op)
+    {
+        case 0xE0: AddNote (ioImage, std::format ("ALIGN ${:X}", reader.ReadNumber (numberLen))); break;
+        case 0xE1: AddNote (ioImage, std::format ("ORG ${:X}", reader.ReadNumber (numberLen)));   break;
+        case 0xE4: AddNote (ioImage, "USING " + ReadLabelText (reader));                          break;
+        case 0xE5: AddNote (ioImage, "STRONG " + ReadLabelText (reader));                         break;
+
+        case 0xE2:
+        case 0xF5:
+            ReadRelocation (reader, (op == 0xE2) ? numberLen : 2, false, ioImage);
+            break;
+
+        case 0xE3:
+        case 0xF6:
+            ReadRelocation (reader, (op == 0xE3) ? numberLen : 2, true, ioImage);
+            break;
+
+        case 0xE6:
+        case 0xE7:
+        case 0xEF:
+        case 0xF0:
+            ReadSymbol (op, reader, lengthLen, ioImage);
+            break;
+
+        case 0xE8:
+        {
+            uint32_t  start = reader.ReadNumber (numberLen);
+
+            AddNote (ioImage, std::format ("MEM ${:X} to ${:X}", start, reader.ReadNumber (numberLen)));
+            break;
         }
 
-        if (op <= 0xDF)
+        case 0xEB:
+        case 0xEC:
+        case 0xED:
+        case 0xEE:
+        case 0xF3:
+            ReadExpressionRecord (op, reader, ioImage);
+            break;
+
+        case 0xF1:
+            ioImage.bytes.resize (ioImage.bytes.size() + reader.ReadNumber (numberLen), 0);
+            break;
+
+        case 0xF4:
         {
-            size_t  count = std::min<size_t> (op, segment.size() - reader.at);
+            uint32_t  number = reader.ReadNumber (2);
+            uint32_t  offset = reader.ReadNumber (numberLen);
 
-            outLines.push_back (std::format (L"  CONST {} bytes", count));
+            AddNote (ioImage, std::format ("ENTRY segment {}, at ${:X}, {}", number, offset, ReadLabelText (reader)));
+            break;
+        }
 
-            if (code)
-            {
-                AppendCode (segment.subspan (reader.at, count), address, kIndent, outLines);
-            }
-            else
-            {
-                AppendHex (segment.subspan (reader.at, count), kIndent, outLines);
-            }
+        default:
+            return false;
+    }
 
-            reader.at += count;
-            address   += (uint32_t) count;
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OmfFile::ReadRelocation
+//
+//  RELOC and cRELOC, INTERSEG and cINTERSEG: the field's size and shift,
+//  its offset, for an INTERSEG the file and segment numbers (a cINTERSEG has
+//  only a segment byte), and the offset referred to.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void OmfFile::ReadRelocation (Reader & reader, size_t numberLen, bool interseg, OmfSegmentImage & ioImage)
+{
+    OmfRelocation  relocation;
+
+
+
+    relocation.size   = reader.ReadByte();
+    relocation.shift  = (int8_t) reader.ReadByte();
+    relocation.offset = reader.ReadNumber (numberLen);
+
+    if (interseg && numberLen != 2)
+    {
+        reader.ReadNumber (2);
+        relocation.segment = (int) reader.ReadNumber (2);
+    }
+    else if (interseg)
+    {
+        relocation.segment = reader.ReadByte();
+    }
+
+    relocation.value = reader.ReadNumber (numberLen);
+    ioImage.relocations.push_back (relocation);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OmfFile::ReadSymbol
+//
+//  A GLOBAL or LOCAL labels the offset it comes at; a GEQU or EQU is a note
+//  with its expression.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void OmfFile::ReadSymbol (Byte op, Reader & reader, size_t lengthLen, OmfSegmentImage & ioImage)
+{
+    const char   * name   = (op == 0xE6) ? "GLOBAL" : (op == 0xE7) ? "GEQU" : (op == 0xEF) ? "LOCAL" : "EQU";
+    std::string    label  = ReadLabelText (reader);
+    uint32_t       length = reader.ReadNumber (lengthLen);
+    Byte           type   = reader.ReadByte();
+    Byte           priv   = reader.ReadByte();
+    std::string    text   = std::format ("{} {}, length {}, type '{}'{}", name, label, length, (char) (type & 0x7F), priv ? ", private" : "");
+
+
+
+    if (op == 0xE7 || op == 0xF0)
+    {
+        AddNote (ioImage, text + " = " + TextEncoding::WideToNarrow (ReadExpression (reader)));
+        return;
+    }
+
+    ioImage.labels.emplace ((uint32_t) ioImage.bytes.size(), label);
+    AddNote (ioImage, text);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OmfFile::ReadExpressionRecord
+//
+//  EXPR, ZEXPR, BEXPR, LEXPR and RELEXPR: the field's size, for a RELEXPR
+//  the offset it is relative to, and the expression. The field is zeros.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void OmfFile::ReadExpressionRecord (Byte op, Reader & reader, OmfSegmentImage & ioImage)
+{
+    const char  * name  = (op == 0xEB) ? "EXPR" : (op == 0xEC) ? "ZEXPR" : (op == 0xED) ? "BEXPR" : (op == 0xEE) ? "RELEXPR" : "LEXPR";
+    Byte          count = reader.ReadByte();
+    std::string   from;
+
+
+
+    if (op == 0xEE)
+    {
+        from = std::format (", from ${:X}", reader.ReadNumber (reader.numberLen));
+    }
+
+    AddNote (ioImage, std::format ("{} {} bytes{}: {}", name, count, from, TextEncoding::WideToNarrow (ReadExpression (reader))));
+    ioImage.bytes.resize (ioImage.bytes.size() + count, 0);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OmfFile::ReadSuper
+//
+//  A SUPER record is a type and then, for each 256-byte page of the
+//  segment, a count less one and that many offsets in the page, or a byte
+//  with the high bit set and the pages to skip in its low seven. Type 0 is
+//  a two-byte RELOC, type 1 a three-byte RELOC; 2 is a three-byte INTERSEG
+//  whose third byte is the segment, 3 to 13 three-byte INTERSEGs to
+//  segments 1 to 11, 14 to 25 two-byte INTERSEGs to segments 1 to 12, and
+//  26 to 37 the same of the bank. The offset referred to is the field's
+//  bytes, read by ResolveRelocations.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void OmfFile::ReadSuper (Reader & reader, OmfSegmentImage & ioImage, std::vector<size_t> & ioFromImage)
+{
+    size_t         length = reader.ReadNumber (4);
+    Byte           type   = reader.ReadByte();
+    size_t         end    = std::min (reader.at + ((length > 0) ? length - 1 : 0), reader.bytes.size());
+    uint32_t       page   = 0;
+    size_t         first  = ioFromImage.size();
+    OmfRelocation  pattern;
+
+
+
+    pattern.size   = (type == 0 || type >= kSuperShortInterseg) ? 2 : 3;
+    pattern.shift   = (type >= kSuperBankInterseg) ? -16 : 0;
+    pattern.segment = (type >= kSuperBankInterseg) ? type - kSuperBankInterseg + 1 :
+                      (type >= kSuperShortInterseg) ? type - kSuperShortInterseg + 1 :
+                      (type >= kSuperLongInterseg) ? type - kSuperLongInterseg + 1 : 0;
+
+    while (reader.at < end)
+    {
+        Byte  count = reader.ReadByte();
+
+        if (count & 0x80)
+        {
+            page += count & 0x7F;
             continue;
         }
 
-        switch (op)
+        for (size_t i = 0; i <= count && reader.at < end; i++)
         {
-            case 0xE0: line = std::format (L"  ALIGN ${:X}", reader.ReadNumber (numberLen)); break;
-            case 0xE1: line = std::format (L"  ORG ${:X}", reader.ReadNumber (numberLen));   break;
+            OmfRelocation  relocation = pattern;
 
-            case 0xE2:
-            {
-                Byte      count  = reader.ReadByte();
-                Byte      shift  = reader.ReadByte();
-                uint32_t  offset = reader.ReadNumber (numberLen);
-
-                line = std::format (L"  RELOC {} bytes, shift {}, at ${:X}, value ${:X}", count, (int8_t) shift, offset, reader.ReadNumber (numberLen));
-                break;
-            }
-
-            case 0xE3:
-            {
-                Byte      count   = reader.ReadByte();
-                Byte      shift   = reader.ReadByte();
-                uint32_t  offset  = reader.ReadNumber (numberLen);
-                uint32_t  file    = reader.ReadNumber (2);
-                uint32_t  segNum  = reader.ReadNumber (2);
-
-                line = std::format (L"  INTERSEG {} bytes, shift {}, at ${:X}, file {}, segment {}, value ${:X}", count, (int8_t) shift, offset, file, segNum, reader.ReadNumber (numberLen));
-                break;
-            }
-
-            case 0xE4: line = L"  USING " + reader.ReadLabel();  break;
-            case 0xE5: line = L"  STRONG " + reader.ReadLabel(); break;
-
-            case 0xE6:
-            case 0xE7:
-            case 0xEF:
-            case 0xF0:
-            {
-                const wchar_t *  name    = (op == 0xE6) ? L"GLOBAL" : (op == 0xE7) ? L"GEQU" : (op == 0xEF) ? L"LOCAL" : L"EQU";
-                std::wstring     label   = reader.ReadLabel();
-                uint32_t         length  = reader.ReadNumber (lengthLen);
-                Byte             type    = reader.ReadByte();
-                Byte             priv    = reader.ReadByte();
-
-                line = std::format (L"  {} {}, length {}, type '{}'{}", name, label, length, (wchar_t) (type & 0x7F), priv ? L", private" : L"");
-
-                if (op == 0xE7 || op == 0xF0)
-                {
-                    line += L" = " + ReadExpression (reader);
-                }
-
-                break;
-            }
-
-            case 0xE8:
-            {
-                uint32_t  start = reader.ReadNumber (numberLen);
-
-                line = std::format (L"  MEM ${:X} to ${:X}", start, reader.ReadNumber (numberLen));
-                break;
-            }
-
-            case 0xEB:
-            case 0xEC:
-            case 0xED:
-            case 0xF3:
-            {
-                const wchar_t *  name  = (op == 0xEB) ? L"EXPR" : (op == 0xEC) ? L"ZEXPR" : (op == 0xED) ? L"BEXPR" : L"LEXPR";
-                Byte             count = reader.ReadByte();
-
-                line     = std::format (L"  {} {} bytes: {}", name, count, ReadExpression (reader));
-                address += count;
-                break;
-            }
-
-            case 0xEE:
-            {
-                Byte      count  = reader.ReadByte();
-                uint32_t  offset = reader.ReadNumber (numberLen);
-
-                line     = std::format (L"  RELEXPR {} bytes, from ${:X}: {}", count, offset, ReadExpression (reader));
-                address += count;
-                break;
-            }
-
-            case 0xF1:
-            {
-                uint32_t  count = reader.ReadNumber (numberLen);
-
-                line     = std::format (L"  DS {} bytes", count);
-                address += count;
-                break;
-            }
-
-            case 0xF2:
-            {
-                size_t  count = std::min<size_t> (reader.ReadNumber (numberLen), segment.size() - std::min (reader.at, segment.size()));
-
-                outLines.push_back (std::format (L"  LCONST {} bytes", count));
-
-                if (code)
-                {
-                    AppendCode (segment.subspan (reader.at, count), address, kIndent, outLines);
-                }
-                else
-                {
-                    AppendHex (segment.subspan (reader.at, count), kIndent, outLines);
-                }
-
-                reader.at += count;
-                address   += (uint32_t) count;
-                continue;
-            }
-
-            case 0xF4:
-            {
-                uint32_t  number = reader.ReadNumber (2);
-                uint32_t  offset = reader.ReadNumber (numberLen);
-
-                line = std::format (L"  ENTRY segment {}, at ${:X}, {}", number, offset, reader.ReadLabel());
-                break;
-            }
-
-            case 0xF5:
-            {
-                Byte      count  = reader.ReadByte();
-                Byte      shift  = reader.ReadByte();
-                uint32_t  offset = reader.ReadNumber (2);
-
-                line = std::format (L"  cRELOC {} bytes, shift {}, at ${:X}, value ${:X}", count, (int8_t) shift, offset, reader.ReadNumber (2));
-                break;
-            }
-
-            case 0xF6:
-            {
-                Byte      count   = reader.ReadByte();
-                Byte      shift   = reader.ReadByte();
-                uint32_t  offset  = reader.ReadNumber (2);
-                Byte      segNum  = reader.ReadByte();
-
-                line = std::format (L"  cINTERSEG {} bytes, shift {}, at ${:X}, segment {}, value ${:X}", count, (int8_t) shift, offset, segNum, reader.ReadNumber (2));
-                break;
-            }
-
-            case 0xF7:
-            {
-                size_t  count = reader.ReadNumber (4);
-                Byte    type  = reader.ReadByte();
-                size_t  rest  = (count > 0) ? std::min (count - 1, segment.size() - std::min (reader.at, segment.size())) : 0;
-
-                outLines.push_back (std::format (L"  SUPER {}, {} bytes", (type == 0) ? std::wstring (L"RELOC2") : (type == 1) ? std::wstring (L"RELOC3") : std::format (L"INTERSEG{}", type - 1), rest));
-                AppendHex (segment.subspan (reader.at, rest), kIndent, outLines);
-                reader.at += rest;
-                continue;
-            }
-
-            default:
-                outLines.push_back (std::format (L"  Opcode ${:02X} isn't an OMF record; the rest of the segment isn't listed.", op));
-                return;
+            relocation.offset = page * kPageBytes + reader.ReadByte();
+            ioFromImage.push_back (ioImage.relocations.size());
+            ioImage.relocations.push_back (relocation);
         }
 
-        outLines.push_back (std::move (line));
+        page++;
     }
 
-    outLines.push_back (L"  The segment ends before its END record.");
+    //  An INTERSEG1 field's third byte is the segment it refers to.
+    if (type == kSuperInterseg1)
+    {
+        for (size_t i = first; i < ioFromImage.size(); i++)
+        {
+            OmfRelocation  & relocation = ioImage.relocations[ioFromImage[i]];
+
+            relocation.size    = 2;
+            relocation.segment = (relocation.offset + 2 < ioImage.bytes.size()) ? ioImage.bytes[relocation.offset + 2] : 0;
+        }
+    }
+
+    reader.at = end;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OmfFile::ResolveRelocations
+//
+//  A SUPER relocation refers to the offset in its field. Each RELOC and
+//  cRELOC in this segment is applied as though the segment were loaded at
+//  zero, so its field reads as the offset it refers to.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void OmfFile::ResolveRelocations (const std::vector<size_t> & fromImage, OmfSegmentImage & ioImage)
+{
+    std::set<size_t>  super (fromImage.begin(), fromImage.end());
+
+
+
+    for (size_t index = 0; index < ioImage.relocations.size(); index++)
+    {
+        OmfRelocation  & relocation = ioImage.relocations[index];
+        uint32_t         shifted    = (relocation.shift < 0) ? relocation.value >> -relocation.shift : relocation.value << relocation.shift;
+
+        if (relocation.offset + relocation.size > ioImage.bytes.size())
+        {
+            continue;
+        }
+
+        if (super.contains (index))
+        {
+            relocation.value = 0;
+
+            for (size_t i = 0; i < relocation.size; i++)
+            {
+                relocation.value |= (uint32_t) ioImage.bytes[relocation.offset + i] << (8 * i);
+            }
+
+            continue;
+        }
+
+        if (relocation.segment != 0)
+        {
+            continue;
+        }
+
+        for (size_t i = 0; i < relocation.size; i++)
+        {
+            ioImage.bytes[relocation.offset + i] = (Byte) (shifted >> (8 * i));
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OmfFile::AddNote
+//
+//  A note at the end of the bytes so far.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void OmfFile::AddNote (OmfSegmentImage & ioImage, const std::string & text)
+{
+    ioImage.notes[(uint32_t) ioImage.bytes.size()].push_back (text);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OmfFile::ReadLabelText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string OmfFile::ReadLabelText (Reader & reader)
+{
+    return TextEncoding::WideToNarrow (reader.ReadLabel());
 }
 
 
@@ -633,6 +756,10 @@ void OmfFile::DecodeRecords (const Header & header, std::span<const Byte> segmen
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  OmfFile::Decode
+//
+//  Each segment's header is comments, then its bytes are listed: a code
+//  segment's as 65816 code, starting with 16-bit registers, as GS/OS starts
+//  a program, and any other segment's as hex.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -648,9 +775,12 @@ HRESULT OmfFile::Decode (std::span<const Byte> bytes, const FileFacts & facts, c
     UNREFERENCED_PARAMETER (facts);
     UNREFERENCED_PARAMETER (options);
 
+    outFile.disassembly = true;
+
     while (at < bytes.size())
     {
-        Header  header;
+        Header           header;
+        OmfSegmentImage  image;
 
         read = ReadHeader (bytes.subspan (at), header) && header.length > 0;
 
@@ -660,16 +790,17 @@ HRESULT OmfFile::Decode (std::span<const Byte> bytes, const FileFacts & facts, c
         }
 
         count++;
-        outFile.lines.push_back (std::format (L"Segment {}: \"{}\", load name \"{}\", {}, version {}",
+        outFile.lines.push_back (std::format (L"; Segment {}: \"{}\", load name \"{}\", {}, version {}",
                                               header.number,
                                               header.name,
                                               header.loadName,
                                               DescribeKind (header.kind),
                                               (header.version == 1) ? L"1" : (header.nameAt >= 0x30) ? L"2.1" : L"2.0"));
-        outFile.lines.push_back (std::format (L"  Length ${:X}, reserved ${:X}, bank size ${:X}, alignment ${:X}, origin ${:X}, entry ${:X}",
+        outFile.lines.push_back (std::format (L"; Length ${:X}, reserved ${:X}, bank size ${:X}, alignment ${:X}, origin ${:X}, entry ${:X}",
                                               header.memory, header.reserved, header.bankSize, header.align, header.org, header.entry));
 
-        DecodeRecords (header, bytes.subspan (at, header.length), outFile.lines);
+        BuildImage (header, bytes.subspan (at, header.length), image);
+        OmfListing::List (image, header.org, (header.kind & 0x1F) == 0, outFile.lines);
         outFile.lines.push_back (std::wstring());
 
         at += header.length;
@@ -686,3 +817,8 @@ HRESULT OmfFile::Decode (std::span<const Byte> bytes, const FileFacts & facts, c
 Error:
     return hr;
 }
+
+
+
+
+

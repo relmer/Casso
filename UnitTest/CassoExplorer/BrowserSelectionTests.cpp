@@ -4,6 +4,8 @@
 #include "CassoExplorer/Browser/IBrowserSelectionSource.h"
 #include "CassoExplorer/Model/BrowserModel.h"
 #include "CassoExplorer/Model/CatalogModel.h"
+#include "CassoExplorer/Model/CollectionQuery.h"
+#include "CassoExplorer/Model/SearchQuery.h"
 #include "CassoExplorer/Model/TreeModel.h"
 #include "Machines/Apple2/Common/VolumeTypes.h"
 
@@ -94,6 +96,95 @@ public:
         Assert::AreEqual ((size_t) 2, paths.size(), L"one not downloaded yet is downloaded there first");
         Assert::AreEqual (std::wstring (L"C:\\Stock\\DOS 3.3 System Master.dsk"), paths[1]);
         Assert::AreEqual (std::wstring (L"C:\\Stock\\ProDOS 2.4.3.po"), paths[0]);
+    }
+
+
+
+    TEST_METHOD (CassoNodeImages_AreImages_UnlessNotDownloaded)
+    {
+        Rig  rig;
+
+
+
+        rig.source.location = Location::MakeRoot (TreeModel::kCassoRootId);
+        rig.AddRow (L"Sixies.dsk", true);
+        rig.AddRow (L"DOS 3.3 System Master", true);
+        rig.rows[0].hostPath    = L"C:\\Demo\\Sixies.dsk";
+        rig.rows[1].hostPath    = L"C:\\Stock\\DOS 3.3 System Master.dsk";
+        rig.rows[1].isStockDisk = true;
+
+        rig.selection.SetSelectedRows ({ 0 });
+        Assert::IsTrue  (rig.selection.AreSelectedRowsImages(), L"A file the Casso node lists is an image, for its thumbnail");
+
+        rig.selection.SetSelectedRows ({ 1 });
+        Assert::IsFalse (rig.selection.AreSelectedRowsImages(), L"A stock disk not downloaded has no file yet");
+
+        rig.rows[1].stockDownloaded = true;
+        Assert::IsTrue  (rig.selection.AreSelectedRowsImages());
+    }
+
+
+
+    TEST_METHOD (OpenLocation_OffersOneFileInListsFromSeveralFolders)
+    {
+        Rig  rig;
+
+
+
+        rig.AddRow (L"Sixies.dsk", true);
+        rig.AddRow (L"Other.dsk", true);
+        rig.rows[0].hostPath = L"C:\\Demo\\Sixies.dsk";
+        rig.rows[1].hostPath = L"C:\\Games\\Other.dsk";
+
+        rig.selection.SetSelectedRows ({ 0 });
+        Assert::IsFalse (rig.selection.CanOpenSelectedRowLocation(), L"A host folder lists only its own files");
+
+        rig.source.location = Location::MakeRoot (TreeModel::kCassoRootId);
+        rig.selection.SetSelectedRows ({ 0 });
+        Assert::IsTrue  (rig.selection.CanOpenSelectedRowLocation(), L"Casso node");
+
+        rig.source.location = Location::MakeShellFolder (SearchQuery::MakeId (L"C:\\", L"dsk"), L"Search");
+        Assert::IsTrue  (rig.selection.CanOpenSelectedRowLocation(), L"Search results");
+
+        rig.source.location = Location::MakeShellFolder (CollectionQuery::MakeId (CollectionQuery::Tool::Duplicates, L"C:\\"), L"Duplicates");
+        Assert::IsTrue  (rig.selection.CanOpenSelectedRowLocation(), L"Duplicates");
+
+        rig.source.location = Location::MakeShellFolder (CollectionQuery::MakeId (CollectionQuery::Tool::DiskList, L"C:\\"), L"Disk list");
+        Assert::IsTrue  (rig.selection.CanOpenSelectedRowLocation(), L"Disk list");
+
+        rig.selection.SetSelectedRows ({ 0, 1 });
+        Assert::IsFalse (rig.selection.CanOpenSelectedRowLocation(), L"Only one file at a time");
+    }
+
+
+
+    TEST_METHOD (OpenLocation_SkipsRowsWithoutAHostFile)
+    {
+        Rig  rig;
+
+
+
+        rig.source.location = Location::MakeRoot (TreeModel::kCassoRootId);
+        rig.AddRow (L"DOS 3.3 System Master", true);
+        rig.AddRow (L"HELLO");
+        rig.AddRow (L"Zipped.dsk", true);
+        rig.rows[0].hostPath      = L"C:\\Stock\\DOS 3.3 System Master.dsk";
+        rig.rows[0].isStockDisk   = true;
+        rig.rows[1].hostPath      = L"C:\\Demo\\Sixies.dsk";
+        rig.rows[1].imagePath     = L"C:\\Demo\\Sixies.dsk";
+        rig.rows[2].containerPath = L"C:\\Demo\\Pack.zip|Zipped.dsk";
+
+        rig.selection.SetSelectedRows ({ 0 });
+        Assert::IsFalse (rig.selection.CanOpenSelectedRowLocation(), L"A stock disk not downloaded has no file yet");
+
+        rig.rows[0].stockDownloaded = true;
+        Assert::IsTrue  (rig.selection.CanOpenSelectedRowLocation(), L"A downloaded stock disk is a file");
+
+        rig.selection.SetSelectedRows ({ 1 });
+        Assert::IsFalse (rig.selection.CanOpenSelectedRowLocation(), L"A file inside an image");
+
+        rig.selection.SetSelectedRows ({ 2 });
+        Assert::IsFalse (rig.selection.CanOpenSelectedRowLocation(), L"A disk inside an archive");
     }
 
 

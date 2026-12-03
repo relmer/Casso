@@ -30,7 +30,7 @@ static const TrackColumn::View  s_kViews[] =
     { L"Image",        true,  kTabImage,       L"What the image file itself contains" },
     { L"Nibbles",      false, kTabNibbles,     L"Every nibble on the track, as the disk controller reads them" },
     { L"Flux",         false, kTabFluxTiming,  L"How fast or slow each cell runs, on a track recorded as flux" },
-    { L"Differences",  true,  kTabDifferences, L"Everything that differs between disk A and disk B" },
+    { L"Differences",  true,  kTabDifferences, L"Everything that differs between the two images" },
     { L"Find results", true,  kTabFindResults, L"Every hit of the find" },
 };
 
@@ -211,18 +211,48 @@ void TrackColumn::Choose (int index)
 
 void TrackColumn::OnAnalysisChanged()
 {
-    std::array<int, InspectorTables::kCategoryCount>  counts = InspectorTables::CountCategories (m_session.analysis);
+    CountIssues();
+}
 
 
 
-    m_hasIssues = m_session.context.hasDisk && std::any_of (counts.begin(), counts.end(), [] (int count) { return count > 0; });
-    m_issues    = m_session.context.hasDisk ? static_cast<int> (m_session.analysis.findings.size()) : 0;
-    m_severity  = DxuiSeverity::Info;
 
-    for (const Finding & finding : m_session.analysis.findings)
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TrackColumn::CountIssues
+//
+//  The findings of this image and, while comparing, of the other image, and
+//  the most severe one's severity. B's analysis changes apart from A's, so
+//  each update counts them again.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TrackColumn::CountIssues()
+{
+    vector<const DiskAnalysis *>  images = { &m_session.analysis };
+
+
+
+    if (m_session.comparison.IsComparing())
     {
-        m_severity = (std::max) (m_severity, static_cast<DxuiSeverity> (FindingFormatter::GetSeverity (finding)));
+        images.push_back (&m_session.comparison.GetB());
     }
+
+    m_issues   = 0;
+    m_severity = DxuiSeverity::Info;
+
+    for (const DiskAnalysis * analysis : m_session.context.hasDisk ? images : vector<const DiskAnalysis *>())
+    {
+        m_issues += static_cast<int> (analysis->findings.size());
+
+        for (const Finding & finding : analysis->findings)
+        {
+            m_severity = (std::max) (m_severity, static_cast<DxuiSeverity> (FindingFormatter::GetSeverity (finding)));
+        }
+    }
+
+    m_hasIssues = m_issues > 0;
 }
 
 
@@ -259,11 +289,16 @@ void TrackColumn::OnDiskStarted (const DiskChange & change)
 
 void TrackColumn::Update()
 {
-    vector<View>  shown     = GetShownViews();
-    bool          isChanged = shown.size() != m_shown.size();
+    vector<View>  shown;
+    bool          isChanged = false;
     size_t        i         = 0;
 
 
+
+    CountIssues();
+
+    shown     = GetShownViews();
+    isChanged = shown.size() != m_shown.size();
 
     for (i = 0; !isChanged && i < shown.size(); i++)
     {
@@ -291,10 +326,15 @@ void TrackColumn::Update()
     }
 
     //  A new disk with issues opens on them; the wait ends with its analysis.
+    //  A comparison opens on its differences instead.
     if (m_isOpening && m_hasIssues)
     {
         m_isOpening = false;
-        m_host.ShowDiskTab (kTabFindings);
+
+        if (!m_session.comparison.IsComparing())
+        {
+            m_host.ShowDiskTab (kTabFindings);
+        }
     }
     else if (m_isOpening && m_session.pendingRequest == 0 && !m_session.scheduler->HasPending())
     {
@@ -356,6 +396,52 @@ bool TrackColumn::IsLayoutStale() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TrackColumn::GetSegmentPx
+//
+//  A selector segment's width: that of the longest label on the selector,
+//  with room for the count badge after Issues.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int TrackColumn::GetSegmentPx (const DxuiDpiScaler & scaler) const
+{
+    int  segment = scaler.ToPx (s_kMinSegmentDip);
+
+
+
+    for (const View & view : m_shown)
+    {
+        segment = std::max (segment, scaler.ToPx (static_cast<int> (std::ceil (wcslen (view.label) * InspectorMetrics::kCharWidthDip)) + s_kSegmentPadDip +
+                                                  ((view.isDisk && view.tab == kTabFindings) ? s_kBadgeRoomDip : 0)));
+    }
+
+    return segment;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TrackColumn::GetMinWidthPx
+//
+//  The least width at which every segment of the selector is as wide as its
+//  label. The rest of the column wraps or scrolls in less.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int TrackColumn::GetMinWidthPx (const DxuiDpiScaler & scaler) const
+{
+    return GetSegmentPx (scaler) * std::max (1, static_cast<int> (m_shown.size()));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TrackColumn::Layout
 //
 //  The header, then rows of sector buttons, each row past the first moving
@@ -370,7 +456,7 @@ int TrackColumn::Layout (const RECT & area, const DxuiDpiScaler & scaler)
     int     header  = scaler.ToPx (TrackHeaderView::kLineDip * TrackHeaderView::kLines);
     int     margin  = scaler.ToPx (InspectorMetrics::kMarginDip);
     int     rowsH   = 0;
-    int     segment = scaler.ToPx (s_kMinSegmentDip);
+    int     segment = GetSegmentPx (scaler);
     int     count   = std::max (1, static_cast<int> (m_shown.size()));
     int     y       = area.top;
 
@@ -383,12 +469,6 @@ int TrackColumn::Layout (const RECT & area, const DxuiDpiScaler & scaler)
     rowsH  = scaler.ToPx (s_kSectorRowDip) + (m_rows - 1) * scaler.ToPx (SectorRowView::kRowDip + SectorRowView::kGapDip);
     m_sectorRow->Layout ({ area.left, y, area.right, y + rowsH }, scaler);
     y += rowsH;
-
-    for (const View & view : m_shown)
-    {
-        segment = std::max (segment, scaler.ToPx (static_cast<int> (std::ceil (wcslen (view.label) * InspectorMetrics::kCharWidthDip)) + s_kSegmentPadDip +
-                                                  ((view.isDisk && view.tab == kTabFindings) ? s_kBadgeRoomDip : 0)));
-    }
 
     segment = std::min (segment, width / count);
     m_columnPx = { area.left, area.top, area.right, y };

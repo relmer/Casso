@@ -72,8 +72,18 @@ public:
     //  search found, which act as they do in their folders.
     bool  AreSelectedRowsSearchFiles () const;
 
-    //  Whether the selected rows are all disk images in a host folder.
+    //  Whether the selected rows are all image files the Casso node lists from
+    //  its folders, which act as they do in their folders. A stock disk is not one.
+    bool  AreSelectedRowsCassoFiles  () const;
+
+    //  Whether the selected rows are all disk image files, in a host folder,
+    //  a search or the Casso node. A stock disk not downloaded is not a file.
     bool  AreSelectedRowsImages      () const;
+
+    //  Whether one file is selected in a list that combines files from several
+    //  folders: a search, a disk list or duplicates, or the Casso node. A stock
+    //  disk not downloaded and a file inside an image have no folder to open.
+    bool  CanOpenSelectedRowLocation () const;
 
 private:
     static bool  IsCassoNodeLocation (const Location & location);

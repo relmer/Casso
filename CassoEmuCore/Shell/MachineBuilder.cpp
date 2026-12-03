@@ -198,18 +198,23 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
 
     std::wstring  wideError;
     std::string   error;
+    std::string   charRomPath;
 
 
 
-    // Load character generator ROM (used by video renderers, not on bus)
-    if (!config.characterRom.resolvedPath.empty())
+    // Load character generator ROM (used by video renderers, not on bus). A
+    // --videorom file replaces the one the config specifies.
+    charRomPath = m_host.GetCharacterRomOverride().empty() ? config.characterRom.resolvedPath
+                                                           : m_host.GetCharacterRomOverride();
+
+    if (!charRomPath.empty())
     {
-        HRESULT hrChar = m_host.GetCharacterRom().LoadFromFile (config.characterRom.resolvedPath);
+        HRESULT hrChar = m_host.GetCharacterRom().LoadFromFile (charRomPath);
 
         if (FAILED (hrChar))
         {
             DEBUGMSG (L"Failed to load character ROM '%hs', using fallback\n",
-                      config.characterRom.resolvedPath.c_str());
+                      charRomPath.c_str());
             m_host.GetCharacterRom().LoadEmbeddedFallback();
         }
     }
@@ -727,6 +732,16 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
         if (dc != nullptr && (m_host.GetRefs().diskController == nullptr || dc->GetSlot() == 6))
         {
             m_host.GetRefs().diskController = dc;
+        }
+    }
+
+    // A bay with no drive behind it fails a mount instead of taking a disk
+    // the guest can never read.
+    for (int slot = 0; slot < DiskBayTable::kSlotCount; slot++)
+    {
+        for (int drive = 0; drive < DiskBayTable::kDriveCount; drive++)
+        {
+            m_host.GetDiskStore().SetDriveAttached (slot, drive, config.IsDiskDriveAttached (slot, drive));
         }
     }
 

@@ -196,9 +196,10 @@ void Disk2NibbleEngine::SetDiskImage (DiskImage * disk)
 {
     CommitPendingWrite();
 
-    m_disk        = disk;
-    m_bitPos      = 0;
-    m_headWindow  = 0;
+    m_disk             = disk;
+    m_bitPos           = 0;
+    m_headWindow       = 0;
+    m_isWritePrepared  = false;
 
     ResolveSlot();
     PlaceHead (0);
@@ -245,6 +246,8 @@ void Disk2NibbleEngine::SetWriteMode (bool q7)
     if (!q7)
     {
         CommitPendingWrite();
+
+        m_isWritePrepared = false;
     }
 
     m_writeMode = q7;
@@ -311,8 +314,9 @@ void Disk2NibbleEngine::SetCurrentTrack (int track)
         // out and reports a checksum error.
         CommitPendingWrite();
 
-        angle          = GetAngle();
-        m_currentTrack = clamped;
+        angle             = GetAngle();
+        m_currentTrack    = clamped;
+        m_isWritePrepared = false;
 
         ResolveSlot();
         PlaceHead (angle);
@@ -555,6 +559,38 @@ void Disk2NibbleEngine::RecordFluxWriteBit (uint8_t bit)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  PrepareWrite
+//
+//  Once per write, as it starts: DiskImage::PrepareQuarterTrackWrite returns
+//  the slot for a write at this quarter track, which can be a new one, so
+//  that a half track's write doesn't replace the whole track beside it. A new
+//  slot is a copy of the one under the head, or a blank one as long as a
+//  blank position's turn, so the head stays at the same point of the
+//  revolution. An empty drive's image, which has no disk loaded, doesn't
+//  get a slot: it isn't in the machine's state, so a slot made there would
+//  differ between a run and its replay.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Disk2NibbleEngine::PrepareWrite()
+{
+    if (m_isWritePrepared || m_disk == nullptr || !m_disk->IsLoaded() || m_disk->IsWriteProtected())
+    {
+        return;
+    }
+
+    m_isWritePrepared = true;
+
+    (void) m_disk->PrepareQuarterTrackWrite (m_currentTrack, kUnformattedTrackBits);
+    ResolveSlot();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CommitPendingWrite
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -629,19 +665,20 @@ void Disk2NibbleEngine::Reset()
 
     CommitPendingWrite();
 
-    m_motorOn        = false;
-    m_writeMode      = false;
-    m_shiftLoadMode  = false;
-    m_bitPos         = 0;
-    m_lssState       = kLssInitialState;
-    m_lssClock       = 0;
-    m_readLatch      = 0;
-    m_bus            = 0;
-    m_latchIsFresh   = false;
-    m_readNibbles    = 0;
-    m_writeNibbles   = 0;
-    m_headWindow     = 0;
-    m_fakeBitState   = kFakeBitSeed;
+    m_motorOn         = false;
+    m_writeMode       = false;
+    m_shiftLoadMode   = false;
+    m_bitPos          = 0;
+    m_lssState        = kLssInitialState;
+    m_lssClock        = 0;
+    m_readLatch       = 0;
+    m_bus             = 0;
+    m_latchIsFresh    = false;
+    m_readNibbles     = 0;
+    m_writeNibbles    = 0;
+    m_headWindow      = 0;
+    m_fakeBitState    = kFakeBitSeed;
+    m_isWritePrepared = false;
 
     ResolveSlot();
     PlaceHead (0);
@@ -706,6 +743,11 @@ uint8_t Disk2NibbleEngine::StepCell (bool isWriting, uint8_t bit)
     if (m_disk != nullptr && m_disk->GetLayoutGeneration() != m_layoutGeneration)
     {
         RefreshSlot();
+    }
+
+    if (isWriting)
+    {
+        PrepareWrite();
     }
 
     hasTrack = (m_slot >= 0);
@@ -805,6 +847,11 @@ void Disk2NibbleEngine::StepLss()
     if (m_disk != nullptr && m_disk->GetLayoutGeneration() != m_layoutGeneration)
     {
         RefreshSlot();
+    }
+
+    if (m_writeMode)
+    {
+        PrepareWrite();
     }
 
     // A mapped track implies a disk; with no disk the slot is -1.
@@ -1080,6 +1127,7 @@ HRESULT Disk2NibbleEngine::SaveState (StateWriter & writer) const
     writer.WriteUInt32 (m_fakeBitState);
     writer.WriteUInt64 (m_readNibbles);
     writer.WriteUInt64 (m_writeNibbles);
+    writer.WriteBool   (m_isWritePrepared);
 
     WriteFluxState (writer);
 
@@ -1128,6 +1176,7 @@ HRESULT Disk2NibbleEngine::LoadState (StateReader & reader)
     uint32_t  weakRngState  = 0;
     uint64_t  readNibbles   = 0;
     uint64_t  writeNibbles  = 0;
+    bool      isPrepared    = false;
     int       slot          = -1;
     size_t    trackBits     = 0;
     SavedFlux flux;
@@ -1156,6 +1205,12 @@ HRESULT Disk2NibbleEngine::LoadState (StateReader & reader)
     reader.ReadUInt64 (readNibbles);
     reader.ReadUInt64 (writeNibbles);
 
+    // Version 2 has no write-prepared flag.
+    if (version >= 3)
+    {
+        reader.ReadBool (isPrepared);
+    }
+
     hr = ReadFluxState (reader, flux);
     CHR (hr);
 
@@ -1177,20 +1232,21 @@ HRESULT Disk2NibbleEngine::LoadState (StateReader & reader)
     hr = CheckFluxState (flux, slot);
     CHR (hr);
 
-    m_currentTrack  = currentTrack;
-    m_motorOn       = motorOn;
-    m_writeMode     = writeMode;
-    m_shiftLoadMode = shiftLoadMode;
-    m_bitPos        = static_cast<size_t> (bitPos);
-    m_lssState      = lssState;
-    m_lssClock      = lssClock;
-    m_readLatch     = readLatch;
-    m_bus           = bus;
-    m_latchIsFresh  = latchIsFresh;
-    m_headWindow    = headWindow;
-    m_fakeBitState  = weakRngState;
-    m_readNibbles   = readNibbles;
-    m_writeNibbles  = writeNibbles;
+    m_currentTrack    = currentTrack;
+    m_motorOn         = motorOn;
+    m_writeMode       = writeMode;
+    m_shiftLoadMode   = shiftLoadMode;
+    m_bitPos          = static_cast<size_t> (bitPos);
+    m_lssState        = lssState;
+    m_lssClock        = lssClock;
+    m_readLatch       = readLatch;
+    m_bus             = bus;
+    m_latchIsFresh    = latchIsFresh;
+    m_headWindow      = headWindow;
+    m_fakeBitState    = weakRngState;
+    m_readNibbles     = readNibbles;
+    m_writeNibbles    = writeNibbles;
+    m_isWritePrepared = isPrepared;
 
     ApplyFluxState (flux);
 

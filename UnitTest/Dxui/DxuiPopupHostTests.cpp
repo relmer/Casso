@@ -509,6 +509,18 @@ public:
     }
 
 
+    //  A row whose command opened a dialog returns with the button already
+    //  released, so the closed popup doesn't take the mouse; one that is
+    //  waiting for a release that never comes would take every click.
+    TEST_METHOD (PickedRow_TakesTheReleaseOnlyWhileTheButtonIsDown)
+    {
+        Assert::IsTrue  (DxuiPopupHost::IsReleaseToSwallow (WM_LBUTTONDOWN, false, true),  L"closed by the press, button down");
+        Assert::IsFalse (DxuiPopupHost::IsReleaseToSwallow (WM_LBUTTONDOWN, false, false), L"closed, and a dialog had the release");
+        Assert::IsFalse (DxuiPopupHost::IsReleaseToSwallow (WM_LBUTTONDOWN, true,  true),  L"still open");
+        Assert::IsFalse (DxuiPopupHost::IsReleaseToSwallow (WM_RBUTTONDOWN, false, true),  L"a right press");
+    }
+
+
     TEST_METHOD (OnClickAnywhere_DismissesOnEveryClick)
     {
         Assert::IsTrue  (DxuiPopupHost::ShouldDismissForTest (DxuiPopupDismiss::OnClickAnywhere,
@@ -631,6 +643,62 @@ public:
         Assert::IsNull (parent.GetActiveChildPopup());
         Assert::IsNull (child.GetParentPopup());
         Assert::IsFalse (child.IsOpen());
+    }
+
+
+    //  A context menu with a submenu open: a press off both closes both.
+    //  Only the submenu has the capture, so only it receives the press.
+    TEST_METHOD (OutsidePress_ClosesTheSubmenuAndTheMenusAboveIt)
+    {
+        DxuiPopupHost              menu;
+        DxuiPopupHost              submenu;
+        DxuiPopupHost::ShowParams  menuParams;
+        DxuiPopupHost::ShowParams  submenuParams;
+
+
+        menu.InitializeForTest();
+        submenu.InitializeForTest();
+
+        menuParams.anchorRectScreen    = MakeRect (0, 0, 10, 10);
+        menuParams.dismiss             = DxuiPopupDismiss::OnClickOutside;
+        submenuParams.anchorRectScreen = MakeRect (20, 0, 30, 10);
+        submenuParams.dismiss          = DxuiPopupDismiss::OnClickOutside;
+
+        Assert::AreEqual (S_OK, menu.Show (std::move (menuParams)));
+        Assert::AreEqual (S_OK, submenu.Show (std::move (submenuParams)));
+        submenu.SetParentPopup (&menu);
+
+        submenu.CloseChainForOutsidePress();
+
+        Assert::IsFalse (submenu.IsOpen(), L"the submenu closes");
+        Assert::IsFalse (menu.IsOpen(),    L"and so does the menu it opened from");
+    }
+
+
+    TEST_METHOD (OutsidePress_LeavesAManualPopupAboveOpen)
+    {
+        DxuiPopupHost              owner;
+        DxuiPopupHost              child;
+        DxuiPopupHost::ShowParams  ownerParams;
+        DxuiPopupHost::ShowParams  childParams;
+
+
+        owner.InitializeForTest();
+        child.InitializeForTest();
+
+        ownerParams.anchorRectScreen = MakeRect (0, 0, 10, 10);
+        ownerParams.dismiss          = DxuiPopupDismiss::Manual;
+        childParams.anchorRectScreen = MakeRect (20, 0, 30, 10);
+        childParams.dismiss          = DxuiPopupDismiss::OnClickOutside;
+
+        Assert::AreEqual (S_OK, owner.Show (std::move (ownerParams)));
+        Assert::AreEqual (S_OK, child.Show (std::move (childParams)));
+        child.SetParentPopup (&owner);
+
+        child.CloseChainForOutsidePress();
+
+        Assert::IsFalse (child.IsOpen());
+        Assert::IsTrue  (owner.IsOpen(), L"a popup that closes only when told to stays open");
     }
 };
 

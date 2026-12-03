@@ -127,6 +127,7 @@ public:
 
     void  HandleShellListed           (const std::wstring & key);
     void  HandleIconsLoaded           ();
+    void  HandleCardRead              ();
     void  HandlePicturesReady         (WPARAM wParam);
     void  HandleContentDetailsArrived ();
     bool  HandleMessageMouse          (const DxuiMouseEvent & ev);

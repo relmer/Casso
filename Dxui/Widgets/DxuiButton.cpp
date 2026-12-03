@@ -344,7 +344,7 @@ void DxuiButton::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const 
                                     (float) (m_boundsDip.bottom - m_boundsDip.top),
                                     m_scaler.ToPxf (DxuiTheme::kCornerRadiusDip),
                                     m_scaler.ToPxf (s_kEmphasisPx),
-                                    theme.HoverBackground());
+                                    theme.Accent());
     }
     else if (borderColor != 0)
     {
@@ -411,7 +411,7 @@ Error:
 void DxuiButton::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
 {
     SetBounds (boundsDip);
-    m_scaler.SetDpi (scaler.GetDpi());
+    m_scaler = scaler;
 }
 
 

@@ -8,6 +8,7 @@
 #include "Seams/Win32HostNetwork.h"
 #include "Seams/Win32HostFirewall.h"
 #include "Seams/Win32NetworkChanges.h"
+#include "Seams/Win32FirewallChanges.h"
 #include "Net/FirewallMonitor.h"
 #include "Net/ListenGate.h"
 #include "Shell/Input/CapsLockTracker.h"
@@ -524,6 +525,11 @@ private:
     static constexpr int  kStorageMenuDeskExtra = 32;
     static constexpr int  kStorageMenuBar       = 64;
     void    ShowStorageContextMenu    (int device, int x, int y);
+    void    ShowDriveBarContextMenu   (int x, int y);
+    void    ShowViewContextMenu       (int x, int y);
+    void    ShowSwitchBarContextMenu  (int x, int y);
+    bool    IsOnSwitchBar             (int x, int y) const;
+    bool    IsOnDriveBar              (int x, int y) const;
     void    ShowDriveContextMenu      (const DeskDrive & drive, int x, int y);
 
     // Every floppy drive's menu, 5.25-inch and 3.5-inch alike: one list of
@@ -561,6 +567,7 @@ private:
     // in, and the machine is who knows that. Asking the model directly meant
     // every new machine with a switch panel would need another arm added here.
     bool    MachineHasCaseSwitches () const;
+    bool    IsSwitchBarShown       () const;
 
 
 public:
@@ -774,6 +781,7 @@ private:
     friend class ShellDrivePickers;
     friend class ShellPrinter;
     friend class ShellSettings;
+    friend class ShellStatusBar;
     friend class ShellSerialCard;
     friend class ShellNetworkCard;
     friend class ShellTapeDeck;
@@ -801,6 +809,7 @@ private:
     //  Windows Firewall's verdicts for this program, for the Network
     //  settings page. Read on the UI thread, which is OLE initialized.
     Win32NetworkChanges     m_networkChanges;
+    Win32FirewallChanges    m_firewallChanges;
     Win32HostFirewall       m_hostFirewall;
     FirewallMonitor         m_firewall;
     ListenGate              m_listenGate;   // the firewall's verdicts, for the Uthernet II's CPU-thread listens

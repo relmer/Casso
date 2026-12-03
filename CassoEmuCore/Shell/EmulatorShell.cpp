@@ -136,7 +136,8 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 EmulatorShell::EmulatorShell() :
-    m_firewall (m_hostFirewall, &m_networkChanges, Win32HostFirewall::ReadThisProgram())
+    m_firewallChanges (m_networkChanges),
+    m_firewall (m_hostFirewall, &m_firewallChanges, Win32HostFirewall::ReadThisProgram())
 {
     // / FR-035. The Prng is the deterministic stand-in for
     // indeterminate //e DRAM at power-on, shared across every device that
@@ -325,6 +326,7 @@ EmulatorShell::~EmulatorShell()
     // is host-owned, not adopted, so it is not in this set.)
     if (m_host)
     {
+        m_chrome->GetDriveWidgetPanel().ClearAdopted();
         m_host->GetRoot().ClearAdopted();
     }
 
@@ -688,7 +690,8 @@ bool EmulatorShell::AreDrivesOnStrip() const
 
 void EmulatorShell::LayoutDriveRowForTest (int clientW, int clientH, UINT dpi, int visibleCount)
 {
-    m_chrome->LayoutDriveWidgetsInCommandBar (m_disks->GetDriveChrome(), 0, clientW, clientH, dpi, 1.0f, visibleCount);
+    m_scaler.SetDpi (dpi);
+    m_chrome->LayoutDriveWidgetsInCommandBar (m_disks->GetDriveChrome(), 0, clientW, clientH, 1.0f, visibleCount);
 }
 
 
@@ -1494,6 +1497,24 @@ bool EmulatorShell::MachineHasCaseSwitches() const
 
 
     return (definition != nullptr && definition->hasCaseSwitches);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::IsSwitchBarShown
+//
+//  Whether the machine has case switches and the user hasn't hidden the
+//  switch bar.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool EmulatorShell::IsSwitchBarShown() const
+{
+    return MachineHasCaseSwitches() && m_settings->GetPrefs().showSwitchBar;
 }
 
 

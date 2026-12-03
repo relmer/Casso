@@ -681,7 +681,7 @@ public:
 
             stripTabs[0].rect  = rects[0];
             stripTabs[0].label = L"Machine";
-            strip.SetDpi  (dpi);
+            strip.Layout  (MakeRect (0, 0, 720, 54), scaler);
             strip.SetTabs (std::move (stripTabs));
             strip.Paint   (painter, text, theme);
 

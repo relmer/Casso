@@ -72,21 +72,24 @@ private:
 //
 //  LaunchPlan
 //
-//  config      The temporary copy, with `isTemporary` set and a block image on
-//              its drive.
+//  config      The machine to boot, with a block image on its drive. A
+//              temporary copy has `isTemporary` set.
 //  disk1Path   Drive 1's image, for a 5.25-inch or 13-sector image.
 //  addedSlots  The slots of cards added to the copy. ResolveFirmware looks
 //              up their firmware.
-//  refusal     Why the model can't open the image; empty when it can.
+//  removed     The cards the copy's added cards replaced, such as "the SCSI
+//              card in slot 7".
+//  refusal     Why the machine can't open the image; empty when it can.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 struct LaunchPlan
 {
-    MachineConfig     config;
-    std::string       disk1Path;
-    std::vector<int>  addedSlots;
-    std::wstring      refusal;
+    MachineConfig              config;
+    std::string                disk1Path;
+    std::vector<int>           addedSlots;
+    std::vector<std::wstring>  removed;
+    std::wstring               refusal;
 
     bool  IsRefused () const { return !refusal.empty(); }
 };
@@ -97,10 +100,56 @@ struct LaunchPlan
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MachineFit
+//
+//  AsIs            A drive the machine has takes the image.
+//  NeedsAdditions  A temporary copy of the machine, with cards or drives
+//                  added, takes the image.
+//  CantBoot        No setup of the machine boots the image.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+enum class MachineFit
+{
+    AsIs,
+    NeedsAdditions,
+    CantBoot,
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineCheck
+//
+//  fit      Whether the machine takes the image.
+//  added    What a temporary copy adds, such as "a 3.5-inch drive and
+//           controller in slot 7"; empty unless NeedsAdditions.
+//  removed  The cards the additions replace.
+//  warning  The line beside the machine in the picker; empty for AsIs.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+struct MachineCheck
+{
+    MachineFit                 fit = MachineFit::CantBoot;
+    std::vector<std::wstring>  added;
+    std::vector<std::wstring>  removed;
+    std::wstring               warning;
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  LaunchPlacement
 //
-//  Where a temporary copy of a stock machine mounts an image, and what the
-//  copy gains to mount it.
+//  Where a saved machine, or a temporary copy of it, mounts an image, and
+//  what the copy gains to mount it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -111,10 +160,30 @@ public:
     static constexpr int  kDiskIiSlot    = 6;
     static constexpr int  kMinimumRamK   = 64;
 
-    static LaunchPlan  Place (const DiskImageFacts  & facts,
-                              const std::string     & imagePath,
-                              const StockMachine    & machine,
-                              const MachineConfig   & stockConfig);
+    //  A temporary copy of the machine, with the cards and drives the image
+    //  requires added.
+    static LaunchPlan    Place     (const DiskImageFacts  & facts,
+                                    const std::string     & imagePath,
+                                    const StockMachine    & machine,
+                                    const MachineConfig   & savedConfig);
+
+    //  The saved machine with the image on a drive it has. Nothing is added.
+    static LaunchPlan    PlaceAsIs (const DiskImageFacts  & facts,
+                                    const std::string     & imagePath,
+                                    const StockMachine    & machine,
+                                    const MachineConfig   & savedConfig);
+
+    static MachineCheck  Check     (const DiskImageFacts  & facts,
+                                    const std::string     & imagePath,
+                                    const StockMachine    & machine,
+                                    const MachineConfig   & savedConfig);
+
+    //  The picker's checkbox for a temporary copy.
+    static std::wstring  FormatTemporaryLabel (const MachineCheck & check, const StockMachine & machine);
+
+    //  The picker's note beside a machine once its temporary copy is chosen;
+    //  empty when the copy adds nothing.
+    static std::wstring  FormatAddingNote     (const MachineCheck & check);
 
     //  Looks up the firmware of the cards the plan added and of the drives
     //  on the disk port, which the stock config's load didn't include.
@@ -125,8 +194,15 @@ public:
                                         std::string                               & outError);
 
 private:
-    static void          PlaceOnPort       (LaunchPlan & plan, const DiskImageFacts & facts, const std::string & imagePath, std::wstring & outReason);
-    static void          PlaceOnCard       (LaunchPlan & plan, const DiskImageFacts & facts, const std::string & imagePath, const StockMachine & machine, std::wstring & outReason);
-    static SlotConfig &  PutCardInBootSlot (LaunchPlan & plan, const char * device, bool is6502);
-    static void          AddLanguageCard   (MachineConfig & config);
+    static void                       PlaceOnPort       (LaunchPlan & plan, const DiskImageFacts & facts, const std::string & imagePath, std::wstring & outReason);
+    static void                       PlaceOnCard       (LaunchPlan & plan, const DiskImageFacts & facts, const std::string & imagePath, const StockMachine & machine, std::wstring & outReason);
+    static SlotConfig               & PutCardInBootSlot (LaunchPlan & plan, const char * device, bool is6502);
+    static void                       AddLanguageCard   (MachineConfig & config);
+    static bool                       EnableDiskIi      (MachineConfig & config);
+    static void                       PlaceDisk525AsIs  (LaunchPlan & plan, const std::string & imagePath, const StockMachine & machine, std::wstring & outReason);
+    static void                       PlaceBlocksAsIs   (LaunchPlan & plan, const DiskImageFacts & facts, const std::string & imagePath, const StockMachine & machine, std::wstring & outReason);
+    static int                        FindEnabledSlot   (const MachineConfig & config, const char * device);
+    static bool                       HasDiskPortDrive  (const MachineConfig & config, const char * device, size_t & outPosition);
+    static std::vector<std::wstring>  ListAdditions     (const DiskImageFacts & facts, const StockMachine & machine, const MachineConfig & savedConfig, const LaunchPlan & copy);
+    static std::wstring               JoinList          (const std::vector<std::wstring> & items);
 };

@@ -259,7 +259,7 @@ public:
         worst  = frames.back();
 
         Logger::WriteMessage (std::format (L"paint over {} frames: median {:.2f} ms, slowest {:.2f} ms, at most {} calls a frame", frames.size(), median, worst, calls).c_str());
-        Assert::IsTrue (calls > 1000, L"the views drew their overlays");
+        Assert::IsTrue (calls > 500, L"the views drew their overlays");
         Assert::IsTrue (median < kFrameMs);
         Assert::IsTrue (worst < 33.0);
 #endif

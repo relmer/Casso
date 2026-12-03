@@ -353,7 +353,23 @@ void DiskManager::MountCommandLineDisks (
         }
     }
 
-    if (resolvedDisk2.empty() && useSaved)
+    // A saved drive 2 disk is cleared when the machine has no drive 2, such as
+    // a //c with its external drive disconnected. A drive connected later may
+    // not take the disk.
+    if (resolvedDisk2.empty() && useSaved && !m_diskStore.IsDriveAttached (6, 1))
+    {
+        std::wstring  saved;
+        HRESULT       hrRead = DiskSettings::ReadSavedDiskPath (m_userConfigStore, m_fileSystem,
+                                                                1, m_currentMachineName, saved);
+
+        if (hrRead == S_OK && !saved.empty())
+        {
+            HRESULT  hrClear = DiskSettings::WriteSavedDiskPath (
+                m_userConfigStore, m_fileSystem, 1, m_currentMachineName, std::wstring());
+            IGNORE_RETURN_VALUE (hrClear, S_OK);
+        }
+    }
+    else if (resolvedDisk2.empty() && useSaved)
     {
         std::wstring  saved;
         HRESULT       hrRead = DiskSettings::ReadSavedDiskPath (m_userConfigStore, m_fileSystem,

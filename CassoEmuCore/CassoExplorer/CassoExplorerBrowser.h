@@ -91,6 +91,15 @@ public:
     //  another program may have changed what it shows.
     HRESULT  Reload (bool keepSelection);
 
+    //  Lists the location again and reselects the same rows, without
+    //  dropping the cached catalogs, for a background listing that completes.
+    HRESULT  RefreshKeepingSelection ();
+
+    //  Deletes what is stored of each listed disk image: its stored read,
+    //  its catalog and its volume facts, so the images are read again on the
+    //  next listing. Returns the images' paths.
+    std::vector<std::wstring>  ClearListedImageReads ();
+
     //  What the tree's context menu can do with a node: add a host folder to
     //  Casso's known folders, or remove a known folder from them.
     bool  CanAddToCasso      (const std::wstring & id) const;
@@ -102,6 +111,10 @@ public:
     //  disk image, or a directory inside one. False for anything else.
     bool  TryGetNodeLocation (const std::wstring & id, Location & outLocation) const;
     bool  TryGetTreeNode     (const std::wstring & id, DxuiTreeNode & outNode) const;
+
+    //  The tree folders whose subfolder checks finished: each id, and whether
+    //  it expands.
+    std::vector<std::pair<std::wstring, bool>>  ApplyChildChecks ();
 
     //  The listing BrowserRowPaths reads a row's location and path from.
     BrowserRowPaths::Listing  GetRowListing () override;
@@ -125,7 +138,10 @@ public:
 
     //  Opens a folder or disk image row in place, as a double-click does.
     //  False, with nothing changed, for a row that is neither.
-    bool  OpenRow (int row);
+    bool  OpenRow         (int row);
+
+    //  Whether OpenRow opens the row in place, without opening it.
+    bool  OpensInExplorer (int row);
 
     //  What an address bar separator lists: the folders and images in a host
     //  folder.
@@ -235,6 +251,10 @@ public:
     void                    SetStockDisks        (std::vector<StockDiskRow> disks)  { m_sources.stockDisks = std::move (disks); }
     void                    SetDemoDisks         (std::vector<StockDiskRow> disks)  { m_sources.demoDisks  = std::move (disks); }
     IDiskFileIo           & GetFileIo            ()                              { return m_fileIo; }
+
+    //  An image's file system and volume name, when the facts worker has read
+    //  them at that size and time.
+    bool                    TryGetVolumeFacts    (const std::wstring & path, const FileStamp & stamp, VolumeFacts & outFacts) override;
     size_t                  GetScopedOutCount    () const                        { return m_scopedOut; }
 
     //  A picker's name filter: the rows are those whose file name contains
@@ -258,7 +278,8 @@ public:
 
     //  The stored records of what images contain; none set, every image is
     //  read each time.
-    void  SetImageRecords (IImageRecords * records) { m_records = records; m_catalog.SetRecords (records); }
+    void             SetImageRecords (IImageRecords * records) { m_records = records; m_catalog.SetRecords (records); }
+    IImageRecords  * GetImageRecords () const                  { return m_records.load(); }
 
     //  What lists the Recycle Bin. None set, it shows empty.
     void  SetShellVerbs (IShellItemVerbs * verbs);
@@ -304,6 +325,7 @@ private:
     //  IBrowserListing, for the navigator.
     void      ReloadAfterNavigation () override                                          { m_loader.ReloadAfterNavigation(); }
     void      ReturnToTab           (const std::vector<std::wstring> & rowKeys) override;
+    void      SelectRowsByKeys      (const std::vector<std::wstring> & rowKeys) override { m_selection.SelectRowsByKeys (rowKeys); }
     bool      IsOnMissingDrive      (const Location & location) const override           { return m_loader.IsOnMissingDrive (location); }
     Location  GetShellParent        () const override                                    { return m_list.shellParent; }
 

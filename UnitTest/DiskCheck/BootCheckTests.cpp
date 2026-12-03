@@ -64,6 +64,15 @@ public:
         Assert::IsTrue (BootCheck::GetMachines ("Apple //c (ROM 3)", true) == std::vector<std::string> { "Apple2Plus/13", "Apple2c", "Apple2eEnhanced", "Apple2Plus" });
         Assert::AreEqual (std::string ("Apple ][ plus with a 13-sector Disk II"), BootCheck::GetMachineName ("Apple2Plus/13"));
 
+        //  A 3.5-inch disk's machine is the //c Plus, the one with a 3.5-inch
+        //  drive it boots at power on, whatever the disk was captured from.
+        Assert::IsTrue (BootCheck::GetMachines ("Apple //c (ROM 3)", false, true) == std::vector<std::string> { "Apple2cPlus" });
+
+        //  A hard disk's machine is the enhanced //e with a SCSI card, as
+        //  --launch places a hard disk.
+        Assert::IsTrue (BootCheck::GetMachines ("Apple //c (ROM 3)", false, false, true) == std::vector<std::string> { "Apple2eEnhanced/hd" });
+        Assert::AreEqual (std::string ("enhanced Apple //e with a SCSI card"), BootCheck::GetMachineName ("Apple2eEnhanced/hd"));
+
         Assert::IsTrue (BootCheck::IsBetter (BootVerdict::Booted, BootVerdict::Unclear));
         Assert::IsTrue (BootCheck::IsBetter (BootVerdict::Unclear, BootVerdict::DidNotBoot));
         Assert::IsFalse (BootCheck::IsBetter (BootVerdict::DidNotBoot, BootVerdict::DidNotBoot));

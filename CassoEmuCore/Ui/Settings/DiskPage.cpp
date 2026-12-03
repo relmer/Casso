@@ -182,7 +182,6 @@ void DiskPage::SetState (SettingsPanelState * state)
 
 void DiskPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
 {
-    UINT dpi          = scaler.GetDpi();
     int  pad          = scaler.ToPx (s_kPagePadDp);
     int  rowHeight    = scaler.ToPx (s_kRowHeightDp);
     int  labelWidth   = GetLabelColumnPx (scaler);
@@ -298,37 +297,37 @@ void DiskPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
     m_reset.SetLabel (L"Restore defaults");
     m_reset.Layout   (MakeRect (controlsX, y, resetW, rowHeight));
 
-    m_writeModeLabel.SetDpi  (dpi);
-    m_audioLabel.SetDpi      (dpi);
-    m_mechLabel.SetDpi       (dpi);
-    m_writeMode.SetDpi       (dpi);
-    m_mechanism.SetDpi       (dpi);
-    m_driveAudio.SetDpi      (dpi);
-    m_fastTape.SetDpi        (dpi);
-    m_tapeAutoStop.SetDpi    (dpi);
-    m_tapeVolume.SetDpi      (dpi);
-    m_tapeVolumeLabel.SetDpi (dpi);
-    m_tapeAutoStopLabel.SetDpi (dpi);
-    m_tapeIdleStop.SetDpi      (dpi);
-    m_tapeIdleStopLabel.SetDpi (dpi);
-    m_tapeWavFormat.SetDpi      (dpi);
-    m_tapeWavFormatLabel.SetDpi (dpi);
-    m_tapeWavFormatInfo.SetDpi  (dpi);
-    m_tapeLabel.SetDpi       (dpi);
-    m_diskHeading.SetDpi     (dpi);
-    m_tapeHeading.SetDpi     (dpi);
-    m_tapeDivider.SetDpi     (dpi);
-    m_motorLabel.SetDpi      (dpi);
-    m_headLabel.SetDpi       (dpi);
-    m_doorLabel.SetDpi       (dpi);
-    m_panOneLabel.SetDpi     (dpi);
-    m_panTwoLabel.SetDpi     (dpi);
-    m_motorVol.SetDpi        (dpi);
-    m_headVol.SetDpi         (dpi);
-    m_doorVol.SetDpi         (dpi);
-    m_panOne.SetDpi          (dpi);
-    m_panTwo.SetDpi          (dpi);
-    m_reset.SetDpi           (dpi);
+    m_writeModeLabel.Layout (m_writeModeLabel.GetBounds(), scaler);
+    m_audioLabel.Layout (m_audioLabel.GetBounds(), scaler);
+    m_mechLabel.Layout (m_mechLabel.GetBounds(), scaler);
+    m_writeMode.Layout (m_writeMode.GetBounds(), scaler);
+    m_mechanism.Layout (m_mechanism.GetBounds(), scaler);
+    m_driveAudio.Layout (m_driveAudio.GetBounds(), scaler);
+    m_fastTape.Layout (m_fastTape.GetBounds(), scaler);
+    m_tapeAutoStop.Layout (m_tapeAutoStop.GetBounds(), scaler);
+    m_tapeVolume.Layout (m_tapeVolume.GetBounds(), scaler);
+    m_tapeVolumeLabel.Layout (m_tapeVolumeLabel.GetBounds(), scaler);
+    m_tapeAutoStopLabel.Layout (m_tapeAutoStopLabel.GetBounds(), scaler);
+    m_tapeIdleStop.Layout (m_tapeIdleStop.GetBounds(), scaler);
+    m_tapeIdleStopLabel.Layout (m_tapeIdleStopLabel.GetBounds(), scaler);
+    m_tapeWavFormat.Layout (m_tapeWavFormat.GetBounds(), scaler);
+    m_tapeWavFormatLabel.Layout (m_tapeWavFormatLabel.GetBounds(), scaler);
+    m_tapeWavFormatInfo.Layout (m_tapeWavFormatInfo.GetBounds(), scaler);
+    m_tapeLabel.Layout (m_tapeLabel.GetBounds(), scaler);
+    m_diskHeading.Layout (m_diskHeading.GetBounds(), scaler);
+    m_tapeHeading.Layout (m_tapeHeading.GetBounds(), scaler);
+    m_tapeDivider.Layout (m_tapeDivider.GetBounds(), scaler);
+    m_motorLabel.Layout (m_motorLabel.GetBounds(), scaler);
+    m_headLabel.Layout (m_headLabel.GetBounds(), scaler);
+    m_doorLabel.Layout (m_doorLabel.GetBounds(), scaler);
+    m_panOneLabel.Layout (m_panOneLabel.GetBounds(), scaler);
+    m_panTwoLabel.Layout (m_panTwoLabel.GetBounds(), scaler);
+    m_motorVol.Layout (m_motorVol.GetBounds(), scaler);
+    m_headVol.Layout (m_headVol.GetBounds(), scaler);
+    m_doorVol.Layout (m_doorVol.GetBounds(), scaler);
+    m_panOne.Layout (m_panOne.GetBounds(), scaler);
+    m_panTwo.Layout (m_panTwo.GetBounds(), scaler);
+    m_reset.Layout (m_reset.GetBounds(), scaler);
 
     // Mirror the page's footprint into the IDxuiControl tree so future
     // centralized walks see this page as a panel covering `rect`.

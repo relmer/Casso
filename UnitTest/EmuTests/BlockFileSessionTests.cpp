@@ -162,7 +162,7 @@ public:
         rig.session.CompareWithFile (L"b.po");
 
         Assert::IsTrue (rig.model.IsComparing());
-        Assert::AreEqual (std::wstring (L"Block inspector - vol.po compared with b.po"), rig.frame.caption);
+        Assert::AreEqual (std::wstring (L"Block inspector - Comparing vol.po with b.po"), rig.frame.caption);
 
         rig.session.EndComparison();
 
@@ -221,7 +221,7 @@ public:
         rig.session.Reload();
 
         Assert::IsTrue (rig.frame.caption.find (L"(the file changed; save or discard to read it again)") != std::wstring::npos);
-        Assert::IsTrue (rig.frame.markAt != std::wstring::npos, L"the unsaved edit is marked");
+        Assert::IsFalse (rig.frame.marks.empty(), L"the unsaved edit is marked");
     }
 
 

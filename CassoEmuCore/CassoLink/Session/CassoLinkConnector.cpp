@@ -848,6 +848,7 @@ HRESULT CassoLinkConnector::OpenStream (DWORD baud, std::stop_token stop)
         m_session.m_host->SetVirtualSink  ([this] (const std::wstring & model) { m_session.OnVirtualServed (model); });
         m_session.m_host->SetProgramChip (CassoLinkSession::GetLinkChip (m_session.m_settings.transport));
         m_session.m_host->SetFaultProgram (LinkFaults::IsEnabled());
+        m_session.m_host->SetFreeCardIgnored (LinkFaults::IsFreeCardIgnored());
         m_session.m_host->SetBlockCrc     (!m_session.m_settings.IsEthernet());
         m_session.m_host->SetClients (m_session.m_settings.transport == LinkTransport::AdtProServer ? CassoLinkHost::Clients::AdtPro : CassoLinkHost::Clients::Casso);
         m_session.m_host->SetVirtualDrives (&m_session.m_virtualDrives);
@@ -939,7 +940,11 @@ HRESULT CassoLinkConnector::AwaitProgram (std::stop_token stop, DWORD timeoutMs,
 
     while (!outReady && !stop.stop_requested() && m_session.m_factory.GetTickMs() < deadline)
     {
-        waiting = !m_session.m_host->HasClient() && !m_session.m_host->HasAdtProClient();
+        //  No prompt is sent on a cassette link. There, a prompt is a burst
+        //  of sound from the PC's speakers each second, and the program
+        //  loaded from tape sends its Ready unprompted.
+        waiting = !m_session.m_host->HasClient() && !m_session.m_host->HasAdtProClient()
+               && m_session.m_settings.transport != LinkTransport::Cassette;
 
         //  An Apple that sent its Ready before the line was open is waiting
         //  for a reply, and is prompted for another, once for each line

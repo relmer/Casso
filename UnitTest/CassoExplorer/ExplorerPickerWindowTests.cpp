@@ -246,6 +246,142 @@ public:
     }
 
 
+    //  A picker for a Disk II, open on C:\, with dos33.dsk in C:\Disks.
+    static void  OpenDiskPicker (Rig & rig, PickerRequest & request, PickerOutcome & outcome)
+    {
+        request.form           = PickerForm::ModalOpen;
+        request.filters        = { { L"Disk images", L"*.dsk;*.po" }, { L"All files", L"*.*" } };
+        request.receivingDrive = ReceivingDrive { ReceivingDriveKind::Floppy525, 0 };
+
+        rig.Seed ("CassoExplorer/dos33.dsk", L"C:\\Disks\\dos33.dsk");
+
+        rig.app.picker  = &request;
+        rig.app.outcome = &outcome;
+        rig.Open();
+    }
+
+    //  Each character of `text` typed into the picker's search box.
+    static void  TypeInSearch (Rig & rig, const std::wstring & text)
+    {
+        DxuiKeyEvent  key;
+
+
+
+        key.kind = DxuiKeyEventKind::Char;
+
+        for (wchar_t ch : text)
+        {
+            key.vk = (WPARAM) ch;
+            Assert::IsTrue (rig.parts->pickerSearch.HandleKey (key));
+        }
+    }
+
+    //  A file's path in a picker's address bar, quoted as Copy as path puts
+    //  it, selects the file in its folder instead of opening the image.
+    TEST_METHOD (Picker_AddressOfAFile_SelectsTheFile)
+    {
+        Rig            rig;
+        PickerRequest  request;
+        PickerOutcome  outcome;
+        std::wstring   selected;
+
+
+
+        OpenDiskPicker (rig, request, outcome);
+
+        rig.parts->addressBar.SubmitAddress (L"\"C:\\Disks\\dos33.dsk\"");
+
+        Assert::IsTrue   (rig.browser.GetLocation() == Location::MakeHostFolder (L"C:\\Disks"), L"the file's folder is open");
+        Assert::IsTrue   (rig.parts->pickerMode.TryGetSelectedFile (selected), L"a file is selected");
+        Assert::AreEqual (std::wstring (L"C:\\Disks\\dos33.dsk"), selected);
+    }
+
+    //  A path typed in a picker's search box goes there on Enter, and the
+    //  box is emptied.
+    TEST_METHOD (Picker_PathInSearch_GoesThereOnEnter)
+    {
+        Rig            rig;
+        PickerRequest  request;
+        PickerOutcome  outcome;
+        std::wstring   selected;
+        DxuiKeyEvent   enter;
+
+
+
+        OpenDiskPicker (rig, request, outcome);
+
+        TypeInSearch (rig, L"C:\\Disks\\dos33.dsk");
+
+        enter.vk = VK_RETURN;
+        Assert::IsTrue (rig.parts->pickerSearch.HandleKey (enter));
+
+        Assert::IsTrue   (rig.parts->pickerMode.TryGetSelectedFile (selected), L"the file is selected");
+        Assert::AreEqual (std::wstring (L"C:\\Disks\\dos33.dsk"), selected);
+        Assert::IsTrue   (rig.parts->pickerSearch.GetText().empty(), L"the search box is empty");
+    }
+
+    //  Going somewhere by the address bar empties a picker's search, so every
+    //  file there is listed. A file's path goes to its folder; a folder's
+    //  path would add it to File Explorer's typed paths in the registry.
+    TEST_METHOD (Picker_AddressBar_EmptiesTheSearch)
+    {
+        Rig            rig;
+        PickerRequest  request;
+        PickerOutcome  outcome;
+
+
+
+        OpenDiskPicker (rig, request, outcome);
+
+        TypeInSearch (rig, L"zzz");
+        rig.parts->addressBar.SubmitAddress (L"C:\\Disks\\dos33.dsk");
+
+        Assert::IsTrue   (rig.parts->pickerSearch.GetText().empty(), L"the search box is empty");
+        Assert::AreEqual ((size_t) 1, rig.browser.GetRows().size(), L"dos33.dsk is listed");
+    }
+
+
+    //  Going somewhere else by any route, the tree's among them, empties the
+    //  search.
+    TEST_METHOD (Picker_LeavingTheFolder_EmptiesTheSearch)
+    {
+        Rig            rig;
+        PickerRequest  request;
+        PickerOutcome  outcome;
+
+
+
+        OpenDiskPicker (rig, request, outcome);
+
+        rig.parts->addressBar.SubmitAddress (L"C:\\Disks");
+        rig.parts->pickerSearch.Focus();
+        TypeInSearch (rig, L"zzz");
+        Assert::AreEqual (std::wstring (L"zzz"), rig.parts->pickerSearch.GetText(), L"the search is typed");
+        rig.browser.GetNavigator().NavigateToLocation (Location::MakeHostFolder (L"C:\\"));
+        rig.parts->listPane.FillList();
+
+        Assert::IsTrue (rig.parts->pickerSearch.GetText().empty(), L"the search box is empty");
+    }
+
+
+    //  A path longer than the text box's usual limit goes in whole.
+    TEST_METHOD (Picker_Search_TakesALongPath)
+    {
+        Rig            rig;
+        PickerRequest  request;
+        PickerOutcome  outcome;
+        std::wstring   path = L"C:\\" + std::wstring (100, L'x');
+
+
+
+        OpenDiskPicker (rig, request, outcome);
+
+        TypeInSearch (rig, path);
+
+        Assert::AreEqual (path, rig.parts->pickerSearch.GetText());
+    }
+
+
     //  Esc closes a picker with nothing confirmed, and a double-click on a
     //  file confirms it without opening the image.
     TEST_METHOD (Picker_EscCancels_AndOpeningAFileConfirmsIt)
@@ -595,6 +731,36 @@ public:
         Assert::IsTrue (rig.window.closed);
         Assert::IsTrue (outcome.isConfirmed);
         Assert::AreEqual (std::wstring (L"C:\\Disks\\dos33.dsk"), outcome.path);
+    }
+
+
+
+    //  A name ending in .woz selects the .woz type, not Automatic, whose masks
+    //  include it. A name with no extension doesn't change the type.
+    TEST_METHOD (PickerSaveForm_NameWithAnExtension_SelectsTheTypeWithFewestExtensions)
+    {
+        Rig            rig;
+        PickerRequest  request;
+        PickerOutcome  outcome;
+
+
+
+        request.form            = PickerForm::ModalSave;
+        request.filters         = { { L"Automatic", L"*.dsk;*.po;*.woz" }, { L".dsk", L"*.dsk" }, { L".woz", L"*.woz" } };
+        request.defaultFileName = L"Slot 6 Drive 2";
+
+        rig.Seed ("CassoExplorer/dos33.dsk", L"C:\\Disks\\dos33.dsk");
+        rig.app.picker  = &request;
+        rig.app.outcome = &outcome;
+        rig.Open();
+
+        Assert::AreEqual ((size_t) 0, rig.parts->pickerMode.GetActiveFilter(), L"no extension, so Automatic stays");
+
+        rig.parts->pickerBar.SetNameText (L"Karateka recapture 6.woz");
+        Assert::AreEqual ((size_t) 2, rig.parts->pickerMode.GetActiveFilter(), L".woz, not Automatic");
+
+        rig.parts->pickerBar.SetNameText (L"Karateka recapture 7.dsk");
+        Assert::AreEqual ((size_t) 1, rig.parts->pickerMode.GetActiveFilter(), L".dsk");
     }
 
 

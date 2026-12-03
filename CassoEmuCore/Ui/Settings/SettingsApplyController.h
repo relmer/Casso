@@ -58,6 +58,7 @@ public:
     void  StagePendingTheme   (const std::string & name);
     void  StageCrtMonitor     (bool enabled) { m_pendingCrtMonitor     = enabled; }
     void  StageAutoHideDrives (bool enabled) { m_pendingAutoHideDrives = enabled; }
+    void  StageSwitchBar      (bool shown)   { m_pendingSwitchBar      = shown; }
 
     // FR-132: apply the given theme LIVE to the real chrome now, without
     // closing the panel and without persisting. Keeps the pick staged so
@@ -101,6 +102,7 @@ private:
     std::string           m_pendingTheme;
     std::optional<bool>   m_pendingCrtMonitor;
     std::optional<bool>   m_pendingAutoHideDrives;
+    std::optional<bool>   m_pendingSwitchBar;
 
     // FR-132: theme baseline captured at Show (the persisted active
     // theme id) plus a flag tracking whether "Apply now" live-applied a

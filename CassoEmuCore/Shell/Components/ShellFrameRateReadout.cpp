@@ -134,7 +134,6 @@ void ShellFrameRateReadout::SyncFrameRateReadout()
     m_fpsReadout.SetText        (text);
     m_fpsReadout.SetFontSizeDip (DxuiShadowedText::kFontDip);
     m_fpsReadout.SetAlign       (DxuiTextHAlign::Left, DxuiTextVAlign::Center);
-    m_fpsReadout.SetDpi         (m_shell.m_scaler.GetDpi());
     m_fpsReadout.Layout         (rc, m_shell.m_scaler);
     m_fpsReadout.SetVisible     (true);
 }

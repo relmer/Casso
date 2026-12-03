@@ -95,8 +95,14 @@ HRESULT Win32RecycleBin::CreateOperation (HWND owner, IFileOperation ** outOpera
     hr = CoCreateInstance (CLSID_FileOperation, nullptr, CLSCTX_ALL, IID_PPV_ARGS (outOperation));
     CHR (hr);
 
-    hr = (*outOperation)->SetOwnerWindow (owner);
-    CHR (hr);
+    //  A window of another thread is not set as the owner. Windows joins the
+    //  input of an owner's thread to its dialogs' thread, and a copy's thread
+    //  doesn't read input until the copy ends, so the window would not respond.
+    if (GetWindowThreadProcessId (owner, nullptr) == GetCurrentThreadId())
+    {
+        hr = (*outOperation)->SetOwnerWindow (owner);
+        CHR (hr);
+    }
 
     hr = (*outOperation)->SetOperationFlags (FOF_ALLOWUNDO | FOF_NOCONFIRMMKDIR | FOFX_ADDUNDORECORD);
     CHR (hr);

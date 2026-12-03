@@ -87,12 +87,18 @@ public:
     //  on the menu and the paddle picker.
     //
     void    ShowControllersPage ();
+    void    ShowDisplayPage     ();
 
     //
     //  Re-reads the update check time and the skipped release into the
     //  General page, after a check finishes or the skip changes.
     //
     void    RefreshUpdateStatus ();
+
+    //
+    //  Re-reads the download offers into the General page's checkboxes.
+    //
+    void    RefreshDownloadOffers ();
 
     //
     //  The Controllers page on one controller with the New Profile dialog up,
@@ -249,8 +255,6 @@ private:
     bool           m_diskTabVisible = true;
 
     // The same pair for the Network tab, which follows the Uthernet II.
-    int            m_networkPageIndex  = -1;
-    bool           m_networkTabVisible = true;
 
     // The same pair for the Slots tab, which a machine without slots lacks.
     int            m_slotsPageIndex    = -1;
@@ -264,7 +268,6 @@ private:
     // config.
     void  UpdateDiskTabVisibility    ();
     void  UpdateSlotsTabVisibility   ();
-    void  UpdateNetworkTabVisibility ();
 
     // Whether the staged hardware had the Super Serial Card turned on at the
     // last tick, so turning it on offers its firmware download.

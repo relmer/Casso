@@ -1467,6 +1467,11 @@ void DxuiListScrollbars::Tick (int64_t nowMs)
 
 
 
+    if (m_scrollRepeat != DxuiListViewTypes::ScrollRepeat::None)
+    {
+        DxuiFrameRequest::NoteNow();
+    }
+
     if (m_scrollRepeat == DxuiListViewTypes::ScrollRepeat::None)
     {
         // Nothing held. The common case, so it is the first test.

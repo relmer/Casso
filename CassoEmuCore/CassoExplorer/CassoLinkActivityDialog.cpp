@@ -103,11 +103,9 @@ HRESULT CassoLinkActivityDialog::Show (HWND owner, const IDxuiTheme * theme, Cas
     std::unique_ptr<CassoLinkActivityList>       content = std::make_unique<CassoLinkActivityList>();
     CassoLinkActivityPicker                      dialog;
     DxuiWindow::CreateParams                     params;
-    UINT                                         dpi     = (owner != nullptr) ? GetDpiForWindow (owner) : GetDpiForSystem();
 
 
 
-    list.SetDpi                     (dpi);
     list.SetTheme                   (theme);
     list.SetShowHeader              (true);
     list.SetColumns                 ({ { L"Started",    0, false, DxuiTextHAlign::Left },

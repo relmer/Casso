@@ -2,6 +2,8 @@
 
 #include "Pch.h"
 
+#include "Devices/Disk/Inspector/DiskComparison.h"
+
 class BlockInspectorModel;
 struct BlockField;
 
@@ -50,6 +52,17 @@ public:
     //  text.
     static std::wstring  BuildBlockText (std::span<const Byte> bytes, size_t bytesPerRow);
 
-    //  The other image's file name, or empty when the model isn't comparing.
+    //  The two images' labels: each file name, followed by the nearest
+    //  folder where the paths differ when the file names match. The paths
+    //  are UTF-8. From a model, "A" and "B" when it isn't comparing.
+    static SideNames  GetSideNames (const std::string & pathA, const std::string & pathB);
+    static SideNames  GetSideNames (const BlockInspectorModel & model);
+
+    //  The other image's label. Empty when the model isn't comparing.
     static std::wstring  GetOtherName   (const BlockInspectorModel & model);
+
+    //  The header line's title: "Block 313", or while comparing with the
+    //  other image's block at another number, "Block 313 in before.po, 407
+    //  in after.po".
+    static std::wstring  BuildTitle (uint32_t blockA, uint32_t blockB, bool isComparing, const SideNames & names);
 };

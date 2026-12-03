@@ -49,6 +49,7 @@ public:
 private:
     std::string  GetBootstrapConnection () const;
     bool         IsStoppedServer        (const std::string & name) const;
+    bool         HasInboundPort         () const;
 
     ExplorerContext  & m_context;
     uint32_t           m_firewallVersion      = 0;   // FirewallMonitor::GetVersion the views were drawn from
@@ -65,4 +66,5 @@ private:
     std::array<DxuiLabel *, 2>   m_driveLabels     = {};
     std::array<std::wstring, 2>  m_driveLinkPaths;
     bool                         m_driveLinksShown = false;
+    std::string                  m_driveLinkConnection;          // the connection a drive with no image opens
 };

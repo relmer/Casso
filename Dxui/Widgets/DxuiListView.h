@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Pch.h"
+#include "Core/DxuiWrapCache.h"
 #include "Widgets/ListView/DxuiListScrollbars.h"
 #include "Widgets/ListView/DxuiListGroups.h"
 #include "Widgets/ListView/DxuiListHeader.h"
@@ -46,11 +47,11 @@ class DxuiListView : public IDxuiControl, public IDxuiFindTarget, public DxuiLis
 {
 public:
 
-    // Configuration.
-    void  SetDpi          (UINT dpi);
-    UINT  GetDpi          () const                         { return m_scaler.GetDpi(); }
-    void  SetTheme        (const IDxuiTheme * theme)       { m_theme = theme; }
-    void  SetShowHeader   (bool b)                         { m_showHeader = b; }
+    //  How many labels were wrapped since the list was made, for tests.
+    size_t  GetLabelWrapCount () const { return m_wrapCache.GetWrapCount(); }
+    UINT    GetDpi            () const                         { return m_scaler.GetDpi(); }
+    void    SetTheme          (const IDxuiTheme * theme)       { m_theme = theme; }
+    void    SetShowHeader     (bool b)                         { m_showHeader = b; }
 
     //  Lays Details out as File Explorer's: rows and header set in from the
     //  left, the name's icon and each column's text where Explorer puts them,
@@ -67,7 +68,7 @@ public:
     //  it. Tiles and the big icon views draw a box over the item's corner.
     void  SetItemCheckBoxes  (bool on)                       { m_itemCheckBoxes = on; }
     bool  HasCheckBoxSpace   (const Cell & cell, size_t column) const { return cell.check != Cell::Check::None || (column == 0 && m_itemCheckBoxes); }
-    void  SetHoveredRow      (int row)                        { m_hovered = row; if (row >= 0) { m_grouping.ClearHover(); } }
+    void  SetHoveredRow      (int row);
     void  SetHighlightRow    (int row, size_t fromColumn = 0) { m_highlightRow = row; m_highlightColumn = fromColumn; }
 
     //  Draws check boxes as File Explorer does: the visual style's box, where
@@ -470,6 +471,8 @@ public:
     int   HitTestColumnResize (int xPx, int yPx, int tolerancePx) const { return m_header.HitTestColumnResize (xPx, yPx, tolerancePx); }
     int   HitTestHeaderColumn (int xPx, int yPx) const { return m_header.HitTestHeaderColumn (xPx, yPx); }
     int   HitTestRow          (int xPx, int yPx) const;
+    int   GetColumnsRightPx   () const;
+    bool  IsOverBarStrip      (int xPx, int yPx) const;
 
     //  The column under an x, counted from the pane lead, where a point in
     //  the lead is in the first column; -1 past the last.
@@ -762,10 +765,14 @@ public:
     void                            OnFocusChanged    (bool focused) override;
     DxuiAccessibleRole              GetAccessibleRole () const override { return DxuiAccessibleRole::ListView; }
 
+private:
+    void     ApplyScaler       (const DxuiDpiScaler & scaler);
+
 protected:
     //  For a class derived from the list, such as DxuiEditableGrid.
     bool     OnMouse           (const DxuiMouseEvent & ev) override;
     LPCWSTR  GetCursorForPoint (POINT clientPx) const      override;
+    bool     TryGetHoverState  (uint64_t & outState) const override;
 
 private:
     static constexpr int    s_kRowHeightDip          = 30;
@@ -923,6 +930,7 @@ private:
     float                        m_fontDip            = s_kFontDip;
     std::function<int (UINT)> m_rowHeightPxFn;
     DxuiDpiScaler             m_scaler;
+    mutable DxuiWrapCache     m_wrapCache;
     // Virtual (provider) row model ? see SetRowProvider. When m_virtual is
     // true, m_rowData is empty and rows are pulled on demand into m_providerScratch.
     bool                       m_virtual             = false;

@@ -58,9 +58,16 @@ public:
     //  The Finder type and creator GS/OS maps a ProDOS type and aux type to.
     static void  MapFromProDos (Byte type, Word auxType, uint32_t & outMacType, uint32_t & outCreator);
 
-    //  An empty HFS volume of `sectors`, 800K or a hard disk's size, with the
-    //  name given.
+    //  The smallest and largest volumes Format builds, in 512-byte sectors.
+    static constexpr size_t  kMinVolumeSectors = 800;
+    static constexpr size_t  kMaxVolumeSectors = 8388608;
+
+    //  An empty HFS volume of `sectors`, from 400K to 4 GB, with the name
+    //  given.
     static HRESULT  Format (std::vector<Byte> & outImage, size_t sectors, const std::string & name);
+
+    //  The sectors in each allocation block of a volume of `sectors`.
+    static uint32_t  GetAllocationSectors (size_t sectors);
 
     //  A name HFS can store: 1 to 31 Mac OS Roman characters, no colon.
     static bool  IsValidName (const std::string & name);

@@ -662,17 +662,20 @@ JsonValue CassoExplorerPrefs::ToJson() const
     root.emplace_back ("theme",          JsonValue (theme));
     root.emplace_back ("previewVisible", JsonValue (previewVisible));
     root.emplace_back ("navigationPane", JsonValue (navigationPane));
+    root.emplace_back ("openJobsWindow", JsonValue (openJobsWindow));
     root.emplace_back ("searchSystemFiles", JsonValue (searchSystemFiles));
     root.emplace_back ("searchZipped",      JsonValue (searchZipped));
     root.emplace_back ("searchContents",    JsonValue (searchContents));
     root.emplace_back ("autoPreview",    JsonValue (autoPreview));
     root.emplace_back ("enterExpandsPreview", JsonValue (enterExpandsPreview));
     root.emplace_back ("autoThumbnails", JsonValue (autoThumbnails));
+    root.emplace_back ("folderThumbnails", JsonValue (folderThumbnails));
     root.emplace_back ("rawCopyMenu",    JsonValue (rawCopyMenu));
     root.emplace_back ("copyOptions",    OptionsToJson (copyOptions));
     root.emplace_back ("hostNaming",     JsonValue (hostNaming));
     root.emplace_back ("fullSendFolder", JsonValue (TextEncoding::WideToUtf8 (fullSendFolder)));
     root.emplace_back ("fullSendExtension", JsonValue (fullSendExtension));
+    root.emplace_back ("copyFolder", JsonValue (TextEncoding::WideToUtf8 (copyFolder)));
     root.emplace_back ("verifyReads", JsonValue (verifyReads));
     root.emplace_back ("verifyWrites", JsonValue (verifyWrites));
     root.emplace_back ("autoVerify", JsonValue (autoVerify));
@@ -682,11 +685,13 @@ JsonValue CassoExplorerPrefs::ToJson() const
     root.emplace_back ("protectOtherBoot",    JsonValue (fullSendProtection.otherBoot));
     root.emplace_back ("protectCaptureRaw",   JsonValue (fullSendProtection.captureRaw));
     root.emplace_back ("volumeWoz",           JsonValue (fullSendProtection.volumeWoz));
+    root.emplace_back ("blocksAs2mg",         JsonValue (fullSendProtection.blocksAs2mg));
     root.emplace_back ("bootSoundPlace", JsonValue ((double) bootSoundPlace));
 
     root.emplace_back ("hexGrouping",    JsonValue ((double) hexGrouping));
     root.emplace_back ("cffaAdapter",    JsonValue ((double) cffaAdapter));
     root.emplace_back ("lineAddresses",  JsonValue (lineAddresses));
+    root.emplace_back ("previewCrt",     JsonValue (previewCrt));
     root.emplace_back ("skipElevationNotice", JsonValue (skipElevationNotice));
     root.emplace_back ("hexColumns",     JsonValue ((double) hexColumns));
     root.emplace_back ("hexShowValues",  JsonValue (hexShowValues));
@@ -750,14 +755,21 @@ JsonValue CassoExplorerPrefs::ToJson() const
 
     root.emplace_back ("linkFolderSeen",   JsonValue (std::move (seenValues)));
 
-    std::vector<JsonValue>  diskValues;
+    root.emplace_back ("linkProDosDisks", MakeDiskArray (linkProDosDisks));
+    root.emplace_back ("linkSosDisks",    MakeDiskArray (linkSosDisks));
 
-    for (const std::wstring & disk : linkProDosDisks)
+    std::vector<JsonValue>  bootstrapValues;
+
+    for (const auto & [link, choices] : linkBootstraps)
     {
-        diskValues.push_back (JsonValue (TextEncoding::WideToUtf8 (disk)));
+        std::vector<std::pair<std::string, JsonValue>>  bootstrap;
+
+        bootstrap.emplace_back ("link",    JsonValue (link));
+        bootstrap.emplace_back ("choices", choices.ToJson());
+        bootstrapValues.push_back (JsonValue (std::move (bootstrap)));
     }
 
-    root.emplace_back ("linkProDosDisks", JsonValue (std::move (diskValues)));
+    root.emplace_back ("linkBootstraps", JsonValue (std::move (bootstrapValues)));
 
     std::vector<JsonValue>  choiceValues;
 
@@ -843,13 +855,103 @@ std::vector<int> CassoExplorerPrefs::ReadIntArray (const JsonValue & object, con
 
 void CassoExplorerPrefs::RememberLinkProDosDisk (const std::wstring & disk)
 {
-    std::erase_if (linkProDosDisks, [&disk] (const std::wstring & listed) { return _wcsicmp (listed.c_str(), disk.c_str()) == 0; });
+    RememberDisk (linkProDosDisks, disk);
+}
 
-    linkProDosDisks.insert (linkProDosDisks.begin(), disk);
 
-    if (linkProDosDisks.size() > kLinkProDosDiskMax)
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoExplorerPrefs::RememberLinkSosDisk
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoExplorerPrefs::RememberLinkSosDisk (const std::wstring & disk)
+{
+    RememberDisk (linkSosDisks, disk);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoExplorerPrefs::RememberDisk
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoExplorerPrefs::RememberDisk (std::vector<std::wstring> & disks, const std::wstring & disk)
+{
+    std::erase_if (disks, [&disk] (const std::wstring & listed) { return _wcsicmp (listed.c_str(), disk.c_str()) == 0; });
+
+    disks.insert (disks.begin(), disk);
+
+    if (disks.size() > kLinkProDosDiskMax)
     {
-        linkProDosDisks.resize (kLinkProDosDiskMax);
+        disks.resize (kLinkProDosDiskMax);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoExplorerPrefs::MakeDiskArray
+//
+////////////////////////////////////////////////////////////////////////////////
+
+JsonValue CassoExplorerPrefs::MakeDiskArray (const std::vector<std::wstring> & disks)
+{
+    std::vector<JsonValue>  values;
+
+
+
+    for (const std::wstring & disk : disks)
+    {
+        values.push_back (JsonValue (TextEncoding::WideToUtf8 (disk)));
+    }
+
+    return JsonValue (std::move (values));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoExplorerPrefs::ReadDiskArray
+//
+//  The disk paths under a key, newest first, up to kLinkProDosDiskMax.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoExplorerPrefs::ReadDiskArray (const JsonValue & root, const char * key, std::vector<std::wstring> & disks)
+{
+    const JsonValue  * array = nullptr;
+
+
+
+    if (!root.HasArray (key, array))
+    {
+        return;
+    }
+
+    disks.clear();
+
+    for (size_t i = 0; i < array->GetArraySize() && disks.size() < kLinkProDosDiskMax; i++)
+    {
+        const JsonValue &  value = array->GetArrayElement (i);
+
+        if (value.GetType() == JsonType::String && !value.GetString().empty())
+        {
+            disks.push_back (TextEncoding::Utf8ToWide (value.GetString()));
+        }
     }
 }
 
@@ -905,12 +1007,14 @@ HRESULT CassoExplorerPrefs::FromJson (const JsonValue & root)
 
     root.HasBool ("previewVisible", previewVisible);
     root.HasBool ("navigationPane", navigationPane);
+    root.HasBool ("openJobsWindow", openJobsWindow);
     root.HasBool ("searchSystemFiles", searchSystemFiles);
     root.HasBool ("searchZipped",      searchZipped);
     root.HasBool ("searchContents",    searchContents);
     root.HasBool ("autoPreview",    autoPreview);
     root.HasBool ("enterExpandsPreview", enterExpandsPreview);
     root.HasBool ("autoThumbnails", autoThumbnails);
+    root.HasBool ("folderThumbnails", folderThumbnails);
     root.HasBool ("rawCopyMenu",    rawCopyMenu);
 
     if (root.HasObject ("copyOptions", options))
@@ -919,6 +1023,7 @@ HRESULT CassoExplorerPrefs::FromJson (const JsonValue & root)
     }
 
     root.HasBool ("lineAddresses",  lineAddresses);
+    root.HasBool ("previewCrt",     previewCrt);
     root.HasBool ("skipElevationNotice", skipElevationNotice);
     root.HasBool ("hexShowValues",  hexShowValues);
     root.HasBool ("treeCassoOpen",     treeCassoOpen);
@@ -981,6 +1086,11 @@ HRESULT CassoExplorerPrefs::FromJson (const JsonValue & root)
         fullSendFolder = TextEncoding::Utf8ToWide (text);
     }
 
+    if (root.HasString ("copyFolder", text))
+    {
+        copyFolder = TextEncoding::Utf8ToWide (text);
+    }
+
     root.HasBool ("verifyReads", verifyReads);
     root.HasBool ("verifyWrites", verifyWrites);
     root.HasBool ("autoVerify", autoVerify);
@@ -990,6 +1100,7 @@ HRESULT CassoExplorerPrefs::FromJson (const JsonValue & root)
     root.HasBool ("protectOtherBoot",    fullSendProtection.otherBoot);
     root.HasBool ("protectCaptureRaw",   fullSendProtection.captureRaw);
     root.HasBool ("volumeWoz",           fullSendProtection.volumeWoz);
+    root.HasBool ("blocksAs2mg",         fullSendProtection.blocksAs2mg);
     //  One of the places, and the PC for a number that isn't.
     {
         double  place = bootSoundPlace;
@@ -1092,17 +1203,23 @@ HRESULT CassoExplorerPrefs::FromJson (const JsonValue & root)
         }
     }
 
-    if (root.HasArray ("linkProDosDisks", diskArray))
+    ReadDiskArray (root, "linkProDosDisks", linkProDosDisks);
+    ReadDiskArray (root, "linkSosDisks",    linkSosDisks);
+
+    if (root.HasArray ("linkBootstraps", diskArray))
     {
-        linkProDosDisks.clear();
+        linkBootstraps.clear();
 
-        for (i = 0; i < diskArray->GetArraySize() && linkProDosDisks.size() < kLinkProDosDiskMax; i++)
+        for (i = 0; i < diskArray->GetArraySize(); i++)
         {
-            const JsonValue &  value = diskArray->GetArrayElement (i);
+            const JsonValue      & value   = diskArray->GetArrayElement (i);
+            const JsonValue      * fields  = nullptr;
+            std::string            link;
+            LinkBootstrapChoices   choices;
 
-            if (value.GetType() == JsonType::String && !value.GetString().empty())
+            if (value.HasString ("link", link) && value.HasObject ("choices", fields) && LinkBootstrapChoices::TryFromJson (*fields, choices))
             {
-                linkProDosDisks.push_back (TextEncoding::Utf8ToWide (value.GetString()));
+                linkBootstraps[link] = choices;
             }
         }
     }
@@ -1349,13 +1466,12 @@ HRESULT CassoExplorerPrefs::Save (const std::wstring & baseDir, IFileSystem & fs
 
 HRESULT CassoExplorerPrefs::SaveFile (const std::wstring & path, IFileSystem & fs) const
 {
-    HRESULT              hr = S_OK;
-    std::string          text;
-    JsonWriter::Options  options;
+    HRESULT      hr = S_OK;
+    std::string  text;
 
 
 
-    hr = JsonWriter::Write (ToJson(), options, text);
+    hr = ToText (text);
     CHR (hr);
 
     hr = fs.WriteAllText (path, text);
@@ -1363,4 +1479,23 @@ HRESULT CassoExplorerPrefs::SaveFile (const std::wstring & path, IFileSystem & f
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoExplorerPrefs::ToText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoExplorerPrefs::ToText (std::string & outText) const
+{
+    JsonWriter::Options  options;
+
+
+
+    return JsonWriter::Write (ToJson(), options, outText);
 }

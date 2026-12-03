@@ -2,6 +2,7 @@
 
 #include "CassoExplorer/CassoLinkJobDialog.h"
 #include "Core/TextEncoding.h"
+#include "CassoExplorer/Model/TreeModel.h"
 
 
 //  What a read that couldn't read every sector offers, above its buttons.
@@ -115,11 +116,13 @@ std::wstring CassoLinkJobView::DescribeTab (const std::wstring & model, const st
 //  CassoLinkJobView::Build
 //
 //  The drive is the job's Full Send status, as the session's thread last
-//  wrote it.
+//  wrote it. With the connection's tree entry, each of the Apple's drives is
+//  drawn under its label from the tree, the job's drive among them.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-CassoLinkJobView CassoLinkJobView::Build (const LinkOperation & operation, const std::string & link, const std::wstring & model, LinkTransport transport, const std::wstring & port)
+CassoLinkJobView CassoLinkJobView::Build (const LinkOperation & operation, const std::string & link, const std::wstring & model, LinkTransport transport, const std::wstring & port,
+                                          const LinkTreeEntry * entry)
 {
     CassoLinkJobView    view;
     LinkOperationState  state   = operation.state;
@@ -128,6 +131,11 @@ CassoLinkJobView CassoLinkJobView::Build (const LinkOperation & operation, const
     bool                isWrite = operation.kind == LinkOperationKind::WriteDisk;
 
 
+
+    for (const LinkTreeEntry::Drive & each : (entry != nullptr) ? entry->drives : std::vector<LinkTreeEntry::Drive>())
+    {
+        drive = (each.drive == operation.drive) ? TreeModel::GetLinkDriveName (each) : drive;
+    }
 
     view.link       = link;
     view.tabLabel   = DescribeTab (model, link, transport, port);
@@ -157,15 +165,37 @@ CassoLinkJobView CassoLinkJobView::Build (const LinkOperation & operation, const
     view.drive.isJob   = true;
     view.drive.machine = model;
 
-    //  A job is for one drive, so the other one isn't drawn.
-    if (operation.drive == 1 || operation.drive == 2)
+    //  Without the connection's drives, a job's other 5.25-inch drive isn't
+    //  drawn.
+    if (entry == nullptr && (operation.drive == 1 || operation.drive == 2))
     {
         view.drive.snapshot.present[(size_t) (2 - operation.drive)] = false;
     }
 
+    if (entry != nullptr)
+    {
+        view.drive.snapshot.present.fill (false);
+
+        if (operation.drive >= 1 && operation.drive <= (int) FullSendScreen::kDrives)
+        {
+            view.drive.snapshot.present[(size_t) operation.drive - 1] = true;
+        }
+
+        for (const LinkTreeEntry::Drive & each : entry->drives)
+        {
+            if (each.drive >= 1 && each.drive <= (int) FullSendScreen::kDrives)
+            {
+                view.drive.snapshot.present[(size_t) each.drive - 1] = true;
+                view.drive.driveNames[(size_t) each.drive - 1]       = TreeModel::GetLinkDriveName (each);
+            }
+        }
+    }
+
+    //  A failed job wrote no image, so it has no link to one.
     if (view.state == State::Failed)
     {
         view.message = TextEncoding::NarrowToWide (operation.message);
+        view.imagePath.clear();
     }
 
     if (view.IsRunning())
@@ -223,6 +253,7 @@ void CassoLinkJobPanel::Init (DxuiTooltip * tooltip)
 
     Adopt (m_tabs);
     Adopt (m_drive);
+    Adopt (m_autoOpen);
 }
 
 
@@ -367,6 +398,8 @@ void CassoLinkJobPanel::Layout (const RECT & boundsPx, const DxuiDpiScaler & sca
 
     LayTabs();
     LayDrive();
+
+    m_autoOpen.Layout (RECT { boundsPx.left, boundsPx.bottom - (LONG) scaler.ToPxf (kFooterDip), boundsPx.right, boundsPx.bottom }, scaler);
 }
 
 
@@ -399,7 +432,7 @@ void CassoLinkJobPanel::LayTabs()
     m_tabs.SetTabs     (std::move (tabs));
     m_tabs.SetSelected (index);
     m_tabs.Layout      (m_tabsPx, m_scaler);
-    m_tabs.SetDpi      (m_scaler.GetDpi());
+    m_tabs.Layout (m_tabs.GetBounds(), m_scaler);
 }
 
 
@@ -463,7 +496,7 @@ void CassoLinkJobPanel::LayDrive()
 {
     RECT  bounds = GetBounds();
     LONG  pad    = (LONG) m_scaler.ToPxf (kPadDip);
-    RECT  drive  = { bounds.left + pad, bounds.top + (LONG) GetHeader (GetSelected()), bounds.right - pad, bounds.bottom };
+    RECT  drive  = { bounds.left + pad, bounds.top + (LONG) GetHeader (GetSelected()), bounds.right - pad, bounds.bottom - (LONG) m_scaler.ToPxf (kFooterDip) };
 
 
 
@@ -517,14 +550,15 @@ void CassoLinkJobPanel::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text,
     const CassoLinkJobView   * view   = GetSelected();
     float                      edge   = std::max (1.0f, std::floor (m_scaler.ToPxf (1.0f)));
     float                      pageT  = (float) bounds.top + m_scaler.ToPxf (kTabsDip);
+    float                      pageB  = (float) bounds.bottom - m_scaler.ToPxf (kFooterDip);
     uint32_t                   page   = DxuiColor::Mix (theme.Background(), theme.Foreground(), kPageShade);
 
 
 
     //  The selected tab and the page under it are one lighter color with a
     //  border, so the tab reads as the page's top, as in a tab control.
-    painter.FillRect ((float) bounds.left, pageT, (float) (bounds.right - bounds.left), (float) bounds.bottom - pageT, page);
-    painter.OutlineRect ((float) bounds.left, pageT, (float) (bounds.right - bounds.left), (float) bounds.bottom - pageT, edge, theme.Divider());
+    painter.FillRect ((float) bounds.left, pageT, (float) (bounds.right - bounds.left), pageB - pageT, page);
+    painter.OutlineRect ((float) bounds.left, pageT, (float) (bounds.right - bounds.left), pageB - pageT, edge, theme.Divider());
 
     m_tabs.SetSelectedFill (page);
     m_tabs.SetStripFill (theme.Background());
@@ -729,6 +763,15 @@ void CassoLinkJobDialog::OnCreate()
         if (m_actions.showInFolder)
         {
             m_actions.showInFolder (imagePath);
+        }
+    });
+
+    m_panel->GetAutoOpen().SetChecked (m_actions.autoOpen);
+    m_panel->GetAutoOpen().SetOnChange ([this] (bool checked)
+    {
+        if (m_actions.setAutoOpen)
+        {
+            m_actions.setAutoOpen (checked);
         }
     });
 

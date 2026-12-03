@@ -38,6 +38,7 @@
 #include "Ui/DiskInspector/Components/ViewTables.h"
 #include "Ui/DiskInspector/Components/InspectorMenus.h"
 #include "Ui/DiskInspector/Components/InspectorToolbar.h"
+#include "Ui/DiskInspector/Components/ComparisonPlatters.h"
 #include "Ui/DiskInspector/Components/PlatterCorners.h"
 #include "Ui/DiskInspector/Components/StatusBand.h"
 #include "Ui/DiskInspector/Components/StripControls.h"
@@ -67,7 +68,7 @@ static constexpr LPCWSTR  s_kpszClassName   = L"CassoDiskInspector";
 //  A command added to the system menu: below SC_SIZE, low four bits clear.
 static constexpr UINT     s_kDefaultSizeCommand = 0x0010;
 
-static constexpr LPCWSTR  s_kpszHint        = L"Scroll to zoom, drag to pan, double-click to fit";
+static constexpr LPCWSTR  s_kpszHint        = L"Scroll to zoom, drag to pan, double-click to zoom to a field";
 static constexpr LPCWSTR  s_kpszStripHint   = L"Scroll to zoom, drag to select, Shift+drag to pan, double-click to select a field";
 static constexpr LPCWSTR  s_kpszNoDisk      = L"No disk";
 static constexpr LPCWSTR  s_kpszAnalyzing   = L"Analyzing";
@@ -426,6 +427,7 @@ void DiskInspectorWindow::StartDisk (std::shared_ptr<const DiskCopy> copy, const
 
 void DiskInspectorWindow::TakeTracks (const InspectorReply & reply)
 {
+    NoteActivity();
     m_hostLink->TakeWrittenTracks (reply);
 }
 
@@ -459,6 +461,8 @@ void DiskInspectorWindow::NotifyDiskStarting (const DiskChange & change)
 
 void DiskInspectorWindow::NotifyDiskStarted (const DiskChange & change)
 {
+    NoteActivity();
+
     for (IInspectorComponent * component : m_components)
     {
         component->OnDiskStarted (change);
@@ -477,6 +481,8 @@ void DiskInspectorWindow::NotifyDiskStarted (const DiskChange & change)
 
 void DiskInspectorWindow::NotifyAnalysisChanged()
 {
+    NoteActivity();
+
     for (IInspectorComponent * component : m_components)
     {
         component->OnAnalysisChanged();
@@ -500,6 +506,8 @@ bool DiskInspectorWindow::OfferReply (const InspectorReply & reply)
     bool  isTaken = false;
 
 
+
+    NoteActivity();
 
     for (IInspectorComponent * component : m_components)
     {
@@ -543,7 +551,14 @@ bool DiskInspectorWindow::ConfirmDiscardEdits (const std::wstring & action, std:
 
 HRESULT DiskInspectorWindow::RenderFrame()
 {
-    HRESULT  hr = S_OK;
+    HRESULT     hr          = S_OK;
+    int64_t     nowMs       = 0;
+    int64_t     antStep     = -1;
+    int64_t     dashStep    = -1;
+    bool        isAnimating = false;
+    bool        isSweeping  = false;
+    bool        isOnTop     = false;
+    TimedState  timedState;
 
 
 
@@ -553,6 +568,9 @@ HRESULT DiskInspectorWindow::RenderFrame()
     m_tooltip.SetTheme (*m_session.theme);
     m_zoomNote.SetTheme (*m_session.theme);
 
+    //  Requests noted outside this window's updates are not for it.
+    (void) DxuiFrameRequest::Take();
+
     m_hostLink->TakeReplies();
     m_hostLink->FollowHostDisk();
     m_hostLink->TakeResults();
@@ -560,11 +578,16 @@ HRESULT DiskInspectorWindow::RenderFrame()
     if (std::function<void()> action = m_editing->TakeDueAction(); action != nullptr)
     {
         action();
+        isAnimating = true;
     }
 
     m_comparisonPart->TakeComparison();
     m_comparisonPart->SyncSideB();
     m_hostLink->TickHead();
+
+    //  New rings, rebuilt tables and a new layout each change the frame.
+    isAnimating = isAnimating || !m_session.changedSlots.empty() || m_session.isTablesDirty;
+
     m_hostLink->UpdateRings();
     UpdateControls();
     m_tables->RefreshTables();
@@ -580,6 +603,7 @@ HRESULT DiskInspectorWindow::RenderFrame()
     if (m_session.isLayoutStale)
     {
         m_session.isLayoutStale = false;
+        isAnimating             = true;
         Layout (m_boundsDip, m_session.hostScaler);
     }
 
@@ -588,7 +612,9 @@ HRESULT DiskInspectorWindow::RenderFrame()
         m_session.model.StepFlight (InspectorMarquee::GetClockMs());
     }
 
-    m_tooltip.Tick     (static_cast<int64_t> (GetTickCount64()));
+    nowMs = static_cast<int64_t> (GetTickCount64());
+
+    m_tooltip.Tick     (nowMs);
     m_zoomNote.Tick    (static_cast<int64_t> (GetTickCount64()));
 
     //  The window's own context menu opens with an animation each frame
@@ -603,10 +629,44 @@ HRESULT DiskInspectorWindow::RenderFrame()
 
     for (IInspectorComponent * component : m_components)
     {
-        component->Tick (static_cast<int64_t> (GetTickCount64()));
+        component->Tick (nowMs);
+        isAnimating = isAnimating || component->IsAnimating();
     }
 
-    Invalidate();
+    //  A frame is painted only when something on it can have changed, as
+    //  the window costs a lot to paint: after input, when a timer update
+    //  changed what is shown, when a control's animation moved or its content
+    //  is due to change, and a step at a time for the file marquee and an
+    //  error selection's dashes.
+    timedState  = GetTimedState();
+    isOnTop     = CanSweepOnTop();
+    isSweeping  = InspectorMarquee::IsSweeping (InspectorMarquee::GetClockMs());
+    antStep     = m_session.context.isFileHighlighted ? nowMs / InspectorMarquee::kStepMs : -1;
+    dashStep    = m_session.context.IsErrorSelected() ? nowMs / InspectorMarquee::kStepMs : -1;
+    isAnimating = isAnimating
+               || nowMs < m_activeUntilMs
+               || nowMs >= m_frameDueMs
+               || DxuiFrameRequest::Take() <= nowMs
+               || timedState != m_timedState
+               || isOnTop != m_isSweepOnTop
+               || m_session.model.IsFlying()
+               || antStep != m_antStep
+               || dashStep != m_dashStep
+               || (GetPopupHost() != nullptr && GetPopupHost()->GetContextMenu().WantsTick());
+
+    //  The shimmer moves only during a sweep, plus one frame to clear it.
+    //  Where the band is drawn in its own pass, a sweep's frame is the
+    //  content last painted with the band over it; elsewhere it is a paint.
+    if (isAnimating || ((isSweeping || m_wasSweeping) && (!isOnTop || !PaintTopLayer())))
+    {
+        Invalidate();
+    }
+
+    m_wasSweeping = isSweeping;
+    m_antStep     = antStep;
+    m_dashStep    = dashStep;
+    m_timedState  = timedState;
+
 
     //  Repair reads the image file, so the copy is enough without its
     //  analysis. The flag is cleared first, as the dialog is modal and
@@ -640,6 +700,8 @@ void DiskInspectorWindow::OnCreate()
     m_toolbar     = std::make_unique<InspectorToolbar> (m_session, GetHost(), m_commands);
     m_toolbar->Create();
     m_session.views.platter = CreateChild<PlatterView> (m_session.context);
+    m_platters    = std::make_unique<ComparisonPlatters> (m_session, GetHost());
+    m_platters->Create();
     m_trackColumn = std::make_unique<TrackColumn> (m_session, GetHost());
     m_trackColumn->Create();
     m_session.views.header  = &m_trackColumn->GetHeader();
@@ -675,6 +737,7 @@ void DiskInspectorWindow::OnCreate()
     m_session.views.tracks->SetColumns  (InspectorTables::GetTrackColumns());
     m_session.views.image->SetColumns   (InspectorTables::GetImageColumns());
     m_session.views.tracks->SetOnSelect   ([this] (const TableRow & row) { m_tables->SelectFromRow (row); });
+    m_session.views.tracks->SetOnSort     ([this] (int column) { m_tables->SortTracksBy (column); });
     m_session.views.issues->SetOnSelect ([this] (const TableRow & row) { m_tables->SelectFromRow (row); });
     m_session.views.issues->SetOnRepair ([this] (const std::set<std::wstring> & chosen) { OpenRepair (chosen); });
     m_session.views.image->SetGrouped   (true);
@@ -701,12 +764,16 @@ void DiskInspectorWindow::OnCreate()
     m_statusBand  = std::make_unique<StatusBand> (m_session, GetHost());
     m_statusBand->Create();
 
-    m_components = { m_hostLink.get(), m_menus.get(), m_toolbar.get(), m_corners.get(), m_trackColumn.get(), m_stripControls.get(), m_dialogs.get(), m_files.get(), m_editing.get(), m_comparisonPart.get(), m_findPart.get(), m_statusBand.get() };
+    m_components = { m_hostLink.get(), m_menus.get(), m_toolbar.get(), m_corners.get(), m_platters.get(), m_trackColumn.get(), m_stripControls.get(), m_dialogs.get(), m_files.get(), m_editing.get(), m_comparisonPart.get(), m_findPart.get(), m_statusBand.get() };
 
     m_tooltips = std::make_unique<InspectorTooltips> (m_session, m_tooltip, InspectorTooltips::Sources { m_corners.get(), m_files.get(), m_copySector, &m_components });
 
     m_tooltip.SetPopupHost  (GetPopupHost());
     m_zoomNote.SetPopupHost (GetPopupHost());
+
+    //  The shimmer's band is drawn over a copy of the window's content, so a
+    //  sweep does not paint the window again.
+    GetPopupHost()->SetTopLayerHook ([this] (IDxuiPainter & painter) { PaintSweep (painter); });
 
     //  The find bar's layer, as its fill has to cover the views' text, which
     //  is drawn after every fill in the window's pass.
@@ -877,7 +944,7 @@ void DiskInspectorWindow::OnWindowClose()
 
 void DiskInspectorWindow::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
 {
-    DxuiDpiScaler  zoomed;
+    DxuiDpiScaler  zoomed  = scaler.Zoomed ((float) m_zoom);
     int            menus   = m_menus->GetHeightPx (scaler);
     int            status  = m_statusBand->GetHeightPx (scaler);
     RECT           content = { boundsDip.left, boundsDip.top + menus, boundsDip.right, boundsDip.bottom - status };
@@ -885,7 +952,6 @@ void DiskInspectorWindow::Layout (const RECT & boundsDip, const DxuiDpiScaler & 
 
 
     m_session.hostScaler = scaler;
-    zoomed.SetDpi (static_cast<UINT> (std::lround (scaler.GetDpi() * m_zoom)));
 
     SetBounds (boundsDip);
     m_menus->Layout      ({ boundsDip.left, boundsDip.top, boundsDip.right, content.top }, scaler);
@@ -923,15 +989,16 @@ void DiskInspectorWindow::LayoutContent (const RECT & boundsDip, const DxuiDpiSc
     in.toolbarPx     = m_toolbar->GetHeightPx (scaler);
     in.isComparing   = m_session.comparison.IsComparing();
     in.minColumnPx   = m_corners->GetMinWidthPx (scaler);
-    in.sectorsPx     = SectorsView::GetFullWidthPx (scaler);
+    in.minTrackPx    = m_trackColumn->GetMinWidthPx (scaler);
     in.cornerBandPx  = m_corners->GetBottomBandPx (scaler);
+    in.noticePx      = m_comparisonPart->GetNoticeHeightPx (width - 2 * margin, scaler);
     f                = InspectorWindowLayout::Plan (in, scaler);
     right            = f.trackColumn;
 
     m_session.scaler = scaler;
-    m_tooltip.SetDpi (scaler.GetDpi());
+    m_tooltip.Layout (m_tooltip.GetBounds(), scaler);
     m_tooltip.SetViewportSize (width, boundsDip.bottom - boundsDip.top);
-    m_zoomNote.SetDpi (scaler.GetDpi());
+    m_zoomNote.Layout (m_zoomNote.GetBounds(), scaler);
     m_zoomNote.SetViewportSize (width, boundsDip.bottom - boundsDip.top);
     m_session.context.scenePx = boundsDip;
 
@@ -941,12 +1008,12 @@ void DiskInspectorWindow::LayoutContent (const RECT & boundsDip, const DxuiDpiSc
     m_findPart->Layout (f.findArea, scaler);
     m_splitterPx = f.splitter;
 
-    m_comparisonPart->Layout        (f.compareBar, scaler);
-    m_session.views.platter->Layout (f.platter, scaler);
+    m_comparisonPart->Layout (f.notice, scaler);
 
     m_session.layout.platterArea   = f.platterArea;
     m_session.layout.platterColumn = f.platterColumn;
-    m_corners->Layout (m_session.layout.platterColumn, scaler);
+    m_platters->Layout (f.platter, m_session.layout.platterColumn, scaler);
+    m_corners->Layout  (m_session.layout.platterColumn, scaler);
 
     //  The track column.
     y = m_trackColumn->Layout (right, scaler);
@@ -974,6 +1041,12 @@ void DiskInspectorWindow::LayoutContent (const RECT & boundsDip, const DxuiDpiSc
 
     m_session.views.strip->Layout  (f.strip, scaler);
     m_session.views.stripB->Layout (f.stripB, scaler);
+
+    //  One shimmer crosses both strips of a comparison, a single light.
+    LONG  lightEnd = (f.stripB.bottom > f.stripB.top) ? f.stripB.bottom : f.strip.top;
+
+    m_session.views.strip->SetLightRows  (f.strip.top, lightEnd);
+    m_session.views.stripB->SetLightRows (f.strip.top, lightEnd);
     m_stripControls->Layout        (f.stripControls, scaler);
 
     m_session.layout.stripArea = f.stripArea;
@@ -996,6 +1069,14 @@ void DiskInspectorWindow::Paint (IDxuiPainter & painter, IDxuiTextRenderer & tex
 
 
     SyncEditFocus();
+
+    //  The band is left to the pass over this content where that pass can
+    //  draw it, and the requests the controls note while they paint are for
+    //  this window.
+    (void) DxuiFrameRequest::Take();
+
+    m_isSweepOnTop = CanSweepOnTop();
+    InspectorMarquee::SetPart (m_isSweepOnTop ? InspectorMarquee::Part::Glow : InspectorMarquee::Part::Whole);
 
     painter.FillRect (static_cast<float> (m_boundsDip.left), static_cast<float> (m_boundsDip.top),
                       static_cast<float> (m_boundsDip.right - m_boundsDip.left), static_cast<float> (m_boundsDip.bottom - m_boundsDip.top),
@@ -1047,6 +1128,146 @@ void DiskInspectorWindow::Paint (IDxuiPainter & painter, IDxuiTextRenderer & tex
     }
 
     m_walkthrough->Paint (painter, text, theme, m_boundsDip);
+
+    InspectorMarquee::SetPart (InspectorMarquee::Part::Whole);
+    m_frameDueMs = DxuiFrameRequest::Take();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskInspectorWindow::GetTimedState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DiskInspectorWindow::TimedState DiskInspectorWindow::GetTimedState() const
+{
+    TimedState  state;
+
+
+
+    state.isHeadShown       = m_session.context.head.isShown;
+    state.headQuarterTrack  = m_session.context.head.quarterTrack;
+    state.headTurn          = m_session.context.head.turn;
+    state.headActivity      = static_cast<int> (m_session.context.head.activity);
+    state.drive             = m_session.context.drive;
+    state.comparison        = m_session.context.comparison;
+    state.analysisB         = m_session.context.analysisB;
+    state.comparisonVersion = static_cast<uint64_t> (m_session.comparison.GetVersion());
+    state.quarterTrack      = m_session.model.GetQuarterTrack();
+    state.hasPending        = m_session.scheduler->HasPending() || m_session.pendingRequest != 0;
+    state.isCoasting        = m_session.model.IsCoasting();
+
+    return state;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskInspectorWindow::CanSweepOnTop
+//
+//  Whether the shimmer's band can be drawn in its own pass over the rest of
+//  the window: the platter's and the strips' can. The find bar and the
+//  walkthrough are drawn over the views, an error selection's dashes march,
+//  and the file map's and the flux plot's shimmers are drawn with their
+//  views, so those are painted whole.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskInspectorWindow::CanSweepOnTop() const
+{
+    bool  isFileMap = m_session.isDiskGroup && m_session.diskTab == kTabFileMap;
+    bool  isFlux    = !m_session.isDiskGroup && m_session.trackTab == kTabFluxTiming;
+
+
+
+    return GetPopupHost() != nullptr && GetPopupHost()->HasTopLayerHook() && m_session.context.hasDisk && !m_session.is35 && !m_session.isFindOpen
+           && !m_walkthrough->IsOpen() && !m_session.context.IsErrorSelected() && !isFileMap && !isFlux;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskInspectorWindow::GetCoversOf
+//
+//  The rectangles of what is drawn over a view: the controls after it in
+//  the window that meet it, and the small platters with their labels.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+vector<RECT> DiskInspectorWindow::GetCoversOf (const IDxuiControl & view) const
+{
+    vector<RECT>  covers  = m_platters->GetCovers();
+    RECT          bounds  = view.GetBounds();
+    RECT          meet    = {};
+    bool          isAfter = false;
+
+
+
+    for (size_t i = 0; i < GetChildCount(); i++)
+    {
+        const IDxuiControl *  child = GetChild (i);
+        RECT                  at    = (child != nullptr) ? child->GetBounds() : RECT {};
+
+        if (child == &view)
+        {
+            isAfter = true;
+        }
+        else if (isAfter && child != nullptr && child->IsVisible() && IntersectRect (&meet, &at, &bounds) != FALSE)
+        {
+            covers.push_back (at);
+        }
+    }
+
+    return covers;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskInspectorWindow::PaintSweep
+//
+//  The pass over a copy of the content last painted: the band of each view
+//  that has one, and nothing where Paint drew the shimmer whole.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskInspectorWindow::PaintSweep (IDxuiPainter & painter)
+{
+    InspectorView *  views[] = { m_session.views.platter, m_session.views.platterB, m_session.views.strip, m_session.views.stripB };
+
+
+
+    if (!m_isSweepOnTop || m_session.theme == nullptr)
+    {
+        return;
+    }
+
+    InspectorMarquee::SetPart (InspectorMarquee::Part::Band);
+
+    for (InspectorView * view : views)
+    {
+        if (view != nullptr && view->IsVisible())
+        {
+            InspectorMarquee::SetCovers (GetCoversOf (*view));
+            view->PaintSweep (painter, *m_session.theme);
+        }
+    }
+
+    InspectorMarquee::SetCovers ({});
+    InspectorMarquee::SetPart (InspectorMarquee::Part::Whole);
 }
 
 
@@ -1064,6 +1285,8 @@ void DiskInspectorWindow::Paint (IDxuiPainter & painter, IDxuiTextRenderer & tex
 
 bool DiskInspectorWindow::OnMouse (const DxuiMouseEvent & ev)
 {
+    NoteActivity();
+
     //  While the walkthrough is open it takes all input (FR-153).
     if (m_walkthrough->OnWalkthroughMouse (ev))
     {
@@ -1077,10 +1300,11 @@ bool DiskInspectorWindow::OnMouse (const DxuiMouseEvent & ev)
 
     //  The find bar floats over the views, so it has the pointer first, unless
     //  a drag that started under it is passing over.
-    if (!m_isSplitting && !m_session.views.platter->IsDragging() && m_findPart->OnBarMouse (ev))
+    if (!m_isSplitting && !m_session.GetActivePlatter()->IsDragging() && m_findPart->OnBarMouse (ev))
     {
         m_isFocusShown            = m_isFocusShown && ev.kind != DxuiMouseEventKind::Down;
-        m_session.context.hoverPx = POINT { SHRT_MIN, SHRT_MIN };
+        m_session.context.hoverPx  = POINT { SHRT_MIN, SHRT_MIN };
+        m_session.contextB.hoverPx = m_session.context.hoverPx;
         m_tooltip.RequestHide (static_cast<int64_t> (GetTickCount64()));
         m_tooltips->ClearText();
 
@@ -1132,8 +1356,12 @@ bool DiskInspectorWindow::OnMouse (const DxuiMouseEvent & ev)
     }
     else if (ev.kind == DxuiMouseEventKind::Move && m_isSplitting && width > 0)
     {
-        m_splitFraction = std::clamp (static_cast<double> (p.x - m_boundsDip.left) / width, InspectorWindowLayout::kMinSplit, InspectorWindowLayout::kMaxSplit);
+        m_splitFraction = std::clamp (static_cast<double> (p.x - m_boundsDip.left) / width, 0.0, 1.0);
         Layout (m_boundsDip, m_session.hostScaler);
+
+        //  Past a column's least width, the splitter stops; the fraction is
+        //  where it stopped, so a drag back moves it at once.
+        m_splitFraction = static_cast<double> (m_splitterPx.left - m_boundsDip.left) / width;
         isHandled = true;
     }
     else if (ev.kind == DxuiMouseEventKind::Up && m_isSplitting)
@@ -1156,17 +1384,26 @@ bool DiskInspectorWindow::OnMouse (const DxuiMouseEvent & ev)
     }
 
     //  A right drag on the platter follows the pointer outside the window.
-    if (ev.kind == DxuiMouseEventKind::Down && ev.button == DxuiMouseButton::Right && m_session.views.platter->IsDragging())
+    if (ev.kind == DxuiMouseEventKind::Down && ev.button == DxuiMouseButton::Right && m_session.GetActivePlatter()->IsDragging())
     {
         SetCapture (GetHwnd());
     }
 
     isHandled = isHandled || isComponent;
 
+    //  While comparing, a selection dragged in either strip is linked to the
+    //  other strip as the pointer moves, not at the next frame.
+    if (isHandled && m_session.comparison.IsComparing())
+    {
+        m_comparisonPart->SyncSideB();
+        Invalidate();
+    }
+
     //  The views draw their hover from where the pointer is (FR-148), and
     //  the platter draws none under its corner groups (FR-163).
     m_session.context.hoverPx = (ev.kind == DxuiMouseEventKind::Leave || m_corners->Contains (p)) ? POINT { SHRT_MIN, SHRT_MIN }
                               : (ev.kind == DxuiMouseEventKind::Move ? p : m_session.context.hoverPx);
+    m_session.contextB.hoverPx = m_session.context.hoverPx;
 
     if (ev.kind == DxuiMouseEventKind::Move)
     {
@@ -1268,6 +1505,8 @@ bool DiskInspectorWindow::OnKey (const DxuiKeyEvent & ev)
 
 
 
+    NoteActivity();
+
     if (m_walkthrough->OnWalkthroughKey (ev))
     {
         return true;
@@ -1347,7 +1586,7 @@ LPCWSTR DiskInspectorWindow::GetCursorForPoint (POINT clientPx) const
     {
         cursor = IDC_SIZEWE;
     }
-    else if (m_session.views.platter != nullptr && (m_session.views.platter->IsDragging() || (IsInside (m_session.views.platter->GetBounds(), clientPx) && !m_corners->Contains (clientPx) && !m_session.model.IsAtFit())))
+    else if (m_session.views.platter != nullptr && (m_session.GetActivePlatter()->IsDragging() || (IsInside (m_session.GetActivePlatter()->GetBounds(), clientPx) && !m_corners->Contains (clientPx) && !m_platters->Contains (clientPx) && !m_session.GetActiveModel().IsAtFit())))
     {
         cursor = IDC_SIZEALL;
     }
@@ -1408,8 +1647,16 @@ void DiskInspectorWindow::OnSelection()
     const TrackAnalysis *   track  = m_session.model.GetTrack();
     const AnalyzedSector *  sector = m_session.model.GetSector();
     int                     nibble = m_session.model.GetFirstNibble();
+    int                     field  = -1;
 
 
+
+    //  A selection outside any sector, as in a data field with no address
+    //  field, is flown to by the field it starts in.
+    for (size_t i = 0; track != nullptr && sector == nullptr && nibble >= 0 && field < 0 && i < track->fields.size(); i++)
+    {
+        field = (nibble >= track->fields[i].firstNibble && nibble < track->fields[i].firstNibble + track->fields[i].nibbleCount) ? static_cast<int> (i) : -1;
+    }
 
     if (nibble < 0 && track != nullptr && sector != nullptr)
     {
@@ -1422,7 +1669,7 @@ void DiskInspectorWindow::OnSelection()
     //  A new sector the user chooses anywhere but on the platter starts a
     //  flight to it. One chosen on the platter is in view there, and one
     //  chosen by Follow head starts none.
-    if (m_session.context.selectionSource == m_session.views.platter)
+    if (m_session.context.selectionSource == m_session.views.platter || m_session.context.selectionSource == m_session.views.platterB)
     {
         m_session.model.StopFlight();
     }
@@ -1430,10 +1677,15 @@ void DiskInspectorWindow::OnSelection()
     {
         m_session.model.StartFlight (InspectorMarquee::GetClockMs());
     }
+    else if (!m_hostLink->IsHeadSelecting() && field >= 0 && (m_session.model.GetQuarterTrack() != m_flownQuarterTrack || field != m_flownField))
+    {
+        m_session.model.StartFlight (InspectorMarquee::GetClockMs());
+    }
 
     m_selection->RecordSelection (m_hostLink->IsHeadSelecting());
     m_flownQuarterTrack = m_session.model.GetQuarterTrack();
     m_flownSector       = m_session.model.GetSectorIndex();
+    m_flownField        = field;
 
     //  A selection made by hand ends Follow head (FR-067).
     if (!m_hostLink->IsHeadSelecting() && m_hostLink->IsFollowingHead())
@@ -1456,6 +1708,12 @@ void DiskInspectorWindow::ShowTrackTab (int tab)
 {
     m_session.trackTab    = tab;
     m_session.isDiskGroup = false;
+
+    if (tab == kTabSectorData)
+    {
+        m_session.views.sectors->ScrollToSelected();
+    }
+
     ShowTabContent();
 }
 

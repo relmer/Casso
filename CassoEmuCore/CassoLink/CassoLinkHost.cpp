@@ -1040,6 +1040,43 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CassoLinkHost::SendDriveNote
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoLinkHost::SendDriveNote (Byte drive, const std::string & text)
+{
+    HRESULT            hr   = S_OK;
+    std::vector<Byte>  note = { drive };
+
+
+
+    for (char ch : text)
+    {
+        if (note.size() == 1 + CassoLinkCodec::kNoteLength)
+        {
+            break;
+        }
+
+        note.push_back (ToAppleChar (ch, false));
+    }
+
+    hr = AwaitReady();
+    CHR (hr);
+
+    hr = SendPacket (CassoLinkCodec::kDriveNote, note);
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CassoLinkHost::SendLog
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1111,25 +1148,65 @@ Error:
 
 HRESULT CassoLinkHost::SendSessionScreen (bool active, Byte tone, const std::vector<std::string> & rows)
 {
-    HRESULT            hr     = S_OK;
-    std::vector<Byte>  screen = { (Byte) (active ? 1 : 0), tone };
+    HRESULT                         hr    = S_OK;
+    std::vector<std::vector<Byte>>  parts = { { (Byte) (active ? 1 : 0), 0, 0 } };
 
 
 
-    for (const std::string & row : rows)
+    for (size_t r = 0; r < rows.size(); r++)
     {
-        for (size_t i = 0; i < row.size() && i < CassoLinkCodec::kSessionRowLength; i++)
+        std::vector<Byte>  text;
+
+        for (size_t i = 0; i < rows[r].size() && i < CassoLinkCodec::kSessionRowLength; i++)
         {
-            Byte  ch      = (Byte) row[i];
+            Byte  ch      = (Byte) rows[r][i];
             Byte  inverse = ch & 0x80;
 
             ch &= 0x7F;
 
-            screen.push_back ((ch >= ' ' && ch <= '~') ? (Byte) (ToAppleChar ((char) ch, inverse != 0) | inverse) : (Byte) '?');
+            text.push_back ((ch >= ' ' && ch <= '~') ? (Byte) (ToAppleChar ((char) ch, inverse != 0) | inverse) : (Byte) '?');
         }
 
-        screen.push_back (0);
+        text.push_back (0);
+
+        //  The Apple indexes a packet's payload with one byte.
+        if (parts.back().size() + text.size() > kSessionScreenBytes)
+        {
+            parts.push_back ({ (Byte) (active ? 1 : 0), 0, (Byte) r });
+        }
+
+        parts.back().insert (parts.back().end(), text.begin(), text.end());
     }
+
+    //  The tone sounds once the last part is drawn.
+    parts.back()[1] = tone;
+
+    for (const std::vector<Byte> & part : parts)
+    {
+        hr = SendScreenPart (part);
+        CHR (hr);
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkHost::SendScreenPart
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoLinkHost::SendScreenPart (const std::vector<Byte> & screen)
+{
+    HRESULT  hr   = S_OK;
+    Byte     tone = screen[1];
+
+
 
     hr = AwaitReady();
     CHR (hr);
@@ -1163,7 +1240,11 @@ Error:
 
 HRESULT CassoLinkHost::WaitForKey (const std::vector<std::string> & lines, Byte & outKey)
 {
-    return Resend ([&] () { return WaitForKeyOnce (lines, CassoLinkCodec::kWaitKeys, outKey); });
+    Byte  unit = 0;
+
+
+
+    return Resend ([&] () { return WaitForKeyOnce (CassoLinkCodec::kWaitForKey, { CassoLinkCodec::kWaitKeys }, lines, outKey, unit); });
 }
 
 
@@ -1178,7 +1259,11 @@ HRESULT CassoLinkHost::WaitForKey (const std::vector<std::string> & lines, Byte 
 
 HRESULT CassoLinkHost::WaitForAnyKey (const std::vector<std::string> & lines, Byte & outKey)
 {
-    return Resend ([&] () { return WaitForKeyOnce (lines, CassoLinkCodec::kWaitTyped, outKey); });
+    Byte  unit = 0;
+
+
+
+    return Resend ([&] () { return WaitForKeyOnce (CassoLinkCodec::kWaitForKey, { CassoLinkCodec::kWaitTyped }, lines, outKey, unit); });
 }
 
 
@@ -1192,20 +1277,21 @@ HRESULT CassoLinkHost::WaitForAnyKey (const std::vector<std::string> & lines, By
 //  The program sends Key with no code once a second while no key is pressed,
 //  so an Apple that was reset or unplugged times out as in any operation. Each
 //  line of the prompt ends in a zero. A key pressed on the PC ends the wait
-//  at one of those, with a Cancel that ends the Apple's.
+//  at one of those, with a Cancel that ends the Apple's. The block module's
+//  Wait for a disk or a key replies with a unit's place, below kKeySpace.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT CassoLinkHost::WaitForKeyOnce (const std::vector<std::string> & lines, Byte mode, Byte & outKey)
+HRESULT CassoLinkHost::WaitForKeyOnce (Byte command, std::vector<Byte> prompt, const std::vector<std::string> & lines, Byte & outKey, Byte & outUnit)
 {
-    HRESULT            hr     = S_OK;
-    CassoLinkPacket    packet;
-    bool               isKey  = false;
-    std::vector<Byte>  prompt = { mode };
+    HRESULT          hr    = S_OK;
+    CassoLinkPacket  packet;
+    bool             isKey = false;
 
 
 
-    outKey = CassoLinkCodec::kKeyNone;
+    outKey  = CassoLinkCodec::kKeyNone;
+    outUnit = 0;
 
     for (const std::string & line : lines)
     {
@@ -1224,12 +1310,12 @@ HRESULT CassoLinkHost::WaitForKeyOnce (const std::vector<std::string> & lines, B
     hr = AwaitReady();
     CHR (hr);
 
-    hr = SendPacket (CassoLinkCodec::kWaitForKey, prompt);
+    hr = SendPacket (command, prompt);
     CHR (hr);
 
     m_awaitingKey = true;
 
-    while (outKey == CassoLinkCodec::kKeyNone)
+    while (outKey == CassoLinkCodec::kKeyNone && outUnit == 0)
     {
         hr = ReadReply (packet);
         CHR (hr);
@@ -1239,7 +1325,12 @@ HRESULT CassoLinkHost::WaitForKeyOnce (const std::vector<std::string> & lines, B
 
         outKey = packet.payload[0];
 
-        if (outKey == CassoLinkCodec::kKeyNone)
+        if (command == CassoLinkCodec::kWaitForDisk && outKey != CassoLinkCodec::kKeyNone && outKey < CassoLinkCodec::kKeySpace)
+        {
+            outUnit = outKey;
+            outKey  = CassoLinkCodec::kKeyNone;
+        }
+        else if (outKey == CassoLinkCodec::kKeyNone)
         {
             outKey = m_hostKey.exchange (CassoLinkCodec::kKeyNone);
 
@@ -1323,7 +1414,8 @@ void CassoLinkHost::ReadClient (const CassoLinkPacket & packet)
 
     m_client.programVersion = (Word) (packet.payload[0] | (packet.payload[1] << 8));
     m_client.shimVersion    = (Byte) (packet.payload[2] & ~flags);
-    m_client.driveMap       = packet.payload[3];
+    m_client.driveMap       = (Byte) (packet.payload[3] & ~LinkProgram::kReadyFreeCard);
+    m_client.hasFreeCard    = (packet.payload[3] & LinkProgram::kReadyFreeCard) != 0 && !m_ignoreFreeCard;
     m_client.hasRomId       = packet.payload.size() >= 9;
     m_client.hasProgramCrc  = packet.payload.size() >= 11;
     m_client.hasSlotIds     = packet.payload.size() >= 11 + m_client.slotIds.size();

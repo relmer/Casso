@@ -789,3 +789,284 @@ files, since ROMs aren't part of the config.
 | VI. Thin Executable | PASS | `--launch` is parsed in `CassoCore` and acted on in `CassoEmuCore`. |
 
 Post-design re-check: PASS.
+
+## Phase 36: Full Send from 3.5-inch drives (Session 2026-11-28, tasks.md Phase 72)
+
+FR-319 to FR-328, SC-081 to SC-083, R70 to R76. The owner approved the
+design on 2026-11-28.
+
+**What exists.** `CassoLinkFullSend` sends drives 1 and 2, a 16-sector
+track at a time through `IFullSendLink::ReadTrack`. `FullSendDriveCheck`
+has a record for each of two drives, and `FullSendKey` has `Drive1` and
+`Drive2`. A 3.5-inch drive is a block device, drive
+`CassoLinkBlockDevices::kFirstDrive` or later, listed by the block module
+(`Block.s`) with its slot, unit, blocks and SmartPort type.
+`CassoLinkBlockTransfer` reads a whole device in ascending runs, and
+`Block.s` reads each block of a run through the firmware and sends it
+before it reads the next. `CachingBlockStore` reads a file operation's
+blocks in chunks of 16 in the order of the requests. `Block.s` has READ, WRITE and
+STATUS calls and no CONTROL call. `Program.s` runs a IIgs at 1 MHz from
+its start to its end.
+
+**What is added on the Apple, in `Block.s`** (block module version 3).
+
+- A read of a run fills a buffer with the run's blocks, then sends them
+  (R74). The buffer is `$6800` to `$8FFF`, 20 blocks, on every Apple. List
+  block devices' reply has the buffer's size in blocks, so the PC is the
+  one place where a run's length is chosen.
+- Eject: a SmartPort CONTROL call with code 4 to a unit (R72).
+- Wait for a disk or a key: the keyboard is read as Wait for key reads it,
+  and every half second each unit in the request gets a STATUS call. The
+  reply is the key, or the first unit with a disk (R73).
+- On a IIgs, the speed register is set to fast around a firmware call and
+  the CRC of a block, and to 1 MHz again before a byte is sent or a wait
+  is counted (R75).
+
+**What is added in the core.**
+
+- `FullSendDrive`, a record for a drive of the round: its number, slot,
+  unit, blocks and label. Drives 1 and 2 are the Disk II drives. A
+  3.5-inch drive has its number in the block list, from
+  `CassoLinkBlockDevices::kFirstDrive` to 8, which is also its number in
+  Casso Explorer; a hard disk in the list is a number with no drive in
+  the round. `IFullSendLink::GetBlockDrives` returns the 3.5-inch drives,
+  `FullSendDriveCheck` and `FullSendStatus` have a record for each of the
+  8 numbers, and `FullSendKey` has `Drive3` to `Drive8` (R70).
+- `IFullSendLink` gains `ReadBlocks` for a 3.5-inch drive's fingerprint
+  and disk, `Eject`, and a `WaitForKey` that also takes the drives to
+  poll. `CassoLinkFullSend` implements them through `CassoLinkBlockDevices`
+  and `CassoLinkBlockTransfer`.
+- `FullSendDriveCheck` for a 3.5-inch drive: blocks 0 and 2 to 5 read
+  twice, their hash looked up in the manifest; `$2F` is no disk (R71). The
+  record has the fingerprint last ejected from the drive, and a disk with
+  that fingerprint is listed in the pause and not ejected (R72).
+- `Disk35Zones`, a pure function from a block of an 800K or 400K disk to
+  its track and side and the last block of that side and track (R74).
+  `CassoLinkBlockTransfer` requests runs that end there when the device is
+  a 3.5-inch drive. `CachingBlockStore::LoadChunks` reads its missing
+  chunks in ascending order.
+- The image: `.2mg` by default through the existing 2MG writer, with the
+  write-protect flag from the unit's STATUS (R76). The name is the volume name
+  through `BlockVolumeOpener`.
+- `FullSendManifest`: a size column and the unreadable blocks. A manifest
+  written before this phase is read with the columns absent.
+- The boot check (Story 43) boots an 800K image on the stock //c Plus. A
+  ProDOS volume whose startup file is a GS/OS or ProDOS 16 system file is
+  given the result that it requires a IIgs, before any boot (R76).
+
+**What is added in Casso Explorer.** The Full Send window's rows for a
+3.5-inch drive, with the disk's size, and `.2mg` or `.po` for 3.5-inch
+disks on the Full Send page of Options.
+
+**Order.** The buffered run and `Disk35Zones` first (T1470), since they
+change the block module's version and every later task reads through
+them. Then eject and the wait (T1471), the drives and the session
+(T1464), the Apple's screens (T1465), the window and manifest (T1466), the
+checks (T1467), the scenario tests (T1468) and MAME (T1474). The chunk
+order (T1472) and the IIgs speed (T1473) are independent of the rest.
+
+**Risks.** The owner has a //c with no 3.5-inch drive, so eject, `$2F` and
+the STATUS poll are checked in Casso's emulation and in MAME only; every
+failure of a firmware call is treated as a drive with no disk, and a
+failed eject is ignored. A UniDisk 3.5 has a processor that does the
+reading, and its time for a run may differ from an Apple 3.5 Drive's; both
+are measured (SC-082). If MAME finds a drive whose STATUS reports a disk
+late, the wait reads block 0 in its place. The estimates in R74 are from
+the disk's geometry and are replaced by measured times in validation.md.
+
+### The 800K boot disk's block 0 loader (T1476, built as T1551)
+
+A 3.5-inch drive's firmware loads block 0 at `$0800` and jumps to `$0801`
+with the slot times 16 in X. This is the ProDOS boot protocol, and the
+//c Plus's ROM 05, a IIgs's slot 5 SmartPort, and the UniDisk 3.5 card on a
+//e all follow it.
+
+The loader, in `BlockBootBuilder`, takes `$Cn` from X and reads the
+firmware's ProDOS block driver entry from `$CnFF`; the entry is `$Cn00`
+plus that byte, as on every ProDOS block device. The loader calls the
+driver with ProDOS's parameters: `$42` the command, 1 to read, `$43` the
+unit, `$44`-`$45` the buffer, and `$46`-`$47` the block. It reads blocks 1
+onward a page pair at a time to the payload's load page, then jumps to the
+payload's entry. A failed read jumps to the monitor at `$FF69`. Through the
+ProDOS entry, the same loader works with each firmware, with no SmartPort
+call or unit number.
+
+The universal disk has an 800K form: `LinkProgram::BuildUniversalBlockBootDisk`
+puts the universal payload, the same one the 140K disk boots, at
+`kUniversalAddress` from block 1. Its tests run the loader on the 65C02
+against a fake driver, and boot the disk on the emulated //c Plus and on
+the emulated //e with a UniDisk 3.5. The IIgs boot is tested in MAME
+(T1474).
+
+### The overlay: the Full Send screen code out of the resident program
+
+**Status: deferred until a change no longer fits.** The drive rows, eject
+and the wait for a disk took the program past `PAGEBUF` at `$3800` in its
+fault-injection build. Most of the overflow was padding: `msfind` and the
+player each began a page. They now begin a page only when their timed
+loops would cross one, ahead of every fault hook, which left the shipped
+6551 build at `$3683` and its fault build at `$37AD`. The overlay is the next
+step after that. The module area, `$5000` to `$8FFF`, is
+the disk buffers, and the block module is loaded there while a 3.5-inch
+Full Send draws its screen, so neither the screen code nor Krunch, whose
+reads and writes use the disk buffers, can be a module.
+
+**Memory.** `CassoEmuCore/CassoLink/Apple/MemoryMap.md` is the map. Outside a
+krunch, `$4400` to `$46FF` is unused in every build; Krunch's file tables are
+at `$4400` to `$45FF` during a krunch. The scenario rig fills the area with a
+pattern once the link is ready, and the file operations, a disk's read and
+write and a Full Send check it at their end, on every machine.
+
+**The overlay** (`Modules/FullSendScreen.s`) is a module's file in format:
+the magic, an id apart from the modules', a version, `PROGVER`, its length, its CRC and its
+requests, assembled at `OVLBASE`, `$4400`, and ending below `OVLLIMIT`,
+`$4700`.
+
+- Its requests are Session screen (`CMDSCREEN`) and Wait for key
+  (`CMDWAITKEY`). `doscreen`, `dowaitkey`, `fschrome`, `fsprog` and
+  `bartext` move into it.
+- `fsmode`, `fsclear` and `fsleave` stay in the program, since `cancel` and
+  a quit call them with or without the overlay.
+- `showprog` draws a read's progress at a drive's row through
+  `fsprogv`, a `JMP` the overlay's check points at `fsprog` and that is an
+  `RTS` with no overlay.
+- The program dispatches a command it lacks to the overlay's table first,
+  then to the module's.
+
+**Load module.** An offset with bit 15 set is into the overlay, from
+`OVLBASE`, and is checked against `OVLLIMIT`. `$FFFE` alone checks the
+overlay, as `$FFFF` checks the module, and the reply is the overlay's id and
+version. `modcheck` takes the area's base, so both checks share it. A store
+into the overlay clears `ovlok`, and `dokrunch` clears it along with
+`modok`.
+
+**On the PC.** `CassoLinkHost::EnsureOverlay` loads and checks the overlay
+as `EnsureModule` loads a module. `CassoLinkFullSend` calls it before the
+session's first screen and after a krunch. The program's version and the
+overlay's are raised together.
+
+**Tests.** A unit test assembles the overlay and checks that it ends below
+`OVLLIMIT`, and that the program in every build ends below `PAGEBUF`. The
+link program's hash test takes the new version. The Full Send scenarios run
+on every machine, the //c Plus's 3.5-inch drives with the block module
+loaded among them.
+
+### Constitution check for Phase 36
+
+| Principle | Status | Notes |
+|---|---|---|
+| I. Code Quality | PASS | EHM, VerbNoun; `Disk35Zones` is pure. |
+| II. Testing Discipline | PASS | The session runs on the fake link with scripted 3.5-inch drives; the block module's run, eject and wait run on the 6502 in the unit tests; MAME is outside the unit tests and its results go to validation.md. |
+| III. UX Consistency | PASS | A 3.5-inch drive has the row, bar and tones a Disk II has; the new text waits on the owner (FR-328). |
+| IV. Performance | PASS | A run is read before it is sent, and SC-082 has the measure. |
+| V. Simplicity | PASS | One numbering of drives for both kinds; one buffer size for every Apple. |
+| VI. Thin Executable | PASS | All of it is in `CassoEmuCore`. |
+
+Post-design re-check: PASS.
+
+## Phase 37: A capture module for a machine with a language card (Session 2026-11-28, tasks.md Phase 71)
+
+T1458 to T1460, R77 to R80. This is the design T1458 calls for before its
+code.
+
+**What exists.** The capture module (`Capture.s`, version 14) reads 55
+pages, about 2.2 turns, into `CAPBUF` and sends them encoded: the first
+turn's values, then the second turn as copies of the first, then the marks.
+On the owner's //c a read has a median of 2.67 s, and the first turn's
+values are about 25 of its packets at 44 ms each.
+
+**Measured before the design.** The encoding below was run on the saved
+reads of three captures of Karateka side A from the //c (R77). A later read
+of a whole track falls from about 28 packets to about 3. A position's first
+read, a read with no revolution and most reads of a quarter track are sent
+as they are today. The mean over a capture falls from 33.8 packets a read
+to about 14.5. The link log of the 2026-11-28 capture has where a read's
+time goes (R77), and by it the estimate for a capture is about 21 minutes,
+against the 30 measured and the 10 of this phase's goal: the compare of a
+read with its predecessor takes time with no packet sent, and the stored
+turn doubles the bytes compared.
+
+**The second module** (`CaptureCard.s`, module id `CM`, kind 2).
+
+- Memory. The module's code is `$5000` to `$5AFF`, the read loop's copies
+  included, and `CAPBUF` is `$5B00` to `$8FFF`: 53 pages, 2.1 turns of a
+  6,468-byte track. The stored turn is the language card's `$D000` to
+  `$FEFF` in bank 2: the first 47 pages of a read, 1.86 turns, each byte
+  with its top bit set. `$FFFA` to `$FFFF` of the card's RAM are the three
+  vectors.
+- Request. The delay byte has two more bits: `$40` to compare the read
+  with the stored turn, and `$20` to store this read once it is sent. A
+  read with no revolution is not stored.
+- The stored turn's place (R78). With `$40`, the module searches the stored
+  turn for the read's 32 bytes at 256 and its 32 at 1,280, and the reply
+  has the place of the read's first byte in the stored turn after the
+  revolution's length, `$FFFF` when the search fails.
+- Tokens (R79). A value and the two tokens of version 14, and one more:
+
+      0 0 d    the predecessor moves by d bytes, signed, from here
+
+  A byte's predecessor is the stored turn's byte for a page before the one
+  copies from this read start at, when all 256 of the page's predecessors
+  are in the stored turn, and the byte a revolution earlier after that.
+  After a copy ends, at each of the next 32 values, the predecessor moved
+  by 1, -1, 2 and -2 is compared, and the token is sent for the first
+  with 12 matching values. The move is cleared where the predecessor changes from the
+  stored turn to this read.
+- The card's switches (R80). The store writes the card with the ROM read
+  (`$C081` twice), so no vector is read during it. The search and the
+  encoding read the card (`$C080`). `emitb` switches the ROM in (`$C082`)
+  before the program's `sendpage` and the card in after it, and the ROM is
+  in when the request ends. Every path out of the module's code is one of
+  those two.
+- Vectors. The store writes the card's `$FFFA` to `$FFFF` with the
+  addresses of three stubs in the module, each `BIT $C082` and a `JMP`
+  through the ROM's vector. Control-Reset on a ][ Plus with a card in the
+  search or the encoding goes through the stub to the ROM's reset and from
+  there to the program's `exitlink`, as today. A //e and a //c switch the
+  ROM in on a reset themselves. The program runs with interrupts off, so
+  the IRQ stub is for a `BRK` alone.
+
+**On the PC.** `CassoLinkCapture` has the stored turn it last requested:
+the first 47 pages of that read when its reply had a revolution. It sets
+`$20` on a position's first read and on the read after one whose reply had
+no place, and `$40` when it has a stored turn. A capture reply that fails
+clears it, since the Apple may or may not have stored the read. The
+decoder takes the stored turn and applies the same rule for a byte's
+predecessor (T1460). The second module's reads are 53 pages, so the page
+count comes from the module in use.
+
+**Which machines** (T1459). The program reports a language card that is
+present and free. The card's RAM is written and read back, with the byte
+put back. A card with ProDOS in it (`$BF00` and `$BF03` are `JMP`) is not
+free: the stored turn would be written over ProDOS's code, and the program's
+exit returns to BASIC under it. Such a machine uses version 14. On a ][
+with Integer BASIC or Applesoft loaded into the card by DOS 3.3, the
+stored turn replaces it; its byte at `$E000` has its top bit set, so DOS's
+`INT` or `FP` reports LANGUAGE NOT AVAILABLE.
+
+**Tests.** In `UnitTest/CassoLink/CaptureProgramTests.cpp`, on the 6502:
+a second read of a track is sent in the packets the PC's encoder predicts;
+a track read with a byte more in a gap is followed through the move token;
+the same disk through each module builds the same WOZ; the ROM is in after
+a request, after Escape during a packet, and after a reset in the encoding
+on a ][ Plus with a card; a read with `$40` and no stored turn's place is
+decoded. The //c's time goes to validation.md (T1462).
+
+**Risks.** 53 pages are 632 bytes more than two turns of Karateka's
+tracks, where 55 are 1,144; a track longer than 6,784 bytes has less than
+two turns in a read. The gain depends on how alike two reads of a track
+are, which the saved reads have for one disk and one drive; the first
+capture on the //c is compared with the estimate before T1458 is closed.
+
+### Constitution check for Phase 37
+
+| Principle | Status | Notes |
+|---|---|---|
+| I. Code Quality | PASS | The decoder's predecessor rule is one pure function that the encoder in the tests shares. |
+| II. Testing Discipline | PASS | Both modules run on the 6502 in the unit tests against the same scripted disk. |
+| III. UX Consistency | PASS | No new text. |
+| IV. Performance | PASS | The estimate is from real reads (R77), and T1462 has the measure. |
+| V. Simplicity | PASS | Version 14 is not changed; a turn is stored when the PC's request has the bit, and the card's bytes are the Apple's whole state. |
+| VI. Thin Executable | PASS | All of it is in `CassoEmuCore`. |
+
+Post-design re-check: PASS.

@@ -21,6 +21,7 @@
 #include "CassoExplorer/Window/Managers/ExplorerFolderSync.h"
 #include "CassoExplorer/Window/Managers/ExplorerUndo.h"
 #include "CassoExplorer/Window/Managers/ExplorerRename.h"
+#include "CassoExplorer/Window/Managers/ExplorerVerbs.h"
 
 
 
@@ -127,11 +128,13 @@ const wchar_t * ExplorerMenus::GetVerbLabel (CassoExplorerActions::Verb verb)
         case CassoExplorerActions::Verb::Boot:           return L"Set as &startup program";
         case CassoExplorerActions::Verb::InsertDrive1:   return L"Insert into Casso drive &1";
         case CassoExplorerActions::Verb::InsertDrive2:   return L"Insert into Casso drive &2";
-        case CassoExplorerActions::Verb::OpenInNewCasso: return L"Open in &new Casso";
+        case CassoExplorerActions::Verb::OpenInNewCasso: return L"Open in &Casso";
         case CassoExplorerActions::Verb::NewDisk:        return L"&Disk image...";
         case CassoExplorerActions::Verb::NewFolder:      return L"&Folder";
         case CassoExplorerActions::Verb::Format:         return L"&Format disk image...";
         case CassoExplorerActions::Verb::Krunch:         return L"&Krunch disk";
+        case CassoExplorerActions::Verb::ChangeVolumeName:   return L"Change volume na&me...";
+        case CassoExplorerActions::Verb::ChangeVolumeNumber: return L"Change volume num&ber...";
         case CassoExplorerActions::Verb::ReadSectors:    return L"Save &sectors to a file...";
         case CassoExplorerActions::Verb::WriteSectors:   return L"&Overwrite sectors from a file...";
         case CassoExplorerActions::Verb::ReadBlocks:     return L"Save &blocks to a file...";
@@ -981,32 +984,16 @@ void ExplorerMenus::AddMenuCommand (std::vector<DxuiPopupMenuItem> & items, cons
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ExplorerMenus::AddOpenOnMenu
+//  ExplorerMenus::AddChooseMachine
 //
-//  A row per stock model, each opening the image in a new Casso on a
-//  temporary copy of that model. Every row is listed for every image, and
-//  choosing a model that can't take the image shows why.
+//  "Open in Casso...", which starts a new Casso on its machine picker.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ExplorerMenus::AddOpenOnMenu (std::vector<DxuiPopupMenuItem> & items, std::function<std::wstring()> imagePath)
+void ExplorerMenus::AddChooseMachine (std::vector<DxuiPopupMenuItem> & items, std::function<std::wstring()> imagePath)
 {
-    std::vector<DxuiPopupMenuItem>  rows;
-    std::shared_ptr<DxuiCommand>    parent = std::make_shared<DxuiCommand>();
-
-
-
-    for (const StockMachine & machine : StockMachines::GetAll())
-    {
-        std::wstring  id = TextEncoding::NarrowToWide (machine.id);
-
-        AddMenuCommand (rows, machine.label, [this, imagePath, id]() { m_context.cassoTarget.OpenInNewCasso (imagePath(), id); });
-    }
-
-    parent->label = L"Open o&n";
-
-    items.push_back (DxuiPopupMenuItem::ForSubmenu (parent, std::move (rows)));
-    m_menuCommands.push_back (std::move (parent));
+    AddMenuCommand (items, L"&Open in Casso...", [this, imagePath]() { m_context.cassoTarget.OpenInNewCasso (imagePath(), LaunchCommand::CassoOpen::Choose); });
+    m_menuCommands.back()->menuImage = m_context.shellIcons.GetForKind (IShellIcons::Kind::Casso);
 }
 
 
@@ -1528,6 +1515,69 @@ std::vector<DxuiPopupMenuItem> ExplorerMenus::GetPrimaryItems (std::vector<std::
     }
 
     return items;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerMenus::AddIconCommand
+//
+//  A clipboard, rename or delete verb for the icon row atop the menu.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExplorerMenus::AddIconCommand (std::vector<std::shared_ptr<const DxuiCommand>> & iconCommands, CassoExplorerActions::Verb verb)
+{
+    std::shared_ptr<DxuiCommand>  command = std::make_shared<DxuiCommand>();
+
+
+
+    command->id       = (int) verb;
+    command->label    = GetVerbLabel (verb);
+    command->glyph    = GetVerbGlyph (verb);
+    command->menuSvg  = GetMenuSvg (GetVerbMenuSvgName (verb));
+    command->dispatch = [this, verb]() { m_context.verbs.RunVerb (verb); };
+
+    iconCommands.push_back (command);
+    m_menuCommands.push_back (std::move (command));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerMenus::InsertPrimaryItems
+//
+//  The icon row, in Explorer's order, at the top of the menu with a
+//  separator below it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExplorerMenus::InsertPrimaryItems (std::vector<DxuiPopupMenuItem> & items, std::vector<std::shared_ptr<const DxuiCommand>> iconCommands) const
+{
+    std::vector<DxuiPopupMenuItem>  primary;
+
+
+
+    if (iconCommands.empty())
+    {
+        return;
+    }
+
+    std::stable_sort (iconCommands.begin(), iconCommands.end(), [] (const auto & a, const auto & b)
+    {
+        return GetIconOrder ((CassoExplorerActions::Verb) a->id) < GetIconOrder ((CassoExplorerActions::Verb) b->id);
+    });
+
+    primary = GetPrimaryItems (std::move (iconCommands));
+
+    items.insert (items.begin(), DxuiPopupMenuItem::ForSeparator());
+    items.insert (items.begin(), std::make_move_iterator (primary.begin()), std::make_move_iterator (primary.end()));
 }
 
 

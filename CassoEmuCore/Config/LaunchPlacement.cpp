@@ -127,7 +127,7 @@ LaunchPlan LaunchPlacement::Place (
     const DiskImageFacts  & facts,
     const std::string     & imagePath,
     const StockMachine    & machine,
-    const MachineConfig   & stockConfig)
+    const MachineConfig   & savedConfig)
 {
     LaunchPlan    plan;
     std::wstring  reason;
@@ -135,7 +135,7 @@ LaunchPlan LaunchPlacement::Place (
 
 
 
-    plan.config             = stockConfig;
+    plan.config             = savedConfig;
     plan.config.isTemporary = true;
 
     if (facts.kind == LaunchImageKind::Unsupported)
@@ -144,7 +144,9 @@ LaunchPlan LaunchPlacement::Place (
     }
     else if (!isBlocks)
     {
-        bool  hasDrive = !machine.hasSlots || plan.config.AttachedDiskIiDriveCount() > 0;
+        size_t  position   = 0;
+        bool    hasDrive   = !machine.hasSlots || plan.config.AttachedDiskIiDriveCount() > 0 || EnableDiskIi (plan.config);
+        bool    hasPort525 = HasDiskPortDrive (plan.config, kpszDiskIicDevice, position);
 
 
 
@@ -159,7 +161,7 @@ LaunchPlan LaunchPlacement::Place (
 
         //  The //c Plus takes a 5.25-inch drive on its disk port, after any
         //  3.5-inch drives there.
-        if (hasDrive && !machine.has525)
+        if (hasDrive && !machine.has525 && !hasPort525)
         {
             PortConfig  * diskPort = nullptr;
             PortConfig    drive;
@@ -186,7 +188,7 @@ LaunchPlan LaunchPlacement::Place (
         //  The ][ monitor doesn't boot a disk, so slot 6 is started for it.
         if (hasDrive && machine.romBoot == RomBoot::None)
         {
-            plan.config.bootSlot = kDiskIiSlot;
+            plan.config.bootSlot = FindEnabledSlot (plan.config, kpszDiskIiDevice);
         }
     }
     else if (machine.hasSlots)
@@ -222,6 +224,475 @@ LaunchPlan LaunchPlacement::Place (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  LaunchPlacement::PlaceAsIs
+//
+//  The refusal is the picker's line beside the machine, such as "Your Apple
+//  ][+ doesn't have a 3.5-inch drive". ProDOS requires 64K, so an image
+//  on a machine with less isn't taken as it is.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+LaunchPlan LaunchPlacement::PlaceAsIs (
+    const DiskImageFacts  & facts,
+    const std::string     & imagePath,
+    const StockMachine    & machine,
+    const MachineConfig   & savedConfig)
+{
+    LaunchPlan    plan;
+    std::wstring  reason;
+    bool          isBlocks = facts.kind == LaunchImageKind::FloppyBlocks || facts.kind == LaunchImageKind::HardDisk;
+
+
+
+    plan.config = savedConfig;
+
+    if (facts.kind == LaunchImageKind::Unsupported)
+    {
+        reason = L"can't boot this image";
+    }
+    else if (!isBlocks)
+    {
+        PlaceDisk525AsIs (plan, imagePath, machine, reason);
+    }
+    else
+    {
+        PlaceBlocksAsIs (plan, facts, imagePath, machine, reason);
+    }
+
+    if (reason.empty() && plan.config.GetTotalRamK() < (uint32_t) kMinimumRamK)
+    {
+        reason = L"has less than 64K of memory";
+    }
+
+    if (!reason.empty())
+    {
+        plan         = LaunchPlan();
+        plan.refusal = std::format (L"Your {} {}", machine.label, reason);
+    }
+
+    return plan;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LaunchPlacement::Check
+//
+//  A machine that can't take the image as it is takes it in a temporary
+//  copy when Place can add what's missing. When Place can't, the warning is
+//  Place's reason.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+MachineCheck LaunchPlacement::Check (
+    const DiskImageFacts  & facts,
+    const std::string     & imagePath,
+    const StockMachine    & machine,
+    const MachineConfig   & savedConfig)
+{
+    MachineCheck  check;
+    LaunchPlan    asIs = PlaceAsIs (facts, imagePath, machine, savedConfig);
+    LaunchPlan    copy;
+
+
+
+    if (!asIs.IsRefused())
+    {
+        check.fit = MachineFit::AsIs;
+        return check;
+    }
+
+    copy = Place (facts, imagePath, machine, savedConfig);
+
+    if (copy.IsRefused())
+    {
+        check.fit     = MachineFit::CantBoot;
+        check.warning = copy.refusal;
+        return check;
+    }
+
+    check.fit     = MachineFit::NeedsAdditions;
+    check.warning = asIs.refusal;
+    check.added   = ListAdditions (facts, machine, savedConfig, copy);
+    check.removed = copy.removed;
+    return check;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LaunchPlacement::FormatTemporaryLabel
+//
+//  "Use a temporary copy of your Apple //e with a 3.5-inch drive and
+//  controller in slot 7 added and the SCSI card removed".
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring LaunchPlacement::FormatTemporaryLabel (const MachineCheck & check, const StockMachine & machine)
+{
+    std::wstring  label = std::format (L"Use a temporary copy of your {}", machine.label);
+
+
+
+    if (!check.added.empty())
+    {
+        label += L" with " + JoinList (check.added) + L" added";
+    }
+
+    if (!check.removed.empty())
+    {
+        label += (check.added.empty() ? L" with " : L" and ") + JoinList (check.removed) + L" removed";
+    }
+
+    return label;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LaunchPlacement::FormatAddingNote
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring LaunchPlacement::FormatAddingNote (const MachineCheck & check)
+{
+    if (check.added.empty())
+    {
+        return {};
+    }
+
+    return L"Temporarily adding " + JoinList (check.added);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LaunchPlacement::JoinList
+//
+//  "a", "a and b", "a, b, and c".
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring LaunchPlacement::JoinList (const std::vector<std::wstring> & items)
+{
+    std::wstring  text;
+
+
+
+    for (size_t i = 0; i < items.size(); i++)
+    {
+        bool  isLast = i + 1 == items.size();
+
+
+
+        if (i > 0)
+        {
+            text += (items.size() == 2) ? L" and " : (isLast ? L", and " : L", ");
+        }
+
+        text += items[i];
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LaunchPlacement::ListAdditions
+//
+//  What Place added to the copy: a drive and its controller, and a language
+//  card on a machine with less than 64K.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::wstring> LaunchPlacement::ListAdditions (const DiskImageFacts & facts, const StockMachine & machine, const MachineConfig & savedConfig, const LaunchPlan & copy)
+{
+    std::vector<std::wstring>  parts;
+    LaunchPlan                 asIs;
+    std::wstring               noDrive;
+    bool                       isBlocks     = facts.kind == LaunchImageKind::FloppyBlocks || facts.kind == LaunchImageKind::HardDisk;
+    bool                       hasAddedLc   = savedConfig.GetTotalRamK() < (uint32_t) kMinimumRamK;
+    bool                       hasAddedCard = !copy.addedSlots.empty();
+
+
+
+    asIs.config = savedConfig;
+
+    //  For a 5.25-inch image on a machine that has the drive, only the
+    //  language card is added.
+    if (!isBlocks)
+    {
+        PlaceDisk525AsIs (asIs, std::string(), machine, noDrive);
+    }
+
+    if (!isBlocks && !noDrive.empty() && machine.hasSlots)
+    {
+        parts.push_back (std::format (L"a 5.25-inch drive and controller in slot {}", FindEnabledSlot (copy.config, kpszDiskIiDevice)));
+    }
+    else if (!isBlocks && !noDrive.empty())
+    {
+        parts.push_back (L"a 5.25-inch drive on the disk port");
+    }
+    else if (facts.kind == LaunchImageKind::HardDisk && hasAddedCard)
+    {
+        parts.push_back (std::format (L"a hard disk controller in slot {}", kBootSlot));
+    }
+    else if (isBlocks && hasAddedCard)
+    {
+        parts.push_back (std::format (L"a 3.5-inch drive and controller in slot {}", kBootSlot));
+    }
+    else if (isBlocks && !machine.hasSlots)
+    {
+        parts.push_back (L"a 3.5-inch drive on the disk port");
+    }
+
+    if (hasAddedLc)
+    {
+        parts.push_back (L"a language card");
+    }
+
+    return parts;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LaunchPlacement::PlaceDisk525AsIs
+//
+//  The //c's drive is built in. The //c Plus takes a 5.25-inch drive on its
+//  disk port.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void LaunchPlacement::PlaceDisk525AsIs (LaunchPlan & plan, const std::string & imagePath, const StockMachine & machine, std::wstring & outReason)
+{
+    size_t  position = 0;
+    bool    hasDrive = machine.hasSlots ? plan.config.AttachedDiskIiDriveCount() > 0
+                                        : machine.has525 || HasDiskPortDrive (plan.config, kpszDiskIicDevice, position);
+
+
+
+    if (!hasDrive)
+    {
+        outReason = L"doesn't have a 5.25-inch drive";
+        return;
+    }
+
+    plan.disk1Path = imagePath;
+
+    if (machine.romBoot == RomBoot::None)
+    {
+        plan.config.bootSlot = FindEnabledSlot (plan.config, kpszDiskIiDevice);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LaunchPlacement::PlaceBlocksAsIs
+//
+//  A hard disk image goes on the first SCSI card, and a 3.5-inch-size image
+//  on the first UniDisk 3.5 interface card. That card's slot is started,
+//  since a card in a higher slot boots first. Without slots, a 3.5-inch-size
+//  image goes in the //c Plus's internal drive, else on the first 3.5-inch
+//  drive of the disk port.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void LaunchPlacement::PlaceBlocksAsIs (LaunchPlan & plan, const DiskImageFacts & facts, const std::string & imagePath, const StockMachine & machine, std::wstring & outReason)
+{
+    BlockDeviceAttachments::Attachment               attachment;
+    std::vector<BlockDeviceAttachments::Attachment>  hd;
+    std::vector<BlockDeviceAttachments::Attachment>  smartPort;
+    std::string                                      error;
+    HRESULT                                          hr         = S_OK;
+    size_t                                           position   = 0;
+    bool                                             isHardDisk = facts.kind == LaunchImageKind::HardDisk;
+
+
+
+    attachment.image = imagePath;
+
+    if (machine.hasSlots)
+    {
+        attachment.slot = FindEnabledSlot (plan.config, isHardDisk ? kpszAppleScsiCardDevice : kpszLironCardDevice);
+
+        if (attachment.slot == 0)
+        {
+            outReason = isHardDisk ? L"doesn't have a hard disk controller" : L"doesn't have a 3.5-inch drive";
+            return;
+        }
+
+        plan.config.bootSlot = attachment.slot;
+        hd.push_back (attachment);
+    }
+    else if (isHardDisk)
+    {
+        outReason = L"doesn't have a hard disk";
+        return;
+    }
+    else
+    {
+        for (PortConfig & port : plan.config.ports)
+        {
+            if (port.name == BootDriveRule::kpszInternalPort && port.device == kpszApple35DriveDevice)
+            {
+                port.image = imagePath;
+                return;
+            }
+        }
+
+        if (!HasDiskPortDrive (plan.config, kpszUniDisk35Device, position) && !HasDiskPortDrive (plan.config, kpszApple35DriveDevice, position))
+        {
+            outReason = L"doesn't have a 3.5-inch drive";
+            return;
+        }
+
+        attachment.chain = (int) position + 1;
+        smartPort.push_back (attachment);
+    }
+
+    hr = BlockDeviceAttachments::Apply (hd, smartPort, plan.config, error);
+
+    if (FAILED (hr))
+    {
+        outReason = TextEncoding::NarrowToWide (error);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LaunchPlacement::FindEnabledSlot
+//
+//  The first enabled slot with the device; 0 when none has it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int LaunchPlacement::FindEnabledSlot (const MachineConfig & config, const char * device)
+{
+    for (const SlotConfig & entry : config.slots)
+    {
+        if (entry.enabled && entry.device == device)
+        {
+            return entry.slot;
+        }
+    }
+
+    return 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LaunchPlacement::HasDiskPortDrive
+//
+//  Whether the disk port has the drive, and its position in the chain.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool LaunchPlacement::HasDiskPortDrive (const MachineConfig & config, const char * device, size_t & outPosition)
+{
+    const PortConfig  * diskPort = config.FindPort ("disk");
+
+
+
+    if (diskPort == nullptr)
+    {
+        return false;
+    }
+
+    for (size_t i = 0; i < diskPort->chain.size(); i++)
+    {
+        if (diskPort->chain[i].device == device)
+        {
+            outPosition = i;
+            return true;
+        }
+    }
+
+    return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LaunchPlacement::EnableDiskIi
+//
+//  Turns on a Disk II card the user disabled, and plugs a drive into its
+//  first connector when nothing is plugged in. False when the machine has no
+//  Disk II card.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool LaunchPlacement::EnableDiskIi (MachineConfig & config)
+{
+    for (SlotConfig & entry : config.slots)
+    {
+        bool  hasDrive = entry.ports.empty();
+
+
+
+        if (entry.device != kpszDiskIiDevice)
+        {
+            continue;
+        }
+
+        for (const PortConfig & port : entry.ports)
+        {
+            hasDrive = hasDrive || !port.device.empty();
+        }
+
+        entry.enabled = true;
+
+        if (!hasDrive)
+        {
+            entry.ports[0].device = kpszDiskIiDrive;
+        }
+
+        return true;
+    }
+
+    return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  LaunchPlacement::ResolveFirmware
 //
 //  A card the placement added has no firmware path yet, and neither does a
@@ -249,8 +720,22 @@ HRESULT LaunchPlacement::ResolveFirmware (
 
 
 
-        if (!isAdded || card == nullptr)
+        if (card == nullptr)
         {
+            continue;
+        }
+
+        //  A drive the placement put on a card the machine had, with the image.
+        if (!isAdded)
+        {
+            for (PortConfig & port : slot.ports)
+            {
+                if (!port.image.empty())
+                {
+                    MachineConfigLoader::ResolveDriveFirmware (searchPaths, resolver, port, slot.deviceProblem);
+                }
+            }
+
             continue;
         }
 
@@ -439,6 +924,16 @@ SlotConfig & LaunchPlacement::PutCardInBootSlot (LaunchPlan & plan, const char *
     {
         plan.config.slots.push_back (SlotConfig());
         entry = &plan.config.slots.back();
+    }
+
+    if (entry->enabled && !entry->device.empty())
+    {
+        const BlockCardSpec  * replaced = BlockDeviceCatalog::FindCard (entry->device);
+
+
+
+        plan.removed.push_back (replaced != nullptr ? std::format (L"the {} in slot {}", TextEncoding::NarrowToWide (replaced->label), kBootSlot)
+                                                    : std::format (L"the card in slot {}", kBootSlot));
     }
 
     *entry               = SlotConfig();

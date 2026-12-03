@@ -31,7 +31,7 @@ public:
     void  Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler) override
     {
         SetBounds (boundsDip);
-        m_scaler.SetDpi (scaler.GetDpi());
+        m_scaler = scaler;
     }
 
     void  Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;

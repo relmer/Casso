@@ -332,6 +332,8 @@ std::vector<SourceSyntax::Run> SourceSyntax::GetOperandRuns (const std::wstring 
 //  From `from` to a comment or `to`: strings, numbers and symbols. A quote
 //  with no closing one colors only itself and the character after it, as
 //  as65's 'A does. ca65's unnamed label references, :+ and :-, are symbols.
+//  A ] starts a symbol only before a letter, as in Merlin's ]LOOP, so the
+//  bracket closing a 65816 [$00],Y is punctuation, like the one opening it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -380,7 +382,7 @@ void SourceSyntax::AddOperandRuns (const std::wstring & line, size_t from, size_
 
             runs.push_back ({ (int) i, (int) (end - i), Token::Symbol });
         }
-        else if (IsSymbolStart (ch, assembler))
+        else if (IsSymbolStart (ch, assembler) && (ch != L']' || (end < n && iswalpha (line[end]))))
         {
             std::wstring  word;
 

@@ -151,12 +151,6 @@ void ExplorerRename::BeginRename()
 
 
 
-    //  A picker changes no file and opens no menu of file commands.
-    if (m_context.IsPicker())
-    {
-        return;
-    }
-
     //  The focused item, as Explorer renames, even with others selected
     //  around it.
     row = m_context.listPane.GetFocusedRow();
@@ -227,12 +221,6 @@ void ExplorerRename::BeginTreeRename (const std::wstring & id)
     std::wstring  path;
 
 
-
-    //  A picker changes no file and opens no menu of file commands.
-    if (m_context.IsPicker())
-    {
-        return;
-    }
 
     if (!m_context.treePane.HasNode (id) || !m_context.browser.TryGetNodePath (id, path))
     {
@@ -385,6 +373,11 @@ void ExplorerRename::EndRename (bool commit)
                 m_context.manifestSync.NoteRename (path, newName);
                 m_context.actions.GetA2retroNet().NoteMove (path, (std::filesystem::path (path).parent_path() / newName).wstring());
                 m_context.preview.GetThumbnail().MovePath (path, (std::filesystem::path (path).parent_path() / newName).wstring());
+
+                if (m_context.browser.GetImageRecords() != nullptr)
+                {
+                    m_context.browser.GetImageRecords()->CopyRecord (path, (std::filesystem::path (path).parent_path() / newName).wstring(), true);
+                }
             }
         }
 

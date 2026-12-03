@@ -58,7 +58,6 @@ public:
             RECT  rc = { 0, 0, 300, 30 };
 
             input.SetRect (rc);
-            input.SetDpi (kDpi);
             input.SetText (kpszText);
             input.SetMaxLength (64);
             input.SetTextRenderer (&text);

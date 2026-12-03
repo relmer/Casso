@@ -2738,7 +2738,7 @@ HRESULT DxuiHwndSource::CreateBackBufferRtv()
     // base's BindTextTarget so the text-target binding state stays tracked
     // across resizes. No-op if the text renderer hasn't been Initialized yet
     // (e.g. mid-tear-down).
-    hr = BindTextTarget (HasComposeHook());
+    hr = BindTextTarget (HasComposeHook() || HasTopLayerHook());
     CHRA (hr);
 
 Error:
@@ -3213,6 +3213,36 @@ void DxuiHwndSource::PaintPump()
 
     WaitForFrameSlot();
     RenderFrame (m_theme);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PaintTopLayer
+//
+//  Nothing is drawn for a minimized window, or one with a paint pending,
+//  whose content is about to change.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiHwndSource::PaintTopLayer()
+{
+    bool  isDrawn = false;
+
+
+
+    DXUI_ASSERT_UI_THREAD();
+
+    if (m_hwnd != nullptr && !IsIconic (m_hwnd) && GetUpdateRect (m_hwnd, nullptr, FALSE) == FALSE)
+    {
+        WaitForFrameSlot();
+        isDrawn = RenderTopLayer();
+    }
+
+    return isDrawn;
 }
 
 
@@ -4392,7 +4422,6 @@ void DxuiHwndSource::UpdateCaptionTip (UINT msg, WPARAM wp, LPARAM lp)
     if (tip != nullptr)
     {
         GetClientRect (m_hwnd, &clientPx);
-        m_captionTip->SetDpi (m_scaler.GetDpi());
         m_captionTip->SetViewportSize (clientPx.right - clientPx.left, clientPx.bottom - clientPx.top);
 
         if (m_theme != nullptr)
@@ -4605,6 +4634,50 @@ UINT DxuiHwndSource::GetBufferExtent (UINT clientPx)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ResizeSwapChain
+//
+//  Resizes the swap chain's buffers for a widthPx x heightPx client and
+//  recreates the back-buffer RTV. The explicit size is passed rather than
+//  (0, 0), because a composition swap chain has no window to take its size
+//  from. A zero extent is skipped, so the buffers of a minimized window are
+//  not discarded, and so is one past the largest texture D3D11 creates.
+//
+//  THE BUFFERS GROW WITH ROOM TO SPARE, and shrink only once the window is
+//  well inside them. The compositor composes a window at its new size before
+//  the frame drawn for that size arrives, and the edge a drag exposes was
+//  black, or the desktop, until the frame arrived. In a buffer larger than
+//  the window, that edge has the last frame's background, which the clear
+//  filled to the buffer's edges, and most steps of a drag skip ResizeBuffers
+//  and its stall.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiHwndSource::ResizeSwapChain (UINT widthPx, UINT heightPx)
+{
+    HRESULT  hr      = S_OK;
+    UINT     bufferW = GetBufferExtent (widthPx);
+    UINT     bufferH = GetBufferExtent (heightPx);
+
+
+
+    if (m_swapChain && widthPx  > 0 && bufferW <= D3D11_REQ_TEXTURE2D_U_OR_V_DIMENSION
+                    && heightPx > 0 && bufferH <= D3D11_REQ_TEXTURE2D_U_OR_V_DIMENSION
+                    && IsBufferResizeDue (GetBackBufferSizePx(), widthPx, heightPx))
+    {
+        ReleaseBackBufferRtv();
+        (void) m_swapChain->ResizeBuffers (0, bufferW, bufferH, DXGI_FORMAT_UNKNOWN, m_swapChainFlags);
+
+        hr = CreateBackBufferRtv();
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  IsBufferResizeDue
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -4617,6 +4690,93 @@ bool DxuiHwndSource::IsBufferResizeDue (SIZE buffersPx, UINT widthPx, UINT heigh
 
 
     return isOutgrown || isTooLarge;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PrepareClientSize
+//
+//  Resizes the swap chain and lays out the root for a client size the window
+//  is about to grow to, so the caller can paint and present a frame at that
+//  size before calling SetWindowPos.
+//
+//  With DXGI_SCALING_NONE, DWM composes the window at its new bounds a frame or
+//  two before the first frame at the new size arrives, and fills the uncovered
+//  right and bottom edges with black. Each step of an edge-drag is a few
+//  pixels, so the black is too thin to see; a programmatic jump is not. A back
+//  buffer larger than the window is cropped to it, so presenting the larger
+//  frame first covers the whole window when it grows. HandleSize then skips the resize for the
+//  WM_SIZE at this size, so the frame in the back buffer is not discarded.
+//
+//  Growing only. When the window shrinks, its larger frame is cropped, with no
+//  black edges.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiHwndSource::PrepareClientSize (UINT widthPx, UINT heightPx)
+{
+    RECT  clientPx = { 0, 0, (LONG) widthPx, (LONG) heightPx };
+
+
+
+    if (m_swapChain == nullptr || widthPx == 0 || heightPx == 0)
+    {
+        return;
+    }
+
+    ResizeSwapChain (widthPx, heightPx);
+    MaybeRelayoutRoot (clientPx);
+
+    m_preparedClientPx = { (LONG) widthPx, (LONG) heightPx };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WaitForFrameShown
+//
+//  A presented frame is displayed a composition or two after Present returns.
+//  If the window grows before then, the old, smaller frame is displayed in it
+//  with black edges. Wait one composition at a time until the frame
+//  statistics report the last present as displayed. The wait is bounded
+//  because a window on no display, or a failed statistics query, never
+//  reports it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiHwndSource::WaitForFrameShown()
+{
+    HRESULT                hr           = S_OK;
+    HRESULT                hrStats      = S_OK;
+    UINT                   presentCount = 0;
+    DXGI_FRAME_STATISTICS  stats        = {};
+    bool                   isShown      = false;
+
+
+
+    BAIL_OUT_IF (m_swapChain == nullptr, S_OK);
+
+    hr = m_swapChain->GetLastPresentCount (&presentCount);
+    CHR (hr);
+
+    for (int i = 0; i < s_kMaxShownWaits && !isShown; i++)
+    {
+        hr = DwmFlush();
+        CHR (hr);
+
+        hrStats = m_swapChain->GetFrameStatistics (&stats);
+        isShown = SUCCEEDED (hrStats) && stats.PresentCount >= presentCount;
+    }
+
+Error:
+    return;
 }
 
 
@@ -4656,10 +4816,11 @@ bool DxuiHwndSource::IsBufferResizeDue (SIZE buffersPx, UINT widthPx, UINT heigh
 
 void DxuiHwndSource::HandleSize (WPARAM wp, LPARAM lp)
 {
-    HRESULT  hr        = S_OK;
-    RECT     rcClient  = {};
-    UINT     widthPx   = LOWORD (lp);
-    UINT     heightPx  = HIWORD (lp);
+    HRESULT  hr         = S_OK;
+    RECT     rcClient   = {};
+    UINT     widthPx    = LOWORD (lp);
+    UINT     heightPx   = HIWORD (lp);
+    bool     isPrepared = false;
 
 
 
@@ -4672,34 +4833,23 @@ void DxuiHwndSource::HandleSize (WPARAM wp, LPARAM lp)
         NotifySystemButtonsMaximized (false);
     }
 
-    // Resize the swap chain to the new client extent. Composition swap chains
-    // (full-ownership DxuiWindows such as the Settings sheet) have no window to
-    // inherit dimensions from, so ResizeBuffers(0, 0, ...) fails with "a
-    // non-zero Width and Height must be specified for Composition SwapChains";
-    // pass the explicit WM_SIZE client size instead -- which also works for the
-    // hwnd swap chain. A zero extent (e.g. SIZE_MINIMIZED) is skipped so the
-    // buffers keep their last valid size.
-    //
-    //  THE BUFFERS GROW WITH ROOM TO SPARE, and shrink only once the window
-    //  is well inside them. The compositor composes a window at its new size
-    //  before the frame drawn for that size arrives, and the edge a drag
-    //  exposes was black, or the desktop, until the frame arrived. In
-    //  a buffer larger than the window, that edge has the last frame's
-    //  background, which the clear filled to the buffer's edges, and most
-    //  steps of a drag skip ResizeBuffers and its stall.
-    //
-    if (m_swapChain && widthPx > 0 && heightPx > 0)
+    // WM_SIZE reports a client height of -1, as 65535, while the window is
+    // shorter than its frame, so the client rect is the size used.
+    if (m_hwnd != nullptr && GetClientRect (m_hwnd, &rcClient))
     {
-        SIZE  have = GetBackBufferSizePx();
+        widthPx  = (UINT) std::max<LONG> (rcClient.right  - rcClient.left, 0);
+        heightPx = (UINT) std::max<LONG> (rcClient.bottom - rcClient.top,  0);
+    }
 
-        if (IsBufferResizeDue (have, widthPx, heightPx))
-        {
-            ReleaseBackBufferRtv();
-            (void) m_swapChain->ResizeBuffers (0, GetBufferExtent (widthPx), GetBufferExtent (heightPx), DXGI_FORMAT_UNKNOWN, m_swapChainFlags);
+    // Resize the swap chain to the new client extent (see ResizeSwapChain),
+    // unless PrepareClientSize already did: its back buffer has the frame
+    // presented ahead of the move.
+    isPrepared         = m_preparedClientPx.cx == (LONG) widthPx && m_preparedClientPx.cy == (LONG) heightPx;
+    m_preparedClientPx = {};
 
-            hr = CreateBackBufferRtv();
-            IGNORE_RETURN_VALUE (hr, S_OK);
-        }
+    if (!isPrepared)
+    {
+        ResizeSwapChain (widthPx, heightPx);
     }
 
     if (m_root != nullptr && m_hwnd != nullptr && GetClientRect (m_hwnd, &rcClient))
@@ -4922,11 +5072,40 @@ void DxuiHwndSource::LayoutCaption (const RECT & clientDip)
 
 void DxuiHwndSource::SetTitle (const std::wstring & title, size_t markAt)
 {
-    std::wstring  text = (markAt <= title.size()) ? title.substr (0, markAt) + L" " + s_kpszUnsavedMark + title.substr (markAt) : title;
+    SetTitle (title, markAt <= title.size() ? std::vector<size_t> { markAt } : std::vector<size_t>());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetTitle
+//
+//  A dot at each position in `marks`, as for a window that edits two
+//  files. The window text has a black circle at each.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiHwndSource::SetTitle (const std::wstring & title, const std::vector<size_t> & marks)
+{
+    std::vector<size_t>  sorted = marks;
+    std::wstring         text   = title;
 
 
 
     DXUI_ASSERT_UI_THREAD();
+
+    std::sort (sorted.begin(), sorted.end());
+
+    for (auto it = sorted.rbegin(); it != sorted.rend(); ++it)
+    {
+        if (*it <= text.size())
+        {
+            text.insert (*it, std::wstring (L" ") + s_kpszUnsavedMark);
+        }
+    }
 
     m_params.title = text;
 
@@ -4937,7 +5116,7 @@ void DxuiHwndSource::SetTitle (const std::wstring & title, size_t markAt)
 
     if (m_caption)
     {
-        m_caption->SetTitle (title, markAt);
+        m_caption->SetTitle (title, sorted);
         if (m_hwnd != nullptr)
         {
             InvalidateRect (m_hwnd, nullptr, FALSE);

@@ -78,7 +78,7 @@ namespace DebuggerTests
         {
             CassoTheme      theme  = CassoTheme::MakeSkeuomorphic();
             DxuiDpiScaler   scaler;
-            DxuiInfoBanner  banner;
+            DxuiInfoBar     banner;
             SourcePane             pane (&view, &banner,
                                          [] (const DebugSourceFile &, const std::wstring &, const std::string &) { return SourceLookup(); },
                                          [] (const DebuggerActionBuilder &) {});

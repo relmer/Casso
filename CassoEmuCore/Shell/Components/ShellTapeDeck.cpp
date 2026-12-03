@@ -268,9 +268,8 @@ TapeDeckView ShellTapeDeck::GetTapeView() const
 void ShellTapeDeck::SyncTapeChrome()
 {
     RECT           drive   = m_shell.m_disks->GetDriveChrome()[0].GetOuterRect();
-    bool           isShown = IsTapeRecorderShown() && m_tapeAnchorDpi != 0 &&
+    bool           isShown = IsTapeRecorderShown() && m_hasTapeAnchor &&
                              (m_shell.DeskSceneActive() ? IsRecorderDocked() : !IsRectEmpty (&drive));
-    DxuiDpiScaler  scaler;
     TapeDeckView   view    = GetTapeView();
 
 
@@ -305,9 +304,8 @@ void ShellTapeDeck::SyncTapeChrome()
         return;
     }
 
-    scaler.SetDpi (m_tapeAnchorDpi);
     m_tapeChrome.SetVisible (true);
-    m_tapeChrome.Layout (m_tapeAnchor, scaler);
+    m_tapeChrome.Layout (m_tapeAnchor, m_tapeAnchorScaler);
 }
 
 

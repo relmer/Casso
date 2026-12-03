@@ -89,6 +89,11 @@ public:
     static constexpr int  kWidth  = 560;
     static constexpr int  kHeight = 384;
 
+    //  The scanlines the CRT pass draws across a picture `height` rows tall:
+    //  192 for an Apple II screen, drawn two rows to a scanline, and one per
+    //  row for any other picture, such as a IIgs one.
+    static int  GetScanlines (int height) { return (height == kHeight) ? kHeight / 2 : height; }
+
     static constexpr Word    kHiResPage1        = 0x2000;
     static constexpr Word    kHiResPage2        = 0x4000;
     static constexpr Word    kLoResPage1        = 0x0400;
@@ -101,10 +106,13 @@ public:
 private:
     static constexpr size_t  kAddressSpace = 0x10000;
 
-    static bool  IsMonochromeName (std::string_view name);
-    static bool  IsColorName      (std::string_view name);
-    static bool  HasSuffix        (std::string_view name, std::string_view suffix);
-    static void  RenderMonochrome (std::span<const Byte> bytes, Word address, std::vector<uint32_t> & outBgra);
-    static void  RenderWindowed   (std::vector<uint32_t> & ioBgra, bool latched);
-    static int   CountLit         (const bool * lit, int end);
+    static bool                 IsMonochromeName (std::string_view name);
+    static bool                 IsColorName      (std::string_view name);
+    static bool                 HasSuffix        (std::string_view name, std::string_view suffix);
+    static void                 RenderMonochrome (std::span<const Byte> bytes, Word address, std::vector<uint32_t> & outBgra);
+    static void                 RenderWindowed   (std::vector<uint32_t> & ioBgra, bool latched);
+    static int                  CountLit         (const bool * lit, int end);
+
+    //  The cosine, or the sine, of each of `count` equal steps around a turn.
+    static std::vector<double>  MakeWave         (int count, bool sine);
 };

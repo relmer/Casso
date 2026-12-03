@@ -189,6 +189,7 @@ static constexpr int           kDiskIiPortCount = 2;
 // each 64K bank. Counted by the RAM total below, which the config's regions
 // alone would leave short.
 static constexpr const char *  kpszLanguageCardDevice = "language-card";
+static constexpr const char *  kpszLanguageCardKey    = "languageCard";   // top-level: slot 0 has a Language Card
 static constexpr uint32_t      kLanguageCardRamK      = 16;
 
 // The Super Serial Card, where its firmware lives under the asset roots, and
@@ -387,6 +388,10 @@ struct MachineConfig
     vector<PortConfig>          ports;
     string                      keyboardType;
 
+    // A ][ or ][+ with a Language Card in slot 0, from the document's
+    // top-level "languageCard". A machine whose definition has one ignores it.
+    bool                        languageCard = false;
+
     // Set on the copy `--launch` boots. UserConfigStore doesn't write
     // UserPrefs.json while the running machine's config has it. JSON never
     // sets it.
@@ -478,6 +483,13 @@ struct MachineConfig
     int  CountDiskPortFloppies () const;
 
 
+    // Whether a 5.25-inch drive is attached as `drive` (0 or 1) of `slot`: a
+    // Disk ][ card's connector with a drive on it; on a //c, the internal
+    // drive, and drive 2 only with a Disk IIc on the disk port; on a //c
+    // Plus, the disk port's 5.25-inch drives.
+    bool  IsDiskDriveAttached (int slot, int drive) const;
+
+
     // Every byte of RAM the machine has, in K: its regions, plus a language
     // card's 16K for each bank -- main, and aux on a machine that has one.
     // ROM is not counted.
@@ -547,6 +559,12 @@ struct MachineConfig
 
         return false;
     }
+
+
+    // Attach or detach a Disk IIc on a //c's disk port. Returns false when
+    // the machine has no disk port, when the port has a chain of drives, or
+    // when the machine has an internal-drive port, as the //c Plus does.
+    bool  SetDiskPortAttached (bool attached);
 };
 
 

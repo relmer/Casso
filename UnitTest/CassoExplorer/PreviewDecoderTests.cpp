@@ -573,12 +573,13 @@ public:
 
         PreviewDecoder::RenderDisassembly (bytes, 0x1000, VolumeKind::ProDos, true, lines);
 
-        Assert::AreEqual ((size_t) 5, lines.size());
-        Assert::AreEqual (std::wstring (L"1000  20 03 10  JSR $1003  ; relocated"),                 lines[0], L"The code starts past its length, at its origin");
-        Assert::AreEqual (std::wstring (L"1003  60        RTS"),                                   lines[1]);
-        Assert::AreEqual (std::wstring (L"1004            DFB $81,$01,$00,$00  ; relocation record"), lines[2]);
-        Assert::AreEqual (std::wstring (L"1008            DFB $00  ; end of relocation records"),     lines[3]);
-        Assert::AreEqual (std::wstring (L"1009            DFB $C1,$00  ; external symbols"),          lines[4]);
+        Assert::AreEqual ((size_t) 6, lines.size());
+        Assert::AreEqual (std::wstring (L"1000  20 03 10  JSR L1003  ; relocated"),                 lines[0], L"The code starts past its length, at its origin");
+        Assert::AreEqual (std::wstring (L"      L1003"),                                           lines[1]);
+        Assert::AreEqual (std::wstring (L"1003  60        RTS"),                                   lines[2]);
+        Assert::AreEqual (std::wstring (L"1004            DFB $81,$01,$00,$00  ; relocation record"), lines[3]);
+        Assert::AreEqual (std::wstring (L"1008            DFB $00  ; end of relocation records"),     lines[4]);
+        Assert::AreEqual (std::wstring (L"1009            DFB $C1,$00  ; external symbols"),          lines[5]);
     }
 
 
@@ -701,6 +702,33 @@ public:
         Assert::AreEqual (std::wstring (L" B 006 LOADER.OBJ0"),     content.lines[3]);
         Assert::IsTrue   (content.lines[4].empty());
         Assert::AreEqual (std::wstring (L"283 sectors free of 560"), content.lines[5]);
+    }
+
+
+
+    //  The volume name of an HFS catalog in columns goes above the columns.
+    //  A ProDOS listing has it in its text.
+    TEST_METHOD (Catalog_ColumnsHaveTheVolumeNameAbove)
+    {
+        VolumeListing   listing;
+        PreviewContent  content;
+
+        listing.volumeName    = "Big Test";
+        listing.hasVolumeName = true;
+
+        PreviewDecoder::RenderCatalog (listing, VolumeKind::Hfs, content);
+
+        Assert::IsTrue   (content.lines.empty());
+        Assert::IsTrue   (content.detailsAbove);
+        Assert::AreEqual ((size_t) 1, content.details.size());
+        Assert::AreEqual (std::wstring (L"Volume:"), content.details[0].first);
+        Assert::AreEqual (std::wstring (L"Big Test"), content.details[0].second);
+
+        listing.volumeName = "CASSO";
+
+        PreviewDecoder::RenderCatalog (listing, VolumeKind::ProDos, content);
+
+        Assert::IsTrue (content.details.empty());
     }
 
 

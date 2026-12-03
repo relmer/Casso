@@ -87,6 +87,30 @@ uint32_t BlockImageFile::ReadLittleLong (std::span<const Byte> bytes, size_t at)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BlockImageFile::GetTwoImgDataBytes
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint64_t BlockImageFile::GetTwoImgDataBytes (std::span<const Byte> header)
+{
+    uint64_t  length = ReadLittleLong (header, kTwoImgDataLength);
+
+
+
+    if (length == 0 && ReadLittleLong (header, kTwoImgFormat) == kTwoImgProDos)
+    {
+        length = (uint64_t) ReadLittleLong (header, kTwoImgBlocks) * kBlockBytes;
+    }
+
+    return length;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BlockImageFile::ReadBigLong
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -180,6 +204,29 @@ bool BlockImageFile::IsBlockExtension (const std::string & path)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BlockImageFile::IsTrackExtension
+//
+//  The raw extensions the track inspector also opens.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BlockImageFile::IsTrackExtension (const std::string & path)
+{
+    std::string  lower = path;
+
+
+
+    std::transform (lower.begin(), lower.end(), lower.begin(), [] (char c) { return (char) std::tolower ((unsigned char) c); });
+
+    return lower.ends_with (".po") || lower.ends_with (".dsk") || lower.ends_with (".do");
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BlockImageFile::IsBlockImage
 //
 //  An image in a gzip file or a ZIP is opened to look at its header.
@@ -218,12 +265,11 @@ bool BlockImageFile::IsBlockImage (IDiskFileIo & fileIo, const std::string & pat
     }
     else if (IsTwoImgHeader (header))
     {
-        isBlock = ReadLittleLong (header, kTwoImgFormat) == kTwoImgProDos
-               && ReadLittleLong (header, kTwoImgDataLength) > kFloppyBytes;
+        isBlock = ReadLittleLong (header, kTwoImgFormat) == kTwoImgProDos;
     }
     else
     {
-        isBlock = stamp.sizeBytes > kFloppyBytes && stamp.sizeBytes % kBlockBytes == 0;
+        isBlock = stamp.sizeBytes % kBlockBytes == 0 && (stamp.sizeBytes > kFloppyBytes || !IsTrackExtension (path));
     }
 
 Error:
@@ -316,7 +362,7 @@ HRESULT BlockImageFile::Open (
         file->m_kind          = BlockContainerKind::TwoImg;
         file->m_header.assign (header.begin(), header.begin() + kTwoImgHeader);
         file->m_payloadOffset = ReadLittleLong (header, kTwoImgDataOffset);
-        length                = ReadLittleLong (header, kTwoImgDataLength);
+        length                = GetTwoImgDataBytes (header);
 
         isFit = file->m_payloadOffset + length <= stamp.sizeBytes;
         CBRF (isFit, outError = L"The 2IMG header's data runs past the end of the file.");

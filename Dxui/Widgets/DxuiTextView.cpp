@@ -401,6 +401,7 @@ void DxuiTextView::Rebuild()
         }
 
         SetTopLine ((m_followEnd && m_atEnd) ? INT_MAX : line);
+        RestoreZoomAnchor();
         return;
     }
 
@@ -412,6 +413,44 @@ void DxuiTextView::Rebuild()
     m_leftColumn = std::clamp (m_leftColumn, 0, (std::max) (0, m_layout.GetWidestColumns() - GetTextColumns (IsScrollbarVisible())));
 
     SetTopLine ((m_followEnd && m_atEnd) ? INT_MAX : m_topLine);
+    RestoreZoomAnchor();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTextView::RestoreZoomAnchor
+//
+//  After a zoom, the zoom's line is put back at its distance from the top,
+//  in lines of the new size.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiTextView::RestoreZoomAnchor()
+{
+    const std::vector<Line>  & lines  = m_layout.GetLines();
+    int                        cellPx = m_layout.GetCellHeightPx();
+    int                        line   = 0;
+
+
+
+    if (!m_zoomAnchor.has_value() || lines.empty())
+    {
+        return;
+    }
+
+    while (line + 1 < (int) lines.size()
+           && (lines[(size_t) line + 1].row < m_zoomAnchor->line.row
+               || (lines[(size_t) line + 1].row == m_zoomAnchor->line.row && lines[(size_t) line + 1].start <= m_zoomAnchor->line.start)))
+    {
+        line++;
+    }
+
+    SetTopLine ((std::max) (0, line - ((cellPx > 0) ? m_zoomAnchor->offsetPx / cellPx : 0)));
+    m_zoomAnchor.reset();
 }
 
 
@@ -561,15 +600,35 @@ void DxuiTextView::ScrollToPosition (Position pos)
 //  DxuiTextView::SetZoom
 //
 //  A new size is measured again on the next paint, unless the host set the
-//  cells itself.
+//  cells itself, so the line to keep in place is found now and restored by
+//  the Rebuild that follows the measurement. A second zoom before that
+//  paint uses the first one's line.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DxuiTextView::SetZoom (float zoom)
+void DxuiTextView::SetZoom (float zoom, std::optional<POINT> anchor)
 {
+    const std::vector<Line>  & lines    = m_layout.GetLines();
+    int                        cellPx   = m_layout.GetCellHeightPx();
+    int                        offsetPx = 0;
+    size_t                     index    = 0;
+
+
+
     if (zoom == m_zoom || zoom <= 0.0f)
     {
         return;
+    }
+
+    if (!m_zoomAnchor.has_value() && !lines.empty())
+    {
+        if (anchor.has_value() && cellPx > 0)
+        {
+            offsetPx = (std::max) (0, (int) anchor->y - (int) (m_boundsDip.top + m_scaler.ToPx (s_kPadDip)));
+        }
+
+        index        = (std::min) ((size_t) (std::max) (0, m_topLine) + (size_t) ((cellPx > 0) ? offsetPx / cellPx : 0), lines.size() - 1);
+        m_zoomAnchor = ZoomAnchor { lines[index], offsetPx };
     }
 
     m_zoom = zoom;
@@ -1315,4 +1374,35 @@ const DxuiTextPicture * DxuiTextView::GetRowPicture (int row) const
 
 
     return (row >= 0 && row < (int) rows.size()) ? rows[(size_t) row].picture.get() : nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTextView::ClickInputLink
+//
+//  A span's link calls the link function, and a link row with no span calls
+//  the row click function.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiTextView::ClickInputLink (int row, int span)
+{
+    if (span < 0)
+    {
+        if (m_onRowClick)
+        {
+            m_onRowClick (row);
+        }
+
+        return;
+    }
+
+    if (m_onLink)
+    {
+        m_onLink (row, span);
+    }
 }

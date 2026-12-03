@@ -141,9 +141,6 @@ void ExportDialog::OnCreate()
 
 
 
-    m_form.SetDpi      (GetDpi());
-    m_scope.SetDpi     (GetDpi());
-    m_order.SetDpi     (GetDpi());
     m_form.SetSelected  (0);
     m_scope.SetSelected (m_sectorIndex >= 0 ? 0 : 1);
     m_order.SetSelected (0);

@@ -216,6 +216,10 @@ public:
     //  anchor; and a card with a shadow and no border.
     void  SetFollowPointer (bool follow) { m_followPointer = follow; }
 
+    //  A pointer tip starts this far right of the pointer, so a line drawn at
+    //  the pointer stays in sight; 0 centers it on the pointer.
+    void  SetPointerOffsetDip (int dip) { m_pointerOffsetDip = dip; }
+
     //  The same switch as SetHasLifetime, for a tip such as an info tip's
     //  that is up until RequestHide or HideImmediate takes it down.
     void  SetExpires      (bool expires) { m_hasLifetime = expires; }
@@ -397,6 +401,7 @@ private:
     int                                   m_dwellCloseMs       = 100;
     float                                 m_fontDip            = 12.0f;
     bool                                  m_followPointer      = false;
+    int                                   m_pointerOffsetDip   = 0;
     uint32_t                              m_bgArgb             = 0xFF2D2D2D;
     uint32_t                              m_borderArgb         = 0xFF606060;
     uint32_t                              m_textArgb           = 0xFFE8EEF4;

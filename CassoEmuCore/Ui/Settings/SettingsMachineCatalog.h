@@ -47,6 +47,9 @@ public:
 
     void  LoadCurrentMachineIntoState ();
     void  PopulateMachineList         ();
+    void  GetMachineList              (std::vector<std::string>   & outIds,
+                                       std::vector<std::wstring>  & outDisplayNames,
+                                       int                        & outActiveIndex) const;
     void  PopulateThemeList           ();
 
     // Runs the asset bootstrap flow then posts IDM_FILE_OPEN with the

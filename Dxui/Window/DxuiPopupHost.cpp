@@ -535,6 +535,7 @@ HRESULT DxuiPopupHost::Show (ShowParams params)
     m_completionPending  = true;
     m_open               = true;
     m_resultCode         = 0;
+    m_swallowRelease     = false;
 
     // Test mode: no HWND, no swap chain. The state set above is the entire
     // deliverable; tests inspect GetParams(), GetPlacedRectScreenPx(), and
@@ -748,6 +749,42 @@ void DxuiPopupHost::Close (int resultCode)
     if (onClosed)
     {
         onClosed();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CloseChainForOutsidePress
+//
+//  A press outside every popup of the chain closes this popup and each
+//  popup above it that closes on an outside press. Only the innermost popup
+//  has the mouse capture, so the popups above it don't receive the press.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiPopupHost::CloseChainForOutsidePress()
+{
+    std::vector<DxuiPopupHost *>  chain;
+
+
+
+    for (DxuiPopupHost * up = m_parent; up != nullptr; up = up->m_parent)
+    {
+        chain.push_back (up);
+    }
+
+    Close (0);
+
+    for (DxuiPopupHost * up : chain)
+    {
+        if (up->m_open && (up->m_params.dismiss == DxuiPopupDismiss::OnClickOutside || up->m_params.dismiss == DxuiPopupDismiss::OnClickAnywhere))
+        {
+            up->Close (0);
+        }
     }
 }
 
@@ -1358,8 +1395,22 @@ LRESULT DxuiPopupHost::WndProc (UINT msg, WPARAM wp, LPARAM lp)
             }
 
             return 0;
+        case WM_LBUTTONUP:
+            //  The release of a press that picked a row and closed the menu
+            //  ends here, so the window under the pointer doesn't take it as
+            //  a click.
+            if (m_swallowRelease)
+            {
+                m_swallowRelease = false;
+                ReleaseCapture();
+                claimed = true;
+            }
+
+            break;
 
         case WM_CAPTURECHANGED:
+            m_swallowRelease = false;
+
             //  A submenu opening from this menu takes the mouse to show itself.
             //  That is not the menu losing the mouse to the rest of the screen,
             //  so the menu stays; the submenu hands the mouse back as it closes.
@@ -1437,11 +1488,13 @@ LRESULT DxuiPopupHost::WndProc (UINT msg, WPARAM wp, LPARAM lp)
                         ancestor->m_params.onClickInside (ancestorPx);
                     }
 
+                    SwallowReleaseIfClosed (msg);
                     claimed = true;
                 }
                 else if (inside && msg == WM_LBUTTONDOWN && m_params.onClickInside)
                 {
                     m_params.onClickInside (POINT { pt.x - m_shadowMarginPx, pt.y - m_shadowMarginPx });
+                    SwallowReleaseIfClosed (msg);
                     claimed = true;
                 }
                 else if (!inside && haveCapture &&
@@ -1449,13 +1502,13 @@ LRESULT DxuiPopupHost::WndProc (UINT msg, WPARAM wp, LPARAM lp)
                           m_params.dismiss == DxuiPopupDismiss::OnClickAnywhere))
                 {
                     //  Both read BEFORE Close, which drops the content and
-                    //  may hand this host back to the pool.
+                    //  may return this host to the pool.
                     std::function<void (POINT)>  onOutside = m_params.onClickOutside;
                     POINT                        screen    = pt;
 
                     ClientToScreen (m_hwnd, &screen);
 
-                    Close (0);
+                    CloseChainForOutsidePress();
                     claimed = true;
 
                     if (onOutside)
@@ -1958,6 +2011,50 @@ HRESULT DxuiPopupHost::ResizeSwapChain (int widthPx, int heightPx)
 Error:
 
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsReleaseToSwallow
+//
+//  A left press that closed the popup, with the button down.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiPopupHost::IsReleaseToSwallow (UINT msg, bool isOpen, bool isButtonDown)
+{
+    return msg == WM_LBUTTONDOWN && !isOpen && isButtonDown;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SwallowReleaseIfClosed
+//
+//  A left press that picked a row closes the menu while the button is down.
+//  The release would then go to whatever window is under the pointer, which
+//  takes it as the end of a click there; the popup takes the mouse until the
+//  release arrives and drops it instead. A row whose command opens a dialog
+//  returns after the dialog has had the release, so with the button up the
+//  popup doesn't take the mouse: it would wait for a release that never
+//  comes, and every click until the next left click would go to it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiPopupHost::SwallowReleaseIfClosed (UINT msg)
+{
+    if (IsReleaseToSwallow (msg, m_open, GetKeyState (VK_LBUTTON) < 0) && m_hwnd != nullptr)
+    {
+        SetCapture (m_hwnd);
+        m_swallowRelease = true;
+    }
 }
 
 
@@ -3376,6 +3473,36 @@ bool DxuiPopupHost::TryMakeRepost (
     outPost.lParam  = MAKELPARAM (clientPx.x, clientPx.y);
 
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiPopupHost::MeasureTextWeighted
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DxuiPopupHost::MeasureTextWeighted (const wchar_t  * text,
+                                            float            fontSizeDip,
+                                            const wchar_t  * fontFamily,
+                                            DxuiFontWeight   weight,
+                                            float          & outWidthDip,
+                                            float          & outHeightDip)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    DXUI_ASSERT_UI_THREAD();
+
+    hr = m_textRenderer.MeasureStringWeighted (text, fontSizeDip, fontFamily, weight, outWidthDip, outHeightDip);
+    CHR (hr);
+
+Error:
+    return hr;
 }
 
 

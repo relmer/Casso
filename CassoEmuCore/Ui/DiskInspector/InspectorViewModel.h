@@ -58,6 +58,7 @@ public:
 
     //  Disk and analysis.
     void  SetDisk     (uint64_t mediaId);
+    void  Rebind      (uint64_t mediaId);
     void  SetAnalysis (const DiskAnalysis * analysis);
 
     //  Selection.
@@ -99,6 +100,7 @@ public:
     void    ZoomAbout       (double zoom, Point anchor);
     void    Fit             ();
     void    PanBy           (Point delta);
+    void    SetView         (const View & view);
     double  GetFitPx        (const RECT & boundsPx) const;
     bool    IsAtFit         () const { return m_zoom <= 1.0; }
     double  GetZoom         () const { return m_zoom; }
@@ -184,6 +186,11 @@ public:
 
     //  Every run of nibbles the selected bytes occupy, as start and end turns.
     vector<std::pair<double, double>>  GetByteRuns () const;
+
+    //  The bytes of the selected sector whose high bits lie in the selected
+    //  nibbles, first to last, which the hex view selects for a strip selection;
+    //  false when the selection doesn't contain any.
+    bool  GetBytesOfNibbles (int & outFirst, int & outCount) const;
 
 private:
     void           SelectFirstSector      ();

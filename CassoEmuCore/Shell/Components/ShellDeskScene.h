@@ -105,6 +105,9 @@ public:
     // bar, or the recorder is docked there.
     bool  AreDrivesOnBar    () const;
 
+    // Whether the auto-hide strip is on the screen, at any point of its slide.
+    bool  IsStripShowing    () const { return m_stripRectPx.bottom > m_stripRectPx.top; }
+
     // Whether a drive was active within `windowCycles` of `now`: a hard disk
     // after a command, a 3.5-inch drive while its motor runs.
     bool  IsDriveBusy (const DeskDrive & drive, uint64_t now, uint64_t windowCycles) const;
@@ -184,6 +187,7 @@ public:
     // compass repeats or its hint fades.
     void  SyncDeviceVisuals  (bool badgeMoved);
     void  TickStrip          (bool anyDriveLive);
+    void  PlaceStripSlide    (int64_t nowMs);
     bool  TickCompass        (int64_t nowMs);
     bool  WantsAnimationTick () const;
 
@@ -395,7 +399,7 @@ public:
     static constexpr int     s_kSceneHoverCell        = 6;   // on the face of the drive under the pointer
     static constexpr int     kSceneInfoIconCell       = 7;   // drive 0's info icon; drive 1's is the next cell
     static constexpr int     s_kSceneCaptionCell      = 9;   // drive 0's caption; drive 1's is the next cell
-    static constexpr int     s_kSceneExtraNameCell    = 11;
+    static constexpr int     s_kSceneExtraNameCell    = DeskScene::kFirstExtraLabel;
     static constexpr int     s_kSceneExtraCaptionCell = s_kSceneExtraNameCell + kMaxDeskExtras;
     static constexpr size_t  s_kSceneLabelCount       = (size_t) (s_kSceneExtraCaptionCell + kMaxDeskExtras);
 
@@ -463,7 +467,7 @@ public:
     bool         TryMakeHoverLabelQuad    (const DeskSceneComposition & comp, const SIZE & cellPx, float corners[4][3]);
     bool         GetExtraLabelAnchor      (const DeskSceneComposition & comp, int extra, float outAnchor[3]) const;
     bool         TryMakeDriveRowQuad      (const DeskSceneComposition & comp, bool isExtra, int index, int row,
-                                           const SIZE & size, int gapPx, int offsetXPx, float corners[4][3]) const;
+                                           const SIZE & size, int gapPx, int offsetXPx, float corners[4][3], int dropPx = 0) const;
     void         SetSceneCaptionNames     (const DeskSceneComposition & comp, std::array<std::wstring, s_kSceneLabelCount> & names) const;
 
     // Splits a drive's name strip between the name and the info icon after
@@ -571,7 +575,8 @@ private:
     HRESULT  RenderClippedStrip   (ID3D11RenderTargetView * rtv);
 
     // Crops the flat drive and recorder widgets' text; null clears it.
-    void     SetFlatStripTextClip (const RECT * clipPx);
+    void     SetFlatStripTextClip     (const RECT * clipPx);
+    void     PlaceFullscreenStatusBar (bool isStripRunning);
 
     EmulatorShell  & m_shell;
 
@@ -754,7 +759,6 @@ private:
     POINT                    m_sceneOrbitStartPx  = {};
     float                    m_sceneOrbitStartYaw = 0.0f;
     float                    m_sceneOrbitStartPit = 0.0f;
-    int64_t                  m_sceneOrbitTapMs    = 0;
 
     // Touch gesture tracking. Windows reports a pinch as an ABSOLUTE
     // separation between the two fingers and a pan as an ABSOLUTE point, so

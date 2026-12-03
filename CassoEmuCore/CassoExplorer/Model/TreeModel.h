@@ -4,6 +4,7 @@
 
 #include "CassoExplorer/Model/HostFolderReader.h"
 #include "CassoExplorer/Model/Location.h"
+#include "CassoExplorer/Model/TreeChildChecks.h"
 #include "CassoExplorer/Model/TreeImageNodes.h"
 #include "Config/IFileSystem.h"
 #include "Seams/IShellItemVerbs.h"
@@ -106,10 +107,14 @@ struct LinkTreeEntry
 
         //  A block device or SmartPort unit: its unit and size, its drive the
         //  session's number for it, from 3, and an Apple ///'s SOS device
-        //  name, as .D1.
+        //  name, as .D1, or a SmartPort unit's name and type from its device
+        //  information block.
         bool          isBlockDevice = false;
+        bool          isSmartPort   = false;
+        bool          isInternal    = false;   // the drive built into a //c or //c Plus
         int           unit          = 0;
         uint32_t      blocks        = 0;
+        Byte          kind          = 0xFF;
         std::wstring  device;
 
         //  A ProDOS drive's top-level folders, once its catalog is read.
@@ -120,6 +125,7 @@ struct LinkTreeEntry
     };
 
     std::wstring        name;
+    std::wstring        label;   // the displayed name (CassoLinkConnectionText::DescribeName)
     std::wstring        model;   // the Apple's model once connected, as Apple //c
     bool                replying     = false;
     bool                probing      = false;   // a drive's catalog being read; its row is left out until it arrives
@@ -270,6 +276,11 @@ public:
     void  Invalidate    (const std::wstring & id);
     void  InvalidateAll ();
 
+    //  Whether a host folder's cached children match the folder on disk: the
+    //  same subfolders, archives and disk images. A write to a file in the
+    //  folder leaves them current, so the tree doesn't read the folder again.
+    bool  IsHostListingCurrent (const std::wstring & id);
+
     //  How many times a listing was actually produced, so a test can prove
     //  the cache answers the second expand.
     int   GetFetchCount () const { return m_fetchCount; }
@@ -295,7 +306,12 @@ public:
     //  and sets the node's error and whether it expands.
     HRESULT              ReadImageNode   (TreeNode & inOutNode);
 
-    TreeImageNodes &     GetImageNodes   () { return m_images; }
+    TreeImageNodes   & GetImageNodes  () { return m_images; }
+    TreeChildChecks  & GetChildChecks () { return m_childChecks; }
+
+    //  Sets the expander of each listed host folder whose check finished, and
+    //  returns each node's id and whether it expands.
+    std::vector<std::pair<std::wstring, bool>>  ApplyChildChecks ();
 
     static std::wstring  GetLeaf         (const std::wstring & path);
 
@@ -349,6 +365,9 @@ public:
 
     //  A block device's: "Slot 5, Unit 1, 800K".
     static std::wstring  GetBlockDeviceLabel (const LinkTreeEntry::Drive & drive);
+    static std::wstring  GetLinkDriveTip     (const LinkTreeEntry::Drive & drive);
+    static std::wstring  GetLinkDriveName    (const LinkTreeEntry::Drive & drive);
+    static std::wstring  GetBlockDeviceType  (const LinkTreeEntry::Drive & drive);
 
     //  A drive of a link, by its id, as the tree labels it: its slot, its drive
     //  and its volume once known.
@@ -389,6 +408,10 @@ private:
     bool             IsHiddenDrive      (const std::wstring & path) const;
     HRESULT          ListHostFolder     (bool underCasso, const std::wstring & path, std::vector<TreeNode> & outNodes);
     bool             HasTreeChildren    (const std::wstring & path);
+    bool             GetFolderExpands   (const std::wstring & id, const HostFolderItem & item);
+
+    //  The node id for an item ListHostFolder lists, or empty for a plain file.
+    static std::wstring  GetHostItemId (bool underCasso, const HostFolderItem & item);
 
     static bool  TryParseImageOrDirectoryId (const std::wstring & id, bool & outUnderCasso,
                                              std::wstring & outPath, std::string & outInner);
@@ -416,4 +439,7 @@ private:
     bool                                             m_showDemoDisks  = false;
     std::vector<LinkTreeEntry>                       m_links;
     std::wstring                                     m_fullSendFolder;
+
+    //  Last, so its worker stops before the members its checks read.
+    TreeChildChecks                                  m_childChecks;
 };

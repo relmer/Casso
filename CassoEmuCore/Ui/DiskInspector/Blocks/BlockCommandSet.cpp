@@ -1,10 +1,12 @@
 #include "Pch.h"
 
+#include "Core/UnicodeSymbols.h"
+#include "Devices/Disk/Inspector/Blocks/BlockComparison.h"
 #include "Devices/Disk/Inspector/Blocks/BlockInspectorModel.h"
 #include "Ui/DiskInspector/Blocks/BlockCommandSet.h"
-#include "Ui/DiskInspector/Blocks/BlockGoToDialog.h"
+#include "Ui/DiskInspector/Blocks/BlockDifferenceText.h"
+
 #include "Ui/DiskInspector/Blocks/BlockMapView.h"
-#include "Ui/DiskInspector/Blocks/BlockNavigator.h"
 
 
 
@@ -31,23 +33,26 @@ BlockCommandSet::BlockCommandSet (const Parts & parts, InspectorCommands & comma
 //  BlockCommandSet::Build
 //
 //  The commands block mode has, in the slots of the track inspector's menus.
+//  Undo and Redo act on the image of the hex view the keys were last in.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void BlockCommandSet::Build()
 {
-    InspectorCommands    & c          = m_commands;
-    BlockInspectorModel  & model      = m_parts.model;
-    IBlockJobs           & jobs       = m_parts.jobs;
-    IBlockView           & view       = m_parts.view;
-    IBlockNavigation     & navigation = m_parts.navigation;
-    IBlockDisplay        & display    = m_parts.display;
-    IBlockFrame          & frame      = m_parts.frame;
-    IBlockEditing        & editing    = m_parts.editing;
-    IBlockFileSession    & session    = m_parts.session;
-    IBlockRepair         & repair     = m_parts.repair;
-    auto                   isOpen     = [&model, &jobs] () { return model.IsOpen() && !jobs.IsBusy(); };
-    auto                   hasEdits   = [&model, &jobs] () { return model.IsOpen() && !jobs.IsBusy() && !model.GetEdits().IsEmpty(); };
+    InspectorCommands    & c           = m_commands;
+    BlockInspectorModel  & model       = m_parts.model;
+    IBlockJobs           & jobs        = m_parts.jobs;
+    IBlockView           & view        = m_parts.view;
+    IBlockNavigation     & navigation  = m_parts.navigation;
+    IBlockDisplay        & display     = m_parts.display;
+    IBlockDifferences    & differences = m_parts.differences;
+    IBlockFrame          & frame       = m_parts.frame;
+    IBlockEditing        & editing     = m_parts.editing;
+    IBlockFileSession    & session     = m_parts.session;
+    IBlockRepair         & repair      = m_parts.repair;
+    auto                   isOpen      = [&model, &jobs] () { return model.IsOpen() && !jobs.IsBusy(); };
+    auto                   hasEdits    = [&model, &jobs] () { return model.IsOpen() && !jobs.IsBusy() && model.HasUnsavedEdits(); };
+    auto                   editModel   = [&model, &view] () -> BlockInspectorModel & { return (view.IsEditingB() && model.GetOtherModel() != nullptr) ? *model.GetOtherModel() : model; };
 
 
 
@@ -70,11 +75,11 @@ void BlockCommandSet::Build()
 
     //  Edit
     c.undoApplied                = make (L"&Undo save", L"Ctrl+Z", [&editing] () { editing.Undo(); });
-    c.undoApplied->isEnabled     = [&model, isOpen] () { return isOpen() && (model.GetEdits().CanUndo() || model.CanUndoApplied()); };
-    c.undoApplied->labelText     = [&model] () { return std::wstring (model.GetEdits().CanUndo() ? L"&Undo" : L"&Undo save"); };
+    c.undoApplied->isEnabled     = [&editing, isOpen] () { return isOpen() && editing.CanUndo(); };
+    c.undoApplied->labelText     = [&editing] () { return std::wstring (editing.IsUndoSave() ? L"&Undo save" : L"&Undo"); };
     c.redoApplied                = make (L"&Redo save", L"Ctrl+Y", [&editing] () { editing.Redo(); });
-    c.redoApplied->isEnabled     = [&model, isOpen] () { return isOpen() && (model.GetEdits().CanRedo() || model.CanRedoApplied()); };
-    c.redoApplied->labelText     = [&model] () { return std::wstring (model.GetEdits().CanRedo() ? L"&Redo" : L"&Redo save"); };
+    c.redoApplied->isEnabled     = [&editing, isOpen] () { return isOpen() && editing.CanRedo(); };
+    c.redoApplied->labelText     = [&editing] () { return std::wstring (editing.IsRedoSave() ? L"&Redo save" : L"&Redo"); };
     c.copySector                 = make (L"Copy &block", L"Ctrl+Shift+C", [&editing] () { editing.CopyBlock(); });
     c.copySector->isEnabled      = isOpen;
     c.copySector->glyph          = kpszGlyphCopy;
@@ -102,38 +107,57 @@ void BlockCommandSet::Build()
     c.overlays.back()->isChecked = [&display] () { return display.IsDiffsOn(); };
     c.overlays.back()->isEnabled = [&model] () { return model.IsOpen() && model.IsComparing(); };
 
-    for (const auto & [label, kind] : { std::pair<LPCWSTR, BlockPlace::Kind> (L"&Card",   BlockPlace::Kind::Card),
-                                        std::pair<LPCWSTR, BlockPlace::Kind> (L"&Volume", BlockPlace::Kind::Volume),
-                                        std::pair<LPCWSTR, BlockPlace::Kind> (L"&Block",  BlockPlace::Kind::Block) })
+    for (const auto & [label, level] : { std::pair<LPCWSTR, BlockLevel> (L"&Card",   BlockLevel::Card),
+                                         std::pair<LPCWSTR, BlockLevel> (L"&Volume", BlockLevel::Volume),
+                                         std::pair<LPCWSTR, BlockLevel> (L"&Block",  BlockLevel::Block) })
     {
-        c.views.push_back (make (label, L"", [this, kind] () { ShowLevel (kind); }));
+        c.views.push_back (make (label, L"", [&navigation, level] () { navigation.ShowLevel (level); }));
         c.views.back()->radio     = true;
-        c.views.back()->isChecked = [&navigation, kind] () { return navigation.GetNavigator().GetPlace().kind == kind; };
-        c.views.back()->isEnabled = [&model, &jobs, &navigation, kind] ()
+        c.views.back()->isChecked = [&navigation, level] () { return navigation.IsAtLevel (level); };
+        c.views.back()->isEnabled = [&model, &jobs, &navigation, level] ()
         {
-            return model.IsOpen() && !jobs.IsBusy() && (kind == BlockPlace::Kind::Card ? navigation.GetNavigator().GetBrowser().HasCard() : kind == BlockPlace::Kind::Block || model.GetVolumeCount() > 0);
+            return model.IsOpen() && !jobs.IsBusy() && (level == BlockLevel::Card ? navigation.HasCard() : level == BlockLevel::Block || model.GetVolumeCount() > 0);
         };
     }
 
     //  Go
     c.back                          = make (L"&Back", L"Alt+Left", [&navigation] () { navigation.GoBack(); });
-    c.back->isEnabled               = [&model, &jobs, &navigation] () { return model.IsOpen() && !jobs.IsBusy() && navigation.GetNavigator().GetBrowser().CanGoBack(); };
+    c.back->isEnabled               = [&model, &jobs, &navigation] () { return model.IsOpen() && !jobs.IsBusy() && navigation.CanGoBack(); };
+    c.back->glyph                   = s_kpszMdl2Back;
+    c.back->tip                     = L"Back (Alt+Left)";
     c.forward                       = make (L"&Forward", L"Alt+Right", [&navigation] () { navigation.GoForward(); });
-    c.forward->isEnabled            = [&model, &jobs, &navigation] () { return model.IsOpen() && !jobs.IsBusy() && navigation.GetNavigator().GetBrowser().CanGoForward(); };
-    c.goTo                          = make (L"&Go to block...", L"Ctrl+G", [this] () { GoToBlock(); });
+    c.forward->isEnabled            = [&model, &jobs, &navigation] () { return model.IsOpen() && !jobs.IsBusy() && navigation.CanGoForward(); };
+    c.forward->glyph                = s_kpszMdl2Forward;
+    c.forward->tip                  = L"Forward (Alt+Right)";
+    c.goTo                          = make (L"&Go to block", L"Ctrl+G", [&view] () { view.FocusGoTo(); });
     c.goTo->isEnabled               = isOpen;
     c.goTo->shortLabel              = L"Go to";
     c.goTo->glyph                   = kpszGlyphGoTo;
-    c.goTo->tip                     = L"Go to a block (Ctrl+G)";
+    c.goTo->tip                     = L"Go to a block: its number, or $ and its number in hex (Ctrl+G)";
     c.goTo->isGlyphInMenus          = true;
     c.previousSector                = make (L"&Previous block", L"Page Up", [&navigation] () { navigation.Step (-1); });
     c.previousSector->isEnabled     = [&model] () { return model.IsOpen() && model.GetBlock() > 0; };
     c.nextSector                    = make (L"&Next block", L"Page Down", [&navigation] () { navigation.Step (1); });
     c.nextSector->isEnabled         = [&model] () { return model.IsOpen() && model.GetBlock() + 1 < model.GetBlockCount(); };
     c.previousDifference            = make (L"Previous &difference", L"Shift+F8", [this] () { StepDifference (false); });
-    c.previousDifference->isEnabled = [&model] () { return model.IsOpen() && model.CountDifferent() > 0; };
+    c.previousDifference->isEnabled = [&model, &differences] () { return model.IsOpen() && differences.GetDifferenceStepCount() > 0; };
     c.nextDifference                = make (L"Next d&ifference", L"F8", [this] () { StepDifference (true); });
-    c.nextDifference->isEnabled     = [&model] () { return model.IsOpen() && model.CountDifferent() > 0; };
+    c.nextDifference->isEnabled     = [&model, &differences] () { return model.IsOpen() && differences.GetDifferenceStepCount() > 0; };
+
+    //  The difference buttons and their count on the toolbar while comparing.
+    c.previousDifference->shortLabel     = L"Previous difference";
+    c.previousDifference->glyph          = kpszGlyphUp;
+    c.previousDifference->tip            = L"Go to the previous difference (Shift+F8 or Alt+P)";
+    c.previousDifference->isGlyphInMenus = true;
+    c.nextDifference->shortLabel         = L"Next difference";
+    c.nextDifference->glyph              = kpszGlyphDown;
+    c.nextDifference->tip                = L"Go to the next difference (F8 or Alt+N)";
+    c.nextDifference->isGlyphInMenus     = true;
+    c.differenceCount                    = make (L"Differences", L"", [&differences] () { differences.ShowDifferences(); });
+    c.differenceCount->isEnabled         = [&model, &jobs] () { return model.IsOpen() && !jobs.IsBusy() && model.IsComparing(); };
+    c.differenceCount->labelText         = [&differences] () { return differences.FormatDifferencePosition(); };
+    c.differenceCount->widestLabelText   = [&differences] () { size_t count = differences.GetDifferenceStepCount(); return BlockDifferenceText::FormatPosition ((int) count - 1, count); };
+    c.differenceCount->tip               = L"Open the Differences list";
 
     //  Disk
     c.compareWith              = make (L"&Compare with...", L"", [&session] () { session.CompareWithPicked(); });
@@ -184,8 +208,9 @@ bool BlockCommandSet::Run (const InspectorCommands::Command & command)
 //  BlockCommandSet::TryRunWindowKey
 //
 //  The keys that act before text being typed takes its keys: Ctrl with +,
-//  - and 0 zoom the window, and Alt with the arrows go back and forward.
-//  False for any other key; otherwise `outResult` is whether it was handled.
+//  - and 0 zoom the window, Alt with the arrows go back and forward, and Alt
+//  with N and P go to the next and previous difference. False for any other
+//  key; otherwise `outResult` is whether it was handled.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -205,6 +230,14 @@ bool BlockCommandSet::TryRunWindowKey (const DxuiKeyEvent & ev, bool & outResult
     if (ev.alt && !ev.ctrl && !ev.shift && (ev.vk == VK_LEFT || ev.vk == VK_RIGHT))
     {
         outResult = Run (ev.vk == VK_LEFT ? m_commands.back : m_commands.forward);
+        return true;
+    }
+
+    //  Alt+N and Alt+P step through the differences, as in the track
+    //  inspector. No menu has N or P as its access key.
+    if (ev.alt && !ev.ctrl && !ev.shift && (ev.vk == 'N' || ev.vk == 'P'))
+    {
+        outResult = Run (ev.vk == 'P' ? m_commands.previousDifference : m_commands.nextDifference);
         return true;
     }
 
@@ -326,69 +359,11 @@ bool BlockCommandSet::TryRunMouseButton (const DxuiMouseEvent & ev)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  BlockCommandSet::ShowLevel
-//
-//  The View menu's places: the card, the volume of the current place or
-//  block, and the current block.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void BlockCommandSet::ShowLevel (BlockPlace::Kind kind)
-{
-    BlockNavigator  & navigator = m_parts.navigation.GetNavigator();
-    int               volume    = navigator.GetPlace().volume >= 0 ? navigator.GetPlace().volume : std::max (0, m_parts.model.FindVolume (m_parts.model.GetBlock()));
-
-
-
-    if (kind == BlockPlace::Kind::Block)
-    {
-        m_parts.navigation.SelectBlock (m_parts.model.GetBlock());
-        return;
-    }
-
-    navigator.GoTo ({ kind, kind == BlockPlace::Kind::Card ? -1 : volume, -1 });
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BlockCommandSet::GoToBlock
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void BlockCommandSet::GoToBlock()
-{
-    uint32_t  block = 0;
-
-
-
-    if (BlockGoToDialog::Choose (m_parts.dialogs.GetDialogOwner(), m_parts.dialogs.GetDialogTheme(), m_parts.model.GetBlockCount(), m_parts.model.GetBlock(), block))
-    {
-        m_parts.navigation.GoToBlock (block);
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  BlockCommandSet::StepDifference
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void BlockCommandSet::StepDifference (bool isForward)
 {
-    uint32_t  block = 0;
-
-
-
-    if (m_parts.model.FindDifference (isForward, block))
-    {
-        m_parts.navigation.SelectBlock (block);
-    }
+    m_parts.differences.StepDifference (isForward);
 }
