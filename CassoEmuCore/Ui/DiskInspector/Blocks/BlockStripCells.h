@@ -27,6 +27,7 @@ struct BlockStripSlot
     bool      isSparse = false;
     bool      isGap    = false;
     uint32_t  argb     = 0;
+    uint32_t  markArgb = 0;   // the tick's color for a block that differs or has a problem, or 0
 
     bool operator== (const BlockStripSlot & other) const = default;
 };

@@ -19,10 +19,12 @@ void BlockStripView::SetRows (vector<BlockStripCells::Row> rows)
     m_scrollPx    = 0;
     m_isScrollDue = true;
     m_extents.clear();
+    m_marks.clear();
 
     for (const BlockStripCells::Row & row : m_rows)
     {
         m_extents.push_back (BlockStripExtents::Build (row));
+        m_marks.push_back   (BlockStripExtents::FindMarks (row, m_extents.back()));
     }
 }
 
@@ -379,6 +381,8 @@ void BlockStripView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, co
             PaintExtent (painter, text, theme, row, i, rects[i]);
         }
 
+        PaintMarks (painter, theme, row, rects);
+
         if (m_isHovered && m_hoverRow == row && !rects.empty())
         {
             painter.DrawLine ((float) m_hoverX + 0.5f, (float) rects.front().top, (float) m_hoverX + 0.5f, (float) rects.front().bottom, line, theme.Foreground());
@@ -388,6 +392,50 @@ void BlockStripView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, co
     hr = text.PopClipRect();
     IGNORE_RETURN_VALUE (hr, S_OK);
     painter.PopClipRect();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockStripView::PaintMarks
+//
+//  Each tick rises from the bottom of its extent at its block's share of
+//  the rect, edged in the background so it can be seen on a fill of the
+//  same color.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockStripView::PaintMarks (IDxuiPainter & painter, const IDxuiTheme & theme, size_t row, const vector<RECT> & rects) const
+{
+    float  w    = std::max (1.0f, m_scaler.ToPxf (kTickDip));
+    float  h    = m_scaler.ToPxf (kTickTallDip);
+    float  edge = 1.0f;
+    float  x    = 0.0f;
+    RECT   r    = {};
+
+
+
+    if (row >= m_marks.size())
+    {
+        return;
+    }
+
+    for (const BlockStripMark & mark : m_marks[row])
+    {
+        if (mark.extent < 0 || (size_t) mark.extent >= rects.size() || (size_t) mark.extent >= m_extents[row].size())
+        {
+            continue;
+        }
+
+        r = rects[(size_t) mark.extent];
+        x = (float) BlockStripExtents::GetBlockX (m_extents[row][(size_t) mark.extent], r, mark.block) - w / 2.0f;
+
+        painter.FillRect (x - edge, (float) r.bottom - h - edge, w + 2.0f * edge, h + edge, theme.ContentBackground());
+        painter.FillRect (x, (float) r.bottom - h, w, h, mark.argb);
+    }
 }
 
 

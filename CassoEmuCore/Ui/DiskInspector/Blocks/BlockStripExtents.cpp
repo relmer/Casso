@@ -94,6 +94,49 @@ int BlockStripExtents::FindExtent (const Extents & extents, uint32_t block)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BlockStripExtents::FindMarks
+//
+//  The slots and the extents are both in file order, so the extent for each
+//  slot is found by stepping forward from the last one's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+vector<BlockStripMark> BlockStripExtents::FindMarks (const BlockStripCells::Row & row, const Extents & extents)
+{
+    vector<BlockStripMark>  marks;
+    size_t                  extent = 0;
+
+
+
+    for (const BlockStripSlot & slot : row)
+    {
+        if (slot.markArgb == 0 || slot.block == BlockStripSlot::kNoBlock)
+        {
+            continue;
+        }
+
+        while (extent < extents.size() && !extents[extent].Contains (slot.block))
+        {
+            extent++;
+        }
+
+        if (extent == extents.size())
+        {
+            break;
+        }
+
+        marks.push_back ({ (int) extent, slot.block, slot.markArgb });
+    }
+
+    return marks;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BlockStripExtents::FormatCaption
 //
 ////////////////////////////////////////////////////////////////////////////////

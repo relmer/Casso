@@ -21,7 +21,8 @@
 //  the label fits, with "Block" over its first block's number at its left
 //  edge and over its last's at its right edge. Where those don't fit, the
 //  numbers are drawn alone, and then neither; a one-block extent has its
-//  block number, under "Block" when that fits. The current block is marked in its extent. A click on an extent
+//  block number, under "Block" when that fits. The current block is marked in its extent. Each block that
+//  differs or has a problem has a tick at the bottom of its extent, in its color. A click on an extent
 //  calls the select function with the block clicked, the extent's first
 //  and last blocks, and whether they are B's.
 //
@@ -39,6 +40,8 @@ public:
     static constexpr float  kLinkDip       = 8.0f;    // the line between two extents
     static constexpr float  kRadiusDip     = 4.0f;
     static constexpr float  kMarkDip       = 2.0f;    // the current block's mark
+    static constexpr float  kTickDip       = 3.0f;    // a tick's width, for a block that differs or has a problem
+    static constexpr float  kTickTallDip   = 7.0f;    // and its height, up from the extent's bottom
     static constexpr float  kCaptionDip    = 280.0f;  // the widest the captions are
     static constexpr float  kFontDip       = 12.0f;
     static constexpr float  kLabelDip      = 11.0f;
@@ -84,6 +87,7 @@ private:
     int           GetMaxScrollPx  () const;
     void          ScrollBy        (int deltaPx);
     void          ScrollToCurrent ();
+    void          PaintMarks      (IDxuiPainter & painter, const IDxuiTheme & theme, size_t row, const vector<RECT> & rects) const;
     void          PaintExtent     (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, size_t row, size_t index, const RECT & rect) const;
     bool          DrawFitted      (IDxuiTextRenderer & text, const std::wstring & label, float x, float y, float w, float h, uint32_t ink, DxuiTextHAlign align) const;
     float         MeasureText     (IDxuiTextRenderer & text, const std::wstring & label, float fontPx) const;
@@ -91,6 +95,7 @@ private:
     DxuiDpiScaler                         m_scaler;
     vector<BlockStripCells::Row>          m_rows;
     vector<BlockStripExtents::Extents>    m_extents;
+    vector<vector<BlockStripMark>>        m_marks;       // each row's ticks for blocks that differ or have a problem
     vector<std::wstring>                  m_captions;
     SelectFn                              m_onSelect;
     uint32_t                              m_currentA    = BlockStripSlot::kNoBlock;

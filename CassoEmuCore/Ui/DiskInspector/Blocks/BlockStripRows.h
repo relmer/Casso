@@ -21,7 +21,8 @@ class BlockInspectorModel;
 //  while comparing; a directory's or a system area's blocks in order; or
 //  for the card's or a volume's row, the run of free or unowned
 //  blocks the current block is in. Each slot has its block's color, as the
-//  map colors it.
+//  map colors it, and a mark color for a block of A with a finding or, with
+//  the Differences overlay on, a block that differs.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -40,6 +41,7 @@ public:
         const DiskInspectorPalette & palette;
         bool                         isCompareColored;
         bool                         isActiveB;
+        const std::unordered_set<uint32_t> * problemsA = nullptr;   // image A's blocks that the file system check has findings for
     };
 
     //  outName is what the rows are of: the file's or the row's name, or
@@ -47,5 +49,5 @@ public:
     static vector<BlockStripCells::Row>  Build (const Inputs & in, std::wstring & outName);
 
 private:
-    static void  Color (BlockStripCells::Row & ioRow, const BlockInspectorModel & image, const vector<int8_t> & kinds, const Inputs & in);
+    static void  Color (BlockStripCells::Row & ioRow, const BlockInspectorModel & image, const vector<int8_t> & kinds, bool isA, const Inputs & in);
 };

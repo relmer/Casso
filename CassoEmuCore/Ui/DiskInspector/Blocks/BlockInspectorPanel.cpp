@@ -601,11 +601,17 @@ void BlockInspectorPanel::ShowStrip()
     SideNames                       names   = BlockHeaderText::GetSideNames (*m_model);
     std::wstring                    name;
     vector<BlockStripCells::Row>    rows;
+    std::unordered_set<uint32_t>    problems;
 
 
+
+    for (const BlockIssue & issue : m_issues->GetIssues())
+    {
+        problems.insert (issue.blocks.begin(), issue.blocks.end());
+    }
 
     rows = BlockStripRows::Build ({ m_contents.GetTree(), m_selector.GetCurrentItem(), active, isB ? m_model : m_model->GetOtherModel(), block,
-                                    m_compare.GetKinds (isB), m_compare.GetKinds (!isB), m_viewContext.palette, m_isDiffsOn && m_model->IsComparing(), isB }, name);
+                                    m_compare.GetKinds (isB), m_compare.GetKinds (!isB), m_viewContext.palette, m_isDiffsOn && m_model->IsComparing(), isB, &problems }, name);
 
     m_strip->SetCaptions (rows.size() == 2 ? vector<std::wstring> { names.a, names.b } : vector<std::wstring> { name });
     m_strip->SetRows     (std::move (rows));

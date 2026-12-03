@@ -71,7 +71,7 @@ vector<BlockStripCells::Row> BlockStripRows::Build (const Inputs & in, std::wstr
 
     for (size_t row = 0; row < rows.size(); row++)
     {
-        Color (rows[row], row == 0 ? active : *in.other, row == 0 ? in.kindsActive : in.kindsOther, in);
+        Color (rows[row], row == 0 ? active : *in.other, row == 0 ? in.kindsActive : in.kindsOther, (row == 0) != in.isActiveB, in);
     }
 
     BlockStripCells::OrderAOverB (rows, in.isActiveB);
@@ -90,13 +90,15 @@ vector<BlockStripCells::Row> BlockStripRows::Build (const Inputs & in, std::wstr
 //  BlockStripRows::Color
 //
 //  By the kind of each block's difference while the Differences overlay is
-//  on, and by its role otherwise.
+//  on, and by its role otherwise. A block of A with a finding is marked in
+//  the cross-linked color, and a block that differs in its kind's color.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void BlockStripRows::Color (BlockStripCells::Row & ioRow, const BlockInspectorModel & image, const vector<int8_t> & kinds, const Inputs & in)
+void BlockStripRows::Color (BlockStripCells::Row & ioRow, const BlockInspectorModel & image, const vector<int8_t> & kinds, bool isA, const Inputs & in)
 {
     SectorRole  role = SectorRole::Free;
+    int8_t      kind = BlockCellColors::kNoKind;
 
 
 
@@ -108,7 +110,16 @@ void BlockStripRows::Color (BlockStripCells::Row & ioRow, const BlockInspectorMo
         }
 
         role      = image.GetRole (slot.block);
-        slot.argb = in.isCompareColored ? BlockCellColors::GetCompareColor (in.palette, role, slot.block < kinds.size() ? kinds[slot.block] : BlockCellColors::kNoKind)
-                                        : in.palette.GetRoleColor (static_cast<MapRole> (role));
+        kind      = slot.block < kinds.size() ? kinds[slot.block] : BlockCellColors::kNoKind;
+        slot.argb = in.isCompareColored ? BlockCellColors::GetCompareColor (in.palette, role, kind) : in.palette.GetRoleColor (static_cast<MapRole> (role));
+
+        if (isA && in.problemsA != nullptr && in.problemsA->contains (slot.block))
+        {
+            slot.markArgb = in.palette.GetRoleColor (MapRole::CrossLinked);
+        }
+        else if (in.isCompareColored && kind != BlockCellColors::kNoKind)
+        {
+            slot.markArgb = BlockCellColors::GetKindColor (in.palette, static_cast<VolumeDifferenceKind> (kind));
+        }
     }
 }

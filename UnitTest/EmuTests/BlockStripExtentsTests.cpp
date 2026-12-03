@@ -71,6 +71,28 @@ public:
     }
 
 
+    TEST_METHOD (Marks_AreOnTheExtentWithTheirBlock)
+    {
+        BlockStripCells::Row        row     = MakeRow();
+        BlockStripExtents::Extents  extents;
+        vector<BlockStripMark>      marks;
+
+
+
+        row[1].markArgb = 0xFFFF0000u;
+        row[5].markArgb = 0xFF00FF00u;
+        row[7].markArgb = 0xFF0000FFu;
+
+        extents = BlockStripExtents::Build (row);
+        marks   = BlockStripExtents::FindMarks (row, extents);
+
+        Assert::AreEqual ((size_t) 3, marks.size());
+        Assert::IsTrue   (marks[0] == BlockStripMark { 0, 301, 0xFFFF0000u });
+        Assert::IsTrue   (marks[1] == BlockStripMark { 1, 401, 0xFF00FF00u });
+        Assert::IsTrue   (marks[2] == BlockStripMark { 2, 500, 0xFF0000FFu });
+    }
+
+
     TEST_METHOD (Caption_CountsExtentsAndBlocksInTheSingularAndPlural)
     {
         BlockStripExtents::Extents  one = { { 9, 9, 0 } };

@@ -35,6 +35,27 @@ struct BlockStripExtent
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BlockStripMark
+//
+//  A tick on an extent for one of its blocks that differs or has a problem.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+struct BlockStripMark
+{
+    int       extent = -1;
+    uint32_t  block  = 0;
+    uint32_t  argb   = 0;
+
+    bool operator== (const BlockStripMark & other) const = default;
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BlockStripExtents
 //
 //  The file strip as extents: a row's blocks cut into runs of consecutive
@@ -59,6 +80,10 @@ public:
 
     //  The extent with a block, or -1.
     static int  FindExtent (const Extents & extents, uint32_t block);
+
+    //  A tick for each slot of the row with a mark color, on the extent
+    //  that has its block.
+    static vector<BlockStripMark>  FindMarks (const BlockStripCells::Row & row, const Extents & extents);
 
     //  "SEED" over "1 extent, 3 blocks"; an extent's label, "Extent 2"; and its
     //  tip, "Extent 2: blocks 313-320 (8 blocks)" or "Extent 1: block 9
