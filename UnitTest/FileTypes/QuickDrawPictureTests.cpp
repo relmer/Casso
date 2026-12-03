@@ -523,6 +523,8 @@ public:
         Assert::IsTrue  (QuickDrawPicture::MatchesPicture (MakeFacts (0xC1, 0x8000), bytes), L"Beagle Bros clip art");
         Assert::IsFalse (QuickDrawPicture::MatchesPicture (MakeFacts (0xC1, 0x8000), std::vector<Byte> (32)), L"no version opcode");
         Assert::IsFalse (QuickDrawPicture::MatchesPacked  (MakeFacts (0xC0, 0x0001), bytes));
+        Assert::IsTrue  (QuickDrawPicture::MatchesPicture (MakeFacts (0xC0, 0x8000), bytes), L"an unclaimed $C0 aux type");
+        Assert::IsFalse (QuickDrawPicture::MatchesPicture (MakeFacts (0xC0, 0x0001), bytes), L"a packed screen's aux type");
         Assert::AreEqual (std::wstring (L".QuickDraw II.png"), std::wstring (FileFormatTable::GetSuffix (FileFormat::QuickDrawPicture)));
     }
 };

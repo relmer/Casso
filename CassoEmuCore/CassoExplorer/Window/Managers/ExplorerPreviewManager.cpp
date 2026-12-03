@@ -1490,7 +1490,7 @@ int ExplorerPreviewManager::GetShownZoom() const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ExplorerPreviewManager::SetPreviewZoom (int percent)
+void ExplorerPreviewManager::SetPreviewZoom (int percent, std::optional<POINT> anchor)
 {
     int    clamped = (std::max) (CassoExplorerPrefs::kMinPreviewZoom, (std::min) (percent, CassoExplorerPrefs::kMaxPreviewZoom));
     float  zoom    = (float) clamped / 100.0f;
@@ -1507,7 +1507,7 @@ void ExplorerPreviewManager::SetPreviewZoom (int percent)
     {
         m_context.prefs.previewZoom = clamped;
 
-        m_text.SetZoom (zoom);
+        m_text.SetZoom (zoom, anchor);
         m_hex.SetZoom  (zoom);
     }
 

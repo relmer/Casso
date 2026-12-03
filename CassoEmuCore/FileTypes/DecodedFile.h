@@ -355,5 +355,6 @@ struct DecodedFile
     Charset                    charset      = Charset::Default;
     size_t                     recordLength = 0;
     SheetForm                  sheetForm    = SheetForm::None;
+    bool                       disassembly  = false;   // the lines are a listing of code, colored as one
     std::wstring               viewName;    // the preview switch's label for a disk decoded as a whole; empty for "Saved game"
 };

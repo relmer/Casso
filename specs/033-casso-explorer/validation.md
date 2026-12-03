@@ -1594,3 +1594,80 @@ from the Status to the next request. The estimate from saved reads was about
 Each of the five captures of Karateka side A has the loader's marks: `D5 AA AA`
 and `B7 AB AA` at 2.0, and `B5 AA AB` and `BC AB AB` at 2.5, each pair half a
 turn apart as in the original (T1449).
+
+## CassoLink from 3.5-inch drives in MAME (T1474, T1476, 2026-12-02)
+
+MAME 0.289, through `scripts/EmuTargets/Mame.ps1`. The machines and their
+3.5-inch drives:
+
+| Machine | 3.5-inch drives in MAME | Run |
+|---|---|---|
+| //c Plus (`apple2cp`) | the internal drive, `flop3`; `flop4` isn't a SmartPort unit | yes |
+| IIgs (`apple2gs`) | two drives on the built-in port, `flop3` and `flop4` | yes |
+| //e with a UniDisk 3.5 card | MAME has no UniDisk 3.5 (Liron) card | no |
+| //e with an Apple II 3.5" Disk Controller Card | `superdrive`, ROM 341-0438-A present | not yet |
+
+`CassoLinkMame35Tests` (`CASSO_35_EMULATOR` = `iicplus` or `iigs`) puts
+the 800K universal boot disk in the first 3.5-inch drive and an 800K
+ProDOS volume in the second, with the 5.25-inch drives empty, at 9,600
+baud:
+
+- **//c Plus:** boots the disk from the internal drive and connects. List
+  block devices returns `[s5 u1 1600 blocks]`. The drive, read through the
+  link, is the boot disk byte for byte. Passed in 3 m 59 s.
+- **IIgs:** boots the disk from the first 3.5-inch drive, dials the Wi-Fi
+  modem connection and connects. List block devices returns `[s5 u1 1600
+  blocks]` and `[s5 u2 1600 blocks 'DRIVETWO']`. `/DRIVETWO` lists
+  HELLO, and the volume read through the link is the one mounted. Passed in
+  3 m 6 s.
+
+`CassoLinkBlockEmulatorTests` with `iicplus` (the universal disk from the
+5.25-inch drive, the volume in the internal drive) also passed: 1,600
+blocks in 199.3 s, 8.0 blocks a second.
+
+**IIgs Full Send:** `AFullSend_EjectsEach35Disk_AndSendsTheOneInserted_OnAnAppleIIgs`
+boots the universal disk from `flop3` with an 800K volume in `flop4` and
+the 5.25-inch drives empty. The Full Send sends both 3.5-inch disks and
+ejects each one. A MAME Lua script then loads a third 800K volume into
+`flop4`, and the Full Send sends it on its insert. Passed in 10 m 22 s.
+
+Two hangs on MAME's empty 5.25-inch drive came first, at "D1: Checking".
+That drive doesn't return nibbles, and real hardware and Casso's drive
+always do. The address field search waited forever for the first one,
+and so did the raw read that follows a track with no sectors. The program
+now waits about 0.1 seconds for any nibble before either one, and D1's row
+is "Unformatted, or no disk". The wait is outside the read loops: a first
+try at counting inside the search loop slowed each poll to 11 cycles,
+missed nibbles, and failed the Disk II read tests with sector not found.
+
+Not done: the IIgs's time with and without T1473.
+
+## IIgs pictures and the resource fork (T1430, T1431, T1552, 2026-12-02)
+
+The owner checked these on screen in Casso Explorer: the Beagle Clip Art
+PICTs, `PICTURE` and `PACKED` on `QuickDraw.po`, Draw Plus's
+`DRAWTOOLS:SCREEN`, and View as Resource fork.
+
+The 033 gate passed: the full unit suite except Harte, 11,181 of 11,181, and
+`scripts/CheckStyle.ps1 -Mode Tree`.
+
+## Opening images in Casso from Casso Explorer (T1414, 2026-12-02)
+
+The owner opened a 140K ProDOS disk, an 800K disk and a 32 MB hard disk
+image with Open in Casso (the last machine) and Open in Casso... (the
+machine picker), and checked each guest screen.
+
+Fixed during the check:
+
+- A 48K ][ or ][+ now takes any image only in a temporary copy with a
+  language card. A 140K ProDOS disk stopped at "REQUIRES 64K" before.
+- An 800K image opened on a saved ][+ mounts on the UniDisk 3.5 of the
+  slot 5 card. The drive came up empty before.
+- The reason a picker row's machine fails to load, such as a missing ROM,
+  appears in the row.
+- Once "Use a temporary copy" is checked, the selected machine's warning
+  becomes an info note listing what the copy adds.
+- Hard disks are silent.
+
+Not checked here: the package's submenu, which can only be checked in an
+installed package.

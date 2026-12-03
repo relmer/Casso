@@ -874,6 +874,30 @@ are measured (SC-082). If MAME finds a drive whose STATUS reports a disk
 late, the wait reads block 0 in its place. The estimates in R74 are from
 the disk's geometry and are replaced by measured times in validation.md.
 
+### The 800K boot disk's block 0 loader (T1476, built as T1551)
+
+A 3.5-inch drive's firmware loads block 0 at `$0800` and jumps to `$0801`
+with the slot times 16 in X. This is the ProDOS boot protocol, and the
+//c Plus's ROM 05, a IIgs's slot 5 SmartPort, and the UniDisk 3.5 card on a
+//e all follow it.
+
+The loader, in `BlockBootBuilder`, takes `$Cn` from X and reads the
+firmware's ProDOS block driver entry from `$CnFF`; the entry is `$Cn00`
+plus that byte, as on every ProDOS block device. The loader calls the
+driver with ProDOS's parameters: `$42` the command, 1 to read, `$43` the
+unit, `$44`-`$45` the buffer, and `$46`-`$47` the block. It reads blocks 1
+onward a page pair at a time to the payload's load page, then jumps to the
+payload's entry. A failed read jumps to the monitor at `$FF69`. Through the
+ProDOS entry, the same loader works with each firmware, with no SmartPort
+call or unit number.
+
+The universal disk has an 800K form: `LinkProgram::BuildUniversalBlockBootDisk`
+puts the universal payload, the same one the 140K disk boots, at
+`kUniversalAddress` from block 1. Its tests run the loader on the 65C02
+against a fake driver, and boot the disk on the emulated //c Plus and on
+the emulated //e with a UniDisk 3.5. The IIgs boot is tested in MAME
+(T1474).
+
 ### The overlay: the Full Send screen code out of the resident program
 
 **Status: deferred until a change no longer fits.** The drive rows, eject

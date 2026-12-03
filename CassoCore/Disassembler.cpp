@@ -103,16 +103,13 @@ std::string Disassembler::FormatOperand (
 //
 //  Disassembler::FormatLine
 //
-//  Address, up to three bytes padded to a fixed column, mnemonic, operand.
+//  Address, the bytes padded to `bytesWidth` characters, mnemonic,
+//  operand: three bytes for the 6502, four for the 65816.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string Disassembler::FormatLine (const DisassembledLine & line)
+std::string Disassembler::FormatLine (const DisassembledLine & line, size_t bytesWidth)
 {
-    constexpr size_t  kBytesColumnWidth = 9;   // "AA BB CC "
-
-
-
     std::string  text = FormatHexWord (line.address) + "  ";
     std::string  hex;
 
@@ -124,7 +121,7 @@ std::string Disassembler::FormatLine (const DisassembledLine & line)
         hex += ' ';
     }
 
-    while (hex.size() < kBytesColumnWidth)
+    while (hex.size() < bytesWidth)
     {
         hex += ' ';
     }
@@ -184,48 +181,18 @@ void Disassembler::Disassemble (
 
     while (at < count)
     {
-        DisassembledLine                      line;
-        Byte                                  opcode       = bytes[at];
-        const Microcode                     & microcode    = instructionSet[opcode];
-        const UndocumentedOpcode            * undocumented = (!microcode.isLegal && options.nmosUndocumented) ? FindUndocumented (opcode) : nullptr;
-        GlobalAddressingMode::AddressingMode  mode         = (undocumented != nullptr) ? undocumented->mode : microcode.globalAddressingMode;
-        size_t                                operandSize  = OpcodeTable::GetOperandSize (mode);
-        size_t                                length       = 1 + operandSize;
-        bool                                  fits         = (at + length) <= count;
+        DisassembledLine  line;
+        Byte              opcode = bytes[at];
 
-        line.address = (Word) (origin + at);
-
-        if (!microcode.isLegal && undocumented == nullptr)
+        if (!TryDecodeOne (bytes, at, origin, instructionSet, options, line))
         {
-            line.bytes.push_back (opcode);
-            line.mnemonic  = kUndefinedMnemonic;
-            line.isDefined = false;
             outLines.push_back (line);
-            at++;
+            at += line.bytes.size();
             continue;
         }
 
-        if (!fits)
-        {
-            line.bytes.assign (bytes.begin() + (ptrdiff_t) at, bytes.end());
-            line.mnemonic  = kUndefinedMnemonic;
-            line.isDefined = false;
-            outLines.push_back (line);
-            break;
-        }
-
-        line.bytes.assign (bytes.begin() + (ptrdiff_t) at, bytes.begin() + (ptrdiff_t) (at + length));
-        line.mnemonic  = (undocumented != nullptr) ? undocumented->mnemonic : microcode.instructionName;
-        line.operand   = FormatOperand (mode, bytes.subspan (at + 1, operandSize), line.address);
-        line.isDefined = true;
-
-        if (options.symbols != nullptr)
-        {
-            ApplySymbol (line, mode, *options.symbols);
-        }
-
         outLines.push_back (line);
-        at += length;
+        at += line.bytes.size();
 
         //  The MLI returns past its call number and parameter list's address,
         //  so the three bytes after its JSR are data.
@@ -257,6 +224,137 @@ void Disassembler::Disassemble (
             at += 3;
         }
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Disassembler::TryDecodeOne
+//
+//  The instruction at `at`. An opcode the table has no instruction for is one
+//  undefined byte; an instruction the bytes end inside is the bytes that
+//  remain, undefined. Both return false.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Disassembler::TryDecodeOne (
+    std::span<const Byte>         bytes,
+    size_t                        at,
+    Word                          origin,
+    const Microcode             * instructionSet,
+    const DisassemblyOptions    & options,
+    DisassembledLine            & outLine)
+{
+    Byte                                  opcode       = 0;
+    const UndocumentedOpcode            * undocumented = nullptr;
+    GlobalAddressingMode::AddressingMode  mode         = GlobalAddressingMode::SingleByteNoOperand;
+    size_t                                operandSize  = 0;
+    size_t                                length       = 0;
+
+
+
+    outLine = DisassembledLine();
+
+    if (instructionSet == nullptr || at >= bytes.size())
+    {
+        return false;
+    }
+
+    opcode          = bytes[at];
+    undocumented    = (!instructionSet[opcode].isLegal && options.nmosUndocumented) ? FindUndocumented (opcode) : nullptr;
+    mode            = (undocumented != nullptr) ? undocumented->mode : instructionSet[opcode].globalAddressingMode;
+    operandSize     = OpcodeTable::GetOperandSize (mode);
+    length          = 1 + operandSize;
+    outLine.address = (Word) (origin + at);
+
+    if (!instructionSet[opcode].isLegal && undocumented == nullptr)
+    {
+        outLine.bytes    = { opcode };
+        outLine.mnemonic = kUndefinedMnemonic;
+        return false;
+    }
+
+    if (at + length > bytes.size())
+    {
+        outLine.bytes.assign (bytes.begin() + (ptrdiff_t) at, bytes.end());
+        outLine.mnemonic = kUndefinedMnemonic;
+        return false;
+    }
+
+    outLine.bytes.assign (bytes.begin() + (ptrdiff_t) at, bytes.begin() + (ptrdiff_t) (at + length));
+    outLine.mnemonic  = (undocumented != nullptr) ? undocumented->mnemonic : instructionSet[opcode].instructionName;
+    outLine.operand   = FormatOperand (mode, bytes.subspan (at + 1, operandSize), outLine.address);
+    outLine.isDefined = true;
+
+    if (options.symbols != nullptr)
+    {
+        ApplySymbol (outLine, mode, *options.symbols);
+    }
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Disassembler::IsUndocumented
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Disassembler::IsUndocumented (const Microcode * instructionSet, Byte opcode)
+{
+    return instructionSet != nullptr && !instructionSet[opcode].isLegal && FindUndocumented (opcode) != nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Disassembler::GetOperandAddress
+//
+//  The address a decoded instruction's operand refers to: a branch's
+//  destination, or an absolute or zero page location, pointer or jump
+//  target. None for an implied or immediate operand.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<Word> Disassembler::GetOperandAddress (const Microcode * instructionSet, const DisassembledLine & line)
+{
+    GlobalAddressingMode::AddressingMode  mode = GlobalAddressingMode::SingleByteNoOperand;
+
+
+
+    if (instructionSet == nullptr || !line.isDefined || line.bytes.size() < 2)
+    {
+        return std::nullopt;
+    }
+
+    mode = instructionSet[line.bytes[0]].isLegal ? instructionSet[line.bytes[0]].globalAddressingMode : FindUndocumented (line.bytes[0])->mode;
+
+    switch (mode)
+    {
+        case GlobalAddressingMode::Relative:
+        case GlobalAddressingMode::ZeroPageRelative:
+            return (Word) (line.address + line.bytes.size() + (int8_t) line.bytes.back());
+
+        case GlobalAddressingMode::Immediate:
+        case GlobalAddressingMode::SingleByteNoOperand:
+        case GlobalAddressingMode::Accumulator:
+            return std::nullopt;
+
+        default:
+            break;
+    }
+
+    return (line.bytes.size() == 3) ? (Word) (line.bytes[1] | (line.bytes[2] << 8)) : (Word) line.bytes[1];
 }
 
 

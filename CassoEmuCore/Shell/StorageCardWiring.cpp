@@ -4,7 +4,6 @@
 
 #include "Audio/DriveAudioMixer.h"
 #include "Audio/Floppy35AudioSource.h"
-#include "Audio/HardDiskAudioSource.h"
 #include "Core/MachineConfig.h"
 #include "Devices/BlockDevice/AppleScsiCard.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
@@ -638,20 +637,18 @@ void StorageCardWiring::WireMig()
 //
 //  WireDeviceAudio
 //
-//  A synthesized sound source for each 3.5-inch drive controller and each
-//  hard disk card, fed by its event feed and mixed with the Disk II's.
+//  A synthesized sound source for each 3.5-inch drive controller, fed by its
+//  event feed and mixed with the Disk II's. Hard disks are silent.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void StorageCardWiring::WireDeviceAudio()
 {
-    constexpr float     kHd20scTick  = 0.15f;
-    constexpr float     kProFileTick = 0.25f;
-    MachineRefs       & refs         = m_host.GetRefs();
-    uint32_t            rate         = 0;
-    float               motor        = 1.0f;
-    float               head         = 1.0f;
-    float               door         = 1.0f;
+    MachineRefs  & refs  = m_host.GetRefs();
+    uint32_t       rate  = 0;
+    float          motor = 1.0f;
+    float          head  = 1.0f;
+    float          door  = 1.0f;
 
 
 
@@ -691,33 +688,6 @@ void StorageCardWiring::WireDeviceAudio()
 
         audio->SetVolumes (motor, head, door);
         source->SetFloppy35EventSink (audio.get());
-        m_services.driveAudioMixer->RegisterSource (audio.get());
-        m_services.deviceAudioSources->push_back (std::move (audio));
-    }
-
-    for (AppleScsiCard * card : refs.scsiCards)
-    {
-        auto  audio = std::make_unique<HardDiskAudioSource> (kHd20scTick);
-
-
-
-        audio->SetSampleRate (rate);
-        audio->SetVolumes (motor, head, door);
-
-        card->SetBlockDeviceEventSink (audio.get());
-        m_services.driveAudioMixer->RegisterSource (audio.get());
-        m_services.deviceAudioSources->push_back (std::move (audio));
-    }
-
-    for (ProFileCard * card : refs.proFileCards)
-    {
-        auto  audio = std::make_unique<HardDiskAudioSource> (kProFileTick);
-
-
-
-        audio->SetSampleRate (rate);
-        audio->SetVolumes (motor, head, door);
-        card->SetBlockDeviceEventSink (audio.get());
         m_services.driveAudioMixer->RegisterSource (audio.get());
         m_services.deviceAudioSources->push_back (std::move (audio));
     }
