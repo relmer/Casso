@@ -208,6 +208,40 @@ public:
 
 
 
+    //  The bracket closing a long indirect operand is punctuation, like the
+    //  one opening it, and not a Merlin ]variable.
+    TEST_METHOD (DisassemblyRows_LongIndirectBracketsAreNotSymbols)
+    {
+        PreviewContent                  preview;
+        SourceSyntax::Colors            colors;
+        std::vector<DxuiTextView::Row>  rows;
+        std::vector<std::wstring>       colored;
+
+
+
+        preview.kind        = PreviewContent::Kind::Text;
+        preview.disassembly = true;
+        preview.lines       = { L"002E  B7 00        LDA [$00],Y" };
+
+        colors.mnemonic = 0xFF000001;
+        colors.symbol   = 0xFF000002;
+        colors.number   = 0xFF000003;
+        colors.address  = 0xFF000005;
+        colors.bytes    = 0xFF000006;
+
+        rows = PreviewText::BuildTextRows (preview, false, colors);
+
+        for (const DxuiTextView::Span & span : rows[0].spans)
+        {
+            colored.push_back (std::format (L"{:X}:{}", span.argb & 0xFF, rows[0].cells[0].substr ((size_t) span.start, (size_t) span.length)));
+        }
+
+        Assert::IsTrue  (std::ranges::find (colored, std::wstring (L"3:$00")) != colored.end(), L"the number");
+        Assert::IsFalse (std::ranges::any_of (colored, [] (const std::wstring & s) { return s.find (L']') != std::wstring::npos; }), L"no color on the bracket");
+    }
+
+
+
     //  Visual Studio's dark code colors on a dark background, a listing's
     //  columns in the muted text color, and none without a theme.
     TEST_METHOD (SourceColors_OnADarkBackground_AreVisualStudiosDark)
