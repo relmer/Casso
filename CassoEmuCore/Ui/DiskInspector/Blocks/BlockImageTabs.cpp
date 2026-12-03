@@ -573,7 +573,8 @@ void BlockImageTabs::PaintSwap (IDxuiPainter & painter, const IDxuiTheme & theme
 //  preview at the left with its name after it, and B's at the right with
 //  its name before it. The bar has no fill; the selected image's preview
 //  has a glow in the accent color behind it, and its name is in the text
-//  color, the other's muted.
+//  color, the other's muted. The other's preview under the pointer is
+//  outlined in the accent color, and its name is in the text color.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -583,6 +584,7 @@ void BlockImageTabs::PaintTab (IDxuiPainter & painter, IDxuiTextRenderer & text,
     float         pad        = m_scaler.ToPxf (kPadDip);
     RECT          thumb      = GetThumbRect (index);
     bool          isSelected = (int) index == m_activeImage;
+    bool          isHovered  = !isSelected && (int) index == m_hoverTab;
     bool          isLeft     = index == 0;
     float         textLeft   = isLeft ? (float) thumb.right + pad : (float) r.left + pad;
     float         textRight  = isLeft ? (float) r.right - pad : (float) thumb.left - pad;
@@ -596,10 +598,10 @@ void BlockImageTabs::PaintTab (IDxuiPainter & painter, IDxuiTextRenderer & text,
     }
 
     PaintThumbnail (painter, index, thumb);
-    painter.OutlineRect ((float) thumb.left, (float) thumb.top, (float) (thumb.right - thumb.left), (float) (thumb.bottom - thumb.top), 1.0f, theme.ButtonBorder());
+    painter.OutlineRect ((float) thumb.left, (float) thumb.top, (float) (thumb.right - thumb.left), (float) (thumb.bottom - thumb.top), isHovered ? m_scaler.ToPxf (kHoverEdgeDip) : 1.0f, isHovered ? theme.Accent() : theme.ButtonBorder());
 
     hr = text.DrawString (m_names[index].c_str(), textLeft, (float) r.top, std::max (0.0f, textRight - textLeft), (float) (r.bottom - r.top),
-                          isSelected ? theme.Foreground() : theme.ForegroundMuted(), m_scaler.ToPxf (kFontDip), DxuiTheme::GetUiFace(),
+                          isSelected || isHovered ? theme.Foreground() : theme.ForegroundMuted(), m_scaler.ToPxf (kFontDip), DxuiTheme::GetUiFace(),
                           isLeft ? DxuiTextHAlign::Left : DxuiTextHAlign::Right, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
     IGNORE_RETURN_VALUE (hr, S_OK);
 }
@@ -613,7 +615,8 @@ void BlockImageTabs::PaintTab (IDxuiPainter & painter, IDxuiTextRenderer & text,
 //  BlockImageTabs::OnMouse
 //
 //  A press on a segment changes the map to its partition, and a press on a
-//  tab's preview makes its image the active one.
+//  tab's preview makes its image the active one. The pointer's moves mark
+//  the preview under it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -624,6 +627,17 @@ bool BlockImageTabs::OnMouse (const DxuiMouseEvent & ev)
     vector<RECT>  thumbs;
 
 
+
+    for (size_t i = 0; i < m_tabRects.size(); i++)
+    {
+        thumbs.push_back (GetThumbRect (i));
+    }
+
+    if (ev.kind == DxuiMouseEventKind::Move || ev.kind == DxuiMouseEventKind::Leave)
+    {
+        m_hoverTab = ev.kind == DxuiMouseEventKind::Move ? HitTest (thumbs, ev.positionDip) : -1;
+        return false;
+    }
 
     if (ev.kind != DxuiMouseEventKind::Down || ev.button != DxuiMouseButton::Left)
     {
@@ -642,11 +656,6 @@ bool BlockImageTabs::OnMouse (const DxuiMouseEvent & ev)
         }
 
         return true;
-    }
-
-    for (size_t i = 0; i < m_tabRects.size(); i++)
-    {
-        thumbs.push_back (GetThumbRect (i));
     }
 
     tab = HitTest (thumbs, ev.positionDip);

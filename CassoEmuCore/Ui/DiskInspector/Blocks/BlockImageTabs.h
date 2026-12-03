@@ -36,6 +36,7 @@ public:
     static constexpr float     kMinSegmentDip = 40.0f;
     static constexpr float     kPadDip        = 4.0f;
     static constexpr float     kFontDip       = 12.0f;
+    static constexpr float     kHoverEdgeDip  = 2.0f;    // the outline of the other image's preview under the pointer
     static constexpr uint32_t  kThumbColumns  = 24;
     static constexpr uint32_t  kThumbRows     = 12;
 
@@ -129,6 +130,7 @@ private:
     const void                       * m_other          = nullptr;   // the other image the thumbnails were built for
     const void                       * m_active         = nullptr;   // and the image the partitions were read from
     int                                m_activeImage    = 0;
+    int                                m_hoverTab       = -1;         // the tab whose preview is under the pointer, or -1
     RECT                               m_mapArea        = {};
     uint32_t                           m_background     = 0;          // the map's background, behind a preview
     bool                               m_isAnimated     = true;       // the system's animations are on
