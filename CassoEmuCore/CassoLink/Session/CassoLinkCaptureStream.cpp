@@ -179,6 +179,7 @@ bool CassoLinkCapture::CollectMarks (const Position & position, Stream & outStre
     bool                    noisyUnstable = false;
     std::set<size_t>        aligned;
     int                     weakReads     = s_kWeakReads;
+    size_t                  ordinary      = 0;
 
 
 
@@ -191,8 +192,15 @@ bool CassoLinkCapture::CollectMarks (const Position & position, Stream & outStre
             aligned.insert (alignment.read);
         }
 
-        tolerant = tolerant || position.reads.size() > kWholeReads;
-        noisy    = noisy && (!noisyUnstable || (tolerant && aligned.size() * 2 > position.reads.size()));
+        //  Reads at kLoudDelay are for counting zero bits, so only the
+        //  whole reads count toward a track read more than kWholeReads times.
+        size_t  whole = (size_t) std::count_if (position.reads.begin(), position.reads.end(), [&position, first = position.reads.data()] (const std::vector<Byte> & read)
+            { size_t index = (size_t) (&read - first); return !(index < position.delays.size() && position.delays[index] == kLoudDelay); });
+        size_t  wholeAligned = (size_t) std::count_if (aligned.begin(), aligned.end(), [&position] (size_t read)
+            { return !(read < position.delays.size() && position.delays[read] == kLoudDelay); });
+
+        tolerant = tolerant || whole > kWholeReads;
+        noisy    = noisy && (!noisyUnstable || (tolerant && wholeAligned * 2 > whole));
     }
 
     if (noisy)
@@ -226,14 +234,20 @@ bool CassoLinkCapture::CollectMarks (const Position & position, Stream & outStre
         const std::vector<Byte>  & bytes = position.reads[alignment.read];
         Byte                       code  = alignment.read < position.delays.size() ? position.delays[alignment.read] : 0;
         int                        delay = (code == 1) ? 1 : (code == kLoudDelay ? 2 : 0);
+        bool                       loud  = code == kLoudDelay;
+
+        //  A read at kLoudDelay samples a protected stretch with other
+        //  timing than the whole reads, and there are more of them, so weak
+        //  bytes are found from the whole reads only.
+        ordinary += loud ? 0 : 1;
 
         for (size_t at = 0; at < length; at++)
         {
             int  mine = alignment.map[at];
 
-            differs[at] += alignment.stretch[at] ? 1 : 0;
+            differs[at] += (alignment.stretch[at] && !loud) ? 1 : 0;
 
-            if (alignment.stretch[at] && counted[at] != alignment.read)
+            if (alignment.stretch[at] && !loud && counted[at] != alignment.read)
             {
                 differing[at]++;
                 counted[at] = alignment.read;
@@ -258,7 +272,7 @@ bool CassoLinkCapture::CollectMarks (const Position & position, Stream & outStre
 
     for (size_t at = 0; at < length; at++)
     {
-        outStream.weak[at] = differing[at] >= weakReads && (size_t) differs[at] * 2 >= alignments.size();
+        outStream.weak[at] = differing[at] >= weakReads && (size_t) differs[at] * 2 >= ordinary;
     }
 
     MarkProtectedEndings (outStream.bytes, differing, outStream.weak);
