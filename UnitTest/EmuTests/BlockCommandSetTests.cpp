@@ -57,7 +57,7 @@ public:
         InspectorCommands      commands;
         BlockFileSession       session  { model, dialogs, frame };
         BlockEditController    edits    { { model, jobs, view, dialogs, frame, session, session, clipboard } };
-        BlockCommandSet        set      { { model, jobs, view, panel, panel, dialogs, frame, session, session, edits, repair }, commands };
+        BlockCommandSet        set      { { model, jobs, view, panel.GetSelector(), panel, panel.GetCompare(), dialogs, frame, session, session, edits, repair }, commands };
 
         Rig()
         {
@@ -128,6 +128,31 @@ public:
     }
 
 
+    TEST_METHOD (CtrlZ_UndoesAnEditInBsImageWhileBsViewHasTheKeys)
+    {
+        Rig                              rig;
+        std::unique_ptr<BlockImageFile>  other;
+        std::wstring                     error;
+        bool                             isResult = false;
+
+
+
+        rig.io.files["other.po"]  = rig.io.files["vol.po"];
+        rig.io.stamps["other.po"] = rig.io.stamps["vol.po"];
+
+        AssertSucceeded (BlockImageFile::Open (rig.io, "other.po", other, error));
+        AssertSucceeded (rig.model.CompareWith (std::move (other)));
+
+        Assert::IsTrue (rig.model.GetOtherModel()->TypeAt (kEdited, 0, true, true, L'C'));
+        rig.view.isEditingB = true;
+
+        Assert::IsTrue (rig.commands.undoApplied->IsEnabled(), L"Undo is enabled for B's edit");
+        Assert::IsTrue (rig.set.TryRunKey (MakeKey ('Z', true), isResult));
+        Assert::IsTrue (isResult);
+        Assert::IsTrue (rig.model.GetOtherModel()->GetEdits().IsEmpty(), L"B's edit is undone");
+    }
+
+
     TEST_METHOD (CtrlC_WithoutShiftGoesToTheFocusedControl)
     {
         Rig   rig;
@@ -165,6 +190,19 @@ public:
     }
 
 
+    TEST_METHOD (CtrlG_PutsTheKeysInTheGoToBox)
+    {
+        Rig   rig;
+        bool  isResult = false;
+
+
+
+        Assert::IsTrue   (rig.set.TryRunKey (MakeKey ('G', true), isResult));
+        Assert::AreEqual (1, rig.view.goToFocuses);
+        Assert::IsTrue   (rig.commands.back->glyph != nullptr && rig.commands.forward->glyph != nullptr, L"Back and Forward are arrows on the toolbar");
+    }
+
+
     TEST_METHOD (CtrlPlusAndCtrlZero_ZoomTheWindow)
     {
         Rig   rig;
@@ -189,6 +227,36 @@ public:
 
         Assert::IsTrue (rig.set.TryRunWindowKey (MakeKey (VK_LEFT, false, true), isResult));
         Assert::IsFalse (isResult, L"there is no place to go back to");
+    }
+
+
+    TEST_METHOD (AltN_GoesToTheNextDifferenceAndTheCountIsOnTheToolbar)
+    {
+        static constexpr uint32_t  kChanged = 100;
+
+        Rig                              rig;
+        bool                             isResult = false;
+        vector<Byte>                     other    = rig.io.files["vol.po"];
+        std::unique_ptr<BlockImageFile>  file;
+        std::wstring                     error;
+
+
+
+        Assert::IsTrue  (rig.set.TryRunWindowKey (MakeKey ('N', false, true), isResult));
+        Assert::IsFalse (isResult, L"nothing differs before a comparison");
+
+        other[kChanged * kBlockBytes] ^= 0xFF;
+        rig.io.files["other.po"]  = other;
+        rig.io.stamps["other.po"] = { other.size(), kTime };
+
+        AssertSucceeded (BlockImageFile::Open (rig.io, "other.po", file, error));
+        AssertSucceeded (rig.model.CompareWith (std::move (file)));
+        rig.panel.Refresh();
+
+        Assert::AreEqual (std::wstring (L"1 difference"), rig.commands.differenceCount->GetLabelText(), L"the first row, Free space, isn't one of the steps");
+        Assert::IsTrue   (rig.set.TryRunWindowKey (MakeKey ('N', false, true), isResult));
+        Assert::IsTrue   (isResult);
+        Assert::AreEqual (kChanged, rig.model.GetBlock());
     }
 
 

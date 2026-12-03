@@ -97,33 +97,6 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  Win32HostFirewall::ReadActiveProfiles
-//
-////////////////////////////////////////////////////////////////////////////////
-
-HRESULT Win32HostFirewall::ReadActiveProfiles (FirewallProfile & outActive)
-{
-    HRESULT                                hr     = S_OK;
-    Microsoft::WRL::ComPtr<INetFwPolicy2>  policy;
-
-
-
-    hr = CoCreateInstance (__uuidof (NetFwPolicy2), nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS (&policy));
-    CHR (hr);
-
-    hr = ReadConnectedProfiles (policy.Get(), outActive);
-    CHR (hr);
-
-Error:
-    return hr;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  Win32HostFirewall::ReadConnectedProfiles
 //
 //  The firewall's current profiles include the public profile for any

@@ -25,10 +25,11 @@ public:
     std::vector<std::wstring>  warnings;
     std::vector<std::wstring>  questions;
     BlockUnsavedChoice         unsavedAnswer = BlockUnsavedChoice::Cancel;
+    std::function<void ()>     onAsk;
     FakeHostDialogs            host;
 
     void                 ShowWarning    (const std::wstring & text) override { warnings.push_back (text); }
-    BlockUnsavedChoice   AskUnsaved     (const std::wstring & line) override { questions.push_back (line); return unsavedAnswer; }
+    BlockUnsavedChoice   AskUnsaved     (const std::wstring & line) override { questions.push_back (line); if (onAsk) { onAsk(); } return unsavedAnswer; }
     HWND                 GetDialogOwner () const override                   { return nullptr; }
     const IDxuiTheme   * GetDialogTheme () const override                   { return nullptr; }
     IHostDialogs       & GetHostDialogs () override                         { return host; }

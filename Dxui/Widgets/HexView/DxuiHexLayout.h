@@ -107,6 +107,7 @@ public:
     //  vertical scrollbar, whose room is always kept.
     int   GetHeightDip      () const;
     int   GetContentWidthPx () const;
+    int   GetContentWidthPx (int bytesPerRow) const;
     int   GetViewWidthPx    () const;
 
 private:

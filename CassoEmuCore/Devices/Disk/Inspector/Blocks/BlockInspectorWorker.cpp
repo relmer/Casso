@@ -265,6 +265,11 @@ void BlockInspectorWorker::Run()
         }
 
         m_idle.notify_all();
+
+        if (m_onFinished)
+        {
+            m_onFinished();
+        }
     }
 
     m_idle.notify_all();

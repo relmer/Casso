@@ -245,6 +245,11 @@ public:
     //
     void     Close     (int resultCode = 0);
 
+    //  A press outside every popup of the chain: this popup closes, and so
+    //  does each popup above it whose dismiss policy closes it on a press
+    //  outside, as a context menu does when a press lands off its submenu.
+    void     CloseChainForOutsidePress ();
+
     bool     IsOpen    () const { return m_open; }
     HWND     GetHwnd   () const { return m_hwnd; }
 

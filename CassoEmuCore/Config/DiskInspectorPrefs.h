@@ -14,7 +14,8 @@
 //
 //  The disk inspector window's saved state (FR-080): its placement and
 //  size, its mode and timing range, the overlays and "Show deleted
-//  files", Follow head and its zoom, the last kind of "Go to", and in Casso the
+//  files", Follow head and its zoom, the last kind of "Go to", where the block
+//  inspector's fields go, and in Casso the
 //  drives whose disks had a window open at exit, as bits from drive 1. A
 //  width of zero indicates the state was never saved. Prefs saved before
 //  that have the last drive and whether its window was open instead.
@@ -44,6 +45,7 @@ struct DiskInspectorPrefs
     int     openDrives        = -1;
     bool    isWalkthroughSeen = false;
     int     goToKind          = 0;
+    int     blockFields       = 0;     // the block inspector's fields: 0 placed by the width, 1 beside the hex, 2 below it
 
     //  Whether the window was ever opened, so there is state to write.
     bool       IsSaved  () const { return w > 0 || isWalkthroughSeen; }

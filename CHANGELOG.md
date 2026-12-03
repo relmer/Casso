@@ -29,6 +29,9 @@ Entries before versioning was introduced use dates only.
   ROM instead of the ROM the machine specifies, such as the Pig Font character
   generator for the Apple ][+.
 - Casso Explorer has Form factor, Formatted size and Last used columns.
+- Casso Explorer has a block inspector for block images: a map of the volume,
+  its contents and issues, each block's bytes and fields, and a comparison of
+  two images file by file.
 - Casso Explorer's Casso node lists every disk and tape image in its folders,
   most recently used first. Cut, copy, rename and delete them there as in
   their folders.

@@ -415,6 +415,7 @@ public:
     //  the consumer can lay its own content out beneath it.
     //
     void  SetTitle           (const std::wstring & title, size_t markAt = std::wstring::npos);
+    void  SetTitle           (const std::wstring & title, const std::vector<size_t> & marks);
     void  SetTitleChips      (const std::vector<DxuiTitleChip> & chips);
     void  SetCaptionIcon     (std::vector<uint32_t> bgraPremul, int widthPx, int heightPx);
     int   GetCaptionHeightPx () const;

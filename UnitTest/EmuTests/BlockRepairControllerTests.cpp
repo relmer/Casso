@@ -51,7 +51,7 @@ public:
         BlockInspectorPanel    panel;
         BlockFileSession       session { model, dialogs, frame };
         NullBlockEditNote      note;
-        BlockRepairController  repair  { { model, jobs, view, panel, dialogs, session, note, drives } };
+        BlockRepairController  repair  { { model, jobs, view, panel.GetSelector(), dialogs, session, note, drives } };
 
         Rig()
         {

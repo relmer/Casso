@@ -3,12 +3,14 @@
 #include "Pch.h"
 
 #include "Devices/Disk/BlockImage.h"
+#include "Devices/Disk/Inspector/Blocks/BlockComparison.h"
 #include "Devices/Disk/Inspector/Blocks/BlockEditBuffer.h"
 #include "Devices/Disk/Inspector/Blocks/BlockFieldList.h"
 #include "Devices/Disk/Inspector/Blocks/BlockHistory.h"
 #include "Devices/Disk/Inspector/Blocks/BlockImageFile.h"
 #include "Devices/Disk/Inspector/Blocks/BlockInspectorWorker.h"
 #include "Devices/Disk/Inspector/Blocks/BlockMap.h"
+#include "Devices/Disk/Inspector/Blocks/VolumeComparison.h"
 #include "Devices/Disk/Inspector/Blocks/IBlockMapCache.h"
 #include "Devices/Disk/OffsetBlockStore.h"
 #include "Devices/Disk/Inspector/Repair/DiskRepair.h"
@@ -196,9 +198,10 @@ public:
 
     bool  CountVolume (uint32_t block, VolumeCounts & outCounts) const;
 
-    //  Typing into the current block.
+    //  Typing into the current block, or with TypeAt into any block.
     bool                     TypeHexDigit  (int offset, bool isHighNibble, wchar_t digit);
     bool                     TypeCharacter (int offset, wchar_t ch);
+    bool                     TypeAt        (uint32_t block, int offset, bool isHexColumn, bool isHighNibble, wchar_t ch);
     int                      Paste         (int offset, const std::wstring & text, bool isTextColumn, int & outOverflow);
     bool                     Undo          ()                 { return m_edits.Undo(); }
     bool                     Redo          ()                 { return m_edits.Redo(); }
@@ -208,8 +211,11 @@ public:
     const BlockEditBuffer  & GetEdits      () const           { return m_edits; }
 
     //  The other image's bytes for a block, as a pending edit. False when
-    //  not comparing or when the block has those bytes.
-    bool  UseOtherBlock (uint32_t block);
+    //  not comparing or when the block has those bytes. CopyBlockToOther is
+    //  the reverse: this image's bytes, as a pending edit of the other
+    //  image's block.
+    bool  UseOtherBlock    (uint32_t block);
+    bool  CopyBlockToOther (uint32_t block);
 
     //  A volume's repair, planned over the volume as the file has it, without
     //  the pending edits. WriteRepairTo writes the plan's blocks into a copy
@@ -231,12 +237,18 @@ public:
     //  again, and RedoApplied saves those edits again; each fails when the
     //  file's blocks changed since. A save can be undone only with no unsaved
     //  changes, and redone only while the unsaved changes are the ones the
-    //  undo restored.
-    HRESULT  ApplyEdits     (std::wstring & outError, BlockJobProgress * progress = nullptr);
+    //  undo restored. A save has `sequence` in the undo order the edits
+    //  share, or the counter's next number for 0; a save of both images
+    //  has one number, so it is one step.
+    HRESULT  ApplyEdits     (std::wstring & outError, BlockJobProgress * progress = nullptr, uint64_t sequence = 0);
     HRESULT  UndoApplied    (std::wstring & outError, BlockJobProgress * progress = nullptr);
     HRESULT  RedoApplied    (std::wstring & outError, BlockJobProgress * progress = nullptr);
     bool     CanUndoApplied () const { return m_appliedAt > 0 && m_edits.IsEmpty(); }
     bool     CanRedoApplied () const { return m_appliedAt < m_applied.size() && m_edits.HasSameChanges (m_applied[m_appliedAt].edits); }
+
+    //  The undo order's number of the save to undo or redo next; 0 for none.
+    uint64_t  GetUndoAppliedSequence () const { return CanUndoApplied() ? m_applied[m_appliedAt - 1].sequence : 0; }
+    uint64_t  GetRedoAppliedSequence () const { return CanRedoApplied() ? m_applied[m_appliedAt].sequence : 0; }
 
     //  The pending edits written into a copy of the image that the caller
     //  made at `path`.
@@ -244,16 +256,54 @@ public:
 
     //  Another image compared block by block with this one: each block
     //  whose bytes differ, a block past either image's end differing when it
-    //  isn't all zeros. A comparison canceled through `progress` ends with
-    //  E_ABORT.
+    //  isn't all zeros. Both images' pending edits are compared. Recompare
+    //  reads both images again, after either is edited or saved. A comparison
+    //  canceled through `progress` ends with E_ABORT.
     HRESULT           CompareWith    (std::unique_ptr<BlockImageFile> other, BlockJobProgress * progress = nullptr);
     void              EndComparison  ();
-    bool              IsComparing    () const { return m_other != nullptr; }
-    bool              IsDifferent    (uint32_t block) const { return block < m_differs.size() && m_differs[block]; }
-    size_t            CountDifferent () const { return m_differCount; }
-    HRESULT           ReadOtherBlock (uint32_t block, Block & outBytes);
-    bool              FindDifference (bool isForward, uint32_t & outBlock) const;
-    BlockImageFile  * GetOther       () const { return m_other.get(); }
+    HRESULT           Recompare      (BlockJobProgress * progress = nullptr);
+
+    //  Whether this image, or while comparing either image, has pending
+    //  edits, and how many blocks they change in both.
+    bool              HasUnsavedEdits    () const;
+    size_t            CountUnsavedBlocks () const;
+    bool              IsComparing        () const { return m_otherModel != nullptr; }
+    bool              IsDifferent        (uint32_t block) const { return block < m_differs.size() && m_differs[block]; }
+    size_t            CountDifferent     () const { return m_differCount; }
+    HRESULT           ReadOtherBlock     (uint32_t block, Block & outBytes);
+    bool              FindDifference     (bool isForward, uint32_t & outBlock) const;
+    BlockImageFile  * GetOther           () const { return m_otherModel != nullptr ? &m_otherModel->GetFile() : nullptr; }
+
+    //  Image B opened as a second model while comparing, for B's maps;
+    //  null while not comparing.
+    BlockInspectorModel  * GetOtherModel () const { return m_otherModel.get(); }
+
+    //  While comparing, the other image's volumes, found and mapped as this
+    //  image's are.
+    int               GetOtherVolumeCount () const           { return m_otherModel != nullptr ? m_otherModel->GetVolumeCount() : 0; }
+    const BlockMap  & GetOtherVolumeMap   (int volume) const { return m_otherModel->GetVolumeMap (volume); }
+
+    //  While comparing, the comparison by file of each pair of volumes,
+    //  paired by their position on the card, with the Dates and Location
+    //  options applied. Location is off at first.
+    const vector<VolumeDifferences> &  GetVolumeDifferences () const { return m_volumeDiffs; }
+    void                               SetComparingLocation (bool isComparing);
+    bool                               IsComparingLocation  () const { return m_isComparingLocation; }
+
+    //  Every block whose bytes differ, in block order, dates included.
+    const vector<BlockDifference> &  GetDifferences () const { return m_differences; }
+
+    //  While dates are ignored, a block whose differing bytes are all in
+    //  catalog entries' dates and times isn't different. Off at first.
+    void  SetIgnoringDates (bool isIgnoring);
+    bool  IsIgnoringDates  () const { return m_isIgnoringDates; }
+
+    //  Counts each time the blocks that are different change, as when a
+    //  comparison starts or ends; zero before the first.
+    uint32_t  GetComparisonGeneration () const { return m_diffGeneration; }
+
+    //  For each file of a volume, how many of its blocks are different.
+    vector<uint32_t>  CountDifferentOfEach (int volume) const;
 
 private:
     static constexpr uint32_t  kRunBlocks = 256;     // blocks read at once while comparing
@@ -291,6 +341,7 @@ private:
         std::map<uint32_t, Block>  before;
         std::map<uint32_t, Block>  after;
         BlockEditBuffer            edits;
+        uint64_t                   sequence = 0;
     };
 
     HRESULT  WriteBlocks         (const std::map<uint32_t, Block> & blocks, std::wstring & outError, BlockJobProgress * progress);
@@ -314,37 +365,49 @@ private:
     void     AnnotateSector      (const Place & place, const Block & bytes, vector<BlockField> & ioFields) const;
     bool     IsMapBlock          (uint32_t block, bool & outIsDescriptor) const;
     HRESULT  ComputeDifferences  (BlockJobProgress * progress);
+    HRESULT  CompareVolumes      (BlockJobProgress * progress);
+    HRESULT  CompareVolumePair   (int volume, BlockJobProgress * progress, VolumeDifferences & outDifferences);
+    void     ApplyIgnoring       ();
+    void     ApplyOptions        ();
     void     ClearCache          ();
 
-    std::unique_ptr<BlockImageFile>  m_file;
-    vector<std::unique_ptr<Volume>>  m_volumes;
-    vector<BlockBand>                m_bands;
-    BlockHistory                     m_history;
-    BlockEditBuffer                  m_edits;
-    vector<AppliedEdit>              m_applied;
-    size_t                           m_appliedAt       = 0;
-    uint32_t                         m_block           = 0;
-    uint32_t                         m_generation      = 0;
-    int                              m_highlightVolume = -1;
-    int                              m_highlightFile   = -1;
-    vector<bool>                     m_highlightFiles;
-    vector<bool>                     m_highlightBlocks;
-    uint32_t                         m_mapBlocks       = 0;
-    std::unique_ptr<BlockImageFile>  m_other;
-    vector<bool>                     m_differs;
-    size_t                           m_differCount     = 0;
-    std::map<uint32_t, Block>        m_stored;
-    std::map<uint32_t, Block>        m_storedOther;
-    std::map<uint32_t, Tags>         m_tags;
-    std::set<uint32_t>               m_untagged;
-    vector<BlockField>               m_headerFields;
-    vector<SectorRole>               m_blockRoles;
-    vector<int64_t>                  m_blockOwners;
-    uint32_t                         m_rolesGeneration = 0;
-    IBlockMapCache                 * m_mapCache        = nullptr;
-    bool                             m_isSummaryOnly   = false;
-    bool                             m_isOpening       = false;
-    MapProgressFn                    m_mapProgress;
-    vector<SectorRole>               m_partialRoles;
-    vector<int64_t>                  m_partialOwners;
+    static ComparedVolume  MakeComparedVolume (BlockInspectorModel & model, int volume, BlockMap & ioSpareMap, std::unique_ptr<IBlockStore> & ioSpareStore);
+
+    std::unique_ptr<BlockImageFile>       m_file;
+    vector<std::unique_ptr<Volume>>       m_volumes;
+    vector<BlockBand>                     m_bands;
+    BlockHistory                          m_history;
+    BlockEditBuffer                       m_edits;
+    vector<AppliedEdit>                   m_applied;
+    size_t                                m_appliedAt           = 0;
+    uint32_t                              m_block               = 0;
+    uint32_t                              m_generation          = 0;
+    int                                   m_highlightVolume     = -1;
+    int                                   m_highlightFile       = -1;
+    vector<bool>                          m_highlightFiles;
+    vector<bool>                          m_highlightBlocks;
+    uint32_t                              m_mapBlocks           = 0;
+    std::unique_ptr<BlockInspectorModel>  m_otherModel;
+    vector<VolumeDifferences>             m_volumeDiffsAll;
+    vector<VolumeDifferences>             m_volumeDiffs;
+    bool                                  m_isComparingLocation = false;
+    vector<bool>                          m_differs;
+    size_t                                m_differCount         = 0;
+    vector<BlockDifference>               m_differences;
+    bool                                  m_isIgnoringDates     = false;
+    uint32_t                              m_diffGeneration      = 0;
+    std::map<uint32_t, Block>             m_stored;
+    std::map<uint32_t, Block>             m_storedOther;
+    std::map<uint32_t, Tags>              m_tags;
+    std::set<uint32_t>                    m_untagged;
+    vector<BlockField>                    m_headerFields;
+    vector<SectorRole>                    m_blockRoles;
+    vector<int64_t>                       m_blockOwners;
+    uint32_t                              m_rolesGeneration     = 0;
+    IBlockMapCache                      * m_mapCache            = nullptr;
+    bool                                  m_isSummaryOnly       = false;
+    bool                                  m_isOpening           = false;
+    MapProgressFn                         m_mapProgress;
+    vector<SectorRole>                    m_partialRoles;
+    vector<int64_t>                       m_partialOwners;
 };

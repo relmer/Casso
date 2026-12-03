@@ -65,6 +65,10 @@ public:
     void  SetSortIndicator (int column, bool isDescending) { m_list.SetSortIndicator (column, isDescending); }
     void  SelectRowWhere   (const std::function<bool (const TableRow & row)> & isMatch);
 
+    //  Every column but the stretch column fitted to its cells at the next
+    //  paint, as Casso Explorer's lists fit theirs.
+    void  FitColumnsToContent ();
+
     void  Tick             (int64_t nowMs) override { m_list.Tick (nowMs); }
 
     const vector<TableRow> &  GetRows () const { return m_rows; }

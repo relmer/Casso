@@ -51,17 +51,38 @@ void InspectorStatusBar::Create (DxuiPanel & parent, ZoomFn onZoom, bool hasHelp
 
 bool InspectorStatusBar::Tick (HWND owner)
 {
-    POINT  cursor    = {};
-    bool   isChanged = false;
+    POINT  cursor = {};
 
 
 
-    if (m_scaler.GetDpi() != 0 && owner != nullptr && GetCursorPos (&cursor) && ScreenToClient (owner, &cursor))
+    if (owner == nullptr || !GetCursorPos (&cursor) || !ScreenToClient (owner, &cursor))
     {
-        isChanged = m_zoomControl->UpdateHover (cursor, (int64_t) GetTickCount64());
+        return false;
     }
 
-    return isChanged;
+    return TickAt (cursor);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  InspectorStatusBar::TickAt
+//
+//  Tick with the cursor already read, in the owner's client pixels.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool InspectorStatusBar::TickAt (POINT cursorPx)
+{
+    if (m_scaler.GetDpi() == 0)
+    {
+        return false;
+    }
+
+    return m_zoomControl->UpdateHover (cursorPx, (int64_t) GetTickCount64());
 }
 
 

@@ -146,6 +146,10 @@ public:
     void  SetOnDismiss     (DismissFn dismiss) { m_onDismiss = std::move (dismiss); }
     RECT  GetDismissBounds () const           { return m_dismissRect; }
 
+    //  Where the badge or icon was last painted, empty before a paint, so a
+    //  host can show a tooltip over it.
+    RECT  GetIconBounds    () const           { return m_iconRect; }
+
     //  How much of the trailing edge the actions and the close box take, the
     //  gap to the text included; zero with neither.
     float  GetControlColumnPx (const DxuiDpiScaler & scaler) const;
@@ -322,6 +326,7 @@ private:
     bool                                      m_dismissible    = false;
     DismissFn                                 m_onDismiss;
     RECT                                      m_dismissRect    = {};
+    RECT                                      m_iconRect       = {};
     bool                                      m_dismissHover   = false;
     bool                                      m_dismissPressed = false;
 

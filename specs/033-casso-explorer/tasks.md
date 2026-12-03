@@ -2390,17 +2390,17 @@ The saved reads are in `Downloads`: `Karateka recapture 8.woz.reads` (written an
 
 **Goal**: the block inspector in the disk inspector's layout, with the map in place of the platter, and a comparison listed by file. DCR (the owner, 2026-11-30) to Story 40, FR-254, FR-255 and FR-298 to FR-300. The design is in block-inspector-redesign.md, and the build order and working rules are in block-inspector-redesign-plan.md
 
-- [ ] T1537 Phase A: `BlockInspectorLayout::Plan` with the map column, the tabs, the strip row and the block area, and unit tests at 96 and 144 DPI
-- [ ] T1538 Phase A: `BlockContentsView` in place of `BlockNavigator` and `BlockBrowser`: system areas, directories, files and a file's parts, lazy rows and search
-- [ ] T1539 Phase A: one selection, so a Contents row, a map cell and a link each set the current block and the current item. The block area is always visible, the header line's path is links, and the address bar is removed
-- [ ] T1540 Phase A: `BlockIssuesView` for the findings, and the partition bar for a card
-- [ ] T1541 Phase A: `BlockImageTabs` with thumbnails while comparing, the Differences overlay chip and the difference coloring. Remove the dimming and outlines from `BlockMapView`
+- [x] T1537 Phase A: `BlockInspectorLayout::Plan` with the map column, the tabs, the strip row and the block area, and unit tests at 96 and 144 DPI
+- [x] T1538 Phase A: `BlockContentsView` in place of `BlockNavigator` and `BlockBrowser`: system areas, directories, files and a file's parts, lazy rows and search
+- [x] T1539 Phase A: one selection, so a Contents row, a map cell and a link each set the current block and the current item. The block area is always visible, the header line's path is links, and the address bar is removed
+- [x] T1540 Phase A: `BlockIssuesView` for the findings, and the partition bar for a card
+- [x] T1541 Phase A: `BlockImageTabs` with thumbnails while comparing, the Differences overlay chip and the difference coloring. Remove the dimming and outlines from `BlockMapView`
 - [ ] T1542 Phase A: the owner's look at the layout, the text approved, and every toolbar button and the search box checked with the mouse
-- [ ] T1543 Phase B: a differing hex row drawn twice, A's over B's, with unit tests for the row arithmetic. The fields' A and B columns, both block numbers in the header line, and Ctrl+C in a B row
-- [ ] T1544 Phase C: `FileBlockList` for ProDOS, Pascal and HFS, with unit tests for each storage type, sparse blocks and forks
-- [ ] T1545 Phase C: `VolumeComparison` with the Dates and Location options, progress and cancel, and the unit tests the plan lists
-- [ ] T1546 Phase C: run `VolumeComparison` from `BlockInspectorModel` after `CompareWith`, with the same-layout shortcut
-- [ ] T1547 Phase D: the Differences tab as a tree over `VolumeComparison`'s result, with the pills, the options, the infobar's totals, and Previous and Next over the block and field rows
+- [x] T1543 Phase B: a differing hex row drawn twice, A's over B's, with unit tests for the row arithmetic. The fields' A and B columns, both block numbers in the header line, and Ctrl+C in a B row
+- [x] T1544 Phase C: `FileBlockList` for ProDOS, Pascal and HFS, with unit tests for each storage type, sparse blocks and forks
+- [x] T1545 Phase C: `VolumeComparison` with the Dates and Location options, progress and cancel, and the unit tests the plan lists
+- [x] T1546 Phase C: run `VolumeComparison` from `BlockInspectorModel` after `CompareWith`, with the same-layout shortcut
+- [x] T1547 Phase D: the Differences tab as a tree over `VolumeComparison`'s result, with the pills, the options, the infobar's totals, and Previous and Next over the block and field rows
 - [ ] T1548 Phase D: the map's and thumbnails' coloring by kind, a selected row selected in both images, and the owner's look with pairs of the same and of different layouts
-- [ ] T1549 Phase E: `BlockStripView` over `FileBlockList`, two aligned rows while comparing, with unit tests for the cells and the hit test
-- [ ] T1550 Run the whole unit test suite and the tree style check, update Story 40 and its FRs in spec.md, record the results in validation.md, and add the CHANGELOG entry
+- [x] T1549 Phase E: `BlockStripView` over `FileBlockList`, two aligned rows while comparing, with unit tests for the cells and the hit test
+- [x] T1550 Run the whole unit test suite and the tree style check, update Story 40 and its FRs in spec.md, record the results in validation.md, and add the CHANGELOG entry

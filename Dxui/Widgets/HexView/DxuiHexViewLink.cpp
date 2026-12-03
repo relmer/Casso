@@ -123,4 +123,9 @@ void DxuiHexViewLink::OnScrolled (bool fromFirst)
     m_isCopying = true;
     CopyScroll (fromFirst ? *m_first : *m_second, fromFirst ? *m_second : *m_first);
     m_isCopying = false;
+
+    if (m_onScrolled)
+    {
+        m_onScrolled (fromFirst);
+    }
 }

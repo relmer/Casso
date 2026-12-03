@@ -27,15 +27,21 @@ public:
     void  SetOnOpen     (ClickFn fn)    { m_onOpen     = std::move (fn); }
     void  SetOnNavigate (NavigateFn fn) { m_onNavigate = std::move (fn); }
 
+    //  A theme the view paints with in place of its parent's, as the panel
+    //  behind the bytes has; null for the parent's.
+    void  SetPaintTheme (const IDxuiTheme * theme) { m_paintTheme = theme; }
+
     BlockHexView () { GetHostEdit().SetEditable (true); }
 
     bool  OnKey   (const DxuiKeyEvent & ev) override;
     bool  OnMouse (const DxuiMouseEvent & ev) override;
+    void  Paint   (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
 
 private:
-    ClickFn     m_onClick;
-    ClickFn     m_onOpen;
-    NavigateFn  m_onNavigate;
-    uint64_t    m_pressAt = 0;   // the byte the last press was on
-    int64_t     m_pressMs = 0;   // and when, for a double-click
+    ClickFn             m_onClick;
+    ClickFn             m_onOpen;
+    NavigateFn          m_onNavigate;
+    const IDxuiTheme  * m_paintTheme = nullptr;
+    uint64_t            m_pressAt    = 0;         // the byte the last press was on
+    int64_t             m_pressMs    = 0;         // and when, for a double-click
 };
