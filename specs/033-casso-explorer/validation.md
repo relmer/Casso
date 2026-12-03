@@ -1640,6 +1640,12 @@ is "Unformatted, or no disk". The wait is outside the read loops: a first
 try at counting inside the search loop slowed each poll to 11 cycles,
 missed nibbles, and failed the Disk II read tests with sector not found.
 
+On the owner's //c (2026-12-03, the Casso Explorer build of 01:17:58, the
+CassoLink boot disk ejected after the connect): after Space with both drives
+empty, each drive's row was "Unformatted, or no disk". DOS Master
+was sent, and sent again as a duplicate. A raw capture on the //c waits for
+the raw capture fix found in another session.
+
 Not done: the IIgs's time with and without T1473.
 
 ## IIgs pictures and the resource fork (T1430, T1431, T1552, 2026-12-02)
