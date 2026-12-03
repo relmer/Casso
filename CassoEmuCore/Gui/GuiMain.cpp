@@ -706,8 +706,14 @@ static vector<MachinePickerModel::Row> CheckSavedMachines (
         }
         else
         {
+            //  The reason follows the "Failed to load machine config:" line,
+            //  and its first sentence fits the row.
+            string  reason = error.substr (error.find ('\n') == string::npos ? 0 : error.find ('\n') + 1);
+
+
+
             row.check.fit     = MachineFit::CantBoot;
-            row.check.warning = TextEncoding::NarrowToWide (error.substr (0, error.find ('\n')));
+            row.check.warning = TextEncoding::NarrowToWide (reason.substr (0, reason.find (". ")));
         }
 
         rows.push_back (std::move (row));
@@ -806,11 +812,8 @@ static HRESULT LoadOpenConfig (
     canOpen = !plan.IsRefused();
     CBRN (canOpen, plan.refusal.c_str());
 
-    if (plan.config.isTemporary)
-    {
-        hr = LaunchPlacement::ResolveFirmware (plan, machine->id, romSearchPaths, PathResolver::FindFile, error);
-        CHRN (hr, format (L"Failed to load machine config:\n{}", TextEncoding::NarrowToWide (error)).c_str());
-    }
+    hr = LaunchPlacement::ResolveFirmware (plan, machine->id, romSearchPaths, PathResolver::FindFile, error);
+    CHRN (hr, format (L"Failed to load machine config:\n{}", TextEncoding::NarrowToWide (error)).c_str());
 
     outMachineName = TextEncoding::NarrowToWide (machine->id);
     outConfig      = std::move (plan.config);

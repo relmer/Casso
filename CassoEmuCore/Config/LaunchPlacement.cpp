@@ -226,7 +226,7 @@ LaunchPlan LaunchPlacement::Place (
 //  LaunchPlacement::PlaceAsIs
 //
 //  The refusal is the picker's line beside the machine, such as "Your Apple
-//  ][+ doesn't have a 3.5-inch drive". ProDOS requires 64K, so a block image
+//  ][+ doesn't have a 3.5-inch drive". ProDOS requires 64K, so an image
 //  on a machine with less isn't taken as it is.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -258,7 +258,7 @@ LaunchPlan LaunchPlacement::PlaceAsIs (
         PlaceBlocksAsIs (plan, facts, imagePath, machine, reason);
     }
 
-    if (reason.empty() && isBlocks && plan.config.GetTotalRamK() < (uint32_t) kMinimumRamK)
+    if (reason.empty() && plan.config.GetTotalRamK() < (uint32_t) kMinimumRamK)
     {
         reason = L"has less than 64K of memory";
     }
@@ -358,6 +358,26 @@ std::wstring LaunchPlacement::FormatTemporaryLabel (const MachineCheck & check, 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  LaunchPlacement::FormatAddingNote
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring LaunchPlacement::FormatAddingNote (const MachineCheck & check)
+{
+    if (check.added.empty())
+    {
+        return {};
+    }
+
+    return L"Temporarily adding " + JoinList (check.added);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  LaunchPlacement::JoinList
 //
 //  "a", "a and b", "a, b, and c".
@@ -396,24 +416,35 @@ std::wstring LaunchPlacement::JoinList (const std::vector<std::wstring> & items)
 //  LaunchPlacement::ListAdditions
 //
 //  What Place added to the copy: a drive and its controller, and a language
-//  card for a block image on a machine with less than 64K.
+//  card on a machine with less than 64K.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::vector<std::wstring> LaunchPlacement::ListAdditions (const DiskImageFacts & facts, const StockMachine & machine, const MachineConfig & savedConfig, const LaunchPlan & copy)
 {
     std::vector<std::wstring>  parts;
+    LaunchPlan                 asIs;
+    std::wstring               noDrive;
     bool                       isBlocks     = facts.kind == LaunchImageKind::FloppyBlocks || facts.kind == LaunchImageKind::HardDisk;
-    bool                       hasAddedLc   = isBlocks && savedConfig.GetTotalRamK() < (uint32_t) kMinimumRamK;
+    bool                       hasAddedLc   = savedConfig.GetTotalRamK() < (uint32_t) kMinimumRamK;
     bool                       hasAddedCard = !copy.addedSlots.empty();
 
 
 
-    if (!isBlocks && machine.hasSlots)
+    asIs.config = savedConfig;
+
+    //  For a 5.25-inch image on a machine that has the drive, only the
+    //  language card is added.
+    if (!isBlocks)
+    {
+        PlaceDisk525AsIs (asIs, std::string(), machine, noDrive);
+    }
+
+    if (!isBlocks && !noDrive.empty() && machine.hasSlots)
     {
         parts.push_back (std::format (L"a 5.25-inch drive and controller in slot {}", FindEnabledSlot (copy.config, kpszDiskIiDevice)));
     }
-    else if (!isBlocks)
+    else if (!isBlocks && !noDrive.empty())
     {
         parts.push_back (L"a 5.25-inch drive on the disk port");
     }
@@ -421,11 +452,11 @@ std::vector<std::wstring> LaunchPlacement::ListAdditions (const DiskImageFacts &
     {
         parts.push_back (std::format (L"a hard disk controller in slot {}", kBootSlot));
     }
-    else if (hasAddedCard)
+    else if (isBlocks && hasAddedCard)
     {
         parts.push_back (std::format (L"a 3.5-inch drive and controller in slot {}", kBootSlot));
     }
-    else if (!machine.hasSlots)
+    else if (isBlocks && !machine.hasSlots)
     {
         parts.push_back (L"a 3.5-inch drive on the disk port");
     }
@@ -688,8 +719,22 @@ HRESULT LaunchPlacement::ResolveFirmware (
 
 
 
-        if (!isAdded || card == nullptr)
+        if (card == nullptr)
         {
+            continue;
+        }
+
+        //  A drive the placement put on a card the machine had, with the image.
+        if (!isAdded)
+        {
+            for (PortConfig & port : slot.ports)
+            {
+                if (!port.image.empty())
+                {
+                    MachineConfigLoader::ResolveDriveFirmware (searchPaths, resolver, port, slot.deviceProblem);
+                }
+            }
+
             continue;
         }
 

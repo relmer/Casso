@@ -42,6 +42,7 @@ private:
     static constexpr int    kRuleGapDip     = 14;
     static constexpr int    kCheckDip       = 40;
     static constexpr float  kIconDip        = 12.0f;
+    static constexpr float  kInfoDropDip    = 1.0f;
     static constexpr float  kWarningFontDip = 13.0f;
     static constexpr float  kWarningLineDip = 18.0f;
 
@@ -55,6 +56,7 @@ private:
     ChangeFn                     m_onChange;
     DxuiDpiScaler                m_scaler;
     std::vector<std::wstring>    m_warnings;
+    std::vector<bool>            m_isNote;                   // the row's text is an info note, not a warning
     std::vector<RECT>            m_warningRects;
     int                          m_nameColumnPx = 0;         // from the widest machine name, once measured
 

@@ -647,13 +647,22 @@ public:
     {
         for (const StockMachine & machine : StockMachines::GetAll())
         {
-            MachineConfig  saved = machine.hasSlots ? (machine.is6502 ? MakeII() : MakeIIe()) : MakeIIc (false);
+            MachineConfig   saved = machine.hasSlots ? (machine.is6502 ? MakeII() : MakeIIe()) : MakeIIc (false);
+            InternalDevice  lc;
 
 
 
             if (!machine.has525)
             {
                 continue;
+            }
+
+            //  A 48K machine takes an image only in a copy with a language card.
+            lc.type = kpszLanguageCardDevice;
+
+            if (machine.is6502)
+            {
+                saved.internalDevices.push_back (lc);
             }
 
             Assert::IsTrue (CheckOn (LaunchImageKind::Floppy525, machine.id, saved).fit == MachineFit::AsIs, machine.label);
@@ -698,7 +707,7 @@ public:
 
         Assert::IsTrue (check.fit == MachineFit::NeedsAdditions);
         Assert::AreEqual (std::wstring (L"Your Apple ][+ doesn't have a 5.25-inch drive"), check.warning);
-        Assert::IsTrue (check.added == std::vector<std::wstring> { L"a 5.25-inch drive and controller in slot 6" });
+        Assert::IsTrue (check.added == std::vector<std::wstring> { L"a 5.25-inch drive and controller in slot 6", L"a language card" });
         Assert::IsTrue (FindSlot (copy.config, 6)->enabled);
         Assert::IsFalse (FindSlot (saved, 6)->enabled);
     }
@@ -740,6 +749,17 @@ public:
         Assert::AreEqual (std::wstring (L"Your Apple ][+ doesn't have a 3.5-inch drive"), check.warning);
         Assert::AreEqual (std::wstring (L"Use a temporary copy of your Apple ][+ with a 3.5-inch drive and controller in slot 7 and a language card added"),
                           LaunchPlacement::FormatTemporaryLabel (check, *StockMachines::Find ("Apple2Plus")));
+    }
+
+    TEST_METHOD (Check_525OnA48KIIPlus_NeedsOnlyALanguageCard)
+    {
+        MachineCheck  check = CheckOn (LaunchImageKind::Floppy525, "Apple2Plus", MakeII());
+
+
+
+        Assert::IsTrue (check.fit == MachineFit::NeedsAdditions);
+        Assert::AreEqual (std::wstring (L"Your Apple ][+ has less than 64K of memory"), check.warning);
+        Assert::AreEqual (std::wstring (L"Temporarily adding a language card"), LaunchPlacement::FormatAddingNote (check));
     }
 
     TEST_METHOD (Check_800KOnII_CantBoot)
@@ -858,5 +878,17 @@ public:
         check.added = { L"a", L"b", L"c" };
 
         Assert::AreEqual (std::wstring (L"Use a temporary copy of your Apple ][ with a, b, and c added"), LaunchPlacement::FormatTemporaryLabel (check, *StockMachines::Find ("Apple2")));
+    }
+
+    TEST_METHOD (FormatAddingNote_ListsTheAdditions)
+    {
+        MachineCheck  check = CheckOn (LaunchImageKind::FloppyBlocks, "Apple2Plus", MakeII());
+
+
+
+        Assert::AreEqual (std::wstring (L"Temporarily adding a 3.5-inch drive and controller in slot 7 and a language card"), LaunchPlacement::FormatAddingNote (check));
+
+        check.added.clear();
+        Assert::IsTrue (LaunchPlacement::FormatAddingNote (check).empty(), L"a copy that adds nothing");
     }
 };

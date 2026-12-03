@@ -1594,3 +1594,33 @@ from the Status to the next request. The estimate from saved reads was about
 Each of the five captures of Karateka side A has the loader's marks: `D5 AA AA`
 and `B7 AB AA` at 2.0, and `B5 AA AB` and `BC AB AB` at 2.5, each pair half a
 turn apart as in the original (T1449).
+
+## IIgs pictures and the resource fork (T1430, T1431, T1552, 2026-12-02)
+
+The owner checked these on screen in Casso Explorer: the Beagle Clip Art
+PICTs, `PICTURE` and `PACKED` on `QuickDraw.po`, Draw Plus's
+`DRAWTOOLS:SCREEN`, and View as Resource fork.
+
+The 033 gate passed: the full unit suite except Harte, 11,181 of 11,181, and
+`scripts/CheckStyle.ps1 -Mode Tree`.
+
+## Opening images in Casso from Casso Explorer (T1414, 2026-12-02)
+
+The owner opened a 140K ProDOS disk, an 800K disk and a 32 MB hard disk
+image with Open in Casso (the last machine) and Open in Casso... (the
+machine picker), and checked each guest screen.
+
+Fixed during the check:
+
+- A 48K ][ or ][+ now takes any image only in a temporary copy with a
+  language card. A 140K ProDOS disk stopped at "REQUIRES 64K" before.
+- An 800K image opened on a saved ][+ mounts on the UniDisk 3.5 of the
+  slot 5 card. The drive came up empty before.
+- The reason a picker row's machine fails to load, such as a missing ROM,
+  appears in the row.
+- Once "Use a temporary copy" is checked, the selected machine's warning
+  becomes an info note listing what the copy adds.
+- Hard disks are silent.
+
+Not checked here: the package's submenu, which can only be checked in an
+installed package.
