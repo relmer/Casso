@@ -942,7 +942,8 @@ int CassoExplorerLinkPanel::GetNoteHeightPx (const DxuiLabel & note, int widthPx
 bool CassoExplorerLinkPanel::OnMouse (const DxuiMouseEvent & ev)
 {
     IDxuiControl *  fields[] = { m_kids.transport, m_kids.port, m_kids.speed, m_kids.bootstrap, m_kids.address, m_kids.netPort, m_kids.handshake, m_kids.columns, m_kids.verify,
-                                 m_kids.folder, m_kids.browse, m_kids.drive1, m_kids.browse1, m_kids.drive2, m_kids.browse2, m_kids.handshakeTip };
+                                 m_kids.folder, m_kids.browse, m_kids.output, m_kids.input, m_kids.drive1, m_kids.browse1, m_kids.drive2, m_kids.browse2,
+                                 m_kids.handshakeTip };
     bool            press    = ev.kind == DxuiMouseEventKind::Down;
     bool            handled  = false;
 
