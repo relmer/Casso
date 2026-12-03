@@ -31,8 +31,9 @@ public:
     void                            ShowListHeaderMenu  (int x, int y, int column);
 
     //  A column's filter choices, each a check that stays open, under the
-    //  header's chevron at `chevron`, in the window's pixels.
-    void                            ShowFilterMenu      (size_t column, RECT chevron);
+    //  header's chevron at `chevron`, in the window's pixels. `onClosed` runs
+    //  when the menu closes, or at once when the column has no choices.
+    void                            ShowFilterMenu      (size_t column, RECT chevron, DxuiPopupMenu::ClosedFn onClosed);
     void                            ShowListContextMenu (int x, int y, int group = -1);
     void                            ShowHomeItemMenu    (int x, int y, int row);
     void                            AddHomeItemRows     (std::vector<DxuiPopupMenuItem> & items, const std::wstring & id);
