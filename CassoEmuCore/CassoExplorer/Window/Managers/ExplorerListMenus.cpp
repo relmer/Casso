@@ -660,7 +660,7 @@ void ExplorerListMenus::ShowListContextMenu (int x, int y, int group)
 
         if (verb == CassoExplorerActions::Verb::Paste)
         {
-            command->isEnabled = [this]() { return m_context.shellVerbs.ClipboardHasFiles(); };
+            command->isEnabled = [this]() { return m_context.shellVerbs.ClipboardHasFiles() && !(m_context.browser.IsImageLocation() && m_context.browser.IsWriteProtected()); };
         }
 
         //  Convert to's one choice for the file, labeled with what it makes.

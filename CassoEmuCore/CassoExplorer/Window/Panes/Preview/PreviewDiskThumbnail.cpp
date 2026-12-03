@@ -960,8 +960,7 @@ void PreviewDiskThumbnail::ApplyResult()
 
 void PreviewDiskThumbnail::ApplyVerdict()
 {
-    const Finding          * finding  = FileSystemCheck::GetVerdictFinding (*m_result.analysis);
-    std::wstring             text     = FormatVerdict (m_result.analysis->verdict, finding != nullptr ? FindingFormatter::Format (*finding) : std::wstring());
+    std::wstring             text     = FormatVerdict (m_result.analysis->verdict, FileSystemCheck::FormatVerdictFinding (*m_result.analysis));
     DxuiInfoBar::Severity    severity = (m_result.analysis->verdict == FileSystemVerdict::Bad) ? DxuiInfoBar::Severity::Error : DxuiInfoBar::Severity::Info;
 
 

@@ -527,9 +527,8 @@ void IssuesView::UpdateBanner()
 
 std::wstring IssuesView::FormatBanner (const DiskAnalysis & analysis, const RepairPlan & plan)
 {
-    const Finding  * finding  = FileSystemCheck::GetVerdictFinding (analysis);
-    std::wstring     sentence = (finding != nullptr) ? FindingFormatter::Format (*finding) : std::wstring();
-    std::wstring     text;
+    std::wstring  sentence = FileSystemCheck::FormatVerdictFinding (analysis);
+    std::wstring  text;
 
 
 

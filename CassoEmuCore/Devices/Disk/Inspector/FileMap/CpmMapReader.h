@@ -55,6 +55,9 @@ public:
     //  The CP/M sector's cell for allocation block b's sector n.
     static int   GetBlockCell (int block, int sector);
 
+    //  The disk's readable sectors in DOS logical order, zeros for the rest.
+    static vector<Byte>  ReadSectors (const SectorSource & source);
+
 private:
     static bool          ReadDirectory   (const SectorSource & source, vector<Byte> & outBytes, int & outBadSector);
     static bool          IsValid         (const Byte * entry, bool & outIsInUse);

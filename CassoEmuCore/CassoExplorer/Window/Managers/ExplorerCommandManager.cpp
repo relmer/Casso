@@ -206,6 +206,7 @@ bool ExplorerCommandManager::IsEnabled (int id) const
         case CassoExplorerCommands::kCutItems:          return m_context.listPane.GetMenus().IsListVerbOffered (CassoExplorerActions::Verb::Cut);
         case CassoExplorerCommands::kCopyItems:         return m_context.listPane.GetMenus().IsListVerbOffered (CassoExplorerActions::Verb::Copy) || m_context.listPane.GetMenus().IsListVerbOffered (CassoExplorerActions::Verb::Get) || m_context.browser.GetSearchMatches().AreSelectedRowsSearchMatches();
         case CassoExplorerCommands::kPasteItems:        return (m_context.browser.IsVolumeLocation() || m_context.dragDrop.TryGetPasteDrive (pasteDrive) || m_context.browser.GetLocation().kind == Location::Kind::HostFolder)
+                                                         && !(m_context.browser.IsImageLocation() && m_context.browser.IsWriteProtected())
                                                          && m_context.shellVerbs.ClipboardHasFiles();
         case CassoExplorerCommands::kRenameItem:        return m_context.listPane.GetMenus().IsListVerbOffered (CassoExplorerActions::Verb::Rename);
         case CassoExplorerCommands::kShareItems:        return m_context.listPane.GetMenus().IsListVerbOffered (CassoExplorerActions::Verb::Share);
