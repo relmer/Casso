@@ -57,6 +57,10 @@ public:
     //  fitted to the fields.
     bool  IsHexMoved () const { return m_isHexMoved; }
 
+    //  True once the map bar is dragged or restored, so the left column isn't
+    //  fitted to the contents list.
+    bool  IsMapMoved () const { return m_isMapMoved; }
+
     //  Sets the hex view's share of the height with the fields under it.
     void  FitHexAbove (float share);
 

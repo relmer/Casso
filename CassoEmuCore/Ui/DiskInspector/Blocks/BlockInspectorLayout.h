@@ -41,6 +41,7 @@ public:
         RECT         bounds      = {};
         int          toolbarPx   = 0;   // the toolbar row across the top; 0 for none
         float        mapShare    = 0.5f;   // the map column's share of the content's width
+        int          mapPx       = 0;      // the map column's width in place of mapShare; 0 uses the share
         float        tabsShare   = 0.45f;   // the tab content's share of the height under the tab row
         float        hexShare    = 0.6f;   // the hex view's share of the block area's width, or of its height with the fields under it
         int          hexMaxPx    = 0;   // the widest the hex view is drawn beside the fields; 0 for no limit

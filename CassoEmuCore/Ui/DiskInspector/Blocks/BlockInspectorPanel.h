@@ -222,7 +222,8 @@ public:
 
 private:
     //  The fields list as wide as its rows.
-    void  FitFields ();
+    void  FitFields   ();
+    int   GetFitMapPx (const DxuiDpiScaler & scaler);
 
     void            InitCorners      ();
     void            InitBlockArea    ();
@@ -279,6 +280,7 @@ private:
 
     InspectorViewContext                 m_viewContext;
     BlockInspectorLayout::Frames         m_frames;
+    int                                  m_mapPx         = 0;   // the left column's fitted width at the last layout
     BlockDifferencesView               * m_diffs         = nullptr;
     DxuiTabStrip                       * m_tabs          = nullptr;
     Tab                                  m_tab           = Tab::Contents;

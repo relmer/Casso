@@ -86,6 +86,11 @@ public:
     //  it, or selects its parent. True for a key that did either.
     bool  OnArrowKey (const DxuiKeyEvent & ev);
 
+    //  The list's width with every column as wide as its title and its
+    //  widest value, and room for the scrollbar. It only grows as rows are
+    //  opened, until another image is opened, so the column doesn't jump.
+    int  MeasureFitWidthPx ();
+
 private:
     void                                 ShowRows       ();
     void                                 OnRowSelected  (int row);
@@ -107,5 +112,7 @@ private:
     ActionFn                              m_onQuery;
     uint32_t                              m_generation  = 0;
     int                                   m_selected    = -1;
+    int                                   m_fitWidthPx  = 0;
+    bool                                  m_isFitStale  = true;
     bool                                  m_isFilling   = false;
 };

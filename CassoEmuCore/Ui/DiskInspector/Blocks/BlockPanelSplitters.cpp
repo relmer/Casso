@@ -216,7 +216,7 @@ bool BlockPanelSplitters::OnMouse (const DxuiMouseEvent & ev, const Areas & area
         //  Under the hex view, the fields can shrink to a few rows, not to
         //  a share of the height.
         height     = (float) (block.bottom - block.top);
-        maxShare   = areas.minFieldsPx > 0 ? std::max (kMaxHex, 1.0f - (float) areas.minFieldsPx / height) : kMaxHex;
+        maxShare   = areas.minFieldsPx > 0 ? std::max (kMinHex, 1.0f - (float) areas.minFieldsPx / height) : kMaxHex;
         m_hexShare   = std::clamp ((float) (p.y - block.top) / height, kMinHex, maxShare);
         m_isHexMoved = true;
         outIsMoved   = true;

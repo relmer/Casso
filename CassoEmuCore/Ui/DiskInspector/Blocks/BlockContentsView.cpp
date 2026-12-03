@@ -108,6 +108,7 @@ bool BlockContentsView::Sync()
 
     m_generation = generation;
     m_selected   = -1;
+    m_fitWidthPx = 0;
 
     m_tree.Build (GetCardLabel());
 
@@ -142,6 +143,7 @@ void BlockContentsView::ShowRows()
 
     m_rowCells.assign (count, {});
     m_rowBuilt.assign (count, false);
+    m_isFitStale = true;
 
     m_isFilling = true;
     m_list->SetRowSource     ((int) count, [this] (int at) -> const vector<DxuiListView::Cell> & { return GetRowCells (at); });
@@ -154,6 +156,38 @@ void BlockContentsView::ShowRows()
     {
         m_list->AutoFitColumnToContent (column);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockContentsView::MeasureFitWidthPx
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int BlockContentsView::MeasureFitWidthPx()
+{
+    int  width = 0;
+
+
+
+    if (m_text == nullptr || m_list == nullptr || !m_isFitStale || m_tree.GetRows().empty())
+    {
+        return m_fitWidthPx;
+    }
+
+    for (size_t column = 0; column < m_list->GetColumnCount(); column++)
+    {
+        width += m_list->MeasureColumnContentPx (*m_text, column);
+    }
+
+    m_fitWidthPx = std::max (m_fitWidthPx, width + m_list->GetScrollbarWidthPx());
+    m_isFitStale = false;
+
+    return m_fitWidthPx;
 }
 
 

@@ -703,36 +703,30 @@ public:
     }
 
 
-    TEST_METHOD (Panel_MapColumnIsWideForAFloppyAndNarrowForAHardDrive)
+    TEST_METHOD (Panel_MapColumnIsAsWideAsTheContentsList)
     {
-        static constexpr size_t  kDriveBlocks = 8000;
-
-        FakeDiskFileIo        floppyIo;
-        FakeDiskFileIo        driveIo;
-        BlockInspectorModel   floppy;
-        BlockInspectorModel   drive;
-        BlockInspectorPanel   floppyPanel;
-        BlockInspectorPanel   drivePanel;
+        FakeDiskFileIo        io;
+        BlockInspectorModel   model;
+        BlockInspectorPanel   panel;
         DxuiDarkTheme         theme;
         DxuiDpiScaler         scaler;
+        MockDxuiPainter       painter;
         MockDxuiTextRenderer  text;
-        RECT                  wide   = {};
-        RECT                  narrow = {};
+        RECT                  column = {};
+        int                   fit    = 0;
 
 
 
-        OpenModel (floppyIo, floppy);
-        OpenModel (driveIo, drive, kDriveBlocks);
+        OpenModel (io, model);
 
-        floppyPanel.Init   (&floppy, nullptr, &theme, nullptr, &text);
-        floppyPanel.Layout (RECT { 0, 0, 1400, 800 }, scaler);
-        drivePanel.Init    (&drive, nullptr, &theme, nullptr, &text);
-        drivePanel.Layout  (RECT { 0, 0, 1400, 800 }, scaler);
+        panel.Init   (&model, nullptr, &theme, nullptr, &text);
+        panel.Layout (RECT { 0, 0, 1400, 800 }, scaler);
+        panel.Paint  (painter, text, theme);
 
-        wide   = floppyPanel.GetFrames().mapColumn;
-        narrow = drivePanel.GetFrames().mapColumn;
+        column = panel.GetFrames().mapColumn;
+        fit    = panel.GetContents().MeasureFitWidthPx();
 
-        Assert::IsTrue (wide.right - wide.left > 2 * (narrow.right - narrow.left) - 1, L"a floppy's map has about twice the width");
-        Assert::IsTrue (narrow.right - narrow.left > 0);
+        Assert::IsTrue   (fit > 0, L"the list has a width to fit");
+        Assert::AreEqual (fit, (int) (column.right - column.left), L"the column is as wide as the list");
     }
 };
