@@ -389,10 +389,11 @@ void CassoLinkDiskDialog::OnCreate()
         ExplorerTextStyles::Apply (m_saveLabel, ExplorerTextStyles::kFormLabel);
         m_saveLabel.SetTextAlign (DxuiTextHAlign::Left, DxuiTextVAlign::Center);
 
-        m_savePath.SetMaxLength   (MAX_PATH);
-        m_savePath.SetPlaceholder (m_request.size == LinkDiskChoices::Size::Disk35 ? L"C:\\Disks\\CassoLink.po" : L"C:\\Disks\\CassoLink.dsk");
-        m_savePath.SetOnChange    ([this] (const std::wstring &) { Revalidate(); });
-        m_saveBrowse.SetLabel     (L"Browse...");
+        m_savePath.SetMaxLength         (MAX_PATH);
+        m_savePath.SetPlaceholderItalic (true);
+        m_savePath.SetPlaceholder       (m_request.size == LinkDiskChoices::Size::Disk35 ? L"C:\\Disks\\CassoLink.po" : L"C:\\Disks\\CassoLink.dsk");
+        m_savePath.SetOnChange          ([this] (const std::wstring &) { Revalidate(); });
+        m_saveBrowse.SetLabel           (L"Browse...");
 
         m_saveBrowse.SetOnClick ([this]()
         {
@@ -626,14 +627,17 @@ void CassoLinkDiskDialog::ChooseKind (int index)
 //
 //  The dropdown lists the disks of the size's file types, keeping the one
 //  chosen when it's still listed. A path whose file type can't store the
-//  size gets the size's usual extension: .dsk for 140K, .po for 800K.
+//  size gets the size's usual extension: .dsk for 140K, .po for 800K. A
+//  140K boot disk gets .dsk in place of .po; only the ProDOS disk keeps .po.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void CassoLinkDiskDialog::ChooseSize()
 {
-    std::filesystem::path  path = m_savePath.GetText();
-    bool                   is35 = GetSize() == LinkDiskChoices::Size::Disk35;
+    std::filesystem::path  path    = m_savePath.GetText();
+    bool                   is35    = GetSize() == LinkDiskChoices::Size::Disk35;
+    bool                   badType = !LinkDiskChoices::IsSizeExtension (GetSize(), path.wstring());
+    bool                   bootPo  = !is35 && GetKind() != LinkDiskChoices::Kind::ProDosVirtualDrives && _wcsicmp (path.extension().c_str(), L".po") == 0;
 
 
 
@@ -641,7 +645,7 @@ void CassoLinkDiskDialog::ChooseSize()
     {
         m_savePath.SetPlaceholder (is35 ? L"C:\\Disks\\CassoLink.po" : L"C:\\Disks\\CassoLink.dsk");
 
-        if (path.has_filename() && !LinkDiskChoices::IsSizeExtension (GetSize(), path.wstring()))
+        if (path.has_filename() && (badType || bootPo))
         {
             m_savePath.SetText (path.replace_extension (is35 ? L".po" : L".dsk").wstring());
         }
@@ -816,7 +820,7 @@ void CassoLinkDiskDialog::ShowTip (const DxuiMouseEvent & ev)
 
     if (overBig)
     {
-        m_tip.RequestShow (sizes[1].rect, L"An Apple /// boots from a 5.25\" disk.", now);
+        m_tip.RequestShow (sizes[1].rect, L"An Apple /// can't boot from a 3.5\" disk.", now);
     }
     else if (m_combo.IsVisible() && m_combo.HitTest (ev.positionDip.x, ev.positionDip.y) && !disk.empty())
     {
