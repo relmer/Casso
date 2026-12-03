@@ -515,8 +515,10 @@ void CassoLinkBootstrapDialog::ShowChoices()
 
     FitToContent();
 
+    //  Rebuild the Tab order so that it includes the rows visible now.
     if (GetHwnd() != nullptr)
     {
+        RefreshFocusOrder (&m_connected);
         Invalidate();
     }
 }
