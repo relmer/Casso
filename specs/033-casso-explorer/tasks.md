@@ -2405,3 +2405,17 @@ The saved reads are in `Downloads`: `Karateka recapture 8.woz.reads` (written an
 - [ ] T1548 Phase D: the map's and thumbnails' coloring by kind, a selected row selected in both images, and the owner's look with pairs of the same and of different layouts
 - [x] T1549 Phase E: `BlockStripView` over `FileBlockList`, two aligned rows while comparing, with unit tests for the cells and the hit test
 - [x] T1550 Run the whole unit test suite and the tree style check, update Story 40 and its FRs in spec.md, record the results in validation.md, and add the CHANGELOG entry
+
+## Phase 76: Raw capture on a //c
+
+**Goal**: shorter //c raw captures that boot every time, with progress text that reads in order. From the Archon walk (T707, 2026-12-03): a capture takes about 35 minutes, 16 of each track's 19 reads are 10-cycle reads for counting zero bits, and one pass in five on D2 read tracks 4, 14, 30 and 32 badly
+
+- [ ] T1554 Show a track's reads as one count in the Full Send window and the jobs window, in `FullSendDialog.cpp` and `CassoLinkDiskTransfer.cpp`: "Raw capture: whole tracks, track 4.00, read 2 of 3", then "measuring timing 7 of 11", then "measuring timing 15 of 19". The text was approved by the owner on 2026-12-03. Check it on screen in both windows
+- [ ] T1555 Skip the 10-cycle reads on a //c track whose 16 sectors decode from the 3 whole reads, in `CassoLinkCapture::IsLoud` and `ReadLoud`. Propose it to the owner first, with the reads and minutes it saves on Archon and Karateka from their saved .reads files
+- [ ] T1556 Read a track again when its 3 whole reads have different bytes, so one bad pass is outvoted. 0019 from D2 failed on tracks 4, 14, 30 and 32 this way, and 0021 from the same drive booted. Design it with T1555, since both change a track's reads
+- [ ] T1557 Fix the time left at track 0 of a raw capture on a //c: it reads 4 to 5 minutes until track 1, then about 31. Count the 10-cycle reads from the start on a //c
+- [ ] T1558 Find why the link sends at 4.0 to 4.1 KB/s, about 19 of a capture's 35 minutes, and what the port allows
+- [ ] T1559 Fix a rename of a Full Send capture moving its name onto another capture of the same disk: `FullSendFolder::FindMovedImages` matches rows by hash, and every Archon capture has the same hash. Reproduce it in a unit test first. 0021 from D2 was saved as "0021 Archon, works, D1" on 2026-12-03 after the owner renamed 0020 during the capture
+- [ ] T1560 Fix the 34-second connect after Casso Explorer restarts: a "Ready" from the //c before it rebooted led to a speed change with no acknowledgment from the //c. Wait for an acknowledgment at the new speed, and fall back at once when none arrives
+- [ ] T1561 Lay out the Full Send dialog with one drive per row for 1 or 2 drives, and two per row from 3, at 720 by 650 DIP
+- [ ] T1562 Rename the code's "loud" reads after what they do, for example `kTimingDelay` and `ReadTiming`, to match T1554's text
