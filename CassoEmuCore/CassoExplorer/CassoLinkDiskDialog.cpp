@@ -820,7 +820,7 @@ void CassoLinkDiskDialog::ShowTip (const DxuiMouseEvent & ev)
 
     if (overBig)
     {
-        m_tip.RequestShow (sizes[1].rect, L"An Apple /// can't boot from a 3.5\" disk.", now);
+        m_tip.RequestShow (sizes[1].rect, L"The Apple /// doesn't support 3.5\" drives.", now);
     }
     else if (m_combo.IsVisible() && m_combo.HitTest (ev.positionDip.x, ev.positionDip.y) && !disk.empty())
     {
