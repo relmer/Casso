@@ -724,6 +724,9 @@
     <ClCompile Include="FileTypes\IigsResources.cpp" />
     <ClCompile Include="FileTypes\IigsFormats.cpp" />
     <ClCompile Include="FileTypes\OmfFile.cpp" />
+    <ClCompile Include="FileTypes\CodeTracer.cpp" />
+    <ClCompile Include="FileTypes\Listing6502.cpp" />
+    <ClCompile Include="FileTypes\ListingData.cpp" />
     <ClCompile Include="FileTypes\OmfListing.cpp" />
     <ClCompile Include="FileTypes\IigsCalls.cpp" />
     <ClCompile Include="FileTypes\VisiCalcSheet.cpp" />
@@ -2080,6 +2083,9 @@
     <ClInclude Include="FileTypes\IigsResources.h" />
     <ClInclude Include="FileTypes\IigsFormats.h" />
     <ClInclude Include="FileTypes\OmfFile.h" />
+    <ClInclude Include="FileTypes\CodeTracer.h" />
+    <ClInclude Include="FileTypes\Listing6502.h" />
+    <ClInclude Include="FileTypes\ListingData.h" />
     <ClInclude Include="FileTypes\OmfListing.h" />
     <ClInclude Include="FileTypes\IigsCalls.h" />
     <ClInclude Include="FileTypes\VisiCalcSheet.h" />

@@ -81,9 +81,9 @@ struct DisassemblyOptions
 //  because the table itself holds each opcode's mnemonic, addressing mode
 //  and legality.
 //
-//  Linear on purpose. A file of unknown provenance has no entry point to
-//  follow, and a view that tried to be clever about data versus code would be
-//  wrong about half the time and silent about which half.
+//  Disassemble is a straight walk from the first byte to the last.
+//  Listing6502 follows the code instead, with TryDecodeOne and
+//  GetOperandAddress.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -95,6 +95,24 @@ public:
                               const Microcode               * instructionSet,
                               std::vector<DisassembledLine> & outLines,
                               const DisassemblyOptions      & options = {});
+
+    //  One instruction at `at`, for a caller that follows code itself. False
+    //  for an opcode the table has no instruction for, or one the bytes end
+    //  inside; `outLine` is then the undefined bytes.
+    static bool  TryDecodeOne (std::span<const Byte>        bytes,
+                               size_t                       at,
+                               Word                         origin,
+                               const Microcode            * instructionSet,
+                               const DisassemblyOptions   & options,
+                               DisassembledLine           & outLine);
+
+    //  A branch's destination, or the location, pointer or jump target an
+    //  absolute or zero page operand refers to.
+    static std::optional<Word>  GetOperandAddress (const Microcode * instructionSet, const DisassembledLine & line);
+
+    //  An NMOS opcode the table has no instruction for, decoded only when
+    //  DisassemblyOptions::nmosUndocumented is set.
+    static bool  IsUndocumented (const Microcode * instructionSet, Byte opcode);
 
     //  The operand text for one addressing mode, given the operand bytes and
     //  the address of the instruction they follow.

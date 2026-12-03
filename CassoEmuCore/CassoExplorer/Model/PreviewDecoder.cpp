@@ -13,6 +13,8 @@
 #include "Core/Cpu65C02.h"
 #include "Core/MemoryBus.h"
 #include "FileTypes/Disassembler65816.h"
+#include "FileTypes/Listing6502.h"
+#include "FileTypes/ListingData.h"
 #include "IntegerBasicDetokenizer.h"
 #include "Machines/Apple2/Common/CpmVolume.h"
 #include "Machines/Apple2/Common/Dos33Volume.h"
@@ -694,6 +696,7 @@ void PreviewDecoder::RenderDisassembly (
 {
     std::vector<DisassembledLine>  lines;
     DisassemblyOptions             options;
+    std::map<Word, std::string>    labels;
     std::span<const Byte>          code     = bytes;
     std::span<const Byte>          trailer;
     size_t                         codeSize = 0;
@@ -730,7 +733,7 @@ void PreviewDecoder::RenderDisassembly (
     }
     else
     {
-        Disassembler::Disassemble (code, origin, (cpu == DisassemblyCpu::Wdc65C02) ? GetCmosTable() : GetNmosTable(), lines, options);
+        Listing6502::List (code, origin, (cpu == DisassemblyCpu::Wdc65C02) ? GetCmosTable() : GetNmosTable(), options, lines, labels);
     }
 
     if (!trailer.empty())
@@ -740,7 +743,13 @@ void PreviewDecoder::RenderDisassembly (
 
     for (const DisassembledLine & line : lines)
     {
-        std::string  text = Disassembler::FormatLine (line, (cpu == DisassemblyCpu::Wdc65816) ? Disassembler::kLongBytesWidth : Disassembler::kShortBytesWidth);
+        auto         label = labels.find (line.address);
+        std::string  text  = Disassembler::FormatLine (line, (cpu == DisassemblyCpu::Wdc65816) ? Disassembler::kLongBytesWidth : Disassembler::kShortBytesWidth);
+
+        if (label != labels.end())
+        {
+            outLines.push_back (TextEncoding::NarrowToWide (ListingData::kLabelIndent + label->second));
+        }
 
         outLines.emplace_back (text.begin(), text.end());
     }

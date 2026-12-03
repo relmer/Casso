@@ -192,7 +192,8 @@ public:
         AssertSucceeded (FileFormatTable::Decode (FileFormat::Disassembly, code, facts, options, decoded, error));
 
         Assert::IsTrue (decoded.kind == DecodedFile::Kind::Lines);
-        Assert::IsTrue (decoded.lines[0].starts_with (L"2000"), L"ProDOS loads a SYS file at $2000");
+        Assert::AreEqual (std::wstring (L"      L2000"), decoded.lines[0], L"a JMP to itself");
+        Assert::IsTrue   (decoded.lines[1].starts_with (L"2000"), L"ProDOS loads a SYS file at $2000");
         Assert::IsTrue (std::wstring (FileFormatTable::GetSuffix (FileFormat::Disassembly)) == L".Disassembly.txt");
     }
 };

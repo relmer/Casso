@@ -12,6 +12,9 @@ Entries before versioning was introduced use dates only.
 
 - Casso Explorer previews IIgs OMF files (S16, EXE and others) as colored
   65816 code, with labels and strings. A comment after each toolbox and GS/OS call contains the call's name.
+- Casso Explorer's disassembly of SYS, BIN and REL files follows the code
+  from where it starts, labels branch and call targets, and lists data as
+  DS, ASC and HEX instead of as instructions.
 - Ctrl++ and Ctrl+- zoom the window in 10% steps, keeping its aspect ratio. Both are in the View menu.
 - `--videorom <file>` runs any machine with this 2 KB or 4 KB character generator
   ROM instead of the ROM the machine specifies, such as the Pig Font character

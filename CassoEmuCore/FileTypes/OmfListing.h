@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "Disassembler.h"
+#include "FileTypes/CodeTracer.h"
 
 
 
@@ -45,16 +46,16 @@ struct OmfSegmentImage
 //  OmfListing
 //
 //  A segment as a 65816 listing. Each relocated operand is a label, and each
-//  label has a line of its own before the instruction it marks. A four-byte
+//  label is on a separate line before the instruction it marks. A four-byte
 //  relocated field is a pointer, listed as ADRL. A label no code jumps to,
 //  over a Pascal string, is listed as STR. After a JSL to GS/OS, the call
 //  number and the parameter block's address are data; after a JSL to the
 //  toolbox, the call's name is a comment.
 //
 //  Code is found by following it from the segment's start and from each
-//  relocated JSR, JMP, JSL and JML target. Each run of bytes not reached is
-//  then decoded on trial, and kept as code only when nothing in it marks it
-//  as data: a BRK, COP, WDM or STP, a branch out of the segment, or an
+//  relocated JSR, JMP, JSL and JML target. Each run of bytes on no path is
+//  then decoded on trial, and is code only when nothing in it marks it as
+//  data: a BRK, COP, WDM or STP, a branch out of the segment, or an
 //  absolute address below $C000 or a JSL that has no relocation. The rest
 //  is data: DS for zeros, ASC for text and HEX for anything else.
 //
@@ -77,19 +78,6 @@ private:
         DisassembledLine  line;
     };
 
-    //  The accumulator and index widths an instruction is decoded with.
-    struct Widths
-    {
-        bool  wideM = true;
-        bool  wideX = true;
-    };
-
-    struct Pending
-    {
-        uint32_t  offset = 0;
-        Widths    widths;
-    };
-
     struct State
     {
         const OmfSegmentImage                    * image   = nullptr;
@@ -99,60 +87,47 @@ private:
         std::map<uint32_t, size_t>                 strings;     // offset to the string's length
         std::multimap<uint32_t, OmfRelocation>     fields;      // by the field's offset
         std::set<uint32_t>                         jumps;       // relocated JSR, JMP, JSL and JML targets
-        std::map<uint32_t, Widths>                 code;        // each instruction's offset
+        std::map<uint32_t, CodeWidths>             code;        // each instruction's offset
         std::set<uint32_t>                         osCalls;     // each GS/OS call number's offset
-        std::vector<bool>                          covered;     // bytes of code, pointers, strings and calls
         std::vector<Item>                          items;
     };
 
-    //  One trial at following code: what it found, kept only if it succeeds.
-    struct Trace
+    //  A segment's bytes, as 65816 code, for the CodeTracer.
+    class TraceTarget : public ICodeTraceTarget
     {
-        std::vector<bool>           covered;
-        std::map<uint32_t, Widths>  code;
-        std::set<uint32_t>          osCalls;
-        std::vector<Pending>        pending;
-        size_t                      count = 0;
+    public:
+        explicit TraceTarget (const State & state) : m_state (state) {}
+
+        bool  TryRead (uint32_t address, Byte & outValue) const override;
+        bool  TryStep (uint32_t address, CodeWidths & ioWidths, CodeStep & outStep) const override;
+
+    private:
+        const State  & m_state;
     };
 
-    static void                   CollectTargets     (State & state);
-    static void                   FindCode           (State & state);
-    static std::vector<uint32_t>  GetTrialStarts     (const State & state);
-    static bool                   TryTrace           (State & state, uint32_t start, bool trial);
-    static bool                   TracePath          (const State & state, const Pending & from, bool trial, Trace & ioTrace);
-    static bool                   IsPlausible        (const State & state, uint32_t at, const DisassembledLine & line);
-    static void                   WalkCode           (State & state);
-    static void                   WalkData           (State & state);
-    static void                   AddDataItem        (State & state, uint32_t & ioAt);
-    static uint32_t               GetDataLimit       (const State & state, uint32_t at);
-    static size_t                 CountZeros         (std::span<const Byte> bytes, uint32_t at, uint32_t limit);
-    static size_t                 CountText          (std::span<const Byte> bytes, uint32_t at, uint32_t limit);
-    static bool                   TryAddDataItem     (State & state, uint32_t & ioAt);
-    static void                   AddOsCall          (State & state, uint32_t & ioAt);
-    static void                   ApplyRelocations   (const State & state, uint32_t fieldOffset, DisassembledLine & ioLine);
-    static void                   AddBranchLabels    (State & state);
-    static void                   Emit               (const State & state, std::vector<std::wstring> & outLines);
-    static uint32_t               GetNextBoundary    (const State & state, uint32_t at);
-    static bool                   TryGetPascalString (std::span<const Byte> bytes, uint32_t at, size_t & outLength);
-    static bool                   IsJumpOperand      (std::span<const Byte> bytes, uint32_t fieldOffset);
-    static std::string            MakeLabel          (uint32_t address);
-    static void                   ReplaceNumber      (std::string & ioOperand, const std::string & text);
-    static uint32_t               ReadField          (std::span<const Byte> bytes, uint32_t at, size_t size);
+    static void         CollectTargets     (State & state);
+    static void         FindCode           (State & state);
+    static bool         IsPlausible        (const State & state, uint32_t at, const DisassembledLine & line);
+    static void         WalkCode           (State & state);
+    static void         WalkData           (State & state);
+    static void         AddDataItem        (State & state, uint32_t & ioAt);
+    static uint32_t     GetDataLimit       (const State & state, uint32_t at);
+    static bool         TryAddDataItem     (State & state, uint32_t & ioAt);
+    static void         AddOsCall          (State & state, uint32_t & ioAt);
+    static void         ApplyRelocations   (const State & state, uint32_t fieldOffset, DisassembledLine & ioLine);
+    static void         AddBranchLabels    (State & state);
+    static void         Emit               (const State & state, std::vector<std::wstring> & outLines);
+    static uint32_t     GetNextBoundary    (const State & state, uint32_t at);
+    static bool         IsJumpOperand      (std::span<const Byte> bytes, uint32_t fieldOffset);
+    static uint32_t     ReadField          (std::span<const Byte> bytes, uint32_t at, size_t size);
 
     static constexpr size_t    kPointerSize    = 4;
     static constexpr size_t    kOsCallSize     = 2;
-    static constexpr size_t    kHexPerLine     = 8;
-    static constexpr size_t    kMinString      = 2;
     static constexpr int8_t    kBankShift      = -16;
     static constexpr Byte      kLdxImmediate   = 0xA2;
     static constexpr Byte      kJsl            = 0x22;
-    static constexpr Byte      kFirstPrintable = 0x20;
-    static constexpr Byte      kLastPrintable  = 0x7E;
-    static constexpr uint32_t  kWordLimit      = 0x10000;
     static constexpr size_t    kOsCallBytes    = kOsCallSize + kPointerSize;
-    static constexpr size_t    kMinZeroRun     = 4;
-    static constexpr size_t    kMinText        = 4;
-    static constexpr size_t    kMaxTrialCount  = 4096;
+    static constexpr size_t    kLdxBytes       = 3;
     static constexpr Word      kIoBase         = 0xC000;
     static constexpr Word      kSysFailMgr     = 0x1503;
     static constexpr Word      kQuitProDos16   = 0x0029;
