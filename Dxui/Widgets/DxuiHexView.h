@@ -111,6 +111,15 @@ public:
         return false;
     }
 
+    //  A shorter label for a region, drawn when the full one is wider than
+    //  the row. False for a region with no shorter one.
+    virtual bool  TryGetShortRegionLabel (uint16_t region, std::wstring & outLabel) const
+    {
+        (void) region;
+        (void) outLabel;
+        return false;
+    }
+
     //  Whether a region's outline is drawn over its neighbors', so the edges
     //  they share are in its color, as for a selected region.
     virtual bool  IsRegionRaised (uint16_t region) const

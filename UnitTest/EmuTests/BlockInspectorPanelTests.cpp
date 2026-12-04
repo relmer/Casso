@@ -1207,6 +1207,79 @@ public:
     }
 
 
+    TEST_METHOD (Panel_ABlocksBoxIsLabeledWithItsRoleAndFile)
+    {
+        FakeDiskFileIo        io;
+        BlockInspectorModel   model;
+        BlockInspectorPanel   panel;
+        DxuiDarkTheme         theme;
+        DxuiDpiScaler         scaler;
+        MockDxuiPainter       painter;
+        MockDxuiTextRenderer  text;
+        uint32_t              block = 0;
+
+
+
+        OpenModel (io, model);
+
+        while (block < model.GetBlockCount() && model.GetOwners (block).find (L"SEED") == std::wstring::npos)
+        {
+            block++;
+        }
+
+        Assert::IsTrue (block < model.GetBlockCount(), L"the volume's file has a block");
+
+        panel.Init   (&model, nullptr, &theme, nullptr, &text);
+        panel.Layout (RECT { 0, 0, 1600, 900 }, scaler);
+        panel.GetSelector().SelectBlock (block);
+        panel.Paint  (painter, text, theme);
+        panel.Paint  (painter, text, theme);
+
+        Assert::IsTrue (HasText (text, std::format (L"Block {} - File data - SEED", block).c_str()), L"the file's block has no such label");
+    }
+
+
+    TEST_METHOD (Panel_AByteOfAnotherBlockThanTheCurrentOneHasItsFieldInTheTip)
+    {
+        FakeDiskFileIo             io;
+        BlockInspectorModel        model;
+        BlockInspectorPanel        panel;
+        DxuiDarkTheme              theme;
+        DxuiDpiScaler              scaler;
+        MockDxuiPainter            painter;
+        MockDxuiTextRenderer       text;
+        RECT                       hex     = {};
+        RECT                       anchor  = {};
+        std::wstring               tip;
+        vector<DxuiTooltipSwatch>  swatches;
+        bool                       isFound = false;
+
+
+
+        OpenModel (io, model);
+
+        panel.Init   (&model, nullptr, &theme, nullptr, &text);
+        panel.Layout (RECT { 0, 0, 1600, 1600 }, scaler);
+        panel.GetSelector().SelectBlock (2);
+        panel.Paint  (painter, text, theme);
+
+        hex = panel.GetHexView()->GetBounds();
+
+        //  Block 3, the volume directory's second block, is below block 2 and
+        //  starts with a link back to block 2.
+        for (int y = hex.top; y < hex.bottom && !isFound; y += 2)
+        {
+            for (int x = hex.left; x < hex.right && !isFound; x += 2)
+            {
+                isFound = panel.GetHexTooltip ({ x, y }, tip, anchor, swatches) && tip.starts_with (L"Block 3\n") && tip.find (L"Links to block 2.") != std::wstring::npos;
+            }
+        }
+
+        Assert::AreEqual ((uint32_t) 2, model.GetBlock());
+        Assert::IsTrue   (isFound, L"block 3's link field wasn't in a tip");
+    }
+
+
     TEST_METHOD (Panel_SelectingARowDrawsItsFirstBlockBesideTheTabs)
     {
         FakeDiskFileIo        io;

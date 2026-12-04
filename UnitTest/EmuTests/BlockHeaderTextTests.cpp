@@ -13,7 +13,8 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  BlockHeaderTextTests
 //
-//  A byte's tip in the hex view, and a block as text for Copy block.
+//  A box's label and a byte's tip in the hex view, and a block as text for
+//  Copy block.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -57,6 +58,49 @@ public:
 
         Assert::AreEqual (std::wstring (L"Byte $000\nDiffers from other.po"), BlockHeaderText::BuildByteTip (0, InspectorHexLook::kMarkDiffers, nullptr, L"other.po", noteLine));
         Assert::AreEqual (1, noteLine);
+    }
+
+
+    TEST_METHOD (BoxLabel_ForAFilesBlock_DropsTheRoleWhenShortened)
+    {
+        BlockBoxLabel  label = BlockHeaderText::FormatBoxLabel (90, L"File data", L"BIN/ADTPRO.BIN", L"");
+
+
+
+        Assert::AreEqual (std::wstring (L"Block 90 - File data - ADTPRO.BIN"), label.full);
+        Assert::AreEqual (std::wstring (L"Block 90 - ADTPRO.BIN"),             label.brief);
+    }
+
+
+    TEST_METHOD (BoxLabel_ForAStructureWithNoFile_HasNoShorterLabel)
+    {
+        BlockBoxLabel  label = BlockHeaderText::FormatBoxLabel (0, L"Boot blocks", L"", L"");
+
+
+
+        Assert::AreEqual (std::wstring (L"Block 0 - Boot blocks"), label.full);
+        Assert::IsTrue   (label.brief.empty());
+    }
+
+
+    TEST_METHOD (BoxLabel_ForSeveralFiles_ListsEach)
+    {
+        BlockBoxLabel  label = BlockHeaderText::FormatBoxLabel (7, L"File data", L"A\nDIR/B", L"");
+
+
+
+        Assert::AreEqual (std::wstring (L"Block 7 - File data - A, B"), label.full);
+    }
+
+
+    TEST_METHOD (BoxLabel_WithAProblem_HasOnlyTheProblem)
+    {
+        BlockBoxLabel  label = BlockHeaderText::FormatBoxLabel (11, L"File data", L"ADTPRO.BIN", L"In two or more files");
+
+
+
+        Assert::AreEqual (std::wstring (L"Block 11: In two or more files"), label.full);
+        Assert::IsTrue   (label.brief.empty());
     }
 
 
