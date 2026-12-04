@@ -409,6 +409,14 @@ void BlockInspectorPanel::InitHexEvents()
     });
 
     m_hexPane.SetDescribe ([this] (uint32_t block, bool isB, std::wstring & outReason, uint32_t & ioArgb) { return DescribeBlock (block, isB, outReason, ioArgb); });
+    m_hexPane.SetBoxLabel ([this] (uint32_t block, bool isB, const std::wstring & reason)
+    {
+        const BlockInspectorModel  * image = (m_model == nullptr) ? nullptr : isB ? m_model->GetOtherModel() : m_model;
+
+
+
+        return image != nullptr ? BlockHeaderText::BuildBoxLabel (*image, block, reason) : BlockHeaderText::FormatBoxLabel (block, std::wstring(), std::wstring(), reason);
+    });
 
     //  Scrolling the views or moving the caret makes the view's block
     //  current, and loads the blocks scrolled into view.

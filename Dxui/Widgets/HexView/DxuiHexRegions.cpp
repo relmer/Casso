@@ -369,6 +369,21 @@ int DxuiHexRegions::GetLabelWidth (uint16_t region) const
         return 0;
     }
 
+    return MeasureLabelWidth (label);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiHexRegions::MeasureLabelWidth
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DxuiHexRegions::MeasureLabelWidth (const std::wstring & label) const
+{
     return (int) (((float) label.size() * (float) m_view.m_cellWidthDip * kLabelScale) + 0.5f) + (2 * m_view.m_scaler.ToPx (kLabelPadDip));
 }
 
@@ -861,8 +876,8 @@ void DxuiHexRegions::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, co
 //  row, two when it covers the end of one row and the start of the next
 //  without the two meeting, and otherwise one outline stepping in where the
 //  run starts and ends partway along a row. The label goes on the top edge
-//  segment TryGetLabelSegment chooses, over a patch of the background that
-//  breaks the line there.
+//  segment TryGetLabelSegment chooses, fitted by FitLabel, over a patch of
+//  the background that breaks the line there.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -887,7 +902,6 @@ void DxuiHexRegions::PaintRun (
     float                    edgeY  = 0.0f;
     float                    width  = 0.0f;
     float                    height = 0.0f;
-    float                    limit  = 0.0f;
     HRESULT                  hr     = S_OK;
 
 
@@ -948,27 +962,11 @@ void DxuiHexRegions::PaintRun (
         return;
     }
 
-    width  = (float) GetLabelWidth (region);
-    height = (float) GetLabelLane();
-    edgeY  = GetEdgeY ((int64_t) segment.row);
-    left   = PlaceLabel (GetUnitLeft (segment.first), GetUnitRight (segment.last), width,
-                         m_view.m_scaler.ToPxf ((float) kLabelLeadDip), GetUnitLeft (0), GetUnitRight (units - 1));
-
     font.sizeDip = m_view.m_scaler.ToPxf (font.sizeDip * m_view.m_painter.m_zoom) * kLabelScale;
-    limit        = (float) (m_view.m_boundsDip.left + m_view.m_layout.GetViewWidthPx());
+    height       = (float) GetLabelLane();
+    edgeY        = GetEdgeY ((int64_t) segment.row);
 
-    //  A label that runs past the view's right is cut off with an ellipsis,
-    //  and its full text is the tip over it.
-    if (left + width > limit && limit - left > 0.0f)
-    {
-        float  pad = (float) m_view.m_scaler.ToPx (kLabelPadDip);
-
-
-
-        width = limit - left;
-        m_cutLabels.push_back ({ RECT { (LONG) left, (LONG) (edgeY - height / 2.0f), (LONG) (left + width), (LONG) (edgeY + height / 2.0f) }, label });
-        label = DxuiTextElide::ToWidth (text, label, font.sizeDip, font.face, (std::max) (width - 2.0f * pad, 0.0f), DxuiElide::Tail);
-    }
+    FitLabel (text, region, segment, font, label, left, width);
 
     DxuiHexPainter::FillCell (text, RECT { (LONG) left, (LONG) (edgeY - height / 2.0f),
                                            (LONG) (left + width), (LONG) (edgeY + height / 2.0f) }, theme.TextViewBackground());
@@ -976,6 +974,69 @@ void DxuiHexRegions::PaintRun (
     hr = text.DrawString (label.c_str(), left, edgeY - height / 2.0f, width, height, m_view.m_source->GetRegionLabelArgb (region, argb),
                           font.sizeDip, font.face, DxuiTextHAlign::Center, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
     IGNORE_RETURN_VALUE (hr, S_OK);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiHexRegions::FitLabel
+//
+//  A label wider than the row, or than what of the row is in view, is drawn
+//  as the region's shorter label when it has one, and cut off with an
+//  ellipsis when that is too wide too. The full label is the tip over a
+//  label shortened either way.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiHexRegions::FitLabel (
+    IDxuiTextRenderer     & text,
+    uint16_t                region,
+    const LabelSegment    & segment,
+    const DxuiFontHandle  & font,
+    std::wstring          & ioLabel,
+    float                 & outLeft,
+    float                 & outWidth)
+{
+    int           units    = GetUnitsPerRow();
+    float         lead     = m_view.m_scaler.ToPxf ((float) kLabelLeadDip);
+    float         pad      = (float) m_view.m_scaler.ToPx (kLabelPadDip);
+    float         height   = (float) GetLabelLane();
+    float         edgeY    = GetEdgeY ((int64_t) segment.row);
+    float         limit    = (std::min) ((float) (m_view.m_boundsDip.left + m_view.m_layout.GetViewWidthPx()), GetUnitRight (units - 1));
+    std::wstring  full     = ioLabel;
+    std::wstring  brief;
+    bool          hasBrief = m_view.m_source->TryGetShortRegionLabel (region, brief);
+    bool          isShort  = false;
+    bool          isCut    = false;
+
+
+
+    outWidth = (float) MeasureLabelWidth (ioLabel);
+    outLeft  = PlaceLabel (GetUnitLeft (segment.first), GetUnitRight (segment.last), outWidth, lead, GetUnitLeft (0), GetUnitRight (units - 1));
+
+    if (hasBrief && outLeft + outWidth > limit)
+    {
+        ioLabel  = brief;
+        isShort  = true;
+        outWidth = (float) MeasureLabelWidth (ioLabel);
+        outLeft  = PlaceLabel (GetUnitLeft (segment.first), GetUnitRight (segment.last), outWidth, lead, GetUnitLeft (0), GetUnitRight (units - 1));
+    }
+
+    isCut = outLeft + outWidth > limit && limit - lead - outLeft > 0.0f;
+
+    if (isCut)
+    {
+        outWidth = limit - lead - outLeft;
+        ioLabel  = DxuiTextElide::ToWidth (text, ioLabel, font.sizeDip, font.face, (std::max) (outWidth - 2.0f * pad, 0.0f), DxuiElide::Tail);
+    }
+
+    if (isShort || isCut)
+    {
+        m_cutLabels.push_back ({ RECT { (LONG) outLeft, (LONG) (edgeY - height / 2.0f), (LONG) (outLeft + outWidth), (LONG) (edgeY + height / 2.0f) }, full });
+    }
 }
 
 

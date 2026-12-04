@@ -90,12 +90,20 @@ public:
     bool  TryGetRegionStyle (uint16_t region, uint32_t & outArgb, std::wstring & outLabel) const override
     {
         outArgb  = kRegionArgb;
-        outLabel = (region == kLongRegion) ? L"Slot 6 ROM" : L"ROM";
+        outLabel = (region == kLongRegion) ? L"Slot 6 ROM" : (region == kShortenedRegion) ? std::wstring (kWideChars, L'W') : L"ROM";
         return region != 0;
     }
 
-    static constexpr uint32_t  kRegionArgb = 0xFF2080F0;
-    static constexpr uint16_t  kLongRegion = 7;
+    bool  TryGetShortRegionLabel (uint16_t region, std::wstring & outLabel) const override
+    {
+        outLabel = L"Brief";
+        return region == kShortenedRegion;
+    }
+
+    static constexpr size_t    kWideChars       = 200;   // wider than any row laid out here
+    static constexpr uint32_t  kRegionArgb      = 0xFF2080F0;
+    static constexpr uint16_t  kLongRegion      = 7;
+    static constexpr uint16_t  kShortenedRegion = 8;
 
 private:
     uint64_t          m_count = 0;
@@ -322,6 +330,37 @@ public:
 
         Assert::IsTrue (lines > 0, L"no outline was drawn");
         Assert::IsTrue (label,     L"no label was drawn");
+    }
+
+
+    TEST_METHOD (ALabelWiderThanTheRowIsDrawnShortWithTheFullOneAsItsTip)
+    {
+        RegionHexSource       source (256, { { 32, 64, RegionHexSource::kShortenedRegion } });
+        DxuiHexView           view;
+        MockDxuiPainter       painter;
+        MockDxuiTextRenderer  text;
+        MockDxuiTheme         theme;
+        std::wstring          tip;
+        RECT                  anchor = {};
+        bool                  isTip  = false;
+
+
+
+        view.SetSource      (&source);
+        view.SetShowRegions (true);
+        LayOut (view);
+        view.Paint (painter, text, theme);
+
+        for (const RecordedTextCall & call : text.Calls())
+        {
+            if (call.kind == RecordedTextKind::DrawString && call.text == L"Brief")
+            {
+                isTip = view.TryGetLabelTipAt (POINT { (LONG) (call.x + 1.0f), (LONG) (call.y + 1.0f) }, anchor, tip);
+            }
+        }
+
+        Assert::IsTrue   (isTip, L"the shorter label wasn't drawn with a tip");
+        Assert::AreEqual (std::wstring (RegionHexSource::kWideChars, L'W'), tip);
     }
 
 
