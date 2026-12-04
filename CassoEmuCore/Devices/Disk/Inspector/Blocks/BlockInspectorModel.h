@@ -10,6 +10,7 @@
 #include "Devices/Disk/Inspector/Blocks/BlockImageFile.h"
 #include "Devices/Disk/Inspector/Blocks/BlockInspectorWorker.h"
 #include "Devices/Disk/Inspector/Blocks/BlockMap.h"
+#include "Devices/Disk/Inspector/Blocks/FileBlockList.h"
 #include "Devices/Disk/Inspector/Blocks/VolumeComparison.h"
 #include "Devices/Disk/Inspector/Blocks/IBlockMapCache.h"
 #include "Devices/Disk/OffsetBlockStore.h"
@@ -69,7 +70,8 @@ struct BlockBand
 class BlockInspectorModel
 {
 public:
-    static constexpr size_t  kBlockBytes = 512;
+    static constexpr size_t    kBlockBytes      = 512;
+    static constexpr uint32_t  kReadAheadBlocks = 64;    // the blocks read together when one isn't cached
 
     using Block = BlockEditBuffer::Block;
     using Tags  = std::array<Byte, BlockImageFile::kTagBytesPerBlock>;
@@ -91,8 +93,9 @@ public:
 
     //  A block's bytes, its Disk Copy tag bytes and, while comparing, the
     //  other image's block, read and cached. IsLoaded is true once they are.
-    void  LoadBlock (uint32_t block);
-    bool  IsLoaded  (uint32_t block) const;
+    void  LoadBlock        (uint32_t block);
+    void  LoadBlocksAround (uint32_t block);
+    bool  IsLoaded         (uint32_t block) const;
 
     //  A loaded block's Disk Copy tag bytes. False for an image without tag
     //  bytes.
@@ -159,13 +162,15 @@ public:
     //  of files of a volume, such as a directory and the files under it, or
     //  a set of the image's blocks, such as a structure's. The path is the
     //  first file's.
-    bool          HighlightFileAt    (uint32_t block);
-    void          HighlightFiles     (int volume, const vector<int> & files);
-    void          HighlightBlocks    (const vector<uint32_t> & blocks);
-    void          ClearHighlight     ();
-    bool          IsHighlighted      (uint32_t block) const;
-    bool          HasHighlight       () const { return m_highlightFile >= 0 || !m_highlightBlocks.empty(); }
-    std::wstring  GetHighlightedPath () const;
+    bool             HighlightFileAt    (uint32_t block);
+    void             HighlightFiles     (int volume, const vector<int> & files);
+    void             HighlightBlocks    (const vector<uint32_t> & blocks);
+    void             ClearHighlight     ();
+    bool             IsHighlighted      (uint32_t block) const;
+    bool             HasHighlight       () const { return m_highlightFile >= 0 || !m_highlightBlocks.empty(); }
+    uint32_t         GetHighlightSerial () const { return m_highlightSerial; }
+    const uint8_t  * GetHighlightTable  () const;
+    std::wstring     GetHighlightedPath () const;
 
     const vector<BlockBand> &  GetBands () const { return m_bands; }
 
@@ -173,13 +178,14 @@ public:
     //  partitions. Each has its first block in the image, its count of
     //  blocks and its map. FindVolume is -1 for a block in no volume of
     //  blocks.
-    int               GetVolumeCount     () const           { return (int) m_volumes.size(); }
-    uint32_t          GetVolumeFirst     (int volume) const { return m_volumes[volume]->first; }
-    uint32_t          GetVolumeSize      (int volume) const { return m_volumes[volume]->count; }
-    bool              IsSectorVolume     (int volume) const { return m_volumes[volume]->isSectors; }
-    int               GetSectorsPerTrack (int volume) const { return m_volumes[volume]->sectorsPerTrack; }
-    const BlockMap  & GetVolumeMap       (int volume) const { return m_volumes[volume]->map; }
-    int               FindVolume         (uint32_t block) const;
+    int                    GetVolumeCount     () const           { return (int) m_volumes.size(); }
+    uint32_t               GetVolumeFirst     (int volume) const { return m_volumes[volume]->first; }
+    uint32_t               GetVolumeSize      (int volume) const { return m_volumes[volume]->count; }
+    bool                   IsSectorVolume     (int volume) const { return m_volumes[volume]->isSectors; }
+    int                    GetSectorsPerTrack (int volume) const { return m_volumes[volume]->sectorsPerTrack; }
+    const BlockMap       & GetVolumeMap       (int volume) const { return m_volumes[volume]->map; }
+    const FileBlockList  & GetFileBlockList   (int volume, int file) const;
+    int                    FindVolume         (uint32_t block) const;
 
     //  The map of the volume a block is in, with the block's number in it.
     const BlockMap *  FindMap (uint32_t block, uint32_t & outInner) const;
@@ -359,6 +365,7 @@ private:
     void     AddNestedPartitions (size_t container);
     void     ClaimPartition      (BlockMap & map, uint32_t first, const BlockBand & band);
     void     ReadFullMap         (Volume & volume);
+    void     FindHighlightBlocks ();
     uint32_t GetUnitCount        (const Volume & volume) const { return volume.summary ? volume.summary->GetBlockCount() : volume.map.GetBlockCount(); }
     void     FindPlaces          (uint32_t block, vector<Place> & outPlaces) const;
     uint32_t GetUnitBlock        (const Volume & volume, uint32_t unit) const;
@@ -385,7 +392,14 @@ private:
     int                                   m_highlightVolume     = -1;
     int                                   m_highlightFile       = -1;
     vector<bool>                          m_highlightFiles;
-    vector<bool>                          m_highlightBlocks;
+    vector<uint8_t>                       m_highlightBlocks;
+    vector<uint8_t>                       m_highlightFileBlocks;                    // each block of the highlighted files, found in the map of m_highlightGeneration
+    uint32_t                              m_highlightGeneration = UINT32_MAX;
+    uint32_t                              m_highlightSerial     = 0;            // counts the highlight's changes
+    mutable FileBlockList                 m_fileList;                           // the last file's blocks GetFileBlockList made
+    mutable int                           m_fileListVolume      = -1;
+    mutable int                           m_fileListFile        = -1;
+    mutable uint32_t                      m_fileListGeneration  = UINT32_MAX;
     uint32_t                              m_mapBlocks           = 0;
     std::unique_ptr<BlockInspectorModel>  m_otherModel;
     vector<VolumeDifferences>             m_volumeDiffsAll;

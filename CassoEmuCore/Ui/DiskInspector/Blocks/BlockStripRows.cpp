@@ -43,12 +43,12 @@ vector<BlockStripCells::Row> BlockStripRows::Build (const Inputs & in, std::wstr
     {
         volume  = tree.GetItem (file).volume;
         outName = tree.GetItem (file).name;
-        a       = FileBlockList::Make (active.GetVolumeMap (volume), tree.GetItem (file).entry);
+        a       = active.GetFileBlockList (volume, tree.GetItem (file).entry);
         fileB   = in.other != nullptr && volume < in.other->GetVolumeCount() ? BlockCounterpart::FindFile (active.GetVolumeMap (volume), tree.GetItem (file).entry, in.other->GetVolumeMap (volume)) : -1;
 
         if (fileB >= 0)
         {
-            b = FileBlockList::Make (in.other->GetVolumeMap (volume), fileB);
+            b = in.other->GetFileBlockList (volume, fileB);
         }
 
         rows = BlockStripCells::BuildFileRows (a, active.GetVolumeFirst (volume), fileB >= 0 ? &b : nullptr, fileB >= 0 ? in.other->GetVolumeFirst (volume) : 0);

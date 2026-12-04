@@ -1152,9 +1152,9 @@ uint32_t BlockContentsTree::CountEntryBlocks (int volume, int entry) const
     {
         counts->assign (map.entries.size() + 1, 0);
 
-        for (uint32_t block = 0; block < map.GetBlockCount(); block++)
+        for (uint32_t block = 0, total = map.GetBlockCount(); block < total; block++)
         {
-            const BlockOwners  & owners = map.blocks[block].owners;
+            const BlockOwners  & owners = map.blocks.data()[block].owners;
 
             for (const int * owner = owners.begin(); owner != owners.end(); owner++)
             {
