@@ -404,9 +404,9 @@ void CassoExplorerActions::AddImageVerbs (bool onDisk, std::vector<Verb> & inOut
         inOutVerbs.push_back (Verb::OpenWith);
     }
 
+    inOutVerbs.push_back (Verb::OpenInNewCasso);
     inOutVerbs.push_back (Verb::InsertDrive1);
     inOutVerbs.push_back (Verb::InsertDrive2);
-    inOutVerbs.push_back (Verb::OpenInNewCasso);
 
     if (CanInspectSelected())
     {
