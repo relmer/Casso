@@ -792,13 +792,13 @@ public:
         std::vector<std::vector<Byte>>  fields (ThirteenSectorCodec::kSectorsPerTrack);
         std::vector<Byte>               sectors (ThirteenSectorCodec::kImageByteSize, 0xEE);
         std::vector<Byte>               data (DiskFieldFormat::kSectorBytes, 0x5A);
-        std::vector<Byte>               body;
-        Byte                            checksum = 0;
-        Word                            pending  = 0x1FFF;
-        Word                            coverage = 0;
-        Word                            blanks   = 0;
-        Word                            unwritten = 0x0002 | 0x0004;
-        size_t                          sectorOne = (size_t) 1 * DiskFieldFormat::kSectorBytes;
+        std::vector<Byte>  body;
+        Byte               checksum  = 0;
+        Word               pending   = 0x1FFF;
+        Word               coverage  = 0;
+        Word               blanks    = 0;
+        Word               unwritten = 0x0002 | 0x0004;
+        size_t             sectorOne = (size_t) 1 * DiskFieldFormat::kSectorBytes;
 
         DiskFieldFormat::EncodeData (DiskFieldKind::Thirteen, data, body, checksum);
         body.push_back (checksum);
