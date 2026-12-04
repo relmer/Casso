@@ -180,8 +180,9 @@ void CassoLinkDiskTransfer::ReportCapture (LinkOperation & operation, const Cass
         left = std::format (", about {} left", FormatDuration (where.secondsLeft));
     }
 
-    operation.SetDetail (std::format ("{}, track {}, read {} of {}{}", where.pass == 1 ? "whole tracks" : "between tracks",
-                                      FormatPosition (where.position), where.read, where.reads, left));
+    operation.SetDetail (std::format ("{}, track {}, {} {} of {}{}", where.pass == 1 ? "whole tracks" : "between tracks",
+                                      FormatPosition (where.position), where.read > CassoLinkCapture::kWholeReads ? "measuring timing" : "read",
+                                      where.read, where.reads, left));
 
     m_session.Report (operation, where.percent);
 }

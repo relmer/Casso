@@ -1719,6 +1719,7 @@ same disk again, and Archon. The images are in `Downloads\Casso Full Send\CPM`.
 | Archon, 0015 to 0019 | D2 | Raw captures that don't boot | 32:59 to 37:31 |
 | Archon, 0020 | D1 | Raw capture that boots | 34:34 |
 | Archon, 0021 | D2 | Raw capture that boots | 35:10 |
+| Music+Archon, 0022 | D1 | Raw capture that boots | 34:49 |
 
 Each Archon capture is 642 to 666 reads, 16 at 10 cycles and 3 others on most
 tracks: about 12 minutes of stepping and reading and about 19 minutes of
@@ -1742,7 +1743,15 @@ stale "Ready" from the //c led to a speed change the //c didn't answer, and
 the link took 34 seconds to connect. Renaming captures of the same disk can
 move a name to another capture, since their manifest rows have the same hash.
 
-The time left on screen wasn't compared with the time taken on this walk.
+Time left on screen for 0022: 4 to 5 minutes at track 0 of the raw capture,
+then 3:30 taken and 31:06 left at track 1, 34:36 in all, against 34:49. The
+estimate at track 0 counts only the whole reads (T1557). From track 1 it is
+within 1%; on an emulated //c on 2026-11-16 it was about 20% low.
+
+0022 is a second Archon disk with data on tracks 5 and 6, which the first has
+blank. Its tracks are about 0.7% longer, so it was written on a slower drive.
+On the other tracks, 88% to 90% of 0020's 16-byte stretches are found in
+0022, the same as between 0020 and 0021, two reads of one disk.
 
 ## Block inspector redesign, unit tests only (2026-11-30)
 
