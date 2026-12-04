@@ -1643,8 +1643,13 @@ missed nibbles, and failed the Disk II read tests with sector not found.
 On the owner's //c (2026-12-03, the Casso Explorer build of 01:17:58, the
 CassoLink boot disk ejected after the connect): after Space with both drives
 empty, each drive's row was "Unformatted, or no disk". DOS Master
-was sent, and sent again as a duplicate. A raw capture on the //c waits for
-the raw capture fix found in another session.
+was sent, and sent again as a duplicate.
+
+The owner's Full Sends of copy-protected disks the same evening (T707), in
+`Downloads\Casso Full Send`: Archon D2, Ultima IV disk A, Wizardry I disk A,
+DOS 3.2.1 Master and Karateka were each captured raw, and each booted. The
+folder's images match the rows of `manifest.fullsend`. The time left wasn't
+compared with the time taken.
 
 Not done: the IIgs's time with and without T1473.
 
