@@ -657,9 +657,12 @@ void BlockInspectorModel::AddContainingVolume()
 
     m_volumes.insert (m_volumes.begin(), std::move (volume));
 
+    //  The partitions are then volumes inside the first, as in a partition
+    //  of a partition map.
     for (BlockBand & band : m_bands)
     {
-        band.volume += band.volume >= 0 ? 1 : 0;
+        band.volume   += band.volume >= 0 ? 1 : 0;
+        band.isNested  = !band.isMap;
     }
 }
 

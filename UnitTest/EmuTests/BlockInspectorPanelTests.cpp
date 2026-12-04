@@ -21,6 +21,7 @@
 #include "Ui/DiskInspector/Blocks/BlockMapView.h"
 #include "Ui/DiskInspector/InspectorMarquee.h"
 #include "Core/NumberFormat.h"
+#include "Core/UnicodeSymbols.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -1235,7 +1236,7 @@ public:
         panel.Paint  (painter, text, theme);
         panel.Paint  (painter, text, theme);
 
-        Assert::IsTrue (HasText (text, std::format (L"Block {} - File data - SEED", block).c_str()), L"the file's block has no such label");
+        Assert::IsTrue (HasText (text, std::format (L"Block {0} {1} File data {1} SEED", block, s_kpszMiddleDot).c_str()), L"the file's block has no such label");
     }
 
 

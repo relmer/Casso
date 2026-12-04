@@ -654,9 +654,12 @@ std::vector<BrowserModel::AddressSegment> BrowserModel::GetAddressSegments (cons
                     break;
                 }
 
-                segments.push_back (AddressSegment { label, Location::MakePartition (location.path) });
-
-                if (location.kind != Location::Kind::Partition)
+                //  A partition's volume takes the partition's place.
+                if (location.kind == Location::Kind::Partition)
+                {
+                    segments.push_back (AddressSegment { label, Location::MakePartition (location.path) });
+                }
+                else
                 {
                     segments.push_back (AddressSegment { root.getVolumeLabel ? root.getVolumeLabel (location.path) : label, Location::MakeDiskImage (location.path) });
                 }

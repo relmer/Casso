@@ -108,6 +108,7 @@ void BlockMapView::Refresh()
     ClampPan();
 
     ReadBlocks();
+    ReadFrames();
 
     key = { isOpen ? m_model->GetMapGeneration() : UINT32_MAX - m_progressUpdates, count, m_grid.GetCellCount(), m_grid.GetGroup(), m_grid.GetColumns(), m_rangeFirst };
 
@@ -1035,19 +1036,22 @@ bool BlockMapView::OnMouse (const DxuiMouseEvent & ev)
     int64_t  cell     = FindCellAt (p);
     bool     isInside = PtInRect (&bounds, p) != FALSE;
     int64_t  now      = (int64_t) GetTickCount64();
+    POINT    before   = m_pointerPx;
+    bool     isFaded  = false;
 
 
 
     if (ev.kind == DxuiMouseEventKind::Leave)
     {
         m_hoverCell = -1;
+        m_pointerPx = { INT_MIN, INT_MIN };
 
         if (m_onHover)
         {
             m_onHover (L"");
         }
 
-        return false;
+        return m_frames.IsFadeChanged (before, m_pointerPx, m_scaler);
     }
 
     if (ev.kind == DxuiMouseEventKind::Wheel)
@@ -1063,6 +1067,10 @@ bool BlockMapView::OnMouse (const DxuiMouseEvent & ev)
 
     if (ev.kind == DxuiMouseEventKind::Move || ev.kind == DxuiMouseEventKind::Enter)
     {
+        //  A label near the pointer fades; the frames take no input.
+        m_pointerPx = isInside ? p : POINT { INT_MIN, INT_MIN };
+        isFaded     = m_frames.IsFadeChanged (before, m_pointerPx, m_scaler);
+
         if (m_isPressed && !m_isPanning && (std::abs (p.x - m_pressAt.x) > GetSystemMetrics (SM_CXDRAG) / 2 || std::abs (p.y - m_pressAt.y) > GetSystemMetrics (SM_CYDRAG) / 2))
         {
             m_isPanning = true;
@@ -1089,7 +1097,7 @@ bool BlockMapView::OnMouse (const DxuiMouseEvent & ev)
             }
         }
 
-        return m_isPressed;
+        return m_isPressed || isFaded;
     }
 
     if (ev.button != DxuiMouseButton::Left || m_model == nullptr || !m_onSelect)
@@ -1336,6 +1344,8 @@ void BlockMapView::PaintCells (IDxuiPainter & painter, IDxuiTextRenderer & text,
     }
 
     PaintLabels (text, palette, grid, left, top);
+
+    m_frames.Paint (painter, text, theme, m_scaler, m_grid, left, top, m_pointerPx);
 
     //  Where the marquee is drawn in the top layer, it isn't drawn here.
     if (m_hasHighlight && InspectorMarquee::GetPart() != InspectorMarquee::Part::Glow)
@@ -1773,8 +1783,15 @@ std::wstring BlockMapView::GetBlockLabel (uint32_t block) const
     {
         owners = owners.substr (0, end);
         slash  = owners.find_last_of (L'/');
+        owners = slash == std::wstring::npos ? owners : owners.substr (slash + 1);
+    }
 
-        return slash == std::wstring::npos ? owners : owners.substr (slash + 1);
+    //  A block of an inner volume in none of its files is in the outer
+    //  volume's file for the whole inner volume. Its frame has that label,
+    //  so the block has its role's label, and free space has none.
+    if (!owners.empty() && !IsFrameLabel (block, owners))
+    {
+        return owners;
     }
 
     if (m_model->GetMapLabel (block) != nullptr)
@@ -1783,6 +1800,78 @@ std::wstring BlockMapView::GetBlockLabel (uint32_t block) const
     }
 
     return role == SectorRole::Free ? std::wstring() : BlockMap::GetRoleName (role);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockMapView::IsFrameLabel
+//
+//  Whether an image's block is in a frame with the label.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BlockMapView::IsFrameLabel (uint32_t block, const std::wstring & label) const
+{
+    uint32_t  inner = block - m_rangeFirst;
+
+
+
+    for (const BlockMapFrames::Frame & frame : m_frames.GetFrames())
+    {
+        if (block >= m_rangeFirst && inner >= frame.first && inner - frame.first < frame.count && frame.label == label)
+        {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockMapView::ReadFrames
+//
+//  A frame around each volume inside another, over the part of it in the
+//  map's range.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockMapView::ReadFrames()
+{
+    vector<BlockMapFrames::Frame>  frames;
+    uint32_t                       first  = 0;
+    uint32_t                       end    = 0;
+
+
+
+    if (m_model == nullptr || !m_model->IsOpen())
+    {
+        m_frames.SetFrames ({});
+        return;
+    }
+
+    for (const BlockBand & band : m_model->GetBands())
+    {
+        first = std::max (band.first, m_rangeFirst);
+        end   = std::min (band.first + band.count, m_rangeFirst + m_blockCount);
+
+        if (!band.isNested || first >= end)
+        {
+            continue;
+        }
+
+        frames.push_back ({ first - m_rangeFirst, end - first, band.label });
+    }
+
+    m_frames.SetFrames (std::move (frames));
 }
 
 

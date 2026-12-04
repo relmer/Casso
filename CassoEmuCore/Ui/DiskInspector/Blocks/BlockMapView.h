@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "Devices/Disk/Inspector/Blocks/BlockInspectorModel.h"
+#include "Ui/DiskInspector/Blocks/BlockMapFrames.h"
 #include "Ui/DiskInspector/Blocks/BlockMapGrid.h"
 #include "Ui/DiskInspector/DiskInspectorPalette.h"
 #include "Ui/DiskInspector/InspectorViewModel.h"
@@ -187,6 +188,8 @@ private:
     static uint32_t  GetFileColor      (int64_t key, bool isDark);
     void             ReadLabels        (const RECT & grid);
     std::wstring     GetBlockLabel     (uint32_t block) const;
+    bool             IsFrameLabel      (uint32_t block, const std::wstring & label) const;
+    void             ReadFrames        ();
     void             BuildStops        ();
     void             ZoomAbout         (double zoom, POINT anchorPx);
     void             ClampPan          ();
@@ -280,4 +283,6 @@ private:
     POINT                       m_pressAt          = {};
     POINT                       m_lastAt           = {};
     int64_t                     m_lastClickMs      = 0;
+    BlockMapFrames              m_frames;   // the outlines around the volumes inside the range's volume
+    POINT                       m_pointerPx        = { INT_MIN, INT_MIN };   // the pointer, or INT_MIN off the map
 };

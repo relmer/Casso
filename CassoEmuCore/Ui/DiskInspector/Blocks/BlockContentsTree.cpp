@@ -1413,7 +1413,7 @@ bool BlockContentsTree::HasCard() const
 
     for (const BlockBand & band : m_model->GetBands())
     {
-        count += (!band.isMap && band.volume >= 0) ? 1 : 0;
+        count += (!band.isMap && !band.isNested && band.volume >= 0) ? 1 : 0;
     }
 
     return count > 1;
