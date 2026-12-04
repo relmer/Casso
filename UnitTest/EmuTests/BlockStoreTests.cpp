@@ -2,6 +2,7 @@
 #include "../EhmTestHelper.h"
 #include "FakeDiskFileIo.h"
 #include "Devices/Disk/BlockImage.h"
+#include "Devices/Disk/CachingBlockStore.h"
 #include "Devices/Disk/DosOrderBlockStore.h"
 #include "Devices/Disk/FilePath.h"
 #include "Devices/Disk/FileBlockStore.h"
@@ -175,5 +176,65 @@ public:
         AssertSucceeded (view.ReadBlocks (0, ProDosSkeleton::kTotalBlocks, read));
         Assert::IsTrue (read == dos, L"the write changed that slice alone");
         Assert::IsTrue (device.GetBytes() != blocks, L"and the device's blocks");
+    }
+
+
+    //  A memory store with a log of the reads made of it, as first block and count.
+    class LoggingBlockStore : public IBlockStore
+    {
+    public:
+        explicit LoggingBlockStore (uint32_t blocks) : m_store (vector<Byte> ((size_t) blocks * kBlockBytes, 0)) {}
+
+        uint32_t  GetBlockCount() const override { return m_store.GetBlockCount(); }
+        HRESULT   WriteBlocks   (uint32_t first, std::span<const Byte> bytes) override { return m_store.WriteBlocks (first, bytes); }
+        HRESULT   Commit        () override { return m_store.Commit(); }
+
+        HRESULT ReadBlocks (uint32_t first, uint32_t count, std::span<Byte> outBytes) override
+        {
+            reads.push_back ({ first, count });
+
+            return m_store.ReadBlocks (first, count, outBytes);
+        }
+
+        vector<std::pair<uint32_t, uint32_t>>  reads;
+
+    private:
+        MemoryBlockStore  m_store;
+    };
+
+
+    TEST_METHOD (Caching_ReadsMissingChunksInAscendingOrder)
+    {
+        static constexpr uint32_t  kStoreBlocks = 96;
+        static constexpr uint32_t  kChunk       = 16;
+
+        LoggingBlockStore  inner (kStoreBlocks);
+        CachingBlockStore  cache (inner);
+        vector<Byte>       one (kBlockBytes, 0);
+        vector<Byte>       all ((size_t) kStoreBlocks * kBlockBytes, 0);
+        size_t             i    = 0;
+
+
+
+        //  Cache chunks 4 and 1 in that order, then read all six chunks.
+        AssertSucceeded (cache.ReadBlocks (4 * kChunk, 1, one));
+        AssertSucceeded (cache.ReadBlocks (1 * kChunk, 1, one));
+        inner.reads.clear();
+
+        AssertSucceeded (cache.ReadBlocks (0, kStoreBlocks, all));
+
+        Assert::AreEqual ((size_t) 3, inner.reads.size(), L"the missing chunks are three runs");
+
+        for (i = 1; i < inner.reads.size(); i++)
+        {
+            Assert::IsTrue (inner.reads[i].first > inner.reads[i - 1].first, L"each read starts after the one before it");
+        }
+
+        Assert::AreEqual ((uint32_t) 0,           inner.reads[0].first);
+        Assert::AreEqual ((uint32_t) kChunk,      inner.reads[0].second);
+        Assert::AreEqual ((uint32_t) (2 * kChunk), inner.reads[1].first);
+        Assert::AreEqual ((uint32_t) (2 * kChunk), inner.reads[1].second);
+        Assert::AreEqual ((uint32_t) (5 * kChunk), inner.reads[2].first);
+        Assert::AreEqual ((uint32_t) kChunk,      inner.reads[2].second);
     }
 };

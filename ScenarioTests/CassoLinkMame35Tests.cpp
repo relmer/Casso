@@ -40,6 +40,9 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //    disk sends its Ready.
 //  - "iigs" runs MAME's apple2gs with the modem port on a socket to a Wi-Fi
 //    modem connection, which listens, and the universal disk dials it.
+//  - "iie" runs MAME's apple2ee with a Super Serial Card in slot 2 and the
+//    Apple II 3.5" Disk Controller Card in slot 7, with a TCP serial
+//    connection to the card's socket.
 //
 //  Both run through scripts\EmuTargets\Mame.ps1 with -Disks35.
 //
@@ -63,6 +66,8 @@ public:
         std::string                        run       = EmulatorLink::GetSetting ("CASSO_35_EMULATOR");
         std::filesystem::path              folder    = std::filesystem::temp_directory_path() / "Casso35";
         bool                               isPlus    = run == "iicplus";
+        bool                               isIIe     = run == "iie";
+        bool                               isTcp     = isPlus || isIIe;
         LinkShimOptions                    options;
         std::vector<Byte>                  bootDisk;
         std::vector<Byte>                  blank (kBlocks * BlockBootBuilder::kBlockSize, 0);
@@ -75,20 +80,20 @@ public:
         std::unique_ptr<CassoLinkSession>  session;
         CassoLinkSettings                  settings;
         EmulatorLink::Process              emulator;
-        const wchar_t                    * target    = isPlus ? L"IIcPlus" : L"IIgsModem";
+        const wchar_t                    * target    = isPlus ? L"IIcPlus" : isIIe ? L"IIeSuperDrive" : L"IIgsModem";
         int                                drive     = -1;
         std::string                        listed;
 
 
 
-        if (!isPlus && run != "iigs")
+        if (!isTcp && run != "iigs")
         {
-            Logger::WriteMessage ("NOT RUN: set CASSO_35_EMULATOR to iicplus or iigs to run CassoLink from 3.5-inch drives in MAME\n");
+            Logger::WriteMessage ("NOT RUN: set CASSO_35_EMULATOR to iicplus, iigs or iie to run CassoLink from 3.5-inch drives in MAME\n");
             return;
         }
 
         options.baud = kBaud;
-        options.dial = isPlus ? std::string() : std::format ("ATDT127.0.0.1:{}", kPort);
+        options.dial = isTcp ? std::string() : std::format ("ATDT127.0.0.1:{}", kPort);
         AssertSucceeded (LinkProgram::BuildUniversalBlockBootDisk (options, kBlocks, bootDisk));
         AssertSucceeded (ProDosSkeleton::Write (blank, "DRIVETWO"));
         AssertSucceeded (ProDosVolume (blank).Write (FilePath::Parse ("HELLO"), onDisk, volume));
@@ -98,7 +103,7 @@ public:
         EmulatorLink::WriteHostFile (folder / "volume.po", volume);
 
         settings.name      = "Mame35";
-        settings.transport = isPlus ? LinkTransport::Tcp : LinkTransport::WifiModem;
+        settings.transport = isTcp ? LinkTransport::Tcp : LinkTransport::WifiModem;
         settings.address   = std::format ("127.0.0.1:{}", kPort);
         settings.baud      = kBaud;
 
@@ -107,7 +112,7 @@ public:
 
         //  A Wi-Fi modem connection listens before MAME starts; a TCP serial
         //  connection to MAME's socket starts once MAME runs.
-        if (!isPlus)
+        if (!isTcp)
         {
             AssertSucceeded (session->Start (settings));
         }
@@ -117,7 +122,7 @@ public:
                                                                                    (folder / "boot.po").wstring(), (folder / "volume.po").wstring(), kPort)),
                         folder);
 
-        if (isPlus)
+        if (isTcp)
         {
             AssertSucceeded (session->Start (settings));
         }
@@ -190,6 +195,50 @@ public:
     //  pause ends it. Each of the three disks has an image in the folder.
     TEST_METHOD (AFullSend_EjectsEach35Disk_AndSendsTheOneInserted_OnAnAppleIIgs)
     {
+        if (EmulatorLink::GetSetting ("CASSO_35_EMULATOR") != "iigs")
+        {
+            Logger::WriteMessage ("NOT RUN: set CASSO_35_EMULATOR to iigs to run a Full Send from 3.5-inch drives in MAME\n");
+            return;
+        }
+
+        RunFullSend ("iigs");
+    }
+
+
+
+    //  The same on MAME's //c Plus (T1474), which has one 3.5-inch drive: the
+    //  boot disk is sent and ejected, and the second disk is put in that drive
+    //  and sent.
+    TEST_METHOD (AFullSend_EjectsThe35Disk_AndSendsTheOneInserted_OnAnAppleIIcPlus)
+    {
+        if (EmulatorLink::GetSetting ("CASSO_35_EMULATOR") != "iicplus")
+        {
+            Logger::WriteMessage ("NOT RUN: set CASSO_35_EMULATOR to iicplus to run a Full Send from the 3.5-inch drive in MAME\n");
+            return;
+        }
+
+        RunFullSend ("iicplus");
+    }
+
+
+
+    //  The same on MAME's //e with the Apple II 3.5" Disk Controller Card
+    //  (T1474).
+    TEST_METHOD (AFullSend_EjectsEach35Disk_AndSendsTheOneInserted_OnAnAppleIIeWithTheCard)
+    {
+        if (EmulatorLink::GetSetting ("CASSO_35_EMULATOR") != "iie")
+        {
+            Logger::WriteMessage ("NOT RUN: set CASSO_35_EMULATOR to iie to run a Full Send from the 3.5-inch card's drives in MAME\n");
+            return;
+        }
+
+        RunFullSend ("iie");
+    }
+
+
+
+    static void  RunFullSend (const std::string & run)
+    {
         static constexpr DWORD         kSendMs  = 60 * 60 * 1000;
         static constexpr DWORD         kPollMs  = 1000;
         static constexpr const char *  kFolder  = "C:\\Box";
@@ -211,17 +260,18 @@ public:
         FullSendSnapshot                   snapshot;
         ULONGLONG                          deadline  = 0;
         std::string                        saved;
+        bool                               isPlus    = run == "iicplus";
+        bool                               isIIe     = run == "iie";
+        bool                               isTcp     = isPlus || isIIe;
+        const wchar_t                    * target    = isPlus ? L"IIcPlus" : isIIe ? L"IIeSuperDrive" : L"IIgsModem";
+        const char                       * first     = "flop3";
+        const char                       * second    = isPlus ? "" : "flop4";
+        size_t                             expected  = isPlus ? 2 : 3;
 
 
-
-        if (EmulatorLink::GetSetting ("CASSO_35_EMULATOR") != "iigs")
-        {
-            Logger::WriteMessage ("NOT RUN: set CASSO_35_EMULATOR to iigs to run a Full Send from 3.5-inch drives in MAME\n");
-            return;
-        }
 
         options.baud = kBaud;
-        options.dial = std::format ("ATDT127.0.0.1:{}", kPort);
+        options.dial = isTcp ? std::string() : std::format ("ATDT127.0.0.1:{}", kPort);
         AssertSucceeded (LinkProgram::BuildUniversalBlockBootDisk (options, kBlocks, bootDisk));
         AssertSucceeded (ProDosSkeleton::Write (blank, "DRIVETWO"));
         AssertSucceeded (ProDosVolume (blank).Write (FilePath::Parse ("HELLO"), EmulatorLink::MakeBinary (1500, 9), volume));
@@ -240,9 +290,11 @@ public:
             std::ofstream  lua (folder / "insert.lua");
 
             lua << "local path = [[" << (folder / "later.po").string() << "]]\n"
+                << "local first, second = '" << first << "', '" << second << "'\n"
+                << "local target = (second == '') and first or second\n"
                 << "local drives, had, done = {}, {}, false\n"
                 << "for tag, image in pairs (manager.machine.images) do\n"
-                << "  if image.brief_instance_name == 'flop3' or image.brief_instance_name == 'flop4' then drives[#drives + 1] = image end\n"
+                << "  if image.brief_instance_name == first or image.brief_instance_name == second then drives[#drives + 1] = image end\n"
                 << "end\n"
                 << "local frames = 0\n"
                 << "insertHook = emu.add_machine_frame_notifier (function()\n"
@@ -253,9 +305,13 @@ public:
                 << "  for i, image in ipairs (drives) do\n"
                 << "    if image.exists then had[i] = true; empty = false end\n"
                 << "  end\n"
-                << "  if empty and had[1] and had[2] then\n"
+                << "  local all = true\n"
+                << "  for i = 1, #drives do\n"
+                << "    if not had[i] then all = false end\n"
+                << "  end\n"
+                << "  if empty and all then\n"
                 << "    for i, image in ipairs (drives) do\n"
-                << "      if image.brief_instance_name == 'flop4' then image:load (path) end\n"
+                << "      if image.brief_instance_name == target then image:load (path) end\n"
                 << "    end\n"
                 << "    done = true\n"
                 << "  end\n"
@@ -263,21 +319,32 @@ public:
         }
 
         settings.name      = "Mame35";
-        settings.transport = LinkTransport::WifiModem;
+        settings.transport = isTcp ? LinkTransport::Tcp : LinkTransport::WifiModem;
         settings.address   = std::format ("127.0.0.1:{}", kPort);
         settings.baud      = kBaud;
 
         session = std::make_unique<CassoLinkSession> (factory, linkFolder, fileIo, sink);
         session->SetConnectTimeout (kConnectMs);
-        AssertSucceeded (session->Start (settings));
 
-        emulator.stopCommand = EmulatorLink::MakeTargetCommand (L"Mame.ps1", L"-Target IIgsModem -Stop");
-        emulator.Start (EmulatorLink::MakeTargetCommand (L"Mame.ps1", std::format (L"-Target IIgsModem -Disk1 \"{}\" -Disk2 \"{}\" -Port {} -Disks35 -Script \"{}\" -Headless",
+        //  A Wi-Fi modem connection listens before MAME starts; a TCP serial
+        //  connection to MAME's socket starts once MAME runs.
+        if (!isTcp)
+        {
+            AssertSucceeded (session->Start (settings));
+        }
+
+        emulator.stopCommand = EmulatorLink::MakeTargetCommand (L"Mame.ps1", std::format (L"-Target {} -Stop", target));
+        emulator.Start (EmulatorLink::MakeTargetCommand (L"Mame.ps1", std::format (L"-Target {} -Disk1 \"{}\" -Disk2 \"{}\" -Port {} -Disks35 -Script \"{}\" -Headless", target,
                                                                                    (folder / "boot.po").wstring(), (folder / "volume.po").wstring(), kPort,
                                                                                    (folder / "insert.lua").wstring())),
                         folder);
 
-        Assert::IsTrue (sink.WaitForState (LinkState::Ready, kConnectMs), L"the IIgs boots the 800K universal disk and connects");
+        if (isTcp)
+        {
+            AssertSucceeded (session->Start (settings));
+        }
+
+        Assert::IsTrue (sink.WaitForState (LinkState::Ready, kConnectMs), L"the Apple boots the 800K universal disk and connects");
 
         send = session->FullSend (kFolder, "", "");
         session->PressFullSendKey (CassoLinkCodec::kKeySpace);
@@ -289,7 +356,7 @@ public:
             std::this_thread::sleep_for (std::chrono::milliseconds (kPollMs));
             snapshot = session->GetFullSendStatus().GetSnapshot();
         }
-        while (snapshot.disks.size() < 3 && GetTickCount64() < deadline && !sink.WaitForDone (send, 0));
+        while (snapshot.disks.size() < expected && GetTickCount64() < deadline && !sink.WaitForDone (send, 0));
 
         for (const auto & [path, bytes] : fileIo.files)
         {
@@ -297,13 +364,13 @@ public:
         }
 
         Logger::WriteMessage (("Saved:" + saved + "\n").c_str());
-        Assert::AreEqual<size_t> (3, snapshot.disks.size(), TextEncoding::NarrowToWide (std::format ("each disk is sent, the third on its insert; {:08X} {}; saved:{}", (uint32_t) send->result, send->message, saved)).c_str());
+        Assert::AreEqual<size_t> (expected, snapshot.disks.size(), TextEncoding::NarrowToWide (std::format ("each disk is sent, the last on its insert; {:08X} {}; saved:{}", (uint32_t) send->result, send->message, saved)).c_str());
 
         session->PressFullSendKey (CassoLinkCodec::kKeyQuit);
         Assert::IsTrue (sink.WaitForDone (send, kFileMs), L"Q ends the Full Send");
-        Assert::IsTrue (send->message.find ("3 sent") != std::string::npos, TextEncoding::NarrowToWide (send->message).c_str());
+        Assert::IsTrue (send->message.find (std::format ("{} sent", expected)) != std::string::npos, TextEncoding::NarrowToWide (send->message).c_str());
 
-        for (const std::vector<Byte> * disk : { &bootDisk, &volume, &later })
+        for (const std::vector<Byte> * disk : isPlus ? std::vector<const std::vector<Byte> *> { &bootDisk, &later } : std::vector<const std::vector<Byte> *> { &bootDisk, &volume, &later })
         {
             bool  isSent = std::any_of (fileIo.files.begin(), fileIo.files.end(), [disk] (const auto & entry) { return IsImageOf (entry.second, *disk); });
 
