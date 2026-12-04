@@ -45,6 +45,10 @@ DxuiDialogController::DxuiDialogController (IDxuiDialogHost & host, DxuiFocusMan
 
 void DxuiDialogController::Begin (const IDxuiTheme * theme, int defaultButtonId, bool modal, IDxuiControl * initialFocus)
 {
+    DxuiButton  * defaultButton = nullptr;
+
+
+
     m_defaultButtonId = defaultButtonId;
     m_modalResult     = IDCANCEL;
     m_isModalDone     = false;
@@ -56,6 +60,14 @@ void DxuiDialogController::Begin (const IDxuiTheme * theme, int defaultButtonId,
     m_focus.SetTheme (theme);
     m_focus.Attach   (&m_root);
     m_focus.Rebuild();
+
+    //  A dialog of buttons alone, such as a message box, starts on its default
+    //  button, as Windows' message box does, so Tab moves on from it.
+    if (initialFocus == nullptr && dynamic_cast<DxuiButton *> (m_focus.GetTabOrderAt (0)) != nullptr)
+    {
+        defaultButton = FindButtonById (&m_root, defaultButtonId);
+        initialFocus  = defaultButton;
+    }
 
     m_focus.FocusInitial (initialFocus);
 }
