@@ -1346,6 +1346,7 @@
     <ClCompile Include="Ui\DiskInspector\Blocks\BlockHeaderView.cpp" />
     <ClCompile Include="Ui\DiskInspector\Blocks\BlockHexPane.cpp" />
     <ClCompile Include="Seams\Win32DriveSpace.cpp" />
+    <ClCompile Include="Ui\DiskInspector\Blocks\BlockMapFrames.cpp" />
     <ClCompile Include="Ui\DiskInspector\Blocks\BlockMapGrid.cpp" />
     <ClCompile Include="Ui\DiskInspector\Blocks\BlockMapView.cpp" />
     <ClCompile Include="Ui\DiskInspector\Blocks\BlockContentsView.cpp" />
@@ -2598,6 +2599,7 @@
     <ClInclude Include="Ui\DiskInspector\Blocks\BlockHexPane.h" />
     <ClInclude Include="Seams\IDriveSpace.h" />
     <ClInclude Include="Seams\Win32DriveSpace.h" />
+    <ClInclude Include="Ui\DiskInspector\Blocks\BlockMapFrames.h" />
     <ClInclude Include="Ui\DiskInspector\Blocks\BlockMapGrid.h" />
     <ClInclude Include="Ui\DiskInspector\Blocks\BlockMapView.h" />
     <ClInclude Include="Ui\DiskInspector\Blocks\BlockContentsView.h" />
