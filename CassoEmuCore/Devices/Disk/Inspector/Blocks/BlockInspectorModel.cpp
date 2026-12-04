@@ -1045,6 +1045,7 @@ bool BlockInspectorModel::GoForward()
 HRESULT BlockInspectorModel::ReadStoredBlock (uint32_t block, Block & outBytes)
 {
     HRESULT       hr     = S_OK;
+    HRESULT       runHr  = E_FAIL;
     auto          cached = m_stored.find (block);
     uint32_t      first  = block - block % kReadAheadBlocks;
     uint32_t      count  = std::min (kReadAheadBlocks, GetBlockCount() - first);
@@ -1060,8 +1061,6 @@ HRESULT BlockInspectorModel::ReadStoredBlock (uint32_t block, Block & outBytes)
         outBytes = cached->second;
         BAIL_OUT_IF (true, S_OK);
     }
-
-    HRESULT runHr = E_FAIL;
 
     run.resize ((size_t) count * each.size());
 
