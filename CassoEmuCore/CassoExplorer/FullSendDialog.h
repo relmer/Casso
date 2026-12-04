@@ -63,6 +63,11 @@ public:
     static constexpr float  kThumbDip       = 4.0f;    // a list's scroll thumb
     static constexpr float  kThumbGutterDip = 8.0f;    // and the gutter at the list's right it's drawn in
 
+    //  The disks done list's file and file system columns, as fractions of its width
+    //  when a raw capture's times widen the status column.
+    static constexpr float  kTimedFileFraction   = 0.22f;
+    static constexpr float  kTimedSystemFraction = 0.10f;
+
     //  A map cell's largest size, under the pointer, and the range in tracks
     //  either side over which cells are magnified.
     static constexpr float  kMagnifyMax          = 3.0f;
@@ -100,6 +105,11 @@ public:
 
     static std::wstring  DescribeTotals   (const FullSendTotals & totals);
     static std::wstring  DescribeStatus   (const FullSendRow & row);
+    static std::wstring  DescribeDone     (const FullSendDoneDisk & disk);
+
+    //  A raw capture's time on the disk and on the line, after a middle dot;
+    //  empty with no time on the line.
+    static std::wstring  DescribeCaptureTime (double diskSeconds, double lineSeconds);
 
     //  The status bar's line for a session in progress: its connection, the
     //  drive, its disk, the percentage, the time left and the disks done.

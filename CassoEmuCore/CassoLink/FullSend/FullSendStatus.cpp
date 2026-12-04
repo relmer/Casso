@@ -559,13 +559,21 @@ void FullSendStatus::EndDisk (int drive, const FullSendRow & row, uint64_t bytes
     done.fileSystem = status.fileSystem;
     done.seconds    = m_seconds() - status.started;
 
+    if (isRaw)
+    {
+        done.diskSeconds = status.diskSeconds;
+        done.lineSeconds = status.lineSeconds;
+    }
+
     m_snapshot.disks.insert (m_snapshot.disks.begin(), done);
 
-    totals.duplicates  += isDuplicate ? 1 : 0;
-    totals.sent        += isDuplicate ? 0 : 1;
-    totals.rawCaptures += isRaw ? 1 : 0;
-    totals.badSectors  += (!isRaw && (row.unreadable != 0 || row.unreliable != 0)) ? 1 : 0;
-    totals.bytes       += bytes;
+    totals.duplicates         += isDuplicate ? 1 : 0;
+    totals.sent               += isDuplicate ? 0 : 1;
+    totals.rawCaptures        += isRaw ? 1 : 0;
+    totals.badSectors         += (!isRaw && (row.unreadable != 0 || row.unreliable != 0)) ? 1 : 0;
+    totals.bytes              += bytes;
+    totals.captureDiskSeconds += done.diskSeconds;
+    totals.captureLineSeconds += done.lineSeconds;
 
     if (!isDuplicate)
     {

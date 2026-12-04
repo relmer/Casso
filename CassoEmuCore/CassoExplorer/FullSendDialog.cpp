@@ -778,7 +778,8 @@ void FullSendPanel::DescribeHeading (const FullSendDriveStatus & drive, std::wst
 //
 //  FullSendPanel::DescribeTimes
 //
-//  Empty for a drive with no disk begun.
+//  Empty for a drive with no disk begun. A raw capture's time on the disk and
+//  on the line follows the time it took, once it is done.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -791,7 +792,7 @@ std::wstring FullSendPanel::DescribeTimes (const FullSendDriveStatus & drive)
 
     if (done)
     {
-        return std::format (L"Took {}", FormatSeconds (drive.elapsed));
+        return std::format (L"Took {}", FormatSeconds (drive.elapsed)) + (drive.positions.empty() ? std::wstring() : DescribeCaptureTime (drive.diskSeconds, drive.lineSeconds));
     }
 
     if (drive.state == FullSendDiskState::Failed)
@@ -888,7 +889,33 @@ std::wstring FullSendPanel::DescribeCapture (const FullSendDriveStatus & drive)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  FullSendPanel::DescribeCaptureTime
+//
+//  A raw capture's time on the disk and on the line, after a middle dot.
+//  Empty with no time on the line, as for a disk not captured raw.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring FullSendPanel::DescribeCaptureTime (double diskSeconds, double lineSeconds)
+{
+    if (lineSeconds <= 0.0)
+    {
+        return std::wstring();
+    }
+
+    return std::format (L" {} {} on the disk, {} on the line", s_kpszMiddleDot, FormatSeconds (diskSeconds), FormatSeconds (lineSeconds));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  FullSendPanel::DescribeTotals
+//
+//  The raw captures' summed time on the disk and on the line ends the text,
+//  when there is one.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -925,6 +952,8 @@ std::wstring FullSendPanel::DescribeTotals (const FullSendTotals & totals)
     {
         text += std::format (L", {} per disk, {:.1f} MB", FormatSeconds (totals.average), (double) totals.bytes / (1024.0 * 1024.0));
     }
+
+    text += DescribeCaptureTime (totals.captureDiskSeconds, totals.captureLineSeconds);
 
     return text;
 }
@@ -987,6 +1016,24 @@ std::wstring FullSendPanel::DescribeStatus (const FullSendRow & row)
     }
 
     return std::wstring (row.verification == FullSendManifest::kVerifyFull ? L"Sent, verified" : L"Sent") + boot;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendPanel::DescribeDone
+//
+//  A disk done's status in words, and for a raw capture its time on the disk
+//  and on the line after it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring FullSendPanel::DescribeDone (const FullSendDoneDisk & disk)
+{
+    return DescribeStatus (disk.row) + DescribeCaptureTime (disk.diskSeconds, disk.lineSeconds);
 }
 
 
@@ -1687,8 +1734,18 @@ float FullSendPanel::PaintDisks (IDxuiPainter & painter, IDxuiTextRenderer & tex
     float    system = width * 0.14f;
     float    took   = width * 0.08f;
     float    status = width - drive - number - file - system - took;
+    bool     timed  = std::any_of (m_view.snapshot.disks.begin(), m_view.snapshot.disks.end(), [] (const FullSendDoneDisk & disk) { return disk.lineSeconds > 0.0; });
 
 
+
+    //  The status column has the time on the disk and on the line after a
+    //  raw capture's status, so it takes room from the file and file system columns.
+    if (timed)
+    {
+        file   = width * kTimedFileFraction;
+        system = width * kTimedSystemFraction;
+        status = width - drive - number - file - system - took;
+    }
 
     DrawLine (text, count > 0 ? std::format (L"Disks done: {}", count) : std::wstring (L"Disks done"),
               left, top, width, theme.HeadingForeground(), true);
@@ -1716,7 +1773,7 @@ float FullSendPanel::PaintDisks (IDxuiPainter & painter, IDxuiTextRenderer & tex
             DrawLine (text, std::format (L"{:04}", disk.row.sequence), x, top, number, theme.ForegroundMuted());
             DrawLine (text, name, x + number, top, file, theme.Foreground());
             DrawLine (text, TextEncoding::NarrowToWide (disk.fileSystem), x + number + file, top, system, theme.ForegroundMuted());
-            DrawLine (text, DescribeStatus (disk.row), x + number + file + system, top, status, theme.ForegroundMuted());
+            DrawLine (text, DescribeDone (disk), x + number + file + system, top, status, theme.ForegroundMuted());
             DrawLine (text, (disk.seconds > 0.0) ? FormatSeconds (disk.seconds) : std::wstring(), left + width - took, top, took, theme.ForegroundMuted(), false, DxuiTextHAlign::Right);
 
             if (!disk.row.file.empty())
