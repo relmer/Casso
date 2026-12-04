@@ -112,6 +112,11 @@ public:
 
     IDiskFileIo &  GetFileIo () { return m_fileIo; }
 
+    //  For a pass over every file of one image: a large block image stays open
+    //  for List and Read while the file's size and time match, so its catalog
+    //  is read once.
+    void  KeepImageOpen () { m_isImageKept = true; }
+
     //  Reads through the volume layer.
     Result  List (const std::string & imagePath, VolumeListing & outListing, VolumeKind & outKind) { return List (imagePath, std::string(), outListing, outKind); }
 
@@ -232,4 +237,5 @@ private:
     const FilesystemChoices  * m_choices       = nullptr;
     std::mutex                 m_openLock;
     OpenBlockVolume            m_open;
+    bool                       m_isImageKept   = false;
 };

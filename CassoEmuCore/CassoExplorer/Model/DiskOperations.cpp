@@ -344,18 +344,41 @@ bool DiskOperations::TryEditCardVolume (const std::string & imagePath, const std
 
 DiskOperations::Result DiskOperations::List (const std::string & imagePath, const std::string & directory, VolumeListing & outListing, VolumeKind & outKind)
 {
-    ListingVolume  opened;
-    Result         result = OpenForListing (imagePath, opened);
-    HRESULT        hr     = S_OK;
+    ListingVolume                 opened;
+    Result                        result;
+    HRESULT                       hr     = S_OK;
+    const IVolume               * volume = nullptr;
+    std::unique_lock<std::mutex>  lock (m_openLock, std::defer_lock);
 
 
 
     outListing = VolumeListing();
-    outKind    = opened.kind;
+
+    if (m_isImageKept)
+    {
+        lock.lock();
+
+        if (TryOpenBlockVolume (imagePath))
+        {
+            volume  = m_open.volume.get();
+            outKind = m_open.kind;
+        }
+        else
+        {
+            lock.unlock();
+        }
+    }
+
+    if (volume == nullptr)
+    {
+        result  = OpenForListing (imagePath, opened);
+        volume  = opened.volume.get();
+        outKind = opened.kind;
+    }
 
     if (result.Succeeded())
     {
-        hr = opened.volume->EnumerateDirectory (FilePath::Parse (directory), outListing);
+        hr = volume->EnumerateDirectory (FilePath::Parse (directory), outListing);
 
         result.listingDamaged = !outListing.damage.empty();
 
@@ -474,8 +497,9 @@ DiskOperations::Result DiskOperations::Read (const std::string & imagePath, cons
 //
 //  DiskOperations::TryOpenBlockVolume
 //
-//  The block image open for Read when it is the same file, opened recently,
-//  with the same choice of file system. Otherwise the file is opened again.
+//  The block image open for Read when it is the same file with the same choice
+//  of file system, opened recently or after KeepImageOpen. Otherwise the file
+//  is opened again.
 //  False, with nothing open, for an image that isn't a large block image.
 //  The caller locks m_openLock.
 //
@@ -493,7 +517,7 @@ bool DiskOperations::TryOpenBlockVolume (const std::string & imagePath)
                           m_open.choice == choice                       &&
                           m_open.stamp.sizeBytes == stamp.sizeBytes     &&
                           m_open.stamp.modifiedUnix == stamp.modifiedUnix &&
-                          now - m_open.openedMs < kReuseMs;
+                          (m_isImageKept || now - m_open.openedMs < kReuseMs);
     bool        opened  = false;
 
 

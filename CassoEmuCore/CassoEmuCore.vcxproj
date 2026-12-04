@@ -239,6 +239,7 @@
     <ClCompile Include="CassoExplorer\Model\KrunchMap.cpp" />
     <ClCompile Include="CassoExplorer\Model\IconSizeSteps.cpp" />
     <ClCompile Include="CassoExplorer\Model\ImageFileSearchSources.cpp" />
+    <ClCompile Include="CassoExplorer\Model\ImageSearch.cpp" />
     <ClCompile Include="CassoExplorer\Model\CollectionWalk.cpp" />
     <ClCompile Include="CassoExplorer\Model\CollectionResults.cpp" />
     <ClCompile Include="CassoExplorer\Model\DiskImagePictures.cpp" />
@@ -1702,6 +1703,7 @@
     <ClInclude Include="CassoExplorer\Model\KrunchMap.h" />
     <ClInclude Include="CassoExplorer\Model\IconSizeSteps.h" />
     <ClInclude Include="CassoExplorer\Model\ImageFileSearchSources.h" />
+    <ClInclude Include="CassoExplorer\Model\ImageSearch.h" />
     <ClInclude Include="CassoExplorer\Model\CollectionWalk.h" />
     <ClInclude Include="CassoExplorer\Model\CollectionResults.h" />
     <ClInclude Include="CassoExplorer\Model\DiskImagePictures.h" />

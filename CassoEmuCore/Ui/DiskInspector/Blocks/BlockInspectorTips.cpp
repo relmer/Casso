@@ -49,12 +49,39 @@ void BlockInspectorTips::OnMouse (const DxuiMouseEvent & ev)
 {
     if (ev.kind == DxuiMouseEventKind::Move)
     {
-        Update (ev.positionDip);
+        m_moved   = ev.positionDip;
+        m_isMoved = true;
     }
     else if (ev.kind == DxuiMouseEventKind::Down || ev.kind == DxuiMouseEventKind::Wheel || ev.kind == DxuiMouseEventKind::Leave)
     {
+        m_isMoved = false;
         m_tooltip.RequestHide ((int64_t) GetTickCount64());
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorTips::Tick
+//
+//  The tip is updated once a frame, for the last place the pointer moved
+//  to. Moving the tip's window is slow, and the pointer moves many times
+//  between frames.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockInspectorTips::Tick (int64_t nowMs)
+{
+    if (m_isMoved)
+    {
+        m_isMoved = false;
+        Update (m_moved);
+    }
+
+    m_tooltip.Tick (nowMs);
 }
 
 

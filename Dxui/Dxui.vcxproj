@@ -272,6 +272,7 @@
     <ClCompile Include="Theme\DxuiDarkTheme.cpp" />
     <ClCompile Include="Window\DxuiDragDropTarget.cpp" />
     <ClCompile Include="Window\DxuiDragRegion.cpp" />
+    <ClCompile Include="Window\DxuiFramePacer.cpp" />
     <ClCompile Include="Window\DxuiCaptionBar.cpp" />
     <ClCompile Include="Window\DxuiSystemButton.cpp" />
     <ClCompile Include="Window\DxuiRenderTarget.cpp" />
@@ -442,6 +443,7 @@
     <ClInclude Include="Theme\DxuiDarkTheme.h" />
     <ClInclude Include="Window\DxuiDragDropTarget.h" />
     <ClInclude Include="Window\DxuiDragRegion.h" />
+    <ClInclude Include="Window\DxuiFramePacer.h" />
     <ClInclude Include="Window\DxuiCaptionBar.h" />
     <ClInclude Include="Window\DxuiSystemButton.h" />
     <ClInclude Include="Window\DxuiRenderTarget.h" />

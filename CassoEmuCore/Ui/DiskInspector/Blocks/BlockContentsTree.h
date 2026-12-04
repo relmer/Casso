@@ -155,19 +155,22 @@ private:
     void                  AddRows             (int item, const vector<bool> & isOnPath);
     bool                  IsCovering          (const BlockContentsItem & item, uint32_t block) const;
     vector<std::wstring>  BuildEntryCells     (const BlockContentsItem & item) const;
+    uint32_t              CountEntryBlocks    (int volume, int entry) const;
     vector<int>           GetVolumes          () const;
     vector<int>           FindContainers      (const vector<int> & volumes) const;
     vector<int>           GetPartitionBands   () const;
     static LPCWSTR        GetStructureName    (BlockStructure structure, uint32_t tree);
 
-    const BlockInspectorModel   * m_model = nullptr;
-    vector<BlockContentsItem>     m_items;
-    vector<int>                   m_roots;
-    vector<int>                   m_rows;
-    vector<int>                   m_volumes;
-    vector<int>                   m_containers;       // for each of m_volumes, the volume it is inside, or -1
-    vector<int>                   m_volumeItems;      // for each volume of the model, its item, or -1
-    vector<vector<int>>           m_entryItems;       // for each volume, each entry's item, or -1
-    vector<vector<vector<int>>>   m_childEntries;     // for each volume, each directory's entries, the volume directory's first
-    std::wstring                  m_query;
+    const BlockInspectorModel         * m_model                 = nullptr;
+    vector<BlockContentsItem>           m_items;
+    vector<int>                         m_roots;
+    vector<int>                         m_rows;
+    vector<int>                         m_volumes;
+    vector<int>                         m_containers;                           // for each of m_volumes, the volume it is inside, or -1
+    vector<int>                         m_volumeItems;                          // for each volume of the model, its item, or -1
+    vector<vector<int>>                 m_entryItems;                           // for each volume, each entry's item, or -1
+    vector<vector<vector<int>>>         m_childEntries;                         // for each volume, each directory's entries, the volume directory's first
+    std::wstring                        m_query;
+    mutable vector<vector<uint32_t>>    m_entryBlocks;                          // for each volume, each entry's block count, counted on first use
+    mutable uint32_t                    m_entryBlocksGeneration = UINT32_MAX;   // the map generation m_entryBlocks was counted from
 };

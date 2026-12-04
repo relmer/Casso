@@ -73,6 +73,10 @@ void BlockInspectorPanel::Init (BlockInspectorModel * model, BlockInspectorWorke
     }
 
     m_jobs.SetWorker   (worker);
+
+    //  In a window, a block read is waited for briefly, so the hex view
+    //  isn't drawn empty and then again with its bytes.
+    m_jobs.SetShortWaitMs (hwnd != nullptr ? kShortJobWaitMs : 0);
     m_jobs.SetOnQueued ([this] ()
     {
         UpdateBusy();
@@ -1143,7 +1147,7 @@ void BlockInspectorPanel::Refresh()
     if (!blocks.empty())
     {
         m_jobs.QueueJob ({ L"", false,
-                    [model, blocks] (BlockJobProgress & progress) { (void) progress; for (uint32_t block : blocks) { model->LoadBlock (block); } },
+                    [model, blocks] (BlockJobProgress & progress) { (void) progress; for (uint32_t block : blocks) { model->LoadBlocksAround (block); } },
                     [this] () { Refresh(); } });
         return;
     }
@@ -1197,7 +1201,7 @@ void BlockInspectorPanel::RefreshScrolled()
     if (!blocks.empty())
     {
         m_jobs.QueueJob ({ L"", false,
-                    [model, blocks] (BlockJobProgress & progress) { (void) progress; for (uint32_t block : blocks) { model->LoadBlock (block); } },
+                    [model, blocks] (BlockJobProgress & progress) { (void) progress; for (uint32_t block : blocks) { model->LoadBlocksAround (block); } },
                     [this] () { RefreshScrolled(); } });
         return;
     }

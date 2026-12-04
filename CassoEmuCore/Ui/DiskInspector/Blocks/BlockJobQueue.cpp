@@ -19,6 +19,7 @@
 void BlockJobQueue::QueueJob (BlockInspectorWorker::Job job)
 {
     BlockJobProgress  progress;
+    bool              isShort = job.label.empty();
 
 
 
@@ -34,6 +35,16 @@ void BlockJobQueue::QueueJob (BlockInspectorWorker::Job job)
     if (m_onQueued)
     {
         m_onQueued();
+    }
+
+    //  A short job that ends within the wait has its completion run here,
+    //  so a frame isn't drawn without what the job read. A job that takes
+    //  longer, on a slow card, completes after a later frame.
+    if (isShort && !m_isWaiting && m_shortWaitMs != 0 && m_worker->WaitForWorkFor (m_shortWaitMs))
+    {
+        m_isWaiting = true;
+        m_worker->RunFinished();
+        m_isWaiting = false;
     }
 }
 

@@ -228,12 +228,10 @@ private:
     void                          RebuildActionTips    ();
     void                          BindStatusFaces      ();
     std::wstring                  GetSpeedLabel        () const;
-    std::wstring                  GetMonitorColorLabel () const;
     std::wstring                  GetThemeLabel        () const;
 
-    std::vector<DxuiToolbar::Entry>  MakeEntries            (std::span<const ToolbarRow> rows) const;
-    DxuiToolbar::DecorationFn        MakePickerDecoration   ();
-    DxuiToolbar::DecorationFn        MakePhosphorDecoration ();
+    std::vector<DxuiToolbar::Entry>  MakeEntries          (std::span<const ToolbarRow> rows) const;
+    DxuiToolbar::DecorationFn        MakePickerDecoration ();
 
     std::vector<DxuiPopupMenuItem>  BuildPlayerSubmenu (size_t player, const InputModeRules::PlayerRow & row);
     void                            AddModeChoices     (size_t                                                 player,

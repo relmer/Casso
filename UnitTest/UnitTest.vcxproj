@@ -676,6 +676,7 @@
     <ClCompile Include="CassoExplorer\ChooseDetailsModelTests.cpp" />
     <ClCompile Include="CassoExplorer\IconSizeStepsTests.cpp" />
     <ClCompile Include="CassoExplorer\ImageFileSearchSourcesTests.cpp" />
+    <ClCompile Include="CassoExplorer\ImageSearchTests.cpp" />
     <ClCompile Include="CassoExplorer\CollectionToolsTests.cpp" />
     <ClCompile Include="CassoExplorer\PreviewSaveChoicesTests.cpp" />
     <ClCompile Include="CassoExplorer\PreviewStepsTests.cpp" />
@@ -1026,6 +1027,7 @@
     <ClCompile Include="Dxui\DxuiHwndSourceAdoptModeTests.cpp" />
     <ClCompile Include="Dxui\DxuiSystemSettingsTests.cpp" />
     <ClCompile Include="Dxui\DxuiColorTests.cpp" />
+    <ClCompile Include="Dxui\DxuiFramePacerTests.cpp" />
     <ClCompile Include="Dxui\DxuiTextRunsTests.cpp" />
     <ClCompile Include="Dxui\DxuiHwndSourcePlacementTests.cpp" />
     <ClCompile Include="Dxui\DxuiHwndSourceClientTests.cpp" />

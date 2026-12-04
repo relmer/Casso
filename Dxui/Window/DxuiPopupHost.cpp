@@ -721,6 +721,9 @@ HRESULT DxuiPopupHost::Update (const RECT & anchorRectScreen, SIZE sizeDip)
     RECT     workArea   = {};
     RECT     placedRect = {};
     RECT     windowRect = {};
+    RECT     priorRect  = m_windowRectScreenPx;
+    bool     isSameSize = false;
+    UINT     flags      = SWP_NOACTIVATE;
 
 
 
@@ -754,8 +757,21 @@ HRESULT DxuiPopupHost::Update (const RECT & anchorRectScreen, SIZE sizeDip)
     //  clipped at the old width.
     SetCompositionSize (windowRect.right - windowRect.left, windowRect.bottom - windowRect.top);
 
-    SetWindowPos (m_hwnd, HWND_TOPMOST, windowRect.left, windowRect.top, windowRect.right - windowRect.left, windowRect.bottom - windowRect.top,
-                  SWP_NOACTIVATE);
+    //  A tip that follows the pointer is moved every frame. A move without
+    //  a change of size doesn't raise the window again, copy its old bits
+    //  or redraw it, each of which is slow and none of which a window drawn
+    //  from a swap chain needs. A window already in place isn't moved.
+    isSameSize = windowRect.right - windowRect.left == priorRect.right - priorRect.left && windowRect.bottom - windowRect.top == priorRect.bottom - priorRect.top;
+
+    if (isSameSize)
+    {
+        flags |= SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOCOPYBITS | SWP_NOREDRAW | SWP_NOSENDCHANGING;
+    }
+
+    if (!isSameSize || windowRect.left != priorRect.left || windowRect.top != priorRect.top)
+    {
+        SetWindowPos (m_hwnd, HWND_TOPMOST, windowRect.left, windowRect.top, windowRect.right - windowRect.left, windowRect.bottom - windowRect.top, flags);
+    }
 
     RenderNow();
 

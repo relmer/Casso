@@ -86,6 +86,10 @@ public:
     //  Blocks until every job queued so far has run its work. For tests.
     void  WaitForWork ();
 
+    //  Waits a limited time for every job queued so far to run its work.
+    //  False when the time ran out first.
+    bool  WaitForWorkFor (uint32_t ms);
+
 private:
     void  Run ();
 
