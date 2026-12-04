@@ -676,6 +676,7 @@
     <ClCompile Include="CassoExplorer\ChooseDetailsModelTests.cpp" />
     <ClCompile Include="CassoExplorer\IconSizeStepsTests.cpp" />
     <ClCompile Include="CassoExplorer\ImageFileSearchSourcesTests.cpp" />
+    <ClCompile Include="CassoExplorer\ImageSearchTests.cpp" />
     <ClCompile Include="CassoExplorer\CollectionToolsTests.cpp" />
     <ClCompile Include="CassoExplorer\PreviewSaveChoicesTests.cpp" />
     <ClCompile Include="CassoExplorer\PreviewStepsTests.cpp" />
