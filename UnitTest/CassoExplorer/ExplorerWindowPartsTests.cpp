@@ -1094,6 +1094,38 @@ public:
     }
 
 
+    //  A pane automatic preview opened closes on opening the selected image,
+    //  and opens again on going back to it.
+    TEST_METHOD (AutoPreview_ReopensOnGoingBackToTheSelectedImage)
+    {
+        Rig  rig;
+
+
+
+        rig.Seed ("CassoExplorer/prodos.po", L"C:\\Disks\\prodos.po");
+        rig.Open();
+
+        Assert::IsTrue (rig.browser.GetNavigator().NavigateToAddress (L"C:\\Disks"));
+        rig.parts->listPane.FillList();
+        rig.parts->preview.FillPreview();
+
+        Assert::IsTrue (rig.parts->listPane.SelectRowNamed (L"prodos.po"));
+        rig.parts->preview.FillPreview();
+        Assert::IsTrue (rig.prefs.previewVisible, L"selecting an image opens the pane");
+
+        Assert::IsTrue (rig.browser.GetNavigator().NavigateToAddress (L"C:\\Disks\\prodos.po"));
+        rig.parts->listPane.FillList();
+        rig.parts->preview.FillPreview();
+        Assert::IsFalse (rig.prefs.previewVisible, L"opening the image closes the pane");
+
+        Assert::IsTrue (rig.browser.GetNavigator().GoBack());
+        rig.parts->listPane.FillList();
+        rig.parts->preview.FillPreview();
+        Assert::IsFalse (rig.browser.GetSelectedRows().empty(), L"going back selects the image");
+        Assert::IsTrue (rig.prefs.previewVisible, L"the pane opens again");
+    }
+
+
     //  With Options' setting on, Enter on a file in the list expands its
     //  preview, turning the pane on.
     TEST_METHOD (Enter_ExpandsTheFilesPreviewWhenOptionsSetsIt)
