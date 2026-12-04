@@ -106,6 +106,21 @@ public:
             L"Error message must mention 'ROM file not found'");
     }
 
+    TEST_METHOD (Load_MissingRomAllowed_LeavesThePathEmpty)
+    {
+        std::string            json  = MinimalJson();
+        MachineConfig          config;
+        std::string            error;
+        std::vector<fs::path>  paths = { "/mock" };
+
+
+
+        AssertSucceeded (MachineConfigLoader::Load (json, "TestMachine", paths, MockResolveNone, config, error, MissingRomPolicy::Allow),
+                         TextEncoding::NarrowToWide (error).c_str());
+        Assert::IsFalse (config.systemRom.file.empty());
+        Assert::IsTrue  (config.systemRom.resolvedPath.empty());
+    }
+
     TEST_METHOD (Load_MissingName_ReturnsError)
     {
         MachineConfig          config;

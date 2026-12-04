@@ -3,8 +3,8 @@
 #include "Pch.h"
 
 #include "Config/StockMachineList.h"
+#include "Core/MachineConfig.h"
 
-struct MachineConfig;
 class JsonValue;
 
 
@@ -40,7 +40,8 @@ public:
 
     //  The machine's configuration with the user's saved changes to it, read
     //  from `configPath` unless a newer build wrote it. `outDefaultJson` is
-    //  the configuration without the changes.
+    //  the configuration without the changes. Pass MissingRomPolicy::Allow to
+    //  inspect a machine whose ROMs aren't downloaded yet.
     static HRESULT                        LoadSavedConfig (HINSTANCE                      hInstance,
                                                            const std::wstring           & machineName,
                                                            const fs::path               & configPath,
@@ -48,5 +49,6 @@ public:
                                                            const std::vector<fs::path>  & romSearchPaths,
                                                            MachineConfig                & outConfig,
                                                            JsonValue                    & outDefaultJson,
-                                                           std::string                  & outError);
+                                                           std::string                  & outError,
+                                                           MissingRomPolicy               missingRoms = MissingRomPolicy::Fail);
 };
