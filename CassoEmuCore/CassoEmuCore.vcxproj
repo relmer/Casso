@@ -1079,6 +1079,7 @@
       <ObjectFileName>$(IntDir)bzip2\</ObjectFileName>
     </ClCompile>
     <ClCompile Include="Devices\Disk\Archives\NuFxArchive.cpp" />
+    <ClCompile Include="Devices\Disk\Archives\AppleLinkArchive.cpp" />
     <ClCompile Include="Devices\Disk\Archives\BinaryTwoArchive.cpp" />
     <ClCompile Include="Devices\Disk\Archives\GzipFile.cpp" />
     <ClCompile Include="Devices\Disk\Archives\ArchiveVolume.cpp" />
@@ -2157,6 +2158,7 @@
     <ClInclude Include="Devices\Disk\Archives\ContainerDiskFileIo.h" />
     <ClInclude Include="Devices\Disk\Archives\Bzip2Decoder.h" />
     <ClInclude Include="Devices\Disk\Archives\NuFxArchive.h" />
+    <ClInclude Include="Devices\Disk\Archives\AppleLinkArchive.h" />
     <ClInclude Include="Devices\Disk\Archives\BinaryTwoArchive.h" />
     <ClInclude Include="Devices\Disk\Archives\GzipFile.h" />
     <ClInclude Include="Devices\Disk\Archives\ArchiveVolume.h" />

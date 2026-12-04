@@ -51,7 +51,7 @@ static constexpr DiskHelpPage::DiskCommandHelp  s_kDiskCommandHelp[] =
         //  what the rows cannot: where a directory goes, and the short forms.
         "A directory after the image lists that directory instead of the volume directory, on a ProDOS disk. -r and -s do what --recurse does."
         " A folder in place of <image> lists every disk image in it and its subfolders as CSV: path, container, file system, volume name, file count,"
-        " free space, CRC-32 and SHA-256. Images in ZIP, gzip, ShrinkIt and Binary II files, in partitions and on other images are"
+        " free space, CRC-32 and SHA-256. Images in ZIP, gzip, ShrinkIt, Binary II and AppleLink files, in partitions and on other images are"
         " listed too, with each container in the path.",
         "CassoCli disk list mydisk.dsk" 
     },
@@ -273,7 +273,7 @@ static constexpr DiskHelpPage::DiskCommandHelp  s_kDiskCommandHelp[] =
         "Check a disk image's or an archive's structure",
         "CassoCli disk test <image>",
         nullptr,
-        "Lists each problem found: blocks or sectors claimed twice or marked wrongly, catalog damage, and in a ShrinkIt archive each record whose data doesn't match its CRC.",
+        "Lists each problem found: blocks or sectors claimed twice or marked wrongly, catalog damage, and in a ShrinkIt or AppleLink archive each record that is cut short, doesn't expand, or doesn't match its CRC.",
         "CassoCli disk test games.shk"
     },
 
