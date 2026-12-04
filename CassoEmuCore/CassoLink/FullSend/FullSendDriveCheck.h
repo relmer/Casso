@@ -37,6 +37,7 @@ struct FullSendCheckedDisk
     std::string        system;                  // a blank disk's file system
     bool               noSectors   = false;     // track 0 has no sector that reads
     bool               isRawOnly   = false;     // and a raw read of it repeats, so a disk is in the drive
+    bool               hasSixteen  = false;     // and a track other than track 0 has 16-sector sectors that read
 
     bool  IsReadWhole (int track) const { return std::find (wholeTracks.begin(), wholeTracks.end(), track) != wholeTracks.end(); }
 };

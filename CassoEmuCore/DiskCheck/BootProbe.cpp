@@ -386,6 +386,7 @@ void BootProbe::ReadLoop (MachineHost & host, const Limits & limits, Trace & ioT
     size_t                 window   = (std::min) (count, (size_t) (std::max) (limits.settledSlices, 1));
     Word                   lowest   = 0xFFFF;
     Word                   highest  = 0;
+    std::vector<Word>      sampled;
 
 
 
@@ -404,10 +405,13 @@ void BootProbe::ReadLoop (MachineHost & host, const Limits & limits, Trace & ioT
         highest = (std::max) (highest, pc);
     }
 
+    sampled = ioTrace.endPcs;
+
     for (size_t at = count - window; at < count; at++)
     {
         lowest  = (std::min) (lowest, ioTrace.samples[at].pc);
         highest = (std::max) (highest, ioTrace.samples[at].pc);
+        sampled.push_back (ioTrace.samples[at].pc);
     }
 
     if (highest >= lowest && highest - lowest <= kLoopSpan && highest < kIoSpace - 2)
@@ -415,6 +419,73 @@ void BootProbe::ReadLoop (MachineHost & host, const Limits & limits, Trace & ioT
         for (int address = lowest; address <= highest + 2; address++)
         {
             ioTrace.loopBytes.push_back (host.GetMemoryBus().ReadByte ((Word) address));
+        }
+    }
+    else
+    {
+        ReadSteppedLoop (host, sampled, ioTrace);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BootProbe::ReadSteppedLoop
+//
+//  A loop that spans more than kLoopSpan bytes, or runs in ROM, has no one
+//  range to read. The machine runs kLoopSteps instructions, one at a time.
+//  If every address in the second half is also in the first half, those
+//  addresses are the loop. The bytes of their instructions are read when
+//  every sampled address is in the loop too, so a program that was
+//  elsewhere while the screen was settled is not in it.
+//  A runaway program that executes zeros is such a loop: each zero is a
+//  BRK, which goes through the monitor's IRQ routine and the BRK vector
+//  back to address zero. An address in the I/O page is not read, since a
+//  read there has an effect. The I/O page byte is used in its place.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BootProbe::ReadSteppedLoop (MachineHost & host, const std::vector<Word> & sampled, Trace & ioTrace)
+{
+    static constexpr Word  kIoSpace    = 0xC000;
+    static constexpr Word  kIoEnd      = 0xC100;
+    static constexpr Byte  kIoPage     = 0xC0;
+    static constexpr int   kInstrBytes = 3;
+    std::vector<Word>      pcs;
+    std::set<Word>         firstHalf;
+    bool                   isClosed    = true;
+
+
+
+    for (int step = 0; step < kLoopSteps; step++)
+    {
+        pcs.push_back (host.GetCpu()->GetPC());
+        host.RunCycles (1);
+    }
+
+    firstHalf.insert (pcs.begin(), pcs.begin() + kLoopSteps / 2);
+
+    for (size_t at = kLoopSteps / 2; isClosed && at < pcs.size(); at++)
+    {
+        isClosed = firstHalf.contains (pcs[at]);
+    }
+
+    for (size_t at = 0; isClosed && at < sampled.size(); at++)
+    {
+        isClosed = firstHalf.contains (sampled[at]);
+    }
+
+    for (Word pc : firstHalf)
+    {
+        for (int offset = 0; isClosed && offset < kInstrBytes; offset++)
+        {
+            Word  address = (Word) (pc + offset);
+            bool  isIo    = address >= kIoSpace && address < kIoEnd;
+
+            ioTrace.loopBytes.push_back (isIo ? kIoPage : host.GetMemoryBus().ReadByte (address));
         }
     }
 }

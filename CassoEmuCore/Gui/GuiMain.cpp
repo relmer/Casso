@@ -595,6 +595,11 @@ static HRESULT LoadLaunchConfig (
     canOpen = !plan.IsRefused();
     CBRN (canOpen, plan.refusal.c_str());
 
+    //  The cards and drives added to the copy may require ROMs too.
+    hr = AssetBootstrap::DownloadCardRoms (hInstance, plan.config, romSearchPaths, prefs.activeTheme, outUserExited, error);
+    CHRN (hr, format (L"Asset download failed:\n{}", TextEncoding::NarrowToWide (error)).c_str());
+    BAIL_OUT_IF (outUserExited, S_OK);
+
     hr = LaunchPlacement::ResolveFirmware (plan, machine->id, romSearchPaths, PathResolver::FindFile, error);
     CHRN (hr, format (L"Failed to load machine config:\n{}", TextEncoding::NarrowToWide (error)).c_str());
 
@@ -614,7 +619,8 @@ Error:
 //  LoadSavedForImage
 //
 //  The machine's saved config, after the download dialog for its missing
-//  ROMs when `runDownloader` is set.
+//  ROMs when `runDownloader` is set. Without it, missing ROMs don't fail the
+//  load.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -634,6 +640,7 @@ static HRESULT LoadSavedForImage (
     fs::path   configPath;
     JsonValue  defaultJson;
     bool       hasDisk     = false;
+    auto       missingRoms = runDownloader ? MissingRomPolicy::Fail : MissingRomPolicy::Allow;
 
 
 
@@ -655,7 +662,7 @@ static HRESULT LoadSavedForImage (
     }
 
     hr = StockMachines::LoadSavedConfig (hInstance, machineName, configPath, AssetBootstrap::GetAssetBaseDirectory().wstring(),
-                                         outRomSearchPaths, outConfig, defaultJson, outError);
+                                         outRomSearchPaths, outConfig, defaultJson, outError, missingRoms);
     CHR (hr);
 
 Error:
@@ -671,8 +678,9 @@ Error:
 //  CheckSavedMachines
 //
 //  The picker's rows: every saved machine checked against the image. A
-//  machine whose config doesn't load, such as one without its ROMs, can't
-//  open the image, and the reason is its row's warning.
+//  machine's missing ROMs are downloaded once it's chosen. A machine whose
+//  config doesn't load can't open the image, and the reason is its row's
+//  warning.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -811,6 +819,11 @@ static HRESULT LoadOpenConfig (
 
     canOpen = !plan.IsRefused();
     CBRN (canOpen, plan.refusal.c_str());
+
+    //  The cards and drives added to a temporary copy may require ROMs too.
+    hr = AssetBootstrap::DownloadCardRoms (hInstance, plan.config, romSearchPaths, prefs.activeTheme, outUserExited, error);
+    CHRN (hr, format (L"Asset download failed:\n{}", TextEncoding::NarrowToWide (error)).c_str());
+    BAIL_OUT_IF (outUserExited, S_OK);
 
     hr = LaunchPlacement::ResolveFirmware (plan, machine->id, romSearchPaths, PathResolver::FindFile, error);
     CHRN (hr, format (L"Failed to load machine config:\n{}", TextEncoding::NarrowToWide (error)).c_str());

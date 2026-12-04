@@ -6,6 +6,7 @@
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/PascalVolume.h"
 #include "Machines/Apple2/Common/SectorDecodeReport.h"
+#include "Machines/Apple2/Common/ThirteenSectorCodec.h"
 #include "Machines/Apple2/Common/VolumeImage.h"
 
 
@@ -16,18 +17,23 @@
 //
 //  FullSendProtection::Find
 //
+//  A 13-sector disk's .d13 buffer is judged as a 16-sector image is, except
+//  for its boot loader: the loaders GetBootFamily recognizes are 16-sector
+//  ones, so a 13-sector disk has no boot loader sign.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 ProtectionSigns FullSendProtection::Find (const std::vector<Byte> & image)
 {
     ProtectionSigns  signs;
-    VolumeKind       kind    = VolumeKind::Unknown;
-    BootFamily       family  = BootFamily::None;
-    bool             uniform = false;
+    VolumeKind       kind       = VolumeKind::Unknown;
+    BootFamily       family     = BootFamily::None;
+    bool             uniform    = false;
+    bool             isThirteen = image.size() == ThirteenSectorCodec::kImageByteSize;
 
 
 
-    if (image.size() != (size_t) NibbleFormat::kImageByteSize)
+    if (image.size() != (size_t) NibbleFormat::kImageByteSize && !isThirteen)
     {
         return signs;
     }
@@ -40,7 +46,7 @@ ProtectionSigns FullSendProtection::Find (const std::vector<Byte> & image)
     //  empty and then isn't recognized. A disk with every byte the same has
     //  no file system and no loader.
     signs.isUnrecognized = kind == VolumeKind::Unknown && family != BootFamily::Cpm && !uniform;
-    signs.hasOtherBoot   = family == BootFamily::Other && !uniform;
+    signs.hasOtherBoot   = family == BootFamily::Other && !uniform && !isThirteen;
     signs.hasDiskCode    = (kind == VolumeKind::Dos33 || kind == VolumeKind::ProDos || kind == VolumeKind::Pascal) && FindDiskCode (kind, image, signs.diskCodeFile);
 
     return signs;

@@ -573,6 +573,26 @@ struct MachineConfig
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MissingRomPolicy
+//
+//  Fail     A missing system, character or slot ROM fails the load.
+//  Allow    The load succeeds, and the missing ROM's resolved path is empty.
+//           For inspecting a machine whose ROMs aren't downloaded yet.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+enum class MissingRomPolicy
+{
+    Fail,
+    Allow,
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MachineConfigLoader
 //
 //  Parses machine JSON into a MachineConfig, resolving ROM references through
@@ -666,7 +686,8 @@ public:
                                     const vector<fs::path> & searchPaths,
                                     const FileResolver     & resolver,
                                     MachineConfig          & outConfig,
-                                    string                 & outError);
+                                    string                 & outError,
+                                    MissingRomPolicy         missingRoms = MissingRomPolicy::Fail);
 
     static HRESULT CollectRomFiles (const string           & jsonText,
                                     vector<string>         & outFiles,
@@ -731,14 +752,16 @@ private:
                                        const vector<fs::path> & searchPaths,
                                        const FileResolver     & resolver,
                                        MachineConfig          & outConfig,
-                                       string                 & outError);
+                                       string                 & outError,
+                                       MissingRomPolicy         missingRoms);
 
     static HRESULT LoadCharacterRom   (const JsonValue        & charRomObj,
                                        const string           & machineName,
                                        const vector<fs::path> & searchPaths,
                                        const FileResolver     & resolver,
                                        MachineConfig          & outConfig,
-                                       string                 & outError);
+                                       string                 & outError,
+                                       MissingRomPolicy         missingRoms);
 
     static HRESULT LoadInternalDevices (const JsonValue & devArray,
                                         MachineConfig   & outConfig,
@@ -750,7 +773,8 @@ private:
                                        const vector<fs::path> & searchPaths,
                                        const FileResolver     & resolver,
                                        MachineConfig          & outConfig,
-                                       string                 & outError);
+                                       string                 & outError,
+                                       MissingRomPolicy         missingRoms);
 
     static void    LoadKeyboardConfig (const JsonValue & keyboard, MachineConfig & outConfig);
 
