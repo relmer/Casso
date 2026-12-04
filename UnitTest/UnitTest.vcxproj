@@ -440,6 +440,7 @@
     <ClCompile Include="EmuTests\BlockStoreTests.cpp" />
     <ClCompile Include="EmuTests\ResourceForkTests.cpp" />
     <ClCompile Include="EmuTests\NuLzwTests.cpp" />
+    <ClCompile Include="EmuTests\AppleLinkArchiveTests.cpp" />
     <ClCompile Include="EmuTests\SqueezeLzcTests.cpp" />
     <ClCompile Include="EmuTests\ContainerPathTests.cpp" />
     <ClCompile Include="EmuTests\ZipAppleDoubleTests.cpp" />
