@@ -397,7 +397,7 @@ VolumeFacts CassoExplorerBrowser::ReadVolumeFacts (const std::string & path)
 
     if (SUCCEEDED (hr) && contents.kind != VolumeKind::Unknown && contents.kind != VolumeKind::Archive)
     {
-        facts.fileSystem = TextEncoding::NarrowToWide (VolumeImage::GetSystemName (contents.kind));
+        facts.fileSystem = TextEncoding::NarrowToWide (VolumeImage::GetSystemName (contents.kind, contents.listing));
         facts.volumeName = TextEncoding::NarrowToWide (CollectionWalk::GetVolumeName (contents.listing));
         facts.kind       = contents.kind;
         facts.summary    = contents.listing;
