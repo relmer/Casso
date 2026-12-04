@@ -273,9 +273,8 @@ bool CassoLinkCapture::IsRawNearLength (size_t rawLength, size_t plainLength)
 bool CassoLinkCapture::FindRawShift (const Stream & raw, const std::vector<Byte> & plain, const std::vector<Byte> & junk, size_t junkAt, int & outShift)
 {
     static constexpr int  kShifts[] = { 0, 1, -1 };
-
-    size_t  length = plain.size();
-    bool    found  = false;
+    size_t                length    = plain.size();
+    bool                  found     = false;
 
 
 
