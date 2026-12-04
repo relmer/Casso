@@ -84,18 +84,27 @@ void BlockOwners::resize (size_t count)
 
 vector<uint32_t> BlockMap::GetBlocksOf (int file) const
 {
-    vector<uint32_t>  found;
-    uint32_t          block = 0;
+    vector<uint32_t>      found;
+    uint32_t              count  = GetBlockCount();
+    const BlockMapEntry * usage  = blocks.data();
+    const int           * owner  = nullptr;
+    const int           * end    = nullptr;
 
 
 
-    for (block = 0; block < GetBlockCount(); block++)
+    //  A volume has millions of blocks, so they are read through pointers.
+    for (uint32_t block = 0; block < count; block++)
     {
-        const BlockOwners &  owners = blocks[block].owners;
+        owner = usage[block].owners.begin();
+        end   = usage[block].owners.end();
 
-        if (std::find (owners.begin(), owners.end(), file) != owners.end())
+        for (; owner != end; owner++)
         {
-            found.push_back (block);
+            if (*owner == file)
+            {
+                found.push_back (block);
+                break;
+            }
         }
     }
 

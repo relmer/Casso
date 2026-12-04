@@ -150,6 +150,68 @@ void BlockInspectorModel::LoadBlock (uint32_t block)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BlockInspectorModel::GetFileBlockList
+//
+//  A file's blocks in the order of its bytes. Making the list reads the
+//  volume's whole map, so the last one made is returned again for the same
+//  file and map.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const FileBlockList & BlockInspectorModel::GetFileBlockList (int volume, int file) const
+{
+    if (volume != m_fileListVolume || file != m_fileListFile || m_generation != m_fileListGeneration)
+    {
+        m_fileList           = FileBlockList::Make (GetVolumeMap (volume), file);
+        m_fileListVolume     = volume;
+        m_fileListFile       = file;
+        m_fileListGeneration = m_generation;
+    }
+
+    return m_fileList;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorModel::LoadBlocksAround
+//
+//  A block, the run of blocks read with it, and the runs before and after.
+//  A scroll through the hex view then reaches blocks already loaded, and a
+//  job is queued once for many rows rather than once for each.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockInspectorModel::LoadBlocksAround (uint32_t block)
+{
+    uint32_t  run   = block - block % kReadAheadBlocks;
+    uint32_t  first = run >= kReadAheadBlocks ? run - kReadAheadBlocks : 0;
+    uint32_t  end   = (uint32_t) std::min<uint64_t> ((uint64_t) run + 2 * kReadAheadBlocks, GetBlockCount());
+
+
+
+    //  The block asked for is loaded first, so it is read even where a
+    //  block near it can't be.
+    LoadBlock (block);
+
+    for (uint32_t at = first; at < end; at++)
+    {
+        if (!IsLoaded (at))
+        {
+            LoadBlock (at);
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BlockInspectorModel::IsLoaded
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -974,14 +1036,21 @@ bool BlockInspectorModel::GoForward()
 //
 //  BlockInspectorModel::ReadStoredBlock
 //
-//  From the cache, or read from the file and cached.
+//  From the cache, or read from the file and cached. A block not cached
+//  is read with the aligned run of blocks around it in one read, so
+//  scrolling through a volume on a slow card doesn't read each block alone.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT BlockInspectorModel::ReadStoredBlock (uint32_t block, Block & outBytes)
 {
-    HRESULT  hr     = S_OK;
-    auto     cached = m_stored.find (block);
+    HRESULT       hr     = S_OK;
+    HRESULT       runHr  = E_FAIL;
+    auto          cached = m_stored.find (block);
+    uint32_t      first  = block - block % kReadAheadBlocks;
+    uint32_t      count  = std::min (kReadAheadBlocks, GetBlockCount() - first);
+    vector<Byte>  run;
+    Block         each   = {};
 
 
 
@@ -990,6 +1059,27 @@ HRESULT BlockInspectorModel::ReadStoredBlock (uint32_t block, Block & outBytes)
     if (cached != m_stored.end())
     {
         outBytes = cached->second;
+        BAIL_OUT_IF (true, S_OK);
+    }
+
+    run.resize ((size_t) count * each.size());
+
+    //  A run with a block that can't be read is read again one block at a
+    //  time, so the others are cached.
+    if (count > 1)
+    {
+        runHr = m_file->GetStore().ReadBlocks (first, count, run);
+    }
+
+    if (count > 1 && SUCCEEDED (runHr))
+    {
+        for (uint32_t at = 0; at < count; at++)
+        {
+            std::copy_n (run.begin() + (ptrdiff_t) at * (ptrdiff_t) each.size(), each.size(), each.begin());
+            m_stored.try_emplace (first + at, each);
+        }
+
+        outBytes = m_stored[block];
         BAIL_OUT_IF (true, S_OK);
     }
 
@@ -1516,6 +1606,56 @@ void BlockInspectorModel::HighlightFiles (int volume, const vector<int> & files)
             m_highlightFiles[file] = true;
         }
     }
+
+    FindHighlightBlocks();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorModel::FindHighlightBlocks
+//
+//  The blocks of the highlighted files, found in one pass over their
+//  volume's map. A volume of millions of blocks is read once per highlight
+//  rather than once for each block the map view asks about.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockInspectorModel::FindHighlightBlocks()
+{
+    const Volume  & volume = *m_volumes[m_highlightVolume];
+    uint32_t        units  = std::min (GetUnitCount (volume), volume.map.GetBlockCount());
+    uint32_t        unit   = 0;
+    uint32_t        block  = 0;
+
+
+
+    m_highlightFileBlocks.assign (GetBlockCount(), false);
+    m_highlightGeneration = m_generation;
+
+    for (unit = 0; unit < units; unit++)
+    {
+        for (int owner : volume.map.blocks[unit].owners)
+        {
+            if (owner < 0 || (size_t) owner >= m_highlightFiles.size() || !m_highlightFiles[owner])
+            {
+                continue;
+            }
+
+            //  A sector volume without a half has two units in each block.
+            block = volume.first + (volume.isSectors && volume.half < 0 ? unit / 2 : unit);
+
+            if (block < m_highlightFileBlocks.size() && block - volume.first < volume.count)
+            {
+                m_highlightFileBlocks[block] = true;
+            }
+
+            break;
+        }
+    }
 }
 
 
@@ -1564,6 +1704,36 @@ void BlockInspectorModel::ClearHighlight()
     m_highlightFile   = -1;
     m_highlightFiles.clear();
     m_highlightBlocks.clear();
+    m_highlightFileBlocks.clear();
+    m_highlightSerial++;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorModel::GetHighlightTable
+//
+//  A byte for each block of the image, nonzero where the block is
+//  highlighted, or null where IsHighlighted has to be asked of each block.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const uint8_t * BlockInspectorModel::GetHighlightTable() const
+{
+    if (!m_highlightBlocks.empty())
+    {
+        return m_highlightBlocks.data();
+    }
+
+    if (m_highlightFile >= 0 && m_highlightGeneration == m_generation && m_highlightFileBlocks.size() == GetBlockCount())
+    {
+        return m_highlightFileBlocks.data();
+    }
+
+    return nullptr;
 }
 
 
@@ -1590,6 +1760,11 @@ bool BlockInspectorModel::IsHighlighted (uint32_t block) const
     if (m_highlightFile < 0)
     {
         return false;
+    }
+
+    if (m_highlightGeneration == m_generation && !m_highlightFileBlocks.empty())
+    {
+        return block < m_highlightFileBlocks.size() && m_highlightFileBlocks[block];
     }
 
     FindPlaces (block, places);

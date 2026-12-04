@@ -158,10 +158,16 @@ public:
     void                              RequestHomeRead () override;
     void                              SetTabPreview   (bool open) { if (m_model.HasTabs()) { m_model.GetActiveTab().previewOpen = open; } }
 
-    //  Whether the list is on a search that is being read, and stopping that
-    //  read, so the list has the results found before the stop.
+    //  Whether the list is on a search that is being read, or the location of
+    //  another tab is one, and stopping the list's read, so the list has the
+    //  results found before the stop.
     bool                              IsSearchRunning       ();
+    bool                              IsSearchRunning       (const Location & location);
     void                              StopSearch            ();
+
+    //  For a search another one replaces: the list's running search is stopped
+    //  and its results dropped, unless another tab is on it.
+    void                              AbandonSearch         ();
     bool                              IsTabPreview          () { return m_model.HasTabs() && m_model.GetActiveTab().previewOpen; }
     void                              SetTabPreviewExpanded (bool expanded) { if (m_model.HasTabs()) { m_model.GetActiveTab().previewExpanded = expanded; } }
     bool                              IsTabPreviewExpanded  () const { return m_model.HasTabs() && m_model.GetActiveTab().previewExpanded; }

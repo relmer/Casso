@@ -1106,6 +1106,7 @@ public:
         DxuiDpiScaler         scaler;
         MockDxuiPainter       painter;
         MockDxuiTextRenderer  text;
+        constexpr uint32_t    kFarBlock = 300;
 
 
 
@@ -1116,24 +1117,24 @@ public:
 
         worker.WaitForWork();
         worker.RunFinished();
-        panel.GetSelector().SelectBlock (2);
+        panel.GetSelector().SelectBlock (kFarBlock);
 
-        Assert::IsTrue  (panel.IsBusy(), L"block 2 is loaded by a job");
+        Assert::IsTrue  (panel.IsBusy(), L"a block past those loaded with block 0 is loaded by a job");
         Assert::IsFalse (panel.GetHexView()->OnChar (L'C'), L"typing is ignored while the job runs");
 
         worker.WaitForWork();
-        Assert::IsTrue  (model.IsLoaded (2));
+        Assert::IsTrue  (model.IsLoaded (kFarBlock));
 
         text.Reset();
         panel.Paint (painter, text, theme);
-        Assert::IsFalse (HasText (text, L"Block 2"), L"drawn only once the job's completion runs");
+        Assert::IsFalse (HasText (text, L"Block 300"), L"drawn only once the job's completion runs");
 
         worker.RunFinished();
         Assert::IsFalse (panel.IsBusy());
 
         text.Reset();
         panel.Paint (painter, text, theme);
-        Assert::IsTrue  (HasText (text, L"Block 2"));
+        Assert::IsTrue  (HasText (text, L"Block 300"));
     }
 
 

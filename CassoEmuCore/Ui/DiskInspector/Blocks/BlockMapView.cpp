@@ -83,15 +83,16 @@ RECT BlockMapView::GetGridRect() const
 
 void BlockMapView::Refresh()
 {
-    bool          isOpen      = m_model != nullptr && m_model->IsOpen();
-    uint32_t      count       = isOpen ? GetRangeCount() : (uint32_t) m_progressRoles.size();
-    uint32_t      block       = 0;
-    uint32_t      cell        = 0;
-    RECT          grid        = {};
-    BlockMapGrid  fit;
-    CellsKey      key;
-    bool          isHighlight = false;
-    bool          isDiffs     = false;
+    bool             isOpen      = m_model != nullptr && m_model->IsOpen();
+    uint32_t         count       = isOpen ? GetRangeCount() : (uint32_t) m_progressRoles.size();
+    uint32_t         block       = 0;
+    uint32_t         cell        = 0;
+    RECT             grid        = {};
+    BlockMapGrid     fit;
+    CellsKey         key;
+    bool             isHighlight = false;
+    bool             isDiffs     = false;
+    const uint8_t  * table       = nullptr;
 
 
 
@@ -121,13 +122,36 @@ void BlockMapView::Refresh()
         ReadCells();
     }
 
+    isHighlight    = isOpen && m_model->HasHighlight();
+    isDiffs        = isOpen && m_isDiffsShown && m_model->IsComparing();
+
+    //  A volume has millions of blocks, so they are read again only when the
+    //  highlight or the grid changes. Differences are always read again.
+    if (!isDiffs && key == m_highlightKey && isOpen && m_model->GetHighlightSerial() == m_highlightSerial && m_highlighted.size() == m_grid.GetCellCount())
+    {
+        std::fill (m_differs.begin(), m_differs.end(), false);
+        std::fill (m_cellKinds.begin(), m_cellKinds.end(), BlockCellColors::kNoKind);
+        ReadLabels (grid);
+        return;
+    }
+
+    m_highlightKey    = key;
+    m_highlightSerial = isOpen ? m_model->GetHighlightSerial() : UINT32_MAX;
+
     m_highlighted.assign (m_grid.GetCellCount(), false);
     m_differs.assign   (m_grid.GetCellCount(), false);
     m_cellKinds.assign (m_grid.GetCellCount(), BlockCellColors::kNoKind);
     m_hasHighlight = false;
     m_highlightBox = {};
-    isHighlight    = isOpen && m_model->HasHighlight();
-    isDiffs        = isOpen && m_isDiffsShown && m_model->IsComparing();
+
+    table = isHighlight && !isDiffs ? m_model->GetHighlightTable() : nullptr;
+
+    if (table != nullptr)
+    {
+        ReadHighlights (table + m_rangeFirst, std::min (count, m_model->GetBlockCount() - m_rangeFirst));
+        ReadLabels (grid);
+        return;
+    }
 
     for (block = 0; (isHighlight || isDiffs) && block < count && m_grid.GetCellCount() != 0; block++)
     {
@@ -287,6 +311,61 @@ void BlockMapView::ReadCells()
             {
                 owners[cell] = m_blockOwners[block];
             }
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockMapView::ReadHighlights
+//
+//  The highlighted cells and the box around them, from the model's table
+//  of highlighted blocks. The blocks are read in order, a row of the grid
+//  at a time, as ReadCells reads them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockMapView::ReadHighlights (const uint8_t * table, uint32_t blocks)
+{
+    uint32_t  blockColumns = (uint32_t) m_grid.GetBlockColumns();
+    uint32_t  group        = m_grid.GetGroup();
+    uint32_t  columns      = (uint32_t) m_grid.GetColumns();
+    uint32_t  block        = 0;
+    uint32_t  row          = 0;
+    uint32_t  column       = 0;
+    uint32_t  end          = 0;
+    uint8_t * cells        = nullptr;
+
+
+
+    if (m_grid.GetCellCount() == 0 || blockColumns == 0 || group == 0 || columns == 0)
+    {
+        return;
+    }
+
+    for (row = 0; block < blocks; row++)
+    {
+        cells = &m_highlighted[(row / group) * columns];
+        end   = std::min (block + blockColumns, blocks);
+
+        for (column = 0; block < end; block++, column++)
+        {
+            if (table[block] == 0)
+            {
+                continue;
+            }
+
+            cells[column / group] = 1;
+
+            m_highlightBox = m_hasHighlight ? RECT { std::min (m_highlightBox.left, (LONG) column), m_highlightBox.top,
+                                                     std::max (m_highlightBox.right, (LONG) column + 1), (LONG) row + 1 }
+                                            : RECT { (LONG) column, (LONG) row, (LONG) column + 1, (LONG) row + 1 };
+            m_firstHighlight = m_hasHighlight ? m_firstHighlight : block;
+            m_hasHighlight   = true;
         }
     }
 }
@@ -1128,68 +1207,108 @@ void BlockMapView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, cons
 
 void BlockMapView::PaintCells (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, const RECT & grid) const
 {
-    const DiskInspectorPalette  & palette  = m_palette;
-    float                         outline  = m_scaler.ToPxf (kOutlineDip);
-    float                         left     = (float) std::floor (grid.left - m_panX);
-    float                         top      = (float) std::floor (grid.top - m_panY);
-    uint32_t                      cell     = 0;
-    uint32_t                      color    = 0;
-    RECT                          at       = {};
-    float                         x        = 0.0f;
-    float                         y        = 0.0f;
-    float                         w        = 0.0f;
-    float                         h        = 0.0f;
-    RECT                          box      = {};
-    RECT                          run      = {};
-    uint32_t                      runArgb  = 0;
-    bool                          isRun    = false;
-    int                           c0       = 0;
-    int                           c1       = 0;
-    int                           r0       = 0;
-    int                           r1       = 0;
+    const DiskInspectorPalette  & palette   = m_palette;
+    float                         outline   = m_scaler.ToPxf (kOutlineDip);
+    float                         left      = (float) std::floor (grid.left - m_panX);
+    float                         top       = (float) std::floor (grid.top - m_panY);
+    uint32_t                      cell      = 0;
+    uint32_t                      color     = 0;
+    RECT                          at        = {};
+    float                         x         = 0.0f;
+    float                         y         = 0.0f;
+    float                         w         = 0.0f;
+    float                         h         = 0.0f;
+    RECT                          box       = {};
+    RECT                          run       = {};
+    uint32_t                      runArgb   = 0;
+    bool                          isRun     = false;
+    int                           c0        = 0;
+    int                           c1        = 0;
+    int                           r0        = 0;
+    int                           r1        = 0;
+    int                           columns   = m_grid.GetColumns();
+    int                           gap       = m_grid.GetGapPx();
+    uint32_t                      cells     = (uint32_t) std::min<size_t> (m_grid.GetCellCount(), m_roles.size());
+    const SectorRole            * roles     = m_roles.data();
+    const int64_t               * owners    = m_owners.data();
+    const int8_t                * kinds     = m_cellKinds.data();
+    const uint8_t               * lit       = m_highlighted.data();
+    uint32_t                      like      = 0;
+    bool                          isColored = false;
+    vector<LONG>                  lefts;
+    vector<LONG>                  rights;
 
 
 
     GetCellsInView (grid, c0, c1, r0, r1);
 
+    //  A cell's left and right depend only on its column, and its top and
+    //  bottom only on its row, so each is worked out once rather than for
+    //  every cell.
+    for (int c = c0; c <= c1; c++)
+    {
+        at = m_grid.GetCellRect ((uint32_t) c);
+
+        lefts.push_back  (at.left);
+        rights.push_back (at.right);
+    }
+
     //  Cells that touch are filled a run of one color at a time, so the
     //  whole of a large volume is a few thousand rectangles.
-    for (int index = 0; r1 >= r0 && c1 >= c0 && index < (r1 - r0 + 1) * (c1 - c0 + 1); index++)
+    for (int r = r0; r <= r1 && c1 >= c0; r++)
     {
-        cell = (uint32_t) ((r0 + index / (c1 - c0 + 1)) * m_grid.GetColumns() + c0 + index % (c1 - c0 + 1));
+        cell = (uint32_t) (r * columns + c0);
 
-        if (cell >= m_grid.GetCellCount())
+        if (cell >= cells)
         {
-            continue;
+            break;
         }
 
         at = m_grid.GetCellRect (cell);
-        x  = left + at.left;
         y  = top + at.top;
-        w  = (float) (at.right - at.left);
         h  = (float) (at.bottom - at.top);
 
-        if (x + w < grid.left || x > grid.right || y + h < grid.top || y > grid.bottom || !m_grid.HasBlocks (cell))
+        if (y + h < grid.top || y > grid.bottom)
         {
             continue;
         }
 
-        color = GetCellColor (palette, cell);
-
-        if (isRun && color == runArgb && at.top == run.top && at.left == run.right + m_grid.GetGapPx() && (m_grid.GetGapPx() == 0 || IsSameLabel (cell - 1, cell)))
+        for (int c = c0; c <= c1 && cell < cells; c++, cell++)
         {
-            run.right = at.right;
-            continue;
-        }
+            at.left  = lefts[(size_t) (c - c0)];
+            at.right = rights[(size_t) (c - c0)];
+            x        = left + at.left;
+            w        = (float) (at.right - at.left);
 
-        if (isRun)
-        {
-            painter.FillRect (left + run.left, top + run.top, (float) (run.right - run.left), (float) (run.bottom - run.top), runArgb);
-        }
+            if (x + w < grid.left || x > grid.right || !m_grid.HasBlocks (cell))
+            {
+                continue;
+            }
 
-        run     = at;
-        runArgb = color;
-        isRun   = true;
+            //  Cells side by side are mostly of one file, so the last
+            //  cell's color is used again for a cell like it.
+            if (!isColored || roles[cell] != roles[like] || owners[cell] != owners[like] || kinds[cell] != kinds[like] || lit[cell] != lit[like])
+            {
+                color     = GetCellColor (palette, cell);
+                like      = cell;
+                isColored = true;
+            }
+
+            if (isRun && color == runArgb && at.top == run.top && at.left == run.right + gap && (gap == 0 || IsSameLabel (cell - 1, cell)))
+            {
+                run.right = at.right;
+                continue;
+            }
+
+            if (isRun)
+            {
+                painter.FillRect (left + run.left, top + run.top, (float) (run.right - run.left), (float) (run.bottom - run.top), runArgb);
+            }
+
+            run     = at;
+            runArgb = color;
+            isRun   = true;
+        }
     }
 
     if (isRun)
@@ -1249,13 +1368,14 @@ void BlockMapView::PaintCells (IDxuiPainter & painter, IDxuiTextRenderer & text,
 //
 //  BlockMapView::IsSameLabel
 //
-//  Whether two cells have the same label, so they are drawn as one area.
+//  Whether two cells have the same label and file, so they are drawn as one
+//  area. Files with the same name in different directories are apart.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool BlockMapView::IsSameLabel (uint32_t a, uint32_t b) const
 {
-    return a < m_labels.size() && b < m_labels.size() && !m_labels[a].empty() && m_labels[a] == m_labels[b];
+    return a < m_labels.size() && b < m_labels.size() && a < m_owners.size() && b < m_owners.size() && m_labels[a] != 0 && m_labels[a] == m_labels[b] && m_owners[a] == m_owners[b];
 }
 
 
@@ -1389,12 +1509,12 @@ void BlockMapView::FindLabelSpots (const RECT & grid, float left, float top, vec
             cell = (uint32_t) (row * columns + first);
             last = first;
 
-            if (cell >= m_labels.size() || m_labels[cell].empty())
+            if (cell >= m_labels.size() || m_labels[cell] == 0)
             {
                 continue;
             }
 
-            while (last + 1 <= c1 && cell + (uint32_t) (last + 1 - first) < m_labels.size() && m_labels[cell + (uint32_t) (last + 1 - first)] == m_labels[cell])
+            while (last + 1 <= c1 && IsSameLabel (cell + (uint32_t) (last + 1 - first), cell))
             {
                 last++;
             }
@@ -1413,7 +1533,7 @@ void BlockMapView::FindLabelSpots (const RECT & grid, float left, float top, vec
             {
                 LabelSpot  & prior = outSpots[index];
 
-                if (!isJoined && prior.lastRow == row - 1 && prior.x0 == spot.x0 && prior.x1 == spot.x1 && m_labels[prior.cell] == m_labels[cell])
+                if (!isJoined && prior.lastRow == row - 1 && prior.x0 == spot.x0 && prior.x1 == spot.x1 && IsSameLabel (prior.cell, cell))
                 {
                     prior.height  = spot.y + spot.height - prior.y;
                     prior.lastRow = row;
@@ -1474,7 +1594,7 @@ void BlockMapView::PaintLabels (IDxuiTextRenderer & text, const DiskInspectorPal
     for (size_t i = 0; i < spots.size(); i++)
     {
         LabelSpot             & spot  = spots[i];
-        const std::wstring    & label = m_labels[spot.cell];
+        const std::wstring    & label = m_labelNames[m_labels[spot.cell]];
 
         //  The part of the spot in view, so a name stays on screen.
         y0          = std::max (spot.y, (float) grid.top);
@@ -1518,7 +1638,7 @@ void BlockMapView::PaintLabels (IDxuiTextRenderer & text, const DiskInspectorPal
     for (const auto & [key, index] : best)
     {
         const LabelSpot     & place = spots[index];
-        const std::wstring  & label = m_labels[place.cell];
+        const std::wstring  & label = m_labelNames[m_labels[place.cell]];
 
         uint32_t              under = GetCellColor (palette, place.cell);
 
@@ -1548,17 +1668,18 @@ void BlockMapView::PaintLabels (IDxuiTextRenderer & text, const DiskInspectorPal
 
 void BlockMapView::ReadLabels (const RECT & grid)
 {
-    int64_t   firstCell = 0;
-    int64_t   lastCell  = 0;
-    uint32_t  cell      = 0;
-    uint32_t  block     = 0;
+    int64_t     firstCell = 0;
+    int64_t     lastCell  = 0;
+    uint32_t    cell      = 0;
+    uint32_t    block     = 0;
+    uint32_t  * labels    = nullptr;
+    uint32_t  * cells     = nullptr;
 
 
-
-    m_labels.clear();
 
     if (m_grid.GetColumns() == 0 || m_model == nullptr)
     {
+        m_labels.clear();
         return;
     }
 
@@ -1568,10 +1689,33 @@ void BlockMapView::ReadLabels (const RECT & grid)
         m_labelsFirst     = m_rangeFirst;
         m_labelsModel     = m_model;
         m_blockLabels.clear();
+        m_labelNames.clear();
+        m_labelIds.clear();
     }
 
-    m_labels.assign (m_grid.GetCellCount(), std::wstring());
+    //  Unread blocks are kNoLabel. The first label is the empty one, so a
+    //  cell without a label is zero.
+    if (m_blockLabels.size() != m_blockCount || m_labelNames.empty())
+    {
+        m_blockLabels.assign (m_blockCount, kNoLabel);
+        m_labelNames.assign (1, std::wstring());
+        m_labelIds.clear();
+        m_labelIds.emplace (std::wstring(), 0);
+    }
 
+    //  A zoomed grid has millions of cells, so only the cells labeled last
+    //  time are cleared, unless the grid changed.
+    if (m_labels.size() != m_grid.GetCellCount())
+    {
+        m_labels.assign (m_grid.GetCellCount(), 0);
+    }
+    else if (m_labeledFirst < m_labeledEnd && m_labeledFirst < m_labels.size())
+    {
+        std::fill (m_labels.begin() + m_labeledFirst, m_labels.begin() + std::min<size_t> (m_labeledEnd, m_labels.size()), 0);
+    }
+
+    labels    = m_blockLabels.data();
+    cells     = m_labels.data();
     firstCell = (int64_t) (m_panY / m_grid.GetPitch()) * m_grid.GetColumns();
     lastCell  = (int64_t) ((m_panY + (grid.bottom - grid.top)) / m_grid.GetPitch() + 1) * m_grid.GetColumns();
 
@@ -1584,15 +1728,23 @@ void BlockMapView::ReadLabels (const RECT & grid)
             continue;
         }
 
-        auto  found = m_blockLabels.find (block);
-
-        if (found == m_blockLabels.end())
+        if (labels[block] == kNoLabel)
         {
-            found = m_blockLabels.emplace (block, GetBlockLabel (m_rangeFirst + block)).first;
+            auto  found = m_labelIds.try_emplace (GetBlockLabel (m_rangeFirst + block), (uint32_t) m_labelNames.size());
+
+            if (found.second)
+            {
+                m_labelNames.push_back (found.first->first);
+            }
+
+            labels[block] = found.first->second;
         }
 
-        m_labels[cell] = found->second;
+        cells[cell] = labels[block];
     }
+
+    m_labeledFirst = (uint32_t) std::min<int64_t> (std::max<int64_t> (0, firstCell), m_grid.GetCellCount());
+    m_labeledEnd   = cell;
 }
 
 

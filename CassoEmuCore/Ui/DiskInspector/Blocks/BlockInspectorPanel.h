@@ -221,6 +221,8 @@ public:
     LPCWSTR  GetCursorForPoint (POINT clientPx) const override;
 
 private:
+    static constexpr uint32_t  kShortJobWaitMs = 30;   // how long a block read is waited for before a frame is drawn without it
+
     //  The fields list as wide as its rows.
     void  FitFields   ();
     int   GetFitMapPx (const DxuiDpiScaler & scaler);

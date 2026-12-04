@@ -1,7 +1,7 @@
 #include "Pch.h"
 
 #include "Seams/ShellVerbs/Win32ShellSearch.h"
-#include "CassoExplorer/Model/ImageFileSearchSources.h"
+#include "CassoExplorer/Model/ImageSearch.h"
 #include "Seams/Win32ShellItemVerbs.h"
 #include "CassoExplorer/Model/CatalogModel.h"
 #include "CassoExplorer/Model/DiskOperations.h"
@@ -130,7 +130,9 @@ HRESULT Win32ShellSearch::RunSearch (const std::wstring & id, std::vector<IShell
 
         if (!IsStopped (reporter))
         {
-            SearchFolderImages (folder, expression, options.currentFolder, walkedImages, searchedImages, outItems);
+            //  The check is passed on, since the setter installs it for this
+            //  thread and the images are read on others.
+            SearchFolderImages (folder, expression, options.currentFolder, walkedImages, searchedImages, IShellItemVerbs::s_listingStopped, outItems);
         }
 
         if (IShellItemVerbs::s_listingProgress)
@@ -587,7 +589,13 @@ Error:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Win32ShellSearch::SearchImages (const std::wstring & scope, const SearchExpression & expression, std::vector<IShellItemVerbs::ShellFolderItem> & outItems, bool currentFolder, const std::vector<std::wstring> * walked)
+void Win32ShellSearch::SearchImages (
+    const std::wstring                             & scope,
+    const SearchExpression                         & expression,
+    bool                                             currentFolder,
+    const std::vector<std::wstring>                * walked,
+    const std::function<bool()>                    & isStopped,
+    std::vector<IShellItemVerbs::ShellFolderItem>  & outItems)
 {
     std::vector<std::wstring>                                   images;
     std::vector<std::vector<IShellItemVerbs::ShellFolderItem>>  found;
@@ -615,7 +623,9 @@ void Win32ShellSearch::SearchImages (const std::wstring & scope, const SearchExp
 
     RunInParallel (images.size(), [&] (size_t at)
     {
-        SearchImage (images[at], expression, found[at]);
+        Win32DiskFileIo  fileIo;
+
+        ImageSearch::Search (fileIo, images[at], expression, s_kMaxResults, isStopped, found[at]);
     });
 
     for (std::vector<IShellItemVerbs::ShellFolderItem> & matches : found)
@@ -652,6 +662,7 @@ void Win32ShellSearch::SearchFolderImages (
     bool                                                        currentFolder,
     const std::map<std::wstring, std::vector<std::wstring>>  & walkedImages,
     std::unordered_set<std::wstring>                          & ioSearched,
+    const std::function<bool()>                               & isStopped,
     std::vector<IShellItemVerbs::ShellFolderItem>             & ioItems)
 {
     auto                       walked = walkedImages.find (folder);
@@ -682,98 +693,7 @@ void Win32ShellSearch::SearchFolderImages (
         }
     }
 
-    SearchImages (folder, expression, ioItems, currentFolder, &unread);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  Win32ShellSearch::SearchImage
-//
-//  Every directory in the image, the volume's first, as far as the limits
-//  allow: a subdirectory's files match as the volume's do. A file in an
-//  image has its name, its size and its file system's modified date, and
-//  for File contents the text of its preview, read only for a term that
-//  tests it.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void Win32ShellSearch::SearchImage (const std::wstring & image, const SearchExpression & expression, std::vector<IShellItemVerbs::ShellFolderItem> & outItems)
-{
-    Win32DiskFileIo           fileIo;
-    DiskOperations            operations (fileIo);
-    std::vector<std::string>  pending = { std::string() };
-    size_t                    read    = 0;
-    std::string               path    = TextEncoding::WideToNarrow (image);
-
-
-
-    while (!pending.empty() && read < s_kMaxImageDirectories && outItems.size() < s_kMaxResults)
-    {
-        std::string             directory = pending.back();
-        VolumeListing           listing;
-        VolumeKind              kind      = VolumeKind::Dos33;
-        DiskOperations::Result  result    = operations.List (path, directory, listing, kind);
-        std::wstring            shownIn   = image;
-
-        pending.pop_back();
-        read++;
-
-        if (!result.Succeeded())
-        {
-            continue;
-        }
-
-        if (!directory.empty())
-        {
-            shownIn += L"\\" + AppleFileName::ToDisplay (directory);
-            std::replace (shownIn.begin(), shownIn.end(), L'/', L'\\');
-        }
-
-        for (const FileEntry & file : listing.entries)
-        {
-            IShellItemVerbs::ShellFolderItem  entry;
-            SearchExpression::FileFacts       facts;
-            __time64_t                        when    = (__time64_t) file.modifiedUnix;
-            tm                                parts   = {};
-            ImageFileSearchSources            sources (operations, path, directory.empty() ? file.name : directory + "/" + file.name, file, kind);
-
-            if (file.isDirectory)
-            {
-                pending.push_back (directory.empty() ? file.name : directory + "/" + file.name);
-            }
-
-            entry.name      = AppleFileName::ToDisplay (file.name);
-            entry.sizeBytes = file.hasEofBytes ? file.eofBytes : (uint64_t) file.sizeUnits * CatalogModel::GetUnitBytes (kind);
-
-            //  A file system's dates are wall-clock times, stored as if UTC.
-            facts.name      = entry.name;
-            facts.path      = shownIn + L"\\" + entry.name;
-            facts.isFolder  = file.isDirectory;
-            facts.sizeBytes = entry.sizeBytes;
-            facts.modified  = { file.hasModified && _gmtime64_s (&parts, &when) == 0, parts.tm_year + 1900, parts.tm_mon + 1, parts.tm_mday };
-
-            if (!expression.Matches (facts, sources) || outItems.size() >= s_kMaxResults)
-            {
-                continue;
-            }
-
-            entry.id             = facts.path;
-            entry.typeText       = CatalogModel::GetEntryTypeText (file, kind);
-            entry.modifiedUnix   = file.modifiedUnix;
-            entry.hasModified    = file.hasModified;
-            entry.modifiedLocal  = true;
-            entry.isFolder       = file.isDirectory;
-            entry.folder         = shownIn;
-            entry.imagePath      = image;
-            entry.catalogIndex   = file.catalogIndex;
-            entry.imageDirectory = directory;
-            outItems.push_back (std::move (entry));
-        }
-    }
+    SearchImages (folder, expression, currentFolder, &unread, isStopped, ioItems);
 }
 
 

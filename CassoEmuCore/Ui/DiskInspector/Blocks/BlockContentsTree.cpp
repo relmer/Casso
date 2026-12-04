@@ -1118,6 +1118,64 @@ vector<std::wstring> BlockContentsTree::BuildCells (int item) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BlockContentsTree::CountEntryBlocks
+//
+//  The number of blocks an entry uses. One pass over a volume's map counts
+//  every entry's blocks, so a list of thousands of files on a large volume
+//  doesn't read the whole map once per row.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t BlockContentsTree::CountEntryBlocks (int volume, int entry) const
+{
+    const BlockMap    & map    = m_model->GetVolumeMap (volume);
+    vector<uint32_t>  * counts = nullptr;
+
+
+
+    if (m_entryBlocksGeneration != m_model->GetMapGeneration())
+    {
+        m_entryBlocksGeneration = m_model->GetMapGeneration();
+        m_entryBlocks.clear();
+    }
+
+    if ((size_t) volume >= m_entryBlocks.size())
+    {
+        m_entryBlocks.resize ((size_t) volume + 1);
+    }
+
+    counts = &m_entryBlocks[(size_t) volume];
+
+    //  One more count than entries, so a volume without entries is counted
+    //  once too.
+    if (counts->empty())
+    {
+        counts->assign (map.entries.size() + 1, 0);
+
+        for (uint32_t block = 0, total = map.GetBlockCount(); block < total; block++)
+        {
+            const BlockOwners  & owners = map.blocks.data()[block].owners;
+
+            for (const int * owner = owners.begin(); owner != owners.end(); owner++)
+            {
+                //  An owner listed twice for a block counts once.
+                if (*owner >= 0 && (size_t) *owner < map.entries.size() && std::find (owners.begin(), owner, *owner) == owner)
+                {
+                    (*counts)[(size_t) *owner]++;
+                }
+            }
+        }
+    }
+
+    return entry >= 0 && (size_t) entry < map.entries.size() ? (*counts)[(size_t) entry] : 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BlockContentsTree::BuildEntryCells
 //
 //  A ProDOS entry has its type, aux type, EOF, storage and date; another
@@ -1137,7 +1195,7 @@ vector<std::wstring> BlockContentsTree::BuildEntryCells (const BlockContentsItem
 
 
     cells[kName]     = e.name;
-    cells[kBlocks]   = NumberFormat::FormatInteger ((int64_t) map.GetBlocksOf (item.entry).size());
+    cells[kBlocks]   = NumberFormat::FormatInteger ((int64_t) CountEntryBlocks (item.volume, item.entry));
     cells[kKeyBlock] = hasKey ? NumberFormat::FormatInteger (first + e.keyBlock) : std::wstring();
 
     if (isProDos)

@@ -41,8 +41,8 @@ public:
     bool                   IsOverTabStrip     (POINT screen) const;
     void                   AcceptTab          (BrowserModel::Tab tab);
     void                   FillTabs           ();
-    bool                   IsLoading          () const;
-    bool                   IsSpinning         () const { return IsLoading() || m_spinnerFrame >= 0; }
+    std::vector<size_t>    GetLoadingTabs     () const;
+    bool                   IsSpinning         () const { return !GetLoadingTabs().empty() || m_spinnerFrame >= 0; }
     bool                   TickSpinner        (int64_t nowMs);
     void                   SwitchToTab        (size_t index);
     void                   CancelTabDrag      ();
@@ -72,6 +72,7 @@ private:
     int                                                  m_spinnerPx     = 0;
     uint32_t                                             m_spinnerRgb    = 0;
     std::vector<std::shared_ptr<const DxuiIconImage>>    m_spinnerFrames;
+    std::vector<size_t>                                  m_spinningTabs;            // the tabs with the spinner for an icon
     DxuiTabDragVisual                                    m_tabDragVisual;
     HWND                                                 m_tabDragTarget = nullptr;   // the other window whose strip a dragged tab is over
 };

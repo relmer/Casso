@@ -529,8 +529,10 @@ public:
 
         Assert::AreEqual ((ptrdiff_t) 0, at (CassoExplorerActions::Verb::Open), L"Open is first");
         Assert::IsTrue   (at (CassoExplorerActions::Verb::Open)             < at (CassoExplorerActions::Verb::OpenWith));
-        Assert::IsTrue   (at (CassoExplorerActions::Verb::OpenWith)         < at (CassoExplorerActions::Verb::InsertDrive1));
-        Assert::IsTrue   (at (CassoExplorerActions::Verb::OpenInNewCasso)   < at (CassoExplorerActions::Verb::InspectDiskImage));
+        Assert::IsTrue   (at (CassoExplorerActions::Verb::OpenWith)         < at (CassoExplorerActions::Verb::OpenInNewCasso));
+        Assert::IsTrue   (at (CassoExplorerActions::Verb::OpenInNewCasso)   < at (CassoExplorerActions::Verb::InsertDrive1));
+        Assert::IsTrue   (at (CassoExplorerActions::Verb::InsertDrive1)     < at (CassoExplorerActions::Verb::InsertDrive2));
+        Assert::IsTrue   (at (CassoExplorerActions::Verb::InsertDrive2)     < at (CassoExplorerActions::Verb::InspectDiskImage));
         Assert::IsTrue   (at (CassoExplorerActions::Verb::InspectDiskImage) < at (CassoExplorerActions::Verb::SelectForCompare));
         Assert::IsTrue   (at (CassoExplorerActions::Verb::SelectForCompare) < at (CassoExplorerActions::Verb::Separator));
         Assert::IsTrue   (at (CassoExplorerActions::Verb::Separator)        < at (CassoExplorerActions::Verb::ExtractFiles));
