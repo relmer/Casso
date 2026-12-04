@@ -2397,7 +2397,7 @@ The saved reads are in `Downloads`: `Karateka recapture 8.woz.reads` (written an
 - [x] T1539 Phase A: one selection, so a Contents row, a map cell and a link each set the current block and the current item. The block area is always visible, the header line's path is links, and the address bar is removed
 - [x] T1540 Phase A: `BlockIssuesView` for the findings, and the partition bar for a card
 - [x] T1541 Phase A: `BlockImageTabs` with thumbnails while comparing, the Differences overlay chip and the difference coloring. Remove the dimming and outlines from `BlockMapView`
-- [ ] T1542 Phase A: the owner's look at the layout, the text approved, and every toolbar button and the search box checked with the mouse
+- [X] T1542 Phase A: the owner's look at the layout, the text approved, and every toolbar button and the search box checked with the mouse. **2026-12-04**: signed off by the owner.
 - [x] T1543 Phase B: a differing hex row drawn twice, A's over B's, with unit tests for the row arithmetic. The fields' A and B columns, both block numbers in the header line, and Ctrl+C in a B row
 - [x] T1544 Phase C: `FileBlockList` for ProDOS, Pascal and HFS, with unit tests for each storage type, sparse blocks and forks
 - [x] T1545 Phase C: `VolumeComparison` with the Dates and Location options, progress and cancel, and the unit tests the plan lists
