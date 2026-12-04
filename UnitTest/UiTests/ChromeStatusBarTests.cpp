@@ -138,7 +138,7 @@ public:
         commands.SetZoomQuery ([] () { return 150; });
 
         Assert::AreEqual (std::wstring (L"2 MHz"), commands.Find (EmulatorCommands::kIdSpeed)->GetShortText());
-        Assert::AreEqual (std::wstring (L"Amber"), commands.Find (EmulatorCommands::kIdColor)->GetShortText());
+        Assert::AreEqual (std::wstring (L"Monitor"), commands.Find (EmulatorCommands::kIdColor)->GetShortText());
         Assert::AreEqual (std::wstring (L"150%"),  commands.Find (EmulatorCommands::kIdZoom)->GetShortText());
     }
 

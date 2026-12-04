@@ -164,15 +164,16 @@ static constexpr ToolbarRow  s_kToolbarRows[] =
     { IDM_VIEW_SETTINGS,            DxuiToolbar::Kind::Command,  3, s_kGlyphSettings,   L"Settings",       nullptr, 0, 0, true  },
 };
 
-// The machine, speed and zoom cells have no glyph, so they are labeled at
-// every width; the toolbar never drops the label of an entry without one.
+// The machine, speed, monitor color and zoom cells have no glyph, so they are
+// labeled at every width; the toolbar never drops the label of an entry without
+// one.
 static constexpr ToolbarRow  s_kStatusRows[] =
 {
     { EmulatorCommands::kIdMachine, DxuiToolbar::Kind::DropDown, 0, nullptr,        nullptr,      L"Machine",                    -1, 5, false },
     { EmulatorCommands::kIdSpeed,   DxuiToolbar::Kind::DropDown, 1, nullptr,        nullptr,      L"Speed",                      -1, 6, false },
     { EmulatorCommands::kIdPaddle,  DxuiToolbar::Kind::DropDown, 2, nullptr,        L"Controller", L"Joystick and paddle source", -1, 7, false },
     { EmulatorCommands::kIdMouse,   DxuiToolbar::Kind::Toggle,   3, s_kGlyphMouse,  L"Mouse",     L"Mouse",                       1, 1, false },
-    { EmulatorCommands::kIdColor,   DxuiToolbar::Kind::DropDown, 4, nullptr,        nullptr,      L"Monitor color",              -1, 4, false },
+    { EmulatorCommands::kIdColor,   DxuiToolbar::Kind::DropDown, 4, nullptr,        L"Monitor",   L"Monitor color",              -1, 4, false },
     { EmulatorCommands::kIdTheme,   DxuiToolbar::Kind::DropDown, 5, s_kGlyphColor,  nullptr,      L"Theme",                       3, 3, false },
     { EmulatorCommands::kIdVolume,  DxuiToolbar::Kind::Flyout,   6, s_kGlyphVolume, L"Volume",    L"Mute",                        0, 9, true  },
     { EmulatorCommands::kIdZoom,    DxuiToolbar::Kind::DropDown, 7, nullptr,        nullptr,      L"Zoom",                       -1, 8, true  },
@@ -211,16 +212,6 @@ static std::wstring GetSpeedRowLabel (const SpeedRow & speed)
 
 // The zoom picker's preset sizes, in percent of the default window.
 static constexpr int  s_kZoomPresets[] = { 50, 100, 150, 200 };
-
-// The monitor-color cell's dot: the phosphor color of each monochrome row.
-// The color row draws its dot in the label's ink.
-static constexpr uint32_t  s_kPhosphorArgb[] =
-{
-    0,
-    0xFF33FF66u,
-    0xFFFFB000u,
-    0xFFF0F0F0u,
-};
 
 // The monitor-color rows. Settings spells the monochrome ones out in full;
 // on a strip this narrow the phosphor name alone carries it.
@@ -385,9 +376,10 @@ EmulatorCommands::EmulatorCommands()
 //
 //  EmulatorCommands::BindStatusFaces
 //
-//  A status cell's label is its current value, and its tip is the word for
-//  what the cell is for. A labeled slot has only an explicit tip, which is
-//  why the tip is set from the label here.
+//  A status cell's label is its current value, except the monitor color cell's,
+//  which is always "Monitor". The tip is the word for what the cell is for. A
+//  labeled slot has only an explicit tip, which is why the tip is set from the
+//  label here.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -415,8 +407,7 @@ void EmulatorCommands::BindStatusFaces()
 
     if (color != nullptr)
     {
-        color->tip       = color->label;
-        color->labelText = [this] () { return GetMonitorColorLabel(); };
+        color->tip = color->label;
     }
 
     if (theme != nullptr)
@@ -438,7 +429,7 @@ void EmulatorCommands::BindStatusFaces()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  EmulatorCommands::GetSpeedLabel / GetMonitorColorLabel / GetThemeLabel
+//  EmulatorCommands::GetSpeedLabel / GetThemeLabel
 //
 //  The status cells' faces. Speed is the checked speed row's label.
 //
@@ -473,25 +464,6 @@ std::wstring EmulatorCommands::GetSpeedLabel() const
 std::wstring EmulatorCommands::FormatMhz (int mhz)
 {
     return std::format (L"{} MHz", mhz);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  EmulatorCommands::GetMonitorColorLabel
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::wstring EmulatorCommands::GetMonitorColorLabel() const
-{
-    bool  inRange = m_colorIndex >= 0 && m_colorIndex < (int) std::size (s_kMonitorColorRows);
-
-
-
-    return inRange ? s_kMonitorColorRows[m_colorIndex] : s_kMonitorColorRows[0];
 }
 
 
@@ -1730,10 +1702,6 @@ void EmulatorCommands::BuildStatusBar (DxuiToolbar & bar, VolumeFlyout & volume)
         {
             e.decoration = MakePickerDecoration();
         }
-        else if (id == kIdColor)
-        {
-            e.decoration = MakePhosphorDecoration();
-        }
         else if (id == kIdVolume)
         {
             e.iconOnly = true;
@@ -1796,32 +1764,3 @@ DxuiToolbar::DecorationFn EmulatorCommands::MakePickerDecoration()
 
 
 
-////////////////////////////////////////////////////////////////////////////////
-//
-//  EmulatorCommands::MakePhosphorDecoration
-//
-//  The monitor-color cell's icon: a dot in the phosphor's color, or in the
-//  label's ink for the color monitor.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-DxuiToolbar::DecorationFn EmulatorCommands::MakePhosphorDecoration()
-{
-    return [this] (IDxuiPainter             & painter,
-                   const IDxuiTheme         & theme,
-                   const DxuiToolbarIconBox & icon,
-                   bool                       collapsed)
-    {
-        constexpr float  kDotShare = 0.55f;   // of the icon box
-
-        bool      inRange = m_colorIndex > 0 && m_colorIndex < (int) std::size (s_kPhosphorArgb);
-        uint32_t  argb    = inRange ? s_kPhosphorArgb[m_colorIndex] : theme.ButtonText();
-        float     radius  = icon.size * kDotShare * 0.5f;
-
-
-
-        UNREFERENCED_PARAMETER (collapsed);
-
-        painter.FillCircle (icon.x + icon.size * 0.5f, icon.top + icon.rowH * 0.5f, radius, argb);
-    };
-}
