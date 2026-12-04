@@ -695,6 +695,12 @@ void ExplorerListMenus::ShowListContextMenu (int x, int y, int group)
             }
 
             cassoAt = cassoChoices.empty() ? items.size() : cassoAt;
+
+            if (verb == CassoExplorerActions::Verb::InsertDrive1 && !cassoChoices.empty())
+            {
+                cassoChoices.push_back (DxuiPopupMenuItem::ForSeparator());
+            }
+
             cassoChoices.push_back (DxuiPopupMenuItem::ForCommand (command));
             m_context.menus.GetMenuCommands().push_back (std::move (command));
 
@@ -724,8 +730,8 @@ void ExplorerListMenus::ShowListContextMenu (int x, int y, int group)
     }
 
     //  The later submenu first, so the earlier one's place stays where it was.
-    InsertSubmenu (items, convertAt, L"Con&vert", L"Windows.Zip.Action", nullptr,                                                   std::move (convertChoices));
-    InsertSubmenu (items, cassoAt,   L"C&asso",   nullptr,               m_context.shellIcons.GetForKind (IShellIcons::Kind::Casso), std::move (cassoChoices));
+    InsertSubmenu (items, convertAt, L"Con&vert",       L"Windows.Zip.Action", nullptr,                                                   std::move (convertChoices));
+    InsertSubmenu (items, cassoAt,   L"Open in C&asso", nullptr,               m_context.shellIcons.GetForKind (IShellIcons::Kind::Casso), std::move (cassoChoices));
 
     if (m_context.browser.GetSelectedRows().size() == 1)
     {
