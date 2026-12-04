@@ -43,6 +43,9 @@ struct BinaryTwoEntry
 //  Reads and writes Binary II (Apple File Type Note $E0/0000): each file a
 //  128-byte header and its data, padded to a multiple of 128 bytes. A Binary
 //  II file of one NuFX archive is a `.bxy`, opened as the archive inside it.
+//  A file squeezed before it was wrapped, as in a `.bqy`, is expanded and
+//  listed by the name in its Squeeze header, so a rebuilt archive stores it
+//  uncompressed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -54,8 +57,12 @@ public:
     static bool     IsBinaryTwo (std::span<const Byte> bytes);
     static HRESULT  Parse       (std::span<const Byte> bytes, std::vector<BinaryTwoEntry> & outEntries, std::string & outError);
     static void     Build       (const std::vector<BinaryTwoEntry> & entries, std::vector<Byte> & outBytes);
+    static bool     IsSqueezed  (std::span<const Byte> bytes);
+    static HRESULT  Unsqueeze   (std::span<const Byte> bytes, std::string & outName, std::vector<Byte> & outData, std::string & outError);
 
 private:
+    static void  ExpandSqueezed (BinaryTwoEntry & entry);
+
     static constexpr size_t  kOffAccess     = 3;
     static constexpr size_t  kOffFileType   = 4;
     static constexpr size_t  kOffAuxType    = 5;
@@ -73,4 +80,8 @@ private:
     static constexpr size_t  kOffFollowing  = 127;
     static constexpr size_t  kMaxName       = 64;
     static constexpr Byte    kIdByte        = 0x02;
+    static constexpr Byte    kSqueezeMagic1 = 0x76;
+    static constexpr Byte    kSqueezeMagic2 = 0xFF;
+    static constexpr size_t  kSqueezeOffSum = 2;
+    static constexpr size_t  kSqueezeName   = 4;
 };

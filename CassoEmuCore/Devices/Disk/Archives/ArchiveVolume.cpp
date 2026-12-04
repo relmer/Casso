@@ -30,6 +30,17 @@ ArchiveVolume::ArchiveVolume (const vector<Byte> & bytes)
         return;
     }
 
+    if (BinaryTwoArchive::IsSqueezed (bytes))
+    {
+        BinaryTwoEntry  entry;
+
+        m_isLooseSqueeze = true;
+        m_parsed         = BinaryTwoArchive::Unsqueeze (bytes, entry.name, entry.data, m_error);
+
+        m_bny.push_back (std::move (entry));
+        return;
+    }
+
     m_parsed = BinaryTwoArchive::Parse (bytes, m_bny, m_error);
 
     if (SUCCEEDED (m_parsed) && m_bny.size() == 1 && NuFxArchive::IsNuFx (m_bny[0].data))
@@ -77,7 +88,7 @@ bool ArchiveVolume::IsSelfExtracting (const vector<Byte> & bytes)
 
 bool ArchiveVolume::IsArchive (const vector<Byte> & bytes)
 {
-    return NuFxArchive::IsNuFx (bytes) || IsSelfExtracting (bytes) || BinaryTwoArchive::IsBinaryTwo (bytes);
+    return NuFxArchive::IsNuFx (bytes) || IsSelfExtracting (bytes) || BinaryTwoArchive::IsBinaryTwo (bytes) || BinaryTwoArchive::IsSqueezed (bytes);
 }
 
 
@@ -557,7 +568,7 @@ HRESULT ArchiveVolume::BuildBack (const NuFxArchive & nufx, const std::vector<Bi
 
     outBuffer.clear();
 
-    CBREx (!m_isSelfExtracting, HRESULT_FROM_WIN32 (ERROR_WRITE_PROTECT));
+    CBREx (!m_isSelfExtracting && !m_isLooseSqueeze, HRESULT_FROM_WIN32 (ERROR_WRITE_PROTECT));
 
     if (!m_isNuFx)
     {
