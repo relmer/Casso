@@ -418,6 +418,7 @@
     <ClCompile Include="EmuTests\BlockStripExtentsTests.cpp" />
     <ClCompile Include="EmuTests\BlockSelectionHistoryTests.cpp" />
     <ClCompile Include="EmuTests\BlockMapTests.cpp" />
+    <ClCompile Include="EmuTests\InspectorImagePickerTests.cpp" />
     <ClCompile Include="EmuTests\FileBlockListTests.cpp" />
     <ClCompile Include="EmuTests\VolumeComparisonTests.cpp" />
     <ClCompile Include="EmuTests\BlockRepairTests.cpp" />

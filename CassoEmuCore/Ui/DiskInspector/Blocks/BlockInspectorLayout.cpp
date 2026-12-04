@@ -45,7 +45,7 @@ BlockInspectorLayout::Frames BlockInspectorLayout::Plan (const Inputs & in, cons
     (void) TakeTop (content, in.toolbarPx > 0 ? pad : 0);
 
     width = content.right - content.left;
-    mapW  = std::min (GetShare (width, in.mapShare), std::max (0, width - splitter));
+    mapW  = std::min (in.mapPx > 0 ? in.mapPx : GetShare (width, in.mapShare), std::max (0, width - splitter));
     right = content;
 
     f.mapColumn      = TakeLeft (right, mapW);

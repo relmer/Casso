@@ -1767,7 +1767,7 @@ void BlockMapView::PaintCurrentBlock (IDxuiPainter & painter, const RECT & grid,
 
 
 
-    painter.PushClipRect (grid.left, grid.top, (float) (grid.right - grid.left), (float) (grid.bottom - grid.top));
+    painter.PushClipRect ((float) grid.left, (float) grid.top, (float) (grid.right - grid.left), (float) (grid.bottom - grid.top));
     InspectorMarquee::PaintShimmer (painter, x, y, w, h, InspectorMarquee::GetClockMs(), box);
     painter.PopClipRect();
 

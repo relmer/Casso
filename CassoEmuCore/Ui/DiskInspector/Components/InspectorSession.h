@@ -19,6 +19,7 @@
 
 
 class DifferencesView;
+class IHostDialogs;
 class FilesView;
 class FluxView;
 class InspectorTableView;
@@ -146,6 +147,7 @@ public:
 
     const DxuiTheme                        * theme             = nullptr;
     IDiskInspectorHost                     * host              = nullptr;
+    IHostDialogs                           * dialogs           = nullptr;   // the app's, with Casso's disk image picker, or null for Windows'
     NullDiskInspectorHost                    nullHost;
     int                                      drive             = 0;
     uint64_t                                 pendingRequest    = 0;

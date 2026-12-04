@@ -16,6 +16,7 @@
 #include "CassoExplorer/Model/LaunchCommand.h"
 #include "CassoExplorer/Model/CassoImagesListing.h"
 #include "CassoExplorer/Model/DiskImageCatalog.h"
+#include "CassoExplorer/Picker/ExplorerPickerHost.h"
 #include "CassoExplorer/Picker/StartupDiskPicker.h"
 #include "Seams/Win32FolderWatcher.h"
 #include "Shell/Components/ShellUpdater.h"
@@ -910,6 +911,33 @@ void CassoExplorerShell::StartLinkFaults()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CassoExplorerShell::RunInspectorPicker
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoExplorerShell::RunInspectorPicker (HWND owner, PickerRequest request, PickerOutcome & outOutcome)
+{
+    HRESULT                       hr       = S_OK;
+    ExplorerPickerHost::Services  services = { .listsStockDisks = true };
+    ExplorerPickerHost            host (m_fs, m_containerIo, m_baseDir, services);
+
+
+
+    host.Prepare (std::move (request), m_prefs.theme, owner, false);
+
+    hr = host.RunModal (m_instance);
+
+    outOutcome = host.GetOutcome();
+
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CassoExplorerShell::DescribeInspectedPath
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -955,7 +983,7 @@ HRESULT CassoExplorerShell::Initialize (HINSTANCE instance, const CassoExplorerL
     m_instance    = instance;
     m_showCommand = showCommand;
     m_baseDir     = AssetBootstrap::GetAssetBaseDirectory().wstring();
-    m_inspectors  = std::make_unique<InspectorWindowSet> (m_imageWatcher, m_prefs.diskInspector, InspectorWindowSet::Seams { .fileIo = &m_containerIo, .explorer = this, .describePath = [this] (const std::wstring & path) { return DescribeInspectedPath (path); }, .filesystemChoices = &m_prefs.filesystemChoices, .blockMaps = BlockMapStore::GetDefaultFolder().empty() ? nullptr : &m_blockMaps });
+    m_inspectors  = std::make_unique<InspectorWindowSet> (m_imageWatcher, m_prefs.diskInspector, InspectorWindowSet::Seams { .fileIo = &m_containerIo, .explorer = this, .describePath = [this] (const std::wstring & path) { return DescribeInspectedPath (path); }, .filesystemChoices = &m_prefs.filesystemChoices, .blockMaps = BlockMapStore::GetDefaultFolder().empty() ? nullptr : &m_blockMaps, .dialogs = &m_inspectorDialogs });
 
 #if defined (_DEBUG)
     StartLinkFaults();

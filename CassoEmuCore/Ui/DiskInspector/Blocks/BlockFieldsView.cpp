@@ -207,7 +207,13 @@ void BlockFieldsView::ShowRows()
     }
 
     m_list.SetRows (std::move (rows));
-    m_list.UpdateAutoFitFromRows();
+
+    //  Each column but the last, which stretches, is as wide as its title
+    //  and its widest value.
+    for (size_t column = 0; column + 1 < m_list.GetColumnCount(); column++)
+    {
+        m_list.AutoFitColumnToContent (column);
+    }
 }
 
 

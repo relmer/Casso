@@ -48,6 +48,19 @@ public:
     const RECT  & GetBarRect  (Bar bar) const;
     Bar           GetDragged  () const { return m_dragged; }
 
+    //  A mode's saved layout, as BlockPanes has it: each share, 0 for the
+    //  default, and whether the fields are collapsed.
+    void  SetPanes (float map, float tabs, float hex, bool isCollapsed);
+    void  GetPanes (float & outMap, float & outTabs, float & outHex) const;
+
+    //  True once the hex bar is dragged or restored, so the hex view isn't
+    //  fitted to the fields.
+    bool  IsHexMoved () const { return m_isHexMoved; }
+
+    //  True once the map bar is dragged or restored, so the left column isn't
+    //  fitted to the contents list.
+    bool  IsMapMoved () const { return m_isMapMoved; }
+
     //  Sets the hex view's share of the height with the fields under it.
     void  FitHexAbove (float share);
 
@@ -86,6 +99,8 @@ private:
     float                 m_tabsShare   = kTabsShare;
     float                 m_hexShare    = kHexShare;
     bool                  m_isMapMoved  = false;    // the map bar was dragged, so the default width no longer applies
+    bool                  m_isHexMoved  = false;    // the hex bar was dragged, so the hex view isn't fitted to the fields
+    uint32_t              m_blocks      = 0;        // the volume's blocks, for the map's default width
     std::array<RECT, 3>   m_bars        = {};
     Bar                   m_dragged     = Bar::None;
     bool                  m_isDragMoved = false;    // the bar pressed was dragged, so its release doesn't collapse the fields

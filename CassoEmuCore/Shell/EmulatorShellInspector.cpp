@@ -130,6 +130,7 @@ void EmulatorShell::ShowDiskInspector (int drive, bool activate)
                                                                    [this] (const std::wstring & file) { return FindDiskDrive (file); },
                                                                    [this] () { return TextEncoding::Utf8ToWide (m_machine.GetConfig().name); });
         entry->window = std::make_unique<DiskInspectorWindow>();
+        entry->window->SetHostDialogs (&m_hostDialogs);
 
         m_inspectorHost.SetDriveQueries ([this] (int index) { return index == 0 || m_disks->ShouldShowExternalDrive(); },
                                          [this] () { return HasOtherDiskController(); });

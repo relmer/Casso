@@ -44,6 +44,7 @@ void FindPart::Create()
     m_findResults = parent.CreateChild<InspectorTableView> (m_session.context);
 
     m_findResults->SetColumns  (InspectorTables::GetSearchHitColumns());
+    m_findResults->SetFilterColumns (vector<std::wstring> { L"Image", L"Track", L"Sector", L"Field", L"File" });
     m_findResults->SetOnSelect ([this] (const TableRow & row) { if (m_session.find.Choose (row.finding)) { SelectHit (m_session.find.GetHits()[row.finding]); m_findBar->SetResult (row.finding, m_session.find.GetCount()); } });
     m_findBar     = parent.CreateChild<FindBar>();
     m_findBar->Init            (m_host.GetOwnerHwnd(), m_host.GetTextRenderer(), m_host.GetPopupHost(), m_session.theme);

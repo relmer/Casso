@@ -19,6 +19,7 @@ BlockIssuesView::BlockIssuesView (InspectorViewContext & context, BlockInspector
     m_model            (model)
 {
     SetColumns   ({ L"Volume", L"Finding", L"Blocks" });
+    SetFilterColumns (vector<std::wstring> { L"Volume" });
     SetEmptyText (L"No problems found");
     SetOnSelect  ([this] (const TableRow & row)
     {
@@ -123,6 +124,7 @@ void BlockIssuesView::Refresh()
     }
 
     SetRows (std::move (rows));
+    FitColumnsToContent();
 }
 
 

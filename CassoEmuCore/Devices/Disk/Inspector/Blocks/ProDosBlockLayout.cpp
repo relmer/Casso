@@ -18,17 +18,7 @@
 
 void ProDosBlockLayout::ReadBlock (const BlockImage & image, uint32_t block, Block & outBlock)
 {
-    size_t  start = (size_t) block * kBlockBytes;
-    size_t  i     = 0;
-
-
-
-    outBlock.fill (0);
-
-    for (i = 0; i < kBlockBytes && start + i < image.size(); i++)
-    {
-        outBlock[i] = image[start + i];
-    }
+    image.CopyBytes ((size_t) block * kBlockBytes, outBlock);
 }
 
 
