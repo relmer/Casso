@@ -64,6 +64,10 @@ namespace FullSendRig
         std::vector<std::string>               noted;   // the path of each image written
         std::array<Image, 2>                   rawTrack0;   // each drive's revolution for ProbeRaw
         std::vector<int>                       probes;   // the drive of each ProbeRaw
+        std::array<Image, 2>                   thirteenDisks;   // each drive's 13-sector disk for ReadThirteenDisk, empty for one that doesn't read
+        std::array<std::vector<Word>, 2>       thirteenBlanks;  // each drive's per-track sectors with no data field for ReadThirteenDisk
+        std::vector<int>                       thirteenReads;   // the drive of each ReadThirteenDisk
+        bool                                   thirteenIncomplete = false;   // a sector of the 13-sector disk doesn't read
         std::function<void (const std::string &)>  onAwait;               // with one, each image is booted, and this is the wait for its result
         bool                                       bootTones      = false;
         std::array<bool, FullSendScreen::kDrives>  writeProtected = {};
@@ -237,6 +241,19 @@ namespace FullSendRig
             {
                 afterDiskRead[read] (*this);
             }
+
+            return S_OK;
+        }
+
+        HRESULT  ReadThirteenDisk (int drive, Image & outSectors, std::vector<Word> & outBlanks, bool & outIsComplete) override
+        {
+            const Image  & disk = thirteenDisks[(size_t) drive - 1];
+
+            thirteenReads.push_back (drive);
+
+            outIsComplete = !disk.empty() && !thirteenIncomplete;
+            outSectors    = outIsComplete ? disk : Image();
+            outBlanks     = thirteenBlanks[(size_t) drive - 1];
 
             return S_OK;
         }

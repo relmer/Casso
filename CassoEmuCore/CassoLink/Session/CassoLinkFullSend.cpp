@@ -4,10 +4,13 @@
 #include "CassoLink/Session/CassoLinkDiskStatus.h"
 #include "CassoLink/Session/CassoLinkCapture.h"
 #include "CassoLink/Session/CassoLinkDiskTransfer.h"
+#include "CassoLink/Session/CassoLinkThirteenSector.h"
 #include "CassoLink/Session/TrackMeasures.h"
 #include "CassoLink/FullSend/FullSendDisk.h"
 #include "CassoLink/FullSend/FullSendSession.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
+#include "Machines/Apple2/Common/SectorDecodeReport.h"
+#include "Machines/Apple2/Common/ThirteenSectorCodec.h"
 #include "Machines/Apple2/Common/VolumeImage.h"
 #include "CassoLink/CassoLinkSession.h"
 #include "Core/TextEncoding.h"
@@ -569,6 +572,86 @@ HRESULT CassoLinkFullSend::ReadDisk (int drive, std::vector<Byte> & ioImage, std
     }
 
 Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkFullSend::ReadThirteenDisk
+//
+//  The 13-sector module's read of every track, as Read disk to image reads a
+//  .d13, with each track marked as it is read. It stops at the
+//  first track that lacks an address field or has a data field with a bad
+//  checksum. A sector with an address field and no data field is zeros, as
+//  in the ordinary read, and a track of 16-sector fields has no 13-sector
+//  address field. The disk is complete only when all 35 tracks have all 13
+//  sectors.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoLinkFullSend::ReadThirteenDisk (int drive, std::vector<Byte> & outSectors, std::vector<Word> & outBlanks, bool & outIsComplete)
+{
+    HRESULT             hr     = S_OK;
+    std::vector<Byte>   module;
+    SectorDecodeReport  report;
+    CassoLinkStatus     status;
+    bool                quit   = false;
+    int                 track  = 0;
+
+
+
+    outSectors.clear();
+    outBlanks.clear();
+    outIsComplete                 = false;
+    m_operation->drive            = drive;
+    m_operation->fullSendChecking = false;
+
+    hr = CheckStop();
+    CHR (hr);
+
+    hr = m_session.m_host->BuildThirteenSectorModule (module);
+    CHR (hr);
+
+    hr = m_session.m_host->EnsureModule (module);
+    CHR (hr);
+
+    hr = CassoLinkThirteenSector::ReadDisk (*m_session.m_host, (Byte) drive, [this, drive, &report] (int each)
+    {
+        bool  isWhole = (report.GetCoverage (each) & ThirteenSectorCodec::kAllSectors) == ThirteenSectorCodec::kAllSectors;
+
+        m_session.Report (*m_operation, (each + 1) * 100 / ThirteenSectorCodec::kTrackCount);
+        m_status.MarkTrack (drive, each, isWhole ? FullSendTrackMark::Read : FullSendTrackMark::Unreadable);
+    }, [this, &quit] ()
+    {
+        quit = quit || m_session.m_host->TakeQuit();
+
+        return quit || m_canceled.load();
+    }, outSectors, report, status, true, &outBlanks);
+
+    CBREx (!quit, kQuit);
+    CHR (hr);
+
+    //  A drive error, as with no disk, ends the read, and is not a 13-sector disk.
+    BAIL_OUT_IF (status.error != CassoLinkHost::kErrorNone, S_OK);
+
+    outIsComplete = true;
+
+    for (track = 0; track < ThirteenSectorCodec::kTrackCount; track++)
+    {
+        outIsComplete = outIsComplete && (report.GetCoverage (track) & ThirteenSectorCodec::kAllSectors) == ThirteenSectorCodec::kAllSectors;
+    }
+
+Error:
+    if (!outIsComplete)
+    {
+        outSectors.clear();
+        outBlanks.clear();
+    }
+
     return hr;
 }
 

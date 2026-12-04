@@ -5,6 +5,7 @@
 #include "CassoExplorer/Model/CassoExplorerPrefs.h"
 #include "CassoLink/FullSend/FullSendBootResults.h"
 #include "CassoLink/FullSend/FullSendDisk.h"
+#include "CassoLink/FullSend/FullSendDiskSend.h"
 #include "CassoLink/FullSend/FullSendLink.h"
 #include "CassoLink/FullSend/FullSendManifest.h"
 #include "CassoLink/FullSend/FullSendManifestFile.h"
@@ -16,6 +17,7 @@
 #include "CassoLink/Session/CassoLinkDiskTransfer.h"
 #include "CassoLink/Session/CassoLinkFullSend.h"
 #include "Core/TextEncoding.h"
+#include "Machines/Apple2/Common/Dos33Geometry.h"
 #include "Machines/Apple2/Common/Dos33Skeleton.h"
 #include "Machines/Apple2/Common/Dos33Volume.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
@@ -430,6 +432,207 @@ public:
         Assert::IsTrue (std::count (rig.link.probes.begin(), rig.link.probes.end(), 2) >= 1, L"The empty drive 2 is probed");
         Assert::IsTrue (session->GetScreen().drives[1] == FullSendDriveState::Empty, L"And it's empty");
         Assert::IsTrue (session->GetScreen().drives[0] == FullSendDriveState::Repeat, L"Drive 1's disk is a repeat on the next Space");
+    }
+
+    //  A disk with no 16-sector sectors on track 0 that reads as a 13-sector
+    //  disk, every sector with a good checksum, is sent as its sectors in a
+    //  .d13, with a row as for any sector image, and is not captured raw.
+    TEST_METHOD (Session_ACleanThirteenSectorDisk_IsSectorReadAndNotCapturedRaw)
+    {
+        Rig  rig;
+
+        rig.link.drives[0]        = Other (1);
+        rig.link.blankTracks      = { 0 };
+        rig.link.rawTrack0[0]     = Image (6000, 0x96);
+        rig.link.thirteenDisks[0] = ThirteenDos ("GAME");
+        rig.link.present[1]       = false;
+
+        rig.link.rawTrack0[0][100] = 0xD5;
+
+        auto  session = rig.Run();
+
+        Assert::IsTrue   (rig.link.thirteenReads == std::vector<int> { 1 }, L"One 13-sector read is made");
+        Assert::IsTrue   (rig.link.captures.empty(), L"No raw capture");
+        Assert::IsTrue   (rig.io.files["C:\\Box\\0001 GAME.d13"] == rig.link.thirteenDisks[0], L"The image is the .d13 buffer");
+        Assert::AreEqual ((size_t) 1, session->GetManifest().GetRows().size());
+        Assert::AreEqual (std::string ("0001 GAME.d13"), session->GetManifest().GetRows()[0].file);
+        Assert::AreEqual (std::string (FullSendManifest::kStatusSent), session->GetManifest().GetRows()[0].status);
+        Assert::AreEqual (0, session->GetManifest().GetRows()[0].unreadable);
+        Assert::IsFalse  (session->GetManifest().GetRows()[0].fingerprint.empty());
+    }
+
+    //  A .d13 that did not boot has no verified 13-sector read to repeat,
+    //  so Space captures the disk raw, as it does for a protected sector copy.
+    TEST_METHOD (Session_SpaceOnAThirteenSectorImageThatDidNotBoot_CapturesItRaw)
+    {
+        Rig  rig;
+
+        rig.link.drives[0]        = Other (1);
+        rig.link.blankTracks      = { 0 };
+        rig.link.rawTrack0[0]     = Image (6000, 0x96);
+        rig.link.thirteenDisks[0] = ThirteenDos ("GAME");
+        rig.link.present[1]       = false;
+        rig.link.onAwait          = [&rig] (const std::string & file) { rig.status.SetBoot (file, FullSendManifest::kBootDidNotBoot); };
+        rig.link.keys             = { FullSendKey::Space };
+
+        rig.link.rawTrack0[0][100] = 0xD5;
+
+        auto  session = rig.Run();
+
+        Assert::IsTrue   (rig.link.captures == std::vector<int> { 1 }, L"Only the second read is captured");
+        Assert::IsTrue   (rig.link.thirteenReads == std::vector<int> { 1 }, L"The 13-sector read is not made again");
+        Assert::AreEqual (std::string (FullSendManifest::kStatusSent), session->GetManifest().GetRows()[0].status);
+        Assert::AreEqual (std::string (FullSendManifest::kStatusRawCapture), session->GetManifest().GetRows()[1].status);
+        Assert::IsTrue   (rig.io.files.contains ("C:\\Box\\0001 GAME.d13") && rig.io.files.contains ("C:\\Box\\0002.woz"));
+    }
+
+    //  A sector with no data field is accepted only in free space: past the
+    //  DOS image tracks, off the VTOC and catalog track, and free in the
+    //  VTOC's map. With no such sector, the VTOC is not looked at.
+    TEST_METHOD (AreBlanksInFreeSpace_AcceptsOnlyBlankSectorsInFreeSpace)
+    {
+        Image              disk       = ThirteenDos ("GAME");
+        Image              garbled    = disk;
+        Dos33Geometry      geometry   = Dos33Geometry::Make (35, 13);
+        std::vector<Word>  none       (35, 0);
+        std::vector<Word>  inFree     (35, 0);
+        std::vector<Word>  onTrackOne (35, 0);
+        std::vector<Word>  onVtoc     (35, 0);
+        std::vector<Word>  inUse      (35, 0);
+        int                freeTrack  = -1;
+        int                freeSector = -1;
+        int                usedTrack  = -1;
+        int                usedSector = -1;
+
+        auto  find = [&] (bool wantFree, int & outTrack, int & outSector)
+        {
+            for (int track = 3; track < 35 && outTrack < 0; track++)
+            {
+                for (int sector = 0; sector < 13 && track != Dos33Geometry::kVtocTrack && outTrack < 0; sector++)
+                {
+                    bool  isFree = (disk[geometry.GetBitmapByteOffset (track, sector)] & geometry.GetBitmapMask (sector)) != 0;
+
+                    if (isFree == wantFree)
+                    {
+                        outTrack  = track;
+                        outSector = sector;
+                    }
+                }
+            }
+        };
+
+        find (true,  freeTrack, freeSector);
+        find (false, usedTrack, usedSector);
+        Assert::IsTrue (freeTrack >= 0 && usedTrack >= 0, L"The test disk has free and used sectors past track 2");
+
+        inFree[(size_t) freeTrack]  = (Word) (1u << freeSector);
+        onTrackOne[1]               = 1;
+        onVtoc[Dos33Geometry::kVtocTrack] = 1;
+        inUse[(size_t) usedTrack]   = (Word) (1u << usedSector);
+        garbled[geometry.GetSectorOffset (Dos33Geometry::kVtocTrack, 0) + Dos33Geometry::kVtocOffSectorCount] = 0;
+
+        Assert::IsTrue  (FullSendDiskSend::AreBlanksInFreeSpace (disk, none), L"No blank sectors");
+        Assert::IsTrue  (FullSendDiskSend::AreBlanksInFreeSpace (disk, inFree), L"A blank sector in free space");
+        Assert::IsFalse (FullSendDiskSend::AreBlanksInFreeSpace (disk, onTrackOne), L"A blank sector on the DOS image");
+        Assert::IsFalse (FullSendDiskSend::AreBlanksInFreeSpace (disk, onVtoc), L"A blank sector on the VTOC and catalog track");
+        Assert::IsFalse (FullSendDiskSend::AreBlanksInFreeSpace (disk, inUse), L"A blank sector the VTOC marks in use");
+        Assert::IsFalse (FullSendDiskSend::AreBlanksInFreeSpace (garbled, inFree), L"A blank sector and a VTOC that does not parse");
+        Assert::IsTrue  (FullSendDiskSend::AreBlanksInFreeSpace (garbled, none), L"No blank sectors and a VTOC that does not parse");
+    }
+
+    //  A 13-sector read with a blank sector in free space is sent as a .d13,
+    //  and one with a blank sector on the DOS image is captured raw.
+    TEST_METHOD (Session_AThirteenSectorDiskWithABlankSector_IsSentOnlyWhenItIsInFreeSpace)
+    {
+        Image          disk     = ThirteenDos ("GAME");
+        Dos33Geometry  geometry = Dos33Geometry::Make (35, 13);
+        int            track    = 3;
+        int            sector   = 0;
+
+        while (track == Dos33Geometry::kVtocTrack || (disk[geometry.GetBitmapByteOffset (track, sector)] & geometry.GetBitmapMask (sector)) == 0)
+        {
+            track++;
+        }
+
+        for (int pass = 0; pass < 2; pass++)
+        {
+            Rig  rig;
+
+            rig.link.drives[0]        = Other (1);
+            rig.link.blankTracks      = { 0 };
+            rig.link.rawTrack0[0]     = Image (6000, 0x96);
+            rig.link.thirteenDisks[0] = disk;
+            rig.link.thirteenBlanks[0].assign (35, 0);
+            rig.link.thirteenBlanks[0][pass == 0 ? (size_t) track : 1] = (Word) (1u << sector);
+            rig.link.present[1]       = false;
+
+            rig.link.rawTrack0[0][100] = 0xD5;
+
+            auto  session = rig.Run();
+
+            Assert::AreEqual (pass == 0 ? (size_t) 0 : (size_t) 1, rig.link.captures.size(), pass == 0 ? L"Free space is sent" : L"The DOS image is captured raw");
+            Assert::AreEqual (pass == 0, rig.io.files.contains ("C:\\Box\\0001 GAME.d13"));
+        }
+    }
+
+    //  A 13-sector read with a sector that doesn't read is discarded, and the
+    //  disk is captured raw.
+    TEST_METHOD (Session_AThirteenSectorDiskWithAnUnreadableSector_IsCapturedRaw)
+    {
+        Rig  rig;
+
+        rig.link.drives[0]          = Other (1);
+        rig.link.blankTracks        = { 0 };
+        rig.link.rawTrack0[0]       = Image (6000, 0x96);
+        rig.link.thirteenDisks[0]   = ThirteenDos ("GAME");
+        rig.link.thirteenIncomplete = true;
+        rig.link.present[1]         = false;
+
+        rig.link.rawTrack0[0][100] = 0xD5;
+
+        auto  session = rig.Run();
+
+        Assert::IsTrue   (rig.link.thirteenReads == std::vector<int> { 1 }, L"A 13-sector read is made");
+        Assert::IsTrue   (rig.link.captures == std::vector<int> { 1 }, L"The disk is captured raw");
+        Assert::AreEqual ((size_t) 1, session->GetManifest().GetRows().size());
+        Assert::AreEqual (std::string ("0001.woz"), session->GetManifest().GetRows()[0].file);
+        Assert::AreEqual (std::string (FullSendManifest::kStatusRawCapture), session->GetManifest().GetRows()[0].status);
+        Assert::IsFalse  (rig.io.files.contains ("C:\\Box\\0001 GAME.d13"), L"No .d13 is written");
+    }
+
+    //  A disk whose track 0 has 16-sector sectors that read is read as a
+    //  16-sector disk, and no 13-sector read is made.
+    TEST_METHOD (Session_ADiskWithSixteenSectorsOnTrackZero_NeverTriesTheThirteenSectorRead)
+    {
+        Rig  rig;
+
+        rig.link.drives[0]        = Dos ("GAME");
+        rig.link.thirteenDisks[0] = ThirteenDos ("GAME");
+        rig.link.present[1]       = false;
+
+        auto  session = rig.Run();
+
+        Assert::IsTrue   (rig.link.thirteenReads.empty(), L"No 13-sector read");
+        Assert::IsTrue   (rig.link.diskReads == std::vector<int> { 1 }, L"The 16-sector read");
+        Assert::IsTrue   (rig.link.captures.empty());
+        Assert::AreEqual (std::string ("0001 GAME.dsk"), session->GetManifest().GetRows()[0].file);
+    }
+
+    //  A disk whose track 0 doesn't read but whose catalog track has 16-sector
+    //  sectors that read is not read as a 13-sector disk.
+    TEST_METHOD (Session_ADiskWithASixteenSectorCatalogTrack_NeverTriesTheThirteenSectorRead)
+    {
+        Rig  rig;
+
+        rig.link.drives[0]        = Dos ("HURT");
+        rig.link.blankTracks      = { 0 };
+        rig.link.thirteenDisks[0] = ThirteenDos ("HURT");
+        rig.link.present[1]       = false;
+
+        rig.Run();
+
+        Assert::IsTrue (rig.link.thirteenReads.empty(), L"No 13-sector read");
+        Assert::IsTrue (rig.link.captures == std::vector<int> { 1 }, L"The disk is captured raw");
     }
 
     //  A disk whose track 0 is damaged past even a raw read, but whose

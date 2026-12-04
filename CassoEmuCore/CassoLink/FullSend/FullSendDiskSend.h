@@ -43,6 +43,10 @@ public:
     void     SetProtection (const FullSendProtectionChoices & choices) { m_protection = choices; }
     bool     HasFileFailed () const                                    { return m_fileFailed; }
 
+    //  Whether a 13-sector read's sectors with no data field, a bit for each in a
+    //  word for each track, are only where a DOS 3.2 disk can have them.
+    static bool  AreBlanksInFreeSpace (const std::vector<Byte> & sectors, const std::vector<Word> & blanks);
+
 private:
     //  The blocks in each request of a 3.5-inch disk's read, and the reads of
     //  a block that failed in its run, the first and three more.
@@ -75,6 +79,7 @@ private:
     HRESULT             ReadOneBlock     (int drive, uint32_t block, std::vector<Byte> & ioImage, bool & outRead, bool & outHasDisk);
     HRESULT             EjectSent        (const Sending & disk);
     HRESULT             ReadWholeDisk    (int drive, const FullSendCheckedDisk & checked, FullSendImage & ioImage, bool & outSame);
+    HRESULT             ReadThirteen     (Sending & disk);
     HRESULT             DropChanged      (Sending & disk);
     HRESULT             CaptureProtected (Sending & disk);
     HRESULT             CheckVolume      (Sending & disk);

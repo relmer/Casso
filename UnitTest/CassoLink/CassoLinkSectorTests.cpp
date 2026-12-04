@@ -9,6 +9,8 @@
 #include "InMemoryCassoLinkFolder.h"
 #include "CassoLink/CassoLinkHost.h"
 #include "CassoLink/LinkProgram.h"
+#include "CassoLink/Session/CassoLinkThirteenSector.h"
+#include "Devices/Disk/DiskFieldFormat.h"
 #include "Devices/Disk/DiskImageStore.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
 #include "Machines/Apple2/Common/SectorInterleave.h"
@@ -777,5 +779,42 @@ public:
             Assert::IsTrue (read[i], std::format (L"sector {} was read", i).c_str());
             Assert::AreEqual<int> (CassoLinkCodec::ComputeCrc (std::span<const Byte> (data.data() + i * 256, 256)), crcs[i], std::format (L"sector {}", i).c_str());
         }
+    }
+
+
+
+
+    //  A sector with no data field, on a track DOS 3.2's INIT formatted, is zeros. A
+    //  data field with a bad checksum, or a sector with no address field,
+    //  is not taken.
+    TEST_METHOD (TakeFields_ABlankSectorIsZeros_ABadChecksumOrAMissingSectorIsNot)
+    {
+        std::vector<std::vector<Byte>>  fields (ThirteenSectorCodec::kSectorsPerTrack);
+        std::vector<Byte>               sectors (ThirteenSectorCodec::kImageByteSize, 0xEE);
+        std::vector<Byte>               data (DiskFieldFormat::kSectorBytes, 0x5A);
+        std::vector<Byte>               body;
+        Byte                            checksum = 0;
+        Word                            pending  = 0x1FFF;
+        Word                            coverage = 0;
+        Word                            blanks   = 0;
+        Word                            unwritten = 0x0002 | 0x0004;
+        size_t                          sectorOne = (size_t) 1 * DiskFieldFormat::kSectorBytes;
+
+        DiskFieldFormat::EncodeData (DiskFieldKind::Thirteen, data, body, checksum);
+        body.push_back (checksum);
+        fields[0] = body;
+
+        //  Sector 1 has no data field, sector 2 too, sector 3 has a bad checksum,
+        //  and the others were not found.
+        fields[3] = body;
+        fields[3].back() = (Byte) (checksum ^ 0x01);
+
+        CassoLinkThirteenSector::TakeFields (0, fields, unwritten, sectors, pending, coverage, blanks);
+
+        Assert::AreEqual<Word> (0x0007, coverage, L"Sectors 0, 1 and 2");
+        Assert::AreEqual<Word> (0x1FF8, pending, L"The bad checksum and the missing ones");
+        Assert::AreEqual<Word> (0x0006, blanks, L"Sectors 1 and 2 had no data field");
+        Assert::AreEqual<Byte> (0x5A, sectors[0], L"The good field's bytes");
+        Assert::AreEqual<Byte> (0xEE, sectors[sectorOne], L"A blank sector is not written to");
     }
 };

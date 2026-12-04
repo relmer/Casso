@@ -332,7 +332,8 @@ Error:
 //
 //  A drive whose track 0 has no sector that reads is empty, or has a disk
 //  whose tracks aren't standard sectors. A raw read of track 0 that repeats
-//  is a disk, sent as a raw capture. Its fingerprint is from that read, so
+//  is a disk, sent as a 13-sector read when every sector of it reads that way,
+//  and as a raw capture otherwise. Its fingerprint is from that read, so
 //  the same disk read again in the drive is matched by its revolution: a
 //  repeat once its image is in the folder.
 //
@@ -387,11 +388,6 @@ HRESULT FullSendDriveCheck::CheckRawOnly (int drive, FullSendCheckedDisk & ioDis
 
     ioDisk.check = outKnown ? FullSendDiskCheck::Repeat : FullSendDiskCheck::New;
 
-    if (!outKnown)
-    {
-        m_context.Report (std::format ("Track 0 of the disk in drive {} has no sectors that read, so the disk is captured in raw mode.", drive), drive);
-    }
-
 Error:
     return hr;
 }
@@ -431,7 +427,8 @@ HRESULT FullSendDriveCheck::ProbeDirectory (int drive, FullSendCheckedDisk & ioD
     hr = FullSendDisk::ComputeFingerprint (ioDisk.image, ioDisk.fingerprint);
     CHR (hr);
 
-    ioDisk.isRawOnly = true;
+    ioDisk.isRawOnly  = true;
+    ioDisk.hasSixteen = true;
 
 Error:
     return hr;

@@ -1,11 +1,14 @@
 #include "Pch.h"
 
 #include "../EhmTestHelper.h"
+#include "../EmuTests/FixtureProvider.h"
 #include "../EmuTests/GuestSession.h"
 #include "../EmuTests/TestMachine.h"
 #include "Core/JsonParser.h"
 #include "Core/TextEncoding.h"
 #include "DiskCheck/BootCheck.h"
+#include "DiskCheck/BootImage.h"
+#include "Machines/Apple2/Common/ThirteenSectorCodec.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -41,7 +44,41 @@ public:
         return S_OK;
     }
 
-    //  The model the disk was captured from is first when Casso has it, then
+    //  As BuildFromFixtures, but only the 13-sector machine: the ][+ with
+    //  the 13-sector boot ROM on its Disk II card, as BootMachine builds it.
+    //  Any other machine fails, as a machine whose ROMs are not installed.
+    static HRESULT  BuildThirteenFromFixtures (const std::string & machineId, BootCheck::Built & outBuilt, std::string & outError)
+    {
+        std::string  suffix = BootCheck::kThirteen;
+        HRESULT      hr     = E_FAIL;
+
+
+
+        if (machineId.ends_with (suffix))
+        {
+            std::shared_ptr<TestMachine>  machine = std::make_shared<TestMachine> (machineId.substr (0, machineId.size() - suffix.size()), [] (MachineConfig & config)
+            {
+                FixtureProvider  fixtures;
+
+                for (SlotConfig & slot : config.slots)
+                {
+                    if (slot.slot == BootProbe::kDiskSlot)
+                    {
+                        slot.rom              = BootCheck::kRom13;
+                        slot.resolvedRomPath  = (fs::path (fixtures.GetRoot()) / BootCheck::kRom13).string();
+                    }
+                }
+            });
+
+            outError.clear();
+
+            outBuilt.builder = &machine->GetBuilder();
+            outBuilt.host    = machine;
+            hr               = S_OK;
+        }
+
+        return hr;
+    }    //  The model the disk was captured from is first when Casso has it, then
     //  the enhanced //e and the ][+, with no machine twice.
     TEST_METHOD (TheMachines_BeginWithTheModelCapturedFrom)
     {
@@ -124,4 +161,92 @@ public:
         Assert::IsTrue (slots->GetArrayElement (0).HasString ("device", rom));
         Assert::AreEqual (std::string ("disk-ii"), rom);
     }
-};
+
+
+    //  A .d13 goes through BootImage::GetDisk to a WOZ stamped 13-sector, and
+    //  the boot check boots it on the ][+ with the 13-sector Disk II ROM. The
+    //  ROM loads sector 0 at $300 and runs it at $301. The program, written
+    //  for this test, puts a marker on the text screen, turns the motor off
+    //  and waits for a key.
+    TEST_METHOD (ADos32SectorImage_Boots_OnThe13SectorMachine)
+    {
+        std::vector<Byte>         woz;
+        DiskFormat                format = DiskFormat::Po;
+        BootReport                report;
+        BootProbe::Limits         limits;
+        std::string               machine;
+        std::vector<std::string>  missing;
+        std::vector<Byte>         disk   = MakeThirteenBootDisk ({
+            0xA2, 0x00,             //  $301  LDX #0
+            0xBD, 0x1A, 0x03,       //  $303  LDA marker,X
+            0xF0, 0x07,             //  $306  BEQ $30F
+            0x9D, 0x00, 0x04,       //  $308  STA $0400,X
+            0xE8,                   //  $30B  INX
+            0x4C, 0x03, 0x03,       //  $30C  JMP $0303
+            0xAD, 0xE8, 0xC0,       //  $30F  LDA $C0E8, the drive's motor off
+            0xAD, 0x00, 0xC0,       //  $312  LDA KBD
+            0x10, 0xFB,             //  $315  BPL $312
+            0x4C, 0x12, 0x03,       //  $317  JMP $0312
+            0xC2, 0xCF, 0xCF, 0xD4, 0xA0, 0xCF, 0xCB, 0x00,    //  $31A  "BOOT OK"
+        });
+
+
+
+        AssertSucceeded (BootImage::GetDisk ("Boot.d13", disk, woz, format));
+        Assert::IsTrue (BootCheck::IsThirteenSector (woz, format));
+
+        AssertSucceeded (BootCheck::Run (woz, format, "Apple ][+", limits, BuildThirteenFromFixtures, report, machine, missing));
+
+        Assert::AreEqual (std::string ("Apple2Plus/13"), machine);
+        Assert::IsTrue (report.verdict == BootVerdict::Booted, TextEncoding::NarrowToWide (report.reason).c_str());
+        Assert::IsTrue (report.rows[0].starts_with ("BOOT OK"), TextEncoding::NarrowToWide (report.rows[0]).c_str());
+    }
+
+    //  A boot sector that loads and jumps to itself does not get to the
+    //  marker: the screen stays as it was when the drive started, and the
+    //  verdict is that the disk did not boot.
+    TEST_METHOD (ADos32SectorImageThatHangs_DoesNotBoot_OnThe13SectorMachine)
+    {
+        std::vector<Byte>         woz;
+        DiskFormat                format = DiskFormat::Po;
+        BootReport                report;
+        BootProbe::Limits         limits;
+        std::string               machine;
+        std::vector<std::string>  missing;
+        std::vector<Byte>         disk   = MakeThirteenBootDisk ({ 0x4C, 0x01, 0x03 });    //  $301  JMP $301
+
+
+
+        limits.slices = 40;
+
+        AssertSucceeded (BootImage::GetDisk ("Hangs.d13", disk, woz, format));
+        AssertSucceeded (BootCheck::Run (woz, format, "Apple ][+", limits, BuildThirteenFromFixtures, report, machine, missing));
+
+        Assert::IsTrue (report.verdict == BootVerdict::DidNotBoot, TextEncoding::NarrowToWide (report.reason).c_str());
+    }
+
+    //  A .d13 as the 13-sector boot ROM reads it. The ROM decodes the first
+    //  153 bytes of a sector, in three passes of 51, from file offsets
+    //  250 + pass - 5 * index, into $300, and runs $301 when the byte at
+    //  $300 equals the count it decoded, 153. The program is the bytes from
+    //  $301.
+    static std::vector<Byte>  MakeThirteenBootDisk (const std::vector<Byte> & program)
+    {
+        static constexpr size_t  kPasses     = 3;
+        static constexpr size_t  kPerPass    = 51;
+        static constexpr size_t  kLastOffset = 250;
+        static constexpr Byte    kCount      = kPasses * kPerPass;
+
+        std::vector<Byte>  disk (ThirteenSectorCodec::kImageByteSize, 0);
+
+
+
+        Assert::IsTrue (program.size() < kPasses * kPerPass);
+
+        for (size_t at = 0; at <= program.size(); at++)
+        {
+            disk[kLastOffset + at / kPerPass - 5 * (at % kPerPass)] = at == 0 ? kCount : program[at - 1];
+        }
+
+        return disk;
+    }};

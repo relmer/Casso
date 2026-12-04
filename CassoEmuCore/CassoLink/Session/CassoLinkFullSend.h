@@ -40,6 +40,7 @@ public:
     HRESULT                     GetBlockCount    (int drive, uint32_t & outBlocks) override;
     HRESULT                     ReadTrack        (int drive, int track, std::vector<Byte> & ioImage, bool & outHasDisk, bool & outWhole) override;
     HRESULT                     ReadDisk         (int drive, std::vector<Byte> & ioImage, std::span<const int> haveTracks, std::vector<std::pair<int, int>> & outUnreadable, FullSendReadReport & outReport) override;
+    HRESULT                     ReadThirteenDisk (int drive, std::vector<Byte> & outSectors, std::vector<Word> & outBlanks, bool & outIsComplete) override;
     void                        SetMeasuring     (bool measuring) override { m_measuring = measuring; }
     HRESULT                     MeasureLayouts   (int drive, int tracks, std::vector<TrackLayout> & outLayouts) override;
     HRESULT                     ShowScreen       (const FullSendScreen & screen) override;
