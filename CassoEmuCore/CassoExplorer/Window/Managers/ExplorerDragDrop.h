@@ -85,6 +85,7 @@ public:
     static std::vector<std::wstring>        GetDroppedShellIds   (IDataObject * data);
     static bool                             IsDraggedFromFolder  (IDataObject * data, const std::wstring & folder);
     static bool                             IsDraggedItem        (IDataObject * data, const std::wstring & target);
+    bool                                    IsShownImageReadOnly (const Location & location) const;   // the drop target is the open image, and it is write-protected
     void                                    BeginTreeDrag        (const Location & location);
     bool                                    TryGetAppleDropDrive (int tag, POINT screen, Location & outDrive);
     void                                    BeginDiskDrag        (const std::wstring & driveId);

@@ -8,58 +8,18 @@
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  BlockPanelSplitters::PlaceColumns
-//
-//  The map's edge stays at least two of the tree's least shares right of
-//  the tree's edge.
+//  BlockPanelSplitters::SetDefaultMap
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-int BlockPanelSplitters::PlaceColumns (const RECT & bounds, int & outMapX)
+void BlockPanelSplitters::SetDefaultMap (uint32_t blocks)
 {
-    int  width = (int) (bounds.right - bounds.left);
+    m_blocks = blocks;
 
-
-
-    m_treeShare = std::clamp (m_treeShare, kMinTree, kMaxTree);
-    m_split     = std::clamp (m_split, std::max (kMinSplit, m_treeShare + kMinTree * 2), kMaxSplit);
-    outMapX     = bounds.left + (int) (width * m_split);
-
-    return bounds.left + (int) (width * m_treeShare);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BlockPanelSplitters::PlaceListEnd
-//
-////////////////////////////////////////////////////////////////////////////////
-
-int BlockPanelSplitters::PlaceListEnd (const RECT & column)
-{
-    m_listShare = std::clamp (m_listShare, kMinList, kMaxList);
-
-    return column.top + (int) ((column.bottom - column.top) * m_listShare);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BlockPanelSplitters::PlaceHexEnd
-//
-////////////////////////////////////////////////////////////////////////////////
-
-int BlockPanelSplitters::PlaceHexEnd (const RECT & column)
-{
-    m_hexShare = std::clamp (m_hexShare, kMinHex, kMaxHex);
-
-    return (int) column.left + (int) ((column.right - column.left) * m_hexShare);
+    if (!m_isMapMoved)
+    {
+        m_mapShare = blocks <= kFloppyBlocks ? kWideMap : kNarrowMap;
+    }
 }
 
 
@@ -98,6 +58,56 @@ const RECT & BlockPanelSplitters::GetBarRect (Bar bar) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BlockPanelSplitters::SetPanes
+//
+//  A share of 0 is the default: the map's width for the volume's size, the
+//  tabs' kTabsShare, and the hex view fitted to the fields.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockPanelSplitters::SetPanes (float map, float tabs, float hex, bool isCollapsed)
+{
+    m_isMapMoved  = map > 0.0f;
+    m_isHexMoved  = hex > 0.0f;
+    m_tabsShare   = tabs > 0.0f ? std::clamp (tabs, kMinTabs, kMaxTabs) : kTabsShare;
+    m_hexShare    = m_isHexMoved ? std::clamp (hex, kMinHex, 1.0f) : kHexShare;
+    m_isCollapsed = isCollapsed;
+
+    if (m_isMapMoved)
+    {
+        m_mapShare = std::clamp (map, kMinMap, kMaxMap);
+    }
+    else
+    {
+        SetDefaultMap (m_blocks);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockPanelSplitters::GetPanes
+//
+//  A share that wasn't moved from its default is 0.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockPanelSplitters::GetPanes (float & outMap, float & outTabs, float & outHex) const
+{
+    outMap  = m_isMapMoved ? m_mapShare : 0.0f;
+    outTabs = m_tabsShare != kTabsShare ? m_tabsShare : 0.0f;
+    outHex  = m_isHexMoved ? m_hexShare : 0.0f;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BlockPanelSplitters::FitHex
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -113,16 +123,40 @@ void BlockPanelSplitters::FitHex (float share, float minShare)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  BlockPanelSplitters::OnMouse
+//  BlockPanelSplitters::FitHexAbove
 //
-//  A press is checked against the tree's bar, the hex view's, the list's
-//  and the map's, in that order.
+//  The hex view's share of the height with the fields under it. The
+//  fields may take less than kMaxHex leaves, as few fields need little room.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool BlockPanelSplitters::OnMouse (const DxuiMouseEvent & ev, const RECT & bounds, const RECT & list, int footPx, bool & outIsMoved)
+void BlockPanelSplitters::FitHexAbove (float share)
 {
-    POINT  p = ev.positionDip;
+    m_hexShare = std::clamp (share, kMinHex, 1.0f);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockPanelSplitters::OnMouse
+//
+//  A press is checked against the hex view's bar, the tabs' and the map's,
+//  in that order. A release on the hex view's bar that wasn't dragged
+//  collapses the fields or opens them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BlockPanelSplitters::OnMouse (const DxuiMouseEvent & ev, const Areas & areas, bool & outIsMoved)
+{
+    POINT         p        = ev.positionDip;
+    const RECT  & block    = areas.block;
+    const RECT  & tabs     = areas.tabs;
+    const RECT  & all      = areas.bounds;
+    float         height   = 0.0f;
+    float         maxShare = kMaxHex;
 
 
 
@@ -130,11 +164,12 @@ bool BlockPanelSplitters::OnMouse (const DxuiMouseEvent & ev, const RECT & bound
 
     if (ev.kind == DxuiMouseEventKind::Down && ev.button == DxuiMouseButton::Left)
     {
-        for (Bar bar : { Bar::Tree, Bar::Hex, Bar::List, Bar::Map })
+        for (Bar bar : { Bar::Hex, Bar::Tabs, Bar::Map })
         {
             if (PtInRect (&GetBarRect (bar), p))
             {
-                m_dragged = bar;
+                m_dragged     = bar;
+                m_isDragMoved = false;
                 return true;
             }
         }
@@ -149,6 +184,12 @@ bool BlockPanelSplitters::OnMouse (const DxuiMouseEvent & ev, const RECT & bound
 
     if (ev.kind == DxuiMouseEventKind::Up)
     {
+        if (m_dragged == Bar::Hex && !m_isDragMoved)
+        {
+            m_isCollapsed = !m_isCollapsed;
+            outIsMoved    = true;
+        }
+
         m_dragged = Bar::None;
         return true;
     }
@@ -158,26 +199,35 @@ bool BlockPanelSplitters::OnMouse (const DxuiMouseEvent & ev, const RECT & bound
         return false;
     }
 
-    if (m_dragged == Bar::Tree && bounds.right > bounds.left)
+    if (m_dragged == Bar::Map && all.right > all.left)
     {
-        m_treeShare = std::clamp ((float) (p.x - bounds.left) / (float) (bounds.right - bounds.left), kMinTree, kMaxTree);
+        m_mapShare   = std::clamp ((float) (p.x - all.left) / (float) (all.right - all.left), kMinMap, kMaxMap);
+        m_isMapMoved = true;
+        outIsMoved   = true;
+    }
+    else if (m_dragged == Bar::Hex && !m_isCollapsed && areas.isFieldsBeside && block.right > block.left)
+    {
+        m_hexShare   = std::clamp ((float) (p.x - block.left) / (float) (block.right - block.left), kMinHex, kMaxHex);
+        m_isHexMoved = true;
+        outIsMoved   = true;
+    }
+    else if (m_dragged == Bar::Hex && !m_isCollapsed && !areas.isFieldsBeside && block.bottom > block.top)
+    {
+        //  Under the hex view, a drag can make the fields shorter than a
+        //  restored layout does, down to the splitter alone.
+        height     = (float) (block.bottom - block.top);
+        maxShare   = 1.0f;
+        m_hexShare   = std::clamp ((float) (p.y - block.top) / height, kMinHex, maxShare);
+        m_isHexMoved = true;
+        outIsMoved   = true;
+    }
+    else if (m_dragged == Bar::Tabs && tabs.bottom > tabs.top)
+    {
+        m_tabsShare = std::clamp ((float) (p.y - tabs.top) / (float) (tabs.bottom - tabs.top), kMinTabs, kMaxTabs);
         outIsMoved  = true;
     }
-    else if (m_dragged == Bar::Map && bounds.right > bounds.left)
-    {
-        m_split    = std::clamp ((float) (p.x - bounds.left) / (float) (bounds.right - bounds.left), kMinSplit, kMaxSplit);
-        outIsMoved = true;
-    }
-    else if (m_dragged == Bar::Hex && list.right > list.left)
-    {
-        m_hexShare = std::clamp ((float) (p.x - list.left) / (float) (list.right - list.left), kMinHex, kMaxHex);
-        outIsMoved = true;
-    }
-    else if (m_dragged == Bar::List && footPx > list.top)
-    {
-        m_listShare = std::clamp ((float) (p.y - list.top) / (float) (footPx - list.top), kMinList, kMaxList);
-        outIsMoved  = true;
-    }
+
+    m_isDragMoved = m_isDragMoved || outIsMoved;
 
     return true;
 }
@@ -192,15 +242,20 @@ bool BlockPanelSplitters::OnMouse (const DxuiMouseEvent & ev, const RECT & bound
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-LPCWSTR BlockPanelSplitters::GetCursor (POINT pointPx) const
+LPCWSTR BlockPanelSplitters::GetCursor (POINT pointPx, bool isFieldsBeside) const
 {
-    bool  isList   = m_dragged == Bar::List || PtInRect (&GetBarRect (Bar::List), pointPx);
-    bool  isColumn = (m_dragged != Bar::None && m_dragged != Bar::List)
-                  || PtInRect (&GetBarRect (Bar::Tree), pointPx) || PtInRect (&GetBarRect (Bar::Map), pointPx) || PtInRect (&GetBarRect (Bar::Hex), pointPx);
+    bool  isOverHex = m_dragged == Bar::Hex || (m_dragged == Bar::None && PtInRect (&GetBarRect (Bar::Hex), pointPx));
+    bool  isTabs    = m_dragged == Bar::Tabs || (m_dragged == Bar::None && PtInRect (&GetBarRect (Bar::Tabs), pointPx));
+    bool  isMap     = m_dragged == Bar::Map || (m_dragged == Bar::None && PtInRect (&GetBarRect (Bar::Map), pointPx));
 
 
 
-    return isList ? IDC_SIZENS : isColumn ? IDC_SIZEWE : nullptr;
+    if (isOverHex)
+    {
+        return isFieldsBeside ? IDC_SIZEWE : IDC_SIZENS;
+    }
+
+    return isTabs ? IDC_SIZENS : isMap ? IDC_SIZEWE : nullptr;
 }
 
 
@@ -211,24 +266,29 @@ LPCWSTR BlockPanelSplitters::GetCursor (POINT pointPx) const
 //
 //  BlockPanelSplitters::Paint
 //
-//  The tree's and the map's bars are filled. The list's and the hex view's
-//  are a line through their middle. The bar being dragged is drawn in the
-//  accent color.
+//  The map's bar is filled. The tabs' and the hex view's are a line
+//  through their middle, along the bar's longer side. The bar being dragged
+//  is drawn in the accent color.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void BlockPanelSplitters::Paint (IDxuiPainter & painter, const IDxuiTheme & theme) const
 {
     const RECT  & map  = GetBarRect (Bar::Map);
-    const RECT  & tree = GetBarRect (Bar::Tree);
-    const RECT  & list = GetBarRect (Bar::List);
+    const RECT  & tabs = GetBarRect (Bar::Tabs);
     const RECT  & hex  = GetBarRect (Bar::Hex);
     auto          tint = [&] (Bar bar) { return m_dragged == bar ? theme.Accent() : theme.Divider(); };
 
 
 
     painter.FillRect ((float) map.left, (float) map.top, (float) (map.right - map.left), (float) (map.bottom - map.top), tint (Bar::Map));
-    painter.FillRect ((float) tree.left, (float) tree.top, (float) (tree.right - tree.left), (float) (tree.bottom - tree.top), tint (Bar::Tree));
-    painter.FillRect ((float) list.left, (float) (list.top + list.bottom) / 2.0f, (float) (list.right - list.left), 1.0f, tint (Bar::List));
-    painter.FillRect ((float) (hex.left + hex.right) / 2.0f, (float) hex.top, 1.0f, (float) (hex.bottom - hex.top), tint (Bar::Hex));
+    painter.FillRect ((float) tabs.left, (float) (tabs.top + tabs.bottom) / 2.0f, (float) (tabs.right - tabs.left), 1.0f, tint (Bar::Tabs));
+    if (hex.bottom - hex.top >= hex.right - hex.left)
+    {
+        painter.FillRect ((float) (hex.left + hex.right) / 2.0f, (float) hex.top, 1.0f, (float) (hex.bottom - hex.top), tint (Bar::Hex));
+    }
+    else
+    {
+        painter.FillRect ((float) hex.left, (float) (hex.top + hex.bottom) / 2.0f, (float) (hex.right - hex.left), 1.0f, tint (Bar::Hex));
+    }
 }

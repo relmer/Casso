@@ -612,6 +612,21 @@ bool ExplorerDragDrop::IsDraggedFromFolder (IDataObject * data, const std::wstri
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ExplorerDragDrop::IsShownImageReadOnly
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ExplorerDragDrop::IsShownImageReadOnly (const Location & location) const
+{
+    return m_context.browser.IsImageLocation() && m_context.browser.IsWriteProtected() && location.path == m_context.browser.GetLocation().path;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ExplorerDragDrop::IsDraggedItem
 //
 //  Whether the target is one of the files or folders in the drag, a drop
@@ -818,7 +833,8 @@ DWORD ExplorerDragDrop::GetDropEffect (IDataObject * data, int tag, POINT screen
             IGNORE_RETURN_VALUE (hr, S_OK);
         }
 
-        effect = (readOnly || IsDraggedItem (data, location.path)) ? DROPEFFECT_NONE : ChooseDropEffect (source, location);
+        readOnly = readOnly || IsShownImageReadOnly (location);
+        effect   = (readOnly || IsDraggedItem (data, location.path)) ? DROPEFFECT_NONE : ChooseDropEffect (source, location);
     }
 
     DescribeDrop   (data, effect, location);
@@ -1515,7 +1531,7 @@ void ExplorerDragDrop::HandleDrop (IDataObject * data, int tag, POINT screen)
         return;
     }
 
-    effect = IsDraggedItem (data, location.path) ? DROPEFFECT_NONE : ChooseDropEffect (source, location);
+    effect = (IsShownImageReadOnly (location) || IsDraggedItem (data, location.path)) ? DROPEFFECT_NONE : ChooseDropEffect (source, location);
 
     if (effect == DROPEFFECT_NONE)
     {

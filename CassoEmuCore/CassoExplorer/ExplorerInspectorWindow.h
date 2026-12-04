@@ -5,6 +5,7 @@
 #include "CassoExplorer/InspectorWindowSet.h"
 
 class DiskInspectorWindow;
+class IHostDialogs;
 
 
 
@@ -22,7 +23,7 @@ class DiskInspectorWindow;
 class ExplorerInspectorWindow : public InspectorWindowSet::Window
 {
 public:
-    ExplorerInspectorWindow  ();
+    ExplorerInspectorWindow  (IHostDialogs * dialogs = nullptr);
     ~ExplorerInspectorWindow () override;
 
     HRESULT  Create          (HINSTANCE hInstance, HWND anchor, const DxuiTheme * theme, IDiskInspectorHost * host) override;

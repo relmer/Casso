@@ -416,6 +416,7 @@ JsonValue ImageRecordCodec::FormatContents (const ImageContents & contents)
     values.push_back (JsonValue  (std::move (partitions)));
     values.push_back (MakeText   (TextEncoding::WideToNarrow (contents.error)));
     values.push_back (MakeNumber (contents.broken));
+    values.push_back (MakeNumber (contents.listing.isReadOnly));
 
     return JsonValue (std::move (values));
 }
@@ -512,7 +513,8 @@ bool ImageRecordCodec::ParseContents (const JsonValue & value, ImageContents & o
     }
 
     outContents.error  = TextEncoding::NarrowToWide (in.Text());
-    outContents.broken = in.Flag();
+    outContents.broken             = in.Flag();
+    outContents.listing.isReadOnly = in.Flag();
 
     return in.isGood && isGood;
 }

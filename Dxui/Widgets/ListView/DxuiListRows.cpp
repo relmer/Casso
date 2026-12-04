@@ -7,6 +7,7 @@
 #include "Widgets/DxuiListView.h"
 #include "Core/DxuiIconImage.h"
 #include "Widgets/DxuiCheckbox.h"
+#include "Widgets/DxuiTreeView.h"
 #include "Render/DxuiStroke.h"
 
 
@@ -838,6 +839,19 @@ void DxuiListRows::Paint (
             if (!m_list.m_columns[c].visible || colWPx[c] <= 0)
             {
                 continue;
+            }
+
+            if (cells[c].treeDepth >= 0)
+            {
+                float  stepPx = (float) m_list.GetTreeStepPx();
+
+                if (cells[c].twisty != DxuiListViewTypes::Cell::Twisty::None)
+                {
+                    DxuiTreeView::PaintChevron (painter, x + colOff + (float) colXPx[c] + padL + stepPx * ((float) cells[c].treeDepth + 0.5f), ry + rowH * 0.5f, stepPx,
+                                                (std::max) (m_list.m_scaler.ToPxf (1.5f), 1.0f), cells[c].twisty == DxuiListViewTypes::Cell::Twisty::Expanded, pal.fgDim);
+                }
+
+                padL += (float) m_list.GetTreeLeadPx (cells[c]);
             }
 
             if (m_list.HasCheckBoxSpace (cells[c], c))

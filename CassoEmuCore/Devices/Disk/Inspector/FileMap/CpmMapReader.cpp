@@ -108,6 +108,23 @@ bool CpmMapReader::IsFound (const SectorSource & source)
 
 bool CpmMapReader::IsFoundLenient (const SectorSource & source)
 {
+    return CpmVolume::IsFoundLenient (ReadSectors (source));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CpmMapReader::ReadSectors
+//
+//  The disk's readable sectors in DOS logical order, zeros for the rest.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+vector<Byte> CpmMapReader::ReadSectors (const SectorSource & source)
+{
     vector<Byte>  sectors ((size_t) NibbleFormat::kImageByteSize, 0);
 
 
@@ -125,7 +142,7 @@ bool CpmMapReader::IsFoundLenient (const SectorSource & source)
         }
     }
 
-    return CpmVolume::IsFoundLenient (sectors);
+    return sectors;
 }
 
 
@@ -153,6 +170,7 @@ void CpmMapReader::Read (const SectorSource & source, FileMap & outMap)
 
 
     outMap.volumeName = L"CP/M volume";
+    outMap.isReadOnly = CpmVolume::IsReadOnly (ReadSectors (source));
 
     for (cell = 0; cell < s_kSystemTracks * SectorSource::kSectors; cell++)
     {

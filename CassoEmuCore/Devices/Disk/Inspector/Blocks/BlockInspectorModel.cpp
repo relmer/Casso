@@ -1474,7 +1474,7 @@ bool BlockInspectorModel::HighlightFileAt (uint32_t block)
 
     for (const Place & place : places)
     {
-        const vector<int> &  owners = m_volumes[place.volume]->map.blocks[place.unit].owners;
+        const BlockOwners &  owners = m_volumes[place.volume]->map.blocks[place.unit].owners;
 
         if (!owners.empty())
         {
@@ -1596,7 +1596,7 @@ bool BlockInspectorModel::IsHighlighted (uint32_t block) const
 
     for (const Place & place : places)
     {
-        const vector<int> &  owners = m_volumes[place.volume]->map.blocks[place.unit].owners;
+        const BlockOwners &  owners = m_volumes[place.volume]->map.blocks[place.unit].owners;
 
         if (place.volume != m_highlightVolume)
         {
@@ -1681,6 +1681,39 @@ bool BlockInspectorModel::TypeCharacter (int offset, wchar_t ch)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BlockInspectorModel::TypeAt
+//
+//  Typing into any block, as into the other image's block while comparing.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BlockInspectorModel::TypeAt (uint32_t block, int offset, bool isHexColumn, bool isHighNibble, wchar_t ch)
+{
+    HRESULT  hr        = S_OK;
+    Block    base      = {};
+    bool     isInside  = block < GetBlockCount();
+    bool     isChanged = false;
+
+
+
+    CBR (isInside);
+
+    hr = ReadStoredBlock (block, base);
+    CHR (hr);
+
+    isChanged = isHexColumn ? m_edits.TypeHexDigit (block, base, offset, isHighNibble, ch)
+                            : m_edits.TypeCharacter (block, base, offset, ch);
+
+Error:
+    return isChanged;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BlockInspectorModel::Paste
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1710,7 +1743,7 @@ int BlockInspectorModel::Paste (int offset, const std::wstring & text, bool isTe
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT BlockInspectorModel::ApplyEdits (std::wstring & outError, BlockJobProgress * progress)
+HRESULT BlockInspectorModel::ApplyEdits (std::wstring & outError, BlockJobProgress * progress, uint64_t sequence)
 {
     HRESULT           hr      = S_OK;
     vector<uint32_t>  changed = m_edits.GetChangedBlocks();
@@ -1735,7 +1768,8 @@ HRESULT BlockInspectorModel::ApplyEdits (std::wstring & outError, BlockJobProgre
     hr = WriteBlocks (applied.after, outError, progress);
     CHR (hr);
 
-    applied.edits = m_edits;
+    applied.edits    = m_edits;
+    applied.sequence = sequence != 0 ? sequence : BlockEditBuffer::TakeSequence();
     m_applied.resize (m_appliedAt);
     m_applied.push_back (std::move (applied));
     m_appliedAt = m_applied.size();
@@ -1971,7 +2005,7 @@ HRESULT BlockInspectorModel::WriteBlocks (const std::map<uint32_t, Block> & bloc
 
     if (IsComparing())
     {
-        hr = ComputeDifferences (progress);
+        hr = Recompare (progress);
 
         if (hr == E_ABORT)
         {
@@ -1984,215 +2018,4 @@ HRESULT BlockInspectorModel::WriteBlocks (const std::map<uint32_t, Block> & bloc
 
 Error:
     return hr;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BlockInspectorModel::CompareWith
-//
-////////////////////////////////////////////////////////////////////////////////
-
-HRESULT BlockInspectorModel::CompareWith (std::unique_ptr<BlockImageFile> other, BlockJobProgress * progress)
-{
-    HRESULT  hr      = S_OK;
-    bool     isOther = other != nullptr;
-
-
-
-    CBRAEx (isOther, E_INVALIDARG);
-
-    m_other = std::move (other);
-    m_storedOther.clear();
-
-    hr = ComputeDifferences (progress);
-    CHR (hr);
-
-Error:
-    if (FAILED (hr))
-    {
-        EndComparison();
-    }
-
-    return hr;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BlockInspectorModel::ComputeDifferences
-//
-//  Both images are read kRunBlocks at a time. A block past either image's
-//  end is compared as zeros. Fails with E_ABORT once canceled.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-HRESULT BlockInspectorModel::ComputeDifferences (BlockJobProgress * progress)
-{
-    HRESULT   hr         = S_OK;
-    uint32_t  count      = std::max (GetBlockCount(), m_other->GetBlockCount());
-    uint32_t  first      = 0;
-    uint32_t  step       = 0;
-    uint32_t  inMine     = 0;
-    uint32_t  inOther    = 0;
-    uint32_t  i          = 0;
-    bool      isCanceled = false;
-    vector<Byte>  mine       (kRunBlocks * kBlockBytes);
-    vector<Byte>  theirs     (kRunBlocks * kBlockBytes);
-
-
-
-    m_differs.assign (count, false);
-    m_differCount = 0;
-
-    if (progress != nullptr)
-    {
-        progress->total = count;
-    }
-
-    for (first = 0; first < count; first += step)
-    {
-        isCanceled = progress != nullptr && progress->IsCanceled();
-        CBREx (!isCanceled, E_ABORT);
-
-        if (progress != nullptr)
-        {
-            progress->done = first;
-        }
-
-        step    = std::min (kRunBlocks, count - first);
-        inMine  = first < GetBlockCount()           ? std::min (step, GetBlockCount() - first)           : 0;
-        inOther = first < m_other->GetBlockCount()  ? std::min (step, m_other->GetBlockCount() - first)  : 0;
-
-        std::fill (mine.begin(),   mine.end(),   Byte (0));
-        std::fill (theirs.begin(), theirs.end(), Byte (0));
-
-        if (inMine > 0)
-        {
-            hr = m_file->GetStore().ReadBlocks (first, inMine, mine);
-            CHR (hr);
-        }
-
-        if (inOther > 0)
-        {
-            hr = m_other->GetStore().ReadBlocks (first, inOther, theirs);
-            CHR (hr);
-        }
-
-        for (i = 0; i < step; i++)
-        {
-            if (!std::equal (mine.begin() + (ptrdiff_t) i * kBlockBytes, mine.begin() + (ptrdiff_t) (i + 1) * kBlockBytes, theirs.begin() + (ptrdiff_t) i * kBlockBytes))
-            {
-                m_differs[first + i] = true;
-                m_differCount++;
-            }
-        }
-    }
-
-Error:
-    return hr;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BlockInspectorModel::EndComparison
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void BlockInspectorModel::EndComparison()
-{
-    m_other.reset();
-    m_differs.clear();
-    m_storedOther.clear();
-
-    m_differCount = 0;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BlockInspectorModel::ReadOtherBlock
-//
-//  A block past the other image's end is zeros. From the cache, or read
-//  from the other image and cached.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-HRESULT BlockInspectorModel::ReadOtherBlock (uint32_t block, Block & outBytes)
-{
-    HRESULT  hr      = S_OK;
-    bool     isOther = m_other != nullptr;
-    bool     isPast  = isOther && block >= m_other->GetBlockCount();
-    auto     cached  = m_storedOther.find (block);
-
-
-
-    outBytes.fill (0);
-
-    CBRAEx (isOther, E_UNEXPECTED);
-
-    if (cached != m_storedOther.end())
-    {
-        outBytes = cached->second;
-        BAIL_OUT_IF (true, S_OK);
-    }
-
-    if (!isPast)
-    {
-        hr = m_other->GetStore().ReadBlocks (block, 1, outBytes);
-        CHR (hr);
-    }
-
-    m_storedOther[block] = outBytes;
-
-Error:
-    return hr;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BlockInspectorModel::FindDifference
-//
-//  The next or previous block that differs from the current one, wrapping
-//  past either end.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool BlockInspectorModel::FindDifference (bool isForward, uint32_t & outBlock) const
-{
-    uint32_t  count = (uint32_t) m_differs.size();
-    uint32_t  step  = 0;
-    uint32_t  at    = 0;
-
-
-
-    for (step = 1; step <= count; step++)
-    {
-        at = isForward ? (m_block + step) % count : (m_block + count - step % count) % count;
-
-        if (m_differs[at])
-        {
-            outBlock = at;
-            return true;
-        }
-    }
-
-    return false;
 }

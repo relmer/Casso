@@ -660,7 +660,7 @@ void ExplorerListMenus::ShowListContextMenu (int x, int y, int group)
 
         if (verb == CassoExplorerActions::Verb::Paste)
         {
-            command->isEnabled = [this]() { return m_context.shellVerbs.ClipboardHasFiles(); };
+            command->isEnabled = [this]() { return m_context.shellVerbs.ClipboardHasFiles() && !(m_context.browser.IsImageLocation() && m_context.browser.IsWriteProtected()); };
         }
 
         //  Convert to's one choice for the file, labeled with what it makes.
@@ -2245,11 +2245,12 @@ void ExplorerListMenus::AddConvertMenu (std::vector<DxuiPopupMenuItem> & items)
 //
 //  The column's groups, as Group by names them, each checked while the list
 //  shows it; a check filters the list at once and leaves the menu open, as
-//  File Explorer's does. Clear filter ends the column's filter.
+//  File Explorer's does. Clear filter ends the column's filter; it comes
+//  first, so a long list doesn't push it out of view.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ExplorerListMenus::ShowFilterMenu (size_t column, RECT chevron)
+void ExplorerListMenus::ShowFilterMenu (size_t column, RECT chevron, DxuiPopupMenu::ClosedFn onClosed)
 {
     std::vector<DxuiPopupMenuItem>  items;
     RowGrouping::Field              field  = BrowserColumnFilters::GetFilterField (column);
@@ -2258,10 +2259,29 @@ void ExplorerListMenus::ShowFilterMenu (size_t column, RECT chevron)
 
     if (field == RowGrouping::Field::None)
     {
+        if (onClosed)
+        {
+            onClosed (false);
+        }
+
         return;
     }
 
     m_context.menus.GetMenuCommands().clear();
+
+    if (m_context.browser.GetColumnFilters().IsFiltering (field))
+    {
+        m_context.menus.AddMenuCommand (items, L"&Clear filter", [this, field]()
+        {
+            HRESULT  hr = S_OK;
+
+            m_context.browser.GetColumnFilters().ClearFilter (field);
+            hr = m_context.browser.Reload (true);
+            IGNORE_RETURN_VALUE (hr, S_OK);
+            m_pane.FillList();
+        });
+        items.push_back (DxuiPopupMenuItem::ForSeparator());
+    }
 
     for (const RowGrouping::Group & group : m_context.browser.GetColumnFilters().GetFilterChoices (field))
     {
@@ -2287,24 +2307,15 @@ void ExplorerListMenus::ShowFilterMenu (size_t column, RECT chevron)
         m_context.menus.GetMenuCommands().push_back (std::move (command));
     }
 
-    if (m_context.browser.GetColumnFilters().IsFiltering (field))
-    {
-        items.push_back (DxuiPopupMenuItem::ForSeparator());
-        m_context.menus.AddMenuCommand (items, L"&Clear filter", [this, field]()
-        {
-            HRESULT  hr = S_OK;
-
-            m_context.browser.GetColumnFilters().ClearFilter (field);
-            hr = m_context.browser.Reload (true);
-            IGNORE_RETURN_VALUE (hr, S_OK);
-            m_pane.FillList();
-        });
-    }
-
     if (items.empty())
     {
+        if (onClosed)
+        {
+            onClosed (false);
+        }
+
         return;
     }
 
-    DxuiContextMenu::ShowUnder (*m_context.window.GetPopupHost(), chevron, std::move (items));
+    DxuiContextMenu::ShowUnder (*m_context.window.GetPopupHost(), chevron, std::move (items), std::move (onClosed));
 }

@@ -22,12 +22,15 @@
 #include "Devices/Disk/Win32ImageWatcher.h"
 #include "Seams/Win32ByteStreamFactory.h"
 #include "Seams/Win32DiskFileIo.h"
+#include "Seams/CassoHostDialogs.h"
+#include "Seams/Win32HostDialogs.h"
 #include "Devices/Disk/Archives/ContainerDiskFileIo.h"
 #include "Devices/Disk/Partitions/PhysicalCardFileIo.h"
 #include "Devices/Disk/Partitions/PhysicalCards.h"
 #include "Seams/RawDevice/Win32PhysicalCardHost.h"
 #include "Seams/Win32LinkAnnouncements.h"
 #include "Seams/Win32NetworkChanges.h"
+#include "Seams/Win32FirewallChanges.h"
 #include "Seams/Win32HostFirewall.h"
 #include "Net/FirewallMonitor.h"
 #include "Seams/IProcessProbe.h"
@@ -236,6 +239,9 @@ private:
     //  partition, a partition of an image file, or empty for a file.
     std::wstring  DescribeInspectedPath (const std::wstring & path);
 
+    //  Casso's disk image picker, opened over an inspector window.
+    HRESULT  RunInspectorPicker (HWND owner, PickerRequest request, PickerOutcome & outOutcome);
+
     //  The open windows, then `closed`, written as the session.
     void  SaveSessionWith (const std::vector<CassoExplorerSessionWindow> & closed);
 
@@ -254,6 +260,8 @@ private:
     GivenNames                                m_givenNames     { ThumbnailStore::GetDefaultFolder() };
     ImageRecordStore                          m_records        { ImageRecordStore::GetDefaultFolder() };
     BlockMapStore                             m_blockMaps      { BlockMapStore::GetDefaultFolder() };
+    Win32HostDialogs                          m_win32Dialogs;
+    CassoHostDialogs                          m_inspectorDialogs { m_win32Dialogs, [this] (HWND owner, PickerRequest request, PickerOutcome & outOutcome) { return RunInspectorPicker (owner, std::move (request), outOutcome); } };
     std::unique_ptr<ExplorerBootWorker>       m_bootWorker;
     std::vector<Byte>                         m_bootedSound;     // each as a WAV file, computed once
     std::vector<Byte>                         m_notBootedSound;
@@ -278,6 +286,7 @@ private:
     Win32ProcessProbe                         m_processProbe;
     RunningCassoRegistry                      m_running;
     Win32NetworkChanges                       m_networkChanges;
+    Win32FirewallChanges                      m_firewallChanges;
     Win32LinkAnnouncements                    m_announcements;
     Win32HostFirewall                         m_hostFirewall;
     FirewallMonitor                           m_firewall;

@@ -57,7 +57,8 @@ public:
 
     //  The zoom's panel opens by the cursor in `owner`'s client area; true
     //  while it moves, so the window is drawn again.
-    bool  Tick (HWND owner);
+    bool  Tick   (HWND owner);
+    bool  TickAt (POINT cursorPx);
 
     void  Layout      (const RECT & area, const DxuiDpiScaler & scaler);
     int   GetHeightPx (const DxuiDpiScaler & scaler) const;

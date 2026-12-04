@@ -1541,6 +1541,12 @@ void ExplorerMenus::AddIconCommand (std::vector<std::shared_ptr<const DxuiComman
     command->menuSvg  = GetMenuSvg (GetVerbMenuSvgName (verb));
     command->dispatch = [this, verb]() { m_context.verbs.RunVerb (verb); };
 
+    //  Paste is grayed in a disk image that is write-protected.
+    if (verb == CassoExplorerActions::Verb::Paste)
+    {
+        command->isEnabled = [this]() { return !(m_context.browser.IsImageLocation() && m_context.browser.IsWriteProtected()); };
+    }
+
     iconCommands.push_back (command);
     m_menuCommands.push_back (std::move (command));
 }

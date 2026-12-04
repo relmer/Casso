@@ -193,3 +193,11 @@ the owner's files in Downloads.
   `validation.md`.
 - Add the CHANGELOG entry last, terse, for the net effect.
 - Report that the branch is ready. The merge is the owner's call.
+
+### After spec 033 ships
+
+- Let `DxuiListView` contain child rows directly: expand and collapse,
+  keyboard movement and the chevron hit test inside the control. The
+  Contents tab draws a tree today from `Cell::treeDepth` and
+  `Cell::twisty`, and `BlockContentsView` manages the expanded rows.
+  Not before 033 ships.

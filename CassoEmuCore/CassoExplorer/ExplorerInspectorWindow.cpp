@@ -13,9 +13,10 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-ExplorerInspectorWindow::ExplorerInspectorWindow() :
+ExplorerInspectorWindow::ExplorerInspectorWindow (IHostDialogs * dialogs) :
     m_window (std::make_unique<DiskInspectorWindow>())
 {
+    m_window->SetHostDialogs (dialogs);
 }
 
 

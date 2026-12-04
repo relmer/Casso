@@ -15,8 +15,8 @@
 //  FirewallMonitor
 //
 //  One program's firewall verdicts, from a snapshot read again only when
-//  something can have changed them: an address or interface change, a
-//  network's category, or Invalidate after the firewall is changed. Every
+//  something can have changed them: a new change count, such as
+//  Win32FirewallChanges's, or Invalidate after the firewall is changed. Every
 //  call is on one thread, the one COM is initialized on for the firewall.
 //
 //  Before the first read, and after a read that fails, every port is
@@ -48,7 +48,6 @@ private:
     const INetworkChanges  * m_changes     = nullptr;
     FirewallProgram          m_program;
     FirewallSnapshot         m_snapshot;
-    FirewallProfile          m_seenActive  = FirewallProfile::None;
     uint32_t                 m_seenChanges = 0;
     uint32_t                 m_version     = 0;
     bool                     m_stale       = true;

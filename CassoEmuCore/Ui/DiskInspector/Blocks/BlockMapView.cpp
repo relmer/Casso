@@ -2,6 +2,7 @@
 
 #include "Devices/Disk/Inspector/Blocks/BlockInspectorModel.h"
 #include "Devices/Disk/Inspector/InspectorFormat.h"
+#include "Ui/DiskInspector/Blocks/BlockCellColors.h"
 #include "Ui/DiskInspector/Blocks/BlockMapView.h"
 #include "Ui/DiskInspector/DiskInspectorPalette.h"
 #include "Ui/DiskInspector/InspectorMarquee.h"
@@ -21,10 +22,32 @@ void BlockMapView::Layout (const RECT & boundsPx, const DxuiDpiScaler & scaler)
 {
     SetBounds (boundsPx);
 
-    m_scaler = scaler;
+    m_scaler  = scaler;
+    m_isStale = m_isFrozen;
 
     if (!m_isFrozen)
     {
+        Refresh();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockMapView::SetFrozen
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockMapView::SetFrozen (bool isFrozen)
+{
+    m_isFrozen = isFrozen;
+
+    if (!m_isFrozen && m_isStale)
+    {
+        m_isStale = false;
         Refresh();
     }
 }
@@ -61,7 +84,7 @@ RECT BlockMapView::GetGridRect() const
 void BlockMapView::Refresh()
 {
     bool          isOpen      = m_model != nullptr && m_model->IsOpen();
-    uint32_t      count       = isOpen ? m_model->GetBlockCount() : (uint32_t) m_progressRoles.size();
+    uint32_t      count       = isOpen ? GetRangeCount() : (uint32_t) m_progressRoles.size();
     uint32_t      block       = 0;
     uint32_t      cell        = 0;
     RECT          grid        = {};
@@ -73,7 +96,7 @@ void BlockMapView::Refresh()
 
 
     m_blockCount = count;
-    m_current    = isOpen ? m_model->GetBlock() : 0;
+    m_current    = isOpen && m_model->GetBlock() >= m_rangeFirst && m_model->GetBlock() - m_rangeFirst < count ? m_model->GetBlock() - m_rangeFirst : UINT32_MAX;
     grid         = GetGridRect();
 
     BuildStops();
@@ -85,7 +108,7 @@ void BlockMapView::Refresh()
 
     ReadBlocks();
 
-    key = { isOpen ? m_model->GetMapGeneration() : UINT32_MAX - m_progressUpdates, count, m_grid.GetCellCount(), m_grid.GetGroup(), m_grid.GetColumns() };
+    key = { isOpen ? m_model->GetMapGeneration() : UINT32_MAX - m_progressUpdates, count, m_grid.GetCellCount(), m_grid.GetGroup(), m_grid.GetColumns(), m_rangeFirst };
 
     //  A large volume has millions of blocks, so the cells' roles and files
     //  are read again only for new maps or a new grid, not on every refresh.
@@ -99,7 +122,8 @@ void BlockMapView::Refresh()
     }
 
     m_highlighted.assign (m_grid.GetCellCount(), false);
-    m_differs.assign (m_grid.GetCellCount(), false);
+    m_differs.assign   (m_grid.GetCellCount(), false);
+    m_cellKinds.assign (m_grid.GetCellCount(), BlockCellColors::kNoKind);
     m_hasHighlight = false;
     m_highlightBox = {};
     isHighlight    = isOpen && m_model->HasHighlight();
@@ -109,7 +133,7 @@ void BlockMapView::Refresh()
     {
         cell = m_grid.GetCellOf (block);
 
-        if (isHighlight && m_model->IsHighlighted (block))
+        if (isHighlight && m_model->IsHighlighted (m_rangeFirst + block))
         {
             LONG  column = (LONG) (block % (uint32_t) m_grid.GetBlockColumns());
             LONG  row    = (LONG) (block / (uint32_t) m_grid.GetBlockColumns());
@@ -123,9 +147,10 @@ void BlockMapView::Refresh()
             m_hasHighlight      = true;
         }
 
-        if (isDiffs && m_model->IsDifferent (block))
+        if (isDiffs && m_rangeFirst + block < m_kinds.size() && m_kinds[m_rangeFirst + block] != BlockCellColors::kNoKind)
         {
-            m_differs[cell] = true;
+            m_differs[cell]   = true;
+            m_cellKinds[cell] = m_cellKinds[cell] == BlockCellColors::kNoKind ? m_kinds[m_rangeFirst + block] : m_cellKinds[cell];
         }
     }
 
@@ -203,9 +228,17 @@ void BlockMapView::ReadBlocks()
         owners = &m_model->GetBlockOwners();
     }
 
-    m_blockRoles  = roles->data();
-    m_blockOwners = owners->data();
-    m_blocksRead  = (uint32_t) std::min ({ (size_t) m_blockCount, roles->size(), owners->size() });
+    if (roles->size() <= m_rangeFirst || owners->size() <= m_rangeFirst)
+    {
+        m_blockRoles  = nullptr;
+        m_blockOwners = nullptr;
+        m_blocksRead  = 0;
+        return;
+    }
+
+    m_blockRoles  = roles->data() + m_rangeFirst;
+    m_blockOwners = owners->data() + m_rangeFirst;
+    m_blocksRead  = (uint32_t) std::min ({ (size_t) m_blockCount, roles->size() - m_rangeFirst, owners->size() - m_rangeFirst });
 }
 
 
@@ -578,7 +611,7 @@ bool BlockMapView::IsHighlightInView (const RECT & grid) const
 //
 //  From the view as it is, out only as far as the view with both its center
 //  and the highlighted blocks in it, then in to the view centered on the
-//  highlighted blocks. Blocks near enough that the middle view is no wider
+//  highlighted blocks. Blocks nearby enough that the middle view is no wider
 //  than the view at either end are flown to directly.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -633,6 +666,45 @@ void BlockMapView::StartFlight (double nowMs)
         m_isTwoLegs = false;
     }
 
+    m_flightStartMs = nowMs;
+    m_isFlying      = true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockMapView::ZoomToBlocks
+//
+//  A flight straight to the view that fits a run of the image's blocks, as
+//  for an extent clicked on the file strip.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockMapView::ZoomToBlocks (uint32_t first, uint32_t last, double nowMs)
+{
+    RECT          grid = GetGridRect();
+    BlockMapGrid  fit;
+    RECT          box  = {};
+    double        s    = 0.0;
+
+
+
+    if (!m_isZoomable || m_blockCount == 0 || first < m_rangeFirst || last < first || grid.right <= grid.left || grid.bottom <= grid.top)
+    {
+        return;
+    }
+
+    fit = BlockMapGrid (m_blockCount, (int) (grid.right - grid.left), (int) (grid.bottom - grid.top));
+    box = fit.GetBlocksBox (std::min (first - m_rangeFirst, m_blockCount - 1), std::min (last - m_rangeFirst, m_blockCount - 1));
+    s   = fit.GetBlockPx();
+
+    m_flightFrom    = GetView();
+    m_flightTo      = GetBoxView (box.left * s, box.top * s, box.right * s, box.bottom * s);
+    m_flightMid     = m_flightTo;
+    m_isTwoLegs     = false;
     m_flightStartMs = nowMs;
     m_isFlying      = true;
 }
@@ -795,7 +867,7 @@ int64_t BlockMapView::FindCellAt (POINT pointPx) const
         return -1;
     }
 
-    return m_grid.FindCellAt ((int) (pointPx.x - grid.left + m_panX), (int) (pointPx.y - grid.top + m_panY));
+    return FindMarkedCellAt ((int) (pointPx.x - grid.left + m_panX), (int) (pointPx.y - grid.top + m_panY));
 }
 
 
@@ -819,10 +891,10 @@ std::wstring BlockMapView::DescribeBlocks (uint32_t cell) const
 
     if (count <= 1)
     {
-        return L"Block " + NumberFormat::FormatInteger (m_grid.GetFirstBlock (cell));
+        return L"Block " + NumberFormat::FormatInteger (m_rangeFirst + m_grid.GetFirstBlock (cell));
     }
 
-    return NumberFormat::FormatInteger (count) + L" blocks, " + NumberFormat::FormatInteger (m_grid.GetFirstBlock (cell)) + L" to " + NumberFormat::FormatInteger (m_grid.GetLastBlock (cell));
+    return NumberFormat::FormatInteger (count) + L" blocks, " + NumberFormat::FormatInteger (m_rangeFirst + m_grid.GetFirstBlock (cell)) + L" to " + NumberFormat::FormatInteger (m_rangeFirst + m_grid.GetLastBlock (cell));
 }
 
 
@@ -837,8 +909,8 @@ std::wstring BlockMapView::DescribeBlocks (uint32_t cell) const
 
 std::wstring BlockMapView::DescribeCell (uint32_t cell) const
 {
-    uint32_t      first  = m_grid.GetFirstBlock (cell);
-    uint32_t      last   = m_grid.GetLastBlock (cell);
+    uint32_t      first  = m_rangeFirst + m_grid.GetFirstBlock (cell);
+    uint32_t      last   = m_rangeFirst + m_grid.GetLastBlock (cell);
     std::wstring  text;
     std::wstring  owners;
 
@@ -948,7 +1020,7 @@ bool BlockMapView::OnMouse (const DxuiMouseEvent & ev)
 
     if (ev.kind == DxuiMouseEventKind::Down && cell >= 0 && !m_isZoomable)
     {
-        m_onSelect (m_grid.GetFirstBlock ((uint32_t) cell));
+        m_onSelect (m_rangeFirst + m_grid.GetFirstBlock ((uint32_t) cell));
         return true;
     }
 
@@ -977,7 +1049,7 @@ bool BlockMapView::OnMouse (const DxuiMouseEvent & ev)
 
             if (cell >= 0 && m_onOpen)
             {
-                m_onOpen (m_grid.GetFirstBlock ((uint32_t) cell));
+                m_onOpen (m_rangeFirst + m_grid.GetFirstBlock ((uint32_t) cell));
             }
             else
             {
@@ -990,7 +1062,7 @@ bool BlockMapView::OnMouse (const DxuiMouseEvent & ev)
 
             if (cell >= 0)
             {
-                m_onSelect (m_grid.GetFirstBlock ((uint32_t) cell));
+                m_onSelect (m_rangeFirst + m_grid.GetFirstBlock ((uint32_t) cell));
             }
         }
 
@@ -1057,7 +1129,6 @@ void BlockMapView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, cons
 void BlockMapView::PaintCells (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, const RECT & grid) const
 {
     const DiskInspectorPalette  & palette  = m_palette;
-    float                         corner   = std::max (2.0f, std::floor (m_grid.GetCellPx() / 2.0f));
     float                         outline  = m_scaler.ToPxf (kOutlineDip);
     float                         left     = (float) std::floor (grid.left - m_panX);
     float                         top      = (float) std::floor (grid.top - m_panY);
@@ -1128,18 +1199,9 @@ void BlockMapView::PaintCells (IDxuiPainter & painter, IDxuiTextRenderer & text,
 
     PaintLabelGaps (painter, palette, left, top, c0, c1, r0, r1);
 
-    for (int r = r0; m_isDiffsShown && r <= r1; r++)
+    if (IsCompareColored())
     {
-        for (int c = c0; c <= c1; c++)
-        {
-            cell = (uint32_t) (r * m_grid.GetColumns() + c);
-            at   = m_grid.GetCellRect (cell);
-
-            if (cell < m_grid.GetCellCount() && m_differs[cell] && m_grid.HasBlocks (cell))
-            {
-                painter.FillRect (left + at.right - corner, top + at.top, corner, corner, palette.colors.difference);
-            }
-        }
+        PaintDiffMarks (painter, left, top, c0, c1, r0, r1);
     }
 
     if (m_isZoomable && m_hoverCell >= 0 && (uint64_t) m_hoverCell < m_grid.GetCellCount())
@@ -1156,12 +1218,15 @@ void BlockMapView::PaintCells (IDxuiPainter & painter, IDxuiTextRenderer & text,
 
     PaintLabels (text, palette, grid, left, top);
 
-    if (m_hasHighlight)
+    //  Where the marquee is drawn in the top layer, it isn't drawn here.
+    if (m_hasHighlight && InspectorMarquee::GetPart() != InspectorMarquee::Part::Glow)
     {
         PaintMarquee (painter, palette, grid);
     }
 
-    if (m_isOutlined && m_grid.GetCellCount() != 0)
+    m_shimmer.isShown = false;
+
+    if (m_isOutlined && m_grid.GetCellCount() != 0 && m_current < m_blockCount)
     {
         at  = m_grid.GetCellRect (m_grid.GetCellOf (m_current));
         x   = left + at.left;
@@ -1170,8 +1235,9 @@ void BlockMapView::PaintCells (IDxuiPainter & painter, IDxuiTextRenderer & text,
         h   = (float) (at.bottom - at.top);
         box = { (LONG) std::max (x, (float) grid.left), (LONG) std::max (y, (float) grid.top), (LONG) std::min (x + w, (float) grid.right), (LONG) std::min (y + h, (float) grid.bottom) };
 
-        InspectorMarquee::PaintShimmer (painter, x, y, w, h, InspectorMarquee::GetClockMs(), box);
-        painter.OutlineRect (x - 1.0f, y - 1.0f, w + 2.0f, h + 2.0f, outline, theme.FocusRing());
+        m_shimmer = { x, y, w, h, box, outline, theme.FocusRing(), true };
+
+        PaintCurrentBlock (painter, grid, x, y, w, h, box, outline, theme.FocusRing());
     }
 }
 
@@ -1454,10 +1520,12 @@ void BlockMapView::PaintLabels (IDxuiTextRenderer & text, const DiskInspectorPal
         const LabelSpot     & place = spots[index];
         const std::wstring  & label = m_labels[place.cell];
 
+        uint32_t              under = GetCellColor (palette, place.cell);
+
         textPx = std::min (m_scaler.ToPxf (kFontDip), place.height / 1.6f);
 
         hr = text.DrawString (label.c_str(), place.x0, place.y, place.x1 - place.x0, place.height,
-                              DiskInspectorPalette::GetTextColorOn (GetCellColor (palette, place.cell)), textPx, DxuiTheme::kBodyFace,
+                              DiskInspectorPalette::GetTextColorOn (under), textPx, DxuiTheme::kBodyFace,
                               DxuiTextHAlign::Center, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
         IGNORE_RETURN_VALUE (hr, S_OK);
     }
@@ -1494,9 +1562,11 @@ void BlockMapView::ReadLabels (const RECT & grid)
         return;
     }
 
-    if (m_labelGeneration != m_model->GetMapGeneration())
+    if (m_labelGeneration != m_model->GetMapGeneration() || m_labelsFirst != m_rangeFirst || m_labelsModel != m_model)
     {
         m_labelGeneration = m_model->GetMapGeneration();
+        m_labelsFirst     = m_rangeFirst;
+        m_labelsModel     = m_model;
         m_blockLabels.clear();
     }
 
@@ -1518,7 +1588,7 @@ void BlockMapView::ReadLabels (const RECT & grid)
 
         if (found == m_blockLabels.end())
         {
-            found = m_blockLabels.emplace (block, GetBlockLabel (block)).first;
+            found = m_blockLabels.emplace (block, GetBlockLabel (m_rangeFirst + block)).first;
         }
 
         m_labels[cell] = found->second;
@@ -1580,7 +1650,7 @@ std::wstring BlockMapView::GetBlockLabel (uint32_t block) const
 
 void BlockMapView::PaintMarquee (IDxuiPainter & painter, const DiskInspectorPalette & palette, const RECT & grid) const
 {
-    InspectorMarquee  marquee (palette, m_scaler.ToPxf (InspectorMarquee::kDashDip), InspectorMarquee::kThicknessPx, (int64_t) GetTickCount64());
+    InspectorMarquee  marquee (palette, m_scaler.ToPxf (InspectorMarquee::kDashDip), InspectorMarquee::kThicknessPx, (int64_t) InspectorMarquee::GetClockMs());
     int               columns = m_grid.GetColumns();
     int               rows    = m_grid.GetRows();
     double            pitch   = m_grid.GetPitch();
@@ -1664,13 +1734,16 @@ void BlockMapView::PaintMarquee (IDxuiPainter & painter, const DiskInspectorPale
 
 uint32_t BlockMapView::GetCellColor (const DiskInspectorPalette & palette, uint32_t cell) const
 {
-    bool      isFile = m_roles[cell] == SectorRole::FileData || m_roles[cell] == SectorRole::IndexBlock;
-    uint32_t  color  = m_isFilesColored && isFile && m_owners[cell] >= 0 ? GetFileColor (m_owners[cell], m_isDark)
-                                                                        : palette.GetRoleColor (static_cast<MapRole> (m_roles[cell]));
+    bool      isCompare = IsCompareColored();
+    bool      isFile    = m_roles[cell] == SectorRole::FileData || m_roles[cell] == SectorRole::IndexBlock;
+    uint32_t  color     = m_isFilesColored && isFile && m_owners[cell] >= 0 ? GetFileColor (m_owners[cell], m_isDark)
+                                                                           : palette.GetRoleColor (static_cast<MapRole> (m_roles[cell]));
 
 
 
-    return m_hasHighlight && !m_highlighted[cell] && m_roles[cell] != SectorRole::Free ? InspectorMarquee::Dim (palette, color) : color;
+    color = isCompare ? BlockCellColors::GetCompareColor (palette, m_roles[cell], m_cellKinds[cell]) : color;
+
+    return m_hasHighlight && !m_highlighted[cell] && m_roles[cell] != SectorRole::Free && !isCompare ? InspectorMarquee::Dim (palette, color) : color;
 }
 
 
@@ -1679,13 +1752,85 @@ uint32_t BlockMapView::GetCellColor (const DiskInspectorPalette & palette, uint3
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  BlockMapView::IsAnimating
+//  BlockMapView::PaintCurrentBlock
+//
+//  The current block's shimmer, clipped to the grid, and its focus ring,
+//  clipped to the grid and the ring's width around it, so a block partly
+//  scrolled out of view doesn't draw over the splitter and the panes beside
+//  the map.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool BlockMapView::IsAnimating() const
+void BlockMapView::PaintCurrentBlock (IDxuiPainter & painter, const RECT & grid, float x, float y, float w, float h, const RECT & box, float outline, uint32_t argb)
 {
-    return IsVisible() && m_model != nullptr && m_model->IsOpen() && (m_hasHighlight || m_isOutlined || m_isFlying);
+    float  margin = std::ceil (outline) + 1.0f;
+
+
+
+    painter.PushClipRect ((float) grid.left, (float) grid.top, (float) (grid.right - grid.left), (float) (grid.bottom - grid.top));
+    InspectorMarquee::PaintShimmer (painter, x, y, w, h, InspectorMarquee::GetClockMs(), box);
+    painter.PopClipRect();
+
+    painter.PushClipRect (grid.left - margin, grid.top - margin, (grid.right - grid.left) + 2.0f * margin, (grid.bottom - grid.top) + 2.0f * margin);
+    painter.OutlineRect  (x - 1.0f, y - 1.0f, w + 2.0f, h + 2.0f, outline, argb);
+    painter.PopClipRect  ();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockMapView::PaintSweep
+//
+//  The marquee around the highlighted blocks, and the current block's
+//  shimmer where the last Paint drew it, for a pass over that frame.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockMapView::PaintSweep (IDxuiPainter & painter) const
+{
+    if (m_hasHighlight && IsVisible() && m_model != nullptr && m_model->IsOpen())
+    {
+        PaintMarquee (painter, m_palette, GetGridRect());
+    }
+
+    if (m_shimmer.isShown && IsVisible())
+    {
+        //  The focus ring again, over the marquee, as Paint draws it last.
+        PaintCurrentBlock (painter, GetGridRect(), m_shimmer.x, m_shimmer.y, m_shimmer.w, m_shimmer.h, m_shimmer.box, m_shimmer.outline, m_shimmer.ringArgb);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockMapView::HasMarquee
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BlockMapView::HasMarquee() const
+{
+    return IsVisible() && m_model != nullptr && m_model->IsOpen() && m_hasHighlight;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockMapView::HasShimmer
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BlockMapView::HasShimmer() const
+{
+    return IsVisible() && m_model != nullptr && m_model->IsOpen() && m_isOutlined && m_current < m_blockCount;
 }
 
 
@@ -1715,8 +1860,8 @@ bool BlockMapView::GetTooltip (POINT pointPx, std::wstring & outText, RECT & out
         return false;
     }
 
-    first   = m_grid.GetFirstBlock ((uint32_t) cell);
-    last    = m_grid.GetLastBlock ((uint32_t) cell);
+    first   = m_rangeFirst + m_grid.GetFirstBlock ((uint32_t) cell);
+    last    = m_rangeFirst + m_grid.GetLastBlock ((uint32_t) cell);
     owners  = m_model->GetOwners (first);
     outText = DescribeBlocks ((uint32_t) cell) + L"\n" + (first == last && m_model->GetMapLabel (first) != nullptr ? m_model->GetMapLabel (first) : BlockMap::GetRoleName (m_roles[(size_t) cell]));
 
@@ -1728,7 +1873,7 @@ bool BlockMapView::GetTooltip (POINT pointPx, std::wstring & outText, RECT & out
 
     if (IsDiffersShown (cell))
     {
-        outText += L"\nDiffers from " + fs::path (m_model->GetOther()->GetPath()).filename().wstring();
+        outText += L"\nDiffers from " + m_otherName;
     }
 
     outAnchorPx = { pointPx.x, pointPx.y, pointPx.x + 1, pointPx.y + 1 };
@@ -1745,8 +1890,8 @@ bool BlockMapView::GetTooltip (POINT pointPx, std::wstring & outText, RECT & out
 //  BlockMapView::GetTooltipSwatches
 //
 //  The cell's color, as drawn, beside the line with its role, and for a
-//  cell that differs from the other image, the mark's color beside the
-//  last line.
+//  cell that differs from the other image, its difference kind's color
+//  beside the last line, as the map draws the kind.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1767,10 +1912,185 @@ bool BlockMapView::GetTooltipSwatches (POINT pointPx, vector<DxuiTooltipSwatch> 
 
     if (IsDiffersShown (cell) && GetTooltip (pointPx, text, anchor))
     {
-        outSwatches.push_back ({ (int) std::count (text.begin(), text.end(), L'\n'), m_palette.colors.difference });
+        outSwatches.push_back ({ (int) std::count (text.begin(), text.end(), L'\n'), BlockCellColors::GetKindColor (m_palette, (VolumeDifferenceKind) m_cellKinds[(size_t) cell]) });
     }
 
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockMapView::SetRange
+//
+//  The blocks the map draws: one volume of a card, or with a count of 0,
+//  the whole image. The map fits the new range.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockMapView::SetRange (uint32_t first, uint32_t count)
+{
+    if (first == m_rangeFirst && count == m_rangeCount)
+    {
+        return;
+    }
+
+    m_rangeFirst = first;
+    m_rangeCount = count;
+    m_zoom       = 1.0;
+    m_panX       = 0.0;
+    m_panY       = 0.0;
+    m_isFlying   = false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockMapView::GetRangeCount
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t BlockMapView::GetRangeCount() const
+{
+    uint32_t  total = m_model != nullptr && m_model->IsOpen() ? m_model->GetBlockCount() : 0;
+
+
+
+    if (m_rangeCount == 0 || m_rangeFirst >= total)
+    {
+        return total - std::min (m_rangeFirst, total);
+    }
+
+    return std::min (m_rangeCount, total - m_rangeFirst);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockMapView::IsCompareColored
+//
+//  While the map has difference kinds and the Differences overlay is on, a
+//  block that differs has its kind's color, a block in use is gray, and a
+//  free block is the background. Either image's map has kinds while
+//  comparing.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BlockMapView::IsCompareColored() const
+{
+    return m_isDiffsShown && m_model != nullptr && !m_kinds.empty();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockMapView::PaintDiffMarks
+//
+//  A cell that differs and is smaller than BlockCellColors::GetMarkPx is
+//  drawn again at that size, centered on itself, so it can be seen and
+//  clicked.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockMapView::PaintDiffMarks (IDxuiPainter & painter, float left, float top, int c0, int c1, int r0, int r1) const
+{
+    int       cellPx = m_grid.GetCellPx();
+    int       markPx = BlockCellColors::GetMarkPx (cellPx, m_scaler);
+    uint32_t  cell   = 0;
+    RECT      at     = {};
+    float     cx     = 0.0f;
+    float     cy     = 0.0f;
+
+
+
+    if (markPx <= cellPx)
+    {
+        return;
+    }
+
+    for (int r = r0; r <= r1; r++)
+    {
+        for (int c = c0; c <= c1; c++)
+        {
+            cell = (uint32_t) (r * m_grid.GetColumns() + c);
+
+            if (cell >= m_grid.GetCellCount() || cell >= m_differs.size() || !m_differs[cell] || !m_grid.HasBlocks (cell))
+            {
+                continue;
+            }
+
+            at = m_grid.GetCellRect (cell);
+            cx = left + (float) (at.left + at.right) / 2.0f;
+            cy = top + (float) (at.top + at.bottom) / 2.0f;
+
+            painter.FillRect (cx - (float) markPx / 2.0f, cy - (float) markPx / 2.0f, (float) markPx, (float) markPx, BlockCellColors::GetCompareColor (m_palette, m_roles[cell], m_cellKinds[cell]));
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockMapView::FindMarkedCellAt
+//
+//  The cell at a point of the zoomed grid. While differences are marked at
+//  a size larger than the cells, a point in a mark is the marked cell's,
+//  so what is drawn is what is clicked.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int64_t BlockMapView::FindMarkedCellAt (int xPx, int yPx) const
+{
+    int64_t  cell   = m_grid.FindCellAt (xPx, yPx);
+    int      cellPx = m_grid.GetCellPx();
+    int      markPx = BlockCellColors::GetMarkPx (cellPx, m_scaler);
+    int      reach  = markPx / 2;
+    int64_t  nearby = -1;
+    RECT     at     = {};
+
+
+
+    if (!IsCompareColored() || markPx <= cellPx || (cell >= 0 && (size_t) cell < m_differs.size() && m_differs[(size_t) cell]))
+    {
+        return cell;
+    }
+
+    for (int dy = -reach; dy <= reach; dy++)
+    {
+        for (int dx = -reach; dx <= reach; dx++)
+        {
+            nearby = m_grid.FindCellAt (xPx + dx, yPx + dy);
+
+            if (nearby < 0 || (size_t) nearby >= m_differs.size() || !m_differs[(size_t) nearby])
+            {
+                continue;
+            }
+
+            at = m_grid.GetCellRect ((uint32_t) nearby);
+
+            if (std::abs ((at.left + at.right) / 2 - xPx) <= reach && std::abs ((at.top + at.bottom) / 2 - yPx) <= reach)
+            {
+                return nearby;
+            }
+        }
+    }
+
+    return cell;
 }
 
 
@@ -1788,8 +2108,7 @@ bool BlockMapView::GetTooltipSwatches (POINT pointPx, vector<DxuiTooltipSwatch> 
 
 bool BlockMapView::IsDiffersShown (int64_t cell) const
 {
-    return m_isDiffsShown && m_model != nullptr && m_model->IsComparing() && m_model->GetOther() != nullptr &&
-           cell >= 0 && (size_t) cell < m_differs.size() && m_differs[(size_t) cell];
+    return IsCompareColored() && !m_otherName.empty() && cell >= 0 && (size_t) cell < m_differs.size() && m_differs[(size_t) cell];
 }
 
 

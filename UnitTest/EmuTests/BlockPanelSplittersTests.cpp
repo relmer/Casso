@@ -13,7 +13,7 @@ using Bar = BlockPanelSplitters::Bar;
 //
 //  BlockPanelSplittersTests
 //
-//  The places of block mode's splitters, and their drags.
+//  The shares of block mode's splitters, and their drags.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -21,9 +21,7 @@ TEST_CLASS (BlockPanelSplittersTests)
 {
 public:
 
-    static constexpr RECT  kBounds = { 0, 0, 1000, 800 };
-    static constexpr RECT  kList   = { 200, 40, 600, 400 };
-    static constexpr int   kFoot   = 792;
+    static constexpr BlockPanelSplitters::Areas  kAreas = { { 0, 0, 1000, 800 }, { 0, 40, 494, 800 }, { 400, 40, 1000, 800 }, true };
 
     static DxuiMouseEvent MakeMouse (DxuiMouseEventKind kind, int x, int y)
     {
@@ -39,106 +37,80 @@ public:
     }
 
 
-    //  The splitters placed in kBounds, with each bar 6 pixels wide.
+    //  Each bar 6 pixels wide.
     static void Place (BlockPanelSplitters & splitters)
     {
-        int  mapX  = 0;
-        int  treeX = splitters.PlaceColumns (kBounds, mapX);
-
-
-
-        splitters.SetBarRect (Bar::Tree, { treeX, 0, treeX + 6, 800 });
-        splitters.SetBarRect (Bar::Map,  { mapX, 0, mapX + 6, 800 });
-        splitters.SetBarRect (Bar::List, { 200, 400, 600, 406 });
-        splitters.SetBarRect (Bar::Hex,  { 440, 420, 446, 800 });
+        splitters.SetBarRect (Bar::Map,  { 494, 0, 500, 800 });
+        splitters.SetBarRect (Bar::Tabs, { 506, 400, 1000, 406 });
+        splitters.SetBarRect (Bar::Hex,  { 760, 420, 766, 800 });
     }
 
 
-    TEST_METHOD (PlaceColumns_UsesTheShares)
+    TEST_METHOD (DefaultMap_IsWideForAFloppyAndNarrowForAHardDrive)
     {
-        BlockPanelSplitters  splitters;
-        int                  mapX = 0;
+        BlockPanelSplitters  floppy;
+        BlockPanelSplitters  drive;
 
 
 
-        Assert::AreEqual (180, splitters.PlaceColumns (kBounds, mapX));
-        Assert::AreEqual (620, mapX);
+        floppy.SetDefaultMap (BlockPanelSplitters::kFloppyBlocks);
+        drive.SetDefaultMap  (BlockPanelSplitters::kFloppyBlocks * 40);
+
+        Assert::AreEqual (BlockPanelSplitters::kWideMap,   floppy.GetMapShare());
+        Assert::AreEqual (BlockPanelSplitters::kNarrowMap, drive.GetMapShare());
     }
 
 
-    TEST_METHOD (DragTree_MovesTheTreeEdge)
+    TEST_METHOD (DragMap_MovesTheMapEdgeAndKeepsItAfterAnotherImage)
     {
         BlockPanelSplitters  splitters;
         bool                 isMoved = false;
-        int                  mapX    = 0;
 
 
 
         Place (splitters);
 
-        Assert::IsTrue (splitters.OnMouse (MakeMouse (DxuiMouseEventKind::Down, 182, 300), kBounds, kList, kFoot, isMoved));
-        Assert::IsTrue (splitters.GetDragged() == Bar::Tree);
-        Assert::IsTrue (splitters.OnMouse (MakeMouse (DxuiMouseEventKind::Move, 250, 300), kBounds, kList, kFoot, isMoved));
+        Assert::IsTrue (splitters.OnMouse (MakeMouse (DxuiMouseEventKind::Down, 496, 300), kAreas, isMoved));
+        Assert::IsTrue (splitters.GetDragged() == Bar::Map);
+        Assert::IsTrue (splitters.OnMouse (MakeMouse (DxuiMouseEventKind::Move, 300, 300), kAreas, isMoved));
         Assert::IsTrue (isMoved);
-        Assert::AreEqual (250, splitters.PlaceColumns (kBounds, mapX));
-        Assert::IsTrue (splitters.OnMouse (MakeMouse (DxuiMouseEventKind::Up, 250, 300), kBounds, kList, kFoot, isMoved));
+        Assert::AreEqual (0.3f, splitters.GetMapShare());
+        Assert::IsTrue (splitters.OnMouse (MakeMouse (DxuiMouseEventKind::Up, 300, 300), kAreas, isMoved));
         Assert::IsTrue (splitters.GetDragged() == Bar::None);
+
+        splitters.SetDefaultMap (BlockPanelSplitters::kFloppyBlocks);
+        Assert::AreEqual (0.3f, splitters.GetMapShare(), L"the default doesn't replace a dragged place");
     }
 
 
-    TEST_METHOD (DragTree_StopsAtItsRange)
+    TEST_METHOD (DragMap_StopsAtItsRange)
     {
         BlockPanelSplitters  splitters;
         bool                 isMoved = false;
-        int                  mapX    = 0;
 
 
 
         Place (splitters);
 
-        (void) splitters.OnMouse (MakeMouse (DxuiMouseEventKind::Down, 182, 300), kBounds, kList, kFoot, isMoved);
-        (void) splitters.OnMouse (MakeMouse (DxuiMouseEventKind::Move, 900, 300), kBounds, kList, kFoot, isMoved);
+        (void) splitters.OnMouse (MakeMouse (DxuiMouseEventKind::Down, 496, 300), kAreas, isMoved);
+        (void) splitters.OnMouse (MakeMouse (DxuiMouseEventKind::Move, 990, 300), kAreas, isMoved);
 
-        Assert::AreEqual ((int) (1000 * BlockPanelSplitters::kMaxTree), splitters.PlaceColumns (kBounds, mapX));
+        Assert::AreEqual (BlockPanelSplitters::kMaxMap, splitters.GetMapShare());
     }
 
 
-    TEST_METHOD (MapEdge_StaysRightOfTheTree)
+    TEST_METHOD (DragTabs_MovesTheTabsEnd)
     {
         BlockPanelSplitters  splitters;
         bool                 isMoved = false;
-        int                  mapX    = 0;
 
 
 
         Place (splitters);
 
-        (void) splitters.OnMouse (MakeMouse (DxuiMouseEventKind::Down, 182, 300), kBounds, kList, kFoot, isMoved);
-        (void) splitters.OnMouse (MakeMouse (DxuiMouseEventKind::Move, 350, 300), kBounds, kList, kFoot, isMoved);
-        (void) splitters.OnMouse (MakeMouse (DxuiMouseEventKind::Up, 350, 300), kBounds, kList, kFoot, isMoved);
-        Place (splitters);
-        (void) splitters.OnMouse (MakeMouse (DxuiMouseEventKind::Down, 622, 300), kBounds, kList, kFoot, isMoved);
-        (void) splitters.OnMouse (MakeMouse (DxuiMouseEventKind::Move, 0, 300), kBounds, kList, kFoot, isMoved);
-
-        (void) splitters.PlaceColumns (kBounds, mapX);
-
-        Assert::AreEqual ((int) (1000 * (BlockPanelSplitters::kMaxTree + BlockPanelSplitters::kMinTree * 2)), mapX);
-    }
-
-
-    TEST_METHOD (DragList_MovesTheListEnd)
-    {
-        BlockPanelSplitters  splitters;
-        bool                 isMoved = false;
-        RECT                 column  = { 200, 40, 600, 792 };
-
-
-
-        Place (splitters);
-
-        Assert::IsTrue (splitters.OnMouse (MakeMouse (DxuiMouseEventKind::Down, 300, 402), kBounds, kList, kFoot, isMoved));
-        Assert::IsTrue (splitters.OnMouse (MakeMouse (DxuiMouseEventKind::Move, 300, 416), kBounds, kList, kFoot, isMoved));
-        Assert::AreEqual (416, splitters.PlaceListEnd (column));
+        Assert::IsTrue (splitters.OnMouse (MakeMouse (DxuiMouseEventKind::Down, 700, 402), kAreas, isMoved));
+        Assert::IsTrue (splitters.OnMouse (MakeMouse (DxuiMouseEventKind::Move, 700, 420), kAreas, isMoved));
+        Assert::AreEqual (0.5f, splitters.GetTabsShare());
     }
 
 
@@ -151,9 +123,50 @@ public:
 
         Place (splitters);
 
-        Assert::IsTrue (splitters.OnMouse (MakeMouse (DxuiMouseEventKind::Down, 442, 500), kBounds, kList, kFoot, isMoved));
-        Assert::IsTrue (splitters.OnMouse (MakeMouse (DxuiMouseEventKind::Move, 500, 500), kBounds, kList, kFoot, isMoved));
-        Assert::AreEqual (500, splitters.PlaceHexEnd (kList));
+        Assert::IsTrue (splitters.OnMouse (MakeMouse (DxuiMouseEventKind::Down, 762, 500), kAreas, isMoved));
+        Assert::IsTrue (splitters.OnMouse (MakeMouse (DxuiMouseEventKind::Move, 820, 500), kAreas, isMoved));
+        Assert::AreEqual (0.7f, splitters.GetHexShare());
+    }
+
+
+    TEST_METHOD (DragHex_WithTheFieldsUnderTheHex_MovesTheHexBottom)
+    {
+        BlockPanelSplitters          splitters;
+        BlockPanelSplitters::Areas   areas   = kAreas;
+        bool                         isMoved = false;
+
+
+
+        Place (splitters);
+        areas.isFieldsBeside = false;
+
+        Assert::IsTrue (splitters.OnMouse (MakeMouse (DxuiMouseEventKind::Down, 762, 500), areas, isMoved));
+        Assert::IsTrue (splitters.OnMouse (MakeMouse (DxuiMouseEventKind::Move, 762, 420), areas, isMoved));
+        Assert::AreEqual (0.5f, splitters.GetHexShare());
+    }
+
+
+    TEST_METHOD (ClickHex_WithoutADrag_CollapsesAndOpensTheFields)
+    {
+        BlockPanelSplitters  splitters;
+        bool                 isMoved = false;
+
+
+
+        Place (splitters);
+
+        (void) splitters.OnMouse (MakeMouse (DxuiMouseEventKind::Down, 762, 500), kAreas, isMoved);
+        (void) splitters.OnMouse (MakeMouse (DxuiMouseEventKind::Up,   762, 500), kAreas, isMoved);
+        Assert::IsTrue (splitters.IsCollapsed() && isMoved, L"a click collapses the fields");
+
+        (void) splitters.OnMouse (MakeMouse (DxuiMouseEventKind::Down, 762, 500), kAreas, isMoved);
+        (void) splitters.OnMouse (MakeMouse (DxuiMouseEventKind::Up,   762, 500), kAreas, isMoved);
+        Assert::IsFalse (splitters.IsCollapsed(), L"another click opens them");
+
+        (void) splitters.OnMouse (MakeMouse (DxuiMouseEventKind::Down, 762, 500), kAreas, isMoved);
+        (void) splitters.OnMouse (MakeMouse (DxuiMouseEventKind::Move, 820, 500), kAreas, isMoved);
+        (void) splitters.OnMouse (MakeMouse (DxuiMouseEventKind::Up,   820, 500), kAreas, isMoved);
+        Assert::IsFalse (splitters.IsCollapsed(), L"a drag doesn't collapse them");
     }
 
 
@@ -166,8 +179,8 @@ public:
 
         Place (splitters);
 
-        Assert::IsFalse (splitters.OnMouse (MakeMouse (DxuiMouseEventKind::Down, 50, 50), kBounds, kList, kFoot, isMoved));
-        Assert::IsFalse (splitters.OnMouse (MakeMouse (DxuiMouseEventKind::Move, 60, 50), kBounds, kList, kFoot, isMoved));
+        Assert::IsFalse (splitters.OnMouse (MakeMouse (DxuiMouseEventKind::Down, 50, 50), kAreas, isMoved));
+        Assert::IsFalse (splitters.OnMouse (MakeMouse (DxuiMouseEventKind::Move, 60, 50), kAreas, isMoved));
         Assert::IsFalse (isMoved);
     }
 
@@ -180,9 +193,11 @@ public:
 
         Place (splitters);
 
-        Assert::IsTrue (splitters.GetCursor ({ 182, 300 }) == IDC_SIZEWE);
-        Assert::IsTrue (splitters.GetCursor ({ 300, 402 }) == IDC_SIZENS);
-        Assert::IsTrue (splitters.GetCursor ({ 50, 50 }) == nullptr);
+        Assert::IsTrue (splitters.GetCursor ({ 496, 300 }, true) == IDC_SIZEWE);
+        Assert::IsTrue (splitters.GetCursor ({ 700, 402 }, true) == IDC_SIZENS);
+        Assert::IsTrue (splitters.GetCursor ({ 762, 500 }, true) == IDC_SIZEWE);
+        Assert::IsTrue (splitters.GetCursor ({ 762, 500 }, false) == IDC_SIZENS, L"the hex bar runs across with the fields under the hex view");
+        Assert::IsTrue (splitters.GetCursor ({ 50, 50 }, true) == nullptr);
     }
 
 
@@ -194,6 +209,6 @@ public:
 
         splitters.FitHex (0.20f, 0.50f);
 
-        Assert::AreEqual (400, splitters.PlaceHexEnd (kList));
+        Assert::AreEqual (0.50f, splitters.GetHexShare());
     }
 };

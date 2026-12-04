@@ -19,7 +19,6 @@
 #include "Machines/Apple2/Common/PascalVolume.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
 #include "Machines/Apple2/Common/ProDosVolume.h"
-#include "Ui/DiskInspector/Blocks/BlockBrowser.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -312,7 +311,7 @@ public:
         ApplyPlan (plan, buffer);
         map = BuildMap (buffer);
 
-        Assert::IsTrue (map.blocks[kFarBlock].role != SectorRole::AllocatedUnowned, L"the block in no file is free");
+        Assert::IsTrue (map.blocks[kFarBlock].role != SectorRole::AllocatedUnowned, L"the block that isn't in any file is free");
         Assert::IsTrue (map.blocks[kKeyBlock].role == SectorRole::OwnedMarkedFree, L"the volume directory's block is marked free");
         Assert::IsTrue (BlockRepair::GetVerdict (map) == FileSystemVerdict::Bad);
     }
@@ -324,12 +323,9 @@ public:
         BlockInspectorModel              model;
         std::unique_ptr<BlockImageFile>  file;
         std::wstring                     error;
-        vector<Byte>                     buffer = MakeVolume();
+        vector<Byte>                     buffer   = MakeVolume();
         vector<Byte>                     damaged;
         RepairPlan                       plan;
-        BlockBrowser                     browser (&model);
-        BlockListing                     listing;
-        BlockPlace                       place;
         bool                             isListed = false;
 
 
@@ -344,19 +340,12 @@ public:
         AssertSucceeded (BlockImageFile::Open (io, "vol.po", file, error));
         AssertSucceeded (model.Open (std::move (file)));
 
-        place.kind   = BlockPlace::Kind::Volume;
-        place.volume = 0;
-        listing      = browser.BuildListing (place);
-
-        for (const BlockListGroup & group : listing.groups)
+        for (const BlockCount & count : model.GetVolumeMap (0).counts)
         {
-            for (const BlockListRow & row : group.rows)
-            {
-                isListed = isListed || (group.title == L"Findings" && row.cells[0] == L"The volume directory's file count is 9, but it has 2 files");
-            }
+            isListed = isListed || count.finding == L"The volume directory's file count is 9, but it has 2 files";
         }
 
-        Assert::IsTrue (isListed, L"the Volume level lists the count");
+        Assert::IsTrue (isListed, L"the volume's map has the count's finding");
 
         plan = model.PlanRepair (0, {});
         Assert::IsTrue (plan.canRepair, plan.reason.c_str());
@@ -697,7 +686,7 @@ public:
         Assert::AreEqual (DiskCommandResult::kClean, result.exitStatus, TextEncoding::Utf8ToWide (result.diagnostics).c_str());
         Assert::IsTrue   (result.output.starts_with ("10000 blocks; volume 1, ProDOS \"BIG\": Bad\n"), TextEncoding::Utf8ToWide (result.output).c_str());
         Assert::IsTrue   (result.output.contains (std::format ("1\t{}\tIn a file, marked free\n", seed)), TextEncoding::Utf8ToWide (result.output).c_str());
-        Assert::IsTrue   (result.output.contains (std::format ("1\t{}\tMarked used, in no file\n", kFarBlock)));
+        Assert::IsTrue   (result.output.contains (std::format ("1\t{}\tMarked used, not in any file\n", kFarBlock)));
     }
 
 
@@ -727,7 +716,7 @@ public:
         map = BuildMap (io.files["C:\\Disks\\Big (repaired).po"]);
 
         Assert::IsTrue (map.blocks[seed].role != SectorRole::OwnedMarkedFree, L"SEED's block is marked used");
-        Assert::IsTrue (map.blocks[kFarBlock].role == SectorRole::AllocatedUnowned, L"the block in no file stays marked used");
+        Assert::IsTrue (map.blocks[kFarBlock].role == SectorRole::AllocatedUnowned, L"the block that isn't in any file stays marked used");
     }
 
     TEST_METHOD (Cli_Repair_OfAGzipImage_WritesARecompressedCopy)

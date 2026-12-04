@@ -66,6 +66,10 @@ public:
     //  gap right of or below a cell is in that cell.
     int64_t   FindCellAt (int xPx, int yPx) const;
 
+    //  The columns and rows of blocks a run of blocks covers, right and
+    //  bottom past the last: part of one row, or every column of its rows.
+    RECT      GetBlocksBox (uint32_t first, uint32_t last) const;
+
 private:
     void  Arrange (double blockPx, uint32_t group);
 

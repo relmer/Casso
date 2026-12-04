@@ -56,21 +56,72 @@ enum class BlockStructure
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BlockOwners
+//
+//  The files that use a block, as a vector<int> is used. Almost every block
+//  has one owner, so one is stored inline and a block map of 65,535 blocks
+//  isn't 65,535 allocations. Two or more are stored in a vector.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+class BlockOwners
+{
+public:
+    BlockOwners () = default;
+    BlockOwners (std::initializer_list<int> owners) { for (int owner : owners) { push_back (owner); } }
+
+    bool         empty    () const { return m_count == 0; }
+    size_t       size     () const { return m_count; }
+    int        * data     ()       { return m_count > 1 ? m_many.data() : &m_one; }
+    const int  * data     () const { return m_count > 1 ? m_many.data() : &m_one; }
+    int        * begin    ()       { return data(); }
+    int        * end      ()       { return data() + m_count; }
+    const int  * begin    () const { return data(); }
+    const int  * end      () const { return data() + m_count; }
+    int        & front    ()       { return data()[0]; }
+    int          front    () const { return data()[0]; }
+    int        & back     ()       { return data()[m_count - 1]; }
+    int          back     () const { return data()[m_count - 1]; }
+    int        & operator[] (size_t at)       { return data()[at]; }
+    int          operator[] (size_t at) const { return data()[at]; }
+
+    void  push_back (int owner);
+    void  resize    (size_t count);
+    void  clear     () { m_count = 0; m_many.clear(); }
+
+    bool  operator== (const BlockOwners & other) const { return std::equal (begin(), end(), other.begin(), other.end()); }
+
+private:
+    int          m_one   = 0;
+    size_t       m_count = 0;
+    vector<int>  m_many;
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BlockMapEntry
 //
 //  One 512-byte block of a volume: its role on the block map, the structure
 //  it is part of, and the files that use it, as indexes into BlockMap::files.
 //  For an HFS B-tree node, `tree` is the B-tree's file ID and `node` the
 //  node's number in it; for a file's data, `node` is the block's number in
-//  the file, from 0.
+//  the file, from 0, and for a file's data or index block, `tree` is
+//  nonzero in the file's resource fork.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 struct BlockMapEntry
 {
+    static constexpr uint32_t  kDataFork     = 0;
+    static constexpr uint32_t  kResourceFork = 1;
+
     SectorRole      role      = SectorRole::Free;
     BlockStructure  structure = BlockStructure::None;
-    vector<int>     owners;
+    BlockOwners     owners;
     uint32_t        tree      = 0;
     uint32_t        node      = 0;
 };
@@ -87,26 +138,36 @@ struct BlockMapEntry
 //  BlockMap::files: its name, the directory it is in (that directory's
 //  index, or -1 for the volume directory), the block its entry is in, and
 //  the entry's fields. A field a file system doesn't have is zero, and
-//  `date` and `time` are in ProDOS's form.
+//  `date` and `time` are in ProDOS's form, or Pascal's for a Pascal file.
+//  `forkEof` has the data fork's EOF and the resource fork's. `header` is a
+//  ProDOS entry's header pointer. `modified` and `finderInfo` are an HFS
+//  file's modification date, in seconds since 1904, and its FInfo.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 struct BlockFileEntry
 {
-    static constexpr uint32_t  kNoBlock = UINT32_MAX;
+    static constexpr uint32_t  kNoBlock         = UINT32_MAX;
+    static constexpr size_t    kForkCount       = 2;
+    static constexpr size_t    kFinderInfoBytes = 16;
 
-    std::wstring  name;
-    int           parent      = -1;
-    bool          isDirectory = false;
-    Byte          storage     = 0;
-    Byte          type        = 0;
-    uint32_t      aux         = 0;
-    uint32_t      eof         = 0;
-    uint32_t      keyBlock    = kNoBlock;
-    uint32_t      entryBlock  = kNoBlock;
-    uint32_t      blocksUsed  = 0;
-    Word          date        = 0;
-    Word          time        = 0;
+    std::wstring                          name;
+    int                                   parent      = -1;
+    bool                                  isDirectory = false;
+    Byte                                  storage     = 0;
+    Byte                                  type        = 0;
+    Byte                                  access      = 0;
+    uint32_t                              aux         = 0;
+    uint32_t                              eof         = 0;
+    std::array<uint32_t, kForkCount>      forkEof     = {};
+    uint32_t                              keyBlock    = kNoBlock;
+    uint32_t                              header      = kNoBlock;
+    uint32_t                              entryBlock  = kNoBlock;
+    uint32_t                              blocksUsed  = 0;
+    Word                                  date        = 0;
+    Word                                  time        = 0;
+    uint32_t                              modified    = 0;
+    std::array<Byte, kFinderInfoBytes>    finderInfo  = {};
 };
 
 

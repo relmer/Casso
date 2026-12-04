@@ -277,7 +277,24 @@ bool CpmVolume::IsVisibleEntry (std::span<const Byte> entry)
 
 bool CpmVolume::IsReadOnly() const
 {
-    return !IsFound (m_sectors) && (IsFoundLenient (m_sectors) || HasInvalidEntry (m_sectors));
+    return IsReadOnly (m_sectors);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CpmVolume::IsReadOnly
+//
+//  The same test on a disk's sectors, for the disk inspector.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CpmVolume::IsReadOnly (const vector<Byte> & sectors)
+{
+    return !IsFound (sectors) && (IsFoundLenient (sectors) || HasInvalidEntry (sectors));
 }
 
 
@@ -1018,6 +1035,8 @@ HRESULT CpmVolume::Enumerate (VolumeListing & outListing) const
 
     CBREx (whole, E_INVALIDARG);
 
+    outListing.isReadOnly = IsReadOnly();
+
     ReadDirectory      (directory);
     CollectVolumeFiles (directory, files, invalid);
 
@@ -1033,7 +1052,7 @@ HRESULT CpmVolume::Enumerate (VolumeListing & outListing) const
     {
         outListing.damage.push_back ((invalid == 1) ? std::string ("There is 1 directory entry that isn't a valid CP/M entry")
                                                     : std::format ("There are {} directory entries that aren't valid CP/M entries", invalid));
-        outListing.damage.back() += IsReadOnly() ? ", so the disk is treated as read-only to prevent further damage" : "";
+        outListing.damage.back() += IsReadOnly() ? ", so Casso Explorer will open this disk in read-only mode to prevent further damage. You can still make low-level changes in the disk inspector" : "";
     }
 
     //  A file's extents are numbered from 0; a gap is part of the file lost.

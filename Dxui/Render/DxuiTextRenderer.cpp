@@ -2568,11 +2568,39 @@ void DxuiTextRenderer::DrawCellRun (
 //  The face DrawString's layout would pick for printable ASCII in this
 //  family and weight, its glyph for each of those characters, and where
 //  that layout puts the baseline below a line's top. Kept per family, size
-//  and weight, like the text formats.
+//  and weight, like the text formats. The font last used is checked first,
+//  before anything is constructed, as every run of cells calls this.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT DxuiTextRenderer::EnsureCellFont (const DxuiFontHandle & font, const CellFont ** outFont)
+{
+    const wchar_t  * useFamily = (font.face != nullptr) ? font.face : L"Segoe UI";
+
+
+
+    if (outFont != nullptr && m_lastCellFont != nullptr && m_lastCellSize == font.sizeDip && m_lastCellWeight == font.weight && wcscmp (m_lastCellFamily.c_str(), useFamily) == 0)
+    {
+        *outFont = m_lastCellFont;
+        return S_OK;
+    }
+
+    return FindOrMakeCellFont (font, outFont);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FindOrMakeCellFont
+//
+//  The cell font from the cache, or made and added to it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DxuiTextRenderer::FindOrMakeCellFont (const DxuiFontHandle & font, const CellFont ** outFont)
 {
     static constexpr float                s_kMeasureBox = 4096.0f;
     static constexpr size_t               s_kCellChars  = s_kLastCellChar - s_kFirstCellChar + 1;
@@ -2599,13 +2627,6 @@ HRESULT DxuiTextRenderer::EnsureCellFont (const DxuiFontHandle & font, const Cel
     CBRA (m_dwriteFactory);
 
     *outFont = nullptr;
-
-    if (m_lastCellFont != nullptr && m_lastCellSize == font.sizeDip && m_lastCellWeight == font.weight && wcscmp (m_lastCellFamily.c_str(), useFamily) == 0)
-    {
-        *outFont = m_lastCellFont;
-    }
-
-    BAIL_OUT_IF (*outFont != nullptr, S_OK);
 
     key.family  = useFamily;
     key.sizeDip = font.sizeDip;

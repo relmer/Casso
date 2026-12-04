@@ -9,6 +9,75 @@
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BlockOwners::push_back
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockOwners::push_back (int owner)
+{
+    if (m_count == 0)
+    {
+        m_one = owner;
+    }
+    else
+    {
+        if (m_count == 1)
+        {
+            m_many.assign (1, m_one);
+        }
+
+        m_many.push_back (owner);
+    }
+
+    m_count++;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockOwners::resize
+//
+//  New owners are 0, as a vector's are.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockOwners::resize (size_t count)
+{
+    if (count <= 1)
+    {
+        if (m_count > 1)
+        {
+            m_one = m_many[0];
+        }
+        else if (m_count == 0)
+        {
+            m_one = 0;
+        }
+
+        m_many.clear();
+    }
+    else
+    {
+        if (m_count <= 1)
+        {
+            m_many.assign (m_count, m_one);
+        }
+
+        m_many.resize (count, 0);
+    }
+
+    m_count = count;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BlockMap::GetBlocksOf
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -22,7 +91,7 @@ vector<uint32_t> BlockMap::GetBlocksOf (int file) const
 
     for (block = 0; block < GetBlockCount(); block++)
     {
-        const vector<int> &  owners = blocks[block].owners;
+        const BlockOwners &  owners = blocks[block].owners;
 
         if (std::find (owners.begin(), owners.end(), file) != owners.end())
         {
@@ -233,7 +302,7 @@ LPCWSTR BlockMap::GetRoleName (SectorRole role)
         case SectorRole::IndexBlock:          return L"Index block";
         case SectorRole::FileData:            return L"File data";
         case SectorRole::BadBlocksFile:       return L"Bad blocks";
-        case SectorRole::AllocatedUnowned:    return L"Marked used, in no file";
+        case SectorRole::AllocatedUnowned:    return L"Marked used, not in any file";
         case SectorRole::OwnedMarkedFree:     return L"In a file, marked free";
         case SectorRole::CrossLinked:         return L"In two or more files";
         case SectorRole::Free:                return L"Free";
@@ -264,7 +333,7 @@ std::wstring BlockMap::FormatRoleFinding (SectorRole role, size_t count, bool is
     switch (role)
     {
         case SectorRole::OwnedMarkedFree:  text = units + (isOne ? L" in use that is marked free"           : L" in use that are marked free");           break;
-        case SectorRole::AllocatedUnowned: text = units + (isOne ? L" that is marked used but is in no file" : L" that are marked used but are in no file"); break;
+        case SectorRole::AllocatedUnowned: text = units + (isOne ? L" that is marked used but isn't in any file" : L" that are marked used but aren't in any file"); break;
         case SectorRole::CrossLinked:      text = units + L" in two or more files";                                                                          break;
         default:                                                                                                                                             break;
     }
@@ -291,7 +360,7 @@ std::wstring BlockMap::FormatBlockFinding (SectorRole role)
     switch (role)
     {
         case SectorRole::OwnedMarkedFree:  text = L"This block is in use but is marked free";    break;
-        case SectorRole::AllocatedUnowned: text = L"This block is marked used but is in no file"; break;
+        case SectorRole::AllocatedUnowned: text = L"This block is marked used but isn't in any file"; break;
         case SectorRole::CrossLinked:      text = L"This block is in two or more files";         break;
         default:                                                                                  break;
     }

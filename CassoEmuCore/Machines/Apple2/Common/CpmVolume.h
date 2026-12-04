@@ -91,7 +91,8 @@ public:
 
     //  Whether the disk is read that way, or its directory has invalid entries,
     //  so that every change fails with ERROR_WRITE_PROTECT.
-    bool  IsReadOnly () const;
+    bool         IsReadOnly () const;
+    static bool  IsReadOnly (const vector<Byte> & sectors);
 
     //  A blank disk as CP/M's FORMAT leaves it: $E5 in every byte.
     static void  WriteBlank (vector<Byte> & outSectors);

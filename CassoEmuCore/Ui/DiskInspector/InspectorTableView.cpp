@@ -10,6 +10,7 @@
 static constexpr float  s_kEmptyPadDip = 8.0f;
 static constexpr std::wstring_view  s_kHeadingIndent = L"    ";
 static constexpr std::wstring_view  s_kRowIndent     = L"      ";
+static constexpr LPCWSTR            s_kpszEmpty      = L"(Empty)";
 
 
 
@@ -59,6 +60,12 @@ InspectorTableView::InspectorTableView (InspectorViewContext & context) :
             m_select (GetRowToSelect (row));
         }
     });
+    m_list.SetOnHeaderFilter ([this] (int column, RECT chevron)
+    {
+        RECT  bounds = m_list.GetBounds();
+
+        ShowFilterMenu (column, RECT { bounds.left + chevron.left, bounds.top + chevron.top, bounds.left + chevron.right, bounds.top + chevron.bottom });
+    });
 }
 
 
@@ -101,6 +108,11 @@ void InspectorTableView::SetColumns (const vector<std::wstring> & titles, int tr
 
 
 
+    if (titles.size() != m_titles.size())
+    {
+        m_filters.clear();
+    }
+
     m_titles = titles;
 
     for (const std::wstring & title : titles)
@@ -125,6 +137,7 @@ void InspectorTableView::SetColumns (const vector<std::wstring> & titles, int tr
 
     m_list.SetColumns (std::move (columns));
     m_list.ResetAutoFit();
+    UpdateFilterMarks();
 }
 
 
@@ -143,6 +156,11 @@ void InspectorTableView::SetColumns (const vector<std::wstring> & titles, const 
 
 
 
+    if (titles.size() != m_titles.size())
+    {
+        m_filters.clear();
+    }
+
     m_titles = titles;
 
     for (size_t c = 0; c < titles.size(); c++)
@@ -158,6 +176,7 @@ void InspectorTableView::SetColumns (const vector<std::wstring> & titles, const 
 
     m_list.SetColumns (std::move (columns));
     m_list.ResetAutoFit();
+    UpdateFilterMarks();
 }
 
 
@@ -182,6 +201,24 @@ void InspectorTableView::SetRows (vector<TableRow> rows)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  InspectorTableView::FitColumnsToContent
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void InspectorTableView::FitColumnsToContent()
+{
+    for (size_t column = 0; column + 1 < m_titles.size(); column++)
+    {
+        m_list.AutoFitColumnToContent (column);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  InspectorTableView::ShowRows
 //
 //  The rows in view: all of them, or with groups, each group's heading with
@@ -197,23 +234,33 @@ void InspectorTableView::ShowRows()
 
 
     m_rows.clear();
+    m_sourceIndex.clear();
+    UpdateFilterMarks();
 
-    for (const TableRow & row : m_allRows)
+    for (size_t i = 0; i < m_allRows.size(); i++)
     {
+        const TableRow  & row = m_allRows[i];
+
         if (!m_isGrouped)
         {
-            m_rows.push_back (row);
+            if (IsShownByFilters (row))
+            {
+                m_rows.push_back (row);
+                m_sourceIndex.push_back (i);
+            }
         }
         else if (row.cells.size() > 1 && !row.cells[0].empty() && row.cells[1].empty())
         {
             isOpen = !m_collapsed.contains (row.cells[0]);
             m_rows.push_back (row);
             m_rows.back().cells[0] = std::wstring (s_kHeadingIndent) + row.cells[0];
+            m_sourceIndex.push_back (i);
         }
         else if (isOpen)
         {
             m_rows.push_back (row);
             m_rows.back().cells[0] = std::wstring (s_kRowIndent) + row.cells[0];
+            m_sourceIndex.push_back (i);
         }
     }
 
@@ -590,4 +637,180 @@ std::wstring InspectorTableView::GetSelectedText() const
     }
 
     return rows.empty() ? std::wstring() : InspectorClipboard::FormatTable (m_titles, rows);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  InspectorTableView::IsFilterable
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool InspectorTableView::IsFilterable (size_t column) const
+{
+    //  A severity column's heading is empty, so it goes by "Severity".
+    bool  isSeverity = m_isSeverityDrawn && static_cast<int> (column) == m_iconColumn;
+
+
+
+    if (m_isGrouped || column >= m_titles.size())
+    {
+        return false;
+    }
+
+    return m_filterTitles.contains (isSeverity ? std::wstring (L"Severity") : m_titles[column]);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  InspectorTableView::IsShownByFilters
+//
+//  A row is shown when, in every filtered column, its value is one of the
+//  checked ones.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool InspectorTableView::IsShownByFilters (const TableRow & row) const
+{
+    for (const auto & [column, checked] : m_filters)
+    {
+        const std::wstring &  value = column < row.cells.size() ? row.cells[column] : std::wstring();
+
+        if (!checked.empty() && !checked.contains (value))
+        {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  InspectorTableView::UpdateFilterMarks
+//
+//  A chevron on each filterable column's header, drawn as filtered while
+//  any of its values is checked.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void InspectorTableView::UpdateFilterMarks()
+{
+    for (size_t c = 0; c < m_titles.size(); c++)
+    {
+        bool  isFiltered = m_filters.contains (c) && !m_filters.at (c).empty();
+
+        m_list.SetColumnFilter (c, IsFilterable (c), isFiltered);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  InspectorTableView::ShowFilterMenu
+//
+//  The column's values, in logical order, each checked while the list shows
+//  only rows that have it. A check filters the list at once and leaves the
+//  menu open, as Casso Explorer's does. Clear filter comes first, so a long
+//  list doesn't push it out of view; the menu scrolls past the monitor's
+//  height.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void InspectorTableView::ShowFilterMenu (int column, RECT chevron)
+{
+    std::vector<DxuiPopupMenuItem>  items;
+    std::set<std::wstring>          unique;
+    vector<std::wstring>            values;
+    DxuiHwndSource                * host   = DxuiHwndSource::FromHwnd (m_context.hwnd);
+    size_t                          c      = static_cast<size_t> (column);
+    HWND                            hwnd   = m_context.hwnd;
+
+
+
+    if (column < 0 || !IsFilterable (c) || host == nullptr)
+    {
+        return;
+    }
+
+    for (const TableRow & row : m_allRows)
+    {
+        unique.insert (c < row.cells.size() ? row.cells[c] : std::wstring());
+    }
+
+    values.assign (unique.begin(), unique.end());
+    std::sort (values.begin(), values.end(), [] (const std::wstring & a, const std::wstring & b) { return StrCmpLogicalW (a.c_str(), b.c_str()) < 0; });
+
+    if (m_filters.contains (c) && !m_filters.at (c).empty())
+    {
+        std::shared_ptr<DxuiCommand>  clear = std::make_shared<DxuiCommand>();
+
+        clear->label    = L"&Clear filter";
+        clear->dispatch = [this, c, hwnd]()
+        {
+            m_filters.erase (c);
+            ShowRows();
+            InvalidateRect (hwnd, nullptr, FALSE);
+        };
+
+        items.push_back (DxuiPopupMenuItem::ForCommand (clear));
+        items.push_back (DxuiPopupMenuItem::ForSeparator());
+    }
+
+    for (const std::wstring & value : values)
+    {
+        std::shared_ptr<DxuiCommand>  command = std::make_shared<DxuiCommand>();
+        std::wstring                  label   = value.empty() ? std::wstring (s_kpszEmpty) : value;
+
+        //  An ampersand in a value is text, not a mnemonic.
+        for (size_t at = label.find (L'&'); at != std::wstring::npos; at = label.find (L'&', at + 2))
+        {
+            label.insert (at, 1, L'&');
+        }
+
+        command->label         = label;
+        command->keepsMenuOpen = true;
+        command->checkBox      = true;
+        command->isChecked     = [this, c, value]() { return m_filters.contains (c) && m_filters.at (c).contains (value); };
+        command->dispatch      = [this, c, value, hwnd]()
+        {
+            std::set<std::wstring>  & checked = m_filters[c];
+
+            if (!checked.erase (value))
+            {
+                checked.insert (value);
+            }
+
+            if (checked.empty())
+            {
+                m_filters.erase (c);
+            }
+
+            ShowRows();
+            InvalidateRect (hwnd, nullptr, FALSE);
+        };
+
+        items.push_back (DxuiPopupMenuItem::ForCommand (command));
+    }
+
+    m_list.SetOpenFilterColumn (column);
+    DxuiContextMenu::ShowUnder (*host, chevron, std::move (items), [this, hwnd] (bool)
+    {
+        m_list.SetOpenFilterColumn (-1);
+        InvalidateRect (hwnd, nullptr, FALSE);
+    });
 }

@@ -566,6 +566,31 @@ int DxuiHexLayout::GetContentWidthPx() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DxuiHexLayout::GetContentWidthPx
+//
+//  The columns for `bytesPerRow` bytes across, counted as RecomputeRowWidth
+//  counts them: the offsets and their gutter, the text column's gutter less
+//  the space after the last value, and each value's cells and characters.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DxuiHexLayout::GetContentWidthPx (int bytesPerRow) const
+{
+    int  values = bytesPerRow / (std::max) (m_view.m_grouping, 1);
+    int  fixed  = GetOffsetDigits() + GetGutterCells() + (m_view.m_showValues ? (GetGutterCells() - 1) : 0);
+    int  each   = m_view.m_grouping + (m_view.m_showValues ? (GetValueCells() + 1) : 0);
+
+
+
+    return GetPadPx() + ((fixed + values * each) * m_view.m_cellWidthDip);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DxuiHexLayout::GetViewWidthPx
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -765,7 +790,8 @@ uint64_t DxuiHexLayout::GetMaxTopRow() const
 //  Four hex digits while the last address fits in sixteen bits, eight after
 //  that. A 64 KB file and a machine's memory both label in the four digits
 //  their own listings use. In an address space that wraps, the last address
-//  is the space's, wherever the rows start.
+//  is the space's, wherever the rows start. A source that labels its rows
+//  in place of their addresses can set the width to its labels'.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -779,6 +805,11 @@ int DxuiHexLayout::GetOffsetDigits() const
     if (m_view.IsLineMode())
     {
         return GetLineDigits();
+    }
+
+    if (m_view.m_source != nullptr && m_view.m_source->GetRowLabelChars() > 0)
+    {
+        return m_view.m_source->GetRowLabelChars();
     }
 
     if (m_view.m_addressSpace > 0)

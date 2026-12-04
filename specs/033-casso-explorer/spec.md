@@ -2239,41 +2239,61 @@ back, and edit a byte and see it written.
    B-tree link, **When** it is clicked, **Then** the inspector steps to
    that block, and Back and Forward return as in a browser. Highlight file's
    blocks marks every block of the file under the cursor.
-6. **Given** an image with partitions, **When** it is opened, **Then** each
-   partition is a band over its blocks: an Apple Partition Map's driver
-   descriptor and entries, CFFA slices, MicroDrive and FocusDrive.
+6. **Given** an image with partitions, **When** it is opened, **Then** a
+   partition bar over the map has a segment for each partition, sized by its
+   blocks and labeled with its name and file system: an Apple Partition
+   Map's driver descriptor and entries, CFFA slices, MicroDrive and
+   FocusDrive. A click on a segment changes the map to that volume and
+   selects it in Contents.
 7. **Given** a 2MG or Disk Copy 4.2 container, **When** it is opened,
    **Then** its header is annotated, and Disk Copy's checksums and tag
    bytes are listed.
 8. **Given** two block images, **When** they are compared, **Then** the
-   blocks that differ are listed and stepped through, as Compare does for
-   tracks.
+   Differences tab opens at its first row and lists the differences by file:
+   files matched by path, their contents fork by fork and their entries
+   field by field, files only in A or only in B, the volume's structures,
+   and free space. Pills turn each kind off or on, Previous and Next step
+   through the rows, an infobar over the tabs has the totals, and the map
+   colors only the blocks that differ, by kind.
 9. **Given** a volume inside another, as the two DOS 3.3 volumes of a
    UniDOS, AmDOS or OzDOS 800K disk, or a ProDOS volume inside a DOS 3.3
    hybrid, **When** a block of it is selected, **Then** the block is also
    addressed in the inner volume's terms, track and sector for DOS 3.3, and
    annotated by the inner volume's structure.
 10. **Given** a volume, **When** it is opened in block mode, **Then** the
-    grid of the whole volume is on the left, and the right side has the
-    Volume level: the header's fields, the boot blocks and their loader, the
-    volume directory and the bitmap, the space used and free, the file
-    system verdict's findings with Repair, and a container's header.
-11. **Given** a card, **When** it is opened, **Then** the Card level lists
-    its partitions as bands and in a table of number, file system, name,
-    size, space used and verdict, and a partition opens at its Volume level.
-12. **Given** a volume of tens of thousands of files, **When** the Files
-    level is open, **Then** a tree of its directories and a list of the
-    selected directory's files, with Name, Type, Aux, Blocks, EOF, Storage,
-    Key block and Modified, find a file by browsing or by a search of the
-    whole volume, and the selected file's blocks are highlighted on the grid.
-13. **Given** a selected file, **When** Enter is pressed, **Then** the File
-    level has its directory entry, its key block, index blocks and data runs,
-    its fragmentation and its blocks, and a block opens at the Block level.
-14. **Given** an item at the Card, Volume, Files or File level that is
-    stored in blocks, **When** it is clicked, **Then** block mode steps to
-    its first block, and Back returns to the level it came from. The
-    breadcrumb has each level from the card or the volume down.
-
+    map of one volume is the left column, with its legend, overlay chips and
+    zoom. The right column has the Contents, Issues and Differences tabs on
+    top, then the file strip, then the current block: its header line, the
+    hex view and the fields. Splitters divide the columns, the tabs from the
+    block area, and the hex view from the fields.
+11. **Given** a card, **When** it is opened, **Then** Contents starts at the
+    card, then its partitions; an image of one volume starts at the volume.
+    Under a volume are its system areas, then its directories and files with
+    Name, Type, Aux, Blocks, EOF, Storage, Key block and Modified, and a file
+    expands to its entry, its key and index blocks, and its extents.
+12. **Given** a volume of tens of thousands of files, **When** a name is
+    typed in the search box in the tab row, **Then** Contents is filtered to
+    the rows with a matching name anywhere on the volume, with their parents,
+    and stays responsive.
+13. **Given** a selected Contents row, **When** it is a file, a directory or
+    a system area, **Then** its blocks are highlighted on the map, the file
+    strip has them in file order (key and index blocks first, a sparse block
+    hollow, a gap before a second fork), and its first block is current. A
+    click on a map cell or a strip cell makes that block current and selects
+    its row; the strip zooms and pans as the track strip does.
+14. **Given** two images being compared, **When** a block is current,
+    **Then** the header line has both block numbers when they differ, the hex
+    view draws a row that differs twice, A's over B's, the fields have A and
+    B columns, and the strip has two rows, A over B, aligned by each block's
+    number in the file. B's block is the same number in the same fork of the
+    file with the same path. Image tabs over the map select the active image
+    for the map and Contents, and B is read-only.
+15. **Given** a resized layout on one image and another while comparing,
+    **When** a comparison starts or ends, **Then** the window is maximized or
+    restored and the splitters are moved as last left in that mode. The
+    Fields, Contents and Issues columns are as wide as their titles and
+    values, Contents rows open with a chevron, and the Issues tab reads
+    "Issues (4)" for four findings.
 ---
 
 ### User Story 41 - A2Pico cards (Priority: P3)
@@ -4127,33 +4147,49 @@ it was.
   on hover.
 - **FR-253**: A block number in an index block, directory link or B-tree
   link MUST step to that block when clicked, with Back and Forward.
-- **FR-254**: Each partition MUST be drawn as a band over its blocks.
-- **FR-255**: Block mode MUST compare two block images block by block.
+- **FR-254**: A card's partitions MUST be drawn as a partition bar over the
+  map, a segment for each partition sized by its blocks and labeled with its
+  name and file system. A click on a segment MUST change the map to that
+  volume and select it in Contents.
+- **FR-255**: Block mode MUST compare two block images by file: volumes
+  paired by position on the card, files and directories matched by path,
+  contents fork by fork to each EOF, entries field by field with location
+  fields and dates as options, the volume's structures, and free space. A
+  volume whose file system isn't recognized MUST be compared block by block.
+  The Differences tab MUST list the result as a tree with kind pills, step
+  through it with Previous and Next, and have the totals in an infobar.
 - **FR-256**: A volume inside another MUST be addressed and annotated by
   its file system over the outer volume's blocks: the DOS 3.3 volumes of
   UniDOS, AmDOS and OzDOS disks by track and sector, and a hybrid disk's
   second file system.
-- **FR-298**: In block mode, the window MUST have, from the left, a tree of
-  the card's partitions and the volume's directories; the list for the
-  selected place, with the current block's hex and fields under it; and the
-  map of the whole volume, with the selection's blocks highlighted: a file, a
-  directory and the files under it, a structure, or a finding's blocks. The
-  parts MUST be divided by splitters. Above them, an address bar MUST have
-  the place's path (card, volume, each directory and the file), with Back
-  and Forward, a search over the volume and Go to. A card opens at its
-  partitions, and a volume at its root.
-- **FR-299**: The Volume level MUST have the volume header's fields, the boot
-  blocks and their loader, the volume directory, the bitmap, the space used
-  and free, the file system verdict's findings with Repair, and the 2MG or
-  Disk Copy 4.2 header where there is one.
-- **FR-300**: A directory's list MUST have the blocks the directory is in, then
-  its directories and files, with the selection, sorting and keys of Casso
-  Explorer's list, and the columns Name, Type, Aux, Blocks, EOF, Storage,
-  Key block and Modified. The tree MUST have the volume's directories,
-  including an HFS volume's folders; a Pascal volume doesn't have any. The list
-  MUST stay responsive on a 1 GB HFS volume of about 2.1 million blocks and
-  on a volume of tens of thousands of files, building each row only when it
-  is first drawn.
+- **FR-298**: In block mode, the window MUST have the map of one volume on
+  the left, with its legend, overlay chips and zoom, and on the right the
+  Contents, Issues and Differences tabs, then the file strip, then the current
+  block's header line, hex view and fields, divided by splitters. A current
+  block and a current Contents row MUST be one selection: changing either
+  changes the other, and Back and Forward step through its history. While
+  comparing, image tabs over the map MUST select the active image, a
+  Differences overlay MUST color only the blocks that differ, and the hex
+  view, fields and strip MUST have A and B. The splitters' places and the
+  window's maximized state MUST be saved as shares, one set for one image
+  and one for a comparison. A comparison's start MUST apply the comparison's
+  set, maximized by default, and its end the other, restored by default. By
+  default the left column MUST be as wide as the Contents list, and on a
+  restored layout the fields under the hex view MUST be at least a header
+  and three rows tall. Contents MUST open and close a row with a chevron,
+  and the Issues tab's label MUST have the number of findings.
+- **FR-299**: Contents MUST have, under a volume, its system areas first: a
+  container's header, the boot blocks, the volume directory or master
+  directory block, the bitmap, and an HFS volume's catalog and extents
+  B-trees. The Issues tab MUST list the file system verdict's findings with
+  Repair where Repair is available.
+- **FR-300**: Contents MUST be one tree with columns: a card, its partitions,
+  each volume's system areas, then its directories and files with the columns
+  Name, Type, Aux, Blocks, EOF, Storage, Key block and Modified, and a file's
+  parts. Search MUST filter it to matching rows with their parents. It MUST
+  stay responsive on a 1 GB HFS volume of about 2.1 million blocks and on a
+  volume of tens of thousands of files, building each row only when it is
+  first drawn.
 - **FR-301**: The File level MUST have the file's directory entry, its
   storage as key block, index blocks and data runs, its fragmentation, and
   its blocks.

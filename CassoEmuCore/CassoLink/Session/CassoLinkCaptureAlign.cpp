@@ -116,7 +116,9 @@ void CassoLinkCapture::AlignAll (const Position & position, const std::vector<By
             outAlignments.push_back (std::move (alignment));
         }
 
-        outUnstable = outUnstable || taken.empty();
+        //  A read at kLoudDelay is for counting zero bits; one that doesn't
+        //  align is left out rather than making the stream unstable.
+        outUnstable = outUnstable || (taken.empty() && !(read < position.delays.size() && position.delays[read] == kLoudDelay));
     }
 }
 
@@ -165,7 +167,10 @@ void CassoLinkCapture::MakeConsensus (const Position & position, const std::vect
         {
             std::vector<Byte>  theirs;
 
-            if (!TryGetVersion (position, revolution, alignment, before, after, theirs))
+            //  A read at kLoudDelay reads a protected stretch with other timing
+            //  than the whole reads, and there are more of them, so the
+            //  stretch is taken from the whole reads only.
+            if ((alignment.read < position.delays.size() && position.delays[alignment.read] == kLoudDelay) || !TryGetVersion (position, revolution, alignment, before, after, theirs))
             {
                 continue;
             }

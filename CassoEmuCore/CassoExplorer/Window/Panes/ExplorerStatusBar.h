@@ -38,7 +38,6 @@ public:
     //  Field widths: free space, and the preview's detail and zoom when the
     //  preview is hidden and they cannot follow its edge.
     static constexpr int     kStatusBandDip    = 26;      // Explorer's status bar, measured at 150%
-    static constexpr int     kStatusFreeDip    = 140;
     static constexpr int     kStatusDetailDip  = 280;
     static constexpr int     kStatusZoomPadDip = 6;
     static constexpr int     kStatusZoomDip    = DxuiZoomControl::kWidthDip + 2 * kStatusZoomPadDip;

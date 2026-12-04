@@ -91,17 +91,7 @@ static constexpr HfsFixedField s_kMdbFields[] =
 
 void HfsBlockLayout::ReadBlock (const BlockImage & image, uint32_t block, Block & outBlock)
 {
-    size_t  start = (size_t) block * kBlockBytes;
-    size_t  i     = 0;
-
-
-
-    outBlock.fill (0);
-
-    for (i = 0; i < kBlockBytes && start + i < image.size(); i++)
-    {
-        outBlock[i] = image[start + i];
-    }
+    image.CopyBytes ((size_t) block * kBlockBytes, outBlock);
 }
 
 
@@ -583,8 +573,12 @@ void HfsBlockLayout::ReadCatalog (Walker & walker, const vector<uint32_t> & node
         std::wstring    name;
         uint32_t        id     = 0;
         uint32_t        eof    = 0;
+        uint32_t        rsrc   = 0;
+        uint32_t        stamp  = 0;
         vector<Extent>  data;
         vector<Extent>  fork;
+
+        std::array<Byte, BlockFileEntry::kFinderInfoBytes>  finder = {};
     };
 
     vector<FileRecord>       files;
@@ -611,6 +605,10 @@ void HfsBlockLayout::ReadCatalog (Walker & walker, const vector<uint32_t> & node
             file.name   = name;
             file.id     = GetLong (&bytes[data + kFileId]);
             file.eof    = GetLong (&bytes[data + kDataSize]);
+            file.rsrc   = GetLong (&bytes[data + kForkSize]);
+            file.stamp  = GetLong (&bytes[data + kModifiedDate]);
+
+            std::copy_n (&bytes[data + kFinderInfo], file.finder.size(), file.finder.begin());
 
             ReadExtents (&bytes[data + kDataExtents], file.data);
             ReadExtents (&bytes[data + kForkExtents], file.fork);
@@ -647,7 +645,10 @@ void HfsBlockLayout::ReadCatalog (Walker & walker, const vector<uint32_t> & node
         entry        = BlockFileEntry();
         entry.name   = file.name;
         entry.parent = (parent != folderEntries.end()) ? parent->second : -1;
-        entry.eof    = file.eof;
+        entry.eof        = file.eof;
+        entry.forkEof    = { file.eof, file.rsrc };
+        entry.modified   = file.stamp;
+        entry.finderInfo = file.finder;
 
         walker.map.files.push_back (GetPath (walker, file.parent, file.name));
         walker.map.entries.push_back (entry);
@@ -889,8 +890,9 @@ void HfsBlockLayout::AnnotateBoot (BlockFieldList & list)
 
 void HfsBlockLayout::AnnotateMdb (const BlockMap & map, BlockFieldList & list)
 {
-    constexpr uint32_t  kWordBytes = 2;
-    constexpr uint32_t  kLongBytes = 4;
+    constexpr uint32_t  kWordBytes    = 2;
+    constexpr uint32_t  kLongBytes    = 4;
+    constexpr uint32_t  kDateFields[] = { 2, 6, 64 };     // created, modified and last backup
 
 
 
@@ -903,6 +905,11 @@ void HfsBlockLayout::AnnotateMdb (const BlockMap & map, BlockFieldList & list)
         else if (field.length == kLongBytes)
         {
             list.AddBigLong (field.offset, field.label);
+
+            if (std::find (std::begin (kDateFields), std::end (kDateFields), field.offset) != std::end (kDateFields))
+            {
+                list.MarkLastDate (field.offset);
+            }
         }
         else if (field.offset == kVolumeName)
         {

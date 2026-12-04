@@ -34,6 +34,9 @@ public:
     void  CompareWithFile  (const std::wstring & path);
     void  UpdateTitle      ();
 
+    //  Called when a comparison starts or ends, with whether one is open.
+    void  SetOnComparing   (std::function<void (bool)> fn) { m_onComparing = std::move (fn); }
+
     void  Reload            () override;
     void  CompareWithPicked () override;
     void  EndComparison     () override;
@@ -55,8 +58,10 @@ private:
     IDiskFileIo          * m_fileIo          = nullptr;
     std::wstring           m_path;
     std::wstring           m_displayName;
-    std::wstring           m_titleNote;                  // after the name in the title, as the image compared with
+    std::wstring           m_titleNote;                  // at the end of the title, such as that the file can't be read
+    std::wstring           m_otherName;                  // the image compared with, for the title
     std::wstring           m_title;
-    size_t                 m_titleMark       = std::wstring::npos;
+    vector<size_t>         m_titleMarks;
     bool                   m_isReloadPending = false;
+    std::function<void (bool)>  m_onComparing;
 };

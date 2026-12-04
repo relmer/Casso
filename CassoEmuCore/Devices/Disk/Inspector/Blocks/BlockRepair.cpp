@@ -230,7 +230,7 @@ void BlockRepair::CheckBlocking (Work & work)
 
     for (unit = 0; work.plan.reason.empty() && unit < work.map.GetBlockCount(); unit++)
     {
-        const vector<int>  & owners = work.map.blocks[unit].owners;
+        const BlockOwners  & owners = work.map.blocks[unit].owners;
 
         if (work.map.blocks[unit].role == SectorRole::CrossLinked)
         {

@@ -70,6 +70,23 @@ public:
         return false;
     }
 
+    //  The text drawn in the offset column for the row that starts at
+    //  `offset`, in place of its address, as for rows whose bytes aren't at
+    //  their offsets. A source without one returns false.
+    virtual bool  TryGetRowLabel (uint64_t offset, std::wstring & outLabel) const
+    {
+        (void) offset;
+        (void) outLabel;
+        return false;
+    }
+
+    //  The width of the row labels, in characters, so the offset column is
+    //  as wide as they are. 0 sizes the column for the addresses.
+    virtual int  GetRowLabelChars () const
+    {
+        return 0;
+    }
+
     //  One region per byte at `offset`, zero for a byte in none. A run of
     //  bytes with the same nonzero region is one region, which the view
     //  outlines while its outlines are on. A source with no regions leaves
@@ -367,6 +384,10 @@ public:
     //  The width every column takes, once the view has measured its text at
     //  its first paint; zero before then.
     int   GetContentWidthPx      () const { return m_cellWidthDip > 0 ? m_layout.GetContentWidthPx() : 0; }
+
+    //  The width every column would take with `bytesPerRow` bytes across;
+    //  zero before the view has measured its text.
+    int   GetContentWidthPxFor   (int bytesPerRow) const { return m_cellWidthDip > 0 ? m_layout.GetContentWidthPx (bytesPerRow) : 0; }
 
     //  Whether a point is on a scrollbar, and the hover that widens one.
     bool  IsOverScrollbar    (POINT pt) const override { return m_scroll.m_vertScroll.HitTest (pt.x, pt.y) || m_scroll.m_horzScroll.HitTest (pt.x, pt.y); }

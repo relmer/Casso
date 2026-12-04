@@ -14,6 +14,7 @@
 #include "Seams/Win32HostNetwork.h"
 #include "Seams/Win32HostFirewall.h"
 #include "Seams/Win32NetworkChanges.h"
+#include "Seams/Win32FirewallChanges.h"
 #include "Net/FirewallMonitor.h"
 #include "Net/ListenGate.h"
 #include "Shell/Input/CapsLockTracker.h"
@@ -885,6 +886,7 @@ private:
     //  Windows Firewall's verdicts for this program, for the Network
     //  settings page. Read on the UI thread, which is OLE initialized.
     Win32NetworkChanges     m_networkChanges;
+    Win32FirewallChanges    m_firewallChanges;
     Win32HostFirewall       m_hostFirewall;
     FirewallMonitor         m_firewall;
     ListenGate              m_listenGate;   // the firewall's verdicts, for the Uthernet II's CPU-thread listens

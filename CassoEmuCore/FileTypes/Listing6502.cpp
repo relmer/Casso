@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "FileTypes/Listing6502.h"
+#include "FileTypes/Disassembler65816.h"
 #include "FileTypes/ListingData.h"
 
 
@@ -83,28 +84,113 @@ void Listing6502::List (
 //
 //  Code is followed from the program's start, then each run of bytes on no
 //  path is decoded on trial, from each address in it that the code refers
-//  to as well.
+//  to as well. When a branch goes into the middle of an instruction, the
+//  bytes it goes past aren't 6502 code, so the code is found again with
+//  those bytes left out.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void Listing6502::FindCode (State & state)
 {
-    TraceTarget  target { state };
-    CodeTracer   tracer { target, state.origin, state.origin + (uint32_t) state.bytes.size() };
+    bool  retrace = true;
 
 
 
-    tracer.Follow (state.origin);
-
-    state.code = tracer.GetInstructions();
-    tracer.FollowGaps (GetReferences (state));
-
-    state.code = tracer.GetInstructions();
-
-    for (const auto & [address, length] : tracer.GetInlineData())
+    while (retrace)
     {
-        state.mliCalls.insert (address);
+        TraceTarget  target { state };
+        CodeTracer   tracer { target, state.origin, state.origin + (uint32_t) state.bytes.size() };
+
+        for (const auto & [start, end] : state.skipped)
+        {
+            tracer.MarkData (start, end - start);
+        }
+
+        tracer.Follow (state.origin);
+
+        state.code = tracer.GetInstructions();
+        state.mliCalls.clear();
+        tracer.FollowGaps (GetReferences (state));
+
+        state.code = tracer.GetInstructions();
+
+        for (const auto & [address, length] : tracer.GetInlineData())
+        {
+            state.mliCalls.insert (address);
+        }
+
+        retrace = AddSkips (state);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Listing6502::AddSkips
+//
+//  Each branch, JSR or JMP into the middle of an instruction. The bytes it
+//  goes past start after the branch when it is a few bytes ahead, as when
+//  a IIgs check skips one 65816 instruction, or else at the instruction it
+//  lands in. Returns whether any are new.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Listing6502::AddSkips (State & state)
+{
+    bool  added = false;
+
+
+
+    for (const auto & [address, widths] : state.code)
+    {
+        DisassembledLine     line;
+        std::optional<Word>  operand;
+        auto                 before = state.code.end();
+        uint32_t             next   = 0;
+        uint32_t             start  = 0;
+
+        if (!Disassembler::TryDecodeOne (state.bytes, address - state.origin, state.origin, state.instructionSet, *state.options, line))
+        {
+            continue;
+        }
+
+        operand = Disassembler::GetOperandAddress (state.instructionSet, line);
+        next    = address + (uint32_t) line.bytes.size();
+
+        if (!operand.has_value() || !IsInProgram (state, *operand) || state.code.contains (*operand) ||
+            (!IsBranch (line) && line.bytes[0] != kJsr && line.bytes[0] != kJmp))
+        {
+            continue;
+        }
+
+        before = state.code.upper_bound (*operand);
+
+        if (before == state.code.begin())
+        {
+            continue;
+        }
+
+        --before;
+
+        if (!Disassembler::TryDecodeOne (state.bytes, before->first - state.origin, state.origin, state.instructionSet, *state.options, line) ||
+            *operand >= before->first + line.bytes.size())
+        {
+            continue;
+        }
+
+        start = (next <= before->first && *operand - next <= kMaxSkip) ? next : before->first;
+
+        if (!state.skipped.contains (start))
+        {
+            state.skipped.emplace (start, *operand);
+            added = true;
+        }
+    }
+
+    return added;
 }
 
 
@@ -240,6 +326,12 @@ void Listing6502::Walk (State & state)
             continue;
         }
 
+        if (state.skipped.contains (address))
+        {
+            AddSkipped (state, address);
+            continue;
+        }
+
         line = ListingData::MakeLine (state.bytes, state.origin, at, GetDataLimit (state, address) - state.origin, s_kDataStyle);
         state.lines.push_back (line);
         address = state.origin + at;
@@ -299,6 +391,49 @@ void Listing6502::AddMliCall (State & state, uint32_t & ioAddress)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Listing6502::AddSkipped
+//
+//  Bytes a branch goes past, as one 65816 instruction when they decode as
+//  exactly one, or else as data.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Listing6502::AddSkipped (State & state, uint32_t & ioAddress)
+{
+    uint32_t  end = state.skipped.at (ioAddress);
+    uint32_t  at  = ioAddress - state.origin;
+
+
+
+    for (bool wide : { true, false })
+    {
+        DisassembledLine  line;
+        bool              wideM = wide;
+        bool              wideX = wide;
+
+        if (Disassembler65816::TryDecodeOne (state.bytes, at, state.origin, false, wideM, wideX, line) && line.bytes.size() == end - ioAddress)
+        {
+            line.comment = "65816";
+            state.lines.push_back (line);
+            ioAddress = end;
+            return;
+        }
+    }
+
+    while (state.origin + at < end)
+    {
+        state.lines.push_back (ListingData::MakeLine (state.bytes, state.origin, at, end - state.origin, s_kDataStyle));
+    }
+
+    ioAddress = end;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Listing6502::ApplyLabel
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -335,12 +470,14 @@ uint32_t Listing6502::GetDataLimit (const State & state, uint32_t address)
     auto      label = state.labels.upper_bound (address);
     auto      code  = state.code.upper_bound (address);
     auto      call  = state.mliCalls.upper_bound (address);
+    auto      skip  = state.skipped.upper_bound (address);
 
 
 
     limit = (label != state.labels.end())   ? (std::min) (limit, label->first) : limit;
     limit = (code  != state.code.end())     ? (std::min) (limit, code->first)  : limit;
     limit = (call  != state.mliCalls.end()) ? (std::min) (limit, *call)        : limit;
+    limit = (skip  != state.skipped.end())  ? (std::min) (limit, skip->first)  : limit;
 
     return limit;
 }

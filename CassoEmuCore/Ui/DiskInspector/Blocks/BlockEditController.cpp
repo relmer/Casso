@@ -7,6 +7,7 @@
 #include "Seams/IHostClipboard.h"
 #include "Seams/IHostDialogs.h"
 #include "Ui/DiskInspector/Blocks/BlockEditController.h"
+#include "Ui/DiskInspector/Blocks/BlockHeaderText.h"
 #include "Ui/DiskInspector/Blocks/BlockHeaderView.h"
 #include "Ui/DiskInspector/Blocks/BlockHexView.h"
 #include "Ui/DiskInspector/Blocks/BlockInspectorState.h"
@@ -35,9 +36,8 @@ BlockEditController::BlockEditController (const Parts & parts) :
 //
 //  BlockEditController::ConnectEditControls
 //
-//  The block pane's edit buttons: Edit and Done, Undo block changes, and
-//  Use B's bytes. Saving and discarding every edit are in the File and Edit
-//  menus.
+//  The block pane's edit buttons: Edit and Done, and Undo block changes.
+//  Saving and discarding every edit are in the File and Edit menus.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -47,9 +47,89 @@ void BlockEditController::ConnectEditControls()
 
 
 
-    header.SetOnEdit     ([this] () { if (!m_parts.jobs.IsBusy()) { m_parts.view.SetEditing (!m_parts.view.IsEditing()); } });
-    header.SetOnUndo     ([this] () { UndoBlock(); });
-    header.SetOnUseOther ([this] () { if (!m_parts.jobs.IsBusy() && m_parts.model.UseOtherBlock (m_parts.model.GetBlock())) { m_parts.view.Refresh(); } });
+    header.SetOnEdit ([this] () { if (!m_parts.jobs.IsBusy()) { m_parts.view.SetEditing (!m_parts.view.IsEditing()); } });
+    header.SetOnUndo ([this] () { UndoBlock(); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockEditController::GetEditModel
+//
+//  The image the edit commands act on: B's while comparing, once B's view
+//  was clicked or typed in last, and A's otherwise.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+BlockInspectorModel & BlockEditController::GetEditModel() const
+{
+    BlockInspectorModel  * other = m_parts.model.GetOtherModel();
+
+
+
+    return (m_parts.view.IsEditingB() && other != nullptr) ? *other : m_parts.model;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockEditController::RecompareAfterEdits
+//
+//  While comparing, the images are compared again once either image's
+//  pending edits have stayed the same for kRecompareDelayMs, so the map,
+//  the Differences list and the counts follow the edits. Each keystroke
+//  restarts the delay, so no comparison runs while the user types.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockEditController::RecompareAfterEdits (int64_t nowMs)
+{
+    BlockInspectorModel  * model  = &m_parts.model;
+    BlockInspectorModel  * other  = m_parts.model.GetOtherModel();
+    bool                   isSeen = false;
+
+
+
+    if (!m_parts.model.IsOpen() || other == nullptr)
+    {
+        m_comparedA = BlockEditBuffer();
+        m_comparedB = BlockEditBuffer();
+        m_seenA     = BlockEditBuffer();
+        m_seenB     = BlockEditBuffer();
+        return;
+    }
+
+    isSeen = m_parts.model.GetEdits().HasSameChanges (m_seenA) && other->GetEdits().HasSameChanges (m_seenB);
+
+    if (!isSeen)
+    {
+        m_seenA     = m_parts.model.GetEdits();
+        m_seenB     = other->GetEdits();
+        m_changedMs = nowMs;
+    }
+
+    if ((m_seenA.HasSameChanges (m_comparedA) && m_seenB.HasSameChanges (m_comparedB)) || nowMs - m_changedMs < kRecompareDelayMs || m_parts.jobs.IsBusy())
+    {
+        return;
+    }
+
+    m_comparedA = m_seenA;
+    m_comparedB = m_seenB;
+
+    m_parts.jobs.QueueJob ({ L"", false,
+                             [model] (BlockJobProgress & progress)
+                             {
+                                 HRESULT  hr = model->Recompare (&progress);
+
+                                 IGNORE_RETURN_VALUE (hr, S_OK);
+                             },
+                             [this] () { m_parts.view.Refresh(); } });
 }
 
 
@@ -68,7 +148,7 @@ void BlockEditController::UndoBlock()
 {
     if (!m_parts.jobs.IsBusy() && m_parts.model.IsOpen())
     {
-        m_parts.model.DiscardBlock (m_parts.model.GetBlock());
+        GetEditModel().DiscardBlock (m_parts.model.GetBlock());
         m_parts.view.Refresh();
     }
 }
@@ -81,13 +161,31 @@ void BlockEditController::UndoBlock()
 //
 //  BlockEditController::UpdateEditControls
 //
-//  The edit controls from the pending edits, once a frame.
+//  The edit controls from the pending edits, once a frame: Undo block
+//  changes counts the edited image's changes.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void BlockEditController::UpdateEditControls()
 {
-    m_parts.view.SetEditState (BlockInspectorState::BuildEditState (m_parts.model, m_parts.jobs.IsBusy(), m_parts.view.IsEditing(), m_note));
+    BlockEditState  state = BlockInspectorState::BuildEditState (m_parts.model, m_parts.jobs.IsBusy(), m_parts.view.IsEditing(), m_note);
+    uint32_t        block = m_parts.model.IsOpen() ? m_parts.model.GetBlock() : 0;
+
+
+
+    if (&GetEditModel() != &m_parts.model)
+    {
+        state.blockBytes = 0;
+
+        for (int offset = 0; offset < (int) BlockEditBuffer::kBlockBytes; offset++)
+        {
+            state.blockBytes += GetEditModel().GetEdits().IsChanged (block, offset) ? 1 : 0;
+        }
+
+        state.canUndo = state.canEdit && state.blockBytes > 0;
+    }
+
+    m_parts.view.SetEditState (state);
 }
 
 
@@ -141,29 +239,40 @@ bool BlockEditController::HandleKey (const DxuiKeyEvent & ev)
 //
 //  BlockEditController::ConfirmUnsaved
 //
-//  With unsaved changes, the user picks Save, Discard or Cancel. True when
-//  the window closes now; after Save, it closes once the save succeeds.
+//  With unsaved changes in A, B or both, one prompt offers Save, Discard
+//  or Cancel. True when the window closes now; after Save, it closes once
+//  both images are saved. A close that arrives while the prompt is open
+//  returns false without a second prompt.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool BlockEditController::ConfirmUnsaved()
 {
-    int                 blocks = m_parts.model.IsOpen() ? (int) m_parts.model.GetEdits().GetChangedBlocks().size() : 0;
+    std::wstring        text;
     BlockUnsavedChoice  choice = BlockUnsavedChoice::Cancel;
 
 
 
-    if (blocks == 0)
+    if (m_isAsking)
+    {
+        return false;
+    }
+
+    text = BuildUnsavedText();
+
+    if (text.empty())
     {
         return true;
     }
 
-    choice = m_parts.dialogs.AskUnsaved (InspectorText::FormatUnsavedChanges (blocks, L"block", L"blocks", m_parts.file.GetFileName()));
+    m_isAsking = true;
+    choice     = m_parts.dialogs.AskUnsaved (text);
+    m_isAsking = false;
 
     if (choice == BlockUnsavedChoice::Save)
     {
         m_isCloseAfterSave = true;
-        StartSave();
+        Save();
     }
 
     return choice == BlockUnsavedChoice::Discard;
@@ -175,18 +284,70 @@ bool BlockEditController::ConfirmUnsaved()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BlockEditController::BuildUnsavedText
+//
+//  A line for each image with unsaved edits, or empty when neither has any.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring BlockEditController::BuildUnsavedText() const
+{
+    BlockInspectorModel  * other   = m_parts.model.IsOpen() ? m_parts.model.GetOtherModel() : nullptr;
+    size_t                 blocksA = m_parts.model.IsOpen() ? m_parts.model.GetEdits().GetChangedBlocks().size() : 0;
+    size_t                 blocksB = other != nullptr ? other->GetEdits().GetChangedBlocks().size() : 0;
+    std::wstring           text;
+
+
+
+    if (blocksA > 0)
+    {
+        text = InspectorText::FormatUnsavedChanges ((int) blocksA, L"block", L"blocks", m_parts.file.GetFileName());
+    }
+
+    if (blocksB > 0)
+    {
+        text += (text.empty() ? L"" : L"\n") + InspectorText::FormatUnsavedChanges ((int) blocksB, L"block", L"blocks", BlockHeaderText::GetSideNames (m_parts.model).b);
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BlockEditController::Save
 //
 //  The unsaved changes are counted in the status bar and marked in the
-//  title, so a save writes them without a question.
+//  title, so a save writes them without a question. While comparing, B's
+//  changes are saved to B's file. The two saves have one number in the
+//  undo order, so Undo puts both back in one step.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void BlockEditController::Save()
 {
-    if (!m_parts.jobs.IsBusy() && m_parts.model.IsOpen() && !m_parts.model.GetEdits().IsEmpty())
+    BlockInspectorModel  * other    = m_parts.model.GetOtherModel();
+    uint64_t               sequence = BlockEditBuffer::TakeSequence();
+
+
+
+    if (m_parts.jobs.IsBusy() || !m_parts.model.IsOpen())
     {
-        StartSave();
+        return;
+    }
+
+    if (!m_parts.model.GetEdits().IsEmpty())
+    {
+        StartSave (sequence);
+    }
+
+    if (other != nullptr && !other->GetEdits().IsEmpty())
+    {
+        QueueWrite (other, BlockHeaderText::GetSideNames (m_parts.model).b, L"Saving the edits", L"Saved to", [sequence] (BlockInspectorModel & model, std::wstring & outError, BlockJobProgress & progress)
+                    { return model.ApplyEdits (outError, &progress, sequence); });
     }
 }
 
@@ -204,7 +365,7 @@ void BlockEditController::Save()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void BlockEditController::StartSave()
+void BlockEditController::StartSave (uint64_t sequence)
 {
     if (!m_parts.file.IsOnCard() && !m_parts.model.GetFile().IsFileUnchanged())
     {
@@ -212,8 +373,8 @@ void BlockEditController::StartSave()
         return;
     }
 
-    QueueWrite (L"Saving the edits", L"Saved to", [] (BlockInspectorModel & model, std::wstring & outError, BlockJobProgress & progress)
-                { return model.ApplyEdits (outError, &progress); });
+    QueueWrite (&m_parts.model, m_parts.file.GetFileName(), L"Saving the edits", L"Saved to", [sequence] (BlockInspectorModel & model, std::wstring & outError, BlockJobProgress & progress)
+                { return model.ApplyEdits (outError, &progress, sequence); });
 }
 
 
@@ -274,11 +435,13 @@ void BlockEditController::SaveToPreservedCopy()
                              },
                              [this, result, target] ()
                              {
-                                 bool  isClosing = m_isCloseAfterSave && SUCCEEDED (result->hr);
+                                 BlockInspectorModel  * other     = m_parts.model.GetOtherModel();
+                                 bool                   isSaved   = SUCCEEDED (result->hr);
+                                 bool                   isClosing = m_isCloseAfterSave && isSaved && (other == nullptr || other->GetEdits().IsEmpty());
 
-                                 m_isCloseAfterSave = false;
-                                 m_note             = SUCCEEDED (result->hr) ? L"Saved to a preserved copy, since the file changed outside Casso: " + target.filename().wstring()
-                                                                             : L"Not saved: the copy could not be written to " + target.filename().wstring();
+                                 m_isCloseAfterSave = m_isCloseAfterSave && isSaved && !isClosing;
+                                 m_note             = isSaved ? L"Saved to a preserved copy, since the file changed outside Casso: " + target.filename().wstring()
+                                                              : L"Not saved: the copy could not be written to " + target.filename().wstring();
 
                                  if (SUCCEEDED (result->hr))
                                  {
@@ -303,41 +466,48 @@ void BlockEditController::SaveToPreservedCopy()
 //
 //  BlockEditController::Undo
 //
-//  Undoes the last unsaved edit, in or out of editing. With no unsaved edit
-//  to undo, undoes the last save.
+//  Undoes the newest step of the undo order both images share, in or out
+//  of editing: an unsaved edit in whichever image it was made, or a save,
+//  which puts back the blocks it wrote and makes its edits unsaved again.
+//  A save of both images is one step.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void BlockEditController::Undo()
 {
-    bool      canUndo = m_parts.model.GetEdits().CanUndo();
-    uint32_t  block   = 0;
-    int       offset  = 0;
+    UndoStep  step   = FindUndoStep();
+    uint32_t  block  = 0;
+    int       offset = 0;
 
 
 
-    if (m_parts.jobs.IsBusy())
+    if (m_parts.jobs.IsBusy() || step.models[0] == nullptr)
     {
-        return;
-    }
-
-    if (!canUndo)
-    {
-        UndoApplied();
         return;
     }
 
     m_note.clear();
 
-    if (m_parts.model.GetEdits().GetUndoAt (block, offset) && m_parts.model.Undo())
+    if (step.isSave)
+    {
+        for (BlockInspectorModel * model : step.models)
+        {
+            if (model != nullptr)
+            {
+                QueueWrite (model, GetFileName (*model), L"Undoing the last save", L"Undid the save to", [] (BlockInspectorModel & written, std::wstring & outError, BlockJobProgress & progress)
+                            { return written.UndoApplied (outError, &progress); });
+            }
+        }
+
+        return;
+    }
+
+    if (step.models[0]->GetEdits().GetUndoAt (block, offset) && step.models[0]->Undo())
     {
         m_parts.view.ShowBlockByte (block, offset);
-        m_parts.view.Refresh();
     }
-    else if (m_parts.model.Undo())
-    {
-        m_parts.view.Refresh();
-    }
+
+    m_parts.view.Refresh();
 }
 
 
@@ -348,41 +518,46 @@ void BlockEditController::Undo()
 //
 //  BlockEditController::Redo
 //
-//  Redoes the last undone edit, in or out of editing. With no edit to redo,
-//  redoes the last undone save.
+//  Redoes the oldest undone step of the shared undo order: an edit, or a
+//  save, written again.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void BlockEditController::Redo()
 {
-    bool      canRedo = m_parts.model.GetEdits().CanRedo();
-    uint32_t  block   = 0;
-    int       offset  = 0;
+    UndoStep  step   = FindRedoStep();
+    uint32_t  block  = 0;
+    int       offset = 0;
 
 
 
-    if (m_parts.jobs.IsBusy())
+    if (m_parts.jobs.IsBusy() || step.models[0] == nullptr)
     {
-        return;
-    }
-
-    if (!canRedo)
-    {
-        RedoApplied();
         return;
     }
 
     m_note.clear();
 
-    if (m_parts.model.GetEdits().GetRedoAt (block, offset) && m_parts.model.Redo())
+    if (step.isSave)
+    {
+        for (BlockInspectorModel * model : step.models)
+        {
+            if (model != nullptr)
+            {
+                QueueWrite (model, GetFileName (*model), L"Saving the edits", L"Saved to", [] (BlockInspectorModel & written, std::wstring & outError, BlockJobProgress & progress)
+                            { return written.RedoApplied (outError, &progress); });
+            }
+        }
+
+        return;
+    }
+
+    if (step.models[0]->GetEdits().GetRedoAt (block, offset) && step.models[0]->Redo())
     {
         m_parts.view.ShowBlockByte (block, offset);
-        m_parts.view.Refresh();
     }
-    else if (m_parts.model.Redo())
-    {
-        m_parts.view.Refresh();
-    }
+
+    m_parts.view.Refresh();
 }
 
 
@@ -393,17 +568,14 @@ void BlockEditController::Redo()
 //
 //  BlockEditController::UndoApplied
 //
+//  The menu's Undo save runs the same step as Undo, whose next step is a
+//  save whenever neither image has an unsaved edit to undo.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void BlockEditController::UndoApplied()
 {
-    if (m_parts.jobs.IsBusy() || !m_parts.model.CanUndoApplied())
-    {
-        return;
-    }
-
-    QueueWrite (L"Undoing the last save", L"Undid the save to", [] (BlockInspectorModel & model, std::wstring & outError, BlockJobProgress & progress)
-                { return model.UndoApplied (outError, &progress); });
+    Undo();
 }
 
 
@@ -418,13 +590,243 @@ void BlockEditController::UndoApplied()
 
 void BlockEditController::RedoApplied()
 {
-    if (m_parts.jobs.IsBusy() || !m_parts.model.CanRedoApplied())
+    Redo();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockEditController::GetUndoSequence
+//
+//  An image's next step to undo: its newest unsaved edit, or with none,
+//  its last save. 0 for neither.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint64_t BlockEditController::GetUndoSequence (const BlockInspectorModel & model, bool & outIsSave)
+{
+    outIsSave = !model.GetEdits().CanUndo();
+
+    return outIsSave ? model.GetUndoAppliedSequence() : model.GetEdits().GetUndoSequence();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockEditController::GetRedoSequence
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint64_t BlockEditController::GetRedoSequence (const BlockInspectorModel & model, bool & outIsSave)
+{
+    outIsSave = !model.GetEdits().CanRedo();
+
+    return outIsSave ? model.GetRedoAppliedSequence() : model.GetEdits().GetRedoSequence();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockEditController::FindUndoStep
+//
+//  The image whose next step to undo is newest, or both images for a save
+//  of both, which has one number.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+BlockEditController::UndoStep BlockEditController::FindUndoStep() const
+{
+    UndoStep                                 step;
+    std::array<BlockInspectorModel *, 2>     models  = { &m_parts.model, m_parts.model.GetOtherModel() };
+    std::array<uint64_t, 2>                  numbers = {};
+    std::array<bool, 2>                      isSave  = {};
+    uint64_t                                 newest  = 0;
+    size_t                                   found   = 0;
+
+
+
+    for (size_t i = 0; i < models.size(); i++)
     {
-        return;
+        numbers[i] = models[i] != nullptr ? GetUndoSequence (*models[i], isSave[i]) : 0;
+        newest     = std::max (newest, numbers[i]);
     }
 
-    QueueWrite (L"Saving the edits", L"Saved to", [] (BlockInspectorModel & model, std::wstring & outError, BlockJobProgress & progress)
-                { return model.RedoApplied (outError, &progress); });
+    for (size_t i = 0; newest != 0 && i < models.size(); i++)
+    {
+        if (numbers[i] == newest && found < step.models.size())
+        {
+            step.models[found++] = models[i];
+            step.isSave          = isSave[i];
+        }
+    }
+
+    return step;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockEditController::FindRedoStep
+//
+//  The image whose next step to redo is oldest, or both images for a save
+//  of both. A step to redo is stale once a newer step was taken in either
+//  image, as a new step empties the redo of a single undo order.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+BlockEditController::UndoStep BlockEditController::FindRedoStep() const
+{
+    UndoStep                                 step;
+    std::array<BlockInspectorModel *, 2>     models  = { &m_parts.model, m_parts.model.GetOtherModel() };
+    std::array<uint64_t, 2>                  numbers = {};
+    std::array<bool, 2>                      isSave  = {};
+    bool                                     ignored = false;
+    uint64_t                                 done    = 0;
+    uint64_t                                 oldest  = UINT64_MAX;
+    size_t                                   found   = 0;
+
+
+
+    for (size_t i = 0; i < models.size(); i++)
+    {
+        done       = std::max (done, models[i] != nullptr ? GetUndoSequence (*models[i], ignored) : 0);
+        numbers[i] = models[i] != nullptr ? GetRedoSequence (*models[i], isSave[i]) : 0;
+    }
+
+    for (size_t i = 0; i < models.size(); i++)
+    {
+        if (numbers[i] > done)
+        {
+            oldest = std::min (oldest, numbers[i]);
+        }
+    }
+
+    for (size_t i = 0; oldest != UINT64_MAX && i < models.size(); i++)
+    {
+        if (numbers[i] == oldest)
+        {
+            step.models[found++] = models[i];
+            step.isSave          = isSave[i];
+        }
+    }
+
+    return step;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockEditController::CanUndo
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BlockEditController::CanUndo() const
+{
+    return FindUndoStep().models[0] != nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockEditController::CanRedo
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BlockEditController::CanRedo() const
+{
+    return FindRedoStep().models[0] != nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockEditController::IsUndoSave
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BlockEditController::IsUndoSave() const
+{
+    UndoStep  step = FindUndoStep();
+
+
+
+    return step.models[0] != nullptr && step.isSave;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockEditController::IsRedoSave
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BlockEditController::IsRedoSave() const
+{
+    UndoStep  step = FindRedoStep();
+
+
+
+    return step.models[0] != nullptr && step.isSave;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockEditController::GetFileName
+//
+//  A's file name, or B's while comparing.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring BlockEditController::GetFileName (const BlockInspectorModel & model) const
+{
+    return (&model == &m_parts.model) ? m_parts.file.GetFileName() : BlockHeaderText::GetSideNames (m_parts.model).b;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockEditController::GetEditFileName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring BlockEditController::GetEditFileName() const
+{
+    BlockInspectorModel  & model = GetEditModel();
+
+
+
+    return (&model == &m_parts.model) ? m_parts.file.GetFileName() : BlockHeaderText::GetSideNames (m_parts.model).b;
 }
 
 
@@ -435,16 +837,17 @@ void BlockEditController::RedoApplied()
 //
 //  BlockEditController::QueueWrite
 //
-//  A save, undo or redo on the worker's thread. Its result goes in the
-//  edit controls' note, as "Saved to" the file. A save chosen when closing the
-//  window closes it once the save succeeds.
+//  A save, undo or redo of `model`, A's or B's, on the worker's thread. Its
+//  result goes in the edit controls' note, as "Saved to" the file. A save
+//  chosen when closing the window closes it once the save succeeds. A's
+//  write compares the images again itself.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void BlockEditController::QueueWrite (const std::wstring & label, const std::wstring & done, WriteFn write)
+void BlockEditController::QueueWrite (BlockInspectorModel * model, const std::wstring & fileName, const std::wstring & label, const std::wstring & done, WriteFn write)
 {
-    auto                   result = std::make_shared<BlockJobResult>();
-    BlockInspectorModel  * model  = &m_parts.model;
+    auto  result = std::make_shared<BlockJobResult>();
+    bool  isA    = model == &m_parts.model;
 
 
 
@@ -453,13 +856,22 @@ void BlockEditController::QueueWrite (const std::wstring & label, const std::wst
 
     m_parts.jobs.QueueJob ({ label, false,
                              [result, model, write] (BlockJobProgress & progress) { result->hr = write (*model, result->message, progress); },
-                             [this, result, done] ()
+                             [this, result, done, fileName, isA] ()
                              {
-                                 bool  isClosing = m_isCloseAfterSave && SUCCEEDED (result->hr);
+                                 bool  isSaved   = SUCCEEDED (result->hr);
+                                 bool  isClosing = m_isCloseAfterSave && isSaved && !m_parts.model.HasUnsavedEdits();
 
-                                 m_isCloseAfterSave = false;
-                                 m_note             = SUCCEEDED (result->hr) ? done + L" " + m_parts.file.GetFileName()
-                                                                             : (result->message.empty() ? L"The edits weren't saved." : result->message);
+                                 //  A close after Save waits for the other image's write.
+                                 m_isCloseAfterSave = m_isCloseAfterSave && isSaved && !isClosing;
+                                 m_note             = isSaved ? done + L" " + fileName
+                                                              : (result->message.empty() ? L"The edits weren't saved." : result->message);
+
+                                 if (isA && m_parts.model.GetOtherModel() != nullptr)
+                                 {
+                                     m_comparedA = m_parts.model.GetEdits();
+                                     m_comparedB = m_parts.model.GetOtherModel()->GetEdits();
+                                 }
+
                                  m_parts.view.Refresh();
 
                                  if (isClosing)
@@ -562,6 +974,12 @@ void BlockEditController::Discard()
     if (!m_parts.jobs.IsBusy() && m_parts.model.IsOpen())
     {
         m_parts.model.DiscardEdits();
+
+        if (m_parts.model.GetOtherModel() != nullptr)
+        {
+            m_parts.model.GetOtherModel()->DiscardEdits();
+        }
+
         m_parts.view.Refresh();
     }
 }
@@ -597,29 +1015,38 @@ void BlockEditController::CopyBlock()
 //  BlockEditController::PasteIntoBlock
 //
 //  Ctrl+V while editing: the clipboard's hex digits, or its text in the
-//  text column, over the block from the caret, as the sector editor
-//  pastes.
+//  text column, over the block from the caret of the view the keys are in,
+//  into that view's image, as the sector editor pastes. Only the current
+//  block is pasted into.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void BlockEditController::PasteIntoBlock()
 {
-    BlockHexView         * hex      = m_parts.view.GetHexView();
-    BlockInspectorModel  & model    = m_parts.model;
+    BlockHexView         * hex      = m_parts.view.GetEditHexView();
+    BlockInspectorModel  & model    = GetEditModel();
     bool                   isText   = hex != nullptr && hex->GetActiveColumn() == DxuiHexView::Column::Text;
     std::wstring           text;
     vector<Byte>           values;
+    uint32_t               block    = 0;
+    int                    offset   = 0;
     int                    overflow = 0;
     int                    written  = 0;
 
 
 
-    if (hex == nullptr || m_parts.jobs.IsBusy() || !model.IsOpen() || !model.IsLoaded (model.GetBlock()) || !m_parts.clipboard.GetText (m_parts.dialogs.GetDialogOwner(), text))
+    if (hex == nullptr || m_parts.jobs.IsBusy() || !model.IsOpen() || !m_parts.model.IsLoaded (m_parts.model.GetBlock()) || !m_parts.view.TryGetCaretByte (block, offset) ||
+        block != m_parts.model.GetBlock() || !m_parts.clipboard.GetText (m_parts.dialogs.GetDialogOwner(), text))
     {
         return;
     }
 
-    written = model.Paste ((int) hex->GetCaret(), text, isText, overflow);
+    if (&model != &m_parts.model)
+    {
+        model.ReplaceBlock (block);
+    }
+
+    written = model.Paste (offset, text, isText, overflow);
     m_note  = (written == 0) ? (isText ? std::wstring (L"Nothing to paste: the clipboard has no printable text") : InspectorClipboard::GetHexPasteNote (InspectorClipboard::ParseHex (text, values)))
             : (overflow > 0) ? InspectorText::FormatCount (overflow, L"byte", L"bytes") + L" did not fit before the end of the block"
                              : std::wstring();

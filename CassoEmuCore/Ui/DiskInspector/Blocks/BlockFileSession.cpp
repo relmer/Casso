@@ -7,6 +7,7 @@
 #include "Seams/IHostDialogs.h"
 #include "Ui/DiskInspector/Blocks/BlockFileSession.h"
 #include "Ui/DiskInspector/Blocks/BlockInspectorState.h"
+#include "Ui/DiskInspector/InspectorImagePicker.h"
 
 
 
@@ -251,28 +252,23 @@ void BlockFileSession::NoteFileGone()
 //
 //  BlockFileSession::CompareWithPicked
 //
-//  The image chosen in an Open dialog, compared with this one.
+//  The image chosen in the picker, compared with this one.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void BlockFileSession::CompareWithPicked()
 {
-    FileDialogSpec         spec;
-    std::filesystem::path  picked;
-    bool                   isPicked = false;
-    HRESULT                hr       = S_OK;
+    std::wstring  picked;
+    bool          isPicked = false;
+    HRESULT       hr       = S_OK;
 
 
 
-    spec.title         = L"Compare with";
-    spec.initialFolder = std::filesystem::path (m_path).parent_path();
-    spec.filters       = { { L"Images of blocks", L"*.po;*.hdv;*.2mg;*.2img;*.dc;*.dc42;*.image" }, { L"All files", L"*.*" } };
-
-    hr = m_dialogs.GetHostDialogs().PickFileToOpen (m_dialogs.GetDialogOwner(), spec, picked, isPicked);
+    hr = InspectorImagePicker::PickImageToCompare (&m_dialogs.GetHostDialogs(), m_dialogs.GetDialogOwner(), m_path, true, picked, isPicked);
 
     if (SUCCEEDED (hr) && isPicked)
     {
-        CompareWithFile (picked.wstring());
+        CompareWithFile (picked);
     }
 }
 
@@ -330,8 +326,13 @@ void BlockFileSession::CompareWithFile (const std::wstring & path)
                             }
                             else if (SUCCEEDED (result->hr))
                             {
-                                m_titleNote = L" compared with " + name;
+                                m_otherName = name;
                                 UpdateTitle();
+
+                                if (m_onComparing)
+                                {
+                                    m_onComparing (true);
+                                }
                             }
 
                             m_view->Refresh();
@@ -351,8 +352,14 @@ void BlockFileSession::CompareWithFile (const std::wstring & path)
 void BlockFileSession::EndComparison()
 {
     m_model.EndComparison();
-    m_titleNote.clear();
+    m_otherName.clear();
     UpdateTitle();
+
+    if (m_onComparing)
+    {
+        m_onComparing (false);
+    }
+
     m_view->Refresh();
 }
 
@@ -364,22 +371,33 @@ void BlockFileSession::EndComparison()
 //
 //  BlockFileSession::UpdateTitle
 //
-//  The window's title, set only when it changes.
+//  The window's title, set only when it changes. Each image with unsaved
+//  changes has a dot after its name.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void BlockFileSession::UpdateTitle()
 {
-    size_t        markAt = std::wstring::npos;
-    std::wstring  title  = BlockInspectorState::BuildTitle (GetFileName(), m_titleNote, m_model.IsOpen() && !m_model.GetEdits().IsEmpty(), markAt);
+    const BlockInspectorModel        * other = m_model.GetOtherModel();
+    BlockInspectorState::TitleParts    parts;
+    vector<size_t>                     marks;
+    std::wstring                       title;
 
 
 
-    if (title != m_title || markAt != m_titleMark)
+    parts.fileName      = GetFileName();
+    parts.isPartName    = !m_displayName.empty();
+    parts.otherName     = other != nullptr ? m_otherName : std::wstring();
+    parts.note          = m_titleNote;
+    parts.hasEdits      = m_model.IsOpen() && !m_model.GetEdits().IsEmpty();
+    parts.hasOtherEdits = other != nullptr && !other->GetEdits().IsEmpty();
+    title               = BlockInspectorState::BuildTitle (parts, marks);
+
+    if (title != m_title || marks != m_titleMarks)
     {
-        m_title     = title;
-        m_titleMark = markAt;
-        m_frame.SetCaption (title, markAt);
+        m_title      = title;
+        m_titleMarks = marks;
+        m_frame.SetCaption (title, marks);
     }
 }
 

@@ -1,7 +1,7 @@
 #include "Pch.h"
 
 #include "Ui/DiskInspector/CompareDialog.h"
-#include "Seams/Win32HostDialogs.h"
+#include "Ui/DiskInspector/InspectorImagePicker.h"
 
 
 
@@ -524,23 +524,17 @@ void CompareDialog::OnOkClicked()
 
 void CompareDialog::Browse (int side)
 {
-    HRESULT                hr       = S_OK;
-    Win32HostDialogs       dialogs;
-    FileDialogSpec         spec;
-    std::filesystem::path  chosen;
-    bool                   isPicked = false;
+    HRESULT       hr       = S_OK;
+    std::wstring  chosen;
+    bool          isPicked = false;
 
 
 
-    spec.filters = { { L"Disk images", L"*.dsk;*.do;*.po;*.nib;*.nb2;*.woz" },
-                     { L"All files",   L"*.*" } };
-    spec.content = FileDialogContent::Images;
-
-    hr = dialogs.PickFileToOpen (GetHwnd(), spec, chosen, isPicked);
+    hr = InspectorImagePicker::PickImageToCompare (m_dialogs, GetHwnd(), m_sides[side].path.GetText(), false, chosen, isPicked);
     CHR (hr);
     BAIL_OUT_IF (!isPicked, S_OK);
 
-    m_sides[side].path.SetText (chosen.wstring());
+    m_sides[side].path.SetText (chosen);
     Validate();
 
 Error:

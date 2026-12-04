@@ -15,13 +15,14 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-ExplorerBlockInspectorWindow::ExplorerBlockInspectorWindow (const std::wstring & path, IDiskFileIo & fileIo, const std::wstring & displayName, IBlockMapCache * maps) :
+ExplorerBlockInspectorWindow::ExplorerBlockInspectorWindow (const std::wstring & path, IDiskFileIo & fileIo, const std::wstring & displayName, IBlockMapCache * maps, IHostDialogs * dialogs) :
     m_path   (path),
     m_fileIo (fileIo),
     m_window (std::make_unique<BlockInspectorWindow>())
 {
     m_window->GetFileSession().SetDisplayName (displayName);
-    m_window->SetMapCache (maps);
+    m_window->SetMapCache    (maps);
+    m_window->SetHostDialogs (dialogs);
 }
 
 
@@ -97,13 +98,24 @@ Error:
 //
 //  ExplorerBlockInspectorWindow::ApplyPrefs
 //
-//  Only the placement, which the inspector windows share.
+//  The placement, which the inspector windows share, where the block
+//  fields go, and the layouts on one image and while comparing. The window
+//  opens on one image, so it is maximized as that layout has it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void ExplorerBlockInspectorWindow::ApplyPrefs (const DiskInspectorPrefs & prefs, bool isPositioned)
 {
-    InspectorPlacement::Apply (GetHwnd(), prefs, isPositioned);
+    DiskInspectorPrefs  placement = prefs;
+
+
+
+    placement.isMaximized = prefs.blockSingle.isMaximized;
+
+    InspectorPlacement::Apply (GetHwnd(), placement, isPositioned);
+    m_window->SetFieldsPlace (prefs.blockFields);
+    m_window->SetFilesOn     (prefs.isBlockFiles);
+    m_window->SetPanes       (prefs.blockSingle, prefs.blockCompare);
 }
 
 
@@ -114,11 +126,24 @@ void ExplorerBlockInspectorWindow::ApplyPrefs (const DiskInspectorPrefs & prefs,
 //
 //  ExplorerBlockInspectorWindow::GetPrefs
 //
+//  The window's maximized state is its layout's, so the disk inspector's
+//  is left as it was.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void ExplorerBlockInspectorWindow::GetPrefs (DiskInspectorPrefs & inOut) const
 {
+    bool  isMaximized = inOut.isMaximized;
+
+
+
     InspectorPlacement::Get (GetHwnd(), inOut);
+
+    inOut.isMaximized  = isMaximized;
+    inOut.blockFields  = m_window->GetFieldsPlace();
+    inOut.isBlockFiles = m_window->IsFilesOn();
+
+    m_window->GetPanes (inOut.blockSingle, inOut.blockCompare);
 }
 
 

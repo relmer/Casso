@@ -574,7 +574,8 @@ void PreviewDiskThumbnail::SetPath (const std::wstring & path)
     m_isStale = !path.empty() && m_state == State::Ready && IsBlocks() == BlockImageFile::IsBlockExtension (TextEncoding::WideToUtf8 (path));
 
     m_isVerdictReserved = !path.empty() && (HasVerdict() || m_isVerdictReserved);
-    m_blockMap->SetModel (nullptr);
+    m_blockMap->SetModel        (nullptr);
+    m_blockMap->SetFilesColored (m_context.prefs.diskInspector.isBlockFiles);
     m_isFilling = false;
 
     m_isVerdictShown = false;
@@ -960,11 +961,16 @@ void PreviewDiskThumbnail::ApplyResult()
 
 void PreviewDiskThumbnail::ApplyVerdict()
 {
-    const Finding          * finding  = FileSystemCheck::GetVerdictFinding (*m_result.analysis);
-    std::wstring             text     = FormatVerdict (m_result.analysis->verdict, finding != nullptr ? FindingFormatter::Format (*finding) : std::wstring());
+    std::wstring             text     = FormatVerdict (m_result.analysis->verdict, FileSystemCheck::FormatVerdictFinding (*m_result.analysis));
     DxuiInfoBar::Severity    severity = (m_result.analysis->verdict == FileSystemVerdict::Bad) ? DxuiInfoBar::Severity::Error : DxuiInfoBar::Severity::Info;
 
 
+
+    //  A disk Casso Explorer opens read-only is a warning, since it can't be changed.
+    if (severity == DxuiInfoBar::Severity::Info && !text.empty() && FileSystemCheck::IsReadOnly (*m_result.analysis))
+    {
+        severity = DxuiInfoBar::Severity::Warning;
+    }
 
     if (text.empty() && !m_listingWarning.empty())
     {

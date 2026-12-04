@@ -298,7 +298,7 @@ public:
 
         Assert::IsTrue (report.IsClaimed (0), L"the operating system's sectors are in the first entry");
         Assert::IsTrue (report.IsClaimed ((uint32_t) (At (false, 33) / kSectorBytes)), L"HELLO's second sector");
-        Assert::IsFalse (report.IsClaimed ((uint32_t) (At (false, 35) / kSectorBytes)), L"a sector in no file");
+        Assert::IsFalse (report.IsClaimed ((uint32_t) (At (false, 35) / kSectorBytes)), L"a sector that isn't in any file");
     }
 
 

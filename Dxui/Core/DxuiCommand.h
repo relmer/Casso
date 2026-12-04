@@ -86,6 +86,11 @@ struct DxuiCommand
     std::function<bool()>          isVisible;
     std::function<std::wstring()>  labelText;
 
+    //  The longest text labelText can return in the current state. A toolbar
+    //  button is sized to it and centers the label, so the button's width
+    //  doesn't jump as the label moves between its forms.
+    std::function<std::wstring()>  widestLabelText;
+
     //  Drawn beside the label in a menu, as Explorer's View menu draws each
     //  view's icon. Absent for most rows, and then no column is kept for it.
     const DxuiVectorIcon         * vectorIcon   = nullptr;
