@@ -2260,8 +2260,9 @@ public:
             for (int sector = 0; sector < kSectors; sector++)
             {
                 size_t  after = GetDataAt (sector, kSyncs) + NibbleFormat::kDataNibbleCount + kEpilog + 1;
+                size_t  end   = (std::min) (after + junk, revolution.size());
 
-                std::fill (revolution.begin() + (ptrdiff_t) after, revolution.begin() + (ptrdiff_t) (after + junk), (Byte) 0xE7);
+                std::fill (revolution.begin() + (ptrdiff_t) after, revolution.begin() + (ptrdiff_t) end, (Byte) 0xE7);
             }
 
             position = MakeReadsOf (0, { revolution });
