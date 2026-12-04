@@ -106,9 +106,10 @@
 ; firmware. Set speed sets the 8530 through the shim, and Load program
 ; starts the shim at the speed set.
 ;
-; On a IIgs the program runs at 1 MHz, as every wait here is counted in
-; cycles, from its start until CassoLink ends, when the IIgs's speed is put
-; back.
+; On a IIgs or a //c Plus the program runs at 1 MHz, as every wait here is
+; counted in cycles, until CassoLink ends, when the machine's speed is put
+; back. A serial build's shim slows it in its startup part, and the W5100
+; build's program slows a IIgs.
 ;
 ; The cassette build, for a ][+ or //e with no serial card, is loaded from
 ; tape by the monitor and talks through the cassette ports in Casso's audio
@@ -303,9 +304,11 @@ SHIMPAS   = SHIM + $39            ; $80 when the card is run through its Pascal 
 SHIMPSTAT = SHIM + $3A            ; the shim's calls of that firmware: status,
 SHIMPREAD = SHIM + $3D            ; read
 SHIMPWRITE = SHIM + $40           ; and write, X and Y changed
-SHIMGS    = SHIM + $43            ; a IIgs's speed register as found, plus 1; 0 until then
+SHIMGS    = SHIM + $43            ; 0 until slowed; then bit 0 for a IIgs, bit 1 for a //c Plus, and bit 7 when it was fast
 SHIMSCC   = SHIM + $44            ; the shim's setting of a IIgs's port to the speed in A
 CYAREG    = $C036                 ; a IIgs's speed register: bit 7 for its fast speed
+ZIPLOCK   = $C05A                 ; a //c Plus's accelerator: $5A four times unlocks it and $A5 locks it
+ZIPFAST   = $C05B                 ; $08 here turns the unlocked accelerator on
 ZPSAVE    = $3900                 ; the zero page the shim found, below the shim
 ACK       = $06
 NAK       = $15
@@ -723,7 +726,7 @@ slotok:
         sta $03F3
         eor #$A5
         sta $03F4
-        ifndef CASSETTE
+        ifdef W5100
         jsr gsslow
         endif
         jsr probe
@@ -3482,9 +3485,11 @@ pasavy: .byte 0                 ; Y across a firmware call
         endif
 
         ifndef CASSETTE
-; gsslow: a IIgs at 1 MHz. Its speed register as it was, plus 1, is stored in
-; the shim once, by the first program to start. Other machines have the
-; speaker at $C036, so it is touched only on a IIgs.
+        ifdef W5100
+; gsslow: a IIgs at 1 MHz; a serial build's shim does this in its startup
+; part. Its speed register's bit 7, plus 1, is stored in SHIMGS once, by the
+; first program to start. Other machines have the speaker at $C036, so it is
+; touched only on a IIgs.
 gsslow: lda $FBB3
         cmp #$06
         bne gsno
@@ -3504,18 +3509,38 @@ gsset:  lda CYAREG
         and #$7F
         sta CYAREG
 gsno:   rts
+        endif
 
-; gsrestore: the IIgs's speed as it was before gsslow; nothing on other
-; machines.
+; gsrestore: the IIgs's or the //c Plus's speed as it was before it ran at
+; 1 MHz; nothing on other machines. X is changed.
 gsrestore: lda SHIMGS
         beq grdone
+        ifndef W5100
+        lsr a
+        bcc grcp
+        lda SHIMGS
+        endif
         and #$80
         sta tmp
         lda CYAREG
         and #$7F
         ora tmp
         sta CYAREG
-        lda #0
+        ifndef W5100
+        bcs grclear             ; C is set for a IIgs
+grcp:   bit SHIMGS
+        bpl grclear             ; it was off
+        lda #$5A                ; $5A four times unlocks the accelerator
+        ldx #4
+gropen: sta ZIPLOCK
+        dex
+        bne gropen
+        lda #$08                ; on
+        sta ZIPFAST
+        lda #$A5                ; locked
+        sta ZIPLOCK
+        endif
+grclear: lda #0
         sta SHIMGS
 grdone: rts
         endif

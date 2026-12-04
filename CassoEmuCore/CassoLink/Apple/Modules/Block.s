@@ -1608,18 +1608,20 @@ fwdone: sta fwres
         rts
 
 ; gsfast: a IIgs at its fast speed for a firmware call (T1473); gsslow1: at 1
-; MHz again. The program at 1 MHz sets SHIMGS on a IIgs alone, and other
-; machines have the speaker at $C036, so both change nothing when it is 0.
-; Only bit 7 of the speed register changes. A is changed.
+; MHz again. SHIMGS has bit 0 set on a IIgs alone, and other machines have
+; the speaker at $C036, so both change nothing without it. Only bit 7 of the
+; speed register changes. A is changed.
 gsfast: lda p_SHIMGS
-        beq gsfret
+        lsr a
+        bcc gsfret
         lda p_CYAREG
         ora #$80
         sta p_CYAREG
 gsfret: rts
 
 gsslow1: lda p_SHIMGS
-        beq gssret
+        lsr a
+        bcc gssret
         lda p_CYAREG
         and #$7F
         sta p_CYAREG

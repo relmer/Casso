@@ -103,8 +103,8 @@ struct LinkShimOptions
 class LinkProgram
 {
 public:
-    static constexpr Word    kProgramVersion    = 122;
-    static constexpr Byte    kShimVersion       = 12;
+    static constexpr Word    kProgramVersion    = 123;
+    static constexpr Byte    kShimVersion       = 13;
     static constexpr Word    kShimAddress       = 0x3A00;
 
     //  A IIgs's ports alone run at kIIgsBaud; on any other interface the
@@ -216,9 +216,10 @@ public:
                                           std::unordered_map<std::string, Word> * outSymbols = nullptr);
 
     //  The program's and the block module's symbols, built for `chip`, for a
-    //  profile of where the Apple's cycles go.
+    //  profile of where the Apple's cycles go, and the serial shim's.
     static HRESULT      GetProgramSymbols     (LinkChip chip, std::unordered_map<std::string, Word> & outSymbols);
     static HRESULT      GetBlockModuleSymbols (LinkChip chip, std::unordered_map<std::string, Word> & outSymbols);
+    static HRESULT      GetShimSymbols        (std::unordered_map<std::string, Word> & outSymbols);
 
     //  The capture, block and 13-sector modules, for the program built for
     //  `chip`. With `card`, the capture module's build for a machine with a

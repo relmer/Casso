@@ -1666,6 +1666,13 @@ The //c Plus and the //e with the Apple II 3.5" Disk Controller Card
 
 MAME's "superdrive" is Apple's 3.5-inch controller card, not the UniDisk 3.5
 Liron card, so the Liron card isn't tested in MAME.
+The //c Plus's accelerator (2026-12-04): CassoLink counts its waits in
+cycles, and at 4 MHz each is a quarter as long. The accelerator slows the
+machine for port 2, slot 2, and not for port 1. The shim's startup part now
+turns the accelerator off on a //c Plus and slows a IIgs (shim version 13,
+program version 123), and the program turns it on again at exit when it was
+on. On Casso's //c Plus, port 2: the bootstrap, file operations and both
+Full Sends pass. Not tested: port 1, and a real //c Plus.
 Not done: the IIgs's time with and without T1473.
 
 ## IIgs pictures and the resource fork (T1430, T1431, T1552, 2026-12-02)
