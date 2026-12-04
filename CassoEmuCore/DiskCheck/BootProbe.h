@@ -101,7 +101,8 @@ public:
         //  The program counter at short intervals once the boot ended, and
         //  the memory from the lowest to the highest of them and of the
         //  settled slices', read when they are within kLoopSpan bytes below
-        //  the I/O space: the loop a program that has stopped is in.
+        //  the I/O space: the loop a program that has stopped is in. A loop
+        //  not in one such range is read an instruction at a time.
         std::vector<Word>         endPcs;
         std::vector<Byte>         loopBytes;
     };
@@ -111,6 +112,7 @@ public:
     static constexpr int  kTextRows  = 24;
     static constexpr int  kTextCols  = 40;
     static constexpr int  kLoopSpan  = 255;
+    static constexpr int  kLoopSteps = 2048;
     static constexpr int  kEndPcs    = 256;
     static constexpr int  kEndCycles = 997;    // between two of them, a prime so a loop's period doesn't hide its instructions
 
@@ -142,6 +144,11 @@ public:
     //  ROM, as the monitor's wait for a key is, isn't one.
     static bool  IsStuck  (const Trace & trace);
     static void  ReadLoop (MachineHost & host, const Limits & limits, Trace & ioTrace);
+
+    //  The loop's instructions, as ReadLoop reads them when the loop is
+    //  not within one range of kLoopSpan bytes. sampled has the addresses
+    //  ReadLoop sampled; the loop is read only when all of them are in it.
+    static void  ReadSteppedLoop (MachineHost & host, const std::vector<Word> & sampled, Trace & ioTrace);
 
     //  Whether the samples so far are a boot: the screen differs from the
     //  one at driveStarted, and the motor was off for settledSlices.

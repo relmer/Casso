@@ -225,6 +225,30 @@ public:
         Assert::IsTrue (report.verdict == BootVerdict::DidNotBoot, TextEncoding::NarrowToWide (report.reason).c_str());
     }
 
+    //  A .d13 of zeros has no boot sector: the 13-sector ROM jumps to the
+    //  monitor's ERR routine, which prints ERR. The processor then runs
+    //  through zeroed memory, where each BRK goes through the monitor and
+    //  back to address zero, so the screen has ERR and no prompt.
+    TEST_METHOD (AZeroFilled13SectorImage_DoesNotBoot_OnThe13SectorMachine)
+    {
+        std::vector<Byte>         woz;
+        DiskFormat                format = DiskFormat::Po;
+        BootReport                report;
+        BootProbe::Limits         limits;
+        std::string               machine;
+        std::vector<std::string>  missing;
+        std::vector<Byte>         disk (ThirteenSectorCodec::kImageByteSize, 0);
+
+
+
+        limits.slices = 40;
+
+        AssertSucceeded (BootImage::GetDisk ("Zeros.d13", disk, woz, format));
+        AssertSucceeded (BootCheck::Run (woz, format, "Apple ][+", limits, BuildThirteenFromFixtures, report, machine, missing));
+
+        Assert::IsTrue (report.verdict == BootVerdict::DidNotBoot, TextEncoding::NarrowToWide (report.reason).c_str());
+    }
+
     //  A .d13 as the 13-sector boot ROM reads it. The ROM decodes the first
     //  153 bytes of a sector, in three passes of 51, from file offsets
     //  250 + pass - 5 * index, into $300, and runs $301 when the byte at
