@@ -829,6 +829,7 @@ bool ExplorerPreviewManager::UpdateAutoPreview()
     const PreviewContent    & preview  = m_context.browser.GetPreviewer().GetPreview();
     std::wstring              key      = GetAutoKey();
     bool                      known    = false;
+    bool                      closed   = false;
     std::wstring              address  = BrowserModel::FormatAddress (m_context.browser.GetLocation());
 
 
@@ -838,25 +839,24 @@ bool ExplorerPreviewManager::UpdateAutoPreview()
         return false;
     }
 
-    //  A pane automatic preview opened closes on going to another folder.
+    //  A pane automatic preview opened closes on going to another folder, and
+    //  the selection there is checked as a new one.
     if (address != m_autoAddress)
     {
-        bool  wasOpen = m_context.prefs.previewVisible && !m_autoAddress.empty();
-
+        closed        = m_context.prefs.previewVisible && !m_autoAddress.empty();
         m_autoAddress = address;
-        m_autoKey     = key;
+        m_autoKey.clear();
 
-        if (wasOpen)
+        if (closed)
         {
             m_context.prefs.previewVisible = false;
-            return true;
         }
     }
 
     //  A linked drive's file is checked once it arrives.
     if (key == m_autoKey || (preview.kind == PreviewContent::Kind::Error && preview.message == CassoExplorerBrowser::s_kWorkingText))
     {
-        return false;
+        return closed;
     }
 
     m_autoKey = key;
@@ -868,7 +868,7 @@ bool ExplorerPreviewManager::UpdateAutoPreview()
     //  the pointer as the selection changes.
     if (!known || m_context.prefs.previewVisible)
     {
-        return false;
+        return closed;
     }
 
     m_context.prefs.previewVisible = true;
