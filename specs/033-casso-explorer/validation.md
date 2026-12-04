@@ -1648,8 +1648,8 @@ was sent, and sent again as a duplicate.
 The owner's Full Sends of copy-protected disks the same evening (T707), in
 `Downloads\Casso Full Send`: Archon D2, Ultima IV disk A, Wizardry I disk A,
 DOS 3.2.1 Master and Karateka were each captured raw, and each booted. The
-folder's images match the rows of `manifest.fullsend`. The time left wasn't
-compared with the time taken.
+folder's images match the rows of `manifest.fullsend`. Each time left was
+close to the time taken, by the owner's check.
 
 Not done: the IIgs's time with and without T1473.
 
