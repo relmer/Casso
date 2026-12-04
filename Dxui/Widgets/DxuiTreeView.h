@@ -112,6 +112,10 @@ public:
     //  Whether a row can open: it has children, or has not been asked yet.
     static bool  CanExpand (const DxuiTreeNode & node) { return !node.children.empty() || !node.childrenLoaded; }
 
+    //  Draws the expand chevron centered on (cx, cy): right when collapsed,
+    //  down when expanded. A list that draws tree rows uses it too.
+    static void  PaintChevron (IDxuiPainter & painter, float cx, float cy, float boxPx, float thick, bool isExpanded, uint32_t argb);
+
     //  Opens or closes the row, fetching its children first when they have
     //  not been. Returns whether anything changed.
     bool  SetRowExpanded (int flatRow, bool expanded);

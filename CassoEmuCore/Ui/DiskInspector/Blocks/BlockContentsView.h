@@ -76,8 +76,8 @@ public:
     DxuiTextInput  & GetSearch () { return *m_search; }
     DxuiListView   & GetList   () { return *m_list; }
 
-    //  An item's name cell: its indent, its arrow, and its name.
-    std::wstring  FormatName (int item) const;
+    //  An item's chevron: none for a leaf, else open or closed.
+    DxuiListView::Cell::Twisty  GetTwisty (int item) const;
 
     //  A press on a row's arrow opens or closes the row. True when it did.
     bool  OnPress (const DxuiMouseEvent & ev);
@@ -85,6 +85,11 @@ public:
     //  Right opens the selected row, or selects its first child; Left closes
     //  it, or selects its parent. True for a key that did either.
     bool  OnArrowKey (const DxuiKeyEvent & ev);
+
+    //  The list's width with every column as wide as its title and its
+    //  widest value, and room for the scrollbar. It only grows as rows are
+    //  opened, until another image is opened, so the column doesn't jump.
+    int  MeasureFitWidthPx ();
 
 private:
     void                                 ShowRows       ();
@@ -94,8 +99,6 @@ private:
     void                                 Choose         (int item);
     const vector<DxuiListView::Cell>   & GetRowCells    (int row);
     std::wstring                         GetCardLabel   () const;
-
-    static constexpr size_t  kIndentSpaces = 4;
 
     BlockInspectorModel                 * m_model       = nullptr;
     IDxuiTextRenderer                   * m_text        = nullptr;
@@ -109,5 +112,7 @@ private:
     ActionFn                              m_onQuery;
     uint32_t                              m_generation  = 0;
     int                                   m_selected    = -1;
+    int                                   m_fitWidthPx  = 0;
+    bool                                  m_isFitStale  = true;
     bool                                  m_isFilling   = false;
 };

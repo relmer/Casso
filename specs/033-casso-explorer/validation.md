@@ -1792,3 +1792,16 @@ this section has been checked on screen, and the owner's look is pending.
   - `BlockCounterpartTests`: B's block for the same layout, for a file at
     other blocks, for a block past the other file's end, and for a file only
     in one image.
+
+## Block inspector layouts per mode (2026-12-03)
+
+Debug x64 build from `claude/block-inspector-redesign-5c9221`. Checked by
+unit tests and by the owner on screen.
+
+- `BlockContentsTests`: a click on a row's chevron opens it, and the left
+  column is as wide as the Contents list.
+- The block, inspector and prefs tests, among them the saved shares for one
+  image and for a comparison.
+- On screen: the maximize and restore when a comparison starts and ends,
+  the three-row floor on a restored layout, the fitted columns, the
+  chevrons and the Issues count.

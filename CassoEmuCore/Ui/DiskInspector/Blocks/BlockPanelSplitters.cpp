@@ -14,6 +14,8 @@
 
 void BlockPanelSplitters::SetDefaultMap (uint32_t blocks)
 {
+    m_blocks = blocks;
+
     if (!m_isMapMoved)
     {
         m_mapShare = blocks <= kFloppyBlocks ? kWideMap : kNarrowMap;
@@ -48,6 +50,56 @@ void BlockPanelSplitters::SetBarRect (Bar bar, const RECT & rect)
 const RECT & BlockPanelSplitters::GetBarRect (Bar bar) const
 {
     return m_bars[GetIndex (bar)];
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockPanelSplitters::SetPanes
+//
+//  A share of 0 is the default: the map's width for the volume's size, the
+//  tabs' kTabsShare, and the hex view fitted to the fields.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockPanelSplitters::SetPanes (float map, float tabs, float hex, bool isCollapsed)
+{
+    m_isMapMoved  = map > 0.0f;
+    m_isHexMoved  = hex > 0.0f;
+    m_tabsShare   = tabs > 0.0f ? std::clamp (tabs, kMinTabs, kMaxTabs) : kTabsShare;
+    m_hexShare    = m_isHexMoved ? std::clamp (hex, kMinHex, 1.0f) : kHexShare;
+    m_isCollapsed = isCollapsed;
+
+    if (m_isMapMoved)
+    {
+        m_mapShare = std::clamp (map, kMinMap, kMaxMap);
+    }
+    else
+    {
+        SetDefaultMap (m_blocks);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockPanelSplitters::GetPanes
+//
+//  A share that wasn't moved from its default is 0.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockPanelSplitters::GetPanes (float & outMap, float & outTabs, float & outHex) const
+{
+    outMap  = m_isMapMoved ? m_mapShare : 0.0f;
+    outTabs = m_tabsShare != kTabsShare ? m_tabsShare : 0.0f;
+    outHex  = m_isHexMoved ? m_hexShare : 0.0f;
 }
 
 
@@ -155,17 +207,19 @@ bool BlockPanelSplitters::OnMouse (const DxuiMouseEvent & ev, const Areas & area
     }
     else if (m_dragged == Bar::Hex && !m_isCollapsed && areas.isFieldsBeside && block.right > block.left)
     {
-        m_hexShare = std::clamp ((float) (p.x - block.left) / (float) (block.right - block.left), kMinHex, kMaxHex);
-        outIsMoved = true;
+        m_hexShare   = std::clamp ((float) (p.x - block.left) / (float) (block.right - block.left), kMinHex, kMaxHex);
+        m_isHexMoved = true;
+        outIsMoved   = true;
     }
     else if (m_dragged == Bar::Hex && !m_isCollapsed && !areas.isFieldsBeside && block.bottom > block.top)
     {
-        //  Under the hex view, the fields can shrink to a few rows, not to
-        //  a share of the height.
+        //  Under the hex view, a drag can make the fields shorter than a
+        //  restored layout does, down to the splitter alone.
         height     = (float) (block.bottom - block.top);
-        maxShare   = areas.minFieldsPx > 0 ? std::max (kMaxHex, 1.0f - (float) areas.minFieldsPx / height) : kMaxHex;
-        m_hexShare = std::clamp ((float) (p.y - block.top) / height, kMinHex, maxShare);
-        outIsMoved = true;
+        maxShare   = 1.0f;
+        m_hexShare   = std::clamp ((float) (p.y - block.top) / height, kMinHex, maxShare);
+        m_isHexMoved = true;
+        outIsMoved   = true;
     }
     else if (m_dragged == Bar::Tabs && tabs.bottom > tabs.top)
     {

@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "Config/DiskInspectorPrefs.h"
 #include "Ui/DiskInspector/Blocks/BlockAreaButtons.h"
 #include "Ui/DiskInspector/Blocks/BlockCompareSession.h"
 #include "Ui/DiskInspector/Blocks/BlockContentsView.h"
@@ -177,6 +178,11 @@ public:
     void                               SetFieldsPlace (BlockInspectorLayout::FieldsPlace place);
     BlockInspectorLayout::FieldsPlace  GetFieldsPlace () const { return m_fieldsPlace; }
 
+    //  The splitters' places and the fields' collapse, as one mode's
+    //  BlockPanes has them. The window's maximized state isn't the panel's.
+    void  SetPanes (const BlockPanes & panes);
+    void  GetPanes (BlockPanes & inOut) const;
+
     //  The buttons over the fields and, while comparing, over the hex views.
     const BlockAreaButtons  & GetAreaButtons () const { return m_buttons; }
 
@@ -216,7 +222,8 @@ public:
 
 private:
     //  The fields list as wide as its rows.
-    void  FitFields ();
+    void  FitFields   ();
+    int   GetFitMapPx (const DxuiDpiScaler & scaler);
 
     void            InitCorners      ();
     void            InitBlockArea    ();
@@ -273,6 +280,8 @@ private:
 
     InspectorViewContext                 m_viewContext;
     BlockInspectorLayout::Frames         m_frames;
+    int                                  m_mapPx         = 0;   // the left column's fitted width at the last layout
+    bool                                 m_isRestoring   = false;   // SetPanes ran; the next layout checks the fields' least height
     BlockDifferencesView               * m_diffs         = nullptr;
     DxuiTabStrip                       * m_tabs          = nullptr;
     Tab                                  m_tab           = Tab::Contents;

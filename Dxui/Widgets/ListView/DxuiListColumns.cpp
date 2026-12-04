@@ -297,7 +297,7 @@ void DxuiListColumns::MeasureColumnsPx (IDxuiTextRenderer & text) const
                 IGNORE_RETURN_VALUE (hr, S_OK);
 
                 wpx = std::max (wpx, (int) std::ceil (w) + (row[c].icon ? m_list.m_scaler.ToPx (DxuiListView::s_kCellIconDip + s_kCellIconGapDip) : 0)
-                                     + (m_list.HasCheckBoxSpace (row[c], c) ? m_list.GetCheckBoxSpanPx() : 0));
+                                     + (m_list.HasCheckBoxSpace (row[c], c) ? m_list.GetCheckBoxSpanPx() : 0) + m_list.GetTreeLeadPx (row[c]));
             }
         }
 
@@ -621,7 +621,7 @@ int DxuiListColumns::GetColumnContentWidthPx (IDxuiTextRenderer & text, size_t c
             w = MeasureCellWidth (text, measured, fontPx, m_list.GetBodyFace());
 
             wpx = (std::max) (wpx, (int) std::ceil (w) + extraPx + ((cells[c].icon || (int) c == m_list.m_iconColumn) ? iconPx : 0)
-                                + (m_list.HasCheckBoxSpace (cells[c], c) ? m_list.GetCheckBoxSpanPx() : 0));
+                                + (m_list.HasCheckBoxSpace (cells[c], c) ? m_list.GetCheckBoxSpanPx() : 0) + m_list.GetTreeLeadPx (cells[c]));
         }
     }
 
@@ -983,6 +983,11 @@ bool DxuiListColumns::GetCellTextRectPx (int row, size_t column, RECT & outRect)
     }
 
     outRect.left += GetCellPadLeftPx (column);
+
+    if (column < m_list.GetRowCells (row).size())
+    {
+        outRect.left += m_list.GetTreeLeadPx (m_list.GetRowCells (row)[column]);
+    }
 
     if (column < m_list.GetRowCells (row).size() && m_list.HasCheckBoxSpace (m_list.GetRowCells (row)[column], column))
     {

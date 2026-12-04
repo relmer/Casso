@@ -1474,7 +1474,7 @@ bool BlockInspectorModel::HighlightFileAt (uint32_t block)
 
     for (const Place & place : places)
     {
-        const vector<int> &  owners = m_volumes[place.volume]->map.blocks[place.unit].owners;
+        const BlockOwners &  owners = m_volumes[place.volume]->map.blocks[place.unit].owners;
 
         if (!owners.empty())
         {
@@ -1596,7 +1596,7 @@ bool BlockInspectorModel::IsHighlighted (uint32_t block) const
 
     for (const Place & place : places)
     {
-        const vector<int> &  owners = m_volumes[place.volume]->map.blocks[place.unit].owners;
+        const BlockOwners &  owners = m_volumes[place.volume]->map.blocks[place.unit].owners;
 
         if (place.volume != m_highlightVolume)
         {

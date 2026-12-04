@@ -75,6 +75,7 @@ struct InspectorViewContext
     const FindMarks           * findMarks         = nullptr;
     EditController            * edits             = nullptr;
     const IDxuiControl        * selectionSource   = nullptr;
+    HWND                        hwnd              = nullptr;   // the inspector's window, for the views' menus
     std::function<void ()>    onSelectionChanged;
 
     //  The selection made from an error finding: its quarter track, sector

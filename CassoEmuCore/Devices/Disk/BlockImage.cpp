@@ -106,7 +106,7 @@ const std::vector<Byte> & BlockImage::LoadChunk (size_t chunk) const
     HRESULT             hr    = S_OK;
     uint32_t            first = (uint32_t) (chunk * kChunkBlocks);
     uint32_t            count = 0;
-    std::vector<Byte>   bytes (kChunkBytes, 0);
+    std::vector<Byte>   bytes;
 
 
 
@@ -114,6 +114,8 @@ const std::vector<Byte> & BlockImage::LoadChunk (size_t chunk) const
     {
         return found->second;
     }
+
+    bytes.assign (kChunkBytes, 0);
 
     count = (uint32_t) std::min<size_t> (kChunkBlocks, m_store->GetBlockCount() - first);
 

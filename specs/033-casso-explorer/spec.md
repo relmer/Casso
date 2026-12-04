@@ -2288,6 +2288,12 @@ back, and edit a byte and see it written.
     number in the file. B's block is the same number in the same fork of the
     file with the same path. Image tabs over the map select the active image
     for the map and Contents, and B is read-only.
+15. **Given** a resized layout on one image and another while comparing,
+    **When** a comparison starts or ends, **Then** the window is maximized or
+    restored and the splitters are moved as last left in that mode. The
+    Fields, Contents and Issues columns are as wide as their titles and
+    values, Contents rows open with a chevron, and the Issues tab reads
+    "Issues (4)" for four findings.
 ---
 
 ### User Story 41 - A2Pico cards (Priority: P3)
@@ -4164,7 +4170,14 @@ it was.
   changes the other, and Back and Forward step through its history. While
   comparing, image tabs over the map MUST select the active image, a
   Differences overlay MUST color only the blocks that differ, and the hex
-  view, fields and strip MUST have A and B.
+  view, fields and strip MUST have A and B. The splitters' places and the
+  window's maximized state MUST be saved as shares, one set for one image
+  and one for a comparison. A comparison's start MUST apply the comparison's
+  set, maximized by default, and its end the other, restored by default. By
+  default the left column MUST be as wide as the Contents list, and on a
+  restored layout the fields under the hex view MUST be at least a header
+  and three rows tall. Contents MUST open and close a row with a chevron,
+  and the Issues tab's label MUST have the number of findings.
 - **FR-299**: Contents MUST have, under a volume, its system areas first: a
   container's header, the boot blocks, the volume directory or master
   directory block, the bitmap, and an HFS volume's catalog and extents

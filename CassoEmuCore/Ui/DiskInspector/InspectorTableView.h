@@ -65,6 +65,11 @@ public:
     void  SetSortIndicator (int column, bool isDescending) { m_list.SetSortIndicator (column, isDescending); }
     void  SelectRowWhere   (const std::function<bool (const TableRow & row)> & isMatch);
 
+    //  The columns, by title, whose header has a filter chevron, as Casso
+    //  Explorer's do: a menu of the column's values, each checked to show
+    //  only the rows that have it.
+    void  SetFilterColumns (const vector<std::wstring> & titles) { m_filterTitles = std::set<std::wstring> (titles.begin(), titles.end()); }
+
     //  Every column but the stretch column fitted to its cells at the next
     //  paint, as Casso Explorer's lists fit theirs.
     void  FitColumnsToContent ();
@@ -87,10 +92,17 @@ public:
     LPCWSTR  GetCursorForPoint (POINT clientPx) const override;
 
 private:
-    void  ShowRows    ();
-    void  ApplyToggle ();
+    void  ShowRows          ();
+    void  ApplyToggle       ();
+    bool  IsFilterable      (size_t column) const;
+    bool  IsShownByFilters  (const TableRow & row) const;
+    void  UpdateFilterMarks ();
+    void  ShowFilterMenu    (int column, RECT chevron);
 
 protected:
+    //  The index in the rows last set of the list's row `shown`.
+    size_t  GetSourceIndex (size_t shown) const { return shown < m_sourceIndex.size() ? m_sourceIndex[shown] : shown; }
+
     //  The row a selection of the list's row `index` goes to; that row of
     //  the table by default.
     virtual const TableRow &  GetRowToSelect (int index) const { return m_rows[static_cast<size_t> (index)]; }
@@ -111,8 +123,14 @@ protected:
     bool                    m_isGrouped       = false;
     vector<TableRow>        m_allRows;
     std::set<std::wstring>  m_collapsed;
+    vector<size_t>          m_sourceIndex;
+    std::set<std::wstring>  m_filterTitles;
     std::wstring            m_toggle;
     bool                    m_isSelecting     = false;
     int                     m_iconColumn      = -1;
     bool                    m_isSeverityDrawn = false;
+
+    //  Each filtered column's checked values; a column with none is not
+    //  filtered.
+    std::map<size_t, std::set<std::wstring>>  m_filters;
 };

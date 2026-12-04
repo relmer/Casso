@@ -40,7 +40,7 @@ InspectorWindowSet::InspectorWindowSet (IImageWatcher & watcher, DiskInspectorPr
 {
     if (!m_seams.makeWindow)
     {
-        m_seams.makeWindow = [] () { return std::unique_ptr<Window> (std::make_unique<ExplorerInspectorWindow>()); };
+        m_seams.makeWindow = [this] () { return std::unique_ptr<Window> (std::make_unique<ExplorerInspectorWindow> (m_seams.dialogs)); };
     }
 
     if (!m_seams.fileExists)
@@ -73,7 +73,7 @@ InspectorWindowSet::InspectorWindowSet (IImageWatcher & watcher, DiskInspectorPr
     {
         m_seams.makeBlockWindow = [this] (const std::wstring & path)
         {
-            return std::unique_ptr<Window> (std::make_unique<ExplorerBlockInspectorWindow> (path, *m_seams.fileIo, m_seams.describePath ? m_seams.describePath (path) : std::wstring(), m_seams.blockMaps));
+            return std::unique_ptr<Window> (std::make_unique<ExplorerBlockInspectorWindow> (path, *m_seams.fileIo, m_seams.describePath ? m_seams.describePath (path) : std::wstring(), m_seams.blockMaps, m_seams.dialogs));
         };
     }
 

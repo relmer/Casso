@@ -128,6 +128,7 @@ void BlockInspectorPanel::Init (BlockInspectorModel * model, BlockInspectorWorke
         }
     });
 
+    m_viewContext.hwnd = hwnd;
     InitHexMenu (hwnd);
 
     Refresh();
@@ -1527,6 +1528,8 @@ void BlockInspectorPanel::Layout (const RECT & boundsPx, const DxuiDpiScaler & s
     BlockInspectorLayout::Inputs  in;
     BlockInspectorLayout::Frames  f;
     int                           blockW = 0;
+    int                           blockH = 0;
+    int                           leastH = 0;
 
 
 
@@ -1546,6 +1549,8 @@ void BlockInspectorPanel::Layout (const RECT & boundsPx, const DxuiDpiScaler & s
     in.fieldsPlace = m_fieldsPlace;
     in.hexMinPx    = m_hexPane.MeasureMinHexPx (scaler);
     in.fieldsMinPx = m_text != nullptr ? m_hexPane.GetFields().MeasureWidthPx (*m_text) : 0;
+    in.mapPx       = GetFitMapPx (scaler);
+    m_mapPx        = in.mapPx;
 
     f = BlockInspectorLayout::Plan (in, scaler);
 
@@ -1559,7 +1564,20 @@ void BlockInspectorPanel::Layout (const RECT & boundsPx, const DxuiDpiScaler & s
     }
 
     blockW      = f.blockArea.right - f.blockArea.left;
+    blockH      = f.blockArea.bottom - f.blockArea.top;
     in.hexMaxPx = std::max (1, m_hexPane.FitHexWidthPx ((int) ((float) blockW * in.hexShare), scaler));
+
+    //  A restored share under the hex view is cut back so the fields have
+    //  room for their header and BlockFieldsView::kLeastRows rows. A drag
+    //  afterward can make them shorter.
+    if (m_isRestoring && !f.isFieldsBeside && !in.isCollapsed && blockH > 0)
+    {
+        leastH      = m_hexPane.GetFields().MeasureLeastHeightPx() + scaler.ToPx ((int) BlockInspectorLayout::kSplitterDip);
+        in.hexShare = std::max (BlockPanelSplitters::kMinHex, std::min (in.hexShare, 1.0f - (float) leastH / (float) blockH));
+
+        m_splitters.FitHexAbove (in.hexShare);
+        m_isRestoring = false;
+    }
 
     f        = BlockInspectorLayout::Plan (in, scaler);
     m_frames = f;
@@ -1592,6 +1610,43 @@ void BlockInspectorPanel::Layout (const RECT & boundsPx, const DxuiDpiScaler & s
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BlockInspectorPanel::GetFitMapPx
+//
+//  Until the map bar is dragged or restored, the left column is as wide as
+//  the contents list's columns, within the bar's range. Zero means the
+//  map's share sets the width.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int BlockInspectorPanel::GetFitMapPx (const DxuiDpiScaler & scaler)
+{
+    RECT  bounds = GetBounds();
+    int   width  = (int) (bounds.right - bounds.left) - 2 * scaler.ToPx ((int) BlockInspectorLayout::kPadDip);
+    int   fit    = 0;
+
+
+
+    if (m_splitters.IsMapMoved() || width <= 0)
+    {
+        return 0;
+    }
+
+    fit = m_contents.MeasureFitWidthPx();
+
+    if (fit <= 0)
+    {
+        return 0;
+    }
+
+    return std::clamp (fit, (int) ((float) width * BlockPanelSplitters::kMinMap), (int) ((float) width * BlockPanelSplitters::kMaxMap));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BlockInspectorPanel::SetFieldsPlace
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1606,6 +1661,55 @@ void BlockInspectorPanel::SetFieldsPlace (BlockInspectorLayout::FieldsPlace plac
     }
 
     NotifyChanged();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorPanel::SetPanes
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockInspectorPanel::SetPanes (const BlockPanes & panes)
+{
+    m_splitters.SetPanes ((float) panes.mapShare, (float) panes.tabsShare, (float) panes.hexShare, panes.isFieldsCollapsed);
+    m_isRestoring = true;
+
+    if (m_scaler.GetDpi() != 0)
+    {
+        Layout (GetBounds(), m_scaler);
+    }
+
+    NotifyChanged();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorPanel::GetPanes
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockInspectorPanel::GetPanes (BlockPanes & inOut) const
+{
+    float  map  = 0.0f;
+    float  tabs = 0.0f;
+    float  hex  = 0.0f;
+
+
+
+    m_splitters.GetPanes (map, tabs, hex);
+
+    inOut.mapShare          = map;
+    inOut.tabsShare         = tabs;
+    inOut.hexShare          = hex;
+    inOut.isFieldsCollapsed = m_splitters.IsCollapsed();
 }
 
 
@@ -1673,10 +1777,11 @@ void BlockInspectorPanel::LayoutTabs (const BlockInspectorLayout::Frames & f, co
     bool                       isList = m_tab == Tab::Issues;
     vector<DxuiTabStrip::Tab>  tabs;
     int                        x      = f.tabs.left;
+    std::wstring               issues = std::format (L"Issues ({})", m_issues->GetIssues().size());
 
 
 
-    for (LPCWSTR label : { L"Contents", L"Issues", L"Differences" })
+    for (const std::wstring & label : { std::wstring (L"Contents"), issues, std::wstring (L"Differences") })
     {
         if (tabs.size() == 2 && !m_model->IsComparing())
         {
@@ -1761,7 +1866,8 @@ void BlockInspectorPanel::LayoutMap (const RECT & column, const DxuiDpiScaler & 
 //
 //  BlockInspectorPanel::FitFields
 //
-//  For the first block, the splitter is moved so the fields list is as wide
+//  For the first block, until the hex bar is dragged or restored, the
+//  splitter is moved so the fields list is as wide
 //  as its rows, within the splitter's range, with room left in the hex view
 //  for at least BlockHexPane::kMinHexBytes in a row.
 //
@@ -1778,7 +1884,7 @@ void BlockInspectorPanel::FitFields()
 
 
 
-    if (m_text == nullptr || width <= 0 || height <= 0 || m_scaler.GetDpi() == 0 || m_splitters.IsCollapsed())
+    if (m_text == nullptr || width <= 0 || height <= 0 || m_scaler.GetDpi() == 0 || m_splitters.IsCollapsed() || m_splitters.IsHexMoved())
     {
         return;
     }
@@ -1879,6 +1985,12 @@ void BlockInspectorPanel::Paint (IDxuiPainter & painter, IDxuiTextRenderer & tex
     bool  isOpen = m_model != nullptr && m_model->IsOpen();
 
 
+
+    //  Opening a Contents row can widen the list, and the column with it.
+    if (isOpen && m_scaler.GetDpi() != 0 && GetFitMapPx (m_scaler) != m_mapPx)
+    {
+        Layout (GetBounds(), m_scaler);
+    }
 
     m_hexPane.SetTheme (theme, m_viewContext.palette.colors);
     m_splitters.Paint (painter, theme);
