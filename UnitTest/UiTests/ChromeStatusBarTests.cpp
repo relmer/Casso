@@ -101,6 +101,34 @@ public:
     }
 
 
+    TEST_METHOD (StatusBar_Wide_ControllerCenteredAndSettingsAtTheRight)
+    {
+        EmulatorCommands  commands;
+        VolumeFlyout      volume;
+        DxuiToolbar       bar;
+        DxuiDpiScaler     scaler;
+        RECT              speed  = {};
+        RECT              paddle = {};
+        RECT              mouse  = {};
+        RECT              theme  = {};
+        RECT              sound  = {};
+
+        scaler.SetDpi (DxuiDpiScaler::kBaseDpi);
+        commands.BuildStatusBar (bar, volume);
+        bar.Layout (RECT { 0, 0, kWideWindowPx, 32 }, scaler);
+
+        Assert::IsTrue (bar.TryGetEntryRect (EmulatorCommands::kIdSpeed,  speed));
+        Assert::IsTrue (bar.TryGetEntryRect (EmulatorCommands::kIdPaddle, paddle));
+        Assert::IsTrue (bar.TryGetEntryRect (EmulatorCommands::kIdMouse,  mouse));
+        Assert::IsTrue (bar.TryGetEntryRect (EmulatorCommands::kIdTheme,  theme));
+        Assert::IsTrue (bar.TryGetEntryRect (EmulatorCommands::kIdVolume, sound));
+
+        Assert::IsTrue (std::abs ((paddle.left + paddle.right) - kWideWindowPx) <= 1, L"the controller is centered");
+        Assert::IsTrue (mouse.left > paddle.right + (paddle.left - speed.right) / 2,  L"the mouse is toward the right");
+        Assert::IsTrue (theme.right < sound.left && sound.left - theme.right < 40,    L"the theme is next to the volume");
+    }
+
+
     TEST_METHOD (StatusFaces_ShowTheValues)
     {
         EmulatorCommands  commands;

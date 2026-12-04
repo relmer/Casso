@@ -1723,6 +1723,9 @@ void EmulatorCommands::BuildStatusBar (DxuiToolbar & bar, VolumeFlyout & volume)
     {
         int  id = (e.command != nullptr) ? e.command->id : 0;
 
+        e.centered = (id == kIdPaddle);
+        e.trailing = e.trailing || id == kIdMouse || id == kIdColor || id == kIdTheme;
+
         if (id == kIdPaddle)
         {
             e.decoration = MakePickerDecoration();

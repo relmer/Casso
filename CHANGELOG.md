@@ -96,6 +96,8 @@ Entries before versioning was introduced use dates only.
   instantly.
 - Changed the drive strip's hotkey from Ctrl+D to F8.
 - Remove unneeded height from the drive bar in flat themes.
+- On Casso's status bar, the controller is in the middle, and the mouse,
+  monitor color and theme are on the right next to the volume.
 - EmulatorShell is split into components: audio, Disk II drives, tape deck,
   printer, update notification, settings, desk scene, chrome, renderer and
   window. The shell owns them, routes window messages and runs the CPU
