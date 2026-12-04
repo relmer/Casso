@@ -1651,6 +1651,21 @@ DOS 3.2.1 Master and Karateka were each captured raw, and each booted. The
 folder's images match the rows of `manifest.fullsend`. Each time left was
 close to the time taken, by the owner's check.
 
+The //c Plus and the //e with the Apple II 3.5" Disk Controller Card
+(2026-12-03, MAME 0.289, 9600 baud):
+
+- //c Plus: a Full Send of the internal drive's disk passed in 7 m 41 s.
+  The disk was ejected and sent, and a second disk was put in the drive and
+  sent. Each image matches its disk byte for byte.
+- //e (`Mame.ps1 -Target IIeSuperDrive`): the card is in slot 7, so the //e
+  boots it first, and a Super Serial Card is in slot 2. MAME numbers drives
+  in slot order, so the card's drives are flop3 and flop4. The universal disk
+  booted, and List block devices listed both drives in slot 7 (2 m 52 s).
+  A Full Send of both drives and a third disk put in after the eject passed
+  in 9 m 38 s. Each image matches its disk byte for byte.
+
+MAME's "superdrive" is Apple's 3.5-inch controller card, not the UniDisk 3.5
+Liron card, so the Liron card isn't tested in MAME.
 Not done: the IIgs's time with and without T1473.
 
 ## IIgs pictures and the resource fork (T1430, T1431, T1552, 2026-12-02)
