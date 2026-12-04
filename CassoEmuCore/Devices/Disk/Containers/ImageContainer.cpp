@@ -37,7 +37,7 @@ ImageContainerKind ImageContainer::GetKind (const std::string & path, size_t fil
         return ImageContainerKind::DiskCopy42;
     }
 
-    if (extension == ".shk" || extension == ".bxy" || extension == ".bny" || extension == ".bqy" || extension == ".sea" || extension == ".bse")
+    if (extension == ".shk" || extension == ".bxy" || extension == ".bny" || extension == ".bqy" || extension == ".sea" || extension == ".bse" || extension == ".qq" || extension == ".acu")
     {
         return ImageContainerKind::Archive;
     }
@@ -86,7 +86,7 @@ ImageContainerKind ImageContainer::GetKind (const std::string & path, size_t fil
 
 bool ImageContainer::IsListedExtension (const std::string & extension)
 {
-    static constexpr const char *  kpszListed[] = { "d13", "hdv", "2mg", "2img", "dc", "dc42", "image", "shk", "sdk", "bxy", "bny", "bqy", "sea", "bse", "wav", "mp3", "ogg" };
+    static constexpr const char *  kpszListed[] = { "d13", "hdv", "2mg", "2img", "dc", "dc42", "image", "shk", "sdk", "bxy", "bny", "bqy", "sea", "bse", "qq", "acu", "wav", "mp3", "ogg" };
 
 
 

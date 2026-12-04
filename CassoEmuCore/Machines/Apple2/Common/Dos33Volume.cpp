@@ -55,6 +55,7 @@ HRESULT Dos33Volume::Enumerate (VolumeListing & outListing) const
     outListing.volumeNumber    = m_access.ReadByte (Dos33Skeleton::kVtocTrack, 0,
                                                     Dos33Skeleton::kVtocOffVolumeNumber);
     outListing.hasVolumeNumber = true;
+    outListing.isDos32         = m_access.GetGeometry().IsThirteenSector();
     outListing.totalUnits      = m_access.GetGeometry().GetUnitCount();
 
     m_catalog.CollectEntries (entries, outListing.damage, fullyParsed);

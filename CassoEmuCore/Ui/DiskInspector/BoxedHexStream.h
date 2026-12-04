@@ -42,6 +42,7 @@ public:
     void      SetRowBytes   (uint32_t rowBytes);
     uint32_t  GetRowBytes   () const { return m_rowBytes; }
     void      SetLabel      (LabelFn fn)    { m_label = std::move (fn); }
+    void      SetShortLabel (LabelFn fn)    { m_shortLabel = std::move (fn); }   // empty for a box with no shorter label
     void      SetStyle      (StyleFn fn)    { m_style = std::move (fn); }
     void      SetAbsentMark (uint8_t mark)  { m_absentMark = mark; }
 
@@ -63,16 +64,17 @@ public:
     static uint16_t  ToRegion (uint32_t box) { return (uint16_t) (box % kRegionSpan + 1); }
     uint32_t         FindBox  (uint16_t region) const;
 
-    uint64_t  GetByteCount       () const override { return (uint64_t) m_boxCount * m_slotBytes; }
-    void      ReadBytes          (uint64_t offset, std::span<uint8_t> out) const override;
-    void      ReadMarks          (uint64_t offset, std::span<uint8_t> out) const override;
-    void      ReadRegions        (uint64_t offset, std::span<uint16_t> out) const override;
-    bool      TryGetRegionStyle  (uint16_t region, uint32_t & outArgb, std::wstring & outLabel) const override;
-    bool      IsRegionRaised     (uint16_t region) const override;
-    bool      IsByteAbsent       (uint64_t offset) const override;
-    bool      TryGetRowLabel     (uint64_t offset, std::wstring & outLabel) const override;
-    int       GetRowLabelChars   () const override { return m_labelChars; }
-    uint32_t  GetRegionLabelArgb (uint16_t region, uint32_t outlineArgb) const override;
+    uint64_t  GetByteCount           () const override { return (uint64_t) m_boxCount * m_slotBytes; }
+    void      ReadBytes              (uint64_t offset, std::span<uint8_t> out) const override;
+    void      ReadMarks              (uint64_t offset, std::span<uint8_t> out) const override;
+    void      ReadRegions            (uint64_t offset, std::span<uint16_t> out) const override;
+    bool      TryGetRegionStyle      (uint16_t region, uint32_t & outArgb, std::wstring & outLabel) const override;
+    bool      TryGetShortRegionLabel (uint16_t region, std::wstring & outLabel) const override;
+    bool      IsRegionRaised         (uint16_t region) const override;
+    bool      IsByteAbsent           (uint64_t offset) const override;
+    bool      TryGetRowLabel         (uint64_t offset, std::wstring & outLabel) const override;
+    int       GetRowLabelChars       () const override { return m_labelChars; }
+    uint32_t  GetRegionLabelArgb     (uint16_t region, uint32_t outlineArgb) const override;
 
 private:
     struct Box
@@ -86,6 +88,7 @@ private:
 
     std::unordered_map<uint32_t, Box>  m_boxes;
     LabelFn                            m_label;
+    LabelFn                            m_shortLabel;
     StyleFn                            m_style;
     uint32_t                           m_boxCount   = 0;
     uint32_t                           m_boxBytes   = 1;

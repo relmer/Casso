@@ -160,6 +160,7 @@ struct VolumeListing
     Byte                      volumeNumber    = 0;   // DOS 3.3
     bool                      hasVolumeName   = false;
     bool                      hasVolumeNumber = false;
+    bool                      isDos32         = false;   // 13 sectors a track
     uint32_t                  totalUnits      = 0;
     uint32_t                  freeUnits       = 0;
     std::vector<FileEntry>    entries;

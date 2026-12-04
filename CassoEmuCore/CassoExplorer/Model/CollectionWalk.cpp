@@ -365,6 +365,7 @@ void CollectionWalk::WalkDisk (const std::string & path, const std::string & nam
 
     if (SUCCEEDED (hr))
     {
+        disk.fileSystem = VolumeImage::GetSystemName (kind, listing);
         disk.volumeName = GetVolumeName (listing);
         disk.freeBytes  = (uint64_t) listing.freeUnits * CatalogModel::GetUnitBytes (kind);
 

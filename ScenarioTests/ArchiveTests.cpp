@@ -141,19 +141,21 @@ public:
     }
 
 
-    TEST_METHOD (TestFilesSdk_EveryForkMatchesCiderPressExtraction)
+    //  Every fork in CiderPress II's extraction of the fixture, in the folder
+    //  under extracted/, read by Casso and compared.
+    static void CompareWithExtraction (const char * fixture, const char * folder)
     {
         FixtureProvider           fixtures;
         std::vector<Byte>         bytes;
         std::vector<Byte>         sectors;
         std::unique_ptr<IVolume>  volume;
-        fs::path                  extracted = fs::path (fixtures.GetRoot()) / kRoot / "extracted" / "test-files";
+        fs::path                  extracted = fs::path (fixtures.GetRoot()) / kRoot / "extracted" / folder;
         size_t                    compared  = 0;
         std::string               mismatches;
 
 
 
-        if (!TryReadFixture ("fileconv/test-files.sdk", bytes))
+        if (!TryReadFixture (fixture, bytes))
         {
             return;
         }
@@ -164,7 +166,7 @@ public:
             return;
         }
 
-        volume = OpenVolume (bytes, "test-files.sdk", sectors);
+        volume = OpenVolume (bytes, fs::path (fixture).filename().string(), sectors);
         Assert::IsNotNull (volume.get());
 
         for (const fs::directory_entry & entry : fs::recursive_directory_iterator (extracted))
@@ -218,6 +220,55 @@ public:
     }
 
 
+    TEST_METHOD (TestFilesSdk_EveryForkMatchesCiderPressExtraction)
+    {
+        CompareWithExtraction ("fileconv/test-files.sdk", "test-files");
+    }
+
+
+    TEST_METHOD (IconEdAcu_EveryForkMatchesCiderPressExtraction)
+    {
+        CompareWithExtraction ("acu/IconEd.ACU", "IconEd");
+    }
+
+
+    //  ACU computes a data CRC correctly only for forks of up to 256 bytes, so
+    //  the records altered at 255 and 256 bytes are damaged and the one at 257
+    //  is not found.
+    TEST_METHOD (TestBadAcu_ReportsTheShortForksThatFailTheirCrc)
+    {
+        std::vector<Byte>         bytes;
+        std::vector<std::string>  damage;
+        VolumeListing             listing;
+        std::string               error;
+        std::string               joined;
+
+
+
+        if (!TryReadFixture ("acu/test.bad.acu", bytes))
+        {
+            return;
+        }
+
+        ArchiveVolume  archive (bytes);
+
+        AssertSucceeded (archive.GetParseResult (error));
+        AssertSucceeded (archive.Enumerate (listing));
+        Assert::AreEqual ((size_t) 10, listing.entries.size());
+
+        archive.CollectDamage (damage);
+
+        for (const std::string & record : damage)
+        {
+            joined += record + "\n";
+        }
+
+        Assert::AreEqual ((size_t) 2, damage.size(), TextEncoding::Utf8ToWide (joined).c_str());
+        Assert::AreEqual ((size_t) 0, damage[0].find ("PAT255.BAD: "));
+        Assert::AreEqual ((size_t) 0, damage[1].find ("PAT256.BAD: "));
+    }
+
+
     TEST_METHOD (DosFilesDoGz_OpensAsDos33)
     {
         std::vector<Byte>         bytes;
@@ -243,7 +294,8 @@ public:
     TEST_METHOD (Archives_EveryRecordExpandsWithItsCrc)
     {
         static constexpr const char *  kArchives[] = { "nufx/PatchHFS.shk", "nufx/gshk-empty-forks.shk", "nufx/mislabeled_bny.shk", "nufx/old-archive.shk",
-                                                       "nufx/Samples.BXY", "nufx/GSHK11.SEA", "nufx/DIcEd.BSE", "bny/SAMPLE.BQY" };
+                                                       "nufx/Samples.BXY", "nufx/GSHK11.SEA", "nufx/DIcEd.BSE", "bny/SAMPLE.BQY",
+                                                       "acu/IconEd.ACU" };
 
         std::string  failures;
 

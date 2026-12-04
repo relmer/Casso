@@ -9,6 +9,7 @@
 class BlockFieldsView;
 class BlockHexView;
 class BlockInspectorModel;
+struct BlockBoxLabel;
 struct BlockField;
 
 
@@ -20,7 +21,7 @@ struct BlockField;
 //  BlockHexPane
 //
 //  The image's blocks as one stream in volume order, each in a box labeled
-//  "Block N", beside the current block's fields list, drawn as the Sector
+//  with its number, role and file, beside the current block's fields list, drawn as the Sector
 //  data tab draws a track's sectors, with InspectorHexLook. The block at
 //  the caret, when the caret is in view, else the topmost block in view, is
 //  the view's block, and the host makes it current. Only the blocks loaded
@@ -42,6 +43,7 @@ public:
 
     using ViewBlockFn = std::function<void (uint32_t block)>;
     using DescribeFn  = std::function<bool (uint32_t block, bool isB, std::wstring & outReason, uint32_t & ioArgb)>;
+    using LabelFn     = std::function<BlockBoxLabel (uint32_t block, bool isB, const std::wstring & reason)>;
 
     //  A view's rows in view: its top row, the bytes across a row, the whole
     //  rows that fit once it has measured a row, and its height and a guess
@@ -69,6 +71,10 @@ public:
 
     //  Why a box's block differs, and the difference's color, for its label.
     void  SetDescribe (DescribeFn fn) { m_describe = std::move (fn); }
+
+    //  A box's label, from why its block differs. Without one, the label is
+    //  the block's number and the reason.
+    void  SetBoxLabel (LabelFn fn) { m_boxLabel = std::move (fn); }
 
     BlockHexView     & GetHexView  () const { return *m_hexA; }
     BlockHexView     & GetHexViewB () const { return *m_hexB; }
@@ -172,6 +178,10 @@ private:
     static uint8_t  PickMark (bool isChanged, bool isCompared, bool isSame, bool isDifferent, uint8_t fieldMark);
 
     BoxedHexStream::BoxStyle  GetBoxStyle (uint32_t block) const;
+    BlockBoxLabel             GetBoxLabel (uint32_t block, bool isB) const;
+
+    //  The field of a drawn block's byte, in A's image or B's.
+    bool  TryFindField (const BlockInspectorModel & model, bool isB, uint32_t block, uint32_t at, BlockField & outField) const;
 
     BlockHexView                * m_hexA         = nullptr;
     BlockHexView                * m_hexB         = nullptr;
@@ -183,6 +193,7 @@ private:
     InspectorHexLook              m_look;
     ViewBlockFn                   m_onViewBlock;
     DescribeFn                    m_describe;
+    LabelFn                       m_boxLabel;
     int64_t                       m_drawn        = -1;
     uint32_t                      m_current      = 0;
     int                           m_rowGuessPx   = 0;   // a row's height before the view has measured one
