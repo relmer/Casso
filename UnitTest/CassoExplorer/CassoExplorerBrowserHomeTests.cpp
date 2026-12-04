@@ -327,6 +327,61 @@ public:
         Assert::IsTrue (count (30) > count (0) * 3, L"the arc is longest mid-cycle");
     }
 
+    //  The ends are the sides of the widest uncovered stretch of the ring,
+    //  measured clockwise from the top.
+    TEST_METHOD (SpinnerFrame_NeitherEndStallsOrBacksUp)
+    {
+        static constexpr int    s_kFrames = 120;
+        static constexpr int    s_kSizePx = 128;
+        static constexpr float  s_kPi     = 3.14159265f;
+        float                   lastStart = 0;
+        float                   lastEnd   = 0;
+
+
+        for (int frame = 0; frame <= s_kFrames; frame++)
+        {
+            DxuiIconImage       image = DxuiIconImage::MakeSpinnerFrame (frame % s_kFrames, s_kFrames, s_kSizePx, 0x4CC2FF);
+            std::vector<float>  angles;
+            float               gap   = 0;
+            float               start = 0;
+            float               end   = 0;
+
+            for (int y = 0; y < s_kSizePx; y++)
+            {
+                for (int x = 0; x < s_kSizePx; x++)
+                {
+                    if ((image.bgraPremul[(size_t) y * s_kSizePx + x] >> 24) > 128)
+                    {
+                        angles.push_back (std::atan2 (x + 0.5f - s_kSizePx * 0.5f, s_kSizePx * 0.5f - y - 0.5f) * 180.0f / s_kPi);
+                    }
+                }
+            }
+
+            std::ranges::sort (angles);
+
+            for (size_t at = 0; at < angles.size(); at++)
+            {
+                float  before = (at == 0) ? angles.back() - 360.0f : angles[at - 1];
+
+                if (angles[at] - before > gap)
+                {
+                    gap   = angles[at] - before;
+                    start = angles[at];
+                    end   = (at == 0) ? angles.back() : angles[at - 1];
+                }
+            }
+
+            if (frame > 0)
+            {
+                Assert::IsTrue (std::fmod (start - lastStart + 360.0f, 360.0f) > 1.0f && std::fmod (start - lastStart + 360.0f, 360.0f) < 12.0f, L"Trailing end");
+                Assert::IsTrue (std::fmod (end   - lastEnd   + 360.0f, 360.0f) > 1.0f && std::fmod (end   - lastEnd   + 360.0f, 360.0f) < 12.0f, L"Leading end");
+            }
+
+            lastStart = start;
+            lastEnd   = end;
+        }
+    }
+
     TEST_METHOD (CommandBar_SearchHasCloseSearch)
     {
         CassoExplorerCommands  commands (CassoExplorerCommands::Handlers {});

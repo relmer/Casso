@@ -933,6 +933,48 @@ public:
     }
 
 
+    //  The spinner of a background tab depends on this. The window handle is
+    //  not a window, so the read runs on its thread and its message goes
+    //  nowhere.
+    TEST_METHOD (SearchLeftRunning_IsReportedRunningUntilItsReadEnds)
+    {
+        static constexpr int  s_kTries = 2000;
+
+        Host                                host;
+        FakeRecycleBin                      shell;
+        std::shared_ptr<std::atomic<bool>>  release = std::make_shared<std::atomic<bool>> (false);
+        Location                            search  = Location::MakeShellFolder (SearchQuery::MakeId (kDisks, L"dos"), SearchQuery::GetLabel (kDisks));
+
+
+        host.browser.SetShellVerbs (&shell);
+        host.browser.GetShellListings().SetTarget (reinterpret_cast<HWND> ((INT_PTR) 1), WM_NULL);
+        host.browser.GetShellListings().SetLister ([release] (const std::wstring &, std::vector<IShellItemVerbs::ShellFolderItem> &)
+        {
+            while (!release->load())
+            {
+                std::this_thread::sleep_for (std::chrono::milliseconds (1));
+            }
+
+            return S_OK;
+        });
+
+        host.browser.GetNavigator().NavigateToLocation (search);
+        host.browser.GetNavigator().NavigateToLocation (Location::MakeHostFolder (kDisks));
+
+        Assert::IsFalse (host.browser.IsSearchRunning(), L"The list is on the folder");
+        Assert::IsTrue  (host.browser.IsSearchRunning (search), L"and the search left behind is running");
+
+        release->store (true);
+
+        for (int at = 0; at < s_kTries && host.browser.IsSearchRunning (search); at++)
+        {
+            std::this_thread::sleep_for (std::chrono::milliseconds (5));
+        }
+
+        Assert::IsFalse (host.browser.IsSearchRunning (search));
+    }
+
+
     TEST_METHOD (SelectingFiles_PreviewsByType)
     {
         Host          host;

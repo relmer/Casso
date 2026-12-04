@@ -826,10 +826,21 @@ bool CassoExplorerBrowser::CanOpenImage (const std::wstring & path)
 
 bool CassoExplorerBrowser::IsSearchRunning()
 {
-    Location  location = GetLocation();
+    return IsSearchRunning (GetLocation());
+}
 
 
 
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoExplorerBrowser::IsSearchRunning
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoExplorerBrowser::IsSearchRunning (const Location & location)
+{
     return location.kind == Location::Kind::ShellFolder && (SearchQuery::IsId (location.path) || CollectionQuery::IsId (location.path)) && m_shellListings.IsReading (s_kListKey + location.path);
 }
 

@@ -141,12 +141,13 @@ private:
     //  Stands for a separator in a list of command ids.
     static constexpr int  kSeparatorId = 0;
 
-    bool                     IsTickWanted    () const;
-    void                     EndFastClock    ();
-    void                     RecordSession   ();
-    struct ExplorerServices  MakeServices    ();
-    HRESULT                  RunModalPicker  (HWND owner, PickerRequest request, PickerOutcome & outOutcome);
-    void                     PaintResizeEdge (IDxuiPainter & painter, const IDxuiTheme & theme) const;
+    bool                     IsTickWanted     () const;
+    void                     EndFastClock     ();
+    void                     DrawSpinnerFrame ();
+    void                     RecordSession    ();
+    struct ExplorerServices  MakeServices     ();
+    HRESULT                  RunModalPicker   (HWND owner, PickerRequest request, PickerOutcome & outOutcome);
+    void                     PaintResizeEdge  (IDxuiPainter & painter, const IDxuiTheme & theme) const;
 
     CassoExplorerBrowser                  & m_browser;
     CassoExplorerActions                  & m_actions;
@@ -161,5 +162,6 @@ private:
     bool                                    m_tickArmed       = false;   // the animation tick is running
     bool                                    m_isClockFast     = false;   // timeBeginPeriod succeeded for the animation tick
     std::unique_ptr<ExplorerWindowParts>    m_parts;
+    DxuiFramePacer                          m_spinnerPacer;      // runs while a tab's spinner turns
 };
 
