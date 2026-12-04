@@ -1387,6 +1387,27 @@ HRESULT LinkProgram::GetProgramSymbols (LinkChip chip, std::unordered_map<std::s
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  LinkProgram::GetShimSymbols
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT LinkProgram::GetShimSymbols (std::unordered_map<std::string, Word> & outSymbols)
+{
+    std::vector<Byte>  bytes;
+    std::string        errors;
+
+
+
+    outSymbols.clear();
+    return Assemble (GetShimSource(), kShimAddress, LinkChip::Acia, bytes, errors, false, &outSymbols);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  LinkProgram::GetBlockModuleSymbols
 //
 //  The module's source has each program symbol with p_ ahead of it, so the

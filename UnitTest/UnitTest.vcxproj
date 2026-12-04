@@ -642,6 +642,7 @@
     <ClCompile Include="CassoLink\CassoLinkVirtualDrivesTests.cpp" />
     <ClCompile Include="CassoLink\CaptureCardTests.cpp" />
     <ClCompile Include="CassoLink\BlockRunReadTests.cpp" />
+    <ClCompile Include="CassoLink\LinkSpeedTests.cpp" />
     <ClCompile Include="CassoLink\BlockStrideTunerTests.cpp" />
     <ClCompile Include="CassoLink\DriveProbeTests.cpp" />
     <ClCompile Include="CassoLink\CaptureProgramTests.cpp" />

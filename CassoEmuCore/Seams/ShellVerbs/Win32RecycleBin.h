@@ -51,6 +51,9 @@ public:
     static DWORD    GetRecycleFlags (bool hasPrompt);
 
 private:
+    static void  RestoreForeground (HWND prior);
+    static bool  IsProgressOpen    ();
+
     friend class Win32ShellItemVerbs;
 
     Win32ShellItemVerbs  & m_verbs;

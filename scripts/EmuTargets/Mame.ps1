@@ -1,7 +1,8 @@
 <#
 .SYNOPSIS
     Starts or stops one of CassoLink's MAME targets on Windows: a IIgs on its
-    modem port, a IIgs with a Super Serial Card, a //c Plus, or an Apple ///.
+    modem port, a IIgs with a Super Serial Card, a //c Plus, a //e with the 3.5-inch
+    disk controller card, or an Apple ///.
 
 .DESCRIPTION
     MAME is the one in %LOCALAPPDATA%\Programs\MAME, with the ROM sets in its
@@ -21,6 +22,11 @@
                  external 5.25-inch drive, since a ProDOS volume with no PRODOS
                  file is passed over. MAME's //c with ROM 4 and the UniDisk
                  3.5 //c have no 3.5-inch drive, so they aren't targets.
+      IIeSuperDrive
+                 apple2ee with a Super Serial Card in slot 2, its socket
+                 listening as the IIgsSsc target's does, and the Apple II
+                 3.5" Disk Controller Card in slot 7, which the //e boots
+                 first. The card's drives are flop3 and flop4.
       AppleIII   apple3, the serial port connecting to a listening Wi-Fi modem
                  connection.
 
@@ -32,7 +38,7 @@
     and CassoLinkBlockEmulatorTests the //c Plus.
 
 .PARAMETER Target
-    IIgsModem, IIgsSsc, IIcPlus or AppleIII.
+    IIgsModem, IIgsSsc, IIcPlus, IIeSuperDrive or AppleIII.
 
 .PARAMETER Disk1
     The disk image for drive 1.
@@ -46,7 +52,7 @@
 .PARAMETER Disks35
     Disk1 and Disk2 are in the two 3.5-inch drives, and the 5.25-inch drives
     are empty, so the machine boots from Disk1. For IIcPlus and the IIgs
-    targets.
+    targets. IIeSuperDrive always has them in the 3.5-inch drives.
 
 .PARAMETER Script
     A Lua file MAME runs at start, with -autoboot_script.
@@ -64,7 +70,7 @@
 [CmdletBinding()]
 param (
     [Parameter (Mandatory)]
-    [ValidateSet ('IIgsModem', 'IIgsSsc', 'IIcPlus', 'AppleIII')]
+    [ValidateSet ('IIgsModem', 'IIgsSsc', 'IIcPlus', 'IIeSuperDrive', 'AppleIII')]
     [string] $Target,
     [string] $Disk1,
     [string] $Disk2,
@@ -112,10 +118,11 @@ switch ($Target)
     'IIgsModem' { $machine = @('apple2gs', '-modem', 'null_modem', '-bitb', "socket.127.0.0.1:$Port") }
     'IIgsSsc'   { $machine = @('apple2gs', '-sl7', 'ssc', '-sl7:ssc:rs232', 'null_modem', '-bitb', "socket.0.0.0.0:$Port") }
     'IIcPlus'   { $machine = @('apple2cp', '-modem', 'null_modem', '-bitb', "socket.0.0.0.0:$Port") }
+    'IIeSuperDrive' { $machine = @('apple2ee', '-sl2', 'ssc', '-sl2:ssc:rs232', 'null_modem', '-bitb', "socket.0.0.0.0:$Port", '-sl7', 'superdrive') }
     'AppleIII'  { $machine = @('apple3', '-rs232', 'null_modem', '-bitb', "socket.127.0.0.1:$Port") }
 }
 
-if ($Target -eq 'IIgsSsc')
+if ($Target -in 'IIgsSsc', 'IIeSuperDrive')
 {
     $sscRom = Join-Path (Split-Path $mame) 'roms\a2ssc\341-0065-a.bin'
 
@@ -133,8 +140,8 @@ if ($Target -eq 'IIgsSsc')
     }
 }
 
-$firstDrive  = $Disks35 ? '-flop3' : '-flop1'
-$secondDrive = ($Disks35) ? '-flop4' : ($Target -eq 'IIcPlus') ? '-flop3' : '-flop2'
+$firstDrive  = ($Disks35 -or $Target -eq 'IIeSuperDrive') ? '-flop3' : '-flop1'
+$secondDrive = ($Disks35 -or $Target -eq 'IIeSuperDrive') ? '-flop4' : ($Target -eq 'IIcPlus') ? '-flop3' : '-flop2'
 $arguments   = $machine + @($firstDrive, "`"$((Resolve-Path $Disk1).Path)`"", $secondDrive, "`"$((Resolve-Path $Disk2).Path)`"",
                             '-skip_gameinfo', '-seconds_to_run', '3600')
 
