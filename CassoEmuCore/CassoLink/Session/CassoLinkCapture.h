@@ -325,6 +325,8 @@ private:
     static bool         BuildStream        (const Position & position, Stream & outStream, bool & outUnstable, bool tolerant);
     static bool         MakePlainStream    (const Position & position, Stream & outStream);
     static bool         CheckPlainReads    (const Position & position);
+    static bool         IsRawNearLength    (size_t rawLength, size_t plainLength);
+    static bool         FindRawShift       (const Stream & raw, const std::vector<Byte> & plain, const std::vector<Byte> & junk, size_t junkAt, int & outShift);
     static void         CutToWholeReads    (const Position & position, Position & outFirst);
     static bool         ReadPlainTurn      (std::span<const Byte> read, int track, PlainTurn & outTurn);
     static bool         IsPlainGap         (std::span<const Byte> bytes, size_t from, size_t to, size_t length, PlainTurn & ioTurn, size_t gap);
@@ -435,6 +437,7 @@ private:
     static constexpr size_t   s_kPlainJunk      = 16;
     static constexpr size_t   s_kPlainSyncs     = 4;
     static constexpr uint8_t  s_kPlainSyncZeros = 2;
+    static constexpr size_t   s_kPlainRawShift  = 1;
 
     //  CountZeroBits: the marks at 10 cycles that count a zero bit after a
     //  byte, and the tenths of its catches there that count two.

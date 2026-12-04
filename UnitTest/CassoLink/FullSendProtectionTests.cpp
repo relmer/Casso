@@ -2,9 +2,11 @@
 
 #include "../EhmTestHelper.h"
 #include "CassoLink/FullSend/FullSendProtection.h"
+#include "Machines/Apple2/Common/Dos33Geometry.h"
 #include "Machines/Apple2/Common/Dos33Skeleton.h"
 #include "Machines/Apple2/Common/Dos33Volume.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
+#include "Machines/Apple2/Common/ThirteenSectorCodec.h"
 #include "Machines/Apple2/Common/VolumeImage.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -44,6 +46,28 @@ public:
         payload.bytes          = bytes;
 
         AssertSucceeded (Dos33Skeleton::Write (buffer, 254));
+        AssertSucceeded (Dos33Volume (buffer).Write (FilePath::Parse (name), payload, next));
+
+        return next;
+    }
+
+    //  A DOS 3.2 disk, 35 tracks of 13 sectors, with one binary file of the
+    //  given bytes.
+    static Image  ThirteenDosWithFile (const char * name, const std::vector<Byte> & bytes)
+    {
+        Dos33Geometry  geometry = Dos33Geometry::Make (35, 13);
+        Image          buffer (geometry.GetImageByteSize(), 0);
+        Image          next;
+        FilePayload    payload;
+
+
+
+        payload.type           = Dos33Volume::kTypeBinary;
+        payload.loadAddress    = 0x8A00;
+        payload.hasLoadAddress = true;
+        payload.bytes          = bytes;
+
+        AssertSucceeded (Dos33Skeleton::Write (buffer, 254, geometry));
         AssertSucceeded (Dos33Volume (buffer).Write (FilePath::Parse (name), payload, next));
 
         return next;
@@ -201,5 +225,42 @@ public:
         Assert::IsFalse (FullSendProtection::Find (zeros).hasOtherBoot, L"A boot sector of zeros");
         Assert::IsFalse (FullSendProtection::Find (Image (NibbleFormat::kImageByteSize, 0x01)).hasOtherBoot, L"Every byte 1");
         Assert::IsFalse (FullSendProtection::Find (cpm).isUnrecognized, L"CP/M's loader");
+    }
+
+    //  A .d13 buffer with a DOS 3.2 catalog has no sign, and one with disk
+    //  code in a program is a sign, as for a 16-sector image.
+    TEST_METHOD (ThirteenSectorDisk_IsJudgedByItsFileSystemAndItsProgramsDiskCode)
+    {
+        Image            clean      = ThirteenDosWithFile ("GAME", std::vector<Byte> (600, 1));
+        Image            game       = ThirteenDosWithFile ("GAME", DiskCode (FullSendProtection::kDiskCodeReads));
+        ProtectionSigns  cleanSigns = FullSendProtection::Find (clean);
+        ProtectionSigns  gameSigns  = FullSendProtection::Find (game);
+
+
+
+        Assert::AreEqual (ThirteenSectorCodec::kImageByteSize, clean.size(), L"A 13-sector buffer");
+        Assert::IsFalse (cleanSigns.isUnrecognized, L"A DOS 3.2 catalog");
+        Assert::IsFalse (cleanSigns.hasDiskCode, L"A program with no disk code");
+        Assert::IsTrue  (gameSigns.hasDiskCode, L"A program with disk code");
+        Assert::AreEqual (std::string ("GAME"), gameSigns.diskCodeFile);
+    }
+
+    //  A 13-sector buffer with no file system is a sign. Its boot sector is
+    //  not judged, as the known loaders are 16-sector ones.
+    TEST_METHOD (ThirteenSectorDisk_WithNoFileSystem_IsUnrecognized_WithNoBootLoaderSign)
+    {
+        Image  noise (ThirteenSectorCodec::kImageByteSize, 0);
+        Image  zeros (ThirteenSectorCodec::kImageByteSize, 0);
+
+
+
+        for (size_t at = 0; at < noise.size(); at++)
+        {
+            noise[at] = (Byte) ((at * 31 + at / 7) & 0xFF);
+        }
+
+        Assert::IsTrue  (FullSendProtection::Find (noise).isUnrecognized, L"No file system");
+        Assert::IsFalse (FullSendProtection::Find (noise).hasOtherBoot, L"No boot loader sign for a 13-sector disk");
+        Assert::IsFalse (FullSendProtection::Find (zeros).isUnrecognized, L"Every byte the same");
     }
 };

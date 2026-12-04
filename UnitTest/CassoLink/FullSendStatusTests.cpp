@@ -342,6 +342,53 @@ public:
 
 
 
+    TEST_METHOD (ARawCapturesTimes_AreOnItsDiskDoneAndSummedInTheTotals)
+    {
+        Rig               rig;
+        FullSendRow       raw;
+        FullSendRow       sent;
+        FullSendSnapshot  snapshot;
+
+
+
+        raw.sequence  = 1;
+        raw.file      = "0001.woz";
+        raw.status    = FullSendManifest::kStatusRawCapture;
+        sent.sequence = 2;
+        sent.file     = "0002.dsk";
+        sent.status   = FullSendManifest::kStatusSent;
+
+        rig.status.Begin();
+
+        rig.status.BeginDisk (1, false, {});
+        rig.status.BeginCapture (1);
+        rig.status.SetCaptureTime (1, 730.0, 1757.0);
+        rig.status.EndDisk (1, raw, 230000);
+
+        rig.status.BeginDisk (2, false, {});
+        rig.status.EndDisk (2, sent, 143360);
+
+        rig.status.BeginDisk (1, false, {});
+        rig.status.BeginCapture (1);
+        rig.status.SetCaptureTime (1, 100.0, 200.0);
+        raw.sequence = 3;
+        rig.status.EndDisk (1, raw, 230000);
+
+        snapshot = rig.status.GetSnapshot();
+
+        Assert::AreEqual ((size_t) 3, snapshot.disks.size());
+        Assert::AreEqual (100.0, snapshot.disks[0].diskSeconds, 0.001);
+        Assert::AreEqual (200.0, snapshot.disks[0].lineSeconds, 0.001);
+        Assert::AreEqual (0.0, snapshot.disks[1].diskSeconds, 0.001, L"a sector image has no split");
+        Assert::AreEqual (0.0, snapshot.disks[1].lineSeconds, 0.001);
+        Assert::AreEqual (730.0, snapshot.disks[2].diskSeconds, 0.001);
+        Assert::AreEqual (1757.0, snapshot.disks[2].lineSeconds, 0.001);
+        Assert::AreEqual (830.0, snapshot.totals.captureDiskSeconds, 0.001);
+        Assert::AreEqual (1957.0, snapshot.totals.captureLineSeconds, 0.001);
+    }
+
+
+
     TEST_METHOD (ADiskWithAnUnreadableSector_IsCountedInTheTotals)
     {
         Rig          rig;

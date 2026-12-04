@@ -2361,6 +2361,184 @@ public:
         Assert::AreEqual (kSectors, stamp.tracks[0].sectorsGood, L"Every sector reads from the WOZ");
     }
 
+
+    //  Junk for each of three reads, 16 bytes each and no byte in two of them.
+    static std::vector<std::vector<Byte>>  MakeSpliceJunks()
+    {
+        return { { 0x96, 0x97, 0x9A, 0x9B, 0x9D, 0x9E, 0x9F, 0xA6, 0xA7, 0xAB, 0xAC, 0xAD, 0xAE, 0xAF, 0xB2, 0xB3 },
+                 { 0xB4, 0xB5, 0xB6, 0xB7, 0xB9, 0xBA, 0xBB, 0xBC, 0xBD, 0xBE, 0xBF, 0xCB, 0xCD, 0xCE, 0xCF, 0xD3 },
+                 { 0xD6, 0xD7, 0xD9, 0xDA, 0xDB, 0xDC, 0xDD, 0xDF, 0xE5, 0xE6, 0xE7, 0xE9, 0xEA, 0xEC, 0xED, 0xEE } };
+    }
+
+
+    //  A plain track's whole reads, with each read's junk after sector 4's
+    //  data field's DE AA in place of its EB and `syncs` sync bytes before
+    //  sector 5, one number for each read. `extraJunk` bytes of junk follow
+    //  sector 9's data field in every read; 17 are more than a plain gap
+    //  allows, so the track isn't plain. `earlySyncs`, when it isn't empty,
+    //  is each read's sync bytes before sector 1's address field.
+    static CassoLinkCapture::Position  MakeSplicePosition (const std::vector<std::vector<Byte>> & junks, const std::vector<size_t> & syncs, size_t extraJunk, const std::vector<size_t> & earlySyncs = {})
+    {
+        static constexpr int     kSector      = 4;
+        static constexpr int     kLateSector  = 9;
+        static constexpr size_t  kFieldSyncs  = 24;
+        static constexpr size_t  kEpilog      = 2;
+        static constexpr Byte    kExtraValue  = 0xA6;
+        static constexpr size_t  kTenths      = 22;   // a whole revolution follows any start in a read
+
+        std::vector<std::vector<Byte>>  revolutions;
+        size_t                          after     = GetDataAt (kSector,     kFieldSyncs) + NibbleFormat::kDataNibbleCount + kEpilog;
+        size_t                          lateAfter = GetDataAt (kLateSector, kFieldSyncs) + NibbleFormat::kDataNibbleCount + kEpilog;
+        CassoLinkCapture::Position      position;
+
+
+
+        for (size_t read = 0; read < junks.size(); read++)
+        {
+            std::vector<Byte>  revolution = MakeStandardRevolution (0, kFieldSyncs);
+
+            if (extraJunk > 0)
+            {
+                revolution.erase  (revolution.begin() + (ptrdiff_t) lateAfter);
+                revolution.insert (revolution.begin() + (ptrdiff_t) lateAfter, extraJunk, kExtraValue);
+            }
+
+            revolution.erase  (revolution.begin() + (ptrdiff_t) after);
+            revolution.insert (revolution.begin() + (ptrdiff_t) after, junks[read].begin(), junks[read].end());
+            revolution.erase  (revolution.begin() + (ptrdiff_t) (after + junks[read].size()),
+                               revolution.begin() + (ptrdiff_t) (after + junks[read].size() + kFieldSyncs - syncs[read]));
+
+            if (!earlySyncs.empty())
+            {
+                size_t  sectorStart = GetDataAt (1, kFieldSyncs) - GetDataAt (0, kFieldSyncs);
+
+                revolution.erase (revolution.begin() + (ptrdiff_t) sectorStart, revolution.begin() + (ptrdiff_t) (sectorStart + kFieldSyncs - earlySyncs[read]));
+            }
+
+            revolutions.push_back (std::move (revolution));
+        }
+
+        position = MakeReadsOf (0, revolutions, kTenths);
+
+        MarkAsIwm (position);
+
+        return position;
+    }
+
+
+    //  The index in a framed track of the first byte that starts a weak
+    //  stretch, a lone 80 with the zero bits of the weak bytes after it,
+    //  or the track's length when the track has no weak stretch.
+    static size_t  FindWeakStretch (const std::vector<std::pair<Byte, size_t>> & framed)
+    {
+        static constexpr Byte    kWeakStart = 0x80;
+        static constexpr size_t  kLongRun   = 8 * 8;
+
+        size_t  at = 0;
+
+
+
+        while (at < framed.size() && !(framed[at].first == kWeakStart && framed[at].second >= kLongRun))
+        {
+            at++;
+        }
+
+        return at;
+    }
+
+
+    //  Junk after sector 4's data field that is different in every whole
+    //  read, and a sync run a byte shorter in the later two, so the stream of
+    //  the reads as they are is weak from the junk on into the syncs. The same
+    //  reads as a plain track are weak in the junk and no further: the sync
+    //  bytes after it are the first read's, and not weak.
+    TEST_METHOD (APlainTracksWeakStretchRunningIntoItsSyncs_IsWeakOnlyInTheJunk)
+    {
+        static constexpr size_t  kPlainJunk = 16;
+        static constexpr size_t  kSyncs     = 6;
+        static constexpr size_t  kPastPlain = kPlainJunk + 1;
+        static constexpr Byte    kFill      = 0xFF;
+        static constexpr Byte    kProlog    = 0xD5;
+
+        std::vector<std::vector<Byte>>        junks       = MakeSpliceJunks();
+        std::vector<size_t>                   syncs       { kSyncs, kSyncs - 1, kSyncs - 1 };
+        CassoLinkCapture::Position            plain       = MakeSplicePosition (junks, syncs, 0);
+        CassoLinkCapture::Position            past        = MakeSplicePosition (junks, syncs, kPastPlain);
+        CassoLinkCapture::Result              plainResult;
+        CassoLinkCapture::Result              pastResult;
+        std::vector<std::pair<Byte, size_t>>  plainFramed;
+        std::vector<std::pair<Byte, size_t>>  pastFramed;
+        size_t                                plainAt     = 0;
+        size_t                                pastAt      = 0;
+
+
+
+        Assert::IsTrue  (CassoLinkCapture::IsPlainTrack (plain), L"The track is plain");
+        Assert::IsFalse (CassoLinkCapture::IsPlainTrack (past),  L"With junk past a plain gap's, it isn't");
+
+        AssertSucceeded (CassoLinkCapture::BuildWoz ({ plain }, 0, "2026-12-03T00:00:00Z", 1, plainResult));
+        AssertSucceeded (CassoLinkCapture::BuildWoz ({ past },  0, "2026-12-03T00:00:00Z", 1, pastResult));
+
+        plainFramed = FrameTrack (plainResult.woz);
+        pastFramed  = FrameTrack (pastResult.woz);
+        plainAt     = FindWeakStretch (plainFramed);
+        pastAt      = FindWeakStretch (pastFramed);
+
+        Assert::IsTrue (pastAt  < pastFramed.size(),  L"The track that isn't plain is weak");
+        Assert::IsTrue (plainAt < plainFramed.size(), L"The plain track is weak in the junk");
+
+        //  The first weak byte has its seven zero bits, the others eight each.
+        Assert::AreEqual ((kPlainJunk - 1) * 8, plainFramed[plainAt].second, L"The plain track's stretch is the junk's bytes");
+        Assert::IsTrue   (pastFramed[pastAt].second > plainFramed[plainAt].second, L"The other track's stretch runs on into the syncs");
+
+        for (size_t each = 1; each <= kSyncs; each++)
+        {
+            Assert::AreEqual (kFill, plainFramed[plainAt + each].first, L"The syncs after the junk aren't weak");
+        }
+
+        Assert::AreEqual (kProlog, plainFramed[plainAt + kSyncs + 1].first, L"And the address field follows them");
+    }
+
+    //  The same junk and sync bytes, but the first read has a sync byte
+    //  fewer before sector 1 than the later two have, so the stream of the
+    //  reads as they are has a byte more than the first read's revolution
+    //  before sector 4's gap. The plain track is weak in that gap's junk all
+    //  the same, and in no sync byte after it.
+    TEST_METHOD (APlainTracksJunkAfterAByteTheRawStreamHasMore_IsWeak)
+    {
+        static constexpr size_t  kPlainJunk = 16;
+        static constexpr size_t  kSyncs     = 6;
+        static constexpr size_t  kEarly     = 24;
+        static constexpr Byte    kFill      = 0xFF;
+        static constexpr Byte    kProlog    = 0xD5;
+
+        std::vector<std::vector<Byte>>        junks       = MakeSpliceJunks();
+        std::vector<size_t>                   syncs       { kSyncs, kSyncs - 1, kSyncs - 1 };
+        std::vector<size_t>                   earlySyncs  { kEarly - 1, kEarly, kEarly };
+        CassoLinkCapture::Position            plain       = MakeSplicePosition (junks, syncs, 0, earlySyncs);
+        CassoLinkCapture::Result              result;
+        std::vector<std::pair<Byte, size_t>>  framed;
+        size_t                                weakAt      = 0;
+
+
+
+        Assert::IsTrue  (CassoLinkCapture::IsPlainTrack (plain), L"The track is plain");
+        AssertSucceeded (CassoLinkCapture::BuildWoz ({ plain }, 0, "2026-12-03T00:00:00Z", 1, result));
+
+        framed = FrameTrack (result.woz);
+        weakAt = FindWeakStretch (framed);
+
+        Assert::IsTrue   (weakAt < framed.size(), L"The junk is weak");
+        Assert::AreEqual ((kPlainJunk - 1) * 8, framed[weakAt].second, L"And only the junk");
+
+        for (size_t each = 1; each <= kSyncs; each++)
+        {
+            Assert::AreEqual (kFill, framed[weakAt + each].first, L"The syncs after it aren't weak");
+        }
+
+        Assert::AreEqual (kProlog, framed[weakAt + kSyncs + 1].first, L"And the address field follows them");
+    }
+
     //  A track with an address field that doesn't end DE AA, as Ultima IV's
     //  track 0 has, isn't plain, though sync bytes follow the field.
     TEST_METHOD (ATrackWithAnAddressFieldWithNoEpilog_IsNotPlain)

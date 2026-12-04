@@ -40,6 +40,7 @@ public:
     HRESULT                     GetBlockCount    (int drive, uint32_t & outBlocks) override;
     HRESULT                     ReadTrack        (int drive, int track, std::vector<Byte> & ioImage, bool & outHasDisk, bool & outWhole) override;
     HRESULT                     ReadDisk         (int drive, std::vector<Byte> & ioImage, std::span<const int> haveTracks, std::vector<std::pair<int, int>> & outUnreadable, FullSendReadReport & outReport) override;
+    HRESULT                     ReadThirteenDisk (int drive, std::vector<Byte> & outSectors, std::vector<Word> & outBlanks, bool & outIsComplete) override;
     void                        SetMeasuring     (bool measuring) override { m_measuring = measuring; }
     HRESULT                     MeasureLayouts   (int drive, int tracks, std::vector<TrackLayout> & outLayouts) override;
     HRESULT                     ShowScreen       (const FullSendScreen & screen) override;
@@ -69,6 +70,13 @@ public:
     //  The Apple's history line for a session that ended for `reason`.
     static std::string  DescribeEnd (FullSendSession::EndReason reason, int sent, int bad, int duplicates);
 
+    //  Waits up to limitMs for an image's boot result in `status`, calling
+    //  keepAlive once for each slice of the wait with the slice's length. A
+    //  failure from keepAlive ends the wait.
+    static constexpr DWORD  s_kBootPollMs = 100;
+
+    static HRESULT  AwaitBootResult (const FullSendStatus & status, const std::string & file, DWORD limitMs, const std::function<HRESULT (DWORD)> & keepAlive);
+
     //  The clocks a FullSendStatus is made with: seconds for times left,
     //  and the time of day for each activity line.
     static double       GetSeconds   ();
@@ -87,7 +95,6 @@ private:
     HRESULT  ReadTrackOnce (int drive, int track, std::vector<Byte> & ioImage, std::vector<std::pair<int, int>> & outUnreadable);
 
     static constexpr DWORD  s_kBootWaitMs = 90000;
-    static constexpr DWORD  s_kBootPollMs = 100;
 
     CassoLinkSession   & m_session;
     LinkOperation      * m_operation = nullptr;

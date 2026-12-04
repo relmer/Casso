@@ -4,6 +4,7 @@
 #include "Devices/Disk/Containers/DiskCopy42Container.h"
 #include "Devices/Disk/Containers/TwoImgContainer.h"
 #include "Devices/Disk/Store/DiskSourceFormat.h"
+#include "Machines/Apple2/Common/DiskImageConverter.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 
 
@@ -25,7 +26,7 @@ bool BootImage::IsKnownExtension (const std::string & path)
 
 
 
-    return isRaw || extension == "2mg" || extension == "2img" || extension == "dc" || extension == "dc42" || extension == "image" || extension == "hdv";
+    return isRaw || extension == "2mg" || extension == "2img" || extension == "dc" || extension == "dc42" || extension == "image" || extension == "hdv" || extension == "d13";
 }
 
 
@@ -38,7 +39,8 @@ bool BootImage::IsKnownExtension (const std::string & path)
 //
 //  A raw file is read by its extension, as the Disk II reads it. A 2IMG
 //  payload's order is its header's, and a Disk Copy 4.2 image and an .hdv
-//  file are ProDOS blocks.
+//  file are ProDOS blocks. A .d13 is nibblized to a WOZ whose boot sector
+//  format is 13-sector, which BootCheck boots with the 13-sector Disk II ROM.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -50,6 +52,8 @@ HRESULT BootImage::GetDisk (const std::string & path, const std::vector<Byte> & 
     TwoImgHeader      twoImg;
     DiskCopy42Header  diskCopy;
     bool              isBootable = false;
+    WozLoader::Edits  edits;
+    std::string       reason;
 
 
 
@@ -75,6 +79,18 @@ HRESULT BootImage::GetDisk (const std::string & path, const std::vector<Byte> & 
     {
         outDisk   = file;
         outFormat = DiskFormat::Po;
+    }
+    else if (extension == "d13")
+    {
+        hr = DiskImageConverter::Convert (file, path, DiskImageFormat::Woz, outDisk, reason);
+        CHR (hr);
+
+        edits.bootSectorFormat = WozLoader::kBootSector13;
+
+        hr = WozLoader::ApplyEdits (outDisk, edits);
+        CHR (hr);
+
+        outFormat = DiskFormat::Woz;
     }
     else
     {

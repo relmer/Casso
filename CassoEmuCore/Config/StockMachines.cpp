@@ -164,7 +164,8 @@ HRESULT StockMachines::LoadSavedConfig (
     const std::vector<fs::path>  & romSearchPaths,
     MachineConfig                & outConfig,
     JsonValue                    & outDefaultJson,
-    std::string                  & outError)
+    std::string                  & outError,
+    MissingRomPolicy               missingRoms)
 {
     HRESULT          hr        = S_OK;
     HRESULT          hrParse   = S_OK;
@@ -193,7 +194,7 @@ HRESULT StockMachines::LoadSavedConfig (
         jsonText = JsonWriter::Write (mergedJson);
     }
 
-    hr = MachineConfigLoader::Load (jsonText, machineId, romSearchPaths, outConfig, outError);
+    hr = MachineConfigLoader::Load (jsonText, machineId, romSearchPaths, PathResolver::FindFile, outConfig, outError, missingRoms);
     CHRF (hr, outError = "Failed to load machine config:\n" + outError);
 
 Error:
