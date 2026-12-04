@@ -111,6 +111,8 @@ Entries before versioning was introduced use dates only.
 
 ### Fixed
 
+- A 13-sector disk is labeled DOS 3.2, not DOS 3.3, in the Casso Explorer
+  preview and file list and in `disk list`.
 - Open in Casso offers machines whose ROMs are missing, and downloads the ROMs for the one you pick.
 - A column's filter button stays visible while its menu is open.
 - ProDOS boots on the //c Plus after switching to it from another machine.

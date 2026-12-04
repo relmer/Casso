@@ -12,6 +12,7 @@
 
 class ISectorReadObserver;
 class IVolume;
+struct VolumeListing;
 
 
 
@@ -87,6 +88,10 @@ public:
     //  The file system's name as a listing's heading uses it, and an empty
     //  string for Unknown.
     static const char * GetSystemName (VolumeKind kind);
+
+    //  The same for a volume that has been listed, which is "DOS 3.2" for a
+    //  13-sector DOS disk.
+    static const char * GetSystemName (VolumeKind kind, const VolumeListing & listing);
 
     //  The form a host text file is written in on a file system: plain ASCII
     //  with $0D line ends on ProDOS and HFS, as GS/OS reads it, and high-bit

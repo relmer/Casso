@@ -192,6 +192,9 @@ VolumeFacts ImageVolumeFacts::Read (IDiskFileIo & fileIo, const std::string & pa
     CBR (volume != nullptr);
 
     hr = volume->Enumerate (listing);
+
+    //  A volume that can't be listed has its file system in the list.
+    facts.fileSystem = TextEncoding::NarrowToWide (VolumeImage::GetSystemName (kind, listing));
     CHR (hr);
 
     facts.volumeName = TextEncoding::NarrowToWide (CollectionWalk::GetVolumeName (listing));

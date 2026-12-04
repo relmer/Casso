@@ -876,7 +876,7 @@ void PreviewDecoder::RenderCatalog (const VolumeListing & listing, VolumeKind ki
 
     if (!outContent.lines.empty())
     {
-        outContent.heading = TextEncoding::NarrowToWide (VolumeImage::GetSystemName (kind)) + L" disk";
+        outContent.heading = TextEncoding::NarrowToWide (VolumeImage::GetSystemName (kind, listing)) + L" disk";
     }
 
     //  The volume name of a catalog in columns goes above the columns. A DOS
