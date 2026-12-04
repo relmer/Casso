@@ -165,8 +165,11 @@ bool CassoLinkCapture::BuildStream (const Position & position, Stream & outStrea
 //  sync byte that ends a gap and none after any other byte. A byte of a
 //  gap's junk is weak where the stream of the first kWholeReads reads as
 //  they are (BuildStream) marks it weak; no other byte is. Those marks are
-//  taken only from a stream that isn't unstable, with the same start and
-//  length, and with the same bytes over the gap. It is quiet, so no more
+//  taken only from a stream that isn't unstable, with the same start and a
+//  length within s_kPlainRawShift bytes of the track's. A gap's marks are
+//  taken from the place in that stream that has the gap's junk, up to
+//  s_kPlainRawShift bytes from the gap's place (FindRawShift); a gap whose
+//  junk is at no such place has no weak bytes. It is quiet, so no more
 //  reads are made to count its zero bits.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -192,7 +195,7 @@ bool CassoLinkCapture::MakePlainStream (const Position & position, Stream & outS
     {
         CutToWholeReads (position, first);
 
-        hasRaw = MakeStream (first, raw, unstable, true, true) && !unstable && raw.start == turn.start && raw.bytes.size() == turn.revolution.size();
+        hasRaw = MakeStream (first, raw, unstable, true, true) && !unstable && raw.start == turn.start && IsRawNearLength (raw.bytes.size(), turn.revolution.size());
     }
 
     outStream.start = turn.start;
@@ -208,26 +211,94 @@ bool CassoLinkCapture::MakePlainStream (const Position & position, Stream & outS
     for (size_t gap = 0; hasRaw && gap < turn.junk.size(); gap++)
     {
         size_t  length = outStream.bytes.size();
-        bool    same   = true;
+        int     shift  = 0;
 
-        for (size_t each = 0; same && each < turn.junk[gap].size(); each++)
+        if (!FindRawShift (raw, outStream.bytes, turn.junk[gap], turn.junkAt[gap], shift))
         {
-            size_t  at = (turn.junkAt[gap] + each) % length;
-
-            same = (raw.bytes[at] | 0x80) == (outStream.bytes[at] | 0x80);
+            continue;
         }
 
-        for (size_t each = 0; same && each < turn.junk[gap].size(); each++)
+        for (size_t each = 0; each < turn.junk[gap].size(); each++)
         {
             size_t  at = (turn.junkAt[gap] + each) % length;
 
-            outStream.weak[at] = raw.weak[at];
+            outStream.weak[at] = raw.weak[(size_t) ((ptrdiff_t) at + shift)];
         }
     }
 
     ToBits (outStream, outStream.bits, outStream.starts);
 
     return made;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkCapture::IsRawNearLength
+//
+//  Whether the raw stream's revolution is at most s_kPlainRawShift bytes
+//  longer or shorter than the plain track's. Where the raw stream frames the
+//  revolution with a byte more or fewer, the bytes after that place are that
+//  much later or earlier than the plain track's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoLinkCapture::IsRawNearLength (size_t rawLength, size_t plainLength)
+{
+    size_t  difference = rawLength > plainLength ? rawLength - plainLength : plainLength - rawLength;
+
+
+
+    return difference <= s_kPlainRawShift;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkCapture::FindRawShift
+//
+//  Whether the raw stream has a gap's junk, `junk` at `junkAt` in the plain
+//  track's revolution `plain`, up to s_kPlainRawShift bytes from that place,
+//  and that shift: 0 first, then 1, then -1. A shift that puts a byte
+//  outside the raw stream doesn't match.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoLinkCapture::FindRawShift (const Stream & raw, const std::vector<Byte> & plain, const std::vector<Byte> & junk, size_t junkAt, int & outShift)
+{
+    static constexpr int  kShifts[] = { 0, 1, -1 };
+
+    size_t  length = plain.size();
+    bool    found  = false;
+
+
+
+    for (size_t which = 0; !found && which < std::size (kShifts); which++)
+    {
+        bool  same = true;
+
+        for (size_t each = 0; same && each < junk.size(); each++)
+        {
+            size_t     in = (junkAt + each) % length;
+            ptrdiff_t  at = (ptrdiff_t) in + kShifts[which];
+
+            same = at >= 0 && (size_t) at < raw.bytes.size() && (raw.bytes[(size_t) at] | 0x80) == (plain[in] | 0x80);
+        }
+
+        if (same)
+        {
+            found    = true;
+            outShift = kShifts[which];
+        }
+    }
+
+    return found;
 }
 
 
