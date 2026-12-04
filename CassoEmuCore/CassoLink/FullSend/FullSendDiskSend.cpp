@@ -645,9 +645,8 @@ Error:
 //  A disk with a condition of the Copy-protected disks section is likely
 //  copy-protected, and captured raw when the section's choice is to capture
 //  it, as its sector image is unlikely to run. Unreadable sectors are a sign
-//  when the disk is assessed as protected: a damaged disk with no file
-//  system Casso recognizes is assessed alike, and a raw capture of it has
-//  more than its sector image. A disk read again in raw mode is captured
+//  when the disk is assessed as protected. Otherwise they are damage, and
+//  of the other signs, only disk code marks the disk as protected. A disk read again in raw mode is captured
 //  whatever its signs, as is one whose track 0 has no sectors and that isn't
 //  read as a 13-sector disk, and a blank
 //  disk sent with its drive's number, whose sectors may not be all it has. The capture
@@ -664,11 +663,21 @@ HRESULT FullSendDiskSend::CaptureProtected (Sending & disk)
     bool             rawOnly  = disk.checked->isRawOnly && !image.isThirteen;
     bool             isBlank  = disk.mode == FullSendSendMode::Anyway && disk.checked->check == FullSendDiskCheck::Blank;
     bool             rawAgain = disk.mode == FullSendSendMode::RawAgain || rawOnly || isBlank;
-    bool             readSign = m_protection.readErrors && !image.unreadable.empty()
-                             && std::string (FullSendDisk::AssessDamage (image.sectors, image.report.emptyTracks, (int) image.unreadable.size())) == FullSendManifest::kStatusProtected;
+    bool             isDamage = !image.unreadable.empty()
+                             && std::string (FullSendDisk::AssessDamage (image.sectors, image.report.emptyTracks, (int) image.unreadable.size())) != FullSendManifest::kStatusProtected;
+    bool             readSign = m_protection.readErrors && !image.unreadable.empty() && !isDamage;
     std::string      reason;
 
 
+
+    //  Scattered unreadable sectors are damage, and then a missing file
+    //  system or an unknown boot loader isn't a sign: a custom boot disk
+    //  has both.
+    if (isDamage)
+    {
+        signs.isUnrecognized = false;
+        signs.hasOtherBoot   = false;
+    }
 
     disk.isLikely = readSign || m_protection.IsMet (signs);
     BAIL_OUT_IF (!rawAgain && (!disk.isLikely || !m_protection.captureRaw), S_OK);

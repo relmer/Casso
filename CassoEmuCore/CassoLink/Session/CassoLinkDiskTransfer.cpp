@@ -586,7 +586,9 @@ bool CassoLinkDiskTransfer::IsAutomaticRaw (const std::vector<Byte> & sectors, c
 {
     std::array<int, NibbleFormat::kTrackCount>  perTrack    = {};
     int                                         emptyTracks = 0;
+    bool                                        isDamage    = false;
     bool                                        readSign    = false;
+    ProtectionSigns                             signs       = FullSendProtection::Find (sectors);
 
 
 
@@ -599,10 +601,20 @@ bool CassoLinkDiskTransfer::IsAutomaticRaw (const std::vector<Byte> & sectors, c
     }
 
     emptyTracks = (int) std::count (perTrack.begin(), perTrack.end(), NibbleFormat::kSectorsPerTrack);
-    readSign    = choices.readErrors && !unreadable.empty()
-               && std::string (FullSendDisk::AssessDamage (sectors, emptyTracks, (int) unreadable.size())) == FullSendManifest::kStatusProtected;
+    isDamage    = !unreadable.empty()
+               && std::string (FullSendDisk::AssessDamage (sectors, emptyTracks, (int) unreadable.size())) != FullSendManifest::kStatusProtected;
+    readSign    = choices.readErrors && !unreadable.empty() && !isDamage;
 
-    return perTrack[0] == NibbleFormat::kSectorsPerTrack || (choices.captureRaw && (readSign || choices.IsMet (FullSendProtection::Find (sectors))));
+    //  Scattered unreadable sectors are damage, and then a missing file
+    //  system or an unknown boot loader isn't a sign: a custom boot disk
+    //  has both.
+    if (isDamage)
+    {
+        signs.isUnrecognized = false;
+        signs.hasOtherBoot   = false;
+    }
+
+    return perTrack[0] == NibbleFormat::kSectorsPerTrack || (choices.captureRaw && (readSign || choices.IsMet (signs)));
 }
 
 

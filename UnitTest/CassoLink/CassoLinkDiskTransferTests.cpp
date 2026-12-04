@@ -147,4 +147,59 @@ public:
 
         Assert::IsFalse (CassoLinkDiskTransfer::IsAutomaticRaw (disk, { { 5, 3 } }, none));
     }
+
+
+
+
+    //  A custom boot disk, as the CassoLink disk is: no file system and a
+    //  boot sector of no known loader.
+    static std::vector<Byte> MakeCustomBootDisk()
+    {
+        std::vector<Byte>  disk (NibbleFormat::kImageByteSize, 0x5A);
+
+        disk[0] = 0x01;
+        disk[1] = 0xA9;
+        disk[2] = 0x60;
+
+        return disk;
+    }
+
+
+
+
+    //  A few unreadable sectors on the inner tracks are damage, and a custom
+    //  boot disk's missing file system and unknown loader don't make it
+    //  copy-protected.
+    TEST_METHOD (Automatic_ACustomBootDiskWithScatteredBadSectors_IsASectorImage)
+    {
+        FullSendProtectionChoices  defaults;
+
+        Assert::IsFalse (CassoLinkDiskTransfer::IsAutomaticRaw (MakeCustomBootDisk(), { { 29, 7 }, { 30, 13 }, { 32, 9 }, { 34, 8 } }, defaults));
+    }
+
+
+
+
+    TEST_METHOD (Automatic_ACustomBootDiskReadCleanly_IsCapturedRaw)
+    {
+        FullSendProtectionChoices  defaults;
+
+        Assert::IsTrue (CassoLinkDiskTransfer::IsAutomaticRaw (MakeCustomBootDisk(), {}, defaults));
+    }
+
+
+
+
+    TEST_METHOD (Automatic_ACustomBootDiskWithATrackOfNoSectors_IsCapturedRaw)
+    {
+        FullSendProtectionChoices          defaults;
+        std::vector<std::pair<int, int>>   unreadable;
+
+        for (int sector = 0; sector < NibbleFormat::kSectorsPerTrack; sector++)
+        {
+            unreadable.push_back ({ 20, sector });
+        }
+
+        Assert::IsTrue (CassoLinkDiskTransfer::IsAutomaticRaw (MakeCustomBootDisk(), unreadable, defaults));
+    }
 };
