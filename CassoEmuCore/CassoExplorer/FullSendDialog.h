@@ -47,9 +47,13 @@ public:
     static constexpr float  kLineDip        = 20.0f;
     static constexpr float  kSectionGapDip  = 12.0f;
     static constexpr float  kColumnGapDip   = 20.0f;
+    static constexpr float  kRunGapDip      = 5.0f;
+    static constexpr float  kDriveGapDip    = 14.0f;   // between drives' rows    // between the runs of a drive's heading
     static constexpr float  kMapCellDip     = 14.0f;
     static constexpr float  kBarDip         = 3.0f;
     static constexpr float  kSwatchDip      = 10.0f;
+    static constexpr int    kLegendWidthDip = 200;     // the legend's popup
+    static constexpr int    kLegendPadDip   = 8;
     static constexpr float  kFontDip        = 12.0f;
     static constexpr float  kHeadingFontDip = 14.0f;
     static constexpr int    kDiskRows       = 6;
@@ -87,6 +91,7 @@ public:
     //  A drive's state, as Sending, with verification; its times, as 0:21 elapsed,
     //  about 0:14 left; and where its raw capture is.
     static std::wstring  DescribeDrive    (const FullSendDriveStatus & drive);
+    static void          DescribeHeading  (const FullSendDriveStatus & drive, std::wstring & outBefore, std::wstring & outTitle, std::wstring & outAfter);
     static std::wstring  DescribeTimes    (const FullSendDriveStatus & drive);
     static std::wstring  DescribeBlocks   (const FullSendDriveStatus & drive);
     static std::wstring  DescribeCapture  (const FullSendDriveStatus & drive);
@@ -119,6 +124,10 @@ public:
 
     void  SetView    (View view);
 
+    //  The top of the dialog's buttons, in pixels: the activity list ends
+    //  above it.
+    void  SetFloor   (LONG floorPx) { m_floorPx = floorPx; }
+
     //  The tip a map cell under the pointer has.
     void  SetTooltip (DxuiTooltip * tooltip) { m_tooltip = tooltip; }
 
@@ -144,6 +153,11 @@ public:
     //  drawn each frame until it settles.
     bool  IsMagnifying   (int64_t nowMs) const { return m_magnifier.IsEasing (nowMs); }
 
+    //  The legend the dialog's Legend button opens, one mark to a line, at a
+    //  point in the popup it is drawn in, and its size.
+    float  PaintLegend       (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, float left, float top) const;
+    int    GetLegendHeightDip (const IDxuiTheme & theme) const { return (int) (GetLegendEntries (theme).size() * kLineDip) + kLegendPadDip * 2; }
+
     bool  OnMouse (const DxuiMouseEvent & ev) override;
 
     void  Layout  (const RECT & boundsPx, const DxuiDpiScaler & scaler) override;
@@ -151,10 +165,20 @@ public:
 
 private:
     float  PaintDrive    (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, int number, const FullSendDriveStatus & drive, float left, float top, float width) const;
-    float  PaintLegend   (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, float top) const;
     float  PaintDisks    (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, float top) const;
     float  PaintActivity (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, float top) const;
     void   PaintThumb    (IDxuiPainter & painter, const IDxuiTheme & theme, const RECT & area, size_t first, size_t shown, size_t total) const;
+    float  PaintHeading  (IDxuiTextRenderer & text, const IDxuiTheme & theme, int number, const FullSendDriveStatus & drive, float left, float top, float width) const;
+    float  DrawRun       (IDxuiTextRenderer & text, const std::wstring & run, float left, float top, float width, uint32_t color, DxuiFontWeight weight) const;
+    struct LegendEntry
+    {
+        uint32_t         color;
+        const wchar_t  * label;
+        bool             noData = false;
+    };
+
+    std::vector<LegendEntry>  GetLegendEntries (const IDxuiTheme & theme) const;
+
     void   DrawLine      (IDxuiTextRenderer & text, const std::wstring & line, float left, float top, float width, uint32_t color, bool heading = false, DxuiTextHAlign align = DxuiTextHAlign::Left) const;
     void   PaintBar      (IDxuiPainter & painter, const IDxuiTheme & theme, const FullSendDriveStatus & drive, float left, float top, float width, bool isGrowing) const;
     void   PaintProgress (IDxuiPainter & painter, float left, float top, float width, float height, bool isGrowing) const;
@@ -184,7 +208,7 @@ private:
     };
 
     using                 Maps        = std::array<Map, FullSendScreen::kDrives>;
-    static constexpr int  kFullDrives = 4;   // drawn whole; past this, drives that aren't busy are compact
+    static constexpr int  kFullDrives = 4;   // drives shown; past this, the ones used most recently
 
     using MapItems = std::array<DxuiMagnifiedItem, FullSendDriveStatus::kTracks>;
     using MapSpans = std::array<DxuiMagnifiedSpan, FullSendDriveStatus::kTracks>;
@@ -197,8 +221,8 @@ private:
     void   LayMap            (int drive, float pointer, float strength, MapSpans & outSpans) const;
     void   UpdateCover       (float strength) const;
     void   PaintCells        (IDxuiPainter & painter, const IDxuiTheme & theme, const FullSendDriveStatus & drive, const Map & map, const MapSpans & spans) const;
-    float  PaintCompactDrive (IDxuiTextRenderer & text, const IDxuiTheme & theme, int number, const FullSendDriveStatus & drive, float left, float top, float width) const;
 
+    static bool      IsBusy       (const FullSendDriveStatus & drive);
     static void      MakeMapItems (const Map & map, MapItems & outItems);
     static uint32_t  GetCellColor (const FullSendDriveStatus & drive, int track, const IDxuiTheme & theme);
     static void      PaintNoData  (IDxuiPainter & painter, const IDxuiTheme & theme, float left, float top, float width, float height);
@@ -217,6 +241,8 @@ private:
     mutable std::vector<Row>   m_rows;
     mutable RECT               m_activity    = {};
     mutable RECT               m_disksArea   = {};
+    mutable int                m_diskRows    = kDiskRows;   // the disks done rows that fit above the activity
+    LONG                       m_floorPx     = 0;           // the top of the dialog's buttons; 0 for none
     size_t                     m_diskScroll  = 0;           // the disks done scrolled past, from the newest
     size_t                     m_lineScroll  = 0;           // the activity lines scrolled past, from the newest
     mutable Maps               m_maps        = {};
@@ -249,8 +275,8 @@ private:
 class FullSendDialog : public DxuiDialogWindow
 {
 public:
-    static constexpr int   kWidthDip  = 720;
-    static constexpr int   kHeightDip = 650;
+    static constexpr int   kWidthDip  = 840;
+    static constexpr int   kHeightDip = 670;   // the most that fits a 1080p screen at 150%, above the taskbar
     static constexpr int   kEndId     = 1001;
     static constexpr int   kFolderId  = 1002;
     static constexpr UINT  kTickMs    = 250;
@@ -312,9 +338,17 @@ protected:
     void  OnCreate     () override;
     void  OnDialogTick () override;
 
+public:
+    void  Layout       (const RECT & boundsPx, const DxuiDpiScaler & scaler) override;
+
+protected:
+
 private:
     void  Refresh      ();
     void  NoteMoved    ();
+    void  ShowLegend   (bool isPinned);
+    void  HideLegend   ();
+    void  TrackLegendHover ();
     void  AddCommand   (std::vector<DxuiPopupMenuItem> & items, const wchar_t * label, std::function<void()> dispatch);
 
     const IDxuiTheme                           * m_theme        = nullptr;
@@ -324,6 +358,9 @@ private:
     FullSendPanel::View                          m_view;
     FullSendPanel                              * m_panel        = nullptr;
     DxuiButton                                 * m_endButton    = nullptr;
+    DxuiIconButton                             * m_legendButton = nullptr;
+    DxuiPopupHost                              * m_legendPopup  = nullptr;
+    bool                                         m_isLegendPinned = false;
     DxuiTooltip                                  m_tooltip;
     UINT                                         m_tickMs       = kTipTickMs;
     int64_t                                      m_refreshedMs  = 0;
