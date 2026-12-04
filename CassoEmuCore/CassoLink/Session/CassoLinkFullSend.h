@@ -69,6 +69,13 @@ public:
     //  The Apple's history line for a session that ended for `reason`.
     static std::string  DescribeEnd (FullSendSession::EndReason reason, int sent, int bad, int duplicates);
 
+    //  Waits up to limitMs for an image's boot result in `status`, calling
+    //  keepAlive once for each slice of the wait with the slice's length. A
+    //  failure from keepAlive ends the wait.
+    static constexpr DWORD  s_kBootPollMs = 100;
+
+    static HRESULT  AwaitBootResult (const FullSendStatus & status, const std::string & file, DWORD limitMs, const std::function<HRESULT (DWORD)> & keepAlive);
+
     //  The clocks a FullSendStatus is made with: seconds for times left,
     //  and the time of day for each activity line.
     static double       GetSeconds   ();
@@ -87,7 +94,6 @@ private:
     HRESULT  ReadTrackOnce (int drive, int track, std::vector<Byte> & ioImage, std::vector<std::pair<int, int>> & outUnreadable);
 
     static constexpr DWORD  s_kBootWaitMs = 90000;
-    static constexpr DWORD  s_kBootPollMs = 100;
 
     CassoLinkSession   & m_session;
     LinkOperation      * m_operation = nullptr;

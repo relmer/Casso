@@ -1064,25 +1064,54 @@ std::string CassoLinkFullSend::GetModelName()
 //
 //  CassoLinkFullSend::AwaitBoot
 //
-//  The result arrives from the thread that boots the image, and the wait ends
-//  as it does; the slices are for a stop. With none by the time limit, the
-//  session goes on, and the result is in the window when it arrives.
+//  The result arrives from the thread that boots the image. With none by the
+//  time limit, the session goes on, and the result is in the window when it
+//  arrives. Each slice checks for a stop and sends a busy Idle after the
+//  program's Ready (CassoLinkHost::AnswerBusy): the program counts the PC as gone
+//  after a few seconds with no packet, and a boot can take longer.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT CassoLinkFullSend::AwaitBoot (const std::string & file)
+{
+    return AwaitBootResult (m_status, file, s_kBootWaitMs, [this] (DWORD sliceMs)
+    {
+        HRESULT  hr = S_OK;
+
+
+
+        hr = CheckStop();
+        CHR (hr);
+
+        hr = m_session.m_host->AnswerBusy (sliceMs);
+        CHR (hr);
+
+    Error:
+        return hr;
+    });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkFullSend::AwaitBootResult
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoLinkFullSend::AwaitBootResult (const FullSendStatus & status, const std::string & file, DWORD limitMs, const std::function<HRESULT (DWORD)> & keepAlive)
 {
     HRESULT    hr    = S_OK;
     ULONGLONG  began = GetTickCount64();
 
 
 
-    while (!m_status.HasBoot (file) && GetTickCount64() - began < s_kBootWaitMs)
+    while (!status.HasBoot (file) && GetTickCount64() - began < limitMs)
     {
-        hr = CheckStop();
+        hr = keepAlive (s_kBootPollMs);
         CHR (hr);
-
-        (void) m_status.WaitForBoot (file, s_kBootPollMs);
     }
 
 Error:

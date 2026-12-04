@@ -606,6 +606,48 @@ public:
         Assert::AreEqual (std::string ("Full Send: 15 sent, 0 bad, 1 dup"), CassoLinkFullSend::DescribeEnd (FullSendSession::EndReason::Quit, 15, 0, 1));
     }
 
+    //  The Apple counts the PC as gone after a few seconds with no packet, so
+    //  keepAlive is called for each slice of the wait for a boot result, and
+    //  not after the result arrives.
+    TEST_METHOD (TheWaitForABootResult_CallsKeepAliveEachSlice_UntilTheResultArrives)
+    {
+        FullSendStatus      status { [] () { return 0.0; }, [] () { return std::string(); } };
+        std::vector<DWORD>  slices;
+
+
+
+        AssertSucceeded (CassoLinkFullSend::AwaitBootResult (status, "0001.dsk", 90000, [&status, &slices] (DWORD sliceMs)
+        {
+            slices.push_back (sliceMs);
+
+            if (slices.size() == 3)
+            {
+                status.SetBoot ("0001.dsk", FullSendManifest::kBootBooted);
+            }
+
+            return S_OK;
+        }));
+
+        Assert::AreEqual<size_t> (3, slices.size(), L"one call for each slice, and none after the result");
+        Assert::AreEqual<DWORD>  (CassoLinkFullSend::s_kBootPollMs, slices.front());
+    }
+
+    //  A link that fails while a boot result is awaited ends the wait with
+    //  the link's error.
+    TEST_METHOD (TheWaitForABootResult_EndsWithTheLinksError)
+    {
+        FullSendStatus  status { [] () { return 0.0; }, [] () { return std::string(); } };
+        int             calls  = 0;
+        HRESULT         hr     = S_OK;
+
+
+
+        hr = CassoLinkFullSend::AwaitBootResult (status, "0001.dsk", 90000, [&calls] (DWORD) { calls++; return HRESULT_FROM_WIN32 (ERROR_BROKEN_PIPE); });
+
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_BROKEN_PIPE), hr);
+        Assert::AreEqual (1, calls);
+    }
+
     //  An image that is booted is awaited with VALIDATING on the Apple, and
     //  one that did not boot is on the Apple at the pause that follows.
     TEST_METHOD (Session_AnImageBeingBooted_IsAwaited_AndItsResultIsAtThePauseThatFollows)
