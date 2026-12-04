@@ -451,6 +451,11 @@ void BlockEditController::SaveToPreservedCopy()
 
                                  m_parts.view.Refresh();
 
+                                 if (!isSaved)
+                                 {
+                                     m_parts.dialogs.ShowError (m_note);
+                                 }
+
                                  if (isClosing)
                                  {
                                      m_parts.frame.CloseWindow();
@@ -864,7 +869,7 @@ void BlockEditController::QueueWrite (BlockInspectorModel * model, const std::ws
                                  //  A close after Save waits for the other image's write.
                                  m_isCloseAfterSave = m_isCloseAfterSave && isSaved && !isClosing;
                                  m_note             = isSaved ? done + L" " + fileName
-                                                              : (result->message.empty() ? L"The edits weren't saved." : result->message);
+                                                              : L"The edits to " + fileName + L" weren't saved." + (result->message.empty() ? std::wstring() : L" " + result->message);
 
                                  if (isA && m_parts.model.GetOtherModel() != nullptr)
                                  {
@@ -873,6 +878,11 @@ void BlockEditController::QueueWrite (BlockInspectorModel * model, const std::ws
                                  }
 
                                  m_parts.view.Refresh();
+
+                                 if (!isSaved)
+                                 {
+                                     m_parts.dialogs.ShowError (m_note);
+                                 }
 
                                  if (isClosing)
                                  {
@@ -953,6 +963,11 @@ void BlockEditController::SaveEditedCopy()
                                  m_note = SUCCEEDED (result->hr) ? L"Saved a copy with the pending edits to " + target.filename().wstring()
                                                                  : L"Not saved: the copy could not be written to " + target.filename().wstring();
                                  m_parts.view.Refresh();
+
+                                 if (FAILED (result->hr))
+                                 {
+                                     m_parts.dialogs.ShowError (m_note);
+                                 }
                              } });
 
 Error:
