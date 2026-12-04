@@ -197,7 +197,8 @@ struct FullSendSnapshot
 //  The time left for a sector image is from the rate of this disk's tracks
 //  once kRateTracks are read, and before that from the session's average for
 //  a disk read the same way, verified or not. A raw capture's is the
-//  capture's. With neither it is negative.
+//  capture's. With neither it is negative, as it is for a sector read with
+//  an unreadable track.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -290,6 +291,7 @@ private:
     FullSendDriveStatus & GetDrive      (int drive) { return m_snapshot.drives[GetIndex (drive)]; }
     static size_t         GetIndex      (int drive) { return (drive >= 1 && drive <= (int) FullSendScreen::kDrives) ? (size_t) drive - 1 : 0; }
     double                EstimateLeft  (size_t index, double now) const;
+    static bool           HasUnreadable (const FullSendDriveStatus & drive);
     static int            CountRead     (const FullSendDriveStatus & drive);
     void                  AddTimedLine  (const std::string & text, int drive = 0);
     static bool           IsIdle        (FullSendActivity activity);
