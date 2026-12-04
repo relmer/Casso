@@ -351,9 +351,11 @@ HRESULT CassoLinkConnector::Connect (std::stop_token stop, DWORD openAt)
     CBREx (ready, HRESULT_FROM_WIN32 (ERROR_TIMEOUT));
 
     //  An Uthernet II, the network cards and the cassette ports have no
-    //  speed to set.
+    //  speed to set. A Ready read at the link's speed is from a program
+    //  running at it, so no speed is set: a Ready sent before the Apple
+    //  rebooted would otherwise get a speed change with no reply.
     if (m_session.m_settings.transport != LinkTransport::Uthernet && m_session.m_settings.transport != LinkTransport::Udp
-        && m_session.m_settings.transport != LinkTransport::Cassette)
+        && m_session.m_settings.transport != LinkTransport::Cassette && opened != m_session.m_settings.baud)
     {
         LinkProgram::GetSpeedControl (linkBaud, control);
 

@@ -242,6 +242,30 @@ public:
 
 
 
+    //  A Ready read at the link's speed is from a program running at it. A
+    //  Ready sent before the Apple rebooted would otherwise get a speed
+    //  change with no reply, and the connect would time out.
+    TEST_METHOD (AnAppleAtTheLinksSpeed_GetsNoSpeedChange)
+    {
+        Rig                rig;
+        CassoLinkSettings  settings;
+
+        rig.factory.comPorts  = { { L"COM3", Port::Apple } };
+        rig.factory.appleBaud = 115200;
+
+        settings.name      = "Test";
+        settings.transport = LinkTransport::Serial;
+        settings.port      = "COM3";
+
+        rig.session->SetConnectTimeout (2000);
+        AssertSucceeded (rig.session->Start (settings));
+        Assert::IsTrue  (rig.sink.WaitForState (LinkState::Ready), L"connected at the link's speed");
+        Assert::IsFalse (rig.apple.speedSet.load(), L"no Set speed sent");
+    }
+
+
+
+
     TEST_METHOD (ASpeedChange_KeepsTheLinkAndItsDrives_ThroughAPortOpenedAgain)
     {
         Rig                rig;
