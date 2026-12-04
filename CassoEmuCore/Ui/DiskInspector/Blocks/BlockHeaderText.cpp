@@ -7,6 +7,7 @@
 #include "Ui/DiskInspector/Blocks/BlockHeaderText.h"
 #include "Ui/DiskInspector/InspectorHexLook.h"
 #include "Core/NumberFormat.h"
+#include "Core/UnicodeSymbols.h"
 
 
 
@@ -151,6 +152,7 @@ BlockBoxLabel BlockHeaderText::BuildBoxLabel (const BlockInspectorModel & model,
 BlockBoxLabel BlockHeaderText::FormatBoxLabel (uint32_t block, const std::wstring & role, const std::wstring & owners, const std::wstring & problem)
 {
     std::wstring   head  = L"Block " + NumberFormat::FormatInteger (block);
+    std::wstring   dot   = std::wstring (L" ") + s_kpszMiddleDot + L" ";
     std::wstring   files;
     std::wstring   path;
     size_t         start = 0;
@@ -182,12 +184,12 @@ BlockBoxLabel BlockHeaderText::FormatBoxLabel (uint32_t block, const std::wstrin
         start  = end + 1;
     }
 
-    label.full = head + (role.empty() ? std::wstring() : L" - " + role);
+    label.full = head + (role.empty() ? std::wstring() : dot + role);
 
     if (!files.empty())
     {
-        label.full  += L" - " + files;
-        label.brief  = role.empty() ? std::wstring() : head + L" - " + files;
+        label.full  += dot + files;
+        label.brief  = role.empty() ? std::wstring() : head + dot + files;
     }
 
     return label;

@@ -2,6 +2,7 @@
 #include "Devices/Disk/Inspector/Blocks/BlockFieldList.h"
 #include "Ui/DiskInspector/Blocks/BlockHeaderText.h"
 #include "Ui/DiskInspector/InspectorHexLook.h"
+#include "Core/UnicodeSymbols.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -21,6 +22,13 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 TEST_CLASS (BlockHeaderTextTests)
 {
 public:
+
+    //  The separator between a box label's parts.
+    static std::wstring Dot()
+    {
+        return std::wstring (L" ") + s_kpszMiddleDot + L" ";
+    }
+
 
     TEST_METHOD (ByteTip_WithNoMark_HasNoNote)
     {
@@ -67,8 +75,8 @@ public:
 
 
 
-        Assert::AreEqual (std::wstring (L"Block 90 - File data - ADTPRO.BIN"), label.full);
-        Assert::AreEqual (std::wstring (L"Block 90 - ADTPRO.BIN"),             label.brief);
+        Assert::AreEqual (L"Block 90" + Dot() + L"File data" + Dot() + L"ADTPRO.BIN", label.full);
+        Assert::AreEqual (L"Block 90" + Dot() + L"ADTPRO.BIN",                         label.brief);
     }
 
 
@@ -78,7 +86,7 @@ public:
 
 
 
-        Assert::AreEqual (std::wstring (L"Block 0 - Boot blocks"), label.full);
+        Assert::AreEqual (L"Block 0" + Dot() + L"Boot blocks", label.full);
         Assert::IsTrue   (label.brief.empty());
     }
 
@@ -89,7 +97,7 @@ public:
 
 
 
-        Assert::AreEqual (std::wstring (L"Block 7 - File data - A, B"), label.full);
+        Assert::AreEqual (L"Block 7" + Dot() + L"File data" + Dot() + L"A, B", label.full);
     }
 
 
