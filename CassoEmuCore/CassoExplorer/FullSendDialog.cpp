@@ -1076,7 +1076,11 @@ void FullSendPanel::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, con
     float                section = m_scaler.ToPxf (kSectionGapDip);
     float                top     = (float) bounds.top;
     float                bottom  = 0.0f;
-    float                listTop = 0.0f;
+    float                lineH   = m_scaler.ToPxf (kLineDip);
+    float                floorPx = 0.0f;
+    float                spare   = 0.0f;
+    float                grow    = 0.0f;
+    float                gapPx   = 0.0f;
     std::vector<size_t>  shown;
     int                  present = 0;
     float                gain    = m_magnifier.GetStrength ((int64_t) GetTickCount64());
@@ -1140,11 +1144,38 @@ void FullSendPanel::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, con
         shown.resize (kFullDrives);
     }
 
+    //  The rows below the drives share the room left: the gaps between the
+    //  drives widen first, then the activity gains lines, and the disks done
+    //  list has the rest, between kMinDiskRows and kDiskRows rows.
+    m_lineRows = kActivityRows;
+    m_diskRows     = kDiskRows;
+    gapPx          = m_scaler.ToPxf (kDriveGapDip);
+
+    if (!m_view.isJob)
+    {
+        floorPx = (float) ((m_floorPx > bounds.top) ? std::min (bounds.bottom, m_floorPx) : bounds.bottom);
+        spare   = floorPx - top - m_scaler.ToPxf (kHeadingDip) * 2.0f - lineH * (float) (kActivityRows + kMinDiskRows) - section - gapPx * (float) shown.size();
+
+        for (size_t i : shown)
+        {
+            spare -= GetDriveHeight (m_view.snapshot.drives[i]);
+        }
+
+        spare  = std::max (0.0f, spare);
+        grow   = std::min (spare, m_scaler.ToPxf (kDriveGapMaxDip - kDriveGapDip) * (float) shown.size());
+        gapPx += shown.empty() ? 0.0f : grow / (float) shown.size();
+        spare -= grow;
+
+        m_lineRows = kActivityRows + std::min ((int) (spare / lineH), kActivityMax - kActivityRows);
+        spare         -= lineH * (float) (m_lineRows - kActivityRows);
+        m_diskRows     = std::min (kMinDiskRows + (int) (spare / lineH), kDiskRows);
+    }
+
     bottom = top;
 
     for (size_t i : shown)
     {
-        bottom = PaintDrive (painter, text, theme, (int) i + 1, m_view.snapshot.drives[i], left, bottom, width) + m_scaler.ToPxf (kDriveGapDip);
+        bottom = PaintDrive (painter, text, theme, (int) i + 1, m_view.snapshot.drives[i], left, bottom, width) + gapPx;
     }
 
     //  A magnified map's cells are drawn over the text near them: the text
@@ -1158,21 +1189,13 @@ void FullSendPanel::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, con
         PaintCells (painter, theme, m_view.snapshot.drives[(size_t) m_hotDrive], m_maps[(size_t) m_hotDrive], spans);
     }
 
-    top = bottom + section * 0.5f;
-
+    //  The activity is under the drives it's about; the disks done are last.
+    top = PaintActivity (painter, text, theme, bottom) + section;
 
     if (!m_view.isJob)
     {
-        //  The activity is at the bottom across the whole width. The disks
-        //  done list has as many rows as fit above it, up to kDiskRows.
-        listTop    = (float) ((m_floorPx > bounds.top) ? std::min (bounds.bottom, m_floorPx) : bounds.bottom) - section * 0.5f - m_scaler.ToPxf (kHeadingDip) - m_scaler.ToPxf (kLineDip) * kActivityRows;
-        m_diskRows = std::clamp ((int) ((listTop - section * 0.5f - top - m_scaler.ToPxf (kHeadingDip)) / m_scaler.ToPxf (kLineDip)), 1, kDiskRows);
-
-        top = PaintDisks (painter, text, theme, top) + section;
-        top = std::max (top, listTop);
+        PaintDisks (painter, text, theme, top);
     }
-
-    PaintActivity (painter, text, theme, top);
 
     painter.PopClipRect();
 }
@@ -1183,9 +1206,36 @@ void FullSendPanel::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, con
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  FullSendPanel::PaintDrive
+//  FullSendPanel::GetDriveHeight
 //
-//  A drive's heading and state, its disk's title, the map of its tracks with
+//  A drive's row's height as PaintDrive draws it, without its gap.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+float FullSendPanel::GetDriveHeight (const FullSendDriveStatus & drive) const
+{
+    float  space  = std::max (1.0f, std::floor (m_scaler.ToPxf (1.0f)));
+    float  height = m_scaler.ToPxf (kHeadingDip) + space * 2.0f + m_scaler.ToPxf (kBarDip) + space * 2.0f;
+    bool   detail = IsBusy (drive) && (drive.IsBlockDisk() || !DescribeCapture (drive).empty());
+
+
+
+    if (!drive.IsBlockDisk())
+    {
+        height += m_scaler.ToPxf (kMapCellDip) + space * 4.0f;
+    }
+
+    return height + (detail ? m_scaler.ToPxf (kLineDip) : 0.0f);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendPanel::PaintDrive
+////  A drive's heading and state, its disk's title, the map of its tracks with
 //  the quarter tracks of a raw capture, its progress bar, and its times.
 //  Returns the bottom.
 //
@@ -1716,7 +1766,7 @@ float FullSendPanel::PaintActivity (IDxuiPainter & painter, IDxuiTextRenderer & 
     DrawLine (text, L"Activity", left, top, width, theme.HeadingForeground(), true);
     top += m_scaler.ToPxf (kHeadingDip);
 
-    m_activity = RECT { (LONG) left, (LONG) top, (LONG) (left + width), (LONG) (top + lineH * kActivityRows) };
+    m_activity = RECT { (LONG) left, (LONG) top, (LONG) (left + width), (LONG) (top + lineH * m_lineRows) };
 
     while (first > 0)
     {
@@ -1733,7 +1783,7 @@ float FullSendPanel::PaintActivity (IDxuiPainter & painter, IDxuiTextRenderer & 
         rows[i] = (measured > width - time - drive) ? 2 : 1;
         textH   = (height > 0.0f) ? std::min (height, lineH) : textH;
 
-        if (used + rows[i] > kActivityRows)
+        if (used + rows[i] > m_lineRows)
         {
             break;
         }
@@ -1767,7 +1817,8 @@ float FullSendPanel::PaintActivity (IDxuiPainter & painter, IDxuiTextRenderer & 
         top += blockH;
     }
 
-    return top;
+    //  The list keeps its height with fewer lines, so the disks done don't move.
+    return std::max (top, (float) m_activity.bottom);
 }
 
 
