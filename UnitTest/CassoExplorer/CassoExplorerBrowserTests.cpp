@@ -975,6 +975,63 @@ public:
     }
 
 
+    //  The second read starts before the first one's thread ends, and the
+    //  first one's results are discarded.
+    TEST_METHOD (AbandonedSearch_StopsAndRunsAgainWhenAskedFor)
+    {
+        static constexpr int  s_kTries = 2000;
+
+        Host                                host;
+        FakeRecycleBin                      shell;
+        std::shared_ptr<std::atomic<bool>>  release = std::make_shared<std::atomic<bool>> (false);
+        std::shared_ptr<std::atomic<int>>   reads   = std::make_shared<std::atomic<int>> (0);
+        Location                            search  = Location::MakeShellFolder (SearchQuery::MakeId (kDisks, L"dos"), SearchQuery::GetLabel (kDisks));
+
+
+        host.browser.SetShellVerbs (&shell);
+        host.browser.GetShellListings().SetTarget (reinterpret_cast<HWND> ((INT_PTR) 1), WM_NULL);
+        host.browser.GetShellListings().SetLister ([release, reads] (const std::wstring &, std::vector<IShellItemVerbs::ShellFolderItem> &)
+        {
+            ++*reads;
+
+            while (!release->load())
+            {
+                std::this_thread::sleep_for (std::chrono::milliseconds (1));
+            }
+
+            return S_OK;
+        });
+
+        host.browser.GetNavigator().NavigateToLocation (search);
+        host.browser.GetNavigator().DuplicateTab (0);
+        host.browser.AbandonSearch();
+        Assert::IsTrue  (host.browser.IsSearchRunning (search), L"Another tab is on it");
+
+        host.browser.GetNavigator().CloseOtherTabs (host.browser.GetBrowserModel().GetActiveIndex());
+        host.browser.AbandonSearch();
+        Assert::IsFalse (host.browser.IsSearchRunning (search));
+
+        host.browser.GetNavigator().NavigateToLocation (Location::MakeHostFolder (kDisks));
+        host.browser.GetNavigator().NavigateToLocation (search);
+        Assert::IsTrue  (host.browser.IsSearchRunning(), L"Asked for again, it runs again");
+
+        for (int at = 0; at < s_kTries && reads->load() < 2; at++)
+        {
+            std::this_thread::sleep_for (std::chrono::milliseconds (5));
+        }
+
+        Assert::AreEqual (2, reads->load());
+        release->store (true);
+
+        for (int at = 0; at < s_kTries && host.browser.IsSearchRunning(); at++)
+        {
+            std::this_thread::sleep_for (std::chrono::milliseconds (5));
+        }
+
+        Assert::IsFalse (host.browser.IsSearchRunning());
+    }
+
+
     TEST_METHOD (SelectingFiles_PreviewsByType)
     {
         Host          host;

@@ -865,6 +865,42 @@ void CassoExplorerBrowser::StopSearch()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CassoExplorerBrowser::AbandonSearch
+//
+//  The results are dropped, not just cut short, so going Back to the search
+//  runs it again rather than listing part of it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoExplorerBrowser::AbandonSearch()
+{
+    Location  location = GetLocation();
+    bool      isShared = false;
+
+
+
+    if (!IsSearchRunning (location))
+    {
+        return;
+    }
+
+    for (size_t index = 0; index < m_model.GetTabCount(); index++)
+    {
+        isShared = isShared || (index != m_model.GetActiveIndex() && m_model.GetTab (index).location.path == location.path);
+    }
+
+    if (!isShared)
+    {
+        m_shellListings.Discard (s_kListKey + location.path);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CassoExplorerBrowser::RenameSearchRow
 //
 ////////////////////////////////////////////////////////////////////////////////

@@ -165,6 +165,9 @@ public:
     bool                              IsSearchRunning       (const Location & location);
     void                              StopSearch            ();
 
+    //  For a search another one replaces: the list's running search is stopped
+    //  and its results dropped, unless another tab is on it.
+    void                              AbandonSearch         ();
     bool                              IsTabPreview          () { return m_model.HasTabs() && m_model.GetActiveTab().previewOpen; }
     void                              SetTabPreviewExpanded (bool expanded) { if (m_model.HasTabs()) { m_model.GetActiveTab().previewExpanded = expanded; } }
     bool                              IsTabPreviewExpanded  () const { return m_model.HasTabs() && m_model.GetActiveTab().previewExpanded; }
