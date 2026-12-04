@@ -1713,6 +1713,7 @@ same disk again, and Archon. The images are in `Downloads\Casso Full Send\CPM`.
 | Archon, 0015 to 0019 | D2 | Raw captures that don't boot | 32:59 to 37:31 |
 | Archon, 0020 | D1 | Raw capture that boots | 34:34 |
 | Archon, 0021 | D2 | Raw capture that boots | 35:10 |
+| Music+Archon, 0022 | D1 | Raw capture that boots | 34:49 |
 
 Each Archon capture is 642 to 666 reads, 16 at 10 cycles and 3 others on most
 tracks: about 12 minutes of stepping and reading and about 19 minutes of
@@ -1736,7 +1737,55 @@ stale "Ready" from the //c led to a speed change the //c didn't answer, and
 the link took 34 seconds to connect. Renaming captures of the same disk can
 move a name to another capture, since their manifest rows have the same hash.
 
-The time left on screen wasn't compared with the time taken on this walk.
+Time left on screen for 0022: 4 to 5 minutes at track 0 of the raw capture,
+then 3:30 taken and 31:06 left at track 1, 34:36 in all, against 34:49. The
+estimate at track 0 counts only the whole reads (T1557). From track 1 it is
+within 1%; on an emulated //c on 2026-11-16 it was about 20% low.
+
+0022 is a second Archon disk with data on tracks 5 and 6, which the first has
+blank. Its tracks are about 0.7% longer, so it was written on a slower drive.
+On the other tracks, 88% to 90% of 0020's 16-byte stretches are found in
+0022, the same as between 0020 and 0021, two reads of one disk.
+
+## Plain tracks and 13-sector sends on the owner's //c (T1555, T1563, T1564, 2026-12-03)
+
+The owner ran raw captures and Full Send on the //c with a build that captures
+a plain track from its 3 whole reads. The images are in
+`Downloads\Casso Full Send`.
+
+| Disk | Result | Time taken |
+|---|---|---|
+| Archon (Karateka disk), D2 | Plain tracks, the game runs | 7 min |
+| Wizardry I boot disk | Plain tracks, boots to the animated title | 14 min |
+| Ultima IV boot disk | No plain tracks, 19 reads a track, boots to the title | 41:27 |
+| DOS 3.2.1 master, raw | Boots | 21:53 |
+| DOS 3.2.1 master, Full Send | Sent by sectors as a .d13, boots on the ][+ with a 13-sector Disk II | 0:44 |
+
+Archon took about 35 minutes before plain tracks. The boot check of a sent
+image no longer ends in "Link lost" on the Apple (T1563).
+
+Found and left as is:
+
+- Ultima IV can't be captured from 3 reads. Its address fields have no DE AA
+  epilog, and its loader reads the zero bits in the junk after each one. An
+  image whose zero bits were estimated from 3 reads stopped at the copyright
+  screen; with the zero bits from the 19 reads, it booted.
+- Stopping the timing reads early isn't worth it. Tracks settle after 6 to 8
+  reads, and each stop rule we tested ended wrong on 5 to 10 of 35 tracks.
+- Archon tracks 5 and 6 are unformatted, so they aren't in the image.
+- Ultima III has gaps with 1 or 2 sync bytes in some reads, so loosening the
+  plain test from 4 sync bytes to 3 makes only 1 of 35 tracks plain. The
+  test stays at 4. Its player disk reads only track 0 before the prompt for the
+  master disk, so a boot exercises nothing past track 0.
+
+Found and fixed: a .d13 with no boot sector was judged to boot, since the
+13-sector ROM prints ERR and runs through zeroed memory in a loop too wide
+for the stuck-loop check.
+
+Link speed (T1558): the //c's port is at its 115,200 baud maximum, about
+11 KB/s, and a raw capture sends at 3.3 to 4.6 KB/s. The Apple encodes each
+read before sending it, and that is about 60% of the sending time. The
+options are in [#198](https://github.com/relmer/Casso/issues/198).
 
 ## Block inspector redesign, unit tests only (2026-11-30)
 

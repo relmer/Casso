@@ -128,7 +128,9 @@ struct FullSendDoneDisk
 {
     FullSendRow  row;
     std::string  fileSystem;
-    double       seconds = 0.0;
+    double       seconds     = 0.0;
+    double       diskSeconds = 0.0;    // a raw capture's time on the disk, 0 for any other
+    double       lineSeconds = 0.0;    // a raw capture's time on the line, 0 for any other
 };
 
 struct FullSendLine
@@ -140,15 +142,17 @@ struct FullSendLine
 
 struct FullSendTotals
 {
-    int       sent        = 0;
-    int       duplicates  = 0;
-    int       rawCaptures = 0;
-    int       blanks      = 0;      // formatted disks with no files, which weren't sent
-    int       badSectors  = 0;      // disks with an unreadable or unreliable sector
-    double    elapsed     = 0.0;    // the session's time, less idle
-    double    idle        = 0.0;    // the time spent waiting for the user: to begin, for a disk and a key, and for a prefix
-    double    average     = 0.0;    // seconds a disk, over the disks sent; 0 with none
-    uint64_t  bytes       = 0;
+    int       sent               = 0;
+    int       duplicates         = 0;
+    int       rawCaptures        = 0;
+    int       blanks             = 0;      // formatted disks with no files, which weren't sent
+    int       badSectors         = 0;      // disks with an unreadable or unreliable sector
+    double    elapsed            = 0.0;    // the session's time, less idle
+    double    idle               = 0.0;    // the time spent waiting for the user: to begin, for a disk and a key, and for a prefix
+    double    average            = 0.0;    // seconds a disk, over the disks sent; 0 with none
+    double    captureDiskSeconds = 0.0;    // the raw captures' time on the disk, summed
+    double    captureLineSeconds = 0.0;    // the raw captures' time on the line, summed
+    uint64_t  bytes              = 0;
 };
 
 

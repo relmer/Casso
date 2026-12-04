@@ -15,13 +15,16 @@
 //
 //  The position's stream (BuildStream), made once for each set of reads:
 //  whether to read a track again, the next track's marker and the WOZ all
-//  come from the stream of the same reads.
+//  come from the stream of the same reads. A plain track's is its first
+//  read's revolution (MakePlainStream), unless `raw`, which makes every
+//  stream from the reads as they are; a stream that isn't a plain track's
+//  is the raw one.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool CassoLinkCapture::MakeStream (const Position & position, Stream & outStream, bool & outUnstable, bool tolerant)
+bool CassoLinkCapture::MakeStream (const Position & position, Stream & outStream, bool & outUnstable, bool tolerant, bool raw)
 {
-    uint64_t    key  = HashReads (position, tolerant);
+    uint64_t    key  = HashReads (position, tolerant, raw);
     MadeStream  made;
     bool        have = false;
 
@@ -40,7 +43,18 @@ bool CassoLinkCapture::MakeStream (const Position & position, Stream & outStream
 
     if (!have)
     {
-        made.made = BuildStream (position, made.stream, made.unstable, tolerant);
+        if (raw)
+        {
+            made.made = BuildStream (position, made.stream, made.unstable, tolerant);
+        }
+        else if (IsPlainTrack (position))
+        {
+            made.made = MakePlainStream (position, made.stream);
+        }
+        else
+        {
+            made.made = MakeStream (position, made.stream, made.unstable, tolerant, true);
+        }
 
         std::lock_guard<std::mutex>  lock (s_madeLock);
 
@@ -67,11 +81,11 @@ bool CassoLinkCapture::MakeStream (const Position & position, Stream & outStream
 //  CassoLinkCapture::HashReads
 //
 //  A 64-bit FNV-1a hash of a position's number, its reads and their delays,
-//  and the tolerant flag: what a stream is made from.
+//  and the tolerant and raw flags: what a stream is made from.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-uint64_t CassoLinkCapture::HashReads (const Position & position, bool tolerant)
+uint64_t CassoLinkCapture::HashReads (const Position & position, bool tolerant, bool raw)
 {
     uint64_t  hash = s_kFnvBasis;
 
@@ -84,6 +98,7 @@ uint64_t CassoLinkCapture::HashReads (const Position & position, bool tolerant)
 
     mix ((uint64_t) position.position);
     mix (tolerant ? 1 : 0);
+    mix (raw ? 1 : 0);
     mix (position.reads.size());
 
     for (const std::vector<Byte> & read : position.reads)
@@ -143,6 +158,154 @@ bool CassoLinkCapture::BuildStream (const Position & position, Stream & outStrea
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CassoLinkCapture::MakePlainStream
+//
+//  A plain track's stream (IsPlainTrack): its first read's revolution, from
+//  the start BuildStream's has, and s_kPlainSyncZeros zero bits after each
+//  sync byte that ends a gap and none after any other byte. A byte of a
+//  gap's junk is weak where the stream of the first kWholeReads reads as
+//  they are (BuildStream) marks it weak; no other byte is. Those marks are
+//  taken only from a stream that isn't unstable, with the same start and a
+//  length within s_kPlainRawShift bytes of the track's. A gap's marks are
+//  taken from the place in that stream that has the gap's junk, up to
+//  s_kPlainRawShift bytes from the gap's place (FindRawShift); a gap whose
+//  junk is at no such place has no weak bytes. It is quiet, so no more
+//  reads are made to count its zero bits.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoLinkCapture::MakePlainStream (const Position & position, Stream & outStream)
+{
+    PlainTurn  turn;
+    Position   first;
+    Stream     raw;
+    bool       unstable = false;
+    bool       hasRaw   = false;
+    bool       made     = false;
+
+
+
+    outStream          = Stream();
+    outStream.position = position.position;
+    outStream.quiet    = true;
+
+    made = CheckPlainReads (position) && ReadPlainTurn (position.reads[0], position.position / 4, turn);
+
+    if (made)
+    {
+        CutToWholeReads (position, first);
+
+        hasRaw = MakeStream (first, raw, unstable, true, true) && !unstable && raw.start == turn.start && IsRawNearLength (raw.bytes.size(), turn.revolution.size());
+    }
+
+    outStream.start = turn.start;
+    outStream.bytes = turn.revolution;
+    outStream.weak.assign (outStream.bytes.size(), false);
+    outStream.zeros.assign (outStream.bytes.size(), 0);
+
+    for (size_t at = 0; at < outStream.zeros.size() && at < turn.syncs.size(); at++)
+    {
+        outStream.zeros[at] = turn.syncs[at] ? s_kPlainSyncZeros : 0;
+    }
+
+    for (size_t gap = 0; hasRaw && gap < turn.junk.size(); gap++)
+    {
+        size_t  length = outStream.bytes.size();
+        int     shift  = 0;
+
+        if (!FindRawShift (raw, outStream.bytes, turn.junk[gap], turn.junkAt[gap], shift))
+        {
+            continue;
+        }
+
+        for (size_t each = 0; each < turn.junk[gap].size(); each++)
+        {
+            size_t  at = (turn.junkAt[gap] + each) % length;
+
+            outStream.weak[at] = raw.weak[(size_t) ((ptrdiff_t) at + shift)];
+        }
+    }
+
+    ToBits (outStream, outStream.bits, outStream.starts);
+
+    return made;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkCapture::IsRawNearLength
+//
+//  Whether the raw stream's revolution is at most s_kPlainRawShift bytes
+//  longer or shorter than the plain track's. Where the raw stream frames the
+//  revolution with a byte more or fewer, the bytes after that place are that
+//  much later or earlier than the plain track's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoLinkCapture::IsRawNearLength (size_t rawLength, size_t plainLength)
+{
+    size_t  difference = rawLength > plainLength ? rawLength - plainLength : plainLength - rawLength;
+
+
+
+    return difference <= s_kPlainRawShift;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkCapture::FindRawShift
+//
+//  Whether the raw stream has a gap's junk, `junk` at `junkAt` in the plain
+//  track's revolution `plain`, up to s_kPlainRawShift bytes from that place,
+//  and that shift: 0 first, then 1, then -1. A shift that puts a byte
+//  outside the raw stream doesn't match.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoLinkCapture::FindRawShift (const Stream & raw, const std::vector<Byte> & plain, const std::vector<Byte> & junk, size_t junkAt, int & outShift)
+{
+    static constexpr int  kShifts[] = { 0, 1, -1 };
+    size_t                length    = plain.size();
+    bool                  found     = false;
+
+
+
+    for (size_t which = 0; !found && which < std::size (kShifts); which++)
+    {
+        bool  same = true;
+
+        for (size_t each = 0; same && each < junk.size(); each++)
+        {
+            size_t     in = (junkAt + each) % length;
+            ptrdiff_t  at = (ptrdiff_t) in + kShifts[which];
+
+            same = at >= 0 && (size_t) at < raw.bytes.size() && (raw.bytes[(size_t) at] | 0x80) == (plain[in] | 0x80);
+        }
+
+        if (same)
+        {
+            found    = true;
+            outShift = kShifts[which];
+        }
+    }
+
+    return found;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CassoLinkCapture::CollectMarks
 //
 //  The first read's revolution, from a stable start (FindReference), made the
@@ -192,12 +355,12 @@ bool CassoLinkCapture::CollectMarks (const Position & position, Stream & outStre
             aligned.insert (alignment.read);
         }
 
-        //  Reads at kLoudDelay are for counting zero bits, so only the
+        //  Reads at kZeroBitDelay are for counting zero bits, so only the
         //  whole reads count toward a track read more than kWholeReads times.
         size_t  whole = (size_t) std::count_if (position.reads.begin(), position.reads.end(), [&position, first = position.reads.data()] (const std::vector<Byte> & read)
-            { size_t index = (size_t) (&read - first); return !(index < position.delays.size() && position.delays[index] == kLoudDelay); });
+            { size_t index = (size_t) (&read - first); return !(index < position.delays.size() && position.delays[index] == kZeroBitDelay); });
         size_t  wholeAligned = (size_t) std::count_if (aligned.begin(), aligned.end(), [&position] (size_t read)
-            { return !(read < position.delays.size() && position.delays[read] == kLoudDelay); });
+            { return !(read < position.delays.size() && position.delays[read] == kZeroBitDelay); });
 
         tolerant = tolerant || whole > kWholeReads;
         noisy    = noisy && (!noisyUnstable || (tolerant && wholeAligned * 2 > whole));
@@ -231,23 +394,23 @@ bool CassoLinkCapture::CollectMarks (const Position & position, Stream & outStre
 
     for (const Alignment & alignment : alignments)
     {
-        const std::vector<Byte>  & bytes = position.reads[alignment.read];
-        Byte                       code  = alignment.read < position.delays.size() ? position.delays[alignment.read] : 0;
-        int                        delay = (code == 1) ? 1 : (code == kLoudDelay ? 2 : 0);
-        bool                       loud  = code == kLoudDelay;
+        const std::vector<Byte>  & bytes    = position.reads[alignment.read];
+        Byte                       code     = alignment.read < position.delays.size() ? position.delays[alignment.read] : 0;
+        int                        delay    = (code == 1) ? 1 : (code == kZeroBitDelay ? 2 : 0);
+        bool                       zeroBits = code == kZeroBitDelay;
 
-        //  A read at kLoudDelay samples a protected stretch with other
+        //  A read at kZeroBitDelay samples a protected stretch with other
         //  timing than the whole reads, and there are more of them, so weak
         //  bytes are found from the whole reads only.
-        ordinary += loud ? 0 : 1;
+        ordinary += zeroBits ? 0 : 1;
 
         for (size_t at = 0; at < length; at++)
         {
             int  mine = alignment.map[at];
 
-            differs[at] += (alignment.stretch[at] && !loud) ? 1 : 0;
+            differs[at] += (alignment.stretch[at] && !zeroBits) ? 1 : 0;
 
-            if (alignment.stretch[at] && !loud && counted[at] != alignment.read)
+            if (alignment.stretch[at] && !zeroBits && counted[at] != alignment.read)
             {
                 differing[at]++;
                 counted[at] = alignment.read;
@@ -881,7 +1044,7 @@ void CassoLinkCapture::CountZeros (const std::vector<Byte> & bytes, const std::v
     std::vector<bool>                       inData (length, false);
     std::vector<bool>                       bodies;
     bool                                    quiet     = false;
-    bool                                    loud      = false;
+    bool                                    isIwm     = false;
     size_t                                  shortest  = fine ? s_kShortestRun : s_kPooledRun;
 
 
@@ -932,7 +1095,7 @@ void CassoLinkCapture::CountZeros (const std::vector<Byte> & bytes, const std::v
     //  by zero bits, so the baseline for a byte's marks is taken from the
     //  bytes that one read at most marks.
     quiet = fine && base[0] <= s_kQuietBase;
-    loud  = fine && base[0] > s_kQuietBase;
+    isIwm = fine && base[0] > s_kQuietBase;
 
     for (int delay = 0; quiet && delay < 2; delay++)
     {
@@ -1034,11 +1197,11 @@ void CassoLinkCapture::CountZeros (const std::vector<Byte> & bytes, const std::v
         bool  known  = alone && quiet && each < timed.size() && timed[each] >= 0 && (timed[each] == 0 || marked);
         bool  unsure = false;
 
-        outZeros[each] = (alone && quiet) ? CountByteZeros (marks, each, single)        : outZeros[each];
-        outZeros[each] = (alone && loud)  ? CountLoudZeros (bytes, marks, each)         : outZeros[each];
+        outZeros[each] = (alone && quiet) ? CountByteZeros (marks, each, single)   : outZeros[each];
+        outZeros[each] = (alone && isIwm) ? CountZeroBits (bytes, marks, each) : outZeros[each];
         outZeros[each] = known ? (uint8_t) timed[each] : outZeros[each];
         unsure         = !fine && alone && base[0] <= s_kQuietBase && (IsMarkedOften (marks.set[0][each], marks.read[0][each], base[0]) || IsMarkedOften (marks.set[1][each], marks.read[1][each], base[1]));
-        unsure         = unsure || (alone && base[0] > s_kQuietBase && IsLoudCandidate (marks, each));
+        unsure         = unsure || (alone && base[0] > s_kQuietBase && IsZeroBitCandidate (marks, each));
 
         outUnsure     += unsure ? 1 : 0;
         outUnsureData += (unsure && inData[each]) ? 1 : 0;
@@ -1047,14 +1210,14 @@ void CassoLinkCapture::CountZeros (const std::vector<Byte> & bytes, const std::v
     CountEndingZeros (bytes, weak, marks, outZeros);
 
     //  An address field's body and a 4-and-4 nibble have no zero bits: a
-    //  chance mark at 8 cycles there is passed over. A byte with kLoudReads
+    //  chance mark at 8 cycles there is passed over. A byte with kZeroBitReads
     //  reads at 10 cycles is counted from those alone, wherever it is.
     bodies = FindAddressBodies (bytes);
 
     for (size_t each = 0; each < length; each++)
     {
         bool  inField = (bytes[each] | 0x80) != s_kSyncByte && IsFourAndFourRun (bytes, each, each + 1, false);
-        bool  counted = loud && marks.read[2][each] >= kLoudReads;
+        bool  counted = isIwm && marks.read[2][each] >= kZeroBitReads;
 
         outZeros[each] = ((bodies[each] || inField) && !counted) ? 0 : outZeros[each];
     }
@@ -1082,8 +1245,8 @@ void CassoLinkCapture::CountZeros (const std::vector<Byte> & bytes, const std::v
 //  twice and fail. An FF is passed over: 4-and-4 nibbles in a long data
 //  field, as on Karateka's track 0, pass for an address field, and the FF
 //  after them is data that a loader reads twice with two zero bits. A byte
-//  with kLoudReads reads at 10 cycles is counted from those reads alone
-//  (CountLoudZeros): they mark a byte followed by two zero bits nearly
+//  with kZeroBitReads reads at 10 cycles is counted from those reads alone
+//  (CountZeroBits): they mark a byte followed by two zero bits nearly
 //  every time, and a //c's reads at 8 cycles mark one byte in ten by chance.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1100,7 +1263,7 @@ void CassoLinkCapture::CountEndingZeros (const std::vector<Byte> & bytes, const 
 
     for (size_t each = 0; each < bytes.size(); each++)
     {
-        bool  marked = marks.read[0][each] >= s_kEndingMarks && marks.set[0][each] == marks.read[0][each] && marks.read[2][each] < kLoudReads;
+        bool  marked = marks.read[0][each] >= s_kEndingMarks && marks.set[0][each] == marks.read[0][each] && marks.read[2][each] < kZeroBitReads;
         bool  first  = endings[each] && (each == 0 || !endings[each - 1]);
 
         fields       += first ? 1 : 0;
@@ -1153,7 +1316,7 @@ uint8_t CassoLinkCapture::CountByteZeros (const Marks & marks, size_t at, const 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  CassoLinkCapture::CountLoudZeros
+//  CassoLinkCapture::CountZeroBits
 //
 //  The zero bits after a byte outside a run of sync bytes on a track a //c
 //  read, from its catches at 10 cycles. A //c's IWM marks a byte with no
@@ -1163,21 +1326,21 @@ uint8_t CassoLinkCapture::CountByteZeros (const Marks & marks, size_t at, const 
 //  byte followed by one zero bit in about three of eight, and one followed
 //  by two in more than nine of ten. At 12 it marks a byte with none never,
 //  and one followed by a zero bit in about one catch of twelve. So a byte
-//  has a zero bit after it with s_kLoudMarks marks at 10 cycles, or with
-//  one there and one at 12, and two zero bits when s_kLoudTwoShare tenths
-//  of kLoudReads catches or more at 10 mark it. An FF outside a run of sync
+//  has a zero bit after it with s_kZeroBitMarks marks at 10 cycles, or with
+//  one there and one at 12, and two zero bits when s_kTwoZeroBitShare tenths
+//  of kZeroBitReads catches or more at 10 mark it. An FF outside a run of sync
 //  bytes is data, such as Karateka's track 0 field has, and gets one zero
 //  bit at most: with two, a loader that reads the field as fast as the
 //  bytes arrive reads the FF twice.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-uint8_t CassoLinkCapture::CountLoudZeros (const std::vector<Byte> & bytes, const Marks & marks, size_t at)
+uint8_t CassoLinkCapture::CountZeroBits (const std::vector<Byte> & bytes, const Marks & marks, size_t at)
 {
     int   set10  = marks.set[2][at];
     int   read10 = marks.read[2][at];
-    bool  one    = set10 >= s_kLoudMarks || (set10 > 0 && marks.set[1][at] > 0);
-    bool  two    = one && read10 >= kLoudReads && set10 * s_kTenths >= read10 * s_kLoudTwoShare && (bytes[at] | 0x80) != s_kSyncByte;
+    bool  one    = set10 >= s_kZeroBitMarks || (set10 > 0 && marks.set[1][at] > 0);
+    bool  two    = one && read10 >= kZeroBitReads && set10 * s_kTenths >= read10 * s_kTwoZeroBitShare && (bytes[at] | 0x80) != s_kSyncByte;
 
 
 
@@ -1190,14 +1353,14 @@ uint8_t CassoLinkCapture::CountLoudZeros (const std::vector<Byte> & bytes, const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  CassoLinkCapture::IsLoudCandidate
+//  CassoLinkCapture::IsZeroBitCandidate
 //
 //  Whether more reads could find a zero bit after a byte on a track a //c
 //  read: one catch at 10 cycles marks it, and none at 12.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool CassoLinkCapture::IsLoudCandidate (const Marks & marks, size_t at)
+bool CassoLinkCapture::IsZeroBitCandidate (const Marks & marks, size_t at)
 {
     return marks.set[2][at] == 1 && marks.set[1][at] == 0;
 }

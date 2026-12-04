@@ -111,6 +111,7 @@ Entries before versioning was introduced use dates only.
 
 ### Fixed
 
+- Open in Casso offers machines whose ROMs are missing, and downloads the ROMs for the one you pick.
 - A column's filter button stays visible while its menu is open.
 - ProDOS boots on the //c Plus after switching to it from another machine.
 - The activity light under a 3.5-inch drive or hard disk glows and fades like a

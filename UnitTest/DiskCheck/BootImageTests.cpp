@@ -3,7 +3,9 @@
 #include "../EhmTestHelper.h"
 #include "Devices/Disk/Containers/DiskCopy42Container.h"
 #include "Devices/Disk/Containers/TwoImgContainer.h"
+#include "DiskCheck/BootCheck.h"
 #include "DiskCheck/BootImage.h"
+#include "Machines/Apple2/Common/ThirteenSectorCodec.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -122,6 +124,31 @@ public:
         Assert::IsTrue  (BootImage::IsKnownExtension ("A.2IMG"));
         Assert::IsFalse (BootImage::IsKnownExtension ("A.txt"));
         Assert::IsFalse (BootImage::IsKnownExtension ("C:\\Disks.old\\README"));
+    }
+
+
+
+
+
+
+    //  A .d13 is nibblized to a WOZ stamped as 13-sector, so the boot check
+    //  picks the 13-sector Disk II machine for it.
+    TEST_METHOD (GetDisk_ADos32Image_IsAThirteenSectorWozOnTheThirteenSectorMachine)
+    {
+        std::vector<Byte>  disk;
+        DiskFormat         format = DiskFormat::Po;
+
+
+
+        Assert::IsTrue (BootImage::IsKnownExtension ("A.d13"));
+        Assert::IsTrue (BootImage::IsKnownExtension ("A.D13"));
+
+        AssertSucceeded (BootImage::GetDisk ("Dos32.d13", MakeDisk (ThirteenSectorCodec::kImageByteSize, 0), disk, format));
+        Assert::IsTrue (format == DiskFormat::Woz, L"A nibblized disk");
+        Assert::IsTrue (BootCheck::IsThirteenSector (disk, format));
+        Assert::AreEqual (std::string ("Apple2Plus/13"), BootCheck::GetMachines ("Apple //c (ROM 3)", BootCheck::IsThirteenSector (disk, format))[0]);
+
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED), BootImage::GetDisk ("Short.d13", MakeDisk (ThirteenSectorCodec::kImageByteSize - 256, 0), disk, format), L"A wrong size");
     }
 
 private:

@@ -115,6 +115,20 @@ public:
     virtual HRESULT  ReadDisk   (int drive, std::vector<Byte> & ioImage, std::span<const int> haveTracks, std::vector<std::pair<int, int>> & outUnreadable, FullSendReadReport & outReport) = 0;
     virtual HRESULT  ShowScreen (const FullSendScreen & screen) = 0;
 
+    //  A 13-sector disk's sectors as a .d13 buffer, by the 13-sector module.
+    //  outIsComplete is set only when every sector of every track read with a
+    //  good checksum or with no data field; otherwise outSectors is empty.
+    //  outBlanks has a bit set for each sector with no data field, a word
+    //  for each track.
+    virtual HRESULT  ReadThirteenDisk (int drive, std::vector<Byte> & outSectors, std::vector<Word> & outBlanks, bool & outIsComplete)
+    {
+        UNREFERENCED_PARAMETER (drive);
+        outSectors.clear();
+        outBlanks.clear();
+        outIsComplete = false;
+        return S_OK;
+    }
+
     //  Whether ReadDisk measures each track's layout, for a WOZ built to the
     //  disk's layout.
     virtual void     SetMeasuring (bool measuring) { UNREFERENCED_PARAMETER (measuring); }

@@ -62,12 +62,13 @@ HRESULT CassoLinkCapture::Capture (CassoLinkHost & host, Byte drive, std::span<c
     {
         Position  read;
         Stream    previous;
-        bool      unstable   = false;
-        bool      made       = false;
-        bool      isStandard = false;
-        bool      unsure     = false;
-        bool      loud       = false;
-        int       before     = run.done;
+        bool      unstable      = false;
+        bool      made          = false;
+        bool      isStandard    = false;
+        bool      unsure        = false;
+        bool      needsZeroBits = false;
+        bool      plain         = false;
+        int       before        = run.done;
 
         //  Each whole track after the first waits on a marker on the one
         //  before, so the tracks can be placed relative to each other. The
@@ -96,21 +97,26 @@ HRESULT CassoLinkCapture::Capture (CassoLinkHost & host, Byte drive, std::span<c
         hr = Analyze (run, [&] () { isStandard = IsStandardTrack (read); });
         CHR (hr);
 
-        hr = Analyze (run, [&] () { unsure = IsUnsure (read, isStandard); loud = IsLoud (read); });
+        hr = Analyze (run, [&] () { unsure = IsUnsure (read, isStandard); needsZeroBits = NeedsZeroBitReads (read); });
         CHR (hr);
 
-        if (loud)
+        //  A plain track's whole reads settle its stream, so it isn't read
+        //  again.
+        hr = Analyze (run, [&] () { plain = IsPlainTrack (read); });
+        CHR (hr);
+
+        if (!plain && needsZeroBits)
         {
-            hr = ReadLoud (run, read);
+            hr = ReadZeroBits (run, read);
             CHR (hr);
         }
-        else if (unsure)
+        else if (!plain && unsure)
         {
             hr = ReadUnsure (run, isStandard, read);
             CHR (hr);
         }
 
-        run.loud = run.loud || loud;
+        run.isIwm = run.isIwm || needsZeroBits;
 
         standard.push_back (isStandard);
         positions.push_back (std::move (read));
@@ -177,7 +183,7 @@ HRESULT CassoLinkCapture::Capture (CassoLinkHost & host, Byte drive, std::span<c
 
             //  Between the tracks of a disk a //c reads, nothing counts a
             //  byte's zero bits, so a position there isn't read again.
-            hr = Analyze (run, [&] () { isStandard = IsStandardTrack (read); unsure = !run.loud && IsUnsure (read, isStandard); });
+            hr = Analyze (run, [&] () { isStandard = IsStandardTrack (read); unsure = !run.isIwm && IsUnsure (read, isStandard); });
             CHR (hr);
 
             if (unsure)
@@ -754,13 +760,15 @@ Error:
 //
 //  `reads` more reads of a position, at 8, 12 and 8 cycles as a whole
 //  track's are, waiting on no marker,
-//  after the reads it has.
+//  after the reads it has. Progress is reported as a running count for the
+//  position.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT CassoLinkCapture::ReadMore (Run & run, int reads, Position & ioPosition, bool loud)
+HRESULT CassoLinkCapture::ReadMore (Run & run, int reads, Position & ioPosition, bool zeroBits)
 {
-    HRESULT  hr = S_OK;
+    HRESULT  hr     = S_OK;
+    int      before = (int) ioPosition.reads.size();
 
 
 
@@ -769,13 +777,13 @@ HRESULT CassoLinkCapture::ReadMore (Run & run, int reads, Position & ioPosition,
     for (int read = 0; read < reads; read++)
     {
         std::vector<Byte>  bytes;
-        Byte               delay   = loud ? kLoudDelay : kWholeDelays[read % kWholeReads];
+        Byte               delay   = zeroBits ? kZeroBitDelay : kWholeDelays[read % kWholeReads];
         bool               stopped = run.stop && run.stop();
         bool               missed  = false;
 
         CBREx (!stopped, HRESULT_FROM_WIN32 (ERROR_CANCELLED));
 
-        hr = ReadOnce (run, ioPosition.position, delay, read + 1, reads, CassoLinkHost::kNoSync, {}, bytes, missed);
+        hr = ReadOnce (run, ioPosition.position, delay, before + read + 1, before + reads, CassoLinkHost::kNoSync, {}, bytes, missed);
         CHR (hr);
 
         ioPosition.reads.push_back (std::move (bytes));
@@ -950,22 +958,23 @@ bool CassoLinkCapture::IsTimed (const Position & position)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  CassoLinkCapture::IsLoud
+//  CassoLinkCapture::NeedsZeroBitReads
 //
 //  Whether a //c's IWM read a position: its reads at 8 cycles mark the
 //  bytes with no zero bits after them too often to count a byte's zero bits
-//  (IsQuiet).
+//  (IsQuiet). The stream is made from the reads as they are, never as a
+//  plain track's, which IsPlainTrack judges by this.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool CassoLinkCapture::IsLoud (const Position & position)
+bool CassoLinkCapture::NeedsZeroBitReads (const Position & position)
 {
     Stream  stream;
     bool    unstable = false;
 
 
 
-    return MakeStream (position, stream, unstable, true) && !stream.quiet;
+    return MakeStream (position, stream, unstable, true, true) && !stream.quiet;
 }
 
 
@@ -974,26 +983,252 @@ bool CassoLinkCapture::IsLoud (const Position & position)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  CassoLinkCapture::ReadLoud
+//  CassoLinkCapture::IsPlainTrack
 //
-//  kLoudReads more reads of a whole track a //c read, at kLoudDelay, and
-//  kLoudReads more when a byte outside the sync bytes is marked in only one
+//  Only the first kWholeReads reads count, so a capture with reads at
+//  kZeroBitDelay after them is judged as one without. Whether an IWM read
+//  the track is tested last, as its stream takes longest to make.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoLinkCapture::IsPlainTrack (const Position & position)
+{
+    Position  first;
+    bool      plain = CheckPlainReads (position);
+
+
+
+    if (plain)
+    {
+        CutToWholeReads (position, first);
+
+        plain = NeedsZeroBitReads (first);
+    }
+
+    return plain;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkCapture::CutToWholeReads
+//
+//  A position with only the first kWholeReads reads and their delays, as a
+//  new capture of a plain track has.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoLinkCapture::CutToWholeReads (const Position & position, Position & outFirst)
+{
+    size_t  reads = std::min (position.reads.size(), (size_t) kWholeReads);
+
+
+
+    outFirst          = Position();
+    outFirst.position = position.position;
+    outFirst.reads.assign  (position.reads.begin(), position.reads.begin() + (ptrdiff_t) reads);
+    outFirst.delays.assign (position.delays.begin(), position.delays.begin() + (ptrdiff_t) std::min (position.delays.size(), reads));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkCapture::CheckPlainReads
+//
+//  Whether a whole track's first kWholeReads reads are each a plain track's
+//  revolution (ReadPlainTurn) with the same data fields.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoLinkCapture::CheckPlainReads (const Position & position)
+{
+    PlainTurn  turns[kWholeReads];
+    bool       plain = position.position % 4 == 0 && position.reads.size() >= kWholeReads;
+
+
+
+    for (size_t read = 0; plain && read < kWholeReads; read++)
+    {
+        plain = ReadPlainTurn (position.reads[read], position.position / 4, turns[read]) && turns[read].sectors == turns[0].sectors;
+    }
+
+    return plain;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkCapture::ReadPlainTurn
+//
+//  A read's revolution (FindReference) when it is a plain track's: exactly
+//  s_kPlainSectors address fields and no 13-sector one, each for a sector
+//  of the track not seen before, its checksum right, ending DE AA, and
+//  followed by a data field that decodes and ends DE AA, with a plain gap
+//  after each field (IsPlainGap). outTurn has each sector's data field, by
+//  its number; the sync bytes that end each gap; and each gap's junk and
+//  its first byte's place, the gap after sector n's address field at 2n and
+//  after its data field at 2n + 1. False for any other revolution, and for
+//  a read that doesn't repeat.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoLinkCapture::ReadPlainTurn (std::span<const Byte> read, int track, PlainTurn & outTurn)
+{
+    size_t               length = 0;
+    std::vector<Byte>    bytes;
+    std::vector<size_t>  fields;
+    DataFieldDecode      sector;
+    bool                 plain  = FindReference (read, outTurn.start, length);
+
+
+
+    outTurn.revolution.clear();
+    outTurn.sectors.assign (s_kPlainSectors, {});
+    outTurn.syncs.assign (length, false);
+    outTurn.junk.assign (2 * s_kPlainSectors, {});
+    outTurn.junkAt.assign (2 * s_kPlainSectors, 0);
+
+    if (plain)
+    {
+        outTurn.revolution.assign (read.begin() + (ptrdiff_t) outTurn.start, read.begin() + (ptrdiff_t) (outTurn.start + length));
+    }
+
+    //  Twice around, so a field across the revolution's end is whole.
+    for (int turn = 0; turn < 2; turn++)
+    {
+        for (Byte value : outTurn.revolution)
+        {
+            bytes.push_back (value | 0x80);
+        }
+    }
+
+    for (size_t at = 0; plain && at < length; at++)
+    {
+        bool  is13 = (bytes[at] == s_kProlog0     && bytes[at + 1] == s_kProlog1 && bytes[at + 2] == s_kAddress13) ||
+                     (bytes[at] == s_kRdosProlog0 && bytes[at + 1] == s_kProlog1 && bytes[at + 2] == s_kRdosAddress);
+
+        plain = !is13;
+
+        if (IsAddressAt (bytes, at))
+        {
+            fields.push_back (at);
+        }
+    }
+
+    plain = plain && fields.size() == s_kPlainSectors;
+
+    for (size_t each = 0; plain && each < fields.size(); each++)
+    {
+        size_t  at     = fields[each];
+        size_t  next   = (each + 1 < fields.size()) ? fields[each + 1] : fields[0] + length;
+        auto    decode = [&bytes, at] (size_t field) { return (Byte) (((bytes[at + 3 + field * 2] << 1) | 1) & bytes[at + 4 + field * 2]); };
+        Byte    number = decode (2);
+        size_t  data   = FindDataField (bytes, at);
+        size_t  end    = data + NibbleFormat::kDataNibbleCount;
+        size_t  ending = at + s_kMarkerBytes;
+
+        plain = (Byte) (decode (0) ^ decode (1) ^ number) == decode (3) && decode (1) == track && number < s_kPlainSectors && outTurn.sectors[number].empty() &&
+                data != SIZE_MAX && end + s_kEndingBytes <= next && bytes[ending] == s_kEpilog0 && bytes[ending + 1] == s_kEpilog1;
+
+        if (!plain)
+        {
+            continue;
+        }
+
+        DiskFieldFormat::DecodeData (DiskFieldKind::Sixteen, std::span<const Byte> (&bytes[data], DiskFieldFormat::kBodyLength62), bytes[data + DiskFieldFormat::kBodyLength62], sector);
+
+        plain = sector.isChecksumGood && sector.invalidNibbles.empty() && bytes[end] == s_kEpilog0 && bytes[end + 1] == s_kEpilog1 &&
+                IsPlainGap (bytes, ending + s_kEndingBytes, data - s_kPrologBytes, length, outTurn, 2 * number) &&
+                IsPlainGap (bytes, end + s_kEndingBytes, next, length, outTurn, 2 * number + 1);
+
+        if (plain)
+        {
+            outTurn.sectors[number].assign (bytes.begin() + (ptrdiff_t) data, bytes.begin() + (ptrdiff_t) end);
+        }
+    }
+
+    return plain;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkCapture::IsPlainGap
+//
+//  Whether the bytes from `from` to `to`, a gap between two fields, are at
+//  most s_kPlainJunk bytes of any value, the junk, and then s_kPlainSyncs
+//  sync bytes or more. Those sync bytes are marked in ioTurn's syncs, and
+//  the junk and its first byte's place are ioTurn's at `gap`, by their place
+//  in a revolution `length` bytes long.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoLinkCapture::IsPlainGap (std::span<const Byte> bytes, size_t from, size_t to, size_t length, PlainTurn & ioTurn, size_t gap)
+{
+    size_t  syncs = 0;
+    bool    plain = false;
+
+
+
+    while (to > from + syncs && bytes[to - syncs - 1] == s_kSyncByte)
+    {
+        syncs++;
+    }
+
+    plain = from <= to && syncs >= s_kPlainSyncs && to - from - syncs <= s_kPlainJunk;
+
+    for (size_t at = to - syncs; plain && at < to; at++)
+    {
+        ioTurn.syncs[at % length] = true;
+    }
+
+    if (plain)
+    {
+        ioTurn.junk[gap].assign (bytes.begin() + (ptrdiff_t) from, bytes.begin() + (ptrdiff_t) (to - syncs));
+        ioTurn.junkAt[gap] = from % length;
+    }
+
+    return plain;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkCapture::ReadZeroBits
+//
+//  kZeroBitReads more reads of a whole track a //c read, at kZeroBitDelay, and
+//  kZeroBitReads more when a byte outside the sync bytes is marked in only one
 //  catch: a byte followed by a zero bit is marked there in about three
 //  catches of eight, and a byte with none in about one of a hundred
 //  thousand, so two marks count a zero bit and one mark is unsure.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT CassoLinkCapture::ReadLoud (Run & run, Position & ioPosition)
+HRESULT CassoLinkCapture::ReadZeroBits (Run & run, Position & ioPosition)
 {
     HRESULT  hr     = S_OK;
     bool     unsure = false;
 
 
 
-    run.planned += kLoudReads;
+    run.planned += kZeroBitReads;
 
-    hr = ReadMore (run, kLoudReads, ioPosition, true);
+    hr = ReadMore (run, kZeroBitReads, ioPosition, true);
     CHR (hr);
 
     hr = Analyze (run, [&] ()
@@ -1007,9 +1242,9 @@ HRESULT CassoLinkCapture::ReadLoud (Run & run, Position & ioPosition)
 
     if (unsure)
     {
-        run.planned += kLoudReads;
+        run.planned += kZeroBitReads;
 
-        hr = ReadMore (run, kLoudReads, ioPosition, true);
+        hr = ReadMore (run, kZeroBitReads, ioPosition, true);
         CHR (hr);
     }
 
