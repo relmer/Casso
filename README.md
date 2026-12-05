@@ -128,14 +128,20 @@ do\*, in one unified experience. Then it keeps going.
 And I know, nobody uses the preview pane in File Explorer, but trust me--you'll
 find it indispensable in Casso Explorer. Keep reading.
 
-_\*The lawyers require this by way of full disclosure. The following minor
-gaps do exist: CiderPress II and ADTPro also run on Macs and Linux. And yes,
-the original ADT DOS client from the mid-'90s isn't supported, because you can
-simply make a CassoLink DOS boot disk instead. And "every file type" means
-every type CiderPress II previews, plus everything Windows already previews.
-Happy to add more file types on request. No purchase necessary. Void where
-prohibited. Some assembly required. Contents may settle during shipping. Your
-mileage may vary. Do not taunt Happy Fun Ball._
+_\*Required disclosure, per my legal department. The following minor gaps do
+exist:_
+
+- _Casso Explorer is Windows-only; CiderPress II and ADTPro also run on Macs
+  and Linux._
+- _The original ADT DOS client from the mid-'90s isn't supported, because you
+  can simply make a CassoLink boot disk instead._
+- _"Every file type" means every Apple II type CiderPress II previews, plus
+  everything Windows already previews. Happy to add more file types on
+  request._
+
+_No purchase necessary. Void where prohibited. Some assembly required. Contents
+may settle during shipping. Your mileage may vary. Do not taunt Happy Fun
+Ball._
 
 <table align="center" width="100%">
 <tr>
