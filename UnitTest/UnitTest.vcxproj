@@ -459,6 +459,7 @@
     <ClCompile Include="FileTypes\OmfFileTests.cpp" />
     <ClCompile Include="FileTypes\Listing6502Tests.cpp" />
     <ClCompile Include="FileTypes\OmfListingTests.cpp" />
+    <ClCompile Include="FileTypes\AddressNamesTests.cpp" />
     <ClCompile Include="FileTypes\VisiCalcSheetTests.cpp" />
     <ClCompile Include="FileTypes\ZMachineStoryTests.cpp" />
     <ClCompile Include="FileTypes\WizardryMazeTests.cpp" />
