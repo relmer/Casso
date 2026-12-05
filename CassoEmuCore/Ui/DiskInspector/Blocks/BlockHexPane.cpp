@@ -251,7 +251,7 @@ bool BlockHexPane::ShowBytes (BlockInspectorModel & model, bool isScroll)
     IGNORE_RETURN_VALUE (hr, S_OK);
 
     model.GetFields (block, bytes, fields);
-    m_fields->SetHeading   (std::format (L"{} {} in block {}", fields.empty() ? std::wstring (L"No") : NumberFormat::FormatInteger (fields.size()), fields.size() == 1 ? L"field" : L"fields", NumberFormat::FormatInteger (block)));
+    m_fields->SetHeading   (std::format (L"Block {}: {} {}", NumberFormat::FormatInteger (block), fields.empty() ? std::wstring (L"no") : NumberFormat::FormatInteger (fields.size()), fields.size() == 1 ? L"field" : L"fields"));
     m_fields->SetEmptyText (L"There are no fields in this block.");
 
     if (m_isComparing && modelB != nullptr)
