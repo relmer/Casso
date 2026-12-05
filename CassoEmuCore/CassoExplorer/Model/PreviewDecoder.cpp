@@ -4,6 +4,7 @@
 #include "CassoExplorer/Model/ApplesoftVariables.h"
 #include "CassoExplorer/Model/PreviewDecoder.h"
 #include "CassoExplorer/Model/HostFileNaming.h"
+#include "CassoExplorer/Model/LanguageSyntax.h"
 #include "Core/TextEncoding.h"
 #include "CassoExplorer/Model/PicturePreview.h"
 #include "AppleTextCodec.h"
@@ -1001,6 +1002,7 @@ void PreviewDecoder::FromDecoded (const DecodedFile & decoded, PreviewContent & 
 
     outContent.fontNotes   = decoded.fontNotes;
     outContent.disassembly = decoded.disassembly;
+    outContent.language    = decoded.language;
 
     for (const std::wstring & note : decoded.notes)
     {
@@ -1112,6 +1114,13 @@ HRESULT PreviewDecoder::RenderByType (
             {
                 DecodeVolumeText (payload, text);
                 SplitIntoLines (text, outContent.lines);
+
+                //  CP/M has no file types, so a source file's extension
+                //  indicates its language.
+                if (kind == VolumeKind::Cpm)
+                {
+                    outContent.language = LanguageSyntax::GetLanguageForName (entry.name);
+                }
             }
             else if (LooksLikeText (payload.bytes))
             {

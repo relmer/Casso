@@ -205,6 +205,10 @@ struct PreviewContent
     //  Set for a hex preview rendered as 6502 instructions in `lines`.
     bool                       disassembly = false;
 
+    //  The language of a text preview's source, which its lines are colored
+    //  as, or None.
+    SourceLanguage             language    = SourceLanguage::None;
+
     //  Set for a hex preview of a file whose type is 6502 code, which its type
     //  assigns to the hex view or a disassembly. A file in the hex view only
     //  because no other preview fits it is not one.
