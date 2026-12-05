@@ -31,9 +31,10 @@ public:
     //  started with a brace or with (*.
     enum class State { Normal, BraceComment, StarComment };
 
-    //  The language a CP/M file's extension indicates: .PAS for Pascal, and
-    //  .FOR or .FTN for Fortran; None for any other.
+    //  The language a file's extension indicates: .PAS for Pascal, and .FOR
+    //  or .FTN for Fortran; None for any other.
     static SourceLanguage                  GetLanguageForName (const std::string & fileName);
+    static SourceLanguage                  GetLanguageForName (const std::wstring & fileName);
 
     //  Whether a textfile's lines look like a Pascal program or unit, rather
     //  than prose: a line starts with PROGRAM, UNIT, PROCEDURE, FUNCTION or
@@ -52,6 +53,7 @@ private:
     static size_t  ScanNumber        (const std::wstring & line, size_t at, const wchar_t * exponents);
     static size_t  ScanWord          (const std::wstring & line, size_t at);
     static size_t  ScanFortranLabel  (const std::wstring & line, std::vector<SourceSyntax::Run> & ioRuns);
+    static size_t  ScanHollerith     (const std::wstring & line, size_t at);
     static size_t  ScanDotOperator   (const std::wstring & line, size_t at);
     static bool    IsPascalKeyword   (const std::wstring & word);
     static bool    IsFortranKeyword  (const std::wstring & word);

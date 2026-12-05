@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Model/LanguageSyntax.h"
+#include "Core/TextEncoding.h"
 
 
 
@@ -54,17 +55,32 @@ static constexpr const wchar_t * s_kpszPascalOpeners[] =
 
 SourceLanguage LanguageSyntax::GetLanguageForName (const std::string & fileName)
 {
-    size_t       dot       = fileName.rfind ('.');
-    std::string  extension = (dot == std::string::npos) ? std::string() : fileName.substr (dot + 1);
+    return GetLanguageForName (TextEncoding::NarrowToWide (fileName));
+}
 
 
 
-    if (_stricmp (extension.c_str(), "PAS") == 0)
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LanguageSyntax::GetLanguageForName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+SourceLanguage LanguageSyntax::GetLanguageForName (const std::wstring & fileName)
+{
+    size_t        dot       = fileName.rfind (L'.');
+    std::wstring  extension = (dot == std::wstring::npos) ? std::wstring() : fileName.substr (dot + 1);
+
+
+
+    if (_wcsicmp (extension.c_str(), L"PAS") == 0)
     {
         return SourceLanguage::Pascal;
     }
 
-    if (_stricmp (extension.c_str(), "FOR") == 0 || _stricmp (extension.c_str(), "FTN") == 0)
+    if (_wcsicmp (extension.c_str(), L"FOR") == 0 || _wcsicmp (extension.c_str(), L"FTN") == 0)
     {
         return SourceLanguage::Fortran;
     }
@@ -140,16 +156,19 @@ std::vector<SourceSyntax::Run> LanguageSyntax::GetLineRuns (const std::wstring &
 //  A string is between single quotes, two of them in a row a quote inside
 //  it, and a # and a number is a character as Turbo Pascal writes one. A
 //  number is decimal, with a fraction and an exponent, or $ and hex digits.
+//  A comment that starts with $, such as (*$S+*) or {$I FILE}, is a
+//  compiler directive.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::vector<SourceSyntax::Run> LanguageSyntax::GetPascalRuns (const std::wstring & line, State & ioState)
 {
     std::vector<SourceSyntax::Run>  runs;
-    size_t                          at   = 0;
-    size_t                          end  = 0;
-    wchar_t                         ch   = 0;
-    wchar_t                         next = 0;
+    size_t                          at     = 0;
+    size_t                          end    = 0;
+    size_t                          opener = 0;
+    wchar_t                         ch     = 0;
+    wchar_t                         next   = 0;
 
 
 
@@ -167,8 +186,9 @@ std::vector<SourceSyntax::Run> LanguageSyntax::GetPascalRuns (const std::wstring
         if (ch == L'{' || (ch == L'(' && next == L'*'))
         {
             ioState = (ch == L'{') ? State::BraceComment : State::StarComment;
-            end     = ScanComment (line, at + ((ch == L'{') ? 1 : 2), ioState);
-            AddRun (runs, at, end, SourceSyntax::Token::Comment);
+            opener  = at + ((ch == L'{') ? 1 : 2);
+            end     = ScanComment (line, opener, ioState);
+            AddRun (runs, at, end, (opener < line.size() && line[opener] == L'$') ? SourceSyntax::Token::Directive : SourceSyntax::Token::Comment);
         }
         else if (ch == L'\'')
         {
@@ -227,7 +247,8 @@ std::vector<SourceSyntax::Run> LanguageSyntax::GetPascalRuns (const std::wstring
 //  After the label, column 6 marks a continuation line, and the statement
 //  follows. A line that starts with a tab has its statement after the tab.
 //  An operator or a logical constant is between dots, as .EQ. and .TRUE.
-//  are. A format's descriptor, such as F8.2, is plain.
+//  are. A format's descriptor, such as F8.2, is plain. A Hollerith
+//  constant, such as 5HHELLO, is a string.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -260,6 +281,11 @@ std::vector<SourceSyntax::Run> LanguageSyntax::GetFortranRuns (const std::wstrin
         if (ch == L'\'')
         {
             end = ScanString (line, at);
+            AddRun (runs, at, end, SourceSyntax::Token::String);
+        }
+        else if (iswdigit (ch) && ScanHollerith (line, at) > at)
+        {
+            end = ScanHollerith (line, at);
             AddRun (runs, at, end, SourceSyntax::Token::String);
         }
         else if (iswdigit (ch) || (ch == L'.' && at + 1 < line.size() && iswdigit (line[at + 1])))
@@ -358,6 +384,42 @@ size_t LanguageSyntax::ScanDotOperator (const std::wstring & line, size_t at)
     }
 
     return (end > at + 1 && end < line.size() && line[end] == L'.') ? end + 1 : at;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LanguageSyntax::ScanHollerith
+//
+//  Where a Hollerith constant that starts with the count at `at` ends: the
+//  digits of the count, an H, and that many characters, or the end of the
+//  line for a constant cut short. Returns `at` for digits not followed by
+//  an H.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t LanguageSyntax::ScanHollerith (const std::wstring & line, size_t at)
+{
+    size_t  end   = at;
+    size_t  count = 0;
+
+
+
+    while (end < line.size() && iswdigit (line[end]))
+    {
+        count = count * 10 + (size_t) (line[end] - L'0');
+        end++;
+    }
+
+    if (count == 0 || end >= line.size() || towupper (line[end]) != L'H')
+    {
+        return at;
+    }
+
+    return (std::min) (line.size(), end + 1 + count);
 }
 
 

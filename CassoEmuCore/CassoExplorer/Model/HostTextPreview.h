@@ -36,6 +36,11 @@ public:
     //  its suffix, which previews as lines of text even in plain ASCII.
     static bool         IsAppleExportName (const std::wstring & name);
 
+    //  Whether Casso Explorer previews a file as text itself, rather than
+    //  with a Windows preview handler: an assembler's source, Pascal or
+    //  Fortran source, or an exported Apple file.
+    static bool         IsCassoTextName   (const std::wstring & name);
+
     //  The bytes as lines of text in the preview, and its kind, source flag
     //  and bytes set to match. False, with the preview as it was, for a file
     //  that is not text.

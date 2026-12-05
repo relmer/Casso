@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Model/HostTextPreview.h"
+#include "CassoExplorer/Model/LanguageSyntax.h"
 #include "CassoExplorer/Model/HostFileNaming.h"
 #include "Core/TextEncoding.h"
 
@@ -125,25 +126,27 @@ bool HostTextPreview::IsUtf8 (std::span<const Byte> sample)
 //
 //  HostTextPreview::TryPreviewText
 //
-//  A file's bytes as lines of text: an assembler's source or an Apple file
-//  Casso Explorer exported, in whatever character set it is, or any text in
-//  UTF-8, or in UTF-16 when a byte order
-//  mark leads it. Anything else, binary above all, stays as it was. A byte
-//  order mark is dropped, and tabs are expanded to the next stop of eight.
+//  A file's bytes as lines of text: an assembler's source, Pascal or Fortran
+//  source, or an Apple file Casso Explorer exported, in whatever character
+//  set it is, or any text in UTF-8, or in UTF-16 when a byte order mark
+//  leads it. Anything else, binary above all, stays as it was. A byte order
+//  mark is dropped, and tabs are expanded to the next stop of eight.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool HostTextPreview::TryPreviewText (const std::wstring & name, std::span<const Byte> bytes, PreviewContent & outPreview)
 {
-    HostCharset   charset = GetHostCharset (bytes.subspan (0, (std::min) (bytes.size(), kTextSampleBytes)));
-    bool          source  = IsSourceName (name);
-    bool          apple   = IsAppleExportName (name);
-    bool          wideLe  = bytes.size() >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE;
-    bool          wideBe  = bytes.size() >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF;
-    std::string   narrow ((const char *) bytes.data(), bytes.size());
-    std::wstring  text;
-    std::wstring  line;
-    bool          isText  = ((source || apple) && charset != HostCharset::None) || charset == HostCharset::Utf8 || wideLe || wideBe;
+    HostCharset     charset  = GetHostCharset (bytes.subspan (0, (std::min) (bytes.size(), kTextSampleBytes)));
+    bool            source   = IsSourceName (name);
+    bool            apple    = IsAppleExportName (name);
+    SourceLanguage  language = LanguageSyntax::GetLanguageForName (name);
+    bool            wideLe   = bytes.size() >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE;
+    bool            wideBe   = bytes.size() >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF;
+    std::string     narrow ((const char *) bytes.data(), bytes.size());
+    std::wstring    text;
+    std::wstring    line;
+    bool            known    = source || apple || language != SourceLanguage::None;
+    bool            isText   = (known && charset != HostCharset::None) || charset == HostCharset::Utf8 || wideLe || wideBe;
 
 
 
@@ -201,6 +204,7 @@ bool HostTextPreview::TryPreviewText (const std::wstring & name, std::span<const
 
     outPreview.kind      = PreviewContent::Kind::Text;
     outPreview.source    = source;
+    outPreview.language  = language;
     outPreview.bytes.clear();
     outPreview.hostPath.clear();
 
@@ -236,6 +240,21 @@ bool HostTextPreview::IsAppleExportName (const std::wstring & name)
     }
 
     return parsed.converted != ParsedHostName::ConvertedKind::Format || _wcsicmp (name.c_str() + dot, kTextExtension) == 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HostTextPreview::IsCassoTextName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool HostTextPreview::IsCassoTextName (const std::wstring & name)
+{
+    return IsSourceName (name) || IsAppleExportName (name) || LanguageSyntax::GetLanguageForName (name) != SourceLanguage::None;
 }
 
 

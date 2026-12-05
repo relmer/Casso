@@ -13,7 +13,7 @@ Entries before versioning was introduced use dates only.
 #### Casso Explorer
 
 - Syntax coloring for Pascal and Fortran source in the preview: Apple Pascal
-  textfiles, and CP/M `.PAS`, `.FOR` and `.FTN` files.
+  textfiles, and `.PAS`, `.FOR` and `.FTN` files on CP/M disks or the PC.
 
 ## [1.33.0] - 2026-12-04: The one with Casso Explorer and the Apple to test it on
 

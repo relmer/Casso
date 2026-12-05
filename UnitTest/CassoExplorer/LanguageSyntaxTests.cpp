@@ -33,7 +33,7 @@ public:
 
 
     //  Each run as a letter for its token and its text: K keyword, C
-    //  comment, S string, N number, L label.
+    //  comment, D directive, S string, N number, L label.
     static std::vector<std::wstring> DescribeRuns (const std::wstring & line, const std::vector<SourceSyntax::Run> & runs)
     {
         std::vector<std::wstring>  entries;
@@ -44,6 +44,7 @@ public:
         {
             wchar_t  letter = (run.token == Token::Mnemonic) ? L'K'
                             : (run.token == Token::Comment)  ? L'C'
+                            : (run.token == Token::Directive) ? L'D'
                             : (run.token == Token::String)   ? L'S'
                             : (run.token == Token::Number)   ? L'N'
                             : (run.token == Token::Symbol)   ? L'L'
@@ -130,6 +131,35 @@ public:
     }
 
 
+    TEST_METHOD (Pascal_CommentThatStartsWithDollarIsADirective)
+    {
+        State  state = State::Normal;
+
+
+
+        Assert::IsTrue (DescribePascal (L"(*$S+*) {$I DEFS.INC} { $ not one }", state)
+                        == std::vector<std::wstring> { L"D:(*$S+*)", L"D:{$I DEFS.INC}", L"C:{ $ not one }" },
+                        L"Both comment forms; a $ after a space is an ordinary comment");
+        Assert::IsTrue (state == State::Normal);
+    }
+
+
+    TEST_METHOD (Fortran_HollerithConstantIsAString)
+    {
+        Assert::IsTrue (DescribeFortran (L"  200 FORMAT (1X, 5HHELLO, I3)")
+                        == std::vector<std::wstring> { L"L:200", L"K:FORMAT", L"N:1", L"S:5HHELLO" },
+                        L"The count covers the characters after the H");
+
+        Assert::IsTrue (DescribeFortran (L"      DATA A /4hAB C/")
+                        == std::vector<std::wstring> { L"K:DATA", L"S:4hAB C" },
+                        L"A lowercase h, and a space inside the constant");
+
+        Assert::IsTrue (DescribeFortran (L"      X = 9HCUT")
+                        == std::vector<std::wstring> { L"S:9HCUT" },
+                        L"A constant cut short by the end of the line");
+    }
+
+
     TEST_METHOD (Fortran_ColorsColumnCommentsLabelsAndStatements)
     {
         Assert::IsTrue (DescribeFortran (L"C THIS IS A COMMENT IF") == std::vector<std::wstring> { L"C:C THIS IS A COMMENT IF" });
@@ -159,6 +189,7 @@ public:
         Assert::IsTrue (LanguageSyntax::GetLanguageForName ("MAIN.FTN")  == SourceLanguage::Fortran);
         Assert::IsTrue (LanguageSyntax::GetLanguageForName ("READ.ME")   == SourceLanguage::None);
         Assert::IsTrue (LanguageSyntax::GetLanguageForName ("PAS")       == SourceLanguage::None);
+        Assert::IsTrue (LanguageSyntax::GetLanguageForName (L"sort.Ftn") == SourceLanguage::Fortran, L"A host file's wide name");
     }
 
 
