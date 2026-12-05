@@ -138,11 +138,15 @@ protected:
     //  content whose width is measured, as FitHeightToContent measures its
     //  height.
     //
-    HRESULT  ResizeWidthBy (int deltaPx);
+    HRESULT  ResizeWidthBy      (int deltaPx);
+
+    //  Grows or shrinks the window, keeping its center, to the height its
+    //  measured content returns now, for content that changed after the
+    //  window appeared.
+    HRESULT  FitHeightToContent ();
 
 
 private:
-    HRESULT  FitHeightToContent ();
     HRESULT  ResizeHeightBy     (int deltaPx);
 
     //  Grows the window when measured content is taller than `content`, its
