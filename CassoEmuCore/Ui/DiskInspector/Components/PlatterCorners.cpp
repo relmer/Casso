@@ -513,7 +513,7 @@ std::wstring PlatterCorners::GetTip (POINT pointPx, RECT & outAnchorPx) const
         { m_legendButton, L"Legend: what the platter's colors and patterns mean",                     nullptr },
         { m_tilt,         s_kpszTiltTip,                                                               nullptr },
         { m_tiltSlider,   L"Tilt angle",                                                               nullptr },
-        { m_issuesChip,   L"Box the bad and unverified sectors, and the places errors and warnings were found", nullptr },
+        { m_issuesChip,   L"Highlight issues on the disk",                                              nullptr },
         { m_filesChip,    L"Color each sector's data field by its role in the file map",               nullptr },
         { m_readsChip,    L"Shade each sector by how many times the guest read its data since the disk was inserted",           nullptr },
         { m_writesChip,   L"Shade each sector by how many times the guest wrote it since the disk was inserted",                nullptr },
