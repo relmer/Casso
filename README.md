@@ -130,9 +130,10 @@ pane lists which Apples the disk boots on. In a folder of 300 unlabeled
 images, every disk is recognizable at a glance.
 
 **Every Apple II disk opens.** DOS 3.2 and 3.3, ProDOS, Pascal, CP/M, SOS and
-HFS, on 5.25-inch, 3.5-inch and hard disk images, in WOZ, DSK, PO, NIB, 2MG and
-HDV files. ShrinkIt, Binary II and ZIP archives open as folders too, and so do
-the disks inside them.
+HFS, on 5.25-inch, 3.5-inch and hard disk images, in WOZ, DSK, PO, NIB, 2MG,
+HDV and Trackstar (APP) files. ShrinkIt, Binary II, AppleLink (ACU) and ZIP
+archives open as folders too, and so do the disks inside them. A gzipped disk
+image opens like any other.
 
 **Each file is previewed as it appeared on the Apple.** Applesoft and
 Integer BASIC are listed with syntax coloring. Hi-res, double hi-res and super
