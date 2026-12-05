@@ -17,6 +17,7 @@ Today it emulates the Apple II family:
 - Apple //e
 - Apple //e Enhanced
 - Apple //c
+- Apple //c Plus
 
 On the horizon:
 
@@ -27,15 +28,15 @@ On the horizon:
 The [casso-rocks demo disk](Apple2/Demos) asks which monitor you have and draws
 the cassowary for it: a color screen groups the same double hi-res framebuffer
 into 16-color cells, a monochrome one shows all 560 dots, and an image authored
-for either reads as noise on the other. Here it is in all three built-in themes:
+for either reads as noise on the other. Here it is in three of the built-in themes:
 
 <table align="center" width="100%">
 <tr>
-  <td valign="top" width="50%" align="center"><img src="Assets/theme-skeuomorphic.png" alt="The Skeuomorphic theme on an Apple //e: the casso-rocks demo on a modeled desk with Monitor II switched to color, the cassowary in 16-color double hi-res" width="100%" /><br /><sub>Skeuomorphic on the //e</sub></td>
-  <td valign="top" width="50%" align="center"><img src="Assets/theme-skeuomorphic-2c.png" alt="The Skeuomorphic theme on an Apple //c: a Monitor //c over two Disk IIc drives, the cassowary dithered to one bit in green phosphor" width="100%" /><br /><sub>Skeuomorphic on the //c</sub></td>
+  <td valign="top" width="50%" align="center"><img src="Assets/theme-skeuomorphic.png" alt="The Skeuomorphic theme on an Apple //e: the casso-rocks demo on a modeled desk with Monitor II switched to color, the cassowary in 16-color double hi-res, and two Disk II drives stacked beside the monitor" width="100%" /><br /><sub>Skeuomorphic on the //e</sub></td>
+  <td valign="top" width="50%" align="center"><img src="Assets/theme-skeuomorphic-2c.png" alt="The Skeuomorphic theme on an Apple //c: a Monitor //c with the docked drives hidden, the cassowary dithered to one bit in green phosphor" width="100%" /><br /><sub>Skeuomorphic on the //c</sub></td>
 </tr>
 <tr>
-  <td valign="top" width="50%" align="center"><img src="Assets/theme-retro-terminal.png" alt="The Retro Terminal theme: the same demo in green phosphor with heavy scanlines and bloom, under green-tinted chrome" width="100%" /><br /><sub>Retro Terminal on green</sub></td>
+  <td valign="top" width="50%" align="center"><img src="Assets/theme-phosphor.png" alt="The Phosphor theme: the same demo in green phosphor with scanlines, under green terminal chrome in a monospaced font" width="100%" /><br /><sub>Phosphor on green</sub></td>
   <td valign="top" width="50%" align="center"><img src="Assets/theme-dark-modern.png" alt="The Dark Modern theme: the same demo on an amber monitor under flat dark chrome, the cassowary dithered to one bit across all 560 dots" width="100%" /><br /><sub>Dark Modern on amber</sub></td>
 </tr>
 </table>
@@ -75,6 +76,201 @@ for either reads as noise on the other. Here it is in all three built-in themes:
 
 The last few releases, in brief. [CHANGELOG.md](CHANGELOG.md) has the granular
 history, and [ARCHITECTURE.md](ARCHITECTURE.md) covers the emulator's internals.
+
+<a id="v1-33"></a>
+### [2026-12-04 · 1.33] The one with the shoebox full of floppies
+
+I had a problem. I have an Apple //c, an external 5.25-inch drive, and a
+literal shoebox of floppies: more than 150 of them, most double-sided. I
+wanted them in Casso.
+
+ADTPro copied the first few across a null-modem cable. But every copy is
+driven from the Apple's keyboard, and 300 disk sides is a lot of trips to the
+Apple. And once the images are on the PC, then what? Dig through and label
+300 disk images by hand? With CiderPress II you can look inside an image 
+without booting it, and it's impressively capable, but that made two tools for
+one job, with a third to run the disks.
+
+What I wanted was one program: at home on the Apple's drives, inside every
+disk image and compression format and across the PC's file system, easy to 
+use, and connected to Casso.
+
+So what do you get when you cross CiderPress II, ADTPro, File Explorer... and a
+cassowary? **Casso Explorer**, of course. Its Full Send mode conquers the
+shoebox: feed the Apple disks, and the PC does the rest. And CassoLink, the
+link between the two, images copy-protected disks too.
+
+It also took a lot more Apple than Casso had. Casso Explorer works with
+3.5-inch disks, hard disks, serial cards and Ethernet cards, so Casso had to
+emulate all of them first, to test against. This release is both: Casso
+Explorer, and all the new hardware.
+
+The last two months have been an amazing journey into throwing off the
+corporate shackles of "Minimum Viable Product" and shipping a fully
+feature-crept first release instead. I hope you find it as useful as I do.
+
+#### Casso Explorer: what's on all these disks?
+
+Casso Explorer looks and works _exactly_ like Windows' File Explorer, with
+tabs, anavigation pane, an address bar, search and a preview pane. It opens
+disk images the way File Explorer opens folders. And I know, nobody uses the 
+preview pane in File Explorer, but trust me--you'll find it indispensible in
+Casso Explorer. Keep reading.
+
+<table align="center" width="100%">
+<tr>
+  <td valign="top" width="100%" align="center"><img src="Assets/explorer-1-33-thumbnails.png" alt="Casso Explorer in the Skeuomorphic theme, with a folder of WOZ images as extra large icons. Each icon is the game's boot screen: Bandits, Apple Stellar Invaders, Archon, Choplifter, Hard Hat Mack, Karateka, Lode Runner, Rocky's Boots, Space Quarks, The Print Shop and Where in the World is Carmen Sandiego. In the preview pane, Karateka's boot screen is beside a picture of the disk, its WOZ metadata, and the line Boots on the enhanced Apple //e." width="900" /><br /><sub>Every disk's thumbnail is its boot screen</sub></td>
+</tr>
+</table>
+
+**Every disk's thumbnail is its boot screen.** Casso Explorer boots each disk
+in Casso's emulated Apples, with no window, and saves the picture. The preview
+pane lists which Apples the disk boots on. In a folder of 300 unlabeled
+images, every disk is recognizable at a glance.
+
+**Every Apple II disk opens.** DOS 3.2 and 3.3, ProDOS, Pascal, CP/M, SOS and
+HFS, on 5.25-inch, 3.5-inch and hard disk images, in WOZ, DSK, PO, NIB, 2MG and
+HDV files. ShrinkIt, Binary II and ZIP archives open as folders too, and so do
+the disks inside them.
+
+**Each file is previewed as it appeared on the Apple.** Applesoft and
+Integer BASIC are listed with syntax coloring. Hi-res, double hi-res and super
+hi-res pictures appear on a color, green, amber or white monitor, with Casso's
+CRT effects. AppleWorks documents, VisiCalc sheets and Merlin source are
+formatted, and programs are disassembled with labels. Saved games from
+Ultima, Wizardry and Infocom open as maps, rosters and stats.
+
+<table align="center" width="100%">
+<tr>
+  <td valign="top" width="50%" align="center"><img src="Assets/explorer-1-33-basic.png" alt="Casso Explorer in the Dark theme with the ProDOS Users Disk open. The file list contains ANIMALS, BASIC.SYSTEM, CONVERT, FILER, HYPNOSIS, MOIRE, PRODOS and STARTUP with their dates, types, sizes and load addresses, and ANIMALS is listed in the preview pane as Applesoft BASIC with keywords, variables and strings in different colors." width="100%" /><br /><sub>An Applesoft program, listed</sub></td>
+  <td valign="top" width="50%" align="center"><img src="Assets/explorer-1-33-apple3-picture.png" alt="Casso Explorer in the Phosphor theme, green on black, with the Apple III System Demo disk open. PIE.PIC is selected and previewed on a green monochrome monitor: a pie chart of U.S. schools by grade level, from 1977." width="100%" /><br /><sub>An Apple /// picture in the Phosphor theme</sub></td>
+</tr>
+<tr>
+  <td valign="top" colspan="2" align="center"><img src="Assets/explorer-1-33-savedgame.png" alt="Casso Explorer in the Dark theme with a folder of saved game disks from Infocom, Wizardry and Ultima. The Ultima III player disk is selected, and its saved game is previewed as the map of Sosaria with the party's position, above each character's stats." width="70%" /><br /><sub>An Ultima III saved game: the map and the party</sub></td>
+</tr>
+</table>
+
+**Search inside the disks.** Search a folder of images for a file name,
+or for text inside a BASIC program or a document, and the results list the
+files on the disks that contain it. Find duplicates lists the disks and files
+that appear more than once across a collection.
+
+**Files move like files.** Copy, rename and delete them, drag them from one
+disk to another, or drag them out to Windows, where BASIC arrives as a
+listing, text as text and pictures as PNG files. Drag a Windows file onto a
+disk and it goes the other way. A disk image's right-click menu inserts it
+into a running Casso, or boots it in a new one.
+
+#### The Disk Inspector: what's wrong with this one?
+
+Some disks in a shoebox don't boot. The Disk Inspector draws a floppy as the
+disk itself, track by track and sector by sector, down to the flux timing of a
+WOZ 2.1 image. It lists every problem on the disk and repairs the ones it can.
+The block inspector does the same for 3.5-inch and hard disk volumes: it maps
+the volume, decodes each block's fields, and compares two images file by file.
+
+<table align="center" width="100%">
+<tr>
+  <td valign="top" width="50%" align="center"><img src="Assets/inspector-1-33-flux.png" alt="The Disk Inspector in the Dark theme with Bandits.woz open. The platter is tilted and zoomed in on the flux tracks, each cell colored by its timing, and the Flux tab plots the flux transitions of track 1.5 over a histogram of their intervals." width="100%" /><br /><sub>Flux timing on a copy-protected WOZ image</sub></td>
+  <td valign="top" width="50%" align="center"><img src="Assets/inspector-1-33-blocks.png" alt="The block inspector in the Dark theme with Total Replay's hard disk image open. The map colors each block by its use, and the volume directory block is selected, with its bytes beside the map and its fields decoded below them." width="100%" /><br /><sub>The block inspector on a ProDOS hard disk</sub></td>
+</tr>
+</table>
+
+#### CassoLink: emptying the shoebox
+
+**A real Apple II, in Casso Explorer.** Connect an Apple to the PC with a serial
+cable, a Super Serial Card, an Uthernet II, or even the cassette ports, and its
+drives appear in Casso Explorer's navigation pane beside the PC's. Copy files
+and whole disks either way, all from the PC. The Apple doesn't require any
+software first: Casso Explorer sends the link program to a bare Apple.
+
+**Full Send conquers the shoebox.** While one drive sends, keep the Apple's
+other drives fed with disks, up to eight drives in all. Full Send sends each
+new disk automatically, without waiting for a key. And if you forget to swap
+a disk after it's sent, don't worry about it--CassoLink won't waste time 
+sending duplicates unless you really want it to.
+
+**Every image is checked and labeled.** When an image lands on the
+PC, Casso boots it with no window to confirm a good capture. A disk that
+didn't boot is reported on the PC and on the Apple's screen, so it can be sent
+again before it goes back in the box. The image gets a picture of its boot
+screen as its thumbnail, and a name from its catalog or from the title on its
+boot screen.
+
+**Copy-protected disks come across too.** CassoLink reads a protected disk
+whole: every nibble of every track, quarter tracks included, with the timing
+between them. It saves the disk as a WOZ image that boots in Casso the way the
+floppy boots on the Apple.
+
+<p align="center"><img src="Assets/cassolink-1-33-drives.png" alt="Casso Explorer in the Dark theme, connected to an Apple //c. The //c's two 5.25-inch drives are listed under CassoLink in the navigation pane. The disk in drive 2 is open, and ANIMALS, read from the Apple, is listed in the preview pane as Applesoft BASIC." width="100%" /><br /><sub>An Apple //c's drives in the navigation pane. This one is Casso's emulated //c, connected over TCP</sub></p>
+
+**And back again.** With the CassoLink ProDOS disk, disk images on the PC
+appear on the Apple as ProDOS drives. CFFA and A2Pico storage cards in a PC
+card reader open in Casso Explorer too: initialize a card for its adapter, copy
+files and disk images onto it, and assign images to expose as drives.
+
+#### The hardware it took
+
+Every piece of hardware that Casso Explorer and CassoLink work with now runs
+in Casso. The CassoLink programs, the 3.5-inch disks and the hard disks were
+all built and tested on emulated Apples, in Casso's debugger*, before they ran
+on real ones.
+
+_*Debugger coming soon, and it will blow you away._
+
+**The Apple //c Plus.** Apple's last 8-bit Apple II, with its 4 MHz
+accelerator and its built-in 3.5-inch drive. More 5.25-inch and 3.5-inch drives
+plug into its disk port.
+
+**3.5-inch drives.** The Apple 3.5 Drive on the Apple II 3.5 Disk Controller
+Card, and the UniDisk 3.5 on its interface card or on the //c's disk port. Both
+read and write 800K images, WOZ included, with the sound of a real Sony
+mechanism.
+
+**Hard disks.** The ProFile on its interface card, SCSI and SmartPort hard disk
+cards, and a fast hard disk firmware written for Casso. Whole collections such
+as Total Replay boot from one hard disk image.
+
+**The Super Serial Card and the Uthernet II.** Apple's serial card and an
+Ethernet card, for the ][ through the Enhanced //e. Connect the serial card to
+a file, or loop its output back to its input. The Uthernet II has access to
+your network, with port forwards for programs that listen. CassoLink runs over
+both, and over the //c's serial ports.
+
+**All of it sits on the desk.** The UniDisk 3.5, Apple 3.5 Drive, ProFile and
+Apple's SCSI hard disk are CAD models built from photographs, with working
+lights, slots and buttons. Drop a disk image on one to insert it.
+
+<table align="center" width="100%">
+<tr>
+  <td valign="top" width="50%" align="center"><img src="Assets/desk-1-33-2cplus.png" alt="The desk scene for the Apple //c Plus: the platinum //c Plus monitor at ProDOS 2.4.3, booted from an 800K disk in the 3.5-inch drive beside it" width="100%" /><br /><sub>The //c Plus, booted from an 800K disk</sub></td>
+  <td valign="top" width="50%" align="center"><img src="Assets/desk-1-33-hd20sc.png" alt="The Apple //e desk scene: a Monitor II showing the Total Replay menu of 518 games, on two Disk II drives, with an Apple SCSI hard disk beside them" width="100%" /><br /><sub>Total Replay on a SCSI hard disk</sub></td>
+</tr>
+</table>
+
+**A Slots tab in Settings.** Every slot is listed with its card. Pick a card for
+a slot, choose how many drives it has and which firmware it runs, and swap cards
+between slots. The //c and //c Plus get a Disk port tab for the drives on their
+disk port.
+
+<table align="center" width="100%">
+<tr>
+  <td valign="top" width="50%" align="center"><img src="Assets/settings-1-33-slots.png" alt="The Settings dialog on its Slots tab for an Enhanced //e: a printer card in slot 1, the Super Serial Card in slot 2, a Mockingboard C in slot 4, a UniDisk 3.5 card in slot 5 and a Disk II in slot 6. The Super Serial Card is selected, and its panel has its mode, baud rate, data format, parity and other settings, with pictures of its two banks of DIP switches set to match." width="100%" /><br /><sub>The Super Serial Card. Its DIP switches follow its settings.</sub></td>
+  <td valign="top" width="50%" align="center"><img src="Assets/settings-1-33-uthernet.png" alt="The Settings dialog on its Slots tab with an Uthernet II in slot 3. Its panel has the DHCP address and gateway Casso provides, the card's MAC address with a New button, a switch for connections from other computers, and a port forwarding table with a row for adding a forward." width="100%" /><br /><sub>The Uthernet II, with its address and port forwards</sub></td>
+</tr>
+</table>
+
+#### And a new window around it
+
+The toolbar fits any window width, and a new status bar along the bottom has
+quick access to the machine, its speed, the game controller, the mouse, the
+monitor, the theme, the volume and the window zoom. In the Skeuomorphic theme
+the drives can dock in a bar under the monitor, and in every theme they can
+hide until the pointer nears the bottom of the window. Disk images are picked
+in a new picker built from Casso Explorer, and double-clicking one in File
+Explorer boots it. There's a new Phosphor theme too.
+
+<p align="center"><img src="Assets/desk-1-33-docked-drives.png" alt="Casso in the Skeuomorphic theme running Miner 2049er from Total Replay on an Enhanced //e. Under the Monitor II, the drive bar has Drive 1, a Disk II, empty, and the HD20SC hard disk with Total Replay.hdv. The status bar along the bottom has Apple //e Enhanced, 1 MHz, Controller, Mouse, Monitor, Skeuomorphic, the volume and 100%." width="800" /><br /><sub>The drives docked under the monitor, and the new status bar</sub></p>
 
 <a id="v1-32"></a>
 ### [2026-10-07 · 1.32] Shiny!
@@ -196,74 +392,6 @@ surprise or two there too.
 Casso installs from an MSIX package, which adds it to Start and puts `casso`
 and `cassocli` on PATH.
 
-<a id="v1-23"></a>
-### [2026-09-06 · 1.23] It finds its voice
-
-The Mockingboard's SSI 263A is synthesized from the chip's registers rather
-than played back from recordings, and this release is where that synthesis
-stopped approximating and started matching. Measured against a recording of
-real silicon, mean error across six bands falls from 9.9 dB to 4.9 dB. What
-changed:
-
-- **Speech ran 75% too slow.** Every line now plays at the tempo the chip
-  actually produces, so speech in any title that uses the board is faster and
-  higher than it was.
-- **The voice had no fundamental**, which left it thin and tilted bright
-  across the whole vowel range. It now falls away from the fundamental the way
-  the real chip does.
-- **Voiced fricatives came out as sonorants**, so Z sounded like L. The two
-  are properly distinct now.
-- **Fricatives were harsh and the voice too bright throughout.** Both are
-  matched to the real chip's balance.
-- **Speech interrupts reached the wrong support chip**, where an
-  interrupt-driven speech driver would never find them.
-- **Powering the chip down clicked**, so every spoken line ended on a pop.
-
-**A speech demo disk ships with it.** Boot
-`Apple2/Demos/mockingboard-speech-demo-dhgr.dsk` for three film lines and
-Daisy Bell, spoken and sung under a HAL 9000 panel whose eye pulses on each
-syllable and holds through a sung note. Each character gets its own
-articulation. There is a hi-res version of the same demo beside it, and
-`mockingboard-speech-test.dsk` is the smaller smoke test.
-
-<p align="center"><img src="Assets/demo-speech-hal.png" alt="The speech demo on the Apple //e desk scene: a HAL 9000 panel in double hi-res, its eye lit orange to a white center, with the caption DAISY DAISY and the legend MOCKINGBOARD SPEECH CHIP" width="700" /></p>
-
-Singing is the part that cannot be faked. An emulator that plays recorded
-phonemes can say the words, but only one that synthesizes from the registers
-can put them on a melody, because pitch is the 12-bit inflection value and not
-a property of a recording.
-
-**Source to a running machine, without leaving the command line.** The
-assembler can now emit an assembled binary directly into a disk image, make
-that image bootable, and insert it into the emulator. Casso detects and
-responds to external modifications of a mounted image automatically, so a
-build reaches the running guest with no eject and re-insert. Where both sides
-have changed the same disk it has a good deal of machinery to make sure
-nothing is lost. For details, see
-[One source, one image](docs/Assembler.md#one-source-one-image) and
-[Building into a disk Casso already has open](docs/Assembler.md#building-into-a-disk-casso-already-has-open).
-
-**Screenshots now save to a PNG as well as going to the clipboard**, in
-`Pictures\Casso Screenshots`. You choose whether a shot is of the whole desk
-scene, the screen with its CRT effects applied, or the raw picture at its
-native resolution.
-
-**The command bar offers quick access to the things you change most**: full
-screen, theme, and monitor color. In full screen the menu bar, command bar and
-drive widgets all hide and slide back into view when you reach for them. The
-menu bar is new to that reveal, having previously stayed out of reach behind
-the toolbar, and the whole behavior now works in every theme rather than only
-on the desk scene.
-
-**The flat themes get a richer drive widget.** Its activity LED shows where the
-head is sitting on the disk rather than only that the drive is busy, and the
-disk name is itself the control: click it to eject and pick another, which used
-to mean a trip to the Disk menu.
-
-**Startup dropped from about twenty seconds to under one,** and the executable
-is about 80% smaller, by prebuilding the object meshes, optimizing tessellation
-and precompiling the shaders.
-
 ### Earlier releases
 
 Each links to its full write-up in [docs/WhatsNew.md](docs/WhatsNew.md).
@@ -274,6 +402,7 @@ Each links to its full write-up in [docs/WhatsNew.md](docs/WhatsNew.md).
 | 2026-09-24 | [1.27](docs/WhatsNew.md#v1-27) | Separate controller profiles for each player |
 | 2026-09-16 | [1.25](docs/WhatsNew.md#v1-25) | Game controllers and joysticks |
 | 2026-09-10 | [1.24](docs/WhatsNew.md#v1-24) | The //e's own character ROM, Applesoft round-trip fixes, and a faster //c startup |
+| 2026-09-06 | [1.23](docs/WhatsNew.md#v1-23) | Mockingboard speech matched to the real chip, and source to a running disk in one step |
 | 2026-08-31 | [1.22](docs/WhatsNew.md#v1-22) | Nibble images (`.nib`, `.nb2`), and disk decoding up to 100x faster |
 | 2026-08-29 | [1.21](docs/WhatsNew.md#v1-21) | A real-time 3D desk scene: period monitors and drives modeled in CAD, lit and shadowed |
 | 2026-08-27 | [1.20](docs/WhatsNew.md#v1-20) | `CassoCli disk`: make disks and move files on and off them, and AS65's exact command line |
@@ -307,7 +436,7 @@ Each links to its full write-up in [docs/WhatsNew.md](docs/WhatsNew.md).
 
 ### Machines
 
-Apple ][, ][+, //e, //e Enhanced, and //c, from data-driven machine configs in
+Apple ][, ][+, //e, //e Enhanced, //c and //c Plus, from data-driven machine configs in
 `Machines/<Name>/<Name>.json`. The //e brings 80-column text, auxiliary RAM, and
 an audit-correct Language Card state machine; the //e Enhanced and the //c run a
 65C02. The //c models its slotless phantom-slot firmware map, the built-in IWM
@@ -353,7 +482,7 @@ on top of either. The Settings popup gets out of the way as you scrub a control:
 the panel fades and only the focused control stays opaque, so you can judge every
 parameter change against live output.
 
-<p align="center"><img src="Assets/feat-crt-effects.png" alt="Display tab CRT controls: monitor preset, brightness, contrast, gamma, scanlines, bloom, color bleed, persistence" width="540" /></p>
+<p align="center"><img src="Assets/feat-crt-effects.png" alt="Settings, CRT effects tab: the picture and text color dropdowns, then brightness, contrast, gamma, scanlines, bloom, color bleed and persistence" width="540" /></p>
 
 The **CRT monitor** that frames the display is one of the CAD models pictured
 in [the 1.21 write-up](docs/WhatsNew.md#v1-21), lit and shadowed with the rest
@@ -377,17 +506,17 @@ into an issue arrives with the settings that produced it.
 
 Casso's entire UI renders onto the same D3D11 framebuffer that draws the
 emulator video, through a native Direct2D / DirectWrite pipeline — no
-third-party UI engine. **Three built-in themes** (Skeuomorphic, Dark Modern,
-Retro Terminal) hot-swap from **Settings → Theme** with no restart and no
+third-party UI engine. **Four built-in themes** (Skeuomorphic, Phosphor, Dark
+Modern, Retro Terminal) hot-swap from **Settings → Theme** with no restart and no
 machine reset. Each ships under `Resources/Themes/<Name>/` with a `theme.json`
 describing colors, CRT defaults, drive visuals, and other UI tokens; see
 [docs/themes/AUTHORING.md](docs/themes/AUTHORING.md) for the authoring surface.
-The two flat themes keep the chrome to a menu, a toolbar and a slim drive
-bar, so the picture gets the window; all three are
+The flat themes keep the chrome to a menu, a toolbar and a slim drive
+bar, so the picture gets the window. Three of them are
 [at the top of this page](#casso).
 
 Retro Terminal turns the CRT effects up: scanlines at three quarters strength,
-a wide bloom and color bleed, all still yours to adjust on the Display tab.
+a wide bloom and color bleed, all still yours to adjust on the CRT effects tab.
 Here is what that does, on one letter of the demo's title:
 
 <table align="center"><tr>
@@ -427,7 +556,7 @@ full keyboard navigation. Preferences persist to
 `%LOCALAPPDATA%\Casso\UserPrefs.json` — global UI state under `global`,
 per-machine deltas under `machines`.
 
-<p align="center"><img src="Assets/feat-settings.png" alt="Settings, Machine tab: machine and CPU speed dropdowns, the //e memory map, and the device tree with the slot 1 printer, slot 4 Mockingboard and slot 6 Disk ][ controller" width="540" /></p>
+<p align="center"><img src="Assets/feat-settings.png" alt="Settings, Machine tab: machine and CPU speed dropdowns, the clock speed and memory, and the list of internal devices, under tabs for Slots, Storage, Theme, CRT effects, Printing, Screenshots and Controllers" width="540" /></p>
 
 Press **F10** to drive the painted chrome from the keyboard: a Tab focus ring
 walks the menu titles and the drive widgets, and never leaks keystrokes through

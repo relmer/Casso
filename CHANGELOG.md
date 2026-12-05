@@ -8,102 +8,85 @@ Entries before versioning was introduced use dates only.
 
 ## [Unreleased]
 
+## [1.33.0] - 2026-12-04: The one with Casso Explorer and the Apple to test it on
+
 ### Added
 
-- The Disk Inspector's tables have column filters like Casso Explorer's.
-- Casso Explorer previews IIgs OMF files (S16, EXE and others) as colored
-  65816 code, with labels and strings. A comment after each toolbox and GS/OS call contains the call's name.
-- Casso Explorer's disassembly of SYS, BIN and REL files follows the code
-  from where it starts, labels branch and call targets, and lists data as
-  DS, ASC and HEX instead of as instructions. This includes 65816 code.
-- `--launch <image>` boots an image in a temporary copy of the last-used
-  machine, with the cards and drives the image requires to boot automatically
-  added. Settings changed in that copy aren't saved, and the title bar marks
-  the machine as temporary.
-- `--machine <name>` when used with `--launch` picks the temporary machine to
-  use, such as Apple2c.
-- Double-clicking a disk image in File Explorer boots it with `--launch`.
-- An Open on submenu in File Explorer and Casso Explorer boots a disk image on
-  the model you pick.
-- Ctrl++ and Ctrl+- zoom the window in 10% steps, keeping its aspect ratio. Both are in the View menu.
-- `--videorom <file>` runs any machine with this 2 KB or 4 KB character generator
-  ROM instead of the ROM the machine specifies, such as the Pig Font character
-  generator for the Apple ][+.
-- Casso Explorer has Form factor, Formatted size and Last used columns.
-- Casso Explorer has a block inspector for block images: a map of the volume,
-  its contents and issues, each block's bytes and fields, and a comparison of
-  two images file by file.
-- Casso Explorer's Casso node lists every disk and tape image in its folders,
-  most recently used first. Cut, copy, rename and delete them there as in
-  their folders.
-- Picking an image for a hard disk, or dropping one on it, sets it for the next
-  restart.
-- Apple's Super Serial Card, in slot 2 of the ][, ][+, //e and Enhanced //e.
-  Turn it on in Settings > Machine and set it up on the new Serial card page.
-  You can also send its output to a file, feed it input from a file, or loop
-  its output back to its input.
-- An Uthernet II Ethernet card (WIZnet W5100) for the ][, ][+, //e and //e Enhanced,
-  turned on in Settings > Machine.
-- A tab added to the Settings dialog while it is open sparkles until it is
-  opened, so it is easy to notice.
-- An info icon after a mounted WOZ image's name when the models or the minimum
-  RAM the image declares do not match the running machine. Hovering it lists
-  what the image declares and marks whether the running machine meets each
-  requirement. In the flat themes, on the desk and on the fullscreen drive
-  strip.
-- An optional setting to auto-hide drives. The drives stay hidden until the
-  pointer is near the bottom of the window, like they did in full screen. Turn
-  it on in Settings > Theme, the View menu, or right-click on a drive.
-- A Phosphor theme: green phosphor on black glass, in the VT323 terminal font,
-  with inverse-video menu highlights.
-- A proper `--help` dialog.
-- Casso Explorer's Bootstrap the Apple opens one dialog for every way of
-  starting the Apple: a Super Serial Card, either //c serial port, or the
-  cassette input. Only the steps for that choice are listed.
-- Write CassoLink disk to, on a linked drive, and Save CassoLink disk image,
-  on a connection, open one dialog with the Apple II boot disk, the ProDOS disk
-  with virtual drives and the Apple /// boot disk. A disk that doesn't fit the
-  drive or connection is grayed out with the reason.
-- Change volume name and Change volume number on a disk image's right-click
-  menu in Casso Explorer. A .nib or .woz image gets the new DOS 3.3 volume
-  number in every sector's address field too.
-- The CassoLink ProDOS disk's virtual drives work over a Wi-Fi modem and an
-  Uthernet II.
-- A CassoLink boot disk for a 3.5-inch drive or a hard disk. Save it as an 800K
-  image, or write it to a linked block device.
+- The Apple //c Plus, with its built-in 3.5-inch drive and external drives on
+  its disk port.
+- 3.5-inch drives: the Apple 3.5 Drive on the 3.5 Disk Controller Card, and
+  the UniDisk 3.5 on its card and on the //c disk port. 800K images, WOZ
+  included.
+- Hard disks: the ProFile, SCSI and SmartPort hard disk cards, and a fast hard
+  disk firmware written for Casso.
+- Apple's Super Serial Card, for the ][, ][+, //e and Enhanced //e.
+- The Uthernet II Ethernet card, for the ][, ][+, //e and Enhanced //e.
+- A Slots tab in Settings. Pick each slot's card, its drives and its firmware.
+  The //c and //c Plus have a Disk port tab.
+- The new drives sit on the desk as CAD models of the UniDisk 3.5, Apple 3.5
+  Drive, ProFile and Apple's SCSI hard disk, built from photographs, with lights
+  and real drive sounds. Drop an image on one to insert it.
+- Casso Explorer, a File Explorer for Apple II disk images. Browse DOS 3.2,
+  DOS 3.3, ProDOS, Pascal, CP/M, SOS and HFS volumes in floppy, 3.5-inch and
+  hard disk images, and ShrinkIt, Binary II and ZIP archives, as folders.
+  Copy, rename and delete files, drag them between disks and to and from
+  Windows, and create new disks and archives.
+- Previews for Apple II files: Applesoft and Integer BASIC, text, AppleWorks,
+  VisiCalc, Merlin source, hi-res, double hi-res and super hi-res pictures,
+  fonts, and 6502 and 65816 disassembly. Pictures appear on the monitor of
+  your choice, with Casso's display effects.
+- Each disk image's thumbnail is its boot screen.
+- Insert a disk image into a running Casso from Casso Explorer, or open it in a
+  new Casso.
+- CFFA and A2Pico storage cards in a PC card reader appear in Casso Explorer.
+  Initialize a card for its adapter, copy files and disk images onto it, and
+  save or replace a partition.
+- The Disk Inspector draws a floppy's tracks, sectors, nibbles and flux timing,
+  and lists the problems on the disk. The block inspector maps 3.5-inch and hard
+  disk images, lists their problems, and compares two images file by file.
+- CassoLink connects a real Apple II to the PC over a serial cable, an
+  Uthernet II or cassette audio. The Apple's drives appear in Casso Explorer,
+  and files and whole disks copy either way. Casso Explorer can start the link
+  on an Apple that has no software.
+- Full Send archives a box of floppies: feed disks to the Apple and each one is
+  saved on the PC. Copy-protected disks are captured as WOZ images.
+- With the CassoLink ProDOS disk, disk images on the PC appear on the Apple as
+  ProDOS drives.
+- ProDOS 2.4.3, in 140K and 800K, as stock disks.
+- A 13-sector disk boots with the 13-sector Disk II ROM swapped in.
+- CassoLink's Apple program runs in Casso's emulated machines, over the //c's
+  serial port, a Super Serial Card or an Uthernet II.
+- `CassoCli disk` adds `inspect`, thumbnail commands, sector and block reads
+  and writes, and `mkdir` and `rmdir` on HFS volumes.
+- Double-click a disk image in File Explorer to boot it in Casso. Open on picks
+  the model.
+- `--launch <image>` boots an image on a temporary machine with the cards and
+  drives it requires. `--machine` picks the model.
+- `--videorom <file>` swaps in another character generator ROM, such as the
+  Pig Font.
+- A Phosphor theme: green phosphor on black glass.
+- An option to auto-hide the drives until the pointer nears the bottom of the
+  window.
+- In the Skeuomorphic theme, the drives, hard disks and cassette recorder can
+  dock in a drive bar under the monitor instead of sitting on the desk.
+- A status bar with quick access to the machine, its speed, the controller,
+  the mouse, the monitor, the theme, the volume and the zoom. The toolbar fits
+  any window width.
+- An info icon beside a WOZ image whose required models or RAM don't match
+  the running machine.
+- Ctrl++ and Ctrl+- zoom the window.
+- A `--help` dialog.
 
 ### Changed
 
-- Columns in the Disk Inspector's Differences tab fit their contents.
-- Refresh (F5) in Casso Explorer reads the folder's disk images again, in
-  place of the results stored from an earlier read.
-- While a disk image is booted for its thumbnail, Casso Explorer's preview has
-  "Getting thumbnail..." where the thumbnail goes.
-- Replaced Casso's disk image picker with one based on Casso Explorer. Each
-  drive's picker lists only the images that drive can use, most recently used
-  first, and stays open until you insert a disk or close it.
-- Every request to open or save a disk or tape image, in Casso and in Casso
-  Explorer, uses the new picker, as does the boot disk choice at startup.
-  Right-click a file or folder in the picker to cut, copy, paste, rename or
-  delete it, or to see its properties. Right-click empty space for View, Sort
-  by, New folder and Refresh.
-- The pointer is the no-drop cursor while you drag an image over a drive that
-  can't use it.
+- A new disk image picker, based on Casso Explorer. Each drive's picker lists
+  only the images it can use, most recently used first, and right-click offers
+  cut, copy, paste, rename and delete.
 - The recent list has room for 1,000 images, up from 16.
-- In Settings > Machine, click a device's name to turn it on or off. You no
-  longer have to hit the checkbox.
-- The //c's serial ports send and receive bytes at the selected baud rate, not
-  instantly.
-- Changed the drive strip's hotkey from Ctrl+D to F8.
-- Remove unneeded height from the drive bar in flat themes.
-- On Casso's status bar, the controller is in the middle, and the mouse,
-  monitor color and theme are on the right next to the volume.
-- The monitor color cell on Casso's status bar reads "Monitor" instead of the
-  color, and the colored dot is gone.
-- EmulatorShell is split into components: audio, Disk II drives, tape deck,
-  printer, update notification, settings, desk scene, chrome, renderer and
-  window. The shell owns them, routes window messages and runs the CPU
-  thread's frame loop.
+- The //c's serial ports run at the selected baud rate.
+- The drive strip's hotkey is F8.
+- The status bar is rearranged: the controller in the middle, and the mouse,
+  monitor and theme on the right.
 
 ### Removed
 
@@ -111,82 +94,25 @@ Entries before versioning was introduced use dates only.
 
 ### Fixed
 
-- A 13-sector disk is labeled DOS 3.2, not DOS 3.3, in the Casso Explorer
-  preview and file list and in `disk list`.
-- Open in Casso offers machines whose ROMs are missing, and downloads the ROMs for the one you pick.
-- A column's filter button stays visible while its menu is open.
-- ProDOS boots on the //c Plus after switching to it from another machine.
-- The activity light under a 3.5-inch drive or hard disk glows and fades like a
-  Disk II's. A 3.5-inch drive's light follows its head.
-- The volume slider's knob no longer touches the top of the flyout or the
-  percentage readout at either end.
-- as65: a comma inside a double-quoted string, as in `db "A,B",0`, no longer
-  splits the operand.
-- as65: a directive keyword used as a label, as in `title nop`, is reported as
-  an error instead of being read as the directive.
-- The machine ROM download is offered in Casso Explorer before Casso has
-  ever run, so thumbnails can be made.
-- The preview of an image on the Casso node includes its thumbnail.
-- After going back to an older release, a machine that a newer release had set up no longer fails to start with a missing ROM error.
-- Going back to an older release no longer lists machines it doesn't support.
-- Speaker music made with pulse-width modulation, such as Archon's, sounds
-  like music rather than white noise. Low notes are no longer broken up.
-- The //c switch bar no longer flashes while the window is resized.
-- The auto-hide drives reveal area is one inch tall, or the lower half of the space under the monitor when that is over two inches.
-- A submenu opens beside its parent menu, not on top of it, when the parent
-  menu extends past the edge of the window.
-- The //c reset button and switch caps draw without thin horizontal lines.
-- The window title stays on one line, ending in an ellipsis when it is too long
-  for the window.
-- Settings > Theme's 3D CRT monitor checkbox now correctly respects the OK and
-  Cancel buttons.
-- Menus are drawn without the pale outline around them. The shadow under a
-  menu is what separates it from the window, as it is in Windows and in
-  Visual Studio.
-- The line between groups of menu items is drawn in a gray that suits the
-  menu, not in the blue that highlights the item under the pointer.
-- Dialogs size to fit their text, so a long message no longer runs into the
-  buttons.
-- Selecting the other Disk II drive no longer moves its head to the previous
-  drive's track. Each drive has its own head position, as on real hardware.
-- Mounting an unreadable disk image over a disk already in the drive no longer
-  risks a crash.
-- as65: a colon or semicolon inside a quoted string, as in `.text "A:B;C"`, is
-  assembled as data rather than parsed as a label or a comment.
-- as65: a `.byte` line that mixes values with forward `<` or `>` references
-  reserves a byte for every argument, so later labels are no longer misplaced.
-- On the //c, writes to the IWM mode register while the disk motor was running
-  (even if only spinning down) caused 0 bits to be written at the head's
-  current position, causing disk corruption.
+- GH #170: The `disk` command changes only the sectors it writes, and writes
+  the new image safely before replacing the old one.
 - Infocom's 128K games, such as Border Zone, no longer hang on the //e and //c.
-  In 80-column text mode, a program writing auxiliary memory at $2000-$3FFF
-  wrote main memory instead.
-- The disk head now lands at the same point of the revolution when it steps
-  between tracks of different lengths, which cross-track-synchronized copy
-  protection depends on.
-- The //e and //c screen no longer shows auxiliary memory in 40-column text,
-  lo-res or hi-res while a program has switched auxiliary memory in for the
-  processor. Copy text copies the text the screen shows.
+- Several //e and //c memory banking and soft switch fixes, which affected
+  80-column text, VBL interrupts and the mouse.
+- On the //c, setting the IWM mode while the disk motor spins down no longer
+  corrupts the disk.
+- Each Disk II drive has a separate head position, and disks with
+  cross-track synchronized copy protection load.
+- Pulse-width modulated speaker music, such as Archon's, sounds like music
+  rather than noise.
+- ProDOS boots on the //c Plus after switching to it from another machine.
 - After a switch to another machine, the screen updates as the program draws.
-  It had repainted only about four times a second until Casso restarted.
-- On the //c, reading $C07E or $C07F returns the IOUDIS or DHIRES status bit
-  without switching IOU access, so a program that acknowledges the VBL
-  interrupt with LDA $C07E keeps its mouse and VBL interrupt settings.
-- Reading $C00C-$C00F returns the keyboard, as on a real //e or //c, instead of
-  switching the 80-column display or the character set.
-- On the //e, a write to $C3xx, or a read of it with INTCXROM on, now activates
-  the 80-column firmware's ROM at $C800-$CFFF, as on a real //e.
-- On the //c, the mouse pointer no longer moves toward the wrong spot while a
-  program has switched auxiliary memory in.
-- Writing sectors with the `disk` command changes only those sectors. The rest
-  of each track, its volume number, sync and length, and on a WOZ flux track
-  its recorded timing, remains unchanged.
-- The `disk` command writes to WOZ images in the standard track layout and
-  finds each track through the image's track map.
-- The `disk` command now flushes the new image to the drive before it replaces
-  the old one, so a power loss just after the command finishes can no longer
-  leave the image empty or partly written. Casso now sets the attributes,
-  creation date, and permissions to match the old file.
+- Going back to an older release no longer lists machines it doesn't support
+  or fails with a missing ROM error.
+- as65: Fix quoted commas, colons and semicolons, directive keywords used as
+  labels, and forward `<` and `>` references in `.byte`.
+- Menus, dialogs, the title bar and the volume slider draw cleanly, and dialogs
+  size to fit their text.
 
 ## [1.32.0] - 2026-10-07: The one where Casso updates itself
 
