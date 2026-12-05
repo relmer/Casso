@@ -832,6 +832,15 @@ void ExplorerListMenus::ShowListContextMenu (int x, int y, int group)
             m_context.menus.GetMenuCommands().back()->menuImage = m_context.shellIcons.GetForKind (IShellIcons::Kind::DiskImage);
         }
 
+        //  A Trackstar image's description.
+        if (selectedPaths.size() == 1 && ExplorerProperties::IsTrackstarImage (selectedPaths[0]))
+        {
+            std::wstring  path = selectedPaths[0];
+
+            m_context.menus.AddMenuCommand (items, L"&Disk properties", [this, path]() { m_context.properties.ShowTrackstarProperties (path); });
+            m_context.menus.GetMenuCommands().back()->menuImage = m_context.shellIcons.GetForKind (IShellIcons::Kind::DiskImage);
+        }
+
         if (selectedPaths.size() == 1 && m_context.app.pictures != nullptr && ExplorerThumbnails::IsDiskImage (selectedPaths[0]))
         {
             ExplorerThumbnails::AddSubmenu (m_context, items, selectedPaths[0]);

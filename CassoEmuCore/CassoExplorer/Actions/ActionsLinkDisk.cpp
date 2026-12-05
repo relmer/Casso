@@ -200,6 +200,10 @@ HRESULT ActionsLinkDisk::WrapLinkDisk (const std::vector<Byte> & disk, const std
     {
         hr = BlankDiskBuilder::WrapInContainer (DiskFormat::Nib, extension == L".nb2" ? NibbleImageCodec::kNb2TrackSize : NibbleImageCodec::kNibTrackSize, false, 0, disk, outFile);
     }
+    else if (is140K && extension == L".app")
+    {
+        hr = BlankDiskBuilder::WrapInContainer (DiskFormat::App, 0, false, 0, disk, outFile);
+    }
     else if (is140K && extension == L".2mg")
     {
         hr = BlankDiskBuilder::WrapInContainer (DiskFormat::Po, 0, false, 0, disk, ordered);

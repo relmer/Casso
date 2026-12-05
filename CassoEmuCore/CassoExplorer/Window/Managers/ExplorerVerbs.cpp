@@ -595,6 +595,7 @@ void ExplorerVerbs::RunVerb (CassoExplorerActions::Verb verb)
         case CassoExplorerActions::Verb::ConvertToWoz:
         case CassoExplorerActions::Verb::ConvertToNib:
         case CassoExplorerActions::Verb::ConvertToNb2:
+        case CassoExplorerActions::Verb::ConvertToApp:
             m_context.imageTools.ConvertImage (verb);
             break;
 

@@ -5,6 +5,7 @@
 #include "Devices/Disk/Containers/TwoImgContainer.h"
 #include "Devices/Disk/Store/DiskSourceFormat.h"
 #include "Machines/Apple2/Common/DiskImageConverter.h"
+#include "Machines/Apple2/Common/TrackstarImageCodec.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 
 
@@ -133,6 +134,10 @@ bool BootImage::IsFloppy (const std::vector<Byte> & disk, DiskFormat format)
     else if (format == DiskFormat::Nib)
     {
         isFloppy = bytes == s_kNibBytes || bytes == s_kNb2Bytes;
+    }
+    else if (format == DiskFormat::App)
+    {
+        isFloppy = TrackstarImageCodec::IsTrackstarImage (disk);
     }
     else
     {

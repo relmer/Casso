@@ -58,7 +58,7 @@ bool BlockDeviceMedia::IsNibbleImage (const std::string & path)
 
     std::transform (ext.begin(), ext.end(), ext.begin(), [] (char c) { return (char) std::tolower ((unsigned char) c); });
 
-    return ext == ".nib" || ext == ".nb2";
+    return ext == ".nib" || ext == ".nb2" || ext == ".app";
 }
 
 

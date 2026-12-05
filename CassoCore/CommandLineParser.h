@@ -587,7 +587,7 @@ private:
     //  Whether the argument after --serial-log is its file: not an option and
     //  not a disk image, so `--serial-log game.dsk` mounts the disk.
     static bool  IsSerialLogPath (const std::string & arg);
-    static constexpr const char *  s_kpszDiskImageExtensions[] = { ".dsk", ".do", ".po", ".woz", ".nib", ".nb2" };
+    static constexpr const char *  s_kpszDiskImageExtensions[] = { ".dsk", ".do", ".po", ".woz", ".nib", ".nb2", ".app" };
 
     //  Words the refusal for one emulator argument, and records the verdict.
     //  `canonical` is the argument after `/name` was rewritten, so a value left

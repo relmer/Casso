@@ -85,6 +85,9 @@ enum class VolumeKind
 class VolumeImage
 {
 public:
+    //  Whether a format stores tracks rather than sectors.
+    static bool  IsBitStreamFormat (DiskFormat format);
+
     //  The file system's name as a listing's heading uses it, and an empty
     //  string for Unknown.
     static const char * GetSystemName (VolumeKind kind);

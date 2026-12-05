@@ -94,6 +94,7 @@ struct ActionsTypes
         ConvertToWoz,
         ConvertToNib,
         ConvertToNb2,
+        ConvertToApp,
 
         //  The selected image set as a drive in an A2Pico card's A2retroNET.txt.
         AddToA2retroNet,

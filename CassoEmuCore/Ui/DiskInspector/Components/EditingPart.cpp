@@ -777,7 +777,7 @@ void EditingPart::ApplyEdits()
     std::wstring           lineB   = L"Save " + InspectorText::FormatCount (countsB.bytes, L"byte", L"bytes") + L" in " + InspectorText::FormatCount (countsB.sectors, L"sector", L"sectors")
                                    + L" to " + m_session.context.GetSideName (1) + L"?";
     bool                   isWoz1  = m_session.analysis.copy != nullptr && m_session.analysis.copy->format == DiskFormat::Woz && m_session.analysis.copy->woz.info.version < 2;
-    bool                   isNib   = m_session.analysis.copy != nullptr && m_session.analysis.copy->format == DiskFormat::Nib;
+    bool                   isNib   = m_session.analysis.copy != nullptr && (m_session.analysis.copy->format == DiskFormat::Nib || m_session.analysis.copy->format == DiskFormat::App);
     HRESULT                hr      = S_OK;
 
 

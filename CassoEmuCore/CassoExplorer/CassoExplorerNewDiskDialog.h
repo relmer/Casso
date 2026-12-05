@@ -51,6 +51,7 @@ public:
         { L"2IMG (.2mg)",           "2mg"  },
         { L"Disk Copy 4.2 (.dc42)", "dc42" },
         { L"13-sector (.d13)",      "d13"  },
+        { L"Trackstar (.app)",      "app"  },
     };
 
     //  The sizes a ProDOS volume can be made at, then the larger HFS sizes and

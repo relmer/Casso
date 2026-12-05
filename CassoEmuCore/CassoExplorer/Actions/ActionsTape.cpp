@@ -230,7 +230,7 @@ ActionsTypes::Outcome ActionsTape::MakeRecording (const std::wstring & target)
 
 bool ActionsTape::CanMakeDiskRecording (const std::wstring & imagePath)
 {
-    static constexpr const wchar_t *  s_kExtensions[] = { L".dsk", L".do", L".po", L".d13", L".nib", L".woz" };
+    static constexpr const wchar_t *  s_kExtensions[] = { L".dsk", L".do", L".po", L".d13", L".nib", L".app", L".woz" };
     std::wstring                      extension       = std::filesystem::path (imagePath).extension().wstring();
 
 

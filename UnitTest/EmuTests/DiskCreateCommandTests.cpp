@@ -15,6 +15,7 @@
 #include "Devices/Disk/BlockImage.h"
 #include "Machines/Apple2/Common/Dos33Geometry.h"
 #include "Machines/Apple2/Common/ThirteenSectorCodec.h"
+#include "Machines/Apple2/Common/TrackstarImageCodec.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 #include "Core/TextEncoding.h"
 #include "DiskRunnerFixtures.h"
@@ -101,6 +102,44 @@ public:
         result = runner.Run (init);
 
         Assert::AreEqual (DiskCommandResult::kClean, result.exitStatus);
+    }
+
+    //  A Trackstar image takes either sector count: 16 by default, 13 with
+    //  %Lformat dos32.
+    TEST_METHOD (Create_WritesTrackstarImagesOfBothSectorCounts)
+    {
+        FakeDiskFileIo      io;
+        DiskCommandRunner   runner (io);
+        CommandLineOptions  sixteen  = DiskRunnerFixtures::MakeCreate ("new.app");
+        CommandLineOptions  thirteen = DiskRunnerFixtures::MakeCreate ("old.app");
+        DiskCommandResult   result;
+        vector<Byte>        bytes;
+        vector<Byte>        sectors;
+        SectorDecodeReport  report;
+        Dos33Geometry       geometry;
+
+
+
+        result = runner.Run (sixteen);
+
+        Assert::AreEqual (DiskCommandResult::kClean, result.exitStatus);
+        AssertSucceeded (io.ReadAllBytes ("new.app", bytes));
+        Assert::IsTrue (TrackstarImageCodec::IsTrackstarImage (bytes));
+        AssertSucceeded (VolumeImage::Load (bytes, "new.app", sectors, report));
+        Assert::AreEqual ((size_t) NibbleFormat::kImageByteSize, sectors.size(), L"the default is a 16-sector disk");
+
+        thirteen.disk.formatName = "dos32";
+        thirteen.disk.volumeName = "77";
+        result = runner.Run (thirteen);
+
+        Assert::AreEqual (DiskCommandResult::kClean, result.exitStatus);
+        Assert::IsTrue (result.output.find ("DOS 3.2, volume 77") != std::string::npos);
+        AssertSucceeded (io.ReadAllBytes ("old.app", bytes));
+        Assert::AreEqual (TrackstarImageCodec::kFortyTrackSize, bytes.size());
+        AssertSucceeded (VolumeImage::Load (bytes, "old.app", sectors, report));
+        Assert::AreEqual (ThirteenSectorCodec::kImageByteSize, sectors.size(), L"a 13-sector disk with --format dos32");
+        Assert::IsTrue (Dos33Geometry::TryDetect (sectors, geometry));
+        Assert::IsTrue (geometry.IsThirteenSector());
     }
 
     TEST_METHOD (Create_ThirteenSectorImageOfAnotherFormat_IsABadCommandLine)

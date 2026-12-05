@@ -112,6 +112,10 @@ std::wstring FluxView::FormatNoTiming (DiskFormat format, int wozInfoVersion)
             note = L"This is a nibble disk image, which has the nibbles of each track but no timing between bits.";
             break;
 
+        case DiskFormat::App:
+            note = L"This is a Trackstar disk image, which has the nibbles of each track but no timing between bits.";
+            break;
+
         default:
             note = (wozInfoVersion >= kFluxInfoVersion)
                        ? std::format (L"This is a WOZ 2.{} disk image, but this track does not contain timing information because it was imaged as bits. "

@@ -3,6 +3,7 @@
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "MountDiagnosis.h"
 #include "Machines/Apple2/Common/NibbleImageCodec.h"
+#include "Machines/Apple2/Common/TrackstarImageCodec.h"
 #include "DiskCommandRunner.h"
 #include "Core/TextEncoding.h"
 
@@ -107,6 +108,24 @@ string MountDiagnosis::Describe() const
         case MountFailure::NotANibbleStream:
             text = "is the size of a nibble image, but it holds no disk nibbles, so "
                    "it is not a disk image";
+            break;
+
+        case MountFailure::WrongSizeForTrackstar:
+            observed = FormatByteCount (fileByteSize);
+            required = FormatByteCount (TrackstarImageCodec::kFortyTrackSize);
+            second   = FormatByteCount (TrackstarImageCodec::kEightyTrackSize);
+
+            snprintf (note, sizeof (note),
+                      "is not a valid Trackstar image. File size is %s but should be "
+                      "%s or %s",
+                      observed.c_str(), required.c_str(), second.c_str());
+
+            text = note;
+            break;
+
+        case MountFailure::MalformedTrackstar:
+            text = "is the size of a Trackstar image, but its track headers are "
+                   "damaged, so it is not a Trackstar image";
             break;
 
         case MountFailure::AlreadyMounted:
@@ -257,6 +276,7 @@ const char * MountDiagnosis::GetPrimaryExtension (DiskFormat fmt)
         case DiskFormat::Do:  return ".do";
         case DiskFormat::Po:  return ".po";
         case DiskFormat::Nib: return ".nib";
+        case DiskFormat::App: return ".app";
         default:              break;
     }
 

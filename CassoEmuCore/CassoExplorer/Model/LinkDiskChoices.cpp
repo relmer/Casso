@@ -169,7 +169,7 @@ size_t LinkDiskChoices::GetBlocks (Size size)
 const wchar_t * LinkDiskChoices::GetFilterLabel (Size size)
 {
     return (size == Size::Disk35) ? L"800K disk images (*.po, *.2mg, *.hdv, *.dc42)"
-                                  : L"140K disk images (*.dsk, *.do, *.po, *.woz, *.nib, *.nb2, *.2mg)";
+                                  : L"140K disk images (*.dsk, *.do, *.po, *.woz, *.nib, *.nb2, *.app, *.2mg)";
 }
 
 
@@ -185,7 +185,7 @@ const wchar_t * LinkDiskChoices::GetFilterLabel (Size size)
 const wchar_t * LinkDiskChoices::GetFilterPattern (Size size)
 {
     return (size == Size::Disk35) ? L"*.po;*.2mg;*.hdv;*.dc42"
-                                  : L"*.dsk;*.do;*.po;*.woz;*.nib;*.nb2;*.2mg";
+                                  : L"*.dsk;*.do;*.po;*.woz;*.nib;*.nb2;*.app;*.2mg";
 }
 
 

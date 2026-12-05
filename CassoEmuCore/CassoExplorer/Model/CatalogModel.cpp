@@ -794,6 +794,7 @@ std::wstring CatalogModel::GetDiskImageTypeName (const std::wstring & name)
         { L".d13",   L"13-sector disk image"      },
         { L".nib",   L"Nibble disk image"         },
         { L".nb2",   L"NB2 nibble disk image"     },
+        { L".app",   L"Trackstar disk image"      },
         { L".woz",   L"WOZ disk image"            },
         { L".2mg",   L"2IMG disk image"           },
         { L".2img",  L"2IMG disk image"           },
