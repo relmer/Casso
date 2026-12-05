@@ -36,7 +36,9 @@ public:
         //  Placed right after the flowing field before it, as wide as its
         //  text, with a short divider after it: File Explorer's item count
         //  and selection. Flowing fields come first; an empty one takes no
-        //  room and draws no divider. Its own rectangle is not used.
+        //  room and draws no divider. Its own rectangle is not used. A
+        //  flowing field listed after the stretch field is drawn with the
+        //  others, and the stretch field's text starts past it.
         bool          flow     = false;
 
         //  Painted over the field's cell after its text, as for an effect
@@ -80,6 +82,10 @@ public:
     static constexpr float  kFontDip     = 12.0f;
 
 private:
+    //  The room the non-empty flowing fields after `index` take, each one's
+    //  text and divider.
+    float  MeasureFlowAfterPx (IDxuiTextRenderer & text, size_t index, float fontPx, float stepPx) const;
+
     std::vector<Field>  m_fields;
     std::vector<RECT>   m_fieldRects;
     std::vector<bool>   m_elided;
