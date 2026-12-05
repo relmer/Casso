@@ -143,6 +143,7 @@ void BasicProgramPane::Configure (int gutterDip)
     columns[kHeatColumn].tip           = HeatStrip::GetHeadingTip (true).text;
     columns[kHeatColumn].tipLineScales = HeatStrip::GetHeadingTip (true).lineScales;
     columns[kHeatColumn].isText        = false;
+    columns[kHeatColumn].isBlended     = true;
 
     m_list->SetColumns (std::move (columns));
 

@@ -52,6 +52,11 @@ struct DxuiListViewTypes
         bool            isText     = true;
         bool            filterable = false;
 
+        //  Each cell's fill fades into the fills of the rows above and below
+        //  it, to the midpoint color at each edge, as a heat column's.
+        //  An edge next to a row without a fill in the column is flat.
+        bool            isBlended  = false;
+
         //  How a cell too wide for the column is cut; None cuts its end, as
         //  Explorer's do.
         DxuiElide       elide      = DxuiElide::None;

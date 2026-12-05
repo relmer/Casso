@@ -922,6 +922,18 @@ void DxuiListRows::Paint (
             continue;
         }
 
+        std::vector<std::pair<uint32_t, uint32_t>>    neighbors  (m_list.m_columns.size());
+
+        //  A virtual list reads each row into one scratch vector, so the
+        //  neighbors' fills are read before the row's cells.
+        for (size_t c = 0; c < m_list.m_columns.size(); ++c)
+        {
+            if (m_list.m_columns[c].isBlended)
+            {
+                neighbors[c] = { GetNeighborFill (r - 1, c), GetNeighborFill (r + 1, c) };
+            }
+        }
+
         const std::vector<DxuiListViewTypes::Cell>  & cells      = m_list.GetRowCells (r);
         float                                         thisH      = (float) GetRowHeightPx (r);
         bool                                          isHov      = (r == m_list.m_hovered);
@@ -1020,6 +1032,8 @@ void DxuiListRows::Paint (
             place.isFirst = colXPx[c] == firstX;
             place.isLast  = c == lastColumn;
             place.isLit   = isLit && c >= m_list.m_highlightColumn;
+            place.above   = neighbors[c].first;
+            place.below   = neighbors[c].second;
 
             PaintCell (painter, text, pal, cells[c], r, c, place);
 
@@ -1098,7 +1112,18 @@ void DxuiListRows::PaintCell (
         float  fillX = place.isFirst ? place.rowLeft : place.left;
         float  fillW = cellW + place.left - fillX;
 
-        painter.FillRect (fillX, place.top, place.isLast ? (std::max) (fillW, place.rowEnd - fillX) : fillW, place.height, cell.background);
+
+
+        fillW = place.isLast ? (std::max) (fillW, place.rowEnd - fillX) : fillW;
+
+        if (m_list.m_columns[c].isBlended)
+        {
+            FillBlended (painter, fillX, fillW, place, cell.background);
+        }
+        else
+        {
+            painter.FillRect (fillX, place.top, fillW, place.height, cell.background);
+        }
     }
 
     if (m_list.HasCheckBoxSpace (cell, c))
@@ -1494,4 +1519,54 @@ uint32_t DxuiListRows::GetReadableInk (uint32_t ink, uint32_t fill) const
     }
 
     return m_readableInks[key] = DxuiColor::ComputeInkForContrast (ink, fill, kTextContrast);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiListRows::GetNeighborFill
+//
+//  A row's fill in a column, or zero past either end of the list.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t DxuiListRows::GetNeighborFill (int row, size_t c) const
+{
+    if (row < 0 || row >= m_list.GetRowCount())
+    {
+        return 0;
+    }
+
+    const std::vector<DxuiListViewTypes::Cell> &  cells = m_list.GetRowCells (row);
+
+    return (c < cells.size()) ? cells[c].background : 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiListRows::FillBlended
+//
+//  The cell's color at its middle, fading to the midpoint with the row above
+//  at its top and with the row below at its bottom. An edge with no fill
+//  beyond it is flat.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiListRows::FillBlended (IDxuiPainter & painter, float x, float width, const CellSpot & place, uint32_t fill) const
+{
+    float     half   = place.height / 2.0f;
+    uint32_t  top    = (place.above != 0) ? DxuiColor::Mix (place.above, fill, 0.5f) : fill;
+    uint32_t  bottom = (place.below != 0) ? DxuiColor::Mix (fill, place.below, 0.5f) : fill;
+
+
+
+    painter.FillGradientRect (x, place.top,        width, half,                top,  fill);
+    painter.FillGradientRect (x, place.top + half, width, place.height - half, fill, bottom);
 }

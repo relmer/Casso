@@ -106,7 +106,7 @@ namespace DebuggerTests
         {
             for (const RecordedPaintCall & call : painter.Calls())
             {
-                if (call.kind == RecordedPaintKind::FillRect && call.argb == argb)
+                if ((call.kind == RecordedPaintKind::FillRect || call.kind == RecordedPaintKind::FillGradientRect) && call.argb == argb)
                 {
                     return &call;
                 }
@@ -148,6 +148,52 @@ namespace DebuggerTests
                 Assert::AreEqual  (listFill->x,     viewFill->x,     0.5f, (L"the strip starts where the heat column does " + at).c_str());
                 Assert::AreEqual  (listFill->width, viewFill->width, 0.5f, (L"and is as wide " + at).c_str());
             }
+        }
+
+
+        //  The strips of adjacent lines fade to their midpoint color, as the
+        //  heat column's cells do; the edge past the last line is flat.
+        TEST_METHOD (AdjacentHeatStripsBlend)
+        {
+            constexpr uint32_t              kCool   = 0xFF0000C0u;
+            CassoTheme                      theme   = CassoTheme::MakeSkeuomorphic();
+            DxuiDpiScaler                   scaler;
+            DxuiTextView                    view;
+            MockDxuiPainter                 painter;
+            MockDxuiTextRenderer            text;
+            DxuiTextView::Row               hot;
+            DxuiTextView::Row               cool;
+            std::vector<RecordedPaintCall>  strips;
+            uint32_t                        middle  = DxuiColor::Mix (kHeat, kCool, 0.5f);
+
+
+
+            scaler.SetDpi (96);
+
+            hot.cells       = { L"", L"1", L"        lda #$41" };
+            hot.gutterFill  = kHeat;
+            cool.cells      = { L"", L"2", L"        rts" };
+            cool.gutterFill = kCool;
+
+            view.SetGutterBand (0, 4);
+            view.SetCellSize   (8, 16);
+            view.Layout        (RECT { 0, 0, kViewWidth, kViewHeight }, scaler);
+            view.SetRows       ({ hot, cool });
+            view.Paint         (painter, text, theme);
+
+            for (const RecordedPaintCall & call : painter.Calls())
+            {
+                if (call.kind == RecordedPaintKind::FillGradientRect)
+                {
+                    strips.push_back (call);
+                }
+            }
+
+            Assert::AreEqual ((size_t) 4, strips.size(), L"a top and a bottom half for each line");
+            Assert::AreEqual (kHeat,  strips[0].argb, L"the first line's top, with nothing above");
+            Assert::AreEqual (middle, strips[1].argbSecond);
+            Assert::AreEqual (middle, strips[2].argb);
+            Assert::AreEqual (kCool,  strips[3].argbSecond, L"flat past the last line");
         }
 
 
