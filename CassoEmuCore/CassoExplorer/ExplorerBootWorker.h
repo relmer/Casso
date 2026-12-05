@@ -117,8 +117,8 @@ public:
     static std::string  GetCheckName (FileSystemVerdict verdict);
 
 private:
-    void         Run ();
-    void         Add (BootQueue::Item item);
+    void         Run              ();
+    void         Add              (BootQueue::Item item);
     std::string  FindEarlierModel (const std::filesystem::path & file);
 
     static std::string  FindGivenName   (IDiskFileIo & fileIo, GivenNames * given, const std::string & folder, const std::string & name);

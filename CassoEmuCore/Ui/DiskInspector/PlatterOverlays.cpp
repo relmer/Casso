@@ -1194,6 +1194,7 @@ void PlatterOverlays::OutlineIssue (IDxuiPainter & painter, const PlatterPlaceme
 
 
 
+
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  PlatterOverlays::PaintDiffs

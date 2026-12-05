@@ -16,6 +16,7 @@
 
 
 static constexpr int    s_kCirclePieces     = 8;
+static constexpr int    s_kIssueSamples     = 16;      // points along each issue box FitIssues fits
 static constexpr float  s_kIndexMarkDip     = 10.0f;
 static constexpr float  s_kIndexLabelDip    = 36.0f;
 static constexpr float  s_kIndexStepDip     = 6.0f;
@@ -973,8 +974,6 @@ bool PlatterView::IsPulsing() const
 
 void PlatterView::FitIssues()
 {
-    static constexpr int  kSamples = 16;
-
     vector<PlatterOverlays::Issue>  issues;
     InspectorViewModel::Point       lo     = {  1e9,  1e9 };
     InspectorViewModel::Point       hi     = { -1e9, -1e9 };
@@ -995,9 +994,9 @@ void PlatterView::FitIssues()
 
         for (int ring : { issue.quarterTrack - 2, issue.quarterTrack + 2 })
         {
-            for (int i = 0; i <= kSamples; i++)
+            for (int i = 0; i <= s_kIssueSamples; i++)
             {
-                InspectorViewModel::Point  p = m_context.model->GetFitPoint (ring, issue.start + (end - issue.start) * i / kSamples + rotate);
+                InspectorViewModel::Point  p = m_context.model->GetFitPoint (ring, issue.start + (end - issue.start) * i / s_kIssueSamples + rotate);
 
                 lo = { std::min (lo.x, p.x), std::min (lo.y, p.y) };
                 hi = { std::max (hi.x, p.x), std::max (hi.y, p.y) };

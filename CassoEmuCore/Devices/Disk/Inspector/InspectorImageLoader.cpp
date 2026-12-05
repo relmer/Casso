@@ -60,11 +60,18 @@ Error:
 void InspectorImageLoader::AddSectorListFile (const std::string & utf8Path, std::shared_ptr<const DiskCopy> & ioCopy)
 {
     vector<Byte>  list;
+    HRESULT       hr     = S_OK;
 
 
 
-    if (ioCopy == nullptr || !ioCopy->unreadable.empty() || !ioCopy->unconfirmed.empty()
-        || FAILED (DiskFileCommit::ReadFileBytes (utf8Path + DiskCopy::kListSuffix, list)))
+    if (ioCopy == nullptr || !ioCopy->unreadable.empty() || !ioCopy->unconfirmed.empty())
+    {
+        return;
+    }
+
+    hr = DiskFileCommit::ReadFileBytes (utf8Path + DiskCopy::kListSuffix, list);
+
+    if (FAILED (hr))
     {
         return;
     }
