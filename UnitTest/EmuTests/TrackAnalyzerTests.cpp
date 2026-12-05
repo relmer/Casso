@@ -336,4 +336,26 @@ public:
         Assert::AreEqual (16, CountFindings (Analyze (builder, 18), FindingKind::AddressTrackDiffers));
         Assert::AreEqual (0,  CountFindings (Analyze (builder, 17), FindingKind::AddressTrackDiffers));
     }
+
+
+    TEST_METHOD (ASectorListedAsUnreadableCountsAsBad)
+    {
+        InspectorTrackBuilder  builder;
+        TrackAnalysis          analysis;
+        TrackContext           context;
+
+
+
+        builder.AppendStandardTrack (DiskFieldKind::Sixteen, 254, 17, InspectorTrackBuilder::FillPattern);
+        context.physicalTrack = 17;
+        context.unreadable    = { 3 };
+        context.unconfirmed   = { 5 };
+        TrackAnalyzer::Analyze (*builder.MakeBitCopy(), context, DecodeSettings::MakeStandard(), analysis);
+
+        Assert::AreEqual (14, analysis.sectorsGood);
+        Assert::AreEqual (1,  analysis.sectorsUnverified, L"an unreliable sector is neither good nor bad");
+        Assert::AreEqual (1,  analysis.sectorsBad);
+        Assert::AreEqual (1,  CountFindings (analysis, FindingKind::SectorUnreadableWhenMade));
+        Assert::AreEqual (1,  CountFindings (analysis, FindingKind::SectorUnconfirmedWhenMade));
+    }
 };

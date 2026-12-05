@@ -611,6 +611,10 @@ void FileMapGridView::PaintCell (IDxuiPainter & painter, IDxuiTextRenderer & tex
     {
         painter.FillCircle (x + w - 3.0f, y + 3.0f, 1.5f, ink);
     }
+    else if (at.result == SectorResult::Unverified)
+    {
+        painter.FillCircle (x + w - 3.0f, y + 3.0f, 2.0f, m_context.palette.GetStateColor (SectorState::Unverified));
+    }
 
     //  Bytes under a band at the top for the label, when the cell has room.
     if (source != nullptr && PaintBytes (painter, text, *source, cell, ink))

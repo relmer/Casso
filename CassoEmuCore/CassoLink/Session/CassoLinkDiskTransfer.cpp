@@ -16,6 +16,7 @@
 #include "CassoLink/FullSend/FullSendManifest.h"
 #include "Core/TextEncoding.h"
 #include "Devices/Disk/DiskImage.h"
+#include "Devices/Disk/Inspector/DiskCopy.h"
 #include "Devices/Disk/Store/DiskSourceFormat.h"
 #include "Devices/Disk/DurableCommit.h"
 #include "Machines/Apple2/Common/BlankDiskBuilder.h"
@@ -25,6 +26,7 @@
 #include "Machines/Apple2/Common/Nibblizer.h"
 #include "Machines/Apple2/Common/SectorDecodeReport.h"
 #include "Machines/Apple2/Common/ThirteenSectorCodec.h"
+#include "Machines/Apple2/Common/WozLoader.h"
 
 
 
@@ -448,6 +450,12 @@ HRESULT CassoLinkDiskTransfer::ReadWholeDisk (LinkOperation & operation)
     hr = BuildImage (operation.imagePath, format, sectors, measures, bitsPerTurn, bytes);
     CHR (hr);
 
+    if (!operation.unreadable.empty() || !operation.marks.empty())
+    {
+        hr = AddUnreadableMeta (bytes, operation.unreadable, operation.marks);
+        CHR (hr);
+    }
+
     hr = DurableCommit::Commit (m_session.m_fileIo, operation.imagePath, bytes, m_commitTag++, CommitMode::Replace, progress);
     CHR (hr);
 
@@ -753,7 +761,7 @@ Error:
 
 std::string CassoLinkDiskTransfer::GetUnreadableListPath (const std::string & imagePath)
 {
-    return imagePath + ".unreadable.txt";
+    return imagePath + DiskCopy::kListSuffix;
 }
 
 
@@ -794,6 +802,75 @@ std::string CassoLinkDiskTransfer::FormatUnreadableList (const std::vector<std::
     }
 
     return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkDiskTransfer::AddUnreadableMeta
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoLinkDiskTransfer::AddUnreadableMeta (std::vector<Byte> & ioWoz, const std::vector<std::pair<int, int>> & unreadable, const std::vector<SectorMark> & marks)
+{
+    HRESULT                           hr         = S_OK;
+    WozLoader::Description            woz;
+    WozLoader::Edits                  edits;
+    std::vector<std::pair<int, int>>  sorted     = unreadable;
+    std::string                       bad;
+    std::string                       unreliable;
+
+
+
+    WozLoader::Describe (ioWoz, woz);
+    BAIL_OUT_IF (!woz.isWoz, S_OK);
+
+    std::sort (sorted.begin(), sorted.end());
+
+    for (const auto & [track, sector] : sorted)
+    {
+        bad += std::format ("{}{}.{}", bad.empty() ? "" : "|", track, sector);
+    }
+
+    for (const SectorMark & mark : marks)
+    {
+        if (mark.mark != 'X' && mark.mark != 'R')
+        {
+            unreliable += std::format ("{}{}.{}", unreliable.empty() ? "" : "|", mark.track, mark.sector);
+        }
+    }
+
+    edits.writeProtected     = woz.writeProtected;
+    edits.bootSectorFormat   = woz.bootSectorFormat;
+    edits.compatibleHardware = woz.compatibleHardware;
+    edits.requiredRamK       = woz.requiredRamK;
+
+    for (const WozLoader::MetaField & field : woz.meta)
+    {
+        if (field.key != DiskCopy::kUnreadableKey && field.key != DiskCopy::kUnconfirmedKey)
+        {
+            edits.meta.push_back (field);
+        }
+    }
+
+    if (!bad.empty())
+    {
+        edits.meta.push_back ({ DiskCopy::kUnreadableKey, bad });
+    }
+
+    if (!unreliable.empty())
+    {
+        edits.meta.push_back ({ DiskCopy::kUnconfirmedKey, unreliable });
+    }
+
+    hr = WozLoader::ApplyEdits (ioWoz, edits);
+    CHR (hr);
+
+Error:
+    return hr;
 }
 
 

@@ -34,6 +34,14 @@ public:
     static std::string  GetUnreadableListPath (const std::string & imagePath);
     static std::string  FormatUnreadableList  (const std::vector<std::pair<int, int>> & unreadable, const std::vector<SectorMark> & marks = {});
 
+    //  The same list in a WOZ's META, as track.sector in decimal joined by
+    //  |: the sectors written as zeros under DiskCopy::kUnreadableKey, and
+    //  those no second read confirmed under DiskCopy::kUnconfirmedKey.
+    //  META's other fields stay in place, and bytes that aren't a WOZ are left
+    //  alone.
+    static HRESULT  AddUnreadableMeta (std::vector<Byte> & ioWoz, const std::vector<std::pair<int, int>> & unreadable, const std::vector<SectorMark> & marks = {});
+
+
     //  A drive's speed for the activity log, from its measured revolution:
     //  D1 turns at 293.1 rpm, 2.3% slow, with a note when it is more than
     //  1.5% from 300 rpm, the usual setting.

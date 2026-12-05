@@ -70,6 +70,7 @@ FindingSeverity FindingFormatter::GetSeverity (const Finding & finding)
             {
                 case FindingKind::AddressChecksumFailed:
                 case FindingKind::DataChecksumFailed:
+                case FindingKind::SectorUnreadableWhenMade:
                 case FindingKind::SectorsMissing:
                 case FindingKind::DamagedRecord:
                 case FindingKind::DamagedMapEntry:
@@ -222,6 +223,14 @@ std::wstring FindingFormatter::FormatFieldFinding (const Finding & finding)
 
         case FindingKind::AddressWithoutData:
             text = std::format (L"{}address field has no data field", sector);
+            break;
+
+        case FindingKind::SectorUnreadableWhenMade:
+            text = std::format (L"{}was filled with zeroes because it couldn't be read", sector);
+            break;
+
+        case FindingKind::SectorUnconfirmedWhenMade:
+            text = std::format (L"{}is unconfirmed because no two reads of it matched", sector);
             break;
 
         case FindingKind::DataWithoutAddress:

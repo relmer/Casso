@@ -206,6 +206,8 @@ DiskThumbnailResult DiskThumbnailWorker::BuildFromBytes (const vector<Byte> & by
     hr = InspectorImageLoader::LoadBytes (bytes, TextEncoding::WideToUtf8 (path), false, copy, reason);
     CHR (hr);
 
+    InspectorImageLoader::AddSectorListFile (TextEncoding::WideToUtf8 (path), copy);
+
     result.isOpened = true;
     StampedTrackMarks::GetStartSettings (copy->woz, settings);
     DiskAnalyzer::Analyze (copy, settings, *analysis);

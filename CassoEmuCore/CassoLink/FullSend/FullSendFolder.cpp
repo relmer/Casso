@@ -271,6 +271,12 @@ HRESULT FullSendFolder::BuildImageFile (const FullSendImage & image, bool withRa
         CHR (hr);
     }
 
+    if (!withRaw && !image.isBlocks && (!image.unreadable.empty() || !image.report.marks.empty()))
+    {
+        hr = CassoLinkDiskTransfer::AddUnreadableMeta (outBytes, image.unreadable, image.report.marks);
+        CHR (hr);
+    }
+
 Error:
     return hr;
 }

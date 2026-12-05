@@ -51,6 +51,7 @@ enum class SectorResult
 {
     Good,
     NotChecked,
+    Unverified,
     Bad,
     Missing,
 };
