@@ -56,6 +56,10 @@ public:
 
     InspectorMarquee (const DiskInspectorPalette & palette, float dashPx, float thicknessPx, int64_t nowMs);
 
+    //  The two colors the dashes alternate between, in place of the
+    //  selection color and the text color on it.
+    void  SetColors (uint32_t argbA, uint32_t argbB) { m_colorA = argbA; m_colorB = argbB; }
+
     //  Only the parts of segments inside the rectangle are drawn; the rest of
     //  their length counts toward the dash pattern all the same.
     void   SetCullRect (const RECT & rectPx) { m_cull = rectPx; m_isCulled = true; }
@@ -126,6 +130,15 @@ public:
     //  The selection color, or white, at the given alpha, for a hover mark.
     static uint32_t  GetHoverFill () { return 0x38FFFFFFu; }
     static uint32_t  GetHoverLine () { return 0xD0FFFFFFu; }
+
+    //  An issue box's color as it pulses: the color, brightening toward
+    //  white and back once every kPulseMs, in steps of kPulseStepMs so a
+    //  window repaints only when the color changes.
+    static constexpr int  kPulseMs     = 1200;
+    static constexpr int  kPulseStepMs = 60;
+
+    static uint32_t  GetPulse     (uint32_t argb, double nowMs);
+    static int64_t   GetPulseStep (double nowMs) { return static_cast<int64_t> (nowMs) / kPulseStepMs; }
 
     //  A color dimmed by half toward the palette's background.
     static uint32_t  Dim (const DiskInspectorPalette & palette, uint32_t argb);

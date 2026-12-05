@@ -73,6 +73,7 @@ void PlatterCorners::Create()
     m_legend       = parent.CreateChild<PlatterLegendView> (m_session.context);
     m_tilt         = m_tiltGroup->CreateChild<TiltButton>();
     m_tiltSlider   = m_tiltGroup->CreateChild<DxuiSlider>();
+    m_issuesChip   = m_chipsGroup->CreateChild<OverlayChip> (L"Show issues");
     m_filesChip    = m_chipsGroup->CreateChild<OverlayChip> (L"Files");
     m_readsChip    = m_chipsGroup->CreateChild<OverlayChip> (L"Reads");
     m_writesChip   = m_chipsGroup->CreateChild<OverlayChip> (L"Writes");
@@ -117,6 +118,7 @@ void PlatterCorners::Create()
     });
     m_tiltSlider->SetOnDragEnd  ([this] () { m_session.GetActiveModel().RefitSelection(); });
 
+    m_issuesChip->SetOnChange ([this] (bool isOn) { SetOverlay (PlatterOverlay::Issues,     isOn); });
     m_filesChip->SetOnChange ([this] (bool isOn) { SetOverlay (PlatterOverlay::Files,       isOn); });
     m_readsChip->SetOnChange ([this] (bool isOn) { SetOverlay (PlatterOverlay::Reads,       isOn); });
     m_writesChip->SetOnChange ([this] (bool isOn) { SetOverlay (PlatterOverlay::Writes,     isOn); });
@@ -148,7 +150,7 @@ int PlatterCorners::GetChipsWidthPx (const DxuiDpiScaler & scaler) const
 
 
 
-    for (const OverlayChip * chip : { m_filesChip, m_readsChip, m_writesChip, m_scansChip, m_alignChip, m_diffsChip })
+    for (const OverlayChip * chip : { m_issuesChip, m_filesChip, m_readsChip, m_writesChip, m_scansChip, m_alignChip, m_diffsChip })
     {
         if (chip->IsVisible() && text != nullptr)
         {
@@ -287,7 +289,7 @@ void PlatterCorners::Place()
     m_chipsGroup->Layout ({ left, bottom - group, left + chipsW, bottom }, m_scaler);
     x = left + pad;
 
-    for (OverlayChip * chip : { m_filesChip, m_readsChip, m_writesChip, m_scansChip, m_alignChip, m_diffsChip })
+    for (OverlayChip * chip : { m_issuesChip, m_filesChip, m_readsChip, m_writesChip, m_scansChip, m_alignChip, m_diffsChip })
     {
         w = (chip->IsVisible() && text != nullptr) ? chip->GetWidthPx (*text, m_scaler) : 0;
         chip->Layout ({ x, bottom - group + pad, x + w, bottom - pad }, m_scaler);
@@ -334,12 +336,32 @@ void PlatterCorners::Update()
     m_writesChip->SetVisible (isReads);
     m_scansChip->SetVisible  (isReads);
     m_diffsChip->SetVisible (isDiffs);
+    m_issuesChip->SetOn (m_session.context.isIssuesOverlay);
     m_filesChip->SetOn (m_session.context.isFilesOverlay);
     m_readsChip->SetOn (m_session.context.isReadsOverlay);
     m_writesChip->SetOn (m_session.context.isWritesOverlay);
     m_scansChip->SetOn  (m_session.context.isScansOverlay);
     m_alignChip->SetOn (m_isAlignment);
     m_diffsChip->SetOn (m_session.context.isDiffsOverlay);
+
+    //  Each disk opens with its issues shown. After that, the overlay is on
+    //  or off as the user sets it until the next disk.
+    if (!m_isIssuesDefaulted && m_session.context.hasDisk)
+    {
+        m_isIssuesDefaulted = true;
+        SetOverlay (PlatterOverlay::Issues, true);
+    }
+
+    //  Each disk opens zoomed to its issues, once all its tracks are analyzed.
+    const auto &  tracks     = m_session.analysis.tracks;
+    bool          isAnalyzed = !tracks.empty() && std::all_of (tracks.begin(), tracks.end(), [] (const auto & t) { return t != nullptr; }) &&
+                               (m_session.scheduler == nullptr || !m_session.scheduler->HasPending());
+
+    if (!m_isIssuesFitted && m_session.context.hasDisk && isAnalyzed)
+    {
+        m_isIssuesFitted = true;
+        m_platter.FitIssues();
+    }
 
     //  A disk with a recognized file system opens on the Files overlay. After
     //  that, Files is on or off as the user sets it until the next disk.
@@ -491,6 +513,7 @@ std::wstring PlatterCorners::GetTip (POINT pointPx, RECT & outAnchorPx) const
         { m_legendButton, L"Legend: what the platter's colors and patterns mean",                     nullptr },
         { m_tilt,         s_kpszTiltTip,                                                               nullptr },
         { m_tiltSlider,   L"Tilt angle",                                                               nullptr },
+        { m_issuesChip,   L"Box the bad and unverified sectors, and the places errors and warnings were found", nullptr },
         { m_filesChip,    L"Color each sector's data field by its role in the file map",               nullptr },
         { m_readsChip,    L"Shade each sector by how many times the guest read its data since the disk was inserted",           nullptr },
         { m_writesChip,   L"Shade each sector by how many times the guest wrote it since the disk was inserted",                nullptr },
@@ -537,6 +560,7 @@ bool PlatterCorners::IsOverlayOn (PlatterOverlay overlay) const
 
     switch (overlay)
     {
+        case PlatterOverlay::Issues:      isOn = m_session.context.isIssuesOverlay; break;
         case PlatterOverlay::Files:       isOn = m_session.context.isFilesOverlay; break;
         case PlatterOverlay::Reads:       isOn = m_session.context.isReadsOverlay; break;
         case PlatterOverlay::Writes:      isOn = m_session.context.isWritesOverlay; break;
@@ -562,6 +586,7 @@ void PlatterCorners::SetOverlay (PlatterOverlay overlay, bool isOn)
 {
     switch (overlay)
     {
+        case PlatterOverlay::Issues:      m_session.context.isIssuesOverlay = isOn; m_issuesChip->SetOn (isOn); break;
         case PlatterOverlay::Files:       m_session.context.isFilesOverlay = isOn; m_filesChip->SetOn (isOn); break;
         case PlatterOverlay::Reads:       m_session.context.isReadsOverlay = isOn; m_readsChip->SetOn (isOn); break;
         case PlatterOverlay::Writes:      m_session.context.isWritesOverlay = isOn; m_writesChip->SetOn (isOn); break;
@@ -727,7 +752,9 @@ void PlatterCorners::OnDiskStarted (const DiskChange & change)
 {
     if (change.hasDisk)
     {
-        m_isFilesDefaulted = false;
+        m_isFilesDefaulted  = false;
+        m_isIssuesDefaulted = false;
+        m_isIssuesFitted    = false;
     }
 }
 

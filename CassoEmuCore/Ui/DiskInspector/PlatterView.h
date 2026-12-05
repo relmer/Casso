@@ -55,6 +55,12 @@ public:
     bool  GetHeadPoint      (POINT & outPointPx) const;
     void  SetAlignmentShown (bool isShown) { m_isAlignmentShown = isShown; }
 
+    //  Zooms to the boxed issues, or leaves the view alone when there are none.
+    void  FitIssues ();
+
+    //  Whether red issue boxes are on screen, pulsing.
+    bool  IsPulsing () const;
+
     //  Whether the selected ring is outlined; off for the preview's thumbnail.
     void  SetSelectionShown (bool isShown) { m_isSelectionShown = isShown; }
 

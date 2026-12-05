@@ -274,6 +274,7 @@ private:
     int64_t                 m_frameDueMs        = 0;       // when the last Paint's content next changes with no input
     int64_t                 m_antStep           = -1;
     int64_t                 m_dashStep          = -1;
+    int64_t                 m_pulseStep         = -1;
     TimedState              m_timedState;
 
 

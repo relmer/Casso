@@ -61,6 +61,7 @@ struct InspectorViewContext
     POINT                       hoverPx           = { SHRT_MIN, SHRT_MIN };
     RECT                        scenePx           = {};
     bool                        isDiffsOverlay    = false;
+    bool                        isIssuesOverlay   = false;
     InspectorHead               head;
     const DriveHeadState      * drive             = nullptr;
     bool                        isReadsOverlay    = false;
