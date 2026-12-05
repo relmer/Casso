@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "Shell/EmulatorShell.h"
 #include "Shell/WindowCommandManager.h"
 #include "Ui/Chrome/MainMenu.h"
 #include "resource.h"
@@ -571,5 +572,30 @@ public:
     {
         Assert::AreEqual (std::wstring (L"Show floppy drives below the &monitor"),  EmulatorCommands::GetFloppyPairPlaceLabel (true));
         Assert::AreEqual (std::wstring (L"Show floppy drives beside the &monitor"), EmulatorCommands::GetFloppyPairPlaceLabel (false));
+    }
+
+
+    //  Every menu command routed to the window's handlers has a case there.
+    //  A merge once dropped the Debugger command's case; the menu item and
+    //  its route compiled and did nothing.
+    TEST_METHOD (Every_Routed_Menu_Command_Has_A_Handler)
+    {
+        std::unique_ptr<EmulatorShell>  shell    = std::make_unique<EmulatorShell>();
+        WindowCommandManager            commands (*shell);
+
+
+
+        for (const EmulatorMenuEntry & entry : EmulatorCommands::GetMenuEntries())
+        {
+            if (EmulatorCommands::IsSeparator (entry) || WindowCommandManager::GetCommandRoute (entry.commandId) == WindowCommandRoute::None)
+            {
+                continue;
+            }
+
+            Assert::IsTrue (commands.IsHandled (entry.commandId), entry.label);
+        }
+
+        Assert::IsTrue  (commands.IsHandled (IDM_VIEW_DEBUGGER), L"the Debugger command");
+        Assert::IsFalse (commands.IsHandled (0xFFFF),            L"an id no handler has");
     }
 };

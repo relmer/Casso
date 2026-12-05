@@ -172,6 +172,7 @@
     </ClCompile>
     <ClCompile Include="AutoStateSafetyTests.cpp" />
     <ClCompile Include="BasicCorpusFixtureTests.cpp" />
+    <ClCompile Include="DebuggerOpenScenarioTests.cpp" />
     <ClCompile Include="BlockCountTests.cpp" />
     <ClCompile Include="DiskFileCommitScenarioTests.cpp" />
     <ClCompile Include="DiskCommandRealDiskTests.cpp" />

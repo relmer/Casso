@@ -56,6 +56,15 @@
 
 
 
+//  A command's case in a handler's switch. While IsHandled probes, the case
+//  returns before its body, so a command with a case is found without
+//  running it.
+#define COMMAND_CASE(id)  case id: if (m_isProbing) { return true; }
+
+
+
+
+
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  File-scope helpers
@@ -250,24 +259,93 @@ bool WindowCommandManager::OnCommand (HWND hwnd, int id)
 {
     UNREFERENCED_PARAMETER (hwnd);
 
-    switch (GetCommandRoute (id))
-    {
-        case WindowCommandRoute::File:                OnFileCommand (id);                             break;
-        case WindowCommandRoute::Edit:                OnEditCommand (id);                             break;
-        case WindowCommandRoute::Machine:             OnMachineCommand (id);                          break;
-        case WindowCommandRoute::Disk:                OnDiskCommand (id);                             break;
-        case WindowCommandRoute::View:                OnViewCommand (id);                             break;
-        case WindowCommandRoute::Printer:             m_shell.m_printer->OnPrinterCommand (id);       break;
-        case WindowCommandRoute::PrinterPreview:      m_shell.m_printer->ShowPrinterPanel();          break;
-        case WindowCommandRoute::PrinterModernSent:   m_shell.m_printer->OnModernPrintResult (true);  break;
-        case WindowCommandRoute::PrinterModernFailed: m_shell.m_printer->OnModernPrintResult (false); break;
-        case WindowCommandRoute::Help:                OnHelpCommand (id);                             break;
-        case WindowCommandRoute::ExternalDrive:       OnExternalDriveCommand (id);                    break;
-        case WindowCommandRoute::MouseConnect:        OnMouseConnectCommand (id);                     break;
-        case WindowCommandRoute::None:                                                                break;
-    }
+    (void) Dispatch (id);
 
     return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsHandled
+//
+//  Whether the command's route leads to a handler with a case for it. The
+//  probe returns from the case before its body, so nothing runs.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool WindowCommandManager::IsHandled (int id)
+{
+    bool  handled = false;
+
+
+
+    m_isProbing = true;
+    handled     = Dispatch (id);
+    m_isProbing = false;
+
+    return handled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Dispatch
+//
+//  Runs the command's handler. The printer, external drive and mouse routes
+//  each have one handler for every id routed to them, so a probe of those
+//  routes ends at the route.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool WindowCommandManager::Dispatch (int id)
+{
+    WindowCommandRoute  route   = GetCommandRoute (id);
+    bool                handled = false;
+
+
+
+    switch (route)
+    {
+        case WindowCommandRoute::File:    handled = OnFileCommand    (id); break;
+        case WindowCommandRoute::Edit:    handled = OnEditCommand    (id); break;
+        case WindowCommandRoute::Machine: handled = OnMachineCommand (id); break;
+        case WindowCommandRoute::Disk:    handled = OnDiskCommand    (id); break;
+        case WindowCommandRoute::View:    handled = OnViewCommand    (id); break;
+        case WindowCommandRoute::Help:    handled = OnHelpCommand    (id); break;
+        case WindowCommandRoute::None:                                     break;
+
+        default:
+        {
+            handled = true;
+
+            if (m_isProbing)
+            {
+                break;
+            }
+
+            switch (route)
+            {
+                case WindowCommandRoute::Printer:             m_shell.m_printer->OnPrinterCommand (id);       break;
+                case WindowCommandRoute::PrinterPreview:      m_shell.m_printer->ShowPrinterPanel();          break;
+                case WindowCommandRoute::PrinterModernSent:   m_shell.m_printer->OnModernPrintResult (true);  break;
+                case WindowCommandRoute::PrinterModernFailed: m_shell.m_printer->OnModernPrintResult (false); break;
+                case WindowCommandRoute::ExternalDrive:       OnExternalDriveCommand (id);                    break;
+                case WindowCommandRoute::MouseConnect:        OnMouseConnectCommand (id);                     break;
+                default:                                                                                      break;
+            }
+
+            break;
+        }
+    }
+
+    return handled;
 }
 
 
@@ -388,23 +466,23 @@ void WindowCommandManager::OnExternalDriveCommand (int id)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void WindowCommandManager::OnFileCommand (int id)
+bool WindowCommandManager::OnFileCommand (int id)
 {
     switch (id)
     {
-        case IDM_FILE_OPEN:
+        COMMAND_CASE (IDM_FILE_OPEN)
         {
             m_shell.ShowMachinePicker();
             break;
         }
 
-        case IDM_FILE_SAVE_STATE:
+        COMMAND_CASE (IDM_FILE_SAVE_STATE)
         {
             m_shell.ShowSaveStateDialog();
             break;
         }
 
-        case IDM_FILE_LOAD_STATE:
+        COMMAND_CASE (IDM_FILE_LOAD_STATE)
         {
             m_shell.ShowLoadStateDialog();
             break;
@@ -412,12 +490,14 @@ void WindowCommandManager::OnFileCommand (int id)
 
         // Through WM_CLOSE like every other way out, so the automatic state's
         // prompt runs for this one too.
-        case IDM_FILE_EXIT:
+        COMMAND_CASE (IDM_FILE_EXIT)
         {
             PostMessageW (m_shell.m_hwnd, WM_CLOSE, 0, 0);
             break;
         }
     }
+
+    return !m_isProbing;
 }
 
 
@@ -430,11 +510,11 @@ void WindowCommandManager::OnFileCommand (int id)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void WindowCommandManager::OnEditCommand (int id)
+bool WindowCommandManager::OnEditCommand (int id)
 {
     switch (id)
     {
-        case IDM_EDIT_COPY_TEXT:
+        COMMAND_CASE (IDM_EDIT_COPY_TEXT)
         {
             // Main RAM comes in only where an MMU banks it: there the bus may
             // be serving aux at the text page.
@@ -442,18 +522,20 @@ void WindowCommandManager::OnEditCommand (int id)
             break;
         }
 
-        case IDM_EDIT_COPY_SCREENSHOT:
+        COMMAND_CASE (IDM_EDIT_COPY_SCREENSHOT)
         {
             m_shell.m_renderer->TakeScreenshot();
             break;
         }
 
-        case IDM_EDIT_PASTE:
+        COMMAND_CASE (IDM_EDIT_PASTE)
         {
             m_shell.m_input->PasteClipboardText();
             break;
         }
     }
+
+    return !m_isProbing;
 }
 
 
@@ -485,12 +567,12 @@ void WindowCommandManager::OnEditCommand (int id)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void WindowCommandManager::OnMachineCommand (int id)
+bool WindowCommandManager::OnMachineCommand (int id)
 {
     switch (id)
     {
-        case IDM_MACHINE_RESET:
-        case IDM_MACHINE_POWERCYCLE:
+        COMMAND_CASE (IDM_MACHINE_RESET)
+        COMMAND_CASE (IDM_MACHINE_POWERCYCLE)
         {
             if (id == IDM_MACHINE_RESET)
             {
@@ -511,7 +593,7 @@ void WindowCommandManager::OnMachineCommand (int id)
             break;
         }
 
-        case IDM_MACHINE_PAUSE:
+        COMMAND_CASE (IDM_MACHINE_PAUSE)
         {
             constexpr std::chrono::milliseconds  kParkWait { 100 };
             bool                                 isParked  = false;
@@ -539,7 +621,7 @@ void WindowCommandManager::OnMachineCommand (int id)
             break;
         }
 
-        case IDM_DEBUG_SAVE_TRACE:
+        COMMAND_CASE (IDM_DEBUG_SAVE_TRACE)
         {
             // The ring belongs to the CPU thread, and pausing only sets a
             // flag, so the write is queued to run there between slices.
@@ -555,7 +637,7 @@ void WindowCommandManager::OnMachineCommand (int id)
             break;
         }
 
-        case IDM_MACHINE_STEP:
+        COMMAND_CASE (IDM_MACHINE_STEP)
         {
             if (! m_shell.m_cpuManager.IsPaused())
             {
@@ -568,25 +650,25 @@ void WindowCommandManager::OnMachineCommand (int id)
             break;
         }
 
-        case IDM_MACHINE_SPEED_1X:
+        COMMAND_CASE (IDM_MACHINE_SPEED_1X)
         {
             m_shell.m_cpuManager.SetSpeedMode (SpeedMode::Authentic, SpeedChooser::User);
             break;
         }
 
-        case IDM_MACHINE_SPEED_2X:
+        COMMAND_CASE (IDM_MACHINE_SPEED_2X)
         {
             m_shell.m_cpuManager.SetSpeedMode (SpeedMode::Double, SpeedChooser::User);
             break;
         }
 
-        case IDM_MACHINE_SPEED_MAX:
+        COMMAND_CASE (IDM_MACHINE_SPEED_MAX)
         {
             m_shell.m_cpuManager.SetSpeedMode (SpeedMode::Maximum, SpeedChooser::User);
             break;
         }
 
-        case IDM_MACHINE_INFO:
+        COMMAND_CASE (IDM_MACHINE_INFO)
         {
             DialogDefinition  def;
 
@@ -611,18 +693,20 @@ void WindowCommandManager::OnMachineCommand (int id)
             break;
         }
 
-        case IDM_MACHINE_ARROWS_JOYSTICK:
+        COMMAND_CASE (IDM_MACHINE_ARROWS_JOYSTICK)
         {
             m_shell.m_input->ToggleInputMappingMode (InputMappingMode::Joystick);
             break;
         }
 
-        case IDM_MACHINE_ARROWS_PADDLE:
+        COMMAND_CASE (IDM_MACHINE_ARROWS_PADDLE)
         {
             m_shell.m_input->ToggleInputMappingMode (InputMappingMode::Paddle);
             break;
         }
     }
+
+    return !m_isProbing;
 }
 
 
@@ -660,35 +744,35 @@ void WindowCommandManager::OnMachineCommand (int id)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void WindowCommandManager::OnViewCommand (int id)
+bool WindowCommandManager::OnViewCommand (int id)
 {
     switch (id)
     {
-        case IDM_VIEW_COLOR:
+        COMMAND_CASE (IDM_VIEW_COLOR)
         {
             m_shell.m_renderer->SetColorMode (ColorMode::Color);
             break;
         }
 
-        case IDM_VIEW_GREEN:
+        COMMAND_CASE (IDM_VIEW_GREEN)
         {
             m_shell.m_renderer->SetColorMode (ColorMode::GreenMono);
             break;
         }
 
-        case IDM_VIEW_AMBER:
+        COMMAND_CASE (IDM_VIEW_AMBER)
         {
             m_shell.m_renderer->SetColorMode (ColorMode::AmberMono);
             break;
         }
 
-        case IDM_VIEW_WHITE:
+        COMMAND_CASE (IDM_VIEW_WHITE)
         {
             m_shell.m_renderer->SetColorMode (ColorMode::WhiteMono);
             break;
         }
 
-        case IDM_VIEW_FULLSCREEN:
+        COMMAND_CASE (IDM_VIEW_FULLSCREEN)
         {
             RECT  rcClient = {};
 
@@ -709,7 +793,7 @@ void WindowCommandManager::OnViewCommand (int id)
             break;
         }
 
-        case IDM_VIEW_FRAME_RATE:
+        COMMAND_CASE (IDM_VIEW_FRAME_RATE)
         {
             // Persisted, so the choice outlives the session in either build.
             m_shell.m_settings->GetPrefs().showFrameRate = !m_shell.m_settings->GetPrefs().showFrameRate;
@@ -717,7 +801,7 @@ void WindowCommandManager::OnViewCommand (int id)
             break;
         }
 
-        case IDM_VIEW_SCENE_VIEW:
+        COMMAND_CASE (IDM_VIEW_SCENE_VIEW)
         {
             m_shell.m_settings->GetPrefs().showSceneView = !m_shell.m_settings->GetPrefs().showSceneView;
             m_shell.m_settings->SaveGlobalPrefs();
@@ -726,7 +810,7 @@ void WindowCommandManager::OnViewCommand (int id)
 
         // Either one changes what is on the desk and how much room the scene
         // has, so the scene is reset to frame it, as Ctrl+0 does.
-        case IDM_VIEW_AUTOHIDE_DRIVES:
+        COMMAND_CASE (IDM_VIEW_AUTOHIDE_DRIVES)
         {
             m_shell.m_chrome->SetAutoHideDrives (!m_shell.m_settings->GetPrefs().autoHideDrives);
             m_shell.m_scene->ResetSceneView();
@@ -735,7 +819,7 @@ void WindowCommandManager::OnViewCommand (int id)
 
         // The picture shrinks or grows by the bar's height. The window size
         // is the same, as for a notice.
-        case IDM_VIEW_STATUS_BAR:
+        COMMAND_CASE (IDM_VIEW_STATUS_BAR)
         {
             m_shell.m_settings->GetPrefs().showStatusBar = !m_shell.m_settings->GetPrefs().showStatusBar;
             m_shell.m_settings->SaveGlobalPrefs();
@@ -743,7 +827,7 @@ void WindowCommandManager::OnViewCommand (int id)
             break;
         }
 
-        case IDM_VIEW_MONITOR_FRAME:
+        COMMAND_CASE (IDM_VIEW_MONITOR_FRAME)
         {
             m_shell.m_chrome->SetCrtMonitorEnabled (!m_shell.m_settings->GetPrefs().crtMonitor);
             break;
@@ -751,14 +835,14 @@ void WindowCommandManager::OnViewCommand (int id)
 
         // The picture grows or shrinks by the bar's height, as for the status
         // bar.
-        case IDM_VIEW_SWITCH_BAR:
+        COMMAND_CASE (IDM_VIEW_SWITCH_BAR)
         {
             m_shell.m_chrome->SetSwitchBarShown (!m_shell.m_settings->GetPrefs().showSwitchBar);
             break;
         }
 
-        case IDM_VIEW_FLOPPIES_ON_DESK:
-        case IDM_VIEW_HARD_DISKS_ON_DESK:
+        COMMAND_CASE (IDM_VIEW_FLOPPIES_ON_DESK)
+        COMMAND_CASE (IDM_VIEW_HARD_DISKS_ON_DESK)
         {
             // A move changes what the scene has to fit, so the view and the
             // window are reset as Ctrl+0 resets them.
@@ -767,21 +851,21 @@ void WindowCommandManager::OnViewCommand (int id)
             break;
         }
 
-        case IDM_VIEW_RECORDER_ON_DESK:
+        COMMAND_CASE (IDM_VIEW_RECORDER_ON_DESK)
         {
             m_shell.m_scene->ToggleRecorderOnDesk();
             OnViewCommand (IDM_VIEW_RESET_SIZE);
             break;
         }
 
-        case IDM_VIEW_FLOPPY_PAIR_BESIDE:
+        COMMAND_CASE (IDM_VIEW_FLOPPY_PAIR_BESIDE)
         {
             m_shell.m_scene->ToggleFloppyPairBeside();
             OnViewCommand (IDM_VIEW_RESET_SIZE);
             break;
         }
 
-        case IDM_VIEW_RESET_SIZE:
+        COMMAND_CASE (IDM_VIEW_RESET_SIZE)
         {
             // One key puts everything back: the machine faces front at its
             // default zoom, and the window goes to 100%. Splitting these
@@ -806,37 +890,59 @@ void WindowCommandManager::OnViewCommand (int id)
             break;
         }
 
-        case IDM_VIEW_ZOOM_IN:
+        COMMAND_CASE (IDM_VIEW_ZOOM_IN)
         {
             ZoomWindow (kZoomStepPercent);
             break;
         }
 
-        case IDM_VIEW_ZOOM_OUT:
+        COMMAND_CASE (IDM_VIEW_ZOOM_OUT)
         {
             ZoomWindow (-kZoomStepPercent);
             break;
         }
 
-        case IDM_VIEW_SETTINGS:
+        COMMAND_CASE (IDM_VIEW_DEBUGGER)
+        {
+            m_shell.m_debugger->OpenDebuggerWindow();
+            break;
+        }
+
+        COMMAND_CASE (IDM_VIEW_DISK2_LOG)
+        COMMAND_CASE (IDM_VIEW_INPUT_LOG)
+        {
+            m_shell.m_debugger->OpenDebuggerLog ((id == IDM_VIEW_DISK2_LOG) ? DebugLogKind::Disk : DebugLogKind::Input);
+            break;
+        }
+
+        COMMAND_CASE (IDM_DEBUG_RESTART)
+        {
+            // Both go to the CPU queue in order: the channel opens, which
+            // starts the call-stack recorder, before the power cycle runs.
+            m_shell.m_debugger->OpenDebuggerWindow();
+            m_shell.PostCommand (IDM_MACHINE_POWERCYCLE);
+            break;
+        }
+
+        COMMAND_CASE (IDM_VIEW_SETTINGS)
         {
             m_shell.m_settings->OpenSettings();
             break;
         }
 
-        case IDM_VIEW_CONTROLLER_SETTINGS:
+        COMMAND_CASE (IDM_VIEW_CONTROLLER_SETTINGS)
         {
             m_shell.m_settings->OpenSettings (true);
             break;
         }
 
-        case IDM_VIEW_CRT_SETTINGS:
+        COMMAND_CASE (IDM_VIEW_CRT_SETTINGS)
         {
             m_shell.m_settings->OpenCrtSettings();
             break;
         }
 
-        case IDM_VIEW_DRIVE_STRIP:
+        COMMAND_CASE (IDM_VIEW_DRIVE_STRIP)
         {
             // Only meaningful while the drives are auto-hidden, in fullscreen
             // or with auto-hide on; the FSM consumes the edge on its next tick
@@ -851,6 +957,8 @@ void WindowCommandManager::OnViewCommand (int id)
             break;
         }
     }
+
+    return !m_isProbing;
 }
 
 
@@ -1217,21 +1325,21 @@ Error:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void WindowCommandManager::OnDiskCommand (int id)
+bool WindowCommandManager::OnDiskCommand (int id)
 {
     bool           isDrive1 = (id == IDM_DISK_INSERT1  || id == IDM_DISK_EJECT1   || id == IDM_DISK_WP1 ||
                                id == IDM_DISK_SALVAGE1 || id == IDM_DISK_INSPECT1 || id == IDM_DISK_THUMBNAIL1);
     bool           isDrive3 = (id >= IDM_DISK_INSERT3 && id <= IDM_DISK_THUMBNAIL3);
-    DiskMenuDrive  target   = m_shell.m_disks->GetMenuDrive (isDrive1 ? 0 : (isDrive3 ? 2 : 1));
+    DiskMenuDrive  target   = m_isProbing ? DiskMenuDrive() : m_shell.m_disks->GetMenuDrive (isDrive1 ? 0 : (isDrive3 ? 2 : 1));
     int            drive    = target.diskIiDrive;
 
 
 
     switch (id)
     {
-        case IDM_DISK_INSERT1:
-        case IDM_DISK_INSERT2:
-        case IDM_DISK_INSERT3:
+        COMMAND_CASE (IDM_DISK_INSERT1)
+        COMMAND_CASE (IDM_DISK_INSERT2)
+        COMMAND_CASE (IDM_DISK_INSERT3)
         {
             if (target.isBuiltIn35 && m_shell.m_scene)
             {
@@ -1245,9 +1353,9 @@ void WindowCommandManager::OnDiskCommand (int id)
             break;
         }
 
-        case IDM_DISK_EJECT1:
-        case IDM_DISK_EJECT2:
-        case IDM_DISK_EJECT3:
+        COMMAND_CASE (IDM_DISK_EJECT1)
+        COMMAND_CASE (IDM_DISK_EJECT2)
+        COMMAND_CASE (IDM_DISK_EJECT3)
         {
             if (target.isBuiltIn35)
             {
@@ -1261,9 +1369,9 @@ void WindowCommandManager::OnDiskCommand (int id)
             break;
         }
 
-        case IDM_DISK_WP1:
-        case IDM_DISK_WP2:
-        case IDM_DISK_WP3:
+        COMMAND_CASE (IDM_DISK_WP1)
+        COMMAND_CASE (IDM_DISK_WP2)
+        COMMAND_CASE (IDM_DISK_WP3)
         {
             // The toggle runs on the CPU thread (like mount / eject) so its
             // flush never races the drive engine.
@@ -1275,9 +1383,9 @@ void WindowCommandManager::OnDiskCommand (int id)
             break;
         }
 
-        case IDM_DISK_SALVAGE1:
-        case IDM_DISK_SALVAGE2:
-        case IDM_DISK_SALVAGE3:
+        COMMAND_CASE (IDM_DISK_SALVAGE1)
+        COMMAND_CASE (IDM_DISK_SALVAGE2)
+        COMMAND_CASE (IDM_DISK_SALVAGE3)
         {
             // Stays on the UI thread: the flow opens Dxui modals.
             if (target.IsDiskIi())
@@ -1288,7 +1396,7 @@ void WindowCommandManager::OnDiskCommand (int id)
             break;
         }
 
-        case IDM_DISK_OPEN_CASSO_EXPLORER:
+        COMMAND_CASE (IDM_DISK_OPEN_CASSO_EXPLORER)
         {
             // The first time stops the toolbar button's sparkle for good.
             if (!m_shell.m_settings->GetPrefs().explorerButtonTried)
@@ -1303,9 +1411,9 @@ void WindowCommandManager::OnDiskCommand (int id)
             break;
         }
 
-        case IDM_DISK_INSPECT1:
-        case IDM_DISK_INSPECT2:
-        case IDM_DISK_INSPECT3:
+        COMMAND_CASE (IDM_DISK_INSPECT1)
+        COMMAND_CASE (IDM_DISK_INSPECT2)
+        COMMAND_CASE (IDM_DISK_INSPECT3)
         {
             if (target.IsDiskIi())
             {
@@ -1315,9 +1423,9 @@ void WindowCommandManager::OnDiskCommand (int id)
             break;
         }
 
-        case IDM_DISK_THUMBNAIL1:
-        case IDM_DISK_THUMBNAIL2:
-        case IDM_DISK_THUMBNAIL3:
+        COMMAND_CASE (IDM_DISK_THUMBNAIL1)
+        COMMAND_CASE (IDM_DISK_THUMBNAIL2)
+        COMMAND_CASE (IDM_DISK_THUMBNAIL3)
         {
             if (target.IsDiskIi())
             {
@@ -1329,21 +1437,23 @@ void WindowCommandManager::OnDiskCommand (int id)
 
         // The tape items open their pickers here; the deck commands are
         // queued to the CPU thread by the tape manager.
-        case IDM_TAPE_INSERT:      m_shell.m_tapeDeck->PickTape();                                     break;
-        case IDM_TAPE_NEW:         m_shell.m_tapeDeck->CreateBlankTape();                              break;
-        case IDM_TAPE_EJECT:       m_shell.m_tapeDeck->HandleTapeClick (TapeDeckRegion::Eject);        break;
-        case IDM_TAPE_PLAY:        m_shell.m_tapeDeck->HandleTapeClick (TapeDeckRegion::Play);         break;
-        case IDM_TAPE_STOP:        m_shell.m_tapeDeck->HandleTapeClick (TapeDeckRegion::Stop);         break;
-        case IDM_TAPE_REWIND:      m_shell.m_tapeDeck->HandleTapeClick (TapeDeckRegion::Rewind);       break;
-        case IDM_TAPE_FASTFORWARD: m_shell.m_tapeDeck->HandleTapeClick (TapeDeckRegion::FastForward);  break;
+        COMMAND_CASE (IDM_TAPE_INSERT)      m_shell.m_tapeDeck->PickTape();                                     break;
+        COMMAND_CASE (IDM_TAPE_NEW)         m_shell.m_tapeDeck->CreateBlankTape();                              break;
+        COMMAND_CASE (IDM_TAPE_EJECT)       m_shell.m_tapeDeck->HandleTapeClick (TapeDeckRegion::Eject);        break;
+        COMMAND_CASE (IDM_TAPE_PLAY)        m_shell.m_tapeDeck->HandleTapeClick (TapeDeckRegion::Play);         break;
+        COMMAND_CASE (IDM_TAPE_STOP)        m_shell.m_tapeDeck->HandleTapeClick (TapeDeckRegion::Stop);         break;
+        COMMAND_CASE (IDM_TAPE_REWIND)      m_shell.m_tapeDeck->HandleTapeClick (TapeDeckRegion::Rewind);       break;
+        COMMAND_CASE (IDM_TAPE_FASTFORWARD) m_shell.m_tapeDeck->HandleTapeClick (TapeDeckRegion::FastForward);  break;
 
         // Each flips its device, connected to disconnected or back.
-        case IDM_STORAGE_DRIVE2:   m_shell.SetSecondDriveConnected  (!m_shell.m_disks->ShouldShowExternalDrive()); break;
-        case IDM_STORAGE_RECORDER: m_shell.SetTapeRecorderConnected (!m_shell.m_tapeDeck->IsRecorderConnected());  break;
+        COMMAND_CASE (IDM_STORAGE_DRIVE2)   m_shell.SetSecondDriveConnected  (!m_shell.m_disks->ShouldShowExternalDrive()); break;
+        COMMAND_CASE (IDM_STORAGE_RECORDER) m_shell.SetTapeRecorderConnected (!m_shell.m_tapeDeck->IsRecorderConnected());  break;
 
-        case IDM_STORAGE_ATTACH_APPLE35: m_shell.ChangePortDrive (PortDriveChange::PlugIn, kpszApple35DriveDevice, 0); break;
-        case IDM_STORAGE_ATTACH_FLOPPY:  m_shell.ChangePortDrive (PortDriveChange::PlugIn, kpszDiskIicDevice,      0); break;
+        COMMAND_CASE (IDM_STORAGE_ATTACH_APPLE35) m_shell.ChangePortDrive (PortDriveChange::PlugIn, kpszApple35DriveDevice, 0); break;
+        COMMAND_CASE (IDM_STORAGE_ATTACH_FLOPPY)  m_shell.ChangePortDrive (PortDriveChange::PlugIn, kpszDiskIicDevice,      0); break;
     }
+
+    return !m_isProbing;
 }
 
 
@@ -1410,11 +1520,11 @@ void WindowCommandManager::OpenCassoExplorer()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void WindowCommandManager::OnHelpCommand (int id)
+bool WindowCommandManager::OnHelpCommand (int id)
 {
     switch (id)
     {
-        case IDM_HELP_KEYMAP:
+        COMMAND_CASE (IDM_HELP_KEYMAP)
         {
             DialogDefinition          def     = {};
             KeyboardMapText::Machine  machine = {};
@@ -1434,7 +1544,7 @@ void WindowCommandManager::OnHelpCommand (int id)
             break;
         }
 
-        case IDM_HELP_CHECK_UPDATES:
+        COMMAND_CASE (IDM_HELP_CHECK_UPDATES)
         {
             // Runs on the update service's thread; the result comes back to
             // the shell, which reports it whatever it is.
@@ -1442,7 +1552,7 @@ void WindowCommandManager::OnHelpCommand (int id)
             break;
         }
 
-        case IDM_HELP_ABOUT:
+        COMMAND_CASE (IDM_HELP_ABOUT)
         {
             static constexpr int  kAttributionsResult = 100;
 
@@ -1491,6 +1601,8 @@ void WindowCommandManager::OnHelpCommand (int id)
             break;
         }
     }
+
+    return !m_isProbing;
 }
 
 
