@@ -417,6 +417,7 @@
     <ClCompile Include="EmuTests\BlockStripCellsTests.cpp" />
     <ClCompile Include="EmuTests\BlockStripExtentsTests.cpp" />
     <ClCompile Include="EmuTests\BlockSelectionHistoryTests.cpp" />
+    <ClCompile Include="EmuTests\BlockMapFramesTests.cpp" />
     <ClCompile Include="EmuTests\BlockMapTests.cpp" />
     <ClCompile Include="EmuTests\InspectorImagePickerTests.cpp" />
     <ClCompile Include="EmuTests\FileBlockListTests.cpp" />
@@ -440,6 +441,7 @@
     <ClCompile Include="EmuTests\BlockStoreTests.cpp" />
     <ClCompile Include="EmuTests\ResourceForkTests.cpp" />
     <ClCompile Include="EmuTests\NuLzwTests.cpp" />
+    <ClCompile Include="EmuTests\AppleLinkArchiveTests.cpp" />
     <ClCompile Include="EmuTests\SqueezeLzcTests.cpp" />
     <ClCompile Include="EmuTests\ContainerPathTests.cpp" />
     <ClCompile Include="EmuTests\ZipAppleDoubleTests.cpp" />
@@ -640,6 +642,7 @@
     <ClCompile Include="CassoLink\CassoLinkVirtualDrivesTests.cpp" />
     <ClCompile Include="CassoLink\CaptureCardTests.cpp" />
     <ClCompile Include="CassoLink\BlockRunReadTests.cpp" />
+    <ClCompile Include="CassoLink\LinkSpeedTests.cpp" />
     <ClCompile Include="CassoLink\BlockStrideTunerTests.cpp" />
     <ClCompile Include="CassoLink\DriveProbeTests.cpp" />
     <ClCompile Include="CassoLink\CaptureProgramTests.cpp" />

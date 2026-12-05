@@ -704,8 +704,8 @@ bool BrowserNavigator::TryGetUpTarget (Location & outTarget) const
     }
     else if (location.kind == Location::Kind::DiskImage && BrowserRowPaths::IsPartitionVolume (location.path))
     {
-        //  A partition's volume goes up to its partition.
-        outTarget = Location::MakePartition (location.path);
+        //  A partition's volume goes up to the image the partition is in.
+        outTarget = Location::MakeDiskImage (location.path.substr (0, location.path.rfind (L'|')));
     }
     else if (location.kind == Location::Kind::AppleDrive)
     {

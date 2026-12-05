@@ -76,7 +76,7 @@ MAXUNITS   = 32
 TRIES      = 8
 
         .org $5000
-        .byte 'C', 'M', 2, 4    ; block, version 4
+        .byte 'C', 'M', 2, 5    ; block, version 5
         .word PROGVER
         .word modend - $5000
         .word 0                 ; the CRC, which the PC fills in
@@ -1573,6 +1573,7 @@ pdunit: sta $43
         sta $47
         php
         sei
+        jsr gsfast
         jsr pdjmp
         jmp fwdone
 pdjmp:  jmp $C000               ; patched: the ProDOS entry
@@ -1583,17 +1584,20 @@ spcall: sta spcmd
         jsr zpsave
         php
         sei
+        jsr gsfast
 spjsr:  jsr $C000               ; patched: the SmartPort dispatch
 spcmd:  .byte 0
         .word splist
-; fwdone: a call's results saved, the zero page put back, and the interrupt
-; flag restored; C is the call's, with its error in A and X and Y.
+; fwdone: a call's results saved, a IIgs at 1 MHz again, the zero page put
+; back, and the interrupt flag restored; C is the call's, with its error in A
+; and X and Y.
 fwdone: sta fwres
         stx fwx
         sty fwy
         php
         pla
         sta fwflags
+        jsr gsslow1
         jsr zprest
         plp
         lda fwflags
@@ -1602,6 +1606,26 @@ fwdone: sta fwres
         ldx fwx
         ldy fwy
         rts
+
+; gsfast: a IIgs at its fast speed for a firmware call (T1473); gsslow1: at 1
+; MHz again. SHIMGS has bit 0 set on a IIgs alone, and other machines have
+; the speaker at $C036, so both change nothing without it. Only bit 7 of the
+; speed register changes. A is changed.
+gsfast: lda p_SHIMGS
+        lsr a
+        bcc gsfret
+        lda p_CYAREG
+        ora #$80
+        sta p_CYAREG
+gsfret: rts
+
+gsslow1: lda p_SHIMGS
+        lsr a
+        bcc gssret
+        lda p_CYAREG
+        and #$7F
+        sta p_CYAREG
+gssret: rts
 
 ; zpsave and zprest: the zero page into ZPBUF and back, four bytes a round.
 zpsave: ldx #0

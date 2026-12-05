@@ -215,11 +215,29 @@ public:
 
 
 
+    TEST_METHOD (Begin_WithOnlyButtons_FocusesTheDefaultButton)
+    {
+        DialogFixture   fixture;
+        DxuiButton    * no = nullptr;
+
+        fixture.AddButton (IDOK);
+        no = &fixture.AddButton (IDNO);
+        fixture.AddButton (IDCANCEL);
+
+        fixture.controller.Begin (nullptr, IDNO, true, nullptr);
+
+        Assert::IsTrue (fixture.focus.GetFocusedControl() == no, L"the default button is focused");
+    }
+
+
+
+
     TEST_METHOD (Enter_WithNothingFocused_ClicksTheDefaultButton)
     {
         DialogFixture   fixture;
         bool            isHandled = false;
 
+        (void) fixture.AddControl();
         fixture.AddButton (IDOK);
 
         fixture.controller.Begin (nullptr, IDOK, true, nullptr);

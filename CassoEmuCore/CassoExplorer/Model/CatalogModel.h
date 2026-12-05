@@ -63,6 +63,7 @@ struct CatalogRow
     bool          isDirectory   = false;
     bool          isDiskImage   = false;
     bool          isPartition   = false;   // a partition of an image, which opens as the list of its volumes
+    bool          hasVolume     = false;   // a partition whose volume Casso reads, which opens as the volume's catalog
 
     //  A host item's attributes: a hidden one's icon is drawn faded, and a
     //  compressed or encrypted one's name in color, as Explorer draws them.

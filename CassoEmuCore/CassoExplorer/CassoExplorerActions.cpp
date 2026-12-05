@@ -2670,7 +2670,7 @@ VolumeKind CassoExplorerActions::GetImageKind (const std::wstring & image, bool 
         {
             for (VolumeKind named : kNamedKinds)
             {
-                if (volume.fileSystem == TextEncoding::NarrowToWide (VolumeImage::GetSystemName (named)))
+                if (volume.fileSystem == TextEncoding::NarrowToWide (VolumeImage::GetSystemName (named, volume.summary)))
                 {
                     kind = named;
                 }

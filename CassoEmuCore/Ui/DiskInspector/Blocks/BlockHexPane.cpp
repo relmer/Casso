@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "Devices/Disk/Inspector/Blocks/BlockFieldList.h"
 #include "Devices/Disk/Inspector/Blocks/BlockInspectorModel.h"
 #include "Ui/DiskInspector/Blocks/BlockFieldsView.h"
 #include "Ui/DiskInspector/Blocks/BlockHeaderText.h"
@@ -64,20 +65,8 @@ void BlockHexPane::InitView (BlockHexView & view, BoxedHexStream & stream, bool 
     InspectorHexLook::InitView (view);
 
     stream.SetAbsentMark (InspectorHexLook::kMarkPad);
-    stream.SetLabel      ([this, isB] (uint32_t block)
-    {
-        std::wstring  reason;
-        uint32_t      argb = 0;
-
-
-
-        if (m_describe)
-        {
-            (void) m_describe (block, isB, reason, argb);
-        }
-
-        return L"Block " + NumberFormat::FormatInteger (block) + (reason.empty() ? std::wstring() : L": " + reason);
-    });
+    stream.SetLabel      ([this, isB] (uint32_t block) { return GetBoxLabel (block, isB).full; });
+    stream.SetShortLabel ([this, isB] (uint32_t block) { return GetBoxLabel (block, isB).brief; });
     stream.SetStyle      ([this, isB] (uint32_t block)
     {
         BoxedHexStream::BoxStyle  style = GetBoxStyle (block);
@@ -101,6 +90,36 @@ void BlockHexPane::InitView (BlockHexView & view, BoxedHexStream & stream, bool 
 
         return m_look.PickStyle (stream, offset, mark, isSelected, outStyle);
     });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockHexPane::GetBoxLabel
+//
+////////////////////////////////////////////////////////////////////////////////
+
+BlockBoxLabel BlockHexPane::GetBoxLabel (uint32_t block, bool isB) const
+{
+    std::wstring  reason;
+    uint32_t      argb   = 0;
+
+
+
+    if (m_describe)
+    {
+        (void) m_describe (block, isB, reason, argb);
+    }
+
+    if (m_boxLabel)
+    {
+        return m_boxLabel (block, isB, reason);
+    }
+
+    return BlockHeaderText::FormatBoxLabel (block, std::wstring(), std::wstring(), reason);
 }
 
 
@@ -927,12 +946,54 @@ int BlockHexPane::GetChromePx (const DxuiDpiScaler & scaler)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BlockHexPane::TryFindField
+//
+//  The block's fields are read from the bytes copied into the view's stream,
+//  so a block other than the current one has its fields too. A split
+//  pointer's high byte lies outside its field, at pairOffset.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BlockHexPane::TryFindField (const BlockInspectorModel & model, bool isB, uint32_t block, uint32_t at, BlockField & outField) const
+{
+    const BoxedHexStream       & stream = isB ? m_streamB : m_streamA;
+    const BlockInspectorModel  * image  = isB ? model.GetOtherModel() : &model;
+    BlockInspectorModel::Block   bytes  = {};
+    vector<BlockField>           fields;
+
+
+
+    if (image == nullptr || !stream.HasBox (block) || block >= image->GetBlockCount())
+    {
+        return false;
+    }
+
+    stream.ReadBytes (stream.GetBoxStart (block), bytes);
+    image->GetFields (block, bytes, fields);
+
+    for (const BlockField & candidate : fields)
+    {
+        if (candidate.Contains (at) || candidate.pairOffset == (int) at)
+        {
+            outField = candidate;
+            return true;
+        }
+    }
+
+    return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BlockHexPane::GetTooltip
 //
-//  A box's label the view cuts off has its full text as a tip, as in the
-//  Sector data tab. A split pointer's high byte lies outside its field, at
-//  pairOffset. The fields are the current block's, so a byte of another
-//  block has no field in the tip.
+//  A box's label the view shortens or cuts off has its full text as a tip,
+//  as in the Sector data tab. A byte of any block in view has its field in
+//  the tip.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -943,7 +1004,8 @@ bool BlockHexPane::GetTooltip (POINT pointPx, const BlockInspectorModel & model,
     const BlockHexView    & view     = isB ? *m_hexB : *m_hexA;
     DxuiHexView::HitResult  hit      = view.IsVisible() ? view.HitTestPoint (pointPx) : DxuiHexView::HitResult();
     uint8_t                 mark     = InspectorHexLook::kMarkNone;
-    const BlockField      * field    = nullptr;
+    BlockField              field;
+    bool                    hasField = false;
     int                     noteLine = -1;
     uint32_t                block    = 0;
     uint32_t                at       = 0;
@@ -964,13 +1026,7 @@ bool BlockHexPane::GetTooltip (POINT pointPx, const BlockInspectorModel & model,
 
     view.GetSource()->ReadMarks (hit.offset, std::span<uint8_t> (&mark, 1));
 
-    for (const BlockField & candidate : m_fields->GetFields())
-    {
-        if (block == m_current && !isB && field == nullptr && (candidate.Contains (at) || candidate.pairOffset == (int) at))
-        {
-            field = &candidate;
-        }
-    }
+    hasField = TryFindField (model, isB, block, at, field);
 
     if (m_isComparing)
     {
@@ -978,7 +1034,7 @@ bool BlockHexPane::GetTooltip (POINT pointPx, const BlockInspectorModel & model,
     }
 
     outText = L"Block " + NumberFormat::FormatInteger (block) + L"\n"
-            + BlockHeaderText::BuildByteTip (at, mark, field, side, noteLine);
+            + BlockHeaderText::BuildByteTip (at, mark, hasField ? &field : nullptr, side, noteLine);
 
     if (noteLine >= 0)
     {

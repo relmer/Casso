@@ -23,12 +23,25 @@ struct BlockCapsule
 
 
 
+//  A block's label on its box in the hex view, and the shorter one drawn
+//  when that doesn't fit, empty when there is nothing to drop.
+struct BlockBoxLabel
+{
+    std::wstring  full;
+    std::wstring  brief;
+};
+
+
+
+
+
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  BlockHeaderText
 //
 //  The text of block mode's block header and hex view: the capsules, the
-//  field line, a byte's tip, and the block as text for Copy block.
+//  field line, a box's label, a byte's tip, and the block as text for Copy
+//  block.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -42,6 +55,13 @@ public:
     //  The block's Disk Copy tag bytes, and whether the block differs from
     //  the other image.
     static std::wstring          BuildFieldLine (const BlockInspectorModel & model, uint32_t block);
+
+    //  "Block 90 - File data - ADTPRO.BIN": the block's number, its role and
+    //  the files it is in, the role dropped in the shorter label. A block
+    //  with a problem, `problem` or a damaged role, has only that after its
+    //  number: "Block 11: In two or more files".
+    static BlockBoxLabel  BuildBoxLabel  (const BlockInspectorModel & model, uint32_t block, const std::wstring & problem);
+    static BlockBoxLabel  FormatBoxLabel (uint32_t block, const std::wstring & role, const std::wstring & owners, const std::wstring & problem);
 
     //  A byte's offset, then its field and the field's value, then what its
     //  BlockHexSource mark indicates. `outNoteLine` is the line of the

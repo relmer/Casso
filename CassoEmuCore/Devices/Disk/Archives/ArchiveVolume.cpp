@@ -30,6 +30,24 @@ ArchiveVolume::ArchiveVolume (const vector<Byte> & bytes)
         return;
     }
 
+    if (AppleLinkArchive::IsAppleLink (bytes))
+    {
+        m_isAppleLink = true;
+        m_parsed      = AppleLinkArchive::Parse (bytes, m_acu, m_acuDamage, m_error);
+        return;
+    }
+
+    if (BinaryTwoArchive::IsSqueezed (bytes))
+    {
+        BinaryTwoEntry  entry;
+
+        m_isLooseSqueeze = true;
+        m_parsed         = BinaryTwoArchive::Unsqueeze (bytes, entry.name, entry.data, m_error);
+
+        m_bny.push_back (std::move (entry));
+        return;
+    }
+
     m_parsed = BinaryTwoArchive::Parse (bytes, m_bny, m_error);
 
     if (SUCCEEDED (m_parsed) && m_bny.size() == 1 && NuFxArchive::IsNuFx (m_bny[0].data))
@@ -77,7 +95,8 @@ bool ArchiveVolume::IsSelfExtracting (const vector<Byte> & bytes)
 
 bool ArchiveVolume::IsArchive (const vector<Byte> & bytes)
 {
-    return NuFxArchive::IsNuFx (bytes) || IsSelfExtracting (bytes) || BinaryTwoArchive::IsBinaryTwo (bytes);
+    return NuFxArchive::IsNuFx (bytes) || IsSelfExtracting (bytes) || BinaryTwoArchive::IsBinaryTwo (bytes) || BinaryTwoArchive::IsSqueezed (bytes)
+        || AppleLinkArchive::IsAppleLink (bytes);
 }
 
 
@@ -245,7 +264,7 @@ std::array<Byte, 8> ArchiveVolume::FromProDosDate (Word date, Word time)
 
 size_t ArchiveVolume::GetCount() const
 {
-    return m_isNuFx ? m_nufx.records.size() : m_bny.size();
+    return m_isNuFx ? m_nufx.records.size() : m_isAppleLink ? m_acu.size() : m_bny.size();
 }
 
 
@@ -265,6 +284,11 @@ std::vector<std::string> ArchiveVolume::GetPath (size_t index) const
         const NuFxRecord  & record = m_nufx.records[index];
 
         return SplitName (NuFxArchive::GetName (record), (char) (record.fsInfo & 0xFF));
+    }
+
+    if (m_isAppleLink)
+    {
+        return SplitName (m_acu[index].name, '/');
     }
 
     return SplitName (m_bny[index].name, '/');
@@ -354,6 +378,27 @@ FileEntry ArchiveVolume::ToEntry (size_t index, const std::string & leaf) const
 
         ToProDosDate (record.created,  entry.createdDate,  entry.createdTime);
         ToProDosDate (record.modified, entry.modifiedDate, entry.modifiedTime);
+    }
+    else if (m_isAppleLink)
+    {
+        const AppleLinkEntry  & file = m_acu[index];
+
+        entry.type         = (Byte) file.fileType;
+        entry.auxType      = (Word) file.auxType;
+        entry.access       = (Byte) file.access;
+        entry.isLocked     = (file.access & kWriteEnable) == 0;
+        entry.isDirectory  = file.storageType == AppleLinkEntry::kStorageDirectory;
+        entry.eofBytes     = (uint32_t) file.data.size();
+        entry.createdDate  = file.createDate;
+        entry.createdTime  = file.createTime;
+        entry.modifiedDate = file.modDate;
+        entry.modifiedTime = file.modTime;
+
+        if (file.hasResourceFork)
+        {
+            entry.resourceForkBytes = (uint32_t) file.resourceFork.size();
+            entry.hasResourceFork   = true;
+        }
     }
     else
     {
@@ -516,6 +561,12 @@ HRESULT ArchiveVolume::Read (const FilePath & path, FilePayload & outPayload) co
             outPayload.hasResourceFork = true;
         }
     }
+    else if (m_isAppleLink)
+    {
+        outPayload.bytes           = m_acu[index].data;
+        outPayload.resourceFork    = m_acu[index].resourceFork;
+        outPayload.hasResourceFork = m_acu[index].hasResourceFork;
+    }
     else
     {
         outPayload.bytes = m_bny[index].data;
@@ -557,7 +608,7 @@ HRESULT ArchiveVolume::BuildBack (const NuFxArchive & nufx, const std::vector<Bi
 
     outBuffer.clear();
 
-    CBREx (!m_isSelfExtracting, HRESULT_FROM_WIN32 (ERROR_WRITE_PROTECT));
+    CBREx (!m_isSelfExtracting && !m_isLooseSqueeze && !m_isAppleLink, HRESULT_FROM_WIN32 (ERROR_WRITE_PROTECT));
 
     if (!m_isNuFx)
     {
@@ -611,7 +662,8 @@ HRESULT ArchiveVolume::Write (const FilePath & path, const FilePayload & payload
 
 
     CHR (hr);
-    CBREx (named, E_INVALIDARG);
+    CBREx (!m_isAppleLink, HRESULT_FROM_WIN32 (ERROR_WRITE_PROTECT));
+    CBREx (named,         E_INVALIDARG);
 
     exists = TryFind (path, index);
 
@@ -713,6 +765,7 @@ HRESULT ArchiveVolume::Delete (const FilePath & path, vector<Byte> & outBuffer, 
 
 
     CHR (hr);
+    CBREx (!m_isAppleLink, HRESULT_FROM_WIN32 (ERROR_WRITE_PROTECT));
 
     outOutcome = DeleteOutcome();
 
@@ -759,7 +812,8 @@ HRESULT ArchiveVolume::CreateDirectory (const FilePath & path, vector<Byte> & ou
 
 
     CHR (hr);
-    CBREx (!m_isNuFx, HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED));
+    CBREx (!m_isAppleLink, HRESULT_FROM_WIN32 (ERROR_WRITE_PROTECT));
+    CBREx (!m_isNuFx,      HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED));
 
     exists = TryFind (path, index);
     CBREx (!exists, HRESULT_FROM_WIN32 (ERROR_ALREADY_EXISTS));
@@ -854,6 +908,7 @@ HRESULT ArchiveVolume::RemoveDirectory (const FilePath & path, bool force, vecto
 
 
     CHR (hr);
+    CBREx (!m_isAppleLink, HRESULT_FROM_WIN32 (ERROR_WRITE_PROTECT));
 
     outOutcome = DeleteOutcome();
 
@@ -957,7 +1012,8 @@ HRESULT ArchiveVolume::Rename (const FilePath & from, const std::string & to, ve
 
 
     CHR (hr);
-    CBREx (named, HRESULT_FROM_WIN32 (ERROR_INVALID_NAME));
+    CBREx (!m_isAppleLink, HRESULT_FROM_WIN32 (ERROR_WRITE_PROTECT));
+    CBREx (named,         HRESULT_FROM_WIN32 (ERROR_INVALID_NAME));
 
     found = TryFind (from, index);
     CBREx (found, HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND));
@@ -1017,6 +1073,7 @@ HRESULT ArchiveVolume::SetAttributes (const FilePath & path, const FileAttribute
 
 
     CHR (hr);
+    CBREx (!m_isAppleLink, HRESULT_FROM_WIN32 (ERROR_WRITE_PROTECT));
 
     found = TryFind (path, index);
     CBREx (found, HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND));
@@ -1060,7 +1117,8 @@ Error:
 //  ArchiveVolume::CollectDamage
 //
 //  Each record whose header CRC failed, and each thread that doesn't expand
-//  or doesn't match its CRC, as Test reports them.
+//  or doesn't match its CRC, as Test reports them. An AppleLink archive's
+//  damage is found when it is parsed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1078,6 +1136,8 @@ void ArchiveVolume::CollectDamage (std::vector<std::string> & outDamage) const
         outDamage.push_back (m_error);
         return;
     }
+
+    outDamage = m_acuDamage;
 
     for (const NuFxRecord & record : m_nufx.records)
     {

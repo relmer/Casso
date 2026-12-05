@@ -111,6 +111,7 @@ public:
     bool  OnKey   (const DxuiKeyEvent & ev) override;
 
     void                 ShowWarning    (const std::wstring & text) override;
+    void                 ShowError      (const std::wstring & text) override;
     BlockUnsavedChoice   AskUnsaved     (const std::wstring & line) override;
     HWND                 GetDialogOwner () const override { return GetHwnd(); }
     const IDxuiTheme   * GetDialogTheme () const override { return m_theme; }

@@ -116,6 +116,22 @@ public:
     }
 
 
+    TEST_METHOD (Save_ThatFailsShowsAnError)
+    {
+        Rig  rig;
+
+
+
+        rig.EditOneByte();
+        rig.io.files["vol.po"].resize (kBlockBytes);
+        rig.edits.Save();
+
+        Assert::AreEqual ((size_t) 1, rig.dialogs.errors.size());
+        Assert::IsTrue (rig.dialogs.errors[0].starts_with (L"The edits to vol.po weren't saved."));
+        Assert::IsFalse (rig.model.GetEdits().IsEmpty());
+    }
+
+
     TEST_METHOD (Save_WhileBusyWritesNothing)
     {
         Rig  rig;

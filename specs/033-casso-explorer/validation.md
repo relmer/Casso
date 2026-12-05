@@ -1640,6 +1640,39 @@ is "Unformatted, or no disk". The wait is outside the read loops: a first
 try at counting inside the search loop slowed each poll to 11 cycles,
 missed nibbles, and failed the Disk II read tests with sector not found.
 
+On the owner's //c (2026-12-03, the Casso Explorer build of 01:17:58, the
+CassoLink boot disk ejected after the connect): after Space with both drives
+empty, each drive's row was "Unformatted, or no disk". DOS Master
+was sent, and sent again as a duplicate.
+
+The owner's Full Sends of copy-protected disks the same evening (T707), in
+`Downloads\Casso Full Send`: Archon D2, Ultima IV disk A, Wizardry I disk A,
+DOS 3.2.1 Master and Karateka were each captured raw, and each booted. The
+folder's images match the rows of `manifest.fullsend`. Each time left was
+close to the time taken, by the owner's check.
+
+The //c Plus and the //e with the Apple II 3.5" Disk Controller Card
+(2026-12-03, MAME 0.289, 9600 baud):
+
+- //c Plus: a Full Send of the internal drive's disk passed in 7 m 41 s.
+  The disk was ejected and sent, and a second disk was put in the drive and
+  sent. Each image matches its disk byte for byte.
+- //e (`Mame.ps1 -Target IIeSuperDrive`): the card is in slot 7, so the //e
+  boots it first, and a Super Serial Card is in slot 2. MAME numbers drives
+  in slot order, so the card's drives are flop3 and flop4. The universal disk
+  booted, and List block devices listed both drives in slot 7 (2 m 52 s).
+  A Full Send of both drives and a third disk put in after the eject passed
+  in 9 m 38 s. Each image matches its disk byte for byte.
+
+MAME's "superdrive" is Apple's 3.5-inch controller card, not the UniDisk 3.5
+Liron card, so the Liron card isn't tested in MAME.
+The //c Plus's accelerator (2026-12-04): CassoLink counts its waits in
+cycles, and at 4 MHz each is a quarter as long. The accelerator slows the
+machine for port 2, slot 2, and not for port 1. The shim's startup part now
+turns the accelerator off on a //c Plus and slows a IIgs (shim version 13,
+program version 123), and the program turns it on again at exit when it was
+on. On Casso's //c Plus, port 2: the bootstrap, file operations and both
+Full Sends pass. Not tested: port 1, and a real //c Plus.
 Not done: the IIgs's time with and without T1473.
 
 ## IIgs pictures and the resource fork (T1430, T1431, T1552, 2026-12-02)

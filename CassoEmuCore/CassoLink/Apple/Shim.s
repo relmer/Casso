@@ -43,9 +43,10 @@
 ; control byte, which is also stored as the starting speed, for a start from
 ; Load program.
 ;
-; The byte at $3A43 is 0 until the program starts on a IIgs, and then the
-; IIgs's speed register as it was, plus 1: the program runs the IIgs
-; at 1 MHz and restores its speed when CassoLink ends.
+; The byte at $3A43 is 0 until the startup part runs a IIgs or a //c Plus at
+; 1 MHz. Then bit 0 is set for a IIgs, bit 1 for a //c Plus, and bit 7 when
+; it was fast; the program restores that speed when CassoLink ends. The W5100
+; build has no startup part, and its program slows a IIgs.
 ;
 ; The W5100 build, for an Uthernet II, has the same header and address.
 ; In the dial command's place are the card's address, subnet mask, gateway
@@ -200,7 +201,7 @@ netchip: .byte 0                 ; $B039: 1 for a CS8900A, 2 for a LAN91C96
         .ds 10                   ; $3A39: the 6551 build's firmware entries
         endif
         endif
-        .byte 0                  ; $3A43: a IIgs's speed register as found, plus 1
+machspd: .byte 0                 ; $3A43: 0 until slowed; bit 0 for a IIgs, bit 1 for a //c Plus, bit 7 when fast
         ifdef NETWORK
 rxlen:  .word 0                  ; $B044: the length of the datagram nrecv received
         .byte 0
@@ -1336,7 +1337,8 @@ readyend:
 
 ; startup: the machine's state saved, the interface found and set up, and a
 ; modem dialed, then Ready. Run once, from the first start.
-startup: inc booted
+startup: jsr slow
+        inc booted
         jsr zpkeep
         lda slot
         asl a
@@ -1507,6 +1509,50 @@ pinit:  ldx #0                  ; init
         rts
 pinone: clc
         rts
+
+; slow: a IIgs or a //c Plus at 1 MHz, as every wait in the program is counted
+; in cycles. The machine and its speed go in machspd when it is 0. Other
+; machines have the speaker at $C036 and nothing at $C05A, so those are
+; touched only on a IIgs and a //c Plus. A and X are changed.
+slow:   lda $FBB3
+        cmp #$06
+        bne slno
+        lda $FBC0
+        bne slgs
+        lda $FBBF               ; a //c Plus: $00 at $FBC0 and ROM 05 at $FBBF
+        cmp #$05
+        bne slno
+        lda #$5A                ; $5A four times unlocks the accelerator
+        ldx #4
+slopen: sta $C05A
+        dex
+        bne slopen
+        lda $C05B               ; bit 4 set when it is off
+        and #$10
+        eor #$10
+        asl a
+        asl a
+        asl a
+        ora #2
+        ldx machspd
+        bne sloff
+        sta machspd
+sloff:  sta $C05A               ; $02 or $82: off
+        lda #$A5                ; locked
+        sta $C05A
+        rts
+slgs:   jsr isgs
+        bcs slno
+        lda $C036               ; the speed register: bit 7 for fast
+        and #$80
+        ora #1
+        ldx machspd
+        bne slgsoff
+        sta machspd
+slgsoff: lda $C036
+        and #$7F
+        sta $C036
+slno:   rts
 
 ; isgs: the carry clear on a IIgs: an enhanced //e's identification bytes,
 ; and an ID call at $FE1F that clears the carry, where a //e has an RTS.

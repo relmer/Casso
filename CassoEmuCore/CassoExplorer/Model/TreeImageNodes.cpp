@@ -4,6 +4,7 @@
 #include "CassoExplorer/Model/DiskImageCatalog.h"
 #include "CassoExplorer/Model/TreeModel.h"
 #include "Core/TextEncoding.h"
+#include "Devices/Disk/Partitions/PhysicalCards.h"
 #include "Machines/Apple2/Common/AppleFileName.h"
 
 
@@ -230,19 +231,20 @@ void TreeImageNodes::AddPartitionNodes (bool underCasso, const std::wstring & pa
         bool           isProDos      = !entry.partition.damaged && entry.partition.volumeKind == VolumeKind::ProDos;
         PartitionInfo  info;
 
-        if (isInsideVolume)
+        info.label         = DiskImageCatalog::GetPartitionLabel (path, entry, false);
+        info.volumeLabel   = volumeLabel;
+        info.hasFileSystem = entry.partition.volumeKind != VolumeKind::Unknown || entry.partition.isHfs;
+        info.isProDos      = isProDos;
+
+        m_partitions[partitionPath] = info;
+
+        //  A partition with a volume Casso reads is shown as that volume.
+        if (isInsideVolume || (info.hasFileSystem && !entry.partition.damaged && !PhysicalCards::IsOnCard (path)))
         {
             node = MakeVolumeNode (underCasso, partitionPath, volumeLabel, isProDos);
         }
         else
         {
-            info.label         = DiskImageCatalog::GetPartitionLabel (path, entry, false);
-            info.volumeLabel   = volumeLabel;
-            info.hasFileSystem = entry.partition.volumeKind != VolumeKind::Unknown || entry.partition.isHfs;
-            info.isProDos      = isProDos;
-
-            m_partitions[partitionPath] = info;
-
             node.id        = TreeModel::MakePartitionId (underCasso, partitionPath);
             node.kind      = TreeNode::Kind::Partition;
             node.label     = info.label;

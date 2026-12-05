@@ -1,6 +1,8 @@
 #include "Pch.h"
 #include "../EhmTestHelper.h"
 #include "Devices/Disk/Archives/SqueezeDecoder.h"
+#include "Devices/Disk/Archives/BinaryTwoArchive.h"
+#include "Devices/Disk/Archives/ArchiveVolume.h"
 #include "Devices/Disk/Archives/LzcDecoder.h"
 #include "Devices/Disk/Archives/NuFxArchive.h"
 #include "Devices/Disk/Archives/NuLzw.h"
@@ -281,6 +283,82 @@ public:
 
 
         Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), SqueezeDecoder::Expand (packed, 100, unpacked, error));
+    }
+
+
+    static std::vector<Byte> SqueezeFile (Byte checksum)
+    {
+        std::vector<Byte>  file = { 0x76, 0xFF, checksum, 0x00, 'H', 'I', '.', 'T', 'X', 'T', 0 };
+        std::vector<Byte>  body = Squeeze ({ 'H', 'I', 256 }, { 'H', 'I', 256 });
+
+
+
+        file.insert (file.end(), body.begin(), body.end());
+        return file;
+    }
+
+
+    TEST_METHOD (BinaryTwo_ExpandsASqueezedFile)
+    {
+        constexpr Byte               kChecksum = 'H' + 'I';
+        std::vector<BinaryTwoEntry>  entries (1);
+        std::vector<BinaryTwoEntry>  parsed;
+        std::vector<Byte>            bytes;
+        std::string                  error;
+
+
+
+        entries[0].name = "DOCS/HI.QQ";
+        entries[0].data = SqueezeFile (kChecksum);
+
+        BinaryTwoArchive::Build (entries, bytes);
+
+        AssertSucceeded (BinaryTwoArchive::Parse (bytes, parsed, error));
+        Assert::AreEqual (std::string ("DOCS/HI.TXT"), parsed[0].name);
+        Assert::IsTrue (parsed[0].data == std::vector<Byte> { 'H', 'I' });
+    }
+
+
+    TEST_METHOD (BinaryTwo_ListsASqueezedFileWithABadChecksumAsStored)
+    {
+        constexpr Byte               kBadChecksum = 0x12;
+        std::vector<BinaryTwoEntry>  entries (1);
+        std::vector<BinaryTwoEntry>  parsed;
+        std::vector<Byte>            bytes;
+        std::string                  error;
+
+
+
+        entries[0].name = "HI.QQ";
+        entries[0].data = SqueezeFile (kBadChecksum);
+
+        BinaryTwoArchive::Build (entries, bytes);
+
+        AssertSucceeded (BinaryTwoArchive::Parse (bytes, parsed, error));
+        Assert::AreEqual (std::string ("HI.QQ"), parsed[0].name);
+        Assert::IsTrue (parsed[0].data == entries[0].data);
+    }
+
+
+    TEST_METHOD (ArchiveVolume_OpensALooseSqueezedFileReadOnly)
+    {
+        constexpr Byte     kChecksum = 'H' + 'I';
+        std::vector<Byte>  file      = SqueezeFile (kChecksum);
+        ArchiveVolume      volume (file);
+        VolumeListing      listing;
+        FilePayload        payload;
+        std::vector<Byte>  rebuilt;
+        std::string        error;
+
+
+
+        Assert::IsTrue (ArchiveVolume::IsArchive (file));
+        AssertSucceeded (volume.GetParseResult (error));
+        AssertSucceeded (volume.Enumerate (listing));
+        Assert::AreEqual (std::string ("HI.TXT"), listing.entries[0].name);
+        AssertSucceeded (volume.Read (FilePath::Parse ("HI.TXT"), payload));
+        Assert::IsTrue (payload.bytes == std::vector<Byte> { 'H', 'I' });
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_WRITE_PROTECT), volume.Delete (FilePath::Parse ("HI.TXT"), rebuilt));
     }
 
 

@@ -41,9 +41,10 @@ static constexpr int  s_kGlyphSizeDip    =  28;
 // content row must reserve more than s_kGlyphSizeDip or a short message centers
 // the glyph in too small a cell and clips the top of the icon.
 static constexpr int  s_kGlyphRowDip     =  44;
-// The icon font's glyphs sit low in their line, so a glyph centered on the
-// message by its line is drawn this much higher to center its ink.
-static constexpr int  s_kGlyphLiftDip    =   9;
+// The icon font's glyphs sit about a DIP low in their line, so a glyph
+// centered on the message by its line is drawn this much higher to center
+// its ink.
+static constexpr int  s_kGlyphLiftDip    =   1;
 static constexpr int  s_kLineHeightDip   =  20;
 static constexpr int  s_kCheckRowDip     =  28;   // the checkbox's row under the text
 static constexpr int  s_kCheckGapDip     =  12;   // between the text and the checkbox
