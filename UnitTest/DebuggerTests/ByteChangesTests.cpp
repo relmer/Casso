@@ -71,7 +71,9 @@ namespace DebuggerTests
         }
 
 
-        TEST_METHOD (ARunningMachineMarksOnlyWhatChangedSinceTheLastSnapshot)
+        //  While the machine runs, writes are colored by the heat map, so the
+        //  changed color is for stops only.
+        TEST_METHOD (ARunningMachineMarksNothingChanged)
         {
             MemoryEditModel  model;
 
@@ -82,8 +84,15 @@ namespace DebuggerTests
             Assert::AreEqual ((int) MemoryEditModel::kMarkChanged, (int) GetMark (model, 0x0305));
 
             model.SetPaused (false);
-            Show (model, 0xAA);
-            Assert::AreEqual ((int) MemoryEditModel::kMarkNone, (int) GetMark (model, 0x0305));
+            Show (model, 0xBB);
+            Assert::AreEqual ((int) MemoryEditModel::kMarkNone, (int) GetMark (model, 0x0305), L"a write while running");
+
+            model.SetPaused (true);
+            Show (model, 0xBB);
+            Assert::AreEqual ((int) MemoryEditModel::kMarkNone, (int) GetMark (model, 0x0305), L"the stop's read matches the last one");
+
+            Show (model, 0xCC);
+            Assert::AreEqual ((int) MemoryEditModel::kMarkChanged, (int) GetMark (model, 0x0305), L"a step's write");
         }
 
 
