@@ -98,6 +98,21 @@ enum class DisassemblyCpu { None, Mos6502, Mos6502Undocumented, Wdc65C02, Wdc658
 
 
 
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SourceLanguage
+//
+//  The programming language of lines of source text, colored as that
+//  language in a preview; None for text that isn't colored.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+enum class SourceLanguage { None, Pascal, Fortran };
+
+
+
+
+
 class IQuickDrawFonts;
 
 
@@ -387,5 +402,6 @@ struct DecodedFile
     size_t                     recordLength = 0;
     SheetForm                  sheetForm    = SheetForm::None;
     bool                       disassembly  = false;   // the lines are a listing of code, colored as one
+    SourceLanguage             language     = SourceLanguage::None;   // the lines are source in this language, colored as it
     std::wstring               viewName;    // the preview switch's label for a disk decoded as a whole; empty for "Saved game"
 };

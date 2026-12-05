@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Model/PreviewText.h"
+#include "CassoExplorer/Model/LanguageSyntax.h"
 #include "Core/UnicodeSymbols.h"
 #include "CassoExplorer/CassoExplorerBrowser.h"
 #include "Core/TextEncoding.h"
@@ -611,6 +612,13 @@ std::vector<DxuiTextView::Row> PreviewText::BuildTextRows (const PreviewContent 
     }
     else
     {
+        //  Pascal's comments continue from line to line, so each line starts
+        //  where the line above it ended.
+        LanguageSyntax::State  state    = LanguageSyntax::State::Normal;
+        bool                   colorize = preview.language != SourceLanguage::None && colors.mnemonic != 0;
+
+
+
         for (const std::wstring & line : preview.lines)
         {
             rows.push_back (DxuiTextView::Row { { line } });
@@ -618,6 +626,16 @@ std::vector<DxuiTextView::Row> PreviewText::BuildTextRows (const PreviewContent 
             if (preview.assembler)
             {
                 rows.back().wrapIndent = GetOperandColumn (line);
+            }
+
+            if (!colorize)
+            {
+                continue;
+            }
+
+            for (const SourceSyntax::Run & run : LanguageSyntax::GetLineRuns (line, preview.language, state))
+            {
+                rows.back().spans.push_back ({ 0, run.start, run.length, colors.Get (run.token) });
             }
         }
     }

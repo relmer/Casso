@@ -680,6 +680,7 @@
     <ClCompile Include="CassoExplorer\Model\PicturePreview.cpp" />
     <ClCompile Include="CassoExplorer\Model\PreviewDecoder.cpp" />
     <ClCompile Include="CassoExplorer\Model\DiskThumbnailWorker.cpp" />
+    <ClCompile Include="CassoExplorer\Model\LanguageSyntax.cpp" />
     <ClCompile Include="CassoExplorer\Model\PreviewText.cpp" />
     <ClCompile Include="CassoExplorer\Model\ApplesoftVariables.cpp" />
     <ClCompile Include="CassoExplorer\Model\TreeModel.cpp" />
@@ -2072,6 +2073,7 @@
     <ClInclude Include="CassoExplorer\Model\PicturePreview.h" />
     <ClInclude Include="CassoExplorer\Model\PreviewDecoder.h" />
     <ClInclude Include="CassoExplorer\Model\DiskThumbnailWorker.h" />
+    <ClInclude Include="CassoExplorer\Model\LanguageSyntax.h" />
     <ClInclude Include="CassoExplorer\Model\PreviewText.h" />
     <ClInclude Include="CassoExplorer\Model\ApplesoftVariables.h" />
     <ClInclude Include="CassoExplorer\Model\TreeModel.h" />

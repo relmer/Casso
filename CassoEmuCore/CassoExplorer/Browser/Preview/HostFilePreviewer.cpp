@@ -198,9 +198,9 @@ void HostFilePreviewer::PreviewHostFile (const std::wstring & folder, const Cata
     m_previewParts.preview.hostPath = path;
 
     //  A Windows preview handler, as in Explorer, for a file type with one;
-    //  an assembler's source and an exported Apple file are Casso Explorer's
-    //  to preview.
-    if (m_parts.sources.shellVerbs != nullptr && !HostTextPreview::IsSourceName (row.name) && !HostTextPreview::IsAppleExportName (row.name) && m_parts.sources.shellVerbs->HasShellPreview (m_previewParts.preview.hostPath))
+    //  an assembler's source, Pascal or Fortran source and an exported Apple
+    //  file are Casso Explorer's to preview.
+    if (m_parts.sources.shellVerbs != nullptr && !HostTextPreview::IsCassoTextName (row.name) && m_parts.sources.shellVerbs->HasShellPreview (m_previewParts.preview.hostPath))
     {
         m_previewParts.preview.kind = PreviewContent::Kind::Shell;
     }
