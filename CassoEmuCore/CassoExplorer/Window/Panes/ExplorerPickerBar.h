@@ -33,7 +33,7 @@ public:
     static constexpr int  kEdgePadDip    = DxuiButtonRow::kEdgePadDip;
     static constexpr int  kGapDip        = 8;
     static constexpr int  kNameMinDip    = 160;
-    static constexpr int  kNoteDip       = 24;
+    static constexpr int  kNoteDip       = 44;
     static constexpr int  kSaveLabelDip  = 100;
     static constexpr int  kRowPadDip     = 12;
 
@@ -42,7 +42,7 @@ public:
     static constexpr float            kDialogFontDip = 12.0f;
 
     //  The band's height in the window: kBandDip in a picker, and kNoteDip
-    //  more when a filter entry has a note; 0 otherwise.
+    //  more, two lines, when a filter entry has a note; 0 otherwise.
     int   GetBandDip () const;
 
     void  Create      ();
