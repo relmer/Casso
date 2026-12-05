@@ -422,7 +422,7 @@ ExplorerBootWorker::Result ExplorerBootWorker::Check (const std::wstring & path,
     hr = BootImage::GetDisk (narrow, bytes, disk, format);
     CHR (hr);
 
-    hr = BootCheck::Run (disk, format, model, limits, m_build, report, result.machine, result.missing);
+    hr = BootCheck::Run (disk, format, model.empty() ? FindEarlierModel (file) : model, limits, m_build, report, result.machine, result.missing);
     CHR (hr);
 
     //  A CP/M data disk has no system on tracks 0 to 2, and its boot runs
@@ -517,6 +517,40 @@ ExplorerBootWorker::Result ExplorerBootWorker::Check (const std::wstring & path,
 
 Error:
     return result;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerBootWorker::FindEarlierModel
+//
+//  The machine an earlier check of the image booted it on, as a model name,
+//  so a check with no model starts with it. A Full Send capture is checked
+//  on the Apple it came from, and a later check without that machine would
+//  replace a //c disk's verdict with the //e's. Empty with no earlier check.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string ExplorerBootWorker::FindEarlierModel (const std::filesystem::path & file)
+{
+    HRESULT            hr        = S_OK;
+    std::vector<Byte>  png;
+    ThumbnailRecord    record;
+    bool               isUserSet = false;
+    std::string        model;
+
+
+
+    hr = m_store.Find (file, png, record, isUserSet);
+    BAIL_OUT_IF (FAILED (hr) || record.machine.empty(), S_OK);
+
+    model = BootCheck::GetMachineName (record.machine);
+
+Error:
+    return model;
 }
 
 
