@@ -168,7 +168,7 @@ public:
     //  The Contents tab and its search box.
     BlockContentsView        & GetContents ()       { return m_contents; }
     const BlockContentsView  & GetContents () const { return m_contents; }
-    DxuiTabStrip             & GetTabs     () const { return *m_tabs; }
+    DxuiSegmentedControl     & GetTabs     () const { return *m_tabs; }
 
     //  The rects of the last layout.
     const BlockInspectorLayout::Frames  & GetFrames () const { return m_frames; }
@@ -246,6 +246,7 @@ private:
     void            LayoutNotices    (const RECT & area, const DxuiDpiScaler & scaler);
     void            InitStrip        ();
     void            ShowStrip        ();
+    void            ShowIssues       ();
     void            NotifyChanged    () const;
     bool            RouteMouse       (const DxuiMouseEvent & ev);
     bool            OnAreaButton     (const DxuiMouseEvent & ev);
@@ -259,6 +260,7 @@ private:
     DxuiZoomControl       * m_zoomControl     = nullptr;
     OverlayChip           * m_filesChip       = nullptr;
     OverlayChip           * m_diffsChip       = nullptr;
+    OverlayChip           * m_issuesChip      = nullptr;
     BlockContentsView       m_contents;
     BlockSelector           m_selector;
     BlockPanelSplitters     m_splitters;
@@ -275,6 +277,8 @@ private:
     HintFn              m_onHint;
     bool                m_isFilesOn      = true;
     bool                m_isDiffsOn      = true;
+    bool                m_isIssuesOn     = true;
+    const void        * m_issuesFitFile  = nullptr;   // the image last zoomed to its issues
     const IDxuiTheme  * m_theme          = nullptr;
     bool                m_isEditing      = false;
     bool                m_isEditingB     = false;   // B's view was clicked or typed in last, so the edit commands act on B
@@ -285,7 +289,7 @@ private:
     int                                  m_mapPx         = 0;   // the left column's fitted width at the last layout
     bool                                 m_isRestoring   = false;   // SetPanes ran; the next layout checks the fields' least height
     BlockDifferencesView               * m_diffs         = nullptr;
-    DxuiTabStrip                       * m_tabs          = nullptr;
+    DxuiSegmentedControl               * m_tabs          = nullptr;
     Tab                                  m_tab           = Tab::Contents;
     BlockIssuesView                    * m_issues        = nullptr;
     BlockImageTabs                     * m_imageTabs     = nullptr;

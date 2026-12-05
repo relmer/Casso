@@ -21,6 +21,7 @@
 #include "Ui/DiskInspector/DiskInspectorPalette.h"
 #include "Ui/DiskInspector/FloatingGroup.h"
 #include "Ui/DiskInspector/InspectorMarquee.h"
+#include "Ui/DiskInspector/Components/InspectorMetrics.h"
 #include "Ui/DiskInspector/OverlayChip.h"
 #include "Ui/DiskInspector/ZoomStops.h"
 #include "Core/NumberFormat.h"
@@ -310,6 +311,7 @@ void BlockInspectorPanel::InitCorners()
 {
     m_chipsGroup  = CreateChild<FloatingGroup>();
     m_zoomControl = CreateChild<DxuiZoomControl>();
+    m_issuesChip  = m_chipsGroup->CreateChild<OverlayChip> (L"Show issues");
     m_filesChip   = m_chipsGroup->CreateChild<OverlayChip> (L"Files");
     m_diffsChip   = m_chipsGroup->CreateChild<OverlayChip> (L"Differences");
 
@@ -318,6 +320,7 @@ void BlockInspectorPanel::InitCorners()
     m_filesChip->SetOnChange ([this] (bool isOn) { SetFilesOn (isOn); });
     m_map->SetFilesColored   (m_isFilesOn);
     m_diffsChip->SetOnChange ([this] (bool isOn) { SetDiffsOn (isOn); });
+    m_issuesChip->SetOnChange ([this] (bool isOn) { m_isIssuesOn = isOn; m_map->SetIssuesShown (isOn); });
 
     m_zoomControl->SetOnZoom ([this] (double zoom) { m_map->ZoomTo (zoom); });
     m_zoomControl->SetOnStep ([this] (double zoom, int steps) { return ZoomStops::Step (m_map->GetZoomStops(), zoom, steps); });
@@ -487,14 +490,14 @@ void BlockInspectorPanel::InitHexEvents()
 
 void BlockInspectorPanel::InitTabs()
 {
-    m_tabs = CreateChild<DxuiTabStrip>();
-    m_tabs->SetTabs     ({ { {}, L"Contents" } });
-    m_tabs->SetSelected (0);
+    m_tabs = CreateChild<DxuiSegmentedControl>();
+    m_tabs->SetAnimationsEnabled (false);
+    m_tabs->SetSegments          ({ L"Contents", L"Issues" });
     m_tabs->SetOnChange ([this] (int index) { ShowTab (index == 0 ? Tab::Contents : index == 1 ? Tab::Issues : Tab::Differences); });
 
     m_issues = CreateChild<BlockIssuesView> (m_viewContext, *m_model);
     m_issues->SetVisible (false);
-    m_issues->SetOnIssue ([this] (const vector<uint32_t> & blocks) { m_selector.SelectBlocks (blocks); });
+    m_issues->SetOnIssue ([this] (const vector<uint32_t> & blocks) { m_selector.SelectBlocks (blocks); m_map->MarkIssueHighlight(); });
 
     m_diffs = CreateChild<BlockDifferencesView> (m_viewContext, *m_model);
     m_diffs->SetVisible  (false);
@@ -1098,6 +1101,51 @@ void BlockInspectorPanel::SetFilesOn (bool isOn)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BlockInspectorPanel::ShowIssues
+//
+//  The Issues tab's findings boxed on the map. Each image with findings
+//  opens on the Issues tab, with them shown and zoomed to, once the map is
+//  laid out.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockInspectorPanel::ShowIssues()
+{
+    vector<BlockMapView::Issue>  issues;
+
+
+
+    for (const BlockIssue & issue : m_issues->GetIssues())
+    {
+        issues.push_back ({ issue.text, issue.blocks });
+    }
+
+    m_map->SetIssues (std::move (issues));
+
+    if (m_model->IsOpen() && m_issuesFitFile != &m_model->GetFile())
+    {
+        m_isIssuesOn = true;
+        m_map->SetIssuesShown (true);
+        m_issuesChip->SetOn   (true);
+
+        if (m_map->ZoomToIssues (InspectorMarquee::GetClockMs()))
+        {
+            m_issuesFitFile = &m_model->GetFile();
+
+            if (m_map->HasIssues())
+            {
+                ShowTab (Tab::Issues);
+            }
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BlockInspectorPanel::SetDiffsOn
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1283,7 +1331,7 @@ void BlockInspectorPanel::UpdateBusy()
     m_map->SetFrozen     (IsBusy());
     m_header.SetBusy     (isLong, m_jobs.CanCancel());
 
-    for (IDxuiControl * control : { (IDxuiControl *) &m_contents.GetList(), (IDxuiControl *) &m_contents.GetSearch(), (IDxuiControl *) m_filesChip, (IDxuiControl *) m_diffsChip,
+    for (IDxuiControl * control : { (IDxuiControl *) &m_contents.GetList(), (IDxuiControl *) &m_contents.GetSearch(), (IDxuiControl *) m_filesChip, (IDxuiControl *) m_diffsChip, (IDxuiControl *) m_issuesChip,
                                     (IDxuiControl *) m_diffs, (IDxuiControl *) m_tabs, (IDxuiControl *) m_issues, (IDxuiControl *) m_imageTabs,
                                     (IDxuiControl *) m_strip })
     {
@@ -1343,6 +1391,7 @@ void BlockInspectorPanel::Present()
     m_header.SetSteps     (m_model->GetBlock() > 0, m_model->GetBlock() + 1 < m_model->GetBlockCount());
     m_filesChip->SetOn      (m_isFilesOn);
     m_diffsChip->SetOn      (m_isDiffsOn);
+    m_issuesChip->SetOn     (m_isIssuesOn);
     m_diffsChip->SetVisible (isComparing);
 
     if (!isComparing && m_tab == Tab::Differences)
@@ -1353,6 +1402,7 @@ void BlockInspectorPanel::Present()
     m_toolbar.SetComparing (isComparing);
 
     m_issues->Refresh();
+    ShowIssues();
     m_compare.PresentImages();
     ShowStrip();
 
@@ -1778,35 +1828,37 @@ bool BlockInspectorPanel::OnAreaButton (const DxuiMouseEvent & ev)
 
 void BlockInspectorPanel::LayoutTabs (const BlockInspectorLayout::Frames & f, const DxuiDpiScaler & scaler)
 {
-    constexpr int  kTabDip = 110;
-
-
-
-    int                        tabW   = scaler.ToPx (kTabDip);
+    int                        tabW   = scaler.ToPx (InspectorMetrics::kMinSegmentDip);
+    int                        tabH   = std::min (scaler.ToPx (InspectorMetrics::kSelectorDip), (int) (f.tabs.bottom - f.tabs.top));
+    int                        tabTop = f.tabs.top + (f.tabs.bottom - f.tabs.top - tabH) / 2;
     int                        boxH   = std::min (scaler.ToPx ((int) BlockHeaderView::kRowDip), (int) (f.search.bottom - f.search.top));
     int                        boxTop = f.search.top + (f.search.bottom - f.search.top - boxH) / 2;
     bool                       isDiff = IsDifferencesShown();
     bool                       isList = m_tab == Tab::Issues;
-    vector<DxuiTabStrip::Tab>  tabs;
-    int                        x      = f.tabs.left;
-    std::wstring               issues = std::format (L"Issues ({})", m_issues->GetIssues().size());
+    size_t                     count  = m_issues->GetIssues().size();
+    vector<std::wstring>       labels = { L"Contents", L"Issues" };
 
 
 
-    for (const std::wstring & label : { std::wstring (L"Contents"), issues, std::wstring (L"Differences") })
+    if (m_model->IsComparing())
     {
-        if (tabs.size() == 2 && !m_model->IsComparing())
-        {
-            break;
-        }
-
-        tabs.push_back ({ { x, f.tabs.top, std::min (x + tabW, (int) f.tabs.right), f.tabs.bottom }, label });
-        x = std::min (x + tabW, (int) f.tabs.right);
+        labels.push_back (L"Differences");
     }
 
-    m_tabs->SetTabs     (std::move (tabs));
+    if (labels != m_tabs->GetSegments())
+    {
+        m_tabs->SetSegments (labels);
+    }
+
+    for (size_t i = 0; i < labels.size(); i++)
+    {
+        tabW = std::max (tabW, scaler.ToPx (static_cast<int> (std::ceil (labels[i].size() * InspectorMetrics::kCharWidthDip)) + InspectorMetrics::kSegmentPadDip +
+                                            (i == 1 ? InspectorMetrics::kBadgeRoomDip : 0)));
+    }
+
+    m_tabs->SetBadge    (1, count > 0 ? std::to_wstring (count) : std::wstring(), DxuiSeverity::Error, m_viewContext.palette.colors.sectorBad);
     m_tabs->SetSelected (isDiff ? 2 : isList ? 1 : 0);
-    m_tabs->Layout      (f.tabs, scaler);
+    m_tabs->Layout      ({ f.tabs.left, tabTop, std::min ((int) f.tabs.right, (int) f.tabs.left + tabW * (int) labels.size()), tabTop + tabH }, scaler);
 
     m_contents.GetSearch().Layout ({ f.search.left, boxTop, f.search.right, boxTop + boxH }, scaler);
 
@@ -1850,7 +1902,7 @@ void BlockInspectorPanel::LayoutMap (const RECT & column, const DxuiDpiScaler & 
 
 
 
-    for (OverlayChip * chip : { m_filesChip, m_diffsChip })
+    for (OverlayChip * chip : { m_issuesChip, m_filesChip, m_diffsChip })
     {
         chipsW += (chip->IsVisible() && text != nullptr) ? chip->GetWidthPx (*text, scaler) + gap : 0;
     }
@@ -1860,7 +1912,7 @@ void BlockInspectorPanel::LayoutMap (const RECT & column, const DxuiDpiScaler & 
     m_chipsGroup->Layout ({ left, bottom - group, left + chipsW, bottom }, scaler);
     x = left + pad;
 
-    for (OverlayChip * chip : { m_filesChip, m_diffsChip })
+    for (OverlayChip * chip : { m_issuesChip, m_filesChip, m_diffsChip })
     {
         w = (chip->IsVisible() && text != nullptr) ? chip->GetWidthPx (*text, scaler) : 0;
         chip->Layout ({ x, bottom - group + pad, x + w, bottom - pad }, scaler);

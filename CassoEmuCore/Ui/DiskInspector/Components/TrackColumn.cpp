@@ -14,10 +14,6 @@
 
 
 static constexpr int     s_kSectorRowDip = 32;
-static constexpr int     s_kSelectorDip  = 26;
-static constexpr int     s_kMinSegmentDip = 64;
-static constexpr int     s_kSegmentPadDip = 24;
-static constexpr int     s_kBadgeRoomDip  = 30;     // the count badge and its gap after Issues
 
 //  Every view in FR-160's order; the Fields table is the Nibbles view's
 //  section headers (FR-042).
@@ -405,14 +401,14 @@ bool TrackColumn::IsLayoutStale() const
 
 int TrackColumn::GetSegmentPx (const DxuiDpiScaler & scaler) const
 {
-    int  segment = scaler.ToPx (s_kMinSegmentDip);
+    int  segment = scaler.ToPx (InspectorMetrics::kMinSegmentDip);
 
 
 
     for (const View & view : m_shown)
     {
-        segment = std::max (segment, scaler.ToPx (static_cast<int> (std::ceil (wcslen (view.label) * InspectorMetrics::kCharWidthDip)) + s_kSegmentPadDip +
-                                                  ((view.isDisk && view.tab == kTabFindings) ? s_kBadgeRoomDip : 0)));
+        segment = std::max (segment, scaler.ToPx (static_cast<int> (std::ceil (wcslen (view.label) * InspectorMetrics::kCharWidthDip)) + InspectorMetrics::kSegmentPadDip +
+                                                  ((view.isDisk && view.tab == kTabFindings) ? InspectorMetrics::kBadgeRoomDip : 0)));
     }
 
     return segment;
@@ -474,8 +470,8 @@ int TrackColumn::Layout (const RECT & area, const DxuiDpiScaler & scaler)
     m_columnPx = { area.left, area.top, area.right, y };
 
     y += margin / 2;
-    m_views->Layout ({ area.left, y, area.left + segment * count, y + scaler.ToPx (s_kSelectorDip) }, scaler);
-    y += scaler.ToPx (s_kSelectorDip) + margin / 2;
+    m_views->Layout ({ area.left, y, area.left + segment * count, y + scaler.ToPx (InspectorMetrics::kSelectorDip) }, scaler);
+    y += scaler.ToPx (InspectorMetrics::kSelectorDip) + margin / 2;
 
     return y;
 }

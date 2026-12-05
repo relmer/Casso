@@ -332,6 +332,7 @@ void BlockInspectorWindow::RenderIfChanged()
 {
     int64_t  nowMs       = 0;
     int64_t  antStep     = -1;
+    int64_t  pulseStep   = -1;
     bool     isSweeping  = false;
     bool     isAnimating = false;
     bool     isMoving    = false;
@@ -395,6 +396,7 @@ void BlockInspectorWindow::RenderIfChanged()
     //  the image tabs swap or a long job runs.
     nowMs       = (int64_t) GetTickCount64();
     antStep     = m_panel->GetMap().HasMarquee() ? nowMs / InspectorMarquee::kStepMs : -1;
+    pulseStep   = m_panel->GetMap().IsPulsing() ? InspectorMarquee::GetPulseStep (InspectorMarquee::GetClockMs()) : -1;
     isSweeping  = m_panel->GetMap().HasShimmer() && InspectorMarquee::IsSweeping (InspectorMarquee::GetClockMs());
     isAnimating = m_isDirty
                || nowMs < m_activeUntilMs
@@ -403,10 +405,12 @@ void BlockInspectorWindow::RenderIfChanged()
                || m_isSweepOnTop != CanSweepOnTop()
                || m_panel->IsLongJob()
                || m_panel->GetMap().IsFlying()
-               || m_panel->GetImageTabs().IsAnimating();
+               || m_panel->GetImageTabs().IsAnimating()
+               || pulseStep != m_pulseStep;
     isMoving    = antStep != m_antStep || isSweeping || m_wasSweeping;
 
-    m_antStep = antStep;
+    m_antStep   = antStep;
+    m_pulseStep = pulseStep;
 
     //  The marquee moves each step and the shimmer during a sweep, plus one
     //  frame to clear it. Where they're drawn in the top layer, those

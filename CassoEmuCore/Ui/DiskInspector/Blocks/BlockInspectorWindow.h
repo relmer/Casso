@@ -170,6 +170,7 @@ private:
     bool                                    m_wasSweeping   = false;
     bool                                    m_isSweepOnTop  = false;  // the last Paint left the shimmer's band to its own pass
     int64_t                                 m_antStep       = -1;     // the marquee's step last drawn
+    int64_t                                 m_pulseStep     = -1;     // the issue boxes' pulse step last drawn
     int64_t                                 m_activeUntilMs = 0;
     int64_t                                 m_frameDueMs    = 0;      // when the last Paint's content next changes with no input
 

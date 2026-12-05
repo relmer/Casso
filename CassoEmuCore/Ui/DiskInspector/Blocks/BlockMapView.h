@@ -64,6 +64,29 @@ public:
     //  Whether the map has the difference coloring while comparing.
     void  SetDiffsShown (bool isShown) { m_isDiffsShown = isShown; }
 
+    //  The file system check's findings, each with its text and the image's
+    //  blocks it is about, and whether the map boxes their cells in red.
+    //  Pointing at a boxed cell adds each finding's text to the tooltip.
+    struct Issue
+    {
+        std::wstring      text;
+        vector<uint32_t>  blocks;
+    };
+
+    void  SetIssues       (vector<Issue> issues) { m_issues = std::move (issues); }
+    void  SetIssuesShown  (bool isShown)         { m_isIssuesShown = isShown; }
+    bool  HasIssues       () const               { return !m_issues.empty(); }
+    bool  IsPulsing       () const               { return m_isIssuesShown && !m_issues.empty() && m_model != nullptr; }
+
+    //  Marks the model's current highlight as an issue's, which the marquee
+    //  draws in red and white dashes over a dark edge, as the platter draws
+    //  a selected error, until the highlight changes.
+    void  MarkIssueHighlight ();
+
+    //  A flight to the view that fits every finding's blocks, or none when
+    //  there are no findings; false when the map isn't laid out yet.
+    bool  ZoomToIssues    (double nowMs);
+
     //  The image's blocks the map draws, count from first; a count of 0
     //  draws every block from first.
     void      SetRange      (uint32_t first, uint32_t count);
@@ -173,6 +196,8 @@ private:
     void             PaintCells        (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, const RECT & grid) const;
     void             PaintLabelGaps    (IDxuiPainter & painter, const DiskInspectorPalette & palette, float left, float top, int c0, int c1, int r0, int r1) const;
     void             PaintDiffMarks    (IDxuiPainter & painter, float left, float top, int c0, int c1, int r0, int r1) const;
+    void             PaintIssues       (IDxuiPainter & painter, float left, float top) const;
+    void             GetIssueLines     (int64_t cell, vector<std::wstring> & outLines) const;
     bool             IsCompareColored  () const;
     int64_t          FindMarkedCellAt  (int xPx, int yPx) const;
     bool             IsSameLabel       (uint32_t a, uint32_t b) const;
@@ -232,6 +257,7 @@ private:
     CellsKey                    m_cellsKey;
     CellsKey                    m_highlightKey;                    // the cells m_highlighted was found for
     uint32_t                    m_highlightSerial  = UINT32_MAX;   // the model's highlight m_highlighted was found for
+    uint32_t                    m_issueSerial      = UINT32_MAX;   // the model's highlight that is an issue's
     uint32_t                    m_rangeFirst       = 0;
     uint32_t                    m_rangeCount       = 0;
     uint32_t                    m_labelsFirst      = 0;
@@ -272,6 +298,8 @@ private:
     uint32_t                    m_current          = 0;
     bool                        m_isZoomable       = false;
     bool                        m_isDiffsShown     = true;
+    bool                        m_isIssuesShown    = true;
+    vector<Issue>               m_issues;
     double                      m_zoom             = 1.0;
     double                      m_panX             = 0.0;   // where the view starts in the zoomed grid, in pixels
     double                      m_panY             = 0.0;
