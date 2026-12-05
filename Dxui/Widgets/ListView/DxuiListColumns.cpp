@@ -569,6 +569,10 @@ int DxuiListColumns::GetColumnNaturalWidthPx (size_t c) const
 //  What the column needs to show its title and every row's value in full,
 //  measured now. It takes no account of the column's declared width, its
 //  dragged width or the measurement cache, any of which fitting replaces.
+//  The text is measured by GDI's advances, as the rows draw with them,
+//  whatever mode the renderer is in: the cell widths are cached by text
+//  alone, so a width measured another way would be reused by a fit and cut
+//  the value short.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -581,6 +585,7 @@ int DxuiListColumns::GetColumnContentWidthPx (IDxuiTextRenderer & text, size_t c
     int                wpx    = 0;
     float              w      = 0.0f;
     float              h      = 0.0f;
+    bool               wasGdi = false;
 
 
 
@@ -588,6 +593,8 @@ int DxuiListColumns::GetColumnContentWidthPx (IDxuiTextRenderer & text, size_t c
     {
         return 0;
     }
+
+    wasGdi = text.SetGdiClassicText (true);
 
     if (m_list.m_showHeader && !m_list.m_columns[c].title.empty())
     {
@@ -624,6 +631,8 @@ int DxuiListColumns::GetColumnContentWidthPx (IDxuiTextRenderer & text, size_t c
                                 + (m_list.HasCheckBoxSpace (cells[c], c) ? m_list.GetCheckBoxSpanPx() : 0) + m_list.GetTreeLeadPx (cells[c]));
         }
     }
+
+    text.SetGdiClassicText (wasGdi);
 
     return wpx + padPx;
 }
