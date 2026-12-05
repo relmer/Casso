@@ -376,22 +376,37 @@ bool IigsAnimation::Matches (const FileFacts & facts, std::span<const Byte> byte
 //  IigsAnimation::Decode
 //
 //  The entries run for the animation's length, less the length word
-//  itself; a length of 4 or less falls back to the data's length.
+//  itself; a length of 4 or less falls back to the data's length. Each
+//  entry writes its value word at its offset in a copy of the screen, and
+//  each offset of 0 ends a frame, which is the screen after the entries
+//  before it. The first frame is the screen before any entry. Frames stop
+//  at kMaxAnimationPixels, with a note.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT IigsAnimation::Decode (std::span<const Byte> bytes, const FileFacts & facts, const DecodeOptions & options, DecodedFile & outFile, std::wstring & outError)
 {
-    SuperHiRes::Screen  screen;
-    size_t              length = AppleWorks::ReadLong (bytes, kScreenBytes + 8);
-    size_t              end    = 0;
-    size_t              frames = 0;
+    HRESULT            hr      = S_OK;
+    std::vector<Byte>  memory;
+    size_t             length  = 0;
+    size_t             end     = 0;
+    size_t             budget  = 0;
+    size_t             at      = kRecordsAt;
+    size_t             offset  = 0;
+    int                delayMs = 0;
+    bool               whole   = bytes.size() >= kRecordsAt;
 
 
 
     UNREFERENCED_PARAMETER (facts);
     UNREFERENCED_PARAMETER (options);
     UNREFERENCED_PARAMETER (outError);
+
+    CBREx (whole, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    memory.assign (bytes.begin(), bytes.begin() + kScreenBytes);
+    length  = AppleWorks::ReadLong (bytes, kScreenBytes + 8);
+    delayMs = AppleWorks::ReadWord (bytes, kDelayAt) * kMsPerSecond / kTicksPerSecond;
 
     if (length <= 4)
     {
@@ -400,19 +415,65 @@ HRESULT IigsAnimation::Decode (std::span<const Byte> bytes, const FileFacts & fa
 
     end = std::min (bytes.size(), kRecordsAt + ((length > 4) ? length - 4 : 0));
 
-    for (size_t at = kRecordsAt; at + 4 <= end; at += 4)
+    AddFrame (memory, delayMs, outFile);
+    budget = std::max<size_t> (1, kMaxAnimationPixels / outFile.frames.back().bgra.size());
+
+    for (; at + 4 <= end && outFile.frames.size() < budget; at += 4)
     {
-        if (AppleWorks::ReadWord (bytes, at) == 0)
+        offset = AppleWorks::ReadWord (bytes, at);
+
+        if (offset == 0)
         {
-            frames++;
+            AddFrame (memory, delayMs, outFile);
+        }
+        else if (offset + 1 < kScreenBytes)
+        {
+            memory[offset]     = bytes[at + 2];
+            memory[offset + 1] = bytes[at + 3];
         }
     }
 
-    SuperHiRes::FromScreenBytes (bytes.first (kScreenBytes), screen);
+    if (at + 4 <= end)
+    {
+        outFile.notes.push_back (std::format (L"Only the first {} frames are shown.", outFile.frames.size()));
+    }
+
+    outFile.bgra = outFile.frames.front().bgra;
+
+    //  A picture with one frame is no animation.
+    if (outFile.frames.size() == 1)
+    {
+        outFile.frames.clear();
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IigsAnimation::AddFrame
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void IigsAnimation::AddFrame (std::span<const Byte> memory, int delayMs, DecodedFile & outFile)
+{
+    SuperHiRes::Screen  screen;
+    DecodedFile         frame;
+
+
+
+    SuperHiRes::FromScreenBytes (memory, screen);
     screen.lines = 200;
-    SuperHiRes::Render (screen, outFile);
+    SuperHiRes::Render (screen, frame);
 
-    outFile.notes.push_back (std::format (L"The first of {} frames, {} ticks apart.", frames, AppleWorks::ReadWord (bytes, kScreenBytes + 4)));
-
-    return S_OK;
+    outFile.kind        = frame.kind;
+    outFile.width       = frame.width;
+    outFile.height      = frame.height;
+    outFile.pixelAspect = frame.pixelAspect;
+    outFile.frames.push_back (PictureFrame { std::move (frame.bgra), delayMs });
 }

@@ -1029,6 +1029,7 @@ void PreviewDecoder::FromDecoded (const DecodedFile & decoded, PreviewContent & 
         case DecodedFile::Kind::Picture:
             outContent.kind        = PreviewContent::Kind::Picture;
             outContent.bgra        = decoded.bgra;
+            outContent.frames      = decoded.frames;
             outContent.width       = decoded.width;
             outContent.height      = decoded.height;
             outContent.pixelAspect = decoded.pixelAspect;

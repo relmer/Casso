@@ -16,7 +16,8 @@
 //
 //  The preview of a file in a host folder: an AppleSingle file as the file it
 //  contains, a file with its Apple type in its name as it previews in its
-//  disk, and any other file as its bytes, a Windows preview or text.
+//  disk, an animated GIF as its frames, and any other file as its bytes, a
+//  Windows preview or text.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -32,6 +33,7 @@ public:
 
 private:
     bool  TryPreviewAppleSingle (const std::wstring & folder, const CatalogRow & row);
+    bool  TryPreviewAnimation   (const FileEntry & entry, const FilePayload & payload);
     bool  TryReadHostPayload    (const std::wstring & path, const CatalogRow & row, FilePayload & outPayload, FileEntry & outEntry, bool & outTyped);
     void  AttachHostViews       (const FileEntry & entry, const FilePayload & payload, bool loaded, PreviewDecoder::HexForm hexForm);
     void  ReadTextPreview       (const std::wstring & path, const std::wstring & name);

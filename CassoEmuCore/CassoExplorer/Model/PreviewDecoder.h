@@ -136,6 +136,10 @@ struct PreviewContent
     //  could not read, shown after it.
     std::wstring               warning;
     std::vector<uint32_t>      bgra;
+
+    //  An animated picture's frames, the first also in `bgra`; empty for any
+    //  other picture.
+    std::vector<PictureFrame>  frames;
     int                        width  = 0;
     int                        height = 0;
 

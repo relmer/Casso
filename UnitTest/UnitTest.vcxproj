@@ -450,6 +450,7 @@
     <ClCompile Include="FileTypes\CharsetTests.cpp" />
     <ClCompile Include="FileTypes\TextFormatTests.cpp" />
     <ClCompile Include="FileTypes\PictureFormatTests.cpp" />
+    <ClCompile Include="FileTypes\HostImageTests.cpp" />
     <ClCompile Include="FileTypes\ScreenPictureTests.cpp" />
     <ClCompile Include="FileTypes\Disassembler65816Tests.cpp" />
     <ClCompile Include="FileTypes\AppleWorksTests.cpp" />

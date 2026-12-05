@@ -751,6 +751,7 @@
     <ClCompile Include="FileTypes\TeachDocument.cpp" />
     <ClCompile Include="FileTypes\SuperHiRes.cpp" />
     <ClCompile Include="FileTypes\HiResFormats.cpp" />
+    <ClCompile Include="FileTypes\HostImage.cpp" />
     <ClCompile Include="FileTypes\CodeListing.cpp" />
     <ClCompile Include="FileTypes\HexDump.cpp" />
     <ClCompile Include="FileTypes\QuickDrawCanvas.cpp" />
@@ -2140,6 +2141,7 @@
     <ClInclude Include="FileTypes\TeachDocument.h" />
     <ClInclude Include="FileTypes\SuperHiRes.h" />
     <ClInclude Include="FileTypes\HiResFormats.h" />
+    <ClInclude Include="FileTypes\HostImage.h" />
     <ClInclude Include="FileTypes\CodeListing.h" />
     <ClInclude Include="FileTypes\HexDump.h" />
     <ClInclude Include="FileTypes\QuickDrawCanvas.h" />
