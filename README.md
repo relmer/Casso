@@ -33,7 +33,7 @@ for either reads as noise on the other. Here it is in three of the built-in them
 <table align="center" width="100%">
 <tr>
   <td valign="top" width="50%" align="center"><img src="Assets/theme-skeuomorphic.png" alt="The Skeuomorphic theme on an Apple //e: the casso-rocks demo on a modeled desk with Monitor II switched to color, the cassowary in 16-color double hi-res, and two Disk II drives stacked beside the monitor" width="100%" /><br /><sub>Skeuomorphic on the //e</sub></td>
-  <td valign="top" width="50%" align="center"><img src="Assets/theme-skeuomorphic-2c.png" alt="The Skeuomorphic theme on an Apple //c: a Monitor //c with the docked drives hidden, the cassowary dithered to one bit in green phosphor" width="100%" /><br /><sub>Skeuomorphic on the //c</sub></td>
+  <td valign="top" width="50%" align="center"><img src="Assets/theme-skeuomorphic-2c.png" alt="The Skeuomorphic theme on an Apple //c: a Monitor //c and the auto-hidden drive bar, raised over the desk, the cassowary dithered to one bit in green phosphor" width="100%" /><br /><sub>Skeuomorphic on the //c</sub></td>
 </tr>
 <tr>
   <td valign="top" width="50%" align="center"><img src="Assets/theme-phosphor.png" alt="The Phosphor theme: the same demo in green phosphor with scanlines, under green terminal chrome in a monospaced font" width="100%" /><br /><sub>Phosphor on green</sub></td>
