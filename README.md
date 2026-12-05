@@ -21,6 +21,7 @@ Today it emulates the Apple II family:
 
 On the horizon:
 
+- Apple ///, Apple /// plus
 - Apple IIgs
 - Atari 400/800
 - Commodore VIC-20, 64
@@ -112,9 +113,9 @@ feature-crept first release instead. I hope you find it as useful as I do.
 #### Casso Explorer: what's on all these disks?
 
 Casso Explorer looks and works _exactly_ like Windows' File Explorer, with
-tabs, anavigation pane, an address bar, search and a preview pane. It opens
+tabs, a navigation pane, an address bar, search and a preview pane. It opens
 disk images the way File Explorer opens folders. And I know, nobody uses the 
-preview pane in File Explorer, but trust me--you'll find it indispensible in
+preview pane in File Explorer, but trust me--you'll find it indispensable in
 Casso Explorer. Keep reading.
 
 <table align="center" width="100%">
