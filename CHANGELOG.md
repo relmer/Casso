@@ -19,9 +19,6 @@ Entries before versioning was introduced use dates only.
   included.
 - Hard disks: the ProFile, SCSI and SmartPort hard disk cards, and a fast hard
   disk firmware written for Casso.
-- More disk image formats: 2IMG (`.2mg`, `.2img`), Disk Copy 4.2 (`.dc`,
-  `.dc42`, `.image`), ProDOS block images (`.hdv`, `.img`, `.iso`, `.hd`, and
-  800K `.po`), 13-sector images (`.d13`), and Trackstar images (`.app`).
 - Apple's Super Serial Card, for the ][, ][+, //e and Enhanced //e.
 - The Uthernet II Ethernet card, for the ][, ][+, //e and Enhanced //e.
 - A Slots tab in Settings. Pick each slot's card, its drives and its firmware.
