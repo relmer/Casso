@@ -5,6 +5,7 @@
 #include "Devices/Disk/Containers/TwoImgContainer.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/NibbleImageCodec.h"
+#include "Machines/Apple2/Common/TrackstarImageCodec.h"
 #include "Machines/Apple2/Common/Dos33Geometry.h"
 #include "Machines/Apple2/Common/Nibblizer.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
@@ -21,11 +22,11 @@
 //
 //  DiskImageConverter::GetTargets
 //
-//  A 140K disk is offered every sector order, a 2IMG, a WOZ and both nibble
-//  formats; a larger volume is offered the block-order formats. A
+//  A 140K disk is offered every sector order, a 2IMG, a WOZ and the three
+//  nibble formats; a larger volume is offered the block-order formats. A
 //  container's file is larger than its disk, so any 2IMG or Disk Copy file
-//  under two floppies' size is taken to be a floppy. A .nib, .nb2 or .woz is
-//  offered the sector orders and the nibble formats. The source's format is
+//  under two floppies' size is taken to be a floppy. A .nib, .nb2, .app or
+//  .woz is offered the sector orders and the nibble formats. The source's format is
 //  left out.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -33,7 +34,7 @@
 void DiskImageConverter::GetTargets (const std::string & path, uint64_t fileBytes, std::vector<DiskImageFormat> & outTargets)
 {
     static constexpr DiskImageFormat  kFloppy[]   = { DiskImageFormat::Dsk, DiskImageFormat::Po, DiskImageFormat::TwoImg, DiskImageFormat::Woz,
-                                                    DiskImageFormat::Nib, DiskImageFormat::Nb2 };
+                                                    DiskImageFormat::Nib, DiskImageFormat::Nb2, DiskImageFormat::App };
     static constexpr DiskImageFormat  kVolume[]   = { DiskImageFormat::Po, DiskImageFormat::TwoImg, DiskImageFormat::Hdv };
     std::string                       extension   = GetLowerExtension (path);
     bool                              isTwoImg    = extension == ".2mg" || extension == ".2img";
@@ -50,6 +51,7 @@ void DiskImageConverter::GetTargets (const std::string & path, uint64_t fileByte
         if (fileBytes == (uint64_t) ThirteenSectorCodec::kImageByteSize)
         {
             outTargets.push_back (DiskImageFormat::Woz);
+            outTargets.push_back (DiskImageFormat::App);
         }
 
         return;
@@ -68,6 +70,11 @@ void DiskImageConverter::GetTargets (const std::string & path, uint64_t fileByte
         if (extension != ".nb2")
         {
             outTargets.push_back (DiskImageFormat::Nb2);
+        }
+
+        if (extension != ".app")
+        {
+            outTargets.push_back (DiskImageFormat::App);
         }
 
         return;
@@ -113,6 +120,7 @@ const wchar_t * DiskImageConverter::GetExtension (DiskImageFormat format)
         case DiskImageFormat::Woz:    return L".woz";
         case DiskImageFormat::Nib:    return L".nib";
         case DiskImageFormat::Nb2:    return L".nb2";
+        case DiskImageFormat::App:    return L".app";
     }
 
     return L"";
@@ -183,6 +191,14 @@ HRESULT DiskImageConverter::Convert (const std::vector<Byte> & fileBytes, const 
         BAIL_OUT_IF (true, S_OK);
     }
 
+    if (target == DiskImageFormat::App)
+    {
+        hr = BuildTrackstar (sectors, outBytes, outReason);
+        CHR (hr);
+
+        BAIL_OUT_IF (true, S_OK);
+    }
+
     CBRFEx (!isThirteen, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), outReason = "A 13-sector disk can't be written as a 16-sector image.");
 
     if (target == DiskImageFormat::Dsk)
@@ -238,7 +254,7 @@ std::string DiskImageConverter::GetLowerExtension (const std::string & path)
 
 bool DiskImageConverter::IsBitStream (const std::string & extension)
 {
-    return extension == ".nib" || extension == ".nb2" || extension == ".woz";
+    return extension == ".nib" || extension == ".nb2" || extension == ".app" || extension == ".woz";
 }
 
 
@@ -343,6 +359,48 @@ HRESULT DiskImageConverter::BuildNibbles (const std::vector<Byte> & sectors, siz
     CHRA (hr);
 
     hr = NibbleImageCodec::Build (image, trackSize, outBytes);
+    CHRA (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageConverter::BuildTrackstar
+//
+//  A 16- or 13-sector disk nibblized as a drive would read it, in a 40-track
+//  Trackstar image.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DiskImageConverter::BuildTrackstar (const std::vector<Byte> & sectors, std::vector<Byte> & outBytes, std::string & outReason)
+{
+    HRESULT    hr         = S_OK;
+    bool       isFloppy   = sectors.size() == (size_t) NibbleFormat::kImageByteSize;
+    bool       isThirteen = sectors.size() == ThirteenSectorCodec::kImageByteSize;
+    DiskImage  image;
+
+
+
+    CBRFEx (isFloppy || isThirteen, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), outReason = "Only a 5.25-inch disk can be written as a Trackstar image.");
+
+    if (isThirteen)
+    {
+        hr = ThirteenSectorCodec::Nibblize (sectors, NibbleFormat::kDefaultVolume, image);
+    }
+    else
+    {
+        hr = Nibblizer::NibblizeDsk (sectors, image);
+    }
+
+    CHRA (hr);
+
+    hr = TrackstarImageCodec::Serialize (image, std::vector<Byte>(), outBytes);
     CHRA (hr);
 
 Error:

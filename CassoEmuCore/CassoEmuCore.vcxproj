@@ -443,6 +443,7 @@
     <ClCompile Include="Machines\Apple2\Common\Disk2NibbleEngine.cpp" />
     <ClCompile Include="Devices\Disk\MountDiagnosis.cpp" />
     <ClCompile Include="Machines\Apple2\Common\NibbleImageCodec.cpp" />
+    <ClCompile Include="Machines\Apple2\Common\TrackstarImageCodec.cpp" />
     <ClCompile Include="Machines\Apple2\Common\Denibblizer.cpp" />
     <ClCompile Include="Machines\Apple2\Common\DiskImageConverter.cpp" />
     <ClCompile Include="Machines\Apple2\Common\FluxSectorWriter.cpp" />
@@ -1801,6 +1802,7 @@
     <ClInclude Include="Machines\Apple2\Common\Disk2NibbleEngine.h" />
     <ClInclude Include="Devices\Disk\MountDiagnosis.h" />
     <ClInclude Include="Machines\Apple2\Common\NibbleImageCodec.h" />
+    <ClInclude Include="Machines\Apple2\Common\TrackstarImageCodec.h" />
     <ClInclude Include="Machines\Apple2\Common\Denibblizer.h" />
     <ClInclude Include="Machines\Apple2\Common\DiskImageConverter.h" />
     <ClInclude Include="Machines\Apple2\Common\FluxSectorWriter.h" />

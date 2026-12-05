@@ -187,7 +187,7 @@ bool DiskImagePreviewer::IsDecodeReady (const std::wstring & imagePath)
     HRESULT            hr     = DiskSourceFormat::GetSourceFormatByExtension (narrow, format);
     std::vector<Byte>  bytes;
     std::vector<Byte>  unused;
-    bool               isSlow = SUCCEEDED (hr) && (format == DiskFormat::Woz || format == DiskFormat::Nib);
+    bool               isSlow = SUCCEEDED (hr) && VolumeImage::IsBitStreamFormat (format);
 
 
 

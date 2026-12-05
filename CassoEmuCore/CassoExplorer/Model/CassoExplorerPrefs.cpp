@@ -1110,7 +1110,7 @@ HRESULT CassoExplorerPrefs::FromJson (const JsonValue & root)
     }
 
 
-    if (root.HasString ("fullSendExtension", text) && (text.empty() || text == ".dsk" || text == ".do" || text == ".po" || text == ".woz" || text == ".nib" || text == ".nb2"))
+    if (root.HasString ("fullSendExtension", text) && (text.empty() || text == ".dsk" || text == ".do" || text == ".po" || text == ".woz" || text == ".nib" || text == ".nb2" || text == ".app"))
     {
         fullSendExtension = text;
     }

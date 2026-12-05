@@ -29,11 +29,13 @@ public:
     void         ShowAppleProperties     ();
     void         ShowHostAppleProperties (const std::wstring & path);
     void         ShowWozProperties       (const std::wstring & path, int tab);
+    void         ShowTrackstarProperties (const std::wstring & path);
     void         ShowLocationProperties  (const Location & location);
     void         ShowHostProperties      (const std::wstring & path);
     void         ShowHostProperties      (const std::vector<std::wstring> & paths);
     static bool  IsHostAppleFile         (const std::wstring & path);
     static bool  IsWozImage              (const std::wstring & path);
+    static bool  IsTrackstarImage        (const std::wstring & path);
 
 private:
     ExplorerContext  & m_context;

@@ -177,7 +177,7 @@ TrackContext DiskAnalyzer::GetContext (const DiskCopy & copy, int slot)
         context.alsoTrack     = (middle - std::floor (middle) == kHalf) ? context.physicalTrack - 1 : -1;
     }
 
-    context.isNibbleImage = copy.format == DiskFormat::Nib;
+    context.isNibbleImage = copy.format == DiskFormat::Nib || copy.format == DiskFormat::App;
     context.isDamaged     = copy.IsSlotDamaged (slot);
 
     //  A record between whole tracks isn't a sector image's.
@@ -652,7 +652,7 @@ void DiskAnalyzer::AddImageFindings (DiskAnalysis & inOut)
 
     for (const auto & track : inOut.tracks)
     {
-        if (track == nullptr || inOut.copy->format != DiskFormat::Nib)
+        if (track == nullptr || (inOut.copy->format != DiskFormat::Nib && inOut.copy->format != DiskFormat::App))
         {
             continue;
         }

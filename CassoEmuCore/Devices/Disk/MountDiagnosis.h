@@ -72,6 +72,8 @@ enum class MountFailure
     Unrecognized,
     WrongSizeForNibble,
     NotANibbleStream,
+    WrongSizeForTrackstar,
+    MalformedTrackstar,
     AlreadyMounted,
     WozNot525,
     NoDrive,

@@ -199,7 +199,7 @@ bool InspectorWindowSet::IsWrappedBlockImage (const std::wstring & path)
 
 bool InspectorWindowSet::HasTrackFormat (const std::wstring & path)
 {
-    static constexpr std::array<const wchar_t *, 6>  s_kExtensions = { L".dsk", L".do", L".po", L".nib", L".nb2", L".woz" };
+    static constexpr std::array<const wchar_t *, 7>  s_kExtensions = { L".dsk", L".do", L".po", L".nib", L".nb2", L".app", L".woz" };
     std::wstring                                      extension     = fs::path (path).extension().wstring();
 
 

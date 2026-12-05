@@ -5,6 +5,7 @@
 #include "Devices/Disk/FluxTrack.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/NibbleImageCodec.h"
+#include "Machines/Apple2/Common/TrackstarImageCodec.h"
 
 #include "Machines/Apple2/Common/CpmVolume.h"
 #include "Machines/Apple2/Common/Dos33Skeleton.h"
@@ -36,6 +37,7 @@ const DiskFormat * BlankDiskBuilder::GetWritableContainers (size_t & outCount)
         DiskFormat::Do,
         DiskFormat::Po,
         DiskFormat::Nib,
+        DiskFormat::App,
     };
 
 
@@ -147,7 +149,8 @@ BlankDiskVerdict BlankDiskBuilder::CheckSpec (const BlankDiskSpec & spec)
     {
         case DiskFormat::Woz:
         case DiskFormat::Nib:
-            //  Both store tracks rather than sectors, so either filesystem
+        case DiskFormat::App:
+            //  All store tracks rather than sectors, so either filesystem
             //  goes in and unformatted media is expressible too.
             formatOk = true;
             break;
@@ -547,6 +550,24 @@ HRESULT BlankDiskBuilder::WrapInContainer (
                                           nibbleTrackSize != 0 ? nibbleTrackSize
                                                                : NibbleImageCodec::kNibTrackSize,
                                           built);
+            CHR (hr);
+            break;
+
+        case DiskFormat::App:
+            if (unformatted)
+            {
+                for (track = 0; track < NibbleFormat::kTrackCount; track++)
+                {
+                    img.ResizeTrack (track, NibbleFormat::kTrackBitCapacity);
+                }
+            }
+            else
+            {
+                hr = Nibblizer::NibblizeDsk (sectors, img);
+                CHR (hr);
+            }
+
+            hr = TrackstarImageCodec::Serialize (img, vector<Byte>(), built);
             CHR (hr);
             break;
 

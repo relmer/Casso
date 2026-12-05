@@ -316,6 +316,7 @@
     <ClCompile Include="EmuTests\DiskImageTests.cpp" />
     <ClCompile Include="EmuTests\ContainerIntegrityTests.cpp" />
     <ClCompile Include="EmuTests\NibbleImageCodecTests.cpp" />
+    <ClCompile Include="EmuTests\TrackstarImageCodecTests.cpp" />
     <ClCompile Include="EmuTests\DenibblizerTests.cpp" />
     <ClCompile Include="EmuTests\SectorDecodeCacheTests.cpp" />
     <ClCompile Include="CassoExplorer\BlockMapStoreTests.cpp" />

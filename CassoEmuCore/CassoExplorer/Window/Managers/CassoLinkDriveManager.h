@@ -35,7 +35,7 @@ public:
     static constexpr GUID  s_kLinkDiskPickerGuid = { 0x71d2ac7c, 0x3b03, 0x4c2c, { 0xac, 0xae, 0x2d, 0xa5, 0x0c, 0x9d, 0x7f, 0x8b } };
 
     //  Create image's types after Automatic, in the Full Send page's order.
-    static constexpr const wchar_t *  s_kImageExtensions[] = { L".dsk", L".woz", L".do", L".po", L".nib", L".nb2", L".d13" };
+    static constexpr const wchar_t *  s_kImageExtensions[] = { L".dsk", L".woz", L".do", L".po", L".nib", L".nb2", L".app", L".d13" };
     static constexpr uint32_t         s_kBlocks400K = 800;    // a 3.5-inch disk's blocks, single- and double-sided
     static constexpr uint32_t         s_kBlocks800K = 1600;
 

@@ -5,6 +5,7 @@
 #include "Devices/Disk/ImageClassifier.h"
 #include "Devices/Disk/Inspector/Blocks/BlockImageFile.h"
 #include "Devices/Floppy35/Gcr35Track.h"
+#include "Machines/Apple2/Common/TrackstarImageCodec.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 
 
@@ -22,7 +23,7 @@
 
 static constexpr const wchar_t * s_kSectorExtensions[] = { L".dsk", L".do", L".po" };
 
-static constexpr const wchar_t * s_kNibbleExtensions[] = { L".nib", L".nb2" };
+static constexpr const wchar_t * s_kNibbleExtensions[] = { L".nib", L".nb2", L".app" };
 
 static constexpr const wchar_t * s_kBlockExtensions[] =
 {
@@ -83,6 +84,11 @@ ImageClass ImageClassifier::ClassifyHeader (std::wstring_view extension, uint64_
     if (BlockImageFile::IsDiskCopyHeader (head, fileBytes))
     {
         return ClassifyDiskCopy (head);
+    }
+
+    if (_wcsicmp (std::wstring (extension).c_str(), L".app") == 0)
+    {
+        return ClassifyTrackstar (fileBytes, head);
     }
 
     if (IsExtensionIn (extension, s_kNibbleExtensions))
@@ -559,6 +565,40 @@ ImageClass ImageClassifier::ClassifyDiskCopy (std::span<const Byte> head)
 ImageClass ImageClassifier::ClassifyNibble (uint64_t fileBytes)
 {
     if (fileBytes != kNibBytes && fileBytes != kNb2Bytes)
+    {
+        return MakeUnclassified();
+    }
+
+    return MakeClassified (ImageFormFactor::Floppy525, ImageLayout::Nibble, k525Bytes, 0);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ImageClassifier::ClassifyTrackstar
+//
+//  One of the two Trackstar lengths, with the first track block's flag byte
+//  matching it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+ImageClass ImageClassifier::ClassifyTrackstar (uint64_t fileBytes, std::span<const Byte> head)
+{
+    bool  isForty  = fileBytes == TrackstarImageCodec::kFortyTrackSize;
+    bool  isEighty = fileBytes == TrackstarImageCodec::kEightyTrackSize;
+    Byte  expected = isEighty ? TrackstarImageCodec::kEightyTrackFlag : TrackstarImageCodec::kFortyTrackFlag;
+
+
+
+    if ((!isForty && !isEighty) || head.size() <= TrackstarImageCodec::kTrackFlagOffset)
+    {
+        return MakeUnclassified();
+    }
+
+    if (head[TrackstarImageCodec::kTrackFlagOffset] != expected)
     {
         return MakeUnclassified();
     }

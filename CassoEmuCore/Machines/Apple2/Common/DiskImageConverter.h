@@ -25,6 +25,7 @@ enum class DiskImageFormat
     Woz,
     Nib,
     Nb2,
+    App,
 };
 
 
@@ -36,9 +37,9 @@ enum class DiskImageFormat
 //  DiskImageConverter
 //
 //  A disk image's bytes rewritten in another image format. A sector image
-//  becomes another sector order, a 2IMG, a WOZ, a .nib or a .nb2; a .nib,
-//  .nb2 or .woz becomes another format only when every track reads as 16
-//  whole sectors. Pure: no I/O, no Win32.
+//  becomes another sector order, a 2IMG, a WOZ, a .nib, a .nb2 or a .app; a
+//  .nib, .nb2, .app or .woz becomes another format only when every track
+//  reads as 16 whole sectors. Pure: no I/O, no Win32.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -62,5 +63,6 @@ private:
     static HRESULT      CheckEveryTrack    (const SectorDecodeReport & report, std::string & outReason);
     static HRESULT      BuildWoz           (const std::vector<Byte> & sectors, std::vector<Byte> & outBytes, std::string & outReason);
     static HRESULT      BuildNibbles       (const std::vector<Byte> & sectors, size_t trackSize, std::vector<Byte> & outBytes, std::string & outReason);
+    static HRESULT      BuildTrackstar     (const std::vector<Byte> & sectors, std::vector<Byte> & outBytes, std::string & outReason);
     static void         BuildTwoImg        (const std::vector<Byte> & sectors, std::vector<Byte> & outBytes);
 };

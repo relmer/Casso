@@ -1249,6 +1249,12 @@ void ExplorerTreePane::ShowTreeContextMenu (int x, int y, const std::wstring & i
             m_context.menus.GetMenuCommands().back()->menuImage = m_context.shellIcons.GetForKind (IShellIcons::Kind::DiskImage);
         }
 
+        if (ExplorerProperties::IsTrackstarImage (image))
+        {
+            m_context.menus.AddMenuCommand (items, L"&Disk properties", [this, image]() { m_context.properties.ShowTrackstarProperties (image); });
+            m_context.menus.GetMenuCommands().back()->menuImage = m_context.shellIcons.GetForKind (IShellIcons::Kind::DiskImage);
+        }
+
         if (m_context.app.pictures != nullptr && m_context.app.pictures->HasThumbnail (image))
         {
             m_context.menus.AddMenuCommand (items, L"Remove thum&bnail", [this, image]()

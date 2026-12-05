@@ -164,6 +164,7 @@ const wchar_t * ExplorerMenus::GetVerbLabel (CassoExplorerActions::Verb verb)
         case CassoExplorerActions::Verb::ConvertToWoz:   return L"Convert to .&woz";
         case CassoExplorerActions::Verb::ConvertToNib:   return L"Convert to .&nib";
         case CassoExplorerActions::Verb::ConvertToNb2:   return L"Convert to .n&b2";
+        case CassoExplorerActions::Verb::ConvertToApp:   return L"Convert to .&app";
         case CassoExplorerActions::Verb::AddToA2retroNet: return L"Add to A2&retroNET drives";
         case CassoExplorerActions::Verb::MakeArchive:    return L"Compress to &ShrinkIt archive (.shk)";
         case CassoExplorerActions::Verb::MakeShrinkItDisk: return L"Compress to &ShrinkIt archive (.shk)";

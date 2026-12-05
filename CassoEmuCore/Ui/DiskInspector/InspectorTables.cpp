@@ -1253,6 +1253,7 @@ std::wstring InspectorTables::FormatImageFormat (const ImageDetails & image)
         case DiskFormat::Woz: text = image.info.version >= 3 ? L"WOZ 2.1" : image.info.version == 2 ? L"WOZ 2" : L"WOZ 1"; break;
         case DiskFormat::Po:  text = L"ProDOS-order sector image";                                                      break;
         case DiskFormat::Nib: text = L"Nibble image";                                                                   break;
+        case DiskFormat::App: text = L"Trackstar image";                                                                break;
         default:              text = L"DOS-order sector image";                                                         break;
     }
 

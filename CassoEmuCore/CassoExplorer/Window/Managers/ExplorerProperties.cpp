@@ -6,12 +6,14 @@
 #include "CassoExplorer/CassoExplorerBrowser.h"
 #include "CassoExplorer/Window/Managers/ExplorerPreviewManager.h"
 #include "CassoExplorer/AppleFilePropertiesDialog.h"
+#include "CassoExplorer/CassoExplorerPromptDialog.h"
 #include "CassoExplorer/CassoExplorerProperties.h"
 #include "CassoExplorer/WozPropertiesDialog.h"
 #include "CassoExplorer/Model/HostAppleFile.h"
 #include "CassoExplorer/Model/WozProperties.h"
 #include "Core/TextEncoding.h"
 #include "Devices/Disk/IDiskFileIo.h"
+#include "Machines/Apple2/Common/TrackstarImageCodec.h"
 #include "CassoExplorer/Window/Managers/ExplorerFolderSync.h"
 #include "CassoExplorer/Window/Panes/ExplorerListPane.h"
 #include "CassoExplorer/Browser/BrowserRowPaths.h"
@@ -258,6 +260,94 @@ void ExplorerProperties::ShowWozProperties (const std::wstring & path, int tab)
 
         return SUCCEEDED (result) ? std::wstring() : WozProperties::FormatEditError (result);
     });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerProperties::IsTrackstarImage
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ExplorerProperties::IsTrackstarImage (const std::wstring & path)
+{
+    return _wcsicmp (std::filesystem::path (path).extension().wstring().c_str(), L".app") == 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerProperties::ShowTrackstarProperties
+//
+//  A Trackstar image's description, the one field the format has. On OK, the
+//  file is read again, the description is set on every track, and the file is
+//  written.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExplorerProperties::ShowTrackstarProperties (const std::wstring & path)
+{
+    IDiskFileIo        & io          = m_context.browser.GetOperations().GetFileIo();
+    std::string          file        = TextEncoding::WideToNarrow (path);
+    std::wstring         leaf        = std::filesystem::path (path).filename().wstring();
+    std::wstring         description;
+    std::vector<Byte>    bytes;
+    HRESULT              hr          = S_OK;
+    bool                 isTrackstar = false;
+    bool                 confirmed   = false;
+
+
+
+    hr = io.ReadAllBytes (file, bytes);
+
+    isTrackstar = SUCCEEDED (hr) && TrackstarImageCodec::IsTrackstarImage (bytes);
+
+    if (!isTrackstar)
+    {
+        m_context.window.ShowMessage (leaf + L" can't be read as a Trackstar image.", MB_ICONINFORMATION);
+        return;
+    }
+
+    description = TextEncoding::NarrowToWide (TrackstarImageCodec::GetDescription (bytes));
+    confirmed   = CassoExplorerPromptDialog::Ask (m_context.window.GetHwnd(), m_context.theme, L"Disk properties - " + leaf,
+                                                  L"Description:", description, TrackstarImageCodec::kDescriptionSize, description);
+
+    if (!confirmed)
+    {
+        return;
+    }
+
+    hr = io.ReadAllBytes (file, bytes);
+
+    if (SUCCEEDED (hr))
+    {
+        hr = TrackstarImageCodec::SetDescription (TextEncoding::WideToNarrow (description), bytes);
+    }
+
+    if (SUCCEEDED (hr))
+    {
+        hr = io.WriteAllBytes (file, bytes);
+    }
+
+    if (hr == HRESULT_FROM_WIN32 (ERROR_INVALID_DATA))
+    {
+        m_context.window.ShowMessage (L"A Trackstar description can contain only letters, digits, spaces, and ASCII punctuation.", MB_ICONINFORMATION);
+    }
+    else if (FAILED (hr))
+    {
+        m_context.window.ShowMessage (L"The description couldn't be saved to " + leaf + L".", MB_ICONWARNING);
+    }
+    else
+    {
+        m_context.browser.GetPreviewer().UpdatePreview();
+        m_context.preview.FillPreview();
+    }
 }
 
 

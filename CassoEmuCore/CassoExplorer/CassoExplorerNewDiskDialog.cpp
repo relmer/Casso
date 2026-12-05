@@ -205,6 +205,7 @@ bool CassoExplorerNewDiskChoices::GetChoicesForExtension (const std::wstring & n
         { L".2mg",  6, kFormatProDos },
         { L".dc42", 7, kFormatProDos },
         { L".d13",  8, kFormatDos32  },
+        { L".app",  9, kFormatDos33  },
     };
 
     size_t  dot = name.rfind (L'.');
@@ -383,9 +384,13 @@ std::wstring CassoExplorerNewDiskChoices::ValidateSize (int formatIndex, int con
     {
         error = L"An HFS size is 400K to 4G, written as K, M, or G, such as 1500M.";
     }
-    else if ((container == "d13") != (formatIndex == kFormatDos32))
+    else if (container == "d13" && formatIndex != kFormatDos32)
     {
-        error = L"A DOS 3.2 disk is written as a .d13 image, and a .d13 image is a DOS 3.2 disk.";
+        error = L"A .d13 image is a DOS 3.2 disk.";
+    }
+    else if (formatIndex == kFormatDos32 && container != "d13" && container != "app")
+    {
+        error = L"A DOS 3.2 disk is written as a .d13 or .app image.";
     }
     else if (isLarge && formatIndex == kFormatDos32)
     {
