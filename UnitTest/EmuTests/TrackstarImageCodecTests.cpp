@@ -123,6 +123,22 @@ public:
 
 
 
+    TEST_METHOD (IsTrackstarImage_AcceptsFilledReservedBytes)
+    {
+        vector<Byte>  raw = MakeImage (TrackstarImageCodec::kFortyTracks);
+
+
+
+        for (size_t i = TrackstarImageCodec::kDescriptionSize + 1; i < TrackstarImageCodec::kTrackFlagOffset; i += 2)
+        {
+            raw[i] = 0xFF;
+        }
+
+        Assert::IsTrue (TrackstarImageCodec::IsTrackstarImage (raw), L"real images have $00 $FF pairs in the reserved bytes");
+    }
+
+
+
     TEST_METHOD (IsTrackstarImage_RefusesAWrongFlagLengthOrSize)
     {
         vector<Byte>  badFlag   = MakeImage (TrackstarImageCodec::kFortyTracks);

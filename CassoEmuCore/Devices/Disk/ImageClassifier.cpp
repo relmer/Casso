@@ -598,7 +598,7 @@ ImageClass ImageClassifier::ClassifyTrackstar (uint64_t fileBytes, std::span<con
         return MakeUnclassified();
     }
 
-    if (head[TrackstarImageCodec::kTrackFlagOffset - 1] != 0 || head[TrackstarImageCodec::kTrackFlagOffset] != expected)
+    if (head[TrackstarImageCodec::kTrackFlagOffset] != expected)
     {
         return MakeUnclassified();
     }

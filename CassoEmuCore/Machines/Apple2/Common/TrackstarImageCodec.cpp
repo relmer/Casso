@@ -59,9 +59,10 @@ size_t TrackstarImageCodec::GetStoredLength (const vector<Byte> & raw, size_t bl
 //
 //  TrackstarImageCodec::IsTrackstarImage
 //
-//  Checks the size, then each track block's flag byte, the zero before it, and
-//  the stored length. The size alone matches other formats, so the per-track
-//  bytes are what identify the file.
+//  Checks the size, then each track block's flag byte and stored length. The
+//  size alone matches other formats, so the per-track bytes are what identify
+//  the file. The reserved bytes before the flag are not checked: real images
+//  have $00 $FF pairs there as well as zeros.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -85,7 +86,7 @@ bool TrackstarImageCodec::IsTrackstarImage (const vector<Byte> & raw)
         size_t  offset = static_cast<size_t> (track) * kTrackBlockSize;
         size_t  length = GetStoredLength (raw, offset);
 
-        if (raw[offset + kTrackFlagOffset - 1] != 0 || raw[offset + kTrackFlagOffset] != flag || length > kMaxDataSize)
+        if (raw[offset + kTrackFlagOffset] != flag || length > kMaxDataSize)
         {
             break;
         }
