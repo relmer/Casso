@@ -12,6 +12,8 @@ Entries before versioning was introduced use dates only.
 
 ### Added
 
+#### Casso
+
 - The Apple //c Plus, with its built-in 3.5-inch drive and external drives on
   its disk port.
 - 3.5-inch drives: the Apple 3.5 Drive on the 3.5 Disk Controller Card, and
@@ -19,18 +21,56 @@ Entries before versioning was introduced use dates only.
   included.
 - Hard disks: the ProFile, SCSI and SmartPort hard disk cards, and a fast hard
   disk firmware written for Casso.
+- More disk image formats: 2IMG (`.2mg`, `.2img`), Disk Copy 4.2 (`.dc`,
+  `.dc42`, `.image`), ProDOS block images (`.hdv`, `.img`, `.iso`, `.hd`, and
+  800K `.po`), 13-sector images (`.d13`), and Trackstar images (`.app`).
 - Apple's Super Serial Card, for the ][, ][+, //e and Enhanced //e.
 - The Uthernet II Ethernet card, for the ][, ][+, //e and Enhanced //e.
-- A Slots tab in Settings. Pick each slot's card, its drives and its firmware.
-  The //c and //c Plus have a Disk port tab.
-- The new drives sit on the desk as CAD models of the UniDisk 3.5, Apple 3.5
-  Drive, ProFile and Apple's SCSI hard disk, built from photographs, with lights
-  and real drive sounds. Drop an image on one to insert it.
-- Casso Explorer, a File Explorer for Apple II disk images. Browse DOS 3.2,
-  DOS 3.3, ProDOS, Pascal, CP/M, SOS and HFS volumes in floppy, 3.5-inch and
-  hard disk images, and ShrinkIt, Binary II and ZIP archives, as folders.
-  Copy, rename and delete files, drag them between disks and to and from
-  Windows, and create new disks and archives.
+- A fully configurable Slots tab in Settings. Pick each slot's card, its
+  drives and its firmware. The //c and //c Plus have a Disk port tab.
+- A sweet new Phosphor theme: green phosphor on black glass.
+- Detailed, photo-realistic CAD models of the UniDisk 3.5, Apple 3.5 Drive,
+  ProFile and Apple's SCSI hard disk, built from photographs, with lights
+  and real floppy drive sounds. Drop an image on one to insert it.
+- New stock disks: ProDOS 2.4.3, in 140K and 800K.
+- Support for 13-sector disks via automatically swapping in the 13-sector
+  Disk II ROM.
+- Double-click a disk image in File Explorer to boot it in Casso. Open on picks
+  the model.
+- An option to auto-hide the drives, in both their 3D model and compact 2D
+  forms, until the pointer nears the bottom of the window.
+- In the Skeuomorphic theme, the drives, hard disks and cassette recorder can
+  dock in a compact drive bar under the monitor instead of sitting on the desk.
+- Easily turn on or off the monitor frame and //c button bar with a right-click.
+- A redesigned toolbar and status bar with quick access to the machine, its
+  speed, the controller, the mouse, the monitor, the theme, the volume and the
+  zoom.
+- An info icon beside a WOZ image whose required models or RAM don't match
+  the running machine.
+- Ctrl++ and Ctrl+- zoom the window.
+- `--launch <image>` boots an image on a temporary machine with the cards and
+  drives it requires. `--machine` picks the model.
+- `--videorom <file>` swaps in another character generator ROM, such as the
+  Pig Font.
+- A `--help` dialog.
+
+#### Casso Explorer
+
+- Casso Explorer, a File Explorer for Apple II disk images. Browse DOS 3.2, DOS
+  3.3, ProDOS, Pascal, CP/M, SOS and HFS volumes in floppy, 3.5-inch and hard
+  disk images, and ShrinkIt, Binary II, AppleLink (ACU) and ZIP archives, as
+  folders. Gzipped disk images open too. Copy, rename and delete files, drag
+  them between disks and to and from Windows, and create new disks and archives.
+- The Disk Inspector shows a floppy's tracks, sectors, nibbles and flux timing,
+  and highlights problems on the disk. The Block Inspector maps 3.5-inch and
+  hard disk images, highlights their problems, and compares two images file by
+  file.
+- CassoLink connects a real Apple II to the PC over a serial cable, an
+  Uthernet II or cassette audio. The Apple's drives appear in Casso Explorer,
+  and files and whole disks copy either way. Casso Explorer can start the link
+  on an Apple that has no software.
+- Full Send archives a box of floppies: feed disks to the Apple and each one is
+  saved on the PC. Copy-protected disks are captured as WOZ images.
 - Previews for Apple II files: Applesoft and Integer BASIC, text, AppleWorks,
   VisiCalc, Merlin source, hi-res, double hi-res and super hi-res pictures,
   fonts, and 6502 and 65816 disassembly. Pictures appear on the monitor of
@@ -41,41 +81,12 @@ Entries before versioning was introduced use dates only.
 - CFFA and A2Pico storage cards in a PC card reader appear in Casso Explorer.
   Initialize a card for its adapter, copy files and disk images onto it, and
   save or replace a partition.
-- The Disk Inspector draws a floppy's tracks, sectors, nibbles and flux timing,
-  and lists the problems on the disk. The block inspector maps 3.5-inch and hard
-  disk images, lists their problems, and compares two images file by file.
-- CassoLink connects a real Apple II to the PC over a serial cable, an
-  Uthernet II or cassette audio. The Apple's drives appear in Casso Explorer,
-  and files and whole disks copy either way. Casso Explorer can start the link
-  on an Apple that has no software.
-- Full Send archives a box of floppies: feed disks to the Apple and each one is
-  saved on the PC. Copy-protected disks are captured as WOZ images.
 - With the CassoLink ProDOS disk, disk images on the PC appear on the Apple as
   ProDOS drives.
-- ProDOS 2.4.3, in 140K and 800K, as stock disks.
-- A 13-sector disk boots with the 13-sector Disk II ROM swapped in.
-- CassoLink's Apple program runs in Casso's emulated machines, over the //c's
-  serial port, a Super Serial Card or an Uthernet II.
+- CassoLink's Apple-side program runs in Casso's emulated machines, over the
+  //c's serial port, a Super Serial Card or an Uthernet II.
 - `CassoCli disk` adds `inspect`, thumbnail commands, sector and block reads
   and writes, and `mkdir` and `rmdir` on HFS volumes.
-- Double-click a disk image in File Explorer to boot it in Casso. Open on picks
-  the model.
-- `--launch <image>` boots an image on a temporary machine with the cards and
-  drives it requires. `--machine` picks the model.
-- `--videorom <file>` swaps in another character generator ROM, such as the
-  Pig Font.
-- A Phosphor theme: green phosphor on black glass.
-- An option to auto-hide the drives until the pointer nears the bottom of the
-  window.
-- In the Skeuomorphic theme, the drives, hard disks and cassette recorder can
-  dock in a drive bar under the monitor instead of sitting on the desk.
-- A status bar with quick access to the machine, its speed, the controller,
-  the mouse, the monitor, the theme, the volume and the zoom. The toolbar fits
-  any window width.
-- An info icon beside a WOZ image whose required models or RAM don't match
-  the running machine.
-- Ctrl++ and Ctrl+- zoom the window.
-- A `--help` dialog.
 
 ### Changed
 
