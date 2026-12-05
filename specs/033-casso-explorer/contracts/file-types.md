@@ -37,12 +37,13 @@ its decoder is written. The table is the test list for
 | QuickDraw II picture | $C1/$0001, or a $C1 file of another aux type that starts with a picture's header and the version opcode, as Beagle Bros clip art's $C1/$8000 and Beagle Draw's $C1/$0002 do, unless it has a screen's aux type and size: the port's SCB, the frame, then opcodes to the end of the file, as IIgs Technical Note 46 sets them out | none | picture, the frame's size, drawn by running the opcodes in the standard palette; text is drawn with its face, mode, colors and spacing in a IIgs font of its family, from System 6.0.3's SystemTools1 and Fonts disks and Shaston 8 from the IIgs ROM 01, once they're downloaded. While they aren't, the notes have one link that opens the download dialog. Text in a font that isn't available is listed in the notes, by family and size | `NAME.QuickDraw II.png` | no | SuperHiRes |
 | Packed QuickDraw II picture | $C0/$0003: a $C1/$0001 picture packed with PackBytes | none | picture, as the unpacked picture | `NAME.QuickDraw II.png` | no | SuperHiRes |
 | 3201 | BIN, name ending `.3201`, starting `APP` $00 or `NRL` $00 | none | picture | `NAME.3200 Color.png` | no | SuperHiRes |
-| IIgs animation | $C2/$0000 | none | picture, first frame | `NAME.Animation.png` | no | PaintworksAnim |
+| IIgs animation | $C2/$0000 | none | animated picture: the screen, then a frame for each offset of 0 | `NAME.Animation.png` | no | PaintworksAnim |
 | LZ4FH | $08/$8066 | none | picture | `NAME.LZ4FH.png` | no | HiRes, fhpack |
 | Hi-res screen | BIN at $2000 or $4000, 8,192 or 8,184 bytes; $08 with aux below $4000, 8,184 to 8,192 bytes; $08/$4000, packed with PackBytes | B, the same addresses and sizes | picture, in color or black and white | `NAME.Hi-Res.png` | no | HiRes |
 | Double hi-res screen | BIN at $2000, 16,384 bytes; $08 with aux below $4000, 16,368 to 16,384 bytes; $08/$4001, packed with PackBytes | B, the same address and size | picture, in black and white, simple color or windowed color | `NAME.Double Hi-Res.png` | no | DoubleHiRes |
 | Lo-res screen | BIN at $400 or $800, 1,024 bytes | B, the same | picture | `NAME.Lo-Res.png` | no | none |
 | MacPaint | a name ending `.PNTG` or `.MAC`, or a MacBinary header with Finder type PNTG; a 512-byte header with version 0 or 2, then 720 rows packed with PackBits | the same | picture, 576 by 720 | `NAME.MacPaint.png` | no | MacPaint |
+| Host image | any type or name; a GIF87a, GIF89a, PNG or JPEG signature, or `BM` followed by a BMP header size | the same | picture, decoded by the Windows Imaging Component, transparent pixels over white; an animated GIF's frames, each drawn over the last and disposed of as it specifies | `NAME.Picture.png` | no | HostImage |
 | Print Shop graphic | generic types, by size and load address | B at $4800, $5800, $6800 or $7800, 572 or 576 bytes | picture | `NAME.Print Shop.png` | no | PrintShop |
 | Print Shop GS clip art | $F8/$C323 color, $F8/$C313 monochrome | none | picture | `NAME.Print Shop.png` | no | PrintShop |
 | Applesoft shape table | BIN ($06): a shape count, then offsets inside the file, each shape ending in $00 | B, the same check | sheet | `NAME.Shape table.png` | no | ShapeTable |
@@ -89,7 +90,7 @@ enum class FileFormat { None, PascalText, RandomText, Merlin, ScAssembler, Lisa,
                         IigsIcons, HiResFont, Apple3Font, FontrixFont, PrintShopFont,
                         IigsFont, WizardryScenario, InfocomStory, HiResScreen,
                         DoubleHiResScreen, LoResScreen, MacPaint, QuickDrawPicture,
-                        PackedQuickDrawPicture };
+                        PackedQuickDrawPicture, HostImage };
 
 class FileFormatTable
 {

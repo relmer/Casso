@@ -451,6 +451,7 @@
     <ClCompile Include="FileTypes\CharsetTests.cpp" />
     <ClCompile Include="FileTypes\TextFormatTests.cpp" />
     <ClCompile Include="FileTypes\PictureFormatTests.cpp" />
+    <ClCompile Include="FileTypes\HostImageTests.cpp" />
     <ClCompile Include="FileTypes\ScreenPictureTests.cpp" />
     <ClCompile Include="FileTypes\Disassembler65816Tests.cpp" />
     <ClCompile Include="FileTypes\AppleWorksTests.cpp" />
@@ -459,6 +460,7 @@
     <ClCompile Include="FileTypes\OmfFileTests.cpp" />
     <ClCompile Include="FileTypes\Listing6502Tests.cpp" />
     <ClCompile Include="FileTypes\OmfListingTests.cpp" />
+    <ClCompile Include="FileTypes\AddressNamesTests.cpp" />
     <ClCompile Include="FileTypes\VisiCalcSheetTests.cpp" />
     <ClCompile Include="FileTypes\ZMachineStoryTests.cpp" />
     <ClCompile Include="FileTypes\WizardryMazeTests.cpp" />

@@ -135,7 +135,119 @@ bool PreviewPictureView::UpdateScrollbarHover (POINT at)
 
 bool PreviewPictureView::TickScrollbars (int64_t nowMs)
 {
-    return m_picture->TickScrollbars (nowMs);
+    bool  moved    = m_picture->TickScrollbars (nowMs);
+    bool  advanced = TickFrames (nowMs);
+
+
+
+    return moved || advanced;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PreviewPictureView::IsAnimating
+//
+//  Whether the view shows an animated picture, whose frames change on the
+//  window's tick.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PreviewPictureView::IsAnimating() const
+{
+    const PreviewContent  & preview = m_context.browser.GetPreviewer().GetPreview();
+
+
+
+    return !m_paused && m_picture->IsVisible() && preview.kind == PreviewContent::Kind::Picture && preview.frames.size() > 1;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PreviewPictureView::TickFrames
+//
+//  The next frame once the shown one's delay is up, the animation looping
+//  back to its first. The first tick after a picture is shown starts the
+//  shown frame's delay. After a late tick, the next frame is shown for its
+//  whole delay, and no frames are skipped to catch up.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PreviewPictureView::TickFrames (int64_t nowMs)
+{
+    const PreviewContent  & preview = m_context.browser.GetPreviewer().GetPreview();
+
+
+
+    if (!IsAnimating() || m_frame >= preview.frames.size())
+    {
+        return false;
+    }
+
+    if (m_frameDueMs == 0)
+    {
+        m_frameDueMs = nowMs + GetFrameDelay (preview.frames[m_frame]);
+        return false;
+    }
+
+    if (nowMs < m_frameDueMs)
+    {
+        return false;
+    }
+
+    m_frame      = (m_frame + 1) % preview.frames.size();
+    m_frameDueMs = std::max (m_frameDueMs + GetFrameDelay (preview.frames[m_frame]), nowMs);
+
+    m_picture->SetFramebuffer (preview.frames[m_frame].bgra.data(), preview.width, preview.height, preview.pixelAspect);
+    UpdateCrtPicture (true);
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PreviewPictureView::GetShownPixels
+//
+//  The frame of an animated picture the view shows, or the picture.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const std::vector<uint32_t> & PreviewPictureView::GetShownPixels() const
+{
+    const PreviewContent  & preview = m_context.browser.GetPreviewer().GetPreview();
+
+
+
+    return (m_frame < preview.frames.size()) ? preview.frames[m_frame].bgra : preview.bgra;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PreviewPictureView::GetFrameDelay
+//
+//  A delay under kMinFrameDelayMs becomes kSlowFrameDelayMs, as in web
+//  browsers, since a screen can't draw frames that fast.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int PreviewPictureView::GetFrameDelay (const PictureFrame & frame)
+{
+    return (frame.delayMs < kMinFrameDelayMs) ? kSlowFrameDelayMs : frame.delayMs;
 }
 
 
@@ -155,8 +267,19 @@ void PreviewPictureView::Fill (const PreviewContent & preview, bool picture, boo
 {
     if (picture)
     {
+        m_frame      = 0;
+        m_frameDueMs = 0;
+        m_paused     = false;
+
         m_picture->SetFramebuffer (preview.bgra.data(), preview.width, preview.height, preview.pixelAspect);
         UpdateCrtPicture (true);
+
+        //  An animation's frames change on the window's tick, which
+        //  otherwise waits for input to start it.
+        if (preview.frames.size() > 1)
+        {
+            m_context.window.ArmTick();
+        }
     }
     else if (!keepShellPicture)
     {
@@ -236,14 +359,19 @@ void PreviewPictureView::SetZoom (float zoom)
 //
 //  The picture's mouse handler. A right-click opens the picture's menu
 //  where it has one; a press the picture takes moves focus to the preview.
+//  A left click on an animation, away from its scrollbars, starts or stops
+//  it. A press that moves more than kClickSlopDip pans the picture instead.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool PreviewPictureView::HandlePictureMouse (const DxuiMouseEvent & ev)
 {
-    POINT  point   = ev.positionDip;
-    bool   press   = ev.kind == DxuiMouseEventKind::Down;
-    bool   handled = false;
+    POINT  point     = ev.positionDip;
+    bool   press     = ev.kind == DxuiMouseEventKind::Down;
+    bool   release   = ev.kind == DxuiMouseEventKind::Up && ev.button == DxuiMouseButton::Left;
+    bool   animation = m_context.browser.GetPreviewer().GetPreview().frames.size() > 1;
+    bool   clicked   = false;
+    bool   handled   = false;
 
 
 
@@ -255,7 +383,25 @@ bool PreviewPictureView::HandlePictureMouse (const DxuiMouseEvent & ev)
         return true;
     }
 
-    handled = m_picture->OnMouse (ev);
+    if (press && ev.button == DxuiMouseButton::Left && animation && !m_picture->IsOverScrollbar (point))
+    {
+        m_pressed = true;
+        m_pressAt = point;
+    }
+
+    if (release)
+    {
+        clicked   = m_pressed && std::abs (point.x - m_pressAt.x) <= kClickSlopDip && std::abs (point.y - m_pressAt.y) <= kClickSlopDip;
+        m_pressed = false;
+    }
+
+    handled = m_picture->OnMouse (ev) || (press && m_pressed);
+
+    if (clicked)
+    {
+        TogglePlayback();
+        handled = true;
+    }
 
     if (press && handled)
     {
@@ -263,6 +409,32 @@ bool PreviewPictureView::HandlePictureMouse (const DxuiMouseEvent & ev)
     }
 
     return handled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PreviewPictureView::TogglePlayback
+//
+//  Stops the animation on the current frame, or starts it again from that
+//  frame, which then stays up for its whole delay.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PreviewPictureView::TogglePlayback()
+{
+    m_paused     = !m_paused;
+    m_frameDueMs = 0;
+
+    if (!m_paused)
+    {
+        m_context.window.ArmTick();
+    }
+
+    m_context.window.Invalidate();
 }
 
 
@@ -382,8 +554,8 @@ const ThemeCrtDefaults * PreviewPictureView::GetCrtDefaults()
 //
 //  The picture drawn through Casso's CRT pass on the picture's monitor, at
 //  the view's drawn size, again only when that size changed unless `force`.
-//  A preview has a single frame, so persistence, which blends a frame into
-//  the next, is left out. The picture's glow spills past its edges, into a
+//  An animation's frame is the one shown. Each frame is drawn by itself, so
+//  persistence, which blends a frame into the next, is left out. The picture's glow spills past its edges, into a
 //  black margin drawn around it.
 //  With the CRT effect turned off, the picture is drawn as its pixels.
 //
@@ -430,7 +602,7 @@ void PreviewPictureView::UpdateCrtPicture (bool force)
     params.persistence = 0.0f;
     params.sourceLines = (float) PicturePreview::GetScanlines (preview.height);
 
-    hr = m_crtPicture.Render (m_context.window.GetPopupHost()->GetDevice(), m_context.window.GetPopupHost()->GetContext(), preview.bgra, preview.width, preview.height,
+    hr = m_crtPicture.Render (m_context.window.GetPopupHost()->GetDevice(), m_context.window.GetPopupHost()->GetContext(), GetShownPixels(), preview.width, preview.height,
                               width, height, params, drawn, margin);
 
     if (SUCCEEDED (hr))

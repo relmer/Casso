@@ -736,6 +736,7 @@
     <ClCompile Include="FileTypes\ListingData.cpp" />
     <ClCompile Include="FileTypes\OmfListing.cpp" />
     <ClCompile Include="FileTypes\IigsCalls.cpp" />
+    <ClCompile Include="FileTypes\AddressNames.cpp" />
     <ClCompile Include="FileTypes\VisiCalcSheet.cpp" />
     <ClCompile Include="FileTypes\ZMachineStory.cpp" />
     <ClCompile Include="FileTypes\DiskSaveTable.cpp" />
@@ -752,6 +753,7 @@
     <ClCompile Include="FileTypes\TeachDocument.cpp" />
     <ClCompile Include="FileTypes\SuperHiRes.cpp" />
     <ClCompile Include="FileTypes\HiResFormats.cpp" />
+    <ClCompile Include="FileTypes\HostImage.cpp" />
     <ClCompile Include="FileTypes\CodeListing.cpp" />
     <ClCompile Include="FileTypes\HexDump.cpp" />
     <ClCompile Include="FileTypes\QuickDrawCanvas.cpp" />
@@ -2126,6 +2128,7 @@
     <ClInclude Include="FileTypes\ListingData.h" />
     <ClInclude Include="FileTypes\OmfListing.h" />
     <ClInclude Include="FileTypes\IigsCalls.h" />
+    <ClInclude Include="FileTypes\AddressNames.h" />
     <ClInclude Include="FileTypes\VisiCalcSheet.h" />
     <ClInclude Include="FileTypes\ZMachineStory.h" />
     <ClInclude Include="FileTypes\DiskSaveTable.h" />
@@ -2142,6 +2145,7 @@
     <ClInclude Include="FileTypes\TeachDocument.h" />
     <ClInclude Include="FileTypes\SuperHiRes.h" />
     <ClInclude Include="FileTypes\HiResFormats.h" />
+    <ClInclude Include="FileTypes\HostImage.h" />
     <ClInclude Include="FileTypes\CodeListing.h" />
     <ClInclude Include="FileTypes\HexDump.h" />
     <ClInclude Include="FileTypes\QuickDrawCanvas.h" />

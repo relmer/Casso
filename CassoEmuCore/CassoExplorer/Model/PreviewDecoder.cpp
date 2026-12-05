@@ -24,7 +24,7 @@
 #include "Machines/Apple2/Common/ProDosVolume.h"
 #include "Machines/Apple2/Common/VolumeImage.h"
 #include "Devices/Disk/DiskImageSession.h"
-#include "Debugger/RomSymbols.h"
+#include "FileTypes/AddressNames.h"
 #include "Ui/Debugger/SourceSyntax.h"
 #include "FileTypes/FileFormatTable.h"
 #include "FileTypes/HiResFormats.h"
@@ -285,65 +285,22 @@ Word PreviewDecoder::GetCodeOrigin (Byte type, VolumeKind kind, bool hasLoadAddr
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  PreviewDecoder::GetSymbols
+//  PreviewDecoder::GetAddressNames
 //
-//  The names of known addresses in a disassembly: the Monitor, the //e's
-//  switches and Applesoft everywhere, and the entry points of the disk's
-//  operating system. Where two tables have one address, the first table's
-//  name is used, so $C000 is KBD rather than 80STOREOFF.
+//  The names of known addresses in a disassembly, with the entry points of
+//  the disk's operating system.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-const std::map<Word, std::string> & PreviewDecoder::GetSymbols (VolumeKind kind)
+const AddressNameTables & PreviewDecoder::GetAddressNames (VolumeKind kind)
 {
-    static const std::map<Word, std::string>  s_common = ParseSymbols ({ RomSymbols::GetMain (s_kpszSymbolMachine), RomSymbols::GetBasic() });
-    static const std::map<Word, std::string>  s_dos33  = ParseSymbols ({ RomSymbols::GetMain (s_kpszSymbolMachine), RomSymbols::GetBasic(), RomSymbols::GetDos33() });
-    static const std::map<Word, std::string>  s_proDos = ParseSymbols ({ RomSymbols::GetMain (s_kpszSymbolMachine), RomSymbols::GetBasic(), RomSymbols::GetProDos() });
+    AddressNameOs  os = (kind == VolumeKind::Dos33)  ? AddressNameOs::Dos33
+                      : (kind == VolumeKind::ProDos) ? AddressNameOs::ProDos
+                                                     : AddressNameOs::None;
 
 
 
-    return (kind == VolumeKind::Dos33)  ? s_dos33
-         : (kind == VolumeKind::ProDos) ? s_proDos
-                                        : s_common;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  PreviewDecoder::ParseSymbols
-//
-//  Debug file text: a NAME=$ADDR line a symbol, and ; a comment.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::map<Word, std::string> PreviewDecoder::ParseSymbols (std::initializer_list<const char *> tables)
-{
-    std::map<Word, std::string>  symbols;
-
-
-
-    for (const char * table : tables)
-    {
-        std::istringstream  stream (table);
-        std::string         line;
-
-        while (std::getline (stream, line))
-        {
-            size_t  equals = line.find ("=$");
-
-            if (line.empty() || line[0] == ';' || equals == std::string::npos)
-            {
-                continue;
-            }
-
-            symbols.emplace ((Word) std::stoul (line.substr (equals + 2), nullptr, 16), line.substr (0, equals));
-        }
-    }
-
-    return symbols;
+    return AddressNames::Get (os);
 }
 
 
@@ -706,7 +663,7 @@ void PreviewDecoder::RenderDisassembly (
 
     outLines.clear();
 
-    options.symbols          = &GetSymbols (kind);
+    AddressNames::SetOptions (GetAddressNames (kind), options);
     options.nmosUndocumented = cpu == DisassemblyCpu::Mos6502Undocumented || cpu == DisassemblyCpu::None;
 
     if (kind == VolumeKind::ProDos)
@@ -730,7 +687,7 @@ void PreviewDecoder::RenderDisassembly (
 
     if (cpu == DisassemblyCpu::Wdc65816)
     {
-        OmfListing::ListFixed (code, origin, longRegisters, followFlags, lines, labels);
+        OmfListing::ListFixed (code, origin, longRegisters, followFlags, options, lines, labels);
     }
     else
     {
@@ -1029,6 +986,7 @@ void PreviewDecoder::FromDecoded (const DecodedFile & decoded, PreviewContent & 
         case DecodedFile::Kind::Picture:
             outContent.kind        = PreviewContent::Kind::Picture;
             outContent.bgra        = decoded.bgra;
+            outContent.frames      = decoded.frames;
             outContent.width       = decoded.width;
             outContent.height      = decoded.height;
             outContent.pixelAspect = decoded.pixelAspect;

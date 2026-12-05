@@ -2,6 +2,7 @@
 
 #include "FileTypes/OmfFile.h"
 #include "Core/TextEncoding.h"
+#include "FileTypes/AddressNames.h"
 #include "FileTypes/AppleWorks.h"
 #include "FileTypes/OmfListing.h"
 #include "FileTypes/TextCharset.h"
@@ -765,16 +766,18 @@ std::string OmfFile::ReadLabelText (Reader & reader)
 
 HRESULT OmfFile::Decode (std::span<const Byte> bytes, const FileFacts & facts, const DecodeOptions & options, DecodedFile & outFile, std::wstring & outError)
 {
-    HRESULT  hr    = S_OK;
-    size_t   at    = 0;
-    size_t   count = 0;
-    bool     read  = false;
+    HRESULT             hr    = S_OK;
+    size_t              at    = 0;
+    size_t              count = 0;
+    bool                read  = false;
+    DisassemblyOptions  names;
 
 
 
     UNREFERENCED_PARAMETER (facts);
     UNREFERENCED_PARAMETER (options);
 
+    AddressNames::SetOptions (AddressNames::Get (AddressNameOs::None), names);
     outFile.disassembly = true;
 
     while (at < bytes.size())
@@ -800,7 +803,7 @@ HRESULT OmfFile::Decode (std::span<const Byte> bytes, const FileFacts & facts, c
                                               header.memory, header.reserved, header.bankSize, header.align, header.org, header.entry));
 
         BuildImage (header, bytes.subspan (at, header.length), image);
-        OmfListing::List (image, header.org, (header.kind & 0x1F) == 0, outFile.lines);
+        OmfListing::List (image, header.org, (header.kind & 0x1F) == 0, names, outFile.lines);
         outFile.lines.push_back (std::wstring());
 
         at += header.length;
