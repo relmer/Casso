@@ -81,42 +81,61 @@ history, and [ARCHITECTURE.md](ARCHITECTURE.md) covers the emulator's internals.
 <a id="v1-33"></a>
 ### [2026-12-04 · 1.33] The one with the shoebox full of floppies
 
-I had a problem. I have an Apple //c, an external 5.25-inch drive, and a
-literal shoebox of floppies: more than 150 of them, most double-sided. I
-wanted them in Casso.
+My Apple //c has lived in a box at the back of my closet since the '90s. Now
+and then I'd haul it out, plug it into an inappropriately large TV, and
+horrify my kids with the chattering floppy drive noises, state-of-the-art HGR2
+graphics, and 40-column text UI. That's a bit of an ordeal, and one of my
+motivations in building Casso.
 
-ADTPro copied the first few across a null-modem cable. But every copy is
-driven from the Apple's keyboard, and 300 disk sides is a lot of trips to the
-Apple. And once the images are on the PC, then what? Dig through and label
-300 disk images by hand? With CiderPress II you can look inside an image 
-without booting it, and it's impressively capable, but that made two tools for
-one job, with a third to run the disks.
+Next to it was the other box, a literal shoebox of nostalgia: 150+ mid-'80s
+floppies, most double-sided. I needed to get those 300 disks into Casso.
 
-What I wanted was one program: at home on the Apple's drives, inside every
-disk image and compression format and across the PC's file system, easy to 
-use, and connected to Casso.
+ADTPro copied the first few across a null-modem cable, but every copy is
+driven from the Apple's keyboard, and 300 disks is a lot of trips to the
+Apple. Then label 300 mystery files by hand? CiderPress II can look inside
+them, and it's impressively capable, but that made two tools for one job, with
+a third to run the disks.
+
+I wanted one.
 
 So what do you get when you cross CiderPress II, ADTPro, File Explorer... and a
-cassowary? **Casso Explorer**, of course. Its Full Send mode conquers the
-shoebox: feed the Apple disks, and the PC does the rest. And CassoLink, the
-link between the two, images copy-protected disks too.
+cassowary? **Casso Explorer**, of course.
+
+Every Apple II.\
+Every connection medium.\
+Every disk image format.\
+Every file type.\
+And so much more.
 
 It also took a lot more Apple than Casso had. Casso Explorer works with
 3.5-inch disks, hard disks, serial cards and Ethernet cards, so Casso had to
 emulate all of them first, to test against. This release is both: Casso
 Explorer, and all the new hardware.
 
-The last two months have been an amazing journey into throwing off the
-corporate shackles of "Minimum Viable Product" and shipping a fully
-feature-crept first release instead. I hope you find it as useful as I do.
+The last two months building Casso Explorer have been incredible. In a world
+of "Minimum Viable Product" releases, I'm proud to have shipped a fully
+feature-crept initial release instead. The kids remain horrified by the
+clacking, whirring, and '80s graphics, but I regret nothing.
 
 #### Casso Explorer: what's on all these disks?
 
-Casso Explorer looks and works _exactly_ like Windows' File Explorer, with
-tabs, a navigation pane, an address bar, search and a preview pane. It opens
-disk images the way File Explorer opens folders. And I know, nobody uses the 
-preview pane in File Explorer, but trust me--you'll find it indispensable in
-Casso Explorer. Keep reading.
+It's such a faithful clone of Windows' File Explorer that I had to add a
+title bar to tell them apart: tabs, a navigation pane, an address bar, search
+and a preview pane. Except here, Apple II disk images open like folders, and
+ShrinkIt and ZIP archives too. It does everything CiderPress II and ADTPro
+do\*, in one unified experience. Then it keeps going.
+
+And I know, nobody uses the preview pane in File Explorer, but trust me--you'll
+find it indispensable in Casso Explorer. Keep reading.
+
+_\*The lawyers require this by way of full disclosure. The following minor
+gaps do exist: CiderPress II and ADTPro also run on Macs and Linux. And yes,
+the original ADT DOS client from the mid-'90s isn't supported, because you can
+simply make a CassoLink DOS boot disk instead. And "every file type" means
+every type CiderPress II previews, plus everything Windows already previews.
+Happy to add more file types on request. No purchase necessary. Void where
+prohibited. Some assembly required. Contents may settle during shipping. Your
+mileage may vary. Do not taunt Happy Fun Ball._
 
 <table align="center" width="100%">
 <tr>
@@ -126,8 +145,8 @@ Casso Explorer. Keep reading.
 
 **Every disk's thumbnail is its boot screen.** Casso Explorer boots each disk
 in Casso's emulated Apples, with no window, and saves the picture. The preview
-pane lists which Apples the disk boots on. In a folder of 300 unlabeled
-images, every disk is recognizable at a glance.
+pane lists which Apples the disk boots on. And the 300 mystery captured disk
+images? Now a folder of them looks like a shelf of game boxes.
 
 **Every Apple II disk opens.** DOS 3.2 and 3.3, ProDOS, Pascal, CP/M, SOS and
 HFS, on 5.25-inch, 3.5-inch and hard disk images, in WOZ, DSK, PO, NIB, 2MG,
@@ -152,10 +171,11 @@ Ultima, Wizardry and Infocom open as maps, rosters and stats.
 </tr>
 </table>
 
-**Search inside the disks.** Search a folder of images for a file name,
-or for text inside a BASIC program or a document, and the results list the
-files on the disks that contain it. Find duplicates lists the disks and files
-that appear more than once across a collection.
+**Search inside the disks.** Search looks inside the disks too, and inside the
+archives, and inside the disks inside the archives. Search a folder of images
+for a file name, or for text inside a BASIC program or a document, and the
+results list the files on the disks that contain it. Find duplicates lists the
+disks and files that appear more than once across a collection.
 
 **Files move like files.** Copy, rename and delete them, drag them from one
 disk to another, or drag them out to Windows, where BASIC arrives as a
@@ -186,11 +206,11 @@ drives appear in Casso Explorer's navigation pane beside the PC's. Copy files
 and whole disks either way, all from the PC. The Apple doesn't require any
 software first: Casso Explorer sends the link program to a bare Apple.
 
-**Full Send conquers the shoebox.** While one drive sends, keep the Apple's
-other drives fed with disks, up to eight drives in all. Full Send sends each
-new disk automatically, without waiting for a key. And if you forget to swap
-a disk after it's sent, don't worry about it--CassoLink won't waste time 
-sending duplicates unless you really want it to.
+**Full Send conquers the shoebox.** Feed disks into every drive on the
+Apple, up to eight in all, and the PC does the rest, without even a "next
+disk" prompt. And if you forget to swap a disk after it's sent, don't worry
+about it--CassoLink won't waste time sending duplicates unless you really want
+it to.
 
 **Every image is checked and labeled.** When an image lands on the
 PC, Casso boots it with no window to confirm a good capture. A disk that
@@ -204,7 +224,14 @@ whole: every nibble of every track, quarter tracks included, with the timing
 between them. It saves the disk as a WOZ image that boots in Casso the way the
 floppy boots on the Apple.
 
-<p align="center"><img src="Assets/cassolink-1-33-drives.png" alt="Casso Explorer in the Dark theme, connected to an Apple //c. The //c's two 5.25-inch drives are listed under CassoLink in the navigation pane. The disk in drive 2 is open, and ANIMALS, read from the Apple, is listed in the preview pane as Applesoft BASIC." width="100%" /><br /><sub>An Apple //c's drives in the navigation pane. This one is Casso's emulated //c, connected over TCP</sub></p>
+<p align="center"><img src="Assets/cassolink-1-33-drives.png" alt="Casso Explorer in the Dark theme, connected to a real Apple //c over a serial cable. The //c's two 5.25-inch drives are listed under CassoLink in the navigation pane: a DOS 3.3 disk in the internal drive and the CassoLink disk in drive 2. The DOS 3.3 disk is open, and HELLO, read from the Apple, is listed in the preview pane as Applesoft BASIC." width="100%" /><br /><sub>A real Apple //c's drives in the navigation pane, over a serial cable</sub></p>
+
+<table>
+<tr>
+  <td valign="top" width="50%" align="center"><img src="Assets/cassolink-1-33-apple-main.png" alt="CassoLink on an Apple //c screen, green on black: Connected on serial port 2 at 115200 baud, both drives idle, and a history of the PC connecting and a Full Send." width="100%" /><br /><sub>CassoLink on the Apple</sub></td>
+  <td valign="top" width="50%" align="center"><img src="Assets/cassolink-1-33-apple-fullsend.png" alt="Full Send on an Apple //c screen, green on black: counts of disks sent, duplicates and bad disks, both drives idle, the Verify and file name prefix options, and the prompt to insert disks and press Space to begin." width="100%" /><br /><sub>Full Send, ready for the shoebox</sub></td>
+</tr>
+</table>
 
 **And back again.** With the CassoLink ProDOS disk, disk images on the PC
 appear on the Apple as ProDOS drives. CFFA and A2Pico storage cards in a PC
