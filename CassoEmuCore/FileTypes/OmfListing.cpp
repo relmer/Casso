@@ -44,15 +44,21 @@ static constexpr ListingDataStyle  s_kDataStyle = { true, false, '"', '"' };
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void OmfListing::List (const OmfSegmentImage & image, uint32_t origin, bool code, std::vector<std::wstring> & outLines)
+void OmfListing::List (
+    const OmfSegmentImage     & image,
+    uint32_t                    origin,
+    bool                        code,
+    const DisassemblyOptions  & options,
+    std::vector<std::wstring> & outLines)
 {
     State  state;
 
 
 
-    state.image  = &image;
-    state.origin = origin;
-    state.labels = image.labels;
+    state.image   = &image;
+    state.options = &options;
+    state.origin  = origin;
+    state.labels  = image.labels;
 
     CollectTargets (state);
 
@@ -85,6 +91,7 @@ void OmfListing::ListFixed (
     Word                            origin,
     bool                            longRegisters,
     bool                            followFlags,
+    const DisassemblyOptions      & options,
     std::vector<DisassembledLine> & outLines,
     std::map<Word, std::string>   & outLabels)
 {
@@ -101,6 +108,7 @@ void OmfListing::ListFixed (
     image.bytes.assign (bytes.begin(), bytes.end());
 
     state.image       = &image;
+    state.options     = &options;
     state.origin      = origin;
     state.fixed       = true;
     state.followFlags = followFlags;
@@ -649,6 +657,8 @@ void OmfListing::WalkCode (State & state)
             }
         }
 
+        ApplySymbol (state, at + 1, item.line);
+
         at += (uint32_t) item.line.bytes.size();
 
         if (item.line.bytes[0] == kJsl)
@@ -877,6 +887,58 @@ void OmfListing::ApplyRelocations (const State & state, uint32_t fieldOffset, Di
         }
 
         ListingData::ReplaceNumber (ioLine.operand, ((relocation.shift == kBankShift) ? "^" : "") + label->second);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OmfListing::ApplySymbol
+//
+//  An operand that isn't a label, at an address with a name, is written as
+//  the name. A relocated field is an offset in a segment, not an
+//  address, so it never takes a name.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void OmfListing::ApplySymbol (const State & state, uint32_t fieldOffset, DisassembledLine & ioLine)
+{
+    std::optional<SymbolOperand>  operand = Disassembler65816::GetSymbolOperand (ioLine);
+    const std::string           * name    = nullptr;
+    std::string                   number;
+    size_t                        at      = 0;
+
+
+
+    if (!operand.has_value() || state.fields.contains (fieldOffset))
+    {
+        return;
+    }
+
+    if (operand->isLong)
+    {
+        name   = Disassembler::FindLongSymbol (*state.options, operand->address, operand->isStore, operand->isIndexed);
+        number = "$" + Disassembler::FormatHexByte ((Byte) (operand->address >> kBankBits)) + Disassembler::FormatHexWord ((Word) operand->address);
+    }
+    else if (state.fixed)
+    {
+        name   = Disassembler::FindSymbol (*state.options, (Word) operand->address, operand->isStore, operand->isIndexed);
+        number = "$" + Disassembler::FormatHexWord ((Word) operand->address);
+    }
+
+    if (name == nullptr)
+    {
+        return;
+    }
+
+    at = ioLine.operand.find (number);
+
+    if (at != std::string::npos)
+    {
+        ioLine.operand.replace (at, number.size(), *name);
     }
 }
 

@@ -59,6 +59,10 @@ struct OmfSegmentImage
 //  absolute address below $C000 or a JSL that has no relocation. The rest
 //  is data: DS for zeros, ASC for text and HEX for anything else.
 //
+//  A long operand at an address `options` has a name for is written as the
+//  name. A 16-bit absolute operand isn't: a segment loads into any bank, and
+//  such an operand points into whatever the data bank is at run time.
+//
 //  A data segment is listed as data the same way.
 //
 //  ListFixed lists code loaded at a fixed address, such as a SYS or BIN
@@ -66,19 +70,26 @@ struct OmfSegmentImage
 //  through each JSR, JMP, JSL and JML into the program, and each address in
 //  the program that an absolute operand refers to is a label. A call out of
 //  the program is data unless it goes to the ROM, I/O or ProDOS area at
-//  $BE00 and up, to page 3, or to the toolbox's banks.
+//  $BE00 and up, to page 3, or to the toolbox's banks. The program is in
+//  bank 0, so any other absolute or long operand at an address with a name
+//  in `options` is written as the name.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 class OmfListing
 {
 public:
-    static void  List (const OmfSegmentImage & image, uint32_t origin, bool code, std::vector<std::wstring> & outLines);
+    static void  List (const OmfSegmentImage     & image,
+                       uint32_t                    origin,
+                       bool                        code,
+                       const DisassemblyOptions  & options,
+                       std::vector<std::wstring> & outLines);
 
     static void  ListFixed (std::span<const Byte>           bytes,
                             Word                            origin,
                             bool                            longRegisters,
                             bool                            followFlags,
+                            const DisassemblyOptions      & options,
                             std::vector<DisassembledLine> & outLines,
                             std::map<Word, std::string>   & outLabels);
 
@@ -95,6 +106,7 @@ private:
     struct State
     {
         const OmfSegmentImage                    * image       = nullptr;
+        const DisassemblyOptions                 * options     = nullptr;
         uint32_t                                   origin      = 0;
         std::map<uint32_t, std::string>            labels;
         std::set<uint32_t>                         pointers;
@@ -134,6 +146,7 @@ private:
     static bool         TryAddDataItem     (State & state, uint32_t & ioAt);
     static void         AddOsCall          (State & state, uint32_t & ioAt);
     static void         ApplyRelocations   (const State & state, uint32_t fieldOffset, DisassembledLine & ioLine);
+    static void         ApplySymbol        (const State & state, uint32_t fieldOffset, DisassembledLine & ioLine);
     static void         AddBranchLabels    (State & state);
     static void         Emit               (const State & state, std::vector<std::wstring> & outLines);
     static uint32_t     GetNextBoundary    (const State & state, uint32_t at);
@@ -146,6 +159,7 @@ private:
     static constexpr size_t    kPointerSize    = 4;
     static constexpr size_t    kOsCallSize     = 2;
     static constexpr int8_t    kBankShift      = -16;
+    static constexpr int       kBankBits       = 16;
     static constexpr Byte      kLdxImmediate   = 0xA2;
     static constexpr Byte      kJsl            = 0x22;
     static constexpr size_t    kOsCallBytes    = kOsCallSize + kPointerSize;

@@ -142,6 +142,67 @@ std::optional<Word> Disassembler65816::GetBranchTarget (const DisassembledLine &
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Disassembler65816::GetSymbolOperand
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<SymbolOperand> Disassembler65816::GetSymbolOperand (const DisassembledLine & line)
+{
+    Byte           opcode = line.bytes.empty() ? 0 : line.bytes[0];
+    char           mode   = s_kModes[opcode];
+    SymbolOperand  operand;
+
+
+
+    if (!line.isDefined || opcode == kPea)
+    {
+        return std::nullopt;
+    }
+
+    switch (mode)
+    {
+        case kAbsoluteX:
+        case kAbsoluteY:
+            operand.isIndexed = true;
+            break;
+
+        case kLongX:
+            operand.isIndexed = true;
+            operand.isLong    = true;
+            break;
+
+        case kLong:
+            operand.isLong = true;
+            break;
+
+        case kAbsolute:
+        case kIndirect:
+        case kXIndirect:
+        case kIndirectLong:
+            break;
+
+        default:
+            return std::nullopt;
+    }
+
+    operand.address = (uint32_t) line.bytes[1] | ((uint32_t) line.bytes[2] << 8);
+
+    if (operand.isLong)
+    {
+        operand.address |= (uint32_t) line.bytes[3] << 16;
+    }
+
+    operand.isStore = Disassembler::IsStore (line.mnemonic);
+
+    return operand;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Disassembler65816::GetOperandSize
 //
 ////////////////////////////////////////////////////////////////////////////////

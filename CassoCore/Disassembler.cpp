@@ -289,10 +289,7 @@ bool Disassembler::TryDecodeOne (
     outLine.operand   = FormatOperand (mode, bytes.subspan (at + 1, operandSize), outLine.address);
     outLine.isDefined = true;
 
-    if (options.symbols != nullptr)
-    {
-        ApplySymbol (outLine, mode, *options.symbols);
-    }
+    ApplySymbol (outLine, mode, options);
 
     return true;
 }
@@ -394,21 +391,25 @@ const Disassembler::UndocumentedOpcode * Disassembler::FindUndocumented (Byte op
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Disassembler::ApplySymbol (DisassembledLine & line, GlobalAddressingMode::AddressingMode mode, const std::map<Word, std::string> & symbols)
+void Disassembler::ApplySymbol (DisassembledLine & line, GlobalAddressingMode::AddressingMode mode, const DisassemblyOptions & options)
 {
-    Word                                         target = 0;
-    std::string                                  number;
-    size_t                                       at     = 0;
-    std::map<Word, std::string>::const_iterator  found;
+    Word                  target    = 0;
+    std::string           number;
+    size_t                at        = 0;
+    bool                  isIndexed = false;
+    const std::string   * name      = nullptr;
 
 
 
     switch (mode)
     {
-        case GlobalAddressingMode::Absolute:
-        case GlobalAddressingMode::JumpAbsolute:
         case GlobalAddressingMode::AbsoluteX:
         case GlobalAddressingMode::AbsoluteY:
+            isIndexed = true;
+            break;
+
+        case GlobalAddressingMode::Absolute:
+        case GlobalAddressingMode::JumpAbsolute:
         case GlobalAddressingMode::AbsoluteXIndirect:
         case GlobalAddressingMode::JumpIndirect:
         case GlobalAddressingMode::JumpIndirectCmos:
@@ -419,9 +420,9 @@ void Disassembler::ApplySymbol (DisassembledLine & line, GlobalAddressingMode::A
     }
 
     target = (Word) (line.bytes[1] | (line.bytes[2] << 8));
-    found  = symbols.find (target);
+    name   = FindSymbol (options, target, IsStore (line.mnemonic), isIndexed);
 
-    if (found == symbols.end())
+    if (name == nullptr)
     {
         return;
     }
@@ -431,6 +432,99 @@ void Disassembler::ApplySymbol (DisassembledLine & line, GlobalAddressingMode::A
 
     if (at != std::string::npos)
     {
-        line.operand.replace (at, number.size(), found->second);
+        line.operand.replace (at, number.size(), *name);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Disassembler::FindSymbol
+//
+//  $C080-$C08F indexed is a slot card's I/O, so only `slotSymbols` has a
+//  name for it.
+//  A store takes its name from `writeSymbols` when that has one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const std::string * Disassembler::FindSymbol (const DisassemblyOptions & options, Word address, bool isStore, bool isIndexed)
+{
+    const std::map<Word, std::string>            * table    = options.symbols;
+    bool                                           isSlotIo = isIndexed && address >= kSlotIoFirst && address <= kSlotIoLast;
+    bool                                           isWrite  = isStore && options.writeSymbols != nullptr && options.writeSymbols->contains (address);
+    std::map<Word, std::string>::const_iterator    found;
+
+
+
+    if (isSlotIo)
+    {
+        table = options.slotSymbols;
+    }
+    else if (isWrite)
+    {
+        table = options.writeSymbols;
+    }
+
+    if (table == nullptr)
+    {
+        return nullptr;
+    }
+
+    found = table->find (address);
+
+    return (found == table->end()) ? nullptr : &found->second;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Disassembler::FindLongSymbol
+//
+//  A 24-bit address in `longSymbols` gets that name. Otherwise, in bank $00,
+//  $E0 or $E1, an I/O address gets its 16-bit address's name: all three
+//  banks map the I/O space at $C000-$C0FF.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const std::string * Disassembler::FindLongSymbol (const DisassemblyOptions & options, uint32_t address, bool isStore, bool isIndexed)
+{
+    uint32_t                                         bank   = address & kBankMask;
+    Word                                             offset = (Word) (address & kOffsetMask);
+    bool                                             isIo   = (bank == kBank0 || bank == kBankE0 || bank == kBankE1) && offset >= kIoFirst && offset <= kIoLast;
+    std::map<uint32_t, std::string>::const_iterator  found;
+
+
+
+    if (options.longSymbols != nullptr)
+    {
+        found = options.longSymbols->find (address);
+
+        if (found != options.longSymbols->end())
+        {
+            return &found->second;
+        }
+    }
+
+    return isIo ? FindSymbol (options, offset, isStore, isIndexed) : nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Disassembler::IsStore
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Disassembler::IsStore (const std::string & mnemonic)
+{
+    return mnemonic == "STA" || mnemonic == "STX" || mnemonic == "STY" || mnemonic == "STZ";
 }

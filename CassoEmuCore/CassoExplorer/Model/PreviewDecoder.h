@@ -11,6 +11,7 @@
 
 class MemoryBus;
 class Microcode;
+struct AddressNameTables;
 struct DisassembledLine;
 enum class VolumeKind;
 struct ApplesoftListingError;
@@ -352,8 +353,8 @@ public:
     //  file's aux type, which is the address its code was assembled at.
     static Word  GetCodeOrigin (Byte type, VolumeKind kind, bool hasLoadAddress, Word loadAddress, bool hasAuxType, Word auxType);
 
-    static const std::map<Word, std::string>  & GetSymbols  (VolumeKind kind);
-    static const std::map<Byte, std::string>  & GetMliCalls ();
+    static const AddressNameTables            & GetAddressNames (VolumeKind kind);
+    static const std::map<Byte, std::string>  & GetMliCalls     ();
 
     //  Whether a file's leading bytes read as text, with or without the high
     //  bit Apple text uses; a DOS 3.3 file's zero padding does not count.
@@ -401,11 +402,7 @@ private:
     static const Microcode  * GetNmosTable   ();
     static const Microcode  * GetCmosTable   ();
 
-    static std::map<Word, std::string>  ParseSymbols       (std::initializer_list<const char *> tables);
-    static void                         AddRelocationLines (std::span<const Byte> trailer, Word origin, Word end, std::vector<DisassembledLine> & ioLines);
-
-    //  The machine whose Monitor and switch names a disassembly uses.
-    static constexpr const char *  s_kpszSymbolMachine = "Apple //e";
+    static void  AddRelocationLines (std::span<const Byte> trailer, Word origin, Word end, std::vector<DisassembledLine> & ioLines);
 
     //  The MLI's entry, on ProDOS's global page.
     static constexpr Word          s_kMliEntry = 0xBF00;

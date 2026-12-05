@@ -56,6 +56,19 @@ struct DisassemblyOptions
     //  variables.
     const std::map<Word, std::string>  * symbols = nullptr;
 
+    //  The names for a store, used in place of `symbols` where the switch a
+    //  write selects differs from what a read returns: a read of $C000 is the
+    //  keyboard, and a write turns 80STORE off.
+    const std::map<Word, std::string>  * writeSymbols = nullptr;
+
+    //  The names for $C080-$C08F indexed by X or Y. Code accesses a slot
+    //  card's I/O that way, with the slot times 16 in the index, so these
+    //  addresses get a slot card's names and never the language card's.
+    const std::map<Word, std::string>  * slotSymbols = nullptr;
+
+    //  The names for a 65816 long operand, by its 24-bit address.
+    const std::map<uint32_t, std::string>  * longSymbols = nullptr;
+
     //  Opcodes the table has no instruction for are decoded as the NMOS
     //  6502 decodes them: the unstable combined operations, and JAM.
     bool                                 nmosUndocumented = false;
@@ -133,6 +146,13 @@ public:
     static std::string  FormatHexByte (Byte value);
     static std::string  FormatHexWord (Word value);
 
+    //  The name for an absolute operand at `address`, or nullptr.
+    static const std::string *  FindSymbol     (const DisassemblyOptions & options, Word address, bool isStore, bool isIndexed);
+    static const std::string *  FindLongSymbol (const DisassemblyOptions & options, uint32_t address, bool isStore, bool isIndexed);
+
+    //  STA, STX, STY and STZ.
+    static bool  IsStore (const std::string & mnemonic);
+
 private:
     //  An NMOS opcode undefined in the CPU's table.
     struct UndocumentedOpcode
@@ -176,8 +196,17 @@ private:
         { 0xF2, "JAM", GlobalAddressingMode::SingleByteNoOperand },
     };
 
-    static constexpr Byte  s_kJsrOpcode = 0x20;
+    static constexpr Byte      s_kJsrOpcode   = 0x20;
+    static constexpr Word      kSlotIoFirst   = 0xC080;
+    static constexpr Word      kSlotIoLast    = 0xC08F;
+    static constexpr Word      kIoFirst       = 0xC000;
+    static constexpr Word      kIoLast        = 0xC0FF;
+    static constexpr uint32_t  kBankMask      = 0xFF0000;
+    static constexpr uint32_t  kOffsetMask    = 0x00FFFF;
+    static constexpr uint32_t  kBank0         = 0x000000;
+    static constexpr uint32_t  kBankE0        = 0xE00000;
+    static constexpr uint32_t  kBankE1        = 0xE10000;
 
     static const UndocumentedOpcode  * FindUndocumented (Byte opcode);
-    static void                        ApplySymbol      (DisassembledLine & line, GlobalAddressingMode::AddressingMode mode, const std::map<Word, std::string> & symbols);
+    static void                        ApplySymbol      (DisassembledLine & line, GlobalAddressingMode::AddressingMode mode, const DisassemblyOptions & options);
 };
