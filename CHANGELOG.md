@@ -10,6 +10,10 @@ Entries before versioning was introduced use dates only.
 
 ### Added
 
+- Walkthroughs in Casso Explorer: a tour of the window on first launch, and a
+  short one for each feature the first time it's used. Help > Walkthroughs
+  opens any of them, and Options can turn the automatic ones off.
+- Sample disks in Casso Explorer, under the Casso node.
 - Show a warning in the activity log when writing a WOZ file with variable
   nibble timing to disk
 

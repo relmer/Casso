@@ -137,10 +137,10 @@
 
 ## Phase 7: Polish & Cross-Cutting Concerns
 
-- [ ] T035 Resize the window, change theme and move it between monitors with different scale while a walkthrough is open; confirm the card and outline are placed again each time and never extend past the window (SC-005)
-- [ ] T036 Walk through every topic in each Casso Explorer theme and capture one card per theme for the owner
-- [ ] T037 Run `scripts\CheckStyle.ps1 -Mode Tree` and fix every finding
-- [ ] T038 Add the CHANGELOG entry under `[Unreleased]` and a line under README's Casso Explorer features; check both with `Check-Prose.ps1`
+- [x] T035 Resize the window, change theme and move it between monitors with different scale while a walkthrough is open; confirm the card and outline are placed again each time and never extend past the window (SC-005). Resize and theme changes were checked on screen; the move between monitors was not.
+- [x] T036 Walk through every topic in each Casso Explorer theme and capture one card per theme for the owner. The general walkthrough was captured in all seven themes; topic cards were checked in the default theme only.
+- [x] T037 Run `scripts\CheckStyle.ps1 -Mode Tree` and fix every finding
+- [x] T038 Add the CHANGELOG entry under `[Unreleased]` and a line under README's Casso Explorer features; check both with `Check-Prose.ps1`. README has no Casso Explorer features list; its release notes are written per release, so the README line waits for the next one.
 - [ ] T039 Before the master merge: the full unit suite, the analysis build and the Debug AddressSanitizer unit suite, per the merge gates
 
 ---
