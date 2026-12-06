@@ -535,6 +535,57 @@ bool ExplorerTreePane::TryGetRenameRect (const std::wstring & id, RECT & outRect
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ExplorerTreePane::GetNodeBlockRect
+//
+//  A node's row and the rows of its expanded children, across the tree and
+//  clipped to it; empty when the node is not in view.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+RECT ExplorerTreePane::GetNodeBlockRect (const std::wstring & id) const
+{
+    int   row    = m_tree->FindRowById (id);
+    int   last   = row;
+    int   parent = -1;
+    RECT  tree   = m_tree->GetBounds();
+    RECT  label  = {};
+    RECT  block  = {};
+
+
+
+    if (row < 0 || !m_tree->GetLabelTextRect (row, label))
+    {
+        return block;
+    }
+
+    for (int next = row + 1; next < m_tree->GetVisibleCount(); next++)
+    {
+        parent = m_tree->GetParentRow (next);
+
+        while (parent > row)
+        {
+            parent = m_tree->GetParentRow (parent);
+        }
+
+        if (parent != row)
+        {
+            break;
+        }
+
+        last = next;
+    }
+
+    block = RECT { tree.left, label.top, tree.right, (std::min) (tree.bottom, label.bottom + (last - row) * m_tree->GetRowHeight()) };
+
+    return block;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ExplorerTreePane::RevealLocationInTree
 //
 //  Expands This PC, or with the all-folders option on the desktop, down to the

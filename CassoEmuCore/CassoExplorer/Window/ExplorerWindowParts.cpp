@@ -95,7 +95,7 @@ ExplorerWindowParts::ExplorerWindowParts (IExplorerWindow             & window,
                  .commandManager   = commandManager,
                  .verbs            = verbs,
                  .imageTools       = imageTools,
-                 .clipboard          = clipboard,
+                 .clipboard        = clipboard,
                  .prompts          = prompts,
                  .deletion         = deletion,
                  .undo             = undo,
@@ -112,7 +112,8 @@ ExplorerWindowParts::ExplorerWindowParts (IExplorerWindow             & window,
                  .treePane         = treePane,
                  .pickerMode       = pickerMode,
                  .pickerBar        = pickerBar,
-                 .pickerSearch     = pickerSearch }
+                 .pickerSearch     = pickerSearch,
+                 .walkthroughs     = walkthroughs }
 {
 }
 

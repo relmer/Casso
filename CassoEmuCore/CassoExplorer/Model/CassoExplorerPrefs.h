@@ -144,6 +144,12 @@ struct CassoExplorerPrefs
     //  Whether the explanation before the storage card broker's UAC prompt
     //  was turned off with its "Don't show this again" checkbox.
     bool                   skipElevationNotice = false;
+    //  The walkthroughs already seen, by topic key, such as "general". A key
+    //  this build doesn't know is kept and written back.
+    std::set<std::string>  walkthroughsSeen;
+    //  Whether a topic's walkthrough opens the first time its feature is
+    //  reached.
+    bool                   autoWalkthroughs    = true;
 
     //  Whether a BASIC listing shows where each line starts in memory.
     bool                   lineAddresses   = false;
