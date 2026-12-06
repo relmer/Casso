@@ -1121,6 +1121,7 @@ void BlockInspectorPanel::ShowIssues()
     }
 
     m_map->SetIssues (std::move (issues));
+    m_issuesChip->SetVisible (m_map->HasIssues());
 
     if (m_model->IsOpen() && m_issuesFitFile != &m_model->GetFile())
     {

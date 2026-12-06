@@ -1127,6 +1127,50 @@ void PlatterOverlays::GetIssues (vector<Issue> & outIssues) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  PlatterOverlays::HasIssues
+//
+//  Whether GetIssues would return any issue: a bad or unverified sector, or
+//  an error or warning finding, on any whole track analyzed so far.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PlatterOverlays::HasIssues() const
+{
+    for (int qt = 0; qt < static_cast<int> (PlatterRenderer::kRingCount); qt += DiskImage::kQuarterTracksPerWholeTrack)
+    {
+        const TrackAnalysis *  track = m_view.GetRingTrack (qt);
+
+        if (track == nullptr || track->framed.cellCount == 0)
+        {
+            continue;
+        }
+
+        for (const AnalyzedSector & s : track->sectors)
+        {
+            if (IsIssue (s.state) && s.addressField >= 0)
+            {
+                return true;
+            }
+        }
+
+        for (const Finding & f : track->findings)
+        {
+            if (IsIssue (f))
+            {
+                return true;
+            }
+        }
+    }
+
+    return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  PlatterOverlays::OutlineIssue
 //
 //  A stretch of a ring boxed in one color over a dark edge, so the box is

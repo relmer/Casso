@@ -320,7 +320,9 @@ void PlatterCorners::Update()
     bool            isReads      = isShown && m_session.host->GetDriveCount() > 0 && m_session.IsWindowDiskA();
     bool            isDiffs      = isShown && m_session.comparison.IsComparing();
     bool            isFiles      = isShown && m_session.GetFileMap() != nullptr && m_session.GetFileMap()->notMapped == NotMappedReason::None;
-    bool            isRelayout   = isReads != m_readsChip->IsVisible() || isDiffs != m_diffsChip->IsVisible() || isFiles != m_filesChip->IsVisible();
+    bool            isIssues     = isShown && GetPlatter().HasIssues();
+    bool            isRelayout   = isReads != m_readsChip->IsVisible() || isDiffs != m_diffsChip->IsVisible() || isFiles != m_filesChip->IsVisible() ||
+                                   isIssues != m_issuesChip->IsVisible();
     bool            isSliderOut  = isShown && IsSliderWanted();
     vector<double>  stops        = GetPlatter().GetZoomStops();
 
@@ -336,6 +338,7 @@ void PlatterCorners::Update()
     m_writesChip->SetVisible (isReads);
     m_scansChip->SetVisible  (isReads);
     m_diffsChip->SetVisible (isDiffs);
+    m_issuesChip->SetVisible (isIssues);
     m_issuesChip->SetOn (m_session.context.isIssuesOverlay);
     m_filesChip->SetOn (m_session.context.isFilesOverlay);
     m_readsChip->SetOn (m_session.context.isReadsOverlay);

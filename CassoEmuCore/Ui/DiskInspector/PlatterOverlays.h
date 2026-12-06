@@ -51,6 +51,7 @@ public:
     void                                 PaintDiffs       (IDxuiPainter & painter, const PlatterPlacement & view);
     void                                 PaintIssues      (IDxuiPainter & painter, const PlatterPlacement & view) const;
     void                                 GetIssues        (vector<Issue> & outIssues) const;
+    bool                                 HasIssues        () const;
 
     //  Whether the last paint drew a red issue box, which pulses.
     bool                                 HasErrorIssues   () const { return m_hasErrors; }

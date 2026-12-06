@@ -61,6 +61,9 @@ public:
     //  Whether red issue boxes are on screen, pulsing.
     bool  IsPulsing () const;
 
+    //  Whether the disk has any issue for the issues overlay to box.
+    bool  HasIssues () const;
+
     //  Whether the selected ring is outlined; off for the preview's thumbnail.
     void  SetSelectionShown (bool isShown) { m_isSelectionShown = isShown; }
 
