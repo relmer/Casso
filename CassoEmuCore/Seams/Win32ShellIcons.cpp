@@ -9,6 +9,7 @@
 
 #include "CassoExplorer/Model/LaunchCommand.h"
 #include "Devices/Printer/PngCodec.h"
+#include "Ui/InkWriter.h"
 
 
 
@@ -137,8 +138,8 @@ bool Win32ShellIcons::TakeLoaded()
 //
 //  Win32ShellIcons::StoreIcon
 //
-//  Per-path icons are the only ones whose number grows with what is browsed,
-//  so past s_kMaxCachedIcons they are all dropped and read again as they are
+//  Per-path icons and written cassettes are the only ones whose number grows
+//  with what is browsed, so past s_kMaxCachedIcons they are all dropped and read again as they are
 //  drawn. A failure is stored too, with when it happened, so it is read
 //  again after s_kRetryFailedMs rather than on every repaint. An icon by
 //  extension is retried the same way; otherwise, after one failed read,
@@ -161,7 +162,8 @@ void Win32ShellIcons::StoreIcon (const std::wstring & key, std::shared_ptr<const
 
     if (m_cache.size() > s_kMaxCachedIcons)
     {
-        std::erase_if (m_cache, [] (const auto & entry) { return entry.first.find (L"*path:") != std::wstring::npos; });
+        std::erase_if (m_cache, [] (const auto & entry) { return entry.first.find (L"*path:") != std::wstring::npos
+                                                              || entry.first.find (L"*tape:") != std::wstring::npos; });
         m_failedAt.clear();
     }
 }
@@ -286,6 +288,66 @@ std::shared_ptr<const DxuiIconImage> Win32ShellIcons::GetForDiskImage (const std
     }
 
     return m_lastThumbnails.contains (path) ? m_lastThumbnails[path] : floppy;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Win32ShellIcons::GetForTapeImage
+//
+//  The title goes where the recorder's cassette has it: across the label
+//  below the hubs, in the model's millimeters. The icon draws the cassette,
+//  99 mm wide, with a 1.5 mm margin each side, across its width.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::shared_ptr<const DxuiIconImage> Win32ShellIcons::GetForTapeImage (const std::wstring & title)
+{
+    constexpr float  kAcrossMm      = 102.0f;
+    constexpr float  kTitleHalfWMm  = 40.0f;   // from the cassette's center
+    constexpr float  kTitleTopMm    = 4.0f;    // below the cassette's center
+    constexpr float  kTitleBottomMm = 19.5f;
+
+    std::shared_ptr<const DxuiIconImage>  cassette = GetForKind (Kind::TapeImage);
+    std::wstring                          key      = GetSizedKey (L"*tape:" + title);
+    auto                                  found    = m_cache.find (key);
+    std::shared_ptr<DxuiIconImage>        written;
+    HRESULT                               hr       = S_OK;
+    float                                 scale    = 0.0f;
+    float                                 center   = 0.0f;
+
+
+
+    if (cassette == nullptr || title.empty() || m_sizePx < s_kWrittenTapeFromPx)
+    {
+        return cassette;
+    }
+
+    if (found != m_cache.end())
+    {
+        return (found->second != nullptr) ? found->second : cassette;
+    }
+
+    scale   = (float) cassette->width / kAcrossMm;
+    center  = (float) cassette->width * 0.5f;
+    written = std::make_shared<DxuiIconImage>();
+
+    hr = m_inkPen.Begin (*cassette);
+
+    if (SUCCEEDED (hr))
+    {
+        InkWriter::WriteLarge (m_inkPen, title, center - kTitleHalfWMm * scale, center + kTitleTopMm * scale,
+                               2.0f * kTitleHalfWMm * scale, (kTitleBottomMm - kTitleTopMm) * scale);
+
+        hr = m_inkPen.End (*written);
+    }
+
+    StoreIcon (key, SUCCEEDED (hr) ? written : nullptr);
+
+    return SUCCEEDED (hr) ? written : cassette;
 }
 
 
@@ -1628,6 +1690,12 @@ std::shared_ptr<const DxuiIconImage> Win32ShellIcons::GetForKind (Kind kind)
     if (kind == Kind::DiskImage)
     {
         return Remember (key, (HICON) LoadImageW (GetModuleHandleW (nullptr), MAKEINTRESOURCEW (IDI_DISK_IMAGE), IMAGE_ICON, m_sizePx, m_sizePx, 0));
+    }
+
+    //  A tape recording is a compact cassette, from this program's resources.
+    if (kind == Kind::TapeImage)
+    {
+        return Remember (key, (HICON) LoadImageW (GetModuleHandleW (nullptr), MAKEINTRESOURCEW (IDI_TAPE_IMAGE), IMAGE_ICON, m_sizePx, m_sizePx, 0));
     }
 
     //  An Apple II on a link is an apple, from this program's resources, in
