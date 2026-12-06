@@ -15,9 +15,9 @@ Entries before versioning was introduced use dates only.
 
 ### Fixed
 
-- Write flux tracks when writing a WOZ file with flux data to disk
-- Write every track when writing a WOZ file with data only on half tracks
-  to disk
+- Convert flux tracks to nibbles when writing a WOZ file to disk
+- Write the data on half tracks when writing a WOZ file that uses them to
+  disk
 
 ## [1.33.1] - 2026-12-05: The one with the disk format and syntax highlighting that time forgot
 
