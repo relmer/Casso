@@ -584,11 +584,12 @@ public:
     //  A WOZ track at quarter track 0, packed as a WOZ stores it: runs of sync
     //  bytes, each followed by nibbles that differ with the seed. A flux track
     //  has the same bits as flux at the nominal cell.
-    static WozSyntheticTrack MakeWozTrack (uint32_t seed, bool isFlux)
+    static WozSyntheticTrack MakeWozTrack (uint32_t seed, bool isFlux, double firstCell = FluxTestImages::kNominalCellTicks, double secondCell = FluxTestImages::kNominalCellTicks)
     {
-        static constexpr size_t  kSectors = 16;
-        static constexpr size_t  kSyncs   = 20;
-        static constexpr size_t  kNibbles = 340;
+        static constexpr size_t  kSectors   = 16;
+        static constexpr size_t  kSyncs     = 20;
+        static constexpr size_t  kNibbles   = 340;
+        static constexpr size_t  kGroupBits = 64;
 
         Bits               bits;
         std::vector<Byte>  packed;
@@ -619,7 +620,7 @@ public:
 
         track.isFlux        = isFlux;
         track.bitCount      = bits.size();
-        track.data          = isFlux ? FluxTestImages::BitsToNominalFlux (packed, bits.size()) : packed;
+        track.data          = isFlux ? FluxTestImages::BitsToFlux (packed, bits.size(), FluxTestImages::MakeAlternating (bits.size(), kGroupBits, firstCell, secondCell)) : packed;
         track.quarterTracks = { 0 };
 
         return track;
@@ -734,6 +735,41 @@ public:
         Assert::AreEqual ((size_t) 1, tracks.size());
         Assert::IsFalse  (fromBitTrack.values == tracks[0].stream.values, L"the bit track isn't the one written");
         AssertSameBits   (expected, tracks[0].stream);
+    }
+
+
+    //  A flux track written in groups of fast and slow cells, as a disk whose
+    //  copy protection is in its bit rate, is marked and gets a line in the
+    //  log. A track at one bit rate, a little off the nominal one, isn't.
+    TEST_METHOD (GetImageTracks_MarksAFluxTrack_WhoseBitRateVaries)
+    {
+        static constexpr double  kFast     = FluxTestImages::kNominalCellTicks * 0.955;
+        static constexpr double  kSlow     = FluxTestImages::kNominalCellTicks * 1.04;
+        static constexpr double  kSlowDisk = FluxTestImages::kNominalCellTicks * 1.01;
+
+        HRESULT                     hr      = S_OK;
+        std::vector<Byte>           varied  = MakeWoz ({ MakeWozTrack (7, true, kFast, kSlow) });
+        std::vector<Byte>           steady  = MakeWoz ({ MakeWozTrack (7, true, kSlowDisk, kSlowDisk) });
+        std::vector<RawWriteTrack>  tracks;
+        std::vector<RawWriteSkip>   skipped;
+        int                         tooLong = -1;
+
+
+
+        hr = RawWriteStream::GetImageTracks (varied, tracks, skipped, tooLong);
+
+        Assert::IsTrue   (SUCCEEDED (hr));
+        Assert::AreEqual ((size_t) 1, tracks.size());
+        Assert::IsTrue   (tracks[0].hasVariedBitRate);
+        Assert::AreEqual (std::string ("The bit rate of track 0 varies along the track, and a raw write has one bit rate. Copy protection that depends on the bit rate fails on the copy."),
+                          RawWriteStream::DescribeVariedBitRate (tracks));
+
+        hr = RawWriteStream::GetImageTracks (steady, tracks, skipped, tooLong);
+
+        Assert::IsTrue   (SUCCEEDED (hr));
+        Assert::AreEqual ((size_t) 1, tracks.size());
+        Assert::IsFalse  (tracks[0].hasVariedBitRate);
+        Assert::AreEqual (std::string(), RawWriteStream::DescribeVariedBitRate (tracks));
     }
 
 

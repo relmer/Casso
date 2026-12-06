@@ -91,8 +91,10 @@ public:
     //  data separator decodes them (FluxBitView). The module writes at the
     //  controller's fixed cell, so flux timing finer than a cell can't be
     //  written.
-    //  False when the slot has no bits.
-    static bool    TryFromSlot (const DiskImage & image, int slot, RawWriteStream & outStream);
+    //  False when the slot has no bits. outVariedBitRate is set for a flux
+    //  track whose bit rate varies along it (FluxBitView::HasVariedBitRate),
+    //  which the write can't copy.
+    static bool    TryFromSlot (const DiskImage & image, int slot, RawWriteStream & outStream, bool & outVariedBitRate);
 
     //  The length of the first revolution of a nibble track: the first
     //  length from s_kMinRevolution at which s_kMatchBytes nibbles repeat.
@@ -138,6 +140,9 @@ public:
     //  there are none.
     static std::string  DescribeTrack   (const RawWriteTrack & track, const RawWriteFit & fit);
     static std::string  DescribeSkipped (const std::vector<RawWriteSkip> & skipped);
+
+    //  One line for the tracks whose bit rate varies, or none.
+    static std::string  DescribeVariedBitRate (const std::vector<RawWriteTrack> & tracks);
 
     //  The stream rotated to start at its seam (FindSeam), the middle of a
     //  sync run, with at least s_kSeamSyncs sync bytes ahead of the seam, so
@@ -264,8 +269,9 @@ private:
 //  A track of a raw image to write, at its quarter-track position.
 struct RawWriteTrack
 {
-    int                                     position = 0;
+    int                                     position         = 0;
     RawWriteStream                          stream;
-    bool                                    isErase  = false;    // sync bytes in place of a whole track beside a half track (DropOffCenterReads), or before a plan's arcs
+    bool                                    isErase          = false;    // sync bytes in place of a whole track beside a half track (DropOffCenterReads), or before a plan's arcs
+    bool                                    hasVariedBitRate = false;    // a flux track with a bit rate that varies along it, written at one bit rate
     std::shared_ptr<const RawWriteArcPlan>  plan;                // the arcs written from this position on, in place of a stream
 };

@@ -310,7 +310,7 @@ size_t RawWriteStream::FindRevolution (std::span<const Byte> nibbles)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool RawWriteStream::TryFromSlot (const DiskImage & image, int slot, RawWriteStream & outStream)
+bool RawWriteStream::TryFromSlot (const DiskImage & image, int slot, RawWriteStream & outStream, bool & outVariedBitRate)
 {
     FluxBitView                fluxView;
     TrackBitReader::TrackBits  source  = TrackBitReader::GetTrackBits (image, slot, fluxView);
@@ -319,10 +319,14 @@ bool RawWriteStream::TryFromSlot (const DiskImage & image, int slot, RawWriteStr
 
 
 
+    outVariedBitRate = false;
+
     if (hasBits)
     {
         TrackBitReader::UnpackBits (*source.bits, 0, source.bitCount, bits);
         FromBits (bits, outStream);
+
+        outVariedBitRate = image.GetTrackKind (slot) == TrackKind::Flux && fluxView.HasVariedBitRate();
     }
 
     return hasBits;
@@ -789,7 +793,7 @@ HRESULT RawWriteStream::GetImageTracks (std::span<const Byte> fileBytes, std::ve
                 continue;
             }
 
-            if (!TryFromSlot (image, slot, entry.stream))
+            if (!TryFromSlot (image, slot, entry.stream, entry.hasVariedBitRate))
             {
                 empty.push_back ({ position, RawWriteSkip::Reason::NoBits });
                 continue;
@@ -1104,6 +1108,36 @@ std::string RawWriteStream::DescribeSkipped (const std::vector<RawWriteSkip> & s
     second = DescribeReason (noBits, "it is a flux track with no data", "they are flux tracks with no data");
 
     return first + (first.empty() || second.empty() ? "" : " ") + second;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWriteStream::DescribeVariedBitRate
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string RawWriteStream::DescribeVariedBitRate (const std::vector<RawWriteTrack> & tracks)
+{
+    std::string  list;
+    size_t       count = 0;
+
+
+
+    for (const RawWriteTrack & track : tracks)
+    {
+        if (track.hasVariedBitRate)
+        {
+            list += (list.empty() ? "" : ", ") + FormatPosition (track.position);
+            count++;
+        }
+    }
+
+    return list.empty() ? list : std::format ("The bit rate of {} {} varies along the track, and a raw write has one bit rate. Copy protection that depends on the bit rate fails on the copy.",
+                                              count == 1 ? "track" : "tracks", list);
 }
 
 

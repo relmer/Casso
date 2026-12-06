@@ -330,6 +330,10 @@ public:
 
         AssertSucceeded (RawWriteStream::GetImageTracks (file, tracks, skipped, tooLong));
 
+        //  The lines the activity log has ahead of the tracks.
+        Logger::WriteMessage ((RawWriteStream::DescribeSkipped (skipped) + "\n").c_str());
+        Logger::WriteMessage ((RawWriteStream::DescribeVariedBitRate (tracks) + "\n").c_str());
+
         //  CASSO_RAW_WRITE_TURN sets every track to that many bits of sync
         //  bytes, for a drive slower than the emulated disk's tracks allow.
         if (GetEnvironmentVariableW (L"CASSO_RAW_WRITE_TURN", path, MAX_PATH) != 0)

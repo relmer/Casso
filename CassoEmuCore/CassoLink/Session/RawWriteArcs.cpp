@@ -928,14 +928,15 @@ bool RawWriteArcs::AreAtOneAngle (const RawWriteArcPlan::Arc & first, const RawW
 
 HRESULT RawWriteArcs::PlanImage (std::span<const Byte> fileBytes, std::vector<RawWriteArcPlan> & outPlans, std::vector<RawWriteArcGroup> & outGroups)
 {
-    HRESULT                        hr   = S_OK;
+    HRESULT                        hr     = S_OK;
     DiskImage                      image;
     std::vector<Byte>              raw (fileBytes.begin(), fileBytes.end());
     std::map<int, RawWriteStream>  streams;
     std::vector<Source>            sources;
     RawWriteStream                 stream;
     RawWriteArcPlan                plan;
-    double                         lean = 0.0;
+    double                         lean   = 0.0;
+    bool                           varied = false;
 
 
 
@@ -954,7 +955,7 @@ HRESULT RawWriteArcs::PlanImage (std::span<const Byte> fileBytes, std::vector<Ra
             continue;
         }
 
-        if (!streams.contains (slot) && RawWriteStream::TryFromSlot (image, slot, stream))
+        if (!streams.contains (slot) && RawWriteStream::TryFromSlot (image, slot, stream, varied))
         {
             streams[slot] = std::move (stream);
         }

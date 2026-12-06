@@ -8,6 +8,12 @@ Entries before versioning was introduced use dates only.
 
 ## [Unreleased]
 
+### Added
+
+- CassoLink's activity log lists the tracks of a WOZ image whose bit rate
+  varies along the track. A raw write can't copy that, so copy protection
+  that depends on it fails on the written disk.
+
 ### Fixed
 
 - Writing a WOZ image to an Apple's drive over CassoLink writes the tracks

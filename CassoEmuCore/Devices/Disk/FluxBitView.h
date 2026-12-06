@@ -33,6 +33,11 @@ public:
     size_t                  GetBitCount     () const { return m_bitCount; }
     uint64_t                GetTickForBit   (size_t bitIndex) const;
 
+    //  Whether the cell length differs from one short stretch of the track
+    //  to the next by more than a drive's speed does, as on a disk written
+    //  with a fast and a slow bit rate for copy protection.
+    bool                    HasVariedBitRate() const;
+
 private:
     vector<Byte>            m_bits;
     size_t                  m_bitCount = 0;
