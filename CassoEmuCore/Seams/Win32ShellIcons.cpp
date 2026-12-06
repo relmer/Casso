@@ -306,18 +306,17 @@ std::shared_ptr<const DxuiIconImage> Win32ShellIcons::GetForDiskImage (const std
 
 std::shared_ptr<const DxuiIconImage> Win32ShellIcons::GetForTapeImage (const std::wstring & title)
 {
-    constexpr float  kAcrossMm      = 102.0f;
-    constexpr float  kTitleHalfWMm  = 40.0f;   // from the cassette's center
-    constexpr float  kTitleTopMm    = 4.0f;    // below the cassette's center
-    constexpr float  kTitleBottomMm = 19.5f;
-
-    std::shared_ptr<const DxuiIconImage>  cassette = GetForKind (Kind::TapeImage);
-    std::wstring                          key      = GetSizedKey (L"*tape:" + title);
-    auto                                  found    = m_cache.find (key);
+    constexpr float                       kAcrossMm      = 102.0f;
+    constexpr float                       kTitleHalfWMm  = 40.0f;   // from the cassette's center
+    constexpr float                       kTitleTopMm    = 4.0f;    // below the cassette's center
+    constexpr float                       kTitleBottomMm = 19.5f;
+    std::shared_ptr<const DxuiIconImage>  cassette       = GetForKind (Kind::TapeImage);
+    std::wstring                          key            = GetSizedKey (L"*tape:" + title);
+    auto                                  found          = m_cache.find (key);
     std::shared_ptr<DxuiIconImage>        written;
-    HRESULT                               hr       = S_OK;
-    float                                 scale    = 0.0f;
-    float                                 center   = 0.0f;
+    HRESULT                               hr             = S_OK;
+    float                                 scale          = 0.0f;
+    float                                 center         = 0.0f;
 
 
 

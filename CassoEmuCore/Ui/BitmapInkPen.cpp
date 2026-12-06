@@ -16,6 +16,7 @@ HRESULT BitmapInkPen::Begin (const DxuiIconImage & background)
 {
     HRESULT                        hr     = S_OK;
     UINT                           stride = (UINT) background.width * sizeof (uint32_t);
+    size_t                         pixels = background.bgraPremul.size();
     D2D1_RENDER_TARGET_PROPERTIES  props  = D2D1::RenderTargetProperties (D2D1_RENDER_TARGET_TYPE_SOFTWARE,
                                                                           D2D1::PixelFormat (DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED),
                                                                           96.0f, 96.0f);
@@ -23,7 +24,7 @@ HRESULT BitmapInkPen::Begin (const DxuiIconImage & background)
 
 
     CBRAEx (background.width > 0 && background.height > 0, E_INVALIDARG);
-    CBRAEx (background.bgraPremul.size() == (size_t) background.width * background.height, E_INVALIDARG);
+    CBRAEx (pixels == (size_t) background.width * background.height, E_INVALIDARG);
 
     hr = CreateFactories();
     CHR (hr);
@@ -101,11 +102,10 @@ Error:
 
 float BitmapInkPen::MeasureLetter (wchar_t letter, float sizePx)
 {
-    constexpr float  kUnboundedPx = 1.0e6f;
-
-    HRESULT                    hr      = S_OK;
+    constexpr float            kUnboundedPx = 1.0e6f;
+    HRESULT                    hr           = S_OK;
     ComPtr<IDWriteTextLayout>  layout;
-    DWRITE_TEXT_METRICS        metrics = {};
+    DWRITE_TEXT_METRICS        metrics      = {};
 
 
 
@@ -131,12 +131,11 @@ Error:
 
 void BitmapInkPen::MeasureLine (float sizePx, float & outHeight, float & outBaseline)
 {
-    constexpr float  kUnboundedPx = 1.0e6f;
-
-    HRESULT                    hr      = S_OK;
+    constexpr float            kUnboundedPx = 1.0e6f;
+    HRESULT                    hr           = S_OK;
     ComPtr<IDWriteTextLayout>  layout;
-    DWRITE_LINE_METRICS        line    = {};
-    UINT32                     count   = 0;
+    DWRITE_LINE_METRICS        line         = {};
+    UINT32                     count        = 0;
 
 
 
