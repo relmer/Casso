@@ -40,7 +40,7 @@ TEST_CLASS (CassoLinkMameSiderTests)
 public:
 
     static constexpr uint16_t  kPort          = 19806;
-    static constexpr DWORD     kBaud          = 9600;
+    static constexpr DWORD     kBaud          = 115200;     // Mame.ps1 sets IIeSider's null modem to 115,200
     static constexpr DWORD     kConnectMs     = 240'000;
     static constexpr DWORD     kOperationMs   = 120'000;
     static constexpr DWORD     kExitMs        = 120'000;

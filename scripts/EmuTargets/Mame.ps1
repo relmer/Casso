@@ -35,7 +35,10 @@
                  C600G. -HardImage supplies the hard disk and -ExtractHard
                  copies it back out. The ROM, xebec-103684c.rom, is copied to
                  MAME's roms\a2sider1 from Casso's data folder if it isn't
-                 there; scripts\FetchRoms.ps1 fetches it.
+                 there; scripts\FetchRoms.ps1 fetches it. The serial link
+                 runs at 115,200 baud: MAME reads its configuration from
+                 %TEMP%\CassoEmuTargets\cfg-IIeSider, which sets the null
+                 modem's speed, so MAME's cfg folder isn't changed.
       AppleIII   apple3, the serial port connecting to a listening Wi-Fi modem
                  connection.
 
@@ -219,6 +222,28 @@ if ($Target -eq 'IIeSider')
 
         $machine += @('-hard', "`"$hardChd`"")
     }
+
+    #  MAME's null modem runs at 9,600 baud unless the machine's configuration
+    #  sets another speed. The file is written again for each run, since MAME
+    #  writes its settings back when it exits.
+    $cfgFolder = Join-Path $env:TEMP 'CassoEmuTargets\cfg-IIeSider'
+    $nullModem = ':sl2:ssc:rs232:null_modem'
+    $baud115k  = 13
+
+    New-Item -ItemType Directory -Force $cfgFolder | Out-Null
+    Set-Content (Join-Path $cfgFolder 'apple2ee.cfg') @"
+<?xml version="1.0"?>
+<mameconfig version="10">
+    <system name="apple2ee">
+        <input>
+            <port tag="$($nullModem):RS232_TXBAUD" type="CONFIG" mask="255" defvalue="7" value="$baud115k" />
+            <port tag="$($nullModem):RS232_RXBAUD" type="CONFIG" mask="255" defvalue="7" value="$baud115k" />
+        </input>
+    </system>
+</mameconfig>
+"@
+
+    $machine += @('-cfg_directory', "`"$cfgFolder`"")
 }
 
 if ($Target -in 'IIgsSsc', 'IIeSuperDrive')
