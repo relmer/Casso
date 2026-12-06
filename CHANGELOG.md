@@ -14,6 +14,22 @@ Entries before versioning was introduced use dates only.
 
 - Syntax coloring for Pascal and Fortran source in the preview: Apple Pascal
   textfiles, and `.PAS`, `.FOR` and `.FTN` files on CP/M disks or the PC.
+- Previews for GIF, PNG, JPEG and BMP pictures on Apple disks. Animated GIFs
+  and IIgs PaintWorks animations are animated. Click to pause.
+- More labels in disassembly: the IIgs registers and vectors, the //e firmware
+  entries, and the BASIC.SYSTEM global page. A store to a soft switch is
+  labeled with the switch's write label.
+
+### Changed
+
+- The issues checkbox in the Disk Inspector and Block Inspector is hidden when
+  a disk has no issues.
+- In the icon views, the new-file dot is small and beside the name.
+
+### Fixed
+
+- A long disk image type description in the picker wraps instead of being cut
+  off.
 
 ## [1.33.0] - 2026-12-04: The one with Casso Explorer and the Apple to test it on
 
