@@ -16,7 +16,9 @@
 #include "CassoLink/LinkFault.h"
 #include "Core/TextEncoding.h"
 #include "Seams/IHostDialogs.h"
+#include "Seams/Win32DiskFileIo.h"
 #include "Seams/Win32HostDialogs.h"
+#include "CassoLink/Session/SiderReportFolderOutput.h"
 #include "CassoExplorer/Window/Managers/ExplorerLayout.h"
 #include "CassoExplorer/Window/Managers/ExplorerDragDrop.h"
 #include "CassoExplorer/Window/Managers/ExplorerMenus.h"
@@ -25,6 +27,7 @@
 #include "CassoExplorer/Window/Panes/ExplorerStatusBar.h"
 #include "CassoExplorer/Window/Panes/ExplorerListPane.h"
 #include "CassoExplorer/Window/Managers/ExplorerPreviewManager.h"
+#include "CassoExplorer/Actions/ActionsSiderReport.h"
 #include "CassoExplorer/Actions/ActionsTypes.h"
 #include "Core/AppMessages.h"
 #include "Core/AppTimerIds.h"
@@ -768,8 +771,9 @@ void CassoLinkManager::AddConnectionRows (std::vector<DxuiPopupMenuItem> & items
         AddConnectionGroup (items, name, saved);
 
         items.push_back (DxuiPopupMenuItem::ForSeparator());
-        AddBootstrapRow (items, name);
-        AddSaveDiskRow  (items, name);
+        AddBootstrapRow   (items, name);
+        AddSaveDiskRow    (items, name);
+        AddSiderReportRow (items, name);
 
 #if defined (_DEBUG)
         items.push_back (DxuiPopupMenuItem::ForSeparator());
@@ -889,6 +893,86 @@ void CassoLinkManager::AddSaveDiskRow (std::vector<DxuiPopupMenuItem> & items, c
     {
         m_context.menus.AddMenuCommand (items, L"&Save CassoLink disk image...", [this, name]() { m_context.linkDrives.SaveLinkDisk (name); });
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkManager::AddSiderReportRow
+//
+//  For a connected link, with or without a Sider; the report checks for one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoLinkManager::AddSiderReportRow (std::vector<DxuiPopupMenuItem> & items, const std::string & name)
+{
+    if (IsConnectionReplying (name))
+    {
+        m_context.menus.AddMenuCommand (items, ActionsSiderReport::kpszMenuLabel, [this, name]() { RunSiderReport (name); });
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkManager::RunSiderReport
+//
+//  The folder the files go in, then the report on the link. The offer to
+//  pull the whole drive and the finish message appear from its
+//  completions.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoLinkManager::RunSiderReport (const std::string & name)
+{
+    static constexpr double              kMsPerSecond = 1000.0;
+    HRESULT                              hr           = S_OK;
+    std::filesystem::path                picked;
+    bool                                 chosen       = false;
+    CassoLinkSettings                    settings;
+    SYSTEMTIME                           today        = {};
+    std::shared_ptr<IDiskFileIo>         io           = std::make_shared<Win32DiskFileIo>();
+    std::shared_ptr<ActionsSiderReport>  job;
+    HWND                                 owner        = m_context.window.GetHwnd();
+    bool                                 found        = m_context.app.links != nullptr && m_context.linkDrives.TryFindLink (name, settings);
+
+
+
+    BAIL_OUT_IF (!found, S_OK);
+
+    hr = m_context.dialogs.PickFolder (owner, picked, chosen);
+    CHR (hr);
+    BAIL_OUT_IF (!chosen, S_OK);
+
+    GetLocalTime (&today);
+
+    job = std::make_shared<ActionsSiderReport> (io, std::make_unique<SiderReportFolderOutput> (io, TextEncoding::WideToNarrow (picked.wstring())), picked.wstring(),
+                                                ActionsSiderReport::MakeInfo (settings, today), [] () { return GetTickCount64() / kMsPerSecond; });
+
+    hr = ActionsSiderReport::Start (*m_context.app.links, m_siderGuard, name, job, [this] (const std::wstring & text)
+    {
+        return DxuiMessageBox (m_context.window.GetHwnd(), m_context.theme, text.c_str(), ActionsSiderReport::kpszTitle, MB_YESNO | MB_ICONQUESTION) == IDYES;
+    },
+    [this] (const std::wstring & text)
+    {
+        m_context.window.ShowMessage (text, MB_ICONINFORMATION);
+    });
+
+    if (FAILED (hr))
+    {
+        m_context.window.ShowMessage (ActionsSiderReport::kpszNotStarted, MB_ICONERROR);
+    }
+
+    HandleConnectionChanged();
+
+Error:
+    IGNORE_RETURN_VALUE (hr, S_OK);
 }
 
 

@@ -78,6 +78,9 @@ public:
     //  written as far as the report went.
     HRESULT  Run ();
 
+    //  Whether the probe found a Sider card in any slot.
+    bool                          HasSider      () const { return m_hasSider; }
+
     //  The whole-drive unit found, for the pull; false with no Sider or no
     //  unit.
     bool                          HasWholeDrive () const { return m_hasUnit; }
@@ -161,6 +164,7 @@ private:
     std::vector<Byte>                   m_binary;
     std::set<uint32_t>                  m_sectorsSaved;
     Byte                                m_slot      = 0;
+    bool                                m_hasSider  = false;
     bool                                m_hasUnit   = false;
     CassoLinkBlockDevice                m_unit;
     std::unique_ptr<SiderReportStore>   m_store;

@@ -189,15 +189,18 @@ HRESULT SiderReport::Run()
     m_sectorsSaved.clear();
     m_partitions.clear();
     m_failure.reset();
-    m_table   = {};
-    m_slot    = 0;
-    m_hasUnit = false;
+    m_table    = {};
+    m_slot     = 0;
+    m_hasSider = false;
+    m_hasUnit  = false;
 
     WriteReportSection();
 
     ReportProgress (s_kpszStepSlots, 0.0);
     hr = ProbeSlots (found);
     IGNORE_RETURN_VALUE (hr, S_OK);
+
+    m_hasSider = found;
     BAIL_OUT_IF (!found, S_OK);
 
     canceled = IsCanceled();

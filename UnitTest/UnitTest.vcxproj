@@ -760,6 +760,7 @@
     <ClCompile Include="CassoExplorer\VolumeLabelActionsTests.cpp" />
     <ClCompile Include="CassoExplorer\LinkDiskActionsTests.cpp" />
     <ClCompile Include="CassoExplorer\DriveImageActionsTests.cpp" />
+    <ClCompile Include="CassoExplorer\SiderReportActionsTests.cpp" />
     <ClCompile Include="CassoExplorer\LinkCompletionGuardTests.cpp" />
     <ClCompile Include="CassoExplorer\FileAssociationsTests.cpp" />
     <ClCompile Include="CassoExplorer\Win32ShellMenuHandlersTests.cpp" />

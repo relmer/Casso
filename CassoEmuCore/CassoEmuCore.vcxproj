@@ -322,6 +322,8 @@
     <ClCompile Include="CassoLink\Session\LinkImageSource.cpp" />
     <ClCompile Include="CassoLink\Session\CassoLinkThirteenSector.cpp" />
     <ClCompile Include="CassoLink\Session\SiderReport.cpp" />
+    <ClCompile Include="CassoLink\Session\SiderReportBlockIo.cpp" />
+    <ClCompile Include="CassoLink\Session\SiderReportFolderOutput.cpp" />
     <ClCompile Include="CassoLink\Session\SiderReportLink.cpp" />
     <ClCompile Include="CassoLink\Session\SiderReportStore.cpp" />
     <ClCompile Include="CassoLink\Session\RawWriteArcs.cpp" />
@@ -501,6 +503,7 @@
     <ClCompile Include="CassoExplorer\Actions\ActionsAppleDrive.cpp" />
     <ClCompile Include="CassoExplorer\Actions\ActionsCopy.cpp" />
     <ClCompile Include="CassoExplorer\Actions\ActionsArchive.cpp" />
+    <ClCompile Include="CassoExplorer\Actions\ActionsSiderReport.cpp" />
     <ClCompile Include="CassoExplorer\Actions\ActionsTape.cpp" />
     <ClCompile Include="CassoExplorer\Actions\ActionsLinkDisk.cpp" />
     <ClCompile Include="CassoExplorer\Actions\ActionsDriveImage.cpp" />
@@ -1866,6 +1869,7 @@
     <ClInclude Include="CassoExplorer\Actions\ActionsAppleDrive.h" />
     <ClInclude Include="CassoExplorer\Actions\ActionsCopy.h" />
     <ClInclude Include="CassoExplorer\Actions\ActionsArchive.h" />
+    <ClInclude Include="CassoExplorer\Actions\ActionsSiderReport.h" />
     <ClInclude Include="CassoExplorer\Actions\ActionsTape.h" />
     <ClInclude Include="CassoExplorer\Actions\ActionsLinkDisk.h" />
     <ClInclude Include="CassoExplorer\Actions\ActionsDriveImage.h" />
@@ -2358,6 +2362,8 @@
     <ClInclude Include="CassoLink\Session\LinkImageSource.h" />
     <ClInclude Include="CassoLink\Session\CassoLinkThirteenSector.h" />
     <ClInclude Include="CassoLink\Session\SiderReport.h" />
+    <ClInclude Include="CassoLink\Session\SiderReportBlockIo.h" />
+    <ClInclude Include="CassoLink\Session\SiderReportFolderOutput.h" />
     <ClInclude Include="CassoLink\Session\SiderReportLink.h" />
     <ClInclude Include="CassoLink\Session\SiderReportStore.h" />
     <ClInclude Include="CassoLink\Session\ISiderReportLink.h" />

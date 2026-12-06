@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "CassoExplorer/Actions/LinkCompletionGuard.h"
 #include "CassoExplorer/Model/Location.h"
 #include "CassoExplorer/Model/NewFileMarks.h"
 
@@ -99,6 +100,8 @@ private:
     void  AddConnectionGroup   (std::vector<DxuiPopupMenuItem> & items, const std::string & name, bool saved);
     void  AddBootstrapRow      (std::vector<DxuiPopupMenuItem> & items, const std::string & name);
     void  AddSaveDiskRow       (std::vector<DxuiPopupMenuItem> & items, const std::string & name);
+    void  AddSiderReportRow    (std::vector<DxuiPopupMenuItem> & items, const std::string & name);
+    void  RunSiderReport       (const std::string & name);
     void  AddSubmenu           (std::vector<DxuiPopupMenuItem> & items, const wchar_t * label, std::vector<DxuiPopupMenuItem> children);
 
     ExplorerContext  & m_context;
@@ -108,6 +111,10 @@ private:
     uint32_t           m_announcedChanges = 0;   // ILinkAnnouncements::GetChangeCount at the last look
     bool               m_linkJobsShown    = false;
     NewFileMarks       m_newFiles;                // the listed receiving folder's files that arrived since its last listing
+
+    //  The Sider report's completions, which do nothing once the window is
+    //  closed.
+    LinkCompletionGuard  m_siderGuard;
 
     //  The cassette bootstrap's audio, while PlaySound sends it from memory,
     //  the link it starts, and how many times it was sent.
