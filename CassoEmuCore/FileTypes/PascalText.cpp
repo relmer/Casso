@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "FileTypes/PascalText.h"
+#include "CassoExplorer/Model/LanguageSyntax.h"
 #include "FileTypes/TextCharset.h"
 #include "Machines/Apple2/Common/VolumeImage.h"
 
@@ -47,6 +48,8 @@ bool PascalText::Check (std::span<const Byte> bytes)
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  PascalText::Decode
+//
+//  A textfile that looks like a program or a unit is colored as Pascal.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -99,6 +102,11 @@ HRESULT PascalText::Decode (std::span<const Byte> bytes, const FileFacts & facts
     if (!line.empty())
     {
         outFile.lines.push_back (TextCharset::DecodeLine (line, options.charset));
+    }
+
+    if (LanguageSyntax::IsPascalSource (outFile.lines))
+    {
+        outFile.language = SourceLanguage::Pascal;
     }
 
 Error:

@@ -29,7 +29,6 @@ public:
     // custom click handler -- an auto-wired click that calls EndDialog(id).
     void  SetCommandId    (int id) { m_commandId = id; }
     int   GetCommandId    () const { return m_commandId; }
-    void  SetDpi          (UINT dpi) { m_scaler.SetDpi (dpi); }
 
     // Visual variant. Default uses the theme's neutral button tokens;
     // Primary fills with the theme accent (darkened to a WCAG 4.5:1
@@ -51,6 +50,10 @@ public:
     void  SetLinkColor        (uint32_t argb)   { m_linkColor = argb; }
     void  SetUnderlineOnHover (bool isUnderlined) { m_isUnderlinedOnHover = isUnderlined; }
 
+    // A Link's text centered in its box rather than at its left edge, for a
+    // link under centered text.
+    void  SetLinkCentered     (bool isCentered) { m_isLinkCentered = isCentered; }
+
     // How the label is trimmed when it does not fit the button's box. Off by
     // default: most buttons are sized to their label, and a caller that has
     // to show something longer than its box -- a path, a filename -- says so.
@@ -60,6 +63,11 @@ public:
     // themed accent outline, without promoting it to Primary.
     void  SetEmphasis  (bool on) { m_emphasis = on; }
     bool  IsEmphasized () const { return m_emphasis; }
+
+    // A button that is switched on and off, as a toolbar's toggles are: its
+    // emphasis is its checked state, and it reports the checkbox role.
+    void  SetIsToggle  (bool isToggle) { m_isToggle = isToggle; }
+    bool  IsToggle     () const        { return m_isToggle; }
 
     //  The label's face and size in DIPs, for a label that is an icon font's
     //  glyph. Null and 0 keep the body face at 13.
@@ -87,7 +95,7 @@ public:
     bool                OnKey             (const DxuiKeyEvent   & ev) override;
     void                OnFocusChanged    (bool focused) override { SetFocused (focused); }
     std::wstring        GetAccessibleName () const override { return m_label; }
-    DxuiAccessibleRole  GetAccessibleRole () const override { return DxuiAccessibleRole::Button; }
+    DxuiAccessibleRole  GetAccessibleRole () const override { return m_isToggle ? DxuiAccessibleRole::Checkbox : DxuiAccessibleRole::Button; }
 
 private:
     std::wstring     m_label;
@@ -102,8 +110,10 @@ private:
     Variant          m_variant             = Variant::Default;
     uint32_t         m_linkColor           = 0;
     bool             m_isUnderlinedOnHover = false;
+    bool             m_isLinkCentered      = false;
     DxuiElide        m_elide               = DxuiElide::None;
     bool             m_emphasis            = false;
+    bool             m_isToggle            = false;
     const wchar_t  * m_face                = nullptr;
     float            m_fontSizeDip         = 0.0f;
     int              m_commandId           = 0;

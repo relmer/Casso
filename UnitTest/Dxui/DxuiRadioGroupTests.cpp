@@ -236,7 +236,6 @@ public:
 
 
 
-        g.SetDpi (96);
         g.SetOptions ({ MakeOpt (10, 0, 200, 20, L"A"), MakeOpt (10, 20, 200, 40, L"Longer") });
         text.SetCannedMetrics (L"A", SIZE { 8, 16 });
         text.SetCannedMetrics (L"Longer", SIZE { 40, 16 });
@@ -254,5 +253,25 @@ public:
 
         Assert::AreEqual (std::wstring (L"B"), g.GetAccessibleName());
     }
-};
 
+
+
+    TEST_METHOD (DisabledOption_IsNotHitAndArrowsPassOverIt)
+    {
+        DxuiRadioGroup                g;
+        std::vector<DxuiRadioOption>  opts = MakeTwoOptions();
+
+        opts.push_back (MakeOpt (200, 0, 290, 20, L"C"));
+        opts[1].enabled = false;
+
+        g.SetOptions  (opts);
+        g.SetSelected (0);
+        g.SetFocused  (true);
+
+        Assert::AreEqual (-1, g.HitTest (120, 10));
+        Assert::IsTrue   (g.OnKey ((WPARAM) VK_DOWN));
+        Assert::AreEqual (2, g.GetSelected());
+        Assert::IsTrue   (g.OnKey ((WPARAM) VK_UP));
+        Assert::AreEqual (0, g.GetSelected());
+    }
+};

@@ -30,6 +30,7 @@ namespace fs = std::filesystem;
 TestMachine::TestMachine (const std::string & machineId, Slots slots)
     : m_builder (*this, m_nothingListening)
 {
+    SetVideoTiming (nullptr);     // untimed unless built with Video::Timed
     Construct (machineId, slots, nullptr);
 }
 
@@ -69,6 +70,7 @@ TestMachine::TestMachine (
     : m_nothingListening (MakeServices (machineId, customize)),
       m_builder          (*this, m_nothingListening)
 {
+    SetVideoTiming (nullptr);     // untimed unless built with Video::Timed
     Construct (machineId, slots, customize);
 }
 
@@ -86,9 +88,12 @@ TestMachine::TestMachine (
     const std::string             & machineId,
     Slots                           slots,
     const std::vector<BlockCard>  & cards,
-    IDiskFileIo                   & fileIo)
-    : m_builder (*this, m_nothingListening)
+    IDiskFileIo                   & fileIo,
+    const Customize               & customize)
+    : m_nothingListening (MakeServices (machineId, customize)),
+      m_builder          (*this, m_nothingListening)
 {
+    SetVideoTiming (nullptr);     // untimed unless built with Video::Timed
     FixtureProvider  fixtures;
     fs::path         root = fs::path (fixtures.GetRoot());
 
@@ -97,8 +102,13 @@ TestMachine::TestMachine (
     GetStorage().SetBlockMediaFileIo (&fileIo);
     m_hasOwnBlockFiles = true;
 
-    Construct (machineId, slots, [&] (MachineConfig & config, MachineBuildServices &)
+    Construct (machineId, slots, [&] (MachineConfig & config, MachineBuildServices & services)
     {
+        if (customize)
+        {
+            customize (config, services);
+        }
+
         for (const BlockCard & card : cards)
         {
             const BlockCardSpec  * spec = BlockDeviceCatalog::FindCard (card.device);
@@ -110,8 +120,9 @@ TestMachine::TestMachine (
 
             slot.slot     = card.slot;
             slot.device   = card.device;
-            slot.ports    = card.ports;
-            slot.firmware = spec->defaultFirmware;
+            slot.ports         = card.ports;
+            slot.firmware      = spec->defaultFirmware;
+            slot.cassoFirmware = card.cassoFirmware;
 
             std::erase_if (config.slots, [&card] (const SlotConfig & existing) { return existing.slot == card.slot; });
 
@@ -137,6 +148,7 @@ TestMachine::TestMachine (
     IDiskFileIo                    & fileIo)
     : m_builder (*this, m_nothingListening)
 {
+    SetVideoTiming (nullptr);     // untimed unless built with Video::Timed
     FixtureProvider  fixtures;
     fs::path         root = fs::path (fixtures.GetRoot());
 
@@ -180,6 +192,7 @@ TestMachine::TestMachine (
     const std::function<void (MachineConfig &)> & configure)
     : m_builder (*this, m_nothingListening)
 {
+    SetVideoTiming (nullptr);     // untimed unless built with Video::Timed
     MachineConfig  config;
 
 
@@ -209,9 +222,9 @@ TestMachine::TestMachine (
 
 
 
-    if (video == Video::Timed)
+    if (video == Video::Untimed)
     {
-        SetVideoTiming (std::make_unique<VideoTiming>());
+        SetVideoTiming (nullptr);
     }
 
     LoadConfig (machineId, config);
@@ -272,6 +285,7 @@ void TestMachine::Construct (
     //  it walk a list the build is entitled to rewrite as it goes.
     MachineConfig         config;
     MachineBuildServices  unused;
+    bool                  hasDiskPort = false;
 
 
 
@@ -286,6 +300,11 @@ void TestMachine::Construct (
         std::erase_if (config.slots,
                        [] (const SlotConfig & slot) { return slot.slot != 6; });
     }
+
+    //  A //c test machine has a Disk IIc on its disk port, so drive 2 takes a
+    //  disk. The shipped //c has nothing there.
+    hasDiskPort = config.SetDiskPortAttached (true);
+    IGNORE_RETURN_VALUE (hasDiskPort, false);
 
     if (customize)
     {

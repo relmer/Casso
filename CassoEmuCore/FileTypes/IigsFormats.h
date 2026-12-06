@@ -105,7 +105,12 @@ public:
     static HRESULT  Decode  (std::span<const Byte> bytes, const FileFacts & facts, const DecodeOptions & options, DecodedFile & outFile, std::wstring & outError);
 
 private:
-    static constexpr Byte    kFileType    = 0xC2;
-    static constexpr size_t  kScreenBytes = 0x8000;
-    static constexpr size_t  kRecordsAt   = 0x800C;
+    static constexpr Byte    kFileType       = 0xC2;
+    static constexpr size_t  kScreenBytes    = 0x8000;
+    static constexpr size_t  kDelayAt        = 0x8004;
+    static constexpr size_t  kRecordsAt      = 0x800C;
+    static constexpr int     kMsPerSecond    = 1000;
+    static constexpr int     kTicksPerSecond = 60;
+
+    static void  AddFrame (std::span<const Byte> memory, int delayMs, DecodedFile & outFile);
 };

@@ -67,11 +67,11 @@ void DebuggerWindow::ConfigureTimeline()
     if (thumbnails != nullptr)
     {
         thumbnails->SetOnSeek  ([this] (const HistoryThumbnailCell & cell) { OnTimelineSeek (cell); });
-        thumbnails->SetOnScrub ([this] (uint64_t cycle, bool isFinal) { OnTimelineScrub (cycle, isFinal); });
+        thumbnails->GetPlayhead().SetOnScrub ([this] (uint64_t cycle, bool isFinal) { OnTimelineScrub (cycle, isFinal); });
 
         //  The host's time of day above, or the time since power-on alone
         //  when the host's time is unknown, and the time since power-on below.
-        thumbnails->SetLabeler ([] (uint64_t cycle, uint64_t wallTime, std::wstring & outTop, std::wstring & outBottom)
+        thumbnails->GetPlayhead().SetLabeler ([] (uint64_t cycle, uint64_t wallTime, std::wstring & outTop, std::wstring & outBottom)
         {
             outTop    = DebuggerStatusText::FormatWallClock (wallTime, LOCALE_NAME_USER_DEFAULT);
             outBottom = DebuggerStatusText::GetPowerText (cycle, LOCALE_NAME_USER_DEFAULT);
@@ -100,8 +100,8 @@ void DebuggerWindow::ConfigureTimeline()
 
     m_timelineHost.SetOnFloatCreated ([this] (DxuiToolbarWindow & window)
     {
-        window.SetTheme  (m_theme);
-        window.SetKeyMap (&DebuggerKeySchemes::GetMap (m_keyScheme));
+        window.SetTheme  (m_look.GetTheme());
+        window.GetKeyRouter().SetKeyMap (&DebuggerKeySchemes::GetMap (m_keyScheme));
     });
 
     //  The preview opens from whichever window holds the strip.
@@ -231,7 +231,7 @@ void DebuggerWindow::MakePendingSeek()
 
 
 
-    if (!m_pendingSeek.has_value() || m_snapshot == nullptr || !m_snapshot->isPaused)
+    if (!m_pendingSeek.has_value() || m_latest.Get() == nullptr || !m_latest.Get()->isPaused)
     {
         return;
     }
@@ -264,7 +264,7 @@ void DebuggerWindow::OnTimelineScrub (
     uint64_t  cycle,
     bool      isFinal)
 {
-    bool  paused = m_snapshot != nullptr && m_snapshot->isPaused;
+    bool  paused = m_latest.Get() != nullptr && m_latest.Get()->isPaused;
 
 
 
@@ -290,7 +290,7 @@ void DebuggerWindow::OnTimelineScrub (
 
 void DebuggerWindow::SyncTimelineScrub()
 {
-    bool  paused = m_snapshot != nullptr && m_snapshot->isPaused;
+    bool  paused = m_latest.Get() != nullptr && m_latest.Get()->isPaused;
 
 
 
@@ -350,8 +350,8 @@ void DebuggerWindow::ApplyTimelineScrub (const HistoryTimelineScrubStep & step)
 void DebuggerWindow::OnTimelineSeek (const HistoryThumbnailCell & cell)
 {
     HistoryThumbnails         * thumbnails = (m_host != nullptr) ? m_host->GetHistoryThumbnails() : nullptr;
-    bool                        paused     = m_snapshot != nullptr && m_snapshot->isPaused;
-    bool                        behindLive = (thumbnails != nullptr) ? thumbnails->IsBehindLive() : m_snapshot != nullptr && m_snapshot->history.isBehindLive;
+    bool                        paused     = m_latest.Get() != nullptr && m_latest.Get()->isPaused;
+    bool                        behindLive = (thumbnails != nullptr) ? thumbnails->GetPlayhead().IsBehindLive() : m_latest.Get() != nullptr && m_latest.Get()->history.isBehindLive;
     HistoryTimelineClickPlan    plan       = HistoryTimelineClick::Plan (cell, paused, behindLive);
 
 
@@ -405,7 +405,7 @@ void DebuggerWindow::GoLiveFromBand()
 
     live.isLive = true;
 
-    if (m_snapshot != nullptr && !m_snapshot->isPaused)
+    if (m_latest.Get() != nullptr && !m_latest.Get()->isPaused)
     {
         OnTimelineSeek (live);
     }

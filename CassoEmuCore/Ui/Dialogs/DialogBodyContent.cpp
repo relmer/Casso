@@ -472,7 +472,7 @@ void DialogBodyContent::Layout (const RECT & boundsPx, const DxuiDpiScaler & sca
 
 
     SetBounds (boundsPx);
-    m_scaler.SetDpi (scaler.GetDpi());
+    m_scaler = scaler;
 
     m_scaler      = scaler;
     m_iconRectPx  = {};
@@ -502,15 +502,32 @@ void DialogBodyContent::Layout (const RECT & boundsPx, const DxuiDpiScaler & sca
         }
     }
 
+    //  Text shorter than the severity glyph is centered on it, so a one-line
+    //  message reads level with the glyph rather than along its top.
     if (m_glyph != 0 && m_glyphSizeDip > 0)
     {
         int  glyphPx = scaler.ToPx (m_glyphSizeDip);
+        int  runsPx  = 0;
+
+        for (const Item & item : m_items)
+        {
+            runsPx += (item.heightPx > 0)   ? item.heightPx
+                    : item.pictures.empty() ? item.lines * linePx
+                                            : scaler.ToPx (GetItemHeightDip (item));
+        }
+
+        runsPx += gapPx * (int) (m_items.empty() ? 0 : m_items.size() - 1);
 
         m_glyphRectPx.left   = boundsPx.left;
         m_glyphRectPx.top    = y;
         m_glyphRectPx.right  = boundsPx.left + glyphPx;
         m_glyphRectPx.bottom = y + glyphPx;
         runsLeft = boundsPx.left + glyphPx + scaler.ToPx (s_kGlyphGapDip);
+
+        if (runsPx < glyphPx)
+        {
+            y += (glyphPx - runsPx) / 2;
+        }
     }
 
     for (Item & item : m_items)

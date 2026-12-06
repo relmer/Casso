@@ -30,15 +30,6 @@ class DxuiPopupHost;
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-//  A square of a color beside one line of a tip, for a tip about colors.
-struct DxuiTooltipSwatch
-{
-    int       line = 0;
-    uint32_t  argb = 0;
-};
-
-
-
 class DxuiTooltip : public IDxuiControl
 {
 public:
@@ -139,6 +130,9 @@ public:
     //  table. Set before the request it goes with, as the line colors are.
     void  SetLineSwatches (std::vector<uint32_t> argbs) { m_look.lineSwatches = std::move (argbs); }
 
+    //  The swatches SetSwatches set, one per line that has one.
+    std::vector<DxuiTooltipSwatch>  GetSwatches () const;
+
     //  The same squares, each with the line it is beside; with an empty list,
     //  no squares are drawn.
     void  SetSwatches     (const std::vector<DxuiTooltipSwatch> & swatches);
@@ -153,11 +147,11 @@ public:
     //  How wide a line's scale is drawn, which a color key's scales match.
     static constexpr float  kLineScaleWidthDip = DxuiTooltipBody::kLineScaleWidthDip;
 
-    //  A color scale drawn under the text, its stops spread evenly from left
-    //  to right, with an arrow under it at `mark`, from 0 at the left to 1 at
-    //  the right; a mark outside that range has no arrow. No stops, no scale.
-    //  Set before the request it goes with, as the line colors are.
-    void  SetGradient     (std::vector<uint32_t> stops, float mark) { m_look.gradient = std::move (stops); m_look.gradientMark = mark; }
+    //  The color scales drawn under the text, one a row, each with its label
+    //  at the left and its stops spread evenly from left to right, an arrow
+    //  under it at its mark and the mark's percentage on it (DxuiTipBar).
+    //  Set before the request they go with, as the line colors are.
+    void  SetBars         (std::vector<DxuiTipBar> bars)            { m_look.bars = std::move (bars); }
 
     //  The scale's color at a fraction of its width, 0 to 1.
     static uint32_t  GetGradientColor (const std::vector<uint32_t> & stops, float at) { return DxuiTooltipBody::GetGradientColor (stops, at); }
@@ -221,6 +215,10 @@ public:
     //  below where there is no room above on its monitor, rather than on the
     //  anchor; and a card with a shadow and no border.
     void  SetFollowPointer (bool follow) { m_followPointer = follow; }
+
+    //  A pointer tip starts this far right of the pointer, so a line drawn at
+    //  the pointer stays in sight; 0 centers it on the pointer.
+    void  SetPointerOffsetDip (int dip) { m_pointerOffsetDip = dip; }
 
     //  The same switch as SetHasLifetime, for a tip such as an info tip's
     //  that is up until RequestHide or HideImmediate takes it down.
@@ -403,6 +401,7 @@ private:
     int                                   m_dwellCloseMs       = 100;
     float                                 m_fontDip            = 12.0f;
     bool                                  m_followPointer      = false;
+    int                                   m_pointerOffsetDip   = 0;
     uint32_t                              m_bgArgb             = 0xFF2D2D2D;
     uint32_t                              m_borderArgb         = 0xFF606060;
     uint32_t                              m_textArgb           = 0xFFE8EEF4;

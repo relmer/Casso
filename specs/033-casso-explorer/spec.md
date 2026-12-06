@@ -1,6 +1,6 @@
 # Feature Specification: Casso Explorer
 
-**Feature Branch**: `033-cassque`
+**Feature Branch**: `033-casso-explorer`
 
 **Created**: 2026-09-10
 
@@ -614,7 +614,7 @@ hardware.
 - Q: What does the A2Pico do with the card's files that aren't set as drives? -> A: Nothing. ProDOS on the Apple reads only the eight drives' images, as volumes. The firmware's configuration utility on the Apple lists the card's folders and the .po, .hdv and .2mg files in them, for setting a drive, and hides every other file. With the A2retroNET-Link firmware the A2Pico is also a card reader for a PC or a phone over USB, which lists every file. So other files on the card are storage, such as images to switch to.
 - Q: What does an A2Pico card contain, and what are its size limits? -> A: Loose files on one FAT12, FAT16, FAT32 or exFAT volume: `A2retroNET.txt` in the root, and ProDOS block images of up to 32 MB each (65,535 blocks) in the root or in folders, with long file names. Up to eight are drives at one time, and the card can have any number more. The firmware's FatFs build has exFAT and 64-bit block addresses on (`ffconf.h` in FarLeftLane/no-OS-FatFS-SD-SDIO-SPI-RPi-Pico, which its CMakeLists.txt fetches), so the card's size isn't limited by the firmware. It mounts the first volume on the card, so the card has one partition.
 - Q: Is Full Send's raw capture of a likely copy-protected disk a setting in Options? -> A: No. It always happens, and the setting first built for it is removed. A protected disk's sector image rarely runs, so a Full Send without the capture writes an image nobody can use, and a raw capture of a damaged disk assessed alike has more of it than a sector image. The capture's minutes are the cost. The Full Send page's intro is rewritten: many protections are detected and imaged, and Capture raw disk is for the rest.
-- Q: Is an image an A2Pico can't read converted as it is copied to the card? -> A: Yes, after a question (owner, 2026-11-13): "A2Pico doesn't support users.dsk. Would you like to convert it to users.po?" On a yes the copy on the card is replaced by the .po, and the file it was copied from isn't touched. The question follows a copy, paste or drop in Casso Explorer once Windows has finished writing the file. An image copied in File Explorer, or left after a no, has the Write as .po infobar, which writes the .po beside it.
+- Q: Is an image an A2Pico can't read converted as it is copied to the card? -> A: No (owner, 2026-11-21). A question after the copy came first (2026-11-13) and was dropped: the infobar is enough. An image with a ProDOS volume in a form A2retroNET doesn't read, copied in Casso Explorer or File Explorer, has the Convert to .po infobar, which replaces it with the .po.
 - Q: Why did the buttons in the infobars above the list take no clicks, and how is that prevented? -> A: Casso Explorer's window routes the mouse to each pane in ExplorerInput::HandleMouse, one line of code per pane, and a control with no line there was offered nothing. A control made with the window's CreateChild is now offered the mouse where it is, with nothing more written, and a pane that routes its controls makes them with CreatePaneRoutedChild (owner, 2026-11-13). Moving each pane's routing into its controls waits on DxuiListView, which takes its events relative to its origin where other controls take the window's coordinates. Changing that compiles on every branch with a list view and breaks its clicks without an error, so it isn't done on 033 (owner, 2026-11-13). It is a change for master, with the entry point renamed so a caller that translates the event fails to compile, and the panes are converted after it. Master took the change (`903227701`), and the panes' controls were converted after 033 merged it: a pane sets a mouse handler for each of its controls, which ExplorerInput calls in place of the control's OnMouse (owner, 2026-11-13). The window's bars followed in T718, with mouse capture: while a bar has a menu open, or the rename box a rename, ExplorerInput offers it every event first, and an event it doesn't take goes on to the control under the pointer, as Windows' capture does for a popup that closes on a click outside it (owner, 2026-11-13).
 - Q: Does Initialize card's adapter list have "I'm not sure"? -> A: No (owner, 2026-11-13). It listed every adapter's support at once, which wasn't useful. The list starts on the adapter chosen last, or CFFA3000 the first time.
 - Q: Where is a Full Send's progress on the PC? -> A: In a Full Send window, since one line in the status bar can't list both drives, the disks done and the time left. It opens without taking focus when a session starts, and closing it doesn't end the session. It has a state line with what the session is doing or what it waits for, a panel per drive with the disk's title, a track map, a progress bar, the time elapsed and the time left, the session's totals, a list of the disks done, and an activity list with each event's time. The status bar has a one-line summary, and a click on it opens the window.
@@ -660,9 +660,140 @@ hardware.
 
 ### Session 2026-11-17
 
+- Q: How does a IIgs's serial port start, through its firmware or its
+  8530? -> A: Its 8530, from the shim (owner, 2026-11-18). Starting through
+  the firmware left the link at half speed until Set speed, at the Control
+  Panel's speed, which the PC had to find, and at that speed again after
+  Load program. The shim moved down a page to make room for the 8530
+  routines (R47 Update 3).
+- Q: Over what does the link run on an original Uthernet or a LANceGS? ->
+  A: UDP, as ADTPro's Ethernet client does, not TCP (owner, 2026-11-18).
+  The Apple side has ARP, IPv4, UDP, DHCP and the announcement, with no
+  TCP connection state; CassoLink's packets have CRCs and are sent again
+  after a NAK, so a datagram lost on the network is recovered as a byte
+  lost on a serial line is. ADTPro uses the ip65 library; CassoLink's stack
+  is written for Casso.
+- Q: Does Casso Explorer convert many files at once, as CiderPress II's
+  export does? -> A: Yes, in two parts (owner, 2026-11-18). Get and drag
+  out already convert each file by its kind, folders included, as
+  CiderPress II's `best` does. Convert to works on a multiple selection:
+  each file it applies to is converted beside itself, the others are
+  passed over, and one report lists both, with no prompt for each failure.
+  A "Get as" choice for a selection sets the options of each file kind in
+  it that has options, such as hi-res in color or black and white, and
+  stores them as the defaults. It is "Copy to folder with options..."
+  (owner, 2026-11-18), not Get as: "Get" is the spec's word, and on screen
+  the command is Copy to folder. Its options match CiderPress II's
+  converters, MacPaint included. Whether to convert many disk images from one
+  format to another is open.
+- Q: Does the link buffer disks in auxiliary or expanded memory? -> A: No
+  (owner, 2026-11-18). At 115,200 baud the link, not the disk, sets the
+  speed of reads, writes, Full Send and raw capture, so more buffer changes
+  when a wait happens rather than how long a transfer takes; Krunch is left
+  as it is. The link sends less instead: a sector whose bytes are all one
+  value crosses as Sector blank, and a IIgs's port runs at 230,400 baud.
+- Q: Does the link wait on a Laser 128? -> A: No. No emulator found has
+  one and no published source has its ID bytes, so it is dropped from
+  Story 28, and the rest goes ahead without it (owner, 2026-11-18).
+
 - Q: Which audio encoding does Casso's cassette link use? -> A: An encoding designed in Casso, and ADTPro's audio client is served besides by ADTPro's encoding (owner, 2026-11-17: "go with option 2"). ADTPro's protocol document has nothing on its audio encoding, so that encoding comes from recordings of ADTPro 2.1.0's audio client and server, never from ADTPro's source (FR-096). Casso's encoding doesn't wait on that work, and an error in ADTPro's affects ADTPro's client alone.
 - Q: Is a failed track sent again whole, or only its failed sectors? -> A: Only its failed sectors (owner, 2026-11-17: "per-sector retries are fine"). A track is about 15 seconds of audio, so each sector has a CRC in the track's packet, and the reply lists those that failed.
 - Q: What does Casso's audio encoding have to tolerate? -> A: Each bit is one full cycle, 500 microseconds for a 0 and 1,000 for a 1, as the monitor's tape format has, so an offset comparator, an inverted cable and resampling at 44.1 or 48 kHz don't change a bit; a turn starts with a tone and a mark that data can't contain; and the Apple's side is half duplex, sending what it has put when it next waits for a byte. The scenario tests run each direction through resampling, filtering, noise, inverted polarity, an offset threshold and jitter.
+
+### Session 2026-11-24
+
+- Q: Where does a 140K, 400K or 800K block image go, since the SCSI card's
+  drive rejects those sizes as floppies? -> A: On a UniDisk 3.5 (owner,
+  2026-11-24): a UniDisk 3.5 interface card in slot 7 of a model with slots,
+  replacing the copy's slot 7 card so the image boots before slot 6's empty
+  Disk II stops the search; the //c's disk port; the //c Plus's internal
+  drive. The Apple ][ isn't a host of that card, so it reports the image. A
+  hard disk image on a //c is reported, since its disk port takes 3.5-inch
+  and 5.25-inch drives only.
+- Q: How does a disk image opened from File Explorer or Casso Explorer
+  boot, without changing the user's machines? -> A: In a temporary copy of
+  a stock machine (owner, 2026-11-24). `--launch <image>` copies the stock
+  configuration, changes it so the image can be mounted, and never saves
+  it; `--machine` picks the stock model, Apple2eEnhanced by default. An Open
+  on submenu offers the other models. Names weighed: `--ephemeral` was
+  rejected as obscure, `--class` and `--model` in favor of the existing
+  `--machine`. A saved "launch machine" in the picker was weighed and
+  dropped for the temporary copy, which never goes out of date.
+- Q: Is .d13 registered, and what labels go in File Explorer? -> A: .d13 is
+  registered, since Casso swaps in the Disk II's 13-sector ROM, which the ROM
+  download fetches with the 16-sector one, so a 13-sector disk boots without BOOT13 (owner,
+  2026-11-24). File Explorer's submenu is "Open in Casso on", since its menu
+  lists other programs' rows; Casso Explorer's is "Open on".
+
+### Session 2026-11-28
+
+- Q: Does a Full Send take 3.5-inch disks? -> A: Yes, as block devices
+  (owner, 2026-11-28). Their absence was an oversight. A raw capture or raw
+  write of a copy-protected 3.5-inch disk is left for a later release: such
+  disks are common for the IIgs and rare for the 8-bit machines, and the
+  read is possible only on a IIgs in fast mode or a //c Plus with its
+  accelerator on.
+- Q: Which block devices does a Full Send take? -> A: A SmartPort unit whose
+  type is a 3.5-inch disk drive, with a disk of 800 or 1,600 blocks. A hard
+  disk, a RAM disk and a block device that isn't a SmartPort unit are left
+  to Create image, so a Full Send on an Apple with a hard disk card doesn't
+  send a 32 MB volume.
+- Q: In which order are the drives of an Apple with both kinds checked? ->
+  A: One round over all of them: Disk II drives 1 and 2, then the 3.5-inch
+  drives in the order List block devices found them. The pause lists each
+  by its number.
+- Q: How is a new disk found in a 3.5-inch drive? -> A: By its fingerprint,
+  as in a Disk II: a hash of blocks 0 and 2 to 5, looked up in the
+  manifest. A read that fails with `$2F` is a drive with no disk. The
+  disk-switched bit of a SmartPort STATUS is not used, since drives and
+  firmware differ in when it is set and the owner has no 3.5-inch drive to
+  check it on.
+- Q: Is a 3.5-inch disk ejected when it is sent? -> A: Yes, a duplicate and
+  a blank disk too (owner, 2026-11-28). An ejected disk is a disk that is done,
+  and the drive has no disk until the next one is inserted. To send a disk
+  that was ejected as already sent, the user inserts it again and presses
+  its drive's number; a disk with the fingerprint last ejected from that
+  drive is not ejected a second time. The instructions on the Apple and in
+  the README are changed to match.
+- Q: Does the pause end when a disk is inserted in a 3.5-inch drive? -> A:
+  Yes, with no key press (owner, 2026-11-28). SmartPort has no notice of an
+  insert, so the Apple makes a STATUS call to each 3.5-inch drive every
+  half second during the pause and reports the first with a disk. An empty
+  3.5-inch drive doesn't spin for the call. FR-110's rule against spinning
+  a drive during the pause was written for the Disk II, which has no disk
+  sensor, and applies to the Disk II alone.
+- Q: What is an 800K disk saved as? -> A: `.2mg` by default (owner,
+  2026-11-28), with `.po` on the Full Send page of Options. IIgs software
+  and hard disk images are mostly `.2mg`. Its header has the block order,
+  so a tool that guesses from a file's size doesn't mistake it, and a
+  write-protect flag that is set from the disk's tab. The name is the
+  ProDOS, Apple Pascal or HFS volume name.
+- Q: Which checks apply to an 800K image? -> A: The duplicate check by the
+  image's hash, the file-system check for ProDOS, Apple Pascal and HFS, and
+  the boot check on an emulated //c Plus. A GS/OS disk can't boot there,
+  and its result indicates that it requires a IIgs. The copy-protection
+  checks don't apply. The assessment is Likely damaged or Unclear, from its
+  unreadable blocks. A raw capture isn't offered.
+- Q: May the 3.5-inch and hard disk paths assume a faster Apple with 128K?
+  -> A: No. A //e or ][ Plus with a UniDisk 3.5 on Apple's UniDisk 3.5
+  Interface Card (code name Liron), a //c with a UniDisk 3.5 and a //e with
+  a hard disk card all run at 1 MHz, some with 48K. The design fits 48K at
+  1 MHz, and on a IIgs the block module runs its firmware calls and its CRC
+  at the fast speed.
+- Q: Is a block read and sent one at a time? -> A: No longer (owner,
+  2026-11-28). While a block is sent the next sector passes the head, so
+  each block waits most of a turn. The block module reads a run of blocks
+  into its buffer and then sends the run. The PC chooses runs that end on a
+  track or on one side of a track, as the buffer allows: a side is at most
+  12 blocks, a track 24, and a 48K Apple has room for 20. Both sides of a
+  track can't be read in one turn, since one head is read at a time and a
+  side takes two turns; a whole track in one run saves about half a turn.
+- Q: Where is CassoLink tested with a 3.5-inch drive? -> A: In Casso's
+  emulated //c Plus and //e, and in MAME, on a IIgs among others (owner,
+  2026-11-28). MAME's emulation of the drives is not Casso's, so a wrong
+  assumption shared by the block module and Casso's drives fails there. The
+  owner's //c has no 3.5-inch drive, and the README lists these drives as
+  tested in emulation only.
 
 ## User Scenarios & Testing *(mandatory)*
 ### User Story 1 - Browse and inspect a disk (Priority: P1)
@@ -1699,8 +1830,8 @@ user does.
 
 **Independent Test**: The owner doesn't have any of these, so each is tested in an
 emulator run as the link's target: the IIgs's ports in KEGS, GSplus or MAME,
-whichever connects over TCP; a IIgs with a Super Serial Card and a Laser 128
-in MAME, scripted; Pascal-firmware cards in Casso's Super Serial Card, used through its Pascal entry points; the original Uthernet in AppleWin; and the LANceGS in MAME, scripted.
+whichever connects over TCP; a IIgs with a Super Serial Card in MAME,
+scripted; Pascal-firmware cards in Casso's Super Serial Card, used through its Pascal entry points; the original Uthernet in AppleWin; and the LANceGS in MAME, scripted.
 On each, run Story 14's scenarios.
 
 **Acceptance Scenarios**:
@@ -1714,8 +1845,8 @@ On each, run Story 14's scenarios.
 3. **Given** an original Uthernet, or a LANceGS, **When** the link runs over
    it, **Then** transfers work as over an Uthernet II, and its announcement
    is listed.
-4. **Given** a IIgs with a Super Serial Card, or a compatible such as a
-   Laser 128, **When** the link runs, **Then** Story 14's scenarios work.
+4. **Given** a IIgs with a Super Serial Card, **When** the link runs,
+   **Then** Story 14's scenarios work.
 
 ---
 
@@ -2025,6 +2156,13 @@ interpreter's.
 4. **Given** an Infocom saved game, **When** it is selected, **Then** the
    story's release and serial number, the score, the moves and the room are
    listed.
+5. **Given** an Ultima III player disk or an Ultima IV Disk C, **When** its
+   saved game is selected, **Then** the roster is listed, and the world map
+   is drawn with the party's position marked.
+6. **Given** an Ultima V Britannia disk, or a player disk of Ultima I: The
+   Beginning, Ultima II or the 1981 Ultima, **When** its saved game is
+   selected, **Then** the characters are listed with their position, and
+   the Britannia disk's world map is drawn with the party marked.
 
 ---
 
@@ -2101,41 +2239,61 @@ back, and edit a byte and see it written.
    B-tree link, **When** it is clicked, **Then** the inspector steps to
    that block, and Back and Forward return as in a browser. Highlight file's
    blocks marks every block of the file under the cursor.
-6. **Given** an image with partitions, **When** it is opened, **Then** each
-   partition is a band over its blocks: an Apple Partition Map's driver
-   descriptor and entries, CFFA slices, MicroDrive and FocusDrive.
+6. **Given** an image with partitions, **When** it is opened, **Then** a
+   partition bar over the map has a segment for each partition, sized by its
+   blocks and labeled with its name and file system: an Apple Partition
+   Map's driver descriptor and entries, CFFA slices, MicroDrive and
+   FocusDrive. A click on a segment changes the map to that volume and
+   selects it in Contents.
 7. **Given** a 2MG or Disk Copy 4.2 container, **When** it is opened,
    **Then** its header is annotated, and Disk Copy's checksums and tag
    bytes are listed.
 8. **Given** two block images, **When** they are compared, **Then** the
-   blocks that differ are listed and stepped through, as Compare does for
-   tracks.
+   Differences tab opens at its first row and lists the differences by file:
+   files matched by path, their contents fork by fork and their entries
+   field by field, files only in A or only in B, the volume's structures,
+   and free space. Pills turn each kind off or on, Previous and Next step
+   through the rows, an infobar over the tabs has the totals, and the map
+   colors only the blocks that differ, by kind.
 9. **Given** a volume inside another, as the two DOS 3.3 volumes of a
    UniDOS, AmDOS or OzDOS 800K disk, or a ProDOS volume inside a DOS 3.3
    hybrid, **When** a block of it is selected, **Then** the block is also
    addressed in the inner volume's terms, track and sector for DOS 3.3, and
    annotated by the inner volume's structure.
 10. **Given** a volume, **When** it is opened in block mode, **Then** the
-    grid of the whole volume is on the left, and the right side has the
-    Volume level: the header's fields, the boot blocks and their loader, the
-    volume directory and the bitmap, the space used and free, the file
-    system verdict's findings with Repair, and a container's header.
-11. **Given** a card, **When** it is opened, **Then** the Card level lists
-    its partitions as bands and in a table of number, file system, name,
-    size, space used and verdict, and a partition opens at its Volume level.
-12. **Given** a volume of tens of thousands of files, **When** the Files
-    level is open, **Then** a tree of its directories and a list of the
-    selected directory's files, with Name, Type, Aux, Blocks, EOF, Storage,
-    Key block and Modified, find a file by browsing or by a search of the
-    whole volume, and the selected file's blocks are highlighted on the grid.
-13. **Given** a selected file, **When** Enter is pressed, **Then** the File
-    level has its directory entry, its key block, index blocks and data runs,
-    its fragmentation and its blocks, and a block opens at the Block level.
-14. **Given** an item at the Card, Volume, Files or File level that is
-    stored in blocks, **When** it is clicked, **Then** block mode steps to
-    its first block, and Back returns to the level it came from. The
-    breadcrumb has each level from the card or the volume down.
-
+    map of one volume is the left column, with its legend, overlay chips and
+    zoom. The right column has the Contents, Issues and Differences tabs on
+    top, then the file strip, then the current block: its header line, the
+    hex view and the fields. Splitters divide the columns, the tabs from the
+    block area, and the hex view from the fields.
+11. **Given** a card, **When** it is opened, **Then** Contents starts at the
+    card, then its partitions; an image of one volume starts at the volume.
+    Under a volume are its system areas, then its directories and files with
+    Name, Type, Aux, Blocks, EOF, Storage, Key block and Modified, and a file
+    expands to its entry, its key and index blocks, and its extents.
+12. **Given** a volume of tens of thousands of files, **When** a name is
+    typed in the search box in the tab row, **Then** Contents is filtered to
+    the rows with a matching name anywhere on the volume, with their parents,
+    and stays responsive.
+13. **Given** a selected Contents row, **When** it is a file, a directory or
+    a system area, **Then** its blocks are highlighted on the map, the file
+    strip has them in file order (key and index blocks first, a sparse block
+    hollow, a gap before a second fork), and its first block is current. A
+    click on a map cell or a strip cell makes that block current and selects
+    its row; the strip zooms and pans as the track strip does.
+14. **Given** two images being compared, **When** a block is current,
+    **Then** the header line has both block numbers when they differ, the hex
+    view draws a row that differs twice, A's over B's, the fields have A and
+    B columns, and the strip has two rows, A over B, aligned by each block's
+    number in the file. B's block is the same number in the same fork of the
+    file with the same path. Image tabs over the map select the active image
+    for the map and Contents, and B is read-only.
+15. **Given** a resized layout on one image and another while comparing,
+    **When** a comparison starts or ends, **Then** the window is maximized or
+    restored and the splitters are moved as last left in that mode. The
+    Fields, Contents and Issues columns are as wide as their titles and
+    values, Contents rows open with a chevron, and the Issues tab reads
+    "Issues (4)" for four findings.
 ---
 
 ### User Story 41 - A2Pico cards (Priority: P3)
@@ -2163,7 +2321,9 @@ The owner has no A2Pico, so nothing is checked on the hardware.
 1. **Given** a FAT volume with `A2retroNET.txt` in its root, **When** it is
    listed, **Then** it is labeled as an A2Pico card, and its drives are
    listed with their number, image and size, and write-protected for a
-   read-only file. A CFFA card is a raw card of ProDOS partitions and is
+   read-only file. The infobar at the card's root reads `This A2Pico card
+   is using N of its M drives.`, with each problem on a line of its own. A
+   CFFA card is a raw card of ProDOS partitions and is
    never listed this way. The card's kind is read from its content at each
    open and isn't saved on the PC.
 2. **Given** a drive whose image is missing or isn't a form the firmware
@@ -2171,12 +2331,16 @@ The owner has no A2Pico, so nothing is checked on the hardware.
    listed, **Then** the problem is listed with the drive, and Repair
    rewrites the file with LF line ends.
 3. **Given** a disk image copied to an A2Pico card, **When** a drive is
-   free, **Then** Casso Explorer offers to set it as that drive. **When** it
+   free, **Then** the infobar offers to set it as that drive, as it does for a
+   selected image the firmware reads that isn't a drive. **When** it
    has a block volume in a form the firmware doesn't read, as a ProDOS
    volume in a DOS-order `.dsk` or a `.2mg` with a longer header, **Then**
-   Casso Explorer offers to write it as a `.po`. An image with no block
-   volume, as a DOS 3.3 disk or a WOZ, is copied as it is and can't be set
-   as a drive.
+   the infobar offers to write it as a `.po`, with no question after the copy:
+   `Only .po images can be mounted as drives. Convert "zork.dsk" to .po?`,
+   or `Convert 3 images to .po?` for several, with Convert to .po.
+   The `.po` replaces the image, and a drive set to the image is set to the
+   `.po`. An image with no block volume, as a DOS 3.3 disk or a WOZ, is
+   copied as it is and can't be set as a drive.
 4. **Given** an image set as a drive, **When** it is renamed or moved on
    the card in Casso Explorer, **Then** the drive's path is updated.
    **When** it is deleted, **Then** the confirmation lists the drive, and
@@ -2305,6 +2469,54 @@ as they arrive.
     number.
 11. **Given** an image is deleted in Casso Explorer, **When** the delete is
     done, **Then** its thumbnail is removed with it.
+
+### User Story 44 - Open a disk image without changing a saved machine (Priority: P1)
+
+A user double-clicks a disk image in File Explorer, or chooses Open in
+Casso in Casso Explorer, and the image boots in a temporary copy of a stock
+machine. The user's machines, with their cards, drives and remembered disks,
+are as they left them afterward.
+
+**Why this priority**: Opening a file used to put it in drive 1 of the
+user's current machine, which changed that machine's remembered disk, and a
+block image couldn't be opened at all: the card or port that takes it
+depends on the machine, and a file type's command is fixed. On 2026-11-24 the owner chose a
+temporary machine for every open from File Explorer or Casso Explorer.
+
+**Independent Test**: Note each saved machine's configuration. Double-click
+a .dsk, a .woz, an 800K .2mg and a .hdv in File Explorer; each boots. Choose
+Open on > Apple //c for each. Close every window: every saved machine is as
+it was.
+
+**Acceptance Scenarios**:
+
+1. **Given** a 5.25-inch image, **When** it is opened from File Explorer,
+   **Then** it boots in drive 1 of a temporary enhanced //e, and the title
+   bar indicates the machine is temporary.
+2. **Given** a block image, **When** it is opened from File Explorer,
+   **Then** it boots from the SCSI card of a temporary enhanced //e.
+3. **Given** any image, **When** Open on > Apple //c is chosen, **Then** a
+   block image boots from the disk port and a 5.25-inch image from the
+   built-in drive.
+4. **Given** a model with nowhere to mount the image, **When** it is
+   chosen, **Then** Casso reports why and doesn't boot.
+5. **Given** a temporary machine, **When** its settings are changed and it
+   is closed, **Then** no configuration file is written.
+6. **Given** a build that registered the types before this change, **When**
+   it next starts, **Then** every type opens with `--launch`.
+7. **Given** a block image, **When** Open on > Apple ][ is chosen, **Then**
+   the temporary copy gets a language card in slot 0 and a hard disk card,
+   and boots; if the hard disk card can't run on a 6502, Casso reports why
+   and doesn't boot.
+
+**Edge cases for this story**:
+
+- **A block image on a 48K machine**: the stock Apple ][ and ][+ have no
+  language card, and ProDOS requires 64K. The temporary copy gets one in slot
+  0, as most real ][ and ][+ owners added.
+- **A card that requires a 65C02**: a hard disk card whose firmware uses 65C02
+  instructions isn't added to a 6502 machine; Casso reports that the model
+  can't take the image instead of booting a machine that hangs.
 
 ### Edge Cases
 
@@ -3300,11 +3512,11 @@ as they arrive.
   .po for a ProDOS or Apple Pascal disk and .dsk for any other, CP/M included. The default folder MUST be
   `Casso Full Send` under the user's Downloads, made when a session needs it. No
   command on the PC starts a session. F during another operation MUST start the
-  session when that operation ends.
+  session when that operation ends. A 3.5-inch disk's format is in FR-324.
 - **FR-108**: A Full Send MUST read one drive at a time, and when a disk
   finishes MUST check the other drive first, alternating for as long as the
   session runs. The drive just read MUST be checked as well only when its disk
-  changed during the read.
+  changed during the read. With 3.5-inch drives the order is FR-320's.
 - **FR-109**: A disk's fingerprint MUST be a hash of track 0 and the catalog
   track. A track not read whole MUST read the same on two reads before the disk
   is sent. A disk whose fingerprint is not among those sent to the folder MUST be sent
@@ -3314,7 +3526,7 @@ as they arrive.
 - **FR-110**: With no new disk in either drive, the session MUST pause until
   a key on the Apple, without spinning a drive while it waits. The status row MUST read WAITING FOR A DISK during the pause. Space MUST
   check both drives. A disk already sent MUST NOT be read and MUST NOT change the duplicate count. The Apple MUST list the drives that
-  may already have been sent, including a drive found in the round before the pause, and pressing a listed drive's number MUST send that drive's disk.
+  may already have been sent, including a drive found in the round before the pause, and pressing a listed drive's number MUST send that drive's disk. A 3.5-inch drive is polled during the pause (FR-323).
 - **FR-111**: An image whose whole-disk hash matches an earlier image in the
   folder's manifest MUST still be written, and unless it was sent with its drive's number, the manifest MUST list it as a duplicate of
   that image and the drive's row MUST add DUPE OF and that image's file. A duplicate MUST have a manifest row and a sequence number, so the numbers match the disks fed in.
@@ -3488,9 +3700,9 @@ as they arrive.
   published under a license that allows it. Source code under the GPL MAY
   be read for a format's behavior, and MUST NOT be copied or
   paraphrased into Casso.
-- **FR-174**: A multiple selection's context menu MUST offer Convert to
-  folder, which writes each file with its conversion to a folder the user
-  picks. A file that fails MUST be skipped, and every failure listed when
+- **FR-174**: Get out and Copy to folder on a multiple selection MUST write
+  each file with its conversion to the folder the user picks, as a drag
+  does. A file that fails MUST be skipped, and every failure listed when
   the rest are written.
 
 **Large volumes**
@@ -3783,9 +3995,15 @@ as they arrive.
   two drives in a free slot's entries in ProDOS's device table, and each
   block read or written MUST go to the image set for that drive in the
   connection's settings, written in place at its offset in the file. The
-  driver MUST lower HIMEM by no more than 1 KB beside BASIC.SYSTEM.
+  driver MUST take only the pages below HIMEM that it needs, and its setup
+  code MUST NOT stay in memory.
 - **FR-201**: A block write the link doesn't complete MUST return ProDOS's
   I/O error, and the image MUST have that block whole or not at all.
+- **FR-331**: The CassoLink ProDOS disk MUST serve its virtual drives over a
+  Wi-Fi modem and an Uthernet II as well as a serial port. The disk MUST be
+  made with the driver for the connection it is made on: the 6551 driver for
+  a serial port or a Wi-Fi modem, which dials this PC first, and a W5100
+  driver for an Uthernet II.
 
 **Cassette disks**
 
@@ -3827,9 +4045,8 @@ as they arrive.
   and status entry points.
 - **FR-210**: The link MUST run over an original Uthernet and a LANceGS as
   over an Uthernet II, with the same announcement.
-- **FR-211**: The link program MUST run on a IIgs with a Super Serial Card
-  and on compatibles whose serial and disk hardware match an Apple's, such
-  as the Laser 128. These and FR-208 to FR-210 MUST be tested in KEGS,
+- **FR-211**: The link program MUST run on a IIgs with a Super Serial Card.
+  This and FR-208 to FR-210 MUST be tested in KEGS,
   GSplus, MAME or AppleWin as Story 28 lists, MAME launched from a script.
 
 **Apple ///**
@@ -3876,8 +4093,7 @@ as they arrive.
   partition, or a card with no table, MUST appear as a storage card node.
   Administrator access MUST be requested only when the user first opens a
   storage card node, and once per Casso Explorer session. A tab restored at
-  launch MUST NOT request it. Each command that writes to a card MUST be
-  confirmed once, with the drive's model and size.
+  launch MUST NOT request it.
 - **FR-243**: Raw access MUST run in a separate elevated broker program that
   opens only storage cards: removable media on a USB, SD or MMC bus, with no
   Windows, boot, page file, hibernation or BitLocker volume. Hard disks,
@@ -3931,33 +4147,49 @@ as they arrive.
   on hover.
 - **FR-253**: A block number in an index block, directory link or B-tree
   link MUST step to that block when clicked, with Back and Forward.
-- **FR-254**: Each partition MUST be drawn as a band over its blocks.
-- **FR-255**: Block mode MUST compare two block images block by block.
+- **FR-254**: A card's partitions MUST be drawn as a partition bar over the
+  map, a segment for each partition sized by its blocks and labeled with its
+  name and file system. A click on a segment MUST change the map to that
+  volume and select it in Contents.
+- **FR-255**: Block mode MUST compare two block images by file: volumes
+  paired by position on the card, files and directories matched by path,
+  contents fork by fork to each EOF, entries field by field with location
+  fields and dates as options, the volume's structures, and free space. A
+  volume whose file system isn't recognized MUST be compared block by block.
+  The Differences tab MUST list the result as a tree with kind pills, step
+  through it with Previous and Next, and have the totals in an infobar.
 - **FR-256**: A volume inside another MUST be addressed and annotated by
   its file system over the outer volume's blocks: the DOS 3.3 volumes of
   UniDOS, AmDOS and OzDOS disks by track and sector, and a hybrid disk's
   second file system.
-- **FR-298**: In block mode, the window MUST have, from the left, a tree of
-  the card's partitions and the volume's directories; the list for the
-  selected place, with the current block's hex and fields under it; and the
-  map of the whole volume, with the selection's blocks highlighted: a file, a
-  directory and the files under it, a structure, or a finding's blocks. The
-  parts MUST be divided by splitters. Above them, an address bar MUST have
-  the place's path (card, volume, each directory and the file), with Back
-  and Forward, a search over the volume and Go to. A card opens at its
-  partitions, and a volume at its root.
-- **FR-299**: The Volume level MUST have the volume header's fields, the boot
-  blocks and their loader, the volume directory, the bitmap, the space used
-  and free, the file system verdict's findings with Repair, and the 2MG or
-  Disk Copy 4.2 header where there is one.
-- **FR-300**: A directory's list MUST have the blocks the directory is in, then
-  its directories and files, with the selection, sorting and keys of Casso
-  Explorer's list, and the columns Name, Type, Aux, Blocks, EOF, Storage,
-  Key block and Modified. The tree MUST have the volume's directories,
-  including an HFS volume's folders; a Pascal volume doesn't have any. The list
-  MUST stay responsive on a 1 GB HFS volume of about 2.1 million blocks and
-  on a volume of tens of thousands of files, building each row only when it
-  is first drawn.
+- **FR-298**: In block mode, the window MUST have the map of one volume on
+  the left, with its legend, overlay chips and zoom, and on the right the
+  Contents, Issues and Differences tabs, then the file strip, then the current
+  block's header line, hex view and fields, divided by splitters. A current
+  block and a current Contents row MUST be one selection: changing either
+  changes the other, and Back and Forward step through its history. While
+  comparing, image tabs over the map MUST select the active image, a
+  Differences overlay MUST color only the blocks that differ, and the hex
+  view, fields and strip MUST have A and B. The splitters' places and the
+  window's maximized state MUST be saved as shares, one set for one image
+  and one for a comparison. A comparison's start MUST apply the comparison's
+  set, maximized by default, and its end the other, restored by default. By
+  default the left column MUST be as wide as the Contents list, and on a
+  restored layout the fields under the hex view MUST be at least a header
+  and three rows tall. Contents MUST open and close a row with a chevron,
+  and the Issues tab's label MUST have the number of findings.
+- **FR-299**: Contents MUST have, under a volume, its system areas first: a
+  container's header, the boot blocks, the volume directory or master
+  directory block, the bitmap, and an HFS volume's catalog and extents
+  B-trees. The Issues tab MUST list the file system verdict's findings with
+  Repair where Repair is available.
+- **FR-300**: Contents MUST be one tree with columns: a card, its partitions,
+  each volume's system areas, then its directories and files with the columns
+  Name, Type, Aux, Blocks, EOF, Storage, Key block and Modified, and a file's
+  parts. Search MUST filter it to matching rows with their parents. It MUST
+  stay responsive on a 1 GB HFS volume of about 2.1 million blocks and on a
+  volume of tens of thousands of files, building each row only when it is
+  first drawn.
 - **FR-301**: The File level MUST have the file's directory entry, its
   storage as key block, index blocks and data runs, its fragmentation, and
   its blocks.
@@ -4119,8 +4351,158 @@ as they arrive.
   allows: the story's release and serial number, the score, the moves and
   the room, read from the saved memory's header, globals and objects. The
   story's grammar, globals and Z-code MUST NOT be listed.
-- **FR-242**: Every format and protocol in FR-190 to FR-241 MUST be
+- **FR-304**: An Ultima IV saved game, the `ROST` and `PRTY` files on
+  Disk C, MUST be drawn as the roster: each character's name, class, sex,
+  status, hit points, level, experience, strength, dexterity,
+  intelligence, armor and weapon. The party's food, gold, virtues,
+  reagents, keys, stones and runes MUST also be listed. The world map MUST
+  be read from tracks 0 to 15 of Disk C and drawn with the party's
+  position from `PRTY` marked. A copy out MUST write one RTF file, with
+  the map as a picture in it.
+- **FR-305**: An Ultima III player disk MUST be recognized by its roster
+  sectors, since it has no catalog, and MUST be drawn as the roster: each
+  character's name, race, class, sex, status, stats, hit points, food,
+  gold, equipment and marks. The world map MUST be read from the player
+  disk itself and drawn with the party's position marked. A copy out MUST
+  write one RTF file, with the map as a picture in it.
+- **FR-306**: An Ultima V Britannia disk, a ProDOS disk with `ROSTER`
+  and `PRTY.DATA`, MUST be drawn as the party and the rest of the roster:
+  each character's name, class, sex, status, stats, hit points, magic
+  points, level and experience, then food, gold and the game's date. The
+  world map MUST be read from blocks 152 to 279 of the same disk and drawn
+  with the party's position marked.
+- **FR-307**: A player disk of Ultima I: The Beginning, a ProDOS disk with
+  `U1.VARS`, MUST be drawn as the character: name, race, class, sex, hit
+  points, the six stats, gold, food, position, readied weapon and armor,
+  and inventory. When the game disk, a ProDOS disk whose `GEN` file has
+  the four continents, is in the same host folder, the player's continent
+  MUST be drawn with the player marked.
+- **FR-310**: The game disk of Ultima I: The Beginning MUST be drawn as its
+  four continents, each by name, with a legend of the tiles. The preview's
+  switch MUST label this view "Map", not "Saved game".
+- **FR-308**: An Ultima II player disk MUST be recognized by its character
+  at track 4 sector 8, since it has no readable catalog, and MUST be drawn
+  as the character: name, race, class, sex, hit points, food, gold, the
+  six stats and position.
+- **FR-309**: A player disk of the 1981 Ultima MUST be recognized by its
+  catalog file `NAME=<character>` and the Applesoft variables the game
+  saves as the file `BEVERY`, and MUST be drawn as the character: name,
+  race, class, hit points, food, gold, experience, the six stats and
+  position. The player's continent MUST be drawn from the file
+  `BTERRA<n>`, n being the variable `FA`, with the player marked. Those
+  files are in a second catalog the game keeps outside the VTOC's chain.
+- **FR-242**: Every format and protocol in FR-190 to FR-241 and FR-304 to
+  FR-310 MUST be
   implemented by the rule FR-171 sets.
+- **FR-311**: Casso MUST take `--launch <image>`: it copies the user's saved
+  machine configuration in memory, changes the copy so the image can be
+  mounted, and boots it. The copy MUST NOT be saved, and settings changed
+  during that session MUST NOT be written back. The title bar MUST indicate
+  that the machine is temporary.
+- **FR-312**: With `--launch`, `--machine <id>` MUST pick the saved machine
+  copied: Apple2, Apple2Plus, Apple2e, Apple2eEnhanced, Apple2c or
+  Apple2cPlus, and the Apple /// once Casso emulates it. Without it, the last
+  selected machine is copied.
+- **FR-313**: A 5.25-inch image MUST go in drive 1. A 140K, 400K or 800K
+  block image MUST go on a UniDisk 3.5: on a model with slots, a UniDisk 3.5
+  interface card in slot 7 of the copy, where the Apple II looks first; on
+  the //c, the disk port's first drive; on the //c Plus, the internal 3.5-inch
+  drive. Any other block image MUST go on the copy's SCSI card, or on one
+  added to slot 7 when it has none; the //c's disk port takes no hard disk,
+  so Casso reports it there. When the model has nowhere to
+  mount the image, Casso MUST report why and MUST NOT boot. The placement
+  MUST be computed from the image and the configuration alone, so unit
+  tests can check every model and image size.
+- **FR-314**: Every registered disk image type MUST open with
+  `"Casso.exe" --open "%1"`, as FR-316's default item does: .dsk, .do, .po, .woz, .nib, .nb2 and .d13,
+  and the block types .2mg, .2img, .hdv, .dc, .dc42 and .image. A 13-sector
+  image boots on the Disk II's 13-sector ROM, which Casso swaps in for it.
+  A registration
+  made at startup by an earlier build MUST be updated on the next start.
+- **FR-315**: File Explorer's menu for these types and Casso Explorer's
+  context menu for a disk image MUST have "Open in Casso...", which opens a
+  machine picker in Casso.exe listing the six saved machines. Each machine
+  MUST be checked against the image. Beside a machine that can't take the
+  image as it is, the picker MUST display a warning icon and a line on what's
+  missing, and Open MUST be disabled. A checkbox MUST always be at the
+  bottom. It opens a temporary copy of the selected machine (FR-311), with
+  anything missing added, which enables Open. For a machine no setup of
+  which can boot the image, the reason MUST be displayed and Open MUST be
+  disabled. Opening a saved machine MUST make it the last selected machine.
+  There is no Open on submenu.
+- **FR-316**: Casso Explorer's default item MUST be "Open in Casso
+  (<machine>)", <machine> being the last selected machine. It MUST open that
+  saved machine with the image on one of its drives, and MUST open the
+  picker instead when the machine can't take the image as it is.
+- **FR-317**: The proposed UI text MUST be approved by the owner before it
+  ships: "Open in Casso (<machine>)" and "Open in Casso..."; the picker's
+  warning lines and checkbox; the title bar suffix "(temporary)"; the
+  `--launch`, `--open`, `--prompt-for-machine` and `--machine` help lines; and the
+  notices in contracts/temporary-launch.md.
+- **FR-318**: Placement MUST check the model as well as the slots. For a
+  block image on a machine with less than 64K, the temporary copy MUST get a
+  language card in slot 0. A hard disk card MUST NOT be added to a 6502
+  machine when its firmware requires a 65C02; Casso then reports that the model
+  can't take the image. Unit tests MUST include the Apple ][ and ][+ with
+  a block image.
+
+**Full Send from 3.5-inch drives**
+
+- **FR-319**: A Full Send MUST send the disks of the Apple's 3.5-inch
+  drives as well as its Disk II drives. A 3.5-inch drive is a SmartPort unit
+  whose type is a 3.5-inch disk drive; its disk MUST have 800 or 1,600
+  blocks. A hard disk, a RAM disk and a block device that isn't a SmartPort
+  unit MUST NOT be sent. A raw capture MUST NOT be offered for a 3.5-inch
+  drive.
+- **FR-320**: A round MUST check Disk II drives 1 and 2, then each 3.5-inch
+  drive in the order List block devices found them, and FR-108's
+  alternation MUST apply to that order. The pause MUST list every drive by
+  its number, and pressing a listed drive's number MUST send that drive's
+  disk.
+- **FR-321**: A 3.5-inch disk's fingerprint MUST be a hash of blocks 0 and
+  2 to 5. A drive whose read fails with `$2F` MUST count as having no disk.
+  A write-protected disk MUST be sent.
+- **FR-322**: A 3.5-inch disk MUST be ejected when its image is saved, and
+  when it is found to be a duplicate or blank. An eject that fails MUST be
+  ignored. A disk with the fingerprint last ejected from its drive MUST NOT
+  be ejected again; the pause MUST list its drive, and its drive's number
+  MUST send it.
+- **FR-323**: During a pause the Apple MUST make a STATUS call to each
+  3.5-inch drive every half second, and a disk found in one MUST end the
+  pause as Space does, with no key press. A Disk II drive MUST NOT spin
+  during the pause.
+- **FR-324**: A 3.5-inch disk MUST be saved as `.2mg` by default, with the
+  header's write-protect flag set for a write-protected disk, and the Full
+  Send page of Options MUST offer `.po`. Its file name MUST follow FR-112,
+  with the ProDOS, Apple Pascal or HFS volume name.
+- **FR-325**: An 800K image MUST get the duplicate check, the file-system
+  check for ProDOS, Apple Pascal and HFS, and the boot check on an emulated
+  //c Plus. A GS/OS disk's boot result MUST indicate that the disk requires
+  a IIgs, and MUST NOT count as a disk that failed to boot. Its assessment
+  MUST be Likely damaged or Unclear. The manifest MUST have each image's
+  size and its unreadable blocks. A block that fails to read MUST be read
+  again, MUST NOT stop the session, and MUST be zeros in the image.
+- **FR-326**: A 3.5-inch drive's row on the Apple MUST have FR-128's bar,
+  filled by the share of blocks read, with the block number overlaid in
+  place of the track and sector.
+- **FR-327**: A read of several blocks MUST read a run of them into the
+  Apple's memory before any is sent. For a 3.5-inch disk the PC MUST choose
+  runs that end on a track, or on one side of a track when the Apple's
+  buffer has less room than a track. The program MUST run on a 48K Apple at
+  1 MHz, and on a IIgs the block module MUST run its firmware calls and its
+  CRC at the IIgs's fast speed.
+- **FR-328**: The text added for 3.5-inch drives MUST be approved by the
+  owner before it is pushed: the Apple's lines for a 3.5-inch drive, for an
+  ejected disk already sent, and for the pause; the boot result for a disk
+  that requires a IIgs; and the README's instructions.
+- **FR-329**: Make CassoLink ProDOS disk (FR-199), the disk with the
+  virtual drives, MUST also write an 800K disk, from a 140K or an 800K
+  ProDOS disk image the user picks, that boots from a 3.5-inch drive and
+  installs the virtual drives (FR-200) (owner, 2026-11-28).
+- **FR-330**: The CassoLink boot disk, which starts the link program with
+  no DOS, MUST also be made as an 800K disk that boots from a 3.5-inch
+  drive (owner, 2026-11-28). Each 800K disk MUST be written to a 3.5-inch
+  drive over CassoLink and saved as an image.
 
 ### Key Entities
 
@@ -4353,6 +4735,9 @@ as they arrive.
 - **SC-056**: A file saved on a CassoLink virtual drive from BASIC.SYSTEM is
   in the image on the PC when the save returns, on an emulated //c and on
   the owner's //c.
+- **SC-084**: On an emulated Apple, a file saved from BASIC.SYSTEM to each
+  CassoLink virtual drive over a Wi-Fi modem and over an Uthernet II is in
+  the image on the PC when the save returns.
 - **SC-057**: A 140K disk sent each way over cassette audio in Casso is
   identical to its source.
 - **SC-058**: Each file in a tape recording Casso Explorer writes loads and
@@ -4418,6 +4803,23 @@ as they arrive.
   window's thread doesn't stall for more than 100 ms while the level fills.
 - **SC-078**: With the region set to German (Germany), block 47790 is
   written as 47.790 and a Go to of 47.790 steps to it.
+- **SC-079**: A double-click on each of the 13 registered disk image types
+  in File Explorer boots it in a temporary machine within 5 seconds, and
+  afterward every saved machine's configuration file is byte-identical to
+  its copy from before the launch.
+- **SC-080**: Each row of the Open on submenu boots an image on that model,
+  or reports why that model can't take it, for a 5.25-inch image, an 800K
+  image and a 32 MB image.
+- **SC-081**: A Full Send on an emulated //c Plus with two 3.5-inch drives
+  saves an 800K image from each, ejects each disk, and starts on the next
+  disk inserted with no key press; one on an emulated //e with a Disk II
+  and a UniDisk 3.5 sends both kinds in one session.
+- **SC-082**: A whole-disk read of an 800K disk on the emulated //c Plus
+  spends less than half the drive time of the same read with each block
+  read and sent in turn. The measured times are in validation.md.
+- **SC-083**: A Full Send of an 800K disk runs in MAME on a IIgs with an
+  Apple 3.5 Drive, and on each other machine with a 3.5-inch drive that
+  MAME runs, and each image equals the disk's image byte for byte.
 
 ## Assumptions
 
@@ -4537,7 +4939,7 @@ write; Full Send; verified reads and writes; the cassette bootstrap.
 
 **2. File types**: Story 18, in this order, the most used first in each group.
 
-1. RTF and CSV writers, and Convert to folder (FR-174).
+1. RTF and CSV writers, and conversions on Get out (FR-174).
 2. Text: Pascal textfiles, random-access text.
 3. Business: AppleWorks Classic, then AppleWorks GS, Teach, VisiCalc,
    Gutenberg and Magic Window. VisiCalc recalculation, as DiskBrowser does
@@ -4578,7 +4980,7 @@ emulators run as targets of the link, never as sources of code:
 9. LANceGS and the original Uthernet, the Ethernet cards ADTPro supports
    besides the Uthernet II (S to M each).
 10. Tests on machines the link program may already run on: a IIgs with a
-    Super Serial Card, and compatibles such as the Laser 128 (S).
+    Super Serial Card (S).
 
 **4. File systems and layouts**
 

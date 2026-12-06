@@ -91,17 +91,7 @@ static constexpr HfsFixedField s_kMdbFields[] =
 
 void HfsBlockLayout::ReadBlock (const BlockImage & image, uint32_t block, Block & outBlock)
 {
-    size_t  start = (size_t) block * kBlockBytes;
-    size_t  i     = 0;
-
-
-
-    outBlock.fill (0);
-
-    for (i = 0; i < kBlockBytes && start + i < image.size(); i++)
-    {
-        outBlock[i] = image[start + i];
-    }
+    image.CopyBytes ((size_t) block * kBlockBytes, outBlock);
 }
 
 
@@ -190,7 +180,7 @@ void HfsBlockLayout::MarkBlock (
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void HfsBlockLayout::Walk (const BlockImage & image, BlockMap & outMap)
+void HfsBlockLayout::Walk (const BlockImage & image, BlockMap & outMap, const BlockMapProgress & progress)
 {
     constexpr uint32_t  kBitsPerBlock = kBlockBytes * 8;
     constexpr uint32_t  kNameMax      = 27;
@@ -199,7 +189,8 @@ void HfsBlockLayout::Walk (const BlockImage & image, BlockMap & outMap)
 
 
 
-    Walker          walker      { image, outMap, {}, {}, {} };
+    BlockMapReporter  reporter    (progress);
+    Walker          walker      { image, outMap, {}, {}, {}, &reporter };
     Block           mdb         = {};
     uint32_t        count       = (uint32_t) (image.size() / kBlockBytes);
     uint32_t        allocations = 0;
@@ -244,12 +235,26 @@ void HfsBlockLayout::Walk (const BlockImage & image, BlockMap & outMap)
     ReadExtents (&mdb[kExtentsExtent], extents);
     ReadExtents (&mdb[kCatalogExtent], catalog);
 
-    MapTree (walker, extents, GetLong (&mdb[kExtentsSize]), outMap.extentsNodes);
-    MapTree (walker, catalog, GetLong (&mdb[kCatalogSize]), outMap.catalogNodes);
+    if (!MapTree (walker, extents, GetLong (&mdb[kExtentsSize]), outMap.extentsNodes))
+    {
+        outMap.isCatalogComplete = false;
+    }
 
     for (i = 0; i < outMap.extentsNodes.size(); i++)
     {
         MarkBlock (outMap, outMap.extentsNodes[i], SectorRole::CatalogOrDirectory, BlockStructure::HfsNode, kExtentsOwner, HfsVolume::kExtentsFileId, i);
+    }
+
+    ReadOverflow (walker, outMap.extentsNodes);
+
+    //  A catalog file of more than three extents continues in the extents
+    //  overflow file. When the extents don't cover the catalog's size, some
+    //  of its nodes can't be read.
+    AddOverflow (walker, HfsVolume::kCatalogFileId, kDataFork, catalog);
+
+    if (!MapTree (walker, catalog, GetLong (&mdb[kCatalogSize]), outMap.catalogNodes))
+    {
+        outMap.isCatalogComplete = false;
     }
 
     for (i = 0; i < outMap.catalogNodes.size(); i++)
@@ -257,12 +262,72 @@ void HfsBlockLayout::Walk (const BlockImage & image, BlockMap & outMap)
         MarkBlock (outMap, outMap.catalogNodes[i], SectorRole::CatalogOrDirectory, BlockStructure::HfsNode, kCatalogOwner, HfsVolume::kCatalogFileId, i);
     }
 
-    ReadOverflow (walker, outMap.extentsNodes);
-    ReadCatalog  (walker, outMap.catalogNodes);
+    ReadCatalog (walker, outMap.catalogNodes);
 
     for (const ForkRecord & fork : walker.forks)
     {
         ClaimFork (walker, fork);
+    }
+
+    CheckFree (walker, mdb, bitmap, allocations);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HfsBlockLayout::CheckFree
+//
+//  The master directory block's free block count against the allocation
+//  blocks the bitmap marks free, a set bit an allocation block in use, the
+//  first in the high bit.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HfsBlockLayout::CheckFree (Walker & walker, const Block & mdb, uint32_t bitmap, uint32_t allocations)
+{
+    constexpr uint32_t  kBitsPerBlock = kBlockBytes * 8;
+    constexpr int       kBitsPerByte  = 8;
+    constexpr Byte      kFirstBit     = 0x80;
+
+
+
+    Block       bits     = {};
+    uint32_t    loaded   = UINT32_MAX;
+    uint32_t    used     = 0;
+    uint32_t    i        = 0;
+    int         recorded = GetWord (&mdb[kFreeBlocks]);
+    int         actual   = 0;
+    BlockCount  mismatch;
+
+
+
+    for (i = 0; i < allocations; i++)
+    {
+        if (i / kBitsPerBlock != loaded)
+        {
+            loaded = i / kBitsPerBlock;
+            ReadBlock (walker.image, bitmap + loaded, bits);
+        }
+
+        used += (bits[(i % kBitsPerBlock) / kBitsPerByte] & (kFirstBit >> (i % kBitsPerByte))) != 0 ? 1 : 0;
+    }
+
+    actual = (int) (allocations - used);
+
+    if (actual != recorded)
+    {
+        mismatch.keyBlock    = kMdbBlock;
+        mismatch.offset      = kFreeBlocks;
+        mismatch.recorded    = recorded;
+        mismatch.actual      = actual;
+        mismatch.isFreeCount = true;
+        mismatch.what        = L"the free block count";
+        mismatch.finding     = L"The free block count is " + NumberFormat::FormatInteger (recorded) + L", but " + NumberFormat::FormatInteger (actual) + L" blocks are free";
+
+        walker.map.counts.push_back (std::move (mismatch));
     }
 }
 
@@ -275,19 +340,22 @@ void HfsBlockLayout::Walk (const BlockImage & image, BlockMap & outMap)
 //  HfsBlockLayout::MapTree
 //
 //  The block of each node of a B-tree file, in node order, from its extents.
+//  Returns false when the extents run off the volume or don't cover the
+//  tree's size.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void HfsBlockLayout::MapTree (
+bool HfsBlockLayout::MapTree (
     Walker                & walker,
     const vector<Extent>  & extents,
     uint32_t                treeBytes,
     vector<uint32_t>      & outNodes)
 {
-    uint32_t  nodes = std::min<uint32_t> (treeBytes / kBlockBytes, kMaxNodes);
-    uint32_t  block = 0;
-    uint32_t  i     = 0;
-    uint32_t  k     = 0;
+    uint32_t  nodes    = std::min<uint32_t> (treeBytes / kBlockBytes, kMaxNodes);
+    uint32_t  block    = 0;
+    uint32_t  i        = 0;
+    uint32_t  k        = 0;
+    bool      isOnDisk = true;
 
 
 
@@ -295,21 +363,22 @@ void HfsBlockLayout::MapTree (
 
     for (const Extent & extent : extents)
     {
-        for (i = 0; i < extent.count && outNodes.size() < nodes; i++)
+        for (i = 0; isOnDisk && i < extent.count && outNodes.size() < nodes; i++)
         {
-            for (k = 0; k < walker.map.blocksPerAllocation && outNodes.size() < nodes; k++)
+            for (k = 0; isOnDisk && k < walker.map.blocksPerAllocation && outNodes.size() < nodes; k++)
             {
-                block = walker.map.GetAllocationBlock (extent.start + i) + k;
+                block    = walker.map.GetAllocationBlock (extent.start + i) + k;
+                isOnDisk = block < walker.map.GetBlockCount();
 
-                if (block >= walker.map.GetBlockCount())
+                if (isOnDisk)
                 {
-                    return;
+                    outNodes.push_back (block);
                 }
-
-                outNodes.push_back (block);
             }
         }
     }
+
+    return outNodes.size() == nodes;
 }
 
 
@@ -451,6 +520,34 @@ void HfsBlockLayout::ReadOverflow (Walker & walker, const vector<uint32_t> & nod
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  HfsBlockLayout::AddOverflow
+//
+//  Appends a fork's extents from the extents overflow file, in the order of
+//  the allocation blocks they continue from.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HfsBlockLayout::AddOverflow (const Walker & walker, uint32_t fileId, Byte forkType, vector<Extent> & ioExtents)
+{
+    auto  found = walker.overflow.find ({ fileId, forkType });
+
+
+
+    if (found != walker.overflow.end())
+    {
+        for (const auto & run : found->second)
+        {
+            ioExtents.insert (ioExtents.end(), run.second.begin(), run.second.end());
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  HfsBlockLayout::ReadCatalog
 //
 //  Each directory's ID, parent and name, then each file's two forks. A
@@ -476,8 +573,12 @@ void HfsBlockLayout::ReadCatalog (Walker & walker, const vector<uint32_t> & node
         std::wstring    name;
         uint32_t        id     = 0;
         uint32_t        eof    = 0;
+        uint32_t        rsrc   = 0;
+        uint32_t        stamp  = 0;
         vector<Extent>  data;
         vector<Extent>  fork;
+
+        std::array<Byte, BlockFileEntry::kFinderInfoBytes>  finder = {};
     };
 
     vector<FileRecord>       files;
@@ -504,6 +605,10 @@ void HfsBlockLayout::ReadCatalog (Walker & walker, const vector<uint32_t> & node
             file.name   = name;
             file.id     = GetLong (&bytes[data + kFileId]);
             file.eof    = GetLong (&bytes[data + kDataSize]);
+            file.rsrc   = GetLong (&bytes[data + kForkSize]);
+            file.stamp  = GetLong (&bytes[data + kModifiedDate]);
+
+            std::copy_n (&bytes[data + kFinderInfo], file.finder.size(), file.finder.begin());
 
             ReadExtents (&bytes[data + kDataExtents], file.data);
             ReadExtents (&bytes[data + kForkExtents], file.fork);
@@ -540,7 +645,10 @@ void HfsBlockLayout::ReadCatalog (Walker & walker, const vector<uint32_t> & node
         entry        = BlockFileEntry();
         entry.name   = file.name;
         entry.parent = (parent != folderEntries.end()) ? parent->second : -1;
-        entry.eof    = file.eof;
+        entry.eof        = file.eof;
+        entry.forkEof    = { file.eof, file.rsrc };
+        entry.modified   = file.stamp;
+        entry.finderInfo = file.finder;
 
         walker.map.files.push_back (GetPath (walker, file.parent, file.name));
         walker.map.entries.push_back (entry);
@@ -548,20 +656,13 @@ void HfsBlockLayout::ReadCatalog (Walker & walker, const vector<uint32_t> & node
         for (const auto & [forkType, first] : { std::pair<Byte, vector<Extent> *> (kDataFork, &file.data), std::pair<Byte, vector<Extent> *> (kResourceFork, &file.fork) })
         {
             ForkRecord  fork;
-            auto        found = walker.overflow.find ({ file.id, forkType });
 
             fork.fileId  = file.id;
             fork.fork    = forkType;
             fork.file    = index;
             fork.extents = *first;
 
-            if (found != walker.overflow.end())
-            {
-                for (const auto & run : found->second)
-                {
-                    fork.extents.insert (fork.extents.end(), run.second.begin(), run.second.end());
-                }
-            }
+            AddOverflow (walker, file.id, forkType, fork.extents);
 
             walker.forks.push_back (std::move (fork));
         }
@@ -634,6 +735,8 @@ void HfsBlockLayout::ClaimFork (Walker & walker, const ForkRecord & fork)
             }
         }
     }
+
+    walker.reporter->Tick (walker.map);
 }
 
 
@@ -787,8 +890,9 @@ void HfsBlockLayout::AnnotateBoot (BlockFieldList & list)
 
 void HfsBlockLayout::AnnotateMdb (const BlockMap & map, BlockFieldList & list)
 {
-    constexpr uint32_t  kWordBytes = 2;
-    constexpr uint32_t  kLongBytes = 4;
+    constexpr uint32_t  kWordBytes    = 2;
+    constexpr uint32_t  kLongBytes    = 4;
+    constexpr uint32_t  kDateFields[] = { 2, 6, 64 };     // created, modified and last backup
 
 
 
@@ -801,6 +905,11 @@ void HfsBlockLayout::AnnotateMdb (const BlockMap & map, BlockFieldList & list)
         else if (field.length == kLongBytes)
         {
             list.AddBigLong (field.offset, field.label);
+
+            if (std::find (std::begin (kDateFields), std::end (kDateFields), field.offset) != std::end (kDateFields))
+            {
+                list.MarkLastDate (field.offset);
+            }
         }
         else if (field.offset == kVolumeName)
         {

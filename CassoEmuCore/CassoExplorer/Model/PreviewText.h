@@ -9,6 +9,15 @@
 
 
 
+//  How a document's record tables are laid out, narrowest first: as cards;
+//  as each record's fields, a label and its value each, two, three or four
+//  to a line; or as a table, a row a record.
+enum class TableForm { Cards, TwoFields, ThreeFields, FourFields, Table };
+
+
+
+
+
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  PreviewText
@@ -31,17 +40,20 @@ public:
     static constexpr uint32_t  s_kDarkLumaLimit   = 127500;
 
     //  The columns of Disassembler::FormatLine: four address digits, two
-    //  spaces, the bytes padded to nine, a space, then the instruction.
+    //  spaces, then the bytes, padded, before the instruction.
     static constexpr size_t    s_kAddressDigits     = 4;
     static constexpr size_t    s_kBytesColumn       = 6;
-    static constexpr size_t    s_kInstructionColumn = 16;
 
     //  The text view's rows for a preview; given colors, an assembler's source
     //  and a disassembly have their syntax colored.
-    static std::vector<DxuiTextView::Row>  BuildTextRows      (const PreviewContent & preview, bool lineAddresses, const SourceSyntax::Colors & colors = {});
+    //  `form` specifies the layout of a document's record tables;
+    //  outRowParagraph, when given, has the paragraph of each row.
+    static std::vector<DxuiTextView::Row>  BuildTextRows      (const PreviewContent & preview, bool lineAddresses, const SourceSyntax::Colors & colors = {},
+                                                              TableForm form = TableForm::Cards, std::vector<int> * outRowParagraph = nullptr, int legendColumns = 0);
     static std::vector<DxuiTextView::Row>  BuildDetailRows    (const std::vector<std::pair<std::wstring, std::wstring>> & details);
     static std::vector<DxuiTextView::Row>  BuildWarningRows   (const std::wstring & warning);
-    static std::vector<DxuiTextView::Row>  BuildDocumentRows  (const std::vector<Paragraph> & paragraphs, const SourceSyntax::Colors & colors = {});
+    static std::vector<DxuiTextView::Row>  BuildDocumentRows  (const std::vector<Paragraph> & paragraphs, const SourceSyntax::Colors & colors = {},
+                                                              TableForm form = TableForm::Cards, std::vector<int> * outRowParagraph = nullptr, int legendColumns = 0);
 
     //  A document run's color: green for Good, red for Bad and the muted
     //  text color for Muted, from the source colors, or zero for the text
@@ -69,6 +81,14 @@ public:
     //  An NMOS 6502 undocumented instruction's mnemonic, which a disassembly
     //  colors as an instruction.
     static bool  IsUndocumentedMnemonic (const std::wstring & word);
+
+    //  A 65816 instruction the 6502 and 65C02 lack, which a disassembly also
+    //  colors as an instruction.
+    static bool  Is65816Mnemonic        (const std::wstring & word);
+
+    //  A disassembled line's row, and the column its instruction starts in.
+    static DxuiTextView::Row  MakeDisassemblyRow   (const std::wstring & line, const SourceSyntax::Colors & colors);
+    static size_t             GetInstructionColumn (const std::wstring & line);
 
     //  Where a point in a BASIC listing's statements is: outside any string,
     //  REM or DATA payload, or inside one of them.
@@ -99,4 +119,8 @@ public:
                                                               bool                          applesoft);
     static std::vector<SourceSyntax::Run>  GetBasicRuns      (const std::wstring & statements);
     static size_t                          MatchBasicKeyword (const std::wstring & text, size_t at);
+    static void                            AddRunText        (DxuiTextView::Row & ioRow, const Run & run, uint32_t argb, const std::wstring & text);
+    static void                            AddTableRows      (const RecordTable & table, const SourceSyntax::Colors & colors, TableForm form, std::vector<DxuiTextView::Row> & ioRows);
+    static void                            AddLegendRows     (const std::vector<Run> & entries, const SourceSyntax::Colors & colors, int columns, std::vector<DxuiTextView::Row> & ioRows);
+    static void                            AddFieldRows      (const RecordTable & table, const SourceSyntax::Colors & colors, int perLine, std::vector<DxuiTextView::Row> & ioRows);
 };

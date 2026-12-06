@@ -1086,6 +1086,7 @@ files as they are fails SC-037.
 - A byte stays in the //c's IWM data register longer than in a Disk II's latch. At 8 cycles a byte with no zero bits after it is marked about one time in four, where Casso's drive marks it about one time in a hundred; at 12 cycles it is never marked, and a run of sync bytes is marked now and then. With the fixed chances measured in Casso, sync bytes were counted wrongly and nearly every track was read the most times. The PC now measures each track's baseline on its bytes that aren't FF and counts each run of FF against it, and the extra reads are gone.
 - A track between two standard tracks isn't read. With the two changes above, 34 of the 35 whole tracks are standard, every sector decodes, and a capture is 105 reads plus the gaps beside the one other track.
 - The first encoding, with a count before each run of literal bytes, cost about 275 cycles a literal byte on the Apple, 3.8 KB/s, slower than the 130 cycles of sending bytes raw. The encoding is now escaped (0 begins a token), with the CRC from the program's tables inline.
+- **Measured on the real //c (2026-11-21)**, Archon with capture version 11: the line time was 294 seconds, against 303 with the encoding before it, so the smaller encoding hardly changed the time. A read's pages are streamed with no acknowledgment, 259 bytes each. A page takes about 22 ms on the line at 115,200 baud, and the pages arrive about every 50 ms, so the line is idle more than half the time and about 5 KB/s is sent. The time per page on the Apple, for the encoding, the CRC or the loop that writes to the 6551, is the limit, not the bytes sent. At the line's rate the capture would spend about 2 minutes on the line.
 
 **Track alignment (2026-11-12)**: Wizardry I checks where data on one track is relative to the track before. A reference WOZ made by Applesauce, whose drive has an index sensor, boots in Casso; turning its track 13 or 14 half a revolution stops the boot on track 14, as the unsynchronized capture stops. The //c's drive has no index sensor, so each track's first read waits on a marker, an address field of the track before, and steps and starts the read a fixed number of cycles after it, as a nibble copier's synchronized tracks do. The PC turns each track's stream so that a bit's place is the same angle on every track, from the marker's place on the track before and that delay, 50,400 cycles, measured on Casso's //c: six tracks of a DOS 3.3 disk captured there come out at the same angle within a bit. The WOZ's INFO chunk is marked synchronized. A capture of the reference image on Casso's //c boots, and so does a capture of the owner's disk.
 
@@ -1113,6 +1114,8 @@ files as they are fails SC-037.
 
 **Update (2026-11-17)**: ADTPro's protocol document has nothing on its audio encoding: no tones, timing or framing. FR-096 rules out its source, so its encoding comes only from recordings. The cassette link has an encoding designed in Casso instead (spec Clarifications, 2026-11-17), and ADTPro's audio client is served from recordings of its client in Casso's emulated //e and of ADTPro 2.1.0's server, captured from the PC's output. Casso's encoding: a bit is one full cycle, 500 microseconds for a 0 and 1,000 for a 1, most significant bit first. A burst is a tone of 1,000-microsecond half cycles, one 0 bit as its mark, the count of bytes and its complement, then the bytes. The Apple's transport puts bytes in a buffer and sends them as a burst when it next waits for one, as the W5100's transport sends its buffer; it receives a whole burst into a buffer before the program reads a byte of it. The PC's side is an `IByteStream`, so `CassoLinkHost` runs over audio as it runs over serial. A track's packet has a CRC for each sector, and the reply lists the sectors to send again.
 
+**Update (2026-11-17), ADTPro's audio encoding**: worked out from the cassette output of ADTPro 2.1.0's audio client, booted from `ADTPRO-2.1.0.DSK` in Casso's emulated //e, and from the client's response to test replies. ADTPro's server wasn't captured: this PC has no line input, and through the speakers and a webcam's microphone, the server didn't decode the client's requests. The encoding is the monitor's tape format, in cycles of the 1,020,484 Hz clock: a tone of 652-cycle halves, a sync cycle of a 200-cycle half and a 250-cycle half, then each byte from its most significant bit, a 0 as two 250-cycle halves and a 1 as two 500-cycle halves. A burst contains one packet in ADTPro's serial envelope, and each reply goes back in a separate burst. The client's bursts have a tone of 446 to 545 halves, about 0.35 seconds, and two more bytes after the packet: one whose value varies, then $FF exclusive-ORed with every byte before it, as the monitor's write ends a record. After the first edge on its input, the client stops reading the input for about 350 milliseconds, then reads it for the sync. With a reply tone of 0.35 seconds or less, the client read the reply a half cycle out of step and timed out. Casso's replies have a tone of 940 halves, about 0.6 seconds, and end with one 0 bit and no trailer bytes, which the client accepts. On its About screen, the client sends a Home packet about twice a second. `AdtProAudioCodec` and `AdtProAudioByteStream` implement this encoding, and `CassoLinkHost` serves the audio client over that stream as it serves ADTPro's serial client. A cassette connection opens a `DualCassetteByteStream`: the input is decoded in both encodings, and replies go out in the encoding of the last burst received. A burst decoded as ADTPro's counts only with the client's trailer, and the decoder's tone range of 560 to 780 microseconds excludes the 500-microsecond halves of a 1 in Casso's encoding, so a run of Casso's 1 bits isn't taken for ADTPro's tone.
+
 ## R46. Tape recordings as files (Story 27)
 
 **Finding**: Casso decodes WAV and, through Media Foundation, MP3 (`MfTapeAudioDecoder`), and Ogg through stb_vorbis, which decodes only. Windows' Media Foundation has an MP3 encoder. `TapeRecordScanner` finds records in a recording.
@@ -1125,11 +1128,25 @@ files as they are fails SC-037.
 
 **Decision**: an SCC module, a Pascal firmware module and two Ethernet modules, each with the transport entries the program calls today: open, send, receive and close. The Ethernet modules implement in software the UDP and TCP the Uthernet II implements in hardware, as a minimal stack of ARP, IPv4, UDP and TCP with one connection. The program sets the IIgs to normal speed around each 5.25" read and write and restores $C036 after. Test targets are scripted: KEGS or GSplus for the SCC, MAME for a IIgs with a Super Serial Card, the Laser 128 and the LANceGS, AppleWin for the Uthernet.
 
+**Update (2026-11-17)**: the Pascal firmware path is in the shim, not a module. The shim selects it at run time for a card with the signature whose ID byte at $Cn0C has a serial card's or a modem's class, 3 or 4 in its high nibble, and is not the Super Serial Card's $31; a //e's 80-column firmware, of class 8, is passed over. A card with the signature and a 6551, as an SSC clone has, is driven through the 6551 instead: the shim and the universal disk write two values to its control register at $C08B plus the slot times 16 and read them back, and only a card that fails that check is run through its firmware. The universal disk lists the first such card, as PASCAL FIRMWARE CARD, and waits on it as on a 6551. Apple's SSC firmware, measured through Casso, treats its Pascal entries as text: a read sets bit 7 and can drop a line feed or return a key press, and a write adds a line feed after a return. So each link byte goes through the firmware as two characters, $40 plus its high nibble and then $60 plus its low nibble, with bit 7 ignored, which halves the speed. The host takes that form when a Ready arrives in it. The entries also jump straight into the card's $C800 ROM, so each call first reads $CFFF: after a read of $C3xx a //e maps its internal ROM there.
+
+**Update 2 (2026-11-17)**: the IIgs's ports are not a module either. In Apple's Pascal 1.1 firmware note, a IIgs's modem and printer ports have the Super Serial Card's ID byte, $31, as a //c's ports do, so the ID byte of a port with an 8530 and of a card with a 6551 are the same. The shim and the universal disk now apply the 6551 check to every card of a serial class, $31 included: a Super Serial Card and a //c's port pass it, and a IIgs's port, which has an 8530 and no 6551, is run through its Pascal firmware, with $C0 at $3B39 and listed as SERIAL PORT. The shim has 36 bytes free below the program's tables at $4000, too few for an 8530 driver, so the program drives the 8530 instead: Set speed is acknowledged through the firmware, the 8530 is set to the new speed once the acknowledgement is sent, and the shim's three firmware jumps are pointed at the program's 8530 routines. The host detects the byte form again after Set speed. The 8530 is clocked by a 3.6864 MHz crystal at RTxC, so 19,200 baud is a time constant of 4 with the clock divided by 16, and 115,200 baud is RTxC divided by 32 with the baud rate generator off. The universal disk waits on up to two cards or ports through their firmware, so both of a IIgs's ports are listed. Every wait in the program is counted in cycles, so the program runs a IIgs at 1 MHz from its start until CassoLink ends rather than only around each 5.25" read and write, and stores the speed register as it was in the shim at $3B43. Load program after Set speed returns to the firmware, whose init sets the speed in the Control Panel, as a Pascal firmware card's switches do. The Laser 128 is dropped from Story 28: no emulator found has one and no published source has its ID bytes.
+
+**Update 3 (2026-11-18)**: the shim drives a IIgs's port itself, and the switch at Set speed is gone. Starting through the firmware meant half speed until Set speed, the Control Panel's speed for the PC to find, the Control Panel's speed again after Load program, and a reliance on firmware nothing here can run. The shim moved down a page to $3A00, with its copy of the zero page at $3900, the slot finder at $39A0 and the serial loader at $3950, so it has $600 bytes; each shim image on the universal disk grew to match. On a IIgs, a port with the Super Serial Card's ID byte and no 6551 has $C0 at $3A39, the shim's three firmware jumps go to its 8530 routines, and the 8530 is set to the header's speed, as a 6551 is. Set speed and Load program set the 8530 through the jump at $3A44, which also stores the speed as the starting speed. The universal disk sets both ports to the header's speed and waits on them directly. The byte routines call the 8530 routines through the firmware calls' contract, a status call when nothing is ready lasting about 100 cycles, so a byte costs about 100 cycles, a little under 115,200 baud's 87. A card with the Super Serial Card's ID byte and no 6551 on any other machine is run through its firmware.
+
+**Update 4 (2026-11-18)**: the 6551 shim is split. Its code that runs only at its first start, saving the machine's state, finding and setting up the interface, and dialing a modem, is a startup part after the resident code, which the program's tables at $4000 are built over; a byte in the header marks it as run, and a start from Load program sets the interface's speed again and goes on to Ready. The resident code ends near $3F05 and has about 250 bytes free below $4000. The bootstrap, the tape record and the universal disk carry the startup part with the shim, and the universal disk's W5100 shim moved to $4400. 230,400 baud is the 8530's crystal divided by 16 straight from RTxC, for a IIgs's port alone; it travels as a 6551 control byte of rate 1, 50 baud, which a 6551 is never set to: the shim and the universal disk set a 6551 to 115,200 for it, and the program sends a NAK for Set speed at it on any interface but a IIgs's port, after which the host sends 115,200.
+
+**Update 5 (2026-11-18)**: the original Uthernet and the LANceGS run the link over UDP through a network shim at $B000, Shim.s's network build with NetStack.s after it: drivers for the CS8900A and the LAN91C96, ARP replies, IPv4 and UDP with no checksum, DHCP, and the announcement as version 2. It has no zero page, so the program's is untouched, and its frames are at $9600 and $9C00, where DOS was; the program's exit goes to Applesoft's warm start. Replies go to the sender of the last datagram, so no ARP request is sent, and a datagram to a PC behind a router goes to the router's MAC address. The program's network build is the cassette build's buffered transport, each datagram's payload read in place. On the PC, `Win32UdpStream` sends an empty datagram first, then each write as datagrams of at most 1,024 bytes 4 ms apart, so the CS8900A's 4 KB of receive memory doesn't overflow while the Apple copies one out; the pacing is a guess until T602 runs the cards. The universal disk's first shim moved to $2E00 and its copy of the zero page to $3800 for the stage's room, and the network shim is at $4A00.
+
 ## R48. The Apple /// client (Story 29)
 
 **Finding**: SOS boots `SOS.KERNEL`, `SOS.DRIVER` and `SOS.INTERP` from a disk. Drivers are configured into `SOS.DRIVER` with the System Configuration Program. `.RS232` is the serial driver and `.D1` to `.D4` and `.PROFILE` the block drivers. An interpreter calls SOS through BRK with a call number.
 
 **Decision**: the link's SOS program is assembled as `SOS.INTERP`, from the shared 6502 source with an SOS transport and SOS block calls in place of the Apple II's. Make CassoLink SOS disk copies the user's `SOS.KERNEL` and `SOS.DRIVER` onto a new disk with it. The PC side treats the Apple /// as an Apple with block devices, as Story 23 does.
+
+**Update (2026-11-17)**: MAME's Apple /// serial connection was checked first. MAME 0.289's `apple3`, run with `-rs232 null_modem -bitb socket.127.0.0.1:PORT`, connects to a listening socket at `127.0.0.1` and at `localhost`; the connection failure in MAME's bug 08740 didn't happen. With the SOS program running, bytes cross both ways at the null modem's default 9,600 baud: Ready, the block list, verified reads, and a block written and read back. MAME connects to the PC, so a Casso connection to it is a Wi-Fi modem connection, which listens on its port. Apple's System Utilities disk has no .RS232 in its SOS.DRIVER, and the System Demo disk has one.
+
+The SOS program is a separate source, `SosInterp.s`, not ifdef branches in `Program.s`: `Program.s` is the Disk II's code, the text screen's and the keyboard's, and none of it runs under SOS. The framing, Ready, Status and the block module's requests are the same as the Apple II's, and Load module returns the block module's id and version, so the host's block code is the same for both. Immediate read, .RS232's control parameter 13, makes READ return the bytes received so far without waiting, so a wait for the PC can time out. The 6551's external clock rate, 115,200 baud on a //c, isn't one .RS232 has, so the disk is made for 19,200 baud or slower. In the block list, a device's slot byte is its SOS device number, and each entry has the device's name, as `.D1`, after the volume's.
 
 ## R49. DOS 3.2 and large DOS 3.3 (Story 30)
 
@@ -1277,3 +1294,326 @@ CiderPress II's file viewer, from its GUI manual, was compared feature by featur
   is a track name, not a quantity, and is written with a period.
 - **Alternatives**: `std::format` with `{:L}` and a C++ locale. Not used:
   a C++ locale's facets aren't the user's Windows settings.
+
+## R65. Where a temporary machine mounts an image (Story 44, FR-313)
+
+- **Decision**: a 5.25-inch image goes in drive 1 of the Disk II in slot 6.
+  A block image goes on the first hard disk card in the copy, the
+  `apple-scsi-card` in slot 7 of the stock //e and enhanced //e; on a model
+  with slots and no hard disk card, an `apple-scsi-card` is added to slot 7,
+  or to the highest empty slot when 7 is taken. On the //c and //c Plus it
+  goes on the disk port's first drive. A 13-sector image goes in drive 1,
+  and `MachineHost::MatchDisk2Rom` swaps in the 13-sector ROM; whether the
+  swap works on the //c's built-in drive is checked first, and if it doesn't,
+  the swap is extended to it.
+- **Rationale**: slot 7 is where ProDOS looks first and where the stock //e
+  has its card, so the image boots without a change to the boot order.
+- **Alternatives**: the ProFile card, which takes a single 5 or 10 MB drive
+  and can't take a 32 MB image; the UniDisk 3.5 card, limited to 800K.
+- **Update (2026-11-24)**: the SCSI card's HD20SC rejects 140K, 400K and 800K
+  block images as floppies, and a Disk II mounts only its own formats. Those
+  sizes go on a UniDisk 3.5 interface card, put in slot 7 since slot 6's
+  empty Disk II stops the boot search before slot 5, or on the //c's disk
+  port, or the //c Plus's internal drive. The //c's disk port takes no hard
+  disk, so a hard disk image is reported there (spec Clarifications).
+
+- **Update (2026-11-25)**: what boots depends on the model's ROM,
+  `StockMachine::romBoot`. The ][ monitor boots nothing, so a floppy
+  starts slot 6. The Autostart and unenhanced //e ROMs pass over a card
+  without the Disk II's signature, so a block image starts its card's
+  slot. The enhanced //e and the //c ROMs boot the card themselves. The
+  //c Plus has no 5.25-inch drive, so a floppy gets a Disk IIc on its
+  disk port. LaunchBootTests boots each case.
+
+## R66. A block image on a 6502 machine (Story 44, FR-318)
+
+- **Decision**: on a copy with less than 64K, a `language-card` is added to
+  slot 0. A card added to a 6502 machine sets `cassoFirmware`.
+- **Rationale**: ProDOS requires 64K, and the stock Apple ][ and ][+ have
+  48K. `CassoBlock.s` uses 6502 instructions only, measured 2026-11-24, so
+  Casso's firmware runs on every model; whether Apple's SCSI ROM does is
+  not established, and the firmware avoids the question. So no stock model
+  turns away a block image on CPU grounds, and FR-318's report applies to a
+  card whose firmware requires a 65C02, which no stock copy gets.
+- **Alternatives**: refusing a block image on the ][ and ][+, which turns
+  away a setup most real owners had.
+
+## R67. A stock machine, not the user's (Story 44, FR-312)
+
+- **Decision**: `StockMachines` returns the embedded default config for a
+  model id, the one `SaveDelta` diffs against, and doesn't apply the user's
+  saved delta. For an id outside the list, Casso reports the list.
+- **Rationale**: `--launch` exists so the user's changes to a model stay as they are, and an embedded default is never out of date.
+
+## R68. Never writing a temporary session's settings (Story 44, FR-311)
+
+- **Decision**: `MachineConfig::isTemporary`, set by `LaunchPlacement` on
+  the copy it returns. The shell passes the running machine's config to
+  `UserConfigStore`, and the store's writes of `UserPrefs.json`
+  (`SaveCombinedJson` and the combined-text write beside it) return S_OK
+  without writing while that config has the flag. The flag isn't read from
+  or written to JSON, so no file can set it.
+- **Rationale**: the owner, 2026-11-24: the setting travels with the
+  config, and one write function checks it. There are more than a dozen
+  save sites across the shell, the desk scene and the settings dialog, and
+  all of them write the file through those calls.
+- **Alternatives**: a flag on `ShellSettings`, set from the command line,
+  which is state beside the config rather than part of it; a guard at each
+  save site, which a new site would miss.
+## R69. The Open on submenu in File Explorer (Story 44, FR-314, FR-315)
+
+- **Decision**: unpackaged builds write a `shell\OpenOn` verb under each
+  ProgID with `MUIVerb` and `ExtendedSubCommandsKey` pointing to
+  `Casso.OpenOn`, whose `shell` key has one verb per stock model. The
+  package declares one `uap3:Verb` per model, since a package's file type
+  association has no submenu; File Explorer lists them under its Open with
+  rows.
+- **Rationale**: `ExtendedSubCommandsKey` is the registry form of a cascading
+  menu, with no shell extension to load. Both appear in Windows 11's full
+  menu; only a packaged `IExplorerCommand` appears in the
+  compact menu, which Casso doesn't ship.
+- **Alternatives**: an `IExplorerCommand` handler, a COM server in the
+  package for a menu that the static verbs already provide.
+- **Update (2026-11-25)**: the package uses `OpenOnCommand`, an
+  `IExplorerCommand` in CassoShellExtension.dll, attached to each type by
+  `windows.fileExplorerContextMenus`, so it has the same Open in Casso on
+  submenu, in the compact menu too. The flat "Casso: Apple //c" verbs are
+  gone. An unpackaged build has the registry submenu, because File
+  Explorer would load the DLL from the build folder and lock it during a
+  rebuild. Both read the models from `kStockMachines` and the arguments
+  from `LaunchCommand::MakeCassoArguments`.
+
+## R70. Which drives a Full Send takes, and their order (FR-319, FR-320)
+
+- **Decision**: a SmartPort unit whose type byte is a 3.5-inch disk drive,
+  with a disk of 800 or 1,600 blocks, is a Full Send drive. The round is
+  Disk II drives 1 and 2, then those units in List block devices' order.
+- **Rationale**: every block device is a "drive" to the session, and a
+  hard disk card's two 32 MB volumes would each take an hour. The type
+  byte and the size together exclude a hard disk, a //c's RAM disk and a
+  ProDOS block device with no SmartPort, all of which Create image reads.
+- **Alternatives**: every removable unit by STATUS's bits, which a CFFA
+  or a SCSI card also reports for a cartridge; a list picked on the
+  Apple's entry screen, more keys for a choice the type byte makes.
+
+## R71. A new disk in a 3.5-inch drive (FR-321)
+
+- **Decision**: the fingerprint is a hash of blocks 0 and 2 to 5, read
+  twice, as a Disk II's is of track 0 and the catalog track. `$2F` is a
+  drive with no disk.
+- **Rationale**: blocks 2 to 5 are a ProDOS or Apple Pascal volume
+  directory, and block 2 is an HFS disk's master directory block, which
+  has its name, dates and write count. The disk-switched bit of STATUS is
+  cleared by the first call after an insert on some firmware and by a
+  read on other firmware, and none of it can be checked on the owner's
+  hardware.
+- **Alternatives**: the disk-switched bit alone; a hash of the whole
+  disk before each send, 72 s on the line for a disk already sent.
+
+## R72. Eject (FR-322)
+
+- **Decision**: a SmartPort CONTROL call, code 4, to the unit once its
+  image is saved or its disk is found to be a duplicate or blank. An error
+  from the call is ignored. The drive's record has the fingerprint last
+  ejected; a disk with that fingerprint is left in the drive and listed in
+  the pause, and its drive's number sends it.
+- **Rationale**: an ejected disk is a disk that is done, with no look at the
+  screen, and an ejected drive reads `$2F` until the next insert, so the
+  pause's poll (R73) finds only new disks. Without the record, a duplicate
+  inserted to be sent again would be ejected each time.
+- **Alternatives**: no eject, where a disk already sent stays in the drive
+  and the poll finds it the same as one inserted to be sent; eject of new
+  disks only, with the duplicates in the drives until someone checks
+  each.
+
+## R73. The end of a pause on an insert (FR-323)
+
+- **Decision**: a command of the block module, Wait for a disk or a key.
+  It reads the keyboard as Wait for key does and, every half second, makes
+  a STATUS call to each unit in the request. Its reply is the key or the
+  first unit whose status has a disk in the drive.
+- **Rationale**: SmartPort has no notice of an insert. Its status byte has
+  an interrupt bit, which no 3.5-inch drive is known to raise for one, and
+  GS/OS polls too. The loop is on the Apple, so the line is quiet during a
+  pause and a dropped line is found as it is today. A STATUS call to an
+  empty 3.5-inch drive doesn't turn its motor. Half a second is well under
+  the time a user takes to pick up the next disk, and each call is a few
+  milliseconds.
+- **Alternatives**: a poll from the PC, a request on the line twice a
+  second for an hour; a read of block 0 in place of STATUS, which is the
+  fallback for a drive MAME finds reporting a disk late.
+
+## R74. A run of blocks read before it is sent (FR-327, SC-082)
+
+- **Decision**: the block module reads a run of up to 20 blocks into
+  `$6800` to `$8FFF`, then sends the run. For a 3.5-inch disk the PC requests
+  runs that end on a track when the track is 20 blocks or fewer, and
+  on one side of it otherwise. A verified read reads each block of the run
+  again into `VFYBUF` and compares it with the buffer.
+- **Facts**: an 800K disk has 80 tracks of two sides. A side has 12
+  sectors on tracks 0 to 15, then 11, 10, 9 and 8 on each next 16 tracks,
+  at 394 to 590 rpm, so a sector passes in about 12 ms. Blocks are
+  numbered by track, then side. The sectors are 2:1, so a side read in
+  order takes about two turns, 0.2 to 0.3 s. A block is 44 ms on the line
+  at 115,200 baud, so after a block is sent the next has passed the head
+  and is waited for through most of a turn, 0.1 to 0.15 s.
+- **Rationale**: by these figures a disk's drive time falls from about
+  1,600 turns to about 320, and the whole disk from 3 to 4 minutes to
+  about 2, of which 72 s are the line. Both sides of a track can't be read
+  in one turn: one head is read at a time, and the firmware decodes a
+  sector while the next passes. A whole track in one run saves the wait
+  for the second side's first sector, about half a turn, 5 to 6 s a disk.
+  20 blocks is a whole track from track 32 on and fits a 48K Apple, so
+  auxiliary memory is not used. A hard disk has no such wait, and its runs
+  are 20 blocks for the batching alone.
+- **Alternatives**: a block sent while the next is read, which the
+  firmware's call rules out, since it returns only with the block; a
+  24-block buffer in auxiliary memory or the language card for tracks 0 to
+  31, a second path for 2 s a disk.
+
+## R75. A IIgs at its fast speed in the block module (FR-327)
+
+- **Decision**: the block module sets bit 7 of `$C036` around a firmware
+  call and around the CRC of a block, and clears it before a byte is sent
+  or a wait is counted. The port runs at 230,400 baud, which the program
+  already sets on a IIgs.
+- **Rationale**: the program's waits and its send loop are counted in
+  cycles at 1 MHz, and the firmware and the CRC aren't. At 230,400 baud a
+  block is 22 ms on the line, and the 27 ms of its CRC at 1 MHz would be
+  the limit; at the fast speed the CRC is about 10 ms. Estimate: an 800K
+  disk's line time falls from 72 s to about 36 s. Measured in MAME
+  (T1474).
+- **Alternatives**: the whole program at the fast speed, a second set of
+  every counted wait; a //c Plus is not changed, since its accelerator
+  is on throughout.
+
+## R76. An 800K image: its format and its checks (FR-324, FR-325)
+
+- **Decision**: `.2mg` by default, `.po` on the Full Send page. The
+  header's write-protect flag is set when the unit's STATUS has the disk
+  write-protected. The boot check runs on the stock //c Plus. A ProDOS
+  volume whose `PRODOS` file is a GS/OS or ProDOS 16 loader, or that has a
+  `SYSTEM/START.GS.OS`, has the result that it requires a IIgs, with no
+  boot. The copy-protection checks don't run. The assessment is Likely
+  damaged for a disk with unreadable blocks and Unclear otherwise.
+- **Rationale**: IIgs software and hard disk images are mostly `.2mg`,
+  and every emulator that takes an 800K image takes it. Its header has
+  the block order and size, where an 800K `.po` differs from a 140K one by
+  its length alone, and `.po`, ProDOS order, is an odd name for an HFS disk.
+  Casso has no IIgs, so a GS/OS disk booted on a //c Plus would be listed
+  as a disk that failed to boot, which is false. The protection checks
+  read a 5.25-inch track's layout, which a block read doesn't have.
+- **Alternatives**: `.po` as FR-107 has for ProDOS disks, which has no place for the
+  write-protect tab; a boot of every disk on the //c Plus, with GS/OS
+  disks reported as not booting.
+- **MAME**: CassoLink is run in MAME on a IIgs with an Apple 3.5 Drive and
+  on each other machine with a 3.5-inch drive that MAME runs, through its
+  null modem on a socket. MAME's drives are not Casso's code, so an
+  assumption shared by the block module and Casso's drives fails there.
+  How much of a UniDisk 3.5 MAME runs is the first thing T1474 finds out.
+
+## R77. What a stored turn saves, measured on real reads (T1458)
+
+- **Method**: the encoding of R78 and R79 was run in a script on the
+  `.reads` files of three captures of Karateka side A from the owner's
+  //c, 2026-11-27 and 2026-11-28, each about 630 reads of 137 positions.
+  A read's marks were counted as 1,760 bytes at 8 cycles and 150 at 10.
+- **Result**, in 256-byte packets a read, for the drive 1 capture of the
+  drive 1 write; the other two are within 2 packets of it:
+
+  | Encoding | Mean | Median |
+  |---|---|---|
+  | Version 14 | 33.8 | 26.6 |
+  | Version 14 with the move token | 30.4 | 26.4 |
+  | Stored turn | 20.8 | 9.5 |
+  | Stored turn with the move token | 15.8 | 2.3 |
+
+  By kind of read, with one position's stored turn compared with the
+  next position's reads too: a whole track's later reads with a revolution and a place, 385
+  reads, a mean of 3.1 packets; a position's first read, about 32; a
+  read with no revolution, 37 to 55; a quarter track's reads, 17 to 55.
+- **A read's time today**, from the link log of the same capture, 651
+  reads in 29.8 minutes: 0.665 s from the request to the first packet,
+  7.2 minutes in all; 1.93 s from the first packet to the last, 20.9
+  minutes, for a mean of 35 packets; 0.15 s from the Status to the next
+  request, 1.7 minutes. Packets are 44 ms apart, so 35 of them are
+  1.54 s, and the other 0.39 s is the encoder with no packet sent: the
+  compare of the second turn with the first, about 24 cycles a byte, and
+  the marks' runs of a read at 10 cycles, 0.22 s.
+- **Conclusion**: a whole track's later reads take about 1.5 s: 0.65 s
+  before the first packet, 0.1 s for the search of the stored turn, 0.4 s
+  for the compare of both turns, 0.2 s for the marks and 0.13 s on the
+  line. The capture's time is about 21 minutes, not the 10 of the
+  phase's goal. A position's first read can't be shortened by a turn of
+  that position, and the noise between tracks has no turn to compare
+  with. A compare loop of 17 cycles a byte is about 1.5 minutes less.
+  The capture has 12.8 reads for each whole track, and the reads'
+  count (T1461) is the largest part of what is left.
+- **What would take it further**, none of it in T1458: quarter tracks
+  captured right after their whole track, so the stored turn is the
+  neighbor's, about a minute; fewer bytes sent for a read with no
+  revolution, up to 3 minutes, which is a question of what the PC does
+  with such reads; the move token in version 14 for a machine with no
+  card, a tenth of its packets.
+
+## R78. The stored turn and its place in a read (T1458)
+
+- **Decision**: the first 47 pages of a read, 1.86 turns, in the language
+  card's `$D000` to `$FEFF`. The module searches it from 256 on for the
+  read's 32 bytes at 256, and takes the first place where the read's 32
+  bytes at 1,280 match as well. The read's byte i then has the stored
+  turn's byte at the place plus i for its predecessor.
+- **Rationale**: two reads start at different places in the turn. With
+  1.86 turns stored and the search over one turn from 256, the first
+  turn of the read is in the stored bytes for every place but the last
+  512, where the last pages of the first turn are sent as values, as today.
+  One turn stored would end partway through the read's first turn and
+  continue at its start, a second pointer in the encoder's loop. Two samples
+  are findrev's guard against a run of one value, as in a blank
+  sector. A wrong place makes the encoding longer, not wrong. The search
+  is at most 6,500 places at about 12 cycles each, under 0.1 s.
+- **Alternatives**: the stored turn sent by the PC, 47 packets; a turn of
+  each neighbor too, in the card's other bank, which has 4K.
+
+## R79. The move token (T1458)
+
+- **Fact**: of 448 reads compared with the read before them, 240 have a
+  byte more or less than it somewhere in the turn, mostly in a gap, and
+  mostly twice, one each way. Version 14's copies have one fixed
+  distance, so every value after such a byte is sent as it is. The same
+  happens between a read's two turns.
+- **Decision**: the token `0 0 d` moves the predecessor by d. `0 0` is
+  unused in version 14, where a copy's count is 1 to 127. At each of the 32 values after a copy ends, a move of 1, -1, 2 and -2
+  is compared, and the first with 12 matching values is taken.
+- **Rationale**: the table in R77: the stored turn's median falls from 9.5
+  packets to 2.3 with the token. The limit of 32 values bounds the compares
+  in a read that matches nothing, about 100 cycles a byte otherwise.
+- **Alternatives**: a second search of the stored turn after a miss,
+  0.1 s each; moves beyond 2, which the saved reads don't have.
+
+## R80. The language card: switches, vectors and what is in it (T1458, T1459)
+
+- **Decision**: as plan.md Phase 37 has it. The ROM is switched out only
+  in the search and the encoding, and switched in around each packet sent.
+  The card's `$FFFA` to `$FFFF` have the addresses of stubs in the module
+  that switch the ROM in and jump through the ROM's vector. A card with
+  ProDOS in it is treated as absent.
+- **Facts**: `$C081` read twice selects the ROM for reads and the card's
+  bank 2 for writes; `$C080` selects the card for reads, write-protected;
+  `$C082` the ROM. A //e's and a //c's reset selects the ROM. The Apple
+  Language Card in a ][ or ][ Plus is not changed by a reset, so the 6502
+  reads its reset vector from the card's RAM when the card is selected.
+  The program runs with interrupts off from its entry. Its `sendpage`
+  calls a serial card's firmware on some builds, which may call the ROM.
+  DOS 3.3's `INT` and `FP` check `$E000` for `$20` or `$4C` before they
+  switch to a language in the card.
+- **Rationale**: with the ROM in everywhere outside the module's two
+  loops, the program's exits, its key check and the firmware it calls run
+  as they do today, and the stubs are the one path a reset takes. A
+  stale stub address is in the card after another module is loaded, and
+  the card is never selected for reads then.
+- **Alternatives**: the stored turn in auxiliary memory, which a ][ Plus
+  and a 64K //e don't have; ProDOS's code saved and put back, with no
+  room for it; a restart of the Apple at exit when the card was written,
+  the faster capture for a machine under ProDOS, with no return to
+  BASIC.

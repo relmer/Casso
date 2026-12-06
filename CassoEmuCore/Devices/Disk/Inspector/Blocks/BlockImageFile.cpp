@@ -1,5 +1,7 @@
 #include "Pch.h"
 
+#include "Devices/Disk/Archives/ContainerDiskFileIo.h"
+#include "Devices/Disk/Archives/WrappedImageFileIo.h"
 #include "Devices/Disk/Containers/DiskCopy42Container.h"
 #include "Devices/Disk/FileBlockStore.h"
 #include "Devices/Disk/IDiskFileIo.h"
@@ -86,6 +88,30 @@ uint32_t BlockImageFile::ReadLittleLong (std::span<const Byte> bytes, size_t at)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BlockImageFile::GetTwoImgDataBytes
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint64_t BlockImageFile::GetTwoImgDataBytes (std::span<const Byte> header)
+{
+    uint64_t  length = ReadLittleLong (header, kTwoImgDataLength);
+
+
+
+    if (length == 0 && ReadLittleLong (header, kTwoImgFormat) == kTwoImgProDos)
+    {
+        length = (uint64_t) ReadLittleLong (header, kTwoImgBlocks) * kBlockBytes;
+    }
+
+    return length;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BlockImageFile::ReadBigLong
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -152,7 +178,7 @@ bool BlockImageFile::IsDiskCopyHeader (std::span<const Byte> header, uint64_t fi
 
 bool BlockImageFile::IsBlockExtension (const std::string & path)
 {
-    static constexpr LPCSTR  kExtensions[] = { ".po", ".hdv", ".2mg", ".2img", ".img", ".dc", ".dc42", ".image", ".iso", ".hd" };
+    static constexpr LPCSTR  kExtensions[] = { ".po", ".dsk", ".do", ".hdv", ".2mg", ".2img", ".img", ".dc", ".dc42", ".image", ".iso", ".hd" };
 
 
 
@@ -179,7 +205,32 @@ bool BlockImageFile::IsBlockExtension (const std::string & path)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BlockImageFile::IsTrackExtension
+//
+//  The raw extensions the track inspector also opens.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BlockImageFile::IsTrackExtension (const std::string & path)
+{
+    std::string  lower = path;
+
+
+
+    std::transform (lower.begin(), lower.end(), lower.begin(), [] (char c) { return (char) std::tolower ((unsigned char) c); });
+
+    return lower.ends_with (".po") || lower.ends_with (".dsk") || lower.ends_with (".do");
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BlockImageFile::IsBlockImage
+//
+//  An image in a gzip file or a ZIP is opened to look at its header.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -188,12 +239,18 @@ bool BlockImageFile::IsBlockImage (IDiskFileIo & fileIo, const std::string & pat
     HRESULT       hr      = S_OK;
     FileStamp     stamp;
     vector<Byte>  header (kDcHeader);
-    bool  isBlock  = false;
-    bool  isListed = IsBlockExtension (path);
+    bool  isBlock   = false;
+    bool  isListed  = IsBlockExtension (path);
+    bool  isWrapped = IsInContainer (path);
 
 
 
-    BAIL_OUT_IF (!isListed, S_OK);
+    if (isWrapped)
+    {
+        isBlock = IsWrappedBlockImage (fileIo, path);
+    }
+
+    BAIL_OUT_IF (isWrapped || !isListed, S_OK);
 
     hr = fileIo.Stat (path, stamp);
     CHR (hr);
@@ -209,16 +266,54 @@ bool BlockImageFile::IsBlockImage (IDiskFileIo & fileIo, const std::string & pat
     }
     else if (IsTwoImgHeader (header))
     {
-        isBlock = ReadLittleLong (header, kTwoImgFormat) == kTwoImgProDos
-               && ReadLittleLong (header, kTwoImgDataLength) > kFloppyBytes;
+        isBlock = ReadLittleLong (header, kTwoImgFormat) == kTwoImgProDos;
     }
     else
     {
-        isBlock = stamp.sizeBytes > kFloppyBytes && stamp.sizeBytes % kBlockBytes == 0;
+        isBlock = stamp.sizeBytes % kBlockBytes == 0 && (stamp.sizeBytes > kFloppyBytes || !IsTrackExtension (path));
     }
 
 Error:
     return isBlock;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockImageFile::IsInContainer
+//
+//  An image in a gzip file or a ZIP, or a partition or volume inside another
+//  image file. A card's partition is read and written in place.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BlockImageFile::IsInContainer (const std::string & path)
+{
+    return WrappedImageFileIo::IsWrapped (path) || ContainerDiskFileIo::IsNested (path);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockImageFile::IsWrappedBlockImage
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BlockImageFile::IsWrappedBlockImage (IDiskFileIo & fileIo, const std::string & path)
+{
+    WrappedImageFileIo  wrapped (fileIo, path);
+    std::wstring        error;
+    HRESULT             hr      = wrapped.Load (error);
+
+
+
+    return SUCCEEDED (hr) && IsBlockImage (wrapped, wrapped.GetInnerName());
 }
 
 
@@ -237,17 +332,25 @@ HRESULT BlockImageFile::Open (
     std::unique_ptr<BlockImageFile>   & outFile,
     std::wstring                      & outError)
 {
-    HRESULT                          hr       = S_OK;
+    HRESULT                          hr        = S_OK;
     std::unique_ptr<BlockImageFile>  file (new BlockImageFile (fileIo, path));
     FileStamp                        stamp;
     vector<Byte>                     header (kDcHeader);
-    uint64_t                         length   = 0;
-    bool                             isFit    = false;
-    bool                             isProDos = false;
+    uint64_t                         length    = 0;
+    bool                             isFit     = false;
+    bool                             isProDos  = false;
+    bool                             isWrapped = IsInContainer (path);
 
 
 
     outFile.reset();
+
+    if (isWrapped)
+    {
+        hr = OpenWrapped (fileIo, path, outFile, outError);
+    }
+
+    BAIL_OUT_IF (isWrapped, hr);
 
     hr = fileIo.Stat (path, stamp);
     CHRF (hr, outError = L"The file can't be read.");
@@ -278,7 +381,7 @@ HRESULT BlockImageFile::Open (
         file->m_kind          = BlockContainerKind::TwoImg;
         file->m_header.assign (header.begin(), header.begin() + kTwoImgHeader);
         file->m_payloadOffset = ReadLittleLong (header, kTwoImgDataOffset);
-        length                = ReadLittleLong (header, kTwoImgDataLength);
+        length                = GetTwoImgDataBytes (header);
 
         isFit = file->m_payloadOffset + length <= stamp.sizeBytes;
         CBRF (isFit, outError = L"The 2IMG header's data runs past the end of the file.");
@@ -294,6 +397,43 @@ Error:
         outError = L"Only a 2IMG file in ProDOS order opens in the block inspector.";
     }
 
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockImageFile::OpenWrapped
+//
+//  The image is read whole into memory from its containers and opened
+//  there. A commit writes the containers again around it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT BlockImageFile::OpenWrapped (
+    IDiskFileIo                       & fileIo,
+    const std::string                 & path,
+    std::unique_ptr<BlockImageFile>   & outFile,
+    std::wstring                      & outError)
+{
+    HRESULT                              hr      = S_OK;
+    std::unique_ptr<WrappedImageFileIo>  wrapped = std::make_unique<WrappedImageFileIo> (fileIo, path);
+
+
+
+    hr = wrapped->Load (outError);
+    CHR (hr);
+
+    hr = Open (*wrapped, wrapped->GetInnerName(), outFile, outError);
+    CHR (hr);
+
+    outFile->m_path    = path;
+    outFile->m_wrapped = std::move (wrapped);
+
+Error:
     return hr;
 }
 
@@ -573,6 +713,13 @@ HRESULT BlockImageFile::Commit()
 
 Error:
     flushed = m_fileIo.FlushToStorage (m_path);
+
+    //  An image in a container is written to its file only by the flush.
+    if (m_wrapped != nullptr && SUCCEEDED (hr))
+    {
+        hr = flushed;
+    }
+
     IGNORE_RETURN_VALUE (flushed, S_OK);
 
     return hr;

@@ -51,4 +51,8 @@ public:
 
     //  What the handshake reports about this instance.
     virtual ChannelHello  GetInstance () const = 0;
+
+    //  Lines added to the debugger's console, such as the log of an MCP
+    //  client's calls.
+    virtual void          WriteConsole (const std::vector<std::string> & lines) = 0;
 };

@@ -212,6 +212,25 @@ void BlockInspectorWorker::WaitForWork()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BlockInspectorWorker::WaitForWorkFor
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BlockInspectorWorker::WaitForWorkFor (uint32_t ms)
+{
+    std::unique_lock<std::mutex>  lock (m_lock);
+
+
+
+    return m_idle.wait_for (lock, std::chrono::milliseconds (ms), [this] () { return !m_isRunning && m_queue.empty(); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BlockInspectorWorker::Run
 //
 //  On the worker's thread: each job's work, then its completion queued for
@@ -265,6 +284,11 @@ void BlockInspectorWorker::Run()
         }
 
         m_idle.notify_all();
+
+        if (m_onFinished)
+        {
+            m_onFinished();
+        }
     }
 
     m_idle.notify_all();

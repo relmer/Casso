@@ -43,6 +43,10 @@ public:
     //  isn't a width the user chose.
     void  AutoFitColumnToContent     (size_t idx);
 
+    //  A fit of the column measures each value only up to `stop`, then adds
+    //  `extraDip`. An empty `stop` measures whole values again.
+    void  SetColumnFitStop           (size_t idx, const std::wstring & stop, int extraDip);
+
     void  FitAllColumnsToContent    ();
     int   GetColumnOverrideWidthPx  (size_t idx) const;
     int   GetColumnEffectiveWidthPx (size_t idx) const;
@@ -160,4 +164,20 @@ private:
     //  measured.
     std::vector<std::unordered_set<std::wstring>>         m_notedFitTexts;
     mutable std::vector<std::pair<size_t, std::wstring>>  m_pendingFitTexts;
+
+    struct FitStop
+    {
+        std::wstring  stop;
+        int           extraDip = 0;
+    };
+
+    std::map<size_t, FitStop>  m_fitStops;
+
+    //  Each cell text's width at m_measuredFontPx in m_measuredFace, so a
+    //  column fit measures a string once. Cleared when either changes.
+    float  MeasureCellWidth (IDxuiTextRenderer & text, const std::wstring & cell, float fontPx, const wchar_t * face) const;
+
+    mutable std::unordered_map<std::wstring, float>  m_cellWidths;
+    mutable float                                    m_measuredFontPx = 0.0f;
+    mutable const wchar_t                          * m_measuredFace   = nullptr;
 };

@@ -50,6 +50,8 @@ private:
     static constexpr uint32_t  kFileNameMax        = 15;
     static constexpr uint32_t  kMaxDirectoryBlocks = 8;
 
+    static BlockFileEntry  ReadEntry (const BlockImage & image, size_t at, uint32_t entryBlock);
+
     static Byte          GetByte (const BlockImage & image, size_t at);
     static Word          GetWord (const BlockImage & image, size_t at) { return (Word) (GetByte (image, at) | (GetByte (image, at + 1) << 8)); }
     static std::wstring  GetName (const BlockImage & image, size_t at, uint32_t maxLength);

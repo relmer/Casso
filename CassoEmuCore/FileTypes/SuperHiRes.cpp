@@ -38,6 +38,11 @@ bool SuperHiRes::MatchesScreen (const FileFacts & facts, std::span<const Byte> b
 
 bool SuperHiRes::MatchesPacked (const FileFacts & facts, std::span<const Byte> bytes)
 {
+    if (IsUnclaimedPnt (facts))
+    {
+        return IsPreferredLayout (bytes) || IsPackedLayout (bytes);
+    }
+
     return (facts.HasProDosType (kTypePnt, 0x0001) || facts.HasProDosType (kTypePnt, 0x0002)) && !bytes.empty();
 }
 
@@ -55,7 +60,169 @@ bool SuperHiRes::MatchesPacked (const FileFacts & facts, std::span<const Byte> b
 
 bool SuperHiRes::MatchesPaintworks (const FileFacts & facts, std::span<const Byte> bytes)
 {
-    return facts.HasProDosType (kTypePnt, 0x0000) && bytes.size() > 0x222;
+    if (IsUnclaimedPnt (facts))
+    {
+        return IsPaintworksLayout (bytes);
+    }
+
+    return facts.HasProDosType (kTypePnt, 0x0000) && bytes.size() > kPaintworksPixelsAt;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SuperHiRes::IsUnclaimedPnt
+//
+//  The aux types claimed: Paintworks $0000, a packed screen $0001, Apple
+//  Preferred $0002, a packed QuickDraw II picture $0003 and DreamGrafix
+//  $8005.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SuperHiRes::IsUnclaimedPnt (const FileFacts & facts)
+{
+    static constexpr Word  s_kClaimed[] = { 0x0000, 0x0001, 0x0002, 0x0003, 0x8005 };
+
+
+
+    return facts.HasProDosType (kTypePnt) && std::find (std::begin (s_kClaimed), std::end (s_kClaimed), facts.auxType) == std::end (s_kClaimed);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SuperHiRes::IsPaletteLayout
+//
+//  16 colors, each a word with its top four bits clear.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SuperHiRes::IsPaletteLayout (std::span<const Byte> bytes)
+{
+    if (bytes.size() < kPaletteBytes)
+    {
+        return false;
+    }
+
+    for (size_t at = 1; at < kPaletteBytes; at += 2)
+    {
+        if ((bytes[at] & 0xF0) != 0)
+        {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SuperHiRes::IsPreferredLayout
+//
+//  Each block is a long length that includes itself, then a Pascal string
+//  name; the blocks fill the file.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SuperHiRes::IsPreferredLayout (std::span<const Byte> bytes)
+{
+    constexpr size_t  kBlockHeader = 5;
+    size_t            at           = 0;
+    bool              hasMain      = false;
+
+
+
+    while (at + kBlockHeader <= bytes.size())
+    {
+        size_t  length  = (size_t) bytes[at] | ((size_t) bytes[at + 1] << 8) | ((size_t) bytes[at + 2] << 16) | ((size_t) bytes[at + 3] << 24);
+        size_t  nameLen = bytes[at + 4];
+
+        if (length < kBlockHeader + nameLen || length > bytes.size() - at)
+        {
+            return false;
+        }
+
+        hasMain = hasMain || (nameLen == 4 && std::equal (bytes.begin() + (ptrdiff_t) at + kBlockHeader, bytes.begin() + (ptrdiff_t) at + kBlockHeader + 4, "MAIN"));
+        at     += length;
+    }
+
+    return hasMain && at == bytes.size();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SuperHiRes::IsPackedLayout
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SuperHiRes::IsPackedLayout (std::span<const Byte> bytes)
+{
+    std::vector<Byte>  unpacked;
+    size_t             used = PackBytes::Unpack (bytes, kScreenBytes, unpacked);
+
+
+
+    if (unpacked.size() != kScreenBytes || used != bytes.size())
+    {
+        return false;
+    }
+
+    for (size_t palette = kPaletteStart; palette < kScreenBytes; palette += kPaletteBytes)
+    {
+        if (!IsPaletteLayout (std::span<const Byte> (unpacked).subspan (palette, kPaletteBytes)))
+        {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SuperHiRes::IsPaintworksLayout
+//
+//  The background color is a palette index.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SuperHiRes::IsPaintworksLayout (std::span<const Byte> bytes)
+{
+    constexpr size_t   kLineBytes  = 160;
+    constexpr size_t   kMinLines   = 200;
+    std::vector<Byte>  pixels;
+    size_t             used        = 0;
+    size_t             background  = 0;
+
+
+
+    if (bytes.size() <= kPaintworksPixelsAt || !IsPaletteLayout (bytes))
+    {
+        return false;
+    }
+
+    background = (size_t) bytes[kPaletteBytes] | ((size_t) bytes[kPaletteBytes + 1] << 8);
+    used       = PackBytes::Unpack (bytes.subspan (kPaintworksPixelsAt), kPaintworksMaxLines * kLineBytes, pixels);
+
+    return background < 16 && used == bytes.size() - kPaintworksPixelsAt && pixels.size() >= kMinLines * kLineBytes;
 }
 
 
@@ -165,9 +332,10 @@ void SuperHiRes::Render (const Screen & screen, DecodedFile & outFile)
         wide = wide || (line < screen.scbs.size() && (screen.scbs[line] & kMode640) != 0);
     }
 
-    outFile.kind   = DecodedFile::Kind::Picture;
-    outFile.width  = (int) (screen.bytesPerLine * (wide ? 4 : 2));
-    outFile.height = (int) height;
+    outFile.kind        = DecodedFile::Kind::Picture;
+    outFile.width       = (int) (screen.bytesPerLine * (wide ? 4 : 2));
+    outFile.height      = (int) height;
+    outFile.pixelAspect = wide ? kPixelAspect640 : kPixelAspect320;
     outFile.bgra.assign ((size_t) outFile.width * height, 0xFF000000);
 
     for (size_t line = 0; line < drawn; line++)
@@ -265,7 +433,7 @@ HRESULT SuperHiRes::DecodePacked (std::span<const Byte> bytes, const FileFacts &
 
     UNREFERENCED_PARAMETER (options);
 
-    if (facts.auxType == 0x0002)
+    if (facts.auxType == 0x0002 || (IsUnclaimedPnt (facts) && IsPreferredLayout (bytes)))
     {
         return DecodePreferred (bytes, outFile, outError);
     }

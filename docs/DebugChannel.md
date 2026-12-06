@@ -134,21 +134,31 @@ on.
 {"type":"command","id":8,"line":"300.30F","mode":"monitor"}
 {"type":"command","id":9,"line":"g","budget":5000000}
 {"type":"pause","id":10}
+{"type":"mcpCall","id":11,"tool":"read_memory","arguments":{"address":"300","length":32}}
 ```
 
 | Field | Required | Meaning |
 |---|---|---|
-| `type` | yes | `hello`, `command` or `pause` |
+| `type` | yes | `hello`, `command`, `pause` or `mcpCall` |
 | `id` | yes | an integer you choose, echoed in the reply; unique on your connection |
 | `line` | for `command` | one command line, exactly as you would type it |
 | `mode` | no | `applewin` or `monitor`, for this line only. Other clients keep the mode they have |
 | `budget` | no | the cycle budget for a run this line starts, for this line only. Without it a run is unbounded unless a `BUDGET` command set one. Someone may be using the machine, so set a budget only for runs nobody is watching |
+| `log` | no | `false` omits this line from the console's log of an MCP client's calls, for a status poll |
+| `tool` | for `mcpCall` | the MCP tool called |
+| `arguments` | no | the tool's arguments as the MCP client sent them, an object |
 
 Commands from every client run one at a time, in the order Casso receives
 them. A reply goes only to the client that sent the request.
 
 `pause` stops a running machine. Its reply comes at once, and the stop arrives
 as a `stopped` notification.
+
+`mcpCall` logs a tool call in the debugger's console, under the client's name
+from its `hello`. Send one before the command lines the call runs. Those lines
+and their output are logged under it. A call identical to the one before it,
+lines and output included, is counted instead of logged again. Lines from a
+client that doesn't send `mcpCall` aren't logged.
 
 ## Replies
 
@@ -189,13 +199,13 @@ already arrived.
 | `disassembly` | `lines`: `{address, bytes, mnemonic, operand, operandAddress, operandSymbol, target, label, documented}`. `operand` is always numeric; `operandSymbol` is the name of `operandAddress` and `label` the name of `address`, each `null` when none is loaded. |
 | `breakpointSet`, `breakpointList` | `breakpoint` or `breakpoints`: `{id, kind, address, last, opcode, condition, access, mode, disk, resolved, line, variable, enabled, hits}`, with absent fields left out. Kind `disk` has a `disk` object, the breakpoint's definition (see "Disk breakpoints" below), and an RWTS or driver breakpoint has `resolved`, the routine it stops at now, absent while its vector has no target. Kind `basicLine` has `line`, kind `basicVariable` has `variable` as it was typed, and kind `basicError` has neither. A `breakpointList` with a `BPV` break armed has `videoBreak`: `{first, last}`, its scanlines |
 | `watchList`, `zeroPageList`, `bookmarkList` | `entries`: `{id, address, enabled, value}`, and for a BASIC watch `basic`, the variable, and `basicValue`, the text `PRINT` writes, a string in quotes, or null outside a running program |
-| `searchHits` | `addresses` |
+| `searchHits` | `addresses`, and `regions`, the region each hit was read from |
 | `stack` | `sp`, and `entries`: `{address, value}` |
 | `softSwitches` | `switches`: `{name, value}` |
 | `symbols` | `symbols`: `{name, address, table, constant, size}`, `size` being the bytes the symbol spans where its file stated it, else 0 |
 | `cycles` | `count` |
 | `mode` | `mode` |
-| `fileIo` | `path`, `requested`, `transferred`, `address`, the first address loaded or saved, `isLoad`, `mismatch`, and `companion` when a debug or symbol file beside it was loaded too |
+| `fileIo` | `path`, `requested`, `transferred`, `address`, the first address loaded or saved, `isLoad`, `mismatch`, and `companion` when a debug or symbol file beside it was loaded too. A save adds `regions`: `{first, last, region}` for each run of addresses read from one region |
 | `basicVariables` | `variables`: `{name, type, address, value}`, and `arrays`: `{name, type, address, sizes, values}`, where `type` is `real`, `integer` or `string`, each value is the text `PRINT` writes, `sizes` has each subscript's count, first subscript first, and `values` runs the first subscript fastest |
 | `basicStack` | `frames`, newest first: `{kind, address, line}`, `kind` being `gosub` or `for`, and a `for` frame's `variable`, `limit` and `step` as `PRINT` writes them |
 | `project` | `scope` (`debugFile`, `binary`, `machineBoot` or `machine`), `key`, `label`, `file` and `isAutomatic`, false for a project saved in a file of the user's choosing |

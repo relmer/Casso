@@ -9,6 +9,8 @@
 #include "CassoExplorer/Model/KnownFolderStore.h"
 #include "CassoExplorer/Picker/ExplorerPickerHost.h"
 #include "CassoExplorer/Picker/PickerPrefs.h"
+#include "CassoExplorer/Picker/PickerShellRoots.h"
+#include "CassoExplorer/Picker/StartupDiskPicker.h"
 #include "Seams/Win32FolderWatcher.h"
 
 
@@ -91,6 +93,7 @@ void ExplorerPickerHost::Prepare (PickerRequest request, const std::string & the
     m_ended   = false;
 
     PickerPrefs::Load (m_baseDir, m_fs, m_request, theme, m_prefs);
+    AddStockDisks();
 
     m_browser = std::make_unique<CassoExplorerBrowser> (m_fs, m_fileIo);
     m_actions = std::make_unique<CassoExplorerActions> (*m_browser, m_fs);
@@ -115,6 +118,35 @@ void ExplorerPickerHost::Prepare (PickerRequest request, const std::string & the
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ExplorerPickerHost::AddStockDisks
+//
+//  Nothing is added to a request that has stock or demo disks already.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExplorerPickerHost::AddStockDisks()
+{
+    ReceivingDrive  drive = m_request.receivingDrive.value_or (ReceivingDrive { ReceivingDriveKind::Floppy525, 0 });
+    bool            opens = m_request.IsForDrive() || m_request.startInCasso;
+
+
+
+    if (!m_services.listsStockDisks || !opens || !m_request.stockDisks.empty() || !m_request.demoDisks.empty())
+    {
+        return;
+    }
+
+    m_request.stockDisks   = StartupDiskPicker::GetStockDisks (drive);
+    m_request.demoDisks    = StartupDiskPicker::GetDemoDisks (m_fileIo, drive);
+    m_request.onFetchStock = &StartupDiskPicker::FetchStockDisk;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ExplorerPickerHost::TryGetStartLocation
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -123,7 +155,7 @@ bool ExplorerPickerHost::TryGetStartLocation (const PickerRequest & request, con
 {
     outLocation = Location();
 
-    if (request.IsForDrive())
+    if (request.IsForDrive() || request.startInCasso)
     {
         outLocation = Location::MakeRoot (TreeModel::kCassoRootId);
     }
@@ -168,6 +200,7 @@ CassoExplorerWindowContext ExplorerPickerHost::MakeContext()
     context.picker            = &m_request;
     context.outcome           = &m_outcome;
     context.request.owner     = m_owner;
+    context.request.isOwned   = m_isModal;
     context.request.placement = m_prefs.placement;
     context.request.cascade   = m_cascade;
 
@@ -191,24 +224,34 @@ CassoExplorerWindowContext ExplorerPickerHost::MakeContext()
 
 HRESULT ExplorerPickerHost::Open (HINSTANCE instance)
 {
-    HRESULT  hr         = S_OK;
-    HWND     foreground = GetForegroundWindow();
-    bool     isInFront  = m_owner == nullptr || (foreground != nullptr && GetAncestor (foreground, GA_ROOTOWNER) == m_owner);
+    HRESULT                    hr         = S_OK;
+    HWND                       foreground = GetForegroundWindow();
+    bool                       isInFront  = m_owner == nullptr || (foreground != nullptr && GetAncestor (foreground, GA_ROOTOWNER) == m_owner);
+    PickerShellRoots::Folders  navRoots;
+    PickerShellRoots::Folders  pinned;
 
 
 
     CBRAEx (m_browser != nullptr && m_window == nullptr, E_UNEXPECTED);
 
+    //  The shell's roots read ahead of time, so the window doesn't wait on
+    //  the shell. They are read again for the next picker.
+    if (m_services.shellRoots != nullptr)
+    {
+        if (m_services.shellRoots->TryGet (navRoots, pinned))
+        {
+            m_browser->GetTreeModel().SetShellRoots (std::move (navRoots), std::move (pinned));
+        }
+
+        m_services.shellRoots->Refresh();
+    }
+
     m_watcher = std::make_unique<Win32FolderWatcher>();
 
     m_browser->GetTreeModel().SetDrives (HostFolderNames::GetDriveRoots());
-    m_browser->GetTreeModel().SetLocalizedNameLookup (&HostFolderNames::GetLocalizedFolderName);
-    m_browser->GetTreeModel().SetDirectoryProbe ([] (const std::wstring & path)
-    {
-        DWORD  attributes = GetFileAttributesW (path.c_str());
-
-        return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
-    });
+    m_browser->GetHostFolders().SetLocalizedNameLookup (&HostFolderNames::GetLocalizedFolderName);
+    m_browser->GetTreeModel().SetDirectoryProbe (&HostFolderNames::IsReadableDirectory);
+    m_browser->GetTreeModel().SetMediaProbe (&HostFolderNames::IsMediaPresent);
 
     m_window = std::make_unique<CassoExplorerWindow> (*m_browser, *m_actions, m_prefs, MakeContext());
 
@@ -246,6 +289,8 @@ HRESULT ExplorerPickerHost::RunModal (HINSTANCE instance)
     BOOL     got     = TRUE;
 
 
+
+    m_isModal = true;
 
     hr = Open (instance);
     CHR (hr);

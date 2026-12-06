@@ -36,6 +36,18 @@ std::shared_ptr<const DiskCopy> DiskCopy::MakeFromImage (const DiskImage & image
     copy->woz                  = image.GetWozMetadata();
     copy->writeProtect         = image.GetWriteProtectInfo();
 
+    for (const WozMetaEntry & entry : copy->woz.layout.metaEntries)
+    {
+        if (entry.key == kUnreadableKey)
+        {
+            ParseSectorList (entry.value, copy->unreadable);
+        }
+        else if (entry.key == kUnconfirmedKey)
+        {
+            ParseSectorList (entry.value, copy->unconfirmed);
+        }
+    }
+
     for (slot = 0; slot < image.GetTrackCount(); slot++)
     {
         copy->tracks.push_back (TrackCopy::MakeFromImage (image, slot));
@@ -48,6 +60,81 @@ std::shared_ptr<const DiskCopy> DiskCopy::MakeFromImage (const DiskImage & image
     }
 
     return copy;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskCopy::ParseSectorList
+//
+//  An entry that isn't two numbers is skipped.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskCopy::ParseSectorList (const std::string & value, vector<std::pair<int, int>> & outSectors)
+{
+    size_t  start = 0;
+
+
+
+    while (start <= value.size())
+    {
+        size_t       bar    = value.find ('|', start);
+        std::string  entry  = value.substr (start, (bar == std::string::npos) ? std::string::npos : bar - start);
+        int          track  = -1;
+        int          sector = -1;
+
+        if (sscanf_s (entry.c_str(), "%d.%d", &track, &sector) == 2 && track >= 0 && sector >= 0)
+        {
+            outSectors.push_back ({ track, sector });
+        }
+
+        if (bar == std::string::npos)
+        {
+            break;
+        }
+
+        start = bar + 1;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskCopy::ParseSectorListFile
+//
+//  CassoLinkDiskTransfer::FormatUnreadableList writes the file. Other
+//  comment lines, such as a recovered sector's, are skipped.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskCopy::ParseSectorListFile (const std::string & text, vector<std::pair<int, int>> & outUnreadable, vector<std::pair<int, int>> & outUnconfirmed)
+{
+    std::istringstream  lines (text);
+    std::string         line;
+
+
+
+    while (std::getline (lines, line))
+    {
+        int  track  = -1;
+        int  sector = -1;
+
+        if (sscanf_s (line.c_str(), "# unreliable %d %d", &track, &sector) == 2)
+        {
+            outUnconfirmed.push_back ({ track, sector });
+        }
+        else if (!line.starts_with ("#") && sscanf_s (line.c_str(), "%d %d", &track, &sector) == 2)
+        {
+            outUnreadable.push_back ({ track, sector });
+        }
+    }
 }
 
 

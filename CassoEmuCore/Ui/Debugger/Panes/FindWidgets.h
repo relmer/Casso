@@ -114,8 +114,10 @@ struct FindWidget
 //
 //  FindWidgetSet
 //
-//  The find widgets of the searchable panes -- the console and the source
-//  documents -- each made the first time find opens in its pane, and the
+//  The find widgets of the searchable panes -- every pane whose
+//  IDebuggerPane::GetFindView returns a target: the console, the source
+//  documents, the code and disassembly views, the memory windows and the
+//  list panes -- each made the first time find opens in its pane, and the
 //  one the keys and the search act on. Each widget has its own text,
 //  options and history, so two panes can each have theirs open. The options
 //  and the history of each pane are saved with the debug project.
@@ -125,7 +127,7 @@ struct FindWidget
 class FindWidgetSet
 {
 public:
-    FindWidgetSet (IDebuggerPaneHost & host, IFindWidgetHost & window);
+    FindWidgetSet (const DebuggerPaneParts & parts, IFindWidgetHost & window);
 
     FindWidgetSet (const FindWidgetSet &)             = delete;
     FindWidgetSet & operator= (const FindWidgetSet &) = delete;
@@ -231,11 +233,17 @@ private:
 
     //  The find box's hint: where the text is looked for in the pane.
 
-    IDebuggerPaneHost                     & m_host;
-    IFindWidgetHost                       & m_window;
-    std::map<std::wstring, FindWidget>      m_widgets;
-    std::map<std::wstring, Saved>           m_saved;
-    std::wstring                            m_activePane;
-    FindWidget                            * m_active     = nullptr;
-    bool                                    m_isKeyClick = false;
+    IDebuggerWindowHost * const         & m_windowHost;
+    const DxuiDpiScaler                 & m_paneScaler;
+    DxuiWindow                          & m_paneWindow;
+    IPaneLayout                         & m_paneLayout;
+    IPaneRouting                        & m_paneRouting;
+    IPaneFocus                          & m_paneFocus;
+    const DebuggerPaneLook              & m_look;
+    IFindWidgetHost                     & m_window;
+    std::map<std::wstring, FindWidget>    m_widgets;
+    std::map<std::wstring, Saved>         m_saved;
+    std::wstring                          m_activePane;
+    FindWidget                          * m_active      = nullptr;
+    bool                                  m_isKeyClick  = false;
 };

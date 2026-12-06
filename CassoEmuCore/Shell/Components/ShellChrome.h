@@ -4,6 +4,7 @@
 #include "Shell/Components/ShellFrameRateReadout.h"
 #include "Shell/Components/ShellNotices.h"
 #include "Shell/Components/ShellStandInBar.h"
+#include "Shell/Components/ShellStatusBar.h"
 #include "Shell/Components/ShellToolbarEntries.h"
 
 #include "Ui/Chrome/Apple2cSwitchBar.h"
@@ -55,6 +56,19 @@ public:
     MainMenu     &  GetMainMenu () { return m_mainMenu; }
     DxuiToolbar  &  GetToolbar  () { return m_toolbar; }
 
+    // The status bar along the bottom.
+    ShellStatusBar  &  GetStatus () { return m_status; }
+
+    // The panel the drive widgets are in, the //c switch bar, and the band
+    // the drive bar docks in.
+    DxuiPanel         &  GetDriveWidgetPanel () { return m_driveWidgetPanel; }
+    Apple2cSwitchBar  &  GetSwitchBar        () { return m_switchBar; }
+    ChromeBand        &  GetDriveBand        () { return m_driveBand; }
+
+    // The height the status bar takes along the bottom edge in fullscreen,
+    // or 0 when it is turned off.
+    int  GetFullscreenStatusPx ();
+
     // Registers the chrome bands and the center with the dock layout, once.
     void  RegisterDock ();
 
@@ -63,11 +77,12 @@ public:
     // that order across components: the menu bar and the drive band's background
     // under the drive row; the frame rate readout after it; the toolbar and
     // the //c switch bar; and last the capture bar and the notices.
-    void                     AdoptMenuBar        (DxuiPanel & root);
-    void                     AdoptDriveBar       (DxuiPanel & root);
-    ShellFrameRateReadout  & GetFrameRateReadout () { return m_frameRate; }
-    void                     AdoptToolbar        (DxuiPanel & root);
-    void                     AdoptBanners        (DxuiPanel & root);
+    void                     AdoptMenuBar             (DxuiPanel & root);
+    void                     AdoptDriveBar            (DxuiPanel & root);
+    void                     AdoptDriveBarZoomReadout (DxuiPanel & root);
+    ShellFrameRateReadout  & GetFrameRateReadout      () { return m_frameRate; }
+    void                     AdoptToolbar             (DxuiPanel & root);
+    void                     AdoptBanners             (DxuiPanel & root);
 
     // The host popup pool for the menu bar's drop-downs and the tooltips, and
     // the tooltips' theme and Visual Studio frame.
@@ -139,7 +154,7 @@ public:
     //  How many bands peel an edge off the client area before the emulator
     //  viewport gets the rest. Named so the two directions that walk them
     //  cannot size their arrays differently.
-    static constexpr int  kDockedBandCount = 7;
+    static constexpr int  kDockedBandCount = 8;
 
     void  CollectDockedBands (class IDxuiControl * (& outBands)[kDockedBandCount]);
 
@@ -184,7 +199,6 @@ public:
         int                           bottomInsetPx,
         int                           clientW,
         int                           clientH,
-        UINT                          dpi,
         float                         sceneScale,
         int                           visibleCount);
 
@@ -192,9 +206,11 @@ public:
     // puts on the bar, the class's other drives fanned out above it on hover.
     // The Disk II widgets are placed in their drives' slots.
     void    LayoutDriveBar         (int bottomInsetPx, int clientW, int clientH, UINT dpi);
+    int     GetDockRecorderDp      () const;
     void    HideDriveBar           ();
     bool    UpdateDriveBarHover    (POINT pt);
     bool    HandleDriveBarClick    (POINT pt);
+    void    MarkDriveBarRecent     (POINT pt);
     bool    SyncDriveBarViews      ();
     bool    AnimateDriveBarFan     ();
 
@@ -205,6 +221,19 @@ public:
     // is on the bar or on its fan.
     void    SlideDriveBar          (float progress);
     bool    IsPointOnDriveBar      (POINT pt) const;
+
+    // Ctrl+wheel over the bar zooms every widget on it together, and the
+    // row stays centered. Returns false when the pointer is not on the bar.
+    bool   ZoomDriveBar            (POINT pt, float notches);
+    float  GetDriveBarZoom         () const;
+    float  GetDriveBarFitZoom      () const;
+
+    // The auto-hide strip's zoom: the drive bar's saved zoom, limited so the
+    // row fits across the window. 1 when the drives aren't on the strip.
+    float  GetStripZoom            () const;
+    float  GetStripFitZoom         () const;
+    bool   TickDriveBarZoomReadout (int64_t nowMs);
+    bool   IsDriveBarZoomReadoutUp () const { return m_driveBarZoomReadoutEndMs != 0; }
 
     void    LayoutSwitchBar        (UINT dpi);
     void    SyncSwitchBarState     ();
@@ -223,6 +252,7 @@ public:
     // The drive bar's auto-hide, from Settings > Theme, the View menu and the
     // drive context menu. Applies live and persists to GlobalUserPrefs.
     void    SetAutoHideDrives    (bool enabled);
+    void    SetSwitchBarShown    (bool shown);
 
     // The rect the drive strip slides up into. See m_driveStripAreaPx.
     RECT    GetDriveStripAreaPx  () const { return m_driveStripAreaPx; }
@@ -324,6 +354,13 @@ private:
     DxuiToolbar         m_toolbar;
     ShellToolbarEntries m_toolbarEntries { m_shell, *this };
 
+    // The status bar along the bottom: the machine, speed, controller and
+    // the other values that were pickers on the toolbar.
+    ShellStatusBar      m_status;
+
+    // Whether the toolbar's pause button was last labeled Resume.
+    bool                m_toolbarShowsPaused = false;
+
 
     // Desk-scene zoom: the monitor's SceneScale from the last layout. The
     // drive widgets and the (scaled part of the) drive band follow it so the
@@ -331,8 +368,14 @@ private:
     // themes and at the 100%-zoom default window size.
     float                      m_chromeSceneScale = 1.0f;
 
-    // The drive bar under the desk scene, and the DPI its slots were laid out
-    // at, which the Disk II widgets placed in them are laid out at too.
+    // The drive bar, the Disk II widgets and the flat recorder, zoomed
+    // together: by the drive bar's zoom on the bar, and by the scene's scale
+    // in the flat drive band. The panel lays them out at that zoom on every
+    // layout pass, resizes included.
+    DxuiPanel                  m_driveWidgetPanel;
+
+    // The drive bar under the desk scene, and the window's DPI at its last
+    // layout.
     DriveBarFanControl         m_driveBarFan;
     UINT                       m_driveBarDpi           = 96;
     int                        m_driveBarInsetPx       = 0;
@@ -343,7 +386,34 @@ private:
     int                        m_driveBarHoverClass    = -1;
     int                        m_driveBarHoverEntry    = -1;
 
+    // The bar's zoom over the window's DPI: its base scale times its
+    // Ctrl+wheel zoom.
+    float                      m_driveBarPanelZoom     = 1.0f;
+
+    // The height of the drive bar once it has slid up under auto-hide, or 0
+    // when the bar is empty or the drives aren't auto-hidden.
+    int                        m_driveBarSlideHeightPx = 0;
+
+    // The last drive clicked in each class, drawn in the class's widget
+    // while the class is closed (DriveBarFan::PutFirst). A click while the fan is open takes effect
+    // when it closes, so the fan isn't rearranged under the pointer.
+    std::vector<DeskDrive>     m_driveBarRecent;
+    bool                       m_driveBarRecentPending = false;
+
     static constexpr uint64_t  s_kDriveBarFanSlideMs = 160;
+
+    // A class's box round its widget: the margin on each side and the arrow's
+    // room at the right, at a zoom of 100%. The row starts this far in from
+    // the window's sides, with at least the minimum gap between boxes.
+    static constexpr int       s_kDriveBarPadDp       = 6;
+    static constexpr float     s_kDriveBarBaseScale   = 1.2f;   // the widgets' size at a zoom of 100%
+    static constexpr int       s_kDriveBarArrowDp     = 14;
+    static constexpr int       s_kDriveBarEdgeDp      = 8;
+    static constexpr int       s_kDriveBarMinBoxGapDp = 6;
+
+    // One class box's width at a zoom of 100%, measured at the last layout,
+    // which caps the zoom so every box fits in the window.
+    int                        m_driveBarBoxWidthPx   = 0;
 
     // The drive bar's label column, wide enough for two lines such as
     // "Drive 1 - Disk ][" and "3.5" (800K), 400K disk".
@@ -377,6 +447,17 @@ private:
     IDxuiControl::TipFn  m_driveTipFn;
     DxuiPanel            m_driveTipArea;
     DxuiPanel            m_tipRoot;
+
+    // The drive bar's zoom as a percent in shadowed text, up for a moment
+    // after each Ctrl+wheel step over the bar and then faded out. It is
+    // centered across the window, its middle this fraction of the window's
+    // height above the bottom edge, and larger than the desk's drive labels.
+    static constexpr int64_t  s_kDriveBarZoomReadoutMs     = 1000;
+    static constexpr int64_t  s_kDriveBarZoomReadoutFadeMs = 300;
+    static constexpr float    s_kDriveBarZoomReadoutRise   = 0.18f;
+    static constexpr float    s_kDriveBarZoomReadoutFontDp = 20.0f;
+    DxuiShadowedText          m_driveBarZoomReadout;
+    int64_t                   m_driveBarZoomReadoutEndMs   = 0;
 
     // Hover tooltip for the caption's minimize, maximize and close buttons.
     // The stock system tooltip for those is suppressed at the host, so this

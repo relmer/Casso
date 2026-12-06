@@ -1,8 +1,10 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Window/Managers/ExplorerInput.h"
+#include "CassoExplorer/Window/Managers/ExplorerFolderSync.h"
 #include "CassoExplorer/Window/Managers/ExplorerPickerMode.h"
 #include "CassoExplorer/Window/Panes/ExplorerPickerBar.h"
+#include "CassoExplorer/Window/Panes/ExplorerPickerSearch.h"
 #include "CassoExplorer/CassoExplorerShell.h"
 #include "CassoExplorer/Model/SearchQuery.h"
 #include "CassoExplorer/Model/FocusRing.h"
@@ -67,6 +69,8 @@ void ExplorerInput::SetFocusPane (ExplorerPane pane)
     m_context.tabManager.HandleFocusChanged     (pane == ExplorerPane::Tabs);
     m_context.addressBar.HandleFocusChanged   (pane);
     m_context.pickerBar.HandleFocusChanged    (pane == ExplorerPane::PickerName);
+    m_context.pickerSearch.HandleFocusChanged (pane == ExplorerPane::PickerSearch);
+    m_context.pickerBar.SetButtonFocus        (pane == ExplorerPane::PickerButton ? m_pickerButton : -1);
     m_context.toolbars.GetNavToolbar().SetFocusIndex      (pane == ExplorerPane::Toolbar ? m_toolbarFocus : -1);
     m_context.toolbars.GetCommandBar().SetFocusIndex   (pane == ExplorerPane::CommandBar ? m_commandBarFocus : -1);
     m_context.preview.HandleFocusChanged  (pane);
@@ -97,6 +101,9 @@ FocusStop ExplorerInput::GetFocusStop() const
         case ExplorerPane::Tabs:    return FocusStop { FocusStop::Kind::Tabs };
         case ExplorerPane::List:    return FocusStop { FocusStop::Kind::List };
         case ExplorerPane::Preview: return FocusStop { FocusStop::Kind::Preview };
+        case ExplorerPane::PickerSearch: return FocusStop { FocusStop::Kind::PickerSearch };
+        case ExplorerPane::PickerName:   return FocusStop { FocusStop::Kind::PickerName };
+        case ExplorerPane::PickerButton: return FocusStop { FocusStop::Kind::PickerButton, m_pickerButton };
         default:            return FocusStop { FocusStop::Kind::Tree };
     }
 }
@@ -136,7 +143,15 @@ void ExplorerInput::SetFocusStop (const FocusStop & stop)
         case FocusStop::Kind::Tabs:    SetFocusPane (ExplorerPane::Tabs);    break;
         case FocusStop::Kind::List:    SetFocusPane (ExplorerPane::List);    break;
         case FocusStop::Kind::Preview: SetFocusPane (ExplorerPane::Preview); break;
-        default:                       SetFocusPane (ExplorerPane::Tree);    break;
+        case FocusStop::Kind::PickerSearch: m_context.pickerSearch.Focus(); break;
+        case FocusStop::Kind::PickerName:   SetFocusPane (ExplorerPane::PickerName); break;
+
+        case FocusStop::Kind::PickerButton:
+            m_pickerButton = stop.entry;
+            SetFocusPane (ExplorerPane::PickerButton);
+            break;
+
+        default:                      SetFocusPane (ExplorerPane::Tree);    break;
     }
 }
 
@@ -211,9 +226,10 @@ bool ExplorerInput::RouteCommandBarKey (const DxuiKeyEvent & ev)
 
 std::vector<FocusStop> ExplorerInput::BuildFocusStops() const
 {
-    std::vector<bool>  enabled;
-    std::vector<bool>  previewEnabled;
-    std::vector<bool>  commandEnabled;
+    std::vector<bool>       enabled;
+    std::vector<bool>       previewEnabled;
+    std::vector<bool>       commandEnabled;
+    std::vector<FocusStop>  stops;
 
 
 
@@ -237,7 +253,29 @@ std::vector<FocusStop> ExplorerInput::BuildFocusStops() const
         commandEnabled.push_back (m_context.commandManager.IsCommandBarEntryAvailable (i));
     }
 
-    return FocusRing::BuildStops (enabled, m_context.preview.IsShown(), previewEnabled, commandEnabled);
+    stops = FocusRing::BuildStops (enabled, m_context.preview.IsShown(), previewEnabled, commandEnabled);
+
+    //  A picker's search box sits above the list, and its bar along the
+    //  bottom of the window comes last.
+    if (m_context.pickerSearch.HasBox())
+    {
+        stops.insert (std::find (stops.begin(), stops.end(), FocusStop { FocusStop::Kind::List }), FocusStop { FocusStop::Kind::PickerSearch });
+    }
+
+    if (m_context.pickerBar.HasNameBox())
+    {
+        stops.push_back (FocusStop { FocusStop::Kind::PickerName });
+    }
+
+    for (int i = 0; i < m_context.pickerBar.GetButtonCount(); i++)
+    {
+        if (m_context.pickerBar.IsButtonEnabled (i))
+        {
+            stops.push_back (FocusStop { FocusStop::Kind::PickerButton, i });
+        }
+    }
+
+    return stops;
 }
 
 
@@ -342,10 +380,14 @@ void ExplorerInput::StepToolbarFocus (bool preview, bool forward)
 
 bool ExplorerInput::RouteToControls (const DxuiMouseEvent & ev)
 {
-    DxuiPanel  & panel   = m_context.window.GetChildPanel();
-    bool         hover   = ev.kind == DxuiMouseEventKind::Move || ev.kind == DxuiMouseEventKind::Leave;
-    bool         handled = false;
-    bool         over    = false;
+    DxuiPanel      & panel   = m_context.window.GetChildPanel();
+    bool             hover   = ev.kind == DxuiMouseEventKind::Move || ev.kind == DxuiMouseEventKind::Leave;
+    bool             handled = false;
+    bool             over    = false;
+    bool             changed = false;
+    uint64_t         before  = 0;
+    uint64_t         after   = 0;
+    IDxuiControl   * under   = nullptr;
 
 
 
@@ -355,11 +397,19 @@ bool ExplorerInput::RouteToControls (const DxuiMouseEvent & ev)
         bool            routed = child->IsVisible() && child->IsEnabled();
         bool            inside = routed && ev.kind != DxuiMouseEventKind::Leave && ExplorerLayout::Contains (child->GetBounds(), ev.positionDip);
 
-        over = over || inside;
+        over  = over || inside;
+        under = (inside && under == nullptr) ? child : under;
 
         if (routed && hover)
         {
+            //  A control that reports its hover is repainted only when the
+            //  hover changed; any other, while the pointer is or was over it.
+            bool  known = child->TryGetHoverState (before);
+
             m_context.window.OfferMouse (*child, ev);
+
+            known   = known && child->TryGetHoverState (after);
+            changed = changed || (known ? before != after : (inside || child == m_overChild));
         }
         else if (inside)
         {
@@ -372,12 +422,13 @@ bool ExplorerInput::RouteToControls (const DxuiMouseEvent & ev)
     }
 
     //  A repaint for a hover that began, moved or ended.
-    if (handled || over || m_overControl)
+    if (handled || (hover ? (changed || under != m_overChild) : (over || m_overControl)))
     {
         m_context.window.Invalidate();
     }
 
     m_overControl = over;
+    m_overChild   = hover ? under : m_overChild;
 
     return handled;
 }
@@ -475,8 +526,14 @@ bool ExplorerInput::HandleMouse (const DxuiMouseEvent & ev)
 
     m_context.window.ArmTick();
 
+    if (press)
+    {
+        NoteInput();
+    }
+
     m_context.treePane.UpdateLabelTip (ev);
     m_context.preview.GetListing().UpdateValueTipAt (ev);
+    m_context.preview.GetText().UpdatePictureTipAt (ev);
 
     //  A five-button mouse's back and forward buttons move through the tab's
     //  history wherever the pointer is, as in Explorer.
@@ -506,11 +563,30 @@ bool ExplorerInput::HandleMouse (const DxuiMouseEvent & ev)
         return true;
     }
 
-    //  Ctrl with the wheel over the preview zooms it, as in a browser.
+    //  Ctrl with the wheel over the preview zooms it, as in a browser. Over a
+    //  map, the map zooms instead.
     if (ev.kind == DxuiMouseEventKind::Wheel && ev.ctrl && !ev.wheelHorizontal
-        && m_context.preview.IsOverPane (point))
+        && m_context.preview.IsOverPane (point) && !m_context.preview.IsOverMap (point))
     {
-        m_context.commandManager.Dispatch ((ev.wheelDelta > 0.0f) ? CassoExplorerCommands::kZoomIn : CassoExplorerCommands::kZoomOut);
+        m_zoomWheelNotches += ev.wheelDelta;
+
+        //  Notches already waiting are taken with this one, so a hard spin
+        //  zooms once to where it ends rather than once for each notch.
+        for (MSG waiting; PeekMessageW (&waiting, m_context.window.GetHwnd(), WM_MOUSEWHEEL, WM_MOUSEWHEEL, PM_NOREMOVE)
+                          && (GET_KEYSTATE_WPARAM (waiting.wParam) & MK_CONTROL) != 0; )
+        {
+            PeekMessageW (&waiting, m_context.window.GetHwnd(), WM_MOUSEWHEEL, WM_MOUSEWHEEL, PM_REMOVE);
+            m_zoomWheelNotches += (float) GET_WHEEL_DELTA_WPARAM (waiting.wParam) / WHEEL_DELTA;
+        }
+
+        if (std::abs (m_zoomWheelNotches) >= 1.0f)
+        {
+            int  notches = (int) m_zoomWheelNotches;
+
+            m_zoomWheelNotches -= (float) notches;
+            m_context.preview.SetPreviewZoom (m_context.preview.GetShownZoom() + notches * ExplorerCommandManager::kPreviewZoomStep, point);
+        }
+
         return true;
     }
 
@@ -665,6 +741,11 @@ bool ExplorerInput::HandleKey (const DxuiKeyEvent & ev)
 
     m_context.window.ArmTick();
 
+    if (ev.kind == DxuiKeyEventKind::Down)
+    {
+        NoteInput();
+    }
+
     //  Alt+Enter opens a Properties dialog from inside this key-down, and the
     //  dialog's message loop would take the WM_SYSCHAR TranslateMessage has
     //  already queued for it as a menu mnemonic with no match, and beep. Casso
@@ -705,6 +786,18 @@ bool ExplorerInput::HandleKey (const DxuiKeyEvent & ev)
     if (m_focus == ExplorerPane::PickerName)
     {
         handled = m_context.pickerBar.HandleNameKey (ev);
+
+        if (handled || ev.kind != DxuiKeyEventKind::Down)
+        {
+            m_context.window.Invalidate();
+            return handled;
+        }
+    }
+
+    //  A picker's search box above the list, as the search box above.
+    if (m_focus == ExplorerPane::PickerSearch)
+    {
+        handled = m_context.pickerSearch.HandleKey (ev);
 
         if (handled || ev.kind != DxuiKeyEventKind::Down)
         {
@@ -772,7 +865,7 @@ bool ExplorerInput::HandleKey (const DxuiKeyEvent & ev)
 
     //  Ctrl+Z on the files undoes the last file operation; in a text box it is
     //  the box's own, which has the keys before this.
-    if (ev.ctrl && !ev.alt && !ev.shift && ev.vk == 'Z' && (m_focus == ExplorerPane::List || m_focus == ExplorerPane::Tree) && !m_context.rename.IsRenaming() && !m_context.IsPicker())
+    if (ev.ctrl && !ev.alt && !ev.shift && ev.vk == 'Z' && (m_focus == ExplorerPane::List || m_focus == ExplorerPane::Tree) && !m_context.rename.IsRenaming())
     {
         m_context.undo.UndoLast();
         return true;
@@ -844,6 +937,8 @@ bool ExplorerInput::HandleKey (const DxuiKeyEvent & ev)
         case ExplorerPane::Address: handled = m_context.addressBar.HandleKey (ev); break;
         case ExplorerPane::LocationSearch: handled = m_context.addressBar.HandleFindBoxKey (ev);  break;
         case ExplorerPane::PickerName:                                           break;
+        case ExplorerPane::PickerSearch:                                         break;
+        case ExplorerPane::PickerButton: handled = m_context.pickerBar.HandleButtonKey (m_pickerButton, ev); break;
         case ExplorerPane::Tabs:    handled = m_context.tabManager.HandleKey (ev); break;
         case ExplorerPane::Tree:    handled = m_context.treePane.HandleKey (ev); break;
         case ExplorerPane::List:    handled = m_context.listPane.HandleKey (ev); break;
@@ -859,6 +954,26 @@ bool ExplorerInput::HandleKey (const DxuiKeyEvent & ev)
     m_context.window.Invalidate();
 
     return handled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerInput::NoteInput
+//
+//  After a click or key press with the Casso node in the active tab, the
+//  known folders' thumbnails start at once.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExplorerInput::NoteInput()
+{
+    m_hasInput = true;
+
+    m_context.folderSync.UpdateThumbnailFolders (false);
 }
 
 

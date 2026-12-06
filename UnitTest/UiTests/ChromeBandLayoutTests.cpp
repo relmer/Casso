@@ -59,7 +59,7 @@ public:
         inputs.driveBarThicknessDp = 180;
         inputs.chromeSceneScale    = 0.4f;
 
-        Assert::AreEqual (180, ChromeBandLayout::DriveBandDp (inputs),
+        Assert::AreEqual (ChromeBandLayout::kDriveBarRowDp, ChromeBandLayout::DriveBandDp (inputs),
                           L"hard disks alone get the bar, at the window's scale, not the zoomed-out scene's");
     }
 
@@ -73,7 +73,7 @@ public:
         inputs.hasDiskController   = false;
         inputs.driveBarThicknessDp = 180;
 
-        Assert::AreEqual (180, ChromeBandLayout::DriveBandDp (inputs),
+        Assert::AreEqual (ChromeBandLayout::kDriveBarRowDp, ChromeBandLayout::DriveBandDp (inputs),
                           L"a //c Plus's drives on the bar get a band without a Disk ][ controller");
     }
 
@@ -142,6 +142,22 @@ public:
     }
 
 
+    TEST_METHOD (StatusBand_ScalesWithTheDpi_ZeroWhenOff)
+    {
+        ChromeBandInputs  inputs = Typical();
+
+        inputs.showStatusBar = true;
+        inputs.statusBandDp  = 24;
+
+        Assert::AreEqual (24, ChromeBandLayout::Compute (inputs, At (96)).status);
+        Assert::AreEqual (48, ChromeBandLayout::Compute (inputs, At (192)).status);
+
+        inputs.showStatusBar = false;
+
+        Assert::AreEqual (0, ChromeBandLayout::Compute (inputs, At (96)).status, L"the picture takes the room");
+    }
+
+
 private:
 
     //  A //c under a flat theme with a change notice up: every band present.
@@ -169,5 +185,18 @@ private:
         scaler.SetDpi (dpi);
 
         return scaler;
+    }
+
+
+    TEST_METHOD (DrivesOnTheBar_BandGrowsWithTheBarZoom)
+    {
+        ChromeBandInputs  inputs = Typical();
+
+        inputs.crtMonitorActive    = true;
+        inputs.drivesOnBar         = true;
+        inputs.driveBarThicknessDp = 180;
+        inputs.driveBarZoom        = 1.5f;
+
+        Assert::AreEqual (69, ChromeBandLayout::DriveBandDp (inputs), L"the band is as tall as the zoomed closed row");
     }
 };

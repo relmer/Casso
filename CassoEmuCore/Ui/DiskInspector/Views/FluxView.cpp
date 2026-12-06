@@ -112,6 +112,10 @@ std::wstring FluxView::FormatNoTiming (DiskFormat format, int wozInfoVersion)
             note = L"This is a nibble disk image, which has the nibbles of each track but no timing between bits.";
             break;
 
+        case DiskFormat::App:
+            note = L"This is a Trackstar disk image, which has the nibbles of each track but no timing between bits.";
+            break;
+
         default:
             note = (wozInfoVersion >= kFluxInfoVersion)
                        ? std::format (L"This is a WOZ 2.{} disk image, but this track does not contain timing information because it was imaged as bits. "
@@ -183,6 +187,14 @@ void FluxView::PaintPlot (IDxuiPainter & painter, IDxuiTextRenderer & text, cons
                                   L"1 cell is a 1 bit after a 1 bit; 2 and 3 cells have one and two 0 bits between. Larger colored dots are too close to read.", s_kpszMicro).c_str(),
                      static_cast<float> (plot.left) + m_scaler.ToPxf (s_kGapDip), static_cast<float> (plot.bottom) - 3 * textPx,
                      static_cast<float> (w) - 2 * m_scaler.ToPxf (s_kGapDip), 3 * textPx, theme.ForegroundMuted(), textPx, DxuiTheme::kBodyFace);
+
+    //  While comparing, the plot is of the window's image only.
+    if (m_context.comparison != nullptr)
+    {
+        text.DrawString ((L"Flux timing of " + m_context.comparison->names.a + L" only").c_str(), static_cast<float> (plot.left) + m_scaler.ToPxf (s_kGapDip),
+                         static_cast<float> (plot.top), static_cast<float> (w) - 2 * m_scaler.ToPxf (s_kGapDip), textPx * 1.5f, theme.ForegroundMuted(), textPx,
+                         DxuiTheme::kBodyFace, DxuiTextHAlign::Right, DxuiTextVAlign::Top, DxuiFontWeight::Normal, false);
+    }
 
     m_occupied.assign (static_cast<size_t> (w) * static_cast<size_t> (h), 0);
 

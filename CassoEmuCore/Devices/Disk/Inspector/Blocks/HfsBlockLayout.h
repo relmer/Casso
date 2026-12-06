@@ -36,7 +36,7 @@ public:
 
     using Block = std::array<Byte, kBlockBytes>;
 
-    static void  Walk     (const BlockImage & image, BlockMap & outMap);
+    static void  Walk     (const BlockImage & image, BlockMap & outMap, const BlockMapProgress & progress = {});
     static void  Annotate (const BlockMap & map, uint32_t block, BlockBytes bytes, vector<BlockField> & outFields);
 
 private:
@@ -45,6 +45,7 @@ private:
     static constexpr uint32_t  kAllocBlocks   = 18;
     static constexpr uint32_t  kAllocSize     = 20;
     static constexpr uint32_t  kAllocStart    = 28;
+    static constexpr uint32_t  kFreeBlocks    = 34;
     static constexpr uint32_t  kVolumeName    = 36;
     static constexpr uint32_t  kExtentsSize   = 130;
     static constexpr uint32_t  kExtentsExtent = 134;
@@ -80,6 +81,8 @@ private:
     static constexpr uint32_t  kValence       = 4;
     static constexpr uint32_t  kDataSize      = 26;
     static constexpr uint32_t  kForkSize      = 36;
+    static constexpr uint32_t  kFinderInfo    = 4;
+    static constexpr uint32_t  kModifiedDate  = 48;
     static constexpr uint32_t  kRootId        = 2;
     static constexpr uint32_t  kExtentCount   = 3;
     static constexpr uint32_t  kExtentBytes   = 4;
@@ -115,16 +118,19 @@ private:
         std::map<uint32_t, Folder>                 folders;
         vector<ForkRecord>                         forks;
         std::map<std::pair<uint32_t, Byte>, vector<std::pair<uint32_t, vector<Extent>>>>  overflow;
+        BlockMapReporter                         * reporter = nullptr;
     };
 
     static void          ReadBlock    (const BlockImage & image, uint32_t block, Block & outBlock);
     static void          ReadExtents  (const Byte * at, vector<Extent> & outExtents);
     static void          MarkBlock    (BlockMap & map, uint32_t block, SectorRole role, BlockStructure structure, int owner, uint32_t tree = 0, uint32_t node = 0);
-    static void          MapTree      (Walker & walker, const vector<Extent> & extents, uint32_t treeBytes, vector<uint32_t> & outNodes);
+    static bool          MapTree      (Walker & walker, const vector<Extent> & extents, uint32_t treeBytes, vector<uint32_t> & outNodes);
     static void          ReadLeaves   (Walker & walker, const vector<uint32_t> & nodes, const std::function<void (const Block &, uint32_t key, uint32_t data)> & visit);
     static void          ReadCatalog  (Walker & walker, const vector<uint32_t> & nodes);
     static void          ReadOverflow (Walker & walker, const vector<uint32_t> & nodes);
+    static void          AddOverflow  (const Walker & walker, uint32_t fileId, Byte forkType, vector<Extent> & ioExtents);
     static void          ClaimFork    (Walker & walker, const ForkRecord & fork);
+    static void          CheckFree    (Walker & walker, const Block & mdb, uint32_t bitmap, uint32_t allocations);
     static std::wstring  GetPath      (const Walker & walker, uint32_t parent, const std::wstring & name);
 
     static void      AnnotateBoot         (BlockFieldList & list);

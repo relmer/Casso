@@ -3,9 +3,6 @@
 #include "Machines/Apple2/Common/ProDosVolume.h"
 #include "Utils.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
-#include "Machines/Apple2/Common/NibblizationLayer.h"
-#include "Devices/Disk/ChainWalkGuard.h"
-#include "Machines/Apple2/Common/VolumeIntegrityReport.h"
 #include "Machines/Apple2/Common/ProDosStartup.h"
 
 
@@ -172,6 +169,31 @@ HRESULT ProDosVolume::SetAttributes (const FilePath & path, const FileAttributes
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ProDosVolume::SetVolumeName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT ProDosVolume::SetVolumeName (const std::string & name, vector<Byte> & outBuffer) const
+{
+    BlockBuffer  buffer;
+    HRESULT      hr     = m_writer.SetVolumeName (name, buffer);
+
+
+
+    if (SUCCEEDED (hr))
+    {
+        outBuffer = buffer.ToVector();
+    }
+
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ProDosVolume::RemoveDirectory
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -312,6 +334,52 @@ Word ProDosVolume::ReadWord (int block, size_t offset) const
 //
 //  ProDosVolume::CollectEntries
 //
+//  Appends one directory's entries and damage. A read of each file in a
+//  directory looks the file up here, so a volume over a store walks the
+//  chain once. A volume over a buffer can change under a writer, and a read
+//  observer gets every block, so walk the chain each time for both.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ProDosVolume::CollectEntries (
+    int                   keyBlock,
+    vector<RawEntry>    & outEntries,
+    vector<std::string> & outDamage,
+    bool                & outFullyParsed) const
+{
+    bool           canReuse = m_sectors.IsLazy() && m_readObserver == nullptr;
+    DirectoryRead  walked;
+    auto           found    = m_directories.end();
+
+
+
+    if (!canReuse)
+    {
+        WalkDirectory (keyBlock, outEntries, outDamage, outFullyParsed);
+        return;
+    }
+
+    found = m_directories.find (keyBlock);
+
+    if (found == m_directories.end())
+    {
+        WalkDirectory (keyBlock, walked.entries, walked.damage, walked.isFullyParsed);
+        found = m_directories.emplace (keyBlock, std::move (walked)).first;
+    }
+
+    outEntries.insert (outEntries.end(), found->second.entries.begin(), found->second.entries.end());
+    outDamage.insert  (outDamage.end(),  found->second.damage.begin(),  found->second.damage.end());
+    outFullyParsed = found->second.isFullyParsed;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProDosVolume::WalkDirectory
+//
 //  Walks one directory's chain from its key block, collecting every readable
 //  entry.
 //
@@ -322,7 +390,7 @@ Word ProDosVolume::ReadWord (int block, size_t offset) const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ProDosVolume::CollectEntries (
+void ProDosVolume::WalkDirectory (
     int                   keyBlock,
     vector<RawEntry>    & outEntries,
     vector<std::string> & outDamage,
@@ -1102,7 +1170,7 @@ HRESULT ProDosVolume::BuildIntegrityReport (VolumeIntegrityReport & outReport) c
     outReport.SetCatalogFullyParsed (fullyParsed);
 
     //  The boot blocks, the volume directory and the bitmap's blocks.
-    reserved = (uint32_t) ProDosSkeleton::GetReservedBlockCount (bufferBytes);
+    reserved = (uint32_t) ProDosSkeleton::GetReservedBlocks (GetBlockCount());
 
     for (block = 0; block < reserved; block++)
     {
@@ -1446,7 +1514,7 @@ bool ProDosVolume::TryToUnixTime (Word date, Word time, int64_t & outUnix)
 
 int ProDosVolume::GetBlockCount() const
 {
-    return ProDosSkeleton::GetBlockCount (m_sectors.size());
+    return ProDosSkeleton::GetVolumeBlockCount (m_sectors);
 }
 
 

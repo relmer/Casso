@@ -99,6 +99,9 @@ public:
                             const FileAttributes  & attributes,
                             vector<Byte>          & outBuffer) const override;
 
+    //  Seven characters at most, in upper case, of those a file name allows.
+    HRESULT  SetVolumeName (const std::string & name, vector<Byte> & outBuffer) const override;
+
     //  First block 0, next block 6, kind 0, a volume name of 1 to 7 printable
     //  characters, a block count that fits the disk and a file count the
     //  directory has room for.

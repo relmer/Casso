@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Ui/Debugger/Panes/ToolPanes.h"
+#include "Ui/Debugger/RunActions.h"
 #include "Ui/Debugger/SymbolActions.h"
 #include "Ui/Debugger/WatchActions.h"
 
@@ -52,8 +53,10 @@ static std::string FindSymbolName (const DebuggerViewSnapshot::SymbolsState * sy
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-ToolListPane::ToolListPane (IDebuggerPaneHost & host, std::wstring id, std::wstring title) :
-    IDebuggerPane (host),
+ToolListPane::ToolListPane (const DebuggerPaneParts & parts, std::wstring id, std::wstring title) :
+    m_paneWindow  (parts.window),
+    m_paneDialogs (parts.dialogs),
+    m_paneRouting (parts.routing),
     m_id          (std::move (id)),
     m_title       (std::move (title))
 {
@@ -83,7 +86,7 @@ ToolListPane::~ToolListPane() = default;
 
 void ToolListPane::CreateControls()
 {
-    m_list = m_host.GetControlParent().CreateChild<DxuiListView>();
+    m_list = m_paneWindow.CreateChild<DxuiListView>();
 }
 
 
@@ -155,7 +158,7 @@ std::vector<DxuiListView::Cell> ToolListPane::MakeNote (const std::wstring & tex
 
 void ToolListPane::AddCopyItem (PaneMenuItems & items)
 {
-    items.push_back ({ L"Copy", [this] { DxuiClipboard::SetText (m_host.GetOwnerHwnd(), m_list->GetSelectionText()); } });
+    items.push_back ({ L"Copy", [this] { DxuiClipboard::SetText (m_paneRouting.GetOwnerHwnd(), m_list->GetSelectionText()); } });
 }
 
 
@@ -171,7 +174,7 @@ void ToolListPane::AddCopyItem (PaneMenuItems & items)
 std::wstring ToolListPane::PickSaveFile (const wchar_t * filterName, const wchar_t * filter, const wchar_t * extension, const std::wstring & fileName)
 {
     HRESULT                hr      = S_OK;
-    IHostDialogs         * dialogs = m_host.GetHostDialogs();
+    IHostDialogs         * dialogs = m_paneDialogs.GetHostDialogs();
     FileDialogSpec         spec;
     std::filesystem::path  chosen;
     bool                   picked  = false;
@@ -184,7 +187,7 @@ std::wstring ToolListPane::PickSaveFile (const wchar_t * filterName, const wchar
     spec.defaultExtension = extension;
     spec.defaultFileName  = fileName;
 
-    hr = dialogs->PickFileToSave (m_host.GetOwnerHwnd(), spec, chosen, picked);
+    hr = dialogs->PickFileToSave (m_paneRouting.GetOwnerHwnd(), spec, chosen, picked);
     CHR (hr);
 
 Error:
@@ -201,9 +204,14 @@ Error:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-SymbolsPane::SymbolsPane (IDebuggerPaneHost & host, Kind kind) :
-    ToolListPane (host, (kind == Kind::User) ? DebuggerLayout::kSymbols : DebuggerLayout::kMachineSymbols,
+SymbolsPane::SymbolsPane (const DebuggerPaneParts & parts, Kind kind) :
+    ToolListPane (parts, (kind == Kind::User) ? DebuggerLayout::kSymbols : DebuggerLayout::kMachineSymbols,
                         (kind == Kind::User) ? L"User symbols" : L"Machine symbols"),
+    m_paneLayout (parts.layout),
+    m_paneRouting (parts.routing),
+    m_paneNavigator (parts.navigator),
+    m_paneCommands (parts.commands),
+    m_latest (parts.latest),
     m_kind       (kind)
 {
 }
@@ -238,7 +246,7 @@ void SymbolsPane::Configure()
 
         if (each != nullptr && !each->isHeading)
         {
-            m_host.GoToCode (each->address);
+            m_paneNavigator.GoToCode (each->address);
         }
         else if (each != nullptr && !isMouse)
         {
@@ -255,7 +263,7 @@ void SymbolsPane::Configure()
 
         if (each != nullptr && each->isHeading)
         {
-            m_host.RunAction (SymbolActions::GetEnableSymbols (SymbolTable::ToUpper (each->table), checked, m_host.GetMode()));
+            m_paneCommands.RunAction (SymbolActions::GetEnableSymbols (SymbolTable::ToUpper (each->table), checked, m_latest.GetMode()));
         }
     });
 }
@@ -398,7 +406,7 @@ void SymbolsPane::ToggleTable (const std::string & table)
     }
 
     RebuildRows();
-    m_host.Repaint();
+    m_paneLayout.Repaint();
 }
 
 
@@ -425,7 +433,7 @@ bool SymbolsPane::RouteContentMouse (const DxuiMouseEvent & ev)
 
 
     if (ev.kind != DxuiMouseEventKind::Down || ev.button != DxuiMouseButton::Left ||
-        !m_list->IsVisible() || !m_host.IsRoutable (m_list) || !DxuiDockSite::Contains (bounds, ev.positionDip))
+        !m_list->IsVisible() || !m_paneRouting.IsRoutable (m_list) || !DxuiDockSite::Contains (bounds, ev.positionDip))
     {
         return false;
     }
@@ -481,10 +489,10 @@ bool SymbolsPane::AddMenuItems (DxuiListView * list, int row, PaneMenuItems & it
 
     if (each != nullptr && !each->isHeading)
     {
-        items.push_back ({ L"Go to",  [this, at = each->address] { m_host.GoToCode (at); } });
+        items.push_back ({ L"Go to",  [this, at = each->address] { m_paneNavigator.GoToCode (at); } });
         items.push_back ({ L"Remove", [this, table = each->table, name = each->name]
         {
-            m_host.RunAction (SymbolActions::GetRemoveSymbol (SymbolTable::ToUpper (table), name, m_host.GetMode()));
+            m_paneCommands.RunAction (SymbolActions::GetRemoveSymbol (SymbolTable::ToUpper (table), name, m_latest.GetMode()));
         } });
     }
 
@@ -494,7 +502,7 @@ bool SymbolsPane::AddMenuItems (DxuiListView * list, int row, PaneMenuItems & it
         std::string  file  = (m_symbols != nullptr) ? GetFileOf (*m_symbols, each->table) : std::string();
         std::wstring label = file.empty() ? std::wstring (L"Clear table") : L"Unload " + TextEncoding::NarrowToWide (file);
 
-        items.push_back ({ label,            [this, table = each->table] { m_host.RunAction (SymbolActions::GetClearSymbols (SymbolTable::ToUpper (table), m_host.GetMode())); } });
+        items.push_back ({ label,            [this, table = each->table] { m_paneCommands.RunAction (SymbolActions::GetClearSymbols (SymbolTable::ToUpper (table), m_latest.GetMode())); } });
         items.push_back ({ L"Save table...", [this, table = each->table] { SaveTable (table); } });
     }
 
@@ -520,7 +528,7 @@ void SymbolsPane::SaveTable (const std::string & table)
 
     if (!path.empty())
     {
-        m_host.RunAction (SymbolActions::GetSaveSymbols (SymbolTable::ToUpper (table), TextEncoding::WideToNarrow (path), m_host.GetMode()));
+        m_paneCommands.RunAction (SymbolActions::GetSaveSymbols (SymbolTable::ToUpper (table), TextEncoding::WideToNarrow (path), m_latest.GetMode()));
     }
 }
 
@@ -683,8 +691,12 @@ std::vector<std::vector<DxuiListView::Cell>> SymbolsPane::GetCells (const Debugg
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-BookmarksPane::BookmarksPane (IDebuggerPaneHost & host) :
-    ToolListPane (host, DebuggerLayout::kBookmarks, L"Bookmarks")
+BookmarksPane::BookmarksPane (const DebuggerPaneParts & parts) :
+    ToolListPane (parts, DebuggerLayout::kBookmarks, L"Bookmarks"),
+    m_paneLayout (parts.layout),
+    m_paneNavigator (parts.navigator),
+    m_paneCommands (parts.commands),
+    m_latest (parts.latest)
 {
 }
 
@@ -716,7 +728,7 @@ void BookmarksPane::Configure()
 
         if (bookmark.has_value())
         {
-            m_host.GoToCode (bookmark->address);
+            m_paneNavigator.GoToCode (bookmark->address);
         }
     });
 }
@@ -754,7 +766,7 @@ void BookmarksPane::Apply (const DebuggerViewSnapshot & snapshot)
 
 void BookmarksPane::SortBy (int column)
 {
-    const DebuggerViewSnapshot                      * snapshot = m_host.GetLatestSnapshot();
+    const DebuggerViewSnapshot                      * snapshot = m_latest.Get();
     std::optional<DebuggerViewSnapshot::WatchLine>    selected = GetBookmark (m_list->GetSelectedRow());
 
 
@@ -778,7 +790,7 @@ void BookmarksPane::SortBy (int column)
         }
     }
 
-    m_host.Repaint();
+    m_paneLayout.Repaint();
 }
 
 
@@ -856,7 +868,7 @@ bool BookmarksPane::AddMenuItems (DxuiListView * list, int row, PaneMenuItems & 
 
     if (bookmark.has_value())
     {
-        items.push_back ({ L"Go to",  [this, at = bookmark->address] { m_host.GoToCode (at); } });
+        items.push_back ({ L"Go to",  [this, at = bookmark->address] { m_paneNavigator.GoToCode (at); } });
         items.push_back ({ L"Delete", [this, rows = GetActedRows (row)] { DeleteRows (rows); } });
     }
 
@@ -915,7 +927,7 @@ void BookmarksPane::DeleteRows (const std::vector<int> & rows)
 
     for (int id : ids)
     {
-        m_host.RunAction (WatchActions::GetClearBookmark (id, m_host.GetMode()));
+        m_paneCommands.RunAction (WatchActions::GetClearBookmark (id, m_latest.GetMode()));
     }
 }
 
@@ -1004,9 +1016,14 @@ std::optional<Word> BookmarksPane::GetNext (const std::vector<DebuggerViewSnapsh
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DataBlocksPane::DataBlocksPane (IDebuggerPaneHost & host) :
-    ToolListPane (host, DebuggerLayout::kDataBlocks, L"Data ranges"),
-    m_filters    (host)
+DataBlocksPane::DataBlocksPane (const DebuggerPaneParts & parts) :
+    ToolListPane    (parts, DebuggerLayout::kDataBlocks, L"Data ranges"),
+    m_paneDialogs   (parts.dialogs),
+    m_paneLayout    (parts.layout),
+    m_paneNavigator (parts.navigator),
+    m_paneCommands  (parts.commands),
+    m_latest        (parts.latest),
+    m_filters       (parts)
 {
 }
 
@@ -1032,9 +1049,9 @@ void DataBlocksPane::Configure()
 
     m_filters.Attach (m_list, { kKindColumn }, [this]
     {
-        if (m_host.GetLatestSnapshot() != nullptr)
+        if (m_latest.Get() != nullptr)
         {
-            Apply (*m_host.GetLatestSnapshot());
+            Apply (*m_latest.Get());
         }
     });
 
@@ -1046,7 +1063,7 @@ void DataBlocksPane::Configure()
 
         if (block.has_value())
         {
-            m_host.GoToCode (block->first);
+            m_paneNavigator.GoToCode (block->first);
         }
     });
 }
@@ -1105,7 +1122,7 @@ void DataBlocksPane::Apply (const DebuggerViewSnapshot & snapshot)
 
 void DataBlocksPane::SortBy (int column)
 {
-    const DebuggerViewSnapshot     * snapshot = m_host.GetLatestSnapshot();
+    const DebuggerViewSnapshot     * snapshot = m_latest.Get();
     std::optional<DataBlockEntry>    selected = GetBlock (m_list->GetSelectedRow());
 
 
@@ -1129,7 +1146,7 @@ void DataBlocksPane::SortBy (int column)
         }
     }
 
-    m_host.Repaint();
+    m_paneLayout.Repaint();
 }
 
 
@@ -1225,7 +1242,7 @@ bool DataBlocksPane::AddMenuItems (DxuiListView * list, int row, PaneMenuItems &
 
     if (block.has_value())
     {
-        items.push_back ({ L"Go to",     [this, at = block->first] { m_host.GoToCode (at); } });
+        items.push_back ({ L"Go to",     [this, at = block->first] { m_paneNavigator.GoToCode (at); } });
         items.push_back ({ L"Rename...", [this, renamed = *block] { Rename (renamed); } });
         items.push_back ({ L"Delete",    [this, rows = GetActedRows (row)] { DeleteRows (rows); } });
     }
@@ -1287,7 +1304,7 @@ bool DataBlocksPane::RouteEditKey (const DxuiKeyEvent & ev, IDxuiControl * focus
 
 void DataBlocksPane::Rename (const DataBlockEntry & block)
 {
-    std::optional<std::wstring>  typed = m_host.RunTextDialog (L"Rename data range", L"Name", TextEncoding::NarrowToWide (block.name), [] (const std::wstring & text, std::wstring & error)
+    std::optional<std::wstring>  typed = m_paneDialogs.RunTextDialog (L"Rename data range", L"Name", TextEncoding::NarrowToWide (block.name), [] (const std::wstring & text, std::wstring & error)
     {
         error = L"Type a name of letters, digits, _ and ., starting with a letter.";
         return !text.empty() && iswalpha (text[0]) && std::ranges::all_of (text, [] (wchar_t ch) { return iswalnum (ch) || ch == L'_' || ch == L'.'; });
@@ -1297,7 +1314,7 @@ void DataBlocksPane::Rename (const DataBlockEntry & block)
 
     if (typed.has_value() && TextEncoding::WideToNarrow (*typed) != block.name)
     {
-        m_host.RunAction (SymbolActions::GetMarkData (GetDirective (block), block.first, block.last, m_host.GetMode(), TextEncoding::WideToNarrow (*typed)));
+        m_paneCommands.RunAction (SymbolActions::GetMarkData (GetDirective (block), block.first, block.last, m_latest.GetMode(), TextEncoding::WideToNarrow (*typed)));
     }
 }
 
@@ -1359,7 +1376,7 @@ void DataBlocksPane::DeleteRows (const std::vector<int> & rows)
 
     for (const DataBlockEntry & block : blocks)
     {
-        m_host.RunAction (SymbolActions::GetClearData (block.first, block.last, m_host.GetMode()));
+        m_paneCommands.RunAction (SymbolActions::GetClearData (block.first, block.last, m_latest.GetMode()));
     }
 }
 
@@ -1391,4 +1408,324 @@ std::vector<std::vector<DxuiListView::Cell>> DataBlocksPane::GetCells (const std
     }
 
     return cells;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StepFiltersPane::StepFiltersPane
+//
+////////////////////////////////////////////////////////////////////////////////
+
+StepFiltersPane::StepFiltersPane (const DebuggerPaneParts & parts) :
+    ToolListPane (parts, DebuggerLayout::kStepFilters, L"Step filters"),
+    m_paneNavigator (parts.navigator),
+    m_paneCommands (parts.commands),
+    m_latest (parts.latest)
+{
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StepFiltersPane::Configure
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void StepFiltersPane::Configure()
+{
+    m_list->SetColumns ({ { L"Routine", 0, false, DxuiTextHAlign::Left },
+                          { L"Address", 0, true,  DxuiTextHAlign::Left } });
+
+    m_list->SetMultiSelect           (true);
+    m_list->SetActivateOnDoubleClick (true);
+
+    m_list->SetOnActivateRow ([this] (int row)
+    {
+        std::optional<StepFilterEntry>  entry = GetEntry (row);
+
+
+
+        if (entry.has_value())
+        {
+            m_paneNavigator.GoToCode (entry->first);
+        }
+    });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StepFiltersPane::Apply
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void StepFiltersPane::Apply (const DebuggerViewSnapshot & snapshot)
+{
+    m_entries = snapshot.stepFilters;
+    m_list->SetRows (GetCells (m_entries));
+    ShowNewListRow();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StepFiltersPane::GetEntry
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<StepFilterEntry> StepFiltersPane::GetEntry (int row) const
+{
+    if (row < 0 || row >= (int) m_entries.size())
+    {
+        return std::nullopt;
+    }
+
+    return m_entries[(size_t) row];
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StepFiltersPane::AddMenuItems
+//
+//  Below the rows, Add step filter... alone.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool StepFiltersPane::AddMenuItems (DxuiListView * list, int row, PaneMenuItems & items)
+{
+    std::optional<StepFilterEntry>  entry = GetEntry (row);
+
+
+
+    if (list != m_list)
+    {
+        return false;
+    }
+
+    if (entry.has_value())
+    {
+        items.push_back ({ L"Go to",  [this, at = entry->first] { m_paneNavigator.GoToCode (at); } });
+        items.push_back ({ L"Delete", [this, rows = GetActedRows (row)] { DeleteRows (rows); } });
+        AddCopyItem (items);
+    }
+
+    items.push_back ({ L"Add step filter...", [this] { AddFilter(); } });
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StepFiltersPane::RouteEditKey
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool StepFiltersPane::RouteEditKey (const DxuiKeyEvent & ev, IDxuiControl * focused)
+{
+    if (focused != m_list || ev.kind != DxuiKeyEventKind::Down || ev.ctrl || ev.alt || ev.vk != VK_DELETE)
+    {
+        return false;
+    }
+
+    DeleteRows (GetActedRows (-1));
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StepFiltersPane::AddFilter
+//
+//  A range is added as it is typed, and a name by the symbol's name, which
+//  SKIP finds again.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void StepFiltersPane::AddFilter()
+{
+    std::optional<std::wstring>  typed;
+    std::optional<Word>          address;
+    Word                         first   = 0;
+    Word                         last    = 0;
+
+
+
+    typed = m_paneDialogs.RunTextDialog (L"Add step filter", L"Routine", L"COUT or FC00.FCFF", [this] (const std::wstring & text, std::wstring & error)
+    {
+        Word  from = 0;
+        Word  to   = 0;
+        bool  isOk = TryParseRange (text, from, to) || FindSymbol (text).has_value();
+
+
+
+        error = isOk ? std::wstring() : std::format (L"{} is not a symbol, an address or a range.", text);
+        return isOk;
+    });
+
+    if (!typed.has_value())
+    {
+        return;
+    }
+
+    if (TryParseRange (*typed, first, last))
+    {
+        m_paneCommands.RunAction (RunActions::GetSkipRange (first, last, m_latest.GetMode()));
+    }
+    else if (address = FindSymbol (*typed); address.has_value())
+    {
+        m_paneCommands.RunAction (RunActions::GetSkipRoutine (TextEncoding::WideToNarrow (*typed), *address, m_latest.GetMode()));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StepFiltersPane::FindSymbol
+//
+//  A symbol's address by its name, ignoring case.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<Word> StepFiltersPane::FindSymbol (const std::wstring & name) const
+{
+    const DebuggerViewSnapshot  * snapshot = m_latest.Get();
+    std::string                   narrow   = TextEncoding::WideToNarrow (name);
+
+
+
+    if (snapshot == nullptr || snapshot->symbols == nullptr)
+    {
+        return std::nullopt;
+    }
+
+    for (const SymbolInfo & symbol : snapshot->symbols->symbols)
+    {
+        if (_stricmp (symbol.name.c_str(), narrow.c_str()) == 0)
+        {
+            return symbol.address;
+        }
+    }
+
+    return std::nullopt;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StepFiltersPane::DeleteRows
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void StepFiltersPane::DeleteRows (const std::vector<int> & rows)
+{
+    std::vector<StepFilterEntry>  removed;
+
+
+
+    for (int row : rows)
+    {
+        std::optional<StepFilterEntry>  entry = GetEntry (row);
+
+        if (entry.has_value())
+        {
+            removed.push_back (*entry);
+        }
+    }
+
+    for (const StepFilterEntry & entry : removed)
+    {
+        m_paneCommands.RunAction (RunActions::GetRemoveSkip (entry, m_latest.GetMode()));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StepFiltersPane::GetCells
+//
+//  A routine's name, or for a range the range; then its first address, or
+//  its first and last.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::vector<DxuiListView::Cell>> StepFiltersPane::GetCells (const std::vector<StepFilterEntry> & entries)
+{
+    std::vector<std::vector<DxuiListView::Cell>>  cells;
+
+
+
+    if (entries.empty())
+    {
+        cells.push_back (MakeNote (L"No step filters. Right-click to add one."));
+        return cells;
+    }
+
+    for (const StepFilterEntry & entry : entries)
+    {
+        std::wstring  range = (entry.first == entry.last) ? std::format (L"${:04X}", entry.first) : std::format (L"${:04X}-${:04X}", entry.first, entry.last);
+
+        cells.push_back ({ { entry.name.empty() ? range : TextEncoding::NarrowToWide (entry.name) }, { range } });
+    }
+
+    return cells;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StepFiltersPane::TryParseRange
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool StepFiltersPane::TryParseRange (const std::wstring & text, Word & first, Word & last)
+{
+    static const std::wregex  s_kRange (LR"(^\$?([0-9A-Fa-f]{1,4})(\.\$?([0-9A-Fa-f]{1,4}))?$)");
+    std::wsmatch              match;
+
+
+
+    if (!std::regex_match (text, match, s_kRange))
+    {
+        return false;
+    }
+
+    first = (Word) std::stoul (match[1].str(), nullptr, 16);
+    last  = match[3].matched ? (Word) std::stoul (match[3].str(), nullptr, 16) : first;
+
+    return last >= first;
 }

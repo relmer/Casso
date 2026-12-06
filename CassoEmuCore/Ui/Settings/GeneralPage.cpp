@@ -75,6 +75,7 @@ GeneralPage::GeneralPage (std::wstring title)
     Adopt (m_downloadsHeading);
     Adopt (m_audioOfferCheckbox);
     Adopt (m_romOfferCheckbox);
+    Adopt (m_checkDownloadsButton);
 
     // Each group gets a heading of its own over its rows, as on the Storage page.
     for (DxuiLabel * heading : { &m_updatesHeading, &m_downloadsHeading, &m_stateHeading, &m_folderHeading })
@@ -106,6 +107,7 @@ GeneralPage::GeneralPage (std::wstring title)
 
     m_checkNowButton.SetLabel (L"Check now");
     m_stopSkipButton.SetLabel (L"Cancel skip");
+    m_checkDownloadsButton.SetLabel (L"Check for downloads...");
 
     // The path is long and its two ends identify it: the drive and user at
     // the front, the Casso folder at the back.
@@ -114,6 +116,7 @@ GeneralPage::GeneralPage (std::wstring title)
 
     m_checkNowButton.SetOnClick ([this] { if (m_onCheckNow)     { m_onCheckNow();     } });
     m_stopSkipButton.SetOnClick ([this] { if (m_onStopSkipping) { m_onStopSkipping(); } });
+    m_checkDownloadsButton.SetOnClick ([this] { if (m_onCheckDownloads) { m_onCheckDownloads(); } });
     m_folderLink.SetOnClick     ([this] { if (m_onOpenFolder)   { m_onOpenFolder();   } });
 }
 
@@ -194,7 +197,6 @@ void GeneralPage::SetSkippedText (const std::wstring & text)
 
 void GeneralPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
 {
-    UINT  dpi        = scaler.GetDpi();
     int   pad        = scaler.ToPx (kPagePadDp);
     int   rowHeight  = scaler.ToPx (kRowHeightDp);
     int   rowStep    = rowHeight + scaler.ToPx (kRowGapDp);
@@ -257,20 +259,23 @@ void GeneralPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
     y += rowStep;
 
     m_romOfferCheckbox.Layout (MakeRect (x, y, checkW, rowHeight), scaler);
+    y += rowStep;
 
-    m_updatesHeading.SetDpi     (dpi);
-    m_autoUpdateCheckbox.SetDpi (dpi);
-    m_lastCheckedLabel.SetDpi   (dpi);
-    m_checkNowButton.SetDpi     (dpi);
-    m_skippedLabel.SetDpi       (dpi);
-    m_stopSkipButton.SetDpi     (dpi);
-    m_downloadsHeading.SetDpi   (dpi);
-    m_audioOfferCheckbox.SetDpi (dpi);
-    m_romOfferCheckbox.SetDpi   (dpi);
-    m_stateHeading.SetDpi       (dpi);
-    m_autoStateCheckbox.SetDpi  (dpi);
-    m_folderHeading.SetDpi      (dpi);
-    m_folderLink.SetDpi         (dpi);
+    m_checkDownloadsButton.Layout (MakeRect (x + indent, y, scaler.ToPx (kDownloadsButtonWidthDp), rowHeight));
+
+    m_stateHeading.Layout (m_stateHeading.GetBounds(), scaler);
+    m_folderHeading.Layout (m_folderHeading.GetBounds(), scaler);
+    m_folderLink.Layout (m_folderLink.GetBounds(), scaler);
+    m_updatesHeading.Layout (m_updatesHeading.GetBounds(), scaler);
+    m_autoUpdateCheckbox.Layout (m_autoUpdateCheckbox.GetBounds(), scaler);
+    m_lastCheckedLabel.Layout (m_lastCheckedLabel.GetBounds(), scaler);
+    m_checkNowButton.Layout (m_checkNowButton.GetBounds(), scaler);
+    m_skippedLabel.Layout (m_skippedLabel.GetBounds(), scaler);
+    m_stopSkipButton.Layout (m_stopSkipButton.GetBounds(), scaler);
+    m_downloadsHeading.Layout (m_downloadsHeading.GetBounds(), scaler);
+    m_audioOfferCheckbox.Layout (m_audioOfferCheckbox.GetBounds(), scaler);
+    m_romOfferCheckbox.Layout (m_romOfferCheckbox.GetBounds(), scaler);
+    m_checkDownloadsButton.Layout (m_checkDownloadsButton.GetBounds(), scaler);
 
     DxuiPanel::SetBounds (rect);
 

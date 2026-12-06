@@ -391,10 +391,11 @@ void MemoryHandlers::Search (DebugSession & session, const DebugCommand & comman
         if (isMatch)
         {
             data.addresses.push_back ((Word) address);
+            data.regions.push_back   (target.GetRegion ((Word) address));
         }
     }
 
-    session.SetSearchResults (data.addresses);
+    session.SetSearchResults (data.addresses, data.regions);
     reply.data = data;
 }
 
@@ -410,7 +411,7 @@ void MemoryHandlers::Search (DebugSession & session, const DebugCommand & comman
 
 void MemoryHandlers::ShowResults (DebugSession & session, Reply & reply)
 {
-    reply.data = SearchHitsData { session.GetSearchResults() };
+    reply.data = SearchHitsData { session.GetSearchResults(), session.GetSearchRegions() };
 }
 
 
@@ -505,11 +506,11 @@ void MemoryHandlers::LoadBinary (DebugSession & session, const DebugCommand & co
         return;
     }
 
-    hr = files->ReadAllText (session.ResolvePath (name), content);
+    hr = files->ReadAllText (session.GetHostFiles().ResolvePath (name), content);
 
     if (FAILED (hr))
     {
-        reply.SetError (CommandStatus::Error, "file not found", std::format ("{} could not be read.", session.GetFullPath (name)));
+        reply.SetError (CommandStatus::Error, "file not found", std::format ("{} could not be read.", session.GetHostFiles().GetFullPath (name)));
         return;
     }
 
@@ -567,12 +568,12 @@ void MemoryHandlers::LoadBinary (DebugSession & session, const DebugCommand & co
         loaded += count;
     }
 
-    session.NoteBinaryLoad (Sha1::ToHex (Sha1::Compute (std::span<const uint8_t> ((const uint8_t *) content.data(), content.size()))),
+    session.GetFiles().NoteBinaryLoad (Sha1::ToHex (Sha1::Compute (std::span<const uint8_t> ((const uint8_t *) content.data(), content.size()))),
                             image.segments.empty() ? (Word) 0 : image.segments.front().address,
-                            name.substr (name.find_last_of ("/\\") + 1), session.ResolvePath (name));
+                            name.substr (name.find_last_of ("/\\") + 1), session.GetHostFiles().ResolvePath (name));
 
     data.path        = std::format ("{} ({})", name, BinaryImageReader::GetFormatName (image.format));
-    data.echo        = session.GetPathEcho (name, "from", reply);
+    data.echo        = session.GetHostFiles().GetPathEcho (name, "from", reply);
     data.address     = image.segments.empty() ? (Word) 0 : image.segments.front().address;
     data.isLoad      = true;
     data.requested   = (uint32_t) requested;
@@ -620,12 +621,12 @@ std::string MemoryHandlers::LoadCompanion (DebugSession & session, IFileSystem &
 
 
 
-        if (sibling == name || !files.Exists (session.ResolvePath (sibling)))
+        if (sibling == name || !files.Exists (session.GetHostFiles().ResolvePath (sibling)))
         {
             continue;
         }
 
-        resolved            = TextEncoding::WideToNarrow (session.ResolvePath (sibling));
+        resolved            = TextEncoding::WideToNarrow (session.GetHostFiles().ResolvePath (sibling));
         symbols.verb        = DebugVerb::LoadSymbols;
         symbols.sourceName  = "BLOAD";
         symbols.text        = std::format ("\"{}\"", resolved);
@@ -697,22 +698,48 @@ void MemoryHandlers::SaveBinary (DebugSession & session, const DebugCommand & co
         }
 
         content.push_back ((char) value);
+        AddRegionSpan (data.regions, (Word) address, session.GetTarget().GetRegion ((Word) address));
     }
 
-    hr = files->WriteAllText (session.ResolvePath (command.text), content);
+    hr = files->WriteAllText (session.GetHostFiles().ResolvePath (command.text), content);
 
     if (FAILED (hr))
     {
-        reply.SetError (CommandStatus::Error, "file not written", std::format ("{} could not be written.", session.GetFullPath (Unquote (command.text))));
+        reply.SetError (CommandStatus::Error, "file not written", std::format ("{} could not be written.", session.GetHostFiles().GetFullPath (Unquote (command.text))));
         return;
     }
 
     data.path        = Unquote (command.text);
-    data.echo        = session.GetPathEcho (command.text, "to", reply);
+    data.echo        = session.GetHostFiles().GetPathEcho (command.text, "to", reply);
     data.address     = (Word) command.a1;
     data.requested   = (uint32_t) content.size();
     data.transferred = (uint32_t) content.size();
     reply.data       = data;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MemoryHandlers::AddRegionSpan
+//
+//  Extends the last span when the address continues it in the same region,
+//  and starts a new span otherwise.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MemoryHandlers::AddRegionSpan (std::vector<RegionSpan> & spans, Word address, MemoryRegion region)
+{
+    if (!spans.empty() && spans.back().region == region && spans.back().last + 1 == address)
+    {
+        spans.back().last = address;
+    }
+    else
+    {
+        spans.push_back (RegionSpan { address, address, region });
+    }
 }
 
 
@@ -788,11 +815,11 @@ void MemoryHandlers::LoadBasic (DebugSession & session, const DebugCommand & com
         return;
     }
 
-    hr = files->ReadAllText (session.ResolvePath (name), content);
+    hr = files->ReadAllText (session.GetHostFiles().ResolvePath (name), content);
 
     if (FAILED (hr))
     {
-        reply.SetError (CommandStatus::Error, "file not found", std::format ("{} could not be read.", session.GetFullPath (name)));
+        reply.SetError (CommandStatus::Error, "file not found", std::format ("{} could not be read.", session.GetHostFiles().GetFullPath (name)));
         return;
     }
 
@@ -841,7 +868,7 @@ void MemoryHandlers::LoadBasic (DebugSession & session, const DebugCommand & com
         }
     }
 
-    reply.data = MessageData { { std::format ("Loaded {} lines, {} bytes, as the BASIC program{}.", lines, bytes.size(), session.GetPathEcho (name, "from", reply)) } };
+    reply.data = MessageData { { std::format ("Loaded {} lines, {} bytes, as the BASIC program{}.", lines, bytes.size(), session.GetHostFiles().GetPathEcho (name, "from", reply)) } };
 }
 
 
@@ -1019,15 +1046,15 @@ void MemoryHandlers::SaveBasic (DebugSession & session, const DebugCommand & com
         return;
     }
 
-    hr = files->WriteAllText (session.ResolvePath (name), listing);
+    hr = files->WriteAllText (session.GetHostFiles().ResolvePath (name), listing);
 
     if (FAILED (hr))
     {
-        reply.SetError (CommandStatus::Error, "file not written", std::format ("{} could not be written.", session.GetFullPath (name)));
+        reply.SetError (CommandStatus::Error, "file not written", std::format ("{} could not be written.", session.GetHostFiles().GetFullPath (name)));
         return;
     }
 
-    reply.data = MessageData { { std::format ("Saved the BASIC program, {} bytes{}.", bytes.size(), session.GetPathEcho (name, "to", reply)) } };
+    reply.data = MessageData { { std::format ("Saved the BASIC program, {} bytes{}.", bytes.size(), session.GetHostFiles().GetPathEcho (name, "to", reply)) } };
 }
 
 
@@ -1131,15 +1158,15 @@ void MemoryHandlers::SaveText (DebugSession & session, const DebugCommand & comm
         content.push_back ('\n');
     }
 
-    hr = files->WriteAllText (session.ResolvePath (command.text), content);
+    hr = files->WriteAllText (session.GetHostFiles().ResolvePath (command.text), content);
 
     if (FAILED (hr))
     {
-        reply.SetError (CommandStatus::Error, "file not written", std::format ("{} could not be written.", session.GetFullPath (command.text)));
+        reply.SetError (CommandStatus::Error, "file not written", std::format ("{} could not be written.", session.GetHostFiles().GetFullPath (command.text)));
         return;
     }
 
-    reply.data = MessageData { { std::format ("Saved the text screen{}.", session.GetPathEcho (command.text, "to", reply)) } };
+    reply.data = MessageData { { std::format ("Saved the text screen{}.", session.GetHostFiles().GetPathEcho (command.text, "to", reply)) } };
 }
 
 
@@ -1370,7 +1397,7 @@ bool MemoryHandlers::TryPeekByte (IDebugTarget & target, Word address, Byte & va
 
 bool MemoryHandlers::TryGetFiles (DebugSession & session, Reply & reply, IFileSystem *& files)
 {
-    files = session.GetFileSystem();
+    files = session.GetHostFiles().GetFileSystem();
 
     if (files == nullptr)
     {

@@ -10,6 +10,7 @@
 #include "Ui/DiskInspector/PlatterLegendView.h"
 #include "Ui/DiskInspector/PlatterView.h"
 #include "Ui/DiskInspector/TiltButton.h"
+#include "Ui/DiskInspector/ZoomStops.h"
 
 
 
@@ -18,7 +19,6 @@
 static constexpr int      s_kGroupDip       = 36;
 static constexpr int      s_kPadDip         = 4;
 static constexpr int      s_kGapDip         = 6;
-static constexpr int      s_kIconDip        = 28;
 static constexpr int      s_kSliderDip      = 120;
 static constexpr int      s_kSliderMarginDip = 16;
 static constexpr int      s_kInsetDip       = 4;
@@ -26,8 +26,6 @@ static constexpr int64_t  s_kLegendReopenMs = 300;
 static constexpr int      s_kLegendWidthDip = 480;
 static constexpr double   s_kRadiansPerDeg  = 0.017453292519943295;
 static constexpr LPCWSTR  s_kpszGlyphLegend = L"\xE790";
-static constexpr LPCWSTR  s_kpszGlyphMinus  = L"\xE738";
-static constexpr LPCWSTR  s_kpszGlyphPlus   = L"\xE710";
 static constexpr LPCWSTR  s_kpszTiltTip     = L"Tilt: click for flat or tilted, drag the slider or right-drag the disk to set the angle";
 
 
@@ -69,20 +67,19 @@ void PlatterCorners::Create()
     m_legendGroup  = parent.CreateChild<FloatingGroup>();
     m_tiltGroup    = parent.CreateChild<FloatingGroup>();
     m_chipsGroup   = parent.CreateChild<FloatingGroup>();
-    m_zoomGroup    = parent.CreateChild<FloatingGroup>();
+    m_zoomControl  = parent.CreateChild<DxuiZoomControl>();
 
     m_legendButton = m_legendGroup->CreateChild<DxuiIconButton>();
     m_legend       = parent.CreateChild<PlatterLegendView> (m_session.context);
     m_tilt         = m_tiltGroup->CreateChild<TiltButton>();
     m_tiltSlider   = m_tiltGroup->CreateChild<DxuiSlider>();
+    m_issuesChip   = m_chipsGroup->CreateChild<OverlayChip> (L"Show issues");
     m_filesChip    = m_chipsGroup->CreateChild<OverlayChip> (L"Files");
     m_readsChip    = m_chipsGroup->CreateChild<OverlayChip> (L"Reads");
     m_writesChip   = m_chipsGroup->CreateChild<OverlayChip> (L"Writes");
     m_scansChip    = m_chipsGroup->CreateChild<OverlayChip> (L"Scans");
     m_alignChip    = m_chipsGroup->CreateChild<OverlayChip> (L"Track alignment");
     m_diffsChip    = m_chipsGroup->CreateChild<OverlayChip> (L"Differences");
-    m_zoomOut      = m_zoomGroup->CreateChild<DxuiIconButton>();
-    m_zoomIn       = m_zoomGroup->CreateChild<DxuiIconButton>();
 
     m_legend->SetVisible (false);
 
@@ -102,7 +99,7 @@ void PlatterCorners::Create()
                                 });
 
     m_tilt->SetOnClick  ([this] () { ToggleTilt(); });
-    m_tilt->SetIsTilted ([this] () { return m_session.model.IsTilted(); });
+    m_tilt->SetIsTilted ([this] () { return m_session.GetActiveModel().IsTilted(); });
 
     m_tiltSlider->SetVertical   (true);
     m_tiltSlider->SetRange      (0.0f, static_cast<float> (InspectorViewModel::kMaxTilt / s_kRadiansPerDeg));
@@ -112,15 +109,16 @@ void PlatterCorners::Create()
     m_tiltSlider->SetVisible    (false);
     m_tiltSlider->SetOnChange   ([this] (float degrees)
     {
-        m_session.model.SetTilt (degrees * s_kRadiansPerDeg);
+        m_session.GetActiveModel().SetTilt (degrees * s_kRadiansPerDeg);
 
         if (!m_tiltSlider->IsDragging())
         {
-            m_session.model.RefitSelection();
+            m_session.GetActiveModel().RefitSelection();
         }
     });
-    m_tiltSlider->SetOnDragEnd  ([this] () { m_session.model.RefitSelection(); });
+    m_tiltSlider->SetOnDragEnd  ([this] () { m_session.GetActiveModel().RefitSelection(); });
 
+    m_issuesChip->SetOnChange ([this] (bool isOn) { SetOverlay (PlatterOverlay::Issues,     isOn); });
     m_filesChip->SetOnChange ([this] (bool isOn) { SetOverlay (PlatterOverlay::Files,       isOn); });
     m_readsChip->SetOnChange ([this] (bool isOn) { SetOverlay (PlatterOverlay::Reads,       isOn); });
     m_writesChip->SetOnChange ([this] (bool isOn) { SetOverlay (PlatterOverlay::Writes,     isOn); });
@@ -128,14 +126,8 @@ void PlatterCorners::Create()
     m_alignChip->SetOnChange ([this] (bool isOn) { SetOverlay (PlatterOverlay::Alignment,   isOn); });
     m_diffsChip->SetOnChange ([this] (bool isOn) { SetOverlay (PlatterOverlay::Differences, isOn); });
 
-    m_zoomOut->SetGlyph          (s_kpszGlyphMinus);
-    m_zoomOut->SetRound          (true);
-    m_zoomOut->SetAccessibleName (L"Zoom out");
-    m_zoomOut->SetOnClick        ([this] () { m_platter.StepZoom (-1); });
-    m_zoomIn->SetGlyph           (s_kpszGlyphPlus);
-    m_zoomIn->SetRound           (true);
-    m_zoomIn->SetAccessibleName  (L"Zoom in");
-    m_zoomIn->SetOnClick         ([this] () { m_platter.StepZoom (1); });
+    m_zoomControl->SetOnZoom ([this] (double zoom) { GetPlatter().ZoomAboutCenter (zoom / std::max (m_session.GetActiveModel().GetZoom(), 1.0)); });
+    m_zoomControl->SetOnStep ([this] (double zoom, int steps) { return ZoomStops::Step (GetPlatter().GetZoomStops(), zoom, steps); });
 }
 
 
@@ -158,7 +150,7 @@ int PlatterCorners::GetChipsWidthPx (const DxuiDpiScaler & scaler) const
 
 
 
-    for (const OverlayChip * chip : { m_filesChip, m_readsChip, m_writesChip, m_scansChip, m_alignChip, m_diffsChip })
+    for (const OverlayChip * chip : { m_issuesChip, m_filesChip, m_readsChip, m_writesChip, m_scansChip, m_alignChip, m_diffsChip })
     {
         if (chip->IsVisible() && text != nullptr)
         {
@@ -176,13 +168,28 @@ int PlatterCorners::GetChipsWidthPx (const DxuiDpiScaler & scaler) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  PlatterCorners::GetPlatter
+//
+////////////////////////////////////////////////////////////////////////////////
+
+PlatterView & PlatterCorners::GetPlatter() const
+{
+    return (m_session.GetActivePlatter() != nullptr) ? *m_session.GetActivePlatter() : m_platter;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  PlatterCorners::GetZoomWidthPx
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 int PlatterCorners::GetZoomWidthPx (const DxuiDpiScaler & scaler) const
 {
-    return 3 * scaler.ToPx (s_kPadDip) + 2 * scaler.ToPx (s_kIconDip);
+    return scaler.ToPx (DxuiZoomControl::kWidthDip);
 }
 
 
@@ -194,13 +201,13 @@ int PlatterCorners::GetZoomWidthPx (const DxuiDpiScaler & scaler) const
 //  PlatterCorners::GetMinWidthPx
 //
 //  The platter column's least width: the bottom groups side by side, so the
-//  overlay chips never run under the zoom group.
+//  overlay chips never run under the tilt button or the zoom group.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 int PlatterCorners::GetMinWidthPx (const DxuiDpiScaler & scaler) const
 {
-    return GetChipsWidthPx (scaler) + GetZoomWidthPx (scaler) + 3 * scaler.ToPx (s_kInsetDip);
+    return GetChipsWidthPx (scaler) + GetZoomWidthPx (scaler) + 2 * scaler.ToPx (s_kGroupDip) + 5 * scaler.ToPx (s_kInsetDip);
 }
 
 
@@ -256,42 +263,40 @@ void PlatterCorners::Place()
     int                  group  = m_scaler.ToPx (s_kGroupDip);
     int                  pad    = m_scaler.ToPx (s_kPadDip);
     int                  gap    = m_scaler.ToPx (s_kGapDip);
-    int                  icon   = m_scaler.ToPx (s_kIconDip);
     int                  slider = m_isSliderOut ? m_scaler.ToPx (s_kSliderDip) : 0;
     int                  puck   = m_scaler.ToPx (DxuiSlider::kTrackInsetDip);
     int                  left   = m_areaPx.left + inset;
-    int                  top    = m_areaPx.top + inset;
     int                  right  = m_areaPx.right - inset;
     int                  bottom = m_areaPx.bottom - inset;
     int                  chipsW = GetChipsWidthPx (m_scaler);
-    int                  zoomW  = GetZoomWidthPx (m_scaler);
     int                  x      = 0;
     int                  w      = 0;
     IDxuiTextRenderer  * text   = m_host.GetTextRenderer();
 
 
 
-    m_legendGroup->Layout  ({ left, top, left + group, top + group }, m_scaler);
-    m_legendButton->Layout ({ left + pad, top + pad, left + group - pad, top + group - pad }, m_scaler);
+    //  Along the bottom: the legend, the overlay chips, then at the right the
+    //  tilt button, whose slider opens upward, and the zoom group.
+    m_legendGroup->Layout  ({ left, bottom - group, left + group, bottom }, m_scaler);
+    m_legendButton->Layout ({ left + pad, bottom - group + pad, left + group - pad, bottom - pad }, m_scaler);
+    left += group + inset;
 
-    m_tiltGroup->Layout  ({ right - group, top, right, top + group + slider }, m_scaler);
-    m_tilt->Layout       ({ right - group + pad, top + pad, right - pad, top + group - pad }, m_scaler);
-    m_tiltSlider->Layout ({ right - group + pad, top + group + puck, right - pad, top + group + slider - pad - puck }, m_scaler);
+    x = right - GetZoomWidthPx (m_scaler) - inset - group;
+    m_tiltGroup->Layout  ({ x, bottom - group - slider, x + group, bottom }, m_scaler);
+    m_tilt->Layout       ({ x + pad, bottom - group + pad, x + group - pad, bottom - pad }, m_scaler);
+    m_tiltSlider->Layout ({ x + pad, bottom - group - slider + pad + puck, x + group - pad, bottom - group - puck }, m_scaler);
 
     m_chipsGroup->Layout ({ left, bottom - group, left + chipsW, bottom }, m_scaler);
     x = left + pad;
 
-    for (OverlayChip * chip : { m_filesChip, m_readsChip, m_writesChip, m_scansChip, m_alignChip, m_diffsChip })
+    for (OverlayChip * chip : { m_issuesChip, m_filesChip, m_readsChip, m_writesChip, m_scansChip, m_alignChip, m_diffsChip })
     {
         w = (chip->IsVisible() && text != nullptr) ? chip->GetWidthPx (*text, m_scaler) : 0;
         chip->Layout ({ x, bottom - group + pad, x + w, bottom - pad }, m_scaler);
         x += (w > 0) ? w + gap : 0;
     }
 
-    x = right - zoomW;
-    m_zoomGroup->Layout   ({ x, bottom - group, right, bottom }, m_scaler);
-    m_zoomOut->Layout     ({ x + pad, bottom - group + pad, x + pad + icon, bottom - pad }, m_scaler);
-    m_zoomIn->Layout      ({ right - pad - icon, bottom - group + pad, right - pad, bottom - pad }, m_scaler);
+    m_zoomControl->PlaceInRow ({ right - GetZoomWidthPx (m_scaler), bottom - group, right, bottom }, m_areaPx, m_scaler);
 }
 
 
@@ -311,16 +316,19 @@ void PlatterCorners::Place()
 
 void PlatterCorners::Update()
 {
-    bool  isShown      = m_session.context.hasDisk && !m_session.is35;
-    bool  isReads      = isShown && m_session.host->GetDriveCount() > 0 && m_session.IsWindowDiskA();
-    bool  isDiffs      = isShown && m_session.comparison.IsComparing();
-    bool  isFiles      = isShown && m_session.GetFileMap() != nullptr && m_session.GetFileMap()->notMapped == NotMappedReason::None;
-    bool  isRelayout   = isReads != m_readsChip->IsVisible() || isDiffs != m_diffsChip->IsVisible() || isFiles != m_filesChip->IsVisible();
-    bool  isSliderOut  = isShown && IsSliderWanted();
+    bool            isShown      = m_session.context.hasDisk && !m_session.is35;
+    bool            isReads      = isShown && m_session.host->GetDriveCount() > 0 && m_session.IsWindowDiskA();
+    bool            isDiffs      = isShown && m_session.comparison.IsComparing();
+    bool            isFiles      = isShown && m_session.GetFileMap() != nullptr && m_session.GetFileMap()->notMapped == NotMappedReason::None;
+    bool            isIssues     = isShown && GetPlatter().HasIssues();
+    bool            isRelayout   = isReads != m_readsChip->IsVisible() || isDiffs != m_diffsChip->IsVisible() || isFiles != m_filesChip->IsVisible() ||
+                                   isIssues != m_issuesChip->IsVisible();
+    bool            isSliderOut  = isShown && IsSliderWanted();
+    vector<double>  stops        = GetPlatter().GetZoomStops();
 
 
 
-    for (FloatingGroup * group : { m_legendGroup, m_tiltGroup, m_chipsGroup, m_zoomGroup })
+    for (FloatingGroup * group : { m_legendGroup, m_tiltGroup, m_chipsGroup })
     {
         group->SetVisible (isShown);
     }
@@ -330,6 +338,8 @@ void PlatterCorners::Update()
     m_writesChip->SetVisible (isReads);
     m_scansChip->SetVisible  (isReads);
     m_diffsChip->SetVisible (isDiffs);
+    m_issuesChip->SetVisible (isIssues);
+    m_issuesChip->SetOn (m_session.context.isIssuesOverlay);
     m_filesChip->SetOn (m_session.context.isFilesOverlay);
     m_readsChip->SetOn (m_session.context.isReadsOverlay);
     m_writesChip->SetOn (m_session.context.isWritesOverlay);
@@ -337,26 +347,48 @@ void PlatterCorners::Update()
     m_alignChip->SetOn (m_isAlignment);
     m_diffsChip->SetOn (m_session.context.isDiffsOverlay);
 
-    //  A disk with a volume the map reads opens on the Files overlay, the
-    //  most telling view of it; after that, Files is on or off as the user sets it.
+    //  Each disk opens with its issues shown. After that, the overlay is on
+    //  or off as the user sets it until the next disk.
+    if (!m_isIssuesDefaulted && m_session.context.hasDisk)
+    {
+        m_isIssuesDefaulted = true;
+        SetOverlay (PlatterOverlay::Issues, true);
+    }
+
+    //  Each disk opens zoomed to its issues, once all its tracks are analyzed.
+    const auto &  tracks     = m_session.analysis.tracks;
+    bool          isAnalyzed = !tracks.empty() && std::all_of (tracks.begin(), tracks.end(), [] (const auto & t) { return t != nullptr; }) &&
+                               (m_session.scheduler == nullptr || !m_session.scheduler->HasPending());
+
+    if (!m_isIssuesFitted && m_session.context.hasDisk && isAnalyzed)
+    {
+        m_isIssuesFitted = true;
+        m_platter.FitIssues();
+    }
+
+    //  A disk with a recognized file system opens on the Files overlay. After
+    //  that, Files is on or off as the user sets it until the next disk.
     if (!m_isFilesDefaulted && m_session.GetFileMap() != nullptr && m_session.GetFileMap()->notMapped == NotMappedReason::None)
     {
         m_isFilesDefaulted = true;
         SetOverlay (PlatterOverlay::Files, true);
     }
 
-    m_zoomOut->SetEnabled  (!m_session.model.IsAtFit());
+    m_zoomControl->SetVisible (isShown);
+    m_zoomControl->SetRange   (1.0, stops.empty() ? 1.0 : std::max (stops.back(), 1.0), true);
+
+    isRelayout = m_zoomControl->Follow (m_host.GetOwnerHwnd(), m_session.GetActiveModel().GetZoom(), (int64_t) GetTickCount64()) || isRelayout;
 
     if (!m_tiltSlider->IsDragging())
     {
-        m_tiltSlider->SetValue (static_cast<float> (m_session.model.GetTilt() / s_kRadiansPerDeg));
+        m_tiltSlider->SetValue (static_cast<float> (m_session.GetActiveModel().GetTilt() / s_kRadiansPerDeg));
     }
 
     //  The tilt last set, for the tilt button and View > "Tilted". A drag passes
     //  through tilts on its way, so only where it ends counts.
-    if (m_session.model.IsTilted() && !m_tiltSlider->IsDragging() && !m_platter.IsDragging())
+    if (m_session.GetActiveModel().IsTilted() && !m_tiltSlider->IsDragging() && !GetPlatter().IsDragging())
     {
-        m_lastTilt = m_session.model.GetTilt();
+        m_lastTilt = m_session.GetActiveModel().GetTilt();
     }
 
     if (isSliderOut != m_isSliderOut)
@@ -427,12 +459,12 @@ bool PlatterCorners::Contains (POINT pointPx) const
 
 
 
-    for (const FloatingGroup * group : { m_legendGroup, m_tiltGroup, m_chipsGroup, m_zoomGroup })
+    for (const FloatingGroup * group : { m_legendGroup, m_tiltGroup, m_chipsGroup })
     {
         isIn = isIn || (group != nullptr && group->Contains (pointPx));
     }
 
-    return isIn;
+    return isIn || (m_zoomControl != nullptr && m_zoomControl->IsVisible() && m_zoomControl->IsOverControls (pointPx));
 }
 
 
@@ -484,14 +516,13 @@ std::wstring PlatterCorners::GetTip (POINT pointPx, RECT & outAnchorPx) const
         { m_legendButton, L"Legend: what the platter's colors and patterns mean",                     nullptr },
         { m_tilt,         s_kpszTiltTip,                                                               nullptr },
         { m_tiltSlider,   L"Tilt angle",                                                               nullptr },
+        { m_issuesChip,   L"Highlight issues on the disk",                                              nullptr },
         { m_filesChip,    L"Color each sector's data field by its role in the file map",               nullptr },
         { m_readsChip,    L"Shade each sector by how many times the guest read its data since the disk was inserted",           nullptr },
         { m_writesChip,   L"Shade each sector by how many times the guest wrote it since the disk was inserted",                nullptr },
         { m_scansChip,    L"Shade each sector by how many times the guest read its address field while searching for a sector", nullptr },
         { m_alignChip,    L"Mark where sector 0 and the longest sync start on each track",             nullptr },
         { m_diffsChip,    L"Mark the quarter tracks that differ",                                      nullptr },
-        { m_zoomOut,      L"Zoom the platter out (minus)",                                             L"The whole disk is shown, so the platter cannot zoom out further" },
-        { m_zoomIn,       L"Zoom the platter in (plus)",                                               nullptr },
     };
 
 
@@ -532,6 +563,7 @@ bool PlatterCorners::IsOverlayOn (PlatterOverlay overlay) const
 
     switch (overlay)
     {
+        case PlatterOverlay::Issues:      isOn = m_session.context.isIssuesOverlay; break;
         case PlatterOverlay::Files:       isOn = m_session.context.isFilesOverlay; break;
         case PlatterOverlay::Reads:       isOn = m_session.context.isReadsOverlay; break;
         case PlatterOverlay::Writes:      isOn = m_session.context.isWritesOverlay; break;
@@ -557,11 +589,12 @@ void PlatterCorners::SetOverlay (PlatterOverlay overlay, bool isOn)
 {
     switch (overlay)
     {
+        case PlatterOverlay::Issues:      m_session.context.isIssuesOverlay = isOn; m_issuesChip->SetOn (isOn); break;
         case PlatterOverlay::Files:       m_session.context.isFilesOverlay = isOn; m_filesChip->SetOn (isOn); break;
         case PlatterOverlay::Reads:       m_session.context.isReadsOverlay = isOn; m_readsChip->SetOn (isOn); break;
         case PlatterOverlay::Writes:      m_session.context.isWritesOverlay = isOn; m_writesChip->SetOn (isOn); break;
         case PlatterOverlay::Scans:       m_session.context.isScansOverlay  = isOn; m_scansChip->SetOn  (isOn); break;
-        case PlatterOverlay::Alignment:   m_isAlignment = isOn; m_platter.SetAlignmentShown (isOn); m_alignChip->SetOn (isOn); break;
+        case PlatterOverlay::Alignment:   m_isAlignment = isOn; m_platter.SetAlignmentShown (isOn); if (m_session.views.platterB != nullptr) { m_session.views.platterB->SetAlignmentShown (isOn); } m_alignChip->SetOn (isOn); break;
         case PlatterOverlay::Differences: m_session.context.isDiffsOverlay = isOn; m_diffsChip->SetOn (isOn); break;
     }
 }
@@ -580,8 +613,8 @@ void PlatterCorners::SetOverlay (PlatterOverlay overlay, bool isOn)
 
 void PlatterCorners::ToggleTilt()
 {
-    m_session.model.SetTilt (m_session.model.IsTilted() ? 0.0 : m_lastTilt);
-    m_session.model.RefitSelection();
+    m_session.GetActiveModel().SetTilt (m_session.GetActiveModel().IsTilted() ? 0.0 : m_lastTilt);
+    m_session.GetActiveModel().RefitSelection();
 }
 
 
@@ -623,7 +656,7 @@ void PlatterCorners::ShowLegend (bool isPinned)
 
     params.ownerHwnd        = m_host.GetOwnerHwnd();
     params.anchorRectScreen = { topLeft.x, topLeft.y, botRight.x, botRight.y };
-    params.placement        = DxuiPopupPlacement::Below;
+    params.placement        = DxuiPopupPlacement::Above;
     params.flipIfOffscreen  = true;
     params.dismiss          = isPinned ? DxuiPopupDismiss::OnClickOutside : DxuiPopupDismiss::Manual;
     params.input            = isPinned ? DxuiPopupInput::Interactive : DxuiPopupInput::PassThrough;
@@ -714,7 +747,7 @@ void PlatterCorners::TrackLegendHover (POINT pointPx)
 //
 //  PlatterCorners::OnDiskStarted
 //
-//  A saved Files choice applies to every disk (FR-080).
+//  Each new disk turns Files on again once its file system is recognized.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -722,7 +755,9 @@ void PlatterCorners::OnDiskStarted (const DiskChange & change)
 {
     if (change.hasDisk)
     {
-        m_isFilesDefaulted = m_isFilesSaved;
+        m_isFilesDefaulted  = false;
+        m_isIssuesDefaulted = false;
+        m_isIssuesFitted    = false;
     }
 }
 
@@ -753,15 +788,14 @@ void PlatterCorners::GetPrefs (DiskInspectorPrefs & inOut) const
 //
 //  PlatterCorners::ApplyPrefs
 //
-//  Saved prefs mean the user has chosen Files or not, so a new disk does not
-//  turn it on.
+//  A disk with a recognized file system turns Files on regardless of the
+//  saved choice.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void PlatterCorners::ApplyPrefs (const DiskInspectorPrefs & prefs)
 {
-    m_isFilesDefaulted = prefs.w > 0;
-    m_isFilesSaved     = prefs.w > 0;
+    m_isFilesDefaulted = false;
 
     SetOverlay (PlatterOverlay::Files,     prefs.isFiles);
     SetOverlay (PlatterOverlay::Reads,     prefs.isReads);

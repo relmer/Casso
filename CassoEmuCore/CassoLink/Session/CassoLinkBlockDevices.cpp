@@ -2,10 +2,13 @@
 
 #include "CassoLink/Session/CassoLinkBlockDevices.h"
 #include "CassoLink/Session/CassoLinkBlockTransfer.h"
+#include "CassoLink/Session/LinkImageSource.h"
 #include "CassoLink/CassoLinkCodec.h"
 #include "CassoLink/CassoLinkSession.h"
+#include "CassoLink/FullSend/FullSendManifest.h"
 #include "Devices/Disk/BlockBuffer.h"
 #include "Machines/Apple2/Common/HfsVolume.h"
+#include "Machines/Apple2/Common/ProDosSkeleton.h"
 #include "Machines/Apple2/Common/ProDosVolume.h"
 
 
@@ -34,6 +37,22 @@ CassoLinkBlockDevices::~CassoLinkBlockDevices() = default;
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CassoLinkBlockDevices::Unit::~Unit
+//
+//  Defined here, where IVolume is complete. Defined inline, it is compiled
+//  into every file that constructs CassoLinkBlockDevices, and those files
+//  see only the forward declaration.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+CassoLinkBlockDevices::Unit::~Unit() = default;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CassoLinkBlockDevices::List
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -45,14 +64,13 @@ HRESULT CassoLinkBlockDevices::List (LinkOperation & operation)
 
 
 
-    UNREFERENCED_PARAMETER (operation);
-
     hr = EnsureModule();
     CHR (hr);
 
     hr = m_session.m_host->ListBlockDevices (devices);
     CHR (hr);
 
+    operation.devicesFound = devices.size();
     m_units.clear();
 
     for (const CassoLinkBlockDevice & device : devices)
@@ -163,14 +181,16 @@ HRESULT CassoLinkBlockDevices::Execute (LinkOperation & operation)
             break;
     }
 
-    if (FAILED (hr) && unit->store != nullptr && !unit->store->GetError().empty())
+    CHR (hr);
+
+Error:
+    //  A failure in any step, the volume's opening too, has the device's
+    //  words.
+    if (FAILED (hr) && unit != nullptr && unit->store != nullptr && !unit->store->GetError().empty())
     {
         operation.message = unit->store->GetError();
     }
 
-    CHR (hr);
-
-Error:
     return hr;
 }
 
@@ -219,13 +239,37 @@ void CassoLinkBlockDevices::Clear()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CassoLinkBlockDevices::DescribePlace
+//
+//  Where DOS and BASIC.SYSTEM find the drive, as "S5,D1". A slot's third
+//  and later SmartPort units have no drive number, so "S5,U3".
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string CassoLinkBlockDevices::DescribePlace (const CassoLinkBlockDevice & device)
+{
+    static constexpr Byte  kDrivesPerSlot = 2;
+
+
+
+    return std::format ("S{},{}{}", device.slot, device.unit <= kDrivesPerSlot ? 'D' : 'U', device.unit);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CassoLinkBlockDevices::DescribeDevice
+//
+//  "S5,D1", or an Apple ///'s device by its SOS name, as ".D1".
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::string CassoLinkBlockDevices::DescribeDevice (const CassoLinkBlockDevice & device)
 {
-    std::string  text = std::format ("S{},U{}", device.slot, device.unit);
+    std::string  text = device.device.starts_with (".") ? device.device : DescribePlace (device);
 
 
 
@@ -302,7 +346,9 @@ Error:
 //  HFS first, as BlockVolumeOpener has it: a ProDOS volume header's storage
 //  type byte is part of an HFS volume's creation date. A fresh open reads
 //  the device again; any other opens the volume over the cached blocks, as
-//  after a change, which a volume made before it doesn't see.
+//  after a change, which a volume made before it doesn't see. A 140K
+//  device's blocks are read in DOS order, as the volume layer reads a 140K
+//  volume in that order.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -311,6 +357,7 @@ HRESULT CassoLinkBlockDevices::OpenVolume (Unit & unit, bool isFresh, VolumeKind
     HRESULT  hr       = S_OK;
     bool     isHfs    = false;
     bool     isProDos = false;
+    size_t   header   = 0;
 
 
 
@@ -322,20 +369,29 @@ HRESULT CassoLinkBlockDevices::OpenVolume (Unit & unit, bool isFresh, VolumeKind
 
     if (isFresh || unit.cache == nullptr)
     {
+        unit.order.reset();
         unit.cache.reset();
 
         unit.store = std::make_unique<LinkStore> (*m_session.m_host, unit.device);
         unit.cache = std::make_unique<CachingBlockStore> (*unit.store);
+        unit.view  = unit.cache.get();
+
+        if (DosOrderBlockStore::IsDosOrderSize (unit.device.blocks))
+        {
+            unit.order = std::make_unique<DosOrderBlockStore> (*unit.cache);
+            unit.view  = unit.order.get();
+        }
     }
 
-    unit.image = std::make_unique<BlockImage> (*unit.cache);
+    unit.image = std::make_unique<BlockImage> (*unit.view);
 
+    header   = ProDosSkeleton::GetBlockByteOffset (unit.image->size(), (int) (s_kVolumeHeaderAt / s_kBlock), s_kVolumeHeaderAt % s_kBlock);
     isHfs    = HfsVolume::IsFound (*unit.image);
-    isProDos = !isHfs && unit.device.blocks > s_kVolumeHeaderAt / s_kBlock && ((*unit.image)[s_kVolumeHeaderAt] & 0xF0) == s_kVolumeHeaderType;
+    isProDos = !isHfs && unit.device.blocks > s_kVolumeHeaderAt / s_kBlock && ((*unit.image)[header] & 0xF0) == s_kVolumeHeaderType;
 
     if (!unit.store->GetError().empty())
     {
-        hr = HRESULT_FROM_WIN32 (ERROR_READ_FAULT);
+        hr = unit.store->GetResult();
         CHR (hr);
     }
 
@@ -379,11 +435,11 @@ HRESULT CassoLinkBlockDevices::RunChange (Unit & unit, const ChangeFn & change)
 
     for (const auto & [block, bytes] : buffer.GetTouchedBlocks())
     {
-        hr = unit.cache->WriteBlocks (block, bytes);
+        hr = unit.view->WriteBlocks (block, bytes);
         CHR (hr);
     }
 
-    hr = unit.cache->Commit();
+    hr = unit.view->Commit();
     CHR (hr);
 
     hr = OpenVolume (unit, false, kind);
@@ -402,7 +458,9 @@ Error:
 //  CassoLinkBlockDevices::Transfer
 //
 //  The Apple's label has the last block done, after each run of blocks; the
-//  volume is opened again by the next operation, as a write changes it.
+//  volume is opened again by the next operation, as a write changes it. The
+//  job's status has the drive's blocks done and a line for its start and
+//  its end, for the job window.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -413,22 +471,61 @@ HRESULT CassoLinkBlockDevices::Transfer (LinkOperation & operation, Unit & unit,
     CassoLinkBlockTransfer::ProgressFn  report;
     CassoLinkBlockTransfer::CancelFn    cancel;
     bool                                verify  = isRead ? operation.verifyReads : operation.verifyWrites;
+    FullSendStatus                    * status  = operation.status.get();
+    std::string                         file    = std::filesystem::path (operation.imagePath).filename().string();
+    FullSendRow                         row;
 
 
 
     report = [this, &operation, &unit, isRead] (uint32_t done, uint32_t total) { ReportTransfer (operation, unit, isRead, done, total); };
+
+    if (status != nullptr)
+    {
+        status->Begin();
+        status->SetActivity (FullSendActivity::Sending, operation.drive);
+        status->BeginBlockDisk (operation.drive, (int) unit.device.blocks);
+        status->SetTitle (operation.drive, std::filesystem::path (operation.imagePath).stem().string(), std::string());
+
+        if (!isRead)
+        {
+            status->SetWriting (operation.drive);
+        }
+
+        status->AddLine (isRead ? std::format ("Reading {} into {}", DescribePlace (unit.device), file)
+                                : std::format ("Writing {} to {}", file, DescribePlace (unit.device)), operation.drive);
+    }
+
     cancel = [this] () { return m_session.m_canceled.load(); };
 
     unit.volume.reset();
 
+    CBRAEx (isRead || operation.source != nullptr, E_INVALIDARG);
+
     hr = isRead ? CassoLinkBlockTransfer::ReadDevice  (*m_session.m_host, m_session.m_fileIo, unit.device, operation.imagePath, verify, operation.resume, report, cancel, result)
-                : CassoLinkBlockTransfer::WriteDevice (*m_session.m_host, m_session.m_fileIo, unit.device, operation.imagePath, verify, operation.resume, report, cancel, result);
+                : CassoLinkBlockTransfer::WriteDevice (*m_session.m_host, m_session.m_fileIo, unit.device, *operation.source, verify, operation.resume, report, cancel, result);
 
     operation.message = result.message;
 
     if (SUCCEEDED (hr) && isRead)
     {
         m_session.m_sink.OnImageWritten (operation.imagePath, std::string());
+    }
+
+    //  Ending the disk stops its clock and marks it sent.
+    if (status != nullptr && SUCCEEDED (hr))
+    {
+        row.file   = file;
+        row.drive  = operation.drive;
+        row.status = FullSendManifest::kStatusSent;
+
+        status->MarkBlocks (operation.drive, (int) unit.device.blocks, 0);
+        status->EndDisk    (operation.drive, row, (uint64_t) unit.device.blocks * CassoLinkCodec::kBlockSize);
+        status->AddLine (std::format ("{} {} blocks", isRead ? "Read" : "Wrote", unit.device.blocks), operation.drive);
+    }
+    else if (status != nullptr)
+    {
+        status->FailDisk (operation.drive);
+        status->AddLine (result.message.empty() ? std::string ("The transfer failed") : result.message, operation.drive);
     }
 
     CHR (hr);
@@ -451,11 +548,16 @@ Error:
 
 void CassoLinkBlockDevices::ReportTransfer (LinkOperation & operation, const Unit & unit, bool isRead, uint32_t done, uint32_t total)
 {
-    HRESULT  hr = SendLabel (std::format ("{} S{},U{} BLOCK {} OF {}", isRead ? "READ" : "WRITE", unit.device.slot, unit.device.unit, done, total));
+    HRESULT  hr = SendLabel (std::format ("{} {} BLOCK {} OF {}", isRead ? "READ" : "WRITE", DescribePlace (unit.device), done, total));
 
 
 
     IGNORE_RETURN_VALUE (hr, S_OK);
+
+    if (operation.status != nullptr)
+    {
+        operation.status->MarkBlocks (operation.drive, (int) done, 0);
+    }
 
     m_session.Report (operation, total > 0 ? (int) ((uint64_t) done * 100 / total) : 100);
 }
@@ -502,15 +604,16 @@ HRESULT CassoLinkBlockDevices::LinkStore::ReadBlocks (uint32_t first, uint32_t c
 
     while (done < count)
     {
-        Byte  run = (Byte) std::min<uint32_t> ((uint32_t) CassoLinkHost::kMaxBlocksARequest, count - done);
+        Byte  run = m_device.GetRunCount (first + done, count - done);
 
         hr = m_io.ReadBlocks (m_device, first + done, run, false, data, status);
         CHR (hr);
 
         if (status.error != CassoLinkHost::kErrorNone || status.done != run)
         {
-            m_error = CassoLinkHost::DescribeBlockError (status.error, first + done + status.done);
-            hr      = HRESULT_FROM_WIN32 (ERROR_READ_FAULT);
+            m_error  = CassoLinkHost::DescribeBlockError (status.error, first + done + status.done);
+            m_result = HRESULT_FROM_WIN32 (status.error == CassoLinkHost::kBlockOffline ? ERROR_NOT_READY : ERROR_READ_FAULT);
+            hr       = m_result;
             CHR (hr);
         }
 

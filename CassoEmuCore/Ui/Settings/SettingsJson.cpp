@@ -525,6 +525,8 @@ HRESULT SettingsJson::ExtractUiPrefs (
     outPrefs   = SettingsUiPrefs {};
     hasUiPrefs = mergedJson.HasObject (SettingsPanelState::kpszUiPrefsKey, uiObj);
 
+    outPrefs.languageCard = TryGetBoolOpt (mergedJson, kpszLanguageCardKey, false);
+
     // THE COLOR MODE'S DEFAULT IS THE MONITOR'S PHOSPHOR, not the struct's.
     // Every other field's default is a constant, so the struct can carry it;
     // this one is a property of the tube the machine ships with, which only
@@ -558,7 +560,7 @@ HRESULT SettingsJson::ExtractUiPrefs (
     outPrefs.tapeAutoStop       = TryGetBoolOpt   (*uiObj, "tapeAutoStop",        true);
     outPrefs.tapeIdleStop       = TryGetBoolOpt   (*uiObj, "tapeIdleStop",        true);
     outPrefs.tapeEightBit       = TryGetBoolOpt   (*uiObj, "tapeEightBit",        false);
-    outPrefs.tapeRecorderConnected = TryGetBoolOpt (*uiObj, "tapeRecorderConnected", true);
+    outPrefs.tapeRecorderConnected = TryGetBoolOpt (*uiObj, "tapeRecorderConnected", false);
     outPrefs.tapeVolume         = (float) GetNumberOpt (*uiObj, "tapeVolume",   SettingsUiPrefs::kDefaultTapeVolume);
 
     outPrefs.externalDriveConnected = TryGetBoolOpt (*uiObj, "externalDriveConnected", false);
@@ -862,6 +864,12 @@ HRESULT SettingsJson::ExtractMachineInfo (
     outInfo.supportsGamePortAdapter = MachineDefinitions::Find (machineId) != nullptr &&
                                       MachineDefinitions::Find (machineId)->hasAnnunciators;
 
+    // How many drives of each limited kind the disk port takes.
+    if (MachineDefinitions::Find (machineId) != nullptr)
+    {
+        outInfo.diskPortApple35  = MachineDefinitions::Find (machineId)->diskPortApple35Count;
+        outInfo.diskPortFloppies = MachineDefinitions::Find (machineId)->diskPortFloppyCount;
+    }
 
     hrRead = mergedJson.GetArray ("internalDevices", internalDevices);
     if (SUCCEEDED (hrRead) && internalDevices != nullptr)
@@ -1103,6 +1111,9 @@ HRESULT SettingsJson::ExtractHardware (
                 CapabilityFlag::Optional);   // FR-015 default for slots
             hw.lockReason  = GetStringOpt (entry, "lockReason", "");
             hw.enabled     = TryGetBoolOpt   (entry, "enabled",    true);
+            hw.cassoFirmware = TryGetBoolOpt (entry, SettingsPanelState::kpszCassoFirmwareKey, false);
+            hw.rom           = GetStringOpt  (entry, "rom",      "");
+            hw.firmware      = GetStringOpt  (entry, "firmware", "");
 
             {
                 const JsonValue *  portsArr = nullptr;
@@ -1269,7 +1280,30 @@ bool SettingsJson::IsCardSpecificKey (const std::string & key)
 {
     return key == "device" || key == "rom" || key == "firmware" || key == "capabilityFlag" || key == "lockReason"
         || key == SettingsPanelState::kpszPortsKey || key == SettingsPanelState::kpszSwitchesKey
-        || key == NetworkCardSettings::kpszJsonKey;
+        || key == NetworkCardSettings::kpszJsonKey || key == SettingsPanelState::kpszCassoFirmwareKey;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AddCardFiles
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SettingsJson::AddCardFiles (const HardwareEntry & entry, std::vector<std::pair<std::string, JsonValue>> & out)
+{
+    if (!entry.rom.empty())
+    {
+        out.emplace_back ("rom", JsonValue (entry.rom));
+    }
+
+    if (!entry.firmware.empty())
+    {
+        out.emplace_back ("firmware", JsonValue (entry.firmware));
+    }
 }
 
 
@@ -1323,7 +1357,7 @@ JsonValue SettingsJson::BuildJson (
         const std::string & key = (*entries)[i].first;
         const JsonValue   & val = (*entries)[i].second;
 
-        if (key == "internalDevices" || key == "slots" || key == SettingsPanelState::kpszUiPrefsKey)
+        if (key == "internalDevices" || key == "slots" || key == SettingsPanelState::kpszUiPrefsKey || key == kpszLanguageCardKey)
         {
             continue;
         }
@@ -1460,6 +1494,11 @@ JsonValue SettingsJson::BuildJson (
                             continue;
                         }
 
+                        if (srcEntry.first == SettingsPanelState::kpszCassoFirmwareKey && staged != nullptr)
+                        {
+                            continue;
+                        }
+
                         // A staged port list replaces the source's. An EMPTY
                         // staged list means the card never declared ports, so
                         // the source key (if any) passes through untouched --
@@ -1484,9 +1523,15 @@ JsonValue SettingsJson::BuildJson (
                     if (replaced)
                     {
                         rebuilt.emplace_back ("device", JsonValue (staged->type));
+                        AddCardFiles (*staged, rebuilt);
                     }
 
                     rebuilt.emplace_back ("enabled", JsonValue (enabledFlag));
+
+                    if (staged != nullptr && staged->cassoFirmware)
+                    {
+                        rebuilt.emplace_back (SettingsPanelState::kpszCassoFirmwareKey, JsonValue (true));
+                    }
 
                     // Default settings are not written, so looking at the card
                     // does not put a `network` object into the user's file.
@@ -1538,6 +1583,12 @@ JsonValue SettingsJson::BuildJson (
             added.emplace_back ("slot",    JsonValue ((double) hwEntry.slot));
             added.emplace_back ("device",  JsonValue (hwEntry.type));
             added.emplace_back ("enabled", JsonValue (hwEntry.enabled));
+            AddCardFiles (hwEntry, added);
+
+            if (hwEntry.cassoFirmware)
+            {
+                added.emplace_back (SettingsPanelState::kpszCassoFirmwareKey, JsonValue (true));
+            }
 
             if (!hwEntry.ports.empty())
             {
@@ -1640,6 +1691,11 @@ JsonValue SettingsJson::BuildJson (
 
     CarryUnmanagedUiPrefs (uiObj, mergedJson);
 
+    if (prefs.languageCard)
+    {
+        root.emplace_back (kpszLanguageCardKey, JsonValue (true));
+    }
+
     root.emplace_back (SettingsPanelState::kpszUiPrefsKey, JsonValue (std::move (uiObj)));
 
     result = JsonValue (std::move (root));
@@ -1731,6 +1787,7 @@ bool SettingsJson::ArePrefsEqual (
         && a.tapeRecorderConnected  == b.tapeRecorderConnected
         && a.externalDriveConnected == b.externalDriveConnected
         && a.mouseConnected         == b.mouseConnected
+        && a.languageCard           == b.languageCard
         && a.driveMotorVolume       == b.driveMotorVolume
         && a.driveHeadVolume        == b.driveHeadVolume
         && a.driveDoorVolume        == b.driveDoorVolume
@@ -1858,6 +1915,9 @@ bool SettingsJson::AreHardwareEqual (
              && a[i].ports       == b[i].ports
              && a[i].portImages     == b[i].portImages
              && a[i].portRealTiming == b[i].portRealTiming
+             && a[i].cassoFirmware  == b[i].cassoFirmware
+             && a[i].rom            == b[i].rom
+             && a[i].firmware       == b[i].firmware
              && a[i].portPath    == b[i].portPath
              && a[i].portSerial  == b[i].portSerial
              && a[i].switchesSw1 == b[i].switchesSw1

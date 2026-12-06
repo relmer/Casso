@@ -1,21 +1,25 @@
 #include "Pch.h"
 
 #include "../EhmTestHelper.h"
-#include "../EmuTests/FixtureProvider.h"
+
 #include "CassoLink/CassoLinkCodec.h"
 #include "CassoLink/CassoLinkHost.h"
 #include "CassoLink/LinkProgram.h"
+#include "CassoLink/Session/CaptureMarks.h"
 #include "CassoLink/Session/CaptureStream.h"
 #include "CassoLink/Session/CassoLinkCapture.h"
 #include "CassoLink/Session/CassoLinkThirteenSector.h"
+#include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/SectorDecodeReport.h"
 #include "Machines/Apple2/Common/ThirteenSectorCodec.h"
-#include "Machines/Apple2/Common/NibblizationLayer.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 #include "Core/TextEncoding.h"
 #include "Devices/Disk/DiskFieldFormat.h"
 #include "Devices/Disk/DiskImage.h"
-#include "ProgramRig.h"
+#include "Devices/Disk/Stamp/FormatStamp.h"
+#include "Devices/Disk/Stamp/FormatStampChunk.h"
+#include "CaptureModuleCpu.h"
+#include "CaptureModuleModel.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -27,9 +31,9 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  CaptureProgramTests
 //
-//  The capture module on an emulated //c: a track of a DOS 3.3 disk read
-//  raw, cut to one revolution, and compared bit for bit with the track the
-//  emulated drive reads.
+//  The capture's encoding and the analysis of its reads, on reads built in
+//  memory. The capture module on an emulated //c is tested in
+//  CaptureProgramScenarioTests.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -37,110 +41,72 @@ TEST_CLASS (CaptureProgramTests)
 {
 public:
 
-    static std::vector<Byte>  LoadFixture()
+    //  A 16-sector data field's nibbles, its checksum nibble last.
+    static void EncodeDataField (const std::vector<Byte> & data, std::vector<Byte> & outNibbles)
     {
-        FixtureProvider    fixtures;
-        std::vector<Byte>  bytes;
+        Byte  checksum = 0;
 
 
 
-        AssertSucceeded (fixtures.OpenFixture ("CassoExplorer/dos33.dsk", bytes));
-
-        return bytes;
+        DiskFieldFormat::EncodeData (DiskFieldKind::Sixteen, data, outNibbles, checksum);
+        outNibbles.push_back (checksum);
     }
 
-    //  The drive's track at a quarter-track position, one bit to a byte.
-    static std::vector<uint8_t>  GetTrackBits (ProgramRig & rig, int quarterTrack)
+
+
+    static bool DoesDataFieldDecode (const Byte * nibbles)
     {
-        DiskImage             * image = rig.machine.GetDiskStore().GetImage (ProgramRig::kSlot, 0);
-        int                     slot  = image->ResolveQuarterTrack (quarterTrack);
-        std::vector<uint8_t>    bits;
+        DataFieldDecode  decode;
 
 
 
-        for (size_t at = 0; at < image->GetTrackBitCount (slot); at++)
+        DiskFieldFormat::DecodeData (DiskFieldKind::Sixteen, std::span<const Byte> (nibbles, DiskFieldFormat::kBodyLength62), nibbles[DiskFieldFormat::kBodyLength62], decode);
+
+        return decode.isChecksumGood && decode.invalidNibbles.empty();
+    }
+
+
+    //  A WOZ's track 0 as its bytes, each with the zero bits after it.
+    static std::vector<std::pair<Byte, size_t>>  FrameTrack (const std::vector<Byte> & woz)
+    {
+        DiskImage                             image;
+        std::vector<std::pair<Byte, size_t>>  framed;
+        int                                   slot  = 0;
+        size_t                                count = 0;
+        size_t                                at    = 0;
+
+
+
+        AssertSucceeded (WozLoader::Load (woz, image));
+
+        slot  = image.ResolveQuarterTrack (0);
+        count = image.GetTrackBitCount (slot);
+
+        while (at < count && image.ReadBit (slot, at) == 0)
         {
-            bits.push_back (image->ReadBit (slot, at));
+            at++;
         }
 
-        return bits;
-    }
-
-    //  A disk byte as a drive's latch takes it, and the zero bits after it.
-    struct TrackByte
-    {
-        Byte  value = 0;
-        int   zeros = 0;
-    };
-
-    //  A track's bytes in one revolution. The bits are taken twice round, so
-    //  the second revolution's bytes are framed in step.
-    static std::vector<TrackByte>  GetTrackBytes (const std::vector<uint8_t> & bits)
-    {
-        std::vector<TrackByte>  bytes;
-        Byte                    shift = 0;
-        size_t                  n     = bits.size();
-
-
-
-        for (size_t at = 0; at < 2 * n; at++)
+        while (at + 8 <= count)
         {
-            uint8_t  bit = bits[at % n];
+            Byte    value = 0;
+            size_t  zeros = 0;
 
-            if (shift == 0 && bit == 0)
+            for (int bit = 0; bit < 8; bit++)
             {
-                if (!bytes.empty() && at >= n)
-                {
-                    bytes.back().zeros++;
-                }
-
-                continue;
+                value = (Byte) ((value << 1) | image.ReadBit (slot, at++));
             }
 
-            shift = (Byte) ((shift << 1) | bit);
-
-            if ((shift & 0x80) != 0)
+            while (at < count && image.ReadBit (slot, at) == 0)
             {
-                if (at >= n)
-                {
-                    bytes.push_back ({ shift, 0 });
-                }
-
-                shift = 0;
-            }
-        }
-
-        return bytes;
-    }
-
-    //  Whether `captured` is `track` started at some bit.
-    static bool  IsRotationOf (const std::vector<uint8_t> & captured, const std::vector<uint8_t> & track)
-    {
-        size_t  n = track.size();
-
-
-
-        if (captured.size() != n)
-        {
-            return false;
-        }
-
-        for (size_t start = 0; start < n; start++)
-        {
-            size_t  at = 0;
-
-            while (at < n && track[(start + at) % n] == captured[at])
-            {
+                zeros++;
                 at++;
             }
 
-            if (at == n)
-            {
-                return true;
-            }
+            framed.push_back ({ value, zeros });
         }
 
-        return false;
+        return framed;
     }
 
 
@@ -155,166 +121,75 @@ public:
 
 
 
-        Assert::IsTrue  (CaptureStream::Decode (encoded, std::size (expected), bytes));
+        Assert::IsTrue  (CaptureStream::Decode (encoded, std::size (expected), kBitsVersion, bytes));
         Assert::IsTrue  (bytes == std::vector<Byte> (std::begin (expected), std::end (expected)));
-        Assert::IsFalse (CaptureStream::Decode (encoded, std::size (expected) + 3, bytes), L"Too few values");
+        Assert::IsFalse (CaptureStream::Decode (encoded, std::size (expected) + 3, kBitsVersion, bytes), L"Too few values");
 
         const Byte         early[] = { 3, 0, 0x00, 0x01 };
 
-        Assert::IsFalse (CaptureStream::Decode (early, 3, bytes), L"A copy from before the first value");
+        Assert::IsFalse (CaptureStream::Decode (early, 3, kBitsVersion, bytes), L"A copy from before the first value");
 
         const Byte         noMarks[] = { 3, 0, 0xD5, 0xAA };
 
-        Assert::IsFalse (CaptureStream::Decode (noMarks, 2, bytes), L"No marks");
+        Assert::IsFalse (CaptureStream::Decode (noMarks, 2, kBitsVersion, bytes), L"No marks");
+
+        const Byte         runs[] = { 3, 0, 0xD5, 0xAA, 0x96, 0x00, 0x81, 0xFF, 0x00, 0x02, CaptureMarks::kRuns, 3, 1, 4, 1, 2, 0x00 };
+
+        Assert::IsTrue  (CaptureStream::Decode (runs, std::size (expected), CaptureMarks::kRunsVersion, bytes), L"The marks as runs");
+        Assert::IsTrue  (bytes == std::vector<Byte> (std::begin (expected), std::end (expected)));
+        Assert::IsFalse (CaptureStream::Decode (encoded, std::size (expected), CaptureMarks::kRunsVersion, bytes), L"No byte ahead of the bits");
     }
 
+    //  The last capture module to send its marks only as bits.
+    static constexpr Byte  kBitsVersion = CaptureMarks::kRunsVersion - 1;
 
-    //  A 13-sector disk written over the link by Write nibble track, track by
-    //  track: the emulated drive's disk decodes to its sectors, and read
-    //  back over the link, it has them too.
-    TEST_METHOD (AThirteenSectorDisk_IsWrittenAndReadBack_OverTheLink)
+
+    //  A read's marks through each encoding come back as they went in: runs
+    //  of each kind, ones longer than 255 and of exactly 255, and a first
+    //  byte marked.
+    TEST_METHOD (AReadsMarks_RoundTripThroughBothEncodings)
     {
-        ProgramRig          rig (LoadFixture());
-        std::vector<Byte>   module;
-        std::vector<Byte>   sectors (ThirteenSectorCodec::kImageByteSize);
-        std::vector<Byte>   onDisk;
-        std::vector<Byte>   read;
-        SectorDecodeReport  diskReport;
-        SectorDecodeReport  readReport;
-        CassoLinkStatus     status;
+        static constexpr size_t  kBytes = 3000;
+
+        std::vector<Byte>  stored;
+        uint32_t           seed   = 7;
 
 
 
-        for (size_t at = 0; at < sectors.size(); at++)
+        for (size_t at = 0; at < kBytes; at++)
         {
-            sectors[at] = (Byte) (at * 7 + at / 256);
+            bool  marked = false;
+
+            seed   = seed * 1103515245u + 12345u;
+            marked = at == 0 || (at >= 400 && at < 655) || (at >= 1000 && at < 1600) || (at >= 2000 && (seed >> 16) % 5 == 0);
+
+            stored.push_back (marked ? (Byte) 0x55 : (Byte) 0xD5);
         }
 
-        AssertSucceeded (LinkProgram::BuildThirteenSectorModule (module));
-        AssertSucceeded (rig.host->EnsureModule (module));
-        AssertSucceeded (CassoLinkThirteenSector::WriteDisk (*rig.host, 1, sectors, nullptr, nullptr, status));
-        Assert::AreEqual ((Byte) 0, status.error);
-
-        ThirteenSectorCodec::Denibblize (*rig.machine.GetDiskStore().GetImage (ProgramRig::kSlot, 0), onDisk, diskReport);
-        Assert::IsTrue (onDisk == sectors, L"The drive's disk has the sectors written");
-
-        AssertSucceeded (CassoLinkThirteenSector::ReadDisk (*rig.host, 1, nullptr, nullptr, read, readReport, status));
-        Assert::AreEqual ((Byte) 0, status.error);
-        Assert::IsTrue (read == sectors, L"The sectors read back over the link");
-    }
-
-
-    //  The DOS 3.2 master read over the link: the sectors and tracks Casso
-    //  decodes from the image.
-    TEST_METHOD (TheDos32Master_IsReadOverTheLink_AsItDecodes)
-    {
-        FixtureProvider     fixtures;
-        ProgramRig          rig (LoadFixture());
-        std::vector<Byte>   woz;
-        std::vector<Byte>   module;
-        std::vector<Byte>   expected;
-        std::vector<Byte>   read;
-        SectorDecodeReport  expectedReport;
-        SectorDecodeReport  readReport;
-        CassoLinkStatus     status;
-
-
-
-        AssertSucceeded (fixtures.OpenFixture ("CiderPress/woz/dos32master_2.woz", woz));
-        AssertSucceeded (rig.machine.GetDiskStore().MountFromBytes (ProgramRig::kSlot, 0, "", DiskFormat::Woz, woz));
-
-        ThirteenSectorCodec::Denibblize (*rig.machine.GetDiskStore().GetImage (ProgramRig::kSlot, 0), expected, expectedReport);
-
-        AssertSucceeded (LinkProgram::BuildThirteenSectorModule (module));
-        AssertSucceeded (rig.host->EnsureModule (module));
-        AssertSucceeded (CassoLinkThirteenSector::ReadDisk (*rig.host, 1, nullptr, nullptr, read, readReport, status));
-        Assert::AreEqual ((Byte) 0, status.error);
-        Assert::IsTrue (read == expected, L"The sectors read over the link");
-
-        for (int track = 0; track < ThirteenSectorCodec::kTrackCount; track++)
+        for (Byte encoding : { CaptureMarks::kBits, CaptureMarks::kRuns })
         {
-            Assert::AreEqual ((int) expectedReport.GetOutcome (track), (int) readReport.GetOutcome (track), std::format (L"track {}", track).c_str());
-        }
-    }
+            std::vector<Byte>  encoded { encoding };
+            std::vector<Byte>  bytes (kBytes, 0xD5);
+            size_t             at = 0;
 
-
-    //  A track with two sectors that have no data field, as on a track DOS
-    //  3.2's INIT formatted: the two are zeros in the read, and the track is
-    //  whole. The first two whole data fields in the stream are each self-sync
-    //  bytes of the same bits, as a longer track would overwrite its start.
-    TEST_METHOD (SectorsWithNoDataField_ReadAsZeros_OverTheLink)
-    {
-        static constexpr int     kTrack        = 5;
-        static constexpr size_t  kFieldNibbles = 3 + CassoLinkCodec::kThirteenField + 3;
-
-        ProgramRig          rig (LoadFixture());
-        std::vector<Byte>   module;
-        std::vector<Byte>   sectors (ThirteenSectorCodec::kImageByteSize);
-        std::vector<Byte>   expected;
-        std::vector<Byte>   stream;
-        std::vector<Byte>   read;
-        DiskImage           image;
-        SectorDecodeReport  report;
-        CassoLinkStatus     status;
-        int                 blanked = 0;
-
-
-
-        for (size_t at = 0; at < sectors.size(); at++)
-        {
-            sectors[at] = (Byte) (at * 5 + at / 256 + 1);
-        }
-
-        AssertSucceeded (LinkProgram::BuildThirteenSectorModule (module));
-        AssertSucceeded (rig.host->EnsureModule (module));
-        AssertSucceeded (CassoLinkThirteenSector::WriteDisk (*rig.host, 1, sectors, nullptr, nullptr, status));
-
-        AssertSucceeded (ThirteenSectorCodec::Nibblize (sectors, CassoLinkThirteenSector::kVolume, image));
-        CassoLinkThirteenSector::MakeStream (image, image.ResolveWholeTrack (kTrack), stream);
-
-        expected = sectors;
-
-        for (size_t at = 0; at + 9 < stream.size() && blanked < 2; at++)
-        {
-            Byte  sector = 0;
-            bool  erased = false;
-
-            if (stream[at] != 0xD5 || stream[at + 1] != 0xAA || stream[at + 2] != 0xB5)
+            if (encoding == CaptureMarks::kBits)
             {
-                continue;
+                CaptureMarks::EncodeBits (stored, encoded);
+            }
+            else
+            {
+                CaptureMarks::EncodeRuns (stored, encoded);
             }
 
-            sector = DiskFieldFormat::Decode44 (stream[at + 7], stream[at + 8]);
+            Assert::IsTrue (CaptureMarks::Apply (encoded, CaptureMarks::kRunsVersion, at, bytes), std::format (L"encoding {}", encoding).c_str());
+            Assert::IsTrue (bytes == stored, std::format (L"encoding {}", encoding).c_str());
+            Assert::AreEqual (encoded.size(), at, L"every byte of the marks read");
 
-            for (size_t data = at + 9; !erased && data + kFieldNibbles <= stream.size(); data++)
-            {
-                if (stream[data] == 0xD5 && stream[data + 1] == 0xAA && stream[data + 2] == 0xAD)
-                {
-                    stream.erase  (stream.begin() + (ptrdiff_t) data, stream.begin() + (ptrdiff_t) (data + kFieldNibbles));
-                    stream.insert (stream.begin() + (ptrdiff_t) data, kFieldNibbles * 8 / 10, (Byte) 0);
-                    erased = true;
-                }
-            }
+            encoded.pop_back();
+            at = 0;
 
-            if (!erased)
-            {
-                continue;
-            }
-
-            std::fill_n (expected.begin() + (ptrdiff_t) ((kTrack * ThirteenSectorCodec::kSectorsPerTrack + sector) * ThirteenSectorCodec::kSectorByteSize),
-                         ThirteenSectorCodec::kSectorByteSize, (Byte) 0);
-            blanked++;
+            Assert::IsFalse (CaptureMarks::Apply (encoded, CaptureMarks::kRunsVersion, at, bytes), std::format (L"encoding {}, short", encoding).c_str());
         }
-
-        Assert::AreEqual (2, blanked);
-
-        AssertSucceeded (rig.host->WriteNibbleTrack (1, (Byte) kTrack, stream, status));
-        Assert::AreEqual ((Byte) 0, status.error);
-
-        AssertSucceeded (CassoLinkThirteenSector::ReadDisk (*rig.host, 1, nullptr, nullptr, read, report, status));
-        Assert::AreEqual ((Byte) 0, status.error);
-        Assert::IsTrue (read == expected, L"The sectors with no data field are zeros");
-        Assert::AreEqual ((int) TrackDecodeOutcome::Complete, (int) report.GetOutcome (kTrack));
     }
 
 
@@ -322,7 +197,7 @@ public:
     //  CAPCODE.
     TEST_METHOD (TheCaptureModule_FitsBelowItsLoopsCopies)
     {
-        static constexpr size_t  kRoom = 0x5470 - 0x5000;
+        static constexpr size_t  kRoom = 0x5590 - 0x5000;
 
         std::vector<Byte>  module;
         std::string        errors;
@@ -330,58 +205,79 @@ public:
 
 
 
-        hr = LinkProgram::AssembleModule (LinkProgram::GetCaptureModuleSource(), module, errors);
-        Assert::IsTrue (SUCCEEDED (hr), TextEncoding::NarrowToWide (errors).c_str());
-        Assert::IsTrue (module.size() <= kRoom, std::format (L"{} bytes", module.size()).c_str());
+        for (LinkChip chip : { LinkChip::Acia, LinkChip::W5100, LinkChip::Cassette, LinkChip::Network })
+        {
+            for (bool faults : { false, true })
+            {
+                hr = LinkProgram::AssembleModule (LinkProgram::GetCaptureModuleSource(), module, errors, chip, faults);
+                Assert::IsTrue (SUCCEEDED (hr), TextEncoding::NarrowToWide (errors).c_str());
+
+                Logger::WriteMessage (std::format ("chip {}, faults {}: {} bytes\n", (int) chip, faults, module.size()).c_str());
+                Assert::IsTrue (module.size() <= kRoom, std::format (L"chip {}, faults {}: {} bytes", (int) chip, faults, module.size()).c_str());
+            }
+        }
     }
 
 
-    //  A whole track read at 8 cycles, whose revolutions mark different
-    //  bytes, as a read that finds each byte at another moment in each
-    //  revolution does: after the first revolution, the values are copies, so
-    //  the encoding is the first revolution, the marks and a few tokens.
-    TEST_METHOD (ARead_WhoseMarksDifferFromTheRevolutionBefore_IsSentAsCopies)
+    //  Every build of the program ends below PAGEBUF, the page sendpage sends
+    //  a module's data from.
+    //  The timed loops of msfind and the player stay in one page in every
+    //  build, so none of their branches costs a cycle more. Their spans are
+    //  MSSPAN and PLAYSPAN in Program.s.
+    TEST_METHOD (TheTimedLoops_StayInOnePage)
     {
-        static constexpr size_t  kTokenBytes = 512;
-
-        ProgramRig         rig (LoadFixture());
-        std::vector<Byte>  module;
-        std::vector<Byte>  bytes;
-        CassoLinkStatus    status;
-        CaptureTiming      timing;
-        size_t             length   = 0;
-        size_t             differ   = 0;
-        size_t             limit    = 0;
+        std::unordered_map<std::string, Word>  symbols;
+        HRESULT                                hr      = S_OK;
 
 
 
-        AssertSucceeded (LinkProgram::BuildCaptureModule (module));
-        AssertSucceeded (rig.host->EnsureModule (module));
-        AssertSucceeded (rig.host->CaptureQuarterTrack (1, 0, 0, 0, 100, CassoLinkHost::kNoSync, {}, bytes, status, timing));
-        Assert::IsTrue  (CaptureStream::FindRevolution (bytes, length), L"The read repeats");
-
-        for (size_t at = 0; at + length < bytes.size(); at++)
+        for (LinkChip chip : { LinkChip::Acia, LinkChip::W5100, LinkChip::Cassette, LinkChip::Network })
         {
-            differ += (CaptureStream::IsSync (bytes[at]) != CaptureStream::IsSync (bytes[at + length])) ? 1 : 0;
+            symbols.clear();
+            hr = LinkProgram::GetProgramSymbols (chip, symbols);
+            Assert::IsTrue (SUCCEEDED (hr));
+
+            Assert::AreEqual (symbols["msover"] - symbols["msfind"], (int) symbols["MSSPAN"], L"MSSPAN is msfind's bytes to msover");
+            Assert::AreEqual (symbols["dly12"] + 1 - symbols["play"], (int) symbols["PLAYSPAN"], L"PLAYSPAN is the player's bytes to dly12's end");
+            Assert::AreEqual (symbols["msfind"] >> 8, (symbols["msover"] - 1) >> 8, std::format (L"chip {}: msfind is in one page", (int) chip).c_str());
+            Assert::AreEqual (symbols["play"] >> 8, symbols["dly12"] >> 8, std::format (L"chip {}: the player is in one page", (int) chip).c_str());
         }
+    }
 
-        limit = length + bytes.size() / 8 + kTokenBytes;
 
-        Logger::WriteMessage (std::format ("{} bytes stored, {} sent, revolution {}, {} marks differ from the revolution before\n", bytes.size(), timing.sentBytes, length, differ).c_str());
 
-        Assert::IsTrue (differ > 0, L"The revolutions mark different bytes");
-        Assert::IsTrue (timing.sentBytes <= limit, std::format (L"{} sent, at most {}", timing.sentBytes, limit).c_str());
+    TEST_METHOD (TheProgram_EndsBelowItsPageBuffer)
+    {
+        static constexpr size_t  kPageBuffer = 0x3800;
+
+        std::vector<Byte>  program;
+        std::string        errors;
+        HRESULT            hr     = S_OK;
+
+
+
+        for (LinkChip chip : { LinkChip::Acia, LinkChip::W5100, LinkChip::Cassette, LinkChip::Network })
+        {
+            for (bool faults : { false, true })
+            {
+                hr = LinkProgram::AssembleProgram (program, errors, chip, faults);
+                Assert::IsTrue (SUCCEEDED (hr), TextEncoding::NarrowToWide (errors).c_str());
+
+                Logger::WriteMessage (std::format ("chip {}, faults {}: ends at ${:04X}\n", (int) chip, faults, LinkProgram::kProgramAddress + program.size()).c_str());
+                Assert::IsTrue (LinkProgram::kProgramAddress + program.size() <= kPageBuffer, std::format (L"chip {}, faults {}", (int) chip, faults).c_str());
+            }
+        }
     }
 
 
     //  A track of disk bytes with a C0 in it, as a read at a write splice
-    //  has, built into a WOZ: no run of zero bits is longer than a
-    //  controller reads reliably.
+    //  has, built into a WOZ: no run of zero bits is longer than the three
+    //  a controller reads reliably.
     TEST_METHOD (ASpliceByte_IsWrittenWithNoLongRunOfZeros)
     {
         static constexpr size_t  kRevolution = 6000;
         static constexpr size_t  kReadBytes  = 14000;
-        static constexpr size_t  kMaxZeros   = 2;
+        static constexpr size_t  kMaxZeros   = 3;
 
         std::vector<Byte>                        revolution;
         std::vector<CassoLinkCapture::Position>  positions (1);
@@ -549,6 +445,664 @@ public:
     }
 
 
+    //  A track with Ultima IV's D7 AA 96 address fields, each after a data
+    //  field whose last nibbles are DD, a checksum, DE AA EB and sync bytes,
+    //  which pass for an address field ending at the D7. Every read at 8
+    //  cycles marks the D7, as a //c can by chance: the field is written with
+    //  no zero bits inside it, so a read of the field doesn't read a byte twice.
+    TEST_METHOD (AnAddressFieldsMarkedBytes_AreWrittenWithNoZeroBits)
+    {
+        static constexpr size_t  kSectors   = 16;
+        static constexpr size_t  kSyncs     = 6;
+        static constexpr size_t  kDataBytes = 343;
+        static constexpr size_t  kReadBytes = 14000;
+        static constexpr size_t  kFieldSize = 11;
+
+        std::vector<Byte>                        revolution;
+        std::vector<bool>                        marked;
+        std::vector<CassoLinkCapture::Position>  positions (1);
+        CassoLinkCapture::Result                 result;
+        DiskImage                                image;
+        std::vector<std::pair<Byte, size_t>>     framed;
+        uint32_t                                 seed    = 12345;
+        size_t                                   checked = 0;
+
+
+
+        auto  add = [&revolution, &marked] (std::initializer_list<Byte> values, bool isMarked)
+        {
+            for (Byte value : values)
+            {
+                revolution.push_back (value);
+                marked.push_back (isMarked);
+            }
+        };
+
+        for (size_t sector = 0; sector < kSectors; sector++)
+        {
+            for (size_t each = 0; each < kSyncs; each++)
+            {
+                add ({ 0xFF }, false);
+            }
+
+            add ({ 0xD7 }, true);
+            add ({ 0xAA, 0x96, 0xAA, 0xAA, 0xAB, 0xBA, (Byte) (0xAA | (sector >> 1)), (Byte) (0xAA | sector) }, false);
+            add ({ (Byte) (0xAA | ((0x12 ^ sector) >> 1)), (Byte) (0xAA | (0x12 ^ sector)) }, false);
+            add ({ 0xDE, 0xAA, 0xEB }, false);
+
+            for (size_t each = 0; each < kSyncs; each++)
+            {
+                add ({ 0xFF }, false);
+            }
+
+            add ({ 0xD5, 0xAA, 0xAD }, false);
+
+            for (size_t each = 0; each + 2 < kDataBytes; each++)
+            {
+                seed = seed * 1103515245u + 12345u;
+                add ({ s_kDiskBytes[(seed >> 16) % (std::size (s_kDiskBytes) - 1)] }, false);
+            }
+
+            add ({ 0xDD, 0xAB, 0xDE, 0xAA, 0xEB }, false);
+        }
+
+        for (Byte delay : CassoLinkCapture::kWholeDelays)
+        {
+            std::vector<Byte>  read;
+
+            for (size_t at = 0; at < kReadBytes; at++)
+            {
+                size_t  in = at % revolution.size();
+
+                read.push_back ((delay == 0 && marked[in]) ? (Byte) (revolution[in] & 0x7F) : revolution[in]);
+            }
+
+            positions[0].reads.push_back (read);
+            positions[0].delays.push_back (delay);
+        }
+
+        AssertSucceeded (CassoLinkCapture::BuildWoz (positions, 0, "2026-11-23T00:00:00Z", 1, result));
+        AssertSucceeded (WozLoader::Load (result.woz, image));
+
+        int     slot  = image.ResolveQuarterTrack (0);
+        size_t  count = image.GetTrackBitCount (slot);
+        size_t  at    = 0;
+
+        while (at < count && image.ReadBit (slot, at) == 0)
+        {
+            at++;
+        }
+
+        while (at + 8 <= count)
+        {
+            Byte    value = 0;
+            size_t  zeros = 0;
+
+            for (int bit = 0; bit < 8; bit++)
+            {
+                value = (Byte) ((value << 1) | image.ReadBit (slot, at++));
+            }
+
+            while (at < count && image.ReadBit (slot, at) == 0)
+            {
+                zeros++;
+                at++;
+            }
+
+            framed.push_back ({ value, zeros });
+        }
+
+        for (size_t each = 0; each + kFieldSize < framed.size(); each++)
+        {
+            if (framed[each].first == 0xD7 && framed[each + 1].first == 0xAA && framed[each + 2].first == 0x96)
+            {
+                for (size_t k = 0; k < kFieldSize; k++)
+                {
+                    Assert::AreEqual ((size_t) 0, framed[each + k].second, L"Zero bits inside the address field");
+                }
+
+                checked++;
+            }
+        }
+
+        Assert::IsTrue (checked > 0, L"The track has address fields");
+    }
+
+
+    //  A track as Karateka's track 27 is: sync bytes, then one long field of
+    //  pages that each end in a B7 followed by one zero bit, read as a //c's
+    //  IWM marks bytes. At 8 cycles it marks a byte with no zero bits after
+    //  it one time in ten, the B7 four times in five, and the sync bytes
+    //  nearly always. At 10 cycles it marks the B7 three times in eight and
+    //  a byte with no zero bits never, but for one catch of every 500th
+    //  byte here. Every B7 is written with a zero bit after it, and no other
+    //  byte of the field is.
+    TEST_METHOD (AZeroBitTracksMarkedBytes_AreWrittenWithAZeroBit)
+    {
+        static constexpr size_t  kSyncs     = 40;
+        static constexpr size_t  kPages     = 11;
+        static constexpr size_t  kPageBytes = 512;
+        static constexpr size_t  kReadBytes = 12000;
+        static constexpr int     kReads     = CassoLinkCapture::kWholeReads + 2 * CassoLinkCapture::kZeroBitReads;
+        static constexpr size_t  kStrayStep = 500;
+
+        std::vector<Byte>                        revolution;
+        std::vector<int>                         share8;
+        std::vector<int>                         share12;
+        std::vector<int>                         share10;
+        std::vector<CassoLinkCapture::Position>  positions (1);
+        CassoLinkCapture::Result                 result;
+        DiskImage                                image;
+        std::vector<std::pair<Byte, size_t>>     framed;
+        uint32_t                                 seed    = 4321;
+        size_t                                   ends    = 0;
+        int                                      stray   = 0;
+
+
+
+        auto  next = [&seed] () { seed = seed * 1103515245u + 12345u; return (int) ((seed >> 16) % 100); };
+
+        auto  add = [&revolution, &share8, &share12, &share10] (Byte value, int at8, int at12, int at10)
+        {
+            revolution.push_back (value);
+            share8.push_back (at8);
+            share12.push_back (at12);
+            share10.push_back (at10);
+        };
+
+        for (size_t each = 0; each < kSyncs; each++)
+        {
+            add (0xFF, 98, 56, 94);
+        }
+
+        add (0xAF, 10, 0, 0);
+        add (0xB5, 10, 0, 0);
+        add (0xB6, 10, 0, 0);
+
+        for (size_t page = 0; page < kPages; page++)
+        {
+            for (size_t each = 0; each < kPageBytes; each++)
+            {
+                seed = seed * 1103515245u + 12345u;
+                add (s_kDiskBytes[(seed >> 16) % (std::size (s_kDiskBytes) - 1)], 10, 0, 0);
+            }
+
+            add (0xB7, 80, 10, 38);
+        }
+
+        for (int each = 0; each < kReads; each++)
+        {
+            bool               zeroBits = each >= CassoLinkCapture::kWholeReads;
+            Byte               delay    = (each < CassoLinkCapture::kWholeReads) ? CassoLinkCapture::kWholeDelays[each] : CassoLinkCapture::kZeroBitDelay;
+            std::vector<Byte>  read;
+
+            for (size_t at = 0; at < kReadBytes; at++)
+            {
+                size_t  in     = at % revolution.size();
+                bool    stray  = each == CassoLinkCapture::kWholeReads && at < revolution.size() && in % kStrayStep == kStrayStep / 2;
+                bool    marked = stray || next() < (zeroBits ? share10[in] : (delay == 0 ? share8[in] : share12[in]));
+
+                read.push_back (marked ? (Byte) (revolution[in] & 0x7F) : revolution[in]);
+            }
+
+            positions[0].reads.push_back (read);
+            positions[0].delays.push_back (delay);
+        }
+
+        AssertSucceeded (CassoLinkCapture::BuildWoz (positions, 0, "2026-11-27T00:00:00Z", 1, result));
+        AssertSucceeded (WozLoader::Load (result.woz, image));
+
+        int     slot  = image.ResolveQuarterTrack (0);
+        size_t  count = image.GetTrackBitCount (slot);
+        size_t  at    = 0;
+
+        while (at < count && image.ReadBit (slot, at) == 0)
+        {
+            at++;
+        }
+
+        while (at + 8 <= count)
+        {
+            Byte    value = 0;
+            size_t  zeros = 0;
+
+            for (int bit = 0; bit < 8; bit++)
+            {
+                value = (Byte) ((value << 1) | image.ReadBit (slot, at++));
+            }
+
+            while (at < count && image.ReadBit (slot, at) == 0)
+            {
+                zeros++;
+                at++;
+            }
+
+            framed.push_back ({ value, zeros });
+        }
+
+        for (const auto & [value, zeros] : framed)
+        {
+            ends  += (value == 0xB7 && zeros > 0) ? 1 : 0;
+            stray += (value != 0xB7 && value != 0xFF && zeros > 0) ? 1 : 0;
+        }
+
+        Assert::AreEqual (kPages, ends, L"Every B7 is written with a zero bit after it");
+        Assert::AreEqual (0, stray, L"No other byte of the field is");
+    }
+
+
+    //  A track with reads at 10 cycles has its bytes counted from them, inside
+    //  an address field and after one too. Each page here ends in a field
+    //  that passes for an address field. Every read at 8 cycles marks the
+    //  first byte of its ending, as a //c can by chance, and no read at 10
+    //  does: the byte is written with no zero bits. The field's AE is
+    //  followed by one zero bit and marked as the B7 of Karateka's track 27
+    //  is: it is written with one.
+    TEST_METHOD (AZeroBitTracksAddressFields_AreCountedFromTheReadsAt10Cycles)
+    {
+        static constexpr size_t  kSyncs     = 40;
+        static constexpr size_t  kPages     = 11;
+        static constexpr size_t  kPageBytes = 500;
+        static constexpr size_t  kReadBytes = 12000;
+        static constexpr int     kReads     = CassoLinkCapture::kWholeReads + 2 * CassoLinkCapture::kZeroBitReads;
+        static constexpr size_t  kZeroAt    = 5;
+        static constexpr size_t  kEndingAt  = 11;
+
+        std::vector<Byte>                        revolution;
+        std::vector<int>                         share8;
+        std::vector<int>                         share12;
+        std::vector<int>                         share10;
+        std::vector<CassoLinkCapture::Position>  positions (1);
+        CassoLinkCapture::Result                 result;
+        std::vector<std::pair<Byte, size_t>>     framed;
+        uint32_t                                 seed    = 9876;
+        size_t                                   fields  = 0;
+
+
+
+        auto  next = [&seed] () { seed = seed * 1103515245u + 12345u; return (int) ((seed >> 16) % 100); };
+
+        auto  add = [&revolution, &share8, &share12, &share10] (Byte value, int at8, int at12, int at10)
+        {
+            revolution.push_back (value);
+            share8.push_back (at8);
+            share12.push_back (at12);
+            share10.push_back (at10);
+        };
+
+        for (size_t each = 0; each < kSyncs; each++)
+        {
+            add (0xFF, 98, 56, 94);
+        }
+
+        for (size_t page = 0; page < kPages; page++)
+        {
+            for (size_t each = 0; each < kPageBytes; each++)
+            {
+                seed = seed * 1103515245u + 12345u;
+                add (s_kDiskBytes[(seed >> 16) % (std::size (s_kDiskBytes) - 1)], 10, 0, 0);
+            }
+
+            for (Byte value : { 0xD5, 0xAA, 0xBE, 0xAA, 0xAB })
+            {
+                add (value, 10, 0, 0);
+            }
+
+            add (0xAE, 80, 10, 38);
+
+            for (Byte value : { 0xAF, 0xBA, 0xBB, 0xBE, 0xEA })
+            {
+                add (value, 10, 0, 0);
+            }
+
+            add (0xED, 100, 0, 0);
+            add (0xEC, 10, 0, 0);
+        }
+
+        for (int each = 0; each < kReads; each++)
+        {
+            bool               zeroBits = each >= CassoLinkCapture::kWholeReads;
+            Byte               delay    = (each < CassoLinkCapture::kWholeReads) ? CassoLinkCapture::kWholeDelays[each] : CassoLinkCapture::kZeroBitDelay;
+            std::vector<Byte>  read;
+
+            for (size_t at = 0; at < kReadBytes; at++)
+            {
+                size_t  in     = at % revolution.size();
+                bool    marked = next() < (zeroBits ? share10[in] : (delay == 0 ? share8[in] : share12[in]));
+
+                read.push_back (marked ? (Byte) (revolution[in] & 0x7F) : revolution[in]);
+            }
+
+            positions[0].reads.push_back (read);
+            positions[0].delays.push_back (delay);
+        }
+
+        AssertSucceeded (CassoLinkCapture::BuildWoz (positions, 0, "2026-11-27T00:00:00Z", 1, result));
+
+        framed = FrameTrack (result.woz);
+
+        for (size_t each = 0; each + kEndingAt < framed.size(); each++)
+        {
+            if (framed[each].first == 0xD5 && framed[each + 1].first == 0xAA && framed[each + 2].first == 0xBE && framed[each + kEndingAt].first == 0xED)
+            {
+                Assert::AreEqual ((size_t) 1, framed[each + kZeroAt].second, L"The AE is written with its zero bit");
+                Assert::AreEqual ((size_t) 0, framed[each + kEndingAt].second, L"The ending's byte is written with no zero bits");
+
+                fields++;
+            }
+        }
+
+        Assert::AreEqual (kPages, fields, L"Every field is checked");
+    }
+
+
+    //  A read has about two turns and a fifth, and only its whole turns are
+    //  aligned. A B7 followed by one zero bit, which the reads at 10 cycles
+    //  mark only in their last, part turn, is written with its zero bit: a
+    //  part turn's marks count too.
+    TEST_METHOD (AZeroBitTracksPartTurns_AreCountedToo)
+    {
+        static constexpr size_t  kSyncs     = 40;
+        static constexpr size_t  kPages     = 11;
+        static constexpr size_t  kPageBytes = 512;
+        static constexpr size_t  kReadBytes = 12000;
+        static constexpr int     kReads     = CassoLinkCapture::kWholeReads + 2 * CassoLinkCapture::kZeroBitReads;
+
+        std::vector<Byte>                        revolution;
+        std::vector<CassoLinkCapture::Position>  positions (1);
+        CassoLinkCapture::Result                 result;
+        std::vector<std::pair<Byte, size_t>>     framed;
+        uint32_t                                 seed    = 2468;
+        size_t                                   target  = 0;
+        size_t                                   ends    = 0;
+
+
+
+        auto  next = [&seed] () { seed = seed * 1103515245u + 12345u; return (int) ((seed >> 16) % 100); };
+
+        revolution.assign (kSyncs, 0xFF);
+        revolution.insert (revolution.end(), { 0xAF, 0xB5, 0xB6 });
+
+        for (size_t page = 0; page < kPages; page++)
+        {
+            for (size_t each = 0; each < kPageBytes; each++)
+            {
+                seed = seed * 1103515245u + 12345u;
+                revolution.push_back (s_kDiskBytes[(seed >> 16) % (std::size (s_kDiskBytes) - 1)]);
+            }
+
+            target = (page == 0) ? revolution.size() : target;
+            revolution.push_back (page == 0 ? 0xB7 : 0xB6);
+        }
+
+        for (int each = 0; each < kReads; each++)
+        {
+            bool               zeroBits = each >= CassoLinkCapture::kWholeReads;
+            Byte               delay    = (each < CassoLinkCapture::kWholeReads) ? CassoLinkCapture::kWholeDelays[each] : CassoLinkCapture::kZeroBitDelay;
+            std::vector<Byte>  read;
+
+            for (size_t at = 0; at < kReadBytes; at++)
+            {
+                size_t  in     = at % revolution.size();
+                bool    sync   = in < kSyncs;
+                int     share  = sync ? (zeroBits ? 94 : (delay == 0 ? 98 : 56)) : ((zeroBits || delay != 0) ? 0 : 10);
+                bool    marked = next() < share || (zeroBits && in == target && at >= 2 * revolution.size());
+
+                read.push_back (marked ? (Byte) (revolution[in] & 0x7F) : revolution[in]);
+            }
+
+            positions[0].reads.push_back (read);
+            positions[0].delays.push_back (delay);
+        }
+
+        AssertSucceeded (CassoLinkCapture::BuildWoz (positions, 0, "2026-11-27T00:00:00Z", 1, result));
+
+        framed = FrameTrack (result.woz);
+
+        for (const auto & [value, zeros] : framed)
+        {
+            ends += (value == 0xB7 && zeros == 1) ? 1 : 0;
+        }
+
+        Assert::IsTrue (ends >= 1, L"The B7 is written with its zero bit");
+    }
+
+
+    //  A track whose address fields end in AF, as Ultima IV's track 0 does,
+    //  with the bytes after it read otherwise on one of three reads, as a
+    //  drive that reads a weak stretch steadily does: the bytes after the
+    //  ending's first are written weak, so they differ between reads, as a
+    //  protection's check requires.
+    TEST_METHOD (AProtectedEndingsBytes_ReadOtherwiseOnce_AreWeak)
+    {
+        static constexpr size_t  kSectors       = 16;
+        static constexpr size_t  kSyncs         = 6;
+        static constexpr size_t  kDataBytes     = 343;
+        static constexpr size_t  kReadBytes     = 14000;
+        static constexpr size_t  kTail          = 4;
+        static constexpr Byte    kSteady[kTail] = { 0xA4, 0xBF, 0xC8, 0xD3 };
+        static constexpr Byte    kOther[kTail]  = { 0xA4, 0x9F, 0xE4, 0xB3 };
+
+        std::vector<Byte>                        revolution;
+        std::vector<Byte>                        other;
+        std::vector<CassoLinkCapture::Position>  positions (1);
+        CassoLinkCapture::Result                 result;
+        DiskImage                                image;
+        std::vector<Byte>                        framed;
+        uint32_t                                 seed    = 12345;
+        size_t                                   checked = 0;
+        size_t                                   read    = 0;
+
+
+
+        auto  add = [&revolution, &other] (std::initializer_list<Byte> values)
+        {
+            for (Byte value : values)
+            {
+                revolution.push_back (value);
+                other.push_back (value);
+            }
+        };
+
+        for (size_t sector = 0; sector < kSectors; sector++)
+        {
+            for (size_t each = 0; each < kSyncs; each++)
+            {
+                add ({ 0xFF });
+            }
+
+            add ({ 0xD5, 0xAA, 0x96, 0xAA, 0xAA, 0xAA, 0xAA, (Byte) (0xAA | (sector >> 1)), (Byte) (0xAA | sector), (Byte) (0xAA | (sector >> 1)), (Byte) (0xAA | sector), 0xAF });
+
+            for (size_t each = 0; each < kTail; each++)
+            {
+                revolution.push_back (kSteady[each]);
+                other.push_back (kOther[each]);
+            }
+
+            for (size_t each = 0; each < kSyncs; each++)
+            {
+                add ({ 0xFF });
+            }
+
+            add ({ 0xD5, 0xAA, 0xAD });
+
+            for (size_t each = 0; each < kDataBytes; each++)
+            {
+                seed = seed * 1103515245u + 12345u;
+                add ({ s_kDiskBytes[(seed >> 16) % (std::size (s_kDiskBytes) - 1)] });
+            }
+
+            add ({ 0xDE, 0xAA, 0xEB });
+        }
+
+        for (Byte delay : CassoLinkCapture::kWholeDelays)
+        {
+            const std::vector<Byte>  & source = (read == 1) ? other : revolution;
+            std::vector<Byte>          bytes;
+
+            for (size_t at = 0; at < kReadBytes; at++)
+            {
+                bytes.push_back (source[at % source.size()]);
+            }
+
+            positions[0].reads.push_back (bytes);
+            positions[0].delays.push_back (delay);
+            read++;
+        }
+
+        AssertSucceeded (CassoLinkCapture::BuildWoz (positions, 0, "2026-11-24T00:00:00Z", 1, result));
+        AssertSucceeded (WozLoader::Load (result.woz, image));
+
+        int     slot  = image.ResolveQuarterTrack (0);
+        size_t  count = image.GetTrackBitCount (slot);
+        size_t  at    = 0;
+        Byte    value = 0;
+
+        while (at < count)
+        {
+            value = (Byte) ((value << 1) | image.ReadBit (slot, at++));
+
+            if ((value & 0x80) != 0)
+            {
+                framed.push_back (value);
+                value = 0;
+            }
+        }
+
+        for (size_t each = 0; each + 14 < framed.size(); each++)
+        {
+            if (framed[each] == 0xD5 && framed[each + 1] == 0xAA && framed[each + 2] == 0x96 && framed[each + 11] == 0xAF)
+            {
+                Assert::AreEqual ((int) 0xA4, (int) framed[each + 12], L"The byte after the ending, the same on every read");
+                Assert::AreNotEqual ((int) 0xBF, (int) framed[each + 13], L"The next byte, read otherwise once, is weak");
+                checked++;
+            }
+        }
+
+        Assert::IsTrue (checked > 0, L"The track has address fields");
+    }
+
+
+    //  A track whose data fields, with the D5 AA BC prolog Infocom's disks
+    //  have, end in FF FF before the epilog, read with its sync bytes marked:
+    //  the data's FFs are written with no zero bits, so a read of the field
+    //  doesn't read the checksum's FF again where the epilog's DE is.
+    TEST_METHOD (ADataFieldsFFs_AreWrittenWithNoZeroBits)
+    {
+        static constexpr size_t  kSectors    = 16;
+        static constexpr size_t  kSyncs      = 6;
+        static constexpr size_t  kDataBytes  = 341;
+        static constexpr size_t  kReadBytes  = 14000;
+        static constexpr Byte    kMarked     = 0x7F;
+        static constexpr size_t  kNoiseEvery = 4;
+
+        std::vector<Byte>                        revolution;
+        std::vector<bool>                        sync;
+        std::vector<CassoLinkCapture::Position>  positions (1);
+        CassoLinkCapture::Result                 result;
+        DiskImage                                image;
+        std::vector<std::pair<Byte, size_t>>     framed;
+        uint32_t                                 seed    = 12345;
+        size_t                                   checked = 0;
+
+
+
+        auto  add = [&revolution, &sync] (std::initializer_list<Byte> values, bool isSync)
+        {
+            for (Byte value : values)
+            {
+                revolution.push_back (value);
+                sync.push_back (isSync);
+            }
+        };
+
+        for (size_t sector = 0; sector < kSectors; sector++)
+        {
+            for (size_t each = 0; each < kSyncs; each++)
+            {
+                add ({ 0xFF }, true);
+            }
+
+            add ({ 0xD5, 0xAA, 0x96, 0xAA, 0xAA, 0xAA, 0xAB, (Byte) (0xAA | (sector >> 1)), (Byte) (0xAA | sector), 0xAA, 0xAA, 0xDE, 0xAA, 0xEB }, false);
+
+            for (size_t each = 0; each < kSyncs; each++)
+            {
+                add ({ 0xFF }, true);
+            }
+
+            add ({ 0xD5, 0xAA, 0xBC }, false);
+
+            for (size_t each = 0; each < kDataBytes; each++)
+            {
+                seed = seed * 1103515245u + 12345u;
+                add ({ s_kDiskBytes[(seed >> 16) % (std::size (s_kDiskBytes) - 1)] }, false);
+            }
+
+            add ({ 0xFF, 0xFF, 0xDE, 0xAA, 0xEB }, false);
+        }
+
+        for (Byte delay : CassoLinkCapture::kWholeDelays)
+        {
+            std::vector<Byte>  read;
+
+            for (size_t at = 0; at < kReadBytes; at++)
+            {
+                size_t  in = at % revolution.size();
+
+                bool    noise = delay == 0 && !sync[in] && at % kNoiseEvery == 0;
+
+                read.push_back (((delay == 1 && sync[in]) || noise) ? (Byte) (revolution[in] & kMarked) : revolution[in]);
+            }
+
+            positions[0].reads.push_back (read);
+            positions[0].delays.push_back (delay);
+        }
+
+        AssertSucceeded (CassoLinkCapture::BuildWoz (positions, 0, "2026-11-12T00:00:00Z", 1, result));
+        AssertSucceeded (WozLoader::Load (result.woz, image));
+
+        int     slot  = image.ResolveQuarterTrack (0);
+        size_t  count = image.GetTrackBitCount (slot);
+        size_t  at    = 0;
+
+        while (at < count && image.ReadBit (slot, at) == 0)
+        {
+            at++;
+        }
+
+        while (at + 8 <= count)
+        {
+            Byte    value = 0;
+            size_t  zeros = 0;
+
+            for (int bit = 0; bit < 8; bit++)
+            {
+                value = (Byte) ((value << 1) | image.ReadBit (slot, at++));
+            }
+
+            while (at < count && image.ReadBit (slot, at) == 0)
+            {
+                zeros++;
+                at++;
+            }
+
+            framed.push_back ({ value, zeros });
+        }
+
+        for (size_t each = 2; each + 2 < framed.size(); each++)
+        {
+            if (framed[each].first == 0xDE && framed[each + 1].first == 0xAA && framed[each + 2].first == 0xEB && framed[each - 1].first == 0xFF)
+            {
+                Assert::AreEqual ((size_t) 0, framed[each - 2].second, L"The data's first FF");
+                Assert::AreEqual ((size_t) 0, framed[each - 1].second, L"The data's second FF");
+                checked++;
+            }
+        }
+
+        Assert::IsTrue (checked > 0, L"The track has data fields");
+    }
+
+
     //  A track of 16 sectors read three times, with a nibble of sector 5
     //  misread the same way in the first two reads, so most of the passes
     //  have it wrong: the sector is taken from the read that decodes it. A
@@ -570,7 +1124,6 @@ public:
         CassoLinkCapture::Result                 result;
         DiskImage                                image;
         std::vector<Byte>                        framed;
-        std::vector<Byte>                        sector;
         uint32_t                                 seed    = 4321;
         size_t                                   badAt   = 0;
         bool                                     decoded = false;
@@ -585,7 +1138,7 @@ public:
 
         for (int number = 0; number < kSectors; number++)
         {
-            std::vector<Byte>  data (NibblizationLayer::kSectorByteSize);
+            std::vector<Byte>  data (NibbleFormat::kSectorByteSize);
             std::vector<Byte>  nibbles;
 
             revolution.insert (revolution.end(), kSyncs, 0xFF);
@@ -610,7 +1163,7 @@ public:
                 value = (Byte) (seed >> 16);
             }
 
-            NibblizationLayer::EncodeDataNibbles (data.data(), nibbles);
+            EncodeDataField (data, nibbles);
             badAt = number == kBad ? revolution.size() + kMisread : badAt;
             revolution.insert (revolution.end(), nibbles.begin(), nibbles.end());
             revolution.insert (revolution.end(), { 0xDE, 0xAA, 0xEB });
@@ -646,7 +1199,7 @@ public:
 
             FrameTrack (image, image.ResolveQuarterTrack (0), framed);
 
-            for (size_t at = 0; !decoded && at + 20 + NibblizationLayer::kDataNibbleCount < framed.size(); at++)
+            for (size_t at = 0; !decoded && at + 20 + NibbleFormat::kDataNibbleCount < framed.size(); at++)
             {
                 bool  address = framed[at] == 0xD5 && framed[at + 1] == 0xAA && framed[at + 2] == 0x96;
                 int   number  = address ? (((framed[at + 7] << 1) | 1) & framed[at + 8]) : -1;
@@ -655,13 +1208,14 @@ public:
                 {
                     bool  prolog = framed[data] == 0xD5 && framed[data + 1] == 0xAA && framed[data + 2] == 0xAD;
 
-                    decoded = decoded || (prolog && NibblizationLayer::DecodeDataNibbles (&framed[data + 3], sector));
+                    decoded = decoded || (prolog && DoesDataFieldDecode (&framed[data + 3]));
                 }
             }
 
             Assert::IsTrue (decoded, std::format (L"Sector 5 decodes, the reads starting at byte {}", first).c_str());
         }
     }
+
 
     //  A track whose second read waited on the track's sector 15 address field, so
     //  the revolution is timed from bits that are all data: the track is made
@@ -694,7 +1248,7 @@ public:
 
         for (int number = 0; number < kSectors; number++)
         {
-            std::vector<Byte>  data (NibblizationLayer::kSectorByteSize);
+            std::vector<Byte>  data (NibbleFormat::kSectorByteSize);
             std::vector<Byte>  nibbles;
 
             revolution.insert (revolution.end(), number == 0 ? kGapSyncs : kSyncs, 0xFF);
@@ -714,7 +1268,7 @@ public:
                 value = (Byte) (seed >> 16);
             }
 
-            NibblizationLayer::EncodeDataNibbles (data.data(), nibbles);
+            EncodeDataField (data, nibbles);
             revolution.insert (revolution.end(), nibbles.begin(), nibbles.end());
             revolution.insert (revolution.end(), { 0xDE, 0xAA, 0xEB });
         }
@@ -748,6 +1302,7 @@ public:
         Assert::AreNotEqual (revolution.size() * 8, bits, L"The gap's sync bytes changed");
     }
 
+
     //  A track whose first read starts just after the D5 of sector 4's
     //  address field, and latches the AA after it from the middle of the
     //  byte, as 82: the WOZ has every address field as the disk does.
@@ -779,7 +1334,7 @@ public:
 
         for (int number = 0; number < kSectors; number++)
         {
-            std::vector<Byte>  data (NibblizationLayer::kSectorByteSize);
+            std::vector<Byte>  data (NibbleFormat::kSectorByteSize);
             std::vector<Byte>  nibbles;
 
             revolution.insert (revolution.end(), kSyncs, 0xFF);
@@ -799,7 +1354,7 @@ public:
                 value = (Byte) (seed >> 16);
             }
 
-            NibblizationLayer::EncodeDataNibbles (data.data(), nibbles);
+            EncodeDataField (data, nibbles);
             revolution.insert (revolution.end(), nibbles.begin(), nibbles.end());
             revolution.insert (revolution.end(), { 0xDE, 0xAA, 0xEB });
         }
@@ -842,6 +1397,7 @@ public:
         Assert::AreEqual ((size_t) kSectors, addressed.size(), L"Every sector's address field");
     }
 
+
     //  A track with all 16 address fields is a standard track whether or not
     //  its data fields decode, so the positions between two of them aren't
     //  read; one with an address field whose checksum is wrong isn't.
@@ -871,7 +1427,7 @@ public:
 
             for (int number = 0; number < kSectors; number++)
             {
-                std::vector<Byte>  data (NibblizationLayer::kSectorByteSize);
+                std::vector<Byte>  data (NibbleFormat::kSectorByteSize);
                 std::vector<Byte>  nibbles;
 
                 revolution.insert (revolution.end(), kSyncs, 0xFF);
@@ -890,7 +1446,7 @@ public:
                     value = (Byte) (seed >> 16);
                 }
 
-                NibblizationLayer::EncodeDataNibbles (data.data(), nibbles);
+                EncodeDataField (data, nibbles);
                 nibbles.back() = decodes ? nibbles.back() : (Byte) (nibbles.back() == 0x96 ? 0x97 : 0x96);
                 revolution.insert (revolution.end(), nibbles.begin(), nibbles.end());
                 revolution.insert (revolution.end(), { 0xDE, 0xAA, 0xEB });
@@ -915,6 +1471,7 @@ public:
                               variant == 0 ? L"Data fields that decode" : variant == 1 ? L"Data fields that don't decode" : L"An address field with a wrong checksum");
         }
     }
+
 
     //  A sector whose data prolog one read has as D5 BB BF, on a track whose
     //  other data fields begin D5 AA AD, is taken from a read with D5 AA AD.
@@ -955,7 +1512,7 @@ public:
 
             for (int number = 0; number < kSectors; number++)
             {
-                std::vector<Byte>  data (NibblizationLayer::kSectorByteSize);
+                std::vector<Byte>  data (NibbleFormat::kSectorByteSize);
                 std::vector<Byte>  nibbles;
                 bool               odd = number == kOdd;
 
@@ -987,7 +1544,7 @@ public:
                     value = (Byte) (seed >> 16);
                 }
 
-                NibblizationLayer::EncodeDataNibbles (data.data(), nibbles);
+                EncodeDataField (data, nibbles);
                 revolution.insert (revolution.end(), nibbles.begin(), nibbles.end());
                 revolution.insert (revolution.end(), { 0xDE, 0xAA, 0xEB });
             }
@@ -1020,34 +1577,107 @@ public:
         Assert::IsTrue (usual >= kSectors, L"Every data field begins D5 AA AD");
     }
 
-    //  A write-protected disk's capture is a write-protected WOZ, as a
-    //  program that writes to the disk it runs from takes another path when the write
-    //  fails; an unprotected disk's isn't; and the reads file has it.
-    TEST_METHOD (AWriteProtectedDisk_IsAWriteProtectedWoz)
+
+    //  A revolution that starts at an address field, the first after the first
+    //  read's start, followed by a gap that the other reads have a byte longer,
+    //  as reads of a write splice can:
+    //  each read is aligned from its copy of that address field, not a byte
+    //  past it, so every address field is in the result and no byte is weak.
+    TEST_METHOD (AReadWithALongerGapAfterTheFirstField_IsAlignedFromIt)
     {
-        static constexpr size_t  kInfoProtected = 22;
+        static constexpr int     kSectors   = 16;
+        static constexpr int     kTrack     = 1;
+        static constexpr size_t  kSyncs     = 8;
+        static constexpr size_t  kReadBytes = 14000;
+        static constexpr Byte    kVolume    = 254;
+        static constexpr size_t  kBefore    = 100;
+        static constexpr size_t  kStarts[]  = { 0, 1000, 3000 };
 
-        for (bool protect : { true, false })
+        std::vector<CassoLinkCapture::Position>  positions (1);
+        CassoLinkCapture::Result                 result;
+        DiskImage                                image;
+        std::vector<Byte>                        framed;
+        std::set<int>                            addressed;
+
+
+
+        positions[0].position = kTrack * 4;
+
+        for (size_t read = 0; read < CassoLinkCapture::kWholeReads; read++)
         {
-            ProgramRig                               rig (LoadFixture());
-            std::vector<Byte>                        module;
-            std::vector<Byte>                        file;
-            std::vector<CassoLinkCapture::Position>  parsed;
-            CassoLinkCapture::Result                 result;
+            std::vector<Byte>  revolution;
+            std::vector<Byte>  bytes;
+            uint32_t           seed = 1357;
 
-            rig.machine.GetDiskStore().GetImage (ProgramRig::kSlot, 0)->SetWriteProtected (protect);
+            auto  oddEven = [&revolution] (Byte value)
+            {
+                revolution.push_back ((Byte) ((value >> 1) | 0xAA));
+                revolution.push_back ((Byte) (value | 0xAA));
+            };
 
-            AssertSucceeded (LinkProgram::BuildCaptureModule (module));
-            AssertSucceeded (CassoLinkCapture::Capture (*rig.host, 1, module, "2026-11-12T00:00:00Z", {}, result, 0));
+            for (int number = 0; number < kSectors; number++)
+            {
+                std::vector<Byte>  data (NibbleFormat::kSectorByteSize);
+                std::vector<Byte>  nibbles;
 
-            Assert::AreEqual (protect, result.writeProtected, L"The capture found the disk's protection");
-            Assert::AreEqual ((Byte) (protect ? 1 : 0), result.woz[kInfoProtected], L"The WOZ's INFO has it");
+                revolution.insert (revolution.end(), { 0xD5, 0xAA, 0x96 });
+                oddEven (kVolume);
+                oddEven (kTrack);
+                oddEven ((Byte) number);
+                oddEven ((Byte) (kVolume ^ kTrack ^ number));
+                revolution.insert (revolution.end(), { 0xDE, 0xAA, 0xEB });
 
-            CassoLinkCapture::SerializeReads (result.positions, file);
-            AssertSucceeded (CassoLinkCapture::ParseReads (file, parsed));
-            Assert::AreEqual (protect, parsed[0].writeProtected, L"The reads file has it");
+                //  Sector 0's gap begins with two bytes in the first read, and
+                //  in each of the others with six, each set different, in
+                //  place of those two and three sync bytes.
+                if (number == 0)
+                {
+                    revolution.insert (revolution.end(), read == 0 ? std::initializer_list<Byte> { 0xD7, 0xF3 } :
+                                                         read == 1 ? std::initializer_list<Byte> { 0x9B, 0xC9, 0xBF, 0xCF, 0xF3, 0xFC } :
+                                                                     std::initializer_list<Byte> { 0xAB, 0xF9, 0xBF, 0xCF, 0xF3, 0xFC });
+                }
+
+                revolution.insert (revolution.end(), number == 0 && read > 0 ? kSyncs - 3 : kSyncs, 0xFF);
+                revolution.insert (revolution.end(), { 0xD5, 0xAA, 0xAD });
+
+                for (Byte & value : data)
+                {
+                    seed  = seed * 1103515245u + 12345u;
+                    value = (Byte) (seed >> 16);
+                }
+
+                EncodeDataField (data, nibbles);
+                revolution.insert (revolution.end(), nibbles.begin(), nibbles.end());
+                revolution.insert (revolution.end(), { 0xDE, 0xAA, 0xEB });
+                revolution.insert (revolution.end(), kSyncs, 0xFF);
+            }
+
+            for (size_t at = 0; at < kReadBytes; at++)
+            {
+                bytes.push_back (revolution[(kStarts[read] + revolution.size() - kBefore + at) % revolution.size()]);
+            }
+
+            positions[0].reads.push_back (bytes);
+            positions[0].delays.push_back (CassoLinkCapture::kWholeDelays[read]);
         }
+
+        AssertSucceeded (CassoLinkCapture::BuildWoz (positions, kTrack * 4, "2026-11-18T00:00:00Z", 1, result));
+        AssertSucceeded (WozLoader::Load (result.woz, image));
+
+        FrameTrack (image, image.ResolveQuarterTrack (kTrack * 4), framed);
+
+        for (size_t at = 0; at + 9 < framed.size(); at++)
+        {
+            if (framed[at] == 0xD5 && framed[at + 1] == 0xAA && framed[at + 2] == 0x96)
+            {
+                addressed.insert (((framed[at + 7] << 1) | 1) & framed[at + 8]);
+            }
+        }
+
+        Assert::AreEqual ((size_t) kSectors, addressed.size(), L"Every sector's address field");
+        Assert::IsTrue (result.weak.empty(), L"No weak bytes");
     }
+
 
     //  A track's bytes as a controller frames them from its bits.
     static void  FrameTrack (DiskImage & image, int slot, std::vector<Byte> & outBytes)
@@ -1073,310 +1703,9 @@ public:
         }
     }
 
-    //  A program just loaded has the arm's place as unknown: a first read of
-    //  track 30 takes the arm to track 0 first and reads track 30, not the
-    //  track the arm stops at.
-    TEST_METHOD (AFirstRead_WithTheArmUnknown_ReadsItsTrack)
-    {
-        static constexpr Byte  kTrack = 30;
-
-        ProgramRig         rig (LoadFixture());
-        std::vector<Byte>  module;
-        std::vector<Byte>  bytes;
-        CassoLinkStatus    status;
-        CaptureTiming      timing;
-        int                track    = -1;
-
-
-
-        AssertSucceeded (LinkProgram::BuildCaptureModule (module));
-        AssertSucceeded (rig.host->EnsureModule (module));
-        AssertSucceeded (rig.host->CaptureQuarterTrack (1, kTrack * 4, 0, 0, 0, CassoLinkHost::kNoSync, {}, bytes, status, timing));
-
-        for (size_t at = 0; track < 0 && at + 7 <= bytes.size(); at++)
-        {
-            bool  prolog = (bytes[at] | 0x80) == 0xD5 && (bytes[at + 1] | 0x80) == 0xAA && (bytes[at + 2] | 0x80) == 0x96;
-
-            if (prolog)
-            {
-                track = (((bytes[at + 5] | 0x80) << 1) | 1) & (bytes[at + 6] | 0x80);
-            }
-        }
-
-        Assert::AreEqual ((int) kTrack, track);
-    }
-
-
-    //  A whole track read once: every byte of it, in order, and every sync
-    //  byte marked. A read marks a byte when the latch has it again 8 cycles
-    //  after the loop finds it, so a byte found the cycle it finishes can be
-    //  marked too; the PC sorts those out across reads.
-    TEST_METHOD (WholeTrack_IsReadByteForByte_WithEverySyncMarked)
-    {
-        ProgramRig              rig (LoadFixture());
-        std::vector<Byte>       module;
-        std::vector<Byte>       bytes;
-        std::vector<uint8_t>    bits;
-        std::vector<uint8_t>    track;
-        std::vector<TrackByte>  trackBytes;
-        CassoLinkStatus         status;
-        CaptureTiming           timing;
-        size_t                  length  = 0;
-        size_t                  syncs   = 0;
-        size_t                  start   = 0;
-        size_t                  missed  = 0;
-        bool                    aligned = false;
-
-
-
-        AssertSucceeded (LinkProgram::BuildCaptureModule (module));
-        AssertSucceeded (rig.host->EnsureModule (module));
-        AssertSucceeded (rig.host->CaptureQuarterTrack (1, 0, 0, 0, 100, CassoLinkHost::kNoSync, {}, bytes, status, timing));
-
-        Assert::AreEqual ((Byte) 0, status.error);
-
-        for (Byte b : bytes)
-        {
-            syncs += CaptureStream::IsSync (b) ? 1 : 0;
-        }
-
-        Assert::IsTrue (syncs > 100, L"Sync bytes are marked");
-        Assert::IsTrue (CaptureStream::FindRevolution (bytes, length), L"The read repeats");
-
-        CaptureStream::BuildRevolution (bytes, length, bits);
-        track      = GetTrackBits (rig, 0);
-        trackBytes = GetTrackBytes (track);
-
-        Logger::WriteMessage (std::format ("revolution {} bytes, {} bits; the track has {} bytes, {} bits; {} syncs\n", length, bits.size(), trackBytes.size(), track.size(), syncs).c_str());
-
-        Assert::AreEqual (trackBytes.size(), length, L"A revolution has the track's bytes");
-
-        for (start = 0; start < length && !aligned; start++)
-        {
-            size_t  at = 0;
-
-            while (at < length && (Byte) (bytes[at] | 0x80) == trackBytes[(start + at) % length].value)
-            {
-                at++;
-            }
-
-            aligned = at == length;
-        }
-
-        Assert::IsTrue (aligned, L"The read has every byte of the track, in order");
-
-        start--;
-
-        for (size_t at = 0; at < length; at++)
-        {
-            if (trackBytes[(start + at) % length].zeros >= 2)
-            {
-                missed += CaptureStream::IsSync (bytes[at]) ? 0 : 1;
-            }
-        }
-
-        Assert::AreEqual ((size_t) 0, missed, L"Every byte followed by two zero bits is marked");
-    }
-
-    //  A read that waits on a marker the track doesn't have ends with the
-    //  Status's not-found error, and a read after it, with no marker, works.
-    TEST_METHOD (AMarkerThatDoesntPass_FailsTheRead_AndTheNextReadWorks)
-    {
-        ProgramRig         rig (LoadFixture());
-        std::vector<Byte>  module;
-        std::vector<Byte>  bytes;
-        CassoLinkStatus    status;
-        CaptureTiming      timing;
-        const Byte         marker[] = { 0xD5, 0xAA, 0x96, 0xFF, 0xFE, 0xAA, 0xAA, 0xAA, 0xAA, 0xFF, 0xFE };
-
-
-
-        AssertSucceeded (LinkProgram::BuildCaptureModule (module));
-        AssertSucceeded (rig.host->EnsureModule (module));
-        AssertSucceeded (rig.host->CaptureQuarterTrack (1, 4, 0, 0, 100, 0, marker, bytes, status, timing));
-        Assert::AreEqual (CassoLinkHost::kErrorNotFound, status.error, L"The marker didn't pass");
-
-        AssertSucceeded (rig.host->EnsureModule (module));
-        AssertSucceeded (rig.host->CaptureQuarterTrack (1, 4, 0, 0, 100, CassoLinkHost::kNoSync, {}, bytes, status, timing));
-        Assert::AreEqual ((Byte) 0, status.error);
-        Assert::IsFalse (bytes.empty());
-    }
-
-    //  Where in `track` a window of `captured` is, as a share of a
-    //  revolution: the angle of the captured track's bit 0 in the track's
-    //  frame. -1 when the window isn't there once.
-    static double  FindAngle (const std::vector<uint8_t> & captured, const std::vector<uint8_t> & track)
-    {
-        static constexpr uint8_t  kProlog[] = { 1,1,0,1,0,1,0,1, 1,0,1,0,1,0,1,0, 1,0,0,1,0,1,1,0 };
-        size_t                    n         = track.size();
-        size_t                    window    = 0;
-        size_t                    found     = SIZE_MAX;
-        int                       count     = 0;
-
-
-
-        //  The window starts at the first address field, which has its sector's
-        //  number, so it is in the track once.
-        while (window + kWindowBits < captured.size() && !std::equal (std::begin (kProlog), std::end (kProlog), captured.begin() + (ptrdiff_t) window))
-        {
-            window++;
-        }
-
-        for (size_t start = 0; start < n && window + kWindowBits < captured.size(); start++)
-        {
-            size_t  at = 0;
-
-            while (at < kWindowBits && track[(start + at) % n] == captured[window + at])
-            {
-                at++;
-            }
-
-            if (at == kWindowBits)
-            {
-                found = start;
-                count++;
-            }
-        }
-
-        return (count == 1) ? (double) ((found + n - window % n) % n) / (double) n : -1.0;
-    }
-
-    //  Six tracks captured with each waiting on a marker on the one before:
-    //  every track's bit 0 is at the same angle of the drive's tracks, as an
-    //  index-synchronized capture's are, within a few bytes.
-    TEST_METHOD (SixTracks_ArePlacedAsTheDrivesTracksAre)
-    {
-        ProgramRig                 rig (LoadFixture());
-        std::vector<Byte>          module;
-        CassoLinkCapture::Result   result;
-        DiskImage                  woz;
-        std::vector<double>        angles;
-        std::string                log;
-
-
-
-        AssertSucceeded (LinkProgram::BuildCaptureModule (module));
-        AssertSucceeded (CassoLinkCapture::Capture (*rig.host, 1, module, "2026-11-11T00:00:00Z", {}, result, 5));
-        AssertSucceeded (WozLoader::Load (result.woz, woz));
-
-        Assert::IsTrue (result.synchronized, L"Every track waited on its marker");
-
-        for (int track = 0; track <= 5; track++)
-        {
-            std::vector<uint8_t>  captured;
-            int                   slot  = woz.ResolveQuarterTrack (track * 4);
-            double                angle = 0.0;
-
-            for (size_t at = 0; at < woz.GetTrackBitCount (slot); at++)
-            {
-                captured.push_back (woz.ReadBit (slot, at));
-            }
-
-            angle = FindAngle (captured, GetTrackBits (rig, track * 4));
-            Assert::IsTrue (angle >= 0.0, std::format (L"Track {} is found in the drive's track", track).c_str());
-            angles.push_back (angle);
-            log  += std::format ("track {}: angle {:.5f}, {:+.5f} from track 0\n", track, angle, angle - angles[0]);
-        }
-
-        Logger::WriteMessage (log.c_str());
-
-        for (int track = 1; track <= 5; track++)
-        {
-            double  drift = std::abs (angles[(size_t) track] - angles[0]);
-
-            Assert::IsTrue (std::min (drift, 1.0 - drift) < kAngleTolerance, std::format (L"Track {}", track).c_str());
-        }
-    }
 
     static constexpr size_t  kWindowBits     = 200;
-    static constexpr double  kAngleTolerance = 0.005;    // about 30 bytes
 
-
-    //  A capture stopped after its first read ends with ERROR_CANCELLED and
-    //  no image, and the program takes the next request.
-    TEST_METHOD (ACaptureStopped_EndsCanceled_AndTheLinkGoesOn)
-    {
-        ProgramRig                rig (LoadFixture());
-        std::vector<Byte>         module;
-        CassoLinkCapture::Result  result;
-        int                       checks   = 0;
-        const Byte                sector[] = { 0 };
-        std::vector<Byte>         data;
-        CassoLinkStatus           status;
-
-
-
-        AssertSucceeded (LinkProgram::BuildCaptureModule (module));
-
-        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_CANCELLED),
-                          CassoLinkCapture::Capture (*rig.host, 1, module, "2026-11-11T00:00:00Z", {}, result, 1, [&checks] () { return ++checks > 1; }));
-        Assert::IsTrue (result.woz.empty(), L"No image");
-
-        AssertSucceeded (rig.host->ReadSectors (1, 0, sector, data, status));
-        Assert::AreEqual ((Byte) 0, status.error);
-    }
-
-    //  Tracks 0 and 1 captured into a WOZ: both are standard, so the
-    //  positions between them aren't read; each quarter track reads what the
-    //  emulated drive reads there, and the half track has no stream, as a
-    //  standard WOZ's doesn't.
-    TEST_METHOD (TwoTracks_CaptureToAWozOfTheSameTracks)
-    {
-        ProgramRig                               rig (LoadFixture());
-        std::vector<Byte>                        module;
-        CassoLinkCapture::Result                 result;
-        DiskImage                                woz;
-        std::vector<CassoLinkCapture::Progress>  reports;
-        std::vector<Byte>                        file;
-        std::vector<CassoLinkCapture::Position>  parsed;
-
-
-
-        AssertSucceeded (LinkProgram::BuildCaptureModule (module));
-        AssertSucceeded (CassoLinkCapture::Capture (*rig.host, 1, module, "2026-11-11T00:00:00Z", [&reports] (const CassoLinkCapture::Progress & where) { reports.push_back (where); }, result, 1));
-        AssertSucceeded (WozLoader::Load (result.woz, woz));
-
-        Assert::AreEqual ((size_t) 6, reports.size(),  L"Three reads of each whole track");
-        Assert::AreEqual (99, reports.back().percent,  L"The share stops short of 100 until the capture ends");
-        Assert::AreEqual (0, result.betweenRead,       L"Nothing between two standard tracks is read");
-        Assert::AreEqual (3, result.betweenTotal);
-        Assert::IsTrue   (result.sentBytes < result.storedBytes, L"The encoding is shorter");
-        Assert::AreEqual ((size_t) 2, result.streams.size(), L"The two whole tracks");
-        Assert::IsTrue   (result.unstable.empty());
-        Assert::IsTrue   (result.weak.empty());
-        Assert::AreEqual (-1, woz.ResolveQuarterTrack (2), L"The half track");
-
-        //  Casso's drive turns a bit in 4 cycles, so the revolution track 0's
-        //  second read timed is its bits at 4 cycles each.
-        double  expected = 4.0 * (double) woz.GetTrackBitCount (woz.ResolveQuarterTrack (0));
-
-        Logger::WriteMessage (std::format ("revolution {:.1f} cycles, expected {:.1f}\n", result.revolutionCycles, expected).c_str());
-        Assert::IsTrue (std::abs (result.revolutionCycles - expected) <= s_kRevolutionTolerance * expected, L"The drive's revolution is measured");
-
-        CassoLinkCapture::SerializeReads (result.positions, file);
-        AssertSucceeded (CassoLinkCapture::ParseReads (file, parsed));
-        Assert::AreEqual (result.positions.size(), parsed.size(), L"The reads round-trip");
-        Assert::IsTrue   (parsed[1].reads == result.positions[1].reads);
-
-        for (int quarter : { 0, 1, 3, 4 })
-        {
-            std::vector<uint8_t>  captured;
-            int                   slot = woz.ResolveQuarterTrack (quarter);
-
-            Assert::IsTrue (slot >= 0);
-
-            for (size_t at = 0; at < woz.GetTrackBitCount (slot); at++)
-            {
-                captured.push_back (woz.ReadBit (slot, at));
-            }
-
-            //  A WOZ has a quarter track as its nearer whole track; Casso's image
-            //  has quarter tracks 0 to 3 as track 0.
-            Assert::IsTrue (IsRotationOf (captured, GetTrackBits (rig, (quarter + 1) / 4 * 4)), std::format (L"Quarter track {}", quarter).c_str());
-        }
-    }
-
-    static constexpr double  s_kRevolutionTolerance = 0.002;
 
     //  The disk bytes a 16-sector track's data fields use.
     static constexpr Byte  s_kDiskBytes[] =
@@ -1386,7 +1715,6 @@ public:
         0xD6, 0xD7, 0xD9, 0xDA, 0xDB, 0xDC, 0xDD, 0xDE, 0xDF, 0xE5, 0xE6, 0xE7, 0xE9, 0xEA, 0xEB, 0xEC,
         0xED, 0xEE, 0xEF, 0xF2, 0xF3, 0xF4, 0xF5, 0xF6, 0xF7, 0xF9, 0xFA, 0xFB, 0xFC, 0xFD, 0xFE, 0xFF,
     };
-
 
 
     //  An earlier capture's reads go after the reads a position has, and a
@@ -1413,5 +1741,1209 @@ public:
         Assert::AreEqual ((size_t) 3, positions[1].reads.size());
         Assert::IsTrue (positions[1].reads[0] == std::vector<Byte> { 1 } && positions[1].reads[2] == std::vector<Byte> { 3 }, L"The reads it had first");
         Assert::IsTrue (positions[1].delays == std::vector<Byte> { 0, 1, 0 });
+    }
+
+
+    //  A standard 16-sector track's revolution, with `syncs` sync bytes
+    //  before each field and its sectors' data from `seed`, 0 for the
+    //  track's. A sector's data field begins at GetDataAt.
+    static std::vector<Byte>  MakeStandardRevolution (int track, size_t syncs = 8, uint32_t seed = 0)
+    {
+        static constexpr int   kSectors = 16;
+        static constexpr Byte  kVolume  = 254;
+
+        std::vector<Byte>  revolution;
+
+
+
+        seed = (seed == 0) ? (uint32_t) (track * 7919 + 1) : seed;
+
+        auto  oddEven = [&revolution] (Byte value)
+        {
+            revolution.push_back ((Byte) ((value >> 1) | 0xAA));
+            revolution.push_back ((Byte) (value | 0xAA));
+        };
+
+        for (int number = 0; number < kSectors; number++)
+        {
+            std::vector<Byte>  data (NibbleFormat::kSectorByteSize);
+            std::vector<Byte>  nibbles;
+
+            revolution.insert (revolution.end(), syncs, 0xFF);
+            revolution.insert (revolution.end(), { 0xD5, 0xAA, 0x96 });
+            oddEven (kVolume);
+            oddEven ((Byte) track);
+            oddEven ((Byte) number);
+            oddEven ((Byte) (kVolume ^ track ^ number));
+            revolution.insert (revolution.end(), { 0xDE, 0xAA, 0xEB });
+            revolution.insert (revolution.end(), syncs, 0xFF);
+            revolution.insert (revolution.end(), { 0xD5, 0xAA, 0xAD });
+
+            for (Byte & value : data)
+            {
+                seed  = seed * 1103515245u + 12345u;
+                value = (Byte) (seed >> 16);
+            }
+
+            EncodeDataField (data, nibbles);
+            revolution.insert (revolution.end(), nibbles.begin(), nibbles.end());
+            revolution.insert (revolution.end(), { 0xDE, 0xAA, 0xEB });
+        }
+
+        return revolution;
+    }
+
+
+    //  The first nibble of a sector's data field in MakeStandardRevolution's
+    //  revolution.
+    static size_t  GetDataAt (int sector, size_t syncs = 8)
+    {
+        static constexpr size_t  kAddress = 3 + 8 + 3;
+        static constexpr size_t  kProlog  = 3;
+
+        size_t  sectorBytes = 2 * syncs + kAddress + kProlog + NibbleFormat::kDataNibbleCount + 3;
+
+
+
+        return (size_t) sector * sectorBytes + syncs + kAddress + syncs + kProlog;
+    }
+
+
+    //  A whole track's reads of a standard 16-sector track, each read
+    //  `tenths` tenths of a revolution, starting at another byte.
+    static CassoLinkCapture::Position  MakeStandardPosition (int track, size_t tenths = 15)
+    {
+        return MakeReadsOf (track, { MakeStandardRevolution (track) }, tenths);
+    }
+
+
+    //  A whole track's reads of revolutions: each read of the last one when
+    //  there are fewer than kWholeReads.
+    static CassoLinkCapture::Position  MakeReadsOf (int track, const std::vector<std::vector<Byte>> & revolutions, size_t tenths = 15)
+    {
+        CassoLinkCapture::Position  position;
+
+
+
+        position.position = track * 4;
+
+        for (size_t read = 0; read < CassoLinkCapture::kWholeReads; read++)
+        {
+            const std::vector<Byte>  & revolution = revolutions[std::min (read, revolutions.size() - 1)];
+            std::vector<Byte>          bytes;
+            size_t                     first      = read * 997;
+
+            for (size_t at = 0; at < revolution.size() * tenths / 10; at++)
+            {
+                bytes.push_back (revolution[(first + at) % revolution.size()]);
+            }
+
+            position.reads.push_back (bytes);
+            position.delays.push_back (CassoLinkCapture::kWholeDelays[read]);
+        }
+
+        return position;
+    }
+
+
+    //  A capture's WOZ has a format stamp, with each track's marks and the
+    //  capture's facts.
+    TEST_METHOD (ACapturesWoz_HasAFormatStamp)
+    {
+        static constexpr int  kTracks  = 3;
+        static constexpr int  kSectors = 16;
+
+        std::vector<CassoLinkCapture::Position>  positions;
+        CassoLinkCapture::Result                 result;
+        std::string                              text;
+        StampState                               state = StampState::Absent;
+        FormatStamp                              stamp;
+
+
+
+        for (int track = 0; track < kTracks; track++)
+        {
+            positions.push_back (MakeStandardPosition (track));
+        }
+
+        AssertSucceeded (CassoLinkCapture::BuildWoz (positions, (kTracks - 1) * 4, "2026-11-12T00:00:00Z", 1, result));
+        AssertSucceeded (FormatStampChunk::GetStampFromFile (result.woz, text, state, stamp));
+
+        Assert::IsTrue   (state == StampState::Readable);
+        Assert::IsTrue   (stamp.source == StampSource::Capture);
+        Assert::IsTrue   (stamp.hasCapture);
+        Assert::AreEqual (kTracks * (int) CassoLinkCapture::kWholeReads, stamp.capture.reads);
+        Assert::AreEqual (std::string ("2026-11-12T00:00:00Z"), stamp.written);
+        Assert::IsTrue   (stamp.tracks.size() >= (size_t) kTracks);
+        Assert::IsTrue   (stamp.tracks[1].addressPrologs == std::vector<std::vector<Byte>> { { 0xD5, 0xAA, 0x96 } });
+        Assert::AreEqual (kSectors, stamp.tracks[1].sectorsGood);
+        Assert::IsTrue   (stamp.tracks[1].hasCapture);
+    }
+
+    //  A capture whose reads found the disk write-protected is a
+    //  write-protected WOZ, and the reads file has it; one whose reads didn't
+    //  isn't.
+    TEST_METHOD (AWriteProtectedDisksReads_AreAWriteProtectedWoz)
+    {
+        static constexpr size_t  kInfoProtected = 22;
+
+        for (bool protect : { true, false })
+        {
+            std::vector<CassoLinkCapture::Position>  positions { MakeStandardPosition (0) };
+            std::vector<CassoLinkCapture::Position>  parsed;
+            std::vector<Byte>                        file;
+            CassoLinkCapture::Result                 result;
+
+
+
+            positions[0].writeProtected = protect;
+
+            AssertSucceeded (CassoLinkCapture::BuildWoz (positions, 0, "2026-11-12T00:00:00Z", 1, result));
+
+            Assert::AreEqual (protect, result.writeProtected, L"The result has the protection");
+            Assert::AreEqual ((Byte) (protect ? 1 : 0), result.woz[kInfoProtected], L"The WOZ's INFO has it");
+
+            CassoLinkCapture::SerializeReads (positions, file);
+            AssertSucceeded (CassoLinkCapture::ParseReads (file, parsed));
+            Assert::AreEqual (protect, parsed[0].writeProtected, L"The reads file has it");
+        }
+    }
+
+
+    //  Two standard whole tracks' reads build a WOZ with a stream for each,
+    //  nothing weak or unstable. The quarter tracks next to each whole track
+    //  are its stream, and the half track between them doesn't have a stream.
+    TEST_METHOD (TwoStandardTracksReads_AreAWozOfTwoStreams)
+    {
+        std::vector<CassoLinkCapture::Position>  positions { MakeStandardPosition (0), MakeStandardPosition (1) };
+        CassoLinkCapture::Result                 result;
+        DiskImage                                woz;
+
+
+
+        AssertSucceeded (CassoLinkCapture::BuildWoz (positions, 4, "2026-11-12T00:00:00Z", 1, result));
+        AssertSucceeded (WozLoader::Load (result.woz, woz));
+
+        Assert::AreEqual ((size_t) 2, result.streams.size(), L"The two whole tracks");
+        Assert::IsTrue   (result.unstable.empty());
+        Assert::IsTrue   (result.weak.empty());
+        Assert::AreEqual (woz.ResolveQuarterTrack (0), woz.ResolveQuarterTrack (1), L"Quarter track 1 is track 0's stream");
+        Assert::AreEqual (woz.ResolveQuarterTrack (4), woz.ResolveQuarterTrack (3), L"Quarter track 3 is track 1's stream");
+        Assert::AreNotEqual (woz.ResolveQuarterTrack (0), woz.ResolveQuarterTrack (4));
+        Assert::AreEqual (-1, woz.ResolveQuarterTrack (2), L"The half track");
+    }
+
+
+    //  A read at kZeroBitDelay that doesn't align, as some of a //c's do on a
+    //  copy-protected disk, is left out: the track has the bits of the
+    //  reads that align and nothing weak or unstable. Here the read is of
+    //  another track.
+    TEST_METHOD (AZeroBitReadThatDoesNotAlign_LeavesTheTrackAsItIs)
+    {
+        std::vector<CassoLinkCapture::Position>  plain    { MakeStandardPosition (0, 22) };
+        std::vector<CassoLinkCapture::Position>  zeroBits { MakeStandardPosition (0, 22) };
+        CassoLinkCapture::Result                 plainResult;
+        CassoLinkCapture::Result                 zeroBitsResult;
+        DiskImage                                plainWoz;
+        DiskImage                                zeroBitsWoz;
+        std::vector<Byte>                        other    = MakeStandardPosition (17, 22).reads[0];
+
+
+
+        //  Data fields with a prologue DOS 3.3 doesn't read, as a protected
+        //  track's are, so the checksums can't vouch for the stream.
+        for (CassoLinkCapture::Position * position : { &plain[0], &zeroBits[0] })
+        {
+            for (std::vector<Byte> & read : position->reads)
+            {
+                for (size_t at = 2; at < read.size(); at++)
+                {
+                    if (read[at - 2] == 0xD5 && read[at - 1] == 0xAA && read[at] == 0xAD)
+                    {
+                        read[at] = 0xAE;
+                    }
+                }
+            }
+        }
+
+        zeroBits[0].reads.push_back (std::move (other));
+        zeroBits[0].delays.resize (zeroBits[0].reads.size() - 1, 0);
+        zeroBits[0].delays.push_back (CassoLinkCapture::kZeroBitDelay);
+
+        AssertSucceeded (CassoLinkCapture::BuildWoz (plain, 0, "2026-12-03T00:00:00Z", 1, plainResult));
+        AssertSucceeded (CassoLinkCapture::BuildWoz (zeroBits,  0, "2026-12-03T00:00:00Z", 1, zeroBitsResult));
+
+        Assert::IsTrue   (zeroBitsResult.unstable.empty(), L"The zero-bit read doesn't make the track unstable");
+        Assert::IsTrue   (zeroBitsResult.weak.empty(),     L"Nor weak");
+        AssertSucceeded (WozLoader::Load (plainResult.woz, plainWoz));
+        AssertSucceeded (WozLoader::Load (zeroBitsResult.woz,  zeroBitsWoz));
+
+        int     plainTrack     = plainWoz.ResolveQuarterTrack (0);
+        int     zeroBitsTrack  = zeroBitsWoz.ResolveQuarterTrack (0);
+        size_t  bits           = plainWoz.GetTrackBitCount (plainTrack);
+
+        Assert::AreEqual (bits, zeroBitsWoz.GetTrackBitCount (zeroBitsTrack), L"The track is as long as the one without the read");
+
+        for (size_t at = 0; at < bits; at++)
+        {
+            Assert::AreEqual (plainWoz.ReadBit (plainTrack, at), zeroBitsWoz.ReadBit (zeroBitsTrack, at), std::format (L"And has the same bits: bit {} of {}", at, bits).c_str());
+        }
+    }
+
+
+    //  Reads at kZeroBitDelay that read a stretch otherwise than the whole
+    //  reads do, as a //c's do on a protected track, don't make it weak:
+    //  weak bytes are found from the whole reads only.
+    TEST_METHOD (ZeroBitReadsThatDiffer_DoNotMakeAStretchWeak)
+    {
+        std::vector<CassoLinkCapture::Position>  positions { MakeStandardPosition (0, 22) };
+        CassoLinkCapture::Result                 result;
+        std::vector<Byte>                        zeroBits;
+
+
+
+        for (std::vector<Byte> & read : positions[0].reads)
+        {
+            for (size_t at = 2; at < read.size(); at++)
+            {
+                if (read[at - 2] == 0xD5 && read[at - 1] == 0xAA && read[at] == 0xAD)
+                {
+                    read[at] = 0xAE;
+                }
+            }
+        }
+
+        zeroBits = positions[0].reads[0];
+        for (size_t turn = 0; turn + 1040 < zeroBits.size(); turn += zeroBits.size() * 10 / 22)
+        {
+            for (size_t at = turn + 1000; at < turn + 1040; at++)
+            {
+                zeroBits[at] = (Byte) (zeroBits[at] ^ 0x15);
+            }
+        }
+
+        for (int each = 0; each < CassoLinkCapture::kZeroBitReads; each++)
+        {
+            positions[0].reads.push_back (zeroBits);
+            positions[0].delays.push_back (CassoLinkCapture::kZeroBitDelay);
+        }
+
+        AssertSucceeded (CassoLinkCapture::BuildWoz (positions, 0, "2026-12-03T00:00:00Z", 1, result));
+
+        Assert::IsTrue (result.weak.empty(),     L"The stretch isn't weak");
+        Assert::IsTrue (result.unstable.empty(), L"Nor unstable");
+    }
+
+
+    //  Reads at kZeroBitDelay with the same bytes on a stretch the whole reads
+    //  read otherwise outnumber them, but the track has the whole reads'
+    //  bytes there: the stretch is voted on by the whole reads only.
+    //  The stretch is in a gap, where no field is repaired.
+    TEST_METHOD (ZeroBitReadsThatAgree_DoNotOutvoteTheWholeReads)
+    {
+        std::vector<CassoLinkCapture::Position>  positions { MakeStandardPosition (0, 22) };
+        CassoLinkCapture::Result                 result;
+        std::vector<Byte>                        zeroBits;
+        std::vector<Byte>                        altered;
+        std::vector<Byte>                        nibbles;
+        size_t                                   gap       = 1000;
+
+
+
+        for (std::vector<Byte> & read : positions[0].reads)
+        {
+            for (size_t at = 2; at < read.size(); at++)
+            {
+                if (read[at - 2] == 0xD5 && read[at - 1] == 0xAA && read[at] == 0xAD)
+                {
+                    read[at] = 0xAE;
+                }
+            }
+        }
+
+        zeroBits = positions[0].reads[0];
+
+        while (gap + 8 < zeroBits.size() && std::any_of (zeroBits.begin() + (ptrdiff_t) gap, zeroBits.begin() + (ptrdiff_t) gap + 8, [] (Byte b) { return b != 0xFF; }))
+        {
+            gap++;
+        }
+
+        //  The same gap in each turn of the read: where the bytes before it
+        //  are again.
+        for (auto at = zeroBits.begin() + (ptrdiff_t) gap; at != zeroBits.end(); at = std::search (at + 1, zeroBits.end(), zeroBits.begin() + (ptrdiff_t) gap - 16, zeroBits.begin() + (ptrdiff_t) gap))
+        {
+            size_t  first = (size_t) (at - zeroBits.begin()) + (at == zeroBits.begin() + (ptrdiff_t) gap ? 0 : 16);
+
+            for (size_t each = first + 2; each < first + 6 && each < zeroBits.size(); each++)
+            {
+                zeroBits[each] = 0xEA;
+            }
+        }
+
+        altered.assign (zeroBits.begin() + (ptrdiff_t) gap - 8, zeroBits.begin() + (ptrdiff_t) gap + 8);
+
+        for (int each = 0; each < 2 * CassoLinkCapture::kZeroBitReads; each++)
+        {
+            positions[0].reads.push_back (zeroBits);
+            positions[0].delays.push_back (CassoLinkCapture::kZeroBitDelay);
+        }
+
+        AssertSucceeded (CassoLinkCapture::BuildWoz (positions, 0, "2026-12-03T00:00:00Z", 1, result));
+
+        for (const auto & [value, zeros] : FrameTrack (result.woz))
+        {
+            nibbles.push_back (value);
+        }
+
+        Assert::IsTrue  (result.weak.empty(),     L"The gap isn't weak");
+        Assert::IsTrue  (result.unstable.empty(), L"Nor unstable");
+        Assert::IsFalse (std::search (nibbles.begin(), nibbles.end(), altered.begin(), altered.end()) != nibbles.end(), L"And the track doesn't have the zero-bit reads' bytes");
+    }
+
+    //  A track whose whole reads don't all align is aligned as noisy only
+    //  when it was read more than kWholeReads times. Reads at kZeroBitDelay
+    //  don't count toward that, so with them the track is built and
+    //  reported as it is without them.
+    TEST_METHOD (ZeroBitReads_DoNotMakeATrackNoisy)
+    {
+        std::vector<CassoLinkCapture::Position>  plain { MakeStandardPosition (0, 22) };
+        CassoLinkCapture::Result                 plainResult;
+        CassoLinkCapture::Result                 zeroBitsResult;
+        DiskImage                                plainWoz;
+        DiskImage                                zeroBitsWoz;
+
+
+
+        for (std::vector<Byte> & read : plain[0].reads)
+        {
+            for (size_t at = 2; at < read.size(); at++)
+            {
+                if (read[at - 2] == 0xD5 && read[at - 1] == 0xAA && read[at] == 0xAD)
+                {
+                    read[at] = 0xAE;
+                }
+            }
+        }
+
+        plain[0].reads[1] = MakeStandardPosition (17, 22).reads[0];
+
+        std::vector<CassoLinkCapture::Position>  zeroBits = plain;
+
+        for (int each = 0; each < 2 * CassoLinkCapture::kZeroBitReads; each++)
+        {
+            zeroBits[0].reads.push_back (plain[0].reads[0]);
+            zeroBits[0].delays.push_back (CassoLinkCapture::kZeroBitDelay);
+        }
+
+        AssertSucceeded (CassoLinkCapture::BuildWoz (plain, 0, "2026-12-03T00:00:00Z", 1, plainResult));
+        AssertSucceeded (CassoLinkCapture::BuildWoz (zeroBits,  0, "2026-12-03T00:00:00Z", 1, zeroBitsResult));
+        AssertSucceeded (WozLoader::Load (plainResult.woz, plainWoz));
+        AssertSucceeded (WozLoader::Load (zeroBitsResult.woz,  zeroBitsWoz));
+
+        Assert::IsTrue   (plainResult.unstable == zeroBitsResult.unstable, L"The track is reported as it is without the zero-bit reads");
+        Assert::AreEqual (plainWoz.GetTrackBitCount (plainWoz.ResolveQuarterTrack (0)), zeroBitsWoz.GetTrackBitCount (zeroBitsWoz.ResolveQuarterTrack (0)), L"And is as long");
+    }
+
+    //  Whole reads at 8 cycles marked as a //c's IWM marks them: a byte with
+    //  no zero bits after it one time in ten, and a sync byte nearly always.
+    static void  MarkAsIwm (CassoLinkCapture::Position & ioPosition)
+    {
+        static constexpr int  kOtherShare = 10;
+        static constexpr int  kSyncShare  = 98;
+        static constexpr int  kPercent    = 100;
+
+        uint32_t  seed = 1357;
+
+
+
+        for (size_t read = 0; read < ioPosition.reads.size(); read++)
+        {
+            if (ioPosition.delays[read] != 0)
+            {
+                continue;
+            }
+
+            for (Byte & value : ioPosition.reads[read])
+            {
+                int  share = (value == 0xFF) ? kSyncShare : kOtherShare;
+
+                seed  = seed * 1103515245u + 12345u;
+                value = ((int) ((seed >> 16) % kPercent) < share) ? (Byte) (value & 0x7F) : value;
+            }
+        }
+    }
+
+
+    //  A //c's standard tracks are plain, so each is read kWholeReads times
+    //  and no more.
+    TEST_METHOD (AnIwmsStandardTracks_ArePlain)
+    {
+        static constexpr int  kTracks = 3;
+
+
+
+        for (int track = 0; track < kTracks; track++)
+        {
+            CassoLinkCapture::Position  position = MakeStandardPosition (track);
+
+            MarkAsIwm (position);
+
+            Assert::IsTrue (CassoLinkCapture::IsPlainTrack (position), std::format (L"Track {}", track).c_str());
+        }
+    }
+
+
+    //  A track one of whose whole reads has a data field with a bad checksum
+    //  isn't plain, so it is given the reads at kZeroBitDelay.
+    TEST_METHOD (ATrackWithABadChecksumInOneRead_IsNotPlain)
+    {
+        static constexpr int     kSector = 5;
+        static constexpr size_t  kInto   = 10;
+
+        std::vector<Byte>           bad = MakeStandardRevolution (0);
+        size_t                      at  = GetDataAt (kSector) + kInto;
+        CassoLinkCapture::Position  position;
+
+
+
+        bad[at]  = (bad[at] == 0x96) ? 0x97 : 0x96;
+        position = MakeReadsOf (0, { MakeStandardRevolution (0), bad, MakeStandardRevolution (0) });
+
+        MarkAsIwm (position);
+
+        Assert::IsFalse (CassoLinkCapture::IsPlainTrack (position));
+    }
+
+
+    //  A track whose whole reads each decode, but read one sector's data
+    //  otherwise, isn't plain.
+    TEST_METHOD (ATrackWhoseReadsDifferInASector_IsNotPlain)
+    {
+        static constexpr int       kSector   = 5;
+        static constexpr uint32_t  kSeed     = 4242;
+
+        std::vector<Byte>           good    = MakeStandardRevolution (0);
+        std::vector<Byte>           other   = MakeStandardRevolution (0, 8, kSeed);
+        std::vector<Byte>           differs = good;
+        size_t                      first   = GetDataAt (kSector);
+        CassoLinkCapture::Position  position;
+
+
+
+        std::copy (other.begin() + (ptrdiff_t) first, other.begin() + (ptrdiff_t) (first + NibbleFormat::kDataNibbleCount), differs.begin() + (ptrdiff_t) first);
+
+        Assert::IsFalse (differs == good, L"The sector's data differs");
+
+        position = MakeReadsOf (0, { good, good, differs });
+
+        MarkAsIwm (position);
+
+        Assert::IsFalse (CassoLinkCapture::IsPlainTrack (position));
+    }
+
+
+    //  A track with bytes in its gaps after each data field's DE AA is plain
+    //  with s_kPlainJunk of them, an EB and 15 more, and isn't with one more.
+    TEST_METHOD (ATrackWithDataInItsGaps_IsNotPlain)
+    {
+        static constexpr size_t  kSyncs   = 30;
+        static constexpr int     kSectors = 16;
+        static constexpr size_t  kEpilog  = 2;
+
+        for (size_t junk : { (size_t) 15, (size_t) 16 })
+        {
+            std::vector<Byte>           revolution = MakeStandardRevolution (0, kSyncs);
+            CassoLinkCapture::Position  position;
+
+
+
+            for (int sector = 0; sector < kSectors; sector++)
+            {
+                size_t  after = GetDataAt (sector, kSyncs) + NibbleFormat::kDataNibbleCount + kEpilog + 1;
+                size_t  end   = (std::min) (after + junk, revolution.size());
+
+                std::fill (revolution.begin() + (ptrdiff_t) after, revolution.begin() + (ptrdiff_t) end, (Byte) 0xE7);
+            }
+
+            position = MakeReadsOf (0, { revolution });
+
+            MarkAsIwm (position);
+
+            Assert::AreEqual (junk == 15, CassoLinkCapture::IsPlainTrack (position), std::format (L"With {} bytes after the EB", junk).c_str());
+        }
+    }
+
+
+    //  A 13-sector track, and a track a Disk II read, aren't plain.
+    TEST_METHOD (AThirteenSectorTrack_AndADiskIIsTrack_AreNotPlain)
+    {
+        std::vector<Byte>           revolution = MakeStandardRevolution (0);
+        CassoLinkCapture::Position  thirteen;
+        CassoLinkCapture::Position  diskII     = MakeStandardPosition (0);
+
+
+
+        for (size_t at = 2; at < revolution.size(); at++)
+        {
+            if (revolution[at - 2] == 0xD5 && revolution[at - 1] == 0xAA && revolution[at] == 0x96)
+            {
+                revolution[at] = 0xB5;
+            }
+        }
+
+        thirteen = MakeReadsOf (0, { revolution });
+
+        MarkAsIwm (thirteen);
+
+        Assert::IsFalse (CassoLinkCapture::IsPlainTrack (thirteen), L"The 13-sector track");
+        Assert::IsFalse (CassoLinkCapture::IsPlainTrack (diskII),   L"The Disk II's");
+    }
+
+
+    //  A plain track's whole reads, with each read's junk after sector 4's
+    //  data field's DE AA in place of its EB: `junks`, one for each read,
+    //  then the sync bytes before sector 5, marked as a //c's are.
+    static CassoLinkCapture::Position  MakeJunkPosition (const std::vector<std::vector<Byte>> & junks)
+    {
+        static constexpr int     kSector = 4;
+        static constexpr size_t  kSyncs  = 24;
+        static constexpr size_t  kEpilog = 2;
+
+        std::vector<std::vector<Byte>>  revolutions;
+        size_t                          after = GetDataAt (kSector, kSyncs) + NibbleFormat::kDataNibbleCount + kEpilog;
+        CassoLinkCapture::Position      position;
+
+
+
+        for (const std::vector<Byte> & junk : junks)
+        {
+            std::vector<Byte>  revolution = MakeStandardRevolution (0, kSyncs);
+
+            revolution.erase  (revolution.begin() + (ptrdiff_t) after);
+            revolution.insert (revolution.begin() + (ptrdiff_t) after, junk.begin(), junk.end());
+            revolutions.push_back (std::move (revolution));
+        }
+
+        position = MakeReadsOf (0, revolutions);
+
+        MarkAsIwm (position);
+
+        return position;
+    }
+
+
+    //  Junk after a data field that each whole read reads otherwise, in a
+    //  different length each time, as Archon's write splices are, but no
+    //  longer than a write splice, so the stream of the reads as they are
+    //  doesn't mark it weak: the plain track has nothing weak, and every
+    //  sector reads from the WOZ's bits.
+    TEST_METHOD (APlainTracksJunkNotMarkedWeak_IsNotWeak)
+    {
+        static constexpr int  kSectors = 16;
+
+        std::vector<std::vector<Byte>>  junks  { { 0xEB, 0xF3, 0xC0, 0x9A, 0xE6, 0xAF, 0x9F, 0xB4, 0xCB, 0xED, 0xF5, 0xA7, 0xD3, 0xBE, 0xE9, 0xFA },
+                                                 { 0xEB, 0x9B, 0xDA, 0xB2, 0xF7, 0xAB, 0xCE, 0xE5, 0xBD, 0xD6, 0xFC, 0x97, 0xEE },
+                                                 { 0xEB, 0xB6, 0xDF, 0xA6, 0xF9, 0xCD, 0xE7, 0xB9, 0xDB, 0xF2 } };
+        CassoLinkCapture::Position      plain  = MakeJunkPosition (junks);
+        CassoLinkCapture::Result        result;
+        std::string                     text;
+        StampState                      state  = StampState::Absent;
+        FormatStamp                     stamp;
+
+
+
+        Assert::IsTrue  (CassoLinkCapture::IsPlainTrack (plain), L"The track is plain");
+        AssertSucceeded (CassoLinkCapture::BuildWoz ({ plain }, 0, "2026-12-03T00:00:00Z", 1, result));
+        AssertSucceeded (FormatStampChunk::GetStampFromFile (result.woz, text, state, stamp));
+
+        Assert::IsTrue   (result.weak.empty(),     L"Nothing is weak");
+        Assert::IsTrue   (result.unstable.empty(), L"Nor unstable");
+        Assert::IsFalse  (stamp.tracks.empty());
+        Assert::AreEqual (kSectors, stamp.tracks[0].sectorsGood, L"Every sector reads from the WOZ");
+    }
+
+
+    //  Junk for each of three reads, 16 bytes each and no byte in two of them.
+    static std::vector<std::vector<Byte>>  MakeSpliceJunks()
+    {
+        return { { 0x96, 0x97, 0x9A, 0x9B, 0x9D, 0x9E, 0x9F, 0xA6, 0xA7, 0xAB, 0xAC, 0xAD, 0xAE, 0xAF, 0xB2, 0xB3 },
+                 { 0xB4, 0xB5, 0xB6, 0xB7, 0xB9, 0xBA, 0xBB, 0xBC, 0xBD, 0xBE, 0xBF, 0xCB, 0xCD, 0xCE, 0xCF, 0xD3 },
+                 { 0xD6, 0xD7, 0xD9, 0xDA, 0xDB, 0xDC, 0xDD, 0xDF, 0xE5, 0xE6, 0xE7, 0xE9, 0xEA, 0xEC, 0xED, 0xEE } };
+    }
+
+
+    //  A plain track's whole reads, with each read's junk after sector 4's
+    //  data field's DE AA in place of its EB and `syncs` sync bytes before
+    //  sector 5, one number for each read. `extraJunk` bytes of junk follow
+    //  sector 9's data field in every read; 17 are more than a plain gap
+    //  allows, so the track isn't plain. `earlySyncs`, when it isn't empty,
+    //  is each read's sync bytes before sector 1's address field.
+    static CassoLinkCapture::Position  MakeSplicePosition (const std::vector<std::vector<Byte>> & junks, const std::vector<size_t> & syncs, size_t extraJunk, const std::vector<size_t> & earlySyncs = {})
+    {
+        static constexpr int     kSector      = 4;
+        static constexpr int     kLateSector  = 9;
+        static constexpr size_t  kFieldSyncs  = 24;
+        static constexpr size_t  kEpilog      = 2;
+        static constexpr Byte    kExtraValue  = 0xA6;
+        static constexpr size_t  kTenths      = 22;   // a whole revolution follows any start in a read
+
+        std::vector<std::vector<Byte>>  revolutions;
+        size_t                          after     = GetDataAt (kSector,     kFieldSyncs) + NibbleFormat::kDataNibbleCount + kEpilog;
+        size_t                          lateAfter = GetDataAt (kLateSector, kFieldSyncs) + NibbleFormat::kDataNibbleCount + kEpilog;
+        CassoLinkCapture::Position      position;
+
+
+
+        for (size_t read = 0; read < junks.size(); read++)
+        {
+            std::vector<Byte>  revolution = MakeStandardRevolution (0, kFieldSyncs);
+
+            if (extraJunk > 0)
+            {
+                revolution.erase  (revolution.begin() + (ptrdiff_t) lateAfter);
+                revolution.insert (revolution.begin() + (ptrdiff_t) lateAfter, extraJunk, kExtraValue);
+            }
+
+            revolution.erase  (revolution.begin() + (ptrdiff_t) after);
+            revolution.insert (revolution.begin() + (ptrdiff_t) after, junks[read].begin(), junks[read].end());
+            revolution.erase  (revolution.begin() + (ptrdiff_t) (after + junks[read].size()),
+                               revolution.begin() + (ptrdiff_t) (after + junks[read].size() + kFieldSyncs - syncs[read]));
+
+            if (!earlySyncs.empty())
+            {
+                size_t  sectorStart = GetDataAt (1, kFieldSyncs) - GetDataAt (0, kFieldSyncs);
+
+                revolution.erase (revolution.begin() + (ptrdiff_t) sectorStart, revolution.begin() + (ptrdiff_t) (sectorStart + kFieldSyncs - earlySyncs[read]));
+            }
+
+            revolutions.push_back (std::move (revolution));
+        }
+
+        position = MakeReadsOf (0, revolutions, kTenths);
+
+        MarkAsIwm (position);
+
+        return position;
+    }
+
+
+    //  The index in a framed track of the first byte that starts a weak
+    //  stretch, a lone 80 with the zero bits of the weak bytes after it,
+    //  or the track's length when the track has no weak stretch.
+    static size_t  FindWeakStretch (const std::vector<std::pair<Byte, size_t>> & framed)
+    {
+        static constexpr Byte    kWeakStart = 0x80;
+        static constexpr size_t  kLongRun   = 8 * 8;
+
+        size_t  at = 0;
+
+
+
+        while (at < framed.size() && !(framed[at].first == kWeakStart && framed[at].second >= kLongRun))
+        {
+            at++;
+        }
+
+        return at;
+    }
+
+
+    //  Junk after sector 4's data field that is different in every whole
+    //  read, and a sync run a byte shorter in the later two, so the stream of
+    //  the reads as they are is weak from the junk on into the syncs. The same
+    //  reads as a plain track are weak in the junk and no further: the sync
+    //  bytes after it are the first read's, and not weak.
+    TEST_METHOD (APlainTracksWeakStretchRunningIntoItsSyncs_IsWeakOnlyInTheJunk)
+    {
+        static constexpr size_t  kPlainJunk = 16;
+        static constexpr size_t  kSyncs     = 6;
+        static constexpr size_t  kPastPlain = kPlainJunk + 1;
+        static constexpr Byte    kFill      = 0xFF;
+        static constexpr Byte    kProlog    = 0xD5;
+
+        std::vector<std::vector<Byte>>        junks       = MakeSpliceJunks();
+        std::vector<size_t>                   syncs       { kSyncs, kSyncs - 1, kSyncs - 1 };
+        CassoLinkCapture::Position            plain       = MakeSplicePosition (junks, syncs, 0);
+        CassoLinkCapture::Position            past        = MakeSplicePosition (junks, syncs, kPastPlain);
+        CassoLinkCapture::Result              plainResult;
+        CassoLinkCapture::Result              pastResult;
+        std::vector<std::pair<Byte, size_t>>  plainFramed;
+        std::vector<std::pair<Byte, size_t>>  pastFramed;
+        size_t                                plainAt     = 0;
+        size_t                                pastAt      = 0;
+
+
+
+        Assert::IsTrue  (CassoLinkCapture::IsPlainTrack (plain), L"The track is plain");
+        Assert::IsFalse (CassoLinkCapture::IsPlainTrack (past),  L"With junk past a plain gap's, it isn't");
+
+        AssertSucceeded (CassoLinkCapture::BuildWoz ({ plain }, 0, "2026-12-03T00:00:00Z", 1, plainResult));
+        AssertSucceeded (CassoLinkCapture::BuildWoz ({ past },  0, "2026-12-03T00:00:00Z", 1, pastResult));
+
+        plainFramed = FrameTrack (plainResult.woz);
+        pastFramed  = FrameTrack (pastResult.woz);
+        plainAt     = FindWeakStretch (plainFramed);
+        pastAt      = FindWeakStretch (pastFramed);
+
+        Assert::IsTrue (pastAt  < pastFramed.size(),  L"The track that isn't plain is weak");
+        Assert::IsTrue (plainAt < plainFramed.size(), L"The plain track is weak in the junk");
+
+        //  The first weak byte has its seven zero bits, the others eight each.
+        Assert::AreEqual ((kPlainJunk - 1) * 8, plainFramed[plainAt].second, L"The plain track's stretch is the junk's bytes");
+        Assert::IsTrue   (pastFramed[pastAt].second > plainFramed[plainAt].second, L"The other track's stretch runs on into the syncs");
+
+        for (size_t each = 1; each <= kSyncs; each++)
+        {
+            Assert::AreEqual (kFill, plainFramed[plainAt + each].first, L"The syncs after the junk aren't weak");
+        }
+
+        Assert::AreEqual (kProlog, plainFramed[plainAt + kSyncs + 1].first, L"And the address field follows them");
+    }
+
+    //  The same junk and sync bytes, but the first read has a sync byte
+    //  fewer before sector 1 than the later two have, so the stream of the
+    //  reads as they are has a byte more than the first read's revolution
+    //  before sector 4's gap. The plain track is weak in that gap's junk all
+    //  the same, and in no sync byte after it.
+    TEST_METHOD (APlainTracksJunkAfterAByteTheRawStreamHasMore_IsWeak)
+    {
+        static constexpr size_t  kPlainJunk = 16;
+        static constexpr size_t  kSyncs     = 6;
+        static constexpr size_t  kEarly     = 24;
+        static constexpr Byte    kFill      = 0xFF;
+        static constexpr Byte    kProlog    = 0xD5;
+
+        std::vector<std::vector<Byte>>        junks       = MakeSpliceJunks();
+        std::vector<size_t>                   syncs       { kSyncs, kSyncs - 1, kSyncs - 1 };
+        std::vector<size_t>                   earlySyncs  { kEarly - 1, kEarly, kEarly };
+        CassoLinkCapture::Position            plain       = MakeSplicePosition (junks, syncs, 0, earlySyncs);
+        CassoLinkCapture::Result              result;
+        std::vector<std::pair<Byte, size_t>>  framed;
+        size_t                                weakAt      = 0;
+
+
+
+        Assert::IsTrue  (CassoLinkCapture::IsPlainTrack (plain), L"The track is plain");
+        AssertSucceeded (CassoLinkCapture::BuildWoz ({ plain }, 0, "2026-12-03T00:00:00Z", 1, result));
+
+        framed = FrameTrack (result.woz);
+        weakAt = FindWeakStretch (framed);
+
+        Assert::IsTrue   (weakAt < framed.size(), L"The junk is weak");
+        Assert::AreEqual ((kPlainJunk - 1) * 8, framed[weakAt].second, L"And only the junk");
+
+        for (size_t each = 1; each <= kSyncs; each++)
+        {
+            Assert::AreEqual (kFill, framed[weakAt + each].first, L"The syncs after it aren't weak");
+        }
+
+        Assert::AreEqual (kProlog, framed[weakAt + kSyncs + 1].first, L"And the address field follows them");
+    }
+
+    //  A track with an address field that doesn't end DE AA, as Ultima IV's
+    //  track 0 has, isn't plain, though sync bytes follow the field.
+    TEST_METHOD (ATrackWithAnAddressFieldWithNoEpilog_IsNotPlain)
+    {
+        static constexpr int     kSector  = 3;
+        static constexpr size_t  kEpilog  = 3;
+        static constexpr size_t  kBefore  = 3 + 8 + 3;
+
+        std::vector<Byte>           revolution = MakeStandardRevolution (0);
+        size_t                      ending     = GetDataAt (kSector) - kBefore;
+        CassoLinkCapture::Position  position;
+
+
+
+        std::fill (revolution.begin() + (ptrdiff_t) ending, revolution.begin() + (ptrdiff_t) (ending + kEpilog), (Byte) 0xFF);
+
+        position = MakeReadsOf (0, { revolution });
+
+        MarkAsIwm (position);
+
+        Assert::IsFalse (CassoLinkCapture::IsPlainTrack (position));
+    }
+
+
+    //  A plain track's stream is the same with reads at kZeroBitDelay after
+    //  its whole reads, as a capture made before plain tracks has, as without
+    //  them.
+    TEST_METHOD (APlainTracksStream_IsTheSameWithZeroBitReads)
+    {
+        static constexpr size_t  kStretch = 40;
+
+        std::vector<CassoLinkCapture::Position>  whole    { MakeStandardPosition (0) };
+        std::vector<CassoLinkCapture::Position>  zeroBits;
+        CassoLinkCapture::Result                 wholeResult;
+        CassoLinkCapture::Result                 zeroBitsResult;
+        DiskImage                                wholeWoz;
+        DiskImage                                zeroBitsWoz;
+
+
+
+        MarkAsIwm (whole[0]);
+
+        zeroBits = whole;
+
+        for (int each = 0; each < 2 * CassoLinkCapture::kZeroBitReads; each++)
+        {
+            std::vector<Byte>  read = whole[0].reads[1];
+
+            //  Reads at 10 cycles that read a stretch otherwise, which would
+            //  change a stream made from every read.
+            for (size_t at = 0; at < kStretch; at++)
+            {
+                read[read.size() / 2 + at] ^= 0x15;
+            }
+
+            zeroBits[0].reads.push_back (read);
+            zeroBits[0].delays.push_back (CassoLinkCapture::kZeroBitDelay);
+        }
+
+        Assert::IsTrue (CassoLinkCapture::IsPlainTrack (zeroBits[0]), L"The track is plain with the zero-bit reads");
+
+        AssertSucceeded (CassoLinkCapture::BuildWoz (whole,    0, "2026-12-03T00:00:00Z", 1, wholeResult));
+        AssertSucceeded (CassoLinkCapture::BuildWoz (zeroBits, 0, "2026-12-03T00:00:00Z", 1, zeroBitsResult));
+        AssertSucceeded (WozLoader::Load (wholeResult.woz,    wholeWoz));
+        AssertSucceeded (WozLoader::Load (zeroBitsResult.woz, zeroBitsWoz));
+
+        int     wholeTrack    = wholeWoz.ResolveQuarterTrack (0);
+        int     zeroBitsTrack = zeroBitsWoz.ResolveQuarterTrack (0);
+        size_t  bits          = wholeWoz.GetTrackBitCount (wholeTrack);
+
+        Assert::AreEqual (bits, zeroBitsWoz.GetTrackBitCount (zeroBitsTrack), L"The track is as long");
+
+        for (size_t at = 0; at < bits; at++)
+        {
+            Assert::AreEqual (wholeWoz.ReadBit (wholeTrack, at), zeroBitsWoz.ReadBit (zeroBitsTrack, at), std::format (L"And has the same bits: bit {} of {}", at, bits).c_str());
+        }
+    }
+
+
+    //  The index of the first byte of `sent` that differs from the model's,
+    //  for the assertion's message.
+    static std::wstring  DescribeMismatch (const std::vector<Byte> & sent, const std::vector<Byte> & expected)
+    {
+        size_t  at = 0;
+
+
+
+        while (at < sent.size() && at < expected.size() && sent[at] == expected[at])
+        {
+            at++;
+        }
+
+        return std::format (L"{} bytes sent, {} expected, first difference at {}", sent.size(), expected.size(), at);
+    }
+
+
+    //  `read` encoded by the module on an emulated 6502: the packets it sends
+    //  are byte for byte the ones Capture.s specifies, the values as tokens,
+    //  the marks in `encoding` and the last packet padded; and the PC decodes
+    //  them to the read. Returns the marks' length in bytes.
+    static size_t  AssertSendsTheEncoding (const std::vector<Byte> & read, Byte encoding, Byte delay = CaptureModuleCpu::kDelay10)
+    {
+        static constexpr size_t  kHeader = 6;
+        static constexpr size_t  kPacket = 5 + CaptureModuleModel::kPayload + 1;
+
+        CaptureModuleCpu   cpu;
+        std::vector<Byte>  encoded = CaptureModuleModel::EncodeValues (read);
+        size_t             values  = encoded.size();
+        std::vector<Byte>  payload;
+        std::vector<Byte>  decoded;
+        std::vector<Byte>  expected;
+
+
+
+        Assert::AreNotEqual ((size_t) 0, CaptureModuleModel::FindLength (read), L"the read repeats");
+
+        CaptureModuleModel::AppendMarks (read, delay, encoded);
+        Assert::AreEqual (encoding, encoded[values], L"the marks' encoding");
+
+        expected = CaptureModuleModel::BuildPackets (encoded);
+
+        cpu.Load();
+        cpu.Encode (read, delay);
+
+        Assert::AreEqual (LinkProgram::kCaptureModuleVersion, cpu.module[3], L"the module's version");
+        Assert::IsTrue (cpu.sent == expected, DescribeMismatch (cpu.sent, expected).c_str());
+
+        for (size_t start = 0; start + kPacket <= cpu.sent.size(); start += kPacket)
+        {
+            payload.insert (payload.end(), cpu.sent.begin() + start + kHeader, cpu.sent.begin() + start + kHeader + CaptureModuleModel::kPage);
+        }
+
+        Assert::IsTrue (CaptureStream::Decode (payload, read.size(), LinkProgram::kCaptureModuleVersion, decoded), L"the PC decodes it");
+        Assert::IsTrue (decoded == read, L"to the read");
+
+        Logger::WriteMessage (std::format ("{} bytes sent, {} of them the marks\n", cpu.sent.size(), encoded.size() - values - 1).c_str());
+
+        return encoded.size() - values - 1;
+    }
+
+
+    //  A read at 8 cycles marks about one byte in four at random. Its runs
+    //  are longer than RUNBUF, so its marks are sent as bits.
+    TEST_METHOD (AReadWithManyMarks_SendsItsMarksAsBits)
+    {
+        static constexpr uint32_t  kStrayShare = 4;
+
+        std::vector<Byte>  runs;
+        std::vector<Byte>  read = CaptureModuleModel::MakeRead (1234, kStrayShare, 1);
+
+
+
+        CaptureMarks::EncodeRuns (read, runs);
+        Assert::IsTrue (runs.size() > CaptureModuleModel::kRunRoom, std::format (L"{} bytes of runs", runs.size()).c_str());
+
+        Assert::AreEqual (CaptureModuleModel::kReadBytes / 8, AssertSendsTheEncoding (read, CaptureMarks::kBits));
+    }
+
+
+    //  A read at 10 cycles marks the sync bytes and few others, so its marks
+    //  are sent as runs, in a fraction of the bits' bytes.
+    TEST_METHOD (AReadWithFewMarks_SendsItsMarksAsRuns)
+    {
+        static constexpr uint32_t  kStrayShare = 500;
+
+        std::vector<Byte>  read  = CaptureModuleModel::MakeRead (77, kStrayShare, 3);
+        size_t             marks = AssertSendsTheEncoding (read, CaptureMarks::kRuns);
+
+
+
+        Logger::WriteMessage (std::format ("marks: {} bytes as runs, against {} as bits\n", marks, CaptureModuleModel::kReadBytes / 8).c_str());
+        Assert::IsTrue (marks < CaptureModuleModel::kReadBytes / 8);
+    }
+
+    //  A read at 8 cycles is sent as bits even when its runs would fit, and
+    //  a read with many marks takes fewer cycles at 8 than at 10, where its
+    //  runs are built until they pass RUNBUF's end.
+    TEST_METHOD (AReadAt8Cycles_SendsItsMarksAsBits_WithNoRunsBuilt)
+    {
+        static constexpr uint32_t  kFewStrays  = 500;
+        static constexpr uint32_t  kManyStrays = 4;
+
+        std::vector<Byte>  few     = CaptureModuleModel::MakeRead (77, kFewStrays, 3);
+        std::vector<Byte>  many    = CaptureModuleModel::MakeRead (1234, kManyStrays, 1);
+        CaptureModuleCpu   at8;
+        CaptureModuleCpu   at10;
+        uint64_t           spent8  = 0;
+        uint64_t           spent10 = 0;
+
+
+
+        Assert::AreEqual (CaptureModuleModel::kReadBytes / 8, AssertSendsTheEncoding (few, CaptureMarks::kBits, CaptureModuleCpu::kDelay8));
+
+        at8.Load();
+        spent8 = at8.cycles;
+        at8.Encode (many, CaptureModuleCpu::kDelay8);
+        spent8 = at8.cycles - spent8;
+
+        at10.Load();
+        spent10 = at10.cycles;
+        at10.Encode (many);
+        spent10 = at10.cycles - spent10;
+
+        Logger::WriteMessage (std::format ("{} cycles at 8, {} at 10 with the runs built\n", spent8, spent10).c_str());
+        Assert::IsTrue (at8.sent == at10.sent);
+        Assert::IsTrue (spent8 < spent10);
+    }
+
+
+    //  A read whose second turn has a sync byte more in a gap than the first:
+    //  the copies stop at the gap's end, a move of -1 is sent, and a copy
+    //  starts right after it.
+    TEST_METHOD (ATurnWithAByteMoreInAGap_IsSentWithAMoveToken)
+    {
+        std::vector<Byte>    turns  = CaptureModuleModel::MakeRead (0, 0, 5);
+        size_t               length = CaptureModuleModel::FindLength (turns);
+        size_t               extra  = length + 2000;
+        std::vector<Byte>    read;
+        std::vector<Byte>    encoded;
+        std::vector<size_t>  moves;
+
+
+
+        Assert::AreNotEqual ((size_t) 0, length);
+
+        while (!(turns[extra] == 0x7F && turns[extra + 1] == 0x7F))
+        {
+            extra++;
+        }
+
+        read.assign (turns.begin(), turns.begin() + extra);
+        read.push_back (turns[extra]);
+        read.insert (read.end(), turns.begin() + extra, turns.begin() + (turns.size() - 1));
+
+        AssertSendsTheEncoding (read, CaptureMarks::kRuns);
+
+        encoded = CaptureModuleModel::EncodeValues (read);
+        moves   = CaptureModuleModel::FindMoves (encoded, read.size());
+
+        Assert::AreEqual ((size_t) 1, moves.size(), L"one move");
+        Assert::AreEqual ((Byte) 0xFF, encoded[moves[0] + 2], L"of -1");
+        Assert::AreEqual ((Byte) 0, encoded[moves[0] + 3], L"and a copy after it");
+        Assert::IsTrue (encoded[moves[0] + 4] != 0 && encoded[moves[0] + 4] < 0x80, L"a copy, not a repeat or a move");
+    }
+
+
+    //  Two turns alike to the end of the read, and a read whose second turn
+    //  stops matching partway: neither has a move token.
+    TEST_METHOD (AReadWithNoByteMoreOrLess_IsSentWithNoMoveToken)
+    {
+        std::vector<Byte>  alike   = CaptureModuleModel::MakeRead (300, 0, 6);
+        std::vector<Byte>  unalike = alike;
+        uint32_t           seed    = 7;
+
+
+
+        for (size_t at = CaptureModuleModel::FindLength (alike) + 1500; at < unalike.size(); at++)
+        {
+            seed = seed * 1103515245u + 12345u;
+            unalike[at] = (Byte) (0x96 + (seed >> 16) % 0x69);
+        }
+
+        for (const std::vector<Byte> * read : { &alike, &unalike })
+        {
+            AssertSendsTheEncoding (*read, CaptureMarks::kRuns);
+            Assert::IsTrue (CaptureModuleModel::FindMoves (CaptureModuleModel::EncodeValues (*read), read->size()).empty());
+        }
+    }
+
+
+    //  A move token decodes to copies from the moved place, and a move to
+    //  the byte itself or before the read's first byte doesn't decode.
+    TEST_METHOD (Decode_AMoveToken_MovesTheCopysPredecessor)
+    {
+        const Byte         encoded[]  = { 3, 0, 0xD5, 0xAA, 0x96, 0xEB, 0x00, 0x00, 0x01, 0x00, 0x01, 0xFE, 0x00 };
+        const Byte         expected[] = { 0xD5, 0xAA, 0x96, 0xEB, 0x96, 0xEB, 0x96 };
+        const Byte         ahead[]    = { 3, 0, 0xD5, 0xAA, 0x96, 0x00, 0x00, 0x03 };
+        const Byte         before[]   = { 3, 0, 0xD5, 0xAA, 0x96, 0x00, 0x00, 0xFC };
+        std::vector<Byte>  bytes;
+        size_t             from       = 0;
+
+
+
+        Assert::IsTrue  (CaptureStream::Decode (encoded, std::size (expected), kBitsVersion, bytes));
+        Assert::IsTrue  (bytes == std::vector<Byte> (std::begin (expected), std::end (expected)));
+        Assert::IsFalse (CaptureStream::Decode (ahead, 6, kBitsVersion, bytes), L"A move to the byte itself");
+        Assert::IsFalse (CaptureStream::Decode (before, 6, kBitsVersion, bytes), L"A move before the first byte");
+
+        Assert::IsTrue  (CaptureStream::GetPredecessor (10, 4, -2, from));
+        Assert::AreEqual ((size_t) 4, from);
+        Assert::IsFalse (CaptureStream::GetPredecessor (10, 0, 0, from), L"No revolution");
+    }
+
+
+    //  capbuild's copies of the longest loop, one a page, and its RTS, fit
+    //  from CAPCODE to CAPBUF, and the module ends at or below CAPCODE.
+    TEST_METHOD (TheCaptureModulesLoops_FitBelowCapbuf)
+    {
+        CaptureModuleCpu  cpu;
+        size_t            copy  = 0;
+        size_t            pages = 0;
+
+
+
+        cpu.Load();
+
+        copy  = std::max (cpu.GetModuleSymbol ("copy12end") - cpu.GetModuleSymbol ("copy12"), cpu.GetModuleSymbol ("copy8end") - cpu.GetModuleSymbol ("copy8"));
+        pages = (cpu.GetModuleSymbol ("CAPEND") - cpu.GetModuleSymbol ("CAPBUF")) / CaptureModuleModel::kPage;
+
+        Assert::AreEqual (CassoLinkCodec::kCapturePages, pages, L"the PC's page count");
+        Assert::AreEqual ((size_t) CaptureModuleCpu::kCapBuf, (size_t) cpu.GetModuleSymbol ("CAPBUF"));
+        Assert::IsTrue (cpu.GetModuleSymbol ("CAPCODE") + pages * copy + 1 <= cpu.GetModuleSymbol ("CAPBUF"), L"the loops below CAPBUF");
+        Assert::IsTrue (LinkProgram::kModuleAddress + cpu.module.size() <= cpu.GetModuleSymbol ("CAPCODE"), L"the module below CAPCODE");
+    }
+
+
+    //  tokcopy's compare, from the cycles of a copy of RUNMAX values less
+    //  those of one of 3, at each place on a page: 17 cycles a value, and
+    //  one more for an operand past a page from its base.
+    TEST_METHOD (TheCopyCompare_TakesUnder19CyclesAValue)
+    {
+        static constexpr size_t  kLength = 6000;
+        static constexpr Word    kPage   = 0x8000;
+        static constexpr size_t  kShort  = 3;
+        static constexpr size_t  kLong   = 129;
+
+        CaptureModuleCpu  cpu;
+        uint64_t          total = 0;
+
+
+
+        cpu.Load();
+
+        for (size_t at = 0; at < CaptureModuleCpu::kReadBytes; at++)
+        {
+            cpu.Poke ((Word) (CaptureModuleCpu::kCapBuf + at), 0x96);
+        }
+
+        for (size_t y = 0; y < CaptureModuleModel::kPage; y++)
+        {
+            uint64_t  spent[2] = {};
+
+            for (size_t matched : { kShort, kLong })
+            {
+                uint64_t  start = 0;
+
+                cpu.Poke ((Word) (kPage + y + 3), (Byte) (matched == kShort ? 0xD5 : 0x96));
+                cpu.Poke (cpu.GetModuleSymbol ("ecount"), 0);
+                cpu.PokeWord (cpu.GetModuleSymbol ("esrc"),  kPage);
+                cpu.PokeWord (cpu.GetModuleSymbol ("epred"), (Word) (kPage - kLength));
+                cpu.Poke (cpu.GetModuleSymbol ("eyy"), (Byte) y);
+
+                start = cpu.cycles;
+                cpu.Call (cpu.GetModuleSymbol ("tokcopy"));
+                spent[matched == kShort ? 0 : 1] = cpu.cycles - start;
+            }
+
+            total += spent[1] - spent[0];
+        }
+
+        double  perValue = (double) total / (double) (CaptureModuleModel::kPage * (kLong - kShort));
+
+        Logger::WriteMessage (std::format ("copy compare: {:.2f} cycles a value\n", perValue).c_str());
+        Assert::IsTrue (perValue < 19.0, std::format (L"{:.2f} cycles a value", perValue).c_str());
+    }
+
+
+    //  The bytes of a packet's 256 go out faster than the line takes them: at
+    //  115,200 baud, a byte every 88 cycles of a 1.023 MHz 6502. The 6551
+    //  here is always ready, so the gap between two stores to its data
+    //  register is the send loop's time for a byte.
+    TEST_METHOD (APacketsBytes_AreSentFasterThanTheLine)
+    {
+        static constexpr uint64_t  kLineCycles = 88;
+        static constexpr size_t    kHeader     = 6;
+        static constexpr size_t    kPacket     = 5 + CaptureModuleModel::kPayload + 1;
+
+        CaptureModuleCpu   cpu;
+        std::vector<Byte>  read    = CaptureModuleModel::MakeRead (0, 0, 2);
+        uint64_t           slowest = 0;
+        uint64_t           total   = 0;
+        size_t             gaps    = 0;
+
+
+
+        cpu.Load();
+        cpu.Encode (read);
+
+        Assert::AreEqual ((size_t) 0, cpu.sent.size() % kPacket, L"whole packets");
+        Assert::IsTrue (cpu.sent.size() > kPacket, L"more than one packet");
+
+        for (size_t start = 0; start < cpu.sent.size(); start += kPacket)
+        {
+            for (size_t at = start + kHeader + 1; at < start + kHeader + CaptureModuleModel::kPage; at++)
+            {
+                uint64_t  gap = cpu.sentAt[at] - cpu.sentAt[at - 1];
+
+                slowest = std::max (slowest, gap);
+                total  += gap;
+                gaps++;
+            }
+        }
+
+        Logger::WriteMessage (std::format ("send loop: {} cycles a byte at most, {:.1f} on average\n", slowest, (double) total / (double) gaps).c_str());
+        Assert::IsTrue (slowest <= kLineCycles, std::format (L"{} cycles for a byte", slowest).c_str());
     }
 };

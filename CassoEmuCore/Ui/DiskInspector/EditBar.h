@@ -31,7 +31,6 @@ struct EditBarState
     std::wstring  applyBlocked;
     bool          isWaiting        = false;
     bool          isMachinePaused  = false;
-    bool          canUseB          = false;
     bool          hasChecksum      = true;    // false for an image with no checksums, as one of blocks
     bool          canSaveCopy      = true;    // false where a copy can't be made, as on a storage card
 };
@@ -44,12 +43,11 @@ struct EditBarState
 //
 //  EditBar
 //
-//  The row of editing controls above the Sector data tab's bytes: "Edit
-//  sector", "Recompute the checksum" for the selected sector, the count of
-//  bytes and sectors changed, "Discard sector", "Discard", "Save...",
-//  "Save as...", "Undo save" and "Redo save". The note between them has why
-//  the sector cannot be edited, why "Save..." is unavailable, or the result
-//  of the last save.
+//  The row of editing controls between the Sector data tab's header and its
+//  bytes: "Recompute the checksum" while editing, the count of bytes and
+//  sectors changed, "Undo save" and "Redo save". The note between them has why the sector cannot be edited,
+//  why saving is unavailable, or the result of the last save. The row is
+//  there whether or not a sector is being edited, so the bytes don't move.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -63,21 +61,15 @@ public:
 
     EditBar();
 
-    void  SetOnEdit          (ActionFn fn) { m_onEdit          = std::move (fn); }
     void  SetOnChecksum      (CheckFn fn)  { m_onChecksum      = std::move (fn); }
-    void  SetOnDiscardSector (ActionFn fn) { m_onDiscardSector = std::move (fn); }
-    void  SetOnDiscard       (ActionFn fn) { m_onDiscard       = std::move (fn); }
-    void  SetOnApply         (ActionFn fn) { m_onApply         = std::move (fn); }
-    void  SetOnSaveCopy      (ActionFn fn) { m_onSaveCopy      = std::move (fn); }
     void  SetOnUndoApplied   (ActionFn fn) { m_onUndoApplied   = std::move (fn); }
     void  SetOnRedoApplied   (ActionFn fn) { m_onRedoApplied   = std::move (fn); }
     void  SetOnPauseApply    (ActionFn fn) { m_onPauseApply    = std::move (fn); }
     void  SetOnCancelApply   (ActionFn fn) { m_onCancelApply   = std::move (fn); }
-    void  SetOnUseB          (ActionFn fn) { m_onUseB          = std::move (fn); }
 
     void  SetState (const EditBarState & state);
 
-    //  What an edit is made on, "sector" at first: the "Discard" button's
+    //  What an edit is made on, "sector" at first: the "Undo" button's
     //  label, the count and the tips.
     void  SetUnit  (const std::wstring & unit, const std::wstring & unitPlural);
     //  The tooltip for the control under a point, with why it is unavailable
@@ -92,6 +84,10 @@ public:
     int   GetRowCount (int widthPx, const DxuiDpiScaler & scaler) const;
     int   GetHeightPx (int widthPx, const DxuiDpiScaler & scaler) const;
 
+    //  The width the controls and the count take on one row, with no note;
+    //  -1 when there is a note, which takes a separate row.
+    int   GetInlineWidthPx (const DxuiDpiScaler & scaler) const;
+
     void  Layout (const RECT & boundsPx, const DxuiDpiScaler & scaler) override;
 
 private:
@@ -101,33 +97,21 @@ private:
     bool  HasControls         (const DxuiDpiScaler & scaler) const;
 
 private:
-    DxuiButton    * m_edit          = nullptr;
     DxuiCheckbox  * m_checksum      = nullptr;
     DxuiLabel     * m_count         = nullptr;
     DxuiLabel     * m_note          = nullptr;
-    DxuiButton    * m_discardSector = nullptr;
-    DxuiButton    * m_discard       = nullptr;
-    DxuiButton    * m_apply         = nullptr;
-    DxuiButton    * m_saveCopy      = nullptr;
     DxuiButton    * m_undoApplied   = nullptr;
     DxuiButton    * m_redoApplied   = nullptr;
     DxuiButton    * m_pauseApply    = nullptr;
     DxuiButton    * m_cancelApply   = nullptr;
-    DxuiButton    * m_useB          = nullptr;
-    ActionFn        m_onEdit;
     CheckFn         m_onChecksum;
-    ActionFn        m_onDiscardSector;
-    ActionFn        m_onDiscard;
-    ActionFn        m_onApply;
-    ActionFn        m_onSaveCopy;
     ActionFn        m_onUndoApplied;
     ActionFn        m_onRedoApplied;
     ActionFn        m_onPauseApply;
     ActionFn        m_onCancelApply;
-    ActionFn        m_onUseB;
     DxuiDpiScaler   m_layoutScaler;
     bool            m_hasLayout     = false;
-    std::wstring    m_applyBlocked;
+    bool            m_isLocked      = false;   // the checksum is always recomputed
     std::wstring    m_unit          = L"sector";
     std::wstring    m_units         = L"sectors";
 };

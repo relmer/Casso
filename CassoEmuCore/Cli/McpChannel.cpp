@@ -99,29 +99,10 @@ void McpChannel::Execute (const std::string & line, const std::string & mode, ui
 
 
 
-    result = McpChannelResult();
-
-    if (!m_client->WriteLine (DebugAttachRunner::BuildCommand (id, line, mode, budget, overwrite)))
+    if (!Send (id, DebugAttachRunner::BuildCommand (id, line, mode, budget, overwrite), timeoutMs, reply, result))
     {
-        result.isClosed = true;
         return;
     }
-
-    wait = ReadUntil (timeoutMs, [id] (const JsonValue & each, const std::string & type)
-    {
-        int  replyId = 0;
-
-        return type == "reply" && each.HasInt ("id", replyId) && replyId == id;
-    }, reply);
-
-    if (wait != Wait::Received)
-    {
-        result.isClosed   = wait == Wait::Closed;
-        result.isTimedOut = wait == Wait::TimedOut;
-        return;
-    }
-
-    ReadReply (reply, result);
 
     if (!reply.HasBool ("running", isRunning) || !isRunning)
     {
@@ -147,6 +128,110 @@ void McpChannel::Execute (const std::string & line, const std::string & mode, ui
     {
         PauseAfter (id, result);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  McpChannel::Query
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void McpChannel::Query (const std::string & line, DWORD timeoutMs, McpChannelResult & result)
+{
+    int64_t    id    = m_nextId++;
+    JsonValue  reply;
+
+
+
+    (void) Send (id, DebugAttachRunner::BuildCommand (id, line, "applewin", 0, false, false), timeoutMs, reply, result);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  McpChannel::LogCall
+//
+//  An mcpCall record. Casso's reply to it is read and skipped with whatever
+//  record arrives next, as a Casso without the record type replies with an
+//  error that is skipped the same way.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool McpChannel::LogCall (const std::string & tool, const JsonValue & arguments)
+{
+    std::vector<std::pair<std::string, JsonValue>>  members;
+    JsonWriter::Options                             options;
+    std::string                                     request;
+    HRESULT                                         hr      = S_OK;
+
+
+
+    members.emplace_back ("type", JsonValue (std::string ("mcpCall")));
+    members.emplace_back ("id",   JsonValue ((double) m_nextId++));
+    members.emplace_back ("tool", JsonValue (tool));
+
+    if (arguments.GetType() == JsonType::Object)
+    {
+        members.emplace_back ("arguments", arguments);
+    }
+
+    options.fPretty = false;
+    hr              = JsonWriter::Write (JsonValue (std::move (members)), options, request);
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+    return m_client->WriteLine (request);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  McpChannel::Send
+//
+//  A request and the reply with its id; false, with the result set, when the
+//  channel closed or no reply arrived in time.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool McpChannel::Send (int64_t id, const std::string & request, DWORD timeoutMs, JsonValue & reply, McpChannelResult & result)
+{
+    Wait  wait = Wait::Received;
+
+
+
+    result = McpChannelResult();
+
+    if (!m_client->WriteLine (request))
+    {
+        result.isClosed = true;
+        return false;
+    }
+
+    wait = ReadUntil (timeoutMs, [id] (const JsonValue & each, const std::string & type)
+    {
+        int  replyId = 0;
+
+        return type == "reply" && each.HasInt ("id", replyId) && replyId == id;
+    }, reply);
+
+    if (wait != Wait::Received)
+    {
+        result.isClosed   = wait == Wait::Closed;
+        result.isTimedOut = wait == Wait::TimedOut;
+        return false;
+    }
+
+    ReadReply (reply, result);
+    return true;
 }
 
 
@@ -216,13 +301,21 @@ void McpChannel::Start (const std::string & line, const std::string & mode, DWOR
 
 void McpChannel::ReadReply (const JsonValue & reply, McpChannelResult & result)
 {
-    const JsonValue  * text  = nullptr;
-    const JsonValue  * data  = nullptr;
-    const JsonValue  * error = nullptr;
+    const JsonValue  * text      = nullptr;
+    const JsonValue  * data      = nullptr;
+    const JsonValue  * error     = nullptr;
+    bool               isRunning = false;
 
 
 
     (void) reply.HasString ("status", result.status);
+
+    //  A run started from a pause doesn't send a resumed notification, so
+    //  the reply's running flag ends the pause.
+    if (reply.HasBool ("running", isRunning) && isRunning)
+    {
+        m_isPaused = false;
+    }
 
     if (reply.HasArray ("text", text))
     {

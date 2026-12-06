@@ -113,6 +113,10 @@ HRESULT SettingsPanelState::LoadFromMachine (
         m_original.prefs.externalDriveConnected = SecondDriveAttached();
     }
 
+    // A network card turned on in the machine's file with no MAC address
+    // gets one, as it does when it is turned on here.
+    AssignMissingMacs (m_original.hardware);
+
     m_current = m_original;
 
 Error:
@@ -205,10 +209,44 @@ bool SettingsPanelState::AreSerialPortOptionsChanged() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  IsLanguageCardRemovable
+//
+//  A machine whose definition has no Language Card, the ][ and ][+, takes one
+//  in slot 0 or runs without it. The //e's is on its main board.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SettingsPanelState::IsLanguageCardRemovable() const
+{
+    const MachineDefinition  * definition = MachineDefinitions::Find (m_machineName);
+    bool                       isBuiltIn  = false;
+
+
+
+    if (definition == nullptr)
+    {
+        return false;
+    }
+
+    for (const InternalDevice & device : definition->internalDevices)
+    {
+        isBuiltIn = isBuiltIn || device.type == kpszLanguageCardDevice;
+    }
+
+    return !isBuiltIn;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  RequiresReset
 //
-//  A reset is required iff the hardware-enable bits changed, or a storage
-//  card was put in, replaced, taken out, or its drives or images changed.
+//  A reset is required iff the hardware-enable bits changed, a storage card
+//  was put in, replaced, taken out, or its drives or images changed, or the
+//  Language Card was put in or taken out.
 //  Speed / color / sound / mechanism / write-protect, every serial
 //  connector's attachment the connectors open, the ImageWriter II's
 //  connector and the Uthernet II's settings are all live-applicable. A
@@ -263,6 +301,11 @@ bool SettingsPanelState::RequiresReset() const
         isSame  = before->serial == after->serial;
         changed = (before->device != after->device || before->path != after->path || !isSame) && !IsLiveSerialChange (before->device, after->device, isSame);
     }
+
+    changed = changed || m_original.prefs.languageCard != m_current.prefs.languageCard;
+
+    // Drives plugged into or unplugged from the disk port's chain.
+    changed = changed || ReadDiskPortChain (m_original.machinePorts) != ReadDiskPortChain (m_current.machinePorts);
 
     return changed;
 }
@@ -813,11 +856,26 @@ void SettingsPanelState::EditDiskPortChain (const std::function<void (std::vecto
 
 std::vector<std::string> SettingsPanelState::GetDiskPortChain() const
 {
+    return ReadDiskPortChain (m_current.machinePorts);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReadDiskPortChain
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::string> SettingsPanelState::ReadDiskPortChain (const std::vector<SettingsMachinePort> & ports)
+{
     std::vector<std::string>  devices;
 
 
 
-    for (const SettingsMachinePort & port : m_current.machinePorts)
+    for (const SettingsMachinePort & port : ports)
     {
         for (const auto & [key, value] : port.otherKeys)
         {
@@ -834,6 +892,88 @@ std::vector<std::string> SettingsPanelState::GetDiskPortChain() const
     }
 
     return devices;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetChangedDiskPort
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<SettingsMachinePort> SettingsPanelState::GetChangedDiskPort() const
+{
+    std::optional<SettingsMachinePort>  changed;
+    bool                                isChained = ReadDiskPortChain (m_original.machinePorts) != ReadDiskPortChain (m_current.machinePorts);
+
+
+
+    for (const SettingsMachinePort & port : m_current.machinePorts)
+    {
+        bool  isDiskPort = port.name == kpszDiskPortName;
+
+        if (isDiskPort && (isChained || port.device != SettingsJson::GetPortDevice (m_original.machinePorts, kpszDiskPortName)))
+        {
+            changed = port;
+        }
+    }
+
+    return changed;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetDiskPortDrives
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::string> SettingsPanelState::GetDiskPortDrives() const
+{
+    std::vector<std::string>  drives = GetDiskPortChain();
+
+
+
+    if (drives.empty() && SecondDriveAttached())
+    {
+        drives.push_back (kpszDiskIicDevice);
+    }
+
+    return drives;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetDiskPortDrives
+//
+//  A lone 5.25-inch drive is recorded as the port's device, as the second
+//  drive switch records it, so the two agree. Any other set is the chain.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SettingsPanelState::SetDiskPortDrives (std::vector<std::string> drives)
+{
+    bool  isLoneFloppy = drives.size() == 1 && drives[0] == kpszDiskIicDevice;
+
+
+
+    EditDiskPortChain ([] (std::vector<JsonValue> & chain) { chain.clear(); });
+    SetExternalDriveConnected (isLoneFloppy);
+
+    for (size_t i = 0; !isLoneFloppy && i < drives.size(); i++)
+    {
+        AddDiskPortDrive (drives[i]);
+    }
 }
 
 
@@ -946,7 +1086,130 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  SetSlotPortImage
+//  SetCassoFirmware
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT SettingsPanelState::SetCassoFirmware (size_t index, bool isOn)
+{
+    HRESULT                hr            = S_OK;
+    size_t                 hardwareCount = m_current.hardware.size();
+    const BlockCardSpec  * card          = nullptr;
+
+
+
+    CBR (index < hardwareCount);
+
+    card = BlockDeviceCatalog::FindCard (m_current.hardware[index].type);
+    CBR (card != nullptr && card->hasCassoFirmware);
+
+    m_current.hardware[index].cassoFirmware = isOn;
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetStockCards
+//
+//  The machine's slot cards as its stock config has them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<HardwareEntry> SettingsPanelState::GetStockCards() const
+{
+    std::vector<HardwareEntry>  stock;
+    HRESULT                     hr = SettingsJson::ExtractHardware (m_defaultJson, stock);
+
+
+
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+    return stock;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetSlotAdvice
+//
+////////////////////////////////////////////////////////////////////////////////
+
+SlotAdvice SettingsPanelState::GetSlotAdvice (int slot) const
+{
+    int  index = SlotCards::FindSlot (m_current.hardware, slot);
+
+
+
+    return (index >= 0) ? SlotCards::GetSlotAdvice (m_machineName, m_current.hardware[(size_t) index]) : SlotAdvice();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SettingsPanelState::SetSlotCard
+//
+//  Puts `device` in `slot`; a network card gets a MAC address.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT SettingsPanelState::SetSlotCard (int slot, const std::string & device, std::wstring & outError)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    hr = SlotCards::SetCard (m_current.hardware, m_machineName, slot, device, GetStockCards(), outError);
+    CHR (hr);
+
+    // A network card picked for the slot gets a MAC address.
+    AssignMissingMacs (m_current.hardware);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SettingsPanelState::AssignMissingMacs
+//
+//  Gives each turned-on network card without a MAC address a random one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SettingsPanelState::AssignMissingMacs (std::vector<HardwareEntry> & hardware)
+{
+    for (auto & entry : hardware)
+    {
+        if (entry.enabled && entry.type == kpszNetworkCardDevice && !entry.network.mac.IsSet())
+        {
+            entry.network.mac = m_connectors.MakeRandomMac();
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SettingsPanelState::SetSlotPortImage
 //
 //  The image on `port` of the card in `slot`.
 //
@@ -1238,6 +1501,8 @@ void SettingsPanelState::RefreshMergedJson (const JsonValue & mergedJson)
                        || !(staged[i].options == original->serial));
         }
 
+        std::optional<SettingsMachinePort>  stagedDiskPort = GetChangedDiskPort();
+
         m_current.machinePorts  = ports;
         m_original.machinePorts = ports;
 
@@ -1248,6 +1513,16 @@ void SettingsPanelState::RefreshMergedJson (const JsonValue & mergedJson)
                 HRESULT  hrSet = SetSerialAttachment (kPorts[i], staged[i]);
 
                 IGNORE_RETURN_VALUE (hrSet, S_OK);
+            }
+        }
+
+        // The Disk port page edits the disk port, so its staged drives are
+        // put back too.
+        for (SettingsMachinePort & port : m_current.machinePorts)
+        {
+            if (stagedDiskPort.has_value() && port.name == kpszDiskPortName)
+            {
+                port = *stagedDiskPort;
             }
         }
     }

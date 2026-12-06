@@ -5,8 +5,11 @@
 #include "DiskImageStore.h"
 #include "Core/StateReader.h"
 #include "Core/StateWriter.h"
-#include "Machines/Apple2/Common/NibblizationLayer.h"
+#include "Devices/Disk/Store/DiskFileCommit.h"
+#include "Machines/Apple2/Common/Denibblizer.h"
+#include "Machines/Apple2/Common/Nibblizer.h"
 #include "Machines/Apple2/Common/NibbleImageCodec.h"
+#include "Machines/Apple2/Common/TrackstarImageCodec.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 
 
@@ -85,6 +88,7 @@ void DiskImage::InitWholeTrackMap()
 
 
     m_quarterTrackMap.assign (kQuarterTrackCount, -1);
+    m_isWriteCenter.assign   (kQuarterTrackCount, false);
     m_layoutGeneration++;
 
     for (qt = 0; qt < kQuarterTrackCount; qt++)
@@ -182,6 +186,224 @@ int DiskImage::GetMappedSlot (int quarterTrack) const
 
 
     return inMap ? m_quarterTrackMap[quarterTrack] : -1;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PrepareQuarterTrackWrite
+//
+//  A Disk II head writes a band a little narrower than the spacing of whole
+//  tracks, so a write at track 2.5 overwrites the edges of tracks 2 and 3,
+//  not their centers. On a sector image every quarter track of a whole track
+//  maps to one slot, and a write at 2.5 into it would replace track 2. Here a
+//  write gets a new slot when its slot is also mapped from two or more
+//  quarter tracks away. A head on either side of a write reads mostly what
+//  was written, so those quarter tracks map to its slot, except one a write
+//  was centered on: a head there reads that band.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DiskImage::PrepareQuarterTrackWrite (int quarterTrack, size_t blankBitCount)
+{
+    int   slot      = -1;
+    int   center    = -1;
+    int   neighbor  = 0;
+    int   qt        = 0;
+    bool  inMap     = (quarterTrack >= 0 && quarterTrack < static_cast<int> (m_quarterTrackMap.size()));
+    bool  ownsSlot  = false;
+    bool  changed   = false;
+
+
+
+    if (!inMap)
+    {
+        return -1;
+    }
+
+    slot     = ResolveQuarterTrack (quarterTrack);
+    center   = GetSlotCenter (slot);
+    ownsSlot = (slot >= 0) && (center == quarterTrack || IsSlotWithinBand (slot, quarterTrack));
+
+    if (!ownsSlot)
+    {
+        slot = CreateWriteSlot (slot, blankBitCount);
+
+        if (slot < 0)
+        {
+            return ResolveQuarterTrack (quarterTrack);
+        }
+
+        m_quarterTrackMap[quarterTrack] = slot;
+        changed                         = true;
+    }
+
+    for (qt = 0; qt < static_cast<int> (m_quarterTrackMap.size()); qt++)
+    {
+        if (m_quarterTrackMap[qt] == slot)
+        {
+            m_isWriteCenter[qt] = false;
+        }
+    }
+
+    m_isWriteCenter[quarterTrack] = true;
+
+    for (neighbor = quarterTrack - 1; neighbor <= quarterTrack + 1; neighbor += 2)
+    {
+        bool  inRange = (neighbor >= 0 && neighbor < static_cast<int> (m_quarterTrackMap.size()));
+
+        if (!inRange || m_quarterTrackMap[neighbor] == slot)
+        {
+            continue;
+        }
+
+        if (GetSlotCenter (ResolveQuarterTrack (neighbor)) != neighbor)
+        {
+            m_quarterTrackMap[neighbor] = slot;
+            m_isWriteCenter[neighbor]   = false;
+            changed                     = true;
+        }
+    }
+
+    if (changed)
+    {
+        m_layoutGeneration++;
+    }
+
+    return slot;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetSlotCenter
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DiskImage::GetSlotCenter (int slot) const
+{
+    vector<int>  players;
+    int          center = -1;
+    int          qt     = 0;
+
+
+
+    if (slot < 0)
+    {
+        return -1;
+    }
+
+    for (qt = 0; qt < static_cast<int> (m_quarterTrackMap.size()); qt++)
+    {
+        if (m_quarterTrackMap[qt] != slot)
+        {
+            continue;
+        }
+
+        if (m_isWriteCenter[qt])
+        {
+            return qt;
+        }
+
+        if (center < 0 && qt % kQuarterTracksPerWholeTrack == 0)
+        {
+            center = qt;
+        }
+
+        players.push_back (qt);
+    }
+
+    if (center < 0 && !players.empty())
+    {
+        center = players[players.size() / 2];
+    }
+
+    return center;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsSlotWithinBand
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskImage::IsSlotWithinBand (int slot, int quarterTrack) const
+{
+    bool  within = true;
+    int   qt     = 0;
+
+
+
+    for (qt = 0; within && qt < static_cast<int> (m_quarterTrackMap.size()); qt++)
+    {
+        within = (m_quarterTrackMap[qt] != slot) || std::abs (qt - quarterTrack) <= 1;
+    }
+
+    return within;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CreateWriteSlot
+//
+//  The new slot goes after the last. A sector image's map has entries for
+//  whole tracks with no slot, past the last one. Entries for the new slot's
+//  index are cleared first, or those quarter tracks would read it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DiskImage::CreateWriteSlot (int fromSlot, size_t blankBitCount)
+{
+    int  slot = GetTrackCount();
+    int  qt   = 0;
+
+
+
+    if (slot >= kQuarterTrackCount)
+    {
+        return -1;
+    }
+
+    for (qt = 0; qt < static_cast<int> (m_quarterTrackMap.size()); qt++)
+    {
+        if (m_quarterTrackMap[qt] == slot)
+        {
+            m_quarterTrackMap[qt] = -1;
+            m_isWriteCenter[qt]   = false;
+        }
+    }
+
+    EnsureTrackSlots (slot + 1);
+
+    if (fromSlot >= 0)
+    {
+        m_trackBits[slot]      = m_trackBits[fromSlot];
+        m_trackBitCounts[slot] = m_trackBitCounts[fromSlot];
+        m_slotKind[slot]       = m_slotKind[fromSlot];
+        m_fluxTracks[slot]     = m_fluxTracks[fromSlot];
+    }
+    else
+    {
+        ResizeTrack (slot, blankBitCount);
+    }
+
+    MarkTrackDirty (slot);
+
+    return slot;
 }
 
 
@@ -351,6 +573,7 @@ void DiskImage::CommitPendingWrite()
 void DiskImage::ClearQuarterTrackMap()
 {
     m_quarterTrackMap.assign (kQuarterTrackCount, -1);
+    m_isWriteCenter.assign   (kQuarterTrackCount, false);
     m_layoutGeneration++;
 }
 
@@ -360,6 +583,7 @@ void DiskImage::SetQuarterTrackSlot (int quarterTrack, int slot)
     if (quarterTrack >= 0 && quarterTrack < static_cast<int> (m_quarterTrackMap.size()))
     {
         m_quarterTrackMap[quarterTrack] = slot;
+        m_isWriteCenter[quarterTrack]   = false;
         m_layoutGeneration++;
     }
 }
@@ -391,6 +615,33 @@ void DiskImage::EnsureTrackSlots (int slotCount)
         m_fluxTracks.resize           (slotCount);
         m_layoutGeneration++;
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetTrackSlotCount
+//
+//  Grows or shrinks every slot vector to a count, for a load that also
+//  replaces the quarter-track map, so no map entry is left past the end.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImage::SetTrackSlotCount (int slotCount)
+{
+    m_trackBits.resize            (slotCount);
+    m_trackBitCounts.resize       (slotCount, 0);
+    m_trackDirty.resize           (slotCount, false);
+    m_trackChangedByWriter.resize (slotCount, false);
+    m_trackGuestWritten.resize    (slotCount, false);
+    m_trackGeneration.resize      (slotCount, 0);
+    m_guestWriteCounts.resize     (slotCount, 0);
+    m_slotKind.resize             (slotCount, TrackKind::Bits);
+    m_fluxTracks.resize           (slotCount);
+    m_layoutGeneration++;
 }
 
 
@@ -782,7 +1033,7 @@ void DiskImage::ClearDirty()
 //  Serialize
 //
 //  For sector-based formats (DSK/DO/PO) this calls back into the
-//  NibblizationLayer to recover the flat sector image. For WOZ images it
+//  Denibblizer to recover the flat sector image. For WOZ images it
 //  re-emits a WOZ v2 byte image from the live per-track bit streams via
 //  WozLoader::Serialize, so guest writes round-trip on flush.
 //
@@ -799,7 +1050,7 @@ HRESULT DiskImage::Serialize (vector<Byte> & outBytes) const
         case DiskFormat::Dsk:
         case DiskFormat::Do:
         case DiskFormat::Po:
-            hr = NibblizationLayer::Denibblize (*this, m_format, outBytes);
+            hr = Denibblizer::Denibblize (*this, m_format, outBytes);
             break;
 
         case DiskFormat::Woz:
@@ -815,6 +1066,10 @@ HRESULT DiskImage::Serialize (vector<Byte> & outBytes) const
             //  format. The source bytes go in so untouched tracks are copied
             //  rather than re-derived.
             hr = NibbleImageCodec::Serialize (*this, m_rawSourceBytes, outBytes);
+            break;
+
+        case DiskFormat::App:
+            hr = TrackstarImageCodec::Serialize (*this, m_rawSourceBytes, outBytes);
             break;
 
         default:
@@ -911,7 +1166,7 @@ void DiskImage::SetLoadedForTest (bool loaded, bool dirty)
 //  LoadFromBytes
 //
 //  In-memory load entry point used by DiskImageStore and unit tests. The
-//  raw bytes are routed through the appropriate loader (NibblizationLayer
+//  raw bytes are routed through the appropriate loader (Nibblizer
 //  for DSK/DO/PO; WozLoader for WOZ). The cached raw bytes preserve the
 //  Phase 9 round-trip path until WOZ writeback lands.
 //
@@ -943,7 +1198,7 @@ void DiskImage::LoadFromBytes (DiskFormat fmt, const vector<Byte> & raw, const s
         case DiskFormat::Dsk:
         case DiskFormat::Do:
         case DiskFormat::Po:
-            hr = NibblizationLayer::Nibblize (raw, fmt, *this);
+            hr = Nibblizer::Nibblize (raw, fmt, *this);
             break;
 
         case DiskFormat::Woz:
@@ -952,6 +1207,10 @@ void DiskImage::LoadFromBytes (DiskFormat fmt, const vector<Byte> & raw, const s
 
         case DiskFormat::Nib:
             hr = NibbleImageCodec::Load (raw, *this);
+            break;
+
+        case DiskFormat::App:
+            hr = TrackstarImageCodec::Load (raw, *this);
             break;
 
         default:
@@ -1024,13 +1283,13 @@ Error:
 //
 //  LoadDsk
 //
-//  Thin shim — delegates to NibblizationLayer::NibblizeDsk.
+//  Calls Nibblizer::NibblizeDsk.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT DiskImage::LoadDsk (const vector<Byte> & raw)
 {
-    return NibblizationLayer::NibblizeDsk (raw, *this);
+    return Nibblizer::NibblizeDsk (raw, *this);
 }
 
 
@@ -1128,7 +1387,7 @@ HRESULT DiskImage::Flush()
         hr = Serialize (bytes);
         CHR (hr);
 
-        hr = DiskImageStore::WriteFileAtomically (m_filePath, bytes);
+        hr = DiskFileCommit::WriteFileAtomically (m_filePath, bytes);
         CHR (hr);
     }
 
@@ -1212,7 +1471,8 @@ uint64_t DiskImage::GetTrackGeneration (int track) const
 //  Every track in full: its bits, then whether it is a flux track and, if it
 //  is, its flux bytes. A sharing writer gets each track as buffers kept until
 //  the track's next write, so saves in between share them rather than copy
-//  them; the blob they stand for is the same.
+//  them, and the blob is the same either way. Then the quarter-track map
+//  and the write centers, which a write between whole tracks changes.
 //
 //  The dirty flags are not here. They say what the host file lacks, which a
 //  flush changes without the machine changing, so a snapshot that held them
@@ -1225,6 +1485,7 @@ HRESULT DiskImage::SaveState (StateWriter & writer) const
     constexpr size_t  kHeaderBytes = sizeof (uint64_t) + sizeof (uint32_t);
     Byte              header[kHeaderBytes];
     size_t            track        = 0;
+    size_t            qt           = 0;
     bool              isFlux       = false;
 
 
@@ -1279,6 +1540,14 @@ HRESULT DiskImage::SaveState (StateWriter & writer) const
 
     writer.WriteBool (m_imageWriteProtected);
     writer.WriteBool (m_userWriteProtected);
+
+    writer.WriteUInt32 (static_cast<uint32_t> (m_quarterTrackMap.size()));
+
+    for (qt = 0; qt < m_quarterTrackMap.size(); qt++)
+    {
+        writer.WriteUInt32 (static_cast<uint32_t> (m_quarterTrackMap[qt]));
+        writer.WriteBool   (m_isWriteCenter[qt]);
+    }
 
     return writer.EndSection();
 }
@@ -1362,12 +1631,15 @@ const DiskImage::SharedTrack & DiskImage::GetSharedTrack (size_t track) const
 //
 //  LoadState
 //
-//  The medium must already be mounted: a saved state whose loaded flag or
-//  track count differs from this image's belongs to another disk. Each track's
-//  byte size is capped before it is allocated, its bit count must fit in its
-//  bytes, and a flux track's bytes must be a whole stream, so a corrupt blob
-//  cannot size a buffer or send a reader past one. The tracks are read into a
-//  staging copy and committed only after the section closes cleanly.
+//  The medium must already be mounted: a saved state whose loaded flag
+//  differs from this image's is from another disk. A version 3 state has
+//  no quarter-track map, so its track count must match. From version 4 the
+//  slots and the map are as saved, which can add or remove the slots that
+//  writes between whole tracks made. Each track's byte size is capped before
+//  it is allocated, its bit count must fit in its bytes, and a flux track's
+//  bytes must be a whole stream, so a corrupt blob cannot size a buffer or
+//  send a reader past one. The tracks are read into a staging copy and
+//  committed only after the section closes cleanly.
 //
 //  A track whose bits or flux the load changes is marked dirty, and the dirty
 //  flags of the rest are kept: the host file holds what the disk held before
@@ -1391,6 +1663,14 @@ HRESULT DiskImage::LoadState (StateReader & reader)
     vector<TrackKind>     slotKinds;
     vector<vector<Byte>>  fluxBytes;
     uint32_t              diskTracks          = static_cast<uint32_t> (m_trackBits.size());
+    uint32_t              mapCount            = 0;
+    uint32_t              diskMapCount        = static_cast<uint32_t> (m_quarterTrackMap.size());
+    uint32_t              mapSlot             = 0;
+    uint32_t              qt                  = 0;
+    bool                  isCenter            = false;
+    bool                  hasMap              = false;
+    vector<int>           quarterTrackMap;
+    vector<bool>          isWriteCenter;
 
 
 
@@ -1404,8 +1684,10 @@ HRESULT DiskImage::LoadState (StateReader & reader)
     reader.ReadBool   (loaded);
     reader.ReadUInt32 (trackCount);
 
-    CBREx (loaded     == m_loaded,   HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
-    CBREx (trackCount == diskTracks, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+    hasMap = (version >= 4);
+
+    CBREx (loaded == m_loaded, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+    CBREx (trackCount == diskTracks || (hasMap && trackCount <= static_cast<uint32_t> (kQuarterTrackCount)), HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
     trackBits.resize      (trackCount);
     trackBitCounts.resize (trackCount, 0);
@@ -1421,8 +1703,37 @@ HRESULT DiskImage::LoadState (StateReader & reader)
     reader.ReadBool (imageWriteProtected);
     reader.ReadBool (userWriteProtected);
 
+    if (hasMap)
+    {
+        reader.ReadUInt32 (mapCount);
+        CBREx (mapCount == diskMapCount, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+        quarterTrackMap.resize (mapCount, -1);
+        isWriteCenter.resize   (mapCount, false);
+
+        for (qt = 0; qt < mapCount; qt++)
+        {
+            reader.ReadUInt32 (mapSlot);
+            reader.ReadBool   (isCenter);
+
+            // An empty quarter track is -1, saved as its unsigned bits.
+            quarterTrackMap[qt] = static_cast<int> (mapSlot);
+            isWriteCenter[qt]   = isCenter;
+
+            CBREx (quarterTrackMap[qt] >= -1 && quarterTrackMap[qt] < kQuarterTrackCount, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+        }
+    }
+
     hr = reader.EndSection();
     CHR (hr);
+
+    if (hasMap)
+    {
+        SetTrackSlotCount (static_cast<int> (trackCount));
+
+        m_quarterTrackMap.swap (quarterTrackMap);
+        m_isWriteCenter.swap   (isWriteCenter);
+    }
 
     for (track = 0; track < trackCount; track++)
     {

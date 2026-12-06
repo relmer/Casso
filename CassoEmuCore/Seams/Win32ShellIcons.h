@@ -4,6 +4,7 @@
 
 #include "Seams/IDiskPictures.h"
 #include "Seams/IShellIcons.h"
+#include "Ui/BitmapInkPen.h"
 
 
 
@@ -40,6 +41,8 @@ public:
     //  The size the icons are drawn at, in pixels.
     void  SetSizePx (int sizePx) override;
 
+    void  SetDarkSurface (bool isDark) override { m_isDarkSurface = isDark; }
+
     //  The window's DPI, nonzero once set: an icon with no image at the size
     //  asked for is then drawn at its own pixel size, centered, as Explorer
     //  draws it.
@@ -71,6 +74,10 @@ public:
     //  when some are ready; the window then calls TakeLoaded.
     void  LoadInBackground (HWND hwnd, UINT message);
 
+    //  As LoadInBackground, for the tree's per-path icons only. Every other
+    //  icon is read when it is asked for.
+    void  LoadTreeInBackground (HWND hwnd, UINT message);
+
     //  Moves the icons loaded since the last call into the cache. Whether
     //  there were any.
     bool  TakeLoaded();
@@ -86,6 +93,11 @@ public:
     std::shared_ptr<const DxuiIconImage>  GetForExtension (const std::wstring & extension) override;
     std::shared_ptr<const DxuiIconImage>  GetForKind      (Kind kind) override;
     std::shared_ptr<const DxuiIconImage>  GetForDiskImage (const std::wstring & path) override;
+
+    //  From s_kWrittenTapeFromPx up, the title is written on the cassette's
+    //  label, as the desk scene's recorder writes it. Smaller, the letters
+    //  are too small to read.
+    std::shared_ptr<const DxuiIconImage>  GetForTapeImage (const std::wstring & title) override;
     std::wstring                          GetTypeName     (const std::wstring & path, bool isDirectory) override;
     bool                                  GetDriveInfo    (const std::wstring & root, DriveInfo & outInfo) override;
 
@@ -118,12 +130,22 @@ private:
         std::shared_ptr<DxuiIconImage>   image;
     };
 
+    //  The folder of the last item a loader thread created. The items of one
+    //  folder are created relative to it, since parsing each path from the
+    //  desktop down costs about 10 ms an item in a OneDrive folder.
+    struct ParentFolder
+    {
+        std::wstring        path;
+        ComPtr<IShellItem>  item;
+    };
+
     std::shared_ptr<const DxuiIconImage>  Remember (const std::wstring & key, HICON icon, int overlay = 0);
     std::wstring                          GetSizedKey (const std::wstring & key) const { return std::to_wstring (m_sizePx) + L"|" + key; }
     std::shared_ptr<const DxuiIconImage>  LoadPicture      (const std::wstring & key, const std::wstring & file);
     std::shared_ptr<const DxuiIconImage>  Queue            (const std::wstring & key, const std::wstring & path, bool isDirectory, bool overlays, bool thumbnail = false, int sizePx = 0);
     bool                                  HasThumbnail     (const std::wstring & extension);
     std::shared_ptr<const DxuiIconImage>  GetIconForPath   (const std::wstring & path, bool isDirectory, bool overlays);
+    static bool                           IsPlainFolder    (const std::wstring & path);
     void                                  StoreIcon        (const std::wstring & key, std::shared_ptr<const DxuiIconImage> image);
     bool                                  IsFailureExpired (const std::wstring & key) const;
     void                                  RunLoader        ();
@@ -134,12 +156,13 @@ private:
     //  Overlays above this are a sync client's.
     static constexpr int  s_kLastWindowsOverlay = 3;
 
-    static constexpr int       s_kSmallThumbnailPx = 128;
-    static constexpr int       s_kLargeThumbnailPx = 256;
-    static constexpr int       s_kLoaderCount      = 3;
-    static constexpr uint64_t  s_kLoadBatchMs      = 100;
-    static constexpr size_t    s_kMaxCachedIcons   = 4096;
-    static constexpr uint64_t  s_kRetryFailedMs    = 30000;
+    static constexpr int       s_kSmallThumbnailPx  = 128;
+    static constexpr int       s_kLargeThumbnailPx  = 256;
+    static constexpr int       s_kLoaderCount       = 3;
+    static constexpr uint64_t  s_kLoadBatchMs       = 100;
+    static constexpr size_t    s_kMaxCachedIcons    = 4096;
+    static constexpr uint64_t  s_kRetryFailedMs     = 30000;
+    static constexpr int       s_kWrittenTapeFromPx = 96;
 
     static std::wstring                    GetCacheKey            (const std::wstring & path, bool isDirectory);
     static HICON                           LoadForPath            (const std::wstring & path, UINT sizeFlag, bool overlays = true, int * outOverlay = nullptr);
@@ -148,7 +171,8 @@ private:
     static HICON                           LoadByAttributes       (const std::wstring & path, bool isDirectory, int sizePx);
     static HICON                           LoadLargerByAttributes (bool isDirectory, int sizePx);
     static HICON                           LoadShellItemIcon      (const std::wstring & path, int sizePx, SIIGBF flags);
-    static HICON                           LoadThumbnail          (const std::wstring & path, int sizePx);
+    static HICON                           LoadThumbnail          (ParentFolder & parent, const std::wstring & path, int sizePx);
+    static HRESULT                         CreateItem             (ParentFolder & parent, const std::wstring & path, REFIID iid, void ** outItem);
     static int                             GetOverlayIndex        (const std::wstring & path);
     static HICON                           LoadForShellName       (const std::wstring & name, bool overlays, int * outOverlay = nullptr);
     static std::shared_ptr<DxuiIconImage>  Rasterize              (HICON icon, int sizePx, UINT dpi = 0);
@@ -165,8 +189,9 @@ private:
     static float                                 GetRoundedCoverage (int x, int y, int side, float radius);
     static HRESULT                               DrawLetterCoverage (wchar_t letter, int side, std::vector<uint8_t> & outCoverage);
 
-    int                                                                      m_sizePx = kDefaultSizePx;
-    UINT                                                                     m_dpi    = 0;
+    int                                                                      m_sizePx        = kDefaultSizePx;
+    UINT                                                                     m_dpi           = 0;
+    bool                                                                     m_isDarkSurface = true;
     std::unordered_map<std::wstring, std::shared_ptr<const DxuiIconImage>>  m_cache;
     std::unordered_map<std::wstring, uint64_t>                              m_failedAt;   // GetTickCount64 of a per-path icon that failed to load
     std::unordered_map<std::wstring, std::wstring>                          m_typeNames;
@@ -174,6 +199,7 @@ private:
     std::unordered_map<std::wstring, std::shared_ptr<const DxuiIconImage>>  m_lastThumbnails;   // by path, the last made, drawn until the one at a new size is ready
     bool                                                                    m_thumbnails = false;
     IDiskPictures                                                         * m_pictures   = nullptr;
+    BitmapInkPen                                                            m_inkPen;   // writes a tape recording's title on its cassette
 
     //  The background loader. Requests and results pass under the lock;
     //  m_pending holds the keys asked for and not yet taken.
@@ -181,6 +207,7 @@ private:
     UINT                              m_notifyMessage = 0;
     std::vector<std::thread>          m_loaders;
     bool                              m_plainFolders  = false;
+    bool                              m_treeOnly      = false;
     std::mutex                        m_lock;
     std::condition_variable           m_wake;
     std::deque<Request>               m_requests;

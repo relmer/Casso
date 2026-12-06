@@ -52,9 +52,15 @@ private:
     void  RunFind       (const DiskSearchQuery & query);
     void  SyncFindMarks ();
     void  SelectHit     (const SearchHit & hit);
+    void  SelectHitB    (const SearchHit & hit);
+
+    void                  AddImageHits (bool isRead);
+    const DiskAnalysis &  GetSearched  () const;
+    const DiskAnalysis *  GetSecond    () const;
 
     InspectorSession         & m_session;
     IInspectorComponentHost  & m_host;
-    FindBar                  * m_findBar     = nullptr;
-    InspectorTableView       * m_findResults = nullptr;
+    FindBar                  * m_findBar       = nullptr;
+    InspectorTableView       * m_findResults   = nullptr;
+    bool                       m_isImageColumn = false;
 };

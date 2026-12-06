@@ -2,6 +2,7 @@
 
 #include "CassoExplorer/CassoExplorerNewDiskDialog.h"
 #include "Core/TextEncoding.h"
+#include "Devices/Disk/DiskCreateCommand.h"
 #include "Machines/Apple2/Common/HfsWriter.h"
 #include "Machines/Apple2/Common/PascalVolume.h"
 #include "Machines/Apple2/Common/StockBootDisks.h"
@@ -18,6 +19,7 @@ static constexpr const wchar_t *  s_kpszDos32VolumeTip  = L"DOS 3.2: a volume nu
 static constexpr const wchar_t *  s_kpszProDosVolumeTip = L"ProDOS: up to 15 letters, digits and periods, starting with a letter. Leave it blank for NEWDISK.";
 static constexpr const wchar_t *  s_kpszPascalVolumeTip = L"Apple Pascal: up to 7 characters, with no spaces or any of $ = ? , : [ ]. Leave it blank for NEWDISK.";
 static constexpr const wchar_t *  s_kpszHfsVolumeTip    = L"HFS: up to 27 characters, with no colon. Leave it blank for Untitled.";
+static constexpr const wchar_t *  s_kpszCustomSizeTip   = L"An HFS size from 400K to 4G, written as K, M, or G, such as 1500M.";
 
 
 
@@ -121,7 +123,13 @@ std::string CassoExplorerNewDiskChoices::MakeBootSource (int formatIndex, int cp
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DiskOperations::NewDiskRequest CassoExplorerNewDiskChoices::MakeRequest (int formatIndex, int containerIndex, const std::wstring & volume, bool bootable, int sizeIndex)
+DiskOperations::NewDiskRequest CassoExplorerNewDiskChoices::MakeRequest (
+    int                   formatIndex,
+    int                   containerIndex,
+    const std::wstring  & volume,
+    bool                  bootable,
+    int                   sizeIndex,
+    const std::wstring  & customSize)
 {
     DiskOperations::NewDiskRequest  request;
     int                             formats    = (int) ARRAYSIZE (kFormats);
@@ -133,7 +141,8 @@ DiskOperations::NewDiskRequest CassoExplorerNewDiskChoices::MakeRequest (int for
     request.containerType = kContainers[(containerIndex >= 0 && containerIndex < containers) ? containerIndex : 0].value;
     request.volumeName    = TextEncoding::WideToNarrow (volume);
     request.bootable      = bootable && request.formatName != "none" && request.formatName != "dos32";
-    request.sizeName      = kSizes[(sizeIndex >= 0 && sizeIndex < (int) ARRAYSIZE (kSizes)) ? sizeIndex : 0].value;
+    request.sizeName      = (sizeIndex == kSizeCustom) ? TextEncoding::WideToNarrow (customSize)
+                                                       : kSizes[(sizeIndex >= 0 && sizeIndex < (int) ARRAYSIZE (kSizes)) ? sizeIndex : 0].value;
 
     return request;
 }
@@ -152,10 +161,12 @@ std::wstring CassoExplorerNewDiskChoices::ApplyExtension (const std::wstring & n
 {
     int           containers = (int) ARRAYSIZE (kContainers);
     const char  * extension  = kContainers[(containerIndex >= 0 && containerIndex < containers) ? containerIndex : 0].value;
+    int           container  = 0;
+    int           format     = 0;
 
 
 
-    if (name.rfind (L'.') != std::wstring::npos)
+    if (GetChoicesForExtension (name, container, format))
     {
         return name;
     }
@@ -194,6 +205,7 @@ bool CassoExplorerNewDiskChoices::GetChoicesForExtension (const std::wstring & n
         { L".2mg",  6, kFormatProDos },
         { L".dc42", 7, kFormatProDos },
         { L".d13",  8, kFormatDos32  },
+        { L".app",  9, kFormatDos33  },
     };
 
     size_t  dot = name.rfind (L'.');
@@ -333,28 +345,52 @@ std::wstring CassoExplorerNewDiskChoices::ValidateVolume (int formatIndex, const
 //
 //  A disk larger than 140K, and any hard disk, 2IMG or Disk Copy 4.2 image, is
 //  a ProDOS or HFS volume; a large one is written in a container with blocks
-//  in order, and a Disk Copy 4.2 image is 800K. An HFS volume is 800K or
-//  larger. DOS 3.2 and the 13-sector image go together.
+//  in order, and a Disk Copy 4.2 image is 400K, 720K, 800K or 1.44 MB. An HFS
+//  volume is 400K or larger, and only HFS goes past 32 MB, in a .hdv or a .2mg image under 4 GB.
+//  DOS 3.2 and the 13-sector image go together.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring CassoExplorerNewDiskChoices::ValidateSize (int formatIndex, int containerIndex, int sizeIndex)
+std::wstring CassoExplorerNewDiskChoices::ValidateSize (int formatIndex, int containerIndex, int sizeIndex, const std::wstring & customSize)
 {
-    constexpr int  kSize800K = 1;
+    constexpr uint32_t  k140KBlocks      = 280;
+    constexpr uint32_t  k400KBlocks      = 800;
+    constexpr uint32_t  k720KBlocks      = 1440;
+    constexpr uint32_t  k800KBlocks      = 1600;
+    constexpr uint32_t  k1440KBlocks     = 2880;
+    constexpr uint32_t  kProDosMaxBlocks = 65535;
+    constexpr uint64_t  kBlockBytes      = 512;
 
 
 
     int           containers = (int) ARRAYSIZE (kContainers);
     std::string   container  = kContainers[(containerIndex >= 0 && containerIndex < containers) ? containerIndex : 0].value;
     bool          isLarge    = sizeIndex > 0;
+    bool          isCustom   = sizeIndex == kSizeCustom;
     bool          blockOnly  = container == "hdv" || container == "2mg" || container == "dc42";
+    std::string   sizeName   = isCustom ? TextEncoding::WideToNarrow (customSize) : std::string (kSizes[(sizeIndex >= 0 && sizeIndex <= kSizeCustom) ? sizeIndex : 0].value);
+    uint32_t      blocks     = k140KBlocks;
+    bool          typed      = !isCustom || !sizeName.empty();
+    bool          parsed     = !isLarge || (typed && DiskCreateCommand::TryParseHfsSize (sizeName, blocks));
     std::wstring  error;
 
 
 
-    if ((container == "d13") != (formatIndex == kFormatDos32))
+    if (isCustom && formatIndex != kFormatHfs)
     {
-        error = L"A DOS 3.2 disk is written as a .d13 image, and a .d13 image is a DOS 3.2 disk.";
+        error = L"Only an HFS volume takes a custom size.";
+    }
+    else if (!parsed)
+    {
+        error = L"An HFS size is 400K to 4G, written as K, M, or G, such as 1500M.";
+    }
+    else if (container == "d13" && formatIndex != kFormatDos32)
+    {
+        error = L"A .d13 image is a DOS 3.2 disk.";
+    }
+    else if (formatIndex == kFormatDos32 && container != "d13" && container != "app")
+    {
+        error = L"A DOS 3.2 disk is written as a .d13 or .app image.";
     }
     else if (isLarge && formatIndex == kFormatDos32)
     {
@@ -362,19 +398,31 @@ std::wstring CassoExplorerNewDiskChoices::ValidateSize (int formatIndex, int con
     }
     else if (!isLarge && formatIndex == kFormatHfs)
     {
-        error = L"An HFS volume is 800K or larger.";
+        error = L"An HFS volume is 400K or larger.";
     }
     else if ((isLarge || blockOnly) && !IsProDosFamily (formatIndex) && formatIndex != kFormatHfs)
     {
         error = L"Disks larger than 140K, and hard disk, 2IMG and Disk Copy 4.2 images, are ProDOS or HFS volumes.";
     }
+    else if (blocks > kProDosMaxBlocks && formatIndex != kFormatHfs)
+    {
+        error = L"A ProDOS volume is 32 MB or smaller. Larger sizes are for HFS.";
+    }
     else if (isLarge && !blockOnly && container != "po")
     {
         error = L"A disk larger than 140K is written as a .po, .hdv, .2mg or .dc42 image.";
     }
-    else if (container == "dc42" && sizeIndex != kSize800K)
+    else if (container == "dc42" && blocks != k400KBlocks && blocks != k720KBlocks && blocks != k800KBlocks && blocks != k1440KBlocks)
     {
-        error = L"A Disk Copy 4.2 image is an 800K disk.";
+        error = L"A Disk Copy 4.2 image is a 400K, 720K, 800K or 1.44 MB disk.";
+    }
+    else if (blocks > kProDosMaxBlocks && container != "hdv" && container != "2mg")
+    {
+        error = L"A volume over 32 MB is written as a .hdv or .2mg image.";
+    }
+    else if (container == "2mg" && (uint64_t) blocks * kBlockBytes > UINT32_MAX)
+    {
+        error = L"A .2mg image is smaller than 4 GB. Use .hdv for a 4 GB volume.";
     }
 
     return error;
@@ -467,6 +515,8 @@ void CassoExplorerNewDiskPanel::Init (const Children & children, bool showNameRo
     Adopt (*children.format);
     Adopt (*children.sizeLabel);
     Adopt (*children.size);
+    Adopt (*children.customLabel);
+    Adopt (*children.custom);
     Adopt (*children.sizeError);
     Adopt (*children.volumeLabel);
     Adopt (*children.volume);
@@ -484,6 +534,8 @@ void CassoExplorerNewDiskPanel::Init (const Children & children, bool showNameRo
     children.container->SetVisible (showNameRows);
     children.sizeLabel->SetVisible (showNameRows);
     children.size->SetVisible (showNameRows);
+    children.customLabel->SetVisible (false);
+    children.custom->SetVisible (false);
     children.sizeError->SetVisible (showNameRows);
 }
 
@@ -592,7 +644,21 @@ int CassoExplorerNewDiskPanel::ArrangeRows (const RECT & bounds, const DxuiDpiSc
             m_kids.size->Layout      (RECT { fieldX, y, bounds.right, y + row }, scaler);
         }
 
-        y  += row;
+        y += row;
+
+        if (m_kids.custom->IsVisible())
+        {
+            y += gap;
+
+            if (place)
+            {
+                m_kids.customLabel->Layout (RECT { bounds.left, y, fieldX, y + row }, scaler);
+                m_kids.custom->Layout      (RECT { fieldX, y, bounds.right, y + row }, scaler);
+            }
+
+            y += row;
+        }
+
         err = GetErrorHeightPx (*m_kids.sizeError, fieldW, scaler);
         y  += (err > 0) ? errTop : 0;
 
@@ -687,7 +753,7 @@ int CassoExplorerNewDiskPanel::GetErrorHeightPx (const DxuiFieldError & error, i
 
 bool CassoExplorerNewDiskPanel::OnMouse (const DxuiMouseEvent & ev)
 {
-    IDxuiControl *  fields[] = { m_kids.container, m_kids.format, m_kids.size, m_kids.system, m_kids.name, m_kids.volume, m_kids.bootable, m_kids.image };
+    IDxuiControl *  fields[] = { m_kids.container, m_kids.format, m_kids.size, m_kids.system, m_kids.name, m_kids.custom, m_kids.volume, m_kids.bootable, m_kids.image };
     bool            handled  = false;
 
 
@@ -738,7 +804,7 @@ bool CassoExplorerNewDiskPanel::OnMouse (const DxuiMouseEvent & ev)
 
 void CassoExplorerNewDiskPanel::UpdateTooltip (int x, int y)
 {
-    IDxuiControl *  fields[] = { m_kids.name, m_kids.container, m_kids.format, m_kids.size, m_kids.volume, m_kids.bootable, m_kids.system, m_kids.image };
+    IDxuiControl *  fields[] = { m_kids.name, m_kids.container, m_kids.format, m_kids.size, m_kids.custom, m_kids.volume, m_kids.bootable, m_kids.system, m_kids.image };
     int64_t         now      = (int64_t) GetTickCount64();
     POINT           pt       = { x, y };
     DxuiTip         tip;
@@ -780,7 +846,7 @@ void CassoExplorerNewDiskDialog::OnCreate()
 
 
 
-    for (DxuiLabel * label : { &m_nameLabel, &m_containerLabel, &m_formatLabel, &m_sizeLabel, &m_volumeLabel, &m_fileLabel, &m_fileName, &m_systemLabel, &m_imageLabel })
+    for (DxuiLabel * label : { &m_nameLabel, &m_containerLabel, &m_formatLabel, &m_sizeLabel, &m_customLabel, &m_volumeLabel, &m_fileLabel, &m_fileName, &m_systemLabel, &m_imageLabel })
     {
         ExplorerTextStyles::Apply (*label, ExplorerTextStyles::kFormLabel);
         label->SetTextAlign (DxuiTextHAlign::Left, DxuiTextVAlign::Center);
@@ -790,6 +856,7 @@ void CassoExplorerNewDiskDialog::OnCreate()
     m_containerLabel.SetText (L"Image type:");
     m_formatLabel.SetText    (L"Format:");
     m_sizeLabel.SetText      (L"Size:");
+    m_customLabel.SetText    (L"Custom size:");
     m_volumeLabel.SetText    (L"Volume:");
     m_fileLabel.SetText      (m_appleDrive ? L"Drive:" : L"File:");
     m_systemLabel.SetText    (L"CP/M system:");
@@ -800,7 +867,7 @@ void CassoExplorerNewDiskDialog::OnCreate()
 
     m_fileName.SetText       (m_target);
 
-    for (DxuiTextInput * input : { &m_name, &m_volume, &m_image })
+    for (DxuiTextInput * input : { &m_name, &m_custom, &m_volume, &m_image })
     {
         input->SetTheme        (m_theme);
         input->SetHwnd         (GetHwnd());
@@ -859,6 +926,9 @@ void CassoExplorerNewDiskDialog::OnCreate()
 
     m_image.SetPlaceholder (L"The stock boot disk");
 
+    m_custom.SetPlaceholder (L"1500M");
+    m_custom.SetMaxLength   (CassoExplorerNewDiskChoices::kMaxCustomSizeLength);
+
     kids.nameLabel      = &m_nameLabel;
     kids.name           = &m_name;
     kids.nameError      = &m_nameError;
@@ -868,6 +938,8 @@ void CassoExplorerNewDiskDialog::OnCreate()
     kids.format         = &m_format;
     kids.sizeLabel      = &m_sizeLabel;
     kids.size           = &m_size;
+    kids.customLabel    = &m_customLabel;
+    kids.custom         = &m_custom;
     kids.sizeError      = &m_sizeError;
     kids.volumeLabel    = &m_volumeLabel;
     kids.volume         = &m_volume;
@@ -900,6 +972,10 @@ void CassoExplorerNewDiskDialog::OnCreate()
         {
             tip = s_kpszNameTip;
         }
+        else if (field == &m_custom)
+        {
+            tip = s_kpszCustomSizeTip;
+        }
         else if (field == &m_volume)
         {
             int  format = m_format.GetSelectedIndex();
@@ -923,7 +999,7 @@ void CassoExplorerNewDiskDialog::OnCreate()
         m_outcome.fileName  = CassoExplorerNewDiskChoices::ApplyExtension (m_name.GetText(), m_container.GetSelectedIndex());
         m_outcome.request   = CassoExplorerNewDiskChoices::MakeRequest (m_format.GetSelectedIndex(), m_container.GetSelectedIndex(),
                                                                   m_volume.GetText(), m_bootable.IsChecked(),
-                                                                  m_formatMode ? 0 : m_size.GetSelectedIndex());
+                                                                  m_formatMode ? 0 : m_size.GetSelectedIndex(), m_custom.GetText());
         m_outcome.request.bootableFrom = m_outcome.request.bootable
                                        ? CassoExplorerNewDiskChoices::MakeBootSource (m_format.GetSelectedIndex(), m_system.GetSelectedIndex(), m_image.GetText())
                                        : std::string();
@@ -946,7 +1022,8 @@ void CassoExplorerNewDiskDialog::OnCreate()
     m_validator.AddField ([this]()
     {
         return m_formatMode ? std::wstring()
-                            : CassoExplorerNewDiskChoices::ValidateSize (m_format.GetSelectedIndex(), m_container.GetSelectedIndex(), m_size.GetSelectedIndex());
+                            : CassoExplorerNewDiskChoices::ValidateSize (m_format.GetSelectedIndex(), m_container.GetSelectedIndex(), m_size.GetSelectedIndex(),
+                                                                                      m_custom.GetText());
     }, &m_sizeError);
 
     m_validator.SetConfirmButton (m_ok);
@@ -1034,6 +1111,7 @@ void CassoExplorerNewDiskDialog::Revalidate()
     int   format    = m_format.GetSelectedIndex();
     bool  hasVolume = format != CassoExplorerNewDiskChoices::kFormatNone && format != CassoExplorerNewDiskChoices::kFormatCpm;
     bool  hasName   = CassoExplorerNewDiskChoices::IsProDosFamily (format) || format == CassoExplorerNewDiskChoices::kFormatPascal;
+    bool  isCustom  = m_size.GetSelectedIndex() == CassoExplorerNewDiskChoices::kSizeCustom;
     bool  valid     = false;
 
 
@@ -1050,6 +1128,9 @@ void CassoExplorerNewDiskDialog::Revalidate()
     m_system.SetEnabled      (m_bootable.IsChecked() && format == CassoExplorerNewDiskChoices::kFormatCpm);
     m_imageLabel.SetEnabled  (m_bootable.IsChecked());
     m_image.SetEnabled       (m_bootable.IsChecked());
+
+    m_customLabel.SetVisible (!m_formatMode && isCustom);
+    m_custom.SetVisible      (!m_formatMode && isCustom);
 
     valid = m_validator.Revalidate();
     IGNORE_RETURN_VALUE (valid, true);

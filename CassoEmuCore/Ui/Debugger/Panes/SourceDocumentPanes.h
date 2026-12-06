@@ -25,13 +25,13 @@ class SourcePane;
 class SourceDocumentPane : public IDebuggerPane
 {
 public:
-    SourceDocumentPane (IDebuggerPaneHost & host, SourceDocumentGroup & group, int slot);
+    SourceDocumentPane (const DebuggerPaneParts & parts, SourceDocumentGroup & group, int slot);
     ~SourceDocumentPane() override;
 
     SourcePane         & GetModel      () const { return *m_model; }
     DxuiTextView       * GetView       () const { return m_view; }
     DxuiToolbar        * GetBar        () const { return m_bar.GetBar(); }
-    DxuiInfoBanner     * GetBanner     () const { return m_banner; }
+    DxuiInfoBar        * GetBanner     () const { return m_banner; }
     DebuggerPaneFrame  * GetFrame      () const { return m_frame.get(); }
     bool                 IsShown       () const { return m_isShown; }
     bool                 IsBannerShown () const { return m_isBannerShown; }
@@ -70,12 +70,22 @@ public:
     void         AddContentMenuItems (POINT clientPx, PaneMenuItems & items) override;
 
 private:
+    IDebuggerWindowHost * const         & m_windowHost;
+    DxuiWindow                          & m_paneWindow;
+    IPaneViews                          & m_paneViews;
+    IPaneBars                           & m_paneBars;
+    IPaneRouting                        & m_paneRouting;
+    IPaneTabs                           & m_paneTabs;
+    IPaneNavigator                      & m_paneNavigator;
+    IPaneCommands                       & m_paneCommands;
+    const LatestSnapshot                & m_latest;
+    const DebuggerPaneLook              & m_look;
     SourceDocumentGroup                 & m_group;
     int                                   m_slot          = 0;
     std::wstring                          m_id;
     PaneBarSlot                           m_bar;
     DxuiTextView                        * m_view          = nullptr;
-    DxuiInfoBanner                      * m_banner        = nullptr;
+    DxuiInfoBar                         * m_banner        = nullptr;
     std::unique_ptr<SourcePane>           m_model;
     std::unique_ptr<DebuggerPaneFrame>    m_frame;
     bool                                  m_isShown       = false;
@@ -107,7 +117,7 @@ private:
 class SourceDocumentGroup
 {
 public:
-    explicit SourceDocumentGroup (IDebuggerPaneHost & host);
+    explicit SourceDocumentGroup (const DebuggerPaneParts & parts);
     ~SourceDocumentGroup();
 
     SourceDocumentGroup (const SourceDocumentGroup &)             = delete;
@@ -155,8 +165,13 @@ public:
     std::string                      FormatOpen     (const std::function<std::string (int fileId)> & nameOf);
     void                             SetSaved       (std::vector<SourceDocuments::Saved> saved) { m_saved = std::move (saved); }
 
-    //  A source to match against the debug file once it loads.
-    void                             SetPendingLoose (const std::wstring & path) { m_pendingLoose = path; }
+    //  SYM LOAD of a file the user picks, a source given then matched against
+    //  it once it loads.
+    void                             OpenSymbolFile  (const std::wstring & thenShow = std::wstring());
+
+    //  A debug file the user loads: its document opens and comes to the front
+    //  as soon as it loads, running or paused.
+    void                             ShowNextLoad    ();
 
     //  A source file the user opens; a file with no debug file record; a
     //  dropped source matched against the loaded debug file; and a loose
@@ -166,6 +181,7 @@ public:
     void                             ShowDropped    (const std::wstring & path);
     void                             LoadSymbolsFor (int slot);
     void                             BrowseForSource();
+    void                             FollowFocus    ();
     bool                             IsLoose        (int slot) const;
 
     //  One choice for every document: the body's file comes forward, or the
@@ -176,6 +192,7 @@ private:
     static constexpr int  kFirstLooseFileId = 1 << 20;
 
     void                             FollowPc       (const DebuggerViewSnapshot & snapshot);
+    void                             ShowLoad       (const DebuggerViewSnapshot & snapshot);
     void                             Restore        (const DebuggerViewSnapshot & snapshot);
     int                              GetSlotAt      (POINT atDip) const;
     void                             HoverGutters   (POINT atDip, int dragSlot);
@@ -183,7 +200,16 @@ private:
     //  The document of a file open on its own, given to the record it matched.
     void                             TakeOverLoose  (const std::wstring & path, int fileId);
 
-    IDebuggerPaneHost                    & m_host;
+    IDebuggerWindowHost * const          & m_windowHost;
+    IPaneViews                           & m_paneViews;
+    IPaneLayout                          & m_paneLayout;
+    IPaneRouting                         & m_paneRouting;
+    IPaneFocus                           & m_paneFocus;
+    IPaneTabs                            & m_paneTabs;
+    IPanePlaces                          & m_panePlaces;
+    IPaneCommands                        & m_paneCommands;
+    const LatestSnapshot                 & m_latest;
+    const DebuggerPaneParts              & m_parts;
     std::vector<SourceDocumentPane *>      m_documents;
     SourceDocuments                        m_files;
     std::vector<SourceDocuments::Saved>    m_saved;
@@ -195,6 +221,7 @@ private:
     std::map<int, std::wstring>            m_looseFiles;
     int                                    m_nextLooseId   = kFirstLooseFileId;
     std::wstring                           m_pendingLoose;
+    bool                                   m_isShowingLoad = false;   // the next debug file to load opens its document
     uint64_t                               m_clickMs       = 0;
     POINT                                  m_clickAt       = {};
 };

@@ -15,7 +15,6 @@
 #include "Core/TextEncoding.h"
 #include "Machines/Apple2/Common/Dos33Skeleton.h"
 #include "Machines/Apple2/Common/Dos33Volume.h"
-#include "Machines/Apple2/Common/NibblizationLayer.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
 #include "Machines/Apple2/Common/ProDosVolume.h"
 #include "Machines/Apple2/Common/VolumeImage.h"
@@ -96,6 +95,20 @@ public:
         return dropped;
     }
 
+    static std::string DropLastColumns (const std::string & text, int count)
+    {
+        std::string  dropped = text;
+
+
+
+        for (int i = 0; i < count; i++)
+        {
+            dropped = DropLastColumn (dropped);
+        }
+
+        return dropped;
+    }
+
 
 
 
@@ -152,9 +165,9 @@ public:
         Assert::IsTrue  (read.GetRows()[0].writeProtected);
         Assert::IsFalse (read.GetRows()[1].writeProtected);
 
-        //  The same manifest without the file-system check's column and the
-        //  write-protect column before it.
-        dropped = DropLastColumn (DropLastColumn (std::string (bytes.begin(), bytes.end())));
+        //  The same manifest without the size, the unreadable blocks, the
+        //  file-system check's column and the write-protect column.
+        dropped = DropLastColumns (std::string (bytes.begin(), bytes.end()), 4);
 
         AssertSucceeded (older.Parse (std::vector<Byte> (dropped.begin(), dropped.end())));
         Assert::AreEqual ((size_t) 2, older.GetRows().size());
@@ -188,7 +201,7 @@ public:
         Assert::AreEqual (std::string (FullSendManifest::kCheckBad), read.GetRows()[0].fsCheck);
         Assert::IsTrue   (read.GetRows()[1].fsCheck.empty());
 
-        dropped = DropLastColumn (std::string (bytes.begin(), bytes.end()));
+        dropped = DropLastColumns (std::string (bytes.begin(), bytes.end()), 3);
 
         AssertSucceeded (older.Parse (std::vector<Byte> (dropped.begin(), dropped.end())));
         Assert::AreEqual ((size_t) 2, older.GetRows().size());
@@ -431,5 +444,47 @@ public:
         Assert::IsTrue  (FAILED (noted));
         AssertSucceeded (io.ReadAllBytes (ManifestPath(), after));
         Assert::IsTrue  (after == damaged);
+    }
+
+    //  Another process with the manifest open fails a write for a moment.
+    TEST_METHOD (Write_ToABusyManifest_TriesAgain)
+    {
+        FakeDiskFileIo     io;
+        std::vector<Byte>  bytes;
+        FullSendManifest   read;
+        int                sleeps = 0;
+        auto               saved  = FullSendManifestFile::s_sleep;
+
+        FullSendManifestFile::s_sleep = [&sleeps] (DWORD) { sleeps++; };
+        io.failNextReplace  = true;
+        io.nextReplaceError = HRESULT_FROM_WIN32 (ERROR_ACCESS_DENIED);
+
+        HRESULT  written = FullSendManifestFile::Write (io, ManifestPath(), MakeManifest(), 1);
+
+        FullSendManifestFile::s_sleep = saved;
+        AssertSucceeded (written);
+        AssertSucceeded (io.ReadAllBytes (ManifestPath(), bytes));
+        AssertSucceeded (read.Parse (bytes));
+
+        Assert::AreEqual (1, sleeps);
+        Assert::IsFalse  (read.GetRows().empty());
+    }
+
+    //  A failure other than a busy file returns at once.
+    TEST_METHOD (Write_ThatFailsOtherwise_DoesNotTryAgain)
+    {
+        FakeDiskFileIo  io;
+        int             sleeps = 0;
+        auto            saved  = FullSendManifestFile::s_sleep;
+
+        FullSendManifestFile::s_sleep = [&sleeps] (DWORD) { sleeps++; };
+        io.failNextReplace  = true;
+        io.nextReplaceError = HRESULT_FROM_WIN32 (ERROR_DISK_FULL);
+
+        HRESULT  written = FullSendManifestFile::Write (io, ManifestPath(), MakeManifest(), 1);
+
+        FullSendManifestFile::s_sleep = saved;
+        Assert::IsTrue   (FAILED (written));
+        Assert::AreEqual (0, sleeps);
     }
 };

@@ -63,7 +63,8 @@ Byte ExpansionRomBus::Read (Word address)
 //  TryPeekIo
 //
 //  Read's byte with no card deselected: the selected cards' ROM bytes ANDed,
-//  or the floating bus for $CF00-$CFFF and when no card is selected.
+//  or the floating bus when no card is selected. A card that uses the strobe
+//  page stays selected for $CF00-$CFFE, as Read leaves it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -77,7 +78,9 @@ bool ExpansionRomBus::TryPeekIo (Word address, Byte & value)
 
     for (IExpansionRomCard * card : m_cards)
     {
-        if (address < kDeselectStart && card->IsExpansionRomSelected())
+        bool  isMapped = address < kDeselectStart || (address != kEnd && card->UsesStrobePage());
+
+        if (isMapped && card->IsExpansionRomSelected())
         {
             result   = static_cast<Byte> (result & card->PeekExpansionRom (address));
             anyDrive = true;

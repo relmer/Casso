@@ -34,6 +34,10 @@ public:
     size_t   GetReadableCount () override                               { return m_end->GetReadableCount(); }
     bool     IsClosed         () const override                         { return m_end->IsClosed(); }
     void     Close            () override                               { m_end->Close(); }
+    void     Pause            (uint64_t microseconds) override          { m_end->Pause (microseconds); }
+
+    //  The machine's time, from the cycles it has run through this stream.
+    uint64_t GetTickMs        () override                               { return (uint64_t) ((double) m_total / CassoLinkHost::kCpuCyclesPerMs); }
 
     //  The line closed once the machine has run `cycles` through this
     //  stream, as when the PC's end goes away at that point.
@@ -45,6 +49,11 @@ public:
     //  Called after each step, as a test's way to act partway through a
     //  request, such as a key pressed during a read.
     void      SetStepHook (std::function<void()> hook) { m_hook = std::move (hook); }
+
+    //  With a histogram, the machine runs an instruction at a time and each
+    //  instruction's cycles are added to its address's count, for a profile
+    //  of where the Apple's time goes.
+    void      SetProfile  (std::unordered_map<Word, uint64_t> * profile) { m_profile = profile; }
 
     //  A Read of zero runs one step, so the machine advances while a caller
     //  polls.
@@ -62,7 +71,7 @@ public:
                 break;
             }
 
-            m_machine.GetRunner().RunCycles (kStepCycles);
+            RunStep();
             spent  += kStepCycles;
             m_total += kStepCycles;
 
@@ -82,7 +91,30 @@ public:
     }
 
 private:
+    void  RunStep()
+    {
+        uint64_t  stepped = 0;
+
+
+
+        if (m_profile == nullptr)
+        {
+            m_machine.GetRunner().RunCycles (kStepCycles);
+            return;
+        }
+
+        while (stepped < kStepCycles)
+        {
+            Word  pc     = m_machine.GetCpu()->GetPC();
+            Byte  cycles = m_machine.GetRunner().StepOne();
+
+            (*m_profile)[pc] += cycles;
+            stepped          += cycles;
+        }
+    }
+
     TestMachine                           & m_machine;
+    std::unordered_map<Word, uint64_t>    * m_profile    = nullptr;
     std::shared_ptr<InProcessByteStream>    m_end;
     uint64_t                                m_total      = 0;
     uint64_t                                m_closeAfter = UINT64_MAX;

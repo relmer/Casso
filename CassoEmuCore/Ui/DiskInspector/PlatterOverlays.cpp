@@ -6,6 +6,7 @@
 #include "Ui/DiskInspector/InspectorMarquee.h"
 #include "Ui/DiskInspector/InspectorTip.h"
 #include "Devices/Disk/Inspector/TrackAnalyzer.h"
+#include "Devices/Disk/Inspector/FindingFormatter.h"
 #include "Ui/DiskInspector/FluxTiming.h"
 #include "Ui/DiskInspector/PlatterCells.h"
 #include "Ui/DiskInspector/SectorAccess.h"
@@ -23,20 +24,16 @@ static constexpr uint32_t s_kFilesAlpha     = 0xD0000000u;
 static constexpr float    s_kThinRingDip = 3.0f;
 static constexpr uint32_t s_kDimAlpha       = 0x80000000u;
 static constexpr float    s_kMarqueeStepDip = 8.0f;
-static constexpr float    s_kShadeStepDip   = 24.0f;
+static constexpr float    s_kShadeStepDip   = 96.0f;
 static constexpr int      s_kMaxPieces      = 4096;
-static constexpr int      s_kMaxRings       = 256;
-static constexpr int      s_kMaxQuads       = 32768;
-static constexpr double   s_kShimmerSteps   = 16.0;
 static constexpr uint32_t s_kSweepLineArgb  = 0xFF808080u;
 static constexpr uint32_t s_kErrorEdgeArgb  = 0xFF000000u;   // under an error selection's dashes
 static constexpr uint32_t s_kErrorDashArgb  = 0xFFFFFFFFu;   // between its red dashes
 static constexpr int      s_kErrorDashPieces = 1;            // outline pieces a dash spans
 static constexpr double   s_kErrorDashStepMs = 160.0;        // how long the dashes take to march one piece
 static constexpr float    s_kMinMarkDip     = 8.0f;
-static constexpr float    s_kShimmerStepDip = 3.0f;
-static constexpr double   s_kPiecesPerTurn   = 96.0;
-static constexpr double   s_kMinDiffTurn     = 0.004;
+static constexpr double   s_kPiecesPerTurn   = 16.0;
+static constexpr double   s_kMinDiffPx       = 3.0;
 static constexpr float    s_kMinHitDip       = 3.0f;
 static constexpr float    s_kHitEdgeDip      = 1.0f;
 static constexpr float    s_kHitSolidDip     = 24.0f;
@@ -450,11 +447,7 @@ void PlatterOverlays::PaintArcMark (IDxuiPainter & painter, const PlatterPlaceme
     double    now    = InspectorMarquee::GetClockMs();
     double    r0     = 0;
     double    r1     = 0;
-    int       rings  = 1;
     RECT      box    = {};
-    double    step   = 0;
-    double    fill0  = 0;
-    double    fill1  = 0;
     float     thick  = isSelected ? m_view.m_scaler.ToPxf (s_kSelectOutlineDip) : 1.0f;
     uint32_t  ink    = isSelected ? m_view.m_context.palette.colors.selection : InspectorMarquee::GetHoverLine();
     uint32_t  edge   = DiskInspectorPalette::GetTextColorOn (m_view.m_context.palette.colors.selection);
@@ -464,8 +457,12 @@ void PlatterOverlays::PaintArcMark (IDxuiPainter & painter, const PlatterPlaceme
     double    m      = 0;
     auto      getX   = [&] (double turn, double r) { float x = 0.0f; float y = 0.0f; PlatterGeometry::ProjectAt (view, turn, r, x, y); return x; };
     auto      getY   = [&] (double turn, double r) { float x = 0.0f; float y = 0.0f; PlatterGeometry::ProjectAt (view, turn, r, x, y); return y; };
-    bool      isError = isSelected && m_view.m_context.IsErrorSelected();
-    int       phase   = static_cast<int> (now / s_kErrorDashStepMs);
+    bool                    isError = isSelected && m_view.m_context.IsErrorSelected();
+    int                     phase   = static_cast<int> (now / s_kErrorDashStepMs);
+    InspectorMarquee::Part  light   = InspectorMarquee::GetPart();
+    double                  share   = (light == InspectorMarquee::Part::Whole) ? 1.0
+                                    : (light == InspectorMarquee::Part::Glow)  ? InspectorMarquee::kShimmerGlowShare
+                                    : (1.0 - InspectorMarquee::kShimmerGlowShare) * InspectorMarquee::GetBandAloneScale();
     auto      drawOutline = [&] (float w, const std::function<uint32_t (float, float, int)> & colorAt)
     {
         for (const std::pair<double, double> & part : GetVisibleParts (view, start, end))
@@ -498,39 +495,40 @@ void PlatterOverlays::PaintArcMark (IDxuiPainter & painter, const PlatterPlaceme
 
     end    = (end <= start) ? end + 1.0 : end;
     box    = GetArcBox (view, start, end, r0, r1);
-    step   = isSelected ? std::max (1.0, InspectorMarquee::GetBandPx (box) / s_kShimmerSteps) : m_view.m_scaler.ToPxf (s_kShimmerStepDip);
-    GetVisibleRadii (view, r0, r1, fill0, fill1);
-    rings  = isSelected ? std::clamp (static_cast<int> (std::ceil ((fill1 - fill0) / step)), 1, s_kMaxRings) : 1;
-    fill0  = isSelected ? fill0 : r0;
-    fill1  = isSelected ? fill1 : r1;
 
-    //  The fill in pieces a share of the band wide, along the ring and
-    //  across it, so the band crosses the whole mark at 45 degrees with no
-    //  steps to see.
-    for (const std::pair<double, double> & part : GetVisibleParts (view, start, end))
+    //  The band pass draws the selection's band and outline alone, and not
+    //  where something is drawn over the mark.
+    if (light == InspectorMarquee::Part::Band && (!isSelected || InspectorMarquee::IsCovered (box)))
     {
-        pieces = std::clamp (static_cast<int> (std::ceil ((part.second - part.first) * s_kTwoPi * fill1 / step)), 1, std::max (1, s_kMaxQuads / rings));
-
-        for (int k = 0; k < pieces; k++)
-        {
-            a = part.first + (part.second - part.first) * k / pieces;
-            b = part.first + (part.second - part.first) * (k + 1) / pieces;
-            m = (a + b) / 2;
-
-            for (int j = 0; j < rings; j++)
-            {
-                double  ra = fill0 + (fill1 - fill0) * j / rings;
-                double  rb = fill0 + (fill1 - fill0) * (j + 1) / rings;
-
-                m_view.ShadeArc (painter, view, a, b, ra, rb, isSelected ? InspectorMarquee::GetShimmer (now, getX (m, (ra + rb) / 2), getY (m, (ra + rb) / 2), box)
-                                                                  : InspectorMarquee::GetHoverFill());
-            }
-        }
+        return;
     }
+
+    //  The selection's fill shimmers per pixel: a band of light at 45
+    //  degrees sweeps across the mark's box. The glow alone has no band, and
+    //  the band alone has no glow.
+    if (isSelected && light != InspectorMarquee::Part::Glow)
+    {
+        painter.SetShimmerBand (static_cast<float> (box.left + box.top + InspectorMarquee::GetBandCenter (now, box)),
+                                static_cast<float> (InspectorMarquee::GetBandPx (box)),
+                                (light == InspectorMarquee::Part::Band) ? 0.0f : static_cast<float> (InspectorMarquee::kShimmerGlowShare));
+    }
+
+    for (const std::pair<double, double> & visible : GetVisibleParts (view, start, end))
+    {
+        m_view.ShadeArc (painter, view, visible.first, visible.second, r0, r1,
+                         isSelected ? (static_cast<uint32_t> (std::clamp (InspectorMarquee::kShimmerPeakAlpha * share, 0.0, 255.0)) << 24) | 0x00FFFFFFu : InspectorMarquee::GetHoverFill());
+    }
+
+    painter.SetShimmerBand (0.0f, 0.0f, 0.0f);
 
     //  The outline: for the selection, the edge wider than the line, then
     //  the selection color, dimmed to mid gray while the band sweeps so the
     //  band is plain to see against it.
+    if (isError && light == InspectorMarquee::Part::Band)
+    {
+        return;
+    }
+
     if (isError)
     {
         drawOutline (thick + 2.0f, [&] (float, float, int) { return s_kErrorEdgeArgb; });
@@ -540,53 +538,11 @@ void PlatterOverlays::PaintArcMark (IDxuiPainter & painter, const PlatterPlaceme
 
     if (isSelected)
     {
-        ink = DxuiColor::Lerp (ink, s_kSweepLineArgb, static_cast<float> (InspectorMarquee::GetSweepWeight (now)));
+        ink = DxuiColor::Lerp (ink, s_kSweepLineArgb, (light == InspectorMarquee::Part::Glow) ? 0.0f : static_cast<float> (InspectorMarquee::GetSweepWeight (now)));
         drawOutline (thick + 2.0f, [&] (float, float, int) { return edge; });
     }
 
     drawOutline (thick, [&] (float, float, int) { return ink; });
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  PlatterOverlays::GetVisibleRadii
-//
-//  The part of the radii from r0 to r1 that falls within the view: no nearer
-//  the platter's center than the view's nearest point, and no farther than
-//  its farthest corner.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void PlatterOverlays::GetVisibleRadii (const PlatterPlacement & view, double r0, double r1, double & outNear, double & outFar) const
-{
-    double  dx       = std::max ({ m_view.m_boundsDip.left - static_cast<double> (view.centerXPx), 0.0, view.centerXPx - static_cast<double> (m_view.m_boundsDip.right) });
-    double  dy       = std::max ({ m_view.m_boundsDip.top  - static_cast<double> (view.centerYPx), 0.0, view.centerYPx - static_cast<double> (m_view.m_boundsDip.bottom) });
-    double  farthest = 0;
-
-
-
-    //  Tilted, the whole band is taken as visible.
-    if (view.tilt != 0.0f)
-    {
-        outNear = r0;
-        outFar  = r1;
-        return;
-    }
-
-    for (LONG x : { m_view.m_boundsDip.left, m_view.m_boundsDip.right })
-    {
-        for (LONG y : { m_view.m_boundsDip.top, m_view.m_boundsDip.bottom })
-        {
-            farthest = std::max (farthest, std::hypot (x - static_cast<double> (view.centerXPx), y - static_cast<double> (view.centerYPx)));
-        }
-    }
-
-    outNear = std::max (r0, std::hypot (dx, dy));
-    outFar  = std::max (outNear, std::min (r1, farthest));
 }
 
 
@@ -898,32 +854,40 @@ void PlatterOverlays::DrawMarqueeArc (const InspectorMarquee & marquee, IDxuiPai
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-vector<std::pair<double, double>> PlatterOverlays::GetVisibleParts (const PlatterPlacement & view, double a, double b) const
+PlatterOverlays::VisibleParts PlatterOverlays::GetVisibleParts (const PlatterPlacement & view, double a, double b) const
 {
-    vector<std::pair<double, double>>  parts;
-    double                             start  = 0;
-    double                             end    = 1;
-    double                             low    = 0;
-    double                             high   = 0;
-    bool                               isPart = false;
+    VisibleParts  parts;
+    double        low   = 0;
+    double        high  = 0;
+    bool          isNew = !m_hasTurns || !EqualRect (&m_turnsBounds, &m_view.m_boundsDip) || view.centerXPx != m_turnsView.centerXPx ||
+                          view.centerYPx != m_turnsView.centerYPx || view.outerRadiusPx != m_turnsView.outerRadiusPx ||
+                          view.rotation != m_turnsView.rotation || view.tilt != m_turnsView.tilt;
 
 
 
-    isPart = PlatterGeometry::GetVisibleTurns (view, m_view.m_boundsDip, start, end);
-
-    if (!isPart)
+    //  The overlays request the parts of many stretches in one paint, all
+    //  in the same view.
+    if (isNew)
     {
-        parts.push_back ({ a, b });
+        m_isTurnsPart = PlatterGeometry::GetVisibleTurns (view, m_view.m_boundsDip, m_turnsStart, m_turnsEnd);
+        m_turnsView   = view;
+        m_turnsBounds = m_view.m_boundsDip;
+        m_hasTurns    = true;
     }
 
-    for (int k = -2; isPart && k <= 2; k++)
+    if (!m_isTurnsPart)
     {
-        low  = std::max (a, start + k);
-        high = std::min (b, end + k);
+        parts.parts[parts.count++] = { a, b };
+    }
+
+    for (int k = -2; m_isTurnsPart && k <= 2; k++)
+    {
+        low  = std::max (a, m_turnsStart + k);
+        high = std::min (b, m_turnsEnd + k);
 
         if (high > low)
         {
-            parts.push_back ({ low, high });
+            parts.parts[parts.count++] = { low, high };
         }
     }
 
@@ -961,45 +925,432 @@ bool PlatterOverlays::IsBandVisible (const PlatterPlacement & view, double r0, d
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  PlatterOverlays::IsPieceVisible
+//
+//  Whether the box around a short stretch of a ring, from its corners and
+//  the middle of its outer edge, touches the view.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PlatterOverlays::IsPieceVisible (const PlatterPlacement & view, double a, double b, double r0, double r1) const
+{
+    std::array<std::pair<double, double>, 5>  points = { { { a, r0 }, { a, r1 }, { b, r0 }, { b, r1 }, { (a + b) / 2, r1 } } };
+    float                                     x      = 0;
+    float                                     y      = 0;
+    float                                     left   = FLT_MAX;
+    float                                     top    = FLT_MAX;
+    float                                     right  = -FLT_MAX;
+    float                                     bottom = -FLT_MAX;
+
+
+
+    for (const auto & [turn, r] : points)
+    {
+        PlatterGeometry::ProjectAt (view, turn, r, x, y);
+        left   = std::min (left, x);
+        top    = std::min (top, y);
+        right  = std::max (right, x);
+        bottom = std::max (bottom, y);
+    }
+
+    return right >= m_view.m_boundsDip.left - 1 && left <= m_view.m_boundsDip.right + 1 && bottom >= m_view.m_boundsDip.top - 1 && top <= m_view.m_boundsDip.bottom + 1;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsIssue
+//
+//  A sector that is bad or unverified, or an error or warning finding.
+//  Info findings are notes, not problems.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+static bool IsIssue (SectorState state)
+{
+    return state == SectorState::BadAddress || state == SectorState::BadData || state == SectorState::NoDataField || state == SectorState::Unverified;
+}
+
+static bool IsIssue (const Finding & finding)
+{
+    FindingSeverity  severity = FindingFormatter::GetSeverity (finding);
+
+
+
+    return severity == FindingSeverity::Error || severity == FindingSeverity::Warning;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PlatterOverlays::PaintIssues
+//
+//  The "Show issues" overlay: a box around each problem, red for a bad
+//  sector or an error and yellow for an unverified sector or a warning. A
+//  finding on a field of a boxed sector adds no second box, and a finding
+//  with no field boxes its whole ring. The boxes don't move, so the active
+//  issue's marquee, drawn after them, stands apart and on top. The red
+//  boxes pulse.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PlatterOverlays::PaintIssues (IDxuiPainter & painter, const PlatterPlacement & view) const
+{
+    uint32_t       red    = m_view.m_context.palette.GetStateColor (SectorState::BadData);
+    vector<Issue>  issues;
+
+
+
+    if (InspectorMarquee::GetPart() == InspectorMarquee::Part::Band)
+    {
+        return;
+    }
+
+    GetIssues (issues);
+
+    m_hasErrors = false;
+
+    for (const Issue & issue : issues)
+    {
+        bool  isError = issue.argb == red;
+
+        m_hasErrors = m_hasErrors || isError;
+        OutlineIssue (painter, view, issue.quarterTrack, issue.start, issue.end, isError ? InspectorMarquee::GetPulse (red, InspectorMarquee::GetClockMs()) : issue.argb);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PlatterOverlays::GetIssues
+//
+//  The issues the overlay boxes, each with its stretch of ring, its color
+//  and its text: a bad or unverified sector with its fields' findings, then
+//  each error or warning on a field no sector box covers. A finding with no
+//  field covers its whole ring.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PlatterOverlays::GetIssues (vector<Issue> & outIssues) const
+{
+    const DiskInspectorPalette  & palette = m_view.m_context.palette;
+    uint32_t                      red     = palette.GetStateColor (SectorState::BadData);
+    uint32_t                      yellow  = palette.GetStateColor (SectorState::Unverified);
+
+
+
+    outIssues.clear();
+
+    for (int qt = 0; qt < static_cast<int> (PlatterRenderer::kRingCount); qt += DiskImage::kQuarterTracksPerWholeTrack)
+    {
+        const TrackAnalysis *  track = m_view.GetRingTrack (qt);
+        vector<int>            boxed;
+
+        if (track == nullptr || track->framed.cellCount == 0)
+        {
+            continue;
+        }
+
+        auto  turnAt = [&] (int field, bool isEnd)
+        {
+            const auto &  f = track->fields[static_cast<size_t> (field)];
+
+            return TrackAnalyzer::GetAngle (*track, isEnd ? f.endCell : f.startCell);
+        };
+
+        for (const AnalyzedSector & s : track->sectors)
+        {
+            Issue  issue;
+
+            if (!IsIssue (s.state) || s.addressField < 0)
+            {
+                continue;
+            }
+
+            issue.quarterTrack = qt;
+            issue.start        = turnAt (s.addressField, false);
+            issue.end          = turnAt (s.dataField >= 0 ? s.dataField : s.addressField, true);
+            issue.argb         = (s.state == SectorState::Unverified) ? yellow : red;
+
+            for (const Finding & f : track->findings)
+            {
+                if (IsIssue (f) && f.field >= 0 && (f.field == s.addressField || f.field == s.dataField))
+                {
+                    issue.text += (issue.text.empty() ? L"" : L"\n") + FindingFormatter::Format (f);
+                }
+            }
+
+            if (issue.text.empty())
+            {
+                issue.text = (s.state == SectorState::Unverified) ? L"Unverified sector" : L"Bad sector";
+            }
+
+            outIssues.push_back (issue);
+            boxed.push_back (s.addressField);
+            boxed.push_back (s.dataField);
+        }
+
+        for (const Finding & f : track->findings)
+        {
+            Issue  issue;
+            bool   hasField = f.field >= 0 && f.field < static_cast<int> (track->fields.size());
+
+            if (!IsIssue (f) || std::find (boxed.begin(), boxed.end(), f.field) != boxed.end())
+            {
+                continue;
+            }
+
+            issue.quarterTrack = qt;
+            issue.start        = hasField ? turnAt (f.field, false) : 0.0;
+            issue.end          = hasField ? turnAt (f.field, true) : 1.0;
+            issue.argb         = (FindingFormatter::GetSeverity (f) == FindingSeverity::Error) ? red : yellow;
+            issue.text         = FindingFormatter::Format (f);
+
+            outIssues.push_back (issue);
+            boxed.push_back (f.field);
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PlatterOverlays::HasIssues
+//
+//  Whether GetIssues would return any issue: a bad or unverified sector, or
+//  an error or warning finding, on any whole track analyzed so far.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PlatterOverlays::HasIssues() const
+{
+    for (int qt = 0; qt < static_cast<int> (PlatterRenderer::kRingCount); qt += DiskImage::kQuarterTracksPerWholeTrack)
+    {
+        const TrackAnalysis *  track = m_view.GetRingTrack (qt);
+
+        if (track == nullptr || track->framed.cellCount == 0)
+        {
+            continue;
+        }
+
+        for (const AnalyzedSector & s : track->sectors)
+        {
+            if (IsIssue (s.state) && s.addressField >= 0)
+            {
+                return true;
+            }
+        }
+
+        for (const Finding & f : track->findings)
+        {
+            if (IsIssue (f))
+            {
+                return true;
+            }
+        }
+    }
+
+    return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PlatterOverlays::OutlineIssue
+//
+//  A stretch of a ring boxed in one color over a dark edge, so the box is
+//  plain on any bits, across the same band as the selection's mark.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PlatterOverlays::OutlineIssue (IDxuiPainter & painter, const PlatterPlacement & view, int quarterTrack, double start, double end, uint32_t argb) const
+{
+    float   thick  = m_view.m_scaler.ToPxf (s_kSelectOutlineDip);
+    double  r0     = 0;
+    double  r1     = 0;
+    int     pieces = 0;
+    auto    point  = [&] (double turn, double r, float & x, float & y) { PlatterGeometry::ProjectAt (view, turn, r, x, y); };
+
+
+
+    GetMarkBand (view, quarterTrack, r0, r1);
+
+    if (!IsBandVisible (view, r0, r1))
+    {
+        return;
+    }
+
+    end = (end <= start) ? end + 1.0 : end;
+
+    for (float w : { thick + 2.0f, thick })
+    {
+        uint32_t  ink = (w > thick) ? s_kErrorEdgeArgb : argb;
+        float     x0  = 0;
+        float     y0  = 0;
+        float     x1  = 0;
+        float     y1  = 0;
+
+        for (const std::pair<double, double> & part : GetVisibleParts (view, start, end))
+        {
+            pieces = std::clamp (static_cast<int> (std::ceil ((part.second - part.first) * s_kTwoPi * r1 / m_view.m_scaler.ToPxf (s_kMarqueeStepDip))), 1, s_kMaxPieces);
+
+            for (int k = 0; k < pieces; k++)
+            {
+                double  a = part.first + (part.second - part.first) * k / pieces;
+                double  b = part.first + (part.second - part.first) * (k + 1) / pieces;
+
+                point (a, r1, x0, y0);
+                point (b, r1, x1, y1);
+                painter.DrawLine (x0, y0, x1, y1, w, ink);
+                point (a, r0, x0, y0);
+                point (b, r0, x1, y1);
+                painter.DrawLine (x0, y0, x1, y1, w, ink);
+            }
+        }
+
+        if (end - start < 1.0)
+        {
+            point (start, r0, x0, y0);
+            point (start, r1, x1, y1);
+            painter.DrawLine (x0, y0, x1, y1, w, ink);
+            point (end, r0, x0, y0);
+            point (end, r1, x1, y1);
+            painter.DrawLine (x0, y0, x1, y1, w, ink);
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  PlatterOverlays::PaintDiffs
 //
-//  The "Differences" overlay (FR-121): where each difference lies on A's
-//  ring, across the whole track for a whole track as the Files overlay
-//  marks it; a track only one disk has, or a volume number that differs,
-//  marks its whole ring.
+//  The "Differences" overlay (FR-121): every ring is dimmed except where a
+//  difference lies, so the differences are at full color and their
+//  nibbles remain visible. Each quarter track's ring is lit by the
+//  differences on that track. The selected track's ring uses its nibble-by-nibble
+//  differences, so only the nibbles that differ are bright. A track only
+//  one disk has, or a volume number that differs, results in a whole
+//  ring that isn't dimmed. A difference is at least a few pixels wide at any zoom.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void PlatterOverlays::PaintDiffs (IDxuiPainter & painter, const PlatterPlacement & view)
 {
-    uint32_t  color = (m_view.m_context.palette.colors.difference & 0x00FFFFFFu) | s_kFilesAlpha;
+    static constexpr uint32_t  kDim = 0xCC000000u;
+
+
+
+    std::array<vector<std::pair<double, double>>, PlatterRenderer::kRingCount>  arcs;
+    const vector<Difference>                                                  * nibbleDiffs = m_view.m_context.nibbleDiffs;
+    int                                                                         selected    = m_view.m_context.model->GetQuarterTrack();
+    vector<const Difference *>                                                  shown;
+    int                                                                         qt          = 0;
+    int                                                                         last        = 0;
+    double                                                                      at          = 0;
+    double                                                                      outer       = 0;
+    double                                                                      inner       = 0;
 
 
 
     for (const Difference & d : m_view.m_context.comparison->differences)
     {
-        int                    qt    = d.quarterTrack;
-        int                    span  = (qt % DiskImage::kQuarterTracksPerWholeTrack == 0) ? DiskImage::kQuarterTracksPerWholeTrack : 1;
-        const TrackAnalysis *  track = m_view.GetRingTrack (qt);
-        double                 outer = 0;
-        double                 inner = 0;
+        if (nibbleDiffs == nullptr || d.quarterTrack != selected)
+        {
+            shown.push_back (&d);
+        }
+    }
+
+    if (nibbleDiffs != nullptr)
+    {
+        for (const Difference & d : *nibbleDiffs)
+        {
+            shown.push_back (&d);
+        }
+    }
+
+    for (const Difference * pd : shown)
+    {
+        const Difference &     d     = *pd;
+        const TrackAnalysis *  track = (d.quarterTrack >= 0) ? m_view.GetRingTrack (d.quarterTrack) : nullptr;
         double                 a     = 0;
         double                 b     = 1;
+        int                    ring  = d.quarterTrack;
+        double                 minW  = 0;
 
-        if (qt < 0)
+        if (ring < 0 || ring >= static_cast<int> (PlatterRenderer::kRingCount))
         {
             continue;
         }
 
-        outer = PlatterGeometry::GetRingOuter (qt) * view.outerRadiusPx;
-        inner = PlatterGeometry::GetRingOuter (std::min (qt + span, static_cast<int> (PlatterRenderer::kRingCount))) * view.outerRadiusPx;
+        minW = s_kMinDiffPx / std::max (1.0, 2.0 * std::numbers::pi * PlatterGeometry::GetRingOuter (ring) * view.outerRadiusPx);
 
         if (track != nullptr && !track->framed.nibbles.empty())
         {
-            GetDiffTurns (d, *track, m_view.GetRingTurns (m_view.m_context.analysis->entries[qt].slot, *track), a, b);
+            GetDiffTurns (d, m_view.m_context.isSecondImage, *track, m_view.GetRingTurns (m_view.m_context.analysis->entries[d.quarterTrack].slot, *track), a, b);
         }
 
-        ShadeRingArc (painter, view, a, std::max (b, a + s_kMinDiffTurn), inner, outer, color);
+        b = std::max (b, a + minW);
+
+        if (b > 1.0)
+        {
+            arcs[ring].push_back ({ 0.0, b - 1.0 });
+            b = 1.0;
+        }
+
+        arcs[ring].push_back ({ a, b });
+    }
+
+    for (std::vector<std::pair<double, double>> & ring : arcs)
+    {
+        std::sort (ring.begin(), ring.end());
+    }
+
+    //  Each quarter track's ring is lit only where that track's differences lie.
+    //  A run of rings lit in the same places, most often nowhere, is dimmed
+    //  as one band, with no seams between its rings.
+    for (qt = 0; qt < static_cast<int> (PlatterRenderer::kRingCount); qt = last + 1)
+    {
+        for (last = qt; last + 1 < static_cast<int> (PlatterRenderer::kRingCount) && arcs[last + 1] == arcs[qt]; last++)
+        {
+        }
+
+        outer = PlatterGeometry::GetRingOuter (qt) * view.outerRadiusPx;
+        inner = PlatterGeometry::GetRingOuter (last + 1) * view.outerRadiusPx;
+        at    = 0.0;
+
+        for (const auto & [a, b] : arcs[qt])
+        {
+            if (a > at)
+            {
+                ShadeRingArc (painter, view, at, a, inner, outer, kDim);
+            }
+
+            at = std::max (at, b);
+        }
+
+        if (at < 1.0)
+        {
+            ShadeRingArc (painter, view, at, 1.0, inner, outer, kDim);
+        }
     }
 }
 
@@ -1125,29 +1476,39 @@ void PlatterOverlays::PaintHits (IDxuiPainter & painter, const PlatterPlacement 
 //
 //  PlatterOverlays::GetDiffTurns
 //
-//  Where a difference starts and ends on A's ring, as turns: its nibbles,
+//  Where a difference starts and ends on its image's ring, as turns: its
+//  changed bits, or its nibbles where the bits were not compared,
 //  its sector from the address field to the end of the data field, or its
 //  cells; the whole ring for a difference about the whole track.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void PlatterOverlays::GetDiffTurns (const Difference & difference, const TrackAnalysis & track, const PlatterView::RingTurns & turns, double & outA, double & outB)
+void PlatterOverlays::GetDiffTurns (const Difference & difference, bool isSecondImage, const TrackAnalysis & track, const PlatterView::RingTurns & turns, double & outA, double & outB)
 {
-    const Difference &  d      = difference;
-    size_t              last   = turns.nibbles.size() - 1;
-    size_t              lastC  = turns.cells.empty() ? 0 : turns.cells.size() - 1;
-    int                 first  = -1;
-    int                 end    = -1;
+    const Difference &  d          = difference;
+    size_t              last       = turns.nibbles.size() - 1;
+    size_t              lastC      = turns.cells.empty() ? 0 : turns.cells.size() - 1;
+    int                 first      = -1;
+    int                 end        = -1;
+    int                 bit        = isSecondImage ? d.firstBitB    : d.firstBitA;
+    int                 bits       = isSecondImage ? d.bitCountB    : d.bitCountA;
+    int                 nibble     = isSecondImage ? d.firstNibbleB : d.firstNibbleA;
+    int                 nibbles    = isSecondImage ? d.nibbleCountB : d.nibbleCountA;
 
 
 
     outA = 0;
     outB = 1;
 
-    if (d.kind == DifferenceKind::Nibbles && d.firstNibbleA >= 0)
+    if (d.kind == DifferenceKind::Nibbles && d.bitsChanged > 0 && bit >= 0 && !turns.cells.empty())
     {
-        outA = turns.nibbles[std::min<size_t> (static_cast<size_t> (d.firstNibbleA), last)];
-        outB = turns.nibbles[std::min<size_t> (static_cast<size_t> (d.firstNibbleA + d.nibbleCountA), last)];
+        outA = turns.cells[std::min<size_t> (static_cast<size_t> (bit), lastC)];
+        outB = turns.cells[std::min<size_t> (static_cast<size_t> (bit + bits), lastC)];
+    }
+    else if (d.kind == DifferenceKind::Nibbles && nibble >= 0)
+    {
+        outA = turns.nibbles[std::min<size_t> (static_cast<size_t> (nibble), last)];
+        outB = turns.nibbles[std::min<size_t> (static_cast<size_t> (nibble + nibbles), last)];
     }
     else if (d.kind == DifferenceKind::Timing && !turns.cells.empty())
     {
@@ -1211,7 +1572,17 @@ void PlatterOverlays::ShadeRingArc (IDxuiPainter & painter, const PlatterPlaceme
 
         for (int k = 0; k < pieces; k++)
         {
-            m_view.ShadeArc (painter, view, part.first + (part.second - part.first) * k / pieces, part.first + (part.second - part.first) * (k + 1) / pieces, r0, r1, argb);
+            double  pa = part.first + (part.second - part.first) * k / pieces;
+            double  pb = part.first + (part.second - part.first) * (k + 1) / pieces;
+
+            //  A piece whose box misses the view is not built: the view's
+            //  turns cover the whole ring while the platter's center is in
+            //  view, though much of the ring may lie past the view's edges.
+            //  Pieces abut on hard edges, so a translucent fill has no seams.
+            if (IsPieceVisible (view, pa, pb, r0, r1))
+            {
+                m_view.ShadeArc (painter, view, pa, pb, r0, r1, argb, (k > 0 ? 1 : 0) | (k < pieces - 1 ? 2 : 0));
+            }
         }
     }
 }

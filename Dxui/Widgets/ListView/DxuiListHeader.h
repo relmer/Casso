@@ -36,6 +36,7 @@ public:
     //  The header under the pointer, which is drawn highlighted; none when the
     //  pointer is outside the list or on a divider.
     void  OnHover          (int lx, int ly, bool inside);
+    int   GetHoverColumn   () const { return m_hoverCol; }
     bool  OnRelease        (int lx, int ly);
     bool  IsInteracting    () const { return m_resizeColumn >= 0 || m_headerPressCol >= 0; }
     bool  IsResizingColumn () const { return m_resizeColumn >= 0; }
@@ -84,6 +85,7 @@ public:
     int   GetColumnDropPosition (int xPx) const;
     static constexpr float  s_kExplorerTitleBandDip = 27.33f;   // the titles and dividers, from the bar's top
     static constexpr float  s_kExplorerDividerAlpha = 0.32f;   // the dividers: the text color at this strength
+    static constexpr float  s_kSortGlyphCenterDip   = 2.0f;    // the sort chevron's center, from the bar's top, measured against File Explorer
     static constexpr int    s_kKbResizeStepDip      = 8;
 
     void    EndHeaderPress          (int lx, int ly);
@@ -151,6 +153,7 @@ private:
     std::vector<size_t>  m_columnOrder;
     int                  m_headerPressCol = -1;
     int                  m_hoverCol       = -1;
+    int                  m_openFilterCol  = -1;
     int                  m_headerPressXPx = 0;
     int                  m_headerDragXPx  = 0;
     bool                 m_headerDragging = false;

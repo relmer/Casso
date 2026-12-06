@@ -5,7 +5,10 @@
 #include "Devices/Disk/DiskImageStore.h"
 #include "Devices/RamDevice.h"
 #include "Devices/RomDevice.h"
+#include "Machines/Apple2/Common/AppleSoftSwitchBank.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
+#include "Machines/Apple2/Common/VideoTiming.h"
+#include "Shell/MachineBuilder.h"
 #include "Shell/MachineHost.h"
 #include "TestMachine.h"
 #include "TextScreenScraper.h"
@@ -30,6 +33,16 @@ static constexpr Byte  s_kNop = 0xEA;
 static constexpr Byte  s_kInx = 0xE8;
 
 static constexpr uint64_t  s_kSeed = 0xCA550031ULL;
+
+//  Text page 1 and past it, so the scanner's address lands in the fill in
+//  blanking too. A space, $A0, has a nonzero high nibble.
+static constexpr Word  s_kTextStart      = 0x0400;
+static constexpr Word  s_kTextEnd        = 0x1FFF;
+static constexpr Byte  s_kSpace          = 0xA0;
+
+//  Slot 4's I/O, which nothing on this bus decodes.
+static constexpr Word  s_kEmptySlotWrite = 0xC0C3;
+static constexpr Word  s_kEmptySlotRead  = 0xC0C1;
 
 
 
@@ -344,6 +357,36 @@ public:
 
         host.SoftReset();
         host.PowerCycle();
+    }
+
+
+    TEST_METHOD (AnUnmappedReadAfterABusResetReturnsTheVideoByte)
+    {
+        AppleSoftSwitchBank   switches;
+        MachineHost           host;
+        MachineBuildServices  services;
+        Word                  address = 0;
+
+        //  A machine switch empties the bus. ProDOS on the //c Plus then
+        //  writes $00 to an empty slot and polls it for a nonzero byte, which
+        //  hung forever when the read returned the byte just written.
+        host.ResetMemoryBus();
+        Build (host);
+        host.GetRefs().softSwitches = &switches;
+        host.SetVideoTiming (std::make_unique<VideoTiming>());
+
+        //  The build runs this last, once the switches and the timing are in.
+        MachineBuilder (host, services).WireFloatingBus();
+
+        for (address = s_kTextStart; address <= s_kTextEnd; address++)
+        {
+            host.GetMemoryBus().WriteByte (address, s_kSpace);
+        }
+
+        host.GetMemoryBus().WriteByte (s_kEmptySlotWrite, 0x00);
+
+        Assert::AreEqual<Byte> (s_kSpace, host.GetMemoryBus().ReadByte (s_kEmptySlotRead),
+            L"an unmapped I/O read after a bus reset must return the byte the video scanner reads");
     }
 
 

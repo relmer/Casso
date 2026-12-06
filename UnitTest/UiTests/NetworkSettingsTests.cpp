@@ -227,12 +227,16 @@ namespace NetworkSettingsTests
             TurnCardOn (state);
             before = state.GetNetworkCard()->network.mac;
 
-            for (const char * bad : { "02:CA:55:12:34", "02:CA:55:12:34:ZZ", "01:00:5E:00:00:01", "02:CA-55:12:34:56" })
+            for (const char * bad : { "02:CA:55:12:34", "02:CA:55:12:34:ZZ", "02:CA-55:12:34:56" })
             {
                 Assert::IsTrue (Fails (state.SetNetworkCardMac (bad, error)));
-                Assert::IsTrue (error.starts_with ("Error: invalid MAC address\n"));
+                Assert::AreEqual (std::string ("Invalid MAC address"), error);
                 Assert::IsTrue (state.GetNetworkCard()->network.mac == before);
             }
+
+            Assert::IsTrue (Fails (state.SetNetworkCardMac ("AD:FA:DF:AD:AD:AD", error)));
+            Assert::IsTrue (error.starts_with ("Multicast MAC address"));
+            Assert::IsTrue (state.GetNetworkCard()->network.mac == before);
 
             AssertSucceeded (state.SetNetworkCardMac ("02-ca-55-12-34-56", error));
             Assert::AreEqual (std::string ("02:CA:55:12:34:56"), state.GetNetworkCard()->network.mac.Format());

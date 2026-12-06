@@ -43,7 +43,7 @@ namespace DebuggerTests
             file.spans = { { 0, 0, 0, 2 } };
             file.lines = { { 0, 0, 2, DebugLineType::Asm, 0, { 0 } } };
 
-            rig.controller.GetSession().SetDebugFile (std::move (file), L"C:\\Work\\main.dbg", "key");
+            rig.controller.GetSession().GetFiles().SetDebugFile (std::move (file), L"C:\\Work\\main.dbg", "key");
         }
 
 
@@ -78,7 +78,7 @@ namespace DebuggerTests
         {
             ControllerRig   rig;
             DxuiTextView    view;
-            DxuiInfoBanner  banner;
+            DxuiInfoBar     banner;
             SourcePane            pane (&view, &banner,
                                         [] (const DebugSourceFile &, const std::wstring &, const std::string &)
                                         {
@@ -109,7 +109,7 @@ namespace DebuggerTests
         {
             ControllerRig   rig;
             DxuiTextView    view;
-            DxuiInfoBanner  banner;
+            DxuiInfoBar     banner;
             bool            browsed = false;
             SourcePane            pane (&view, &banner,
                                         [] (const DebugSourceFile &, const std::wstring &, const std::string &)
@@ -141,7 +141,7 @@ namespace DebuggerTests
         {
             ControllerRig   rig;
             DxuiTextView    view;
-            DxuiInfoBanner  banner;
+            DxuiInfoBar     banner;
             SourcePane        pane (&view, &banner,
                                     [] (const DebugSourceFile &, const std::wstring &, const std::string &) { return SourceLookup(); },
                                     [] (const DebuggerActionBuilder &) {});
@@ -159,7 +159,7 @@ namespace DebuggerTests
             std::unique_ptr<ControllerRig>  rig = std::make_unique<ControllerRig>();
 
             DxuiTextView    view;
-            DxuiInfoBanner  banner;
+            DxuiInfoBar     banner;
             bool            onDisk = true;
             SourcePane            pane (&view, &banner,
                                         [&] (const DebugSourceFile &, const std::wstring &, const std::string &)

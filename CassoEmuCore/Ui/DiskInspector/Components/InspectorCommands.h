@@ -22,8 +22,11 @@ struct InspectorCommands
 
     //  File
     Command  exportFile;
+    Command  stampFormat;
     Command  save;
     Command  saveEditedCopy;
+    Command  saveRaw;
+    Command  overwriteRaw;
     Command  close;
 
     //  Edit
@@ -67,14 +70,16 @@ struct InspectorCommands
     Command  nextTrack;
     Command  previousDifference;
     Command  nextDifference;
+    Command  differenceCount;     // the toolbar's "3 of 12" between the difference arrows
     Command  nextPane;
 
     //  Disk
     Command  compareWith;
-    Command  swapSides;
     Command  bSettings;
     Command  endComparison;
     Command  decodeSettings;
+    Command  readAsCpm;
+    Command  detectFilesystem;
     Command  repair;
 
     //  Window

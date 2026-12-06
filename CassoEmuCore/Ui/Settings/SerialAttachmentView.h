@@ -58,6 +58,7 @@ public:
     void  AdoptInto      (DxuiPanel & panel);
     void  SetPopupHost   (DxuiHwndSource * host);
     void  SetSerialPorts (IHostSerialPorts * ports) { m_ports = ports; }
+    void  SetTextRenderer (IDxuiTextRenderer * renderer);
     void  SetOnBrowse    (BrowseFn fn)              { m_onBrowse = std::move (fn); }
     void  SetOnChange    (ChangeFn fn)              { m_onChange = std::move (fn); }
     void  SetChoice      (const SerialAttachmentChoice & choice);
@@ -69,6 +70,11 @@ public:
     const std::vector<std::string> &  GetDevices () const { return m_devices; }
     std::wstring                      GetNote    (const std::string & device) const;
 
+    // The height Layout adds for the tallest attachment, its note measured
+    // by `noteHeightPx`, and the labels of every row, so a page can size and
+    // line up its label column for any choice.
+    int                        GetLargestHeightPx (const Metrics & metrics, const std::function<int (const std::wstring &)> & noteHeightPx) const;
+    std::vector<std::wstring>  GetRowLabels       () const;
     // The attachment drop-down's width for its longest item, so a page can
     // line its drop-downs up.
     float  GetAttachFitWidthPx (IDxuiTextRenderer & text) const { return m_attach.GetFitWidthPx (text); }
@@ -136,5 +142,5 @@ private:
     DxuiLabel                  m_listenPortLabel;
     DxuiTextInput              m_listenPort;
     DxuiCheckbox               m_telnet { L"Telnet" };
-    DxuiInfoBanner             m_error;
+    DxuiInfoBar                m_error;
 };

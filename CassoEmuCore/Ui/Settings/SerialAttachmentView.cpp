@@ -42,7 +42,7 @@ SerialAttachmentView::SerialAttachmentView (
 
     m_note.SetTextRole    (DxuiTextRole::Muted);
     m_note.SetFontSizeDip (s_kNoteFontDp);
-    m_error.SetSeverity   (DxuiInfoBanner::Severity::Warning);
+    m_error.SetSeverity   (DxuiInfoBar::Severity::Warning);
     m_error.SetText       (L"Invalid port number\nA port number is from 1 to 65535.");
     m_error.SetVisible    (false);
     m_listenPort.SetPlaceholder (L"None");
@@ -105,6 +105,25 @@ void SerialAttachmentView::SetPopupHost (DxuiHwndSource * host)
     m_attach.SetPopupHost  (host);
     m_comPort.SetPopupHost (host);
     m_connect.SetPopupHost (host);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SerialAttachmentView::SetTextRenderer
+//
+//  The text boxes measure their text and caret with the window's renderer.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SerialAttachmentView::SetTextRenderer (IDxuiTextRenderer * renderer)
+{
+    m_host.SetTextRenderer       (renderer);
+    m_port.SetTextRenderer       (renderer);
+    m_listenPort.SetTextRenderer (renderer);
 }
 
 
@@ -254,7 +273,6 @@ int SerialAttachmentView::Layout (
     const Metrics         & metrics,
     const DxuiDpiScaler   & scaler)
 {
-    UINT  dpi        = scaler.GetDpi();
     int   controlsX  = x + labelWidth;
     int   portWidth  = scaler.ToPx (s_kPortWidthDp);
     bool  isFile     = IsDevice (kpszSerialFileOut) || IsDevice (kpszSerialFileIn);
@@ -268,13 +286,12 @@ int SerialAttachmentView::Layout (
     {
         label.SetVisible (isShown);
         label.SetText    (text);
-        label.SetRect    ({ x, y, x + labelWidth, y + metrics.rowHeight });
-        label.SetDpi     (dpi);
+        label.Layout     ({ x, y, x + labelWidth, y + metrics.rowHeight }, scaler);
 
         if (control != nullptr)
         {
             control->SetVisible (isShown);
-            control->SetBounds  ({ controlsX, y, controlsX + width, y + metrics.rowHeight });
+            control->Layout     ({ controlsX, y, controlsX + width, y + metrics.rowHeight }, scaler);
         }
 
         if (isShown)
@@ -286,13 +303,11 @@ int SerialAttachmentView::Layout (
 
 
     row (m_attachLabel, m_label.c_str(), &m_attach, controlsWidth, true);
-    m_attach.SetDpi (dpi);
 
     m_noteText = GetNote (m_choice.device);
     m_note.SetVisible (!m_noteText.empty());
     m_note.SetText    (m_noteText);
-    m_note.SetRect    ({ controlsX, y, controlsX + noteWidth, y + metrics.noteHeight });
-    m_note.SetDpi     (dpi);
+    m_note.Layout     ({ controlsX, y, controlsX + noteWidth, y + metrics.noteHeight }, scaler);
 
     if (!m_noteText.empty())
     {
@@ -300,33 +315,24 @@ int SerialAttachmentView::Layout (
     }
 
     row (m_pathLabel, L"File:", &m_pathValue, controlsWidth, isFile);
-    m_pathValue.SetDpi (dpi);
 
     m_browse.SetLabel   (L"Browse...");
     m_browse.SetVisible (isFile);
-    m_browse.Layout     ({ controlsX, y, controlsX + scaler.ToPx (DxuiButtonRow::GetWidthForLabel (L"Browse...")), y + metrics.rowHeight });
-    m_browse.SetDpi     (dpi);
+    m_browse.Layout     ({ controlsX, y, controlsX + scaler.ToPx (DxuiButtonRow::GetWidthForLabel (L"Browse...")), y + metrics.rowHeight }, scaler);
 
     if (isFile)
     {
         y += metrics.rowHeight + metrics.rowGap;
     }
 
-    row (m_comPortLabel, L"COM port:",    &m_comPort,    controlsWidth, isComPort);
-    row (m_connectLabel, L"Connection:",  &m_connect,    controlsWidth, isTcp);
-    row (m_hostLabel,    L"Host:",        &m_host,       controlsWidth, isConnect);
-    row (m_portLabel,    L"Port:",        &m_port,       portWidth,     isTcp);
-    row (m_listenPortLabel, L"Listen port:", &m_listenPort, portWidth,  isModem);
-
-    m_comPort.SetDpi    (dpi);
-    m_connect.SetDpi    (dpi);
-    m_host.SetDpi       (dpi);
-    m_port.SetDpi       (dpi);
-    m_listenPort.SetDpi (dpi);
+    row (m_comPortLabel,    L"COM port:",    &m_comPort,    controlsWidth, isComPort);
+    row (m_connectLabel,    L"Connection:",  &m_connect,    controlsWidth, isTcp);
+    row (m_hostLabel,       L"Host:",        &m_host,       controlsWidth, isConnect);
+    row (m_portLabel,       L"Port:",        &m_port,       portWidth,     isTcp);
+    row (m_listenPortLabel, L"Listen port:", &m_listenPort, portWidth,     isModem);
 
     m_telnet.SetVisible (isTcp || isModem);
-    m_telnet.SetRect    ({ controlsX, y, controlsX + controlsWidth, y + metrics.rowHeight });
-    m_telnet.SetDpi     (dpi);
+    m_telnet.Layout     ({ controlsX, y, controlsX + controlsWidth, y + metrics.rowHeight }, scaler);
 
     if (isTcp || isModem)
     {
@@ -337,13 +343,80 @@ int SerialAttachmentView::Layout (
     {
         int  errorHeight = (int) std::ceil (m_error.GetPreferredHeightPx ((float) errorWidth, scaler));
 
-        m_error.SetRect ({ x, y, x + errorWidth, y + errorHeight });
+        m_error.Layout ({ x, y, x + errorWidth, y + errorHeight }, scaler);
         y += errorHeight + metrics.rowGap;
     }
 
-    m_error.SetDpi (dpi);
-
     return y;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SerialAttachmentView::GetLargestHeightPx
+//
+//  The height Layout returns past `y` for the tallest attachment: its note
+//  wrapped by `noteHeightPx`, then its options. TCP connect has the most
+//  rows: connection, host, port and Telnet.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int SerialAttachmentView::GetLargestHeightPx (
+    const Metrics                                    & metrics,
+    const std::function<int (const std::wstring &)>  & noteHeightPx) const
+{
+    constexpr int  kTcpConnectRows = 4;
+    constexpr int  kFileRows       = 2;
+    int            row             = metrics.rowHeight + metrics.rowGap;
+    int            largest         = 0;
+
+
+
+    for (const std::string & device : m_devices)
+    {
+        std::wstring  note   = GetNote (device);
+        int           height = row;
+
+        if (!note.empty())
+        {
+            height += noteHeightPx (note) + metrics.sectionGap;
+        }
+
+        if (device == kpszSerialTcp)
+        {
+            height += kTcpConnectRows * row;
+        }
+        else if (device == kpszSerialFileOut || device == kpszSerialFileIn || device == kpszSerialModem)
+        {
+            height += kFileRows * row;
+        }
+        else if (device == kpszSerialComPort)
+        {
+            height += row;
+        }
+
+        largest = std::max (largest, height);
+    }
+
+    return largest;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SerialAttachmentView::GetRowLabels
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::wstring> SerialAttachmentView::GetRowLabels() const
+{
+    return { m_label, L"File:", L"COM port:", L"Connection:", L"Host:", L"Port:", L"Listen port:" };
 }
 
 

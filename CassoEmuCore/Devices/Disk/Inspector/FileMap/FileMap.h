@@ -51,6 +51,7 @@ enum class SectorResult
 {
     Good,
     NotChecked,
+    Unverified,
     Bad,
     Missing,
 };
@@ -169,6 +170,7 @@ struct FileMap
     vector<MapCell>        cells;
     vector<MappedFile>     files;
     bool                   isCatalogComplete = true;
+    bool                   isReadOnly        = false;   // Casso opens the disk read-only to prevent further damage
     int                    unreadableCell    = -1;
     NotMappedReason        notMapped         = NotMappedReason::None;
     int                    otherSize         = 0;
@@ -222,8 +224,9 @@ public:
     static vector<FileMap>  Build (const DiskAnalysis & analysis);
 
     //  The same from a volume's sectors, with the volume number of its address
-    //  fields for a DOS 3.3 VTOC whose header is lost.
-    static vector<FileMap>  Build (const SectorSource & source, int volume);
+    //  fields for a DOS 3.3 VTOC whose header is lost. With `isCpmChosen`,
+    //  the disk is read as CP/M without looking for another volume.
+    static vector<FileMap>  Build (const SectorSource & source, int volume, bool isCpmChosen = false);
 
     //  A volume's verdict from its findings, and a disk's: the worst of its
     //  volumes', or None when no volume was mapped.

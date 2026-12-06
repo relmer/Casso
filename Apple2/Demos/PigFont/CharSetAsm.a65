@@ -1,0 +1,176 @@
+; ============================================================================
+;  CharSet.a65 -- draws every Apple II text screen code
+;
+;  Loaded and started directly by a --boot disk, so there is no DOS. Draws a
+;  16 by 16 grid of screen codes $00-$FF: inverse $00-$3F, flash $40-$7F,
+;  normal $80-$FF. Row and column labels are hex digits. Two sample lines of
+;  normal text are printed below the grid.
+; ============================================================================
+
+    .org $0900
+
+; -- Zero page --------------------------------------------------------------
+CH      = $24              ; monitor cursor column
+CV      = $25              ; monitor cursor row
+PTR     = $06              ; text line base address (lo, hi)
+CODE    = $08              ; next screen code to store
+COUNT   = $09              ; codes left on the current row
+
+; -- Monitor ROM ------------------------------------------------------------
+VTAB    = $FC22            ; compute the text line address for CV
+HOME    = $FC58            ; clear the screen
+COUT    = $FDED            ; print the character in A
+
+; -- Soft switches (any write sets them) ------------------------------------
+STORE80OFF = $C000
+COL80OFF   = $C00C
+ALTOFF     = $C00E
+GRAPHOFF   = $C050
+TEXTON     = $C051
+MIXEDOFF   = $C052
+PAGE1      = $C054
+LORESON    = $C056
+
+; -- Layout -----------------------------------------------------------------
+HEADROW  = 2               ; text row of the column labels
+GRIDROW  = 3               ; text row of the first grid row
+GRIDSIZE = 16              ; codes per row and rows in the grid
+LABELCOL = 1               ; column of the row label
+CODECOL  = 4               ; column of the first code
+CODESTEP = 2               ; columns between codes
+TITLECOL = 7
+TITLEROW = 1
+SAMPLEROW = 20
+
+
+    sta STORE80OFF
+    sta COL80OFF
+    sta ALTOFF
+    sta TEXTON
+    sta MIXEDOFF
+    sta PAGE1
+    sta LORESON
+    jsr HOME
+
+    ; Title, through the monitor so it is plain normal text.
+    lda #TITLEROW
+    sta CV
+    lda #TITLECOL
+    sta CH
+    jsr VTAB
+    ldx #<titleText
+    ldy #>titleText
+    jsr print
+
+    ; Column labels.
+    ldy #HEADROW
+    lda lineLo,y
+    sta PTR
+    lda lineHi,y
+    sta PTR+1
+    ldx #0
+    ldy #CODECOL
+headLoop
+    lda hexCodes,x
+    sta (PTR),y
+    iny
+    iny
+    inx
+    cpx #GRIDSIZE
+    bne headLoop
+
+    ; The grid: one text row per high nibble.
+    ldx #0
+rowLoop
+    txa
+    clc
+    adc #GRIDROW
+    tay
+    lda lineLo,y
+    sta PTR
+    lda lineHi,y
+    sta PTR+1
+
+    lda hexCodes,x          ; row label
+    ldy #LABELCOL
+    sta (PTR),y
+
+    txa                     ; first code on this row is row * 16
+    asl a
+    asl a
+    asl a
+    asl a
+    sta CODE
+    lda #GRIDSIZE
+    sta COUNT
+    ldy #CODECOL
+codeLoop
+    lda CODE
+    sta (PTR),y
+    inc CODE
+    iny
+    iny
+    dec COUNT
+    bne codeLoop
+
+    inx
+    cpx #GRIDSIZE
+    bne rowLoop
+
+    ; Sample text below the grid.
+    lda #SAMPLEROW
+    sta CV
+    lda #0
+    sta CH
+    jsr VTAB
+    ldx #<samples
+    ldy #>samples
+    jsr print
+
+spin
+    jmp spin
+
+
+; ----------------------------------------------------------------------------
+; print -- print the zero-terminated string at X (lo), Y (hi) with COUT. Sets
+;          the high bit so each character is normal text. Clobbers A, X, Y.
+; ----------------------------------------------------------------------------
+print
+    stx PTR
+    sty PTR+1
+    ldy #0
+printLoop
+    lda (PTR),y
+    beq printDone
+    ora #$80
+    jsr COUT
+    iny
+    bne printLoop
+printDone
+    rts
+
+
+titleText
+    .byte "CHARACTER SET: SCREEN CODES", 0
+
+samples
+    .byte "ABCDEFGHIJKLMNOPQRSTUVWXYZ", $0D
+    .byte "0123456789 !", $22, "#$%&", $27, "()*+", $2C, "-./:", $3B, "<=>?@", $0D
+    .byte $0D
+    .byte "ROWS 0-3 INVERSE", $2C, " 4-7 FLASH", $2C, " 8-F NORMAL", 0
+
+; Screen codes for the hex digits 0-9 and A-F, as normal text.
+hexCodes
+    .byte $B0,$B1,$B2,$B3,$B4,$B5,$B6,$B7,$B8,$B9,$C1,$C2,$C3,$C4,$C5,$C6
+
+; Text page 1 base address of each of the 24 lines.
+lineLo
+    .byte $00,$80,$00,$80,$00,$80,$00,$80
+    .byte $28,$A8,$28,$A8,$28,$A8,$28,$A8
+    .byte $50,$D0,$50,$D0,$50,$D0,$50,$D0
+lineHi
+    .byte $04,$04,$05,$05,$06,$06,$07,$07
+    .byte $04,$04,$05,$05,$06,$06,$07,$07
+    .byte $04,$04,$05,$05,$06,$06,$07,$07
+
+; --- end ---

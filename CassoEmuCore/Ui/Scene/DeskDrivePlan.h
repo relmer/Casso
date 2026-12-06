@@ -16,7 +16,7 @@ enum class DeskDriveModel
     Disk2c,          // the //c's drive, built in or external, and the //c Plus's
     UniDisk35,
     Apple35Drive,
-    Apple35Plus,     // the //c Plus's built-in drive, in its colors
+    Apple35Plus,     // the //c Plus's built-in drive, drawn as an Apple 3.5 Drive
     HardDisk20SC,
     ProFile,
 
@@ -32,8 +32,9 @@ enum class DeskDriveClass
     HardDisk,
 };
 
-//  Where a class goes, from the drives' right-click menu. Auto puts a class
-//  of more than two drives on the drive bar and a smaller one on the desk.
+//  Where a class goes, from the drives' right-click menu. Auto puts the hard
+//  disks on the drive bar, and puts the floppies there when there are more
+//  than two of them and on the desk otherwise.
 enum class DeskClassPlace
 {
     Auto,

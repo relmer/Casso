@@ -40,13 +40,12 @@ public:
 
     //  The file a tape recording of the selected files is written to, beside
     //  the image by default. False when canceled.
-    bool  PickTapeRecording   (std::wstring & outTarget);
+    bool  PickTapeRecording   (std::wstring & outTarget, bool disk = false);
 
     //  Convert to tape audio, a tape recording of the selected files to the
     //  file picked, or Add to A2retroNET drives for the selected image.
     void  RunFileVerb         (ActionsTypes::Verb verb);
-
-    void  SetCardWriteConfirmed (bool confirmed);
+    void  MakeDiskRecording   ();
 
     //  A storage card erased and given the layout the user picks, after a
     //  confirmation that lists the card and each volume erased. The write
@@ -60,10 +59,6 @@ public:
     //  For ExplorerElevation: the explanation before the broker's UAC prompt,
     //  unless it was turned off. True to go on to the prompt.
     bool  ConfirmElevation      (const std::wstring & card);
-
-    //  For ExplorerCardWrite: the question before a write to a storage card.
-    //  True to write.
-    bool  ConfirmCardWrite      (const std::wstring & question);
 
     //  Initialize card for Apple, for a storage card or for the root of a
     //  drive letter on one. Nothing for any other folder.

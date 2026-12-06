@@ -130,9 +130,9 @@ void ShellToolbarEntries::RefreshToolbarThemeList()
         m_toolbarThemeIds = std::move (ids);
         m_chrome.m_mainMenu.GetCommands().SetThemeNames (displayNames);
         m_chrome.m_mainMenu.GetCommands().SetThemeIndex (activeIndex);
-        m_chrome.m_toolbar.SetDropDownItems (EmulatorCommands::kIdTheme, m_chrome.m_mainMenu.GetCommands().GetThemeItems());
+        m_chrome.m_status.GetBar().SetDropDownItems (EmulatorCommands::kIdTheme, m_chrome.m_mainMenu.GetCommands().GetThemeItems());
     }
-    else if (activeIndex >= 0 && !m_chrome.m_toolbar.IsMenuOpen())
+    else if (activeIndex >= 0 && !m_chrome.m_status.GetBar().IsMenuOpen())
     {
         m_chrome.m_mainMenu.GetCommands().SetThemeIndex (activeIndex);
     }
@@ -188,17 +188,27 @@ void ShellToolbarEntries::SyncToolbarState()
         }
     }
 
-    if (m_shell.m_hwnd != nullptr && GetClientRect (m_shell.m_hwnd, &client))
-    {
-        m_chrome.m_toolbar.SetHostClientRect (client);
-    }
-
     m_chrome.m_mainMenu.GetCommands().SetMachineDisplayName (std::wstring (m_shell.m_machine.GetConfig().name.begin(), m_shell.m_machine.GetConfig().name.end()));
     m_chrome.m_switchBar.SetMachineDisplayName (std::wstring (m_shell.m_machine.GetConfig().name.begin(), m_shell.m_machine.GetConfig().name.end()));
     m_chrome.m_mainMenu.GetCommands().SetFullscreen (m_shell.m_renderer->GetD3D().IsFullscreen());
 
+    // Pause and Resume differ in width, so the strip is laid out again when
+    // the button changes between them.
+    if (m_shell.m_cpuManager.IsPaused() != m_chrome.m_toolbarShowsPaused)
+    {
+        RECT  bounds = m_chrome.m_toolbar.GetBounds();
+
+        m_chrome.m_toolbarShowsPaused = m_shell.m_cpuManager.IsPaused();
+        m_chrome.m_mainMenu.GetCommands().SetPaused (m_chrome.m_toolbarShowsPaused);
+
+        if (bounds.right > bounds.left)
+        {
+            m_chrome.m_toolbar.Layout (bounds, m_shell.m_scaler);
+        }
+    }
+
     // An OPEN picker is mid-preview and owns its index; see RefreshToolbarThemeList.
-    if (!m_chrome.m_toolbar.IsMenuOpen())
+    if (!m_chrome.m_status.GetBar().IsMenuOpen())
     {
         m_chrome.m_mainMenu.GetCommands().SetMonitorColorIndex (colorIndex);
 
@@ -206,6 +216,12 @@ void ShellToolbarEntries::SyncToolbarState()
         {
             m_chrome.m_mainMenu.GetCommands().SetThemeIndex (themeIndex);
         }
+    }
+
+    if (m_shell.m_hwnd != nullptr && GetClientRect (m_shell.m_hwnd, &client))
+    {
+        m_chrome.m_toolbar.SetHostClientRect (client);
+        m_chrome.m_status.Sync (client);
     }
 }
 
@@ -231,7 +247,7 @@ void ShellToolbarEntries::BuildToolbar (PrinterStatusLed & printerLed)
 
 
 
-    m_chrome.m_mainMenu.GetCommands().BuildToolbar (m_chrome.m_toolbar, printerLed, m_volumeFlyout);
+    m_chrome.m_mainMenu.GetCommands().BuildToolbar (m_chrome.m_toolbar, printerLed);
 
     m_volumeFlyout.SetSink ([this] (float volume01, bool muted)
     {
@@ -272,7 +288,12 @@ void ShellToolbarEntries::BuildToolbar (PrinterStatusLed & printerLed)
 
 void ShellToolbarEntries::WireToolbarPickers()
 {
+    std::function<void (POINT)>  clickOutside;
+
+
+
     m_chrome.m_toolbar.SetPopupHost (m_shell.m_host.get());
+    m_chrome.m_status.GetBar().SetPopupHost (m_shell.m_host.get());
 
     //  A CLICK ON A MENU TITLE SWITCHES TO THAT MENU, rather than being spent
     //  closing the drop-down that was open. The drop-down has the mouse
@@ -282,8 +303,7 @@ void ShellToolbarEntries::WireToolbarPickers()
     //  Only the titles. Anywhere else the click closes the picker and stops
     //  there, which is what a menu does everywhere: dismissing is not a
     //  reason to fire the button that happened to be underneath.
-    m_chrome.m_toolbar.SetDropDownClickOutsideFn (
-        [this] (POINT screenPx)
+    clickOutside = [this] (POINT screenPx)
         {
             POINT  client = screenPx;
 
@@ -302,9 +322,12 @@ void ShellToolbarEntries::WireToolbarPickers()
                     return;
                 }
             }
-        });
+        };
 
-    m_chrome.m_toolbar.SetDropDownSinks (EmulatorCommands::kIdTheme,
+    m_chrome.m_toolbar.SetDropDownClickOutsideFn          (clickOutside);
+    m_chrome.m_status.GetBar().SetDropDownClickOutsideFn (clickOutside);
+
+    m_chrome.m_status.GetBar().SetDropDownSinks (EmulatorCommands::kIdTheme,
         [this] (int index)
         {
             HRESULT  hrTheme = S_OK;
@@ -329,7 +352,7 @@ void ShellToolbarEntries::WireToolbarPickers()
             }
         });
 
-    m_chrome.m_toolbar.SetDropDownSinks (EmulatorCommands::kIdColor,
+    m_chrome.m_status.GetBar().SetDropDownSinks (EmulatorCommands::kIdColor,
         [this] (int index)
         {
             m_shell.m_renderer->SetColorModeLive (index);

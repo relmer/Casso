@@ -33,7 +33,7 @@ public:
     static HRESULT  ComputeFingerprint (const std::vector<Byte> & image, std::string & outHex);
     static HRESULT  ComputeHash        (std::span<const Byte> image, std::string & outHex);
 
-    //  The volume's name on ProDOS or Apple Pascal, the first program's on
+    //  The volume's name on ProDOS, Apple Pascal or HFS, the first program's on
     //  DOS 3.3 unless it is HELLO; empty when the catalog has neither.
     static std::string  GetCatalogTitle (const std::vector<Byte> & image);
 
@@ -63,8 +63,21 @@ public:
     //  -1 otherwise. IsBlank reads the program from that track.
     static int      FindLoneProgramTrack (const std::vector<Byte> & image);
 
+    //  Whether a block image's block 2 is a ProDOS volume directory with no
+    //  files, as a 3.5-inch disk has once it is formatted.
+    static bool     IsBlankProDosVolume (const std::vector<Byte> & image);
+
+    //  Whether every byte of a track in the image is zero, as a formatter
+    //  writes each data sector.
+    static bool     IsTrackZero (const std::vector<Byte> & image, int track);
+
     static constexpr uint32_t  kBlankFreeTenths = 8;
     static constexpr int       kGreetingSectors = 3;
+
+    //  Tracks away from every file system's directory and boot tracks, read
+    //  before a disk is called blank. A directory alone can be a false match:
+    //  an Infocom disk's track 0 passed for an empty Pascal directory.
+    static constexpr std::array<int, 4>  kBlankProbeTracks = { 4, 12, 22, 34 };
 
     //  What a disk with unreadable sectors probably is, as a manifest status.
     //  Sector reads aren't conclusive: a recognized file system comes first,

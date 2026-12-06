@@ -80,6 +80,7 @@ static constexpr CommandLineParser::DiskCommandName  s_kDiskCommands[] =
     { "dupes",            CommandLineOptions::DiskOptions::Command::Dupes           },
     { "search",           CommandLineOptions::DiskOptions::Command::Search          },
     { "inspect",          CommandLineOptions::DiskOptions::Command::Inspect         },
+    { "get-stamp",        CommandLineOptions::DiskOptions::Command::GetStamp        },
     { "repair",           CommandLineOptions::DiskOptions::Command::Repair          },
     { "set-thumbnail",    CommandLineOptions::DiskOptions::Command::SetThumbnail    },
     { "get-thumbnail",    CommandLineOptions::DiskOptions::Command::GetThumbnail    },
@@ -282,6 +283,7 @@ static constexpr const char *  s_kpszDiskOptions[] =
     "yes",
     "no-free-unowned",
     "list",
+    "json",
 
     //  Here so `/on-change` is matched as one word rather than shredded into
     //  the single-character flags -o -n -c -h ...
@@ -333,12 +335,16 @@ static constexpr CommandLineParser::ImageTargetFlag  s_kImageTargetFlags[] =
 //  untouched.
 static constexpr const char *  s_kpszEmulatorOptions[] =
 {
+    "launch",
+    "open",
+    "prompt-for-machine",
     "machine",
     "disk1",
     "disk2",
     "hd",
     "smartport",
     "tape",
+    "videorom",
     "trace",
     "debugger",
     "seed",
@@ -372,21 +378,25 @@ static constexpr const char *  s_kpszEmulatorOptions[] =
 //  repeated would truncate the capture it was opened for.
 static constexpr CommandLineParser::EmulatorRelaunchRule  s_kEmulatorRelaunchRules[] =
 {
-    { "machine",        CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Drop   },
-    { "disk1",          CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Drop   },
-    { "disk2",          CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Drop   },
-    { "hd",             CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Drop   },
-    { "smartport",      CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Drop   },
-    { "tape",           CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Drop   },
-    { "trace",          CommandLineParser::OptionValue::OptionalSize, CommandLineParser::RelaunchRule::Repeat },
-    { "seed",           CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Drop   },
-    { "no-image-watch", CommandLineParser::OptionValue::None,         CommandLineParser::RelaunchRule::Repeat },
-    { "title",          CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Repeat },
-    { "debugger",       CommandLineParser::OptionValue::None,         CommandLineParser::RelaunchRule::Repeat },
-    { "serial-log",     CommandLineParser::OptionValue::OptionalPath, CommandLineParser::RelaunchRule::Drop   },
-    { "updated",        CommandLineParser::OptionValue::None,         CommandLineParser::RelaunchRule::Drop   },
-    { "cleanup-old",    CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Drop   },
-    { "explore",        CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Drop   },
+    { "launch",             CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Drop   },
+    { "open",               CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Drop   },
+    { "prompt-for-machine", CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Drop   },
+    { "machine",            CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Drop   },
+    { "disk1",              CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Drop   },
+    { "disk2",              CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Drop   },
+    { "hd",                 CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Drop   },
+    { "smartport",          CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Drop   },
+    { "tape",               CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Drop   },
+    { "videorom",           CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Repeat },
+    { "trace",              CommandLineParser::OptionValue::OptionalSize, CommandLineParser::RelaunchRule::Repeat },
+    { "seed",               CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Drop   },
+    { "no-image-watch",     CommandLineParser::OptionValue::None,         CommandLineParser::RelaunchRule::Repeat },
+    { "title",              CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Repeat },
+    { "debugger",           CommandLineParser::OptionValue::None,         CommandLineParser::RelaunchRule::Repeat },
+    { "serial-log",         CommandLineParser::OptionValue::OptionalPath, CommandLineParser::RelaunchRule::Drop   },
+    { "updated",            CommandLineParser::OptionValue::None,         CommandLineParser::RelaunchRule::Drop   },
+    { "cleanup-old",        CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Drop   },
+    { "explore",            CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Drop   },
 };
 
 
@@ -404,6 +414,12 @@ static constexpr CommandLineParser::EmulatorFlag  s_kEmulatorFlags[] =
     { "--machine", " <name>",  "Which machine to boot, such as Apple2e." },
     { "--disk1",   " <image>", "Insert this image into drive 1." },
     { "--disk2",   " <image>", "Insert this image into drive 2." },
+    { "--launch",  " <image>", "Boot this image in a temporary copy of the saved machine, with the "
+                               "cards and drives the image requires added." },
+    { "--open",    " <image>", "Boot this image in the saved machine. Prompts for another machine "
+                               "if the saved machine can't boot the image." },
+    { "--prompt-for-machine", " <image>",
+                               "Prompts for the machine to boot this image in." },
     { "--hd",      " <slot>[.<unit>]=<image>",
                                "Attach this image to the hard disk or UniDisk 3.5 card "
                                "in the slot, for this run. The unit is a SCSI ID or a "
@@ -412,6 +428,8 @@ static constexpr CommandLineParser::EmulatorFlag  s_kEmulatorFlags[] =
                                "Attach this image to the nth drive on the //c disk port, "
                                "for this run." },
     { "--tape",    " <file>",  "Insert this WAV, AIFF, MP3, or FLAC recording into the cassette recorder." },
+    { "--videorom", " <file>", "Use this character generator ROM, 2 KB or 4 KB, in place of the one "
+                               "the machine specifies." },
     { "--trace",   " [size]",  "Record a CPU execution trace, written to the desktop "
                               "by Debug > Save CPU trace or on a crash. A size takes "
                               "a K, M or G suffix." },
@@ -1079,6 +1097,7 @@ int CommandLineParser::GetDiskOperandCount (CommandLineOptions::DiskOptions::Com
         case CommandLineOptions::DiskOptions::Command::Test:
         case CommandLineOptions::DiskOptions::Command::Dupes:
         case CommandLineOptions::DiskOptions::Command::Inspect:
+        case CommandLineOptions::DiskOptions::Command::GetStamp:
         case CommandLineOptions::DiskOptions::Command::RemoveThumbnail:
             count = 1;
             break;
@@ -1436,6 +1455,12 @@ void CommandLineParser::ParseDiskOptions (
         if (arg == "--list")
         {
             options.disk.listOnly = true;
+            continue;
+        }
+
+        if (arg == "--json")
+        {
+            options.disk.isJson = true;
             continue;
         }
 
@@ -4968,9 +4993,13 @@ CommandLineOptions::EmulatorOptions CommandLineParser::ParseEmulator (int argc, 
         else if (arg == "--disk1"   && hasValue) { parsed.disk1   = argv[++i]; }
         else if (arg == "--disk2"   && hasValue) { parsed.disk2   = argv[++i]; }
         else if (arg == "--tape"    && hasValue) { parsed.tape    = argv[++i]; }
+        else if (arg == "--videorom" && hasValue) { parsed.videoRom = argv[++i]; }
         else if (arg == "--hd"        && hasValue) { ApplyBlockAttachment (argv[++i], false, parsed); }
         else if (arg == "--smartport" && hasValue) { ApplyBlockAttachment (argv[++i], true,  parsed); }
         else if (arg == "--explore" && hasValue) { parsed.explore = argv[++i]; }
+        else if (arg == "--launch"  && hasValue) { parsed.launch  = argv[++i]; }
+        else if (arg == "--open"    && hasValue) { parsed.open    = argv[++i]; }
+        else if (arg == "--prompt-for-machine" && hasValue) { parsed.choose = argv[++i]; }
         else if (arg == "--trace")
         {
             parsed.traceEntries = CommandLineOptions::EmulatorOptions::kTraceDefaultEntries;
@@ -5033,6 +5062,30 @@ CommandLineOptions::EmulatorOptions CommandLineParser::ParseEmulator (int argc, 
         else if (parsed.verdict == CommandLineOptions::EmulatorOptions::Verdict::Clean)
         {
             RefuseEmulatorArgument (raw, arg, parsed);
+        }
+    }
+
+    //  The placement picks the drive for the image of --launch, --open and
+    //  --prompt-for-machine, and only one of them is used.
+    if (parsed.verdict == CommandLineOptions::EmulatorOptions::Verdict::Clean)
+    {
+        int           placedCount = (int) !parsed.launch.empty() + (int) !parsed.open.empty() + (int) !parsed.choose.empty();
+        bool          hasDrives   = !parsed.disk1.empty() || !parsed.disk2.empty() || !parsed.hdAttachments.empty() || !parsed.smartPortAttachments.empty();
+        const char  * placedFlag  = !parsed.launch.empty() ? "--launch" : (!parsed.open.empty() ? "--open" : "--prompt-for-machine");
+
+
+
+        if (placedCount > 1)
+        {
+            parsed.verdict        = CommandLineOptions::EmulatorOptions::Verdict::Refused;
+            parsed.refusalMessage = "Error: conflicting options\n"
+                                    "       Use one of --launch, --open, and --prompt-for-machine.";
+        }
+        else if (placedCount == 1 && hasDrives)
+        {
+            parsed.verdict        = CommandLineOptions::EmulatorOptions::Verdict::Refused;
+            parsed.refusalMessage = std::format ("Error: {} chooses the drive, so it can't be combined with "
+                                                 "--disk1, --disk2, --hd or --smartport.", placedFlag);
         }
     }
 
@@ -5128,7 +5181,9 @@ void CommandLineParser::RefuseEmulatorArgument (const std::string               
           || canonical == "--disk2"   || canonical == "--title"
           || canonical == "--tape"    || canonical == "--seed"
           || canonical == "--cleanup-old" || canonical == "--hd"
-          || canonical == "--smartport")
+          || canonical == "--smartport" || canonical == "--launch"
+          || canonical == "--open"      || canonical == "--prompt-for-machine"
+          || canonical == "--videorom")
     {
         parsed.refusalMessage = "Error: missing value for " + raw;
     }

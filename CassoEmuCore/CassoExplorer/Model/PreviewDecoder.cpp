@@ -4,12 +4,19 @@
 #include "CassoExplorer/Model/ApplesoftVariables.h"
 #include "CassoExplorer/Model/PreviewDecoder.h"
 #include "CassoExplorer/Model/HostFileNaming.h"
+#include "CassoExplorer/Model/LanguageSyntax.h"
 #include "Core/TextEncoding.h"
 #include "CassoExplorer/Model/PicturePreview.h"
 #include "AppleTextCodec.h"
 #include "ApplesoftTokenizer.h"
 #include "Cpu.h"
 #include "Disassembler.h"
+#include "Core/Cpu65C02.h"
+#include "Core/MemoryBus.h"
+#include "FileTypes/Disassembler65816.h"
+#include "FileTypes/Listing6502.h"
+#include "FileTypes/OmfListing.h"
+#include "FileTypes/ListingData.h"
 #include "IntegerBasicDetokenizer.h"
 #include "Machines/Apple2/Common/CpmVolume.h"
 #include "Machines/Apple2/Common/Dos33Volume.h"
@@ -18,10 +25,11 @@
 #include "Machines/Apple2/Common/ProDosVolume.h"
 #include "Machines/Apple2/Common/VolumeImage.h"
 #include "Devices/Disk/DiskImageSession.h"
-#include "Debugger/RomSymbols.h"
+#include "FileTypes/AddressNames.h"
 #include "Ui/Debugger/SourceSyntax.h"
 #include "FileTypes/FileFormatTable.h"
 #include "FileTypes/HiResFormats.h"
+#include "FileTypes/ScreenPicture.h"
 #include "FileTypes/TextCharset.h"
 
 
@@ -217,26 +225,20 @@ const Microcode * PreviewDecoder::GetNmosTable()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  PreviewDecoder::GetSymbols
+//  PreviewDecoder::GetCmosTable
 //
-//  The names of known addresses in a disassembly: the Monitor, the //e's
-//  switches and Applesoft everywhere, and the entry points of the disk's
-//  operating system. Where two tables have one address, the first table's
-//  name is used, so $C000 is KBD rather than 80STOREOFF.
+//  The 65C02's table, from a core whose bus is never read.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-const std::map<Word, std::string> & PreviewDecoder::GetSymbols (VolumeKind kind)
+const Microcode * PreviewDecoder::GetCmosTable()
 {
-    static const std::map<Word, std::string>  s_common = ParseSymbols ({ RomSymbols::GetMain (s_kpszSymbolMachine), RomSymbols::GetBasic() });
-    static const std::map<Word, std::string>  s_dos33  = ParseSymbols ({ RomSymbols::GetMain (s_kpszSymbolMachine), RomSymbols::GetBasic(), RomSymbols::GetDos33() });
-    static const std::map<Word, std::string>  s_proDos = ParseSymbols ({ RomSymbols::GetMain (s_kpszSymbolMachine), RomSymbols::GetBasic(), RomSymbols::GetProDos() });
+    static MemoryBus  bus;
+    static Cpu65C02   cpu (bus);
 
 
 
-    return (kind == VolumeKind::Dos33)  ? s_dos33
-         : (kind == VolumeKind::ProDos) ? s_proDos
-                                        : s_common;
+    return cpu.GetInstructionSet();
 }
 
 
@@ -245,37 +247,61 @@ const std::map<Word, std::string> & PreviewDecoder::GetSymbols (VolumeKind kind)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  PreviewDecoder::ParseSymbols
-//
-//  Debug file text: a NAME=$ADDR line a symbol, and ; a comment.
+//  PreviewDecoder::GetCodeOrigin
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::map<Word, std::string> PreviewDecoder::ParseSymbols (std::initializer_list<const char *> tables)
+Word PreviewDecoder::GetCodeOrigin (Byte type, VolumeKind kind, bool hasLoadAddress, Word loadAddress, bool hasAuxType, Word auxType)
 {
-    std::map<Word, std::string>  symbols;
+    bool  proDos = kind == VolumeKind::ProDos;
 
 
 
-    for (const char * table : tables)
+    if (proDos && type == ProDosVolume::kTypeRelocatable)
     {
-        std::istringstream  stream (table);
-        std::string         line;
-
-        while (std::getline (stream, line))
-        {
-            size_t  equals = line.find ("=$");
-
-            if (line.empty() || line[0] == ';' || equals == std::string::npos)
-            {
-                continue;
-            }
-
-            symbols.emplace ((Word) std::stoul (line.substr (equals + 2), nullptr, 16), line.substr (0, equals));
-        }
+        return hasAuxType ? auxType : 0;
     }
 
-    return symbols;
+    if (hasLoadAddress)
+    {
+        return loadAddress;
+    }
+
+    if (proDos && type == ProDosVolume::kTypeSystem)
+    {
+        return s_kSystemLoadAddress;
+    }
+
+    if (proDos && type == ProDosVolume::kTypeCommand)
+    {
+        return s_kCommandLoadAddress;
+    }
+
+    return hasAuxType ? auxType : 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PreviewDecoder::GetAddressNames
+//
+//  The names of known addresses in a disassembly, with the entry points of
+//  the disk's operating system.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const AddressNameTables & PreviewDecoder::GetAddressNames (VolumeKind kind)
+{
+    AddressNameOs  os = (kind == VolumeKind::Dos33)  ? AddressNameOs::Dos33
+                      : (kind == VolumeKind::ProDos) ? AddressNameOs::ProDos
+                                                     : AddressNameOs::None;
+
+
+
+    return AddressNames::Get (os);
 }
 
 
@@ -622,10 +648,14 @@ void PreviewDecoder::RenderDisassembly (
     Word                         origin,
     VolumeKind                   kind,
     bool                         relocatable,
-    std::vector<std::wstring>  & outLines)
+    std::vector<std::wstring>  & outLines,
+    DisassemblyCpu               cpu,
+    bool                         longRegisters,
+    bool                         followFlags)
 {
     std::vector<DisassembledInstruction>  lines;
     DisassemblyContext                    options;
+    std::map<Word, std::string>           labels;
     std::span<const Byte>                 code     = bytes;
     std::span<const Byte>                 trailer;
     size_t                                codeSize = 0;
@@ -634,8 +664,8 @@ void PreviewDecoder::RenderDisassembly (
 
     outLines.clear();
 
-    options.symbols          = &GetSymbols (kind);
-    options.nmosUndocumented = true;
+    AddressNames::SetOptions (GetAddressNames (kind), options);
+    options.nmosUndocumented = cpu == DisassemblyCpu::Mos6502Undocumented || cpu == DisassemblyCpu::None;
 
     if (kind == VolumeKind::ProDos)
     {
@@ -656,7 +686,14 @@ void PreviewDecoder::RenderDisassembly (
         }
     }
 
-    Disassembler::Disassemble (code, origin, GetNmosTable(), lines, options);
+    if (cpu == DisassemblyCpu::Wdc65816)
+    {
+        OmfListing::ListFixed (code, origin, longRegisters, followFlags, options, lines, labels);
+    }
+    else
+    {
+        Listing6502::List (code, origin, (cpu == DisassemblyCpu::Wdc65C02) ? GetCmosTable() : GetNmosTable(), options, lines, labels);
+    }
 
     if (!trailer.empty())
     {
@@ -665,7 +702,13 @@ void PreviewDecoder::RenderDisassembly (
 
     for (const DisassembledInstruction & line : lines)
     {
-        std::string  text = Disassembler::FormatLine (line);
+        auto         label = labels.find (line.address);
+        std::string  text  = Disassembler::FormatLine (line, (cpu == DisassemblyCpu::Wdc65816) ? Disassembler::kLongBytesWidth : Disassembler::kShortBytesWidth);
+
+        if (label != labels.end())
+        {
+            outLines.push_back (TextEncoding::NarrowToWide (ListingData::kLabelIndent + label->second));
+        }
 
         outLines.emplace_back (text.begin(), text.end());
     }
@@ -791,7 +834,15 @@ void PreviewDecoder::RenderCatalog (const VolumeListing & listing, VolumeKind ki
 
     if (!outContent.lines.empty())
     {
-        outContent.heading = TextEncoding::NarrowToWide (VolumeImage::GetSystemName (kind)) + L" disk";
+        outContent.heading = TextEncoding::NarrowToWide (VolumeImage::GetSystemName (kind, listing)) + L" disk";
+    }
+
+    //  The volume name of a catalog in columns goes above the columns. A DOS
+    //  3.3 or ProDOS listing has it in its text.
+    if (outContent.lines.empty() && !listing.volumeName.empty())
+    {
+        outContent.details.emplace_back (L"Volume:", TextEncoding::NarrowToWide (listing.volumeName));
+        outContent.detailsAbove = true;
     }
 
     outContent.warning = CatalogModel::DescribeDamage (listing);
@@ -822,25 +873,38 @@ HRESULT PreviewDecoder::Render (
     uint32_t                 customArgb,
     const DecodeOptions    & options)
 {
-    HRESULT            hr     = S_OK;
-    FileFormat         format = FileFormatTable::Identify (entry, kind, payload.bytes);
-    DecodedFile        decoded;
-    std::wstring       error;
-    std::vector<Byte>  page;
+    HRESULT               hr      = S_OK;
+    FileFormat            format  = FileFormatTable::Identify (entry, kind, payload.bytes);
+    FileFacts             facts   = FileFacts::From (entry, kind);
+    DecodedFile           decoded;
+    std::wstring          error;
+    std::vector<Byte>     page;
+    Word                  address = s_kHiResPage;
+    PicturePreview::Mode  mode    = PicturePreview::Mode::HiRes;
+    bool                  screen  = format == FileFormat::Lz4fh || format == FileFormat::HiResScreen
+                                 || format == FileFormat::DoubleHiResScreen || format == FileFormat::LoResScreen;
 
 
 
-    //  An LZ4FH picture unpacks to a hi-res page, drawn by the Display
-    //  page's monitor as any other hi-res picture.
-    if (format == FileFormat::Lz4fh)
+    //  A saved screen, an LZ4FH picture unpacked to a hi-res page among them,
+    //  is drawn by the Display page's monitor as Casso draws the screen.
+    if (screen)
     {
         outContent = PreviewContent();
 
-        hr = Lz4fh::Unpack (payload.bytes, page);
+        if (format == FileFormat::Lz4fh)
+        {
+            hr = Lz4fh::Unpack (payload.bytes, page);
+        }
+        else
+        {
+            hr   = ScreenPicture::Unpack (format, payload.bytes, facts, page, address, error);
+            mode = ScreenPicture::ChooseMode (format, facts, page, options);
+        }
 
         if (SUCCEEDED (hr))
         {
-            hr = PicturePreview::Render (PicturePreview::Mode::HiRes, page, s_kHiResPage, bus,
+            hr = PicturePreview::Render (mode, page, address, bus,
                                          outContent.bgra, outContent.width, outContent.height, monitor, customArgb);
         }
 
@@ -848,17 +912,15 @@ HRESULT PreviewDecoder::Render (
         {
             outContent.kind          = PreviewContent::Kind::Picture;
             outContent.bytes         = page;
-            outContent.origin        = s_kHiResPage;
-            outContent.pictureMode   = PicturePreview::Mode::HiRes;
-            outContent.pictureChosen = PicturePreview::Mode::HiRes;
+            outContent.origin        = address;
+            outContent.pictureMode   = mode;
+            outContent.pictureChosen = mode;
             return S_OK;
         }
     }
 
-    if (format != FileFormat::None)
+    if (format != FileFormat::None && !screen)
     {
-        FileFacts  facts = FileFacts::From (entry, kind);
-
         facts.resourceFork = payload.resourceFork;
         hr                 = FileFormatTable::Decode (format, payload.bytes, facts, options, decoded, error);
 
@@ -923,10 +985,12 @@ void PreviewDecoder::FromDecoded (const DecodedFile & decoded, PreviewContent & 
             break;
 
         case DecodedFile::Kind::Picture:
-            outContent.kind   = PreviewContent::Kind::Picture;
-            outContent.bgra   = decoded.bgra;
-            outContent.width  = decoded.width;
-            outContent.height = decoded.height;
+            outContent.kind        = PreviewContent::Kind::Picture;
+            outContent.bgra        = decoded.bgra;
+            outContent.frames      = decoded.frames;
+            outContent.width       = decoded.width;
+            outContent.height      = decoded.height;
+            outContent.pixelAspect = decoded.pixelAspect;
             break;
 
         default:
@@ -935,6 +999,10 @@ void PreviewDecoder::FromDecoded (const DecodedFile & decoded, PreviewContent & 
             outContent.assembler = decoded.format == FileFormat::Merlin || decoded.format == FileFormat::ScAssembler || decoded.format == FileFormat::Lisa;
             break;
     }
+
+    outContent.fontNotes   = decoded.fontNotes;
+    outContent.disassembly = decoded.disassembly;
+    outContent.language    = decoded.language;
 
     for (const std::wstring & note : decoded.notes)
     {
@@ -1046,6 +1114,13 @@ HRESULT PreviewDecoder::RenderByType (
             {
                 DecodeVolumeText (payload, text);
                 SplitIntoLines (text, outContent.lines);
+
+                //  CP/M has no file types, so a source file's extension
+                //  indicates its language.
+                if (kind == VolumeKind::Cpm)
+                {
+                    outContent.language = LanguageSyntax::GetLanguageForName (entry.name);
+                }
             }
             else if (LooksLikeText (payload.bytes))
             {

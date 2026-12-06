@@ -70,6 +70,7 @@ FindingSeverity FindingFormatter::GetSeverity (const Finding & finding)
             {
                 case FindingKind::AddressChecksumFailed:
                 case FindingKind::DataChecksumFailed:
+                case FindingKind::SectorUnreadableWhenMade:
                 case FindingKind::SectorsMissing:
                 case FindingKind::DamagedRecord:
                 case FindingKind::DamagedMapEntry:
@@ -224,6 +225,14 @@ std::wstring FindingFormatter::FormatFieldFinding (const Finding & finding)
             text = std::format (L"{}address field has no data field", sector);
             break;
 
+        case FindingKind::SectorUnreadableWhenMade:
+            text = std::format (L"{}was filled with zeroes because it couldn't be read", sector);
+            break;
+
+        case FindingKind::SectorUnconfirmedWhenMade:
+            text = std::format (L"{}is unconfirmed because no two reads of it matched", sector);
+            break;
+
         case FindingKind::DataWithoutAddress:
             text = L"Data field with no address field";
             break;
@@ -283,8 +292,8 @@ std::wstring FindingFormatter::FormatTrackFinding (const Finding & finding)
         case FindingKind::SectorsMissing:             text = L"Sectors missing: " + sectors;                                                                         break;
         case FindingKind::SectorNumberOutOfRange:     text = std::format (L"Sector number {} is outside the format's range", InspectorFormat::FormatSector (finding.value)); break;
         case FindingKind::StrayFieldMark:             text = std::format (L"{} outside any field", InspectorFormat::FormatByteSequence (finding.bytes));               break;
-        case FindingKind::ThirteenSectorFields:       text = L"13-sector fields on a disk with 16-sector fields";                                                    break;
-        case FindingKind::RandomBitsOnFormattedTrack: text = std::format (L"{} random-bit {}, {} cells in all", finding.value, finding.value == 1 ? L"region" : L"regions", NumberFormat::FormatInteger (static_cast<uint64_t> (finding.value2))); break;
+        case FindingKind::ThirteenSectorFields:       text = L"This disk with 16-sector fields also has 13-sector fields";                                          break;
+        case FindingKind::RandomBitsOnFormattedTrack: text = std::format (L"{} {} random-bit {}, {} cells in all", finding.value == 1 ? L"There is" : L"There are", finding.value, finding.value == 1 ? L"region" : L"regions", NumberFormat::FormatInteger (static_cast<uint64_t> (finding.value2))); break;
 
         case FindingKind::TrackLengthDiffers:
             text = std::format (L"Track is {} cells, {:+.1f}% from nominal", NumberFormat::FormatInteger (static_cast<uint64_t> (finding.value)), finding.value2 / kPermilleToPercent);

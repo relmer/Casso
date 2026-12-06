@@ -448,6 +448,29 @@ public:
     }
 
 
+    TEST_METHOD (ShowSwitchBar_DefaultsOn_AndRoundTrips)
+    {
+        InMemoryFileSystem  fs;
+        GlobalUserPrefs     saved;
+        GlobalUserPrefs     loaded;
+        HRESULT             hr;
+
+
+
+        Assert::IsTrue (saved.showSwitchBar);
+
+        saved.showSwitchBar = false;
+
+        hr = saved.Save (L"C:\\Casso", fs);
+        AssertSucceeded (hr);
+
+        hr = loaded.Load (L"C:\\Casso", fs);
+        AssertSucceeded (hr);
+
+        Assert::IsFalse (loaded.showSwitchBar);
+    }
+
+
     TEST_METHOD (Screenshot_DefaultsAreSceneAndSaving)
     {
         GlobalUserPrefs  prefs;

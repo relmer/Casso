@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 #include "Core/DxuiTextElide.h"
+#include "Core/DxuiTip.h"
 
 struct DxuiIconImage;
 
@@ -51,6 +52,11 @@ struct DxuiListViewTypes
         bool            isText     = true;
         bool            filterable = false;
 
+        //  Each cell's fill fades into the fills of the rows above and below
+        //  it, to the midpoint color at each edge, as a heat column's.
+        //  An edge next to a row without a fill in the column is flat.
+        bool            isBlended  = false;
+
         //  How a cell too wide for the column is cut; None cuts its end, as
         //  Explorer's do.
         DxuiElide       elide      = DxuiElide::None;
@@ -86,6 +92,10 @@ struct DxuiListViewTypes
         //  that cannot be opened.
         bool          iconBroken  = false;
 
+        //  An accent-colored dot at the icon's upper right, for a file that
+        //  is new since the folder was last listed.
+        bool          iconNew     = false;
+
         //  The text's color in place of the theme's; zero keeps the theme's.
         uint32_t      argb        = 0;
 
@@ -98,6 +108,14 @@ struct DxuiListViewTypes
         static Check  GetCheck (bool isOn, bool isFixed = false) { return isFixed ? (isOn ? Check::OnFixed : Check::OffFixed) : (isOn ? Check::On : Check::Off); }
 
         Check         check       = Check::None;
+
+        //  A tree row: the cell is indented by its depth, and an expandable
+        //  row has a chevron ahead of the text. A depth below zero draws
+        //  neither.
+        enum class Twisty { None, Collapsed, Expanded };
+
+        int           treeDepth   = -1;
+        Twisty        twisty      = Twisty::None;
 
         //  A usage bar drawn in place of the text, filled to this fraction;
         //  negative draws none. Explorer's drive tiles have one.
@@ -175,11 +193,10 @@ struct DxuiListViewTypes
         //  means. The list keeps it with the cell and never draws it.
         std::wstring       tip;
 
-        //  A color scale for the tip to draw under its text, and where on it
-        //  the cell's color is (DxuiTooltip::SetGradient); none for a tip of
+        //  The color scales for the tip to draw under its text, and where on
+        //  each the cell's color is (DxuiTooltip::SetBars); none for a tip of
         //  text alone.
-        std::vector<uint32_t>  tipGradient;
-        float                  tipGradientMark = -1.0f;
+        std::vector<DxuiTipBar>  tipBars;
 
         //  How a cell too wide for its column is cut; None takes the column's.
         DxuiElide          elide     = DxuiElide::None;

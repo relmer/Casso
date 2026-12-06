@@ -108,6 +108,9 @@ protected:
 
     DxuiPanel  *  GetDialogContent   () const { return m_content; }
 
+    //  Centers the primary button group instead of aligning it right.
+    void          SetCenterButtons   (bool center) { m_centerButtons = center; }
+
     //
     //  Geometry: content fills the client (inset by pad, above the button
     //  row); the buttons sit in a fixed-height bottom strip, right-aligned.
@@ -135,11 +138,15 @@ protected:
     //  content whose width is measured, as FitHeightToContent measures its
     //  height.
     //
-    HRESULT  ResizeWidthBy (int deltaPx);
+    HRESULT  ResizeWidthBy      (int deltaPx);
+
+    //  Grows or shrinks the window, keeping its center, to the height its
+    //  measured content returns now, for content that changed after the
+    //  window appeared.
+    HRESULT  FitHeightToContent ();
 
 
 private:
-    HRESULT  FitHeightToContent ();
     HRESULT  ResizeHeightBy     (int deltaPx);
 
     //  Grows the window when measured content is taller than `content`, its
@@ -154,8 +161,9 @@ private:
         DxuiButtonRow::Anchor  anchor    = DxuiButtonRow::Anchor::Right;
     };
 
-    DxuiPanel *                m_content = nullptr;
-    std::unique_ptr<DxuiPanel> m_contentOwned;
-    std::vector<ButtonEntry>   m_dialogButtons;
-    bool                       m_growing = false;
+    DxuiPanel                   * m_content       = nullptr;
+    std::unique_ptr<DxuiPanel>    m_contentOwned;
+    std::vector<ButtonEntry>      m_dialogButtons;
+    bool                          m_growing       = false;
+    bool                          m_centerButtons = false;
 };

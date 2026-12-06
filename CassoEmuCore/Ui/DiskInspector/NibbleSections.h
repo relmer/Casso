@@ -32,6 +32,7 @@ struct NibbleSection
     std::wstring       title;
     std::wstring       facts;
     std::wstring       details;
+    std::wstring       values;        // a field's facts less where it is on the track, for comparing two images' fields
 };
 
 

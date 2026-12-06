@@ -94,20 +94,30 @@ bool PascalBlockLayout::IsFound (const BlockImage & image, uint32_t & outBlocks)
 //
 //  PascalBlockLayout::Walk
 //
+//  An entry with a name of 1 to 15 characters counts toward the directory's
+//  file count, and one of them whose blocks don't fit in the volume can't
+//  be followed.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void PascalBlockLayout::Walk (const BlockImage & image, BlockMap & outMap)
 {
-    size_t    directory = kDirectoryBlock * kBlockBytes;
-    uint32_t  count     = (uint32_t) (image.size() / kBlockBytes);
-    uint32_t  last      = std::min<uint32_t> (GetWord (image, directory + kLastBlock), kDirectoryBlock + kMaxDirectoryBlocks);
-    uint32_t  files     = std::min<uint32_t> (GetWord (image, directory + kFileCount), kMaxFiles);
-    uint32_t  block     = 0;
-    uint32_t  i         = 0;
-    size_t    at        = 0;
-    uint32_t  first     = 0;
-    uint32_t  end       = 0;
-    int       owner     = 0;
+    size_t      directory = kDirectoryBlock * kBlockBytes;
+    uint32_t    count     = (uint32_t) (image.size() / kBlockBytes);
+    uint32_t    last      = std::min<uint32_t> (GetWord (image, directory + kLastBlock), kDirectoryBlock + kMaxDirectoryBlocks);
+    uint32_t    recorded  = GetWord (image, directory + kFileCount);
+    uint32_t    files     = std::min<uint32_t> (recorded, kMaxFiles);
+    uint32_t    total     = GetWord (image, directory + kVolumeBlocks);
+    uint32_t    block     = 0;
+    uint32_t    i         = 0;
+    size_t      at        = 0;
+    uint32_t    first     = 0;
+    uint32_t    next      = 0;
+    uint32_t    end       = 0;
+    Byte        length    = 0;
+    int         owner     = 0;
+    int         entries   = 0;
+    BlockCount  mismatch;
 
 
 
@@ -132,12 +142,21 @@ void PascalBlockLayout::Walk (const BlockImage & image, BlockMap & outMap)
 
     for (i = 1; i <= files; i++)
     {
-        at    = directory + (size_t) i * kEntryBytes;
-        first = GetWord (image, at + kFirstBlock);
-        end   = std::min<uint32_t> (GetWord (image, at + kLastBlock), count);
-        owner = (int) outMap.files.size();
+        at     = directory + (size_t) i * kEntryBytes;
+        first  = GetWord (image, at + kFirstBlock);
+        next   = GetWord (image, at + kLastBlock);
+        end    = std::min<uint32_t> (next, count);
+        length = GetByte (image, at + kFileName);
+        owner  = (int) outMap.files.size();
+
+        if (length >= 1 && length <= kFileNameMax)
+        {
+            entries++;
+            outMap.hasBrokenChains = outMap.hasBrokenChains || next <= first || next > total;
+        }
 
         outMap.files.push_back (GetName (image, at + kFileName, kFileNameMax));
+        outMap.entries.push_back (ReadEntry (image, at, kDirectoryBlock + i * kEntryBytes / kBlockBytes));
 
         for (block = std::max<uint32_t> (first, last); block < end; block++)
         {
@@ -153,6 +172,57 @@ void PascalBlockLayout::Walk (const BlockImage & image, BlockMap & outMap)
             entry.owners.push_back (owner);
         }
     }
+
+    if ((uint32_t) entries != recorded)
+    {
+        mismatch.keyBlock = kDirectoryBlock;
+        mismatch.offset   = kFileCount;
+        mismatch.recorded = (int) recorded;
+        mismatch.actual   = entries;
+        mismatch.what     = L"the directory's file count";
+        mismatch.finding  = L"The directory's file count is " + NumberFormat::FormatInteger (recorded) + L", but it has " + NumberFormat::FormatInteger (entries) + (entries == 1 ? L" file" : L" files");
+
+        outMap.counts.push_back (std::move (mismatch));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalBlockLayout::ReadEntry
+//
+//  A file's entry at `at`: its kind as the type, its first block as the key
+//  block, its EOF from its blocks and the bytes used in its last block, and
+//  its date in Pascal's form.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+BlockFileEntry PascalBlockLayout::ReadEntry (const BlockImage & image, size_t at, uint32_t entryBlock)
+{
+    constexpr Word  kKindMask = 0x0F;
+
+
+
+    BlockFileEntry  entry;
+    uint32_t        first = GetWord (image, at + kFirstBlock);
+    uint32_t        next  = GetWord (image, at + kLastBlock);
+    uint32_t        last  = GetWord (image, at + kLastByte);
+
+
+
+    entry.name       = GetName (image, at + kFileName, kFileNameMax);
+    entry.type       = (Byte) (GetWord (image, at + kKind) & kKindMask);
+    entry.keyBlock   = first;
+    entry.entryBlock = entryBlock;
+    entry.blocksUsed = next > first ? next - first : 0;
+    entry.eof        = entry.blocksUsed > 0 ? (entry.blocksUsed - 1) * kBlockBytes + std::min (last, kBlockBytes) : 0;
+    entry.forkEof[0] = entry.eof;
+    entry.date       = GetWord (image, at + kModified);
+
+    return entry;
 }
 
 
@@ -177,28 +247,29 @@ void PascalBlockLayout::Annotate (const BlockMap & map, uint32_t block, BlockByt
         uint32_t  length;
         LPCWSTR   label;
         bool      isLink;
+        bool      isDate;
     };
 
     static constexpr EntryField  kVolumeFields[] =
     {
-        { kFirstBlock,   2, L"first block",   false },
-        { kLastBlock,    2, L"directory end", false },
-        { kKind,         2, L"kind",          false },
-        { kVolumeName,   8, L"name",          false },
-        { kVolumeBlocks, 2, L"blocks",        false },
-        { kFileCount,    2, L"files",         false },
-        { 18,            2, L"last access",   false },
-        { 20,            2, L"last boot",     false },
+        { kFirstBlock,   2, L"first block",   false, false },
+        { kLastBlock,    2, L"directory end", false, false },
+        { kKind,         2, L"kind",          false, false },
+        { kVolumeName,   8, L"name",          false, false },
+        { kVolumeBlocks, 2, L"blocks",        false, false },
+        { kFileCount,    2, L"files",         false, false },
+        { 18,            2, L"last access",   false, true  },
+        { 20,            2, L"last boot",     false, true  },
     };
 
     static constexpr EntryField  kFileFields[] =
     {
-        { kFirstBlock,   2, L"first block",          true  },
-        { kLastBlock,    2, L"block after the file", false },
-        { kKind,         2, L"kind",                 false },
-        { kFileName,    16, L"name",                 false },
-        { kLastByte,     2, L"bytes in last block",  false },
-        { kModified,     2, L"modified",             false },
+        { kFirstBlock,   2, L"first block",          true,  false },
+        { kLastBlock,    2, L"block after the file", false, false },
+        { kKind,         2, L"kind",                 false, false },
+        { kFileName,    16, L"name",                 false, false },
+        { kLastByte,     2, L"bytes in last block",  false, false },
+        { kModified,     2, L"modified",             false, true  },
     };
 
     BlockFieldList         list (bytes, outFields);
@@ -246,6 +317,11 @@ void PascalBlockLayout::Annotate (const BlockMap & map, uint32_t block, BlockByt
             else if (field.length == 2)
             {
                 list.AddWord (at, head + field.label);
+
+                if (field.isDate)
+                {
+                    list.MarkLastDate (at);
+                }
             }
             else
             {

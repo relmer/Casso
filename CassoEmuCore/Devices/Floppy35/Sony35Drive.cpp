@@ -348,6 +348,10 @@ bool Sony35Drive::GetSense() const
 
 void Sony35Drive::Advance (uint64_t elapsedNs)
 {
+    TurnUnread();
+
+    m_unreadNs = IsTurning() ? m_unreadNs + elapsedNs : 0;
+
     m_stepLeftNs = (m_stepLeftNs > elapsedNs) ? m_stepLeftNs - elapsedNs : 0;
     m_spinLeftNs = (m_spinLeftNs > elapsedNs) ? m_spinLeftNs - elapsedNs : 0;
 
@@ -385,7 +389,8 @@ void Sony35Drive::Advance (uint64_t elapsedNs)
 //  ReadCell
 //
 //  The bit under the head, then the disk turns one cell. A stopped motor or
-//  an empty drive returns 0 for every cell.
+//  an empty drive returns 0 for every cell, and so does a side the disk
+//  doesn't have, though the disk turns.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -397,8 +402,16 @@ Byte Sony35Drive::ReadCell (uint64_t cellEndNs)
 
     (void) cellEndNs;
 
-    if (!m_motorOn || !HasDisk() || GetSide() >= m_sides)
+    if (!IsTurning())
     {
+        return 0;
+    }
+
+    m_unreadNs -= std::min<uint64_t> (m_unreadNs, kCellNs);
+
+    if (GetSide() >= m_sides)
+    {
+        m_position = (m_position + 1) % GetTurnBits();
         return 0;
     }
 
@@ -411,6 +424,8 @@ Byte Sony35Drive::ReadCell (uint64_t cellEndNs)
         bit         = bits[m_position];
         m_position  = (m_position + 1) % bits.size();
     }
+
+    WatchMarks (bit);
 
     return bit;
 }
@@ -429,8 +444,16 @@ void Sony35Drive::WriteCell (Byte bit, uint64_t cellEndNs)
 {
     (void) cellEndNs;
 
-    if (!m_motorOn || !HasDisk() || IsWriteProtected() || GetSide() >= m_sides)
+    if (!IsTurning())
     {
+        return;
+    }
+
+    m_unreadNs -= std::min<uint64_t> (m_unreadNs, kCellNs);
+
+    if (IsWriteProtected() || GetSide() >= m_sides)
+    {
+        m_position = (m_position + 1) % GetTurnBits();
         return;
     }
 
@@ -583,7 +606,7 @@ std::vector<Byte> & Sony35Drive::GetTrackBits()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Sony35Drive::Emit (Floppy35Op op)
+void Sony35Drive::Emit (Floppy35Op op, Byte sector)
 {
     Floppy35Event  event;
 
@@ -597,7 +620,8 @@ void Sony35Drive::Emit (Floppy35Op op)
     event.drive = (Byte) m_driveIndex;
     event.op    = op;
     event.track = (Byte) m_track;
-    event.side  = (Byte) GetSide();
+    event.side   = (Byte) GetSide();
+    event.sector = sector;
 
     m_sink->OnFloppy35Event (event);
 }
@@ -618,6 +642,8 @@ HRESULT Sony35Drive::SaveState (StateWriter & writer) const
 
 
 
+    writer.BeginSection (kStateTag, kStateVersion);
+
     writer.WriteBool   (m_ca0);
     writer.WriteBool   (m_ca1);
     writer.WriteBool   (m_ca2);
@@ -634,6 +660,11 @@ HRESULT Sony35Drive::SaveState (StateWriter & writer) const
     writer.WriteUInt64 (m_ejectLeftNs);
     writer.WriteUInt64 (m_offLeftNs);
     writer.WriteUInt64 (static_cast<uint64_t> (m_position));
+    writer.WriteUInt64 (m_unreadNs);
+    writer.WriteUInt32 (m_markShift);
+    writer.WriteByte   (m_markByte);
+    writer.WriteUInt32 (static_cast<uint32_t> (m_markLeft));
+    writer.WriteByte   (static_cast<Byte> (m_markOp));
 
     writer.WriteUInt32 (static_cast<uint32_t> (m_dirty.size()));
 
@@ -659,8 +690,43 @@ HRESULT Sony35Drive::SaveState (StateWriter & writer) const
         BlockDeviceMedia::SaveEmptyState (writer);
     }
 
+    hr = writer.EndSection();
+
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TurnUnread
+//
+//  The disk turns while no cell is read or written, as when the controller
+//  is reading another drive or a UniDisk's IWM is on the bus. Advance runs
+//  before the controller reads a span's cells, so the time left from the
+//  span before is the time the disk turned unread. Less than a cell is kept
+//  for the next span.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Sony35Drive::TurnUnread()
+{
+    uint64_t  cells = m_unreadNs / kCellNs;
+
+
+
+    if (cells == 0 || !IsTurning())
+    {
+        return;
+    }
+
+    m_position  = (size_t) ((m_position + cells) % GetTurnBits());
+    m_unreadNs -= cells * kCellNs;
+    m_markShift = 0;
+    m_markLeft  = 0;
 }
 
 
@@ -672,7 +738,8 @@ Error:
 //  Sony35Drive::LoadState
 //
 //  The tracks not written since the disk last flushed are encoded again
-//  from the disk when the head is over them.
+//  from the disk when the head is over them. A state saved before the
+//  section has no time unread and no partial mark.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -688,10 +755,30 @@ HRESULT Sony35Drive::LoadState (StateReader & reader)
     uint32_t            bitCount       = 0;
     bool                hasWoz         = false;
     bool                isSameKind     = false;
+    bool                hasSection     = false;
+    bool                isMarkOk       = false;
+    uint16_t            version        = 0;
+    uint32_t            tag            = 0;
+    uint64_t            unreadNs       = 0;
+    uint32_t            markShift      = 0;
+    Byte                markByte       = 0;
+    uint32_t            markLeft       = 0;
+    Byte                markOp         = static_cast<Byte> (Floppy35Op::AddressMark);
     std::vector<Byte>   bits;
     BlockDeviceMedia    empty;
 
 
+
+    hr = reader.PeekSectionTag (tag);
+    CHR (hr);
+
+    hasSection = (tag == kStateTag);
+
+    if (hasSection)
+    {
+        hr = reader.BeginSection (kStateTag, kStateVersion, version);
+        CHR (hr);
+    }
 
     reader.ReadBool   (m_ca0);
     reader.ReadBool   (m_ca1);
@@ -709,10 +796,29 @@ HRESULT Sony35Drive::LoadState (StateReader & reader)
     reader.ReadUInt64 (m_ejectLeftNs);
     reader.ReadUInt64 (m_offLeftNs);
     reader.ReadUInt64 (position);
+
+    if (hasSection)
+    {
+        reader.ReadUInt64 (unreadNs);
+        reader.ReadUInt32 (markShift);
+        reader.ReadByte   (markByte);
+        reader.ReadUInt32 (markLeft);
+        reader.ReadByte   (markOp);
+    }
+
     reader.ReadUInt32 (dirtyCount);
 
     hr = reader.GetResult();
     CHR (hr);
+
+    isMarkOk = markLeft <= 2 && (markOp == static_cast<Byte> (Floppy35Op::AddressMark) || markOp == static_cast<Byte> (Floppy35Op::DataRead));
+    CBREx (isMarkOk, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    m_unreadNs  = unreadNs;
+    m_markShift = markShift;
+    m_markByte  = markByte;
+    m_markLeft  = static_cast<int> (markLeft);
+    m_markOp    = static_cast<Floppy35Op> (markOp);
 
     CBREx (track < (uint32_t) Gcr35Track::kTracks && sides == (uint32_t) m_sides, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
@@ -751,10 +857,34 @@ HRESULT Sony35Drive::LoadState (StateReader & reader)
         CHR (hr);
     }
 
+    if (hasSection)
+    {
+        hr = reader.EndSection();
+        CHR (hr);
+    }
+
     hr = reader.GetResult();
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetTurnBits
+//
+//  A turn's bits on the track under the head: its side's, or side 0's for a
+//  side the disk doesn't have.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t Sony35Drive::GetTurnBits()
+{
+    return (GetSide() < m_sides) ? GetTrackBits().size() : Gcr35Track::GetTrackBits (m_track);
 }
 
 
@@ -833,3 +963,67 @@ Error:
 
 
 
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WatchMarks
+//
+//  The bits passing the head, for an AddressMark event at each address field
+//  and a DataRead event at each data field, with the field's sector. The
+//  sector is the second byte after D5 AA 96 and the first after D5 AA AD.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Sony35Drive::WatchMarks (Byte bit)
+{
+    static constexpr uint32_t  kMarkMask    = 0x00FFFFFF;
+    static constexpr uint32_t  kAddressMark = 0x00D5AA96;
+    static constexpr uint32_t  kDataMark    = 0x00D5AAAD;
+    static constexpr Byte      kTopBit      = 0x80;
+    static constexpr int       kGcrValues   = 64;
+
+
+
+    if (m_sink == nullptr)
+    {
+        return;
+    }
+
+    m_markShift = ((m_markShift << 1) | bit) & kMarkMask;
+
+    if (m_markLeft > 0)
+    {
+        m_markByte = (Byte) ((m_markByte << 1) | bit);
+
+        if ((m_markByte & kTopBit) != 0)
+        {
+            m_markLeft--;
+
+            if (m_markLeft == 0)
+            {
+                Byte  sector = 0xFF;
+
+                for (int value = 0; value < kGcrValues; value++)
+                {
+                    if (Gcr35Track::GetGcr ((Byte) value) == m_markByte)
+                    {
+                        sector = (Byte) value;
+                        break;
+                    }
+                }
+
+                Emit (m_markOp, sector);
+            }
+
+            m_markByte = 0;
+        }
+
+        return;
+    }
+
+    if (m_markShift == kAddressMark || m_markShift == kDataMark)
+    {
+        m_markOp   = (m_markShift == kAddressMark) ? Floppy35Op::AddressMark : Floppy35Op::DataRead;
+        m_markLeft = (m_markShift == kAddressMark) ? 2 : 1;
+        m_markByte = 0;
+    }
+}

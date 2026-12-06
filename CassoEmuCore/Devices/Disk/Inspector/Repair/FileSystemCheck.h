@@ -32,6 +32,13 @@ public:
     //  the first worth a look for Suspect, nullptr otherwise.
     static const Finding *  GetVerdictFinding (const DiskAnalysis & analysis);
 
+    //  The verdict finding's sentence, with the read-only notice after it
+    //  when Casso opens the disk read-only.
+    static std::wstring  FormatVerdictFinding (const DiskAnalysis & analysis);
+
+    //  Whether any file system on the disk is opened read-only.
+    static bool  IsReadOnly (const DiskAnalysis & analysis);
+
     //  Whether the disk's tracks have signs of copy protection, which Repair
     //  doesn't touch. A sector image never has them.
     static bool  IsCopyProtected (const DiskAnalysis & analysis);

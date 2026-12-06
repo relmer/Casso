@@ -1,7 +1,16 @@
 #include "Pch.h"
 
 #include "DiskCheck/BootProbe.h"
+#include "Core/MachineConfig.h"
+#include "Devices/BlockDevice/AppleScsiCard.h"
+#include "Devices/BlockDevice/BlockDeviceCatalog.h"
+#include "Devices/BlockDevice/BlockDeviceMedia.h"
+#include "Devices/BlockDevice/ScsiHardDisk.h"
 #include "Devices/Disk/DiskImageStore.h"
+#include "DiskCheck/BootImage.h"
+#include "Devices/Disk/MemoryImageFileIo.h"
+#include "Devices/Floppy35/Apple2cPlusDiskPort.h"
+#include "Devices/Floppy35/Sony35Drive.h"
 #include "Devices/RamDevice.h"
 #include "Machines/Apple2/Apple2e/Apple2eSoftSwitchBank.h"
 #include "Machines/Apple2/Common/Apple80ColTextMode.h"
@@ -9,6 +18,7 @@
 #include "Machines/Apple2/Common/AppleHiResMode.h"
 #include "Machines/Apple2/Common/AppleTextMode.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
+#include "Machines/Apple2/Common/WozLoader.h"
 #include "Shell/MachineBuilder.h"
 #include "Shell/MachineHost.h"
 #include "Ui/Chrome/ChromeMetrics.h"
@@ -21,24 +31,67 @@
 //
 //  BootProbe::Probe
 //
+//  The 3.5-inch drive and a hard disk read their image through the
+//  in-memory file, so the image is ejected before the file goes away, on
+//  every path out. A hard disk goes on the first SCSI card's drive.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT BootProbe::Probe (MachineHost & host, MachineBuilder & builder, const std::vector<Byte> & image, DiskFormat format, const Limits & limits, BootReport & outReport,
                           const std::atomic<bool> * stop)
 {
-    HRESULT      hr      = S_OK;
-    Trace        trace;
-    int          settled = 0;
-    std::string  path    = format == DiskFormat::Woz ? "probe.woz" : "probe.dsk";
+    HRESULT                             hr           = S_OK;
+    HRESULT                             hrEject      = S_OK;
+    Trace                               trace;
+    int                                 settled      = 0;
+    bool                                is35         = IsThreeAndAHalf (image, format);
+    bool                                isHard       = BootImage::IsHardDisk (image, format);
+    std::string                         path         = format == DiskFormat::Woz ? "probe.woz" : isHard ? "probe.hdv" : is35 ? "probe.po" : "probe.dsk";
+    Apple2cPlusDiskPort               * port         = host.GetRefs().apple2cPlusDiskPort;
+    Sony35Drive                       * drive35      = nullptr;
+    BlockDeviceMedia                  * hardDisk     = nullptr;
+    ScsiHardDisk                      * scsiTarget   = nullptr;
+    uint64_t                            lastActivity = 0;
+    std::unique_ptr<MemoryImageFileIo>  memory;
+    std::wstring                        error;
+    bool                                hasScsi      = !host.GetRefs().scsiCards.empty();
 
 
 
     outReport = BootReport();
 
+    if (isHard)
+    {
+        CBREx (hasScsi, HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED));
+
+        memory     = std::make_unique<MemoryImageFileIo> (path, image);
+        scsiTarget = &host.GetRefs().scsiCards.front()->GetTarget (FindScsiDrive (host.GetConfig()));
+        hardDisk   = &scsiTarget->GetMedia();
+
+        hr = hardDisk->Attach (*memory, path, (uint32_t) (BootImage::kMaxHardDiskBytes / BlockDeviceMedia::kBlockBytes), WriteProtectInfo(), error);
+        CHR (hr);
+    }
+
+    //  A hard disk is attached before the power cycle, which starts the
+    //  card's boot.
     host.PowerCycle();
 
-    hr = host.GetDiskStore().MountFromBytes (kDiskSlot, kDiskDrive, path, format, image);
-    CHR (hr);
+    if (is35)
+    {
+        CBREx (port != nullptr, HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED));
+
+        memory = std::make_unique<MemoryImageFileIo> (path, image);
+
+        hr = port->GetInternalDrive().Insert (*memory, path, WriteProtectInfo(), error);
+        CHR (hr);
+
+        drive35 = &port->GetInternalDrive();
+    }
+    else if (!isHard)
+    {
+        hr = host.GetDiskStore().MountFromBytes (kDiskSlot, kDiskDrive, path, format, image);
+        CHR (hr);
+    }
 
     for (int slice = 0; slice < limits.slices && settled < limits.bootedSlices; slice++)
     {
@@ -52,10 +105,28 @@ HRESULT BootProbe::Probe (MachineHost & host, MachineBuilder & builder, const st
 
         RenderFrame (host, builder, outReport.frame, outReport.width, outReport.height);
 
-        sample.frameHash    = HashFrame (outReport.frame);
-        sample.quarterTrack = drive != nullptr ? drive->GetLines().GetQuarterTrack() : 0;
-        sample.isMotorOn    = drive != nullptr && drive->GetLines().IsMotorOn();
-        sample.pc           = host.GetCpu()->GetPC();
+        sample.frameHash = HashFrame (outReport.frame);
+        sample.pc        = host.GetCpu()->GetPC();
+
+        if (hardDisk != nullptr)
+        {
+            //  A hard disk has no motor to watch, so a command in the slice,
+            //  which lights the drive's lamp, stands for one that is on.
+            uint64_t  activity = scsiTarget->GetLastActivityCycle();
+
+            sample.isMotorOn = activity != lastActivity;
+            lastActivity     = activity;
+        }
+        else if (drive35 != nullptr)
+        {
+            sample.quarterTrack = drive35->GetTrack() * s_kQuartersPerTrack;
+            sample.isMotorOn    = drive35->IsMotorOn();
+        }
+        else
+        {
+            sample.quarterTrack = drive != nullptr ? drive->GetLines().GetQuarterTrack() : 0;
+            sample.isMotorOn    = drive != nullptr && drive->GetLines().IsMotorOn();
+        }
 
         trace.samples.push_back (sample);
 
@@ -73,6 +144,8 @@ HRESULT BootProbe::Probe (MachineHost & host, MachineBuilder & builder, const st
 
     ReadTextRows (host, trace.rows);
 
+    trace.hasDos = host.GetMemoryBus().ReadByte (s_kDosVector) == s_kJmp;
+
     trace.isTextMode = !host.GetSoftSwitchMirror().graphicsMode;
     trace.isBlank    = IsBlank (trace.rows, trace.isTextMode, outReport.frame);
 
@@ -80,10 +153,120 @@ HRESULT BootProbe::Probe (MachineHost & host, MachineBuilder & builder, const st
     outReport.isTextMode = trace.isTextMode;
     outReport.verdict    = Judge (trace, limits, outReport.reason);
 
-    host.GetDiskStore().Eject (kDiskSlot, kDiskDrive);
+    //  A volume with nothing in block 0 has no boot loader for the card to
+    //  start. The card passes over it, as it passes over an empty drive.
+    if (isHard && outReport.verdict != BootVerdict::Booted && IsBlockZeroEmpty (image))
+    {
+        outReport.verdict = BootVerdict::NotBootable;
+        outReport.reason  = "This hard disk has no boot loader in its first block.";
+    }
+    else if (isHard && trace.driveStarted < 0)
+    {
+        outReport.reason = "The screen never changed after the hard disk was attached.";
+    }
+
+    if (drive35 == nullptr && hardDisk == nullptr)
+    {
+        host.GetDiskStore().Eject (kDiskSlot, kDiskDrive);
+    }
 
 Error:
+    if (drive35 != nullptr)
+    {
+        hrEject = drive35->Eject();
+        IGNORE_RETURN_VALUE (hrEject, S_OK);
+    }
+
+    if (hardDisk != nullptr)
+    {
+        hrEject = hardDisk->Detach();
+        IGNORE_RETURN_VALUE (hrEject, S_OK);
+    }
+
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BootProbe::FindScsiDrive
+//
+//  The SCSI ID of the first drive on the first SCSI card in the config, as
+//  LaunchPlacement places one; 0 with none.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int BootProbe::FindScsiDrive (const MachineConfig & config)
+{
+    for (const SlotConfig & slot : config.slots)
+    {
+        if (slot.device != kpszAppleScsiCardDevice)
+        {
+            continue;
+        }
+
+        for (size_t id = 0; id < slot.ports.size(); id++)
+        {
+            if (!slot.ports[id].device.empty())
+            {
+                return (int) id;
+            }
+        }
+    }
+
+    return 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BootProbe::IsBlockZeroEmpty
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BootProbe::IsBlockZeroEmpty (const std::vector<Byte> & image)
+{
+    size_t  bytes = std::min (image.size(), s_kBlockBytes);
+
+
+
+    return std::all_of (image.begin(), image.begin() + (ptrdiff_t) bytes, [] (Byte each) { return each == 0; });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BootProbe::IsThreeAndAHalf
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BootProbe::IsThreeAndAHalf (const std::vector<Byte> & image, DiskFormat format)
+{
+    WozLoader::Description  about;
+    bool                    is35 = false;
+
+
+
+    if (format == DiskFormat::Woz)
+    {
+        WozLoader::Describe (image, about);
+        is35 = about.isWoz && about.diskType == WozLoader::kDiskType35;
+    }
+    else
+    {
+        is35 = image.size() == s_kTwoSidedBytes || image.size() == s_kOneSidedBytes;
+    }
+
+    return is35;
 }
 
 
@@ -153,6 +336,41 @@ bool BootProbe::IsHeadAtRest (const Trace & trace, const Limits & limits)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BootProbe::IsMostlyIdle
+//
+//  Whether the motor was off for more than half the last settledSlices
+//  samples, after the screen changed from the one when the drive started.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BootProbe::IsMostlyIdle (const Trace & trace, const Limits & limits)
+{
+    size_t  count  = trace.samples.size();
+    size_t  window = (size_t) std::max (limits.settledSlices, 1);
+    size_t  off    = 0;
+    bool    idle   = trace.driveStarted >= 0 && count > (size_t) trace.driveStarted + window;
+
+
+
+    if (idle)
+    {
+        idle = trace.samples.back().frameHash != trace.samples[(size_t) trace.driveStarted].frameHash;
+    }
+
+    for (size_t at = count - window; idle && at < count; at++)
+    {
+        off += trace.samples[at].isMotorOn ? 0 : 1;
+    }
+
+    return idle && off * 2 > window;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BootProbe::ReadLoop
 //
 //  The machine runs a quarter of a second more, sampled often. The settled
@@ -168,6 +386,7 @@ void BootProbe::ReadLoop (MachineHost & host, const Limits & limits, Trace & ioT
     size_t                 window   = (std::min) (count, (size_t) (std::max) (limits.settledSlices, 1));
     Word                   lowest   = 0xFFFF;
     Word                   highest  = 0;
+    std::vector<Word>      sampled;
 
 
 
@@ -186,10 +405,13 @@ void BootProbe::ReadLoop (MachineHost & host, const Limits & limits, Trace & ioT
         highest = (std::max) (highest, pc);
     }
 
+    sampled = ioTrace.endPcs;
+
     for (size_t at = count - window; at < count; at++)
     {
         lowest  = (std::min) (lowest, ioTrace.samples[at].pc);
         highest = (std::max) (highest, ioTrace.samples[at].pc);
+        sampled.push_back (ioTrace.samples[at].pc);
     }
 
     if (highest >= lowest && highest - lowest <= kLoopSpan && highest < kIoSpace - 2)
@@ -197,6 +419,73 @@ void BootProbe::ReadLoop (MachineHost & host, const Limits & limits, Trace & ioT
         for (int address = lowest; address <= highest + 2; address++)
         {
             ioTrace.loopBytes.push_back (host.GetMemoryBus().ReadByte ((Word) address));
+        }
+    }
+    else
+    {
+        ReadSteppedLoop (host, sampled, ioTrace);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BootProbe::ReadSteppedLoop
+//
+//  A loop that spans more than kLoopSpan bytes, or runs in ROM, has no one
+//  range to read. The machine runs kLoopSteps instructions, one at a time.
+//  If every address in the second half is also in the first half, those
+//  addresses are the loop. The bytes of their instructions are read when
+//  every sampled address is in the loop too, so a program that was
+//  elsewhere while the screen was settled is not in it.
+//  A runaway program that executes zeros is such a loop: each zero is a
+//  BRK, which goes through the monitor's IRQ routine and the BRK vector
+//  back to address zero. An address in the I/O page is not read, since a
+//  read there has an effect. The I/O page byte is used in its place.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BootProbe::ReadSteppedLoop (MachineHost & host, const std::vector<Word> & sampled, Trace & ioTrace)
+{
+    static constexpr Word  kIoSpace    = 0xC000;
+    static constexpr Word  kIoEnd      = 0xC100;
+    static constexpr Byte  kIoPage     = 0xC0;
+    static constexpr int   kInstrBytes = 3;
+    std::vector<Word>      pcs;
+    std::set<Word>         firstHalf;
+    bool                   isClosed    = true;
+
+
+
+    for (int step = 0; step < kLoopSteps; step++)
+    {
+        pcs.push_back (host.GetCpu()->GetPC());
+        host.GetRunner().RunCycles (1);
+    }
+
+    firstHalf.insert (pcs.begin(), pcs.begin() + kLoopSteps / 2);
+
+    for (size_t at = kLoopSteps / 2; isClosed && at < pcs.size(); at++)
+    {
+        isClosed = firstHalf.contains (pcs[at]);
+    }
+
+    for (size_t at = 0; isClosed && at < sampled.size(); at++)
+    {
+        isClosed = firstHalf.contains (sampled[at]);
+    }
+
+    for (Word pc : firstHalf)
+    {
+        for (int offset = 0; isClosed && offset < kInstrBytes; offset++)
+        {
+            Word  address = (Word) (pc + offset);
+            bool  isIo    = address >= kIoSpace && address < kIoEnd;
+
+            ioTrace.loopBytes.push_back (isIo ? kIoPage : host.GetMemoryBus().ReadByte (address));
         }
     }
 }
@@ -292,6 +581,42 @@ BootVerdict BootProbe::Judge (const Trace & trace, const Limits & limits, std::s
         verdict   = BootVerdict::NotBootable;
         outReason = "The disk has a ProDOS file system but no boot files.";
     }
+    else if (HasRow (trace.rows, "I/O ERROR"))
+    {
+        //  DOS couldn't read the disk: a bad disk, or a capture of one, ends
+        //  at a prompt after DOS's message.
+        verdict   = BootVerdict::NotBootable;
+        outReason = "DOS reported an I/O error while loading from the disk.";
+    }
+    else if (HasRow (trace.rows, "HAS NO DOS TO BOOT"))
+    {
+        //  An Eamon adventure's disk is a data disk, run from the Eamon master,
+        //  and its boot code prints "THIS DISK HAS NO DOS TO BOOT."
+        verdict   = BootVerdict::NotBootable;
+        outReason = "The disk is a data disk with no DOS to boot.";
+    }
+    else if (HasRow (trace.rows, "Check Disk Drive") || HasRow (trace.rows, "CHECK DISK DRIVE") || HasRow (trace.rows, "UNABLE TO FIND A BOOTABLE DISK"))
+    {
+        //  The //c ROM prints the first when the disk in its drive has no
+        //  boot code it can load, a blank or a data disk, and the //c Plus
+        //  ROM prints the last.
+        verdict   = BootVerdict::NotBootable;
+        outReason = "The disk has no boot code on it.";
+    }
+    else if (HasRow (trace.rows, "REQUIRES APPLE IIGS"))
+    {
+        //  A GS/OS disk's boot code prints this and waits on a machine that
+        //  isn't a IIgs.
+        verdict   = BootVerdict::Booted;
+        outReason = "This image requires an Apple IIgs, which Casso doesn't emulate. Yet....";
+    }
+    else if (trace.isTextMode && last.starts_with ("*") && (HasRow (trace.rows, "Z-80") || HasRow (trace.rows, "Z80")))
+    {
+        //  A CP/M disk's loader looks for its Z-80 card and stops at the
+        //  monitor without one. Casso doesn't emulate the card.
+        verdict   = BootVerdict::Booted;
+        outReason = "The disk booted far enough to look for a Z-80 card, which Casso doesn't emulate.";
+    }
     else if (trace.isTextMode && last.starts_with ("*"))
     {
         verdict   = BootVerdict::DidNotBoot;
@@ -301,6 +626,11 @@ BootVerdict BootProbe::Judge (const Trace & trace, const Limits & limits, std::s
     {
         verdict   = BootVerdict::DidNotBoot;
         outReason = "The machine stopped at a BASIC prompt after an error.";
+    }
+    else if (IsBarePrompt (trace))
+    {
+        verdict   = BootVerdict::DidNotBoot;
+        outReason = "The machine stopped at a BASIC prompt with nothing else on the screen. A load that failed, or a failed copy-protection check, often ends this way.";
     }
     else if (trace.samples.back().frameHash == trace.samples[(size_t) trace.driveStarted].frameHash)
     {
@@ -326,12 +656,64 @@ BootVerdict BootProbe::Judge (const Trace & trace, const Limits & limits, std::s
         verdict   = BootVerdict::Booted;
         outReason = "Screen updates were detected and the drive returned to idle.";
     }
+    else if (!trace.isBlank && IsMostlyIdle (trace, limits))
+    {
+        //  A game whose title loads more now and then, as Tapper's attract
+        //  mode does, has the motor off most of the time; a loader in the
+        //  middle of a read has it on.
+        verdict   = BootVerdict::Booted;
+        outReason = "The screen changed, and the drive was idle most of the time at the end, loading now and then.";
+    }
     else
     {
         outReason = "The screen changed, but the drive didn't stop before the time limit.";
     }
 
     return verdict;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BootProbe::IsBarePrompt
+//
+//  A screen of prompts alone. With DOS loaded, one prompt can be a boot
+//  whose greeting program prints nothing, so it takes two: a command that
+//  failed without a message, as Zork I's image ends.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BootProbe::IsBarePrompt (const Trace & trace)
+{
+    int   prompts     = 0;
+    bool  onlyPrompts = true;
+
+
+
+    if (!trace.isTextMode)
+    {
+        return false;
+    }
+
+    for (const std::string & row : trace.rows)
+    {
+        size_t  first = row.find_first_not_of (' ');
+        size_t  end   = row.find_last_not_of (' ');
+
+        if (first == std::string::npos)
+        {
+            continue;
+        }
+
+        //  A prompt is ] and at most the cursor after it.
+        prompts     += row[first] == ']' ? 1 : 0;
+        onlyPrompts  = onlyPrompts && row[first] == ']' && end - first <= 1;
+    }
+
+    return onlyPrompts && prompts >= (trace.hasDos ? 2 : 1);
 }
 
 

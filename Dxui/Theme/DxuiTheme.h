@@ -186,6 +186,8 @@ struct DxuiTheme : public IDxuiTheme
     uint32_t  HeadingForeground   () const override { return (headingText != 0) ? headingText : titleText; }
     uint32_t  ErrorForeground     () const override { return errorText;          }
 
+    const DiskInspectorColors * GetDiskInspectorColors () const override { return &diskInspector; }
+
     uint32_t  Accent              () const override { return link;               }
     uint32_t  FocusRing           () const override { return link;               }
     uint32_t  FocusAccent         () const override { return (focusAccent != 0) ? focusAccent : IDxuiTheme::FocusAccent(); }

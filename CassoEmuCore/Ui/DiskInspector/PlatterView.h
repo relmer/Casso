@@ -24,7 +24,7 @@ class InspectorTip;
 //  around the ring under the pointer and, more strongly, the selected ring
 //  (FR-022, FR-023, FR-028). The wheel zooms about the pointer, a drag pans,
 //  a click selects the quarter track and the sector whose field is under
-//  the pointer, and a double-click returns to fit (FR-025).
+//  the pointer, and a double-click zooms to the field under the pointer.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -36,9 +36,11 @@ public:
     ~PlatterView () override;
 
     void  Paint              (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
+    void  PaintSweep         (IDxuiPainter & painter, const IDxuiTheme & theme) override;
     bool  OnMouse            (const DxuiMouseEvent & ev) override;
     bool  GetTooltip         (POINT pointPx, std::wstring & outText, RECT & outAnchorPx) const override;
     bool  GetTooltipSwatches (POINT pointPx, vector<DxuiTooltipSwatch> & outSwatches) const override;
+    bool  BuildTipFor        (POINT pointPx, const InspectorViewContext & context, InspectorTip & outTip) const;
 
     PlatterRenderer  & GetRenderer     ()       { return m_renderer; }
     PlatterHit         HitTest         (POINT pointPx) const;
@@ -52,6 +54,15 @@ public:
     //  Where the head's bullseye is drawn, or false when there is no head.
     bool  GetHeadPoint      (POINT & outPointPx) const;
     void  SetAlignmentShown (bool isShown) { m_isAlignmentShown = isShown; }
+
+    //  Zooms to the boxed issues, or leaves the view alone when there are none.
+    void  FitIssues ();
+
+    //  Whether red issue boxes are on screen, pulsing.
+    bool  IsPulsing () const;
+
+    //  Whether the disk has any issue for the issues overlay to box.
+    bool  HasIssues () const;
 
     //  Whether the selected ring is outlined; off for the preview's thumbnail.
     void  SetSelectionShown (bool isShown) { m_isSelectionShown = isShown; }
@@ -67,14 +78,19 @@ private:
     };
 
     void           Draw           (const DxuiCustomDrawArgs & args);
+    void           ZoomToFieldAt  (POINT pointPx);
     void           PaintNibbles   (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, const PlatterPlacement & view);
     void           PaintRing      (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, const PlatterPlacement & view, int quarterTrack,
                                    const TrackAnalysis & track, const RingTurns & turns, double start, double end);
-    static void  ShadeArc         (IDxuiPainter & painter, const PlatterPlacement & view, double a, double b, double r0, double r1, uint32_t argb);
+    static void  ShadeArc         (IDxuiPainter & painter, const PlatterPlacement & view, double a, double b, double r0, double r1, uint32_t argb, int hardEdges = 0);
     bool         IsSelectedNibble (int quarterTrack, int nibble) const;
+    int          GetOtherNibble   (int quarterTrack, int nibble) const;
+    int          GetOtherBit      (const TrackAnalysis & track, int quarterTrack, uint32_t cell) const;
     static void  DrawRadial       (IDxuiPainter & painter, const PlatterPlacement & view, double turn, double r0, double r1, float thicknessPx, uint32_t argb);
     void           DrawUpright    (IDxuiTextRenderer & text, const PlatterPlacement & view, double turn, double radius, const std::wstring & value, float widthPx,
-                                   float textPx, uint32_t argb) const;
+                                   float textPx, uint32_t argb, float dyPx = 0.0f) const;
+    void           DrawTag        (IDxuiTextRenderer & text, const IDxuiTheme & theme, const PlatterPlacement & view, double turn, double radius,
+                                   const std::wstring & value, float textPx, float dyPx = 0.0f) const;
     bool                           BuildTip          (POINT pointPx, InspectorTip & outTip) const;
     bool                           IsShowingValues   (const PlatterPlacement & view, int quarterTrack) const;
     bool                           IsShowingTicks    (const PlatterPlacement & view, int quarterTrack) const;

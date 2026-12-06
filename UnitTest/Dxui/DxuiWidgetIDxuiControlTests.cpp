@@ -123,6 +123,17 @@ public:
         Assert::AreEqual ((int) DxuiAccessibleRole::Button, (int) btn.GetAccessibleRole());
     }
 
+    TEST_METHOD (DxuiButton_AToggleIsACheckbox)
+    {
+        DxuiButton  btn;
+
+
+
+        btn.SetIsToggle (true);
+
+        Assert::AreEqual ((int) DxuiAccessibleRole::Checkbox, (int) btn.GetAccessibleRole(), L"a toggle button reports the checkbox role");
+    }
+
     TEST_METHOD (DxuiButton_AddsIntoPanel)             { VerifyAddsIntoPanel       <DxuiButton>(); }
     TEST_METHOD (DxuiButton_LayoutSetsBounds)          { VerifyLayoutSetsBounds    <DxuiButton>(); }
     TEST_METHOD (DxuiButton_PaintIsCallable)           { VerifyPaintIsCallable     <DxuiButton>(); }

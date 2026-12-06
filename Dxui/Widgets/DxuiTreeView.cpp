@@ -33,6 +33,7 @@ void DxuiTreeView::RebuildFlatRows()
 
 
     m_flatRows.clear();
+    m_rowById.clear();
 
     for (i = 0; i < m_nodes.size(); ++i)
     {
@@ -78,6 +79,7 @@ void DxuiTreeView::FlattenRecursive (const DxuiTreeNode & node, std::vector<int>
 
     row.pathStack = path;
     row.depth     = depth;
+    m_rowById.try_emplace (node.id, (int) m_flatRows.size());
     m_flatRows.push_back (row);
 
     if (!node.expanded)
@@ -146,7 +148,7 @@ const DxuiTreeNode * DxuiTreeView::GetNodeAt (int flatIndex) const
 //
 //  The tree is stored as nested vectors while the view addresses rows by a
 //  single flat index, so every lookup has to walk a child PATH down from the
-//  roots. That path is what GetPath computes; this function is the descent.
+//  roots. The row's path is read in place, with no copy.
 //
 //  It cannot be written in terms of the const NodeAt without casting away
 //  constness, and duplicating the descent is the lesser evil -- the walk is
@@ -160,14 +162,13 @@ const DxuiTreeNode * DxuiTreeView::GetNodeAt (int flatIndex) const
 
 DxuiTreeNode * DxuiTreeView::GetNodeAtMutable (int flatIndex)
 {
-    std::vector<int>    path;
-    DxuiTreeNode      * cursor = nullptr;
-    size_t              i      = 0;
-    int                 idx    = 0;
+    static const std::vector<int>    s_kNoPath;
+    const std::vector<int>         & path   = (flatIndex >= 0 && flatIndex < (int) m_flatRows.size()) ? m_flatRows[(size_t) flatIndex].pathStack : s_kNoPath;
+    DxuiTreeNode                   * cursor = nullptr;
+    size_t                           i      = 0;
+    int                              idx    = 0;
 
 
-
-    path = GetPath (flatIndex);
 
     if (!path.empty())
     {
@@ -354,7 +355,9 @@ bool DxuiTreeView::HitTestToggle (int x, int y, int flatRow) const
 
 void DxuiTreeView::SetMouseHover (int x, int y)
 {
-    m_hoverRow = HitTestRow (x, y);
+    //  A row cut off by a scrollbar is not hovered through the bar; its
+    //  highlight would show as a sliver along the bar's edge.
+    m_hoverRow = IsOverScrollbar (POINT { x, y }) ? -1 : HitTestRow (x, y);
 }
 
 
@@ -539,8 +542,10 @@ bool DxuiTreeView::SetRowExpanded (int flatRow, bool expanded)
 //
 //  The fresh nodes set the order and what each row shows. A node that was
 //  already there keeps whether it is open, and what was read under it -- merged
-//  in turn where the fresh node brings children of its own. A node that is not
-//  in the fresh set is gone, and whatever was under it with it.
+//  in turn where the fresh node brings children of its own. A node that was
+//  read and had no children is read again when the fresh node has children to
+//  read, as a storage card has once it opens. A node that is not in the fresh
+//  set is gone, and whatever was under it with it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -563,7 +568,7 @@ void DxuiTreeView::MergeNodes (std::vector<DxuiTreeNode> & current, std::vector<
             node.children = std::move (found->children);
             MergeNodes (node.children, std::move (children));
         }
-        else
+        else if (!found->childrenLoaded || !found->children.empty())
         {
             node.children       = std::move (found->children);
             node.childrenLoaded = found->childrenLoaded;
@@ -585,28 +590,44 @@ void DxuiTreeView::MergeNodes (std::vector<DxuiTreeNode> & current, std::vector<
 //
 //  Applies a change under one node on a row in place, as Explorer's
 //  navigation pane does: rows elsewhere stay as they are, and the tree never
-//  shows anything in between.
+//  shows anything in between. Every row with the id is changed, since one
+//  folder can have two rows, as a removable drive does at the top level and
+//  under This PC.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DxuiTreeView::ReplaceChildren (const std::wstring & id, std::vector<DxuiTreeNode> children)
 {
-    DxuiTreeNode *  node   = GetNodeAtMutable (FindRowById (id));
-    RowIds          ids    = GetRowIds();
-    bool            opened = false;
+    std::vector<DxuiTreeNode *>  nodes;
+    RowIds                       ids    = GetRowIds();
+    bool                         opened = false;
+    int                          row    = 0;
 
 
 
-    if (node == nullptr)
+    for (row = 0; row < (int) m_flatRows.size() && !id.empty(); row++)
+    {
+        DxuiTreeNode *  n = GetNodeAtMutable (row);
+
+        if (n != nullptr && n->id == id)
+        {
+            nodes.push_back (n);
+        }
+    }
+
+    if (nodes.empty())
     {
         return false;
     }
 
-    MergeNodes (node->children, std::move (children));
+    for (DxuiTreeNode * node : nodes)
+    {
+        MergeNodes (node->children, children);
 
-    node->childrenLoaded = true;
-    opened               = id == m_openWhenFilled && !node->children.empty();
-    node->expanded       = (node->expanded || opened) && !node->children.empty();
+        node->childrenLoaded = true;
+        opened               = opened || (id == m_openWhenFilled && !node->children.empty());
+        node->expanded       = (node->expanded || (id == m_openWhenFilled && !node->children.empty())) && !node->children.empty();
+    }
 
     if (opened)
     {
@@ -869,10 +890,22 @@ const DxuiTreeNode * DxuiTreeView::FindNodeById (const std::wstring & id) const
 
 int DxuiTreeView::FindRowById (const std::wstring & id) const
 {
-    int  i = 0;
+    int   i     = 0;
+    auto  found = id.empty() ? m_rowById.end() : m_rowById.find (id);
 
 
 
+    if (found != m_rowById.end())
+    {
+        const DxuiTreeNode *  n = GetNodeAt (found->second);
+
+        if (n != nullptr && n->id == id)
+        {
+            return found->second;
+        }
+    }
+
+    //  A node changed since the rows were flattened: look through them all.
     for (i = 0; i < (int) m_flatRows.size() && !id.empty(); ++i)
     {
         const DxuiTreeNode *  n = GetNodeAt (i);
@@ -991,6 +1024,9 @@ void DxuiTreeView::ToggleRow (int flatRow)
 //  they naturally traverse into and out of expanded subtrees without knowing
 //  anything about depth.
 //
+//  Home and End go to the first and last rows, and Page Up and Page Down move
+//  by one row less than the rows in view, as a list does.
+//
 //  The highlight is seeded to row 0 on the first key while focused, so a tree
 //  that has never been clicked still responds to an arrow press instead of
 //  requiring a mouse first.
@@ -1010,6 +1046,8 @@ bool DxuiTreeView::OnKey (WPARAM vk)
     bool                  isActive = false;
     bool                  handled  = false;
     int                   parent   = -1;
+    int                   last     = (int) m_flatRows.size() - 1;
+    int                   page     = (std::max) (GetRowCap() - 1, 1);
 
 
 
@@ -1032,6 +1070,22 @@ bool DxuiTreeView::OnKey (WPARAM vk)
 
             case VK_DOWN:
                 if (m_highlight < (int) m_flatRows.size() - 1) { SelectRow (SkipDividers (m_highlight + 1, 1)); }
+                break;
+
+            case VK_HOME:
+                SelectRow (SkipDividers (0, 1));
+                break;
+
+            case VK_END:
+                SelectRow (SkipDividers (last, -1));
+                break;
+
+            case VK_PRIOR:
+                SelectRow (SkipDividers ((std::max) (m_highlight - page, 0), -1));
+                break;
+
+            case VK_NEXT:
+                SelectRow (SkipDividers ((std::min) (m_highlight + page, last), 1));
                 break;
 
             case VK_RIGHT:
@@ -1078,6 +1132,51 @@ bool DxuiTreeView::OnKey (WPARAM vk)
     }
 
     return handled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTreeView::PaintChevron
+//
+//  Two strokes joined at a point, drawn rather than set from a font: Segoe
+//  UI Symbol's chevron glyph sits below its line-box center on purpose, for
+//  media-button contexts, and no font metric corrects it. Measured off
+//  Explorer's navigation pane at 120 dpi on 2026-09-12: an outline chevron
+//  about eleven pixels tall whose arms are three pixels thick.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiTreeView::PaintChevron (IDxuiPainter & painter, float cx, float cy, float boxPx, float thick, bool isExpanded, uint32_t argb)
+{
+    float  armHalf = boxPx * 0.30f;
+    //  Stop at the point: running the arms the full half crosses them, and
+    //  the point thickens into a blob.
+    int    steps   = (int) (armHalf - thick * 0.5f);
+    int    s       = 0;
+
+
+
+    for (s = 0; s <= steps; ++s)
+    {
+        if (isExpanded)
+        {
+            float  dy = cy - armHalf * 0.5f + (float) s;
+
+            painter.FillRect (cx - armHalf + (float) s,         dy, thick, thick, argb);
+            painter.FillRect (cx + armHalf - (float) s - thick, dy, thick, thick, argb);
+        }
+        else
+        {
+            float  dx = cx - armHalf * 0.5f + (float) s;
+
+            painter.FillRect (dx, cy - armHalf + (float) s,         thick, thick, argb);
+            painter.FillRect (dx, cy + armHalf - (float) s - thick, thick, thick, argb);
+        }
+    }
 }
 
 
@@ -1152,12 +1251,25 @@ void DxuiTreeView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, cons
     //  The widest row sets how far the tree scrolls sideways, so it is
     //  measured before either scrollbar is sized. A row's right edge is its
     //  indent, twisty, checkbox, icon and label, laid out as they are drawn.
+    //  A label is measured again only when it or the font size changes, so a
+    //  tree of thousands of rows repaints without measuring each one.
     m_rowsExtentPx = 0;
     m_labelSpans.assign (m_flatRows.size(), POINT {});
+
+    if (m_labelFontDip != fontDip)
+    {
+        m_labelWidths.clear();
+        m_labelFontDip = fontDip;
+    }
+
+    m_labelWidths.resize (m_flatRows.size());
 
     for (const FlatRow & fr : m_flatRows)
     {
         const DxuiTreeNode  * node   = fr.divider ? nullptr : GetNodeAt ((int) (&fr - m_flatRows.data()));
+        LabelWidth          & cached = m_labelWidths[(size_t) (&fr - m_flatRows.data())];
+        float                 labelW = 0.0f;
+        float                 labelH = 0.0f;
         float                 right  = 0.0f;
 
         if (node == nullptr)
@@ -1165,8 +1277,18 @@ void DxuiTreeView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, cons
             continue;
         }
 
-        labelW = 0.0f;
-        hr     = text.MeasureString (node->label.c_str(), fontDip, DxuiTheme::kBodyFace, labelW, labelH);
+        hr = S_OK;
+
+        if (!cached.measured || cached.label != node->label)
+        {
+            hr = text.MeasureString (node->label.c_str(), fontDip, DxuiTheme::kBodyFace, labelW, labelH);
+
+            cached.label    = node->label;
+            cached.width    = labelW;
+            cached.measured = SUCCEEDED (hr);
+        }
+
+        labelW = cached.width;
 
         right = (float) (GetLeftPadPx() + fr.depth * m_indentPx + m_twistyPx + GetCheckboxWidthPx()) + iconLead + labelW + textGap;
 
@@ -1275,46 +1397,8 @@ void DxuiTreeView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, cons
 
         if (hasChildren)
         {
-            // Geometric chevron: two strokes meeting at a point, drawn
-            // rather than set from a font. Segoe UI Symbol's chevron glyph
-            // sits below its line-box center on purpose, for "play button"
-            // contexts, and no metrics fix moves it back.
-            //
-            // Measured off Explorer's navigation pane at 120 dpi on
-            // 2026-09-12: an OUTLINE chevron about eleven pixels tall whose
-            // arms are three pixels thick, not the filled triangle this drew
-            // before. Pointing right when collapsed, down when expanded.
-            float  armHalf = (float) m_checkboxPx * 0.30f;
-            float  thick   = (std::max) (m_scaler.ToPxf (1.5f), 1.0f);
-            float  chevCx  = twistyX + (float) m_twistyPx * 0.5f;
-            float  chevCy  = rowY + rowHeight * 0.5f;
-            //  Stop where the two arms meet: run them the full half and they
-            //  cross, and the point thickens into a blob.
-            int    steps   = (int) (armHalf - thick * 0.5f);
-            int    s       = 0;
-
-            if (node->expanded)
-            {
-                //  Down: the two arms descend towards each other.
-                for (s = 0; s <= steps; ++s)
-                {
-                    float  dy = chevCy - armHalf * 0.5f + (float) s;
-
-                    painter.FillRect (chevCx - armHalf + (float) s,         dy, thick, thick, s_kTwistyArgb);
-                    painter.FillRect (chevCx + armHalf - (float) s - thick, dy, thick, thick, s_kTwistyArgb);
-                }
-            }
-            else
-            {
-                //  Right: the two arms advance towards each other.
-                for (s = 0; s <= steps; ++s)
-                {
-                    float  dx = chevCx - armHalf * 0.5f + (float) s;
-
-                    painter.FillRect (dx, chevCy - armHalf + (float) s,         thick, thick, s_kTwistyArgb);
-                    painter.FillRect (dx, chevCy + armHalf - (float) s - thick, thick, thick, s_kTwistyArgb);
-                }
-            }
+            PaintChevron (painter, twistyX + (float) m_twistyPx * 0.5f, rowY + rowHeight * 0.5f, (float) m_checkboxPx,
+                          (std::max) (m_scaler.ToPxf (1.5f), 1.0f), node->expanded, s_kTwistyArgb);
         }
 
         if (m_showCheckboxes)
@@ -1461,8 +1545,8 @@ void DxuiTreeView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, cons
 
 void DxuiTreeView::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
 {
-    SetBounds (boundsDip);
-    SetDpi (scaler.GetDpi());
+    SetBounds   (boundsDip);
+    ApplyScaler (scaler);
 
     //  A shorter tree can leave the view scrolled past its own last row.
     SetTopRow (m_topRow);

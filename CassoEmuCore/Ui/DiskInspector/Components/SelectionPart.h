@@ -37,6 +37,7 @@ public:
     void       StepSector         (int delta, bool isToEnd);
     void       StepHistory        (bool isForward);
     void       RecordSelection    (bool isHeadSelecting);
+    void       SaveView           ();
     bool       OnHistoryButton    (const DxuiMouseEvent & ev);
     void       SelectAll          ();
     void       ExtendSelection    (WPARAM vk);

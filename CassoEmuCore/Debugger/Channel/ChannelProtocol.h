@@ -19,6 +19,7 @@ enum class ChannelRequestType
     Hello,
     Command,
     Pause,
+    McpCall,
 };
 
 
@@ -45,6 +46,15 @@ struct ChannelRequest
 
     // command only: a write may replace a file that exists.
     bool                        overwrite = false;
+
+    // command only: false omits an MCP client's status poll from the
+    // console's log of its calls.
+    bool                        isLogged  = true;
+
+    // mcpCall only: the tool and its arguments as JSON text, for the
+    // console's log of the client's calls.
+    std::string                 tool;
+    std::string                 arguments;
 
     // hello only, and all optional. A hello without the folders has the
     // default: no extra folders.
@@ -77,6 +87,10 @@ struct ChannelClient
     // breakpoints write are sent to it as log notifications. Off for a
     // client that reads the pipe only during its requests.
     bool                        wantsLogs = false;
+
+    // Set by the client's first mcpCall: its calls and the lines they run
+    // are logged in the console.
+    bool                        isMcp     = false;
 };
 
 
@@ -154,9 +168,10 @@ public:
 private:
     using Members = std::vector<std::pair<std::string, JsonValue>>;
 
-    static std::string  WriteLine  (Members && members);
-    static JsonValue    MakeDisks  (const std::vector<std::optional<std::string>> & disks);
-    static bool         TryGetMode (const std::string & name, CommandMode & mode);
+    static std::string  WriteLine       (Members && members);
+    static JsonValue    MakeDisks       (const std::vector<std::optional<std::string>> & disks);
+    static bool         TryGetMode      (const std::string & name, CommandMode & mode);
+    static bool         TryParseMcpCall (const JsonValue & root, ChannelRequest & request, ReplyError & error);
 
     //  A member that must be a whole number from low to high. Absent is
     //  reported as absent; present but anything else is an error.

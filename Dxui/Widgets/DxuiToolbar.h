@@ -5,7 +5,9 @@
 #include "Core/IDxuiControl.h"
 #include "Core/DxuiSlide.h"
 #include "Widgets/DxuiPopupMenu.h"
+#include "Render/DxuiTextRenderer.h"
 #include "Core/DxuiEvents.h"
+#include "Widgets/DxuiShimmer.h"
 
 
 
@@ -202,6 +204,11 @@ public:
         //  last in the list; with no room to spare they close up normally.
         bool  trailing = false;
 
+        //  Placed in the middle of the strip, between the leading entries and
+        //  the trailing ones. In a narrow strip it is offset from the center
+        //  for a group gap on each side. At most one entry.
+        bool  centered = false;
+
         //  Lives in the See more menu whatever the room, never on the strip,
         //  as Explorer keeps its rarer commands there.
         bool  seeMoreOnly = false;
@@ -214,6 +221,20 @@ public:
         //  A custom entry that takes whatever length the strip has to spare,
         //  so it runs to the strip's far end, as a row of pictures does.
         bool  fill = false;
+
+        //  A new entry: a shimmer sweeps across it now and then until the
+        //  host clears it with SetSparkles, and across See more while the
+        //  entry is in there.
+        bool  sparkles = false;
+
+        //  With label collapse on, the order labels are dropped in as the
+        //  strip narrows: lowest first. With a negative priority the label is drawn
+        //  at every width.
+        int   labelPriority = 0;
+
+        //  The order entries move into See more as the strip narrows: lowest
+        //  first, the rightmost first among equals.
+        int   overflowPriority = 0;
     };
 
     DxuiToolbar  ();
@@ -354,6 +375,10 @@ public:
     //  the emulator's own chrome does not.
     void  SetChevronOnIcons (bool on)                    { m_chevronOnIcons = on; }
 
+    //  Whether drop-downs draw a chevron at all. A status bar, where every
+    //  cell opens a picker, turns them off.
+    void  SetChevrons       (bool on)                    { m_chevrons = on; }
+
     //  Whether a line divides one group of buttons from the next, as File
     //  Explorer's command bar has. Off for the emulator's own chrome.
     void  SetGroupSeparators (bool on)                   { m_groupSeparators = on; }
@@ -399,6 +424,17 @@ public:
     //  The labels' font size; zero, the default, is the chrome font.
     void  SetLabelFontDip  (float fontDip)               { m_labelFontDip = fontDip; }
 
+    //  With label collapse on, a strip too wide drops labels in priority
+    //  order, then closes its group gaps to the tight gap, before any entry
+    //  moves into See more. Off by default: every label is drawn and entries
+    //  move into See more from the right.
+    void  SetLabelCollapse   (bool on)                   { m_labelCollapse = on; }
+    void  SetTightGroupGapDp (int groupGapDp)            { m_tightGroupGapDp = groupGapDp; }
+
+    //  Drop-downs, See more and the flyout open above the strip, for a bar
+    //  along the bottom of a window.
+    void  SetOpensAbove      (bool above)                { m_opensAbove = above; }
+
     //  Decides which entries still fit on the strip at this width and
     //  returns the band thickness (dp) the strip needs. Call BEFORE docking
     //  the chrome bands.
@@ -423,6 +459,18 @@ public:
 
     //  As the menu bar's: the open picker's submenu delay needs a heartbeat.
     bool  WantsTick () const { return m_dropdown.WantsTick(); }
+
+    //  Marks an entry new, or clears it. Returns whether it changed.
+    bool  SetSparkles (int commandId, bool sparkles);
+
+    //  Advances the sparkle to `nowMs`. True while a sweep runs and on the
+    //  frame after it ends, when the strip needs painting again. Off when
+    //  `animate` is false.
+    bool  TickSparkle (int64_t nowMs, bool animate);
+
+    //  How long the idle loop may sleep before the next sweep; nothing when
+    //  no entry sparkles.
+    std::optional<int64_t>  GetMsUntilSparkle (int64_t nowMs) const;
 
     //  Explorer's command bar look: a button shows only a faint fill on hover
     //  and press, with no border, and its text dims while pressed. Its menus
@@ -463,6 +511,7 @@ public:
     int   GetFocusIndex     () const                      { return m_focusIndex; }
     void  ActivateFocused   ();
     bool  IsMenuOpen        () const;
+    bool  IsPopupOpen       () const                      { return IsMenuOpen() || m_flyoutOpen; }
     bool  OwnsKeyboard      () const;
     bool  HandleKey         (WPARAM vk);
 
@@ -472,6 +521,13 @@ public:
     //  a dismissal replays preview with the row the menu opened on, which is
     //  the snap-back.
     void  SetDropDownItems (int commandId, std::vector<DxuiPopupMenuItem> items);
+
+    //  Changes an entry's label priority; returns whether it changed, in
+    //  which case the caller lays the strip out again.
+    bool  SetLabelPriority (int commandId, int priority);
+
+    //  Changes an entry's See more priority; returns whether it changed.
+    bool  SetOverflowPriority (int commandId, int priority);
 
     // Where a click that dismissed a drop-down landed, in screen pixels, so
     // the owner can act on it. See DxuiPopupHost::Params::onClickOutside.
@@ -525,12 +581,13 @@ private:
     struct Slot
     {
         Entry  entry;
-        RECT   rc       = {};
-        bool   hovered  = false;
-        bool   pressed  = false;
-        bool   labeled  = true;
-        bool   hidden   = false;   // in the See more menu rather than on the strip
-        int    shrinkPx = 0;       // a custom entry's width less this, to fit; negative for one that fills
+        RECT   rc          = {};
+        bool   hovered     = false;
+        bool   pressed     = false;
+        bool   labeled     = true;
+        bool   planLabeled = true;    // the width plan keeps the label
+        bool   hidden      = false;   // in the See more menu rather than on the strip
+        int    shrinkPx    = 0;       // a custom entry's width less this, to fit; negative for one that fills
     };
 
     struct Picker
@@ -558,6 +615,10 @@ private:
                (slot.entry.command != nullptr && slot.entry.command->glyph != nullptr && slot.entry.command->glyph[0] != 0);
     }
 
+    //  Whether the plan draws the entry's label: an entry without a glyph is
+    //  always labeled, an icon-only one never.
+    bool         IsSlotLabeled (const Slot & slot) const { return !slot.entry.iconOnly && ((m_labeledCount > 0 && slot.planLabeled) || !HasGlyph (slot)); }
+
     static constexpr int    kChevronDp      = 8;
     static constexpr float  kChevronFontDip = 6.67f;   // its glyph: 8 pixels of ink at 150%, as File Explorer's
 
@@ -579,6 +640,8 @@ private:
     int           GetEntryLeadPx       (const Slot & slot) const;
     int           GetPaneInsetOffsetPx () const;
     int           GetTotalWidthPx      (int labeledCount) const;
+    int           GetGroupGapPx        () const;
+    void          PlanLabels           (int clientWidthPx);
     RECT          GetFlyoutKeepAliveRc () const;
     void          LayoutFlyout         ();
     void          PlaceTrailingEntries (int rightPx);
@@ -586,6 +649,7 @@ private:
     void          PaintGrip            (IDxuiPainter & painter, const IDxuiTheme & theme);
     void          PaintLift            (IDxuiPainter & painter, const IDxuiTheme & theme, float level);
     void          PaintDropSlot        (IDxuiPainter & painter, const IDxuiTheme & theme);
+    void          PlaceCenteredEntry   ();
     void          OpenFlyout           (bool byKeyboard);
     void          CloseFlyout          ();
     void          OpenDropDown         (int commandId);
@@ -597,11 +661,15 @@ private:
     void          GrowToFill           (int clientWidthPx);
 
     std::function<void (POINT)>  m_onDropDownClickOutside;
-    void          WireDropDown         ();
-    void          ForwardToFlyout      (DxuiMouseEventKind kind, DxuiMouseButton button, int x, int y, bool & handled);
+    void  WireDropDown          ();
+    void  PinPickerTypography   ();
+    void  UnpinPickerTypography ();
+    void  ForwardToFlyout       (DxuiMouseEventKind kind, DxuiMouseButton button, int x, int y, bool & handled);
 
     void  PaintSlot      (Slot & slot, IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme);
     void  PaintEntryIcon (const Slot & slot, IDxuiTextRenderer & text, const DxuiToolbarIconBox & icon, uint32_t ink, uint32_t accent);
+    bool  IsSparkling    (const Slot & slot) const;
+    bool  HasSparkle     () const;
     void  PaintFaceText  (const Slot & slot, IDxuiTextRenderer & text, float left, float top, float width, float height, uint32_t ink);
     void  PaintFlyout    (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme);
 
@@ -616,6 +684,11 @@ private:
     static inline std::vector<DxuiToolbar *>  s_toolbars;
     int                                       m_openPicker = -1;
     bool                                      m_flat       = false;
+
+    //  A copy of the typography a picker's menu opened with, so a preview
+    //  that changes the face doesn't change the menu's text.
+    DxuiTextRenderer::Typography              m_pickerTypography;
+    bool                                      m_isPickerTypographyPinned = false;
 
     //  WinUI's TextFillColorSecondary alphas, on dark ink and on light.
     static constexpr uint32_t  kPressedInkAlphaDark  = 0xC5000000u;
@@ -635,6 +708,7 @@ private:
     const wchar_t                 * m_iconFace        = kMdl2IconFace;
     float                           m_iconDip         = kIconDip;
     bool                            m_chevronOnIcons  = false;
+    bool                            m_chevrons        = true;
     bool                            m_groupSeparators = false;
     float                           m_buttonPadDip    = (float) kBtnPadXDp;
     float                           m_labeledLeadDip  = -1.0f;
@@ -672,4 +746,19 @@ private:
     int                      m_barPadDp       = kBarPadXDp;
     bool                     m_overflowed     = false;
     float                    m_labelFontDip   = 0.0f;
+
+    //  The sparkle: when it started, the running sweep's progress, and where
+    //  that sweep's glints sit.
+    static constexpr int64_t  kSparkleFirstMs  = 2000;   // the update indicator's schedule
+    static constexpr int64_t  kSparklePeriodMs = 8000;
+
+    int64_t                         m_sparkleStartMs  = -1;
+    std::optional<float>            m_sparkleSweep;
+    DxuiSweepGlints                 m_sparkleGlints   = DxuiShimmer::MakeEvenSweepGlints();
+    uint32_t                        m_sparkleSeed     = 0x2545F491u;   // a linear congruential sequence for the glints
+
+    bool                     m_labelCollapse   = false;
+    int                      m_tightGroupGapDp = -1;      // none
+    bool                     m_tight           = false;   // the plan closed the group gaps
+    bool                     m_opensAbove      = false;
 };

@@ -6,6 +6,7 @@
 #include "Shell/DiskMru.h"
 
 class JsonValue;
+struct MachineConfig;
 
 
 
@@ -23,6 +24,8 @@ using MediaFilter = bool (*) (const std::wstring & path);
 
 class IDxuiTheme;
 struct CassoTheme;
+struct EmbeddedConfig;
+class QuickDrawFontLibrary;
 
 
 
@@ -38,8 +41,8 @@ struct CassoTheme;
 //   * Detect missing ROM files for a given machine config and offer
 //     to download them from the AppleWin project.
 //
-//  Runtime asset roots live under the user-writable
-//  %LOCALAPPDATA%\Casso\ directory.
+//  Runtime asset roots live under the user-writable data folder, which
+//  PathResolver::GetDataFolder chooses.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -65,6 +68,11 @@ public:
     // Best-effort: a failed write leaves that grain absent and the printer
     // audio simply plays it as silence. CC BY 4.0 (Scott Lawrence / BleuLlama).
     static HRESULT  EnsureImageWriterSounds (HINSTANCE hInstance);
+
+    // Extract the embedded drive sounds into `<assetBase>/Drive Sounds/`, one
+    // folder per drive, in the same way as the ImageWriter sounds.
+    static HRESULT  EnsureDriveSounds       (HINSTANCE hInstance);
+    static fs::path GetDriveSoundsDirectory ();
 
     // Hand the embedded symbol font to DirectWrite, so the open and closed
     // Apple codepoints render from it anywhere chrome names those keys.
@@ -138,6 +146,13 @@ public:
                                            vector<string>         & outRomFiles,
                                            string                 & outError);
 
+    // The embedded config this build has for the machine, matched without
+    // regard to case, or null when it has none.
+    static const EmbeddedConfig * FindEmbeddedConfig (const wstring & machineName);
+
+    // Whether this build has an embedded config for the machine.
+    static bool                   HasEmbeddedConfig  (const wstring & machineName);
+
     // The machine's name from its embedded config, such as "Apple //e";
     // the id when the config can't be read.
     static wstring  GetEmbeddedDisplayName (HINSTANCE hInstance, const wstring & machineName);
@@ -201,6 +216,9 @@ public:
     // user's choice (allow / decline). The caller is responsible for
     // flushing prefs to disk after this returns. Boot-disk selection is
     // StartupDiskPicker's.
+    //
+    // `outOffered`, when given, is set when anything was missing and the
+    // dialog appeared.
     static HRESULT  RunStartupDownloader  (HINSTANCE                hInstance,
                                            const wstring          & machineName,
                                            HWND                     hwndParent,
@@ -209,7 +227,8 @@ public:
                                            bool                     considerDiskAudio,
                                            struct GlobalUserPrefs & prefs,
                                            bool                   & outUserExited,
-                                           string                 & outError);
+                                           string                 & outError,
+                                           bool                   * outOffered = nullptr);
 
     // The stock OS masters the create-disk flow installs from. Availability
     // is the download cache under GetDiskDirectory(); Ensure downloads on
@@ -222,6 +241,21 @@ public:
                                             wstring     & outDiskPath,
                                             string      & outError);
 
+    // The IIgs System 6 disks whose System/Fonts folders have the fonts a
+    // QuickDraw II picture's text is drawn in, and the IIgs ROM, which has
+    // Shaston 8, in the disk cache.
+    static std::vector<fs::path>  GetIIgsFontDiskPaths ();
+    static bool                   AreIIgsFontsCached   ();
+    static HRESULT                LoadIIgsFonts        (QuickDrawFontLibrary & ioFonts);
+
+    // The startup download dialog for the IIgs fonts, modal on `owner`.
+    // `outDownloaded` is true once every file is downloaded; a failed
+    // download sets `outError` and returns S_OK, as Cancel does without it.
+    static HRESULT                OfferIIgsFonts       (HWND                 owner,
+                                                        const IDxuiTheme   * theme,
+                                                        bool               & outDownloaded,
+                                                        string             & outError);
+
     // A catalog ROM no machine config requires (the Super Serial Card's
     // firmware), downloaded on request into its device folder. Blocking, no
     // UI; `outPath` is the file written.
@@ -229,8 +263,9 @@ public:
                                             fs::path    & outPath,
                                             string      & outError);
 
-    // The startup download dialog for that ROM, with `title` and `intro` in
-    // place of the startup wording and Cancel in place of Exit. Modal on
+    // The startup download dialog for a catalog ROM, from the host its entry
+    // lists or AppleWin's resource folder, with `title` and `intro` in place of the
+    // startup wording and Cancel in place of Exit. Modal on
     // `owner`. `outDownloaded` is true when the ROM was written; a failed
     // download sets `outError` and returns S_OK, as Cancel does without it.
     static HRESULT   OfferOptionalRomDownload (HWND                 owner,
@@ -266,6 +301,20 @@ public:
     // that isn't such a card.
     static string    GetMissingCardRom     (const string & device, const vector<fs::path> & searchPaths);
 
+    // The ROM files that the config's enabled cards and attached drives run,
+    // each listed once. Cards set to Casso's firmware aren't listed.
+    static vector<string>  ListCardRoms    (const MachineConfig & config);
+
+    // The startup download dialog for the card and drive ROMs the config
+    // requires and `searchPaths` doesn't have. No dialog with none missing.
+    // `outUserExited` is set when the user chose Exit.
+    static HRESULT         DownloadCardRoms (HINSTANCE                hInstance,
+                                             const MachineConfig    & config,
+                                             const vector<fs::path> & searchPaths,
+                                             const string           & themeName,
+                                             bool                   & outUserExited,
+                                             string                 & outError);
+
 private:
     static HRESULT  LoadMergedConfig      (HINSTANCE                hInstance,
                                            const wstring          & machineName,
@@ -275,6 +324,10 @@ private:
     // The startup download rows for the machine's missing card ROMs.
     static void     AddCardRomEntries     (HINSTANCE                hInstance,
                                            const wstring          & machineName,
+                                           const vector<fs::path> & searchPaths,
+                                           const fs::path         & assetBaseDir,
+                                           struct StartupDownloadSet & set);
+    static void     AddCardRomEntries     (const MachineConfig    & config,
                                            const vector<fs::path> & searchPaths,
                                            const fs::path         & assetBaseDir,
                                            struct StartupDownloadSet & set);

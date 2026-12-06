@@ -13,6 +13,11 @@
 static constexpr LPCWSTR  s_kpszLabel  = L"Sectors, in the order they pass the head";
 static constexpr float    s_kHitDotDip = 3.0f;
 
+//  While comparing, a sector that matches the other image's has its caption
+//  and outline drawn this much of the way from the button's color to their
+//  color, and a sector that differs is drawn at full strength.
+static constexpr float     s_kMatchShare = 0.35f;
+
 
 
 
@@ -25,15 +30,18 @@ static constexpr float    s_kHitDotDip = 3.0f;
 
 void SectorRowView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
 {
-    const TrackAnalysis *  track    = m_context.GetTrack();
-    float                  x        = static_cast<float> (m_boundsDip.left);
-    float                  y        = static_cast<float> (m_boundsDip.top);
+    const TrackAnalysis  * track      = m_context.GetTrack();
+    float                  x          = static_cast<float> (m_boundsDip.left);
+    float                  y          = static_cast<float> (m_boundsDip.top);
     vector<int>            order;
-    size_t                 i        = 0;
-    RECT                   r        = {};
+    size_t                 i          = 0;
+    RECT                   r          = {};
     std::wstring           caption;
-    uint32_t               color    = 0;
-    bool                   selected = false;
+    uint32_t               color      = 0;
+    uint32_t               fill       = 0;
+    bool                   selected   = false;
+    std::set<int>          differ;
+    bool                   isCompared = m_context.comparison != nullptr && m_context.model != nullptr;
 
 
 
@@ -48,6 +56,17 @@ void SectorRowView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, con
                              m_scaler.ToPxf (kTextDip), DxuiTheme::kBodyFace, DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
         }
 
+        //  The sectors of this quarter track with a difference listed.
+        for (size_t k = 0; isCompared && k < m_context.comparison->differences.size(); k++)
+        {
+            const Difference &  d = m_context.comparison->differences[k];
+
+            if (d.quarterTrack == m_context.model->GetQuarterTrack() && d.sector >= 0)
+            {
+                differ.insert (d.sector);
+            }
+        }
+
         for (i = 0; track != nullptr && i < order.size(); i++)
         {
             const AnalyzedSector &  sector = track->sectors[order[i]];
@@ -56,13 +75,16 @@ void SectorRowView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, con
             color    = m_context.palette.GetStateColor (sector.state);
             selected = order[i] == m_context.model->GetSectorIndex();
             caption  = std::wstring (DiskInspectorPalette::GetStateSymbol (sector.state)) + InspectorFormat::FormatSector (sector.sector).substr (1);
+            fill     = selected ? theme.SelectionBackground() : (m_hover == static_cast<int> (i) ? theme.ButtonHover() : theme.ButtonIdle());
+            color    = (isCompared && !differ.contains (sector.sector)) ? DxuiColor::Mix (fill, color, s_kMatchShare) : color;
 
             painter.FillRoundedRect (static_cast<float> (r.left), static_cast<float> (r.top), static_cast<float> (r.right - r.left), static_cast<float> (r.bottom - r.top),
-                                     DxuiTheme::kCornerRadiusDip, selected ? theme.SelectionBackground() : (m_hover == static_cast<int> (i) ? theme.ButtonHover() : theme.ButtonIdle()));
+                                     DxuiTheme::kCornerRadiusDip, fill);
             painter.OutlineRoundedRect (static_cast<float> (r.left), static_cast<float> (r.top), static_cast<float> (r.right - r.left), static_cast<float> (r.bottom - r.top),
                                         DxuiTheme::kCornerRadiusDip, m_scaler.ToPxf (selected ? 2.0f : 1.0f), selected ? theme.Accent() : color);
             text.DrawString (caption.c_str(), static_cast<float> (r.left), static_cast<float> (r.top), static_cast<float> (r.right - r.left), static_cast<float> (r.bottom - r.top),
                              color, m_scaler.ToPxf (kTextDip), DxuiTheme::kBodyFace, DxuiTextHAlign::Center, DxuiTextVAlign::Center, DxuiFontWeight::SemiBold, false);
+
 
             //  A corner mark at the top left of a sector with pending edits (FR-097).
             if (m_context.edits != nullptr && m_context.edits->HasChanges (track->slot, sector.sector))
@@ -79,6 +101,15 @@ void SectorRowView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, con
                                     m_scaler.ToPxf (s_kHitDotDip + 1.0f), DiskInspectorPalette::GetTextColorOn (m_context.palette.colors.findHit));
                 painter.FillCircle (static_cast<float> (r.right) - m_scaler.ToPxf (2.0f * s_kHitDotDip), static_cast<float> (r.top) + m_scaler.ToPxf (2.0f * s_kHitDotDip),
                                     m_scaler.ToPxf (s_kHitDotDip), m_context.palette.colors.findHit);
+            }
+
+            //  The selected sector's ring while the keys step through the row.
+            if (selected && m_hasKeys)
+            {
+                float  gap = m_scaler.ToPxf (2.0f);
+
+                painter.OutlineRoundedRect (static_cast<float> (r.left) - gap, static_cast<float> (r.top) - gap, static_cast<float> (r.right - r.left) + 2 * gap,
+                                            static_cast<float> (r.bottom - r.top) + 2 * gap, DxuiTheme::kCornerRadiusDip + gap, m_scaler.ToPxf (theme.FocusRingWidthDip()), theme.FocusRing());
             }
         }
     }

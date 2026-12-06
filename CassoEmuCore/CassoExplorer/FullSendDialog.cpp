@@ -2,7 +2,9 @@
 
 #include "CassoExplorer/FullSendDialog.h"
 #include "CassoLink/FullSend/FullSendManifest.h"
+#include "CassoLink/Session/CassoLinkCapture.h"
 #include "Core/TextEncoding.h"
+#include "Core/UnicodeSymbols.h"
 
 
 
@@ -175,6 +177,7 @@ std::wstring FullSendPanel::DescribeSummary (const FullSendSnapshot & snapshot, 
         case FullSendActivity::EditingPrefix:   text = prefix + L"a file name prefix is being typed on the Apple";           break;
         case FullSendActivity::Checking:        text = prefix + std::format (L"checking drive {}, {}", snapshot.drive, tally); break;
         case FullSendActivity::Validating:      text = prefix + std::format (L"validating the image, {}", tally);             break;
+        case FullSendActivity::Saving:          text = prefix + std::format (L"saving the image, {}", tally);                 break;
         default:                                                                                                                break;
     }
 
@@ -209,7 +212,7 @@ std::wstring FullSendPanel::DescribeSummary (const FullSendSnapshot & snapshot, 
 std::wstring FullSendPanel::DescribeCell (const FullSendDriveStatus & drive, int position)
 {
     std::wstring  track = (position % 4 == 0) ? std::format (L"Track {}", position / 4) : std::format (L"Track {:.2f}", position / 4.0);
-    std::wstring  state = L"not read yet";
+    std::wstring  state = drive.writing ? L"not written yet" : L"not read yet";
 
 
 
@@ -217,21 +220,22 @@ std::wstring FullSendPanel::DescribeCell (const FullSendDriveStatus & drive, int
     {
         switch (drive.positions[(size_t) position])
         {
-            case FullSendPositionMark::Read:     state = L"read";                                                        break;
-            case FullSendPositionMark::Weak:     state = L"weak bits, which read differently every time, as on the disk"; break;
-            case FullSendPositionMark::Unstable: state = L"the reads differ in length";                                  break;
-            default:                                                                                                      break;
+            case FullSendPositionMark::Read:     state = L"read";                                        break;
+            case FullSendPositionMark::Weak:     state = L"weak bits which read differently each time"; break;
+            case FullSendPositionMark::Unstable: state = L"the reads differ in length";                 break;
+            default:                                                                                     break;
         }
     }
     else
     {
         switch (drive.tracks[(size_t) position / 4])
         {
-            case FullSendTrackMark::Read:       state = L"read";                                  break;
-            case FullSendTrackMark::Verified:   state = L"read and verified";                     break;
-            case FullSendTrackMark::Unreliable: state = L"a sector's reads disagree";             break;
-            case FullSendTrackMark::Unreadable: state = L"a sector could not be read";            break;
-            default:                                                                              break;
+            case FullSendTrackMark::Read:       state = drive.writing ? L"written" : L"read";                           break;
+            case FullSendTrackMark::Verified:   state = drive.writing ? L"written and verified" : L"read and verified"; break;
+            case FullSendTrackMark::NotInImage: state = L"no data in the image";                                        break;
+            case FullSendTrackMark::Unreliable: state = L"a sector's reads disagree";                                   break;
+            case FullSendTrackMark::Unreadable: state = L"a sector could not be read";                                  break;
+            default:                                                                                                    break;
         }
     }
 
@@ -349,7 +353,7 @@ bool FullSendPanel::OnMouse (const DxuiMouseEvent & ev)
 
 
 
-    if (HandleClick (ev))
+    if (HandleClick (ev) || HandleWheel (ev))
     {
         return true;
     }
@@ -461,8 +465,8 @@ void FullSendPanel::MakeMapItems (const Map & map, MapItems & outItems)
 //
 //  FullSendPanel::LayMap
 //
-//  A drive's map magnified about a pointer at a strength, spreading past
-//  the ends of the map at rest, with the point under the pointer under it.
+//  A drive's map magnified about a pointer at a strength. The cells near
+//  the pointer grow taller and wider, and the row spreads around them.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -650,6 +654,7 @@ std::wstring FullSendPanel::DescribeActivity (const FullSendSnapshot & snapshot,
         case FullSendActivity::Capturing:       return std::format (L"The disk in drive {} is likely copy-protected; using raw capture mode.", snapshot.drive);
         case FullSendActivity::WaitingForDisk:  return std::format (L"The {} is waiting for more disks to send.", apple);
         case FullSendActivity::Validating:      return std::format (L"Validating the image of the disk in drive {}: booting it to check that it runs.", snapshot.drive);
+        case FullSendActivity::Saving:          return std::format (L"Saving the image of the disk in drive {}.", snapshot.drive);
         case FullSendActivity::WaitingForApple: return std::format (L"Waiting for the Apple to reply, {}.", FormatSeconds (snapshot.waited));
         case FullSendActivity::EditingPrefix:   return L"A file name prefix is being typed on the Apple.";
         case FullSendActivity::Ended:           return L"The session ended. " + TextEncoding::NarrowToWide (snapshot.reason);
@@ -676,12 +681,14 @@ std::wstring FullSendPanel::DescribeDrive (const FullSendDriveStatus & drive)
     switch (drive.state)
     {
         case FullSendDiskState::Checking:  state = L"Checking";                              break;
-        case FullSendDiskState::Sending:   state = drive.verified ? L"Sending, with verification" : L"Sending"; break;
+        case FullSendDiskState::Sending:   state = drive.writing ? (drive.verified ? L"Writing, with verification" : L"Writing")
+                                                                 : (drive.verified ? L"Sending, with verification" : L"Sending"); break;
         case FullSendDiskState::Capturing: state = L"Capturing raw";                         break;
-        case FullSendDiskState::Sent:      state = L"Sent";                                  break;
+        case FullSendDiskState::Sent:      state = drive.writing ? L"Written" : L"Sent";     break;
         case FullSendDiskState::Duplicate: state = L"Duplicate";                             break;
         case FullSendDiskState::Empty:     state = L"Unformatted, or no disk";               break;
         case FullSendDiskState::Blank:     state = L"Blank";                                 break;
+        case FullSendDiskState::Failed:    state = L"Failed";                                break;
         default:                           state = L"No disk read yet";                      break;
     }
 
@@ -699,9 +706,80 @@ std::wstring FullSendPanel::DescribeDrive (const FullSendDriveStatus & drive)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  FullSendPanel::DescribeHeading
+//
+//  A drive's state around its disk's title, as Sending, the title, and with
+//  verification. Before or after is empty where the state has no words
+//  there, and the title is empty for a state that has none.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void FullSendPanel::DescribeHeading (const FullSendDriveStatus & drive, std::wstring & outBefore, std::wstring & outTitle, std::wstring & outAfter)
+{
+    outBefore.clear();
+    outAfter.clear();
+    outTitle = TextEncoding::NarrowToWide (drive.title);
+
+    switch (drive.state)
+    {
+        case FullSendDiskState::Checking:
+            outBefore = L"Checking";
+            break;
+
+        case FullSendDiskState::Sending:
+            outBefore = drive.writing ? L"Writing" : L"Sending";
+            outAfter  = drive.verified ? L"with verification" : L"";
+            break;
+
+        case FullSendDiskState::Capturing:
+            outBefore = L"Capturing";
+            outAfter  = L"raw";
+            break;
+
+        case FullSendDiskState::Sent:
+            outBefore = drive.writing ? L"Wrote" : L"Sent";
+            break;
+
+        case FullSendDiskState::Duplicate:
+            outAfter = L"is a duplicate";
+            break;
+
+        case FullSendDiskState::Failed:
+            outBefore = L"Failed to read";
+            break;
+
+        case FullSendDiskState::Empty:
+            outBefore = L"Unformatted, or no disk";
+            outTitle.clear();
+            break;
+
+        case FullSendDiskState::Blank:
+            outBefore = L"Blank disk";
+            outTitle.clear();
+            break;
+
+        default:
+            outBefore = L"No disk read yet";
+            outTitle.clear();
+            break;
+    }
+
+    if (outTitle.empty() && outBefore.empty())
+    {
+        outBefore = L"No disk";
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  FullSendPanel::DescribeTimes
 //
-//  Empty for a drive with no disk begun.
+//  Empty for a drive with no disk begun. A raw capture's time on the disk and
+//  on the line follows the time it took, once it is done.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -714,7 +792,12 @@ std::wstring FullSendPanel::DescribeTimes (const FullSendDriveStatus & drive)
 
     if (done)
     {
-        return std::format (L"Took {}", FormatSeconds (drive.elapsed));
+        return std::format (L"Took {}", FormatSeconds (drive.elapsed)) + (drive.positions.empty() ? std::wstring() : DescribeCaptureTime (drive.diskSeconds, drive.lineSeconds));
+    }
+
+    if (drive.state == FullSendDiskState::Failed)
+    {
+        return std::format (L"Failed after {}", FormatSeconds (drive.elapsed));
     }
 
     if (!busy)
@@ -736,10 +819,46 @@ std::wstring FullSendPanel::DescribeTimes (const FullSendDriveStatus & drive)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  FullSendPanel::DescribeBlocks
+//
+//  A 3.5-inch disk's size, the blocks read, and the unreadable ones.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring FullSendPanel::DescribeBlocks (const FullSendDriveStatus & drive)
+{
+    std::wstring  line = std::format (L"{}K", drive.GetSizeKb());
+
+
+
+    if (drive.state == FullSendDiskState::Sending)
+    {
+        line += std::format (L", {} of {} blocks {}", drive.blocksRead, drive.blocks, drive.writing ? L"written" : L"read");
+    }
+
+    if (drive.badBlocks == 1)
+    {
+        line += L", 1 unreadable block";
+    }
+    else if (drive.badBlocks > 1)
+    {
+        line += std::format (L", {} unreadable blocks", drive.badBlocks);
+    }
+
+    return line;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  FullSendPanel::DescribeCapture
 //
 //  Where a raw capture is, and once it is done, its time on the disk and on
-//  the line. Empty for a disk not captured raw.
+//  the line. A read after a position's first kWholeReads is one that times
+//  its zero bits. Empty for a disk not captured raw.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -760,8 +879,31 @@ std::wstring FullSendPanel::DescribeCapture (const FullSendDriveStatus & drive)
         return L"Raw capture: starting";
     }
 
-    return std::format (L"Raw capture: {}, track {:.2f}, read {} of {}", drive.pass == 1 ? L"whole tracks" : L"between tracks",
-                        drive.position / 4.0, drive.read, drive.reads);
+    return std::format (L"Raw capture: {}, track {:.2f}, {} {} of {}", drive.pass == 1 ? L"whole tracks" : L"between tracks",
+                        drive.position / 4.0, drive.read > CassoLinkCapture::kWholeReads ? L"measuring timing" : L"read", drive.read, drive.reads);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendPanel::DescribeCaptureTime
+//
+//  A raw capture's time on the disk and on the line, after a middle dot.
+//  Empty with no time on the line, as for a disk not captured raw.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring FullSendPanel::DescribeCaptureTime (double diskSeconds, double lineSeconds)
+{
+    if (lineSeconds <= 0.0)
+    {
+        return std::wstring();
+    }
+
+    return std::format (L" {} {} on the disk, {} on the line", s_kpszMiddleDot, FormatSeconds (diskSeconds), FormatSeconds (lineSeconds));
 }
 
 
@@ -772,22 +914,46 @@ std::wstring FullSendPanel::DescribeCapture (const FullSendDriveStatus & drive)
 //
 //  FullSendPanel::DescribeTotals
 //
+//  The raw captures' summed time on the disk and on the line ends the text,
+//  when there is one.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 std::wstring FullSendPanel::DescribeTotals (const FullSendTotals & totals)
 {
-    std::wstring  text = std::format (L"{} sent, {} {}, {} blank, {} raw {}, {} with bad sectors", totals.sent,
-                                      totals.duplicates, totals.duplicates == 1 ? L"duplicate" : L"duplicates", totals.blanks,
-                                      totals.rawCaptures, totals.rawCaptures == 1 ? L"capture" : L"captures", totals.badSectors);
+    std::wstring  text = std::format (L"{} sent", totals.sent);
 
 
 
-    text += std::format (L"    {} active, {} idle", FormatSeconds (totals.elapsed), FormatSeconds (totals.idle));
+    //  A count of none is left out, so a duplicate or a bad sector stands out.
+    if (totals.duplicates != 0)
+    {
+        text += std::format (L", {} {}", totals.duplicates, totals.duplicates == 1 ? L"duplicate" : L"duplicates");
+    }
+
+    if (totals.blanks != 0)
+    {
+        text += std::format (L", {} blank", totals.blanks);
+    }
+
+    if (totals.rawCaptures != 0)
+    {
+        text += std::format (L", {} raw {}", totals.rawCaptures, totals.rawCaptures == 1 ? L"capture" : L"captures");
+    }
+
+    if (totals.badSectors != 0)
+    {
+        text += std::format (L", {} with bad sectors", totals.badSectors);
+    }
+
+    text += std::format (L" {} {} active, {} idle", s_kpszMiddleDot, FormatSeconds (totals.elapsed), FormatSeconds (totals.idle));
 
     if (totals.sent != 0)
     {
-        text += std::format (L", average {} per disk, {:.1f} MB", FormatSeconds (totals.average), (double) totals.bytes / (1024.0 * 1024.0));
+        text += std::format (L", {} per disk, {:.1f} MB", FormatSeconds (totals.average), (double) totals.bytes / (1024.0 * 1024.0));
     }
+
+    text += DescribeCaptureTime (totals.captureDiskSeconds, totals.captureLineSeconds);
 
     return text;
 }
@@ -858,6 +1024,24 @@ std::wstring FullSendPanel::DescribeStatus (const FullSendRow & row)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  FullSendPanel::DescribeDone
+//
+//  A disk done's status in words, and for a raw capture its time on the disk
+//  and on the line after it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring FullSendPanel::DescribeDone (const FullSendDoneDisk & disk)
+{
+    return DescribeStatus (disk.row) + DescribeCaptureTime (disk.diskSeconds, disk.lineSeconds);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  FullSendPanel::SetView
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -912,23 +1096,44 @@ void FullSendPanel::DrawLine (IDxuiTextRenderer & text, const std::wstring & lin
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  FullSendPanel::IsBusy
+//
+//  Whether a drive's disk is being sent or captured.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool FullSendPanel::IsBusy (const FullSendDriveStatus & drive)
+{
+    return drive.state == FullSendDiskState::Sending || drive.state == FullSendDiskState::Capturing;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  FullSendPanel::Paint
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void FullSendPanel::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
 {
-    RECT      bounds  = GetBounds();
-    float     left    = (float) bounds.left;
-    float     width   = (float) (bounds.right - bounds.left);
-    float     gap     = m_scaler.ToPxf (kColumnGapDip);
-    float     section = m_scaler.ToPxf (kSectionGapDip);
-    float     column  = (width - gap) * 0.5f;
-    float     top     = (float) bounds.top;
-    float     first   = 0.0f;
-    float     second  = 0.0f;
-    float     gain    = m_magnifier.GetStrength ((int64_t) GetTickCount64());
-    MapSpans  spans   = {};
+    RECT                 bounds  = GetBounds();
+    float                left    = (float) bounds.left;
+    float                width   = (float) (bounds.right - bounds.left);
+    float                section = m_scaler.ToPxf (kSectionGapDip);
+    float                top     = (float) bounds.top;
+    float                bottom  = 0.0f;
+    float                lineH   = m_scaler.ToPxf (kLineDip);
+    float                floorPx = 0.0f;
+    float                spare   = 0.0f;
+    float                grow    = 0.0f;
+    float                gapPx   = 0.0f;
+    std::vector<size_t>  shown;
+    int                  present = 0;
+    float                gain    = m_magnifier.GetStrength ((int64_t) GetTickCount64());
+    MapSpans             spans   = {};
 
 
 
@@ -942,55 +1147,134 @@ void FullSendPanel::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, con
     m_activity = {};
     m_theme    = &theme;
 
+    //  A window made shorter than the drives and the activity cuts them off
+    //  at its edge instead of drawing them over the controls below.
+    painter.PushClip (left, top, width, (float) (bounds.bottom - bounds.top));
+
     UpdateCover (gain);
 
     m_maps = {};
 
-    DrawLine (text, DescribeActivity (m_view.snapshot, m_view.machine), left, top, width, theme.Foreground(), true);
-
-    if (!m_view.connection.empty())
+    if (!m_view.isJob)
     {
-        DrawLine (text, m_view.connection, left, top, width, theme.ForegroundMuted(), false, DxuiTextHAlign::Right);
+        DrawLine (text, DescribeActivity (m_view.snapshot, m_view.machine), left, top, width, theme.Foreground(), true);
+
+        if (!m_view.connection.empty())
+        {
+            DrawLine (text, m_view.connection, left, top, width, theme.ForegroundMuted(), false, DxuiTextHAlign::Right);
+        }
+
+        top += m_scaler.ToPxf (kHeadingDip) + section;
     }
 
-    top += m_scaler.ToPxf (kHeadingDip) + section;
-
-    //  A drive the Apple lacks is omitted, and the other one is at the left.
-    first  = top;
-    second = top;
-
-    if (m_view.snapshot.present[0])
+    //  A drive the Apple lacks is omitted. Each drive has a row, the one
+    //  being read at the top and then the rest by when their disks started,
+    //  newest first. Past kFullDrives drives, the oldest aren't drawn.
+    for (size_t i = 0; i < FullSendScreen::kDrives; i++)
     {
-        first = PaintDrive (painter, text, theme, 1, m_view.snapshot.drives[0], left, top, column);
+        if (m_view.snapshot.present[i])
+        {
+            shown.push_back (i);
+        }
     }
 
-    if (m_view.snapshot.present[1])
+    present = (int) shown.size();
+
+    std::stable_sort (shown.begin(), shown.end(), [this] (size_t a, size_t b)
     {
-        second = PaintDrive (painter, text, theme, 2, m_view.snapshot.drives[1], m_view.snapshot.present[0] ? left + column + gap : left, top, column);
+        const FullSendDriveStatus  & da = m_view.snapshot.drives[a];
+        const FullSendDriveStatus  & db = m_view.snapshot.drives[b];
+
+        return IsBusy (da) != IsBusy (db) ? IsBusy (da) : da.started > db.started;
+    });
+
+    if (present > kFullDrives)
+    {
+        shown.resize (kFullDrives);
     }
 
-    //  A magnified map is drawn over everything near it, on an opaque cover
-    //  from its drive's heading down: the text drawn so far is flushed
-    //  first, so the cover hides the headings and titles under it.
+    //  The rows below the drives share the room left: the gaps between the
+    //  drives widen first, then the activity gains lines, and the disks done
+    //  list has the rest, between kMinDiskRows and kDiskRows rows.
+    m_lineRows = kActivityRows;
+    m_diskRows     = kDiskRows;
+    gapPx          = m_scaler.ToPxf (kDriveGapDip);
+
+    if (!m_view.isJob)
+    {
+        floorPx = (float) ((m_floorPx > bounds.top) ? std::min (bounds.bottom, m_floorPx) : bounds.bottom);
+        spare   = floorPx - top - m_scaler.ToPxf (kHeadingDip) * 2.0f - lineH * (float) (kActivityRows + kMinDiskRows) - section - gapPx * (float) shown.size();
+
+        for (size_t i : shown)
+        {
+            spare -= GetDriveHeight (m_view.snapshot.drives[i]);
+        }
+
+        spare  = std::max (0.0f, spare);
+        grow   = std::min (spare, m_scaler.ToPxf (kDriveGapMaxDip - kDriveGapDip) * (float) shown.size());
+        gapPx += shown.empty() ? 0.0f : grow / (float) shown.size();
+        spare -= grow;
+
+        m_lineRows = kActivityRows + std::min ((int) (spare / lineH), kActivityMax - kActivityRows);
+        spare         -= lineH * (float) (m_lineRows - kActivityRows);
+        m_diskRows     = std::min (kMinDiskRows + (int) (spare / lineH), kDiskRows);
+    }
+
+    bottom = top;
+
+    for (size_t i : shown)
+    {
+        bottom = PaintDrive (painter, text, theme, (int) i + 1, m_view.snapshot.drives[i], left, bottom, width) + gapPx;
+    }
+
+    //  A magnified map's cells are drawn over the text near them: the text
+    //  drawn so far is flushed first. The map at rest isn't drawn under it,
+    //  as the spread cells leave gaps where it would show.
     if (m_cover.right > m_cover.left && m_hotDrive >= 0 && m_maps[(size_t) m_hotDrive].isPainted)
     {
         LayMap (m_hotDrive, m_pointerX, gain, spans);
 
         painter.FlushLayer();
-        painter.FillRect ((float) m_cover.left, (float) m_cover.top, (float) (m_cover.right - m_cover.left), (float) (m_cover.bottom - m_cover.top), theme.Background());
         PaintCells (painter, theme, m_view.snapshot.drives[(size_t) m_hotDrive], m_maps[(size_t) m_hotDrive], spans);
     }
 
-    top = std::max (first, second) + section * 0.5f;
+    //  The activity is under the drives it's about; the disks done are last.
+    top = PaintActivity (painter, text, theme, bottom) + section;
 
-    top = PaintLegend (painter, text, theme, top) + section;
+    if (!m_view.isJob)
+    {
+        PaintDisks (painter, text, theme, top);
+    }
 
-    DrawLine (text, DescribeTotals (m_view.snapshot.totals), left, top, width, theme.Foreground());
-    top += m_scaler.ToPxf (kLineDip) + section;
+    painter.PopClip();
+}
 
-    top = PaintDisks (text, theme, top) + section;
 
-    PaintActivity (text, theme, top);
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendPanel::GetDriveHeight
+//
+//  A drive's row's height as PaintDrive draws it, without its gap.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+float FullSendPanel::GetDriveHeight (const FullSendDriveStatus & drive) const
+{
+    float  space  = std::max (1.0f, std::floor (m_scaler.ToPxf (1.0f)));
+    float  height = m_scaler.ToPxf (kHeadingDip) + space * 2.0f + m_scaler.ToPxf (kBarDip) + space * 2.0f;
+    bool   detail = IsBusy (drive) && (drive.IsBlockDisk() || !DescribeCapture (drive).empty());
+
+
+
+    if (!drive.IsBlockDisk())
+    {
+        height += m_scaler.ToPxf (kMapCellDip) + space * 4.0f;
+    }
+
+    return height + (detail ? m_scaler.ToPxf (kLineDip) : 0.0f);
 }
 
 
@@ -1000,8 +1284,7 @@ void FullSendPanel::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, con
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  FullSendPanel::PaintDrive
-//
-//  A drive's heading and state, its disk's title, the map of its tracks with
+////  A drive's heading and state, its disk's title, the map of its tracks with
 //  the quarter tracks of a raw capture, its progress bar, and its times.
 //  Returns the bottom.
 //
@@ -1014,25 +1297,38 @@ float FullSendPanel::PaintDrive (IDxuiPainter & painter, IDxuiTextRenderer & tex
     float         barH    = m_scaler.ToPxf (kBarDip);
     float         space   = std::max (1.0f, std::floor (m_scaler.ToPxf (1.0f)));
     float         pitch   = std::floor (width / FullSendDriveStatus::kTracks);
-    float         heading = m_scaler.ToPxf (kHeadingDip);
     MapSpans      spans   = {};
     bool          busy    = drive.state == FullSendDiskState::Sending || drive.state == FullSendDiskState::Capturing;
-    std::wstring  title   = drive.title.empty() ? std::wstring (L"No disk") : TextEncoding::NarrowToWide (drive.title);
     float         header  = top;
+    bool          atRest  = m_cover.right <= m_cover.left || m_hotDrive != number - 1;
 
 
 
-    DrawLine (text, std::format (L"Drive {}", number), left, top, width, theme.HeadingForeground(), true);
-    DrawLine (text, DescribeDrive (drive), left, top, width, theme.ForegroundMuted(), false, DxuiTextHAlign::Right);
-    top += heading;
+    top = PaintHeading (text, theme, number, drive, left, top, width) + space * 2.0f;
 
-    DrawLine (text, title, left, top, width, theme.Foreground());
-    top += lineH + space * 2.0f;
+    //  A 3.5-inch disk has no tracks to map: its bar spans the column.
+    if (drive.IsBlockDisk())
+    {
+        PaintBar (painter, theme, drive, left, top, width - space, busy);
+        top += barH + space * 2.0f;
 
-    //  The map at rest; Paint draws a magnified map over it.
+        if (busy)
+        {
+            DrawLine (text, DescribeBlocks (drive), left, top, width, theme.ForegroundMuted());
+            top += lineH;
+        }
+
+        return top;
+    }
+
+    //  The map at rest, unless Paint draws it magnified after the text.
     m_maps[(size_t) number - 1] = { true, left, top, pitch, pitch - space, cellH, header, width };
-    LayMap (number - 1, 0.0f, 0.0f, spans);
-    PaintCells (painter, theme, drive, m_maps[(size_t) number - 1], spans);
+
+    if (atRest)
+    {
+        LayMap (number - 1, 0.0f, 0.0f, spans);
+        PaintCells (painter, theme, drive, m_maps[(size_t) number - 1], spans);
+    }
 
     for (int track = 0; track < FullSendDriveStatus::kTracks; track++)
     {
@@ -1041,21 +1337,139 @@ float FullSendPanel::PaintDrive (IDxuiPainter & painter, IDxuiTextRenderer & tex
 
     top += cellH + space * 4.0f;
 
-    painter.FillRect (left, top, pitch * FullSendDriveStatus::kTracks - space, barH, theme.BackgroundElevated());
-
-    if (busy || drive.state == FullSendDiskState::Sent)
-    {
-        PaintProgress (painter, left, top, (pitch * FullSendDriveStatus::kTracks - space) * (float) std::clamp (drive.percent, 0, 100) / 100.0f, barH, busy);
-    }
+    PaintBar (painter, theme, drive, left, top, pitch * FullSendDriveStatus::kTracks - space, busy);
 
     top += barH + space * 2.0f;
 
-    DrawLine (text, DescribeTimes (drive), left, top, width, theme.ForegroundMuted());
-    top += lineH;
+    //  Only the drive being read has the capture's pass and read under it.
+    if (busy && !DescribeCapture (drive).empty())
+    {
+        DrawLine (text, DescribeCapture (drive), left, top, width, theme.ForegroundMuted());
+        top += lineH;
+    }
 
-    DrawLine (text, DescribeCapture (drive), left, top, width, theme.ForegroundMuted());
+    return top;
+}
 
-    return top + lineH;
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendPanel::PaintHeading
+//
+//  A drive's line above its map: its name, its state around its disk's
+//  title in bold, and its times at the right. A title too long for the
+//  space left is cut short with an ellipsis. Returns the bottom.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+float FullSendPanel::PaintHeading (IDxuiTextRenderer & text, const IDxuiTheme & theme, int number, const FullSendDriveStatus & drive, float left, float top, float width) const
+{
+    HRESULT       hr       = S_OK;
+    std::wstring  name     = m_view.driveNames[(size_t) number - 1].empty() ? std::format (L"Drive {}:", number) : m_view.driveNames[(size_t) number - 1] + L":";
+    std::wstring  times    = DescribeTimes (drive);
+    std::wstring  before;
+    std::wstring  title;
+    std::wstring  after;
+    float         size     = m_scaler.ToPxf (kHeadingFontDip);
+    float         gap      = m_scaler.ToPxf (kRunGapDip);
+    float         timesW   = 0.0f;
+    float         titleW   = 0.0f;
+    float         afterW   = 0.0f;
+    float         height   = 0.0f;
+    float         x        = left;
+    float         room     = 0.0f;
+
+
+
+    DescribeHeading (drive, before, title, after);
+
+    hr = text.DrawString (times.c_str(), left, top, width, m_scaler.ToPxf (kHeadingDip), theme.ForegroundMuted(), m_scaler.ToPxf (kFontDip), s_kpszFont,
+                          DxuiTextHAlign::Right, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+    hr = text.MeasureString (times.c_str(), m_scaler.ToPxf (kFontDip), s_kpszFont, timesW, height);
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+    room = width - (times.empty() ? 0.0f : timesW + gap * 2.0f);
+
+    x += DrawRun (text, name, x, top, room, theme.HeadingForeground(), DxuiFontWeight::SemiBold) + gap;
+    x += before.empty() ? 0.0f : DrawRun (text, before, x, top, left + room - x, theme.Foreground(), DxuiFontWeight::Normal) + gap;
+
+    if (!after.empty())
+    {
+        hr = text.MeasureString (after.c_str(), size, s_kpszFont, afterW, height);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
+
+    //  The title is cut short a character at a time until it fits.
+    if (!title.empty())
+    {
+        float  limit = left + room - x - (after.empty() ? 0.0f : afterW + gap);
+
+        hr = text.MeasureStringWeighted (title.c_str(), size, s_kpszFont, DxuiFontWeight::Bold, titleW, height);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+
+        while (titleW > limit && title.size() > 1)
+        {
+            title.pop_back();
+            while (!title.empty() && title.back() == L' ')
+            {
+                title.pop_back();
+            }
+
+            hr = text.MeasureStringWeighted ((title + s_kchEllipsis).c_str(), size, s_kpszFont, DxuiFontWeight::Bold, titleW, height);
+            IGNORE_RETURN_VALUE (hr, S_OK);
+
+            if (titleW <= limit)
+            {
+                title += s_kchEllipsis;
+            }
+        }
+
+        x += DrawRun (text, title, x, top, std::max (0.0f, limit), theme.Foreground(), DxuiFontWeight::Bold) + gap;
+    }
+
+    if (!after.empty())
+    {
+        DrawRun (text, after, x, top, left + room - x, theme.Foreground(), DxuiFontWeight::Normal);
+    }
+
+    return top + m_scaler.ToPxf (kHeadingDip);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendPanel::DrawRun
+//
+//  A run of a drive's heading at the heading's size, centered in its line.
+//  Returns its width.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+float FullSendPanel::DrawRun (IDxuiTextRenderer & text, const std::wstring & run, float left, float top, float width, uint32_t color, DxuiFontWeight weight) const
+{
+    HRESULT  hr     = S_OK;
+    float    size   = m_scaler.ToPxf (kHeadingFontDip);
+    float    runW   = 0.0f;
+    float    height = 0.0f;
+
+
+
+    hr = text.DrawString (run.c_str(), left, top, std::max (0.0f, width), m_scaler.ToPxf (kHeadingDip), color, size, s_kpszFont,
+                          DxuiTextHAlign::Left, DxuiTextVAlign::Center, weight, false);
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+    hr = text.MeasureStringWeighted (run.c_str(), size, s_kpszFont, weight, runW, height);
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+    return runW;
 }
 
 
@@ -1088,6 +1502,11 @@ void FullSendPanel::PaintCells (IDxuiPainter & painter, const IDxuiTheme & theme
 
         painter.FillRect (span.left, cellTop, span.width, height, GetCellColor (drive, track, theme));
 
+        if (drive.positions.empty() && drive.tracks[(size_t) track] == FullSendTrackMark::NotInImage)
+        {
+            PaintNoData (painter, theme, span.left, cellTop, span.width, height);
+        }
+
         for (int quarter = 1; quarter < 4 && (size_t) (track * 4 + quarter) < drive.positions.size(); quarter++)
         {
             if (TryGetQuarterColor (drive.positions[(size_t) (track * 4 + quarter)], quarter, shade))
@@ -1096,6 +1515,29 @@ void FullSendPanel::PaintCells (IDxuiPainter & painter, const IDxuiTheme & theme
             }
         }
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendPanel::PaintNoData
+//
+//  A track with no data in the image: the cell's lower-right half is blue,
+//  below the diagonal from its bottom-left to its top-right corner.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void FullSendPanel::PaintNoData (IDxuiPainter & painter, const IDxuiTheme & theme, float left, float top, float width, float height)
+{
+    float  right  = left + width;
+    float  bottom = top + height;
+
+
+
+    painter.FillConvexQuad (right, top, right, bottom, left, bottom, left, bottom, GetColor (FullSendTrackMark::Read, theme));
 }
 
 
@@ -1139,6 +1581,33 @@ void FullSendPanel::UpdateCover (float strength) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  FullSendPanel::PaintBar
+//
+//  A drive's progress bar: its track, and the part done once the disk is
+//  being read or has been sent.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void FullSendPanel::PaintBar (IDxuiPainter & painter, const IDxuiTheme & theme, const FullSendDriveStatus & drive, float left, float top, float width, bool isGrowing) const
+{
+    float  barH = m_scaler.ToPxf (kBarDip);
+
+
+
+    painter.FillRect (left, top, width, barH, theme.BackgroundElevated());
+
+    if (isGrowing || drive.state == FullSendDiskState::Sent)
+    {
+        PaintProgress (painter, left, top, width * (float) std::clamp (drive.percent, 0, 100) / 100.0f, barH, isGrowing);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  FullSendPanel::PaintProgress
 //
 //  A thin green line. While it grows, its last kBarGlowDip brighten toward
@@ -1170,52 +1639,69 @@ void FullSendPanel::PaintProgress (IDxuiPainter & painter, float left, float top
 //
 //  FullSendPanel::PaintLegend
 //
-//  One row: the tracks' marks, then the quarter tracks', each as wide as
-//  its label. Returns the bottom.
+//  The marks' colors, one to a line: the tracks' marks, then the quarter
+//  tracks'. Returns the bottom.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-float FullSendPanel::PaintLegend (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, float top) const
+float FullSendPanel::PaintLegend (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, float left, float top) const
 {
-    struct Entry
+    float  lineH  = m_scaler.ToPxf (kLineDip);
+    float  swatch = m_scaler.ToPxf (kSwatchDip);
+
+
+
+    for (const LegendEntry & entry : GetLegendEntries (theme))
     {
-        uint32_t         color;
-        const wchar_t  * label;
-    };
+        painter.FillRect (left, top + (lineH - swatch) * 0.5f, swatch, swatch, entry.color);
 
-    const Entry  entries[] =
-    {
-        { GetColor (FullSendTrackMark::Read, theme),          L"Read" },
-        { GetColor (FullSendTrackMark::Verified, theme),      L"Verified" },
-        { GetColor (FullSendTrackMark::Unreliable, theme),    L"Unreliable or weak" },
-        { GetColor (FullSendTrackMark::Unreadable, theme),    L"Unreadable" },
-        { GetColor (FullSendPositionMark::Unstable, theme),   L"Reads differ in length" },
-    };
+        if (entry.noData)
+        {
+            PaintNoData (painter, theme, left, top + (lineH - swatch) * 0.5f, swatch, swatch);
+        }
 
-    HRESULT  hr     = S_OK;
-    RECT     bounds = GetBounds();
-    float    x      = (float) bounds.left;
-    float    lineH  = m_scaler.ToPxf (kLineDip);
-    float    swatch = m_scaler.ToPxf (kSwatchDip);
-    float    gap    = m_scaler.ToPxf (kColumnGapDip);
-
-
-
-    for (const Entry & entry : entries)
-    {
-        float  width  = 0.0f;
-        float  height = 0.0f;
-
-        hr = text.MeasureString (entry.label, m_scaler.ToPxf (kFontDip), s_kpszFont, width, height);
-        IGNORE_RETURN_VALUE (hr, S_OK);
-
-        painter.FillRect (x, top + (lineH - swatch) * 0.5f, swatch, swatch, entry.color);
-        DrawLine (text, entry.label, x + swatch * 1.6f, top, width + swatch, theme.ForegroundMuted());
-
-        x += swatch * 1.6f + width + gap;
+        DrawLine (text, entry.label, left + swatch * 1.6f, top, m_scaler.ToPxf (kLegendWidthDip), theme.Foreground());
+        top += lineH;
     }
 
-    return top + lineH;
+    return top;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendPanel::GetLegendEntries
+//
+//  A write's marks while a drive writes an image, a read's otherwise.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<FullSendPanel::LegendEntry> FullSendPanel::GetLegendEntries (const IDxuiTheme & theme) const
+{
+    bool  writing = false;
+
+
+
+    for (size_t i = 0; i < FullSendScreen::kDrives; i++)
+    {
+        writing = writing || (m_view.snapshot.present[i] && m_view.snapshot.drives[i].writing);
+    }
+
+    if (writing)
+    {
+        return { { GetColor (FullSendTrackMark::Read, theme),        L"Written" },
+                 { GetColor (FullSendTrackMark::Verified, theme),    L"Verified" },
+                 { GetColor (FullSendTrackMark::NotInImage, theme),  L"No data in the image", true } };
+    }
+
+    return { { GetColor (FullSendTrackMark::Read, theme),          L"Read" },
+             { GetColor (FullSendTrackMark::Verified, theme),      L"Verified" },
+             { GetColor (FullSendTrackMark::Unreliable, theme),    L"Unreliable or weak" },
+             { GetColor (FullSendTrackMark::Unreadable, theme),    L"Unreadable" },
+             { GetColor (FullSendPositionMark::Unstable, theme),   L"Reads differ in length" } };
 }
 
 
@@ -1226,41 +1712,68 @@ float FullSendPanel::PaintLegend (IDxuiPainter & painter, IDxuiTextRenderer & te
 //
 //  FullSendPanel::PaintDisks
 //
-//  The latest disks done: number, file, file system, status and time.
-//  Returns the bottom of kDiskRows rows, whether or not as many are done.
+//  The disks done, the newest first, from the m_diskScroll'th: drive,
+//  number, file, file system, status and time. The wheel scrolls the list,
+//  and a thumb at its right marks the visible rows. Returns the bottom of
+//  m_diskRows rows, whether or not as many are done.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-float FullSendPanel::PaintDisks (IDxuiTextRenderer & text, const IDxuiTheme & theme, float top) const
+float FullSendPanel::PaintDisks (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, float top) const
 {
-    RECT    bounds = GetBounds();
-    float   left   = (float) bounds.left;
-    float   width  = (float) (bounds.right - bounds.left);
-    float   lineH  = m_scaler.ToPxf (kLineDip);
-    size_t  count  = m_view.snapshot.disks.size();
-    float   number = width * 0.08f;
-    float   file   = width * 0.32f;
-    float   system = width * 0.14f;
-    float   took   = width * 0.08f;
-    float   status = width - number - file - system - took;
+    HRESULT  hr     = S_OK;
+    RECT     bounds = GetBounds();
+    float    left   = (float) bounds.left;
+    float    width  = (float) (bounds.right - bounds.left) - m_scaler.ToPxf (kThumbGutterDip);
+    float    lineH  = m_scaler.ToPxf (kLineDip);
+    size_t   count  = m_view.snapshot.disks.size();
+    size_t   first  = std::min (m_diskScroll, count > (size_t) m_diskRows ? count - m_diskRows : 0);
+    float    drive  = width * 0.05f;
+    float    number = width * 0.07f;
+    float    file   = width * 0.28f;
+    float    system = width * 0.14f;
+    float    took   = width * 0.08f;
+    float    status = width - drive - number - file - system - took;
+    bool     timed  = std::any_of (m_view.snapshot.disks.begin(), m_view.snapshot.disks.end(), [] (const FullSendDoneDisk & disk) { return disk.lineSeconds > 0.0; });
 
 
 
-    DrawLine (text, count > (size_t) kDiskRows ? std::format (L"Disks done: the latest {} of {}", kDiskRows, count) : std::wstring (L"Disks done"),
+    //  The status column has the time on the disk and on the line after a
+    //  raw capture's status, so it takes room from the file and file system columns.
+    if (timed)
+    {
+        file   = width * kTimedFileFraction;
+        system = width * kTimedSystemFraction;
+        status = width - drive - number - file - system - took;
+    }
+
+    DrawLine (text, count > 0 ? std::format (L"Disks done: {}", count) : std::wstring (L"Disks done"),
               left, top, width, theme.HeadingForeground(), true);
+
+    //  The session's totals are at the right of the heading.
+    hr = text.DrawString (DescribeTotals (m_view.snapshot.totals).c_str(), left, top, width, m_scaler.ToPxf (kHeadingDip), theme.ForegroundMuted(), m_scaler.ToPxf (kFontDip), s_kpszFont,
+                          DxuiTextHAlign::Right, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
     top += m_scaler.ToPxf (kHeadingDip);
 
-    for (size_t i = 0; i < (size_t) kDiskRows; i++)
+    m_disksArea = RECT { (LONG) left, (LONG) top, (LONG) (left + width), (LONG) (top + lineH * m_diskRows) };
+    PaintThumb (painter, theme, m_disksArea, first, m_diskRows, count);
+
+    for (size_t i = first; i < first + (size_t) m_diskRows; i++)
     {
         if (i < count)
         {
             const FullSendDoneDisk  & disk = m_view.snapshot.disks[i];
             std::wstring              name = disk.row.file.empty() ? std::wstring (L"(no image)") : TextEncoding::NarrowToWide (disk.row.file);
 
-            DrawLine (text, std::format (L"{:04}", disk.row.sequence), left, top, number, theme.ForegroundMuted());
-            DrawLine (text, name, left + number, top, file, theme.Foreground());
-            DrawLine (text, TextEncoding::NarrowToWide (disk.fileSystem), left + number + file, top, system, theme.ForegroundMuted());
-            DrawLine (text, DescribeStatus (disk.row), left + number + file + system, top, status, theme.ForegroundMuted());
+            float                     x    = left + drive;
+
+            DrawLine (text, std::format (L"D{}", disk.row.drive), left, top, drive, theme.ForegroundMuted());
+            DrawLine (text, std::format (L"{:04}", disk.row.sequence), x, top, number, theme.ForegroundMuted());
+            DrawLine (text, name, x + number, top, file, theme.Foreground());
+            DrawLine (text, TextEncoding::NarrowToWide (disk.fileSystem), x + number + file, top, system, theme.ForegroundMuted());
+            DrawLine (text, DescribeDone (disk), x + number + file + system, top, status, theme.ForegroundMuted());
             DrawLine (text, (disk.seconds > 0.0) ? FormatSeconds (disk.seconds) : std::wstring(), left + width - took, top, took, theme.ForegroundMuted(), false, DxuiTextHAlign::Right);
 
             if (!disk.row.file.empty())
@@ -1283,21 +1796,25 @@ float FullSendPanel::PaintDisks (IDxuiTextRenderer & text, const IDxuiTheme & th
 //
 //  FullSendPanel::PaintActivity
 //
-//  The latest activity lines, the newest last, each after its time. A line
-//  wider than the list wraps onto a second row, and the list has as many of
-//  the latest lines as fit its rows.
+//  The activity lines, the newest first, from m_lineScroll lines back from
+//  the newest, each after its time and the drive it's about. A line wider
+//  than the list wraps onto a second row, and the list has as many lines as
+//  fit its rows. The wheel scrolls the list, and a thumb at its right marks the
+//  visible lines.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-float FullSendPanel::PaintActivity (IDxuiTextRenderer & text, const IDxuiTheme & theme, float top) const
+float FullSendPanel::PaintActivity (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, float top) const
 {
     RECT                       bounds = GetBounds();
     float                      left   = (float) bounds.left;
-    float                      width  = (float) (bounds.right - bounds.left);
+    float                      width  = (float) (bounds.right - bounds.left) - m_scaler.ToPxf (kThumbGutterDip);
     float                      lineH  = m_scaler.ToPxf (kLineDip);
     float                      time   = width * 0.10f;
+    float                      drive  = width * 0.05f;
     size_t                     count  = m_view.snapshot.lines.size();
-    size_t                     first  = count;
+    size_t                     end    = count - std::min (m_lineScroll, count > 0 ? count - 1 : 0);
+    size_t                     first  = end;
     int                        used   = 0;
     std::vector<std::wstring>  lines  (count);
     std::vector<int>           rows   (count, 1);
@@ -1308,7 +1825,7 @@ float FullSendPanel::PaintActivity (IDxuiTextRenderer & text, const IDxuiTheme &
     DrawLine (text, L"Activity", left, top, width, theme.HeadingForeground(), true);
     top += m_scaler.ToPxf (kHeadingDip);
 
-    m_activity = RECT { (LONG) left, (LONG) top, (LONG) (left + width), (LONG) (top + lineH * kActivityRows) };
+    m_activity = RECT { (LONG) left, (LONG) top, (LONG) (left + width), (LONG) (top + lineH * m_lineRows) };
 
     while (first > 0)
     {
@@ -1322,10 +1839,10 @@ float FullSendPanel::PaintActivity (IDxuiTextRenderer & text, const IDxuiTheme &
         hr = text.MeasureString (lines[i].c_str(), m_scaler.ToPxf (kFontDip), s_kpszFont, measured, height);
         IGNORE_RETURN_VALUE (hr, S_OK);
 
-        rows[i] = (measured > width - time) ? 2 : 1;
+        rows[i] = (measured > width - time - drive) ? 2 : 1;
         textH   = (height > 0.0f) ? std::min (height, lineH) : textH;
 
-        if (used + rows[i] > kActivityRows)
+        if (used + rows[i] > m_lineRows)
         {
             break;
         }
@@ -1334,27 +1851,113 @@ float FullSendPanel::PaintActivity (IDxuiTextRenderer & text, const IDxuiTheme &
         first = i;
     }
 
+    PaintThumb (painter, theme, m_activity, count - end, end - first, count);
+
     //  A wrapped line's text begins where a single line's does, centered in
     //  the first row, and its block is one row and one more line of text
     //  tall, so the space below it matches the space below a single line.
-    for (size_t i = first; i < count; i++)
+    for (size_t i = end; i-- > first; )
     {
         HRESULT  hr     = S_OK;
         float    inset  = (lineH - textH) * 0.5f;
         float    blockH = rows[i] == 1 ? lineH : lineH + textH;
+        float    x      = left + time + drive;
+        int      number = m_view.snapshot.lines[i].drive;
 
         DrawLine (text, TextEncoding::NarrowToWide (m_view.snapshot.lines[i].time), left, top, time, theme.ForegroundMuted());
+        DrawLine (text, number > 0 ? std::format (L"D{}", number) : std::wstring(), left + time, top, drive, theme.ForegroundMuted());
 
-        hr = rows[i] == 1 ? text.DrawString (lines[i].c_str(), left + time, top, width - time, lineH, theme.Foreground(), m_scaler.ToPxf (kFontDip), s_kpszFont,
+        hr = rows[i] == 1 ? text.DrawString (lines[i].c_str(), x, top, width - time - drive, lineH, theme.Foreground(), m_scaler.ToPxf (kFontDip), s_kpszFont,
                                              DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false)
-                          : text.DrawString (lines[i].c_str(), left + time, top + inset, width - time, blockH - inset, theme.Foreground(), m_scaler.ToPxf (kFontDip), s_kpszFont,
+                          : text.DrawString (lines[i].c_str(), x, top + inset, width - time - drive, blockH - inset, theme.Foreground(), m_scaler.ToPxf (kFontDip), s_kpszFont,
                                              DxuiTextHAlign::Left, DxuiTextVAlign::Top, DxuiFontWeight::Normal, true);
         IGNORE_RETURN_VALUE (hr, S_OK);
 
         top += blockH;
     }
 
-    return top;
+    //  The list keeps its height with fewer lines, so the disks done don't move.
+    return std::max (top, (float) m_activity.bottom);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendPanel::PaintThumb
+//
+//  A list's thumb in the gutter at its right, the share of its height that
+//  the visible entries are of all of them, `first` entries down from the top.
+//  A list with every entry visible has no thumb.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void FullSendPanel::PaintThumb (IDxuiPainter & painter, const IDxuiTheme & theme, const RECT & area, size_t first, size_t shown, size_t total) const
+{
+    float  height = (float) (area.bottom - area.top);
+    float  thumbW = m_scaler.ToPxf (kThumbDip);
+    float  thumbH = 0.0f;
+    float  thumbY = 0.0f;
+
+
+
+    if (total == 0 || shown >= total)
+    {
+        return;
+    }
+
+    thumbH = std::max (height * (float) shown / (float) total, thumbW * 2.0f);
+    thumbY = (float) area.top + (height - thumbH) * (float) first / (float) (total - shown);
+
+    painter.FillRect ((float) GetBounds().right - thumbW, thumbY, thumbW, thumbH, theme.ForegroundMuted());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendPanel::HandleWheel
+//
+//  The wheel over the disks done or the activity scrolls that list a row a
+//  notch: up toward the newest entry, and down toward older ones.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool FullSendPanel::HandleWheel (const DxuiMouseEvent & ev)
+{
+    POINT   pt      = { ev.positionDip.x, ev.positionDip.y };
+    int     notches = (int) std::lround (ev.wheelDelta);
+    size_t  disks   = m_view.snapshot.disks.size();
+    size_t  lines   = m_view.snapshot.lines.size();
+    bool    handled = false;
+
+
+
+    if (ev.kind != DxuiMouseEventKind::Wheel || ev.wheelHorizontal || notches == 0)
+    {
+        return false;
+    }
+
+    if (PtInRect (&m_disksArea, pt))
+    {
+        int64_t  most = disks > (size_t) m_diskRows ? (int64_t) (disks - m_diskRows) : 0;
+
+        m_diskScroll = (size_t) std::clamp ((int64_t) m_diskScroll - notches, (int64_t) 0, most);
+        handled      = true;
+    }
+    else if (PtInRect (&m_activity, pt))
+    {
+        int64_t  most = lines > 0 ? (int64_t) lines - 1 : 0;
+
+        m_lineScroll = (size_t) std::clamp ((int64_t) m_lineScroll - notches, (int64_t) 0, most);
+        handled      = true;
+    }
+
+    return handled;
 }
 
 
@@ -1446,6 +2049,22 @@ void FullSendDialog::OnCreate()
     {
         DxuiContextMenu::Show (*GetPopupHost(), pointPx.x, pointPx.y, MakeMenu (file));
     });
+    m_legendButton = CreateChild<DxuiIconButton>();
+    m_legendButton->SetGlyph          (s_kpszMdl2Palette);
+    m_legendButton->SetRound          (true);
+    m_legendButton->SetAccessibleName (L"Legend");
+    m_legendButton->SetOnClick ([this]()
+    {
+        if (m_isLegendPinned)
+        {
+            HideLegend();
+        }
+        else
+        {
+            ShowLegend (true);
+        }
+    });
+
     m_endButton = AddDialogButton (L"End session", kEndId);
     folder      = AddDialogButton (L"Open folder", kFolderId);
 
@@ -1492,6 +2111,7 @@ void FullSendDialog::OnDialogTick()
 
     m_tooltip.Tick (now);
     NoteMoved();
+    TrackLegendHover();
 
     if (tickMs != m_tickMs)
     {
@@ -1503,6 +2123,162 @@ void FullSendDialog::OnDialogTick()
     {
         m_refreshedMs = now;
         Refresh();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendDialog::Layout
+//
+//  The legend's button is square, at the left of the button row and level
+//  with its buttons.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void FullSendDialog::Layout (const RECT & boundsPx, const DxuiDpiScaler & scaler)
+{
+    RECT  row  = {};
+    int   pad  = scaler.ToPx (DxuiButtonRow::kEdgePadDip);
+
+
+
+    DxuiDialogWindow::Layout (boundsPx, scaler);
+
+    if (m_legendButton != nullptr && m_endButton != nullptr)
+    {
+        row = m_endButton->GetBounds();
+        m_legendButton->Layout ({ boundsPx.left + pad, row.top, boundsPx.left + pad + (row.bottom - row.top), row.bottom }, scaler);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendDialog::ShowLegend
+//
+//  The legend in a popup above its button. Pinned by a click, it stays open
+//  until a click outside it; opened by hovering, it closes when the pointer
+//  leaves the button.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void FullSendDialog::ShowLegend (bool isPinned)
+{
+    HRESULT                    hr       = S_OK;
+    DxuiHwndSource           * host     = GetPopupHost();
+    DxuiPopupHost::ShowParams  params;
+    RECT                       button   = m_legendButton->GetBounds();
+    POINT                      topLeft  = { button.left,  button.top };
+    POINT                      botRight = { button.right, button.bottom };
+
+
+
+    HideLegend();
+    BAIL_OUT_IF (host == nullptr || m_theme == nullptr, S_OK);
+
+    m_legendPopup = host->AcquirePopup();
+    BAIL_OUT_IF (m_legendPopup == nullptr, S_OK);
+
+    ClientToScreen (GetHwnd(), &topLeft);
+    ClientToScreen (GetHwnd(), &botRight);
+
+    params.ownerHwnd        = GetHwnd();
+    params.anchorRectScreen = { topLeft.x, topLeft.y, botRight.x, botRight.y };
+    params.placement        = DxuiPopupPlacement::Above;
+    params.flipIfOffscreen  = true;
+    params.dismiss          = isPinned ? DxuiPopupDismiss::OnClickOutside : DxuiPopupDismiss::Manual;
+    params.input            = isPinned ? DxuiPopupInput::Interactive : DxuiPopupInput::PassThrough;
+    params.sizeDip          = { FullSendPanel::kLegendWidthDip, m_panel->GetLegendHeightDip (*m_theme) };
+    params.backgroundArgb   = m_theme->BackgroundElevated();
+    params.renderContent    = [this] (IDxuiPainter & painter, IDxuiTextRenderer & text)
+                              {
+                                  float  pad = (float) MulDiv (FullSendPanel::kLegendPadDip, (int) GetDpiForWindow (GetHwnd()), USER_DEFAULT_SCREEN_DPI);
+
+                                  m_panel->PaintLegend (painter, text, *m_theme, pad, pad);
+                              };
+    params.onClosed         = [this]()
+                              {
+                                  m_legendPopup    = nullptr;
+                                  m_isLegendPinned = false;
+                              };
+
+    hr = m_legendPopup->Show (std::move (params));
+    CHRF (hr, host->ReleasePopup (m_legendPopup); m_legendPopup = nullptr);
+
+    m_isLegendPinned = isPinned;
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendDialog::HideLegend
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void FullSendDialog::HideLegend()
+{
+    DxuiPopupHost  * popup = m_legendPopup;
+
+
+
+    m_legendPopup    = nullptr;
+    m_isLegendPinned = false;
+
+    if (popup != nullptr && GetPopupHost() != nullptr)
+    {
+        GetPopupHost()->ReleasePopup (popup);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendDialog::TrackLegendHover
+//
+//  The legend opens while the pointer is over its button, unless a click
+//  pinned it open.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void FullSendDialog::TrackLegendHover()
+{
+    RECT   button = m_legendButton->GetBounds();
+    POINT  screen = {};
+    POINT  point  = {};
+    bool   isOver = false;
+
+
+
+    //  A window over the button hides it from the pointer.
+    if (GetCursorPos (&screen) && WindowFromPoint (screen) == GetHwnd())
+    {
+        point  = screen;
+        isOver = ScreenToClient (GetHwnd(), &point) && PtInRect (&button, point);
+    }
+
+    if (isOver && m_legendPopup == nullptr)
+    {
+        ShowLegend (false);
+    }
+    else if (!isOver && m_legendPopup != nullptr && !m_isLegendPinned)
+    {
+        HideLegend();
     }
 }
 
@@ -1540,8 +2316,9 @@ void FullSendDialog::AddCommand (std::vector<DxuiPopupMenuItem> & items, const w
 //  A disk's row has Open, Inspect disk image and, for a WOZ image, Disk
 //  properties, as the image's menu in the folder has them, then Repair disk
 //  image when the file system is bad or suspect and the inspector can
-//  repair it. The activity list has Copy, which copies every line of the
-//  session.
+//  repair it, and Report a problem last. The activity list has Copy, which
+//  copies every line of the session, and while a session runs, a raw capture
+//  of each drive's disk at the next pause.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1559,6 +2336,13 @@ std::vector<DxuiPopupMenuItem> FullSendDialog::MakeMenu (const std::string & fil
     if (file.empty())
     {
         AddCommand (items, L"&Copy", [this]() { DxuiClipboard::SetText (GetHwnd(), FullSendPanel::FormatActivity (m_view.snapshot)); });
+
+        if (m_rawCapture && IsRunning (m_view.snapshot))
+        {
+            AddCommand (items, L"Capture drive &1 raw for a report", [this]() { m_rawCapture (1); });
+            AddCommand (items, L"Capture drive &2 raw for a report", [this]() { m_rawCapture (2); });
+        }
+
         return items;
     }
 
@@ -1581,6 +2365,8 @@ std::vector<DxuiPopupMenuItem> FullSendDialog::MakeMenu (const std::string & fil
     {
         AddCommand (items, L"&Repair disk image...", [this, file]() { if (m_diskAction) { m_diskAction (file, DiskAction::Repair); } });
     }
+
+    AddCommand (items, L"Report a &problem...", [this, file]() { if (m_diskAction) { m_diskAction (file, DiskAction::Report); } });
 
     return items;
 }
@@ -1654,6 +2440,7 @@ void FullSendDialog::Refresh()
     }
 
     m_panel->SetView (m_view);
+    m_panel->SetFloor (m_endButton->GetBounds().top);
     m_endButton->SetEnabled (IsRunning (m_view.snapshot));
 
     Invalidate();

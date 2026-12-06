@@ -16,9 +16,9 @@ class DxuiTooltip;
 //  FullSendPanel
 //
 //  The Full Send window's content, top to bottom: what the session is doing
-//  or waits for, a panel for each drive with its disk's title, a map of its
-//  tracks, a progress bar and its times, the map's legend, the session's
-//  totals, the disks done, newest first, and the latest activity lines.
+//  or waits for, a row for each drive with its state, its disk's title and
+//  its times, a map of its tracks and a progress bar, the latest activity
+//  lines, and the disks done, newest first, with the session's totals.
 //  In a raw capture a track's cell in the map has a stripe for each of its
 //  quarter tracks that was read. The map is magnified around the pointer,
 //  and the track under the pointer has a tip under the pointer.
@@ -33,19 +33,40 @@ public:
         std::wstring      connection;
         std::wstring      machine;      // the Apple's model, as Apple //c (ROM 3); empty when it isn't known
         FullSendSnapshot  snapshot;
+
+        //  A single disk job's drive, as the job window draws it: its drive
+        //  across the whole width, the legend and the activity, without the
+        //  session's state line, totals or disks done.
+        bool              isJob = false;
+
+        //  Each drive's heading, as the tree has it; empty for "Drive 1" and on.
+        std::array<std::wstring, FullSendScreen::kDrives>  driveNames;
     };
 
     static constexpr float  kHeadingDip     = 26.0f;
     static constexpr float  kLineDip        = 20.0f;
     static constexpr float  kSectionGapDip  = 12.0f;
-    static constexpr float  kColumnGapDip   = 20.0f;
+    static constexpr float  kRunGapDip      = 5.0f;    // between the runs of a drive's heading
+    static constexpr float  kDriveGapDip    = 14.0f;   // between drives' rows
+    static constexpr float  kDriveGapMaxDip = 24.0f;   // and as wide as they grow with room to spare
     static constexpr float  kMapCellDip     = 14.0f;
     static constexpr float  kBarDip         = 3.0f;
     static constexpr float  kSwatchDip      = 10.0f;
+    static constexpr int    kLegendWidthDip = 200;     // the legend's popup
+    static constexpr int    kLegendPadDip   = 8;
     static constexpr float  kFontDip        = 12.0f;
     static constexpr float  kHeadingFontDip = 14.0f;
     static constexpr int    kDiskRows       = 6;
+    static constexpr int    kMinDiskRows    = 2;
     static constexpr int    kActivityRows   = 6;
+    static constexpr int    kActivityMax    = 10;      // the activity's rows with room to spare
+    static constexpr float  kThumbDip       = 4.0f;    // a list's scroll thumb
+    static constexpr float  kThumbGutterDip = 8.0f;    // and the gutter at the list's right it's drawn in
+
+    //  The disks done list's file and file system columns, as fractions of its width
+    //  when a raw capture's times widen the status column.
+    static constexpr float  kTimedFileFraction   = 0.22f;
+    static constexpr float  kTimedSystemFraction = 0.10f;
 
     //  A map cell's largest size, under the pointer, and the range in tracks
     //  either side over which cells are magnified.
@@ -77,11 +98,18 @@ public:
     //  A drive's state, as Sending, with verification; its times, as 0:21 elapsed,
     //  about 0:14 left; and where its raw capture is.
     static std::wstring  DescribeDrive    (const FullSendDriveStatus & drive);
+    static void          DescribeHeading  (const FullSendDriveStatus & drive, std::wstring & outBefore, std::wstring & outTitle, std::wstring & outAfter);
     static std::wstring  DescribeTimes    (const FullSendDriveStatus & drive);
+    static std::wstring  DescribeBlocks   (const FullSendDriveStatus & drive);
     static std::wstring  DescribeCapture  (const FullSendDriveStatus & drive);
 
     static std::wstring  DescribeTotals   (const FullSendTotals & totals);
     static std::wstring  DescribeStatus   (const FullSendRow & row);
+    static std::wstring  DescribeDone     (const FullSendDoneDisk & disk);
+
+    //  A raw capture's time on the disk and on the line, after a middle dot;
+    //  empty with no time on the line.
+    static std::wstring  DescribeCaptureTime (double diskSeconds, double lineSeconds);
 
     //  The status bar's line for a session in progress: its connection, the
     //  drive, its disk, the percentage, the time left and the disks done.
@@ -108,6 +136,10 @@ public:
 
     void  SetView    (View view);
 
+    //  The top of the dialog's buttons, in pixels: the activity list ends
+    //  above it.
+    void  SetFloor   (LONG floorPx) { m_floorPx = floorPx; }
+
     //  The tip a map cell under the pointer has.
     void  SetTooltip (DxuiTooltip * tooltip) { m_tooltip = tooltip; }
 
@@ -133,17 +165,35 @@ public:
     //  drawn each frame until it settles.
     bool  IsMagnifying   (int64_t nowMs) const { return m_magnifier.IsEasing (nowMs); }
 
+    //  The legend the dialog's Legend button opens, one mark to a line, at a
+    //  point in the popup it is drawn in, and its size.
+    float  PaintLegend        (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, float left, float top) const;
+    int    GetLegendHeightDip (const IDxuiTheme & theme) const { return (int) (GetLegendEntries (theme).size() * kLineDip) + kLegendPadDip * 2; }
+
     bool  OnMouse (const DxuiMouseEvent & ev) override;
 
     void  Layout  (const RECT & boundsPx, const DxuiDpiScaler & scaler) override;
     void  Paint   (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
 
 private:
-    float  PaintDrive    (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, int number, const FullSendDriveStatus & drive, float left, float top, float width) const;
-    float  PaintLegend   (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, float top) const;
-    float  PaintDisks    (IDxuiTextRenderer & text, const IDxuiTheme & theme, float top) const;
-    float  PaintActivity (IDxuiTextRenderer & text, const IDxuiTheme & theme, float top) const;
+    float  GetDriveHeight (const FullSendDriveStatus & drive) const;
+    float  PaintDrive     (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, int number, const FullSendDriveStatus & drive, float left, float top, float width) const;
+    float  PaintDisks     (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, float top) const;
+    float  PaintActivity  (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, float top) const;
+    void   PaintThumb     (IDxuiPainter & painter, const IDxuiTheme & theme, const RECT & area, size_t first, size_t shown, size_t total) const;
+    float  PaintHeading   (IDxuiTextRenderer & text, const IDxuiTheme & theme, int number, const FullSendDriveStatus & drive, float left, float top, float width) const;
+    float  DrawRun        (IDxuiTextRenderer & text, const std::wstring & run, float left, float top, float width, uint32_t color, DxuiFontWeight weight) const;
+    struct LegendEntry
+    {
+        uint32_t         color;
+        const wchar_t  * label;
+        bool             noData = false;
+    };
+
+    std::vector<LegendEntry>  GetLegendEntries (const IDxuiTheme & theme) const;
+
     void   DrawLine      (IDxuiTextRenderer & text, const std::wstring & line, float left, float top, float width, uint32_t color, bool heading = false, DxuiTextHAlign align = DxuiTextHAlign::Left) const;
+    void   PaintBar      (IDxuiPainter & painter, const IDxuiTheme & theme, const FullSendDriveStatus & drive, float left, float top, float width, bool isGrowing) const;
     void   PaintProgress (IDxuiPainter & painter, float left, float top, float width, float height, bool isGrowing) const;
 
     //  A map cell as it was last painted: its drive's index and its position
@@ -170,20 +220,25 @@ private:
         float  width     = 0.0f;
     };
 
-    using Maps     = std::array<Map, 2>;
+    using                 Maps        = std::array<Map, FullSendScreen::kDrives>;
+    static constexpr int  kFullDrives = 4;   // drives shown; past this, the ones used most recently
+
     using MapItems = std::array<DxuiMagnifiedItem, FullSendDriveStatus::kTracks>;
     using MapSpans = std::array<DxuiMagnifiedSpan, FullSendDriveStatus::kTracks>;
 
-    void   AddCell       (float left, float top, float width, float height, int number, int position) const;
-    bool   HandleClick   (const DxuiMouseEvent & ev);
-    void   UpdateTip     (int drive, int track, POINT pointPx, int64_t nowMs);
-    int    FindMapAt     (POINT pointPx) const;
-    void   LayMap        (int drive, float pointer, float strength, MapSpans & outSpans) const;
-    void   UpdateCover   (float strength) const;
-    void   PaintCells    (IDxuiPainter & painter, const IDxuiTheme & theme, const FullSendDriveStatus & drive, const Map & map, const MapSpans & spans) const;
+    void   AddCell           (float left, float top, float width, float height, int number, int position) const;
+    bool   HandleClick       (const DxuiMouseEvent & ev);
+    bool   HandleWheel       (const DxuiMouseEvent & ev);
+    void   UpdateTip         (int drive, int track, POINT pointPx, int64_t nowMs);
+    int    FindMapAt         (POINT pointPx) const;
+    void   LayMap            (int drive, float pointer, float strength, MapSpans & outSpans) const;
+    void   UpdateCover       (float strength) const;
+    void   PaintCells        (IDxuiPainter & painter, const IDxuiTheme & theme, const FullSendDriveStatus & drive, const Map & map, const MapSpans & spans) const;
 
+    static bool      IsBusy       (const FullSendDriveStatus & drive);
     static void      MakeMapItems (const Map & map, MapItems & outItems);
     static uint32_t  GetCellColor (const FullSendDriveStatus & drive, int track, const IDxuiTheme & theme);
+    static void      PaintNoData  (IDxuiPainter & painter, const IDxuiTheme & theme, float left, float top, float width, float height);
 
     //  A disk's row as it was last painted.
     struct Row
@@ -198,6 +253,12 @@ private:
     mutable std::vector<Cell>  m_cells;
     mutable std::vector<Row>   m_rows;
     mutable RECT               m_activity    = {};
+    mutable RECT               m_disksArea   = {};
+    mutable int                m_diskRows    = kDiskRows;       // the disks done rows that fit below the activity
+    mutable int                m_lineRows    = kActivityRows;   // the activity's rows, more with room to spare
+    LONG                       m_floorPx     = 0;           // the top of the dialog's buttons; 0 for none
+    size_t                     m_diskScroll  = 0;           // the disks done scrolled past, from the newest
+    size_t                     m_lineScroll  = 0;           // the activity lines scrolled past, from the newest
     mutable Maps               m_maps        = {};
     mutable const IDxuiTheme * m_theme       = nullptr;     // as last painted with, for the tip's color marks
     mutable RECT               m_cover       = {};          // what a magnified map covers, from its drive's heading down; empty with none
@@ -228,8 +289,8 @@ private:
 class FullSendDialog : public DxuiDialogWindow
 {
 public:
-    static constexpr int   kWidthDip  = 720;
-    static constexpr int   kHeightDip = 650;
+    static constexpr int   kWidthDip  = 840;
+    static constexpr int   kHeightDip = 670;   // the most that fits a 1080p screen at 150%, above the taskbar
     static constexpr int   kEndId     = 1001;
     static constexpr int   kFolderId  = 1002;
     static constexpr UINT  kTickMs    = 250;
@@ -242,11 +303,12 @@ public:
     //  The actions on a disk's row: a double-click selects its image in the
     //  folder, and its menu has Open, Inspect disk image, Disk properties and
     //  Repair disk image.
-    enum class DiskAction { Select, Open, Inspect, Properties, Repair };
+    enum class DiskAction { Select, Open, Inspect, Properties, Repair, Report };
 
     using DiskActionFn = std::function<void (const std::string & file, DiskAction action)>;
     using MovedFn      = std::function<void (POINT topLeftPx)>;
     using CanRepairFn  = std::function<bool (const std::string & file)>;
+    using RawCaptureFn = std::function<void (int drive)>;
 
     //  The snapshot function returns false when no connection has a session
     //  to draw, and the view it was given is drawn as it is.
@@ -272,6 +334,11 @@ public:
     //  of a row whose file system is bad or suspect opens.
     void  SetCanRepair  (CanRepairFn canRepair) { m_canRepair = std::move (canRepair); }
 
+    //  A raw capture of a drive's disk at the session's next pause, for a disk
+    //  that failed or looked blank, offered on the activity list's menu while
+    //  a session runs.
+    void  SetRawCapture (RawCaptureFn capture) { m_rawCapture = std::move (capture); }
+
     //  The menu of a disk's row, or of the activity list for an empty file.
     std::vector<DxuiPopupMenuItem>  MakeMenu (const std::string & file);
 
@@ -285,24 +352,36 @@ protected:
     void  OnCreate     () override;
     void  OnDialogTick () override;
 
-private:
-    void  Refresh      ();
-    void  NoteMoved    ();
-    void  AddCommand   (std::vector<DxuiPopupMenuItem> & items, const wchar_t * label, std::function<void()> dispatch);
+public:
+    void  Layout       (const RECT & boundsPx, const DxuiDpiScaler & scaler) override;
 
-    const IDxuiTheme                           * m_theme        = nullptr;
+protected:
+
+private:
+    void  Refresh          ();
+    void  NoteMoved        ();
+    void  ShowLegend       (bool isPinned);
+    void  HideLegend       ();
+    void  TrackLegendHover ();
+    void  AddCommand       (std::vector<DxuiPopupMenuItem> & items, const wchar_t * label, std::function<void()> dispatch);
+
+    const IDxuiTheme                           * m_theme          = nullptr;
     SnapshotFn                                   m_snapshot;
     ActionFn                                     m_endSession;
     ActionFn                                     m_openFolder;
     FullSendPanel::View                          m_view;
-    FullSendPanel                              * m_panel        = nullptr;
-    DxuiButton                                 * m_endButton    = nullptr;
+    FullSendPanel                              * m_panel          = nullptr;
+    DxuiButton                                 * m_endButton      = nullptr;
+    DxuiIconButton                             * m_legendButton   = nullptr;
+    DxuiPopupHost                              * m_legendPopup    = nullptr;
+    bool                                         m_isLegendPinned = false;
     DxuiTooltip                                  m_tooltip;
-    UINT                                         m_tickMs       = kTipTickMs;
-    int64_t                                      m_refreshedMs  = 0;
+    UINT                                         m_tickMs         = kTipTickMs;
+    int64_t                                      m_refreshedMs    = 0;
     DiskActionFn                                 m_diskAction;
     MovedFn                                      m_onMoved;
     CanRepairFn                                  m_canRepair;
-    POINT                                        m_lastTopLeft  = { LONG_MIN, LONG_MIN };
+    RawCaptureFn                                 m_rawCapture;
+    POINT                                        m_lastTopLeft    = { LONG_MIN, LONG_MIN };
     std::vector<std::shared_ptr<DxuiCommand>>    m_menuCommands;   // the open menu's commands
 };

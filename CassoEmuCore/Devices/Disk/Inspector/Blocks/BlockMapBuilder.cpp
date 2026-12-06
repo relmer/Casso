@@ -56,10 +56,12 @@ BlockFileSystem BlockMapBuilder::Detect (const BlockImage & image)
 //  BlockMapBuilder::Build
 //
 //  A volume of an unknown file system has every block free and no files.
+//  progress is called as the walk fills the map in, and once more with the
+//  walk done, before the integrity report is read.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void BlockMapBuilder::Build (const BlockImage & image, BlockMap & outMap)
+void BlockMapBuilder::Build (const BlockImage & image, BlockMap & outMap, const BlockMapProgress & progress)
 {
     BlockFileSystem        fileSystem = Detect (image);
     VolumeIntegrityReport  report;
@@ -71,7 +73,8 @@ void BlockMapBuilder::Build (const BlockImage & image, BlockMap & outMap)
     {
         case BlockFileSystem::ProDos:
         case BlockFileSystem::Sos:
-            ProDosBlockLayout::Walk (image, fileSystem, outMap);
+            ProDosBlockLayout::Walk (image, fileSystem, outMap, progress);
+            ReportWalked (progress, outMap);
             hrReport = BuildProDosReport (image, report);
             break;
 
@@ -79,7 +82,8 @@ void BlockMapBuilder::Build (const BlockImage & image, BlockMap & outMap)
         {
             HfsVolume  volume (image);
 
-            HfsBlockLayout::Walk (image, outMap);
+            HfsBlockLayout::Walk (image, outMap, progress);
+            ReportWalked (progress, outMap);
             hrReport = volume.BuildIntegrityReport (report);
             break;
         }
@@ -211,13 +215,14 @@ void BlockMapBuilder::ApplyReport (const VolumeIntegrityReport & report, BlockMa
         {
             entry.role = (allocated && claims == 0) ? SectorRole::AllocatedUnowned : SectorRole::Free;
         }
-        else if (isUnit && !allocated && !entry.owners.empty())
+        else if (isUnit && !allocated && (!entry.owners.empty() || claims > 0))
         {
             entry.role = SectorRole::OwnedMarkedFree;
         }
     }
 
     ioMap.isCatalogComplete = ioMap.isCatalogComplete && report.IsCatalogFullyParsed();
+    ioMap.hasBrokenChains   = !report.GetUnfollowableChains().empty();
 }
 
 

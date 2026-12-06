@@ -5,6 +5,7 @@
 class StateReader;
 class StateWriter;
 
+#include "Core/IMachineState.h"
 #include "Devices/BlockDevice/BlockDeviceMedia.h"
 #include "Devices/BlockDevice/IReplayMedia.h"
 #include "Devices/Floppy35/IDiskDriveBus.h"
@@ -81,9 +82,10 @@ public:
     void      Advance   (uint64_t elapsedNs) override;
     uint32_t  GetCellNs () const override { return kCellNs; }
 
-    //  A cell reads 0, with the disk left where it is, while the motor is off,
-    //  the drive is empty or the head is on a side the disk doesn't have.
-    uint64_t  GetQuietUntil () const override { return (!m_motorOn || !HasDisk() || GetSide() >= m_sides) ? kQuietForever : 0; }
+    //  A cell reads 0, with the disk left where it is, while the motor is off
+    //  or the drive is empty. On a side the disk doesn't have, a cell reads 0
+    //  and the disk turns.
+    uint64_t  GetQuietUntil () const override { return !IsTurning() ? kQuietForever : 0; }
     void      SetEnabled    (bool isEnabled) override;
 
     void      SetSel    (bool sel);
@@ -97,7 +99,7 @@ public:
     int   GetSide    () const { return m_sel ? 1 : 0; }
 
     //  The mechanism, the tracks written since the disk last flushed, and
-    //  the disk, written into and read from the owner's state section. A
+    //  the disk, in a section of the owner's state section. A
     //  state saved with another disk in the drive, or with none, doesn't
     //  load.
     HRESULT  SaveState (StateWriter & writer) const;
@@ -114,10 +116,19 @@ private:
     static constexpr uint64_t  kEjectNs    = 100'000'000;
     static constexpr uint64_t  kMotorOffNs = 1'000'000'000;
 
+    //  A state saved before the section began with the four control lines,
+    //  each 0 or 1, so its first four bytes never match the tag.
+    static constexpr uint32_t  kStateTag     = IMachineState::MakeTag ('S', 'O', 'N', 'Y');
+    static constexpr uint16_t  kStateVersion = 1;
+
     int                  GetRegister  () const;
     void                 RunCommand   (int command);
     std::vector<Byte>  & GetTrackBits ();
-    void                 Emit         (Floppy35Op op);
+    void                 Emit         (Floppy35Op op, Byte sector = 0);
+    void                 WatchMarks   (Byte bit);
+    void                 TurnUnread   ();
+    size_t               GetTurnBits  ();
+    bool                 IsTurning    () const { return m_motorOn && HasDisk(); }   // whichever side is selected
 
     int                                         m_driveIndex = 0;
     std::unique_ptr<ISony35Disk>                m_disk;
@@ -138,6 +149,11 @@ private:
     uint64_t                                    m_ejectLeftNs = 0;
     uint64_t                                    m_offLeftNs   = 0;
     size_t                                      m_position   = 0;
+    uint64_t                                    m_unreadNs   = 0;     // time the disk turned with no cell read or written
+    uint32_t                                    m_markShift  = 0;
+    Byte                                        m_markByte   = 0;
+    int                                         m_markLeft   = 0;     // bytes after a mark, to its sector byte
+    Floppy35Op                                  m_markOp     = Floppy35Op::AddressMark;
     std::map<int, std::vector<Byte>>            m_tracks;
     std::set<int>                               m_dirty;
 };

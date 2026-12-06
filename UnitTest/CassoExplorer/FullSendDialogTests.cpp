@@ -3,6 +3,7 @@
 #include "CassoExplorer/FullSendDialog.h"
 #include "CassoLink/FullSend/FullSendManifest.h"
 #include "Core/TextEncoding.h"
+#include "Core/UnicodeSymbols.h"
 #include "../Dxui/MockDxuiPainter.h"
 #include "../Dxui/MockDxuiTextRenderer.h"
 #include "../Dxui/MockDxuiTheme.h"
@@ -87,6 +88,88 @@ public:
 
 
 
+    TEST_METHOD (ADoneRawCapturesDriveLine_HasItsTimeOnTheDiskAndOnTheLine)
+    {
+        FullSendDriveStatus  drive;
+
+
+
+        drive.state       = FullSendDiskState::Sent;
+        drive.elapsed     = 1757.0;
+        drive.diskSeconds = 730.0;
+        drive.lineSeconds = 1757.0;
+        Assert::AreEqual (std::wstring (L"Took 29:17"), FullSendPanel::DescribeTimes (drive), L"a disk sent by sectors has no split");
+
+        drive.positions.assign (FullSendDriveStatus::kPositions, FullSendPositionMark::Read);
+        Assert::AreEqual (std::wstring (L"Took 29:17 ") + s_kpszMiddleDot + L" 12:10 on the disk, 29:17 on the line", FullSendPanel::DescribeTimes (drive));
+
+        drive.state = FullSendDiskState::Capturing;
+        Assert::AreEqual (std::wstring::npos, FullSendPanel::DescribeTimes (drive).find (L"on the disk"), L"a capture under way has no split");
+    }
+
+
+
+    TEST_METHOD (ADoneDisksRow_HasARawCapturesTimeOnTheDiskAndOnTheLine)
+    {
+        FullSendDoneDisk  disk;
+
+
+
+        disk.row.status = FullSendManifest::kStatusRawCapture;
+        Assert::AreEqual (std::wstring (L"Raw capture"), FullSendPanel::DescribeDone (disk), L"no time, no split");
+
+        disk.diskSeconds = 730.0;
+        disk.lineSeconds = 1757.0;
+        Assert::AreEqual (std::wstring (L"Raw capture ") + s_kpszMiddleDot + L" 12:10 on the disk, 29:17 on the line", FullSendPanel::DescribeDone (disk));
+
+        disk.row.boot = FullSendManifest::kBootBooted;
+        Assert::AreEqual (std::wstring (L"Raw capture, boots ") + s_kpszMiddleDot + L" 12:10 on the disk, 29:17 on the line", FullSendPanel::DescribeDone (disk));
+
+        disk            = FullSendDoneDisk();
+        disk.row.status = FullSendManifest::kStatusSent;
+        Assert::AreEqual (std::wstring (L"Sent"), FullSendPanel::DescribeDone (disk), L"a sector image has no split");
+    }
+
+
+
+    TEST_METHOD (A35InchDrivesLine_HasItsSizeBlocksReadAndUnreadableBlocks)
+    {
+        FullSendDriveStatus  drive;
+
+
+
+        drive.blocks     = 1600;
+        drive.blocksRead = 400;
+        drive.state      = FullSendDiskState::Sending;
+        Assert::AreEqual (std::wstring (L"800K, 400 of 1600 blocks read"), FullSendPanel::DescribeBlocks (drive));
+
+        drive.badBlocks = 1;
+        Assert::AreEqual (std::wstring (L"800K, 400 of 1600 blocks read, 1 unreadable block"), FullSendPanel::DescribeBlocks (drive));
+
+        drive.state     = FullSendDiskState::Sent;
+        drive.badBlocks = 2;
+        Assert::AreEqual (std::wstring (L"800K, 2 unreadable blocks"), FullSendPanel::DescribeBlocks (drive));
+    }
+
+
+
+    //  A disk written from an image counts its blocks written.
+    TEST_METHOD (A35InchDiskBeingWritten_CountsBlocksWritten)
+    {
+        FullSendDriveStatus  drive;
+
+
+
+        drive.blocks     = 1600;
+        drive.blocksRead = 400;
+        drive.writing    = true;
+        drive.state      = FullSendDiskState::Sending;
+
+        Assert::AreEqual (std::wstring (L"800K, 400 of 1600 blocks written"), FullSendPanel::DescribeBlocks (drive));
+    }
+
+
+
     TEST_METHOD (ARawCapturesLine_HasThePassTrackAndRead_ThenItsTwoTimes)
     {
         FullSendDriveStatus  drive;
@@ -102,6 +185,13 @@ public:
         drive.read     = 1;
         drive.reads    = 3;
         Assert::AreEqual (std::wstring (L"Raw capture: between tracks, track 12.25, read 1 of 3"), FullSendPanel::DescribeCapture (drive));
+
+        //  A read after the first kWholeReads times the track's zero bits.
+        drive.pass     = 1;
+        drive.position = 16;
+        drive.read     = 7;
+        drive.reads    = 11;
+        Assert::AreEqual (std::wstring (L"Raw capture: whole tracks, track 4.00, measuring timing 7 of 11"), FullSendPanel::DescribeCapture (drive));
 
         drive.state       = FullSendDiskState::Sent;
         drive.diskSeconds = 143.0;
@@ -180,7 +270,7 @@ public:
         drive.positions[50] = FullSendPositionMark::Skipped;
         drive.positions[51] = FullSendPositionMark::Unstable;
         Assert::AreEqual (std::wstring (L"Track 12: read\n"
-                                        L"Track 12.25: weak bits, which read differently every time, as on the disk\n"
+                                        L"Track 12.25: weak bits which read differently each time\n"
                                         L"Track 12.75: the reads differ in length"),
                           FullSendPanel::DescribeTrack (drive, 12));
 
@@ -203,14 +293,35 @@ public:
 
 
         totals.elapsed = 65.0;
-        Assert::AreEqual (std::wstring (L"0 sent, 0 duplicates, 0 blank, 0 raw captures, 0 with bad sectors    1:05 active, 0:00 idle"), FullSendPanel::DescribeTotals (totals));
+        Assert::AreEqual (std::wstring (L"0 sent ") + s_kpszMiddleDot + L" 1:05 active, 0:00 idle", FullSendPanel::DescribeTotals (totals));
 
         totals.sent        = 2;
         totals.duplicates  = 1;
         totals.rawCaptures = 1;
         totals.average     = 26.0;
         totals.bytes       = 2 * 143360;
-        Assert::AreEqual (std::wstring (L"2 sent, 1 duplicate, 0 blank, 1 raw capture, 0 with bad sectors    1:05 active, 0:00 idle, average 0:26 per disk, 0.3 MB"), FullSendPanel::DescribeTotals (totals));
+        Assert::AreEqual (std::wstring (L"2 sent, 1 duplicate, 1 raw capture ") + s_kpszMiddleDot + L" 1:05 active, 0:00 idle, 0:26 per disk, 0.3 MB", FullSendPanel::DescribeTotals (totals));
+    }
+
+
+
+    TEST_METHOD (TheTotals_HaveTheRawCapturesTimeOnTheDiskAndOnTheLine)
+    {
+        FullSendTotals  totals;
+
+
+
+        totals.sent        = 2;
+        totals.rawCaptures = 2;
+        totals.elapsed     = 65.0;
+        totals.average     = 26.0;
+        totals.bytes       = 2 * 143360;
+        Assert::AreEqual (std::wstring::npos, FullSendPanel::DescribeTotals (totals).find (L"on the disk"));
+
+        totals.captureDiskSeconds = 3302.0;
+        totals.captureLineSeconds = 4844.0;
+        Assert::AreEqual (std::wstring (L"2 sent, 2 raw captures ") + s_kpszMiddleDot + L" 1:05 active, 0:00 idle, 0:26 per disk, 0.3 MB "
+                          + s_kpszMiddleDot + L" 55:02 on the disk, 1:20:44 on the line", FullSendPanel::DescribeTotals (totals));
     }
 
 
@@ -533,8 +644,9 @@ public:
 
 
 
-        Assert::AreEqual ((size_t) 3, woz.size());
-        Assert::AreEqual ((size_t) 2, dsk.size(), L"Disk properties is for a WOZ image");
+        Assert::AreEqual ((size_t) 4, woz.size());
+        Assert::AreEqual ((size_t) 3, dsk.size(), L"Disk properties is for a WOZ image");
+        Assert::AreEqual (std::wstring (L"Report a &problem..."), woz.back().command->label);
         Assert::AreEqual ((size_t) 1, activity.size());
         Assert::AreEqual (std::wstring (L"&Copy"), activity[0].command->label);
 

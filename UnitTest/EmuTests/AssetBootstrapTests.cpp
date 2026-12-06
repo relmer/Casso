@@ -65,6 +65,49 @@ public:
     }
 
 
+    TEST_METHOD (ListCardRoms_ListsTheCardAndDriveRomsOnce)
+    {
+        MachineConfig  config;
+        SlotConfig     card;
+        PortConfig     drive;
+
+
+
+        config.machineId = "Apple2eEnhanced";
+        card.slot        = 7;
+        card.device      = kpszLironCardDevice;
+        card.firmware    = "Liron.rom";
+        drive.device     = kpszUniDisk35Device;
+        card.ports       = { drive, drive };
+        config.slots     = { card };
+
+        Assert::IsTrue (AssetBootstrap::ListCardRoms (config) == std::vector<std::string> { "Liron.rom", "UniDisk35.rom" });
+    }
+
+
+
+    TEST_METHOD (ListCardRoms_SkipsCassoFirmwareAndDisabledCards)
+    {
+        MachineConfig  config;
+        SlotConfig     casso;
+        SlotConfig     disabled;
+
+
+
+        config.machineId    = "Apple2Plus";
+        casso.slot          = 7;
+        casso.device        = kpszAppleScsiCardDevice;
+        casso.cassoFirmware = true;
+        disabled.slot       = 5;
+        disabled.device     = kpszProFileCardDevice;
+        disabled.enabled    = false;
+        config.slots        = { casso, disabled };
+
+        Assert::IsTrue (AssetBootstrap::ListCardRoms (config).empty());
+    }
+
+
+
     //  With no folder to search, every card's firmware is missing. Nothing
     //  is fetched for a device that isn't a SmartPort or hard disk card.
     TEST_METHOD (GetMissingCardRom_IsTheCardsDefaultFirmware)

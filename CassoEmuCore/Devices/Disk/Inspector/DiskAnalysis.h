@@ -40,6 +40,7 @@ struct QuarterTrackEntry
     int                  sectorsGood       = 0;
     int                  sectorsFound      = 0;
     int                  sectorsNotChecked = 0;
+    int                  sectorsUnverified = 0;
     bool                 isBeyondHeadReach = false;
     bool                 hasDamageReason   = false;
     DamageReason         damageReason      = DamageReason::OutsideFile;
@@ -66,6 +67,7 @@ struct DiskSummary
     int              sectorsGood       = 0;
     int              sectorsFound      = 0;
     int              sectorsNotChecked = 0;
+    int              sectorsUnverified = 0;
     int              badSectors        = 0;
     int              nonstandardTracks = 0;
     int              unformattedTracks = 0;
@@ -88,4 +90,8 @@ struct DiskAnalysis
     vector<FileMap>                                               fileMaps;
     FileSystemVerdict                                             verdict   = FileSystemVerdict::None;
     int                                                           headLimit = 0;
+
+    //  Whether the disk is read as CP/M whatever volume is found, after Read as
+    //  CP/M in the inspector.
+    bool                                                          isCpmChosen = false;
 };

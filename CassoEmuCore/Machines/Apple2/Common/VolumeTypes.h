@@ -160,10 +160,12 @@ struct VolumeListing
     Byte                      volumeNumber    = 0;   // DOS 3.3
     bool                      hasVolumeName   = false;
     bool                      hasVolumeNumber = false;
+    bool                      isDos32         = false;   // 13 sectors a track
     uint32_t                  totalUnits      = 0;
     uint32_t                  freeUnits       = 0;
     std::vector<FileEntry>    entries;
     std::vector<std::string>  damage;   // empty means a clean read
+    bool                      isReadOnly      = false;   // Casso opens the volume read-only to prevent further damage
 
     //  Apple Pascal: the file count its directory records, valid entries or not.
     uint32_t                  directoryFiles  = 0;

@@ -50,7 +50,6 @@ public:
     void  SetFontSizeDip (float sizeDip)             { m_fontSizeDip = sizeDip; }
     void  SetFontFace    (const wchar_t * face)      { m_fontFace = face; }
     void  SetTextColor   (uint32_t argb)             { m_textArgb = argb; }
-    void  SetDpi         (UINT dpi)                  { m_dpi = dpi; }
 
     // The whole line, shadow and ink together, 0 to 1, for a caller that
     // fades it in and out.
@@ -134,7 +133,7 @@ private:
     const wchar_t *  m_fontFace        = nullptr;   // null = the theme's body face
     uint32_t         m_textArgb        = 0xFFFFFFFF;
     float            m_fontSizeDip     = kFontDip;
-    UINT             m_dpi             = 96;
+    DxuiDpiScaler    m_scaler;
     int              m_reachPx         = kGlowReachPx;
     DxuiTextHAlign   m_hAlign          = DxuiTextHAlign::Center;
     DxuiTextVAlign   m_vAlign          = DxuiTextVAlign::Center;

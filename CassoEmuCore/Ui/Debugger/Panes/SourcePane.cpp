@@ -28,7 +28,7 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-SourcePane::SourcePane (DxuiTextView * view, DxuiInfoBanner * banner, FindFn find, RunFn run) :
+SourcePane::SourcePane (DxuiTextView * view, DxuiInfoBar * banner, FindFn find, RunFn run) :
     m_view   (view),
     m_banner (banner),
     m_find   (std::move (find)),
@@ -60,7 +60,7 @@ void SourcePane::Configure (HWND hwnd)
     m_view->SetGlyphCenterDip     (CodeMargins::kGlyphCenterDip);
     m_view->SetGutterBand         (CodeMargins::kGlyphDip, CodeMargins::kHeatDip);
     m_view->SetRowFocus           (true);
-    m_banner->SetSeverity         (DxuiInfoBanner::Severity::Info);
+    m_banner->SetSeverity         (DxuiInfoBar::Severity::Info);
     m_banner->SetOnAction         ([this] (size_t)
     {
         if (m_isBrowseShown)
@@ -813,6 +813,32 @@ std::optional<Word> SourcePane::GetAddressAt (POINT atDip) const
     }
 
     return map->at ({ m_fileId, *line });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SourcePane::GetAddressAtOrBelow
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<Word> SourcePane::GetAddressAtOrBelow (POINT atDip) const
+{
+    std::optional<int>  line = GetLineAt (atDip);
+    auto                map  = (m_state.has_value()) ? m_state->lineAddresses : nullptr;
+    auto                next = (map != nullptr && line.has_value()) ? map->lower_bound ({ m_fileId, *line }) : decltype (map->end())();
+
+
+
+    if (!line.has_value() || map == nullptr || next == map->end() || next->first.first != m_fileId)
+    {
+        return std::nullopt;
+    }
+
+    return next->second;
 }
 
 

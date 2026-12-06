@@ -133,6 +133,7 @@ public:
     void               OnMoved         ();
     void               OnEnterSizeMove ();
     void               OnExitSizeMove  ();
+    bool               IsInSizeMove    () const { return m_inSizeMove; }
     DxuiMessageResult  ClampMinMax     (MINMAXINFO * info);
     void               LayOutForSize   (UINT widthPx, UINT heightPx);
 
@@ -143,6 +144,7 @@ private:
     HACCEL     m_accelTable            = nullptr;
 
     bool       m_initialSizeReconciled = false;
+    bool       m_frameApplied          = false;
 
     bool       m_startMaximized        = false;
 

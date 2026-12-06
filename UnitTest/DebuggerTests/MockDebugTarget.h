@@ -29,6 +29,8 @@ public:
     std::vector<Byte>        memory           = std::vector<Byte> (0x10000, 0);
     std::vector<SoftSwitch>  softSwitches;
     int                      expansionRomSlot = -1;
+    Word                     auxFirst         = 1;   // the span GetRegion reports as aux RAM; empty by default
+    Word                     auxLast          = 0;
     const Microcode        * instructionSet   = nullptr;
     DebugCpuKind             cpuKind          = DebugCpuKind::M65C02;
     DebugMachineInfo         machineInfo      = { "Apple //e Enhanced", "", {} };
@@ -38,6 +40,11 @@ public:
     std::optional<Word>      lastBranch;
     std::optional<Word>      lastBranchTo;
     bool                     keyPending       = false;
+
+    std::vector<Byte>              auxMemory     = std::vector<Byte> (0xC000, 0);   // what an AUX prefix reads
+    std::vector<DebugMemorySpace>  spaces;                                      // MAIN and AUX where a test lists them
+    bool                           isAuxSelected = false;
+    std::vector<std::string>       spaceSelections;
 
     IRunObserver           * observer         = nullptr;
     DebugHook              * stopConditions   = nullptr;
@@ -49,6 +56,11 @@ public:
     IWatchSink             * watchSink        = nullptr;
     std::vector<RunRequest>  runs;
     HRESULT                  startRunResult   = S_OK;
+
+    //  Called inside StartRun, as a target that runs to the stop before it
+    //  returns calls the session.
+    std::function<void (const RunRequest &)>  onStartRun;
+
     int                      pauseRequests    = 0;
     std::vector<Byte>        injectedKeys;
     std::vector<Word>        ioReads;
@@ -69,7 +81,7 @@ public:
             return false;
         }
 
-        value = memory[address];
+        value = IsAux (address) ? auxMemory[address] : memory[address];
         return true;
     }
 
@@ -80,7 +92,7 @@ public:
             return false;
         }
 
-        memory[address] = value;
+        (IsAux (address) ? auxMemory[address] : memory[address]) = value;
         return true;
     }
 
@@ -104,7 +116,23 @@ public:
             return MemoryRegion::Rom;
         }
 
+        if (IsAux (address) || (address >= auxFirst && address <= auxLast))
+        {
+            return MemoryRegion::AuxRam;
+        }
+
         return (address >= kIoFirst && address <= kIoLast) ? MemoryRegion::Io : MemoryRegion::MainRam;
+    }
+
+    bool IsAux (Word address) const { return isAuxSelected && address < kIoFirst; }
+
+    void GetMemorySpaces (std::vector<DebugMemorySpace> & out) const override { out = spaces; }
+
+    bool TrySelectMemorySpace (const std::string & word) override
+    {
+        spaceSelections.push_back (word);
+        isAuxSelected = (word == "AUX");
+        return word.empty() || std::ranges::any_of (spaces, [&] (const DebugMemorySpace & space) { return space.word == word; });
     }
 
     Byte ReadIo  (Word address) override             { ioReads.push_back (address); return 0; }
@@ -114,7 +142,7 @@ public:
     bool  TryGetExpansionRomSlot (int & slot) const override { slot = expansionRomSlot; return expansionRomSlot >= 0; }
 
     void     SetRunObserver    (IRunObserver * value) override         { observer = value; }
-    HRESULT  StartRun          (const RunRequest & request) override   { runs.push_back (request); return startRunResult; }
+    HRESULT  StartRun          (const RunRequest & request) override   { runs.push_back (request); if (onStartRun) { onStartRun (request); } return startRunResult; }
     void     RequestPause      () override                             { ++pauseRequests; }
     void     SetHookInstalled  (bool installed) override               { hookInstalled = installed; ++hookChanges; }
     void     SetOpcodeWatch    (const bool * opcodes, IOpcodeWatcher *) override { watchedOpcodes = opcodes; }

@@ -1,8 +1,9 @@
 #include "Pch.h"
 
+#include "Machines/Apple2/Common/NibbleFormat.h"
 #include "MountDiagnosis.h"
-#include "Machines/Apple2/Common/NibblizationLayer.h"
 #include "Machines/Apple2/Common/NibbleImageCodec.h"
+#include "Machines/Apple2/Common/TrackstarImageCodec.h"
 #include "DiskCommandRunner.h"
 #include "Core/TextEncoding.h"
 
@@ -31,6 +32,10 @@
 
 string MountDiagnosis::Describe() const
 {
+    static constexpr const char *  kpsz35In525 = "Cannot mount a 3.5-inch image in a 5.25-inch drive";
+
+
+
     char    note[400] = {};
     string  observed;
     string  required;
@@ -45,7 +50,7 @@ string MountDiagnosis::Describe() const
             //  The list is read off the container table rather than typed out:
             //  typed out, it named four kinds for a release that read five.
             text = "is not a disk image Casso can read. Casso reads "
-                 + DiskCommandRunner::FormatContainerWordList (".", "and") + " images";
+                 + BlankDiskSpecResolver::FormatContainerWordList (".", "and") + " images";
             break;
 
         case MountFailure::FileUnreadable:
@@ -59,13 +64,13 @@ string MountDiagnosis::Describe() const
 
         case MountFailure::WrongSizeForFormat:
             observed = FormatByteCount (fileByteSize);
-            required = FormatByteCount ((size_t) NibblizationLayer::kImageByteSize);
+            required = FormatByteCount ((size_t) NibbleFormat::kImageByteSize);
 
-            //  An 800K image is a 3.5-inch disk, a real format rather than a damaged
-            //  140K one, so it is refused as unsupported, not as the wrong size.
-            if (fileByteSize == 800u * 1024u)
+            //  A 400K or 800K image is a 3.5-inch disk, a real format rather than
+            //  a damaged 140K one, so the message is about the drive.
+            if (IsWholeSentence())
             {
-                snprintf (note, sizeof (note), "is an 800K 3.5-inch disk image, and 800K images are not supported yet");
+                snprintf (note, sizeof (note), "%s", kpsz35In525);
             }
             else
             {
@@ -105,6 +110,24 @@ string MountDiagnosis::Describe() const
                    "it is not a disk image";
             break;
 
+        case MountFailure::WrongSizeForTrackstar:
+            observed = FormatByteCount (fileByteSize);
+            required = FormatByteCount (TrackstarImageCodec::kFortyTrackSize);
+            second   = FormatByteCount (TrackstarImageCodec::kEightyTrackSize);
+
+            snprintf (note, sizeof (note),
+                      "is not a valid Trackstar image. File size is %s but should be "
+                      "%s or %s",
+                      observed.c_str(), required.c_str(), second.c_str());
+
+            text = note;
+            break;
+
+        case MountFailure::MalformedTrackstar:
+            text = "is the size of a Trackstar image, but its track headers are "
+                   "damaged, so it is not a Trackstar image";
+            break;
+
         case MountFailure::AlreadyMounted:
             //  ONE FILE, ONE DRIVE. Two bays reading and writing one file are
             //  two independent copies of the disk from the moment the guest
@@ -124,7 +147,13 @@ string MountDiagnosis::Describe() const
             break;
 
         case MountFailure::WozNot525:
-            text = "is a WOZ image of a 3.5-inch disk, and a 5.25-inch drive can't read it";
+            text = kpsz35In525;
+            break;
+
+        case MountFailure::NoDrive:
+            snprintf (note, sizeof (note), "Drive %d is not configured on this machine", missingDrive + 1);
+
+            text = note;
             break;
 
         case MountFailure::None:
@@ -135,6 +164,47 @@ string MountDiagnosis::Describe() const
     }
 
     return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MountDiagnosis::IsWholeSentence
+//
+//  A 400K or 800K sector image, or a WOZ of a 3.5-inch disk, in a 5.25-inch
+//  drive.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MountDiagnosis::IsWholeSentence() const
+{
+    bool  is35Size = fileByteSize == 400u * 1024u || fileByteSize == 800u * 1024u;
+
+
+
+    return failure == MountFailure::WozNot525 || failure == MountFailure::NoDrive || (failure == MountFailure::WrongSizeForFormat && is35Size);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MountDiagnosis::FormatSentence
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring MountDiagnosis::FormatSentence (const std::wstring & subject) const
+{
+    std::wstring  clause = TextEncoding::NarrowToWide (Describe());
+
+
+
+    return IsWholeSentence() ? clause : subject + L" " + clause;
 }
 
 
@@ -206,6 +276,7 @@ const char * MountDiagnosis::GetPrimaryExtension (DiskFormat fmt)
         case DiskFormat::Do:  return ".do";
         case DiskFormat::Po:  return ".po";
         case DiskFormat::Nib: return ".nib";
+        case DiskFormat::App: return ".app";
         default:              break;
     }
 

@@ -22,6 +22,10 @@ New code goes in the **core libraries** (`CassoCore` / `CassoEmuCore`), NOT an e
 
 See the Constitution's Principle VI (Thin Executable, Testable Core) and Principle II (Testing Discipline).
 
+### Class Design
+
+A `.cpp` file stays under about 2,000 lines. Split a class that outgrows it into component classes that call each other through small scoped interfaces, not friends, and delete the old methods rather than forwarding them. The principles, examples and steps for a split are in `docs/class-design.md`; read it before designing a new class or splitting one.
+
 ## C++ Specific Guidelines
 
 ### Precompiled Headers
@@ -175,7 +179,7 @@ See the Constitution's Principle VI (Thin Executable, Testable Core) and Princip
   dialog and window titles and column headings capitalize the first word and
   proper nouns only: "Create new disk", "Map arrows to joystick", "Casso
   printer", NEVER "Create New Disk". Proper nouns keep their capitals (Casso,
-  Cassque, Apple II, ImageWriter, Disk II, Mockingboard, Windows, Visual
+  Apple II, ImageWriter, Disk II, Mockingboard, Windows, Visual
   Studio), as do key names (Open Apple, Caps Lock, Esc), a numbered drive
   ("Drive 1") and Apple's product names ("Language Card"). A feature copied
   from Visual Studio takes its layout, not its title case. Names Casso writes
@@ -533,6 +537,35 @@ void Function2()
   pure/data-driven logic with mocks or synthetic inputs.
 - Temp files are acceptable only in integration tests, never in unit tests.
 - If code cannot be tested this way, it usually lives in the wrong project; see **Architecture: Thin Exe, Rich Testable Core** above; move the logic into a core lib rather than leaving it untested in the exe.
+- Fixture files count as file I/O. A unit test builds its input in memory
+  (for example `RepairFixtures::MakeDos33()`), never from a file on disk.
+
+### One Component per Unit Test (NON-NEGOTIABLE)
+
+A unit test exercises ONE component, with every collaborator replaced by a
+fake. Never string components together to get to the behavior under test.
+
+- **Wrong**: browse to a folder, list it, select a disk image, fill the
+  preview, wait for the analysis, then check the screen picture's size. That
+  chain is an end-to-end test, and a failure anywhere in it fails the test.
+- **Right**: a test of the thumbnail's layout given a picture and a width; a
+  test of the worker's build given bytes; a test that the preview manager
+  passes the selected path to the thumbnail. Each test has one subject.
+- Do not build a whole window, app or session (for example a rig of every
+  window part) to test one behavior. Construct the component alone with fakes.
+  If it can't be constructed alone, fix its dependencies with seams.
+- Threads are fine. Real system I/O is not, on any thread.
+- No real windows, shell calls, COM servers, helper processes, registry,
+  network or CassoLink connections, even behind a null `HWND`.
+- A test of the pieces together, or of a real file, is an
+  end-to-end test. Put it in ScenarioTests, not in `UnitTest`.
+- Large data-driven suites run a small subset compiled into the test DLL. The
+  Harte CPU vectors run 10 per opcode; run the full set with
+  `scripts/RunHarteTests.ps1` only after a change that could reasonably break
+  it: the CPU cores, opcode tables, flags, addressing, cycle counts,
+  interrupts, or the MMU and memory bus. See `docs/testing.md`.
+- A unit test runs in milliseconds. A slow unit test calls something real or
+  covers too much; find out which and fix it.
 
 ### Degraded Operation Must Be Observable
 
@@ -652,10 +685,8 @@ above that reduce to a mechanical test: empty-paren spacing, anonymous
 namespaces, American spelling, angle-bracket includes, `Pch.h`-first, bare
 `goto Error`, cast spacing, producing `S_FALSE`, Claude attribution in commit
 messages, lookup tables in an executable (CS0021), strings converted by
-copying an iterator range (CS0024), a `.cpp` over 2,000 lines (CS0026; the
-files over it when the rule arrived are listed in the script, and the list
-only shrinks), the banner/blank-line structure rules (CS0014–CS0017), and
-declaration-run column alignment (CS0019, flags only runs that
+copying an iterator range (CS0024), the banner/blank-line structure rules
+(CS0014–CS0017), and declaration-run column alignment (CS0019, flags only runs that
 `scripts/FixDeclAlign.ps1 -Apply` can mechanically repair; late declarations
 have a companion fixer in `scripts/FixLateDecls.ps1`). Commit subjects on
 unpushed commits must be `action(scope): description`; the scope is not
@@ -753,20 +784,22 @@ work-in-progress commits, and running the full build/test/analysis suite on each
 one wastes time. Validate the full gates **once, just before merging/PRing the
 branch to `master`** (and re-run after resolving merge conflicts).
 - **`scripts\RunMergeGate.ps1` runs the whole gate**: the style sweep, all four
-  configurations rebuilt with code analysis, the Debug and Release unit suites,
-  the scenario suite and the AddressSanitizer scenario run. Independent steps
-  overlap, about 11 minutes against 26 one at a time. If a parallel run fails
-  because it ran out of commit memory (C3859, C1060, a linker out of heap),
-  rerun with `-Serial`. CI analyzes x64 Debug only, so this is the only place
-  the other three configurations are analyzed.
+  configurations rebuilt, code analysis on x64 Debug, the Debug and Release
+  unit suites, the scenario suite and the unit suite under Debug
+  AddressSanitizer. Independent steps overlap. If a parallel run fails because
+  it ran out of commit memory (C3859, C1060, a linker out of heap), rerun with
+  `-Serial`. Code analysis runs on x64 Debug only, here and in CI. The other
+  three configurations are not analyzed anywhere, because analysis makes a
+  build about 2.3 times as long. To analyze one, run
+  `scripts\Build.ps1 -Configuration <config> -Platform <platform> -Target Rebuild -RunCodeAnalysis`.
 - **ALL** tests MUST pass before merging to master
 - Build MUST succeed with no errors before merging to master
 - Every commit that lands on `master` must leave the codebase compilable and tests-passing
 - **Code analysis MUST pass** before merging to master: run `scripts\Build.ps1 -Target Rebuild -RunCodeAnalysis` to verify.
   It compiles on the 64-bit compiler, as CI does
-- **The AddressSanitizer scenario run MUST pass** before pushing to master:
-  `scripts\RunTests.ps1 -Build -Sanitize -Configuration Release -Scenario`,
-  under a minute once built. CI does not run it. A use-after-free that reads
+- **The unit suite under Debug AddressSanitizer MUST pass** before pushing to
+  master: `scripts\RunTests.ps1 -Build -Sanitize -Configuration Debug`, under
+  three minutes once built. CI does not run it. A use-after-free that reads
   plausible stale memory passes every plain build and is reported here; see
   `docs/testing.md`
 - **ALWAYS** update `CHANGELOG.md` for user-visible changes (`feat`, `fix`, `perf`)
@@ -957,21 +990,29 @@ in conversation.
   fully drivable, because posted `WM_MOUSEMOVE` / `WM_LBUTTONDOWN` and
   `PrintWindow` capture need neither focus nor foreground. When the user
   asks to start Casso, launch it in the foreground as usual.
-- **Every agent launch of Casso passes `--title <label>`, without exception.**
-  Several sessions run at once, each in its own worktree, and every caption
-  otherwise reads `Casso - Apple //e`: the user cannot tell which window
-  belongs to which session, and you are the only thing that knows. The label
-  goes in front of the caption the emulator composes for itself.
+- **A developer build stores its data in `CassoData\` at its repo root,**
+  not in `%LOCALAPPDATA%\Casso`. The owner's `UserPrefs.json` is
+  the same after a test launch, so there is no backup and restore step. A new worktree
+  starts from defaults and has no ROMs until `scripts/FetchRoms.ps1` runs in
+  it. `CASSO_PROFILE_DIR` sets the folder for any build. The rules are in
+  [docs/testing.md](../docs/testing.md).
+- **Every agent launch of Casso or Casso Explorer passes `--title <label>`,
+  without exception.** Several sessions run at once, each in a separate
+  worktree, and every caption otherwise reads `Casso - Apple //e` or
+  `Casso Explorer`, so the windows of different sessions look identical. The label goes
+  in front of the caption the program composes for itself.
 
-  The label is the **worktree directory name**, which is what you always know
-  and what the user can map back to a session:
-  `Split-Path -Leaf (git rev-parse --show-toplevel)`. In the primary checkout
-  that name is just `Casso` and says nothing, so pass the branch name there
-  instead. Undocumented, absent from `--help`, and present in every
-  configuration; it takes a value, so a bare `--title` refuses startup.
+  The label is the **session's current title**, minus any leading text in
+  brackets: for a session titled `[desktop] 033 main - write raw tracks`, pass
+  `033 main - write raw tracks`. The user renames sessions as the work
+  changes, so look the title up again before every launch and relaunch,
+  including one after a rebuild; a title from earlier in the session or from
+  a summary may be stale. A label the user types in chat takes precedence.
+  Undocumented, absent from `--help`, and present in every configuration; it
+  takes a value, so a bare `--title` fails at startup.
 
   ```powershell
-  $label = Split-Path -Leaf (git rev-parse --show-toplevel)
+  $label = '<session title>' -replace '^\s*\[[^\]]*\]\s*', ''
   # -WindowStyle Minimized belongs to the background rule above, not to this one
   Start-Process .\x64\Debug\Casso.exe -WindowStyle Minimized -ArgumentList '--title', $label
   ```

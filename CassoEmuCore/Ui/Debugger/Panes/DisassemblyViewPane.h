@@ -8,8 +8,9 @@
 class CodeViewFind;
 class DebuggerPaneFrame;
 class DisassemblyGroup;
-class DxuiInfoBanner;
+class DxuiInfoBar;
 class HistoryBand;
+class MemoryWindowGroup;
 
 
 
@@ -28,7 +29,7 @@ class HistoryBand;
 class DisassemblyViewPane : public IDebuggerPane
 {
 public:
-    DisassemblyViewPane (IDebuggerPaneHost & host, DisassemblyGroup & group, int view);
+    DisassemblyViewPane (const DebuggerPaneParts & parts, DisassemblyGroup & group, int view, MemoryWindowGroup & memory);
     ~DisassemblyViewPane() override;
 
     DxuiListView                   * GetList        () const { return m_list; }
@@ -48,7 +49,7 @@ public:
     //  The banner over the lines while a loaded file's program isn't in
     //  memory: its text, or empty for none.
     void              SetStaleText  (const std::wstring & text);
-    DxuiInfoBanner  * GetBanner     () const { return m_banner; }
+    DxuiInfoBar     * GetBanner     () const { return m_banner; }
     bool              IsBannerShown () const { return m_isBannerShown; }
 
     //  What the banner reads for the files whose program isn't in memory,
@@ -83,13 +84,21 @@ private:
     std::optional<Word>                                                 GetFindStart (bool isTop) const;
     void                                                                SelectFound  (Word address);
 
+    IDebuggerWindowHost * const                 & m_windowHost;
+    DxuiWindow                                  & m_paneWindow;
+    IPaneBars                                   & m_paneBars;
+    IPaneRouting                                & m_paneRouting;
+    IPaneNavigator                              & m_paneNavigator;
+    IPaneCommands                               & m_paneCommands;
+    MemoryWindowGroup                           & m_memory;
+    const LatestSnapshot                        & m_latest;
     DisassemblyGroup                            & m_group;
     int                                           m_view          = 0;
     std::wstring                                  m_id;
     PaneBarSlot                                   m_bar;
     DxuiListView                                * m_list          = nullptr;
     HistoryBand                                 * m_historyBand   = nullptr;
-    DxuiInfoBanner                              * m_banner        = nullptr;
+    DxuiInfoBar                                 * m_banner        = nullptr;
     bool                                          m_isBannerShown = false;
     std::unique_ptr<DebuggerPaneFrame>            m_frame;
     std::unique_ptr<CodeViewFind>                 m_find;

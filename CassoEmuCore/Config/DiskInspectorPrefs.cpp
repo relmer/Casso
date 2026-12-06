@@ -8,6 +8,52 @@
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BlockPanes::ToJson
+//
+////////////////////////////////////////////////////////////////////////////////
+
+JsonValue BlockPanes::ToJson() const
+{
+    vector<pair<string, JsonValue>>  fields;
+
+
+
+    fields.emplace_back ("map",             JsonValue (mapShare));
+    fields.emplace_back ("tabs",            JsonValue (tabsShare));
+    fields.emplace_back ("hex",             JsonValue (hexShare));
+    fields.emplace_back ("fieldsCollapsed", JsonValue (isFieldsCollapsed));
+    fields.emplace_back ("maximized",       JsonValue (isMaximized));
+
+    return JsonValue (std::move (fields));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockPanes::FromJson
+//
+//  A field is read only when its key is present with the right type.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockPanes::FromJson (const JsonValue & obj)
+{
+    (void) obj.HasNumber ("map",             mapShare);
+    (void) obj.HasNumber ("tabs",            tabsShare);
+    (void) obj.HasNumber ("hex",             hexShare);
+    (void) obj.HasBool   ("fieldsCollapsed", isFieldsCollapsed);
+    (void) obj.HasBool   ("maximized",       isMaximized);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DiskInspectorPrefs::ToJson
 //
 //  Follow head and the drives with a window open at exit are written only
@@ -52,6 +98,10 @@ JsonValue DiskInspectorPrefs::ToJson (bool hasDriveState) const
 
     fields.emplace_back ("walkthroughSeen", JsonValue (isWalkthroughSeen));
     fields.emplace_back ("goToKind",        JsonValue ((double) goToKind));
+    fields.emplace_back ("blockFields",     JsonValue ((double) blockFields));
+    fields.emplace_back ("blockFiles",      JsonValue (isBlockFiles));
+    fields.emplace_back ("blockSingle",     blockSingle.ToJson());
+    fields.emplace_back ("blockCompare",    blockCompare.ToJson());
 
     return JsonValue (std::move (fields));
 }
@@ -70,6 +120,10 @@ JsonValue DiskInspectorPrefs::ToJson (bool hasDriveState) const
 
 void DiskInspectorPrefs::FromJson (const JsonValue & obj)
 {
+    const JsonValue  * panes = nullptr;
+
+
+
     ReadInt    (obj, "x",               x);
     ReadInt    (obj, "y",               y);
     ReadInt    (obj, "w",               w);
@@ -91,6 +145,18 @@ void DiskInspectorPrefs::FromJson (const JsonValue & obj)
     ReadInt    (obj, "openDrives",      openDrives);
     ReadBool   (obj, "walkthroughSeen", isWalkthroughSeen);
     ReadInt    (obj, "goToKind",        goToKind);
+    ReadInt    (obj, "blockFields",     blockFields);
+    ReadBool   (obj, "blockFiles",      isBlockFiles);
+
+    if (obj.HasObject ("blockSingle", panes))
+    {
+        blockSingle.FromJson (*panes);
+    }
+
+    if (obj.HasObject ("blockCompare", panes))
+    {
+        blockCompare.FromJson (*panes);
+    }
 
     w = std::max (w, 0);
     h = std::max (h, 0);

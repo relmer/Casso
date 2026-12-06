@@ -218,6 +218,7 @@ static constexpr int           kDiskIiPortCount = 2;
 // each 64K bank. Counted by the RAM total below, which the config's regions
 // alone would leave short.
 static constexpr const char *  kpszLanguageCardDevice = "language-card";
+static constexpr const char *  kpszLanguageCardKey    = "languageCard";   // top-level: slot 0 has a Language Card
 static constexpr uint32_t      kLanguageCardRamK      = 16;
 
 // The Super Serial Card, where its firmware lives under the asset roots, and
@@ -299,6 +300,11 @@ struct SlotConfig
     string              firmware;
     string              firmwarePath;
     SlotFirmwareStatus  firmwareStatus = SlotFirmwareStatus::None;
+
+    // A hard disk card runs Casso's block firmware in place of Apple's ROM,
+    // which copies each block straight to memory. Without the ROM the card
+    // runs it whatever this is.
+    bool                cassoFirmware  = false;
 
     // DIP switch positions as "on off ..." text, SW-1 first; empty means the
     // card's default.
@@ -397,6 +403,11 @@ struct MachineConfig
 
     vector<RamRegion>           ram;
     RomReference                systemRom;
+
+    //  The 13-sector Disk II ROM for a banked-ROM machine's built-in drive,
+    //  which swaps it in over the $C600 page for a 13-sector disk. Empty
+    //  when the file isn't installed.
+    string                      builtInDisk2Rom13Path;
     CharacterRomReference       characterRom;
     vector<InternalDevice>      internalDevices;
     vector<SlotConfig>          slots;
@@ -412,6 +423,19 @@ struct MachineConfig
     // is not a port and never appears in this list.
     vector<PortConfig>          ports;
     string                      keyboardType;
+
+    // A ][ or ][+ with a Language Card in slot 0, from the document's
+    // top-level "languageCard". A machine whose definition has one ignores it.
+    bool                        languageCard = false;
+
+    // Set on the copy `--launch` boots. UserConfigStore doesn't write
+    // UserPrefs.json while the running machine's config has it. JSON never
+    // sets it.
+    bool                        isTemporary       = false;
+
+    // The slot a temporary ][ or ][+ starts after power on, since its ROM
+    // boots only a Disk II card; 0 for none. JSON never sets it.
+    int                         bootSlot          = 0;
 
     // True when an enabled slot hosts the given device type -- e.g. a query for
     // "parallel-printer" tells the UI whether this machine can print. A slot the
@@ -495,6 +519,13 @@ struct MachineConfig
     int  CountDiskPortFloppies () const;
 
 
+    // Whether a 5.25-inch drive is attached as `drive` (0 or 1) of `slot`: a
+    // Disk ][ card's connector with a drive on it; on a //c, the internal
+    // drive, and drive 2 only with a Disk IIc on the disk port; on a //c
+    // Plus, the disk port's 5.25-inch drives.
+    bool  IsDiskDriveAttached (int slot, int drive) const;
+
+
     // Every byte of RAM the machine has, in K: its regions, plus a language
     // card's 16K for each bank -- main, and aux on a machine that has one.
     // ROM is not counted.
@@ -564,6 +595,32 @@ struct MachineConfig
 
         return false;
     }
+
+
+    // Attach or detach a Disk IIc on a //c's disk port. Returns false when
+    // the machine has no disk port, when the port has a chain of drives, or
+    // when the machine has an internal-drive port, as the //c Plus does.
+    bool  SetDiskPortAttached (bool attached);
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MissingRomPolicy
+//
+//  Fail     A missing system, character or slot ROM fails the load.
+//  Allow    The load succeeds, and the missing ROM's resolved path is empty.
+//           For inspecting a machine whose ROMs aren't downloaded yet.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+enum class MissingRomPolicy
+{
+    Fail,
+    Allow,
 };
 
 
@@ -665,7 +722,8 @@ public:
                                     const vector<fs::path> & searchPaths,
                                     const FileResolver     & resolver,
                                     MachineConfig          & outConfig,
-                                    string                 & outError);
+                                    string                 & outError,
+                                    MissingRomPolicy         missingRoms = MissingRomPolicy::Fail);
 
     static HRESULT CollectRomFiles (const string           & jsonText,
                                     vector<string>         & outFiles,
@@ -735,14 +793,16 @@ private:
                                        const vector<fs::path> & searchPaths,
                                        const FileResolver     & resolver,
                                        MachineConfig          & outConfig,
-                                       string                 & outError);
+                                       string                 & outError,
+                                       MissingRomPolicy         missingRoms);
 
     static HRESULT LoadCharacterRom   (const JsonValue        & charRomObj,
                                        const string           & machineName,
                                        const vector<fs::path> & searchPaths,
                                        const FileResolver     & resolver,
                                        MachineConfig          & outConfig,
-                                       string                 & outError);
+                                       string                 & outError,
+                                       MissingRomPolicy         missingRoms);
 
     static HRESULT LoadInternalDevices (const JsonValue & devArray,
                                         MachineConfig   & outConfig,
@@ -754,7 +814,8 @@ private:
                                        const vector<fs::path> & searchPaths,
                                        const FileResolver     & resolver,
                                        MachineConfig          & outConfig,
-                                       string                 & outError);
+                                       string                 & outError,
+                                       MissingRomPolicy         missingRoms);
 
     static void    LoadKeyboardConfig (const JsonValue & keyboard, MachineConfig & outConfig);
 

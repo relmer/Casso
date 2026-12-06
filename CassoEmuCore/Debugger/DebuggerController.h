@@ -88,6 +88,7 @@ public:
     void          RequestPause    () override;
     bool          IsRunInProgress () const override { return m_driver.IsRunning(); }
     ChannelHello  GetInstance     () const override;
+    void          WriteConsole    (const std::vector<std::string> & lines) override;
 
     //  Where the console lines for a channel client's host file access go:
     //  the debugger window's console. None by default.

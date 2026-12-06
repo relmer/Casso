@@ -71,7 +71,7 @@ public:
         state  = page.GetAutoStateCheckbox().GetBounds();
         folder = page.GetFolderLink().GetBounds();
         update = page.GetAutoUpdateCheckbox().GetBounds();
-        last   = page.GetRomOfferCheckbox().GetBounds();
+        last   = page.GetCheckDownloadsButton().GetBounds();
 
         Assert::AreEqual ((LONG) (rect.left + kPadDip), state.left);
         Assert::IsTrue   (state.top > rect.top + kPadDip, L"the Machine state heading is above the checkbox");

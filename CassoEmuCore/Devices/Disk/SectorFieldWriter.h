@@ -42,6 +42,16 @@ public:
                                   SectorWritePolicy               policy,
                                   vector<SectorWriteError>     &  outErrors);
 
+    //  Sets the volume in every address field of whole tracks 0 to trackCount - 1
+    //  whose checksum is good, with a new checksum, the same way: only those
+    //  nibbles change, every track is checked first, and the image changes only
+    //  when all of them pass. An address field whose checksum fails is left as
+    //  it is.
+    static HRESULT      WriteVolume (DiskImage                 & image,
+                                     int                         trackCount,
+                                     Byte                        volume,
+                                     vector<SectorWriteError>  & outErrors);
+
     static std::string  Describe (const SectorWriteError & error);
 
 private:
@@ -61,5 +71,7 @@ private:
     static void  WriteNibble      (const FramedTrack & track, int nibbleIndex, Byte value, vector<Byte> & inOutCells);
     static void  BuildAfter       (const FramedTrack & track, const vector<Byte> & cells, SlotPlan & inOutPlan);
     static bool  IsVerified       (const vector<LocatedField> & before, const vector<LocatedField> & after, const vector<int> & written, const SlotPlan & plan);
+    static bool  PlanVolume       (const DiskImage & image, Byte volume, SlotPlan & inOutPlan);
+    static bool  IsVolumeVerified (const vector<LocatedField> & before, const vector<LocatedField> & after, Byte volume);
     static void  AddError         (const SectorWrite & write, int slot, SectorWriteFailure reason, vector<SectorWriteError> & inOutErrors);
 };

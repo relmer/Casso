@@ -116,7 +116,7 @@ void ConfigHandlers::RunScript (DebugSession & session, const std::string & cont
         }
 
         //  A blank line only ends the line assembler, as in batch.
-        if ((!isBlank || session.IsAssembling()) && (isBlank || line[firstNonBlank] != ';'))
+        if ((!isBlank || session.GetInterpreter().IsAssembling()) && (isBlank || line[firstNonBlank] != ';'))
         {
             modeBefore = session.GetMode();
             RunScriptLine (session, line, lineMode, result);
@@ -147,7 +147,7 @@ void ConfigHandlers::RunScript (DebugSession & session, const std::string & cont
 
     //  An A block the script leaves open ends with it, as a blank line
     //  would end it, so the next line typed is a command again.
-    if (session.IsAssembling())
+    if (session.GetInterpreter().IsAssembling())
     {
         RunScriptLine (session, "", lineMode, result);
     }
@@ -210,7 +210,7 @@ void ConfigHandlers::RunScriptLine (DebugSession & session, const std::string & 
 
 void ConfigHandlers::PrintDirectory (DebugSession & session, Reply & reply)
 {
-    std::wstring     directory = session.GetCurrentDirectory();
+    std::wstring     directory = session.GetHostFiles().GetCurrentDirectory();
     std::error_code  code;
 
 
@@ -238,7 +238,7 @@ void ConfigHandlers::PrintDirectory (DebugSession & session, Reply & reply)
 
 void ConfigHandlers::ChangeDirectory (DebugSession & session, const DebugCommand & command, Reply & reply)
 {
-    std::wstring  directory = session.ResolvePath (command.text);
+    std::wstring  directory = session.GetHostFiles().ResolvePath (command.text);
 
 
 
@@ -256,13 +256,43 @@ void ConfigHandlers::ChangeDirectory (DebugSession & session, const DebugCommand
         directory.pop_back();
     }
 
-    if (!session.CheckHostAccess (directory, HostAccess::Read, reply))
+    if (!session.GetHostFiles().CheckHostAccess (directory, HostAccess::Read, reply))
     {
         return;
     }
 
-    session.SetCurrentDirectory (directory);
+    session.GetHostFiles().SetCurrentDirectory (directory);
     PrintDirectory (session, reply);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ConfigHandlers::HasTextAfterQuotedName
+//
+//  Whether a name that starts with a quote has text after its closing quote,
+//  as "file" 3A00 does.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ConfigHandlers::HasTextAfterQuotedName (const std::string & name)
+{
+    size_t  first = name.find_first_not_of (" \t");
+    size_t  close = std::string::npos;
+
+
+
+    if (first == std::string::npos || (name[first] != '"' && name[first] != '\''))
+    {
+        return false;
+    }
+
+    close = name.find (name[first], first + 1);
+
+    return close != std::string::npos && name.find_first_not_of (" \t\r\n", close + 1) != std::string::npos;
 }
 
 
@@ -281,7 +311,7 @@ void ConfigHandlers::ChangeDirectory (DebugSession & session, const DebugCommand
 
 void ConfigHandlers::RunFile (DebugSession & session, const std::string & name, std::optional<CommandMode> mode, Reply & reply)
 {
-    IFileSystem  * files = session.GetFileSystem();
+    IFileSystem  * files = session.GetHostFiles().GetFileSystem();
     std::string    content;
     HRESULT        hr    = S_OK;
 
@@ -293,19 +323,26 @@ void ConfigHandlers::RunFile (DebugSession & session, const std::string & name, 
         return;
     }
 
+    if (HasTextAfterQuotedName (name))
+    {
+        reply.SetError (CommandStatus::Error, "invalid arguments",
+                        "LOAD and RUN run a script and take only its name. BLOAD \"file\" addr reads a file into memory.");
+        return;
+    }
+
     if (files == nullptr)
     {
         reply.SetError (CommandStatus::Error, "no file access", "This session cannot read or write host files.");
         return;
     }
 
-    session.NoteScriptRun (session.ResolvePath (name));
+    session.GetHostFiles().NoteScriptRun (session.GetHostFiles().ResolvePath (name));
 
-    hr = files->ReadAllText (session.ResolvePath (name), content);
+    hr = files->ReadAllText (session.GetHostFiles().ResolvePath (name), content);
 
     if (FAILED (hr))
     {
-        reply.SetError (CommandStatus::Error, "file not found", std::format ("{} could not be read.", session.GetFullPath (name)));
+        reply.SetError (CommandStatus::Error, "file not found", std::format ("{} could not be read.", session.GetHostFiles().GetFullPath (name)));
         return;
     }
 
@@ -339,7 +376,7 @@ void ConfigHandlers::RunFile (DebugSession & session, const std::string & name, 
 
 void ConfigHandlers::SaveAll (DebugSession & session, const DebugCommand & command, Reply & reply)
 {
-    IFileSystem  * files  = session.GetFileSystem();
+    IFileSystem  * files  = session.GetHostFiles().GetFileSystem();
     std::string    script;
     HRESULT        hr     = S_OK;
 
@@ -362,15 +399,15 @@ void ConfigHandlers::SaveAll (DebugSession & session, const DebugCommand & comma
     script += WatchHandlers::MakeScript (session, WatchListKind::ZeroPage);
     script += WatchHandlers::MakeScript (session, WatchListKind::Bookmark);
 
-    hr = files->WriteAllText (session.ResolvePath (command.text), script);
+    hr = files->WriteAllText (session.GetHostFiles().ResolvePath (command.text), script);
 
     if (FAILED (hr))
     {
-        reply.SetError (CommandStatus::Error, "file not written", std::format ("{} could not be written.", session.GetFullPath (command.text)));
+        reply.SetError (CommandStatus::Error, "file not written", std::format ("{} could not be written.", session.GetHostFiles().GetFullPath (command.text)));
         return;
     }
 
-    reply.data = MessageData { { std::format ("Saved the breakpoints, watches, zero-page pointers and bookmarks{}.", session.GetPathEcho (command.text, "to", reply)) } };
+    reply.data = MessageData { { std::format ("Saved the breakpoints, watches, zero-page pointers and bookmarks{}.", session.GetHostFiles().GetPathEcho (command.text, "to", reply)) } };
 }
 
 
@@ -508,9 +545,9 @@ void ConfigHandlers::InsertOrEject (DebugSession & session, const DebugCommand &
         return;
     }
 
-    path = session.ResolvePath (name);
+    path = session.GetHostFiles().ResolvePath (name);
 
-    if (!session.CheckHostAccess (path, HostAccess::Read, reply))
+    if (!session.GetHostFiles().CheckHostAccess (path, HostAccess::Read, reply))
     {
         return;
     }
@@ -610,7 +647,7 @@ void ConfigHandlers::Tape (DebugSession & session, const DebugCommand & command,
 
 void ConfigHandlers::InsertTape (DebugSession & session, TapeDeck & deck, const std::string & name, Reply & reply)
 {
-    IFileSystem           * files = session.GetFileSystem();
+    IFileSystem           * files = session.GetHostFiles().GetFileSystem();
     ITapeControl          * keys  = session.GetTapeControl();
     NullTapeAudioDecoder    mp3;
     TapeImage               image;
@@ -628,13 +665,13 @@ void ConfigHandlers::InsertTape (DebugSession & session, TapeDeck & deck, const 
 
     if (keys != nullptr)
     {
-        if (!session.CheckHostAccess (session.ResolvePath (name), HostAccess::Read, reply))
+        if (!session.GetHostFiles().CheckHostAccess (session.GetHostFiles().ResolvePath (name), HostAccess::Read, reply))
         {
             return;
         }
 
-        keys->InsertTapeFile (session.ResolvePath (name));
-        reply.data = MessageData { { std::format ("Loading the tape{}.", session.GetPathEcho (name, "from", reply)) } };
+        keys->InsertTapeFile (session.GetHostFiles().ResolvePath (name));
+        reply.data = MessageData { { std::format ("Loading the tape{}.", session.GetHostFiles().GetPathEcho (name, "from", reply)) } };
         return;
     }
 
@@ -644,11 +681,11 @@ void ConfigHandlers::InsertTape (DebugSession & session, TapeDeck & deck, const 
         return;
     }
 
-    hr = files->ReadAllText (session.ResolvePath (name), content);
+    hr = files->ReadAllText (session.GetHostFiles().ResolvePath (name), content);
 
     if (FAILED (hr))
     {
-        reply.SetError (CommandStatus::Error, "file not found", std::format ("{} could not be read.", session.GetFullPath (name)));
+        reply.SetError (CommandStatus::Error, "file not found", std::format ("{} could not be read.", session.GetHostFiles().GetFullPath (name)));
         return;
     }
 
@@ -662,7 +699,7 @@ void ConfigHandlers::InsertTape (DebugSession & session, TapeDeck & deck, const 
 
     deck.Insert (std::move (image));
 
-    reply.data = MessageData { { std::format ("Inserted the tape{}.", session.GetPathEcho (name, "from", reply)) } };
+    reply.data = MessageData { { std::format ("Inserted the tape{}.", session.GetHostFiles().GetPathEcho (name, "from", reply)) } };
 }
 
 

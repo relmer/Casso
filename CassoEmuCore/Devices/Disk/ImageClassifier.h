@@ -36,7 +36,7 @@ enum class ImageLayout
 {
     None,
     Sector,       // a 5.25-inch disk's sectors in DOS or ProDOS order: .dsk, .do, .po
-    Nibble,       // .nib, .nb2
+    Nibble,       // .nib, .nb2, .app
     Woz,
     Raw,          // blocks in ProDOS order with no header
     TwoImg,
@@ -122,15 +122,16 @@ public:
     static ImageFormFactor  GetBlockFormFactor (uint32_t blockCount);
 
 private:
-    static bool        IsExtensionIn    (std::wstring_view extension, std::span<const wchar_t * const> list);
-    static void        AppendMasks      (std::wstring & mask, std::span<const wchar_t * const> list);
-    static bool        HasSignature     (std::span<const Byte> head, std::string_view signature);
-    static ImageClass  MakeClassified   (ImageFormFactor formFactor, ImageLayout layout, uint64_t formattedBytes, uint32_t blockCount);
-    static ImageClass  MakeUnclassified ();
-    static ImageClass  ClassifyWoz      (std::span<const Byte> head);
-    static ImageClass  ClassifyTwoImg   (uint64_t fileBytes, std::span<const Byte> head);
-    static ImageClass  ClassifyDiskCopy (std::span<const Byte> head);
-    static ImageClass  ClassifyNibble   (uint64_t fileBytes);
-    static ImageClass  ClassifyRaw      (std::wstring_view extension, uint64_t fileBytes);
-    static ImageClass  ClassifyBlocks   (ImageLayout layout, uint64_t dataBytes);
+    static bool        IsExtensionIn     (std::wstring_view extension, std::span<const wchar_t * const> list);
+    static void        AppendMasks       (std::wstring & mask, std::span<const wchar_t * const> list);
+    static bool        HasSignature      (std::span<const Byte> head, std::string_view signature);
+    static ImageClass  MakeClassified    (ImageFormFactor formFactor, ImageLayout layout, uint64_t formattedBytes, uint32_t blockCount);
+    static ImageClass  MakeUnclassified  ();
+    static ImageClass  ClassifyWoz       (std::span<const Byte> head);
+    static ImageClass  ClassifyTwoImg    (uint64_t fileBytes, std::span<const Byte> head);
+    static ImageClass  ClassifyDiskCopy  (std::span<const Byte> head);
+    static ImageClass  ClassifyNibble    (uint64_t fileBytes);
+    static ImageClass  ClassifyTrackstar (uint64_t fileBytes, std::span<const Byte> head);
+    static ImageClass  ClassifyRaw       (std::wstring_view extension, uint64_t fileBytes);
+    static ImageClass  ClassifyBlocks    (ImageLayout layout, uint64_t dataBytes);
 };

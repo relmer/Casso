@@ -110,6 +110,8 @@ private:
         float     height  = 0.0f;
         float     lineH   = 0.0f;
         uint32_t  rowFill = 0;
+        uint32_t  above   = 0;   // a blended column's fill in the rows above and below
+        uint32_t  below   = 0;
         bool      isFirst = false;
         bool      isLast  = false;
         bool      isLit   = false;
@@ -120,6 +122,8 @@ private:
     void      PaintHeadingChevron (IDxuiPainter & painter, bool isOpen, float textX, float midY, float fontPx, uint32_t argb) const;
     void      PaintTextRuns       (IDxuiTextRenderer & text, const DxuiListViewTypes::Palette & pal, const DxuiListViewTypes::Cell & cell, const wchar_t * face, uint32_t argb, uint32_t under, const std::vector<std::tuple<int, int, uint32_t>> & bands, float textX, float textW, float top, float height) const;
     uint32_t  GetReadableInk      (uint32_t ink, uint32_t fill) const;
+    uint32_t  GetNeighborFill     (int row, size_t c) const;
+    void      FillBlended         (IDxuiPainter & painter, float x, float width, const CellSpot & place, uint32_t fill) const;
 
     //  Extends the selection from the row the drag began on to the row under
     //  the pointer.

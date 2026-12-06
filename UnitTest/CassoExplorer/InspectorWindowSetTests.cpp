@@ -1,8 +1,9 @@
 #include "Pch.h"
 
 #include "../EmuTests/FakeDiskFileIo.h"
+#include "../EmuTests/FakeImageWatcher.h"
 #include "CassoExplorer/InspectorWindowSet.h"
-#include "Machines/Apple2/Common/NibblizationLayer.h"
+#include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Ui/DiskInspector/IDiskInspectorHost.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -33,17 +34,23 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  What the set did to one window.
 struct FakeInspectorWindowLog
 {
-    int                   created      = 0;
-    int                   fronted      = 0;
-    int                   walkthroughs = 0;
-    int                   shown        = 0;
-    int                   frames       = 0;
-    int                   reloads      = 0;
-    int                   goneNotes    = 0;
-    vector<std::wstring>  compared;
-    const DxuiTheme     * theme        = nullptr;
-    IDiskInspectorHost  * host         = nullptr;
-    bool                  isPositioned = false;
+    int                     created      = 0;
+    int                     fronted      = 0;
+    int                     walkthroughs = 0;
+    int                     shown        = 0;
+    int                     frames       = 0;
+    int                     reloads      = 0;
+    int                     goneNotes    = 0;
+    int                     exitPrompts  = 0;
+    int                     closes       = 0;
+    int                     destroyed    = 0;
+    int                     maximized    = 0;
+    bool                    isExitOk     = true;
+    vector<std::wstring>    compared;
+    const DxuiTheme       * theme        = nullptr;
+    IDiskInspectorHost    * host         = nullptr;
+    bool                    isPositioned = false;
+    std::function<void()>   onExitPrompt;               // runs while the exit prompt is open
 };
 
 
@@ -51,6 +58,7 @@ class FakeInspectorWindow : public InspectorWindowSet::Window
 {
 public:
     explicit FakeInspectorWindow (FakeInspectorWindowLog & log) : m_log (log) {}
+    ~FakeInspectorWindow() override { m_log.destroyed++; }
 
     HRESULT  Create (HINSTANCE, HWND, const DxuiTheme * theme, IDiskInspectorHost * host) override { m_log.created++; m_log.theme = theme; m_log.host = host; return S_OK; }
     void     Front() override { m_log.fronted++; }
@@ -64,6 +72,9 @@ public:
     void     CompareWith (const std::wstring & pathB) override { m_log.compared.push_back (pathB); }
     void     ChangeTheme (const DxuiTheme * theme) override { m_log.theme = theme; }
     HWND     GetHwnd() const override { return nullptr; }
+    bool     ConfirmExit() override { m_log.exitPrompts++; if (m_log.onExitPrompt) { m_log.onExitPrompt(); } return m_log.isExitOk; }
+    void     Close() override { m_log.closes++; }
+    void     Maximize() override { m_log.maximized++; }
 
     static constexpr int  kSavedX = 321;
 
@@ -72,18 +83,7 @@ private:
 };
 
 
-class FakeImageWatcher : public IImageWatcher
-{
-public:
-    bool  Watch   (const std::string & directory, Callback callback) override { watched.push_back (directory); m_callback = std::move (callback); return true; }
-    void  Unwatch (const std::string & directory) override                    { unwatched.push_back (directory); }
 
-    vector<std::string>  watched;
-    vector<std::string>  unwatched;
-
-private:
-    Callback  m_callback;
-};
 
 
 TEST_CLASS (InspectorWindowSetTests)
@@ -208,6 +208,37 @@ public:
 
 
 
+    TEST_METHOD (ABlockWindowOpenedForAComparisonIsMaximizedAndItsPlacementNotSaved)
+    {
+        constexpr size_t  k800KBytes = 819200;
+
+        Rig           rig;
+        std::string   pathA = "C:\\Disks\\A.hdv";
+        std::string   pathC = "C:\\Disks\\C.hdv";
+
+
+
+        for (const std::string & path : { pathA, pathC })
+        {
+            rig.fileIo.files[path]  = vector<Byte> (k800KBytes);
+            rig.fileIo.stamps[path] = { k800KBytes, 1 };
+        }
+
+        Assert::AreEqual (S_OK, rig.set->Compare (nullptr, nullptr, L"C:\\Disks\\A.hdv", L"C:\\Disks\\B.hdv", rig.dark));
+        Assert::AreEqual (1, rig.blockLogs[0]->maximized, L"the comparison opens maximized");
+
+        rig.blockLogs[0]->host->OnInspectorClosed();
+        Assert::AreEqual (0, rig.prefs.x, L"its placement isn't saved for the windows that aren't comparisons");
+
+        Assert::AreEqual (S_OK, rig.Open (L"C:\\Disks\\C.hdv"));
+        Assert::AreEqual (0, rig.blockLogs[1]->maximized, L"a window opened for one image isn't maximized");
+
+        rig.blockLogs[1]->host->OnInspectorClosed();
+        Assert::AreEqual (FakeInspectorWindow::kSavedX, rig.prefs.x, L"its placement is saved");
+    }
+
+
+
     TEST_METHOD (ComparingFromAnOpenImageUsesItsWindow)
     {
         Rig  rig;
@@ -297,8 +328,8 @@ public:
 
 
 
-        rig.fileIo.files[path]  = vector<Byte> (NibblizationLayer::kImageByteSize, 0x11);
-        rig.fileIo.stamps[path] = FileStamp { NibblizationLayer::kImageByteSize, 1 };
+        rig.fileIo.files[path]  = vector<Byte> (NibbleFormat::kImageByteSize, 0x11);
+        rig.fileIo.stamps[path] = FileStamp { NibbleFormat::kImageByteSize, 1 };
 
         Assert::AreEqual (S_OK, rig.Open (kMist));
         (void) rig.logs[0]->host->PostInspectorRequest ({ InspectorRequestKind::CopyDisk, 0, 0, {}, -1 });
@@ -378,6 +409,34 @@ public:
 
 
 
+    TEST_METHOD (AClosedWindowIsNoLongerDrawnAndIsFreed)
+    {
+        Rig  rig;
+
+
+
+        Assert::AreEqual (S_OK, rig.Open (kMist));
+        Assert::AreEqual (S_OK, rig.Open (kGame));
+        Assert::IsTrue (rig.set->IsTimerRunning());
+
+        rig.logs[0]->host->OnInspectorClosed();
+        rig.set->Tick();
+        rig.set->Tick();
+
+        Assert::AreEqual (0, rig.logs[0]->frames, L"a closed window isn't drawn");
+        Assert::AreEqual (1, rig.logs[0]->destroyed, L"a closed window is freed");
+        Assert::AreEqual (2, rig.logs[1]->frames);
+        Assert::IsTrue (rig.set->IsTimerRunning(), L"the timer runs while a window is open");
+
+        rig.logs[1]->host->OnInspectorClosed();
+        rig.set->Tick();
+
+        Assert::AreEqual (1, rig.logs[1]->destroyed);
+        Assert::IsFalse (rig.set->IsTimerRunning(), L"the timer stops with no window open");
+    }
+
+
+
     TEST_METHOD (EveryWindowClosesWithTheApp)
     {
         Rig  rig;
@@ -392,6 +451,68 @@ public:
         Assert::AreEqual ((size_t) 0, rig.set->GetCount());
         Assert::AreEqual (FakeInspectorWindow::kSavedX, rig.prefs.x);
         Assert::AreEqual ((size_t) 2, rig.watcher.unwatched.size());
+        Assert::AreEqual (1, rig.logs[0]->closes, L"each window is hidden as the app exits");
+        Assert::AreEqual (1, rig.logs[1]->destroyed);
+        Assert::IsFalse (rig.set->IsTimerRunning());
+    }
+
+
+
+    TEST_METHOD (ExitPromptsInEveryWindowAndStopsOnCancel)
+    {
+        Rig  rig;
+
+
+
+        Assert::AreEqual (S_OK, rig.Open (kMist));
+        Assert::AreEqual (S_OK, rig.Open (kBandits));
+        Assert::AreEqual (S_OK, rig.Open (kGame));
+
+        Assert::IsTrue (rig.set->ConfirmExit());
+        Assert::AreEqual (1, rig.logs[2]->exitPrompts, L"the last window prompts too, not only the first");
+
+        rig.logs[1]->isExitOk = false;
+
+        Assert::IsFalse (rig.set->ConfirmExit());
+        Assert::AreEqual (2, rig.logs[1]->exitPrompts);
+        Assert::AreEqual (1, rig.logs[2]->exitPrompts, L"a Cancel stops the prompts that follow it");
+        Assert::AreEqual ((size_t) 3, rig.set->GetCount(), L"a canceled exit closes no window");
+    }
+
+
+
+    TEST_METHOD (ExitWhileAPromptIsOpenPromptsOnce)
+    {
+        Rig   rig;
+        bool  isInnerExit = true;
+
+
+
+        Assert::AreEqual (S_OK, rig.Open (kMist));
+        rig.logs[0]->onExitPrompt = [&rig, &isInnerExit] () { isInnerExit = rig.set->ConfirmExit(); };
+
+        Assert::IsTrue  (rig.set->ConfirmExit(), L"Discard in the open prompt lets the exit finish");
+        Assert::IsFalse (isInnerExit, L"a second close while the prompt is open stops there");
+        Assert::AreEqual (1, rig.logs[0]->exitPrompts);
+
+        rig.set->CloseAll();
+
+        Assert::AreEqual (1, rig.logs[0]->closes);
+        Assert::AreEqual ((size_t) 0, rig.set->GetCount());
+    }
+
+
+    TEST_METHOD (ExitPassesOverAClosedWindow)
+    {
+        Rig  rig;
+
+
+
+        Assert::AreEqual (S_OK, rig.Open (kMist));
+        rig.logs[0]->host->OnInspectorClosed();
+
+        Assert::IsTrue (rig.set->ConfirmExit());
+        Assert::AreEqual (0, rig.logs[0]->exitPrompts);
     }
 
 
@@ -455,7 +576,10 @@ public:
 
     TEST_METHOD (OnlyTheFormatsTheInspectorReadsCanBeInspected)
     {
-        for (const wchar_t * path : { L"a.dsk", L"a.DO", L"a.po", L"a.nib", L"a.nb2", L"a.woz", L"a.2mg", L"a.hdv", L"a.dc42", L"a.image" })
+        //  A track image in a gzip file or a ZIP is accepted by its name, and
+        //  the file isn't opened.
+        for (const wchar_t * path : { L"a.dsk", L"a.DO", L"a.po", L"a.nib", L"a.nb2", L"a.woz", L"a.2mg", L"a.hdv", L"a.dc42", L"a.image",
+                                      L"a.dsk.gz", L"a.WOZ.gz", L"set.zip|disks/a.do" })
         {
             Assert::IsTrue (InspectorWindowSet::CanInspect (path), path);
         }

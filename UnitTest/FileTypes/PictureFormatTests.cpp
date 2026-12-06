@@ -112,6 +112,136 @@ public:
 
 
 
+TEST_CLASS (SuperHiResRenderTests)
+{
+public:
+
+    TEST_METHOD (Render_PixelAspectFollowsTheMode)
+    {
+        SuperHiRes::Screen  screen;
+        DecodedFile         file;
+
+
+
+        screen.lines = 2;
+        screen.pixels.assign (2 * screen.bytesPerLine, 0);
+        screen.scbs.assign (2, 0);
+        screen.palettes.resize (16);
+
+        SuperHiRes::Render (screen, file);
+        Assert::AreEqual (320,                          file.width);
+        Assert::AreEqual (SuperHiRes::kPixelAspect320,  file.pixelAspect);
+
+        screen.scbs[1] = 0x80;
+        SuperHiRes::Render (screen, file);
+        Assert::AreEqual (640,                          file.width);
+        Assert::AreEqual (SuperHiRes::kPixelAspect640,  file.pixelAspect, L"a line in 640 mode");
+    }
+
+
+    //  A Paintworks file: a palette, background color 15, blank patterns,
+    //  and `lines` lines of one color in runs of 256 bytes.
+    static std::vector<Byte> MakePaintworks (size_t lines)
+    {
+        std::vector<Byte>  bytes;
+
+
+
+        for (int color = 0; color < 16; color++)
+        {
+            bytes.push_back ((Byte) (color * 0x11));
+            bytes.push_back ((Byte) color);
+        }
+
+        bytes.push_back (15);
+        bytes.push_back (0);
+        bytes.resize (0x222, 0xFF);
+
+        for (size_t run = 0; run < lines * 160 / 256; run++)
+        {
+            bytes.push_back (0xFF);
+            bytes.push_back (0x11);
+        }
+
+        return bytes;
+    }
+
+
+    static FileFacts MakePnt (Word auxType)
+    {
+        FileFacts  facts;
+
+
+
+        facts.volume     = VolumeKind::ProDos;
+        facts.type       = 0xC0;
+        facts.auxType    = auxType;
+        facts.hasAuxType = true;
+
+        return facts;
+    }
+
+
+    TEST_METHOD (MatchesPaintworks_OfAnUnclaimedAuxType_ByItsLayout)
+    {
+        std::vector<Byte>  picture = MakePaintworks (200);
+        std::vector<Byte>  bad     = picture;
+        DecodedFile        file;
+        std::wstring       error;
+
+
+
+        Assert::IsTrue  (SuperHiRes::MatchesPaintworks (MakePnt (0x8000), picture), L"Draw Plus's aux type");
+        Assert::IsFalse (SuperHiRes::MatchesPaintworks (MakePnt (0x0001), picture), L"a packed screen's aux type");
+        Assert::IsFalse (SuperHiRes::MatchesPacked     (MakePnt (0x8000), picture));
+
+        AssertSucceeded  (SuperHiRes::DecodePaintworks (picture, MakePnt (0x8000), DecodeOptions(), file, error));
+        Assert::AreEqual (200, file.height);
+
+        bad[1] = 0x10;
+        Assert::IsFalse (SuperHiRes::MatchesPaintworks (MakePnt (0x8000), bad), L"a color word with a top bit set");
+
+        bad    = picture;
+        bad[32] = 16;
+        Assert::IsFalse (SuperHiRes::MatchesPaintworks (MakePnt (0x8000), bad), L"a background color past the palette");
+
+        Assert::IsFalse (SuperHiRes::MatchesPaintworks (MakePnt (0x8000), MakePaintworks (100)), L"too few lines");
+        Assert::IsFalse (SuperHiRes::MatchesPaintworks (MakePnt (0x8000), MakePaintworks (420)), L"bytes left past 400 lines");
+
+        bad = MakePaintworks (220);
+        bad.pop_back();
+        Assert::IsTrue (SuperHiRes::MatchesPaintworks (MakePnt (0x8000), bad), L"a last run cut short");
+    }
+
+
+    TEST_METHOD (MatchesPacked_OfAnUnclaimedAuxType_ByItsLayout)
+    {
+        std::vector<Byte>  screen;
+        std::vector<Byte>  preferred = { 9, 0, 0, 0, 4, 'M', 'A', 'I', 'N', 8, 0, 0, 0, 3, 'X', 'Y', 'Z' };
+
+
+
+        for (size_t run = 0; run < SuperHiRes::kScreenBytes / 256; run++)
+        {
+            screen.push_back (0xFF);
+            screen.push_back (0x00);
+        }
+
+        Assert::IsTrue  (SuperHiRes::MatchesPacked     (MakePnt (0x8000), screen), L"a packed screen");
+        Assert::IsFalse (SuperHiRes::MatchesPaintworks (MakePnt (0x8000), screen));
+        Assert::IsTrue  (SuperHiRes::MatchesPacked     (MakePnt (0x8000), preferred), L"Apple Preferred blocks");
+
+        screen.push_back (0x00);
+        Assert::IsFalse (SuperHiRes::MatchesPacked (MakePnt (0x8000), screen), L"a byte left over");
+
+        preferred[0] = 10;
+        Assert::IsFalse (SuperHiRes::MatchesPacked (MakePnt (0x8000), preferred), L"blocks that don't fill the file");
+        Assert::IsFalse (SuperHiRes::MatchesPacked (MakePnt (0x8000), std::vector<Byte> (64, 0x41)), L"neither layout");
+    }
+};
+
+
+
 TEST_CLASS (Lz4fhTests)
 {
 public:

@@ -71,7 +71,11 @@ public:
     // be called from any thread and posts (UINT) AppMessage::ShellPasteText; the window calls
     // DeliverQueuedPaste for it on the UI thread.
     void  QueuePasteText     (const std::wstring & text);
-    void  DeliverQueuedPaste ();
+
+    // The characters queued by QueuePasteText or pasted that the guest
+    // hasn't read yet.
+    size_t  GetPasteRemaining  ();
+    void    DeliverQueuedPaste ();
 
     // Hands the //e keyboard the real time that has passed since the previous
     // CPU-thread frame, which is what its auto-repeat cadence runs on. Not

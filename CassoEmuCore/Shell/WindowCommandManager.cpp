@@ -56,6 +56,15 @@
 
 
 
+//  A command's case in a handler's switch. While IsHandled probes, the case
+//  returns before its body, so a command with a case is found without
+//  running it.
+#define COMMAND_CASE(id)  case id: if (m_isProbing) { return true; }
+
+
+
+
+
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  File-scope helpers
@@ -200,13 +209,18 @@ WindowCommandRoute WindowCommandManager::GetCommandRoute (int id)
     else if (id >= IDM_VIEW_COLOR     && id <= IDM_VIEW_SETTINGS)           { route = WindowCommandRoute::View; }
     else if (id == IDM_VIEW_DRIVE_STRIP)                                   { route = WindowCommandRoute::View; }
     else if (id == IDM_VIEW_AUTOHIDE_DRIVES)                               { route = WindowCommandRoute::View; }
+    else if (id == IDM_VIEW_STATUS_BAR)                                    { route = WindowCommandRoute::View; }
+    else if (id == IDM_VIEW_MONITOR_FRAME || id == IDM_VIEW_SWITCH_BAR)    { route = WindowCommandRoute::View; }
     else if (id == IDM_VIEW_FLOPPIES_ON_DESK || id == IDM_VIEW_HARD_DISKS_ON_DESK) { route = WindowCommandRoute::View; }
+    else if (id == IDM_VIEW_RECORDER_ON_DESK)                              { route = WindowCommandRoute::View; }
+    else if (id == IDM_VIEW_ZOOM_IN || id == IDM_VIEW_ZOOM_OUT)            { route = WindowCommandRoute::View; }
     else if (id == IDM_VIEW_FLOPPY_PAIR_BESIDE)                            { route = WindowCommandRoute::View; }
     else if (id == IDM_VIEW_FRAME_RATE)                                    { route = WindowCommandRoute::View; }
     else if (id == IDM_VIEW_SCENE_VIEW)                                    { route = WindowCommandRoute::View; }
     else if (id == IDM_VIEW_DEBUGGER)                                      { route = WindowCommandRoute::View; }
     else if (id == IDM_DEBUG_RESTART)                                      { route = WindowCommandRoute::View; }
     else if (id == IDM_VIEW_CONTROLLER_SETTINGS)                           { route = WindowCommandRoute::View; }
+    else if (id == IDM_VIEW_CRT_SETTINGS)                                  { route = WindowCommandRoute::View; }
     else if (id == IDM_DEBUG_SAVE_TRACE)                                   { route = WindowCommandRoute::Machine; }
     else if (id == IDM_PRINTER_DISCARD)                                    { route = WindowCommandRoute::Printer; }
     else if (id == IDM_PRINTER_COPY)                                       { route = WindowCommandRoute::Printer; }
@@ -245,24 +259,93 @@ bool WindowCommandManager::OnCommand (HWND hwnd, int id)
 {
     UNREFERENCED_PARAMETER (hwnd);
 
-    switch (GetCommandRoute (id))
-    {
-        case WindowCommandRoute::File:                OnFileCommand (id);                             break;
-        case WindowCommandRoute::Edit:                OnEditCommand (id);                             break;
-        case WindowCommandRoute::Machine:             OnMachineCommand (id);                          break;
-        case WindowCommandRoute::Disk:                OnDiskCommand (id);                             break;
-        case WindowCommandRoute::View:                OnViewCommand (id);                             break;
-        case WindowCommandRoute::Printer:             m_shell.m_printer->OnPrinterCommand (id);       break;
-        case WindowCommandRoute::PrinterPreview:      m_shell.m_printer->ShowPrinterPanel();          break;
-        case WindowCommandRoute::PrinterModernSent:   m_shell.m_printer->OnModernPrintResult (true);  break;
-        case WindowCommandRoute::PrinterModernFailed: m_shell.m_printer->OnModernPrintResult (false); break;
-        case WindowCommandRoute::Help:                OnHelpCommand (id);                             break;
-        case WindowCommandRoute::ExternalDrive:       OnExternalDriveCommand (id);                    break;
-        case WindowCommandRoute::MouseConnect:        OnMouseConnectCommand (id);                     break;
-        case WindowCommandRoute::None:                                                                break;
-    }
+    (void) Dispatch (id);
 
     return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsHandled
+//
+//  Whether the command's route leads to a handler with a case for it. The
+//  probe returns from the case before its body, so nothing runs.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool WindowCommandManager::IsHandled (int id)
+{
+    bool  handled = false;
+
+
+
+    m_isProbing = true;
+    handled     = Dispatch (id);
+    m_isProbing = false;
+
+    return handled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Dispatch
+//
+//  Runs the command's handler. The printer, external drive and mouse routes
+//  each have one handler for every id routed to them, so a probe of those
+//  routes ends at the route.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool WindowCommandManager::Dispatch (int id)
+{
+    WindowCommandRoute  route   = GetCommandRoute (id);
+    bool                handled = false;
+
+
+
+    switch (route)
+    {
+        case WindowCommandRoute::File:    handled = OnFileCommand    (id); break;
+        case WindowCommandRoute::Edit:    handled = OnEditCommand    (id); break;
+        case WindowCommandRoute::Machine: handled = OnMachineCommand (id); break;
+        case WindowCommandRoute::Disk:    handled = OnDiskCommand    (id); break;
+        case WindowCommandRoute::View:    handled = OnViewCommand    (id); break;
+        case WindowCommandRoute::Help:    handled = OnHelpCommand    (id); break;
+        case WindowCommandRoute::None:                                     break;
+
+        default:
+        {
+            handled = true;
+
+            if (m_isProbing)
+            {
+                break;
+            }
+
+            switch (route)
+            {
+                case WindowCommandRoute::Printer:             m_shell.m_printer->OnPrinterCommand (id);       break;
+                case WindowCommandRoute::PrinterPreview:      m_shell.m_printer->ShowPrinterPanel();          break;
+                case WindowCommandRoute::PrinterModernSent:   m_shell.m_printer->OnModernPrintResult (true);  break;
+                case WindowCommandRoute::PrinterModernFailed: m_shell.m_printer->OnModernPrintResult (false); break;
+                case WindowCommandRoute::ExternalDrive:       OnExternalDriveCommand (id);                    break;
+                case WindowCommandRoute::MouseConnect:        OnMouseConnectCommand (id);                     break;
+                default:                                                                                      break;
+            }
+
+            break;
+        }
+    }
+
+    return handled;
 }
 
 
@@ -347,6 +430,13 @@ void WindowCommandManager::OnExternalDriveCommand (int id)
         fChanged = true;
     }
 
+    if (m_shell.m_machine.GetConfig().SetDiskPortAttached (connected))
+    {
+        fChanged = true;
+    }
+
+    m_shell.m_machine.GetDiskStore().SetDriveAttached (6, 1, m_shell.m_machine.GetConfig().IsDiskDriveAttached (6, 1));
+
     if (!fChanged)
     {
         return;
@@ -376,23 +466,23 @@ void WindowCommandManager::OnExternalDriveCommand (int id)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void WindowCommandManager::OnFileCommand (int id)
+bool WindowCommandManager::OnFileCommand (int id)
 {
     switch (id)
     {
-        case IDM_FILE_OPEN:
+        COMMAND_CASE (IDM_FILE_OPEN)
         {
             m_shell.ShowMachinePicker();
             break;
         }
 
-        case IDM_FILE_SAVE_STATE:
+        COMMAND_CASE (IDM_FILE_SAVE_STATE)
         {
             m_shell.ShowSaveStateDialog();
             break;
         }
 
-        case IDM_FILE_LOAD_STATE:
+        COMMAND_CASE (IDM_FILE_LOAD_STATE)
         {
             m_shell.ShowLoadStateDialog();
             break;
@@ -400,12 +490,14 @@ void WindowCommandManager::OnFileCommand (int id)
 
         // Through WM_CLOSE like every other way out, so the automatic state's
         // prompt runs for this one too.
-        case IDM_FILE_EXIT:
+        COMMAND_CASE (IDM_FILE_EXIT)
         {
             PostMessageW (m_shell.m_hwnd, WM_CLOSE, 0, 0);
             break;
         }
     }
+
+    return !m_isProbing;
 }
 
 
@@ -418,11 +510,11 @@ void WindowCommandManager::OnFileCommand (int id)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void WindowCommandManager::OnEditCommand (int id)
+bool WindowCommandManager::OnEditCommand (int id)
 {
     switch (id)
     {
-        case IDM_EDIT_COPY_TEXT:
+        COMMAND_CASE (IDM_EDIT_COPY_TEXT)
         {
             // Main RAM comes in only where an MMU banks it: there the bus may
             // be serving aux at the text page.
@@ -430,18 +522,20 @@ void WindowCommandManager::OnEditCommand (int id)
             break;
         }
 
-        case IDM_EDIT_COPY_SCREENSHOT:
+        COMMAND_CASE (IDM_EDIT_COPY_SCREENSHOT)
         {
             m_shell.m_renderer->TakeScreenshot();
             break;
         }
 
-        case IDM_EDIT_PASTE:
+        COMMAND_CASE (IDM_EDIT_PASTE)
         {
             m_shell.m_input->PasteClipboardText();
             break;
         }
     }
+
+    return !m_isProbing;
 }
 
 
@@ -473,12 +567,12 @@ void WindowCommandManager::OnEditCommand (int id)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void WindowCommandManager::OnMachineCommand (int id)
+bool WindowCommandManager::OnMachineCommand (int id)
 {
     switch (id)
     {
-        case IDM_MACHINE_RESET:
-        case IDM_MACHINE_POWERCYCLE:
+        COMMAND_CASE (IDM_MACHINE_RESET)
+        COMMAND_CASE (IDM_MACHINE_POWERCYCLE)
         {
             if (id == IDM_MACHINE_RESET)
             {
@@ -499,7 +593,7 @@ void WindowCommandManager::OnMachineCommand (int id)
             break;
         }
 
-        case IDM_MACHINE_PAUSE:
+        COMMAND_CASE (IDM_MACHINE_PAUSE)
         {
             constexpr std::chrono::milliseconds  kParkWait { 100 };
             bool                                 isParked  = false;
@@ -527,7 +621,7 @@ void WindowCommandManager::OnMachineCommand (int id)
             break;
         }
 
-        case IDM_DEBUG_SAVE_TRACE:
+        COMMAND_CASE (IDM_DEBUG_SAVE_TRACE)
         {
             // The ring belongs to the CPU thread, and pausing only sets a
             // flag, so the write is queued to run there between slices.
@@ -543,7 +637,7 @@ void WindowCommandManager::OnMachineCommand (int id)
             break;
         }
 
-        case IDM_MACHINE_STEP:
+        COMMAND_CASE (IDM_MACHINE_STEP)
         {
             if (! m_shell.m_cpuManager.IsPaused())
             {
@@ -556,25 +650,25 @@ void WindowCommandManager::OnMachineCommand (int id)
             break;
         }
 
-        case IDM_MACHINE_SPEED_1X:
+        COMMAND_CASE (IDM_MACHINE_SPEED_1X)
         {
             m_shell.m_cpuManager.SetSpeedMode (SpeedMode::Authentic, SpeedChooser::User);
             break;
         }
 
-        case IDM_MACHINE_SPEED_2X:
+        COMMAND_CASE (IDM_MACHINE_SPEED_2X)
         {
             m_shell.m_cpuManager.SetSpeedMode (SpeedMode::Double, SpeedChooser::User);
             break;
         }
 
-        case IDM_MACHINE_SPEED_MAX:
+        COMMAND_CASE (IDM_MACHINE_SPEED_MAX)
         {
             m_shell.m_cpuManager.SetSpeedMode (SpeedMode::Maximum, SpeedChooser::User);
             break;
         }
 
-        case IDM_MACHINE_INFO:
+        COMMAND_CASE (IDM_MACHINE_INFO)
         {
             DialogDefinition  def;
 
@@ -599,18 +693,20 @@ void WindowCommandManager::OnMachineCommand (int id)
             break;
         }
 
-        case IDM_MACHINE_ARROWS_JOYSTICK:
+        COMMAND_CASE (IDM_MACHINE_ARROWS_JOYSTICK)
         {
             m_shell.m_input->ToggleInputMappingMode (InputMappingMode::Joystick);
             break;
         }
 
-        case IDM_MACHINE_ARROWS_PADDLE:
+        COMMAND_CASE (IDM_MACHINE_ARROWS_PADDLE)
         {
             m_shell.m_input->ToggleInputMappingMode (InputMappingMode::Paddle);
             break;
         }
     }
+
+    return !m_isProbing;
 }
 
 
@@ -621,7 +717,7 @@ void WindowCommandManager::OnMachineCommand (int id)
 //
 //  OnViewCommand
 //
-//  The View menu: monitor color, fullscreen, reset window size, the debug
+//  The View menu: monitor color, fullscreen, zoom, reset window size, the debug
 //  panels, and Settings.
 //
 //  Color mode is stored with release ordering because the CPU thread reads it
@@ -648,42 +744,35 @@ void WindowCommandManager::OnMachineCommand (int id)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void WindowCommandManager::OnViewCommand (int id)
+bool WindowCommandManager::OnViewCommand (int id)
 {
-    HMONITOR    hMon  = nullptr;
-    MONITORINFO mi    = { sizeof (mi) };
-    int         w     = 0;
-    int         h     = 0;
-
-
-
     switch (id)
     {
-        case IDM_VIEW_COLOR:
+        COMMAND_CASE (IDM_VIEW_COLOR)
         {
             m_shell.m_renderer->SetColorMode (ColorMode::Color);
             break;
         }
 
-        case IDM_VIEW_GREEN:
+        COMMAND_CASE (IDM_VIEW_GREEN)
         {
             m_shell.m_renderer->SetColorMode (ColorMode::GreenMono);
             break;
         }
 
-        case IDM_VIEW_AMBER:
+        COMMAND_CASE (IDM_VIEW_AMBER)
         {
             m_shell.m_renderer->SetColorMode (ColorMode::AmberMono);
             break;
         }
 
-        case IDM_VIEW_WHITE:
+        COMMAND_CASE (IDM_VIEW_WHITE)
         {
             m_shell.m_renderer->SetColorMode (ColorMode::WhiteMono);
             break;
         }
 
-        case IDM_VIEW_FULLSCREEN:
+        COMMAND_CASE (IDM_VIEW_FULLSCREEN)
         {
             RECT  rcClient = {};
 
@@ -704,7 +793,7 @@ void WindowCommandManager::OnViewCommand (int id)
             break;
         }
 
-        case IDM_VIEW_FRAME_RATE:
+        COMMAND_CASE (IDM_VIEW_FRAME_RATE)
         {
             // Persisted, so the choice outlives the session in either build.
             m_shell.m_settings->GetPrefs().showFrameRate = !m_shell.m_settings->GetPrefs().showFrameRate;
@@ -712,33 +801,71 @@ void WindowCommandManager::OnViewCommand (int id)
             break;
         }
 
-        case IDM_VIEW_SCENE_VIEW:
+        COMMAND_CASE (IDM_VIEW_SCENE_VIEW)
         {
             m_shell.m_settings->GetPrefs().showSceneView = !m_shell.m_settings->GetPrefs().showSceneView;
             m_shell.m_settings->SaveGlobalPrefs();
             break;
         }
 
-        case IDM_VIEW_AUTOHIDE_DRIVES:
+        // Either one changes what is on the desk and how much room the scene
+        // has, so the scene is reset to frame it, as Ctrl+0 does.
+        COMMAND_CASE (IDM_VIEW_AUTOHIDE_DRIVES)
         {
             m_shell.m_chrome->SetAutoHideDrives (!m_shell.m_settings->GetPrefs().autoHideDrives);
+            m_shell.m_scene->ResetSceneView();
             break;
         }
 
-        case IDM_VIEW_FLOPPIES_ON_DESK:
-        case IDM_VIEW_HARD_DISKS_ON_DESK:
+        // The picture shrinks or grows by the bar's height. The window size
+        // is the same, as for a notice.
+        COMMAND_CASE (IDM_VIEW_STATUS_BAR)
         {
-            m_shell.m_scene->ToggleClassOnDesk ((id == IDM_VIEW_FLOPPIES_ON_DESK) ? DeskDriveClass::Floppy : DeskDriveClass::HardDisk);
+            m_shell.m_settings->GetPrefs().showStatusBar = !m_shell.m_settings->GetPrefs().showStatusBar;
+            m_shell.m_settings->SaveGlobalPrefs();
+            m_shell.m_chrome->ReflowChromeForChangeBand();
             break;
         }
 
-        case IDM_VIEW_FLOPPY_PAIR_BESIDE:
+        COMMAND_CASE (IDM_VIEW_MONITOR_FRAME)
+        {
+            m_shell.m_chrome->SetCrtMonitorEnabled (!m_shell.m_settings->GetPrefs().crtMonitor);
+            break;
+        }
+
+        // The picture grows or shrinks by the bar's height, as for the status
+        // bar.
+        COMMAND_CASE (IDM_VIEW_SWITCH_BAR)
+        {
+            m_shell.m_chrome->SetSwitchBarShown (!m_shell.m_settings->GetPrefs().showSwitchBar);
+            break;
+        }
+
+        COMMAND_CASE (IDM_VIEW_FLOPPIES_ON_DESK)
+        COMMAND_CASE (IDM_VIEW_HARD_DISKS_ON_DESK)
+        {
+            // A move changes what the scene has to fit, so the view and the
+            // window are reset as Ctrl+0 resets them.
+            m_shell.m_scene->ToggleClassOnDesk ((id == IDM_VIEW_FLOPPIES_ON_DESK) ? DeskDriveClass::Floppy : DeskDriveClass::HardDisk);
+            OnViewCommand (IDM_VIEW_RESET_SIZE);
+            break;
+        }
+
+        COMMAND_CASE (IDM_VIEW_RECORDER_ON_DESK)
+        {
+            m_shell.m_scene->ToggleRecorderOnDesk();
+            OnViewCommand (IDM_VIEW_RESET_SIZE);
+            break;
+        }
+
+        COMMAND_CASE (IDM_VIEW_FLOPPY_PAIR_BESIDE)
         {
             m_shell.m_scene->ToggleFloppyPairBeside();
+            OnViewCommand (IDM_VIEW_RESET_SIZE);
             break;
         }
 
-        case IDM_VIEW_RESET_SIZE:
+        COMMAND_CASE (IDM_VIEW_RESET_SIZE)
         {
             // One key puts everything back: the machine faces front at its
             // default zoom, and the window goes to 100%. Splitting these
@@ -753,110 +880,42 @@ void WindowCommandManager::OnViewCommand (int id)
 
             if (!m_shell.m_renderer->GetD3D().IsFullscreen())
             {
-                RECT  rcCurrentClient = {};
-                RECT  rcCurrentWindow = {};
-                int   desiredClientW  = 0;
-                int   desiredClientH  = 0;
-                int   ncOverheadW     = 0;
-                int   ncOverheadH     = 0;
+                SIZE  desired = m_shell.m_window->GetClientSizeForFramebufferPx (
+                                    kFramebufferWidthPx,
+                                    kFramebufferHeightPx);
 
-
-                // Leave the maximized state before sizing. SetWindowPos on a
-                // zoomed window moves and resizes it but leaves WS_MAXIMIZE
-                // set, so the window keeps claiming to be maximized: the
-                // caption still offers Restore, and the next Restore snaps
-                // back to a stale rect. Restoring first also makes the
-                // non-client measurement below describe the presentation the
-                // window is about to have.
-                if (IsZoomed (m_shell.m_hwnd))
-                {
-                    ShowWindow (m_shell.m_hwnd, SW_RESTORE);
-                }
-
-                // Target client area: framebuffer at the current DPI
-                // (linear scale), with the chrome band insets summed by
-                // the single source of truth. EmulatorShell::
-                // GetClientSizeForFramebufferPx owns the framebuffer scale
-                // policy -- see it for the one-line toggle to switch to
-                // integer-only scaling.
-                {
-                    SIZE  desired = m_shell.m_window->GetClientSizeForFramebufferPx (
-                                        kFramebufferWidthPx,
-                                        kFramebufferHeightPx);
-                    desiredClientW = (int) desired.cx;
-                    desiredClientH = (int) desired.cy;
-                }
-
-                // Measure the current window's non-client overhead and
-                // size the new window from that, rather than computing
-                // it theoretically with AdjustWindowRectExForDpi. Our
-                // WM_NCCALCSIZE handler doesn't match the stock
-                // calculation, so the AdjustWindowRect path used to
-                // land on a wrong size and need a follow-up nudge --
-                // and that nudge was visible as a jitter on every
-                // Ctrl+0 press. Style/DPI don't change between the
-                // measurement and the SetWindowPos, so the real
-                // overhead is a stable input.
-                if (GetClientRect (m_shell.m_hwnd, &rcCurrentClient) && GetWindowRect (m_shell.m_hwnd, &rcCurrentWindow))
-                {
-                    ncOverheadW = (rcCurrentWindow.right  - rcCurrentWindow.left)
-                                  - (rcCurrentClient.right  - rcCurrentClient.left);
-                    ncOverheadH = (rcCurrentWindow.bottom - rcCurrentWindow.top)
-                                  - (rcCurrentClient.bottom - rcCurrentClient.top);
-                }
-
-                w = desiredClientW + ncOverheadW;
-                h = desiredClientH + ncOverheadH;
-
-                // The 100%-emulator framing can ask for a window larger than
-                // the display -- more so now that the scene is a full desk
-                // rather than a bare framebuffer. Fit the SIZE to the work
-                // area, uniformly, so an oversized reset shrinks to the
-                // monitor instead of running off it.
-                //
-                // Only the size: SWP_NOMOVE holds the top-left where the
-                // user dragged it. Resetting the view used to re-center the
-                // window on its monitor, which moved a window the user had
-                // deliberately parked -- a reset of the VIEW has no business
-                // moving the window. Keeping the top-left is also what keeps
-                // the caption reachable, which is why the fit needs no
-                // position rule of its own any more.
-                hMon = DxuiDisplay::Get().MonitorFromWindow (m_shell.m_hwnd, MONITOR_DEFAULTTONEAREST);
-
-                if (hMon != nullptr && GetMonitorInfo (hMon, &mi))
-                {
-                    RECT  sized = WindowPlacementProfile::FitToWorkArea (mi.rcWork, w, h);
-
-                    w = (int) (sized.right  - sized.left);
-                    h = (int) (sized.bottom - sized.top);
-
-                    SetWindowPos (m_shell.m_hwnd, nullptr, 0, 0, w, h, SWP_NOZORDER | SWP_NOMOVE);
-
-                    // Persisted here because nothing else will: placement is saved
-                    // only at the end of the OS drag loop or on a user maximize or
-                    // restore, precisely so a programmatic SetWindowPos cannot
-                    // stomp it. This one is the user's, so it has to say so.
-                    m_shell.m_window->GetWindowManager().SaveWindowPlacement (m_shell.m_hwnd, false);
-                }
+                SetWindowClientSize ((int) desired.cx, (int) desired.cy);
             }
 
             break;
         }
 
-        case IDM_VIEW_DEBUGGER:
+        COMMAND_CASE (IDM_VIEW_ZOOM_IN)
+        {
+            ZoomWindow (kZoomStepPercent);
+            break;
+        }
+
+        COMMAND_CASE (IDM_VIEW_ZOOM_OUT)
+        {
+            ZoomWindow (-kZoomStepPercent);
+            break;
+        }
+
+        COMMAND_CASE (IDM_VIEW_DEBUGGER)
         {
             m_shell.m_debugger->OpenDebuggerWindow();
             break;
         }
 
-        case IDM_VIEW_DISK2_LOG:
-        case IDM_VIEW_INPUT_LOG:
+        COMMAND_CASE (IDM_VIEW_DISK2_LOG)
+        COMMAND_CASE (IDM_VIEW_INPUT_LOG)
         {
             m_shell.m_debugger->OpenDebuggerLog ((id == IDM_VIEW_DISK2_LOG) ? DebugLogKind::Disk : DebugLogKind::Input);
             break;
         }
 
-        case IDM_DEBUG_RESTART:
+        COMMAND_CASE (IDM_DEBUG_RESTART)
         {
             // Both go to the CPU queue in order: the channel opens, which
             // starts the call-stack recorder, before the power cycle runs.
@@ -865,19 +924,25 @@ void WindowCommandManager::OnViewCommand (int id)
             break;
         }
 
-        case IDM_VIEW_SETTINGS:
+        COMMAND_CASE (IDM_VIEW_SETTINGS)
         {
             m_shell.m_settings->OpenSettings();
             break;
         }
 
-        case IDM_VIEW_CONTROLLER_SETTINGS:
+        COMMAND_CASE (IDM_VIEW_CONTROLLER_SETTINGS)
         {
             m_shell.m_settings->OpenSettings (true);
             break;
         }
 
-        case IDM_VIEW_DRIVE_STRIP:
+        COMMAND_CASE (IDM_VIEW_CRT_SETTINGS)
+        {
+            m_shell.m_settings->OpenCrtSettings();
+            break;
+        }
+
+        COMMAND_CASE (IDM_VIEW_DRIVE_STRIP)
         {
             // Only meaningful while the drives are auto-hidden, in fullscreen
             // or with auto-hide on; the FSM consumes the edge on its next tick
@@ -891,6 +956,294 @@ void WindowCommandManager::OnViewCommand (int id)
 
             break;
         }
+    }
+
+    return !m_isProbing;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TryGetZoomGeometry
+//
+//  The picture's size at 100%, the chrome around it, and the current zoom,
+//  read from the client width relative to the 100% client size. The chrome
+//  bands around the picture are a fixed size, so only the picture is scaled.
+//  The difference between the client sizes for the framebuffer and twice the
+//  framebuffer is the size of the picture, and the rest is chrome. False
+//  while fullscreen.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool WindowCommandManager::TryGetZoomGeometry (ZoomGeometry & out)
+{
+    RECT  rcClient      = {};
+    SIZE  fullClient    = {};
+    SIZE  doubleClient  = {};
+    bool  hasClientRect = false;
+    bool  isFullscreen  = m_shell.m_renderer->GetD3D().IsFullscreen();
+
+
+
+    if (!isFullscreen && m_shell.m_hwnd != nullptr)
+    {
+        hasClientRect = GetClientRect (m_shell.m_hwnd, &rcClient) != FALSE;
+    }
+
+    if (!hasClientRect)
+    {
+        return false;
+    }
+
+    fullClient       = m_shell.m_window->GetClientSizeForFramebufferPx (kFramebufferWidthPx,     kFramebufferHeightPx);
+    doubleClient     = m_shell.m_window->GetClientSizeForFramebufferPx (kFramebufferWidthPx * 2, kFramebufferHeightPx * 2);
+    out.framebufferW = (int) (doubleClient.cx - fullClient.cx);
+    out.framebufferH = (int) (doubleClient.cy - fullClient.cy);
+    out.insetW       = (int) fullClient.cx - out.framebufferW;
+    out.insetH       = (int) fullClient.cy - out.framebufferH;
+
+    if (out.framebufferW <= 0 || out.framebufferH <= 0)
+    {
+        return false;
+    }
+
+    out.percent = MulDiv (rcClient.right - rcClient.left - out.insetW, kFullZoomPercent, out.framebufferW);
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetZoomPercent
+//
+//  The window's zoom, rounded to a whole percent; 100 while fullscreen.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int WindowCommandManager::GetZoomPercent()
+{
+    ZoomGeometry  geometry;
+
+
+
+    return TryGetZoomGeometry (geometry) ? geometry.percent : kFullZoomPercent;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetZoomPercent
+//
+//  Sizes the window so the picture is at `percent` of its 100% size, clamped
+//  to the zoom range. A size below the window's minimum is skipped, since
+//  the minimum would change the aspect ratio. A no-op while fullscreen.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WindowCommandManager::SetZoomPercent (int percent)
+{
+    ZoomGeometry  geometry;
+    SIZE          targetClient = {};
+    int           target       = std::clamp (percent, kMinZoomPercent, kMaxZoomPercent);
+
+
+
+    if (!TryGetZoomGeometry (geometry))
+    {
+        return;
+    }
+
+    targetClient.cx = geometry.insetW + MulDiv (geometry.framebufferW, target, kFullZoomPercent);
+    targetClient.cy = geometry.insetH + MulDiv (geometry.framebufferH, target, kFullZoomPercent);
+
+    if (!IsBelowMinimumClient (targetClient))
+    {
+        SetWindowClientSize ((int) targetClient.cx, (int) targetClient.cy);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ZoomWindow
+//
+//  Grows or shrinks the window by stepPercent of its 100% size. The current
+//  zoom is snapped to the nearest step first, so repeated presses land on
+//  70, 80, 90, ... even after a manual resize.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WindowCommandManager::ZoomWindow (int stepPercent)
+{
+    ZoomGeometry  geometry;
+
+
+
+    if (TryGetZoomGeometry (geometry))
+    {
+        SetZoomPercent (((geometry.percent + kZoomStepPercent / 2) / kZoomStepPercent) * kZoomStepPercent + stepPercent);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsBelowMinimumClient
+//
+//  Whether a client size is smaller in either dimension than the window's
+//  minimum track size allows, less the measured non-client overhead.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool WindowCommandManager::IsBelowMinimumClient (const SIZE & client)
+{
+    MINMAXINFO  info     = {};
+    RECT        rcClient = {};
+    RECT        rcWindow = {};
+    int         minW     = 0;
+    int         minH     = 0;
+
+
+
+    SendMessage (m_shell.m_hwnd, WM_GETMINMAXINFO, 0, (LPARAM) &info);
+
+    minW = info.ptMinTrackSize.x;
+    minH = info.ptMinTrackSize.y;
+
+    if (GetClientRect (m_shell.m_hwnd, &rcClient) && GetWindowRect (m_shell.m_hwnd, &rcWindow))
+    {
+        minW -= (rcWindow.right  - rcWindow.left) - (rcClient.right  - rcClient.left);
+        minH -= (rcWindow.bottom - rcWindow.top)  - (rcClient.bottom - rcClient.top);
+    }
+
+    return client.cx < minW || client.cy < minH;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetWindowClientSize
+//
+//  Sizes the window so its client area is clientW x clientH, fitted to the
+//  monitor's work area, and saves the placement.
+//
+//  The non-client overhead is MEASURED from the current window rather than
+//  computed with AdjustWindowRectExForDpi: the custom WM_NCCALCSIZE handler
+//  does not match the stock calculation, so the computed size was wrong and
+//  the follow-up correction was visible as jitter. Style and DPI do not change between
+//  the measurement and the SetWindowPos, so the measured overhead is stable.
+//
+//  A maximized window is restored first. SetWindowPos on a maximized window
+//  does not clear WS_MAXIMIZE, and the next Restore snaps back to a stale rect.
+//
+//  A window that grows has its frame at the new size presented first; see
+//  GrowClientAhead.
+//
+//  Only the size changes. With SWP_NOMOVE the top-left stays where the user put
+//  it, and the caption stays reachable. Placement is saved here because the
+//  drag loop and maximize/restore are the only other places that save it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WindowCommandManager::SetWindowClientSize (int clientW, int clientH)
+{
+    HMONITOR    hMon            = nullptr;
+    MONITORINFO mi              = { sizeof (mi) };
+    RECT        rcCurrentClient = {};
+    RECT        rcCurrentWindow = {};
+    int         ncOverheadW     = 0;
+    int         ncOverheadH     = 0;
+    int         w               = 0;
+    int         h               = 0;
+
+
+
+    if (IsZoomed (m_shell.m_hwnd))
+    {
+        ShowWindow (m_shell.m_hwnd, SW_RESTORE);
+    }
+
+    // Recalculate the frame before measuring. Until the first recalculation
+    // after launch, the client rect equals the window rect.
+    SetWindowPos (m_shell.m_hwnd, nullptr, 0, 0, 0, 0,
+                  SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+
+    if (GetClientRect (m_shell.m_hwnd, &rcCurrentClient) && GetWindowRect (m_shell.m_hwnd, &rcCurrentWindow))
+    {
+        ncOverheadW = (rcCurrentWindow.right  - rcCurrentWindow.left)
+                      - (rcCurrentClient.right  - rcCurrentClient.left);
+        ncOverheadH = (rcCurrentWindow.bottom - rcCurrentWindow.top)
+                      - (rcCurrentClient.bottom - rcCurrentClient.top);
+    }
+
+    w = clientW + ncOverheadW;
+    h = clientH + ncOverheadH;
+
+    hMon = MonitorFromWindow (m_shell.m_hwnd, MONITOR_DEFAULTTONEAREST);
+
+    if (hMon != nullptr && GetMonitorInfo (hMon, &mi))
+    {
+        RECT  sized = WindowPlacementProfile::FitToWorkArea (mi.rcWork, w, h);
+
+        w = (int) (sized.right  - sized.left);
+        h = (int) (sized.bottom - sized.top);
+
+        GrowClientAhead (w - ncOverheadW, h - ncOverheadH, rcCurrentClient);
+
+        SetWindowPos (m_shell.m_hwnd, nullptr, 0, 0, w, h, SWP_NOZORDER | SWP_NOMOVE);
+        m_shell.m_window->GetWindowManager().SaveWindowPlacement (m_shell.m_hwnd, false);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GrowClientAhead
+//
+//  For a window about to grow to clientW x clientH: resizes the swap chain,
+//  lays the shell out at that size, and paints and presents a frame at it
+//  before the window grows. DWM crops that frame to the old window until
+//  SetWindowPos lands, so the edges the window gains are painted rather than
+//  black for the frame or two before the WM_SIZE paint arrives. The window
+//  grows only once that frame is on screen. Nothing is
+//  done for a window that shrinks or stays the same size.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WindowCommandManager::GrowClientAhead (int clientW, int clientH, const RECT & rcCurrentClient)
+{
+    bool  isGrowing = clientW > (rcCurrentClient.right  - rcCurrentClient.left) &&
+                      clientH > (rcCurrentClient.bottom - rcCurrentClient.top);
+
+
+
+    if (isGrowing && m_shell.m_host != nullptr)
+    {
+        m_shell.m_host->PrepareClientSize ((UINT) clientW, (UINT) clientH);
+        (void) m_shell.OnSize ((UINT) clientW, (UINT) clientH);
+        m_shell.m_host->WaitForFrameShown();
     }
 }
 
@@ -972,21 +1325,21 @@ Error:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void WindowCommandManager::OnDiskCommand (int id)
+bool WindowCommandManager::OnDiskCommand (int id)
 {
     bool           isDrive1 = (id == IDM_DISK_INSERT1  || id == IDM_DISK_EJECT1   || id == IDM_DISK_WP1 ||
                                id == IDM_DISK_SALVAGE1 || id == IDM_DISK_INSPECT1 || id == IDM_DISK_THUMBNAIL1);
     bool           isDrive3 = (id >= IDM_DISK_INSERT3 && id <= IDM_DISK_THUMBNAIL3);
-    DiskMenuDrive  target   = m_shell.m_disks->GetMenuDrive (isDrive1 ? 0 : (isDrive3 ? 2 : 1));
+    DiskMenuDrive  target   = m_isProbing ? DiskMenuDrive() : m_shell.m_disks->GetMenuDrive (isDrive1 ? 0 : (isDrive3 ? 2 : 1));
     int            drive    = target.diskIiDrive;
 
 
 
     switch (id)
     {
-        case IDM_DISK_INSERT1:
-        case IDM_DISK_INSERT2:
-        case IDM_DISK_INSERT3:
+        COMMAND_CASE (IDM_DISK_INSERT1)
+        COMMAND_CASE (IDM_DISK_INSERT2)
+        COMMAND_CASE (IDM_DISK_INSERT3)
         {
             if (target.isBuiltIn35 && m_shell.m_scene)
             {
@@ -1000,9 +1353,9 @@ void WindowCommandManager::OnDiskCommand (int id)
             break;
         }
 
-        case IDM_DISK_EJECT1:
-        case IDM_DISK_EJECT2:
-        case IDM_DISK_EJECT3:
+        COMMAND_CASE (IDM_DISK_EJECT1)
+        COMMAND_CASE (IDM_DISK_EJECT2)
+        COMMAND_CASE (IDM_DISK_EJECT3)
         {
             if (target.isBuiltIn35)
             {
@@ -1016,9 +1369,9 @@ void WindowCommandManager::OnDiskCommand (int id)
             break;
         }
 
-        case IDM_DISK_WP1:
-        case IDM_DISK_WP2:
-        case IDM_DISK_WP3:
+        COMMAND_CASE (IDM_DISK_WP1)
+        COMMAND_CASE (IDM_DISK_WP2)
+        COMMAND_CASE (IDM_DISK_WP3)
         {
             // The toggle runs on the CPU thread (like mount / eject) so its
             // flush never races the drive engine.
@@ -1030,9 +1383,9 @@ void WindowCommandManager::OnDiskCommand (int id)
             break;
         }
 
-        case IDM_DISK_SALVAGE1:
-        case IDM_DISK_SALVAGE2:
-        case IDM_DISK_SALVAGE3:
+        COMMAND_CASE (IDM_DISK_SALVAGE1)
+        COMMAND_CASE (IDM_DISK_SALVAGE2)
+        COMMAND_CASE (IDM_DISK_SALVAGE3)
         {
             // Stays on the UI thread: the flow opens Dxui modals.
             if (target.IsDiskIi())
@@ -1043,15 +1396,24 @@ void WindowCommandManager::OnDiskCommand (int id)
             break;
         }
 
-        case IDM_DISK_OPEN_CASSO_EXPLORER:
+        COMMAND_CASE (IDM_DISK_OPEN_CASSO_EXPLORER)
         {
+            // The first time stops the toolbar button's sparkle for good.
+            if (!m_shell.m_settings->GetPrefs().explorerButtonTried)
+            {
+                m_shell.m_settings->GetPrefs().explorerButtonTried = true;
+                m_shell.m_settings->SaveGlobalPrefs();
+                m_shell.m_chrome->GetToolbar().SetSparkles (IDM_DISK_OPEN_CASSO_EXPLORER, false);
+                m_shell.m_renderer->GetD3D().MarkRedrawNeeded();
+            }
+
             OpenCassoExplorer();
             break;
         }
 
-        case IDM_DISK_INSPECT1:
-        case IDM_DISK_INSPECT2:
-        case IDM_DISK_INSPECT3:
+        COMMAND_CASE (IDM_DISK_INSPECT1)
+        COMMAND_CASE (IDM_DISK_INSPECT2)
+        COMMAND_CASE (IDM_DISK_INSPECT3)
         {
             if (target.IsDiskIi())
             {
@@ -1061,9 +1423,9 @@ void WindowCommandManager::OnDiskCommand (int id)
             break;
         }
 
-        case IDM_DISK_THUMBNAIL1:
-        case IDM_DISK_THUMBNAIL2:
-        case IDM_DISK_THUMBNAIL3:
+        COMMAND_CASE (IDM_DISK_THUMBNAIL1)
+        COMMAND_CASE (IDM_DISK_THUMBNAIL2)
+        COMMAND_CASE (IDM_DISK_THUMBNAIL3)
         {
             if (target.IsDiskIi())
             {
@@ -1075,21 +1437,23 @@ void WindowCommandManager::OnDiskCommand (int id)
 
         // The tape items open their pickers here; the deck commands are
         // queued to the CPU thread by the tape manager.
-        case IDM_TAPE_INSERT:      m_shell.m_tapeDeck->PickTape();                                     break;
-        case IDM_TAPE_NEW:         m_shell.m_tapeDeck->CreateBlankTape();                              break;
-        case IDM_TAPE_EJECT:       m_shell.m_tapeDeck->HandleTapeClick (TapeDeckRegion::Eject);        break;
-        case IDM_TAPE_PLAY:        m_shell.m_tapeDeck->HandleTapeClick (TapeDeckRegion::Play);         break;
-        case IDM_TAPE_STOP:        m_shell.m_tapeDeck->HandleTapeClick (TapeDeckRegion::Stop);         break;
-        case IDM_TAPE_REWIND:      m_shell.m_tapeDeck->HandleTapeClick (TapeDeckRegion::Rewind);       break;
-        case IDM_TAPE_FASTFORWARD: m_shell.m_tapeDeck->HandleTapeClick (TapeDeckRegion::FastForward);  break;
+        COMMAND_CASE (IDM_TAPE_INSERT)      m_shell.m_tapeDeck->PickTape();                                     break;
+        COMMAND_CASE (IDM_TAPE_NEW)         m_shell.m_tapeDeck->CreateBlankTape();                              break;
+        COMMAND_CASE (IDM_TAPE_EJECT)       m_shell.m_tapeDeck->HandleTapeClick (TapeDeckRegion::Eject);        break;
+        COMMAND_CASE (IDM_TAPE_PLAY)        m_shell.m_tapeDeck->HandleTapeClick (TapeDeckRegion::Play);         break;
+        COMMAND_CASE (IDM_TAPE_STOP)        m_shell.m_tapeDeck->HandleTapeClick (TapeDeckRegion::Stop);         break;
+        COMMAND_CASE (IDM_TAPE_REWIND)      m_shell.m_tapeDeck->HandleTapeClick (TapeDeckRegion::Rewind);       break;
+        COMMAND_CASE (IDM_TAPE_FASTFORWARD) m_shell.m_tapeDeck->HandleTapeClick (TapeDeckRegion::FastForward);  break;
 
         // Each flips its device, connected to disconnected or back.
-        case IDM_STORAGE_DRIVE2:   m_shell.SetSecondDriveConnected  (!m_shell.m_disks->ShouldShowExternalDrive()); break;
-        case IDM_STORAGE_RECORDER: m_shell.SetTapeRecorderConnected (!m_shell.m_tapeDeck->IsRecorderConnected());  break;
+        COMMAND_CASE (IDM_STORAGE_DRIVE2)   m_shell.SetSecondDriveConnected  (!m_shell.m_disks->ShouldShowExternalDrive()); break;
+        COMMAND_CASE (IDM_STORAGE_RECORDER) m_shell.SetTapeRecorderConnected (!m_shell.m_tapeDeck->IsRecorderConnected());  break;
 
-        case IDM_STORAGE_ATTACH_APPLE35: m_shell.ChangePortDrive (PortDriveChange::PlugIn, kpszApple35DriveDevice, 0); break;
-        case IDM_STORAGE_ATTACH_FLOPPY:  m_shell.ChangePortDrive (PortDriveChange::PlugIn, kpszDiskIicDevice,      0); break;
+        COMMAND_CASE (IDM_STORAGE_ATTACH_APPLE35) m_shell.ChangePortDrive (PortDriveChange::PlugIn, kpszApple35DriveDevice, 0); break;
+        COMMAND_CASE (IDM_STORAGE_ATTACH_FLOPPY)  m_shell.ChangePortDrive (PortDriveChange::PlugIn, kpszDiskIicDevice,      0); break;
     }
+
+    return !m_isProbing;
 }
 
 
@@ -1156,11 +1520,11 @@ void WindowCommandManager::OpenCassoExplorer()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void WindowCommandManager::OnHelpCommand (int id)
+bool WindowCommandManager::OnHelpCommand (int id)
 {
     switch (id)
     {
-        case IDM_HELP_KEYMAP:
+        COMMAND_CASE (IDM_HELP_KEYMAP)
         {
             DialogDefinition          def     = {};
             KeyboardMapText::Machine  machine = {};
@@ -1180,7 +1544,7 @@ void WindowCommandManager::OnHelpCommand (int id)
             break;
         }
 
-        case IDM_HELP_CHECK_UPDATES:
+        COMMAND_CASE (IDM_HELP_CHECK_UPDATES)
         {
             // Runs on the update service's thread; the result comes back to
             // the shell, which reports it whatever it is.
@@ -1188,7 +1552,7 @@ void WindowCommandManager::OnHelpCommand (int id)
             break;
         }
 
-        case IDM_HELP_ABOUT:
+        COMMAND_CASE (IDM_HELP_ABOUT)
         {
             static constexpr int  kAttributionsResult = 100;
 
@@ -1237,6 +1601,8 @@ void WindowCommandManager::OnHelpCommand (int id)
             break;
         }
     }
+
+    return !m_isProbing;
 }
 
 

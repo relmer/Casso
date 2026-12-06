@@ -535,6 +535,7 @@ HRESULT DxuiPopupHost::Show (ShowParams params)
     m_completionPending  = true;
     m_open               = true;
     m_resultCode         = 0;
+    m_swallowRelease     = false;
 
     // Test mode: no HWND, no swap chain. The state set above is the entire
     // deliverable; tests inspect GetParams(), GetPlacedRectScreenPx(), and
@@ -575,6 +576,17 @@ HRESULT DxuiPopupHost::Show (ShowParams params)
     // card itself. With a shadow margin the window's corners are transparent
     // surround, and DWM's corner clip would cut the shadow off there.
     DxuiDwm::ApplyRoundedCorners (m_hwnd, m_shadowMarginPx == 0 && !m_params.squareCorners);
+
+    // DWM's fade on ShowWindow and SW_HIDE is off, since the popup animates
+    // itself. DWM's fade drew the menu's last picture, fully open, over the
+    // first frames of the slide.
+    {
+        BOOL     isDisabled = TRUE;
+        HRESULT  hrDwm      = DwmSetWindowAttribute (m_hwnd, DWMWA_TRANSITIONS_FORCEDISABLED, &isDisabled, sizeof (isDisabled));
+
+        IGNORE_RETURN_VALUE (hrDwm, S_OK);
+    }
+
     ApplyAcrylic();
 
     // PAINT BEFORE SHOWING. These popups come from a pool and are handed
@@ -585,6 +597,20 @@ HRESULT DxuiPopupHost::Show (ShowParams params)
     // flickering through the old one's rows on the way from one title to the
     // next. The HWND and swap chain are live from CreateHwndAndComposition;
     // visibility was never what they needed.
+    //
+    // A slide down starts from its first frame in the same commit. Without
+    // this, the pooled window's visual is fully open, where the last slide
+    // ended, and the commit that moves it to the start can land after
+    // ShowWindow.
+    if (m_params.revealMs > 0 && !m_params.revealFade && m_comp && placedRect.top >= m_params.anchorRectScreen.top)
+    {
+        float        distance = (float) (placedRect.bottom - placedRect.top) * kSlideFraction;
+        D2D1_RECT_F  clip     = { 0.0f, (float) m_shadowMarginPx + distance,
+                                  (float) (windowRect.right - windowRect.left), (float) (windowRect.bottom - windowRect.top) };
+
+        SetSlide (-distance, &clip);
+    }
+
     RenderNow();
 
     // SHOWN FROM THE MESSAGE LOOP, after the composition has committed the
@@ -594,6 +620,7 @@ HRESULT DxuiPopupHost::Show (ShowParams params)
     // opened. The serial tells a message for this show from one posted for
     // an earlier show of the same pooled window.
     m_showSerial++;
+    m_isShowPending = true;
     PostMessageW (m_hwnd, s_kShowMessage, (WPARAM) m_showSerial, 0);
 
 Error:
@@ -694,6 +721,8 @@ void DxuiPopupHost::Close (int resultCode)
         }
 
         SetSlideCloaked (false);
+        m_isShowPending = false;
+        SetSlideOpacity (1.0f);
         ShowWindow (m_hwnd, SW_HIDE);
 
         //  A submenu took the mouse from the menu it opened from; closing hands
@@ -720,6 +749,42 @@ void DxuiPopupHost::Close (int resultCode)
     if (onClosed)
     {
         onClosed();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CloseChainForOutsidePress
+//
+//  A press outside every popup of the chain closes this popup and each
+//  popup above it that closes on an outside press. Only the innermost popup
+//  has the mouse capture, so the popups above it don't receive the press.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiPopupHost::CloseChainForOutsidePress()
+{
+    std::vector<DxuiPopupHost *>  chain;
+
+
+
+    for (DxuiPopupHost * up = m_parent; up != nullptr; up = up->m_parent)
+    {
+        chain.push_back (up);
+    }
+
+    Close (0);
+
+    for (DxuiPopupHost * up : chain)
+    {
+        if (up->m_open && (up->m_params.dismiss == DxuiPopupDismiss::OnClickOutside || up->m_params.dismiss == DxuiPopupDismiss::OnClickAnywhere))
+        {
+            up->Close (0);
+        }
     }
 }
 
@@ -828,6 +893,9 @@ HRESULT DxuiPopupHost::Update (const RECT & anchorRectScreen, SIZE sizeDip)
     RECT     workArea   = {};
     RECT     placedRect = {};
     RECT     windowRect = {};
+    RECT     priorRect  = m_windowRectScreenPx;
+    bool     isSameSize = false;
+    UINT     flags      = SWP_NOACTIVATE;
 
 
 
@@ -861,8 +929,21 @@ HRESULT DxuiPopupHost::Update (const RECT & anchorRectScreen, SIZE sizeDip)
     //  clipped at the old width.
     SetCompositionSize (windowRect.right - windowRect.left, windowRect.bottom - windowRect.top);
 
-    SetWindowPos (m_hwnd, HWND_TOPMOST, windowRect.left, windowRect.top, windowRect.right - windowRect.left, windowRect.bottom - windowRect.top,
-                  SWP_NOACTIVATE);
+    //  A tip that follows the pointer is moved every frame. A move without
+    //  a change of size doesn't raise the window again, copy its old bits
+    //  or redraw it, each of which is slow and none of which a window drawn
+    //  from a swap chain needs. A window already in place isn't moved.
+    isSameSize = windowRect.right - windowRect.left == priorRect.right - priorRect.left && windowRect.bottom - windowRect.top == priorRect.bottom - priorRect.top;
+
+    if (isSameSize)
+    {
+        flags |= SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOCOPYBITS | SWP_NOREDRAW | SWP_NOSENDCHANGING;
+    }
+
+    if (!isSameSize || windowRect.left != priorRect.left || windowRect.top != priorRect.top)
+    {
+        SetWindowPos (m_hwnd, HWND_TOPMOST, windowRect.left, windowRect.top, windowRect.right - windowRect.left, windowRect.bottom - windowRect.top, flags);
+    }
 
     RenderNow();
 
@@ -1330,8 +1411,22 @@ LRESULT DxuiPopupHost::WndProc (UINT msg, WPARAM wp, LPARAM lp)
             }
 
             return 0;
+        case WM_LBUTTONUP:
+            //  The release of a press that picked a row and closed the menu
+            //  ends here, so the window under the pointer doesn't take it as
+            //  a click.
+            if (m_swallowRelease)
+            {
+                m_swallowRelease = false;
+                ReleaseCapture();
+                claimed = true;
+            }
+
+            break;
 
         case WM_CAPTURECHANGED:
+            m_swallowRelease = false;
+
             //  A submenu opening from this menu takes the mouse to show itself.
             //  That is not the menu losing the mouse to the rest of the screen,
             //  so the menu stays; the submenu hands the mouse back as it closes.
@@ -1409,11 +1504,13 @@ LRESULT DxuiPopupHost::WndProc (UINT msg, WPARAM wp, LPARAM lp)
                         ancestor->m_params.onClickInside (ancestorPx);
                     }
 
+                    SwallowReleaseIfClosed (msg);
                     claimed = true;
                 }
                 else if (inside && msg == WM_LBUTTONDOWN && m_params.onClickInside)
                 {
                     m_params.onClickInside (POINT { pt.x - m_shadowMarginPx, pt.y - m_shadowMarginPx });
+                    SwallowReleaseIfClosed (msg);
                     claimed = true;
                 }
                 else if (!inside && haveCapture &&
@@ -1421,13 +1518,13 @@ LRESULT DxuiPopupHost::WndProc (UINT msg, WPARAM wp, LPARAM lp)
                           m_params.dismiss == DxuiPopupDismiss::OnClickAnywhere))
                 {
                     //  Both read BEFORE Close, which drops the content and
-                    //  may hand this host back to the pool.
+                    //  may return this host to the pool.
                     std::function<void (POINT)>  onOutside = m_params.onClickOutside;
                     POINT                        screen    = pt;
 
                     ClientToScreen (m_hwnd, &screen);
 
-                    Close (0);
+                    CloseChainForOutsidePress();
                     claimed = true;
 
                     if (onOutside)
@@ -1617,6 +1714,8 @@ Error:
 
 void DxuiPopupHost::ShowDrawn()
 {
+    m_isShowPending = false;
+
     // Arm the open animation and put the window into its FIRST frame before
     // it is ever shown. Starting the reveal after ShowWindow let the popup
     // appear full size for one frame and then jump back to the start of the
@@ -1627,8 +1726,12 @@ void DxuiPopupHost::ShowDrawn()
         ApplyReveal (0.0f);
     }
 
-    // Show without activating (WS_EX_NOACTIVATE) so the owner keeps
-    // keyboard focus / caption activation state.
+    // Raised to the top first: a popup taken again from the pool is where
+    // it was last in the z-order, under any window its owner opened since,
+    // such as a dialog the owner owns. Then shown without activating
+    // (WS_EX_NOACTIVATE) so the owner keeps keyboard focus / caption
+    // activation state.
+    SetWindowPos (m_hwnd, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     ShowWindow (m_hwnd, SW_SHOWNOACTIVATE);
 
     // Click-outside dismiss: capture so off-popup clicks route to
@@ -1924,6 +2027,50 @@ HRESULT DxuiPopupHost::ResizeSwapChain (int widthPx, int heightPx)
 Error:
 
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsReleaseToSwallow
+//
+//  A left press that closed the popup, with the button down.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiPopupHost::IsReleaseToSwallow (UINT msg, bool isOpen, bool isButtonDown)
+{
+    return msg == WM_LBUTTONDOWN && !isOpen && isButtonDown;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SwallowReleaseIfClosed
+//
+//  A left press that picked a row closes the menu while the button is down.
+//  The release would then go to whatever window is under the pointer, which
+//  takes it as the end of a click there; the popup takes the mouse until the
+//  release arrives and drops it instead. A row whose command opens a dialog
+//  returns after the dialog has had the release, so with the button up the
+//  popup doesn't take the mouse: it would wait for a release that never
+//  comes, and every click until the next left click would go to it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiPopupHost::SwallowReleaseIfClosed (UINT msg)
+{
+    if (IsReleaseToSwallow (msg, m_open, GetKeyState (VK_LBUTTON) < 0) && m_hwnd != nullptr)
+    {
+        SetCapture (m_hwnd);
+        m_swallowRelease = true;
+    }
 }
 
 
@@ -2236,7 +2383,7 @@ void DxuiPopupHost::BeginReveal (int durationMs, bool fade)
     m_revealing        = true;
     m_revealFade       = fade;
     m_revealDurationMs = durationMs;
-    m_revealStartMs    = (int64_t) GetTickCount64();
+    m_revealStartMs    = GetRevealNowMs();
     m_revealUpward     = m_placedRectScreenPx.top < m_params.anchorRectScreen.top;
     m_revealOut        = false;
     m_revealAlpha      = fade ? 0.0f : 1.0f;
@@ -2270,8 +2417,12 @@ void DxuiPopupHost::BeginFadeOut (int durationMs)
     m_revealFade       = true;
     m_revealOut        = true;
     m_revealDurationMs = durationMs;
-    m_revealStartMs    = (int64_t) GetTickCount64();
+    m_revealStartMs    = GetRevealNowMs();
     m_revealAlpha      = 1.0f;
+
+    //  A fade out can start before the compositor's fade in finishes.
+    SetSlideCloaked (false);
+    SetSlideOpacity (1.0f);
 }
 
 
@@ -2323,6 +2474,40 @@ void DxuiPopupHost::ApplyReveal (float t)
 
     t     = (t < 0.0f) ? 0.0f : (t > 1.0f) ? 1.0f : t;
     eased = 1.0f - ((1.0f - t) * (1.0f - t));
+
+    //  A FADE IN IS THE COMPOSITOR'S. The acrylic backdrop is a sprite in the
+    //  composition tree, not something the swap chain draws, so fading only
+    //  the swap chain's content left the backdrop fully opaque from the first
+    //  frame: until the frame loop's next tick, an empty blurred box appeared
+    //  where the menu was about to open. The content is drawn once at full
+    //  alpha, and the compositor fades the whole tree, backdrop included, at
+    //  the display's rate.
+    //
+    //  THE WINDOW STAYS CLOAKED UNTIL THE COMPOSITOR COMMITS THE FADE'S START.
+    //  Until then DWM draws the tree as the previous popup left it, at full
+    //  opacity, and uncloaking on the next tick put the finished menu on
+    //  screen for a frame before the fade began.
+    if (m_revealFade && !m_revealOut && m_comp)
+    {
+        if (t <= 0.0f)
+        {
+            m_revealAlpha = 1.0f;
+            RenderNow();
+            StartCompositorFade();
+            SetSlideCloaked (true);
+        }
+        else if (t >= 1.0f || (m_fadeLanded && *m_fadeLanded))
+        {
+            SetSlideCloaked (false);
+        }
+
+        if (t >= 1.0f)
+        {
+            SetSlideOpacity (1.0f);
+        }
+
+        return;
+    }
 
     if (m_revealFade)
     {
@@ -2381,12 +2566,16 @@ void DxuiPopupHost::ApplyReveal (float t)
     //  window stays cloaked until the next tick, by when they have landed.
     if (!m_revealUpward && m_comp)
     {
+        //  The window is uncloaked once the commit that starts the slide has
+        //  completed. A timer tick can come first, and uncloaking on it drew
+        //  the menu fully open for a frame. A commit that never reports is
+        //  given up on a quarter of the way in.
         if (t <= 0.0f)
         {
             StartCompositorSlide (fullW, fullH);
             SetSlideCloaked (true);
         }
-        else
+        else if (m_slideLanded == nullptr || m_slideLanded->load() || t >= kSlideUncloakLimit)
         {
             SetSlideCloaked (false);
         }
@@ -2480,6 +2669,8 @@ void DxuiPopupHost::StartCompositorSlide (int fullW, int fullH)
 
     (void) fullW;
 
+    m_slideLanded = nullptr;
+
     SetWindowPos (m_hwnd, nullptr,
                   m_windowRectScreenPx.left,
                   m_windowRectScreenPx.top,
@@ -2510,6 +2701,61 @@ void DxuiPopupHost::StartCompositorSlide (int fullW, int fullH)
         clip.TopInset (margin + distance);
         clip.StartAnimation (L"TopInset", clipTop);
         m_comp->slide.StartAnimation (L"Offset.Y", offset);
+
+        {
+            std::shared_ptr<std::atomic<bool>>                        landed = std::make_shared<std::atomic<bool>> (false);
+            winrt::Windows::UI::Composition::CompositionCommitBatch   batch  = compositor.GetCommitBatch (winrt::Windows::UI::Composition::CompositionBatchTypes::Animation);
+
+            m_slideLanded = landed;
+            batch.Completed ([landed] (auto &&, auto &&) { landed->store (true); });
+        }
+    }
+    catch (...)
+    {
+        hr = winrt::to_hresult();
+    }
+
+    IGNORE_RETURN_VALUE (hr, S_OK);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StartCompositorFade
+//
+//  Fades the whole composition tree, the acrylic backdrop with the content,
+//  from transparent to opaque on the ease-out curve the stepped fade used.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiPopupHost::StartCompositorFade()
+{
+    HRESULT  hr = S_OK;
+
+
+
+    try
+    {
+        winrt::Windows::UI::Composition::Compositor                    compositor = m_comp->compositor;
+        winrt::Windows::UI::Composition::CubicBezierEasingFunction     easeOut    = compositor.CreateCubicBezierEasingFunction ({ 0.25f, 0.46f }, { 0.45f, 0.94f });
+        winrt::Windows::UI::Composition::ScalarKeyFrameAnimation       opacity    = compositor.CreateScalarKeyFrameAnimation();
+        winrt::Windows::Foundation::TimeSpan                           duration   = std::chrono::milliseconds (m_revealDurationMs);
+
+        opacity.InsertKeyFrame (0.0f, 0.0f);
+        opacity.InsertKeyFrame (1.0f, 1.0f, easeOut);
+        opacity.Duration       (duration);
+
+        m_comp->slide.Opacity (0.0f);
+        m_comp->slide.StartAnimation (L"Opacity", opacity);
+
+        //  A fresh flag per fade, so a late commit from an earlier fade sets
+        //  the earlier flag.
+        m_fadeLanded = std::make_shared<bool> (false);
+
+        compositor.RequestCommitAsync().Completed ([landed = m_fadeLanded] (auto &&, auto &&) { *landed = true; });
     }
     catch (...)
     {
@@ -2590,6 +2836,43 @@ void DxuiPopupHost::SetSlide (float offsetY, const D2D1_RECT_F * clip)
         }
 
         m_comp->slide.Clip (inset);
+    }
+    catch (...)
+    {
+        hr = winrt::to_hresult();
+    }
+
+    IGNORE_RETURN_VALUE (hr, S_OK);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetSlideOpacity
+//
+//  Sets the composition tree's opacity directly, stopping any fade the
+//  compositor is playing.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiPopupHost::SetSlideOpacity (float opacity)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    if (!m_comp)
+    {
+        return;
+    }
+
+    try
+    {
+        m_comp->slide.StopAnimation (L"Opacity");
+        m_comp->slide.Opacity (opacity);
     }
     catch (...)
     {
@@ -2841,7 +3124,12 @@ bool DxuiPopupHost::AdvanceReveal (int64_t nowMs)
         return false;
     }
 
-    t = (float) (nowMs - m_revealStartMs) / (float) m_revealDurationMs;
+    //  The reveal's clock, not the caller's: a caller's clock can count
+    //  from another start, and against it every reveal read as finished on
+    //  its first frame.
+    (void) nowMs;
+
+    t = (float) (GetRevealNowMs() - m_revealStartMs) / (float) m_revealDurationMs;
 
     if (t >= 1.0f || m_hwnd == nullptr)
     {
@@ -3207,3 +3495,43 @@ bool DxuiPopupHost::TryMakeRepost (
 
 
 
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiPopupHost::MeasureTextWeighted
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DxuiPopupHost::MeasureTextWeighted (const wchar_t  * text,
+                                            float            fontSizeDip,
+                                            const wchar_t  * fontFamily,
+                                            DxuiFontWeight   weight,
+                                            float          & outWidthDip,
+                                            float          & outHeightDip)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    DXUI_ASSERT_UI_THREAD();
+
+    hr = m_textRenderer.MeasureStringWeighted (text, fontSizeDip, fontFamily, weight, outWidthDip, outHeightDip);
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetRevealNowMs
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int64_t DxuiPopupHost::GetRevealNowMs()
+{
+    return (int64_t) std::chrono::duration_cast<std::chrono::milliseconds> (std::chrono::steady_clock::now().time_since_epoch()).count();
+}

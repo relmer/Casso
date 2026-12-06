@@ -5,7 +5,8 @@
 #include "CassoExplorer/Model/HostFileNaming.h"
 #include "Core/TextEncoding.h"
 #include "Machines/Apple2/Common/Dos33Volume.h"
-#include "Machines/Apple2/Common/NibblizationLayer.h"
+#include "Machines/Apple2/Common/HfsVolume.h"
+#include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
 #include "Machines/Apple2/Common/ProDosVolume.h"
 #include "Machines/Apple2/Common/VolumeImage.h"
@@ -26,13 +27,13 @@
 
 bool FullSendDisk::IsCatalogOnTrackZero (const std::vector<Byte> & image)
 {
-    constexpr size_t   kTrackBytes = (size_t) NibblizationLayer::kSectorsPerTrack * NibblizationLayer::kSectorByteSize;
+    constexpr size_t   kTrackBytes = (size_t) NibbleFormat::kSectorsPerTrack * NibbleFormat::kSectorByteSize;
     std::vector<Byte>  zero (image.size(), 0);
     VolumeKind         kind = VolumeKind::Unknown;
 
 
 
-    if (image.size() != (size_t) NibblizationLayer::kImageByteSize)
+    if (image.size() != (size_t) NibbleFormat::kImageByteSize)
     {
         return false;
     }
@@ -56,12 +57,12 @@ bool FullSendDisk::IsCatalogOnTrackZero (const std::vector<Byte> & image)
 
 bool FullSendDisk::NeedsDirectoryTrack (const std::vector<Byte> & image)
 {
-    constexpr size_t   kTrackBytes = (size_t) NibblizationLayer::kSectorsPerTrack * NibblizationLayer::kSectorByteSize;
+    constexpr size_t   kTrackBytes = (size_t) NibbleFormat::kSectorsPerTrack * NibbleFormat::kSectorByteSize;
     std::vector<Byte>  tracks (image.size(), 0);
 
 
 
-    if (image.size() != (size_t) NibblizationLayer::kImageByteSize)
+    if (image.size() != (size_t) NibbleFormat::kImageByteSize)
     {
         return false;
     }
@@ -110,9 +111,9 @@ const char * FullSendDisk::AssessDamage (const std::vector<Byte> & image, int em
 
 HRESULT FullSendDisk::ComputeFingerprint (const std::vector<Byte> & image, std::string & outHex)
 {
-    constexpr size_t   kTrackBytes = (size_t) NibblizationLayer::kSectorsPerTrack * NibblizationLayer::kSectorByteSize;
+    constexpr size_t   kTrackBytes = (size_t) NibbleFormat::kSectorsPerTrack * NibbleFormat::kSectorByteSize;
     HRESULT            hr          = S_OK;
-    bool               sized       = image.size() == (size_t) NibblizationLayer::kImageByteSize;
+    bool               sized       = image.size() == (size_t) NibbleFormat::kImageByteSize;
     std::vector<Byte>  tracks;
 
 
@@ -246,6 +247,15 @@ std::string FullSendDisk::GetCatalogTitle (const std::vector<Byte> & image)
             }
         }
     }
+    else if (kind == VolumeKind::Hfs)
+    {
+        listed = HfsVolume (BlockImage (image)).Enumerate (listing);
+
+        if (SUCCEEDED (listed) && listing.hasVolumeName)
+        {
+            title = listing.volumeName;
+        }
+    }
     else if (!TryGetPascalVolume (image, title))
     {
         title.clear();
@@ -318,7 +328,7 @@ Error:
 
 size_t FullSendDisk::GetDosSectorOffset (int track, int sector)
 {
-    return ((size_t) track * NibblizationLayer::kSectorsPerTrack + (size_t) sector) * NibblizationLayer::kSectorByteSize;
+    return ((size_t) track * NibbleFormat::kSectorsPerTrack + (size_t) sector) * NibbleFormat::kSectorByteSize;
 }
 
 
@@ -353,7 +363,7 @@ int FullSendDisk::FindDosEntries (const std::vector<Byte> & image, Byte & outLis
 
 
 
-    for (int hop = 0; hop < kMostSectors && track != 0 && GetDosSectorOffset (track, sector) + NibblizationLayer::kSectorByteSize <= image.size(); hop++)
+    for (int hop = 0; hop < kMostSectors && track != 0 && GetDosSectorOffset (track, sector) + NibbleFormat::kSectorByteSize <= image.size(); hop++)
     {
         size_t  at = GetDosSectorOffset (track, sector);
 
@@ -390,6 +400,34 @@ int FullSendDisk::FindDosEntries (const std::vector<Byte> & image, Byte & outLis
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  FullSendDisk::IsBlankProDosVolume
+//
+//  The volume header follows block 2's two links: its storage type in the
+//  high nibble of its first byte, $F, and its file count at $21 and $22.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool FullSendDisk::IsBlankProDosVolume (const std::vector<Byte> & image)
+{
+    constexpr size_t  kHeader     = 2 * 512 + 4;
+    constexpr size_t  kFileCount  = kHeader + 0x21;
+    constexpr Byte    kVolumeType = 0xF0;
+
+
+
+    bool  isVolume = image.size() > kFileCount + 1 && (image[kHeader] & 0xF0) == kVolumeType && (image[kHeader] & 0x0F) != 0;
+
+
+
+    return isVolume && image[kFileCount] == 0 && image[kFileCount + 1] == 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  FullSendDisk::FindLoneProgramTrack
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -406,7 +444,32 @@ int FullSendDisk::FindLoneProgramTrack (const std::vector<Byte> & image)
 
 
 
-    return (lone && (type == kInteger || type == kApplesoft) && sectors <= kGreetingSectors && listTrack < NibblizationLayer::kTrackCount) ? listTrack : -1;
+    return (lone && (type == kInteger || type == kApplesoft) && sectors <= kGreetingSectors && listTrack < NibbleFormat::kTrackCount) ? listTrack : -1;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendDisk::IsTrackZero
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool FullSendDisk::IsTrackZero (const std::vector<Byte> & image, int track)
+{
+    size_t  size  = (size_t) NibbleFormat::kSectorsPerTrack * NibbleFormat::kSectorByteSize;
+    size_t  start = (size_t) track * size;
+
+
+
+    if (track < 0 || start + size > image.size())
+    {
+        return false;
+    }
+
+    return std::all_of (image.begin() + (ptrdiff_t) start, image.begin() + (ptrdiff_t) (start + size), [] (Byte b) { return b == 0; });
 }
 
 
@@ -462,7 +525,7 @@ bool FullSendDisk::IsBlank (const std::vector<Byte> & image, std::span<const int
 
         list = GetDosSectorOffset (track, sector);
 
-        if (list + NibblizationLayer::kSectorByteSize <= image.size() && image[list + kFirstPair] != 0 && image[list + kFirstPair] < NibblizationLayer::kTrackCount && have (image[list + kFirstPair]))
+        if (list + NibbleFormat::kSectorByteSize <= image.size() && image[list + kFirstPair] != 0 && image[list + kFirstPair] < NibbleFormat::kTrackCount && have (image[list + kFirstPair]))
         {
             data   = GetDosSectorOffset (image[list + kFirstPair], image[list + kFirstPair + 1]);
             length = (data + kProgramAt + 2 <= image.size()) ? (image[data] | (image[data + 1] << 8)) : INT_MAX;

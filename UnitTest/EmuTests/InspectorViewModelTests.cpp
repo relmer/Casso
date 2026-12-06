@@ -1,7 +1,9 @@
 #include "Pch.h"
 
 #include "../EhmTestHelper.h"
-#include "Machines/Apple2/Common/NibblizationLayer.h"
+#include "Devices/Disk/DiskImage.h"
+#include "Machines/Apple2/Common/NibbleFormat.h"
+#include "Machines/Apple2/Common/Nibblizer.h"
 #include "Devices/Disk/Inspector/DiskAnalyzer.h"
 #include "Devices/Disk/Inspector/TrackAnalyzer.h"
 #include "Ui/DiskInspector/InspectorViewModel.h"
@@ -27,13 +29,39 @@ public:
 
     static void AnalyzeDsk (DiskAnalysis & out)
     {
-        vector<Byte>  sectors (NibblizationLayer::kImageByteSize, 0);
+        vector<Byte>  sectors (NibbleFormat::kImageByteSize, 0);
         DiskImage     image;
 
 
 
-        AssertSucceeded (NibblizationLayer::NibblizeDsk (sectors, image));
+        AssertSucceeded (Nibblizer::NibblizeDsk (sectors, image));
         DiskAnalyzer::Analyze (DiskCopy::MakeFromImage (image, 7, "test", 0, false), DecodeSettings::MakeStandard(), out);
+    }
+
+
+
+    //  The analysis is built once for the class. Each test copies it.
+    static const DiskAnalysis & GetDsk()
+    {
+        static DiskAnalysis  s_analysis;
+        static bool          s_isBuilt  = false;
+
+
+
+        if (!s_isBuilt)
+        {
+            AnalyzeDsk (s_analysis);
+            s_isBuilt = true;
+        }
+
+        return s_analysis;
+    }
+
+
+
+    TEST_CLASS_INITIALIZE (BuildSharedInput)
+    {
+        (void) GetDsk();
     }
 
 
@@ -45,7 +73,7 @@ public:
 
 
 
-        AnalyzeDsk (analysis);
+        analysis = GetDsk();
         model.SetDisk     (7);
         model.SetAnalysis (&analysis);
         model.SelectQuarterTrack (4 * 17);
@@ -70,7 +98,7 @@ public:
 
 
 
-        AnalyzeDsk (analysis);
+        analysis = GetDsk();
         slot                  = analysis.entries[0].slot;
         track                 = std::make_shared<TrackAnalysis> (*analysis.tracks[slot]);
         track->sectorsFound   = 0;
@@ -99,7 +127,7 @@ public:
 
 
 
-        AnalyzeDsk (analysis);
+        analysis = GetDsk();
         model.SetDisk     (7);
         model.SetAnalysis (&analysis);
         model.SelectNibbles (0, 100, 1);
@@ -128,7 +156,7 @@ public:
 
 
 
-        AnalyzeDsk (analysis);
+        analysis = GetDsk();
         model.SetDisk     (7);
         model.SetAnalysis (&analysis);
         model.SelectSector (0, 2);
@@ -156,7 +184,7 @@ public:
 
 
 
-        AnalyzeDsk (analysis);
+        analysis = GetDsk();
         model.SetDisk     (7);
         model.SetAnalysis (&analysis);
         model.SelectQuarterTrack (0);
@@ -171,6 +199,37 @@ public:
 
 
 
+    TEST_METHOD (ARangeFromAGapSelectsTheSectorItRunsIntoAndItsBytes)
+    {
+        DiskAnalysis           analysis;
+        InspectorViewModel     model;
+        const TrackAnalysis *  track = nullptr;
+        int                    first = 0;
+        int                    end   = 0;
+        int                    bytes = -1;
+        int                    count = 0;
+
+
+
+        analysis = GetDsk();
+        model.SetDisk     (7);
+        model.SetAnalysis (&analysis);
+        model.SelectQuarterTrack (0);
+
+        //  From the gap before sector 1's address field into its data, past the
+        //  86 nibbles that have only the bytes' low bits.
+        track = model.GetTrack();
+        first = track->fields[track->sectors[1].addressField].firstNibble - 2;
+        end   = track->fields[track->sectors[1].dataField].bodyNibble + 120;
+        model.SelectNibbles (0, first, end - first);
+
+        Assert::AreEqual (1, model.GetSectorIndex(), L"the range runs into sector 1");
+        Assert::IsTrue   (model.GetBytesOfNibbles (bytes, count), L"and covers some of its bytes");
+        Assert::IsTrue   (bytes == 0 && count > 0);
+    }
+
+
+
     TEST_METHOD (ReanalysisKeepsTheSectorNearestTheSameCell)
     {
         DiskAnalysis        analysis;
@@ -179,8 +238,15 @@ public:
 
 
 
-        AnalyzeDsk (analysis);
-        AnalyzeDsk (again);
+        analysis = GetDsk();
+        again = GetDsk();
+
+        //  A new analysis object for each record, as a reanalysis makes.
+        for (std::shared_ptr<const TrackAnalysis> & track : again.tracks)
+        {
+            track = track ? std::make_shared<const TrackAnalysis> (*track) : track;
+        }
+
         model.SetDisk     (7);
         model.SetAnalysis (&analysis);
         model.SelectSector (8, 9);
@@ -226,6 +292,26 @@ public:
 
 
 
+    TEST_METHOD (SetViewTakesAnotherModelsZoomAndPan)
+    {
+        InspectorViewModel  a;
+        InspectorViewModel  b;
+
+
+
+        a.ZoomAbout (6.0, { 0.4, -0.3 });
+        b.SetView (a.GetView());
+
+        Assert::AreEqual (a.GetZoom(),  b.GetZoom());
+        Assert::AreEqual (a.GetPan().x, b.GetPan().x, 1e-12);
+        Assert::AreEqual (a.GetPan().y, b.GetPan().y, 1e-12);
+
+        b.SetView ({ 0.25, { 3.0, 3.0 } });
+        Assert::IsTrue (b.IsAtFit(), L"a zoom below fit is fit");
+    }
+
+
+
     TEST_METHOD (PanningStopsWithTheDisksEdgeAtTheCenter)
     {
         InspectorViewModel  model;
@@ -252,7 +338,7 @@ public:
 
 
 
-        AnalyzeDsk (analysis);
+        analysis = GetDsk();
         model.SetDisk     (7);
         model.SetAnalysis (&analysis);
         model.ZoomAbout   (50.0, model.GetDiskPoint (0, 0.0));
@@ -314,6 +400,39 @@ public:
 
 
 
+    //  The middle of the box around a sector's piece of its ring, whose
+    //  edges lie halfway to the rings either side.
+    static InspectorViewModel::Point GetSectorBoxMiddle (const InspectorViewModel & model, int quarterTrack, double start, double end)
+    {
+        double  left   = DBL_MAX;
+        double  top    = DBL_MAX;
+        double  right  = -DBL_MAX;
+        double  bottom = -DBL_MAX;
+
+
+
+        for (double turn : { start, end })
+        {
+            InspectorViewModel::Point  on = model.GetDiskPoint (quarterTrack, turn);
+
+            for (int side : { -1, 1 })
+            {
+                InspectorViewModel::Point  next = model.GetDiskPoint (quarterTrack + side, turn);
+                double                     x    = (on.x + next.x) / 2;
+                double                     y    = (on.y + next.y) / 2;
+
+                left   = std::min (left, x);
+                top    = std::min (top, y);
+                right  = std::max (right, x);
+                bottom = std::max (bottom, y);
+            }
+        }
+
+        return { (left + right) / 2, (top + bottom) / 2 };
+    }
+
+
+
     TEST_METHOD (AFlightGoesOutOnlyAsFarAsItMustThenInToTheSector)
     {
         DiskAnalysis               analysis;
@@ -328,7 +447,7 @@ public:
 
 
 
-        AnalyzeDsk (analysis);
+        analysis = GetDsk();
         model.SetDisk     (7);
         model.SetAnalysis (&analysis);
         model.ZoomAbout   (4.0, model.GetDiskPoint (68, 0.0));
@@ -350,13 +469,12 @@ public:
         Assert::IsTrue  (least >= 1.0, L"never past the whole disk");
         Assert::IsFalse (model.StepFlight (1000.0 + 2 * kLeg), L"landed");
 
-        start   = model.GetSelectionTurn (end);
-        end     = (end < start) ? end + 1.0 : end;
-        point.x = (model.GetDiskPoint (0, start).x + model.GetDiskPoint (0, end).x) / 2;
-        point.y = (model.GetDiskPoint (0, start).y + model.GetDiskPoint (0, end).y) / 2;
+        start = model.GetSelectionTurn (end);
+        end   = (end < start) ? end + 1.0 : end;
+        point = GetSectorBoxMiddle (model, 0, start, end);
 
         Assert::IsTrue (model.GetZoom() > 1.0, L"zoomed in on the sector");
-        Assert::IsTrue (std::abs (point.x) < 1e-6 && std::abs (point.y) < 1e-6, L"its chord's middle at the center, on the outermost ring");
+        Assert::IsTrue (std::abs (point.x) < 1e-6 && std::abs (point.y) < 1e-6, L"the middle of its piece of the ring at the center, on the outermost ring");
 
         model.StartFlight (5000.0);
         model.PanBy ({ 0.1, 0.0 });
@@ -374,7 +492,7 @@ public:
 
 
 
-        AnalyzeDsk (analysis);
+        analysis = GetDsk();
         model.SetDisk      (7);
         model.SetAnalysis  (&analysis);
         model.SelectSector (0, 0);
@@ -461,7 +579,7 @@ public:
 
 
 
-        AnalyzeDsk (analysis);
+        analysis = GetDsk();
         model.SetDisk      (7);
         model.SetAnalysis  (&analysis);
         model.SelectSector (0, 2);
@@ -495,7 +613,7 @@ public:
 
 
 
-        AnalyzeDsk (analysis);
+        analysis = GetDsk();
         model.SetDisk      (7);
         model.SetAnalysis  (&analysis);
         model.SelectSector (0, 2);

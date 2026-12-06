@@ -22,8 +22,35 @@ struct SlotCardChoice
 {
     std::string   device;
     std::wstring  label;
-    bool          allowed = true;
+    bool          allowed   = true;
     std::wstring  tip;
+    bool          isHeading = false;   // a group's name, which can't be chosen
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SlotAdvice
+//
+//  A note about the card in a slot: software that expects the card in another
+//  slot (Info), or a card ROM that the //e's 80-column firmware hides in slot
+//  3 (Warning). Empty text means there is nothing to say.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+struct SlotAdvice
+{
+    enum class Level
+    {
+        Info,
+        Warning,
+    };
+
+    Level         level = Level::Info;
+    std::wstring  text;
 };
 
 
@@ -47,18 +74,24 @@ struct SlotCardChoice
 class SlotCards
 {
 public:
-    //  "No card" and every storage card, each marked with whether
+    //  "No card", each card the machine ships in its slots (`stock`, from its
+    //  stock config), then every storage card, each marked with whether
     //  `machineId` hosts it.
-    static std::vector<SlotCardChoice>  GetChoices (const std::string & machineId);
+    static std::vector<SlotCardChoice>  GetChoices (const std::string & machineId, const std::vector<HardwareEntry> & stock);
+
+    //  What to tell the user about `entry`'s card in its slot.
+    static SlotAdvice  GetSlotAdvice (const std::string & machineId, const HardwareEntry & entry);
 
     //  The index of the entry for `slot`, or -1.
     static int  FindSlot (const std::vector<HardwareEntry> & entries, int slot);
 
     //  Puts `device` in `slot`, replacing what the slot has; an empty device
-    //  takes the card out. Fails with ERROR_NOT_SUPPORTED, and `outError`,
-    //  for a card the machine can't host.
+    //  takes the card out. A card from `stock` is copied with its ROM,
+    //  firmware and connectors. Fails with ERROR_NOT_SUPPORTED, and
+    //  `outError`, for a card the machine can't host.
     static HRESULT  SetCard (std::vector<HardwareEntry> & entries, const std::string & machineId,
-                             int slot, const std::string & device, std::wstring & outError);
+                             int slot, const std::string & device, const std::vector<HardwareEntry> & stock,
+                             std::wstring & outError);
 
     //  Attaches the image at `path` to the drive on `port` of the entry at
     //  `index`; an empty path empties the drive.
@@ -70,6 +103,14 @@ public:
 
     //  Removes the drive on `port` of a chain card.
     static HRESULT  RemoveChainDrive (std::vector<HardwareEntry> & entries, size_t index, size_t port);
+
+    //  Connects the drive `device` to `port` of a card whose ports each take
+    //  their own kind of drive, such as a SCSI ID; an empty device leaves
+    //  the port with no drive.
+    static HRESULT  SetPortDrive (std::vector<HardwareEntry> & entries, size_t index, size_t port, const std::string & device);
+
+    //  Connects the first `count` drives of a chain card, in chain order.
+    static HRESULT  SetChainCount (std::vector<HardwareEntry> & entries, size_t index, size_t count);
 
     //  "Slot 5: UniDisk 3.5 interface card".
     static std::string  MakeDisplayName (int slot, const std::string & label);

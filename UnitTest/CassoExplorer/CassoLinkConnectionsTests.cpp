@@ -9,11 +9,12 @@
 #include "CassoExplorer/CassoExplorerDragOut.h"
 #include "CassoExplorer/Model/CassoLinkConnections.h"
 #include "CassoExplorer/Model/CassoLinkConnectionText.h"
+#include "CassoExplorer/Model/DiskMessageText.h"
 #include "CassoLink/CassoLinkSession.h"
 #include "Core/TextEncoding.h"
 #include "Machines/Apple2/Common/Dos33Skeleton.h"
 #include "Machines/Apple2/Common/Dos33Volume.h"
-#include "Machines/Apple2/Common/NibblizationLayer.h"
+#include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
 #include "Net/FirewallMonitor.h"
 #include "Seams/ILinkAnnouncements.h"
@@ -48,7 +49,7 @@ public:
 
         Rig()
         {
-            std::vector<Byte>  buffer (NibblizationLayer::kImageByteSize, 0);
+            std::vector<Byte>  buffer (NibbleFormat::kImageByteSize, 0);
             std::vector<Byte>  next;
             FilePayload        payload;
             CassoLinkSettings  settings;
@@ -62,7 +63,7 @@ public:
 
             AssertSucceeded (Dos33Volume (buffer).Write (FilePath::Parse ("HELLO"), payload, next));
             apple.drives[0] = next;
-            apple.drives[1] = std::vector<Byte> (NibblizationLayer::kImageByteSize, 0);
+            apple.drives[1] = std::vector<Byte> (NibbleFormat::kImageByteSize, 0);
 
             settings.name      = "Test";
             settings.transport = LinkTransport::Emulated;
@@ -91,7 +92,7 @@ public:
                     return true;
                 }
 
-                std::this_thread::sleep_for (std::chrono::milliseconds (10));
+                std::this_thread::yield();
             }
 
             return false;
@@ -257,6 +258,64 @@ public:
 
 
 
+    //  A drive being read again is listed with the volume last read, so its
+    //  node stays in the tree and stays selected.
+    TEST_METHOD (TreeEntries_ListADriveBeingReadAgain)
+    {
+        Rig                         rig;
+        VolumeListing               listing;
+        HRESULT                     result = S_OK;
+        std::vector<LinkTreeEntry>  entries;
+
+
+
+        Assert::IsTrue (rig.WaitForListing (1, listing, result));
+        Assert::IsTrue (rig.WaitForListing (2, listing, result));
+
+        rig.links->Invalidate ("Test", 1);
+        entries = rig.links->BuildTreeEntries();
+
+        Assert::AreEqual ((size_t) 2, entries[0].drives.size());
+        Assert::AreEqual (1, entries[0].drives[0].drive);
+        Assert::AreEqual (std::wstring (L"DOS 3.3 volume 200"), entries[0].drives[0].volume);
+    }
+
+
+
+
+    //  An empty drive is listed with no disk while it is read again, so its
+    //  node stays in the tree too.
+    TEST_METHOD (TreeEntries_ListAnEmptyDriveBeingReadAgain)
+    {
+        Rig                         rig;
+        VolumeListing               listing;
+        HRESULT                     result = S_OK;
+        std::vector<LinkTreeEntry>  entries;
+
+
+
+        for (int track = 0; track < 35; track++)
+        {
+            for (int sector = 0; sector < 16; sector++)
+            {
+                rig.apple.badSectors.insert ({ track, sector });
+            }
+        }
+
+        Assert::IsTrue (rig.WaitForListing (1, listing, result));
+        Assert::IsTrue (rig.WaitForListing (2, listing, result));
+        Assert::IsTrue (FAILED (result), L"the empty drive can't be read");
+
+        rig.links->Invalidate ("Test", 2);
+        entries = rig.links->BuildTreeEntries();
+
+        Assert::AreEqual ((size_t) 2, entries[0].drives.size(), L"both drives are listed");
+        Assert::AreEqual (2,          entries[0].drives[1].drive);
+        Assert::IsTrue   (entries[0].drives[1].empty);
+    }
+
+
+
 
     //  A connected Apple's drives are read without being opened, and a drive
     //  is listed only once its catalog has arrived; until then the link has
@@ -272,7 +331,7 @@ public:
         do
         {
             entries = rig.links->BuildTreeEntries();
-            std::this_thread::sleep_for (std::chrono::milliseconds (10));
+            std::this_thread::yield();
         }
         while (!entries[0].replying && std::chrono::steady_clock::now() < until);
 
@@ -286,7 +345,7 @@ public:
         do
         {
             entries = rig.links->BuildTreeEntries();
-            std::this_thread::sleep_for (std::chrono::milliseconds (10));
+            std::this_thread::yield();
         }
         while (entries[0].drives.size() < 2 && std::chrono::steady_clock::now() < until);
 
@@ -314,9 +373,17 @@ public:
 
         do
         {
-            rig.links->ProbeDrives();
             entries = rig.links->BuildTreeEntries();
-            std::this_thread::sleep_for (std::chrono::milliseconds (10));
+            std::this_thread::yield();
+        }
+        while (!entries[0].replying && std::chrono::steady_clock::now() < until);
+
+        rig.links->ProbeDrives();
+
+        do
+        {
+            entries = rig.links->BuildTreeEntries();
+            std::this_thread::yield();
         }
         while ((entries[0].drives.size() < 3 || entries[0].drives.back().volume.empty()) && std::chrono::steady_clock::now() < until);
 
@@ -327,7 +394,114 @@ public:
         Assert::IsTrue   (device.isBlockDevice);
         Assert::AreEqual (7, device.slot);
         Assert::AreEqual (CassoLinkBlockDevices::kFirstDrive, device.drive);
-        Assert::AreEqual (std::wstring (L"Slot 7, Unit 1, 800K (/BIGDISK)"), TreeModel::GetLinkDriveLabel (device));
+        Assert::AreEqual (std::wstring (L"HARD DISK (800K) S7,D1: /BIGDISK"), TreeModel::GetLinkDriveLabel (device));
+    }
+
+
+
+
+    //  A blank disk put in a block device in place of a ProDOS one has no
+    //  volume once the device's catalog is read again, though the device
+    //  list read at the start has the old disk's name.
+    TEST_METHOD (ABlockDeviceGivenABlankDisk_LosesTheOldVolumeOnTheNextRead)
+    {
+        Rig                         rig;
+        std::vector<LinkTreeEntry>  entries;
+        std::vector<Byte>           volume (1600 * 512, 0);
+        VolumeListing               listing;
+        VolumeKind                  kind   = VolumeKind::Unknown;
+        HRESULT                     result = S_OK;
+        std::string                 message;
+        bool                        read   = false;
+        auto                        until  = std::chrono::steady_clock::now() + std::chrono::seconds (20);
+
+        AssertSucceeded (ProDosSkeleton::Write (volume, "OLDDISK"));
+        rig.apple.blockDisk = volume;
+
+        AssertSucceeded (rig.links->Start ("Test"));
+
+        do
+        {
+            rig.links->ProbeDrives();
+            entries = rig.links->BuildTreeEntries();
+            read    = entries[0].drives.size() >= 3 && rig.links->TryGetListing ("Test", CassoLinkBlockDevices::kFirstDrive, std::string(), listing, kind, result, message);
+            std::this_thread::yield();
+        }
+        while (!read && std::chrono::steady_clock::now() < until);
+
+        //  The catalog is read before the disk is changed, so no read of the
+        //  old disk runs after the drive is invalidated.
+        Assert::IsTrue   (read);
+        Assert::AreEqual (std::wstring (L"/OLDDISK"), rig.links->BuildTreeEntries()[0].drives.back().volume);
+
+        //  The bytes are cleared in place, as the session may read them.
+        std::fill (rig.apple.blockDisk.begin(), rig.apple.blockDisk.end(), (Byte) 0);
+        rig.links->Invalidate ("Test", CassoLinkBlockDevices::kFirstDrive);
+        until = std::chrono::steady_clock::now() + std::chrono::seconds (20);
+
+        do
+        {
+            rig.links->ProbeDrives();
+            entries = rig.links->BuildTreeEntries();
+            std::this_thread::yield();
+        }
+        while (!entries[0].drives.back().volume.empty() && std::chrono::steady_clock::now() < until);
+
+        Assert::IsTrue (entries[0].drives.back().volume.empty(), L"the blank disk has no volume");
+    }
+
+
+
+
+    //  A block device with no disk is labeled so, and its listing fails as
+    //  a drive with no disk, which the pane reports in those words.
+    TEST_METHOD (ABlockDeviceWithNoDisk_IsListedWithNoDisk)
+    {
+        Rig                         rig;
+        std::vector<LinkTreeEntry>  entries;
+        VolumeListing               listing;
+        VolumeKind                  kind   = VolumeKind::Unknown;
+        HRESULT                     result = S_OK;
+        std::string                 message;
+        auto                        until  = std::chrono::steady_clock::now() + std::chrono::seconds (20);
+
+        rig.apple.blockDisk.assign (1600 * 512, 0);
+        rig.apple.blockOffline = true;
+
+        AssertSucceeded (rig.links->Start ("Test"));
+
+        do
+        {
+            rig.links->ProbeDrives();
+            entries = rig.links->BuildTreeEntries();
+            std::this_thread::yield();
+        }
+        while ((entries[0].drives.size() < 3 || !entries[0].drives.back().empty) && std::chrono::steady_clock::now() < until);
+
+        Assert::AreEqual ((size_t) 3, entries[0].drives.size());
+        Assert::AreEqual (std::wstring (L"HARD DISK (800K) S7,D1 (no disk)"), TreeModel::GetLinkDriveLabel (entries[0].drives[2]));
+
+        Assert::IsTrue   (rig.links->TryGetListing ("Test", CassoLinkBlockDevices::kFirstDrive, std::string(), listing, kind, result, message));
+        Assert::IsTrue   (result == HRESULT_FROM_WIN32 (ERROR_NOT_READY));
+        Assert::AreEqual (std::wstring (L"There's no disk in this drive."), DiskMessageText::FormatLinkError (result, message));
+    }
+
+
+
+
+    //  An Apple ///'s device is labeled with its SOS name, not its SOS
+    //  device number.
+    TEST_METHOD (AnAppleIIIsDevice_IsLabeledWithItsSosName)
+    {
+        LinkTreeEntry::Drive  device;
+
+        device.isBlockDevice = true;
+        device.slot          = 1;
+        device.blocks        = 280;
+        device.device        = L".D1";
+        device.volume        = L"/UTILITIES";
+
+        Assert::AreEqual (std::wstring (L".D1, 140K: /UTILITIES"), TreeModel::GetLinkDriveLabel (device));
     }
 
 
@@ -424,14 +598,14 @@ public:
 
     TEST_METHOD (AnAdtProServer_ServesAdtProsClient_AndNoOtherConnectionDoes)
     {
-        Rig                         rig;
-        CassoLinkSettings           ordinary = rig.links->GetLinks()[0];
-        CassoLinkSettings           server;
-        std::vector<Byte>           wire;
-        std::vector<LinkTreeEntry>  entries;
-        auto                        until    = std::chrono::steady_clock::now() + std::chrono::seconds (10);
-        bool                        logged   = false;
-        int                         opened   = 0;
+        Rig                                   rig;
+        CassoLinkSettings                     ordinary = rig.links->GetLinks()[0];
+        CassoLinkSettings                     server;
+        std::vector<Byte>                     wire;
+        std::vector<LinkTreeEntry>            entries;
+        auto                                  until    = std::chrono::steady_clock::now() + std::chrono::seconds (10);
+        bool                                  logged   = false;
+        std::shared_ptr<InProcessByteStream>  ended;
 
         server.transport = LinkTransport::AdtProServer;
         server.address   = "127.0.0.1:6502";
@@ -445,11 +619,16 @@ public:
 
         while (rig.factory.GetUnansweredEnd() == nullptr && std::chrono::steady_clock::now() < until)
         {
-            std::this_thread::sleep_for (std::chrono::milliseconds (10));
+            std::this_thread::yield();
         }
 
+        //  The session has read the whole request.
         rig.factory.GetUnansweredEnd()->Write (wire.data(), wire.size());
-        std::this_thread::sleep_for (std::chrono::milliseconds (500));
+
+        while (!rig.factory.GetUnansweredEnd()->IsFarDrained() && std::chrono::steady_clock::now() < until)
+        {
+            std::this_thread::yield();
+        }
 
         for (const CassoLinkConnections::Activity & activity : rig.links->GetActivity())
         {
@@ -458,12 +637,13 @@ public:
 
         rig.links->Stop ("Test");
         rig.links->SetLinks ({ ordinary, server });
-        opened = rig.factory.connections.load();
+        ended = rig.factory.GetUnansweredEnd();
         AssertSucceeded (rig.links->Start (server.name));
 
-        while (rig.factory.connections.load() == opened && std::chrono::steady_clock::now() < until)
+        //  The server's line, once it opens. The stopped link doesn't open another.
+        while (rig.factory.GetUnansweredEnd() == ended && std::chrono::steady_clock::now() < until)
         {
-            std::this_thread::sleep_for (std::chrono::milliseconds (10));
+            std::this_thread::yield();
         }
 
         rig.factory.GetUnansweredEnd()->Write (wire.data(), wire.size());
@@ -475,7 +655,7 @@ public:
                 logged = logged || (activity.connection == TextEncoding::NarrowToWide (server.name) && activity.text.starts_with (L"ADTPro: listed the folder"));
             }
 
-            std::this_thread::sleep_for (std::chrono::milliseconds (10));
+            std::this_thread::yield();
         }
 
         Assert::IsTrue (logged, L"the server's request is in the activity log");
@@ -496,7 +676,7 @@ public:
 
         while (rig.links->GetActivity().empty() && std::chrono::steady_clock::now() < until)
         {
-            std::this_thread::sleep_for (std::chrono::milliseconds (10));
+            std::this_thread::yield();
         }
 
         Assert::IsFalse (rig.links->GetActivity().empty());
@@ -674,7 +854,6 @@ public:
     {
     public:
         HRESULT  Read (FirewallSnapshot & outSnapshot) override { outSnapshot = snapshot; return S_OK; }
-        HRESULT  ReadActiveProfiles (FirewallProfile & outActive) override { outActive = snapshot.active; return S_OK; }
 
         FirewallSnapshot  snapshot;
     };
@@ -892,6 +1071,26 @@ public:
 
 
 
+    //  With the CassoLink ProDOS disk's driver on the line, the page has
+    //  the model in place of the search's text, and a drive with no image is
+    //  "no image".
+    TEST_METHOD (TheDriversText_ListsTheVirtualDrives)
+    {
+        CassoLinkSettings  link;
+
+        link.name                 = "Serial (any port)";
+        link.virtualDrives.drive1 = L"C:\\Disks\\Blank ProDOS 1.po";
+
+        Assert::AreEqual (std::wstring (L"The Apple is using the virtual drives."), CassoLinkConnectionText::DescribeState (LinkState::WaitingForReady, link, L"pc", true));
+        Assert::AreEqual (std::wstring (L"Apple //c is using the virtual drives."), CassoLinkConnectionText::DescribeState (LinkState::WaitingForReady, link, L"pc", true, L"Apple //c"));
+        Assert::AreEqual (std::wstring (L"Blank ProDOS 1.po"), CassoLinkConnectionText::DescribeDriveImage (link.virtualDrives.drive1));
+        Assert::AreEqual (std::wstring (L"no image"), CassoLinkConnectionText::DescribeDriveImage (link.virtualDrives.drive2));
+        Assert::AreEqual (std::wstring (L"Connected."), CassoLinkConnectionText::DescribeState (LinkState::Ready, link, L"pc", true), L"Casso's program, not the driver");
+        Assert::AreEqual (std::wstring (L"Click Serial (any port) to connect."), CassoLinkConnectionText::DescribeState (LinkState::Closed, link, L"pc", true));
+    }
+
+
+
     TEST_METHOD (TheWaitingText_NamesTheMachine_AndWhatToDo)
     {
         CassoLinkSettings  link;
@@ -966,15 +1165,37 @@ public:
 
 
 
-    //  A line that closes or goes quiet during an operation is reported as
-    //  that, not as the Apple failing the operation.
+    //  A serial link set to any port displays the port it opened; one
+    //  set to a port, or not connected, displays its name.
+    TEST_METHOD (DescribeName_ShowsTheOpenPortOfAnAnyPortLink)
+    {
+        CassoLinkSettings  link;
+
+        link.transport = LinkTransport::Serial;
+        link.name      = CassoLinkSettings::MakeName (link);
+
+        Assert::AreEqual (std::wstring (L"Serial (COM3)"),     CassoLinkConnectionText::DescribeName (link, L"COM3"));
+        Assert::AreEqual (std::wstring (L"Serial (any port)"), CassoLinkConnectionText::DescribeName (link, std::wstring()), L"not connected");
+
+        link.name = "My //c";
+        Assert::AreEqual (std::wstring (L"My //c (COM3)"), CassoLinkConnectionText::DescribeName (link, L"COM3"), L"a name the user typed");
+
+        link.port = "COM4";
+        Assert::AreEqual (std::wstring (L"My //c"), CassoLinkConnectionText::DescribeName (link, L"COM4"), L"a link set to a port");
+    }
+
+
+
     //  A link connected again reads its drives again, so a disk changed while
-    //  it was gone has its own volume on the drive's row.
+    //  it was gone has its volume on the drive's row. The disk is changed
+    //  before the line drops: the session reconnects at once, and could read
+    //  the drive before a change made after the drop.
     TEST_METHOD (ALinkConnectedAgain_ReadsItsDrivesAgain)
     {
         Rig                         rig;
         std::vector<LinkTreeEntry>  entries;
-        std::vector<Byte>           other (NibblizationLayer::kImageByteSize, 0);
+        std::vector<Byte>           other (NibbleFormat::kImageByteSize, 0);
+        std::wstring                volume;
         auto                        until = std::chrono::steady_clock::now() + std::chrono::seconds (30);
 
         auto  volumeOf = [&rig, &entries] () -> std::wstring
@@ -988,30 +1209,70 @@ public:
 
         while (volumeOf() != L"DOS 3.3 volume 200" && std::chrono::steady_clock::now() < until)
         {
-            std::this_thread::sleep_for (std::chrono::milliseconds (10));
+            std::this_thread::yield();
         }
 
         Assert::AreEqual (std::wstring (L"DOS 3.3 volume 200"), volumeOf());
 
+        AssertSucceeded (Dos33Skeleton::Write (other, 201));
+        rig.apple.drives[0] = other;
         rig.apple.Detach();
 
         while (entries[0].replying && std::chrono::steady_clock::now() < until)
         {
             volumeOf();
-            std::this_thread::sleep_for (std::chrono::milliseconds (10));
+            std::this_thread::yield();
         }
 
         Assert::IsFalse (entries[0].replying, L"the line is lost");
 
-        AssertSucceeded (Dos33Skeleton::Write (other, 201));
-        rig.apple.drives[0] = other;
-
-        while (volumeOf() != L"DOS 3.3 volume 201" && std::chrono::steady_clock::now() < until)
+        do
         {
-            std::this_thread::sleep_for (std::chrono::milliseconds (10));
+            volume = volumeOf();
+            std::this_thread::yield();
+        }
+        while (volume != L"DOS 3.3 volume 201" && std::chrono::steady_clock::now() < until);
+
+        Assert::AreEqual (std::wstring (L"DOS 3.3 volume 201"), volume, L"the drive read again once connected again");
+    }
+
+
+
+
+    //  A link is busy, and the PC kept awake, from a job's queuing until the
+    //  job ends and its transfer ages out.
+    TEST_METHOD (AJob_KeepsTheLinksBusy_UntilItEnds)
+    {
+        Rig                             rig;
+        std::shared_ptr<LinkOperation>  read;
+        auto                            until = std::chrono::steady_clock::now() + std::chrono::seconds (30);
+
+
+
+        AssertSucceeded (rig.links->Start ("Test"));
+
+        while (!rig.links->BuildTreeEntries()[0].replying && std::chrono::steady_clock::now() < until)
+        {
+            std::this_thread::yield();
         }
 
-        Assert::AreEqual (std::wstring (L"DOS 3.3 volume 201"), volumeOf(), L"the drive read again once connected again");
+        Assert::IsFalse (rig.links->IsAnyBusy(), L"idle once connected");
+
+        AssertSucceeded (rig.links->Submit ("Test", [&read] (CassoLinkSession & session)
+        {
+            read = session.ReadDisk (1, "C:\\Images\\Drive 1.dsk", false);
+            return read;
+        }, nullptr));
+
+        Assert::IsTrue (rig.links->IsAnyBusy(), L"busy once queued");
+
+        while (rig.links->IsAnyBusy() && std::chrono::steady_clock::now() < until)
+        {
+            std::this_thread::yield();
+        }
+
+        Assert::IsTrue  (read->state == LinkOperationState::Done);
+        Assert::IsFalse (rig.links->IsAnyBusy(), L"idle once the read ends");
     }
 
 

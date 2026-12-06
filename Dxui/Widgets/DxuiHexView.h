@@ -6,6 +6,9 @@
 #include "Widgets/HexView/DxuiHexSelection.h"
 #include "Widgets/HexView/DxuiHexScroll.h"
 #include "Widgets/HexView/DxuiHexRegions.h"
+#include "Widgets/HexView/DxuiHexHostEdit.h"
+#include "Widgets/HexView/DxuiHexSourceEdit.h"
+#include "Widgets/HexView/IDxuiHexEditHost.h"
 #include "Widgets/DxuiScrollbar.h"
 
 
@@ -67,6 +70,23 @@ public:
         return false;
     }
 
+    //  The text drawn in the offset column for the row that starts at
+    //  `offset`, in place of its address, as for rows whose bytes aren't at
+    //  their offsets. A source without one returns false.
+    virtual bool  TryGetRowLabel (uint64_t offset, std::wstring & outLabel) const
+    {
+        (void) offset;
+        (void) outLabel;
+        return false;
+    }
+
+    //  The width of the row labels, in characters, so the offset column is
+    //  as wide as they are. 0 sizes the column for the addresses.
+    virtual int  GetRowLabelChars () const
+    {
+        return 0;
+    }
+
     //  One region per byte at `offset`, zero for a byte in none. A run of
     //  bytes with the same nonzero region is one region, which the view
     //  outlines while its outlines are on. A source with no regions leaves
@@ -89,6 +109,40 @@ public:
         (void) outArgb;
         (void) outLabel;
         return false;
+    }
+
+    //  A shorter label for a region, drawn when the full one is wider than
+    //  the row. False for a region with no shorter one.
+    virtual bool  TryGetShortRegionLabel (uint16_t region, std::wstring & outLabel) const
+    {
+        (void) region;
+        (void) outLabel;
+        return false;
+    }
+
+    //  Whether a region's outline is drawn over its neighbors', so the edges
+    //  they share are in its color, as for a selected region.
+    virtual bool  IsRegionRaised (uint16_t region) const
+    {
+        (void) region;
+        return false;
+    }
+
+    //  Whether a byte is padding the source has no value for, such as the
+    //  rest of a row after a run ends. The bytes at a row's end that are
+    //  absent are not drawn.
+    virtual bool  IsByteAbsent (uint64_t offset) const
+    {
+        (void) offset;
+        return false;
+    }
+
+    //  The color of a region's label, which can differ from its outline's,
+    //  as for a selected region with a problem.
+    virtual uint32_t  GetRegionLabelArgb (uint16_t region, uint32_t outlineArgb) const
+    {
+        (void) region;
+        return outlineArgb;
     }
 };
 
@@ -124,7 +178,7 @@ public:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class DxuiHexView : public IDxuiControl, public DxuiHexViewTypes
+class DxuiHexView : public IDxuiControl, public DxuiHexViewTypes, private IDxuiHexEditHost
 {
 public:
 
@@ -207,6 +261,10 @@ public:
     //  typed, so the tip never sits over an edit in progress.
     bool       TryGetByteTipAt  (POINT clientDip, RECT & outCellDip, std::wstring & outTip) const;
 
+    //  The full text of a region label cut off at the view's right, when a
+    //  point is on it, and the label's rect.
+    bool       TryGetLabelTipAt (POINT clientDip, RECT & outRectDip, std::wstring & outTip) const { return m_regions.TryGetCutLabel (clientDip, outTip, outRectDip); }
+
     //  Selection. `SelectByte` starts a new run, `ExtendSelectionTo` moves the
     //  moving end of it, and the anchor stays where the run began.
     void  SelectByte        (uint64_t offset, Column column) { m_selection.SelectByte (offset, column); }
@@ -235,6 +293,10 @@ public:
     //  place of the caret's and the selection's fills, and the byte's text
     //  over it is in the color that reads on it.
     void  SetMatchFill     (ByteFillFn fn)    { m_painter.m_matchFill = std::move (fn); }
+
+    //  A byte the host draws its way, ahead of the match, caret, selection
+    //  and byte fills.
+    void  SetByteStyle     (ByteStyleFn fn)   { m_painter.m_byteStyle = std::move (fn); }
     void  SetOnContextMenu (ContextMenuFn fn) { m_onContextMenu = std::move (fn); }
 
     //  Outlines around the source's regions, off unless the host turns them
@@ -245,6 +307,12 @@ public:
     //  values hidden, there are none.
     void  SetShowRegions    (bool show)       { m_regions.SetShow (show); }
     bool  IsShowingRegions  () const          { return m_regions.IsShowing(); }
+
+    //  Space between rows only for a label, the edges between them drawn in
+    //  the rows' spacing, for a view with few regions next to each other.
+    //  Off by default.
+    void  SetTightRegionEdges (bool tight)    { m_regions.SetTight (tight); }
+
     bool  AreRegionsDrawn   () const          { return m_regions.IsDrawn(); }
 
     //  The space above a row that the outlines need, where a row's values
@@ -267,6 +335,9 @@ public:
 
     void  SetOnBuildContextMenu (BuildMenuFn fn) { m_onBuildMenu = std::move (fn); }
     void  SetOnSettingsChanged  (SettingsFn fn)  { m_onSettings  = std::move (fn); }
+
+    //  Called after the top row or the left edge changes, however it moved.
+    void  SetOnScrolled         (std::function<void ()> fn) { m_onScrolled = std::move (fn); }
     void  ShowContextMenu       (POINT atDip);
 
     //  The menu's items, the host's included; ShowContextMenu shows them.
@@ -289,23 +360,14 @@ public:
     //  Puts the caret on a byte and scrolls to it.
     void  GoToOffset (uint64_t offset);
 
-    //  Typing edits the bytes when the view is editable. In the hex column,
-    //  digits collect for the value under the caret (the hex format only) and
-    //  the value is written, low byte first, as soon as it has all its digits;
-    //  in the text column each character is written as it is typed, in the
-    //  view's text encoding. The caret moves on after a write the source
-    //  takes. Escape or any caret move drops digits not yet written.
-    //
-    //  An edit of a value is under way from its first digit, from Enter and
-    //  from a double-click on it, until its last digit is typed, Enter writes
-    //  the digits typed or Escape drops them; a box is drawn over the value
-    //  while it is.
-    void                  SetEditable       (bool editable)     { m_editable = editable; m_pending.clear(); m_isEditing = false; }
-    bool                  IsEditing         () const            { return m_isEditing; }
-    uint64_t              GetEditStart      () const            { return m_editStart; }
-    bool                  IsEditable        () const            { return m_editable; }
-    const std::wstring &  GetPendingDigits  () const            { return m_pending; }
-    void                  SetOnWriteRefused (WriteRefusedFn fn) { m_onWriteRefused = std::move (fn); }
+    //  The two ways a view is edited: values typed into its byte source,
+    //  or each keystroke given to the host with the edit look drawn.
+    DxuiHexSourceEdit        & GetSourceEdit ()       { return m_sourceEdit; }
+    const DxuiHexSourceEdit  & GetSourceEdit () const { return m_sourceEdit; }
+    DxuiHexHostEdit          & GetHostEdit   ()       { return m_hostEdit; }
+    const DxuiHexHostEdit    & GetHostEdit   () const { return m_hostEdit; }
+
+    bool  HasFocus () const { return m_hasFocus; }
 
     //  Copies the selection to the clipboard in the active column's format.
     //  With nothing selected, the clipboard is not changed.
@@ -332,6 +394,10 @@ public:
     //  its first paint; zero before then.
     int   GetContentWidthPx      () const { return m_cellWidthDip > 0 ? m_layout.GetContentWidthPx() : 0; }
 
+    //  The width every column would take with `bytesPerRow` bytes across;
+    //  zero before the view has measured its text.
+    int   GetContentWidthPxFor   (int bytesPerRow) const { return m_cellWidthDip > 0 ? m_layout.GetContentWidthPx (bytesPerRow) : 0; }
+
     //  Whether a point is on a scrollbar, and the hover that widens one.
     bool  IsOverScrollbar    (POINT pt) const override { return m_scroll.m_vertScroll.HitTest (pt.x, pt.y) || m_scroll.m_horzScroll.HitTest (pt.x, pt.y); }
     bool  SetScrollbarHover  (POINT pt)                { return ((int) m_scroll.m_vertScroll.SetHover (m_scroll.m_vertScroll.HitTest (pt.x, pt.y), pt) | (int) m_scroll.m_horzScroll.SetHover (m_scroll.m_horzScroll.HitTest (pt.x, pt.y), pt)) != 0; }
@@ -351,6 +417,7 @@ public:
     std::vector<DxuiPopupMenuItem>  GetScrollbarMenu  (POINT pt) { return m_scroll.GetScrollbarMenu (pt); }
     bool                            ShowScrollbarMenu (HWND hwnd, POINT pt) override { return DxuiScrollbar::ShowMenu (hwnd, pt, GetScrollbarMenu (pt)); }
     bool                            OnKey             (const DxuiKeyEvent   & ev) override;
+    bool                            OnChar            (wchar_t ch) override;
     void                            Paint             (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
 
     DxuiAccessibleRole  GetAccessibleRole () const override { return DxuiAccessibleRole::Custom; }
@@ -386,14 +453,19 @@ private:
     //  starting a new one otherwise, then brings it into view.
     uint64_t  GetLastOffset () const;
 
-    //  Typing. Each returns whether it took the character.
-    bool        TypeEditChar    (wchar_t ch);
-    bool        TypeHexDigit    (wchar_t ch);
-    bool        BeginEdit       ();
-    bool        CommitEdit      ();
-    bool        TypeCharacter   (wchar_t ch);
-    void        WriteAndAdvance (uint64_t offset, std::span<const uint8_t> bytes);
-    static int  GetDigitValue   (wchar_t ch);
+    //  The host edit's frame.
+    void  PaintEditFrame (IDxuiPainter & painter, const IDxuiTheme & theme) const;
+
+    //  IDxuiHexEditHost: the view, for its source edit.
+    const IDxuiHexSource  * GetEditSource     () const override                 { return m_source; }
+    bool                    CanEditValues     () const override                 { return m_source != nullptr && !IsLineMode() && GetRowCount() > 0; }
+    Column                  GetEditColumn     () const override                 { return GetActiveColumn(); }
+    ValueFormat             GetEditFormat     () const override                 { return m_format; }
+    size_t                  GetEditGroupBytes () const override                 { return (size_t) (m_showValues ? m_grouping : 1); }
+    TextEncoding            GetEditEncoding   () const override                 { return m_encoding; }
+    uint64_t                GetEditCaret      () const override                 { return GetCaret(); }
+    uint64_t                SnapEditToValue   (uint64_t offset) const override  { return m_layout.SnapToValue (offset, false); }
+    void                    MoveEditCaretTo   (uint64_t offset) override        { m_selection.MoveCaretTo (offset, false); }
 
     static constexpr int  s_kSelectionMarginDip = 2;
 
@@ -418,15 +490,10 @@ private:
     ContextMenuFn                  m_onContextMenu;
     BuildMenuFn                    m_onBuildMenu;
     SettingsFn                     m_onSettings;
-    std::function<void ()>  m_onSelectionChanged;
-    bool            m_editable       = false;
-    bool            m_hasFocus       = false;
-    std::wstring    m_pending;
-    uint64_t        m_editStart      = 0;
-    bool            m_isEditing      = false;
-    uint64_t        m_pressMs        = 0;
-    uint64_t        m_pressOffset    = UINT64_MAX;
-    WriteRefusedFn  m_onWriteRefused;
+    std::function<void ()>         m_onSelectionChanged;
+    std::function<void ()>         m_onScrolled;
+    RECT                           m_frameDip       = {};
+    bool                           m_hasFocus       = false;
 
     //  The view's parts, each with the state it uses.
     friend class      DxuiHexLayout;
@@ -439,5 +506,7 @@ private:
     DxuiHexSelection  m_selection      { *this };
     DxuiHexScroll     m_scroll         { *this };
     DxuiHexRegions    m_regions        { *this };
+    DxuiHexSourceEdit m_sourceEdit     { *this };
+    DxuiHexHostEdit   m_hostEdit;
 };
 

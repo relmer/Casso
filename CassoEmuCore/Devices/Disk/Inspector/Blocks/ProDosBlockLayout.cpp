@@ -18,17 +18,7 @@
 
 void ProDosBlockLayout::ReadBlock (const BlockImage & image, uint32_t block, Block & outBlock)
 {
-    size_t  start = (size_t) block * kBlockBytes;
-    size_t  i     = 0;
-
-
-
-    outBlock.fill (0);
-
-    for (i = 0; i < kBlockBytes && start + i < image.size(); i++)
-    {
-        outBlock[i] = image[start + i];
-    }
+    image.CopyBytes ((size_t) block * kBlockBytes, outBlock);
 }
 
 
@@ -91,7 +81,8 @@ void ProDosBlockLayout::MarkBlock (
     SectorRole        role,
     BlockStructure    structure,
     int               owner,
-    uint32_t          node)
+    uint32_t          node,
+    uint32_t          tree)
 {
     BlockMapEntry  * entry = nullptr;
 
@@ -109,12 +100,15 @@ void ProDosBlockLayout::MarkBlock (
         entry->role      = role;
         entry->structure = structure;
         entry->node      = node;
+        entry->tree      = tree;
     }
 
     if (owner >= 0 && std::find (entry->owners.begin(), entry->owners.end(), owner) == entry->owners.end())
     {
         entry->owners.push_back (owner);
     }
+
+    walker.reporter->Tick (walker.map);
 }
 
 
@@ -127,16 +121,29 @@ void ProDosBlockLayout::MarkBlock (
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ProDosBlockLayout::Walk (const BlockImage & image, BlockFileSystem fileSystem, BlockMap & outMap)
+void ProDosBlockLayout::Walk (const BlockImage & image, BlockFileSystem fileSystem, BlockMap & outMap, const BlockMapProgress & progress)
 {
-    Walker    walker  { image, outMap, {} };
+    BlockMapReporter  reporter (progress);
+    Walker    walker  { image, outMap, {}, &reporter };
     Block     key     = {};
     uint32_t  blocks  = (uint32_t) (image.size() / kBlockBytes);
     uint32_t  bitmap  = 0;
     uint32_t  count   = 0;
     uint32_t  i       = 0;
+    uint32_t  total   = 0;
 
 
+
+    ReadBlock (image, kKeyBlock, key);
+
+    //  A volume smaller than its image, such as a 140K image in a larger
+    //  partition, is mapped to the header's total blocks.
+    total = GetWord (&key[kTotalBlocks]);
+
+    if (total > kKeyBlock && total < blocks)
+    {
+        blocks = total;
+    }
 
     outMap            = BlockMap();
     outMap.fileSystem = fileSystem;
@@ -145,8 +152,6 @@ void ProDosBlockLayout::Walk (const BlockImage & image, BlockFileSystem fileSyst
 
     MarkBlock (walker, 0, SectorRole::BootArea, BlockStructure::BootLoader, -1);
     MarkBlock (walker, 1, SectorRole::BootArea, BlockStructure::BootLoader, -1, 1);
-
-    ReadBlock (image, kKeyBlock, key);
 
     outMap.volumeName = ReadName (&key[kFirstEntry]);
 
@@ -171,7 +176,8 @@ void ProDosBlockLayout::Walk (const BlockImage & image, BlockFileSystem fileSyst
 //
 //  A directory's chain of blocks from its key block, each entry walked as it
 //  is found. `owner` is the subdirectory's file, or -1 for the volume
-//  directory.
+//  directory. A chain read to its end has its file count checked against
+//  its active entries.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -186,13 +192,15 @@ void ProDosBlockLayout::WalkDirectory (
 
 
 
-    uint32_t        block = keyBlock;
-    Block           bytes = {};
-    uint32_t        entry = 0;
-    const Byte    * at    = nullptr;
-    bool            isKey = true;
-    SectorRole      role  = SectorRole::CatalogOrDirectory;
-    uint32_t        count = kEntriesPerBlock;
+    uint32_t        block  = keyBlock;
+    Block           bytes  = {};
+    uint32_t        entry  = 0;
+    const Byte    * at     = nullptr;
+    bool            isKey  = true;
+    SectorRole      role   = SectorRole::CatalogOrDirectory;
+    uint32_t        count  = kEntriesPerBlock;
+    int             files  = 0;
+    int             active = 0;
 
 
 
@@ -220,6 +228,7 @@ void ProDosBlockLayout::WalkDirectory (
         if (isKey)
         {
             count = (uint32_t) ProDosSkeleton::GetEntriesPerBlock (bytes[kFirstEntry + kOffEntriesPerBlock]);
+            files = GetWord (&bytes[kFirstEntry + kOffFileCount]);
         }
 
         for (entry = isKey ? 1 : 0; entry < count; entry++)
@@ -228,6 +237,7 @@ void ProDosBlockLayout::WalkDirectory (
 
             if ((at[0] >> kStorageShift) != 0)
             {
+                active++;
                 WalkEntry (walker, at, block, prefix, owner, depth);
             }
         }
@@ -235,6 +245,43 @@ void ProDosBlockLayout::WalkDirectory (
         isKey = false;
         block = GetWord (&bytes[kNextPointer]);
     }
+
+    if (block == 0 && !isKey && files != active)
+    {
+        AddCount (walker, keyBlock, prefix, files, active);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProDosBlockLayout::AddCount
+//
+//  ProDOS stops reading a directory at its file count, so a count that
+//  differs from the active entries is damage.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ProDosBlockLayout::AddCount (Walker & walker, uint32_t keyBlock, const std::wstring & prefix, int files, int active)
+{
+    std::wstring  directory = prefix.empty() ? std::wstring() : prefix.substr (0, prefix.size() - 1);
+    std::wstring  entries   = NumberFormat::FormatInteger (active) + (active == 1 ? L" file" : L" files");
+    BlockCount    count;
+
+
+
+    count.keyBlock = keyBlock;
+    count.offset   = kFirstEntry + kOffFileCount;
+    count.recorded = files;
+    count.actual   = active;
+    count.what     = directory.empty() ? std::wstring (L"the volume directory's file count") : L"the file count of " + directory;
+    count.finding  = directory.empty() ? L"The volume directory's file count is " + NumberFormat::FormatInteger (files) + L", but it has " + entries
+                                       : directory + L": the file count is " + NumberFormat::FormatInteger (files) + L", but the directory has " + entries;
+
+    walker.map.counts.push_back (std::move (count));
 }
 
 
@@ -278,12 +325,23 @@ void ProDosBlockLayout::WalkEntry (
     record.storage     = storage;
     record.type        = entry[kOffFileType];
     record.aux         = GetWord (&entry[kOffAuxType]);
+    record.access      = entry[kOffAccess];
     record.eof         = GetWord (&entry[kOffEof]) | ((uint32_t) entry[kOffEof + 2] << (2 * kByteShift));
+    record.forkEof[0]  = record.eof;
     record.keyBlock    = key;
+    record.header      = GetWord (&entry[kOffHeaderPointer]);
     record.entryBlock  = block;
     record.blocksUsed  = GetWord (&entry[kOffBlocksUsed]);
     record.date        = (Word) GetWord (&entry[kOffModified]);
     record.time        = (Word) GetWord (&entry[kOffModified + 2]);
+
+    if (storage == kExtended && IsInside (walker.map, key))
+    {
+        ReadBlock (walker.image, key, bytes);
+
+        record.forkEof[BlockMapEntry::kDataFork]     = GetWord (&bytes[kOffForkEof]) | ((uint32_t) bytes[kOffForkEof + 2] << (2 * kByteShift));
+        record.forkEof[BlockMapEntry::kResourceFork] = GetWord (&bytes[kResourceFork + kOffForkEof]) | ((uint32_t) bytes[kResourceFork + kOffForkEof + 2] << (2 * kByteShift));
+    }
 
     walker.map.files.push_back (path);
     walker.map.entries.push_back (record);
@@ -306,14 +364,13 @@ void ProDosBlockLayout::WalkEntry (
         }
 
         MarkBlock (walker, key, SectorRole::IndexBlock, BlockStructure::ProDosExtendedKey, file);
-        ReadBlock (walker.image, key, bytes);
 
-        WalkFork (walker, file, bytes[0], GetWord (&bytes[1]));
-        WalkFork (walker, file, bytes[kResourceFork], GetWord (&bytes[kResourceFork + 1]));
+        WalkFork (walker, file, bytes[0], GetWord (&bytes[1]), BlockMapEntry::kDataFork);
+        WalkFork (walker, file, bytes[kResourceFork], GetWord (&bytes[kResourceFork + 1]), BlockMapEntry::kResourceFork);
         return;
     }
 
-    WalkFork (walker, file, storage, key);
+    WalkFork (walker, file, storage, key, BlockMapEntry::kDataFork);
 }
 
 
@@ -326,7 +383,7 @@ void ProDosBlockLayout::WalkEntry (
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ProDosBlockLayout::WalkFork (Walker & walker, int file, Byte storage, uint32_t key)
+void ProDosBlockLayout::WalkFork (Walker & walker, int file, Byte storage, uint32_t key, uint32_t fork)
 {
     uint32_t  node   = 0;
     Block     master = {};
@@ -342,15 +399,15 @@ void ProDosBlockLayout::WalkFork (Walker & walker, int file, Byte storage, uint3
 
     if (storage == kSeedling)
     {
-        MarkBlock (walker, key, SectorRole::FileData, BlockStructure::FileData, file, 0);
+        MarkBlock (walker, key, SectorRole::FileData, BlockStructure::FileData, file, 0, fork);
     }
     else if (storage == kSapling)
     {
-        WalkIndex (walker, file, key, node);
+        WalkIndex (walker, file, key, node, fork);
     }
     else if (storage == kTree)
     {
-        MarkBlock (walker, key, SectorRole::IndexBlock, BlockStructure::ProDosMasterIndex, file);
+        MarkBlock (walker, key, SectorRole::IndexBlock, BlockStructure::ProDosMasterIndex, file, 0, fork);
         ReadBlock (walker.image, key, master);
 
         for (i = 0; i < kPointers; i++)
@@ -360,7 +417,7 @@ void ProDosBlockLayout::WalkFork (Walker & walker, int file, Byte storage, uint3
 
             if (IsInside (walker.map, index))
             {
-                WalkIndex (walker, file, index, node);
+                WalkIndex (walker, file, index, node, fork);
             }
         }
     }
@@ -379,7 +436,7 @@ void ProDosBlockLayout::WalkFork (Walker & walker, int file, Byte storage, uint3
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ProDosBlockLayout::WalkIndex (Walker & walker, int file, uint32_t index, uint32_t & ioNode)
+void ProDosBlockLayout::WalkIndex (Walker & walker, int file, uint32_t index, uint32_t & ioNode, uint32_t fork)
 {
     Block     bytes = {};
     uint32_t  i     = 0;
@@ -387,7 +444,7 @@ void ProDosBlockLayout::WalkIndex (Walker & walker, int file, uint32_t index, ui
 
 
 
-    MarkBlock (walker, index, SectorRole::IndexBlock, BlockStructure::ProDosIndex, file);
+    MarkBlock (walker, index, SectorRole::IndexBlock, BlockStructure::ProDosIndex, file, 0, fork);
     ReadBlock (walker.image, index, bytes);
 
     for (i = 0; i < kPointers; i++)
@@ -396,7 +453,7 @@ void ProDosBlockLayout::WalkIndex (Walker & walker, int file, uint32_t index, ui
 
         if (IsInside (walker.map, data))
         {
-            MarkBlock (walker, data, SectorRole::FileData, BlockStructure::FileData, file, ioNode + i);
+            MarkBlock (walker, data, SectorRole::FileData, BlockStructure::FileData, file, ioNode + i, fork);
         }
     }
 
@@ -571,7 +628,7 @@ void ProDosBlockLayout::AnnotateHeader (const BlockMap & map, uint32_t at, Block
         list.AddRun  (at + kOffSubdirMarker + 1, kReserved - 1, head + L"reserved");
     }
 
-    list.AddRun  (at + kOffCreated,         kDateBytes, head + L"created");
+    list.AddDate (at + kOffCreated,         kDateBytes, head + L"created");
     list.AddByte (at + kOffVersion,                      head + L"version");
     list.AddByte (at + kOffMinVersion,                   head + L"minimum version");
     list.AddByte (at + kOffAccess,          head + L"access");
@@ -620,12 +677,12 @@ void ProDosBlockLayout::AnnotateEntry (const BlockMap & map, uint32_t at, int nu
     list.AddLink (at + kOffKeyPointer,    head + L"key pointer", count);
     list.AddWord (at + kOffBlocksUsed,    head + L"blocks used");
     list.AddLong (at + kOffEof,           kEofBytes, head + L"EOF");
-    list.AddRun  (at + kOffCreated,       kDateBytes, head + L"created");
+    list.AddDate (at + kOffCreated,       kDateBytes, head + L"created");
     list.AddByte (at + kOffVersion,                    head + L"version");
     list.AddByte (at + kOffMinVersion,                 head + L"minimum version");
     list.AddByte (at + kOffAccess,        head + L"access");
     list.AddWord (at + kOffAuxType,       head + L"aux type");
-    list.AddRun  (at + kOffModified,      kDateBytes, head + L"modified");
+    list.AddDate (at + kOffModified,      kDateBytes, head + L"modified");
     list.AddLink (at + kOffHeaderPointer, head + L"header pointer", count);
 }
 

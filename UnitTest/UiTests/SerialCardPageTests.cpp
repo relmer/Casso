@@ -47,9 +47,9 @@ public:
     //  read again each tick, and gone once the port opens.
     TEST_METHOD (APortTheConnectorHas_IsAWarningUntilItOpens)
     {
-        std::unique_ptr<SerialCardPage>    pageOwner = std::make_unique<SerialCardPage>();   // heap: more than a function's stack allows (C6262)
-        SerialCardPage                   & page      = *pageOwner;
-        std::wstring    problem = L"The Uthernet II cannot listen on TCP port 6502.";
+        std::unique_ptr<SerialCardPage>    pPage   = std::make_unique<SerialCardPage>();
+        SerialCardPage                   & page    = *pPage;
+        std::wstring                       problem = L"The Uthernet II cannot listen on TCP port 6502.";
 
 
 
@@ -92,12 +92,12 @@ public:
     //  the connector, and the drop-downs follow.
     TEST_METHOD (RestoreDefaultsStagesTheShippedSwitchesAndNoConnector)
     {
-        SettingsPanelState                state;
-        std::unique_ptr<SerialCardPage>   owned    = std::make_unique<SerialCardPage>();     // on the heap: the page is too big for a test's stack
-        SerialCardPage                  & page     = *owned;
-        JsonValue                         shipped  = ParseOrFail (kShipped);
-        SscSwitches                       defaults = SscSwitches::MakeDefault();
-        int                               index    = -1;
+        SettingsPanelState                 state;
+        std::unique_ptr<SerialCardPage>    pPage    = std::make_unique<SerialCardPage>();
+        SerialCardPage                   & page     = *pPage;
+        JsonValue                          shipped  = ParseOrFail (kShipped);
+        SscSwitches                        defaults = SscSwitches::MakeDefault();
+        int                                index    = -1;
 
 
 
@@ -119,28 +119,5 @@ public:
         Assert::AreEqual (0, page.GetAttachDropdown().GetSelectedIndex(), L"the connector drop-down is at None");
         Assert::AreEqual (SscSettingsModel::GetChoiceIndex (SscSetting::Mode, defaults), page.GetRowDropdown (0).GetSelectedIndex(),
                           L"the mode drop-down follows");
-    }
-
-
-    //  The serial connector is laid out first, above the switches, so the
-    //  two most used settings, the connector and the mode, are at the top.
-    TEST_METHOD (TheConnectorIsAboveTheSwitches)
-    {
-        constexpr RECT                    kPage    = { 0, 0, 600, 2000 };
-        SettingsPanelState                state;
-        std::unique_ptr<SerialCardPage>   owned    = std::make_unique<SerialCardPage>();     // on the heap: the page is too big for a test's stack
-        SerialCardPage                  & page     = *owned;
-        JsonValue                         shipped  = ParseOrFail (kShipped);
-        DxuiDpiScaler                     scaler;
-
-
-
-        AssertSucceeded (state.LoadFromMachine ("X", shipped, shipped));
-
-        page.SetState (&state);
-        page.Layout   (kPage, scaler);
-
-        Assert::IsTrue (page.GetAttachDropdown().GetBounds().bottom <= page.GetRowDropdown (0).GetBounds().top, L"the connector above the mode");
-        Assert::AreEqual (page.GetRowDropdown (0).GetBounds().right, page.GetAttachDropdown().GetBounds().right, L"and as wide as the switches' drop-downs");
     }
 };

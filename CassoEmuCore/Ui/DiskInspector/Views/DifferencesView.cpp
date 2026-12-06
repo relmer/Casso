@@ -6,11 +6,7 @@
 
 
 
-static constexpr int      s_kToggleDip    = 96;
-static constexpr int      s_kOptionDip    = 196;
-static constexpr int      s_kToggleGapDip = 4;
-static constexpr float    s_kToggleHDip   = 22.0f;
-static constexpr LPCWSTR  s_kpszOptions[] = { L"Ignore sync widths and counts", L"Ignore volume numbers", L"Ignore dates" };
+static constexpr LPCWSTR  s_kpszOptions[] = { L"Sync widths and counts", L"Volume numbers", L"Dates" };
 
 
 
@@ -43,7 +39,9 @@ DifferencesView::DifferencesView (InspectorViewContext & context, ComparisonSess
 void DifferencesView::Refresh()
 {
     m_counts = ComparisonText::CountGroups (m_session.GetListed());
-    SetRows (ComparisonText::BuildRows (m_session.GetListed(), m_mask, m_sortColumn, m_isDescending));
+    SetRows (ComparisonText::BuildRows (m_session.GetListed(), m_mask, m_sortColumn, m_isDescending,
+                                        m_session.HasResult() ? m_session.GetResult().names : SideNames()));
+    FitColumnsToContent();
 }
 
 
@@ -81,34 +79,22 @@ const Difference * DifferencesView::GetDifference (const TableRow & row) const
 bool DifferencesView::OnMouse (const DxuiMouseEvent & ev)
 {
     bool  isHandled = false;
-    int   i         = 0;
-    RECT  r         = {};
+    int   id        = 0;
 
 
 
     if (ev.kind == DxuiMouseEventKind::Down && ev.button == DxuiMouseButton::Left)
     {
-        for (i = 0; i < ComparisonText::kGroupCount && !isHandled; i++)
+        if (m_pills.TryHitFilter (ev.positionDip, id))
         {
-            r = GetToggleRect (i);
-
-            if (m_counts[i] > 0 && PtInRect (&r, ev.positionDip))
-            {
-                m_mask   ^= (1u << i);
-                isHandled = true;
-                Refresh();
-            }
+            m_mask   ^= (1u << id);
+            isHandled = true;
+            Refresh();
         }
-
-        for (i = 0; i < kOptionCount && !isHandled; i++)
+        else if (m_pills.TryHitOption (ev.positionDip, id))
         {
-            r = GetOptionRect (i);
-
-            if (PtInRect (&r, ev.positionDip))
-            {
-                ToggleOption (i);
-                isHandled = true;
-            }
+            ToggleOption (id);
+            isHandled = true;
         }
     }
 
@@ -132,7 +118,7 @@ bool DifferencesView::OnMouse (const DxuiMouseEvent & ev)
 
 int DifferencesView::GetTopHeightPx() const
 {
-    return m_scaler.ToPx (2 * kRowDip);
+    return (m_topHeightPx > 0) ? m_topHeightPx : m_scaler.ToPx (2 * kRowDip);
 }
 
 
@@ -143,59 +129,17 @@ int DifferencesView::GetTopHeightPx() const
 //
 //  DifferencesView::PaintTop
 //
-//  A toggle per group that has differences, with its count, one filtered
-//  out drawn without its fill; with none, a line says so. Below, the three
-//  options, each filled while on.
+//  After "Show", a filter pill per group that has differences, with its
+//  count, one filtered out drawn without its fill; with none, a line in
+//  their place. After "Ignore", the three options, each filled while on.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DifferencesView::PaintTop (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, const RECT & top)
 {
-    int           i     = 0;
-    int           total = 0;
-    RECT          r     = {};
-    bool          isOn  = false;
-    std::wstring  label;
+    FlowPills (text);
 
-
-
-    auto  paintToggle = [&] (const RECT & rect, const std::wstring & caption, bool isFilled)
-    {
-        painter.FillRoundedRect (static_cast<float> (rect.left), static_cast<float> (rect.top), static_cast<float> (rect.right - rect.left),
-                                 static_cast<float> (rect.bottom - rect.top), static_cast<float> (rect.bottom - rect.top) / 2,
-                                 isFilled ? theme.SelectionBackground() : theme.Background());
-        painter.OutlineRoundedRect (static_cast<float> (rect.left), static_cast<float> (rect.top), static_cast<float> (rect.right - rect.left),
-                                    static_cast<float> (rect.bottom - rect.top), static_cast<float> (rect.bottom - rect.top) / 2, m_scaler.ToPxf (1.0f),
-                                    theme.ButtonBorder());
-        text.DrawString (caption.c_str(), static_cast<float> (rect.left), static_cast<float> (rect.top), static_cast<float> (rect.right - rect.left),
-                         static_cast<float> (rect.bottom - rect.top), isFilled ? theme.Foreground() : theme.ForegroundMuted(), m_scaler.ToPxf (kSmallDip),
-                         DxuiTheme::kBodyFace, DxuiTextHAlign::Center, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
-    };
-
-    for (i = 0; i < ComparisonText::kGroupCount; i++)
-    {
-        total += m_counts[i];
-
-        if (m_counts[i] > 0)
-        {
-            isOn  = (m_mask & (1u << i)) != 0;
-            label = std::format (L"{} {}", ComparisonText::FormatGroup (i), m_counts[i]);
-            paintToggle (GetToggleRect (i), label, isOn);
-        }
-    }
-
-    if (total == 0)
-    {
-        r = { top.left, top.top, top.right, top.top + m_scaler.ToPx (kRowDip) };
-        text.DrawString (m_session.IsBusy() ? L"Comparing" : L"No differences", static_cast<float> (r.left), static_cast<float> (r.top),
-                         static_cast<float> (r.right - r.left), static_cast<float> (r.bottom - r.top), theme.ForegroundMuted(), m_scaler.ToPxf (kTextDip),
-                         DxuiTheme::kBodyFace, DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
-    }
-
-    for (i = 0; i < kOptionCount; i++)
-    {
-        paintToggle (GetOptionRect (i), s_kpszOptions[i], IsOptionOn (i));
-    }
+    m_pills.Paint (painter, text, theme, m_scaler, top, m_session.IsBusy() ? L"Comparing" : L"No differences");
 }
 
 
@@ -225,55 +169,42 @@ void DifferencesView::OnSort (int column)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DifferencesView::GetToggleRect
+//  DifferencesView::FlowPills
 //
-//  Toggles sit left to right in group order, skipping empty ones.
+//  A pill for each group that has differences, and the options. When the
+//  rows take a different height, the list is laid out again below them.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-RECT DifferencesView::GetToggleRect (int group) const
+void DifferencesView::FlowPills (IDxuiTextRenderer & text)
 {
-    int  w     = m_scaler.ToPx (s_kToggleDip);
-    int  gap   = m_scaler.ToPx (s_kToggleGapDip);
-    int  h     = m_scaler.ToPx (static_cast<int> (s_kToggleHDip));
-    int  shown = 0;
-    int  i     = 0;
-    int  left  = 0;
-    int  top   = m_boundsDip.top + (m_scaler.ToPx (kRowDip) - h) / 2;
+    vector<InspectorPillRows::Pill>  filters;
+    vector<InspectorPillRows::Pill>  options;
+    int                              height = 0;
 
 
 
-    for (i = 0; i < group; i++)
+    for (int i = 0; i < ComparisonText::kGroupCount; i++)
     {
-        shown += (m_counts[i] > 0) ? 1 : 0;
+        if (m_counts[i] > 0)
+        {
+            filters.push_back ({ i, ComparisonText::FormatGroup (i, m_counts[i]), (m_mask & (1u << i)) != 0 });
+        }
     }
 
-    left = m_boundsDip.left + shown * (w + gap);
+    for (int i = 0; i < kOptionCount; i++)
+    {
+        options.push_back ({ i, s_kpszOptions[i], IsOptionOn (i) });
+    }
 
-    return { left, top, left + w, top + h };
-}
+    m_pills.SetPills (std::move (filters), std::move (options));
+    height = m_pills.Flow (text, m_boundsDip, m_scaler);
 
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DifferencesView::GetOptionRect
-//
-////////////////////////////////////////////////////////////////////////////////
-
-RECT DifferencesView::GetOptionRect (int option) const
-{
-    int  w    = std::min (m_scaler.ToPx (s_kOptionDip), static_cast<int> (m_boundsDip.right - m_boundsDip.left) / kOptionCount - m_scaler.ToPx (s_kToggleGapDip));
-    int  gap  = m_scaler.ToPx (s_kToggleGapDip);
-    int  h    = m_scaler.ToPx (static_cast<int> (s_kToggleHDip));
-    int  top  = m_boundsDip.top + m_scaler.ToPx (kRowDip) + (m_scaler.ToPx (kRowDip) - h) / 2;
-    int  left = m_boundsDip.left + option * (w + gap);
-
-
-
-    return { left, top, left + w, top + h };
+    if (height != m_topHeightPx)
+    {
+        m_topHeightPx = height;
+        InspectorTableView::Layout (m_boundsDip, m_scaler);
+    }
 }
 
 
