@@ -487,7 +487,7 @@ SiderReportInfo ActionsSiderReport::MakeInfo (const CassoLinkSettings & settings
 
     info.explorerVersion    = TextEncoding::WideToNarrow (L"" VERSION_STRING);
     info.date               = std::format ("{:04}-{:02}-{:02}", date.wYear, date.wMonth, date.wDay);
-    info.linkKind           = CassoLinkSettings::GetTransportName (settings.transport);
+    info.linkKind           = CassoLinkSettings::MakeName (settings);
     info.linkSpeed          = TextEncoding::WideToNarrow (CassoLinkConnectionText::FormatBaud (settings.baud));
     info.programVersion     = std::to_string (LinkProgram::kProgramVersion);
     info.blockModuleVersion = std::to_string (LinkProgram::kBlockModuleVersion);
