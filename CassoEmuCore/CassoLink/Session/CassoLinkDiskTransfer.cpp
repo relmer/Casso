@@ -1329,7 +1329,7 @@ HRESULT CassoLinkDiskTransfer::WriteRawDisk (LinkOperation & operation, const st
     size_t                              index    = (size_t) operation.drive - 1;
     std::vector<Byte>                   module;
     std::vector<RawWriteTrack>          tracks;
-    std::vector<int>                    skipped;
+    std::vector<RawWriteSkip>           skipped;
     RawWriteFit                         fit;
     CassoLinkStatus                     status;
     int                                 tooLong  = -1;
@@ -1338,6 +1338,7 @@ HRESULT CassoLinkDiskTransfer::WriteRawDisk (LinkOperation & operation, const st
     bool                                canceled = false;
     std::string                         wrapped;
     std::string                         arcsMessage;
+    std::string                         variedMessage;
     int                                 wraps    = 0;
     RawWritePass                        pass;
     bool                                arcsFit  = true;
@@ -1373,6 +1374,13 @@ HRESULT CassoLinkDiskTransfer::WriteRawDisk (LinkOperation & operation, const st
     if (!skipped.empty())
     {
         m_session.m_sink.OnActivity (RawWriteStream::DescribeSkipped (skipped));
+    }
+
+    variedMessage = RawWriteStream::DescribeVariedBitRate (tracks);
+
+    if (!variedMessage.empty())
+    {
+        m_session.m_sink.OnActivity (variedMessage);
     }
 
     for (size_t i = 0; i < tracks.size(); i++)

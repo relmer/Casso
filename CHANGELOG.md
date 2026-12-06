@@ -6,6 +6,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 Versioned entries use `MAJOR.MINOR.PATCH` from [Version.h](CassoCore/Version.h).
 Entries before versioning was introduced use dates only.
 
+## [Unreleased]
+
+### Added
+
+- CassoLink's activity log lists the tracks of a WOZ image whose bit rate
+  varies along the track. A raw write can't copy that, so copy protection
+  that depends on it fails on the written disk.
+
+### Fixed
+
+- Writing a WOZ image to an Apple's drive over CassoLink writes the tracks
+  stored as flux instead of leaving them out.
+- Writing a WOZ image with data only on half tracks over CassoLink writes
+  every track. Only track 0 was written when the sectors had no standard marks.
+
 ## [1.33.1] - 2026-12-05: The one with the disk format and syntax highlighting that time forgot
 
 ### Added
