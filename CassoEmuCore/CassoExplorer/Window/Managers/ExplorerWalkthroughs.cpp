@@ -12,6 +12,7 @@
 #include "CassoExplorer/Window/Managers/ExplorerPreviewManager.h"
 #include "CassoExplorer/Window/Managers/ExplorerTips.h"
 #include "CassoExplorer/Window/Panes/ExplorerAddressBar.h"
+#include "CassoExplorer/Window/Panes/ExplorerToolbars.h"
 #include "CassoExplorer/Window/Panes/ExplorerTreePane.h"
 
 
@@ -298,7 +299,8 @@ bool ExplorerWalkthroughs::IsQueued (ExplorerTopic topic) const
 //  ExplorerWalkthroughs::GetAreaRect
 //
 //  The rectangle of a step's area, an ExplorerArea, in the window's pixels.
-//  A node not in view outlines the whole navigation pane.
+//  A node not in view outlines the whole navigation pane, and a hidden
+//  preview pane outlines the Preview button that turns it on.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -324,6 +326,16 @@ RECT ExplorerWalkthroughs::GetAreaRect (int area) const
     if ((area == static_cast<int> (ExplorerArea::CassoNode) || area == static_cast<int> (ExplorerArea::CassoLinkNode)) && IsRectEmpty (&rect))
     {
         rect = m_context.treePane.GetBounds();
+    }
+
+    if (area == static_cast<int> (ExplorerArea::PreviewPane) && (!m_context.preview.IsShown() || IsRectEmpty (&rect)))
+    {
+        rect = {};
+
+        if (m_context.toolbars.IsCreated())
+        {
+            (void) m_context.toolbars.GetCommandBar().TryGetEntryRect (CassoExplorerCommands::kTogglePreview, rect);
+        }
     }
 
     return rect;

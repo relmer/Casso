@@ -421,8 +421,9 @@ public:
     TEST_METHOD (GetAreaRect_OutlinesThePartsOfTheWindow)
     {
         ExplorerWindowPartsRig  rig;
-        RECT                    tree = {};
-        RECT                    node = {};
+        RECT                    tree   = {};
+        RECT                    node   = {};
+        RECT                    button = {};
 
 
 
@@ -432,6 +433,11 @@ public:
         Assert::IsTrue (IsSame (rig.parts->walkthroughs.GetAreaRect ((int) ExplorerArea::Tabs), rig.parts->layout.GetTabBand().GetBounds()));
         Assert::IsTrue (IsSame (rig.parts->walkthroughs.GetAreaRect ((int) ExplorerArea::StatusBar), rig.parts->layout.GetStatusBand().GetBounds()));
         Assert::IsTrue (IsSame (rig.parts->walkthroughs.GetAreaRect ((int) ExplorerArea::Search), rig.parts->addressBar.GetSearchBounds()));
+
+        //  With nothing selected the preview pane is hidden, and its step
+        //  outlines the Preview button.
+        Assert::IsTrue (rig.parts->toolbars.GetCommandBar().TryGetEntryRect (CassoExplorerCommands::kTogglePreview, button));
+        Assert::IsTrue (IsSame (rig.parts->walkthroughs.GetAreaRect ((int) ExplorerArea::PreviewPane), button));
 
         for (ExplorerArea area : { ExplorerArea::CassoNode, ExplorerArea::CassoLinkNode })
         {
