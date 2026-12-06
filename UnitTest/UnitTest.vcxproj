@@ -360,6 +360,7 @@
     <ClCompile Include="EmuTests\PartitionAccessTests.cpp" />
     <ClCompile Include="EmuTests\PartitionLayoutTests.cpp" />
     <ClCompile Include="EmuTests\SiderImageBuilderTests.cpp" />
+    <ClCompile Include="EmuTests\SiderLayoutTests.cpp" />
     <ClCompile Include="CassoExplorer\CardLayoutModelTests.cpp" />
     <ClCompile Include="EmuTests\PhysicalCardsTests.cpp" />
     <ClCompile Include="EmuTests\RawDeviceTests.cpp" />

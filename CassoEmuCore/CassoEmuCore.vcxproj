@@ -1111,6 +1111,7 @@
     <ClCompile Include="Devices\Disk\Partitions\PhysicalCardFileIo.cpp" />
     <ClCompile Include="Devices\Disk\Partitions\PartitionLayout.cpp" />
     <ClCompile Include="Devices\Disk\Partitions\PpmLayout.cpp" />
+    <ClCompile Include="Devices\Disk\Partitions\SiderLayout.cpp" />
     <ClCompile Include="Devices\Disk\Partitions\UniDosLayout.cpp" />
     <ClCompile Include="Machines\Apple2\Common\WozCompatibility.cpp" />
     <ClCompile Include="Machines\Apple2\Common\WozLoader.cpp" />
@@ -1836,6 +1837,7 @@
     <ClInclude Include="Machines\Apple2\Common\Dos33SectorAccess.h" />
     <ClInclude Include="Machines\Apple2\Common\NativeListing.h" />
     <ClInclude Include="Machines\Apple2\Common\PascalVolume.h" />
+    <ClInclude Include="Machines\Apple2\Common\CpmDiskParameters.h" />
     <ClInclude Include="Machines\Apple2\Common\CpmVolume.h" />
     <ClInclude Include="Machines\Apple2\Common\GutenbergVolume.h" />
     <ClInclude Include="Machines\Apple2\Common\RdosVolume.h" />
@@ -2196,6 +2198,7 @@
     <ClInclude Include="Devices\Disk\Partitions\PhysicalCardFileIo.h" />
     <ClInclude Include="Devices\Disk\Partitions\PartitionLayout.h" />
     <ClInclude Include="Devices\Disk\Partitions\PpmLayout.h" />
+    <ClInclude Include="Devices\Disk\Partitions\SiderLayout.h" />
     <ClInclude Include="Devices\Disk\Partitions\UniDosLayout.h" />
     <ClInclude Include="Machines\Apple2\Common\WozCompatibility.h" />
     <ClInclude Include="Machines\Apple2\Common\WozLoader.h" />
