@@ -6,6 +6,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 Versioned entries use `MAJOR.MINOR.PATCH` from [Version.h](CassoCore/Version.h).
 Entries before versioning was introduced use dates only.
 
+## [Unreleased]
+
+### Added
+
+- Show a warning in the activity log when writing a WOZ file with variable
+  nibble timing to disk
+
+### Fixed
+
+- Convert flux tracks to nibbles when writing a WOZ file to disk
+- Write the data on half tracks when writing a WOZ file that uses them to
+  disk
+
 ## [1.33.1] - 2026-12-05: The one with the disk format and syntax highlighting that time forgot
 
 ### Added

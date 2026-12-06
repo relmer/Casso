@@ -3,7 +3,9 @@
 #include "CassoLink/Session/RawWriteArcs.h"
 #include "CassoLink/Session/RawWriteStream.h"
 #include "Devices/Disk/DiskImage.h"
+#include "Devices/Disk/FluxBitView.h"
 #include "Machines/Apple2/Common/NibbleImageCodec.h"
+#include "Machines/Apple2/Common/TrackBitReader.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 
 
@@ -293,6 +295,41 @@ size_t RawWriteStream::FindRevolution (std::span<const Byte> nibbles)
     }
 
     return nibbles.size();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWriteStream::TryFromSlot
+//
+//  A flux slot has no bit buffer, so its bits come from the flux
+//  decoded at the controller's cell, which is what a drive reads from it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool RawWriteStream::TryFromSlot (const DiskImage & image, int slot, RawWriteStream & outStream, bool & outVariedBitRate)
+{
+    FluxBitView                fluxView;
+    TrackBitReader::TrackBits  source  = TrackBitReader::GetTrackBits (image, slot, fluxView);
+    std::vector<uint8_t>       bits;
+    bool                       hasBits = source.bits != nullptr && source.bitCount > 0;
+
+
+
+    outVariedBitRate = false;
+
+    if (hasBits)
+    {
+        TrackBitReader::UnpackBits (*source.bits, 0, source.bitCount, bits);
+        FromBits (bits, outStream);
+
+        outVariedBitRate = image.GetTrackKind (slot) == TrackKind::Flux && fluxView.HasVariedBitRate();
+    }
+
+    return hasBits;
 }
 
 
@@ -706,13 +743,13 @@ bool RawWriteStream::IsRawImage (std::span<const Byte> fileBytes)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT RawWriteStream::GetImageTracks (std::span<const Byte> fileBytes, std::vector<RawWriteTrack> & outTracks, std::vector<int> & outSkipped, int & outTooLong)
+HRESULT RawWriteStream::GetImageTracks (std::span<const Byte> fileBytes, std::vector<RawWriteTrack> & outTracks, std::vector<RawWriteSkip> & outSkipped, int & outTooLong)
 {
     HRESULT                        hr        = S_OK;
     DiskImage                      image;
     std::vector<Byte>              raw (fileBytes.begin(), fileBytes.end());
     std::vector<Byte>              moduleStream;
-    std::vector<uint8_t>           bits;
+    std::vector<RawWriteSkip>      empty;
     std::vector<RawWriteArcPlan>   plans;
     std::vector<RawWriteArcGroup>  groups;
     size_t                         trackSize = fileBytes.size() / NibbleImageCodec::kTrackCount;
@@ -751,20 +788,18 @@ HRESULT RawWriteStream::GetImageTracks (std::span<const Byte> fileBytes, std::ve
             bool           distinct = position == whole || (slot != image.ResolveQuarterTrack (whole) && (next >= DiskImage::kQuarterTrackCount || slot != image.ResolveQuarterTrack (next)));
             RawWriteTrack  entry;
 
-            if (slot < 0 || !distinct || image.GetTrackBitCount (slot) == 0)
+            if (slot < 0 || !distinct)
             {
                 continue;
             }
 
-            bits.clear();
-
-            for (size_t at = 0; at < image.GetTrackBitCount (slot); at++)
+            if (!TryFromSlot (image, slot, entry.stream, entry.hasVariedBitRate))
             {
-                bits.push_back (image.ReadBit (slot, at));
+                empty.push_back ({ position, RawWriteSkip::Reason::NoBits });
+                continue;
             }
 
             entry.position = position;
-            FromBits (bits, entry.stream);
             outTracks.push_back (std::move (entry));
         }
 
@@ -779,6 +814,9 @@ HRESULT RawWriteStream::GetImageTracks (std::span<const Byte> fileBytes, std::ve
         }
 
         DropOffCenterReads (outTracks, outSkipped);
+
+        outSkipped.insert (outSkipped.end(), empty.begin(), empty.end());
+        std::ranges::sort (outSkipped, {}, &RawWriteSkip::position);
 
         for (const RawWriteArcPlan & plan : plans)
         {
@@ -878,7 +916,7 @@ void RawWriteStream::AddPlan (const RawWriteArcPlan & plan, std::vector<RawWrite
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void RawWriteStream::DropOffCenterReads (std::vector<RawWriteTrack> & ioTracks, std::vector<int> & outSkipped)
+void RawWriteStream::DropOffCenterReads (std::vector<RawWriteTrack> & ioTracks, std::vector<RawWriteSkip> & outSkipped)
 {
     std::set<int>                          dropped;
     std::set<int>                          erasedAll;
@@ -958,7 +996,7 @@ void RawWriteStream::DropOffCenterReads (std::vector<RawWriteTrack> & ioTracks, 
         }
         else if (!erasedAll.contains (track.position))
         {
-            outSkipped.push_back (track.position);
+            outSkipped.push_back ({ track.position, RawWriteSkip::Reason::OffCenterRead });
         }
     }
 
@@ -1052,20 +1090,81 @@ std::string RawWriteStream::DescribeTrack (const RawWriteTrack & track, const Ra
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string RawWriteStream::DescribeSkipped (const std::vector<int> & skipped)
+std::string RawWriteStream::DescribeSkipped (const std::vector<RawWriteSkip> & skipped)
+{
+    std::vector<int>  offCenter;
+    std::vector<int>  noBits;
+    std::string       first;
+    std::string       second;
+
+
+
+    for (const RawWriteSkip & skip : skipped)
+    {
+        (skip.reason == RawWriteSkip::Reason::NoBits ? noBits : offCenter).push_back (skip.position);
+    }
+
+    first  = DescribeReason (offCenter, "it is an off-center read of the tracks beside it", "they are off-center reads of the tracks beside them");
+    second = DescribeReason (noBits, "it is a flux track with no data", "they are flux tracks with no data");
+
+    return first + (first.empty() || second.empty() ? "" : " ") + second;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWriteStream::DescribeVariedBitRate
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string RawWriteStream::DescribeVariedBitRate (const std::vector<RawWriteTrack> & tracks)
 {
     std::string  list;
-    bool         one  = skipped.size() == 1;
+    size_t       count = 0;
 
 
 
-    for (int position : skipped)
+    for (const RawWriteTrack & track : tracks)
+    {
+        if (track.hasVariedBitRate)
+        {
+            list += (list.empty() ? "" : ", ") + FormatPosition (track.position);
+            count++;
+        }
+    }
+
+    return list.empty() ? list : std::format ("The bit rate of {} {} varies along the track, and a raw write has one bit rate. Copy protection that depends on the bit rate fails on the copy.",
+                                              count == 1 ? "track" : "tracks", list);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWriteStream::DescribeReason
+//
+//  As "Tracks 2.25, 2.75 are not written in a raw write: " and the reason.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string RawWriteStream::DescribeReason (const std::vector<int> & positions, const char * pszOne, const char * pszMany)
+{
+    std::string  list;
+    bool         one  = positions.size() == 1;
+
+
+
+    for (int position : positions)
     {
         list += (list.empty() ? "" : ", ") + FormatPosition (position);
     }
 
-    return list.empty() ? list : std::format ("{} {} {} not written in a raw write: {} of the tracks beside {}.", one ? "Track" : "Tracks", list, one ? "is" : "are",
-                                              one ? "it is an off-center read" : "they are off-center reads", one ? "it" : "them");
+    return list.empty() ? list : std::format ("{} {} {} not written in a raw write: {}.", one ? "Track" : "Tracks", list, one ? "is" : "are", one ? pszOne : pszMany);
 }
 
 
@@ -1136,10 +1235,17 @@ double RawWriteStream::GetSharedPart (const RawWriteStream & stream, const RawWr
 bool RawWriteStream::IsOffCenterRead (const RawWriteStream & quarter, const RawWriteStream * below, const RawWriteStream * above)
 {
     std::vector<Byte>  turns[2];
-    std::vector<Byte>  own   = quarter.values;
-    size_t             count = quarter.values.size();
+    std::vector<Byte>  own     = quarter.values;
+    size_t             count   = quarter.values.size();
+    bool               hasSide = below != nullptr || above != nullptr;
 
 
+
+    //  With no track beside it, a stream can't be a read of one.
+    if (!hasSide)
+    {
+        return false;
+    }
 
     for (size_t i = 0; i < 2; i++)
     {
