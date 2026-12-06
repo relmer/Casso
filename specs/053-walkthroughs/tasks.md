@@ -64,6 +64,23 @@
 
 ---
 
+## Phase 3A: Sample disks (FR-023 to FR-028)
+
+**Purpose**: Disks for a new user to open while following the walkthrough, and for the captures in later phases. Runs after Phase 3, before Phase 4's card text.
+
+- [ ] T040 Create `Apple2/Demos/Samples/` with its sources: the Applesoft and Integer BASIC programs, the Merlin source, the text files, and an assembly program whose binary has labels; reuse the cassowary pictures from `Apple2/Demos/CassoRocks` rather than copying them
+- [ ] T041 Write `Apple2/Demos/Samples/Build.ps1` that builds the ProDOS 800K disk with its folders, the DOS 3.3 disk with HELLO, the hard disk image and the ZIP with `CassoCli` and `Compress-Archive`, the way `Apple2/Demos/CassoRocks/Build.ps1` builds casso-rocks; confirm `scripts/CheckDemoDisks.ps1` picks it up and passes
+- [ ] T042 Build the WOZ disk for the Disk Inspector from `Build.ps1`: a sector with a bad data checksum, a written quarter track, a long sync run, and a track with timing variation; open it in the Disk Inspector and confirm the Issues view, the platter colors and the Flux view each show the feature
+- [ ] T043 Add the sample disks to the allowlist in `scripts/StageRelease.ps1`, staged under `Apple2/Demos/Samples`; run it with `-Platforms x64` and confirm the folder is in the staged tree, which both the zip and the MSIX are built from
+- [ ] T044 [P] Add a test to the `TreeModel` tests in `UnitTest/CassoExplorer/`: the Casso node lists "Sample disks" when the folder exists, as a host folder location, and omits it when it does not
+- [ ] T045 Add the "Sample disks" node under the Casso node in `CassoEmuCore/CassoExplorer/Model/TreeModel.cpp`, locating the folder the way `AssetBootstrap::AppendBundledDemoDisks` locates `Apple2/Demos`
+- [ ] T046 Confirm a sample disk opens write-protected from a read-only folder (copy the folder to a scratch folder and mark it read-only, standing in for the MSIX install): browsing, previewing and copying out work, and a write reports the disk as write-protected; fix what does not
+- [ ] T047 Get the owner's approval of the sample disks' contents, with a capture of each disk open in Casso Explorer
+
+**Checkpoint**: Commit: `feat(explorer): Add sample disks`
+
+---
+
 ## Phase 4: User Story 1 - A first look at Casso Explorer (Priority: P1)
 
 **Goal**: The general walkthrough opens on the first full window in a profile, including a profile from an earlier release (FR-010 to FR-013, FR-022).
@@ -130,7 +147,8 @@
 
 ## Dependencies
 
-- Phase 1 → Phase 2 → Phase 3 (US2) → Phase 4 (US1) → Phase 5 (US4) and Phase 6 (US3).
+- Phase 1 → Phase 2 → Phase 3 (US2) → Phase 3A (sample disks) → Phase 4 (US1) → Phase 5 (US4) and Phase 6 (US3).
+- T019 and T032 (card text) are written against the sample disks (FR-028).
 - Phase 5 and Phase 6 both edit `ExplorerWalkthroughs.cpp` and its tests, so they run one after the other; Phase 5 first because it is smaller.
 - Phase 7 after every story.
 

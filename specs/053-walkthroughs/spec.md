@@ -33,6 +33,9 @@ topics the user can start. The walkthrough becomes a Dxui feature."
   thumbnail and its Disk Inspector or Block Inspector view. The CassoLink
   ProDOS virtual drive disk gets a card, and CassoLink gets a separate,
   full walkthrough as a topic (FR-010, FR-011, FR-014).
+- Q: What does a new user open to see the walkthrough's features? → A: A
+  set of sample disks built from Casso's sources, shipped in the release zip
+  and the MSIX, and listed under the Casso node (FR-023 to FR-028).
 - Q: Does someone updating from an earlier release see the general
   walkthrough? → A: Yes, once, like a new profile (FR-012).
 
@@ -306,6 +309,34 @@ each opens at its first step, whether or not it was seen.
   it.
 - **FR-021**: The Options dialog MUST have a command that marks every topic
   as not seen, so each opens again the next time its feature is reached.
+
+### Sample disks
+
+- **FR-023**: Casso MUST ship a set of sample disks built only from Casso's
+  sources, with no Apple or third-party software on them:
+  - **A ProDOS 800K disk with folders**: BASIC (an Applesoft program with
+    keywords, strings and variables, and an Integer BASIC program), PICTURES
+    (hi-res and double hi-res pictures), SOURCE (a Merlin source file),
+    PROGRAMS (an assembled binary whose disassembly has labels) and TEXT
+    (text files).
+  - **A DOS 3.3 140K disk** with a HELLO program, whose boot screen becomes
+    its thumbnail.
+  - **A WOZ disk** with these features for the Disk Inspector: a
+    sector with a bad checksum, a written quarter track, a long sync run and
+    a stretch of track with timing variation.
+  - **A hard disk image** with folders, for the Block Inspector.
+  - **A ZIP archive** containing the ProDOS and DOS 3.3 disks.
+- **FR-024**: A script MUST build every sample disk from sources in the
+  tree, and CI MUST fail when a committed sample disk differs from what its
+  sources build.
+- **FR-025**: The release zip and the MSIX MUST include the sample disks.
+- **FR-026**: The Casso node MUST list a "Sample disks" folder that opens
+  the installed sample disks like any folder, so the ZIP and every disk in
+  it can be browsed, searched and previewed.
+- **FR-027**: A sample disk in a folder Casso Explorer cannot write to, as
+  in an MSIX install, MUST open write-protected, with copying out working.
+- **FR-028**: Every walkthrough step that refers to something on a disk
+  MUST be true of a sample disk, so a new user can open one and see it.
 
 ### Saved state
 
