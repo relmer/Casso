@@ -124,8 +124,7 @@ public:
 
 
 
-            machine.SetVideoTiming (std::make_unique<VideoTiming>());
-            machine.GetCpu()->SetVideoTiming (machine.GetVideoTiming());
+            machine.EnsureVideoTiming();
 
             GuestSession::BootToPrompt (machine, GuestSession::RequireDos33Master());
 

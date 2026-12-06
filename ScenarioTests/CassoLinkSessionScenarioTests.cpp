@@ -416,8 +416,7 @@ public:
 
 
 
-            machine.SetVideoTiming (std::make_unique<VideoTiming>());
-            machine.GetCpu()->SetVideoTiming (machine.GetVideoTiming());
+            machine.EnsureVideoTiming();
 
             if (!BootsDos (machineId, drives))
             {
@@ -778,8 +777,7 @@ public:
 
         TestMachine  booted ("Apple2cPlus", internal, bootIo);
 
-        booted.SetVideoTiming (std::make_unique<VideoTiming>());
-        booted.GetCpu()->SetVideoTiming (booted.GetVideoTiming());
+        booted.EnsureVideoTiming();
         booted.PowerCycle();
         GuestSession::StartFromPowerOn (booted);
         booted.GetRunner().RunCycles (kBootCycles);
