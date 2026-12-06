@@ -321,6 +321,9 @@
     <ClCompile Include="CassoLink\Session\CassoLinkResume.cpp" />
     <ClCompile Include="CassoLink\Session\LinkImageSource.cpp" />
     <ClCompile Include="CassoLink\Session\CassoLinkThirteenSector.cpp" />
+    <ClCompile Include="CassoLink\Session\SiderReport.cpp" />
+    <ClCompile Include="CassoLink\Session\SiderReportLink.cpp" />
+    <ClCompile Include="CassoLink\Session\SiderReportStore.cpp" />
     <ClCompile Include="CassoLink\Session\RawWriteArcs.cpp" />
     <ClCompile Include="CassoLink\Session\RawWritePass.cpp" />
     <ClCompile Include="CassoLink\Session\RawWriteStream.cpp" />
@@ -2354,6 +2357,11 @@
     <ClInclude Include="CassoLink\Session\CassoLinkResume.h" />
     <ClInclude Include="CassoLink\Session\LinkImageSource.h" />
     <ClInclude Include="CassoLink\Session\CassoLinkThirteenSector.h" />
+    <ClInclude Include="CassoLink\Session\SiderReport.h" />
+    <ClInclude Include="CassoLink\Session\SiderReportLink.h" />
+    <ClInclude Include="CassoLink\Session\SiderReportStore.h" />
+    <ClInclude Include="CassoLink\Session\ISiderReportLink.h" />
+    <ClInclude Include="CassoLink\Session\ISiderReportOutput.h" />
     <ClInclude Include="CassoLink\Session\RawWriteArcs.h" />
     <ClInclude Include="CassoLink\Session\RawWritePass.h" />
     <ClInclude Include="CassoLink\Session\RawWriteStream.h" />
