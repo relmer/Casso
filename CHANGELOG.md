@@ -10,16 +10,14 @@ Entries before versioning was introduced use dates only.
 
 ### Added
 
-- CassoLink's activity log lists the tracks of a WOZ image whose bit rate
-  varies along the track. A raw write can't copy that, so copy protection
-  that depends on it fails on the written disk.
+- Show a warning in the activity log when writing a WOZ file with variable
+  nibble timing to disk
 
 ### Fixed
 
-- Writing a WOZ image to an Apple's drive over CassoLink writes the tracks
-  stored as flux instead of leaving them out.
-- Writing a WOZ image with data only on half tracks over CassoLink writes
-  every track. Only track 0 was written when the sectors had no standard marks.
+- Write flux tracks when writing a WOZ file with flux data to disk
+- Write every track when writing a WOZ file with data only on half tracks
+  to disk
 
 ## [1.33.1] - 2026-12-05: The one with the disk format and syntax highlighting that time forgot
 
