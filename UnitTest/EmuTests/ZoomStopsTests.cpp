@@ -50,6 +50,26 @@ public:
 
 
 
+    TEST_METHOD (AGapWiderThanTheMostIsSplitIntoEvenSteps)
+    {
+        vector<double>  stops = ZoomStops::Build (1.0, 2.0, { 4.0, 36.0 }, 1.2, 1.5);
+        auto            four  = std::find (stops.begin(), stops.end(), 4.0);
+
+
+
+        Assert::IsTrue   (four != stops.end(), L"each detail is a stop");
+        Assert::AreEqual (36.0, stops.back());
+
+        for (size_t i = 1; i < stops.size(); i++)
+        {
+            Assert::IsTrue (stops[i] / stops[i - 1] <= 1.5 + 1e-9, L"no step wider than 1.5");
+        }
+
+        Assert::AreEqual (four[1] / four[0], four[2] / four[1], 1e-9, L"the steps across one gap are even");
+    }
+
+
+
     TEST_METHOD (AStepFromBetweenTwoStopsGoesToTheNearerOneInItsDirection)
     {
         vector<double>  stops = { 1.0, 4.0, 16.0, 90.0 };

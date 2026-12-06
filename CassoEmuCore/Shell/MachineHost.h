@@ -125,6 +125,9 @@ public:
     void  SetJoyport        (std::unique_ptr<SiriusJoyport>          joyport);
     void  SetVideoTiming    (std::unique_ptr<VideoTiming>            videoTiming);
 
+    //  Replaces the memory bus with an empty one for a machine switch.
+    void  ResetMemoryBus    ();
+
     VideoScanner        &  GetVideoScanner()       noexcept { return m_parts.videoScanner; }
     const VideoScanner  &  GetVideoScanner() const noexcept { return m_parts.videoScanner; }
 
@@ -148,6 +151,11 @@ public:
     const CharacterRomData  &  GetCharacterRom () const noexcept { return *m_parts.charRom; }
     const DiskImageStore    &  GetDiskStore    () const noexcept { return *m_diskStore; }
     const MachineConfig     &  GetConfig       () const noexcept { return *m_config; }
+
+    //  A character ROM file that replaces the one a machine config specifies, for
+    //  every machine this host builds. Empty means use the config's.
+    void                 SetCharacterRomOverride (const std::string & path) { m_characterRomOverride = path; }
+    const std::string  & GetCharacterRomOverride () const noexcept         { return m_characterRomOverride; }
 
     //  The components.
     MachineConnectors         & GetConnectors       ()       noexcept { return m_connectors; }
@@ -187,6 +195,15 @@ public:
     const std::wstring  &  GetAssetBaseDir       () const noexcept { return m_assetBaseDir; }
     void                   SetCurrentMachineName (const std::wstring & name) { m_currentMachineName = name; }
     void                   SetAssetBaseDir       (const std::wstring & dir)  { m_assetBaseDir = dir; }
+
+    //  The slot 6 Disk II card's 16-sector and 13-sector boot ROMs, and the
+    //  device on the bus with the card's ROM on a ][ or ][+, null where the
+    //  //e's MMU has it. Either ROM is empty when its file isn't installed.
+    //  Set by the machine build.
+    void                   SetDisk2Roms (std::vector<Byte> rom16, std::vector<Byte> rom13, class RomDevice * device);
+
+    static constexpr const char *  s_kDisk2Rom16 = "Disk2.rom";
+    static constexpr const char *  s_kDisk2Rom13 = "Disk2_13Sector.rom";
 
     //  Where this machine's pending printer strip persists across a switch
     //  or a shutdown: <assetBase>/Machines/<machine>/PendingPrint.
@@ -232,6 +249,7 @@ private:
     void  ApplyPowerOnOverrides ();
 
     MachineParts                       m_parts;
+    std::string                        m_characterRomOverride;
     SoftSwitchMirror                   m_softSwitches;
     std::shared_mutex                  m_lifetimeLock;
 

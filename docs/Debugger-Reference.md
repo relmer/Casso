@@ -41,6 +41,7 @@ do is documented here, with links there for the syntax.
    [the Symbols pane](#the-symbols-pane)
 7. [Memory, watches and heat](#memory-watches-and-heat):
    [memory windows](#memory-windows),
+   [bank prefixes](#bank-prefixes),
    [loading and saving binaries](#loading-and-saving-binaries),
    [watches](#watches), [the heat map](#the-heat-map)
 8. [Devices and logs](#devices-and-logs): [device panels](#device-panels),
@@ -891,6 +892,7 @@ batch run replies that they are not available.
 |---|---|
 | `RESET`, `RESET POWER` | resets the machine as its reset key does, or power cycles it |
 | `PASTE "text"` | types the text as Edit > Paste does; `\n` is a return, and `\t`, `\"` and `\\` are a tab, a quote and a backslash |
+| `PASTE` | reports the characters pasted that the guest hasn't read yet |
 | `DISK INSERT [D1\|D2] file`, `DISK EJECT [D1\|D2]` | inserts or ejects a disk, drive 1 by default |
 | `SCREEN` | lists the text screen as displayed, 40 or 80 columns |
 | `SCREENSHOT [file]` | saves the machine's picture as a PNG file, by default `casso-screenshot-` and the date and time in the current directory |
@@ -1294,6 +1296,36 @@ Right-click a byte for **Show last writer**, **Show last reader**, **Rewind to l
 write time** and **Rewind to last read time**; see
 [last writer and last reader](#last-writer-and-last-reader).
 **Add as pointer watch** over a byte in zero page runs `ZP`.
+
+### Bank prefixes
+
+A memory command reads and writes the memory the CPU has switched in at that
+moment. On a //e or //c, a program that switches aux RAM in for reading, as
+Apple Pascal does, makes a search or a save read aux RAM. Put `MAIN:` or `AUX:`
+ahead of an address to choose the memory instead:
+
+```
+S AUX:0800:BFFF 41 01 00 00
+D MAIN:5AF2
+BSAVE main.bin MAIN:0000:BFFF
+```
+
+The word can be in any case. The Monitor and GSSquared modes separate it with
+a slash: `AUX/300.3FF`. A prefix works in the memory commands: dump, enter,
+move, compare, fill, search, `BLOAD`, `BSAVE` and the Monitor's examine,
+deposit, verify, `R` and `W`. `MAIN` and `AUX` cover `$0000-$BFFF`.
+
+On a machine with a language card, `LC1:` and `LC2:` choose its RAM at
+`$D000-$FFFF` with bank 1 or bank 2 at `$D000-$DFFF`, whichever is switched
+in. On a //e or //c, `AUXLC1:` and `AUXLC2:` choose the aux language card RAM
+the same way. A prefix outside its range, on another command, or on a machine
+without that memory is an illegal address.
+
+A search hit read from aux RAM prints as `AUX:$5E1A`. A `BSAVE` that read part
+of its range from aux RAM lists each part and where it came from. On the debug
+channel, `searchHits` has a `regions` list beside `addresses`, and a save's
+`fileIo` reply has `regions`. The MCP `read_memory` and `write_memory` tools
+take a `bank` argument of `MAIN`, `AUX`, `LC1`, `LC2`, `AUXLC1` or `AUXLC2`.
 
 ### Loading and saving binaries
 

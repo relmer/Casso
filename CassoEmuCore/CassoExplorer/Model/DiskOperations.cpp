@@ -4,6 +4,7 @@
 #include "CassoExplorer/Model/FilesystemChoices.h"
 #include "Core/TextEncoding.h"
 #include "Devices/Disk/DiskCommandRunner.h"
+#include "Devices/Disk/DiskCommandText.h"
 #include "Devices/Disk/BlockVolumeOpener.h"
 #include "Devices/Disk/FilePath.h"
 #include "Devices/Disk/Partitions/CardVolumeEdit.h"
@@ -68,7 +69,7 @@ CommandLineOptions DiskOperations::MakeOptions (Command command, const std::stri
 
 std::string DiskOperations::DescribeVolumeRefusal (HRESULT hr, VolumeKind kind)
 {
-    std::string  damage = DiskCommandRunner::DescribeDamage (hr, kind);
+    std::string  damage = DiskCommandText::DescribeDamage (hr, kind);
 
 
 
@@ -84,6 +85,7 @@ std::string DiskOperations::DescribeVolumeRefusal (HRESULT hr, VolumeKind kind)
     if (hr == HRESULT_FROM_WIN32 (ERROR_DIRECTORY_NOT_SUPPORTED)) { return "it is a directory, and this operation is for files only"; }
     if (hr == HRESULT_FROM_WIN32 (ERROR_INVALID_PARAMETER))       { return "it requires a load address"; }
     if (hr == HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED))           { return "this file system does not store that"; }
+    if (hr == HRESULT_FROM_WIN32 (ERROR_WRITE_PROTECT))           { return "Casso Explorer opened this disk in read-only mode to prevent further damage"; }
 
     return std::format ("the volume returned error 0x{:08X}", (unsigned) hr);
 }
@@ -113,6 +115,7 @@ DiskOperations::Result DiskOperations::RunCommand (const CommandLineOptions & op
 
 
     runner.SetIntentChannel (m_intentChannel);
+    ForgetBlockVolume();
 
     effective.disk.filesystem = FilesystemChoices::GetWord (GetChoice (options.disk.imagePath));
 
@@ -251,7 +254,8 @@ bool DiskOperations::IsUnrecognized (const std::string & imagePath)
 DiskOperations::Result DiskOperations::CommitEdit (
     const std::string                    & imagePath,
     const DiskImageSession::OpenedImage  & opened,
-    const std::vector<Byte>              & edited)
+    const std::vector<Byte>              & edited,
+    const std::optional<Byte>            & addressVolume)
 {
     DiskImageSession   session (m_fileIo);
     DiskCommandResult  command;
@@ -259,7 +263,9 @@ DiskOperations::Result DiskOperations::CommitEdit (
 
 
 
-    result.hr         = session.SaveAndCommit (opened, edited, command);
+    ForgetBlockVolume();
+
+    result.hr         = session.SaveAndCommit (opened, edited, command, addressVolume);
     result.exitStatus = command.exitStatus;
     result.message    = command.diagnostics;
 
@@ -297,6 +303,8 @@ bool DiskOperations::TryEditCardVolume (const std::string & imagePath, const std
         return false;
     }
 
+    ForgetBlockVolume();
+
     outResult = Result();
     hr        = edit (card.GetVolume(), card.GetKind(), edited);
 
@@ -312,7 +320,7 @@ bool DiskOperations::TryEditCardVolume (const std::string & imagePath, const std
     if (FAILED (hr))
     {
         outResult.hr      = hr;
-        outResult.message = DiskCommandResult::FormatFailure (imagePath, "", refusal);
+        outResult.message = card.GetLabel() + " " + refusal + ".";
         return true;
     }
 
@@ -336,40 +344,41 @@ bool DiskOperations::TryEditCardVolume (const std::string & imagePath, const std
 
 DiskOperations::Result DiskOperations::List (const std::string & imagePath, const std::string & directory, VolumeListing & outListing, VolumeKind & outKind)
 {
-    DiskImageSession::OpenedImage  opened;
-    Result                         result;
-    HRESULT                        hr     = S_OK;
-    std::unique_ptr<IBlockStore>   store;
-    std::unique_ptr<IVolume>       blockVolume;
+    ListingVolume                 opened;
+    Result                        result;
+    HRESULT                       hr     = S_OK;
+    const IVolume               * volume = nullptr;
+    std::unique_lock<std::mutex>  lock (m_openLock, std::defer_lock);
 
 
 
     outListing = VolumeListing();
-    outKind    = VolumeKind::Unknown;
 
-    if (BlockVolumeOpener::TryOpen (m_fileIo, imagePath, GetChoice (imagePath), store, blockVolume, outKind))
+    if (m_isImageKept)
     {
-        hr      = blockVolume->EnumerateDirectory (FilePath::Parse (directory), outListing);
+        lock.lock();
 
-        result.listingDamaged = !outListing.damage.empty();
-
-        if (FAILED (hr))
+        if (TryOpenBlockVolume (imagePath))
         {
-            result.hr      = hr;
-            result.message = DiskCommandResult::FormatFailure (imagePath, "", "catalog could not be read");
+            volume  = m_open.volume.get();
+            outKind = m_open.kind;
         }
-
-        return result;
+        else
+        {
+            lock.unlock();
+        }
     }
 
-    result = OpenVolume (imagePath, opened);
+    if (volume == nullptr)
+    {
+        result  = OpenForListing (imagePath, opened);
+        volume  = opened.volume.get();
+        outKind = opened.kind;
+    }
 
     if (result.Succeeded())
     {
-        std::unique_ptr<IVolume>  volume = VolumeImage::CreateVolume (opened.kind, opened.sectors);
-
-        outKind = opened.kind;
-        hr      = volume->EnumerateDirectory (FilePath::Parse (directory), outListing);
+        hr = volume->EnumerateDirectory (FilePath::Parse (directory), outListing);
 
         result.listingDamaged = !outListing.damage.empty();
 
@@ -378,6 +387,43 @@ DiskOperations::Result DiskOperations::List (const std::string & imagePath, cons
             result.hr      = hr;
             result.message = DiskCommandResult::FormatFailure (imagePath, "", "catalog could not be read");
         }
+    }
+
+    return result;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskOperations::OpenForListing
+//
+//  A large block image is opened by the block, and any other image through
+//  the session. After a failure, outVolume.opened has the file's bytes when
+//  the file was read, so the caller can list the partitions of an image with
+//  no file system.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DiskOperations::Result DiskOperations::OpenForListing (const std::string & imagePath, ListingVolume & outVolume)
+{
+    Result  result;
+
+
+
+    if (BlockVolumeOpener::TryOpen (m_fileIo, imagePath, GetChoice (imagePath), outVolume.store, outVolume.volume, outVolume.kind))
+    {
+        return result;
+    }
+
+    result = OpenVolume (imagePath, outVolume.opened);
+
+    if (result.Succeeded())
+    {
+        outVolume.kind   = outVolume.opened.kind;
+        outVolume.volume = VolumeImage::CreateVolume (outVolume.opened.kind, outVolume.opened.sectors);
     }
 
     return result;
@@ -398,25 +444,26 @@ DiskOperations::Result DiskOperations::Read (const std::string & imagePath, cons
     DiskImageSession::OpenedImage  opened;
     Result                         result;
     HRESULT                        hr          = S_OK;
-    std::unique_ptr<IBlockStore>   store;
-    std::unique_ptr<IVolume>       blockVolume;
-    VolumeKind                     blockKind   = VolumeKind::Unknown;
 
 
 
     outPayload = FilePayload();
 
-    if (BlockVolumeOpener::TryOpen (m_fileIo, imagePath, GetChoice (imagePath), store, blockVolume, blockKind))
     {
-        hr = blockVolume->Read (MakeEntryPath (blockKind, name, catalogIndex), outPayload);
+        std::lock_guard<std::mutex>  lock (m_openLock);
 
-        if (FAILED (hr))
+        if (TryOpenBlockVolume (imagePath))
         {
-            result.hr      = hr;
-            result.message = DiskCommandResult::FormatFailure (imagePath, "", std::format ("Unable to read {}: {}", name, DescribeVolumeRefusal (hr, blockKind)));
-        }
+            hr = m_open.volume->Read (MakeEntryPath (m_open.kind, name, catalogIndex), outPayload);
 
-        return result;
+            if (FAILED (hr))
+            {
+                result.hr      = hr;
+                result.message = DiskCommandResult::FormatFailure (imagePath, "", std::format ("Unable to read {}: {}", name, DescribeVolumeRefusal (hr, m_open.kind)));
+            }
+
+            return result;
+        }
     }
 
     result = OpenVolume (imagePath, opened);
@@ -440,6 +487,82 @@ DiskOperations::Result DiskOperations::Read (const std::string & imagePath, cons
     }
 
     return result;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskOperations::TryOpenBlockVolume
+//
+//  The block image open for Read when it is the same file with the same choice
+//  of file system, opened recently or after KeepImageOpen. Otherwise the file
+//  is opened again.
+//  False, with nothing open, for an image that isn't a large block image.
+//  The caller locks m_openLock.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskOperations::TryOpenBlockVolume (const std::string & imagePath)
+{
+    FileStamp   stamp;
+    VolumeKind  choice  = GetChoice (imagePath);
+    uint64_t    now     = GetTickCount64();
+    HRESULT     hr      = m_fileIo.Stat (imagePath, stamp);
+    bool        current = SUCCEEDED (hr)                                &&
+                          m_open.volume != nullptr                      &&
+                          m_open.path == imagePath                      &&
+                          m_open.choice == choice                       &&
+                          m_open.stamp.sizeBytes == stamp.sizeBytes     &&
+                          m_open.stamp.modifiedUnix == stamp.modifiedUnix &&
+                          (m_isImageKept || now - m_open.openedMs < kReuseMs);
+    bool        opened  = false;
+
+
+
+    if (current)
+    {
+        return true;
+    }
+
+    m_open = OpenBlockVolume();
+    opened = SUCCEEDED (hr) && BlockVolumeOpener::TryOpen (m_fileIo, imagePath, choice, m_open.store, m_open.volume, m_open.kind);
+
+    if (!opened)
+    {
+        m_open = OpenBlockVolume();
+        return false;
+    }
+
+    m_open.path     = imagePath;
+    m_open.choice   = choice;
+    m_open.stamp    = stamp;
+    m_open.openedMs = now;
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskOperations::ForgetBlockVolume
+//
+//  Called before every write, so a read after it opens the image again.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskOperations::ForgetBlockVolume()
+{
+    std::lock_guard<std::mutex>  lock (m_openLock);
+
+
+
+    m_open = OpenBlockVolume();
 }
 
 
@@ -1074,6 +1197,96 @@ DiskOperations::Result DiskOperations::SetAttributes (
     if (result.Succeeded())
     {
         result = CommitEdit (imagePath, opened, edited);
+    }
+
+    return result;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskOperations::SetVolumeName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DiskOperations::Result DiskOperations::SetVolumeName (const std::string & imagePath, const std::string & name)
+{
+    DiskImageSession::OpenedImage  opened;
+    Result                         result;
+    HRESULT                        hr     = S_OK;
+    std::vector<Byte>              edited;
+    std::string                    failure = std::format ("Unable to change the volume name to {}", name);
+
+
+
+    if (TryEditCardVolume (imagePath, failure,
+                           [&] (const IVolume & volume, VolumeKind, BlockBuffer & outEdited) { return volume.SetVolumeName (name, outEdited); }, result))
+    {
+        return result;
+    }
+
+    result = OpenVolume (imagePath, opened);
+
+    if (result.Succeeded())
+    {
+        std::unique_ptr<IVolume>  volume = VolumeImage::CreateVolume (opened.kind, opened.sectors);
+
+        hr = volume->SetVolumeName (name, edited);
+
+        if (FAILED (hr))
+        {
+            result.hr      = hr;
+            result.message = DiskCommandResult::FormatFailure (imagePath, "", std::format ("{}: {}", failure, DescribeVolumeRefusal (hr, opened.kind)));
+        }
+    }
+
+    if (result.Succeeded())
+    {
+        result = CommitEdit (imagePath, opened, edited);
+    }
+
+    return result;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskOperations::SetVolumeNumber
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DiskOperations::Result DiskOperations::SetVolumeNumber (const std::string & imagePath, Byte number)
+{
+    DiskImageSession::OpenedImage  opened;
+    Result                         result  = OpenVolume (imagePath, opened);
+    HRESULT                        hr      = S_OK;
+    std::vector<Byte>              edited;
+    std::string                    failure = std::format ("Unable to change the volume number to {}", number);
+
+
+
+    if (result.Succeeded())
+    {
+        std::unique_ptr<IVolume>  volume = VolumeImage::CreateVolume (opened.kind, opened.sectors);
+
+        hr = volume->SetVolumeNumber (number, edited);
+
+        if (FAILED (hr))
+        {
+            result.hr      = hr;
+            result.message = DiskCommandResult::FormatFailure (imagePath, "", std::format ("{}: {}", failure, DescribeVolumeRefusal (hr, opened.kind)));
+        }
+    }
+
+    if (result.Succeeded())
+    {
+        result = CommitEdit (imagePath, opened, edited, number);
     }
 
     return result;

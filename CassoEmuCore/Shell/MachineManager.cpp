@@ -14,6 +14,7 @@
 #include "Shell/TapeManager.h"
 #include "Shell/Components/ShellAudio.h"
 #include "Shell/Components/ShellDisks.h"
+#include "Shell/Components/ShellDeskScene.h"
 #include "Shell/Components/ShellPrinter.h"
 #include "../AssetBootstrap.h"
 #include "Config/DiskSettings.h"
@@ -21,6 +22,7 @@
 #include "Config/MonitorCatalog.h"
 #include "Core/PathResolver.h"
 #include "Core/MachineConfig.h"
+#include "Core/MachineConfigSource.h"
 #include "Core/CpuFactory.h"
 #include "Core/JsonParser.h"
 #include "Core/JsonWriter.h"
@@ -55,6 +57,7 @@
 #include "Shell/CpuManager.h"
 #include "Shell/DiskManager.h"
 #include "Core/TextEncoding.h"
+#include "Devices/Disk/Store/DiskFlusher.h"
 
 
 
@@ -202,9 +205,6 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName)
     std::vector<fs::path>  searchPaths;
     fs::path               configRelPath;
     fs::path               configPath;
-    std::ifstream          configFile;
-    bool                   configGood        = false;
-    std::stringstream      ss;
     std::string            jsonText;
     std::vector<fs::path>  romSearchPaths;
     std::string            error;
@@ -224,6 +224,12 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName)
 
 
 
+    // A rebuild of the running machine can add or remove drives.
+    if (machineName == m_shell.GetCurrentMachineName())
+    {
+        m_shell.m_scene->ResetViewOnReplan();
+    }
+
     // Find and load the new machine config. ROM/disk-audio asset
     // bootstrap happens on the UI thread in ShowMachinePicker before
     // the switch command is enqueued; by the time we're here, every
@@ -238,13 +244,8 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName)
     CBRN (foundConfig,
           std::format (L"Machine config not found: {}", machineName).c_str());
 
-    configFile.open (configPath);
-    configGood = configFile.good();
-    CBRN (configGood,
-          std::format (L"Cannot open machine config:\n{}", configPath.wstring()).c_str());
-
-    ss << configFile.rdbuf();
-    jsonText = ss.str();
+    hr = MachineConfigSource::ReadConfigText (GetModuleHandleW (nullptr), machineName, configPath, jsonText);
+    CHRN (hr, std::format (L"Cannot open machine config:\n{}", configPath.wstring()).c_str());
 
     hrParse = JsonParser::Parse (jsonText, defaultJson, parseErr);
 
@@ -440,7 +441,7 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName)
     // Auto-flush every dirty disk before tearing down the previous
     // machine so user writes survive the machine switch.
     {
-        HRESULT  hrFlush = m_shell.m_machine.GetDiskStore().FlushAll();
+        HRESULT  hrFlush = m_shell.m_machine.GetDiskStore().GetFlusher().FlushAll();
         IGNORE_RETURN_VALUE (hrFlush, S_OK);
     }
 
@@ -499,7 +500,7 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName)
         m_shell.m_machine.DetachSerialPorts();
         m_shell.m_machine.GetOwnedDevices().clear();
         m_shell.m_machine.GetVideoModes().clear();
-        m_shell.m_machine.GetMemoryBus() = MemoryBus();
+        m_shell.m_machine.ResetMemoryBus();
         m_shell.m_machine.GetRefs()      = {};
         m_shell.m_machine.SetMmu (nullptr);
 
@@ -578,6 +579,14 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName)
     if (!m_shell.m_disks->GetManager()->HasSlot6Controller())
     {
         carryDisk1.clear();
+        carryDisk2.clear();
+    }
+
+    // A drive 2 disk stays behind when the new configuration has no drive 2,
+    // such as a //c whose port no longer has a 5.25-inch drive. Mounting it
+    // fails with an error on every switch and reboot.
+    if (!m_shell.m_machine.GetDiskStore().IsDriveAttached (6, 1))
+    {
         carryDisk2.clear();
     }
 

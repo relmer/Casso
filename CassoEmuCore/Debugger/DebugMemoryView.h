@@ -2,6 +2,8 @@
 
 #include "Debugger/Reply.h"
 
+struct DebugMemorySpace;
+
 class MachineHost;
 struct DebugMemoryImage;
 
@@ -24,13 +26,15 @@ class DebugMemoryView
 public:
     explicit DebugMemoryView (MachineHost & host);
 
-    bool          TryPeek    (Word address, Byte & value) const;
-    bool          TryPeekIo  (Word address, Byte & value) const;
-    bool          TryPeekRom (Word address, Byte & value) const;
-    bool          TryPoke    (Word address, Byte value);
-    bool          TryPatch   (Word address, Byte value);
-    MemoryRegion  GetRegion  (Word address) const;
-    void          CopyAll    (DebugMemoryImage & image) const;
+    bool          TryPeek        (Word address, Byte & value) const;
+    bool          TryPeekIo      (Word address, Byte & value) const;
+    bool          TryPeekRom     (Word address, Byte & value) const;
+    bool          TryPoke        (Word address, Byte value);
+    bool          TryPatch       (Word address, Byte value);
+    MemoryRegion  GetRegion      (Word address) const;
+    void          CopyAll        (DebugMemoryImage & image) const;
+    void          GetSpaces      (std::vector<DebugMemorySpace> & spaces) const;
+    bool          TrySelectSpace (const std::string & word);
 
 private:
     static constexpr Word    kIoFirst      = 0xC000;
@@ -38,13 +42,25 @@ private:
     static constexpr Word    kSlotRomFirst = 0xC100;
     static constexpr Word    kSlotRomLast  = 0xCFFF;
     static constexpr Word    kLcFirst      = 0xD000;
+    static constexpr Word    kLcHighFirst  = 0xE000;
+    static constexpr Word    kLcLast       = 0xFFFF;
     static constexpr Word    kPageMask     = 0x00FF;
     static constexpr size_t  kAuxRamSize   = 0x10000;
+    static constexpr Word    kLowRamLast   = 0xBFFF;
 
-    bool          TryPeekRomDevice (Word address, Byte & value) const;
-    bool          TryPatchRom      (Word address, Byte value);
-    bool          TryPokeShown     (Word address, Byte value);
-    bool          IsAuxPage        (const Byte * page) const;
+    bool          TryPeekRomDevice   (Word address, Byte & value) const;
+    bool          TryPatchRom        (Word address, Byte value);
+    bool          TryPokeShown       (Word address, Byte value);
+    bool          IsAuxPage          (const Byte * page) const;
+    bool          IsInSpace          (Word address) const;
+    Byte        * GetSpaceByte       (Word address) const;
+    void          WriteSpace         (Word address, Byte value);
+    bool          TrySelectLcSpace   (const std::string & word);
 
-    MachineHost & m_host;
+    MachineHost   & m_host;
+    Byte          * m_spaceBase   = nullptr;   // the selected space's byte at m_spaceFirst, or null for the current view
+    Byte          * m_spaceHigh   = nullptr;   // a language card space's byte at $E000, or null for a space in one piece
+    Word            m_spaceFirst  = 0;
+    Word            m_spaceLast   = 0;
+    MemoryRegion    m_spaceRegion = MemoryRegion::MainRam;
 };

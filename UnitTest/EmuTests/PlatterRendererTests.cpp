@@ -160,6 +160,52 @@ public:
 
 
 
+    TEST_METHOD (RingsSetAgainUnchangedAreNotUploadedAgain)
+    {
+        WarpRenderHarness                               harness;
+        ComPtr<ID3D11Texture2D>                         texture;
+        ComPtr<ID3D11RenderTargetView>                  rtv;
+        DxuiPainter                                     painter;
+        PlatterRenderer                                 renderer;
+        PlatterPlacement                                view;
+        std::shared_ptr<const PlatterRenderer::Levels>  levels = MakeQuarterData();
+        RECT                                            rect   = { 0, 0, kSize, kSize };
+        HRESULT                                         drawn  = E_FAIL;
+
+
+
+        if (!harness.IsAvailable())
+        {
+            Logger::WriteMessage (L"No WARP device; skipped");
+            return;
+        }
+
+        DxuiResetUiThreadIdForTest();
+
+        AssertSucceeded (harness.MakeTarget (kSize, kSize, texture, rtv));
+        AssertSucceeded (painter.Initialize (harness.GetDevice(), harness.GetContext()));
+        AssertSucceeded (renderer.Initialize (harness.GetDevice()));
+
+        FillRings (renderer, levels);
+        view.centerXPx     = kSize / 2.0f;
+        view.centerYPx     = kSize / 2.0f;
+        view.outerRadiusPx = kSize / 2.0f;
+
+        AssertSucceeded (painter.Begin (kSize, kSize, rtv.Get()));
+        painter.DrawCustom (rect, [&] (const DxuiCustomDrawArgs & args) { drawn = renderer.Render (args, view); });
+        AssertSucceeded (painter.End (rtv.Get()));
+        AssertSucceeded (drawn);
+        Assert::IsFalse (renderer.IsDirty(), L"the draw uploads the rings");
+
+        FillRings (renderer, levels);
+        Assert::IsFalse (renderer.IsDirty(), L"the same rings again are not uploaded again");
+
+        renderer.SetRing (0, PlatterRingState::Damaged, nullptr);
+        Assert::IsTrue (renderer.IsDirty(), L"a changed ring is uploaded");
+    }
+
+
+
     TEST_METHOD (APendingRingShowsItsPattern)
     {
         WarpRenderHarness               harness;
@@ -213,6 +259,33 @@ public:
 
 
 
+    //  Whether the device is on Microsoft's adapter, the Basic Render Driver
+    //  or WARP, by its vendor id.
+    static bool  IsSoftwareAdapter (ID3D11Device * device)
+    {
+        static constexpr UINT  kMicrosoftVendor = 0x1414;
+
+        ComPtr<IDXGIDevice>   dxgi;
+        ComPtr<IDXGIAdapter>  adapter;
+        DXGI_ADAPTER_DESC     desc   = {};
+        HRESULT               hr     = device->QueryInterface (IID_PPV_ARGS (&dxgi));
+
+
+
+        if (SUCCEEDED (hr))
+        {
+            hr = dxgi->GetAdapter (&adapter);
+        }
+
+        if (SUCCEEDED (hr))
+        {
+            hr = adapter->GetDesc (&desc);
+        }
+
+        return SUCCEEDED (hr) && desc.VendorId == kMicrosoftVendor;
+    }
+
+
     //  SC-004 on this machine's GPU: 160 rings of 51,200 cells each, none
     //  shared, drawn at 1400 pixels across from fit to 600x about a point on
     //  track 0 and back, timed by GPU timestamps.
@@ -242,7 +315,9 @@ public:
 
         created = D3D11CreateDevice (nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0, nullptr, 0, D3D11_SDK_VERSION, &device, nullptr, &context);
 
-        if (FAILED (created))
+        //  Microsoft's software adapter, which a CI runner has, draws on the
+        //  CPU, and its frame times measure nothing about a GPU.
+        if (FAILED (created) || IsSoftwareAdapter (device.Get()))
         {
             Logger::WriteMessage (L"No hardware device; SC-004 not measured");
             return;

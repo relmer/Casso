@@ -43,6 +43,7 @@ void DisassemblyCells::Configure (DxuiListView & list)
     columns[kHeatColumn].tip           = HeatStrip::GetHeadingTip (false).text;
     columns[kHeatColumn].tipLineScales = HeatStrip::GetHeadingTip (false).lineScales;
     columns[kHeatColumn].isText        = false;
+    columns[kHeatColumn].isBlended     = true;
 
     //  The annotation is worked out for the rows on screen alone, so it isn't
     //  searched by a find, which covers every line while the machine is

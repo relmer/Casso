@@ -73,6 +73,16 @@ public:
     //  The next frame paints only the animation layer, over the frame saved
     //  under it, when one of the same size is saved.
     void  RequestAnimationFrame () { m_isAnimationFrame = true; }
+    //  Top layer (opt-in), for a window whose only animation is drawn over
+    //  everything else. With a hook, RenderFrame paints the content to the
+    //  offscreen texture, copies it to the back buffer and calls the hook to
+    //  draw over the copy. RenderTopLayer then makes a frame from the kept
+    //  texture and the hook alone, without painting the content again. The
+    //  before-present and after-paint hooks are not called on this path, and
+    //  a compose hook takes its place while one is installed.
+    using TopLayerHook = std::function<void (IDxuiPainter & painter)>;
+    void  SetTopLayerHook (TopLayerHook hook);
+    bool  HasTopLayerHook () const { return static_cast<bool> (m_topLayerHook); }
 
 protected:
     //  Render one frame: clear, run the before-present hook, paint the content
@@ -80,6 +90,10 @@ protected:
     //  offscreen path, the compose hook), and Present (subclass). No-op until a
     //  back buffer + painter are available. Called by the subclass's paint pump.
     void     RenderFrame          (const IDxuiTheme * theme);
+
+    //  A frame of the kept content under the top layer hook's drawing. False,
+    //  with nothing drawn, when no content is kept at the back buffer's size.
+    bool     RenderTopLayer       ();
 
     //  Drop the offscreen compose target (content texture / RTV / SRV). The
     //  subclass calls this on resize so RenderFrame reallocates at the new size.
@@ -143,6 +157,7 @@ protected:
 
 private:
     HRESULT  EnsureComposeTarget (int widthPx, int heightPx, bool & recreated);
+    void     DrawTopLayer        (ID3D11RenderTargetView * backRtv, SIZE sizePx);
 
     //  The back buffer copied to the saved frame, and back.
     HRESULT  SaveFrame    (ID3D11RenderTargetView * backRtv);
@@ -167,4 +182,9 @@ private:
     bool                              m_textBoundToOffscreen = false;
 
     ComposeHook                       m_composeHook;
+    TopLayerHook                      m_topLayerHook;
+
+    //  True once the offscreen texture has a whole frame of content painted
+    //  for the top layer path, until the texture is released.
+    bool                              m_isContentKept = false;
 };

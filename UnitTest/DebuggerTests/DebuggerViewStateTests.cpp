@@ -1146,7 +1146,7 @@ namespace DebuggerViewStateTests
             std::unique_ptr<MachineRig>  rig = std::make_unique<MachineRig>();
 
             DxuiTextView    view;
-            DxuiInfoBanner  banner;
+            DxuiInfoBar     banner;
             int             finds   = 0;
             bool            toggled = false;
             std::string     ran;
@@ -1197,7 +1197,7 @@ namespace DebuggerViewStateTests
         {
             MachineRig      rig;
             DxuiTextView    view;
-            DxuiInfoBanner  banner;
+            DxuiInfoBar     banner;
             SourceLookup    dropped;
             SourcePane            pane (&view, &banner,
                                         [] (const DebugSourceFile &, const std::wstring &, const std::string &) { return SourceLookup(); },

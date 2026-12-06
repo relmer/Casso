@@ -6,14 +6,17 @@
 #include "CassoExplorer/CassoExplorerBrowser.h"
 #include "CassoExplorer/Window/Managers/ExplorerPreviewManager.h"
 #include "CassoExplorer/AppleFilePropertiesDialog.h"
+#include "CassoExplorer/CassoExplorerPromptDialog.h"
 #include "CassoExplorer/CassoExplorerProperties.h"
 #include "CassoExplorer/WozPropertiesDialog.h"
 #include "CassoExplorer/Model/HostAppleFile.h"
 #include "CassoExplorer/Model/WozProperties.h"
 #include "Core/TextEncoding.h"
 #include "Devices/Disk/IDiskFileIo.h"
+#include "Machines/Apple2/Common/TrackstarImageCodec.h"
 #include "CassoExplorer/Window/Managers/ExplorerFolderSync.h"
 #include "CassoExplorer/Window/Panes/ExplorerListPane.h"
+#include "CassoExplorer/Browser/BrowserRowPaths.h"
 
 
 
@@ -59,13 +62,13 @@ void ExplorerProperties::ShowRowProperties (int row)
 
     //  An entry inside an image or on a linked drive: its Apple properties,
     //  editable.
-    if (m_context.browser.IsVolumeLocation() && m_context.browser.TryGetRowEntry (row, entry))
+    if (m_context.browser.IsVolumeLocation() && m_context.browser.GetLoader().TryGetRowEntry (row, entry))
     {
         ShowAppleProperties();
         return;
     }
 
-    if (!m_context.browser.TryGetRowPath (row, path))
+    if (!BrowserRowPaths::TryGetRowPath (m_context.browser.GetRowListing(), row, path))
     {
         return;
     }
@@ -78,7 +81,7 @@ void ExplorerProperties::ShowRowProperties (int row)
     }
 
     //  A search's match inside an image has the sheet it has in its image.
-    if (m_context.browser.TryFindSearchMatch (m_context.browser.GetRows()[(size_t) row], match, error))
+    if (m_context.browser.GetSearchMatches().TryFindSearchMatch (m_context.browser.GetRows()[(size_t) row], match, error))
     {
         CassoExplorerPropertiesDialog::Show (m_context.window.GetHwnd(), m_context.theme, m_context.browser.GetRows()[(size_t) row].name,
                                             CassoExplorerProperties::DescribeEntry (match.entry, match.kind,
@@ -122,7 +125,7 @@ void ExplorerProperties::ShowAppleProperties()
 
 
 
-    m_context.browser.GetSelectedEntries (entries);
+    m_context.browser.GetSelection().GetSelectedEntries (entries);
 
     AppleFilePropertiesDialog::Show (m_context.window.GetHwnd(), m_context.theme, entries, m_context.browser.GetVolumeKind(), readOnly,
                                      [this] (const AppleFileProperties::Edits & edits, std::vector<FileEntry> & inOutEntries) -> std::wstring
@@ -141,7 +144,7 @@ void ExplorerProperties::ShowAppleProperties()
 
             for (int row = 0; row < (int) m_context.browser.GetRows().size(); row++)
             {
-                if (m_context.browser.TryGetRowEntry (row, fresh) && _stricmp (fresh.name.c_str(), name.c_str()) == 0)
+                if (m_context.browser.GetLoader().TryGetRowEntry (row, fresh) && _stricmp (fresh.name.c_str(), name.c_str()) == 0)
                 {
                     entry = fresh;
                     break;
@@ -251,12 +254,100 @@ void ExplorerProperties::ShowWozProperties (const std::wstring & path, int tab)
 
         if (SUCCEEDED (result))
         {
-            m_context.browser.RefreshPreview();
+            m_context.browser.GetPreviewer().UpdatePreview();
             m_context.preview.FillPreview();
         }
 
         return SUCCEEDED (result) ? std::wstring() : WozProperties::FormatEditError (result);
     });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerProperties::IsTrackstarImage
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ExplorerProperties::IsTrackstarImage (const std::wstring & path)
+{
+    return _wcsicmp (std::filesystem::path (path).extension().wstring().c_str(), L".app") == 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerProperties::ShowTrackstarProperties
+//
+//  A Trackstar image's description, the one field the format has. On OK, the
+//  file is read again, the description is set on every track, and the file is
+//  written.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExplorerProperties::ShowTrackstarProperties (const std::wstring & path)
+{
+    IDiskFileIo        & io          = m_context.browser.GetOperations().GetFileIo();
+    std::string          file        = TextEncoding::WideToNarrow (path);
+    std::wstring         leaf        = std::filesystem::path (path).filename().wstring();
+    std::wstring         description;
+    std::vector<Byte>    bytes;
+    HRESULT              hr          = S_OK;
+    bool                 isTrackstar = false;
+    bool                 confirmed   = false;
+
+
+
+    hr = io.ReadAllBytes (file, bytes);
+
+    isTrackstar = SUCCEEDED (hr) && TrackstarImageCodec::IsTrackstarImage (bytes);
+
+    if (!isTrackstar)
+    {
+        m_context.window.ShowMessage (leaf + L" can't be read as a Trackstar image.", MB_ICONINFORMATION);
+        return;
+    }
+
+    description = TextEncoding::NarrowToWide (TrackstarImageCodec::GetDescription (bytes));
+    confirmed   = CassoExplorerPromptDialog::Ask (m_context.window.GetHwnd(), m_context.theme, L"Disk properties - " + leaf,
+                                                  L"Description:", description, TrackstarImageCodec::kDescriptionSize, description);
+
+    if (!confirmed)
+    {
+        return;
+    }
+
+    hr = io.ReadAllBytes (file, bytes);
+
+    if (SUCCEEDED (hr))
+    {
+        hr = TrackstarImageCodec::SetDescription (TextEncoding::WideToNarrow (description), bytes);
+    }
+
+    if (SUCCEEDED (hr))
+    {
+        hr = io.WriteAllBytes (file, bytes);
+    }
+
+    if (hr == HRESULT_FROM_WIN32 (ERROR_INVALID_DATA))
+    {
+        m_context.window.ShowMessage (L"A Trackstar description can contain only letters, digits, spaces, and ASCII punctuation.", MB_ICONINFORMATION);
+    }
+    else if (FAILED (hr))
+    {
+        m_context.window.ShowMessage (L"The description couldn't be saved to " + leaf + L".", MB_ICONWARNING);
+    }
+    else
+    {
+        m_context.browser.GetPreviewer().UpdatePreview();
+        m_context.preview.FillPreview();
+    }
 }
 
 

@@ -46,13 +46,17 @@ public:
     };
 
     //  Whether track 3's directory contains a CP/M volume (FR-085): a valid
-    //  entry in use and no invalid one, or more than four valid ones in use;
-    //  a directory of free entries alone is an empty volume.
-    static bool  IsFound (const SectorSource & source);
-    static void  Read    (const SectorSource & source, FileMap & outMap);
+    //  entry in use and no invalid one, or a damaged directory CpmVolume
+    //  reads; a directory of free entries alone is an empty volume.
+    static bool  IsFound        (const SectorSource & source);
+    static bool  IsFoundLenient (const SectorSource & source);
+    static void  Read           (const SectorSource & source, FileMap & outMap);
 
     //  The CP/M sector's cell for allocation block b's sector n.
     static int   GetBlockCell (int block, int sector);
+
+    //  The disk's readable sectors in DOS logical order, zeros for the rest.
+    static vector<Byte>  ReadSectors (const SectorSource & source);
 
 private:
     static bool          ReadDirectory   (const SectorSource & source, vector<Byte> & outBytes, int & outBadSector);
@@ -60,4 +64,5 @@ private:
     static std::wstring  DescribeInvalid (const Byte * entry);
     static Entry         ReadEntry       (const Byte * entry, int index);
     static void          CheckEntries    (FileMapWriter & writer, const vector<Entry> & entries);
+    static std::wstring  FormatPath      (int user, const std::wstring & name);
 };

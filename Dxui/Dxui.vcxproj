@@ -146,11 +146,14 @@
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|ARM64'">Create</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="Widgets\DxuiDivider.cpp" />
+    <ClCompile Include="Core\DxuiPaneMetrics.cpp" />
     <ClCompile Include="Core\DxuiFocusRing.cpp" />
     <ClCompile Include="Core\DxuiWindowFrame.cpp" />
     <ClCompile Include="Core\WindowTrace.cpp" />
     <ClCompile Include="Core\DxuiInputState.cpp" />
+    <ClCompile Include="Core\DxuiRovingFocus.cpp" />
     <ClCompile Include="Core\DxuiTextElide.cpp" />
+    <ClCompile Include="Core\DxuiWrapCache.cpp" />
     <ClCompile Include="Core\DxuiFrameRate.cpp" />
     <ClCompile Include="Core\DxuiAbsoluteLayout.cpp" />
     <ClCompile Include="Core\DxuiAnimation.cpp" />
@@ -160,9 +163,10 @@
     <ClCompile Include="Core\DxuiPaneLayout.cpp" />
     <ClCompile Include="Core\DxuiPaneLayoutArranger.cpp" />
     <ClCompile Include="Core\DxuiPaneLayoutText.cpp" />
-    <ClCompile Include="Core\DxuiPaneMetrics.cpp" />
     <ClCompile Include="Core\DxuiDockDropZones.cpp" />
     <ClCompile Include="Core\DxuiDockGuide.cpp" />
+    <ClCompile Include="Core\DxuiPointerPath.cpp" />
+    <ClCompile Include="Core\DxuiWindowSizeMath.cpp" />
     <ClCompile Include="Core\DxuiFormLayout.cpp" />
     <ClCompile Include="Core\DxuiGridLayout.cpp" />
     <ClCompile Include="Core\DxuiHitTester.cpp" />
@@ -181,8 +185,8 @@
     <ClCompile Include="Render\Dxui3DRenderer.cpp" />
     <ClCompile Include="Render\DxuiCoverageRaster.cpp" />
     <ClCompile Include="Render\DxuiPainter.cpp" />
-    <ClCompile Include="Render\DxuiShadow.cpp" />
     <ClCompile Include="Render\DxuiRoundedOutline.cpp" />
+    <ClCompile Include="Render\DxuiShadow.cpp" />
     <ClCompile Include="Render\DxuiSvgPath.cpp" />
     <ClCompile Include="Render\DxuiGdiText.cpp" />
     <ClCompile Include="Render\DxuiRenderIcons.cpp" />
@@ -202,8 +206,8 @@
     <ClCompile Include="Widgets\DxuiShadowedText.cpp" />
     <ClCompile Include="Widgets\DxuiOrbitControl.cpp" />
     <ClCompile Include="Widgets\DxuiIconButton.cpp" />
-    <ClCompile Include="Widgets\DxuiInfoBanner.cpp" />
-    <ClCompile Include="Widgets\DxuiTimedInfoBanner.cpp" />
+    <ClCompile Include="Widgets\DxuiInfoBar.cpp" />
+    <ClCompile Include="Widgets\DxuiTimedInfoBar.cpp" />
     <ClCompile Include="Widgets\DxuiNoticeStack.cpp" />
     <ClCompile Include="Widgets\DxuiSeverityBadge.cpp" />
     <ClCompile Include="Widgets\DxuiWarningBadge.cpp" />
@@ -236,7 +240,6 @@
     <ClCompile Include="Widgets\DxuiSearchBox.cpp" />
     <ClCompile Include="Widgets\DxuiSlider.cpp" />
     <ClCompile Include="Widgets\DxuiAddressBar.cpp" />
-    <ClCompile Include="Widgets\DxuiTextRowLayout.cpp" />
     <ClCompile Include="Widgets\DxuiTextView.cpp" />
     <ClCompile Include="Widgets\DxuiTextSearch.cpp" />
     <ClCompile Include="Widgets\DxuiTextViewFind.cpp" />
@@ -245,14 +248,18 @@
     <ClCompile Include="Widgets\DxuiTextViewHitTest.cpp" />
     <ClCompile Include="Widgets\DxuiTextViewInput.cpp" />
     <ClCompile Include="Widgets\DxuiTextViewSelection.cpp" />
+    <ClCompile Include="Widgets\DxuiPictureMap.cpp" />
+    <ClCompile Include="Widgets\DxuiTextPictures.cpp" />
     <ClCompile Include="Widgets\DxuiToolbarEditBox.cpp" />
     <ClCompile Include="Widgets\DxuiImageStrip.cpp" />
     <ClCompile Include="Widgets\DxuiImageStripPreview.cpp" />
     <ClCompile Include="Widgets\DxuiShimmer.cpp" />
+    <ClCompile Include="Widgets\DxuiToolbarLabelPlan.cpp" />
     <ClCompile Include="Widgets\DxuiTabDragModel.cpp" />
     <ClCompile Include="Widgets\DxuiReorderStack.cpp" />
     <ClCompile Include="Widgets\DxuiTabDragVisual.cpp" />
     <ClCompile Include="Widgets\DxuiZoomControl.cpp" />
+    <ClCompile Include="Widgets\DxuiZoomPopup.cpp" />
     <ClCompile Include="Widgets\DxuiTabSlides.cpp" />
     <ClCompile Include="Widgets\DxuiTabStrip.cpp" />
     <ClCompile Include="Widgets\DxuiTabStripPainter.cpp" />
@@ -296,9 +303,12 @@
     <ClCompile Include="Widgets\DxuiBranchArt.cpp" />
     <ClCompile Include="Widgets\DxuiStripFlyout.cpp" />
     <ClCompile Include="Widgets\DxuiStripMarks.cpp" />
+    <ClCompile Include="Widgets\HexView\DxuiHexViewLink.cpp" />
+    <ClCompile Include="Widgets\HexView\DxuiHexSourceEdit.cpp" />
+    <ClCompile Include="Widgets\HexView\DxuiHexRegions.cpp" />
+    <ClCompile Include="Widgets\HexView\DxuiHexHostEdit.cpp" />
     <ClCompile Include="Widgets\HexView\DxuiHexLayout.cpp" />
     <ClCompile Include="Widgets\HexView\DxuiHexPainter.cpp" />
-    <ClCompile Include="Widgets\HexView\DxuiHexRegions.cpp" />
     <ClCompile Include="Widgets\HexView\DxuiHexScroll.cpp" />
     <ClCompile Include="Widgets\HexView\DxuiHexSelection.cpp" />
     <ClCompile Include="Core\DxuiClipboard.cpp" />
@@ -310,6 +320,7 @@
     <ClCompile Include="Window\DxuiDragDropTarget.cpp" />
     <ClCompile Include="Window\DxuiDragOverlay.cpp" />
     <ClCompile Include="Window\DxuiDragRegion.cpp" />
+    <ClCompile Include="Window\DxuiFramePacer.cpp" />
     <ClCompile Include="Window\DxuiCaptionBar.cpp" />
     <ClCompile Include="Window\DxuiSystemButton.cpp" />
     <ClCompile Include="Window\DxuiRenderTarget.cpp" />
@@ -318,25 +329,31 @@
     <ClCompile Include="Window\DxuiMessageBox.cpp" />
     <ClCompile Include="Window\DxuiPropertyPage.cpp" />
     <ClCompile Include="Window\DxuiPropertySheet.cpp" />
+    <ClCompile Include="Window\DxuiDialogController.cpp" />
+    <ClCompile Include="Window\DxuiDialogRunner.cpp" />
+    <ClCompile Include="Window\DxuiWindowSizer.cpp" />
+    <ClCompile Include="Window\DxuiMouseRouter.cpp" />
+    <ClCompile Include="Window\DxuiKeyRouter.cpp" />
     <ClCompile Include="Window\DxuiWindow.cpp" />
-    <ClCompile Include="Window\DxuiDialogMode.cpp" />
     <ClCompile Include="Window\DxuiInputFilters.cpp" />
-    <ClCompile Include="Window\DxuiPointerTracker.cpp" />
     <ClCompile Include="Window\DxuiPopupHost.cpp" />
+    <ClCompile Include="Widgets\DxuiTextRowLayout.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Widgets\DxuiDivider.h" />
     <ClInclude Include="Dxui.h" />
     <ClInclude Include="Pch.h" />
+    <ClInclude Include="Core\DxuiPaneMetrics.h" />
     <ClInclude Include="Core\DxuiFocusRing.h" />
+    <ClInclude Include="Core\DxuiRovingFocus.h" />
     <ClInclude Include="Core\DxuiTextElide.h" />
+    <ClInclude Include="Core\DxuiWrapCache.h" />
     <ClInclude Include="Core\DxuiAbsoluteLayout.h" />
     <ClInclude Include="Core\DxuiAnimation.h" />
     <ClInclude Include="Core\DxuiCommand.h" />
     <ClInclude Include="Core\DxuiFrameRate.h" />
     <ClInclude Include="Core\DxuiDockLayout.h" />
     <ClInclude Include="Core\DxuiDpiScaler.h" />
-    <ClInclude Include="Core\DxuiPaneMetrics.h" />
     <ClInclude Include="Core\DxuiWindowFrame.h" />
     <ClInclude Include="Core\WindowTrace.h" />
     <ClInclude Include="Core\DxuiEvents.h" />
@@ -347,6 +364,8 @@
     <ClInclude Include="Core\DxuiPaneLayoutText.h" />
     <ClInclude Include="Core\DxuiDockDropZones.h" />
     <ClInclude Include="Core\DxuiDockGuide.h" />
+    <ClInclude Include="Core\DxuiPointerPath.h" />
+    <ClInclude Include="Core\DxuiWindowSizeMath.h" />
     <ClInclude Include="Core\DxuiFormLayout.h" />
     <ClInclude Include="Core\DxuiGridLayout.h" />
     <ClInclude Include="Core\DxuiHitTester.h" />
@@ -371,8 +390,8 @@
     <ClInclude Include="Render\Dxui3DRenderer.h" />
     <ClInclude Include="Render\DxuiCoverageRaster.h" />
     <ClInclude Include="Render\DxuiPainter.h" />
-    <ClInclude Include="Render\DxuiShadow.h" />
     <ClInclude Include="Render\DxuiRoundedOutline.h" />
+    <ClInclude Include="Render\DxuiShadow.h" />
     <ClInclude Include="Render\DxuiSvgPath.h" />
     <ClInclude Include="Render\DxuiGdiText.h" />
     <ClInclude Include="Render\DxuiRenderIcons.h" />
@@ -402,8 +421,8 @@
     <ClInclude Include="Widgets\DxuiShadowedText.h" />
     <ClInclude Include="Widgets\DxuiOrbitControl.h" />
     <ClInclude Include="Widgets\DxuiIconButton.h" />
-    <ClInclude Include="Widgets\DxuiInfoBanner.h" />
-    <ClInclude Include="Widgets\DxuiTimedInfoBanner.h" />
+    <ClInclude Include="Widgets\DxuiInfoBar.h" />
+    <ClInclude Include="Widgets\DxuiTimedInfoBar.h" />
     <ClInclude Include="Widgets\DxuiNoticeStack.h" />
     <ClInclude Include="Widgets\DxuiSeverityBadge.h" />
     <ClInclude Include="Widgets\DxuiWarningBadge.h" />
@@ -437,10 +456,10 @@
     <ClInclude Include="Widgets\DxuiSearchBox.h" />
     <ClInclude Include="Widgets\DxuiSlider.h" />
     <ClInclude Include="Widgets\DxuiZoomControl.h" />
+    <ClInclude Include="Widgets\DxuiZoomPopup.h" />
     <ClInclude Include="Widgets\DxuiCustomVisual.h" />
     <ClInclude Include="Widgets\DxuiSurface.h" />
     <ClInclude Include="Widgets\DxuiAddressBar.h" />
-    <ClInclude Include="Widgets\DxuiTextRowLayout.h" />
     <ClInclude Include="Widgets\DxuiTextView.h" />
     <ClInclude Include="Widgets\DxuiTextPosition.h" />
     <ClInclude Include="Widgets\DxuiTextRow.h" />
@@ -454,12 +473,15 @@
     <ClInclude Include="Widgets\IDxuiTextInputHost.h" />
     <ClInclude Include="Widgets\DxuiTextViewport.h" />
     <ClInclude Include="Widgets\IDxuiTextScroller.h" />
+    <ClInclude Include="Widgets\DxuiPictureMap.h" />
+    <ClInclude Include="Widgets\DxuiTextPictures.h" />
     <ClInclude Include="Widgets\DxuiToolbarEditBox.h" />
     <ClInclude Include="Widgets\DxuiImageStrip.h" />
     <ClInclude Include="Widgets\IDxuiImageStripSource.h" />
     <ClInclude Include="Widgets\DxuiImageStripPreview.h" />
     <ClInclude Include="Widgets\IDxuiImageStripPreviewHost.h" />
     <ClInclude Include="Widgets\DxuiShimmer.h" />
+    <ClInclude Include="Widgets\DxuiToolbarLabelPlan.h" />
     <ClInclude Include="Widgets\DxuiTabDragModel.h" />
     <ClInclude Include="Widgets\DxuiReorderStack.h" />
     <ClInclude Include="Widgets\DxuiTabDragVisual.h" />
@@ -511,11 +533,15 @@
     <ClInclude Include="Widgets\DxuiBranchArt.h" />
     <ClInclude Include="Widgets\DxuiStripFlyout.h" />
     <ClInclude Include="Widgets\DxuiStripMarks.h" />
+    <ClInclude Include="Widgets\HexView\IDxuiHexEditHost.h" />
+    <ClInclude Include="Widgets\HexView\DxuiHexSourceEdit.h" />
+    <ClInclude Include="Widgets\HexView\DxuiHexRegions.h" />
+    <ClInclude Include="Widgets\HexView\DxuiHexHostEdit.h" />
     <ClInclude Include="Widgets\HexView\DxuiHexLayout.h" />
     <ClInclude Include="Widgets\HexView\DxuiHexPainter.h" />
-    <ClInclude Include="Widgets\HexView\DxuiHexRegions.h" />
     <ClInclude Include="Widgets\HexView\DxuiHexScroll.h" />
     <ClInclude Include="Widgets\HexView\DxuiHexSelection.h" />
+    <ClInclude Include="Widgets\HexView\DxuiHexViewLink.h" />
     <ClInclude Include="Widgets\HexView\DxuiHexViewTypes.h" />
     <ClInclude Include="Core\DxuiClipboard.h" />
     <ClInclude Include="Core\DxuiStandardCommand.h" />
@@ -526,6 +552,7 @@
     <ClInclude Include="Theme\DxuiDarkTheme.h" />
     <ClInclude Include="Window\DxuiDragDropTarget.h" />
     <ClInclude Include="Window\DxuiDragRegion.h" />
+    <ClInclude Include="Window\DxuiFramePacer.h" />
     <ClInclude Include="Window\DxuiCaptionBar.h" />
     <ClInclude Include="Window\DxuiSystemButton.h" />
     <ClInclude Include="Window\DxuiRenderTarget.h" />
@@ -535,14 +562,19 @@
     <ClInclude Include="Window\DxuiPropertyPage.h" />
     <ClInclude Include="Window\DxuiButtonRow.h" />
     <ClInclude Include="Window\DxuiPropertySheet.h" />
+    <ClInclude Include="Window\DxuiDialogController.h" />
+    <ClInclude Include="Window\DxuiDialogRunner.h" />
+    <ClInclude Include="Window\DxuiWindowSizer.h" />
+    <ClInclude Include="Window\DxuiMouseRouter.h" />
+    <ClInclude Include="Window\DxuiKeyRouter.h" />
     <ClInclude Include="Window\DxuiWindow.h" />
-    <ClInclude Include="Window\DxuiDialogMode.h" />
     <ClInclude Include="Window\IDxuiDialogHost.h" />
     <ClInclude Include="Window\DxuiInputFilters.h" />
-    <ClInclude Include="Window\DxuiPointerTracker.h" />
     <ClInclude Include="Window\IDxuiHostClient.h" />
     <ClInclude Include="Window\DxuiPopupHost.h" />
     <ClInclude Include="Window\DxuiWinRt.h" />
+    <ClInclude Include="Widgets\DxuiTextRowLayout.h" />
+    <ClInclude Include="Widgets\IDxuiTextPictureHost.h" />
   </ItemGroup>
   <!--
     The desk scene's shaders, compiled to BYTECODE at build time.

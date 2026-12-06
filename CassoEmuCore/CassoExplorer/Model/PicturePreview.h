@@ -23,6 +23,11 @@ class MemoryBus;
 //  A2FC/A2FM naming has it, and one named .A2FC is color. One named neither
 //  way is color when its dots repeat every four far more than at nearby
 //  spacings, as color's four-dot cells make them, and monochrome otherwise.
+//  Windowed and latched color are never chosen by the rule. Windowed color
+//  draws each dot the color of the four dots that end at it; latched color
+//  draws the same colors, except that where the color changes and the next
+//  dots are all lit or all dark, the dot is white or black, which removes
+//  the color fringes at the edges of white and black areas.
 //  A file that misses by a byte is a hex dump,
 //  which is the honest answer for something nobody can prove is a picture.
 //
@@ -35,7 +40,10 @@ class MemoryBus;
 class PicturePreview
 {
 public:
-    enum class Mode { None, HiRes, DoubleHiRes, DoubleHiResMono, LoRes };
+    enum class Mode { None, HiRes, DoubleHiRes, DoubleHiResMono, DoubleHiResWindowed, DoubleHiResLatched, LoRes };
+
+    //  Whether a mode is one of the double hi-res forms.
+    static bool  IsDoubleHiRes (Mode mode) { return mode == Mode::DoubleHiRes || mode == Mode::DoubleHiResMono || mode == Mode::DoubleHiResWindowed || mode == Mode::DoubleHiResLatched; }
 
     //  The monitor a picture is drawn for, in the order of Casso's own
     //  monitor list, then a custom one in a color the user picks. A
@@ -81,6 +89,11 @@ public:
     static constexpr int  kWidth  = 560;
     static constexpr int  kHeight = 384;
 
+    //  The scanlines the CRT pass draws across a picture `height` rows tall:
+    //  192 for an Apple II screen, drawn two rows to a scanline, and one per
+    //  row for any other picture, such as a IIgs one.
+    static int  GetScanlines (int height) { return (height == kHeight) ? kHeight / 2 : height; }
+
     static constexpr Word    kHiResPage1        = 0x2000;
     static constexpr Word    kHiResPage2        = 0x4000;
     static constexpr Word    kLoResPage1        = 0x0400;
@@ -93,8 +106,13 @@ public:
 private:
     static constexpr size_t  kAddressSpace = 0x10000;
 
-    static bool  IsMonochromeName (std::string_view name);
-    static bool  IsColorName      (std::string_view name);
-    static bool  HasSuffix        (std::string_view name, std::string_view suffix);
-    static void  RenderMonochrome (std::span<const Byte> bytes, Word address, std::vector<uint32_t> & outBgra);
+    static bool                 IsMonochromeName (std::string_view name);
+    static bool                 IsColorName      (std::string_view name);
+    static bool                 HasSuffix        (std::string_view name, std::string_view suffix);
+    static void                 RenderMonochrome (std::span<const Byte> bytes, Word address, std::vector<uint32_t> & outBgra);
+    static void                 RenderWindowed   (std::vector<uint32_t> & ioBgra, bool latched);
+    static int                  CountLit         (const bool * lit, int end);
+
+    //  The cosine, or the sine, of each of `count` equal steps around a turn.
+    static std::vector<double>  MakeWave         (int count, bool sine);
 };

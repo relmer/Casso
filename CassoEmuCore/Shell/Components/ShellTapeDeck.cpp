@@ -268,14 +268,14 @@ TapeDeckView ShellTapeDeck::GetTapeView() const
 void ShellTapeDeck::SyncTapeChrome()
 {
     RECT           drive   = m_shell.m_disks->GetDriveChrome()[0].GetOuterRect();
-    bool           isShown = IsTapeRecorderShown() && !m_shell.DeskSceneActive() && !IsRectEmpty (&drive) &&
-                             m_tapeAnchorDpi != 0;
-    DxuiDpiScaler  scaler;
+    bool           isShown = IsTapeRecorderShown() && m_hasTapeAnchor &&
+                             (m_shell.DeskSceneActive() ? IsRecorderDocked() : !IsRectEmpty (&drive));
     TapeDeckView   view    = GetTapeView();
 
 
 
     m_tapeChrome.SyncFromView (view);
+    m_tapeChrome.SetDocked (m_shell.DeskSceneActive() && IsRecorderDocked());
     m_shell.m_scene->SyncSceneTapeLabel();
 
     // A static guest screen presents no frames, and a program loading from
@@ -304,9 +304,23 @@ void ShellTapeDeck::SyncTapeChrome()
         return;
     }
 
-    scaler.SetDpi (m_tapeAnchorDpi);
     m_tapeChrome.SetVisible (true);
-    m_tapeChrome.Layout (m_tapeAnchor, scaler);
+    m_tapeChrome.Layout (m_tapeAnchor, m_tapeAnchorScaler);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsRecorderDocked
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ShellTapeDeck::IsRecorderDocked() const
+{
+    return IsTapeRecorderShown() && m_shell.m_settings->GetPrefs().recorderInDock;
 }
 
 
@@ -333,7 +347,7 @@ void ShellTapeDeck::RegisterTapeDropTarget()
 
     BAIL_OUT_IF (!IsTapeRecorderShown(), S_OK);
 
-    if (m_shell.DeskSceneActive())
+    if (m_shell.DeskSceneActive() && !IsRecorderDocked())
     {
         rect = m_shell.m_scene->GetScene().Composition().recorderRectPx;
     }

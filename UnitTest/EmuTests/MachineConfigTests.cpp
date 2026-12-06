@@ -25,6 +25,27 @@ TEST_CLASS (MachineConfigTests)
 {
 public:
 
+    //  A ][+ whose document has "languageCard" gets the card in slot 0, and
+    //  with it 64K.
+    TEST_METHOD (Load_LanguageCardKey_AddsTheCardToAPlus)
+    {
+        std::string            json  = MinimalJson();
+        MachineConfig          config;
+        std::string            error;
+        std::vector<fs::path>  paths = { "/mock" };
+
+
+
+        json.insert (json.find ('{') + 1, "\"languageCard\": true,");
+
+        AssertSucceeded (MachineConfigLoader::Load (json, "Apple2Plus", paths, MockResolveAll, config, error),
+                         TextEncoding::NarrowToWide (error).c_str());
+        Assert::IsTrue   (config.languageCard);
+        Assert::AreEqual (64u, config.GetTotalRamK());
+    }
+
+
+
     TEST_METHOD (Load_ValidJson_ParsesAllFields)
     {
         std::string   json = MinimalJson();
@@ -85,6 +106,21 @@ public:
             L"Load should fail when ROM not found");
         Assert::IsTrue (error.find ("ROM file not found") != std::string::npos,
             L"Error message must mention 'ROM file not found'");
+    }
+
+    TEST_METHOD (Load_MissingRomAllowed_LeavesThePathEmpty)
+    {
+        std::string            json  = MinimalJson();
+        MachineConfig          config;
+        std::string            error;
+        std::vector<fs::path>  paths = { "/mock" };
+
+
+
+        AssertSucceeded (MachineConfigLoader::Load (json, "TestMachine", paths, MockResolveNone, config, error, MissingRomPolicy::Allow),
+                         TextEncoding::NarrowToWide (error).c_str());
+        Assert::IsFalse (config.systemRom.file.empty());
+        Assert::IsTrue  (config.systemRom.resolvedPath.empty());
     }
 
     TEST_METHOD (Load_MissingName_ReturnsError)
@@ -362,6 +398,25 @@ public:
         AssertSucceeded (hr);
         Assert::AreEqual (std::string ("apple2-family-layout"), config.keyboardType,
             L"Keyboard type should be 'apple2-uppercase'");
+    }
+
+    TEST_METHOD (Load_IsTemporaryKey_Ignored)
+    {
+        std::string            json  = MinimalJson();
+        MachineConfig          config;
+        std::string            error;
+        std::vector<fs::path>  paths = { "/mock" };
+        size_t                 brace = json.find ('{');
+        HRESULT                hr    = S_OK;
+
+
+
+        json.insert (brace + 1, R"( "isTemporary": true,)");
+
+        hr = MachineConfigLoader::Load (json, "TestMachine", paths, MockResolveAll, config, error);
+
+        AssertSucceeded (hr);
+        Assert::IsFalse (config.isTemporary, L"a config file can't mark a machine temporary");
     }
 
     TEST_METHOD (Load_VideoConfig_Parsed)

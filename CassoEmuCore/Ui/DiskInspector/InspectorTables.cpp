@@ -20,6 +20,7 @@
 //  An em dash stands for a value that does not apply.
 static constexpr LPCWSTR  s_kpszNone = s_kpszEmDash;
 static constexpr LPCWSTR  s_kpszChanged = L", changed since the file was read";
+static constexpr size_t   s_kMaxAlignTable = 4'000'000;
 
 enum FindingColumn
 {
@@ -208,6 +209,7 @@ vector<TableRow> InspectorTables::BuildFindings (const DiskAnalysis & analysis, 
         row.quarterTrack = f.quarterTrack;
         row.field        = f.field;
         row.finding      = static_cast<int> (i);
+        row.sector       = f.sector;
         row.severity     = static_cast<int> (FindingFormatter::GetSeverity (f));
         row.cells        = { FindingFormatter::FormatSeverity (FindingFormatter::GetSeverity (f)),
                              FindingFormatter::Format (f),
@@ -237,6 +239,104 @@ vector<TableRow> InspectorTables::BuildFindings (const DiskAnalysis & analysis, 
     }
 
     return rows;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  InspectorTables::AlignFindings
+//
+//  The longest run of findings both lists have in the same order stays
+//  paired; the rest each get a blank row across from them. Lists too long
+//  for that table are paired in order by a merge on the keys instead.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void InspectorTables::AlignFindings (vector<TableRow> & inOutA, vector<TableRow> & inOutB)
+{
+    const size_t      n     = inOutA.size();
+    const size_t      m     = inOutB.size();
+    vector<TableRow>  outA;
+    vector<TableRow>  outB;
+    size_t            i     = 0;
+    size_t            j     = 0;
+    TableRow          blank;
+
+
+
+    auto  isSame = [&] (size_t a, size_t b)
+    {
+        const vector<std::wstring> &  x = inOutA[a].cells;
+        const vector<std::wstring> &  y = inOutB[b].cells;
+
+        return x.size() > kFindingSector && y.size() > kFindingSector &&
+               std::equal (x.begin() + kFindingText, x.begin() + kFindingSector + 1, y.begin() + kFindingText);
+    };
+
+
+
+    blank.cells.assign (GetFindingColumns().size(), std::wstring());
+
+    if ((n + 1) * (m + 1) <= s_kMaxAlignTable)
+    {
+        vector<uint32_t>  lcs ((n + 1) * (m + 1), 0);
+
+        auto  at = [&] (size_t a, size_t b) -> uint32_t & { return lcs[a * (m + 1) + b]; };
+
+        for (size_t a = n; a-- > 0;)
+        {
+            for (size_t b = m; b-- > 0;)
+            {
+                at (a, b) = isSame (a, b) ? at (a + 1, b + 1) + 1 : std::max (at (a + 1, b), at (a, b + 1));
+            }
+        }
+
+        while (i < n || j < m)
+        {
+            if (i < n && j < m && isSame (i, j) && at (i, j) == at (i + 1, j + 1) + 1)
+            {
+                outA.push_back (std::move (inOutA[i++]));
+                outB.push_back (std::move (inOutB[j++]));
+            }
+            else if (j >= m || (i < n && at (i + 1, j) >= at (i, j + 1)))
+            {
+                outA.push_back (std::move (inOutA[i++]));
+                outB.push_back (blank);
+            }
+            else
+            {
+                outA.push_back (blank);
+                outB.push_back (std::move (inOutB[j++]));
+            }
+        }
+    }
+    else
+    {
+        while (i < n || j < m)
+        {
+            if (i < n && j < m && isSame (i, j))
+            {
+                outA.push_back (std::move (inOutA[i++]));
+                outB.push_back (std::move (inOutB[j++]));
+            }
+            else if (j >= m || (i < n && inOutA[i].severity >= inOutB[j].severity))
+            {
+                outA.push_back (std::move (inOutA[i++]));
+                outB.push_back (blank);
+            }
+            else
+            {
+                outA.push_back (blank);
+                outB.push_back (std::move (inOutB[j++]));
+            }
+        }
+    }
+
+    inOutA = std::move (outA);
+    inOutB = std::move (outB);
 }
 
 
@@ -278,7 +378,8 @@ static std::wstring FormatEdited (int slot, const EditController * edits, const 
 //  All 160 quarter tracks (FR-047). A quarter track that shares its record
 //  with others lists them; the measurements are its record's. With the
 //  drive's counts, each record the guest wrote since the disk was inserted
-//  and each quarter track's read visits.
+//  and each quarter track's read visits. Each row's severity is its record's
+//  most severe finding's.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -321,6 +422,12 @@ vector<TableRow> InspectorTables::BuildTracks (const DiskAnalysis & analysis, co
         }
 
         row.quarterTrack = qt;
+
+        for (size_t f = 0; has && f < track->findings.size(); f++)
+        {
+            row.severity = std::max (row.severity, static_cast<int> (FindingFormatter::GetSeverity (track->findings[f])));
+        }
+
         row.cells        =
         {
             FormatQuarterTrackCell (qt),
@@ -753,6 +860,7 @@ vector<TableRow> InspectorTables::BuildImage (const ImageDetails & image, const 
         AddRow (rows, L"Checksum", (live != nullptr) ? L"Checked when the file was read: " + crc : crc);
         AddInfoRows   (rows, image.info, drive);
         AddMetaRows   (rows, image.layout);
+        AddStampRows  (rows, image);
         AddMapRows    (rows, L"TMAP", image.layout.tmap);
 
         if (image.layout.hasFluxMap)
@@ -873,6 +981,61 @@ void InspectorTables::AddMetaRows (vector<TableRow> & inOut, const WozFileLayout
     for (const WozMetaEntry & entry : layout.metaEntries)
     {
         AddRow (inOut, TextEncoding::Utf8ToWide (entry.key), TextEncoding::Utf8ToWide (entry.value));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  InspectorTables::AddStampRows
+//
+//  The format stamp's section: where it came from, what wrote it and when,
+//  the capture's facts, and how many tracks it lists and how many changed
+//  after the capture. A stamp Casso can't read has one row with the reason.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void InspectorTables::AddStampRows (vector<TableRow> & inOut, const ImageDetails & image)
+{
+    const FormatStamp  & stamp   = image.stamp;
+    int                  changed = 0;
+    std::wstring         capture;
+
+
+
+    if (image.stampState == StampState::Absent)
+    {
+        return;
+    }
+
+    AddRow (inOut, L"Format stamp", L"");
+
+    if (image.stampState == StampState::Unreadable)
+    {
+        AddRow (inOut, L"Stamp", L"Written by a later version of Casso, or damaged, so Casso doesn't use it");
+        return;
+    }
+
+    for (const StampTrack & track : stamp.tracks)
+    {
+        changed += track.isChangedAfterCapture ? 1 : 0;
+    }
+
+    AddRow (inOut, L"Source",     stamp.source == StampSource::Capture ? L"CassoLink capture" : L"Disk inspector");
+    AddRow (inOut, L"Written by", TextEncoding::Utf8ToWide (stamp.writer));
+    AddRow (inOut, L"Written",    TextEncoding::Utf8ToWide (stamp.written));
+    AddRow (inOut, L"Tracks",     std::format (L"{}, {} changed after the stamp was written", stamp.tracks.size(), changed));
+
+    if (stamp.hasCapture)
+    {
+        capture = std::format (L"{} reads", stamp.capture.reads);
+        capture += stamp.capture.hasRevolution ? std::format (L", revolution {:.0f} cycles", stamp.capture.revolutionCycles) : L"";
+        capture += stamp.capture.isSynchronized ? L", tracks placed relative to track 0" : L"";
+
+        AddRow (inOut, L"Capture", capture);
     }
 }
 
@@ -1090,6 +1253,7 @@ std::wstring InspectorTables::FormatImageFormat (const ImageDetails & image)
         case DiskFormat::Woz: text = image.info.version >= 3 ? L"WOZ 2.1" : image.info.version == 2 ? L"WOZ 2" : L"WOZ 1"; break;
         case DiskFormat::Po:  text = L"ProDOS-order sector image";                                                      break;
         case DiskFormat::Nib: text = L"Nibble image";                                                                   break;
+        case DiskFormat::App: text = L"Trackstar image";                                                                break;
         default:              text = L"DOS-order sector image";                                                         break;
     }
 

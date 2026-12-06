@@ -5,11 +5,12 @@
 #include "CassoLink/CassoLinkHost.h"
 #include "Devices/Disk/BlockImage.h"
 #include "Devices/Disk/CachingBlockStore.h"
+#include "Devices/Disk/DosOrderBlockStore.h"
 #include "Devices/Disk/IBlockStore.h"
+#include "Machines/Apple2/Common/IVolume.h"
 
 class BlockBuffer;
 class CassoLinkSession;
-class IVolume;
 struct LinkOperation;
 enum class VolumeKind;
 
@@ -26,6 +27,8 @@ enum class VolumeKind;
 //  List found them (FR-191, FR-192). A drive's volume is read through its
 //  blocks as an operation touches them, with the blocks cached until the
 //  next catalog of its top, and a change writes only the blocks it touched.
+//  A 140K device, as each of an Apple ///'s drives is, is read in DOS order
+//  through DosOrderBlockStore, as the volume layer reads a 140K volume.
 //  A whole device is read to an image or written from one by
 //  CassoLinkBlockTransfer. The Apple's label has the device and the block.
 //
@@ -54,8 +57,12 @@ public:
     //  The devices forgotten, as a dropped line makes them unknown.
     void     Clear   ();
 
-    //  A device as the Apple's label has it: S5,U1, and its volume.
+    //  A device as the Apple's label has it: S5,D1, and its volume.
     static std::string  DescribeDevice (const CassoLinkBlockDevice & device);
+    static std::string  DescribePlace  (const CassoLinkBlockDevice & device);
+
+    //  The block module loaded, as a disk operation overwrites it.
+    HRESULT  EnsureModule ();
 
 private:
     //  A device's blocks over the link, as the session's thread reads them.
@@ -70,26 +77,33 @@ private:
         HRESULT   Commit        () override { return S_OK; }
 
         //  The device's error in words, for the last failure; empty with none.
-        const std::string &  GetError () const { return m_error; }
+        //  GetResult returns ERROR_NOT_READY for a read of a drive with no
+        //  disk, and ERROR_READ_FAULT for any other failed read.
+        const std::string &  GetError  () const { return m_error; }
+        HRESULT              GetResult () const { return m_result; }
 
     private:
         ICassoLinkBlockIo           & m_io;
         CassoLinkBlockDevice          m_device;
         std::string                   m_error;
+        HRESULT                       m_result = S_OK;
     };
 
     struct Unit
     {
+        ~Unit();
+
         CassoLinkBlockDevice                 device;
         std::unique_ptr<LinkStore>           store;
         std::unique_ptr<CachingBlockStore>   cache;
+        std::unique_ptr<DosOrderBlockStore>  order;
+        IBlockStore                        * view = nullptr;   // order for a 140K device, or cache
         std::unique_ptr<BlockImage>          image;
         std::unique_ptr<IVolume>             volume;
     };
 
     using ChangeFn = std::function<HRESULT (const IVolume & volume, BlockBuffer & buffer)>;
 
-    HRESULT  EnsureModule   ();
     HRESULT  FindUnit       (int drive, Unit *& outUnit);
     HRESULT  OpenVolume     (Unit & unit, bool isFresh, VolumeKind & outKind);
     HRESULT  RunChange      (Unit & unit, const ChangeFn & change);

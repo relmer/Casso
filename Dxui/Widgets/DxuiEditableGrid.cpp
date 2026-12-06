@@ -943,7 +943,6 @@ void DxuiEditableGrid::Layout (const RECT & boundsDip, const DxuiDpiScaler & sca
 
 
     m_gridScaler = scaler;
-    m_editor.SetDpi (scaler.GetDpi());
     DxuiListView::Layout (boundsDip, scaler);
 
     if (IsEditing() && TryGetEditorRect (m_editRow, m_editColumn, box))

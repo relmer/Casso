@@ -295,10 +295,7 @@ HRESULT HfsVolume::ReadForkBytes (const Mdb & mdb, const vector<Extent> & extent
 
             CBREx (inside, HRESULT_FROM_WIN32 (ERROR_FILE_CORRUPT));
 
-            for (size_t i = 0; i < run; i++)
-            {
-                outBytes[done + i] = m_image[(size_t) (imageStart + within + i)];
-            }
+            m_image.CopyBytes ((size_t) (imageStart + within), std::span<Byte> (outBytes.data() + done, run));
 
             done += run;
         }
@@ -405,18 +402,21 @@ Error:
 //
 //  HfsVolume::LoadCatalog
 //
-//  Every directory and file record. Threads are left out.
+//  Every directory and file record, into m_catalog. Threads are left out. The
+//  first successful call parses the catalog, and later calls return at once,
+//  since a volume's image doesn't change.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT HfsVolume::LoadCatalog (const Mdb & mdb, vector<CatalogRecord> & outRecords) const
+HRESULT HfsVolume::LoadCatalog (const Mdb & mdb) const
 {
-    HRESULT         hr = S_OK;
-    vector<Extent>  catalog;
+    HRESULT                hr = S_OK;
+    vector<Extent>         catalog;
+    vector<CatalogRecord>  parsed;
 
 
 
-    outRecords.clear();
+    BAIL_OUT_IF (m_isCatalogLoaded, S_OK);
 
     hr = GetForkExtents (mdb, kCatalogFileId, kForkData, mdb.catalogFile, mdb.catalogFileBytes, catalog);
     CHR (hr);
@@ -441,7 +441,7 @@ HRESULT HfsVolume::LoadCatalog (const Mdb & mdb, vector<CatalogRecord> & outReco
             record.id       = GetLong (node, keyEnd + 6);
             record.created  = GetLong (node, keyEnd + 10);
             record.modified = GetLong (node, keyEnd + 14);
-            outRecords.push_back (std::move (record));
+            parsed.push_back (std::move (record));
         }
         else if (type == kRecordFile && keyEnd + 102 <= kNodeBytes)
         {
@@ -461,10 +461,13 @@ HRESULT HfsVolume::LoadCatalog (const Mdb & mdb, vector<CatalogRecord> & outReco
             record.finderInfo.assign (node.begin() + (ptrdiff_t) (keyEnd + 4), node.begin() + (ptrdiff_t) (keyEnd + 20));
             record.finderInfo.insert (record.finderInfo.end(), node.begin() + (ptrdiff_t) (keyEnd + 56), node.begin() + (ptrdiff_t) (keyEnd + 72));
 
-            outRecords.push_back (std::move (record));
+            parsed.push_back (std::move (record));
         }
     });
     CHR (hr);
+
+    m_catalog         = std::move (parsed);
+    m_isCatalogLoaded = true;
 
 Error:
     return hr;
@@ -497,10 +500,14 @@ HRESULT HfsVolume::FindDirectory (const vector<CatalogRecord> & records, const F
 
         for (const CatalogRecord & record : records)
         {
+            if (found || record.type != kRecordDirectory || record.parentId != outId)
+            {
+                continue;
+            }
+
             std::wstring  name = TextEncoding::Utf8ToWide (record.name);
 
-            if (!found && record.type == kRecordDirectory && record.parentId == outId &&
-                CompareStringOrdinal (name.c_str(), (int) name.size(), wanted.c_str(), (int) wanted.size(), TRUE) == CSTR_EQUAL)
+            if (CompareStringOrdinal (name.c_str(), (int) name.size(), wanted.c_str(), (int) wanted.size(), TRUE) == CSTR_EQUAL)
             {
                 outId = record.id;
                 found = true;
@@ -597,10 +604,10 @@ HRESULT HfsVolume::Enumerate (VolumeListing & outListing) const
 
 HRESULT HfsVolume::EnumerateDirectory (const FilePath & directory, VolumeListing & outListing) const
 {
-    HRESULT                hr = S_OK;
-    Mdb                    mdb;
-    vector<CatalogRecord>  records;
-    uint32_t               id = kRootId;
+    HRESULT                        hr      = S_OK;
+    Mdb                            mdb;
+    const vector<CatalogRecord>  & records = m_catalog;
+    uint32_t                       id      = kRootId;
 
 
 
@@ -609,7 +616,7 @@ HRESULT HfsVolume::EnumerateDirectory (const FilePath & directory, VolumeListing
     hr = ReadMdb (mdb);
     CHR (hr);
 
-    hr = LoadCatalog (mdb, records);
+    hr = LoadCatalog (mdb);
     CHR (hr);
 
     hr = FindDirectory (records, directory, id);
@@ -637,16 +644,16 @@ Error:
 
 HRESULT HfsVolume::Read (const FilePath & path, FilePayload & outPayload) const
 {
-    HRESULT                     hr        = S_OK;
-    Mdb                         mdb;
-    vector<CatalogRecord>       records;
-    uint32_t                    parent    = kRootId;
-    const CatalogRecord       * file      = nullptr;
-    std::vector<std::string>    parts     = path.GetComponents();
-    bool                        hasName   = !parts.empty();
-    std::wstring                wanted;
-    vector<Extent>              extents;
-    std::string                 directory;
+    HRESULT                        hr        = S_OK;
+    Mdb                            mdb;
+    const vector<CatalogRecord>  & records   = m_catalog;
+    uint32_t                       parent    = kRootId;
+    const CatalogRecord          * file      = nullptr;
+    std::vector<std::string>       parts     = path.GetComponents();
+    bool                           hasName   = !parts.empty();
+    std::wstring                   wanted;
+    vector<Extent>                 extents;
+    std::string                    directory;
 
 
 
@@ -657,7 +664,7 @@ HRESULT HfsVolume::Read (const FilePath & path, FilePayload & outPayload) const
     hr = ReadMdb (mdb);
     CHR (hr);
 
-    hr = LoadCatalog (mdb, records);
+    hr = LoadCatalog (mdb);
     CHR (hr);
 
     //  An HFS name may contain a '/', so a path that doesn't resolve as folders
@@ -690,10 +697,14 @@ HRESULT HfsVolume::Read (const FilePath & path, FilePayload & outPayload) const
 
         for (const CatalogRecord & record : records)
         {
+            if (file != nullptr || record.type != kRecordFile || record.parentId != parent)
+            {
+                continue;
+            }
+
             std::wstring  name = TextEncoding::Utf8ToWide (record.name);
 
-            if (file == nullptr && record.type == kRecordFile && record.parentId == parent &&
-                CompareStringOrdinal (name.c_str(), (int) name.size(), wanted.c_str(), (int) wanted.size(), TRUE) == CSTR_EQUAL)
+            if (CompareStringOrdinal (name.c_str(), (int) name.size(), wanted.c_str(), (int) wanted.size(), TRUE) == CSTR_EQUAL)
             {
                 file = &record;
             }
@@ -746,11 +757,11 @@ Error:
 
 HRESULT HfsVolume::BuildIntegrityReport (VolumeIntegrityReport & outReport) const
 {
-    HRESULT                hr    = S_OK;
-    Mdb                    mdb;
-    vector<CatalogRecord>  records;
-    vector<Extent>         extents;
-    uint16_t               owner = 1;
+    HRESULT                        hr      = S_OK;
+    Mdb                            mdb;
+    const vector<CatalogRecord>  & records = m_catalog;
+    vector<Extent>                 extents;
+    uint16_t                       owner   = 1;
 
 
 
@@ -780,7 +791,7 @@ HRESULT HfsVolume::BuildIntegrityReport (VolumeIntegrityReport & outReport) cons
         owner++;
     }
 
-    hr = LoadCatalog (mdb, records);
+    hr = LoadCatalog (mdb);
 
     if (FAILED (hr))
     {
@@ -1008,10 +1019,10 @@ HRESULT HfsVolume::CreateDirectory (const FilePath & path, BlockBuffer & outBuff
 
 HRESULT HfsVolume::BuildRemovalPlan (const FilePath & path, DirectoryRemovalPlan & outPlan) const
 {
-    HRESULT                hr = S_OK;
-    Mdb                    mdb;
-    vector<CatalogRecord>  records;
-    uint32_t               id = 0;
+    HRESULT                        hr      = S_OK;
+    Mdb                            mdb;
+    const vector<CatalogRecord>  & records = m_catalog;
+    uint32_t                       id      = 0;
 
 
 
@@ -1020,7 +1031,7 @@ HRESULT HfsVolume::BuildRemovalPlan (const FilePath & path, DirectoryRemovalPlan
     hr = ReadMdb (mdb);
     CHR (hr);
 
-    hr = LoadCatalog (mdb, records);
+    hr = LoadCatalog (mdb);
     CHR (hr);
 
     hr = FindDirectory (records, path, id);

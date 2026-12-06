@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Ui/DiskInspector/InspectorTip.h"
+#include "Ui/DiskInspector/OrphanFields.h"
 #include "Core/UnicodeSymbols.h"
 #include "Devices/Disk/Inspector/FindingFormatter.h"
 #include "Devices/Disk/Inspector/InspectorFormat.h"
@@ -15,8 +16,9 @@
 
 
 
-static const std::wstring  s_kSeparator   = std::wstring (L" ") + s_kpszMiddleDot + L" ";
-static constexpr double    s_kHitReachPx = 5.0;
+static const std::wstring  s_kSeparator      = std::wstring (L" ") + s_kpszMiddleDot + L" ";
+static constexpr double    s_kHitReachPx     = 5.0;
+static constexpr LPCWSTR   s_kpszBeyondReach = L"Track outside the range of Disk II's read/write head";
 
 
 
@@ -93,6 +95,34 @@ void InspectorTip::AddColor (uint32_t argb, const std::wstring & line)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  InspectorTip::Append
+//
+//  Adds another tip's lines after these, with its swatches moved down to
+//  stay beside their lines.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void InspectorTip::Append (const InspectorTip & tip)
+{
+    for (DxuiTooltipSwatch swatch : tip.m_swatches)
+    {
+        swatch.line += m_lines;
+        m_swatches.push_back (swatch);
+    }
+
+    if (tip.m_lines > 0)
+    {
+        m_text  += (m_lines == 0) ? tip.m_text : L"\n" + tip.m_text;
+        m_lines += tip.m_lines;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  InspectorTip::BuildPlatterTip
 //
 //  The track and sector, the ring's sectors good out of found, once nibble
@@ -128,6 +158,15 @@ InspectorTip InspectorTip::BuildPlatterTip (const InspectorViewContext & context
         tip.AddLine  (title);
         tip.AddColor (context.palette.colors.damaged, L"Damaged: " + FindingFormatter::FormatDamageReason (entry.damageReason));
     }
+    else if ((track == nullptr || track->framed.cellCount == 0) && entry.isBeyondHeadReach)
+    {
+        //  The swatch is the empty color under the dimming, as the platter
+        //  draws it.
+        tip.AddLine  (title);
+        tip.AddColor (DxuiColor::Mix (context.palette.colors.nothingRecorded, context.palette.colors.beyondReach | 0xFF000000u,
+                                      static_cast<float> (context.palette.colors.beyondReach >> 24) / 255.0f),
+                      s_kpszBeyondReach);
+    }
     else if (track == nullptr || track->framed.cellCount == 0)
     {
         tip.AddLine  (title);
@@ -147,6 +186,11 @@ InspectorTip InspectorTip::BuildPlatterTip (const InspectorViewContext & context
         count    = (turnSpan >= 1.0) ? track->framed.cellCount : (last + track->framed.cellCount - first) % track->framed.cellCount + 1;
 
         tip.AddLine ((sector >= 0) ? title + s_kSeparator + L"Sector " + InspectorFormat::FormatSector (track->sectors[sector].sector) : title);
+
+        if (entry.isBeyondHeadReach)
+        {
+            tip.AddLine (s_kpszBeyondReach);
+        }
 
         if (track->sectorsFound > 0)
         {
@@ -250,6 +294,8 @@ InspectorTip InspectorTip::BuildNibbleTip (const InspectorViewContext & context,
     int                   sector   = PlatterGeometry::GetSectorAt (track, n.startCell);
     int                   qt       = (context.model != nullptr) ? context.model->GetQuarterTrack() : -1;
     bool                  isTimed  = isTimingMode && IsTimed (track);
+    int                   orphan   = -1;
+    int                   guess    = -1;
     std::wstring          line;
     InspectorTip          tip;
 
@@ -265,6 +311,17 @@ InspectorTip InspectorTip::BuildNibbleTip (const InspectorViewContext & context,
     }
 
     tip.AddLine (line);
+
+    //  A data field whose address field is missing has no sector, but its
+    //  sector can usually be worked out from its place on the track.
+    orphan = (sector < 0) ? OrphanFields::FindAt (track, nibble) : -1;
+
+    if (orphan >= 0)
+    {
+        guess = OrphanFields::GuessSector (track, orphan);
+        tip.AddLine ((guess >= 0) ? std::format (L"Data field with no address field before it, most likely sector {}", InspectorFormat::FormatSector (static_cast<Byte> (guess)))
+                                  : std::wstring (L"Data field with no address field before it"));
+    }
 
     //  A nibble's own cells: the "+N" (or for a sync nibble, the width) in
     //  the Nibbles tab.

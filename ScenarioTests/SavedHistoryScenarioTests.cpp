@@ -96,9 +96,9 @@ public:
         hr = host.GetController().SaveHistory (contents.keyframes);
         AssertSucceeded (hr, L"SaveHistory");
 
-        for (int slot = 0; slot < DiskImageStore::kSlotCount; slot++)
+        for (int slot = 0; slot < DiskBayTable::kSlotCount; slot++)
         {
-            for (int drive = 0; drive < DiskImageStore::kDriveCount; drive++)
+            for (int drive = 0; drive < DiskBayTable::kDriveCount; drive++)
             {
                 if (machine.GetDiskStore().GetMediaId (slot, drive) != 0)
                 {

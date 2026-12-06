@@ -29,6 +29,9 @@ struct FullSendImage
     std::vector<Byte>                 reads;                    // the raw capture's reads, when they are saved
     std::string                       marks;                    // what the raw capture marked
     bool                              writeProtected = false;
+    bool                              isThirteen     = false;   // a 13-sector disk's sectors, saved as a .d13
+    bool                              isBlocks       = false;   // a 3.5-inch disk's blocks; unreadable has each bad block, with -1
+    bool                              as2mg          = true;    // a 3.5-inch disk's image is a .2mg, or a .po without it
 };
 
 
@@ -49,8 +52,9 @@ public:
     using RowMatch = std::function<bool (const FullSendRow & row)>;
     using Renames  = std::vector<std::pair<std::string, std::string>>;
 
-    static constexpr const char *  kRawExtension = ".woz";      // a raw capture's
-    static constexpr const char *  kReadsSuffix  = ".reads";    // added to a raw capture's file for its reads
+    static constexpr const char *  kRawExtension      = ".woz";     // a raw capture's
+    static constexpr const char *  kReadsSuffix       = ".reads";   // added to a raw capture's file for its reads
+    static constexpr const char *  kThirteenExtension = ".d13";     // a 13-sector disk's sectors
 
     FullSendFolder (IDiskFileIo & fileIo, std::string path, std::string extension);
 
@@ -70,12 +74,13 @@ public:
     static std::mutex        & GetLock         (const std::string & folder);
 
 private:
-    HRESULT                    ReadManifest    (const std::string & path);
-    HRESULT                    BuildImageFile  (const FullSendImage & image, bool withRaw, const std::string & extension, std::vector<Byte> & outBytes);
-    HRESULT                    WriteBeside     (const std::string & file, const FullSendImage & image, bool withRaw);
-    HRESULT                    HashUnlisted    ();
-    bool                       HasImage        (const FullSendRow & row);
-    std::string                FindFreeName    (const std::string & title, const std::string & extension);
+    HRESULT             ReadManifest           (const std::string & path);
+    HRESULT             BuildImageFile         (const FullSendImage & image, bool withRaw, const std::string & extension, std::vector<Byte> & outBytes);
+    HRESULT             WriteBeside            (const std::string & file, const FullSendImage & image, bool withRaw);
+    HRESULT             HashUnlisted           ();
+    bool                HasImage               (const FullSendRow & row);
+    std::string         FindFreeName           (const std::string & title, const std::string & extension);
+    static std::string  FormatUnreadableBlocks (const std::vector<std::pair<int, int>> & unreadable);
 
     IDiskFileIo                                     & m_fileIo;
     std::string                                       m_path;

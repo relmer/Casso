@@ -270,6 +270,8 @@ Error:
 //  caller supplies the relative directory prefix (e.g.,
 //  "Machines/Apple2e" or "Devices/DiskII") so per-machine and per-
 //  device ROM layouts can coexist under the same set of search bases.
+//  Under MissingRomPolicy::Allow a ROM that isn't found succeeds with an
+//  empty path and a size of 0.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -278,6 +280,7 @@ static HRESULT ResolveRomFile (
     const fs::path                                                                      & relDirPrefix,
     const vector<fs::path>                                                              & searchPaths,
     const MachineConfigLoader::FileResolver                                             & resolver,
+    MissingRomPolicy                                                                      missingRoms,
     string                                                                              & outResolvedPath,
     size_t                                                                              & outFileSize,
     string                                                                              & outError)
@@ -292,6 +295,8 @@ static HRESULT ResolveRomFile (
 
 
     wasFound = !found.empty();
+    BAIL_OUT_IF (!wasFound && missingRoms == MissingRomPolicy::Allow, S_OK);
+
     CBRF (wasFound,
           outError = format ("ROM file not found: {}. "
                              "Place the file under the appropriate per-machine or per-device folder.",
@@ -428,7 +433,8 @@ HRESULT MachineConfigLoader::LoadSystemRom (
     const vector<fs::path> & searchPaths,
     const FileResolver     & resolver,
     MachineConfig          & outConfig,
-    string                 & outError)
+    string                 & outError,
+    MissingRomPolicy         missingRoms)
 {
     HRESULT  hr      = S_OK;
     string   addrStr;
@@ -449,6 +455,7 @@ HRESULT MachineConfigLoader::LoadSystemRom (
                          relDir,
                          searchPaths,
                          resolver,
+                         missingRoms,
                          outConfig.systemRom.resolvedPath,
                          outConfig.systemRom.fileSize,
                          outError);
@@ -473,6 +480,9 @@ HRESULT MachineConfigLoader::LoadSystemRom (
         }
     }
 
+    //  A missing ROM has no size to check.
+    BAIL_OUT_IF (outConfig.systemRom.resolvedPath.empty(), S_OK);
+
     if (outConfig.systemRom.romBankSize != 0)
     {
         // Banked: every bank is mapped at `address`, so each bank (not the
@@ -486,6 +496,8 @@ HRESULT MachineConfigLoader::LoadSystemRom (
               (outConfig.systemRom.fileSize % outConfig.systemRom.romBankSize) == 0,
               outError = format ("systemRom: file size ${:X} is not a whole number of ${:X}-byte banks",
                                  outConfig.systemRom.fileSize, outConfig.systemRom.romBankSize));
+
+        outConfig.builtInDisk2Rom13Path = resolver (searchPaths, fs::path ("Devices") / "DiskII" / "Disk2_13Sector.rom").string();
     }
     else
     {
@@ -515,7 +527,8 @@ HRESULT MachineConfigLoader::LoadCharacterRom (
     const vector<fs::path> & searchPaths,
     const FileResolver     & resolver,
     MachineConfig          & outConfig,
-    string                 & outError)
+    string                 & outError,
+    MissingRomPolicy         missingRoms)
 {
     HRESULT  hr     = S_OK;
     fs::path relDir = fs::path ("Machines") / machineName;
@@ -529,6 +542,7 @@ HRESULT MachineConfigLoader::LoadCharacterRom (
                          relDir,
                          searchPaths,
                          resolver,
+                         missingRoms,
                          outConfig.characterRom.resolvedPath,
                          outConfig.characterRom.fileSize,
                          outError);
@@ -823,6 +837,82 @@ int MachineConfig::CountDiskPortFloppies() const
     }
 
     return floppies;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineConfig::IsDiskDriveAttached
+//
+//  A Disk ][ card with no declared ports has both drives. The //c family has
+//  a banked system ROM and its drives at slot 6: the //c's internal drive is
+//  drive 1, and the //c Plus, whose internal drive is a 3.5-inch one, has
+//  only the disk port's 5.25-inch drives.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineConfig::IsDiskDriveAttached (int slot, int drive) const
+{
+    constexpr int  kDiskPortSlot = 6;
+    bool           attached      = true;
+
+
+
+    if (systemRom.romBankSize != 0)
+    {
+        if (slot == kDiskPortSlot)
+        {
+            int  floppies = CountDiskPortFloppies();
+
+            attached = (FindPort ("internal") != nullptr) ? drive < floppies : (drive == 0 || floppies > 0);
+        }
+
+        return attached;
+    }
+
+    for (const SlotConfig & entry : slots)
+    {
+        if (entry.enabled && entry.slot == slot && entry.device == kpszDiskIiDevice && !entry.ports.empty())
+        {
+            attached = drive < (int) entry.ports.size() && !entry.ports[(size_t) drive].device.empty();
+        }
+    }
+
+    return attached;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineConfig::SetDiskPortAttached
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineConfig::SetDiskPortAttached (bool attached)
+{
+    bool  found = false;
+
+
+
+    if (FindPort ("internal") == nullptr)
+    {
+        for (PortConfig & port : ports)
+        {
+            if (!found && port.name == "disk" && port.chain.empty())
+            {
+                port.device = attached ? s_kpszDiskIicDrive : string();
+                found       = true;
+            }
+        }
+    }
+
+    return found;
 }
 
 
@@ -1143,12 +1233,14 @@ HRESULT MachineConfigLoader::LoadSlots (
     const vector<fs::path> & searchPaths,
     const FileResolver     & resolver,
     MachineConfig          & outConfig,
-    string                 & outError)
+    string                 & outError,
+    MissingRomPolicy         missingRoms)
 {
     HRESULT  hr           = S_OK;
     size_t   idx          = 0;
     bool     hasDev       = false;
     bool     hasRom       = false;
+    bool     isRomAbsent  = false;
     fs::path machineRel   = fs::path ("Machines") / machineName;
     fs::path disk2Rel     = fs::path ("Devices") / "DiskII";
 
@@ -1210,12 +1302,14 @@ HRESULT MachineConfigLoader::LoadSlots (
                                  slotRomRel,
                                  searchPaths,
                                  resolver,
+                                 missingRoms,
                                  slot.resolvedRomPath,
                                  slot.romSize,
                                  outError);
             CHR (hr);
 
-            CBRF (slot.romSize == 0x100,
+            isRomAbsent = slot.resolvedRomPath.empty();
+            CBRF (slot.romSize == 0x100 || isRomAbsent,
                   outError = format ("slots[{}]: slot ROM '{}' must be 256 bytes, got {}",
                                      idx, slot.rom, slot.romSize));
         }
@@ -1247,6 +1341,12 @@ HRESULT MachineConfigLoader::LoadSlots (
         {
             HRESULT hrEnabled = entry.GetBool ("enabled", slot.enabled);
             IGNORE_RETURN_VALUE (hrEnabled, S_OK);
+        }
+
+        // Optional: cassoFirmware (default false), for a hard disk card.
+        {
+            HRESULT hrCasso = entry.GetBool ("cassoFirmware", slot.cassoFirmware);
+            IGNORE_RETURN_VALUE (hrCasso, S_OK);
         }
 
         // Optional: firmware and switches, which a card with a large ROM and
@@ -1454,7 +1554,8 @@ HRESULT MachineConfigLoader::Load (
     const vector<fs::path> & searchPaths,
     const FileResolver     & resolver,
     MachineConfig          & outConfig,
-    string                 & outError)
+    string                 & outError,
+    MissingRomPolicy         missingRoms)
 {
     HRESULT              hr             = S_OK;
     JsonValue            root;
@@ -1465,6 +1566,7 @@ HRESULT MachineConfigLoader::Load (
     const JsonValue    * pInternalDevs  = nullptr;
     const JsonValue    * pKeyboard      = nullptr;
     bool                 fDefined       = false;
+    HRESULT              hrLanguageCard = S_OK;
 
 
 
@@ -1525,7 +1627,7 @@ HRESULT MachineConfigLoader::Load (
     CHRF (hr, outError = "Missing required field: 'systemRom'");
 
     hr = LoadSystemRom (*pSystemRom, machineName, searchPaths, resolver,
-                        outConfig, outError);
+                        outConfig, outError, missingRoms);
     CHR (hr);
 
     // Optional: characterRom (object)
@@ -1536,7 +1638,7 @@ HRESULT MachineConfigLoader::Load (
         if (SUCCEEDED (hrOpt))
         {
             hr = LoadCharacterRom (*pOpt, machineName, searchPaths, resolver,
-                                   outConfig, outError);
+                                   outConfig, outError, missingRoms);
             CHR (hr);
         }
     }
@@ -1559,7 +1661,7 @@ HRESULT MachineConfigLoader::Load (
         if (SUCCEEDED (hrOpt))
         {
             hr = LoadSlots (*pOpt, machineName, searchPaths, resolver,
-                            outConfig, outError);
+                            outConfig, outError, missingRoms);
             CHR (hr);
         }
     }
@@ -1588,6 +1690,10 @@ HRESULT MachineConfigLoader::Load (
         CHRF (hr, outError = "Missing required field: 'keyboard'");
         LoadKeyboardConfig (*pKeyboard, outConfig);
     }
+
+    outConfig.languageCard = false;
+    hrLanguageCard         = root.GetBool (kpszLanguageCardKey, outConfig.languageCard);
+    IGNORE_RETURN_VALUE (hrLanguageCard, S_OK);
 
     //
     // Last, and deliberately last: a shipped machine's invariant hardware comes
@@ -1622,6 +1728,7 @@ void MachineConfigLoader::ApplyMachineDefinition (
     MachineConfig & outConfig)
 {
     const MachineDefinition *  definition = MachineDefinitions::Find (machineName);
+    bool                       hasCard    = false;
 
 
 
@@ -1634,6 +1741,17 @@ void MachineConfigLoader::ApplyMachineDefinition (
     outConfig.ram                = definition->ram;
     outConfig.internalDevices    = definition->internalDevices;
     outConfig.keyboardType       = definition->keyboardType;
+
+    // Slot 0's Language Card, on a machine that has none built in.
+    for (const InternalDevice & device : outConfig.internalDevices)
+    {
+        hasCard = hasCard || device.type == kpszLanguageCardDevice;
+    }
+
+    if (outConfig.languageCard && !hasCard)
+    {
+        outConfig.internalDevices.push_back (InternalDevice { .type = kpszLanguageCardDevice });
+    }
 }
 
 

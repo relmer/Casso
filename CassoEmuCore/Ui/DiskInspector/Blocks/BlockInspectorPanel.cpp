@@ -2,16 +2,28 @@
 
 #include "Devices/Disk/Inspector/Blocks/BlockInspectorModel.h"
 #include "Devices/Disk/Inspector/InspectorFormat.h"
+#include "Ui/DiskInspector/Blocks/BlockCellColors.h"
+#include "Ui/DiskInspector/Blocks/BlockCompareSession.h"
+#include "Ui/DiskInspector/Blocks/BlockDifferenceText.h"
+#include "Ui/DiskInspector/Blocks/BlockDifferencesView.h"
 #include "Ui/DiskInspector/Blocks/BlockFieldsView.h"
+#include "Ui/DiskInspector/Blocks/BlockHeaderText.h"
+#include "Ui/DiskInspector/Blocks/BlockHeaderView.h"
 #include "Ui/DiskInspector/Blocks/BlockHexView.h"
+#include "Ui/DiskInspector/Blocks/BlockImageTabs.h"
 #include "Ui/DiskInspector/Blocks/BlockInspectorPanel.h"
+#include "Ui/DiskInspector/Blocks/BlockIssuesView.h"
 #include "Ui/DiskInspector/Blocks/BlockMapGrid.h"
 #include "Ui/DiskInspector/Blocks/BlockMapView.h"
+#include "Ui/DiskInspector/Blocks/BlockStripRows.h"
+#include "Ui/DiskInspector/Blocks/BlockStripView.h"
 #include "Ui/DiskInspector/Components/InspectorCommands.h"
-#include "Ui/DiskInspector/EditBar.h"
+#include "Ui/DiskInspector/DiskInspectorPalette.h"
 #include "Ui/DiskInspector/FloatingGroup.h"
 #include "Ui/DiskInspector/InspectorMarquee.h"
+#include "Ui/DiskInspector/Components/InspectorMetrics.h"
 #include "Ui/DiskInspector/OverlayChip.h"
+#include "Ui/DiskInspector/ZoomStops.h"
 #include "Core/NumberFormat.h"
 
 
@@ -21,16 +33,7 @@
 static constexpr int      s_kGroupDip       = 36;
 static constexpr int      s_kGroupPadDip    = 4;
 static constexpr int      s_kGroupGapDip    = 6;
-static constexpr int      s_kIconDip        = 28;
 static constexpr int      s_kInsetDip       = 4;
-static constexpr LPCWSTR  s_kpszGlyphMinus  = L"\xE738";
-static constexpr LPCWSTR  s_kpszGlyphPlus   = L"\xE710";
-static constexpr LPCWSTR  s_kpszGlyphPrev   = L"\xE76B";
-static constexpr LPCWSTR  s_kpszGlyphNext   = L"\xE76C";
-static constexpr uint32_t s_kChangedColor   = 0xFFE0A030;
-static constexpr uint32_t s_kDiffersColor   = 0xFFF06060;
-static constexpr uint32_t s_kFieldColor     = 0xFF60B0F0;
-static constexpr uint32_t s_kLinkColor      = 0xFF60D090;
 
 
 
@@ -61,22 +64,37 @@ BlockInspectorPanel::~BlockInspectorPanel() = default;
 void BlockInspectorPanel::Init (BlockInspectorModel * model, BlockInspectorWorker * worker, const IDxuiTheme * theme, HWND hwnd, IDxuiTextRenderer * text,
                                 const InspectorCommands * commands)
 {
-    m_model  = model;
-    m_worker = worker;
-    m_text   = text;
-    m_theme  = theme;
+    m_model = model;
+    m_text  = text;
+    m_theme = theme;
 
-    if (commands != nullptr && commands->goTo != nullptr)
+    if (const DxuiTheme * dxuiTheme = dynamic_cast<const DxuiTheme *> (theme))
     {
-        m_tools = CreateChild<DxuiToolbar>();
-        m_tools->SetTextRenderer (text);
-        m_tools->SetEntries      ({ { commands->goTo, DxuiToolbar::Kind::Command, 1 } });
+        m_viewContext.palette = DiskInspectorPalette::Resolve (*dxuiTheme);
     }
+
+    m_jobs.SetWorker   (worker);
+
+    //  In a window, a block read is waited for briefly, so the hex view
+    //  isn't drawn empty and then again with its bytes.
+    m_jobs.SetShortWaitMs (hwnd != nullptr ? kShortJobWaitMs : 0);
+    m_jobs.SetOnQueued ([this] ()
+    {
+        UpdateBusy();
+
+        if (m_onQueued)
+        {
+            m_onQueued();
+        }
+    });
+
+    m_toolbar.Create   (*this, commands, text, hwnd);
+    m_toolbar.SetOnGoTo ([this] (const std::wstring & typed) { return GoToTyped (typed); });
 
     m_map = CreateChild<BlockMapView>();
     m_map->SetModel    (model);
     m_map->SetZoomable (true);
-    m_map->SetOnSelect ([this] (uint32_t block) { OnMapSelect (block); });
+    m_map->SetOnSelect ([this] (uint32_t block) { m_selector.SelectMapBlock (block); });
     m_map->SetOnOpen   ([this] (uint32_t block) { OpenBlock (block); });
     m_map->SetOnHover  ([this] (const std::wstring & value)
     {
@@ -87,10 +105,196 @@ void BlockInspectorPanel::Init (BlockInspectorModel * model, BlockInspectorWorke
     });
 
     InitCorners();
-    InitRightColumn (theme, hwnd);
+    m_imageTabs = CreateChild<BlockImageTabs>();
+    m_imageTabs->SetVisible (false);
 
-    m_hex->SetOwnerWindow (hwnd);
+    m_contents.Create      (*this, m_model, theme, hwnd, m_text);
+    m_contents.SetOnSelect ([this] (int item) { m_selector.SelectItem (item); });
+
+    m_selector.Init (m_model, &m_contents, m_map, &m_jobs, [this] () { m_toolbar.OnSelectionChanged(); Refresh(); });
+
+    InitBlockArea();
+    InitTabs();
+
+    m_compareNotice = CreateChild<DxuiInfoBar>();
+
+    m_compare.Init       ({ *m_model, *this, m_selector, *m_map, m_contents, *m_imageTabs, *m_diffs, *m_compareNotice });
+    m_compare.SetPalette (m_viewContext.palette);
+
+    InitStrip();
+
+    m_notice = CreateChild<DxuiInfoBar>();
+    m_notice->SetVisible  (false);
+    m_notice->SetOnAction ([this] (size_t)
+    {
+        if (m_onRepair)
+        {
+            m_onRepair();
+        }
+    });
+
+    m_viewContext.hwnd = hwnd;
+    InitHexMenu (hwnd);
+
     Refresh();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorPanel::InitHexMenu
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockInspectorPanel::InitHexMenu (HWND hwnd)
+{
+    for (BlockHexView * view : { &m_hexPane.GetHexView(), &m_hexPane.GetHexViewB() })
+    {
+        bool  isB = view == &m_hexPane.GetHexViewB();
+
+
+
+        view->SetOwnerWindow   (hwnd);
+        view->SetOnContextMenu ([this, hwnd, isB] (POINT atDip)
+        {
+            DxuiHwndSource *                host = DxuiHwndSource::FromHwnd (hwnd);
+            std::vector<DxuiPopupMenuItem>  items;
+
+
+
+            if (host == nullptr)
+            {
+                return;
+            }
+
+            BuildHexMenu (isB, items);
+            DxuiContextMenu::Show (*host, atDip.x, atDip.y, std::move (items));
+        });
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorPanel::BuildHexMenu
+//
+//  While comparing, each view's hex menu copies the other image's block
+//  into its image, and either view's menu has where B's view goes, as in
+//  the Sector data tab.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockInspectorPanel::BuildHexMenu (bool isB, std::vector<DxuiPopupMenuItem> & items)
+{
+    BlockHexView                  & view = isB ? m_hexPane.GetHexViewB() : m_hexPane.GetHexView();
+    std::shared_ptr<DxuiCommand>    copy = std::make_shared<DxuiCommand>();
+
+
+
+    view.BuildContextMenu (items);
+
+    if (m_model->IsComparing())
+    {
+        copy->label     = L"Copy block from \"" + (isB ? BlockHeaderText::GetSideNames (*m_model).a : BlockHeaderText::GetOtherName (*m_model)) + L"\"";
+        copy->isEnabled = [this] () { return !IsBusy() && m_model->IsDifferent (m_model->GetBlock()); };
+        copy->dispatch  = [this, isB] () { CopyBlockAcross (isB); };
+
+        items.push_back (DxuiPopupMenuItem::ForSeparator());
+        items.push_back (DxuiPopupMenuItem::ForCommand (copy));
+    }
+
+    m_hexPane.AddArrangementMenu (items, [this] () { Layout (GetBounds(), m_scaler); NotifyChanged(); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorPanel::CopyBlockAcross
+//
+//  The current block of the other image, as a pending edit of the view's
+//  image: B's bytes into A from A's menu, A's bytes into B from B's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockInspectorPanel::CopyBlockAcross (bool isIntoB)
+{
+    bool  isCopied = false;
+
+
+
+    if (IsBusy())
+    {
+        return;
+    }
+
+    isCopied = isIntoB ? m_model->CopyBlockToOther (m_model->GetBlock()) : m_model->UseOtherBlock (m_model->GetBlock());
+
+    if (isCopied)
+    {
+        Refresh();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorPanel::SetNotice
+//
+//  The infobar over the tabs, laid out again when its text or its button
+//  changes. Empty text hides it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockInspectorPanel::SetNotice (const std::wstring & text, bool isBad, bool canRepair, ActionFn onRepair)
+{
+    bool  isChanged = text != m_notice->GetText() || m_notice->IsVisible() == text.empty() || (m_notice->GetActionCount() > 0) != canRepair;
+
+
+
+    m_onRepair = std::move (onRepair);
+
+    if (!isChanged)
+    {
+        return;
+    }
+
+    m_notice->SetText     (text);
+    m_notice->SetVisible  (!text.empty());
+    m_notice->SetSeverity (isBad ? DxuiInfoBar::Severity::Error : DxuiInfoBar::Severity::Warning);
+    m_notice->SetActions  (canRepair ? vector<std::wstring> { L"Repair..." } : vector<std::wstring>());
+
+    Layout (GetBounds(), m_scaler);
+    NotifyChanged();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorPanel::NotifyChanged
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockInspectorPanel::NotifyChanged() const
+{
+    if (m_onChanged)
+    {
+        m_onChanged();
+    }
 }
 
 
@@ -105,27 +309,21 @@ void BlockInspectorPanel::Init (BlockInspectorModel * model, BlockInspectorWorke
 
 void BlockInspectorPanel::InitCorners()
 {
-    m_chipsGroup = CreateChild<FloatingGroup>();
-    m_zoomGroup  = CreateChild<FloatingGroup>();
-    m_filesChip  = m_chipsGroup->CreateChild<OverlayChip> (L"Files");
-    m_diffsChip  = m_chipsGroup->CreateChild<OverlayChip> (L"Differences");
-    m_zoomOut    = m_zoomGroup->CreateChild<DxuiIconButton>();
-    m_zoomIn     = m_zoomGroup->CreateChild<DxuiIconButton>();
+    m_chipsGroup  = CreateChild<FloatingGroup>();
+    m_zoomControl = CreateChild<DxuiZoomControl>();
+    m_issuesChip  = m_chipsGroup->CreateChild<OverlayChip> (L"Show issues");
+    m_filesChip   = m_chipsGroup->CreateChild<OverlayChip> (L"Files");
+    m_diffsChip   = m_chipsGroup->CreateChild<OverlayChip> (L"Differences");
 
     m_diffsChip->SetVisible (false);
 
     m_filesChip->SetOnChange ([this] (bool isOn) { SetFilesOn (isOn); });
     m_map->SetFilesColored   (m_isFilesOn);
     m_diffsChip->SetOnChange ([this] (bool isOn) { SetDiffsOn (isOn); });
+    m_issuesChip->SetOnChange ([this] (bool isOn) { m_isIssuesOn = isOn; m_map->SetIssuesShown (isOn); });
 
-    m_zoomOut->SetGlyph          (s_kpszGlyphMinus);
-    m_zoomOut->SetRound          (true);
-    m_zoomOut->SetAccessibleName (L"Zoom out");
-    m_zoomOut->SetOnClick        ([this] () { m_map->StepZoom (-1); });
-    m_zoomIn->SetGlyph           (s_kpszGlyphPlus);
-    m_zoomIn->SetRound           (true);
-    m_zoomIn->SetAccessibleName  (L"Zoom in");
-    m_zoomIn->SetOnClick         ([this] () { m_map->StepZoom (1); });
+    m_zoomControl->SetOnZoom ([this] (double zoom) { m_map->ZoomTo (zoom); });
+    m_zoomControl->SetOnStep ([this] (double zoom, int steps) { return ZoomStops::Step (m_map->GetZoomStops(), zoom, steps); });
 }
 
 
@@ -134,109 +332,343 @@ void BlockInspectorPanel::InitCorners()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  BlockInspectorPanel::InitRightColumn
+//  BlockInspectorPanel::UpdateZoom
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void BlockInspectorPanel::InitRightColumn (const IDxuiTheme * theme, HWND hwnd)
+bool BlockInspectorPanel::UpdateZoom (const POINT * cursorPx)
 {
-    m_previous = CreateChild<DxuiIconButton>();
-    m_next     = CreateChild<DxuiIconButton>();
-    m_copy     = CreateChild<DxuiButton> (L"Copy block");
-    m_editBar  = CreateChild<EditBar>();
-    m_cancel   = CreateChild<DxuiButton> (L"Cancel");
-    m_hex      = CreateChild<BlockHexView>();
-    m_fields   = CreateChild<BlockFieldsView>();
-
-    m_nav.Create         (*this, m_model, theme, hwnd, m_text);
-    m_nav.SetOnPlace     ([this] () { OnLevelChanged(); });
-    m_nav.SetOnOpenBlock ([this] (uint32_t block) { OpenBlock (block); });
-    m_nav.SetOnHighlight ([this] ()
+    if (m_zoomControl == nullptr)
     {
-        const BlockListRow  * row = m_nav.GetSelectedRow();
+        return false;
+    }
 
-        //  The selected row's first block is drawn below the list.
-        if (row != nullptr && !m_isMapSelecting && !IsBusy() && row->first < m_model->GetBlockCount() && row->first != m_model->GetBlock())
-        {
-            m_model->ReplaceBlock (row->first);
-            Refresh();
-        }
+    m_zoomControl->SetRange (1.0, std::max (m_map->GetMostZoom(), 1.0), true);
 
-        m_map->Refresh();
+    return m_zoomControl->FollowAt (cursorPx, m_map->GetZoom(), (int64_t) GetTickCount64());
+}
 
-        //  A new highlight chosen anywhere but on the map starts a flight to
-        //  it, as a sector chosen off the platter does.
-        if (m_isMapSelecting)
-        {
-            m_map->StopFlight();
-        }
-        else
-        {
-            m_map->StartFlight (InspectorMarquee::GetClockMs());
-        }
 
-        if (m_onChanged)
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorPanel::InitBlockArea
+//
+//  The header line, whose path links select their rows, and the hex view
+//  beside the fields.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockInspectorPanel::InitBlockArea()
+{
+    m_header.Create (*this, [this] (int64_t delta) { m_selector.Step (delta); }, [this] () { if (m_onCopy) { m_onCopy(); } }, [this] () { m_jobs.CancelJobs(); }, m_text);
+    m_header.SetOnPathLink ([this] (size_t index) { m_selector.SelectPathPart (index); });
+
+    m_hexPane.Create (*this);
+
+    InitHexEvents();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorPanel::InitHexEvents
+//
+//  A click on a block number in the hex view or the fields selects the
+//  block, as a click on the map does.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockInspectorPanel::InitHexEvents()
+{
+    BlockHexView     & hex    = m_hexPane.GetHexView();
+    BlockFieldsView  & fields = m_hexPane.GetFields();
+
+
+
+    hex.GetHostEdit().SetOnType ([this] (uint64_t offset, bool isHex, bool isHigh, wchar_t ch) { return OnType (offset, isHex, isHigh, ch, false); });
+    hex.SetOnNavigate   ([this] (const DxuiKeyEvent & ev) { return OnNavigateKey (ev); });
+
+    //  B's view is edited as A's is, into B's image.
+    m_hexPane.GetHexViewB().GetHostEdit().SetOnType ([this] (uint64_t offset, bool isHex, bool isHigh, wchar_t ch) { return OnType (offset, isHex, isHigh, ch, true); });
+    m_hexPane.GetHexViewB().SetOnNavigate           ([this] (const DxuiKeyEvent & ev) { return OnNavigateKey (ev); });
+    m_hexPane.GetHexViewB().SetOnOpen               ([this] (uint64_t offset) { OpenByte (offset, true); });
+    hex.SetOnClick      ([this] (uint64_t offset)
+    {
+        uint32_t  block = 0;
+        uint32_t  at    = 0;
+
+
+
+        if (!IsBusy() && m_hexPane.ToBlockOffset (offset, block, at) && block == m_model->GetBlock() && m_model->IsLoaded (block) && m_model->TryFollowLink ((int) at))
         {
-            m_onChanged();
+            m_selector.SelectModelBlock();
         }
     });
 
-    m_previous->SetGlyph          (s_kpszGlyphPrev);
-    m_previous->SetAccessibleName (L"Previous block");
-    m_previous->SetOnClick        ([this] () { Step (-1); });
-    m_next->SetGlyph              (s_kpszGlyphNext);
-    m_next->SetAccessibleName     (L"Next block");
-    m_next->SetOnClick            ([this] () { Step (1); });
-
-    m_copy->SetOnClick   ([this] () { if (m_onCopy) { m_onCopy(); } });
-    m_cancel->SetOnClick ([this] () { if (m_worker != nullptr) { m_worker->Cancel(); } });
-    m_editBar->SetUnit   (L"block", L"blocks");
-
-    m_cancel->SetVisible (false);
-
-    m_hex->SetBytesPerRow  (kBytesPerRow);
-    m_hex->SetTextEncoding (DxuiHexView::TextEncoding::AppleHighBit);
-    m_hex->SetOnType       ([this] (uint64_t offset, bool isHex, bool isHigh, wchar_t ch) { return OnType (offset, isHex, isHigh, ch); });
-    m_hex->SetOnNavigate   ([this] (const DxuiKeyEvent & ev) { return OnNavigateKey (ev); });
-    m_hex->SetOnClick      ([this] (uint64_t offset)
+    m_hexPane.SetDescribe ([this] (uint32_t block, bool isB, std::wstring & outReason, uint32_t & ioArgb) { return DescribeBlock (block, isB, outReason, ioArgb); });
+    m_hexPane.SetBoxLabel ([this] (uint32_t block, bool isB, const std::wstring & reason)
     {
-        if (!IsBusy() && m_model->IsLoaded (m_model->GetBlock()) && m_model->TryFollowLink ((int) offset))
+        const BlockInspectorModel  * image = (m_model == nullptr) ? nullptr : isB ? m_model->GetOtherModel() : m_model;
+
+
+
+        return image != nullptr ? BlockHeaderText::BuildBoxLabel (*image, block, reason) : BlockHeaderText::FormatBoxLabel (block, std::wstring(), std::wstring(), reason);
+    });
+
+    //  Scrolling the views or moving the caret makes the view's block
+    //  current, and loads the blocks scrolled into view.
+    m_hexPane.SetOnViewBlock ([this] (uint32_t block)
+    {
+        if (IsBusy() || m_model == nullptr || !m_model->IsOpen())
         {
-            m_isRecording = true;
-            Refresh();
+            return;
         }
+
+        if (block != m_model->GetBlock())
+        {
+            m_selector.FollowBlock (block);
+        }
+
+        RefreshScrolled();
     });
 
-    m_hex->SetMarkColor ([] (uint8_t mark, uint32_t & outArgb)
-    {
-        outArgb = mark == BlockHexSource::kMarkChanged ? s_kChangedColor
-                : mark == BlockHexSource::kMarkDiffers ? s_kDiffersColor
-                : mark == BlockHexSource::kMarkField   ? s_kFieldColor
-                :                                        s_kLinkColor;
+    hex.SetOnOpen ([this] (uint64_t offset) { OpenByte (offset, false); });
 
-        return mark != BlockHexSource::kMarkNone;
-    });
-
-    m_fields->SetOnHover ([this] (const BlockField * field)
+    fields.SetOnHover ([this] (const BlockField * field)
     {
         if (!IsBusy())
         {
-            MarkField (field);
-
-            if (m_onChanged)
-            {
-                m_onChanged();
-            }
+            m_hexPane.MarkField (*m_model, field);
+            NotifyChanged();
         }
     });
 
-    m_fields->SetOnFollow ([this] (const BlockField * field)
+    fields.SetOnSelect ([this] (const BlockField * field)
+    {
+        if (field != nullptr && !IsBusy())
+        {
+            m_hexPane.SelectField (m_model->GetBlock(), *field);
+            NotifyChanged();
+        }
+    });
+
+    fields.SetOnFollow ([this] (const BlockField * field)
     {
         if (field != nullptr && field->link != BlockField::kNoLink && !IsBusy())
         {
-            SelectBlock ((uint32_t) field->link);
+            m_selector.SelectBlock ((uint32_t) field->link);
         }
     });
+
+    fields.SetOnFollowOther ([this] (const BlockField * field)
+    {
+        if (field != nullptr && field->link != BlockField::kNoLink && !IsBusy())
+        {
+            m_compare.SelectOtherBlock ((uint32_t) field->link);
+        }
+    });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorPanel::InitTabs
+//
+//  Contents, and while comparing, Differences. A row selected in the
+//  Differences list goes to its block, as F8 does.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockInspectorPanel::InitTabs()
+{
+    m_tabs = CreateChild<DxuiSegmentedControl>();
+    m_tabs->SetAnimationsEnabled (false);
+    m_tabs->SetSegments          ({ L"Contents", L"Issues" });
+    m_tabs->SetOnChange ([this] (int index) { ShowTab (index == 0 ? Tab::Contents : index == 1 ? Tab::Issues : Tab::Differences); });
+
+    m_issues = CreateChild<BlockIssuesView> (m_viewContext, *m_model);
+    m_issues->SetVisible (false);
+    m_issues->SetOnIssue ([this] (const vector<uint32_t> & blocks) { m_selector.SelectBlocks (blocks); m_map->MarkIssueHighlight(); });
+
+    m_diffs = CreateChild<BlockDifferencesView> (m_viewContext, *m_model);
+    m_diffs->SetVisible  (false);
+
+    //  A search filters Contents, so typing in the search box selects the
+    //  Contents tab.
+    m_contents.SetOnQuery ([this] ()
+    {
+        if (m_tab != Tab::Contents)
+        {
+            ShowTab (Tab::Contents);
+        }
+    });
+
+    //  Dates and Location change the rows, and the blocks they cover.
+    m_diffs->SetOnOptionsChanged ([this] () { Refresh(); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorPanel::LayoutNotices
+//
+//  The volume's infobar, then the comparison's, down the notice's rect.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockInspectorPanel::LayoutNotices (const RECT & area, const DxuiDpiScaler & scaler)
+{
+    int  y = area.top;
+    int  h = 0;
+
+
+
+    for (DxuiInfoBar * bar : { m_notice, m_compareNotice })
+    {
+        if (bar == nullptr || !bar->IsVisible())
+        {
+            continue;
+        }
+
+        h = static_cast<int> (std::ceil (bar->GetPreferredHeightPx (static_cast<float> (area.right - area.left), scaler)));
+        h = std::min (h, std::max (0, (int) area.bottom - y));
+
+        bar->Layout ({ area.left, y, area.right, y + h }, scaler);
+        y += h + scaler.ToPx ((int) BlockInspectorLayout::kPadDip);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorPanel::ShowDifferencesTab
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockInspectorPanel::ShowDifferencesTab()
+{
+    ShowTab (Tab::Differences);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorPanel::OnComparisonOpened
+//
+//  The Differences overlay is on when a comparison opens, and its tab is
+//  shown.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockInspectorPanel::OnComparisonOpened()
+{
+    m_isDiffsOn = true;
+    m_map->SetDiffsShown (true);
+    m_diffsChip->SetOn   (true);
+    ShowTab (Tab::Differences);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorPanel::InitStrip
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockInspectorPanel::InitStrip()
+{
+    m_strip = CreateChild<BlockStripView>();
+    m_strip->SetOnSelect ([this] (uint32_t block, uint32_t first, uint32_t last, bool isB) { m_compare.SelectStripExtent (block, first, last, isB); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorPanel::ShowStrip
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockInspectorPanel::ShowStrip()
+{
+    const BlockInspectorModel     & active  = m_compare.GetActiveModel();
+    bool                            isB     = &active != m_model;
+    uint32_t                        block   = m_model->GetBlock();
+    SideNames                       names   = BlockHeaderText::GetSideNames (*m_model);
+    std::wstring                    name;
+    vector<BlockStripCells::Row>    rows;
+    std::unordered_set<uint32_t>    problems;
+
+
+
+    for (const BlockIssue & issue : m_issues->GetIssues())
+    {
+        problems.insert (issue.blocks.begin(), issue.blocks.end());
+    }
+
+    rows = BlockStripRows::Build ({ m_contents.GetTree(), m_selector.GetCurrentItem(), active, isB ? m_model : m_model->GetOtherModel(), block,
+                                    m_compare.GetKinds (isB), m_compare.GetKinds (!isB), m_viewContext.palette, m_isDiffsOn && m_model->IsComparing(), isB, &problems }, name);
+
+    m_strip->SetCaptions (rows.size() == 2 ? vector<std::wstring> { names.a, names.b } : vector<std::wstring> { name });
+    m_strip->SetRows     (std::move (rows));
+    m_strip->SetCurrent  (block, m_compare.GetOtherBlock (block));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorPanel::GoToTyped
+//
+//  A block of the image, in decimal or in hex after '$'. The block is
+//  selected and the keys go to the hex view.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BlockInspectorPanel::GoToTyped (const std::wstring & text)
+{
+    uint32_t  block = 0;
+
+
+
+    if (m_model == nullptr || !m_model->IsOpen() || IsBusy() || !TryParseBlock (text, block) || block >= m_model->GetBlockCount())
+    {
+        return false;
+    }
+
+    m_selector.GoToBlock (block);
+
+    if (m_onPressed)
+    {
+        m_onPressed (&m_hexPane.GetHexView());
+    }
+
+    return true;
 }
 
 
@@ -300,20 +732,18 @@ bool BlockInspectorPanel::TryParseBlock (const std::wstring & text, uint32_t & o
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  BlockInspectorPanel::SelectBlock
+//  BlockInspectorPanel::ShowBlockByte
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void BlockInspectorPanel::SelectBlock (uint32_t block)
+void BlockInspectorPanel::ShowBlockByte (uint32_t block, int offset)
 {
-    if (IsBusy() || !m_model->IsOpen())
+    if (m_model->GetBlock() != block)
     {
-        return;
+        m_selector.SelectBlock (block);
     }
 
-    m_isRecording = true;
-    m_model->SelectBlock (block);
-    Refresh();
+    GetEditHexView()->GoToOffset (m_hexPane.ToViewOffset (block, (uint32_t) offset));
 }
 
 
@@ -324,9 +754,8 @@ void BlockInspectorPanel::SelectBlock (uint32_t block)
 //
 //  BlockInspectorPanel::OpenBlock
 //
-//  A double-click on a block, on the map or on a row of blocks: the block
-//  is drawn below the list, which stays where it is, and the hex view gets
-//  the keyboard.
+//  A double-click on a block on the map: the block is selected, and the
+//  hex view gets the keyboard.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -337,12 +766,14 @@ void BlockInspectorPanel::OpenBlock (uint32_t block)
         return;
     }
 
-    m_model->ReplaceBlock (block);
-    Refresh();
+    if (block != m_model->GetBlock())
+    {
+        m_selector.SelectBlock (block);
+    }
 
     if (m_onPressed)
     {
-        m_onPressed (m_hex);
+        m_onPressed (&m_hexPane.GetHexView());
     }
 }
 
@@ -354,19 +785,181 @@ void BlockInspectorPanel::OpenBlock (uint32_t block)
 //
 //  BlockInspectorPanel::SetEditing
 //
-//  Starting to edit moves the keys to the hex view, as Edit sector does for
-//  a sector.
+//  Starting to edit moves the keys to the hex view last clicked, as Edit
+//  sector does for a sector. While comparing, both views are edited: A's
+//  view changes A's image and B's view changes B's image.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void BlockInspectorPanel::SetEditing (bool isEditing)
 {
+    bool  isB = IsEditingB();
+
+
+
     m_isEditing = isEditing && m_model->IsOpen();
+    m_hexPane.GetHexView().GetHostEdit().SetEditing  (m_isEditing);
+    m_hexPane.GetHexViewB().GetHostEdit().SetEditing (m_isEditing && m_model->IsComparing());
 
     if (m_isEditing && m_onPressed)
     {
-        m_onPressed (m_hex);
+        m_onPressed (isB ? &m_hexPane.GetHexViewB() : &m_hexPane.GetHexView());
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorPanel::IsEditingB
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BlockInspectorPanel::IsEditingB() const
+{
+    return m_isEditingB && m_model != nullptr && m_model->GetOtherModel() != nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorPanel::OpenByte
+//
+//  A double-click on a byte of either view edits that view's image, with
+//  the caret on the byte and the keys in that view, whether or not
+//  editing was on.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockInspectorPanel::OpenByte (uint64_t offset, bool isB)
+{
+    BlockHexView  & view = isB ? m_hexPane.GetHexViewB() : m_hexPane.GetHexView();
+
+
+
+    if (IsBusy() || !m_model->IsOpen() || (isB && !m_model->IsComparing()))
+    {
+        return;
+    }
+
+    m_isEditingB = isB;
+
+    if (!m_isEditing)
+    {
+        SetEditing (true);
+    }
+    else if (m_onPressed)
+    {
+        m_onPressed (&view);
+    }
+
+    view.GoToOffset (offset);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorPanel::SelectEditView
+//
+//  The keys go to the view focused, so the edit commands act on its image.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BlockInspectorPanel::SelectEditView (const IDxuiControl * focused)
+{
+    if (focused == (const IDxuiControl *) &m_hexPane.GetHexViewB())
+    {
+        m_isEditingB = true;
+        return true;
+    }
+
+    if (focused == (const IDxuiControl *) &m_hexPane.GetHexView())
+    {
+        m_isEditingB = false;
+        return true;
+    }
+
+    return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorPanel::SendKeyToHexView
+//
+//  While comparing, both hex views are in edit mode and neither checks
+//  focus, so a key fanned out to the children goes to the view first in
+//  the list. A key for a focused hex view goes to that view alone, and its
+//  image is the one edited. False when `focused` isn't a hex view.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BlockInspectorPanel::SendKeyToHexView (IDxuiControl * focused, const DxuiKeyEvent & ev, bool & outHandled)
+{
+    if (focused == nullptr || !SelectEditView (focused))
+    {
+        return false;
+    }
+
+    outHandled = focused->OnKey (ev);
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorPanel::GetEditHexView
+//
+////////////////////////////////////////////////////////////////////////////////
+
+BlockHexView * BlockInspectorPanel::GetEditHexView() const
+{
+    return IsEditingB() ? &m_hexPane.GetHexViewB() : &m_hexPane.GetHexView();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorPanel::TryGetCaretByte
+//
+//  The block and the offset in it of the caret in the view the edit
+//  commands act on.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BlockInspectorPanel::TryGetCaretByte (uint32_t & outBlock, int & outOffset) const
+{
+    BlockHexView  * view = GetEditHexView();
+    uint32_t        at   = 0;
+
+
+
+    if (view == nullptr || !view->HasSelection() || !m_hexPane.ToBlockOffset (view->GetCaret(), outBlock, at))
+    {
+        return false;
+    }
+
+    outOffset = (int) at;
+
+    return true;
 }
 
 
@@ -377,91 +970,16 @@ void BlockInspectorPanel::SetEditing (bool isEditing)
 //
 //  BlockInspectorPanel::SetEditState
 //
-//  The edit bar's controls, and the layout again when the bar's height
-//  changes.
+//  The edit controls, and the layout again when the controls in the
+//  header's second row change.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void BlockInspectorPanel::SetEditState (const EditBarState & state)
+void BlockInspectorPanel::SetEditState (const BlockEditState & state)
 {
-    int  width  = m_rowRect.right - m_rowRect.left;
-    int  before = width > 0 ? m_editBar->GetHeightPx (width, m_scaler) : 0;
-
-
-
-    m_editBar->SetState (state);
-
-    if (width > 0 && m_scaler.GetDpi() != 0 && !m_isLongJob && m_editBar->GetHeightPx (width, m_scaler) != before)
+    if (m_header.SetEditState (state) && m_scaler.GetDpi() != 0)
     {
         Layout (GetBounds(), m_scaler);
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BlockInspectorPanel::Step
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void BlockInspectorPanel::Step (int64_t delta)
-{
-    if (IsBusy() || !m_model->IsOpen())
-    {
-        return;
-    }
-
-    m_isStepping = true;
-    m_model->StepBlock (delta);
-    Refresh();
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BlockInspectorPanel::GoBack
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void BlockInspectorPanel::GoBack()
-{
-    if (IsBusy() || !m_model->IsOpen())
-    {
-        return;
-    }
-
-    if (m_nav.GoBack())
-    {
-        OnLevelChanged();
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BlockInspectorPanel::GoForward
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void BlockInspectorPanel::GoForward()
-{
-    if (IsBusy() || !m_model->IsOpen())
-    {
-        return;
-    }
-
-    if (m_nav.GoForward())
-    {
-        OnLevelChanged();
     }
 }
 
@@ -482,19 +1000,19 @@ bool BlockInspectorPanel::OnNavigateKey (const DxuiKeyEvent & ev)
 {
     if (ev.vk == VK_PRIOR)
     {
-        Step (-1);
+        m_selector.Step (-1);
     }
     else if (ev.vk == VK_NEXT)
     {
-        Step (1);
+        m_selector.Step (1);
     }
     else if (ev.alt && ev.vk == VK_LEFT)
     {
-        GoBack();
+        m_selector.GoBack();
     }
     else if (ev.alt && ev.vk == VK_RIGHT)
     {
-        GoForward();
+        m_selector.GoForward();
     }
     else
     {
@@ -514,23 +1032,36 @@ bool BlockInspectorPanel::OnNavigateKey (const DxuiKeyEvent & ev)
 //
 //  Typing changes the block only while editing, as Edit block turns on.
 //  The header isn't edited here, and a block is edited only once it is
-//  loaded, so typing reads the block from memory.
+//  loaded, so typing reads the block from memory. Only the current block
+//  is edited: in A's view, A's block, and in B's view, B's block of the
+//  same number.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool BlockInspectorPanel::OnType (uint64_t offset, bool isHexColumn, bool isHighNibble, wchar_t ch)
+bool BlockInspectorPanel::OnType (uint64_t offset, bool isHexColumn, bool isHighNibble, wchar_t ch, bool isB)
 {
-    bool  isChanged = false;
+    BlockInspectorModel  * modelB    = m_model->GetOtherModel();
+    bool                   isChanged = false;
+    uint32_t               block     = 0;
+    uint32_t               at        = 0;
 
 
 
-    if (!m_isEditing || IsBusy() || !m_model->IsOpen() || !m_model->IsLoaded (m_model->GetBlock()))
+    if (!m_isEditing || IsBusy() || !m_model->IsOpen() || !m_model->IsLoaded (m_model->GetBlock()) || !m_hexPane.ToBlockOffset (offset, block, at) || block != m_model->GetBlock())
     {
         return false;
     }
 
-    isChanged = isHexColumn ? m_model->TypeHexDigit ((int) offset, isHighNibble, ch)
-                            : m_model->TypeCharacter ((int) offset, ch);
+    if (isB && modelB == nullptr)
+    {
+        return false;
+    }
+
+    m_isEditingB = isB;
+
+    isChanged = isB         ? modelB->TypeAt (block, (int) at, isHexColumn, isHighNibble, ch)
+              : isHexColumn ? m_model->TypeHexDigit ((int) at, isHighNibble, ch)
+                            : m_model->TypeCharacter ((int) at, ch);
 
     if (isChanged)
     {
@@ -548,8 +1079,7 @@ bool BlockInspectorPanel::OnType (uint64_t offset, bool isHexColumn, bool isHigh
 //
 //  BlockInspectorPanel::SetFilesOn
 //
-//  The Files overlay draws each file's blocks in a different color, and
-//  at a block, highlights the blocks of the block's file.
+//  The Files overlay draws each file's blocks in a different color.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -563,6 +1093,52 @@ void BlockInspectorPanel::SetFilesOn (bool isOn)
     m_isFilesOn = isOn;
     m_map->SetFilesColored (isOn);
     Refresh();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorPanel::ShowIssues
+//
+//  The Issues tab's findings boxed on the map. Each image with findings
+//  opens on the Issues tab, with them shown and zoomed to, once the map is
+//  laid out.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockInspectorPanel::ShowIssues()
+{
+    vector<BlockMapView::Issue>  issues;
+
+
+
+    for (const BlockIssue & issue : m_issues->GetIssues())
+    {
+        issues.push_back ({ issue.text, issue.blocks });
+    }
+
+    m_map->SetIssues (std::move (issues));
+    m_issuesChip->SetVisible (m_map->HasIssues());
+
+    if (m_model->IsOpen() && m_issuesFitFile != &m_model->GetFile())
+    {
+        m_isIssuesOn = true;
+        m_map->SetIssuesShown (true);
+        m_issuesChip->SetOn   (true);
+
+        if (m_map->ZoomToIssues (InspectorMarquee::GetClockMs()))
+        {
+            m_issuesFitFile = &m_model->GetFile();
+
+            if (m_map->HasIssues())
+            {
+                ShowTab (Tab::Issues);
+            }
+        }
+    }
 }
 
 
@@ -588,124 +1164,20 @@ void BlockInspectorPanel::SetDiffsOn (bool isOn)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  BlockInspectorPanel::IsBlockLevel
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool BlockInspectorPanel::IsBlockLevel() const
-{
-    return m_nav.IsBlockPlace();
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BlockInspectorPanel::OnLevelChanged
-//
-//  The levels went to another location: at the Block level, its block is
-//  selected and drawn once loaded; at any other, the grid is drawn with
-//  the level's highlight.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void BlockInspectorPanel::OnLevelChanged()
-{
-    if (IsBlockLevel() && m_model->GetBlock() != m_nav.GetPlace().block)
-    {
-        m_model->SelectBlock (m_nav.GetPlace().block);
-    }
-
-    if (m_scaler.GetDpi() != 0)
-    {
-        Layout (GetBounds(), m_scaler);
-    }
-
-    Refresh();
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BlockInspectorPanel::OnMapSelect
-//
-//  A click on the map: at a block, the clicked block opens in its place;
-//  anywhere else, the row that covers the block is selected, and the block
-//  becomes the current one, marked on the map.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void BlockInspectorPanel::OnMapSelect (uint32_t block)
-{
-    if (IsBusy() || !m_model->IsOpen())
-    {
-        return;
-    }
-
-    if (IsBlockLevel())
-    {
-        SelectBlock (block);
-        return;
-    }
-
-    m_isMapSelecting = true;
-    m_nav.SelectForBlock (block);
-    m_isMapSelecting = false;
-    m_model->ReplaceBlock (block);
-    Refresh();
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BlockInspectorPanel::GoToBlock
-//
-//  Go to block: the block becomes the current one, and the list and the
-//  address bar move to the file or structure that uses it, as for a click
-//  on the map.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void BlockInspectorPanel::GoToBlock (uint32_t block)
-{
-    if (IsBusy() || !m_model->IsOpen() || block >= m_model->GetBlockCount())
-    {
-        return;
-    }
-
-    m_isMapSelecting = true;
-    m_nav.SelectForBlock (block);
-    m_isMapSelecting = false;
-
-    m_model->SelectBlock (block);
-    Refresh();
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  BlockInspectorPanel::Refresh
 //
-//  A block not loaded yet is loaded by a job, and drawn when it ends. The
-//  last block drawn stays on screen until then.
+//  The current block and the blocks in the hex view that aren't loaded yet
+//  are loaded by a job, and drawn when it ends. The blocks drawn last stay
+//  on screen until then.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void BlockInspectorPanel::Refresh()
 {
-    BlockInspectorModel  * model = m_model;
-    uint32_t               block = 0;
+    BlockInspectorModel  * model  = m_model;
+    vector<uint32_t>       blocks;
+    uint32_t               first  = 0;
+    uint32_t               last   = 0;
 
 
 
@@ -714,12 +1186,25 @@ void BlockInspectorPanel::Refresh()
         return;
     }
 
-    block = m_model->GetBlock();
+    m_hexPane.GetShownBlocks (first, last);
 
-    if (!m_model->IsLoaded (block))
+    if (!m_model->IsLoaded (m_model->GetBlock()))
     {
-        QueueJob ({ L"", false,
-                    [model, block] (BlockJobProgress & progress) { (void) progress; model->LoadBlock (block); },
+        blocks.push_back (m_model->GetBlock());
+    }
+
+    for (uint32_t block = first; block <= last && block < m_model->GetBlockCount(); block++)
+    {
+        if (!m_model->IsLoaded (block) && block != m_model->GetBlock())
+        {
+            blocks.push_back (block);
+        }
+    }
+
+    if (!blocks.empty())
+    {
+        m_jobs.QueueJob ({ L"", false,
+                    [model, blocks] (BlockJobProgress & progress) { (void) progress; for (uint32_t block : blocks) { model->LoadBlocksAround (block); } },
                     [this] () { Refresh(); } });
         return;
     }
@@ -733,30 +1218,86 @@ void BlockInspectorPanel::Refresh()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  BlockInspectorPanel::QueueJob
+//  BlockInspectorPanel::RefreshScrolled
+//
+//  After a scroll of the hex views: the blocks scrolled into view are
+//  loaded, as Refresh loads them, and only what a scroll changes is shown
+//  again.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void BlockInspectorPanel::QueueJob (BlockInspectorWorker::Job job)
+void BlockInspectorPanel::RefreshScrolled()
 {
-    BlockJobProgress  progress;
+    BlockInspectorModel  * model  = m_model;
+    vector<uint32_t>       blocks;
+    uint32_t               first  = 0;
+    uint32_t               last   = 0;
 
 
 
-    if (m_worker == nullptr)
+    if (m_model == nullptr || IsBusy() || !m_model->IsOpen())
     {
-        job.work (progress);
-        job.finish();
         return;
     }
 
-    m_worker->Queue (std::move (job));
-    UpdateBusy();
+    m_hexPane.GetShownBlocks (first, last);
 
-    if (m_onQueued)
+    for (uint32_t block = first; block <= last && block < m_model->GetBlockCount(); block++)
     {
-        m_onQueued();
+        if (!m_model->IsLoaded (block))
+        {
+            blocks.push_back (block);
+        }
     }
+
+    if (!m_model->IsLoaded (m_model->GetBlock()) && std::find (blocks.begin(), blocks.end(), m_model->GetBlock()) == blocks.end())
+    {
+        blocks.push_back (m_model->GetBlock());
+    }
+
+    if (!blocks.empty())
+    {
+        m_jobs.QueueJob ({ L"", false,
+                    [model, blocks] (BlockJobProgress & progress) { (void) progress; for (uint32_t block : blocks) { model->LoadBlocksAround (block); } },
+                    [this] () { RefreshScrolled(); } });
+        return;
+    }
+
+    PresentScrolled();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorPanel::PresentScrolled
+//
+//  The header, the fields and the strip for the current block, and the
+//  blocks scrolled into view. A scroll doesn't change the contents, the
+//  issues, the differences or the layout, so they aren't shown again.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockInspectorPanel::PresentScrolled()
+{
+    const BlockContentsTree  & tree = m_contents.GetTree();
+    vector<std::wstring>       path;
+
+
+
+    for (int item : tree.GetPath (m_selector.GetCurrentItem()))
+    {
+        path.push_back (tree.GetItem (item).name);
+    }
+
+    ShowBytes (true);
+    m_header.SetPath      (std::move (path));
+    m_header.SetFieldLine (BlockHeaderText::BuildFieldLine (*m_model, m_model->GetBlock()));
+    m_header.SetSteps     (m_model->GetBlock() > 0, m_model->GetBlock() + 1 < m_model->GetBlockCount());
+    ShowStrip();
+    NotifyChanged();
 }
 
 
@@ -775,62 +1316,37 @@ void BlockInspectorPanel::QueueJob (BlockInspectorWorker::Job job)
 
 void BlockInspectorPanel::UpdateBusy()
 {
-    bool  canCancel = false;
-    bool  wasLong   = m_isLongJob;
+    bool  wasLong = m_jobs.IsLongJob();
+    bool  isLong  = false;
 
 
 
-    if (m_worker == nullptr)
+    if (!m_jobs.HasWorker())
     {
         return;
     }
 
-    m_isLongJob = m_worker->TryGetLongJob (m_jobLabel, canCancel, m_jobDone, m_jobTotal);
+    m_jobs.Poll();
+    isLong = m_jobs.IsLongJob();
 
     m_map->SetFrozen     (IsBusy());
-    m_cancel->SetVisible (m_isLongJob && canCancel);
+    m_header.SetBusy     (isLong, m_jobs.CanCancel());
 
-    for (IDxuiControl * control : { (IDxuiControl *) &m_nav.GetList(), (IDxuiControl *) &m_nav.GetTree(), (IDxuiControl *) m_copy, (IDxuiControl *) m_editBar,
-                                    (IDxuiControl *) m_filesChip, (IDxuiControl *) m_diffsChip })
+    for (IDxuiControl * control : { (IDxuiControl *) &m_contents.GetList(), (IDxuiControl *) &m_contents.GetSearch(), (IDxuiControl *) m_filesChip, (IDxuiControl *) m_diffsChip, (IDxuiControl *) m_issuesChip,
+                                    (IDxuiControl *) m_diffs, (IDxuiControl *) m_tabs, (IDxuiControl *) m_issues, (IDxuiControl *) m_imageTabs,
+                                    (IDxuiControl *) m_strip })
     {
-        control->SetEnabled (!m_isLongJob);
+        control->SetEnabled (!isLong);
     }
 
-    if (wasLong != m_isLongJob && m_scaler.GetDpi() != 0)
+    if (wasLong != isLong && m_scaler.GetDpi() != 0)
     {
         Layout (GetBounds(), m_scaler);
     }
 
-    if (m_onChanged && (m_isLongJob || wasLong))
+    if (isLong || wasLong)
     {
-        m_onChanged();
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BlockInspectorPanel::ApplyHighlight
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void BlockInspectorPanel::ApplyHighlight()
-{
-    if (!IsBlockLevel())
-    {
-        return;
-    }
-
-    if (m_isFilesOn)
-    {
-        (void) m_model->HighlightFileAt (m_model->GetBlock());
-    }
-    else
-    {
-        m_model->ClearHighlight();
+        NotifyChanged();
     }
 }
 
@@ -842,55 +1358,63 @@ void BlockInspectorPanel::ApplyHighlight()
 //
 //  BlockInspectorPanel::Present
 //
-//  The current block, loaded, and the controls set from the model.
+//  The current block, loaded, and the controls set from the model. Maps
+//  read again build Contents again, and the selection starts over.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void BlockInspectorPanel::Present()
 {
-    bool  isComparing = m_model->IsComparing();
-    bool  isRelayout  = isComparing != m_diffsChip->IsVisible();
+    bool                       isComparing = m_model->IsComparing();
+    const BlockContentsTree  & tree        = m_contents.GetTree();
+    vector<std::wstring>       path;
 
 
 
-    //  The levels follow an image that opened or maps read again, then a
-    //  block selected on the grid or by a link goes in the Back history.
-    m_nav.Sync();
+    //  When a comparison ends, A is the active image again.
+    m_compare.CheckEnded();
 
-    if (m_isRecording)
+    if (m_contents.Sync())
     {
-        m_nav.ShowBlock (m_model->GetBlock());
-    }
-    else if (m_isStepping)
-    {
-        m_nav.ReplaceBlock (m_model->GetBlock());
+        m_selector.ForgetItems();
+        m_splitters.SetDefaultMap (m_model->GetBlockCount());
+        m_selector.Start();
     }
 
-    isRelayout    = isRelayout || m_isRecording || m_isStepping || (int) m_nav.GetPlace().kind != m_laidOutLevel;
-    m_isRecording = false;
-    m_isStepping  = false;
+    for (int item : tree.GetPath (m_selector.GetCurrentItem()))
+    {
+        path.push_back (tree.GetItem (item).name);
+    }
 
-    ApplyHighlight();
     ShowBytes();
-    BuildFieldLine();
-
-    m_previous->SetEnabled (m_model->GetBlock() > 0);
-    m_next->SetEnabled     (m_model->GetBlock() + 1 < m_model->GetBlockCount());
-    m_filesChip->SetOn   (m_isFilesOn);
-    m_diffsChip->SetOn   (m_isDiffsOn);
+    m_header.SetPath      (std::move (path));
+    m_header.SetFieldLine (BlockHeaderText::BuildFieldLine (*m_model, m_model->GetBlock()));
+    m_header.SetSteps     (m_model->GetBlock() > 0, m_model->GetBlock() + 1 < m_model->GetBlockCount());
+    m_filesChip->SetOn      (m_isFilesOn);
+    m_diffsChip->SetOn      (m_isDiffsOn);
+    m_issuesChip->SetOn     (m_isIssuesOn);
     m_diffsChip->SetVisible (isComparing);
 
-    if (isRelayout && m_scaler.GetDpi() != 0)
+    if (!isComparing && m_tab == Tab::Differences)
+    {
+        m_tab = Tab::Contents;
+    }
+
+    m_toolbar.SetComparing (isComparing);
+
+    m_issues->Refresh();
+    ShowIssues();
+    m_compare.PresentImages();
+    ShowStrip();
+
+    if (m_scaler.GetDpi() != 0)
     {
         Layout (GetBounds(), m_scaler);
     }
 
     m_map->Refresh();
-
-    if (m_onChanged)
-    {
-        m_onChanged();
-    }
+    m_compare.PresentDifferences();
+    NotifyChanged();
 }
 
 
@@ -899,42 +1423,76 @@ void BlockInspectorPanel::Present()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  BlockInspectorPanel::BuildCapsules
+//  BlockInspectorPanel::ShowTab
 //
-//  Free or Used, then the block's role for a block in use, drawn red for a
-//  damaged role, then each file the block is in.
+//  Contents, the Issues list, or the Differences list. The Differences
+//  tab is there only while comparing.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void BlockInspectorPanel::BuildCapsules()
+void BlockInspectorPanel::ShowTab (Tab tab)
 {
-    uint32_t      block  = m_model->GetBlock();
-    SectorRole    role   = m_model->GetRole (block);
-    LPCWSTR       label  = m_model->GetMapLabel (block);
-    bool          isFree = role == SectorRole::Free && label == nullptr;
-    bool          isBad  = role == SectorRole::AllocatedUnowned || role == SectorRole::OwnedMarkedFree || role == SectorRole::CrossLinked;
-    std::wstring  owners = m_model->GetOwners (block);
-    size_t        start  = 0;
-    size_t        end    = 0;
+    m_tab = tab == Tab::Differences && (m_model == nullptr || !m_model->IsComparing()) ? Tab::Contents : tab;
 
-
-
-    m_capsules.clear();
-    m_capsules.push_back ({ isFree ? L"Free" : L"Used", false });
-
-    if (!isFree)
+    if (m_scaler.GetDpi() != 0)
     {
-        m_capsules.push_back ({ label != nullptr ? label : BlockMapGrid::GetRoleName (role), isBad });
+        Layout (GetBounds(), m_scaler);
     }
 
-    while (start < owners.size())
-    {
-        end = owners.find (L'\n', start);
-        end = end == std::wstring::npos ? owners.size() : end;
+    NotifyChanged();
+}
 
-        m_capsules.push_back ({ owners.substr (start, end - start), false });
-        start = end + 1;
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorPanel::IsDifferencesShown
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BlockInspectorPanel::IsDifferencesShown() const
+{
+    return m_tab == Tab::Differences && m_model != nullptr && m_model->IsComparing();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorPanel::DescribeBlock
+//
+//  With the Differences overlay on, why an image's block differs and the
+//  map's color for the difference.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BlockInspectorPanel::DescribeBlock (uint32_t block, bool isB, std::wstring & outReason, uint32_t & ioArgb) const
+{
+    VolumeDifferenceKind  kind = VolumeDifferenceKind::Changed;
+
+
+
+    outReason.clear();
+
+    if (!m_isDiffsOn || m_model == nullptr || !m_model->IsComparing())
+    {
+        return false;
     }
+
+    outReason = BlockDifferenceText::DescribeBlock (m_model->GetVolumeDifferences(), block, isB, BlockHeaderText::GetSideNames (*m_model), kind);
+
+    if (outReason.empty())
+    {
+        return false;
+    }
+
+    ioArgb = BlockCellColors::GetKindColor (m_viewContext.palette, kind);
+
+    return true;
 }
 
 
@@ -945,176 +1503,30 @@ void BlockInspectorPanel::BuildCapsules()
 //
 //  BlockInspectorPanel::ShowBytes
 //
-//  The block's bytes, or the header's, with their marks and fields. The hex
-//  view starts over at the top only when the block changes.
+//  The block's number, in the difference's color with why it differs for a
+//  block that differs, its capsules and its bytes. The fields list is
+//  fitted for the first block and when the comparison starts or ends, so
+//  a click on another block doesn't move the views.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void BlockInspectorPanel::ShowBytes()
+void BlockInspectorPanel::ShowBytes (bool isScroll)
 {
-    BlockInspectorModel::Block  bytes  = {};
-    BlockInspectorModel::Block  other  = {};
-    vector<BlockField>          fields;
-    uint32_t                    block  = m_model->GetBlock();
-    int64_t                     shown  = (int64_t) block;
-    HRESULT                     hr     = S_OK;
-    size_t                      i      = 0;
+    uint32_t      blockB = m_compare.GetOtherBlock (m_model->GetBlock());
+    std::wstring  title  = BlockHeaderText::BuildTitle (m_model->GetBlock(), blockB, m_model->IsComparing(), BlockHeaderText::GetSideNames (*m_model));
+    std::wstring  reason;
+    uint32_t      argb   = 0;
 
 
 
-    m_title = L"Block " + NumberFormat::FormatInteger (block);
-    BuildCapsules();
+    (void) DescribeBlock (m_model->GetBlock(), false, reason, argb);
 
-    hr = m_model->ReadBlock (block, bytes);
-    IGNORE_RETURN_VALUE (hr, S_OK);
+    m_hexPane.SetOtherBlock (blockB);
+    m_header.ShowBlock (reason.empty() ? title : title + L": " + reason, BlockHeaderText::BuildCapsules (*m_model, m_model->GetBlock()), argb);
 
-    m_source.SetBytes (bytes);
-    m_model->GetFields (block, bytes, fields);
-    m_fields->SetHeading   (L"Fields in block " + NumberFormat::FormatInteger (block));
-    m_fields->SetEmptyText (L"There are no fields in this block.");
-
-    for (i = 0; i < bytes.size(); i++)
+    if (m_hexPane.ShowBytes (*m_model, isScroll))
     {
-        if (m_model->GetEdits().IsChanged (block, (int) i))
-        {
-            m_source.SetMark (i, BlockHexSource::kMarkChanged);
-        }
-    }
-
-    if (m_model->IsDifferent (block))
-    {
-        hr = m_model->ReadOtherBlock (block, other);
-        IGNORE_RETURN_VALUE (hr, S_OK);
-
-        for (i = 0; i < bytes.size(); i++)
-        {
-            if (bytes[i] != other[i])
-            {
-                m_source.SetMark (i, BlockHexSource::kMarkDiffers);
-            }
-        }
-    }
-
-    for (const BlockField & field : fields)
-    {
-        if (field.link == BlockField::kNoLink)
-        {
-            continue;
-        }
-
-        for (i = field.offset; i < (size_t) field.offset + field.length; i++)
-        {
-            m_source.SetMark (i, BlockHexSource::kMarkLink);
-        }
-
-        if (field.pairOffset >= 0)
-        {
-            m_source.SetMark ((uint64_t) field.pairOffset, BlockHexSource::kMarkLink);
-        }
-    }
-
-    if (shown != m_shownBlock)
-    {
-        m_fields->SetFields (std::move (fields));
-        m_fieldTip.Hide();
-    }
-    else
-    {
-        m_fields->UpdateFields (std::move (fields));
-    }
-
-    if (shown != m_shownBlock)
-    {
-        m_shownBlock = shown;
-        m_hex->SetSource (&m_source);
-        m_hex->ResetNibble();
         FitFields();
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BlockInspectorPanel::MarkField
-//
-//  The field under the pointer, marked over the link marks.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void BlockInspectorPanel::MarkField (const BlockField * field)
-{
-    uint32_t  i = 0;
-
-
-
-    ShowBytes();
-
-    if (field == nullptr)
-    {
-        return;
-    }
-
-    for (i = field->offset; i < field->offset + field->length; i++)
-    {
-        m_source.SetMark (i, BlockHexSource::kMarkField);
-    }
-
-    if (field->pairOffset >= 0)
-    {
-        m_source.SetMark ((uint64_t) field->pairOffset, BlockHexSource::kMarkField);
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BlockInspectorPanel::BuildFieldLine
-//
-//  The field line: the block's Disk Copy tag bytes, and whether the block
-//  differs from the other image.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void BlockInspectorPanel::BuildFieldLine()
-{
-    uint32_t                    block  = m_model->GetBlock();
-    BlockInspectorModel::Tags   tags   = {};
-    size_t                      differ = m_model->IsComparing() ? m_model->CountDifferent() : 0;
-    std::wstring                other  = m_model->IsComparing() ? fs::path (m_model->GetOther()->GetPath()).filename().wstring() : std::wstring();
-    vector<std::wstring>        parts;
-    wchar_t                     hex[4] = {};
-    std::wstring                tagText;
-
-
-
-    if (m_model->TryGetTags (block, tags))
-    {
-        for (Byte tag : tags)
-        {
-            swprintf_s (hex, L" %02X", tag);
-            tagText += hex;
-        }
-
-        parts.push_back (L"Tag bytes:" + tagText);
-    }
-
-    if (m_model->IsComparing())
-    {
-        parts.push_back ((m_model->IsDifferent (block) ? L"Differs from " : L"Same as ") + other
-                         + (differ == 0 ? std::wstring (L" (no blocks differ)") : differ == 1 ? std::wstring (L" (1 block differs)") : std::format (L" ({} blocks differ)", NumberFormat::FormatInteger (differ))));
-    }
-
-    m_fieldLine.clear();
-
-    for (const std::wstring & part : parts)
-    {
-        m_fieldLine += (m_fieldLine.empty() ? L"" : L"    ") + part;
     }
 }
 
@@ -1126,60 +1538,23 @@ void BlockInspectorPanel::BuildFieldLine()
 //
 //  BlockInspectorPanel::BuildBlockText
 //
-//  Sixteen bytes a line: the offset, the bytes in hex, and their text.
-//
 ////////////////////////////////////////////////////////////////////////////////
 
 std::wstring BlockInspectorPanel::BuildBlockText() const
 {
-    constexpr Byte  kHighBit    = 0x80;
-    constexpr Byte  kFirstGlyph = 0x20;
-    constexpr Byte  kLastGlyph  = 0x7E;
-
-
-
     BlockInspectorModel::Block  bytes = {};
-    std::wstring                text;
-    size_t                      i     = 0;
-    size_t                      j     = 0;
-    Byte                        ch    = 0;
     HRESULT                     hr    = S_OK;
 
 
 
     if (m_model == nullptr || !m_model->IsOpen())
     {
-        return text;
+        return std::wstring();
     }
 
     hr = m_model->ReadBlock (m_model->GetBlock(), bytes);
 
-    if (FAILED (hr))
-    {
-        return text;
-    }
-
-    for (i = 0; i < bytes.size(); i += kBytesPerRow)
-    {
-        text += std::format (L"{:04X} ", i);
-
-        for (j = 0; j < (size_t) kBytesPerRow; j++)
-        {
-            text += std::format (L" {:02X}", bytes[i + j]);
-        }
-
-        text += L"  ";
-
-        for (j = 0; j < (size_t) kBytesPerRow; j++)
-        {
-            ch    = (Byte) (bytes[i + j] & ~kHighBit);
-            text += (ch >= kFirstGlyph && ch <= kLastGlyph) ? (wchar_t) ch : L'.';
-        }
-
-        text += L"\r\n";
-    }
-
-    return text;
+    return SUCCEEDED (hr) ? BlockHeaderText::BuildBlockText (bytes, BlockHexPane::kBytesPerRow) : std::wstring();
 }
 
 
@@ -1194,7 +1569,7 @@ std::wstring BlockInspectorPanel::BuildBlockText() const
 
 std::wstring BlockInspectorPanel::GetSelectionLine() const
 {
-    return m_nav.GetSelectionLine();
+    return m_contents.GetSelectionLine();
 }
 
 
@@ -1205,56 +1580,91 @@ std::wstring BlockInspectorPanel::GetSelectionLine() const
 //
 //  BlockInspectorPanel::Layout
 //
-//  The address bar, the search box and Go to across the top; under them
-//  the tree, a splitter, the list or the block, a splitter, and the map.
+//  The plan is made twice. The infobar's height and the hex view's fitted
+//  width are measured for the widths from the first. The fields go beside
+//  the hex view when the right column fits the narrowest of each.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void BlockInspectorPanel::Layout (const RECT & boundsPx, const DxuiDpiScaler & scaler)
 {
-    int   pad      = scaler.ToPx ((int) kPadDip);
-    int   row      = scaler.ToPx ((int) kRowDip);
-    int   toolbar  = std::max (m_tools != nullptr ? scaler.ToPx (m_tools->GetBandDp()) : 0, row + pad);
-    int   splitter = scaler.ToPx ((int) kSplitterDip);
-    int   search   = scaler.ToPx ((int) kSearchDip);
-    int   top      = boundsPx.top + toolbar;
-    int   width    = (int) (boundsPx.right - boundsPx.left);
-    int   tools    = 0;
-    int   treeX    = 0;
-    int   mapX     = 0;
-    int   barTop   = boundsPx.top + (toolbar - row) / 2;
+    BlockInspectorLayout::Inputs  in;
+    BlockInspectorLayout::Frames  f;
+    int                           blockW = 0;
+    int                           blockH = 0;
+    int                           leastH = 0;
 
 
 
     SetBounds (boundsPx);
     m_scaler = scaler;
 
-    if (m_tools != nullptr)
+    in.bounds    = boundsPx;
+    in.mapShare  = m_splitters.GetMapShare();
+    in.tabsShare = m_splitters.GetTabsShare();
+    in.hexShare  = m_splitters.GetHexShare();
+    in.headerPx    = BlockHeaderView::GetHeightPx (scaler);
+    in.toolbarPx   = m_toolbar.GetHeightPx (scaler, scaler.ToPx ((int) BlockHeaderView::kRowDip));
+    in.stripPx     = m_strip->GetRows().empty() ? 0 : (int) m_strip->GetRows().size() * scaler.ToPx ((int) BlockStripView::kRowDip);
+    in.isComparing = m_model != nullptr && m_model->IsComparing();
+    in.isCard      = m_contents.GetTree().HasCard();
+    in.isCollapsed = m_splitters.IsCollapsed();
+    in.fieldsPlace = m_fieldsPlace;
+    in.hexMinPx    = m_hexPane.MeasureMinHexPx (scaler);
+    in.fieldsMinPx = m_text != nullptr ? m_hexPane.GetFields().MeasureWidthPx (*m_text) : 0;
+    in.mapPx       = GetFitMapPx (scaler);
+    m_mapPx        = in.mapPx;
+
+    f = BlockInspectorLayout::Plan (in, scaler);
+
+    for (DxuiInfoBar * bar : { m_notice, m_compareNotice })
     {
-        (void) m_tools->PlanForWidth (std::max (0, width - 2 * pad), scaler);
-        tools = m_tools->GetPlannedWidthPx();
-        m_tools->Layout ({ boundsPx.right - pad - tools, boundsPx.top, boundsPx.right - pad, top }, scaler);
+        if (bar != nullptr && bar->IsVisible())
+        {
+            in.noticePx += (in.noticePx > 0 ? scaler.ToPx ((int) BlockInspectorLayout::kPadDip) : 0)
+                         + static_cast<int> (std::ceil (bar->GetPreferredHeightPx (static_cast<float> (f.mapColumn.right - f.mapColumn.left), scaler)));
+        }
     }
 
-    m_nav.GetCrumbs().Layout ({ boundsPx.left + pad, barTop, boundsPx.right - 2 * pad - tools - search - pad, barTop + row }, scaler);
-    m_nav.GetSearch().SetDpi (scaler.GetDpi());
-    m_nav.GetSearch().Layout ({ boundsPx.right - 2 * pad - tools - search, barTop, boundsPx.right - 2 * pad - tools, barTop + row }, scaler);
+    blockW      = f.blockArea.right - f.blockArea.left;
+    blockH      = f.blockArea.bottom - f.blockArea.top;
+    in.hexMaxPx = std::max (1, m_hexPane.FitHexWidthPx ((int) ((float) blockW * in.hexShare), scaler));
 
-    m_treeShare      = std::clamp (m_treeShare, kMinTree, kMaxTree);
-    m_split          = std::clamp (m_split, std::max (kMinSplit, m_treeShare + kMinTree * 2), kMaxSplit);
-    treeX            = boundsPx.left + (int) (width * m_treeShare);
-    mapX             = boundsPx.left + (int) (width * m_split);
-    m_treeSplitterPx = { treeX, top, treeX + splitter, boundsPx.bottom };
-    m_splitterPx     = { mapX, top, mapX + splitter, boundsPx.bottom };
+    //  A restored share under the hex view is cut back so the fields have
+    //  room for their header and BlockFieldsView::kLeastRows rows. A drag
+    //  afterward can make them shorter.
+    if (m_isRestoring && !f.isFieldsBeside && !in.isCollapsed && blockH > 0)
+    {
+        leastH      = m_hexPane.GetFields().MeasureLeastHeightPx() + scaler.ToPx ((int) BlockInspectorLayout::kSplitterDip);
+        in.hexShare = std::max (BlockPanelSplitters::kMinHex, std::min (in.hexShare, 1.0f - (float) leastH / (float) blockH));
 
-    m_nav.GetTree().SetDpi (scaler.GetDpi());
-    m_nav.GetTree().Layout ({ boundsPx.left + pad, top + pad, treeX, boundsPx.bottom - pad }, scaler);
-    m_nav.GetList().SetDpi (scaler.GetDpi());
+        m_splitters.FitHexAbove (in.hexShare);
+        m_isRestoring = false;
+    }
 
-    m_listShare = std::clamp (m_listShare, kMinList, kMaxList);
+    f        = BlockInspectorLayout::Plan (in, scaler);
+    m_frames = f;
 
-    LayoutMiddle ({ m_treeSplitterPx.right + pad, top + pad, mapX - pad, boundsPx.bottom - pad }, scaler);
-    LayoutGrid   ({ m_splitterPx.right + pad, top + pad, boundsPx.right - pad, boundsPx.bottom - pad }, scaler);
+    m_splitters.SetBarRect (BlockPanelSplitters::Bar::Map,  f.columnSplitter);
+    m_splitters.SetBarRect (BlockPanelSplitters::Bar::Tabs, f.tabsSplitter);
+    m_splitters.SetBarRect (BlockPanelSplitters::Bar::Hex,  f.hexSplitter);
+
+    m_toolbar.Layout (f.toolbar, (int) f.rightColumn.left, scaler);
+    m_strip->Layout  (f.strip, scaler);
+
+    m_imageTabs->Place (f.imageTabs, f.partitionBar, scaler);
+    m_imageTabs->SetVisible (!IsRectEmpty (&f.imageTabs) || !IsRectEmpty (&f.partitionBar));
+
+    LayoutMap (f.map, scaler);
+    m_imageTabs->SetMapArea (m_map->GetBounds());
+
+    LayoutNotices (f.notice, scaler);
+
+    LayoutTabs (f, scaler);
+
+    (void) m_header.Layout (f.header, f.header.top, m_jobs.IsLongJob(), scaler);
+    m_hexPane.Layout (f.hex, f.fields, scaler);
+    m_buttons.Layout (f.hex, f.fields, m_hexPane.IsComparing(), m_hexPane.GetPairFrames().titleA.top, scaler);
 }
 
 
@@ -1263,25 +1673,229 @@ void BlockInspectorPanel::Layout (const RECT & boundsPx, const DxuiDpiScaler & s
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  BlockInspectorPanel::LayoutGrid
+//  BlockInspectorPanel::GetFitMapPx
+//
+//  Until the map bar is dragged or restored, the left column is as wide as
+//  the contents list's columns, within the bar's range. Zero means the
+//  map's share sets the width.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int BlockInspectorPanel::GetFitMapPx (const DxuiDpiScaler & scaler)
+{
+    RECT  bounds = GetBounds();
+    int   width  = (int) (bounds.right - bounds.left) - 2 * scaler.ToPx ((int) BlockInspectorLayout::kPadDip);
+    int   fit    = 0;
+
+
+
+    if (m_splitters.IsMapMoved() || width <= 0)
+    {
+        return 0;
+    }
+
+    fit = m_contents.MeasureFitWidthPx();
+
+    if (fit <= 0)
+    {
+        return 0;
+    }
+
+    return std::clamp (fit, (int) ((float) width * BlockPanelSplitters::kMinMap), (int) ((float) width * BlockPanelSplitters::kMaxMap));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorPanel::SetFieldsPlace
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockInspectorPanel::SetFieldsPlace (BlockInspectorLayout::FieldsPlace place)
+{
+    m_fieldsPlace = place;
+
+    if (m_scaler.GetDpi() != 0)
+    {
+        Layout (GetBounds(), m_scaler);
+    }
+
+    NotifyChanged();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorPanel::SetPanes
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockInspectorPanel::SetPanes (const BlockPanes & panes)
+{
+    m_splitters.SetPanes ((float) panes.mapShare, (float) panes.tabsShare, (float) panes.hexShare, panes.isFieldsCollapsed);
+    m_isRestoring = true;
+
+    if (m_scaler.GetDpi() != 0)
+    {
+        Layout (GetBounds(), m_scaler);
+    }
+
+    NotifyChanged();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorPanel::GetPanes
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockInspectorPanel::GetPanes (BlockPanes & inOut) const
+{
+    float  map  = 0.0f;
+    float  tabs = 0.0f;
+    float  hex  = 0.0f;
+
+
+
+    m_splitters.GetPanes (map, tabs, hex);
+
+    inOut.mapShare          = map;
+    inOut.tabsShare         = tabs;
+    inOut.hexShare          = hex;
+    inOut.isFieldsCollapsed = m_splitters.IsCollapsed();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorPanel::OnAreaButton
+//
+//  The fields' button moves the fields to the other place, which then
+//  applies whatever the width. The images' button stacks views that are
+//  side by side, and puts stacked views side by side, as the hex menu's "Second
+//  image" items do.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BlockInspectorPanel::OnAreaButton (const DxuiMouseEvent & ev)
+{
+    BlockAreaButtons::Press  press = m_buttons.GetPress (ev);
+
+
+
+    if (press == BlockAreaButtons::Press::Fields)
+    {
+        SetFieldsPlace (m_frames.isFieldsBeside ? BlockInspectorLayout::FieldsPlace::Below : BlockInspectorLayout::FieldsPlace::Beside);
+        return true;
+    }
+
+    if (press == BlockAreaButtons::Press::Images)
+    {
+        m_hexPane.ToggleArrangement();
+        Layout (GetBounds(), m_scaler);
+        NotifyChanged();
+        return true;
+    }
+
+    return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorPanel::LayoutTabs
+//
+//  The tabs at the left of their row and the search box at its right, the
+//  search box as tall as a header row; under them, Contents or the
+//  Differences list.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockInspectorPanel::LayoutTabs (const BlockInspectorLayout::Frames & f, const DxuiDpiScaler & scaler)
+{
+    int                        tabW   = scaler.ToPx (InspectorMetrics::kMinSegmentDip);
+    int                        tabH   = std::min (scaler.ToPx (InspectorMetrics::kSelectorDip), (int) (f.tabs.bottom - f.tabs.top));
+    int                        tabTop = f.tabs.top + (f.tabs.bottom - f.tabs.top - tabH) / 2;
+    int                        boxH   = std::min (scaler.ToPx ((int) BlockHeaderView::kRowDip), (int) (f.search.bottom - f.search.top));
+    int                        boxTop = f.search.top + (f.search.bottom - f.search.top - boxH) / 2;
+    bool                       isDiff = IsDifferencesShown();
+    bool                       isList = m_tab == Tab::Issues;
+    size_t                     count  = m_issues->GetIssues().size();
+    vector<std::wstring>       labels = { L"Contents", L"Issues" };
+
+
+
+    if (m_model->IsComparing())
+    {
+        labels.push_back (L"Differences");
+    }
+
+    if (labels != m_tabs->GetSegments())
+    {
+        m_tabs->SetSegments (labels);
+    }
+
+    for (size_t i = 0; i < labels.size(); i++)
+    {
+        tabW = std::max (tabW, scaler.ToPx (static_cast<int> (std::ceil (labels[i].size() * InspectorMetrics::kCharWidthDip)) + InspectorMetrics::kSegmentPadDip +
+                                            (i == 1 ? InspectorMetrics::kBadgeRoomDip : 0)));
+    }
+
+    m_tabs->SetBadge    (1, count > 0 ? std::to_wstring (count) : std::wstring(), DxuiSeverity::Error, m_viewContext.palette.colors.sectorBad);
+    m_tabs->SetSelected (isDiff ? 2 : isList ? 1 : 0);
+    m_tabs->Layout      ({ f.tabs.left, tabTop, std::min ((int) f.tabs.right, (int) f.tabs.left + tabW * (int) labels.size()), tabTop + tabH }, scaler);
+
+    m_contents.GetSearch().Layout ({ f.search.left, boxTop, f.search.right, boxTop + boxH }, scaler);
+
+    m_contents.GetList().SetVisible (!isDiff && !isList);
+    m_contents.GetList().Layout     (f.tabContent, scaler);
+
+    m_issues->SetVisible (isList);
+    m_issues->Layout     (f.tabContent, scaler);
+
+    m_diffs->SetVisible (isDiff);
+    m_diffs->Layout     (f.tabContent, scaler);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorPanel::LayoutMap
 //
 //  The grid fills its column above a band at the bottom, for the overlays
 //  and the zoom, so the groups don't cover blocks.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void BlockInspectorPanel::LayoutGrid (const RECT & column, const DxuiDpiScaler & scaler)
+void BlockInspectorPanel::LayoutMap (const RECT & column, const DxuiDpiScaler & scaler)
 {
     int                  inset  = scaler.ToPx (s_kInsetDip);
     int                  group  = scaler.ToPx (s_kGroupDip);
     int                  pad    = scaler.ToPx (s_kGroupPadDip);
     int                  gap    = scaler.ToPx (s_kGroupGapDip);
-    int                  icon   = scaler.ToPx (s_kIconDip);
     int                  band   = group + 2 * inset;
     int                  left   = column.left + inset;
     int                  right  = column.right - inset;
     int                  bottom = column.bottom - inset;
-    int                  zoomW  = 3 * pad + 2 * icon;
     int                  chipsW = 2 * pad;
     int                  x      = 0;
     int                  w      = 0;
@@ -1289,136 +1903,24 @@ void BlockInspectorPanel::LayoutGrid (const RECT & column, const DxuiDpiScaler &
 
 
 
-    for (OverlayChip * chip : { m_filesChip, m_diffsChip })
+    for (OverlayChip * chip : { m_issuesChip, m_filesChip, m_diffsChip })
     {
         chipsW += (chip->IsVisible() && text != nullptr) ? chip->GetWidthPx (*text, scaler) + gap : 0;
     }
 
-    m_map->Layout ({ column.left, column.top + inset, column.right, column.bottom - band }, scaler);
+    m_map->Layout ({ column.left, column.top + inset, column.right, std::max ((int) column.top + inset, (int) column.bottom - band) }, scaler);
 
     m_chipsGroup->Layout ({ left, bottom - group, left + chipsW, bottom }, scaler);
     x = left + pad;
 
-    for (OverlayChip * chip : { m_filesChip, m_diffsChip })
+    for (OverlayChip * chip : { m_issuesChip, m_filesChip, m_diffsChip })
     {
         w = (chip->IsVisible() && text != nullptr) ? chip->GetWidthPx (*text, scaler) : 0;
         chip->Layout ({ x, bottom - group + pad, x + w, bottom - pad }, scaler);
         x += (w > 0) ? w + gap : 0;
     }
 
-    x = right - zoomW;
-    m_zoomGroup->Layout ({ x, bottom - group, right, bottom }, scaler);
-    m_zoomOut->Layout   ({ x + pad, bottom - group + pad, x + pad + icon, bottom - pad }, scaler);
-    m_zoomIn->Layout    ({ right - pad - icon, bottom - group + pad, right - pad, bottom - pad }, scaler);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BlockInspectorPanel::LayoutMiddle
-//
-//  The list at the top, then a splitter, then the current block: its title
-//  row with Copy block at its right end, the field line, the edit bar or
-//  a long job's progress row, then the hex view beside the fields, with a
-//  splitter between them.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void BlockInspectorPanel::LayoutMiddle (const RECT & column, const DxuiDpiScaler & scaler)
-{
-    int   pad      = scaler.ToPx ((int) kPadDip);
-    int   row      = scaler.ToPx ((int) kRowDip);
-    int   line     = scaler.ToPx ((int) kLineDip);
-    int   button   = scaler.ToPx ((int) kButtonDip);
-    int   splitter = scaler.ToPx ((int) kSplitterDip);
-    int   listEnd  = column.top + (int) ((column.bottom - column.top) * m_listShare);
-    int   y        = 0;
-    int   hexEnd   = 0;
-    int   barH     = m_isLongJob ? row : m_editBar->GetHeightPx ((int) (column.right - column.left), scaler);
-    bool  isRow    = barH > 0;
-
-
-
-    m_laidOutLevel = (int) m_nav.GetPlace().kind;
-
-    m_nav.GetList().SetVisible (true);
-    m_nav.GetList().Layout ({ column.left, column.top, column.right, listEnd }, scaler);
-
-    m_listSplitterPx = { column.left, listEnd + pad / 2, column.right, listEnd + pad / 2 + splitter };
-    y                = m_listSplitterPx.bottom + pad / 2;
-
-    for (IDxuiControl * control : { (IDxuiControl *) m_previous, (IDxuiControl *) m_next, (IDxuiControl *) m_copy, (IDxuiControl *) m_hex, (IDxuiControl *) m_fields })
-    {
-        control->SetVisible (true);
-    }
-
-    m_editBar->SetVisible (!m_isLongJob && barH > 0);
-
-    m_previous->Layout ({ column.left, y, column.left + row, y + row }, scaler);
-    m_next->Layout     ({ column.left + row, y, column.left + 2 * row, y + row }, scaler);
-    m_titleRect = { column.left + 2 * row + pad, y, column.right - button - pad, y + row };
-    m_copy->Layout ({ column.right - button, y, column.right, y + row }, scaler);
-    y += row + pad;
-
-    m_fieldRect = { column.left, y, column.right, y + line };
-    y += line + pad;
-
-    m_rowRect = { column.left, y, column.right, y + barH };
-
-    m_editBar->Layout ({ column.left, y, column.right, y + barH }, scaler);
-    m_cancel->Layout  ({ column.right - button, y, column.right, y + row }, scaler);
-    y = m_rowRect.bottom + (isRow ? pad : 0);
-
-    m_hexShare = std::clamp (m_hexShare, kMinHex, kMaxHex);
-    hexEnd     = (int) column.left + (int) ((column.right - column.left) * m_hexShare);
-
-    m_hexSplitterPx = { hexEnd + pad / 2 - splitter / 2, y, hexEnd + pad / 2 + splitter / 2 + 1, std::max (y, (int) column.bottom) };
-
-    m_hex->Layout    ({ column.left, y, hexEnd, std::max (y, (int) column.bottom) }, scaler);
-    m_fields->Layout ({ hexEnd + pad, y, column.right, std::max (y, (int) column.bottom) }, scaler);
-    FitHexRows (hexEnd - (int) column.left);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BlockInspectorPanel::UpdateFieldTip
-//
-//  As Casso Explorer's tree draws a name its pane cuts off: the field row
-//  under the pointer whole, laid over the row and on over the map, at
-//  once, with the pointer passing through to the row. A press, the wheel
-//  or leaving the row hides it.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void BlockInspectorPanel::UpdateFieldTip (const DxuiMouseEvent & ev)
-{
-    int   row = -1;
-    RECT  box = {};
-
-
-
-    if (ev.kind == DxuiMouseEventKind::Move && m_text != nullptr && m_theme != nullptr)
-    {
-        row = m_fields->FindRowAt (ev.positionDip);
-    }
-
-    if (row < 0 || !m_fields->GetClippedRowRect (row, *m_text, box))
-    {
-        m_fieldTip.Hide();
-        return;
-    }
-
-    m_fieldTip.Show (box, m_theme->BackgroundElevated() | 0xFF000000u, [this, row] (IDxuiPainter & painter, IDxuiTextRenderer & text)
-    {
-        m_fields->PaintRowTip (row, painter, text, *m_theme);
-    });
+    m_zoomControl->PlaceInRow ({ right - scaler.ToPx (DxuiZoomControl::kWidthDip), bottom - group, right, bottom }, column, scaler);
 }
 
 
@@ -1429,69 +1931,45 @@ void BlockInspectorPanel::UpdateFieldTip (const DxuiMouseEvent & ev)
 //
 //  BlockInspectorPanel::FitFields
 //
-//  For each new block, the splitter is moved so the fields list is as wide
+//  For the first block, until the hex bar is dragged or restored, the
+//  splitter is moved so the fields list is as wide
 //  as its rows, within the splitter's range, with room left in the hex view
-//  for at least kMinHexBytes in a row.
+//  for at least BlockHexPane::kMinHexBytes in a row.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void BlockInspectorPanel::FitFields()
 {
-    RECT  list   = m_nav.GetList().GetBounds();
-    int   width  = (int) (list.right - list.left);
-    int   pad    = m_scaler.ToPx ((int) kPadDip);
-    int   bytes  = m_hex->GetBytesPerRow();
-    int   hexMin = 0;
+    int  width    = (int) (m_frames.blockArea.right - m_frames.blockArea.left);
+    int  height   = (int) (m_frames.blockArea.bottom - m_frames.blockArea.top);
+    int  pad      = m_scaler.ToPx ((int) BlockInspectorLayout::kPadDip);
+    int  splitter = m_scaler.ToPx ((int) BlockInspectorLayout::kSplitterDip);
+    int  hexMin   = 0;
+    int  fieldsH  = 0;
 
 
 
-    if (m_text == nullptr || width <= 0 || m_scaler.GetDpi() == 0)
+    if (m_text == nullptr || width <= 0 || height <= 0 || m_scaler.GetDpi() == 0 || m_splitters.IsCollapsed() || m_splitters.IsHexMoved())
     {
         return;
     }
 
-    m_hex->SetBytesPerRow (kMinHexBytes);
-    hexMin = m_hex->GetContentWidthPx() > 0 ? m_hex->GetContentWidthPx() + m_scaler.ToPx ((int) kHexScrollDip) : 0;
-    m_hex->SetBytesPerRow (bytes);
-
-    m_hexShare = std::clamp ((float) (width - pad - m_fields->MeasureWidthPx (*m_text)) / (float) width, std::max (kMinHex, (float) hexMin / (float) width), kMaxHex);
-    Layout (GetBounds(), m_scaler);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BlockInspectorPanel::FitHexRows
-//
-//  The most bytes in a row, of 16, 8 and 4, whose columns fit the hex
-//  view's width, so no scroll bar across is drawn. Before the view has
-//  measured its text, the rows stay as they are.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void BlockInspectorPanel::FitHexRows (int widthPx)
-{
-    int  room  = widthPx - m_scaler.ToPx ((int) kHexScrollDip);
-    int  bytes = m_hex->GetBytesPerRow();
-
-
-
-    for (int count : { 16, 8, 4 })
+    if (m_frames.isFieldsBeside)
     {
-        m_hex->SetBytesPerRow (count);
-        bytes = count;
+        hexMin = m_hexPane.MeasureMinHexPx (m_scaler);
 
-        if (m_hex->GetContentWidthPx() == 0 || m_hex->GetContentWidthPx() <= room)
-        {
-            break;
-        }
+        m_splitters.FitHex ((float) (width - pad - m_hexPane.GetFields().MeasureWidthPx (*m_text)) / (float) width, (float) hexMin / (float) width);
+    }
+    else
+    {
+        //  Under the hex view, the fields are as tall as their rows, no
+        //  shorter than BlockFieldsView::kLeastRows rows.
+        fieldsH = std::max (m_hexPane.GetFields().MeasureHeightPx(), m_hexPane.GetFields().MeasureLeastHeightPx());
+
+        m_splitters.FitHexAbove ((float) (height - splitter - fieldsH) / (float) height);
     }
 
-    m_hex->SetBytesPerRow (bytes);
-    m_hexContentPx = m_hex->GetContentWidthPx();
+    Layout (GetBounds(), m_scaler);
 }
 
 
@@ -1502,66 +1980,59 @@ void BlockInspectorPanel::FitHexRows (int widthPx)
 //
 //  BlockInspectorPanel::GetHexTooltip
 //
-//  A byte's offset, then its field and the field's value, then what the
-//  byte's color marks: a link to another block, an edit not yet written,
-//  or a byte that differs from the other image.
+//  How images are compared, over the comparison infobar's icon; what a
+//  button over the block area does; a file strip extent's blocks; or a
+//  byte's offset, then its field and the field's value, then what the
+//  byte's color marks.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool BlockInspectorPanel::GetHexTooltip (POINT pointPx, std::wstring & outText, RECT & outAnchorPx, vector<DxuiTooltipSwatch> & outSwatches) const
 {
-    DxuiHexView::HitResult  hit   = m_hex->IsVisible() ? m_hex->HitTestPoint (pointPx) : DxuiHexView::HitResult();
-    uint8_t                 mark  = BlockHexSource::kMarkNone;
-    const BlockField      * field = nullptr;
-    std::wstring            note;
-    std::wstring            other;
+    RECT  icon = m_compareNotice != nullptr ? m_compareNotice->GetIconBounds() : RECT {};
 
 
 
-    if (!hit.hit || hit.offset >= m_source.GetByteCount())
+    if (m_compareNotice != nullptr && m_compareNotice->IsVisible() && PtInRect (&icon, pointPx) != FALSE)
     {
-        return false;
+        outText     = BlockDifferenceText::GetMethodTip();
+        outAnchorPx = icon;
+        return true;
     }
 
-    m_source.ReadMarks (hit.offset, std::span<uint8_t> (&mark, 1));
-
-    //  A split pointer's high byte lies outside its field, at pairOffset.
-    for (const BlockField & candidate : m_fields->GetFields())
-    {
-        if (field == nullptr && (candidate.Contains ((uint32_t) hit.offset) || candidate.pairOffset == (int) hit.offset))
-        {
-            field = &candidate;
-        }
-    }
-
-    other   = m_model->IsComparing() ? fs::path (m_model->GetOther()->GetPath()).filename().wstring() : std::wstring();
-    outText = std::format (L"Byte ${:03X}", hit.offset);
-
-    if (field != nullptr)
-    {
-        outText += L"\n" + field->label + (field->value.empty() ? L"" : L": " + field->value);
-    }
-
-    note = mark == BlockHexSource::kMarkLink    ? (field != nullptr && field->link != BlockField::kNoLink ? L"Links to block " + NumberFormat::FormatInteger (field->link) + L". Click to open it." : L"Links to another block")
-         : mark == BlockHexSource::kMarkChanged ? L"Changed, not yet written"
-         : mark == BlockHexSource::kMarkDiffers ? L"Differs from " + other
-         : mark == BlockHexSource::kMarkField   ? L"In the field under the pointer in the field list"
-         :                                        L"";
-
-    if (!note.empty())
-    {
-        outText += L"\n" + note;
-        outSwatches = { { (int) std::count (outText.begin(), outText.end(), L'\n'),
-                          mark == BlockHexSource::kMarkLink ? s_kLinkColor : mark == BlockHexSource::kMarkChanged ? s_kChangedColor : mark == BlockHexSource::kMarkDiffers ? s_kDiffersColor : s_kFieldColor } };
-    }
-    else
+    if (m_buttons.GetTooltip (pointPx, { m_frames.isFieldsBeside, m_hexPane.GetPairFrames().isSide }, outText, outAnchorPx))
     {
         outSwatches.clear();
+        return true;
     }
 
-    outAnchorPx = { pointPx.x, pointPx.y, pointPx.x + 1, pointPx.y + 1 };
+    if (m_header.GetTooltip (pointPx, outText, outAnchorPx))
+    {
+        outSwatches.clear();
+        return true;
+    }
 
-    return true;
+    if (m_hexPane.GetFields().GetTooltip (pointPx, outText, outAnchorPx))
+    {
+        return true;
+    }
+
+    return m_hexPane.GetTooltip (pointPx, *m_model, outText, outAnchorPx, outSwatches);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorPanel::GetStripTooltip
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BlockInspectorPanel::GetStripTooltip (POINT pointPx, std::wstring & outText, RECT & outAnchorPx) const
+{
+    return m_strip->GetTooltip (pointPx, outText, outAnchorPx);
 }
 
 
@@ -1576,154 +2047,47 @@ bool BlockInspectorPanel::GetHexTooltip (POINT pointPx, std::wstring & outText, 
 
 void BlockInspectorPanel::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
 {
-    painter.FillRect ((float) m_splitterPx.left, (float) m_splitterPx.top, (float) (m_splitterPx.right - m_splitterPx.left), (float) (m_splitterPx.bottom - m_splitterPx.top),
-                      m_isSplitting ? theme.Accent() : theme.Divider());
-    painter.FillRect ((float) m_treeSplitterPx.left, (float) m_treeSplitterPx.top, (float) (m_treeSplitterPx.right - m_treeSplitterPx.left),
-                      (float) (m_treeSplitterPx.bottom - m_treeSplitterPx.top), m_isTreeSplitting ? theme.Accent() : theme.Divider());
-    painter.FillRect ((float) m_listSplitterPx.left, (float) (m_listSplitterPx.top + m_listSplitterPx.bottom) / 2.0f, (float) (m_listSplitterPx.right - m_listSplitterPx.left),
-                      1.0f, m_isListSplitting ? theme.Accent() : theme.Divider());
-    painter.FillRect ((float) (m_hexSplitterPx.left + m_hexSplitterPx.right) / 2.0f, (float) m_hexSplitterPx.top, 1.0f, (float) (m_hexSplitterPx.bottom - m_hexSplitterPx.top),
-                      m_isHexSplitting ? theme.Accent() : theme.Divider());
+    bool  isOpen = m_model != nullptr && m_model->IsOpen();
+
+
+
+    //  Opening a Contents row can widen the list, and the column with it.
+    if (isOpen && m_scaler.GetDpi() != 0 && GetFitMapPx (m_scaler) != m_mapPx)
+    {
+        Layout (GetBounds(), m_scaler);
+    }
+
+    m_hexPane.SetTheme (theme, m_viewContext.palette.colors);
+    m_splitters.Paint (painter, theme);
+
+    if (isOpen)
+    {
+        m_hexPane.PaintPanel (painter, m_scaler);
+    }
 
     DxuiPanel::Paint (painter, text, theme);
-    PaintHeader (painter, text, theme);
+    m_header.Paint (painter, text, theme, m_scaler, m_jobs, isOpen);
 
-    //  The hex view measures its text as it paints, so its rows are fitted
-    //  again once their width is known.
-    if (m_hex->GetContentWidthPx() != m_hexContentPx)
+    if (isOpen)
     {
-        FitHexRows ((int) (m_hex->GetBounds().right - m_hex->GetBounds().left));
-
-        if (m_onChanged)
-        {
-            m_onChanged();
-        }
+        m_hexPane.PaintTitles (text, *m_model, m_scaler);
+        m_buttons.Paint (painter, { m_frames.isFieldsBeside, m_hexPane.GetPairFrames().isSide }, theme, m_hexPane.GetPanelTheme(), m_scaler);
     }
 
-    if (m_isLongJob)
+    m_imageTabs->PaintOverlay (painter, theme);
+
+    if (m_hexPane.RefitRows())
     {
-        PaintProgress (painter, text, theme);
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BlockInspectorPanel::PaintHeader
-//
-//  "Block 2" and its capsules after it, in the status band's chip style:
-//  Free or Used, the role, and the files. Capsules that don't fit are left
-//  out. Then the field line.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void BlockInspectorPanel::PaintHeader (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
-{
-    constexpr float     kChipPadDip    = 8.0f;
-    constexpr float     kChipHeightDip = 20.0f;
-    constexpr uint32_t  kBadColor      = 0xFFE03C3C;
-
-
-
-    float    font   = m_scaler.ToPxf (kFontDip);
-    float    title  = m_scaler.ToPxf (kTitleDip);
-    float    chipH  = m_scaler.ToPxf (kChipHeightDip);
-    float    chipP  = m_scaler.ToPxf (kChipPadDip);
-    float    gap    = m_scaler.ToPxf (kPadDip);
-    float    top    = (float) m_titleRect.top;
-    float    height = (float) (m_titleRect.bottom - m_titleRect.top);
-    float    chipY  = top + (height - chipH) / 2.0f;
-    float    x      = (float) m_titleRect.left;
-    float    w      = 0.0f;
-    float    h      = 0.0f;
-    HRESULT  hr     = S_OK;
-
-
-
-    if (m_model == nullptr || !m_model->IsOpen() || m_title.empty())
-    {
-        return;
+        Layout (GetBounds(), m_scaler);
+        NotifyChanged();
     }
 
-    hr = text.MeasureStringWeighted (m_title.c_str(), title, DxuiTheme::kBodyFace, DxuiFontWeight::SemiBold, w, h);
-    IGNORE_RETURN_VALUE (hr, S_OK);
-
-    hr = text.DrawString (m_title.c_str(), x, top, w + 1.0f, height, theme.Foreground(), title, DxuiTheme::kBodyFace,
-                          DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::SemiBold, false);
-    IGNORE_RETURN_VALUE (hr, S_OK);
-
-    x += w + gap;
-
-    for (const Capsule & capsule : m_capsules)
+    //  The views measure their rows as they paint, so the blocks in view are
+    //  known only now; any not drawn yet are loaded and drawn.
+    if (isOpen && !IsBusy() && m_hexPane.IsMissingBlocks())
     {
-        text.MeasureString (capsule.text.c_str(), font, DxuiTheme::kBodyFace, w, h);
-        w += 2 * chipP;
-
-        if (x + w > m_titleRect.right)
-        {
-            break;
-        }
-
-        painter.FillRoundedRect    (x, chipY, w, chipH, chipH / 2, theme.ButtonIdle());
-        painter.OutlineRoundedRect (x, chipY, w, chipH, chipH / 2, m_scaler.ToPxf (1.0f), capsule.isBad ? kBadColor : theme.ButtonBorder());
-
-        hr = text.DrawString (capsule.text.c_str(), x, chipY, w, chipH, capsule.isBad ? kBadColor : theme.Foreground(), font, DxuiTheme::kBodyFace,
-                              DxuiTextHAlign::Center, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
-        IGNORE_RETURN_VALUE (hr, S_OK);
-
-        x += w + gap / 2;
+        Refresh();
     }
-
-    hr = text.DrawString (m_fieldLine.c_str(), (float) m_fieldRect.left, (float) m_fieldRect.top, (float) (m_fieldRect.right - m_fieldRect.left),
-                          (float) (m_fieldRect.bottom - m_fieldRect.top), theme.Foreground(), font, DxuiTheme::kBodyFace, DxuiTextHAlign::Left,
-                          DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
-    IGNORE_RETURN_VALUE (hr, S_OK);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BlockInspectorPanel::PaintProgress
-//
-//  A long job's bar and label in the row above the hex view. A job with no
-//  count yet has an empty bar.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void BlockInspectorPanel::PaintProgress (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
-{
-    constexpr float  kBarHighDip = 8.0f;
-    constexpr int    kPercent    = 100;
-
-
-
-    float         left   = (float) m_rowRect.left;
-    float         top    = (float) m_rowRect.top;
-    float         height = (float) (m_rowRect.bottom - m_rowRect.top);
-    float         barW   = m_scaler.ToPxf (kBarDip);
-    float         barH   = m_scaler.ToPxf (kBarHighDip);
-    float         barTop = top + (height - barH) / 2.0f;
-    double        share  = m_jobTotal > 0 ? std::min (1.0, (double) m_jobDone / (double) m_jobTotal) : 0.0;
-    std::wstring  label  = m_jobTotal > 0 ? std::format (L"{} ({}%)", m_jobLabel, (int) (share * kPercent)) : m_jobLabel;
-    float         textX  = left + barW + m_scaler.ToPxf (kPadDip);
-    float         textW  = (float) m_rowRect.right - textX - m_scaler.ToPxf (kButtonDip + kPadDip);
-    HRESULT       hr     = S_OK;
-
-
-
-    painter.FillRoundedRect    (left, barTop, barW, barH, barH / 2, theme.ButtonIdle());
-    painter.FillRoundedRect    (left, barTop, (float) (barW * share), barH, barH / 2, theme.Accent());
-    painter.OutlineRoundedRect (left, barTop, barW, barH, barH / 2, 1.0f, theme.ButtonBorder());
-
-    hr = text.DrawString (label.c_str(), textX, top, std::max (0.0f, textW), height, theme.Foreground(), m_scaler.ToPxf (kFontDip), s_kpszFont,
-                          DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
-    IGNORE_RETURN_VALUE (hr, S_OK);
 }
 
 
@@ -1734,170 +2098,64 @@ void BlockInspectorPanel::PaintProgress (IDxuiPainter & painter, IDxuiTextRender
 //
 //  BlockInspectorPanel::OnMouse
 //
-//  The splitter moves between the columns. A press on the hex view focuses
-//  it. While a job is queued or running, only Cancel gets mouse events, so
-//  pointing at the grid or a field doesn't read the model.
+//  The splitters move between the parts. A press moves the keyboard focus
+//  to the control under it. While a job is queued or running, only Cancel
+//  gets mouse events, so pointing at the grid or a field doesn't read the
+//  model.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool BlockInspectorPanel::OnMouse (const DxuiMouseEvent & ev)
 {
-    RECT  cancel = m_cancel->GetBounds();
-    RECT  map    = m_map->GetBounds();
-    RECT  bounds = GetBounds();
+    RECT                        cancel  = m_header.GetCancel().GetBounds();
+    RECT                        map     = m_map->GetBounds();
+    RECT                        bounds  = GetBounds();
+    bool                        isMoved = false;
+    BlockPanelSplitters::Areas  areas   = { bounds, { m_frames.mapColumn.left, m_frames.tabContent.top, m_frames.mapColumn.right, m_frames.mapColumn.bottom },
+                                            m_frames.blockArea, m_frames.isFieldsBeside, m_hexPane.GetFields().MeasureLeastHeightPx() };
 
 
 
     if (IsBusy())
     {
-        return m_cancel->IsVisible() && PtInRect (&cancel, ev.positionDip) ? DxuiPanel::OnMouse (ev) : true;
+        return m_header.GetCancel().IsVisible() && PtInRect (&cancel, ev.positionDip) ? DxuiPanel::OnMouse (ev) : true;
     }
 
-    UpdateFieldTip (ev);
-
-    if (ev.kind == DxuiMouseEventKind::Down && ev.button == DxuiMouseButton::Left && PtInRect (&m_treeSplitterPx, ev.positionDip))
+    if (m_toolbar.OnMouse (ev))
     {
-        m_isTreeSplitting = true;
+        NotifyChanged();
         return true;
     }
 
-    if (m_isTreeSplitting && ev.kind == DxuiMouseEventKind::Move && bounds.right > bounds.left)
+    if (m_mouseOwner == nullptr && m_splitters.OnMouse (ev, areas, isMoved))
     {
-        m_treeShare = std::clamp ((float) (ev.positionDip.x - bounds.left) / (float) (bounds.right - bounds.left), kMinTree, kMaxTree);
-        Layout (bounds, m_scaler);
-
-        if (m_onChanged)
+        if (isMoved)
         {
-            m_onChanged();
-        }
-
-        return true;
-    }
-
-    if (m_isTreeSplitting && ev.kind == DxuiMouseEventKind::Up)
-    {
-        m_isTreeSplitting = false;
-        return true;
-    }
-
-    if (ev.kind == DxuiMouseEventKind::Down && ev.button == DxuiMouseButton::Left && PtInRect (&m_hexSplitterPx, ev.positionDip))
-    {
-        m_isHexSplitting = true;
-        return true;
-    }
-
-    if (m_isHexSplitting && ev.kind == DxuiMouseEventKind::Move)
-    {
-        RECT  list = m_nav.GetList().GetBounds();
-
-        if (list.right > list.left)
-        {
-            m_hexShare = std::clamp ((float) (ev.positionDip.x - list.left) / (float) (list.right - list.left), kMinHex, kMaxHex);
             Layout (bounds, m_scaler);
-
-            if (m_onChanged)
-            {
-                m_onChanged();
-            }
+            NotifyChanged();
         }
 
         return true;
     }
 
-    if (m_isHexSplitting && ev.kind == DxuiMouseEventKind::Up)
+    if (m_mouseOwner == nullptr && OnAreaButton (ev))
     {
-        m_isHexSplitting = false;
         return true;
-    }
-
-    if (ev.kind == DxuiMouseEventKind::Down && ev.button == DxuiMouseButton::Left && PtInRect (&m_listSplitterPx, ev.positionDip))
-    {
-        m_isListSplitting = true;
-        return true;
-    }
-
-    if (m_isListSplitting && ev.kind == DxuiMouseEventKind::Move)
-    {
-        RECT  list = m_nav.GetList().GetBounds();
-        int   foot = (int) bounds.bottom - m_scaler.ToPx ((int) kPadDip);
-
-        if (foot > list.top)
-        {
-            m_listShare = std::clamp ((float) (ev.positionDip.y - list.top) / (float) (foot - list.top), kMinList, kMaxList);
-            Layout (bounds, m_scaler);
-
-            if (m_onChanged)
-            {
-                m_onChanged();
-            }
-        }
-
-        return true;
-    }
-
-    if (m_isListSplitting && ev.kind == DxuiMouseEventKind::Up)
-    {
-        m_isListSplitting = false;
-        return true;
-    }
-
-    if (ev.kind == DxuiMouseEventKind::Down && ev.button == DxuiMouseButton::Left && PtInRect (&m_splitterPx, ev.positionDip))
-    {
-        m_isSplitting = true;
-        return true;
-    }
-
-    if (m_isSplitting && ev.kind == DxuiMouseEventKind::Move && bounds.right > bounds.left)
-    {
-        m_split = std::clamp ((float) (ev.positionDip.x - bounds.left) / (float) (bounds.right - bounds.left), kMinSplit, kMaxSplit);
-        Layout (bounds, m_scaler);
-
-        if (m_onChanged)
-        {
-            m_onChanged();
-        }
-
-        return true;
-    }
-
-    if (m_isSplitting && ev.kind == DxuiMouseEventKind::Up)
-    {
-        m_isSplitting = false;
-        return true;
-    }
-
-    //  A right-click on the address bar, while it isn't being edited, opens
-    //  its menu, as Casso Explorer's does.
-    if (ev.kind == DxuiMouseEventKind::Down && ev.button == DxuiMouseButton::Right && !m_nav.GetCrumbs().IsEditing())
-    {
-        RECT  crumbs = m_nav.GetCrumbs().GetBounds();
-
-        if (PtInRect (&crumbs, ev.positionDip))
-        {
-            m_nav.ShowAddressMenu (ev.positionDip.x, ev.positionDip.y, [this] ()
-            {
-                if (m_onPressed)
-                {
-                    m_onPressed (&m_nav.GetCrumbs());
-                }
-            });
-
-            return true;
-        }
     }
 
     //  A press moves the keyboard focus to the control under it, so the
-    //  address bar, the search box, the tree, the list and the hex view
-    //  each get keys once clicked, until a click elsewhere.
+    //  search box, Contents, the Differences list and the hex view each get
+    //  keys once clicked, until a click elsewhere.
     if (ev.kind == DxuiMouseEventKind::Down && m_onPressed)
     {
-        for (IDxuiControl * child : { (IDxuiControl *) m_hex, (IDxuiControl *) &m_nav.GetCrumbs(), (IDxuiControl *) &m_nav.GetSearch(),
-                                      (IDxuiControl *) &m_nav.GetTree(), (IDxuiControl *) &m_nav.GetList() })
+        for (IDxuiControl * child : { (IDxuiControl *) &m_hexPane.GetHexView(), (IDxuiControl *) &m_hexPane.GetHexViewB(), (IDxuiControl *) &m_contents.GetSearch(), (IDxuiControl *) &m_contents.GetList(), (IDxuiControl *) m_diffs,
+                                      (IDxuiControl *) m_issues, (IDxuiControl *) &m_hexPane.GetFields() })
         {
             RECT  r = child->GetBounds();
 
             if (child->IsVisible() && PtInRect (&r, ev.positionDip))
             {
+                m_isEditingB = child == (IDxuiControl *) &m_hexPane.GetHexViewB() ? true : child == (IDxuiControl *) &m_hexPane.GetHexView() ? false : m_isEditingB;
                 m_onPressed (child);
                 break;
             }
@@ -1914,7 +2172,8 @@ bool BlockInspectorPanel::OnMouse (const DxuiMouseEvent & ev)
 
     if (ev.kind == DxuiMouseEventKind::Wheel && !ev.ctrl)
     {
-        for (IDxuiControl * child : { (IDxuiControl *) m_hex, (IDxuiControl *) m_fields, (IDxuiControl *) &m_nav.GetList(), (IDxuiControl *) &m_nav.GetTree() })
+        for (IDxuiControl * child : { (IDxuiControl *) &m_hexPane.GetHexView(), (IDxuiControl *) &m_hexPane.GetHexViewB(), (IDxuiControl *) &m_hexPane.GetFields(), (IDxuiControl *) &m_contents.GetList(), (IDxuiControl *) m_diffs,
+                                      (IDxuiControl *) m_issues, (IDxuiControl *) m_strip })
         {
             RECT  r = child->GetBounds();
 
@@ -1927,7 +2186,91 @@ bool BlockInspectorPanel::OnMouse (const DxuiMouseEvent & ev)
         return false;
     }
 
-    return DxuiPanel::OnMouse (ev);
+    //  A press on a Contents row's arrow opens or closes the row.
+    if (m_contents.OnPress (ev))
+    {
+        NotifyChanged();
+        return true;
+    }
+
+    return RouteMouse (ev);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorPanel::RouteMouse
+//
+//  A press goes only to the child under it, front first, since a child
+//  that doesn't test its bounds would take a press meant for another. That
+//  child has the moves and the release that follow. A move with no press
+//  goes to every child, for their hover.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BlockInspectorPanel::RouteMouse (const DxuiMouseEvent & ev)
+{
+    IDxuiControl  * owner    = m_mouseOwner;
+    bool            consumed = false;
+
+
+
+    if (ev.kind == DxuiMouseEventKind::Down)
+    {
+        m_mouseOwner = FindChildAt (ev.positionDip);
+
+        return m_mouseOwner != nullptr && m_mouseOwner->OnMouse (ev);
+    }
+
+    if (owner == nullptr)
+    {
+        return DxuiPanel::OnMouse (ev);
+    }
+
+    if (ev.kind == DxuiMouseEventKind::Up)
+    {
+        m_mouseOwner = nullptr;
+    }
+
+    consumed = owner->OnMouse (ev);
+
+    return consumed;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorPanel::FindChildAt
+//
+//  The front visible, enabled child whose bounds have the point, or null.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+IDxuiControl * BlockInspectorPanel::FindChildAt (POINT point) const
+{
+    IDxuiControl  * child = nullptr;
+    RECT            r     = {};
+
+
+
+    for (size_t i = GetChildCount(); i > 0; i--)
+    {
+        child = GetChild (i - 1);
+        r     = child->GetBounds();
+
+        if (child->IsVisible() && child->IsEnabled() && PtInRect (&r, point))
+        {
+            return child;
+        }
+    }
+
+    return nullptr;
 }
 
 
@@ -1942,11 +2285,9 @@ bool BlockInspectorPanel::OnMouse (const DxuiMouseEvent & ev)
 
 LPCWSTR BlockInspectorPanel::GetCursorForPoint (POINT clientPx) const
 {
-    bool  isSplitter = PtInRect (&m_splitterPx, clientPx) || PtInRect (&m_treeSplitterPx, clientPx) || PtInRect (&m_hexSplitterPx, clientPx)
-                    || m_isSplitting || m_isTreeSplitting || m_isHexSplitting;
-    bool  isList     = PtInRect (&m_listSplitterPx, clientPx) || m_isListSplitting;
+    LPCWSTR  cursor = m_splitters.GetCursor (clientPx, m_frames.isFieldsBeside);
 
 
 
-    return isList ? IDC_SIZENS : isSplitter ? IDC_SIZEWE : DxuiPanel::GetCursorForPoint (clientPx);
+    return cursor != nullptr ? cursor : DxuiPanel::GetCursorForPoint (clientPx);
 }

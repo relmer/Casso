@@ -41,6 +41,39 @@ void A2retroNetDriveRow::Init (int number, std::shared_ptr<const DxuiIconImage> 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  A2retroNetDriveRow::MeasureHeightDip
+//
+//  The dropdown's line, then the status wrapped at the dropdown's width:
+//  one line at the least, and more for a long problem.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int A2retroNetDriveRow::MeasureHeightDip (int widthPx, const DxuiDpiScaler & scaler) const
+{
+    HRESULT  hr        = S_OK;
+    int      statusPx  = widthPx - scaler.ToPx (kNumberDip + kGapDip + kIconDip + kGapDip);
+    float    widthDip  = (float) statusPx * (float) DxuiDpiScaler::kBaseDpi / (float) scaler.GetDpi();
+    float    textDip   = 0.0f;
+    int      statusDip = ExplorerMetrics::kStackLabelHeightDip;
+
+
+
+    hr = m_status.MeasureWrappedDip (widthDip, textDip);
+
+    if (SUCCEEDED (hr))
+    {
+        statusDip = std::max (statusDip, (int) std::ceil (textDip));
+    }
+
+    return ExplorerMetrics::kStackFieldHeightDip + statusDip;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  A2retroNetDriveRow::Layout
 //
 //  The number, the icon and the dropdown on a line, and the status below
@@ -207,10 +240,14 @@ int A2retroNetDrivesPanel::Arrange (const RECT & bounds, const DxuiDpiScaler & s
     int  gap    = scaler.ToPx (kSectionGapDip);
     int  labelW = scaler.ToPx (kLabelWidthDip);
     int  half   = (bounds.left + bounds.right) / 2;
-    int  drives = m_parts.drives->MeasureHeightPx (scaler);
+    int  drives = 0;
     int  top    = bounds.top;
 
 
+
+    FitRowsToStatus (bounds.right - bounds.left, scaler);
+
+    drives = m_parts.drives->MeasureHeightPx (scaler);
 
     if (place)
     {
@@ -225,6 +262,35 @@ int A2retroNetDrivesPanel::Arrange (const RECT & bounds, const DxuiDpiScaler & s
     top += field + gap + drives + gap + line * 2;
 
     return top - bounds.top;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  A2retroNetDrivesPanel::FitRowsToStatus
+//
+//  Every row of the stack is the same height, so the row whose status
+//  wraps to the most lines sets the height of all of them. The stack pads
+//  each row's content on every side.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void A2retroNetDrivesPanel::FitRowsToStatus (int widthPx, const DxuiDpiScaler & scaler)
+{
+    int  rowPx  = widthPx - scaler.ToPx (DxuiReorderStack::kGripDip + DxuiReorderStack::kPaddingDip);
+    int  rowDip = 0;
+
+
+
+    for (const A2retroNetDriveRow & row : m_parts.rows)
+    {
+        rowDip = std::max (rowDip, row.MeasureHeightDip (rowPx, scaler));
+    }
+
+    m_parts.drives->SetRowHeightDip (rowDip + DxuiReorderStack::kPaddingDip * 2);
 }
 
 
@@ -313,9 +379,8 @@ void A2retroNetDrivesDialog::OnCreate()
         rows.push_back (&m_rows[drive]);
     }
 
-    m_drives.SetRowHeightDip (A2retroNetDriveRow::kHeightDip);
-    m_drives.SetRows         (rows);
-    m_drives.SetOnReorder    ([this] (size_t from, size_t to) { MoveDrive (from, to); });
+    m_drives.SetRows      (rows);
+    m_drives.SetOnReorder ([this] (size_t from, size_t to) { MoveDrive (from, to); });
 
     for (int count = 2; count <= A2retroNetConfig::kDrivesMax; count += 2)
     {
@@ -347,7 +412,7 @@ void A2retroNetDrivesDialog::OnCreate()
     m_notice.SetTextRole  (DxuiTextRole::Error);
     m_notice.SetTextAlign (DxuiTextHAlign::Left, DxuiTextVAlign::Top);
 
-    parts = { &m_numberLabel, &m_numberBox, &m_delayLabel, &m_delayBox, &m_drives, &m_notice };
+    parts = { &m_numberLabel, &m_numberBox, &m_delayLabel, &m_delayBox, &m_drives, &m_notice, m_rows };
 
     Load();
 
@@ -507,6 +572,10 @@ void A2retroNetDrivesDialog::Load()
 
 void A2retroNetDrivesDialog::Fill()
 {
+    HRESULT  hr = S_OK;
+
+
+
     for (int drive = 0; drive < A2retroNetConfig::kDrivesMax; drive++)
     {
         FillDrive (drive);
@@ -515,6 +584,14 @@ void A2retroNetDrivesDialog::Fill()
     m_drives.SetMovableCount ((size_t) m_config.number);
     m_numberBox.SetSelected  (m_config.number / 2 - 1);
     m_delayBox.SetSelected   (m_config.bootDelay);
+
+    //  A drive's status can wrap to more or fewer lines than before, which
+    //  changes the height of every row.
+    if (m_body != nullptr)
+    {
+        hr = FitHeightToContent();
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
 }
 
 

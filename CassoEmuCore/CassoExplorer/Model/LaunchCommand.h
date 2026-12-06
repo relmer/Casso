@@ -32,8 +32,13 @@ public:
     //  `--owner <decimal window>`, and `--title <prefix>` when there is one.
     static std::wstring  MakeCassoExplorerArguments (HWND owner, const std::wstring & titlePrefix);
 
-    //  `--disk1 "<path>"`, and `--title <prefix>` when there is one.
-    static std::wstring  MakeCassoArguments (const std::wstring & diskPath, const std::wstring & titlePrefix);
+    //  Saved: the last selected machine, or the machine picker when it can't
+    //  take the image as it is. Choose: the machine picker.
+    enum class CassoOpen { Saved, Choose };
+
+    //  `--open "<path>"` or `--prompt-for-machine "<path>"`, then `--title <prefix>` when
+    //  there is one.
+    static std::wstring  MakeCassoArguments (const std::wstring & diskPath, const std::wstring & titlePrefix, CassoOpen how = CassoOpen::Saved);
 
     //  `--new-window "<path>"`, and `--title <prefix>` when there is one.
     static std::wstring  MakeNewWindowArguments (const std::wstring & path, const std::wstring & titlePrefix);

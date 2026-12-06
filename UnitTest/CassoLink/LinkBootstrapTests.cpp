@@ -28,7 +28,7 @@ TEST_CLASS (LinkBootstrapTests)
 {
 public:
 
-    //  The serial loader typed into the monitor from $3A50 and run; the shim
+    //  The serial loader typed into the monitor from $3950 and run; the shim
     //  is not typed.
     TEST_METHOD (Lines_TypeTheSerialLoaderIntoTheMonitor_AndRunIt)
     {
@@ -43,7 +43,7 @@ public:
 
         Assert::AreEqual (std::string ("\x18"),        lines[0], L"Ctrl-X cancels a partial line from stray bytes");
         Assert::AreEqual (std::string ("CALL -151\r"), lines[1]);
-        Assert::AreEqual (std::string ("3A50G\r"),     lines.back());
+        Assert::AreEqual (std::string ("3950G\r"),     lines.back());
 
         for (size_t i = 2; i + 1 < lines.size(); i++)
         {
@@ -103,7 +103,7 @@ public:
 
         AssertSucceeded (LinkProgram::BuildBootstrapImage (options, shim, start));
         AssertSucceeded (LinkAudioBootstrap::BuildAudio (options, audio, command));
-        Assert::AreEqual (std::string ("3AA0.3E7AR 3AA0G\r"), command, L"the finder and the shim, to the shim's end");
+        Assert::AreEqual (std::string ("39A0.40D8R 39A0G\r"), command, L"the finder and the shim, to the shim's end");
         Assert::AreEqual (LinkAudioBootstrap::kSampleRate, audio.sampleRate);
 
         LinkAudioBootstrap::AppendRecord (shim, halves);
@@ -142,7 +142,7 @@ public:
         size_t                                got   = 0;
         int                                   calls = 0;
 
-        InProcessByteStream::CreatePair (pc, apple);
+        InProcessByteStream::CreateVirtualPair (pc, apple);
 
         AssertSucceeded (LinkBootstrap::Send (*pc, lines, 0));
         AssertSucceeded (apple->Read (buffer, sizeof (buffer), 100, got));
@@ -170,5 +170,50 @@ public:
 
             Assert::IsTrue (1 + shown < 40, TextEncoding::NarrowToWide (line).c_str());
         }
+    }
+
+
+    //  The original Apple ]['s Integer BASIC fails a line with a number past
+    //  32767 with *** >32767 ERR, so every number in the prompt probe is in
+    //  -32767 to 32767. Run with Integer BASIC's 16-bit arithmetic, the
+    //  probe's store is to slot n's 6551 data register, $C088 + n * 16, for
+    //  KSW's high byte $Cn, and DOS's copy of KSW is read from $AA56.
+    TEST_METHOD (ThePromptProbe_RunsInIntegerBasic_AndStoresToTheSlotsDataRegister)
+    {
+        static const std::regex  kNumber ("-?[0-9]+");
+
+        std::vector<int>  numbers;
+
+
+
+        for (const char * line : CassoLinkConnector::kPromptProbe)
+        {
+            std::string  text (line);
+
+            for (auto it = std::sregex_iterator (text.begin(), text.end(), kNumber); it != std::sregex_iterator(); ++it)
+            {
+                int  value = std::stoi (it->str());
+
+                Assert::IsTrue (value >= -32767 && value <= 32767, TextEncoding::NarrowToWide (text).c_str());
+
+                numbers.push_back (value);
+            }
+        }
+
+        // S=PEEK(57), IF S=158 THEN S=PEEK(a), S=S*16+b, IF ABS(S+c)<49 THEN POKE S,165.
+        Assert::AreEqual<size_t> (8, numbers.size());
+        Assert::AreEqual (0xAA56, (int) (uint16_t) numbers[2], L"DOS's copy of KSW's high byte");
+
+        for (int slot = 1; slot <= 7; slot++)
+        {
+            int  s = (0xC0 + slot) * numbers[3] + numbers[4];
+
+            Assert::IsTrue (s >= -32767 && s <= 32767, L"the address is an Integer BASIC number");
+            Assert::AreEqual (0xC088 + slot * 16, (int) (uint16_t) s, std::format (L"slot {}'s data register", slot).c_str());
+            Assert::IsTrue (std::abs (s + numbers[5]) < numbers[6], std::format (L"slot {} is stored to", slot).c_str());
+        }
+
+        // Keyboard input, KSW at $FD1B, is skipped.
+        Assert::IsFalse (std::abs (0xFD * numbers[3] + numbers[4] + numbers[5]) < numbers[6], L"no store without IN#");
     }
 };

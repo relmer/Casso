@@ -89,11 +89,17 @@ public:
     DxuiAccessibleRole  GetAccessibleRole () const override { return DxuiAccessibleRole::Custom; }
 
     // The art for a view whose top-left is (left, top), `pxPerDip` pixels to
-    // the DIP.
-    static SscSwitchArt  BuildArt (float left, float top, float pxPerDip);
+    // the DIP. In a view wider than kWidthDip (`widthPx`), SW2 is at its
+    // right edge.
+    static SscSwitchArt  BuildArt (float left, float top, float pxPerDip, float widthPx = 0.0f);
 
     // The switch at (x, y), or false when there is none.
     static bool          HitTest  (const SscSwitchArt & art, float x, float y, SscBank & bank, int & number);
+
+    // The art as laid out, a switch's position, and a flip as a click makes.
+    SscSwitchArt  GetArt () const { return BuildArt(); }
+    bool          IsOn   (SscBank bank, int number) const { return m_switches.IsOn (bank, number); }
+    void          Toggle (SscBank bank, int number) { if (m_onToggle) { m_onToggle (bank, number); } }
 
 private:
     SscSwitchArt  BuildArt () const;
@@ -102,4 +108,41 @@ private:
     SscSwitches    m_switches = SscSwitches::MakeDefault();
     ToggleFn       m_onToggle;
     int            m_hover    = -1;
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SscSwitchStop
+//
+//  One switch of an SscSwitchesView as a tab stop: Space flips it, as on a
+//  checkbox. The view draws the switch; this draws the focus ring around it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+class SscSwitchStop : public IDxuiControl
+{
+public:
+    SscSwitchStop() { SetFocusable (true); }
+
+    void  SetSwitch (SscSwitchesView * view, SscBank bank, int number) { m_view = view; m_bank = bank; m_number = number; }
+
+    void                Layout            (const RECT & boundsPx, const DxuiDpiScaler & scaler) override { SetBounds (boundsPx); m_scaler = scaler; }
+    void                Paint             (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
+    bool                OnKey             (const DxuiKeyEvent & ev) override;
+    void                OnFocusChanged    (bool focused) override { m_focused = focused; }
+    std::wstring        GetAccessibleName () const override;
+    DxuiAccessibleRole  GetAccessibleRole () const override { return DxuiAccessibleRole::Checkbox; }
+
+    bool  IsFocused () const { return m_focused; }
+
+private:
+    SscSwitchesView  * m_view    = nullptr;
+    SscBank            m_bank    = SscBank::Sw1;
+    int                m_number  = 1;
+    bool               m_focused = false;
+    DxuiDpiScaler      m_scaler;
 };

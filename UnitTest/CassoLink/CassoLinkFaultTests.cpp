@@ -9,8 +9,9 @@
 #include "CassoLink/CassoLinkHost.h"
 #include "CassoLink/LinkFault.h"
 #include "CassoLink/LinkProgram.h"
+#include "CassoLink/Session/RawWriteStream.h"
 #include "Devices/Disk/DiskImageStore.h"
-#include "Machines/Apple2/Common/NibblizationLayer.h"
+#include "Machines/Apple2/Common/SectorInterleave.h"
 #include "Seams/InProcessByteStream.h"
 #include "SteppedByteStream.h"
 
@@ -78,7 +79,7 @@ public:
             AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 0, "", DiskFormat::Dsk, dos));
             AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 1, "", DiskFormat::Po, prodos));
 
-            InProcessByteStream::CreatePair (machineEnd, hostEnd);
+            InProcessByteStream::CreateVirtualPair (machineEnd, hostEnd);
             Assert::AreEqual (S_OK, machine.GetConnectors().AttachSerialStream (2, machineEnd));
 
             stream = std::make_shared<SteppedByteStream> (machine, hostEnd);
@@ -233,7 +234,7 @@ public:
 
     static size_t  DosOffset (int track, int physical)
     {
-        return (size_t) (track * 16 + NibblizationLayer::GetDosFileIndexForPhysicalSector (physical)) * 256;
+        return (size_t) (track * 16 + SectorInterleave::GetDosFileIndexForPhysicalSector (physical)) * 256;
     }
 
     static bool  SameSector (const std::vector<Byte> & data, size_t index, const std::vector<Byte> & image, size_t offset)
@@ -500,6 +501,7 @@ public:
             Assert::IsTrue (SameSector (data, (size_t) p, image, DosOffset (kTrack, p)), std::format (L"sector {}", p).c_str());
         }
 
+        Assert::IsTrue (rig.HasActivity (": damaged on the Apple"), L"the resend is in the log");
         rig.AssertApplied();
     }
 
@@ -515,6 +517,48 @@ public:
 
         rig.Arm ("pc:flip@700");
         rig.Connect();
+        rig.AssertApplied();
+    }
+
+
+
+    //  A byte of a raw track's stream left out: the Apple requests that
+    //  piece of the stream again, and the track is written.
+    TEST_METHOD (PcDrop_InARawTracksStream_ResendsThePiece)
+    {
+        static constexpr size_t  kBytes    = 6000;
+        static constexpr Byte    kPosition = 20;
+
+        Rig                   rig;
+        RawWriteStream        stream;
+        std::vector<Byte>     module;
+        std::vector<uint8_t>  bits;
+        CassoLinkStatus       status;
+
+
+
+        for (size_t i = 0; i < kBytes; i++)
+        {
+            Byte  value = (Byte) (0x96 | (i * 37));
+
+            for (int bit = 7; bit >= 0; bit--)
+            {
+                bits.push_back ((uint8_t) ((value >> bit) & 1));
+            }
+        }
+
+        RawWriteStream::FromBits (bits, stream);
+
+        rig.Connect();
+        Assert::AreEqual (S_OK, rig.host->BuildRawWriteModule (module));
+        Assert::AreEqual (S_OK, rig.Run ([&] () { return rig.host->EnsureModule (module); }));
+
+        rig.Arm ("pc:drop@5000");
+
+        Assert::AreEqual (S_OK, rig.Run ([&] () { return rig.host->WriteRawTrack (1, kPosition, stream, CassoLinkHost::GetTrackPercents (kPosition / 4), status); }));
+        Assert::AreEqual<int> (CassoLinkHost::kErrorNone, status.error);
+
+        Assert::IsTrue (rig.HasActivity (": damaged on the Apple"), L"the resend is in the log");
         rig.AssertApplied();
     }
 

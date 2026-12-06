@@ -295,6 +295,23 @@ std::vector<SourceSyntax::Run> SourceSyntax::GetInstructionRuns (const std::wstr
     end = (end == std::wstring::npos) ? instruction.size() : end;
 
     runs.push_back ({ (int) start, (int) (end - start), Token::Mnemonic });
+
+    //  A HEX operand is all digits, though it may start with a letter.
+    if (instruction.compare (start, end - start, L"HEX") == 0)
+    {
+        start = instruction.find_first_not_of (L' ', end);
+        end   = (start == std::wstring::npos) ? std::wstring::npos : instruction.find_first_of (L" ;", start);
+        end   = (end == std::wstring::npos) ? instruction.size() : end;
+
+        if (start != std::wstring::npos)
+        {
+            runs.push_back ({ (int) start, (int) (end - start), Token::Number });
+            AddOperandRuns (instruction, end, instruction.size(), Assembler::Any, runs);
+        }
+
+        return runs;
+    }
+
     AddOperandRuns (instruction, end, instruction.size(), Assembler::Any, runs);
 
     return runs;
@@ -332,6 +349,8 @@ std::vector<SourceSyntax::Run> SourceSyntax::GetOperandRuns (const std::wstring 
 //  From `from` to a comment or `to`: strings, numbers and symbols. A quote
 //  with no closing one colors only itself and the character after it, as
 //  as65's 'A does. ca65's unnamed label references, :+ and :-, are symbols.
+//  A ] starts a symbol only before a letter, as in Merlin's ]LOOP, so the
+//  bracket closing a 65816 [$00],Y is punctuation, like the one opening it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -364,12 +383,17 @@ void SourceSyntax::AddOperandRuns (const std::wstring & line, size_t from, size_
                  (ch == L'%' && end < n && (line[end] == L'0' || line[end] == L'1')) ||
                  iswdigit (ch))
         {
+            bool  digits = true;
+
             while (end < n && iswalnum (line[end]))
             {
+                digits &= iswxdigit (line[end]) || (towupper (line[end]) == L'H' && (end + 1 == n || !iswalnum (line[end + 1])));
                 end++;
             }
 
-            runs.push_back ({ (int) i, (int) (end - i), Token::Number });
+            //  A name that starts with a digit, such as the 80STOREON soft
+            //  switch, is a symbol.
+            runs.push_back ({ (int) i, (int) (end - i), digits ? Token::Number : Token::Symbol });
         }
         else if (assembler == Assembler::Ca65 && ch == L':' && end < n && (line[end] == L'+' || line[end] == L'-'))
         {
@@ -380,7 +404,7 @@ void SourceSyntax::AddOperandRuns (const std::wstring & line, size_t from, size_
 
             runs.push_back ({ (int) i, (int) (end - i), Token::Symbol });
         }
-        else if (IsSymbolStart (ch, assembler))
+        else if (IsSymbolStart (ch, assembler) && (ch != L']' || (end < n && iswalpha (line[end]))))
         {
             std::wstring  word;
 

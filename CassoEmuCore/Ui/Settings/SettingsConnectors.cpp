@@ -759,19 +759,29 @@ void SettingsConnectors::ApplyConnectors (ISettingsApplySink & sink) const
 
 int SettingsConnectors::FindNetworkCard() const
 {
-    size_t  i = 0;
+    size_t  i     = 0;
+    int     found = -1;
 
 
 
+    // The first one turned on, or else the first one: a machine can ship
+    // with a card turned off in one slot while another slot has one on.
     for (i = 0; i < m_owner.m_current.hardware.size(); ++i)
     {
-        if (m_owner.m_current.hardware[i].kind == HardwareEntryKind::Slot && m_owner.m_current.hardware[i].type == SettingsPanelState::kpszNetworkCardDevice)
+        const HardwareEntry  & entry = m_owner.m_current.hardware[i];
+
+        if (entry.kind == HardwareEntryKind::Slot && entry.type == SettingsPanelState::kpszNetworkCardDevice)
         {
-            return (int) i;
+            if (entry.enabled)
+            {
+                return (int) i;
+            }
+
+            found = (found < 0) ? (int) i : found;
         }
     }
 
-    return -1;
+    return found;
 }
 
 
@@ -832,10 +842,11 @@ HRESULT SettingsConnectors::SetNetworkCardMac (
     const std::string  & text,
     std::string        & outError)
 {
-    HRESULT     hr     = S_OK;
-    int         index  = FindNetworkCard();
+    HRESULT     hr       = S_OK;
+    int         index    = FindNetworkCard();
     MacAddress  parsed;
-    bool        valid  = false;
+    bool        valid    = false;
+    bool        unicast  = false;
 
 
 
@@ -843,13 +854,13 @@ HRESULT SettingsConnectors::SetNetworkCardMac (
 
     CBR (index >= 0);
 
-    valid = MacAddress::TryParse (text, parsed) && parsed.IsUnicast();
+    valid = MacAddress::TryParse (text, parsed);
+    CBRFEx (valid, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), outError = "Invalid MAC address");
 
-    CBRFEx (valid,
+    unicast = parsed.IsUnicast();
+    CBRFEx (unicast,
             HRESULT_FROM_WIN32 (ERROR_INVALID_DATA),
-            outError = "Error: invalid MAC address\n"
-                       "A MAC address is six pairs of hexadecimal digits separated by colons or "
-                       "hyphens, such as 02:CA:55:12:34:56, and cannot be a multicast address.");
+            outError = "Multicast MAC address: the first byte must be even, such as 02");
 
     m_owner.m_current.hardware[(size_t) index].network.mac = parsed;
 

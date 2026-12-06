@@ -1,10 +1,12 @@
 #include "Pch.h"
 
 #include "../EhmTestHelper.h"
+#include "Devices/Disk/DiskImage.h"
 #include "Devices/Disk/Inspector/DiskAnalyzer.h"
 #include "Devices/Disk/Inspector/FindingFormatter.h"
 #include "Devices/Disk/Inspector/InspectorFormat.h"
-#include "Machines/Apple2/Common/NibblizationLayer.h"
+#include "Machines/Apple2/Common/NibbleFormat.h"
+#include "Machines/Apple2/Common/Nibblizer.h"
 #include "Ui/DiskInspector/FindBar.h"
 #include "Ui/DiskInspector/FindSession.h"
 #include "Ui/DiskInspector/InspectorTables.h"
@@ -33,10 +35,11 @@ TEST_CLASS (InspectorTablesTests)
 public:
 
     //  A DSK with track 5 replaced: volume 17 instead of 254, and sector 3's
-    //  data checksum broken.
-    static void AnalyzePlanted (DiskAnalysis & out, const DecodeSettings & settings = DecodeSettings::MakeStandard())
+    //  data checksum broken. Without the whole disk, track 5 is the only
+    //  track with data.
+    static void AnalyzePlanted (DiskAnalysis & out, const DecodeSettings & settings = DecodeSettings::MakeStandard(), bool isWholeDisk = true)
     {
-        vector<Byte>           sectors (NibblizationLayer::kImageByteSize, 0);
+        vector<Byte>           sectors (NibbleFormat::kImageByteSize, 0);
         DiskImage                                        image;
         InspectorTrackBuilder                            odd;
         std::array<Byte, DiskFieldFormat::kSectorBytes>  bytes = {};
@@ -44,7 +47,10 @@ public:
 
 
 
-        AssertSucceeded (NibblizationLayer::NibblizeDsk (sectors, image));
+        if (isWholeDisk)
+        {
+            AssertSucceeded (Nibblizer::NibblizeDsk (sectors, image));
+        }
 
         odd.AppendSync (48);
 
@@ -57,11 +63,37 @@ public:
             odd.AppendSync         (20);
         }
 
-        odd.PadToCells (NibblizationLayer::kTrackBitCapacity);
+        odd.PadToCells (NibbleFormat::kTrackBitCapacity);
         odd.PackBits (image.GetTrackBitsForWrite (5));
         image.SetTrackBitCount (5, odd.GetCellCount());
 
         DiskAnalyzer::Analyze (DiskCopy::MakeFromImage (image, 1, "planted.dsk", 0, false), settings, out);
+    }
+
+
+
+    //  The analysis is built once for the class. Each test copies it.
+    static const DiskAnalysis & GetPlanted()
+    {
+        static DiskAnalysis  s_analysis;
+        static bool          s_isBuilt  = false;
+
+
+
+        if (!s_isBuilt)
+        {
+            AnalyzePlanted (s_analysis);
+            s_isBuilt = true;
+        }
+
+        return s_analysis;
+    }
+
+
+
+    TEST_CLASS_INITIALIZE (BuildSharedInput)
+    {
+        (void) GetPlanted();
     }
 
 
@@ -73,7 +105,7 @@ public:
 
 
 
-        AnalyzePlanted (analysis);
+        analysis = GetPlanted();
         rows = InspectorTables::BuildFindings (analysis, InspectorTables::GetAllCategories(), -1, false);
 
         Assert::AreEqual (analysis.findings.size(), rows.size());
@@ -100,7 +132,7 @@ public:
 
 
 
-        AnalyzePlanted (analysis);
+        analysis = GetPlanted();
 
         rows = InspectorTables::BuildFindings (analysis, 1u << static_cast<int> (FindingCategory::Track), -1, false);
         Assert::AreEqual (static_cast<size_t> (0), rows.size(), L"no track findings on this disk");
@@ -108,6 +140,37 @@ public:
         rows = InspectorTables::BuildFindings (analysis, InspectorTables::GetAllCategories(), 4, true);
         Assert::AreEqual (std::wstring (L"$F"), rows[0].cells[4], L"sectors sort by their hex value, highest first");
         Assert::AreEqual (std::wstring (L"$0"), rows.back().cells[4]);
+    }
+
+
+
+    TEST_METHOD (AlignedFindingsShareALineWhenBothImagesHaveThem)
+    {
+        auto  make = [] (const std::wstring & text, int finding)
+        {
+            TableRow  row;
+
+            row.cells   = { L"Error", text, L"Sector", L"17", L"$3", L"100" };
+            row.finding = finding;
+            return row;
+        };
+
+        vector<TableRow>  a = { make (L"bad checksum", 0), make (L"only in a", 1), make (L"missing sector", 2) };
+        vector<TableRow>  b = { make (L"bad checksum", 0), make (L"missing sector", 1), make (L"only in b", 2) };
+
+
+
+        a[2].cells[5] = L"900";
+        InspectorTables::AlignFindings (a, b);
+
+        Assert::AreEqual (size_t (4), a.size());
+        Assert::AreEqual (a.size(), b.size());
+        Assert::AreEqual (std::wstring (L"bad checksum"),   b[0].cells[1]);
+        Assert::AreEqual (std::wstring (L"only in a"),      a[1].cells[1]);
+        Assert::AreEqual (-1,                               b[1].finding, L"a blank row across from a finding only A has");
+        Assert::AreEqual (std::wstring (L"missing sector"), b[2].cells[1], L"the cell doesn't keep a finding from pairing");
+        Assert::AreEqual (-1,                               a[3].finding);
+        Assert::AreEqual (std::wstring (L"only in b"),      b[3].cells[1]);
     }
 
 
@@ -150,7 +213,7 @@ public:
 
 
 
-        AnalyzePlanted (analysis);
+        analysis = GetPlanted();
         rows = InspectorTables::BuildTracks (analysis);
 
         Assert::AreEqual (static_cast<size_t> (DiskImage::kQuarterTrackCount), rows.size());
@@ -176,7 +239,7 @@ public:
 
 
 
-        AnalyzePlanted (analysis);
+        analysis = GetPlanted();
         drive.recordWriteCounts.assign (analysis.tracks.size(), 0);
         drive.recordWriteCounts[analysis.entries[68].slot] = 3;
         drive.nibblesTaken[0]  = 1;
@@ -205,7 +268,7 @@ public:
 
 
 
-        AnalyzePlanted (analysis);
+        analysis = GetPlanted();
         rows = InspectorTables::BuildFields (analysis, 20);
 
         Assert::AreEqual (static_cast<size_t> (16), rows.size());
@@ -232,7 +295,7 @@ public:
 
 
 
-        AnalyzePlanted (analysis);
+        analysis = GetPlanted();
         sections = NibbleSections::Build (analysis, 20);
 
         Assert::IsFalse  (sections.empty());
@@ -242,6 +305,8 @@ public:
         Assert::AreEqual (std::wstring (L"Address field \x00B7 sector $0"), sections[1].title);
         Assert::IsTrue   (sections[1].facts.starts_with (L"volume 17"));
         Assert::IsTrue   (sections[1].details.find (L"Address marks: D5 AA 96 / DE AA EB") != std::wstring::npos, L"the tooltip has the Fields columns");
+        Assert::IsTrue   (sections[1].facts.starts_with (sections[1].values), L"a field's values are its facts less its place");
+        Assert::IsTrue   (sections[1].values.find (L"cell") == std::wstring::npos);
 
         for (const NibbleSection & section : sections)
         {
@@ -274,7 +339,7 @@ public:
 
         range.checks.isDataChecksumOn = false;
         settings.AddRange (range);
-        AnalyzePlanted (analysis, settings);
+        AnalyzePlanted (analysis, settings, false);
         rows = InspectorTables::BuildFields (analysis, 20);
 
         Assert::IsTrue   (rows[3].cells[9].starts_with (L"Not checked ($") && rows[3].cells[9].find (L", computed $") != std::wstring::npos, L"both values still show");
@@ -292,7 +357,7 @@ public:
 
 
 
-        AnalyzePlanted (analysis);
+        analysis = GetPlanted();
 
         query.text = L"D5 AA 96";
         hits       = InspectorSearch::Find (analysis, 20, query);
@@ -322,7 +387,7 @@ public:
 
 
 
-        AnalyzePlanted (analysis);
+        analysis = GetPlanted();
 
         hit.quarterTrack = 20;
         hit.track        = analysis.tracks[analysis.entries[20].slot].get();
@@ -374,7 +439,7 @@ public:
 
 
 
-        AnalyzePlanted (analysis);
+        analysis = GetPlanted();
         track = analysis.tracks[analysis.entries[20].slot].get();
 
         query.text = L"D5 AA 96";
@@ -411,6 +476,34 @@ public:
         Assert::IsFalse  (marks.IsByteMarked (track, 3, 0x2C));
         Assert::AreEqual (1, marks.GetSectorHits (track, 2));
         Assert::IsTrue   (marks.IsNibbleMarked (track, first + 2));
+    }
+
+
+    TEST_METHOD (FindAddsTheSecondImagesHitsMarkedAsItsOwn)
+    {
+        DiskAnalysis     analysis;
+        DiskAnalysis     second;
+        FindSession      find;
+        DiskSearchQuery  query;
+
+
+
+        analysis   = GetPlanted();
+        second     = GetPlanted();
+        query.text = L"D5 AA 96";
+
+        Assert::IsTrue (find.Run (analysis, 20, query, false));
+        find.AddSecondImage (second);
+
+        Assert::AreEqual (32, find.GetCount(), L"the current track's hits in each image");
+        Assert::AreEqual (0, find.GetHits()[0].image);
+        Assert::AreEqual (1, find.GetHits()[16].image, L"the second image's after the first's");
+        Assert::AreEqual (static_cast<size_t> (32), find.GetCurrentHits (analysis, &second).size());
+        Assert::AreEqual (static_cast<size_t> (16), find.GetCurrentHits (analysis).size(), L"without the second image, its hits are left out");
+
+        find.Run (analysis, 20, query, false);
+        find.SetSecondImage();
+        Assert::AreEqual (1, find.GetHits()[0].image, L"a search of the second image alone");
     }
 
 
@@ -458,7 +551,7 @@ public:
 
 
 
-        AnalyzePlanted (analysis);
+        analysis = GetPlanted();
         query.text = L"D5 AA 96";
 
         Assert::IsTrue   (find.Run (analysis, 20, query, false));
@@ -492,7 +585,7 @@ public:
 
 
 
-        AnalyzePlanted (analysis);
+        analysis = GetPlanted();
         query.text = L"D5 AA 96";
 
         Assert::IsTrue  (find.Run (analysis, 20, query, true));

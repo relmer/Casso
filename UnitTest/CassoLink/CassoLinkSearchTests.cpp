@@ -7,7 +7,7 @@
 #include "CassoLink/CassoLinkSearch.h"
 #include "CassoLink/CassoLinkSession.h"
 #include "Machines/Apple2/Common/Dos33Skeleton.h"
-#include "Machines/Apple2/Common/NibblizationLayer.h"
+#include "Machines/Apple2/Common/NibbleFormat.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -30,8 +30,12 @@ public:
 
     using Port = FakeAppleFactory::Port;
 
-    static constexpr DWORD  kReplyMs   = 300;
-    static constexpr DWORD  kSpeeds[]  = { 9600, 115200 };
+    //  The time an Apple port has to reply. It is long enough for the fake
+    //  Apple's thread to answer on a loaded machine, and each silent port
+    //  takes this long at each speed.
+    static constexpr DWORD  kReplyMs     = 2000;
+    static constexpr DWORD  kNoReplyMs   = 300;
+    static constexpr DWORD  kSpeeds[]    = { 9600, 115200 };
 
     struct Sink : ICassoLinkSessionSink
     {
@@ -69,7 +73,7 @@ public:
 
         Rig()
         {
-            std::vector<Byte>  disk (NibblizationLayer::kImageByteSize, 0);
+            std::vector<Byte>  disk (NibbleFormat::kImageByteSize, 0);
 
             AssertSucceeded (Dos33Skeleton::Write (disk, 254));
 
@@ -105,6 +109,21 @@ public:
 
 
 
+    TEST_METHOD (Find_StopsAtAnAppleThatSendsAVirtualDriveRequest)
+    {
+        Rig           rig;
+        std::wstring  port;
+
+        rig.factory.comPorts = { { L"COM1", Port::Silent }, { L"COM2", Port::Booted } };
+
+        AssertSucceeded (CassoLinkSearch::Find (rig.factory, ComSettings(), kSpeeds, kReplyMs, port));
+
+        Assert::AreEqual (std::wstring (L"COM2"), port, L"a booted ProDOS disk sends block requests, not Ready");
+    }
+
+
+
+
     TEST_METHOD (Find_WithNoAppleOnAnyPort_IsNotFound)
     {
         Rig           rig;
@@ -112,7 +131,7 @@ public:
 
         rig.factory.comPorts = { { L"COM1", Port::Silent }, { L"COM2", Port::Busy } };
 
-        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_NOT_FOUND), CassoLinkSearch::Find (rig.factory, ComSettings(), kSpeeds, kReplyMs, port));
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_NOT_FOUND), CassoLinkSearch::Find (rig.factory, ComSettings(), kSpeeds, kNoReplyMs, port));
         Assert::IsTrue   (port.empty());
         Assert::IsTrue   (rig.factory.ArePortsClosed());
     }
@@ -223,6 +242,30 @@ public:
 
 
 
+    //  A Ready read at the link's speed is from a program running at it. A
+    //  Ready sent before the Apple rebooted would otherwise get a speed
+    //  change with no reply, and the connect would time out.
+    TEST_METHOD (AnAppleAtTheLinksSpeed_GetsNoSpeedChange)
+    {
+        Rig                rig;
+        CassoLinkSettings  settings;
+
+        rig.factory.comPorts  = { { L"COM3", Port::Apple } };
+        rig.factory.appleBaud = 115200;
+
+        settings.name      = "Test";
+        settings.transport = LinkTransport::Serial;
+        settings.port      = "COM3";
+
+        rig.session->SetConnectTimeout (2000);
+        AssertSucceeded (rig.session->Start (settings));
+        Assert::IsTrue  (rig.sink.WaitForState (LinkState::Ready), L"connected at the link's speed");
+        Assert::IsFalse (rig.apple.speedSet.load(), L"no Set speed sent");
+    }
+
+
+
+
     TEST_METHOD (ASpeedChange_KeepsTheLinkAndItsDrives_ThroughAPortOpenedAgain)
     {
         Rig                rig;
@@ -244,7 +287,13 @@ public:
         Assert::IsTrue   (rig.factory.comBauds == std::vector<DWORD> { 115200, 9600, 115200 }, L"silent at the link's speed, connected at the bootstrap speed, then opened again at the link's");
         Assert::AreEqual ((int) Byte (0x03), (int) rig.session->GetDriveMap(), L"the drives of the Ready before the port was opened again");
 
-        Assert::IsFalse (rig.sink.WaitForState (LinkState::Disconnected, 1000), L"DSR off on the port just opened is not the Apple gone");
+        //  Many reads of DSR, well past the time DSR off counts as gone.
+        for (int reads = rig.factory.peerReads + 50; rig.factory.peerReads < reads; )
+        {
+            std::this_thread::yield();
+        }
+
+        Assert::IsFalse (rig.sink.WaitForState (LinkState::Disconnected, 0), L"DSR off on the port just opened is not the Apple gone");
     }
 
 

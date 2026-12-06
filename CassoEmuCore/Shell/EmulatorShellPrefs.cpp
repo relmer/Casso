@@ -139,6 +139,7 @@ void EmulatorShell::SubscribeAndActivateTheme()
     m_settings->GetThemeManager()->AddChangeListener ([this] (const LoadedTheme & t)
     {
         m_scene->ApplyChromeThemeByName (t.name);
+        m_renderer->SetGreenMonitor     (CassoTheme::MakeByName (t.name).greenMonitor);
 
         // The command bar's theme picker is built from this catalog, and the
         // manager outlives every other path that can change the active theme
@@ -273,8 +274,8 @@ void EmulatorShell::ApplyPersistedChromePrefs()
         m_input->SetMouseConnected (mouseConn);
     }
 
-    // The cassette recorder, connected unless it was disconnected.
-    m_tapeDeck->SetRecorderConnected (true);
+    // The cassette recorder, disconnected unless it was connected.
+    m_tapeDeck->SetRecorderConnected (false);
     m_tapeDeck->LoadRecorderConnected (*uiPrefs);
 
 

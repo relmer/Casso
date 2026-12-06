@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Core/MemoryBus.h"
+#include "Core/StateWriter.h"
 #include "Devices/Floppy35/LironCard.h"
 #include "Devices/Floppy35/SmartPortBus.h"
 #include "Devices/Floppy35/UniDisk35Drive.h"
@@ -247,6 +248,33 @@ public:
     }
 
 
+    //  A catch-up to a time between two of the drive's cycles runs the drive
+    //  to that time or past it, so the bits it sends up to the host's time
+    //  are on the bus before the host reads them.
+    TEST_METHOD (UniDisk_CatchUp_RunsToTheHostsTime)
+    {
+        constexpr uint64_t  kNsPerCycle = 500;
+        constexpr uint64_t  kNowNs      = 1'000'250;
+        constexpr size_t    kResetLow   = 0x1FFC;
+        constexpr size_t    kResetHigh  = 0x1FFD;
+        constexpr Byte      kNop        = 0xEA;
+
+        UniDisk35Drive     drive;
+        std::vector<Byte>  rom (UniDisk35Drive::kRomSize, kNop);
+
+
+
+        rom[kResetLow]  = 0x00;
+        rom[kResetHigh] = 0xE0;
+
+        Assert::AreEqual (S_OK, drive.SetFirmware (rom));
+
+        drive.CatchUp (kNowNs, CatchUpKind::Access);
+
+        Assert::IsTrue (drive.GetCpu().GetCycles() * kNsPerCycle >= kNowNs, L"the drive's time is at least the host's");
+    }
+
+
     TEST_METHOD (UniDisk_RejectsAWrongSizeRom)
     {
         UniDisk35Drive  drive;
@@ -255,6 +283,53 @@ public:
 
         Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_BAD_LENGTH), drive.SetFirmware (std::vector<Byte> (0x1000, 0)));
         Assert::IsFalse (drive.HasFirmware());
+    }
+
+
+    //  The host's time can fall inside the drive CPU's cycle. A catch-up
+    //  runs the drive's IWM to the host's time even so, so the bits it ends
+    //  before then are on the bus when the host reads it.
+    TEST_METHOD (UniDisk_CatchUpRunsTheIwmToTheHostsTime)
+    {
+        constexpr size_t    kRomSize    = 0x2000;
+        constexpr uint64_t  kNsPerCycle = 1'000'000'000 / UniDisk35Drive::kClockHz;
+        constexpr uint64_t  kNowNs      = 1'000 * kNsPerCycle + kNsPerCycle / 2;
+
+        UniDisk35Drive     drive;
+        std::vector<Byte>  rom (kRomSize, 0xEA);
+        std::vector<Byte>  caughtUp;
+        std::vector<Byte>  advanced;
+
+
+
+        //  JMP $E000 at $E000, and the reset vector at it.
+        rom[0x0000] = 0x4C;
+        rom[0x0001] = 0x00;
+        rom[0x0002] = 0xE0;
+        rom[kRomSize - 4] = 0x00;
+        rom[kRomSize - 3] = 0xE0;
+
+        Assert::AreEqual (S_OK, drive.SetFirmware (rom));
+        drive.Reset();
+
+        drive.CatchUp (kNowNs, CatchUpKind::Access);
+        caughtUp = SaveIwm (drive, kNowNs);
+
+        drive.GetIwm().AdvanceTo (kNowNs);
+        advanced = SaveIwm (drive, kNowNs);
+
+        Assert::IsTrue (caughtUp == advanced, L"the IWM was at the host's time");
+    }
+
+
+    static std::vector<Byte> SaveIwm (UniDisk35Drive & drive, uint64_t nowNs)
+    {
+        StateWriter  writer;
+
+
+
+        drive.GetIwm().SaveState (writer, nowNs);
+        return writer.GetBytes();
     }
 
 

@@ -209,7 +209,7 @@ public:
             CheckRatio (name, L"button pressed",     theme->ButtonText(),           theme->ButtonPressed(),        failures);
             CheckRatio (name, L"caption",            theme->CaptionForeground(),    theme->CaptionBackground(),    failures);
             CheckRatio (name, L"tooltip",            theme->TooltipForeground(),    theme->TooltipBackground(),    failures);
-            CheckRatio (name, L"info banner",        theme->InfoBannerForeground(), DxuiColor::Composite (theme->InfoBannerBackground(), theme->Background()), failures);
+            CheckRatio (name, L"info banner",        theme->InfoBarForeground(), DxuiColor::Composite (theme->InfoBarBackground(), theme->Background()), failures);
         }
 
         Logger::WriteMessage (failures.c_str());

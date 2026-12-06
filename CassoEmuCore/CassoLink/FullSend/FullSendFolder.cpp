@@ -3,8 +3,10 @@
 #include "CassoLink/FullSend/FullSendFolder.h"
 
 #include "CassoLink/FullSend/FullSendDisk.h"
+#include "CassoLink/FullSend/FullSendManifestFile.h"
 #include "CassoLink/Session/CassoLinkDiskTransfer.h"
-#include "Devices/Disk/DiskImageStore.h"
+#include "Devices/Disk/Containers/TwoImgContainer.h"
+#include "Devices/Disk/Store/DiskSourceFormat.h"
 #include "Devices/Disk/DurableCommit.h"
 #include "Devices/Disk/IDiskFileIo.h"
 #include "Machines/Apple2/Common/BlankDiskBuilder.h"
@@ -150,12 +152,11 @@ Error:
 
 HRESULT FullSendFolder::WriteManifest()
 {
-    HRESULT               hr = S_OK;
-    CommitPlan::Progress  progress;
+    HRESULT  hr = S_OK;
 
 
 
-    hr = DurableCommit::Commit (m_fileIo, GetPath (FullSendManifest::kFileName), m_manifest.Format(), m_commitTag++, CommitMode::Replace, progress);
+    hr = FullSendManifestFile::Write (m_fileIo, GetPath (FullSendManifest::kFileName), m_manifest, m_commitTag++);
     CHR (hr);
 
 Error:
@@ -186,7 +187,7 @@ HRESULT FullSendFolder::WriteImage (const std::string & title, const FullSendIma
     HRESULT               hr        = S_OK;
     bool                  isRaw     = withRaw && !image.raw.empty();
     bool                  isWoz     = isRaw || !image.report.layouts.empty();
-    std::string           extension = isWoz ? std::string (kRawExtension) : FullSendDisk::GetImageExtension (image.sectors, m_extension);
+    std::string           extension = image.isBlocks ? std::string (image.as2mg ? ".2mg" : ".po") : isWoz ? std::string (kRawExtension) : image.isThirteen ? std::string (kThirteenExtension) : FullSendDisk::GetImageExtension (image.sectors, m_extension);
     std::vector<Byte>     bytes;
     CommitPlan::Progress  progress;
 
@@ -229,14 +230,27 @@ Error:
 
 HRESULT FullSendFolder::BuildImageFile (const FullSendImage & image, bool withRaw, const std::string & extension, std::vector<Byte> & outBytes)
 {
-    HRESULT     hr     = S_OK;
-    DiskFormat  format = DiskFormat::Dsk;
+    constexpr size_t  kBlockBytes = 512;
+    HRESULT           hr          = S_OK;
+    DiskFormat        format      = DiskFormat::Dsk;
+    TwoImgHeader      header;
 
 
 
     if (withRaw)
     {
         outBytes = image.raw;
+    }
+    else if (image.isBlocks && image.as2mg)
+    {
+        header.blockCount = (uint32_t) (image.sectors.size() / kBlockBytes);
+        header.flags      = image.writeProtected ? TwoImgHeader::kFlagLocked : 0;
+
+        TwoImgContainer::Build (header, image.sectors, outBytes);
+    }
+    else if (image.isBlocks || image.isThirteen)
+    {
+        outBytes = image.sectors;
     }
     else if (!image.report.layouts.empty())
     {
@@ -245,7 +259,7 @@ HRESULT FullSendFolder::BuildImageFile (const FullSendImage & image, bool withRa
     }
     else
     {
-        hr = DiskImageStore::GetSourceFormatByExtension (extension, format);
+        hr = DiskSourceFormat::GetSourceFormatByExtension (extension, format);
         CHR (hr);
 
         hr = BlankDiskBuilder::WrapInContainer (format, NibbleImageCodec::GetTrackSizeForPath (extension), false, 0, image.sectors, outBytes);
@@ -255,6 +269,12 @@ HRESULT FullSendFolder::BuildImageFile (const FullSendImage & image, bool withRa
     if (image.writeProtected && extension == kRawExtension)
     {
         hr = WozLoader::SetWriteProtectFlag (outBytes, true);
+        CHR (hr);
+    }
+
+    if (!withRaw && !image.isBlocks && (!image.unreadable.empty() || !image.report.marks.empty()))
+    {
+        hr = CassoLinkDiskTransfer::AddUnreadableMeta (outBytes, image.unreadable, image.report.marks);
         CHR (hr);
     }
 
@@ -293,7 +313,7 @@ HRESULT FullSendFolder::WriteBeside (const std::string & file, const FullSendIma
 
     if (hasList)
     {
-        text = CassoLinkDiskTransfer::FormatUnreadableList (image.unreadable, image.report.marks);
+        text = image.isBlocks ? FormatUnreadableBlocks (image.unreadable) : CassoLinkDiskTransfer::FormatUnreadableList (image.unreadable, image.report.marks);
 
         hr = DurableCommit::Commit (m_fileIo, CassoLinkDiskTransfer::GetUnreadableListPath (GetPath (file)), std::vector<Byte> (text.begin(), text.end()), m_commitTag++, CommitMode::Replace, progress);
         CHR (hr);
@@ -301,6 +321,32 @@ HRESULT FullSendFolder::WriteBeside (const std::string & file, const FullSendIma
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendFolder::FormatUnreadableBlocks
+//
+//  A 3.5-inch disk's unreadable blocks, one a line, each written as zeros.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string FullSendFolder::FormatUnreadableBlocks (const std::vector<std::pair<int, int>> & unreadable)
+{
+    std::string  text = "Unreadable blocks, saved as zeros:\r\n";
+
+
+
+    for (const auto & [block, unused] : unreadable)
+    {
+        text += std::format ("Block {}\r\n", block);
+    }
+
+    return text;
 }
 
 

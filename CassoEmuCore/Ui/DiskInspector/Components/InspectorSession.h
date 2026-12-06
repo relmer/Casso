@@ -19,6 +19,7 @@
 
 
 class DifferencesView;
+class IHostDialogs;
 class FilesView;
 class FluxView;
 class InspectorTableView;
@@ -38,6 +39,7 @@ class TrackStripView;
 struct InspectorViews
 {
     PlatterView         * platter     = nullptr;
+    PlatterView         * platterB    = nullptr;    // the second image's, while comparing
     TrackHeaderView     * header      = nullptr;
     SectorRowView       * sectorRow   = nullptr;
     TrackStripView      * strip       = nullptr;
@@ -130,6 +132,13 @@ public:
 
     std::wstring     GetFileName      () const;
     bool             IsWindowDiskA    () const;
+
+    //  The main platter and its view model: the second image's while it is
+    //  the active disk, and otherwise the first image's.
+    PlatterView               * GetActivePlatter () const { return (activeDisk == 1 && views.platterB != nullptr) ? views.platterB : views.platter; }
+    InspectorViewModel        & GetActiveModel   ()       { return (activeDisk == 1) ? modelB : model; }
+    const InspectorViewModel  & GetActiveModel   () const { return (activeDisk == 1) ? modelB : model; }
+
     bool             IsWriteProtected () const { return context.drive != nullptr && context.drive->writeProtect.Any(); }
     const FileMap  * GetFileMap       () const;
     bool             IsSectorImage    () const;
@@ -138,6 +147,7 @@ public:
 
     const DxuiTheme                        * theme             = nullptr;
     IDiskInspectorHost                     * host              = nullptr;
+    IHostDialogs                           * dialogs           = nullptr;   // the app's, with Casso's disk image picker, or null for Windows'
     NullDiskInspectorHost                    nullHost;
     int                                      drive             = 0;
     uint64_t                                 pendingRequest    = 0;
@@ -162,13 +172,20 @@ public:
     std::set<int>                            writtenSlots;
     KeyTarget                                keyTarget         = KeyTarget::Platter;
     bool                                     isSteppingHistory = false;
+    std::function<void (int)>                activateDisk;              // switches the main platter to an image while comparing, 0 for the first
+    InspectorViewModel::View                 pendingView;               // the view Back or Forward puts the active platter at, once the second image follows
+    bool                                     hasPendingView    = false;
     Win32Clipboard                           clipboard;
     FindSession                              find;
     FindMarks                                findMarks;
     bool                                     isFindOpen        = false;
+    int                                      findImage         = 0;     // the images searched: 0 the first, 1 the second, 2 both
+    int                                      activeDisk        = 0;     // the image the main platter shows, 1 for the second while comparing
+    uint64_t                                 findImageMedia    = 0;     // the second image's disk when it was searched
     EditController                           edits;
     std::set<int>                            appliedSlots;
     std::wstring                             editNote;
+    uint64_t                                 editsBMedia       = 0;   // B's disk when its first pending edit began
     std::wstring                             statusNote;
     bool                                     isDiskGroup       = false;
     int                                      trackTab          = 0;

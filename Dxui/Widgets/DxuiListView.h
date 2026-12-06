@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Pch.h"
+#include "Core/DxuiWrapCache.h"
 #include "Widgets/ListView/DxuiListScrollbars.h"
 #include "Widgets/ListView/DxuiListGroups.h"
 #include "Widgets/ListView/DxuiListHeader.h"
@@ -46,11 +47,11 @@ class DxuiListView : public IDxuiControl, public IDxuiFindTarget, public DxuiLis
 {
 public:
 
-    // Configuration.
-    void  SetDpi          (UINT dpi);
-    UINT  GetDpi          () const                         { return m_scaler.GetDpi(); }
-    void  SetTheme        (const IDxuiTheme * theme)       { m_theme = theme; }
-    void  SetShowHeader   (bool b)                         { m_showHeader = b; }
+    //  How many labels were wrapped since the list was made, for tests.
+    size_t  GetLabelWrapCount () const { return m_wrapCache.GetWrapCount(); }
+    UINT    GetDpi            () const                         { return m_scaler.GetDpi(); }
+    void    SetTheme          (const IDxuiTheme * theme)       { m_theme = theme; }
+    void    SetShowHeader     (bool b)                         { m_showHeader = b; }
 
     //  Lays Details out as File Explorer's: rows and header set in from the
     //  left, the name's icon and each column's text where Explorer puts them,
@@ -67,7 +68,7 @@ public:
     //  it. Tiles and the big icon views draw a box over the item's corner.
     void  SetItemCheckBoxes  (bool on)                       { m_itemCheckBoxes = on; }
     bool  HasCheckBoxSpace   (const Cell & cell, size_t column) const { return cell.check != Cell::Check::None || (column == 0 && m_itemCheckBoxes); }
-    void  SetHoveredRow      (int row)                        { m_hovered = row; if (row >= 0) { m_grouping.ClearHover(); } }
+    void  SetHoveredRow      (int row);
     void  SetHighlightRow    (int row, size_t fromColumn = 0) { m_highlightRow = row; m_highlightColumn = fromColumn; }
 
     //  Draws check boxes as File Explorer does: the visual style's box, where
@@ -150,6 +151,10 @@ public:
     //  a fit the host makes that the user didn't choose. The fits above that
     //  measure only the rows on screen, or only grow, are not reported either.
     void  AutoFitColumnToContent     (size_t idx) { m_columnSizing.AutoFitColumnToContent (idx); }
+
+    //  A fit of the column measures each value only up to `stop`, then adds
+    //  `extraDip`, so a long value shows its start and is cut short after.
+    void  SetColumnFitStop           (size_t idx, const std::wstring & stop, int extraDip) { m_columnSizing.SetColumnFitStop (idx, stop, extraDip); }
 
     //  Every shown column fitted to its content, as FitColumnToContent does
     //  one.
@@ -466,6 +471,8 @@ public:
     int   HitTestColumnResize (int xPx, int yPx, int tolerancePx) const { return m_header.HitTestColumnResize (xPx, yPx, tolerancePx); }
     int   HitTestHeaderColumn (int xPx, int yPx) const { return m_header.HitTestHeaderColumn (xPx, yPx); }
     int   HitTestRow          (int xPx, int yPx) const;
+    int   GetColumnsRightPx   () const;
+    bool  IsOverBarStrip      (int xPx, int yPx) const;
 
     //  The column under an x, counted from the pane lead, where a point in
     //  the lead is in the first column; -1 past the last.
@@ -578,6 +585,10 @@ public:
     void  SetOnHeaderFilter     (std::function<void (int, RECT)>  cb)  { m_header.m_onFilter = std::move (cb); }
     void  SetColumnFilter       (size_t column, bool filterable, bool filtered);
 
+    //  The column whose filter menu is open, drawn as hovered until the menu
+    //  closes; -1 for none.
+    void  SetOpenFilterColumn   (int column)                     { m_header.m_openFilterCol = column; }
+
     //  A press on a row's check box, or Space with rows selected: the row, the
     //  column, and the new state. The host changes the cell's check and the
     //  list redraws it. A press on a box other than an item's selects
@@ -600,6 +611,15 @@ public:
     // keyboard focus (its focus cue). File-picker-style consumers keep the
     // selection visible regardless, like a real list view.
     void  SetAlwaysShowSelection   (bool enabled)                { m_alwaysShowSelection = enabled; }
+
+    // A host that marks the selected row itself, as the Slots page's outline
+    // does, turns off the row's selection fill and focus cue. The hover
+    // and press fills are drawn.
+    void  SetSelectionPainted      (bool enabled)                { m_selectionPainted = enabled; }
+
+    // Rounds the corners of a row's hover, press and selection box by this
+    // many DIPs. At zero, the default, they are square, as Explorer's are.
+    void  SetRowCornerDip          (float dip)                   { m_rowCornerDip = dip; }
 
     // Selected rows in the accent selection color a text control uses, as a
     // preview of a file's contents does, rather than the neutral fill a file
@@ -681,6 +701,12 @@ public:
     void                Layout         (const RECT & boundsDip, const DxuiDpiScaler & scaler) override;
     void                Paint          (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
 
+    //  A tree row's indent per level, and the width of its chevron's box.
+    int                 GetTreeStepPx  () const { return m_scaler.ToPx (s_kTreeStepDip); }
+
+    //  How far a tree row's depth and chevron move its text.
+    int                 GetTreeLeadPx  (const Cell & cell) const { return cell.treeDepth < 0 ? 0 : (cell.treeDepth + 1) * GetTreeStepPx(); }
+
     IDxuiControl        & AsControl    ()       { return *this; }
     const IDxuiControl  & AsControl    () const { return *this; }
 
@@ -698,6 +724,10 @@ public:
     //  Whether the cells' and headings' tips are drawn in a fixed-width face,
     //  for tips whose characters line up in columns, such as a hex dump.
     void                            SetMonospaceTips  (bool mono) { m_isMonospaceTips = mono; }
+
+    //  Whether a cell cut short by its column, with no cell tip, has its whole
+    //  text as its tip.
+    void                            SetCutTextTips    (bool isOn) { m_isCutTextTipped = isOn; }
 
     //  Find, over the text of the visible columns of every row: each match is
     //  drawn on the match fill, the selected one on the current fill, and the
@@ -745,10 +775,14 @@ public:
     void                            OnFocusChanged    (bool focused) override;
     DxuiAccessibleRole              GetAccessibleRole () const override { return DxuiAccessibleRole::ListView; }
 
+private:
+    void     ApplyScaler       (const DxuiDpiScaler & scaler);
+
 protected:
     //  For a class derived from the list, such as DxuiEditableGrid.
     bool     OnMouse           (const DxuiMouseEvent & ev) override;
     LPCWSTR  GetCursorForPoint (POINT clientPx) const      override;
+    bool     TryGetHoverState  (uint64_t & outState) const override;
 
 private:
     static constexpr int    s_kRowHeightDip          = 30;
@@ -783,6 +817,7 @@ private:
     static constexpr int    s_kSortGlyphWidthDip = 10;
     static constexpr int    s_kScrollbarWidthDip = 10;
     static constexpr int    s_kCellIconDip       = 16;
+    static constexpr int    s_kTreeStepDip       = 16;
     static constexpr int    s_kMinColWidthDip    = 48;
     static constexpr int    s_kWrapMinWidthDip   = 160;
     static constexpr int    s_kResizeGrabDip     = 4;
@@ -888,6 +923,7 @@ private:
     bool   m_textViewSurface    = false;
     float  m_glyphCenterDip     = 0.0f;
     bool   m_isMonospaceTips    = false;
+    bool   m_isCutTextTipped    = false;
     bool   m_kbMoveNotify       = false;
     int    m_highlightRow       = -1;
     size_t m_highlightColumn    = 0;
@@ -905,6 +941,7 @@ private:
     float                        m_fontDip            = s_kFontDip;
     std::function<int (UINT)> m_rowHeightPxFn;
     DxuiDpiScaler             m_scaler;
+    mutable DxuiWrapCache     m_wrapCache;
     // Virtual (provider) row model ? see SetRowProvider. When m_virtual is
     // true, m_rowData is empty and rows are pulled on demand into m_providerScratch.
     bool                       m_virtual             = false;
@@ -922,6 +959,8 @@ private:
     int                        m_hovered             = -1;
     int                        m_dropRow             = -1;
     bool                       m_alwaysShowSelection = false;
+    bool                       m_selectionPainted    = true;
+    float                      m_rowCornerDip        = 0.0f;
     bool                       m_textSelectionColors = false;
     bool                       m_showHeader          = false;
     View                       m_view                = View::Details;

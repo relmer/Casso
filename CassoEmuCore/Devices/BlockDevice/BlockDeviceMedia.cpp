@@ -62,7 +62,7 @@ bool BlockDeviceMedia::IsNibbleImage (const std::string & path)
 
     std::transform (ext.begin(), ext.end(), ext.begin(), [] (char c) { return (char) std::tolower ((unsigned char) c); });
 
-    return ext == ".nib" || ext == ".nb2";
+    return ext == ".nib" || ext == ".nb2" || ext == ".app";
 }
 
 
@@ -242,7 +242,8 @@ HRESULT BlockDeviceMedia::DecodeWoz (const std::vector<Byte> & bytes, std::vecto
 
     if (!about.isWoz || about.diskType != WozLoader::kDiskType35)
     {
-        outError = L"The WOZ image isn't a 3.5-inch disk.";
+        outError = (about.isWoz && about.diskType == WozLoader::kDiskType525) ? L"Cannot mount a 5.25-inch image in a 3.5-inch drive."
+                                                                               : L"The WOZ image isn't a 3.5-inch disk.";
         CBREx (false, HRESULT_FROM_WIN32 (ERROR_BAD_FORMAT));
     }
 
@@ -264,7 +265,7 @@ HRESULT BlockDeviceMedia::DecodeWoz (const std::vector<Byte> & bytes, std::vecto
             list += (i == 0) ? std::format (L"{}", missing[i]) : std::format (L", {}", missing[i]);
         }
 
-        outError = std::format (L"{} of the WOZ image's blocks don't decode: {}{}.", missing.size(), list, missing.size() > kListed ? L" and more" : L"");
+        outError = std::format (L"The WOZ image has {} blocks that don't decode: {}{}.", missing.size(), list, missing.size() > kListed ? L" and more" : L"");
         CBREx (false, HRESULT_FROM_WIN32 (ERROR_FILE_CORRUPT));
     }
 

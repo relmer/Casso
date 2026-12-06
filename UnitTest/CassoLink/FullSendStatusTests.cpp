@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "CassoLink/FullSend/FullSendStatus.h"
+#include "CassoLink/FullSend/FullSendManifest.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -139,6 +140,41 @@ public:
 
 
 
+    //  A track with unreadable sectors is retried, so it takes far longer than
+    //  the others, and the rest of a disk with no file system is read once.
+    //  Neither gives a rate for the tracks left, so a disk with an unreadable
+    //  track has no time left, from the rate or from an earlier disk's average.
+    //  The raw capture that follows has its own.
+    TEST_METHOD (ASectorReadWithAnUnreadableTrack_HasNoTimeLeft_UntilTheRawCaptureHasOne)
+    {
+        Rig               rig;
+        FullSendSnapshot  snapshot;
+
+
+
+        rig.status.Begin();
+        rig.SendDisk (2, 1, false);
+
+        rig.status.BeginDisk (1, false, {});
+        rig.ReadTracks (1, 0, 2);
+        Assert::IsTrue (rig.status.GetSnapshot().drives[0].secondsLeft >= 0.0, L"two good tracks have a rate");
+
+        rig.now += 120.0;
+        rig.status.MarkTrack (1, 2, FullSendTrackMark::Unreadable);
+        Assert::IsTrue (rig.status.GetSnapshot().drives[0].secondsLeft < 0.0, L"a retried track is no rate");
+
+        rig.ReadTracks (1, 3, 2);
+        Assert::IsTrue (rig.status.GetSnapshot().drives[0].secondsLeft < 0.0, L"the tracks after it read once");
+
+        rig.status.BeginCapture (1);
+        rig.status.SetCapture (1, 1, 0, 1, 3, 1, 390.0);
+        snapshot = rig.status.GetSnapshot();
+
+        Assert::AreEqual (390.0, snapshot.drives[0].secondsLeft, 0.001);
+    }
+
+
+
     //  Before two tracks, a later disk's time left is the average of the
     //  disks read the same way, less the time so far.
     TEST_METHOD (ALaterDisksTimeLeft_BeginsFromTheAverageOfDisksReadTheSameWay)
@@ -157,6 +193,90 @@ public:
 
         rig.status.BeginDisk (2, true, {});
         Assert::IsTrue (rig.status.GetSnapshot().drives[1].secondsLeft < 0.0, L"no verified disk was sent");
+    }
+
+
+
+    //  A 3.5-inch disk has its size, the percent of its blocks read and the
+    //  unreadable ones, and its time left at the rate of the blocks read.
+    TEST_METHOD (A35InchDisk_HasItsBlocksAndPercent_AndTimeLeftFromTheirRate)
+    {
+        Rig               rig;
+        FullSendSnapshot  snapshot;
+
+
+
+        rig.status.Begin();
+        rig.status.BeginBlockDisk (3, 1600);
+
+        snapshot = rig.status.GetSnapshot();
+
+        Assert::IsTrue (snapshot.drives[2].IsBlockDisk());
+        Assert::AreEqual (800, snapshot.drives[2].GetSizeKb());
+        Assert::IsTrue (snapshot.drives[2].secondsLeft < 0.0, L"no rate before a block is read");
+
+        rig.now += 10.0;
+        rig.status.MarkBlocks (3, 400, 1);
+
+        snapshot = rig.status.GetSnapshot();
+
+        Assert::AreEqual (400, snapshot.drives[2].blocksRead);
+        Assert::AreEqual (1, snapshot.drives[2].badBlocks);
+        Assert::AreEqual (25, snapshot.drives[2].percent);
+        Assert::AreEqual (30.0, snapshot.drives[2].secondsLeft, 0.001);
+        Assert::IsFalse (snapshot.drives[0].IsBlockDisk());
+    }
+
+
+
+    TEST_METHOD (ACaptureOnItsOwn_TakesTheTimeFromItsStart)
+    {
+        Rig               rig;
+        FullSendSnapshot  snapshot;
+        FullSendRow       row;
+
+
+
+        rig.now = 340000.0;
+        rig.status.Begin();
+        rig.status.BeginCapture (2);
+        rig.now += 120.0;
+
+        row.file   = "Slot 6 Drive 2.woz";
+        row.drive  = 2;
+        row.status = FullSendManifest::kStatusRawCapture;
+        rig.status.EndDisk (2, row, 0);
+
+        snapshot = rig.status.GetSnapshot();
+
+        Assert::AreEqual (120.0, snapshot.drives[1].elapsed, 0.001);
+    }
+
+
+
+    //  A write that fails stops its time where it failed, and its track marks
+    //  stay.
+    TEST_METHOD (AFailedWrite_StopsItsTime_AndKeepsItsTracks)
+    {
+        Rig               rig;
+        FullSendSnapshot  snapshot;
+
+
+
+        rig.now = 1000.0;
+        rig.status.Begin();
+        rig.status.BeginDisk (2, false, std::span<const int>());
+        rig.status.MarkTrack (2, 0, FullSendTrackMark::Read);
+        rig.now += 9.0;
+
+        rig.status.FailDisk (2);
+        rig.now += 60.0;
+
+        snapshot = rig.status.GetSnapshot();
+
+        Assert::IsTrue   (snapshot.drives[1].state == FullSendDiskState::Failed);
+        Assert::AreEqual (9.0, snapshot.drives[1].elapsed, 0.001);
+        Assert::IsTrue   (snapshot.drives[1].tracks[0] == FullSendTrackMark::Read);
     }
 
 
@@ -253,6 +373,53 @@ public:
         //  A raw capture's time is not a sample for a sector image's.
         rig.status.BeginDisk (2, false, {});
         Assert::AreEqual (disk, rig.status.GetSnapshot().drives[1].secondsLeft, 0.001);
+    }
+
+
+
+    TEST_METHOD (ARawCapturesTimes_AreOnItsDiskDoneAndSummedInTheTotals)
+    {
+        Rig               rig;
+        FullSendRow       raw;
+        FullSendRow       sent;
+        FullSendSnapshot  snapshot;
+
+
+
+        raw.sequence  = 1;
+        raw.file      = "0001.woz";
+        raw.status    = FullSendManifest::kStatusRawCapture;
+        sent.sequence = 2;
+        sent.file     = "0002.dsk";
+        sent.status   = FullSendManifest::kStatusSent;
+
+        rig.status.Begin();
+
+        rig.status.BeginDisk (1, false, {});
+        rig.status.BeginCapture (1);
+        rig.status.SetCaptureTime (1, 730.0, 1757.0);
+        rig.status.EndDisk (1, raw, 230000);
+
+        rig.status.BeginDisk (2, false, {});
+        rig.status.EndDisk (2, sent, 143360);
+
+        rig.status.BeginDisk (1, false, {});
+        rig.status.BeginCapture (1);
+        rig.status.SetCaptureTime (1, 100.0, 200.0);
+        raw.sequence = 3;
+        rig.status.EndDisk (1, raw, 230000);
+
+        snapshot = rig.status.GetSnapshot();
+
+        Assert::AreEqual ((size_t) 3, snapshot.disks.size());
+        Assert::AreEqual (100.0, snapshot.disks[0].diskSeconds, 0.001);
+        Assert::AreEqual (200.0, snapshot.disks[0].lineSeconds, 0.001);
+        Assert::AreEqual (0.0, snapshot.disks[1].diskSeconds, 0.001, L"a sector image has no split");
+        Assert::AreEqual (0.0, snapshot.disks[1].lineSeconds, 0.001);
+        Assert::AreEqual (730.0, snapshot.disks[2].diskSeconds, 0.001);
+        Assert::AreEqual (1757.0, snapshot.disks[2].lineSeconds, 0.001);
+        Assert::AreEqual (830.0, snapshot.totals.captureDiskSeconds, 0.001);
+        Assert::AreEqual (1957.0, snapshot.totals.captureLineSeconds, 0.001);
     }
 
 
@@ -411,5 +578,47 @@ public:
 
         rig.status.SetBoot ("0002.dsk", FullSendManifest::kBootBooted, "0002 Archon.dsk");
         Assert::AreEqual (std::string ("0002 Archon.dsk"), rig.status.GetSnapshot().disks[0].row.file, L"a boot that renamed the image");
+    }
+
+
+
+    //  An image renamed in Casso Explorer is renamed in the manifest, and its
+    //  disk done takes the name; a row of another disk isn't matched.
+    TEST_METHOD (ADiskDone_TakesTheNameItsManifestRowHasNow)
+    {
+        Rig                       rig;
+        std::vector<FullSendRow>  rows;
+
+
+
+        rig.status.Begin();
+        rig.SendDisk (1, 1, false);
+        rig.SendDisk (2, 2, false);
+
+        rows = { rig.status.GetSnapshot().disks[1].row, rig.status.GetSnapshot().disks[0].row };
+        rows[0].file        = "Karateka.dsk";
+        rows[1].file        = "Other.dsk";
+        rows[1].fingerprint = "another disk";
+
+        rig.status.RenameDisks (rows);
+
+        Assert::AreEqual (std::string ("Karateka.dsk"), rig.status.GetSnapshot().disks[1].row.file);
+        Assert::AreEqual (std::string ("0002.dsk"),     rig.status.GetSnapshot().disks[0].row.file, L"another disk's row isn't matched");
+    }
+
+
+
+    //  An activity line has the drive it's about, 0 for the session.
+    TEST_METHOD (AnActivityLine_HasItsDrive)
+    {
+        Rig  rig;
+
+
+
+        rig.status.AddLine ("Sending the disk in drive 2", 2);
+        rig.status.AddLine ("Waiting");
+
+        Assert::AreEqual (2, rig.status.GetSnapshot().lines[0].drive);
+        Assert::AreEqual (0, rig.status.GetSnapshot().lines[1].drive);
     }
 };

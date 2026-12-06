@@ -39,6 +39,7 @@ private:
     static void  BuildSectors     (TrackAnalysis & inOut, const DecodeChecks & checks);
     static void  MapLogical       (int physicalTrack, AnalyzedSector & inOut);
     static void  Classify         (TrackAnalysis & inOut);
+    static void  MarkListed       (TrackAnalysis & inOut);
     static void  CountSectors     (TrackAnalysis & inOut);
     static void  Measure          (TrackAnalysis & inOut);
     static void  MeasureGaps      (TrackAnalysis & inOut);

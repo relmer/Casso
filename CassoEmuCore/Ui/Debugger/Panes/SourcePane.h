@@ -52,13 +52,13 @@ public:
         bool  isEnabled = true;
     };
 
-    SourcePane (DxuiTextView * view, DxuiInfoBanner * banner, FindFn find, RunFn run);
+    SourcePane (DxuiTextView * view, DxuiInfoBar * banner, FindFn find, RunFn run);
 
     SourcePane (const SourcePane &)             = delete;
     SourcePane & operator= (const SourcePane &) = delete;
 
     DxuiTextView    * GetView   () const { return m_view; }
-    DxuiInfoBanner  * GetBanner () const { return m_banner; }
+    DxuiInfoBar     * GetBanner () const { return m_banner; }
 
     //  Whether a debug file is loaded and the document has a file, which is
     //  when it is shown.
@@ -128,6 +128,10 @@ public:
     //  The address of the line under a point, for Go to disassembly; a
     //  double click toggles a breakpoint on the line.
     std::optional<Word>  GetAddressAt    (POINT atDip) const;
+
+    //  The address of the line under a point, or of the next line with code
+    //  below it, as a label, comment or blank line comes ahead of its code.
+    std::optional<Word>  GetAddressAtOrBelow (POINT atDip) const;
 
     //  The address of the line the keyboard is on, when it has code.
     std::optional<Word>  GetFocusAddress () const;
@@ -205,7 +209,7 @@ private:
     std::string         GetFileName     (int fileId) const;
 
     DxuiTextView    * m_view   = nullptr;
-    DxuiInfoBanner  * m_banner = nullptr;
+    DxuiInfoBar     * m_banner = nullptr;
     FindFn            m_find;
     RunFn             m_run;
 

@@ -9,8 +9,12 @@
 #include "CassoExplorer/Model/KnownFolderStore.h"
 #include "CassoExplorer/Model/LaunchCommand.h"
 #include "AssetBootstrap.h"
+#include "Config/GlobalUserPrefs.h"
+#include "Config/StockMachines.h"
 #include "Config/UserConfigStore.h"
+#include "Config/Win32FileSystem.h"
 #include "Core/JsonWriter.h"
+#include "Core/MachineConfigSource.h"
 #include "Core/MachineScanner.h"
 #include "Core/TextEncoding.h"
 #include "Core/AppMessages.h"
@@ -51,7 +55,7 @@ std::wstring ExplorerCassoTarget::GetSelectedImagePath() const
 
 
 
-    m_context.browser.GetSelectedHostPaths (paths);
+    m_context.browser.GetSelection().GetSelectedHostPaths (paths);
 
     return (paths.size() == 1) ? paths[0] : std::wstring();
 }
@@ -112,7 +116,7 @@ void ExplorerCassoTarget::InsertIntoDrive (const std::wstring & imagePath, int d
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ExplorerCassoTarget::OpenInNewCasso (const std::wstring & imagePath)
+void ExplorerCassoTarget::OpenInNewCasso (const std::wstring & imagePath, LaunchCommand::CassoOpen how)
 {
     wchar_t       module[MAX_PATH] = {};
     DWORD         length           = GetModuleFileNameW (nullptr, module, ARRAYSIZE (module));
@@ -134,7 +138,7 @@ void ExplorerCassoTarget::OpenInNewCasso (const std::wstring & imagePath)
         return;
     }
 
-    hr = m_launcher.Launch (exe, LaunchCommand::MakeCassoArguments (imagePath, m_context.app.titlePrefix));
+    hr = m_launcher.Launch (exe, LaunchCommand::MakeCassoArguments (imagePath, m_context.app.titlePrefix, how));
 
     if (FAILED (hr))
     {
@@ -149,6 +153,38 @@ void ExplorerCassoTarget::OpenInNewCasso (const std::wstring & imagePath)
         hr = store.Append (std::filesystem::path (imagePath).parent_path().wstring(), (int64_t) _time64 (nullptr));
         IGNORE_RETURN_VALUE (hr, S_OK);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerCassoTarget::GetOpenLabel
+//
+//  "Open in Casso (<machine>)", with the machine Casso last selected, read
+//  each time the menu opens since Casso changes it. The Apple //e when none
+//  is, as Casso chooses.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring ExplorerCassoTarget::GetOpenLabel() const
+{
+    GlobalUserPrefs       prefs;
+    Win32FileSystem       files;
+    const StockMachine  * machine = nullptr;
+    HRESULT               hr      = S_OK;
+
+
+
+    hr = prefs.Load (AssetBootstrap::GetAssetBaseDirectory().wstring(), files);
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+    machine = StockMachines::Find (prefs.lastSelectedMachine);
+    machine = machine != nullptr ? machine : StockMachines::Find ("Apple2e");
+
+    return std::format (L"Open in &Casso ({})", machine->label);
 }
 
 
@@ -225,12 +261,12 @@ int ExplorerCassoTarget::GetDefaultMachineDriveCount()
 
     searchPaths = PathResolver::BuildSearchPaths (PathResolver::GetExecutableDirectory(), PathResolver::GetWorkingDirectory());
     machine     = TextEncoding::NarrowToWide (prefs.lastSelectedMachine);
-    machine     = MachineScanner::SelectCanonical (MachineScanner::Scan (searchPaths, &MachineScanner::ListDirectory, &MachineScanner::ReadFile),
+    machine     = MachineScanner::SelectCanonical (MachineScanner::Scan (searchPaths, &MachineScanner::ListDirectory, &MachineScanner::ReadFile, &AssetBootstrap::HasEmbeddedConfig),
                                                    machine, s_kPreferredDefaultMachine);
     configPath  = PathResolver::FindFile (searchPaths, fs::path ("Machines") / fs::path (machine) / (fs::path (machine).string() + ".json"));
     BAIL_OUT_IF (configPath.empty(), S_OK);
 
-    hr = files.ReadAllText (configPath.wstring(), jsonText);
+    hr = MachineConfigSource::ReadConfigText (GetModuleHandleW (nullptr), machine, configPath, jsonText);
     CHR (hr);
 
     hr = MergeUserMachineDelta (TextEncoding::WideToNarrow (machine), files, jsonText);

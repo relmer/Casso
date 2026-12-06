@@ -2,21 +2,7 @@
 
 #include "DriveBarFanControl.h"
 #include "Core/UnicodeSymbols.h"
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DriveBarFanControl::Scale
-//
-////////////////////////////////////////////////////////////////////////////////
-
-int DriveBarFanControl::Scale (int value, UINT dpi)
-{
-    return MulDiv (value, (int) dpi, (int) kBaseDpi);
-}
+#include "DriveWidget.h"
 
 
 
@@ -58,7 +44,7 @@ std::wstring DriveBarFanControl::CutName (const std::wstring & name, size_t maxC
 
 void DriveBarFanControl::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
 {
-    SetDpi    (scaler.GetDpi());
+    m_scaler = scaler;
     SetBounds (boundsDip);
 }
 
@@ -80,7 +66,7 @@ void DriveBarFanControl::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text
 {
     HRESULT             hr     = S_OK;
     const CassoTheme  & theme  = static_cast<const CassoTheme &> (dxuiTheme);
-    float               radius = (float) Scale (kPanelRadiusPx, m_dpi);
+    float               radius = (float) m_scaler.ToPx (kPanelRadiusPx);
     RECT                bounds = GetBounds();
 
 
@@ -92,6 +78,15 @@ void DriveBarFanControl::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text
     painter.PushClip ((float) bounds.left, (float) bounds.top, (float) (bounds.right - bounds.left), (float) (bounds.bottom - bounds.top));
     hr = text.PushClipRect ((float) bounds.left, (float) bounds.top, (float) (bounds.right - bounds.left), (float) (bounds.bottom - bounds.top));
     IGNORE_RETURN_VALUE (hr, S_OK);
+
+    if (!IsRectEmpty (&m_recorderPanel))
+    {
+        float  w = (float) (m_recorderPanel.right  - m_recorderPanel.left);
+        float  h = (float) (m_recorderPanel.bottom - m_recorderPanel.top);
+
+        painter.FillRoundedRect    ((float) m_recorderPanel.left, (float) m_recorderPanel.top, w, h, radius, theme.dropdownBg);
+        painter.OutlineRoundedRect ((float) m_recorderPanel.left, (float) m_recorderPanel.top, w, h, radius, 1.0f, theme.dropdownBorder);
+    }
 
     for (int c = 0; c < m_fan.GetClassCount() && c < (int) m_views.size(); c++)
     {
@@ -168,14 +163,13 @@ void DriveBarFanControl::PaintEntry (
     bool                       hovered)
 {
     HRESULT  hr       = S_OK;
-    int      bandX    = slot.left + Scale (m_captionWidthDip + kCaptionGapXPx, m_dpi);
-    int      bandW    = Scale (kBodyWidthPx,  m_dpi);
-    int      nameH    = Scale (kNameHeightPx, m_dpi);
-    int      railTop  = slot.top + nameH + Scale (kBarGapPx, m_dpi);
-    int      railH    = Scale (kBarHeightPx, m_dpi);
-    int      capH     = Scale (kCaptionHeightPx, m_dpi);
-    float    scale    = (float) m_dpi / (float) kBaseDpi;
-    float    third    = (float) bandW / 3.0f;
+    int      bandX    = slot.left + m_scaler.ToPx (m_captionWidthDip + kCaptionGapXPx);
+    int      bandW    = m_scaler.ToPx (kBodyWidthPx);
+    int      nameH    = m_scaler.ToPx (kNameHeightPx);
+    int      railTop  = slot.top + nameH + m_scaler.ToPx (kBarGapPx);
+    int      railH    = m_scaler.ToPx (kBarHeightPx);
+    int      capH     = m_scaler.ToPx (kCaptionHeightPx);
+    float    scale    = m_scaler.ToPxf (1.0f);
 
 
 
@@ -187,15 +181,21 @@ void DriveBarFanControl::PaintEntry (
     painter.FillRect ((float) bandX, (float) railTop, (float) bandW, (float) railH, theme.ledIdle);
     painter.FillRect ((float) bandX, (float) railTop, (float) bandW, (float) railH, DxuiColor::ScaleAlpha (theme.driveLabel, kIdleRailAlpha));
 
-    if (view.busy)
+    if (!view.name.empty())
     {
-        painter.FillRect ((float) bandX + third, (float) railTop, third, (float) railH, theme.ledActive);
+        float    coreHalf = (float) m_scaler.ToPx (DriveWidget::kCompactBarCoreHalfPx);
+        float    cx       = (float) bandX + coreHalf + std::clamp (view.head, 0.0f, 1.0f) * ((float) bandW - 2.0f * coreHalf);
+        float    cy       = (float) railTop + (float) railH * 0.5f;
+        int64_t  nowMs    = (int64_t) std::chrono::duration_cast<std::chrono::milliseconds> (
+                                std::chrono::steady_clock::now().time_since_epoch()).count();
+
+        DriveWidget::PaintHeadCore (painter, theme, cx, cy, coreHalf, (float) railH, view.busy, view.lastActiveMs, nowMs);
     }
 
     hr = text.DrawString (view.title.c_str(),
                           (float) slot.left,
                           (float) slot.top,
-                          (float) Scale (m_captionWidthDip, m_dpi),
+                          (float) m_scaler.ToPx (m_captionWidthDip),
                           (float) nameH,
                           theme.driveLabel,
                           kCaptionFontDip * scale,
@@ -206,8 +206,8 @@ void DriveBarFanControl::PaintEntry (
 
     hr = text.DrawString (view.detail.c_str(),
                           (float) slot.left,
-                          (float) (railTop + railH - capH + Scale (2, m_dpi)),
-                          (float) Scale (m_captionWidthDip, m_dpi),
+                          (float) (railTop + railH - capH + m_scaler.ToPx (2)),
+                          (float) m_scaler.ToPx (m_captionWidthDip),
                           (float) capH,
                           theme.dropdownAccel,
                           kCaptionFontDip * scale,
@@ -237,17 +237,17 @@ void DriveBarFanControl::PaintEntry (
 //
 //  DriveBarFanControl::PaintArrow
 //
-//  An up arrow in the room at the right of a closed class's box, level with
-//  the widget's name row, marking the drives that fan out above it.
+//  An up arrow in the room at the right of a closed class's box, centered
+//  on the widget's height, marking the drives that fan out above it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DriveBarFanControl::PaintArrow (IDxuiPainter & painter, const CassoTheme & theme, const RECT & slot, const RECT & panel)
 {
-    float  half  = (float) Scale (kArrowHalfPx, m_dpi);
+    float  half  = (float) m_scaler.ToPx (kArrowHalfPx);
     float  cx    = (float) (slot.right + panel.right) * 0.5f;
-    float  cy    = (float) slot.top + (float) Scale (kNameHeightPx, m_dpi) * 0.5f;
-    float  thick = std::max (1.0f, (float) m_dpi / (float) kBaseDpi * 1.5f);
+    float  cy    = (float) (slot.top + slot.bottom) * 0.5f;
+    float  thick = std::max (1.0f, m_scaler.ToPxf (1.0f) * 1.5f);
 
 
 

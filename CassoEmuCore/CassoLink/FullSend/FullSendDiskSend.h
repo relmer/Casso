@@ -43,7 +43,16 @@ public:
     void     SetProtection (const FullSendProtectionChoices & choices) { m_protection = choices; }
     bool     HasFileFailed () const                                    { return m_fileFailed; }
 
+    //  Whether a 13-sector read's sectors with no data field, a bit for each in a
+    //  word for each track, are only where a DOS 3.2 disk can have them.
+    static bool  AreBlanksInFreeSpace (const std::vector<Byte> & sectors, const std::vector<Word> & blanks);
+
 private:
+    //  The blocks in each request of a 3.5-inch disk's read, and the reads of
+    //  a block that failed in its run, the first and three more.
+    static constexpr uint32_t  kBlockRun   = 32;
+    static constexpr int       kBlockTries = 4;
+
     //  One disk as it is sent.
     struct Sending
     {
@@ -66,7 +75,11 @@ private:
 
     HRESULT             Begin            (Sending & disk);
     HRESULT             Read             (Sending & disk);
+    HRESULT             ReadBlockDisk    (Sending & disk);
+    HRESULT             ReadOneBlock     (int drive, uint32_t block, std::vector<Byte> & ioImage, bool & outRead, bool & outHasDisk);
+    HRESULT             EjectSent        (const Sending & disk);
     HRESULT             ReadWholeDisk    (int drive, const FullSendCheckedDisk & checked, FullSendImage & ioImage, bool & outSame);
+    HRESULT             ReadThirteen     (Sending & disk);
     HRESULT             DropChanged      (Sending & disk);
     HRESULT             CaptureProtected (Sending & disk);
     HRESULT             CheckVolume      (Sending & disk);
@@ -80,10 +93,10 @@ private:
     static std::string  GetScreenName    (int sequence, const std::string & catalogTitle);
     static bool         IsAgain          (FullSendSendMode mode) { return mode == FullSendSendMode::Again || mode == FullSendSendMode::RawAgain; }
 
-    FullSendContext            & m_context;
-    FullSendDriveCheck         & m_check;
-    ClockFn                      m_clock;
-    FullSendProtectionChoices    m_protection;
-    std::array<bool, 2>          m_deckShown  = { false, false };
-    bool                         m_fileFailed = false;
+    FullSendContext                          & m_context;
+    FullSendDriveCheck                       & m_check;
+    ClockFn                                    m_clock;
+    FullSendProtectionChoices                  m_protection;
+    std::array<bool, FullSendScreen::kDrives>  m_deckShown  = {};
+    bool                                       m_fileFailed = false;
 };

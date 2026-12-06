@@ -10,6 +10,7 @@
 #include "Widgets/DxuiListView.h"
 #include "Core/DxuiIconImage.h"
 #include "Widgets/DxuiCheckbox.h"
+#include "Widgets/DxuiTreeView.h"
 #include "Render/DxuiStroke.h"
 
 
@@ -734,9 +735,13 @@ DxuiListViewTypes::ScrollLayout DxuiListRows::MeasureForPaint (IDxuiTextRenderer
 
 
 
+    //  The columns are measured by GDI's advances, as the rows draw with them.
     if (m_list.m_theme != nullptr && !m_list.m_columns.empty())
     {
+        bool  wasGdi = text.SetGdiClassicText (true);
+
         m_list.m_columnSizing.EnsureMeasured (text);
+        text.SetGdiClassicText (wasGdi);
     }
 
     layout = m_list.m_scrollbars.ComputeScrollLayout();
@@ -918,18 +923,30 @@ void DxuiListRows::Paint (
             continue;
         }
 
+        std::vector<std::pair<uint32_t, uint32_t>>    neighbors  (m_list.m_columns.size());
+
+        //  A virtual list reads each row into one scratch vector, so the
+        //  neighbors' fills are read before the row's cells.
+        for (size_t c = 0; c < m_list.m_columns.size(); ++c)
+        {
+            if (m_list.m_columns[c].isBlended)
+            {
+                neighbors[c] = { GetNeighborFill (r - 1, c), GetNeighborFill (r + 1, c) };
+            }
+        }
+
         const std::vector<DxuiListViewTypes::Cell>  & cells      = m_list.GetRowCells (r);
         float                                         thisH      = (float) GetRowHeightPx (r);
         bool                                          isHov      = (r == m_list.m_hovered);
         //  Selected text is the selection while there is any; the row it
         //  began on is not marked as well.
-        bool                                          isSel      = ((m_list.m_listFocused || m_list.m_alwaysShowSelection) && !m_list.m_textSelect.HasSelection() &&
+        bool                                          isSel      = m_list.m_selectionPainted && ((m_list.m_listFocused || m_list.m_alwaysShowSelection) && !m_list.m_textSelect.HasSelection() &&
                                                                     (m_list.m_multiSelect ? m_list.IsRowSelected (r) : r == m_list.m_selectedRow));
         //  A row an in-place tip is up for is drawn in the selection color,
         //  the tip's fill, from its highlight column on, so the row and the
         //  tip read as one block.
         bool                                          isLit      = r == m_list.m_highlightRow;
-        DxuiRowLook                                   look       = DxuiRowLook::Resolve (*m_list.m_theme, isSel, r == m_list.m_selectedRow && m_list.m_focusGroup < 0, isHov && !isLit, m_list.m_listFocused);
+        DxuiRowLook                                   look       = DxuiRowLook::Resolve (*m_list.m_theme, isSel, m_list.m_selectionPainted && r == m_list.m_selectedRow && m_list.m_focusGroup < 0, isHov && !isLit, m_list.m_listFocused);
         size_t                                        lastColumn = 0;
         float                                         rowInsetY  = boxInsetY;
         CellSpot                                      place;
@@ -966,12 +983,27 @@ void DxuiListRows::Paint (
 
         if (look.fill != 0)
         {
-            painter.FillRect (x + boxL, ry + rowInsetY, boxW - boxL, thisH - rowInsetY * 2.0f, look.fill);
+            if (m_list.m_rowCornerDip > 0.0f)
+            {
+                painter.FillRoundedRect (x + boxL, ry + rowInsetY, boxW - boxL, thisH - rowInsetY * 2.0f, m_list.m_scaler.ToPxf (m_list.m_rowCornerDip), look.fill);
+            }
+            else
+            {
+                painter.FillRect (x + boxL, ry + rowInsetY, boxW - boxL, thisH - rowInsetY * 2.0f, look.fill);
+            }
         }
 
         if (look.edge != 0)
         {
-            painter.OutlineRect (x + boxL, ry + rowInsetY, boxW - boxL, thisH - rowInsetY * 2.0f, DxuiRowLook::GetOutlinePx (m_list.m_scaler.ToPxf (1.0f)), look.edge);
+            if (m_list.m_rowCornerDip > 0.0f)
+            {
+                painter.OutlineRoundedRect (x + boxL, ry + rowInsetY, boxW - boxL, thisH - rowInsetY * 2.0f, m_list.m_scaler.ToPxf (m_list.m_rowCornerDip),
+                                            DxuiRowLook::GetOutlinePx (m_list.m_scaler.ToPxf (1.0f)), look.edge);
+            }
+            else
+            {
+                painter.OutlineRect (x + boxL, ry + rowInsetY, boxW - boxL, thisH - rowInsetY * 2.0f, DxuiRowLook::GetOutlinePx (m_list.m_scaler.ToPxf (1.0f)), look.edge);
+            }
         }
 
         //  The last column drawn is filled to the row's end, so a filled row
@@ -1001,6 +1033,8 @@ void DxuiListRows::Paint (
             place.isFirst = colXPx[c] == firstX;
             place.isLast  = c == lastColumn;
             place.isLit   = isLit && c >= m_list.m_highlightColumn;
+            place.above   = neighbors[c].first;
+            place.below   = neighbors[c].second;
 
             PaintCell (painter, text, pal, cells[c], r, c, place);
 
@@ -1079,7 +1113,31 @@ void DxuiListRows::PaintCell (
         float  fillX = place.isFirst ? place.rowLeft : place.left;
         float  fillW = cellW + place.left - fillX;
 
-        painter.FillRect (fillX, place.top, place.isLast ? (std::max) (fillW, place.rowEnd - fillX) : fillW, place.height, cell.background);
+
+
+        fillW = place.isLast ? (std::max) (fillW, place.rowEnd - fillX) : fillW;
+
+        if (m_list.m_columns[c].isBlended)
+        {
+            FillBlended (painter, fillX, fillW, place, cell.background);
+        }
+        else
+        {
+            painter.FillRect (fillX, place.top, fillW, place.height, cell.background);
+        }
+    }
+
+    if (cell.treeDepth >= 0)
+    {
+        float  stepPx = (float) m_list.GetTreeStepPx();
+
+        if (cell.twisty != DxuiListViewTypes::Cell::Twisty::None)
+        {
+            DxuiTreeView::PaintChevron (painter, place.left + padL + stepPx * ((float) cell.treeDepth + 0.5f), place.top + place.lineH * 0.5f, stepPx,
+                                        (std::max) (scaler.ToPxf (1.5f), 1.0f), cell.twisty == DxuiListViewTypes::Cell::Twisty::Expanded, pal.fgDim);
+        }
+
+        padL += (float) m_list.GetTreeLeadPx (cell);
     }
 
     if (m_list.HasCheckBoxSpace (cell, c))
@@ -1119,6 +1177,11 @@ void DxuiListRows::PaintCell (
         if (cell.iconBroken)
         {
             DxuiListIcons::PaintBrokenBadge (text, iconX, iconY, iconPx, scaler.ToPxf (DxuiListView::s_kBrokenBadgeMinDip));
+        }
+
+        if (cell.iconNew)
+        {
+            DxuiListIcons::PaintActivityDot (text, iconX, iconY, iconPx, m_list.m_theme->Accent(), m_list.m_theme->ContentBackground(), 1.0f);
         }
 
         iconShift = iconPx + (float) m_list.GetCellIconGapPx();
@@ -1470,4 +1533,54 @@ uint32_t DxuiListRows::GetReadableInk (uint32_t ink, uint32_t fill) const
     }
 
     return m_readableInks[key] = DxuiColor::ComputeInkForContrast (ink, fill, kTextContrast);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiListRows::GetNeighborFill
+//
+//  A row's fill in a column, or zero past either end of the list.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t DxuiListRows::GetNeighborFill (int row, size_t c) const
+{
+    if (row < 0 || row >= m_list.GetRowCount())
+    {
+        return 0;
+    }
+
+    const std::vector<DxuiListViewTypes::Cell> &  cells = m_list.GetRowCells (row);
+
+    return (c < cells.size()) ? cells[c].background : 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiListRows::FillBlended
+//
+//  The cell's color at its middle, fading to the midpoint with the row above
+//  at its top and with the row below at its bottom. An edge with no fill
+//  beyond it is flat.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiListRows::FillBlended (IDxuiPainter & painter, float x, float width, const CellSpot & place, uint32_t fill) const
+{
+    float     half   = place.height / 2.0f;
+    uint32_t  top    = (place.above != 0) ? DxuiColor::Mix (place.above, fill, 0.5f) : fill;
+    uint32_t  bottom = (place.below != 0) ? DxuiColor::Mix (fill, place.below, 0.5f) : fill;
+
+
+
+    painter.FillGradientRect (x, place.top,        width, half,                top,  fill);
+    painter.FillGradientRect (x, place.top + half, width, place.height - half, fill, bottom);
 }

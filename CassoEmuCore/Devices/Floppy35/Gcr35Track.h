@@ -47,6 +47,7 @@ public:
     static constexpr uint32_t  kBlocksOneSide  = 800;
     static constexpr uint32_t  kBlocksTwoSides = 1600;
 
+    static Byte      GetGcr             (Byte value);
     static int       GetSectorsPerTrack (int track);
     static size_t    GetTrackBits       (int track);
     static uint32_t  GetFirstBlock      (int track, int side, int sides);
@@ -78,5 +79,4 @@ public:
 private:
     static void  AppendByte   (std::vector<Byte> & bits, Byte value);
     static void  AppendSync   (std::vector<Byte> & bits, int count);
-    static Byte  GetGcr       (Byte value);
 };

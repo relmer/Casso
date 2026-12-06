@@ -231,12 +231,13 @@ float DxuiSlider::ValueFromY (int y) const
 
     bool   showValue    = m_explicitShowValue ? m_showValue : !m_suffix.empty();
     int    valueAreaPx  = showValue ? (m_scaler.ToPx (s_kValueHeightDip) + m_scaler.ToPx (s_kValueGapDip)) : 0;
-    int    trackAvailPx = std::max ((LONG) 1, (LONG) ((m_boundsDip.bottom - m_boundsDip.top) - valueAreaPx));
+    int    insetPx      = m_scaler.ToPx (kVerticalTrackInsetDip);
+    int    trackAvailPx = std::max ((LONG) 1, (LONG) ((m_boundsDip.bottom - m_boundsDip.top) - valueAreaPx - insetPx * 2));
     float  t            = 0.0f;
 
 
 
-    t = (float) ((m_boundsDip.top + trackAvailPx) - y) / (float) trackAvailPx;
+    t = (float) ((m_boundsDip.top + insetPx + trackAvailPx) - y) / (float) trackAvailPx;
     t = Clamp (t, 0.0f, 1.0f);
 
     return m_min + t * (m_max - m_min);
@@ -651,7 +652,7 @@ void DxuiSlider::PaintInternal (IDxuiPainter & painter, IDxuiTextRenderer & text
     uint32_t  s_kValueText   = m_enabled ? theme.Foreground()      : theme.ForegroundDisabled();
 
     // All dimensions stored in dp; scaled to physical pixels via the
-    // per-widget DxuiDpiScaler (set by SetDpi). DxuiSlider was previously
+    // per-widget DxuiDpiScaler (set by Layout). DxuiSlider was previously
     // ignoring DPI which made the value readout illegible at >96dpi.
     constexpr int              s_kTrackHeightDip   = 4;
     constexpr int              s_kPuckRadiusDip    = 8;
@@ -862,8 +863,9 @@ void DxuiSlider::PaintVerticalInternal (IDxuiPainter & painter, IDxuiTextRendere
     float     valueFont   = m_scaler.ToPxf (s_kValueFontDip);
     float     valueAreaH  = showValue ? (m_scaler.ToPxf (s_kValueHeightDip) + valueGap) : 0.0f;
     float     rectH       = (float) (m_boundsDip.bottom - m_boundsDip.top);
-    float     trackTop    = (float) m_boundsDip.top;
-    float     trackAvailH = std::max (0.0f, rectH - valueAreaH);
+    float     inset       = m_scaler.ToPxf (kVerticalTrackInsetDip);
+    float     trackTop    = (float) m_boundsDip.top + inset;
+    float     trackAvailH = std::max (0.0f, rectH - valueAreaH - inset * 2.0f);
     float     centerX     = (float) m_boundsDip.left +
                             (float) (m_boundsDip.right - m_boundsDip.left) * 0.5f;
     float     t           = 0.0f;
@@ -928,7 +930,7 @@ void DxuiSlider::PaintVerticalInternal (IDxuiPainter & painter, IDxuiTextRendere
 
         hr = text.DrawString (buf,
                               (float) m_boundsDip.left,
-                              trackTop + trackAvailH + valueGap,
+                              trackTop + trackAvailH + inset + valueGap,
                               (float) (m_boundsDip.right - m_boundsDip.left),
                               m_scaler.ToPxf (s_kValueHeightDip),
                               s_kValueText,
@@ -953,7 +955,7 @@ void DxuiSlider::PaintVerticalInternal (IDxuiPainter & painter, IDxuiTextRendere
 void DxuiSlider::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
 {
     SetBounds (boundsDip);
-    m_scaler.SetDpi (scaler.GetDpi());
+    m_scaler = scaler;
 }
 
 

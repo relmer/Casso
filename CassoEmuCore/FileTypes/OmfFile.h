@@ -8,6 +8,12 @@
 
 
 
+struct OmfSegmentImage;
+
+
+
+
+
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  OmfFile
@@ -19,7 +25,8 @@
 //  kind byte; versions 2.0 and 2.1 count it in bytes and have a kind word,
 //  and 2.1 adds TEMPORG. A label is a Pascal string when
 //  the header's label length is 0, otherwise that many bytes; a number is
-//  the header's number length in bytes.
+//  the header's number length in bytes. Each segment's bytes are listed by
+//  OmfListing.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -37,8 +44,14 @@ private:
     static constexpr Byte    kLastType    = 0xBE;
     static constexpr size_t  kMinHeader   = 0x2C;
     static constexpr size_t  kBlockBytes  = 512;
-    static constexpr size_t  kHexPerLine  = 16;
+    static constexpr size_t  kPageBytes   = 256;
     static constexpr size_t  kLoadName    = 10;
+
+    //  SUPER record types: the first INTERSEG, then the first of each run.
+    static constexpr Byte    kSuperInterseg1     = 2;
+    static constexpr Byte    kSuperLongInterseg  = 3;
+    static constexpr Byte    kSuperShortInterseg = 14;
+    static constexpr Byte    kSuperBankInterseg  = 26;
 
     struct Header
     {
@@ -75,8 +88,15 @@ private:
         std::wstring  ReadHex    (size_t count);
     };
 
-    static bool          ReadHeader       (std::span<const Byte> bytes, Header & outHeader);
-    static std::wstring  ReadExpression   (Reader & reader);
-    static void          DecodeRecords    (const Header & header, std::span<const Byte> segment, std::vector<std::wstring> & outLines);
-    static void          AppendHex        (std::span<const Byte> bytes, const std::wstring & indent, std::vector<std::wstring> & outLines);
+    static bool          ReadHeader           (std::span<const Byte> bytes, Header & outHeader);
+    static std::wstring  ReadExpression       (Reader & reader);
+    static void          BuildImage           (const Header & header, std::span<const Byte> segment, OmfSegmentImage & outImage);
+    static bool          TryReadRecord        (Byte op, const Header & header, Reader & reader, OmfSegmentImage & ioImage);
+    static void          ReadRelocation       (Reader & reader, size_t numberLen, bool interseg, OmfSegmentImage & ioImage);
+    static void          ReadSymbol           (Byte op, Reader & reader, size_t lengthLen, OmfSegmentImage & ioImage);
+    static void          ReadExpressionRecord (Byte op, Reader & reader, OmfSegmentImage & ioImage);
+    static void          ReadSuper            (Reader & reader, OmfSegmentImage & ioImage, std::vector<size_t> & ioFromImage);
+    static void          ResolveRelocations   (const std::vector<size_t> & fromImage, OmfSegmentImage & ioImage);
+    static void          AddNote              (OmfSegmentImage & ioImage, const std::string & text);
+    static std::string   ReadLabelText        (Reader & reader);
 };

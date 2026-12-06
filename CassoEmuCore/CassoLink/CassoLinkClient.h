@@ -22,6 +22,11 @@ struct CassoLinkClient
     Byte  shimVersion    = 0;
     Byte  driveMap       = 0;
 
+    //  The program found a language card that is present and free, and has
+    //  the Ready bit for it (LinkProgram::kReadyFreeCard), which is not in
+    //  driveMap. Earlier programs report none.
+    bool  hasFreeCard    = false;
+
     //  The program's Ready has the ROM's identification bytes: $FBB3,
     //  $FBC0, $FBBF, $FB1E, and 1 for a IIgs. The shim's has none.
     bool                 hasRomId = false;
@@ -32,10 +37,22 @@ struct CassoLinkClient
     bool                 hasProgramCrc = false;
     Word                 programCrc    = 0;
 
+    //  The SOS program's Ready, from an Apple ///.
+    bool                 isSos = false;
+
+    //  The bytes at $Cn01, $Cn03, $Cn05 and $Cn07 of slots 1 to 7, which
+    //  identify the card's firmware. Earlier programs sent none.
+    bool                  hasSlotIds = false;
+    std::array<Byte, 28>  slotIds    = {};
+
     //  The model the bytes identify, as Apple //c (ROM 4); empty without them.
     std::wstring  GetModelName () const;
 
     //  True for a //e, //c or IIgs, whose screen has small letters; false
     //  for a ][ or ][+, and without the bytes.
     bool          HasLowercase () const;
+
+    //  The card each slot's firmware bytes identify, as "6: Disk II", one
+    //  slot to a line; empty without the bytes.
+    std::string   GetSlotCards () const;
 };

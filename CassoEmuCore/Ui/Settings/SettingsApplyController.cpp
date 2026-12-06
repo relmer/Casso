@@ -189,6 +189,7 @@ void SettingsApplyController::ClearPending()
     m_pendingTheme.clear();
     m_pendingCrtMonitor.reset();
     m_pendingAutoHideDrives.reset();
+    m_pendingSwitchBar.reset();
 }
 
 
@@ -587,6 +588,12 @@ void SettingsApplyController::CommitApply()
         m_pendingAutoHideDrives.reset();
     }
 
+    if (m_pendingSwitchBar.has_value())
+    {
+        m_emuShell->GetChrome().SetSwitchBarShown (*m_pendingSwitchBar);
+        m_pendingSwitchBar.reset();
+    }
+
     // FR-132: the committed theme becomes the new baseline so a later
     // Cancel (after another "Apply now") reverts to THIS state, and the
     // live-apply flag is cleared now that the pick is persisted.
@@ -639,6 +646,7 @@ void SettingsApplyController::Cancel (SettingsPreviewController & preview)
     m_pendingTheme.clear();
     m_pendingCrtMonitor.reset();
     m_pendingAutoHideDrives.reset();
+    m_pendingSwitchBar.reset();
 
     // Controller edits never reached the service, so undoing them is only
     // putting the page's copies back.

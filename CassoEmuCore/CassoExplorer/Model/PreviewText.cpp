@@ -1,6 +1,8 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Model/PreviewText.h"
+#include "CassoExplorer/Model/LanguageSyntax.h"
+#include "Core/UnicodeSymbols.h"
 #include "CassoExplorer/CassoExplorerBrowser.h"
 #include "Core/TextEncoding.h"
 #include "ApplesoftTokenizer.h"
@@ -97,10 +99,61 @@ std::vector<DxuiTextView::Row> PreviewText::BuildDetailRows (const std::vector<s
 
 uint32_t PreviewText::GetRunColor (RunColor color, const SourceSyntax::Colors & colors)
 {
-    return (color == RunColor::Good)  ? colors.comment
-         : (color == RunColor::Bad)   ? colors.string
-         : (color == RunColor::Muted) ? colors.address
-                                      : 0u;
+    return (color == RunColor::Good || color == RunColor::Comment) ? colors.comment
+         : (color == RunColor::Bad  || color == RunColor::String)  ? colors.string
+         : (color == RunColor::Muted)                              ? colors.address
+         : (color == RunColor::Keyword)                            ? colors.mnemonic
+         : (color == RunColor::Number)                             ? colors.number
+         : (color == RunColor::Label)                              ? colors.symbol
+                                                                   : 0u;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PreviewText::AddLegendRows
+//
+//  A legend's entries, a run each, `columns` to a row with a cell each, so
+//  an entry's swatch and name stay together and the entries line up in
+//  columns from row to row. The rows are a column group of their own, so
+//  their columns don't widen a table's or follow it. Zero columns is all of
+//  the entries in one row. Each entry's trailing spaces, a separator for a
+//  legend written as one run of text, are dropped.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PreviewText::AddLegendRows (const std::vector<Run> & entries, const SourceSyntax::Colors & colors, int columns, std::vector<DxuiTextView::Row> & ioRows)
+{
+    constexpr int  kLegendGroup = 1;
+    size_t         perRow       = (columns > 0) ? (size_t) columns : entries.size();
+
+
+
+    for (size_t first = 0; first < entries.size(); first += perRow)
+    {
+        DxuiTextView::Row  row { {} };
+
+        row.columnGroup = kLegendGroup;
+
+        for (size_t i = first; i < entries.size() && i < first + perRow; i++)
+        {
+            const Run &   entry = entries[i];
+            std::wstring  text  = entry.text;
+
+            while (!text.empty() && text.back() == L' ')
+            {
+                text.pop_back();
+            }
+
+            row.cells.push_back (std::wstring());
+            AddRunText (row, entry, GetRunColor (entry.color, colors), text);
+        }
+
+        ioRows.push_back (std::move (row));
+    }
 }
 
 
@@ -112,23 +165,58 @@ uint32_t PreviewText::GetRunColor (RunColor color, const SourceSyntax::Colors & 
 //  PreviewText::BuildDocumentRows
 //
 //  A row for each paragraph, aligned as it is, a span for each styled or
-//  colored run, and a paragraph with a picture a row of the picture.
+//  colored run, and a paragraph with a picture a row of the picture. A tab
+//  in a run starts the row's next cell, so the cells line up in columns,
+//  and a paragraph with a rule has a line under its row.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::vector<DxuiTextView::Row> PreviewText::BuildDocumentRows (const std::vector<Paragraph> & paragraphs, const SourceSyntax::Colors & colors)
+std::vector<DxuiTextView::Row> PreviewText::BuildDocumentRows (const std::vector<Paragraph> & paragraphs, const SourceSyntax::Colors & colors,
+                                                               TableForm form, std::vector<int> * outRowParagraph, int legendColumns)
 {
     std::vector<DxuiTextView::Row>  rows;
+    size_t                          lastMap = paragraphs.size();
 
 
 
-    for (const Paragraph & paragraph : paragraphs)
+    for (size_t index = 0; index < paragraphs.size(); index++)
     {
-        DxuiTextView::Row  row { { std::wstring() } };
+        lastMap = (paragraphs[index].canZoom && !paragraphs[index].picture.empty()) ? index : lastMap;
+    }
+
+    for (size_t index = 0; index < paragraphs.size(); index++)
+    {
+        const Paragraph &  paragraph = paragraphs[index];
+        DxuiTextView::Row  row       { { std::wstring() } };
+
+        if (paragraph.isLegend && !paragraph.runs.empty())
+        {
+            AddLegendRows (paragraph.runs, colors, legendColumns, rows);
+
+            if (outRowParagraph != nullptr)
+            {
+                outRowParagraph->resize (rows.size(), (int) index);
+            }
+
+            continue;
+        }
+
+        if (paragraph.table != nullptr)
+        {
+            AddTableRows (*paragraph.table, colors, form, rows);
+
+            if (outRowParagraph != nullptr)
+            {
+                outRowParagraph->resize (rows.size(), (int) index);
+            }
+
+            continue;
+        }
 
         row.alignment = (paragraph.alignment == Alignment::Center) ? DxuiTextHAlign::Center
                       : (paragraph.alignment == Alignment::Right)  ? DxuiTextHAlign::Right
                                                                    : DxuiTextHAlign::Left;
+        row.rule      = paragraph.hasRule;
 
         if (!paragraph.picture.empty())
         {
@@ -137,33 +225,248 @@ std::vector<DxuiTextView::Row> PreviewText::BuildDocumentRows (const std::vector
             picture->bgra   = paragraph.picture;
             picture->width  = paragraph.width;
             picture->height = paragraph.height;
+            picture->pingX  = paragraph.pingX;
+            picture->pingY  = paragraph.pingY;
+            picture->zoom   = paragraph.canZoom;
             row.picture     = picture;
         }
 
         for (const Run & run : paragraph.runs)
         {
-            uint32_t  argb = GetRunColor (run.color, colors);
+            uint32_t      argb = GetRunColor (run.color, colors);
+            std::wstring  text = run.text;
+            size_t        tab  = text.find (L'\t');
 
-            if (run.bold || run.italic || run.underline || argb != 0)
+            while (tab != std::wstring::npos)
             {
-                DxuiTextView::Span  span;
-
-                span.start     = (int) row.cells[0].size();
-                span.length    = (int) run.text.size();
-                span.argb      = argb;
-                span.bold      = run.bold;
-                span.italic    = run.italic;
-                span.underline = run.underline;
-                row.spans.push_back (span);
+                AddRunText (row, run, argb, text.substr (0, tab));
+                row.cells.push_back (std::wstring());
+                text = text.substr (tab + 1);
+                tab  = text.find (L'\t');
             }
 
-            row.cells[0] += run.text;
+            AddRunText (row, run, argb, text);
         }
 
         rows.push_back (std::move (row));
+
+        //  A map zooms only with Ctrl, so the wheel alone scrolls past it.
+        //  A hint is drawn once, under the last map.
+        if (index == lastMap)
+        {
+            Run                hint { L"Use Ctrl+scroll to zoom", false, false, false, RunColor::Muted };
+            DxuiTextView::Row  hintRow { { std::wstring() } };
+
+            AddRunText (hintRow, hint, GetRunColor (hint.color, colors), hint.text);
+            rows.push_back (std::move (hintRow));
+        }
+
+        if (outRowParagraph != nullptr)
+        {
+            outRowParagraph->resize (rows.size(), (int) index);
+        }
     }
 
     return rows;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PreviewText::AddTableRows
+//
+//  The title in bold first. As a table, a heading row in bold and a row a
+//  record, their cells in columns, each record's details under its row and,
+//  when any record has details, a blank line between them. In
+//  the other forms, a rule under the title, then each record's fields or
+//  card and its details, a blank line between records.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PreviewText::AddTableRows (const RecordTable & table, const SourceSyntax::Colors & colors, TableForm form, std::vector<DxuiTextView::Row> & ioRows)
+{
+    auto  untitled = std::make_shared<RecordTable> (table);
+    bool  wide     = form == TableForm::Table;
+
+
+
+    untitled->title.clear();
+
+    if (!table.title.empty())
+    {
+        DxuiTextView::Row   title { { table.title } };
+        DxuiTextView::Span  span;
+
+        span.length = (int) table.title.size();
+        span.bold   = true;
+        title.spans = { span };
+        title.rule  = !wide;
+        ioRows.push_back (std::move (title));
+    }
+
+    if (form == TableForm::TwoFields || form == TableForm::ThreeFields || form == TableForm::FourFields)
+    {
+        AddFieldRows (table, colors, (int) form - (int) TableForm::TwoFields + 2, ioRows);
+        return;
+    }
+
+    if (!wide)
+    {
+        std::vector<Paragraph>          cards = FlattenRecordTables ({ Paragraph { .table = untitled } });
+        std::vector<DxuiTextView::Row>  rows  = BuildDocumentRows (cards, colors);
+
+        ioRows.insert (ioRows.end(), rows.begin(), rows.end());
+        return;
+    }
+
+    {
+        DxuiTextView::Row  heading;
+
+        for (const std::wstring & title : table.headings)
+        {
+            DxuiTextView::Span  span;
+
+            span.cell   = (int) heading.cells.size();
+            span.length = (int) title.size();
+            span.bold   = true;
+            span.argb   = GetRunColor (RunColor::Muted, colors);
+            heading.cells.push_back (title);
+            heading.spans.push_back (span);
+        }
+
+        ioRows.push_back (std::move (heading));
+    }
+
+    bool  hasDetails = std::any_of (table.records.begin(), table.records.end(), [] (const RecordTable::Record & record) { return !record.details.empty(); });
+
+    for (size_t i = 0; i < table.records.size(); i++)
+    {
+        const RecordTable::Record &     record  = table.records[i];
+        DxuiTextView::Row               row;
+        std::vector<DxuiTextView::Row>  details = BuildDocumentRows (record.details, colors);
+
+        if (i > 0 && hasDetails)
+        {
+            ioRows.push_back (DxuiTextView::Row());
+        }
+
+        for (const Run & run : record.cells)
+        {
+            row.cells.push_back (std::wstring());
+            AddRunText (row, run, GetRunColor (run.color, colors), run.text);
+        }
+
+        ioRows.push_back (std::move (row));
+        ioRows.insert (ioRows.end(), details.begin(), details.end());
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PreviewText::AddFieldRows
+//
+//  Each record's first cell on a line, then its other cells as fields, a
+//  heading in the muted color and the cell after it, perLine to a line in
+//  columns, then its details. A blank line between records.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PreviewText::AddFieldRows (const RecordTable & table, const SourceSyntax::Colors & colors, int perLine, std::vector<DxuiTextView::Row> & ioRows)
+{
+    uint32_t  muted = GetRunColor (RunColor::Muted, colors);
+
+
+
+    for (size_t i = 0; i < table.records.size(); i++)
+    {
+        const RecordTable::Record &     record  = table.records[i];
+        DxuiTextView::Row               first   { { std::wstring() } };
+        DxuiTextView::Row               fields;
+        std::vector<DxuiTextView::Row>  details = BuildDocumentRows (record.details, colors);
+
+        if (record.cells.empty())
+        {
+            continue;
+        }
+
+        if (i > 0)
+        {
+            ioRows.push_back (DxuiTextView::Row { { std::wstring() } });
+        }
+
+        AddRunText (first, record.cells[0], GetRunColor (record.cells[0].color, colors), record.cells[0].text);
+        ioRows.push_back (std::move (first));
+
+        for (size_t c = 1; c < record.cells.size(); c++)
+        {
+            const Run &   cell  = record.cells[c];
+            std::wstring  label = L"   " + ((c < table.headings.size()) ? table.headings[c] : std::wstring()) + L" ";
+
+            fields.cells.push_back (std::wstring());
+            AddRunText (fields, Run { label, false, false, false, RunColor::Muted }, muted, label);
+            AddRunText (fields, cell, GetRunColor (cell.color, colors), cell.text);
+
+            if ((int) fields.cells.size() == perLine || c + 1 == record.cells.size())
+            {
+                ioRows.push_back (std::move (fields));
+                fields = DxuiTextView::Row();
+            }
+        }
+
+        ioRows.insert (ioRows.end(), details.begin(), details.end());
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PreviewText::AddRunText
+//
+//  Text of a run at the end of the row's last cell, with a span when the
+//  run is styled or colored.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PreviewText::AddRunText (DxuiTextView::Row & ioRow, const Run & run, uint32_t argb, const std::wstring & text)
+{
+    //  A swatch is a square in its color, a glyph of the text.
+    if (run.swatch != 0 && !text.empty())
+    {
+        DxuiTextView::Span  square;
+
+        square.cell   = (int) ioRow.cells.size() - 1;
+        square.start  = (int) ioRow.cells.back().size();
+        square.length = 1;
+        square.argb   = (run.swatch == kHatchedSwatch) ? DxuiTooltipSwatch::kHatchLight : run.swatch;
+        ioRow.spans.push_back (square);
+        ioRow.cells.back() += std::wstring ((run.swatch == kHatchedSwatch) ? s_kpszHatchedSquare : s_kpszSwatchSquare) + L" ";
+    }
+
+    if (!text.empty() && (run.bold || run.italic || run.underline || argb != 0))
+    {
+        DxuiTextView::Span  span;
+
+        span.cell      = (int) ioRow.cells.size() - 1;
+        span.start     = (int) ioRow.cells.back().size();
+        span.length    = (int) text.size();
+        span.argb      = argb;
+        span.bold      = run.bold;
+        span.italic    = run.italic;
+        span.underline = run.underline;
+        ioRow.spans.push_back (span);
+    }
+
+    ioRow.cells.back() += text;
 }
 
 
@@ -229,7 +532,8 @@ std::vector<DxuiTextView::Row> PreviewText::BuildCrossReferenceRows (const Previ
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::vector<DxuiTextView::Row> PreviewText::BuildTextRows (const PreviewContent & preview, bool lineAddresses, const SourceSyntax::Colors & colors)
+std::vector<DxuiTextView::Row> PreviewText::BuildTextRows (const PreviewContent & preview, bool lineAddresses, const SourceSyntax::Colors & colors,
+                                                           TableForm form, std::vector<int> * outRowParagraph, int legendColumns)
 {
     std::vector<DxuiTextView::Row>  rows;
     std::vector<DxuiTextView::Row>  warnings;
@@ -262,7 +566,7 @@ std::vector<DxuiTextView::Row> PreviewText::BuildTextRows (const PreviewContent 
     }
     else if (preview.kind == PreviewContent::Kind::Document)
     {
-        rows = BuildDocumentRows (preview.paragraphs, colors);
+        rows = BuildDocumentRows (preview.paragraphs, colors, form, outRowParagraph, legendColumns);
     }
     else if (preview.kind == PreviewContent::Kind::Details)
     {
@@ -297,32 +601,9 @@ std::vector<DxuiTextView::Row> PreviewText::BuildTextRows (const PreviewContent 
     }
     else if (preview.disassembly)
     {
-        //  A disassembled line is its address, its bytes and its instruction
-        //  at fixed columns, colored as the debugger colors them.
         for (const std::wstring & line : preview.lines)
         {
-            DxuiTextView::Row  row { { line } };
-
-            if (colors.mnemonic != 0 && line.size() > s_kInstructionColumn)
-            {
-                row.spans.push_back ({ 0, 0, (int) s_kAddressDigits, colors.address });
-                row.spans.push_back ({ 0, (int) s_kBytesColumn, (int) (s_kInstructionColumn - s_kBytesColumn), colors.bytes });
-
-                for (SourceSyntax::Run run : SourceSyntax::GetInstructionRuns (line.substr (s_kInstructionColumn)))
-                {
-                    //  A data line's DFB or DW, and ??? over bytes that aren't
-                    //  an instruction, are not mnemonics.
-                    if (run.token == SourceSyntax::Token::Mnemonic && !SourceSyntax::IsMnemonic (line.substr (s_kInstructionColumn + run.start, run.length)) &&
-                        !IsUndocumentedMnemonic (line.substr (s_kInstructionColumn + run.start, run.length)))
-                    {
-                        run.token = SourceSyntax::Token::Directive;
-                    }
-
-                    row.spans.push_back ({ 0, (int) s_kInstructionColumn + run.start, run.length, colors.Get (run.token) });
-                }
-            }
-
-            rows.push_back (std::move (row));
+            rows.push_back (MakeDisassemblyRow (line, colors));
         }
     }
     else if (preview.kind == PreviewContent::Kind::Listing)
@@ -331,6 +612,13 @@ std::vector<DxuiTextView::Row> PreviewText::BuildTextRows (const PreviewContent 
     }
     else
     {
+        //  Pascal's comments continue from line to line, so each line starts
+        //  where the line above it ended.
+        LanguageSyntax::State  state    = LanguageSyntax::State::Normal;
+        bool                   colorize = preview.language != SourceLanguage::None && colors.mnemonic != 0;
+
+
+
         for (const std::wstring & line : preview.lines)
         {
             rows.push_back (DxuiTextView::Row { { line } });
@@ -338,6 +626,16 @@ std::vector<DxuiTextView::Row> PreviewText::BuildTextRows (const PreviewContent 
             if (preview.assembler)
             {
                 rows.back().wrapIndent = GetOperandColumn (line);
+            }
+
+            if (!colorize)
+            {
+                continue;
+            }
+
+            for (const SourceSyntax::Run & run : LanguageSyntax::GetLineRuns (line, preview.language, state))
+            {
+                rows.back().spans.push_back ({ 0, run.start, run.length, colors.Get (run.token) });
             }
         }
     }
@@ -740,6 +1038,96 @@ size_t PreviewText::MatchBasicKeyword (const std::wstring & text, size_t at)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  PreviewText::MakeDisassemblyRow
+//
+//  A disassembled line is its address, its bytes and its instruction,
+//  colored as the debugger colors them. A line starting with a semicolon is
+//  a comment, and one starting with a space is a label.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiTextView::Row PreviewText::MakeDisassemblyRow (const std::wstring & line, const SourceSyntax::Colors & colors)
+{
+    DxuiTextView::Row  row    { { line } };
+    size_t             column = GetInstructionColumn (line);
+
+
+
+    if (colors.mnemonic == 0 || line.empty())
+    {
+        return row;
+    }
+
+    if (line[0] == L';' || line[0] == L' ')
+    {
+        row.spans.push_back ({ 0, 0, (int) line.size(), colors.Get ((line[0] == L';') ? SourceSyntax::Token::Comment : SourceSyntax::Token::Symbol) });
+        return row;
+    }
+
+    if (column >= line.size())
+    {
+        return row;
+    }
+
+    row.spans.push_back ({ 0, 0, (int) s_kAddressDigits, colors.address });
+    row.spans.push_back ({ 0, (int) s_kBytesColumn, (int) (column - s_kBytesColumn), colors.bytes });
+
+    for (SourceSyntax::Run run : SourceSyntax::GetInstructionRuns (line.substr (column)))
+    {
+        std::wstring  word = line.substr (column + run.start, run.length);
+
+        //  A data line's DFB, DW, ADRL, STR or HEX, and ??? over bytes that
+        //  aren't an instruction, are not mnemonics.
+        if (run.token == SourceSyntax::Token::Mnemonic && !SourceSyntax::IsMnemonic (word) && !IsUndocumentedMnemonic (word) && !Is65816Mnemonic (word))
+        {
+            run.token = SourceSyntax::Token::Directive;
+        }
+
+        row.spans.push_back ({ 0, (int) column + run.start, run.length, colors.Get (run.token) });
+    }
+
+    return row;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PreviewText::GetInstructionColumn
+//
+//  Past the bytes: hex pairs each followed by a space, from the bytes
+//  column, then the spaces that pad them. A 65816 line has a fourth byte
+//  and so starts its instruction further right than a 6502 line.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t PreviewText::GetInstructionColumn (const std::wstring & line)
+{
+    size_t  at = s_kBytesColumn;
+
+
+
+    while (at + 2 < line.size() && iswxdigit (line[at]) && iswxdigit (line[at + 1]) && line[at + 2] == L' ')
+    {
+        at += 3;
+    }
+
+    while (at < line.size() && line[at] == L' ')
+    {
+        at++;
+    }
+
+    return at;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  PreviewText::IsUndocumentedMnemonic
 //
 //  The NMOS 6502's undocumented instructions, as a disassembly writes them.
@@ -752,6 +1140,32 @@ bool PreviewText::IsUndocumentedMnemonic (const std::wstring & word)
     {
         L"ALR", L"ANC", L"ANE", L"ARR", L"DCP", L"ISC", L"JAM", L"LAS", L"LAX", L"LXA", L"RLA", L"RRA",
         L"SAX", L"SBX", L"SHA", L"SHX", L"SHY", L"SLO", L"SRE", L"TAS",
+    };
+
+
+
+    return s_kMnemonics.contains (word);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PreviewText::Is65816Mnemonic
+//
+//  The 65816's instructions the 6502 and 65C02 don't have.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PreviewText::Is65816Mnemonic (const std::wstring & word)
+{
+    static const std::set<std::wstring>  s_kMnemonics =
+    {
+        L"BRL", L"COP", L"JML", L"JSL", L"MVN", L"MVP", L"PEA", L"PEI", L"PER", L"PHB", L"PHD", L"PHK",
+        L"PLB", L"PLD", L"REP", L"RTL", L"SEP", L"TCD", L"TCS", L"TDC", L"TSC", L"TXY", L"TYX", L"WDM",
+        L"XBA", L"XCE",
     };
 
 
@@ -922,9 +1336,9 @@ std::wstring PreviewText::FormatPreviewError (const std::wstring & message)
 
 
 
-    if (message.find (L"800K images") != std::wstring::npos)
+    if (message.find (L"Cannot mount a ") != std::wstring::npos)
     {
-        reason = L"800K images are not supported yet";
+        reason = message.substr (message.find (L"Cannot mount a "));
     }
 
     if (message == CassoExplorerBrowser::s_kWorkingText)

@@ -281,6 +281,28 @@ void DxuiFocusManager::SetFocused (IDxuiControl * ctl)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  FocusInitial
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiFocusManager::FocusInitial (IDxuiControl * preferred)
+{
+    IDxuiControl *  ctl = (preferred == nullptr || IsInTabOrder (preferred)) ? preferred : GetTabOrderAt (0);
+
+
+
+    if (ctl != nullptr)
+    {
+        ChangeFocus (ctl, false);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  IsClippedByAncestor
 //
 //  A control scrolled out of its container's viewport keeps its bounds, so
@@ -522,7 +544,35 @@ void DxuiFocusManager::ChangeFocus (IDxuiControl * ctl, bool showCue)
         {
             ctl->OnFocusChanged (true);
         }
+
+        if (s_focusObserver != nullptr)
+        {
+            s_focusObserver (ctl);
+        }
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsTabReachable
+//
+//  Whether Tab can move to a control from the focused one: always, unless
+//  the control has a tab stop anchor and neither it nor its anchor has the
+//  focus.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiFocusManager::IsTabReachable (const IDxuiControl * ctl) const
+{
+    const IDxuiControl  * anchor = (ctl != nullptr) ? ctl->GetTabStopAnchor() : nullptr;
+
+
+
+    return anchor == nullptr || m_focused == anchor || m_focused == ctl;
 }
 
 
@@ -543,8 +593,9 @@ bool DxuiFocusManager::MoveFocus (int direction)
     size_t  count = m_tabOrder.size();
     size_t  idx   = 0;
     size_t  cur   = count;      // count doubles as the "not found" sentinel
-    size_t  next  = 0;
-    bool    moved = (count != 0);
+    size_t          next   = 0;
+    bool            moved  = (count != 0);
+    IDxuiControl  * target = nullptr;
 
 
 
@@ -572,11 +623,20 @@ bool DxuiFocusManager::MoveFocus (int direction)
             next = (cur == 0) ? (count - 1) : (cur - 1);
         }
 
-        SetFocused (m_tabOrder[next]);
-
-        if (m_tabOrder[next] != nullptr)
+        // Pass over a stop that Tab reaches only from its anchor.
+        for (idx = 0; idx < count && !IsTabReachable (m_tabOrder[next]); ++idx)
         {
-            m_tabOrder[next]->OnFocusEntered (direction > 0);
+            next = (direction > 0) ? (next + 1) % count : ((next == 0) ? (count - 1) : (next - 1));
+        }
+
+        // The control is kept: a control taking the focus can rebuild the
+        // tab order.
+        target = m_tabOrder[next];
+        SetFocused (target);
+
+        if (target != nullptr)
+        {
+            target->OnFocusEntered (direction > 0);
         }
     }
 

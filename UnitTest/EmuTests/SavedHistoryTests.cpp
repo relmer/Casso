@@ -6,6 +6,7 @@
 #include "Core/StateReader.h"
 #include "Debugger/Reverse/ReverseHost.h"
 #include "Devices/Disk/DiskImage.h"
+#include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Shell/SavedHistory.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -631,7 +632,7 @@ namespace SavedHistoryTests
         {
             TestMachine        machine ("Apple2e");
             DiskImageStore   & store   = machine.GetDiskStore();
-            std::vector<Byte>  raw     (NibblizationLayer::kImageByteSize, 0);
+            std::vector<Byte>  raw     (NibbleFormat::kImageByteSize, 0);
             uint64_t           saved   = 0;
             HRESULT            hr      = S_OK;
 

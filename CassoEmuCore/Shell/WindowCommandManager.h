@@ -68,14 +68,24 @@ public:
     void  HandleCommand        (WORD commandId);
     bool  OnCommand            (HWND hwnd, int id);
 
-    void  OnFileCommand          (int id);
-    void  OnEditCommand          (int id);
-    void  OnMachineCommand       (int id);
-    void  OnViewCommand          (int id);
-    void  OnDiskCommand          (int id);
+    //  Whether a handler has a case for the command, found without running
+    //  it, so a test can check that every menu command has one.
+    bool  IsHandled            (int id);
+
+    bool  OnFileCommand          (int id);
+    bool  OnEditCommand          (int id);
+    bool  OnMachineCommand       (int id);
+    bool  OnViewCommand          (int id);
+    void  ZoomWindow             (int stepPercent);
+    int   GetZoomPercent         ();
+    void  SetZoomPercent         (int percent);
+    bool  IsBelowMinimumClient   (const SIZE & client);
+    void  SetWindowClientSize    (int clientW, int clientH);
+    void  GrowClientAhead        (int clientW, int clientH, const RECT & rcCurrentClient);
+    bool  OnDiskCommand          (int id);
     void  OpenCassoExplorer      ();
     void  OnPrinterCommand       (int id);
-    void  OnHelpCommand          (int id);
+    bool  OnHelpCommand          (int id);
     void  OnExternalDriveCommand (int id);
     void  OnMouseConnectCommand  (int id);
 
@@ -89,5 +99,23 @@ public:
     // write -> Mount.
 
 private:
+    static constexpr int  kZoomStepPercent  = 10;
+    static constexpr int  kMinZoomPercent   = 50;
+    static constexpr int  kMaxZoomPercent   = 500;
+    static constexpr int  kFullZoomPercent  = 100;
+
+    struct ZoomGeometry
+    {
+        int  framebufferW = 0;
+        int  framebufferH = 0;
+        int  insetW       = 0;
+        int  insetH       = 0;
+        int  percent      = 0;
+    };
+
+    bool  TryGetZoomGeometry (ZoomGeometry & out);
+    bool  Dispatch           (int id);
+
     EmulatorShell &  m_shell;
+    bool             m_isProbing = false;
 };

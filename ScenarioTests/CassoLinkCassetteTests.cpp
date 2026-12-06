@@ -1,16 +1,26 @@
 #include "Pch.h"
 
+#include "Devices/Disk/DiskImage.h"
 #include "EhmTestHelper.h"
 #include "FixtureProvider.h"
+#include "Machines/Apple2/Common/Denibblizer.h"
+#include "Machines/Apple2/Common/NibbleFormat.h"
+#include "Machines/Apple2/Common/SectorInterleave.h"
+#include "KeystrokeInjector.h"
 #include "TestMachine.h"
 #include "TextScreenScraper.h"
 #include "CassoLink/EmulatedCassetteAudio.h"
 #include "CassoLink/InMemoryCassoLinkFolder.h"
 #include "CassoLink/Audio/CassetteByteStream.h"
+#include "CassoLink/Audio/DiskAudioRecording.h"
+#include "CassoLink/Audio/DualCassetteByteStream.h"
 #include "CassoLink/Audio/WasapiCassetteAudio.h"
 #include "CassoLink/CassoLinkHost.h"
 #include "CassoLink/LinkAudioBootstrap.h"
 #include "CassoLink/LinkProgram.h"
+#include "CassoLink/Session/CassoLinkThirteenSector.h"
+#include "Machines/Apple2/Common/SectorDecodeReport.h"
+#include "Machines/Apple2/Common/ThirteenSectorCodec.h"
 #include "CassoLink/CassoLinkSession.h"
 #include "FakeDiskFileIo.h"
 #include "Core/TextEncoding.h"
@@ -19,7 +29,6 @@
 #include "Devices/Tape/TapeImageLoader.h"
 #include "Devices/Tape/WavCodec.h"
 #include "Machines/Apple2/Apple2e/Apple2eKeyboard.h"
-#include "Machines/Apple2/Common/NibblizationLayer.h"
 #include "Seams/IByteStreamFactory.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -44,8 +53,8 @@ TEST_CLASS (CassoLinkCassetteScenarioTests)
 {
 public:
 
-    //  A factory whose cassette link is the machine's cassette port; it has
-    //  no other line.
+    //  A factory whose cassette link is the machine's cassette port, over the
+    //  stream a cassette connection opens; it has no other line.
     class CassetteFactory : public IByteStreamFactory
     {
     public:
@@ -59,7 +68,7 @@ public:
         HRESULT  OpenCassette (const std::wstring &, const std::wstring &, std::unique_ptr<IByteStream> & outStream) override
         {
             m_audio   = std::make_shared<EmulatedCassetteAudio> (m_machine);
-            outStream = std::make_unique<CassetteByteStream> (m_audio);
+            outStream = std::make_unique<DualCassetteByteStream> (m_audio);
             return S_OK;
         }
 
@@ -227,7 +236,7 @@ public:
         {
             for (size_t i = 0; text[i] != '\0'; i++)
             {
-                machine.GetRefs().iieKeyboard->PressKey ((Byte) text[i]);
+                AssertSucceeded (KeystrokeInjector::InjectKey (machine, (Byte) text[i]));
                 machine.GetRunner().RunCycles (100'000ULL);
             }
         }
@@ -259,7 +268,7 @@ public:
 
             for (int p = 0; p < kSectors; p++)
             {
-                size_t  offset = (size_t) (track * kSectors + NibblizationLayer::GetDosFileIndexForPhysicalSector (p)) * 256;
+                size_t  offset = (size_t) (track * kSectors + SectorInterleave::GetDosFileIndexForPhysicalSector (p)) * 256;
 
                 data.insert (data.end(), disk.begin() + (ptrdiff_t) offset, disk.begin() + (ptrdiff_t) offset + 256);
             }
@@ -297,7 +306,17 @@ public:
     //  then runs over the same cassette ports.
     TEST_METHOD (TheProgram_LoadsFromTape_AndReadsATrack)
     {
-        Rig          rig    ("Apple2e", EmulatedCassetteAudio::Faults(), 44100, Start::FromTape);
+        LoadsFromTapeAndReadsATrack ("Apple2e");
+    }
+
+    TEST_METHOD (TheProgram_LoadsFromTape_AndReadsATrack_OnAnApple2Plus)
+    {
+        LoadsFromTapeAndReadsATrack ("Apple2Plus");
+    }
+
+    static void  LoadsFromTapeAndReadsATrack (const char * model)
+    {
+        Rig          rig    (model, EmulatedCassetteAudio::Faults(), 44100, Start::FromTape);
         std::string  screen = rig.Screen();
 
 
@@ -367,6 +386,69 @@ public:
         Assert::IsTrue (sink.WaitForState (LinkState::Ready, kWaitMs), L"the link is ready");
 
         session.reset();
+    }
+
+
+    //  A 13-sector disk written over the cassette ports of a //e: each
+    //  track's stream is longer than a burst, so it arrives in two, the
+    //  second after the Apple stores the first.
+    TEST_METHOD (AThirteenSectorDisk_IsWrittenOverTheCassettePorts)
+    {
+        Rig                 rig ("Apple2e");
+        std::vector<Byte>   module;
+        std::vector<Byte>   sectors (ThirteenSectorCodec::kImageByteSize, 0x5A);
+        CassoLinkStatus     status;
+        std::vector<Byte>   onDisk;
+        SectorDecodeReport  report;
+
+
+
+        AssertSucceeded (LinkProgram::BuildThirteenSectorModule (module, LinkChip::Cassette));
+        AssertSucceeded (rig.host->EnsureModule (module));
+        AssertSucceeded (CassoLinkThirteenSector::WriteDisk (*rig.host, 1, sectors, nullptr, nullptr, status));
+        Assert::AreEqual ((Byte) 0, status.error);
+        ThirteenSectorCodec::Denibblize (*rig.machine.GetDiskStore().GetImage (kDiskSlot, 0), onDisk, report);
+        Assert::IsTrue (onDisk == sectors, L"the drive's disk has the sectors written");
+    }
+
+
+    //  Convert to disk audio's recording, sent into a //e at the monitor
+    //  with its read command typed and no PC answering, writes the disk in
+    //  drive 1.
+    TEST_METHOD (ADiskRecording_WritesTheDisk_WithNoPcAnswering)
+    {
+        static constexpr uint32_t  kRate = 44100;
+
+        Rig                 rig ("Apple2e", EmulatedCassetteAudio::Faults(), kRate, Start::AtPrompt);
+        std::vector<Byte>   sectors (NibbleFormat::kImageByteSize);
+        std::vector<float>  samples;
+        std::vector<float>  heard;
+        std::vector<Byte>   written;
+        std::string         command;
+        double              ms      = 0.0;
+
+
+
+        for (size_t at = 0; at < sectors.size(); at++)
+        {
+            sectors[at] = (Byte) (at * 11 + at / 256 + 3);
+        }
+
+        AssertSucceeded (DiskAudioRecording::Build (sectors, kRate, samples, command));
+
+        rig.Type ("CALL -151\r");
+        rig.Type (command.c_str());
+
+        AssertSucceeded (rig.audio->Play (samples));
+        ms = (double) samples.size() * 1000.0 / kRate;
+
+        for (double played = 0.0; played < ms; played += 1000.0)
+        {
+            AssertSucceeded (rig.audio->Capture (1000, heard));
+        }
+
+        AssertSucceeded (Denibblizer::Denibblize (*rig.machine.GetDiskStore().GetImage (kDiskSlot, 0), DiskFormat::Dsk, written));
+        Assert::IsTrue (written == sectors, TextEncoding::NarrowToWide (rig.Screen()).c_str());
     }
 
 
@@ -522,7 +604,7 @@ public:
 
             for (int p = 0; p < kSectors; p++)
             {
-                size_t  offset = (size_t) (track * kSectors + NibblizationLayer::GetDosFileIndexForPhysicalSector (p)) * 256;
+                size_t  offset = (size_t) (track * kSectors + SectorInterleave::GetDosFileIndexForPhysicalSector (p)) * 256;
 
                 std::copy_n (data.begin() + (ptrdiff_t) p * 256, 256, expected.begin() + (ptrdiff_t) offset);
             }
@@ -531,7 +613,7 @@ public:
             Assert::AreEqual<int> (CassoLinkHost::kErrorNone, status.error, std::format (L"track {}", track).c_str());
         }
 
-        AssertSucceeded (NibblizationLayer::Denibblize (*rig.machine.GetDiskStore().GetImage (kDiskSlot, 0), DiskFormat::Dsk, image));
+        AssertSucceeded (Denibblizer::Denibblize (*rig.machine.GetDiskStore().GetImage (kDiskSlot, 0), DiskFormat::Dsk, image));
         Assert::IsTrue (image == expected, L"the drive's disk has every sector written over the cassette ports");
     }
 

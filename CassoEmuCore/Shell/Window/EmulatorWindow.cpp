@@ -59,6 +59,7 @@
 #include "Machines/Apple2/Common/AppleMouse.h"
 #include "Core/Prng.h"
 #include "Config/DiskSettings.h"
+#include "Config/FileAssociations.h"
 #include "Core/UnicodeSymbols.h"
 #include "Core/MachineConfig.h"
 #include "Core/JsonParser.h"
@@ -82,6 +83,7 @@
 #include "Devices/Disk/WriteProtectChange.h"
 #include "Core/AppTimerIds.h"
 #include "Shell/DiskManager.h"
+#include "Devices/Disk/Store/ExternalChangeMonitor.h"
 
 
 
@@ -420,18 +422,29 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
     // the host owns the caption strip itself.
     m_chrome->AdoptMenuBar (m_host->GetRoot());
 
-    m_chrome->AdoptDriveBar (m_host->GetRoot());
-    m_chrome->HideDriveBar();
-    m_host->GetRoot().Adopt (m_disks->GetDriveChrome()[0]);
-    m_host->GetRoot().Adopt (m_disks->GetDriveChrome()[1]);
-    m_host->GetRoot().Adopt (m_tapeDeck->GetWidget());
     m_chrome->GetFrameRateReadout().AdoptFrameRateReadout (m_host->GetRoot());
     m_scene->AdoptOverlays (m_host->GetRoot());
     m_chrome->AdoptToolbar (m_host->GetRoot());
+
+    // The drive bar is behind the Disk II widgets, which are placed on its
+    // fan's panel. Both go after the //c's switch strip, so an open stack
+    // of drives is drawn over the strip. The bar's zoom readout is drawn
+    // over the bar.
+    m_chrome->AdoptDriveBar (m_chrome->GetDriveWidgetPanel());
+    m_chrome->GetDriveWidgetPanel().Adopt (m_tapeDeck->GetWidget());   // after the bar, so it is drawn inside its box
+    m_chrome->HideDriveBar();
+    m_chrome->GetDriveWidgetPanel().Adopt (m_disks->GetDriveChrome()[0]);
+    m_chrome->GetDriveWidgetPanel().Adopt (m_disks->GetDriveChrome()[1]);
+    m_host->GetRoot().Adopt (m_chrome->GetDriveWidgetPanel());
+    m_chrome->AdoptDriveBarZoomReadout (m_host->GetRoot());
     m_host->GetRoot().Adopt (m_disks->GetChangeBanner());
     m_host->GetRoot().Adopt (m_serialCard->GetBanner());
     m_host->GetRoot().Adopt (m_networkCard->GetBanner());
     m_chrome->AdoptBanners (m_host->GetRoot());
+
+    // Last, so the volume flyout, which opens above the status bar, is drawn
+    // over the drive bar and anything else docked above it.
+    m_host->GetRoot().Adopt (m_chrome->GetStatus().GetBar());
 
     // Give the host the chrome theme so its paint pump renders the
     // adopted chrome -- PaintPump no-ops when no theme is set.
@@ -505,6 +518,10 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
     // GlobalUserPrefs through the coalescing save below.
     m_chrome->GetToolbarEntries().BuildToolbar (m_printer->GetLed());
 
+    // Casso Explorer's button sparkles until Casso Explorer is first opened.
+    m_chrome->GetToolbar().SetSparkles (IDM_DISK_OPEN_CASSO_EXPLORER, !m_settings->GetPrefs().explorerButtonTried);
+    m_chrome->GetStatus().Initialize (m_chrome->GetMainMenu().GetCommands(), m_chrome->GetToolbarEntries().GetVolumeFlyout());
+
     // Mouse mode routes through the same toggle the band selector used, so
     // the leave-time release of a held guest button runs identically. It is
     // offered only where there is a mouse to drive: the //c.
@@ -529,9 +546,10 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
             case IDM_VIEW_SCENE_VIEW:         return m_settings->GetPrefs().showSceneView;
             case IDM_HISTORY_TOGGLE:          return m_history->GetSettings().isRecording;
             case IDM_VIEW_AUTOHIDE_DRIVES:    return m_settings->GetPrefs().autoHideDrives;
-            case IDM_VIEW_FLOPPIES_ON_DESK:   return m_scene->IsClassOnDesk (DeskDriveClass::Floppy);
-            case IDM_VIEW_HARD_DISKS_ON_DESK: return m_scene->IsClassOnDesk (DeskDriveClass::HardDisk);
-            case IDM_VIEW_FLOPPY_PAIR_BESIDE: return m_settings->GetPrefs().deskFloppyPairBeside;
+            case IDM_VIEW_STATUS_BAR:         return m_settings->GetPrefs().showStatusBar;
+            case IDM_MACHINE_SPEED_1X:        return m_cpuManager.GetSpeedMode() == SpeedMode::Authentic;
+            case IDM_MACHINE_SPEED_2X:        return m_cpuManager.GetSpeedMode() == SpeedMode::Double;
+            case IDM_MACHINE_SPEED_MAX:       return m_cpuManager.GetSpeedMode() == SpeedMode::Maximum;
 
             default:                          return false;
         }
@@ -615,7 +633,14 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
 
         switch (commandId)
         {
-            case IDM_VIEW_FLOPPY_PAIR_BESIDE: visible = m_scene->IsFloppyPairBesideOffered();                                       break;
+            case IDM_VIEW_FLOPPY_PAIR_BESIDE: visible = m_scene->IsFloppyPairBesideOffered() && m_scene->IsClassOnDesk (DeskDriveClass::Floppy); break;
+
+            // A place row is for a class the machine has drives of.
+            case IDM_VIEW_FLOPPIES_ON_DESK:   visible = m_scene->HasDriveClass (DeskDriveClass::Floppy);                            break;
+            case IDM_VIEW_HARD_DISKS_ON_DESK: visible = m_scene->HasDriveClass (DeskDriveClass::HardDisk);                          break;
+            case IDM_VIEW_RECORDER_ON_DESK:   visible = m_tapeDeck->IsTapeRecorderShown() && DeskSceneActive();                     break;
+            case IDM_VIEW_MONITOR_FRAME:      visible = DeskSceneActive();                                                          break;
+            case IDM_VIEW_SWITCH_BAR:         visible = MachineHasCaseSwitches();                                                   break;
 
             // The //c Plus's port drives are plugged in from the plug-in rows.
             // Each row is visible only while the port has room for its kind.
@@ -669,6 +694,38 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
             {
                 return m_tapeDeck->IsTapeRecorderShown() ? std::wstring (L"Detach ca&ssette recorder")
                                                          : std::wstring (L"Attach ca&ssette recorder");
+            }
+
+            case IDM_VIEW_FLOPPIES_ON_DESK:
+            {
+                return EmulatorCommands::GetDrivePlaceLabel (false, m_scene->IsClassOnDesk (DeskDriveClass::Floppy));
+            }
+
+            case IDM_VIEW_HARD_DISKS_ON_DESK:
+            {
+                return EmulatorCommands::GetDrivePlaceLabel (true, m_scene->IsClassOnDesk (DeskDriveClass::HardDisk));
+            }
+
+            case IDM_VIEW_FLOPPY_PAIR_BESIDE:
+            {
+                return EmulatorCommands::GetFloppyPairPlaceLabel (m_settings->GetPrefs().deskFloppyPairBeside);
+            }
+
+            case IDM_VIEW_RECORDER_ON_DESK:
+            {
+                return EmulatorCommands::GetRecorderPlaceLabel (!m_tapeDeck->IsRecorderDocked());
+            }
+
+            case IDM_VIEW_MONITOR_FRAME:
+            {
+                return m_settings->GetPrefs().crtMonitor ? std::wstring (L"Hide mo&nitor frame")
+                                                         : std::wstring (L"Show mo&nitor frame");
+            }
+
+            case IDM_VIEW_SWITCH_BAR:
+            {
+                return m_settings->GetPrefs().showSwitchBar ? std::wstring (L"Hide //c s&witch bar")
+                                                            : std::wstring (L"Show //c s&witch bar");
             }
 
             case IDM_DISK_WP1:
@@ -737,7 +794,8 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
     {
         RECT  vr            = m_chrome->ComputeViewportRect (clientW, clientH);
         RECT  driveRect     = m_chrome->GetDriveBandBounds();
-        int   bottomInsetPx = clientH - driveRect.top;   // drive band height only
+        int   driveBottomPx = driveRect.bottom;          // above the status bar
+        int   bottomInsetPx = driveBottomPx - driveRect.top;   // drive band height only
 
         (void) vr;                                        // dock side-effect: bands arranged
 
@@ -745,7 +803,7 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
         // when the machine has drives other than its Disk II drives.
         if (m_scene->AreDrivesOnBar())
         {
-            m_chrome->LayoutDriveBar (bottomInsetPx, clientW, clientH, dpi);
+            m_chrome->LayoutDriveBar (bottomInsetPx, clientW, driveBottomPx, dpi);
             m_scene->SyncSceneDriveChrome();
         }
         else if (DeskSceneActive())
@@ -756,11 +814,14 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
         else if (!AreDrivesOnStrip())
         {
             m_chrome->HideDriveBar();
-            m_chrome->LayoutDriveWidgetsInCommandBar (m_disks->GetDriveChrome(), bottomInsetPx, clientW, clientH, dpi, m_chrome->GetSceneScale(),
+            m_chrome->LayoutDriveWidgetsInCommandBar (m_disks->GetDriveChrome(), bottomInsetPx, clientW, driveBottomPx, m_chrome->GetSceneScale(),
                                                       m_disks->ShouldShowExternalDrive() ? 2 : 1);
         }
 
-        m_chrome->LayoutDriveBandSurface ((!DeskSceneActive() || m_scene->AreDrivesOnBar()) && !AreDrivesOnStrip(), RECT{ 0, driveRect.top, clientW, clientH });
+        if (!AreDrivesOnStrip())
+        {
+            m_chrome->LayoutDriveBandSurface (!DeskSceneActive() || m_scene->AreDrivesOnBar(), RECT{ 0, driveRect.top, clientW, driveBottomPx });
+        }
 
         m_chrome->LayoutSwitchBar (dpi);
     }
@@ -984,6 +1045,10 @@ int EmulatorShell::RunMessageLoop()
     // drive-audio door-close (FR-013).
     m_disks->GetManager()->SetColdBootMountWindow (false);
 
+    // The shell's roots are read now, so the first drive picker opens
+    // without waiting on the shell for them.
+    m_drivePickers->ReadShellRootsAhead();
+
     // UI thread loop: process messages, present latest framebuffer with vsync
     while (m_cpuManager.IsRunning())
     {
@@ -1029,7 +1094,7 @@ int EmulatorShell::RunMessageLoop()
             // heap-allocated copy of the text, handed over by ShowNotification.
             // Modeless Settings: let the sheet claim its dialog-navigation keys
             // (Tab / Enter / Escape) first (Dxui's IsDialogMessage equivalent).
-            if (m_settings->GetSheet() != nullptr && m_settings->GetSheet()->ProcessDialogMessage (msg))
+            if (m_settings->GetSheet() != nullptr && m_settings->GetSheet()->GetKeyRouter().ProcessDialogMessage (msg))
             {
                 continue;
             }
@@ -1080,6 +1145,7 @@ int EmulatorShell::RunMessageLoop()
             // After the first frame is on screen, so the update check never
             // stands between a launch and a picture.
             m_updater->StartAutomaticUpdateCheck();
+            FileAssociations::StartInstallRegistration();
         }
     }
 
@@ -1142,6 +1208,7 @@ void EmulatorShell::WaitForFrameOrMessage()
     HANDLE                  frameReady   = nullptr;
     std::optional<int64_t>  nextChangeMs = m_chrome->GetNextNoticeChangeMs();
     std::optional<int64_t>  shimmerMs    = m_updater->GetMsUntilShimmer ((int64_t) GetTickCount64());
+    std::optional<int64_t>  sparkleMs    = m_chrome->GetToolbar().GetMsUntilSparkle ((int64_t) GetTickCount64());
     int64_t                 untilMs      = 0;
     int64_t                 nowMs        = (int64_t) std::chrono::duration_cast<std::chrono::milliseconds> (
                                                std::chrono::steady_clock::now().time_since_epoch()).count();
@@ -1165,6 +1232,12 @@ void EmulatorShell::WaitForFrameOrMessage()
     if (shimmerMs.has_value())
     {
         timeout = (DWORD) std::clamp (*shimmerMs, (int64_t) 0, (int64_t) timeout);
+    }
+
+    // And for a new toolbar button's next sparkle.
+    if (sparkleMs.has_value())
+    {
+        timeout = (DWORD) std::clamp (*sparkleMs, (int64_t) 0, (int64_t) timeout);
     }
 
     frameReady = m_renderer->GetFrameReadyEvent();
@@ -2041,7 +2114,7 @@ DxuiMessageResult EmulatorShell::OnCopyData (WPARAM sender, LPARAM data)
                 m_disks->GetIntentReplies().NoteReload (payload.imagePath, replyTo);
             }
 
-            m_machine.GetDiskStore().NoteExternalChange (payload.imagePath, payload.intent, replyTo != nullptr);
+            m_machine.GetDiskStore().GetChangeMonitor().NoteExternalChange (payload.imagePath, payload.intent, replyTo != nullptr);
             break;
     }
 

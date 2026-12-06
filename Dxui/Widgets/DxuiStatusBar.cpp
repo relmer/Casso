@@ -65,6 +65,24 @@ void DxuiStatusBar::SetText (size_t index, std::wstring text)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DxuiStatusBar::SetOverlay
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiStatusBar::SetOverlay (size_t index, std::function<void (IDxuiPainter &, const RECT &)> overlay)
+{
+    if (index < m_fields.size())
+    {
+        m_fields[index].overlay = std::move (overlay);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DxuiStatusBar::SetMeter
 //
 //  The fill is clamped to the meter; a negative fraction hides it.
@@ -246,7 +264,7 @@ void DxuiStatusBar::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler
 
 
     SetBounds (boundsDip);
-    m_scaler.SetDpi (scaler.GetDpi());
+    m_scaler = scaler;
     m_fieldRects.assign (m_fields.size(), RECT {});
 
     for (i = 0; i < m_fields.size(); i++)
@@ -311,6 +329,8 @@ void DxuiStatusBar::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, con
                           (float) (m_boundsDip.right - m_boundsDip.left), lineW, theme.Divider());
     }
 
+    m_elided.assign (m_fields.size(), false);
+
     for (i = 0; i < m_fields.size() && i < m_fieldRects.size(); i++)
     {
         const RECT &  r      = m_fieldRects[i];
@@ -321,8 +341,9 @@ void DxuiStatusBar::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, con
         //  A field after flowing ones starts past their text, which is as
         //  wide as it is rather than as wide as their rectangles. A field
         //  further right starts there too when their text runs past its left
-        //  edge, and the field's text is cut short to the room left.
-        left = (std::max) (left, flowX);
+        //  edge, and the field's text is cut short to the room left. The
+        //  flowing fields listed after this one are drawn there as well.
+        left = (std::max) (left, flowX + (m_fields[i].flow ? 0.0f : MeasureFlowAfterPx (text, i, fontPx, gapPx + lineW + gapPx)));
         boxW = (float) r.right - padPx - left;
 
         if (i > 0 && m_dividers)
@@ -383,7 +404,8 @@ void DxuiStatusBar::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, con
             continue;
         }
 
-        shown = DxuiTextElide::ToWidth (text, m_fields[i].text, fontPx, DxuiTheme::GetUiFace(), boxW, DxuiElide::Tail);
+        shown       = DxuiTextElide::ToWidth (text, m_fields[i].text, fontPx, DxuiTheme::GetUiFace(), boxW, DxuiElide::Tail);
+        m_elided[i] = shown != m_fields[i].text;
 
         if (m_fields[i].fill >= 0.0f)
         {
@@ -399,6 +421,11 @@ void DxuiStatusBar::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, con
                               DxuiTheme::GetUiFace(), DxuiTextHAlign::Left, DxuiTextVAlign::CenterOnCapHeight,
                               DxuiFontWeight::Normal, false);
         IGNORE_RETURN_VALUE (hr, S_OK);
+
+        if (m_fields[i].overlay)
+        {
+            m_fields[i].overlay (painter, r);
+        }
     }
 }
 
@@ -516,6 +543,47 @@ LPCWSTR DxuiStatusBar::GetCursorForPoint (POINT clientPx) const
 
 
     return (index >= 0 && m_fields[(size_t) index].onClick) ? IDC_HAND : nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiStatusBar::MeasureFlowAfterPx
+//
+//  `stepPx` is the room one flowing field takes past its text: the gap, the
+//  divider, and the gap after it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+float DxuiStatusBar::MeasureFlowAfterPx (IDxuiTextRenderer & text, size_t index, float fontPx, float stepPx) const
+{
+    float    totalPx = 0.0f;
+    float    textW   = 0.0f;
+    float    textH   = 0.0f;
+    size_t   i       = 0;
+    HRESULT  hr      = S_OK;
+
+
+
+    for (i = index + 1; i < m_fields.size(); i++)
+    {
+        if (!m_fields[i].flow || m_fields[i].text.empty())
+        {
+            continue;
+        }
+
+        hr = text.MeasureString (m_fields[i].text.c_str(), fontPx, DxuiTheme::GetUiFace(), textW, textH);
+
+        if (SUCCEEDED (hr))
+        {
+            totalPx += std::ceil (textW) + stepPx;
+        }
+    }
+
+    return totalPx;
 }
 
 

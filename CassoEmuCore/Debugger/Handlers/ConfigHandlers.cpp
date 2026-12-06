@@ -271,6 +271,36 @@ void ConfigHandlers::ChangeDirectory (DebugSession & session, const DebugCommand
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ConfigHandlers::HasTextAfterQuotedName
+//
+//  Whether a name that starts with a quote has text after its closing quote,
+//  as "file" 3A00 does.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ConfigHandlers::HasTextAfterQuotedName (const std::string & name)
+{
+    size_t  first = name.find_first_not_of (" \t");
+    size_t  close = std::string::npos;
+
+
+
+    if (first == std::string::npos || (name[first] != '"' && name[first] != '\''))
+    {
+        return false;
+    }
+
+    close = name.find (name[first], first + 1);
+
+    return close != std::string::npos && name.find_first_not_of (" \t\r\n", close + 1) != std::string::npos;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ConfigHandlers::RunFile
 //
 //  LOAD runs its lines as AppleWin lines, which is what SAVE writes; RUN
@@ -290,6 +320,13 @@ void ConfigHandlers::RunFile (DebugSession & session, const std::string & name, 
     if (name.empty())
     {
         reply.SetError (CommandStatus::Error, "invalid arguments", "Type the name of the script file to run.");
+        return;
+    }
+
+    if (HasTextAfterQuotedName (name))
+    {
+        reply.SetError (CommandStatus::Error, "invalid arguments",
+                        "LOAD and RUN run a script and take only its name. BLOAD \"file\" addr reads a file into memory.");
         return;
     }
 

@@ -61,12 +61,14 @@ struct InspectorViewContext
     POINT                       hoverPx           = { SHRT_MIN, SHRT_MIN };
     RECT                        scenePx           = {};
     bool                        isDiffsOverlay    = false;
+    bool                        isIssuesOverlay   = false;
     InspectorHead               head;
     const DriveHeadState      * drive             = nullptr;
     bool                        isReadsOverlay    = false;
     bool                        isWritesOverlay   = false;
     bool                        isScansOverlay    = false;
     const DiskComparison      * comparison        = nullptr;
+    bool                        isSecondImage     = false;   // the view is of B's image, so a difference is at its B nibbles
     const DiskAnalysis        * analysisB         = nullptr;
     const TrackAnalysis       * trackB            = nullptr;
     const vector<Difference>  * nibbleDiffs       = nullptr;
@@ -74,6 +76,7 @@ struct InspectorViewContext
     const FindMarks           * findMarks         = nullptr;
     EditController            * edits             = nullptr;
     const IDxuiControl        * selectionSource   = nullptr;
+    HWND                        hwnd              = nullptr;   // the inspector's window, for the views' menus
     std::function<void ()>    onSelectionChanged;
 
     //  The selection made from an error finding: its quarter track, sector
@@ -100,6 +103,10 @@ struct InspectorViewContext
     }
 
     const TrackAnalysis *  GetTrack () const { return (model != nullptr && hasDisk) ? model->GetTrack() : nullptr; }
+
+    //  The name a comparison's text uses for a side: its file name, with a
+    //  folder added where the two match, from DiskComparer::GetSideNames.
+    std::wstring  GetSideName (int side) const { return (comparison != nullptr) ? comparison->names.Get (side) : SideNames().Get (side); }
 };
 
 
@@ -156,6 +163,30 @@ public:
         return false;
     }
 
+    //  The moving part of the view's shimmer alone, drawn over a copy of the
+    //  window's content while InspectorMarquee::GetPart is Band.
+    virtual void  PaintSweep (IDxuiPainter & painter, const IDxuiTheme & theme)
+    {
+        (void) painter;
+        (void) theme;
+    }
+
+    //  Called when a focusable view gets the focus, by Tab or by a click, so
+    //  the window can move the keys to it.
+    using FocusFn = std::function<void()>;
+    void  SetOnFocus (FocusFn fn) { m_onFocus = std::move (fn); }
+
+    void  OnFocusChanged (bool isFocused) override
+    {
+        if (isFocused && m_onFocus)
+        {
+            m_onFocus();
+        }
+    }
+
+    //  Whether the keys go to this view now, for its focused look.
+    void  SetHasKeys (bool hasKeys) { m_hasKeys = hasKeys; }
+
 protected:
     //  The theme for content over a near-black panel (FR-150): the
     //  window's on a dark surface, the dark theme on a light one.
@@ -183,5 +214,7 @@ protected:
     float  GetHeight () const { return static_cast<float> (m_boundsDip.bottom - m_boundsDip.top); }
 
     InspectorViewContext &  m_context;
+    FocusFn                 m_onFocus;
+    bool                    m_hasKeys = false;
     DxuiDpiScaler           m_scaler;
 };

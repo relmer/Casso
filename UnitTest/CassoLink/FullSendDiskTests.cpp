@@ -82,6 +82,37 @@ public:
         Assert::AreEqual (std::string ("none"), prior.GetRows()[0].verification);
     }
 
+    //  A 3.5-inch disk's size and unreadable blocks are written and read; a
+    //  manifest from before those two columns loads with neither.
+    TEST_METHOD (Manifest_HasTheSizeAndTheUnreadableBlocks_AndReadsAManifestWithout)
+    {
+        FullSendManifest   written;
+        FullSendManifest   read;
+        FullSendManifest   prior;
+        FullSendRow        row   = Row (7, "0007 BIG.2mg");
+        std::string        older = "sequence,file,drive,fingerprint,hash,time,unreadable,status,duplicateOf,verification,recovered,unreliable,boot,marks,writeProtected,fscheck\r\n"
+                                   "3,0003.dsk,1," + std::string (64, 'a') + "," + std::string (64, 'b') + ",2026-10-30T12:00:00Z,0,sent,,none,0,0,booted,,yes,ok\r\n";
+
+
+
+        row.sizeKb    = 800;
+        row.badBlocks = "12 340";
+
+        written.Add (row);
+        AssertSucceeded (read.Parse (written.Format()));
+
+        Assert::AreEqual (800, read.GetRows()[0].sizeKb);
+        Assert::AreEqual (std::string ("12 340"), read.GetRows()[0].badBlocks);
+
+        AssertSucceeded (prior.Parse (std::vector<Byte> (older.begin(), older.end())));
+
+        Assert::AreEqual ((size_t) 1, prior.GetRows().size());
+        Assert::AreEqual (0, prior.GetRows()[0].sizeKb);
+        Assert::IsTrue (prior.GetRows()[0].badBlocks.empty());
+        Assert::AreEqual (std::string ("ok"), prior.GetRows()[0].fsCheck);
+        Assert::IsTrue (prior.GetRows()[0].writeProtected);
+    }
+
     TEST_METHOD (Manifest_ParsesTheEarlierProtectedLabel)
     {
         FullSendManifest   manifest;
@@ -110,7 +141,7 @@ public:
             std::string (text).replace (text.find ("sent") == std::string::npos ? text.find ("likely-copy-protected") : text.find ("sent"), 18, "whatever"),
             text + "x,y.dsk,1," + std::string (64, 'a') + "," + std::string (64, 'b') + ",t,0,sent,\r\n",
             text + "2,\"unclosed,1," + std::string (64, 'a') + "," + std::string (64, 'b') + ",t,0,sent,\r\n",
-            text + "2,y.dsk,3," + std::string (64, 'a') + "," + std::string (64, 'b') + ",t,0,sent,\r\n",
+            text + "2,y.dsk,9," + std::string (64, 'a') + "," + std::string (64, 'b') + ",t,0,sent,\r\n",
             text + "2,y.dsk,1,abc," + std::string (64, 'b') + ",t,0,sent,\r\n",
         };
 

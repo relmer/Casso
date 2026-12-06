@@ -297,29 +297,22 @@ int64_t BlockMapGrid::FindCellAt (int xPx, int yPx) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  BlockMapGrid::GetRoleName
+//  BlockMapGrid::GetBlocksBox
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-LPCWSTR BlockMapGrid::GetRoleName (SectorRole role)
+RECT BlockMapGrid::GetBlocksBox (uint32_t first, uint32_t last) const
 {
-    switch (role)
+    LONG  columns = (LONG) std::max (1, m_blockColumns);
+    LONG  top     = (LONG) (std::min (first, last) / (uint32_t) columns);
+    LONG  bottom  = (LONG) (std::max (first, last) / (uint32_t) columns);
+
+
+
+    if (top == bottom)
     {
-        case SectorRole::BootArea:            return L"Boot blocks";
-        case SectorRole::VtocOrKeyBlock:      return L"Volume header";
-        case SectorRole::CatalogOrDirectory:  return L"Directory";
-        case SectorRole::UnusedCatalogSector: return L"Unused directory";
-        case SectorRole::VolumeBitmap:        return L"Volume bitmap";
-        case SectorRole::Subdirectory:        return L"Subdirectory";
-        case SectorRole::IndexBlock:          return L"Index block";
-        case SectorRole::FileData:            return L"File data";
-        case SectorRole::BadBlocksFile:       return L"Bad blocks";
-        case SectorRole::AllocatedUnowned:    return L"Marked used, in no file";
-        case SectorRole::OwnedMarkedFree:     return L"In a file, marked free";
-        case SectorRole::CrossLinked:         return L"In two or more files";
-        case SectorRole::Free:                return L"Free";
-        case SectorRole::Count:               break;
+        return { (LONG) (std::min (first, last) % (uint32_t) columns), top, (LONG) (std::max (first, last) % (uint32_t) columns) + 1, top + 1 };
     }
 
-    return L"Free";
+    return { 0, top, columns, bottom + 1 };
 }

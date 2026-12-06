@@ -961,12 +961,10 @@ void EmulatorShell::ShowStorageContextMenu (int device, int x, int y)
     ids.clear();
 
     // Every device's menu ends with the auto-hide switch, since the drives and
-    // the recorder appear and disappear together.
+    // the recorder appear and disappear together, then the recorder's place row.
     ids.push_back (0);
     ids.push_back (IDM_VIEW_AUTOHIDE_DRIVES);
-    ids.push_back (IDM_VIEW_FLOPPIES_ON_DESK);
-    ids.push_back (IDM_VIEW_HARD_DISKS_ON_DESK);
-    ids.push_back (IDM_VIEW_FLOPPY_PAIR_BESIDE);
+    ids.push_back (IDM_VIEW_RECORDER_ON_DESK);
 
     for (int id : ids)
     {
@@ -974,6 +972,161 @@ void EmulatorShell::ShowStorageContextMenu (int device, int x, int y)
     }
 
     DxuiContextMenu::Show (*m_host, x, y, std::move (items));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::ShowDriveBarContextMenu
+//
+//  The menu for a right-click on the drive bar away from any device: the
+//  drives and the recorder that can be attached, then the auto-hide switch
+//  and the recorder's place row that end every device's menu.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::ShowDriveBarContextMenu (int x, int y)
+{
+    const EmulatorCommands          & commands = m_chrome->GetMainMenu().GetCommands();
+    std::vector<DxuiPopupMenuItem>    items;
+    const int                         ids[]    = { IDM_STORAGE_ATTACH_APPLE35, IDM_STORAGE_ATTACH_FLOPPY, IDM_STORAGE_DRIVE2,
+                                                   IDM_STORAGE_RECORDER, 0, IDM_VIEW_AUTOHIDE_DRIVES, IDM_VIEW_RECORDER_ON_DESK };
+
+
+
+    if (m_host == nullptr)
+    {
+        return;
+    }
+
+    for (int id : ids)
+    {
+        items.push_back (id == 0 ? DxuiPopupMenuItem::ForSeparator() : DxuiPopupMenuItem::ForCommand (commands.Find (id)));
+    }
+
+    DxuiContextMenu::Show (*m_host, x, y, std::move (items));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::ShowViewContextMenu
+//
+//  The menu for a right-click on the picture or on the desk scene away from
+//  any drive: show or hide the monitor frame and the //c switch bar, each row
+//  only where it applies. The desk scene adds Reset view, since the menu
+//  opens on the click that used to start a double-click reset of the scene.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::ShowViewContextMenu (int x, int y)
+{
+    const EmulatorCommands          & commands = m_chrome->GetMainMenu().GetCommands();
+    std::vector<DxuiPopupMenuItem>    items;
+
+
+
+    if (m_host == nullptr)
+    {
+        return;
+    }
+
+    if (DeskSceneActive())
+    {
+        items.push_back (DxuiPopupMenuItem::ForCommand (commands.Find (IDM_VIEW_MONITOR_FRAME)));
+    }
+
+    if (MachineHasCaseSwitches())
+    {
+        items.push_back (DxuiPopupMenuItem::ForCommand (commands.Find (IDM_VIEW_SWITCH_BAR)));
+    }
+
+    if (DeskSceneActive())
+    {
+        items.push_back (DxuiPopupMenuItem::ForSeparator());
+        items.push_back (DxuiPopupMenuItem::ForCommand (commands.Find (IDM_VIEW_RESET_SIZE)));
+    }
+
+    if (!items.empty())
+    {
+        DxuiContextMenu::Show (*m_host, x, y, std::move (items));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::ShowSwitchBarContextMenu
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::ShowSwitchBarContextMenu (int x, int y)
+{
+    std::vector<DxuiPopupMenuItem>  items;
+
+
+
+    if (m_host == nullptr)
+    {
+        return;
+    }
+
+    items.push_back (DxuiPopupMenuItem::ForCommand (m_chrome->GetMainMenu().GetCommands().Find (IDM_VIEW_SWITCH_BAR)));
+    DxuiContextMenu::Show (*m_host, x, y, std::move (items));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::IsOnSwitchBar
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool EmulatorShell::IsOnSwitchBar (int x, int y) const
+{
+    POINT  pt  = { x, y };
+    RECT   bar = m_chrome->GetSwitchBar().GetBounds();
+
+
+
+    return IsSwitchBarShown() && bar.right > bar.left && PtInRect (&bar, pt);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::IsOnDriveBar
+//
+//  Whether a client point is on the docked drive band or on the auto-hide
+//  strip while it is on screen.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool EmulatorShell::IsOnDriveBar (int x, int y) const
+{
+    POINT  pt    = { x, y };
+    RECT   band  = m_chrome->GetDriveBand().GetBounds();
+    RECT   strip = m_scene->GetStripRectPx();
+
+
+
+    return (band.bottom > band.top && PtInRect (&band, pt)) ||
+           (m_scene->IsStripShowing() && PtInRect (&strip, pt));
 }
 
 
@@ -1014,7 +1167,9 @@ void EmulatorShell::ShowFloppyContextMenu (const DeskDrive & drive, int x, int y
     // A machine's second Disk II is connected and disconnected here.
     if (isDiskIi && !isFirst && !DiskPortChainRule::IsOffered (m_machine.GetConfig()))
     {
-        items.push_back (DxuiPopupMenuItem::ForCommand (commands.Find (IDM_STORAGE_DRIVE2)));
+        // The header gives the drive number, so the row leaves it out.
+        items.push_back (DxuiPopupMenuItem::ForCommand (MakeRelabeled (commands.Find (IDM_STORAGE_DRIVE2),
+                                                                       m_disks->ShouldShowExternalDrive() ? L"Detac&h drive" : L"Attac&h drive")));
         items.push_back (DxuiPopupMenuItem::ForSeparator());
     }
 
@@ -1029,7 +1184,17 @@ void EmulatorShell::ShowFloppyContextMenu (const DeskDrive & drive, int x, int y
 
         items.push_back (DxuiPopupMenuItem::ForCommand (MakeRelabeled (commands.Find (s_kInsert[menu]),    L"&Insert disk...")));
         items.push_back (DxuiPopupMenuItem::ForCommand (MakeRelabeled (commands.Find (s_kEject[menu]),     L"&Eject disk")));
-        items.push_back (DxuiPopupMenuItem::ForCommand (commands.Find (s_kWp[menu])));
+        auto  wp = std::make_shared<DxuiCommand> (*commands.Find (s_kWp[menu]));
+
+        // An empty drive's row leaves out the number the header gives.
+        wp->labelText = [mainText = wp->labelText, mainLabel = wp->label] ()
+        {
+            std::wstring  text = mainText ? mainText() : mainLabel;
+
+            return (text == mainLabel) ? std::wstring (L"&Write-protect disk") : text;
+        };
+
+        items.push_back (DxuiPopupMenuItem::ForCommand (wp));
         items.push_back (DxuiPopupMenuItem::ForCommand (commands.Find (s_kSalvage[menu])));
         items.push_back (DxuiPopupMenuItem::ForCommand (MakeRelabeled (commands.Find (s_kInspect[menu]),   L"Inspect &disk...")));
         items.push_back (DxuiPopupMenuItem::ForCommand (MakeRelabeled (commands.Find (s_kThumbnail[menu]), L"Save screenshot as the disk's thu&mbnail")));
@@ -1073,7 +1238,7 @@ void EmulatorShell::ShowFloppyContextMenu (const DeskDrive & drive, int x, int y
 
     items.push_back (DxuiPopupMenuItem::ForSeparator());
 
-    for (int id : { IDM_VIEW_AUTOHIDE_DRIVES, IDM_VIEW_FLOPPIES_ON_DESK, IDM_VIEW_HARD_DISKS_ON_DESK, IDM_VIEW_FLOPPY_PAIR_BESIDE })
+    for (int id : { IDM_VIEW_AUTOHIDE_DRIVES, IDM_VIEW_FLOPPIES_ON_DESK, IDM_VIEW_FLOPPY_PAIR_BESIDE })
     {
         items.push_back (DxuiPopupMenuItem::ForCommand (commands.Find (id)));
     }
@@ -1166,7 +1331,7 @@ void EmulatorShell::ShowDriveContextMenu (const DeskDrive & drive, int x, int y)
 
 
 
-        change->label    = L"&Change image...";
+        change->label    = L"&Change disk image...";
         change->dispatch = [this, drive] () { BrowseHardDisk (drive); };
 
         items.push_back (DxuiPopupMenuItem::ForCommand (change));
@@ -1174,7 +1339,7 @@ void EmulatorShell::ShowDriveContextMenu (const DeskDrive & drive, int x, int y)
 
     items.push_back (DxuiPopupMenuItem::ForSeparator());
 
-    for (int id : { IDM_VIEW_AUTOHIDE_DRIVES, IDM_VIEW_FLOPPIES_ON_DESK, IDM_VIEW_HARD_DISKS_ON_DESK, IDM_VIEW_FLOPPY_PAIR_BESIDE })
+    for (int id : { IDM_VIEW_AUTOHIDE_DRIVES, IDM_VIEW_HARD_DISKS_ON_DESK })
     {
         items.push_back (DxuiPopupMenuItem::ForCommand (commands.Find (id)));
     }

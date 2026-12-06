@@ -102,8 +102,8 @@ namespace DebuggerToolPanesTests
     //
     //  ToolWindow
     //
-    //  The debugger window with its controls built and no HWND; the step
-    //  filters dialog returns what the test put in `filters`.
+    //  The debugger window with its controls built and no HWND; a text dialog
+    //  returns what the test put in `typed`.
     //
     ////////////////////////////////////////////////////////////////////////////////
 
@@ -112,18 +112,17 @@ namespace DebuggerToolPanesTests
     public:
         ToolWindow (const CassoTheme & theme, IDebuggerWindowHost & host)
         {
-            m_theme = &theme;
+            m_look.SetTheme (&theme);
             m_host  = &host;
         }
 
         using DebuggerWindow::OnCreate;
         using DebuggerWindow::Layout;
         using DebuggerWindow::TakeSnapshot;
-        using DebuggerWindow::EditStepFilters;
         using DebuggerWindow::OnMappedCommand;
         using DebuggerWindow::IsPaneShown;
         using DebuggerWindow::GetProfilerPane;
-        using DebuggerWindow::GetPaneHostForTest;
+        using DebuggerWindow::GetPanePartsForTest;
         using DebuggerWindow::ShowPane;
         using DebuggerWindow::OnMouse;
         using DebuggerWindow::OnKey;
@@ -143,24 +142,6 @@ namespace DebuggerToolPanesTests
         }
 
         std::wstring  typed;
-
-        std::optional<std::vector<std::wstring>> RunStepFiltersDialog (const std::vector<std::wstring> & shown,
-                                                                       std::function<bool (const std::wstring &, std::wstring &)> check) override
-        {
-            std::wstring  error;
-
-
-
-            opened   = shown;
-            accepted = check (L"COUT", error);
-            rejected = !check (L"NOSUCH", error);
-            return filters;
-        }
-
-        std::vector<std::wstring>  opened;
-        std::vector<std::wstring>  filters;
-        bool                       accepted = false;
-        bool                       rejected = false;
     };
 
 
@@ -172,7 +153,7 @@ namespace DebuggerToolPanesTests
     //  ToolPanesTests
     //
     //  The Symbols, Bookmarks, Profiler and data ranges panes, the bookmark
-    //  keys and Debug > Step filters... (FR-182 to FR-184, FR-189, FR-193).
+    //  keys and the Step filters pane (FR-182 to FR-184, FR-189, FR-193).
     //
     ////////////////////////////////////////////////////////////////////////////////
 
@@ -359,7 +340,7 @@ namespace DebuggerToolPanesTests
             CassoTheme                 theme  = CassoTheme::MakeSkeuomorphic();
             QuietDebuggerHost          host;
             ToolWindow                 window (theme, host);
-            ListValueFilters           filters (window.GetPaneHostForTest());
+            ListValueFilters           filters (window.GetPanePartsForTest());
             std::vector<std::wstring>  values;
 
 
@@ -579,16 +560,18 @@ namespace DebuggerToolPanesTests
 
 
 
-        //  The dialog opens with the filters as SKIP writes them; one taken
-        //  out is removed, and each new one is added by its range or by its
-        //  symbol, which must be one.
-        TEST_METHOD (StepFiltersAddAndRemoveWhatTheDialogChanged)
+        //  The pane lists the filters, a routine by its name and a range by
+        //  its range. Add step filter... adds a range as typed and a name only
+        //  when it is a symbol; Delete removes the rows chosen.
+        TEST_METHOD (TheStepFiltersPaneListsAddsAndDeletesFilters)
         {
             CassoTheme         theme    = CassoTheme::MakeSkeuomorphic();
             QuietDebuggerHost  host;
             ToolWindow         window   (theme, host);
             DxuiDpiScaler      scaler;
             auto               snapshot = std::make_shared<DebuggerViewSnapshot>();
+            StepFiltersPane  * pane     = nullptr;
+            PaneMenuItems      items;
 
 
 
@@ -600,12 +583,28 @@ namespace DebuggerToolPanesTests
             window.Layout (RECT { 0, 0, 1400, 900 }, scaler);
             window.TakeSnapshot (snapshot);
 
-            window.filters = { L"LOOP", L"FC00.FCFF", L"COUT" };
-            window.EditStepFilters();
+            pane = dynamic_cast<StepFiltersPane *> (window.FindPaneForTest (DebuggerLayout::kStepFilters));
+            Assert::IsNotNull (pane);
+            Assert::AreEqual  (std::wstring (L"$F800-$F8FF"), pane->GetList()->GetCellsOfRow (0)[0].text, L"a range by its range");
+            Assert::AreEqual  (std::wstring (L"LOOP"),        pane->GetList()->GetCellsOfRow (1)[0].text, L"a routine by its name");
 
-            Assert::IsTrue (window.opened == std::vector<std::wstring> { L"F800.F8FF", L"LOOP" });
-            Assert::IsTrue (window.accepted && window.rejected, L"a symbol is taken, another name is not");
-            Assert::IsTrue (host.commands == std::vector<std::string> { "SKIP -F800.F8FF", "SKIP FC00.FCFF", "SKIP COUT" });
+            for (const wchar_t * typed : { L"FC00.FCFF", L"COUT", L"NOSUCH" })
+            {
+                window.typed = typed;
+                pane->AddFilter();
+            }
+
+            (void) pane->AddMenuItems (pane->GetList(), 0, items);
+
+            for (const auto & [label, run] : items)
+            {
+                if (label == L"Delete")
+                {
+                    run();
+                }
+            }
+
+            Assert::IsTrue (host.commands == std::vector<std::string> { "SKIP FC00.FCFF", "SKIP COUT", "SKIP -F800.F8FF" }, L"NOSUCH is no symbol");
         }
 
 
@@ -1506,7 +1505,7 @@ namespace DebuggerToolPanesTests
             CassoTheme          theme  = CassoTheme::MakeSkeuomorphic();
             QuietDebuggerHost   host;
             ToolWindow          window (theme, host);
-            InputLogController  log    (window.GetPaneHostForTest());
+            InputLogController  log    (window.GetPanePartsForTest());
             IEventLogFilter   * model  = nullptr;
 
 
@@ -1551,8 +1550,8 @@ namespace DebuggerToolPanesTests
             CassoTheme                                 theme  = CassoTheme::MakeSkeuomorphic();
             QuietDebuggerHost                          host;
             ToolWindow                                 window (theme, host);
-            IoLogController                            sound  (window.GetPaneHostForTest(), DebugLogKind::Sound);
-            IoLogController                            video  (window.GetPaneHostForTest(), DebugLogKind::Video);
+            IoLogController                            sound  (window.GetPanePartsForTest(), DebugLogKind::Sound);
+            IoLogController                            video  (window.GetPanePartsForTest(), DebugLogKind::Video);
             std::vector<std::shared_ptr<DxuiCommand>>  commands;
 
 
@@ -1590,7 +1589,7 @@ namespace DebuggerToolPanesTests
             CassoTheme         theme    = CassoTheme::MakeSkeuomorphic();
             QuietDebuggerHost  host;
             ToolWindow         window   (theme, host);
-            CommLogController  serial   (window.GetPaneHostForTest(), DebugLogKind::Serial);
+            CommLogController  serial   (window.GetPanePartsForTest(), DebugLogKind::Serial);
             DebugLogDeltas     deltas;
             IoLogDelta         delta;
             int                height   = 0;
@@ -1640,7 +1639,7 @@ namespace DebuggerToolPanesTests
             CassoTheme            theme    = CassoTheme::MakeSkeuomorphic();
             QuietDebuggerHost     host;
             ToolWindow            window   (theme, host);
-            CommLogController     serial   (window.GetPaneHostForTest(), DebugLogKind::Serial);
+            CommLogController     serial   (window.GetPanePartsForTest(), DebugLogKind::Serial);
             DebugLogDeltas        deltas;
             IoLogDelta            delta;
             DebuggerViewSnapshot  snapshot;
@@ -1687,7 +1686,7 @@ namespace DebuggerToolPanesTests
             CassoTheme             theme  = CassoTheme::MakeSkeuomorphic();
             QuietDebuggerHost      host;
             ToolWindow             window (theme, host);
-            DevicePanelController  panel  (window.GetPaneHostForTest(), "mmu", L"MMU");
+            DevicePanelController  panel  (window.GetPanePartsForTest(), "mmu", L"MMU");
 
 
 
@@ -1717,7 +1716,7 @@ namespace DebuggerToolPanesTests
 
             for (const char * id : { "serial-card", "serial-port-1" })
             {
-                DevicePanelController  panel (window.GetPaneHostForTest(), id, L"Serial");
+                DevicePanelController  panel (window.GetPanePartsForTest(), id, L"Serial");
 
                 items.clear();
                 panel.AddContentMenuItems ({}, items);
@@ -1727,7 +1726,7 @@ namespace DebuggerToolPanesTests
             }
 
             {
-                DevicePanelController  panel (window.GetPaneHostForTest(), "uthernet", L"Uthernet II");
+                DevicePanelController  panel (window.GetPanePartsForTest(), "uthernet", L"Uthernet II");
 
                 items.clear();
                 panel.AddContentMenuItems ({}, items);
@@ -1745,7 +1744,7 @@ namespace DebuggerToolPanesTests
             CassoTheme         theme    = CassoTheme::MakeSkeuomorphic();
             QuietDebuggerHost  host;
             ToolWindow         window   (theme, host);
-            CommLogController  network  (window.GetPaneHostForTest(), DebugLogKind::Network);
+            CommLogController  network  (window.GetPanePartsForTest(), DebugLogKind::Network);
             DebugLogDeltas     deltas;
             IoLogDelta         delta;
             IoLogRow           sent;
@@ -1779,8 +1778,8 @@ namespace DebuggerToolPanesTests
             CassoTheme            theme   = CassoTheme::MakeSkeuomorphic();
             QuietDebuggerHost     host;
             ToolWindow            window  (theme, host);
-            SymbolsPane           symbols (window.GetPaneHostForTest(), SymbolsPane::Kind::Machine);
-            BookmarksPane         other   (window.GetPaneHostForTest());
+            SymbolsPane           symbols (window.GetPanePartsForTest(), SymbolsPane::Kind::Machine);
+            BookmarksPane         other   (window.GetPanePartsForTest());
             DebuggerViewSnapshot  snapshot;
             PaneMenuItems         items;
 
@@ -1814,7 +1813,7 @@ namespace DebuggerToolPanesTests
             CassoTheme            theme   = CassoTheme::MakeSkeuomorphic();
             QuietDebuggerHost     host;
             ToolWindow            window  (theme, host);
-            SymbolsPane           symbols (window.GetPaneHostForTest(), SymbolsPane::Kind::User);
+            SymbolsPane           symbols (window.GetPanePartsForTest(), SymbolsPane::Kind::User);
             DebuggerViewSnapshot  snapshot;
             PaneMenuItems         items;
             auto                  state   = std::make_shared<DebuggerViewSnapshot::SymbolsState> (*MakeSymbols());

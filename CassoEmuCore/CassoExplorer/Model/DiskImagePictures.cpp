@@ -2,7 +2,7 @@
 
 #include "CassoExplorer/Model/DiskImagePictures.h"
 #include "Core/TextEncoding.h"
-#include "Devices/Disk/DiskImageStore.h"
+#include "Devices/Disk/Store/DiskSourceFormat.h"
 #include "Devices/Printer/PngCodec.h"
 #include "DiskCheck/BootCheck.h"
 
@@ -143,30 +143,30 @@ bool DiskImagePictures::Read (const std::wstring & path, RgbaImage & outPicture,
     std::filesystem::path  file     = path;
     std::error_code        failed;
     uint64_t               bytes    = std::filesystem::file_size (file, failed);
-    bool                   isFloppy = !failed && IsFloppySize (file.extension().wstring(), bytes);
+    bool                   isSized  = !failed && IsBootableSize (file.extension().wstring(), bytes);
     int64_t                time     = 0;
     std::vector<Byte>      png;
     bool                   isNew    = false;
+    bool                   isSwept  = false;
     bool                   found    = false;
 
 
 
-    BAIL_OUT_IF (!isFloppy, S_OK);
+    BAIL_OUT_IF (!isSized, S_OK);
 
     hr = m_store.Find (file, png, outRecord, outIsUserSet);
     CHR (hr);
 
     if (png.empty())
     {
-        time = (int64_t) std::filesystem::last_write_time (file, failed).time_since_epoch().count();
+        time  = (int64_t) std::filesystem::last_write_time (file, failed).time_since_epoch().count();
+        isNew = TryMarkQueued (path, bytes, time);
 
-        {
-            std::lock_guard  lock (m_lock);
+        //  An image a folder sweep queued is queued again, to be booted ahead
+        //  of the sweep's other images, now that it's in view.
+        isSwept = !isNew && m_isPending && m_isPending (path);
 
-            isNew = m_queued.insert (std::format (L"{}|{}|{}", path, bytes, time)).second;
-        }
-
-        if (isNew && m_queue)
+        if ((isNew || isSwept) && m_queue)
         {
             m_queue (path);
         }
@@ -181,6 +181,25 @@ bool DiskImagePictures::Read (const std::wstring & path, RgbaImage & outPicture,
 
 Error:
     return found;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImagePictures::TryMarkQueued
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskImagePictures::TryMarkQueued (const std::wstring & path, uint64_t bytes, int64_t time)
+{
+    std::lock_guard  lock (m_lock);
+
+
+
+    return m_queued.insert (std::format (L"{}|{}|{}", path, bytes, time)).second;
 }
 
 
@@ -282,7 +301,7 @@ bool DiskImagePictures::IsCandidate (const std::filesystem::path & file)
 
 
 
-    return !failed && IsFloppySize (file.extension().wstring(), bytes);
+    return !failed && IsBootableSize (file.extension().wstring(), bytes);
 }
 
 
@@ -354,6 +373,31 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DiskImagePictures::SetThumbnail
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DiskImagePictures::SetThumbnail (const std::wstring & path, std::span<const Byte> png)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    hr = m_store.SetByUser (path, png);
+    CHR (hr);
+
+    NotifyReady (kPicturesChanged);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DiskImagePictures::GetKeys
 //
 //  A file that can't be read, or isn't a disk image, has no key. A folder's
@@ -382,7 +426,7 @@ std::vector<std::string> DiskImagePictures::GetKeys (const std::vector<std::wstr
 
         for (const std::filesystem::directory_entry & entry : std::filesystem::recursive_directory_iterator (path, std::filesystem::directory_options::skip_permission_denied, error))
         {
-            HRESULT  hrFormat = entry.is_regular_file (error) ? DiskImageStore::GetSourceFormatByExtension (TextEncoding::WideToNarrow (entry.path().wstring()), format) : E_FAIL;
+            HRESULT  hrFormat = entry.is_regular_file (error) ? DiskSourceFormat::GetSourceFormatByExtension (TextEncoding::WideToNarrow (entry.path().wstring()), format) : E_FAIL;
 
             if (SUCCEEDED (hrFormat))
             {
@@ -482,15 +526,14 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DiskImagePictures::IsFloppySize
+//  DiskImagePictures::IsBootableSize
 //
-//  A sector or nibble image of a 5.25" disk is under a quarter of a
-//  megabyte; a WOZ of one with flux tracks is larger. An 800K or hard disk
-//  image isn't booted.
+//  A sector, nibble, 2IMG or Disk Copy 4.2 image is at most a 65535-block
+//  ProDOS volume and its header; a WOZ with flux tracks is at most 4 MB.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool DiskImagePictures::IsFloppySize (const std::wstring & extension, uint64_t bytes)
+bool DiskImagePictures::IsBootableSize (const std::wstring & extension, uint64_t bytes)
 {
     bool  isWoz = _wcsicmp (extension.c_str(), L".woz") == 0;
 

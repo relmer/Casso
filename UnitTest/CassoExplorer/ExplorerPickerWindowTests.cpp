@@ -5,6 +5,8 @@
 #include "CassoExplorer/Window/Panes/ExplorerStatusBar.h"
 #include "CassoExplorer/Picker/StartupDiskPicker.h"
 #include "CassoExplorer/Window/Managers/ExplorerPickerMode.h"
+#include "CassoExplorer/Window/Managers/ExplorerInput.h"
+#include "CassoExplorer/Model/FocusRing.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -43,8 +45,8 @@ public:
 
         rig.Seed ("CassoExplorer/dos33.dsk", L"C:\\Disks\\dos33.dsk");
         rig.Open();
-        rig.browser.NavigateToAddress (L"C:\\Disks");
-        rig.browser.SetSelectedRows ({ 0 });
+        rig.browser.GetNavigator().NavigateToAddress (L"C:\\Disks");
+        rig.browser.GetSelection().SetSelectedRows ({ 0 });
         tabs = rig.browser.GetBrowserModel().GetTabCount();
 
         Assert::IsTrue (rig.parts->commandManager.IsEnabled (CassoExplorerCommands::kDeleteItems), L"outside a picker, Delete is enabled for the selection");
@@ -90,11 +92,10 @@ public:
         rig.app.picker        = &request;
         rig.app.outcome = &outcome;
         rig.Open();
-        rig.browser.NavigateToAddress (L"C:\\Disks");
+        rig.browser.GetNavigator().NavigateToAddress (L"C:\\Disks");
         rig.parts->listPane.FillList();
 
         Assert::AreEqual ((size_t) 2, rig.browser.GetRows().size(), L"the folder and the image, without the text file");
-        Assert::AreEqual (std::wstring (L"Disk II, slot 6 drive 1: 5.25-inch disk images"), rig.parts->pickerMode.GetHeaderText());
         Assert::AreEqual (std::wstring (L"Open"), rig.parts->pickerMode.GetConfirmLabel());
         Assert::IsFalse  (rig.parts->pickerBar.IsConfirmEnabled(), L"nothing is selected");
 
@@ -103,11 +104,11 @@ public:
             image = rig.browser.GetRows()[(size_t) row].isDirectory ? image : row;
         }
 
-        rig.browser.SetSelectedRows ({ 1 - image });
+        rig.browser.GetSelection().SetSelectedRows ({ 1 - image });
         rig.parts->statusBar.Fill();
         Assert::IsFalse (rig.parts->pickerBar.IsConfirmEnabled(), L"a folder is selected");
 
-        rig.browser.SetSelectedRows ({ image });
+        rig.browser.GetSelection().SetSelectedRows ({ image });
         rig.parts->statusBar.Fill();
         Assert::IsTrue (rig.parts->pickerBar.IsConfirmEnabled(), L"the image is selected");
 
@@ -116,6 +117,268 @@ public:
         Assert::IsTrue   (outcome.isConfirmed);
         Assert::AreEqual (std::wstring (L"C:\\Disks\\dos33.dsk"), outcome.path);
         Assert::IsTrue   (rig.window.closed);
+    }
+
+
+    //  A picker opens with the cursor in its search box. Tab moves to the box
+    //  just before the list, and to the bar's buttons last.
+    //  A request that offers Verify has the check box as the bar's first Tab
+    //  stop, and its state is in the outcome of a confirm.
+    TEST_METHOD (Picker_OffersVerify_AndReturnsItsState)
+    {
+        Rig            rig;
+        PickerRequest  request;
+        PickerOutcome  outcome;
+        DxuiKeyEvent   space;
+        int            image = -1;
+
+
+
+        request.form        = PickerForm::ModalOpen;
+        request.filters     = { { L"Disk images", L"*.dsk;*.po" } };
+        request.offerVerify = true;
+
+        rig.Seed ("CassoExplorer/dos33.dsk", L"C:\\Disks\\dos33.dsk");
+
+        rig.app.picker  = &request;
+        rig.app.outcome = &outcome;
+        rig.Open();
+        rig.browser.GetNavigator().NavigateToAddress (L"C:\\Disks");
+        rig.parts->listPane.FillList();
+
+        Assert::IsFalse (rig.parts->pickerBar.IsVerifyChecked(), L"the box starts as the request has it");
+
+        space.kind = DxuiKeyEventKind::Down;
+        space.vk   = VK_SPACE;
+
+        Assert::IsTrue (rig.parts->pickerBar.IsButtonEnabled (0));
+        Assert::IsTrue (rig.parts->pickerBar.HandleButtonKey (0, space));
+        Assert::IsTrue (rig.parts->pickerBar.IsVerifyChecked(), L"Space on the first stop checks the box");
+
+        for (int row = 0; row < (int) rig.browser.GetRows().size(); row++)
+        {
+            image = rig.browser.GetRows()[(size_t) row].isDirectory ? image : row;
+        }
+
+        rig.browser.GetSelection().SetSelectedRows ({ image });
+        rig.parts->statusBar.Fill();
+        rig.parts->pickerMode.Confirm();
+
+        Assert::IsTrue (outcome.isConfirmed);
+        Assert::IsTrue (outcome.verified);
+    }
+
+
+    //  Filter entries with notes make the bar taller for the note line, and
+    //  the arrow keys on the filter list pass over a heading.
+    TEST_METHOD (Picker_FilterList_HasNotes_AndSkipsHeadings)
+    {
+        Rig            rig;
+        PickerRequest  request;
+        PickerOutcome  outcome;
+        DxuiKeyEvent   down;
+        DxuiKeyEvent   enter;
+
+
+
+        request.form    = PickerForm::ModalSave;
+        request.filters = { { L"DSK", L"*.dsk", L"Common", L"DOS order" },
+                            { L"PO",  L"*.po",  L"",       L"ProDOS order" },
+                            { L"NIB", L"*.nib", L"Esoterica", L"Nibbles" } };
+
+        rig.app.picker  = &request;
+        rig.app.outcome = &outcome;
+        rig.Open();
+
+        Assert::AreEqual (2 * ExplorerPickerBar::kRowPadDip + 3 * ExplorerPickerBar::kButtonDip + 2 * ExplorerPickerBar::kGapDip + ExplorerPickerBar::kNoteDip, rig.parts->pickerBar.GetBandDip(), L"the name, type and button rows, and the note");
+        Assert::AreEqual (std::wstring (L"DSK"), rig.parts->pickerBar.GetFilterItemText (1), L"listed by name alone, with no patterns");
+
+        down.kind  = DxuiKeyEventKind::Down;
+        down.vk    = VK_DOWN;
+        enter.kind = DxuiKeyEventKind::Down;
+        enter.vk   = VK_RETURN;
+
+        //  Down opens the list, Down moves to the next entry, Enter chooses it.
+        Assert::AreEqual (3, rig.parts->pickerBar.GetButtonCount(), L"the filter list, Save and Cancel");
+
+        rig.parts->pickerBar.SetButtonFocus (0);
+
+        for (int pass = 1; pass <= 2; pass++)
+        {
+            rig.parts->pickerBar.HandleButtonKey (0, down);
+            rig.parts->pickerBar.HandleButtonKey (0, down);
+            rig.parts->pickerBar.HandleButtonKey (0, enter);
+            Assert::AreEqual ((size_t) pass, rig.parts->pickerMode.GetActiveFilter(), L"the heading before the last entry is passed over");
+        }
+    }
+
+
+    TEST_METHOD (Picker_OpensInSearch_AndTabReachesTheBar)
+    {
+        Rig                     rig;
+        PickerRequest           request;
+        PickerOutcome           outcome;
+        std::vector<FocusStop>  stops;
+        auto                    list = stops.end();
+
+
+
+        request.form           = PickerForm::ModalOpen;
+        request.filters        = { { L"Disk images", L"*.dsk;*.po" }, { L"All files", L"*.*" } };
+        request.receivingDrive = ReceivingDrive { ReceivingDriveKind::Floppy525, 0 };
+
+        rig.app.picker  = &request;
+        rig.app.outcome = &outcome;
+        rig.Open();
+
+        Assert::IsTrue (rig.parts->input.GetFocusPane() == ExplorerPane::PickerSearch, L"the search box has the focus");
+
+        stops = rig.parts->input.BuildFocusStops();
+        list  = std::find (stops.begin(), stops.end(), FocusStop { FocusStop::Kind::List });
+
+        Assert::IsTrue (list != stops.begin() && list != stops.end());
+        Assert::IsTrue ((list - 1)->kind == FocusStop::Kind::PickerSearch, L"the search box comes just before the list");
+        Assert::IsTrue (stops.back().kind == FocusStop::Kind::PickerButton, L"the bar's buttons come last");
+        Assert::AreEqual (rig.parts->pickerBar.GetButtonCount() - 1, stops.back().entry, L"Cancel is the last stop");
+
+        rig.parts->input.SetFocusStop (stops.back());
+        Assert::IsTrue (rig.parts->input.GetFocusPane() == ExplorerPane::PickerButton);
+    }
+
+
+    //  A picker for a Disk II, open on C:\, with dos33.dsk in C:\Disks.
+    static void  OpenDiskPicker (Rig & rig, PickerRequest & request, PickerOutcome & outcome)
+    {
+        request.form           = PickerForm::ModalOpen;
+        request.filters        = { { L"Disk images", L"*.dsk;*.po" }, { L"All files", L"*.*" } };
+        request.receivingDrive = ReceivingDrive { ReceivingDriveKind::Floppy525, 0 };
+
+        rig.Seed ("CassoExplorer/dos33.dsk", L"C:\\Disks\\dos33.dsk");
+
+        rig.app.picker  = &request;
+        rig.app.outcome = &outcome;
+        rig.Open();
+    }
+
+    //  Each character of `text` typed into the picker's search box.
+    static void  TypeInSearch (Rig & rig, const std::wstring & text)
+    {
+        DxuiKeyEvent  key;
+
+
+
+        key.kind = DxuiKeyEventKind::Char;
+
+        for (wchar_t ch : text)
+        {
+            key.vk = (WPARAM) ch;
+            Assert::IsTrue (rig.parts->pickerSearch.HandleKey (key));
+        }
+    }
+
+    //  A file's path in a picker's address bar, quoted as Copy as path puts
+    //  it, selects the file in its folder instead of opening the image.
+    TEST_METHOD (Picker_AddressOfAFile_SelectsTheFile)
+    {
+        Rig            rig;
+        PickerRequest  request;
+        PickerOutcome  outcome;
+        std::wstring   selected;
+
+
+
+        OpenDiskPicker (rig, request, outcome);
+
+        rig.parts->addressBar.SubmitAddress (L"\"C:\\Disks\\dos33.dsk\"");
+
+        Assert::IsTrue   (rig.browser.GetLocation() == Location::MakeHostFolder (L"C:\\Disks"), L"the file's folder is open");
+        Assert::IsTrue   (rig.parts->pickerMode.TryGetSelectedFile (selected), L"a file is selected");
+        Assert::AreEqual (std::wstring (L"C:\\Disks\\dos33.dsk"), selected);
+    }
+
+    //  A path typed in a picker's search box goes there on Enter, and the
+    //  box is emptied.
+    TEST_METHOD (Picker_PathInSearch_GoesThereOnEnter)
+    {
+        Rig            rig;
+        PickerRequest  request;
+        PickerOutcome  outcome;
+        std::wstring   selected;
+        DxuiKeyEvent   enter;
+
+
+
+        OpenDiskPicker (rig, request, outcome);
+
+        TypeInSearch (rig, L"C:\\Disks\\dos33.dsk");
+
+        enter.vk = VK_RETURN;
+        Assert::IsTrue (rig.parts->pickerSearch.HandleKey (enter));
+
+        Assert::IsTrue   (rig.parts->pickerMode.TryGetSelectedFile (selected), L"the file is selected");
+        Assert::AreEqual (std::wstring (L"C:\\Disks\\dos33.dsk"), selected);
+        Assert::IsTrue   (rig.parts->pickerSearch.GetText().empty(), L"the search box is empty");
+    }
+
+    //  Going somewhere by the address bar empties a picker's search, so every
+    //  file there is listed. A file's path goes to its folder; a folder's
+    //  path would add it to File Explorer's typed paths in the registry.
+    TEST_METHOD (Picker_AddressBar_EmptiesTheSearch)
+    {
+        Rig            rig;
+        PickerRequest  request;
+        PickerOutcome  outcome;
+
+
+
+        OpenDiskPicker (rig, request, outcome);
+
+        TypeInSearch (rig, L"zzz");
+        rig.parts->addressBar.SubmitAddress (L"C:\\Disks\\dos33.dsk");
+
+        Assert::IsTrue   (rig.parts->pickerSearch.GetText().empty(), L"the search box is empty");
+        Assert::AreEqual ((size_t) 1, rig.browser.GetRows().size(), L"dos33.dsk is listed");
+    }
+
+
+    //  Going somewhere else by any route, the tree's among them, empties the
+    //  search.
+    TEST_METHOD (Picker_LeavingTheFolder_EmptiesTheSearch)
+    {
+        Rig            rig;
+        PickerRequest  request;
+        PickerOutcome  outcome;
+
+
+
+        OpenDiskPicker (rig, request, outcome);
+
+        rig.parts->addressBar.SubmitAddress (L"C:\\Disks");
+        rig.parts->pickerSearch.Focus();
+        TypeInSearch (rig, L"zzz");
+        Assert::AreEqual (std::wstring (L"zzz"), rig.parts->pickerSearch.GetText(), L"the search is typed");
+        rig.browser.GetNavigator().NavigateToLocation (Location::MakeHostFolder (L"C:\\"));
+        rig.parts->listPane.FillList();
+
+        Assert::IsTrue (rig.parts->pickerSearch.GetText().empty(), L"the search box is empty");
+    }
+
+
+    //  A path longer than the text box's usual limit goes in whole.
+    TEST_METHOD (Picker_Search_TakesALongPath)
+    {
+        Rig            rig;
+        PickerRequest  request;
+        PickerOutcome  outcome;
+        std::wstring   path = L"C:\\" + std::wstring (100, L'x');
+
+
+
+        OpenDiskPicker (rig, request, outcome);
+
+        TypeInSearch (rig, path);
+
+        Assert::AreEqual (path, rig.parts->pickerSearch.GetText());
     }
 
 
@@ -138,7 +401,7 @@ public:
         rig.app.picker        = &request;
         rig.app.outcome = &outcome;
         rig.Open();
-        rig.browser.NavigateToAddress (L"C:\\Disks");
+        rig.browser.GetNavigator().NavigateToAddress (L"C:\\Disks");
 
         escape.kind = DxuiKeyEventKind::Down;
         escape.vk   = VK_ESCAPE;
@@ -174,7 +437,7 @@ public:
         rig.app.picker        = &request;
         rig.app.outcome = &outcome;
         rig.Open();
-        rig.browser.NavigateToAddress (L"C:\\Disks");
+        rig.browser.GetNavigator().NavigateToAddress (L"C:\\Disks");
 
         Assert::IsTrue  (rig.parts->pickerMode.HandleActivateRow (0));
         Assert::IsFalse (outcome.isConfirmed);
@@ -223,7 +486,7 @@ public:
         rig.Seed ("CassoExplorer/prodos.po", L"C:\\Disks\\prodos.po");
         rig.app.picker = &request;
         rig.Open();
-        rig.browser.NavigateToAddress (L"C:\\Disks");
+        rig.browser.GetNavigator().NavigateToAddress (L"C:\\Disks");
 
         Assert::AreEqual ((size_t) 1, rig.browser.GetRows().size());
         Assert::AreEqual (std::wstring (L"prodos.po"), rig.browser.GetRows()[0].name);
@@ -233,6 +496,24 @@ public:
 
         Assert::AreEqual ((size_t) 1, rig.browser.GetRows().size());
         Assert::AreEqual (std::wstring (L"dos33.dsk"), rig.browser.GetRows()[0].name);
+    }
+
+
+    //  A filter label that already lists its masks is not given them again.
+    TEST_METHOD (Picker_FilterLabelWithMasksIsUsedAsWritten)
+    {
+        Rig            rig;
+        PickerRequest  request;
+
+
+
+        request.filters = { { L"Disk images (*.dsk, *.do)", L"*.dsk;*.do" }, { L"Notes (final)", L"*.txt" } };
+
+        rig.app.picker = &request;
+        rig.Open();
+
+        Assert::AreEqual (std::wstring (L"Disk images (*.dsk, *.do)"), rig.parts->pickerMode.GetFilterLabel (0));
+        Assert::AreEqual (std::wstring (L"Notes (final) (*.txt)"),     rig.parts->pickerMode.GetFilterLabel (1));
     }
 
     //  The count field has how many files the scope left out, and an empty
@@ -256,7 +537,7 @@ public:
         rig.Seed ("CassoExplorer/prodos.po", L"C:\\Disks\\prodos.po");
         rig.app.picker = &request;
         rig.Open();
-        rig.browser.NavigateToAddress (L"C:\\Disks");
+        rig.browser.GetNavigator().NavigateToAddress (L"C:\\Disks");
 
         Assert::AreEqual ((size_t) 1, rig.browser.GetScopedOutCount());
     }
@@ -276,7 +557,7 @@ public:
         rig.Seed ("CassoExplorer/prodos.po", L"C:\\Disks\\prodos.po");
         rig.app.picker = &request;
         rig.Open();
-        rig.browser.NavigateToAddress (L"C:\\Disks");
+        rig.browser.GetNavigator().NavigateToAddress (L"C:\\Disks");
 
         Assert::AreEqual ((size_t) 2, rig.browser.GetRows().size());
 
@@ -366,10 +647,10 @@ public:
         Assert::AreEqual (std::wstring (TreeModel::kStockDisksId), nodes[0].id);
         Assert::AreEqual (std::wstring (L"Stock disks"), nodes[0].label);
 
-        rig->browser.NavigateToLocation (Location::MakeRoot (TreeModel::kStockDisksId));
+        rig->browser.GetNavigator().NavigateToLocation (Location::MakeRoot (TreeModel::kStockDisksId));
         Assert::AreEqual ((size_t) 1, rig->browser.GetRows().size());
 
-        rig->browser.SetSelectedRows ({ 0 });
+        rig->browser.GetSelection().SetSelectedRows ({ 0 });
         Assert::IsTrue (rig->parts->pickerMode.CanConfirm());
 
         rig->parts->pickerMode.Confirm();
@@ -398,12 +679,12 @@ public:
 
         rig->app.picker = &request;
         rig->Open();
-        rig->browser.NavigateToLocation (Location::MakeRoot (TreeModel::kStockDisksId));
+        rig->browser.GetNavigator().NavigateToLocation (Location::MakeRoot (TreeModel::kStockDisksId));
 
-        rig->browser.SetSelectedRows ({ 0 });
+        rig->browser.GetSelection().SetSelectedRows ({ 0 });
         Assert::AreEqual (std::wstring (L"140 KB"), rig->browser.GetStatus().detail);
 
-        rig->browser.SetSelectedRows ({ 1 });
+        rig->browser.GetSelection().SetSelectedRows ({ 1 });
         Assert::AreEqual (std::wstring(), rig->browser.GetStatus().detail);
     }
 
@@ -432,11 +713,11 @@ public:
         Assert::AreEqual (std::wstring (L"New disk.dsk"), rig.parts->pickerBar.GetNameText());
         Assert::AreEqual (std::wstring (L"Save"), rig.parts->pickerMode.GetConfirmLabel());
 
-        rig.browser.NavigateToAddress (L"C:\\Disks");
+        rig.browser.GetNavigator().NavigateToAddress (L"C:\\Disks");
         Assert::IsTrue (rig.parts->pickerMode.CanConfirm());
 
         //  Selecting a file puts its name in the box.
-        rig.browser.SetSelectedRows ({ 0 });
+        rig.browser.GetSelection().SetSelectedRows ({ 0 });
         rig.parts->statusBar.Fill();
         Assert::AreEqual (std::wstring (L"dos33.dsk"), rig.parts->pickerBar.GetNameText());
 
@@ -450,6 +731,36 @@ public:
         Assert::IsTrue (rig.window.closed);
         Assert::IsTrue (outcome.isConfirmed);
         Assert::AreEqual (std::wstring (L"C:\\Disks\\dos33.dsk"), outcome.path);
+    }
+
+
+
+    //  A name ending in .woz selects the .woz type, not Automatic, whose masks
+    //  include it. A name with no extension doesn't change the type.
+    TEST_METHOD (PickerSaveForm_NameWithAnExtension_SelectsTheTypeWithFewestExtensions)
+    {
+        Rig            rig;
+        PickerRequest  request;
+        PickerOutcome  outcome;
+
+
+
+        request.form            = PickerForm::ModalSave;
+        request.filters         = { { L"Automatic", L"*.dsk;*.po;*.woz" }, { L".dsk", L"*.dsk" }, { L".woz", L"*.woz" } };
+        request.defaultFileName = L"Slot 6 Drive 2";
+
+        rig.Seed ("CassoExplorer/dos33.dsk", L"C:\\Disks\\dos33.dsk");
+        rig.app.picker  = &request;
+        rig.app.outcome = &outcome;
+        rig.Open();
+
+        Assert::AreEqual ((size_t) 0, rig.parts->pickerMode.GetActiveFilter(), L"no extension, so Automatic stays");
+
+        rig.parts->pickerBar.SetNameText (L"Karateka recapture 6.woz");
+        Assert::AreEqual ((size_t) 2, rig.parts->pickerMode.GetActiveFilter(), L".woz, not Automatic");
+
+        rig.parts->pickerBar.SetNameText (L"Karateka recapture 7.dsk");
+        Assert::AreEqual ((size_t) 1, rig.parts->pickerMode.GetActiveFilter(), L".dsk");
     }
 
 
@@ -484,10 +795,10 @@ public:
 
         rig->parts->pickerBar.SetNameText (L"blank");
 
-        rig->browser.NavigateToLocation (Location::MakeRoot (TreeModel::kCassoRootId));
+        rig->browser.GetNavigator().NavigateToLocation (Location::MakeRoot (TreeModel::kCassoRootId));
         Assert::IsFalse (rig->parts->pickerMode.CanConfirm());
 
-        rig->browser.NavigateToAddress (L"C:\\Disks");
+        rig->browser.GetNavigator().NavigateToAddress (L"C:\\Disks");
         Assert::IsTrue (rig->parts->pickerMode.CanConfirm());
 
         Assert::IsTrue  (CassoExplorerCommands::IsAllowedInPicker (CassoExplorerCommands::kNewFolder, true));
@@ -500,9 +811,9 @@ public:
     }
 
 
-    //  The startup form: drive 1's 5.25-inch rule, the stock disks, Start,
-    //  and a skip button that ends the picker confirmed with no path.
-    TEST_METHOD (StartupForm_OpensOnStockDisks_WhenCassoListsNothing)
+    //  The startup form opens on the Casso node, which lists the stock disks
+    //  with the images in Casso's folders.
+    TEST_METHOD (StartupForm_ListsStockDisksUnderCasso)
     {
         auto               empty   = std::make_unique<Rig>();
         auto               listed  = std::make_unique<Rig>();
@@ -518,7 +829,9 @@ public:
         empty->app.picker       = &request;
         empty->app.request.tabs = { tab };
         empty->Open();
-        Assert::AreEqual (std::wstring (TreeModel::kStockDisksId), empty->browser.GetLocation().path);
+        Assert::AreEqual (std::wstring (TreeModel::kCassoRootId), empty->browser.GetLocation().path);
+        Assert::AreEqual ((size_t) 1, empty->browser.GetRows().size());
+        Assert::AreEqual (std::wstring (L"ProDOS Users Disk"), empty->browser.GetRows()[0].name);
 
         listed->Seed ("CassoExplorer/dos33.dsk", L"C:\\Disks\\dos33.dsk");
         listed->browser.GetTreeModel().SetKnownFolders ({ L"C:\\Disks" });
@@ -544,7 +857,7 @@ public:
 
         Assert::IsTrue (request.form == PickerForm::ModalOpen);
         Assert::IsTrue (request.receivingDrive.has_value() && request.receivingDrive->kind == ReceivingDriveKind::Floppy525);
-        Assert::AreEqual (std::wstring (L"Choose a boot disk - Apple //e"), request.title);
+        Assert::AreEqual (std::wstring (L"Choose a boot disk: Apple //e, Drive 1"), request.title);
         Assert::AreEqual (std::wstring (StartupDiskPicker::kViewKey), request.viewKey);
         Assert::AreEqual ((size_t) 1, request.stockDisks.size());
         Assert::AreEqual ((size_t) 1, request.demoDisks.size());
@@ -595,13 +908,13 @@ public:
         Assert::AreEqual (std::wstring (L"Stock disks"), nodes[0].label);
         Assert::AreEqual (std::wstring (L"Demo disks"),  nodes[1].label);
 
-        rig.browser.NavigateToLocation (Location::MakeRoot (TreeModel::kStockDisksId));
+        rig.browser.GetNavigator().NavigateToLocation (Location::MakeRoot (TreeModel::kStockDisksId));
         Assert::AreEqual ((size_t) 1, rig.browser.GetRows().size());
         Assert::AreEqual (std::wstring (L"DOS 3.3 System Master"), rig.browser.GetRows()[0].name);
 
-        rig.browser.NavigateToLocation (Location::MakeRoot (TreeModel::kDemoDisksId));
+        rig.browser.GetNavigator().NavigateToLocation (Location::MakeRoot (TreeModel::kDemoDisksId));
         Assert::AreEqual ((size_t) 2, rig.browser.GetRows().size());
 
-        rig.browser.SetSelectedRows ({ 0 });
+        rig.browser.GetSelection().SetSelectedRows ({ 0 });
         Assert::IsTrue (rig.parts->pickerMode.CanConfirm(), L"a demo disk is picked as a file");
     }};

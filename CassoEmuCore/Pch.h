@@ -42,6 +42,7 @@
 #include <mferror.h>
 #include <propvarutil.h>
 #include <shlobj.h>
+#include <mapi.h>
 #include <cfapi.h>
 #include <shlwapi.h>
 #include <cfapi.h>
@@ -62,6 +63,7 @@
 #include <cstdio>
 #include <ctime>
 #include <deque>
+#include <execution>
 #include <fcntl.h>
 #include <filesystem>
 #include <io.h>

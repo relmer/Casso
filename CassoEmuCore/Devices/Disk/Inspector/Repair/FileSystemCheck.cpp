@@ -3,6 +3,7 @@
 #include "Devices/Disk/Inspector/Repair/FileSystemCheck.h"
 #include "Devices/Disk/Inspector/DecodeSettings.h"
 #include "Devices/Disk/Inspector/DiskAnalyzer.h"
+#include "Devices/Disk/Inspector/FindingFormatter.h"
 #include "Devices/Disk/Inspector/InspectorImageLoader.h"
 
 
@@ -83,6 +84,50 @@ const Finding * FileSystemCheck::GetVerdictFinding (const DiskAnalysis & analysi
     }
 
     return finding;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FileSystemCheck::FormatVerdictFinding
+//
+////////////////////////////////////////////////////////////////////////////////
+::wstring FileSystemCheck::FormatVerdictFinding (const DiskAnalysis & analysis)
+{
+    const Finding  * finding  = GetVerdictFinding (analysis);
+    std::wstring     sentence = (finding != nullptr) ? FindingFormatter::Format (*finding) : std::wstring();
+
+
+
+    if (!sentence.empty() && IsReadOnly (analysis))
+    {
+        if (sentence.ends_with (L'.'))
+        {
+            sentence.pop_back();
+        }
+
+        sentence += L", so Casso Explorer will open this disk in read-only mode to prevent further damage. You can still make low-level changes in the disk inspector.";
+    }
+
+    return sentence;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FileSystemCheck::IsReadOnly
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool FileSystemCheck::IsReadOnly (const DiskAnalysis & analysis)
+{
+    return std::any_of (analysis.fileMaps.begin(), analysis.fileMaps.end(), [] (const FileMap & map) { return map.isReadOnly; });
 }
 
 

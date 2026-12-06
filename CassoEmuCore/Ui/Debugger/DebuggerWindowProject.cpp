@@ -123,7 +123,7 @@ void DebuggerWindow::EditProjectSettings()
         return;
     }
 
-    commands = ProjectSettingsDialog::RunModal (GetHwnd(), m_theme, project);
+    commands = ProjectSettingsDialog::RunModal (GetHwnd(), m_look.GetTheme(), project);
 
     if (commands.has_value())
     {
@@ -149,7 +149,7 @@ void DebuggerWindow::ReloadProjectState()
 {
     m_code->SetOptions (DisassemblyOptions::FromText (m_host->GetDebuggerDisassemblyOptions()));
 
-    for (int view = 0; view < DebuggerViewState::kMaxCodeViews && m_snapshot != nullptr; view++)
+    for (int view = 0; view < DebuggerViewState::kMaxCodeViews && m_latest.Get() != nullptr; view++)
     {
         ApplyCodeView (view);
     }
@@ -438,9 +438,10 @@ void DebuggerWindow::ApplyColumnWidths()
             continue;
         }
 
-        //  The list scales a width it has when its DPI changes, so it takes the
-        //  window's DPI first, and the widths in pixels at that DPI.
-        list->SetDpi (m_scaler.GetDpi());
+        //  The list scales a width it has when its DPI changes, so it is laid
+        //  out at the window's DPI first, and takes the widths in pixels at
+        //  that DPI.
+        list->Layout (list->GetBounds(), m_scaler);
 
         for (size_t c = 0; c < widths->second.size() && c < list->GetColumnCount(); c++)
         {

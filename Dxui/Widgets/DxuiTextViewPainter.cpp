@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "DxuiTextViewPainter.h"
+#include "DxuiTextPictures.h"
 #include "DxuiTextLayout.h"
 #include "DxuiTextRowLayout.h"
 #include "DxuiTextSearch.h"
@@ -77,8 +78,7 @@ void DxuiTextViewPainter::PaintLineGutter (IDxuiPainter & painter, IDxuiTextRend
 
     if (row.gutterFill != 0 && m_viewport.bandWidthDip > 0)
     {
-        painter.FillRect ((float) (bounds.left + scaler.ToPx (m_viewport.bandLeftDip)), (float) y, (float) scaler.ToPx (m_viewport.bandWidthDip),
-                          (float) height, row.gutterFill);
+        PaintGutterBand (painter, lineIndex, (float) y, (float) height);
     }
 
     if (!line.first || row.icon == nullptr || row.icon->bgraPremul.empty() || gutter <= 0)
@@ -138,17 +138,33 @@ void DxuiTextViewPainter::PaintLine (IDxuiPainter & painter, IDxuiTextRenderer &
     {
         if (line.first || lineIndex == m_viewport.topLine)
         {
-            PaintPicture (text, lineIndex);
+            PaintPicture (text, theme, lineIndex);
         }
 
         return;
     }
 
-    if (line.first && row.warning)
+    //  A rule is drawn under the row's last line.
+    if (row.rule && (lineIndex + 1 >= (int) m_layout.GetLines().size() || m_layout.GetLines()[(size_t) lineIndex + 1].row != line.row))
     {
-        hr = text.DrawString (s_kpszMdl2WarningSolid,
-                              (float) left, (float) y, (float) (DxuiTextLayout::kWarningCells * advance), (float) height,
-                              theme.WarningAccent(),
+        painter.FillRect ((float) left, (float) (y + height - m_viewport.scaler.ToPx (1)), m_viewport.textWidthPx, (float) m_viewport.scaler.ToPx (1), theme.Divider());
+    }
+
+    //  The mark is centered against every line the row wraps to.
+    if (line.first && row.HasMark())
+    {
+        int  wrappedPx = height;
+
+
+
+        for (size_t next = (size_t) lineIndex + 1; next < m_layout.GetLines().size() && m_layout.GetLines()[next].row == line.row; next++)
+        {
+            wrappedPx += m_layout.GetLineHeightPx ((int) next);
+        }
+
+        hr = text.DrawString (row.warning ? s_kpszMdl2WarningSolid : s_kpszMdl2InfoRing,
+                              (float) left, (float) y, (float) (DxuiTextLayout::kWarningCells * advance), (float) wrappedPx,
+                              row.warning ? theme.WarningAccent() : theme.Accent(),
                               (float) height * 0.8f,
                               m_viewport.iconFace,
                               DxuiTextHAlign::Left,
@@ -679,25 +695,51 @@ void DxuiTextViewPainter::FillSelectedRange (IDxuiPainter & painter, int y, int 
 //
 //  DxuiTextViewPainter::PaintPicture
 //
-//  At the top of the picture's first line, which can be above the view.
+//  The view's pictures component draws the row's picture from its first
+//  line, which can be above the view, with its zoom, outline and ping.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DxuiTextViewPainter::PaintPicture (IDxuiTextRenderer & text, int lineIndex) const
+void DxuiTextViewPainter::PaintPicture (IDxuiTextRenderer & text, const IDxuiTheme & theme, int lineIndex) const
 {
-    const std::vector<Line>  & lines   = m_layout.GetLines();
-    int                        first   = lineIndex;
-    const Picture            & picture = *m_layout.GetRows()[(size_t) lines[(size_t) lineIndex].row].picture;
-    float                      top     = 0.0f;
-
-
-
-    while (first > 0 && lines[(size_t) first - 1].row == lines[(size_t) lineIndex].row)
+    if (m_viewport.pictures != nullptr)
     {
-        first--;
+        m_viewport.pictures->Paint (text, theme, m_layout.GetLines()[(size_t) lineIndex].row);
     }
+}
 
-    top = (float) GetLineY (first);
 
-    DxuiTextRowLayout::PaintPicture (text, picture, (float) m_viewport.textLeft, top, m_viewport.textWidthPx, m_viewport.scaler.ToPxf (1.0f));
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTextViewPainter::PaintGutterBand
+//
+//  The band's fill fades into the rows above and below, to the midpoint
+//  color at each edge, on the row's first and last lines. An edge next to a row
+//  without a band fill is flat.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiTextViewPainter::PaintGutterBand (IDxuiPainter & painter, int lineIndex, float y, float height) const
+{
+    const DxuiDpiScaler      & scaler = m_viewport.scaler;
+    const std::vector<Line>  & lines  = m_layout.GetLines();
+    const std::vector<Row>   & rows   = m_layout.GetRows();
+    const Line               & line   = lines[(size_t) lineIndex];
+    uint32_t                   fill   = rows[(size_t) line.row].gutterFill;
+    bool                       isLast = (size_t) lineIndex + 1 >= lines.size() || lines[(size_t) lineIndex + 1].row != line.row;
+    uint32_t                   above  = (line.first && line.row > 0) ? rows[(size_t) line.row - 1].gutterFill : 0;
+    uint32_t                   below  = (isLast && (size_t) line.row + 1 < rows.size()) ? rows[(size_t) line.row + 1].gutterFill : 0;
+    uint32_t                   top    = (above != 0) ? DxuiColor::Mix (above, fill, 0.5f) : fill;
+    uint32_t                   bottom = (below != 0) ? DxuiColor::Mix (fill, below, 0.5f) : fill;
+    float                      x      = (float) (m_viewport.bounds.left + scaler.ToPx (m_viewport.bandLeftDip));
+    float                      width  = (float) scaler.ToPx (m_viewport.bandWidthDip);
+    float                      half   = height / 2.0f;
+
+
+
+    painter.FillGradientRect (x, y,        width, half,          top,  fill);
+    painter.FillGradientRect (x, y + half, width, height - half, fill, bottom);
 }

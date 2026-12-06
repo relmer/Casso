@@ -70,6 +70,7 @@ public:
     HRESULT  SetStartupProgram (const FilePath & path, vector<Byte> & outBuffer) const override;
     HRESULT  Rename            (const FilePath & from, const std::string & to, vector<Byte> & outBuffer) const override;
     HRESULT  SetAttributes     (const FilePath & path, const FileAttributes & attributes, vector<Byte> & outBuffer) const override;
+    HRESULT  SetVolumeName     (const std::string & name, vector<Byte> & outBuffer) const override;
 
     //  The same, into a buffer of the blocks the change touches, which is all
     //  a write to a large volume over a store reads.
@@ -77,11 +78,9 @@ public:
     HRESULT  Write             (const FilePath & path, const FilePayload & payload, BlockBuffer & outBuffer) const override { return m_writer.Write (path, payload, outBuffer); }
     HRESULT  Rename            (const FilePath & from, const std::string & to, BlockBuffer & outBuffer) const override { return m_writer.Rename (from, to, outBuffer); }
     HRESULT  SetAttributes     (const FilePath & path, const FileAttributes & attributes, BlockBuffer & outBuffer) const override { return m_writer.SetAttributes (path, attributes, outBuffer); }
+    HRESULT  SetVolumeName     (const std::string & name, BlockBuffer & outBuffer) const override { return m_writer.SetVolumeName (name, outBuffer); }
     HRESULT  RemoveDirectory   (const FilePath & path, bool force, BlockBuffer & outBuffer, DeleteOutcome & outOutcome) const override { return m_remover.RemoveDirectory (path, force, outBuffer, outOutcome); }
     HRESULT  Delete            (const FilePath & path, BlockBuffer & outBuffer, DeleteOutcome & outOutcome) const override { return m_remover.Delete (path, outBuffer, outOutcome); }
-
-    //  ProDOS's rule for a new name, the one Rename applies.
-    static bool  IsValidName (const std::string & name) { std::string stored; return ProDosVolumeWriter::TryEncodeDirectoryName (name, stored); }
 
     HRESULT  BuildRemovalPlan (const FilePath & path, DirectoryRemovalPlan & outPlan) const override { return m_remover.BuildRemovalPlan (path, outPlan); }
     HRESULT  RemoveDirectory  (const FilePath & path, bool force, vector<Byte> & outBuffer, DeleteOutcome & outOutcome) const override;
@@ -171,6 +170,14 @@ private:
         string    name;
     };
 
+    //  One directory's chain as read.
+    struct DirectoryRead
+    {
+        vector<RawEntry>  entries;
+        vector<string>    damage;
+        bool              isFullyParsed = true;
+    };
+
     //  The two-digit year at which the ProDOS century convention turns over.
     static constexpr int  kCenturyPivotYear = 40;
 
@@ -208,12 +215,19 @@ private:
                                const std::string       & leaf,
                                uint16_t                & outOwner);
 
-    //  Walks one directory's chain from its key block, under a guard. Damage
-    //  is appended rather than thrown.
+    //  One directory's entries, from the copy of an earlier read when the
+    //  volume is over a store and has no read observer.
     void  CollectEntries (int                   keyBlock,
                           vector<RawEntry>    & outEntries,
                           vector<std::string> & outDamage,
                           bool                & outFullyParsed) const;
+
+    //  Walks one directory's chain from its key block, under a guard. Damage
+    //  is appended rather than thrown.
+    void  WalkDirectory (int                   keyBlock,
+                         vector<RawEntry>    & outEntries,
+                         vector<std::string> & outDamage,
+                         bool                & outFullyParsed) const;
 
     //  Every entry on the volume, depth first: the volume directory's records
     //  in order, and the records inside a subdirectory right after the record
@@ -270,6 +284,9 @@ private:
 
     BlockImage             m_sectors;
     ISectorReadObserver  * m_readObserver = nullptr;
+
+    //  By key block. A volume over a store doesn't change.
+    mutable std::map<int, DirectoryRead>  m_directories;
 
     ProDosVolumeWriter   m_writer  { *this };
     ProDosVolumeRemover  m_remover { *this };

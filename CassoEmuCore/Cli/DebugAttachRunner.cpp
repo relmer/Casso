@@ -18,7 +18,7 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string DebugAttachRunner::BuildCommand (int64_t id, const std::string & line, const std::string & mode, uint64_t budget, bool overwrite)
+std::string DebugAttachRunner::BuildCommand (int64_t id, const std::string & line, const std::string & mode, uint64_t budget, bool overwrite, bool isLogged)
 {
     std::vector<std::pair<std::string, JsonValue>>  members;
     JsonWriter::Options                             options;
@@ -38,6 +38,11 @@ std::string DebugAttachRunner::BuildCommand (int64_t id, const std::string & lin
     if (overwrite)
     {
         members.emplace_back ("overwrite", JsonValue (true));
+    }
+
+    if (!isLogged)
+    {
+        members.emplace_back ("log", JsonValue (false));
     }
 
     options.fPretty = false;

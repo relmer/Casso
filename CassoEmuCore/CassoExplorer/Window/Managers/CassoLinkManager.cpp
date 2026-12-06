@@ -1,24 +1,24 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Window/Managers/CassoLinkManager.h"
+#include "CassoExplorer/Window/Managers/CassoLinkJobManager.h"
 #include "CassoExplorer/Window/Managers/CassoLinkDriveManager.h"
 #include "CassoExplorer/Window/Managers/FullSendWindowManager.h"
 #include "CassoExplorer/Model/CassoLinkConnectionText.h"
 #include "CassoExplorer/Model/CassoLinkShimBuilder.h"
+#include "CassoExplorer/Model/LinkDiskChoices.h"
 #include "CassoLink/LinkAudioBootstrap.h"
-#include "Seams/Win32FirewallHelper.h"
-#include "Net/FirewallText.h"
 #include "CassoExplorer/CassoExplorerLinkDialog.h"
 #include "CassoExplorer/CassoLinkActivityDialog.h"
+#include "CassoExplorer/CassoLinkBootstrapDialog.h"
 #include "CassoExplorer/CassoExplorerShell.h"
 #include "CassoExplorer/CassoExplorerPromptDialog.h"
 #include "CassoLink/LinkFault.h"
-#include "Devices/Disk/ChangePrompt.h"
 #include "Core/TextEncoding.h"
-#include "CassoExplorer/Window/ExplorerMetrics.h"
 #include "Seams/IHostDialogs.h"
 #include "Seams/Win32HostDialogs.h"
 #include "CassoExplorer/Window/Managers/ExplorerLayout.h"
+#include "CassoExplorer/Window/Managers/ExplorerDragDrop.h"
 #include "CassoExplorer/Window/Managers/ExplorerMenus.h"
 #include "CassoExplorer/Window/Panes/ExplorerAddressBar.h"
 #include "CassoExplorer/Window/Panes/ExplorerTreePane.h"
@@ -26,6 +26,7 @@
 #include "CassoExplorer/Window/Panes/ExplorerListPane.h"
 #include "CassoExplorer/Window/Managers/ExplorerPreviewManager.h"
 #include "CassoExplorer/Actions/ActionsTypes.h"
+#include "Core/AppMessages.h"
 #include "Core/AppTimerIds.h"
 #include "CassoExplorer/CassoExplorerBrowser.h"
 
@@ -59,78 +60,6 @@ CassoLinkManager::CassoLinkManager (ExplorerContext & context)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  CassoLinkManager::CreateListActions
-//
-//  The buttons under the list's message for a link: bootstrap the Apple or
-//  connect to it, or allow it through Windows Firewall on private or on all
-//  networks.
-//
-//  The list's button under its message: Connect for a link the user
-//  disconnected, Bootstrap the Apple for a serial link whose Apple is
-//  not replying, or Allow in Windows Firewall for a connection the
-//  firewall blocks. On a public network the second button beside it is
-//  Make this network private.
-//  The buttons under the list's message for a link, and whether the
-//  message is the firewall's.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void CassoLinkManager::CreateListActions()
-{
-    m_listAction = m_context.window.CreateChild<DxuiButton> (L"Bootstrap the Apple");
-    m_listAction->SetVisible (false);
-    m_listAction->SetOnClick ([this] ()
-    {
-        std::string  link = m_listActionConnection;
-
-        if (m_listActionFirewall)
-        {
-            FixFirewall (false);
-            return;
-        }
-
-        if (link.empty())
-        {
-            return;
-        }
-
-        if (m_listActionConnects)
-        {
-            Connect (link);
-        }
-        else
-        {
-            BootstrapConnection (link);
-        }
-    });
-
-    m_listActionAlt = m_context.window.CreateChild<DxuiButton> (FirewallText::kPrivateAction);
-    m_listActionAlt->SetVisible (false);
-    m_listActionAlt->SetOnClick ([this] () { FixFirewall (true); });
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  CassoLinkManager::LayoutListActions
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void CassoLinkManager::LayoutListActions()
-{
-    m_listAction->Layout    (GetListActionRect(),    m_context.scaler);
-    m_listActionAlt->Layout (GetListActionAltRect(), m_context.scaler);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  CassoLinkManager::~CassoLinkManager
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -141,13 +70,6 @@ CassoLinkManager::~CassoLinkManager()
     {
         PlaySoundW (nullptr, nullptr, 0);
         s_cassettePlayer = nullptr;
-    }
-
-    //  A running helper is left to exit; only the handle is closed.
-    if (m_firewallHelper != nullptr)
-    {
-        CloseHandle (m_firewallHelper);
-        m_firewallHelper = nullptr;
     }
 }
 
@@ -175,99 +97,6 @@ void CassoLinkManager::ApplyVerifyPrefs()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  CassoLinkManager::GetListActionRect
-//
-//  Centered under the list's message, which is centered in the list.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-RECT CassoLinkManager::GetListActionRect() const
-{
-    RECT  message = m_context.listPane.GetListMessageRect();
-    bool  pair    = m_listActionAlt->IsVisible();
-    int   width   = m_context.scaler.ToPx (m_listActionFirewall ? kListActionWideDip : kListActionWidthDip);
-    int   gap     = m_context.scaler.ToPx (ExplorerMetrics::kListActionGapDip);
-    int   height  = m_context.scaler.ToPx (kListActionHeightDip);
-    int   span    = pair ? width * 2 + gap : width;
-    int   left    = (message.left + message.right - span) / 2;
-    int   top     = m_listActionFirewall ? message.bottom + gap : (message.top + message.bottom) / 2 + m_context.scaler.ToPx (ExplorerMetrics::kListActionOffsetDip);
-
-
-
-    return RECT { left, top, left + width, top + height };
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  CassoLinkManager::GetListActionAltRect
-//
-//  Right of the first button, the two centered as a pair.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-RECT CassoLinkManager::GetListActionAltRect() const
-{
-    RECT  first = GetListActionRect();
-    int   gap   = m_context.scaler.ToPx (ExplorerMetrics::kListActionGapDip);
-    int   width = first.right - first.left;
-
-
-
-    return RECT { first.right + gap, first.top, first.right + gap + width, first.bottom };
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  CassoLinkManager::FillListAction
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void CassoLinkManager::FillListAction (bool hasMessage)
-{
-    std::wstring   name;
-    int            slot   = 0;
-    int            drive  = 0;
-    std::string    disconnected;
-    LinkTreeEntry  entry;
-    bool           parsed = m_context.app.links != nullptr && TreeModel::TryParseLinkId (m_context.browser.GetLocation().path, name, slot, drive) && drive == 0;
-    bool           onLink = hasMessage && parsed;
-    bool           server = parsed && IsStoppedServer (TextEncoding::WideToNarrow (name));
-
-
-
-    if (server || (onLink && m_context.app.links->IsHeld (TextEncoding::WideToNarrow (name))))
-    {
-        disconnected = TextEncoding::WideToNarrow (name);
-    }
-
-    //  The firewall first: until the port is allowed, no connection the other
-    //  actions start arrives at this PC.
-    m_listActionFirewall = onLink && disconnected.empty() && TryGetConnectionEntry (name, entry) && !entry.firewall.empty();
-    m_listActionConnects          = !m_listActionFirewall && !disconnected.empty();
-    m_listActionConnection              = m_listActionFirewall ? std::string() : m_listActionConnects ? disconnected : hasMessage ? GetBootstrapConnection() : std::string();
-
-    m_context.listPane.AlignMessage (m_listActionFirewall);
-    m_listAction->SetLabel      (m_listActionFirewall ? FirewallText::kAllowAction : server ? L"Start server" : m_listActionConnects ? L"Connect" : L"Bootstrap the Apple");
-    m_listActionAlt->SetVisible (m_listActionFirewall && entry.firewallPublic);
-    m_listAction->Layout        (GetListActionRect(), m_context.scaler);
-    m_listActionAlt->Layout     (GetListActionAltRect(), m_context.scaler);
-    m_listAction->SetVisible    (m_listActionFirewall || !m_listActionConnection.empty());
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  CassoLinkManager::TryGetConnectionEntry
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -285,148 +114,6 @@ bool CassoLinkManager::TryGetConnectionEntry (const std::wstring & name, LinkTre
     }
 
     return found != links.end();
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  CassoLinkManager::PollFirewall
-//
-//  Every window polls the one monitor, so each compares the monitor's version
-//  with the one it drew rather than relying on Update's result, which only
-//  the first window to poll after a change would see.
-//
-//  The firewall read again on the drive poll, the views redrawn when it
-//  changed, and the elevated helper's result once it exits.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void CassoLinkManager::PollFirewall()
-{
-    HRESULT       result  = S_OK;
-    std::wstring  message;
-
-
-
-    if (m_context.app.firewall == nullptr)
-    {
-        return;
-    }
-
-    //  The helper changed the rules, which no notification reports.
-    if (m_firewallHelper != nullptr && Win32FirewallHelper::TryFinish (m_firewallHelper, result))
-    {
-        m_context.app.firewall->Invalidate();
-
-        if (FAILED (result))
-        {
-            message = std::format (L"Windows Firewall could not be changed: {}", ChangePrompt::DescribeError (result));
-            m_context.window.ShowMessage (message, MB_ICONWARNING);
-        }
-    }
-
-    m_context.app.firewall->Update();
-
-    if (m_context.app.firewall->GetVersion() != m_firewallVersion)
-    {
-        m_firewallVersion = m_context.app.firewall->GetVersion();
-
-        if (m_context.app.links != nullptr)
-        {
-            m_context.app.links->ApplyFirewall();
-        }
-
-        RefreshCassoLinkViews();
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  CassoLinkManager::FixFirewall
-//
-//  Every connection's port is in the plan, not only the one the list is on,
-//  so one UAC prompt allows them all. Declining the prompt changes nothing
-//  and is not an error.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void CassoLinkManager::FixFirewall (bool markPrivate)
-{
-    HRESULT                    hr = S_OK;
-    std::vector<FirewallPort>  ports;
-    FirewallPort               port;
-    FirewallPlan               plan;
-
-
-
-    BAIL_OUT_IF (m_context.app.firewall == nullptr || m_context.app.links == nullptr || m_firewallHelper != nullptr, S_OK);
-
-    for (const CassoLinkSettings & settings : m_context.app.links->GetLinks())
-    {
-        if (CassoLinkConnections::GetInboundPort (settings, port) && std::find (ports.begin(), ports.end(), port) == ports.end())
-        {
-            ports.push_back (port);
-        }
-    }
-
-    plan = FirewallRemedy::MakePlan (m_context.app.firewall->GetSnapshot(), m_context.app.firewall->GetProgram(), CassoLinkConnections::kFirewallTitle, ports, markPrivate);
-    BAIL_OUT_IF (plan.ports.empty() && !plan.markPrivate, S_OK);
-
-    hr = Win32FirewallHelper::Launch (m_context.window.GetHwnd(), plan, m_firewallHelper);
-    BAIL_OUT_IF (hr == HRESULT_FROM_WIN32 (ERROR_CANCELLED), S_OK);
-    CHR (hr);
-
-Error:
-    if (FAILED (hr))
-    {
-        m_context.window.ShowMessage (std::format (L"Windows Firewall could not be changed: {}", ChangePrompt::DescribeError (hr)), MB_ICONWARNING);
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  CassoLinkManager::GetBootstrapConnection
-//
-//  The serial link the list has, when its Apple is not replying and no
-//  bootstrap is under way; empty otherwise.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::string CassoLinkManager::GetBootstrapConnection() const
-{
-    std::wstring        name;
-    int                 slot    = 0;
-    int                 drive   = 0;
-    std::string         link;
-    CassoLinkSession  * session = nullptr;
-    LinkState           state   = LinkState::Closed;
-    bool                waiting = false;
-
-
-
-    if (m_context.app.links == nullptr || !TreeModel::TryParseLinkId (m_context.browser.GetLocation().path, name, slot, drive) || drive != 0)
-    {
-        return std::string();
-    }
-
-    link    = TextEncoding::WideToNarrow (name);
-    session = m_context.app.links->GetSession (link);
-    state   = (session != nullptr) ? session->GetState() : LinkState::Closed;
-    waiting = IsSerialConnection (link) && !m_context.browser.GetTreeModel().IsLinkReplying (name)
-              && state != LinkState::Bootstrapping && state != LinkState::LoadingProgram;
-
-    return waiting ? link : std::string();
 }
 
 
@@ -492,7 +179,7 @@ void CassoLinkManager::EditConnection (const std::string & name)
 
         return SUCCEEDED (result) && chosen;
     },
-    [this] (HWND owner, std::wstring & inOutImage) -> bool
+    [this] (HWND owner, int drive, std::wstring & inOutImage) -> bool
     {
         std::filesystem::path  picked;
         bool                   chosen = false;
@@ -501,7 +188,7 @@ void CassoLinkManager::EditConnection (const std::string & name)
 
         spec.filters = { FileDialogFilter { L"ProDOS images (*.po, *.dsk, *.hdv, *.2mg)", L"*.po;*.dsk;*.hdv;*.2mg" },
                          FileDialogFilter { L"All files (*.*)", L"*.*" } };
-        spec.title   = L"Choose a virtual drive's image";
+        spec.title   = std::format (L"Choose the image for virtual drive {}", drive);
         spec.content = FileDialogContent::Images;
 
         result = m_context.dialogs.PickFileToOpen (owner, spec, picked, chosen);
@@ -552,19 +239,28 @@ void CassoLinkManager::EditConnection (const std::string & name)
 //
 //  CassoLinkManager::RemoveConnection
 //
-//  A tab on the link goes to This PC.
+//  After a confirmation, since the settings can't be restored. A tab on the
+//  link goes to This PC.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void CassoLinkManager::RemoveConnection (const std::string & name)
 {
     std::wstring  link;
-    int           slot  = 0;
-    int           drive = 0;
+    int           slot     = 0;
+    int           drive    = 0;
+    std::wstring  question = std::format (L"Remove the connection \"{}\"?\n\nIts settings, including the virtual drive image paths, are deleted. The image files themselves aren't deleted.",
+                                          TextEncoding::NarrowToWide (name));
 
 
+
+    if (DxuiMessageBox (m_context.window.GetHwnd(), m_context.theme, question.c_str(), L"Remove connection", MB_YESNO | MB_DEFBUTTON2 | MB_ICONQUESTION, { L"Remove", L"Cancel" }) != IDYES)
+    {
+        return;
+    }
 
     std::erase_if (m_context.prefs.links, [&name] (const CassoLinkSettings & settings) { return settings.name == name; });
+    m_context.prefs.linkBootstraps.erase (name);
 
     if (TreeModel::TryParseLinkId (m_context.browser.GetLocation().path, link, slot, drive) && TextEncoding::WideToNarrow (link) == name)
     {
@@ -629,66 +325,85 @@ void CassoLinkManager::SearchComPorts (const std::string & name)
 //
 //  CassoLinkManager::BootstrapConnection
 //
-//  The user readies the Apple first; the loader is then typed into it
-//  over the link.
+//  The dialog has the steps for how the Apple is connected. The loader is
+//  then typed into the Apple over the link, or played into its cassette
+//  input. The choices are saved for the connection.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void CassoLinkManager::BootstrapConnection (const std::string & name)
 {
-    constexpr double     kUsPerSecond = 1000000.0;
-    HRESULT              hr           = S_OK;
-    std::wstring         steps;
-    int                  answer       = IDCANCEL;
-    std::vector<double>  halves;
-    std::string          command;
-    double               seconds      = 0.0;
+    constexpr double              kUsPerSecond = 1000000.0;
+    constexpr double              kMsPerSecond = 1000.0;
+    HRESULT                       hr           = S_OK;
+    LinkBootstrapSteps::Cassette  cassette;
+    LinkBootstrapChoices          choices      = m_context.prefs.linkBootstraps[name];
+    CassoLinkSettings             link;
+    std::vector<double>           halves;
+    std::vector<Byte>             wav;
+    std::string                   command;
+    double                        seconds      = 0.0;
+    bool                          played       = false;
 
 
 
-    if (IsCassetteConnection (name))
+    for (const CassoLinkSettings & settings : m_context.app.links->GetLinks())
+    {
+        link = (settings.name == name) ? settings : link;
+    }
+
+    cassette.cassetteLink = IsCassetteConnection (name);
+
+    if (cassette.cassetteLink)
     {
         hr = LinkAudioBootstrap::BuildCassetteLinkRecord (halves, command);
         CHR (hr);
-
-        command.pop_back();
 
         for (double half : halves)
         {
             seconds += half / kUsPerSecond;
         }
-
-        steps  = std::format (L"Connect this PC's sound output to the cassette input of the ][+ or //e, and the Apple's cassette output "
-                              L"to this PC's sound input. Turn the volume up most of the way.\n\n"
-                              L"On the Apple, at the prompt, type:\n\n"
-                              L"1. **CALL -151**, then press Return\n"
-                              L"2. **{}**, then press Return\n\n"
-                              L"Then choose Send. The audio takes about {} seconds.", TextEncoding::NarrowToWide (command), (int) ceil (seconds));
-        answer = DxuiMessageBox (m_context.window.GetHwnd(), m_context.theme, steps.c_str(), L"Send the program",
-                                 MB_OKCANCEL | MB_ICONINFORMATION, { L"Send", L"Cancel" });
     }
     else
     {
-        steps  = L"On the Apple, at the prompt, type:\n\n"
-                 L"1. **IN#2** on a //c, or IN# and the Super Serial Card's slot, then press Return\n"
-                 L"2. **Ctrl+A 14B**, then press Return\n\n"
-                 L"The loader is then typed into the Apple, which takes about 40 seconds.";
-        answer = DxuiMessageBox (m_context.window.GetHwnd(), m_context.theme, steps.c_str(), L"Bootstrap the Apple",
-                                 MB_OKCANCEL | MB_ICONINFORMATION, { L"Bootstrap", L"Cancel" });
+        hr = LinkAudioBootstrap::BuildWav (CassoLinkShimBuilder::MakeShimOptions (CassoLinkShimBuilder::GetPcName(), link), wav, command);
+        CHR (hr);
+
+        seconds = LinkAudioBootstrap::GetLengthMs (wav) / kMsPerSecond;
     }
 
-    BAIL_OUT_IF (answer != IDOK, S_OK);
+    command.pop_back();
 
-    hr = m_context.app.links->Bootstrap (name, [] (const LinkOperation & operation) -> std::wstring
+    cassette.readCommand = TextEncoding::NarrowToWide (command);
+    cassette.seconds     = (int) ceil (seconds);
+
+    BAIL_OUT_IF (!CassoLinkBootstrapDialog::Ask (m_context.window.GetHwnd(), m_context.theme, cassette, choices), S_OK);
+
+    m_context.prefs.linkBootstraps[name] = choices;
+    m_context.window.SaveSession();
+
+    if (choices.port == LinkBootstrapChoices::Port::Cassette && !cassette.cassetteLink)
     {
-        return FAILED (operation.result) ? CassoLinkConnectionText::DescribeFailure (operation) : std::wstring();
-    });
-    CHR (hr);
+        played = PlayCassetteBootstrap (name, std::move (wav));
+        CBR (played);
+    }
+    else
+    {
+        hr = m_context.app.links->Bootstrap (name, [] (const LinkOperation & operation) -> std::wstring
+        {
+            return FAILED (operation.result) ? CassoLinkConnectionText::DescribeFailure (operation) : std::wstring();
+        });
+        CHR (hr);
 
-    HandleConnectionChanged();
+        HandleConnectionChanged();
+    }
 
 Error:
-    if (FAILED (hr))
+    if (FAILED (hr) && choices.port == LinkBootstrapChoices::Port::Cassette && !cassette.cassetteLink)
+    {
+        m_context.window.ShowMessage (L"The cassette bootstrap could not be sent to this PC's sound output.", MB_ICONERROR);
+    }
+    else if (FAILED (hr))
     {
         m_context.window.ShowMessage (L"CassoLink could not be started.", MB_ICONERROR);
         HandleConnectionChanged();
@@ -752,51 +467,32 @@ void CassoLinkManager::ArmLinkFaults()
 //  CassoLinkManager::PlayCassetteBootstrap
 //
 //  The shim as audio from the PC's sound output into a ][+ or //e's
-//  cassette input. The user readies the monitor's read
-//  first. The link is started while the audio is sent, so its session is
-//  open when the shim sends Ready.
+//  cassette input, after the user readies the monitor's read. The link is
+//  started while the audio is sent, so its session is open when the shim
+//  sends Ready.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void CassoLinkManager::PlayCassetteBootstrap (const std::string & name)
+bool CassoLinkManager::PlayCassetteBootstrap (const std::string & name, std::vector<Byte> wav)
 {
-    HRESULT            hr      = S_OK;
-    CassoLinkSettings  link;
-    std::string        command;
-    std::wstring       steps;
-    int                answer  = IDCANCEL;
-    bool               played  = false;
+    bool  played = false;
 
 
-
-    for (const CassoLinkSettings & settings : m_context.app.links->GetLinks())
-    {
-        link = (settings.name == name) ? settings : link;
-    }
 
     //  PlaySound has one sound at a time, and the buffer is about to change.
     PlaySoundW (nullptr, nullptr, 0);
     s_cassettePlayer = nullptr;
 
-    hr = LinkAudioBootstrap::BuildWav (CassoLinkShimBuilder::MakeShimOptions (CassoLinkShimBuilder::GetPcName(), link), m_cassetteWav, command);
-    CHR (hr);
-
-    command.pop_back();
-
-    steps  = std::format (L"Connect this PC's sound output to the cassette input of the ][+ or //e, and turn the volume up most of the way.\n\n"
-                          L"On the Apple, at the prompt, type:\n\n"
-                          L"1. **CALL -151**, then press Return\n"
-                          L"2. **{}**, then press Return\n\n"
-                          L"Then choose Send. The audio takes about 12 seconds.", TextEncoding::NarrowToWide (command));
-    answer = DxuiMessageBox (m_context.window.GetHwnd(), m_context.theme, steps.c_str(), L"Bootstrap from the cassette input",
-                             MB_OKCANCEL | MB_ICONINFORMATION, { L"Send", L"Cancel" });
-    BAIL_OUT_IF (answer != IDOK, S_OK);
-
+    m_cassetteWav   = std::move (wav);
     m_cassetteLink  = name;
     m_cassettePlays = 0;
 
     played = PlayCassette();
-    CBR (played);
+
+    if (!played)
+    {
+        return false;
+    }
 
     s_cassettePlayer = &m_context;
 
@@ -805,11 +501,7 @@ void CassoLinkManager::PlayCassetteBootstrap (const std::string & name)
         Connect (name);
     }
 
-Error:
-    if (FAILED (hr))
-    {
-        m_context.window.ShowMessage (L"The cassette bootstrap could not be sent to this PC's sound output.", MB_ICONERROR);
-    }
+    return true;
 }
 
 
@@ -904,60 +596,6 @@ void CassoLinkManager::HandleCassetteTimer()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  CassoLinkManager::SaveCassetteBootstrap
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void CassoLinkManager::SaveCassetteBootstrap (const std::string & name)
-{
-    HRESULT                        hr     = S_OK;
-    std::filesystem::path          picked;
-    bool                           chosen = false;
-    FileDialogSpec                 spec;
-    CassoLinkSettings              link;
-    std::string                    command;
-    CassoExplorerActions::Outcome  outcome;
-
-
-
-    for (const CassoLinkSettings & settings : m_context.app.links->GetLinks())
-    {
-        link = (settings.name == name) ? settings : link;
-    }
-
-    spec.filters          = { FileDialogFilter { L"Sound files (*.wav)", L"*.wav" } };
-    spec.clientGuid       = CassoLinkDriveManager::s_kLinkDiskPickerGuid;
-    spec.defaultFileName  = L"CassoLink.wav";
-    spec.defaultExtension = L"wav";
-    spec.title            = L"Save cassette bootstrap";
-
-    hr = m_context.dialogs.PickFileToSave (m_context.window.GetHwnd(), spec, picked, chosen);
-    CHR (hr);
-    BAIL_OUT_IF (!chosen, S_OK);
-
-    outcome = m_context.actions.SaveCassetteBootstrap (picked.wstring(), link, command);
-
-    if (!outcome.Succeeded())
-    {
-        m_context.window.ShowMessage (outcome.message, MB_ICONERROR);
-    }
-    else
-    {
-        command.pop_back();
-        m_context.window.ShowMessage (std::format (L"To load it, type CALL -151 and then {} on the Apple, and play the file into its cassette input.",
-                                           TextEncoding::NarrowToWide (command)), MB_ICONINFORMATION);
-    }
-
-Error:
-    IGNORE_RETURN_VALUE (hr, S_OK);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  CassoLinkManager::ReleaseIdleConnections
 //
 //  A link connects only while its machine, or one of its drives, is the
@@ -1029,28 +667,6 @@ void CassoLinkManager::Connect (const std::string & name)
     }
 
     HandleConnectionChanged();
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  CassoLinkManager::IsStoppedServer
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool CassoLinkManager::IsStoppedServer (const std::string & name) const
-{
-    const std::vector<CassoLinkSettings> &  links = m_context.app.links->GetLinks();
-
-
-
-    return !m_context.app.links->IsStarted (name) && std::any_of (links.begin(), links.end(), [&name] (const CassoLinkSettings & settings)
-    {
-        return settings.name == name && settings.transport == LinkTransport::AdtProServer;
-    });
 }
 
 
@@ -1143,94 +759,41 @@ void CassoLinkManager::AddConnectionRows (std::vector<DxuiPopupMenuItem> & items
 
     if (m_context.app.links != nullptr && hasLocation && location.kind == Location::Kind::Root && TreeModel::TryParseLinkId (location.path, link, slot, drive))
     {
-        std::string  name = TextEncoding::WideToNarrow (link);
+        std::string  name  = TextEncoding::WideToNarrow (link);
+        bool         saved = !m_context.app.links->IsDiscovered (name);
 
-        bool  saved = !m_context.app.links->IsDiscovered (name);
 
-        if (saved)
-        {
-            m_context.menus.AddMenuCommand (items, L"&Edit connection...", [this, name]() { EditConnection (name); });
-        }
 
-        if (m_context.app.links->IsStarted (name))
-        {
-            m_context.menus.AddMenuCommand (items, L"&Disconnect", [this, name]() { Disconnect (name); });
-        }
-        else
-        {
-            m_context.menus.AddMenuCommand (items, L"&Connect", [this, name]() { Connect (name); });
-        }
+        items.push_back (DxuiPopupMenuItem::ForSeparator());
+        AddConnectionGroup (items, name, saved);
 
-        if (IsSerialConnection (name))
-        {
-            m_context.menus.AddMenuCommand (items, L"&Search COM ports", [this, name]() { SearchComPorts (name); });
-        }
-
-        //  An Apple on its cassette ports is started by the program sent as audio.
-        if (IsCassetteConnection (name))
-        {
-            m_context.menus.AddMenuCommand (items, L"Send the &program...", [this, name]() { BootstrapConnection (name); });
-            m_context.menus.AddMenuCommand (items, L"Save the program as a&udio...", [this, name]() { SaveCassetteBootstrap (name); });
-        }
-
-        //  Only an Apple on a serial card can be started from here.
-        if (CanBootstrapConnection (name) && !IsCassetteConnection (name))
-        {
-            m_context.menus.AddMenuCommand (items, L"&Bootstrap the Apple...", [this, name]() { BootstrapConnection (name); });
-            m_context.menus.AddMenuCommand (items, L"Bootstrap from the c&assette input...", [this, name]() { PlayCassetteBootstrap (name); });
-            m_context.menus.AddMenuCommand (items, L"Save cassette boo&tstrap...", [this, name]() { SaveCassetteBootstrap (name); });
-        }
-
-        //  A boot disk is built for its link: at its speed, a Wi-Fi modem's
-        //  dialing this PC, and an Uthernet II's with the link's address for
-        //  when no DHCP reply comes.
-        if (!IsCassetteConnection (name))
-        {
-            m_context.menus.AddMenuCommand (items, L"Save CassoLink disk &image...", [this, name]() { m_context.linkDrives.SaveLinkDiskImage (name); });
-        }
-
-        //  The ProDOS disk's driver talks to a 6551, so only a serial link
-        //  has its virtual drives.
-        if (IsSerialConnection (name))
-        {
-            m_context.menus.AddMenuCommand (items, L"Make CassoLink &ProDOS disk...", [this, name]() { m_context.linkDrives.SaveLinkProDosDisk (name); });
-        }
-
-        if (saved)
-        {
-            m_context.menus.AddMenuCommand (items, L"Re&move connection", [this, name]() { RemoveConnection (name); });
-        }
+        items.push_back (DxuiPopupMenuItem::ForSeparator());
+        AddBootstrapRow (items, name);
+        AddSaveDiskRow  (items, name);
 
 #if defined (_DEBUG)
+        items.push_back (DxuiPopupMenuItem::ForSeparator());
         m_context.menus.AddMenuCommand (items, L"Arm link fa&ults...", [this]() { ArmLinkFaults(); });
 #endif
     }
     else if (m_context.app.links != nullptr && hasLocation && location.kind == Location::Kind::AppleDrive && location.innerPath.empty())
     {
         //  A drive's whole disk, read or written from its node. A block device
-        //  has no raw capture, CassoLink disk or format here.
-        std::wstring  title   = m_context.browser.GetTreeModel().GetLinkDriveTitle (location.path);
+        //  has no format here.
         bool          isBlock = TreeModel::TryParseLinkId (location.path, link, slot, drive) && drive >= CassoLinkBlockDevices::kFirstDrive;
 
-        m_context.menus.AddMenuCommand (items, std::format (L"Create &image from {}...", title).c_str(), [this, location]() { m_context.linkDrives.ReadDiskToImage (location); });
-        m_context.menus.AddMenuCommand (items, std::format (L"Create &verified image from {}...", title).c_str(), [this, location]() { m_context.linkDrives.ReadDiskToImage (location, true); });
+        m_context.menus.AddMenuCommand (items, L"Create &image from...", [this, location]() { m_context.linkDrives.ReadDiskToImage (location); });
+        m_context.menus.AddMenuCommand (items, L"&Write image to...",    [this, location]() { m_context.linkDrives.WriteImageToDisk (location); });
+
+        m_context.menus.AddMenuCommand (items, L"Write &CassoLink disk to...", [this, location]() { m_context.linkDrives.WriteLinkDisk (location); });
 
         if (!isBlock)
         {
-            m_context.menus.AddMenuCommand (items, std::format (L"Ca&pture raw disk from {}...", title).c_str(), [this, location]() { m_context.linkDrives.CaptureRawDisk (location); });
-        }
-
-        m_context.menus.AddMenuCommand (items, std::format (L"&Write image to {}...", title).c_str(), [this, location]() { m_context.linkDrives.WriteImageToDisk (location); });
-        m_context.menus.AddMenuCommand (items, std::format (L"Write image to {} and veri&fy...", title).c_str(), [this, location]() { m_context.linkDrives.WriteImageToDisk (location, true); });
-
-        if (!isBlock)
-        {
-            m_context.menus.AddMenuCommand (items, L"Write &CassoLink to disk...", [this, location]() { m_context.linkDrives.SaveLinkToDisk (location); });
-            m_context.menus.AddMenuCommand (items, L"&Format disk...",            [this, location]() { m_context.linkDrives.FormatAppleDisk (location); });
+            m_context.menus.AddMenuCommand (items, L"&Format disk...", [this, location]() { m_context.linkDrives.FormatAppleDisk (location); });
         }
 
         //  As a Pascal image's menu has it, with its icon.
-        if (TreeModel::TryParseLinkId (location.path, link, slot, drive) && m_context.actions.IsDrivePascal (TextEncoding::WideToNarrow (link), drive))
+        if (TreeModel::TryParseLinkId (location.path, link, slot, drive) && m_context.actions.GetDriveImages().IsDrivePascal (TextEncoding::WideToNarrow (link), drive))
         {
             m_context.menus.AddMenuCommand (items, ExplorerMenus::GetVerbLabel (CassoExplorerActions::Verb::Krunch), [this, location]() { m_context.linkDrives.KrunchAppleDisk (location); },
                                             L"", ExplorerMenus::GetVerbMenuGlyph (CassoExplorerActions::Verb::Krunch));
@@ -1239,23 +802,92 @@ void CassoLinkManager::AddConnectionRows (std::vector<DxuiPopupMenuItem> & items
 #if defined (_DEBUG)
         m_context.menus.AddMenuCommand (items, L"Arm link fa&ults...",        [this]() { ArmLinkFaults(); });
 #endif
-
-        if (TreeModel::TryParseLinkId (location.path, link, slot, drive) && m_context.actions.CanChooseDriveFilesystem (TextEncoding::WideToNarrow (link), drive))
-        {
-            std::string  name   = TextEncoding::WideToNarrow (link);
-            bool         chosen = m_context.app.links->GetChosenKind (name, drive) != VolumeKind::Unknown;
-
-            m_context.menus.AddMenuCommand (items, ExplorerMenus::GetVerbLabel (chosen ? CassoExplorerActions::Verb::DetectFilesystem : CassoExplorerActions::Verb::ReadAsCpm), [this, name, drive, chosen]()
-            {
-                m_context.actions.ChooseDriveFilesystem (name, drive, chosen ? VolumeKind::Unknown : VolumeKind::Cpm);
-                m_context.listPane.FillList();
-            });
-        }
     }
 
     if (m_context.app.links != nullptr && hasLocation && location.kind == Location::Kind::Root && location.path == TreeModel::kCassoLinkRootId)
     {
         m_context.menus.AddMenuCommand (items, L"&Add a CassoLink connection...", [this]() { EditConnection (std::string()); });
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkManager::AddConnectionGroup
+//
+//  Connect or Disconnect, Search COM ports, then Edit and Remove for a saved
+//  connection.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoLinkManager::AddConnectionGroup (std::vector<DxuiPopupMenuItem> & items, const std::string & name, bool saved)
+{
+    if (m_context.app.links->IsStarted (name))
+    {
+        m_context.menus.AddMenuCommand (items, L"&Disconnect", [this, name]() { Disconnect (name); });
+    }
+    else
+    {
+        m_context.menus.AddMenuCommand (items, L"&Connect", [this, name]() { Connect (name); });
+    }
+
+    if (IsSerialConnection (name))
+    {
+        m_context.menus.AddMenuCommand (items, L"&Search COM ports", [this, name]() { SearchComPorts (name); });
+    }
+
+    if (saved)
+    {
+        m_context.menus.AddMenuCommand (items, L"&Edit connection...", [this, name]() { EditConnection (name); });
+        m_context.menus.AddMenuCommand (items, L"Re&move connection...", [this, name]() { RemoveConnection (name); });
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkManager::AddBootstrapRow
+//
+//  For a link over a serial card or the cassette ports.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoLinkManager::AddBootstrapRow (std::vector<DxuiPopupMenuItem> & items, const std::string & name)
+{
+    if (IsCassetteConnection (name) || CanBootstrapConnection (name))
+    {
+        m_context.menus.AddMenuCommand (items, L"&Bootstrap the Apple...", [this, name]() { BootstrapConnection (name); });
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkManager::AddSaveDiskRow
+//
+//  For a link that any CassoLink disk can be made for.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoLinkManager::AddSaveDiskRow (std::vector<DxuiPopupMenuItem> & items, const std::string & name)
+{
+    CassoLinkSettings  settings;
+
+
+
+    if (m_context.linkDrives.TryFindLink (name, settings)
+        && LinkDiskChoices::FindFirstEnabled (LinkDiskChoices::Build (settings.transport, LinkDiskChoices::Target::ImageFile)) >= 0)
+    {
+        m_context.menus.AddMenuCommand (items, L"&Save CassoLink disk image...", [this, name]() { m_context.linkDrives.SaveLinkDisk (name); });
     }
 }
 
@@ -1512,9 +1144,40 @@ void CassoLinkManager::UpdateTransferTimer()
     else if (!transferring && m_transferTimer)
     {
         KillTimer (m_context.window.GetHwnd(), (UINT_PTR) AppTimerId::ExplorerLinkTransfer);
+        m_context.statusBar.SetShimmer (false);
     }
 
     m_transferTimer = transferring;
+
+    UpdateKeepAwake();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkManager::UpdateKeepAwake
+//
+//  The PC doesn't sleep while a connection is busy: sleep closes the serial
+//  port or socket under the transfer. The display can turn off.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoLinkManager::UpdateKeepAwake()
+{
+    bool  busy = m_context.app.links != nullptr && m_context.app.links->IsAnyBusy();
+
+
+
+    if (busy == m_keptAwake)
+    {
+        return;
+    }
+
+    SetThreadExecutionState (busy ? (ES_CONTINUOUS | ES_SYSTEM_REQUIRED) : ES_CONTINUOUS);
+    m_keptAwake = busy;
 }
 
 
@@ -1529,21 +1192,28 @@ void CassoLinkManager::UpdateTransferTimer()
 
 void CassoLinkManager::HandleTransferTimer()
 {
-    int  fromPeak = 0;
+    int        fromPeak = 0;
+    ULONGLONG  now      = GetTickCount64();
+    bool       animated = DxuiSystemSettings::Instance().AreAnimationsEnabled();
 
 
+
+    m_context.linkJobs.Update();
+    UpdateKeepAwake();
 
     //  The last progress aged out, as in a Full Send waiting for disks.
     if (m_context.app.links == nullptr || !m_context.app.links->IsAnyTransferring())
     {
+        m_context.statusBar.SetShimmer (false);
         RefreshCassoLinkViews();
         return;
     }
 
-    m_pulseFrame = (m_pulseFrame + 1) % (kPulseFrames * 2);
+    m_pulseFrame = (int) ((now / kPulseFrameMs) % (kPulseFrames * 2));
     fromPeak     = std::abs (m_pulseFrame - kPulseFrames);
 
-    m_context.treePane.SetActivityPulse (DxuiSystemSettings::Instance().AreAnimationsEnabled() ? (float) fromPeak / kPulseFrames : 1.0f);
+    m_context.treePane.SetActivityPulse (animated ? (float) fromPeak / kPulseFrames : 1.0f);
+    m_context.statusBar.SetShimmer (animated);
     m_context.window.Invalidate();
 }
 
@@ -1555,7 +1225,9 @@ void CassoLinkManager::HandleTransferTimer()
 //
 //  CassoLinkManager::NoteListFilled
 //
-//  A receiving folder now listed has no files waiting to be seen.
+//  A receiving folder now listed has no files waiting to be seen. The files
+//  that arrived since its last listing are marked new until another
+//  location is listed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1563,19 +1235,33 @@ void CassoLinkManager::NoteListFilled()
 {
     TreeModel       & tree     = m_context.browser.GetTreeModel();
     const Location &  location = m_context.browser.GetLocation();
+    bool              isLink   = false;
 
 
-
-    if (location.kind != Location::Kind::HostFolder)
-    {
-        return;
-    }
 
     for (const std::wstring & folder : tree.GetLinkFolders())
     {
-        if (_wcsicmp (folder.c_str(), location.path.c_str()) == 0)
+        if (location.kind == Location::Kind::HostFolder && _wcsicmp (folder.c_str(), location.path.c_str()) == 0)
         {
-            int  unseen = tree.GetUnseenFiles (folder);
+            int                               unseen = tree.GetUnseenFiles (folder);
+            auto                              seen   = m_context.prefs.linkFolderSeen.find (folder);
+            std::vector<NewFileMarks::File>   files;
+            std::error_code                   error;
+
+            isLink = true;
+
+            if (seen != m_context.prefs.linkFolderSeen.end())
+            {
+                for (const std::filesystem::directory_entry & entry : std::filesystem::directory_iterator (folder, std::filesystem::directory_options::skip_permission_denied, error))
+                {
+                    if (entry.is_regular_file (error) && TreeModel::IsReceivedFile (entry.path().filename().wstring()))
+                    {
+                        files.push_back ({ entry.path().filename().wstring(), entry.last_write_time (error).time_since_epoch().count() });
+                    }
+                }
+
+                m_newFiles.AddNew (folder, seen->second, files);
+            }
 
             m_context.prefs.linkFolderSeen[folder] = std::filesystem::file_time_type::clock::now().time_since_epoch().count();
 
@@ -1587,6 +1273,30 @@ void CassoLinkManager::NoteListFilled()
             }
         }
     }
+
+    if (!isLink)
+    {
+        m_newFiles.Clear();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkManager::IsNewFile
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoLinkManager::IsNewFile (const std::wstring & path) const
+{
+    std::filesystem::path  file (path);
+
+
+
+    return !m_newFiles.IsEmpty() && m_newFiles.IsNew (file.parent_path().wstring(), file.filename().wstring());
 }
 
 
@@ -1605,10 +1315,16 @@ void CassoLinkManager::NoteListFilled()
 
 void CassoLinkManager::HandleConnectionChanged()
 {
-    std::vector<std::wstring>  messages;
-    std::wstring               text;
+    std::vector<std::wstring>           messages;
+    std::wstring                        text;
+    std::vector<std::function<void()>>  deferred = std::exchange (m_deferred, {});
 
 
+
+    for (std::function<void()> & fn : deferred)
+    {
+        fn();
+    }
 
     if (m_context.app.links == nullptr || !m_context.app.links->TakeChanged())
     {
@@ -1646,6 +1362,27 @@ void CassoLinkManager::HandleConnectionChanged()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CassoLinkManager::Defer
+//
+//  Runs `fn` on the next pass of HandleConnectionChanged, which is posted
+//  here. A job's completion calls this to open a dialog or start another job
+//  once the completions are done.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoLinkManager::Defer (std::function<void()> fn)
+{
+    m_deferred.push_back (std::move (fn));
+
+    PostMessageW (m_context.window.GetHwnd(), (UINT) AppMessage::ExplorerCassoLink, 0, 0);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CassoLinkManager::DescribeJobs
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1665,6 +1402,8 @@ std::wstring CassoLinkManager::DescribeJobs()
     {
         text += (text.empty() ? L"" : L"     ") + FullSendPanel::DescribeSummary (view.snapshot, view.connection);
     }
+
+    text = text.empty() ? m_context.linkJobs.DescribeJobs() : text;
 
     return text.empty() ? CassoLinkConnectionText::DescribeJobs (m_context.app.links->GetPendingJobs()) : text;
 }
@@ -1763,19 +1502,19 @@ void CassoLinkManager::RefreshCassoLinkViews()
         std::vector<CatalogRow>  rows     = m_context.browser.GetRows();
         std::vector<int>         selected = m_context.browser.GetSelectedRows();
         std::wstring             message  = m_context.browser.GetListError();
-        PreviewContent           preview  = m_context.browser.GetPreview();
+        PreviewContent           preview  = m_context.browser.GetPreviewer().GetPreview();
 
         hr = m_context.browser.Reload (true);
         IGNORE_RETURN_VALUE (hr, S_OK);
 
-        m_context.browser.RefreshPreview();
+        m_context.browser.GetPreviewer().UpdatePreview();
 
         //  Filling the list fills the preview as well.
         if (m_context.browser.GetRows() != rows || m_context.browser.GetSelectedRows() != selected || m_context.browser.GetListError() != message)
         {
             m_context.listPane.FillList();
         }
-        else if (m_context.browser.GetPreview() != preview)
+        else if (m_context.browser.GetPreviewer().GetPreview() != preview)
         {
             m_context.preview.FillPreview();
         }
@@ -1829,6 +1568,8 @@ void CassoLinkManager::HandleRunningChanged()
     int                        drive   = 0;
     bool                       showing = false;
     bool                       gone    = false;
+    bool                       listed  = false;
+    DxuiTreeNode               node;
 
 
 
@@ -1851,8 +1592,17 @@ void CassoLinkManager::HandleRunningChanged()
         m_context.addressBar.GoToLocation (Location::MakeRoot (TreeModel::kThisPcRootId));
     }
 
+    listed = showing && m_context.browser.TryGetTreeNode (m_context.browser.GetLocation().path, node);
+
     m_context.browser.GetTreeModel().SetLinks (m_context.app.links->BuildTreeEntries());
     m_context.treePane.RefreshTree();
+
+    //  A window opened on a running Casso's connection shows it before the
+    //  connection is found, so its node is revealed when it's first listed.
+    if (showing && !gone && !listed)
+    {
+        m_context.treePane.RevealLocationInTree();
+    }
 
 Error:
     IGNORE_RETURN_VALUE (hr, S_OK);
@@ -1867,18 +1617,22 @@ Error:
 //  CassoLinkManager::GetLatestActivity
 //
 //  The status bar's CassoLink line: the log's latest entry, for a quarter
-//  of an hour after it.
+//  of an hour after it. While that entry's connection waits for the Apple,
+//  the line is "Waiting for the Apple" instead of an older entry such as
+//  Disconnected.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::wstring CassoLinkManager::GetLatestActivity() const
 {
-    std::vector<CassoLinkConnections::Activity>  log;
-    FILETIME                                     local = {};
-    FILETIME                                     then  = {};
-    FILETIME                                     now   = {};
-    ULARGE_INTEGER                               a     = {};
-    ULARGE_INTEGER                               b     = {};
+    std::vector<CassoLinkConnections::Activity>    log;
+    FILETIME                                       local   = {};
+    FILETIME                                       then    = {};
+    FILETIME                                       now     = {};
+    ULARGE_INTEGER                                 a       = {};
+    ULARGE_INTEGER                                 b       = {};
+    CassoLinkSession                             * session = nullptr;
+    LinkState                                      state   = LinkState::Closed;
 
 
 
@@ -1892,6 +1646,15 @@ std::wstring CassoLinkManager::GetLatestActivity() const
     if (log.empty())
     {
         return std::wstring();
+    }
+
+    session = m_context.app.links->GetSession (TextEncoding::WideToNarrow (log.back().connection));
+    state   = (session != nullptr) ? session->GetState() : LinkState::Closed;
+
+    if (session != nullptr && !session->IsServingVirtualDrives()
+        && (state == LinkState::Searching || state == LinkState::Opening || state == LinkState::WaitingForReady))
+    {
+        return std::format (L"CassoLink: {}: Waiting for the Apple", log.back().connection);
     }
 
     GetSystemTimeAsFileTime (&now);

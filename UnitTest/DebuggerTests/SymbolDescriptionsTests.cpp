@@ -57,7 +57,7 @@ namespace DebuggerTests
 
 
 
-            for (const char * entry : { "EXECUTE_STATEMENT=$D828", "OUTDO=$DB5C", "FRM_ELEMENT=$DE60", "MUL10=$EA39" })
+            for (const char * entry : { "RUNSTMT=$D828", "OUTDO=$DB5C", "EVALTERM=$DE60", "MUL10=$EA39" })
             {
                 Assert::IsTrue (table.find (entry) != std::string::npos, TextEncoding::NarrowToWide (entry).c_str());
             }

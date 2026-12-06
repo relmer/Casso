@@ -9,7 +9,6 @@
 #include "CassoLink/Session/CassoLinkConnector.h"
 #include "Core/TextEncoding.h"
 #include "Devices/Disk/DiskImageStore.h"
-#include "Machines/Apple2/Common/NibblizationLayer.h"
 #include "Seams/InProcessByteStream.h"
 #include "InMemoryCassoLinkFolder.h"
 #include "SteppedByteStream.h"
@@ -62,7 +61,7 @@ public:
             machine.GetCpu()->SetPC (0xE000);
             machine.GetRunner().RunCycles (2 * kClockHz);
 
-            InProcessByteStream::CreatePair (machineEnd, pcEnd);
+            InProcessByteStream::CreateVirtualPair (machineEnd, pcEnd);
             Assert::AreEqual (S_OK, machine.GetConnectors().AttachSerialStream (kPort, machineEnd));
 
             Type ("IN#2\r");

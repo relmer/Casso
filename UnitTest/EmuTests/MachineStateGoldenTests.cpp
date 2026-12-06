@@ -10,7 +10,7 @@
 #include "Devices/Disk/DiskImageStore.h"
 #include "Devices/Floppy35/Gcr35Track.h"
 #include "FakeDiskFileIo.h"
-#include "Machines/Apple2/Common/NibblizationLayer.h"
+#include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Shell/MachineStateStream.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -51,15 +51,15 @@ public:
 
     static constexpr Golden  kShipped[] =
     {
-        { "Apple2",          { 0x44A0269DDF628328, 0x5C910741FAFD9DA2, 0xBAB4388C8BDE186A } },
-        { "Apple2Plus",      { 0x71C47CE3513B478F, 0x81DA1698B4E73111, 0x47197629C966B273 } },
-        { "Apple2e",         { 0x3FA20A5DB02DC5AE, 0x33008DB96BA80152, 0xE30CBEDED99D461B } },
-        { "Apple2eEnhanced", { 0x1183C1551A6F74D1, 0x7AFC298C2562D9B6, 0x27B8C81F4941A619 } },
-        { "Apple2c",         { 0x71A7A67152E93D9C, 0x7FF83E5D33F258B7, 0x30ED5FB9EDCF63BC } },
-        { "Apple2cPlus",     { 0x73183A8DF3D9FE10, 0xB0715C130377B6A8, 0xFAE4E40E96374147 } },
+        { "Apple2",          { 0x277825FC72E2AAAF, 0x2012E13EB5C581C1, 0xE8705692642B9EDD } },
+        { "Apple2Plus",      { 0x7A243AE114679ABA, 0x186455F90F457466, 0xAF4E7946261328FA } },
+        { "Apple2e",         { 0xF62694BCA4526B32, 0x0B35624A3595F899, 0x101DEF7A36E894CF } },
+        { "Apple2eEnhanced", { 0x4A016C16F04226E3, 0x49215DF185AE1809, 0x260EFE6FD20A6163 } },
+        { "Apple2c",         { 0x0E8873AA55B32D0A, 0xE991B2C37086F409, 0xB97ED3076113FA9D } },
+        { "Apple2cPlus",     { 0x317F4BA8D35B784C, 0x0ADD660550076638, 0x8BC93D0A896243B2 } },
     };
 
-    static constexpr uint64_t  kEveryCard[kPoints] = { 0x0FBF1D24BAC606E6, 0x443C4705642BEC11, 0x9B68BC3E2693B746 };
+    static constexpr uint64_t  kEveryCard[kPoints] = { 0x733493F0928369C8, 0x767E0FC56B727621, 0x4084B60C7277A33E };
 
 
     TEST_METHOD (EachShippedMachineSavesTheSameBytes)
@@ -212,7 +212,7 @@ public:
     //  on, when the machine has a Disk II there.
     static void MountPatternDisk (TestMachine & machine)
     {
-        std::vector<Byte>  raw (NibblizationLayer::kImageByteSize, 0);
+        std::vector<Byte>  raw (NibbleFormat::kImageByteSize, 0);
         HRESULT            hr = S_OK;
         size_t             i  = 0;
 

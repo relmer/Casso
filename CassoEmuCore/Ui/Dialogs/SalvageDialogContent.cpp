@@ -43,7 +43,7 @@ void SalvageDialogContent::SetAssessment (
 
     m_destLine = L"Save as: " + destName + L" (in the same directory)";
 
-    m_warning.SetSeverity (DxuiInfoBanner::Severity::Warning);
+    m_warning.SetSeverity (DxuiInfoBar::Severity::Warning);
     m_warning.SetText (L"Repairing the checksums makes the disk structurally sound, "
                        L"but cannot recover corrupt data within the sectors.");
 
@@ -245,6 +245,6 @@ void SalvageDialogContent::Paint (IDxuiPainter & painter, IDxuiTextRenderer & te
     bannerRect.bottom = static_cast<int> (y + bannerH);
 
     m_warning.SetRect (bannerRect);
-    m_warning.SetDpi (m_scaler.GetDpi());
+    m_warning.Layout (m_warning.GetBounds(), m_scaler);
     m_warning.Paint (painter, text, theme);
 }

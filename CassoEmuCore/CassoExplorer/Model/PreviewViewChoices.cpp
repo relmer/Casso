@@ -76,7 +76,7 @@ void PreviewViewChoices::List (const FilePayload & payload, const PreviewContent
     bool                  hasData = bytes > 0;
     bool                  isHex   = defaultView.kind == PreviewContent::Kind::Hex;
     PicturePreview::Mode  mode    = (defaultView.kind == PreviewContent::Kind::Picture) ? defaultView.pictureMode : PicturePreview::Mode::None;
-    bool                  isDhr   = mode == PicturePreview::Mode::DoubleHiRes || mode == PicturePreview::Mode::DoubleHiResMono;
+    bool                  isDhr   = PicturePreview::IsDoubleHiRes (mode);
 
 
 
@@ -241,9 +241,11 @@ HRESULT PreviewViewChoices::RenderAs (ViewChoice                view,
             outContent.pictureChosen = mode;
             break;
 
+        //  A fork whose index can't be read shows with no outlines.
         case ViewChoice::ResourceFork:
             outContent.kind  = PreviewContent::Kind::Hex;
             outContent.bytes = payload.resourceFork;
+            (void) IigsResources::ListParts (payload.resourceFork, outContent.regions);
             break;
 
         default:

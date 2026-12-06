@@ -13,6 +13,7 @@ class GivenNames;
 class IDiskFileIo;
 class IDiskPictures;
 class IFolderWatcher;
+class PickerShellRoots;
 
 
 
@@ -41,8 +42,13 @@ public:
     //  Optional services of the process the picker is in.
     struct Services
     {
-        IDiskPictures  * pictures   = nullptr;
-        GivenNames     * givenNames = nullptr;
+        IDiskPictures     * pictures   = nullptr;
+        GivenNames        * givenNames = nullptr;
+        PickerShellRoots  * shellRoots = nullptr;
+
+        //  A picker that opens on the Casso node lists Casso's stock and
+        //  demo disks under it, each stock disk downloaded when picked.
+        bool                listsStockDisks = false;
     };
 
     ExplorerPickerHost (IFileSystem & fs, IDiskFileIo & fileIo, std::wstring baseDir);
@@ -103,6 +109,8 @@ public:
     bool                   OfferMouseToUpdater (HWND hwnd, const DxuiMouseEvent & ev) override { (void) hwnd; (void) ev; return false; }
 
 private:
+    void  AddStockDisks ();
+
     void  End ();
 
     IFileSystem                            & m_fs;
@@ -116,6 +124,7 @@ private:
     bool                                     m_cascade       = false;
     bool                                     m_ended         = false;
     bool                                     m_disabledOwner = false;   // a modal run disabled the owner, which End enables again
+    bool                                     m_isModal       = false;
     std::function<void ()>                   m_onClosed;
     std::unique_ptr<IFolderWatcher>          m_watcher;
     std::unique_ptr<CassoExplorerBrowser>    m_browser;

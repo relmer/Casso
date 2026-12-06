@@ -2,9 +2,11 @@
 
 #include "../EhmTestHelper.h"
 #include "Core/UnicodeSymbols.h"
+#include "Devices/Disk/DiskImage.h"
 #include "Devices/Disk/Inspector/DiskAnalyzer.h"
 #include "Devices/Disk/Inspector/TrackAnalyzer.h"
-#include "Machines/Apple2/Common/NibblizationLayer.h"
+#include "Machines/Apple2/Common/NibbleFormat.h"
+#include "Machines/Apple2/Common/Nibblizer.h"
 #include "Ui/DiskInspector/InspectorText.h"
 #include "InspectorTrackBuilder.h"
 
@@ -31,13 +33,39 @@ public:
 
     static void AnalyzeDsk (DiskAnalysis & out)
     {
-        vector<Byte>  sectors (NibblizationLayer::kImageByteSize, 0);
+        vector<Byte>  sectors (NibbleFormat::kImageByteSize, 0);
         DiskImage     image;
 
 
 
-        AssertSucceeded (NibblizationLayer::NibblizeDsk (sectors, image));
+        AssertSucceeded (Nibblizer::NibblizeDsk (sectors, image));
         DiskAnalyzer::Analyze (DiskCopy::MakeFromImage (image, 7, "test", 0, false), DecodeSettings::MakeStandard(), out);
+    }
+
+
+
+    //  The analysis is built once for the class. Each test copies it.
+    static const DiskAnalysis & GetDsk()
+    {
+        static DiskAnalysis  s_analysis;
+        static bool          s_isBuilt  = false;
+
+
+
+        if (!s_isBuilt)
+        {
+            AnalyzeDsk (s_analysis);
+            s_isBuilt = true;
+        }
+
+        return s_analysis;
+    }
+
+
+
+    TEST_CLASS_INITIALIZE (BuildSharedInput)
+    {
+        (void) GetDsk();
     }
 
 
@@ -74,6 +102,59 @@ public:
 
         Assert::AreEqual (static_cast<size_t> (2), chips.size(), L"no volume chip without standard sectors");
         Assert::AreEqual (std::wstring (L"2 nonstandard tracks"), chips[1].text);
+    }
+
+
+
+    TEST_METHOD (TheFileSystemChipIsFirst)
+    {
+        static constexpr MapFileSystem  kSystems[] = { MapFileSystem::Dos33, MapFileSystem::ProDos, MapFileSystem::Pascal, MapFileSystem::Cpm };
+        static constexpr LPCWSTR        kNames[]   = { L"DOS 3.3", L"ProDOS", L"Apple Pascal", L"CP/M" };
+
+        for (size_t i = 0; i < std::size (kSystems); i++)
+        {
+            vector<FileMap>      maps (1);
+            vector<SummaryChip>  chips = { { SummaryChipKind::Format, L"16-sector", false }, { SummaryChipKind::TracksWithData, L"35 tracks with data", false } };
+
+
+
+            maps[0].fileSystem = kSystems[i];
+            InspectorText::AddFileSystemChip (maps, chips);
+
+            Assert::AreEqual (static_cast<size_t> (3), chips.size());
+            Assert::IsTrue   (chips[0].kind == SummaryChipKind::FileSystemName);
+            Assert::AreEqual (std::wstring (kNames[i]), chips[0].text);
+        }
+    }
+
+
+
+    TEST_METHOD (TheFileSystemChipListsBothFileSystemsOfAHybridDisk)
+    {
+        vector<FileMap>      maps (2);
+        vector<SummaryChip>  chips = { { SummaryChipKind::Format, L"16-sector", false } };
+
+
+
+        maps[0].fileSystem = MapFileSystem::Dos33;
+        maps[1].fileSystem = MapFileSystem::ProDos;
+        InspectorText::AddFileSystemChip (maps, chips);
+
+        Assert::AreEqual (std::wstring (L"DOS 3.3 + ProDOS"), chips[0].text);
+    }
+
+
+
+    TEST_METHOD (ADiskWithNoFileSystemHasNoFileSystemChip)
+    {
+        vector<FileMap>      maps (1);
+        vector<SummaryChip>  chips = { { SummaryChipKind::Format, L"16-sector", false } };
+
+
+
+        InspectorText::AddFileSystemChip (maps, chips);
+
+        Assert::AreEqual (static_cast<size_t> (1), chips.size());
     }
 
 
@@ -126,7 +207,7 @@ public:
 
 
 
-        AnalyzeDsk (analysis);
+        analysis = GetDsk();
         track = analysis.tracks[analysis.entries[68].slot].get();
         line  = InspectorText::FormatTrackLine (track);
 
@@ -147,7 +228,7 @@ public:
 
 
 
-        AnalyzeDsk (analysis);
+        analysis = GetDsk();
         track = analysis.tracks[analysis.entries[68].slot].get();
         tip   = InspectorText::FormatSectorTooltip (track->sectors[5], *track);
 
@@ -175,6 +256,31 @@ public:
     }
 
 
+    TEST_METHOD (TheReadAsCpmTitleChipHasTheStatusBarChipsTextAndTip)
+    {
+        DxuiTitleChip  chip = InspectorText::MakeReadAsCpmTitleChip();
+
+
+
+        Assert::AreEqual (InspectorText::MakeReadAsCpmChip().text, chip.text);
+        Assert::AreEqual (std::wstring (InspectorText::kpszReadAsCpmTip), chip.tip);
+        Assert::IsTrue   (chip.kind == DxuiTitleChipKind::Info, L"drawn in the accent");
+    }
+
+
+    TEST_METHOD (TheReadAsCpmChipIsAnInfoChip)
+    {
+        SummaryChip  chip = InspectorText::MakeReadAsCpmChip();
+
+
+
+        Assert::AreEqual (std::wstring (L"Read as CP/M"), chip.text);
+        Assert::IsTrue   (chip.kind == SummaryChipKind::ReadAsCpm);
+        Assert::IsTrue   (chip.isInfo, L"drawn in the accent");
+        Assert::IsFalse  (chip.isBad);
+    }
+
+
     TEST_METHOD (TheUnsavedChangesQuestionHasTheFileName)
     {
         Assert::AreEqual (std::wstring (L"There are unsaved changes to 1 sector in GAME.dsk."),   InspectorText::FormatUnsavedChanges (1, L"sector", L"sectors", L"GAME.dsk"));
@@ -189,7 +295,7 @@ public:
 
 
 
-        AnalyzeDsk (analysis);
+        analysis = GetDsk();
         track = analysis.tracks[analysis.entries[68].slot].get();
 
         Assert::AreEqual (std::wstring (L"Selected: track 17, sector $5"),                 InspectorText::FormatSelection (track, 68, 5, -1, 0, nullptr));
@@ -203,7 +309,7 @@ public:
     {
         DiskAnalysis           analysis;
         const TrackAnalysis *  track    = nullptr;
-        vector<HeaderItem>     header;
+        SectorHeader           header;
         QuarterTrackEntry      empty;
         QuarterTrackEntry      damaged;
         TrackAnalysis          noSectors;
@@ -211,26 +317,32 @@ public:
 
 
 
-        AnalyzeDsk (analysis);
+        analysis = GetDsk();
         track  = analysis.tracks[analysis.entries[68].slot].get();
-        header = InspectorText::BuildSectorHeader (track->sectors[1], *track);
+        header = InspectorText::BuildSectorHeader (track->sectors[1], *track, MapFileSystem::Dos33);
 
-        Assert::AreEqual (std::wstring (L"Address field"),          header[0].label);
-        Assert::AreEqual (std::wstring (L"track 17, sector $1"),    header[0].value);
-        Assert::IsTrue   (header[0].badStart == std::wstring::npos, L"the address field on track 17 has track 17");
-        Assert::AreEqual (std::wstring (L"Address checksum"),       header[2].label);
-        Assert::AreEqual (std::wstring (L"Good"),                   header[3].value);
-        Assert::AreEqual (std::wstring (L"6-and-2"),                header[4].value);
-        Assert::AreEqual (std::wstring (L"DOS-order sector index"), header[5].label);
-        Assert::AreEqual (std::wstring (L"$7"),                     header[5].value);
+        Assert::AreEqual (std::wstring (L"Track 17, sector $1"),                  header[0][0].value);
+        Assert::IsTrue   (header[0][0].badStart == std::wstring::npos,            L"the address field on track 17 has track 17");
+        Assert::AreEqual (std::wstring (L"6-and-2"),                              header[0][2].value);
+        Assert::AreEqual (std::wstring (s_kpszCheckMark) + L" Address",           header[1][0].value, L"the check mark comes before the check, as on the sector buttons");
+        Assert::AreEqual (std::wstring (s_kpszCheckMark) + L" Data",              header[1][1].value);
+        Assert::AreEqual (std::wstring (L"DOS sector"),                           header[2][0].label);
+        Assert::AreEqual (std::wstring (L"$7"),                                   header[2][0].value);
+        Assert::AreEqual (static_cast<size_t> (1),                                header[2].size(),   L"a DOS 3.3 disk has no ProDOS block");
+
+        header = InspectorText::BuildSectorHeader (track->sectors[1], *track, MapFileSystem::ProDos);
+
+        Assert::AreEqual (std::wstring (L"Block"),                                header[2][0].label);
+        Assert::AreEqual (static_cast<size_t> (1),                                header[2].size(),   L"a ProDOS disk has no DOS sector");
+        Assert::IsTrue   (InspectorText::BuildSectorHeader (track->sectors[1], *track, MapFileSystem::None)[2].empty(), L"a disk with no file system has neither");
 
         moved = *track;
         moved.fields[moved.sectors[1].addressField].track = 3;
-        header = InspectorText::BuildSectorHeader (moved.sectors[1], moved);
+        header = InspectorText::BuildSectorHeader (moved.sectors[1], moved, MapFileSystem::None);
 
-        Assert::AreEqual (std::wstring (L"track 3, sector $1"), header[0].value);
-        Assert::AreEqual (static_cast<size_t> (0), header[0].badStart);
-        Assert::AreEqual (std::wstring (L"track 3"), header[0].value.substr (header[0].badStart, header[0].badLength), L"only the track is in the error color");
+        Assert::AreEqual (std::wstring (L"Track 3, sector $1"), header[0][0].value);
+        Assert::AreEqual (static_cast<size_t> (0), header[0][0].badStart);
+        Assert::AreEqual (std::wstring (L"Track 3"), header[0][0].value.substr (header[0][0].badStart, header[0][0].badLength), L"only the track is in the error color");
 
         damaged.content      = QuarterTrackContent::Damaged;
         damaged.damageReason = DamageReason::OutsideFile;

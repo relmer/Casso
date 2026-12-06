@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "Shell/EmulatorShell.h"
 #include "Shell/WindowCommandManager.h"
 #include "Ui/Chrome/MainMenu.h"
 #include "resource.h"
@@ -185,6 +186,12 @@ public:
         { L"IDM_VIEW_AUTOHIDE_DRIVES",      IDM_VIEW_AUTOHIDE_DRIVES      },
         { L"IDM_VIEW_FLOPPIES_ON_DESK",     IDM_VIEW_FLOPPIES_ON_DESK     },
         { L"IDM_VIEW_HARD_DISKS_ON_DESK",   IDM_VIEW_HARD_DISKS_ON_DESK   },
+        { L"IDM_VIEW_RECORDER_ON_DESK",     IDM_VIEW_RECORDER_ON_DESK     },
+        { L"IDM_VIEW_ZOOM_IN",              IDM_VIEW_ZOOM_IN              },
+        { L"IDM_VIEW_ZOOM_OUT",             IDM_VIEW_ZOOM_OUT             },
+        { L"IDM_VIEW_STATUS_BAR",           IDM_VIEW_STATUS_BAR           },
+        { L"IDM_VIEW_MONITOR_FRAME",        IDM_VIEW_MONITOR_FRAME        },
+        { L"IDM_VIEW_SWITCH_BAR",           IDM_VIEW_SWITCH_BAR           },
         { L"IDM_VIEW_FLOPPY_PAIR_BESIDE",   IDM_VIEW_FLOPPY_PAIR_BESIDE   },
         { L"IDM_VIEW_CONTROLLER_SETTINGS",  IDM_VIEW_CONTROLLER_SETTINGS  },
         { L"IDM_DEBUG_SAVE_TRACE",          IDM_DEBUG_SAVE_TRACE          },
@@ -554,5 +561,46 @@ public:
         }
 
         Assert::AreEqual (4, checked, L"Every second-drive label was checked");
+    }
+
+
+    TEST_METHOD (Drive_Place_Rows_Give_Where_The_Drives_Go)
+    {
+        Assert::AreEqual (std::wstring (L"Show f&loppy drives in the drive dock"), EmulatorCommands::GetDrivePlaceLabel (false, true));
+        Assert::AreEqual (std::wstring (L"Show f&loppy drives on the desk"),       EmulatorCommands::GetDrivePlaceLabel (false, false));
+        Assert::AreEqual (std::wstring (L"Show &hard disks in the drive dock"),    EmulatorCommands::GetDrivePlaceLabel (true,  true));
+        Assert::AreEqual (std::wstring (L"Show &hard disks on the desk"),          EmulatorCommands::GetDrivePlaceLabel (true,  false));
+    }
+
+
+    TEST_METHOD (Floppy_Pair_Row_Gives_Where_The_Pair_Goes)
+    {
+        Assert::AreEqual (std::wstring (L"Show floppy drives below the &monitor"),  EmulatorCommands::GetFloppyPairPlaceLabel (true));
+        Assert::AreEqual (std::wstring (L"Show floppy drives beside the &monitor"), EmulatorCommands::GetFloppyPairPlaceLabel (false));
+    }
+
+
+    //  Every menu command routed to the window's handlers has a case there.
+    //  A merge once dropped the Debugger command's case; the menu item and
+    //  its route compiled and did nothing.
+    TEST_METHOD (Every_Routed_Menu_Command_Has_A_Handler)
+    {
+        std::unique_ptr<EmulatorShell>  shell    = std::make_unique<EmulatorShell>();
+        WindowCommandManager            commands (*shell);
+
+
+
+        for (const EmulatorMenuEntry & entry : EmulatorCommands::GetMenuEntries())
+        {
+            if (EmulatorCommands::IsSeparator (entry) || WindowCommandManager::GetCommandRoute (entry.commandId) == WindowCommandRoute::None)
+            {
+                continue;
+            }
+
+            Assert::IsTrue (commands.IsHandled (entry.commandId), entry.label);
+        }
+
+        Assert::IsTrue  (commands.IsHandled (IDM_VIEW_DEBUGGER), L"the Debugger command");
+        Assert::IsFalse (commands.IsHandled (0xFFFF),            L"an id no handler has");
     }
 };

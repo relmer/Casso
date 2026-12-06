@@ -66,9 +66,9 @@ HRESULT ShellHistory::BuildSavedHistory (
     hr = m_reverseHost->GetController().SaveHistory (contents.keyframes);
     CHR (hr);
 
-    for (int slot = 0; slot < DiskImageStore::kSlotCount; slot++)
+    for (int slot = 0; slot < DiskBayTable::kSlotCount; slot++)
     {
-        for (int drive = 0; drive < DiskImageStore::kDriveCount; drive++)
+        for (int drive = 0; drive < DiskBayTable::kDriveCount; drive++)
         {
             mediaId = store.GetMediaId (slot, drive);
 
@@ -204,9 +204,9 @@ HRESULT ShellHistory::RestoreMediaIds (const std::vector<SavedBayMedium> & media
 
 
 
-    for (int slot = 0; slot < DiskImageStore::kSlotCount; slot++)
+    for (int slot = 0; slot < DiskBayTable::kSlotCount; slot++)
     {
-        for (int drive = 0; drive < DiskImageStore::kDriveCount; drive++)
+        for (int drive = 0; drive < DiskBayTable::kDriveCount; drive++)
         {
             mounted += (store.GetMediaId (slot, drive) != 0) ? 1 : 0;
         }
@@ -217,7 +217,7 @@ HRESULT ShellHistory::RestoreMediaIds (const std::vector<SavedBayMedium> & media
 
     for (const SavedBayMedium & medium : media)
     {
-        isInBay = medium.slot < DiskImageStore::kSlotCount && medium.drive < DiskImageStore::kDriveCount && store.GetMediaId (medium.slot, medium.drive) != 0;
+        isInBay = medium.slot < DiskBayTable::kSlotCount && medium.drive < DiskBayTable::kDriveCount && store.GetMediaId (medium.slot, medium.drive) != 0;
         CBREx (isInBay, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
     }
 

@@ -195,6 +195,16 @@ void DebugChannelServer::HandleRequest (ChannelConnectionId connection, const Ch
         m_transport.WriteLine (connection, ReplyJson::WriteReply (reply, request.id));
         return;
 
+    case ChannelRequestType::McpCall:
+        //  The client's calls and the lines they run are logged from here on.
+        m_clients[connection].isMcp = true;
+        client                      = m_clients[connection];
+
+        m_runner.WriteConsole (m_mcpLog.AddCall (client.name.empty() ? std::string (kMcpClientName) : client.name, request.tool, request.arguments));
+        reply.command = "mcpCall";
+        m_transport.WriteLine (connection, ReplyJson::WriteReply (reply, request.id));
+        return;
+
     default:
         break;
     }
@@ -222,6 +232,11 @@ void DebugChannelServer::HandleRequest (ChannelConnectionId connection, const Ch
     }
 
     reply = m_runner.RunLine (request.line, request.mode, request.budget, client, request.overwrite);
+
+    if (client.isMcp && request.isLogged)
+    {
+        m_runner.WriteConsole (m_mcpLog.AddLine (request.line, reply.text));
+    }
 
     //  A line that started no run, or whose run has already ended, leaves
     //  nothing for a later stop to be caused by. Without this a pause long

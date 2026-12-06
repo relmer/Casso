@@ -20,11 +20,15 @@ static constexpr double  s_kSameStop = 1.001;
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-vector<double> ZoomStops::Build (double first, double ratio, const vector<double> & details, double minRatio)
+vector<double> ZoomStops::Build (double first, double ratio, const vector<double> & details, double minRatio, double maxRatio)
 {
     vector<double>  stops  = { first };
     vector<double>  sorted = details;
+    vector<double>  even;
     double          next   = first * ratio;
+    double          gap    = 0;
+    double          step   = 0;
+    int             count  = 0;
 
 
 
@@ -46,7 +50,28 @@ vector<double> ZoomStops::Build (double first, double ratio, const vector<double
         }
     }
 
-    return stops;
+    if (maxRatio <= 1.0)
+    {
+        return stops;
+    }
+
+    even.push_back (stops.front());
+
+    for (size_t i = 1; i < stops.size(); i++)
+    {
+        gap   = stops[i] / stops[i - 1];
+        count = static_cast<int> (std::ceil (std::log (gap) / std::log (maxRatio) - 1e-9));
+        step  = std::pow (gap, 1.0 / std::max (count, 1));
+
+        for (int k = 1; k < count; k++)
+        {
+            even.push_back (stops[i - 1] * std::pow (step, k));
+        }
+
+        even.push_back (stops[i]);
+    }
+
+    return even;
 }
 
 

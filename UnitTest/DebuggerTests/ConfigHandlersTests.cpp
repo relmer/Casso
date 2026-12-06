@@ -263,6 +263,11 @@ namespace DebuggerTests
             Assert::AreEqual ((size_t) 2, rig.RunOk ("LOAD \"script.txt\"").text.size());
             rig.RunFails ("RUN missing.txt", "file not found");
             rig.RunFails ("RUN",             "invalid arguments");
+
+            //  LOAD with an address after a quoted name is BLOAD's form, so
+            //  the error points to BLOAD rather than reading a path with the
+            //  address in it.
+            Assert::IsTrue (rig.RunFails ("LOAD \"C:\\Work\\x.bin\" 3A00", "invalid arguments").error.detail.find ("BLOAD") != std::string::npos);
             rig.RunFails ("STARTUP",         "file not found");
 
             rig.files.WriteAllText (L"C:\\Work\\DebuggerAutoRun.txt", "ECHO started\n");

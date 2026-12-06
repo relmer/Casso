@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "Core/IntRange.h"
 #include "Debugger/Handlers/DataDirectiveHandlers.h"
 
 #include "Debugger/DebugSession.h"
@@ -52,7 +53,8 @@ bool DataDirectiveHandlers::TryExecute (DebugSession & session, const DebugComma
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-Word DataDirectiveHandlers::Disassemble (DebugSession & session, Word first, std::optional<Word> last, int count, DisassemblyData & data, std::optional<Word> pc)
+Word DataDirectiveHandlers::Disassemble (DebugSession & session, Word first, std::optional<Word> last, int count, DisassemblyData & data, std::optional<Word> pc,
+                                        std::optional<Word> start)
 {
     IDebugTarget  & target      = session.GetTarget();
     Disassembler    disassembler (target.GetInstructionSet());
@@ -89,7 +91,7 @@ Word DataDirectiveHandlers::Disassemble (DebugSession & session, Word first, std
 
             for (uint32_t inside = 1; inside < line.instruction.bytes.size() && cutAt == 0 && address + inside <= 0xFFFF; inside++)
             {
-                bool  isPc    = pc.has_value() && *pc == address + inside;
+                bool  isPc    = (pc.has_value() && *pc == address + inside) || (start.has_value() && *start == address + inside);
                 bool  isLabel = !(pc.has_value() && *pc == address) &&
                                 (IsCodeLabel (session, (Word) (address + inside)) || session.IsBranchTarget ((Word) (address + inside)));
 
@@ -455,7 +457,7 @@ void DataDirectiveHandlers::MakeDataLine (DebugSession & session, const DataBloc
     default:                                              break;
     }
 
-    count = std::max (1, std::min (block.perLine * itemBytes, remaining));
+    count = IntRange::Limit (block.perLine * itemBytes, remaining, 1);
 
     line.instruction.address    = address;
     line.instruction.mnemonic   = kMnemonics[(int) block.kind];

@@ -73,6 +73,9 @@ struct DxuiCommand
     std::wstring                   shortLabel;
     const wchar_t                * glyph        = nullptr;
     std::wstring                   tip;
+
+    //  A toggle's tooltip while it's checked, when it differs from `tip`.
+    std::wstring                   checkedTip;
     std::wstring                   accelerator;
     std::function<void()>          dispatch;
     std::function<bool()>          isChecked;
@@ -92,6 +95,11 @@ struct DxuiCommand
     //  for a row whose effect is shown before it is chosen. Unlike the four
     //  functors above it acts, and it runs only on that move, never on paint.
     std::function<void()>          preview;
+    //  The longest text labelText can return in the current state. A toolbar
+    //  button is sized to it and centers the label, so the button's width
+    //  doesn't jump as the label moves between its forms.
+    std::function<std::wstring()>  widestLabelText;
+
     //  Drawn beside the label in a menu, as Explorer's View menu draws each
     //  view's icon. Absent for most rows, and then no column is kept for it.
     const DxuiVectorIcon         * vectorIcon   = nullptr;

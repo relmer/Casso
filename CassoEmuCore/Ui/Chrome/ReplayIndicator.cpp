@@ -95,7 +95,6 @@ void ReplayIndicator::Sync (
     m_text.SetText        (text);
     m_text.SetFontSizeDip (kFontDip);
     m_text.SetAlign       (DxuiTextHAlign::Center, DxuiTextVAlign::Center);
-    m_text.SetDpi         (scaler.GetDpi());
     m_text.SetOpacity     (GetOpacity (nowMs));
     m_text.Layout         (rc, scaler);
     m_text.SetVisible     (true);

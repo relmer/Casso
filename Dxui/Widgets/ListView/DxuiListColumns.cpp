@@ -645,6 +645,10 @@ int DxuiListColumns::GetColumnNaturalWidthPx (size_t c) const
 //  What the column needs to show its title and every row's value in full,
 //  measured now. It takes no account of the column's declared width, its
 //  dragged width or the measurement cache, any of which fitting replaces.
+//  The text is measured by GDI's advances, as the rows draw with them,
+//  whatever mode the renderer is in: the cell widths are cached by text
+//  alone, so a width measured another way would be reused by a fit and cut
+//  the value short.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -656,6 +660,7 @@ int DxuiListColumns::GetColumnContentWidthPx (IDxuiTextRenderer & text, size_t c
     int                wpx    = 0;
     float              w      = 0.0f;
     float              h      = 0.0f;
+    bool               wasGdi = false;
 
 
 
@@ -665,6 +670,8 @@ int DxuiListColumns::GetColumnContentWidthPx (IDxuiTextRenderer & text, size_t c
     }
 
     padPx = GetCellPadLeftPx (c) + GetCellPadRightPx();
+
+    wasGdi = text.SetGdiClassicText (true);
 
     if (m_list.m_showHeader && !m_list.m_columns[c].title.empty())
     {
@@ -680,14 +687,72 @@ int DxuiListColumns::GetColumnContentWidthPx (IDxuiTextRenderer & text, size_t c
 
         if (c < cells.size() && !cells[c].text.empty() && !cells[c].spansRow)
         {
-            hr = text.MeasureString (cells[c].text.c_str(), fontPx, (cells[c].face != nullptr) ? cells[c].face : m_list.GetBodyFace(), w, h);
-            IGNORE_RETURN_VALUE (hr, S_OK);
+            std::wstring  measured = cells[c].text;
+            int           extraPx  = 0;
+            auto          fitStop  = m_fitStops.find (c);
 
-            wpx = (std::max) (wpx, (int) std::ceil (w) + GetCellExtraPx (cells[c], c));
+            if (fitStop != m_fitStops.end())
+            {
+                size_t  at = measured.find (fitStop->second.stop);
+
+                if (at != std::wstring::npos)
+                {
+                    measured.resize (at);
+                    extraPx = m_list.m_scaler.ToPx (fitStop->second.extraDip);
+                }
+            }
+
+            w = MeasureCellWidth (text, measured, fontPx, (cells[c].face != nullptr) ? cells[c].face : m_list.GetBodyFace());
+
+            wpx = (std::max) (wpx, (int) std::ceil (w) + extraPx + GetCellExtraPx (cells[c], c));
         }
     }
 
+    text.SetGdiClassicText (wasGdi);
+
     return wpx + padPx;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MeasureCellWidth
+//
+//  The cache is dropped past s_kMaxCellWidths, as a long session browses
+//  many folders.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+float DxuiListColumns::MeasureCellWidth (IDxuiTextRenderer & text, const std::wstring & cell, float fontPx, const wchar_t * face) const
+{
+    static constexpr size_t  s_kMaxCellWidths = 50000;
+    HRESULT                  hr               = S_OK;
+    float                    w                = 0.0f;
+    float                    h                = 0.0f;
+
+
+
+    if (fontPx != m_measuredFontPx || face != m_measuredFace || m_cellWidths.size() >= s_kMaxCellWidths)
+    {
+        m_cellWidths.clear();
+        m_measuredFontPx = fontPx;
+        m_measuredFace   = face;
+    }
+
+    if (auto found = m_cellWidths.find (cell); found != m_cellWidths.end())
+    {
+        return found->second;
+    }
+
+    hr = text.MeasureString (cell.c_str(), fontPx, face, w, h);
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+    m_cellWidths[cell] = w;
+
+    return w;
 }
 
 
@@ -816,6 +881,28 @@ void DxuiListColumns::AutoFitColumnToContent (size_t idx)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SetColumnFitStop
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiListColumns::SetColumnFitStop (size_t idx, const std::wstring & stop, int extraDip)
+{
+    if (stop.empty())
+    {
+        m_fitStops.erase (idx);
+    }
+    else
+    {
+        m_fitStops[idx] = FitStop { stop, extraDip };
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  FitAllColumnsToContent
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -837,6 +924,7 @@ void DxuiListColumns::FitAllColumnsToContent()
 //  ApplyPendingFit
 //
 //  Takes the width a fit asked for, once the paint pass has measured it.
+//  The content is measured by GDI's advances, as the rows draw with them.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -853,6 +941,7 @@ void DxuiListColumns::ApplyPendingFit (IDxuiTextRenderer & text)
     int                                    minPx     = m_list.m_scaler.ToPx (DxuiListView::s_kMinColWidthDip);
     int                                    contentPx = 0;
     int                                    topRow    = m_list.GetTopRow();
+    bool                                   wasGdi    = false;
     std::vector<Fit>                       pending;
 
 
@@ -888,6 +977,8 @@ void DxuiListColumns::ApplyPendingFit (IDxuiTextRenderer & text)
     m_pendingVisibleGrows.clear();
     m_pendingGrows.clear();
 
+    wasGdi = text.SetGdiClassicText (true);
+
     for (const auto & [idx, visibleRows, growOnly, report] : pending)
     {
         contentPx = visibleRows ? GetColumnContentWidthPx (text, idx, topRow, topRow + m_list.GetVisibleRowCapacity() + 1)
@@ -907,6 +998,8 @@ void DxuiListColumns::ApplyPendingFit (IDxuiTextRenderer & text)
             m_list.m_onColumnResized ((int) idx, GetColumnOverrideWidthPx (idx));
         }
     }
+
+    text.SetGdiClassicText (wasGdi);
 }
 
 
@@ -1257,9 +1350,9 @@ int DxuiListColumns::GetCellPadRightPx() const
 //
 //  GetCellLeadPx
 //
-//  The room ahead of a cell's text: its check box, its icon and its swatch,
-//  each with the gap after it. A column set to have room for an icon has it
-//  in every cell, with an icon or not.
+//  The room ahead of a cell's text: its tree indent and chevron, its check
+//  box, its icon and its swatch, each with the gap after it. A column set to
+//  have room for an icon has it in every cell, with an icon or not.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1269,6 +1362,7 @@ int DxuiListColumns::GetCellLeadPx (const DxuiListViewTypes::Cell & cell, size_t
 
 
 
+    lead += m_list.GetTreeLeadPx (cell);
     lead += m_list.HasCheckBoxSpace (cell, column)            ? m_list.GetCheckBoxSpanPx() : 0;
     lead += (cell.icon || (int) column == m_list.m_iconColumn) ? m_list.m_scaler.ToPx (DxuiListView::s_kCellIconDip) + m_list.GetCellIconGapPx() : 0;
     lead += (cell.swatch != 0)                                 ? m_list.m_scaler.ToPx (s_kCellSwatchDip + s_kCellIconGapDip) : 0;

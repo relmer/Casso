@@ -14,6 +14,7 @@
 #include "Config/IFileSystem.h"
 #include "Config/GlobalUserPrefs.h"
 
+#include "Core/MachineConfigSource.h"
 #include "Core/MachineScanner.h"
 #include "Core/PathResolver.h"
 
@@ -100,8 +101,6 @@ void SettingsMachineCatalog::LoadCurrentMachineIntoState()
     std::vector<std::filesystem::path>  searchPaths;
     std::filesystem::path               rel;
     std::filesystem::path               configPath;
-    std::ifstream                       configFile;
-    std::stringstream                   ss;
     std::string                         jsonText;
     JsonValue                           defaultJson;
     JsonValue                           mergedJson;
@@ -133,15 +132,12 @@ void SettingsMachineCatalog::LoadCurrentMachineIntoState()
 
     if (ok)
     {
-        configFile.open (configPath);
-        ok = configFile.good();
+        hr = MachineConfigSource::ReadConfigText (GetModuleHandleW (nullptr), machineNameW, configPath, jsonText);
+        ok = SUCCEEDED (hr);
     }
 
     if (ok)
     {
-        ss << configFile.rdbuf();
-        jsonText = ss.str();
-
         hr = JsonParser::Parse (jsonText, defaultJson, parseErr);
         ok = SUCCEEDED (hr);
     }
@@ -171,8 +167,8 @@ void SettingsMachineCatalog::LoadCurrentMachineIntoState()
 //
 //  Scans the search paths for machine configs and fills the machine dropdown.
 //
-//  Machines are DISCOVERED on disk rather than hard-coded, so dropping a new
-//  machine folder in makes it selectable with no code change -- and the same
+//  Machines are DISCOVERED on disk rather than hard-coded, but only those this
+//  build has an embedded config for are listed -- and the same
 //  search paths are used as everywhere else, so a development tree's machines
 //  are found the same way an installed layout's are.
 //
@@ -192,14 +188,10 @@ void SettingsMachineCatalog::LoadCurrentMachineIntoState()
 
 void SettingsMachineCatalog::PopulateMachineList()
 {
-    std::vector<std::filesystem::path>  searchPaths;
-    std::vector<MachineInfo>            machinesInfo;
-    std::vector<std::string>            machineIds;
-    std::vector<std::wstring>           displayNames;
-    std::vector<std::wstring>           comPorts;
-    std::string                         activeMachine;
-    int                                 activeIndex = -1;
-    int                                 i           = 0;
+    std::vector<std::string>   machineIds;
+    std::vector<std::wstring>  displayNames;
+    std::vector<std::wstring>  comPorts;
+    int                        activeIndex = -1;
 
 
 
@@ -208,34 +200,7 @@ void SettingsMachineCatalog::PopulateMachineList()
         return;
     }
 
-    activeMachine = NarrowMachineName (m_emuShell->GetCurrentMachineName());
-    searchPaths  = PathResolver::BuildSearchPaths (PathResolver::GetExecutableDirectory(),
-                                                   PathResolver::GetWorkingDirectory());
-    machinesInfo = MachineScanner::Scan (searchPaths,
-                                         MachineScanner::ListDirectory,
-                                         MachineScanner::ReadFile);
-
-    for (const MachineInfo & info : machinesInfo)
-    {
-        std::string  machineId   = NarrowMachineName (info.fileName);
-        std::wstring displayName = info.displayName.empty() ? std::wstring (info.fileName) : info.displayName;
-
-        if (machineId == activeMachine)
-        {
-            activeIndex = i;
-        }
-
-        machineIds.push_back   (machineId);
-        displayNames.push_back (std::move (displayName));
-        i++;
-    }
-
-    if (machineIds.empty() && !activeMachine.empty())
-    {
-        machineIds.push_back (activeMachine);
-        displayNames.emplace_back (activeMachine.begin(), activeMachine.end());
-        activeIndex = 0;
-    }
+    GetMachineList (machineIds, displayNames, activeIndex);
 
     m_machinePage->SetMachineList (std::move (machineIds), std::move (displayNames), activeIndex);
 
@@ -248,6 +213,72 @@ void SettingsMachineCatalog::PopulateMachineList()
     }
 
     m_machinePage->SetComPorts (std::move (comPorts));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetMachineList
+//
+//  The machines Casso can run, by id and display name, and the row of the
+//  running one; -1 when it is not in the list. With no machine found, the
+//  running machine alone.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SettingsMachineCatalog::GetMachineList (
+    std::vector<std::string>   & outIds,
+    std::vector<std::wstring>  & outDisplayNames,
+    int                        & outActiveIndex) const
+{
+    std::vector<std::filesystem::path>  searchPaths;
+    std::vector<MachineInfo>            machinesInfo;
+    std::string                         activeMachine;
+    int                                 i             = 0;
+
+
+
+    outIds.clear();
+    outDisplayNames.clear();
+    outActiveIndex = -1;
+
+    if (m_emuShell == nullptr)
+    {
+        return;
+    }
+
+    activeMachine = NarrowMachineName (m_emuShell->GetCurrentMachineName());
+    searchPaths  = PathResolver::BuildSearchPaths (PathResolver::GetExecutableDirectory(),
+                                                   PathResolver::GetWorkingDirectory());
+    machinesInfo = MachineScanner::Scan (searchPaths,
+                                         MachineScanner::ListDirectory,
+                                         MachineScanner::ReadFile,
+                                         AssetBootstrap::HasEmbeddedConfig);
+
+    for (const MachineInfo & info : machinesInfo)
+    {
+        std::string  machineId   = NarrowMachineName (info.fileName);
+        std::wstring displayName = info.displayName.empty() ? std::wstring (info.fileName) : info.displayName;
+
+        if (machineId == activeMachine)
+        {
+            outActiveIndex = i;
+        }
+
+        outIds.push_back          (machineId);
+        outDisplayNames.push_back (std::move (displayName));
+        i++;
+    }
+
+    if (outIds.empty() && !activeMachine.empty())
+    {
+        outIds.push_back          (activeMachine);
+        outDisplayNames.push_back (TextEncoding::NarrowToWide (activeMachine));
+        outActiveIndex = 0;
+    }
 }
 
 

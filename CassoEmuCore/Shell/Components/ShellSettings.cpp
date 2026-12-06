@@ -14,6 +14,10 @@
 #include "Ui/ThemeManager.h"
 #include "resource.h"
 #include "Core/AppTimerIds.h"
+#include "Core/TextEncoding.h"
+#include "AssetBootstrap.h"
+#include "Shell/Components/ShellAudio.h"
+#include "Ui/Dialogs/DialogDefinition.h"
 
 
 
@@ -512,16 +516,80 @@ void ShellSettings::SetRomRefreshConsent (const std::string & consent)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ShellSettings::CheckForDownloads
+//
+//  Settings > General's Check for downloads...: the startup download offer
+//  for the running machine, made even when an earlier one was declined. The
+//  choice in the dialog is stored as the offer's new setting. Downloaded
+//  drive sounds are loaded at once.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellSettings::CheckForDownloads()
+{
+    HRESULT                hr          = S_OK;
+    HRESULT                hrHasDisk   = S_OK;
+    HINSTANCE              hInstance   = (HINSTANCE) GetModuleHandleW (nullptr);
+    std::wstring           machineName = TextEncoding::NarrowToWide (m_globalPrefs.lastSelectedMachine);
+    std::vector<fs::path>  searchPaths = PathResolver::BuildSearchPaths (PathResolver::GetExecutableDirectory(),
+                                                                         PathResolver::GetWorkingDirectory());
+    bool                   hasDisk     = false;
+    bool                   userExited  = false;
+    bool                   offered     = false;
+    std::string            error;
+    DialogDefinition       def;
+
+
+
+    hrHasDisk = AssetBootstrap::HasDiskController (hInstance, machineName, hasDisk, error);
+    IGNORE_RETURN_VALUE (hrHasDisk, S_OK);
+    error.clear();
+
+    m_globalPrefs.audioDownloadConsent = "ask";
+    m_globalPrefs.romRefreshConsent    = "ask";
+
+    hr = AssetBootstrap::RunStartupDownloader (hInstance, machineName, m_shell.m_hwnd, searchPaths,
+                                               AssetBootstrap::GetAssetBaseDirectory(), hasDisk,
+                                               m_globalPrefs, userExited, error, &offered);
+    SaveGlobalPrefs();
+
+    if (m_settingsSheet != nullptr)
+    {
+        m_settingsSheet->RefreshDownloadOffers();
+    }
+
+    if (SUCCEEDED (hr) && offered)
+    {
+        HRESULT  hrMech = m_shell.m_audio->GetDriveMixer().SetMechanism (m_shell.m_audio->GetDriveMixer().GetMechanism());
+        IGNORE_RETURN_VALUE (hrMech, S_OK);
+        return;
+    }
+
+    def.title = L"Casso";
+    def.icon  = FAILED (hr) ? DialogIcon::Error : DialogIcon::Info;
+    def.body.push_back ({ FAILED (hr) ? std::format (L"Download failed:\n{}", TextEncoding::NarrowToWide (error))
+                                      : std::wstring (L"Everything is already downloaded."),
+                          false, L"" });
+    def.buttons.push_back ({ L"OK", 0, true, true });
+    (void) m_shell.ShowModalDialog (def);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ShellSettings::GetSettingsFolder
 //
-//  %LOCALAPPDATA%\Casso, where the preferences files live. Empty when the
+//  The data folder, where the preferences files live. Empty when the
 //  folder cannot be resolved.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::wstring ShellSettings::GetSettingsFolder()
 {
-    return PathResolver::GetLocalAppDataDir (L"Casso").wstring();
+    return PathResolver::GetDataFolder().wstring();
 }
 
 
@@ -609,6 +677,28 @@ void ShellSettings::OpenSettings (bool showControllers)
     if (showControllers)
     {
         m_settingsSheet->ShowControllersPage();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellSettings::OpenCrtSettings
+//
+//  The Settings dialog on the CRT effects tab, for the monitor-color picker.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellSettings::OpenCrtSettings()
+{
+    OpenSettings();
+
+    if (m_settingsSheet != nullptr)
+    {
+        m_settingsSheet->ShowDisplayPage();
     }
 }
 

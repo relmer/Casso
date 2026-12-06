@@ -7,6 +7,8 @@
 #include "CassoExplorer/CassoExplorerDragOut.h"
 #include "CassoExplorer/Window/Managers/ExplorerCassoTarget.h"
 #include "CassoExplorer/Window/Managers/ExplorerCommandManager.h"
+#include "CassoExplorer/Window/Managers/ExplorerVerbs.h"
+#include "CassoExplorer/Window/Managers/ExplorerImageTools.h"
 #include "CassoExplorer/Window/Panes/ExplorerListPane.h"
 #include "CassoExplorer/Window/Panes/ExplorerTreePane.h"
 #include "CassoExplorer/Window/Managers/ExplorerFolderSync.h"
@@ -23,6 +25,8 @@
 #include "CassoExplorer/A2retroNetDrivesDialog.h"
 #include "CassoExplorer/CassoExplorerElevationDialog.h"
 #include "Devices/Disk/Partitions/PhysicalCards.h"
+#include "CassoExplorer/Browser/BrowserRowPaths.h"
+#include "CassoExplorer/Window/Managers/ExplorerTabManager.h"
 
 
 
@@ -76,7 +80,7 @@ ExplorerOpen::~ExplorerOpen()
 void ExplorerOpen::OpenSelectedEntries()
 {
     std::vector<std::wstring>  paths;
-    HRESULT                    hr    = CassoExplorerDragOut::WriteToTempFolder (m_context.browser, m_context.commandManager.GetNamingStyle(), paths);
+    HRESULT                    hr    = CassoExplorerDragOut::WriteToTempFolder (m_context.browser, m_context.verbs.GetNamingStyle(), paths);
 
 
 
@@ -114,17 +118,17 @@ void ExplorerOpen::OpenEachSelected()
     std::vector<std::wstring>  files;
     Location                   place;
     std::wstring               path;
-    bool                       written = m_context.browser.PrepareCassoLinkItems();
+    bool                       written = m_context.browser.GetLoader().PrepareCassoLinkItems();
 
 
 
     for (int row : m_context.browser.GetSelectedRows())
     {
-        if (m_context.browser.TryGetRowLocation (row, place))
+        if (BrowserRowPaths::TryGetRowLocation (m_context.browser.GetRowListing(), row, place))
         {
             places.push_back (place);
         }
-        else if (written && !m_context.browser.IsImageLocation() && m_context.browser.TryGetRowPath (row, path))
+        else if (written && !m_context.browser.IsImageLocation() && BrowserRowPaths::TryGetRowPath (m_context.browser.GetRowListing(), row, path))
         {
             files.push_back (path);
         }
@@ -138,7 +142,7 @@ void ExplorerOpen::OpenEachSelected()
 
     for (const Location & each : places)
     {
-        m_context.browser.OpenInNewTab (each);
+        m_context.browser.GetNavigator().OpenInNewTab (each);
     }
 
     if (!places.empty())
@@ -216,14 +220,15 @@ bool ExplorerOpen::PickPartitionImage (const std::wstring & partition, std::wstr
 //
 //  ExplorerOpen::PickTapeRecording
 //
-//  The format is the extension of the file picked.
+//  The format is the extension of the file picked. A disk recording is of
+//  the image selected, and a tape recording of files in the image listed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool ExplorerOpen::PickTapeRecording (std::wstring & outTarget)
+bool ExplorerOpen::PickTapeRecording (std::wstring & outTarget, bool disk)
 {
     FileDialogSpec         spec;
-    std::filesystem::path  image  = m_context.browser.GetLocation().path;
+    std::filesystem::path  image  = disk ? std::filesystem::path (m_context.cassoTarget.GetSelectedImagePath()) : std::filesystem::path (m_context.browser.GetLocation().path);
     std::filesystem::path  target;
     bool                   picked = false;
     HRESULT                hr     = S_OK;
@@ -234,10 +239,10 @@ bool ExplorerOpen::PickTapeRecording (std::wstring & outTarget)
 
     spec.filters          = { { L"WAV recording", L"*.wav" }, { L"MP3 recording", L"*.mp3" }, { L"Ogg Vorbis recording", L"*.ogg" } };
     spec.defaultExtension = L"wav";
-    spec.defaultFileName  = image.stem().wstring() + L".wav";
+    spec.defaultFileName  = image.stem().wstring() + (disk ? L" disk audio.wav" : L".wav");
     spec.initialFolder    = image.parent_path();
     spec.askToReplace     = true;
-    spec.title            = L"Convert to tape audio";
+    spec.title            = disk ? L"Convert to disk audio" : L"Convert to tape audio";
 
     hr = m_context.dialogs.PickFileToSave (m_context.window.GetHwnd(), spec, target, picked);
 
@@ -249,6 +254,47 @@ bool ExplorerOpen::PickTapeRecording (std::wstring & outTarget)
     outTarget = target.wstring();
 
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerOpen::MakeDiskRecording
+//
+//  Convert to disk audio, then the steps that send the recording to the
+//  Apple once it is made.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExplorerOpen::MakeDiskRecording()
+{
+    constexpr double               kSecondsPerMinute = 60.0;
+    std::wstring                   target;
+    std::string                    command;
+    double                         seconds           = 0.0;
+    CassoExplorerActions::Outcome  outcome;
+
+
+
+    if (!PickTapeRecording (target, true))
+    {
+        return;
+    }
+
+    outcome = m_context.actions.MakeDiskRecording (m_context.cassoTarget.GetSelectedImagePath(), target, command, seconds);
+    m_context.verbs.ReportOutcome (outcome, L"Convert to disk audio");
+    m_context.folderSync.RefreshAfterHostChange();
+
+    if (outcome.Succeeded() && !command.empty())
+    {
+        command.pop_back();
+        m_context.window.ShowMessage (std::format (L"To write the disk, type CALL -151 and then {} on the ][+ or //e, and play the recording into its "
+                                                   L"cassette input. It replaces the disk in drive 1, and takes about {} minutes.",
+                                                   TextEncoding::NarrowToWide (command), (int) ceil (seconds / kSecondsPerMinute)), MB_ICONINFORMATION);
+    }
 }
 
 
@@ -269,30 +315,16 @@ void ExplorerOpen::RunFileVerb (ActionsTypes::Verb verb)
 
     if (verb == CassoExplorerActions::Verb::AddToA2retroNet)
     {
-        m_context.commandManager.ReportOutcome (m_context.actions.AddToA2retroNet (m_context.cassoTarget.GetSelectedImagePath()), L"Add to A2retroNET drives");
+        m_context.verbs.ReportOutcome (m_context.actions.AddToA2retroNet (m_context.cassoTarget.GetSelectedImagePath()), L"Add to A2retroNET drives");
+    }
+    else if (verb == CassoExplorerActions::Verb::ConvertToDiskAudio)
+    {
+        MakeDiskRecording();
     }
     else if (PickTapeRecording (target))
     {
-        m_context.commandManager.ReportOutcome (m_context.actions.MakeTapeRecording (target), L"Convert to tape audio");
+        m_context.verbs.ReportOutcome (m_context.actions.MakeTapeRecording (target), L"Convert to tape audio");
         m_context.folderSync.RefreshAfterHostChange();
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  ExplorerOpen::SetCardWriteConfirmed
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void ExplorerOpen::SetCardWriteConfirmed (bool confirmed)
-{
-    if (m_context.app.cards != nullptr)
-    {
-        m_context.app.cards->SetConfirmed (confirmed);
     }
 }
 
@@ -504,7 +536,7 @@ void ExplorerOpen::HandleCardProgress()
     else if (m_navigatePending)
     {
         m_navigatePending = false;
-        m_context.browser.NavigateToLocation (card);
+        m_context.browser.GetNavigator().NavigateToLocation (card);
         m_context.listPane.FillList();
     }
     else if (m_context.browser.GetLocation() == card)
@@ -548,26 +580,6 @@ bool ExplorerOpen::ConfirmElevation (const std::wstring & card)
     }
 
     return confirmed;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  ExplorerOpen::ConfirmCardWrite
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool ExplorerOpen::ConfirmCardWrite (const std::wstring & question)
-{
-    int  choice = DxuiMessageBox (m_context.window.GetHwnd(), m_context.theme, question.c_str(), L"Write to card",
-                                  MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2, { L"Write", L"Cancel" });
-
-
-
-    return choice == IDOK;
 }
 
 
@@ -662,16 +674,26 @@ void ExplorerOpen::FinishInitialize()
         }
     }
 
+    //  Every other tab on the card goes where the active one does: a FAT32
+    //  card's drive letter, or the card.
+    m_context.browser.GetBrowserModel().MoveTabsOffCard (m_initCard,
+                                                         (m_initLayout == RawDeviceProtocol::kLayoutFat32 && !root.empty()) ? Location::MakeHostFolder (root)
+                                                                                                                             : Location::MakeDiskImage (m_initCard));
+    m_context.tabManager.FillTabs();
+
     //  A FAT32 card is opened at its drive letter, and a CFFA card as a card.
+    //  The card's old node is removed from the tree, and its drive letter is
+    //  listed under This PC.
     if (m_initLayout == RawDeviceProtocol::kLayoutFat32 && !root.empty())
     {
-        m_context.browser.NavigateToLocation (Location::MakeHostFolder (root));
+        m_context.folderSync.CheckDrives();
+        m_context.browser.GetNavigator().NavigateToLocation (Location::MakeHostFolder (root));
     }
     else
     {
         //  Opening the card reads its new partitions, which the tree then
         //  lists under the card's node, opened.
-        m_context.browser.NavigateToLocation (Location::MakeDiskImage (m_initCard));
+        m_context.browser.GetNavigator().NavigateToLocation (Location::MakeDiskImage (m_initCard));
         m_context.folderSync.CheckDrives();
         m_context.treePane.ExpandNode (std::wstring (TreeModel::kStorageCardTag) + m_initCard);
         m_context.treePane.RevealLocationInTree();
@@ -718,7 +740,7 @@ void ExplorerOpen::EditA2retroNetDrives (const std::wstring & root)
 
     if (saved)
     {
-        m_context.commandManager.ReportOutcome (outcome, L"A2retroNET drives");
+        m_context.verbs.ReportOutcome (outcome, L"A2retroNET drives");
     }
 
     m_context.listPane.FillList();
@@ -738,6 +760,7 @@ void ExplorerOpen::InspectSelected()
 {
     std::vector<std::wstring>  paths;
     std::wstring               partition;
+    std::wstring               wrapped;
 
 
 
@@ -745,16 +768,20 @@ void ExplorerOpen::InspectSelected()
     {
         paths.push_back (partition);
     }
-    else if (m_context.browser.IsImageLocation())
+    else if (m_context.actions.TryGetWrappedImage (wrapped))
+    {
+        paths.push_back (wrapped);
+    }
+    else if (m_context.browser.IsImageLocation() || m_context.browser.IsPartitionListLocation())
     {
         paths.push_back (m_context.browser.GetLocation().path);
     }
     else
     {
-        m_context.browser.GetSelectedHostPaths (paths);
+        m_context.browser.GetSelection().GetSelectedHostPaths (paths);
     }
 
-    m_context.commandManager.InspectDiskImages (paths);
+    m_context.imageTools.InspectDiskImages (paths);
 }
 
 

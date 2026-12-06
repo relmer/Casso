@@ -65,22 +65,34 @@ public:
     const std::string       & GetPrefix     () const                                    { return m_prefix; }
     const std::string       & GetMessage    () const                                    { return m_message; }
 
+    static void               FitPauseLines (std::vector<std::string> & ioLines);
+
+    //  The rows a pause's prompt has on the Apple, the history's, and the most
+    //  bytes its request takes.
+    static constexpr size_t  s_kPauseRows  = 8;
+    static constexpr size_t  s_kPauseBytes = 255;
+
 private:
     static constexpr size_t  kPrefixLength = 16;
 
-    HRESULT                   AwaitBegin    ();
-    HRESULT                   EditPrefix    ();
-    HRESULT                   RunRound      ();
-    HRESULT                   Pause         ();
-    HRESULT                   CheckDrives   (const std::string & retry, bool & outSent);
-    HRESULT                   SendRepeat    (int drive, bool & outSent);
-    HRESULT                   SendAgain     (int drive, const FullSendCheckedDisk & disk);
-    HRESULT                   CheckDrive    (int drive, FullSendCheckedDisk & outDisk);
-    HRESULT                   SendDisk      (int drive, const FullSendCheckedDisk & disk, FullSendSendMode mode);
-    void                      End           (HRESULT hr);
-    std::array<int, 2>        GetOrder      () const;
-    std::vector<std::string>  GetPauseLines () const;
-    std::string               GetPrefixLine () const;
+    HRESULT                   AwaitBegin     ();
+    HRESULT                   EditPrefix     ();
+    HRESULT                   RunRound       ();
+    HRESULT                   Pause          ();
+    HRESULT                   CheckDrives    (const std::string & retry, bool & outSent);
+    HRESULT                   SendRepeat     (int drive, bool & outSent);
+    HRESULT                   CaptureRaw     (int drive, bool & outSent);
+    HRESULT                   SendAgain      (int drive, const FullSendCheckedDisk & disk);
+    HRESULT                   CheckDrive     (int drive, FullSendCheckedDisk & outDisk);
+    HRESULT                   SendDisk       (int drive, const FullSendCheckedDisk & disk, FullSendSendMode mode);
+    void                      End            (HRESULT hr);
+    std::vector<int>          GetOrder       (int first = 0) const;
+    std::vector<int>          GetRound       () const;
+    std::string               GetDriveLabel  (int drive) const;
+    void                      AddBlockDrives ();
+    static int                GetKeyDrive    (FullSendKey key);
+    std::vector<std::string>  GetPauseLines  () const;
+    std::string               GetPrefixLine  () const;
 
     FullSendStatus            m_unread;                         // the status when the session was given none
     FullSendStatus          & m_status;

@@ -235,6 +235,24 @@ public:
     };
 
 
+    //  beta leading, gamma centered, delta trailing, in separate groups.
+    static void BuildCentered (Fixture & f)
+    {
+        std::vector<DxuiToolbar::Entry>  entries (3);
+
+
+        entries[0].command  = f.beta;
+        entries[1].command  = f.gamma;
+        entries[1].group    = 1;
+        entries[1].centered = true;
+        entries[2].command  = f.delta;
+        entries[2].group    = 2;
+        entries[2].trailing = true;
+
+        f.bar.SetEntries (std::move (entries));
+    }
+
+
     TEST_METHOD (IconOnlyEntry_StaysUnlabeledWithRoomToSpare)
     {
         Fixture                          f;
@@ -320,6 +338,37 @@ public:
     }
 
 
+    TEST_METHOD (CenteredEntry_SitsInTheMiddleOfAWideStrip)
+    {
+        Fixture  f;
+        RECT     rc    = {};
+        int      width = f.FullWidth() + 300;
+
+
+        BuildCentered (f);
+        f.LayoutAt (width);
+
+        Assert::IsTrue   (f.bar.TryGetEntryRect (3, rc));
+        Assert::AreEqual ((LONG) ((width - LabeledPx (L"Gamma")) / 2), rc.left);
+    }
+
+
+    TEST_METHOD (CenteredEntry_MovesLeftToClearTheTrailingEntry)
+    {
+        Fixture  f;
+        RECT     rc    = {};
+        int      width = s_kBarPadPx * 2 + LabeledPx (L"Bb") + s_kGroupGap + LabeledPx (L"Gamma") +
+                         s_kGroupGap + LabeledPx (L"Delta") + 6;
+
+
+        BuildCentered (f);
+        f.LayoutAt (width);
+
+        Assert::IsTrue   (f.bar.TryGetEntryRect (3, rc));
+        Assert::AreEqual ((LONG) (width - s_kBarPadPx - LabeledPx (L"Delta") - s_kGroupGap), rc.right);
+    }
+
+
     TEST_METHOD (FreeRect_SpansBetweenLeadingAndTrailingEntries)
     {
         Fixture                          f;
@@ -381,6 +430,28 @@ public:
         {
             Assert::IsTrue (f.bar.IsInSeeMore (id), L"and the rest are in See more");
         }
+    }
+
+
+    TEST_METHOD (GetTooltipAt_CheckedToggle_UsesCheckedTip)
+    {
+        Fixture  f;
+        RECT     anchor = {};
+        POINT    pDelta = {};
+
+
+
+        f.delta->tip        = L"Turn it on";
+        f.delta->checkedTip = L"Turn it off";
+        f.Build();
+        f.LayoutAt (f.FullWidth());
+
+        pDelta = f.Center (3, 5);
+
+        Assert::AreEqual (L"Turn it on",  f.bar.GetTooltipAt (pDelta.x, pDelta.y, anchor));
+
+        f.deltaChecked = true;
+        Assert::AreEqual (L"Turn it off", f.bar.GetTooltipAt (pDelta.x, pDelta.y, anchor));
     }
 
 

@@ -17,7 +17,7 @@ namespace fs = std::filesystem;
 
 static constexpr int    s_kRowHeightDp        = 28;
 static constexpr int    s_kRowGapDp           = 2;
-static constexpr int    s_kBodyWidthDp        = 620;
+static constexpr int    s_kBodyWidthDp        = 720;
 static constexpr int    s_kHeaderHeightDp     = 26;
 static constexpr int    s_kHeaderGapAboveDp   = 12;
 static constexpr float  s_kFontDp             = 13.0f;
@@ -71,7 +71,6 @@ struct StartupDownloadDialog::DialogState
     bool                         downloading     = false;
     bool                         finished        = false;
     bool                         showStatus      = false;   // gates per-row status text
-    UINT                         dpi             = 96;
     int                          bodyOriginXPx   = 0;
     int                          bodyOriginYPx   = 0;
     StartupDownloadResult        result          = StartupDownloadResult::Skipped;
@@ -536,19 +535,25 @@ void StartupDownloadDialog::PaintBody (
     state.bodyOriginXPx = ctx.customBodyRect.left;
     state.bodyOriginYPx = ctx.customBodyRect.top;
 
-    hdrLabel.SetDpi         (state.dpi);
+    hdrLabel.Layout         (hdrLabel.GetBounds(), ctx.scaler);
     hdrLabel.SetFontSizeDip (s_kHeaderFontDp);
     hdrLabel.SetColor       (hdrFg);
     hdrLabel.SetFontWeight  (DxuiFontWeight::Bold);
 
-    sourceLabel.SetDpi         (state.dpi);
+    sourceLabel.Layout         (sourceLabel.GetBounds(), ctx.scaler);
     sourceLabel.SetFontSizeDip (s_kFontDp);
     sourceLabel.SetColor       (fgDim);
+    sourceLabel.SetElide       (DxuiElide::Tail);
 
-    statusLabel.SetDpi         (state.dpi);
+    statusLabel.Layout         (statusLabel.GetBounds(), ctx.scaler);
     statusLabel.SetFontSizeDip (s_kFontDp);
     statusLabel.SetColor       (fg);
     statusLabel.SetTextAlign   (DxuiTextRenderer::HAlign::Right, DxuiTextRenderer::VAlign::Center);
+
+    for (DxuiCheckbox & checkbox : state.checkboxes)
+    {
+        checkbox.Layout (checkbox.GetBounds(), ctx.scaler);
+    }
 
     for (size_t i = 0; i < set.entries.size(); i++)
     {
@@ -681,8 +686,6 @@ StartupDownloadResult StartupDownloadDialog::Show (HINSTANCE                hIns
     std::wstring                           title;
     std::wstring                           intro;
     std::wstring                           prevGroup;
-    UINT                                   sysDpi       = (hwndOwner != nullptr) ? DxuiDisplay::Get().GetDpiForWindow (hwndOwner)
-                                                                                 : DxuiDisplay::Get().GetDpiForSystem();
     introLines = 1;
 
 
@@ -697,7 +700,6 @@ StartupDownloadResult StartupDownloadDialog::Show (HINSTANCE                hIns
         state.set        = &set;
         state.runtime    = std::vector<EntryRuntime> (set.entries.size());
         state.checkboxes = std::vector<DxuiCheckbox> (set.entries.size());
-        state.dpi        = sysDpi;
         requiresRoms     = set.RequiresRoms();
         rowCount         = (int) set.entries.size();
 
@@ -706,7 +708,6 @@ StartupDownloadResult StartupDownloadDialog::Show (HINSTANCE                hIns
             DxuiCheckbox       & cb    = state.checkboxes[i];
             StartupAssetEntry  & entry = set.entries[i];
 
-            cb.SetDpi      (sysDpi);
             cb.SetLabel    (entry.displayName);
             cb.SetChecked  (entry.selected);
             cb.SetEnabled  (entry.selectable);
@@ -768,7 +769,8 @@ StartupDownloadResult StartupDownloadDialog::Show (HINSTANCE                hIns
                   + headerCount * (s_kHeaderHeightDp + s_kRowGapDp + s_kHeaderGapAboveDp)
                   + rowCount    * (s_kRowHeightDp    + s_kRowGapDp);
 
-        dlg.ConfigureDownload (std::move (content), requiresRoms, s_kTickIntervalMs);
+        //  A dialog opened from inside the app has Cancel, so it has no Skip.
+        dlg.ConfigureDownload (std::move (content), requiresRoms || prompt != nullptr, s_kTickIntervalMs);
 
         if (prompt != nullptr)
         {

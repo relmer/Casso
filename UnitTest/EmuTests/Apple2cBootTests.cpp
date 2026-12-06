@@ -1,4 +1,5 @@
 #include "Pch.h"
+#include "Machines/Apple2/Common/NibbleFormat.h"
 #include "TestMachine.h"
 #include "TextScreenScraper.h"
 #include "FixtureProvider.h"
@@ -11,7 +12,6 @@
 #include "CassoLink/RunningCassoRegistry.h"
 #include "../EhmTestHelper.h"
 #include "../UiTests/InMemoryFileSystem.h"
-#include "Machines/Apple2/Common/NibblizationLayer.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
 #include "HResultAssert.h"
 
@@ -156,7 +156,7 @@ public:
 
         // Raw DOS-order .dsk; boot ROM reads T0S0 (256 bytes) into $0800 and
         // JMPs $0801, so the code sits at file offset 1 (byte $0800 is unused).
-        std::vector<Byte>  raw (NibblizationLayer::kImageByteSize, 0);
+        std::vector<Byte>  raw (NibbleFormat::kImageByteSize, 0);
         for (size_t i = 0; i < sizeof (kBootSector); i++)
         {
             raw[1 + i] = kBootSector[i];
@@ -207,7 +207,7 @@ public:
 
         // Any non-blank disk works -- the nibblizer frames every track with
         // sync + address marks, so even a mostly-zero image streams valid bytes.
-        std::vector<Byte>  raw (NibblizationLayer::kImageByteSize, 0);
+        std::vector<Byte>  raw (NibbleFormat::kImageByteSize, 0);
         raw[1] = 0xEA;
 
         TestMachine machine ("Apple2c");
@@ -426,7 +426,7 @@ public:
         machine.PowerCycle();
         machine.GetRunner().RunCycles (20000);
 
-        InProcessByteStream::CreatePair (machineEnd, pcEnd);
+        InProcessByteStream::CreateVirtualPair (machineEnd, pcEnd);
         Assert::AreEqual (S_OK, machine.GetConnectors().AttachSerialStream (2, machineEnd, &bridge));
         Assert::IsNotNull (bridge);
 
@@ -470,7 +470,7 @@ public:
         machine.PowerCycle();
         machine.GetRunner().RunCycles (20000);
 
-        InProcessByteStream::CreatePair (firstMachineEnd, firstPcEnd);
+        InProcessByteStream::CreateVirtualPair (firstMachineEnd, firstPcEnd);
         Assert::AreEqual (S_OK, machine.GetConnectors().AttachSerialStream (2, firstMachineEnd));
 
         Assert::AreEqual (S_OK, machine.GetConnectors().ConnectSerialPort (2, "", nullptr, nullptr));
@@ -483,7 +483,7 @@ public:
         Assert::IsTrue ((machine.GetMemoryBus().ReadByte (status) & Acia6551::kStatusRxFull) != 0, L"an empty device loops back");
         Assert::AreEqual<Byte> (0x3C, machine.GetMemoryBus().ReadByte (data));
 
-        InProcessByteStream::CreatePair (secondMachineEnd, secondPcEnd);
+        InProcessByteStream::CreateVirtualPair (secondMachineEnd, secondPcEnd);
         Assert::AreEqual (S_OK, machine.GetConnectors().AttachSerialStream (2, secondMachineEnd));
 
         machine.GetMemoryBus().WriteByte (data, 0x7E);
@@ -530,7 +530,7 @@ public:
                 std::shared_ptr<InProcessByteStream>  machineEnd;
                 std::shared_ptr<InProcessByteStream>  pcEnd;
 
-                InProcessByteStream::CreatePair (machineEnd, pcEnd);
+                InProcessByteStream::CreateVirtualPair (machineEnd, pcEnd);
                 ends.push_back (pcEnd);
                 outStream = std::make_unique<Handle> (machineEnd);
                 return S_OK;

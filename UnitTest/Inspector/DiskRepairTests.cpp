@@ -100,7 +100,7 @@ public:
 
 
 
-    TEST_METHOD (EachPlantedDamageIsBadAndANextTrackOffTheDiskIsSuspect)
+    TEST_METHOD (EachPlantedDamageIsBad_ButANextTrackOffTheDiskOrACatalogCountIsSuspect)
     {
         vector<RepairFixture>  fixtures = RepairFixtures::MakeAll();
 
@@ -110,7 +110,8 @@ public:
 
         for (const RepairFixture & fixture : fixtures)
         {
-            FileSystemVerdict  expected = (fixture.name == L"DOS 3.3 next track off the disk") ? FileSystemVerdict::Suspect : FileSystemVerdict::Bad;
+            bool               suspect  = fixture.name == L"DOS 3.3 next track off the disk" || fixture.name == L"DOS 3.3 count";
+            FileSystemVerdict  expected = suspect ? FileSystemVerdict::Suspect : FileSystemVerdict::Bad;
 
             Assert::IsTrue (VerdictOf (fixture.damaged, fixture.isProDosOrder) == expected, fixture.name.c_str());
             Assert::IsTrue (VerdictOf (fixture.before,  fixture.isProDosOrder) == FileSystemVerdict::Ok, fixture.name.c_str());
@@ -166,8 +167,10 @@ public:
             Analyze (fixture.damaged, fixture.isProDosOrder, analysis);
             plan = DiskRepair::Plan (analysis, {});
 
+            bool  isCrossLink = plan.reason.starts_with (L"Files ");
+
             Assert::IsFalse (plan.canRepair, fixture.name.c_str());
-            Assert::IsTrue  (plan.reason.find (L"Repairing this would change a file's data: ") != std::wstring::npos, plan.reason.c_str());
+            Assert::IsTrue  (isCrossLink ? plan.reason.ends_with (DiskRepair::kCrossLinkReason) : plan.reason.starts_with (L"Repairing this would change a file's data: "), plan.reason.c_str());
             Assert::IsTrue  (plan.changes.empty() && plan.sectors.empty());
         }
     }
@@ -242,7 +245,7 @@ public:
 
         Assert::IsTrue  (analysis.verdict == FileSystemVerdict::Bad);
         Assert::IsFalse (plan.canRepair);
-        Assert::IsTrue  (plan.reason.starts_with (L"Repairing this would change a file's data: "), plan.reason.c_str());
+        Assert::IsTrue  (plan.reason.starts_with (L"Files ") && plan.reason.ends_with (DiskRepair::kCrossLinkReason), plan.reason.c_str());
 
         //  An entry with user 40: Suspect, and no cross-link to give.
         Images::GetCpmSector (odd, 3, 0)[6 * 32] = 40;
@@ -250,7 +253,7 @@ public:
         plan = DiskRepair::Plan (analysis, {});
 
         Assert::IsTrue   (analysis.verdict == FileSystemVerdict::Suspect);
-        Assert::AreEqual (std::wstring (L"Only DOS 3.3, ProDOS and Apple Pascal volumes can be repaired."), plan.reason);
+        Assert::AreEqual (std::wstring (L"Only DOS 3.3, ProDOS and Apple Pascal volumes can be automatically repaired."), plan.reason);
     }
 
 
@@ -531,7 +534,7 @@ public:
 
         for (const Finding & f : analysis.findings)
         {
-            linked += (f.kind == FindingKind::FileCountDiffers && !DiskRepair::GetFixingKeys (plan, f).empty()) ? 1 : 0;
+            linked += (f.kind == FindingKind::Dos33EntryCountDiffers && !DiskRepair::GetFixingKeys (plan, f).empty()) ? 1 : 0;
         }
 
         Assert::AreEqual (1, linked);
@@ -632,7 +635,7 @@ public:
             RepairFixtures::GetDosSector (image, 17, 15)[0x0B + 0x21] = recorded;
             Analyze (image, false, analysis);
 
-            Assert::IsFalse (HasKind (analysis, FindingKind::FileCountDiffers), std::format (L"a count of {}", recorded).c_str());
+            Assert::IsFalse (HasKind (analysis, FindingKind::Dos33EntryCountDiffers), std::format (L"a count of {}", recorded).c_str());
         }
     }
 

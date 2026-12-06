@@ -24,8 +24,8 @@ static constexpr SettingDef  s_kSettings[] =
       2, { { SscBank::Sw1, 5 }, { SscBank::Sw1, 6 } },
       4, { { L"Communications",                                      { 1, 1 } },
            { L"Printer",                                             { 0, 1 } },
-           { L"Emulate Apple II Serial Interface Card P8 firmware",  { 1, 0 } },
-           { L"Emulate Apple II Serial Interface Card P8A firmware", { 0, 0 } } } },
+           { L"Serial Interface Card (P8)",  { 1, 0 } },
+           { L"Serial Interface Card (P8A)", { 0, 0 } } } },
 
     { SscSetting::BaudRate, L"Baud rate",
       4, { { SscBank::Sw1, 1 }, { SscBank::Sw1, 2 }, { SscBank::Sw1, 3 }, { SscBank::Sw1, 4 } },
@@ -64,7 +64,7 @@ static constexpr SettingDef  s_kSettings[] =
            { L"Odd",  { 1, 0 } },
            { L"Even", { 0, 0 } } } },
 
-    { SscSetting::CrDelay, L"Delay after carriage return",
+    { SscSetting::CrDelay, L"Delay after CR",
       1, { { SscBank::Sw2, 2 } },
       2, { { L"None",         { 0 } },
            { L"1/4 second",   { 1 } } } },
@@ -76,7 +76,7 @@ static constexpr SettingDef  s_kSettings[] =
            { L"80 characters",                       { 0, 1 } },
            { L"132 characters",                      { 0, 0 } } } },
 
-    { SscSetting::LineFeed, L"Line feed after carriage return",
+    { SscSetting::LineFeed, L"LF after CR",
       1, { { SscBank::Sw2, 5 } },
       2, { { L"No",  { 0 } },
            { L"Yes", { 1 } } } },
@@ -281,32 +281,47 @@ wstring SscSettingsModel::GetNote (SscSetting setting, const SscSwitches & switc
 
     if (setting == SscSetting::Mode)
     {
+        // U+2060, a word joiner, keeps a key combination on one line.
         switch (switches.GetMode())
         {
         case SscMode::Communications:
             note = L"A two-way line to a modem or terminal. PR#2 sends, IN#2 receives, "
-                   L"and Ctrl+A starts a firmware command.";
+                   L"and Ctrl\x2060+\x2060" L"A starts a firmware command.";
             break;
 
         case SscMode::Printer:
             note = L"Output to a serial printer, broken into lines of the width below. "
-                   L"Ctrl+I starts a firmware command.";
+                   L"Ctrl\x2060+\x2060" L"I starts a firmware command.";
             break;
 
         case SscMode::SicP8:
-            note = L"For programs written for Apple's earlier Serial Interface Card that PEEK "
-                   L"and POKE its memory locations. Apple recommends Printer otherwise.";
+            note = L"Works like the older Serial Interface Card with its P8 ROM, for programs "
+                   L"that read and write that card's memory directly. Otherwise, use Printer.";
             break;
 
         case SscMode::SicP8A:
-            note = L"For programs written for Apple's earlier Serial Interface Card with its P8A "
-                   L"ROM, for a printer that paces data with ETX/ACK: the card sends ETX and waits "
-                   L"for the printer's ACK before sending more. Apple recommends Printer otherwise.";
+            note = L"Works like the older Serial Interface Card with its P8A ROM. Use it with a "
+                   L"printer that uses ETX/ACK to signal when it's ready for more text. Otherwise, use Printer.";
             break;
         }
     }
 
     return note;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsOnOff
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SscSettingsModel::IsOnOff (SscSetting setting)
+{
+    return setting == SscSetting::LineFeed || setting == SscSetting::Interrupts;
 }
 
 

@@ -65,6 +65,9 @@ private:
     };
 
     void             Rebuild          () const;
+    void             CompareSections  () const;
+    bool             IsSectionChanged (const NibbleSection & section) const;
+    float            GetContentTop    () const;
     float            GetLineTop       (int line) const;
     float            GetLineHeight    (int line) const;
     int              GetVisibleLines  () const;
@@ -85,6 +88,9 @@ private:
     mutable const TrackAnalysis    * m_builtFor        = nullptr;
     mutable int                      m_builtPerRow     = 0;
     mutable uint32_t                 m_builtOpen       = 0;
+    mutable const TrackAnalysis    * m_builtForB       = nullptr;
+    mutable vector<std::wstring>     m_otherFacts;        // while comparing, the second image's facts for each section whose field differs
+    mutable vector<std::wstring>     m_otherDetails;
     std::array<bool, static_cast<size_t> (NibbleSectionKind::Count)>  m_isOpen = { false, true, true, true };
     int                              m_firstLine       = 0;
     int                              m_selectedHeader  = -1;

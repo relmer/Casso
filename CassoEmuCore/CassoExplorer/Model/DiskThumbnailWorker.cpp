@@ -1,8 +1,10 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Model/DiskThumbnailWorker.h"
+#include "Devices/Disk/Stamp/StampedTrackMarks.h"
 #include "Core/TextEncoding.h"
 #include "Devices/Disk/DiskImageStore.h"
+#include "Devices/Disk/Store/DiskFileCommit.h"
 #include "Devices/Disk/Inspector/Blocks/BlockInspectorModel.h"
 #include "Devices/Disk/Inspector/DiskAnalyzer.h"
 #include "Devices/Disk/Inspector/InspectorImageLoader.h"
@@ -162,7 +164,7 @@ DiskThumbnailResult DiskThumbnailWorker::Build (const std::wstring & path)
 
     result.path = path;
 
-    hr = DiskImageStore::ReadFileBytes (TextEncoding::WideToUtf8 (path), bytes);
+    hr = DiskFileCommit::ReadFileBytes (TextEncoding::WideToUtf8 (path), bytes);
     CHR (hr);
 
     result = BuildFromBytes (bytes, path);
@@ -194,6 +196,8 @@ DiskThumbnailResult DiskThumbnailWorker::BuildFromBytes (const vector<Byte> & by
     auto                             analysis = std::make_shared<DiskAnalysis>();
     vector<Byte>                     cells;
     size_t                           slot     = 0;
+    DecodeSettings                   settings;
+    vector<SummaryChip>              stampChips;
 
 
 
@@ -202,8 +206,11 @@ DiskThumbnailResult DiskThumbnailWorker::BuildFromBytes (const vector<Byte> & by
     hr = InspectorImageLoader::LoadBytes (bytes, TextEncoding::WideToUtf8 (path), false, copy, reason);
     CHR (hr);
 
+    InspectorImageLoader::AddSectorListFile (TextEncoding::WideToUtf8 (path), copy);
+
     result.isOpened = true;
-    DiskAnalyzer::Analyze (copy, DecodeSettings::MakeStandard(), *analysis);
+    StampedTrackMarks::GetStartSettings (copy->woz, settings);
+    DiskAnalyzer::Analyze (copy, settings, *analysis);
     result.is35 = analysis->image.isWoz && analysis->image.info.diskType == WozLoader::kDiskType35;
 
     if (!result.is35)
@@ -228,6 +235,11 @@ DiskThumbnailResult DiskThumbnailWorker::BuildFromBytes (const vector<Byte> & by
         }
 
         result.chips     = InspectorText::BuildChips (analysis->summary);
+        InspectorText::AddFileSystemChip (analysis->fileMaps, result.chips);
+        stampChips       = InspectorText::BuildStampChips (analysis->image);
+
+        result.chips.insert (result.chips.end(), stampChips.begin(), stampChips.end());
+        RemoveVolumeChips (result.chips);
     }
 
     result.analysis = analysis;
@@ -242,15 +254,33 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DiskThumbnailWorker::RemoveVolumeChips
+//
+//  The volume name goes above the preview's catalog, not in a chip.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskThumbnailWorker::RemoveVolumeChips (vector<SummaryChip> & ioChips)
+{
+    std::erase_if (ioChips, [] (const SummaryChip & chip) { return chip.kind == SummaryChipKind::Volume; });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DiskThumbnailWorker::BuildBlocks
 //
 //  The image opened as the inspector's block mode opens it, which reads its
 //  blocks as they are touched, so a 32 MB volume or a card's partition is
-//  not read whole.
+//  not read whole. A volume with a map saved in `maps` isn't walked, and
+//  only its summary is read.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DiskThumbnailResult DiskThumbnailWorker::BuildBlocks (IDiskFileIo & fileIo, const std::wstring & path)
+DiskThumbnailResult DiskThumbnailWorker::BuildBlocks (IDiskFileIo & fileIo, const std::wstring & path, IBlockMapCache * maps, const BlocksProgress & progress)
 {
     HRESULT                          hr    = S_OK;
     DiskThumbnailResult              result;
@@ -265,15 +295,84 @@ DiskThumbnailResult DiskThumbnailWorker::BuildBlocks (IDiskFileIo & fileIo, cons
     hr = BlockImageFile::Open (fileIo, TextEncoding::WideToUtf8 (path), file, error);
     CHR (hr);
 
+    model->SetMapCache    (maps);
+    model->SetMapProgress (progress);
+    model->SetSummaryOnly (true);
+
     hr = model->Open (std::move (file));
     CHR (hr);
+
+    //  Read here, so drawing the map doesn't block the window.
+    model->ReadBlockRoles();
 
     result.isOpened = true;
     result.chips    = InspectorText::BuildBlockChips (*model);
     result.blocks   = model;
 
+    RemoveVolumeChips (result.chips);
+
 Error:
     return result;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskThumbnailWorker::PostProgress
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskThumbnailWorker::PostProgress (DiskThumbnailProgress progress)
+{
+    bool  isNewest = false;
+
+
+
+    {
+        std::lock_guard<std::mutex>  lock (m_lock);
+
+        isNewest = m_building == m_latest && !m_hasResult;
+
+        if (isNewest)
+        {
+            m_progress    = std::move (progress);
+            m_hasProgress = true;
+        }
+    }
+
+    if (isNewest && m_notify)
+    {
+        m_notify();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskThumbnailWorker::TakeProgress
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskThumbnailWorker::TakeProgress (DiskThumbnailProgress & outProgress)
+{
+    std::lock_guard<std::mutex>  lock (m_lock);
+    bool                         isTaken = m_hasProgress && m_building == m_latest;
+
+
+
+    if (isTaken)
+    {
+        outProgress   = std::move (m_progress);
+        m_hasProgress = false;
+    }
+
+    return isTaken;
 }
 
 
@@ -310,9 +409,11 @@ void DiskThumbnailWorker::Run()
                 break;
             }
 
-            path      = m_path;
-            id        = m_pending;
-            m_hasWork = false;
+            path          = m_path;
+            id            = m_pending;
+            m_hasWork     = false;
+            m_building    = id;
+            m_hasProgress = false;
         }
 
         result         = m_build (path);
@@ -322,6 +423,8 @@ void DiskThumbnailWorker::Run()
             std::lock_guard<std::mutex>  lock (m_lock);
 
             isNewest = id == m_latest;
+
+            m_hasProgress = false;
 
             if (isNewest)
             {

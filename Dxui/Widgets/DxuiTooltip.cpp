@@ -1002,8 +1002,7 @@ bool DxuiTooltip::IsOnPopup (POINT screenPt) const
 //  re-derived from m_activePopup further down -- by then this function may
 //  have just acquired one, and it would look like the already-up case.
 //
-//  The DPI is taken from the host at show time, which folds what used to be an
-//  explicit SetDpi push from every consumer into this one path.
+//  The DPI is taken from the host when the balloon is raised.
 //
 //  Text is measured on the pooled popup's own text renderer BEFORE Show builds
 //  the swap chain, so the balloon is created at the right size rather than
@@ -1049,9 +1048,8 @@ void DxuiTooltip::ShowPopup()
 
     if (shows)
     {
-        // The tooltip's DPI follows its host window, folding what used to be
-        // an explicit SetDpi push from the consumer into the show path.
-        m_scaler.SetDpi (m_popupHost->GetScaler().GetDpi());
+        // The tooltip's DPI follows its host window.
+        m_scaler = m_popupHost->GetScaler();
 
         owner         = m_popupHost->GetHwnd();
         m_activePopup = m_popupHost->AcquirePopup();
@@ -1070,21 +1068,25 @@ void DxuiTooltip::ShowPopup()
 
         //  An anchor as wide as the tip, centered on the pointer and spanning
         //  the pointer's own height, so above it the tip clears the pointer's
-        //  tip and below it clears the arrow. The host keeps it on the monitor.
+        //  tip and below it clears the arrow. With a pointer offset, the tip
+        //  starts that far right of the pointer instead. The host keeps it on
+        //  the monitor.
         if (m_followPointer)
         {
             POINT  pointer = {};
             int    gap     = m_scaler.ToPx (s_kPointerGapDip);
             int    below   = DxuiSystemSettings::Instance().GetCursorHeightPx() / 2;
             int    boxW    = 0;
+            int    halfW   = 0;
             BOOL   got     = DxuiInputState::GetCursorPos (&pointer);
 
             IGNORE_RETURN_VALUE (got, TRUE);
 
             MeasureBoxPx (widthPx, heightPx);
-            boxW = (int) std::ceil (widthPx);
+            boxW  = (int) std::ceil (widthPx);
+            halfW = (m_pointerOffsetDip > 0) ? -m_scaler.ToPx (m_pointerOffsetDip) : boxW / 2;
 
-            showParams.anchorRectScreen = { pointer.x - boxW / 2, pointer.y - gap, pointer.x - boxW / 2 + boxW, pointer.y + below + m_scaler.ToPx (s_kPointerBelowGapDip) };
+            showParams.anchorRectScreen = { pointer.x - halfW, pointer.y - gap, pointer.x - halfW + boxW, pointer.y + below + m_scaler.ToPx (s_kPointerBelowGapDip) };
             showParams.placement        = DxuiPopupPlacement::Above;
         }
 
@@ -1153,8 +1155,8 @@ void DxuiTooltip::ShowPopup()
 //  AssertPopupShown
 //
 //  Debug builds only. Asserts that a balloon just opened or moved is on
-//  screen: visible, not fading out, and above its owner window in the
-//  z-order. A test-mode popup has no window and is not checked.
+//  screen: visible or about to be shown from the message loop, not fading
+//  out, and above its owner window in the z-order. A test-mode popup has no window and is not checked.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1171,8 +1173,9 @@ void DxuiTooltip::AssertPopupShown() const
 
     BAIL_OUT_IF (hwnd == nullptr || owner == nullptr, S_OK);
 
-    isUp = IsWindowVisible (hwnd) != FALSE && !m_activePopup->IsFadingOut();
+    isUp = (IsWindowVisible (hwnd) != FALSE || m_activePopup->IsShowPending()) && !m_activePopup->IsFadingOut();
     CBRA (isUp);
+    BAIL_OUT_IF (m_activePopup->IsShowPending(), S_OK);
 
     //  The owner comes after the balloon in the z-order.
     while (next != nullptr && next != owner)
@@ -1348,10 +1351,10 @@ bool DxuiTooltip::MeasureBoxPx (
     widthPx  = std::ceil (textWPx) + margins.left + margins.right;
     heightPx = std::ceil (textHPx) + margins.top  + margins.bottom;
 
-    if (body.HasGradient())
+    if (body.HasBars())
     {
-        widthPx   = std::max (widthPx, body.GetGradientWidthPx() + margins.left + margins.right);
-        heightPx += body.GetGradientExtraPx();
+        widthPx   = std::max (widthPx, body.GetBarsWidthPx (measure) + margins.left + margins.right);
+        heightPx += body.GetBarsHeightPx();
     }
 
     if (body.HasFrame())
@@ -1673,7 +1676,7 @@ void DxuiTooltip::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
     //  measured into.
     if (m_popupHost == nullptr)
     {
-        m_scaler.SetDpi (scaler.GetDpi());
+        m_scaler = scaler;
     }
 }
 
@@ -1745,10 +1748,10 @@ void DxuiTooltip::RenderPopup (IDxuiPainter & painter, IDxuiTextRenderer & text)
         body.DrawFrame (painter, text, width, height);
     }
 
-    if (body.HasGradient())
+    if (body.HasBars())
     {
-        body.DrawGradient (painter, margins.left, width - margins.left - margins.right, height - margins.bottom);
-        height -= body.GetGradientExtraPx();
+        body.DrawBars (painter, text, margins.left, width - margins.left - margins.right, height - margins.bottom);
+        height -= body.GetBarsHeightPx();
     }
 
     if (body.IsTableTip())
@@ -1777,4 +1780,31 @@ void DxuiTooltip::RenderPopup (IDxuiPainter & painter, IDxuiTextRenderer & text)
                           fontPx,
                           body.GetFace());
     IGNORE_RETURN_VALUE (hr, S_OK);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetSwatches
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<DxuiTooltipSwatch> DxuiTooltip::GetSwatches() const
+{
+    std::vector<DxuiTooltipSwatch>  swatches;
+
+
+
+    for (size_t line = 0; line < m_look.lineSwatches.size(); line++)
+    {
+        if (m_look.lineSwatches[line] != 0)
+        {
+            swatches.push_back ({ (int) line, m_look.lineSwatches[line] });
+        }
+    }
+
+    return swatches;
 }

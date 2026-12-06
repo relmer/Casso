@@ -126,9 +126,13 @@ public:
     //  puts it where the old one was. One helper because the two orderings it
     //  imposes -- render first, then commit -- are what keep a refused write
     //  from ever reaching the target.
-    HRESULT  SaveAndCommit (const OpenedImage        & opened,
-                            const std::vector<Byte>  & editedSectors,
-                            DiskCommandResult        & result);
+    //
+    //  With an address volume, a .nib or .woz image's address fields are set
+    //  to it too.
+    HRESULT  SaveAndCommit (const OpenedImage          & opened,
+                            const std::vector<Byte>    & editedSectors,
+                            DiskCommandResult          & result,
+                            const std::optional<Byte>  & addressVolume = std::nullopt);
 
     //
     //  Everything an image still says about itself once neither filesystem
@@ -147,6 +151,7 @@ public:
     //  What the container itself records: for WOZ, the INFO and META chunks and
     //  how much of the surface the track map claims.
     static std::string  DescribeWozChunks (const std::vector<Byte> & fileBytes);
+    static std::string  DescribeStamp     (const std::vector<Byte> & fileBytes);
 
     //  A 2IMG or Disk Copy 4.2 image's header, listed as the WOZ chunks are.
     static std::string  DescribeContainerHeader (const std::vector<Byte> & fileBytes);

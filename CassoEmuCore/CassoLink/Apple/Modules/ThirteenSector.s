@@ -5,7 +5,8 @@
 ;
 ; Read 13-sector track (CMDRD13): the drive, the track and the sectors to
 ; read, a bit each, sector 0 in bit 0 of the first byte and sector 12 in
-; bit 4 of the second. Each address field that passes, D5 AA B5 or RDOS's
+; bit 4 of the second, then the whole disk's percentage at the track's start
+; and at its end, for the bar. Each address field that passes, D5 AA B5 or RDOS's
 ; D4 AA B7, is read, and for a sector requested the data field after it:
 ; its 410 nibbles and checksum nibble are stored as the latch has them, as
 ; decoding takes longer than the gap to the next sector, and the host
@@ -17,20 +18,21 @@
 ; never wrote, the sector with its top bit set alone. Then Status, whose
 ; count is the packets sent.
 ;
-; Write nibble track (CMDWNIBS): the drive, the track and the stream's
-; length, low byte first. An Acknowledge requests the stream, and the host's
+; Write nibble track (CMDWNIBS): the drive, the track, the stream's length,
+; low byte first, and the two percentages Read 13-sector track has. An Acknowledge requests the stream, and the host's
 ; Nibble data packet (CMDNIBDATA) has it and its CRC-16/XMODEM, low byte
 ; first; a NAK requests it again, 8 times at most, then ERRLINK. In the
 ; stream, as the program's player takes it, each byte with its top bit set is
 ; a nibble and a 0 is a self-sync byte. The player writes the stream from the
 ; arm's place on the track, in one pass, then the module sends Status.
+;
 ; ---------------------------------------------------------------------------
 
 ; CMDRD13 and the other commands are assigned ahead of this source by
 ; LinkProgram, from CassoLinkCodec::kCommands.
-NBUF       = $5400              ; the stream, page-aligned for the player
+NBUF       = $5500              ; the stream, page-aligned for the player, after the module
 NEND       = $9000
-SBUF       = $5400              ; a read's sectors, two pages each
+SBUF       = $5500              ; a read's sectors, two pages each
 SECTORS    = 13
 FIELDLEN   = 411                ; a data field's nibbles and checksum nibble
 FIELDHI    = FIELDLEN - 256     ; those in its second page
@@ -39,7 +41,7 @@ DATAGAP    = 40                 ; nibbles to the data prologue at most
 TRIES      = 8
 
         .org $5000
-        .byte 'C', 'M', 3, 2    ; 13-sector, version 2
+        .byte 'C', 'M', 3, 6    ; 13-sector, version 6
         .word PROGVER
         .word modend - $5000
         .word 0                 ; the CRC, which the PC fills in
@@ -64,6 +66,7 @@ rvol     = $5F                  ; an address field: volume, track, sector,
 rtrk     = $60                  ; checksum
 rsct     = $61
 rchk     = $62
+nhalf    = $6B                  ; the half track nseek takes the arm to
 
 wtrack: lda #p_OPWRITE
         sta p_op
@@ -81,27 +84,18 @@ wtbad:  lda #p_ERRDRIVE
 wtshow: jsr nseek
         jsr p_protected
         bcs wtdone
-        lda #TRIES
-        sta ntry
-        lda #p_ACK
-wtask:  ldx #0
-        ldy #0
-        jsr p_sendack
-        jsr getnib
+        jsr nask
         bcc wtgot
-        jsr p_drain
-        dec ntry
-        beq wtlink
-        lda #p_NAK
-        jmp wtask
 wtlink: lda #p_ERRLINK
         sta p_err
         jmp p_opdone
 wtgot:  lda #>NBUF
         ldy #0
         jsr p_play
-        lda #1
+        lda #1                  ; the one stream of one, for the bar's end
+        sta p_count
         sta p_index
+        jsr p_showop            ; the bar at the track's end
 wtdone: jmp p_opdone
 
 ; rtrack: Read 13-sector track. Each sector's rstate is 0 when it isn't
@@ -339,13 +333,16 @@ snhdr:  lda nonehdr,x
 sechdr:  .byte $C1, <(FIELDLEN+3), >(FIELDLEN+3), CMDSEC13, $C1 ^ <(FIELDLEN+3) ^ >(FIELDLEN+3) ^ CMDSEC13
 nonehdr: .byte $C1, 1, 0, CMDSEC13, $C1 ^ 1 ^ CMDSEC13
 
-; nprep: an operation's fields cleared, and the drive and track from the
-; request. The carry is set when the drive isn't 1 or 2.
+; nprep: an operation's fields cleared, and the drive, the track and the
+; bar's percentages from the request. The carry is set when the drive isn't
+; 1 or 2.
 nprep:  lda #0
         sta p_err
         sta p_misses
         sta p_index
+        lda p_PKTBUF+4
         sta p_plo
+        lda p_PKTBUF+5
         sta p_phi
         lda p_PKTBUF
         sta p_drive
@@ -359,8 +356,11 @@ npbad:  sec
         rts
 
 ; nseek: the operation on the screen, the motor on and up to speed, and the
-; arm on the track.
-nseek:  jsr p_showop
+; arm on the track; nseekh: the same, to half track A.
+nseek:  lda p_track
+        asl a
+nseekh: sta nhalf
+        jsr p_showop
         lda p_spinning          ; a read or write just after the motor starts
         sta nspun               ; waits another 750 ms for the disk's speed
         jsr p_motoron
@@ -382,8 +382,7 @@ nsknown: ldx p_drive            ; an arm whose place isn't known goes to track 0
         lda #0
         sta p_target
         jsr p_stepto
-nstrack: lda p_track
-        asl a
+nstrack: lda nhalf
         sta p_target
         jmp p_stepto
 
@@ -461,6 +460,26 @@ gnstart: lda #<NBUF
         sta nsrc+1
         ldy #0
         ldx nlen+1
+        rts
+
+; nask: the stream requested with an Acknowledge, and again with a NAK when
+; it arrives damaged, TRIES times at most. C is set when it never arrives.
+nask:   lda #TRIES
+        sta ntry
+        lda #p_ACK
+naloop: ldx #0
+        ldy #0
+        jsr p_sendack
+        jsr getnib
+        bcc nagot
+        jsr p_drain
+        dec ntry
+        beq nafail
+        lda #p_NAK
+        jmp naloop
+nagot:  clc
+        rts
+nafail: sec
         rts
 
 rstate: .byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0

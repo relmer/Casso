@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "Ui/DiskInspector/ComparisonSession.h"
+#include "Ui/DiskInspector/InspectorPillRows.h"
 #include "Ui/DiskInspector/InspectorTableView.h"
 
 
@@ -24,7 +25,7 @@
 class DifferencesView : public InspectorTableView
 {
 public:
-    static constexpr int  kRowDip = 28;
+    static constexpr int  kRowDip = InspectorPillRows::kRowDip;
 
     DifferencesView (InspectorViewContext & context, ComparisonSession & session);
 
@@ -41,11 +42,10 @@ protected:
     void  PaintTop       (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, const RECT & top) override;
 
 private:
-    void  OnSort        (int column);
-    RECT  GetToggleRect (int group) const;
-    RECT  GetOptionRect (int option) const;
-    bool  IsOptionOn    (int option) const;
-    void  ToggleOption  (int option);
+    void  OnSort       (int column);
+    void  FlowPills    (IDxuiTextRenderer & text);
+    bool  IsOptionOn   (int option) const;
+    void  ToggleOption (int option);
 
     static constexpr int  kOptionCount = 3;
 
@@ -54,4 +54,6 @@ private:
     int                                               m_sortColumn   = -1;
     bool                                              m_isDescending = false;
     std::array<int, ComparisonText::kGroupCount>      m_counts       = {};
+    InspectorPillRows                                 m_pills;
+    int                                               m_topHeightPx  = 0;
 };

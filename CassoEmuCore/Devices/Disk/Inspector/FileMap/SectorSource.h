@@ -60,7 +60,7 @@ public:
     static int  GetBlockPhysical (int block, int half);
     static int  GetCpmPhysical   (int cpmSector) { return (3 * cpmSector) % kSectors; }
 
-    static bool  IsReadable (SectorResult result) { return result == SectorResult::Good || result == SectorResult::NotChecked; }
+    static bool  IsReadable (SectorResult result) { return result == SectorResult::Good || result == SectorResult::NotChecked || result == SectorResult::Unverified; }
 
 private:
     std::array<std::array<Sector, kSectors>, kTracks>  m_sectors           = {};

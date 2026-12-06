@@ -1,9 +1,14 @@
 #include "Pch.h"
 #include "../EhmTestHelper.h"
+#include "FakeRecycleBin.h"
+#include "../EmuTests/FakeDiskFileIo.h"
 #include "../EmuTests/FixtureProvider.h"
 #include "../UiTests/InMemoryFileSystem.h"
+#include "CassoExplorer/Model/DiskImageCatalog.h"
 #include "CassoExplorer/Model/TreeModel.h"
+#include "CassoLink/Session/CassoLinkBlockDevices.h"
 #include "Core/TextEncoding.h"
+#include "Devices/Disk/Archives/ContainerDiskFileIo.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -39,6 +44,57 @@ public:
 
         return std::string (bytes.begin(), bytes.end());
     }
+
+
+
+    //  The disk I/O of the test's in-memory files, as the catalog reads them.
+    struct FileSystemDiskIo : public FakeDiskFileIo
+    {
+        explicit FileSystemDiskIo (IFileSystem & fs) : m_fs (fs) {}
+
+        HRESULT  ReadAllBytes (const std::string & path, vector<Byte> & outBytes) override
+        {
+            std::string  content;
+            HRESULT      hr = m_fs.ReadAllText (TextEncoding::NarrowToWide (path), content);
+
+            outBytes.assign (content.begin(), content.end());
+
+            return hr;
+        }
+
+        HRESULT  Stat (const std::string & path, FileStamp & outStamp) override
+        {
+            std::string  content;
+            HRESULT      hr = m_fs.ReadAllText (TextEncoding::NarrowToWide (path), content);
+
+            outStamp = FileStamp { content.size(), 100 };
+
+            return hr;
+        }
+
+        bool  Exists (const std::string & path) override
+        {
+            return m_fs.Exists (TextEncoding::NarrowToWide (path));
+        }
+
+        IFileSystem  & m_fs;
+    };
+
+
+
+    //  The tree's images, read through a catalog over the test's files.
+    struct ImageCatalogRig
+    {
+        FileSystemDiskIo     io;
+        ContainerDiskFileIo  nested     { io };
+        DiskOperations       operations { nested };
+        DiskImageCatalog     catalog    { operations };
+
+        ImageCatalogRig (IFileSystem & fs, TreeModel & model) : io (fs)
+        {
+            model.GetImageNodes().SetCatalog (&catalog);
+        }
+    };
 
 
 
@@ -82,7 +138,8 @@ public:
     TEST_METHOD (Roots_CassoThisPcAndRecycleBin)
     {
         InMemoryFileSystem     fs;
-        TreeModel              model (fs);
+        HostFolderReader       hostFolders;
+        TreeModel              model (fs, hostFolders);
         std::vector<TreeNode>      roots;
         std::vector<TreeNode>      binChildren;
         TreeModel::NavPaneOptions  options;
@@ -112,10 +169,47 @@ public:
 
 
 
+    //  Roots read ahead of time are listed in place of the shell's, until a
+    //  refresh reads the shell again.
+    TEST_METHOD (ShellRoots_ReadAhead_AreListedInPlaceOfTheShells)
+    {
+        InMemoryFileSystem                fs;
+        HostFolderReader                  hostFolders;
+        TreeModel                         model (fs, hostFolders);
+        FakeRecycleBin                    shell;
+        std::vector<TreeNode>             roots;
+        IShellItemVerbs::ShellFolderItem  home  { L"::{HOME}", L"Home" };
+        IShellItemVerbs::ShellFolderItem  ahead { L"::{AHEAD}", L"Read ahead" };
+        auto                              hasLabel = [&roots] (const wchar_t * label)
+        {
+            return std::any_of (roots.begin(), roots.end(), [label] (const TreeNode & root) { return root.label == label; });
+        };
+
+        home.leading   = true;
+        ahead.leading  = true;
+        shell.navRoots = { home };
+
+        model.SetShellRoots ({ ahead }, {});
+        model.SetShellVerbs (&shell);
+        model.GetRoots (roots);
+
+        Assert::IsTrue  (hasLabel (L"Read ahead"));
+        Assert::IsFalse (hasLabel (L"Home"));
+
+        model.RefreshShellRoots();
+        model.GetRoots (roots);
+
+        Assert::IsTrue  (hasLabel (L"Home"), L"a refresh reads the shell");
+        Assert::IsFalse (hasLabel (L"Read ahead"));
+    }
+
+
+
     TEST_METHOD (CassoRoot_ListsKnownFoldersAndDimsTheMissingOne)
     {
         InMemoryFileSystem     fs;
-        TreeModel              model (fs);
+        HostFolderReader       hostFolders;
+        TreeModel              model (fs, hostFolders);
         std::vector<TreeNode>  nodes;
 
         SeedHost (fs);
@@ -137,7 +231,8 @@ public:
     TEST_METHOD (ThisPc_ListsStorageCardsAfterItsDrives)
     {
         InMemoryFileSystem     fs;
-        TreeModel              model (fs);
+        HostFolderReader       hostFolders;
+        TreeModel              model (fs, hostFolders);
         std::vector<TreeNode>  nodes;
 
         SeedHost (fs);
@@ -159,9 +254,10 @@ public:
     TEST_METHOD (ThisPc_LeavesOutADriveLetterTheCardNodeStandsFor)
     {
         InMemoryFileSystem     fs;
-        TreeModel              model (fs);
+        HostFolderReader       hostFolders;
+        TreeModel              model (fs, hostFolders);
         std::vector<TreeNode>  nodes;
-        StorageCardTreeEntry   card { L"\\.\PhysicalDrive2", L"Storage card (I:, Test, 64 MB)" };
+        StorageCardTreeEntry   card { L"\\\\.\\PhysicalDrive2", L"Storage card (I:, Test, 64 MB)" };
 
         SeedHost (fs);
         Configure (model);
@@ -181,7 +277,8 @@ public:
     TEST_METHOD (ThisPc_AnOpenStorageCardHasItsPartitionsAsChildren)
     {
         InMemoryFileSystem     fs;
-        TreeModel              model (fs);
+        HostFolderReader       hostFolders;
+        TreeModel              model (fs, hostFolders);
         std::vector<TreeNode>  nodes;
         StorageCardTreeEntry   card { L"\\\\.\\PhysicalDrive2", L"Storage card (Test, 64 MB)" };
         std::wstring           cardId;
@@ -200,7 +297,72 @@ public:
         Assert::AreEqual ((size_t) 2, nodes.size());
         Assert::AreEqual (std::wstring (L"Partition 2: CARD2 (32 MB)"), nodes[1].label);
         Assert::IsTrue   (nodes[1].location == Location::MakeDiskImage (L"\\\\.\\PhysicalDrive2|#2.po"));
-        Assert::IsFalse  (nodes[1].canExpand);
+        Assert::IsTrue   (nodes[1].canExpand);
+    }
+
+
+
+    TEST_METHOD (ThisPc_ACardPartitionHasItsDirectoriesAsChildren)
+    {
+        InMemoryFileSystem     fs;
+        HostFolderReader       hostFolders;
+        TreeModel              model (fs, hostFolders);
+        FakeDiskFileIo         io;
+        DiskOperations         operations { io };
+        DiskImageCatalog       catalog    { operations };
+        std::vector<TreeNode>  nodes;
+        StorageCardTreeEntry   card { L"\\\\.\\PhysicalDrive2", L"Storage card (Test, 64 MB)" };
+        std::string            content = FixtureContent ("CassoExplorer/prodos.po");
+        std::wstring           id;
+
+        Configure (model);
+        model.GetImageNodes().SetCatalog (&catalog);
+        io.files["\\\\.\\PhysicalDrive2|#1.po"] = std::vector<Byte> (content.begin(), content.end());
+        card.partitions = { { L"#1.po", L"Partition 1: CARD1 (32 MB)" } };
+        model.SetStorageCards ({ card });
+
+        AssertSucceeded (model.GetChildren (TreeModel::kThisPcRootId, nodes));
+        id = nodes.back().id;
+        AssertSucceeded (model.GetChildren (id, nodes));
+        id = nodes[0].id;
+        AssertSucceeded (model.GetChildren (id, nodes));
+
+        Assert::AreEqual ((size_t) 1, nodes.size());
+        Assert::AreEqual (std::wstring (L"SUBDIR"), nodes[0].label);
+        Assert::IsTrue   (nodes[0].location == Location::MakeDiskDirectory (L"\\\\.\\PhysicalDrive2|#1.po", "SUBDIR"));
+    }
+
+
+
+    TEST_METHOD (ReadImageNode_LeavesAStorageCardUnread)
+    {
+        InMemoryFileSystem     fs;
+        HostFolderReader       hostFolders;
+        TreeModel              model (fs, hostFolders);
+        FakeDiskFileIo         io;
+        DiskOperations         operations { io };
+        DiskImageCatalog       catalog    { operations };
+        std::vector<TreeNode>  nodes;
+        StorageCardTreeEntry   card { L"\\\\.\\PhysicalDrive5", L"Storage card (Test, 64 MB)" };
+        TreeNode               cardNode;
+
+        SeedHost (fs);
+        Configure (model);
+        model.GetImageNodes().SetCatalog (&catalog);
+        card.partitions = { { L"#1.po", L"Partition 1: CARD1 (32 MB)" } };
+        model.SetStorageCards ({ card });
+
+        AssertSucceeded (model.GetChildren (TreeModel::kThisPcRootId, nodes));
+        cardNode = nodes.back();
+
+        AssertSucceeded (model.ReadImageNode (cardNode));
+
+        Assert::IsTrue  (cardNode.loadError.empty(), cardNode.loadError.c_str());
+        Assert::IsFalse (cardNode.broken, L"a card that is not open is not a broken image");
+        Assert::IsTrue  (cardNode.canExpand);
+
+        AssertSucceeded (model.GetChildren (cardNode.id, nodes));
+        Assert::AreEqual ((size_t) 1, nodes.size());
     }
 
 
@@ -208,8 +370,11 @@ public:
     TEST_METHOD (Folder_ListsSubfoldersThenImagesAndNotPlainFiles)
     {
         InMemoryFileSystem     fs;
-        TreeModel              model (fs);
+        HostFolderReader       hostFolders;
+        TreeModel              model (fs, hostFolders);
+        ImageCatalogRig        images (fs, model);
         std::vector<TreeNode>  nodes;
+        std::vector<TreeNode>  children;
 
         SeedHost (fs);
         Configure (model);
@@ -223,19 +388,21 @@ public:
         Assert::AreEqual (std::wstring (L"notadisk.dsk"), nodes[2].label);
         Assert::AreEqual (std::wstring (L"prodos.po"),    nodes[3].label);
 
-        //  DOS 3.3: an image with no children and no error.
-        Assert::IsTrue  (nodes[1].kind == TreeNode::Kind::DiskImage);
-        Assert::IsFalse (nodes[1].canExpand);
-        Assert::IsTrue  (nodes[1].loadError.empty());
+        //  An image isn't read until it is expanded, so each has an expander.
+        Assert::IsTrue (nodes[1].kind == TreeNode::Kind::DiskImage);
+        Assert::IsTrue (nodes[1].canExpand);
+        Assert::IsTrue (nodes[2].canExpand);
+        Assert::IsTrue (nodes[3].canExpand);
+        Assert::IsTrue (nodes[3].location == Location::MakeDiskImage (L"C:\\Disks\\prodos.po"));
 
-        //  Not a disk: no affordance, and the loader's reason to show.
-        Assert::IsFalse (nodes[2].canExpand);
-        Assert::IsTrue  (nodes[2].loadError.starts_with (L"notadisk.dsk is "));
-        Assert::IsTrue  (nodes[2].loadError.find (L"143,360 bytes") != std::wstring::npos, L"The size a .dsk image has, as the list gives it");
-
-        //  ProDOS: the subdirectory is a child.
-        Assert::IsTrue  (nodes[3].canExpand);
-        Assert::IsTrue  (nodes[3].location == Location::MakeDiskImage (L"C:\\Disks\\prodos.po"));
+        //  Expanded: DOS 3.3 and the file that isn't a disk have no children,
+        //  and ProDOS has its subdirectory.
+        AssertSucceeded (model.GetChildren (nodes[1].id, children));
+        Assert::IsTrue  (children.empty());
+        AssertSucceeded (model.GetChildren (nodes[2].id, children));
+        Assert::IsTrue  (children.empty());
+        AssertSucceeded (model.GetChildren (nodes[3].id, children));
+        Assert::IsFalse (children.empty());
     }
 
 
@@ -243,7 +410,8 @@ public:
     TEST_METHOD (NetworkFolder_IsReadThroughTheFetchAndNothingIsKeptWhilePending)
     {
         InMemoryFileSystem     fs;
-        TreeModel              model (fs);
+        HostFolderReader       hostFolders;
+        TreeModel              model (fs, hostFolders);
         std::vector<TreeNode>  nodes;
         bool                   arrived = false;
         int                    fetches = 0;
@@ -281,7 +449,9 @@ public:
     TEST_METHOD (ProDosImage_ChildrenAreItsDirectories_Dos33HasNone)
     {
         InMemoryFileSystem     fs;
-        TreeModel              model (fs);
+        HostFolderReader       hostFolders;
+        TreeModel              model (fs, hostFolders);
+        ImageCatalogRig        images (fs, model);
         std::vector<TreeNode>  folder;
         std::vector<TreeNode>  prodos;
         std::vector<TreeNode>  dos33;
@@ -310,7 +480,9 @@ public:
     TEST_METHOD (ProDosDirectory_ChildrenAreTheDirectoriesInsideIt)
     {
         InMemoryFileSystem     fs;
-        TreeModel              model (fs);
+        HostFolderReader       hostFolders;
+        TreeModel              model (fs, hostFolders);
+        ImageCatalogRig        images (fs, model);
         std::vector<TreeNode>  folder;
         std::vector<TreeNode>  image;
         std::vector<TreeNode>  inside;
@@ -347,7 +519,9 @@ public:
     TEST_METHOD (ProDosDirectory_ADuplicateNameStillReachesTheDirectory)
     {
         InMemoryFileSystem     fs;
-        TreeModel              model (fs);
+        HostFolderReader       hostFolders;
+        TreeModel              model (fs, hostFolders);
+        ImageCatalogRig        images (fs, model);
         std::vector<TreeNode>  folder;
         std::vector<TreeNode>  image;
         std::vector<TreeNode>  plain;
@@ -375,7 +549,8 @@ public:
     TEST_METHOD (Children_AreFetchedOnceUntilInvalidated)
     {
         InMemoryFileSystem     fs;
-        TreeModel              model (fs);
+        HostFolderReader       hostFolders;
+        TreeModel              model (fs, hostFolders);
         std::vector<TreeNode>  first;
         std::vector<TreeNode>  second;
         std::wstring           id = TreeModel::MakeFolderId (true, kDisks);
@@ -396,11 +571,42 @@ public:
     }
 
 
+    TEST_METHOD (HostListing_StaysCurrentUntilANodeChanges)
+    {
+        InMemoryFileSystem     fs;
+        HostFolderReader       hostFolders;
+        TreeModel              model (fs, hostFolders);
+        std::vector<TreeNode>  nodes;
+        std::wstring           id = TreeModel::MakeFolderId (true, kDisks);
+
+        SeedHost (fs);
+        Configure (model);
+
+        Assert::IsFalse (model.IsHostListingCurrent (id), L"nothing is cached before the first listing");
+
+        AssertSucceeded (model.GetChildren (id, nodes));
+        Assert::IsTrue  (model.IsHostListingCurrent (id));
+
+        AssertSucceeded (fs.WriteAllText (L"C:\\Disks\\readme.txt", "written again"));
+        AssertSucceeded (fs.WriteAllText (L"C:\\Disks\\notes.txt",  "a new plain file"));
+        Assert::IsTrue  (model.IsHostListingCurrent (id), L"plain files aren't tree nodes");
+
+        AssertSucceeded (fs.WriteAllText (L"C:\\Disks\\New\\x.txt", "x"));
+        Assert::IsFalse (model.IsHostListingCurrent (id), L"a new subfolder is a new node");
+
+        model.Invalidate (id);
+        AssertSucceeded (model.GetChildren (id, nodes));
+        AssertSucceeded (fs.WriteAllText (L"C:\\Disks\\more.po", "an image by its extension"));
+        Assert::IsFalse (model.IsHostListingCurrent (id), L"a new disk image is a new node");
+    }
+
+
 
     TEST_METHOD (ThisPc_ListsDrivesAndTheirFolders)
     {
         InMemoryFileSystem     fs;
-        TreeModel              model (fs);
+        HostFolderReader       hostFolders;
+        TreeModel              model (fs, hostFolders);
         std::vector<TreeNode>  drives;
         std::vector<TreeNode>  folders;
 
@@ -426,10 +632,6 @@ public:
     {
         Assert::AreNotEqual (TreeModel::MakeFolderId (true, kDisks), TreeModel::MakeFolderId (false, kDisks));
         Assert::AreNotEqual (TreeModel::MakeImageId (true, L"C:\\a.dsk"), TreeModel::MakeImageId (false, L"C:\\a.dsk"));
-        Assert::IsTrue      (TreeModel::IsSupportedImage (L"GAME.WOZ"));
-        Assert::IsTrue      (TreeModel::IsSupportedImage (L"disk.po"));
-        Assert::IsFalse     (TreeModel::IsSupportedImage (L"notes.txt"));
-        Assert::IsFalse     (TreeModel::IsSupportedImage (L"noext"));
     }
 
 
@@ -473,7 +675,8 @@ public:
     TEST_METHOD (Links_FollowThisPc_AsRoots_AfterCassoLink)
     {
         InMemoryFileSystem     fs;
-        TreeModel              model (fs);
+        HostFolderReader       hostFolders;
+        TreeModel              model (fs, hostFolders);
         std::vector<TreeNode>  roots;
 
         model.SetLinks (TwoLinks());
@@ -495,7 +698,8 @@ public:
     TEST_METHOD (AnAdtProServer_ListsItsFolder)
     {
         InMemoryFileSystem     fs;
-        TreeModel              model (fs);
+        HostFolderReader       hostFolders;
+        TreeModel              model (fs, hostFolders);
         std::vector<TreeNode>  nodes;
         LinkTreeEntry          server;
 
@@ -517,7 +721,8 @@ public:
     TEST_METHOD (CassoLink_ListsTheFullSendFolder_OnceItExists)
     {
         InMemoryFileSystem     fs;
-        TreeModel              model (fs);
+        HostFolderReader       hostFolders;
+        TreeModel              model (fs, hostFolders);
         std::vector<TreeNode>  nodes;
         LinkTreeEntry          apple;
 
@@ -542,7 +747,8 @@ public:
     TEST_METHOD (ATransfer_MarksTheConnectionAndItsReceivingFolder)
     {
         InMemoryFileSystem         fs;
-        TreeModel                  model (fs);
+        HostFolderReader           hostFolders;
+        TreeModel                  model (fs, hostFolders);
         LinkTreeEntry              apple;
         LinkTreeEntry              server;
         std::vector<TreeNode>      roots;
@@ -590,7 +796,8 @@ public:
     TEST_METHOD (IsLinkFolder_MatchesTheFullSendFolderAndAnAdtProServersFolder)
     {
         InMemoryFileSystem  fs;
-        TreeModel           model (fs);
+        HostFolderReader    hostFolders;
+        TreeModel           model (fs, hostFolders);
         LinkTreeEntry       server;
 
         server.name   = L"ADTPro server on COM3";
@@ -607,7 +814,8 @@ public:
     TEST_METHOD (AConnection_DoesNotListTheFullSendFolder)
     {
         InMemoryFileSystem     fs;
-        TreeModel              model (fs);
+        HostFolderReader       hostFolders;
+        TreeModel              model (fs, hostFolders);
         std::vector<TreeNode>  nodes;
         LinkTreeEntry          apple;
 
@@ -627,7 +835,8 @@ public:
     TEST_METHOD (CassoLink_ListsEveryLink_UnderIdsOfItsOwn)
     {
         InMemoryFileSystem     fs;
-        TreeModel              model (fs);
+        HostFolderReader       hostFolders;
+        TreeModel              model (fs, hostFolders);
         std::vector<TreeNode>  links;
 
         model.SetLinks (TwoLinks());
@@ -652,7 +861,8 @@ public:
     TEST_METHOD (LinkCopies_ListTheSameDrives_UnderTheirOwnIds)
     {
         InMemoryFileSystem     fs;
-        TreeModel              model (fs);
+        HostFolderReader       hostFolders;
+        TreeModel              model (fs, hostFolders);
         std::vector<TreeNode>  drives;
         std::wstring           name;
         int                    slot  = 0;
@@ -675,7 +885,8 @@ public:
     TEST_METHOD (Links_ListTheirDrives_WithSlotDriveAndVolume)
     {
         InMemoryFileSystem     fs;
-        TreeModel              model (fs);
+        HostFolderReader       hostFolders;
+        TreeModel              model (fs, hostFolders);
         std::vector<TreeNode>  drives;
 
         model.SetLinks (TwoLinks());
@@ -683,11 +894,108 @@ public:
 
         Assert::AreEqual ((size_t) 2, drives.size());
         Assert::IsTrue   (drives[0].kind == TreeNode::Kind::AppleDrive);
-        Assert::AreEqual (std::wstring (L"Slot 6, Drive 1 (DOS 3.3 volume 254)"), drives[0].label);
+        Assert::AreEqual (std::wstring (L"5.25 drive (140K) S6,D1: DOS 3.3 volume 254"), drives[0].label);
         Assert::AreEqual (std::wstring (L"link:Apple II (COM3)|6,1"), drives[0].id);
         Assert::IsTrue   (drives[0].location == Location::MakeAppleDrive (L"link:Apple II (COM3)|6,1", std::string()));
-        Assert::AreEqual (std::wstring (L"Slot 6, Drive 2 (no disk or unformatted)"), drives[1].label);
+        Assert::AreEqual (std::wstring (L"5.25 drive (140K) S6,D2 (no disk or unformatted)"), drives[1].label);
         Assert::IsFalse  (drives[1].missing, L"a drive with no readable disk can be formatted, so it is not dimmed");
+    }
+
+
+
+
+    //  A linked Apple's drives are listed in the Apple's order: by slot, then
+    //  by drive or unit, whatever order the link found them in.
+    TEST_METHOD (Links_ListTheirDrives_InTheApplesOrder)
+    {
+        InMemoryFileSystem          fs;
+        HostFolderReader            hostFolders;
+        TreeModel                   model (fs, hostFolders);
+        std::vector<LinkTreeEntry>  links = TwoLinks();
+        std::vector<TreeNode>       drives;
+        LinkTreeEntry::Drive        unit;
+
+        unit.isBlockDevice = true;
+        unit.slot          = 5;
+        unit.blocks        = 1600;
+
+        for (int number : { 3, 1, 2 })
+        {
+            unit.unit  = number;
+            unit.drive = 2 + number;
+            links[0].drives.push_back (unit);
+        }
+
+        model.SetLinks (links);
+        AssertSucceeded (model.GetChildren (L"link:Apple II (COM3)", drives));
+
+        Assert::AreEqual ((size_t) 5, drives.size());
+        Assert::AreEqual (std::wstring (L"Disk (800K) S5,D1"),       drives[0].label);
+        Assert::AreEqual (std::wstring (L"Disk (800K) S5,D2"),       drives[1].label);
+        Assert::AreEqual (std::wstring (L"Disk (800K) S5, Unit 3"),  drives[2].label);
+        Assert::IsTrue   (drives[3].label.starts_with (L"5.25 drive (140K) S6,D1"));
+    }
+
+
+
+
+    TEST_METHOD (ADriveWithA13SectorDisk_IsLabeledSo)
+    {
+        LinkTreeEntry::Drive  drive;
+
+        drive.drive          = 2;
+        drive.thirteenSector = true;
+
+        Assert::AreEqual (std::wstring (L"5.25 drive (140K) S6,D2 (13-sector disk)"), TreeModel::GetLinkDriveLabel (drive));
+    }
+
+
+
+
+    //  A block device is labeled with its type, its size and where DOS and
+    //  BASIC.SYSTEM find it. A slot's third unit has no S,D.
+    TEST_METHOD (ABlockDevice_IsLabeledWithItsTypeSizeAndPlace)
+    {
+        LinkTreeEntry::Drive  drive;
+
+        drive.isBlockDevice = true;
+        drive.isSmartPort   = true;
+        drive.slot          = 5;
+        drive.unit          = 1;
+        drive.blocks        = 1600;
+        drive.kind          = 0x01;
+        drive.device        = L"UNIDISK 3.5";
+        drive.volume        = L"/CASSOLINK";
+
+        Assert::AreEqual (std::wstring (L"UniDisk 3.5 (800K) S5,D1: /CASSOLINK"), TreeModel::GetLinkDriveLabel (drive));
+        Assert::AreEqual (std::wstring (L"Slot 5, SmartPort unit 1"),          TreeModel::GetLinkDriveTip (drive));
+
+        drive.device = L"DISK 3.5";
+        drive.unit   = 3;
+        drive.volume.clear();
+        Assert::AreEqual (std::wstring (L"Apple 3.5 (800K) S5, Unit 3"), TreeModel::GetLinkDriveLabel (drive));
+
+        drive.isSmartPort = false;
+        drive.kind        = 0xFF;
+        drive.device.clear();
+        drive.slot        = 7;
+        drive.unit        = 2;
+        drive.blocks      = 280;
+        Assert::AreEqual (std::wstring (L"5.25 drive (140K) S7,D2"), TreeModel::GetLinkDriveLabel (drive));
+        Assert::AreEqual (std::wstring (L"Slot 7, ProDOS drive 2"),   TreeModel::GetLinkDriveTip (drive));
+
+        drive.isSmartPort = true;
+        drive.kind        = 0x02;
+        drive.device      = L"PROFILE";
+        drive.unit        = 1;
+        drive.blocks      = 9728;
+        Assert::AreEqual (std::wstring (L"ProFile (5 MB) S7,D1"), TreeModel::GetLinkDriveLabel (drive));
+
+        drive.isInternal = true;
+        drive.kind       = 0x01;
+        drive.device     = L"DISK 3.5";
+        drive.blocks     = 1600;
+        Assert::AreEqual (std::wstring (L"Internal Apple 3.5 (800K) S7,D1"), TreeModel::GetLinkDriveLabel (drive));
     }
 
 
@@ -695,7 +1003,8 @@ public:
     TEST_METHOD (Links_WithNoAppleReplying_HaveNoChildren_AndTheirStateIsForTheList)
     {
         InMemoryFileSystem     fs;
-        TreeModel              model (fs);
+        HostFolderReader       hostFolders;
+        TreeModel              model (fs, hostFolders);
         std::vector<TreeNode>  children;
         std::wstring           status;
 
@@ -712,7 +1021,8 @@ public:
     TEST_METHOD (Links_SetAgain_ListTheirDrivesAgain)
     {
         InMemoryFileSystem          fs;
-        TreeModel                   model (fs);
+        HostFolderReader            hostFolders;
+        TreeModel                   model (fs, hostFolders);
         std::vector<TreeNode>       children;
         std::vector<LinkTreeEntry>  links = TwoLinks();
 
@@ -725,7 +1035,7 @@ public:
         AssertSucceeded (model.GetChildren (L"link:Apple II (Casso)", children));
 
         Assert::AreEqual ((size_t) 1, children.size());
-        Assert::AreEqual (std::wstring (L"Slot 6, Drive 1 (LINKED)"), children[0].label);
+        Assert::AreEqual (std::wstring (L"5.25 drive (140K) S6,D1: LINKED"), children[0].label);
     }
 
 
@@ -745,7 +1055,24 @@ public:
         Assert::AreEqual (0, drive, L"a root has no drive");
 
         Assert::IsFalse  (TreeModel::TryParseLinkId (L"link:Apple|9,1", name, slot, drive));
+        Assert::IsFalse  (TreeModel::TryParseLinkId (L"link:Apple|6,0", name, slot, drive));
         Assert::IsFalse  (TreeModel::TryParseLinkId (L"pc:C:\\", name, slot, drive));
+    }
+
+
+
+    //  A 3.5-inch drive is numbered from CassoLinkBlockDevices::kFirstDrive.
+    TEST_METHOD (LinkIds_RoundTrip_ForA35InchDrive)
+    {
+        std::wstring  name;
+        int           slot  = 0;
+        int           drive = 0;
+
+
+
+        Assert::IsTrue   (TreeModel::TryParseLinkId (TreeModel::MakeLinkDriveId (L"Apple", 5, CassoLinkBlockDevices::kFirstDrive + 1), name, slot, drive));
+        Assert::AreEqual (5, slot);
+        Assert::AreEqual (CassoLinkBlockDevices::kFirstDrive + 1, drive);
     }
 
 

@@ -54,7 +54,7 @@ class DxuiPropertySheet : public DxuiWindow
 {
 public:
     DxuiPropertySheet  () = default;
-    ~DxuiPropertySheet () override = default;
+    ~DxuiPropertySheet () override;
 
     int   GetActiveIndex () const { return m_active; }
     void  SetActivePage  (int index);
@@ -206,6 +206,7 @@ protected:
     void     OnDialogKeyHandled    (IDxuiControl * focused) override;
     bool     TryGetMaxClientSizePx (SIZE & outSizePx) const override;
     bool     TryGetMaxTrackSizePx  (SIZE & outSizePx) const override;
+    bool     TryGetMinClientSizePx (SIZE & outSizePx) const override;
 
     //
     //  Commit hooks (Template Method). The button row calls these so a
@@ -256,6 +257,7 @@ private:
     RECT                             m_lastBoundsPx = {};
     DxuiDpiScaler                    m_lastScaler;
     bool                             m_haveLayout   = false;
+    bool                             m_tabsMeasured = false;   // the last Layout measured the tab labels with a text renderer
 
     // Button-row customization (see SetApplyVisible / SetOkText /
     // SetOkWidthDip). Honored at OnCreate and by Layout's reflow.

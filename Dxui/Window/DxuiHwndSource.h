@@ -14,6 +14,7 @@ class DxuiPopupHost;
 class DxuiPopupMenu;
 class IDxuiHostClient;
 class DxuiCaptionBar;
+struct DxuiTitleChip;
 class DxuiTooltip;
 
 // Opaque declaration rather than including IDxuiHostClient.h: this header keeps
@@ -494,6 +495,8 @@ public:
     //  the consumer can lay its own content out beneath it.
     //
     void  SetTitle           (const std::wstring & title, size_t markAt = std::wstring::npos);
+    void  SetTitle           (const std::wstring & title, const std::vector<size_t> & marks);
+    void  SetTitleChips      (const std::vector<DxuiTitleChip> & chips);
     void  SetCaptionIcon     (std::vector<uint32_t> bgraPremul, int widthPx, int heightPx);
     int   GetCaptionHeightPx () const;
 
@@ -501,6 +504,16 @@ public:
     //  area. Lay a scrollbar out past it. 0 for a window that isn't resizable
     //  or is maximized.
     int   GetResizeBorderPx  () const;
+
+    //  Resizes the swap chain and lays out the root for a client size the
+    //  window is about to take, so a frame at that size can be presented before
+    //  the window grows. The next WM_SIZE at that size skips the resize.
+    void  PrepareClientSize  (UINT widthPx, UINT heightPx);
+
+    //  Waits until the last presented frame is displayed, bounded to a few
+    //  compositions. Call after presenting a prepared frame and before the
+    //  window grows.
+    void  WaitForFrameShown  ();
 
     // Hides the host-owned caption strip outright (fullscreen
     // presentations): it stops painting, reserves no height, and routes no
@@ -806,7 +819,12 @@ public:
     //
     static LRESULT  KindToHt            (DxuiHitTestKind kind);
     HRESULT         ShowSystemMenu      (POINT ptScreen);
+    void            ClickWindowIcon     (POINT ptScreen);
     bool            IsSystemMenuDropped () const;
+
+    //  A frame of the content last painted under the top layer hook's
+    //  drawing. False, with nothing drawn, when the window has to be painted.
+    bool            PaintTopLayer       ();
     POINT           GetSystemMenuPoint  () const;
     HMENU           GetWindowSystemMenu () const;
     static HMENU    DropSystemMenuStyle (HWND hwnd);
@@ -878,6 +896,7 @@ private:
     void     ReleaseRenderResources    ();
     HRESULT  CreateBackBufferRtv       ();
     void     ReleaseBackBufferRtv      ();
+    void     ResizeSwapChain           (UINT widthPx, UINT heightPx);
     void     PaintPump                 ();
     void     ApplyDwmConfiguration     ();
 
@@ -958,6 +977,7 @@ private:
     static constexpr LONG    s_kExtendFrameInsetPx   = 1;
     static constexpr size_t  s_kPopupPoolInitialSize = 3;
     static constexpr DWORD   s_kFrameWaitMs          = 50;   // three frames at 60 Hz; see WaitForFrameSlot
+    static constexpr int     s_kMaxShownWaits        = 4;    // compositions; see WaitForFrameShown
 
     // Distinct per-instance window class names — every Create()
     // generates a fresh class so multiple host windows in one
@@ -1009,6 +1029,10 @@ private:
     DxuiPanel *                       m_rootRef            = nullptr;
     std::unique_ptr<DxuiCaptionBar>   m_caption;
     bool                              m_captionVisible     = true;
+
+    //  The client size PrepareClientSize resized the swap chain for, until
+    //  the WM_SIZE that matches it, or zero.
+    SIZE                              m_preparedClientPx   = {};
 
     //  The last Alt key-down was a shortcut the client took, so the character
     //  that follows it is not a mnemonic.

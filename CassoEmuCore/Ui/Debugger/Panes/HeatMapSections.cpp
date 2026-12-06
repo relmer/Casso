@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "Core/IntRange.h"
 #include "Ui/Debugger/Panes/HeatMapSections.h"
 #include "Core/TextEncoding.h"
 #include "Debugger/HeatMapRangeSets.h"
@@ -167,7 +168,7 @@ int HeatMapSections::GetColumnsOf (int columns, int count)
         fitted *= 2;
     }
 
-    return std::max (1, std::min (fitted, columns));
+    return IntRange::Limit (fitted, columns, 1);
 }
 
 

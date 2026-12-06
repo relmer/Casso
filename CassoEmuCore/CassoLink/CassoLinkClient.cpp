@@ -10,7 +10,8 @@
 //
 //  CassoLinkClient::HasLowercase
 //
-//  $FBB3 is 6 on a //e, a //c and a IIgs, and $38 on a ][ and a ][+.
+//  $FBB3 is 6 on a //e, a //c and a IIgs, and $38 on a ][ and a ][+. The
+//  Apple ///'s console has small letters.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -20,7 +21,7 @@ bool CassoLinkClient::HasLowercase() const
 
 
 
-    return hasRomId && romId[0] == kFamilyIIe;
+    return isSos || (hasRomId && romId[0] == kFamilyIIe);
 }
 
 
@@ -32,7 +33,7 @@ bool CassoLinkClient::HasLowercase() const
 //  CassoLinkClient::GetModelName
 //
 //  From the identification bytes Apple's technical notes list for each
-//  model.
+//  model. The SOS program sends zeros in their place.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -44,6 +45,11 @@ std::wstring CassoLinkClient::GetModelName() const
 
 
 
+    if (isSos)
+    {
+        return L"Apple ///";
+    }
+
     if (!hasRomId)
     {
         return std::wstring();
@@ -51,7 +57,13 @@ std::wstring CassoLinkClient::GetModelName() const
 
     if (family == 0x38)
     {
-        return (romId[3] == 0xAD) ? L"Apple ][" : L"Apple ][+";
+        return L"Apple ][";
+    }
+
+    // $FBB3 is $EA on a ][+, which has $AD at $FB1E as the ][ does.
+    if (family == 0xEA)
+    {
+        return L"Apple ][+";
     }
 
     if (family != 0x06)
@@ -78,4 +90,54 @@ std::wstring CassoLinkClient::GetModelName() const
         case 0x05:  return L"Apple //c Plus";
         default:    return L"Apple //c";
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkClient::GetSlotCards
+//
+//  By the signature bytes ProDOS and Pascal check: $20 $00 $03 is a block
+//  device's firmware, whose $Cn07 is $3C on a Disk II and $00 on a
+//  SmartPort controller, and $38 $18 at $Cn05 and $Cn07 is Pascal 1.1
+//  firmware, as a serial or parallel card has. Any other bytes are an empty
+//  slot or a card with neither.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string CassoLinkClient::GetSlotCards() const
+{
+    std::string  cards;
+
+
+
+    if (!hasSlotIds)
+    {
+        return cards;
+    }
+
+    for (size_t slot = 0; slot < 7; slot++)
+    {
+        const Byte  * id   = &slotIds[slot * 4];
+        const char  * card = nullptr;
+
+        if (id[0] == 0x20 && id[1] == 0x00 && id[2] == 0x03)
+        {
+            card = (id[3] == 0x3C) ? "Disk II" : (id[3] == 0x00) ? "SmartPort" : "block device";
+        }
+        else if (id[2] == 0x38 && id[3] == 0x18)
+        {
+            card = "Pascal firmware card";
+        }
+
+        if (card != nullptr)
+        {
+            cards += std::format ("{}{}: {}", cards.empty() ? "" : ", ", slot + 1, card);
+        }
+    }
+
+    return cards;
 }

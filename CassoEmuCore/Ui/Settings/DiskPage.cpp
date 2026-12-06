@@ -68,7 +68,6 @@ DiskPage::DiskPage (std::wstring title)
 
 
     m_diskHeading.SetText        (L"Disk drives");
-    m_wpLabel.SetText            (L"Write protect:");
     m_writeModeLabel.SetText     (L"Write mode:");
     m_audioLabel.SetText         (L"Drive audio:");
     m_mechLabel.SetText          (L"Mechanism:");
@@ -84,7 +83,6 @@ DiskPage::DiskPage (std::wstring title)
     m_tapeIdleStopLabel.SetText  (L"Stop when loading ends:");
     m_tapeWavFormatLabel.SetText (L"New tape WAV format:");
 
-    Adopt (m_wpLabel);
     Adopt (m_writeModeLabel);
     Adopt (m_audioLabel);
     Adopt (m_mechLabel);
@@ -117,10 +115,6 @@ DiskPage::DiskPage (std::wstring title)
     Adopt (m_tapeIdleStopLabel);
     Adopt (m_tapeWavFormatLabel);
     Adopt (m_tapeWavFormatInfo);
-    for (DxuiCheckbox & checkbox : m_writeProtect)
-    {
-        Adopt (checkbox);
-    }
 
     Adopt (m_motorVol);
     Adopt (m_headVol);
@@ -188,7 +182,6 @@ void DiskPage::SetState (SettingsPanelState * state)
 
 void DiskPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
 {
-    UINT dpi          = scaler.GetDpi();
     int  pad          = scaler.ToPx (s_kPagePadDp);
     int  rowHeight    = scaler.ToPx (s_kRowHeightDp);
     int  labelWidth   = GetLabelColumnPx (scaler);
@@ -207,13 +200,6 @@ void DiskPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
 
 
     m_diskHeading.SetRect (MakeRect (x, y, right - x, rowHeight));
-    y += rowHeight + sectionGap;
-
-    m_wpLabel.SetRect (MakeRect (x, y, labelWidth, rowHeight));
-    m_writeProtect[0].SetRect (MakeRect (controlsX,                y, checkWidth, rowHeight));
-    m_writeProtect[0].SetLabel (L"Drive 1");
-    m_writeProtect[1].SetRect (MakeRect (controlsX + checkWidth,   y, checkWidth, rowHeight));
-    m_writeProtect[1].SetLabel (L"Drive 2");
     y += rowHeight + sectionGap;
 
     m_writeModeLabel.SetRect (MakeRect (x, y, labelWidth, rowHeight));
@@ -311,40 +297,37 @@ void DiskPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
     m_reset.SetLabel (L"Restore defaults");
     m_reset.Layout   (MakeRect (controlsX, y, resetW, rowHeight));
 
-    m_wpLabel.SetDpi         (dpi);
-    m_writeModeLabel.SetDpi  (dpi);
-    m_audioLabel.SetDpi      (dpi);
-    m_mechLabel.SetDpi       (dpi);
-    m_writeMode.SetDpi       (dpi);
-    m_mechanism.SetDpi       (dpi);
-    m_driveAudio.SetDpi      (dpi);
-    m_fastTape.SetDpi        (dpi);
-    m_tapeAutoStop.SetDpi    (dpi);
-    m_tapeVolume.SetDpi      (dpi);
-    m_tapeVolumeLabel.SetDpi (dpi);
-    m_tapeAutoStopLabel.SetDpi (dpi);
-    m_tapeIdleStop.SetDpi      (dpi);
-    m_tapeIdleStopLabel.SetDpi (dpi);
-    m_tapeWavFormat.SetDpi      (dpi);
-    m_tapeWavFormatLabel.SetDpi (dpi);
-    m_tapeWavFormatInfo.SetDpi  (dpi);
-    m_tapeLabel.SetDpi       (dpi);
-    m_diskHeading.SetDpi     (dpi);
-    m_tapeHeading.SetDpi     (dpi);
-    m_tapeDivider.SetDpi     (dpi);
-    m_writeProtect[0].SetDpi (dpi);
-    m_writeProtect[1].SetDpi (dpi);
-    m_motorLabel.SetDpi      (dpi);
-    m_headLabel.SetDpi       (dpi);
-    m_doorLabel.SetDpi       (dpi);
-    m_panOneLabel.SetDpi     (dpi);
-    m_panTwoLabel.SetDpi     (dpi);
-    m_motorVol.SetDpi        (dpi);
-    m_headVol.SetDpi         (dpi);
-    m_doorVol.SetDpi         (dpi);
-    m_panOne.SetDpi          (dpi);
-    m_panTwo.SetDpi          (dpi);
-    m_reset.SetDpi           (dpi);
+    m_writeModeLabel.Layout (m_writeModeLabel.GetBounds(), scaler);
+    m_audioLabel.Layout (m_audioLabel.GetBounds(), scaler);
+    m_mechLabel.Layout (m_mechLabel.GetBounds(), scaler);
+    m_writeMode.Layout (m_writeMode.GetBounds(), scaler);
+    m_mechanism.Layout (m_mechanism.GetBounds(), scaler);
+    m_driveAudio.Layout (m_driveAudio.GetBounds(), scaler);
+    m_fastTape.Layout (m_fastTape.GetBounds(), scaler);
+    m_tapeAutoStop.Layout (m_tapeAutoStop.GetBounds(), scaler);
+    m_tapeVolume.Layout (m_tapeVolume.GetBounds(), scaler);
+    m_tapeVolumeLabel.Layout (m_tapeVolumeLabel.GetBounds(), scaler);
+    m_tapeAutoStopLabel.Layout (m_tapeAutoStopLabel.GetBounds(), scaler);
+    m_tapeIdleStop.Layout (m_tapeIdleStop.GetBounds(), scaler);
+    m_tapeIdleStopLabel.Layout (m_tapeIdleStopLabel.GetBounds(), scaler);
+    m_tapeWavFormat.Layout (m_tapeWavFormat.GetBounds(), scaler);
+    m_tapeWavFormatLabel.Layout (m_tapeWavFormatLabel.GetBounds(), scaler);
+    m_tapeWavFormatInfo.Layout (m_tapeWavFormatInfo.GetBounds(), scaler);
+    m_tapeLabel.Layout (m_tapeLabel.GetBounds(), scaler);
+    m_diskHeading.Layout (m_diskHeading.GetBounds(), scaler);
+    m_tapeHeading.Layout (m_tapeHeading.GetBounds(), scaler);
+    m_tapeDivider.Layout (m_tapeDivider.GetBounds(), scaler);
+    m_motorLabel.Layout (m_motorLabel.GetBounds(), scaler);
+    m_headLabel.Layout (m_headLabel.GetBounds(), scaler);
+    m_doorLabel.Layout (m_doorLabel.GetBounds(), scaler);
+    m_panOneLabel.Layout (m_panOneLabel.GetBounds(), scaler);
+    m_panTwoLabel.Layout (m_panTwoLabel.GetBounds(), scaler);
+    m_motorVol.Layout (m_motorVol.GetBounds(), scaler);
+    m_headVol.Layout (m_headVol.GetBounds(), scaler);
+    m_doorVol.Layout (m_doorVol.GetBounds(), scaler);
+    m_panOne.Layout (m_panOne.GetBounds(), scaler);
+    m_panTwo.Layout (m_panTwo.GetBounds(), scaler);
+    m_reset.Layout (m_reset.GetBounds(), scaler);
 
     // Mirror the page's footprint into the IDxuiControl tree so future
     // centralized walks see this page as a panel covering `rect`.
@@ -400,7 +383,7 @@ int DiskPage::GetLabelColumnPx (const DxuiDpiScaler & scaler) const
 
 
 
-    const DxuiLabel  * topLevel[] = { &m_wpLabel, &m_writeModeLabel, &m_audioLabel, &m_tapeLabel,
+    const DxuiLabel  * topLevel[] = { &m_writeModeLabel, &m_audioLabel, &m_tapeLabel,
                                       &m_tapeVolumeLabel, &m_tapeAutoStopLabel, &m_tapeIdleStopLabel };
     const DxuiLabel    * nested[] = { &m_mechLabel, &m_motorLabel, &m_headLabel, &m_doorLabel, &m_panOneLabel, &m_panTwoLabel };
     const DxuiLabel    * tipped[] = { &m_tapeWavFormatLabel };
@@ -461,8 +444,6 @@ void DiskPage::Rebuild()
     m_tapeIdleStop.SetChecked (state->GetPrefs().tapeIdleStop);
     m_tapeWavFormat.SetSelected (state->GetPrefs().tapeEightBit ? 1 : 0);
     m_tapeVolume.SetValue   (state->GetPrefs().tapeVolume * 100.0f);
-    m_writeProtect[0].SetChecked (state->GetPrefs().writeProtect[0]);
-    m_writeProtect[1].SetChecked (state->GetPrefs().writeProtect[1]);
     m_motorVol.SetValue     (state->GetPrefs().driveMotorVolume * 100.0f);
     m_headVol.SetValue      (state->GetPrefs().driveHeadVolume  * 100.0f);
     m_doorVol.SetValue      (state->GetPrefs().driveDoorVolume  * 100.0f);
@@ -482,8 +463,6 @@ void DiskPage::Rebuild()
     m_tapeIdleStop.SetOnChange ([state] (bool checked) { state->SetTapeIdleStop (checked); });
     m_tapeWavFormat.SetSelect   ([state] (int idx) { state->SetTapeEightBit (idx == 1); });
     m_tapeVolume.SetOnChange ([state] (float v) { state->SetTapeVolume (v / 100.0f); });
-    m_writeProtect[0].SetOnChange ([state] (bool checked) { state->SetWriteProtect (0, checked); });
-    m_writeProtect[1].SetOnChange ([state] (bool checked) { state->SetWriteProtect (1, checked); });
 
     m_motorVol.SetOnChange ([state] (float v) { state->SetDriveMotorVolume (v / 100.0f); });
     m_headVol.SetOnChange  ([state] (float v) { state->SetDriveHeadVolume  (v / 100.0f); });
@@ -662,8 +641,6 @@ void DiskPage::ResetPageToDefaults()
 
     CBRA (m_state != nullptr);
 
-    m_state->SetWriteProtect     (0, defaults.writeProtect[0]);
-    m_state->SetWriteProtect     (1, defaults.writeProtect[1]);
     m_state->SetWriteMode        (defaults.writeMode);
     m_state->SetFloppySound      (defaults.floppySoundEnabled);
     m_state->SetMechanism        (defaults.floppyMechanism);

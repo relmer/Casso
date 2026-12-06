@@ -14,15 +14,50 @@
 //
 //  The previewed file's bytes, as a source for the hex view. The browser
 //  owns the preview content and replaces it on every selection change, so
-//  this stores a pointer rather than a copy, updated each time the preview
-//  is refilled.
+//  this stores pointers rather than copies, updated each time the preview
+//  is refilled. Region n is the nth of the preview's regions, counting
+//  from one.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 class PreviewBytes : public IDxuiHexSource
 {
 public:
-    void  SetBytes (const std::vector<Byte> * bytes) { m_bytes = bytes; }
+    static constexpr uint32_t  kRegionArgb = 0xFF707880;
+
+    void  SetBytes   (const std::vector<Byte> * bytes) { m_bytes = bytes; }
+    void  SetRegions (const std::vector<IigsResources::Part> * regions) { m_regions = regions; }
+
+    void  ReadRegions (uint64_t offset, std::span<uint16_t> out) const override
+    {
+        size_t  next = 0;
+        size_t  have = (m_regions != nullptr) ? m_regions->size() : 0;
+
+        for (size_t i = 0; i < out.size(); i++)
+        {
+            uint64_t  at = offset + i;
+
+            while (next < have && (*m_regions)[next].first + (*m_regions)[next].count <= at)
+            {
+                next++;
+            }
+
+            out[i] = (next < have && at >= (*m_regions)[next].first) ? (uint16_t) (next + 1) : (uint16_t) 0;
+        }
+    }
+
+    bool  TryGetRegionStyle (uint16_t region, uint32_t & outArgb, std::wstring & outLabel) const override
+    {
+        if (m_regions == nullptr || region == 0 || region > m_regions->size())
+        {
+            return false;
+        }
+
+        outArgb  = kRegionArgb;
+        outLabel = (*m_regions)[region - 1].label;
+        return true;
+    }
+
     uint64_t  GetByteCount() const override
     {
         return (m_bytes != nullptr) ? (uint64_t) m_bytes->size() : 0;
@@ -41,7 +76,8 @@ public:
     }
 
 private:
-    const std::vector<Byte> *  m_bytes = nullptr;
+    const std::vector<Byte> *                   m_bytes   = nullptr;
+    const std::vector<IigsResources::Part> *    m_regions = nullptr;
 };
 
 
