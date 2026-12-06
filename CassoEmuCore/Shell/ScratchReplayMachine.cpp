@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "Shell/MachineStorage.h"
 #include "Shell/ScratchReplayMachine.h"
 
 #include "Core/Prng.h"
@@ -104,7 +105,7 @@ HRESULT ScratchReplayMachine::Build()
 
     //  A scratch machine's disks have no file: its saves write nothing.
     m_machine->GetDiskStore().SetFileBacked (false);
-    m_machine->SetOutputMuted (true);
+    m_machine->GetOutputMute().SetMuted (true);
 
     m_replayer = std::make_unique<Replayer> (*m_machine, m_noKeyframes);
     m_replayer->SetOverMountedMedia (true);
@@ -130,11 +131,12 @@ Error:
 //
 //  Each bay holds the medium given for it, mounted from its image only when
 //  a different one is there, with as many track slots as the medium has,
-//  and bays the list leaves out are emptied.
+//  and bays not on the list are emptied. Each hard disk, ProFile and
+//  3.5-inch drive gets its copy of the running machine's disk.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT ScratchReplayMachine::MountDisks (const std::vector<ReplayDisk> & disks)
+HRESULT ScratchReplayMachine::MountDisks (const std::vector<ReplayDisk> & disks, const std::vector<ReplayBlockMedia> & blockMedia)
 {
     HRESULT       hr       = S_OK;
     DiskImage   * image    = nullptr;
@@ -148,21 +150,21 @@ HRESULT ScratchReplayMachine::MountDisks (const std::vector<ReplayDisk> & disks)
 
     for (const ReplayDisk & disk : disks)
     {
-        wanted[(size_t) disk.slot * DiskImageStore::kDriveCount + (size_t) disk.drive] = disk.mediaId;
+        wanted[(size_t) disk.slot * DiskBayTable::kDriveCount + (size_t) disk.drive] = disk.mediaId;
     }
 
     for (bay = 0; bay < wanted.size(); bay++)
     {
         if (wanted[bay] == 0 && m_mounted[bay] != 0)
         {
-            m_machine->GetDiskStore().Eject ((int) (bay / DiskImageStore::kDriveCount), (int) (bay % DiskImageStore::kDriveCount));
+            m_machine->GetDiskStore().Eject ((int) (bay / DiskBayTable::kDriveCount), (int) (bay % DiskBayTable::kDriveCount));
             m_mounted[bay] = 0;
         }
     }
 
     for (const ReplayDisk & disk : disks)
     {
-        bay = (size_t) disk.slot * DiskImageStore::kDriveCount + (size_t) disk.drive;
+        bay = (size_t) disk.slot * DiskBayTable::kDriveCount + (size_t) disk.drive;
 
         if (m_mounted[bay] == disk.mediaId)
         {
@@ -184,6 +186,9 @@ HRESULT ScratchReplayMachine::MountDisks (const std::vector<ReplayDisk> & disks)
 
         m_mounted[bay] = disk.mediaId;
     }
+
+    hr = m_machine->GetStorage().MountReplayMedia (blockMedia, m_mountedBlocks);
+    CHR (hr);
 
 Error:
     return hr;
@@ -207,6 +212,7 @@ void ScratchReplayMachine::Release()
     m_builder.reset();
     m_machine.reset();
     m_mounted.fill (0);
+    m_mountedBlocks.clear();
 }
 
 
@@ -223,16 +229,16 @@ void ScratchReplayMachine::Release()
 ////////////////////////////////////////////////////////////////////////////////
 
 bool ScratchReplayMachine::IsSavedWith (
-    const MachineHost::MediaIds    & saved,
+    const MachineStateStream::MediaIds    & saved,
     const std::vector<ReplayDisk>  & disks)
 {
-    MachineHost::MediaIds  given = {};
+    MachineStateStream::MediaIds  given = {};
 
 
 
     for (const ReplayDisk & disk : disks)
     {
-        given[(size_t) disk.slot * DiskImageStore::kDriveCount + (size_t) disk.drive] = disk.mediaId;
+        given[(size_t) disk.slot * DiskBayTable::kDriveCount + (size_t) disk.drive] = disk.mediaId;
     }
 
     return given == saved;

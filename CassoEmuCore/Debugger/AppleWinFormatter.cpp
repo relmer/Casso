@@ -364,6 +364,15 @@ void AppleWinFormatter::FormatData (const ReplyData & data, Lines & lines)
     else if (auto * v = std::get_if<ScreenshotData>     (&data)) { lines.push_back (std::format ("Saved a {}x{} screenshot to {}", v->width, v->height, v->path)); }
     else if (auto * v = std::get_if<CallStackModeData>  (&data)) { lines.push_back (std::format ("Call stack: {}", CallStack::GetMechanismName (v->mechanism))); }
     else if (auto * v = std::get_if<MessageData>        (&data)) { lines.insert (lines.end(), v->lines.begin(), v->lines.end()); }
+    else if (auto * v = std::get_if<BreakpointMessagesData> (&data))
+    {
+        lines.insert (lines.end(), v->messages.begin(), v->messages.end());
+
+        if (v->messages.empty())
+        {
+            lines.push_back ("No breakpoint messages.");
+        }
+    }
     else if (auto * v = std::get_if<CyclesData>         (&data)) { lines.push_back (std::format ("Cycles: {}", v->count)); }
     else if (auto * v = std::get_if<ModeData>           (&data)) { lines.push_back ("Mode: " + CommandModeNames::GetUpperName (v->mode)); }
     else if (auto * v = std::get_if<VideoInfoData>      (&data)) { lines.push_back (std::format ("Scanline ${:X}, cycle ${:X}", v->scanline, v->cycleInLine)); }
@@ -533,7 +542,7 @@ void AppleWinFormatter::AppendVideoBreak (const BreakpointListData & data, std::
 {
     if (data.videoBreak.has_value())
     {
-        lines.push_back (std::format ("Video break on scanlines ${:X}-${:X}, cleared when it fires.", data.videoBreak->first, data.videoBreak->second));
+        lines.push_back (std::format ("Video break on scanlines ${:X}-${:X}, removed after its first stop.", data.videoBreak->first, data.videoBreak->second));
     }
 }
 
@@ -634,6 +643,30 @@ void AppleWinFormatter::FormatWatchList (const WatchListData & data, Lines & lin
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  AppleWinFormatter::GetBankPrefix
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string AppleWinFormatter::GetBankPrefix (MemoryRegion region, char separator)
+{
+    std::string  prefix;
+
+
+
+    if (region == MemoryRegion::AuxRam)
+    {
+        prefix = std::format ("AUX{}", separator);
+    }
+
+    return prefix;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  AppleWinFormatter::FormatSearchHits
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -650,9 +683,13 @@ void AppleWinFormatter::FormatSearchHits (const SearchHitsData & data, Lines & l
         return;
     }
 
-    for (Word address : data.addresses)
+    for (size_t i = 0; i < data.addresses.size(); ++i)
     {
-        text += std::format (" ${:04X}", address);
+        MemoryRegion  region = (i < data.regions.size()) ? data.regions[i] : MemoryRegion::MainRam;
+
+
+
+        text += std::format (" {}${:04X}", GetBankPrefix (region, ':'), data.addresses[i]);
     }
 
     lines.push_back (text);
@@ -751,6 +788,16 @@ void AppleWinFormatter::FormatFileIo (const FileIoData & data, Lines & lines)
     if (!data.companion.empty())
     {
         lines.push_back (data.companion);
+    }
+
+    //  Only a save that read aux RAM lists its regions; an all-main save
+    //  matches what a typed address reads.
+    if (std::ranges::any_of (data.regions, [] (const RegionSpan & span) { return span.region == MemoryRegion::AuxRam; }))
+    {
+        for (const RegionSpan & span : data.regions)
+        {
+            lines.push_back (std::format ("  ${:04X}-${:04X} from {}", span.first, span.last, span.region == MemoryRegion::AuxRam ? "aux RAM" : "main memory"));
+        }
     }
 }
 

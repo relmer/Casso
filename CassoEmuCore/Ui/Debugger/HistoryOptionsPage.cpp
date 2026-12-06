@@ -147,18 +147,15 @@ void HistoryOptionsPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler
     m_record.Layout (MakeRect (x, y, innerW, rowHeight), scaler);
     y += rowStep + sectionGap;
 
-    m_budgetLabel.SetRect (MakeRect (x, y, innerW, rowHeight));
+    m_budgetLabel.Layout (MakeRect (x, y, innerW, rowHeight), scaler);
     y += rowStep;
 
     m_budget.SetRect (MakeRect (x, y, sliderW, rowHeight));
     y += rowStep;
 
-    m_estimate.SetRect (MakeRect (x, y, innerW, rowHeight));
+    m_estimate.Layout (MakeRect (x, y, innerW, rowHeight), scaler);
 
-    m_record.SetDpi      (dpi);
-    m_budgetLabel.SetDpi (dpi);
-    m_budget.SetDpi      (dpi);
-    m_estimate.SetDpi    (dpi);
+    m_budget.SetDpi (dpi);
 
     DxuiPanel::SetBounds (rect);
 

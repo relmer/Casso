@@ -18,6 +18,7 @@
 #include "Shell/EmulatorShellInternal.h"
 #include "AssetBootstrap.h"
 #include "Config/MonitorCatalog.h"
+#include "Ui/Debugger/DroppedFiles.h"
 #include "Config/MachineInputPrefs.h"
 #include "Config/CrtPresets.h"
 #include "Config/CrtResolver.h"
@@ -69,7 +70,8 @@
 #include "Seams/Win32IntentChannel.h"
 #include "Devices/Disk/PreservedCopy.h"
 #include "Devices/Disk/WriteProtectChange.h"
-#include "Devices/Tape/TapeImageLoader.h"
+#include "Devices/Disk/ImageClassifier.h"
+#include "Core/TextEncoding.h"
 
 
 
@@ -279,8 +281,8 @@ SIZE ShellWindow::GetClientSizeForFramebufferPx (int framebufferWidthDp, int fra
     if (m_shell.CrtMonitorActive())
     {
         SIZE   center     = DeskSceneLayout::CenterSizeForDisplayPx (framebufferWpx, framebufferHpx,
-                                                                     m_shell.m_scaler.GetDpi(), m_shell.m_scene->DeskSceneDriveCount(),
-                                                                     m_shell.m_scene->GetScene().Metrics(),
+                                                                     m_shell.m_scaler.GetDpi(), m_shell.m_scene->GetDeskCompositionDriveCount(),
+                                                                     m_shell.m_scene->GetDeskCompositionMetrics(),
                                                                      m_shell.m_scaler.ToPx (s_kSceneDriveGapDp + s_kStripEdgeZoneDp));
         float  savedScale = m_shell.m_chrome->GetSceneScale();
 
@@ -320,7 +322,6 @@ int ShellWindow::GetDriveRowWidthPx()
     UINT            dpi    = m_shell.m_scaler.GetDpi();
     int             gap    = MulDiv (s_kCompactDriveWidgetGapDp, (int) dpi, s_kBaseDpi);
     int             count  = m_shell.m_disks->ShouldShowExternalDrive() ? 2 : 1;
-    DxuiDpiScaler   scaler;
     DriveWidget     drive;
     TapeDeckWidget  tape;
     RECT            outer  = {};
@@ -328,15 +329,13 @@ int ShellWindow::GetDriveRowWidthPx()
 
 
 
-    scaler.SetDpi (dpi);
-
-    drive.Layout (RECT {}, scaler);
+    drive.Layout (RECT {}, m_shell.m_scaler);
     outer = drive.GetOuterRect();
     width = count * (outer.right - outer.left) + (count + 1) * gap;
 
     if (m_shell.m_tapeDeck->IsTapeRecorderShown())
     {
-        tape.Layout (RECT {}, scaler);
+        tape.Layout (RECT {}, m_shell.m_scaler);
         outer  = tape.GetOuterRect();
         width += (outer.right - outer.left) + gap;
     }
@@ -382,7 +381,20 @@ void ShellWindow::ReconcileInitialClientSize()
 
 
 
+    // A window restored to its saved size isn't resized, but its frame is
+    // still applied, so its client area is the same as when it was saved.
+    // Otherwise the client is the whole window and the picture opens wider
+    // than the size it was saved at.
+    if (!needsReconcile && !m_frameApplied && m_shell.m_hwnd != nullptr)
+    {
+        m_frameApplied = true;
+        SetWindowPos (m_shell.m_hwnd, nullptr, 0, 0, 0, 0,
+                      SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+    }
+
     BAIL_OUT_IF (!needsReconcile, S_OK);
+
+    m_frameApplied = true;
 
     m_initialSizeReconciled = true;
 
@@ -514,7 +526,7 @@ void ShellWindow::ApplyAppIconToWindow (HWND target)
 //  The thread check is not defensive coding -- SwitchMachine legitimately
 //  calls this from the CPU thread, while DxuiHwndSource::SetTitle mutates the
 //  caption bar and asserts the UI thread. An off-thread call therefore posts
-//  WM_APP_DXUI_UPDATE_TITLE and returns; the message loop calls back here on
+//  AppMessage::ShellUpdateTitle and returns; the message loop calls back here on
 //  the right thread. (That same message doubles as the machine-switch signal
 //  to reflow the chrome -- see RunMessageLoop.)
 //
@@ -547,12 +559,12 @@ void ShellWindow::UpdateWindowTitle()
 
     // SwitchMachine calls this on the CPU thread; DxuiHwndSource::SetTitle
     // mutates the caption bar and asserts the UI thread. Bounce off-thread
-    // callers through the message loop (WM_APP_DXUI_UPDATE_TITLE handler above).
+    // callers through the message loop (AppMessage::ShellUpdateTitle handler above).
     isOffThread = GetWindowThreadProcessId (m_shell.m_hwnd, nullptr) != GetCurrentThreadId();
 
     if (isOffThread)
     {
-        PostMessageW (m_shell.m_hwnd, WM_APP_DXUI_UPDATE_TITLE, 0, 0);
+        PostMessageW (m_shell.m_hwnd, (UINT) AppMessage::ShellUpdateTitle, 0, 0);
     }
 
     BAIL_OUT_IF (isOffThread, S_OK);
@@ -576,6 +588,11 @@ void ShellWindow::UpdateWindowTitle()
     {
         title += L" - ";
         title += wideName;
+    }
+
+    if (m_shell.m_machine.GetConfig().isTemporary)
+    {
+        title += L" (temporary)";
     }
 
 #if defined (_DEBUG)
@@ -602,7 +619,7 @@ void ShellWindow::UpdateWindowTitle()
     }
 
     // Behind live, where the replay stands.
-    title += m_shell.m_debugger->GetReplayCaption();
+    title += m_shell.m_debugger->GetHistory().GetCaption();
 
 #if defined (_DEBUG)
     // Dev builds stamp the exact binary identity (version, arch, compile
@@ -697,16 +714,30 @@ void ShellWindow::InstallDragDropTarget()
     // Drag-drop is an optional convenience -- File > Open and the drive
     // widgets' click-to-browse cover the same mounts -- so a failed
     // registration disables drop but must not prevent launch.
-    // Disks and tapes both; OnFileDropped sends each only to what can take it.
+    // Disks, tapes and BASIC programs; GetDropAction sends each only to what can take it.
     hrDrop = m_dragDropTarget.Initialize (m_shell.m_hwnd,
                                           &m_shell.m_uiShell.GetHitTester(),
                                           [this] (int tag, const std::wstring & path) { m_shell.OnFileDropped (tag, path); },
                                           [] (const std::wstring & path)
                                           {
-                                              return IsSupportedDiskImageExtension (path) ||
-                                                     TapeImageLoader::IsTapeFileExtension (path);
+                                              return ImageClassifier::IsImageExtension (std::filesystem::path (path).extension().wstring()) ||
+                                                     DroppedFiles::IsBasicProgramFile (path);
                                           });
     IGNORE_RETURN_VALUE (hrDrop, S_OK);
+
+    // Each drive shows the copy cursor only for an image it takes, by the
+    // same rule as the picker and the drop itself. The file is classified
+    // once a drag, not at every move.
+    m_dragDropTarget.SetTagFilter ([this, lastPath = std::wstring(), lastClass = ImageClass()] (int tag, const std::wstring & path) mutable
+    {
+        if (path != lastPath)
+        {
+            lastClass = ImageClassifier::Classify (m_shell.m_machine.GetStorage().GetBlockMediaFileIo(), TextEncoding::WideToUtf8 (path));
+            lastPath  = path;
+        }
+
+        return m_shell.IsDropAccepted (tag, lastClass);
+    });
 
     // UIPI whitelist. When Casso runs at a higher integrity
     // level than the source (e.g. user launched Casso
@@ -1035,7 +1066,6 @@ DxuiMessageResult ShellWindow::ClampMinMax (MINMAXINFO * info)
     RECT               rcClient    = {};
     RECT               rcWindow    = {};
     SIZE               minClient   = {};
-    int                menuWidthPx = 0;
     int                ncOverheadW = 0;
     int                ncOverheadH = 0;
 
@@ -1045,17 +1075,10 @@ DxuiMessageResult ShellWindow::ClampMinMax (MINMAXINFO * info)
 
     // Client size for the minimum center: the chrome-band dock adds the
     // live title / nav / drive-bar insets around the requested viewport.
-    minClient = m_shell.m_chrome->GetClientSizeForCenterPx (m_shell.m_scaler.ToPx (s_kMinCenterWidthDp),
-                                                    m_shell.m_scaler.ToPx (s_kMinCenterHeightDp));
-
-    // Never narrower than the menu strip's content so every title stays
-    // on-strip. The width is physical client px, the same space as minClient.
-    menuWidthPx = m_shell.m_chrome->GetMainMenu().GetMenuStripContentWidthPx() + m_shell.m_scaler.ToPx (s_kMenuRightPadDp);
-
-    if (minClient.cx < menuWidthPx)
-    {
-        minClient.cx = menuWidthPx;
-    }
+    // The smallest window is the picture at 50%. The menu strip's titles past
+    // its right edge are cut off at that size.
+    minClient = m_shell.m_chrome->GetClientSizeForCenterPx (m_shell.m_scaler.ToPx (kFramebufferWidth) / 2,
+                                                            m_shell.m_scaler.ToPx (kFramebufferHeight) / 2);
 
     // Translate the client floor to a window floor via the live NC overhead
     // (the custom chrome keeps this small -- just the resize borders -- but
@@ -1141,6 +1164,10 @@ void ShellWindow::LayOutForSize (UINT widthPx, UINT heightPx)
 
     m_shell.m_chrome->SetInLayout (true);
 
+    // A drive connected or removed since the desk was planned moves the
+    // floppies, and this layout is laid out from the plan.
+    m_shell.m_scene->ReplanIfDrivesChanged();
+
     // A resize restretches the window; drop any open menu so its
     // window-anchored popup is not left stranded.
     if (m_shell.m_chrome->GetMainMenu().IsOpen())
@@ -1183,7 +1210,16 @@ void ShellWindow::LayOutForSize (UINT widthPx, UINT heightPx)
         {
             m_shell.m_chrome->SetChromeHiddenForFullscreenScene (true);
             m_shell.m_chrome->UpdateViewportLayout (static_cast<int> (width), renderH);
-            m_shell.m_chrome->RecordSizedFor (m_shell.m_chromeFacts.hasDiskController, m_shell.MachineHasCaseSwitches());
+
+            // The drive bar rides the slide over the picture, as the desk's
+            // drives do.
+            if (m_shell.m_scene->AreDrivesOnBar())
+            {
+                m_shell.m_chrome->LayoutDriveBar (0, static_cast<int> (width), renderH, dpi);
+                m_shell.m_scene->SyncSceneDriveChrome();
+            }
+
+            m_shell.m_chrome->RecordSizedFor (m_shell.GetChromeFacts().hasDiskController, m_shell.IsSwitchBarShown());
         }
         else
         {
@@ -1203,19 +1239,43 @@ void ShellWindow::LayOutForSize (UINT widthPx, UINT heightPx)
         {
             RECT  vr            = m_shell.m_chrome->ComputeViewportRect (static_cast<int> (width), renderH);
             RECT  driveRect     = m_shell.m_chrome->GetDriveBandBounds();
-            int   bottomInsetPx = renderH - driveRect.top;   // drive band height only
-            bool  fHasDisk      = m_shell.m_chromeFacts.hasDiskController;
+            int   driveBottomPx = driveRect.bottom;          // above the status bar
+            int   bottomInsetPx = driveBottomPx - driveRect.top;   // drive band height only
+            bool  fHasDisk      = m_shell.GetChromeFacts().hasDiskController;
 
             (void) vr;                                        // dock side-effect: bands arranged
 
-            if (m_shell.DeskSceneActive())
+            if (m_shell.m_scene->AreDrivesOnBar())
             {
+                // Drives are on the drive bar, so the bar is laid out in the
+                // band under the scene or the compact theme's picture, or on
+                // the slide when auto-hidden.
+                m_shell.m_chrome->LayoutDriveBar (bottomInsetPx, static_cast<int> (width), driveBottomPx, dpi);
+            }
+            else if (m_shell.DeskSceneActive())
+            {
+                m_shell.m_chrome->HideDriveBar();
+
                 // The 3D scene owns the drives; nothing to lay out. The hit
                 // registry is refreshed below with the rest of the chrome.
             }
+            else if (m_shell.AreDrivesOnStrip())
+            {
+                // Auto-hide: the strip lays the widgets out each frame while it
+                // is up, and hides them while it is down. It's placed now too,
+                // so the frame this resize draws has it at the new size.
+                m_shell.m_chrome->HideDriveBar();
+
+                if (m_shell.m_scene->IsStripShowing())
+                {
+                    m_shell.m_scene->PlaceStripSlide ((int64_t) std::chrono::duration_cast<std::chrono::milliseconds> (
+                                                          std::chrono::steady_clock::now().time_since_epoch()).count());
+                }
+            }
             else if (fHasDisk)
             {
-                m_shell.m_chrome->LayoutDriveWidgetsInCommandBar (m_shell.m_disks->GetDriveChrome(), bottomInsetPx, static_cast<int> (width), renderH, dpi,
+                m_shell.m_chrome->HideDriveBar();
+                m_shell.m_chrome->LayoutDriveWidgetsInCommandBar (m_shell.m_disks->GetDriveChrome(), bottomInsetPx, static_cast<int> (width), driveBottomPx,
                                                           m_shell.m_chrome->GetSceneScale(), m_shell.m_disks->ShouldShowExternalDrive() ? 2 : 1);
 
                 // LayoutDriveWidgetsInCommandBar lays out (and un-hides) BOTH
@@ -1235,6 +1295,7 @@ void ShellWindow::LayOutForSize (UINT widthPx, UINT heightPx)
                 // path treats the whole window as the drop target. The
                 // joystick-mode button still paints -- joystick input is
                 // independent of disk presence.
+                m_shell.m_chrome->HideDriveBar();
                 m_shell.m_disks->GetDriveChrome()[0].Hide();
                 m_shell.m_disks->GetDriveChrome()[1].Hide();
             }
@@ -1243,19 +1304,30 @@ void ShellWindow::LayOutForSize (UINT widthPx, UINT heightPx)
             // never per-frame), so record the disk-presence + //c-ness this
             // window size now accounts for. ReflowChromeForMachineChange reads
             // these pre-switch values to grow/shrink the window by the band delta.
-            m_shell.m_chrome->RecordSizedFor (fHasDisk, m_shell.MachineHasCaseSwitches());
-            m_shell.m_chrome->LayoutDriveBandSurface (!m_shell.DeskSceneActive(), RECT{ 0, driveRect.top, static_cast<int> (width), renderH });
+            m_shell.m_chrome->RecordSizedFor (fHasDisk, m_shell.IsSwitchBarShown());
+
+            // On the auto-hide strip, the band surface is the strip's, which
+            // places it each frame; a resize doesn't change it.
+            if (!m_shell.AreDrivesOnStrip())
+            {
+                m_shell.m_chrome->LayoutDriveBandSurface (!m_shell.DeskSceneActive() || m_shell.m_scene->AreDrivesOnBar(),
+                                                          RECT{ 0, driveRect.top, static_cast<int> (width), driveBottomPx });
+            }
 
             m_shell.m_chrome->LayoutSwitchBar (dpi);
 
-            if (m_shell.DeskSceneActive())
+            if (m_shell.DeskSceneActive() || m_shell.m_scene->AreDrivesOnBar())
             {
                 m_shell.m_scene->SyncSceneDriveChrome();
             }
             else
             {
                 m_shell.m_uiShell.GetHitTester().Clear();
-                if (fHasDisk)
+                m_shell.RegisterScreenDropTarget();
+
+                // With auto-hide on, no drive rects are registered, as in
+                // fullscreen: the widgets are off screen most of the time.
+                if (fHasDisk && !m_shell.AreDrivesOnStrip())
                 {
                     m_shell.m_uiShell.GetHitTester().Register (DxuiHitRect { m_shell.m_disks->GetDriveChrome()[0].GetBodyRect(), DxuiHitSlot::Custom, 0 });
                     if (m_shell.m_disks->ShouldShowExternalDrive())

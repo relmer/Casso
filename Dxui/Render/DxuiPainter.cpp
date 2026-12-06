@@ -178,6 +178,9 @@ HRESULT DxuiPainter::CreateShaders()
         { "TEXCOORD", 1, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 32, D3D11_INPUT_PER_VERTEX_DATA, 0 },
         { "TEXCOORD", 2, DXGI_FORMAT_R32_FLOAT,          0, 48, D3D11_INPUT_PER_VERTEX_DATA, 0 },
         { "TEXCOORD", 3, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 52, D3D11_INPUT_PER_VERTEX_DATA, 0 },
+        { "TEXCOORD", 4, DXGI_FORMAT_R32G32B32_FLOAT,    0, 68, D3D11_INPUT_PER_VERTEX_DATA, 0 },
+        { "TEXCOORD", 5, DXGI_FORMAT_R32G32_FLOAT,       0, 80, D3D11_INPUT_PER_VERTEX_DATA, 0 },
+        { "TEXCOORD", 6, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 88, D3D11_INPUT_PER_VERTEX_DATA, 0 },
     };
 
 
@@ -336,7 +339,7 @@ Error:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT DxuiPainter::Begin (int viewportWidthPx, int viewportHeightPx)
+HRESULT DxuiPainter::Begin (int viewportWidthPx, int viewportHeightPx, ID3D11RenderTargetView * pCustomTarget)
 {
     HRESULT  hr = S_OK;
 
@@ -354,6 +357,7 @@ HRESULT DxuiPainter::Begin (int viewportWidthPx, int viewportHeightPx)
     m_erase            = false;
     m_betweenBeginEnd  = true;
     m_hasClip          = false;
+    m_customTarget     = pCustomTarget;
 
 Error:
     return hr;
@@ -505,8 +509,18 @@ void DxuiPainter::PushQuad (
     float        v1        = 1.0f;
     bool         isClipped = m_hasClip || !m_clips.empty();
     D2D1_RECT_F  rectClip  = {};
+    size_t       count     = m_vertices.size();
+    Vertex     * out       = nullptr;
 
 
+
+    //  A quad wholly outside the target is never drawn, once the target's
+    //  size is known.
+    if (m_viewportWidthPx > 0 && m_viewportHeightPx > 0 &&
+        (x0 >= static_cast<float> (m_viewportWidthPx) || y0 >= static_cast<float> (m_viewportHeightPx) || x1 <= 0.0f || y1 <= 0.0f))
+    {
+        return;
+    }
 
     // The origin is applied HERE and only here: every primitive, spans and
     // arcs included, reaches the vertex buffer through this function. So
@@ -556,10 +570,17 @@ void DxuiPainter::PushQuad (
     NdcFromPixel (x0, y1, bl.x, bl.y);
     NdcFromPixel (x1, y1, br.x, br.y);
 
-    // Two triangles per quad: (tl, tr, bl) and (bl, tr, br). Append all six in
-    // one insert so the vector grows/size-checks once rather than six times
-    // (the six 24-byte copies are the same either way; Vertex is a POD).
-    m_vertices.insert (m_vertices.end(), { tl, tr, bl, bl, tr, br });
+    // Two triangles per quad: (tl, tr, bl) and (bl, tr, br), written in place
+    // after one resize.
+    m_vertices.resize (count + 6);
+    out = m_vertices.data() + count;
+
+    out[0] = tl;
+    out[1] = tr;
+    out[2] = bl;
+    out[3] = bl;
+    out[4] = tr;
+    out[5] = br;
 }
 
 
@@ -1245,6 +1266,289 @@ void DxuiPainter::DrawLine (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  FillTaperedCapsule
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiPainter::FillTaperedCapsule (
+    float     x0,
+    float     y0,
+    float     r0,
+    float     x1,
+    float     y1,
+    float     r1,
+    float     holeRadiusPx,
+    float     rimPx,
+    uint32_t  argbColor)
+{
+    FillTaperedCapsuleOnPlane (x0, y0, { 1.0f, 0.0f, 0.0f, 1.0f }, x1 - x0, y1 - y0, r0, r1, holeRadiusPx, rimPx, argbColor);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FillTaperedCapsuleOnPlane
+//
+//  One quad covering the capsule on screen, cut by the tapered capsule's
+//  distance function in the pixel shader, so the whole capsule is filled
+//  once: a translucent color has no seams or overlaps inside it. Each of the
+//  quad's corners has its position in the plane, which the map makes affine in
+//  screen position, and the shader turns the plane distance into pixels by
+//  its screen derivatives. The hole and the rim go to the shader in the
+//  first two edge slots, unused by this kind otherwise.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiPainter::FillTaperedCapsuleOnPlane (
+    float                         x0,
+    float                         y0,
+    const std::array<float, 4> &  planeToScreen,
+    float                         bx,
+    float                         by,
+    float                         r0,
+    float                         r1,
+    float                         hole,
+    float                         rim,
+    uint32_t                      argbColor)
+{
+    float   a      = planeToScreen[0];
+    float   c      = planeToScreen[1];
+    float   b      = planeToScreen[2];
+    float   d      = planeToScreen[3];
+    float   det    = a * d - b * c;
+    float   left   = FLT_MAX;
+    float   top    = FLT_MAX;
+    float   right  = -FLT_MAX;
+    float   bottom = -FLT_MAX;
+    float   reach  = std::max (r0, r1);
+    Vertex  tl     = MakeVertex (argbColor, m_globalAlpha);
+    Vertex  tr;
+    Vertex  bl;
+    Vertex  br;
+
+
+
+    DXUI_ASSERT_UI_THREAD();
+
+    if ((r0 <= 0.0f && r1 <= 0.0f) || std::fabs (det) < 1.0e-6f)
+    {
+        return;
+    }
+
+    //  The screen box around the plane box of both circles.
+    for (float px : { std::min (0.0f, bx) - reach, std::max (0.0f, bx) + reach })
+    {
+        for (float py : { std::min (0.0f, by) - reach, std::max (0.0f, by) + reach })
+        {
+            left   = std::min (left,   x0 + a * px + b * py);
+            right  = std::max (right,  x0 + a * px + b * py);
+            top    = std::min (top,    y0 + c * px + d * py);
+            bottom = std::max (bottom, y0 + c * px + d * py);
+        }
+    }
+
+    left   -= kShapeFringePx;
+    top    -= kShapeFringePx;
+    right  += kShapeFringePx;
+    bottom += kShapeFringePx;
+
+    tl.shape0 = bx;
+    tl.shape1 = by;
+    tl.shape2 = r0;
+    tl.shape3 = r1;
+    tl.edge0  = hole;
+    tl.edge1  = rim;
+    tl.kind   = (float) ShapeKind::TaperedCapsule;
+
+    tr = tl;
+    bl = tl;
+    br = tl;
+
+    //  Each corner's place in the plane, through the inverse map.
+    for (Vertex * v : { &tl, &tr, &bl, &br })
+    {
+        float  sx = ((v == &tl || v == &bl) ? left : right)  - x0;
+        float  sy = ((v == &tl || v == &tr) ? top  : bottom) - y0;
+
+        v->localX = ( d * sx - b * sy) / det;
+        v->localY = (-c * sx + a * sy) / det;
+    }
+
+    PushQuad (left, top, right - left, bottom - top, tl, tr, bl, br);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FillRingSector
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiPainter::FillRingSector (
+    float     cxPx,
+    float     cyPx,
+    float     eyePx,
+    float     tilt,
+    float     r0,
+    float     r1,
+    double    angle0,
+    double    angle1,
+    int       hardEdges,
+    uint32_t  argbColor)
+{
+    DXUI_ASSERT_UI_THREAD();
+
+    if (r1 > r0)
+    {
+        PushSectorQuad (cxPx, cyPx, eyePx, tilt, r0, r1, 0.0f, angle0, angle1, r0, r1, (int) ShapeKind::RingSector + (hardEdges & 15), argbColor);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StrokeRingSector
+//
+//  The box is the one around the arc at r, grown on screen by half the
+//  line's width.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiPainter::StrokeRingSector (
+    float     cxPx,
+    float     cyPx,
+    float     eyePx,
+    float     tilt,
+    float     r,
+    float     thicknessPx,
+    double    angle0,
+    double    angle1,
+    int       hardEnds,
+    uint32_t  argbColor)
+{
+    DXUI_ASSERT_UI_THREAD();
+
+    if (thicknessPx > 0.0f && r > 0.0f)
+    {
+        PushSectorQuad (cxPx, cyPx, eyePx, tilt, r, r, thicknessPx / 2.0f, angle0, angle1, r, thicknessPx / 2.0f,
+                        (int) ShapeKind::RingStroke + (hardEnds & 3), argbColor);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PushSectorQuad
+//
+//  One quad over the stretch's box on screen. Every corner has the disk's
+//  center on the target and the stretch's radii, eye distance and tilt, none
+//  of them interpolated, and the pixel shader takes each pixel back onto the
+//  disk to test its radius and its side of each end. An offset from the
+//  center interpolated across the quad is off by a fraction of a pixel once
+//  the center is far off the target, and by a different fraction in each
+//  stretch, so a pixel on the end two stretches share can be uncovered by
+//  both. The box is around the trapezoid that contains the stretch: the
+//  inner chord, the two ends, and the tangent to the outer arc at its
+//  middle. The map onto the screen maps straight lines to straight lines, so
+//  the box contains the stretch on screen too.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiPainter::PushSectorQuad (
+    float     cxPx,
+    float     cyPx,
+    float     eyePx,
+    float     tilt,
+    float     r0,
+    float     r1,
+    float     growPx,
+    double    angle0,
+    double    angle1,
+    float     edge0,
+    float     edge1,
+    int       kind,
+    uint32_t  argbColor)
+{
+    double  half   = (angle1 - angle0) / 2.0;
+    double  reach  = r1 / std::max (std::cos (half), 1e-3);
+    double  cosT   = std::cos ((double) tilt);
+    double  sinT   = std::sin ((double) tilt);
+    double  left   = DBL_MAX;
+    double  top    = DBL_MAX;
+    double  right  = -DBL_MAX;
+    double  bottom = -DBL_MAX;
+    Vertex  tl     = MakeVertex (argbColor, m_globalAlpha);
+    Vertex  tr;
+    Vertex  bl;
+    Vertex  br;
+
+
+
+    if (angle1 <= angle0 || eyePx <= 0.0f)
+    {
+        return;
+    }
+
+    for (double angle : { angle0, angle1 })
+    {
+        for (double r : { (double) r0, reach })
+        {
+            double  dx = r * std::sin (angle);
+            double  dy = -r * std::cos (angle);
+            double  s  = eyePx / std::max (eyePx - dy * sinT, 1e-6);
+
+            left   = std::min (left,   dx * s);
+            right  = std::max (right,  dx * s);
+            top    = std::min (top,    dy * cosT * s);
+            bottom = std::max (bottom, dy * cosT * s);
+        }
+    }
+
+    left   -= kShapeFringePx + growPx;
+    top    -= kShapeFringePx + growPx;
+    right  += kShapeFringePx + growPx;
+    bottom += kShapeFringePx + growPx;
+
+    tl.shape0 = (float) std::sin (angle0);
+    tl.shape1 = (float) std::cos (angle0);
+    tl.shape2 = (float) std::sin (angle1);
+    tl.shape3 = (float) std::cos (angle1);
+    tl.ring0  = edge0;
+    tl.ring1  = edge1;
+    tl.ring2  = eyePx;
+    tl.ring3  = tilt;
+    tl.band0  = m_band[0] + m_originXPx + m_originYPx;
+    tl.band1  = m_band[1];
+    tl.band2  = m_band[2];
+    tl.kind   = (float) kind;
+    tl.diskX  = (float) ((double) cxPx + m_originXPx);
+    tl.diskY  = (float) ((double) cyPx + m_originYPx);
+
+    tr = tl;
+    bl = tl;
+    br = tl;
+
+    PushQuad ((float) (cxPx + left), (float) (cyPx + top), (float) (right - left), (float) (bottom - top), tl, tr, bl, br);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  End
 //
 //  Flushes everything accumulated since Begin as ONE draw call.
@@ -1259,8 +1563,8 @@ void DxuiPainter::DrawLine (
 //  renderer do the same -- so all three can interleave freely without any of
 //  them assuming what state it inherits.
 //
-//  m_betweenBeginEnd is cleared BEFORE the early-out, so an empty batch or a
-//  null target still closes the Begin/End pair rather than leaving the painter
+//  m_betweenBeginEnd is cleared BEFORE the flush, so an empty batch or a null
+//  target still closes the Begin/End pair rather than leaving the painter
 //  believing it is mid-batch.
 //
 //  WRITE_DISCARD tells the driver the previous vertex contents are dead, so it
@@ -1275,6 +1579,124 @@ void DxuiPainter::DrawLine (
 
 HRESULT DxuiPainter::End (ID3D11RenderTargetView * pRtv)
 {
+    DXUI_ASSERT_UI_THREAD();
+
+    m_betweenBeginEnd = false;
+    m_customTarget    = nullptr;
+
+    return Flush (pRtv);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DrawCustom
+//
+//  The shapes drawn so far go to the target first, so the custom content
+//  covers them; the shapes after it go in the next flush and cover it. A
+//  rectangle the clip hides entirely is not drawn at all.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiPainter::DrawCustom (const RECT & rectPx, const DxuiCustomDraw & draw)
+{
+    HRESULT             hr      = S_OK;
+    DxuiCustomDrawArgs  args;
+    bool                canDraw = false;
+
+
+
+    DXUI_ASSERT_UI_THREAD();
+
+    canDraw = m_betweenBeginEnd && m_customTarget != nullptr && draw;
+    BAIL_OUT_IF (!canDraw, S_OK);
+
+    args.device         = m_device;
+    args.context        = m_context;
+    args.target         = m_customTarget;
+    args.targetWidthPx  = m_viewportWidthPx;
+    args.targetHeightPx = m_viewportHeightPx;
+    args.rectPx         = rectPx;
+
+    OffsetRect (&args.rectPx, (int) m_originXPx, (int) m_originYPx);
+    args.clipPx = args.rectPx;
+
+    if (m_hasClip)
+    {
+        BAIL_OUT_IF (!IntersectRect (&args.clipPx, &args.rectPx, &m_clipPx), S_OK);
+    }
+
+    BAIL_OUT_IF (IsRectEmpty (&args.clipPx), S_OK);
+
+    hr = Flush (m_customTarget);
+    CHRA (hr);
+
+    draw (args);
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FlushLayer
+//
+//  Draws the queued fills to the target, then calls the host's text flush to
+//  replay the text drawn so far over them. Whatever is drawn after this
+//  covers both. Fills go first so that text drawn before the call is on top
+//  of the fills drawn before it, as at the end of a pass.
+//
+//  Does nothing outside a pass or without a target. Without a text flush,
+//  only the fills are drawn.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiPainter::FlushLayer()
+{
+    HRESULT  hr       = S_OK;
+    bool     canFlush = false;
+
+
+
+    DXUI_ASSERT_UI_THREAD();
+
+    canFlush = m_betweenBeginEnd && m_customTarget != nullptr;
+    BAIL_OUT_IF (!canFlush, S_OK);
+
+    hr = Flush (m_customTarget);
+    CHRA (hr);
+
+    if (m_textFlush)
+    {
+        hr = m_textFlush();
+        CHRA (hr);
+    }
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Flush
+//
+//  Draws the shapes queued so far and empties the list, leaving the pass open.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DxuiPainter::Flush (ID3D11RenderTargetView * pRtv)
+{
     HRESULT                     hr               = S_OK;
     D3D11_MAPPED_SUBRESOURCE    mapped           = {};
     UINT                        stride           = sizeof (Vertex);
@@ -1288,8 +1710,7 @@ HRESULT DxuiPainter::End (ID3D11RenderTargetView * pRtv)
 
     DXUI_ASSERT_UI_THREAD();
 
-    m_betweenBeginEnd = false;
-    hasNothingToDraw  = m_vertices.empty() || (pRtv == nullptr);
+    hasNothingToDraw = m_vertices.empty() || (pRtv == nullptr);
 
     BAIL_OUT_IF (hasNothingToDraw, S_OK);
 
@@ -1320,6 +1741,7 @@ HRESULT DxuiPainter::End (ID3D11RenderTargetView * pRtv)
     m_context->PSSetShader (m_ps.Get(), nullptr, 0);
 
     m_context->Draw ((UINT) m_vertices.size(), 0);
+
 
     m_vertices.clear();
 

@@ -1,12 +1,19 @@
 #include "Pch.h"
 
 #include "Machines/Apple2/Common/BlankDiskBuilder.h"
+#include "Devices/Disk/DiskImage.h"
 #include "Devices/Disk/FluxTrack.h"
+#include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/NibbleImageCodec.h"
+#include "Machines/Apple2/Common/TrackstarImageCodec.h"
 
+#include "Machines/Apple2/Common/CpmVolume.h"
 #include "Machines/Apple2/Common/Dos33Skeleton.h"
+#include "Machines/Apple2/Common/Nibblizer.h"
+#include "Machines/Apple2/Common/PascalVolume.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
 #include "Machines/Apple2/Common/WozLoader.h"
+#include "Machines/Apple2/Common/ProDosStartup.h"
 
 
 
@@ -30,6 +37,7 @@ const DiskFormat * BlankDiskBuilder::GetWritableContainers (size_t & outCount)
         DiskFormat::Do,
         DiskFormat::Po,
         DiskFormat::Nib,
+        DiskFormat::App,
     };
 
 
@@ -102,6 +110,8 @@ std::vector<DiskFormat> BlankDiskBuilder::GetContainers (BlankDiskContents conte
 //           as one
 //      Po   pairs with ProDOS or unformatted (ProDOS sector order)
 //
+//  Apple Pascal and CP/M pair with every container.
+//
 //  Flux tracks need a WOZ container, the only one that can hold them.
 //
 //  Bootable requires formatted contents -- there is no OS to install on raw
@@ -129,6 +139,8 @@ BlankDiskVerdict BlankDiskBuilder::CheckSpec (const BlankDiskSpec & spec)
     bool              fluxOk               = false;
     bool              nameOk               = true;
     bool              isProDos             = spec.contents == BlankDiskContents::ProDos;
+    bool              isPascal             = spec.contents == BlankDiskContents::Pascal;
+    bool              anyContainer         = isPascal || spec.contents == BlankDiskContents::Cpm;
     size_t            i                    = 0;
 
 
@@ -137,19 +149,20 @@ BlankDiskVerdict BlankDiskBuilder::CheckSpec (const BlankDiskSpec & spec)
     {
         case DiskFormat::Woz:
         case DiskFormat::Nib:
-            //  Both store tracks rather than sectors, so either filesystem
+        case DiskFormat::App:
+            //  All store tracks rather than sectors, so either filesystem
             //  goes in and unformatted media is expressible too.
             formatOk = true;
             break;
 
         case DiskFormat::Dsk:
         case DiskFormat::Do:
-            formatOk = (spec.contents == BlankDiskContents::Dos33 ||
+            formatOk = (anyContainer || spec.contents == BlankDiskContents::Dos33 ||
                         spec.contents == BlankDiskContents::Unformatted);
             break;
 
         case DiskFormat::Po:
-            formatOk = (spec.contents == BlankDiskContents::ProDos ||
+            formatOk = (anyContainer || spec.contents == BlankDiskContents::ProDos ||
                         spec.contents == BlankDiskContents::Unformatted);
             break;
 
@@ -165,6 +178,9 @@ BlankDiskVerdict BlankDiskBuilder::CheckSpec (const BlankDiskSpec & spec)
 
     bootableOk = !spec.bootable || spec.contents != BlankDiskContents::Unformatted;
     CBRF (bootableOk, verdict = BlankDiskVerdict::BootableNeedsFilesystem);
+
+    nameOk = !isPascal || PascalVolume::IsValidVolumeName (spec.volumeName);
+    CBRF (nameOk, verdict = BlankDiskVerdict::PascalNameUnusable);
 
     //  The rest is the ProDOS volume name, so a disk that has none is done.
     BAIL_OUT_IF (!isProDos, S_OK);
@@ -239,7 +255,7 @@ void BlankDiskBuilder::ConvertTracksToFlux (uint64_t fluxTrackMask, DiskImage & 
 
 
 
-    for (track = 0; track < NibblizationLayer::kTrackCount; track++)
+    for (track = 0; track < NibbleFormat::kTrackCount; track++)
     {
         if ((fluxTrackMask & (1ull << track)) == 0)
         {
@@ -289,19 +305,19 @@ void BlankDiskBuilder::ReorderDosToPo (const vector<Byte> & dosOrdered, vector<B
 
     outPo.assign (dosOrdered.size(), (Byte) 0);
 
-    for (track = 0; track < NibblizationLayer::kTrackCount; track++)
+    for (track = 0; track < NibbleFormat::kTrackCount; track++)
     {
-        for (file = 0; file < NibblizationLayer::kSectorsPerTrack; file++)
+        for (file = 0; file < NibbleFormat::kSectorsPerTrack; file++)
         {
-            size_t  src = ((size_t) track * NibblizationLayer::kSectorsPerTrack
+            size_t  src = ((size_t) track * NibbleFormat::kSectorsPerTrack
                           + (size_t) kPoFileToDosLogical[file])
-                        * (size_t) NibblizationLayer::kSectorByteSize;
-            size_t  dst = ((size_t) track * NibblizationLayer::kSectorsPerTrack
+                        * (size_t) NibbleFormat::kSectorByteSize;
+            size_t  dst = ((size_t) track * NibbleFormat::kSectorsPerTrack
                           + (size_t) file)
-                        * (size_t) NibblizationLayer::kSectorByteSize;
+                        * (size_t) NibbleFormat::kSectorByteSize;
 
             std::copy (dosOrdered.begin() + src,
-                       dosOrdered.begin() + src + NibblizationLayer::kSectorByteSize,
+                       dosOrdered.begin() + src + NibbleFormat::kSectorByteSize,
                        outPo.begin() + dst);
         }
     }
@@ -347,15 +363,16 @@ HRESULT BlankDiskBuilder::Build (
     const BootPayload   & payload,
     vector<Byte>        & outBytes)
 {
-    HRESULT       hr    = S_OK;
+    HRESULT       hr       = S_OK;
     vector<Byte>  buffer;
+    std::string   sosError;
 
 
 
     hr = ValidateSpec (spec);
     CHR (hr);
 
-    buffer.assign ((size_t) NibblizationLayer::kImageByteSize, (Byte) 0);
+    buffer.assign ((size_t) NibbleFormat::kImageByteSize, (Byte) 0);
 
     if (spec.contents == BlankDiskContents::Dos33)
     {
@@ -380,13 +397,53 @@ HRESULT BlankDiskBuilder::Build (
         hr = ProDosSkeleton::Write (buffer, spec.volumeName);
         CHR (hr);
 
-        if (spec.bootable)
+        if (spec.bootable && spec.bootSystem != ProDosBootSystem::AppleIII)
         {
             bool  havePayload = !payload.proDosUsersDisk.empty();
 
             CBREx (havePayload, HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND));
 
             hr = ProDosSkeleton::InstallBoot (buffer, payload.proDosUsersDisk);
+            CHR (hr);
+        }
+
+        if (spec.bootable && spec.bootSystem != ProDosBootSystem::AppleII)
+        {
+            bool  havePayload = !payload.sosSystemDisk.empty();
+
+            CBREx (havePayload, HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND));
+
+            hr = ProDosStartup::InstallSos (buffer, payload.sosSystemDisk, sosError);
+            CHR (hr);
+        }
+
+        ProDosSkeleton::InstallNoSystemLoader (buffer);
+    }
+    else if (spec.contents == BlankDiskContents::Pascal)
+    {
+        PascalVolume::WriteBlank (spec.volumeName, spec.pascalDate, buffer);
+
+        if (spec.bootable)
+        {
+            bool  havePayload = !payload.pascalSystem.empty();
+
+            CBREx (havePayload, HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND));
+
+            hr = PascalVolume::InstallSystem (payload.pascalSystem, buffer);
+            CHR (hr);
+        }
+    }
+    else if (spec.contents == BlankDiskContents::Cpm)
+    {
+        CpmVolume::WriteBlank (buffer);
+
+        if (spec.bootable)
+        {
+            bool  havePayload = !payload.cpmSystem.empty();
+
+            CBREx (havePayload, HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND));
+
+            hr = CpmVolume::InstallSystem (payload.cpmSystem, buffer);
             CHR (hr);
         }
     }
@@ -444,14 +501,14 @@ HRESULT BlankDiskBuilder::WrapInContainer (
             if (unformatted)
             {
                 // Raw media: full-capacity all-zero bit tracks, no structure.
-                for (track = 0; track < NibblizationLayer::kTrackCount; track++)
+                for (track = 0; track < NibbleFormat::kTrackCount; track++)
                 {
-                    img.ResizeTrack (track, NibblizationLayer::kTrackBitCapacity);
+                    img.ResizeTrack (track, NibbleFormat::kTrackBitCapacity);
                 }
             }
             else
             {
-                hr = NibblizationLayer::NibblizeDsk (sectors, img);
+                hr = Nibblizer::NibblizeDsk (sectors, img);
                 CHR (hr);
             }
 
@@ -473,14 +530,14 @@ HRESULT BlankDiskBuilder::WrapInContainer (
         case DiskFormat::Nib:
             if (unformatted)
             {
-                for (track = 0; track < NibblizationLayer::kTrackCount; track++)
+                for (track = 0; track < NibbleFormat::kTrackCount; track++)
                 {
-                    img.ResizeTrack (track, NibblizationLayer::kTrackBitCapacity);
+                    img.ResizeTrack (track, NibbleFormat::kTrackBitCapacity);
                 }
             }
             else
             {
-                hr = NibblizationLayer::NibblizeDsk (sectors, img);
+                hr = Nibblizer::NibblizeDsk (sectors, img);
                 CHR (hr);
             }
 
@@ -493,6 +550,24 @@ HRESULT BlankDiskBuilder::WrapInContainer (
                                           nibbleTrackSize != 0 ? nibbleTrackSize
                                                                : NibbleImageCodec::kNibTrackSize,
                                           built);
+            CHR (hr);
+            break;
+
+        case DiskFormat::App:
+            if (unformatted)
+            {
+                for (track = 0; track < NibbleFormat::kTrackCount; track++)
+                {
+                    img.ResizeTrack (track, NibbleFormat::kTrackBitCapacity);
+                }
+            }
+            else
+            {
+                hr = Nibblizer::NibblizeDsk (sectors, img);
+                CHR (hr);
+            }
+
+            hr = TrackstarImageCodec::Serialize (img, vector<Byte>(), built);
             CHR (hr);
             break;
 
@@ -534,6 +609,8 @@ std::wstring BlankDiskBuilder::GetContentsCaption (BlankDiskContents contents)
         case BlankDiskContents::Unformatted: caption = L"Unformatted";   break;
         case BlankDiskContents::Dos33:       caption = L"DOS 3.3";       break;
         case BlankDiskContents::ProDos:      caption = L"ProDOS 1.1.1";  break;
+        case BlankDiskContents::Pascal:      caption = L"Apple Pascal";  break;
+        case BlankDiskContents::Cpm:         caption = L"CP/M";          break;
     }
 
     return caption;

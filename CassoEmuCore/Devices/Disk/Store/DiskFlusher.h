@@ -1,0 +1,337 @@
+#pragma once
+
+#include "Pch.h"
+
+#include "Devices/Disk/DurableCommit.h"
+#include "Devices/Disk/ImageIdentity.h"
+#include "Devices/Disk/Store/DiskBay.h"
+#include "Devices/Disk/Store/DiskFileOps.h"
+
+class  BayFileAccess;
+class  DiskBayTable;
+class  IBayRepoint;
+struct DiskStoreHooks;
+
+
+
+
+
+//  How a flush failure can be put to the user, which differs by what is
+//  still standing when it happens.
+//
+//  THE DISCRIMINATOR IS NOT WHICH FUNCTION FLUSHED. What matters is
+//  whether there is a bay still holding the disk, a pump still running,
+//  and a thread that can raise a file dialog -- and the moments below
+//  have different answers to those.
+enum class FlushMoment
+{
+    //  The machine is running, the bay stays, and a person asked for the
+    //  save of one bay: an explicit flush, a write-protect change. The
+    //  question goes to the shell and is answered later, and nothing is
+    //  lost while it stands.
+    Running,
+
+    //  The machine is running, the bay stays, and nobody asked: every bay
+    //  is saved at a spindown, a machine switch or a soft reset. The
+    //  question goes the same way as at Running.
+    Background,
+
+    //  The save before a mount over the bay. Only a first recovery copy is
+    //  reported; a save after which writes are in no file declines the
+    //  mount, and the mount's text reports it.
+    Replacing,
+
+    //  The disk is coming out. The question goes the same way, but the
+    //  eject waits for it: emptying the bay is what would destroy a disk
+    //  whose copy could not be written, so it does not happen until the
+    //  user has said which way they want it.
+    Ejecting,
+
+    //  The process is on its way out. There is no pump left to deliver a
+    //  posted question and no CPU thread to act on the answer -- but this
+    //  runs on the UI thread with its apartment still up, so a blocking
+    //  file dialog still works. That is the one route left, and asking
+    //  through it is synchronous.
+    ShuttingDown,
+};
+
+//  What a save that failed to write the bay's file produced.
+struct FlushOutcome
+{
+    HRESULT  saveError        = S_OK;
+    bool     isUnserializable = false;
+    string   recoveryPath;
+    HRESULT  recoveryError    = S_OK;
+
+    //  At Replacing, the file another program changed and where the
+    //  guest's version went instead, for the mount to report.
+    string   movedFrom;
+    string   movedTo;
+};
+
+//  Where a save's result goes, on the store's thread: its HRESULT, and what
+//  a failed save produced.
+using SaveDone = std::function<void (HRESULT hr, const FlushOutcome & outcome)>;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskFlusher
+//
+//  Writes dirty mounted images back to their files, the copy beside a file
+//  another program changed, and the recovery copy of an image that does not
+//  serialize. Reports a failed save, and writes a WOZ's write-protect flag
+//  into its file.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+class DiskFlusher
+{
+public:
+    using Entry = DiskBay;
+
+    DiskFlusher (DiskBayTable         & bays,
+                 const DiskStoreHooks & hooks,
+                 const BayFileAccess  & files,
+                 IBayRepoint          & repoint) :
+        m_bays    (bays),
+        m_hooks   (hooks),
+        m_files   (files),
+        m_repoint (repoint)
+    {
+    }
+
+    //  Where a file operation's result goes: its HRESULT and the path written
+    //  to or attempted.
+    using PathDone = std::function<void (HRESULT hr, const string & path)>;
+    using CopyDone = std::function<void (HRESULT hr, const string & path, const ImageIdentity & identity)>;
+
+    //  One bay's save, and every bay's. The overloads with a done function
+    //  return at once and call done on the store's thread when the save is
+    //  over; the others return the result.
+    HRESULT  Flush                (int slot, int drive);
+    void     Flush                (int slot, int drive, std::function<void (HRESULT)> done);
+    HRESULT  FlushAll             ();
+
+    //  The flushes nobody asked for: the motor spinning down, a reset and a
+    //  power cycle. They do nothing while the flush hold is on or a replay is
+    //  running; every other flush (eject, machine switch, exit, an explicit
+    //  save) writes the disk as it stands now. SaveAllUnlessHeld posts the
+    //  file work and returns at once.
+    HRESULT  FlushAllUnlessHeld   ();
+    void     SaveAllUnlessHeld    ();
+
+    //  The last flush of the process, where a blocking dialog is the only
+    //  way to put a question to the user.
+    HRESULT  FlushAllForShutdown  ();
+
+    //  Patches the flag byte and header CRC rather than re-serializing the
+    //  image. Flushes pending guest writes first.
+    HRESULT  SetImageWriteProtect (int slot, int drive, bool writeProtected);
+    void     SetImageWriteProtect (int slot, int drive, bool writeProtected, std::function<void (HRESULT)> done);
+
+    //  Saves a bay's disk through the I/O queue, and calls done on the
+    //  store's thread when the save is over, or at once when there is
+    //  nothing to save. A save requested while one is in flight for the same
+    //  disk starts when that one is over, and so does one with nothing to
+    //  save, so its done runs after the save in flight.
+    void     Save                 (Entry & entry, FlushMoment moment, SaveDone done);
+
+    //  Saves of a disk are deferred from DeferSaves to ResumeSaves, while other
+    //  file work commits the disk's file. Called from a save's done, or with no
+    //  save of the disk in flight. A save started before the work's
+    //  completion would compare the file with the identity from before it.
+    void     DeferSaves           (uint64_t imageId);
+    void     ResumeSaves          (uint64_t imageId);
+
+    //  Whether a save of the disk is in flight or deferred.
+    bool     IsSaving             (uint64_t imageId) const { return m_waiting.contains (imageId); }
+
+    //  The same save, for a caller that uses the result before it returns:
+    //  with a queue that runs work on another thread, these wait for the
+    //  save's completion.
+    HRESULT  FlushEntry           (Entry & entry, FlushMoment moment);
+    HRESULT  FlushEntry           (Entry & entry, FlushMoment moment, FlushOutcome & outOutcome);
+
+    //  Copies the fields a save set into an outcome a caller passes in.
+    static void  MergeOutcome     (const FlushOutcome & from, FlushOutcome & into);
+
+    //  Reports a failed save to the user.
+    void     ReportSaveFailure    (Entry & entry, FlushMoment moment, const FlushOutcome & outcome);
+
+    //  Tells the user the guest's version could not be written beside the
+    //  file that displaced it: as a question where one can be answered, and
+    //  as a notice where it cannot.
+    void     ReportPreserveFailure (Entry & entry, FlushMoment moment,
+                                    const string & attemptedPath, HRESULT hrKeep,
+                                    const string & original);
+
+    //  Puts the question of where a disk goes on the way out to the shell,
+    //  and writes it there before returning. Only called at ShuttingDown. A
+    //  disk whose format cannot store its writes is offered a .woz name, and
+    //  any disk that does not serialize natively is written as WOZ.
+    bool     RescueOnTheWayOut    (Entry & entry, const string & original, bool isUnserializable);
+
+    //  The eject's question for a save to the disk's file that failed with no
+    //  recovery copy. Returns whether the question was delivered, in which
+    //  case the eject continues only after its answer.
+    bool     AskBeforeEject       (Entry & entry, const FlushOutcome & outcome);
+
+    //  Writes the bay's image as WOZ at `path` with a .woz extension, and
+    //  makes it the bay's recovery copy, marked as reported. The bay stays on
+    //  its file, whose format cannot change.
+    HRESULT  WriteWozCopy         (Entry & entry, const string & path, string & outPath);
+
+    //  A Save as answer: a native copy at `savePath`, with the bay moved onto
+    //  it, or, finishing an eject, a WOZ copy when the image does not
+    //  serialize natively. The path passed to done is the file written or
+    //  attempted.
+    void     SaveAnswerCopy       (Entry & entry, const string & savePath, bool isEjecting, PathDone done);
+
+    //  Preserves an image that could not be serialized to its file's format,
+    //  beside the original and losslessly. The original is not written.
+    void     TryWriteRecoveryImage (Entry & entry, PathDone done);
+
+    //  TryWriteRecoveryImage's steps: whether the copy this mount wrote is as
+    //  it was written, and a new copy at the first free recovery name.
+    bool     IsRecoveryCopyIntact  (const Entry & entry);
+    HRESULT  WriteNewRecoveryImage (const Entry & entry, const vector<Byte> & wozBytes, string & outPath);
+
+    //  Writes the bay's image to a preserved copy beside the original, and
+    //  returns where it went.
+    //
+    //  SERIALIZED FROM THE MOUNTED IMAGE rather than copied from the file: the
+    //  point of preserving it is that the file no longer contains this version.
+    HRESULT  SaveLoadedImage      (Entry & entry, string & outPath);
+    void     SaveLoadedImage      (Entry & entry, const string & path, CopyDone done);
+
+    //  A preserved-copy path nothing is at yet.
+    //
+    //  THE COLLISION LOOP IS NOT OPTIONAL. Two conflicts on one image inside a
+    //  second is exactly what a build loop produces, and a one-second stamp
+    //  cannot keep the accumulate-rather-than-overwrite promise on its own.
+    HRESULT  FindFreePreservedPath (const string & imagePath, string & outPath) const;
+
+    //  Whether something is already at `path`, through the file seam.
+    bool     DoesPathExist        (const string & path) const;
+
+    //  Puts bytes at a path through the I/O queue, and returns once they are
+    //  there. Every write of an image, a salvaged copy or a preserved copy
+    //  goes through here or through the queue directly.
+    HRESULT  CommitFile           (const string & path, const vector<Byte> & bytes, CommitMode mode);
+
+    //  Whether a bay's guest writes are in a file, and whether its recovery
+    //  copy is current and as this mount wrote it.
+    bool     AreWritesSaved       (Entry & entry);
+    bool     IsRecoveryCurrent    (Entry & entry);
+
+    //  Whether every bay's guest writes are in a file.
+    bool     AreAllWritesSaved    ();
+
+private:
+    //  How long a caller that uses a result waits for it.
+    static constexpr DWORD  s_kSyncIoTimeoutMs = 30000;
+
+    //  A result a waiting caller reads once the completion has run.
+    struct IoWait
+    {
+        HRESULT       hr     = S_OK;
+        FlushOutcome  outcome;
+        string        path;
+        bool          isDone = false;
+    };
+
+    //  One save's state from the post to the completion. The I/O thread
+    //  reads the request half and writes the result half; only the store's
+    //  thread calls done.
+    struct SaveJob
+    {
+        int                slot        = 0;
+        int                drive       = 0;
+        uint64_t           imageId     = 0;
+        FlushMoment        moment      = FlushMoment::Background;
+        SaveDone           done;
+        string             path;
+        ImageIdentity      recorded;
+        bool               hasTarget   = false;
+        HRESULT            hrSerialize = S_OK;
+        vector<Byte>       bytes;
+        vector<uint64_t>   generations;
+
+        bool               isChanged   = false;
+        HRESULT            hrCommit    = S_OK;
+        ImageIdentity      after;
+    };
+
+    //  A recovery copy's state, in the same halves.
+    struct RecoveryJob
+    {
+        int                slot         = 0;
+        int                drive        = 0;
+        uint64_t           imageId      = 0;
+        PathDone           done;
+        string             imagePath;
+        string             copyPath;
+        ImageIdentity      copyIdentity;
+        bool               isElsewhere  = false;
+        bool               isCurrent    = false;
+        bool               isNameFixed  = false;
+        HRESULT            hrWoz        = S_OK;
+        vector<Byte>       wozBytes;
+        vector<uint64_t>   generations;
+
+        HRESULT            hr           = S_OK;
+        bool               isWritten    = false;
+        string             outPath;
+        ImageIdentity      after;
+    };
+
+    //  A save requested while one was in flight for the same disk.
+    struct SaveRequest
+    {
+        FlushMoment  moment = FlushMoment::Background;
+        SaveDone     done;
+    };
+
+    //  Save's steps: whether the bay has anything to save, posting the work,
+    //  the work, and the completion, which goes on to a preserved copy when
+    //  the file had changed, to a recovery copy when the image would not
+    //  serialize, and otherwise applies the save to the bay.
+    bool           IsSaveNeeded        (Entry & entry);
+    void           StartSave           (Entry & entry, FlushMoment moment, SaveDone done);
+    static void    RunSaveWork         (SaveJob & job, const DiskFileOps & ops);
+    void           CompleteSave        (const shared_ptr<SaveJob> & job);
+    void           RecordSave          (Entry & entry, const SaveJob & job);
+    void           PreserveAfterChange (Entry & entry, const shared_ptr<SaveJob> & job);
+    void           FinishPreserve      (const shared_ptr<SaveJob> & job, const string & original, bool isAsked,
+                                        HRESULT hrKeep, const string & triedPath, const ImageIdentity & identity);
+    void           SaveUnserializable  (Entry & entry, const shared_ptr<SaveJob> & job);
+    static void    RunRecoveryWork     (RecoveryJob & job, const DiskFileOps & ops);
+    void           CompleteRecovery    (const shared_ptr<RecoveryJob> & job);
+
+    //  Calls the save's done function, then starts the saves requested meanwhile.
+    void           FinishSave          (uint64_t imageId, HRESULT hr, const FlushOutcome & outcome, SaveDone & done);
+    void           StartWaitingSaves   (uint64_t imageId, std::vector<SaveRequest> & waiting);
+
+    //  The write-protect change's file work and completion.
+    void           PatchWriteProtectFlag (int slot, int drive, uint64_t imageId, const string & path,
+                                          bool writeProtected, std::function<void (HRESULT)> done);
+
+    //  What FlushAll and FlushAllForShutdown do once the moment is decided.
+    HRESULT        FlushEveryBay       (FlushMoment moment);
+
+    //  Returns once the completion for wait has run, for a caller that uses
+    //  the result.
+    HRESULT        WaitForIo           (const IoWait & wait);
+
+    DiskBayTable                                  & m_bays;
+    const DiskStoreHooks                          & m_hooks;
+    const BayFileAccess                           & m_files;
+    IBayRepoint                                   & m_repoint;
+
+    //  For each disk with a save in flight, the saves requested meanwhile.
+    std::map<uint64_t, std::vector<SaveRequest>>    m_waiting;
+};

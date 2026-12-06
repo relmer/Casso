@@ -40,4 +40,5 @@ private:
     std::function<void (DialogPaintContext &)>      m_paint;
     std::function<void (const DialogInputEvent &)>  m_input;
     float                                           m_dpiScale = 1.0f;
+    DxuiDpiScaler                                   m_scaler;
 };

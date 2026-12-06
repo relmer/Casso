@@ -104,6 +104,20 @@ namespace EventLogPaneTests
     //
     ////////////////////////////////////////////////////////////////////////////////
 
+    //  A pane's request as a line, for the tests to compare.
+    static std::string GetRequestText (const DebugLogRequest & request)
+    {
+        switch (request.kind)
+        {
+        case DebugLogRequest::Kind::Open:    return "open";
+        case DebugLogRequest::Kind::Close:   return "close";
+        case DebugLogRequest::Kind::Earlier: return "earlier";
+        default:                             return std::format ("from {}", request.from);
+        }
+    }
+
+
+
     TEST_CLASS (EventLogPaneTests)
     {
     public:
@@ -111,7 +125,7 @@ namespace EventLogPaneTests
         TEST_METHOD (RowsComeInPositionOrderUnderTheStartRow)
         {
             DxuiListView   list;
-            DiskLogPane    pane (&list, [] (const std::string &) {});
+            DiskLogPane    pane (&list, [] (const DebugLogRequest &) {});
             DiskLogDelta   delta;
 
 
@@ -141,7 +155,7 @@ namespace EventLogPaneTests
         TEST_METHOD (TheEventColumnFitsItsTextAndDetailStretches)
         {
             DxuiListView   list;
-            DiskLogPane    pane (&list, [] (const std::string &) {});
+            DiskLogPane    pane (&list, [] (const DebugLogRequest &) {});
 
 
 
@@ -162,7 +176,7 @@ namespace EventLogPaneTests
             constexpr uint32_t  kWarning = 0xFF806000u;
             constexpr uint32_t  kError   = 0xFF800000u;
             DxuiListView        list;
-            DiskLogPane         pane (&list, [] (const std::string &) {});
+            DiskLogPane         pane (&list, [] (const DebugLogRequest &) {});
             DiskLogDelta                     delta;
             std::vector<DxuiListView::Cell>  cells;
 
@@ -202,12 +216,80 @@ namespace EventLogPaneTests
         }
 
 
+        //  The column filters: a column of values shows only the rows whose
+        //  value is checked, with the values its events show listed, and a
+        //  column of numbers only the rows its comparison lets through.
+        TEST_METHOD (TheColumnFiltersShowOnlyTheRowsTheyLetThrough)
+        {
+            DxuiListView       list;
+            DiskLogPane        pane (&list, [] (const DebugLogRequest &) {});
+            IEventLogFilter  & filter = pane;
+            DiskLogDelta       delta;
+
+
+
+            pane.Configure();
+
+            delta.isReset   = true;
+            delta.isAtStart = true;
+            delta.newer     = { MakeDiskRow (10, Disk2EventType::DataRead,          17, 5),
+                                MakeDiskRow (20, Disk2EventType::DataChecksumError, 17, 6),
+                                MakeDiskRow (30, Disk2EventType::DataRead,          18, 0) };
+
+            pane.Apply   (delta);
+            pane.Refresh();
+            Assert::AreEqual ((size_t) 4, pane.GetView().size(), L"the start row and three events");
+
+            Assert::IsTrue (filter.GetFilterValues (DiskLogPane::kSeverity) == std::vector<std::wstring> { L"Error", L"Info" }, L"the values the events show");
+
+            filter.ToggleValue (DiskLogPane::kSeverity, L"Error");
+            pane.Refresh();
+            Assert::AreEqual ((size_t) 2, pane.GetView().size(), L"the start row and the error");
+
+            filter.ClearFilter (DiskLogPane::kSeverity);
+            filter.SetComparison (DiskLogPane::kCycle, { IEventLogFilter::Op::Greater, 150, 0 });
+            pane.Refresh();
+            Assert::AreEqual ((size_t) 3, pane.GetView().size(), L"the events after cycle 150");
+
+            filter.SetComparison (DiskLogPane::kCycle, { IEventLogFilter::Op::Between, 150, 250 });
+            pane.Refresh();
+            Assert::AreEqual ((size_t) 2, pane.GetView().size(), L"the event between cycles 150 and 250");
+        }
+
+        //  The filters are saved with the options and read back the same, a
+        //  value with the separators in it among them; options without them
+        //  leave no filter.
+        TEST_METHOD (TheColumnFiltersRoundTripThroughTheOptions)
+        {
+            DxuiListView       list;
+            DiskLogPane        pane  (&list, [] (const DebugLogRequest &) {});
+            DiskLogPane        other (&list, [] (const DebugLogRequest &) {});
+            IEventLogFilter  & from  = pane;
+            IEventLogFilter  & to    = other;
+
+
+
+            from.ToggleValue   (DiskLogPane::kEvent, L"Odd, value|with:separators;=%");
+            from.ToggleValue   (DiskLogPane::kEvent, L"Sector read");
+            from.SetComparison (DiskLogPane::kCycle, { IEventLogFilter::Op::Between, 100, 2000 });
+
+            to.SetFilterText ("kinds=111;" + from.GetFilterText() + ";open=1");
+
+            Assert::IsTrue  (to.IsValueChecked (DiskLogPane::kEvent, L"Odd, value|with:separators;=%"));
+            Assert::IsTrue  (to.IsValueChecked (DiskLogPane::kEvent, L"Sector read"));
+            Assert::IsTrue  (to.IsFiltered     (DiskLogPane::kCycle));
+            Assert::AreEqual (from.GetFilterText(), to.GetFilterText(), L"the same text again");
+
+            to.SetFilterText ("kinds=111");
+            Assert::IsFalse (to.IsFiltered (DiskLogPane::kEvent), L"no field, no filter");
+        }
+
         //  A sector's row has its first bytes in the detail, the whole sector
         //  as a hex dump in the detail's tip, and the bytes for Copy.
         TEST_METHOD (ASectorRowHasItsBytes)
         {
             DxuiListView                      list;
-            DiskLogPane                       pane (&list, [] (const std::string &) {});
+            DiskLogPane                       pane (&list, [] (const DebugLogRequest &) {});
             DiskLogDelta                      delta;
             DiskLogRow                        row  = MakeDiskRow (10, Disk2EventType::DataRead, 0, 0);
             std::vector<Byte>                 bytes (256);
@@ -235,6 +317,7 @@ namespace EventLogPaneTests
             pane.ProvideRow (1, cells);
 
             dump = cells[DiskLogPane::kDetail].tip;
+            dump = dump.substr (dump.rfind (L"\n\n") + 2);
 
             Assert::AreEqual (std::wstring (L"256 bytes 00 01 02 03 04 05 06 07 ..."), cells[DiskLogPane::kDetail].text);
             Assert::IsTrue   (dump.starts_with (L"00: 00 01 02 03"), dump.c_str());
@@ -246,12 +329,49 @@ namespace EventLogPaneTests
         }
 
 
+        //  Every cell of an event's row has the event in full, its cycle and
+        //  the cycles since the event before it, its other columns, and what
+        //  the log lacks.
+        TEST_METHOD (EveryCellOfARowHasTheRowsTip)
+        {
+            DxuiListView                      list;
+            DiskLogPane                       pane (&list, [] (const DebugLogRequest &) {});
+            DiskLogDelta                      delta;
+            DiskLogRow                        first  = MakeDiskRow (10, Disk2EventType::DataRead, 0, 0);
+            DiskLogRow                        second = MakeDiskRow (11, Disk2EventType::DataRead, 0, 0);
+            std::vector<DxuiListView::Cell>   cells;
+            std::wstring                      tip;
+
+
+
+            second.cycle = first.cycle + 1500;
+
+            pane.Configure();
+
+            delta.isReset   = true;
+            delta.isAtStart = true;
+            delta.newer     = { first, second };
+
+            pane.Apply   (delta);
+            pane.Refresh();
+            pane.ProvideRow (2, cells);
+
+            tip = cells[DiskLogPane::kDrive].tip;
+
+            Assert::IsTrue (tip.starts_with (cells[DiskLogPane::kEvent].text), tip.c_str());
+            Assert::IsTrue (tip.find (L"1,500 cycles after the event before it") != std::wstring::npos, tip.c_str());
+            Assert::IsTrue (tip.find (L"\nDrive: 1") != std::wstring::npos, tip.c_str());
+            Assert::IsTrue (tip.find (L"Not in the log: the PC") != std::wstring::npos, tip.c_str());
+            Assert::AreEqual (tip, cells[DiskLogPane::kSeverity].tip);
+        }
+
+
         //  Columns saved with another set of columns are left out rather
         //  than put on the wrong columns.
         TEST_METHOD (ColumnsSavedForOtherColumnsAreLeftOut)
         {
             DxuiListView   list;
-            DiskLogPane    pane (&list, [] (const std::string &) {});
+            DiskLogPane    pane (&list, [] (const DebugLogRequest &) {});
 
 
 
@@ -270,7 +390,7 @@ namespace EventLogPaneTests
         {
             DxuiListView               list;
             std::vector<std::string>   requests;
-            DiskLogPane                pane (&list, [&requests] (const std::string & request) { requests.push_back (request); });
+            DiskLogPane                pane (&list, [&requests] (const DebugLogRequest & request) { requests.push_back (GetRequestText (request)); });
             DiskLogDelta               delta;
 
 
@@ -309,7 +429,7 @@ namespace EventLogPaneTests
         TEST_METHOD (OlderRowsGoInFrontAndTheSelectionStays)
         {
             DxuiListView   list;
-            DiskLogPane    pane (&list, [] (const std::string &) {});
+            DiskLogPane    pane (&list, [] (const DebugLogRequest &) {});
             DiskLogDelta   delta;
 
 
@@ -345,7 +465,7 @@ namespace EventLogPaneTests
         TEST_METHOD (ARangeExtendsFromTheSameAnchorAsRowsArrive)
         {
             DxuiListView   list;
-            DiskLogPane    pane (&list, [] (const std::string &) {});
+            DiskLogPane    pane (&list, [] (const DebugLogRequest &) {});
             DiskLogDelta   delta;
 
 
@@ -390,7 +510,7 @@ namespace EventLogPaneTests
         TEST_METHOD (ACutDropsTheRowsFromItsPosition)
         {
             DxuiListView   list;
-            DiskLogPane    pane (&list, [] (const std::string &) {});
+            DiskLogPane    pane (&list, [] (const DebugLogRequest &) {});
             DiskLogDelta   delta;
 
 
@@ -415,7 +535,7 @@ namespace EventLogPaneTests
         TEST_METHOD (RowsFromTheMachinesPositionAreHiddenBehindLive)
         {
             DxuiListView   list;
-            DiskLogPane    pane (&list, [] (const std::string &) {});
+            DiskLogPane    pane (&list, [] (const DebugLogRequest &) {});
             DiskLogDelta   delta;
 
 
@@ -441,7 +561,7 @@ namespace EventLogPaneTests
         TEST_METHOD (TheTrackListMatchesMarksByTrackAndStepsByQuarterTrack)
         {
             DxuiListView   list;
-            DiskLogPane    pane (&list, [] (const std::string &) {});
+            DiskLogPane    pane (&list, [] (const DebugLogRequest &) {});
             DiskLogDelta               delta;
             std::vector<std::wstring>  details;
 
@@ -474,7 +594,7 @@ namespace EventLogPaneTests
         TEST_METHOD (TheKindAndDriveFiltersHideRows)
         {
             DxuiListView   list;
-            DiskLogPane    pane (&list, [] (const std::string &) {});
+            DiskLogPane    pane (&list, [] (const DebugLogRequest &) {});
             DiskLogDelta   delta;
             DiskLogRow     second = MakeDiskRow (20, Disk2EventType::MotorEngaged);
 
@@ -502,7 +622,7 @@ namespace EventLogPaneTests
         TEST_METHOD (TheInvalidTextListsTheTokensNotTaken)
         {
             DxuiListView   list;
-            DiskLogPane    pane (&list, [] (const std::string &) {});
+            DiskLogPane    pane (&list, [] (const DebugLogRequest &) {});
 
 
 
@@ -518,7 +638,7 @@ namespace EventLogPaneTests
         TEST_METHOD (AHeaderSortsThenReversesThenRestoresPositionOrder)
         {
             DxuiListView   list;
-            DiskLogPane    pane (&list, [] (const std::string &) {});
+            DiskLogPane    pane (&list, [] (const DebugLogRequest &) {});
             DiskLogDelta   delta;
 
 
@@ -549,7 +669,7 @@ namespace EventLogPaneTests
         TEST_METHOD (NewerRowsGoInTheirPlacesInASortedView)
         {
             DxuiListView   list;
-            DiskLogPane    pane (&list, [] (const std::string &) {});
+            DiskLogPane    pane (&list, [] (const DebugLogRequest &) {});
             DiskLogDelta   delta;
             size_t         builds = 0;
 
@@ -585,7 +705,7 @@ namespace EventLogPaneTests
         TEST_METHOD (CopyGivesTheShownColumnsOfEachRow)
         {
             DxuiListView   list;
-            DiskLogPane    pane (&list, [] (const std::string &) {});
+            DiskLogPane    pane (&list, [] (const DebugLogRequest &) {});
             DiskLogDelta   delta;
 
 
@@ -615,7 +735,7 @@ namespace EventLogPaneTests
         TEST_METHOD (TheTrackSectorAndVolumeColumnsHaveTheEventsPlace)
         {
             DxuiListView   list;
-            DiskLogPane    pane (&list, [] (const std::string &) {});
+            DiskLogPane    pane (&list, [] (const DebugLogRequest &) {});
             Disk2Event     event;
             std::wstring   track;
             std::wstring   sector;
@@ -656,8 +776,8 @@ namespace EventLogPaneTests
         {
             DxuiListView   list;
             DxuiListView   other;
-            DiskLogPane    pane  (&list,  [] (const std::string &) {});
-            DiskLogPane    again (&other, [] (const std::string &) {});
+            DiskLogPane    pane  (&list,  [] (const DebugLogRequest &) {});
+            DiskLogPane    again (&other, [] (const DebugLogRequest &) {});
 
 
 
@@ -684,7 +804,7 @@ namespace EventLogPaneTests
         TEST_METHOD (APairsViewNamesItsAxesAndPicksItsFilter)
         {
             DxuiListView   list;
-            InputLogPane   pane (&list, [] (const std::string &) {});
+            InputLogPane   pane (&list, [] (const DebugLogRequest &) {});
             InputLogDelta  delta;
 
 
@@ -711,7 +831,7 @@ namespace EventLogPaneTests
         TEST_METHOD (TheMouseButtonOnACIsPressedWhenBitSevenIsClear)
         {
             DxuiListView              list;
-            InputLogPane              pane (&list, [] (const std::string &) {});
+            InputLogPane              pane (&list, [] (const DebugLogRequest &) {});
             InputLogPane::EventText   text;
             InputEvent                event = MakeInputRow (10, InputEventType::ButtonRead, 0xC063, 0x00).event;
 
@@ -729,7 +849,7 @@ namespace EventLogPaneTests
         TEST_METHOD (ASerialByteShowsThePortAndTheByte)
         {
             DxuiListView              list;
-            InputLogPane              pane (&list, [] (const std::string &) {});
+            InputLogPane              pane (&list, [] (const DebugLogRequest &) {});
             InputLogPane::EventText   text;
             InputEvent                card    = MakeInputRow (10, InputEventType::HostSerialByte, 2, 'A').event;
             InputEvent                builtIn = MakeInputRow (10, InputEventType::HostSerialByte, Acia6551::kCommPortBuiltIn | 2, 'A').event;
@@ -754,7 +874,7 @@ namespace EventLogPaneTests
         TEST_METHOD (TheInputColumnMatchesAHostPressToTheGuestsRead)
         {
             DxuiListView              list;
-            InputLogPane              pane (&list, [] (const std::string &) {});
+            InputLogPane              pane (&list, [] (const DebugLogRequest &) {});
             InputLogPane::EventText   press;
             InputLogPane::EventText   read;
 
@@ -777,7 +897,7 @@ namespace EventLogPaneTests
         TEST_METHOD (ThePaddleStrobeShowsUnderEitherGamePortFilter)
         {
             DxuiListView   list;
-            InputLogPane   pane (&list, [] (const std::string &) {});
+            InputLogPane   pane (&list, [] (const DebugLogRequest &) {});
             InputLogDelta  delta;
 
 
@@ -805,7 +925,7 @@ namespace EventLogPaneTests
         TEST_METHOD (OnlyAStrobeAReadFollowsShows)
         {
             DxuiListView               list;
-            InputLogPane               pane (&list, [] (const std::string &) {});
+            InputLogPane               pane (&list, [] (const DebugLogRequest &) {});
             InputLogDelta              delta;
             std::vector<std::wstring>  cycles;
 
@@ -832,7 +952,7 @@ namespace EventLogPaneTests
         TEST_METHOD (AStrobeIsListedWhenTheNextDeltasReadFollowsIt)
         {
             DxuiListView               list;
-            InputLogPane               pane (&list, [] (const std::string &) {});
+            InputLogPane               pane (&list, [] (const DebugLogRequest &) {});
             InputLogDelta              delta;
             std::vector<std::wstring>  cycles;
 
@@ -864,7 +984,7 @@ namespace EventLogPaneTests
         TEST_METHOD (NewerRowsLeaveTheSelectionOnItsRows)
         {
             DxuiListView   list;
-            DiskLogPane    pane (&list, [] (const std::string &) {});
+            DiskLogPane    pane (&list, [] (const DebugLogRequest &) {});
             DiskLogDelta   delta;
 
 
@@ -896,7 +1016,7 @@ namespace EventLogPaneTests
         {
             DxuiListView               list;
             std::vector<std::string>   requests;
-            DiskLogPane                pane (&list, [&requests] (const std::string & request) { requests.push_back (request); });
+            DiskLogPane                pane (&list, [&requests] (const DebugLogRequest & request) { requests.push_back (GetRequestText (request)); });
             DiskLogDelta               delta;
             size_t                     i        = 0;
             size_t                     past     = DiskLogPane::kMaxRows + 1;
@@ -942,7 +1062,7 @@ namespace EventLogPaneTests
             constexpr size_t           kOlder   = 5000;
             DxuiListView               list;
             std::vector<std::string>   requests;
-            DiskLogPane                pane (&list, [&requests] (const std::string & request) { requests.push_back (request); });
+            DiskLogPane                pane (&list, [&requests] (const DebugLogRequest & request) { requests.push_back (GetRequestText (request)); });
             DiskLogDelta               delta;
             size_t                     i        = 0;
             uint64_t                   first    = kOlder * 10;
@@ -991,7 +1111,7 @@ namespace EventLogPaneTests
         {
             DxuiListView               list;
             std::vector<std::string>   requests;
-            DiskLogPane                pane (&list, [&requests] (const std::string & request) { requests.push_back (request); });
+            DiskLogPane                pane (&list, [&requests] (const DebugLogRequest & request) { requests.push_back (GetRequestText (request)); });
             DiskLogDelta               delta;
             size_t                     i        = 0;
             uint64_t                   first    = 1000;
@@ -1035,7 +1155,7 @@ namespace EventLogPaneTests
             constexpr size_t           kRows   = 100;
             constexpr size_t           kOlder  = 10;
             DxuiListView               list;
-            DiskLogPane                pane (&list, [] (const std::string &) {});
+            DiskLogPane                pane (&list, [] (const DebugLogRequest &) {});
             DiskLogDelta               delta;
             size_t                     i       = 0;
             uint64_t                   first   = 1000;
@@ -1165,7 +1285,7 @@ namespace EventLogPaneTests
         TEST_METHOD (WidthsSavedForTheOldHeadingsAreDropped)
         {
             DxuiListView  list;
-            IoLogPane     pane (&list, [] (const std::string &) {}, true);
+            IoLogPane     pane (&list, [] (const DebugLogRequest &) {}, true);
 
 
 
@@ -1185,7 +1305,7 @@ namespace EventLogPaneTests
         TEST_METHOD (AVideoRowHasItsFrameBeamAndModes)
         {
             DxuiListView  list;
-            IoLogPane     pane (&list, [] (const std::string &) {}, true);
+            IoLogPane     pane (&list, [] (const DebugLogRequest &) {}, true);
             IoLogDelta    delta;
             IoLogRow      row = MakeIoRow (10, 1000, IoEventKind::VideoMode, 0xC057);
 
@@ -1219,7 +1339,7 @@ namespace EventLogPaneTests
         TEST_METHOD (ASoundRowsSinceIsFromTheLastOfTheSame)
         {
             DxuiListView                list;
-            IoLogPane                   pane (&list, [] (const std::string &) {}, false);
+            IoLogPane                   pane (&list, [] (const DebugLogRequest &) {}, false);
             IoLogDelta                  delta;
             std::vector<std::wstring>   since;
 
@@ -1257,7 +1377,7 @@ namespace EventLogPaneTests
         TEST_METHOD (SinceSortsByNumberAndCountsAreGrouped)
         {
             DxuiListView                list;
-            IoLogPane                   pane (&list, [] (const std::string &) {}, false);
+            IoLogPane                   pane (&list, [] (const DebugLogRequest &) {}, false);
             IoLogDelta                  delta;
             std::vector<std::wstring>   since;
 
@@ -1288,7 +1408,7 @@ namespace EventLogPaneTests
         TEST_METHOD (TheSoundLogsFilterLeavesOutASource)
         {
             DxuiListView  list;
-            IoLogPane     pane (&list, [] (const std::string &) {}, false);
+            IoLogPane     pane (&list, [] (const DebugLogRequest &) {}, false);
             IoLogDelta    delta;
 
 
@@ -1313,7 +1433,7 @@ namespace EventLogPaneTests
         TEST_METHOD (TheSoundLogFiltersAndLabelsTheSpeechChip)
         {
             DxuiListView  list;
-            IoLogPane     pane (&list, [] (const std::string &) {}, false);
+            IoLogPane     pane (&list, [] (const DebugLogRequest &) {}, false);
             IoLogDelta    delta;
 
 
@@ -1344,8 +1464,8 @@ namespace EventLogPaneTests
         TEST_METHOD (SavedOptionsWithoutTheSpeechChipLeaveItShown)
         {
             DxuiListView  list;
-            IoLogPane     pane (&list, [] (const std::string &) {}, false);
-            IoLogPane     read (&list, [] (const std::string &) {}, false);
+            IoLogPane     pane (&list, [] (const DebugLogRequest &) {}, false);
+            IoLogPane     read (&list, [] (const DebugLogRequest &) {}, false);
             std::string   text;
             size_t        at = 0;
 
@@ -1367,8 +1487,8 @@ namespace EventLogPaneTests
         TEST_METHOD (TheSoundLogsOptionsRoundTrip)
         {
             DxuiListView  list;
-            IoLogPane     pane (&list, [] (const std::string &) {}, false);
-            IoLogPane     read (&list, [] (const std::string &) {}, false);
+            IoLogPane     pane (&list, [] (const DebugLogRequest &) {}, false);
+            IoLogPane     read (&list, [] (const DebugLogRequest &) {}, false);
 
 
 

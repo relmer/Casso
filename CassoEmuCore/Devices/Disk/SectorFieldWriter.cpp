@@ -126,20 +126,25 @@ bool SectorFieldWriter::IsSlotDamaged (const DiskImage & image, int slot)
 //  SectorFieldWriter::IsTrackComplete
 //
 //  The Strict policy's test: sixteen 16-sector address fields numbered 0 to
-//  15, each once, each with a good checksum and a data field whose checksum is
-//  good, and no other address field.
+//  15, or thirteen 13-sector ones numbered 0 to 12, each once, each with a
+//  good checksum and a data field whose checksum is good, and no other address
+//  field. The first address field sets the format of the track.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool SectorFieldWriter::IsTrackComplete (const vector<LocatedField> & fields)
 {
-    static constexpr int  kSectors = 16;
+    static constexpr int  kSectors16 = 16;
+    static constexpr int  kSectors13 = 13;
 
 
 
-    std::array<int, kSectors>  seen       = {};
-    bool                       isComplete = true;
-    int                        addresses  = 0;
+    std::array<int, kSectors16>  seen       = {};
+    DiskFieldKind                kind       = DiskFieldKind::Sixteen;
+    bool                         isComplete = true;
+    int                          addresses  = 0;
+    int                          sectors    = kSectors16;
+    int                          i          = 0;
 
 
 
@@ -150,12 +155,18 @@ bool SectorFieldWriter::IsTrackComplete (const vector<LocatedField> & fields)
             continue;
         }
 
+        if (addresses == 0)
+        {
+            kind    = f.kind;
+            sectors = (kind == DiskFieldKind::Thirteen) ? kSectors13 : kSectors16;
+        }
+
         addresses++;
 
         isComplete = isComplete
-                  && f.kind == DiskFieldKind::Sixteen
+                  && f.kind == kind
                   && f.isAddressChecksumGood
-                  && f.sector < kSectors
+                  && f.sector < sectors
                   && f.pairedField >= 0
                   && fields[f.pairedField].data.isChecksumGood;
 
@@ -165,12 +176,12 @@ bool SectorFieldWriter::IsTrackComplete (const vector<LocatedField> & fields)
         }
     }
 
-    for (int count : seen)
+    for (i = 0; i < sectors; i++)
     {
-        isComplete = isComplete && count == 1;
+        isComplete = isComplete && seen[(size_t) i] == 1;
     }
 
-    return isComplete && addresses == kSectors;
+    return isComplete && addresses == sectors;
 }
 
 
@@ -499,6 +510,207 @@ bool SectorFieldWriter::IsVerified (const vector<LocatedField> & before, const v
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SectorFieldWriter::WriteVolume
+//
+//  A record several tracks resolve to is planned once. A track with no record
+//  is unformatted, so there is nothing on it to change.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT SectorFieldWriter::WriteVolume (
+    DiskImage                 & image,
+    int                         trackCount,
+    Byte                        volume,
+    vector<SectorWriteError>  & outErrors)
+{
+    HRESULT           hr      = S_OK;
+    vector<SlotPlan>  plans;
+    int               track   = 0;
+    int               slot    = 0;
+    bool              planned = false;
+    bool              isClean = false;
+
+
+
+    outErrors.clear();
+
+    for (track = 0; track < trackCount; track++)
+    {
+        slot    = image.ResolveWholeTrack (track);
+        planned = std::any_of (plans.begin(), plans.end(), [slot] (const SlotPlan & p) { return p.slot == slot; });
+
+        if (slot < 0 || planned)
+        {
+            continue;
+        }
+
+        if (IsSlotDamaged (image, slot))
+        {
+            outErrors.push_back ({ track, slot, 0, SectorWriteFailure::DamagedRecord });
+            continue;
+        }
+
+        plans.push_back ({ slot, {}, nullptr, nullptr });
+
+        if (!PlanVolume (image, volume, plans.back()))
+        {
+            outErrors.push_back ({ track, slot, 0, SectorWriteFailure::VerifyFailed });
+        }
+    }
+
+    isClean = outErrors.empty();
+    CBREx (isClean, HRESULT_FROM_WIN32 (ERROR_ACCESS_DENIED));
+
+    for (const SlotPlan & plan : plans)
+    {
+        if (plan.after == nullptr)
+        {
+            continue;
+        }
+
+        if (plan.after->kind == TrackKind::Flux)
+        {
+            image.SetFluxTrack (plan.slot, plan.after->fluxBytes);
+        }
+        else
+        {
+            image.GetTrackBitsForWrite (plan.slot) = plan.after->bits;
+        }
+
+        image.MarkTrackChangedByWriter (plan.slot);
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SectorFieldWriter::PlanVolume
+//
+//  The volume and checksum pairs of one record's address fields, laid into
+//  the old cells and decoded again. The plan's new record is left empty when
+//  every field has the volume already. False when the new record fails to
+//  verify.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SectorFieldWriter::PlanVolume (const DiskImage & image, Byte volume, SlotPlan & inOutPlan)
+{
+    static constexpr int  kVolume   = 0;
+    static constexpr int  kChecksum = 6;
+
+
+
+    FramedTrack           track;
+    FramedTrack           afterTrack;
+    vector<LocatedField>  fields;
+    vector<LocatedField>  afterFields;
+    vector<Byte>          cells;
+    Byte                  odd      = 0;
+    Byte                  even     = 0;
+    Byte                  checksum = 0;
+    bool                  changed  = false;
+
+
+
+    inOutPlan.before = TrackCopy::MakeFromImage (image, inOutPlan.slot);
+
+    LatchFramer::Frame   (*inOutPlan.before, track);
+    FieldLocator::Locate (track, FieldMarks::MakeStandard(), fields);
+
+    cells = track.cells;
+
+    for (const LocatedField & f : fields)
+    {
+        if (f.role != FieldRole::Address || !f.isAddressChecksumGood || f.volume == volume)
+        {
+            continue;
+        }
+
+        checksum = DiskFieldFormat::ComputeAddressChecksum (volume, f.track, f.sector);
+
+        DiskFieldFormat::Encode44 (volume, odd, even);
+        WriteNibble (track, f.bodyNibble + kVolume,     odd,  cells);
+        WriteNibble (track, f.bodyNibble + kVolume + 1, even, cells);
+
+        DiskFieldFormat::Encode44 (checksum, odd, even);
+        WriteNibble (track, f.bodyNibble + kChecksum,     odd,  cells);
+        WriteNibble (track, f.bodyNibble + kChecksum + 1, even, cells);
+
+        changed = true;
+    }
+
+    if (changed)
+    {
+        BuildAfter (track, cells, inOutPlan);
+
+        LatchFramer::Frame   (*inOutPlan.after, afterTrack);
+        FieldLocator::Locate (afterTrack, FieldMarks::MakeStandard(), afterFields);
+    }
+
+    return !changed || IsVolumeVerified (fields, afterFields, volume);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SectorFieldWriter::IsVolumeVerified
+//
+//  The same fields in the same order. Each address field that had a good
+//  checksum has the new volume and a good checksum. Every other address field
+//  and every data field decodes exactly as it did before.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SectorFieldWriter::IsVolumeVerified (const vector<LocatedField> & before, const vector<LocatedField> & after, Byte volume)
+{
+    bool    isSame  = before.size() == after.size();
+    bool    changed = false;
+    size_t  i       = 0;
+
+
+
+    for (i = 0; isSame && i < before.size(); i++)
+    {
+        changed = before[i].role == FieldRole::Address && before[i].isAddressChecksumGood;
+
+        isSame = before[i].role        == after[i].role
+              && before[i].kind        == after[i].kind
+              && before[i].startCell   == after[i].startCell
+              && before[i].track       == after[i].track
+              && before[i].sector      == after[i].sector
+              && before[i].pairedField == after[i].pairedField;
+
+        if (isSame && changed)
+        {
+            isSame = after[i].volume == volume && after[i].isAddressChecksumGood;
+        }
+        else if (isSame)
+        {
+            isSame = before[i].volume                == after[i].volume
+                  && before[i].isAddressChecksumGood == after[i].isAddressChecksumGood
+                  && before[i].data.bytes            == after[i].data.bytes
+                  && before[i].data.isChecksumGood   == after[i].data.isChecksumGood;
+        }
+    }
+
+    return isSame;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SectorFieldWriter::AddError
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -532,7 +744,7 @@ std::string SectorFieldWriter::Describe (const SectorWriteError & error)
     switch (error.reason)
     {
         case SectorWriteFailure::NoRecord:              text = where + " holds no track, and no track is formatted to make room";                                              break;
-        case SectorWriteFailure::TrackIncomplete:       text = where + " does not decode to all 16 sectors, each once with good checksums, so it was left unchanged";        break;
+        case SectorWriteFailure::TrackIncomplete:       text = where + " does not decode to all of its sectors, each once with good checksums, so it was left unchanged";        break;
         case SectorWriteFailure::SectorNotFound:        text = where + " has no " + sector;                                                                                  break;
         case SectorWriteFailure::NoDataField:           text = where + " " + sector + " has no data field";                                                                  break;
         case SectorWriteFailure::AddressChecksumFailed: text = where + " " + sector + " has an address field whose checksum fails";                                          break;

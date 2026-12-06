@@ -4,7 +4,7 @@
 #include "Config/Win32FileSystem.h"
 #include "Core/LongPath.h"
 #include "Devices/Disk/DiskImageStore.h"
-#include "Machines/Apple2/Common/NibblizationLayer.h"
+#include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Seams/Win32DiskFileIo.h"
 #include "HResultAssert.h"
 
@@ -57,7 +57,7 @@ public:
         path = (folder / "a disk image beyond MAX_PATH.dsk").string();
 
         std::filesystem::create_directories (std::filesystem::path (LongPath::ToWin32 (folder.wstring())), ec);
-        hr = io.WriteAllBytes (path, vector<Byte> (NibblizationLayer::kImageByteSize, 0x00));
+        hr = io.WriteAllBytes (path, vector<Byte> (NibbleFormat::kImageByteSize, 0x00));
 
         store->SetFileIo (&io);
 
@@ -68,9 +68,9 @@ public:
 
         if (SUCCEEDED (hr))
         {
-            before = vector<Byte> (NibblizationLayer::kImageByteSize, 0x00);
+            before = vector<Byte> (NibbleFormat::kImageByteSize, 0x00);
             store->GetImage (kSlot, kDrive)->SetLoadedForTest (true, true);
-            hr = store->Flush (kSlot, kDrive);
+            hr = store->GetFlusher().Flush (kSlot, kDrive);
         }
 
         if (SUCCEEDED (hr))
@@ -113,7 +113,7 @@ public:
         disk = folder / L"a disk image beyond MAX_PATH.dsk";
 
         std::filesystem::create_directories (std::filesystem::path (LongPath::ToWin32 (folder.wstring())), ec);
-        hr = io.WriteAllBytes (disk.string(), vector<Byte> (NibblizationLayer::kImageByteSize, 0x00));
+        hr = io.WriteAllBytes (disk.string(), vector<Byte> (NibbleFormat::kImageByteSize, 0x00));
 
         AssetBootstrap::AppendSiblingDisksFromFolders ({ folder }, entries, [] (const std::wstring &) { return true; });
 
@@ -152,7 +152,7 @@ public:
         disk = folder / L"a disk image beyond MAX_PATH.dsk";
 
         std::filesystem::create_directories (std::filesystem::path (LongPath::ToWin32 (folder.wstring())), ec);
-        hr = io.WriteAllBytes (disk.string(), vector<Byte> (NibblizationLayer::kImageByteSize, 0x00));
+        hr = io.WriteAllBytes (disk.string(), vector<Byte> (NibbleFormat::kImageByteSize, 0x00));
 
         length = GetShortPathNameW (LongPath::ToWin32 (disk.wstring()).c_str(), shortForm.data(), (DWORD) shortForm.size());
         shortForm.resize (length);
@@ -201,7 +201,7 @@ public:
         disk = folder / L"a disk image beyond MAX_PATH.dsk";
 
         std::filesystem::create_directories (std::filesystem::path (LongPath::ToWin32 (folder.wstring())), ec);
-        hr      = io.WriteAllBytes (disk.string(), vector<Byte> (NibblizationLayer::kImageByteSize, 0x00));
+        hr      = io.WriteAllBytes (disk.string(), vector<Byte> (NibbleFormat::kImageByteSize, 0x00));
         isThere = fs.Exists (disk.wstring());
 
         std::filesystem::remove_all (std::filesystem::path (LongPath::ToWin32 (root.wstring())), ec);

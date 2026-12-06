@@ -94,12 +94,12 @@ HRESULT MachineStateFile::Build (
     savedAt.LowPart  = now.dwLowDateTime;
     savedAt.HighPart = now.dwHighDateTime;
 
-    hr = machine.SaveState (state);
+    hr = machine.GetStateStream().SaveState (state);
     CHRF (hr, outError = MakeError ("state not saved", "The machine's state could not be read."));
 
-    for (slot = 0; slot < DiskImageStore::kSlotCount; slot++)
+    for (slot = 0; slot < DiskBayTable::kSlotCount; slot++)
     {
-        for (drive = 0; drive < DiskImageStore::kDriveCount; drive++)
+        for (drive = 0; drive < DiskBayTable::kDriveCount; drive++)
         {
             image = store.IsMounted (slot, drive) ? store.GetImage (slot, drive) : nullptr;
 
@@ -310,8 +310,8 @@ HRESULT MachineStateFile::Apply (
     hr = SaveDisksFirst (machine, outError);
     CHR (hr);
 
-    hr = machine.SaveState (before);
-    CHRF (hr, outError = MakeError ("state not loaded", "The machine's own state could not be read, so it was left as it was."));
+    hr = machine.GetStateStream().SaveState (before);
+    CHRF (hr, outError = MakeError ("state not loaded", "The machine's state in the file could not be read, so nothing was loaded."));
 
     store.SetMediaRetention (true);
     isStaged = true;
@@ -319,14 +319,14 @@ HRESULT MachineStateFile::Apply (
     hr = RestoreDisks (machine, contents);
     CHRF (hr, outError = MakeError ("disk not restored", "A disk in the state file could not be mounted."));
 
-    hr      = machine.LoadStateOverMountedMedia (reader);
+    hr      = machine.GetStateStream().LoadStateOverMountedMedia (reader);
     isNewer = hr == HRESULT_FROM_WIN32 (ERROR_REVISION_MISMATCH);
     CBRFEx (!isNewer, hr, outError = MakeError ("newer state format", "A device in the file was saved by a newer version of Casso."));
     CHRF   (hr,       outError = MakeError ("state not loaded", "The machine's state could not be read from the file."));
 
     // The host connections open when the state was saved are gone, and the
     // ones open now are from the state just replaced, so each is closed.
-    machine.DropHostConnections();
+    machine.GetHostInput().DropConnections();
 
 Error:
     if (FAILED (hr) && isStaged)
@@ -371,10 +371,10 @@ HRESULT MachineStateFile::SaveDisksFirst (
 
 
 
-    hrSave = store.FlushAll();
+    hrSave = store.GetFlusher().FlushAll();
     IGNORE_RETURN_VALUE (hrSave, S_OK);
 
-    areAllSaved = store.AreAllWritesSaved();
+    areAllSaved = store.GetFlusher().AreAllWritesSaved();
     CBRFEx (areAllSaved, STG_E_CANTSAVE,
             outError = MakeError ("disk not saved", "A disk in a drive has changes that could not be saved, so the state was not loaded."));
 
@@ -643,7 +643,7 @@ HRESULT MachineStateFile::ReadPayload (
     reader.ReadUInt64 (outContents.romIdentity);
     reader.ReadUInt32 (count);
 
-    fits = count <= DiskImageStore::kSlotCount * DiskImageStore::kDriveCount;
+    fits = count <= DiskBayTable::kSlotCount * DiskBayTable::kDriveCount;
     CBREx (fits, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
     for (i = 0; i < count; i++)
@@ -724,7 +724,7 @@ HRESULT MachineStateFile::CheckDisks (
     const MachineStateContents  & contents,
     MachineStateError           & outError)
 {
-    constexpr size_t              kBayCount = DiskImageStore::kSlotCount * DiskImageStore::kDriveCount;
+    constexpr size_t              kBayCount = DiskBayTable::kSlotCount * DiskBayTable::kDriveCount;
     HRESULT                       hr        = S_OK;
     std::array<bool, kBayCount>   isTaken   = {};
     bool                          isValid   = false;
@@ -736,10 +736,10 @@ HRESULT MachineStateFile::CheckDisks (
 
     for (const SavedDisk & disk : contents.disks)
     {
-        isValid = disk.slot >= 0 && disk.slot < DiskImageStore::kSlotCount && disk.drive >= 0 && disk.drive < DiskImageStore::kDriveCount;
+        isValid = disk.slot >= 0 && disk.slot < DiskBayTable::kSlotCount && disk.drive >= 0 && disk.drive < DiskBayTable::kDriveCount;
         CBRFEx (isValid, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), outError = MakeError ("damaged state file", "The state file has a disk for a drive Casso does not have."));
 
-        bay = static_cast<size_t> (disk.slot * DiskImageStore::kDriveCount + disk.drive);
+        bay = static_cast<size_t> (disk.slot * DiskBayTable::kDriveCount + disk.drive);
         wasTaken = isTaken[bay];
         CBRFEx (!wasTaken, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), outError = MakeError ("damaged state file", "The state file has two disks for one drive."));
 
@@ -781,9 +781,9 @@ HRESULT MachineStateFile::RestoreDisks (
 
 
 
-    for (slot = 0; slot < DiskImageStore::kSlotCount; slot++)
+    for (slot = 0; slot < DiskBayTable::kSlotCount; slot++)
     {
-        for (drive = 0; drive < DiskImageStore::kDriveCount; drive++)
+        for (drive = 0; drive < DiskBayTable::kDriveCount; drive++)
         {
             saved = nullptr;
 
@@ -846,22 +846,22 @@ HRESULT MachineStateFile::RollBack (
 
 
 
-    for (slot = 0; slot < DiskImageStore::kSlotCount; slot++)
+    for (slot = 0; slot < DiskBayTable::kSlotCount; slot++)
     {
-        for (drive = 0; drive < DiskImageStore::kDriveCount; drive++)
+        for (drive = 0; drive < DiskBayTable::kDriveCount; drive++)
         {
             seated.push_back (store.GetMediaId (slot, drive));
         }
     }
 
-    hr = machine.LoadState (reader);
+    hr = machine.GetStateStream().LoadState (reader);
     CHRA (hr);
 
-    for (slot = 0; slot < DiskImageStore::kSlotCount; slot++)
+    for (slot = 0; slot < DiskBayTable::kSlotCount; slot++)
     {
-        for (drive = 0; drive < DiskImageStore::kDriveCount; drive++)
+        for (drive = 0; drive < DiskBayTable::kDriveCount; drive++)
         {
-            store.ReportSeatedMedia (slot, drive, seated[slot * DiskImageStore::kDriveCount + drive]);
+            store.ReportSeatedMedia (slot, drive, seated[slot * DiskBayTable::kDriveCount + drive]);
         }
     }
 

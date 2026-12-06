@@ -264,10 +264,11 @@ public:
     }
 
 
-    // VBL: the latch sets at vblank onset regardless of ENVBL (the enable
-    // masks only the IRQ line), reads at $C019 bit 7, and clears on the
-    // $C070 access. The line is gated by ENVBL/DISVBL.
-    TEST_METHOD (VblLatch_OnsetSetsFlag_EnvblGatesLine_PtrigClears)
+    // VBL: the latch sets at vblank onset only while ENVBL is on, reads at
+    // $C019 bit 7, and clears on the $C070 access. With ENVBL off, as after
+    // a reset, $C019 bit 7 reads clear through vblank, so a program that
+    // waits while the bit is set, as Karateka does, goes on.
+    TEST_METHOD (VblLatch_OnsetSetsFlagWhileEnabled_PtrigClears)
     {
         InterruptController  ic;
         AppleMouse           mouse;
@@ -284,16 +285,21 @@ public:
         // that cadence, so the onset edge is always caught.
         auto advance = [&] (uint32_t cyc) { vt.Tick (cyc); mouse.Tick (cyc); };
 
-        // Masked VBL: tick into vblank -- flag latches, line stays low.
+        // Masked VBL: tick into vblank -- the flag and the line stay low.
         advance (VideoTiming::kVblankStartCycle + 1);
-        Assert::AreEqual<Byte> (0x80, mouse.ReadVblInterrupt(), L"latch sets at onset even when masked");
+        Assert::AreEqual<Byte> (0x00, mouse.ReadVblInterrupt(), L"no latch at onset while masked");
         Assert::IsFalse (ic.IsAnyAsserted(), L"DISVBL (default) masks the line");
 
-        // Enable: pending latch surfaces on the line immediately.
+        // Enable: the next onset latches and asserts.
         mouse.WriteIouAccess (true);
         mouse.AccessIouSwitch (s_kEnbVbl);
         mouse.WriteIouAccess (false);
-        Assert::IsTrue (ic.IsAnyAsserted(), L"ENVBL with a pending latch asserts");
+        Assert::IsFalse (ic.IsAnyAsserted(), L"ENVBL alone asserts nothing");
+
+        advance (VideoTiming::kCyclesPerFrame - 4000);
+        advance (4000);
+        Assert::AreEqual<Byte> (0x80, mouse.ReadVblInterrupt(), L"the onset after ENVBL latches");
+        Assert::IsTrue (ic.IsAnyAsserted(), L"and asserts the line");
 
         // $C070 acknowledge.
         mouse.AccessPtrig();
@@ -543,7 +549,7 @@ public:
             // Let the reset firmware initialize (screen, zero page) and run
             // past the first VBL onset so the VBL latch is set -- the firmware's
             // interrupt-enable path samples $C019 before programming the IOU.
-            machine.RunCycles (60'000);
+            machine.GetRunner().RunCycles (60'000);
 
             // Driver 1 @ $0300: INITMOUSE, SETMOUSE(mode 1), CLI, spin.
             // Protocol: X = $Cn, Y = $n0 (n = 7), A = argument.
@@ -563,11 +569,11 @@ public:
             for (Byte b : kInit) { machine.GetCpu()->WriteByte (addr++, b); }
 
             machine.GetCpu()->SetPC (0x0300);
-            machine.RunCycles (150'000);
+            machine.GetRunner().RunCycles (150'000);
 
             // Inject host motion; the firmware services it one unit per IRQ.
             machine.GetMouse()->MoveBy (+5, +3);
-            machine.RunCycles (300'000);
+            machine.GetRunner().RunCycles (300'000);
 
             // Driver 2 @ $0320: READMOUSE, spin.
             const Byte kRead[] =
@@ -581,7 +587,7 @@ public:
             for (Byte b : kRead) { machine.GetCpu()->WriteByte (addr++, b); }
 
             machine.GetCpu()->SetPC (0x0320);
-            machine.RunCycles (100'000);
+            machine.GetRunner().RunCycles (100'000);
 
             // Slot-7 screen holes: $047F/$057F = X lo/hi, $04FF/$05FF = Y lo/hi.
             x = machine.GetCpu()->ReadByte (0x047F) | (machine.GetCpu()->ReadByte (0x057F) << 8);
@@ -610,7 +616,7 @@ public:
             // Button: press, READMOUSE again, status hole $077F bit 7 = down.
             machine.GetMouse()->SetButton (true);
             machine.GetCpu()->SetPC (0x0320);
-            machine.RunCycles (100'000);
+            machine.GetRunner().RunCycles (100'000);
 
             status = machine.GetCpu()->ReadByte (0x077F);
             Assert::IsTrue ((status & 0x80) != 0, L"$077F bit 7: button currently down");
@@ -623,10 +629,10 @@ public:
             // Regression: the original UI-thread PeekByte mapping read stale
             // memory and silently no-oped in production (X/Y stuck at 0).
             machine.GetMouse()->SetHostTargetFraction (0x8000, 0x8000);
-            machine.RunCycles (8'000'000);
+            machine.GetRunner().RunCycles (8'000'000);
 
             machine.GetCpu()->SetPC (0x0320);                          // READMOUSE stub
-            machine.RunCycles (100'000);
+            machine.GetRunner().RunCycles (100'000);
 
             tx = machine.GetCpu()->ReadByte (0x047F) | (machine.GetCpu()->ReadByte (0x057F) << 8);
             ty = machine.GetCpu()->ReadByte (0x04FF) | (machine.GetCpu()->ReadByte (0x05FF) << 8);

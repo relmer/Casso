@@ -40,8 +40,7 @@ enum class WindowCommandRoute
 //  Owner of the Win32 command dispatch path: the public command pump
 //  (HandleCommand), the WM_COMMAND id-range demux (OnCommand), every
 //  per-menu-group OnFooCommand handler, the WM_INITMENUPOPUP menu
-//  state-caching tick, and the file-open shell dialog for drive-
-//  widget click-to-browse (PromptForDiskImage). Holds a back-reference
+//  state-caching tick. It has a back-reference
 //  to EmulatorShell and is declared a friend of that class so it can
 //  reach the shell members the command handlers operate on. No new
 //  global state is added; the back-reference is the only coupling.
@@ -68,36 +67,54 @@ public:
     void  HandleCommand        (WORD commandId);
     bool  OnCommand            (HWND hwnd, int id);
 
-    void  OnFileCommand        (int id);
-    void  OnEditCommand        (int id);
-    void  OnMachineCommand     (int id);
-    void  OnViewCommand        (int id);
-    void  OnDiskCommand        (int id);
-    void  OpenCassque          ();
-    void  OnPrinterCommand     (int id);
-    void  OnHelpCommand        (int id);
+    //  Whether a handler has a case for the command, found without running
+    //  it, so a test can check that every menu command has one.
+    bool  IsHandled            (int id);
+
+    bool  OnFileCommand          (int id);
+    bool  OnEditCommand          (int id);
+    bool  OnMachineCommand       (int id);
+    bool  OnViewCommand          (int id);
+    void  ZoomWindow             (int stepPercent);
+    int   GetZoomPercent         ();
+    void  SetZoomPercent         (int percent);
+    bool  IsBelowMinimumClient   (const SIZE & client);
+    void  SetWindowClientSize    (int clientW, int clientH);
+    void  GrowClientAhead        (int clientW, int clientH, const RECT & rcCurrentClient);
+    bool  OnDiskCommand          (int id);
+    void  OpenCassoExplorer      ();
+    void  OnPrinterCommand       (int id);
+    bool  OnHelpCommand          (int id);
     void  OnExternalDriveCommand (int id);
     void  OnMouseConnectCommand  (int id);
 
     bool  OnInitMenuPopup      (HWND hwnd, HMENU hMenu, UINT itemIndex, bool isWindowMenu);
 
-    // Both prompts report whether a mount was actually STARTED through the
-    // out param -- a cancel returns S_OK by design (backing out is not an
-    // error), so the HRESULT alone cannot tell "mounted" from "canceled",
-    // and BrowseForDisk needs the difference to restore the drive door.
-    HRESULT  PromptForDiskImage   (int drive, bool & outMountStarted);
-    HRESULT  PromptInsertDiskMru  (int drive, const RECT * anchorRectPx, bool & outMountStarted);
-    HRESULT  PromptInsertTapeMru  (const RECT * anchorRectPx);
-    void     GetRecentMedia       (bool (* isWanted) (const std::wstring &), std::vector<DiskMru::Entry> & entries);
-
     //  Where new disks and tapes are created: the last create's folder while it
     //  still exists, otherwise Documents\Casso Disks, created on demand.
     std::wstring  GetDiskCreateFolder ();
 
-    // The create-a-blank-disk flow behind the picker's <Create new disk...>
-    // row: dialog -> BlankDiskBuilder -> atomic write -> Mount.
-    HRESULT  CreateBlankDiskForDrive (int drive, bool & outMountStarted);
+    // The create-a-blank-disk flow: dialog -> BlankDiskBuilder -> atomic
+    // write -> Mount.
 
 private:
+    static constexpr int  kZoomStepPercent  = 10;
+    static constexpr int  kMinZoomPercent   = 50;
+    static constexpr int  kMaxZoomPercent   = 500;
+    static constexpr int  kFullZoomPercent  = 100;
+
+    struct ZoomGeometry
+    {
+        int  framebufferW = 0;
+        int  framebufferH = 0;
+        int  insetW       = 0;
+        int  insetH       = 0;
+        int  percent      = 0;
+    };
+
+    bool  TryGetZoomGeometry (ZoomGeometry & out);
+    bool  Dispatch           (int id);
+
     EmulatorShell &  m_shell;
+    bool             m_isProbing = false;
 };

@@ -168,7 +168,7 @@ HRESULT DeploySave::Flush (
         store.SetReplaying (false);
     }
 
-    hr = store.FlushAllForShutdown();
+    hr = store.GetFlusher().FlushAllForShutdown();
     CHR (hr);
 
 Error:

@@ -1,4 +1,5 @@
 #include "Pch.h"
+#include "Devices/Disk/BlankDiskSpecResolver.h"
 #include "DiskStoreTestSupport.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -43,7 +44,7 @@ public:
 
         controller.SoftReset();
 
-        Assert::IsTrue (controller.HasExternalDisk (kDrive), L"and the drive is on it");
+        Assert::IsTrue (controller.GetDrive (kDrive).HasExternalDisk(), L"and the drive is on it");
     }
 
 
@@ -136,7 +137,7 @@ public:
         CorruptOneAddressField (*store.GetImage (kSlot, kDrive), 3);
         store.GetImage (kSlot, kDrive)->SetLoadedForTest (true, true);
 
-        AssertFailed (store.FlushAll());
+        AssertFailed (store.GetFlusher().FlushAll());
         Assert::AreEqual (1, recoveryWrites, L"the session is in a recovery copy");
 
         AssertSucceeded (store.MountFromBytes (kSlot, kDrive, "C:\\disks\\New.dsk", DiskFormat::Dsk, MakeDsk (0x22)));
@@ -260,7 +261,7 @@ public:
         CorruptOneAddressField (*image, 3);
         image->SetLoadedForTest (true, true);
 
-        AssertFailed (store.FlushAll());
+        AssertFailed (store.GetFlusher().FlushAll());
         AssertFailed (store.Mount (kSlot, kDrive, kSeamImagePath), L"the file is not read over the session");
 
         Assert::IsTrue (store.GetImage (kSlot, kDrive) == image, L"the session is in the drive");
@@ -347,14 +348,14 @@ public:
                                    L"The disk already in drive 1 has changes that could not be saved to its file:\n\n"
                                    L"C:\\disks\\Kept.dsk\n\nError: ") + reason +
                           L"\n\nThat disk is still in the drive with its changes. Eject it to save them to another file.",
-                          DiskStoreText::FormatMountFailureMessage ("C:\\disks\\New.dsk",
+                          DiskStoreMessages::FormatMountFailureMessage ("C:\\disks\\New.dsk",
                               UnsavedWritesOver ("C:\\disks\\Kept.dsk", HRESULT_FROM_WIN32 (ERROR_DISK_FULL), false)));
 
         Assert::AreEqual (wstring (L"Casso did not insert this disk image:\n\nC:\\disks\\New.dsk\n\n"
                                    L"The disk already in drive 1 has changes that have not been saved to its file yet:\n\n"
                                    L"C:\\disks\\Kept.dsk\n\n"
                                    L"That disk is still in the drive with its changes. Eject it to save them to another file."),
-                          DiskStoreText::FormatMountFailureMessage ("C:\\disks\\New.dsk",
+                          DiskStoreMessages::FormatMountFailureMessage ("C:\\disks\\New.dsk",
                               UnsavedWritesOver ("C:\\disks\\Kept.dsk", S_OK, false)),
                           L"with no save attempted, no Error paragraph");
     }
@@ -368,7 +369,7 @@ public:
 
         Assert::AreEqual (wstring (L"Casso could not save changes to the disk image:\n\nC:\\disks\\Kept.dsk\n\nError: ") + reason +
                           L"\n\nThe file on disk is unchanged, and the disk was not read from it again. The drive still has your changes.",
-                          DiskStoreText::FormatMountFailureMessage ("C:\\disks\\Kept.dsk",
+                          DiskStoreMessages::FormatMountFailureMessage ("C:\\disks\\Kept.dsk",
                               UnsavedWritesOver ("C:\\disks\\Kept.dsk", HRESULT_FROM_WIN32 (ERROR_DISK_FULL), true)));
     }
 
@@ -381,7 +382,7 @@ public:
 
 
         diagnosis.keptPath = "C:\\disks\\Kept.dsk";
-        message            = DiskStoreText::FormatMountFailureMessage ("C:\\disks\\Short.dsk", diagnosis);
+        message            = DiskStoreMessages::FormatMountFailureMessage ("C:\\disks\\Short.dsk", diagnosis);
 
         Assert::IsTrue (message.ends_with (L"\n\nThe disk already in the drive was not changed."),
                         L"a decline over an occupied drive states that the disk there was not changed");
@@ -391,7 +392,7 @@ public:
     TEST_METHOD (ClassifyLoadFailure_ShortSectorImage_NamesTheLength)
     {
         vector<Byte>    truncated (4096, 0);
-        MountDiagnosis  diagnosis = DiskImageStore::ClassifyLoadFailure (DiskFormat::Dsk,
+        MountDiagnosis  diagnosis = DiskSourceFormat::ClassifyLoadFailure (DiskFormat::Dsk,
                                                                          truncated);
 
 
@@ -406,7 +407,7 @@ public:
     TEST_METHOD (ClassifyLoadFailure_NibbleOfTheWrongLength_NamesItsOwnSizes)
     {
         vector<Byte>    truncated (100000, 0xFF);
-        MountDiagnosis  diagnosis = DiskImageStore::ClassifyLoadFailure (DiskFormat::Nib,
+        MountDiagnosis  diagnosis = DiskSourceFormat::ClassifyLoadFailure (DiskFormat::Nib,
                                                                          truncated);
         std::string     clause    = diagnosis.Describe();
 
@@ -428,9 +429,9 @@ public:
     TEST_METHOD (ClassifyLoadFailure_RightSizedButNoNibbles_IsItsOwnVerdict)
     {
         vector<Byte>    zeros (NibbleImageCodec::kNibImageSize, 0x00);
-        MountDiagnosis  wrongSize = DiskImageStore::ClassifyLoadFailure (DiskFormat::Nib,
+        MountDiagnosis  wrongSize = DiskSourceFormat::ClassifyLoadFailure (DiskFormat::Nib,
                                                                          vector<Byte> (999, 0xFF));
-        MountDiagnosis  noNibbles = DiskImageStore::ClassifyLoadFailure (DiskFormat::Nib, zeros);
+        MountDiagnosis  noNibbles = DiskSourceFormat::ClassifyLoadFailure (DiskFormat::Nib, zeros);
 
         //  The two nibble refusals must not read alike: one says the download
         //  stopped early, the other says the file was renamed from something
@@ -459,7 +460,7 @@ public:
             garbage[i] = static_cast<Byte> ((i * 37) & 0xFF);
         }
 
-        MountDiagnosis  diagnosis = DiskImageStore::ClassifyLoadFailure (DiskFormat::Nib, garbage);
+        MountDiagnosis  diagnosis = DiskSourceFormat::ClassifyLoadFailure (DiskFormat::Nib, garbage);
 
         Assert::IsTrue (diagnosis.failure == MountFailure::Unrecognized,
             L"content this loader cannot rule out is not given a nibble verdict");
@@ -504,12 +505,12 @@ public:
         //  it, and the interface must not imply the image asked for it.
         DiskImageStore    store;
         DiskImage         built;
-        vector<Byte>      sectors (NibblizationLayer::kImageByteSize, 0x11);
+        vector<Byte>      sectors (NibbleFormat::kImageByteSize, 0x11);
         vector<Byte>      file;
         DiskImage       * img = nullptr;
         WriteProtectInfo  info;
 
-        AssertSucceeded (NibblizationLayer::NibblizeDsk (sectors, built));
+        AssertSucceeded (Nibblizer::NibblizeDsk (sectors, built));
         AssertSucceeded (NibbleImageCodec::Serialize (built, vector<Byte>(), file));
         AssertSucceeded (store.MountFromBytes (kSlot, kDrive, "plain.nib", DiskFormat::Nib, file));
 
@@ -531,8 +532,8 @@ public:
     TEST_METHOD (ClassifyLoadFailure_EmptyFile_OutranksTheLengthTest)
     {
         vector<Byte>    nothing;
-        MountDiagnosis  asDsk = DiskImageStore::ClassifyLoadFailure (DiskFormat::Dsk, nothing);
-        MountDiagnosis  asWoz = DiskImageStore::ClassifyLoadFailure (DiskFormat::Woz, nothing);
+        MountDiagnosis  asDsk = DiskSourceFormat::ClassifyLoadFailure (DiskFormat::Dsk, nothing);
+        MountDiagnosis  asWoz = DiskSourceFormat::ClassifyLoadFailure (DiskFormat::Woz, nothing);
 
 
 
@@ -548,7 +549,7 @@ public:
     TEST_METHOD (ClassifyLoadFailure_WozWithoutAHeader_IsNotAWozAtAll)
     {
         vector<Byte>    renamed (600, 0x41);
-        MountDiagnosis  diagnosis = DiskImageStore::ClassifyLoadFailure (DiskFormat::Woz, renamed);
+        MountDiagnosis  diagnosis = DiskSourceFormat::ClassifyLoadFailure (DiskFormat::Woz, renamed);
 
 
 
@@ -569,7 +570,7 @@ public:
         // The header survives the truncation, so what is left IS a WOZ -- an
         // incomplete one. Telling the user it is not a WOZ would send them
         // looking for a file they already have.
-        diagnosis = DiskImageStore::ClassifyLoadFailure (DiskFormat::Woz, chopped);
+        diagnosis = DiskSourceFormat::ClassifyLoadFailure (DiskFormat::Woz, chopped);
 
         Assert::IsTrue (diagnosis.failure == MountFailure::MalformedWoz,
             L"a real WOZ header over broken chunks is a damaged image");
@@ -671,7 +672,7 @@ public:
 
     TEST_METHOD (FormatMountFailureMessage_UnknownExtension_ListsWhatIsRead)
     {
-        wstring  message = DiskStoreText::FormatMountFailureMessage (
+        wstring  message = DiskStoreMessages::FormatMountFailureMessage (
                                "C:\\disks\\Notes.txt",
                                DiagnosisOf (MountFailure::UnknownExtension));
 
@@ -685,8 +686,8 @@ public:
         //  drift this used to have, when the sentence named four of five.
         {
             size_t  count = 0;
-            const DiskCommandRunner::ContainerName *  names =
-                DiskCommandRunner::GetAdvertisedContainers (count);
+            const BlankDiskSpecResolver::ContainerName *  names =
+                BlankDiskSpecResolver::GetAdvertisedContainers (count);
 
             Assert::IsTrue (count >= 5, L"the table is not shorter than what shipped");
 
@@ -703,7 +704,7 @@ public:
 
     TEST_METHOD (FormatMountFailureMessage_KnownExtension_BlamesTheContents)
     {
-        wstring  message = DiskStoreText::FormatMountFailureMessage (
+        wstring  message = DiskStoreMessages::FormatMountFailureMessage (
                                "C:\\disks\\Broken.dsk",
                                DiagnosisOf (MountFailure::WrongSizeForFormat,
                                             DiskFormat::Dsk, 4096));
@@ -722,7 +723,7 @@ public:
 
     TEST_METHOD (FormatMountFailureMessage_WrongSize_GivesBothNumbers)
     {
-        wstring  message = DiskStoreText::FormatMountFailureMessage (
+        wstring  message = DiskStoreMessages::FormatMountFailureMessage (
                                "C:\\disks\\Truncated.dsk",
                                DiagnosisOf (MountFailure::WrongSizeForFormat,
                                             DiskFormat::Dsk, 4096));
@@ -743,7 +744,7 @@ public:
 
     TEST_METHOD (FormatMountFailureMessage_WrongSize_NamesTheFormatItWasGiven)
     {
-        wstring  message = DiskStoreText::FormatMountFailureMessage (
+        wstring  message = DiskStoreMessages::FormatMountFailureMessage (
                                "C:\\disks\\Half.po",
                                DiagnosisOf (MountFailure::WrongSizeForFormat,
                                             DiskFormat::Po, 71680));
@@ -758,7 +759,7 @@ public:
 
     TEST_METHOD (FormatMountFailureMessage_Unreadable_PointsAtTheFileNotTheContents)
     {
-        wstring  message = DiskStoreText::FormatMountFailureMessage (
+        wstring  message = DiskStoreMessages::FormatMountFailureMessage (
                                "C:\\disks\\Gone.dsk",
                                DiagnosisOf (MountFailure::FileUnreadable, DiskFormat::Dsk));
 
@@ -773,7 +774,7 @@ public:
 
     TEST_METHOD (FormatMountFailureMessage_EmptyFile_SaysSoPlainly)
     {
-        wstring  message = DiskStoreText::FormatMountFailureMessage (
+        wstring  message = DiskStoreMessages::FormatMountFailureMessage (
                                "C:\\disks\\Zero.dsk",
                                DiagnosisOf (MountFailure::EmptyFile, DiskFormat::Dsk));
 
@@ -786,7 +787,7 @@ public:
 
     TEST_METHOD (FormatMountFailureMessage_NotAWoz_SuggestsARename)
     {
-        wstring  message = DiskStoreText::FormatMountFailureMessage (
+        wstring  message = DiskStoreMessages::FormatMountFailureMessage (
                                "C:\\disks\\Renamed.woz",
                                DiagnosisOf (MountFailure::NotAWozFile, DiskFormat::Woz));
 
@@ -801,10 +802,10 @@ public:
 
     TEST_METHOD (FormatMountFailureMessage_MalformedWoz_SaysTheFileIsDamaged)
     {
-        wstring  notAWoz = DiskStoreText::FormatMountFailureMessage (
+        wstring  notAWoz = DiskStoreMessages::FormatMountFailureMessage (
                                "C:\\disks\\Renamed.woz",
                                DiagnosisOf (MountFailure::NotAWozFile, DiskFormat::Woz));
-        wstring  damaged = DiskStoreText::FormatMountFailureMessage (
+        wstring  damaged = DiskStoreMessages::FormatMountFailureMessage (
                                "C:\\disks\\Damaged.woz",
                                DiagnosisOf (MountFailure::MalformedWoz, DiskFormat::Woz));
 
@@ -823,7 +824,7 @@ public:
 
     TEST_METHOD (FormatMountFailureMessage_EmptyPath_StillReadsAsASentence)
     {
-        wstring  message = DiskStoreText::FormatMountFailureMessage (
+        wstring  message = DiskStoreMessages::FormatMountFailureMessage (
                                string(), DiagnosisOf (MountFailure::Unrecognized));
 
 
@@ -867,7 +868,7 @@ public:
 
         for (i = 0; i < sizeof (reasons) / sizeof (reasons[0]); i++)
         {
-            wstring  message = DiskStoreText::FormatMountFailureMessage (
+            wstring  message = DiskStoreMessages::FormatMountFailureMessage (
                                    "C:\\disks\\Image.dsk",
                                    DiagnosisOf (reasons[i], DiskFormat::Dsk, 4096));
 
@@ -903,8 +904,8 @@ public:
     {
         // Overwriting a previous recovery would repeat the mistake being fixed:
         // one rescue must never cost another.
-        string  first  = DiskImageStore::MakeRecoveryPath ("C:\\disks\\Work.dsk", 0);
-        string  second = DiskImageStore::MakeRecoveryPath ("C:\\disks\\Work.dsk", 1);
+        string  first  = BayFileAccess::MakeRecoveryPath ("C:\\disks\\Work.dsk", 0);
+        string  second = BayFileAccess::MakeRecoveryPath ("C:\\disks\\Work.dsk", 1);
 
 
 

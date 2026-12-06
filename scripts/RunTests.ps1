@@ -65,6 +65,19 @@
     fails when the output holds an AddressSanitizer report, even if vstest
     itself exits 0. See docs/testing.md.
 
+.PARAMETER Serial
+    Run the tests in one vstest.console process. By default a run is split
+    across several processes by RunTestShards.ps1, one shard of test classes
+    each, because vstest runs one DLL's tests on one thread. A filtered run is
+    split the same way, over the classes the filter matches, so a filter that
+    matches one class runs in one process. Use this to see each test's output
+    as it runs, when a parallel run runs out of memory, or to rule out two
+    tests interfering.
+
+.PARAMETER Shards
+    How many processes a run uses at most. Default: the logical core count,
+    up to 12.
+
 .EXAMPLE
     ./scripts/RunTests.ps1 -Build -Scenario
     Builds, then runs the scenario suite -- the system tests that need the
@@ -87,6 +100,10 @@ param(
     [switch]$Scenario,
 
     [switch]$Sanitize,
+
+    [switch]$Serial,
+
+    [int]$Shards = [Math]::Min([Environment]::ProcessorCount, 12),
 
     [switch]$NormalPriority,
 
@@ -300,6 +317,10 @@ if ($Scenario) {
 
 $vstestArgs = @($testAssembly)
 
+# A test whose name starts with OnDemand_ runs only from a filter that
+# contains OnDemand. Every other run excludes it.
+$onDemandOff = 'FullyQualifiedName!~OnDemand_'
+
 if ($Filter) {
     # A bare word is the common case and the awkward one to type, so promote it
     # to a name-substring match; anything already containing filter grammar is
@@ -307,6 +328,10 @@ if ($Filter) {
     $expression = $Filter
     if ($Filter -notmatch '[~=!&|()]') {
         $expression = "FullyQualifiedName~$Filter"
+    }
+
+    if ($expression -notmatch 'OnDemand') {
+        $expression = "($expression)&$onDemandOff"
     }
 
     $vstestArgs += "/TestCaseFilter:$expression"
@@ -318,6 +343,9 @@ if ($Filter) {
     Write-Host "FILTERED RUN -- this is NOT the full suite." -ForegroundColor Yellow
     Write-Host "  filter: $expression" -ForegroundColor DarkGray
     Write-Host ''
+}
+else {
+    $vstestArgs += "/TestCaseFilter:$onDemandOff"
 }
 
 # A TEST RUN MUST LEAVE THE WORKING TREE EXACTLY AS IT FOUND IT.
@@ -366,6 +394,16 @@ if ($insideGit) {
     $stateBefore = Get-TrackedFileState
 }
 
+#  Sharded unless -Serial is set. A filtered run is sharded too. Run serially,
+#  a filter that excludes one class runs the rest of the suite on one thread,
+#  which took the Debug scenario suite past 30 minutes.
+$runSerial   = $Serial
+$shardFilter = $Filter ? $expression : ''
+
+if (-not $runSerial) {
+    Write-Host "Sharded run: up to $Shards vstest.console processes (-Serial for one)." -ForegroundColor DarkGray
+}
+
 if ($Sanitize) {
     #  CONTINUE-ON-ERROR HIDES A REPORT. With ASAN_OPTIONS asking to carry on,
     #  a use-after-free prints its report and the test still passes, exit 0.
@@ -374,7 +412,12 @@ if ($Sanitize) {
     Remove-Item Env:ASAN_OPTIONS -ErrorAction SilentlyContinue
 
     try {
-        & $vstestPath @vstestArgs 2>&1 | Tee-Object -Variable vstestOutput
+        if ($runSerial) {
+            & $vstestPath @vstestArgs 2>&1 | Tee-Object -Variable vstestOutput
+        } else {
+            & (Join-Path $PSScriptRoot 'RunTestShards.ps1') -TestDll $testAssembly -Shards $Shards -VSTestPath $vstestPath -Filter $shardFilter 2>&1 |
+                Tee-Object -Variable vstestOutput
+        }
         $testExit = $LASTEXITCODE
     } finally {
         if ($null -ne $asanOptionsWas) { $env:ASAN_OPTIONS = $asanOptionsWas }
@@ -387,8 +430,12 @@ if ($Sanitize) {
         $testExit = 1
     }
 }
+elseif ($runSerial) {
+    & $vstestPath @vstestArgs | Tee-Object -Variable vstestOutput
+    $testExit = $LASTEXITCODE
+}
 else {
-    & $vstestPath @vstestArgs
+    & (Join-Path $PSScriptRoot 'RunTestShards.ps1') -TestDll $testAssembly -Shards $Shards -VSTestPath $vstestPath -Filter $shardFilter
     $testExit = $LASTEXITCODE
 }
 
@@ -428,6 +475,18 @@ if ($insideGit) {
 }
 
 Restore-CassoHostLoad -Priority $priorityWas
+
+#  List the failed tests again after the totals. RunTestShards.ps1 does the
+#  same for a sharded run.
+if ($runSerial -and $vstestOutput) {
+    $failedNames = @($vstestOutput | Select-String '^\s*Failed\s+(\S+)' | ForEach-Object { $_.Matches[0].Groups[1].Value } | Sort-Object -Unique)
+
+    if ($failedNames.Count -gt 0) {
+        Write-Host ''
+        Write-Host 'Failed tests:' -ForegroundColor Red
+        $failedNames | ForEach-Object { Write-Host "  $_" -ForegroundColor Red }
+    }
+}
 
 if ($testExit -ne 0) {
     exit $testExit

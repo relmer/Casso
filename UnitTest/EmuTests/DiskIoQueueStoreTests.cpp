@@ -72,7 +72,7 @@ public:
 
 
 
-        rig->store.SaveAllUnlessHeld();
+        rig->store.GetFlusher().SaveAllUnlessHeld();
 
         Assert::AreEqual ((size_t) 1, rig->queue.GetPostedCount(), L"the save is posted");
         Assert::IsTrue   (rig->writes.empty(),    L"and nothing is written before its work runs");
@@ -97,7 +97,7 @@ public:
 
 
 
-        rig->store.SaveAllUnlessHeld();
+        rig->store.GetFlusher().SaveAllUnlessHeld();
         rig->queue.RunNextWork();
 
         rig->GuestWrite();
@@ -105,7 +105,7 @@ public:
 
         Assert::IsTrue (rig->Image().IsDirty(), L"the write after the bytes were taken is not saved yet");
 
-        rig->store.SaveAllUnlessHeld();
+        rig->store.GetFlusher().SaveAllUnlessHeld();
         rig->queue.RunAll();
 
         Assert::AreEqual ((size_t) 2, rig->writes.size(), L"a second save wrote it");
@@ -122,9 +122,9 @@ public:
 
 
 
-        rig->store.SaveAllUnlessHeld();
+        rig->store.GetFlusher().SaveAllUnlessHeld();
         rig->GuestWrite();
-        rig->store.SaveAllUnlessHeld();
+        rig->store.GetFlusher().SaveAllUnlessHeld();
 
         Assert::AreEqual ((size_t) 1, rig->queue.GetPostedCount(), L"the second save waits rather than posting");
 
@@ -144,7 +144,7 @@ public:
 
         rig->hrSink = HRESULT_FROM_WIN32 (ERROR_DISK_FULL);
 
-        rig->store.SaveAllUnlessHeld();
+        rig->store.GetFlusher().SaveAllUnlessHeld();
         rig->queue.RunNextWork();
 
         Assert::AreEqual (0, s_flushNotifyCount, L"nothing is reported before the completion");
@@ -154,7 +154,7 @@ public:
         Assert::AreEqual (1, s_flushNotifyCount, L"the completion reports the failure");
         Assert::IsTrue   (rig->Image().IsDirty(), L"and the disk keeps its writes");
 
-        rig->store.SaveAllUnlessHeld();
+        rig->store.GetFlusher().SaveAllUnlessHeld();
         rig->queue.RunAll();
 
         Assert::AreEqual (1, s_flushNotifyCount, L"a second spin-down's failure is not reported again");
@@ -172,7 +172,7 @@ public:
 
 
         rig->store.SetMediaRetention (true);
-        rig->store.SaveAllUnlessHeld();
+        rig->store.GetFlusher().SaveAllUnlessHeld();
         rig->queue.RunNextWork();
 
         AssertSucceeded (rig->store.SeatMedia (kSlot, kDrive, 0, changed));
@@ -193,7 +193,7 @@ public:
 
 
 
-        hr = rig->store.Flush (kSlot, kDrive);
+        hr = rig->store.GetFlusher().Flush (kSlot, kDrive);
 
         AssertSucceeded (hr, L"Flush");
         Assert::AreEqual ((size_t) 1, rig->writes.size(), L"the file was written before Flush returned");
@@ -318,7 +318,7 @@ public:
 
         auto                 store    = std::make_unique<DiskImageStore>();
         DeferredDiskIoQueue  queue;
-        vector<Byte>         file     = vector<Byte> (NibblizationLayer::kImageByteSize, 0x11);
+        vector<Byte>         file     = vector<Byte> (NibbleFormat::kImageByteSize, 0x11);
         ImageIdentity        identity;
         int64_t              nowMs    = 0;
         int                  reads    = 0;
@@ -341,14 +341,14 @@ public:
         store->SetIoQueue (&queue);
         reads = 0;
 
-        file                        = vector<Byte> (NibblizationLayer::kImageByteSize, 0x22);
+        file                        = vector<Byte> (NibbleFormat::kImageByteSize, 0x22);
         identity.stamp.modifiedUnix = 101;
 
-        store->NoteExternalChange (kFile, ExternalChangeIntent::ReloadInPlace);
+        store->GetChangeMonitor().NoteExternalChange (kFile, ExternalChangeIntent::ReloadInPlace);
         nowMs += MountedImageState::kQuietPeriodMs;
 
-        store->ApplyPendingReload();
-        store->ApplyPendingReload();
+        store->GetChangeMonitor().ApplyPendingReload();
+        store->GetChangeMonitor().ApplyPendingReload();
 
         Assert::AreEqual ((size_t) 1, queue.GetPostedCount(), L"one job for the bay");
         Assert::AreEqual (0, reads, L"and nothing is read on the store's thread");
@@ -412,7 +412,7 @@ public:
         store.SetFlushSink ([] (const string &, const vector<Byte> &) { return S_OK; });
 
         AssertSucceeded (store.MountFromBytes (kSlot, kDrive, kPath, DiskFormat::Woz, MakeWoz()));
-        Assert::IsTrue  (controller->GetDisk (kDrive) == store.GetImage (kSlot, kDrive), L"the drive reads the disk");
+        Assert::IsTrue  (controller->GetDrive (kDrive).GetDisk() == store.GetImage (kSlot, kDrive), L"the drive reads the disk");
 
         store.GetImage (kSlot, kDrive)->SetLoadedForTest (true, true);
         store.SetIoQueue (&queue);
@@ -420,7 +420,7 @@ public:
         store.Eject (kSlot, kDrive, [&isEjected] (bool ejected) { isEjected = ejected; });
 
         Assert::IsTrue  (store.IsMounted (kSlot, kDrive), L"the disk is in its bay while its save is posted");
-        Assert::IsFalse (controller->GetDisk (kDrive) == store.GetImage (kSlot, kDrive), L"and out of the drive");
+        Assert::IsFalse (controller->GetDrive (kDrive).GetDisk() == store.GetImage (kSlot, kDrive), L"and out of the drive");
 
         queue.RunAll();
 
@@ -452,7 +452,7 @@ public:
 
         Assert::IsFalse (isEjected, L"the eject declines");
         Assert::IsTrue  (store.GetImage (kSlot, kDrive)->IsDirty(), L"the disk has its writes");
-        Assert::IsTrue  (controller->GetDisk (kDrive) == store.GetImage (kSlot, kDrive), L"and is back in the drive");
+        Assert::IsTrue  (controller->GetDrive (kDrive).GetDisk() == store.GetImage (kSlot, kDrive), L"and is back in the drive");
 
         store.SetIoQueue (nullptr);
     }
@@ -479,9 +479,9 @@ public:
         AssertSucceeded (store->Mount (kSlot, kDrive, kFlagged));
         store->SetIoQueue (&queue);
 
-        store->SetImageWriteProtect (kSlot, kDrive, true, [&patched] (HRESULT hr) { patched = hr; });
+        store->GetFlusher().SetImageWriteProtect (kSlot, kDrive, true, [&patched] (HRESULT hr) { patched = hr; });
         WriteOneBit (*store);
-        store->SaveAllUnlessHeld();
+        store->GetFlusher().SaveAllUnlessHeld();
         queue.RunAll();
 
         AssertSucceeded  (patched, L"the flag is patched");
@@ -514,7 +514,7 @@ public:
         AssertSucceeded (store->Mount (kSlot, kDrive, kChanged));
         store->SetIoQueue (&queue);
 
-        store->SetImageWriteProtect (kSlot, kDrive, true, [&patched] (HRESULT hr) { patched = hr; });
+        store->GetFlusher().SetImageWriteProtect (kSlot, kDrive, true, [&patched] (HRESULT hr) { patched = hr; });
 
         io.files[kChanged]       = theirs;
         io.mutateStampOnNextStat = true;
@@ -551,16 +551,16 @@ public:
         imageId = store->GetImage (kSlot, kDrive)->GetImageId();
 
         WriteOneBit (*store);
-        store->SaveAllUnlessHeld();
+        store->GetFlusher().SaveAllUnlessHeld();
 
-        store->NoteExternalChange (kWatched, ExternalChangeIntent::ReloadInPlace);
+        store->GetChangeMonitor().NoteExternalChange (kWatched, ExternalChangeIntent::ReloadInPlace);
         nowMs += MountedImageState::kQuietPeriodMs;
-        store->ApplyPendingReload();
+        store->GetChangeMonitor().ApplyPendingReload();
 
         Assert::AreEqual ((size_t) 1, queue.GetPostedCount(), L"the check is not posted during the save");
 
         queue.RunAll();
-        store->ApplyPendingReload();
+        store->GetChangeMonitor().ApplyPendingReload();
         queue.RunAll();
 
         Assert::AreEqual (imageId, store->GetImage (kSlot, kDrive)->GetImageId(), L"the disk was not reloaded from Casso's save");
@@ -593,7 +593,7 @@ public:
         store->GetImage (kSlot, kDrive)->SetLoadedForTest (true, true);
         store->SetIoQueue (&queue);
 
-        store->SaveAllUnlessHeld();
+        store->GetFlusher().SaveAllUnlessHeld();
 
         hr = queue.WaitUntilIdle (5000);
         AssertSucceeded (hr, L"WaitUntilIdle");
@@ -629,7 +629,7 @@ public:
         queue.Post ([] {}, [&]
         {
             started = std::chrono::steady_clock::now();
-            hrInner = store->Flush (kSlot, kDrive);
+            hrInner = store->GetFlusher().Flush (kSlot, kDrive);
             elapsed = std::chrono::duration_cast<std::chrono::milliseconds> (std::chrono::steady_clock::now() - started);
         });
 
@@ -664,14 +664,14 @@ public:
 
 
         identity.recorded           = true;
-        identity.stamp.sizeBytes    = NibblizationLayer::kImageByteSize;
+        identity.stamp.sizeBytes    = NibbleFormat::kImageByteSize;
         identity.stamp.modifiedUnix = 100;
 
         store->SetClock          ([&nowMs] { return nowMs; });
         store->SetTimestampSource ([] { return (time_t) 1756500000; });
         store->SetImageReader    ([&isGone] (const string &, vector<Byte> & bytes)
         {
-            bytes = vector<Byte> (NibblizationLayer::kImageByteSize, 0x11);
+            bytes = vector<Byte> (NibbleFormat::kImageByteSize, 0x11);
             return isGone ? HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND) : S_OK;
         });
         store->SetIdentityReader ([&identity, &isGone] (const string &) { return isGone ? ImageIdentity() : identity; });
@@ -683,14 +683,14 @@ public:
         store->GetImage (kSlot, kDrive)->SetLoadedForTest (true, true);
 
         isGone = true;
-        store->NoteExternalChange (kFile, ExternalChangeIntent::Unstated);
+        store->GetChangeMonitor().NoteExternalChange (kFile, ExternalChangeIntent::Unstated);
         nowMs += MountedImageState::kQuietPeriodMs;
-        store->ApplyPendingReload();
+        store->GetChangeMonitor().ApplyPendingReload();
 
         Assert::AreEqual (1, asks, L"the question about the lost file is put");
         Assert::AreEqual (0, s_flushNotifyCount, L"and nothing else is shown yet");
 
-        store->SaveAllUnlessHeld();
+        store->GetFlusher().SaveAllUnlessHeld();
 
         Assert::AreEqual ((size_t) 1, copies.size(), L"the save wrote the guest's version beside the file");
         Assert::AreEqual (1, s_flushNotifyCount, L"and a second dialog states it");

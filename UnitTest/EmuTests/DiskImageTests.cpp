@@ -1,5 +1,6 @@
 #include "Pch.h"
 #include "Devices/Disk/DiskImage.h"
+#include "Machines/Apple2/Common/Denibblizer.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 #include "HResultAssert.h"
 
@@ -184,7 +185,7 @@ public:
         Assert::IsFalse (img.IsLoaded());
     }
 
-    TEST_METHOD (SerializeReturnsBytesAfterPhase10NibblizationLayer)
+    TEST_METHOD (SerializeReturnsBytesAfterPhase10Denibblize)
     {
         DiskImage         img;
         vector<Byte>      bytes;
@@ -192,86 +193,120 @@ public:
         HRESULT   hr = img.Serialize (bytes);
 
         AssertSucceeded (hr,
-            L"Phase 10: Serialize routes DSK through NibblizationLayer::Denibblize");
+            L"Phase 10: Serialize routes DSK through Denibblizer::Denibblize");
         Assert::AreEqual (size_t (143360), bytes.size(),
             L"Phase 10: a default 35-track DSK serializes to 143360 bytes");
     }
 
 
-    //  A WOZ of `count` 512-bit tracks, mapped at 4N to 4N+3, or at 4N-1, 4N
-    //  and 4N+1 as Applesauce maps them, loaded into `img`.
-    static void LoadWoz (DiskImage & img, int count, bool isApplesauce)
+    //  Each whole track of a sector image, 64 bits of its number.
+    static void MakeTracks (DiskImage & img)
     {
-        vector<WozSyntheticTrack>  tracks (count);
-        vector<Byte>               woz;
-        int                        n      = 0;
-
-
-
-        for (n = 0; n < count; n++)
+        for (int track = 0; track < DiskImage::kDefaultTrackCount; track++)
         {
-            tracks[n].data.assign (64, 0xFF);
-            tracks[n].bitCount      = 512;
-            tracks[n].quarterTracks = isApplesauce ? vector<int> { max (4 * n - 1, 0), 4 * n, 4 * n + 1 }
-                                                   : vector<int> { 4 * n, 4 * n + 1, 4 * n + 2, 4 * n + 3 };
+            img.ResizeTrack (track, 64);
+
+            for (size_t at = 0; at < 64; at++)
+            {
+                img.WriteBit (track, at, (uint8_t) ((track >> (at % 6)) & 1));
+            }
         }
-
-        AssertSucceeded (WozLoader::BuildSyntheticV21 (tracks, woz));
-
-        img.LoadFromBytes (DiskFormat::Woz, woz, "created.woz");
-        Assert::IsTrue (img.IsLoaded(), L"the WOZ loads");
     }
 
 
-    TEST_METHOD (TryCreateTrack_OnAReservedBlankTrack_SizesItWithoutMarkingDirty)
+    //  Writes at tracks 2, 2.5 and 3 of a sector image, whose quarter tracks
+    //  8 to 11 all map to track 2: 2.5 gets a new slot, so track 2 is as it
+    //  was written, and each quarter track maps to the write nearest it.
+    TEST_METHOD (AHalfTrackWrite_GetsItsOwnSlot_AndLeavesTheTrackBeside)
     {
         DiskImage  img;
-        uint64_t   generation = 0;
+        int        two     = 0;
+        int        half    = 0;
+        int        three   = 0;
 
 
 
-        LoadWoz (img, 35, false);
-        generation = img.GetLayoutGeneration();
+        MakeTracks (img);
 
-        Assert::IsTrue   (img.TryCreateTrack (4 * 36, 51200), L"track 36 is created");
-        Assert::AreEqual ((size_t) 51200, img.GetTrackBitCount (36), L"with 51,200 bits");
-        Assert::IsFalse  (img.IsDirty(), L"and nothing to save until the guest writes");
-        Assert::AreNotEqual (generation, img.GetLayoutGeneration(), L"and the layout changes");
+        two   = img.PrepareQuarterTrackWrite (8, 64);
+        half  = img.PrepareQuarterTrackWrite (10, 64);
+
+        img.WriteBit (half, 0, 1);
+        img.WriteBit (half, 1, 1);
+
+        three = img.PrepareQuarterTrackWrite (12, 64);
+
+        Assert::AreEqual (2, two);
+        Assert::AreEqual (3, three);
+        Assert::AreEqual (DiskImage::kDefaultTrackCount, half, L"the half track's write is in a new slot");
+
+        Assert::AreEqual (2,     img.ResolveQuarterTrack (7));
+        Assert::AreEqual (2,     img.ResolveQuarterTrack (8));
+        Assert::AreEqual (half,  img.ResolveQuarterTrack (9));
+        Assert::AreEqual (half,  img.ResolveQuarterTrack (10));
+        Assert::AreEqual (3,     img.ResolveQuarterTrack (11));
+        Assert::AreEqual (3,     img.ResolveQuarterTrack (12));
+
+        //  Track 2's bits: 2 is 0b10, so bit 0 is 0 and bit 1 is 1.
+        Assert::AreEqual ((uint8_t) 0, img.ReadBit (2, 0));
+        Assert::AreEqual ((uint8_t) 1, img.ReadBit (half, 0));
     }
 
 
-    TEST_METHOD (TryCreateTrack_DeclinesEveryOtherCase)
+    //  A write at the same half track again goes into the slot it has.
+    TEST_METHOD (AHalfTrackWrittenAgain_KeepsItsSlot)
     {
-        DiskImage                  protectedWoz;
-        DiskImage                  unloaded;
-        DiskImage                  dsk;
-        DiskImage                  flux;
-        DiskImage                  woz;
-        DiskImage                  applesauce;
-        vector<WozSyntheticTrack>  fluxTracks (1);
-        vector<Byte>               fluxBytes;
+        DiskImage  img;
+        int        first  = 0;
+        int        second = 0;
 
 
 
-        LoadWoz (protectedWoz, 35, false);
-        protectedWoz.SetUserWriteProtected (true);
-        Assert::IsFalse (protectedWoz.TryCreateTrack (4 * 36, 51200), L"a write-protected disk");
+        MakeTracks (img);
 
-        Assert::IsFalse (unloaded.TryCreateTrack (0, 51200), L"a disk that is not loaded");
+        first  = img.PrepareQuarterTrackWrite (10, 64);
+        second = img.PrepareQuarterTrackWrite (10, 64);
 
-        dsk.LoadFromBytes (DiskFormat::Dsk, vector<Byte> (143360, 0), "sectors.dsk");
-        Assert::IsFalse (dsk.TryCreateTrack (4 * 37, 51200), L"track 37 of a sector image");
+        Assert::AreEqual (first, second);
+        Assert::AreEqual (DiskImage::kDefaultTrackCount + 1, img.GetTrackCount());
+    }
 
-        fluxTracks[0].isFlux        = true;
-        fluxTracks[0].quarterTracks = { 0 };
-        AssertSucceeded (WozLoader::BuildSyntheticV21 (fluxTracks, fluxBytes));
-        flux.LoadFromBytes (DiskFormat::Woz, fluxBytes, "flux.woz");
-        Assert::IsFalse (flux.TryCreateTrack (0, 51200), L"a flux slot");
 
-        LoadWoz (woz, 35, false);
-        Assert::IsFalse (woz.TryCreateTrack (0, 51200), L"a slot that has data");
+    //  A write at a whole track of a sector image goes into that track.
+    TEST_METHOD (AWholeTrackWrite_GoesIntoItsTrack)
+    {
+        DiskImage  img;
 
-        LoadWoz (applesauce, 35, true);
-        Assert::IsFalse (applesauce.TryCreateTrack (2, 51200), L"a position with no mapping");
+
+
+        MakeTracks (img);
+
+        Assert::AreEqual (5, img.PrepareQuarterTrackWrite (20, 64));
+        Assert::AreEqual (DiskImage::kDefaultTrackCount, img.GetTrackCount());
+    }
+
+
+    //  A write where the image has no data gets a blank slot of the given
+    //  length, past the tracks the map has entries for but no slot.
+    TEST_METHOD (AWriteWithNoDataUnderTheHead_GetsABlankSlot)
+    {
+        DiskImage  img;
+        int        slot = 0;
+
+
+
+        MakeTracks (img);
+
+        slot = img.PrepareQuarterTrackWrite (100, 64);
+
+        Assert::AreEqual (25, slot);
+        Assert::AreEqual (-1, img.ResolveQuarterTrack (140), L"track 35 has no data");
+
+        slot = img.PrepareQuarterTrackWrite (142, 500);
+
+        Assert::AreEqual (DiskImage::kDefaultTrackCount, slot);
+        Assert::AreEqual ((size_t) 500, img.GetTrackBitCount (slot));
+        Assert::AreEqual (slot, img.ResolveQuarterTrack (142));
+        Assert::AreEqual (-1,   img.ResolveQuarterTrack (144), L"track 36 has no data");
     }
 };

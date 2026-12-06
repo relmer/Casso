@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Ui/Debugger/Panes/DevicePanelController.h"
+#include "Ui/Debugger/SessionActions.h"
 
 #include "Ui/Debugger/DebuggerLayout.h"
 #include "Ui/Debugger/PaneBarSlot.h"
@@ -21,11 +22,21 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DevicePanelController::DevicePanelController (IDebuggerPaneHost & host, std::string panelId, std::wstring title) :
-    IDebuggerPane (host),
-    m_panelId     (std::move (panelId)),
-    m_id          (DebuggerLayout::GetDiagnosticsPaneId (m_panelId)),
-    m_title       (std::move (title))
+DevicePanelController::DevicePanelController (const DebuggerPaneParts & parts, std::string panelId, std::wstring title) :
+    m_windowHost   (parts.windowHost),
+    m_paneWindow   (parts.window),
+    m_paneViews    (parts.views),
+    m_paneLayout   (parts.layout),
+    m_paneRouting  (parts.routing),
+    m_paneTabs     (parts.tabs),
+    m_panePlaces   (parts.places),
+    m_paneCommands (parts.commands),
+    m_latest       (parts.latest),
+    m_parts        (parts),
+    m_look         (parts.look),
+    m_panelId      (std::move (panelId)),
+    m_id           (DebuggerLayout::GetDiagnosticsPaneId (m_panelId)),
+    m_title        (std::move (title))
 {
 }
 
@@ -71,7 +82,7 @@ const std::wstring & DevicePanelController::GetId() const
 
 void DevicePanelController::CreateControls()
 {
-    DxuiPanel       & parent = m_host.GetControlParent();
+    DxuiPanel       & parent = m_paneWindow;
     DxuiListView    * list   = parent.CreateChild<DxuiListView>();
     MemoryMapBar    * map    = parent.CreateChild<MemoryMapBar>();
     DiskHeadView    * head   = parent.CreateChild<DiskHeadView>();
@@ -80,16 +91,22 @@ void DevicePanelController::CreateControls()
 
 
 
-    m_bar = std::make_unique<PaneBarSlot> (m_host, GetId(), m_title + L" toolbar");
+    m_bar = std::make_unique<PaneBarSlot> (m_parts, GetId(), m_title + L" toolbar");
     m_bar->Create();
 
     m_model = std::make_unique<DiagnosticsPane> (m_panelId, m_title, list, map, head, meters, board, m_bar->GetSlot());
     list->SetVisible (false);
-    board->SetFocusable (true);
+
+    //  A press on a graphic focuses the pane, so Ctrl+Plus, Ctrl+Minus and
+    //  Ctrl+0 size its text as Ctrl+wheel does.
+    map->SetFocusable    (true);
+    head->SetFocusable   (true);
+    meters->SetFocusable (true);
+    board->SetFocusable  (true);
 
     board->SetOnMute ([this] (int channel, bool isMuted)
     {
-        if (IDebuggerWindowHost * host = m_host.GetWindowHost())
+        if (IDebuggerWindowHost * host = m_windowHost)
         {
             host->SetDebuggerSoundMuted (channel, isMuted);
         }
@@ -108,7 +125,7 @@ void DevicePanelController::CreateControls()
 
 void DevicePanelController::Configure()
 {
-    IDebuggerWindowHost  * host = m_host.GetWindowHost();
+    IDebuggerWindowHost  * host = m_windowHost;
 
 
 
@@ -190,7 +207,7 @@ void DevicePanelController::SetDriveBarEntries()
 
 void DevicePanelController::SetDrives (DiskHeadView::DriveChoice choice)
 {
-    IDebuggerWindowHost  * host = m_host.GetWindowHost();
+    IDebuggerWindowHost  * host = m_windowHost;
 
 
 
@@ -201,8 +218,8 @@ void DevicePanelController::SetDrives (DiskHeadView::DriveChoice choice)
         host->SetDebuggerDiskDrives (ToText (choice));
     }
 
-    m_host.RelayoutDock();
-    m_host.Repaint();
+    m_paneLayout.RelayoutDock();
+    m_paneLayout.Repaint();
 }
 
 
@@ -307,7 +324,7 @@ bool DevicePanelController::RouteBarMouse (const DxuiMouseEvent & ev)
 
 bool DevicePanelController::RequestOpen()
 {
-    m_host.RunAction (DebuggerActions::GetPanel (m_panelId, true, m_host.GetMode()));
+    m_paneCommands.RunAction (SessionActions::GetPanel (m_panelId, true, m_latest.GetMode()));
     return true;
 }
 
@@ -323,7 +340,7 @@ bool DevicePanelController::RequestOpen()
 
 bool DevicePanelController::RequestClose()
 {
-    m_host.RunAction (DebuggerActions::GetPanel (m_panelId, false, m_host.GetMode()));
+    m_paneCommands.RunAction (SessionActions::GetPanel (m_panelId, false, m_latest.GetMode()));
     return true;
 }
 
@@ -335,13 +352,17 @@ bool DevicePanelController::RequestClose()
 //
 //  DevicePanelController::GetViewMenuRank
 //
-//  A panel has a row while its device is in the machine, in the order the
-//  snapshot lists the machine's panels.
+//  A panel has a row while its device is in the machine, ordered by its
+//  device as the logs are, and within one kind as the snapshot lists them.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::optional<int> DevicePanelController::GetViewMenuRank (const DebuggerViewSnapshot * snapshot) const
 {
+    static constexpr int  kPanelsPerOrder = 12;
+
+
+
     if (snapshot == nullptr)
     {
         return std::nullopt;
@@ -351,7 +372,7 @@ std::optional<int> DevicePanelController::GetViewMenuRank (const DebuggerViewSna
     {
         if (snapshot->panels[i].id == m_panelId)
         {
-            return DebuggerLayout::kDevicePanelRank + (int) i;
+            return DebuggerLayout::kDevicePanelRank + DebuggerLayout::GetDevicePanelOrder (m_panelId) * kPanelsPerOrder + std::min ((int) i, kPanelsPerOrder - 1);
         }
     }
 
@@ -463,7 +484,7 @@ void DevicePanelController::Apply (const DebuggerViewSnapshot & snapshot)
 {
     const DiagnosticsSnapshot   * mine    = nullptr;
     bool                          wasOpen = m_isOpen;
-    DebuggerTextColors::Set       colors  = m_host.GetTextColors();
+    DebuggerTextColors::Set       colors  = m_look.GetTextColors();
     MemoryMapBar::SourceColors    map     = {};
     SoundBoardView::Palette       board;
 
@@ -489,7 +510,7 @@ void DevicePanelController::Apply (const DebuggerViewSnapshot & snapshot)
         m_model->GetMap()->SetSourceColors (map);
 
         board.channels = { colors.mapMain, colors.mapRom, colors.mapIo };
-        board.voice    = (m_host.GetTheme() != nullptr) ? m_host.GetTheme()->Accent() : board.voice;
+        board.voice    = (m_look.GetTheme() != nullptr) ? m_look.GetTheme()->Accent() : board.voice;
         m_model->GetBoard()->SetPalette (board);
 
         if (m_model->Apply (*mine))
@@ -498,14 +519,14 @@ void DevicePanelController::Apply (const DebuggerViewSnapshot & snapshot)
         }
     }
 
-    if (m_isOpen && !wasOpen && !m_host.IsRestoringViews())
+    if (m_isOpen && !wasOpen && !m_paneViews.IsRestoringViews())
     {
-        m_host.ActivatePaneTab (GetId());
+        m_paneTabs.ActivatePaneTab (GetId());
     }
 
     if (m_isOpen != wasOpen)
     {
-        m_host.RelayoutDock();
+        m_paneLayout.RelayoutDock();
     }
 }
 
@@ -547,7 +568,7 @@ bool DevicePanelController::TryGetTipAt (POINT clientPx, DxuiTip & tip)
 
 
 
-    if (map != nullptr && m_host.IsRoutable (map) && map->IsVisible() && map->TryGetTipAt (clientPx, tip.text))
+    if (map != nullptr && m_paneRouting.IsRoutable (map) && map->IsVisible() && map->TryGetTipAt (clientPx, tip.text))
     {
         tip.placement = DxuiTip::Placement::FollowPointer;
         return true;
@@ -556,7 +577,7 @@ bool DevicePanelController::TryGetTipAt (POINT clientPx, DxuiTip & tip)
     //  The tip is placed at the pointer where it first opens, and isn't moved
     //  while the pointer is over a part with the same tip. Moving the balloon
     //  with every move of the pointer lagged a frame behind it.
-    if (board != nullptr && m_host.IsRoutable (board) && board->IsVisible() && board->TryGetTipAt (clientPx, tip.text))
+    if (board != nullptr && m_paneRouting.IsRoutable (board) && board->IsVisible() && board->TryGetTipAt (clientPx, tip.text))
     {
         if (tip.text != m_boardTipText)
         {
@@ -571,7 +592,7 @@ bool DevicePanelController::TryGetTipAt (POINT clientPx, DxuiTip & tip)
 
     m_boardTipText.clear();
 
-    if (head == nullptr || !m_host.IsRoutable (head))
+    if (head == nullptr || !m_paneRouting.IsRoutable (head))
     {
         return false;
     }
@@ -604,7 +625,7 @@ bool DevicePanelController::RouteContentMouse (const DxuiMouseEvent & ev)
 
 
 
-    return board != nullptr && m_host.IsRoutable (board) && board->IsVisible() && board->OnMouse (ev);
+    return board != nullptr && m_paneRouting.IsRoutable (board) && board->IsVisible() && board->OnMouse (ev);
 }
 
 
@@ -623,18 +644,18 @@ void DevicePanelController::AddContentMenuItems (POINT clientPx, PaneMenuItems &
 
     if (m_panelId == "video")
     {
-        items.push_back ({ L"Open video log", [this] { m_host.OpenEventLog (DebugLogKind::Video); } });
+        items.push_back ({ L"Open video log", [this] { m_panePlaces.OpenPane (DebuggerLayout::kVideoLog, true); } });
     }
     else if (m_panelId == "mockingboard")
     {
-        items.push_back ({ L"Open sound log", [this] { m_host.OpenEventLog (DebugLogKind::Sound); } });
+        items.push_back ({ L"Open sound log", [this] { m_panePlaces.OpenPane (DebuggerLayout::kSoundLog, true); } });
     }
     else if (m_panelId == "serial-card" || m_panelId.starts_with ("serial-port-"))
     {
-        items.push_back ({ L"Open serial log", [this] { m_host.OpenEventLog (DebugLogKind::Serial); } });
+        items.push_back ({ L"Open serial log", [this] { m_panePlaces.OpenPane (DebuggerLayout::kSerialLog, true); } });
     }
     else if (m_panelId == "uthernet")
     {
-        items.push_back ({ L"Open network log", [this] { m_host.OpenEventLog (DebugLogKind::Network); } });
+        items.push_back ({ L"Open network log", [this] { m_panePlaces.OpenPane (DebuggerLayout::kNetworkLog, true); } });
     }
 }

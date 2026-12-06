@@ -111,21 +111,21 @@ public:
 
         //  The engine is pumped by Tick rather than by the processor.
         controller = machine.GetRefs().diskController;
-        controller->SetCpuCycleSource (nullptr);
+        controller->GetClock().SetSource (nullptr);
 
         (void) bus.ReadByte (0xC0EA);   // drive 1
         (void) bus.ReadByte (0xC0E9);   // motor on
-        controller->Tick (Disk2Controller::kMotorSpinupCycles);
+        controller->Tick (Disk2CardSequencer::kMotorSpinupCycles);
 
         for (i = 0; i < kTrack39HalfTracks; i++)
         {
-            phase = ((controller->GetQuarterTrack() / 2) + 1) & 3;
+            phase = ((controller->GetLines().GetQuarterTrack() / 2) + 1) & 3;
 
             (void) bus.ReadByte (static_cast<Word> (0xC0E1 + phase * 2));
             (void) bus.ReadByte (static_cast<Word> (0xC0E0 + phase * 2));
         }
 
-        Assert::AreEqual (156, controller->GetQuarterTrack(), L"the head is on track 39");
+        Assert::AreEqual (156, controller->GetLines().GetQuarterTrack(), L"the head is on track 39");
 
         (void) bus.ReadByte (0xC0EE);   // Q7 low: read
         (void) bus.ReadByte (0xC0EC);   // Q6 low
@@ -194,7 +194,7 @@ public:
         rows = GuestSession::TypeAndCollect (machine, "CATALOG,D2");
         Assert::IsTrue (GuestSession::AnyRowContains (rows, "HELLO"), L"and catalogs it");
 
-        AssertSucceeded (store.Flush (kSlot6, kDrive2), L"the disk saves");
+        AssertSucceeded (store.GetFlusher().Flush (kSlot6, kDrive2), L"the disk saves");
         Assert::IsFalse (saved.empty(), L"to the file");
 
         reloaded.LoadFromBytes (DiskFormat::Woz, saved, "blank.woz");

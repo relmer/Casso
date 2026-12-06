@@ -28,6 +28,10 @@ struct PendingChange
     bool                  seen   = false;
     ExternalChangeIntent  intent = ExternalChangeIntent::Unstated;
 
+    //  The stated intent came from Casso Explorer, which passes a window for
+    //  the reply, rather than from the command line, which does not.
+    bool                  fromCassoExplorer = false;
+
     //  When the most recent change arrived. The quiet period is measured from
     //  HERE and not from the first, which is what lets a burst settle once.
     int64_t       lastSeenMs = 0;
@@ -86,7 +90,7 @@ public:
     //
     //  A LATER STATED INTENT REPLACES AN EARLIER ONE, because the last writer
     //  is the one whose bytes are on disk.
-    void  NoteChange (int64_t nowMs, ExternalChangeIntent intent);
+    void  NoteChange (int64_t nowMs, ExternalChangeIntent intent, bool fromCassoExplorer = false);
 
     //  Whether a noticed change has settled and may be acted on.
     bool  IsSettled  (int64_t nowMs) const;
@@ -162,8 +166,8 @@ public:
     //  The recovery copy this mount wrote for writes its format cannot store,
     //  and what it was written from: the image, its track generations, and the
     //  copy file's identity once written.
-    const std::string &    GetRecoveryPath     () const { return m_recoveryPath; }
-    const ImageIdentity &  GetRecoveryIdentity () const { return m_recoveryIdentity; }
+    const std::string    & GetRecoveryPath     () const { return m_recoveryPath; }
+    const ImageIdentity  & GetRecoveryIdentity () const { return m_recoveryIdentity; }
     bool                   IsRecoveryCurrent   (uint64_t imageId, const std::vector<uint64_t> & generations) const;
     void                   SetRecovery         (const std::string &           path,
                                                 uint64_t                      imageId,

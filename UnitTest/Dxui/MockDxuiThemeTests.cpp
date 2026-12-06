@@ -62,7 +62,6 @@ public:
 
 
         // Construction + layout + label do not require a D3D device.
-        button.SetDpi    (96);
         button.SetLabel  (L"&Apply");
         button.Layout    (rect);
 

@@ -974,6 +974,56 @@ namespace DirectiveTests
 
         ////////////////////////////////////////////////////////////////////////////////
         //
+        //  StringWithComma_IsOneOperand
+        //
+        //  as65 1.42 assembles this to 41 2C 42 00.
+        //
+        ////////////////////////////////////////////////////////////////////////////////
+
+        TEST_METHOD (StringWithComma_IsOneOperand)
+        {
+            const Byte  kExpected[] = { 'A', ',', 'B', 0x00 };
+            Assembler   a           = BuildAssembler();
+            auto        r           = a.Assemble ("    db \"A,B\",0");
+
+
+
+            Assert::IsTrue (r.success);
+            Assert::IsTrue (r.bytes == std::vector<Byte> (std::begin (kExpected), std::end (kExpected)));
+        }
+
+
+
+
+
+        ////////////////////////////////////////////////////////////////////////////////
+        //
+        //  DirectiveUsedAsLabel_IsError
+        //
+        //  A directive keyword in column 0 followed by an instruction is a label
+        //  as65 refuses, not a directive whose operand is the instruction.
+        //
+        ////////////////////////////////////////////////////////////////////////////////
+
+        TEST_METHOD (DirectiveUsedAsLabel_IsError)
+        {
+            Assembler  a        = BuildAssembler();
+            auto       labeled  = a.Assemble ("title\tnop\n\tjmp title");
+            auto       operand  = a.Assemble ("db 1");
+
+
+
+            Assert::IsFalse  (labeled.success);
+            Assert::AreEqual (std::string ("Directive may not be used as a label: title"), labeled.errors[0].message);
+            Assert::IsTrue   (operand.success, L"a column-0 directive with an ordinary operand still assembles");
+        }
+
+
+
+
+
+        ////////////////////////////////////////////////////////////////////////////////
+        //
         //  MultipleEscapes_InString
         //
         ////////////////////////////////////////////////////////////////////////////////

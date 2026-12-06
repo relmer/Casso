@@ -2,7 +2,7 @@
 
 #include "Devices/Disk/DiskImage.h"
 #include "Devices/Disk/SectorFieldWriter.h"
-#include "Machines/Apple2/Common/NibblizationLayer.h"
+#include "Machines/Apple2/Common/NibbleFormat.h"
 #include "InspectorTrackBuilder.h"
 #include "FluxTestImages.h"
 #include "Devices/Disk/SectorWrite.h"
@@ -626,6 +626,31 @@ public:
 
 
 
+    //  Two writes to one sector: the second replaces the first's nibbles, so
+    //  the first's bytes don't read back and the check of the new track fails.
+    TEST_METHOD (AFailedVerificationChangesNothing)
+    {
+        DiskImage                 image;
+        vector<Byte>              bitsBefore;
+        vector<SectorWriteError>  errors;
+        SectorWrite               writes[2] = { MakeWrite (17, 3, 0x11), MakeWrite (17, 3, 0x22) };
+        HRESULT                   hr        = S_OK;
+
+
+
+        MakeImage (image, false);
+        bitsBefore = image.GetTrackBits (0);
+
+        hr = SectorFieldWriter::Write (image, writes, SectorWritePolicy::Editor, errors);
+
+        Assert::IsTrue  (FAILED (hr));
+        Assert::IsTrue  (errors.size() == 1 && errors[0].reason == SectorWriteFailure::VerifyFailed, L"the new track did not read back as written");
+        Assert::IsTrue  (image.GetTrackBits (0) == bitsBefore, L"the record is as it was");
+        Assert::IsFalse (image.IsDirty());
+    }
+
+
+
     TEST_METHOD (AThirteenSectorFieldIsWrittenAndDecodes)
     {
         InspectorTrackBuilder     builder;
@@ -654,5 +679,82 @@ public:
         Assert::IsTrue (FindData (fields, 7)->kind == DiskFieldKind::Thirteen);
         Assert::IsTrue (FindData (fields, 7)->data.isChecksumGood);
         Assert::IsTrue (FindData (fields, 7)->data.bytes == write.bytes);
+    }
+
+
+    static void AssertVolumeWritten (bool isFlux)
+    {
+        static constexpr Byte  kNewVolume = 17;
+
+
+
+        DiskImage                 image;
+        FramedTrack               before;
+        FramedTrack               after;
+        vector<LocatedField>      fieldsBefore;
+        vector<LocatedField>      fieldsAfter;
+        vector<SectorWriteError>  errors;
+        int                       addresses = 0;
+        size_t                    i         = 0;
+
+
+
+        MakeImage (image, isFlux);
+        fieldsBefore = Locate (image, 0, before);
+
+        AssertSucceeded (SectorFieldWriter::WriteVolume (image, NibbleFormat::kTrackCount, kNewVolume, errors));
+
+        fieldsAfter = Locate (image, 0, after);
+
+        Assert::AreEqual (fieldsBefore.size(), fieldsAfter.size());
+        Assert::AreEqual (before.cellCount, after.cellCount, L"the track length is the same");
+
+        for (i = 0; i < fieldsAfter.size(); i++)
+        {
+            if (fieldsAfter[i].role == FieldRole::Address)
+            {
+                Assert::AreEqual (static_cast<int> (kNewVolume), static_cast<int> (fieldsAfter[i].volume));
+                Assert::IsTrue   (fieldsAfter[i].isAddressChecksumGood);
+                addresses++;
+            }
+            else
+            {
+                Assert::IsTrue (fieldsAfter[i].data.bytes == fieldsBefore[i].data.bytes, L"every data field is the same");
+                Assert::IsTrue (fieldsAfter[i].data.isChecksumGood);
+            }
+        }
+
+        Assert::AreEqual (16, addresses);
+        Assert::IsTrue   (image.IsTrackChangedOnlyByWriter (0));
+    }
+
+
+
+    TEST_METHOD (WriteVolume_ABitTrackTakesTheVolumeInEveryAddressField)
+    {
+        AssertVolumeWritten (false);
+    }
+
+
+
+    TEST_METHOD (WriteVolume_AFluxTrackTakesTheVolumeInEveryAddressField)
+    {
+        AssertVolumeWritten (true);
+    }
+
+
+
+    TEST_METHOD (WriteVolume_TheSameVolumeChangesNothing)
+    {
+        DiskImage                 image;
+        vector<SectorWriteError>  errors;
+
+
+
+        MakeImage (image, false);
+
+        AssertSucceeded (SectorFieldWriter::WriteVolume (image, NibbleFormat::kTrackCount, kVolume, errors));
+
+        Assert::IsFalse (image.IsTrackDirty (0));
     }
 };

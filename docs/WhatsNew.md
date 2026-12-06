@@ -13,6 +13,7 @@ the UI as it was then.
 | 2026-09-24 | [1.27](#v1-27) | Separate controller profiles for each player |
 | 2026-09-16 | [1.25](#v1-25) | Game controllers and joysticks |
 | 2026-09-10 | [1.24](#v1-24) | The //e's own character ROM, Applesoft round-trip fixes, and a faster //c startup |
+| 2026-09-06 | [1.23](#v1-23) | Mockingboard speech matched to the real chip, and source to a running disk in one step |
 | 2026-08-31 | [1.22](#v1-22) | Nibble images (`.nib`, `.nb2`), and disk decoding up to 100x faster |
 | 2026-08-29 | [1.21](#v1-21) | A real-time 3D desk scene: period monitors and drives modeled in CAD, lit and shadowed |
 | 2026-08-27 | [1.20](#v1-20) | `CassoCli disk`: make disks and move files on and off them, and AS65's exact command line |
@@ -105,6 +106,74 @@ A round of fixes that landed alongside a large internal refactor:
   several seconds after the click.
 - Switching machines no longer crashes when a frame is presented during the
   rebuild.
+
+<a id="v1-23"></a>
+### [2026-09-06 · 1.23] It finds its voice
+
+The Mockingboard's SSI 263A is synthesized from the chip's registers rather
+than played back from recordings, and this release is where that synthesis
+stopped approximating and started matching. Measured against a recording of
+real silicon, mean error across six bands falls from 9.9 dB to 4.9 dB. What
+changed:
+
+- **Speech ran 75% too slow.** Every line now plays at the tempo the chip
+  actually produces, so speech in any title that uses the board is faster and
+  higher than it was.
+- **The voice had no fundamental**, which left it thin and tilted bright
+  across the whole vowel range. It now falls away from the fundamental the way
+  the real chip does.
+- **Voiced fricatives came out as sonorants**, so Z sounded like L. The two
+  are properly distinct now.
+- **Fricatives were harsh and the voice too bright throughout.** Both are
+  matched to the real chip's balance.
+- **Speech interrupts reached the wrong support chip**, where an
+  interrupt-driven speech driver would never find them.
+- **Powering the chip down clicked**, so every spoken line ended on a pop.
+
+**A speech demo disk ships with it.** Boot
+`Apple2/Demos/mockingboard-speech-demo-dhgr.dsk` for three film lines and
+Daisy Bell, spoken and sung under a HAL 9000 panel whose eye pulses on each
+syllable and holds through a sung note. Each character gets its own
+articulation. There is a hi-res version of the same demo beside it, and
+`mockingboard-speech-test.dsk` is the smaller smoke test.
+
+<p align="center"><img src="../Assets/demo-speech-hal.png" alt="The speech demo on the Apple //e desk scene: a HAL 9000 panel in double hi-res, its eye lit orange to a white center, with the caption DAISY DAISY and the legend MOCKINGBOARD SPEECH CHIP" width="700" /></p>
+
+Singing is the part that cannot be faked. An emulator that plays recorded
+phonemes can say the words, but only one that synthesizes from the registers
+can put them on a melody, because pitch is the 12-bit inflection value and not
+a property of a recording.
+
+**Source to a running machine, without leaving the command line.** The
+assembler can now emit an assembled binary directly into a disk image, make
+that image bootable, and insert it into the emulator. Casso detects and
+responds to external modifications of a mounted image automatically, so a
+build reaches the running guest with no eject and re-insert. Where both sides
+have changed the same disk it has a good deal of machinery to make sure
+nothing is lost. For details, see
+[One source, one image](Assembler.md#one-source-one-image) and
+[Building into a disk Casso already has open](Assembler.md#building-into-a-disk-casso-already-has-open).
+
+**Screenshots now save to a PNG as well as going to the clipboard**, in
+`Pictures\Casso Screenshots`. You choose whether a shot is of the whole desk
+scene, the screen with its CRT effects applied, or the raw picture at its
+native resolution.
+
+**The command bar offers quick access to the things you change most**: full
+screen, theme, and monitor color. In full screen the menu bar, command bar and
+drive widgets all hide and slide back into view when you reach for them. The
+menu bar is new to that reveal, having previously stayed out of reach behind
+the toolbar, and the whole behavior now works in every theme rather than only
+on the desk scene.
+
+**The flat themes get a richer drive widget.** Its activity LED shows where the
+head is sitting on the disk rather than only that the drive is busy, and the
+disk name is itself the control: click it to eject and pick another, which used
+to mean a trip to the Disk menu.
+
+**Startup dropped from about twenty seconds to under one,** and the executable
+is about 80% smaller, by prebuilding the object meshes, optimizing tessellation
+and precompiling the shaders.
 
 <a id="v1-22"></a>
 ## [2026-08-31 · 1.22] Nibble images, and faster disk decoding

@@ -2,9 +2,71 @@
 
 #include "Widgets/DxuiInfoTip.h"
 #include "Core/DxuiFocusRing.h"
-#include "Core/DxuiEvents.h"
-#include "Theme/IDxuiTheme.h"
-#include "Render/IDxuiTextRenderer.h"
+#include "Core/DxuiFocusManager.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiInfoTip::~DxuiInfoTip
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiInfoTip::~DxuiInfoTip()
+{
+    if (s_open == this)
+    {
+        s_open = nullptr;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiInfoTip::CloseOpen
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiInfoTip::CloseOpen()
+{
+    bool  open = s_open != nullptr;
+
+
+
+    if (open)
+    {
+        s_open->Close();
+    }
+
+    return open;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiInfoTip::CloseOpenOutside
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiInfoTip::CloseOpenOutside (POINT pointDip)
+{
+    RECT  bounds = (s_open != nullptr) ? s_open->GetBounds() : RECT {};
+
+
+
+    if (s_open != nullptr && !PtInRect (&bounds, pointDip))
+    {
+        s_open->Close();
+    }
+}
 
 
 
@@ -19,7 +81,8 @@
 void DxuiInfoTip::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
 {
     SetBounds (boundsDip);
-    SetDpi    (scaler.GetDpi());
+    m_scaler = scaler;
+    m_tooltip.Layout (m_tooltip.GetBounds(), scaler);
 }
 
 
@@ -48,9 +111,23 @@ void DxuiInfoTip::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const
 
     if (IsVisible())
     {
-        hr = text.DrawString (kGlyph, (float) bounds.left, (float) bounds.top,
+        const wchar_t *  glyph = kGlyph;
+        uint32_t         color = m_isHovered ? theme.Foreground() : theme.ForegroundMuted();
+
+        if (m_severity == DxuiInfoBar::Severity::Warning)
+        {
+            glyph = kWarningGlyph;
+            color = theme.WarningAccent();
+        }
+        else if (m_severity == DxuiInfoBar::Severity::Error)
+        {
+            glyph = kErrorGlyph;
+            color = theme.ErrorForeground();
+        }
+
+        hr = text.DrawString (glyph, (float) bounds.left, (float) bounds.top,
                               (float) (bounds.right - bounds.left), (float) (bounds.bottom - bounds.top),
-                              m_isHovered ? theme.Foreground() : theme.ForegroundMuted(), fontPx, kGlyphFace,
+                              color, fontPx, kGlyphFace,
                               DxuiTextHAlign::Center, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
         IGNORE_RETURN_VALUE (hr, S_OK);
 
@@ -71,9 +148,31 @@ void DxuiInfoTip::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const
 //
 //  DxuiInfoTip::OnMouse
 //
-//  Shows the tip while the pointer is over the glyph and hides it once the
-//  pointer moves off or leaves the window, and opens it at once on a press.
-//  Consumes only the press, never a move.
+//  DxuiInfoTip::CloseOpenUnlessFocused
+//
+//  Any focus change, from a click, Tab or an arrow key, closes the pinned
+//  tip unless the focus moved to the tip itself.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiInfoTip::CloseOpenUnlessFocused (IDxuiControl * focused)
+{
+    if (s_open != nullptr && s_open != focused)
+    {
+        s_open->Close();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Display the tip while the pointer is over the glyph, and hide it once the
+//  pointer moves off the glyph or out of the window, unless it is pinned. A
+//  press pins it, or closes it when it is pinned. Consume only the press,
+//  never a move.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -82,6 +181,7 @@ bool DxuiInfoTip::OnMouse (const DxuiMouseEvent & ev)
     RECT     bounds  = GetBounds();
     POINT    pt      = { ev.positionDip.x, ev.positionDip.y };
     bool     inside  = ev.kind != DxuiMouseEventKind::Leave && PtInRect (&bounds, pt);
+    bool     pinned  = s_open == this;
     int64_t  nowMs   = GetNowMs();
     bool     handled = false;
 
@@ -89,16 +189,28 @@ bool DxuiInfoTip::OnMouse (const DxuiMouseEvent & ev)
 
     if (inside && ev.kind == DxuiMouseEventKind::Down)
     {
-        Open();
+        if (pinned)
+        {
+            Close();
+        }
+        else
+        {
+            Open();
+        }
+
         handled = true;
     }
-    else if (inside && !m_text.empty() && !m_tooltip.IsVisible())
+    else if (inside && !pinned && !m_text.empty())
     {
-        m_tooltip.RequestShow (bounds, m_text, nowMs);
+        // An info tip has nothing else to do on hover, so its tip shows at
+        // once rather than after the usual tooltip dwell, and is up for as
+        // long as the pointer is over the glyph. A repeat while it is up has
+        // no effect.
+        m_tooltip.RequestShowNow (bounds, GetTipText(), nowMs);
     }
-    else if (!inside && m_isHovered)
+    else if (m_isHovered && !pinned)
     {
-        m_tooltip.RequestHide (nowMs + kStayMs);
+        m_tooltip.HideImmediate();
     }
 
     m_isHovered = inside;
@@ -114,27 +226,30 @@ bool DxuiInfoTip::OnMouse (const DxuiMouseEvent & ev)
 //
 //  DxuiInfoTip::OnKey
 //
-//  Enter or Space opens the tip, or closes it if it is already open.
+//  Enter or Space pins the tip, or closes it if it is already open. Escape
+//  closes it, and returns true only when it was open.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DxuiInfoTip::OnKey (const DxuiKeyEvent & ev)
 {
-    bool  isPress = ev.kind == DxuiKeyEventKind::Down && (ev.vk == VK_RETURN || ev.vk == VK_SPACE);
+    bool  isDown  = ev.kind == DxuiKeyEventKind::Down;
+    bool  isPress = isDown && (ev.vk == VK_RETURN || ev.vk == VK_SPACE);
+    bool  isOpen  = m_tooltip.IsVisible() || s_open == this;
+    bool  handled = isPress || (isDown && ev.vk == VK_ESCAPE && isOpen);
 
 
 
-    if (isPress && m_tooltip.IsVisible())
+    if ((isPress || ev.vk == VK_ESCAPE) && isDown && isOpen)
     {
-        m_tooltip.HideImmediate();
-        m_isOpened = false;
+        Close();
     }
     else if (isPress)
     {
         Open();
     }
 
-    return isPress;
+    return handled;
 }
 
 
@@ -145,7 +260,7 @@ bool DxuiInfoTip::OnKey (const DxuiKeyEvent & ev)
 //
 //  DxuiInfoTip::OnFocusChanged
 //
-//  Losing focus closes a tip the keyboard opened.
+//  Losing focus closes the tip.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -155,39 +270,8 @@ void DxuiInfoTip::OnFocusChanged (bool focused)
 
     if (!focused)
     {
-        m_isOpened = false;
-        m_tooltip.RequestHide (GetNowMs());
+        Close();
     }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DxuiInfoTip::Tick
-//
-//  An open tip's time is extended while the pointer is over the glyph or the
-//  tip, or while the glyph has the focus after a key or a click opened the
-//  tip; once none of these is true, it closes kStayMs later.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void DxuiInfoTip::Tick (int64_t nowMs)
-{
-    POINT  pointer = {};
-    bool   isOnTip = m_tooltip.IsVisible() && DxuiInputState::GetCursorPos (&pointer) && m_tooltip.IsOnPopup (pointer);
-
-
-
-    if (m_tooltip.IsVisible() && (m_isHovered || isOnTip || (m_isOpened && m_isFocused)))
-    {
-        m_tooltip.ExtendVisible (nowMs + kStayMs);
-    }
-
-    m_isOpened = m_isOpened && m_tooltip.IsVisible();
-    m_tooltip.Tick (nowMs);
 }
 
 
@@ -198,16 +282,43 @@ void DxuiInfoTip::Tick (int64_t nowMs)
 //
 //  DxuiInfoTip::Open
 //
-//  Shows the tip with no dwell, for as long as a hovered tip would stay.
+//  Display the tip with no dwell and pin it. Any other pinned tip is closed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DxuiInfoTip::Open()
 {
+    if (s_open != nullptr && s_open != this)
+    {
+        s_open->Close();
+    }
+
     if (!m_text.empty())
     {
-        m_tooltip.ShowTimed (GetBounds(), m_text, GetNowMs(), DxuiTooltip::kMaxVisibleMs);
-        m_isOpened = true;
+        DxuiFocusManager::SetFocusObserver (&DxuiInfoTip::CloseOpenUnlessFocused);
+
+        m_tooltip.RequestShowNow (GetBounds(), GetTipText(), GetNowMs());
+        s_open = this;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiInfoTip::Close
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiInfoTip::Close()
+{
+    m_tooltip.HideImmediate();
+
+    if (s_open == this)
+    {
+        s_open = nullptr;
     }
 }
 
@@ -225,4 +336,41 @@ int64_t DxuiInfoTip::GetNowMs()
 {
     return (int64_t) std::chrono::duration_cast<std::chrono::milliseconds> (
         std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiInfoTip::GetTipText
+//
+//  The text, and the table one blank line under it: each row a line, its
+//  cells apart by tabs, which the tooltip lines up in columns.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DxuiInfoTip::GetTipText() const
+{
+    std::wstring  text = m_text;
+
+
+
+    if (!m_tableRows.empty())
+    {
+        text += L"\n";
+    }
+
+    for (const std::vector<std::wstring> & row : m_tableRows)
+    {
+        text += L"\n";
+
+        for (size_t i = 0; i < row.size(); i++)
+        {
+            text += (i > 0) ? L"\t" + row[i] : row[i];
+        }
+    }
+
+    return text;
 }

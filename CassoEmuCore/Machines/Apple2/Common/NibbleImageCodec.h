@@ -13,9 +13,9 @@ class DiskImage;
 //  NibbleImageCodec
 //
 //  Nibble bytes to and from packed bit streams, for headerless nibble disk
-//  images (.nib / .nb2). A peer of WozLoader, not a part of
-//  NibblizationLayer: that layer converts SECTORS, and this converts the
-//  raw byte stream a drive would read.
+//  images (.nib / .nb2). A peer of WozLoader, not of Nibblizer and
+//  Denibblizer: those convert SECTORS, and this converts the raw byte stream
+//  a drive would read.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -34,6 +34,9 @@ public:
     //  Track size a file's total length implies; ERROR_BAD_LENGTH for any other.
     static HRESULT  ResolveGeometry (size_t imageByteSize, size_t & outTrackSize);
 
+    //  The track size a new image gets from its name.
+    static size_t  GetTrackSizeForPath (const std::string & path);
+
     //  Whether the bytes yield a nibble anywhere. Deliberately weak: the
     //  format carries nothing else to check against.
     static bool     HasAnyNibble    (const vector<Byte> & raw);
@@ -51,6 +54,9 @@ public:
                                      size_t                 trackSize,
                                      vector<Byte>        &  out);
 
+    //  The bytes a drive would read off one track slot, in order.
+    static HRESULT  DeriveTrack     (const DiskImage & img, int track, vector<Byte> & outNibbles);
+
 private:
     //  The shared lay-out: copy clean tracks when there are source bytes,
     //  derive every other, pad each block to trackSize.
@@ -59,7 +65,6 @@ private:
                                      size_t                 trackSize,
                                      vector<Byte>        &  out);
 
-    static HRESULT  DeriveTrack     (const DiskImage & img, int track, vector<Byte> & outNibbles);
     static void     RotateGapToEnd  (vector<Byte> & nibbles);
     static void     FindGapSync     (const Byte * block, size_t count, vector<bool> & outIsGapSync);
 };

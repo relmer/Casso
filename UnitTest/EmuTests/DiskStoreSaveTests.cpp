@@ -41,13 +41,13 @@ public:
 
         for (spin = 0; spin < 3; spin++)
         {
-            AssertFailed (store.FlushAll());
+            AssertFailed (store.GetFlusher().FlushAll());
         }
 
         Assert::AreEqual (size_t (1), CountRecoveryFiles (io), L"three saves write one recovery file");
 
         store.GetImage (kSlot, kDrive)->WriteBit (10, 0, 1);
-        AssertFailed (store.FlushAll());
+        AssertFailed (store.GetFlusher().FlushAll());
 
         Assert::AreEqual (size_t (1), CountRecoveryFiles (io), L"a guest write replaces it");
         AssertSucceeded (reloaded.MountFromBytes (kSlot, kDrive, copyPath, DiskFormat::Woz, io.files[copyPath]));
@@ -76,7 +76,7 @@ public:
 
         for (spin = 0; spin < 3; spin++)
         {
-            AssertFailed (store.FlushAll());
+            AssertFailed (store.GetFlusher().FlushAll());
         }
 
         expected = L"Casso could not save changes to the disk image:\n\nQ:/casso-no-such-root/image.dsk"
@@ -112,13 +112,13 @@ public:
         AssertSucceeded (store.Mount (kSlot, kDrive, kSeamImagePath));
         CorruptOneAddressField (*store.GetImage (kSlot, kDrive), 3);
         store.GetImage (kSlot, kDrive)->SetLoadedForTest (true, true);
-        AssertFailed (store.FlushAll());
+        AssertFailed (store.GetFlusher().FlushAll());
 
         //  Another program writes over the copy.
         io.SeedDurable (copyPath, outside);
 
         store.GetImage (kSlot, kDrive)->WriteBit (10, 0, 1);
-        AssertFailed (store.FlushAll());
+        AssertFailed (store.GetFlusher().FlushAll());
 
         Assert::IsTrue (io.files[copyPath] == outside, L"the changed copy is left as it is");
         Assert::IsTrue (io.files.contains ("Q:/casso-no-such-root/image.recovered.1.woz"), L"the session goes to the next name");
@@ -143,16 +143,16 @@ public:
 
         CorruptOneAddressField (*store.GetImage (kSlot, kDrive), 3);
         store.GetImage (kSlot, kDrive)->SetLoadedForTest (true, true);
-        AssertFailed (store.FlushAll());
+        AssertFailed (store.GetFlusher().FlushAll());
 
         //  The guest writes the track back whole, so the disk saves.
         store.GetImage (kSlot, kDrive)->GetTrackBitsForWrite (3) = intact;
         store.GetImage (kSlot, kDrive)->SetLoadedForTest (true, true);
-        AssertSucceeded (store.FlushAll());
+        AssertSucceeded (store.GetFlusher().FlushAll());
 
         CorruptOneAddressField (*store.GetImage (kSlot, kDrive), 3);
         store.GetImage (kSlot, kDrive)->SetLoadedForTest (true, true);
-        AssertFailed (store.FlushAll());
+        AssertFailed (store.GetFlusher().FlushAll());
 
         Assert::IsTrue (io.files.contains ("Q:/casso-no-such-root/image.recovered.1.woz"),
             L"the copy from before the save is left, and a new one is written");
@@ -202,7 +202,7 @@ public:
 
         Assert::IsTrue (store.IsMounted (kSlot, kDrive), L"the disk waits for the answer");
 
-        store.ResolvePendingChange (kSlot, kDrive, ChangeAction::PreserveCopy, kChosenPath);
+        store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::PreserveCopy, kChosenPath);
 
         Assert::IsTrue  (written == vector<string> { kChosenPath }, L"the changes are saved to the file chosen");
         Assert::IsFalse (store.IsMounted (kSlot, kDrive), L"and the answer finishes the eject");
@@ -226,7 +226,7 @@ public:
 
         Assert::IsTrue (store.IsMounted (kSlot, kDrive), L"the disk waits for the answer");
 
-        store.ResolvePendingChange (kSlot, kDrive, ChangeAction::Discard, string());
+        store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::Discard, string());
 
         Assert::IsFalse  (store.IsMounted (kSlot, kDrive), L"the answer finishes the eject");
         Assert::IsTrue   (written.empty(), L"and nothing is written");
@@ -348,7 +348,7 @@ public:
         Assert::IsTrue   (asks.prompts[0].message.find (L"cannot be stored as a .dsk image") != wstring::npos,
             L"because the disk's format cannot store the changes");
 
-        store.ResolvePendingChange (kSlot, kDrive, ChangeAction::PreserveCopy, "Q:/casso-no-such-root/chosen.dsk");
+        store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::PreserveCopy, "Q:/casso-no-such-root/chosen.dsk");
 
         Assert::IsFalse (store.IsMounted (kSlot, kDrive), L"the answer finishes the eject");
         Assert::IsFalse (io.files.contains ("Q:/casso-no-such-root/chosen.dsk"), L"no .dsk is written");
@@ -386,7 +386,7 @@ public:
         Assert::AreEqual (size_t (1), asks.prompts.size(), L"one question");
 
         io.failWritesContaining.clear();
-        store.ResolvePendingChange (kSlot, kDrive, ChangeAction::PreserveCopy, "Q:/casso-no-such-root/chosen.dsk");
+        store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::PreserveCopy, "Q:/casso-no-such-root/chosen.dsk");
 
         Assert::IsFalse (store.IsMounted (kSlot, kDrive), L"the answer finishes the eject");
         Assert::IsTrue  (io.files[wozPath] == other, L"the other WOZ is as it was");
@@ -415,7 +415,7 @@ public:
 
         AssertSucceeded (store.MountFromBytes (kSlot, kDrive, kEjectPath, DiskFormat::Dsk, MakeDsk (0)));
         WriteOneBit (store);
-        AssertFailed (store.FlushAllForShutdown(), L"the disk's file is not written");
+        AssertFailed (store.GetFlusher().FlushAllForShutdown(), L"the disk's file is not written");
 
         Assert::AreEqual (string (kEjectPath), offered, L"the rescue is offered for the disk's file");
         Assert::IsTrue   (written == vector<string> { kChosenPath }, L"and the changes are saved where it chose");
@@ -437,7 +437,7 @@ public:
 
         AssertSucceeded (store.MountFromBytes (kSlot, kDrive, kEjectPath, DiskFormat::Dsk, MakeDsk (0)));
         WriteOneBit (store);
-        AssertFailed (store.FlushAllForShutdown(), L"the disk's file is not written");
+        AssertFailed (store.GetFlusher().FlushAllForShutdown(), L"the disk's file is not written");
 
         Assert::AreEqual (1, rescues, L"the rescue is offered");
         Assert::AreEqual (1, s_flushNotifyCount, L"and declining it raises one notice");
@@ -471,7 +471,7 @@ public:
         AssertSucceeded (store.Mount (kSlot, kDrive, kSeamImagePath));
         CorruptOneAddressField (*store.GetImage (kSlot, kDrive), 3);
         store.GetImage (kSlot, kDrive)->SetLoadedForTest (true, true);
-        AssertFailed (store.FlushAllForShutdown(), L"the disk's file is not written");
+        AssertFailed (store.GetFlusher().FlushAllForShutdown(), L"the disk's file is not written");
 
         Assert::AreEqual (string ("Q:/casso-no-such-root/image.recovered.woz"), offered, L"the rescue offers a WOZ name");
         Assert::IsTrue   (io.files.contains ("Q:/casso-no-such-root/kept.woz"), L"and the changes are in a WOZ copy");
@@ -559,7 +559,7 @@ public:
 
         //  The image changes outside Casso, so the save goes to a copy beside it.
         io.mutateStampOnNextStat = true;
-        AssertSucceeded (store.Flush (kSlot, kDrive));
+        AssertSucceeded (store.GetFlusher().Flush (kSlot, kDrive));
 
         for (const auto & [path, bytes] : io.files)
         {
@@ -715,7 +715,7 @@ public:
                                                DiskFormat::Dsk, MakeDsk (0x5A)));
         CorruptOneAddressField (*store.GetImage (kSlot, kDrive), 3);
         store.GetImage (kSlot, kDrive)->SetLoadedForTest (true, true);
-        ctrl.SetMotorOffFlushCallback ([&] () { store.FlushAllUnlessHeld(); });
+        ctrl.GetSignals().SetMotorOffFlushCallback ([&] () { store.GetFlusher().FlushAllUnlessHeld(); });
 
         SpinDown (ctrl, 3);
 
@@ -751,7 +751,7 @@ public:
         AssertSucceeded (store.MountFromBytes (kSlot, kDrive, "C:\\disks\\Locked.dsk",
                                                DiskFormat::Dsk, MakeDsk (0x24)));
         store.GetImage (kSlot, kDrive)->WriteBit (0, 0, 1);
-        ctrl.SetMotorOffFlushCallback ([&] () { store.FlushAllUnlessHeld(); });
+        ctrl.GetSignals().SetMotorOffFlushCallback ([&] () { store.GetFlusher().FlushAllUnlessHeld(); });
 
         SpinDown (ctrl, 3);
 
@@ -780,7 +780,7 @@ public:
 
         for (attempt = 0; attempt < 3; attempt++)
         {
-            AssertFailed (store.Flush (kSlot, kDrive));
+            AssertFailed (store.GetFlusher().Flush (kSlot, kDrive));
         }
 
         Assert::AreEqual (3, s_flushNotifyCount, L"a save the user asked for reports every failure");

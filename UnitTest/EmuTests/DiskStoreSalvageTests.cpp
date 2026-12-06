@@ -76,7 +76,7 @@ public:
         Assert::IsNotNull (img);
 
         img->WriteBit (0, 0, static_cast<uint8_t> (img->ReadBit (0, 0) ^ 1));
-        AssertSucceeded (store.Flush (kSlot, kDrive));
+        AssertSucceeded (store.GetFlusher().Flush (kSlot, kDrive));
 
         Assert::AreEqual (0, sinkCalls,
             L"a damaged image must never be written back -- the rewrite is what "
@@ -117,7 +117,7 @@ public:
         AssertSucceeded (store.MountFromBytes (kSlot, kDrive, "suspect.woz",
                                                DiskFormat::Woz, file));
 
-        hr = store.SetImageWriteProtect (kSlot, kDrive, true);
+        hr = store.GetFlusher().SetImageWriteProtect (kSlot, kDrive, true);
 
         Assert::IsTrue (FAILED (hr), L"the toggle must refuse a damaged image");
         Assert::AreEqual (0, sinkCalls, L"and must not write anything on the way to refusing");
@@ -133,7 +133,7 @@ public:
         AssertSucceeded (store.MountFromBytes (kSlot, kDrive, "broken.woz",
                                                DiskFormat::Woz, MakeDamagedStandardWoz()));
 
-        AssertSucceeded (store.AssessSalvage (kSlot, kDrive, assessment));
+        AssertSucceeded (store.GetSalvager().AssessSalvage (kSlot, kDrive, assessment));
 
         Assert::IsTrue (assessment.isOffered,
             L"a damaged disk with ordinary sectors is exactly what salvage is for");
@@ -161,7 +161,7 @@ public:
         Assert::IsFalse (store.GetImage (kSlot, kDrive)->HasSourceCrcMismatch(),
             L"precondition: this image is not damaged");
 
-        AssertSucceeded (store.AssessSalvage (kSlot, kDrive, assessment));
+        AssertSucceeded (store.GetSalvager().AssessSalvage (kSlot, kDrive, assessment));
 
         Assert::IsFalse (assessment.isOffered,
             L"salvage must not be offered for a disk the user can already write to");
@@ -186,7 +186,7 @@ public:
 
         AssertSucceeded (store.MountFromBytes (kSlot, kDrive, "fine.woz",
                                                DiskFormat::Woz, healthy));
-        AssertSucceeded (store.AssessSalvage (kSlot, kDrive, assessment));
+        AssertSucceeded (store.GetSalvager().AssessSalvage (kSlot, kDrive, assessment));
 
         Assert::AreEqual (0, assessment.report.tracksPresent,
             L"an undamaged disk must not be decoded at all");
@@ -214,7 +214,7 @@ public:
         AssertSucceeded (store.MountFromBytes (kSlot, kDrive, "protected.woz",
                                                DiskFormat::Woz, woz));
 
-        AssertSucceeded (store.AssessSalvage (kSlot, kDrive, assessment));
+        AssertSucceeded (store.GetSalvager().AssessSalvage (kSlot, kDrive, assessment));
 
         Assert::IsTrue (assessment.report.tracksUnformatted > 0,
             L"precondition: this disk has no standard structure");
@@ -238,7 +238,7 @@ public:
 
         AssertSucceeded (store.MountFromBytes (kSlot, kDrive, "broken.woz",
                                                DiskFormat::Woz, MakeDamagedStandardWoz()));
-        AssertSucceeded (store.AssessSalvage (kSlot, kDrive, assessment));
+        AssertSucceeded (store.GetSalvager().AssessSalvage (kSlot, kDrive, assessment));
 
         Assert::AreEqual (0, sinkCalls, L"assessing must write nothing at all");
     }
@@ -267,7 +267,7 @@ public:
         AssertSucceeded (store.MountFromBytes (kSlot, kDrive, "broken.woz",
                                                DiskFormat::Woz, original));
 
-        AssertSucceeded (store.SalvageToFile (kSlot, kDrive, store.GetMediaId (kSlot, kDrive), "broken.salvaged.woz", report));
+        AssertSucceeded (store.GetSalvager().SalvageToFile (kSlot, kDrive, store.GetMediaId (kSlot, kDrive), "broken.salvaged.woz", report));
 
         Assert::AreEqual (string ("broken.salvaged.woz"), writtenTo,
             L"the copy goes to its own file");
@@ -304,7 +304,7 @@ public:
 
         UnitTestHelpers::ExpectedEhmAssert  expected;
 
-        hr = store.SalvageToFile (kSlot, kDrive, store.GetMediaId (kSlot, kDrive), "broken.woz", report);
+        hr = store.GetSalvager().SalvageToFile (kSlot, kDrive, store.GetMediaId (kSlot, kDrive), "broken.woz", report);
 
         Assert::IsTrue (FAILED (hr), L"salvaging onto the source must be refused");
         Assert::AreEqual (0, sinkCalls, L"and nothing may be written on the way to refusing");
@@ -336,7 +336,7 @@ public:
 
         AssertSucceeded (store.MountFromBytes (kSlot, kDrive, "broken.woz",
                                                DiskFormat::Woz, original));
-        AssertSucceeded (store.SalvageToFile (kSlot, kDrive, store.GetMediaId (kSlot, kDrive), "broken.salvaged.woz", report));
+        AssertSucceeded (store.GetSalvager().SalvageToFile (kSlot, kDrive, store.GetMediaId (kSlot, kDrive), "broken.salvaged.woz", report));
 
         {
             string  blob (reinterpret_cast<const char *> (written.data()), written.size());
@@ -355,7 +355,7 @@ public:
     TEST_METHOD (BayStatusReportsEmptyInvalidAndMountedBays)
     {
         DiskImageStore     store;
-        std::vector<Byte>  raw (NibblizationLayer::kImageByteSize, 0);
+        std::vector<Byte>  raw (NibbleFormat::kImageByteSize, 0);
         BayStatus          empty;
         BayStatus          invalid;
         BayStatus          mounted;
@@ -367,7 +367,7 @@ public:
         AssertSucceeded (hr, L"MountFromBytes");
 
         empty   = store.GetBayStatus (kSlot, 1);
-        invalid = store.GetBayStatus (DiskImageStore::kSlotCount, 0);
+        invalid = store.GetBayStatus (DiskBayTable::kSlotCount, 0);
         mounted = store.GetBayStatus (kSlot, kDrive);
 
         Assert::IsTrue  (empty == BayStatus(),   L"an empty bay reports nothing");
@@ -386,7 +386,7 @@ public:
     TEST_METHOD (TheStatusGenerationStaysPutOnReadsIdleWalksAndCleanFlushes)
     {
         DiskImageStore     store;
-        std::vector<Byte>  raw (NibblizationLayer::kImageByteSize, 0);
+        std::vector<Byte>  raw (NibbleFormat::kImageByteSize, 0);
         uint64_t           before = 0;
         HRESULT            hr     = S_OK;
 
@@ -403,9 +403,9 @@ public:
         (void) store.GetMountedSourcePaths();
         (void) store.IsSalvageOffered (kSlot, kDrive);
         (void) store.GetBayStatus (kSlot, kDrive);
-        store.ApplyPendingReload();
+        store.GetChangeMonitor().ApplyPendingReload();
 
-        hr = store.Flush (kSlot, kDrive);
+        hr = store.GetFlusher().Flush (kSlot, kDrive);
         AssertSucceeded (hr, L"Flush of a clean disk");
 
         Assert::AreEqual (before, store.GetStatusGeneration(), L"nothing a bay shows changed");
@@ -435,7 +435,7 @@ public:
             return S_OK;
         });
 
-        hr = store.SalvageToFile (kSlot, kDrive, assessed, "broken.salvaged.woz", report);
+        hr = store.GetSalvager().SalvageToFile (kSlot, kDrive, assessed, "broken.salvaged.woz", report);
 
         Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_MEDIA_CHANGED), hr, L"the bay holds another disk now");
         Assert::AreEqual (0, sinkCalls, L"so nothing is written");
@@ -466,7 +466,7 @@ public:
             return S_OK;
         });
 
-        hr = store.SalvageToFile (kSlot, kDrive, assessed, "broken.salvaged.woz", report);
+        hr = store.GetSalvager().SalvageToFile (kSlot, kDrive, assessed, "broken.salvaged.woz", report);
 
         Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_MEDIA_CHANGED), hr, L"the reinserted disk is another medium");
         Assert::AreEqual (0, sinkCalls, L"so nothing is written");
@@ -482,7 +482,7 @@ public:
 
         AssertSucceeded (store.MountFromBytes (kSlot, kDrive, "broken.woz",
                                                DiskFormat::Woz, MakeDamagedStandardWoz()));
-        AssertSucceeded (store.AssessSalvage (kSlot, kDrive, assessment));
+        AssertSucceeded (store.GetSalvager().AssessSalvage (kSlot, kDrive, assessment));
 
         Assert::AreEqual (store.GetMediaId (kSlot, kDrive), assessment.mediaId, L"the medium that was assessed");
         Assert::AreEqual (string ("broken.woz"), assessment.sourcePath, L"and the file it came from");

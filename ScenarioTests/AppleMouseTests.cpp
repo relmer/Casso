@@ -206,9 +206,9 @@ public:
             KeystrokeInjector::InjectLine (machine, "RUN", 2'000'000);
 
             machine.GetMouse()->MoveBy (+7, +4);                       // host motion
-            machine.RunCycles (4'000'000);
+            machine.GetRunner().RunCycles (4'000'000);
             machine.GetMouse()->SetButton (true);
-            machine.RunCycles (2'000'000);
+            machine.GetRunner().RunCycles (2'000'000);
             dump ("---- screen after RUN + motion ----");
             sprintf_s (st, "xyEn=%d mode07FF=%02X PC=%04X",
                        machine.GetMouse()->AreXyInterruptsEnabled() ? 1 : 0,

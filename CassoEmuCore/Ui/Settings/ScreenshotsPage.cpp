@@ -247,7 +247,6 @@ void ScreenshotsPage::RefreshFolderText()
 
 void ScreenshotsPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
 {
-    UINT dpi         = scaler.GetDpi();
     int  pad         = scaler.ToPx (s_kPagePadDp);
     int  rowHeight   = scaler.ToPx (s_kRowHeightDp);
     int  labelWidth  = scaler.ToPx (s_kLabelWidthDp);
@@ -319,12 +318,12 @@ void ScreenshotsPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
         y += rowHeight + sectionGap;
     }
 
-    m_captureLabel.SetDpi (dpi);
-    m_captureMode.SetDpi  (dpi);
-    m_saveFile.SetDpi     (dpi);
-    m_folderLabel.SetDpi  (dpi);
-    m_folderLink.SetDpi   (dpi);
-    m_browseFolder.SetDpi (dpi);
+    m_captureLabel.Layout (m_captureLabel.GetBounds(), scaler);
+    m_captureMode.Layout (m_captureMode.GetBounds(), scaler);
+    m_saveFile.Layout (m_saveFile.GetBounds(), scaler);
+    m_folderLabel.Layout (m_folderLabel.GetBounds(), scaler);
+    m_folderLink.Layout (m_folderLink.GetBounds(), scaler);
+    m_browseFolder.Layout (m_browseFolder.GetBounds(), scaler);
 
     DxuiPanel::SetBounds (rect);
 

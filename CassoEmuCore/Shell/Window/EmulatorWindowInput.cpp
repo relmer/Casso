@@ -9,9 +9,11 @@
 #include "Shell/Components/ShellRenderer.h"
 #include "Shell/Components/ShellChrome.h"
 #include "Shell/Components/ShellDeskScene.h"
+#include "Shell/Layout/DriveLabel.h"
 #include "Shell/Components/ShellSettings.h"
 #include "Shell/Components/ShellDisks.h"
 #include "Shell/Components/ShellSerialCard.h"
+#include "Shell/Components/ShellNetworkCard.h"
 #include "Shell/Components/ShellTapeDeck.h"
 #include "Shell/Components/ShellAudio.h"
 #include "Shell/Components/ShellUpdater.h"
@@ -125,6 +127,8 @@ void EmulatorShell::UpdateChromeFocusVisuals()
 
     m_chrome->GetToolbar().SetFocusIndex ((index >= s_kChromeFocusToolbarFirst && index <= s_kChromeFocusToolbarLast)
                                            ? index - s_kChromeFocusToolbarFirst : -1);
+    m_chrome->GetStatus().GetBar().SetFocusIndex ((index >= s_kChromeFocusStatusFirst && index <= s_kChromeFocusStatusLast)
+                                                      ? index - s_kChromeFocusStatusFirst : -1);
 
     m_disks->GetDriveChrome()[0].SetFocused (index == s_kChromeFocusDrive0);
     m_disks->GetDriveChrome()[1].SetFocused (index == s_kChromeFocusDrive1);
@@ -156,6 +160,7 @@ bool EmulatorShell::HandleChromeFocusKey (WPARAM vk)
     bool  menuIsOpen  = m_chrome->GetMainMenu().IsOpen();
     bool  onMenuTitle = index >= s_kChromeFocusMenuFirst && index <= s_kChromeFocusMenuLast;
     bool  onToolbar   = index >= s_kChromeFocusToolbarFirst && index <= s_kChromeFocusToolbarLast;
+    bool  onStatus    = index >= s_kChromeFocusStatusFirst  && index <= s_kChromeFocusStatusLast;
 
 
 
@@ -164,6 +169,10 @@ bool EmulatorShell::HandleChromeFocusKey (WPARAM vk)
     if (m_chrome->GetToolbar().OwnsKeyboard())
     {
         (void) m_chrome->GetToolbar().HandleKey (vk);
+    }
+    else if (m_chrome->GetStatus().GetBar().OwnsKeyboard())
+    {
+        (void) m_chrome->GetStatus().GetBar().HandleKey (vk);
     }
 
     // An open dropdown owns navigation; delegate and reconcile the ring.
@@ -227,6 +236,12 @@ bool EmulatorShell::HandleChromeFocusKey (WPARAM vk)
     else if (onToolbar && (vk == VK_DOWN || vk == VK_RETURN || vk == VK_SPACE))
     {
         m_chrome->GetToolbar().ActivateFocused();
+    }
+
+    // The status bar's menus open upward, so Up opens one there.
+    else if (onStatus && (vk == VK_UP || vk == VK_RETURN || vk == VK_SPACE))
+    {
+        m_chrome->GetStatus().GetBar().ActivateFocused();
     }
 
     // A toolbar entry or a drive widget is focused. Left/Right walk the whole
@@ -407,6 +422,13 @@ DxuiMessageResult EmulatorShell::OnMouseMove (WPARAM wParam, LPARAM lParam)
 
     m_scene->UpdateHover (x, y, nowMs);
 
+    // The drive bar's fan opens over a class's widget and closes when the
+    // pointer moves off it and its panel.
+    if (m_chrome->UpdateDriveBarHover (pointer))
+    {
+        m_renderer->GetD3D().MarkRedrawNeeded();
+    }
+
     // A fresh hover over a drive widget replays its basename marquee, so
     // the full filename can be re-read on demand. The same pass notes a
     // write-protected drive under the pointer so the WP tooltip can show.
@@ -478,6 +500,11 @@ DxuiMessageResult EmulatorShell::OnMouseLeave()
     for (DriveWidget & drive : m_disks->GetDriveChrome())
     {
         drive.UpdateMarqueeHover (false, false, nowMs);
+    }
+
+    if (m_chrome->UpdateDriveBarHover (POINT { INT_MIN / 2, INT_MIN / 2 }))
+    {
+        m_renderer->GetD3D().MarkRedrawNeeded();
     }
 
     // Off every control, so the recorder's magnified controls ease back down
@@ -578,6 +605,20 @@ DxuiMessageResult EmulatorShell::OnSetCursor (WORD hitTest)
 
 DxuiMessageResult EmulatorShell::OnMouseWheel (WPARAM wParam, LPARAM lParam, bool horizontal)
 {
+    int     delta = GET_WHEEL_DELTA_WPARAM (wParam);
+    POINT   onBar = { (int) (short) LOWORD (lParam), (int) (short) HIWORD (lParam) };
+    bool    pinch = (GET_KEYSTATE_WPARAM (wParam) & MK_CONTROL) != 0;
+
+
+
+    // Ctrl+wheel over the drive bar zooms the bar, in any theme, ahead of
+    // the scene, which would otherwise take it as a zoom of the desk.
+    if (pinch && !horizontal && delta != 0 && !m_input->GetMouseInput().IsPaddleCaptured() && m_hwnd != nullptr &&
+        ScreenToClient (m_hwnd, &onBar) && m_chrome->ZoomDriveBar (onBar, (float) delta / (float) WHEEL_DELTA))
+    {
+        return DxuiMessageResult::Handled;
+    }
+
     if (m_input->GetMouseInput().IsPaddleCaptured())
     {
         return DxuiMessageResult::NotHandled;
@@ -693,7 +734,8 @@ DxuiMessageResult EmulatorShell::OnLButtonDown (WPARAM wParam, LPARAM lParam)
     //  overlaps nothing, so an event inside it belongs to it and to nothing
     //  else.
     if (m_disks->OfferMouseToChangeBanner (DxuiMouseEventKind::Down, x, y) ||
-        m_serialCard->OfferMouseToBanner  (DxuiMouseEventKind::Down, x, y))
+        m_serialCard->OfferMouseToBanner  (DxuiMouseEventKind::Down, x, y) ||
+        m_networkCard->OfferMouseToBanner (DxuiMouseEventKind::Down, x, y))
     {
         return DxuiMessageResult::Handled;
     }
@@ -814,7 +856,8 @@ DxuiMessageResult EmulatorShell::OnLButtonUp (WPARAM wParam, LPARAM lParam)
     //  The release is what makes a button fire, so the bar has to see both
     //  halves of the click.
     if (m_disks->OfferMouseToChangeBanner (DxuiMouseEventKind::Up, x, y) ||
-        m_serialCard->OfferMouseToBanner  (DxuiMouseEventKind::Up, x, y))
+        m_serialCard->OfferMouseToBanner  (DxuiMouseEventKind::Up, x, y) ||
+        m_networkCard->OfferMouseToBanner (DxuiMouseEventKind::Up, x, y))
     {
         return DxuiMessageResult::Handled;
     }
@@ -864,6 +907,27 @@ DxuiMessageResult EmulatorShell::OnLButtonUp (WPARAM wParam, LPARAM lParam)
 
     BAIL_OUT_IF (wasSuppressed, S_OK);
 
+    // The drive bar under the desk scene or a compact theme's picture, whose
+    // drives are not scene objects.
+    driveTook = m_scene->AreDrivesOnBar() && m_chrome->HandleDriveBarClick (POINT { x, y });
+
+    BAIL_OUT_IF (driveTook, S_OK);
+
+    // The recorder docked beside the drive bar is the flat widget, not a
+    // scene object.
+    if (DeskSceneActive() && m_tapeDeck->IsRecorderDocked())
+    {
+        tapeRegion = m_tapeDeck->GetWidget().HitTest (x, y);
+
+        if (tapeRegion != TapeDeckRegion::None)
+        {
+            m_tapeDeck->HandleTapeClick (tapeRegion);
+            driveTook = true;
+        }
+    }
+
+    BAIL_OUT_IF (driveTook, S_OK);
+
     // Drive clicks. Scene active: the 3D drives resolve through the hit
     // tester with the same region semantics (slot = eject + browse, body =
     // browse); otherwise the 2D widget walk. Either way the actions route
@@ -894,14 +958,7 @@ DxuiMessageResult EmulatorShell::OnLButtonUp (WPARAM wParam, LPARAM lParam)
                     m_disks->Eject (6, drive.GetDrive());
                 }
 
-                // In fullscreen the widget is riding the overlay strip, and a
-                // browse opened from the strip pins it (the FSM must not
-                // auto-hide under the dialog).
-                RECT  driveRect = drive.GetOuterRect();
-
-                m_scene->SetStripBrowseOpen (m_renderer->GetD3D().IsFullscreen());
-                m_disks->BrowseForDisk (drive.GetDrive(), &driveRect);
-                m_scene->SetStripBrowseOpen (false);
+                m_disks->BrowseForDisk (drive.GetDrive());
 
                 driveTook = true;
                 break;
@@ -1020,7 +1077,25 @@ DxuiMessageResult EmulatorShell::OnRButtonUp (WPARAM wParam, LPARAM lParam)
 
         if (device >= 0)
         {
+            m_chrome->MarkDriveBarRecent (POINT { x, y });
             ShowStorageContextMenu (device, x, y);
+            result = DxuiMessageResult::Handled;
+        }
+        else if (IsOnDriveBar (x, y))
+        {
+            m_chrome->MarkDriveBarRecent (POINT { x, y });
+            ShowDriveBarContextMenu (x, y);
+            result = DxuiMessageResult::Handled;
+        }
+        else if (IsOnSwitchBar (x, y))
+        {
+            ShowSwitchBarContextMenu (x, y);
+            result = DxuiMessageResult::Handled;
+        }
+        else if (x >= m_viewportBoundsPx.left && x < m_viewportBoundsPx.right &&
+                 y >= m_viewportBoundsPx.top  && y < m_viewportBoundsPx.bottom)
+        {
+            ShowViewContextMenu (x, y);
             result = DxuiMessageResult::Handled;
         }
     }
@@ -1046,13 +1121,45 @@ DxuiMessageResult EmulatorShell::OnRButtonUp (WPARAM wParam, LPARAM lParam)
 
 int EmulatorShell::StorageDeviceAt (int x, int y) const
 {
-    POINT  pt = { x, y };
+    POINT                 pt    = { x, y };
+    const DriveBarFan   & fan   = m_chrome->GetDriveBarFan().GetFan();
+    int                   c     = -1;
+    int                   entry = -1;
 
 
+
+    // The drive bar first, in every theme: it is drawn over the scene and
+    // the flat drive widgets.
+    if (m_chrome->GetDriveBarFan().IsVisible() && fan.HitTest (pt, c, entry))
+    {
+        const DeskDrive  & drive = fan.GetDrive (c, entry);
+
+        return (drive.model == DeskDriveModel::DiskII || drive.model == DeskDriveModel::Disk2c)
+               ? drive.drive
+               : kStorageMenuBar + c * ShellDeskScene::kBarDropClassStride + entry;
+    }
+
+    if (DeskSceneActive() && m_tapeDeck->IsRecorderDocked() && m_tapeDeck->GetWidget().HitTest (x, y) != TapeDeckRegion::None)
+    {
+        return kStorageMenuRecorder;
+    }
 
     if (DeskSceneActive())
     {
-        SceneHitResult  hit = m_scene->StorageHit (x, y);
+        bool            inStrip = AreDrivesOnStrip() &&
+                                  m_scene->GetStripRectPx().bottom > m_scene->GetStripRectPx().top &&
+                                  PtInRect (&m_scene->GetStripRectPx(), pt);
+        int             extra   = inStrip ? -1 : m_scene->GetExtraUnder (m_scene->DeskSceneHit (x, y), x, y);
+        SceneHitResult  hit     = m_scene->StorageHit (x, y);
+
+
+
+        // A 3.5-inch drive or hard disk in front of the Disk II takes the
+        // click, as a left click does.
+        if (extra >= 0)
+        {
+            return kStorageMenuDeskExtra + extra;
+        }
 
         if (hit.target == SceneHitResult::Target::Drive)
         {
@@ -1157,7 +1264,7 @@ ShellKeyRouting::State EmulatorShell::GetKeyRoutingState() const
 
 
     state.pointerMode         = m_input->GetPointerMode();
-    state.toolbarOwnsKeyboard = m_chrome->GetToolbar().OwnsKeyboard();
+    state.toolbarOwnsKeyboard = m_chrome->GetToolbar().OwnsKeyboard() || m_chrome->GetStatus().GetBar().OwnsKeyboard();
     state.isChromeFocused     = m_chromeFocusIndex != s_kChromeFocusNone;
     state.isMenuOpen          = m_chrome->GetMainMenu().IsOpen();
 
@@ -1197,7 +1304,15 @@ void EmulatorShell::DispatchShellKey (
         // An open picker is modal in practice: it owns arrows, Enter and
         // Escape, so browsing the rows previews rather than typing into
         // the //e. A flyout opened by keyboard owns them the same way.
-        (void) m_chrome->GetToolbar().HandleKey (vk);
+        if (m_chrome->GetStatus().GetBar().OwnsKeyboard())
+        {
+            (void) m_chrome->GetStatus().GetBar().HandleKey (vk);
+        }
+        else
+        {
+            (void) m_chrome->GetToolbar().HandleKey (vk);
+        }
+
         break;
 
     case ShellKeyOwner::Chrome:

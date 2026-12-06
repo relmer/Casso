@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "Devices/Disk/DiskImageStore.h"    // IsMountableImageExtension
+#include "Devices/Disk/Store/DiskSourceFormat.h"
 #include "Devices/Disk/DamagedMountReport.h"
 #include "Devices/Disk/IDiskImage.h"        // WriteProtectInfo
 #include "Machines/Apple2/Common/WozCompatibility.h"
@@ -58,7 +59,7 @@ struct DriveWidgetState
     std::atomic<bool> diskActive           { false };
 
     // Where the head is sitting, in QUARTER-tracks (0 to
-    // Disk2Controller::kMaxQuarterTrack, 158), sampled each UI frame from the
+    // Disk2Drive::kMaxQuarterTrack, 158), sampled each UI frame from the
     // drive's own nibble engine. Divide by four for a track number.
     //
     // The units are the engine's, and its accessor is misnamed:
@@ -262,7 +263,7 @@ struct DriveWidgetState
 
 inline bool IsSupportedDiskImageExtension (const std::wstring & path)
 {
-    return DiskImageStore::IsMountableImageExtension (path);
+    return DiskSourceFormat::IsMountableImageExtension (path);
 }
 
 

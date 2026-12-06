@@ -6,6 +6,7 @@
 #include "Ui/Debugger/StackHistory.h"
 
 class HistoryBand;
+class MemoryWindowGroup;
 class UndoBarCommands;
 
 
@@ -25,7 +26,7 @@ class UndoBarCommands;
 class UndoListPane : public IDebuggerPane
 {
 public:
-    UndoListPane (IDebuggerPaneHost & host, std::wstring id, std::wstring title, ColorLegend::Pane legend);
+    UndoListPane (const DebuggerPaneParts & parts, std::wstring id, std::wstring title, ColorLegend::Pane legend);
     ~UndoListPane() override;
 
     DxuiListView                   * GetList        () const { return m_list; }
@@ -64,13 +65,16 @@ protected:
     //  The cell text rectangle a press landed right of, in the list.
     bool                             IsPressRightOf (int row, size_t column) const;
 
-    std::wstring                         m_id;
-    std::wstring                         m_title;
-    ColorLegend::Pane                    m_legend;
-    PaneBarSlot                          m_bar;
-    DxuiListView                       * m_list = nullptr;
-    std::unique_ptr<DebuggerPaneFrame>   m_frame;
-    std::unique_ptr<UndoBarCommands>     m_commands;
+    DxuiWindow                          & m_paneWindow;
+    IPaneLayout                         & m_paneLayout;
+    IPaneRouting                        & m_paneRouting;
+    std::wstring                          m_id;
+    std::wstring                          m_title;
+    ColorLegend::Pane                     m_legend;
+    PaneBarSlot                           m_bar;
+    DxuiListView                        * m_list        = nullptr;
+    std::unique_ptr<DebuggerPaneFrame>    m_frame;
+    std::unique_ptr<UndoBarCommands>      m_commands;
 };
 
 
@@ -90,7 +94,7 @@ protected:
 class ValueEditPane : public UndoListPane
 {
 public:
-    ValueEditPane (IDebuggerPaneHost & host, std::wstring id, std::wstring title, ColorLegend::Pane legend);
+    ValueEditPane (const DebuggerPaneParts & parts, std::wstring id, std::wstring title, ColorLegend::Pane legend);
     ~ValueEditPane() override;
 
     DxuiTextInput                  * GetEditor      () const { return m_editor; }
@@ -111,22 +115,32 @@ public:
     void                             Apply          (const DebuggerViewSnapshot & snapshot) override;
 
 protected:
-    //  A row's byte, none for a row with no byte to edit; what goes to the
-    //  console when the machine is running; and the edit's commit.
+    //  A row's byte, none for a row with no byte to edit; the pane's reply
+    //  when the machine is running; and the edit's commit.
     virtual std::optional<Byte>      GetEditValue   (int row) const = 0;
     virtual const char             * GetPauseNote   () const = 0;
     virtual void                     CommitEdit     (int row, Byte typed) = 0;
+
+    //  A row whose value is a word, as PC's is: the word, and its commit.
+    virtual std::optional<Word>      GetEditWord    (int row) const       { (void) row; return std::nullopt; }
+    virtual void                     CommitWord     (int row, Word typed) { (void) row; (void) typed; }
 
     //  The pane's keys on its list with the focus, apart from an edit's.
     virtual bool                     RouteListKey   (const DxuiKeyEvent & ev);
 
     static constexpr int  kEditMaxChars = 4;
 
-    DxuiTextInput  * m_editor   = nullptr;
-    int              m_editRow  = -1;
-    bool             m_isPaused = false;
-    Word             m_pc       = 0;
-    uint64_t         m_cycles   = 0;
+    const DxuiDpiScaler  & m_paneScaler;
+    DxuiWindow           & m_paneWindow;
+    IPaneReplies         & m_paneReplies;
+    IPaneLayout          & m_paneLayout;
+    IPaneRouting         & m_paneRouting;
+    IPaneFocus           & m_paneFocus;
+    DxuiTextInput        * m_editor      = nullptr;
+    int                    m_editRow     = -1;
+    bool                   m_isPaused    = false;
+    Word                   m_pc          = 0;
+    uint64_t               m_cycles      = 0;
 };
 
 
@@ -148,7 +162,7 @@ protected:
 class RegistersPane : public ValueEditPane
 {
 public:
-    explicit RegistersPane (IDebuggerPaneHost & host);
+    explicit RegistersPane (const DebuggerPaneParts & parts, MemoryWindowGroup & memory);
     ~RegistersPane() override;
 
     RegisterHistory              & GetHistory      () { return m_history; }
@@ -174,18 +188,28 @@ protected:
     std::optional<Byte>            GetEditValue    (int row) const override;
     const char                   * GetPauseNote    () const override { return "Pause the machine to edit its registers."; }
     void                           CommitEdit      (int row, Byte typed) override;
+    std::optional<Word>            GetEditWord     (int row) const override;
+    void                           CommitWord      (int row, Word typed) override;
     bool                           RouteListKey    (const DxuiKeyEvent & ev) override;
 
 private:
-    std::optional<Byte>            GetRegisterByte (const std::string & name) const;
-    void                           CommitRegister  (const std::string & name, Byte typed);
-    void                           AddChangedFlagRanges (uint32_t changedBits, DxuiListView::Cell & flags) const;
+    std::optional<Byte>  GetRegisterByte      (const std::string & name) const;
+    void                 CommitRegister       (const std::string & name, Byte typed);
+    void                 AddChangedFlagRanges (uint32_t changedBits, DxuiListView::Cell & flags) const;
 
-    RegisterHistory                                      m_history;
-    HistoryBand                                        * m_band = nullptr;
-    std::vector<DebuggerViewSnapshot::RegisterRow>       m_registers;
-    std::optional<Word>                                  m_lastBranchFrom;
-    std::optional<Word>                                  m_lastBranchTo;
+    DxuiWindow                                      & m_paneWindow;
+    IPaneReplies                                    & m_paneReplies;
+    IPaneRouting                                    & m_paneRouting;
+    IPaneNavigator                                  & m_paneNavigator;
+    IPaneCommands                                   & m_paneCommands;
+    MemoryWindowGroup                               & m_memory;
+    const LatestSnapshot                            & m_latest;
+    const DebuggerPaneLook                          & m_look;
+    RegisterHistory                                   m_history;
+    HistoryBand                                     * m_band           = nullptr;
+    std::vector<DebuggerViewSnapshot::RegisterRow>    m_registers;
+    std::optional<Word>                               m_lastBranchFrom;
+    std::optional<Word>                               m_lastBranchTo;
 };
 
 
@@ -205,10 +229,12 @@ private:
 class StackPane : public ValueEditPane
 {
 public:
-    explicit StackPane (IDebuggerPaneHost & host);
+    explicit StackPane (const DebuggerPaneParts & parts, MemoryWindowGroup & memory);
     ~StackPane() override;
 
     StackHistory                 & GetHistory   () { return m_history; }
+    IDxuiFindTarget              * GetFindView  () const override { return m_list; }
+    DebuggerPaneFrame            * GetFindFrame () const override { return m_frame.get(); }
 
     void                           Configure    () override;
     void                           Apply        (const DebuggerViewSnapshot & snapshot) override;
@@ -226,6 +252,12 @@ protected:
 private:
     void                           PushByte     ();
 
-    StackHistory                                         m_history;
-    std::vector<DebuggerViewSnapshot::StackLine>         m_stack;
+    IPaneDialogs                                  & m_paneDialogs;
+    IPaneRouting                                  & m_paneRouting;
+    IPaneCommands                                 & m_paneCommands;
+    MemoryWindowGroup                             & m_memory;
+    const LatestSnapshot                          & m_latest;
+    const DebuggerPaneLook                        & m_look;
+    StackHistory                                    m_history;
+    std::vector<DebuggerViewSnapshot::StackLine>    m_stack;
 };

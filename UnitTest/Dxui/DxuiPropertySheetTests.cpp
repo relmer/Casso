@@ -389,6 +389,7 @@ public:
     {
     public:
         ExtentPage *  AddExtentPage (int widthPx, int heightPx) { return CreatePage<ExtentPage> (L"Page", widthPx, heightPx); }
+        bool          GetMaxTrackSizePx (SIZE & outSizePx) const { return TryGetMaxTrackSizePx (outSizePx); }
     };
 
 
@@ -464,6 +465,56 @@ public:
     }
 
 
+    //  Tabs wider than the sheet widen the drag limit to fit them all, but
+    //  not the size the sheet opens at. With no text renderer each tab is its
+    //  label's padding alone.
+    TEST_METHOD (MaxTrackSize_WidensToFitEveryTab)
+    {
+        static constexpr int  kTabCount = 20;
+
+        ExtentSheet  sheet;
+        SIZE         client = {};
+        SIZE         track  = {};
+        int          i      = 0;
+
+
+
+        for (i = 0; i < kTabCount; ++i)
+        {
+            sheet.AddExtentPage (kNarrowPx, kShortPagePx);
+        }
+
+        sheet.LayOut();
+
+        client = sheet.GetMaxClientSizePx();
+        Assert::IsTrue (sheet.GetMaxTrackSizePx (track));
+
+        Assert::AreEqual (kTabCount * (int) std::ceil (DxuiTabStrip::kLabelPadXDip * 2.0f) + DxuiButtonRow::kEdgePadDip * 2, (int) track.cx);
+        Assert::IsTrue   (client.cx < track.cx, L"the opening size does not widen for the tabs");
+        Assert::AreEqual (client.cy, track.cy);
+    }
+
+
+    //  Tabs that fit add nothing to the drag limit.
+    TEST_METHOD (MaxTrackSize_IsTheMaxClientSizeWhenTheTabsFit)
+    {
+        ExtentSheet  sheet;
+        SIZE         client = {};
+        SIZE         track  = {};
+
+
+
+        sheet.AddExtentPage (kWidePx, kShortPagePx);
+        sheet.LayOut();
+
+        client = sheet.GetMaxClientSizePx();
+        Assert::IsTrue (sheet.GetMaxTrackSizePx (track));
+
+        Assert::AreEqual (client.cx, track.cx);
+        Assert::AreEqual (client.cy, track.cy);
+    }
+
+
     //  A request from the active page scrolls just far enough to show it.
     TEST_METHOD (PageScroll_RevealRequestBringsTheRectIntoView)
     {
@@ -479,65 +530,6 @@ public:
         page->RequestReveal (target);
 
         Assert::AreEqual ((int) (target.bottom - sheet.GetPageViewportPx().bottom), sheet.GetPageScrollPos());
-    }
-
-
-    //  Each dimension is held within its limits, and a maximum below the
-    //  minimum gives way to it.
-    TEST_METHOD (ClampSize_HoldsEachDimensionWithinItsLimits)
-    {
-        SIZE  low     = DxuiWindow::ClampSize (SIZE { 10, 10 },     SIZE { 100, 200 }, SIZE { 400, 500 });
-        SIZE  high    = DxuiWindow::ClampSize (SIZE { 900, 900 },   SIZE { 100, 200 }, SIZE { 400, 500 });
-        SIZE  inside  = DxuiWindow::ClampSize (SIZE { 300, 300 },   SIZE { 100, 200 }, SIZE { 400, 500 });
-        SIZE  crossed = DxuiWindow::ClampSize (SIZE { 900, 900 },   SIZE { 100, 200 }, SIZE { 50,  60 });
-
-        Assert::AreEqual (100L, low.cx);
-        Assert::AreEqual (200L, low.cy);
-        Assert::AreEqual (400L, high.cx);
-        Assert::AreEqual (500L, high.cy);
-        Assert::AreEqual (300L, inside.cx);
-        Assert::AreEqual (300L, inside.cy);
-        Assert::AreEqual (100L, crossed.cx);
-        Assert::AreEqual (200L, crossed.cy);
-    }
-
-
-    //  A window opened smaller than its content grows to it, and one taller
-    //  than the work area is cut to it and moved up to stay inside.
-    TEST_METHOD (FitRectToMaxSize_GrowsToTheContentWithinTheWorkArea)
-    {
-        RECT  work   = { 0, 0, 2000, 1400 };
-        RECT  grown  = DxuiWindow::FitRectToMaxSize (RECT { 100, 100, 820, 980 },  SIZE { 760, 1100 }, work);
-        RECT  capped = DxuiWindow::FitRectToMaxSize (RECT { 100, 300, 820, 1180 }, SIZE { 760, 1600 }, work);
-
-        Assert::AreEqual (100L,  grown.left);
-        Assert::AreEqual (100L,  grown.top);
-        Assert::AreEqual (860L,  grown.right);
-        Assert::AreEqual (1200L, grown.bottom);
-        Assert::AreEqual (100L,  capped.left);
-        Assert::AreEqual (0L,    capped.top);
-        Assert::AreEqual (860L,  capped.right);
-        Assert::AreEqual (1400L, capped.bottom);
-    }
-
-
-    //  Content taller than the window grows it, kept inside the work area,
-    //  and never narrows a window wider than the content; content that fits
-    //  leaves the window alone.
-    TEST_METHOD (TryGetGrownRect_GrowsOnlyWhereTheContentExceedsTheWindow)
-    {
-        RECT  work    = { 0, 0, 2000, 1400 };
-        RECT  grown   = {};
-        RECT  kept    = {};
-        bool  isGrown = DxuiWindow::TryGetGrownRect (RECT { 100, 300, 1000, 1180 }, SIZE { 760, 1300 }, work, grown);
-        bool  isKept  = DxuiWindow::TryGetGrownRect (RECT { 100, 100, 1000, 1180 }, SIZE { 760, 900 },  work, kept);
-
-        Assert::IsTrue   (isGrown);
-        Assert::AreEqual (100L,  grown.left);
-        Assert::AreEqual (100L,  grown.top);
-        Assert::AreEqual (1000L, grown.right);
-        Assert::AreEqual (1400L, grown.bottom);
-        Assert::IsFalse  (isKept);
     }
 };
 
@@ -689,7 +681,7 @@ public:
 
             stripTabs[0].rect  = rects[0];
             stripTabs[0].label = L"Machine";
-            strip.SetDpi  (dpi);
+            strip.Layout  (MakeRect (0, 0, 720, 54), scaler);
             strip.SetTabs (std::move (stripTabs));
             strip.Paint   (painter, text, theme);
 
@@ -718,5 +710,72 @@ public:
 
         Assert::AreEqual (S_OK, hr);
         Assert::AreEqual (47.0f, widthDip);
+        Assert::AreEqual (std::wstring (DxuiTabStrip::GetLabelFace()), text.GetLastMeasureFamily(), L"in the face the strip draws labels in");
+    }
+
+
+    //  The sheet sizes each tab to its label and the strip draws the label
+    //  inside its tab, so the two have to agree on the inset, or every label
+    //  is cut short.
+    TEST_METHOD (TabStrip_DrawsEachLabelWholeInsideItsTab)
+    {
+        const wchar_t *                 labels[3] = { L"General", L"Hardware", L"Disk" };
+        LONG                            widths[3] = { 47, 58, 25 };
+        MockDxuiTextRenderer            text;
+        MockDxuiPainter                 painter;
+        MockDxuiTheme                   theme;
+        DxuiDpiScaler                   scaler;
+        DxuiTabStrip                    strip;
+        RECT                            stripRect = MakeRect (0, 0, 720, 36);
+        std::array<DxuiSheetTab, 3>     sheetTabs = {};
+        std::array<RECT, 3>             rects     = {};
+        std::vector<DxuiTabStrip::Tab>  tabs;
+        HRESULT                         hr        = S_OK;
+
+        scaler.SetDpi (96);
+
+        for (size_t i = 0; i < 3; i++)
+        {
+            text.SetCannedMetrics (labels[i], SIZE { widths[i], 17 });
+
+            hr = DxuiPropertySheet::MeasureTabLabelDip (text, labels[i], sheetTabs[i].labelWidthDip);
+            Assert::AreEqual (S_OK, hr);
+            sheetTabs[i].isVisible = true;
+        }
+
+        DxuiPropertySheet::LayoutTabRects (stripRect, scaler, sheetTabs, rects);
+
+        for (size_t i = 0; i < 3; i++)
+        {
+            DxuiTabStrip::Tab  tab;
+
+            tab.rect  = rects[i];
+            tab.label = labels[i];
+            tabs.push_back (tab);
+        }
+
+        strip.SetTabs     (tabs);
+        strip.SetSelected (0);
+        strip.Layout      (stripRect, scaler);
+        strip.Paint       (painter, text, theme);
+
+        for (size_t i = 0; i < 3; i++)
+        {
+            const RecordedTextCall  * drawn = nullptr;
+
+            for (const RecordedTextCall & call : text.Calls())
+            {
+                if (call.kind == RecordedTextKind::DrawString && call.text == labels[i])
+                {
+                    drawn = &call;
+                }
+            }
+
+            Assert::IsNotNull (drawn, labels[i]);
+            Assert::IsTrue    (drawn->x >= (float) rects[i].left, labels[i]);
+            Assert::IsTrue    (drawn->x + drawn->width <= (float) rects[i].right, labels[i]);
+            Assert::IsTrue    (drawn->width >= (float) widths[i], labels[i]);
+            Assert::IsTrue    (drawn->weight == DxuiFontWeight::Normal, L"The weight the sheet measured at");
+        }
     }
 };

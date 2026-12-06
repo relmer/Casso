@@ -56,7 +56,7 @@ static_assert (s_kCaptionDip + s_kBodyHeightDip     <= (float) SscSwitchesView::
 
 void SscSwitchesView::Layout (const RECT & boundsPx, const DxuiDpiScaler & scaler)
 {
-    m_scaler.SetDpi (scaler.GetDpi());
+    m_scaler = scaler;
     SetBounds (boundsPx);
 }
 
@@ -68,14 +68,17 @@ void SscSwitchesView::Layout (const RECT & boundsPx, const DxuiDpiScaler & scale
 //
 //  BuildArt
 //
-//  SW1 on the left, SW2 to its right; within a bank, switch 1 at the left.
+//  SW1 on the left, SW2 to its right, or at the right edge of a wider view;
+//  within a bank, switch 1 at the left.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-SscSwitchArt SscSwitchesView::BuildArt (float left, float top, float pxPerDip)
+SscSwitchArt SscSwitchesView::BuildArt (float left, float top, float pxPerDip, float widthPx)
 {
     SscSwitchArt  art;
     float         bodyTop = top + s_kCaptionDip * pxPerDip;
+    float         bodyW   = s_kBodyWidthDip * pxPerDip;
+    float         sw2Left = (std::max) (left + bodyW + s_kBankGapDip * pxPerDip, left + widthPx - bodyW);
 
 
 
@@ -86,7 +89,7 @@ SscSwitchArt SscSwitchesView::BuildArt (float left, float top, float pxPerDip)
     for (int b = 0; b < 2; ++b)
     {
         SscSwitchArtBank &  bank     = art.banks[static_cast<size_t> (b)];
-        float               bodyLeft = left + (s_kBodyWidthDip + s_kBankGapDip) * pxPerDip * (float) b;
+        float               bodyLeft = (b == 0) ? left : sw2Left;
 
         bank.bank    = (b == 0) ? SscBank::Sw1 : SscBank::Sw2;
         bank.caption = { bodyLeft, top, s_kBodyWidthDip * pxPerDip, s_kCaptionDip * pxPerDip };
@@ -135,7 +138,7 @@ SscSwitchArt SscSwitchesView::BuildArt() const
 
 
 
-    return BuildArt ((float) bounds.left, (float) bounds.top, m_scaler.ToPxf (1.0f));
+    return BuildArt ((float) bounds.left, (float) bounds.top, m_scaler.ToPxf (1.0f), (float) (bounds.right - bounds.left));
 }
 
 
@@ -297,4 +300,73 @@ std::wstring SscSwitchesView::GetAccessibleName() const
 {
     return SscSettingsModel::GetReadout (m_switches, SscBank::Sw1) + L", " +
            SscSettingsModel::GetReadout (m_switches, SscBank::Sw2);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SscSwitchStop::Paint
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SscSwitchStop::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
+{
+    RECT  bounds = GetBounds();
+
+
+
+    UNREFERENCED_PARAMETER (text);
+
+    if (m_focused && IsFocusCueVisible())
+    {
+        DxuiFocusRing::Around (painter, (float) bounds.left, (float) bounds.top,
+                               (float) (bounds.right - bounds.left), (float) (bounds.bottom - bounds.top),
+                               m_scaler, theme.FocusRing());
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SscSwitchStop::OnKey
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SscSwitchStop::OnKey (const DxuiKeyEvent & ev)
+{
+    bool  isFlip = ev.kind == DxuiKeyEventKind::Down && ev.vk == VK_SPACE && m_view != nullptr;
+
+
+
+    if (isFlip)
+    {
+        m_view->Toggle (m_bank, m_number);
+    }
+
+    return isFlip;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SscSwitchStop::GetAccessibleName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring SscSwitchStop::GetAccessibleName() const
+{
+    bool  isOn = m_view != nullptr && m_view->IsOn (m_bank, m_number);
+
+
+
+    return std::format (L"{} switch {}, {}", (m_bank == SscBank::Sw1) ? L"SW1" : L"SW2", m_number, isOn ? L"on" : L"off");
 }

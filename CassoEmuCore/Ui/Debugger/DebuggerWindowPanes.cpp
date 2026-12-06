@@ -1,6 +1,8 @@
 #include "Pch.h"
 
 #include "Ui/Debugger/DebuggerWindow.h"
+#include "Ui/Debugger/RunActions.h"
+#include "Ui/Debugger/WatchActions.h"
 
 #include "Core/TextEncoding.h"
 #include "Ui/Debugger/DebuggerLayout.h"
@@ -26,7 +28,6 @@
 #include "Ui/Debugger/Panes/WatchesPane.h"
 #include "Ui/Debugger/Panes/ToolPanes.h"
 #include "Ui/Debugger/Panes/ProfilerPane.h"
-#include "Ui/Debugger/StepFiltersDialog.h"
 
 
 
@@ -42,29 +43,29 @@
 
 void DebuggerWindow::CreatePanes()
 {
-    IDebuggerPaneHost                      & host     = *this;
-    std::unique_ptr<ProfilerPane>            profiler = std::make_unique<ProfilerPane>           (host);
-    std::unique_ptr<HeatMapPane>             heatMap  = std::make_unique<HeatMapPane>            (host, HeatMapPane::Ranges
+    const DebuggerPaneParts                & parts    = m_paneParts;
+    std::unique_ptr<ProfilerPane>            profiler = std::make_unique<ProfilerPane>           (parts);
+    std::unique_ptr<HeatMapPane>             heatMap  = std::make_unique<HeatMapPane>            (parts, HeatMapPane::Ranges
     {
         [this] () -> const HeatMapRangeSets & { return m_heatRangesPane->GetSets(); },
         [this] () -> const HeatMapSymbols &   { return m_heatRangesPane->GetSymbols(); },
         [this] { m_heatRangesPane->SetMenus(); },
     });
-    std::unique_ptr<HeatRangesPane>          ranges   = std::make_unique<HeatRangesPane>         (host, *heatMap);
-    std::unique_ptr<MemoryWindowGroup>       memory   = std::make_unique<MemoryWindowGroup>      (host);
-    std::unique_ptr<RegistersPane>           regs     = std::make_unique<RegistersPane>          (host);
-    std::unique_ptr<StackPane>               stack    = std::make_unique<StackPane>              (host);
-    std::unique_ptr<WatchesPane>             watches  = std::make_unique<WatchesPane>            (host);
-    std::unique_ptr<BreakpointsPane>         bps      = std::make_unique<BreakpointsPane>        (host);
-    std::unique_ptr<TracePaneController>     trace    = std::make_unique<TracePaneController>    (host);
-    std::unique_ptr<BasicProgramController>  basic    = std::make_unique<BasicProgramController> (host);
+    std::unique_ptr<HeatRangesPane>          ranges   = std::make_unique<HeatRangesPane>         (parts, *heatMap);
+    std::unique_ptr<MemoryWindowGroup>       memory   = std::make_unique<MemoryWindowGroup>      (parts, *heatMap);
+    std::unique_ptr<RegistersPane>           regs     = std::make_unique<RegistersPane>          (parts, *memory);
+    std::unique_ptr<StackPane>               stack    = std::make_unique<StackPane>              (parts, *memory);
+    std::unique_ptr<WatchesPane>             watches  = std::make_unique<WatchesPane>            (parts, *memory);
+    std::unique_ptr<BreakpointsPane>         bps      = std::make_unique<BreakpointsPane>        (parts);
+    std::unique_ptr<TracePaneController>     trace    = std::make_unique<TracePaneController>    (parts);
+    std::unique_ptr<BasicProgramController>  basic    = std::make_unique<BasicProgramController> (parts);
 
 
 
-    m_codeEdits = std::make_unique<CodeEditCommands> (host, static_cast<const ICodeViews &> (*this));
-    m_finds     = std::make_unique<FindWidgetSet> (host, static_cast<IFindWidgetHost &> (*this));
-    m_sources   = std::make_unique<SourceDocumentGroup> (host);
-    m_code      = std::make_unique<DisassemblyGroup> (host, *m_gutter, *m_codeEdits, *m_sources);
+    m_codeEdits = std::make_unique<CodeEditCommands> (parts, static_cast<const ICodeViews &> (*this));
+    m_finds     = std::make_unique<FindWidgetSet> (parts, static_cast<IFindWidgetHost &> (*this));
+    m_sources   = std::make_unique<SourceDocumentGroup> (parts);
+    m_code      = std::make_unique<DisassemblyGroup> (parts, *m_gutter, *m_codeEdits, *m_sources, *memory);
 
     for (std::unique_ptr<IDebuggerPane> & view : m_code->CreateViews())
     {
@@ -77,7 +78,7 @@ void DebuggerWindow::CreatePanes()
     }
 
     {
-        std::unique_ptr<ConsolePane>  console = std::make_unique<ConsolePane> (host);
+        std::unique_ptr<ConsolePane>  console = std::make_unique<ConsolePane> (parts);
 
         m_consolePane = console.get();
         m_panes.push_back (std::move (console));
@@ -98,18 +99,18 @@ void DebuggerWindow::CreatePanes()
     m_panes.push_back (std::move (watches));
     m_panes.push_back (std::move (stack));
     m_panes.push_back (std::move (bps));
-    m_panes.push_back (std::make_unique<CallStackController> (host));
+    m_panes.push_back (std::make_unique<CallStackController> (parts, *m_memoryGroup));
     m_panes.push_back (std::move (trace));
     m_panes.push_back (std::move (basic));
 
     m_panes.push_back (std::move (heatMap));
     m_panes.push_back (std::move (ranges));
-    m_panes.push_back (std::make_unique<DiskLogController>  (host));
-    m_panes.push_back (std::make_unique<InputLogController> (host));
-    m_panes.push_back (std::make_unique<IoLogController>    (host, DebugLogKind::Video));
-    m_panes.push_back (std::make_unique<IoLogController>    (host, DebugLogKind::Sound));
-    m_panes.push_back (std::make_unique<CommLogController>  (host, DebugLogKind::Serial));
-    m_panes.push_back (std::make_unique<CommLogController>  (host, DebugLogKind::Network));
+    m_panes.push_back (std::make_unique<DiskLogController>  (parts));
+    m_panes.push_back (std::make_unique<InputLogController> (parts));
+    m_panes.push_back (std::make_unique<IoLogController>    (parts, DebugLogKind::Video));
+    m_panes.push_back (std::make_unique<IoLogController>    (parts, DebugLogKind::Sound));
+    m_panes.push_back (std::make_unique<CommLogController>  (parts, DebugLogKind::Serial));
+    m_panes.push_back (std::make_unique<CommLogController>  (parts, DebugLogKind::Network));
     m_panes.push_back (std::move (memory));
 
     for (std::unique_ptr<IDebuggerPane> & window : m_memoryGroup->CreateWindows())
@@ -117,17 +118,18 @@ void DebuggerWindow::CreatePanes()
         m_panes.push_back (std::move (window));
     }
 
-    m_panes.push_back (std::make_unique<SymbolsPane>    (host, SymbolsPane::Kind::User));
-    m_panes.push_back (std::make_unique<SymbolsPane>    (host, SymbolsPane::Kind::Machine));
-    m_panes.push_back (std::make_unique<BookmarksPane>  (host));
+    m_panes.push_back (std::make_unique<SymbolsPane>    (parts, SymbolsPane::Kind::User));
+    m_panes.push_back (std::make_unique<SymbolsPane>    (parts, SymbolsPane::Kind::Machine));
+    m_panes.push_back (std::make_unique<BookmarksPane>  (parts));
+    m_panes.push_back (std::make_unique<StepFiltersPane> (parts));
     m_panes.push_back (std::move (profiler));
-    m_panes.push_back (std::make_unique<DataBlocksPane> (host));
+    m_panes.push_back (std::make_unique<DataBlocksPane> (parts));
 
     //  Every device panel the window can place; each shows while its device
     //  is present and its panel open.
     for (const DebuggerLayout::DiagnosticsPanel & panel : DebuggerLayout::GetDiagnosticsPanels())
     {
-        m_panes.push_back (std::make_unique<DevicePanelController> (host, panel.id, panel.title));
+        m_panes.push_back (std::make_unique<DevicePanelController> (parts, panel.id, panel.title));
     }
 
     for (const std::unique_ptr<IDebuggerPane> & pane : m_panes)
@@ -300,6 +302,28 @@ void DebuggerWindow::ActivatePaneTab (const std::wstring & pane)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DebuggerWindow::IsSameTabGroup
+//
+//  Two panes in one group lie in the same rectangle.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebuggerWindow::IsSameTabGroup (const std::wstring & a, const std::wstring & b) const
+{
+    RECT  first  = {};
+    RECT  second = {};
+
+
+
+    return m_dockSite->TryGetPaneGroupRect (a, first) && m_dockSite->TryGetPaneGroupRect (b, second) && EqualRect (&first, &second) != FALSE;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DebuggerWindow::RelayoutDock
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -358,36 +382,6 @@ void DebuggerWindow::MoveSharedControls (const std::vector<IDxuiControl *> & con
     }
 
     m_focusMgr.Rebuild();
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DebuggerWindow::AddHeatAccessItems
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void DebuggerWindow::AddHeatAccessItems (Word address, HeatMapOptions::Bank bank, PaneMenuItems & items)
-{
-    m_heatMapPane->AddAccessItems (address, bank, items);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DebuggerWindow::GoToMemory
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void DebuggerWindow::GoToMemory (Word address)
-{
-    m_memoryGroup->GetActive()->GetModel().GoTo (address);
 }
 
 
@@ -468,21 +462,15 @@ DxuiToolbar * DebuggerWindow::GetUndoBar (const std::wstring & pane) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DebuggerWindow::AddZeroPagePointer
-//
-//  ZP of a zero-page address typed in a dialog, run directly.
+//  DebuggerWindow::ApplyBreakpoints
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DebuggerWindow::AddZeroPagePointer()
+void DebuggerWindow::ApplyBreakpoints()
 {
-    std::optional<Byte>  address = RunByteDialog (L"Add zero-page pointer", L"Zero-page address");
-
-
-
-    if (address.has_value())
+    if (m_latest.Get() != nullptr)
     {
-        RunAction (DebuggerActions::GetAddZeroPagePointer (*address, GetMode()));
+        m_breakpointsPane->Apply (*m_latest.Get());
     }
 }
 
@@ -492,16 +480,13 @@ void DebuggerWindow::AddZeroPagePointer()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DebuggerWindow::ApplyBreakpoints
+//  DebuggerWindow::ShowMemoryAddress
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DebuggerWindow::ApplyBreakpoints()
+void DebuggerWindow::ShowMemoryAddress (Word address)
 {
-    if (m_snapshot != nullptr)
-    {
-        m_breakpointsPane->Apply (*m_snapshot);
-    }
+    m_memoryGroup->ShowAddress (address);
 }
 
 
@@ -516,7 +501,7 @@ void DebuggerWindow::ApplyBreakpoints()
 
 void DebuggerWindow::ShowBasicLine (Word line)
 {
-    m_basicProgram->ShowLine (line);
+    m_basicProgram->ShowLine (line, true);
 }
 
 
@@ -672,7 +657,7 @@ bool DebuggerWindow::IsCodeHeatOn() const
 
 void DebuggerWindow::ShowNextStatement()
 {
-    bool  isBySource = m_snapshot != nullptr && m_snapshot->source.has_value() && m_snapshot->source->stepBySource;
+    bool  isBySource = m_latest.Get() != nullptr && m_latest.Get()->source.has_value() && m_latest.Get()->source->stepBySource;
 
 
 
@@ -712,7 +697,7 @@ void DebuggerWindow::ShowCode (std::optional<Word> address)
 bool DebuggerWindow::TryGetBranchTip (POINT clientPx, DxuiTip & tip) const
 {
     tip = DxuiTip();
-    return m_code->TryGetBranchTip (clientPx, tip.anchor, tip.text);
+    return m_code->GetArrows().TryGetBranchTip (clientPx, tip.anchor, tip.text);
 }
 
 
@@ -890,34 +875,6 @@ std::wstring DebuggerWindow::GetModeLabel (const wchar_t * mode)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DebuggerWindow::ShowPopupMenu
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void DebuggerWindow::ShowPopupMenu (const PaneMenuItems & items, POINT clientPx)
-{
-    std::vector<DxuiPopupMenuItem>  menu;
-
-
-
-    m_menuCommands.clear();
-    SetWindowMenus();
-
-    for (const auto & [label, action] : items)
-    {
-        m_menuCommands.push_back (DebuggerMenuCommand::Make (PaneMenu::GetText (label), PaneMenu::IsChecked (label), action));
-        menu.push_back (DxuiPopupMenuItem::ForCommand (m_menuCommands.back()));
-    }
-
-    DxuiContextMenu::Show (*GetMenuHost(), clientPx.x, clientPx.y, std::move (menu));
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  DebuggerWindow::ShowListAbove
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -933,36 +890,11 @@ void DebuggerWindow::ShowListAbove (const PaneMenuItems & items, const RECT & an
 
     for (const auto & [label, action] : items)
     {
-        m_menuCommands.push_back (DebuggerMenuCommand::Make (PaneMenu::GetText (label), PaneMenu::IsChecked (label), action));
+        m_menuCommands.push_back (PaneMenu::IsChecked (label) ? DebuggerMenuCommand::Make (PaneMenu::GetText (label), true, action) : DebuggerMenuCommand::Make (label, action));
         menu.push_back (DxuiPopupMenuItem::ForCommand (m_menuCommands.back()));
     }
 
     DxuiContextMenu::ShowAboveAtWidth (*GetMenuHost(), anchorPx, std::move (menu), look);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DebuggerWindow::GetSymbolComment
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::string DebuggerWindow::GetSymbolComment (Word address, const std::string & name)
-{
-    if (m_snapshot == nullptr || !m_snapshot->source.has_value() || m_host == nullptr)
-    {
-        return {};
-    }
-
-    m_symbolComments.SetSource (*m_snapshot->source);
-
-    return m_symbolComments.GetComment (address, name, [this] (const DebugSourceFile & record, const std::wstring & path, const std::string & key)
-    {
-        return m_host->FindDebuggerSource (record, path, key);
-    });
 }
 
 
@@ -995,129 +927,8 @@ void DebuggerWindow::MarkPaneTab (const std::wstring & pane)
 
 void DebuggerWindow::ApplyHeatMap()
 {
-    m_heatMapPane->Apply    (*m_snapshot);
-    m_heatRangesPane->Apply (*m_snapshot);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DebuggerWindow::RunStepFiltersDialog
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::optional<std::vector<std::wstring>> DebuggerWindow::RunStepFiltersDialog (const std::vector<std::wstring> & filters,
-                                                                               std::function<bool (const std::wstring &, std::wstring &)> check)
-{
-    return StepFiltersDialog::RunModal (GetHwnd(), m_theme, filters, std::move (check));
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DebuggerWindow::EditStepFilters
-//
-//  Debug > Step filters... (FR-184): the dialog's list against the one it
-//  opened with, each filter taken out run as SKIP - and each new one as
-//  SKIP. A name must be a symbol, and the filter is added by that name.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void DebuggerWindow::EditStepFilters()
-{
-    std::vector<std::wstring>                  before;
-    std::optional<std::vector<std::wstring>>   after;
-    std::vector<DebuggerAction>                actions;
-    auto                                       findSymbol = [this] (const std::wstring & name) -> std::optional<Word>
-    {
-        std::string  narrow = TextEncoding::WideToNarrow (name);
-
-
-
-        if (m_snapshot == nullptr || m_snapshot->symbols == nullptr)
-        {
-            return std::nullopt;
-        }
-
-        for (const SymbolInfo & symbol : m_snapshot->symbols->symbols)
-        {
-            if (_stricmp (symbol.name.c_str(), narrow.c_str()) == 0)
-            {
-                return symbol.address;
-            }
-        }
-
-        return std::nullopt;
-    };
-
-
-
-    if (m_snapshot == nullptr)
-    {
-        return;
-    }
-
-    for (const StepFilterEntry & entry : m_snapshot->stepFilters)
-    {
-        before.push_back (TextEncoding::NarrowToWide (DebuggerActions::GetRemoveSkip (entry, GetMode()).command.text));
-    }
-
-    after = RunStepFiltersDialog (before, [&findSymbol] (const std::wstring & text, std::wstring & error)
-    {
-        bool  isSymbol = findSymbol (text).has_value();
-
-
-
-        error = isSymbol ? std::wstring() : std::format (L"{} is not a symbol, an address or a range.", text);
-        return isSymbol;
-    });
-
-    if (!after.has_value())
-    {
-        return;
-    }
-
-    for (size_t i = 0; i < m_snapshot->stepFilters.size(); i++)
-    {
-        if (std::ranges::find (*after, before[i]) == after->end())
-        {
-            actions.push_back (DebuggerActions::GetRemoveSkip (m_snapshot->stepFilters[i], GetMode()));
-        }
-    }
-
-    for (const std::wstring & text : *after)
-    {
-        Word                 first   = 0;
-        Word                 last    = 0;
-        std::optional<Word>  address;
-
-
-
-        if (std::ranges::find (before, text) != before.end())
-        {
-            continue;
-        }
-
-        if (StepFiltersDialog::TryParseRange (text, first, last))
-        {
-            actions.push_back (DebuggerActions::GetSkipRange (first, last, GetMode()));
-        }
-        else if (address = findSymbol (text); address.has_value())
-        {
-            actions.push_back (DebuggerActions::GetSkipRoutine (TextEncoding::WideToNarrow (text), *address, GetMode()));
-        }
-    }
-
-    for (const DebuggerAction & action : actions)
-    {
-        RunAction (action);
-    }
+    m_heatMapPane->Apply    (*m_latest.Get());
+    m_heatRangesPane->Apply (*m_latest.Get());
 }
 
 
@@ -1128,7 +939,8 @@ void DebuggerWindow::EditStepFilters()
 //
 //  DebuggerWindow::GetCursorAddress
 //
-//  The selected disassembly line's address, or the PC's.
+//  In a source document that has the keyboard, the address of its selected
+//  line; otherwise the selected disassembly line's address, or the PC's.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1138,12 +950,24 @@ Word DebuggerWindow::GetCursorAddress() const
 
 
 
+    for (int slot = 0; slot < SourceDocuments::kMaxDocuments; slot++)
+    {
+        const SourceDocumentPane  & document = m_sources->GetDocument (slot);
+        std::optional<Word>         address  = (document.GetView() != nullptr && GetFocused() == document.GetView()) ? document.GetModel().GetFocusAddress()
+                                                                                                                      : std::nullopt;
+
+        if (address.has_value())
+        {
+            return *address;
+        }
+    }
+
     if (line >= 0)
     {
         return GetCodeLines (m_code->GetActive())[(size_t) line].address;
     }
 
-    return (m_snapshot != nullptr) ? m_snapshot->pc : 0;
+    return (m_latest.Get() != nullptr) ? m_latest.Get()->pc : 0;
 }
 
 
@@ -1162,12 +986,12 @@ Word DebuggerWindow::GetCursorAddress() const
 void DebuggerWindow::ToggleBookmarkAtCursor()
 {
     Word  at       = GetCursorAddress();
-    auto  bookmark = std::ranges::find_if (m_snapshot->bookmarks, [at] (const DebuggerViewSnapshot::WatchLine & each) { return each.address == at; });
+    auto  bookmark = std::ranges::find_if (m_latest.Get()->bookmarks, [at] (const DebuggerViewSnapshot::WatchLine & each) { return each.address == at; });
 
 
 
-    RunAction (bookmark != m_snapshot->bookmarks.end() ? DebuggerActions::GetClearBookmark (bookmark->id, GetMode())
-                                                       : DebuggerActions::GetAddBookmark (at, GetMode()));
+    RunAction (bookmark != m_latest.Get()->bookmarks.end() ? WatchActions::GetClearBookmark (bookmark->id, GetMode())
+                                                       : WatchActions::GetAddBookmark (at, GetMode()));
 }
 
 
@@ -1185,7 +1009,7 @@ void DebuggerWindow::ToggleBookmarkAtCursor()
 
 void DebuggerWindow::GoToBookmark (bool isBackward)
 {
-    std::optional<Word>  next = BookmarksPane::GetNext (m_snapshot->bookmarks, GetCursorAddress(), isBackward);
+    std::optional<Word>  next = BookmarksPane::GetNext (m_latest.Get()->bookmarks, GetCursorAddress(), isBackward);
 
 
 
@@ -1211,7 +1035,7 @@ int DebuggerWindow::ShowMessageBox (
     const wchar_t        * caption,
     UINT                   type)
 {
-    return DxuiMessageBox (owner, m_theme, text.c_str(), caption, type);
+    return DxuiMessageBox (owner, m_look.GetTheme(), text.c_str(), caption, type);
 }
 
 
@@ -1232,5 +1056,5 @@ int DebuggerWindow::ShowMessageBox (
     const std::vector<DxuiMessageBoxButton>  & buttons,
     int                                        defaultId)
 {
-    return DxuiMessageBox (owner, m_theme, text.c_str(), caption, type, buttons, defaultId);
+    return DxuiMessageBox (owner, m_look.GetTheme(), text.c_str(), caption, type, buttons, defaultId);
 }

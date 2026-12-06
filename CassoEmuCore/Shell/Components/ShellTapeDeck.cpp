@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Shell/Components/ShellTapeDeck.h"
+#include "Shell/Components/ShellDrivePickers.h"
 #include "Shell/Components/ShellDisks.h"
 #include "Core/JsonValue.h"
 #include "Devices/Tape/TapeImageLoader.h"
@@ -145,7 +146,7 @@ void ShellTapeDeck::LoadRecorderConnected (const JsonValue & uiPrefs)
 
 void ShellTapeDeck::SetTapeAutoStop (bool enabled)
 {
-    m_shell.m_machine.GetTapeDeck().SetAutoStop (enabled);
+    m_shell.m_machine.GetTape().GetDeck().SetAutoStop (enabled);
 }
 
 
@@ -160,7 +161,7 @@ void ShellTapeDeck::SetTapeAutoStop (bool enabled)
 
 void ShellTapeDeck::SetTapeIdleStop (bool enabled)
 {
-    m_shell.m_machine.GetTapeDeck().SetIdleStop (enabled);
+    m_shell.m_machine.GetTape().GetDeck().SetIdleStop (enabled);
 }
 
 
@@ -216,7 +217,7 @@ bool ShellTapeDeck::MachineHasCassettePort() const
 TapeDeckView ShellTapeDeck::GetTapeView() const
 {
     constexpr int64_t   kLoadingShowMs = 150;
-    TapeDeck::Snapshot  snapshot       = m_shell.m_machine.GetTapeDeck().GetSnapshot();
+    TapeDeck::Snapshot  snapshot       = m_shell.m_machine.GetTape().GetDeck().GetSnapshot();
     TapeDeckView        view;
     std::string         loading;
     int64_t             loadingMs      = 0;
@@ -267,14 +268,14 @@ TapeDeckView ShellTapeDeck::GetTapeView() const
 void ShellTapeDeck::SyncTapeChrome()
 {
     RECT           drive   = m_shell.m_disks->GetDriveChrome()[0].GetOuterRect();
-    bool           isShown = IsTapeRecorderShown() && !m_shell.DeskSceneActive() && !IsRectEmpty (&drive) &&
-                             m_tapeAnchorDpi != 0;
-    DxuiDpiScaler  scaler;
+    bool           isShown = IsTapeRecorderShown() && m_hasTapeAnchor &&
+                             (m_shell.DeskSceneActive() ? IsRecorderDocked() : !IsRectEmpty (&drive));
     TapeDeckView   view    = GetTapeView();
 
 
 
     m_tapeChrome.SyncFromView (view);
+    m_tapeChrome.SetDocked (m_shell.DeskSceneActive() && IsRecorderDocked());
     m_shell.m_scene->SyncSceneTapeLabel();
 
     // A static guest screen presents no frames, and a program loading from
@@ -303,9 +304,23 @@ void ShellTapeDeck::SyncTapeChrome()
         return;
     }
 
-    scaler.SetDpi (m_tapeAnchorDpi);
     m_tapeChrome.SetVisible (true);
-    m_tapeChrome.Layout (m_tapeAnchor, scaler);
+    m_tapeChrome.Layout (m_tapeAnchor, m_tapeAnchorScaler);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsRecorderDocked
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ShellTapeDeck::IsRecorderDocked() const
+{
+    return IsTapeRecorderShown() && m_shell.m_settings->GetPrefs().recorderInDock;
 }
 
 
@@ -332,7 +347,7 @@ void ShellTapeDeck::RegisterTapeDropTarget()
 
     BAIL_OUT_IF (!IsTapeRecorderShown(), S_OK);
 
-    if (m_shell.DeskSceneActive())
+    if (m_shell.DeskSceneActive() && !IsRecorderDocked())
     {
         rect = m_shell.m_scene->GetScene().Composition().recorderRectPx;
     }
@@ -629,7 +644,9 @@ void ShellTapeDeck::BrowseForTape()
 
 
 
-    spec.filters = { { L"Tape recordings", L"*.wav;*.aif;*.aiff;*.aifc;*.mp3;*.flac" }, { L"All files", L"*.*" } };
+    spec.filters        = { { L"Tape recordings", L"*.wav;*.aif;*.aiff;*.aifc;*.mp3;*.flac" }, { L"All files", L"*.*" } };
+    spec.content        = FileDialogContent::Images;
+    spec.receivingDrive = ReceivingDrive { ReceivingDriveKind::Recorder, 0 };
 
     spec.initialFolder = m_shell.m_windowCommandManager->GetDiskCreateFolder();
 
@@ -659,9 +676,10 @@ Error:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ShellTapeDeck::CreateBlankTape()
+bool ShellTapeDeck::CreateBlankTape()
 {
     HRESULT                hr        = S_OK;
+    bool                   isCreated = false;
     FileDialogSpec         spec;
     std::filesystem::path  picked;
     std::u8string          folderUtf8;
@@ -669,7 +687,9 @@ void ShellTapeDeck::CreateBlankTape()
 
 
 
+    spec.title            = L"New blank tape";
     spec.filters          = { { L"WAV recordings", L"*.wav" } };
+    spec.content          = FileDialogContent::Images;
     spec.defaultExtension = L"wav";
     spec.defaultFileName  = L"New tape.wav";
     spec.initialFolder    = m_shell.m_windowCommandManager->GetDiskCreateFolder();
@@ -689,8 +709,10 @@ void ShellTapeDeck::CreateBlankTape()
     m_tapeManager->CreateBlank (picked.string());
     m_shell.m_disks->RecordRecentDisk (picked.wstring(), S_OK);
 
+    isCreated = true;
+
 Error:
-    return;
+    return isCreated;
 }
 
 
@@ -701,29 +723,13 @@ Error:
 //
 //  PickTape
 //
-//  The disk picker, choosing a tape, anchored under the tape widget.
+//  Opens the recorder's picker, or brings it to the front when it is open.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void ShellTapeDeck::PickTape()
 {
-    HRESULT       hr       = S_OK;
-    RECT          anchor   = m_tapeChrome.GetNameRect();
-    const RECT  * pAnchor  = nullptr;
-
-
-
-    if (!IsRectEmpty (&anchor))
-    {
-        MapWindowPoints (m_shell.m_hwnd, HWND_DESKTOP, reinterpret_cast<POINT *> (&anchor), 2);
-        pAnchor = &anchor;
-    }
-
-    m_shell.m_host->BeginModalKeepAlive();
-    hr = m_shell.m_windowCommandManager->PromptInsertTapeMru (pAnchor);
-    m_shell.m_host->EndModalKeepAlive();
-
-    IGNORE_RETURN_VALUE (hr, S_OK);
+    m_shell.m_drivePickers->OpenForRecorder();
 }
 
 
@@ -769,7 +775,7 @@ void ShellTapeDeck::ControlTape (TapeCommand command)
 
 
 
-    m_tapeManager->Execute (command, m_shell.m_machine.GetTapeDeck(), now);
+    m_tapeManager->Execute (command, m_shell.m_machine.GetTape().GetDeck(), now);
 }
 
 

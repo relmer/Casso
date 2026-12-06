@@ -22,7 +22,7 @@ void DxuiDivider::Paint (IDxuiPainter & painter, IDxuiTextRenderer & /*text*/, c
     constexpr float  kHalf     = 0.5f;
     RECT             bounds    = GetBounds();
     float            width     = (float) (bounds.right - bounds.left);
-    float            thickness = (float) std::max (1, MulDiv (1, (int) m_dpi, kBaseDpi));
+    float            thickness = (float) std::max (1, m_scaler.ToPx (1));
     float            top       = (float) (bounds.top + bounds.bottom) * kHalf - thickness * kHalf;
 
 

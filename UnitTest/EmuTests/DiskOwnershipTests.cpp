@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "Devices/Disk/Store/DiskSourceFormat.h"
 #include "../EhmTestHelper.h"
 #include "resource.h"
 #include "EmuTests/FakeDiskFileIo.h"
@@ -107,12 +108,12 @@ public:
         hr = standIn.Take (store->GetThreadOwnership());
         AssertSucceeded (hr, L"Take");
 
-        store->NoteExternalChange ("owned.nib", ExternalChangeIntent::Unstated);
+        store->GetChangeMonitor().NoteExternalChange ("owned.nib", ExternalChangeIntent::Unstated);
         (void) store->GetThreadOwnership();
         (void) view.GetThreadOwnership();
-        (void) DiskImageStore::GetSourceFormatByExtension ("owned.nib", format);
-        (void) DiskImageStore::IsMountableImageExtension (std::string ("owned.nib"));
-        (void) DiskImageStore::MakeRecoveryPath ("owned.nib", 0);
+        (void) DiskSourceFormat::GetSourceFormatByExtension ("owned.nib", format);
+        (void) DiskSourceFormat::IsMountableImageExtension (std::string ("owned.nib"));
+        (void) BayFileAccess::MakeRecoveryPath ("owned.nib", 0);
 
         hr = standIn.GiveBack();
         AssertSucceeded (hr, L"GiveBack");
@@ -175,9 +176,10 @@ public:
 
     TEST_METHOD (ABuiltControllerUsesItsStoresToken)
     {
-        TestMachine         machine ("Apple2e");
-        OwnerThreadStandIn  standIn;
-        HRESULT             hr      = S_OK;
+        TestMachine          machine ("Apple2e");
+        OwnerThreadStandIn   standIn;
+        DiagnosticsSnapshot  snapshot;
+        HRESULT              hr      = S_OK;
 
 
 
@@ -187,7 +189,7 @@ public:
         {
             ExpectedEhmAssert  expect;
 
-            (void) machine.GetRefs().diskController->GetDisk (s_kOwnedDrive);
+            machine.GetRefs().diskController->GetDiagnostics (snapshot);
             expect.RequireCount (1);
         }
 
@@ -198,10 +200,11 @@ public:
 
     TEST_METHOD (ARebuildOnTheOwnerWiresTheNewController)
     {
-        TestMachine         machine ("Apple2e");
-        OwnerThreadStandIn  standIn;
-        HRESULT             hr      = S_OK;
-        HRESULT             hrBuild = E_FAIL;
+        TestMachine          machine ("Apple2e");
+        OwnerThreadStandIn   standIn;
+        DiagnosticsSnapshot  snapshot;
+        HRESULT              hr      = S_OK;
+        HRESULT              hrBuild = E_FAIL;
 
 
 
@@ -219,7 +222,7 @@ public:
 
         // Built on the stand-in, the new controller would check a token that
         // thread made; wired to the store, it accepts the thread that holds it.
-        (void) machine.GetRefs().diskController->GetDisk (s_kOwnedDrive);
+        machine.GetRefs().diskController->GetDiagnostics (snapshot);
     }
 
 
@@ -397,19 +400,19 @@ private:
             { L"ReportSeatedMedia",         [&store] { store.ReportSeatedMedia (s_kOwnedSlot, s_kOwnedDrive, 0); } },
             { L"PruneRetainedMedia",        [&store] { store.PruneRetainedMedia (0); } },
             { L"IsSalvageOffered",          [&store] { (void) store.IsSalvageOffered (s_kOwnedSlot, s_kOwnedDrive); } },
-            { L"AssessSalvage",             [&store] { SalvageAssessment a; (void) store.AssessSalvage (s_kOwnedSlot, s_kOwnedDrive, a); } },
-            { L"SetImageWriteProtect",      [&store] { (void) store.SetImageWriteProtect (s_kOwnedSlot, s_kOwnedDrive, false); } },
+            { L"AssessSalvage",             [&store] { SalvageAssessment a; (void) store.GetSalvager().AssessSalvage (s_kOwnedSlot, s_kOwnedDrive, a); } },
+            { L"SetImageWriteProtect",      [&store] { (void) store.GetFlusher().SetImageWriteProtect (s_kOwnedSlot, s_kOwnedDrive, false); } },
             { L"SetFlushSink",              [&store] { store.SetFlushSink ([] (const std::string &, const std::vector<Byte> &) { return S_OK; }); } },
             { L"SetImageReader",            [&store] { store.SetImageReader ([] (const std::string &, std::vector<Byte> & out) { out = MakeNib(); return S_OK; }); } },
             { L"SetIdentityReader",         [&store] { store.SetIdentityReader ([] (const std::string &) { return ImageIdentity(); }); } },
             { L"SetAskSink",                [&store] { store.SetAskSink ([] (int, int, const ChangePrompt &) { return false; }); } },
             { L"SetRescueSink",             [&store] { store.SetRescueSink ([] (const std::string &, std::string &) { return false; }); } },
-            { L"ApplyPendingReload",        [&store] { store.ApplyPendingReload(); } },
-            { L"ResolvePendingChange",      [&store] { store.ResolvePendingChange (s_kOwnedSlot, s_kOwnedDrive, ChangeAction::Ignore); } },
-            { L"Flush",                     [&store] { (void) store.Flush (s_kOwnedSlot, s_kOwnedDrive); } },
-            { L"FlushAll",                  [&store] { (void) store.FlushAll(); } },
-            { L"FlushAllUnlessHeld",        [&store] { (void) store.FlushAllUnlessHeld(); } },
-            { L"FlushAllForShutdown",       [&store] { (void) store.FlushAllForShutdown(); } },
+            { L"ApplyPendingReload",        [&store] { store.GetChangeMonitor().ApplyPendingReload(); } },
+            { L"ResolvePendingChange",      [&store] { store.GetChangeActions().ResolvePendingChange (s_kOwnedSlot, s_kOwnedDrive, ChangeAction::Ignore); } },
+            { L"Flush",                     [&store] { (void) store.GetFlusher().Flush (s_kOwnedSlot, s_kOwnedDrive); } },
+            { L"FlushAll",                  [&store] { (void) store.GetFlusher().FlushAll(); } },
+            { L"FlushAllUnlessHeld",        [&store] { (void) store.GetFlusher().FlushAllUnlessHeld(); } },
+            { L"FlushAllForShutdown",       [&store] { (void) store.GetFlusher().FlushAllForShutdown(); } },
             { L"CommitHeldWrites",          [&store] { (void) store.CommitHeldWrites(); } },
             { L"DiscardHeldWrites",         [&store] { (void) store.DiscardHeldWrites(); } },
             { L"GetBayStatus",              [&store] { (void) store.GetBayStatus (s_kOwnedSlot, s_kOwnedDrive); } },
@@ -417,10 +420,10 @@ private:
             { L"MarkStatusChanged",         [&store] { store.MarkStatusChanged(); } },
             { L"SetUserWriteProtectFlag",   [&store] { store.SetUserWriteProtectFlag (s_kOwnedSlot, s_kOwnedDrive, false); } },
             { L"SetUserWriteProtect",       [&store] { (void) store.SetUserWriteProtect (s_kOwnedSlot, s_kOwnedDrive, false); } },
-            { L"AreAllWritesSaved",         [&store] { (void) store.AreAllWritesSaved(); } },
+            { L"AreAllWritesSaved",         [&store] { (void) store.GetFlusher().AreAllWritesSaved(); } },
             { L"SetFileWriteProtect",       [&store] { store.SetFileWriteProtect (s_kOwnedSlot, s_kOwnedDrive, false, false); } },
             { L"SoftReset",                 [&store] { store.SoftReset(); } },
-            { L"SalvageToFile",             [&store] { DenibblizeReport r; (void) store.SalvageToFile (s_kOwnedSlot, s_kOwnedDrive, 0, "salvaged.woz", r); } },
+            { L"SalvageToFile",             [&store] { DenibblizeReport r; (void) store.GetSalvager().SalvageToFile (s_kOwnedSlot, s_kOwnedDrive, 0, "salvaged.woz", r); } },
             { L"SeatMedia",                 [&store] { bool changed = false; (void) store.SeatMedia (s_kOwnedSlot, s_kOwnedDrive, 0, changed); } },
             { L"SetFileIo",                 [&store] { store.SetFileIo (nullptr); } },
             { L"SetFileBacked",             [&store] { store.SetFileBacked (true); } },
@@ -462,31 +465,11 @@ private:
 
         return
         {
-            { L"GetDisk",                   [&controller] { (void) controller.GetDisk (s_kOwnedDrive); } },
-            { L"HasExternalDisk",           [&controller] { (void) controller.HasExternalDisk (s_kOwnedDrive); } },
             { L"SetExternalDisk",           [&controller] { controller.SetExternalDisk (s_kOwnedDrive, nullptr); } },
-            { L"NotifyDiskInserted",        [&controller] { controller.NotifyDiskInserted (s_kOwnedDrive); } },
-            { L"NotifyDiskEjected",         [&controller] { controller.NotifyDiskEjected (s_kOwnedDrive); } },
             { L"MountDisk",                 [&controller] { (void) controller.MountDisk (s_kOwnedDrive, "missing.nib"); } },
             { L"EjectDisk",                 [&controller] { controller.EjectDisk (s_kOwnedDrive); } },
-            { L"SetAudioSink",              [&controller] { controller.SetAudioSink (nullptr); } },
-            { L"GetAudioSink",              [&controller] { (void) controller.GetAudioSink(); } },
             { L"SetEventSink",              [&controller] { controller.SetEventSink (nullptr); } },
             { L"SetIwmMode",                [&controller] { controller.SetIwmMode (false); } },
-            { L"SetMotorOffFlushCallback",  [&controller] { controller.SetMotorOffFlushCallback (nullptr); } },
-            { L"SetIdleCallback",           [&controller] { controller.SetIdleCallback (nullptr); } },
-            { L"SetCpuCycleSource",         [&controller] { controller.SetCpuCycleSource (nullptr); } },
-            { L"GetActiveDrive",            [&controller] { (void) controller.GetActiveDrive(); } },
-            { L"IsMotorOn",                 [&controller] { (void) controller.IsMotorOn(); } },
-            { L"IsMotorAtSpeed",            [&controller] { (void) controller.IsMotorAtSpeed(); } },
-            { L"GetMotorSpinupRemaining",   [&controller] { (void) controller.GetMotorSpinupRemaining(); } },
-            { L"GetQuarterTrack",           [&controller] { (void) controller.GetQuarterTrack(); } },
-            { L"GetCurrentTrack",           [&controller] { (void) controller.GetCurrentTrack(); } },
-            { L"IsQ6",                      [&controller] { (void) controller.IsQ6(); } },
-            { L"IsQ7",                      [&controller] { (void) controller.IsQ7(); } },
-            { L"GetPhases",                 [&controller] { (void) controller.GetPhases(); } },
-            { L"GetEngine",                 [&controller] { (void) controller.GetEngine (s_kOwnedDrive); } },
-            { L"GetEngine const",           [&controller] { (void) std::as_const (controller).GetEngine (s_kOwnedDrive); } },
             { L"GetDiagnostics",            [&controller] { DiagnosticsSnapshot s; controller.GetDiagnostics (s); } },
             { L"SaveState",                 [&controller] { StateWriter w; (void) controller.SaveState (w); } },
             { L"SetThreadOwnership",        [&controller, &storeOwnership] { controller.SetThreadOwnership (storeOwnership); } },

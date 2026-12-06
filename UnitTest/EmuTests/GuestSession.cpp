@@ -1,11 +1,17 @@
 #include "Pch.h"
 
+#include "Core/PathResolver.h"
+#include "Devices/Disk/DiskImage.h"
 #include "Machines/Apple2/Apple2e/Apple2eMmu.h"
 #include "Devices/Disk/DiskImageStore.h"
 #include "../EhmTestHelper.h"
 #include "GuestSession.h"
 #include "KeystrokeInjector.h"
 #include "MachineIdle.h"
+#include "Machines/Apple2/Common/Denibblizer.h"
+#include "Machines/Apple2/Common/NibbleFormat.h"
+#include "Machines/Apple2/Common/Nibblizer.h"
+#include "Machines/Apple2/Common/SectorDecodeReport.h"
 #include "TextScreenScraper.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
 #include "HResultAssert.h"
@@ -55,8 +61,9 @@ std::vector<Byte> GuestSession::ReadFileOrEmpty (const std::filesystem::path & f
 //  GuestSession::FindStockImage
 //
 //  The two places a stock image can be, tried in order: `repoPath` under the
-//  working directory and each of its parents, then the emulator's download
-//  cache under `cacheName`. READ-ONLY: nothing here downloads, copies, or
+//  working directory and each of its parents, then the `Disks` folder of the
+//  data folder, where a build from this checkout saves a download, under
+//  `cacheName`. READ-ONLY: nothing here downloads, copies, or
 //  creates anything, so a run leaves no trace of having looked.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -65,23 +72,13 @@ std::vector<Byte> GuestSession::FindStockImage (
     const char     * repoPath,
     const wchar_t  * cacheName)
 {
-    std::vector<Byte>      bytes     = FindInRepo (repoPath);
-    wchar_t              * cacheRoot = nullptr;
-    size_t                 len       = 0;
-    bool                   hasCache  = false;
+    std::vector<Byte>  bytes = FindInRepo (repoPath);
 
 
 
     if (bytes.empty())
     {
-        hasCache = _wdupenv_s (&cacheRoot, &len, L"LOCALAPPDATA") == 0 && cacheRoot != nullptr;
-    }
-
-    if (hasCache)
-    {
-        bytes = ReadFileOrEmpty (std::filesystem::path (cacheRoot) /
-                                 L"Casso" / L"Disks" / cacheName);
-        free (cacheRoot);
+        bytes = ReadFileOrEmpty (PathResolver::GetDataFolder() / L"Disks" / cacheName);
     }
 
     return bytes;
@@ -161,6 +158,37 @@ std::vector<Byte> GuestSession::RequireRepoImage (const char * repoPath)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  GuestSession::FindGameImage
+//
+//  The image in the Casso Disks folder under Documents, where Casso makes new
+//  disks. READ-ONLY.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<Byte> GuestSession::FindGameImage (const wchar_t * fileName)
+{
+    PWSTR              documents = nullptr;
+    std::vector<Byte>  bytes;
+    HRESULT            hr        = SHGetKnownFolderPath (FOLDERID_Documents, 0, nullptr, &documents);
+
+
+
+    if (SUCCEEDED (hr))
+    {
+        bytes = ReadFileOrEmpty (std::filesystem::path (documents) / L"Casso Disks" / fileName);
+    }
+
+    CoTaskMemFree (documents);
+
+    return bytes;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  GuestSession::RequireDos33Master
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -172,14 +200,13 @@ std::vector<Byte> GuestSession::RequireDos33Master()
 
 
     Assert::IsFalse (bytes.empty(),
-        L"the stock DOS 3.3 master is REQUIRED by this gate and was not found, either as "
-        L"Disks/Apple/dos33-master.dsk in a parent of the working directory or as "
-        L"%LOCALAPPDATA%\\Casso\\Disks\\DOS 3.3 System Master.dsk. To get it, pick the "
-        L"DOS 3.3 row in Casso's Boot Disk or Insert Disk picker once, which downloads it "
-        L"into that cache, or place a copy at the repo path, which is gitignored. This "
-        L"case fails rather than skipping: a guest-visible gate that never started a "
-        L"guest has checked nothing, and a skip is indistinguishable in the output from "
-        L"a case that ran");
+        std::format (L"the stock DOS 3.3 master is REQUIRED by this gate and was not found, either as "
+                     L"Disks/Apple/dos33-master.dsk in a parent of the working directory or as "
+                     L"{}\\Disks\\DOS 3.3 System Master.dsk. To get it, run scripts/FetchStockDisks.ps1, "
+                     L"which RunTests.ps1 -Scenario also runs. This "
+                     L"case fails rather than skipping: a guest-visible gate that never started a "
+                     L"guest has checked nothing, and a skip is indistinguishable in the output from "
+                     L"a case that ran", PathResolver::GetDataFolder().wstring()).c_str());
 
     Assert::AreEqual (kImageBytes, bytes.size(),
         L"and it must be a whole 5.25-inch sector image");
@@ -204,19 +231,114 @@ std::vector<Byte> GuestSession::RequireProDosUsersDisk()
 
 
     Assert::IsFalse (bytes.empty(),
-        L"the stock ProDOS Users Disk is REQUIRED by this gate and was not found, either "
-        L"as Disks/Apple/prodos-users.dsk in a parent of the working directory or as "
-        L"%LOCALAPPDATA%\\Casso\\Disks\\ProDOS Users Disk.dsk. To get it, pick the ProDOS "
-        L"row in Casso's Boot Disk or Insert Disk picker once, which downloads it into "
-        L"that cache, or place a copy at the repo path, which is gitignored. This case "
-        L"fails rather than skipping: a guest-visible gate that never started a guest has "
-        L"checked nothing, and a skip is indistinguishable in the output from a case that "
-        L"ran");
+        std::format (L"the stock ProDOS Users Disk is REQUIRED by this gate and was not found, either "
+                     L"as Disks/Apple/prodos-users.dsk in a parent of the working directory or as "
+                     L"{}\\Disks\\ProDOS Users Disk.dsk. To get it, run scripts/FetchStockDisks.ps1, "
+                     L"which RunTests.ps1 -Scenario also runs. This case "
+                     L"fails rather than skipping: a guest-visible gate that never started a guest has "
+                     L"checked nothing, and a skip is indistinguishable in the output from a case that "
+                     L"ran", PathResolver::GetDataFolder().wstring()).c_str());
 
     Assert::AreEqual (kImageBytes, bytes.size(),
         L"and it must be a whole 5.25-inch sector image");
 
     return bytes;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GuestSession::RequireGutenbergJrDisk
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<Byte> GuestSession::RequireGutenbergJrDisk()
+{
+    return RequireFetchedDisk (kpszGutenbergDiskName);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GuestSession::RequireFetchedDisk
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<Byte> GuestSession::RequireFetchedDisk (const char * fileName)
+{
+    std::filesystem::path  folder = GetTestDisksFolder();
+    std::vector<Byte>      bytes  = ReadFileOrEmpty (folder / fileName);
+
+
+
+    Assert::IsFalse (bytes.empty(),
+        std::format (L"{} is REQUIRED by this gate and was not found in {}. To get it, run "
+                     L"scripts/FetchStockDisks.ps1, which RunTests.ps1 -Scenario also runs",
+                     std::wstring (fileName, fileName + strlen (fileName)), folder.wstring()).c_str());
+
+    Assert::AreEqual (kImageBytes, bytes.size(), L"and it must be a whole 5.25-inch sector image");
+
+    return bytes;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GuestSession::FindTestDisk
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<Byte> GuestSession::FindTestDisk (const char * fileName)
+{
+    return ReadFileOrEmpty (GetTestDisksFolder() / fileName);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GuestSession::GetTestDisksFolder
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::filesystem::path GuestSession::GetTestDisksFolder()
+{
+    std::filesystem::path  folder;
+    PWSTR                  downloads        = nullptr;
+    wchar_t                chosen[MAX_PATH] = {};
+    DWORD                  length           = GetEnvironmentVariableW (L"CASSO_TEST_DISKS", chosen, MAX_PATH);
+    HRESULT                hr               = S_OK;
+
+
+
+    if (length > 0 && length < MAX_PATH)
+    {
+        folder = chosen;
+    }
+    else
+    {
+        hr = SHGetKnownFolderPath (FOLDERID_Downloads, 0, nullptr, &downloads);
+
+        if (SUCCEEDED (hr))
+        {
+            folder = std::filesystem::path (downloads) / L"Casso" / L"TestDisks";
+        }
+
+        CoTaskMemFree (downloads);
+    }
+
+    return folder;
 }
 
 
@@ -241,6 +363,62 @@ std::vector<Byte> GuestSession::RequireKermitDisk()
         L"it, run scripts/FetchStockDisks.ps1, which RunTests.ps1 -Scenario also runs. "
         L"This case fails rather than skipping: a guest-visible gate that never started "
         L"a guest has checked nothing");
+
+    Assert::AreEqual (kImageBytes, bytes.size(),
+        L"and it must be a whole 5.25-inch sector image");
+
+    return bytes;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GuestSession::RequireSosUtilitiesDisk
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<Byte> GuestSession::RequireSosUtilitiesDisk()
+{
+    std::vector<Byte>  bytes = FindStockImage (kpszSosRepoPath, kpszSosCacheName);
+
+
+
+    Assert::IsFalse (bytes.empty(),
+        std::format (L"the Apple /// System Utilities disk is REQUIRED by this gate and was not found, "
+                     L"either as Disks/Apple/sos-utilities.dsk in a parent of the working directory or "
+                     L"as {}\\Disks\\Apple III System Utilities.dsk. To get it, run "
+                     L"scripts/FetchStockDisks.ps1, which RunTests.ps1 -Scenario also runs",
+                     PathResolver::GetDataFolder().wstring()).c_str());
+
+    Assert::AreEqual (kImageBytes, bytes.size(),
+        L"and it must be a whole 5.25-inch sector image");
+
+    return bytes;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GuestSession::RequireSosDemoDisk
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<Byte> GuestSession::RequireSosDemoDisk()
+{
+    std::vector<Byte>  bytes = FindInRepo (kpszSosDemoRepoPath);
+
+
+
+    Assert::IsFalse (bytes.empty(),
+        L"the Apple /// System Demo disk is REQUIRED by this gate and was not found as "
+        L"Disks/Apple/sos-demo.dsk in a parent of the working directory. To get it, run "
+        L"scripts/FetchStockDisks.ps1, which RunTests.ps1 -Scenario also runs");
 
     Assert::AreEqual (kImageBytes, bytes.size(),
         L"and it must be a whole 5.25-inch sector image");
@@ -292,7 +470,7 @@ std::vector<Byte> GuestSession::DecodeThroughTheDrive (const std::vector<Byte> &
 
 
 
-    AssertSucceeded (NibblizationLayer::NibblizeDsk (bytes, image),
+    AssertSucceeded (Nibblizer::NibblizeDsk (bytes, image),
         L"the container must nibblize before the drive can report what it reads");
 
     return DecodeThroughTheDrive (image, report);
@@ -326,7 +504,7 @@ std::vector<Byte> GuestSession::DecodeThroughTheDrive (const DiskImage     & ima
     //  any data loss, and a copy-protected disk loses data by construction --
     //  which would turn "this WOZ cannot be pre-checked" into "this WOZ is
     //  broken" at every game gate on the branch.
-    AssertSucceeded (NibblizationLayer::Denibblize (image, DiskFormat::Dsk, sectors, outReport),
+    AssertSucceeded (Denibblizer::Denibblize (image, DiskFormat::Dsk, sectors, outReport),
         L"and the drive must be able to walk its tracks at all");
 
     return sectors;
@@ -371,8 +549,8 @@ void GuestSession::AssertTheDrivePresentsWhatWasMounted (const DiskImage        
         L"believe it, and jump into it",
         what,
         at,
-        at / ((size_t) NibblizationLayer::kSectorByteSize * NibblizationLayer::kSectorsPerTrack),
-        (at / (size_t) NibblizationLayer::kSectorByteSize) % NibblizationLayer::kSectorsPerTrack,
+        at / ((size_t) NibbleFormat::kSectorByteSize * NibbleFormat::kSectorsPerTrack),
+        (at / (size_t) NibbleFormat::kSectorByteSize) % NibbleFormat::kSectorsPerTrack,
         (unsigned) (at < mounted.size() ? mounted[at] : 0),
         (unsigned) (at < seen.size()    ? seen[at]    : 0)).c_str());
 }
@@ -403,7 +581,7 @@ void GuestSession::AssertTheDriveCanReadTheBootSector (const DiskImage  & image,
         L"into data and write a look-back per illegal opcode until something killed it",
         what).c_str());
 
-    for (i = 0; i < (size_t) NibblizationLayer::kSectorByteSize && blank; i++)
+    for (i = 0; i < (size_t) NibbleFormat::kSectorByteSize && blank; i++)
     {
         blank = sectors[i] == 0;
     }
@@ -686,10 +864,7 @@ void GuestSession::Mount (MachineHost              & host,
     AssertTheDrivePresentsWhatWasMounted (*image, bytes, L"the image this gate mounts");
     AssertTheDriveCanReadTheBootSector   (*image,        L"the image this gate mounts");
 
-    RunOldMonitorReset (host);
-
-    host.GetMemoryBus().WriteByte (kIntCxRomOff, 0);
-    host.GetCpu()->SetPC (kBootRomEntry);
+    StartFromPowerOn (host);
 }
 
 
@@ -698,18 +873,22 @@ void GuestSession::Mount (MachineHost              & host,
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  GuestSession::RunOldMonitorReset
+//  GuestSession::StartFromPowerOn
 //
-//  The boot starts at the controller ROM straight from power-on, which skips
-//  the monitor's RESET. The Autostart ROM's BASIC sets up its own text flags,
-//  but Integer BASIC on the original ][ does not, and without RESET the
-//  inverse mask at $32 is whatever power-on left in RAM; every character is
-//  then written to the screen as an inverse @. So on that machine RESET runs
-//  to the * prompt first, as it does before a user types C600G.
+//  Puts the processor where a real machine is at power-on. On an Autostart
+//  machine that is the reset vector: RESET runs the monitor's INIT, which sets
+//  the text window at $20-$23 and the normal-video mask at $32, and then boots
+//  the disk in slot 6. A disk whose boot code relies on that setup, as Zork's
+//  interpreter does, fails when the boot starts at $C600 over the power-on
+//  fill instead.
+//
+//  The original ][ monitor does not boot a disk. Its RESET sets up the screen
+//  and waits at the * prompt, so on that machine RESET runs first and the boot
+//  starts at $C600, as when a user types C600G.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void GuestSession::RunOldMonitorReset (MachineHost & host)
+void GuestSession::StartFromPowerOn (MachineHost & host)
 {
     MemoryBus &  bus    = host.GetMemoryBus();
     Word         vector = static_cast<Word> (bus.ReadByte (kResetVector) | (bus.ReadByte (kResetVector + 1) << 8));
@@ -721,6 +900,8 @@ void GuestSession::RunOldMonitorReset (MachineHost & host)
     {
         ran = MachineIdle::RunUntilIdle (host, kMonitorResetCycles);
         IGNORE_RETURN_VALUE (ran, 0);
+
+        host.GetCpu()->SetPC (kBootRomEntry);
     }
 }
 
@@ -801,10 +982,7 @@ void GuestSession::MountWoz (MachineHost              & host,
     AssertTheDrivePresentsWhatWasMounted (*image, expectedSectors, L"the WOZ this gate mounts");
     AssertTheDriveCanReadTheBootSector   (*image,                  L"the WOZ this gate mounts");
 
-    RunOldMonitorReset (host);
-
-    host.GetMemoryBus().WriteByte (kIntCxRomOff, 0);
-    host.GetCpu()->SetPC (kBootRomEntry);
+    StartFromPowerOn (host);
 }
 
 

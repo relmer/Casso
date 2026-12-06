@@ -111,12 +111,31 @@ namespace DxuiDockSitePaneMenuTests
         TEST_METHOD (ATitleBarMenuLeavesOutMoveToNewWindow)
         {
             Rig                    rig;
-            std::vector<MenuItem>  items = rig.site.GetPaneMenu (L"console", false);
+            std::vector<MenuItem>  items = rig.site.GetPaneMenu (L"stack", false);
 
 
 
             Assert::IsNull    (Find (items, L"Move to new window"));
             Assert::IsNotNull (Find (items, L"All to new window"));
+        }
+
+
+        //  The title bar of a pane alone in its group, as the console is, has
+        //  Move to new window, which floats it, in place of All to new window.
+        TEST_METHOD (ALonePanesTitleBarMenuMovesItToANewWindow)
+        {
+            Rig                    rig;
+            std::vector<MenuItem>  items = rig.site.GetPaneMenu (L"console", false);
+            const MenuItem       * item  = Find (items, L"Move to new window");
+
+
+
+            RequireItem       (item);
+            Assert::IsTrue    (item->enabled);
+            Assert::IsNull    (Find (items, L"All to new window"));
+
+            Assert::IsTrue    (item->action());
+            Assert::AreEqual  (std::wstring (L"console"), rig.floated);
         }
 
 
@@ -189,7 +208,7 @@ namespace DxuiDockSitePaneMenuTests
         TEST_METHOD (AllToNewWindowFloatsALonePane)
         {
             Rig                    rig;
-            std::vector<MenuItem>  lone   = rig.site.GetPaneMenu (L"console", false);
+            std::vector<MenuItem>  lone   = rig.site.GetPaneMenu (L"console", true);
             std::vector<MenuItem>  tabbed = rig.site.GetPaneMenu (L"stack", false);
             const MenuItem       * item   = Find (lone, L"All to new window");
 
@@ -202,7 +221,38 @@ namespace DxuiDockSitePaneMenuTests
 
             item = Find (tabbed, L"All to new window");
             RequireItem (item);
-            Assert::IsFalse (item->enabled, L"a floating window holds one pane");
+            Assert::IsFalse (item->enabled, L"without a handler for a group, a group of several can't float whole");
+        }
+
+
+        //  All to new window floats a group of several in one window, and the
+        //  group's selected tab is selected there too.
+        TEST_METHOD (AllToNewWindowFloatsTheWholeGroup)
+        {
+            Rig                        rig;
+            std::vector<std::wstring>  panes;
+            std::wstring               active;
+            std::vector<MenuItem>      items;
+            const MenuItem           * item   = nullptr;
+
+
+
+            rig.site.SetOnFloatGroupRequested ([&] (const std::vector<std::wstring> & group, const std::wstring & shown, POINT)
+            {
+                panes  = group;
+                active = shown;
+            });
+            rig.site.ActivatePane (L"regs");
+
+            items = rig.site.GetPaneMenu (L"stack", true);
+            item  = Find (items, L"All to new window");
+
+            RequireItem (item);
+            Assert::IsTrue   (item->enabled);
+            Assert::IsTrue   (item->action());
+            Assert::IsTrue   (std::vector<std::wstring> { L"regs", L"stack" } == panes, L"the group's panes together");
+            Assert::AreEqual (std::wstring (L"regs"), active, L"the tab the group showed");
+            Assert::IsTrue   (rig.floated.empty(), L"the pane alone was floated");
         }
 
 

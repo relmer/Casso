@@ -33,6 +33,8 @@ public:
     void  RefreshToolbarThemeList ();
     void  SyncToolbarState        ();
 
+    VolumeFlyout &  GetVolumeFlyout () { return m_volumeFlyout; }
+
 private:
     EmulatorShell              & m_shell;
     ShellChrome                & m_chrome;

@@ -90,7 +90,7 @@ public:
 
         Disk2Controller   ctrl (6);
 
-        ctrl.SetAudioSink (&sink);
+        ctrl.GetSignals().SetAudioSink (&sink);
 
         ctrl.Write (0xC0E9, 0x00);
         ctrl.Write (0xC0E9, 0x00);
@@ -106,7 +106,7 @@ public:
 
         Disk2Controller   ctrl (6);
 
-        ctrl.SetAudioSink (&sink);
+        ctrl.GetSignals().SetAudioSink (&sink);
 
         ctrl.Write (0xC0E9, 0x00);    // motor on
         ctrl.Write (0xC0E8, 0x00);    // request motor off; arms spindown
@@ -125,7 +125,7 @@ public:
 
         Disk2Controller   ctrl (6);
 
-        ctrl.SetAudioSink (&sink);
+        ctrl.GetSignals().SetAudioSink (&sink);
 
         ctrl.Write (0xC0E9, 0x00);    // motor on
         ctrl.Write (0xC0E8, 0x00);    // motor off (spindown armed)
@@ -147,7 +147,7 @@ public:
 
         Disk2Controller   ctrl (6);
 
-        ctrl.SetAudioSink (&sink);
+        ctrl.GetSignals().SetAudioSink (&sink);
 
         // Energize phase 0 with no other phases set: rot=0,
         // neighbors not energized, qtDelta == 0.
@@ -165,7 +165,7 @@ public:
 
         Disk2Controller   ctrl (6);
 
-        ctrl.SetAudioSink (&sink);
+        ctrl.GetSignals().SetAudioSink (&sink);
         ctrl.Write (0xC0E9, 0x00);    // motor on: the stepper works only then
 
         // Head starts at quarter-track 0. Energizing phase 3 with the
@@ -185,7 +185,7 @@ public:
 
         Disk2Controller   ctrl (6);
 
-        ctrl.SetAudioSink (&sink);
+        ctrl.GetSignals().SetAudioSink (&sink);
         ctrl.Write (0xC0E9, 0x00);    // motor on: the stepper works only then
 
         // Head at QT=0, rot=0. Adjacent phase 1 pulls forward
@@ -194,7 +194,7 @@ public:
 
         Assert::AreEqual (1, sink.CountOf (RecordingSink::Event::HeadStep));
         Assert::AreEqual (0, sink.CountOf (RecordingSink::Event::HeadBump));
-        Assert::AreEqual (2, ctrl.GetQuarterTrack());
+        Assert::AreEqual (2, ctrl.GetLines().GetQuarterTrack());
 
         // Verify the qt argument matches the post-step position.
         for (auto & e : sink.log)
@@ -216,11 +216,11 @@ public:
 
         Disk2Controller   ctrl (6);
 
-        ctrl.SetAudioSink (&sink);
+        ctrl.GetSignals().SetAudioSink (&sink);
         ctrl.Write (0xC0E9, 0x00);    // motor on: the stepper works only then
 
         StepOutward (ctrl, kOuterStopHalfTracks);
-        Assert::AreEqual (158, ctrl.GetQuarterTrack(), L"the head is at the outer stop");
+        Assert::AreEqual (158, ctrl.GetLines().GetQuarterTrack(), L"the head is at the outer stop");
 
         sink.log.clear();
         StepOutward (ctrl, 1);
@@ -240,7 +240,7 @@ public:
 
         Disk2Controller   ctrl (6);
 
-        ctrl.SetAudioSink (&sink);
+        ctrl.GetSignals().SetAudioSink (&sink);
         ctrl.Write (0xC0E9, 0x00);    // motor on: the stepper works only then
 
         StepOutward (ctrl, kTrack34HalfTracks);
@@ -248,7 +248,7 @@ public:
         sink.log.clear();
         StepOutward (ctrl, 4);
 
-        Assert::AreEqual (144, ctrl.GetQuarterTrack(), L"the head is on track 36");
+        Assert::AreEqual (144, ctrl.GetLines().GetQuarterTrack(), L"the head is on track 36");
         Assert::AreEqual (4, sink.CountOf (RecordingSink::Event::HeadStep), L"each half track is a step");
         Assert::AreEqual (0, sink.CountOf (RecordingSink::Event::HeadBump), L"with no bump");
     }
@@ -266,7 +266,7 @@ private:
 
         for (i = 0; i < halfTracks; i++)
         {
-            phase = ((ctrl.GetQuarterTrack() / 2) + 1) & 3;
+            phase = ((ctrl.GetLines().GetQuarterTrack() / 2) + 1) & 3;
 
             ctrl.Write (static_cast<Word> (0xC0E1 + phase * 2), 0x00);
             ctrl.Write (static_cast<Word> (0xC0E0 + phase * 2), 0x00);

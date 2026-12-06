@@ -13,6 +13,15 @@ IDI_CASSO_SILHOUETTE_RAINBOW ICON "..\\Resources\\Icons\\Casso-1-silhouette-rain
 IDI_CASSO_FLAT_COLOR_HEAD    ICON "..\\Resources\\Icons\\Casso-2-flat-color-head.ico"
 IDI_CASSO_PHOTOREAL          ICON "..\\Resources\\Icons\\Casso-3-photoreal.ico"
 
+// What File Explorer shows on a disk image once the user registers Casso as
+// the program for its type.
+IDI_DISK_IMAGE               ICON "..\\Resources\\Icons\\Casso-disk-image.ico"
+
+// A partition's icon in the block inspector's tree, for dark and light
+// surfaces.
+IDI_PARTITION_DARK           ICON "..\\Resources\\Icons\\Casso-partition-dark.ico"
+IDI_PARTITION_LIGHT          ICON "..\\Resources\\Icons\\Casso-partition-light.ico"
+
 // Embedded default machine configs (extracted to Machines/<name>/<name>.json
 // on first run by AssetBootstrap::EnsureMachineConfigs). Sources live under
 // Resources/ which is tracked; the runtime Machines/ tree is .gitignored
@@ -22,6 +31,7 @@ IDR_MACHINE_APPLE2      RCDATA "..\\Resources\\Machines\\Apple2\\Apple2.json"
 IDR_MACHINE_APPLE2PLUS  RCDATA "..\\Resources\\Machines\\Apple2Plus\\Apple2Plus.json"
 IDR_MACHINE_APPLE2E     RCDATA "..\\Resources\\Machines\\Apple2e\\Apple2e.json"
 IDR_MACHINE_APPLE2C     RCDATA "..\\Resources\\Machines\\Apple2c\\Apple2c.json"
+IDR_MACHINE_APPLE2C_PLUS RCDATA "..\\Resources\\Machines\\Apple2cPlus\\Apple2cPlus.json"
 IDR_MACHINE_APPLE2E_ENHANCED RCDATA "..\\Resources\\Machines\\Apple2eEnhanced\\Apple2eEnhanced.json"
 
 // Embedded built-in theme files (extracted on first run by
@@ -29,19 +39,14 @@ IDR_MACHINE_APPLE2E_ENHANCED RCDATA "..\\Resources\\Machines\\Apple2eEnhanced\\A
 // Sources live under Resources/Themes/<Name>/; the runtime
 // Themes/ tree is .gitignored.
 IDR_THEME_SKEUO_THEME_JSON         RCDATA "..\\Resources\\Themes\\Skeuomorphic\\theme.json"
-IDR_THEME_SKEUO_FONT_TTF           RCDATA "..\\Resources\\Themes\\Skeuomorphic\\fonts\\Inter-Regular.ttf"
-IDR_THEME_SKEUO_FONT_OFL           RCDATA "..\\Resources\\Themes\\Skeuomorphic\\fonts\\OFL.txt"
-IDR_THEME_SKEUO_FONT_TODO          RCDATA "..\\Resources\\Themes\\Skeuomorphic\\fonts\\TODO_FONTS.md"
 
 IDR_THEME_DARK_THEME_JSON          RCDATA "..\\Resources\\Themes\\DarkModern\\theme.json"
-IDR_THEME_DARK_FONT_TTF            RCDATA "..\\Resources\\Themes\\DarkModern\\fonts\\Inter-Regular.ttf"
-IDR_THEME_DARK_FONT_OFL            RCDATA "..\\Resources\\Themes\\DarkModern\\fonts\\OFL.txt"
-IDR_THEME_DARK_FONT_TODO           RCDATA "..\\Resources\\Themes\\DarkModern\\fonts\\TODO_FONTS.md"
 
 IDR_THEME_RETRO_THEME_JSON         RCDATA "..\\Resources\\Themes\\RetroTerminal\\theme.json"
-IDR_THEME_RETRO_FONT_TTF           RCDATA "..\\Resources\\Themes\\RetroTerminal\\fonts\\VT323-Regular.ttf"
-IDR_THEME_RETRO_FONT_OFL           RCDATA "..\\Resources\\Themes\\RetroTerminal\\fonts\\OFL.txt"
-IDR_THEME_RETRO_FONT_TODO          RCDATA "..\\Resources\\Themes\\RetroTerminal\\fonts\\TODO_FONTS.md"
+
+IDR_THEME_PHOSPHOR_THEME_JSON      RCDATA "..\\Resources\\Themes\\Phosphor\\theme.json"
+IDR_THEME_PHOSPHOR_FONT_TTF        RCDATA "..\\Resources\\Themes\\Phosphor\\fonts\\VT323-Regular.ttf"
+IDR_THEME_PHOSPHOR_FONT_OFL        RCDATA "..\\Resources\\Themes\\Phosphor\\fonts\\OFL.txt"
 
 // Symbol font for the open and closed Apple glyphs, registered with DirectWrite
 // at startup rather than extracted (AssetBootstrap::RegisterSymbolFont).
@@ -58,6 +63,10 @@ IDR_MODEL_MONITOR2_MESH            RCDATA "Monitor2.dmesh"
 IDR_MODEL_DISK2C_MESH              RCDATA "Disk2c.dmesh"
 IDR_MODEL_DUODISK_MESH             RCDATA "DuoDisk.dmesh"
 IDR_MODEL_CASSETTE_RECORDER_MESH   RCDATA "CassetteRecorder.dmesh"
+IDR_MODEL_HARDDISK20SC_MESH        RCDATA "HardDisk20SC.dmesh"
+IDR_MODEL_PROFILE_MESH             RCDATA "ProFile.dmesh"
+IDR_MODEL_UNIDISK35_MESH           RCDATA "UniDisk35.dmesh"
+IDR_MODEL_APPLE35_MESH             RCDATA "Apple35Drive.dmesh"
 
 // Embedded ImageWriter II mechanical sound set (extracted to the asset base by
 // EnsureImageWriterSounds; decoded by PrinterAudioSource). CC BY 4.0 -- see
@@ -76,6 +85,15 @@ IDR_SOUND_PAPER_TEAR_2            RCDATA "..\\Assets\\ImageWriter II Sounds\\pap
 IDR_SOUND_PAPER_TEAR_3            RCDATA "..\\Assets\\ImageWriter II Sounds\\paper_tear_03.mp3"
 IDR_SOUND_PAPER_TEAR_4            RCDATA "..\\Assets\\ImageWriter II Sounds\\paper_tear_04.mp3"
 IDR_SOUND_PAPER_TEAR_5            RCDATA "..\\Assets\\ImageWriter II Sounds\\paper_tear_05.mp3"
+
+// Embedded drive sounds (extracted to the asset base by EnsureDriveSounds;
+// decoded by Floppy35AudioSource). CC0 -- see
+// Assets/Drive Sounds/Sony 3.5/ATTRIBUTION.txt.
+IDR_SOUND_SONY35_SPIN_START       RCDATA "..\\Assets\\Drive Sounds\\Sony 3.5\\35_spin_start_loaded.wav"
+IDR_SOUND_SONY35_SPIN_LOOP        RCDATA "..\\Assets\\Drive Sounds\\Sony 3.5\\35_spin_loaded.wav"
+IDR_SOUND_SONY35_SPIN_END         RCDATA "..\\Assets\\Drive Sounds\\Sony 3.5\\35_spin_end.wav"
+IDR_SOUND_SONY35_STEP             RCDATA "..\\Assets\\Drive Sounds\\Sony 3.5\\35_step_1_1.wav"
+IDR_SOUND_SONY35_SEEK             RCDATA "..\\Assets\\Drive Sounds\\Sony 3.5\\35_seek_12ms.wav"
 
 // Embedded CRT HLSL sources (compiled at runtime by CrtPostProcess).
 IDR_HLSL_SETTINGS_GAUSSIAN_H RCDATA "Shaders\\Settings\\gaussian_h.hlsl"
@@ -96,8 +114,14 @@ BEGIN
     VK_RETURN,      IDM_VIEW_FULLSCREEN,    VIRTKEY, ALT
     VK_F8,          IDM_VIEW_DRIVE_STRIP,   VIRTKEY
     "0",            IDM_VIEW_RESET_SIZE,    VIRTKEY, CONTROL
+    VK_OEM_PLUS,    IDM_VIEW_ZOOM_IN,       VIRTKEY, CONTROL
+    VK_OEM_PLUS,    IDM_VIEW_ZOOM_IN,       VIRTKEY, CONTROL, SHIFT
+    VK_ADD,         IDM_VIEW_ZOOM_IN,       VIRTKEY, CONTROL
+    VK_OEM_MINUS,   IDM_VIEW_ZOOM_OUT,      VIRTKEY, CONTROL
+    VK_SUBTRACT,    IDM_VIEW_ZOOM_OUT,      VIRTKEY, CONTROL
     "1",            IDM_DISK_INSERT1,       VIRTKEY, CONTROL
     "2",            IDM_DISK_INSERT2,       VIRTKEY, CONTROL
+    "3",            IDM_DISK_INSERT3,       VIRTKEY, CONTROL
     VK_F1,          IDM_HELP_KEYMAP,        VIRTKEY
     "D",            IDM_VIEW_DISK2_LOG,     VIRTKEY, CONTROL, SHIFT
     "I",            IDM_VIEW_INPUT_LOG,     VIRTKEY, CONTROL, SHIFT

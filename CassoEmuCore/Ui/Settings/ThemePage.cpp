@@ -102,26 +102,33 @@ void ThemePage::PaintPreviewWindow (IDxuiPainter                         & paint
                                    MainMenu                             & previewMenu,
                                    bool                                 & chromeConfigured,
                                    bool                                   crtMonitor,
+                                   bool                                   autoHideDrives,
+                                   float                                  pageScale,
+                                   uint32_t                               frameArgb,
                                    PreviewSceneRequest                  & outScene)
 {
-    RECT     prevRect     = {};
-    float    scale        = 0.0f;
-    HRESULT  hr           = S_OK;
-    int      prevW        = 0;
-    int      prevH        = 0;
-    int      titleH       = 0;
-    int      navH         = 0;
-    int      driveBarH    = 0;
-    int      screenH      = 0;
-    UINT     effectiveDpi = 0;
-    auto      ScalePx  = [&scale] (int dp) -> int { return (int) ((float) dp * scale); };
+    RECT           fitRect       = availRect;
+    RECT           prevRect      = {};
+    float          shadowPx      = DxuiShadow::kMarginDip * pageScale;
+    float          scale         = 0.0f;
+    HRESULT        hr            = S_OK;
+    int            prevW         = 0;
+    int            prevH         = 0;
+    int            titleH        = 0;
+    int            navH          = 0;
+    int            driveBarH     = 0;
+    int            screenH       = 0;
+    UINT           effectiveDpi  = 0;
+    DxuiDpiScaler  previewScaler;
+    auto           ScalePx       = [&scale] (int dp) -> int { return (int) ((float) dp * scale); };
 
 
 
     // Bottom inset: a full/compact drive bar when the machine has a Disk ][
-    // controller, else nothing (mirrors the live chrome's Phase D reclaim).
-    // Drives both the aspect ratio and the painted band.
-    int  driveBandDp = hasDisk
+    // controller and the drives are not auto-hidden, else nothing (mirrors
+    // the live chrome's Phase D reclaim). Drives both the aspect ratio and
+    // the painted band.
+    int  driveBandDp = (hasDisk && !autoHideDrives)
         ? (theme.compactDrives ? kPrevDriveBarCmptDp : kPrevDriveBarFullDp)
         : 0;
 
@@ -135,11 +142,21 @@ void ThemePage::PaintPreviewWindow (IDxuiPainter                         & paint
 
     outScene = {};
 
-    ComputePreviewGeometry (availRect, driveBandDp, prevRect, scale);
+    // Room on every side for the drop shadow, so it stays inside the page.
+    InflateRect (&fitRect, -(int) shadowPx, -(int) shadowPx);
+
+    ComputePreviewGeometry (fitRect, driveBandDp, prevRect, scale);
     if (scale <= 0.0f)
     {
         return;
     }
+
+    // A soft shadow, like the one under a menu, lifts the mock window off
+    // the page background.
+    DxuiShadow::Paint (painter,
+                       (float) prevRect.left, (float) prevRect.top,
+                       (float) (prevRect.right - prevRect.left), (float) (prevRect.bottom - prevRect.top),
+                       0.0f, pageScale);
 
     prevW = prevRect.right  - prevRect.left;
     prevH = prevRect.bottom - prevRect.top;
@@ -147,7 +164,10 @@ void ThemePage::PaintPreviewWindow (IDxuiPainter                         & paint
     navH = ScalePx (kPrevNavStripDp);
     driveBarH = ScalePx (driveBandDp);
     screenH = std::max (0, prevH - titleH - navH - driveBarH);
-    effectiveDpi = (UINT) std::max (24, (int) (96.0f * scale));
+    // The preview's controls are laid out at 96 DPI zoomed to the preview's
+    // scale.
+    previewScaler = DxuiDpiScaler().Zoomed (std::max (0.25f, scale));
+    effectiveDpi  = previewScaler.GetDpi();
 
     // Caption and menu strip: the REAL ones, laid out small.
     //
@@ -161,12 +181,9 @@ void ThemePage::PaintPreviewWindow (IDxuiPainter                         & paint
     // Neither widget needs a window, a command sink or a popup host to lay
     // out and paint; input is what those are for, and a preview takes none.
     {
-        DxuiDpiScaler  chromeScaler;
         RECT           captionDip = {};
         RECT           navPx      = { prevRect.left, prevRect.top + titleH,
                                       prevRect.right, prevRect.top + titleH + navH };
-
-        chromeScaler.SetDpi (effectiveDpi);
 
         // The caption takes DIP bounds and scales them itself at paint, so
         // hand it the preview rect divided back down by the same factor.
@@ -187,7 +204,7 @@ void ThemePage::PaintPreviewWindow (IDxuiPainter                         & paint
             chromeConfigured = true;
         }
 
-        previewCaption.Layout (captionDip, chromeScaler);
+        previewCaption.Layout (captionDip, previewScaler);
         previewCaption.Paint  (painter, text, theme);
 
         // The menu bar is the other convention: PIXEL bounds, with the dpi
@@ -198,7 +215,7 @@ void ThemePage::PaintPreviewWindow (IDxuiPainter                         & paint
         menuVisual.dpi = effectiveDpi;
 
         previewMenu.SetTextRendererForMeasure (&text);
-        previewMenu.Layout                    (navPx, chromeScaler);
+        previewMenu.Layout                    (navPx, previewScaler);
         previewMenu.PaintStrip                (painter, text, menuVisual, theme);
     }
 
@@ -259,7 +276,6 @@ void ThemePage::PaintPreviewWindow (IDxuiPainter                         & paint
         ChromeVisualState  visual        = {};
         DriveWidgetState   mount0;
         DriveWidgetState   mount1;
-        DxuiDpiScaler      previewScaler;
         RECT               previewAnchor = {};
         RECT               probe         = {};
         int                widgetW       = 0;
@@ -320,7 +336,6 @@ void ThemePage::PaintPreviewWindow (IDxuiPainter                         & paint
         // LayoutDriveWidgetsInCommandBar does for the live chrome.
         previewAnchor = { 0, 0, 0, 0 };
 
-        previewScaler.SetDpi (effectiveDpi);
         previewDrives[0].Layout (previewAnchor, previewScaler);
 
         probe = previewDrives[0].GetOuterRect();
@@ -347,7 +362,7 @@ void ThemePage::PaintPreviewWindow (IDxuiPainter                         & paint
         // controller. With none, driveBandDp has already collapsed the
         // bar to nothing -- matching the live chrome's Phase D reclaim.
         // (The widgets were laid out above but go undrawn.)
-        if (hasDisk && !scene3d)
+        if (hasDisk && !scene3d && !autoHideDrives)
         {
             previewDrives[0].Paint (painter, text, theme);
             previewDrives[1].Paint (painter, text, theme);
@@ -355,16 +370,50 @@ void ThemePage::PaintPreviewWindow (IDxuiPainter                         & paint
     }
 
     // Outer 1px frame so the preview reads as a discrete window on the panel
-    // background. Drawn LAST because every band fill above spans the full
-    // width and would otherwise erase it -- which went unnoticed while the
-    // screen was black and the contrast carried the boundary by itself.
-    painter.OutlineRect ((float) prevRect.left, (float) prevRect.top,
-                         (float) prevW, (float) prevH, 1.0f, 0xFF101010);
+    // background. It takes the page's button border, which contrasts with the
+    // page in light and dark themes alike, where near-black was invisible on
+    // a dark page.
+    //
+    // Drawn LAST, and in the text pass rather than by the painter. Every band
+    // fill above spans the full width, and the screen picture is a Direct2D
+    // bitmap, which the page draws after all of the painter's fills. A painter
+    // outline was covered wherever the picture extends to the edge of the
+    // preview, which with auto-hidden drives is both sides of the screen.
+    {
+        float    frameL = (float) prevRect.left;
+        float    frameT = (float) prevRect.top;
+        float    frameW = (float) prevW;
+        float    frameH = (float) prevH;
+        float    edge   = 1.0f;
+        HRESULT  hrEdge = S_OK;
+
+
+
+        hrEdge = text.FillRect (frameL, frameT, frameW, edge, frameArgb);
+        IGNORE_RETURN_VALUE (hrEdge, S_OK);
+
+        hrEdge = text.FillRect (frameL, frameT + frameH - edge, frameW, edge, frameArgb);
+        IGNORE_RETURN_VALUE (hrEdge, S_OK);
+
+        hrEdge = text.FillRect (frameL, frameT, edge, frameH, frameArgb);
+        IGNORE_RETURN_VALUE (hrEdge, S_OK);
+
+        hrEdge = text.FillRect (frameL + frameW - edge, frameT, edge, frameH, frameArgb);
+        IGNORE_RETURN_VALUE (hrEdge, S_OK);
+    }
 
     // Hand the sheet the region to compose into. Full takes the picture and
     // the drives together, exactly as the live scene lays them out; with the
-    // CRT opted out only the drive band is the scene's.
-    if (scene3d && hasDisk)
+    // CRT opted out only the drive band is the scene's. With auto-hidden
+    // drives the scene is the monitor alone, or nothing when the CRT is off.
+    if (scene3d && autoHideDrives && sceneCrt)
+    {
+        outScene.mode   = PreviewSceneMode::MonitorOnly;
+        outScene.dpi    = effectiveDpi;
+        outScene.rectPx = RECT { prevRect.left, prevRect.top + titleH + navH, prevRect.right, prevRect.bottom };
+        outScene.clipPx = outScene.rectPx;
+    }
+    else if (scene3d && hasDisk && !autoHideDrives)
     {
         outScene.mode   = sceneCrt ? PreviewSceneMode::Full : PreviewSceneMode::DrivesOnly;
         outScene.dpi    = effectiveDpi;
@@ -402,19 +451,38 @@ ThemePage::ThemePage(std::wstring title)
     Adopt (m_themeDropdown);
     Adopt (m_applyNowButton);
     Adopt (m_crtMonitorCheckbox);
+    Adopt (m_autoHideDrivesCheckbox);
+    Adopt (m_switchBarCheckbox);
 
     m_applyNowButton.SetLabel   (L"Apply now");
     m_applyNowButton.SetOnClick ([this] { if (m_onApplyThemeNow) { m_onApplyThemeNow(); } });
 
     // The CRT monitor opt in/out -- the monitor only; the 3D drives are not
-    // optional. Applies live (the change is visible on the real chrome behind
-    // the sheet immediately); enabled only while a skeuomorphic theme is
-    // selected.
+    // optional. The mock window previews it at once, and OK applies it to the
+    // real chrome. Enabled only while a skeuomorphic theme is selected.
     m_crtMonitorCheckbox.SetLabel (L"3D CRT monitor (uses more screen space)");
     m_crtMonitorCheckbox.SetSingleLineLabel (true);
     m_crtMonitorCheckbox.SetOnChange ([this] (bool checked)
     {
         if (m_onCrtMonitorToggled) { m_onCrtMonitorToggled (checked); }
+    });
+
+    // Auto-hide applies to every theme, flat or desk scene, so this row is
+    // never removed.
+    m_autoHideDrivesCheckbox.SetLabel (L"Auto-hide drives");
+    m_autoHideDrivesCheckbox.SetSingleLineLabel (true);
+    m_autoHideDrivesCheckbox.SetOnChange ([this] (bool checked)
+    {
+        if (m_onAutoHideDrivesToggled) { m_onAutoHideDrivesToggled (checked); }
+    });
+
+    // Only the //c has a switch bar, but the choice is kept for whenever one
+    // is booted, so this row is never removed either.
+    m_switchBarCheckbox.SetLabel (L"Show the //c switch bar");
+    m_switchBarCheckbox.SetSingleLineLabel (true);
+    m_switchBarCheckbox.SetOnChange ([this] (bool checked)
+    {
+        if (m_onSwitchBarToggled) { m_onSwitchBarToggled (checked); }
     });
 
     // Antialiasing, as SAMPLES rather than a quality word, because that is
@@ -624,7 +692,6 @@ void ThemePage::SetThemes (std::vector<std::string>  themeIds,
 
 void ThemePage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
 {
-    UINT  dpi        = scaler.GetDpi();
     int   pad        = scaler.ToPx (kPagePadDp);
     int   rowHeight  = scaler.ToPx (kRowHeightDp);
     int   labelWidth = scaler.ToPx (kLabelWidthDp);
@@ -633,11 +700,13 @@ void ThemePage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
     int   y          = rect.top  + pad;
     int   rowGap     = scaler.ToPx (8);
     int   previewGap = scaler.ToPx (24);
-    // Theme, then edge smoothing, with the CRT opt-in between them only on a
-    // skeuomorphic theme -- so the stack above the preview is two rows or
-    // three depending on whether the CRT row is shown.
-    int   rowsAbove  = m_crtRowShown ? 3 : 2;
-    int   aaRowIndex = m_crtRowShown ? 2 : 1;
+    // Theme, auto-hide, the switch bar, then edge smoothing, with the CRT
+    // opt-in under the theme row only on a skeuomorphic theme -- so the stack
+    // above the preview is four rows or five depending on whether the theme
+    // has a CRT row.
+    int   rowsAbove  = m_crtRowShown ? 5 : 4;
+    int   hideRowIdx = m_crtRowShown ? 2 : 1;
+    int   aaRowIndex = hideRowIdx + 2;
     int   previewTop = y + rowsAbove * rowHeight + (rowsAbove - 1) * rowGap + previewGap;
     RECT  rowBounds  = { x, y, x + labelWidth + dropWidth, y + rowHeight };
     int   applyGap   = 0;
@@ -669,8 +738,8 @@ void ThemePage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
     // form's Arrange call above) are unaffected.
     DxuiPanel::SetBounds (rect);
 
-    m_themeLabel.SetDpi    (dpi);
-    m_themeDropdown.SetDpi (dpi);
+    m_themeLabel.Layout (m_themeLabel.GetBounds(), scaler);
+    m_themeDropdown.Layout (m_themeDropdown.GetBounds(), scaler);
 
     // FR-132: the form policy stretches the theme dropdown to fill the
     // row, leaving no room for a button. Re-fix the dropdown to its
@@ -686,7 +755,7 @@ void ThemePage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
 
     m_applyNowButton.Layout (MakeRect ((int) dropB.right + applyGap, (int) dropB.top,
                                        applyWidth, (int) (dropB.bottom - dropB.top)));
-    m_applyNowButton.SetDpi (dpi);
+    m_applyNowButton.Layout (m_applyNowButton.GetBounds(), scaler);
 
     // CRT-monitor opt-in row directly under the theme row, spanning the
     // label + dropdown + button width so the caption never truncates.
@@ -696,11 +765,32 @@ void ThemePage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
                                  rowHeight);
 
         m_crtMonitorCheckbox.Layout (cbRect, scaler);
-        m_crtMonitorCheckbox.SetDpi (dpi);
+        m_crtMonitorCheckbox.Layout (m_crtMonitorCheckbox.GetBounds(), scaler);
 
         // Layout writes bounds unconditionally, so re-assert the hidden state
         // the selection put the row in -- a compact theme keeps it away.
         m_crtMonitorCheckbox.SetVisible (m_crtRowShown);
+    }
+
+    // Auto-hide row under it, or directly under the theme row on a compact
+    // theme, at the same width as the CRT row.
+    {
+        RECT  cbRect = MakeRect (x, y + (rowHeight + rowGap) * hideRowIdx,
+                                 labelWidth + dropWidth + applyGap + applyWidth,
+                                 rowHeight);
+
+        m_autoHideDrivesCheckbox.Layout (cbRect, scaler);
+        m_autoHideDrivesCheckbox.Layout (m_autoHideDrivesCheckbox.GetBounds(), scaler);
+    }
+
+    // The switch bar row under the auto-hide row, at the same width.
+    {
+        RECT  cbRect = MakeRect (x, y + (rowHeight + rowGap) * (hideRowIdx + 1),
+                                 labelWidth + dropWidth + applyGap + applyWidth,
+                                 rowHeight);
+
+        m_switchBarCheckbox.Layout (cbRect, scaler);
+        m_switchBarCheckbox.Layout (m_switchBarCheckbox.GetBounds(), scaler);
     }
 
     // Edge-smoothing row under it, laid out on the same grid as the theme row
@@ -711,10 +801,10 @@ void ThemePage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
         int   aaSliderW = scaler.ToPx (150);
 
         m_aaLabel.Layout  (MakeRect (x, aaTop, labelWidth, rowHeight), scaler);
-        m_aaLabel.SetDpi  (dpi);
+        m_aaLabel.Layout (m_aaLabel.GetBounds(), scaler);
 
         m_aaSlider.Layout (MakeRect (x + labelWidth, aaTop, aaSliderW, rowHeight), scaler);
-        m_aaSlider.SetDpi (dpi);
+        m_aaSlider.Layout (m_aaSlider.GetBounds(), scaler);
     }
 
     m_lastLayoutRect     = rect;
@@ -786,6 +876,9 @@ void ThemePage::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const I
         m_crtMonitorCheckbox.Paint (painter, text, theme);
     }
 
+    m_autoHideDrivesCheckbox.Paint (painter, text, theme);
+    m_switchBarCheckbox.Paint      (painter, text, theme);
+
     m_aaLabel.Paint             (painter, text, theme);
     m_aaSlider.Paint            (painter, text, theme);
 
@@ -821,7 +914,7 @@ void ThemePage::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const I
 
         hasDisk = m_hasDiskSource ? m_hasDiskSource() : true;
 
-        PaintPreviewWindow (painter, text, m_previewRect, preview, hasDisk, m_framebufferSource, m_mountedPathSource, m_writeProtectSource, m_driveActivitySource, m_previewDrives, m_previewCaption, m_previewMenu, m_previewChromeConfigured, m_crtMonitorCheckbox.IsChecked(), m_sceneRequest);
+        PaintPreviewWindow (painter, text, m_previewRect, preview, hasDisk, m_framebufferSource, m_mountedPathSource, m_writeProtectSource, m_driveActivitySource, m_previewDrives, m_previewCaption, m_previewMenu, m_previewChromeConfigured, m_crtMonitorCheckbox.IsChecked(), m_autoHideDrivesCheckbox.IsChecked(), (float) m_scaler.GetDpi() / 96.0f, theme.ButtonBorder(), m_sceneRequest);
 
         // The 3D pass runs after the whole panel tree, so it would otherwise
         // land on top of the menu about to be painted below. An in-window

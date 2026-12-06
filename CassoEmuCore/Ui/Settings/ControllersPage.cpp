@@ -67,7 +67,7 @@ ControllersPage::ControllersPage (std::wstring title)
         m_playerEntry[target].SetElide (DxuiElide::Middle);
         m_playerMode[target].SetElide  (DxuiElide::Middle);
 
-        m_playerWarning[target].SetSeverity (DxuiInfoBanner::Severity::Info);
+        m_playerWarning[target].SetSeverity (DxuiInfoBar::Severity::Info);
         m_playerWarning[target].SetVisible  (false);
 
         // A one-line notice among the player rows, so it hugs its text.
@@ -122,7 +122,7 @@ ControllersPage::ControllersPage (std::wstring title)
     {
         Adopt (m_sharedWarning[target]);
 
-        m_sharedWarning[target].SetSeverity           (DxuiInfoBanner::Severity::Warning);
+        m_sharedWarning[target].SetSeverity           (DxuiInfoBar::Severity::Warning);
         m_sharedWarning[target].SetIconGlyph          (s_kpszMdl2Warning);
         m_sharedWarning[target].SetVisible            (false);
         m_sharedWarning[target].SetVerticalPaddingDip ((float) s_kWarningPadYDp);
@@ -428,7 +428,6 @@ IDxuiTextRenderer * ControllersPage::GetMeasuringRenderer() const
 
 void ControllersPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
 {
-    UINT                 dpi         = scaler.GetDpi();
     int                  pad         = scaler.ToPx (s_kPagePadDp);
     int                  rowH        = scaler.ToPx (s_kRowHeightDp);
     int                  labelWidth  = scaler.ToPx (s_kLabelWidthDp);
@@ -494,7 +493,7 @@ void ControllersPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
         m_isWarningShown[player] = !warning.empty();
         m_playerWarning[player].SetText    (warning);
         m_playerWarning[player].SetVisible (m_isWarningShown[player]);
-        m_playerWarning[player].SetDpi     (dpi);
+        m_playerWarning[player].Layout (m_playerWarning[player].GetBounds(), scaler);
 
         if (!m_isWarningShown[player])
         {
@@ -609,7 +608,7 @@ void ControllersPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
         // Joystick profile's axes always give position, and a Joyport switch
         // follows the stick's deflection either way.
         m_response[target].SetItems ({ L"Position", L"Paddle speed" });
-        m_response[target].SetDpi   (dpi);
+        m_response[target].Layout (m_response[target].GetBounds(), scaler);
 
         responseW = rowWidth - optionWidth;
 
@@ -733,48 +732,48 @@ void ControllersPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
 
     for (player = 0; player < kPlayerCount; player++)
     {
-        m_playerLabel[player].SetDpi (dpi);
-        m_playerEntry[player].SetDpi (dpi);
-        m_playerMode[player].SetDpi  (dpi);
+        m_playerLabel[player].Layout (m_playerLabel[player].GetBounds(), scaler);
+        m_playerEntry[player].Layout (m_playerEntry[player].GetBounds(), scaler);
+        m_playerMode[player].Layout (m_playerMode[player].GetBounds(), scaler);
     }
 
-    m_controllerLabel.SetDpi (dpi);
-    m_controller.SetDpi      (dpi);
-    m_profileLabel.SetDpi    (dpi);
-    m_profile.SetDpi         (dpi);
-    m_newProfile.SetDpi      (dpi);
-    m_renameProfile.SetDpi   (dpi);
-    m_deleteProfile.SetDpi   (dpi);
-    m_joystickHeading.SetDpi (dpi);
-    m_buttonsHeading.SetDpi  (dpi);
+    m_controllerLabel.Layout (m_controllerLabel.GetBounds(), scaler);
+    m_controller.Layout (m_controller.GetBounds(), scaler);
+    m_profileLabel.Layout (m_profileLabel.GetBounds(), scaler);
+    m_profile.Layout (m_profile.GetBounds(), scaler);
+    m_newProfile.Layout (m_newProfile.GetBounds(), scaler);
+    m_renameProfile.Layout (m_renameProfile.GetBounds(), scaler);
+    m_deleteProfile.Layout (m_deleteProfile.GetBounds(), scaler);
+    m_joystickHeading.Layout (m_joystickHeading.GetBounds(), scaler);
+    m_buttonsHeading.Layout (m_buttonsHeading.GetBounds(), scaler);
 
     for (target = 0; target < kTargetCount; target++)
     {
-        m_targetLabel[target].SetDpi (dpi);
-        m_addRow[target].SetDpi      (dpi);
+        m_targetLabel[target].Layout (m_targetLabel[target].GetBounds(), scaler);
+        m_addRow[target].Layout (m_addRow[target].GetBounds(), scaler);
 
         for (const std::unique_ptr<DxuiComboBox> & row : m_rows[target])
         {
-            row->SetDpi (dpi);
+            row->Layout (row->GetBounds(), scaler);
         }
     }
 
     for (target = 0; target < kAxisCount; target++)
     {
-        m_invert[target].SetDpi     (dpi);
-        m_response[target].SetDpi   (dpi);
-        m_speedLabel[target].SetDpi (dpi);
-        m_speed[target].SetDpi      (dpi);
+        m_invert[target].Layout (m_invert[target].GetBounds(), scaler);
+        m_response[target].Layout (m_response[target].GetBounds(), scaler);
+        m_speedLabel[target].Layout (m_speedLabel[target].GetBounds(), scaler);
+        m_speed[target].Layout (m_speed[target].GetBounds(), scaler);
     }
 
-    m_deadZoneLabel.SetDpi     (dpi);
-    m_deadZone.SetDpi          (dpi);
-    m_calibrationLabel.SetDpi  (dpi);
-    m_calibrationStatus.SetDpi (dpi);
-    m_calibrate.SetDpi         (dpi);
-    m_calibrationCancel.SetDpi (dpi);
-    m_useAutomatic.SetDpi      (dpi);
-    m_reset.SetDpi             (dpi);
+    m_deadZoneLabel.Layout (m_deadZoneLabel.GetBounds(), scaler);
+    m_deadZone.Layout (m_deadZone.GetBounds(), scaler);
+    m_calibrationLabel.Layout (m_calibrationLabel.GetBounds(), scaler);
+    m_calibrationStatus.Layout (m_calibrationStatus.GetBounds(), scaler);
+    m_calibrate.Layout (m_calibrate.GetBounds(), scaler);
+    m_calibrationCancel.Layout (m_calibrationCancel.GetBounds(), scaler);
+    m_useAutomatic.Layout (m_useAutomatic.GetBounds(), scaler);
+    m_reset.Layout (m_reset.GetBounds(), scaler);
 
     RebuildChoices();
     Refresh();
@@ -875,7 +874,7 @@ int ControllersPage::GetModeWidthPx (const DxuiDpiScaler & scaler) const
         labels.push_back (PlayerModeRules::GetAutomaticModeLabel (mode));
     }
 
-    measure.SetDpi   (scaler.GetDpi());
+    measure.Layout   (measure.GetBounds(), scaler);
     measure.SetItems (labels);
 
     return (int) std::ceil (measure.GetFitWidthPx (*text));
@@ -1475,16 +1474,16 @@ int ControllersPage::LayOutSharedWarning (
     IDxuiTextRenderer     * text,
     const DxuiDpiScaler   & scaler)
 {
-    DxuiInfoBanner  & banner   = m_sharedWarning[target];
-    std::wstring      notice   = IsTargetShown (target) ? MakeSharedNotice (TargetAt (target)) : std::wstring();
-    bool              isNew    = !notice.empty() && notice != banner.GetText();
-    int               heightPx = 0;
+    DxuiInfoBar   & banner   = m_sharedWarning[target];
+    std::wstring    notice   = IsTargetShown (target) ? MakeSharedNotice (TargetAt (target)) : std::wstring();
+    bool            isNew    = !notice.empty() && notice != banner.GetText();
+    int             heightPx = 0;
 
 
 
     banner.SetText    (notice);
     banner.SetVisible (!notice.empty());
-    banner.SetDpi     (scaler.GetDpi());
+    banner.Layout (banner.GetBounds(), scaler);
 
     if (notice.empty())
     {
@@ -2955,7 +2954,7 @@ void ControllersPage::EnsureRows (size_t target, size_t count)
         });
 
         rows[row]->SetPopupHost (m_popupHost);
-        rows[row]->SetDpi       (m_lastScaler.GetDpi());
+        rows[row]->Layout (rows[row]->GetBounds(), m_lastScaler);
         m_tables[target].Adopt  (*rows[row]);
     }
 }

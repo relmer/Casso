@@ -81,7 +81,7 @@ namespace DebuggerPaneFindTests
     public:
         PaneFindWindow (const CassoTheme & theme, IDebuggerWindowHost & host)
         {
-            m_theme = &theme;
+            m_look.SetTheme (&theme);
             m_host  = &host;
         }
 
@@ -121,7 +121,7 @@ namespace DebuggerPaneFindTests
         {
             DxuiKeyEvent  ev = { DxuiKeyEventKind::Down, vk, false, false, ctrl, false };
 
-            return OnKey (ev) || RouteMappedKey (ev);
+            return OnKey (ev) || GetKeyRouter().RouteMappedKey (ev);
         }
 
         void  Type (const std::wstring & text)
@@ -131,7 +131,7 @@ namespace DebuggerPaneFindTests
                 DxuiKeyEvent  down  = { DxuiKeyEventKind::Down, (WPARAM) (ch == L' ' ? VK_SPACE : towupper (ch)), false, false, false, false };
                 DxuiKeyEvent  typed = { DxuiKeyEventKind::Char, (WPARAM) ch, false, false, false, false };
 
-                (void) (OnKey (down) || RouteMappedKey (down));
+                (void) (OnKey (down) || GetKeyRouter().RouteMappedKey (down));
                 (void) OnKey (typed);
             }
         }
@@ -181,6 +181,28 @@ namespace DebuggerPaneFindTests
             Assert::IsFalse  (window.GetFindWidgets().IsOpen(), L"hides the bar");
             Assert::IsFalse  (window.GetFindWidgets().GetBox()->IsVisible());
             Assert::IsTrue   (window.GetFocused() == window.GetSourceGroup().GetDocument (0).GetView(), L"and the keys go back to the document");
+        }
+
+
+        //  Escape closes the pane's find bar with the focus back in the pane,
+        //  as after a click in the document.
+        TEST_METHOD (EscapeInThePaneClosesItsFindBar)
+        {
+            CassoTheme      theme  = CassoTheme::MakeSkeuomorphic();
+            PaneFindHost    host;
+            PaneFindWindow  window (theme, host);
+
+
+
+            window.Build();
+            window.FocusControl (window.GetSourceGroup().GetDocument (0).GetView());
+            window.Press ('F', true);
+            window.Type  (L"sta");
+            window.FocusControl (window.GetSourceGroup().GetDocument (0).GetView());
+
+            Assert::IsTrue  (window.GetFindWidgets().IsOpen(), L"the bar is open, the focus in the document");
+            Assert::IsTrue  (window.Press (VK_ESCAPE), L"Escape");
+            Assert::IsFalse (window.GetFindWidgets().IsOpen(), L"hides the bar");
         }
 
 

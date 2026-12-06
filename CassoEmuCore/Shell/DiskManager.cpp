@@ -6,8 +6,13 @@
 #include "Core/MemoryBus.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
 #include "Shell/MachineHost.h"
+#include "Core/TextEncoding.h"
 #include "Devices/Disk/DiskImage.h"
 #include "Devices/Disk/DiskImageStore.h"
+#include "Devices/Disk/Store/DiskFlusher.h"
+#include "Devices/Disk/Store/DiskBayTable.h"
+#include "Devices/Disk/Store/DiskSourceFormat.h"
+#include "Devices/Disk/Store/DiskStoreMessages.h"
 #include "Devices/Disk/Win32ImageWatcher.h"
 #include "Devices/Disk/WriteProtectChange.h"
 #include "Seams/Win32DiskFileIo.h"
@@ -158,7 +163,7 @@ HRESULT DiskManager::ToggleImageWriteProtect (int drive)
     //  A command that arrives on this thread behind live changes nothing.
     isLive = !m_diskStore.IsFlushHeld() && !m_diskStore.IsReplaying();
     CBRFEx (isLive, HRESULT_FROM_WIN32 (ERROR_INVALID_STATE),
-            EhmNotifyUser (DiskStoreText::FormatBehindLiveWriteProtectMessage (drive).c_str()));
+            EhmNotifyUser (DiskStoreMessages::FormatBehindLiveWriteProtectMessage (drive).c_str()));
 
     image = m_diskStore.GetImage (6, drive);
     CBREx (image != nullptr, HRESULT_FROM_WIN32 (ERROR_NOT_READY));
@@ -169,7 +174,7 @@ HRESULT DiskManager::ToggleImageWriteProtect (int drive)
     job->wide      = fs::path (job->path).wstring();
     job->imageFlag = image->GetWriteProtectInfo().imageFlag;
 
-    hr = DiskImageStore::GetSourceFormatByExtension (job->path, job->format);
+    hr = DiskSourceFormat::GetSourceFormatByExtension (job->path, job->format);
     CHR (hr);
 
     m_diskStore.GetIoQueue().Post ([this, job] { job->hr = m_fileSystem.GetReadOnlyAttribute (job->wide, job->isReadOnly); },
@@ -213,7 +218,7 @@ void DiskManager::PlanWriteProtectToggle (const shared_ptr<WriteProtectToggle> &
 
         if (job->plan.changesAttribute && job->plan.protecting)
         {
-            m_diskStore.Flush (6, job->drive, [this, job] (HRESULT hrSave)
+            m_diskStore.GetFlusher().Flush (6, job->drive, [this, job] (HRESULT hrSave)
             {
                 job->hr = hrSave;
 
@@ -298,7 +303,7 @@ void DiskManager::SetWriteProtectFlag (const shared_ptr<WriteProtectToggle> & jo
     }
     else
     {
-        m_diskStore.SetImageWriteProtect (6, job->drive, job->plan.protecting, [this, job] (HRESULT hrFlag)
+        m_diskStore.GetFlusher().SetImageWriteProtect (6, job->drive, job->plan.protecting, [this, job] (HRESULT hrFlag)
         {
             job->hr          = hrFlag;
             job->isCompleted = SUCCEEDED (hrFlag);
@@ -423,7 +428,8 @@ DriveStatusChange DiskManager::PublishDriveStatus (bool isActivityDue)
 //  MountCommandLineDisks
 //
 //  Resolves the per-drive image to mount: explicit command-line path
-//  wins, otherwise the last-session registry remembers it. A missing
+//  wins, otherwise the last-session registry remembers it, except on a
+//  temporary machine. A missing
 //  remembered file is cleared on the spot (FR-047) so a moved or
 //  deleted image stops resurrecting every launch.
 //
@@ -436,10 +442,12 @@ void DiskManager::MountCommandLineDisks (
     HRESULT      hr            = S_OK;
     std::string  resolvedDisk1 = PathResolver::MakeAbsolutePath (disk1Path, m_workingDirectory);
     std::string  resolvedDisk2 = PathResolver::MakeAbsolutePath (disk2Path, m_workingDirectory);
+    bool         useSaved      = !m_machine.GetConfig().isTemporary && !m_currentMachineName.empty();
 
 
 
-    if (resolvedDisk1.empty() && !m_currentMachineName.empty())
+    // A temporary machine starts with only the image it was opened with.
+    if (resolvedDisk1.empty() && useSaved)
     {
         std::wstring  saved;
         HRESULT       hrRead = DiskSettings::ReadSavedDiskPath (m_userConfigStore, m_fileSystem,
@@ -461,7 +469,23 @@ void DiskManager::MountCommandLineDisks (
         }
     }
 
-    if (resolvedDisk2.empty() && !m_currentMachineName.empty())
+    // A saved drive 2 disk is cleared when the machine has no drive 2, such as
+    // a //c with its external drive disconnected. A drive connected later may
+    // not take the disk.
+    if (resolvedDisk2.empty() && useSaved && !m_diskStore.IsDriveAttached (6, 1))
+    {
+        std::wstring  saved;
+        HRESULT       hrRead = DiskSettings::ReadSavedDiskPath (m_userConfigStore, m_fileSystem,
+                                                                1, m_currentMachineName, saved);
+
+        if (hrRead == S_OK && !saved.empty())
+        {
+            HRESULT  hrClear = DiskSettings::WriteSavedDiskPath (
+                m_userConfigStore, m_fileSystem, 1, m_currentMachineName, std::wstring());
+            IGNORE_RETURN_VALUE (hrClear, S_OK);
+        }
+    }
+    else if (resolvedDisk2.empty() && useSaved)
     {
         std::wstring  saved;
         HRESULT       hrRead = DiskSettings::ReadSavedDiskPath (m_userConfigStore, m_fileSystem,
@@ -770,7 +794,7 @@ void DiskManager::EjectDiskInSlot6 (int drive)
     }
     else
     {
-        EhmNotifyUser (DiskStoreText::FormatBehindLiveEjectMessage (drive).c_str());
+        EhmNotifyUser (DiskStoreMessages::FormatBehindLiveEjectMessage (drive).c_str());
 
         if (m_diskStore.IsMounted (6, drive))
         {
@@ -823,7 +847,7 @@ void DiskManager::OnBayChange (int slot, int drive, BayChange change)
 
 
     //  Slot 6 is the only bay with a drive on screen; the store has eight.
-    if (slot != 6 || drive < 0 || drive >= DiskImageStore::kDriveCount)
+    if (slot != 6 || drive < 0 || drive >= DiskBayTable::kDriveCount)
     {
         return;
     }
@@ -833,13 +857,13 @@ void DiskManager::OnBayChange (int slot, int drive, BayChange change)
     //  the saved path go with the eject itself.
     if (change == BayChange::OutOfDrive || change == BayChange::BackInDrive)
     {
-        m_machine.ConnectDiskToController (slot, drive);
+        m_machine.GetStorage().ConnectDiskToController (slot, drive);
         return;
     }
 
     controller = FindSlot6Controller();
     image      = m_diskStore.GetImage (6, drive);
-    inserted   = (change != BayChange::Ejected);
+    inserted   = (change == BayChange::Inserted || change == BayChange::Swapped);
 
     //  Insert and swap sounds are held during the cold-boot mount window and a
     //  programmatic remount (reset / power-cycle rebuild); an eject sound
@@ -849,8 +873,12 @@ void DiskManager::OnBayChange (int slot, int drive, BayChange change)
 
     //  Re-point the controller at what the store now holds -- the new image on
     //  an insert or a swap, null on an eject, which restores the internal disk.
-    //  This sink replaces MachineHost's, so it makes the same call.
-    m_machine.ConnectDiskToController (slot, drive);
+    //  This sink replaces MachineHost's, so it makes the same call. A
+    //  restored state has the same image in the bay.
+    if (change != BayChange::Restored)
+    {
+        m_machine.GetStorage().ConnectDiskToController (slot, drive);
+    }
 
     //  Re-assert the effective write protection on a disk that just arrived:
     //  the user's per-drive preference plus the backing file's read-only state.
@@ -860,22 +888,23 @@ void DiskManager::OnBayChange (int slot, int drive, BayChange change)
     }
 
     //  The debug event fires whichever way the disk went, and is not held at
-    //  cold boot: the debug log is not something a launch should hide.
-    if (controller != nullptr)
+    //  cold boot: the debug log is not something a launch should hide. A
+    //  restored state doesn't move a disk.
+    if (controller != nullptr && change != BayChange::Restored)
     {
         if (inserted)
         {
-            controller->NotifyDiskInserted (drive);
+            controller->GetSignals().OnDiskInserted (drive);
         }
         else
         {
-            controller->NotifyDiskEjected (drive);
+            controller->GetSignals().OnDiskEjected (drive);
         }
     }
 
     //  The disk left, by a user eject, an eject an answer finished or a file
     //  that vanished: the next launch comes up with this drive empty.
-    if (!inserted && !m_currentMachineName.empty())
+    if (change == BayChange::Ejected && !m_currentMachineName.empty())
     {
         HRESULT  hrReg = DiskSettings::WriteSavedDiskPath (m_userConfigStore, m_fileSystem,
                                                            drive, m_currentMachineName, L"");
@@ -934,6 +963,9 @@ void DiskManager::PlayBayChangeEffects (int drive, BayChange change, bool suppre
 
             break;
 
+        case BayChange::Restored:
+            break;
+
         case BayChange::Swapped:
             if (!suppressFx)
             {
@@ -967,7 +999,7 @@ void DiskManager::PlayBayChangeEffects (int drive, BayChange change, bool suppre
 
 void DiskManager::RemountSlot6Disks()
 {
-    std::string  savedDisk[DiskImageStore::kDriveCount];
+    std::string  savedDisk[DiskBayTable::kDriveCount];
     HRESULT      hrMount = S_OK;
     int          drive   = 0;
 
@@ -981,13 +1013,13 @@ void DiskManager::RemountSlot6Disks()
         return;
     }
 
-    for (drive = 0; drive < DiskImageStore::kDriveCount; drive++)
+    for (drive = 0; drive < DiskBayTable::kDriveCount; drive++)
     {
         savedDisk[drive] = m_diskStore.GetSourcePath (6, drive);
     }
 
     m_programmaticRemount = true;
-    for (drive = 0; drive < DiskImageStore::kDriveCount; drive++)
+    for (drive = 0; drive < DiskBayTable::kDriveCount; drive++)
     {
         if (!savedDisk[drive].empty())
         {
@@ -1021,7 +1053,12 @@ HRESULT DiskManager::Mount (int slot, int drive, const std::wstring & path)
 
 
 
-    CBRAEx (slot == 6, E_INVALIDARG);
+    // Any other slot is a 3.5-inch drive's, inserted on the CPU thread.
+    if (slot != 6)
+    {
+        m_cpuManager.PostCommand (IDM_FLOPPY35_INSERT, std::format ("{} {} {}", slot, drive, TextEncoding::WideToUtf8 (path)));
+        BAIL_OUT_IF (true, S_OK);
+    }
 
     CBRAEx (drive == 0 || drive == 1, E_INVALIDARG);
 
@@ -1071,6 +1108,10 @@ void DiskManager::Eject (int slot, int drive)
     {
         if      (drive == 0) { command = IDM_DISK_EJECT1; }
         else if (drive == 1) { command = IDM_DISK_EJECT2; }
+    }
+    else
+    {
+        m_cpuManager.PostCommand (IDM_FLOPPY35_EJECT, std::format ("{} {}", slot, drive));
     }
 
     if (command != 0)

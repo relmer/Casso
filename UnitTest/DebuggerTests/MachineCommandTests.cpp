@@ -42,6 +42,8 @@ namespace DebuggerTests
         void     PasteText      (const std::wstring & text) override                 { pasted += text; }
         void     Exit           () override                                          { ++exits; }
 
+        size_t   GetPasteRemaining() override { return remaining; }
+
         bool     GetScreenText  (int & columns, std::vector<std::string> & rows) override
         {
             columns = screenColumns;
@@ -67,6 +69,7 @@ namespace DebuggerTests
         std::vector<std::string>                   screenRows    = { "]10 GR", "]RUN" };
         std::wstring                               shotPath;
         HRESULT                                    shotResult    = S_OK;
+        size_t                                     remaining     = 0;
     };
 
 
@@ -155,8 +158,29 @@ namespace DebuggerTests
             reply = rig.session.ExecuteLine ("PASTE \"bad \\q\"", CommandMode::AppleWin);
             Assert::AreEqual ((int) CommandStatus::Error, (int) reply.status, L"an escape it doesn't take");
 
+            reply = rig.session.ExecuteLine ("PASTE \"\"", CommandMode::AppleWin);
+            Assert::AreEqual ((int) CommandStatus::Error, (int) reply.status, L"empty text");
+        }
+
+
+
+        //  PASTE with no text reports the characters the guest hasn't read.
+        TEST_METHOD (PasteWithNoTextReportsWhatIsLeftToType)
+        {
+            Rig     rig;
+            Reply   reply;
+
+
+
+            rig.control.remaining = 12;
             reply = rig.session.ExecuteLine ("PASTE", CommandMode::AppleWin);
-            Assert::AreEqual ((int) CommandStatus::Error, (int) reply.status, L"no text");
+            Assert::AreEqual ((int) CommandStatus::Ok, (int) reply.status, TextEncoding::NarrowToWide (reply.error.detail).c_str());
+            Assert::AreEqual (std::string ("12 characters left to type."), std::get<MessageData> (reply.data).lines.at (0));
+            Assert::IsTrue   (rig.control.pasted.empty(), L"nothing typed");
+
+            rig.control.remaining = 0;
+            reply = rig.session.ExecuteLine ("PASTE", CommandMode::AppleWin);
+            Assert::AreEqual (std::string ("0 characters left to type."), std::get<MessageData> (reply.data).lines.at (0));
         }
 
 

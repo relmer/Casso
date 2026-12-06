@@ -3,6 +3,7 @@
 #include "Ui/Debugger/DebuggerViewState.h"
 #include "Ui/Debugger/PaneBarSlot.h"
 #include "Ui/Debugger/Panes/IDebuggerPane.h"
+#include "Ui/Debugger/Panes/ListValueFilters.h"
 
 class DebuggerPaneFrame;
 
@@ -23,7 +24,7 @@ class DebuggerPaneFrame;
 class ToolListPane : public IDebuggerPane
 {
 public:
-    ToolListPane (IDebuggerPaneHost & host, std::wstring id, std::wstring title);
+    ToolListPane (const DebuggerPaneParts & parts, std::wstring id, std::wstring title);
     ~ToolListPane() override;
 
     DxuiListView *               GetList        () const { return m_list; }
@@ -35,6 +36,11 @@ public:
     IDxuiControl               * GetContent     () const override;
     std::vector<IDxuiControl *>  GetControls    () const override { return { m_list }; }
     std::vector<DxuiListView *>  GetLists       () const override { return { m_list }; }
+    IDxuiFindTarget            * GetFindView    () const override { return m_list; }
+    DebuggerPaneFrame          * GetFindFrame   () const override { return m_frame.get(); }
+
+    //  One muted cell across the row.
+    static std::vector<DxuiListView::Cell>  MakeNote (const std::wstring & text);
 
 protected:
     //  Copy, for the rows selected in the list.
@@ -44,16 +50,21 @@ protected:
     //  the window has no file pickers.
     std::wstring                 PickSaveFile   (const wchar_t * filterName, const wchar_t * filter, const wchar_t * extension, const std::wstring & fileName);
 
-    //  One muted cell across the row.
-    static std::vector<DxuiListView::Cell>  MakeNote (const std::wstring & text);
-
     //  Scrolls to a row added since the last call.
     void                         ShowNewListRow ();
 
-    std::wstring                         m_id;
-    std::wstring                         m_title;
-    DxuiListView                       * m_list = nullptr;
-    std::unique_ptr<DebuggerPaneFrame>   m_frame;
+    //  The rows a menu's Delete acts on: every selected row when the one
+    //  clicked is among them, otherwise the one clicked. With no row given,
+    //  the selection.
+    std::vector<int>             GetActedRows   (int row) const;
+
+    DxuiWindow                          & m_paneWindow;
+    IPaneDialogs                        & m_paneDialogs;
+    IPaneRouting                        & m_paneRouting;
+    std::wstring                          m_id;
+    std::wstring                          m_title;
+    DxuiListView                        * m_list        = nullptr;
+    std::unique_ptr<DebuggerPaneFrame>    m_frame;
 };
 
 
@@ -90,18 +101,24 @@ public:
     {
         std::string  table;
         std::string  name;
-        Word         address   = 0;
-        bool         isHeading = false;
+        Word         address    = 0;
+        bool         isHeading  = false;
+        bool         isConstant = false;
     };
 
-    SymbolsPane (IDebuggerPaneHost & host, Kind kind);
+    //  The column a table's symbols are sorted by.
+    enum class Sort
+    {
+        Name,
+        Address,
+    };
+
+    SymbolsPane (const DebuggerPaneParts & parts, Kind kind);
 
     void                 Configure         () override;
     void                 Apply             (const DebuggerViewSnapshot & snapshot) override;
     bool                 AddMenuItems      (DxuiListView * list, int row, PaneMenuItems & items) override;
     bool                 RouteContentMouse (const DxuiMouseEvent & ev) override;
-    IDxuiFindTarget    * GetFindView       () const override { return m_list; }
-    DebuggerPaneFrame  * GetFindFrame      () const override { return m_frame.get(); }
     const Row          * GetRow            (int row) const;
 
     //  A table's heading opened or closed, by the table's name.
@@ -109,21 +126,32 @@ public:
 
     static bool          IsUserTable       (SymbolTableId table);
 
-    static std::vector<Row>                              GetRows  (const DebuggerViewSnapshot::SymbolsState & symbols, Kind kind, const std::set<std::string> & open);
+    //  Each table's symbols are sorted by sort, by name ignoring case or by
+    //  address, then by the other, in reverse when isReverse.
+    static std::vector<Row>                              GetRows  (const DebuggerViewSnapshot::SymbolsState & symbols, Kind kind, const std::set<std::string> & open,
+                                                                   Sort sort = Sort::Name, bool isReverse = false);
     static std::vector<std::vector<DxuiListView::Cell>>  GetCells (const DebuggerViewSnapshot::SymbolsState & symbols, const std::vector<Row> & rows, const std::set<std::string> & open);
 
 private:
     void  SaveTable    (const std::string & table);
     void  RebuildRows  ();
+    void  SortBy       (int column);
 
     //  The file a table was loaded from, or empty for a table filled any
     //  other way.
     static std::string  GetFileOf (const DebuggerViewSnapshot::SymbolsState & symbols, const std::string & table);
 
+    IPaneLayout                                                & m_paneLayout;
+    IPaneRouting                                               & m_paneRouting;
+    IPaneNavigator                                             & m_paneNavigator;
+    IPaneCommands                                              & m_paneCommands;
+    const LatestSnapshot                                       & m_latest;
     Kind                                                         m_kind;
     std::shared_ptr<const DebuggerViewSnapshot::SymbolsState>    m_symbols;
     std::vector<Row>                                             m_rows;
     std::set<std::string>                                        m_open;   // the tables whose headings are open
+    Sort                                                         m_sort          = Sort::Name;
+    bool                                                         m_isReverse     = false;
 };
 
 
@@ -134,19 +162,21 @@ private:
 //
 //  BookmarksPane
 //
-//  The bookmarks, each its number, its address and the symbol there.
-//  Activating one moves the disassembly to its address.
+//  The bookmarks, each its number, its address and the symbol there, sorted
+//  by the heading last clicked. Activating one moves the disassembly to its
+//  address.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 class BookmarksPane : public ToolListPane
 {
 public:
-    explicit BookmarksPane (IDebuggerPaneHost & host);
+    explicit BookmarksPane (const DebuggerPaneParts & parts);
 
     void  Configure    () override;
     void  Apply        (const DebuggerViewSnapshot & snapshot) override;
     bool  AddMenuItems (DxuiListView * list, int row, PaneMenuItems & items) override;
+    bool  RouteEditKey (const DxuiKeyEvent & ev, IDxuiControl * focused) override;
 
     //  The bookmark a row has, none for no such row.
     std::optional<DebuggerViewSnapshot::WatchLine>  GetBookmark (int row) const;
@@ -158,8 +188,26 @@ public:
     //  from the last to the first; none when there are none.
     static std::optional<Word>  GetNext (const std::vector<DebuggerViewSnapshot::WatchLine> & bookmarks, Word from, bool isBackward);
 
+    //  The bookmarks in a column's order: by number, by address, or by the
+    //  symbol's text ignoring case; backward with `isReverse`, and as given
+    //  for no column. Bookmarks that compare equal stay in the order given.
+    static std::vector<DebuggerViewSnapshot::WatchLine>  GetSorted (std::vector<DebuggerViewSnapshot::WatchLine>   bookmarks,
+                                                                     const DebuggerViewSnapshot::SymbolsState     * symbols, int column, bool isReverse);
+
 private:
-    std::vector<DebuggerViewSnapshot::WatchLine>      m_bookmarks;
+    void  SortBy     (int column);
+
+    //  The bookmarks of the rows, from the highest number down, so no clear
+    //  moves another one's number first.
+    void  DeleteRows (const std::vector<int> & rows);
+
+    IPaneLayout                                   & m_paneLayout;
+    IPaneNavigator                                & m_paneNavigator;
+    IPaneCommands                                 & m_paneCommands;
+    const LatestSnapshot                          & m_latest;
+    std::vector<DebuggerViewSnapshot::WatchLine>    m_bookmarks;
+    int                                             m_sort          = -1;
+    bool                                            m_isReverse     = false;
 };
 
 
@@ -170,7 +218,8 @@ private:
 //
 //  DataBlocksPane
 //
-//  The ranges marked as data, each its name, its range and its kind.
+//  The ranges marked as data, each its name, its range and its kind, sorted
+//  by the heading last clicked and filtered by kind from the Kind heading.
 //  Activating one moves the disassembly to its first address.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -178,17 +227,92 @@ private:
 class DataBlocksPane : public ToolListPane
 {
 public:
-    explicit DataBlocksPane (IDebuggerPaneHost & host);
+    explicit DataBlocksPane (const DebuggerPaneParts & parts);
 
     void  Configure    () override;
     void  Apply        (const DebuggerViewSnapshot & snapshot) override;
     bool  AddMenuItems (DxuiListView * list, int row, PaneMenuItems & items) override;
+    bool  RouteEditKey (const DxuiKeyEvent & ev, IDxuiControl * focused) override;
 
     //  The block a row has, none for no such row.
     std::optional<DataBlockEntry>  GetBlock (int row) const;
 
     static std::vector<std::vector<DxuiListView::Cell>>  GetCells (const std::vector<DataBlockEntry> & blocks);
 
+    //  The blocks in a column's order: by name ignoring case, by first
+    //  address, or by the kind's text; backward with `isReverse`, and as
+    //  given for no column. Blocks that compare equal stay in the order given.
+    static std::vector<DataBlockEntry>  GetSorted   (std::vector<DataBlockEntry> blocks, int column, bool isReverse);
+    static const wchar_t              * GetKindText (DataBlockKind kind);
+
+    //  The directive that marks a range of a block's kind, as DB4 or ASC.
+    static std::string                  GetDirective (const DataBlockEntry & block);
+
+    //  The Kind heading's filter.
+    ListValueFilters                  & GetFilters  () { return m_filters; }
+
 private:
+    static constexpr size_t  kKindColumn = 2;
+
+    void  SortBy     (int column);
+    void  DeleteRows (const std::vector<int> & rows);
+    void  Rename     (const DataBlockEntry & block);
+
+    IPaneDialogs                 & m_paneDialogs;
+    IPaneLayout                  & m_paneLayout;
+    IPaneNavigator               & m_paneNavigator;
+    IPaneCommands                & m_paneCommands;
+    const LatestSnapshot         & m_latest;
     std::vector<DataBlockEntry>    m_blocks;
+    ListValueFilters               m_filters;
+    int                            m_sort          = -1;
+    bool                           m_isReverse     = false;
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StepFiltersPane
+//
+//  The step filter: the routines and ranges a step into goes over rather
+//  than into, each a routine's name or a range, then its addresses. Add step
+//  filter... adds a symbol or a range the user types; Delete removes the
+//  rows selected. Activating one moves the disassembly to its first address.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+class StepFiltersPane : public ToolListPane
+{
+public:
+    explicit StepFiltersPane (const DebuggerPaneParts & parts);
+
+    void  Configure    () override;
+    void  Apply        (const DebuggerViewSnapshot & snapshot) override;
+    bool  AddMenuItems (DxuiListView * list, int row, PaneMenuItems & items) override;
+    bool  RouteEditKey (const DxuiKeyEvent & ev, IDxuiControl * focused) override;
+
+    //  Add step filter...: SKIP for a symbol's name, an address or a range the
+    //  user types; a name must be a symbol.
+    void  AddFilter    ();
+
+    //  The entry a row has, none for no such row.
+    std::optional<StepFilterEntry>  GetEntry (int row) const;
+
+    static std::vector<std::vector<DxuiListView::Cell>>  GetCells (const std::vector<StepFilterEntry> & entries);
+
+    //  An address in hex, or two apart at a period, as SKIP takes a range;
+    //  false for anything else.
+    static bool  TryParseRange (const std::wstring & text, Word & first, Word & last);
+
+private:
+    void                 DeleteRows (const std::vector<int> & rows);
+    std::optional<Word>  FindSymbol (const std::wstring & name) const;
+
+    IPaneNavigator                & m_paneNavigator;
+    IPaneCommands                 & m_paneCommands;
+    const LatestSnapshot          & m_latest;
+    std::vector<StepFilterEntry>    m_entries;
 };

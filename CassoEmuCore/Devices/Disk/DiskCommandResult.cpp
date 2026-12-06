@@ -30,6 +30,23 @@ void DiskCommandResult::Fail (const std::string  & imagePath,
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DiskCommandResult::FailAction
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskCommandResult::FailAction (const std::string  & imagePath,
+                                    const std::string  & action,
+                                    const std::string  & reason)
+{
+    Fail (imagePath, std::string(), std::format ("Unable to {}: {}", action, reason));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DiskCommandResult::FormatFailure
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -51,4 +68,21 @@ std::string DiskCommandResult::FormatFailure (
     text += ": " + reason;
 
     return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskCommandResult::FailBadValue
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskCommandResult::FailBadValue (const char * summary)
+{
+    diagnostics    += summary;
+    exitStatus      = kNoOutput;
+    badCommandLine  = true;
 }

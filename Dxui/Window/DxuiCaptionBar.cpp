@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "DxuiCaptionBar.h"
+#include "Core/DxuiTextElide.h"
 #include "Render/IDxuiPainter.h"
 #include "Render/IDxuiTextRenderer.h"
 #include "Theme/IDxuiTheme.h"
@@ -119,11 +120,57 @@ void DxuiCaptionBar::SetSystemHwnd (HWND hwnd)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DxuiCaptionBar::SetTitle (const std::wstring & title)
+void DxuiCaptionBar::SetTitle (const std::wstring & title, size_t markAt)
+{
+    SetTitle (title, markAt <= title.size() ? std::vector<size_t> { markAt } : std::vector<size_t>());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetTitle
+//
+//  Positions past the title's end are dropped.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiCaptionBar::SetTitle (const std::wstring & title, const std::vector<size_t> & marks)
 {
     DXUI_ASSERT_UI_THREAD();
 
     m_title = title;
+    m_marks.clear();
+
+    for (size_t at : marks)
+    {
+        if (at <= title.size())
+        {
+            m_marks.push_back (at);
+        }
+    }
+
+    std::sort (m_marks.begin(), m_marks.end());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetTitleChips
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiCaptionBar::SetTitleChips (std::vector<DxuiTitleChip> chips)
+{
+    DXUI_ASSERT_UI_THREAD();
+
+    m_chips = std::move (chips);
+    m_chipRectsPx.clear();
 }
 
 
@@ -318,6 +365,67 @@ void DxuiCaptionBar::Layout (const RECT & boundsDip, const DxuiDpiScaler & scale
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  GetTooltipAt
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const wchar_t * DxuiCaptionBar::GetTooltipAt (POINT clientPx, RECT & anchorPx) const
+{
+    int  chip = GetTitleChipAt (clientPx);
+
+
+
+    if (chip >= 0)
+    {
+        anchorPx = m_chipRectsPx[(size_t) chip];
+
+        return m_chips[(size_t) chip].tip.empty() ? nullptr : m_chips[(size_t) chip].tip.c_str();
+    }
+
+    if (!m_titleCut || !PtInRect (&m_titleRectPx, clientPx))
+    {
+        return nullptr;
+    }
+
+    anchorPx = m_titleRectPx;
+
+    return m_title.c_str();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetTitleChipAt
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DxuiCaptionBar::GetTitleChipAt (POINT clientPx) const
+{
+    int     found = -1;
+    size_t  i     = 0;
+
+
+
+    for (i = 0; found < 0 && i < m_chipRectsPx.size() && i < m_chips.size(); i++)
+    {
+        if (PtInRect (&m_chipRectsPx[i], clientPx))
+        {
+            found = (int) i;
+        }
+    }
+
+    return found;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Paint
 //
 //  Host-owned mode: gradient fill + app icon + title text, then the
@@ -330,31 +438,36 @@ void DxuiCaptionBar::Layout (const RECT & boundsDip, const DxuiDpiScaler & scale
 void DxuiCaptionBar::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
 {
     constexpr float    kTitleFontDip     = 14.0f;
-    constexpr float    kTitlePadDip      = 14.0f;
-    constexpr float    kIconPadFraction  = 0.18f;
 
 
 
-    RECT   b             = {};
-    float  xPx           = 0.0f;
-    float  yPx           = 0.0f;
-    float  wPx           = 0.0f;
-    float  hPx           = 0.0f;
-    float  iconPadPx     = 0.0f;
-    float  iconSizePx    = 0.0f;
-    float  textLeftPx    = 0.0f;
-    float  textOffsetPx  = 0.0f;
-    float  titleWidthPx  = 0.0f;
-    float  fontPx        = 0.0f;
-    float  buttonStripPx = 0.0f;
-    int    buttonCount   = 0;
+    RECT          b             = {};
+    float         xPx           = 0.0f;
+    float         yPx           = 0.0f;
+    float         wPx           = 0.0f;
+    float         hPx           = 0.0f;
+    float         iconPadPx     = 0.0f;
+    float         iconSizePx    = 0.0f;
+    float         textLeftPx    = 0.0f;
+    float         textOffsetPx  = 0.0f;
+    float         titleWidthPx  = 0.0f;
+    float         fontPx        = 0.0f;
+    float         buttonStripPx = 0.0f;
+    float         chipsPx       = 0.0f;
+    float         drawnPx       = 0.0f;
+    int           buttonCount   = 0;
+
+    std::vector<float>  chipWidthsPx;
 
 
 
     DXUI_ASSERT_UI_THREAD();
 
+    m_chipRectsPx.clear();
+
     if (!m_renderCaption)
     {
+        m_titleCut = false;
         DxuiPanel::Paint (painter, text, theme);
         return;
     }
@@ -367,9 +480,9 @@ void DxuiCaptionBar::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, co
 
     painter.FillGradientRect (xPx, yPx, wPx, hPx, theme.TitleBarTop(), theme.TitleBarBottom());
 
-    iconPadPx    = hPx * kIconPadFraction;
+    iconPadPx    = hPx * s_kIconPadFraction;
     iconSizePx   = hPx - iconPadPx * 2.0f;
-    textOffsetPx = m_scaler.ToPxf (kTitlePadDip);
+    textOffsetPx = m_scaler.ToPxf (s_kTitlePadDip);
 
     if (iconSizePx > 0.0f && !m_iconPixels.empty() && m_iconW > 0 && m_iconH > 0)
     {
@@ -379,7 +492,7 @@ void DxuiCaptionBar::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, co
                                                yPx + iconPadPx,
                                                iconSizePx, iconSizePx);
         IGNORE_RETURN_VALUE (hrIcon, S_OK);
-        textOffsetPx = m_scaler.ToPxf (kTitlePadDip) + iconSizePx + iconPadPx;
+        textOffsetPx = m_scaler.ToPxf (s_kTitlePadDip) + iconSizePx + iconPadPx;
     }
 
     buttonCount   = (m_minBtn ? 1 : 0) + (m_maxBtn ? 1 : 0) + (m_closeBtn ? 1 : 0);
@@ -387,29 +500,298 @@ void DxuiCaptionBar::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, co
     buttonStripPx += (m_accessory != nullptr && m_accessory->IsVisible()) ? m_scaler.ToPxf ((float) m_accessoryWidthDip) : 0.0f;
 
     textLeftPx   = xPx + textOffsetPx;
-    titleWidthPx = wPx - textOffsetPx - buttonStripPx - m_scaler.ToPxf (kTitlePadDip);
+    titleWidthPx = wPx - textOffsetPx - buttonStripPx - m_scaler.ToPxf (s_kTitlePadDip);
     if (titleWidthPx < 0.0f)
     {
         titleWidthPx = 0.0f;
     }
 
-    fontPx = m_scaler.ToPxf (kTitleFontDip);
+    fontPx  = m_scaler.ToPxf (kTitleFontDip);
+    chipsPx = FitChips (text, titleWidthPx - m_scaler.ToPxf (s_kMinTitleDip), chipWidthsPx);
+    drawnPx = PaintTitle (painter, text, theme, RECT { std::lround (textLeftPx), std::lround (yPx), std::lround (textLeftPx + titleWidthPx - chipsPx), std::lround (yPx + hPx) }, fontPx);
 
-    {
-        HRESULT  hrText = text.DrawString (m_title.c_str(),
-                                           textLeftPx,
-                                           yPx,
-                                           titleWidthPx,
-                                           hPx,
-                                           theme.CaptionForeground(),
-                                           fontPx,
-                                           kTitleFamily,
-                                           DxuiTextHAlign::Left,
-                                           DxuiTextVAlign::Center);
-        IGNORE_RETURN_VALUE (hrText, S_OK);
-    }
+    PaintChips (painter, text, theme, textLeftPx + drawnPx, yPx, hPx, fontPx, chipWidthsPx);
 
     DxuiPanel::Paint (painter, text, theme);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PaintTitle
+//
+//  One line, as Windows draws a caption. Each unsaved-changes dot in
+//  m_marks always has its room, with a gap before it and one after it. A
+//  title too long for the rest is cut in the middle with an ellipsis: the
+//  text before the first dot first, then each later piece in turn until
+//  the title fits. Returns the width drawn, where the chips start.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+float DxuiCaptionBar::PaintTitle (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, const RECT & areaPx, float fontPx)
+{
+    constexpr float  kDotFraction = 0.45f;
+    constexpr float  kGapFraction = 0.35f;
+
+
+
+    float                      leftPx   = (float) areaPx.left;
+    float                      topPx    = (float) areaPx.top;
+    float                      widthPx  = (float) (areaPx.right - areaPx.left);
+    float                      heightPx = (float) (areaPx.bottom - areaPx.top);
+    float                      dotPx    = fontPx * kDotFraction;
+    float                      gapPx    = fontPx * kGapFraction;
+    float                      markPx   = gapPx + dotPx + gapPx;
+    float                      roomPx   = std::max (0.0f, widthPx - markPx * (float) m_marks.size());
+    float                      totalPx  = 0.0f;
+    float                      x        = leftPx;
+    size_t                     start    = 0;
+    std::vector<std::wstring>  pieces;
+    std::vector<float>         widths;
+    std::wstring               shown;
+    HRESULT                    hr       = S_OK;
+
+
+
+    //  The pieces of the title between the dots, before the first and after
+    //  the last.
+    for (size_t at : m_marks)
+    {
+        pieces.push_back (m_title.substr (start, at - start));
+        start = at;
+    }
+
+    pieces.push_back (m_title.substr (start));
+
+    for (const std::wstring & piece : pieces)
+    {
+        widths.push_back (MeasureTitle (text, piece, fontPx));
+        totalPx += widths.back();
+    }
+
+    for (size_t i = 0; i < pieces.size() && totalPx > roomPx; i++)
+    {
+        totalPx  -= widths[i];
+        pieces[i] = FitTitle (text, pieces[i], fontPx, std::max (0.0f, roomPx - totalPx));
+        widths[i] = MeasureTitle (text, pieces[i], fontPx);
+        totalPx  += widths[i];
+    }
+
+    for (const std::wstring & piece : pieces)
+    {
+        shown += piece;
+    }
+
+    m_titleCut    = shown != m_title;
+    m_titleRectPx = areaPx;
+
+    for (size_t i = 0; i < pieces.size(); i++)
+    {
+        hr = text.DrawString (pieces[i].c_str(), x, topPx, std::max (0.0f, leftPx + widthPx - x), heightPx, theme.CaptionForeground(), fontPx, kTitleFamily, DxuiTextHAlign::Left, DxuiTextVAlign::Center);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+
+        x += widths[i];
+
+        if (i < m_marks.size())
+        {
+            painter.FillCircle (x + gapPx + dotPx / 2.0f, topPx + heightPx / 2.0f, dotPx / 2.0f, theme.ErrorForeground());
+            x += markPx;
+        }
+    }
+
+    return std::min (widthPx, x - leftPx);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FitChips
+//
+//  The width of each chip that fits in the room, in order. Chips are left
+//  out from the last until the rest fit. Returns the width they take with
+//  the gap before each.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+float DxuiCaptionBar::FitChips (IDxuiTextRenderer & text, float roomPx, std::vector<float> & outWidthsPx) const
+{
+    float  padPx   = m_scaler.ToPxf (s_kChipPadDip);
+    float  gapPx   = m_scaler.ToPxf (s_kChipGapDip);
+    float  fontPx  = m_scaler.ToPxf (s_kChipTextDip);
+    float  totalPx = 0.0f;
+
+
+
+    outWidthsPx.clear();
+
+    for (const DxuiTitleChip & chip : m_chips)
+    {
+        outWidthsPx.push_back (MeasureTitle (text, chip.text, fontPx) + padPx * 2.0f);
+        totalPx += gapPx + outWidthsPx.back();
+    }
+
+    while (!outWidthsPx.empty() && totalPx > roomPx)
+    {
+        totalPx -= gapPx + outWidthsPx.back();
+        outWidthsPx.pop_back();
+    }
+
+    return outWidthsPx.empty() ? 0.0f : totalPx;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetChipTopPx
+//
+//  The chip's top in the caption: the chip's text is centered in the chip,
+//  and the chip is placed so that text's baseline is on the baseline of the
+//  title, which is centered in the caption. A chip that would cross the
+//  caption's edge is moved inside it, and with no font metrics the chip is
+//  centered.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+float DxuiCaptionBar::GetChipTopPx (IDxuiTextRenderer & text, float topPx, float heightPx, float titleFontPx, float chipPx, float chipFontPx)
+{
+    HRESULT  hr             = S_OK;
+    float    titleLinePx    = 0.0f;
+    float    titleBasePx    = 0.0f;
+    float    chipLinePx     = 0.0f;
+    float    chipBasePx     = 0.0f;
+    float    baselinePx     = 0.0f;
+    float    chipTopPx      = topPx + (heightPx - chipPx) / 2.0f;
+
+
+
+    hr = text.GetLineMetrics (titleFontPx, kTitleFamily, DxuiFontWeight::Normal, titleLinePx, titleBasePx);
+    CHR (hr);
+
+    hr = text.GetLineMetrics (chipFontPx, kTitleFamily, DxuiFontWeight::Normal, chipLinePx, chipBasePx);
+    CHR (hr);
+
+    baselinePx = topPx + (heightPx - titleLinePx) / 2.0f + titleBasePx;
+    chipTopPx  = baselinePx - chipBasePx - (chipPx - chipLinePx) / 2.0f;
+    chipTopPx  = std::clamp (chipTopPx, topPx, std::max (topPx, topPx + heightPx - chipPx));
+
+Error:
+    return chipTopPx;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PaintChips
+//
+//  Each chip that fits, after the gap that follows the title: a rounded
+//  button fill, outlined and lettered in the accent for an Info chip, as
+//  the disk inspector's status bar draws its chips. The chips sit where
+//  their text's baseline is on the title's baseline, inside the caption.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiCaptionBar::PaintChips (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, float leftPx, float topPx, float heightPx, float titleFontPx, const std::vector<float> & widthsPx)
+{
+    float     gapPx   = m_scaler.ToPxf (s_kChipGapDip);
+    float     chipPx  = m_scaler.ToPxf (s_kChipHeightDip);
+    float     fontPx  = m_scaler.ToPxf (s_kChipTextDip);
+    float     xPx     = leftPx;
+    float     yPx     = GetChipTopPx (text, topPx, heightPx, titleFontPx, chipPx, fontPx);
+    bool      isInfo  = false;
+    uint32_t  ink     = 0;
+    uint32_t  outline = 0;
+    HRESULT   hr      = S_OK;
+    size_t    i       = 0;
+
+
+
+    for (i = 0; i < widthsPx.size() && i < m_chips.size(); i++)
+    {
+        isInfo  = m_chips[i].kind == DxuiTitleChipKind::Info;
+        ink     = isInfo ? theme.Accent() : theme.CaptionForeground();
+        outline = isInfo ? ink : theme.ButtonBorder();
+        xPx    += gapPx;
+
+        painter.FillRoundedRect    (xPx, yPx, widthsPx[i], chipPx, chipPx / 2.0f, theme.ButtonIdle());
+        painter.OutlineRoundedRect (xPx, yPx, widthsPx[i], chipPx, chipPx / 2.0f, m_scaler.ToPxf (1.0f), outline);
+
+        hr = text.DrawString (m_chips[i].text.c_str(), xPx, yPx, widthsPx[i], chipPx, ink, fontPx, kTitleFamily, DxuiTextHAlign::Center, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+
+        m_chipRectsPx.push_back (RECT { std::lround (xPx), std::lround (yPx), std::lround (xPx + widthsPx[i]), std::lround (yPx + chipPx) });
+        xPx += widthsPx[i];
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MeasureTitle
+//
+////////////////////////////////////////////////////////////////////////////////
+
+float DxuiCaptionBar::MeasureTitle (IDxuiTextRenderer & text, const std::wstring & value, float fontPx)
+{
+    float    widthPx  = 0.0f;
+    float    heightPx = 0.0f;
+    HRESULT  hr       = S_OK;
+
+
+
+    if (!value.empty())
+    {
+        hr = text.MeasureString (value.c_str(), fontPx, kTitleFamily, widthPx, heightPx);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
+
+    return widthPx;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FitTitle
+//
+//  Part of the title cut in the middle to the room, or only the ellipsis
+//  when the room is narrower than that.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DxuiCaptionBar::FitTitle (IDxuiTextRenderer & text, const std::wstring & value, float fontPx, float roomPx)
+{
+    static constexpr wchar_t  kEllipsis[] = L"\x2026";
+
+
+
+    std::wstring  fitted = value;
+
+
+
+    if (!value.empty() && MeasureTitle (text, value, fontPx) > roomPx)
+    {
+        fitted = (roomPx <= MeasureTitle (text, kEllipsis, fontPx)) ? std::wstring (kEllipsis)
+                                                                    : DxuiTextElide::ToWidth (text, value, fontPx, kTitleFamily, roomPx, DxuiElide::Middle);
+    }
+
+    return fitted;
 }
 
 
@@ -437,6 +819,11 @@ DxuiHitTestKind DxuiCaptionBar::ClassifyHit (POINT clientDip) const
     bool             classified = false;
 
 
+
+    if (IsOverIcon (clientDip))
+    {
+        return DxuiHitTestKind::SystemMenu;
+    }
 
     n = GetChildCount();
 
@@ -469,6 +856,36 @@ DxuiHitTestKind DxuiCaptionBar::ClassifyHit (POINT clientDip) const
     }
 
     return kind;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsOverIcon
+//
+//  The icon as Paint places it, when the caption is drawn here.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiCaptionBar::IsOverIcon (POINT clientDip) const
+{
+    RECT   b    = GetBounds();
+    float  h    = (float) (b.bottom - b.top);
+    float  pad  = h * s_kIconPadFraction;
+    float  left = (float) b.left + s_kTitlePadDip;
+    float  size = h - pad * 2.0f;
+
+
+
+    if (!m_renderCaption || m_iconPixels.empty() || size <= 0.0f)
+    {
+        return false;
+    }
+
+    return clientDip.x >= left && clientDip.x < left + size && clientDip.y >= b.top && clientDip.y < b.bottom;
 }
 
 

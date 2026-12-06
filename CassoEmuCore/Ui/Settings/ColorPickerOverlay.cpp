@@ -139,7 +139,6 @@ void ColorPickerOverlay::Layout (const RECT & panelRect, const DxuiDpiScaler & s
     int   controlsX = x + labelW;
     int   by        = top + dialogH - pad - rowH;
     int   bx        = left + dialogW - pad - btnW;
-    UINT  dpi       = scaler.GetDpi();
 
 
 
@@ -148,7 +147,7 @@ void ColorPickerOverlay::Layout (const RECT & panelRect, const DxuiDpiScaler & s
     m_dialogRect = MakeRect (left, top, dialogW, dialogH);
 
     m_title.SetRect (MakeRect (x, y, dialogW - pad * s_kDialogPadCount, rowH));
-    m_title.SetText (L"Custom text color");
+    m_title.SetText (m_titleText);
     m_title.SetFontSizeDip (s_kTitleFontDip);
     m_title.SetFontWeight (DxuiFontWeight::SemiBold);
     m_title.SetTextRole (DxuiTextRole::Heading);
@@ -199,17 +198,17 @@ void ColorPickerOverlay::Layout (const RECT & panelRect, const DxuiDpiScaler & s
     m_ok.SetLabel     (L"OK");
     m_ok.SetVariant   (DxuiButton::Variant::Primary);
 
-    m_title.SetDpi    (dpi);
-    m_hueLabel.SetDpi (dpi);
-    m_satLabel.SetDpi (dpi);
-    m_valLabel.SetDpi (dpi);
-    m_hexLabel.SetDpi (dpi);
-    m_hue.SetDpi      (dpi);
-    m_sat.SetDpi      (dpi);
-    m_val.SetDpi      (dpi);
-    m_hex.SetDpi      (dpi);
-    m_ok.SetDpi       (dpi);
-    m_cancel.SetDpi   (dpi);
+    m_title.Layout (m_title.GetBounds(), scaler);
+    m_hueLabel.Layout (m_hueLabel.GetBounds(), scaler);
+    m_satLabel.Layout (m_satLabel.GetBounds(), scaler);
+    m_valLabel.Layout (m_valLabel.GetBounds(), scaler);
+    m_hexLabel.Layout (m_hexLabel.GetBounds(), scaler);
+    m_hue.Layout (m_hue.GetBounds(), scaler);
+    m_sat.Layout (m_sat.GetBounds(), scaler);
+    m_val.Layout (m_val.GetBounds(), scaler);
+    m_hex.Layout (m_hex.GetBounds(), scaler);
+    m_ok.Layout (m_ok.GetBounds(), scaler);
+    m_cancel.Layout (m_cancel.GetBounds(), scaler);
 
     m_hue.SetOnChange ([this] (float v) { m_h = v;                 SyncFromHsv(); });
     m_sat.SetOnChange ([this] (float v) { m_s = v / s_kPercentMax; SyncFromHsv(); });

@@ -75,29 +75,30 @@ public:
     // The read amplifier's window: with no transition in this many cells it
     // has no signal to hold its gain on and turns noise into random bits. The
     // disk inspector marks the same stretches, so the two share the number.
-    static constexpr int    kHeadWindowCells      = 4;
+    static constexpr int       kHeadWindowCells = 4;
+    static constexpr uint32_t  kFakeBitSeed     = 0x2545F491u;
 
     Disk2NibbleEngine();
     ~Disk2NibbleEngine() override;
 
-    void       SetDiskImage (DiskImage * disk);
-    void       SetMotorOn (bool on);
-    void       SetWriteMode (bool q7);
-    void       SetShiftLoadMode (bool q6);
-    void       SetCurrentTrack (int track);
-    void       Reset();
+    void  SetDiskImage     (DiskImage * disk);
+    void  SetMotorOn       (bool on);
+    void  SetWriteMode     (bool q7);
+    void  SetShiftLoadMode (bool q6);
+    void  SetCurrentTrack  (int track);
+    void  Reset            ();
 
-    bool       IsMotorOn() const { return m_motorOn; }
-    bool       IsWriteMode() const { return m_writeMode; }
-    int        GetCurrentTrack() const { return m_currentTrack; }
-    size_t     GetBitPosition() const { return m_bitPos; }
+    bool    IsMotorOn       () const { return m_motorOn; }
+    bool    IsWriteMode     () const { return m_writeMode; }
+    int     GetCurrentTrack () const { return m_currentTrack; }
+    size_t  GetBitPosition  () const { return m_bitPos; }
 
     // Lifetime nibble I/O counters, read on the CPU thread by the drive
     // status publisher. The read counter increments once per assembled
     // nibble (LSS "byte ready" rising edge); the write counter increments on
     // each CPU latch write while in write mode.
-    uint64_t   GetReadNibbles() const { return m_readNibbles; }
-    uint64_t   GetWriteNibbles() const { return m_writeNibbles; }
+    uint64_t  GetReadNibbles  () const { return m_readNibbles; }
+    uint64_t  GetWriteNibbles () const { return m_writeNibbles; }
 
     // Diagnostic / test peek at the current data latch contents. ReadLatch
     // is itself a pure sample (no side effect), so this is identical to
@@ -109,15 +110,34 @@ public:
     // Only for a drive that is not writing.
     uint8_t    PeekLatchAfter (uint32_t cpuCycles) const;
 
+    // A copy for peeks, with no write open, so nothing it does is written to
+    // the image; and the copy run on by cpuCycles more cycles of reading. A copy
+    // run on twice is where one run on by the sum is. Only for a drive that
+    // is not writing.
+    Disk2NibbleEngine  MakePeekCopy    () const;
+    void               AdvancePeekCopy (uint32_t cpuCycles);
+
+    // Whether the drive is where `other` is, in everything a run on from
+    // there reads: its disk, track, motor and modes, the bit under the head,
+    // the sequencer and its latch, and the weak-bit generator.
+    bool               IsSameReadState (const Disk2NibbleEngine & other) const;
+
     // The next `count` nibbles the latch will assemble, read on a copy of the
     // engine, so the drive and its latch do not move; isRandom is set when
     // any bit came from the rule for long runs without a transition. Fewer
     // come back when the disk does not turn. Only for a drive not writing.
     void       PeekNibbles (int count, std::vector<Byte> & outNibbles, bool & outIsRandom) const;
 
-    void       Tick (uint32_t cpuCycles);
-    uint8_t    ReadLatch();
-    void       WriteLatch (uint8_t value);
+    void     Tick       (uint32_t cpuCycles);
+    uint8_t  ReadLatch  ();
+    void     WriteLatch (uint8_t value);
+
+    // One bit cell for an IWM, which has a shift register in place of the
+    // sequencer: returns 1 when the read head finds a transition in the
+    // cell, and with `isWriting` writes `bit` to it instead. A flux track
+    // moves on by the cell's eight sequencer clocks.
+    uint8_t    StepCell        (bool isWriting, uint8_t bit);
+    void       CountReadNibble () { m_readNibbles++; }
 
     // Passive-watcher hook: returns true exactly once per fully-
     // assembled MSB-set nibble. ReadLatch is a pure sample with no
@@ -142,7 +162,7 @@ public:
     HRESULT    LoadState (StateReader & reader) override;
 
     static constexpr uint32_t  kStateTag           = IMachineState::MakeTag ('D', '2', 'E', 'N');
-    static constexpr uint16_t  kStateVersion       = 2;
+    static constexpr uint16_t  kStateVersion       = 3;
     static constexpr uint16_t  kOldestStateVersion = 2;   // version 1 was never released
     // Puts any write the drive is in the middle of on a flux track into the
     // track now. A write to a flux track is held until it ends -- write mode
@@ -151,10 +171,13 @@ public:
     void       CommitPendingWrite() override;
 
     // Diagnostic / test peek at the flux timeline, in 1/45-tick units.
-    uint64_t   GetFluxTime() const { return m_fluxNow; }
-    uint64_t   GetLastFluxPulseClock() const { return m_fluxPulseClock; }
-    uint64_t   GetFluxPulseCount() const { return m_fluxPulseCount; }
-    bool       IsOnFluxTrack() const { return m_isFluxSlot; }
+    uint64_t  GetFluxTime           () const { return m_fluxNow; }
+    uint64_t  GetLastFluxPulseClock () const { return m_fluxPulseClock; }
+    uint64_t  GetFluxPulseCount     () const { return m_fluxPulseCount; }
+    bool      IsOnFluxTrack         () const { return m_isFluxSlot; }
+    int       GetSlot               () const { return m_slot; }
+    double    GetAngle              () const;
+    size_t    GetCurrentTrackBits   () const;
 
     // Flux time is kept in exact units of 1/45 of a 125 ns tick. The master
     // clock is 14.31818 MHz = 315/22 MHz, the CPU runs at 1/14 of it (45/44
@@ -226,29 +249,23 @@ private:
         0xDD, 0x4D, 0xE0, 0xE0, 0x0A, 0x0A, 0x0A, 0x0A, 0x88, 0x88, 0x08, 0x08, 0x88, 0x88, 0x08, 0x08  // F
     };
 
-    void       StepLss();
+    void     StepLss            ();
 
     //  StepLss's steps: the read pulse for this clock, the sequencer's
     //  command and next state, and the bit cell's write and head motion.
-    uint8_t    SampleReadPulse (bool readClock, bool hasTrack);
-    void       RunSequencer (uint8_t pulse);
-    void       StepBitCell (bool hasTrack);
+    uint8_t  SampleReadPulse    (bool readClock, bool hasTrack);
+    void     RunSequencer       (uint8_t pulse);
+    void     StepBitCell        (bool hasTrack);
 
-    //  Creates the track under the head for a write over a position with no
-    //  data, where the disk has a reserved slot. Returns whether there is a
-    //  track under the head.
-    bool       TryCreateTrackUnderHead();
-
-    uint8_t    ApplyHeadWindow (uint8_t inBit);
-    uint8_t    NextWeakBit();
-    size_t     GetCurrentTrackBits() const;
-    void       ResolveSlot();
-    void       RefreshSlot();
-    double     GetAngle() const;
-    void       PlaceHead (double angle);
-    void       SeekFlux (double angle);
-    uint8_t    StepFluxPulse();
-    void       RecordFluxWriteBit (uint8_t bit);
+    uint8_t  ApplyHeadWindow    (uint8_t inBit);
+    uint8_t  NextFakeBit        ();
+    void     ResolveSlot        ();
+    void     RefreshSlot        ();
+    void     PlaceHead          (double angle);
+    void     SeekFlux           (double angle);
+    uint8_t  StepFluxPulse      ();
+    void     RecordFluxWriteBit (uint8_t bit);
+    void     PrepareWrite       ();
 
     // The flux playback and held-write fields of a saved state, read and
     // checked before any of them is committed.
@@ -279,6 +296,9 @@ protected:
     bool         m_shiftLoadMode = false;
     size_t       m_bitPos        = 0;
 
+    // Whether the write under way has its slot from the disk yet.
+    bool         m_isWritePrepared = false;
+
     // Logic State Sequencer registers. m_lssState is the 4-bit P6
     // sequencer state (high nibble of the ROM command); m_lssClock is
     // the 0..7 bit-cell clock; m_readLatch is the 8-bit data register
@@ -293,17 +313,11 @@ protected:
     uint8_t      m_bus           = 0;
     bool         m_latchIsFresh  = false;
 
-    // MC3470 read-amplifier model (mirrors AppleWin's FloppyDrive::
-    // m_headWindow). Sliding 4-bit window of the most-recent bit cells
-    // read off the surface. When all four are zero (unformatted region
-    // or intentional weak-bit gap), the amplifier "floats" and the
-    // output bit is randomized (~30% chance of a 1). Otherwise the
-    // output is the bit read on the previous call -- a one-bit pipeline
-    // delay through the head. Both behaviors are required for fidelity
-    // with WOZ protection schemes that key off unformatted-region read
-    // variability (Karateka RWTS18, Lode Runner, etc.).
+    // The MC3470 read amplifier's window of the last 4 bit cells, and the
+    // generator state for the fake bits read when all 4 are empty.
+    // ApplyHeadWindow has the model.
     uint8_t      m_headWindow     = 0;
-    uint32_t     m_weakRngState   = 0xDEADBEEFu;
+    uint32_t     m_fakeBitState   = kFakeBitSeed;
 
     // Lifetime nibble I/O counters (increment on CPU read of $C0EC
     // when MSB-set, and on CPU write of $C0ED in write mode). Surfaced

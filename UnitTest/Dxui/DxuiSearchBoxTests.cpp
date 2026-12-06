@@ -39,7 +39,6 @@ public:
         DxuiSearchBox  s;
         RECT           rc = { 0, 0, s_kBoxW, s_kBoxH };
 
-        s.SetDpi (96);
         s.SetRect (rc);
         return s;
     }

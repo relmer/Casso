@@ -97,7 +97,7 @@ public:
         sectors = GuestSession::DecodeThroughTheDrive (*store.GetImage (kSlot6, kDrive2), live);
         Assert::AreEqual (0, live.GetUnrecoveredCount(), L"every sector on the disk in the drive reads");
 
-        AssertSucceeded (store.Flush (kSlot6, kDrive2), L"the disk saves");
+        AssertSucceeded (store.GetFlusher().Flush (kSlot6, kDrive2), L"the disk saves");
         Assert::IsFalse (saved.empty(), L"to the file");
 
         reloaded.LoadFromBytes (DiskFormat::Nib, saved, kNibPath);

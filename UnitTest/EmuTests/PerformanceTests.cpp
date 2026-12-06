@@ -1,9 +1,11 @@
 #include "Pch.h"
+#include "Machines/Apple2/Common/NibbleFormat.h"
 #include "TestMachine.h"
 #include "Devices/Disk/DiskImageStore.h"
 #include "Devices/Disk/DriveStatus.h"
+#include "Devices/Disk/Store/ExternalChangeMonitor.h"
+#include "Devices/Disk/Store/DiskBayTable.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
-#include "Machines/Apple2/Common/NibblizationLayer.h"
 #include "Shell/DriveStatusPublisher.h"
 #include "Machines/Apple2/Common/Disk2NibbleEngine.h"
 #include "FluxTestImages.h"
@@ -121,8 +123,8 @@ public:
         }
 
         machine.PowerCycle();
-        machine.RunCycles  (kColdBootCycles);
-        machine.RunCycles  (kPerfWarmupCycles);
+        machine.GetRunner().RunCycles (kColdBootCycles);
+        machine.GetRunner().RunCycles (kPerfWarmupCycles);
 
         freqHz = QpcFrequencyHz();
         if (freqHz <= 0)
@@ -132,7 +134,7 @@ public:
         }
 
         QueryPerformanceCounter (&startQpc);
-        machine.RunCycles (kPerfMeasureCycles);
+        machine.GetRunner().RunCycles (kPerfMeasureCycles);
         QueryPerformanceCounter (&endQpc);
 
         outElapsedMs = ElapsedMs (startQpc.QuadPart, endQpc.QuadPart, freqHz);
@@ -227,13 +229,13 @@ public:
     //  it can ever have.
     static void  FillEveryBay (DiskImageStore & store)
     {
-        std::vector<Byte>  image (NibblizationLayer::kImageByteSize, 0x00);
+        std::vector<Byte>  image (NibbleFormat::kImageByteSize, 0x00);
         int                slot  = 0;
         int                drive = 0;
 
-        for (slot = 0; slot < DiskImageStore::kSlotCount; slot++)
+        for (slot = 0; slot < DiskBayTable::kSlotCount; slot++)
         {
-            for (drive = 0; drive < DiskImageStore::kDriveCount; drive++)
+            for (drive = 0; drive < DiskBayTable::kDriveCount; drive++)
             {
                 HRESULT  hr = store.MountFromBytes (slot, drive, "perf.dsk",
                                                     DiskFormat::Dsk, image);
@@ -283,14 +285,14 @@ public:
         //  the first walk's page faults.
         for (i = 0; i < 1000; i++)
         {
-            store.ApplyPendingReload();
+            store.GetChangeMonitor().ApplyPendingReload();
         }
 
         QueryPerformanceCounter (&startQpc);
 
         for (i = 0; i < kIdleProbeCalls; i++)
         {
-            store.ApplyPendingReload();
+            store.GetChangeMonitor().ApplyPendingReload();
         }
 
         QueryPerformanceCounter (&endQpc);
@@ -417,7 +419,7 @@ public:
         DiskImageStore       & store            = machine.GetDiskStore();
         Disk2Controller      * controller       = machine.GetRefs().diskController;
         DriveStatusPublisher   publisher;
-        std::vector<Byte>      image (NibblizationLayer::kImageByteSize, 0x00);
+        std::vector<Byte>      image (NibbleFormat::kImageByteSize, 0x00);
         int64_t                freqHz           = QpcFrequencyHz();
         double                 idleNs           = 0.0;
         double                 activityNs       = 0.0;

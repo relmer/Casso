@@ -51,23 +51,6 @@ DxuiSearchBox::DxuiSearchBox()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  SetDpi
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void DxuiSearchBox::SetDpi (UINT dpi)
-{
-    m_scaler.SetDpi (dpi);
-    m_input.SetDpi (dpi);
-    RelayoutInput();
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  SetRect
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -214,9 +197,19 @@ void DxuiSearchBox::OnMouseMove (int x, int y)
 bool DxuiSearchBox::OnKey (WPARAM vk)
 {
     std::wstring  before   = m_input.GetText();
-    bool          consumed = m_input.OnKey (vk);
+    bool          consumed = false;
 
 
+
+    if (vk == VK_RETURN && m_submit)
+    {
+        consumed = m_submit();
+    }
+
+    if (!consumed)
+    {
+        consumed = m_input.OnKey (vk);
+    }
 
     if (m_input.GetText() != before)
     {
@@ -338,8 +331,7 @@ void DxuiSearchBox::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text) con
 void DxuiSearchBox::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
 {
     SetBounds (boundsDip);
-    m_scaler.SetDpi (scaler.GetDpi());
-    m_input.SetDpi (scaler.GetDpi());
+    m_scaler = scaler;
     RelayoutInput();
 }
 
@@ -408,6 +400,7 @@ void DxuiSearchBox::Tick (int64_t nowMs)
 
     if (m_glyphShown != prev)
     {
+        DxuiFrameRequest::NoteNow();
         RelayoutInput();
     }
 }
@@ -517,7 +510,7 @@ void DxuiSearchBox::RelayoutInput()
         r.right = r.left;
     }
 
-    m_input.SetRect (r);
+    m_input.Layout (r, m_scaler);
 }
 
 

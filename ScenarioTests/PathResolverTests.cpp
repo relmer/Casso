@@ -27,7 +27,7 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  -- a machine found in a development tree must load ROMs from that tree
 //  rather than from an installed copy elsewhere.
 //
-//  This file has the case that creates %LOCALAPPDATA%\Casso. The rest are in
+//  This file has the case that creates the data folder. The rest are in
 //  the unit suite's PathResolverTests.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -38,23 +38,23 @@ public:
 
     ////////////////////////////////////////////////////////////////////////////
     //
-    //  BuildSearchPaths_ReturnsLocalAppDataOnly
+    //  BuildSearchPaths_ReturnsTheDataFolderOnly
     //
-    //  Casso uses a single asset directory; exeDir / cwd parameters
+    //  Casso uses a single asset directory, the data folder; exeDir / cwd parameters
     //  are accepted for compat but no longer contribute search paths.
     //
     ////////////////////////////////////////////////////////////////////////////
 
-    TEST_METHOD (BuildSearchPaths_ReturnsLocalAppDataOnly)
+    TEST_METHOD (BuildSearchPaths_ReturnsTheDataFolderOnly)
     {
         auto paths = PathResolver::BuildSearchPaths (fs::path ("C:/app/bin"),
                                                      fs::path ("C:/project"));
 
-        // The single element is %LOCALAPPDATA%\Casso\, which depends on
+        // The single element is the data folder, which depends on
         // the test host. We only assert that the legacy fallback dirs
         // do NOT appear.
         Assert::AreEqual ((size_t) 1, paths.size(),
-            L"BuildSearchPaths now returns exactly one entry (localappdata)");
+            L"BuildSearchPaths now returns exactly one entry (the data folder)");
         for (const auto & p : paths)
         {
             Assert::AreNotEqual (fs::path ("C:/app/bin").wstring(),  p.wstring());

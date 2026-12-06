@@ -3,6 +3,7 @@
 #include "Core/JsonValue.h"
 
 class IChannelClient;
+struct ChannelClient;
 
 
 
@@ -60,14 +61,24 @@ public:
     McpChannel & operator= (const McpChannel &) = delete;
 
     //  The hello record Casso sent in reply, or false when none arrived.
-    bool  Hello    (DWORD timeoutMs, std::string & record);
+    //  `client` sets the file access of the commands sent after it.
+    bool  Hello    (DWORD timeoutMs, const ChannelClient & client, std::string & record);
 
-    //  `budget` is the cycle limit of a run the line starts.
-    void  Execute  (const std::string & line, const std::string & mode, uint64_t budget, DWORD timeoutMs, McpChannelResult & result);
+    //  `budget` is the cycle limit of a run the line starts; `overwrite`
+    //  lets a write the line makes replace a file that exists.
+    void  Execute  (const std::string & line, const std::string & mode, uint64_t budget, bool overwrite, DWORD timeoutMs, McpChannelResult & result);
 
     //  A line that starts a run with no budget, its reply waited for and its
     //  stop not: the machine runs on as it does after the debugger's Go.
     void  Start    (const std::string & line, const std::string & mode, DWORD timeoutMs, McpChannelResult & result);
+
+    //  A line that doesn't start a run, such as a status poll, omitted from
+    //  the console's log of this client's calls.
+    void  Query    (const std::string & line, DWORD timeoutMs, McpChannelResult & result);
+
+    //  The tool called and its arguments as JSON text, for Casso's console.
+    //  Its reply isn't waited for.
+    bool  LogCall  (const std::string & tool, const JsonValue & arguments);
 
     bool  IsClosed () const;
 
@@ -89,6 +100,7 @@ private:
     };
 
     Wait  ReadUntil   (DWORD timeoutMs, const IsWantedFn & isWanted, JsonValue & found);
+    bool  Send        (int64_t id, const std::string & request, DWORD timeoutMs, JsonValue & reply, McpChannelResult & result);
     void  ReadReply   (const JsonValue & reply, McpChannelResult & result);
     void  PauseAfter  (int64_t causeId, McpChannelResult & result);
 

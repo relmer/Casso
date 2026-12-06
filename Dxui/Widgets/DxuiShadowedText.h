@@ -50,7 +50,6 @@ public:
     void  SetFontSizeDip (float sizeDip)             { m_fontSizeDip = sizeDip; }
     void  SetFontFace    (const wchar_t * face)      { m_fontFace = face; }
     void  SetTextColor   (uint32_t argb)             { m_textArgb = argb; }
-    void  SetDpi         (UINT dpi)                  { m_dpi = dpi; }
 
     // The whole line, shadow and ink together, 0 to 1, for a caller that
     // fades it in and out.
@@ -114,6 +113,13 @@ public:
     // worth keeping: the glow stays an edge treatment on a dense display
     // rather than one that grows with the display.
     static constexpr int    kGlowReachPx     = 10;
+
+    // The blurred shadow's growth of the ink, and its blur's standard
+    // deviation, as shares of kGlowReachPx: together the shadow fades out at
+    // about that distance from the ink.
+    static constexpr float  kShadowSpreadOfReach = 0.25f;
+    static constexpr float  kShadowBlurOfReach   = 0.30f;
+
     static constexpr float  kFontDip         = 13.0f;
 
     // Samples per ring. EIGHT, flat, which is the count the original drew and
@@ -127,7 +133,7 @@ private:
     const wchar_t *  m_fontFace        = nullptr;   // null = the theme's body face
     uint32_t         m_textArgb        = 0xFFFFFFFF;
     float            m_fontSizeDip     = kFontDip;
-    UINT             m_dpi             = 96;
+    DxuiDpiScaler    m_scaler;
     int              m_reachPx         = kGlowReachPx;
     DxuiTextHAlign   m_hAlign          = DxuiTextHAlign::Center;
     DxuiTextVAlign   m_vAlign          = DxuiTextVAlign::Center;

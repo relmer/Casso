@@ -9,7 +9,8 @@
 #include "Devices/Disk/DiskImageStore.h"
 #include "Devices/Disk/DriveStatus.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
-#include "Machines/Apple2/Common/NibblizationLayer.h"
+#include "Machines/Apple2/Common/NibbleFormat.h"
+#include "Machines/Apple2/Common/Nibblizer.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 #include "Shell/DriveStatusPublisher.h"
 
@@ -97,9 +98,9 @@ public:
 
         Assert::IsTrue (status != nullptr, L"Take is never null");
 
-        for (slot = 0; slot < DiskImageStore::kSlotCount; slot++)
+        for (slot = 0; slot < DiskBayTable::kSlotCount; slot++)
         {
-            for (drive = 0; drive < DiskImageStore::kDriveCount; drive++)
+            for (drive = 0; drive < DiskBayTable::kDriveCount; drive++)
             {
                 isAnyMounted = isAnyMounted || status->GetBay (slot, drive).isMounted;
             }
@@ -153,7 +154,7 @@ public:
     {
         Rig                                 rig;
         std::shared_ptr<const DriveStatus>  before;
-        std::vector<Byte>                   raw (NibblizationLayer::kImageByteSize, 0);
+        std::vector<Byte>                   raw (NibbleFormat::kImageByteSize, 0);
         HRESULT                             hr = S_OK;
 
 
@@ -177,7 +178,7 @@ public:
     TEST_METHOD (ABayChangeReportsBaysAndShowsTheDisk)
     {
         Rig                 rig;
-        std::vector<Byte>   raw (NibblizationLayer::kImageByteSize, 0);
+        std::vector<Byte>   raw (NibbleFormat::kImageByteSize, 0);
         HRESULT             hr = S_OK;
 
 
@@ -202,7 +203,7 @@ public:
     TEST_METHOD (AHeldStatusOutlivesTheEjectAndTheNextPublish)
     {
         Rig                                 rig;
-        std::vector<Byte>                   raw (NibblizationLayer::kImageByteSize, 0);
+        std::vector<Byte>                   raw (NibbleFormat::kImageByteSize, 0);
         std::shared_ptr<const DriveStatus>  taken;
         HRESULT                             hr = S_OK;
 
@@ -229,7 +230,7 @@ public:
     TEST_METHOD (EveryBayWriterMovesTheGeneration)
     {
         Rig                 rig;
-        std::vector<Byte>   raw (NibblizationLayer::kImageByteSize, 0);
+        std::vector<Byte>   raw (NibbleFormat::kImageByteSize, 0);
         std::vector<Byte>   saved;
         uint64_t            mediaId = 0;
         bool                changed = false;
@@ -257,18 +258,18 @@ public:
         hr = rig.store.Mount (s_kStatusSlot, s_kStatusDrive, "C:\\work\\a.woz");
         AssertSucceeded (hr, L"Mount the WOZ");
 
-        Step (rig, L"SetImageWriteProtect", [&] { hr = rig.store.SetImageWriteProtect (s_kStatusSlot, s_kStatusDrive, true); AssertSucceeded (hr, L"SetImageWriteProtect"); });
+        Step (rig, L"SetImageWriteProtect", [&] { hr = rig.store.GetFlusher().SetImageWriteProtect (s_kStatusSlot, s_kStatusDrive, true); AssertSucceeded (hr, L"SetImageWriteProtect"); });
 
-        hr = rig.store.SetImageWriteProtect (s_kStatusSlot, s_kStatusDrive, false);
+        hr = rig.store.GetFlusher().SetImageWriteProtect (s_kStatusSlot, s_kStatusDrive, false);
         AssertSucceeded (hr, L"SetImageWriteProtect off");
 
-        Step (rig, L"a flush, which clears the CRC mismatch", [&] { Dirty (rig.store); hr = rig.store.Flush (s_kStatusSlot, s_kStatusDrive); AssertSucceeded (hr, L"Flush"); });
+        Step (rig, L"a flush, which clears the CRC mismatch", [&] { Dirty (rig.store); hr = rig.store.GetFlusher().Flush (s_kStatusSlot, s_kStatusDrive); AssertSucceeded (hr, L"Flush"); });
 
         Step (rig, L"a conflict flush, which moves the bay to the copy", [&]
         {
             Dirty (rig.store);
             rig.modified["C:\\work\\a.woz"]++;
-            hr = rig.store.Flush (s_kStatusSlot, s_kStatusDrive);
+            hr = rig.store.GetFlusher().Flush (s_kStatusSlot, s_kStatusDrive);
             AssertSucceeded (hr, L"Flush over a changed file");
         });
 
@@ -300,7 +301,7 @@ public:
     {
 #if defined(_DEBUG)
         Rig                 rig;
-        std::vector<Byte>   raw (NibblizationLayer::kImageByteSize, 0);
+        std::vector<Byte>   raw (NibbleFormat::kImageByteSize, 0);
         HRESULT             hr = S_OK;
 
 
@@ -324,7 +325,7 @@ public:
     TEST_METHOD (MountedSourcesMatchTheStore)
     {
         Rig                                          rig;
-        std::vector<Byte>                            raw (NibblizationLayer::kImageByteSize, 0);
+        std::vector<Byte>                            raw (NibbleFormat::kImageByteSize, 0);
         std::vector<DiskImageStore::MountedSource>   expected;
         std::vector<DiskImageStore::MountedSource>   actual;
         size_t                                       i  = 0;
@@ -395,12 +396,12 @@ private:
     static std::vector<Byte> MakeWoz()
     {
         DiskImage          src;
-        std::vector<Byte>  sectors (NibblizationLayer::kImageByteSize, 0);
+        std::vector<Byte>  sectors (NibbleFormat::kImageByteSize, 0);
         std::vector<Byte>  woz;
 
 
 
-        AssertSucceeded (NibblizationLayer::NibblizeDsk (sectors, src));
+        AssertSucceeded (Nibblizer::NibblizeDsk (sectors, src));
         src.SetSourceFormat (DiskFormat::Woz);
         AssertSucceeded (WozLoader::Serialize (src, woz));
 
@@ -415,7 +416,7 @@ private:
 
 
 
-        hr = machine.SaveState (writer);
+        hr = machine.GetStateStream().SaveState (writer);
         AssertSucceeded (hr, L"SaveState");
 
         return writer.GetBytes();
@@ -428,6 +429,6 @@ private:
 
 
 
-        return machine.LoadState (reader);
+        return machine.GetStateStream().LoadState (reader);
     }
 };

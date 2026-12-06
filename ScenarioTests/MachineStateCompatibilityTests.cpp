@@ -1,10 +1,11 @@
 #include "Pch.h"
 #include "FixtureProvider.h"
-#include "Machines/Apple2/Common/NibblizationLayer.h"
+#include "Machines/Apple2/Common/NibbleFormat.h"
 #include "TestMachine.h"
 #include "Devices/Disk/DiskImageStore.h"
 #include "Shell/MachineStateFile.h"
 #include "HResultAssert.h"
+#include "Devices/Disk/Store/DiskFileCommit.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -122,7 +123,7 @@ private:
         AssertSucceeded (hr, std::format (L"{} loads into a {}", path.filename().wstring(), contents.machineName).c_str());
 
         before = machine->GetCpu()->GetTotalCycles();
-        machine->RunCycles (kOneSecondCycles);
+        machine->GetRunner().RunCycles (kOneSecondCycles);
 
         Assert::IsTrue (machine->GetCpu()->GetTotalCycles() >= before + kOneSecondCycles,
                         std::format (L"{} runs a second after it loads", path.filename().wstring()).c_str());
@@ -156,12 +157,12 @@ private:
             machine.GetRefs().diskController->SetExternalDisk (kDiskDrive, machine.GetDiskStore().GetImage (kDiskSlot, kDiskDrive));
         }
 
-        machine.RunCycles (kBootCycles);
+        machine.GetRunner().RunCycles (kBootCycles);
 
         hr = MachineStateFile::Build (machine, bytes, error);
         AssertSucceeded (hr, L"Build");
 
-        hr = DiskImageStore::WriteFileAtomically (path.string(), bytes);
+        hr = DiskFileCommit::WriteFileAtomically (path.string(), bytes);
         AssertSucceeded (hr, L"write the fixture");
     }
 
@@ -175,7 +176,7 @@ private:
         constexpr Word     kBootEntry  = 0x0801;
         constexpr size_t   kSectorSize = 256;
         constexpr size_t   kPatternMod = 251;
-        std::vector<Byte>  disk (NibblizationLayer::kImageByteSize, 0);
+        std::vector<Byte>  disk (NibbleFormat::kImageByteSize, 0);
         size_t             i           = 0;
 
 

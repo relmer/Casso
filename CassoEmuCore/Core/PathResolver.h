@@ -64,12 +64,19 @@ public:
     // working directory, which is process state.
     static std::string MakeAbsolutePath (const std::string & path, const std::string & baseDirectory);
 
-    // Returns %LOCALAPPDATA%\<appName>\, creating the directory if it
-    // doesn't already exist. Falls back to the %LOCALAPPDATA% env var
-    // and finally %USERPROFILE%\AppData\Local if SHGetKnownFolderPath
-    // fails (extremely rare on supported Windows). Empty path returned
-    // only if every fallback fails.
-    static fs::path GetLocalAppDataDir (const std::wstring & appName);
+    // The one folder this process reads and writes everything under, created
+    // when it doesn't exist. Chosen on the first call, the same afterward.
+    // CASSO_PROFILE_DIR, when set, is the folder. Otherwise an official build
+    // (signed, or running from an MSIX) uses %LOCALAPPDATA%\Casso, and any
+    // other build uses CassoData at its repo root, or beside the module when
+    // no repo is found. Empty only when an official build can't find
+    // %LOCALAPPDATA%. The rules are in DataFolderResolver.
+    static fs::path GetDataFolder ();
+
+    static constexpr const wchar_t * kpszProfileVariable = L"CASSO_PROFILE_DIR";
+
+    // Whether CASSO_PROFILE_DIR is set.
+    static bool     IsProfileFolderSet ();
 
     // Convert an absolute path to one relative to the executable
     // directory when the input lives under (or beside) the exe. Used
@@ -82,4 +89,17 @@ public:
     // Inverse of MakeExeRelativePath: relative entries are joined
     // with the exe directory; absolute entries pass through.
     static std::wstring ResolveExeRelativePath (const std::wstring & storedPath);
+
+    // A UNC path, or one on a drive letter mapped to a network share. A
+    // drive letter's kind is known locally, so the query never waits on the
+    // network.
+    static bool IsNetworkPath (const std::wstring & path);
+
+private:
+
+    static constexpr const wchar_t * kpszFallbackModuleName = L"Casso.exe";
+
+    static fs::path  ChooseDataFolder      ();
+    static fs::path  GetLocalAppDataFolder ();
+    static bool      HasGitEntry           (const fs::path & folder);
 };

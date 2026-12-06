@@ -3,12 +3,12 @@
 // To customize, copy it to Machines/<Name>/<Name>.json (any name
 // other than the embedded defaults) and edit that copy.
 {
-    "$cassoMachineVersion": 9,
+    "$cassoMachineVersion": 13,
     "name": "Apple //e Enhanced",
     "releaseYear": 1985,
     "timing": {
         "videoStandard": "ntsc",
-        "clockSpeed": 1022727,
+        "clockSpeed": 1020484,
         "cyclesPerScanline": 65
     },
     "systemRom": {
@@ -20,9 +20,13 @@
     },
     "slots": [
         { "slot": 1, "device": "parallel-printer", "capabilityFlag": "optional" },
-        { "slot": 2, "device": "super-serial-card", "firmware": "SSC.rom", "enabled": false },
+        { "slot": 2, "device": "super-serial-card", "firmware": "SSC.rom" },
         { "slot": 3, "device": "uthernet2", "capabilityFlag": "optional", "enabled": false },
         { "slot": 4, "device": "mockingboard-c" },
+        // The UniDisk 3.5 interface card with no drive attached. Add a
+        // UniDisk 3.5 to its connector to use one.
+        { "slot": 5, "device": "liron-card", "rom": "Liron.rom",
+          "ports": [ "" ] },
         // The Disk ][ Interface has two drive connectors whether or not both
         // are used, so the card always declares two ports. An empty string
         // detaches that drive without changing the card.

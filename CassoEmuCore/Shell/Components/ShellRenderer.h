@@ -72,6 +72,10 @@ public:
     ColorMode  GetColorMode () const          { return m_colorMode.load (std::memory_order_acquire); }
     void       SetColorMode (ColorMode mode)  { m_colorMode.store (mode, std::memory_order_release); }
 
+    //  The green monitor's color at full brightness from the theme; 0 is
+    //  pure green.
+    void       SetGreenMonitor (uint32_t argb) { m_greenMonitor.store (argb, std::memory_order_release); }
+
     // The CRT override key for one color mode of the monitor on the desk.
     const std::string &  GetCrtOverrideKey (size_t mode) const { return m_crtOverrideKeys[mode]; }
 
@@ -105,10 +109,10 @@ public:
     // speed; the Compute* signatures feed the dirty-tracked render gate that
     // skips re-rasterizing an unchanged screen (video RAM dirty + mode +
     // flash phase + color).
-    bool      ShouldPublishFrame  ();
-    uint32_t  ComputeVideoModeSig ();
-    bool      ComputeFlashOn      ();
-    uint64_t  ComputeColorSig     ();
+    bool      ShouldPublishFrame    ();
+    uint32_t  ComputeVideoModeSig   ();
+    bool      ComputeFlashOn        ();
+    uint64_t  ComputeColorSig       ();
     uint64_t  ComputeBeamOverlaySig ();
 
     // Draws a stopped machine's picture again when its colors changed, as
@@ -131,8 +135,8 @@ public:
     // color mode. Cached because resolving the monitor re-reads and re-parses
     // the machine JSON, and the render path needs a key every frame.
     // Refreshed only when the machine changes, on the UI thread.
-    void          RefreshCrtOverrideKeys ();
-    CrtResolved   ResolveCrtForCurrentMode () const;
+    void         RefreshCrtOverrideKeys   ();
+    CrtResolved  ResolveCrtForCurrentMode () const;
 
     // Accessor used by the Settings → Theme preview to copy the live
     // emulator framebuffer into the mock window. The UI framebuffer is
@@ -234,6 +238,9 @@ private:
 
     // Atomic flags (UI writes, CPU reads)
     atomic<ColorMode>             m_colorMode{ColorMode::Color};
+
+    // The theme's green monitor color; 0 is pure green.
+    atomic<uint32_t>              m_greenMonitor{0};
 
     // Joined "<monitorConfigName>/<mode>" keys, indexed by color mode. All
     // four are cached rather than just the active one, so a mode change needs

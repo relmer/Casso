@@ -64,7 +64,7 @@ public:
 
         for (const RecordedPaintCall & call : painter.Calls())
         {
-            if (call.kind == RecordedPaintKind::OutlineRoundedRect && call.width == 200.0f)
+            if (call.kind == RecordedPaintKind::OutlineRect && call.width == 200.0f)
             {
                 outlines++;
             }
@@ -163,6 +163,29 @@ public:
         Assert::AreEqual (5, tv.GetTopRow());
         tv.ScrollRows (-99);
         Assert::AreEqual (0, tv.GetTopRow());
+    }
+
+
+    //  A row half below the tree is clipped to the rows' area: its check box
+    //  and chevron are not drawn under the tree.
+    TEST_METHOD (Paint_ClipsARowHalfBelowTheTree)
+    {
+        DxuiTreeView          tv = MakeTallTree (10, 110);
+        MockDxuiPainter       painter;
+        MockDxuiTextRenderer  text;
+        MockDxuiTheme         theme;
+
+
+
+        tv.Paint (painter, text, theme);
+
+        for (const RecordedPaintCall & call : painter.Calls())
+        {
+            if (call.y + call.height > 110.0f)
+            {
+                Assert::IsTrue (call.isClipped && call.clip.bottom <= 110, L"a fill past the bottom of the tree is clipped to it");
+            }
+        }
     }
 
 
@@ -274,9 +297,12 @@ public:
 
         tv.Paint (painter, text, theme);
 
-        Assert::IsTrue (tv.OnLButtonDown (50, 5));
-        Assert::IsTrue (tv.OnLButtonUp   (50, 5));
-        Assert::IsTrue (tv.GetNodeAt (0)->checked, L"a Required row stays on");
+        tv.HighlightRow (1);
+
+        Assert::IsTrue   (tv.OnLButtonDown (50, 5));
+        Assert::IsTrue   (tv.OnLButtonUp   (50, 5));
+        Assert::IsTrue   (tv.GetNodeAt (0)->checked, L"a Required row stays on");
+        Assert::AreEqual (0, tv.GetHighlight(), L"a click on a Required row's label selects the row");
     }
 
     TEST_METHOD (Click_OnRequiredCheckbox_NoToggle)
@@ -323,6 +349,39 @@ public:
 
         Assert::IsTrue (tv.OnKey (VK_UP));
         Assert::AreEqual (1, tv.GetHighlight());
+    }
+
+    TEST_METHOD (HomeEndAndPageKeys_MoveTheHighlight)
+    {
+        DxuiTreeView               tv;
+        std::vector<DxuiTreeNode>  nodes;
+        RECT                       rect  = { 0, 0, 200, 100 };
+
+        for (int i = 0; i < 20; i++)
+        {
+            nodes.push_back (MakeNode (std::format (L"n{}", i).c_str(), DxuiTreeCapabilityFlag::Optional, false));
+        }
+
+        tv.SetRect      (rect);
+        tv.SetRowHeight (20);
+        tv.SetNodes     (std::move (nodes));
+        tv.SetFocused   (true);
+
+        Assert::IsTrue   (tv.OnKey (VK_END));
+        Assert::AreEqual (19, tv.GetHighlight());
+
+        Assert::IsTrue   (tv.OnKey (VK_PRIOR));
+        Assert::AreEqual (19 - (tv.GetRowCap() - 1), tv.GetHighlight(), L"a page is one row less than the rows in view");
+
+        Assert::IsTrue   (tv.OnKey (VK_HOME));
+        Assert::AreEqual (0, tv.GetHighlight());
+
+        Assert::IsTrue   (tv.OnKey (VK_NEXT));
+        Assert::AreEqual (tv.GetRowCap() - 1, tv.GetHighlight());
+
+        Assert::IsTrue   (tv.OnKey (VK_PRIOR));
+        Assert::IsTrue   (tv.OnKey (VK_PRIOR));
+        Assert::AreEqual (0, tv.GetHighlight(), L"Page Up stops at the first row");
     }
 
     TEST_METHOD (KeyboardToggle_OnlyAffectsInteractiveRow)
@@ -595,5 +654,258 @@ public:
         Assert::IsTrue   (tv.OnKey (VK_UP));
         Assert::AreEqual (std::wstring (L"casso:"), selected.back(), L"and so does Up");
         Assert::AreEqual (2, tv.FindRowById (L"pc:"));
+    }
+
+
+    static DxuiTreeNode MakeFolder (const wchar_t * id, std::vector<DxuiTreeNode> children = {}, bool expanded = false)
+    {
+        DxuiTreeNode  n;
+
+        n.id             = id;
+        n.label          = id;
+        n.children       = std::move (children);
+        n.childrenLoaded = !n.children.empty();
+        n.expanded       = expanded && !n.children.empty();
+        return n;
+    }
+
+
+    //  A folder as a provider returns it: its children not yet read.
+    static DxuiTreeNode MakeUnread (const wchar_t * id, const wchar_t * label = nullptr)
+    {
+        DxuiTreeNode  n;
+
+        n.id             = id;
+        n.label          = (label != nullptr) ? label : id;
+        n.childrenLoaded = false;
+        n.expanded       = false;
+        return n;
+    }
+
+
+    static std::vector<std::wstring> RowIds (const DxuiTreeView & tv)
+    {
+        std::vector<std::wstring>  ids;
+
+        for (int row = 0; row < tv.GetVisibleCount(); row++)
+        {
+            ids.push_back (tv.GetNodeAt (row) != nullptr ? tv.GetNodeAt (row)->id : std::wstring());
+        }
+
+        return ids;
+    }
+
+
+    //  A removable drive is a row at the top level and another under This PC,
+    //  with one id; a change to the drive's folder is shown in both.
+    TEST_METHOD (ReplaceChildren_ChangesEveryRowWithTheId)
+    {
+        DxuiTreeView               tv;
+        std::vector<DxuiTreeNode>  roots;
+        DxuiTreeNode               pc    = MakeUnread (L"pc");
+        DxuiTreeNode               drive = MakeUnread (L"H");
+        std::vector<DxuiTreeNode>  fresh;
+
+
+
+        drive.childrenLoaded = true;
+        drive.expanded       = true;
+        drive.children.push_back (MakeUnread (L"H\\old.dsk"));
+
+        pc.childrenLoaded = true;
+        pc.expanded       = true;
+        pc.children.push_back (drive);
+
+        roots.push_back (pc);
+        roots.push_back (drive);
+
+        tv.SetRect      (RECT { 0, 0, 200, 400 });
+        tv.SetRowHeight (20);
+        tv.SetNodes     (std::move (roots));
+
+        fresh.push_back (MakeUnread (L"H\\new.po"));
+
+        Assert::IsTrue (tv.ReplaceChildren (L"H", std::move (fresh)));
+        Assert::IsTrue (RowIds (tv) == std::vector<std::wstring> { L"pc", L"H", L"H\\new.po", L"H", L"H\\new.po" }, L"both rows of the drive have the new image");
+    }
+
+    TEST_METHOD (ReplaceChildren_OpensANodeAskedOpenBeforeItsChildrenWereRead)
+    {
+        DxuiTreeView               tv;
+        std::vector<DxuiTreeNode>  roots;
+        std::vector<DxuiTreeNode>  fresh;
+        bool                       reported = false;
+
+        roots.push_back (MakeUnread (L"lib"));
+
+        tv.SetRect          (RECT { 0, 0, 200, 400 });
+        tv.SetRowHeight     (20);
+        tv.SetNodes         (std::move (roots));
+        tv.SetChildProvider ([] (const std::wstring &) { return std::vector<DxuiTreeNode>(); });
+        tv.SetOnExpand      ([&reported] (const std::wstring &, bool expanded) { reported = reported || expanded; });
+
+        tv.SetRowExpanded (tv.FindRowById (L"lib"), true);
+        Assert::IsFalse (tv.FindNodeById (L"lib")->expanded, L"Nothing is under it yet, so it stays closed");
+
+        fresh.push_back (MakeUnread (L"docs"));
+        Assert::IsTrue (tv.ReplaceChildren (L"lib", std::move (fresh)));
+
+        Assert::IsTrue (tv.FindNodeById (L"lib")->expanded, L"Its children arriving open it, so one click does it");
+        Assert::IsTrue (reported, L"and the host hears it opened");
+    }
+
+
+    TEST_METHOD (ReplaceChildren_KeepsWhatIsOpenAndTakesTheNewLabels)
+    {
+        DxuiTreeView               tv;
+        std::vector<DxuiTreeNode>  roots;
+        std::vector<DxuiTreeNode>  fresh;
+
+        roots.push_back (MakeFolder (L"a", { MakeFolder (L"a1", { MakeFolder (L"a1x") }, true), MakeFolder (L"a2") }, true));
+        roots.push_back (MakeFolder (L"b"));
+
+        tv.SetRect      (RECT { 0, 0, 200, 400 });
+        tv.SetRowHeight (20);
+        tv.SetNodes     (std::move (roots));
+
+        fresh.push_back (MakeUnread (L"a0"));
+        fresh.push_back (MakeUnread (L"a1", L"renamed"));
+
+        Assert::IsTrue (tv.ReplaceChildren (L"a", std::move (fresh)));
+
+        Assert::IsTrue   (std::vector<std::wstring> { L"a", L"a0", L"a1", L"a1x", L"b" } == RowIds (tv),
+                          L"A child that stays keeps its open folders; one that went takes its rows with it");
+        Assert::AreEqual (std::wstring (L"renamed"), tv.FindNodeById (L"a1")->label, L"and each row shows what was read");
+    }
+
+
+    TEST_METHOD (ReplaceChildren_MovesTheHighlightToTheParentOfANodeThatWent)
+    {
+        DxuiTreeView               tv;
+        std::vector<DxuiTreeNode>  roots;
+        std::vector<DxuiTreeNode>  fresh;
+
+        roots.push_back (MakeFolder (L"a", { MakeFolder (L"a1"), MakeFolder (L"a2") }, true));
+
+        tv.SetRect      (RECT { 0, 0, 200, 400 });
+        tv.SetRowHeight (20);
+        tv.SetNodes     (std::move (roots));
+        tv.HighlightRow (tv.FindRowById (L"a2"));
+
+        fresh.push_back (MakeUnread (L"a0"));
+        fresh.push_back (MakeUnread (L"a1"));
+        tv.ReplaceChildren (L"a", std::move (fresh));
+
+        Assert::AreEqual (std::wstring (L"a"), tv.GetHighlightedId());
+
+        tv.HighlightRow (tv.FindRowById (L"a1"));
+        tv.ReplaceChildren (L"a", { MakeUnread (L"new"), MakeUnread (L"a1") });
+
+        Assert::AreEqual (std::wstring (L"a1"), tv.GetHighlightedId(), L"A highlighted node that stays keeps the highlight as rows move");
+    }
+
+
+    TEST_METHOD (ReplaceChildren_KeepsTheSameNodeAtTheTop)
+    {
+        DxuiTreeView               tv;
+        std::vector<DxuiTreeNode>  roots;
+        std::vector<DxuiTreeNode>  children;
+        std::vector<DxuiTreeNode>  fresh;
+        std::vector<std::wstring>  ids;
+
+        for (int i = 0; i < 20; i++)
+        {
+            ids.push_back (L"c" + std::to_wstring (i));
+        }
+
+        for (const std::wstring & id : ids)
+        {
+            children.push_back (MakeFolder (id.c_str()));
+            fresh.push_back    (MakeUnread (id.c_str()));
+        }
+
+        fresh.insert (fresh.begin(), MakeUnread (L"n1"));
+        fresh.insert (fresh.begin(), MakeUnread (L"n0"));
+        roots.push_back (MakeFolder (L"r", std::move (children), true));
+
+        tv.SetRect      (RECT { 0, 0, 200, 100 });
+        tv.SetRowHeight (20);
+        tv.SetNodes     (std::move (roots));
+        tv.SetTopRow    (tv.FindRowById (L"c10"));
+
+        tv.ReplaceChildren (L"r", std::move (fresh));
+
+        Assert::AreEqual (tv.FindRowById (L"c10"), tv.GetTopRow(), L"Rows added above what is on screen do not move it");
+    }
+
+
+    TEST_METHOD (ReplaceChildren_ReadsANodeThatGainedChildren)
+    {
+        DxuiTreeView               tv;
+        std::vector<DxuiTreeNode>  roots;
+        DxuiTreeNode               card = MakeFolder (L"card");
+
+
+
+        card.childrenLoaded = true;
+        roots.push_back (MakeFolder (L"pc:", { card }, true));
+
+        tv.SetRect      (RECT { 0, 0, 200, 400 });
+        tv.SetRowHeight (20);
+        tv.SetNodes     (std::move (roots));
+
+        tv.ReplaceChildren (L"pc:", { MakeUnread (L"card") });
+
+        Assert::IsFalse (tv.GetNodeAt (tv.FindRowById (L"card"))->childrenLoaded, L"a node with nothing under it that now has children is read again");
+    }
+
+
+    TEST_METHOD (ReplaceRoots_KeepsOpenRootsOpen)
+    {
+        DxuiTreeView               tv;
+        std::vector<DxuiTreeNode>  roots;
+
+        roots.push_back (MakeFolder (L"casso:", { MakeFolder (L"k1") }, true));
+        roots.push_back (MakeFolder (L"pc:",    { MakeFolder (L"c:") }, false));
+
+        tv.SetRect      (RECT { 0, 0, 200, 400 });
+        tv.SetRowHeight (20);
+        tv.SetNodes     (std::move (roots));
+
+        tv.ReplaceRoots ({ MakeUnread (L"casso:"), MakeUnread (L"pc:") });
+
+        Assert::IsTrue (std::vector<std::wstring> { L"casso:", L"k1", L"pc:" } == RowIds (tv));
+    }
+
+
+    TEST_METHOD (FindRowById_FollowsExpandCollapseAddAndRemove)
+    {
+        DxuiTreeView  tv;
+        DxuiTreeNode  a = MakeUnread (L"a");
+
+        a.childrenLoaded = true;
+        a.expanded       = true;
+        a.children.push_back (MakeUnread (L"a1"));
+        a.children.push_back (MakeUnread (L"a2"));
+
+        tv.SetNodes ({ a, MakeUnread (L"b") });
+        Assert::AreEqual (3, tv.FindRowById (L"b"));
+        Assert::AreEqual (2, tv.FindRowById (L"a2"));
+
+        tv.SetRowExpanded (0, false);
+        Assert::AreEqual (1,  tv.FindRowById (L"b"),  L"collapsed");
+        Assert::AreEqual (-1, tv.FindRowById (L"a2"), L"a collapsed child has no row");
+
+        tv.SetRowExpanded (0, true);
+        Assert::AreEqual (3, tv.FindRowById (L"b"), L"expanded");
+
+        Assert::IsTrue  (tv.ReplaceChildren (L"a", { MakeUnread (L"a1") }));
+        Assert::AreEqual (2,  tv.FindRowById (L"b"),  L"a child removed");
+        Assert::AreEqual (-1, tv.FindRowById (L"a2"));
+
+        Assert::IsTrue  (tv.ReplaceChildren (L"a", { MakeUnread (L"a1"), MakeUnread (L"a3"), MakeUnread (L"a4") }));
+        Assert::AreEqual (4, tv.FindRowById (L"b"),  L"children added");
+        Assert::AreEqual (3, tv.FindRowById (L"a4"));
+        Assert::AreEqual (std::wstring (L"a4"), tv.GetNodeAt (3)->id);
     }
 };

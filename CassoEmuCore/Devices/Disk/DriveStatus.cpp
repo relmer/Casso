@@ -50,12 +50,12 @@ DriveStatus::DriveStatus (
 
 const BayStatus & DriveStatus::GetBay (int slot, int drive) const
 {
-    bool  isValid = slot  >= 0 && slot  < DiskImageStore::kSlotCount &&
-                    drive >= 0 && drive < DiskImageStore::kDriveCount;
+    bool  isValid = slot  >= 0 && slot  < DiskBayTable::kSlotCount &&
+                    drive >= 0 && drive < DiskBayTable::kDriveCount;
 
 
 
-    return isValid ? (*m_bays)[slot * DiskImageStore::kDriveCount + drive] : s_kEmptyBay;
+    return isValid ? (*m_bays)[slot * DiskBayTable::kDriveCount + drive] : s_kEmptyBay;
 }
 
 
@@ -72,7 +72,7 @@ const BayStatus & DriveStatus::GetBay (int slot, int drive) const
 
 const DriveActivity & DriveStatus::GetActivity (int drive) const
 {
-    bool  isValid = drive >= 0 && drive < DiskImageStore::kDriveCount;
+    bool  isValid = drive >= 0 && drive < DiskBayTable::kDriveCount;
 
 
 
@@ -97,9 +97,9 @@ std::vector<DiskImageStore::MountedSource> DriveStatus::GetMountedSources() cons
 
 
 
-    for (slot = 0; slot < DiskImageStore::kSlotCount; slot++)
+    for (slot = 0; slot < DiskBayTable::kSlotCount; slot++)
     {
-        for (drive = 0; drive < DiskImageStore::kDriveCount; drive++)
+        for (drive = 0; drive < DiskBayTable::kDriveCount; drive++)
         {
             const BayStatus &  bay = GetBay (slot, drive);
 

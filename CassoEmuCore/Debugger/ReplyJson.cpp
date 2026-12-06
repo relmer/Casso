@@ -233,6 +233,22 @@ std::string ReplyJson::WriteMachineChanged (const std::string & machineName)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ReplyJson::WriteHitLog
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string ReplyJson::WriteHitLog (const std::string & text)
+{
+    return WriteLine (Members { { "type", MakeString ("log") },
+                                { "text", MakeString (text) } });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ReplyJson::WriteModeChanged
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -580,6 +596,7 @@ JsonValue ReplyJson::MakeData (const ReplyData & data)
     if (auto * v = std::get_if<SearchHitsData> (&data))
     {
         std::vector<JsonValue>  addresses;
+        std::vector<JsonValue>  regions;
 
 
 
@@ -588,7 +605,14 @@ JsonValue ReplyJson::MakeData (const ReplyData & data)
             addresses.push_back (MakeNumber (address));
         }
 
-        return JsonValue (Members { { "kind", MakeString ("searchHits") }, { "addresses", JsonValue (std::move (addresses)) } });
+        for (MemoryRegion region : v->regions)
+        {
+            regions.push_back (MakeString (GetRegionName (region)));
+        }
+
+        return JsonValue (Members { { "kind",      MakeString ("searchHits") },
+                                    { "addresses", JsonValue (std::move (addresses)) },
+                                    { "regions",   JsonValue (std::move (regions)) } });
     }
 
     if (auto * v = std::get_if<CyclesData> (&data))
@@ -616,6 +640,11 @@ JsonValue ReplyJson::MakeData (const ReplyData & data)
         if (!v->companion.empty())
         {
             members.emplace_back ("companion", MakeString (v->companion));
+        }
+
+        if (!v->regions.empty())
+        {
+            members.emplace_back ("regions", MakeRegionSpans (v->regions));
         }
 
         return JsonValue (std::move (members));
@@ -686,6 +715,18 @@ JsonValue ReplyJson::MakeData (const ReplyData & data)
     if (auto * v = std::get_if<CalcData> (&data))
     {
         return JsonValue (Members { { "kind", MakeString ("calc") }, { "value", MakeNumber (v->value) } });
+    }
+
+    if (auto * v = std::get_if<BreakpointMessagesData> (&data))
+    {
+        std::vector<JsonValue>  messages;
+
+        for (const std::string & message : v->messages)
+        {
+            messages.push_back (MakeString (message));
+        }
+
+        return JsonValue (Members { { "kind", MakeString ("breakpointMessages") }, { "messages", JsonValue (std::move (messages)) } });
     }
 
     return JsonValue (Members { { "kind", MakeString ("message") } });
@@ -1039,6 +1080,32 @@ JsonValue ReplyJson::MakeMemory (const MemoryData & data)
     }
 
     return JsonValue (Members { { "kind", MakeString ("memory") }, { "rows", JsonValue (std::move (rows)) } });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReplyJson::MakeRegionSpans
+//
+////////////////////////////////////////////////////////////////////////////////
+
+JsonValue ReplyJson::MakeRegionSpans (const std::vector<RegionSpan> & spans)
+{
+    std::vector<JsonValue>  items;
+
+
+
+    for (const RegionSpan & span : spans)
+    {
+        items.push_back (JsonValue (Members { { "first",  MakeNumber (span.first) },
+                                              { "last",   MakeNumber (span.last) },
+                                              { "region", MakeString (GetRegionName (span.region)) } }));
+    }
+
+    return JsonValue (std::move (items));
 }
 
 

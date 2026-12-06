@@ -13,6 +13,7 @@
 #include "Shell/TapeManager.h"
 #include "Shell/Components/ShellAudio.h"
 #include "Shell/Components/ShellDisks.h"
+#include "Shell/Components/ShellDeskScene.h"
 #include "Shell/Components/ShellPrinter.h"
 #include "../AssetBootstrap.h"
 #include "Config/DiskSettings.h"
@@ -20,6 +21,7 @@
 #include "Config/MonitorCatalog.h"
 #include "Core/PathResolver.h"
 #include "Core/MachineConfig.h"
+#include "Core/MachineConfigSource.h"
 #include "Core/CpuFactory.h"
 #include "Core/JsonParser.h"
 #include "Core/JsonWriter.h"
@@ -54,6 +56,7 @@
 #include "Shell/CpuManager.h"
 #include "Shell/DiskManager.h"
 #include "Core/TextEncoding.h"
+#include "Devices/Disk/Store/DiskFlusher.h"
 
 
 
@@ -169,8 +172,8 @@ void MachineManager::ShowMachinePicker()
 //    debug panels    hold raw pointers into the OLD CPU's cycle counter
 //    event sinks     keyboard, //e soft switches, and game port all point at
 //                    panels that outlive the devices
-//    printer worker  its drain thread holds a reference into the card's ring,
-//                    which clearing the owned devices is about to free
+//    printer worker  its drain thread paces off the OLD CPU's cycle counter,
+//                    and the build clears the ring it drains
 //    audio mixer     borrows PSG sources owned by the Mockingboard card
 //    IRQ tokens      reclaimed before their holders are destroyed
 //    //c ROM bank    references the language card and the MMU
@@ -201,9 +204,6 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName)
     std::vector<fs::path>  searchPaths;
     fs::path               configRelPath;
     fs::path               configPath;
-    std::ifstream          configFile;
-    bool                   configGood        = false;
-    std::stringstream      ss;
     std::string            jsonText;
     std::vector<fs::path>  romSearchPaths;
     std::string            error;
@@ -226,6 +226,12 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName)
 
 
 
+    // A rebuild of the running machine can add or remove drives.
+    if (machineName == m_shell.GetCurrentMachineName())
+    {
+        m_shell.m_scene->ResetViewOnReplan();
+    }
+
     // Find and load the new machine config. ROM/disk-audio asset
     // bootstrap happens on the UI thread in ShowMachinePicker before
     // the switch command is enqueued; by the time we're here, every
@@ -240,13 +246,8 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName)
     CBRN (foundConfig,
           std::format (L"Machine config not found: {}", machineName).c_str());
 
-    configFile.open (configPath);
-    configGood = configFile.good();
-    CBRN (configGood,
-          std::format (L"Cannot open machine config:\n{}", configPath.wstring()).c_str());
-
-    ss << configFile.rdbuf();
-    jsonText = ss.str();
+    hr = MachineConfigSource::ReadConfigText (GetModuleHandleW (nullptr), machineName, configPath, jsonText);
+    CHRN (hr, std::format (L"Cannot open machine config:\n{}", configPath.wstring()).c_str());
 
     hrParse = JsonParser::Parse (jsonText, defaultJson, parseErr);
 
@@ -418,7 +419,7 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName)
     // ApplyPersistedMachinePrefs) applied to switching.
     //
     // State only -- this runs on the CPU thread, and the selector sync asserts
-    // the UI thread. The post-switch reflow (WM_APP_DXUI_UPDATE_TITLE) puts it
+    // the UI thread. The post-switch reflow (AppMessage::ShellUpdateTitle) puts it
     // on the chrome. The nudge follows the adopt, so the //c mouse default
     // sees the restored mapping rather than being overwritten by it.
     m_shell.m_input->AdoptInputModeForMachine (inputUiPrefs, newConfig.machineId);
@@ -438,14 +439,14 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName)
 
     // Reverse execution's history belongs to the machine being left, whose
     // devices are about to go; stopping it also lets the flush below write.
-    m_shell.m_debugger->StopReverseRecording();
+    m_shell.m_debugger->GetHistory().StopRecording();
 
     // Save every dirty disk before tearing down the previous machine, so
     // user writes survive the machine switch. A disk whose save fails is
     // in the drive after the switch, with its writes: the remount below
     // mounts the same file, and that mount is declined.
     {
-        HRESULT  hrFlush = m_shell.m_machine.GetDiskStore().FlushAll();
+        HRESULT  hrFlush = m_shell.m_machine.GetDiskStore().GetFlusher().FlushAll();
         IGNORE_RETURN_VALUE (hrFlush, S_OK);
     }
 
@@ -469,10 +470,10 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName)
     // it must be explicitly reset here or it'll keep its stale
     // RamDevice pointer alive across a //e -> ][ switch.
     //
-    // Stop the printer drain thread first: its job holds a reference into the
-    // card's ring, which clearing the owned devices is about to free.
+    // Stop the printer drain thread first: it paces off the outgoing CPU's
+    // cycle counter, and the build clears the ring it drains.
     //
-    // Persist the outgoing machine's pending strip before its card is freed.
+    // Persist the outgoing machine's pending strip before it goes.
     m_shell.m_printer->StopAndSavePendingStrip();
 
     {
@@ -494,15 +495,17 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName)
 
         // The recorder outlives the machine; stop it while the old CPU's
         // cycle count is still valid. The tape stays inserted.
-        m_shell.m_machine.StopTape();
+        m_shell.m_machine.GetTape().Stop();
 
         m_shell.m_machine.SetCpu (nullptr);
         // The //c ROM-bank coordinator holds references into the language card
         // (owned) + MMU; drop it before those owners are torn down.
         m_shell.m_machine.SetApple2cRomBank (nullptr);
+        m_shell.m_machine.SetAccelerator (nullptr);
+        m_shell.m_machine.DetachSerialPorts();
         m_shell.m_machine.GetOwnedDevices().clear();
         m_shell.m_machine.GetVideoModes().clear();
-        m_shell.m_machine.GetMemoryBus() = MemoryBus();
+        m_shell.m_machine.ResetMemoryBus();
         m_shell.m_machine.GetRefs()      = {};
         m_shell.m_machine.SetMmu (nullptr);
 
@@ -553,7 +556,7 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName)
     // breakpoints named addresses on a machine that no longer exists.
     m_shell.m_debugger->NotifyDebugMachineChanged (machineNameNarrow);
 
-    // UpdateWindowTitle posts WM_APP_DXUI_UPDATE_TITLE, and its handler
+    // UpdateWindowTitle posts AppMessage::ShellUpdateTitle, and its handler
     // (ReflectMachineChange) saves the new machine in GlobalUserPrefs. Only
     // the UI thread writes the prefs.
     m_shell.m_window->UpdateWindowTitle();
@@ -588,7 +591,16 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName)
         carryDisk2.clear();
     }
 
+    // A drive 2 disk stays behind when the new configuration has no drive 2,
+    // such as a //c whose port no longer has a 5.25-inch drive. Mounting it
+    // fails with an error on every switch and reboot.
+    if (!m_shell.m_machine.GetDiskStore().IsDriveAttached (6, 1))
+    {
+        carryDisk2.clear();
+    }
+
     m_shell.m_disks->GetManager()->MountCommandLineDisks (carryDisk1, carryDisk2);
+    m_shell.m_debugger->NotifyDebugDisksMounted();
 
     // Each machine keeps its own tape, as it keeps its own disks.
     m_shell.m_tapeDeck->GetManager()->OnMachineSwitched();
@@ -603,7 +615,7 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName)
 
     // The new machine's history starts here, built, power cycled and with
     // its disks in.
-    m_shell.m_debugger->StartReverseRecording();
+    m_shell.m_debugger->GetHistory().StartRecording();
 
     // Same rule as the color mode: a machine with no saved speed gets the
     // default, never the outgoing machine's.

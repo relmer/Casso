@@ -3,7 +3,7 @@
 #include "HResultAssert.h"
 #include "Devices/Disk/DiskImageStore.h"
 #include "Machines/Apple2/Common/NibbleImageCodec.h"
-#include "Machines/Apple2/Common/NibblizationLayer.h"
+#include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/Disk2NibbleEngine.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 #include "FluxTestImages.h"
@@ -66,7 +66,7 @@ public:
 
         store->SetFlushHold (true);
 
-        AssertSucceeded (store->FlushAllUnlessHeld(), L"FlushAllUnlessHeld");
+        AssertSucceeded (store->GetFlusher().FlushAllUnlessHeld(), L"FlushAllUnlessHeld");
         store->SoftReset();
 
         Assert::AreEqual<size_t> (0, files.writes, L"the motor stopping and a reset wrote nothing");
@@ -74,7 +74,7 @@ public:
 
         store->SetFlushHold (false);
 
-        AssertSucceeded (store->FlushAllUnlessHeld(), L"FlushAllUnlessHeld after the hold");
+        AssertSucceeded (store->GetFlusher().FlushAllUnlessHeld(), L"FlushAllUnlessHeld after the hold");
 
         Assert::AreEqual<size_t> (1, files.writes, L"without the hold the automatic flush writes");
     }
@@ -97,14 +97,14 @@ public:
         });
 
         AssertSucceeded (store.MountFromBytes (s_kHoldSlot, s_kHoldDrive, "C:\\disks\\Held.dsk", DiskFormat::Dsk,
-                                               std::vector<Byte> (NibblizationLayer::kImageByteSize, 0x5A)),
+                                               std::vector<Byte> (NibbleFormat::kImageByteSize, 0x5A)),
                          L"MountFromBytes");
         BreakAddressChecksum (*store.GetImage (s_kHoldSlot, s_kHoldDrive));
         store.GetImage (s_kHoldSlot, s_kHoldDrive)->SetLoadedForTest (true, true);
 
         store.SetFlushHold (true);
 
-        AssertSucceeded (store.FlushAllUnlessHeld(), L"FlushAllUnlessHeld");
+        AssertSucceeded (store.GetFlusher().FlushAllUnlessHeld(), L"FlushAllUnlessHeld");
         store.SoftReset();
 
         Assert::AreEqual<size_t> (0, writes, L"no recovery copy and no save");
@@ -124,13 +124,13 @@ public:
 
         PrepareDirtyDisk (*store, files);
 
-        AssertSucceeded (store->FlushAll(), L"FlushAll");
+        AssertSucceeded (store->GetFlusher().FlushAll(), L"FlushAll");
         first = files.last;
 
         DirtyTrack (*store, 5);
         store->SetFlushHold (true);
 
-        AssertSucceeded (store->FlushAllUnlessHeld(), L"FlushAllUnlessHeld");
+        AssertSucceeded (store->GetFlusher().FlushAllUnlessHeld(), L"FlushAllUnlessHeld");
         Assert::AreEqual<size_t> (1, files.writes, L"FlushAllUnlessHeld wrote nothing");
 
         AssertSucceeded (store->CommitHeldWrites(), L"CommitHeldWrites");
@@ -165,7 +165,7 @@ public:
         AssertSucceeded (store->SeatMedia (s_kHoldSlot, s_kHoldDrive, mediaId, changed), L"SeatMedia");
         DirtyTrack (*store, 5);
 
-        AssertSucceeded (store->FlushAll(), L"FlushAll");
+        AssertSucceeded (store->GetFlusher().FlushAll(), L"FlushAll");
 
         Assert::AreEqual<size_t> (2, files.writes, L"the eject and the flush wrote");
         Assert::IsTrue (IsTrackEqual (files.last, first, 0), L"and track 0 is as the eject saved it");
@@ -356,11 +356,11 @@ public:
         PrepareDirtyDisk (*store, files);
         store->SetFlushHold (true);
 
-        AssertSucceeded (store->FlushAll(), L"FlushAll, as a machine switch does");
+        AssertSucceeded (store->GetFlusher().FlushAll(), L"FlushAll, as a machine switch does");
         Assert::AreEqual<size_t> (1, files.writes, L"a machine switch saves");
 
         Dirty (*store);
-        AssertSucceeded (store->FlushAllForShutdown(), L"FlushAllForShutdown");
+        AssertSucceeded (store->GetFlusher().FlushAllForShutdown(), L"FlushAllForShutdown");
         Assert::AreEqual<size_t> (2, files.writes, L"exit saves");
 
         Dirty (*store);
@@ -385,8 +385,8 @@ public:
 
         store->SetReplaying (true);
 
-        AssertSucceeded (store->FlushAll(), L"FlushAll");
-        AssertSucceeded (store->FlushAllForShutdown(), L"FlushAllForShutdown");
+        AssertSucceeded (store->GetFlusher().FlushAll(), L"FlushAll");
+        AssertSucceeded (store->GetFlusher().FlushAllForShutdown(), L"FlushAllForShutdown");
         store->SoftReset();
 
         Assert::AreEqual<size_t> (0, files.writes, L"no flush reaches a file during a replay");

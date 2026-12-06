@@ -1,4 +1,6 @@
 #include "Pch.h"
+#include "Devices/Disk/Store/DiskFileCommit.h"
+#include "Devices/Disk/Store/DiskSourceFormat.h"
 #include "DiskStoreTestSupport.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -28,16 +30,16 @@ public:
     {
         DiskFormat   fmt = DiskFormat::Dsk;
 
-        AssertSucceeded (DiskImageStore::GetSourceFormatByExtension ("foo.dsk", fmt));
+        AssertSucceeded (DiskSourceFormat::GetSourceFormatByExtension ("foo.dsk", fmt));
         Assert::IsTrue (fmt == DiskFormat::Dsk);
 
-        AssertSucceeded (DiskImageStore::GetSourceFormatByExtension ("foo.DO", fmt));
+        AssertSucceeded (DiskSourceFormat::GetSourceFormatByExtension ("foo.DO", fmt));
         Assert::IsTrue (fmt == DiskFormat::Do);
 
-        AssertSucceeded (DiskImageStore::GetSourceFormatByExtension ("foo.po", fmt));
+        AssertSucceeded (DiskSourceFormat::GetSourceFormatByExtension ("foo.po", fmt));
         Assert::IsTrue (fmt == DiskFormat::Po);
 
-        AssertSucceeded (DiskImageStore::GetSourceFormatByExtension ("foo.WOZ", fmt));
+        AssertSucceeded (DiskSourceFormat::GetSourceFormatByExtension ("foo.WOZ", fmt));
         Assert::IsTrue (fmt == DiskFormat::Woz);
     }
 
@@ -46,20 +48,20 @@ public:
     {
         DiskFormat   fmt = DiskFormat::Dsk;
 
-        AssertFailed (DiskImageStore::GetSourceFormatByExtension ("foo.bin", fmt));
-        AssertFailed (DiskImageStore::GetSourceFormatByExtension ("noext",  fmt));
+        AssertFailed (DiskSourceFormat::GetSourceFormatByExtension ("foo.bin", fmt));
+        AssertFailed (DiskSourceFormat::GetSourceFormatByExtension ("noext",  fmt));
     }
 
 
     TEST_METHOD (IsMountableImageExtension_MatchesTheRoutedTypes)
     {
-        Assert::IsTrue  (DiskImageStore::IsMountableImageExtension (string ("foo.dsk")));
-        Assert::IsTrue  (DiskImageStore::IsMountableImageExtension (string ("foo.DO")));
-        Assert::IsTrue  (DiskImageStore::IsMountableImageExtension (string ("foo.po")));
-        Assert::IsTrue  (DiskImageStore::IsMountableImageExtension (string ("foo.WOZ")));
+        Assert::IsTrue  (DiskSourceFormat::IsMountableImageExtension (string ("foo.dsk")));
+        Assert::IsTrue  (DiskSourceFormat::IsMountableImageExtension (string ("foo.DO")));
+        Assert::IsTrue  (DiskSourceFormat::IsMountableImageExtension (string ("foo.po")));
+        Assert::IsTrue  (DiskSourceFormat::IsMountableImageExtension (string ("foo.WOZ")));
 
-        Assert::IsFalse (DiskImageStore::IsMountableImageExtension (string ("foo.bin")));
-        Assert::IsFalse (DiskImageStore::IsMountableImageExtension (string ("noext")));
+        Assert::IsFalse (DiskSourceFormat::IsMountableImageExtension (string ("foo.bin")));
+        Assert::IsFalse (DiskSourceFormat::IsMountableImageExtension (string ("noext")));
     }
 
 
@@ -93,7 +95,7 @@ public:
                 L"every format needs its own extension, not the fallback");
 
             path = std::string ("image") + ext;
-            hr   = DiskImageStore::GetSourceFormatByExtension (path, routed);
+            hr   = DiskSourceFormat::GetSourceFormatByExtension (path, routed);
 
             AssertSucceeded (hr, L"a format's own primary extension must route");
             Assert::AreEqual ((int) fmt, (int) routed,
@@ -108,19 +110,19 @@ public:
         // the assertion that it did not belongs turned around rather than
         // removed -- the filter and the router disagreeing over these names is
         // the exact defect this test was written for.
-        Assert::IsTrue (DiskImageStore::IsMountableImageExtension (string ("foo.nib")));
-        Assert::IsTrue (DiskImageStore::IsMountableImageExtension (string ("foo.nb2")));
-        Assert::IsTrue (DiskImageStore::IsMountableImageExtension (wstring (L"foo.NIB")));
-        Assert::IsTrue (DiskImageStore::IsMountableImageExtension (wstring (L"foo.Nb2")));
+        Assert::IsTrue (DiskSourceFormat::IsMountableImageExtension (string ("foo.nib")));
+        Assert::IsTrue (DiskSourceFormat::IsMountableImageExtension (string ("foo.nb2")));
+        Assert::IsTrue (DiskSourceFormat::IsMountableImageExtension (wstring (L"foo.NIB")));
+        Assert::IsTrue (DiskSourceFormat::IsMountableImageExtension (wstring (L"foo.Nb2")));
     }
 
 
     TEST_METHOD (IsMountableImageExtension_WideAgreesWithNarrow)
     {
-        Assert::IsTrue  (DiskImageStore::IsMountableImageExtension (wstring (L"C:\\Disks\\BOOT.DSK")));
-        Assert::IsTrue  (DiskImageStore::IsMountableImageExtension (wstring (L"C:\\Disks\\demo.woz")));
-        Assert::IsFalse (DiskImageStore::IsMountableImageExtension (wstring (L"C:\\Disks\\notes.txt")));
-        Assert::IsFalse (DiskImageStore::IsMountableImageExtension (wstring (L"")));
+        Assert::IsTrue  (DiskSourceFormat::IsMountableImageExtension (wstring (L"C:\\Disks\\BOOT.DSK")));
+        Assert::IsTrue  (DiskSourceFormat::IsMountableImageExtension (wstring (L"C:\\Disks\\demo.woz")));
+        Assert::IsFalse (DiskSourceFormat::IsMountableImageExtension (wstring (L"C:\\Disks\\notes.txt")));
+        Assert::IsFalse (DiskSourceFormat::IsMountableImageExtension (wstring (L"")));
     }
 
 
@@ -268,7 +270,7 @@ public:
         store.GetImage (5, 0)->WriteBit (0, 0, 1);
         // (6,1) intentionally clean.
 
-        AssertSucceeded (store.FlushAll());
+        AssertSucceeded (store.GetFlusher().FlushAll());
         Assert::AreEqual (2, flushCount, L"FlushAll must flush exactly the dirty mounts");
 
         // Mounts persist after FlushAll.
@@ -295,7 +297,7 @@ public:
         AssertSucceeded (store.MountFromBytes (kSlot, kDrive, "boom.dsk", DiskFormat::Dsk, raw));
         store.GetImage (kSlot, kDrive)->WriteBit (0, 0, 1);   // dirty
 
-        hr = store.Flush (kSlot, kDrive);
+        hr = store.GetFlusher().Flush (kSlot, kDrive);
 
         AssertFailed (hr);
         Assert::AreEqual (1, s_flushNotifyCount, L"a failed flush must be surfaced, not swallowed");
@@ -323,11 +325,11 @@ public:
         ScopedFlushNotifyCapture  capture;
         DiskImageStore            store;
         DiskImage                 built;
-        vector<Byte>              sectors (NibblizationLayer::kImageByteSize, 0x3C);
+        vector<Byte>              sectors (NibbleFormat::kImageByteSize, 0x3C);
         vector<Byte>              file;
         HRESULT                   hr = S_OK;
 
-        AssertSucceeded (NibblizationLayer::NibblizeDsk (sectors, built));
+        AssertSucceeded (Nibblizer::NibblizeDsk (sectors, built));
         AssertSucceeded (NibbleImageCodec::Serialize (built, vector<Byte>(), file));
 
         store.SetFlushSink ([] (const string &, const vector<Byte> &) { return E_FAIL; });
@@ -335,7 +337,7 @@ public:
         AssertSucceeded (store.MountFromBytes (kSlot, kDrive, "boom.nib", DiskFormat::Nib, file));
         store.GetImage (kSlot, kDrive)->WriteBit (0, 0, 1);   // dirty
 
-        hr = store.Flush (kSlot, kDrive);
+        hr = store.GetFlusher().Flush (kSlot, kDrive);
 
         AssertFailed (hr);
         Assert::AreEqual (1, s_flushNotifyCount, L"a failed nibble flush must be surfaced");
@@ -360,7 +362,7 @@ public:
         // Dirty image that flushes successfully -> no notification.
         AssertSucceeded (store.MountFromBytes (kSlot, kDrive, "ok.dsk", DiskFormat::Dsk, raw));
         store.GetImage (kSlot, kDrive)->WriteBit (0, 0, 1);
-        AssertSucceeded (store.Flush (kSlot, kDrive));
+        AssertSucceeded (store.GetFlusher().Flush (kSlot, kDrive));
         Assert::AreEqual (0, s_flushNotifyCount, L"a successful flush must not notify");
     }
 
@@ -396,7 +398,7 @@ public:
         store.GetImage (kSlot, kDrive)->WriteBit (0, 0, 1);
         Assert::IsTrue (store.GetImage (kSlot, kDrive)->IsDirty());
 
-        AssertSucceeded (store.FlushAll());
+        AssertSucceeded (store.GetFlusher().FlushAll());
         Assert::IsFalse (store.GetImage (kSlot, kDrive)->IsDirty(),
             L"FlushAll must clear dirty bits after successful sink write");
     }
@@ -453,7 +455,7 @@ public:
     TEST_METHOD (DirtyDskFlushesNibblizedSerializedBytes)
     {
         // Capture the bytes flushed by the store and confirm they match
-        // NibblizationLayer::Denibblize on the DiskImage at flush time.
+        // Denibblizer::Denibblize on the DiskImage at flush time.
         DiskImageStore   store;
         vector<Byte>     raw      = MakeDsk (0x33);
         vector<Byte>     captured;
@@ -467,8 +469,8 @@ public:
         AssertSucceeded (store.MountFromBytes (kSlot, kDrive, "x.dsk", DiskFormat::Dsk, raw));
         store.GetImage (kSlot, kDrive)->WriteBit (0, 0, 1);
 
-        AssertSucceeded (store.Flush (kSlot, kDrive));
-        Assert::AreEqual (size_t (NibblizationLayer::kImageByteSize), captured.size(),
+        AssertSucceeded (store.GetFlusher().Flush (kSlot, kDrive));
+        Assert::AreEqual (size_t (NibbleFormat::kImageByteSize), captured.size(),
             L"Flushed payload must be 143360 bytes for DSK");
     }
 
@@ -563,7 +565,7 @@ public:
         vector<Byte>     woz        = MakeWoz();
         vector<Byte>     captured;
         const size_t     flippedBit = 200;
-        DiskImageStore   store2;
+        auto             store2     = std::make_unique<DiskImageStore>();   // a second store is too big for the stack beside the first
 
         store.SetFlushSink ([&] (const string &, const vector<Byte> & b) { captured = b; return S_OK; });
 
@@ -571,12 +573,12 @@ public:
         Assert::AreEqual (Byte (1), store.GetImage (kSlot, kDrive)->ReadBit (0, flippedBit));
 
         store.GetImage (kSlot, kDrive)->WriteBit (0, flippedBit, 0);   // real guest write -> dirty
-        AssertSucceeded (store.Flush (kSlot, kDrive));
+        AssertSucceeded (store.GetFlusher().Flush (kSlot, kDrive));
 
         // Reload the flushed bytes: the write must survive the full WOZ
         // serialize -> file -> reload cycle (DiskImage::Serialize dispatch).
-        AssertSucceeded (store2.MountFromBytes (kSlot, kDrive, "g.woz", DiskFormat::Woz, captured));
-        Assert::AreEqual (Byte (0), store2.GetImage (kSlot, kDrive)->ReadBit (0, flippedBit),
+        AssertSucceeded (store2->MountFromBytes (kSlot, kDrive, "g.woz", DiskFormat::Woz, captured));
+        Assert::AreEqual (Byte (0), store2->GetImage (kSlot, kDrive)->ReadBit (0, flippedBit),
             L"a guest write to a .woz must survive flush + reload through the store");
     }
 
@@ -594,7 +596,7 @@ public:
         store.GetImage (6, 0)->WriteBit (0, 0, 1);
         store.GetImage (6, 1)->WriteBit (0, 0, 1);
 
-        store.FlushAll();
+        store.GetFlusher().FlushAll();
         Assert::AreEqual (2, s_flushNotifyCount, L"FlushAll must notify for each dirty mount that fails");
     }
 
@@ -617,29 +619,29 @@ public:
 
     TEST_METHOD (MotorOffFlush_persistsDirtyWozThroughStore)
     {
-        DiskImageStore   store;
+        auto             store      = std::make_unique<DiskImageStore>();
         vector<Byte>     woz        = MakeWoz();
         vector<Byte>     captured;
         bool             flushed    = false;
         const size_t     flippedBit = 200;
         auto             store2     = std::make_unique<DiskImageStore>();
 
-        store.SetFlushSink ([&] (const string &, const vector<Byte> & b)
+        store->SetFlushSink ([&] (const string &, const vector<Byte> & b)
         {
             captured = b;
             flushed  = true;
             return S_OK;
         });
 
-        AssertSucceeded (store.MountFromBytes (6, 0, "m.woz", DiskFormat::Woz, woz));
-        store.GetImage (6, 0)->WriteBit (0, flippedBit, 0);   // dirty guest write
+        AssertSucceeded (store->MountFromBytes (6, 0, "m.woz", DiskFormat::Woz, woz));
+        store->GetImage (6, 0)->WriteBit (0, flippedBit, 0);   // dirty guest write
 
-        Disk2Controller  ctrl (6);
-        ctrl.SetMotorOffFlushCallback ([&] () { store.FlushAll(); });
+        auto  ctrl = std::make_unique<Disk2Controller> (6);   // the controller and both stores are too big for the stack
+        ctrl->GetSignals().SetMotorOffFlushCallback ([&] () { store->GetFlusher().FlushAll(); });
 
-        ctrl.Write (0xC0E9, 0x00);    // motor on
-        ctrl.Write (0xC0E8, 0x00);    // motor off (arm spindown)
-        ctrl.Tick  (1100000);         // past the spindown -> callback -> FlushAll
+        ctrl->Write (0xC0E9, 0x00);    // motor on
+        ctrl->Write (0xC0E8, 0x00);    // motor off (arm spindown)
+        ctrl->Tick (1100000);         // past the spindown -> callback -> FlushAll
 
         Assert::IsTrue (flushed, L"motor spin-down must persist dirty images via the store");
 
@@ -655,7 +657,7 @@ public:
         DiskImageStore  store;
         FakeDiskFileIo  io;
         vector<Byte>    saved;
-        string          temp = DiskImageStore::GetCommitTemporaryPath (kSeamImagePath, 0);
+        string          temp = DiskFileCommit::GetCommitTemporaryPath (kSeamImagePath, 0);
 
 
 
@@ -664,7 +666,7 @@ public:
 
         AssertSucceeded (store.Mount (kSlot, kDrive, kSeamImagePath));
         WriteOneBit (store);
-        AssertSucceeded (store.Flush (kSlot, kDrive));
+        AssertSucceeded (store.GetFlusher().Flush (kSlot, kDrive));
 
         saved = io.files[kSeamImagePath];
         io.SimulatePowerLoss();
@@ -673,7 +675,7 @@ public:
             L"the temporary is written, given the image's metadata and flushed before it replaces the image");
         Assert::AreEqual (size_t (1), io.flushedPaths.size());
         Assert::AreEqual (temp, io.flushedPaths[0], L"the flush is of the temporary");
-        Assert::AreEqual (size_t (NibblizationLayer::kImageByteSize), saved.size(), L"the save is a whole image");
+        Assert::AreEqual (size_t (NibbleFormat::kImageByteSize), saved.size(), L"the save is a whole image");
         Assert::IsTrue (io.files[kSeamImagePath] == saved, L"and it survives the power cut whole");
         Assert::AreEqual (size_t (1), io.files.size(), L"no temporary is left behind");
     }
@@ -693,7 +695,7 @@ public:
 
         AssertSucceeded (store.Mount (kSlot, kDrive, kSeamImagePath));
         WriteOneBit (store);
-        AssertSucceeded (store.Flush (kSlot, kDrive));
+        AssertSucceeded (store.GetFlusher().Flush (kSlot, kDrive));
 
         Assert::IsTrue (io.metadata[kSeamImagePath] == custom,
             L"the saved image has the attributes and permissions it had");
@@ -714,7 +716,7 @@ public:
         io.metadata[kSeamWozPath] = custom;
 
         AssertSucceeded (store.Mount (kSlot, kDrive, kSeamWozPath));
-        AssertSucceeded (store.SetImageWriteProtect (kSlot, kDrive, true));
+        AssertSucceeded (store.GetFlusher().SetImageWriteProtect (kSlot, kDrive, true));
 
         patched = io.files[kSeamWozPath];
         io.SimulatePowerLoss();
@@ -741,7 +743,7 @@ public:
 
         AssertSucceeded (store.MountFromBytes (kSlot, kDrive, "Q:/casso-no-such-root/broken.woz",
                                                DiskFormat::Woz, MakeDamagedStandardWoz()));
-        AssertSucceeded (store.SalvageToFile (kSlot, kDrive, store.GetMediaId (kSlot, kDrive), copyPath, report));
+        AssertSucceeded (store.GetSalvager().SalvageToFile (kSlot, kDrive, store.GetMediaId (kSlot, kDrive), copyPath, report));
 
         copy = io.files[copyPath];
         io.SimulatePowerLoss();

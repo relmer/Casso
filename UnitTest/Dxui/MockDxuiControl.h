@@ -50,11 +50,14 @@ public:
     // Paint (false) and PaintAfterSiblings (true) in the order they ran.
     int                                                     afterCount = 0;
     std::vector<std::pair<const MockDxuiControl *, bool>> * paintLog   = nullptr;
+    // The scaler of the last layout.
+    DxuiDpiScaler  layoutScaler;
 
     void  Layout         (const RECT          & boundsDip,
-                          const DxuiDpiScaler & /*scaler*/) override
+                          const DxuiDpiScaler & scaler) override
     {
         SetBounds (boundsDip);
+        layoutScaler = scaler;
         layoutCount++;
     }
 
@@ -107,7 +110,7 @@ public:
         lastEnteredForward = forward;
     }
 
-    void  OnThemeChanged() override                              { themeChangedCount++; }
+    void  OnThemeChanged () override                              { themeChangedCount++; }
     void  Tick           (int64_t /*nowMs*/) override             { tickCount++; }
     bool  UsesLocalPoints() const override                       { return usesLocalPoints; }
 };

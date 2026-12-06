@@ -159,6 +159,43 @@ public:
     }
 
 
+    TEST_METHOD (Paint_AStyledByteIsDrawnWithItsFillInkAndWeight)
+    {
+        VectorHexSource       source ("ABCD");
+        DxuiHexView           view;
+        DxuiDarkTheme         theme;
+        MockDxuiPainter       painter;
+        MockDxuiTextRenderer  text;
+        int                   styled = 0;
+
+
+
+        view.SetSource    (&source);
+        LayOut (view);
+        view.SetByteStyle ([] (uint64_t offset, uint8_t mark, bool isSelected, DxuiHexViewTypes::Column column, DxuiHexViewTypes::ByteStyle & outStyle)
+        {
+            (void) mark;
+            (void) isSelected;
+            (void) column;
+
+            outStyle.fill   = 0xFF102030;
+            outStyle.ink    = 0xFFA0B0C0;
+            outStyle.isBold = true;
+
+            return offset == 1;
+        });
+
+        view.Paint (painter, text, theme);
+
+        for (const RecordedTextCall & call : text.Calls())
+        {
+            styled += (call.text == L"42" || call.text == L"B") && call.argb == 0xFFA0B0C0 && call.weight == DxuiFontWeight::Bold ? 1 : 0;
+        }
+
+        Assert::AreEqual (2, styled, L"the byte's digits and its character are drawn its way");
+    }
+
+
     TEST_METHOD (RowCount_CountsAPartialLastRow)
     {
         CountingHexSource  source (33);
@@ -539,6 +576,25 @@ public:
     }
 
 
+    TEST_METHOD (Selection_WithTheValuesHiddenCopiesTheText)
+    {
+        CountingHexSource  source (256);
+        DxuiHexView        view;
+
+
+        view.SetSource (&source);
+        view.SetShowValues (false);
+        LayOut (view);
+
+        view.OnFocusEntered (true);
+        view.SelectByte (0x41, DxuiHexView::Column::Hex);
+        view.ExtendSelectionTo (0x42);
+
+        Assert::AreEqual (std::wstring (L"AB"), view.GetSelectionText(),
+            L"With the hex column hidden, a copy is the text, not hex digits");
+    }
+
+
     TEST_METHOD (Mouse_DragSelectsFromPressToRelease)
     {
         CountingHexSource  source (256);
@@ -606,7 +662,7 @@ public:
         Assert::AreEqual (uint64_t (1), view.GetCaret(), L"and up is a row back");
 
         Assert::AreEqual (uint64_t (1), view.GetSelectionCount(),
-            L"Walking without Shift carries a one-byte selection along");
+            L"Walking without Shift moves a one-byte selection along");
     }
 
 
@@ -899,8 +955,8 @@ public:
             }
         }
 
-        Assert::AreEqual (6, fills,
-            L"Three selected bytes are lit twice each, once under each column");
+        Assert::AreEqual (2, fills,
+            L"Three selected bytes in a row are lit by one fill under each column");
     }
 
 
@@ -924,6 +980,33 @@ public:
             L"Apple text is the same letters with the high bit set");
         Assert::AreEqual (std::wstring (L"AB"), view.GetTextFor (0x41, 2),
             L"and the inverse half of the set decodes to the same letters");
+    }
+
+
+    TEST_METHOD (Text_DosAndWindowsDecodeTheUpperHalfThroughTheirCodePages)
+    {
+        CountingHexSource  source (256);
+        DxuiHexView        view;
+
+
+        view.SetSource (&source);
+        LayOut (view);
+
+        view.SetTextEncoding (DxuiHexView::TextEncoding::Dos);
+        Assert::AreEqual (std::wstring (L"\x2500\x253C"), view.GetTextFor (0xC4, 2),
+            L"DOS text draws its box characters");
+        Assert::AreEqual (std::wstring (L"AB"), view.GetTextFor (0x41, 2),
+            L"and ASCII as itself");
+        Assert::AreEqual (std::wstring (L"\x25BA"), view.GetTextFor (0x10, 1),
+            L"and a control code as the symbol DOS draws for it");
+        Assert::AreEqual (std::wstring (L" "), view.GetTextFor (0x0C, 1),
+            L"but a page break as a blank");
+
+        view.SetTextEncoding (DxuiHexView::TextEncoding::Windows);
+        Assert::AreEqual (std::wstring (L"\x00E9\x00EA"), view.GetTextFor (0xE9, 2),
+            L"Windows text draws its accented letters");
+        Assert::AreEqual (std::wstring (L"."), view.GetTextFor (0x81, 1),
+            L"and a byte the code page leaves undefined as a period");
     }
 
 
@@ -1052,6 +1135,63 @@ public:
     }
 
 
+    TEST_METHOD (ContextMenu_IsTheViewsChoicesThenTheHostsItems)
+    {
+        CountingHexSource               source (256);
+        DxuiHexView                     view;
+        std::vector<DxuiPopupMenuItem>  items;
+        std::shared_ptr<DxuiCommand>    goTo = std::make_shared<DxuiCommand>();
+        const DxuiPopupMenuItem *       columns = nullptr;
+
+
+        goTo->label = L"&Go to...";
+        view.SetSource (&source);
+        view.SetOnBuildContextMenu ([&goTo] (std::vector<DxuiPopupMenuItem> & menu) { menu.push_back (DxuiPopupMenuItem::ForCommand (goTo)); });
+
+        view.BuildContextMenu (items);
+
+        for (const DxuiPopupMenuItem & item : items)
+        {
+            columns = (item.kind == DxuiPopupMenuItem::Kind::Submenu) ? &item : columns;
+        }
+
+        Assert::IsFalse  (items.empty());
+        Assert::AreEqual (std::wstring (L"Show &text only"), items.front().command->label, L"The view's own choices come first");
+        Assert::AreEqual (std::wstring (L"&Go to..."),       items.back().command->label,  L"and the host's items after them");
+        Assert::IsNotNull (columns);
+        Assert::AreEqual ((size_t) 6, columns->children.size(), L"Columns offers Auto, 1, 2, 4, 8 and 16");
+    }
+
+
+    TEST_METHOD (ContextMenu_AChoiceAppliesAndTellsTheHost)
+    {
+        CountingHexSource               source (256);
+        DxuiHexView                     view;
+        std::vector<DxuiPopupMenuItem>  items;
+        int                             reports = 0;
+        bool                            found   = false;
+
+
+        view.SetSource (&source);
+        view.SetOnSettingsChanged ([&reports]() { reports++; });
+        view.BuildContextMenu (items);
+
+        for (const DxuiPopupMenuItem & item : items)
+        {
+            if (!found && item.command != nullptr && item.command->label == L"&2-byte integer")
+            {
+                item.command->dispatch();
+                found = true;
+            }
+        }
+
+        Assert::IsTrue   (found);
+        Assert::AreEqual (2, view.GetGrouping(), L"Choosing 2-byte integers groups the bytes in pairs");
+        Assert::IsTrue   (view.IsShowingValues(), L"and shows values");
+        Assert::AreEqual (1, reports, L"and the host hears of it once, to keep it");
+    }
+
+
     TEST_METHOD (GoToOffset_PutsTheCaretThereAndScrollsToIt)
     {
         CountingHexSource  source (16 * 100);
@@ -1093,7 +1233,7 @@ public:
             L"and it moves to the characters");
 
         Assert::IsFalse (view.OnKey (MakeKey (VK_TAB)),
-            L"A second Tab is declined, so the walk carries on out of the view");
+            L"A second Tab is declined, so the walk continues out of the view");
         Assert::IsTrue (view.GetActiveColumn() == DxuiHexView::Column::Text,
             L"leaving the column where the user left it");
     }
@@ -1199,7 +1339,7 @@ public:
         (void) view.OnMouse (MakeMouse (DxuiMouseEventKind::Up, hex.left + 1, hex.top + 1));
         Assert::IsTrue   (view.TryGetByteTipAt (POINT { hex.left + 1, hex.top + 1 }, cell, tip), L"and back once it ends");
 
-        view.SetEditable (true);
+        view.GetSourceEdit().SetEditable (true);
         view.SelectByte  (0x12, DxuiHexView::Column::Hex);
         (void) view.OnKey (DxuiKeyEvent { DxuiKeyEventKind::Char, L'4' });
         Assert::IsFalse  (view.TryGetByteTipAt (POINT { hex.left + 1, hex.top + 1 }, cell, tip), L"not while a value is half typed");

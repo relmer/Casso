@@ -1,0 +1,510 @@
+newmtl seam
+Ka 0 0 0 
+Kd 0.52 0.505 0.47
+d 1
+
+newmtl lamp
+Ka 0 0 0 
+Kd 0.9 0.12 0.1
+d 1
+
+newmtl badge0
+Ka 0 0 0 
+Kd 0.380392 0.733333 0.27451
+d 1
+
+newmtl badge1
+Ka 0 0 0 
+Kd 0.992157 0.721569 0.152941
+d 1
+
+newmtl badge2
+Ka 0 0 0 
+Kd 0.960784 0.509804 0.121569
+d 1
+
+newmtl badge3
+Ka 0 0 0 
+Kd 0.878431 0.227451 0.243137
+d 1
+
+newmtl badge4
+Ka 0 0 0 
+Kd 0.588235 0.239216 0.592157
+d 1
+
+newmtl badge5
+Ka 0 0 0 
+Kd 0 0.615686 0.862745
+d 1
+
+newmtl vent_floor0
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl vent_floor1
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl vent_floor2
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl vent_floor3
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl vent_floor4
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl vent_floor5
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl vent_floor6
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl vent_floor7
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl vent_floor8
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl vent_floor9
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl vent_floor10
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl vent_floor11
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl vent_floor12
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl vent_floor13
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl vent_floor14
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl vent_floor15
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl vent_floor16
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl vent_floor17
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl vent_floor18
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl vent_floor19
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl vent_floor20
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl vent_floor21
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl vent_floor22
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl vent_floor23
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl vent_floor24
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl vent_floor25
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl vent_floor26
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl vent_floor27
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl vent_floor28
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl vent_floor29
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl vent_floor30
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl vent_floor31
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl vent_floor32
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl vent_floor33
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl vent_floor34
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl connector_plate
+Ka 0 0 0 
+Kd 0.72 0.72 0.72
+d 1
+
+newmtl back_panel
+Ka 0 0 0 
+Kd 0.835 0.815 0.76
+d 1
+
+newmtl scsi_upper_flange
+Ka 0 0 0 
+Kd 0.76 0.76 0.77
+d 1
+
+newmtl scsi_upper_insert
+Ka 0 0 0 
+Kd 0.085 0.085 0.09
+d 1
+
+newmtl scsi_upper_slot
+Ka 0 0 0 
+Kd 0.03 0.03 0.035
+d 1
+
+newmtl scsi_upper_contacts
+Ka 0 0 0 
+Kd 0.8 0.66 0.3
+d 1
+
+newmtl scsi_upper_bails
+Ka 0 0 0 
+Kd 0.8 0.8 0.81
+d 1
+
+newmtl scsi_lower_flange
+Ka 0 0 0 
+Kd 0.76 0.76 0.77
+d 1
+
+newmtl scsi_lower_insert
+Ka 0 0 0 
+Kd 0.085 0.085 0.09
+d 1
+
+newmtl scsi_lower_slot
+Ka 0 0 0 
+Kd 0.03 0.03 0.035
+d 1
+
+newmtl scsi_lower_contacts
+Ka 0 0 0 
+Kd 0.8 0.66 0.3
+d 1
+
+newmtl scsi_lower_bails
+Ka 0 0 0 
+Kd 0.8 0.8 0.81
+d 1
+
+newmtl scsi_icon0
+Ka 0 0 0 
+Kd 0.835 0.815 0.76
+d 1
+
+newmtl scsi_icon1
+Ka 0 0 0 
+Kd 0.835 0.815 0.76
+d 1
+
+newmtl lock_loop
+Ka 0 0 0 
+Kd 0.835 0.815 0.76
+d 1
+
+newmtl barcode_label
+Ka 0 0 0 
+Kd 0.95 0.945 0.93
+d 1
+
+newmtl barcode
+Ka 0 0 0 
+Kd 0.08 0.08 0.085
+d 1
+
+newmtl barcode_text
+Ka 0 0 0 
+Kd 0.08 0.08 0.085
+d 1
+
+newmtl scsi_id_selector
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl scsi_id_window
+Ka 0 0 0 
+Kd 0.85 0.85 0.85
+d 1
+
+newmtl scsi_id_hole
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl iec_body
+Ka 0 0 0 
+Kd 0.09 0.09 0.095
+d 1
+
+newmtl iec_floor
+Ka 0 0 0 
+Kd 0.05 0.05 0.055
+d 1
+
+newmtl iec_pin_line
+Ka 0 0 0 
+Kd 0.76 0.765 0.78
+d 1
+
+newmtl iec_pin_neutral
+Ka 0 0 0 
+Kd 0.76 0.765 0.78
+d 1
+
+newmtl iec_pin_earth
+Ka 0 0 0 
+Kd 0.76 0.765 0.78
+d 1
+
+newmtl switch_bezel
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl switch_rocker
+Ka 0 0 0 
+Kd 0.17 0.17 0.175
+d 1
+
+newmtl case_lid
+Ka 0 0 0 
+Kd 0.835 0.815 0.76
+d 1
+
+newmtl case_bottom
+Ka 0 0 0 
+Kd 0.835 0.815 0.76
+d 1
+
+newmtl bottom_label
+Ka 0 0 0 
+Kd 0.95 0.945 0.93
+d 1
+
+newmtl bottom_made_in_usa
+Ka 0 0 0 
+Kd 0.95 0.945 0.93
+d 1
+
+newmtl bottom_vent0
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl bottom_vent1
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl bottom_vent2
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl bottom_vent3
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl bottom_vent4
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl bottom_vent5
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl bottom_vent6
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl bottom_vent7
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl bottom_vent8
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl bottom_vent9
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl bottom_vent10
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl bottom_vent11
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl bottom_vent12
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl bottom_vent13
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl bottom_vent14
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl bottom_vent15
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl bottom_vent16
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl bottom_vent17
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl bottom_vent18
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl bottom_vent19
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl bottom_vent20
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl bottom_vent21
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl front_anchor
+Ka 0 0 0 
+Kd 0.98 0.01 0.24
+d 1
+
+newmtl foot_10_10
+Ka 0 0 0 
+Kd 0.18 0.18 0.19
+d 1
+
+newmtl foot_10_258
+Ka 0 0 0 
+Kd 0.18 0.18 0.19
+d 1
+
+newmtl foot_223_10
+Ka 0 0 0 
+Kd 0.18 0.18 0.19
+d 1
+
+newmtl foot_223_258
+Ka 0 0 0 
+Kd 0.18 0.18 0.19
+d 1
+

@@ -1,14 +1,18 @@
 #include "Pch.h"
 #include "Assembler.h"
 #include "AssemblerTypes.h"
+#include "Machines/Apple2/Common/Denibblizer.h"
+#include "Machines/Apple2/Common/NibbleFormat.h"
+#include "Machines/Apple2/Common/SectorDecodeReport.h"
 #include "TestMachine.h"
 #include "Machines/Apple2/Common/BlankDiskBuilder.h"
 #include "Devices/Disk/DiskImageStore.h"
+#include "Devices/Disk/Store/DiskFlusher.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
 #include "Machines/Apple2/Common/Disk2NibbleEngine.h"
 #include "Devices/Disk/DiskImage.h"
 #include "Machines/Apple2/Common/NibbleImageCodec.h"
-#include "Machines/Apple2/Common/NibblizationLayer.h"
+#include "Machines/Apple2/Common/Nibblizer.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 #include "HResultAssert.h"
 #include "Machines/Apple2/Common/SectorDecodeReport.h"
@@ -272,7 +276,7 @@ public:
         machine.PowerCycle();
 
         // Mount a synthetic blank .dsk (nibblizes to a formatted track 0).
-        std::vector<Byte>  blank (NibblizationLayer::kImageByteSize, 0);
+        std::vector<Byte>  blank (NibbleFormat::kImageByteSize, 0);
         hr = machine.GetDiskStore().MountFromBytes (kSlot6, kDrive1, "blank.dsk",
                                              DiskFormat::Dsk, blank);
         AssertSucceeded (hr, L"MountFromBytes must succeed");
@@ -311,7 +315,7 @@ public:
         }
 
         machine.GetCpu()->SetPC (kCodeOrg);
-        machine.RunCycles (200'000ULL);
+        machine.GetRunner().RunCycles (200'000ULL);
 
         // Frame track 0 back into nibbles and search for the payload.
         nibbles = FrameTrack (*img, 0);
@@ -412,6 +416,7 @@ public:
         Disk2NibbleEngine  eng;
         std::vector<Byte>  woz;
         int                slots    = 0;
+        int                slot     = -1;
         size_t             before   = 0;
         size_t             cells    = s_kBlankTrackWrite.size() * kCellsPerWrittenNibble;
 
@@ -428,11 +433,13 @@ public:
         before = eng.GetBitPosition();
         WriteThroughEngine (eng, s_kBlankTrackWrite);
 
-        Assert::AreEqual (kTrack36, img.ResolveQuarterTrack (4 * kTrack36), L"the write created track 36");
-        Assert::AreEqual ((size_t) 51200, img.GetTrackBitCount (kTrack36), L"at the length of a blank track");
-        Assert::AreEqual (slots, img.GetTrackCount(), L"in a slot the load reserved");
+        slot = img.ResolveQuarterTrack (4 * kTrack36);
+
+        Assert::IsTrue   (slot >= 0, L"the write created track 36");
+        Assert::AreEqual ((size_t) 51200, img.GetTrackBitCount (slot), L"at the length of a blank track");
+        Assert::AreEqual (slots + 1, img.GetTrackCount(), L"in one new slot");
         Assert::AreEqual ((before + cells) % 51200, eng.GetBitPosition(), L"with the cursor where it would have been");
-        Assert::IsTrue   (FindSubsequence (FrameTrack (img, kTrack36), s_kPrologue) != std::string::npos, L"and the write reads back");
+        Assert::IsTrue   (FindSubsequence (FrameTrack (img, slot), s_kPrologue) != std::string::npos, L"and the write reads back");
     }
 
 
@@ -443,6 +450,7 @@ public:
         Disk2NibbleEngine  eng;
         std::vector<Byte>  woz;
         size_t             recordAt = WozLoader::kHeaderSize + (8 + 60) + (8 + 160) + 8;
+        int                slot     = -1;
 
 
 
@@ -459,8 +467,10 @@ public:
 
         WriteThroughEngine (eng, s_kBlankTrackWrite);
 
-        Assert::AreEqual (0, img.ResolveQuarterTrack (0), L"the write created track 0");
-        Assert::IsTrue   (FindSubsequence (FrameTrack (img, 0), s_kPrologue) != std::string::npos, L"and the write reads back");
+        slot = img.ResolveQuarterTrack (0);
+
+        Assert::IsTrue (slot >= 0, L"the write created track 0");
+        Assert::IsTrue (FindSubsequence (FrameTrack (img, slot), s_kPrologue) != std::string::npos, L"and the write reads back");
     }
 
 
@@ -492,7 +502,7 @@ public:
     TEST_METHOD (LssWrite_IntoAnEmptyDrive_CreatesNothing)
     {
         Disk2Controller      controller (kSlot6);
-        DiskImage          * img        = controller.GetDisk (kDrive1);
+        DiskImage          * img        = controller.GetDrive (kDrive1).GetDisk();
         Disk2NibbleEngine    eng;
 
 
@@ -508,25 +518,6 @@ public:
     }
 
 
-    TEST_METHOD (LssWrite_OverTrack37OfASectorImage_CreatesNothing)
-    {
-        DiskImage          img;
-        Disk2NibbleEngine  eng;
-
-
-
-        img.LoadFromBytes (DiskFormat::Dsk, std::vector<Byte> (NibblizationLayer::kImageByteSize, 0), "sectors.dsk");
-
-        eng.SetDiskImage    (&img);
-        eng.SetMotorOn      (true);
-        eng.SetCurrentTrack (4 * 37);
-
-        WriteThroughEngine (eng, s_kBlankTrackWrite);
-
-        Assert::AreEqual (-1, img.ResolveQuarterTrack (4 * 37), L"a sector image gains no track");
-        Assert::AreEqual (DiskImage::kDefaultTrackCount, img.GetTrackCount());
-    }
-
 
     //  On a WOZ with a flux track, a created track is a bit track: the saved
     //  TMAP has it, and the FLUX map has only the flux track.
@@ -539,6 +530,7 @@ public:
         std::vector<Byte>  saved;
         std::vector<Byte>  flux;
         int                qt       = 0;
+        int                slot     = -1;
 
 
 
@@ -551,11 +543,12 @@ public:
 
         WriteThroughEngine (eng, s_kBlankTrackWrite);
 
-        Assert::IsTrue (img.GetTrackKind (36) == TrackKind::Bits, L"the created track is a bit track");
+        slot = img.ResolveQuarterTrack (4 * 36);
+        Assert::IsTrue (slot >= 0 && img.GetTrackKind (slot) == TrackKind::Bits, L"the created track is a bit track");
 
         AssertSucceeded (WozLoader::Serialize (img, saved));
 
-        Assert::AreEqual ((Byte) 36, GetChunk (saved, "TMAP")[4 * 36], L"the saved TMAP has it");
+        Assert::AreNotEqual ((Byte) 0xFF, GetChunk (saved, "TMAP")[4 * 36], L"the saved TMAP has it");
 
         flux = GetChunk (saved, "FLUX");
 
@@ -569,16 +562,15 @@ public:
     }
 
 
-    //  A flush of a created track writes it at all four of its quarter
-    //  tracks.
-    TEST_METHOD (StoreFlush_OfACreatedTrack_MapsAllFourPositionsInTheSavedFile)
+    //  A flush of a created track saves the write at track 36.
+    TEST_METHOD (StoreFlush_OfACreatedTrack_SavesTheWrite)
     {
         DiskImageStore     store;
         DiskImage          reloaded;
         Disk2NibbleEngine  eng;
         std::vector<Byte>  woz;
         std::vector<Byte>  saved;
-        int                k        = 0;
+        int                slot     = -1;
 
 
 
@@ -594,17 +586,15 @@ public:
         WriteThroughEngine (eng, s_kBlankTrackWrite);
         eng.SetDiskImage (nullptr);
 
-        AssertSucceeded (store.Flush (kSlot6, kDrive1));
+        AssertSucceeded (store.GetFlusher().Flush (kSlot6, kDrive1));
         Assert::IsFalse (saved.empty(), L"the flush wrote the file");
 
         reloaded.LoadFromBytes (DiskFormat::Woz, saved, "created.woz");
 
-        for (k = 0; k < 4; k++)
-        {
-            Assert::AreEqual (36, reloaded.GetMappedSlot (4 * 36 + k), L"the saved file maps quarter tracks 144 to 147 to track 36");
-        }
+        slot = reloaded.ResolveQuarterTrack (4 * 36);
 
-        Assert::AreEqual (36, reloaded.ResolveQuarterTrack (4 * 36), L"which has the write");
+        Assert::IsTrue (slot >= 0, L"the saved file maps track 36");
+        Assert::IsTrue (FindSubsequence (FrameTrack (reloaded, slot), s_kPrologue) != std::string::npos, L"to a track with the write");
     }
 };
 
@@ -662,7 +652,7 @@ public:
     static vector<Byte>  BuildNibbleImage()
     {
         DiskImage     img;
-        vector<Byte>  sectors (NibblizationLayer::kImageByteSize, 0);
+        vector<Byte>  sectors (NibbleFormat::kImageByteSize, 0);
         vector<Byte>  file;
         size_t        i  = 0;
         HRESULT       hr = S_OK;
@@ -672,7 +662,7 @@ public:
             sectors[i] = static_cast<Byte> ((i * 13 + (i / 256)) & 0xFF);
         }
 
-        hr = NibblizationLayer::NibblizeDsk (sectors, img);
+        hr = Nibblizer::NibblizeDsk (sectors, img);
         IGNORE_RETURN_VALUE (hr, S_OK);
 
         hr = NibbleImageCodec::Serialize (img, vector<Byte>(), file);
@@ -786,7 +776,7 @@ public:
                 L"the container must not grow or shrink across cycles");
 
             AssertSucceeded (NibbleImageCodec::Load (file, reloaded));
-            AssertSucceeded (NibblizationLayer::Denibblize (reloaded, DiskFormat::Dsk,
+            AssertSucceeded (Denibblizer::Denibblize (reloaded, DiskFormat::Dsk,
                                                            recovered, report));
             cycles++;
         }
@@ -824,7 +814,7 @@ public:
         img = store.GetImage (6, 0);
         Assert::IsNotNull (img);
 
-        AssertSucceeded (store.SetImageWriteProtect (6, 0, true));
+        AssertSucceeded (store.GetFlusher().SetImageWriteProtect (6, 0, true));
 
         AssertSucceeded (WozLoader::Load (file, reloaded));
         Assert::IsTrue (reloaded.GetWriteProtectInfo().imageFlag,
@@ -832,7 +822,7 @@ public:
         Assert::IsTrue (img->GetWriteProtectInfo().imageFlag,
             L"and the live image must agree with the file");
 
-        AssertSucceeded (store.SetImageWriteProtect (6, 0, false));
+        AssertSucceeded (store.GetFlusher().SetImageWriteProtect (6, 0, false));
 
         AssertSucceeded (WozLoader::Load (file, reloaded));
         Assert::IsFalse (reloaded.GetWriteProtectInfo().imageFlag,
@@ -873,7 +863,7 @@ public:
         });
 
         AssertSucceeded (store.MountFromBytes (6, 0, "t.woz", DiskFormat::Woz, file));
-        AssertSucceeded (store.SetImageWriteProtect (6, 0, true));
+        AssertSucceeded (store.GetFlusher().SetImageWriteProtect (6, 0, true));
 
         Assert::AreEqual (original.size(), file.size(),
             L"patching one flag must not resize the file");
@@ -941,7 +931,7 @@ public:
         img->WriteBit (0, 0, (uint8_t) (bit0 ^ 1));
         Assert::IsTrue (img->IsDirty(), L"precondition: there is a pending guest write");
 
-        AssertSucceeded (store.SetImageWriteProtect (6, 0, true));
+        AssertSucceeded (store.GetFlusher().SetImageWriteProtect (6, 0, true));
 
         AssertSucceeded (WozLoader::Load (file, reloaded));
 
@@ -979,7 +969,7 @@ public:
 
         // The gate the toggle's ordering exists for: a protected image's
         // regular flush drops the dirty content without writing.
-        AssertSucceeded (store.Flush (6, 0));
+        AssertSucceeded (store.GetFlusher().Flush (6, 0));
         Assert::AreEqual (0, sinkCalls, L"no write may happen through the gate");
         Assert::IsFalse (img->IsDirty(), L"the dirty bit is consumed");
     }

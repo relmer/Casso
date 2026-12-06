@@ -73,7 +73,7 @@ private:
                                                  const char          * keyName,
                                                  const std::wstring  & machineName,
                                                  std::wstring        & outPath);
-    static HRESULT       LoadMachineDefaultJson (const std::wstring & machineName, JsonValue & outDefault);
+    static HRESULT       LoadMachineDefaultJson (IFileSystem & fileSystem, const std::wstring & machineName, JsonValue & outDefault);
     static std::string   WideToUtf8             (const std::wstring & w);
     static std::wstring  Utf8ToWide             (const std::string & s);
 };

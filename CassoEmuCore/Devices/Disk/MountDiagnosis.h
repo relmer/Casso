@@ -54,6 +54,12 @@
 //      UnsavedWrites       the disk already in the drive has writes that are in
 //                          no file, so it stays in the drive and the mount does
 //                          not happen
+//      WozNot525           a WOZ image whose INFO marks a disk other than a
+//                          5.25-inch one, such as a 3.5-inch disk, which a
+//                          3.5-inch drive mounts and a Disk II doesn't
+//      NoDrive             the machine has no drive there: a Disk II
+//                          connector with nothing on it, or a //c's disk
+//                          port with no Disk IIc
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -69,9 +75,13 @@ enum class MountFailure
     Unrecognized,
     WrongSizeForNibble,
     NotANibbleStream,
+    WrongSizeForTrackstar,
+    MalformedTrackstar,
     AlreadyMounted,
     UnsavedWrites,
     BehindLive,
+    WozNot525,
+    NoDrive,
 };
 
 
@@ -119,14 +129,23 @@ public:
     bool          isSameFile    = false;
     bool          wasReported   = false;
 
-    bool    HasFailure () const { return failure != MountFailure::None; }
+    //  The drive with nothing attached, zero-based, for NoDrive alone.
+    int           missingDrive  = -1;
+
+    bool    HasFailure      () const { return failure != MountFailure::None; }
 
     //  Whether the decline is reported: false only for a same-file decline whose
     //  save failure this mount has already reported.
-    bool    ShouldReport () const;
+    bool    ShouldReport    () const;
 
-    //  The reason as a clause about the file, ready to follow its name.
-    string  Describe   () const;
+    //  The reason as a clause about the file, ready to follow its name, or,
+    //  for an image of a disk the drive can't take, a whole sentence:
+    //  "Cannot mount a 3.5-inch image in a 5.25-inch drive".
+    string  Describe        () const;
+    bool    IsWholeSentence () const;
+
+    //  "<subject> <clause>", or the whole sentence alone, with no period.
+    std::wstring  FormatSentence (const std::wstring & subject) const;
 
     //  "143,360 bytes". Grouped by hand rather than through a locale, because
     //  a diagnostic that reads differently on a machine set to another region
@@ -146,10 +165,4 @@ public:
     //  rest of Casso does not call it.
     static std::wstring  GetPrimaryExtensionText (DiskFormat fmt);
     static std::wstring  GetContainerCaption     (DiskFormat fmt);
-
-private:
-
-    //  Describe's clause for a file whose size or contents are not the format
-    //  its extension claims.
-    string  DescribeFormatFailure () const;
 };

@@ -3,7 +3,11 @@
 #include "HardwarePage.h"
 
 #include "Core/UnicodeSymbols.h"
+#include "Ui/Chrome/EmulatorCommands.h"
 #include "Core/TextEncoding.h"
+#include "Devices/BlockDevice/BlockDeviceCatalog.h"
+#include "Devices/BlockDevice/StockHardDiskImage.h"
+#include "Devices/SerialPortDevice.h"
 
 
 
@@ -129,6 +133,12 @@ HardwarePage::HardwarePage(std::wstring title)
     }
 
     Adopt (m_tree);
+
+    for (i = 0; i < (size_t) kSerialPortCount; ++i)
+    {
+        Adopt (m_serialLabels[i]);
+        Adopt (m_serialDropdowns[i]);
+    }
 }
 
 
@@ -210,7 +220,6 @@ void HardwarePage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
 
 void HardwarePage::SetRect (const RECT & rect, const DxuiDpiScaler & scaler)
 {
-    UINT    dpi        = scaler.GetDpi();
     int     pad        = scaler.ToPx (s_kPagePadDp);
     int     labelWidth = scaler.ToPx (s_kInfoLabelWidthDp);
     int     rowHeight  = scaler.ToPx (s_kInfoRowHeightDp);
@@ -240,10 +249,27 @@ void HardwarePage::SetRect (const RECT & rect, const DxuiDpiScaler & scaler)
     m_speedLabel.SetRect (MakeRect (x, y, labelWidth, rowHeight));
     m_speedLabel.SetText (L"CPU speed:");
     m_speed.SetRect  (MakeRect (controlsX, y, dropWidth, rowHeight));
-    m_speed.SetItems ({ L"Authentic (1.023 MHz)",
-                        L"2x (2.046 MHz)",
+    m_speed.SetItems ({ EmulatorCommands::FormatMhz (1),
+                        EmulatorCommands::FormatMhz (2),
                         std::wstring (L"Maximum (full afterburner ") + s_kpszRocket + L")" });
     y += rowHeight + sectionGap;
+
+    // A //c's two serial ports, below the speed, on a machine that has them.
+    for (i = 0; i < (size_t) kSerialPortCount; ++i)
+    {
+        m_serialLabels[i].SetText    (std::format (L"Serial port {}:", i + 1));
+        m_serialLabels[i].SetVisible (m_showSerial);
+        m_serialDropdowns[i].SetVisible (m_showSerial);
+        m_serialLabels[i].Layout (m_serialLabels[i].GetBounds(), scaler);
+        m_serialDropdowns[i].Layout (m_serialDropdowns[i].GetBounds(), scaler);
+
+        if (m_showSerial)
+        {
+            m_serialLabels[i].SetRect    (MakeRect (x, y, labelWidth, rowHeight));
+            m_serialDropdowns[i].SetRect (MakeRect (controlsX, y, dropWidth, rowHeight));
+            y += rowHeight + sectionGap;
+        }
+    }
 
     // Hardware spec block starts below the selectors.
     m_infoTop = y;
@@ -281,9 +307,9 @@ void HardwarePage::SetRect (const RECT & rect, const DxuiDpiScaler & scaler)
             y += rowHeight;
         }
 
-        m_infoLabels[i].SetDpi (dpi);
-        m_infoValues[i].SetDpi (dpi);
-        m_infoExtras[i].SetDpi (dpi);
+        m_infoLabels[i].Layout (m_infoLabels[i].GetBounds(), scaler);
+        m_infoValues[i].Layout (m_infoValues[i].GetBounds(), scaler);
+        m_infoExtras[i].Layout (m_infoExtras[i].GetBounds(), scaler);
     }
 
     // y now sits one row PAST the Memory header (which holds the RAM total).
@@ -297,12 +323,12 @@ void HardwarePage::SetRect (const RECT & rect, const DxuiDpiScaler & scaler)
     treeRect.left = x;
     treeRect.top  = y + sectionGap;
     m_tree.SetRect (treeRect);
-    m_tree.SetDpi  (dpi);
+    m_tree.Layout (m_tree.GetBounds(), scaler);
 
-    m_machineLabel.SetDpi    (dpi);
-    m_speedLabel.SetDpi      (dpi);
-    m_machineDropdown.SetDpi (dpi);
-    m_speed.SetDpi           (dpi);
+    m_machineLabel.Layout (m_machineLabel.GetBounds(), scaler);
+    m_speedLabel.Layout (m_speedLabel.GetBounds(), scaler);
+    m_machineDropdown.Layout (m_machineDropdown.GetBounds(), scaler);
+    m_speed.Layout (m_speed.GetBounds(), scaler);
 
     // Mirror the page's footprint into the IDxuiControl tree so future
     // centralized walks see this page as a panel covering `rect`.
@@ -343,6 +369,12 @@ void HardwarePage::SetPopupHost (DxuiHwndSource * host)
 {
     m_machineDropdown.SetPopupHost (host);
     m_speed.SetPopupHost           (host);
+
+    for (DxuiComboBox & dropdown : m_serialDropdowns)
+    {
+        dropdown.SetPopupHost (host);
+    }
+
 }
 
 
@@ -395,7 +427,9 @@ void HardwarePage::Rebuild()
         info    = &state->GetMachineInfo();
         entries = state->GetHardware();
 
-        // Comma-grouped clock speed (e.g. "1,022,727 Hz"). std::format with
+        RebuildSerialPorts (*state);
+
+        // Comma-grouped clock speed (e.g. "1,020,484 Hz"). std::format with
         // the "L" locale-aware flag requires a locale; build the grouped
         // string by hand for predictable output.
         auto FormatGrouped = [] (uint32_t n)
@@ -418,26 +452,19 @@ void HardwarePage::Rebuild()
         }
 
         m_infoValues[s_kCpuRow].SetText    (cpuDisplay);
-        m_infoValues[s_kClockRow].SetText  (FormatGrouped (info->clockSpeed) + L" Hz");
+        m_infoValues[s_kClockRow].SetText  (FormatGrouped (info->cpuClockSpeed != 0 ? info->cpuClockSpeed : info->clockSpeed) + L" Hz");
         m_infoValues[s_kMemoryRow].SetText (Widen (info->ramSummary));   // RAM total on the header line
 
-        rowsInUse = std::min<size_t> (info->memoryRegions.size(), kMaxMemoryRows);
+        // The total is all the page lists of memory; the regions, main and
+        // auxiliary RAM, ROM and the banks, are the debugger's.
+        rowsInUse = 0;
         for (i = 0; i < kMaxMemoryRows; ++i)
         {
             size_t  slotIdx = kFixedInfoRowCount + i;
-            if (i < rowsInUse)
-            {
-                const SettingsMemoryRegion &  r = info->memoryRegions[i];
-                m_infoLabels[slotIdx].SetText (Widen (r.name));
-                m_infoValues[slotIdx].SetText (Widen (r.size));
-                m_infoExtras[slotIdx].SetText (Widen (r.addressRange));
-            }
-            else
-            {
-                m_infoLabels[slotIdx].SetText (L"");
-                m_infoValues[slotIdx].SetText (L"");
-                m_infoExtras[slotIdx].SetText (L"");
-            }
+
+            m_infoLabels[slotIdx].SetText (L"");
+            m_infoValues[slotIdx].SetText (L"");
+            m_infoExtras[slotIdx].SetText (L"");
         }
 
         if (rowsInUse != m_memoryRowsInUse)
@@ -454,6 +481,12 @@ void HardwarePage::Rebuild()
         // the flag that distinguishes it.
         bool  supportsMouse  = (info != nullptr) && info->supportsExternalDrive;
         bool  mouseConnected = (state == nullptr) || state->GetPrefs().mouseConnected;
+
+        // On a machine with slots, the cards are on the Slots tab.
+        if (info != nullptr && !info->supportsExternalDrive)
+        {
+            std::erase_if (entries, [] (const HardwareEntry & e) { return e.kind == HardwareEntryKind::Slot; });
+        }
 
         nodes = BuildNodes (entries, supportsMouse, mouseConnected);
     }
@@ -480,12 +513,44 @@ void HardwarePage::Rebuild()
 
         for (i = 0; i < state->GetHardware().size(); ++i)
         {
+            const HardwareEntry  & entry = state->GetHardware()[i];
+
+            if (label == MakeFirmwareLabel (entry))
+            {
+                HRESULT  hr = state->SetCassoFirmware (i, checked);
+
+                IGNORE_RETURN_VALUE (hr, S_OK);
+                return;
+            }
+
+            for (size_t port = 0; port < entry.ports.size(); ++port)
+            {
+                if (label == MakeTimingLabel (entry, port))
+                {
+                    HRESULT  hr = state->SetPortRealTiming (i, port, checked);
+
+                    IGNORE_RETURN_VALUE (hr, S_OK);
+                    return;
+                }
+            }
+        }
+
+        for (i = 0; i < state->GetHardware().size(); ++i)
+        {
             std::wstring  candidate = Widen (state->GetHardware()[i].displayName);
 
             if (candidate == label)
             {
-                HRESULT  hr = state->SetHardwareEnabled (i, checked);
+                HRESULT       hr     = state->SetHardwareEnabled (i, checked);
+                std::wstring  notice = state->TakeNotice();
+
                 IGNORE_RETURN_VALUE (hr, S_OK);
+
+                if (!notice.empty() && m_onNotice)
+                {
+                    m_onNotice (notice);
+                }
+
                 return;
             }
         }
@@ -546,16 +611,25 @@ std::vector<DxuiTreeNode> HardwarePage::BuildNodes (const std::vector<HardwareEn
     slotsGroup.checked           = true;
     slotsGroup.expanded          = true;
 
-    for (auto & entry : entries)
+    for (i = 0; i < entries.size(); ++i)
     {
-        const HardwareEntry  & e   = entry;
+        const HardwareEntry  & e   = entries[i];
         DxuiTreeNode           row;
 
+        // A card taken out of its slot in this visit is not listed.
+        if (e.kind == HardwareEntryKind::Slot && e.type.empty() && e.displayName.empty())
+        {
+            continue;
+        }
+
+        row.id             = std::format (L"entry:{}", i);
         row.label          = Widen (e.displayName);
         row.lockReason     = Widen (e.lockReason);
         row.capabilityFlag = MapFlag (e.capability);
         row.checked        = e.enabled;
         row.expanded       = true;
+
+        AddDriveRows (e, row, i);
 
         if (e.kind == HardwareEntryKind::InternalDevice)
         {
@@ -597,3 +671,279 @@ std::vector<DxuiTreeNode> HardwarePage::BuildNodes (const std::vector<HardwareEn
     return out;
 }
 
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::AddDriveRows
+//
+//  A SmartPort or hard disk card's drives, as rows under its slot row, each
+//  with its image; a hard disk has a real timing row under it. The drive
+//  rows cannot be unchecked: a drive is removed by emptying its port.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HardwarePage::AddDriveRows (const HardwareEntry & entry, DxuiTreeNode & slotRow, size_t entryIndex)
+{
+    const BlockCardSpec  * card = BlockDeviceCatalog::FindCard (entry.type);
+
+
+
+    if (card == nullptr)
+    {
+        return;
+    }
+
+    if (card->hasCassoFirmware)
+    {
+        DxuiTreeNode  firmware;
+
+
+
+        firmware.label          = MakeFirmwareLabel (entry);
+        firmware.capabilityFlag = DxuiTreeCapabilityFlag::Optional;
+        firmware.checked        = entry.cassoFirmware;
+        firmware.expanded       = false;
+        firmware.lockReason     = L"Casso's firmware copies each block straight into memory, much faster than Apple's ROM. Casso uses it whenever Apple's ROM for the card isn't installed.";
+
+        slotRow.children.push_back (std::move (firmware));
+    }
+
+    for (size_t port = 0; port < entry.ports.size(); ++port)
+    {
+        const BlockDriveSpec  * drive = BlockDeviceCatalog::FindDrive (entry.ports[port]);
+        DxuiTreeNode            driveRow;
+
+
+
+        if (drive == nullptr)
+        {
+            continue;
+        }
+
+        driveRow.id             = std::format (L"drive:{}:{}", entryIndex, port);
+        driveRow.label          = MakeDriveLabel (entry, port);
+        driveRow.capabilityFlag = DxuiTreeCapabilityFlag::Required;
+        driveRow.checked        = true;
+        driveRow.expanded       = true;
+
+        if (drive->hasRealTiming)
+        {
+            DxuiTreeNode  timing;
+
+
+
+            timing.label          = MakeTimingLabel (entry, port);
+            timing.capabilityFlag = DxuiTreeCapabilityFlag::Optional;
+            timing.checked        = port < entry.portRealTiming.size() && entry.portRealTiming[port];
+            timing.expanded       = false;
+            timing.lockReason     = L"The drive's spin-up and seek times, which make the firmware wait as a real drive does.";
+
+            driveRow.children.push_back (std::move (timing));
+        }
+
+        slotRow.children.push_back (std::move (driveRow));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::MakeDriveLabel
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring HardwarePage::MakeDriveLabel (const HardwareEntry & entry, size_t port)
+{
+    const BlockDriveSpec  * drive  = BlockDeviceCatalog::FindDrive (port < entry.ports.size() ? entry.ports[port] : std::string());
+    std::string             image  = port < entry.portImages.size() ? entry.portImages[port] : std::string();
+    std::wstring            unit   = (entry.type == kpszAppleScsiCardDevice) ? std::format (L"SCSI ID {}", port)
+                                                                             : std::format (L"Drive {}", port + 1);
+    std::wstring            name   = drive != nullptr ? Widen (drive->label) : std::wstring();
+    std::wstring            file   = image.empty()          ? std::wstring (L"no image")
+                                   : image == kpszStockImage ? Widen (StockHardDiskImage::kpszFileName)
+                                                             : std::filesystem::path (Widen (image)).filename().wstring();
+
+
+
+    return std::format (L"{}: {} ({})", unit, name, file);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::MakeFirmwareLabel
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring HardwarePage::MakeFirmwareLabel (const HardwareEntry & entry)
+{
+    return std::format (L"Casso's fast firmware, slot {}", entry.slot);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::MakeTimingLabel
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring HardwarePage::MakeTimingLabel (const HardwareEntry & entry, size_t port)
+{
+    std::wstring  unit = (entry.type == kpszAppleScsiCardDevice) ? std::format (L"SCSI ID {}", port)
+                                                                 : std::format (L"drive {}", port + 1);
+
+
+
+    return std::format (L"Real timing, slot {} {}", entry.slot, unit);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::RebuildSerialPorts
+//
+//  A change in whether the machine has serial ports moves every row below
+//  them, so the page is laid out again.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HardwarePage::RebuildSerialPorts (SettingsPanelState & state)
+{
+    bool  show = state.HasSerialPorts();
+
+
+
+    for (int port = 1; port <= kSerialPortCount; port++)
+    {
+        std::vector<std::wstring>  labels;
+        int                        selected = 0;
+        size_t                     index    = (size_t) (port - 1);
+
+        BuildSerialChoices (port, m_comPorts, state.GetSerialPortDevice (port), labels, m_serialDevices[index], selected);
+
+        m_serialDropdowns[index].SetItems    (labels);
+        m_serialDropdowns[index].SetSelected (selected);
+        m_serialDropdowns[index].SetSelect ([this, statePtr = &state, port, index] (int choice)
+        {
+            if (choice >= 0 && choice < (int) m_serialDevices[index].size())
+            {
+                statePtr->SetSerialPortDevice (port, m_serialDevices[index][(size_t) choice]);
+            }
+        });
+    }
+
+    if (show != m_showSerial)
+    {
+        m_showSerial = show;
+        SetRect (m_baseRect, m_scaler);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::BuildSerialChoices
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HardwarePage::BuildSerialChoices (int port, const std::vector<std::wstring> & comPorts, const std::string & current,
+                                       std::vector<std::wstring> & outLabels, std::vector<std::string> & outDevices, int & outSelected)
+{
+    SerialPortDevice  tcp;
+
+
+
+    outLabels.clear();
+    outDevices.clear();
+
+    tcp.kind    = SerialPortDevice::Kind::Tcp;
+    tcp.tcpPort = (uint16_t) (kSerialTcpBasePort + port);
+
+    //  The ImageWriter II is connected on the Printing tab, so it is listed
+    //  below, with any other device not offered, only while the port has it.
+    outDevices.push_back (std::string());
+    outDevices.push_back (SerialPortDevice::Format (tcp));
+
+    for (const std::wstring & comPort : comPorts)
+    {
+        SerialPortDevice  com;
+
+        com.kind    = SerialPortDevice::Kind::Com;
+        com.comPort = comPort;
+        outDevices.push_back (SerialPortDevice::Format (com));
+    }
+
+    if (std::find (outDevices.begin(), outDevices.end(), current) == outDevices.end())
+    {
+        outDevices.push_back (current);
+    }
+
+    for (const std::string & device : outDevices)
+    {
+        outLabels.push_back (DescribeSerialDevice (device));
+    }
+
+    outSelected = (int) (std::find (outDevices.begin(), outDevices.end(), current) - outDevices.begin());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::DescribeSerialDevice
+//
+//  A device that does not parse is displayed verbatim.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring HardwarePage::DescribeSerialDevice (const std::string & device)
+{
+    SerialPortDevice  parsed;
+    HRESULT           hr    = SerialPortDevice::Parse (device, parsed);
+    std::wstring      label = Widen (device);
+
+
+
+    if (SUCCEEDED (hr) && parsed.kind == SerialPortDevice::Kind::Loopback)
+    {
+        label = L"Not connected";
+    }
+    else if (SUCCEEDED (hr) && parsed.kind == SerialPortDevice::Kind::Printer)
+    {
+        label = L"ImageWriter II";
+    }
+    else if (SUCCEEDED (hr) && parsed.kind == SerialPortDevice::Kind::Tcp)
+    {
+        label = std::format (L"TCP port {} on this PC", parsed.tcpPort);
+    }
+    else if (SUCCEEDED (hr) && parsed.baud != SerialPortDevice::kDefaultBaud)
+    {
+        label = std::format (L"{} at {} baud", parsed.comPort, parsed.baud);
+    }
+    else if (SUCCEEDED (hr))
+    {
+        label = parsed.comPort;
+    }
+
+    return label;
+}

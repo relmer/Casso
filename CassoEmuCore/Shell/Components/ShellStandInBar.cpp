@@ -239,7 +239,6 @@ void ShellStandInBar::SyncStandInBanner()
     m_standInBarSurface.Layout     (rc, m_shell.m_scaler);
     m_standInBarSurface.SetVisible (true);
 
-    m_standInBar.SetDpi     (m_shell.m_scaler.GetDpi());
     m_standInBar.Layout     (rc, m_shell.m_scaler);
     m_standInBar.SetVisible (true);
 }
@@ -307,7 +306,7 @@ int ShellStandInBar::GetStandInBarHeightPx (float widthPx) const
 {
     IDxuiTextRenderer *  text = (m_shell.m_host != nullptr) ? m_shell.m_host->GetTextRenderer() : nullptr;
     std::wstring         line = m_shell.m_input->GetStandInBannerText();
-    DxuiInfoBanner       measure (line);
+    DxuiInfoBar          measure (line);
 
 
 
@@ -317,7 +316,6 @@ int ShellStandInBar::GetStandInBarHeightPx (float widthPx) const
     }
 
     measure.SetCentered (true);
-    measure.SetDpi      (m_shell.m_scaler.GetDpi());
 
     if (text != nullptr)
     {

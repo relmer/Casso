@@ -22,8 +22,10 @@ class IDxuiTheme;
 //  A dialog's content that measures its own height at a given width, with
 //  the window's renderer and theme. DxuiDialogWindow sets its window's
 //  height from that measurement before the window appears, rather than from
-//  an estimate made before there was a renderer to measure with. Content
-//  with any text that wraps implements it.
+//  an estimate made before there was a renderer to measure with, and grows
+//  the window at every layout after that where the content does not fit,
+//  as after a move to a monitor with another DPI. Content with any text that
+//  wraps implements it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -106,6 +108,9 @@ protected:
 
     DxuiPanel  *  GetDialogContent   () const { return m_content; }
 
+    //  Centers the primary button group instead of aligning it right.
+    void          SetCenterButtons   (bool center) { m_centerButtons = center; }
+
     //
     //  Geometry: content fills the client (inset by pad, above the button
     //  row); the buttons sit in a fixed-height bottom strip, right-aligned.
@@ -119,9 +124,35 @@ protected:
     //
     void  OnDialogShowing () override;
 
+    //
+    //  Grows the window by deltaPx, keeping its center, for content whose
+    //  painted height is more than the room it was given. Nothing happens
+    //  for a delta that is not positive, or while the window is growing.
+    //
+    HRESULT  GrowHeightBy (int deltaPx);
+
+
+protected:
+    //
+    //  Widens or narrows the window by deltaPx, keeping its center, for
+    //  content whose width is measured, as FitHeightToContent measures its
+    //  height.
+    //
+    HRESULT  ResizeWidthBy      (int deltaPx);
+
+    //  Grows or shrinks the window, keeping its center, to the height its
+    //  measured content returns now, for content that changed after the
+    //  window appeared.
+    HRESULT  FitHeightToContent ();
+
 
 private:
-    HRESULT  FitHeightToContent ();
+    HRESULT  ResizeHeightBy     (int deltaPx);
+
+    //  Grows the window when measured content is taller than `content`, its
+    //  rectangle in this layout; true when the window was resized. A layout
+    //  the growing itself causes is not checked again.
+    bool     GrowToContent      (const RECT & content);
 
     struct ButtonEntry
     {
@@ -130,7 +161,9 @@ private:
         DxuiButtonRow::Anchor  anchor    = DxuiButtonRow::Anchor::Right;
     };
 
-    DxuiPanel *                m_content = nullptr;
-    std::unique_ptr<DxuiPanel> m_contentOwned;
-    std::vector<ButtonEntry>   m_dialogButtons;
+    DxuiPanel                   * m_content       = nullptr;
+    std::unique_ptr<DxuiPanel>    m_contentOwned;
+    std::vector<ButtonEntry>      m_dialogButtons;
+    bool                          m_growing       = false;
+    bool                          m_centerButtons = false;
 };

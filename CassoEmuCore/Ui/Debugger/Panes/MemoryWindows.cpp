@@ -1,7 +1,10 @@
 #include "Pch.h"
 
 #include "Ui/Debugger/Panes/MemoryWindows.h"
-#include "Ui/Debugger/ToolbarLabelEntry.h"
+#include "Ui/Debugger/Panes/HeatMapPane.h"
+#include "Ui/Debugger/Panes/PaneMenuRows.h"
+#include "Ui/Debugger/MemoryActions.h"
+#include "Ui/Debugger/WatchActions.h"
 
 #include "Core/TextEncoding.h"
 #include "Core/UnicodeSymbols.h"
@@ -24,13 +27,18 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-MemoryWindowPane::MemoryWindowPane (IDebuggerPaneHost & host, MemoryWindowGroup & group, int id) :
-    IDebuggerPane (host),
-    m_group       (group),
-    m_windowId    (id),
-    m_id          (DebuggerLayout::GetMemoryPaneId (id)),
-    m_slot        (std::make_unique<DebuggerPaneFrame> (L"Memory commands")),
-    m_isOpen      (id == 1)
+MemoryWindowPane::MemoryWindowPane (const DebuggerPaneParts & parts, MemoryWindowGroup & group, int id) :
+    m_windowHost   (parts.windowHost),
+    m_paneWindow   (parts.window),
+    m_paneReplies  (parts.replies),
+    m_paneRouting  (parts.routing),
+    m_paneCommands (parts.commands),
+    m_latest       (parts.latest),
+    m_group        (group),
+    m_windowId     (id),
+    m_id           (DebuggerLayout::GetMemoryPaneId (id)),
+    m_slot         (std::make_unique<DebuggerPaneFrame> (L"Memory commands")),
+    m_isOpen       (id == 1)
 {
 }
 
@@ -90,18 +98,18 @@ std::wstring MemoryWindowPane::GetTitle() const
 
 void MemoryWindowPane::CreateControls()
 {
-    m_view  = m_host.GetControlParent().CreateChild<DxuiHexView>();
+    m_view  = m_paneWindow.CreateChild<DxuiHexView>();
     m_model = std::make_unique<MemoryPane> (
         m_windowId, m_view,
         [this] (int window, Word first)
         {
-            if (m_host.GetWindowHost() != nullptr)
+            if (m_windowHost != nullptr)
             {
-                m_host.GetWindowHost()->SetDebuggerMemoryWindow (window, first);
+                m_windowHost->SetDebuggerMemoryWindow (window, first);
             }
         },
-        [this] (const DebuggerActionBuilder & build) { m_host.RunAction (build (m_host.GetMode())); },
-        [this] (const std::string & line)            { m_host.AppendConsole ({ line }); });
+        [this] (const DebuggerActionBuilder & build) { m_paneCommands.RunAction (build (m_latest.GetMode())); },
+        [this] (const std::string & line)            { m_paneReplies.ShowPaneReply (GetId(), { line }, false); });
 
     m_view->SetVisible (m_isOpen);
 }
@@ -118,7 +126,7 @@ void MemoryWindowPane::CreateControls()
 
 void MemoryWindowPane::Configure()
 {
-    m_model->Configure (m_host.GetOwnerHwnd());
+    m_model->Configure (m_paneRouting.GetOwnerHwnd());
 }
 
 
@@ -213,9 +221,9 @@ bool MemoryWindowPane::RequestOpen()
         return false;
     }
 
-    if (m_host.GetWindowHost() != nullptr && first != nullptr)
+    if (m_windowHost != nullptr && first != nullptr)
     {
-        m_host.GetWindowHost()->SetDebuggerMemoryWindow (m_windowId, first->GetModel().GetTopAddress());
+        m_windowHost->SetDebuggerMemoryWindow (m_windowId, first->GetModel().GetTopAddress());
     }
 
     return true;
@@ -238,9 +246,9 @@ bool MemoryWindowPane::RequestClose()
         return false;
     }
 
-    if (m_host.GetWindowHost() != nullptr)
+    if (m_windowHost != nullptr)
     {
-        m_host.GetWindowHost()->SetDebuggerMemoryWindow (m_windowId, std::nullopt);
+        m_windowHost->SetDebuggerMemoryWindow (m_windowId, std::nullopt);
     }
 
     return true;
@@ -267,12 +275,47 @@ void MemoryWindowPane::AddContentMenuItems (POINT clientPx, PaneMenuItems & item
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MemoryWindowPane::OnGoToKey
+//
+//  The Address box takes the focus, as with Go to... on the menu.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MemoryWindowPane::OnGoToKey()
+{
+    m_group.FocusAddressBox();
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MemoryWindowGroup::MemoryWindowGroup
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-MemoryWindowGroup::MemoryWindowGroup (IDebuggerPaneHost & host) :
-    IDebuggerPane (host)
+MemoryWindowGroup::MemoryWindowGroup (const DebuggerPaneParts & parts, HeatMapPane & heatMap) :
+    m_windowHost (parts.windowHost),
+    m_paneScaler (parts.scaler),
+    m_paneWindow (parts.window),
+    m_paneReplies (parts.replies),
+    m_paneDialogs (parts.dialogs),
+    m_paneViews (parts.views),
+    m_paneLayout (parts.layout),
+    m_paneTips (parts.tips),
+    m_paneBars (parts.bars),
+    m_paneRouting (parts.routing),
+    m_paneFocus (parts.focus),
+    m_paneTabs (parts.tabs),
+    m_panePlaces (parts.places),
+    m_paneCommands (parts.commands),
+    m_heatMap (heatMap),
+    m_latest (parts.latest),
+    m_parts (parts),
+    m_look (parts.look)
 {
 }
 
@@ -306,7 +349,7 @@ std::vector<std::unique_ptr<IDebuggerPane>> MemoryWindowGroup::CreateWindows()
 
     for (int id = 1; id <= DebuggerViewState::kMaxMemoryWindows; id++)
     {
-        std::unique_ptr<MemoryWindowPane>  window = std::make_unique<MemoryWindowPane> (m_host, *this, id);
+        std::unique_ptr<MemoryWindowPane>  window = std::make_unique<MemoryWindowPane> (m_parts, *this, id);
 
         m_windows[(size_t) (id - 1)] = window.get();
         windows.push_back (std::move (window));
@@ -389,7 +432,7 @@ MemoryWindowPane * MemoryWindowGroup::GetActive() const
 
 MemoryWindowPane * MemoryWindowGroup::GetFocused() const
 {
-    IDxuiControl  * focused = m_host.GetFocusedControl();
+    IDxuiControl  * focused = m_paneFocus.GetFocusedControl();
 
 
 
@@ -443,6 +486,25 @@ void MemoryWindowGroup::ClearHistories()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MemoryWindowGroup::ApplyColors
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MemoryWindowGroup::ApplyColors()
+{
+    for (MemoryWindowPane * window : m_windows)
+    {
+        window->GetModel().SetTextColors  (m_look.GetTextColors());
+        window->GetModel().SetHeatPalette (m_look.GetHeatPalette());
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MemoryWindowGroup::CreateControls
 //
 //  The bar before its Address box, so the box paints over the strip.
@@ -451,8 +513,23 @@ void MemoryWindowGroup::ClearHistories()
 
 void MemoryWindowGroup::CreateControls()
 {
-    m_bar = m_host.GetControlParent().CreateChild<DxuiToolbar>();
-    m_box = m_host.GetControlParent().CreateChild<DxuiTextInput>();
+    m_bar = m_paneWindow.CreateChild<DxuiToolbar>();
+    m_box = m_paneWindow.CreateChild<DxuiTextInput>();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MemoryWindowPane::GetFindView
+//
+////////////////////////////////////////////////////////////////////////////////
+
+IDxuiFindTarget * MemoryWindowPane::GetFindView() const
+{
+    return m_model.get();
 }
 
 
@@ -488,19 +565,18 @@ void MemoryWindowGroup::Configure()
     m_addressEntry->SetTooltips (L"Address: a hex address, a register, a symbol or an expression such as (3E),Y; Enter goes there",
                                  L"Addresses entered before");
 
-    m_bar->SetTextRenderer  (m_host.GetPaneTextRenderer());
-    m_bar->SetPopupHost     (m_host.GetPanePopupHost());
+    m_bar->SetTextRenderer  (m_paneWindow.GetTextRenderer());
+    m_box->SetTextRenderer  (m_paneWindow.GetTextRenderer());
+    m_bar->SetPopupHost     (m_paneWindow.GetPopupHost());
     m_bar->SetIconFace      (DxuiToolbar::kMdl2IconFace);
     m_bar->SetCompact       (true);
     m_bar->SetPaneTextInset (true);
     m_bar->SetBottomEdge    (false);
     m_bar->EnableSeeMore    (s_kpszMdl2More, L"See more");
-    m_findCount    = std::make_unique<ToolbarLabelEntry> (std::wstring());
-    m_findCount->SetTip (L"The match selected and the number of matches, after Find and each F3 or Shift+F3");
     SetBarEntries();
     m_bar->SetVisible       (false);
 
-    m_box->SetHwnd        (m_host.GetOwnerHwnd());
+    m_box->SetHwnd        (m_paneRouting.GetOwnerHwnd());
     m_box->SetMaxLength   (256);
     m_box->SetPlaceholder (L"Address: 0300, PC, (3E),Y");
 
@@ -524,47 +600,27 @@ void MemoryWindowGroup::Configure()
 //
 //  MemoryWindowGroup::SetBarMenus
 //
-//  The Address box's history, newest first, and the Columns and grouping
-//  choices with the active window's checked. Built again whenever what they
-//  list changes, since the rows have the state they were built with.
+//  The Address box's history, newest first. Built again whenever it
+//  changes, since the rows have the state they were built with.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void MemoryWindowGroup::SetBarMenus()
 {
     std::vector<DxuiPopupMenuItem>  history;
-    std::vector<DxuiPopupMenuItem>  columns;
-    std::vector<DxuiPopupMenuItem>  grouping;
-    MemoryWindowPane              * window   = GetActive();
 
 
 
     for (const std::wstring & entered : m_history)
     {
-        history.push_back (DxuiPopupMenuItem::ForCommand (DebuggerMenuCommand::Make (entered, false, [this, entered]
+        history.push_back (DxuiPopupMenuItem::ForCommand (DebuggerMenuCommand::Make (entered, [this, entered]
         {
             m_box->SetText (entered);
             SubmitBox();
         })));
     }
 
-    for (int choice : MemoryBarCommands::GetColumnChoices())
-    {
-        columns.push_back (DxuiPopupMenuItem::ForCommand (DebuggerMenuCommand::Make (MemoryBarCommands::GetColumnsLabel (choice),
-                                                                                     window != nullptr && window->GetModel().GetColumns() == choice,
-                                                                                     [this, choice] { ChooseColumns (choice); })));
-    }
-
-    for (int choice : MemoryBarCommands::GetGroupingChoices())
-    {
-        grouping.push_back (DxuiPopupMenuItem::ForCommand (DebuggerMenuCommand::Make (MemoryBarCommands::GetGroupingName (choice),
-                                                                                      window != nullptr && window->GetModel().GetGrouping() == choice,
-                                                                                      [this, choice] { ChooseGrouping (choice); })));
-    }
-
-    m_bar->SetDropDownItems (MemoryBarCommands::kAddress,  std::move (history));
-    m_bar->SetDropDownItems (MemoryBarCommands::kColumns,  std::move (columns));
-    m_bar->SetDropDownItems (MemoryBarCommands::kGrouping, std::move (grouping));
+    m_bar->SetDropDownItems (MemoryBarCommands::kAddress, std::move (history));
 }
 
 
@@ -575,30 +631,13 @@ void MemoryWindowGroup::SetBarMenus()
 //
 //  MemoryWindowGroup::GetBarLabel
 //
-//  What the drop-downs show: the choice in force in the active window.
+//  Every entry has its label from the bar's rows, so none is replaced.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::wstring MemoryWindowGroup::GetBarLabel (int id) const
 {
-    MemoryWindowPane  * window = GetActive();
-
-
-
-    if (window == nullptr)
-    {
-        return std::wstring();
-    }
-
-    if (id == MemoryBarCommands::kColumns)
-    {
-        return L"Columns: " + MemoryBarCommands::GetColumnsLabel (window->GetModel().GetColumns());
-    }
-
-    if (id == MemoryBarCommands::kGrouping)
-    {
-        return MemoryBarCommands::GetGroupingLabel (window->GetModel().GetGrouping());
-    }
+    (void) id;
 
     return std::wstring();
 }
@@ -675,7 +714,7 @@ std::wstring MemoryWindowGroup::GetBarTip (int id) const
 //  MemoryWindowGroup::RunBarEntry
 //
 //  The drop-downs open from the strip; a choice from one comes back through
-//  ChooseColumns or ChooseGrouping.
+//  ChooseColumns.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -684,7 +723,7 @@ void MemoryWindowGroup::RunBarEntry (int id)
     switch (id)
     {
     case MemoryBarCommands::kAddress:
-        m_host.FocusControl (m_box);
+        m_paneFocus.FocusControl (m_box);
         break;
 
     case MemoryBarCommands::kRefresh:
@@ -698,14 +737,14 @@ void MemoryWindowGroup::RunBarEntry (int id)
 
     case MemoryBarCommands::kHeat:
         GetActive()->GetModel().SetHeatOn (!GetActive()->GetModel().IsHeatOn());
-        m_host.SyncHeatRecording();
+        m_paneViews.SyncHeatRecording();
         break;
 
     default:
         break;
     }
 
-    m_host.Repaint();
+    m_paneLayout.Repaint();
 }
 
 
@@ -722,26 +761,8 @@ void MemoryWindowGroup::ChooseColumns (int columns)
 {
     GetActive()->GetModel().SetColumns (columns);
     SetBarMenus();
-    m_host.RelayoutWindow();
-    m_host.Repaint();
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  MemoryWindowGroup::ChooseGrouping
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void MemoryWindowGroup::ChooseGrouping (int grouping)
-{
-    GetActive()->GetModel().SetGrouping (grouping);
-    SetBarMenus();
-    m_host.RelayoutWindow();
-    m_host.Repaint();
+    m_paneLayout.RelayoutWindow();
+    m_paneLayout.Repaint();
 }
 
 
@@ -815,9 +836,9 @@ void MemoryWindowGroup::SubmitBox()
     {
         GetActive()->GetModel().GoTo (address);
     }
-    else if (m_host.GetWindowHost() != nullptr)
+    else if (m_windowHost != nullptr)
     {
-        m_host.GetWindowHost()->GoToDebuggerMemory (GetActive()->GetWindowId(), SourcePathList::WideToUtf8 (m_box->GetText()));
+        m_windowHost->GoToDebuggerMemory (GetActive()->GetWindowId(), SourcePathList::WideToUtf8 (m_box->GetText()));
     }
 }
 
@@ -842,7 +863,7 @@ void MemoryWindowGroup::Undo (MemoryWindowPane * window, bool redo)
     }
 
     (void) (redo ? window->GetModel().Redo() : window->GetModel().Undo());
-    m_host.Repaint();
+    m_paneLayout.Repaint();
 }
 
 
@@ -901,7 +922,7 @@ void MemoryWindowGroup::Apply (const DebuggerViewSnapshot & snapshot)
 
 
 
-    if (snapshot.goTo.has_value() && snapshot.goTo->serial != m_goToSerial)
+    if (snapshot.goTo.has_value() && snapshot.goTo->serial != m_goToSerial && snapshot.goTo->window != DebuggerViewState::kHeatMapGoTo)
     {
         const DebuggerViewSnapshot::GoTo & goTo = *snapshot.goTo;
 
@@ -913,13 +934,13 @@ void MemoryWindowGroup::Apply (const DebuggerViewSnapshot & snapshot)
         }
         else
         {
-            m_host.AppendConsole ({ std::format ("Go to: \"{}\" is not an address. {}", goTo.text, goTo.error) });
+            m_paneReplies.ShowPaneReply (GetWindow (goTo.window) != nullptr ? GetWindow (goTo.window)->GetId() : std::wstring(),
+                                  { std::format ("\"{}\" is not an address.", goTo.text), goTo.error }, true);
         }
     }
 
     m_isPaused    = snapshot.isPaused;
     m_hasSnapshot = true;
-    m_searchHits  = snapshot.searchHits;
 
     ApplyResults (snapshot);
 
@@ -936,16 +957,20 @@ void MemoryWindowGroup::Apply (const DebuggerViewSnapshot & snapshot)
 
         open[(size_t) (window.id - 1)] = true;
 
-        each->GetModel().SetTextColors (m_host.GetTextColors());
+        each->GetModel().SetTextColors (m_look.GetTextColors());
         each->GetModel().SetPaused     (snapshot.isPaused);
-        each->GetModel().SetHeat       (snapshot.heatColumns, m_host.GetHeatPalette());
+        each->GetModel().SetSlotCards  (snapshot.slotCards);
+        each->GetModel().SetMachineId  (snapshot.machineId);
+        each->GetModel().SetMemoryImage (snapshot.memoryImage);
+        each->GetModel().SetSymbols    (snapshot.symbols == nullptr ? nullptr : std::shared_ptr<const std::vector<SymbolInfo>> (snapshot.symbols, &snapshot.symbols->symbols));
+        each->GetModel().SetHeat       (snapshot.heatColumns, m_look.GetHeatPalette());
 
         //  Bytes are edited while the machine is stopped, as Visual Studio's
         //  memory window allows: a running machine would overwrite the edit,
         //  or be changed under the code using it.
-        if (each->GetView()->IsEditable() != snapshot.isPaused)
+        if (each->GetView()->GetSourceEdit().IsEditable() != snapshot.isPaused)
         {
-            each->GetView()->SetEditable (snapshot.isPaused);
+            each->GetView()->GetSourceEdit().SetEditable (snapshot.isPaused);
         }
 
         each->GetModel().Apply (window);
@@ -960,7 +985,7 @@ void MemoryWindowGroup::Apply (const DebuggerViewSnapshot & snapshot)
 
             if (open[i])
             {
-                m_host.ActivatePaneTab (m_windows[i]->GetId());
+                m_paneTabs.ActivatePaneTab (m_windows[i]->GetId());
             }
         }
 
@@ -972,7 +997,7 @@ void MemoryWindowGroup::Apply (const DebuggerViewSnapshot & snapshot)
 
     if (changed)
     {
-        m_host.RelayoutDock();
+        m_paneLayout.RelayoutDock();
     }
 }
 
@@ -991,20 +1016,13 @@ void MemoryWindowGroup::Apply (const DebuggerViewSnapshot & snapshot)
 
 void MemoryWindowGroup::ApplyResults (const DebuggerViewSnapshot & snapshot)
 {
-    m_searchSerial  = snapshot.searchSerial;
     m_compareSerial = snapshot.compareSerial;
-
-    if (m_find.isAwaiting && snapshot.searchSerial != m_find.awaited)
-    {
-        m_find.isAwaiting = false;
-        StepFind (true);
-    }
 
     if (m_compare.isAwaiting && snapshot.compareSerial != m_compare.awaited && GetWindow (m_compare.window) != nullptr)
     {
         m_compare.isAwaiting = false;
         GetWindow (m_compare.window)->GetModel().SetComparison (snapshot.comparison);
-        m_host.Repaint();
+        m_paneLayout.Repaint();
     }
 }
 
@@ -1042,15 +1060,18 @@ bool MemoryWindowGroup::Tick (int64_t nowMs)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  MemoryWindowGroup::SetTextZoom
+//  MemoryWindowPane::SetTextZoom
+//
+//  Each memory window's bytes are sized apart from the other windows', so
+//  zooming one does not resize the rest.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void MemoryWindowGroup::SetTextZoom (float zoom)
+void MemoryWindowPane::SetTextZoom (float zoom)
 {
-    for (MemoryWindowPane * window : m_windows)
+    if (m_view != nullptr)
     {
-        window->GetView()->SetZoom (zoom);
+        m_view->SetZoom (zoom);
     }
 }
 
@@ -1094,7 +1115,7 @@ void MemoryWindowGroup::PlaceBar()
 
     //  The bar is the pane's, so it goes with the pane into a floating
     //  window; with no pane to sit in, it is put in the main window.
-    host = (slot != nullptr) ? m_host.GetPaneWindow (m_barPane) : m_host.GetPaneWindow (std::wstring());
+    host = (slot != nullptr) ? m_paneBars.GetPaneWindow (m_barPane) : m_paneBars.GetPaneWindow (std::wstring());
     MoveBar (host);
 
     if (slot == nullptr)
@@ -1108,9 +1129,9 @@ void MemoryWindowGroup::PlaceBar()
     //  back to the command line, as they do when the find bar closes.
     m_box->SetVisible (slot != nullptr);
 
-    if (slot == nullptr && m_host.GetFocusedControl() == m_box)
+    if (slot == nullptr && m_paneFocus.GetFocusedControl() == m_box)
     {
-        m_host.FocusDefault();
+        m_paneFocus.FocusDefault();
     }
 
     if (slot == nullptr)
@@ -1123,9 +1144,10 @@ void MemoryWindowGroup::PlaceBar()
     bounds = slot->GetBounds();
 
     m_bar->SetTextRenderer   (host->GetTextRenderer());
+    m_box->SetTextRenderer   (host->GetTextRenderer());
     m_bar->SetPopupHost      (host->GetPopupHost());
     m_bar->SetHostClientRect (host->GetBounds());
-    m_bar->Layout            (m_host.GetBarStrip (m_barPane, bounds), m_host.GetPaneScaler());
+    m_bar->Layout            (m_paneBars.GetBarStrip (m_barPane, bounds), m_paneScaler);
 
     host->SetChildClip (m_bar, bounds);
     host->SetChildClip (m_box, bounds);
@@ -1143,7 +1165,7 @@ void MemoryWindowGroup::PlaceBar()
 
 void MemoryWindowGroup::MoveBar (DxuiWindow * to)
 {
-    DxuiWindow  * from = (m_barHost != nullptr) ? m_barHost : m_host.GetPaneWindow (std::wstring());
+    DxuiWindow  * from = (m_barHost != nullptr) ? m_barHost : m_paneBars.GetPaneWindow (std::wstring());
 
 
 
@@ -1152,7 +1174,7 @@ void MemoryWindowGroup::MoveBar (DxuiWindow * to)
         return;
     }
 
-    m_host.MoveSharedControls ({ m_bar, m_box }, from, to);
+    m_panePlaces.MoveSharedControls ({ m_bar, m_box }, from, to);
     m_barHost = to;
 }
 
@@ -1173,7 +1195,7 @@ void MemoryWindowGroup::OnFloatClosed (DxuiWindow * window)
 {
     if (m_barHost == window)
     {
-        MoveBar (m_host.GetPaneWindow (std::wstring()));
+        MoveBar (m_paneBars.GetPaneWindow (std::wstring()));
     }
 }
 
@@ -1199,7 +1221,7 @@ bool MemoryWindowGroup::RouteBarMouse (const DxuiMouseEvent & ev)
 
 
 
-    if (!m_host.IsBarRouted (m_barPane))
+    if (!m_paneRouting.IsBarRouted (m_barPane))
     {
         return false;
     }
@@ -1223,7 +1245,7 @@ bool MemoryWindowGroup::RouteBarMouse (const DxuiMouseEvent & ev)
     switch (ev.kind)
     {
     case DxuiMouseEventKind::Move:
-        m_host.UpdateTooltip (ev.positionDip);
+        m_paneTips.UpdateTooltip (ev.positionDip);
         return m_bar->OnToolbarMouseMove (x, y);
 
     case DxuiMouseEventKind::Down:
@@ -1270,7 +1292,7 @@ bool MemoryWindowGroup::RouteContentMouse (const DxuiMouseEvent & ev)
         RECT           bounds = view->GetBounds();
         bool           inside = view->IsVisible() && at.x >= bounds.left && at.x < bounds.right && at.y >= bounds.top && at.y < bounds.bottom;
 
-        if (!m_host.IsRoutable (view))
+        if (!m_paneRouting.IsRoutable (view))
         {
             continue;
         }
@@ -1289,8 +1311,8 @@ bool MemoryWindowGroup::RouteContentMouse (const DxuiMouseEvent & ev)
             //  would sit over; the next move brings it back.
             if (ev.kind == DxuiMouseEventKind::Down)
             {
-                m_host.HideTooltip();
-                m_host.FocusControl (view);
+                m_paneTips.HideTooltip();
+                m_paneFocus.FocusControl (view);
                 m_active = window;
             }
 
@@ -1333,7 +1355,7 @@ bool MemoryWindowGroup::RouteEditKey (const DxuiKeyEvent & ev, IDxuiControl * fo
 
     if (ev.kind == DxuiKeyEventKind::Down)
     {
-        m_host.HideTooltip();
+        m_paneTips.HideTooltip();
     }
 
     if (ev.kind == DxuiKeyEventKind::Char)
@@ -1358,32 +1380,16 @@ bool MemoryWindowGroup::RouteEditKey (const DxuiKeyEvent & ev, IDxuiControl * fo
 //
 //  MemoryWindowGroup::OnMappedAction
 //
-//  In a window, Find searches memory and F3 and Shift+F3 walk the matches.
+//  Find, F3 and Shift+F3 are the window's find box's, as in every pane
+//  with one: the window's model is its find target.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool MemoryWindowGroup::OnMappedAction (DebuggerKeySchemes::Action action, IDxuiControl *)
 {
-    MemoryWindowPane  * window = GetFocused();
+    (void) action;
 
-
-
-    if (window == nullptr || (action != DebuggerKeySchemes::Action::Find && action != DebuggerKeySchemes::Action::FindNext &&
-                              action != DebuggerKeySchemes::Action::FindPrevious))
-    {
-        return false;
-    }
-
-    if (action != DebuggerKeySchemes::Action::Find && m_find.window == window->GetWindowId())
-    {
-        StepFind (action == DebuggerKeySchemes::Action::FindNext);
-    }
-    else
-    {
-        FindIn (window);
-    }
-
-    return true;
+    return false;
 }
 
 
@@ -1415,9 +1421,10 @@ bool MemoryWindowGroup::SubmitTextBox (DxuiTextInput * box)
 //
 //  MemoryWindowGroup::TryGetTipAt
 //
-//  Over a byte of an open window, in either column, its address, at once and
-//  following the pointer itself rather than snapping from byte to byte; and
-//  while heat is on, its counts and what its tint means.
+//  Over a byte of an open window, in either column, its address, after the
+//  open delay and then following the pointer itself rather than snapping
+//  from byte to byte; and while heat is on, its counts and what its tint
+//  means.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1427,19 +1434,19 @@ bool MemoryWindowGroup::TryGetTipAt (POINT clientPx, DxuiTip & tip)
     {
         DxuiHexView  * view = window->GetView();
 
-        if (m_host.IsRoutable (view) && view->IsVisible() && DxuiDockSite::Contains (view->GetBounds(), clientPx) &&
+        if (m_paneRouting.IsRoutable (view) && view->IsVisible() && DxuiDockSite::Contains (view->GetBounds(), clientPx) &&
             view->TryGetByteTipAt (clientPx, tip.anchor, tip.text))
         {
             HeatStrip::Tip  heat = window->GetModel().GetHeatTip (view->HitTestPoint (clientPx).offset);
 
             if (!heat.text.empty())
             {
-                tip.text        += L"\n\n" + heat.text;
-                tip.gradient     = std::move (heat.gradient);
-                tip.gradientMark = heat.mark;
+                tip.text += L"\n\n" + heat.text;
+                tip.bars  = std::move (heat.bars);
             }
 
             tip.placement   = DxuiTip::Placement::FollowPointer;
+            tip.isDelayed   = true;
             tip.isMonospace = true;
             return true;
         }
@@ -1456,38 +1463,102 @@ bool MemoryWindowGroup::TryGetTipAt (POINT clientPx, DxuiTip & tip)
 //
 //  MemoryWindowGroup::AddWindowMenuItems
 //
-//  On a selection: Fill and Copy write the machine, so only while it is
-//  stopped; Compare reads it, so at any time. A byte in zero page can be
-//  the low byte of a pointer.
+//  Grouped: the two copies, then going and finding, with the byte's last
+//  reader and writer under Last access, then what acts on a selection (Fill
+//  and Copy write the machine, so only while it is stopped; Compare reads
+//  it, so at any time), then the byte's watch and bookmark. The view's
+//  format choices are under Display. Undo and Redo are the bar's.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void MemoryWindowGroup::AddWindowMenuItems (MemoryWindowPane & window, POINT clientPx, PaneMenuItems & items)
 {
-    MemoryWindowPane     * each  = &window;
-    MemoryPane           & model = window.GetModel();
-    std::optional<Word>    byte;
+    MemoryWindowPane                * each     = &window;
+    MemoryPane                      & model    = window.GetModel();
+    std::optional<Word>               byte;
+    std::vector<DxuiPopupMenuItem>    viewItems;
+    std::vector<DxuiPopupMenuItem>    copyItems;
+    std::vector<DxuiPopupMenuItem>    displayItems;
+    PaneMenuItems                     access;
+    bool                              isPaused = m_isPaused;
 
 
 
-    if (!window.IsOpen() || !m_host.IsRoutable (window.GetView()) || !window.GetView()->IsVisible() ||
+    if (!window.IsOpen() || !m_paneRouting.IsRoutable (window.GetView()) || !window.GetView()->IsVisible() ||
         !DxuiDockSite::Contains (window.GetView()->GetBounds(), clientPx))
     {
         return;
     }
 
     m_active = each;
-    items.push_back ({ L"Copy",                   [each] { each->GetView()->CopySelection(); } });
-    items.push_back ({ L"Go to...",               [this] { m_host.FocusControl (m_box); } });
-    items.push_back ({ L"Change bytes per value", [each] { (void) each->GetModel().CycleGrouping(); } });
-    items.push_back ({ L"Find...",                [this, each] { FindIn (each); } });
+
+    window.GetView()->SetOnSettingsChanged ([this, each]
+    {
+        each->GetModel().SyncFromView();
+        SetBarMenus();
+        m_paneLayout.RelayoutWindow();
+        m_paneLayout.Repaint();
+    });
+
+    //  The hex view's menu, Copy apart from its format choices.
+    window.GetView()->BuildContextMenu (viewItems);
+
+    for (const DxuiPopupMenuItem & item : viewItems)
+    {
+        std::wstring  label = (item.command != nullptr) ? item.command->label : std::wstring();
+
+
+
+        std::erase (label, L'&');
+        (label == L"Copy" ? copyItems : displayItems).push_back (item);
+    }
+
+    byte = model.GetAddressAt (clientPx);
+
+    AppendViewItems (copyItems, std::wstring(), items);
+
+    if (model.GetSelectedRange().has_value() && isPaused)
+    {
+        items.push_back ({ L"Copy selection to...", [this, each] { CopySelection (each); } });
+    }
+
+    items.push_back (PaneMenu::MakeSeparator());
+    items.push_back ({ L"Go to...", [this] { FocusAddressBox(); } });
+
+    //  The word the byte and the one after it make, as a pointer: the window
+    //  goes to where it points.
+    if (byte.has_value() && m_latest.Get() != nullptr && m_latest.Get()->memoryImage != nullptr)
+    {
+        std::optional<Word>  target = MemoryPane::GetWordAt (*m_latest.Get()->memoryImage, *byte);
+
+        if (target.has_value())
+        {
+            items.push_back ({ std::format (L"Go to ${:04X}, the word here", *target), [each, at = *target] { each->GetModel().GoTo (at); } });
+        }
+    }
+
+    if (byte.has_value())
+    {
+        m_heatMap.AddAccessItems (*byte, HeatMapOptions::Bank::Cpu, access);
+
+        for (auto & [label, action] : access)
+        {
+            if (!label.empty())
+            {
+                items.push_back ({ PaneMenu::MakeInSubmenu (L"Last access", label), action });
+            }
+        }
+    }
+
+    items.push_back ({ L"Find...", [this, each] { m_paneFocus.FocusControl (each->GetView()); (void) m_paneCommands.RunKeyAction (DebuggerKeySchemes::Action::Find); } });
 
     if (model.GetSelectedRange().has_value())
     {
-        if (m_isPaused)
+        items.push_back (PaneMenu::MakeSeparator());
+
+        if (isPaused)
         {
-            items.push_back ({ L"Fill selection...",    [this, each] { FillSelection (each); } });
-            items.push_back ({ L"Copy selection to...", [this, each] { CopySelection (each); } });
+            items.push_back ({ L"Fill selection...", [this, each] { FillSelection (each); } });
         }
 
         items.push_back ({ L"Compare with...", [this, each] { CompareSelection (each); } });
@@ -1499,26 +1570,17 @@ void MemoryWindowGroup::AddWindowMenuItems (MemoryWindowPane & window, POINT cli
         items.push_back ({ L"Clear comparison", [each] { each->GetModel().ClearComparison(); } });
     }
 
-    if (model.CanUndo())
-    {
-        items.push_back ({ UndoText::GetLabel (false, model.GetUndoText()), [this, each] { Undo (each, false); } });
-    }
-
-    if (model.CanRedo())
-    {
-        items.push_back ({ UndoText::GetLabel (true, model.GetRedoText()), [this, each] { Undo (each, true); } });
-    }
-
-    byte = model.GetAddressAt (clientPx);
+    items.push_back (PaneMenu::MakeSeparator());
+    AppendViewItems (displayItems, L"Display", items);
 
     if (byte.has_value() && *byte < 0x100)
     {
-        items.push_back ({ L"Add as pointer watch", [this, at = (Byte) *byte] { m_host.RunAction (DebuggerActions::GetAddZeroPagePointer (at, m_host.GetMode())); } });
+        items.push_back ({ L"Add as pointer watch", [this, at = (Byte) *byte] { m_paneCommands.RunAction (WatchActions::GetAddZeroPagePointer (at, m_latest.GetMode())); } });
     }
 
     if (byte.has_value())
     {
-        m_host.AddHeatAccessItems (*byte, HeatMapOptions::Bank::Cpu, items);
+        PaneMenuRows::AddBookmark (m_latest, m_paneCommands, *byte, items);
     }
 }
 
@@ -1528,130 +1590,43 @@ void MemoryWindowGroup::AddWindowMenuItems (MemoryWindowPane & window, POINT cli
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  MemoryWindowGroup::GetSearchLength
+//  MemoryWindowGroup::AppendViewItems
 //
-//  How many bytes a match of S's items covers: each character of a quoted
-//  text, a byte or a wildcard for each other item, and two for a value of
-//  more than two hex digits, which S matches as a word.
+//  The view's menu as the pane menu's rows: a check as kChecked, a submenu's
+//  rows under its label, a disabled row with no action, and no mnemonic.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-size_t MemoryWindowGroup::GetSearchLength (const std::wstring & items)
+void MemoryWindowGroup::AppendViewItems (const std::vector<DxuiPopupMenuItem> & from, const std::wstring & submenu, PaneMenuItems & items)
 {
-    size_t  length = 0;
-    size_t  at     = 0;
-
-
-
-    while (at < items.size())
+    for (const DxuiPopupMenuItem & each : from)
     {
-        size_t  end = 0;
+        std::wstring  label     = (each.command != nullptr) ? each.command->label : std::wstring();
+        bool          isChecked = false;
+        bool          isEnabled = true;
 
-        if (iswspace (items[at]) || items[at] == L',')
+
+
+        std::erase (label, L'&');
+
+        if (each.kind == DxuiPopupMenuItem::Kind::Separator && submenu.empty())
         {
-            at++;
-            continue;
+            items.push_back (PaneMenu::MakeSeparator());
         }
-
-        if (items[at] == L'"' || items[at] == L'\'')
+        else if (each.kind == DxuiPopupMenuItem::Kind::Submenu)
         {
-            end     = items.find (items[at], at + 1);
-            end     = (end == std::wstring::npos) ? items.size() : end;
-            length += end - at - 1;
-            at      = end + 1;
-            continue;
+            AppendViewItems (each.children, submenu.empty() ? label : submenu, items);
         }
+        else if (each.kind == DxuiPopupMenuItem::Kind::Command && each.command != nullptr)
+        {
+            isChecked = each.command->isChecked && each.command->isChecked();
+            isEnabled = !each.command->isEnabled || each.command->isEnabled();
+            label     = isChecked ? std::wstring (1, PaneMenu::kChecked) + label : label;
+            label     = submenu.empty() ? label : PaneMenu::MakeInSubmenu (submenu, label);
 
-        end     = items.find_first_of (L" \t,", at);
-        end     = (end == std::wstring::npos) ? items.size() : end;
-        length += (end - at > 2 && items[at] != L'$') || (end - at > 3) ? 2 : 1;
-        at      = end;
+            items.push_back ({ label, isEnabled ? std::function<void()> ([command = each.command] { command->dispatch(); }) : std::function<void()>() });
+        }
     }
-
-    return std::max<size_t> (length, 1);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  MemoryWindowGroup::FindIn
-//
-//  S over all memory with the items typed: hex bytes, a word, text in
-//  quotes, ?? for any byte and ?n or n? for half of one. The window goes to
-//  the first match when the hits arrive.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void MemoryWindowGroup::FindIn (MemoryWindowPane * window)
-{
-    std::optional<std::wstring>  items;
-
-
-
-    if (window == nullptr || !m_hasSnapshot)
-    {
-        return;
-    }
-
-    items = m_host.RunTextDialog (L"Find in memory", L"Find", L"A9 00 ?? \"HELLO\"", [] (const std::wstring & text, std::wstring & error)
-    {
-        error = L"Type hex bytes, text in quotes, or ?? for any byte.";
-        return text.find_first_not_of (L" \t") != std::wstring::npos;
-    });
-
-    //  F3 and Shift+F3 walk the matches from the window, which the dialog
-    //  took the focus from.
-    m_host.FocusControl (window->GetView());
-
-    if (!items.has_value())
-    {
-        return;
-    }
-
-    m_find = Find { window->GetWindowId(), GetSearchLength (*items), -1, m_searchSerial, true };
-    m_host.RunAction (DebuggerActions::GetSearchMemory (TextEncoding::WideToNarrow (*items), m_host.GetMode()));
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  MemoryWindowGroup::StepFind
-//
-//  The next match, or the one before, round to the other end.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void MemoryWindowGroup::StepFind (bool forward)
-{
-    int  count = (int) m_searchHits.size();
-
-
-
-    if (count == 0 || GetWindow (m_find.window) == nullptr)
-    {
-        m_host.AppendConsole ({ "No matches in memory." });
-        ShowFindCount (L"No matches");
-        return;
-    }
-
-    if (m_find.at < 0)
-    {
-        m_find.at = forward ? 0 : count - 1;
-    }
-    else
-    {
-        m_find.at = (m_find.at + (forward ? 1 : count - 1)) % count;
-    }
-
-    GetWindow (m_find.window)->GetModel().SelectRange (m_searchHits[(size_t) m_find.at], m_find.length);
-    ShowFindCount (std::format (L"{} of {}", m_find.at + 1, count));
-    m_host.Repaint();
 }
 
 
@@ -1662,40 +1637,13 @@ void MemoryWindowGroup::StepFind (bool forward)
 //
 //  MemoryWindowGroup::SetBarEntries
 //
-//  The bar's commands, then the Find count at its end.
+//  The bar's commands.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void MemoryWindowGroup::SetBarEntries()
 {
-    std::vector<DxuiToolbar::Entry>  entries = m_commands->BuildEntries (m_addressEntry.get());
-    DxuiToolbar::Entry               count;
-
-
-
-    count.command       = m_findCount->GetCommand();
-    count.custom        = m_findCount.get();
-    count.trailing      = true;
-    count.neverOverflow = true;
-    entries.push_back (std::move (count));
-
-    m_bar->SetEntries (std::move (entries));
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  MemoryWindowGroup::ShowFindCount
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void MemoryWindowGroup::ShowFindCount (const std::wstring & text)
-{
-    m_findCount->SetLabel (text);
-    SetBarEntries();
+    m_bar->SetEntries (m_commands->BuildEntries (m_addressEntry.get()));
 }
 
 
@@ -1723,7 +1671,7 @@ void MemoryWindowGroup::FillSelection (MemoryWindowPane * window)
         return;
     }
 
-    typed = m_host.RunTextDialog (L"Fill selection", L"Bytes", L"00 or A9 20", [] (const std::wstring & text, std::wstring & error)
+    typed = m_paneDialogs.RunTextDialog (L"Fill selection", L"Bytes", L"00 or A9 20", [] (const std::wstring & text, std::wstring & error)
     {
         std::vector<Byte>  parsed;
 
@@ -1733,7 +1681,7 @@ void MemoryWindowGroup::FillSelection (MemoryWindowPane * window)
 
     if (typed.has_value() && TextDialog::TryParseBytes (*typed, bytes))
     {
-        m_host.RunAction (DebuggerActions::GetFillMemory (range->first, range->second, bytes, m_host.GetMode()));
+        m_paneCommands.RunAction (MemoryActions::GetFillMemory (range->first, range->second, bytes, m_latest.GetMode()));
     }
 }
 
@@ -1760,7 +1708,7 @@ void MemoryWindowGroup::CopySelection (MemoryWindowPane * window)
         return;
     }
 
-    typed = m_host.RunTextDialog (L"Copy selection to", L"Address", L"$6000", [] (const std::wstring & text, std::wstring & error)
+    typed = m_paneDialogs.RunTextDialog (L"Copy selection to", L"Address", L"$6000", [] (const std::wstring & text, std::wstring & error)
     {
         Word  address = 0;
 
@@ -1770,7 +1718,7 @@ void MemoryWindowGroup::CopySelection (MemoryWindowPane * window)
 
     if (typed.has_value() && TextDialog::TryParseAddress (*typed, to))
     {
-        m_host.RunAction (DebuggerActions::GetMoveMemory (to, range->first, range->second, m_host.GetMode()));
+        m_paneCommands.RunAction (MemoryActions::GetMoveMemory (to, range->first, range->second, m_latest.GetMode()));
     }
 }
 
@@ -1800,7 +1748,7 @@ void MemoryWindowGroup::CompareSelection (MemoryWindowPane * window)
         return;
     }
 
-    typed = m_host.RunTextDialog (L"Compare with", L"Address", L"$6000", [] (const std::wstring & text, std::wstring & error)
+    typed = m_paneDialogs.RunTextDialog (L"Compare with", L"Address", L"$6000", [] (const std::wstring & text, std::wstring & error)
     {
         Word  address = 0;
 
@@ -1811,6 +1759,83 @@ void MemoryWindowGroup::CompareSelection (MemoryWindowPane * window)
     if (typed.has_value() && TextDialog::TryParseAddress (*typed, other))
     {
         m_compare = Compare { window->GetWindowId(), m_compareSerial, true };
-        m_host.RunAction (DebuggerActions::GetCompareMemory (other, range->first, range->second, m_host.GetMode()));
+        m_paneCommands.RunAction (MemoryActions::GetCompareMemory (other, range->first, range->second, m_latest.GetMode()));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MemoryWindowGroup::ShowAddress
+//
+//  A cell clicked on the heat map: the memory window last used goes to its
+//  address if it is in view, or else the first that is. With none in view
+//  the window last used goes there and its tab comes forward, which puts the
+//  heat map behind it when they share a group, as they do by default.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MemoryWindowGroup::ShowAddress (Word address)
+{
+    MemoryWindowPane  * pane = GetActive();
+
+
+
+    if (!pane->GetView()->IsVisible())
+    {
+        for (MemoryWindowPane * open : GetOpenWindows())
+        {
+            if (open->GetView()->IsVisible())
+            {
+                pane = open;
+                break;
+            }
+        }
+    }
+
+    pane->GetModel().GoTo (address);
+
+    if (!pane->GetView()->IsVisible())
+    {
+        m_paneTabs.ActivatePaneTab (pane->GetId());
+        m_paneViews.SyncHeatRecording();
+    }
+
+    m_paneLayout.Repaint();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MemoryWindowGroup::AddShowInItems
+//
+//  "Show <what> in Memory N" for every memory pane open, each resolving the
+//  same Go to text in its own pane.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MemoryWindowGroup::AddShowInItems (const std::wstring & what, const std::string & goTo, PaneMenuItems & items)
+{
+    for (MemoryWindowPane * window : GetOpenWindows())
+    {
+        int  id = window->GetWindowId();
+
+        items.push_back ({ std::format (L"Show {} in Memory {}", what, id), [this, id, goTo]
+        {
+            IDebuggerWindowHost  * windowHost = m_windowHost;
+
+
+
+            if (windowHost != nullptr)
+            {
+                windowHost->GoToDebuggerMemory (id, goTo);
+            }
+        } });
     }
 }

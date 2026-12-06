@@ -190,6 +190,44 @@ size_t Parser::FindUnquoted (const std::string & text, char target)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  FindClosingQuote
+//
+//  The position of the quote that closes the string opened at `openPos`, or
+//  npos when nothing closes it. The opening character is the quote to match.
+//  A backslash inside a double-quoted string escapes the next character, as
+//  in FindUnquoted.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t Parser::FindClosingQuote (const std::string & text, size_t openPos)
+{
+    char    quote   = text[openPos];
+    size_t  closing = std::string::npos;
+    size_t  i       = 0;
+
+
+
+    for (i = openPos + 1; i < text.size() && closing == std::string::npos; i++)
+    {
+        if (quote == '"' && text[i] == '\\')
+        {
+            i++;
+        }
+        else if (text[i] == quote)
+        {
+            closing = i;
+        }
+    }
+
+    return closing;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Trim
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -413,10 +451,11 @@ static size_t FindMatchingClose (const std::string & s, size_t openPos)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  FindTopLevelComma — find ',' not inside() [] or ''
+//  FindTopLevelComma — find ',' not inside() [] or quotes
 //
 //  The comma that separates operands, as opposed to one inside a bracketed
-//  subexpression or a character literal. `LDA (addr,X)` has no top-level comma
+//  subexpression, a character literal or a quoted string, so `db "A,B",0` has
+//  two operands, as in as65. `LDA (addr,X)` has no top-level comma
 //  at all, while `BBS0 $12,target` has one -- and the addressing mode turns on
 //  telling those apart.
 //
@@ -429,9 +468,10 @@ static size_t FindMatchingClose (const std::string & s, size_t openPos)
 
 static size_t FindTopLevelComma (const std::string & s, size_t start = 0)
 {
-    int     depth = 0;
-    size_t  i     = 0;
-    size_t  found = std::string::npos;
+    int     depth   = 0;
+    size_t  i       = 0;
+    size_t  found   = std::string::npos;
+    size_t  closing = std::string::npos;
 
 
 
@@ -442,6 +482,17 @@ static size_t FindTopLevelComma (const std::string & s, size_t start = 0)
         if (c == '\'' && i + 2 < s.size() && s[i + 2] == '\'')
         {
             i += 2;  // skip char literal
+        }
+        else if (c == '"')
+        {
+            // A quoted string is one argument, commas and all. A quote with
+            // no partner is an ordinary character, as in Merlin's `CMP #",`.
+            closing = Parser::FindClosingQuote (s, i);
+
+            if (closing != std::string::npos)
+            {
+                i = closing;
+            }
         }
         else if (c == '(' || c == '[')
         {

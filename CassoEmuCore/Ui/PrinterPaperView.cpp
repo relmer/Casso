@@ -63,7 +63,7 @@ void PrinterPaperView::Clear()
 void PrinterPaperView::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
 {
     m_bounds = boundsDip;
-    m_dpi    = scaler.GetDpi();
+    m_scaler = scaler;
 
     SetBounds (boundsDip);
 }
@@ -84,7 +84,6 @@ void PrinterPaperView::Layout (const RECT & boundsDip, const DxuiDpiScaler & sca
 void PrinterPaperView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
 {
     HRESULT        hr     = S_OK;
-    DxuiDpiScaler  scaler;
     float          x      = 0.0f;
     float          y      = 0.0f;
     float          w      = 0.0f;
@@ -102,15 +101,13 @@ void PrinterPaperView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, 
     // A zero-sized view draws nothing at all -- not even the mat.
     if (w > 0.0f && h > 0.0f)
     {
-        scaler.SetDpi (m_dpi);
-
         // The mat is painted whether or not there is a printout: an empty
         // preview is a dark mat, not a blank window.
         painter.FillRect (x, y, w, h, s_kMat);
 
         if (HasImage())
         {
-            float  margin = scaler.ToPxf (12.0f);
+            float  margin = m_scaler.ToPxf (12.0f);
             float  availW = w - margin * 2.0f;
             float  availH = h - margin * 2.0f;
             float  scale  = 0.0f;
@@ -134,7 +131,7 @@ void PrinterPaperView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, 
                 dX = x + (w - dW) * 0.5f;
                 dY = y + (h - dH) * 0.5f;
 
-                painter.FillRect    (dX + scaler.ToPxf (3.0f), dY + scaler.ToPxf (3.0f), dW, dH, s_kShadow);
+                painter.FillRect    (dX + m_scaler.ToPxf (3.0f), dY + m_scaler.ToPxf (3.0f), dW, dH, s_kShadow);
                 painter.OutlineRect (dX, dY, dW, dH, 1.0f, s_kBorder);
 
                 hr = text.DrawIconBitmap (m_bgra.data(), m_srcW, m_srcH, dX, dY, dW, dH);

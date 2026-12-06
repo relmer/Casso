@@ -118,6 +118,26 @@ public:
                                         IDxuiTextRenderer   & text,
                                         const IDxuiTheme    & theme) override;
 
+    // Crops the widget's text to a rect; null clears it. On the slide-up
+    // strip the text is drawn after every fill, so without the crop it is
+    // drawn over the //c switch strip while the strip slides.
+    void               SetTextClip     (const RECT * clipPx)
+    {
+        m_textClip    = (clipPx != nullptr) ? *clipPx : RECT {};
+        m_hasTextClip = (clipPx != nullptr);
+    }
+
+    // The drive bar's two-line label in place of "DRIVE N": the drive's name
+    // beside the image's name and its form factor beside the rail, in a
+    // label column `widthDip` wide. An empty title restores "DRIVE N" and the
+    // compact column. Takes effect at the next Layout.
+    void               SetBarCaption   (const std::wstring & title, const std::wstring & detail, int widthDip)
+    {
+        m_barTitle        = title;
+        m_barDetail       = detail;
+        m_captionWidthDip = title.empty() ? 0 : widthDip;
+    }
+
     //
     //  IDxuiControl::Layout — treats boundsDip.left / boundsDip.top as
     //  the widget's anchor and computes its own body / face / slot /
@@ -135,8 +155,8 @@ public:
     // Write-protect breakdown of the mounted image, refreshed by
     // SyncFromState. The shell reads it to decide whether to surface the
     // hover tooltip and to compose the source-specific message.
-    const WriteProtectInfo & WriteProtect () const { return m_state.writeProtect; }
-    bool               IsWriteProtected () const { return m_state.writeProtect.Any(); }
+    const WriteProtectInfo  & WriteProtect     () const { return m_state.writeProtect; }
+    bool                      IsWriteProtected () const { return m_state.writeProtect.Any(); }
 
     // Whether what the mounted WOZ image declares about the machine it needs
     // conflicts with the running one, refreshed by SyncFromState.
@@ -215,6 +235,20 @@ public:
                                            int   barWidthPx,
                                            float coreHalfPx);
 
+    // The lit core on a 2D drive's rail: bright while the drive is active,
+    // fading to a dim idle glow after lastActiveMs.
+    static void        PaintHeadCore (IDxuiPainter      & painter,
+                                      const CassoTheme  & theme,
+                                      float               cx,
+                                      float               cy,
+                                      float               coreHalf,
+                                      float               barH,
+                                      bool                active,
+                                      int64_t             lastActiveMs,
+                                      int64_t             nowMs);
+
+    static constexpr int  kCompactBarCoreHalfPx  = 6;
+
 private:
     // Widget geometry, palette, and the primitive-drawing helpers that
     // consume it. Every reader is a DriveWidget method, so the whole block
@@ -278,9 +312,8 @@ private:
     // The head-position bar spans the disk's 140 quarter-tracks. The lit core
     // is drawn as stacked ellipses of falling alpha rather than one shape,
     // which is how the diffuse edge is built without a blur.
-    static constexpr int     kCompactBarCoreHalfPx  = 6;
-    static constexpr int     kCompactBarLayers      = 4;
-    static constexpr int     kMaxQuarterTrack       = 139;
+    static constexpr int  kCompactBarLayers = 4;
+    static constexpr int  kMaxQuarterTrack  = 139;
 
     // Alpha the lit core settles to once the drive has been quiet through the
     // whole fade.
@@ -348,6 +381,15 @@ private:
     // The info icon's hover and click target, set by Paint and empty whenever
     // the icon is not on screen, so a stale target never outlives it.
     RECT                 m_infoIconRect      = {};
+
+    // The crop SetTextClip applies to every string the widget draws.
+    RECT                 m_textClip          = {};
+    bool                 m_hasTextClip       = false;
+
+    // The drive bar's label, set by SetBarCaption; empty off the bar.
+    std::wstring         m_barTitle;
+    std::wstring         m_barDetail;
+    int                  m_captionWidthDip   = 0;
 
     // True while the pointer is inside the hit band, which
     // gives the name its button treatment. The shell already tells the widget

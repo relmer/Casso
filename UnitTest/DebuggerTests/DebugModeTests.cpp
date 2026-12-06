@@ -8,7 +8,7 @@
 #include "EmuTests/FixtureProvider.h"
 #include "EmuTests/FixtureRomSource.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
-#include "Machines/Apple2/Common/NibblizationLayer.h"
+#include "Machines/Apple2/Common/Nibblizer.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 #include "UiTests/InMemoryFileSystem.h"
 
@@ -285,6 +285,27 @@ namespace DebugModeTests
             other.options.seed     = 0x1234;
             other.Run ("");
             Assert::IsFalse (first == other.result.output, L"another seed");
+        }
+
+        //  A logging breakpoint's messages print after the line whose run made
+        //  them, as text, and as JSON objects of type log.
+        TEST_METHOD (ALoggingBreakpointsMessagesPrint)
+        {
+            const std::string  script = "MEB 300 A9 42 4C 00 03\nR PC 300\nBP 302\nBPLOG 0 GO \"A={A}\"\nBP 300 IF A == 0x7F\nG\n";
+            BatchRig           text;
+            BatchRig           json;
+
+
+
+            text.options.maxCycles = 1000;
+            text.Run (script);
+            text.AssertContains ("Breakpoint #0: A=$42");
+
+            json.options.json      = true;
+            json.options.maxCycles = 1000;
+            json.Run (script);
+            json.AssertContains ("\"type\":\"log\"");
+            json.AssertContains ("Breakpoint #0: A=$42");
         }
 
         //  A run that never reaches its breakpoint ends on the budget every
@@ -660,7 +681,7 @@ namespace DebugModeTests
             rig.options.commands  = { "G" };
 
             Assert::AreEqual (S_OK, runner.Prepare (rig.options, rig.result));
-            Assert::IsTrue (runner.GetHost()->GetRefs().diskController->HasExternalDisk (0), L"drive 1 reads the store's image");
+            Assert::IsTrue (runner.GetHost()->GetRefs().diskController->GetDrive (0).HasExternalDisk(), L"drive 1 reads the store's image");
 
             runner.Execute (rig.options, "", rig.result);
 
@@ -686,7 +707,7 @@ namespace DebugModeTests
 
 
 
-            Assert::AreEqual (S_OK, NibblizationLayer::NibblizeDsk (sectors, nibblized));
+            Assert::AreEqual (S_OK, Nibblizer::NibblizeDsk (sectors, nibblized));
             Assert::AreEqual (S_OK, WozLoader::Serialize (nibblized, woz));
 
             for (bool writeDisks : { false, true })
@@ -735,7 +756,7 @@ namespace DebugModeTests
 
 
 
-            Assert::AreEqual (S_OK, NibblizationLayer::NibblizeDsk (sectors, nibblized));
+            Assert::AreEqual (S_OK, Nibblizer::NibblizeDsk (sectors, nibblized));
             Assert::AreEqual (S_OK, WozLoader::Serialize (nibblized, woz));
 
             rig.files.WriteAllText (L"C:\\Work\\merlin.woz", std::string (woz.begin(), woz.end()));

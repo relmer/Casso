@@ -11,6 +11,7 @@
 #include "Shell/Components/ShellSettings.h"
 #include "Shell/Components/ShellDisks.h"
 #include "Shell/Components/ShellSerialCard.h"
+#include "Shell/Components/ShellNetworkCard.h"
 #include "Shell/DiskManager.h"
 #include "Shell/Components/ShellTapeDeck.h"
 #include "Shell/Components/ShellAudio.h"
@@ -82,7 +83,8 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 ShellChrome::ShellChrome (EmulatorShell & shell)
-    : m_shell (shell)
+    : m_shell (shell),
+      m_status (shell)
 {
     constexpr LONG  kWholeClient = 32767;
 
@@ -102,6 +104,7 @@ ShellChrome::ShellChrome (EmulatorShell & shell)
 
     m_tipRoot.Adopt (m_driveTipArea);
     m_tipRoot.Adopt (m_toolbar);
+    m_tipRoot.Adopt (m_status.GetBar());
     m_tipRoot.Adopt (m_switchBar);
 }
 
@@ -141,7 +144,6 @@ void ShellChrome::LayoutDriveWidgetsInCommandBar (
     int                           bottomInsetPx,
     int                           clientW,
     int                           clientH,
-    UINT                          dpi,
     float                         sceneScale,
     int                           visibleCount)
 {
@@ -164,18 +166,18 @@ void ShellChrome::LayoutDriveWidgetsInCommandBar (
 
 
 
-    // Desk-scene zoom: the drives scale with the monitor. Fold the scale
-    // into the effective DPI so widget geometry, fonts, and the inter-
+    // Desk-scene zoom: the drives scale with the monitor. The panel zooms
+    // them by the scene's scale, so widget geometry, fonts, and the inter-
     // widget gaps all zoom together.
-    dpi = (UINT) lroundf ((float) dpi * sceneScale);
+    m_driveWidgetPanel.SetZoom (sceneScale);
+    scaler = m_shell.m_scaler.Zoomed (sceneScale);
 
     bottomInset = bottomInsetPx;
     commandBarTop = std::max (0, clientH - bottomInset);
-    gap = MulDiv (s_kCompactDriveWidgetGapDp, static_cast<int> (dpi), s_kBaseDpi);
+    gap = scaler.ToPx (s_kCompactDriveWidgetGapDp);
 
 
 
-    scaler.SetDpi (dpi);
     anchor = { 0, 0, 0, 0 };
     driveChrome[0].Layout (anchor, scaler);
     probe   = driveChrome[0].GetOuterRect();
@@ -227,7 +229,7 @@ void ShellChrome::LayoutDriveWidgetsInCommandBar (
     // The row is as tall as its tallest member, and every member hangs from
     // its top, so the drives line up with the recorder rather than with the
     // band's bottom edge.
-    bottomGap = MulDiv (s_kLabelBottomGapDp, static_cast<int> (dpi), s_kBaseDpi);
+    bottomGap = scaler.ToPx (s_kLabelBottomGapDp);
     rowH      = std::max (widgetH, tapeH);
     y         = std::max (commandBarTop, clientH - rowH - bottomGap);
 
@@ -238,9 +240,20 @@ void ShellChrome::LayoutDriveWidgetsInCommandBar (
 
         // Visible again: the desk scene turns these off rather than just
         // collapsing them, and this is the one path that brings the flat
-        // widgets back, so it is where they earn their visibility.
-        driveChrome[i].SetVisible (true);
-        driveChrome[i].Layout (widgetAnchor, scaler);
+        // widgets back, so it is where they earn their visibility. A drive
+        // past visibleCount, such as a //c's disconnected external drive,
+        // stays off: the render thread paints them, so showing it and hiding
+        // it again after this drew it in some frames.
+        if ((int) i < visibleCount)
+        {
+            driveChrome[i].SetVisible (true);
+            driveChrome[i].Layout (widgetAnchor, scaler);
+        }
+        else
+        {
+            driveChrome[i].SetVisible (false);
+            driveChrome[i].Hide();
+        }
     }
 
     // SyncTapeChrome lays the recorder out every frame from this anchor.
@@ -248,7 +261,7 @@ void ShellChrome::LayoutDriveWidgetsInCommandBar (
     {
         int  tapeX = DriveRowLayout::ComputeWidgetX (x, visibleCount, widgetW, gap);
 
-        m_shell.m_tapeDeck->SetAnchor ({ tapeX, y, tapeX, y }, dpi);
+        m_shell.m_tapeDeck->SetAnchor ({ tapeX, y, tapeX, y }, scaler);
     }
 }
 
@@ -270,6 +283,11 @@ void ShellChrome::LayoutDriveWidgetsInCommandBar (
 
 void ShellChrome::SetChromeHiddenForFullscreenScene (bool hidden)
 {
+    bool  flatShown = !hidden && (!m_shell.DeskSceneActive() || m_shell.m_scene->AreDrivesOnBar()) &&
+                      (!m_shell.AreDrivesOnStrip() || m_shell.m_scene->IsStripShowing());
+
+
+
     // A borderless-fullscreen window fills the monitor and has nothing to
     // resize TO: its edges ARE the screen's, and leaving the resize borders
     // armed lets a drag at a corner pull the picture down to a fraction of
@@ -292,13 +310,21 @@ void ShellChrome::SetChromeHiddenForFullscreenScene (bool hidden)
     // The band surface only exists for the 2D chrome; under the desk scene
     // the drives paint from the scene and the band would read as a leftover
     // bar along the window's bottom edge.
-    m_driveBandSurface.SetVisible (!hidden && !m_shell.DeskSceneActive());
+    // With auto-hide on, they stay hidden after fullscreen too, and reappear on
+    // the strip when the pointer is at the bottom edge. While the strip is up,
+    // they stay visible through a resize, and the strip's next frame places them.
+    m_driveBandSurface.SetVisible (flatShown);
     m_switchBar.SetVisible (!hidden);
+
+    if (hidden)
+    {
+        HideDriveBar();
+    }
 
     // Leaving fullscreen must not hand the flat widgets back to a scene that
     // has already retired them.
-    m_shell.m_disks->GetDriveChrome()[0].SetVisible (!hidden && !m_shell.DeskSceneActive());
-    m_shell.m_disks->GetDriveChrome()[1].SetVisible (!hidden && !m_shell.DeskSceneActive());
+    m_shell.m_disks->GetDriveChrome()[0].SetVisible (flatShown);
+    m_shell.m_disks->GetDriveChrome()[1].SetVisible (flatShown && (!m_shell.AreDrivesOnStrip() || m_shell.m_disks->ShouldShowExternalDrive()));
 
     if (hidden)
     {
@@ -498,10 +524,15 @@ void ShellChrome::UpdateViewportLayout (int widthPx, int heightPx)
         DeskSceneComposition  comp;
         RECT                  full     = { 0, 0, widthPx, heightPx };
 
+        // The drives slide up in front of the glass, as on the windowed desk.
         hrLayout = DeskSceneLayout::ComputeGlassFill (full, m_shell.m_scaler.GetDpi(),
                                                       kFramebufferWidth, kFramebufferHeight,
-                                                      m_shell.m_scene->GetScene().Metrics(), comp);
+                                                      m_shell.m_scene->GetScene().Metrics(), comp,
+                                                      m_shell.m_scene->DeskSceneDriveCount(), m_deskSlideProgress,
+                                                      GetDeskSlideClearPx(), m_dockHover);
         BAIL_OUT_IF (hrLayout != S_OK, S_OK);
+
+        m_deskSlideBox = full;
 
         m_shell.m_scene->GetScene().SetComposition (comp);
         m_chromeSceneScale = comp.sceneScale * s_kDeskDriveScale;
@@ -514,7 +545,19 @@ void ShellChrome::UpdateViewportLayout (int widthPx, int heightPx)
         // The basename strip under the drive row is chrome, not scene, so the
         // composition is solved into a center rect short by its height and
         // the labels hang in what is left.
-        int  labelStripPx = m_shell.m_scaler.ToPx (s_kSceneDriveLabelStripDp + s_kSceneDriveLabelGapDp);
+        //
+        // A drive's label has two rows, its disk's name and its caption.
+        // With no drive on the desk, there are no labels to make room for.
+        //
+        // With auto-hide on, the camera frames the monitor alone and the
+        // drives and the recorder rise onto the desk in front of it, as far
+        // as the slide has brought them. No label strip is reserved: the disk
+        // labels are drawn in the scene.
+        bool              sliding      = m_shell.IsDeskSlideActive();
+        int               driveCount   = m_shell.m_scene->DeskSceneDriveCount();
+        DeskSceneMetrics  metrics      = m_shell.m_scene->GetScene().Metrics();
+        bool              deskDrives   = driveCount > 0 || metrics.extraCount > 0;
+        int               labelStripPx = (sliding || !deskDrives) ? 0 : m_shell.m_scaler.ToPx (s_kSceneDriveLabelStripDp * 2 + s_kSceneDriveLabelGapDp);
 
         for (int pass = 0; pass < s_kSceneScaleSettlePasses; pass++)
         {
@@ -526,11 +569,23 @@ void ShellChrome::UpdateViewportLayout (int widthPx, int heightPx)
             sceneBox          = center;
             sceneBox.bottom   = std::max (center.top, center.bottom - labelStripPx);
 
-            hrLayout = DeskSceneLayout::Compute (sceneBox, m_shell.m_scaler.GetDpi(), m_shell.m_scene->DeskSceneDriveCount(),
-                                                 m_shell.m_scene->GetScene().Metrics(), comp,
-                                                 m_shell.m_scaler.ToPx (s_kSceneDriveGapDp + s_kStripEdgeZoneDp),
-                                                 m_shell.m_scene->GetView());
+            if (sliding)
+            {
+                hrLayout = DeskSceneLayout::ComputeSliding (sceneBox, m_shell.m_scaler.GetDpi(), driveCount, metrics,
+                                                            m_deskSlideProgress, GetDeskSlideClearPx(), comp,
+                                                            m_shell.m_scene->GetView(), m_dockHover);
+            }
+            else
+            {
+                hrLayout = DeskSceneLayout::Compute (sceneBox, m_shell.m_scaler.GetDpi(), driveCount,
+                                                     metrics, comp,
+                                                     m_shell.m_scaler.ToPx (s_kSceneDriveGapDp + s_kStripEdgeZoneDp),
+                                                     m_shell.m_scene->GetView());
+            }
+
             BAIL_OUT_IF (hrLayout != S_OK, S_OK);
+
+            m_deskSlideBox = sceneBox;
 
             m_shell.m_scene->GetScene().SetComposition (comp);
             m_chromeSceneScale = comp.sceneScale * s_kDeskDriveScale;
@@ -582,7 +637,8 @@ void ShellChrome::UpdateViewportLayout (int widthPx, int heightPx)
 
         // A machine with no Disk ][ controller composes no row at all, and a
         // band too small to solve leaves the scene empty rather than stale.
-        if (m_shell.m_scene->DeskSceneDriveCount() > 0)
+        // With auto-hide on, the band is gone and the strip has the drives.
+        if (m_shell.m_scene->DeskSceneDriveCount() > 0 && !m_shell.AreDrivesOnStrip())
         {
             composed = DeskSceneLayout::ComputeStrip (driveRow, m_shell.m_scaler.GetDpi(), m_shell.m_scene->DeskSceneDriveCount(),
                                                       m_shell.m_scene->GetScene().Metrics(), comp,
@@ -617,13 +673,241 @@ void ShellChrome::UpdateViewportLayout (int widthPx, int heightPx)
         center             = ComputeViewportRect (widthPx, heightPx);
         viewportRect       = center;
 
+        // No drive is in the scene. The composition is emptied, so the drop
+        // targets are the drive bar's slots and not the desk theme's drives
+        // from before a theme switch.
+        m_shell.m_scene->GetScene().SetComposition (DeskSceneComposition {});
         m_shell.m_scene->LayoutSceneCompass();
     }
+
+    // Windowed, the strip rises from the bottom of the center band, so it
+    // covers the picture, and the //c switch strip under it stays in view.
+    // A 2D theme has no center band, so its strip ends at the top of the
+    // switch strip, or at the client's bottom on a machine without one.
+    // Fullscreen, it ends at the top of the status bar, which is along the
+    // bottom edge as it is in a window.
+    m_driveStripAreaPx = m_shell.m_renderer->GetD3D().IsFullscreen() ? RECT { 0, 0, widthPx, heightPx - GetFullscreenStatusPx() }
+                                                                     : m_centerBand.GetBounds();
+
+    if (IsRectEmpty (&m_driveStripAreaPx))
+    {
+        RECT  switches = m_switchBand.GetBounds();
+
+        m_driveStripAreaPx = { 0, 0, widthPx, (switches.bottom > switches.top) ? (int) switches.top : heightPx };
+    }
+
+    m_stripContentBottomPx = viewportRect.bottom;
+
+    UpdateDeskSlideCover (m_shell.IsDeskSlideActive() ? m_shell.m_scene->GetScene().Composition() : DeskSceneComposition {});
 
     m_shell.m_viewport->Layout (viewportRect, m_shell.m_scaler);
 
 Error:
     return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellChrome::ComposeDeskSlide
+//
+//  One frame of the desk's slide: re-solves the composition at `progress`
+//  inside the scene box the last layout used and pushes it to the scene. The
+//  camera ignores the devices, so only the drives and the recorder move.
+//
+//  It also updates m_deskSlideCoverPx, the screen rect of the devices and
+//  their labels. While the pointer is in that rect, the slide stays up.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellChrome::ComposeDeskSlide (float progress)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    BAIL_OUT_IF (!m_shell.IsDeskSlideActive() || progress == m_deskSlideProgress, S_OK);
+
+    m_deskSlideProgress = progress;
+
+    RecomposeDeskSlide();
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellChrome::RecomposeDeskSlide
+//
+//  Re-solves the slide at its progress and the dock's magnification inside
+//  the scene box the last layout used, and pushes it to the scene.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellChrome::RecomposeDeskSlide()
+{
+    HRESULT                hr     = S_OK;
+    DeskSceneComposition   comp;
+
+
+
+    BAIL_OUT_IF (m_deskSlideBox.right <= m_deskSlideBox.left, S_OK);
+
+    if (m_shell.m_renderer->GetD3D().IsFullscreen())
+    {
+        hr = DeskSceneLayout::ComputeGlassFill (m_deskSlideBox, m_shell.m_scaler.GetDpi(), kFramebufferWidth, kFramebufferHeight,
+                                                m_shell.m_scene->GetScene().Metrics(), comp,
+                                                m_shell.m_scene->DeskSceneDriveCount(), m_deskSlideProgress, GetDeskSlideClearPx(),
+                                                m_dockHover);
+    }
+    else
+    {
+        hr = DeskSceneLayout::ComputeSliding (m_deskSlideBox, m_shell.m_scaler.GetDpi(), m_shell.m_scene->DeskSceneDriveCount(),
+                                              m_shell.m_scene->GetScene().Metrics(), m_deskSlideProgress, GetDeskSlideClearPx(), comp,
+                                              m_shell.m_scene->GetView(), m_dockHover);
+    }
+
+    BAIL_OUT_IF (hr != S_OK, S_OK);
+
+    m_shell.m_scene->GetScene().SetComposition (comp);
+    m_shell.m_scene->SyncSceneDriveChrome();
+
+    UpdateDeskSlideCover (comp);
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellChrome::UpdateDockHover
+//
+//  The magnification grows over s_kDockEaseMs once the dock is fully up and the
+//  pointer is over it, and shrinks back over the same time once the pointer
+//  is off it, about the pointer's last place so the row settles where it
+//  was.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ShellChrome::UpdateDockHover (POINT cursor, bool isOverDock, int64_t nowMs)
+{
+    DeskDockHover  next      = m_dockHover;
+    bool           isNear    = isOverDock && m_deskSlideProgress >= 1.0f;
+    bool           isChanged = false;
+
+
+
+    m_dockFade.SetNear (isNear, nowMs);
+
+    if (isNear)
+    {
+        next.pointerPx = (float) cursor.x;
+    }
+
+    next.strength = m_dockFade.GetStrength (nowMs);
+
+    isChanged = next.pointerPx != m_dockHover.pointerPx || next.strength != m_dockHover.strength;
+
+    if (isChanged)
+    {
+        m_dockHover = next;
+        RecomposeDeskSlide();
+    }
+
+    return isChanged;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellChrome::GetDeskSlideClearPx
+//
+//  How much room under the sliding devices has to be inside the frame for
+//  their labels: the disk name row, the caption row under it and their gap,
+//  and the recorder's counter row when the recorder is attached. Room for
+//  one row moved both rows onto the front of a magnified drive. When the
+//  drive bar has drives or the recorder, both label rows and a gap go
+//  between the drives and the bar.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int ShellChrome::GetDeskSlideClearPx() const
+{
+    int  clearPx = m_shell.m_scaler.ToPx (2 * s_kSceneDriveLabelStripDp + s_kSceneDriveLabelGapDp);
+
+
+
+    if (m_shell.m_scene->GetScene().HasRecorder() && m_shell.m_tapeDeck->IsRecorderOnDesk())
+    {
+        clearPx += m_shell.m_scaler.ToPx (s_kSceneDriveLabelStripDp);
+    }
+
+    if (m_driveBarSlideHeightPx > 0)
+    {
+        clearPx += m_shell.m_scaler.ToPx (s_kSceneDriveLabelStripDp + s_kSceneDriveLabelGapDp) + m_driveBarSlideHeightPx;
+    }
+
+    return clearPx;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellChrome::UpdateDeskSlideCover
+//
+//  Updates the two zones the desk's slide reacts to.
+//
+//  The cover (the devices stay up while the pointer is in it) spans
+//  the picture area's width from a margin above the top of the devices'
+//  front faces down to the area's bottom. Their lids, running back into the
+//  scene, are left out. Empty while the devices are out of the composition.
+//
+//  The reveal zone, which brings them up, is one inch tall at the area's
+//  bottom. When the space between the bottom of the monitor's frame and the
+//  area's bottom is more than two inches, it is the bottom half of that
+//  space. Without a monitor frame (no 3D monitor), the display's bottom
+//  stands in for the frame's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellChrome::UpdateDeskSlideCover (const DeskSceneComposition & comp)
+{
+    constexpr int  kStayMarginDp = 24;
+    RECT           cover         = {};
+    LONG           frontTopPx    = 0;
+    bool           hasFrame      = comp.monitorRectPx.bottom > comp.monitorRectPx.top;
+    LONG           contentBottom = hasFrame ? comp.monitorRectPx.bottom : m_stripContentBottomPx;
+
+
+
+    if (DeskSceneLayout::GetSlideFrontTopPx (comp, m_shell.m_scene->GetScene().Metrics(), frontTopPx))
+    {
+        cover = RECT { m_driveStripAreaPx.left, frontTopPx - m_shell.m_scaler.ToPx (kStayMarginDp),
+                       m_driveStripAreaPx.right, m_driveStripAreaPx.bottom };
+    }
+
+    m_deskSlideCoverPx = cover;
+
+    m_deskSlideRevealTopPx = FullscreenStripState::GetRevealTopPx (m_driveStripAreaPx.top, m_driveStripAreaPx.bottom,
+                                                                   contentBottom, m_shell.m_scaler.GetDpi());
 }
 
 
@@ -653,16 +937,23 @@ void ShellChrome::SyncChromeBands()
     // the shell and stamps the answers onto the bands' docked heights.
     inputs.hasDiskController   = m_shell.GetChromeFacts().hasDiskController;
     inputs.crtMonitorActive    = m_shell.CrtMonitorActive();
-    inputs.hasCaseSwitches     = m_shell.MachineHasCaseSwitches();
+    inputs.drivesOnStrip       = m_shell.AreDrivesAutoHidden();
+    inputs.drivesOnBar         = m_shell.m_scene->AreDrivesOnBar();
+    inputs.hasCaseSwitches     = m_shell.IsSwitchBarShown();
     inputs.driveBarThicknessDp = m_driveBarThicknessDp;
+    inputs.dockRecorderDp      = GetDockRecorderDp();
     inputs.chromeSceneScale    = m_chromeSceneScale;
+    inputs.driveBarZoom        = GetDriveBarZoom() * s_kDriveBarBaseScale;
     inputs.toolbarBandDp       = m_toolbar.GetBandDp();
+    inputs.showStatusBar       = m_status.IsDocked();
+    inputs.statusBandDp        = m_status.GetBar().GetBandDp();
 
     // Measured against the CLIENT width, which is what the band will be given.
     // Measuring against the viewport is what put the text off the edge: the
     // picture keeps its own aspect and can be wider than the window.
     inputs.changeBandPx        = m_shell.m_disks->GetChangeBandThicknessPx (m_lastClientWidthPx)
-                               + m_shell.m_serialCard->GetBandThicknessPx (m_lastClientWidthPx);
+                               + m_shell.m_serialCard->GetBandThicknessPx (m_lastClientWidthPx)
+                               + m_shell.m_networkCard->GetBandThicknessPx (m_lastClientWidthPx);
     inputs.captureBandPx       = m_captureBar.GetCaptureBandThicknessPx (m_lastClientWidthPx);
 
     px = ChromeBandLayout::Compute (inputs, m_shell.m_scaler);
@@ -674,6 +965,7 @@ void ShellChrome::SyncChromeBands()
     m_standInBand.SetBounds (RECT{ 0, 0, 0, px.capture });
     m_driveBand.SetBounds   (RECT{ 0, 0, 0, px.drive });
     m_switchBand.SetBounds  (RECT{ 0, 0, 0, px.switches });
+    m_status.GetBand().SetBounds (RECT{ 0, 0, 0, px.status });
 }
 
 
@@ -703,8 +995,9 @@ void ShellChrome::CollectDockedBands (IDxuiControl * (& outBands)[kDockedBandCou
     outBands[2] = &m_toolbarBand;
     outBands[3] = &m_changeBand;
     outBands[4] = &m_standInBand;
-    outBands[5] = &m_driveBand;
-    outBands[6] = &m_switchBand;
+    outBands[5] = &m_status.GetBand();   // ahead of the drive band, so it is at the very bottom
+    outBands[6] = &m_driveBand;
+    outBands[7] = &m_switchBand;
 }
 
 
@@ -741,6 +1034,7 @@ RECT ShellChrome::ComputeViewportRect (int widthPx, int heightPx)
     // / ribbon / icon-only), which depends on the width -- plan it BEFORE the
     // bands dock so the strip gets the right height for this window size.
     m_toolbar.PlanForWidth (widthPx, m_shell.m_scaler);
+    m_status.GetBar().PlanForWidth (widthPx, m_shell.m_scaler);
 
     //  The notice's height depends on the width it is about to be given, and
     //  SyncChromeBands is where every band's thickness is decided -- so the
@@ -761,21 +1055,31 @@ RECT ShellChrome::ComputeViewportRect (int widthPx, int heightPx)
     if (!m_shell.m_renderer->GetD3D().IsFullscreen())
     {
         m_toolbar.Layout (m_toolbarBand.GetBounds(), m_shell.m_scaler);
+
+        // The status bar in its band; hidden when it is turned off. In
+        // fullscreen the drive strip's slide places it instead.
+        m_status.GetBar().Layout     (m_status.GetBand().GetBounds(), m_shell.m_scaler);
+        m_status.GetBar().SetVisible (m_status.IsDocked());
     }
 
     //  The notices ride their band the way the toolbar rides its own, so a
     //  resize or a DPI change reflows them with everything else. The band
-    //  stacks the disk-change notice over the serial card's.
+    //  stacks the disk-change notice over the serial card's, and that over the
+    //  network card's.
     {
-        RECT  band       = m_changeBand.GetBounds();
-        RECT  diskBand   = band;
-        RECT  serialBand = band;
+        RECT  band        = m_changeBand.GetBounds();
+        RECT  diskBand    = band;
+        RECT  serialBand  = band;
+        RECT  networkBand = band;
 
-        diskBand.bottom = band.top + m_shell.m_disks->GetChangeBandThicknessPx (m_lastClientWidthPx);
-        serialBand.top  = diskBand.bottom;
+        diskBand.bottom   = band.top + m_shell.m_disks->GetChangeBandThicknessPx (m_lastClientWidthPx);
+        serialBand.top    = diskBand.bottom;
+        serialBand.bottom = serialBand.top + m_shell.m_serialCard->GetBandThicknessPx (m_lastClientWidthPx);
+        networkBand.top   = serialBand.bottom;
 
         m_shell.m_disks->LayoutChangeBanner (diskBand);
         m_shell.m_serialCard->LayoutBanner (serialBand);
+        m_shell.m_networkCard->LayoutBanner (networkBand);
     }
 
     //  AND SO DOES THE INPUT-MODE BAR. It was laid out only from the present
@@ -825,7 +1129,7 @@ void ShellChrome::ReflowChromeForMachineChange()
     if (haveWindow)
     {
         newHasDisk    = m_shell.GetChromeFacts().hasDiskController;
-        newIsApple2c  = m_shell.MachineHasCaseSwitches();
+        newIsApple2c  = m_shell.IsSwitchBarShown();
         layoutChanged = (newHasDisk != m_chromeSizedForHasDisk) ||
                         (newIsApple2c != m_chromeSizedForApple2c);
     }
@@ -852,7 +1156,7 @@ void ShellChrome::ReflowChromeForMachineChange()
 
     if (m_shell.m_scene->IsReady())
     {
-        m_shell.m_scene->GetScene().SetRecorderShown (m_shell.m_tapeDeck->IsTapeRecorderShown());
+        m_shell.m_scene->GetScene().SetRecorderShown (m_shell.m_tapeDeck->IsRecorderOnDesk());
         m_shell.m_scene->InvalidateSceneComposition();
     }
 
@@ -863,8 +1167,9 @@ void ShellChrome::ReflowChromeForMachineChange()
     if (haveWindow && layoutChanged &&
         !IsIconic (m_shell.m_hwnd) && !IsZoomed (m_shell.m_hwnd) && !m_shell.m_renderer->GetD3D().IsFullscreen())
     {
-        int  oldDriveDp  = m_chromeSizedForHasDisk ? m_driveBarThicknessDp : 0;
-        int  newDriveDp  = newHasDisk              ? m_driveBarThicknessDp : 0;
+        int  bandDp      = m_shell.AreDrivesAutoHidden() ? 0 : m_driveBarThicknessDp;
+        int  oldDriveDp  = m_chromeSizedForHasDisk ? bandDp : 0;
+        int  newDriveDp  = newHasDisk              ? bandDp : 0;
         int  oldSwitchDp = m_chromeSizedForApple2c ? ChromeBandLayout::kSwitchBandDp : 0;
         int  newSwitchDp = newIsApple2c            ? ChromeBandLayout::kSwitchBandDp : 0;
         int  deltaPx     = (m_shell.m_scaler.ToPx (newDriveDp)  - m_shell.m_scaler.ToPx (oldDriveDp)) +
@@ -936,22 +1241,29 @@ void ShellChrome::ApplyThemeToChrome (const CassoTheme & theme)
     // Bottom drive-bar thickness, full and compact. Full is the desk scene's
     // drive band, which SyncChromeBands scales by m_chromeSceneScale
     // (s_kDeskDriveScale at 100%) so it hugs the scaled 3D drives without a
-    // separate constant. Compact holds the flat drive widget, bottom-anchored
-    // under an 8 dp gap.
+    // separate constant. Compact is the 2D drive widget's 36 dp stack, an
+    // 8 dp gap above it, and the 2 dp bottom margin.
     constexpr int  s_kFullDriveBarDp    = 190;
-    constexpr int  s_kCompactDriveBarDp = 70;
+    constexpr int  s_kCompactDriveBarDp = 46;
 
 
 
-    int   desiredThicknessDp = theme.compactDrives ? s_kCompactDriveBarDp : s_kFullDriveBarDp;
-    int   priorThicknessDp   = m_driveBarThicknessDp;
-    RECT  rcClient           = {};
-    RECT  rcWindow           = {};
-    int   centerW            = 0;
-    int   centerH            = 0;
-    bool  canResize          = false;
+    int      desiredThicknessDp = theme.compactDrives ? s_kCompactDriveBarDp : s_kFullDriveBarDp;
+    int      priorThicknessDp   = m_driveBarThicknessDp;
+    RECT     rcClient           = {};
+    RECT     rcWindow           = {};
+    int      centerW            = 0;
+    int      centerH            = 0;
+    bool     canResize          = false;
+    HRESULT  hrType             = S_OK;
 
 
+
+    // The body face and glow are process-wide, so they change before any
+    // widget measures text for the new theme. The window is resized below,
+    // and that layout pass measures in the new face.
+    hrType = AssetBootstrap::ApplyThemeTypography (m_shell.m_hInstance, theme);
+    IGNORE_RETURN_VALUE (hrType, S_OK);
 
     // The device selector's glyph style follows the drive style --
     // full skeuomorphic themes get the 3/4 perspective peripherals, compact
@@ -961,6 +1273,7 @@ void ShellChrome::ApplyThemeToChrome (const CassoTheme & theme)
     // labels take the bar's ink; neither is a color the generic theme
     // mapping carries.
     m_toolbar.SetStripColors (theme.navStrip, theme.navItemText);
+    m_status.GetBar().SetStripColors (theme.navStrip, theme.navItemText);
 
     // Push the nav/dropdown palette onto the menu bar so both the
     // in-window strip and the popup-backed dropdown render with chrome
@@ -1101,6 +1414,68 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ShellChrome::SetSwitchBarShown
+//
+//  Persists the choice and reflows the bands. The window size stays the
+//  same, so the picture grows or shrinks by the bar's height.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellChrome::SetSwitchBarShown (bool shown)
+{
+    if (m_shell.m_settings->GetPrefs().showSwitchBar == shown)
+    {
+        return;
+    }
+
+    m_shell.m_settings->GetPrefs().showSwitchBar = shown;
+    m_shell.m_settings->SaveGlobalPrefs();
+    ReflowChromeForChangeBand();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellChrome::SetAutoHideDrives
+//
+//  Persists the choice, then re-runs the OnSize layout at the current client
+//  size. The window size stays the same, so with auto-hide on the picture
+//  area is taller by the drive band's height.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellChrome::SetAutoHideDrives (bool enabled)
+{
+    HRESULT  hr       = S_OK;
+    RECT     rcClient = {};
+
+
+
+    BAIL_OUT_IF (m_shell.m_settings->GetPrefs().autoHideDrives == enabled, S_OK);
+
+    m_shell.m_settings->GetPrefs().autoHideDrives = enabled;
+    m_shell.m_settings->SaveGlobalPrefs();
+
+    if (m_shell.m_hwnd != nullptr && GetClientRect (m_shell.m_hwnd, &rcClient))
+    {
+        (void) m_shell.OnSize ((UINT) (rcClient.right - rcClient.left),
+                               (UINT) (rcClient.bottom - rcClient.top));
+        m_shell.m_renderer->GetD3D().MarkRedrawNeeded();
+    }
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ShellChrome::LayoutSwitchBar
 //
 //  Positions the //c case-switch strip over its chrome band. On any other
@@ -1114,7 +1489,7 @@ void ShellChrome::LayoutSwitchBar (UINT dpi)
 
 
 
-    if (!m_shell.MachineHasCaseSwitches())
+    if (!m_shell.IsSwitchBarShown())
     {
         m_switchBar.Hide();
         return;
@@ -1214,7 +1589,7 @@ void ShellChrome::HandleSwitchBarClick (Apple2cSwitchBar::Part part)
 
         case Apple2cSwitchBar::Part::EightyForty:
             // The guest reads this switch, so behind live it asks first.
-            m_shell.m_debugger->ToggleEightyColumnSwitch (iieKbd);
+            m_shell.m_debugger->GetDivergence().ToggleEightyColumnSwitch (iieKbd);
             break;
 
         case Apple2cSwitchBar::Part::Keyboard:
@@ -1312,6 +1687,7 @@ LONG ShellChrome::ComputeTopOverlayEdgePx (const RECT & client) const
                                             &m_toolbar,
                                             &m_shell.m_disks->GetChangeBanner(),
                                             &m_shell.m_serialCard->GetBanner(),
+                                            &m_shell.m_networkCard->GetBanner(),
                                             &m_captureBar.m_standInBarSurface,
                                             &m_captureBar.m_standInBar };
     LONG                        top     = client.top;
@@ -1331,6 +1707,85 @@ LONG ShellChrome::ComputeTopOverlayEdgePx (const RECT & client) const
     }
 
     return top;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AdoptDriveBar
+//
+//  Behind the Disk II widgets, which are placed on its fan's panel.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellChrome::AdoptDriveBar (DxuiPanel & root)
+{
+    root.Adopt (m_driveBarFan);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellChrome::AdoptDriveBarZoomReadout
+//
+//  After the drive bar and its Disk II widgets, so the readout is drawn over
+//  them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellChrome::AdoptDriveBarZoomReadout (DxuiPanel & root)
+{
+    root.Adopt (m_driveBarZoomReadout);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TickDriveBar
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ShellChrome::TickDriveBar()
+{
+    bool  sliding = false;
+    bool  changed = false;
+
+
+
+    if (!m_driveBarFan.IsVisible())
+    {
+        return false;
+    }
+
+    sliding = AnimateDriveBarFan();
+    changed = SyncDriveBarViews();
+
+    return sliding || changed;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HideTooltips
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellChrome::HideTooltips()
+{
+    m_tooltip.HideImmediate();
+    m_captionTooltip.HideImmediate();
 }
 
 
@@ -1394,6 +1849,21 @@ void ShellChrome::SetStandInOverlaysHidden (bool hidden)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ShellChrome::GetFullscreenStatusPx
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int ShellChrome::GetFullscreenStatusPx()
+{
+    return m_shell.m_settings->GetPrefs().showStatusBar ? m_shell.m_scaler.ToPx (m_status.GetBar().GetBandDp()) : 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ShellChrome::GetClientSizeForCenterPx
 //
 //  Inverse of ComputeViewportRect: given a desired center (emulator
@@ -1411,17 +1881,37 @@ SIZE ShellChrome::GetClientSizeForCenterPx (int centerWidthPx, int centerHeightP
     //  the window a machine or theme change resizes to) came out short by
     //  the notice's height, and the viewport it exists to preserve shrank by
     //  exactly that.
+    //
+    //  SyncChromeBands sets each band to its thickness alone, so the bands'
+    //  docked rects are put back afterward. Without that, a size query made
+    //  between layouts, such as the status bar's zoom measure, left every
+    //  band zero wide until the next resize.
     IDxuiControl *  bands[ShellChrome::kDockedBandCount] = {};
+    RECT            saved[ShellChrome::kDockedBandCount] = {};
+    SIZE            client                               = {};
 
 
 
     CollectDockedBands (bands);
 
-
+    for (size_t i = 0; i < std::size (bands); i++)
+    {
+        saved[i] = (bands[i] != nullptr) ? bands[i]->GetBounds() : RECT{};
+    }
 
     SyncChromeBands();
 
-    return m_chromeDock.GetContainerSizeForFill (SIZE{ centerWidthPx, centerHeightPx }, bands);
+    client = m_chromeDock.GetContainerSizeForFill (SIZE{ centerWidthPx, centerHeightPx }, bands);
+
+    for (size_t i = 0; i < std::size (bands); i++)
+    {
+        if (bands[i] != nullptr)
+        {
+            bands[i]->SetBounds (saved[i]);
+        }
+    }
+
+    return client;
 }
 
 
@@ -1483,7 +1973,7 @@ bool ShellChrome::OnLButtonDown (int x, int y)
     m_tips.OnPress();
 
     // Command toolbar press (button press states + slider drag start).
-    toolbarTook = m_toolbar.OnToolbarLButtonDown (x, y);
+    toolbarTook = m_toolbar.OnToolbarLButtonDown (x, y) || m_status.GetBar().OnToolbarLButtonDown (x, y);
 
     if (toolbarTook)
     {
@@ -1492,7 +1982,7 @@ bool ShellChrome::OnLButtonDown (int x, int y)
 
     isTaken = isTaken || toolbarTook;
 
-    if (m_shell.MachineHasCaseSwitches())
+    if (m_shell.IsSwitchBarShown())
     {
         Apple2cSwitchBar::Part  part = m_switchBar.GetPartAt (x, y);
 
@@ -1532,7 +2022,7 @@ bool ShellChrome::OnLButtonUp (int x, int y, Apple2cSwitchBar::Part & outSwitchP
 
 
     outSwitchPart = Apple2cSwitchBar::Part::None;
-    toolbarTook   = m_toolbar.OnToolbarLButtonUp (x, y);
+    toolbarTook   = m_toolbar.OnToolbarLButtonUp (x, y) || m_status.GetBar().OnToolbarLButtonUp (x, y);
 
     if (toolbarTook)
     {
@@ -1540,7 +2030,7 @@ bool ShellChrome::OnLButtonUp (int x, int y, Apple2cSwitchBar::Part & outSwitchP
         return true;
     }
 
-    if (m_shell.MachineHasCaseSwitches())
+    if (m_shell.IsSwitchBarShown())
     {
         outSwitchPart = m_switchBar.GetPartAt (x, y);
 
@@ -1580,7 +2070,12 @@ void ShellChrome::OnMouseMove (int x, int y, int64_t nowMs)
         m_shell.m_renderer->GetD3D().MarkRedrawNeeded();
     }
 
-    if (m_shell.MachineHasCaseSwitches())
+    if (m_status.GetBar().OnToolbarMouseMove (x, y))
+    {
+        m_shell.m_renderer->GetD3D().MarkRedrawNeeded();
+    }
+
+    if (m_shell.IsSwitchBarShown())
     {
         bool  hoverChanged = m_switchBar.SetHovered (m_switchBar.HitTest (x, y));
         bool  partChanged  = m_switchBar.SetHoverPoint (x, y);
@@ -1619,6 +2114,7 @@ void ShellChrome::OnMouseLeave (int64_t nowMs)
 
 
     m_toolbar.OnToolbarMouseLeave();
+    m_status.GetBar().OnToolbarMouseLeave();
     m_tips.OnLeave (nowMs);
 
     hoverChanged = m_switchBar.SetHovered (false);
@@ -1657,6 +2153,10 @@ void ShellChrome::RegisterDock()
     // Under the change notice, so a capture that starts while a disk question
     // is up does not push the question off the top of the chrome.
     m_chromeDock.SetDock (m_standInBand, DxuiDock::Top);
+
+    // The status bar, at the very bottom of the window under the drive bar;
+    // CollectDockedBands lists it ahead of the drive band.
+    m_chromeDock.SetDock (m_status.GetBand(), DxuiDock::Bottom);
     m_chromeDock.SetDock (m_driveBand,   DxuiDock::Bottom);
 
     // Registered AFTER the drive band so the dock peels the drive bar off the
@@ -1778,7 +2278,7 @@ void ShellChrome::AdoptBanners (DxuiPanel & root)
     //  FIXED WORDS, SET ONCE. The bar has the same text every time it is up,
     //  and its band is measured from that text before the bar first appears,
     //  so the text is set before the first capture.
-    m_captureBar.m_standInBar.SetSeverity (DxuiInfoBanner::Severity::Info);
+    m_captureBar.m_standInBar.SetSeverity (DxuiInfoBar::Severity::Info);
 
     //  CENTERED, because this bar spans the window rather than sitting in a
     //  dialog: one short line against the leading edge of a wide strip looks
@@ -1841,6 +2341,7 @@ void ShellChrome::SetTextRendererForMeasure (IDxuiTextRenderer * text)
     m_mainMenu.SetTextRendererForMeasure (text);
     m_switchBar.SetTextRenderer (text);
     m_toolbar.SetTextRenderer (text);
+    m_status.GetBar().SetTextRenderer (text);
 }
 
 
@@ -1875,9 +2376,11 @@ void ShellChrome::TickTooltips (int64_t nowMs)
 bool ShellChrome::WantsAnimationTick() const
 {
     return m_tooltip.WantsTick()          ||
+           IsDriveBarZoomReadoutUp()      ||
            m_captionTooltip.WantsTick()   ||
            m_mainMenu.WantsTick()         ||
-           m_toolbar.WantsTick();
+           m_toolbar.WantsTick()          ||
+           m_status.GetBar().WantsTick();
 }
 
 

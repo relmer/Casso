@@ -3,10 +3,11 @@
 #include "Pch.h"
 
 #include "Config/IFileSystem.h"
+#include "Config/GlobalUserPrefs.h"
 
 #include "Core/JsonValue.h"
 
-struct GlobalUserPrefs;
+struct MachineConfig;
 
 
 
@@ -83,6 +84,10 @@ public:
                                     LoadReport       & outReport);
     HRESULT      SaveAll           (const GlobalUserPrefs & prefs,
                                     IFileSystem           & fs) const;
+    // Writes only the update fields of `prefs` over the file's global section.
+    // Fails without writing when an existing file cannot be read.
+    HRESULT      SaveUpdateFields  (const GlobalUserPrefs & prefs,
+                                    IFileSystem           & fs);
     // Reads the global section another Casso may have written, leaving this
     // store's state and the file untouched.
     HRESULT      ReadGlobalPrefs   (IFileSystem      & fs,
@@ -109,6 +114,10 @@ public:
                                     const std::vector<std::pair<std::string, JsonValue>>  & values,
                                     IFileSystem                                           & fs) const;
     std::wstring GetUserFilePath      (const std::string & machineName) const;
+
+    // While the running machine's config has isTemporary, every write of
+    // UserPrefs.json returns S_OK without writing.
+    void         SetRunningMachine    (const MachineConfig & config);
     std::wstring GetUserPrefsFilePath () const;
 
     // The clock the preserved copy's filename is stamped from. Tests install a
@@ -335,6 +344,9 @@ private:
 
     GlobalUserPrefs                           * m_prefs          = nullptr;
     std::thread::id                             m_prefsOwner;
+
+    // The running machine's MachineConfig::isTemporary.
+    bool                                        m_isTemporary    = false;
 
     std::function<time_t ()>                    m_timestamp;
 };

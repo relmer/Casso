@@ -6,6 +6,7 @@
 #include "EmuTests/DiskStoreTestSupport.h"
 #include "HResultAssert.h"
 #include "Devices/Disk/DiskImageStore.h"
+#include "Devices/Disk/IImageWatcher.h"
 #include "Devices/Disk/MountDiagnosis.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
 #include "Machines/Apple2/Common/NibbleImageCodec.h"

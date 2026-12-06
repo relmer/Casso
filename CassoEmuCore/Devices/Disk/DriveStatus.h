@@ -45,8 +45,8 @@ struct DriveActivity
 class DriveStatus
 {
 public:
-    using BayTable      = std::array<BayStatus, DiskImageStore::kSlotCount * DiskImageStore::kDriveCount>;
-    using ActivityTable = std::array<DriveActivity, DiskImageStore::kDriveCount>;
+    using BayTable      = std::array<BayStatus, DiskBayTable::kSlotCount * DiskBayTable::kDriveCount>;
+    using ActivityTable = std::array<DriveActivity, DiskBayTable::kDriveCount>;
 
     DriveStatus ();
     DriveStatus (uint64_t                          sequence,

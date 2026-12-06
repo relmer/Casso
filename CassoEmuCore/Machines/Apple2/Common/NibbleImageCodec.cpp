@@ -1,7 +1,30 @@
 #include "Pch.h"
 
 #include "Machines/Apple2/Common/NibbleImageCodec.h"
-#include "Machines/Apple2/Common/NibblizationLayer.h"
+#include "Machines/Apple2/Common/NibbleFormat.h"
+#include "Machines/Apple2/Common/TrackBitReader.h"
+#include "Devices/Disk/DiskImage.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  NibbleImageCodec::GetTrackSizeForPath
+//
+//  The track size a new image gets from its name: .nb2's, and otherwise .nib's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t NibbleImageCodec::GetTrackSizeForPath (const std::string & path)
+{
+    bool  nb2 = path.size() >= 4 && _stricmp (path.c_str() + path.size() - 4, ".nb2") == 0;
+
+
+
+    return nb2 ? kNb2TrackSize : kNibTrackSize;
+}
 
 
 
@@ -245,7 +268,7 @@ HRESULT NibbleImageCodec::DeriveTrack (const DiskImage & img, int track, vector<
             break;
         }
 
-        nibble = NibblizationLayer::ReadNibbleAt (img, track, bitPos);
+        nibble = TrackBitReader::ReadNibbleAt (img, track, bitPos);
 
         if (nibble == 0)
         {
@@ -289,10 +312,10 @@ void NibbleImageCodec::FindGapSync (const Byte * block, size_t count, vector<boo
 
     for (i = 0; i < count; i++)
     {
-        isField = block[i]               == NibblizationLayer::kProlog0 &&
-                  block[(i + 1) % count] == NibblizationLayer::kProlog1 &&
-                  (block[(i + 2) % count] == NibblizationLayer::kAddressProlog2 ||
-                   block[(i + 2) % count] == NibblizationLayer::kDataProlog2);
+        isField = block[i]               == NibbleFormat::kProlog0 &&
+                  block[(i + 1) % count] == NibbleFormat::kProlog1 &&
+                  (block[(i + 2) % count] == NibbleFormat::kAddressProlog2 ||
+                   block[(i + 2) % count] == NibbleFormat::kDataProlog2);
 
         for (back = 1; isField && back < count; back++)
         {
@@ -382,10 +405,10 @@ void NibbleImageCodec::RotateGapToEnd (vector<Byte> & nibbles)
         //  starts here.
         end         = runStart + runLength;
         beforeField = (runLength != 0) && (i + 2 < count) &&
-                      (nibbles[i]     == NibblizationLayer::kProlog0) &&
-                      (nibbles[i + 1] == NibblizationLayer::kProlog1) &&
-                      (nibbles[i + 2] == NibblizationLayer::kAddressProlog2 ||
-                       nibbles[i + 2] == NibblizationLayer::kDataProlog2);
+                      (nibbles[i]     == NibbleFormat::kProlog0) &&
+                      (nibbles[i + 1] == NibbleFormat::kProlog1) &&
+                      (nibbles[i + 2] == NibbleFormat::kAddressProlog2 ||
+                       nibbles[i + 2] == NibbleFormat::kDataProlog2);
 
         if (beforeField && runLength > bestLen)
         {
@@ -413,10 +436,10 @@ void NibbleImageCodec::RotateGapToEnd (vector<Byte> & nibbles)
     }
 
     beforeField = (trailing != 0) && (leading + 2 < count) &&
-                  (nibbles[leading]     == NibblizationLayer::kProlog0) &&
-                  (nibbles[leading + 1] == NibblizationLayer::kProlog1) &&
-                  (nibbles[leading + 2] == NibblizationLayer::kAddressProlog2 ||
-                   nibbles[leading + 2] == NibblizationLayer::kDataProlog2);
+                  (nibbles[leading]     == NibbleFormat::kProlog0) &&
+                  (nibbles[leading + 1] == NibbleFormat::kProlog1) &&
+                  (nibbles[leading + 2] == NibbleFormat::kAddressProlog2 ||
+                   nibbles[leading + 2] == NibbleFormat::kDataProlog2);
 
     if (beforeField && leading + trailing > bestLen)
     {

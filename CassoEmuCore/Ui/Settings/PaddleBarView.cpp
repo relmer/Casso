@@ -64,7 +64,7 @@ float PaddleBarView::GetMarkX (float left, float width, Byte value)
 
 void PaddleBarView::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
 {
-    m_scaler.SetDpi (scaler.GetDpi());
+    m_scaler = scaler;
     SetBounds (boundsDip);
 }
 

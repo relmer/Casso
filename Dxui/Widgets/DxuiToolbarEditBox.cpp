@@ -24,7 +24,7 @@ DxuiToolbarEditBox::DxuiToolbarEditBox()
 {
     m_input.SetChromeless        (true);
     m_input.SetPlaceholderItalic (true);
-    m_input.SetFont              (DxuiTheme::kBodyFace, kFontDip);
+    m_input.SetFont              (DxuiTheme::GetUiFace(), kFontDip);
 }
 
 
@@ -155,6 +155,24 @@ int DxuiToolbarEditBox::GetWidthPx (bool labeled, const DxuiDpiScaler & scaler, 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DxuiToolbarEditBox::GetMinWidthPx
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DxuiToolbarEditBox::GetMinWidthPx (bool labeled, const DxuiDpiScaler & scaler, IDxuiTextRenderer * text) const
+{
+    (void) labeled;
+    (void) text;
+
+    return scaler.ToPx ((std::min) (m_minWidthDip, m_widthDip));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DxuiToolbarEditBox::Layout
 //
 //  The input takes the field less a small inset on the left and, with a
@@ -171,15 +189,15 @@ void DxuiToolbarEditBox::Layout (const RECT & rc, bool labeled, const DxuiDpiSca
     (void) labeled;
 
     m_rc = rc;
-    m_scaler.SetDpi (scaler.GetDpi());
-    m_input.SetDpi  (scaler.GetDpi());
+    m_scaler = scaler;
 
     right = m_scaler.ToPx ((m_glyph != nullptr) ? s_kGlyphSlotDip : s_kInsetDip);
 
-    m_input.SetRect (RECT { rc.left + m_scaler.ToPx (s_kInsetDip),
-                            rc.top,
-                            (std::max) (rc.left, rc.right - right),
-                            rc.bottom });
+    m_input.Layout (RECT { rc.left + m_scaler.ToPx (s_kInsetDip),
+                           rc.top,
+                           (std::max) (rc.left, rc.right - right),
+                           rc.bottom },
+                    scaler);
 }
 
 

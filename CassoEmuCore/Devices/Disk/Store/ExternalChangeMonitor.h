@@ -1,0 +1,126 @@
+#pragma once
+
+#include "Pch.h"
+
+#include "Devices/Disk/ExternalChangePolicy.h"
+#include "Devices/Disk/ImageIdentity.h"
+#include "Devices/Disk/Store/DiskFileOps.h"
+#include "Devices/Disk/Store/DiskStoreInterfaces.h"
+
+class  BayFileAccess;
+class  DiskBayTable;
+class  DiskFlusher;
+class  IDiskFileIo;
+struct DiskBay;
+struct DiskStoreHooks;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExternalChangeMonitor
+//
+//  Marks changes made to mounted images' files outside Casso as pending, and
+//  picks the ChangeAction for each one once it settles. NoteExternalChange
+//  may be called from any thread; everything else runs on the thread with
+//  the store's token.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+class ExternalChangeMonitor : public IImageChangeNotes
+{
+public:
+    ExternalChangeMonitor (DiskBayTable          & bays,
+                           const DiskStoreHooks  & hooks,
+                           const BayFileAccess   & files,
+                           DiskFlusher           & flusher,
+                           IChangeActions        & actions) :
+        m_bays    (bays),
+        m_hooks   (hooks),
+        m_files   (files),
+        m_flusher (flusher),
+        m_actions (actions)
+    {
+    }
+
+    //  Called from any thread. Puts the change in an inbox and returns.
+    void         NoteExternalChange           (const string & path, ExternalChangeIntent intent,
+                                               bool fromCassoExplorer = false) override;
+
+    //  Called on the CPU thread at a moment with no disk operation in flight.
+    void         ApplyPendingReload           ();
+
+    //  Whether the file's bytes can be this disk, by a trial load.
+    static bool  IsLoadable                   (const string & path, const vector<Byte> & bytes);
+
+private:
+    //  One bay's reload from the post to the completion. The I/O thread
+    //  reads the request half and writes the result half.
+    struct ReloadJob
+    {
+        int                    slot              = 0;
+        int                    drive             = 0;
+        uint64_t               imageId           = 0;
+        string                 path;
+        ExternalChangeIntent   intent            = ExternalChangeIntent::Unstated;
+        bool                   fromCassoExplorer = false;
+        ImageIdentity          recorded;
+        IDiskFileIo          * fileIo            = nullptr;
+
+        bool                   isHeldElsewhere   = false;
+        bool                   isChanged         = false;
+        HRESULT                hrRead            = S_OK;
+        bool                   isExists          = false;
+        bool                   isReadOnly        = false;
+        bool                   isDenied          = false;
+        vector<Byte>           bytes;
+        ImageIdentity          current;
+        string                 stamp;
+        string                 freeName;
+    };
+
+    //  A change noted from any thread, until the drain moves it into the bays.
+    struct NotedChange
+    {
+        int64_t               atMs              = 0;
+        ExternalChangeIntent  intent            = ExternalChangeIntent::Unstated;
+        bool                  fromCassoExplorer = false;
+    };
+
+    //  Moves the inbox NoteExternalChange fills into the bays, on the owning
+    //  thread.
+    void         DrainChangeInbox             ();
+
+    //  One bay's settled change, and its steps: whether the change is due, the
+    //  file work, the decision after it, moving the guest's version to a
+    //  separate file in a conflict, and putting the question.
+    void         ApplyPendingReloadToBay      (int slot, int drive);
+    bool         IsReloadDue                  (DiskBay & entry, ExternalChangeIntent & outIntent, bool & outFromExplorer);
+    static void  RunReloadWork                (ReloadJob & job, const DiskFileOps & ops);
+    void         ApplyChangedFile             (ReloadJob & job);
+    bool         PreserveGuestCopyForConflict (int slot, int drive, DiskBay & entry, string & outSavePath);
+    void         AskAboutChange               (int slot, int drive, DiskBay & entry, ChangeAction action, const string & freeName);
+
+    int64_t      GetNowMs                     () const;
+
+    DiskBayTable                         & m_bays;
+    const DiskStoreHooks                 & m_hooks;
+    const BayFileAccess                  & m_files;
+    DiskFlusher                          & m_flusher;
+    IChangeActions                       & m_actions;
+
+    //  Whether a bay's reload job is in flight.
+    bool                                   m_isJobPosted[8][2] = {};
+
+    //  Changes noted from any thread, keyed by path, with only the latest per
+    //  path, so the inbox is bounded by the distinct paths noted. The mutex
+    //  guards the inbox alone: NoteExternalChange reads no bay.
+    mutable std::mutex                     m_pendingMutex;
+    std::map<std::string, NotedChange>     m_changeInbox;
+
+    //  The owning thread's side of the swap: the inbox is swapped into it,
+    //  and it is cleared after the drain, so an idle drain allocates nothing.
+    std::map<std::string, NotedChange>     m_drainedChanges;
+};

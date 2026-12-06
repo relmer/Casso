@@ -2,12 +2,12 @@
 
 #include "Debugger/Events/DebugLogDelta.h"
 #include "Ui/Debugger/PaneBarSlot.h"
+#include "Ui/Debugger/Panes/EventLogPane.h"
 #include "Ui/Debugger/Panes/IDebuggerPane.h"
 
 class DiskLogPane;
 class InputLogPane;
 class IoLogPane;
-class ToolbarBoxEntry;
 
 
 
@@ -27,7 +27,7 @@ class ToolbarBoxEntry;
 class EventLogController : public IDebuggerPane
 {
 public:
-    EventLogController (IDebuggerPaneHost & host, std::wstring id, std::wstring title, DebugLogKind kind);
+    EventLogController (const DebuggerPaneParts & parts, std::wstring id, std::wstring title, DebugLogKind kind);
     ~EventLogController() override;
 
     DxuiToolbar                * GetBar             () const { return m_bar.GetBar(); }
@@ -63,6 +63,16 @@ protected:
     //  Builds the drop-downs' rows again, before each opens.
     virtual void                 SetMenus           () = 0;
 
+    //  The model's column filters, which the headings' chevrons open.
+    virtual IEventLogFilter    * GetColumnFilters   () const = 0;
+
+    //  Each filterable heading's chevron and funnel, and a chevron's menu: the
+    //  column's values as check boxes, or its comparisons.
+    void                         ConfigureColumnFilters ();
+    void                         ShowColumnFilter       (size_t column, RECT chevronPx);
+    void                         AskComparison          (size_t column, IEventLogFilter::Op op);
+    void                         ShowFilterState        ();
+
     //  Creates the list and then the bar, which paints over it; sets up the
     //  bar as the other panes' bars, its menus built before each press; and
     //  reads the options and whether the pane was ever opened.
@@ -78,16 +88,22 @@ protected:
 
     bool                         CopyRows           (bool isAll);
 
-    IDebuggerWindowHost        * GetWindowHost      () const { return m_host.GetWindowHost(); }
+    IDebuggerWindowHost        * GetWindowHost      () const { return m_windowHost; }
 
+    DxuiWindow                                 & m_paneWindow;
+    IPaneDialogs                               & m_paneDialogs;
+    IPaneLayout                                & m_paneLayout;
+    IPaneRouting                               & m_paneRouting;
+    IDebuggerWindowHost * const                & m_windowHost;
     std::wstring                                 m_id;
     std::wstring                                 m_title;
     DebugLogKind                                 m_kind;
     PaneBarSlot                                  m_bar;
-    DxuiListView                               * m_list     = nullptr;
+    DxuiListView                               * m_list           = nullptr;
     std::unique_ptr<DebuggerPaneFrame>           m_frame;
     std::vector<std::shared_ptr<DxuiCommand>>    m_commands;
-    bool                                         m_isOpened = false;
+    std::vector<std::shared_ptr<DxuiCommand>>    m_filterCommands;   // the open chevron menu's rows
+    bool                                         m_isOpened       = false;
 
     //  From the last snapshot: the position the machine has been taken back
     //  to, none while live; whether the machine is a //c; and whether it has
@@ -105,16 +121,15 @@ protected:
 //
 //  DiskLogController
 //
-//  The Disk II event log: its bar has its kinds, its drive, its severities,
-//  and track and sector boxes, and a line under it lists the filter tokens
-//  not taken, or that the machine has no Disk II controller.
+//  The Disk II event log: its columns' chevrons filter its rows, and a line
+//  under its bar says when the machine has no Disk II controller.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 class DiskLogController : public EventLogController
 {
 public:
-    explicit DiskLogController (IDebuggerPaneHost & host);
+    explicit DiskLogController (const DebuggerPaneParts & parts);
     ~DiskLogController() override;
 
     DiskLogPane                     & GetModel         () const { return *m_model; }
@@ -123,11 +138,7 @@ public:
     void                              Configure        () override;
     void                              AddToDock        (DxuiDockSite & dock) override;
     std::vector<IDxuiControl *>       GetControls      () const override;
-    std::vector<IDxuiControl *>       GetPressTargets  () const override { return { m_trackBox, m_sectorBox }; }
-    std::vector<DxuiTextInput *>      GetTextBoxes     () const override { return { m_trackBox, m_sectorBox }; }
     void                              ApplyLogDeltas   (const DebugLogDeltas & deltas, bool isWindowVisible) override;
-    void                              PlaceBar         () override;
-    bool                              RouteBarMouse    (const DxuiMouseEvent & ev) override;
     bool                              AddMenuItems     (DxuiListView * list, int row, PaneMenuItems & items) override;
 
 protected:
@@ -136,24 +147,21 @@ protected:
     void                              SetOptionsText   (const std::string & text) override;
     void                              SetModelShown    (bool isShown) override;
     size_t                            GetTextColumn    () const override;
-    void                              SetMenus         () override;
+    void                              SetMenus         () override {}
+    IEventLogFilter                 * GetColumnFilters () const override;
 
 private:
-    static constexpr int  kBoxDip         = 90;
-    static constexpr int  kTrackLabelDip  = 48;
-    static constexpr int  kSectorLabelDip = 56;
-    static constexpr int  kErrorDip       = 20;
+    static constexpr int  kErrorDip = 20;
 
     void  SetBarEntries ();
-    void  ReadBoxes     ();
-    bool  IsInBox       (POINT pointDip) const;
 
-    std::unique_ptr<DiskLogPane>        m_model;
-    DxuiTextInput                     * m_trackBox  = nullptr;
-    DxuiTextInput                     * m_sectorBox = nullptr;
-    DxuiLabel                         * m_error     = nullptr;
-    std::unique_ptr<ToolbarBoxEntry>    m_trackEntry;
-    std::unique_ptr<ToolbarBoxEntry>    m_sectorEntry;
+    DxuiWindow                    & m_paneWindow;
+    IPaneBars                     & m_paneBars;
+    IPaneRouting                  & m_paneRouting;
+    IPanePlaces                   & m_panePlaces;
+    const DebuggerPaneLook        & m_look;
+    std::unique_ptr<DiskLogPane>    m_model;
+    DxuiLabel                     * m_error       = nullptr;
 };
 
 
@@ -172,7 +180,7 @@ private:
 class InputLogController : public EventLogController
 {
 public:
-    explicit InputLogController (IDebuggerPaneHost & host);
+    explicit InputLogController (const DebuggerPaneParts & parts);
     ~InputLogController() override;
 
     InputLogPane                & GetModel       () const { return *m_model; }
@@ -183,24 +191,23 @@ public:
     std::vector<IDxuiControl *>   GetControls    () const override;
     void                          ApplyLogDeltas (const DebugLogDeltas & deltas, bool isWindowVisible) override;
 
-    //  The guest's and the host's input, chosen on the Source column's Filter
-    //  cascade.
-    std::vector<DxuiPopupMenuItem>  GetColumnFilterItems (DxuiListView * list, size_t column, std::vector<std::shared_ptr<DxuiCommand>> & commands) override;
 
 protected:
-    std::wstring                  GetModelText   (bool isSelectedOnly) const override;
-    std::string                   GetOptionsText () const override;
-    void                          SetOptionsText (const std::string & text) override;
-    void                          SetModelShown  (bool isShown) override;
-    size_t                        GetTextColumn  () const override;
-    void                          SetMenus       () override;
+    std::wstring       GetModelText     (bool isSelectedOnly) const override;
+    std::string        GetOptionsText   () const override;
+    void               SetOptionsText   (const std::string & text) override;
+    void               SetModelShown    (bool isShown) override;
+    size_t             GetTextColumn    () const override;
+    void               SetMenus         () override;
+    IEventLogFilter  * GetColumnFilters () const override;
 
 private:
-    void          SetBarEntries   ();
-    void          ShowSourceFilter ();
-    std::wstring  GetPairLabel    (int pair) const;
+    void          SetBarEntries    ();
+    std::wstring  GetPairLabel     (int pair) const;
 
-    std::unique_ptr<InputLogPane>   m_model;
+    IPaneBars                      & m_paneBars;
+    IPanePlaces                    & m_panePlaces;
+    std::unique_ptr<InputLogPane>    m_model;
 };
 
 
@@ -213,15 +220,14 @@ private:
 //
 //  The video log or the sound log (FR-198): its bar has Clear and Save,
 //  which run VIDEOLOG or SOUNDLOG CLEAR and SAVE, so the pane and the
-//  console agree on what the log holds. The sound log's sources are chosen
-//  on the Source column's Filter cascade.
+//  console agree on what the log holds.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 class IoLogController : public EventLogController
 {
 public:
-    IoLogController (IDebuggerPaneHost & host, DebugLogKind kind);
+    IoLogController (const DebuggerPaneParts & parts, DebugLogKind kind);
     ~IoLogController() override;
 
     IoLogPane                   & GetModel       () const { return *m_model; }
@@ -232,24 +238,29 @@ public:
     std::vector<IDxuiControl *>   GetControls    () const override;
     void                          ApplyLogDeltas (const DebugLogDeltas & deltas, bool isWindowVisible) override;
 
-    std::vector<DxuiPopupMenuItem>  GetColumnFilterItems (DxuiListView * list, size_t column, std::vector<std::shared_ptr<DxuiCommand>> & commands) override;
 
     //  What Clear and Save run, for the log this pane shows.
     void                          Clear          ();
     void                          Save           ();
 
 protected:
-    std::wstring                  GetModelText   (bool isSelectedOnly) const override;
-    std::string                   GetOptionsText () const override;
-    void                          SetOptionsText (const std::string & text) override;
-    void                          SetModelShown  (bool isShown) override;
-    size_t                        GetTextColumn  () const override;
-    void                          SetMenus       () override {}
+    std::wstring       GetModelText     (bool isSelectedOnly) const override;
+    std::string        GetOptionsText   () const override;
+    void               SetOptionsText   (const std::string & text) override;
+    void               SetModelShown    (bool isShown) override;
+    size_t             GetTextColumn    () const override;
+    void               SetMenus         () override {}
+    IEventLogFilter  * GetColumnFilters () const override;
 
 private:
     bool          IsVideo          () const { return m_kind == DebugLogKind::Video; }
     void          SetBarEntries    ();
-    void          ShowSourceFilter ();
 
+    IPaneDialogs                & m_paneDialogs;
+    IPaneBars                   & m_paneBars;
+    IPaneRouting                & m_paneRouting;
+    IPanePlaces                 & m_panePlaces;
+    IPaneCommands               & m_paneCommands;
+    const LatestSnapshot        & m_latest;
     std::unique_ptr<IoLogPane>    m_model;
 };

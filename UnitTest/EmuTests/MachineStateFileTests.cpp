@@ -81,16 +81,16 @@ public:
 
         Prepare (machine, log, true);
 
-        machine.RunCycles (s_kStateWarmupCycles);
+        machine.GetRunner().RunCycles (s_kStateWarmupCycles);
 
         bytes = Build (machine);
 
-        machine.RunCycles (s_kStateRunCycles);
+        machine.GetRunner().RunCycles (s_kStateRunCycles);
         expected = Take (machine);
 
         Load (machine, bytes);
 
-        machine.RunCycles (s_kStateRunCycles);
+        machine.GetRunner().RunCycles (s_kStateRunCycles);
         actual = Take (machine);
 
         AssertSame (expected, actual);
@@ -115,21 +115,21 @@ public:
 
         Prepare (source, sourceLog, true);
 
-        source.RunCycles (s_kStateWarmupCycles);
+        source.GetRunner().RunCycles (s_kStateWarmupCycles);
 
         Assert::IsTrue (source.GetDiskStore().GetImage (6, 0)->IsDirty(), L"the guest wrote to the disk");
         Assert::AreEqual<size_t> (0, sourceLog.flushes, L"and none of it reached the image file");
 
         bytes = Build (source);
 
-        source.RunCycles (s_kStateRunCycles);
+        source.GetRunner().RunCycles (s_kStateRunCycles);
         expected = Take (source);
 
         Prepare (target, targetLog, false);
 
         Load (target, bytes);
 
-        target.RunCycles (s_kStateRunCycles);
+        target.GetRunner().RunCycles (s_kStateRunCycles);
         actual = Take (target);
 
         AssertSucceeded (ReadPatternImage (s_kStatePattern, fileImage), L"ReadPatternImage");
@@ -156,7 +156,7 @@ public:
 
         Prepare (source, sourceLog, true);
 
-        source.RunCycles (s_kStateWarmupCycles);
+        source.GetRunner().RunCycles (s_kStateWarmupCycles);
 
         readsBefore = sourceLog.reads;
         bytes       = Build (source);
@@ -198,7 +198,7 @@ public:
 
 
         Prepare (source, sourceLog, true);
-        source.RunCycles (s_kStateWarmupCycles);
+        source.GetRunner().RunCycles (s_kStateWarmupCycles);
 
         bytes = Build (source);
 
@@ -238,11 +238,11 @@ public:
 
 
         Prepare (machine, log, true);
-        machine.RunCycles (s_kStateWarmupCycles);
+        machine.GetRunner().RunCycles (s_kStateWarmupCycles);
 
         bytes = Build (machine);
 
-        machine.RunCycles (s_kStateRunCycles);
+        machine.GetRunner().RunCycles (s_kStateRunCycles);
         before = ReverseSessionRig::Save (machine);
 
         damaged = bytes;
@@ -307,7 +307,7 @@ public:
 
 
         Prepare (source, sourceLog, true);
-        source.RunCycles (s_kStateWarmupCycles);
+        source.GetRunner().RunCycles (s_kStateWarmupCycles);
 
         bytes = Build (source);
 
@@ -335,8 +335,8 @@ public:
 
         Assert::AreEqual<uint64_t> (diskId,  store.GetMediaId (ReverseSessionRig::kDiskSlot, ReverseSessionRig::kDiskDrive), L"drive 1 holds the disk it held, not the state's");
         Assert::AreEqual<uint64_t> (otherId, store.GetMediaId (ReverseSessionRig::kDiskSlot, kOtherDrive),                   L"drive 2 still holds the disk the state had no place for");
-        Assert::AreEqual<uint64_t> (diskId,  controller->GetDisk (ReverseSessionRig::kDiskDrive)->GetImageId(),              L"drive 1 reads its own disk");
-        Assert::AreEqual<uint64_t> (otherId, controller->GetDisk (kOtherDrive)->GetImageId(),                                L"drive 2 reads its own disk");
+        Assert::AreEqual<uint64_t> (diskId,  controller->GetDrive (ReverseSessionRig::kDiskDrive).GetDisk()->GetImageId(),              L"drive 1 reads its own disk");
+        Assert::AreEqual<uint64_t> (otherId, controller->GetDrive (kOtherDrive).GetDisk()->GetImageId(),                                L"drive 2 reads its own disk");
         Assert::IsTrue (before == ReverseSessionRig::Save (target), L"and the machine is unchanged");
 
         Assert::IsFalse          (store.IsRetainingMedia(),         L"the store keeps no disks once the load is over");
@@ -363,7 +363,7 @@ public:
 
 
         Prepare (source, sourceLog, true);
-        source.RunCycles (s_kStateWarmupCycles);
+        source.GetRunner().RunCycles (s_kStateWarmupCycles);
 
         bytes = Build (source);
 
@@ -398,22 +398,22 @@ public:
         constexpr int                                               kOtherDrive = 1;
         TestMachine                                                 source ("Apple2e");
         TestMachine                                                 target ("Apple2e");
-        FileLog                                                     sourceLog;
-        FileLog                                                     targetLog;
-        std::vector<Byte>                                           bytes;
-        std::vector<Byte>                                           otherDisk;
-        MachineStateContents                                        contents;
-        MachineStateError                                           error;
-        std::array<Disk2AudioSource, DiskImageStore::kDriveCount>   sounds;
-        DiskImageStore                                            & store       = target.GetDiskStore();
-        bool                                                        isMounted   = false;
-        int                                                         drive       = 0;
-        HRESULT                                                     hr          = S_OK;
+        FileLog                                                    sourceLog;
+        FileLog                                                    targetLog;
+        std::vector<Byte>                                          bytes;
+        std::vector<Byte>                                          otherDisk;
+        MachineStateContents                                       contents;
+        MachineStateError                                          error;
+        std::array<Disk2AudioSource, DiskBayTable::kDriveCount>    sounds;
+        DiskImageStore                                           & store     = target.GetDiskStore();
+        bool                                                       isMounted = false;
+        int                                                        drive     = 0;
+        HRESULT                                                    hr        = S_OK;
 
 
 
         Prepare (source, sourceLog, true);
-        source.RunCycles (s_kStateWarmupCycles);
+        source.GetRunner().RunCycles (s_kStateWarmupCycles);
 
         bytes = Build (source);
 
@@ -439,7 +439,7 @@ public:
         hr = MachineStateFile::Apply (target, contents, error);
         Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), hr, L"a state cut short inside its section must not load");
 
-        for (drive = 0; drive < DiskImageStore::kDriveCount; drive++)
+        for (drive = 0; drive < DiskBayTable::kDriveCount; drive++)
         {
             isMounted = store.IsMounted (ReverseSessionRig::kDiskSlot, drive);
 
@@ -471,7 +471,7 @@ public:
 
 
         Prepare (machine, log, true);
-        machine.RunCycles (s_kStateWarmupCycles);
+        machine.GetRunner().RunCycles (s_kStateWarmupCycles);
 
         hr = MachineStateFile::Build (machine, thumbnail, bytes, error);
         AssertSucceeded (hr, L"Build");
@@ -509,7 +509,7 @@ public:
 
 
         Prepare (machine, log, true);
-        machine.RunCycles (s_kStateWarmupCycles);
+        machine.GetRunner().RunCycles (s_kStateWarmupCycles);
 
         bytes = Build (machine);
 
@@ -518,7 +518,7 @@ public:
 
         versionOne = Assemble (kVersionOne, kVersionOne, contents);
 
-        machine.RunCycles (s_kStateRunCycles);
+        machine.GetRunner().RunCycles (s_kStateRunCycles);
         expected = Take (machine);
 
         hr = MachineStateFile::Parse (versionOne, contents, error);
@@ -527,7 +527,7 @@ public:
         Assert::IsTrue (contents.thumbnailPng.empty(), L"and no thumbnail");
 
         Load (machine, versionOne);
-        machine.RunCycles (s_kStateRunCycles);
+        machine.GetRunner().RunCycles (s_kStateRunCycles);
         actual = Take (machine);
 
         AssertSame (expected, actual);
@@ -550,7 +550,7 @@ public:
 
 
         Prepare (machine, log, true);
-        machine.RunCycles (s_kStateWarmupCycles);
+        machine.GetRunner().RunCycles (s_kStateWarmupCycles);
 
         bytes = Build (machine);
 
@@ -586,7 +586,7 @@ public:
 
 
         Prepare (source, sourceLog, true);
-        source.RunCycles (s_kStateWarmupCycles);
+        source.GetRunner().RunCycles (s_kStateWarmupCycles);
 
         bytes = Build (source);
 
@@ -630,7 +630,7 @@ public:
 
 
         Prepare (machine, log, true);
-        machine.RunCycles (s_kStateWarmupCycles);
+        machine.GetRunner().RunCycles (s_kStateWarmupCycles);
 
         hr = MachineStateFile::Build (machine, thumbnail, bytes, error);
         AssertSucceeded (hr, L"Build");
@@ -641,7 +641,7 @@ public:
         savedAt    = contents.savedAtUtc;
         versionTwo = Assemble (kVersionTwo, kVersionTwo, contents);
 
-        machine.RunCycles (s_kStateRunCycles);
+        machine.GetRunner().RunCycles (s_kStateRunCycles);
         expected = Take (machine);
 
         hr = MachineStateFile::Parse (versionTwo, contents, error);
@@ -650,7 +650,7 @@ public:
         Assert::IsTrue (contents.thumbnailPng == thumbnail, L"and its thumbnail");
 
         Load (machine, versionTwo);
-        machine.RunCycles (s_kStateRunCycles);
+        machine.GetRunner().RunCycles (s_kStateRunCycles);
         actual = Take (machine);
 
         AssertSame (expected, actual);
@@ -670,7 +670,7 @@ public:
 
 
         Prepare (machine, log, true);
-        machine.RunCycles (s_kStateWarmupCycles);
+        machine.GetRunner().RunCycles (s_kStateWarmupCycles);
 
         bytes = Build (machine);
 
@@ -762,7 +762,7 @@ public:
         Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), hr, L"two disks for one drive fail");
         Assert::AreEqual (std::string ("damaged state file"), error.label);
 
-        good.slot      = DiskImageStore::kSlotCount;
+        good.slot      = DiskBayTable::kSlotCount;
         contents.disks = { good };
         hr = MachineStateFile::CheckDisks (contents, error);
         Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), hr, L"a slot Casso does not have fails");
@@ -837,9 +837,9 @@ private:
 
         store.SetIdentityReader ([] (const std::string &) { return ImageIdentity(); });
 
-        store.SetBayChangeSink ([&machine] (int slot, int drive, BayChange)
+        store.SetBayChangeSink ([&machine] (int slot, int drive, BayChange change)
         {
-            if (slot == ReverseSessionRig::kDiskSlot)
+            if (slot == ReverseSessionRig::kDiskSlot && change != BayChange::Restored)
             {
                 machine.GetRefs().diskController->SetExternalDisk (drive, machine.GetDiskStore().GetImage (slot, drive));
             }
@@ -876,7 +876,7 @@ private:
     //  Replaces Prepare's bay-change sink with one that also feeds each slot 6
     //  bay change to that drive's sound, as DiskManager::OnBayChange does.
     //  Each sound starts with a disk exactly when its bay holds one.
-    static void FollowBaysWithSounds (TestMachine & machine, std::array<Disk2AudioSource, DiskImageStore::kDriveCount> & sounds)
+    static void FollowBaysWithSounds (TestMachine & machine, std::array<Disk2AudioSource, DiskBayTable::kDriveCount> & sounds)
     {
         DiskImageStore  & store = machine.GetDiskStore();
         int               drive = 0;
@@ -885,7 +885,7 @@ private:
 
         store.SetBayChangeSink ([&machine, &sounds] (int slot, int changedDrive, BayChange change)
         {
-            if (slot != ReverseSessionRig::kDiskSlot)
+            if (slot != ReverseSessionRig::kDiskSlot || change == BayChange::Restored)
             {
                 return;
             }
@@ -908,7 +908,7 @@ private:
             }
         });
 
-        for (drive = 0; drive < DiskImageStore::kDriveCount; drive++)
+        for (drive = 0; drive < DiskBayTable::kDriveCount; drive++)
         {
             if (store.IsMounted (ReverseSessionRig::kDiskSlot, drive))
             {

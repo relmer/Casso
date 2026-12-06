@@ -1,6 +1,9 @@
 #include "Pch.h"
 
 #include "Shell/Components/ShellDisks.h"
+#include "Devices/Disk/DiskImage.h"
+#include "Machines/Apple2/Common/Denibblizer.h"
+#include "Shell/Components/ShellDrivePickers.h"
 #include "Shell/Components/ShellAudio.h"
 #include "Shell/DiskManager.h"
 #include "Shell/EmulatorShell.h"
@@ -36,8 +39,8 @@
 #include "Machines/Apple2/Common/LanguageCard.h"
 #include "Machines/Apple2/Apple2e/Apple2eMmu.h"
 #include "Machines/Apple2/Apple2c/Apple2cRomBank.h"
-#include "Machines/MachineDefinition.h"
 #include "Machines/MachineDefinitions.h"
+#include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Shell/FramePacing.h"
 #include "Shell/Input/AppleKeyMapping.h"
 #include "Shell/Layout/DriveRowLayout.h"
@@ -64,11 +67,15 @@
 #include "Ui/Settings/SettingsSheet.h"   // TEMP (T162 3a dev trigger)
 #include "Seams/Win32IntentChannel.h"
 #include "Devices/Disk/PreservedCopy.h"
-#include "Cassque/Model/KnownFolderStore.h"
+#include "CassoExplorer/Model/KnownFolderStore.h"
 #include "Config/Win32FileSystem.h"
 #include "Core/TextEncoding.h"
 #include "Devices/Disk/DamagedMountReport.h"
-#include "Shell/DiskManager.h"
+#include "Devices/Disk/Store/DiskStoreMessages.h"
+#include "Devices/Disk/Store/DiskSalvager.h"
+#include "Devices/Disk/Store/ExternalChangeActions.h"
+#include "Machines/MachineDefinition.h"
+#include "Devices/Disk/IImageWatcher.h"
 
 
 
@@ -386,7 +393,7 @@ void ShellDisks::OnMountCompleted (int drive, const std::string & path, HRESULT 
 
     if (carried != nullptr)
     {
-        isPosted = (PostMessageW (m_shell.m_hwnd, WM_APP_MOUNT_COMPLETED, 0,
+        isPosted = (PostMessageW (m_shell.m_hwnd, (UINT) AppMessage::ShellMountCompleted, 0,
                                   reinterpret_cast<LPARAM> (carried)) != FALSE);
 
         if (!isPosted)
@@ -424,35 +431,37 @@ void ShellDisks::HandleMountCompletion (const MountCompletion & completion)
 {
     std::wstring  message;
     HWND          replyTo   = nullptr;
-    bool          handedOff = m_shell.m_intentReplies.TryTakeInsert (completion.drive, completion.path, replyTo);
+    bool          handedOff = false;
 
 
+
+    handedOff = m_intentReplies.TryTakeInsert (completion.drive, completion.path, replyTo);
+    IGNORE_RETURN_VALUE (handedOff, true);
 
     RecordRecentDisk (fs::path (completion.path).wstring(), completion.result);
 
     if (SUCCEEDED (completion.result))
     {
-        if (handedOff)
-        {
-            m_shell.RecordKnownFolder (completion.path);
-        }
+        //  Every disk mounted adds its folder, however it arrived: Casso
+        //  Explorer, a drop, the picker or the recent-disks menu.
+        RecordKnownFolder (completion.path);
 
         if (replyTo != nullptr)
         {
-            m_shell.SendIntentReply (replyTo, IntentReplyTracker::MakeInsertReply (completion.result, std::string()));
+            SendIntentReply (replyTo, IntentReplyTracker::MakeInsertReply (completion.result, std::string()));
         }
 
         ReportDamagedMount (completion.drive, completion.bay);
         return;
     }
 
-    message = DiskStoreText::FormatMountFailureMessage (completion.path, completion.diagnosis);
+    message = DiskStoreMessages::FormatMountFailureMessage (completion.path, completion.diagnosis);
 
     //  A tool that asked is told why instead; the dialog would sit behind the
     //  window the user is looking at.
     if (replyTo != nullptr)
     {
-        m_shell.SendIntentReply (replyTo, IntentReplyTracker::MakeInsertReply (completion.result,
+        SendIntentReply (replyTo, IntentReplyTracker::MakeInsertReply (completion.result,
                                                                        TextEncoding::WideToNarrow (message)));
         return;
     }
@@ -463,6 +472,122 @@ void ShellDisks::HandleMountCompletion (const MountCompletion & completion)
     {
         EhmNotifyUser (message.c_str());
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDisks::SendIntentReply
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDisks::SendIntentReply (HWND target, const Win32IntentChannel::Reply & reply)
+{
+    bool  delivered = Win32IntentChannel::SendTo (target, m_shell.m_hwnd, Win32IntentChannel::GetReplyMessageId(),
+                                                  Win32IntentChannel::EncodeReply (reply));
+
+
+
+    IGNORE_RETURN_VALUE (delivered, false);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDisks::PostIntentReply
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDisks::PostIntentReply (HWND target, const Win32IntentChannel::Reply & reply)
+{
+    IntentReplyPost *  carried = new (std::nothrow) IntentReplyPost();
+
+
+
+    if (carried == nullptr)
+    {
+        return;
+    }
+
+    carried->target = target;
+    carried->reply  = reply;
+
+    if (m_shell.m_hwnd == nullptr || !PostMessageW (m_shell.m_hwnd, (UINT) AppMessage::ShellIntentReply, 0, (LPARAM) carried))
+    {
+        delete carried;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDisks::RecordKnownFolder
+//
+//  Best effort: a mount that worked is not undone because the list could not
+//  be written.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDisks::RecordKnownFolder (const std::string & imagePath)
+{
+    Win32FileSystem   fsKnown;
+    KnownFolderStore  store (fsKnown, AssetBootstrap::GetAssetBaseDirectory().wstring());
+    std::wstring      folder  = fs::path (imagePath).parent_path().wstring();
+    int64_t           nowUnix = (int64_t) std::chrono::duration_cast<std::chrono::seconds> (
+                                    std::chrono::system_clock::now().time_since_epoch()).count();
+    HRESULT           hr      = S_OK;
+
+
+
+    BAIL_OUT_IF (folder.empty(), S_OK);
+
+    hr = store.Append (folder, nowUnix);
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDisks::InstallIntentReplies
+//
+//  A reload a tool asked for is decided on the thread that owns disk writes;
+//  the answer is composed there and posted to the UI thread to be sent.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDisks::InstallIntentReplies()
+{
+    m_shell.m_machine.GetDiskStore().SetDecisionSink ([this] (const std::string & path, ChangeAction action,
+                                                              bool guestCopyPreserved, const std::string & preservedPath)
+    {
+        HWND                       replyTo = nullptr;
+        Win32IntentChannel::Reply  reply;
+
+        if (!m_intentReplies.TryTakeReload (path, replyTo) || replyTo == nullptr)
+        {
+            return;
+        }
+
+        if (IntentReplyTracker::TryMakeReloadReply (action, guestCopyPreserved, preservedPath, reply))
+        {
+            PostIntentReply (replyTo, reply);
+        }
+    });
 }
 
 
@@ -486,89 +611,89 @@ void ShellDisks::Eject (int slot, int drive)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  BrowseForDisk
+//  ShellDisks::GetDoorNowMs
 //
-//  UI helper: start the drive-door-open animation and show the disk
-//  picker IN PARALLEL. The picker's modal GetMessage loop owns the UI
-//  thread, so RunMessageLoop stops driving frames; the host's modal
-//  keep-alive tick (the same one that carries chrome through an OS
-//  move / size loop) drives TryPresentUiFrame for the dialog's whole
-//  lifetime, so the door visibly opens behind the picker instead of
-//  stalling until it is dismissed. This replaces a blocking pre-dialog
-//  wait that pumped the full animation before the picker appeared --
-//  dead time at best, and a frozen door whenever the present gate
-//  declined the frames.
-//
-//  Mount-on-success runs through DiskManager::Mount, which queues
-//  to the CPU thread and posts a DoorClose sync event picked up
-//  by UpdateDriveWidgets -- so we don't need to touch the door on
-//  the success path here; BeginInsert closes it naturally. Cancel
-//  restores the door to match the mount state: a mounted drive
-//  closes back, an empty drive rests open (matches a real Disk II).
+//  The time base MUST match DiskManager::GetNowMs (steady_clock ms):
+//  TickDoorAnimation diffs the current frame time against
+//  animationStartTimeMs.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ShellDisks::BrowseForDisk (int drive, const RECT * anchorClientPx)
+int64_t ShellDisks::GetDoorNowMs()
 {
-    DriveWidgetState *  pSt          = nullptr;
-    HRESULT             hrBrowse     = S_OK;
-    bool                mountStarted = false;
-    RECT                anchorScreen = {};
-    const RECT *        pAnchor      = nullptr;
+    return (int64_t) std::chrono::duration_cast<std::chrono::milliseconds> (std::chrono::steady_clock::now().time_since_epoch()).count();
+}
 
 
 
-    using std::chrono::steady_clock;
-    using std::chrono::duration_cast;
-    using std::chrono::milliseconds;
-
-    auto  nowMs = []() -> int64_t {
-        return (int64_t) duration_cast<milliseconds> (steady_clock::now().time_since_epoch()).count();
-    };
 
 
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDisks::BrowseForDisk
+//
+//  Opens the drive's picker, or brings it to the front when it is open.
+//
+////////////////////////////////////////////////////////////////////////////////
 
+void ShellDisks::BrowseForDisk (int drive)
+{
+    if (drive >= 0 && drive < (int) m_driveWidgetState.size())
+    {
+        m_shell.m_drivePickers->OpenForDiskII (drive);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDisks::OpenDoorForPicker
+//
+//  The door opens while the drive's picker is open. An empty drive rests
+//  with its door already open, so StartDoorTransition does nothing there.
+//  The picker is not modal, so the message loop draws the animation.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDisks::OpenDoorForPicker (int drive)
+{
     if (drive < 0 || drive >= (int) m_driveWidgetState.size())
     {
         return;
     }
 
-    pSt = &m_driveWidgetState[drive];
-
-    // The time base MUST match DiskManager::GetNowMs (steady_clock ms):
-    // TickDoorAnimation diffs the current frame time against
-    // animationStartTimeMs. An empty drive rests with its door already
-    // Open, so StartDoorTransition is a no-op there.
-    pSt->StartDoorTransition (DriveWidgetState::Door::Opening, nowMs());
+    m_driveWidgetState[drive].StartDoorTransition (DriveWidgetState::Door::Opening, GetDoorNowMs());
     m_shell.m_renderer->GetD3D().MarkRedrawNeeded();
+}
 
-    // The keep-alive spans the whole modal picker (including its nested
-    // IFileOpenDialog when the user clicks Browse...), animating the door
-    // and keeping the printer preview live behind the dialog.
-    // An empty rect (a drive not laid out this frame) is no anchor at all.
-    if (anchorClientPx != nullptr && !IsRectEmpty (anchorClientPx))
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDisks::RestoreDoorAfterPicker
+//
+//  After an insert the door is left alone: the queued mount completes on
+//  the CPU thread and BeginInsert runs the close. With nothing inserted the
+//  door follows the mount state: a mounted drive closes back, and an empty
+//  drive rests open, as a real Disk II does.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDisks::RestoreDoorAfterPicker (int drive, bool isInserted)
+{
+    if (drive < 0 || drive >= (int) m_driveWidgetState.size())
     {
-        anchorScreen = *anchorClientPx;
-        MapWindowPoints (m_shell.m_hwnd, HWND_DESKTOP, reinterpret_cast<POINT *> (&anchorScreen), 2);
-        pAnchor = &anchorScreen;
+        return;
     }
 
-    m_shell.m_host->BeginModalKeepAlive();
-
-    hrBrowse = m_shell.m_windowCommandManager->PromptInsertDiskMru (drive + 1, pAnchor, mountStarted);
-    IGNORE_RETURN_VALUE (hrBrowse, S_OK);
-
-    m_shell.m_host->EndModalKeepAlive();
-
-    // No-mount path (cancel or failure): the door follows the mount
-    // state -- a mounted drive closes back, an empty drive rests open
-    // (matches a real Disk II). mountStarted is the discriminator
-    // because a cancel returns S_OK by design. When a mount DID start,
-    // the door is left alone: the queued mount completes on the CPU
-    // thread and BeginInsert runs the close choreography.
-    if (!mountStarted && pSt->IsMounted())
+    if (!isInserted && m_driveWidgetState[drive].IsMounted())
     {
-        pSt->StartDoorTransition (DriveWidgetState::Door::Closing, nowMs());
+        m_driveWidgetState[drive].StartDoorTransition (DriveWidgetState::Door::Closing, GetDoorNowMs());
         m_shell.m_renderer->GetD3D().MarkRedrawNeeded();
     }
 }
@@ -929,7 +1054,7 @@ void ShellDisks::SetDriveUserWriteProtect (int drive, bool wp)
     //  A command that arrives on this thread behind live changes nothing.
     isLive = !store.IsFlushHeld() && !store.IsReplaying();
     CBRFEx (isLive, HRESULT_FROM_WIN32 (ERROR_INVALID_STATE),
-            EhmNotifyUser (DiskStoreText::FormatBehindLiveWriteProtectMessage (drive).c_str()));
+            EhmNotifyUser (DiskStoreMessages::FormatBehindLiveWriteProtectMessage (drive).c_str()));
 
     // Applied to whatever is mounted right now so the toggle takes effect
     // without a remount; a later mount re-applies the standing preference
@@ -978,7 +1103,7 @@ void ShellDisks::InstallChangeReporting()
         ChangeNotice *  carried = new ChangeNotice { slot, drive, prompt };
 
         if (m_shell.m_hwnd == nullptr ||
-            !PostMessageW (m_shell.m_hwnd, WM_APP_CHANGE_REPORT, 0, (LPARAM) carried))
+            !PostMessageW (m_shell.m_hwnd, (UINT) AppMessage::ShellChangeReport, 0, (LPARAM) carried))
         {
             delete carried;
         }
@@ -993,7 +1118,7 @@ void ShellDisks::InstallChangeReporting()
         ChangeNotice *  carried = new ChangeNotice { slot, drive, prompt };
 
         if (m_shell.m_hwnd == nullptr ||
-            !PostMessageW (m_shell.m_hwnd, WM_APP_CHANGE_ASK, 0, (LPARAM) carried))
+            !PostMessageW (m_shell.m_hwnd, (UINT) AppMessage::ShellChangeAsk, 0, (LPARAM) carried))
         {
             delete carried;
 
@@ -1022,7 +1147,7 @@ void ShellDisks::InstallChangeReporting()
         return true;
     });
 
-    m_changeBanner.SetSeverity (DxuiInfoBanner::Severity::Info);
+    m_changeBanner.SetSeverity (DxuiInfoBar::Severity::Info);
     m_changeBanner.SetVisible  (false);
 
     //  EVERY BUTTON ON THE STRIP DISMISSES IT, and that is all any of them
@@ -1034,6 +1159,11 @@ void ShellDisks::InstallChangeReporting()
     {
         UNREFERENCED_PARAMETER (index);
 
+        HideChangeBanner();
+    });
+
+    m_changeBanner.SetOnDismiss ([this] ()
+    {
         HideChangeBanner();
     });
 
@@ -1063,17 +1193,28 @@ void ShellDisks::InstallChangeReporting()
 void ShellDisks::ShowChangeBanner (const ChangeNotice & notice)
 {
     std::vector<std::wstring>  labels;
-    size_t                     i = 0;
+    bool                       dismissible = false;
+    size_t                     i           = 0;
 
 
 
+    //  The Ignore answer is the strip's close box; a dialog built from the
+    //  same prompt has it as a button.
     for (i = 0; i < notice.prompt.answers.size(); i++)
     {
-        labels.push_back (notice.prompt.answers[i].label);
+        if (notice.prompt.answers[i].action == ChangeAction::Ignore)
+        {
+            dismissible = true;
+        }
+        else
+        {
+            labels.push_back (notice.prompt.answers[i].label);
+        }
     }
 
-    m_changeBanner.SetText    (notice.prompt.message);
-    m_changeBanner.SetActions (labels);
+    m_changeBanner.SetText        (notice.prompt.message);
+    m_changeBanner.SetActions     (labels);
+    m_changeBanner.SetDismissible (dismissible);
 
     //  RE-ARMED ON EVERY CHANGE, not only the first. A later change re-words
     //  the strip already on screen, and a countdown left running from the
@@ -1085,7 +1226,7 @@ void ShellDisks::ShowChangeBanner (const ChangeNotice & notice)
 
     //  Replaced rather than stacked: a standing report absorbs later changes,
     //  so a second one re-words the strip already on screen.
-    m_changeBanner.SetVisible (!labels.empty());
+    m_changeBanner.SetVisible (!labels.empty() || dismissible);
 
     //  The band just changed height, so everything below it moves and the
     //  picture is rescaled into what is left. Nothing here positions the
@@ -1299,6 +1440,11 @@ bool ShellDisks::AskWhereToSaveLostDisk (const std::string & imagePath,
     spec.filters       = { { L"Disk image", isWoz ? L"*.woz;*.dsk;*.do;*.po" : L"*.dsk;*.do;*.po;*.woz" } };
     spec.initialFolder = original.parent_path();
 
+    //  The picker while the machine runs. This is also the last-chance route
+    //  at shutdown, after the message loop has gone, where only Windows'
+    //  dialog can open.
+    spec.content       = m_shell.m_cpuManager.IsRunning() ? FileDialogContent::Images : FileDialogContent::Any;
+
     if (!suggested.filename().empty())
     {
         spec.initialFolder   = suggested.parent_path();
@@ -1387,7 +1533,7 @@ void ShellDisks::ExpireChangeBannerIfDue()
 
     bounds = m_changeBanner.GetBounds();
 
-    if (DxuiInputState::GetCursorPos (&cursor) && ScreenToClient (m_shell.m_hwnd, &cursor))
+    if (GetCursorPos (&cursor) && ScreenToClient (m_shell.m_hwnd, &cursor))
     {
         hovered = (cursor.x >= bounds.left && cursor.x < bounds.right
                 && cursor.y >= bounds.top  && cursor.y < bounds.bottom);
@@ -1477,7 +1623,7 @@ bool ShellDisks::IsSecondDriveOffered() const
 
     if (config.systemRom.romBankSize != 0)
     {
-        return true;
+        return MachineHasBuiltInDrive();
     }
 
     for (const SlotConfig & slot : config.slots)
@@ -1526,6 +1672,71 @@ bool ShellDisks::ShouldShowExternalDrive() const
 bool ShellDisks::MachineHasBuiltInDrive() const
 {
     return m_shell.GetChromeFacts().hasBuiltInDrive;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDisks::GetMenuDrive
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DiskMenuDrive ShellDisks::GetMenuDrive (int menuDrive) const
+{
+    const MachineConfig  & config = m_shell.m_machine.GetConfig();
+
+
+
+    return DiskMenuRule::Resolve (menuDrive, DiskMenuRule::HasBuiltIn35Drive (config), config.CountDiskPortFloppies());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDisks::GetMenuIndex
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int ShellDisks::GetMenuIndex (int diskIiDrive) const
+{
+    int  index = -1;
+
+
+
+    for (int menuDrive = 0; menuDrive < 3 && index < 0; menuDrive++)
+    {
+        index = (GetMenuDrive (menuDrive).diskIiDrive == diskIiDrive) ? menuDrive : -1;
+    }
+
+    return index;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDisks::HasDiskIicDrives
+//
+//  Whether the machine's 5.25-inch drives are the //c family's, on a disk
+//  port, rather than Disk II drives on a card: the //c and the //c Plus.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ShellDisks::HasDiskIicDrives() const
+{
+    const MachineDefinition *  definition = MachineDefinitions::Find (m_shell.m_machine.GetConfig().machineId);
+
+
+
+    return (definition != nullptr && definition->diskPortFloppyCount > 0);
 }
 
 
@@ -1628,7 +1839,102 @@ HRESULT ShellDisks::ToggleImageWriteProtect (int drive)
 void ShellDisks::ResolvePendingChange (int slot, int drive, int action, const std::string & questionPath,
                                        const std::string & savePath)
 {
-    m_shell.m_machine.GetDiskStore().ResolvePendingChange (slot, drive, (ChangeAction) action, savePath, questionPath);
+    m_shell.m_machine.GetDiskStore().GetChangeActions().ResolvePendingChange (slot, drive, (ChangeAction) action, savePath, questionPath);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  InsertFloppy35
+//
+//  CPU thread. A disk that doesn't go in is reported in a notice, and the
+//  drive is empty. A disk that goes in adds its folder to the Casso list.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDisks::InsertFloppy35 (int slot, int drive, const std::string & path)
+{
+    std::wstring  error;
+    HRESULT       hr = m_shell.m_machine.GetStorage().InsertFloppy35 (slot, drive, path, error);
+
+
+
+    if (FAILED (hr))
+    {
+        m_shell.m_chrome->PostNotice (error.empty() ? std::wstring (L"The disk could not be inserted.") : error);
+    }
+    else
+    {
+        RecordKnownFolder (path);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EjectFloppy35
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDisks::EjectFloppy35 (int slot, int drive)
+{
+    HRESULT  hr = m_shell.m_machine.GetStorage().EjectFloppy35 (slot, drive);
+
+
+
+    IGNORE_RETURN_VALUE (hr, S_OK);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AttachHardDisk
+//
+//  CPU thread. An image that doesn't attach is reported in a notice, and the
+//  drive has its image from before. An attached one adds its folder to the
+//  Casso list, and is posted to the UI thread to be saved with the machine.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT ShellDisks::AttachHardDisk (int slot, int drive, const std::string & path)
+{
+    std::wstring                          error;
+    HRESULT                               hr     = m_shell.m_machine.GetStorage().AttachHardDisk (slot, drive, path, error);
+    std::unique_ptr<HardDiskImageChange>  change;
+
+
+
+    if (FAILED (hr))
+    {
+        m_shell.m_chrome->PostNotice (error.empty() ? std::wstring (L"The hard disk image could not be attached.") : error);
+    }
+    else
+    {
+        RecordKnownFolder (path);
+    }
+
+    if (SUCCEEDED (hr) && m_shell.m_hwnd != nullptr)
+    {
+        // The message handler deletes the change once it is saved, so the
+        // change is released only when the post succeeds.
+        change = std::make_unique<HardDiskImageChange> (HardDiskImageChange { slot, drive, path });
+
+        if (PostMessageW (m_shell.m_hwnd, (UINT) AppMessage::ShellHardDiskImage, 0, reinterpret_cast<LPARAM> (change.get())))
+        {
+            (void) change.release();
+        }
+    }
+
+    return hr;
 }
 
 
@@ -1661,12 +1967,12 @@ void ShellDisks::AssessSalvage (int drive)
 
     offer->drive = drive;
 
-    hr = m_shell.m_machine.GetDiskStore().AssessSalvage (6, drive, offer->assessment);
+    hr = m_shell.m_machine.GetDiskStore().GetSalvager().AssessSalvage (6, drive, offer->assessment);
     CHR (hr);
 
     BAIL_OUT_IF (!offer->assessment.isOffered, S_OK);
 
-    isPosted = PostMessageW (m_shell.m_hwnd, WM_APP_SALVAGE_OFFER, 0, reinterpret_cast<LPARAM> (offer)) != FALSE;
+    isPosted = PostMessageW (m_shell.m_hwnd, (UINT) AppMessage::ShellSalvageOffer, 0, reinterpret_cast<LPARAM> (offer)) != FALSE;
     CWR (isPosted);
 
 Error:
@@ -1692,7 +1998,7 @@ Error:
 
 void ShellDisks::WriteSalvagedCopy (int drive, uint64_t mediaId, const std::string & path)
 {
-    m_shell.m_machine.GetDiskStore().SalvageToFile (6, drive, mediaId, path, [this, drive, path] (HRESULT hr, const DenibblizeReport & report)
+    m_shell.m_machine.GetDiskStore().GetSalvager().SalvageToFile (6, drive, mediaId, path, [this, drive, path] (HRESULT hr, const DenibblizeReport & report)
     {
         PostSalvageDone (drive, path, hr, report);
     });
@@ -1730,7 +2036,7 @@ void ShellDisks::PostSalvageDone (int drive, const std::string & path, HRESULT h
 
     BAIL_OUT_IF (!hasHwnd, S_OK);
 
-    isPosted = PostMessageW (m_shell.m_hwnd, WM_APP_SALVAGE_DONE, 0, reinterpret_cast<LPARAM> (outcome)) != FALSE;
+    isPosted = PostMessageW (m_shell.m_hwnd, (UINT) AppMessage::ShellSalvageDone, 0, reinterpret_cast<LPARAM> (outcome)) != FALSE;
     CWR (isPosted);
 
 Error:

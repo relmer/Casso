@@ -136,11 +136,11 @@ void DriveWidget::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
     x = boundsDip.left;
     y = boundsDip.top;
 
-    // The scaler's DPI carries the desk-scene zoom when the CRT monitor
-    // framing is active (EmulatorShell folds SceneScale * kDeskDriveScale
-    // into the effective DPI it hands LayoutDriveWidgetsInCommandBar), so
-    // geometry, fonts, and the probe-based band layout all scale together.
+    // The scaler's DPI includes the zoom of the panel the widget is in: the
+    // desk scene's scale or the drive bar's zoom. Geometry, fonts, and the
+    // probe-based band layout all scale together.
     m_dpi = (scaler.GetDpi() == 0) ? (UINT) kBaseDpi : scaler.GetDpi();
+
     dpi   = m_dpi;
 
     // No card. The stack is name, head bar, caption, and the whole band is
@@ -149,7 +149,7 @@ void DriveWidget::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
     nameH   = Scale (kCompactNameHeightPx,    dpi);
     barGap  = Scale (kCompactBarGapPx,        dpi);
     barH    = Scale (kCompactBarHeightPx,     dpi);
-    capW    = Scale (kCompactCaptionWidthPx,  dpi);
+    capW    = Scale ((m_captionWidthDip > 0) ? m_captionWidthDip : kCompactCaptionWidthPx, dpi);
     capGapX = Scale (kCompactCaptionGapXPx,   dpi);
     capH    = Scale (kCompactCaptionHeightPx, dpi);
     bandX   = x + capW + capGapX;
@@ -386,7 +386,6 @@ void DriveWidget::PaintCompactHeadBar (IDxuiPainter & painter, const CassoTheme 
                            std::chrono::steady_clock::now().time_since_epoch()).count();
     float  coreHalf  = (float) Scale (kCompactBarCoreHalfPx, dpi);
     float  cx        = 0.0f;
-    int    layer     = 0;
 
 
 
@@ -413,6 +412,38 @@ void DriveWidget::PaintCompactHeadBar (IDxuiPainter & painter, const CassoTheme 
 
     cx = GetHeadCoreCenterX (quarter, m_barRect.left, barW, coreHalf);
 
+    PaintHeadCore (painter, theme, cx, cy, coreHalf, (float) barH, active, m_state.lastActiveMs, nowMs);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PaintHeadCore
+//
+//  The lit core on a 2D drive's rail. The Disk II widget and the drive bar's
+//  3.5-inch drives and hard disks share it, so every drive's lamp glows and
+//  fades the same way.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveWidget::PaintHeadCore (
+    IDxuiPainter        & painter,
+    const CassoTheme    & theme,
+    float                 cx,
+    float                 cy,
+    float                 coreHalf,
+    float                 barH,
+    bool                  active,
+    int64_t               lastActiveMs,
+    int64_t               nowMs)
+{
+    int  layer = 0;
+
+
+
     // Stacked ellipses, widest and faintest first, so the alpha accumulates
     // toward the middle and the edge feathers out. Alpha is scaled rather
     // than the color swapped, so the two states differ in intensity and not
@@ -433,7 +464,7 @@ void DriveWidget::PaintCompactHeadBar (IDxuiPainter & painter, const CassoTheme 
         // then long tailed, the way a phosphor or a warm filament goes out,
         // which reads as the light dying rather than a value changing. A
         // linear ramp over the same duration looks mechanical.
-        int64_t  sinceMs = nowMs - m_state.lastActiveMs;
+        int64_t  sinceMs = nowMs - lastActiveMs;
         float    t       = (float) sinceMs / (float) DriveWidgetState::kActivityFadeMs;
         float    fall    = 0.0f;
         float    base    = kCompactBarIdleAlpha;
@@ -454,7 +485,7 @@ void DriveWidget::PaintCompactHeadBar (IDxuiPainter & painter, const CassoTheme 
             float     f    = (float) layer / (float) kCompactBarLayers;
             float     fade = (span > 0.0f) ? ((float) (layer - 1) / span) : 0.0f;
             float     rx   = coreHalf * f * 2.0f;
-            float     ry   = (float) barH * 0.5f * (0.45f + 0.55f * f);
+            float     ry   = barH * 0.5f * (0.45f + 0.55f * f);
             float     a    = base * (1.0f - 0.75f * fade);
             uint32_t  argb = DxuiColor::ScaleAlpha (theme.ledActive, a);
 
@@ -550,6 +581,7 @@ void DriveWidget::Paint (
     float               capFontDip = 0.0f;
     const CassoTheme  & theme      = static_cast<const CassoTheme &> (dxuiTheme);
     wchar_t             label[32]  = {};
+    bool                clipPushed = false;
 
 
 
@@ -557,6 +589,21 @@ void DriveWidget::Paint (
 
     // No Disk ][ controller -> Hide() latched: draw nothing at all.
     BAIL_OUT_IF (m_hidden, S_OK);
+
+    // The fills are cropped too. On the drive bar the widget slides past the
+    // //c switch strip, and its rail was drawn over the strip.
+    if (m_hasTextClip)
+    {
+        painter.PushClip ((float) m_textClip.left, (float) m_textClip.top,
+                          (float) (m_textClip.right  - m_textClip.left),
+                          (float) (m_textClip.bottom - m_textClip.top));
+
+        hr = text.PushClipRect ((float) m_textClip.left, (float) m_textClip.top,
+                                (float) (m_textClip.right  - m_textClip.left),
+                                (float) (m_textClip.bottom - m_textClip.top));
+        clipPushed = SUCCEEDED (hr);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
 
     dpi        = (m_dpi == 0) ? (UINT) kBaseDpi : m_dpi;
     capFontDip = kCompactCaptionFontDip * (float) dpi / (float) kBaseDpi;
@@ -593,10 +640,28 @@ void DriveWidget::Paint (
     PaintCompactHeadBar (painter, theme, dpi);
 
     swprintf_s (label, L"DRIVE %d", m_drive + 1);
+
+    // On the drive bar, the drive's name is level with the image's name, and
+    // the form factor takes the caption's place on the rail.
+    if (!m_barTitle.empty())
+    {
+        hr = text.DrawString (m_barTitle.c_str(),
+                              (float) m_captionRect.left,
+                              (float) m_labelRect.top,
+                              (float) (m_captionRect.right - m_captionRect.left),
+                              (float) (m_labelRect.bottom  - m_labelRect.top),
+                              theme.driveLabel,
+                              capFontDip,
+                              kFontFamily,
+                              DxuiTextRenderer::HAlign::Left,
+                              DxuiTextRenderer::VAlign::Center);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
+
     // Bottom aligned so the caption sits on the rail's baseline rather than
     // floating in the middle of a taller box. Centering it left the word
     // riding above the bar it labels.
-    hr = text.DrawString (label,
+    hr = text.DrawString (m_barTitle.empty() ? label : m_barDetail.c_str(),
                           (float) m_captionRect.left,
                           (float) m_captionRect.top,
                           (float) (m_captionRect.right  - m_captionRect.left),
@@ -656,6 +721,17 @@ void DriveWidget::Paint (
     }
 
 Error:
+    if (clipPushed)
+    {
+        hr = text.PopClipRect();
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
+
+    if (m_hasTextClip && !m_hidden)
+    {
+        painter.PopClip();
+    }
+
     return;
 }
 

@@ -12,21 +12,33 @@
 //
 //  A machine with no Disk ][ controller has no drive widgets, so the band
 //  collapses and the viewport grows into the room they would have taken.
-//  Under the desk scene there is no bottom band at all: the drives are scene
-//  objects. Otherwise the band zooms with the scene so it hugs the scaled
-//  widgets instead of leaving dead space around them.
+//  Under the desk scene there is no bottom band, the drives being scene
+//  objects. In any theme, drives on the drive bar get the band, such as a
+//  //c Plus's drives in a compact theme, which has no Disk ][ controller.
+//  The bar is drawn at the window's scale rather than the scene's: the scene
+//  zooms out to fit the desk, and a bar zoomed with it was too small to
+//  read. The bar is zoomed separately instead, with Ctrl+wheel over it, and
+//  the band grows with it. The band is the closed row's height, so the //c's
+//  switch strip sits right above the row and an open class fans out over it.
+//  With auto-hide on, the drives slide up over the picture from the bottom
+//  edge, so the band collapses too. A recorder in the dock makes the row as
+//  tall as the recorder. Otherwise the band zooms with the scene so it hugs the
+//  scaled widgets instead of leaving dead space around them.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 int ChromeBandLayout::DriveBandDp (const ChromeBandInputs & inputs)
 {
-    int  dp = 0;
+    int   dp    = 0;
+    bool  bar   = inputs.drivesOnBar;
+    int   rowDp = bar ? std::max (kDriveBarRowDp, inputs.dockRecorderDp) : inputs.driveBarThicknessDp;
+    float scale = bar ? inputs.driveBarZoom : inputs.chromeSceneScale;
 
 
 
-    if (inputs.hasDiskController && !inputs.crtMonitorActive)
+    if (((inputs.hasDiskController && !inputs.crtMonitorActive) || bar) && !inputs.drivesOnStrip)
     {
-        dp = (int) lroundf ((float) inputs.driveBarThicknessDp * inputs.chromeSceneScale);
+        dp = (int) lroundf ((float) rowDp * scale);
     }
 
     return dp;
@@ -77,6 +89,7 @@ ChromeBandHeightsPx ChromeBandLayout::Compute (const ChromeBandInputs & inputs, 
     px.capture  = inputs.captureBandPx;
     px.drive    = scaler.ToPx (DriveBandDp (inputs));
     px.switches = scaler.ToPx (SwitchBandDp (inputs));
+    px.status   = inputs.showStatusBar ? scaler.ToPx (inputs.statusBandDp) : 0;
 
     return px;
 }

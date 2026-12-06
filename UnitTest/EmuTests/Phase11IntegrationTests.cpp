@@ -1,6 +1,7 @@
 #include "Pch.h"
+#include "GuestSession.h"
+#include "Machines/Apple2/Common/NibbleFormat.h"
 #include "TestMachine.h"
-#include "Machines/Apple2/Common/NibblizationLayer.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 #include "HResultAssert.h"
 
@@ -15,8 +16,8 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  Phase11IntegrationTests
 //
 //  Phase 11 / User Story 2 (P1). Each scenario mounts a deterministic
-//  in-memory disk image through DiskImageStore (FR-023, FR-025), points
-//  the //e CPU at the slot 6 boot ROM, and asserts the controller's
+//  in-memory disk image through DiskImageStore (FR-023, FR-025), boots
+//  the //e through RESET to slot 6, and asserts the controller's
 //  nibble engine actually consumes bits from the mounted track. End-to-
 //  end "boots to Applesoft prompt" with copyrighted DOS 3.3 / ProDOS
 //  ROMs is intentionally out of scope for this suite — the tests prove
@@ -28,8 +29,6 @@ TEST_CLASS (Phase11IntegrationTests)
 {
 public:
 
-    static constexpr Word       kBootRomEntry        = 0xC600;
-    static constexpr Word       kIntCxRomOff         = 0xC006;
     static constexpr int        kSlot6               = 6;
     static constexpr int        kDrive1              = 0;
     static constexpr int        kDrive2              = 1;
@@ -56,7 +55,7 @@ public:
 
     vector<Byte> BuildSyntheticDsk()
     {
-        vector<Byte>   raw (NibblizationLayer::kImageByteSize, 0);
+        vector<Byte>   raw (NibbleFormat::kImageByteSize, 0);
 
         // See EmuValidationSuiteTests::BuildSyntheticDsk for rationale:
         // plant `JMP $0801` so the CPU halts cleanly in legal code
@@ -71,7 +70,7 @@ public:
 
     vector<Byte> BuildSyntheticPo()
     {
-        vector<Byte>   raw (NibblizationLayer::kImageByteSize, 0);
+        vector<Byte>   raw (NibbleFormat::kImageByteSize, 0);
 
         raw[1] = 0x4C; raw[2] = 0x01; raw[3] = 0x08;
 
@@ -91,12 +90,13 @@ public:
     ////////////////////////////////////////////////////////////////////////////
     //
     //  Build the //e + Disk II harness, mount the supplied bytes via the
-    //  store, and direct the CPU at the slot 6 boot ROM. Returns the
-    //  pointer to the store-owned DiskImage so tests can inspect it.
+    //  store, and put the CPU on the reset vector so RESET boots slot 6.
+    //  Returns the pointer to the store-owned DiskImage so tests can
+    //  inspect it.
     //
     ////////////////////////////////////////////////////////////////////////////
 
-    DiskImage * MountAndJumpToSlot6Boot (
+    DiskImage * MountAndPowerOn (
         MachineHost   &  machine,
         const string   &  virtualPath,
         DiskFormat        fmt,
@@ -115,11 +115,8 @@ public:
         external = machine.GetDiskStore().GetImage (kSlot6, kDrive1);
         Assert::IsNotNull (external, L"Store must yield a DiskImage after mount");
 
-        // Ensure INTCXROM=0 so $C600 surfaces the Disk2.rom boot ROM
-        // (CxxxRomRouter unshadowed per audit C1).
-        machine.GetMemoryBus().WriteByte (kIntCxRomOff, 0);
+        GuestSession::StartFromPowerOn (machine);
 
-        machine.GetCpu()->SetPC (kBootRomEntry);
         return external;
     }
 
@@ -131,19 +128,19 @@ public:
         size_t         bitsBefore = 0;
         size_t         bitsAfter  = 0;
 
-        external = MountAndJumpToSlot6Boot (machine,
+        external = MountAndPowerOn (machine,
             "synthetic.dsk", DiskFormat::Dsk, raw);
 
         Assert::IsTrue (external->GetTrackBitCount (0) > 0,
             L"DOS 3.3 .dsk mount must produce a nibblized track 0");
 
-        bitsBefore = machine.GetRefs().diskController->GetEngine (kDrive1).GetBitPosition();
+        bitsBefore = machine.GetRefs().diskController->GetDrive (kDrive1).GetEngine().GetBitPosition();
 
-        machine.RunCycles (kBootCycleBudget);
+        machine.GetRunner().RunCycles (kBootCycleBudget);
 
-        bitsAfter = machine.GetRefs().diskController->GetEngine (kDrive1).GetBitPosition();
+        bitsAfter = machine.GetRefs().diskController->GetDrive (kDrive1).GetEngine().GetBitPosition();
 
-        Assert::IsTrue (machine.GetRefs().diskController->IsMotorOn(),
+        Assert::IsTrue (machine.GetRefs().diskController->GetLines().IsMotorOn(),
             L"Boot ROM must turn the motor on (FR-021, audit §7)");
         Assert::IsTrue (bitsAfter != bitsBefore,
             L"Boot ROM must read at least one bit from track 0 of the .dsk");
@@ -157,17 +154,17 @@ public:
         DiskImage   *  external  = nullptr;
         size_t         bitsAfter = 0;
 
-        external = MountAndJumpToSlot6Boot (machine,
+        external = MountAndPowerOn (machine,
             "synthetic.po", DiskFormat::Po, raw);
 
         Assert::IsTrue (external->GetSourceFormat() == DiskFormat::Po,
             L"ProDOS .po mount must record source format");
 
-        machine.RunCycles (kBootCycleBudget);
+        machine.GetRunner().RunCycles (kBootCycleBudget);
 
-        bitsAfter = machine.GetRefs().diskController->GetEngine (kDrive1).GetBitPosition();
+        bitsAfter = machine.GetRefs().diskController->GetDrive (kDrive1).GetEngine().GetBitPosition();
 
-        Assert::IsTrue (machine.GetRefs().diskController->IsMotorOn(),
+        Assert::IsTrue (machine.GetRefs().diskController->GetLines().IsMotorOn(),
             L"Boot ROM must spin up the drive on a .po mount");
         Assert::IsTrue (bitsAfter > 0,
             L"Boot ROM must read at least one bit from a ProDOS-interleave disk");
@@ -185,7 +182,7 @@ public:
         hr = BuildSyntheticWoz (kWozTrackBitCount, kWozTrackByteCount, woz);
         AssertSucceeded (hr, L"BuildSyntheticV2 must succeed");
 
-        external = MountAndJumpToSlot6Boot (machine,
+        external = MountAndPowerOn (machine,
             "synthetic.woz", DiskFormat::Woz, woz);
 
         Assert::IsTrue (external->GetSourceFormat() == DiskFormat::Woz,
@@ -193,9 +190,9 @@ public:
         Assert::AreEqual (kWozTrackBitCount, external->GetTrackBitCount (0),
             L"WOZ track 0 must preserve the synthetic 51200-bit length");
 
-        machine.RunCycles (kShortRunCycles);
+        machine.GetRunner().RunCycles (kShortRunCycles);
 
-        bitsAfter = machine.GetRefs().diskController->GetEngine (kDrive1).GetBitPosition();
+        bitsAfter = machine.GetRefs().diskController->GetDrive (kDrive1).GetEngine().GetBitPosition();
 
         Assert::IsTrue (bitsAfter > 0,
             L"Nibble engine must advance through the WOZ bit stream (FR-022)");
@@ -222,15 +219,15 @@ public:
         hr = BuildSyntheticWoz (kCpTrackBitCount, kCpTrackByteCount, woz);
         AssertSucceeded (hr, L"CP-style synthetic WOZ build must succeed");
 
-        external = MountAndJumpToSlot6Boot (machine,
+        external = MountAndPowerOn (machine,
             "copyprotected.woz", DiskFormat::Woz, woz);
 
         Assert::AreEqual (kCpTrackBitCount, external->GetTrackBitCount (0),
             L"CP-style WOZ must preserve the non-standard 50000-bit track length");
 
-        machine.RunCycles (kShortRunCycles);
+        machine.GetRunner().RunCycles (kShortRunCycles);
 
-        Assert::IsTrue (machine.GetRefs().diskController->GetEngine (kDrive1).GetBitPosition() > 0,
+        Assert::IsTrue (machine.GetRefs().diskController->GetDrive (kDrive1).GetEngine().GetBitPosition() > 0,
             L"Engine must advance through the variable-length CP track (FR-024)");
     }
 
@@ -266,7 +263,7 @@ public:
 
         Assert::IsTrue  (invoked,                   L"Eject must auto-flush dirty image");
         Assert::AreEqual (string ("writable.dsk"),  capturedPath);
-        Assert::AreEqual (size_t (NibblizationLayer::kImageByteSize), captured.size(),
+        Assert::AreEqual (size_t (NibbleFormat::kImageByteSize), captured.size(),
             L"Flushed payload must be 143360 bytes for a .dsk write-back");
         Assert::IsFalse (store.IsMounted (kSlot6, kDrive1),
             L"Eject must remove the mount entry");
@@ -325,13 +322,13 @@ public:
         hr = machine.GetDiskStore().MountFromBytes (kSlot6, kDrive2, "b.dsk", DiskFormat::Dsk, raw);
         AssertSucceeded (hr);
 
-        Assert::IsTrue (disk->GetDisk (kDrive2) == machine.GetDiskStore().GetImage (kSlot6, kDrive2),
+        Assert::IsTrue (disk->GetDrive (kDrive2).GetDisk() == machine.GetDiskStore().GetImage (kSlot6, kDrive2),
                         L"a mount attaches the store's image");
 
         hr = machine.GetDiskStore().MountFromBytes (kSlot6, kDrive2, "junk.dsk", DiskFormat::Dsk, junk);
 
         Assert::IsTrue (FAILED (hr), L"too few bytes for a .dsk");
-        Assert::IsTrue (disk->GetDisk (kDrive2) == machine.GetDiskStore().GetImage (kSlot6, kDrive2),
+        Assert::IsTrue (disk->GetDrive (kDrive2).GetDisk() == machine.GetDiskStore().GetImage (kSlot6, kDrive2),
                         L"the drive is on the disk that stayed");
     }
 };

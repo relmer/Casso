@@ -92,6 +92,7 @@ enum class DebugVerb
     StepBackOut,
     ReverseGo,
     GoLive,
+    Seek,
     SaveState,
     LoadState,
     Project,
@@ -126,6 +127,9 @@ enum class DebugVerb
     ChangeBreakpoint,
     SaveBreakpoints,
     SetBreakpointName,
+    SetBreakpointLog,
+    ListBreakpointLogs,
+    GroupBreakpoints,
 
     // Registers and stack
     ShowRegisters,
@@ -254,6 +258,7 @@ enum class DebugVerb
     ShowBasicStack,
     LoadBasic,
     SaveBasic,
+    ClearBasic,
     ShowHistory,
     SetHistory,
     SaveHistory,
@@ -301,6 +306,7 @@ struct DebugCommand
     std::string              text;
     std::string              symbolTable;
     std::string              symbol;   // BP: the symbol its address was given as
+    std::string              space;    // the memory space a bank prefix selected ("AUX"), or empty for the current view
     bool                     isTypedWatch       = false;   // W: text is the watch as typed, resolved once to its kind
     bool                     isDuplicateAllowed = false;   // BP: set even over the same breakpoint, for an undo's rebuild
     uint32_t                 count              = 0;
@@ -310,4 +316,8 @@ struct DebugCommand
     OutputFormat             output             = OutputFormat::AppleWin;
 
     std::optional<DiskBreakSpec>  disk;    // BPDISK
+
+    //  BPEDIT from the debugger window: the breakpoint's new definition as
+    //  the command that would set it, in place of text to parse.
+    std::shared_ptr<const DebugCommand>  definition;
 };

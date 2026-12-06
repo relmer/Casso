@@ -2,6 +2,7 @@
 #include "Shell/Components/ShellInput.h"
 
 #include "SettingsSheet.h"
+#include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "SettingsSheetSize.h"
 
 #include "Shell/EmulatorShell.h"
@@ -13,6 +14,7 @@
 #include "Shell/Components/ShellDisks.h"
 #include "Shell/Components/ShellPrinter.h"
 #include "Shell/Components/ShellSerialCard.h"
+#include "Shell/Components/ShellNetworkCard.h"
 #include "Ui/Settings/SerialCardPage.h"
 #include "Core/MachineConfig.h"
 #include "Core/TextEncoding.h"
@@ -41,7 +43,10 @@
 // its folder row carries a path beside a Browse button -- both want room the
 // old width did not have. Every page is left-aligned, so the extra width falls
 // on the right margin and no existing page moves.
-static constexpr int    s_kSheetWidthDip     = 720;
+//
+// WIDENED FOR THE SUPER SERIAL CARD ON THE SLOTS PAGE, whose options sit to
+// the right of the slot list and show each choice in full.
+static constexpr int    s_kSheetWidthDip     = 780;
 // RAISED FOR THE MULTIPLAYER SECTION. The Controllers page grows by a heading
 // and the two player rows while the machine is in that mode, and the sheet is
 // one size for every page and every mode, so it is sized to the taller case.
@@ -78,6 +83,10 @@ SettingsSheet::~SettingsSheet()
 
     m_compositor.Shutdown();
 
+    // The pages and the overlays are in the window's tree, so the window goes
+    // before they do.
+    DestroyBackend();
+
     // The page is gone, so the controller thread stops reading its controller.
     if (m_emuShell != nullptr && m_emuShell->GetInput().GetControllerService() != nullptr)
     {
@@ -103,12 +112,14 @@ void SettingsSheet::OnBuildPages()
 {
     m_generalPage  = CreatePage<GeneralPage>  (L"General");
     m_hardwarePage = CreatePage<HardwarePage> (L"Machine");   // machine + CPU + hardware
+    m_slotsPage    = CreatePage<SlotsPage>    (L"Slots");
+    m_diskPortPage = CreatePage<DiskPortPage> (L"Disk port");
     m_diskPage     = CreatePage<DiskPage>     (L"Storage");
     m_themePage    = CreatePage<ThemePage>    (L"Theme");
-    m_displayPage  = CreatePage<DisplayPage>  (L"Display");
+    m_displayPage  = CreatePage<DisplayPage>  (L"CRT effects");
     m_printingPage = CreatePage<PrintingPage> (L"Printing");
-    m_serialPage   = CreatePage<SerialCardPage> (L"Serial card");
-    m_networkPage  = CreatePage<NetworkPage>  (L"Network");
+    m_serialPage   = &m_slotsPage->GetSerialPage();
+    m_networkPage  = &m_slotsPage->GetNetworkPage();
     m_shotsPage    = CreatePage<ScreenshotsPage> (L"Screenshots");
     m_controllersPage = CreatePage<ControllersPage> (L"Controllers");
 
@@ -248,7 +259,7 @@ HRESULT SettingsSheet::OpenModeless (
     // Opened as tall and wide as the content wants, up to the work area, so a
     // page scrolls only when the monitor is too small for it. A size the user
     // chose is kept for the rest of this visit only.
-    FitToMaxSize();
+    GetSizer().ResizeToMaxSize (MaxSizeMode::Fit);
     m_openedSizeDip = GetSizeDip();
 
     SetTheme (&emuShell.GetChrome().GetTheme());
@@ -280,11 +291,11 @@ HRESULT SettingsSheet::OpenModeless (
     // The Disk tab is dynamic (#84): it exists only while the staged config has
     // an enabled Disk ][ controller. Remember its page index for the toggle.
     m_diskPageIndex   = IndexOfPage (m_diskPage);
-    m_serialPageIndex = IndexOfPage (m_serialPage);
+    m_slotsPageIndex  = IndexOfPage (m_slotsPage);
+    m_diskPortPageIndex = IndexOfPage (m_diskPortPage);
 
     // The Network tab likewise exists only while the staged config has the
     // Uthernet II turned on.
-    m_networkPageIndex = IndexOfPage (m_networkPage);
 
     // Wire the pages against a fresh SettingsPanelState + machine/theme
     // catalog (the same objects the legacy SettingsPanel owns).
@@ -305,7 +316,10 @@ HRESULT SettingsSheet::OpenModeless (
     m_hardwarePage->SetState (&m_state);
     m_diskPage->SetState     (&m_state);
     m_displayPage->SetState  (&m_state);
-    m_networkPage->SetState  (&m_state);
+    m_networkPage->SetFirewall (&emuShell.GetFirewall(), [&emuShell] () { return emuShell.GetGuestInboundPorts(); });
+    m_networkPage->SetListenProblem ([&emuShell] () { return emuShell.GetNetworkCard().GetListenProblem(); });
+    m_networkPage->SetOnFocusRequest ([this] (IDxuiControl * control) { FocusControl (control); });
+    m_networkPage->SetOnLayoutChanged ([this] () { RefreshFocusOrder (m_networkPage); });
 
     // Disk page play (>) buttons audition the drive sounds live.
     m_diskPage->SetOnTestSound ([this] (int drive, int kind, bool centered)
@@ -331,20 +345,31 @@ HRESULT SettingsSheet::OpenModeless (
         m_apply.ApplyThemeLive (m_themePage->GetSelectedThemeId());
     });
 
-    // The 3D desk-scene opt in/out: applies + persists immediately (the
-    // scene appears/disappears on the live chrome behind the sheet), so
-    // there is no staged state to revert on Cancel.
+    // The CRT monitor and auto-hide checkboxes are staged like the theme pick:
+    // OK applies and persists them, and Cancel discards them. The page's mock
+    // window previews the CRT checkbox in the meantime.
     m_themePage->SetCrtMonitorChecked (prefs.crtMonitor);
     m_themePage->SetOnCrtMonitorToggled ([this] (bool enabled)
     {
-        m_emuShell->GetChrome().SetCrtMonitorEnabled (enabled);
+        m_apply.StageCrtMonitor (enabled);
     });
 
-    // The General page: every control is live and persisted on the click,
-    // like the CRT opt-in above, so Cancel has nothing to revert.
+    m_themePage->SetAutoHideDrivesChecked (prefs.autoHideDrives);
+    m_themePage->SetOnAutoHideDrivesToggled ([this] (bool enabled)
+    {
+        m_apply.StageAutoHideDrives (enabled);
+    });
+
+    m_themePage->SetSwitchBarChecked (prefs.showSwitchBar);
+    m_themePage->SetOnSwitchBarToggled ([this] (bool shown)
+    {
+        m_apply.StageSwitchBar (shown);
+    });
+
+    // The General page: every control is live and persisted on the click, so
+    // Cancel has nothing to revert.
     m_generalPage->SetAutoUpdateChecked (prefs.autoUpdateCheck);
-    m_generalPage->SetAudioOfferChecked (GeneralPageModel::IsOfferChecked (prefs.audioDownloadConsent));
-    m_generalPage->SetRomOfferChecked   (GeneralPageModel::IsOfferChecked (prefs.romRefreshConsent));
+    RefreshDownloadOffers();
     m_generalPage->SetAutoStateChecked  (prefs.autoSaveMachineState);
     RefreshUpdateStatus();
 
@@ -367,6 +392,10 @@ HRESULT SettingsSheet::OpenModeless (
     m_generalPage->SetOnCheckNow ([this] ()
     {
         m_emuShell->GetUpdater().CheckForUpdatesNow();
+    });
+    m_generalPage->SetOnCheckDownloads ([this] ()
+    {
+        m_emuShell->GetSettings().CheckForDownloads();
     });
     m_generalPage->SetOnStopSkipping ([this] ()
     {
@@ -512,12 +541,12 @@ HRESULT SettingsSheet::OpenModeless (
     // Route each page's dropdown menus through the host popup pool so they
     // escape the client clip (FR-054 / FR-061).
     m_hardwarePage->SetPopupHost (GetPopupHost());
+    m_slotsPage->SetPopupHost    (GetPopupHost());
+    m_diskPortPage->SetPopupHost (GetPopupHost());
     m_diskPage->SetPopupHost     (GetPopupHost());
     m_themePage->SetPopupHost    (GetPopupHost());
     m_displayPage->SetPopupHost  (GetPopupHost());
     m_printingPage->SetPopupHost (GetPopupHost());
-    m_serialPage->SetPopupHost   (GetPopupHost());
-    m_networkPage->SetPopupHost  (GetPopupHost());
     m_shotsPage->SetPopupHost    (GetPopupHost());
     m_controllersPage->SetPopupHost (GetPopupHost());
 
@@ -635,13 +664,23 @@ HRESULT SettingsSheet::OpenModeless (
 
     // Printing page: bind global prefs (resolution + dot style). Edits persist
     // / revert through the apply controller (SnapshotBaselines captures the
-    // printing prefs too).
+    // printing prefs too). The printer's connector is staged machine state.
     m_printingPage->SetPrefs (&prefs);
-    m_printingPage->SetPrinterInfo (m_emuShell->GetPrinter().GetPrinterBannerMessage());
+    m_printingPage->SetState (&m_state);
+
+    // A change on one of these tabs that alters the other's settings is
+    // reported, and both are synced to it.
+    m_printingPage->SetOnNotice ([this] (const std::wstring & notice) { ReportCrossTabChange (notice); });
+    m_hardwarePage->SetOnNotice ([this] (const std::wstring & notice) { ReportCrossTabChange (notice); });
+    m_slotsPage->SetOnAnimate    ([this] () { UpdateTickInterval(); });
+    m_slotsPage->SetOnLayoutChanged ([this] () { RefreshFocusOrder (m_slotsPage); });
+    m_slotsPage->SetOnFocusRequest  ([this] (IDxuiControl * control) { FocusControl (control); });
+    m_slotsPage->SetOnCardChosen ([this] (const std::string & device) { m_pendingCardDevice = device; });
 
     // Serial card page: the staged slot entry, the firmware's status in the
     // running machine's config, the shell's download, and the file pickers.
-    m_serialPage->SetState          (&m_state);
+    m_slotsPage->SetState           (&m_state);
+    m_diskPortPage->SetState        (&m_state);
     m_serialPage->SetFirmwareStatus (GetSerialFirmwareStatus(), IsSerialFirmwareMissing());
     m_serialPage->SetOnDownload ([this] ()
     {
@@ -650,6 +689,8 @@ HRESULT SettingsSheet::OpenModeless (
 
         IGNORE_RETURN_VALUE (downloaded, false);
     });
+    m_serialPage->SetOnNotice ([this] (const std::wstring & notice) { ReportCrossTabChange (notice); });
+    m_serialPage->SetListenProblem ([&emuShell] () { return emuShell.GetNetworkCard().GetSerialListenProblem(); });
     m_serialPage->SetOnBrowse ([this] (bool forOutput, std::string & inOutPath) -> bool
     {
         FileDialogSpec  spec;
@@ -707,6 +748,7 @@ HRESULT SettingsSheet::OpenModeless (
     // Seed the Disk tab's presence from the loaded config before the first
     // Layout so the tab strip is correct on the very first paint.
     UpdateDiskTabVisibility();
+    UpdateSlotsTabVisibility();
     UpdateSerialTabVisibility();
 
     // Show the window BEFORE the final Rebuild: the first valid layout only
@@ -714,12 +756,25 @@ HRESULT SettingsSheet::OpenModeless (
     // and HardwarePage's tree view (plus any content that flows its rows at
     // Rebuild time) needs real bounds to flow into, else it collapses to the
     // top-left. ShowModelessDialog re-shows harmlessly below.
+    //
+    // The Slots page is filled first and the sheet fit again while hidden,
+    // since its list of cards sets the sheet's width: fit before it is
+    // filled, the sheet would open narrow and widen once shown.
+    m_serialPage->SetComPorts (m_hardwarePage->GetComPorts());
+    m_slotsPage->Rebuild();
+    GetSizer().ResizeToMaxSize (MaxSizeMode::Fit);
+    m_openedSizeDip = GetSizeDip();
+
     Show();
     m_hardwarePage->Rebuild();
+    m_slotsPage->Rebuild();
+    m_diskPortPage->Rebuild();
     m_diskPage->Rebuild();
+    m_serialPage->SetComPorts (m_hardwarePage->GetComPorts());
     m_serialPage->Rebuild();
     m_displayPage->Rebuild();
     m_networkPage->Rebuild();
+    m_printingPage->Sync();
     m_crt.ReseedFromActiveMode();   // seed Display sliders from the active mode
 
     // Capture the CRT / color / theme baseline so OnCancel can revert any
@@ -759,6 +814,53 @@ void SettingsSheet::ShowControllersPage()
     }
 
     ActivateControllersPage();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShowDisplayPage
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SettingsSheet::ShowDisplayPage()
+{
+    int  index = IndexOfPage (m_displayPage);
+
+
+
+    if (index >= 0)
+    {
+        SetActivePage (index);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RefreshDownloadOffers
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SettingsSheet::RefreshDownloadOffers()
+{
+    const GlobalUserPrefs  & prefs = m_emuShell->GetSettings().GetPrefs();
+
+
+
+    if (m_generalPage == nullptr)
+    {
+        return;
+    }
+
+    m_generalPage->SetAudioOfferChecked (GeneralPageModel::IsOfferChecked (prefs.audioDownloadConsent));
+    m_generalPage->SetRomOfferChecked   (GeneralPageModel::IsOfferChecked (prefs.romRefreshConsent));
 }
 
 
@@ -964,18 +1066,21 @@ bool SettingsSheet::IsUserResized() const
 //  gaining a controller's settings, say -- would otherwise scroll in a sheet
 //  with room to grow. The sheet grows to fit, within the work area, unless
 //  the user has resized it this visit. It does not shrink when the content
-//  does, so it holds still while the content comes and goes.
+//  does, so it stays put while the content comes and goes. A page's minimum
+//  width applies even after a resize, so nothing on it is cut short.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void SettingsSheet::GrowToContent()
 {
+    GetSizer().GrowToMinSize();
+
     if (IsUserResized())
     {
         return;
     }
 
-    GrowToMaxSize();
+    GetSizer().ResizeToMaxSize (MaxSizeMode::Grow);
     m_openedSizeDip = GetSizeDip();
 }
 
@@ -1032,16 +1137,25 @@ void SettingsSheet::OnDialogTick()
     RefreshOkLabel();
     UpdateRestartNotice();
     UpdateDiskTabVisibility();
+    UpdateSlotsTabVisibility();
     UpdateSerialTabVisibility();
-    UpdateNetworkTabVisibility();
     m_sparkle.Update();
     UpdateTickInterval();
+    ShowPendingNotice();
+    OfferCardFirmware();
 
     // The Machine tab's tree, a machine switch and Cancel all change the
-    // staged card behind the Network page.
+    // staged card behind the Network page, and the connectors the printer
+    // can be attached to.
     if (m_networkPage != nullptr)
     {
         m_networkPage->Sync();
+    m_serialPage->SyncListenProblem();
+    }
+
+    if (m_printingPage != nullptr)
+    {
+        m_printingPage->Sync();
     }
 
     // Controllers that came or went while the sheet is open, then the
@@ -1119,7 +1233,7 @@ void SettingsSheet::UpdateTickInterval()
         wanted = m_controllersPage->GetPollIntervalMs();
     }
 
-    if (m_sparkle.IsAnySweeping())
+    if (m_sparkle.IsAnySweeping() || (m_slotsPage != nullptr && m_slotsPage->IsAnimating()))
     {
         wanted = std::min (wanted, SettingsTabSparkle::kTickMs);
     }
@@ -1280,6 +1394,18 @@ void SettingsSheet::Layout (const RECT & boundsPx, const DxuiDpiScaler & scaler)
         m_controllersPage->GetProfileDialog().SetTextRenderer (GetTextRenderer());
     }
 
+    if (m_networkPage != nullptr)
+    {
+        m_networkPage->GetMacInput().SetTextRenderer       (GetTextRenderer());
+        m_networkPage->GetHostPortInput().SetTextRenderer  (GetTextRenderer());
+        m_networkPage->GetGuestPortInput().SetTextRenderer (GetTextRenderer());
+    }
+
+    if (m_serialPage != nullptr)
+    {
+        m_serialPage->GetTcpPortInput().SetTextRenderer (GetTextRenderer());
+    }
+
     // Restart notice fills the bottom bar from the left edge to just short of
     // the OK / Cancel group (reserve the widest OK, "OK (reboot)").
     if (m_restartNotice != nullptr)
@@ -1297,7 +1423,7 @@ void SettingsSheet::Layout (const RECT & boundsPx, const DxuiDpiScaler & scaler)
         if (r.right < r.left) { r.right = r.left; }
 
         m_restartNotice->SetRect (r);
-        m_restartNotice->SetDpi  (scaler.GetDpi());
+        m_restartNotice->Layout (m_restartNotice->GetBounds(), scaler);
     }
 }
 
@@ -1371,6 +1497,57 @@ void SettingsSheet::UpdateDiskTabVisibility()
 
     m_diskTabVisible = want;
     SetPageVisible (m_diskPageIndex, want);
+
+    // A tab that appears for a setting on another tab sparkles, so it is seen.
+    if (want)
+    {
+        m_sparkle.Start (m_diskPageIndex);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UpdateSlotsTabVisibility
+//
+//  The Slots tab is present on a machine with slots. The //c has none, so
+//  its ports are on the Machine tab.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SettingsSheet::UpdateSlotsTabVisibility()
+{
+    bool  want = !m_state.GetMachineInfo().supportsExternalDrive;
+
+
+
+    // A //c has a disk port in place of slots.
+    if (m_diskPortPageIndex >= 0 && want == m_diskPortTabVisible)
+    {
+        m_diskPortTabVisible = !want;
+        SetPageVisible (m_diskPortPageIndex, !want);
+
+        if (!want)
+        {
+            m_sparkle.Start (m_diskPortPageIndex);
+        }
+    }
+
+    if (m_slotsPageIndex < 0 || want == m_slotsTabVisible)
+    {
+        return;
+    }
+
+    m_slotsTabVisible = want;
+    SetPageVisible (m_slotsPageIndex, want);
+
+    if (want)
+    {
+        m_sparkle.Start (m_slotsPageIndex);
+    }
 }
 
 
@@ -1381,10 +1558,9 @@ void SettingsSheet::UpdateDiskTabVisibility()
 //
 //  UpdateSerialTabVisibility
 //
-//  The Serial card tab follows the staged Super Serial Card the way the Disk
-//  tab follows the controller. When the user turns the card on and its
-//  firmware is missing, the tab is selected, so the download it offers is
-//  in front of the user at once.
+//  Tracks the staged Super Serial Card. When the user turns the card on and
+//  its firmware is missing, the download is offered at once, and the card
+//  stays off unless the download succeeds.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1392,8 +1568,8 @@ void SettingsSheet::UpdateSerialTabVisibility()
 {
     HRESULT  hr       = S_OK;
     bool     want     = m_state.HasEnabledSerialCard();
-    bool     turnedOn = want && !m_serialTabVisible;
-    bool     settled  = m_serialPageIndex < 0 || want == m_serialTabVisible;
+    bool     turnedOn = want && !m_serialCardOn;
+    bool     settled  = want == m_serialCardOn;
     bool     missing  = false;
     bool     fetched  = false;
 
@@ -1421,24 +1597,11 @@ void SettingsSheet::UpdateSerialTabVisibility()
 
     BAIL_OUT_IF (missing && !fetched, S_OK);
 
-    m_serialTabVisible = want;
-    SetPageVisible (m_serialPageIndex, want);
+    m_serialCardOn = want;
 
     if (turnedOn)
     {
         m_serialPage->Rebuild();
-    }
-
-    // The user turned this card on a moment ago and waited for its download,
-    // so its tab is opened, not just marked.
-    if (fetched)
-    {
-        SetActivePage (m_serialPageIndex);
-    }
-
-    if (turnedOn)
-    {
-        m_sparkle.Start (m_serialPageIndex);
     }
 
 Error:
@@ -1537,6 +1700,110 @@ std::wstring SettingsSheet::GetSerialFirmwareStatus() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ReportCrossTabChange
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SettingsSheet::ReportCrossTabChange (const std::wstring & notice)
+{
+    m_serialPage->Rebuild();
+    m_printingPage->Sync();
+    m_hardwarePage->Rebuild();
+    m_slotsPage->Rebuild();
+    m_diskPortPage->Rebuild();
+    Invalidate();
+
+    m_pendingNotice = notice;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShowPendingNotice
+//
+//  On the tick after the change, so the drop-down the change was picked
+//  from is closed before the message box opens over it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SettingsSheet::ShowPendingNotice()
+{
+    std::wstring  notice = std::move (m_pendingNotice);
+
+
+
+    m_pendingNotice.clear();
+
+    if (!notice.empty())
+    {
+        DxuiMessageBox (GetHwnd(), &m_emuShell->GetChrome().GetTheme(), notice.c_str(), L"Settings", MB_OK | MB_ICONINFORMATION);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OfferCardFirmware
+//
+//  On the tick after a card is put in a slot, so the drop-down the card was
+//  picked from is closed first. Without its firmware the machine runs
+//  without the card, so the card stays in the slot after a canceled or
+//  failed download.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SettingsSheet::OfferCardFirmware()
+{
+    HRESULT                hr          = S_OK;
+    std::string            device      = std::move (m_pendingCardDevice);
+    std::vector<fs::path>  searchPaths = PathResolver::BuildSearchPaths (PathResolver::GetExecutableDirectory(), PathResolver::GetWorkingDirectory());
+    const BlockCardSpec  * card        = nullptr;
+    std::string            rom;
+    std::string            error;
+    std::wstring           label;
+    std::wstring           intro;
+    std::wstring           message;
+    bool                   downloaded  = false;
+
+
+
+    m_pendingCardDevice.clear();
+    BAIL_OUT_IF (device.empty(), S_OK);
+
+    card = BlockDeviceCatalog::FindCard (device);
+    rom  = AssetBootstrap::GetMissingCardRom (device, searchPaths);
+    BAIL_OUT_IF (card == nullptr || rom.empty(), S_OK);
+
+    label = TextEncoding::NarrowToWide (card->label);
+    intro = std::format (L"The {} runs firmware that is not installed. Click Download to fetch it, or Cancel to "
+                         L"download it later. Until then, the machine runs without the card.", label);
+
+    hr = AssetBootstrap::OfferOptionalRomDownload (GetHwnd(), &m_emuShell->GetChrome().GetTheme(), rom,
+                                                   label + L" firmware", intro, downloaded, error);
+
+    if (FAILED (hr) || !error.empty())
+    {
+        message = std::format (L"The {} firmware could not be downloaded. {}", label, TextEncoding::NarrowToWide (error));
+
+        DxuiMessageBox (GetHwnd(), &m_emuShell->GetChrome().GetTheme(), message.c_str(), label.c_str(), MB_OK | MB_ICONWARNING);
+    }
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DownloadSerialFirmware
 //
 //  The startup download dialog, for the card's firmware alone, with `intro`
@@ -1593,40 +1860,8 @@ void SettingsSheet::SetSerialCardEnabled (bool enabled)
         hr = m_state.SetHardwareEnabled (static_cast<size_t> (index), enabled);
         IGNORE_RETURN_VALUE (hr, S_OK);
         m_hardwarePage->Rebuild();
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  UpdateNetworkTabVisibility
-//
-//  The Network tab is present only while the staged hardware config has the
-//  Uthernet II turned on, which the Machine tab's tree sets, as the Disk tab
-//  follows the Disk ][ controller.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void SettingsSheet::UpdateNetworkTabVisibility()
-{
-    bool  want = m_state.HasEnabledNetworkCard();
-
-
-
-    if (m_networkPageIndex < 0 || want == m_networkTabVisible)
-    {
-        return;
-    }
-
-    m_networkTabVisible = want;
-    SetPageVisible (m_networkPageIndex, want);
-
-    if (want)
-    {
-        m_sparkle.Start (m_networkPageIndex);
+        m_slotsPage->Rebuild();
+    m_slotsPage->Rebuild();
     }
 }
 

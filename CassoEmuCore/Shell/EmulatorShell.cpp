@@ -21,9 +21,12 @@
 #include "Shell/EmulatorShellInternal.h"
 #include "Shell/Components/ShellAudio.h"
 #include "Shell/Components/ShellDisks.h"
+#include "Shell/Components/ShellDrivePickers.h"
 #include "Shell/Components/ShellPrinter.h"
 #include "Shell/Components/ShellSerialCard.h"
+#include "Shell/Components/ShellNetworkCard.h"
 #include "Shell/Components/ShellTapeDeck.h"
+#include "Shell/Components/EmulatorUpdaterHost.h"
 #include "Shell/Components/ShellUpdater.h"
 #include "AssetBootstrap.h"
 #include "Config/MonitorCatalog.h"
@@ -34,6 +37,7 @@
 #include "Print/PrintJobStore.h"
 #include "Machines/Apple2/Common/PrinterCard.h"
 #include "Ui/PrinterPanel.h"
+#include "Ui/DiskInspector/DiskInspectorWindow.h"
 #include "Core/PathResolver.h"
 #include "Version.h"
 #include "BuildInfo.h"
@@ -78,6 +82,7 @@
 #include "Ui/Dialogs/SalvageDialogContent.h"
 #include "Ui/Settings/SettingsPanelState.h"
 #include "Ui/Settings/SettingsSheet.h"   // TEMP (T162 3a dev trigger)
+#include "Devices/Disk/Store/DiskFlusher.h"
 #include "Seams/Win32IntentChannel.h"
 #include "Devices/Disk/PreservedCopy.h"
 #include "Shell/DiskManager.h"
@@ -86,7 +91,13 @@
 #include "Machines/MachineDefinition.h"
 #include "Shell/MachineGamePortSink.h"
 #include "Seams/Win32ControllerBackend.h"
+#include "Devices/BlockDevice/BlockDeviceAttachments.h"
 #include "Seams/Win32DiskFileIo.h"
+#include "Seams/Win32ByteStreamFactory.h"
+#include "Seams/IProcessProbe.h"
+#include "CassoLink/RunningCassoRegistry.h"
+#include "Config/Win32FileSystem.h"
+#include "Devices/SerialTrafficLog.h"
 
 #pragma comment(lib, "ole32.lib")
 #pragma comment(lib, "comctl32.lib")
@@ -124,7 +135,9 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-EmulatorShell::EmulatorShell()
+EmulatorShell::EmulatorShell() :
+    m_firewallChanges (m_networkChanges),
+    m_firewall (m_hostFirewall, &m_firewallChanges, Win32HostFirewall::ReadThisProgram())
 {
     // / FR-035. The Prng is the deterministic stand-in for
     // indeterminate //e DRAM at power-on, shared across every device that
@@ -142,12 +155,15 @@ EmulatorShell::EmulatorShell()
 
     m_settings      = std::make_unique<ShellSettings> (*this);
     m_window        = std::make_unique<ShellWindow> (*this);
-    m_updater       = std::make_unique<ShellUpdater> (*this);
+    m_updaterHost   = std::make_unique<EmulatorUpdaterHost> (*this);
+    m_updater       = std::make_unique<ShellUpdater> (*m_updaterHost);
     m_audio         = std::make_unique<ShellAudio>();
     m_tapeDeck      = std::make_unique<ShellTapeDeck> (*this);
     m_printer       = std::make_unique<ShellPrinter> (*this);
     m_disks         = std::make_unique<ShellDisks> (*this);
+    m_drivePickers  = std::make_unique<ShellDrivePickers> (*this);
     m_serialCard    = std::make_unique<ShellSerialCard> (*this);
+    m_networkCard   = std::make_unique<ShellNetworkCard> (*this);
     m_scene         = std::make_unique<ShellDeskScene> (*this);
     m_chrome        = std::make_unique<ShellChrome> (*this);
     m_chrome->SetDriveTipFn ([this] (POINT clientPx, DxuiTip & tip) { return TryGetDriveTip (clientPx, tip); });
@@ -165,7 +181,7 @@ EmulatorShell::EmulatorShell()
 
     // A pause stops the machine on the instruction boundary after it is asked
     // for, rather than at the end of the frame the CPU thread is running.
-    m_machine.SetStopFlag (&m_cpuManager.GetPauseFlag());
+    m_machine.GetRunner().SetStopFlag (&m_cpuManager.GetPauseFlag());
 
     m_clipboardManager = std::make_unique<ClipboardManager> (m_hostClipboard,
                                                               m_machine.GetMemoryBus(),
@@ -183,13 +199,23 @@ EmulatorShell::EmulatorShell()
 
     MachineBuildServices  services;
 
+    m_streamFactory = std::make_unique<Win32ByteStreamFactory>();
+
+    m_linkFileSystem  = std::make_unique<Win32FileSystem>();
+    m_processProbe    = std::make_unique<Win32ProcessProbe>();
+    m_runningRegistry = std::make_unique<RunningCassoRegistry> (*m_linkFileSystem, *m_processProbe, RunningCassoRegistry::GetDefaultFolder());
+    m_machine.GetConnectors().SetRunningRegistry (m_runningRegistry.get());
+
     m_audio->BindBuildServices (services);
 
     m_printer->BindBuildServices (services);
 
     services.hostNetwork            = &m_hostNetwork;
+    services.listenGate             = &m_listenGate;
     services.traceCapacity          = &m_traceCapacity;
     services.imageWatchDisabled     = &m_imageWatchDisabled;
+    services.streamFactory          = m_streamFactory.get();
+    services.serialLog              = &m_serialLog;
     services.requestPowerCycle      = [this] () { m_machineManager->PowerCycle(); };
 
     m_machineBuilder = std::make_unique<MachineBuilder> (m_machine, services);
@@ -284,6 +310,9 @@ EmulatorShell::~EmulatorShell()
     // changes nothing.
     m_machine.ClaimDiskOwnership();
 
+    m_diskInspectors.clear();
+    m_drivePickers.reset();
+
     // The printer panel holds no machine sinks -- just close its window.
     m_printer->ClosePrinterPanel();
 
@@ -297,7 +326,7 @@ EmulatorShell::~EmulatorShell()
     // thread, which claimed the disks after the stop, with OLE still
     // initialized -- OleUninitialize is below -- so the store asks through a
     // blocking file dialog instead.
-    hrFlush = m_machine.GetDiskStore().FlushAllForShutdown();
+    hrFlush = m_machine.GetDiskStore().GetFlusher().FlushAllForShutdown();
     IGNORE_RETURN_VALUE (hrFlush, S_OK);
 
     // Same idea for a preference change still inside its debounce window:
@@ -324,10 +353,16 @@ EmulatorShell::~EmulatorShell()
     // is host-owned, not adopted, so it is not in this set.)
     if (m_host)
     {
+        m_chrome->GetDriveWidgetPanel().ClearAdopted();
         m_host->GetRoot().ClearAdopted();
     }
 
     m_renderer->GetD3D().Shutdown();
+
+    //  This Casso's ports are no longer for Casso Explorer to find, and the
+    //  registry goes before the machine does.
+    m_machine.GetConnectors().WithdrawSerialPorts();
+    m_machine.GetConnectors().SetRunningRegistry (nullptr);
 
     m_window->UninitializeOle();
 }
@@ -503,6 +538,68 @@ void EmulatorShell::SetWindowTitlePrefix (const wstring & prefix)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  OpenSerialLog
+//
+//  A folder in the path that does not exist is created. Each piece is
+//  flushed as it is written, so a capture that ends in a crash or a killed
+//  process has every byte up to that point.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT EmulatorShell::OpenSerialLog (const std::filesystem::path & path)
+{
+    HRESULT                         hr     = S_OK;
+    std::error_code                 ec;
+    std::shared_ptr<std::ofstream>  file;
+    bool                            opened = false;
+
+
+
+    if (path.has_parent_path())
+    {
+        std::filesystem::create_directories (path.parent_path(), ec);
+    }
+
+    file   = std::make_shared<std::ofstream> (path, std::ios::binary | std::ios::trunc);
+    opened = file->is_open();
+    CBREx (opened, HRESULT_FROM_WIN32 (ERROR_OPEN_FAILED));
+
+    m_serialLog = std::make_unique<SerialTrafficLog> ([file] (std::string_view text)
+    {
+        file->write (text.data(), (std::streamsize) text.size());
+        file->flush();
+    });
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetDefaultSerialLogPath
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::filesystem::path EmulatorShell::GetDefaultSerialLogPath (const std::filesystem::path & dataDir, const SYSTEMTIME & now)
+{
+    std::wstring  name = format (L"serial-{:04}{:02}{:02}-{:02}{:02}{:02}.txt",
+                                 now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute, now.wSecond);
+
+
+
+    return dataDir / L"SerialLogs" / name;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DeskSceneActive
 //
 //  The 3D scene renders whenever a skeuo theme is active and the models
@@ -558,6 +655,59 @@ bool EmulatorShell::CrtMonitorActive() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  EmulatorShell::AreDrivesAutoHidden
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool EmulatorShell::AreDrivesAutoHidden() const
+{
+    return m_renderer->GetD3D().IsFullscreen() || m_settings->GetPrefs().autoHideDrives;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::IsDeskSlideActive
+//
+//  Windowed with auto-hide on, and always in fullscreen. The desk without a
+//  monitor has no monitor to place the drives in front of, so it uses the
+//  strip.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool EmulatorShell::IsDeskSlideActive() const
+{
+    return AreDrivesAutoHidden() && CrtMonitorActive();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::AreDrivesOnStrip
+//
+//  Every path that places, draws or hit-tests the strip's drives calls this
+//  instead of testing for fullscreen, so auto-hide and fullscreen use the
+//  same strip.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool EmulatorShell::AreDrivesOnStrip() const
+{
+    return AreDrivesAutoHidden() && !IsDeskSlideActive();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  LayoutDriveRowForTest
 //
 //  The flat drive band's row, for the band layout tests: lays the row out in
@@ -567,7 +717,8 @@ bool EmulatorShell::CrtMonitorActive() const
 
 void EmulatorShell::LayoutDriveRowForTest (int clientW, int clientH, UINT dpi, int visibleCount)
 {
-    m_chrome->LayoutDriveWidgetsInCommandBar (m_disks->GetDriveChrome(), 0, clientW, clientH, dpi, 1.0f, visibleCount);
+    m_scaler.SetDpi (dpi);
+    m_chrome->LayoutDriveWidgetsInCommandBar (m_disks->GetDriveChrome(), 0, clientW, clientH, 1.0f, visibleCount);
 }
 
 
@@ -697,6 +848,9 @@ HRESULT EmulatorShell::Initialize (
     hr = m_window->InitializeOle();
     CHR (hr);
 
+    //  The firewall's verdicts, before the guest can listen on a port.
+    m_networkCard->ReadFirewall (true);
+
     m_renderer->AllocateFramebuffers();
 
     PrimeChromeThemeEarly();
@@ -759,11 +913,42 @@ HRESULT EmulatorShell::Initialize (
     // installed before the command-line disks go in so those are covered too.
     m_disks->InstallMountReporting();
 
-    m_disks->GetManager()->MountCommandLineDisks (disk1Path, disk2Path);
+    // On the //c Plus, drive 1 is the internal 3.5 drive and drive 2 is the
+    // first drive on the disk port. The 5.25 drive is last on the port, so
+    // it is drive 2 only when no 3.5 drive is ahead of it. It is slot 6
+    // drive 1.
+    if (m_machine.GetRefs().apple2cPlusDiskPort != nullptr)
+    {
+        if (!disk1Path.empty())
+        {
+            m_disks->InsertFloppy35 (0, 0, disk1Path);
+        }
+
+        if (m_machine.GetStorage().FindFloppy35 (0, 1) != nullptr)
+        {
+            if (!disk2Path.empty())
+            {
+                m_disks->InsertFloppy35 (0, 1, disk2Path);
+            }
+
+            m_disks->GetManager()->MountCommandLineDisks (std::string(), std::string());
+        }
+        else
+        {
+            m_disks->GetManager()->MountCommandLineDisks (disk2Path, std::string());
+        }
+    }
+    else
+    {
+        m_disks->GetManager()->MountCommandLineDisks (disk1Path, disk2Path);
+    }
+
+    m_debugger->NotifyDebugDisksMounted();
 
     m_tapeDeck->InsertStartupTape (tapePath);
 
     ApplyPersistedMachinePrefs();
+    ReopenDiskInspector();
 
     // A launch whose command line mounts media starts cold with them; any
     // other resumes the machine's automatic state, before the CPU thread
@@ -791,16 +976,28 @@ Error:
 
 void EmulatorShell::InitAssetPathsAndStores()
 {
-    fs::path  assetBaseDir = AssetBootstrap::GetAssetBaseDirectory();
+    fs::path         assetBaseDir = AssetBootstrap::GetAssetBaseDirectory();
+    fs::path         stockDir     = assetBaseDir / L"Disks";
+    std::error_code  ec;
 
 
 
     m_machine.SetAssetBaseDir (assetBaseDir.wstring());
     m_settings->CreateConfigStore (assetBaseDir.wstring());
+    m_settings->GetConfigStore()->SetRunningMachine (m_machine.GetConfig());
+
+    // The stock hard disk image is made here the first time a machine lists
+    // it. A folder that can't be made leaves those drives empty.
+    fs::create_directories (stockDir, ec);
+
+    if (!ec)
+    {
+        m_machine.GetStorage().SetStockImageFolder (stockDir.string());
+    }
 
     m_disks->Initialize (*m_settings->GetConfigStore(), m_settings->GetFileSystem(), m_imageWatchDisabled);
 
-    m_audio->AttachTape (&m_machine.GetTapeDeck(),
+    m_audio->AttachTape (&m_machine.GetTape().GetDeck(),
                          [this] () { return m_machine.GetCpu() != nullptr ? *m_machine.GetCpu()->GetBusCyclePtr() : 0; });
 
     m_tapeDeck->Initialize (*m_settings->GetConfigStore(), m_settings->GetFileSystem());
@@ -908,12 +1105,40 @@ Error:
 
 HRESULT EmulatorShell::BuildMachineDevices (const MachineConfig & config)
 {
-    HRESULT  hr = S_OK;
+    HRESULT        hr        = S_OK;
+    HRESULT        hrAttach  = S_OK;
+    MachineConfig  built     = config;
+    std::string    error;
 
 
 
-    hr = m_machineBuilder->Build (config);
+    // A temporary machine's settings aren't saved; a later machine's are.
+    if (m_settings != nullptr && m_settings->GetConfigStore() != nullptr)
+    {
+        m_settings->GetConfigStore()->SetRunningMachine (config);
+    }
+
+    // --hd and --smartport apply to the first machine only, and are never
+    // saved: the copy built from has them, the config does not.
+    if (!m_runHdAttachments.empty() || !m_runSmartPortAttachments.empty())
+    {
+        hrAttach = BlockDeviceAttachments::Apply (m_runHdAttachments, m_runSmartPortAttachments, built, error,
+                                                  PathResolver::BuildSearchPaths (PathResolver::GetExecutableDirectory(), PathResolver::GetWorkingDirectory()),
+                                                  PathResolver::FindFile);
+
+        if (FAILED (hrAttach))
+        {
+            QueueNotice (TextEncoding::NarrowToWide (error));
+        }
+
+        m_runHdAttachments.clear();
+        m_runSmartPortAttachments.clear();
+    }
+
+    hr = m_machineBuilder->Build (built);
     CHR (hr);
+
+    QueueBlockMediaNotices();
 
     // The Super Serial Card's infobar reads the card's state from the build
     // just finished; the UI thread displays it on its next frame.
@@ -952,17 +1177,80 @@ void EmulatorShell::QueueUthernetNotices()
 
     for (const std::string & error : m_machine.GetRefs().uthernet->GetNetworkErrors())
     {
-        std::wstring  text = TextEncoding::NarrowToWide (error);
+        QueueNotice (TextEncoding::NarrowToWide (error));
+    }
+}
 
-        if (m_hwnd != nullptr && m_chrome != nullptr)
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  QueueNotice
+//
+//  Posts a notice to the window, or keeps it for the end of
+//  InitializeUiShell when the window does not exist yet.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::QueueNotice (std::wstring text)
+{
+    if (m_hwnd != nullptr && m_chrome != nullptr)
+    {
+        m_chrome->PostNotice (text);
+    }
+    else
+    {
+        m_pendingNotices.push_back (std::move (text));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  QueueBlockMediaNotices
+//
+//  An image the machine file lists that did not attach, and a card that
+//  could not be installed, each as a notice.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::QueueBlockMediaNotices()
+{
+    for (const std::wstring & problem : m_machine.GetStorage().GetBlockMediaProblems())
+    {
+        QueueNotice (problem);
+    }
+
+    for (const SlotConfig & slot : m_machine.GetConfig().slots)
+    {
+        if (!slot.deviceProblem.empty())
         {
-            m_chrome->PostNotice (text);
-        }
-        else
-        {
-            m_pendingNotices.push_back (std::move (text));
+            QueueNotice (std::format (L"Slot {}: {}", slot.slot, TextEncoding::NarrowToWide (slot.deviceProblem)));
         }
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetRunBlockAttachments
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::SetRunBlockAttachments (
+    const std::vector<CommandLineOptions::EmulatorOptions::BlockAttachment> & hd,
+    const std::vector<CommandLineOptions::EmulatorOptions::BlockAttachment> & smartPort)
+{
+    m_runHdAttachments        = hd;
+    m_runSmartPortAttachments = smartPort;
 }
 
 
@@ -1142,10 +1430,10 @@ HRESULT EmulatorShell::FinishUiShellLayout()
     // chrome controls) on top of the Apple ][ framebuffer. The
     // per-frame drive-widget tick + door-animation redraw that
     // used to live in that hook now run in RunMessageLoop.
-    if (DeskSceneActive())
+    if (DeskSceneActive() || m_scene->AreDrivesOnBar())
     {
-        // The 3D scene owns the drives: widgets hidden, drop-target rects
-        // from the composition's projected drive bounds.
+        // The 3D scene or the drive bar has the drives: drop-target rects
+        // from the composition's projected drive bounds and the bar's slots.
         m_scene->SyncSceneDriveChrome();
     }
     else if (!fHasDisk)
@@ -1166,9 +1454,11 @@ HRESULT EmulatorShell::FinishUiShellLayout()
         m_disks->GetDriveChrome()[1].Hide();
     }
 
-    if (!DeskSceneActive())
+    if (!DeskSceneActive() && !m_scene->AreDrivesOnBar())
     {
         m_uiShell.GetHitTester().Clear();
+        RegisterScreenDropTarget();
+
         if (fHasDisk)
         {
             m_uiShell.GetHitTester().Register (DxuiHitRect { m_disks->GetDriveChrome()[0].GetBodyRect(), DxuiHitSlot::Custom, 0 });
@@ -1187,7 +1477,7 @@ HRESULT EmulatorShell::FinishUiShellLayout()
     }
 
     m_disks->InstallChangeReporting();
-    InstallIntentReplies();
+    m_disks->InstallIntentReplies();
     m_window->InstallIntentMessageFilter();
 
 Error:
@@ -1252,7 +1542,7 @@ bool EmulatorShell::MachineHasCaseSwitches() const
 //
 //  Takes the layout's copy of the machine again. When a switch has the
 //  machine's lifetime lock, the copy is left as it was: that switch posts
-//  WM_APP_DXUI_UPDATE_TITLE when it finishes, and ReflectMachineChange
+//  AppMessage::ShellUpdateTitle when it finishes, and ReflectMachineChange
 //  refreshes the copy then.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1267,6 +1557,24 @@ void EmulatorShell::RefreshMachineChromeFacts()
 
     isTaken = MachineChromeFacts::TryCapture (m_machine, m_disks->GetExternalDriveConnectedFlag(), m_chromeFacts);
     (void) isTaken;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::IsSwitchBarShown
+//
+//  Whether the machine has case switches and the user hasn't hidden the
+//  switch bar.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool EmulatorShell::IsSwitchBarShown() const
+{
+    return MachineHasCaseSwitches() && m_settings->GetPrefs().showSwitchBar;
 }
 
 

@@ -43,9 +43,12 @@ enum class TrackKind
 enum class DamageReason
 {
     OutsideFile,           // the track's blocks lie outside the file
-    CountExceedsBlocks,    // its bit or byte count needs more than its blocks hold
+    CountExceedsBlocks,    // its bit or byte count is more than its blocks have room for
     TruncatedRun,          // flux data ending in a 255 with nothing to end the run
     V1RecordPastTrks,      // a WOZ 1 track record past the end of TRKS
+    RecordLocationMissing, // a count above zero with a start block or block count of zero
+    RecordInHeader,        // a start block inside the file's header (below block 3)
+    MapEntryOutOfRange,    // a TMAP or FLUX entry from 160 to 254, which names no record
 };
 
 
@@ -54,6 +57,16 @@ struct DamagedTrack
     int           trkIndex = 0;
     bool          isFlux   = false;
     DamageReason  reason   = DamageReason::OutsideFile;
+};
+
+
+//  A map entry that points at no record. It belongs to a quarter track, not a
+//  record, so it is kept apart from DamagedTrack.
+struct DamagedQuarterTrack
+{
+    int           quarterTrack = 0;
+    bool          isFlux       = false;
+    Byte          entry        = 0;
 };
 
 
@@ -92,7 +105,7 @@ public:
 //  Phase 9 scope: bit-stream storage + the soft sector-level Load that
 //  preserves Phase 8 runtime behavior (.dsk → 6+2 nibblization → packed
 //  bit stream). The full WOZ / .DO / .PO loaders + true round-trip
-//  Serialize land in Phase 10 (NibblizationLayer / WozLoader).
+//  Serialize land in Phase 10 (Nibblizer / WozLoader).
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -155,7 +168,10 @@ public:
     // would replace the damaged tracks with blank ones and hide the damage.
     void                         AddDamagedTrack     (const DamagedTrack & track) { m_damagedTracks.push_back (track); }
     const vector<DamagedTrack> & GetDamagedTracks    () const { return m_damagedTracks; }
-    bool                         HasDamagedTracks    () const { return !m_damagedTracks.empty(); }
+    bool                         HasDamagedTracks    () const { return !m_damagedTracks.empty() || !m_damagedQuarterTracks.empty(); }
+
+    void                                 AddDamagedQuarterTrack        (const DamagedQuarterTrack & entry) { m_damagedQuarterTracks.push_back (entry); }
+    const vector<DamagedQuarterTrack>  & GetDamagedQuarterTrackEntries () const { return m_damagedQuarterTracks; }
 
     // Either kind of damage: what read-only enforcement, salvage and the
     // mount report all key off.
@@ -186,18 +202,36 @@ public:
     //  tracks from the file as it was at mount.
     void             MarkSaved           (const vector<Byte> & savedBytes);
 
+    //  Nibbles the guest loaded into the write latch over each record since
+    //  the disk was inserted or reloaded; a save leaves them.
+    void             CountGuestWrite     (int slot);
+    uint64_t         GetGuestWriteCount  (int slot) const;
+
+    //  Times the store wrote the disk to a file since it was inserted or
+    //  reloaded, for the inspector's Image tab (FR-071).
+    void             NoteSaved           () { m_saveCount++; }
+    uint64_t         GetSaveCount        () const { return m_saveCount; }
+
+    //  The file's bytes as the disk was inserted or last reloaded. A save
+    //  leaves them, so they give the disk as it went in.
+    const vector<Byte> &  GetSourceBytes () const { return m_rawSourceBytes; }
+
     //  Records that a track's bits were replaced wholesale, which the bulk
     //  writers below must do because they bypass WriteBit and so bypass the
     //  bookkeeping it does. A consumer that copies clean tracks and re-derives
     //  dirty ones otherwise sees a rewritten track as untouched.
     void             MarkTrackDirty      (int track);
 
+    // Marks the image as changed when no track did, as after its WOZ
+    // metadata is replaced, so the next flush writes it.
+    void             MarkDirty           () { m_dirty = true; }
+
     //  A slot the shared sector writer changed, apart from guest writes
     //  through the drive. A save clears both. A slot only the writer changed
     //  can be saved in place where a guest-written one is rebuilt.
-    void             MarkTrackChangedByWriter   (int slot);
-    bool             IsTrackChangedOnlyByWriter (int slot) const;
-    void             ResizeTrack         (int track, size_t bitCount);
+    void  MarkTrackChangedByWriter   (int slot);
+    bool  IsTrackChangedOnlyByWriter (int slot) const;
+    void  ResizeTrack                (int track, size_t bitCount);
 
     // Quarter-track addressing. The head physically steps in quarter-track
     // increments (0..159); ResolveQuarterTrack maps a head position to the
@@ -216,11 +250,15 @@ public:
     // damaged slot resolves to nothing.
     int              GetMappedSlot       (int quarterTrack) const;
 
-    // Sizes the empty bit slot a quarter track maps to as a blank track of
-    // `bitCount` bits, for a guest write over a position with no data.
-    // Returns whether it did: only a loaded, writable WOZ has such slots, and
-    // the image is not marked dirty until a bit is written.
-    bool             TryCreateTrack      (int quarterTrack, size_t bitCount);
+    // Returns the slot for a write at a quarter track, called as the write
+    // starts. A head writes a band about as wide as a whole track, so the
+    // write gets a new slot when its slot is also mapped from a quarter track
+    // two or more away, and the quarter tracks on either side are mapped to
+    // it, except one a write was centered on. The new slot starts as a copy
+    // of the old one, or blank, `blankBitCount` bits, where the position had
+    // no data. With no room for another slot, returns the slot the quarter
+    // track maps to, or -1 for none.
+    int              PrepareQuarterTrackWrite (int quarterTrack, size_t blankBitCount);
 
     // Flux slots. A slot is a flux track when the image's FLUX map refers to
     // it; its bit buffer then stays empty and every bit-level accessor sees
@@ -245,22 +283,23 @@ public:
 
     // A drive holding an unfinished write registers itself here, and clears
     // itself once the write is in. Flush and Eject finish it first.
-    void                SetPendingWriteOwner (IPendingWriteOwner * owner) { m_pendingWriteOwner = owner; }
-    void                CommitPendingWrite   ();
-    void             ClearQuarterTrackMap ();
-    void             SetQuarterTrackSlot (int quarterTrack, int slot);
-    void             EnsureTrackSlots    (int slotCount);
+    void  SetPendingWriteOwner (IPendingWriteOwner * owner) { m_pendingWriteOwner = owner; }
+    void  CommitPendingWrite   ();
+    void  ClearQuarterTrackMap ();
+    void  SetQuarterTrackSlot  (int quarterTrack, int slot);
+    void  EnsureTrackSlots     (int slotCount);
+    void  SetTrackSlotCount    (int slotCount);
 
-    // Direct bit-buffer access for bulk writers (NibblizationLayer, WozLoader).
+    // Direct bit-buffer access for bulk writers (Nibblizer, WozLoader).
     // ResizeTrack must be called first; the returned buffer length matches the
     // packed-byte size for the track. Bypasses write-protect.
     vector<Byte> &   GetTrackBitsForWrite (int track) { TouchTrack (track); return m_trackBits[track]; }
 
     // Const counterpart for read-only serializers (WozLoader::Serialize).
     // Returns the packed MSB-first bit bytes backing a track slot.
-    const vector<Byte> & GetTrackBits (int track) const { return m_trackBits[track]; }
-    void             SetTrackBitCount    (int track, size_t bitCount);
-    void             LoadFromBytes       (DiskFormat fmt, const vector<Byte> & raw, const string & sourcePath);
+    const vector<Byte>  & GetTrackBits     (int track) const { return m_trackBits[track]; }
+    void                  SetTrackBitCount (int track, size_t bitCount);
+    void                  LoadFromBytes    (DiskFormat fmt, const vector<Byte> & raw, const string & sourcePath);
 
     // Test-only injection. Marks the image as loaded/dirty without touching
     // the host filesystem so reset-semantics tests don't need a real disk
@@ -287,7 +326,7 @@ public:
     HRESULT          LoadState           (StateReader & reader) override;
 
     static constexpr uint32_t  kStateTag           = IMachineState::MakeTag ('D', 'I', 'S', 'K');
-    static constexpr uint16_t  kStateVersion       = 3;
+    static constexpr uint16_t  kStateVersion       = 4;
     static constexpr uint16_t  kOldestStateVersion = 3;   // versions 1 and 2 were never released
     static constexpr uint32_t  kMaxStateTrackSize  = 0x100000;
 
@@ -318,13 +357,9 @@ private:
                                       TrackKind             kind,
                                       const vector<Byte>  & flux);
 
-    void     TouchTrack       (int track);
-    void     RenewIdentity    ();
-
-    // Whether every slot from firstSlot on is an empty bit slot: the slots a
-    // WOZ load reserves, which a state saved before the reservation lacks.
-    bool     AreSlotsBlankFrom (size_t firstSlot) const;
-    HRESULT  LoadDsk          (const vector<Byte> & raw);
+    void     TouchTrack        (int track);
+    void     RenewIdentity     ();
+    HRESULT  LoadDsk           (const vector<Byte> & raw);
     void     InitWholeTrackMap ();
 
     // Splits a bit index into the byte offset and shift that address it
@@ -333,34 +368,50 @@ private:
     // which case neither out-parameter is meaningful.
     bool     TryLocateBit     (int track, size_t bitIndex, size_t & byteIdx, int & shift) const;
 
-    string                m_filePath;
-    vector<vector<Byte>>  m_trackBits;
-    vector<size_t>        m_trackBitCounts;
-    vector<bool>          m_trackDirty;
-    vector<bool>          m_trackChangedByWriter;
-    vector<bool>          m_trackGuestWritten;
-    vector<int>           m_quarterTrackMap;
-    vector<TrackKind>     m_slotKind;
-    vector<FluxTrack>     m_fluxTracks;
-    uint64_t              m_layoutGeneration    = 0;
-    IPendingWriteOwner *  m_pendingWriteOwner   = nullptr;
-    vector<DamagedTrack>  m_damagedTracks;
-    DiskFormat            m_format              = DiskFormat::Dsk;
-    bool                  m_loaded              = false;
-    bool                  m_dirty               = false;
-    bool                  m_imageWriteProtected = false;
-    bool                  m_userWriteProtected  = false;
-    bool                  m_fileReadOnly        = false;
-    bool                  m_fileNoPermission    = false;
-    bool                  m_sourceCrcMismatch   = false;
-    vector<Byte>          m_rawSourceBytes;
-    WozMetadata           m_wozMetadata;
-    vector<uint64_t>      m_trackGeneration;
-    uint64_t              m_imageId             = 0;
-    uint64_t              m_lastGeneration      = 0;
+    // Returns the quarter track a write to `slot` was centered on, or with no
+    // such write, the whole track that maps to it, else the middle of the
+    // quarter tracks that map to it. -1 for none.
+    int      GetSlotCenter    (int slot) const;
+
+    // Whether every quarter track that maps to `slot` is within one of
+    // `quarterTrack`, so a write there overwrites all of them.
+    bool     IsSlotWithinBand (int slot, int quarterTrack) const;
+
+    // Adds a slot with a copy of `fromSlot`, or a blank one where it is -1.
+    int      CreateWriteSlot  (int fromSlot, size_t blankBitCount);
+
+    string                         m_filePath;
+    vector<vector<Byte>>           m_trackBits;
+    vector<size_t>                 m_trackBitCounts;
+    vector<bool>                   m_trackDirty;
+    vector<bool>                   m_trackChangedByWriter;
+    vector<bool>                   m_trackGuestWritten;
+    vector<uint64_t>               m_guestWriteCounts;
+    uint64_t                       m_saveCount            = 0;
+    vector<int>                    m_quarterTrackMap;
+    vector<bool>                   m_isWriteCenter;
+    vector<TrackKind>              m_slotKind;
+    vector<FluxTrack>              m_fluxTracks;
+    uint64_t                       m_layoutGeneration     = 0;
+    IPendingWriteOwner           * m_pendingWriteOwner    = nullptr;
+    vector<DamagedTrack>           m_damagedTracks;
+    vector<DamagedQuarterTrack>    m_damagedQuarterTracks;
+    DiskFormat                     m_format               = DiskFormat::Dsk;
+    bool                           m_loaded               = false;
+    bool                           m_dirty                = false;
+    bool                           m_imageWriteProtected  = false;
+    bool                           m_userWriteProtected   = false;
+    bool                           m_fileReadOnly         = false;
+    bool                           m_fileNoPermission     = false;
+    bool                           m_sourceCrcMismatch    = false;
+    vector<Byte>                   m_rawSourceBytes;
+    WozMetadata                    m_wozMetadata;
+    vector<uint64_t>               m_trackGeneration;
+    uint64_t                       m_imageId              = 0;
+    uint64_t                       m_lastGeneration       = 0;
 
     // Filled by SaveState into a sharing writer, on the thread that runs the
     // machine; a plain save never touches it.
-    mutable vector<SharedTrack>  m_sharedTracks;
-    mutable uint64_t             m_sharedImageId = 0;
+    mutable vector<SharedTrack>    m_sharedTracks;
+    mutable uint64_t               m_sharedImageId        = 0;
 };

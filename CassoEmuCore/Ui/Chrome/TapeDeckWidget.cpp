@@ -19,7 +19,6 @@ void TapeDeckWidget::Hide()
     m_captionRect = {};
     m_nameRect    = {};
     m_bandRect    = {};
-    m_railRect    = {};
     m_counterRect = {};
     m_hover       = TapeDeckRegion::None;
     m_hidden      = true;
@@ -49,17 +48,12 @@ bool TapeDeckWidget::UpdateHover (int x, int y)
     TapeDeckRegion  region  = TapeDeckRegion::None;
     bool            moved   = false;
     bool            isNear  = IsNearControls (x, y);
-    bool            wasNear = m_isNear;
+    bool            wasNear = m_magnifier.IsNear();
     int64_t         nowMs   = GetNowMs();
 
 
 
-    if (isNear != m_isNear)
-    {
-        m_presenceFrom = GetPresence (nowMs);
-        m_presenceMs   = nowMs;
-        m_isNear       = isNear;
-    }
+    m_magnifier.SetNear (isNear, nowMs);
 
     m_mouseX = x;
     m_mouseY = y;
@@ -92,7 +86,6 @@ bool TapeDeckWidget::UpdateHover (int x, int y)
 //  drive widgets.
 //
 //      TAPE  [   adventure.wav    ]
-//            [=======.............]
 //            [<<][>][#][o][^]  1:23
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -105,8 +98,12 @@ void TapeDeckWidget::Layout (const RECT & boundsDip, const DxuiDpiScaler & scale
     int   nameX    = x + Scale (kCaptionWidthPx, dpi) + Scale (kCaptionGapXPx, dpi);
     int   nameW    = Scale (kNameWidthPx, dpi);
     int   button   = Scale (kButtonSizePx, dpi);
+    int   gapY     = Scale (kControlsGapYPx, dpi);
     int   gap      = Scale (kButtonGapPx, dpi);
     int   controlY = 0;
+    int   counterW = 0;
+    int   rowW     = 0;
+    int   rowX     = 0;
 
 
 
@@ -115,33 +112,31 @@ void TapeDeckWidget::Layout (const RECT & boundsDip, const DxuiDpiScaler & scale
 
     m_nameRect = { nameX, y, nameX + nameW, y + Scale (kNameHeightPx, dpi) };
 
-    m_railRect.left   = nameX;
-    m_railRect.top    = m_nameRect.bottom + Scale (kRailGapPx, dpi);
-    m_railRect.right  = nameX + nameW;
-    m_railRect.bottom = m_railRect.top + Scale (kRailHeightPx, dpi);
-
     m_captionRect.left   = x;
     m_captionRect.right  = x + Scale (kCaptionWidthPx, dpi);
-    m_captionRect.bottom = m_railRect.bottom + Scale (kCaptionDescentPx, dpi);
+    m_captionRect.bottom = m_nameRect.bottom + Scale (kCaptionDescentPx, dpi);
     m_captionRect.top    = m_captionRect.bottom - Scale (kCaptionHeightPx, dpi);
 
     // The name band, caption included, is the control that opens the picker,
-    // as a drive's band is. It stops at the rail; the controls row is below.
-    m_bandRect = { x, y, nameX + nameW, m_railRect.bottom + Scale (kControlsGapYPx, dpi) / 2 };
+    // as a drive's band is. It stops at the name; the controls row is below.
+    m_bandRect = { x, y, nameX + nameW, m_nameRect.bottom + gapY / 2 };
 
-    // The buttons from the rail's left edge, the counter in what is left of
-    // its width, so the whole recorder is no wider than its name.
-    controlY = m_railRect.bottom + Scale (kControlsGapYPx, dpi);
+    // The buttons and the counter, centered under the name. With no tape
+    // the counter has no width, so the buttons alone are centered.
+    controlY = m_nameRect.bottom + gapY;
+    counterW = (m_view.transport != TapeTransport::Empty) ? Scale (kCounterGapXPx, dpi) + Scale (kCounterWidthPx, dpi) : 0;
+    rowW     = (int) kButtonCount * button + ((int) kButtonCount - 1) * gap + counterW;
+    rowX     = nameX + (nameW - rowW) / 2;
 
     for (size_t i = 0; i < kButtonCount; i++)
     {
-        int  left = nameX + (int) i * (button + gap);
+        int  left = rowX + (int) i * (button + gap);
 
         m_buttons[i] = { left, controlY, left + button, controlY + button };
     }
 
-    m_counterRect = { m_buttons[kButtonCount - 1].right + Scale (kCounterGapXPx, dpi), controlY,
-                      nameX + nameW, controlY + button };
+    m_counterRect = { m_buttons[kButtonCount - 1].right + (counterW > 0 ? Scale (kCounterGapXPx, dpi) : 0), controlY,
+                      m_buttons[kButtonCount - 1].right + counterW, controlY + button };
 
     SetBounds (GetOuterRect());
 }
@@ -211,7 +206,9 @@ RECT TapeDeckWidget::GetOuterRect() const
         return {};
     }
 
-    outer.bottom = m_counterRect.bottom + Scale (kLabelStripPx, m_dpi);
+    // Docked, the label under the nearest control is drawn over whatever is
+    // below the recorder while the row is magnified, and isn't counted in its height.
+    outer.bottom = m_counterRect.bottom + (m_docked ? 0 : Scale (kLabelStripPx, m_dpi));
 
     return outer;
 }
@@ -478,30 +475,11 @@ float TapeDeckWidget::GetMarqueeOffset (int64_t nowMs, int64_t startMs, float pe
 //
 //  GetMagnification
 //
-//  A raised cosine: full size right under the pointer, falling off smoothly
-//  with no corner at either end, so a control grows and shrinks without a
-//  jump as the pointer passes.
-//
 ////////////////////////////////////////////////////////////////////////////////
 
 float TapeDeckWidget::GetMagnification (float distance, float reach)
 {
-    constexpr float  kPi   = 3.14159265f;
-    float            t     = 0.0f;
-
-
-
-    // Either side alike, and nothing past the reach on either side: comparing
-    // the signed distance let every control to the right of the pointer
-    // through, where the cosine comes back up to full size two reaches out.
-    t = (reach > 0.0f) ? fabsf (distance) / reach : 1.0f;
-
-    if (t >= 1.0f)
-    {
-        return 1.0f;
-    }
-
-    return 1.0f + (kMagnifyMax - 1.0f) * 0.5f * (1.0f + cosf (kPi * t));
+    return DxuiMagnifiedRow::GetMagnification (distance, reach, kMagnifyMax);
 }
 
 
@@ -519,29 +497,7 @@ float TapeDeckWidget::GetMagnification (float distance, float reach)
 
 bool TapeDeckWidget::IsMagnifying() const
 {
-    return m_isNear || GetPresence (GetNowMs()) > 0.0f;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  GetPresence
-//
-//  How strongly the magnification applies, 0 to 1: ramping up after the
-//  pointer arrives and down after it leaves.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-float TapeDeckWidget::GetPresence (int64_t nowMs) const
-{
-    float  step = (float) (nowMs - m_presenceMs) / (float) kMagnifyFadeMs;
-
-
-
-    return clamp (m_presenceFrom + (m_isNear ? step : -step), 0.0f, 1.0f);
+    return m_magnifier.IsActive (GetNowMs());
 }
 
 
@@ -552,11 +508,12 @@ float TapeDeckWidget::GetPresence (int64_t nowMs) const
 //
 //  IsNearControls
 //
-//  Over the controls row as it is drawn right now -- magnified and spread,
-//  which reaches past the resting row -- or above it where a magnified
-//  control stands, or over the label strip under it. Measured against the
-//  resting row instead, moving onto an end control that had grown out past
-//  the row's edge dropped the magnification under the pointer.
+//  Before the row magnifies, over the resting controls only, so the name
+//  above them stays a target. Once it magnifies, over the controls as drawn
+//  -- magnified and spread, which reaches past the resting row -- or above
+//  it where a magnified control stands, or over the label strip under it.
+//  Measured against the resting row then, moving onto an end control that
+//  had grown out past the row's edge dropped the magnification.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -567,8 +524,8 @@ bool TapeDeckWidget::IsNearControls (int x, int y) const
     int         button = m_buttons[0].bottom - m_buttons[0].top;
     int         left   = m_buttons[0].left;
     int         right  = m_counterRect.right;
-    int         top    = m_buttons[0].top - (int) ((kMagnifyMax - 1.0f) * (float) button);
-    int         bottom = m_counterRect.bottom + Scale (kLabelStripPx, m_dpi);
+    int         top    = m_buttons[0].top - (m_magnifier.IsNear() ? (int) ((kMagnifyMax - 1.0f) * (float) button) : 0);
+    int         bottom = m_counterRect.bottom + (m_docked ? 0 : Scale (kLabelStripPx, m_dpi));
 
 
 
@@ -593,33 +550,26 @@ bool TapeDeckWidget::IsNearControls (int x, int y) const
 //
 //  ComputeControlRects
 //
-//  The buttons and the counter as drawn this moment: each scaled by how near
-//  the pointer is to it, then laid side by side again so they spread apart
-//  rather than overlap, the row centered where it stands and every control
-//  standing on the row's bottom edge. At rest this is exactly the layout.
+//  The buttons and the counter as drawn this moment: magnified as a row
+//  centered where it is, every control on the row's bottom edge. At rest
+//  this is exactly the layout.
 //
 //  The row stays where it is as the pointer moves along it. The reach is
-//  exactly two pitches, and raised cosines that far apart at that spacing add
-//  up to the same total wherever the pointer stands -- so the row's width,
-//  and with it a centered row's position, does not change; only the controls
-//  within it grow and shrink. Anchoring the row to the pointer instead slid
-//  the whole row a few pixels as the pointer crossed each control.
+//  exactly two pitches, so the row's width, and with it a centered row's
+//  position, does not change; only the controls within it grow and shrink.
+//  Anchoring the row to the pointer instead slid the whole row a few pixels
+//  as the pointer crossed each control.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void TapeDeckWidget::ComputeControlRects (int64_t nowMs, ControlBox (& rects)[kButtonCount + 1], float (& scales)[kButtonCount + 1]) const
 {
-    constexpr size_t  kCount         = kButtonCount + 1;
-    RECT              base[kCount]   = {};
-    float             widths[kCount] = {};
-    float             gaps[kCount]   = {};
-    float             presence       = GetPresence (nowMs);
-    float             pitch          = (float) (m_buttons[1].left - m_buttons[0].left);
-    float             reach          = pitch * kMagnifyReachPitches;
-    float             total          = 0.0f;
-    float             center         = (float) (m_buttons[0].left + m_counterRect.right) * 0.5f;
-    float             x              = 0.0f;
-    float             bottom         = (float) m_counterRect.bottom;
+    constexpr size_t           kCount        = kButtonCount + 1;
+    RECT                       base[kCount]  = {};
+    DxuiMagnifiedItem          items[kCount] = {};
+    DxuiMagnifiedSpan          spans[kCount] = {};
+    DxuiMagnifiedRow::Options  options;
+    float                      bottom        = (float) m_counterRect.bottom;
 
 
 
@@ -632,23 +582,20 @@ void TapeDeckWidget::ComputeControlRects (int64_t nowMs, ControlBox (& rects)[kB
 
     for (size_t i = 0; i < kCount; i++)
     {
-        float  cx    = (float) (base[i].left + base[i].right) * 0.5f;
-        float  full  = GetMagnification ((float) m_mouseX - cx, reach);
-
-        scales[i] = 1.0f + (full - 1.0f) * presence;
-        widths[i] = (float) (base[i].right - base[i].left) * scales[i];
-        gaps[i]   = (i + 1 < kCount) ? (float) (base[i + 1].left - base[i].right) : 0.0f;
-        total    += widths[i] + gaps[i];
+        items[i] = { (float) base[i].left, (float) (base[i].right - base[i].left), kMagnifyMax };
     }
 
-    x = center - total * 0.5f;
+    options.reach  = (float) (m_buttons[1].left - m_buttons[0].left) * kMagnifyReachPitches;
+    options.anchor = DxuiMagnifiedRow::Anchor::Center;
+
+    DxuiMagnifiedRow::Lay (items, (float) m_mouseX, m_magnifier.GetStrength (nowMs), options, spans);
 
     for (size_t i = 0; i < kCount; i++)
     {
-        float  height = (float) (base[i].bottom - base[i].top) * scales[i];
+        float  height = (float) (base[i].bottom - base[i].top) * spans[i].scale;
 
-        rects[i] = { x, bottom - height, x + widths[i], bottom };
-        x       += widths[i] + gaps[i];
+        scales[i] = spans[i].scale;
+        rects[i]  = { spans[i].left, bottom - height, spans[i].left + spans[i].width, bottom };
     }
 }
 
@@ -779,6 +726,7 @@ void TapeDeckWidget::Paint (
     ControlBox          rects[kButtonCount + 1]  = {};
     float               scales[kButtonCount + 1] = {};
     const ControlBox  & counterBox = rects[kButtonCount];
+    bool                clipPushed = false;
 
 
 
@@ -786,19 +734,25 @@ void TapeDeckWidget::Paint (
 
     BAIL_OUT_IF (m_hidden, S_OK);
 
+    if (m_hasTextClip)
+    {
+        hr = text.PushClipRect ((float) m_textClip.left, (float) m_textClip.top,
+                                (float) (m_textClip.right  - m_textClip.left),
+                                (float) (m_textClip.bottom - m_textClip.top));
+        clipPushed = SUCCEEDED (hr);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
+
     ComputeControlRects (GetNowMs(), rects, scales);
 
-    // The highlight spans the name and the rail under it, not the caption,
-    // as a drive's spans its name and head bar.
+    // The highlight spans the name, not the caption.
     if (m_hover == TapeDeckRegion::Name)
     {
         painter.FillRect ((float) m_nameRect.left, (float) m_nameRect.top,
                           (float) (m_nameRect.right - m_nameRect.left),
-                          (float) (m_railRect.bottom - m_nameRect.top),
+                          (float) (m_nameRect.bottom - m_nameRect.top),
                           theme.buttonHover);
     }
-
-    PaintRail (painter, theme);
 
     hr = text.DrawString (kCaption,
                           (float) m_captionRect.left, (float) m_captionRect.top,
@@ -811,7 +765,7 @@ void TapeDeckWidget::Paint (
     PaintName (text, name, hasTape && m_view.loadingPath.empty() ? theme.driveLabel : theme.dropdownAccel);
 
     // The controls go last, in front. A magnified control stands up over the
-    // rail and the name, and stands on the band's own color so what it covers
+    // name, and stands on the band's own color so what it covers
     // does not show through its mark.
     for (size_t i = 0; i <= kButtonCount; i++)
     {
@@ -841,14 +795,17 @@ void TapeDeckWidget::Paint (
     // The nearest control's label shows under it while the pointer is near
     // the row. One label only: under a magnified row, several at once
     // would run into each other.
-    if (m_isNear)
+    if (m_magnifier.IsNear())
     {
         size_t  nearest = 0;
         float   best    = FLT_MAX;
         float   labelW  = (float) Scale (kLabelWidthPx, m_dpi);
         float   cx      = 0.0f;
+        float   labelH  = (float) Scale (kLabelStripPx, m_dpi);
+        float   labelY  = 0.0f;
 
-        for (size_t i = 0; i <= kButtonCount; i++)
+        // The counter has a label only while a tape is in.
+        for (size_t i = 0; i < (hasTape ? kButtonCount + 1 : kButtonCount); i++)
         {
             const RECT &  baseBox  = (i < kButtonCount) ? m_buttons[i] : m_counterRect;
             float         distance = fabsf ((float) m_mouseX - (float) (baseBox.left + baseBox.right) * 0.5f);
@@ -862,47 +819,26 @@ void TapeDeckWidget::Paint (
 
         cx = (rects[nearest].left + rects[nearest].right) * 0.5f;
 
+        // Docked, the label goes above the magnified control: under it is
+        // the window's bottom edge.
+        labelY = m_docked ? rects[nearest].top - labelH : (float) m_counterRect.bottom;
+
         hr = text.DrawString (GetControlLabel (nearest),
-                              cx - labelW * 0.5f, (float) m_counterRect.bottom,
-                              labelW, (float) Scale (kLabelStripPx, m_dpi),
+                              cx - labelW * 0.5f, labelY,
+                              labelW, labelH,
                               theme.driveLabel, kLabelFontDip * dipScale, kFontFamily,
                               DxuiTextRenderer::HAlign::Center, DxuiTextRenderer::VAlign::Center);
         IGNORE_RETURN_VALUE (hr, S_OK);
     }
 
 Error:
-    return;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  PaintRail
-//
-//  The drive rail's track, filled from the left as far as the tape has run.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void TapeDeckWidget::PaintRail (IDxuiPainter & painter, const CassoTheme & theme)
-{
-    float  left   = (float) m_railRect.left;
-    float  top    = (float) m_railRect.top;
-    float  width  = (float) (m_railRect.right - m_railRect.left);
-    float  height = (float) (m_railRect.bottom - m_railRect.top);
-    float  filled = width * GetProgress (m_view);
-
-
-
-    painter.FillRect (left, top, width, height, theme.ledIdle);
-    painter.FillRect (left, top, width, height, DxuiColor::ScaleAlpha (theme.driveLabel, kRailTrackAlpha));
-
-    if (filled > 0.0f)
+    if (clipPushed)
     {
-        painter.FillRect (left, top, filled, height, DxuiColor::ScaleAlpha (theme.ledActive, kRailFillAlpha));
+        hr = text.PopClipRect();
+        IGNORE_RETURN_VALUE (hr, S_OK);
     }
+
+    return;
 }
 
 

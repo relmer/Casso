@@ -99,7 +99,7 @@ namespace DebuggerWindowFileDropTests
     public:
         FileDropWindow (const CassoTheme & theme, IDebuggerWindowHost & host)
         {
-            m_theme = &theme;
+            m_look.SetTheme (&theme);
             m_host  = &host;
         }
 
@@ -112,8 +112,6 @@ namespace DebuggerWindowFileDropTests
         using DebuggerWindow::ShowPane;
         using DebuggerWindow::IsPaneShown;
         using DebuggerWindow::GetViewMenuPanes;
-        using DebuggerWindow::GetPaneLayout;
-        using DebuggerWindow::EditPaneLayout;
         using DebuggerWindow::ShowMessageBox;
 
         //  The message box of a load, which returns `answer`.

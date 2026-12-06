@@ -300,7 +300,7 @@ void DxuiOrbitControl::Tick (int64_t nowMs)
 
 void DxuiOrbitControl::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
 {
-    m_dpi = scaler.GetDpi();
+    m_scaler = scaler;
     SetBounds (boundsDip);
 }
 

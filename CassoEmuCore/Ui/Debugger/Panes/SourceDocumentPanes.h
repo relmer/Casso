@@ -25,16 +25,16 @@ class SourcePane;
 class SourceDocumentPane : public IDebuggerPane
 {
 public:
-    SourceDocumentPane (IDebuggerPaneHost & host, SourceDocumentGroup & group, int slot);
+    SourceDocumentPane (const DebuggerPaneParts & parts, SourceDocumentGroup & group, int slot);
     ~SourceDocumentPane() override;
 
-    SourcePane                     & GetModel       () const { return *m_model; }
-    DxuiTextView                   * GetView        () const { return m_view; }
-    DxuiToolbar                    * GetBar         () const { return m_bar.GetBar(); }
-    DxuiActionBanner               * GetBanner      () const { return m_banner; }
-    DebuggerPaneFrame              * GetFrame       () const { return m_frame.get(); }
-    bool                             IsShown        () const { return m_isShown; }
-    bool                             IsBannerShown  () const { return m_isBannerShown; }
+    SourcePane         & GetModel      () const { return *m_model; }
+    DxuiTextView       * GetView       () const { return m_view; }
+    DxuiToolbar        * GetBar        () const { return m_bar.GetBar(); }
+    DxuiInfoBar        * GetBanner     () const { return m_banner; }
+    DebuggerPaneFrame  * GetFrame      () const { return m_frame.get(); }
+    bool                 IsShown       () const { return m_isShown; }
+    bool                 IsBannerShown () const { return m_isBannerShown; }
 
     //  Takes the snapshot with the file, the macro level and the heat the
     //  group has now, and updates the tab; true when the document or its
@@ -44,38 +44,48 @@ public:
     //  Whether the text or the banner is under a point while visible.
     bool                             Contains       (POINT atDip) const;
 
-    const std::wstring             & GetId          () const override;
-    std::wstring                     GetTitle       () const override { return m_title; }
-    void                             CreateControls () override;
-    void                             Configure      () override;
-    bool                             TryGetOpened   (bool & isOpened) const override { isOpened = m_isShown; return true; }
-    bool                             IsFixed        () const override { return false; }
-    std::optional<int>               GetViewMenuRank (const DebuggerViewSnapshot * snapshot) const override;
-    void                             AddToDock      (DxuiDockSite & dock) override;
-    IDxuiControl                   * GetContent     () const override;
-    std::vector<IDxuiControl *>      GetControls    () const override;
-    DxuiTextView                   * GetFindView    () const override { return m_view; }
-    DebuggerPaneFrame              * GetFindFrame   () const override { return m_frame.get(); }
-    std::vector<DxuiToolbar *>       GetBars        () const override { return { m_bar.GetBar() }; }
-    std::optional<PaneColorKeySpec>  GetColorKey    () const override;
-    void                             SetTextZoom    (float zoom) override;
-    void                             PlaceBar       () override { m_bar.Place(); }
-    bool                             RouteBarMouse  (const DxuiMouseEvent & ev) override { return m_bar.RouteMouse (ev); }
-    bool                             TryGetHeatTip  (POINT clientPx, DxuiTip & tip) const;
+    const std::wstring               & GetId           () const override;
+    std::wstring                       GetTitle        () const override { return m_title; }
+    void                               CreateControls  () override;
+    void                               Configure       () override;
+    bool                               TryGetOpened    (bool & isOpened) const override { isOpened = m_isShown; return true; }
+    bool                               IsFixed         () const override { return false; }
+    std::optional<int>                 GetViewMenuRank (const DebuggerViewSnapshot * snapshot) const override;
+    void                               AddToDock       (DxuiDockSite & dock) override;
+    IDxuiControl                     * GetContent      () const override;
+    std::vector<IDxuiControl *>        GetControls     () const override;
+    DxuiTextView                     * GetFindView     () const override { return m_view; }
+    DebuggerPaneFrame                * GetFindFrame    () const override { return m_frame.get(); }
+    std::vector<DxuiToolbar *>         GetBars         () const override { return { m_bar.GetBar() }; }
+    std::optional<PaneColorKeySpec>    GetColorKey     () const override;
+    void                               SetTextZoom     (float zoom) override;
+    void                               PlaceBar        () override { m_bar.Place(); }
+    bool                               RouteBarMouse   (const DxuiMouseEvent & ev) override { return m_bar.RouteMouse (ev); }
+    bool                               TryGetHeatTip   (POINT clientPx, DxuiTip & tip) const;
 
     //  Whether the tab has the PC's marker: at a stop, whether the PC is in
     //  the file; while running, as at the last stop, so a running machine
     //  doesn't change the tab's width or move the tabs after it.
-    static bool  HasPcMark (bool hadMark, bool isPaused, bool isPcInFile) { return isPaused ? isPcInFile : hadMark; }
-    void                             AddContentMenuItems (POINT clientPx, PaneMenuItems & items) override;
+    static bool  HasPcMark           (bool hadMark, bool isPaused, bool isPcInFile) { return isPaused ? isPcInFile : hadMark; }
+    void         AddContentMenuItems (POINT clientPx, PaneMenuItems & items) override;
 
 private:
+    IDebuggerWindowHost * const         & m_windowHost;
+    DxuiWindow                          & m_paneWindow;
+    IPaneViews                          & m_paneViews;
+    IPaneBars                           & m_paneBars;
+    IPaneRouting                        & m_paneRouting;
+    IPaneTabs                           & m_paneTabs;
+    IPaneNavigator                      & m_paneNavigator;
+    IPaneCommands                       & m_paneCommands;
+    const LatestSnapshot                & m_latest;
+    const DebuggerPaneLook              & m_look;
     SourceDocumentGroup                 & m_group;
     int                                   m_slot          = 0;
     std::wstring                          m_id;
     PaneBarSlot                           m_bar;
     DxuiTextView                        * m_view          = nullptr;
-    DxuiActionBanner                    * m_banner        = nullptr;
+    DxuiInfoBar                         * m_banner        = nullptr;
     std::unique_ptr<SourcePane>           m_model;
     std::unique_ptr<DebuggerPaneFrame>    m_frame;
     bool                                  m_isShown       = false;
@@ -83,6 +93,8 @@ private:
     bool                                  m_hasPcMark     = false;
     std::wstring                          m_bannerKey;
     std::wstring                          m_title         = L"Source";
+    uint32_t                              m_pcArrowArgb   = 0;
+    std::shared_ptr<const DxuiIconImage>  m_pcArrow;
 };
 
 
@@ -105,7 +117,7 @@ private:
 class SourceDocumentGroup
 {
 public:
-    explicit SourceDocumentGroup (IDebuggerPaneHost & host);
+    explicit SourceDocumentGroup (const DebuggerPaneParts & parts);
     ~SourceDocumentGroup();
 
     SourceDocumentGroup (const SourceDocumentGroup &)             = delete;
@@ -129,6 +141,8 @@ public:
     //  group with `activate`, and scrolled so `line` is at its top when one
     //  is given; and a document closed.
     void                             Open           (int fileId, int line, bool activate);
+    void                             Activate       (int slot);
+    bool                             IsFocusKept    (int slot) const;
     void                             Close          (int slot);
 
     //  A disassembly line was selected: its source line is selected in its
@@ -151,8 +165,13 @@ public:
     std::string                      FormatOpen     (const std::function<std::string (int fileId)> & nameOf);
     void                             SetSaved       (std::vector<SourceDocuments::Saved> saved) { m_saved = std::move (saved); }
 
-    //  A source to match against the debug file once it loads.
-    void                             SetPendingLoose (const std::wstring & path) { m_pendingLoose = path; }
+    //  SYM LOAD of a file the user picks, a source given then matched against
+    //  it once it loads.
+    void                             OpenSymbolFile  (const std::wstring & thenShow = std::wstring());
+
+    //  A debug file the user loads: its document opens and comes to the front
+    //  as soon as it loads, running or paused.
+    void                             ShowNextLoad    ();
 
     //  A source file the user opens; a file with no debug file record; a
     //  dropped source matched against the loaded debug file; and a loose
@@ -161,6 +180,8 @@ public:
     void                             OpenLooseFile  (const std::wstring & path, const std::string & text, bool isSource);
     void                             ShowDropped    (const std::wstring & path);
     void                             LoadSymbolsFor (int slot);
+    void                             BrowseForSource();
+    void                             FollowFocus    ();
     bool                             IsLoose        (int slot) const;
 
     //  One choice for every document: the body's file comes forward, or the
@@ -171,10 +192,24 @@ private:
     static constexpr int  kFirstLooseFileId = 1 << 20;
 
     void                             FollowPc       (const DebuggerViewSnapshot & snapshot);
+    void                             ShowLoad       (const DebuggerViewSnapshot & snapshot);
     void                             Restore        (const DebuggerViewSnapshot & snapshot);
     int                              GetSlotAt      (POINT atDip) const;
+    void                             HoverGutters   (POINT atDip, int dragSlot);
 
-    IDebuggerPaneHost                    & m_host;
+    //  The document of a file open on its own, given to the record it matched.
+    void                             TakeOverLoose  (const std::wstring & path, int fileId);
+
+    IDebuggerWindowHost * const          & m_windowHost;
+    IPaneViews                           & m_paneViews;
+    IPaneLayout                          & m_paneLayout;
+    IPaneRouting                         & m_paneRouting;
+    IPaneFocus                           & m_paneFocus;
+    IPaneTabs                            & m_paneTabs;
+    IPanePlaces                          & m_panePlaces;
+    IPaneCommands                        & m_paneCommands;
+    const LatestSnapshot                 & m_latest;
+    const DebuggerPaneParts              & m_parts;
     std::vector<SourceDocumentPane *>      m_documents;
     SourceDocuments                        m_files;
     std::vector<SourceDocuments::Saved>    m_saved;
@@ -186,6 +221,7 @@ private:
     std::map<int, std::wstring>            m_looseFiles;
     int                                    m_nextLooseId   = kFirstLooseFileId;
     std::wstring                           m_pendingLoose;
+    bool                                   m_isShowingLoad = false;   // the next debug file to load opens its document
     uint64_t                               m_clickMs       = 0;
     POINT                                  m_clickAt       = {};
 };

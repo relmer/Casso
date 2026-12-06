@@ -4,8 +4,10 @@
 #include "HResultAssert.h"
 #include "Config/DiskSettings.h"
 #include "Config/UserConfigStore.h"
+#include "Core/PathResolver.h"
 #include "Debugger/Reverse/DivergenceGate.h"
 #include "Devices/Disk/DiskImageStore.h"
+#include "Devices/Disk/IImageWatcher.h"
 #include "Machines/Apple2/Common/Disk2AudioSource.h"
 #include "Machines/Apple2/Common/NibbleImageCodec.h"
 #include "Shell/CpuCommandDispatcher.h"
@@ -98,6 +100,7 @@ public:
 
 
         shell->machineName = L"Apple2e";
+        AddMachineDefault (*shell);
 
         store.SetImageReader    ([] (const std::string &, std::vector<Byte> & bytes) { bytes = MakeImage(); return S_OK; });
         store.SetIdentityReader ([] (const std::string &) { return ImageIdentity(); });
@@ -215,7 +218,7 @@ public:
         machine.SoftReset();
 
         Assert::IsTrue (store.GetImage (6, s_kRemountDrive) == image, L"the same disk is in the drive");
-        Assert::IsTrue (machine.GetRefs().diskController->GetDisk (s_kRemountDrive) == image, L"and the drive is on it");
+        Assert::IsTrue (machine.GetRefs().diskController->GetDrive (s_kRemountDrive).GetDisk() == image, L"and the drive is on it");
         Assert::IsTrue (image->IsDirty(), L"with the guest's write");
     }
 
@@ -256,7 +259,7 @@ public:
         machine.SoftReset();
 
         Assert::IsTrue (store.GetImage (6, s_kRemountDrive) == image, L"the disk that loaded is in the drive");
-        Assert::IsTrue (machine.GetRefs().diskController->GetDisk (s_kRemountDrive) == image, L"and the drive is on it");
+        Assert::IsTrue (machine.GetRefs().diskController->GetDrive (s_kRemountDrive).GetDisk() == image, L"and the drive is on it");
     }
 
 
@@ -280,7 +283,7 @@ public:
         image = store.GetImage (6, s_kRemountDrive);
         image->WriteBit (0, s_kRemountBitIndex, image->ReadBit (0, s_kRemountBitIndex) ^ 1);
 
-        AssertFailed (store.FlushAll(), L"the switch's save fails");
+        AssertFailed (store.GetFlusher().FlushAll(), L"the switch's save fails");
         machine.PowerCycle();
 
         {
@@ -292,7 +295,7 @@ public:
         }
 
         Assert::IsTrue (store.GetImage (6, s_kRemountDrive) == image, L"the same disk is in the drive");
-        Assert::IsTrue (machine.GetRefs().diskController->GetDisk (s_kRemountDrive) == image, L"and the drive is on it");
+        Assert::IsTrue (machine.GetRefs().diskController->GetDrive (s_kRemountDrive).GetDisk() == image, L"and the drive is on it");
         Assert::IsTrue (image->IsDirty(), L"with the guest's write");
         Assert::AreEqual (1, notices.count, L"one notice");
     }
@@ -616,6 +619,7 @@ public:
 
 
         shell->machineName = L"Apple2e";
+        AddMachineDefault (*shell);
 
         store.SetImageReader    ([] (const std::string &, std::vector<Byte> & bytes) { bytes = MakeImage(); return S_OK; });
         store.SetIdentityReader ([] (const std::string &) { return ImageIdentity(); });
@@ -640,7 +644,7 @@ public:
             manager.EjectDiskInSlot6 (s_kRemountDrive);
             whileAsked = ReadRememberedPath (*shell);
 
-            store.ResolvePendingChange (6, s_kRemountDrive, ChangeAction::Discard, "");
+            store.GetChangeActions().ResolvePendingChange (6, s_kRemountDrive, ChangeAction::Discard, "");
             afterAnswer = ReadRememberedPath (*shell);
 
             store.SetBayChangeSink (nullptr);
@@ -788,7 +792,7 @@ public:
     {
         RunSameFileRemount ([] (DiskManager & manager, TestMachine & machine)
         {
-            AssertSucceeded (machine.GetDiskStore().FlushAll(), L"the switch's save");
+            AssertSucceeded (machine.GetDiskStore().GetFlusher().FlushAll(), L"the switch's save");
             machine.PowerCycle();
             manager.MountCommandLineDisks (s_kRemountPath, "");
         });
@@ -932,6 +936,18 @@ private:
     static bool IsDoorClosing (DriveWidgetState::Door door)
     {
         return door == DriveWidgetState::Door::Closing || door == DriveWidgetState::Door::Closed;
+    }
+
+
+    //  Puts the machine's default config in the shell's file system. The
+    //  saved disk paths are read and written only for a machine that has one.
+    static void AddMachineDefault (Shell & shell)
+    {
+        std::filesystem::path  folder = PathResolver::GetDataFolder() / L"Machines" / shell.machineName;
+
+
+
+        AssertSucceeded (shell.fs.WriteAllText ((folder / (shell.machineName + L".json")).wstring(), "{}"), L"the machine's default config");
     }
 
 

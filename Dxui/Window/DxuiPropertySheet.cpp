@@ -24,6 +24,24 @@ static constexpr int  s_kWheelLines        = 3;     // lines per wheel notch
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ~DxuiPropertySheet
+//
+//  The tab strip, the buttons and the pages are in the window's tree, so the
+//  window goes before they do.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiPropertySheet::~DxuiPropertySheet()
+{
+    DestroyBackend();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  OnCreate
 //
 //  Let the subclass add its pages, then build the tab strip (from the page
@@ -59,6 +77,7 @@ void DxuiPropertySheet::OnCreate()
     m_apply  = CreateChild<DxuiButton> (L"Apply");
 
     m_ok->SetCommandId     (IDOK);
+    m_ok->SetEnabled       (m_confirmable);
     m_cancel->SetCommandId (IDCANCEL);
     m_apply->SetCommandId  (DxuiButtonRow::kApplyCommandId);
 
@@ -69,7 +88,7 @@ void DxuiPropertySheet::OnCreate()
     // Apply commits without closing; Cancel runs OnCancel then closes. Cancel
     // is wired explicitly (not left to the dialog auto-wire) so OnCancel fires
     // on both the button and Escape (which triggers the IDCANCEL button).
-    m_ok->SetOnClick     ([this] () { if (OnOk() == S_OK) { EndDialog (IDOK); } });
+    m_ok->SetOnClick     ([this] () { if (m_confirmable && OnOk() == S_OK) { EndDialog (IDOK); } });
     m_apply->SetOnClick  ([this] () { (void) OnApply(); RefreshApplyEnabled(); });
     m_cancel->SetOnClick ([this] () { OnCancel(); EndDialog (IDCANCEL); });
 
@@ -542,6 +561,28 @@ bool DxuiPropertySheet::OnDialogTabSwitch (bool backward)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SetConfirmable
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiPropertySheet::SetConfirmable (bool confirmable)
+{
+    m_confirmable = confirmable;
+
+    if (m_ok != nullptr)
+    {
+        m_ok->SetEnabled (confirmable);
+    }
+
+    RefreshApplyEnabled();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  RefreshApplyEnabled
 //
 //  Apply is enabled iff at least one page is dirty.
@@ -565,7 +606,7 @@ void DxuiPropertySheet::RefreshApplyEnabled()
 
     if (m_apply != nullptr)
     {
-        m_apply->SetEnabled (anyDirty);
+        m_apply->SetEnabled (anyDirty && m_confirmable);
     }
 }
 
@@ -693,7 +734,7 @@ HRESULT DxuiPropertySheet::MeasureTabLabelDip (
 
     outWidthDip = 0.0f;
 
-    hr = text.MeasureStringWeighted (label.c_str(), DxuiTabStrip::kLabelFontDip, DxuiTheme::kBodyFace, DxuiFontWeight::SemiBold, outWidthDip, heightDip);
+    hr = text.MeasureStringWeighted (label.c_str(), DxuiTabStrip::kLabelFontDip, DxuiTabStrip::GetLabelFace(), DxuiFontWeight::SemiBold, outWidthDip, heightDip);
     CHRA (hr);
 
 Error:
@@ -772,6 +813,7 @@ void DxuiPropertySheet::Layout (const RECT & boundsPx, const DxuiDpiScaler & sca
     m_lastBoundsPx = boundsPx;
     m_lastScaler   = scaler;
     m_haveLayout   = true;
+    m_tabsMeasured = GetTextRenderer() != nullptr;
 
     if (m_tabs != nullptr)
     {
@@ -804,7 +846,6 @@ void DxuiPropertySheet::Layout (const RECT & boundsPx, const DxuiDpiScaler & sca
         m_tabs->SetTabs     (std::move (tabs));
         m_tabs->SetSelected (TabIndexOfPage (m_active));
         m_tabs->Layout      (strip, scaler);
-        m_tabs->SetDpi      (scaler.GetDpi());
     }
 
     page.top     = boundsPx.top + tabH;
@@ -858,8 +899,7 @@ void DxuiPropertySheet::Layout (const RECT & boundsPx, const DxuiDpiScaler & sca
 
         for (i = 0; i < n; ++i)
         {
-            vis[i].btn->Layout (rects[i]);
-            vis[i].btn->SetDpi  (scaler.GetDpi());
+            vis[i].btn->Layout (rects[i], scaler);
         }
     }
 }
@@ -1245,11 +1285,45 @@ SIZE DxuiPropertySheet::GetMaxClientSizePx() const
             continue;
         }
 
-        contentPx.cx = std::max (contentPx.cx, (LONG) m_pages[i]->GetContentWidthPx());
+        contentPx.cx = std::max ({ contentPx.cx, (LONG) m_pages[i]->GetContentWidthPx(), (LONG) m_pages[i]->GetMinContentWidthPx() });
         contentPx.cy = std::max (contentPx.cy, (LONG) m_pages[i]->GetContentHeightPx());
     }
 
     return ComputeMaxClientSizePx (designPx, contentPx, m_lastBoundsPx.top, m_lastScaler);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetTabsWidthPx
+//
+//  The strip width every tab fits in: the tabs edge to edge with the
+//  content pad on both sides.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DxuiPropertySheet::GetTabsWidthPx() const
+{
+    std::vector<DxuiSheetTab>  measure;
+    std::vector<RECT>          rects;
+    int                        right = 0;
+    size_t                     i     = 0;
+
+
+
+    MeasureTabs (measure);
+    rects.resize (measure.size());
+    LayoutTabRects ({ 0, 0, 0, 0 }, m_lastScaler, measure, rects);
+
+    for (i = 0; i < rects.size(); ++i)
+    {
+        right = std::max (right, (int) rects[i].right);
+    }
+
+    return right + m_lastScaler.ToPx (s_kContentPadDip);
 }
 
 
@@ -1272,6 +1346,69 @@ bool DxuiPropertySheet::TryGetMaxClientSizePx (SIZE & outSizePx) const
     }
 
     outSizePx = GetMaxClientSizePx();
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TryGetMinClientSizePx
+//
+//  Wide enough for the widest page's minimum content width with the content
+//  inset on both sides; no height limit beyond the fixed one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiPropertySheet::TryGetMinClientSizePx (SIZE & outSizePx) const
+{
+    int     widest = 0;
+    int     pad    = m_lastScaler.ToPx (s_kContentPadDip);
+    size_t  i      = 0;
+
+
+
+    for (i = 0; i < m_pages.size(); ++i)
+    {
+        if (m_present[i])
+        {
+            widest = std::max (widest, m_pages[i]->GetMinContentWidthPx());
+        }
+    }
+
+    if (!m_haveLayout || widest <= 0)
+    {
+        return false;
+    }
+
+    outSizePx = SIZE { pad + widest + pad, 0 };
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TryGetMaxTrackSizePx
+//
+//  The largest client size, widened to fit every tab: a sheet whose tabs
+//  scroll at its opening width can be dragged wider until every tab fits.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiPropertySheet::TryGetMaxTrackSizePx (SIZE & outSizePx) const
+{
+    if (!m_haveLayout)
+    {
+        return false;
+    }
+
+    outSizePx    = GetMaxClientSizePx();
+    outSizePx.cx = std::max (outSizePx.cx, (LONG) GetTabsWidthPx());
     return true;
 }
 
@@ -1342,6 +1479,15 @@ void DxuiPropertySheet::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text,
     size_t          i       = 0;
 
 
+
+    // A layout before the window had a text renderer sized every tab to its
+    // minimum, so the first frame drew the strip without its scroll arrows
+    // and the tabs moved on the next layout. It is laid out again, measured,
+    // before anything is drawn.
+    if (m_haveLayout && !m_tabsMeasured && GetTextRenderer() != nullptr)
+    {
+        Layout (m_lastBoundsPx, m_lastScaler);
+    }
 
     for (i = 0; i < GetChildCount(); ++i)
     {

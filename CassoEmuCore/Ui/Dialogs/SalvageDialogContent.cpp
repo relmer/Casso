@@ -43,7 +43,7 @@ void SalvageDialogContent::SetAssessment (
 
     m_destLine = L"Save as: " + destName + L" (in the same directory)";
 
-    m_warning.SetSeverity (DxuiInfoBanner::Severity::Warning);
+    m_warning.SetSeverity (DxuiInfoBar::Severity::Warning);
     m_warning.SetText (L"Repairing the checksums makes the disk structurally sound, "
                        L"but cannot recover corrupt data within the sectors.");
 
@@ -175,7 +175,7 @@ void SalvageDialogContent::Paint (IDxuiPainter & painter, IDxuiTextRenderer & te
     // Match every other dialog: labels draw at the theme's body size, scaled
     // into pixels. Drawing at a raw DIP size renders correctly only at 100%.
     DxuiFontHandle    body       = theme.BodyFont();
-    const wchar_t   * face       = (body.face != nullptr) ? body.face : DxuiTheme::kBodyFace;
+    const wchar_t   * face       = (body.face != nullptr) ? body.face : DxuiTheme::GetUiFace();
     float             fontPx     = m_scaler.ToPxf (body.sizeDip);
     float             lineH      = static_cast<float> (m_scaler.ToPx (s_kLineDip));
     float             gap        = static_cast<float> (m_scaler.ToPx (s_kGapDip));
@@ -247,6 +247,6 @@ void SalvageDialogContent::Paint (IDxuiPainter & painter, IDxuiTextRenderer & te
     bannerRect.bottom = static_cast<int> (y + bannerH);
 
     m_warning.SetRect (bannerRect);
-    m_warning.SetDpi (m_scaler.GetDpi());
+    m_warning.Layout (m_warning.GetBounds(), m_scaler);
     m_warning.Paint (painter, text, theme);
 }

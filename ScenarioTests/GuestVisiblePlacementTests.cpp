@@ -1,12 +1,17 @@
 #include "Pch.h"
+#include "Devices/Disk/DiskImage.h"
 #include "EhmTestHelper.h"
 #include "FakeDiskFileIo.h"
 #include "FixtureProvider.h"
 #include "GuestSession.h"
+#include "Machines/Apple2/Common/Denibblizer.h"
+#include "Machines/Apple2/Common/NibbleFormat.h"
+#include "Machines/Apple2/Common/SectorDecodeReport.h"
 #include "TestMachine.h"
 #include "Devices/Disk/DiskCommandRunner.h"
+#include "Machines/Apple2/Common/Dos33Skeleton.h"
 #include "Machines/Apple2/Common/Dos33Volume.h"
-#include "Machines/Apple2/Common/NibblizationLayer.h"
+#include "Machines/Apple2/Common/Nibblizer.h"
 #include "Machines/Apple2/Common/ProDosVolume.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
 #include "HResultAssert.h"
@@ -89,8 +94,9 @@ public:
     static constexpr const char *  kLockedRow  = "*A 003 HELLO";
 
     //  What the guest heads its own catalog with. Asserted so that a case
-    //  collecting nothing at all cannot pass the rows test by vacuity.
-    static constexpr const char *  kMasterHeading = "DISK VOLUME 254";
+    //  collecting nothing at all cannot pass the rows test by vacuity. The DOS
+    //  heading is built from the master's VTOC, since the drive's address
+    //  fields have the VTOC's volume number and DOS prints the volume it read.
     static constexpr const char *  kProDosHeading = "/APPLESOFT";
 
     static constexpr size_t  kPayloadBytes  = 512;
@@ -140,6 +146,14 @@ public:
     //  ------------------------------------------------------------------
     //
 
+    static std::string GetMasterHeading (const std::vector<Byte> & image)
+    {
+        constexpr size_t  kVtocOffset = (size_t) (Dos33Skeleton::kVtocTrack * NibbleFormat::kSectorsPerTrack) * NibbleFormat::kSectorByteSize;
+
+        return std::format ("DISK VOLUME {:03}", image[kVtocOffset + Dos33Skeleton::kVtocOffVolumeNumber]);
+    }
+
+
     static CommandLineOptions MakePutOptions (const char * onDiskName, const char * typeName)
     {
         CommandLineOptions  options;
@@ -162,7 +176,10 @@ public:
         io.files[kImagePath]  = image;
         io.stamps[kImagePath] = FileStamp { image.size(), 100 };
         io.files[kHostFile]   = MakePayload();
-        io.stamps[kHostFile]  = FileStamp { kPayloadBytes, 100 };
+
+        //  No time for the host file, so the placed file is undated and the
+        //  guest's row doesn't depend on the time zone.
+        io.stamps[kHostFile]  = FileStamp { kPayloadBytes, 0 };
     }
 
 
@@ -202,8 +219,8 @@ public:
         SectorDecodeReport  report;
         std::vector<Byte>   sectors;
 
-        AssertSucceeded (NibblizationLayer::NibblizeDsk (bytes, image));
-        AssertSucceeded (NibblizationLayer::Denibblize (image, DiskFormat::Dsk, sectors, report));
+        AssertSucceeded (Nibblizer::NibblizeDsk (bytes, image));
+        AssertSucceeded (Denibblizer::Denibblize (image, DiskFormat::Dsk, sectors, report));
 
         return sectors;
     }
@@ -335,7 +352,7 @@ public:
 
         rows = GuestSession::TypeAndCollect (machine, "CATALOG");
 
-        Assert::IsTrue (GuestSession::AnyRowIs (rows, kMasterHeading),
+        Assert::IsTrue (GuestSession::AnyRowIs (rows, GetMasterHeading (master)),
             L"the guest must have printed its own catalog heading, or nothing was cataloged");
 
         GuestSession::AssertTheOnlyRowsMentioning (rows, kPlacedName, kDos33Row);
@@ -416,7 +433,7 @@ public:
         Assert::AreEqual (DiskCommandResult::kNoOutput, put.exitStatus,
             L"placing over a locked file must produce no output");
 
-        Assert::IsTrue (put.diagnostics.find ("is locked on this volume") != std::string::npos,
+        Assert::IsTrue (put.diagnostics.find (": it is locked") != std::string::npos,
             L"and must report the file is locked -- not merely that something went wrong");
 
         Assert::IsTrue (put.diagnostics.find (kLockedFile) != std::string::npos,
@@ -435,7 +452,7 @@ public:
 
         Assert::AreEqual (size_t (1), newlines,
             L"and as ONE reason: a second line means the refusal reported its cause and then "
-            L"carried on far enough to trip over something else");
+            L"went on far enough to trip over something else");
 
         Assert::IsTrue (io.files[kImagePath] == master,
             L"the image must be byte-for-byte what it was");

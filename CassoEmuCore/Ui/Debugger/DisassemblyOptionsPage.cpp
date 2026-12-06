@@ -134,7 +134,6 @@ RECT DisassemblyOptionsPage::MakeRect (int l, int t, int w, int h)
 
 void DisassemblyOptionsPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
 {
-    UINT                          dpi        = scaler.GetDpi();
     int                           pad        = scaler.ToPx (kPagePadDp);
     int                           rowHeight  = scaler.ToPx (kRowHeightDp);
     int                           rowStep    = rowHeight + scaler.ToPx (kRowGapDp);
@@ -160,15 +159,13 @@ void DisassemblyOptionsPage::Layout (const RECT & rect, const DxuiDpiScaler & sc
         y      = top + row * rowStep;
 
         m_checks[(size_t) i].Layout (MakeRect (x + column * (columnW + columnGap), y, columnW, rowHeight), scaler);
-        m_checks[(size_t) i].SetDpi (dpi);
 
         bottom = std::max (bottom, y + rowStep);
     }
 
     y = bottom + sectionGap;
 
-    m_dimLabel.SetRect (MakeRect (x, y, innerW, rowHeight));
-    m_dimLabel.SetDpi  (dpi);
+    m_dimLabel.Layout (MakeRect (x, y, innerW, rowHeight), scaler);
     y += rowStep;
 
     for (i = 0; i < DisassemblyOptions::kDimCount; i++)
@@ -181,8 +178,7 @@ void DisassemblyOptionsPage::Layout (const RECT & rect, const DxuiDpiScaler & sc
     m_dim.Layout     (MakeRect (x, y, scaler.ToPx (kDimOptionDp) * DisassemblyOptions::kDimCount, rowHeight), scaler);
     y += rowStep + sectionGap;
 
-    m_previewLabel.SetRect (MakeRect (x, y, innerW, rowHeight));
-    m_previewLabel.SetDpi  (dpi);
+    m_previewLabel.Layout (MakeRect (x, y, innerW, rowHeight), scaler);
     y += rowStep;
 
     m_preview.Layout (MakeRect (x, y, innerW, scaler.ToPx (DisassemblyPreview::kHeightDip)), scaler);

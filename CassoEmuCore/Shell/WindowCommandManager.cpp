@@ -5,14 +5,15 @@
 #include "Core/ThreadName.h"
 #include "WindowCommandManager.h"
 
-#include "../AssetBootstrap.h"
 #include "Config/WindowPlacementProfile.h"
 #include "Devices/Tape/TapeImageLoader.h"
 #include "Shell/EmulatorShell.h"
 #include "Devices/Disk/DriveStatus.h"
 #include "Shell/ShellDebugger.h"
 #include "Shell/ClipboardManager.h"
+#include "Shell/DiskMenuRule.h"
 #include "Shell/Components/ShellWindow.h"
+#include "Shell/Components/ShellDrivePickers.h"
 #include "Shell/Components/ShellRenderer.h"
 #include "Shell/Components/ShellChrome.h"
 #include "Shell/Components/ShellDeskScene.h"
@@ -21,13 +22,13 @@
 #include "Shell/Components/ShellTapeDeck.h"
 #include "Shell/Components/ShellAudio.h"
 #include "Shell/Components/ShellDisks.h"
+#include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Shell/Components/ShellPrinter.h"
 #include "Shell/Components/ShellUpdater.h"
 #include "../resource.h"
 #include "../Shell/DiskMru.h"
 #include "../Ui/Dialogs/KeyboardMapText.h"
 #include "Machines/Apple2/Common/AppleKeyboard.h"
-#include "Machines/Apple2/Common/BlankDiskBuilder.h"
 #include "Devices/Printer/PaperRenderer.h"
 #include "Devices/Printer/PngCodec.h"
 #include "Devices/Printer/PrintDelivery.h"
@@ -41,18 +42,26 @@
 #include "Core/UnicodeSymbols.h"
 #include "Ui/Chrome/ChromeMetrics.h"
 #include "Ui/Chrome/DriveWidget.h"
-#include "Ui/Dialogs/CreateDiskDialog.h"
-#include "Ui/FileBrowseModel.h"
+#include "Ui/Dialogs/AttributionsText.h"
 #include "Shell/CpuManager.h"
 #include "Shell/DiskManager.h"
 #include "Shell/MachineManager.h"
-#include "Cassque/Model/KnownFolderStore.h"
-#include "Cassque/Model/LaunchCommand.h"
+#include "CassoExplorer/Model/KnownFolderStore.h"
+#include "CassoExplorer/Model/LaunchCommand.h"
 #include "Config/Win32FileSystem.h"
 #include "Core/LongPath.h"
 #include "Core/PathResolver.h"
 #include "Seams/Win32ProcessLauncher.h"
 #include "Ui/Chrome/TapeDeckWidget.h"
+
+
+
+
+
+//  A command's case in a handler's switch. While IsHandled probes, the case
+//  returns before its body, so a command with a case is found without
+//  running it.
+#define COMMAND_CASE(id)  case id: if (m_isProbing) { return true; }
 
 
 
@@ -192,16 +201,28 @@ WindowCommandRoute WindowCommandManager::GetCommandRoute (int id)
     else if (id >= IDM_MACHINE_RESET  && id <= IDM_MACHINE_ARROWS_PADDLE)   { route = WindowCommandRoute::Machine; }
     else if (id >= IDM_DISK_INSERT1   && id <= IDM_DISK_WP2)                { route = WindowCommandRoute::Disk; }
     else if (id == IDM_DISK_SALVAGE1  || id == IDM_DISK_SALVAGE2)           { route = WindowCommandRoute::Disk; }
-    else if (id == IDM_DISK_OPEN_CASSQUE)                                  { route = WindowCommandRoute::Disk; }
+    else if (id == IDM_DISK_OPEN_CASSO_EXPLORER)                            { route = WindowCommandRoute::Disk; }
+    else if (id == IDM_DISK_INSPECT1  || id == IDM_DISK_INSPECT2)           { route = WindowCommandRoute::Disk; }
+    else if (id == IDM_DISK_THUMBNAIL1 || id == IDM_DISK_THUMBNAIL2)        { route = WindowCommandRoute::Disk; }
+    else if (id >= IDM_DISK_INSERT3   && id <= IDM_DISK_THUMBNAIL3)         { route = WindowCommandRoute::Disk; }
     else if (id >= IDM_TAPE_INSERT    && id <= IDM_TAPE_FASTFORWARD)        { route = WindowCommandRoute::Disk; }
     else if (id == IDM_STORAGE_DRIVE2 || id == IDM_STORAGE_RECORDER)        { route = WindowCommandRoute::Disk; }
+    else if (id == IDM_STORAGE_ATTACH_APPLE35 || id == IDM_STORAGE_ATTACH_FLOPPY) { route = WindowCommandRoute::Disk; }
     else if (id >= IDM_VIEW_COLOR     && id <= IDM_VIEW_SETTINGS)           { route = WindowCommandRoute::View; }
     else if (id == IDM_VIEW_DRIVE_STRIP)                                   { route = WindowCommandRoute::View; }
+    else if (id == IDM_VIEW_AUTOHIDE_DRIVES)                               { route = WindowCommandRoute::View; }
+    else if (id == IDM_VIEW_STATUS_BAR)                                    { route = WindowCommandRoute::View; }
+    else if (id == IDM_VIEW_MONITOR_FRAME || id == IDM_VIEW_SWITCH_BAR)    { route = WindowCommandRoute::View; }
+    else if (id == IDM_VIEW_FLOPPIES_ON_DESK || id == IDM_VIEW_HARD_DISKS_ON_DESK) { route = WindowCommandRoute::View; }
+    else if (id == IDM_VIEW_RECORDER_ON_DESK)                              { route = WindowCommandRoute::View; }
+    else if (id == IDM_VIEW_ZOOM_IN || id == IDM_VIEW_ZOOM_OUT)            { route = WindowCommandRoute::View; }
+    else if (id == IDM_VIEW_FLOPPY_PAIR_BESIDE)                            { route = WindowCommandRoute::View; }
     else if (id == IDM_VIEW_FRAME_RATE)                                    { route = WindowCommandRoute::View; }
     else if (id == IDM_VIEW_SCENE_VIEW)                                    { route = WindowCommandRoute::View; }
     else if (id == IDM_VIEW_DEBUGGER)                                      { route = WindowCommandRoute::View; }
     else if (id == IDM_DEBUG_RESTART)                                      { route = WindowCommandRoute::View; }
     else if (id == IDM_VIEW_CONTROLLER_SETTINGS)                           { route = WindowCommandRoute::View; }
+    else if (id == IDM_VIEW_CRT_SETTINGS)                                  { route = WindowCommandRoute::View; }
     else if (id == IDM_DEBUG_SAVE_TRACE)                                   { route = WindowCommandRoute::Machine; }
     else if (id == IDM_PRINTER_DISCARD)                                    { route = WindowCommandRoute::Printer; }
     else if (id == IDM_PRINTER_COPY)                                       { route = WindowCommandRoute::Printer; }
@@ -240,24 +261,93 @@ bool WindowCommandManager::OnCommand (HWND hwnd, int id)
 {
     UNREFERENCED_PARAMETER (hwnd);
 
-    switch (GetCommandRoute (id))
-    {
-        case WindowCommandRoute::File:                OnFileCommand (id);                             break;
-        case WindowCommandRoute::Edit:                OnEditCommand (id);                             break;
-        case WindowCommandRoute::Machine:             OnMachineCommand (id);                          break;
-        case WindowCommandRoute::Disk:                OnDiskCommand (id);                             break;
-        case WindowCommandRoute::View:                OnViewCommand (id);                             break;
-        case WindowCommandRoute::Printer:             m_shell.m_printer->OnPrinterCommand (id);       break;
-        case WindowCommandRoute::PrinterPreview:      m_shell.m_printer->ShowPrinterPanel();          break;
-        case WindowCommandRoute::PrinterModernSent:   m_shell.m_printer->OnModernPrintResult (true);  break;
-        case WindowCommandRoute::PrinterModernFailed: m_shell.m_printer->OnModernPrintResult (false); break;
-        case WindowCommandRoute::Help:                OnHelpCommand (id);                             break;
-        case WindowCommandRoute::ExternalDrive:       OnExternalDriveCommand (id);                    break;
-        case WindowCommandRoute::MouseConnect:        OnMouseConnectCommand (id);                     break;
-        case WindowCommandRoute::None:                                                                break;
-    }
+    (void) Dispatch (id);
 
     return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsHandled
+//
+//  Whether the command's route leads to a handler with a case for it. The
+//  probe returns from the case before its body, so nothing runs.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool WindowCommandManager::IsHandled (int id)
+{
+    bool  handled = false;
+
+
+
+    m_isProbing = true;
+    handled     = Dispatch (id);
+    m_isProbing = false;
+
+    return handled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Dispatch
+//
+//  Runs the command's handler. The printer, external drive and mouse routes
+//  each have one handler for every id routed to them, so a probe of those
+//  routes ends at the route.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool WindowCommandManager::Dispatch (int id)
+{
+    WindowCommandRoute  route   = GetCommandRoute (id);
+    bool                handled = false;
+
+
+
+    switch (route)
+    {
+        case WindowCommandRoute::File:    handled = OnFileCommand    (id); break;
+        case WindowCommandRoute::Edit:    handled = OnEditCommand    (id); break;
+        case WindowCommandRoute::Machine: handled = OnMachineCommand (id); break;
+        case WindowCommandRoute::Disk:    handled = OnDiskCommand    (id); break;
+        case WindowCommandRoute::View:    handled = OnViewCommand    (id); break;
+        case WindowCommandRoute::Help:    handled = OnHelpCommand    (id); break;
+        case WindowCommandRoute::None:                                     break;
+
+        default:
+        {
+            handled = true;
+
+            if (m_isProbing)
+            {
+                break;
+            }
+
+            switch (route)
+            {
+                case WindowCommandRoute::Printer:             m_shell.m_printer->OnPrinterCommand (id);       break;
+                case WindowCommandRoute::PrinterPreview:      m_shell.m_printer->ShowPrinterPanel();          break;
+                case WindowCommandRoute::PrinterModernSent:   m_shell.m_printer->OnModernPrintResult (true);  break;
+                case WindowCommandRoute::PrinterModernFailed: m_shell.m_printer->OnModernPrintResult (false); break;
+                case WindowCommandRoute::ExternalDrive:       OnExternalDriveCommand (id);                    break;
+                case WindowCommandRoute::MouseConnect:        OnMouseConnectCommand (id);                     break;
+                default:                                                                                      break;
+            }
+
+            break;
+        }
+    }
+
+    return handled;
 }
 
 
@@ -356,6 +446,13 @@ void WindowCommandManager::OnExternalDriveCommand (int id)
         }
     }
 
+    if (m_shell.m_machine.GetConfig().SetDiskPortAttached (connected))
+    {
+        fChanged = true;
+    }
+
+    m_shell.m_machine.GetDiskStore().SetDriveAttached (6, 1, m_shell.m_machine.GetConfig().IsDiskDriveAttached (6, 1));
+
     if (!fChanged)
     {
         return;
@@ -370,6 +467,7 @@ void WindowCommandManager::OnExternalDriveCommand (int id)
     // than tearing state out from under the running machine.
     if (!connected && m_shell.m_disks->GetManager() != nullptr)
     {
+        m_shell.m_drivePickers->Close (DriveAddress { 6, 1, false });
         m_shell.m_disks->GetManager()->Eject (6, 1);
     }
 
@@ -386,23 +484,23 @@ void WindowCommandManager::OnExternalDriveCommand (int id)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void WindowCommandManager::OnFileCommand (int id)
+bool WindowCommandManager::OnFileCommand (int id)
 {
     switch (id)
     {
-        case IDM_FILE_OPEN:
+        COMMAND_CASE (IDM_FILE_OPEN)
         {
             m_shell.ShowMachinePicker();
             break;
         }
 
-        case IDM_FILE_SAVE_STATE:
+        COMMAND_CASE (IDM_FILE_SAVE_STATE)
         {
             m_shell.ShowSaveStateDialog();
             break;
         }
 
-        case IDM_FILE_LOAD_STATE:
+        COMMAND_CASE (IDM_FILE_LOAD_STATE)
         {
             m_shell.ShowLoadStateDialog();
             break;
@@ -410,12 +508,14 @@ void WindowCommandManager::OnFileCommand (int id)
 
         // Through WM_CLOSE like every other way out, so the automatic state's
         // prompt runs for this one too.
-        case IDM_FILE_EXIT:
+        COMMAND_CASE (IDM_FILE_EXIT)
         {
             PostMessageW (m_shell.m_hwnd, WM_CLOSE, 0, 0);
             break;
         }
     }
+
+    return !m_isProbing;
 }
 
 
@@ -428,11 +528,11 @@ void WindowCommandManager::OnFileCommand (int id)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void WindowCommandManager::OnEditCommand (int id)
+bool WindowCommandManager::OnEditCommand (int id)
 {
     switch (id)
     {
-        case IDM_EDIT_COPY_TEXT:
+        COMMAND_CASE (IDM_EDIT_COPY_TEXT)
         {
             // Main RAM comes in only where an MMU banks it: there the bus may
             // be serving aux at the text page.
@@ -440,18 +540,20 @@ void WindowCommandManager::OnEditCommand (int id)
             break;
         }
 
-        case IDM_EDIT_COPY_SCREENSHOT:
+        COMMAND_CASE (IDM_EDIT_COPY_SCREENSHOT)
         {
             m_shell.m_renderer->TakeScreenshot();
             break;
         }
 
-        case IDM_EDIT_PASTE:
+        COMMAND_CASE (IDM_EDIT_PASTE)
         {
             m_shell.m_input->PasteClipboardText();
             break;
         }
     }
+
+    return !m_isProbing;
 }
 
 
@@ -483,12 +585,12 @@ void WindowCommandManager::OnEditCommand (int id)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void WindowCommandManager::OnMachineCommand (int id)
+bool WindowCommandManager::OnMachineCommand (int id)
 {
     switch (id)
     {
-        case IDM_MACHINE_RESET:
-        case IDM_MACHINE_POWERCYCLE:
+        COMMAND_CASE (IDM_MACHINE_RESET)
+        COMMAND_CASE (IDM_MACHINE_POWERCYCLE)
         {
             if (id == IDM_MACHINE_RESET)
             {
@@ -509,7 +611,7 @@ void WindowCommandManager::OnMachineCommand (int id)
             break;
         }
 
-        case IDM_MACHINE_PAUSE:
+        COMMAND_CASE (IDM_MACHINE_PAUSE)
         {
             constexpr std::chrono::milliseconds  kParkWait { 100 };
             bool                                 isParked  = false;
@@ -530,13 +632,14 @@ void WindowCommandManager::OnMachineCommand (int id)
 
             // An attached debugger hears about it on the CPU thread, where the
             // session and any run in progress live.
-            m_shell.m_cpuManager.PostCommand (IDM_DEBUG_PAUSE_CHANGED, m_shell.m_cpuManager.IsPaused() ? "1" : "0");
+            m_shell.m_cpuManager.PostCommand (IDM_DEBUG_PAUSE_CHANGED,
+                                              [isPaused = m_shell.m_cpuManager.IsPaused()] (IDebugCommandTarget & target) { target.NotifyDebugPauseChanged (isPaused); });
 
             m_shell.m_window->UpdateWindowTitle();
             break;
         }
 
-        case IDM_DEBUG_SAVE_TRACE:
+        COMMAND_CASE (IDM_DEBUG_SAVE_TRACE)
         {
             // The ring belongs to the CPU thread, and pausing only sets a
             // flag, so the write is queued to run there between slices.
@@ -552,7 +655,7 @@ void WindowCommandManager::OnMachineCommand (int id)
             break;
         }
 
-        case IDM_MACHINE_STEP:
+        COMMAND_CASE (IDM_MACHINE_STEP)
         {
             if (! m_shell.m_cpuManager.IsPaused())
             {
@@ -565,25 +668,25 @@ void WindowCommandManager::OnMachineCommand (int id)
             break;
         }
 
-        case IDM_MACHINE_SPEED_1X:
+        COMMAND_CASE (IDM_MACHINE_SPEED_1X)
         {
             m_shell.m_cpuManager.SetSpeedMode (SpeedMode::Authentic, SpeedChooser::User);
             break;
         }
 
-        case IDM_MACHINE_SPEED_2X:
+        COMMAND_CASE (IDM_MACHINE_SPEED_2X)
         {
             m_shell.m_cpuManager.SetSpeedMode (SpeedMode::Double, SpeedChooser::User);
             break;
         }
 
-        case IDM_MACHINE_SPEED_MAX:
+        COMMAND_CASE (IDM_MACHINE_SPEED_MAX)
         {
             m_shell.m_cpuManager.SetSpeedMode (SpeedMode::Maximum, SpeedChooser::User);
             break;
         }
 
-        case IDM_MACHINE_INFO:
+        COMMAND_CASE (IDM_MACHINE_INFO)
         {
             DialogDefinition  def;
 
@@ -608,18 +711,20 @@ void WindowCommandManager::OnMachineCommand (int id)
             break;
         }
 
-        case IDM_MACHINE_ARROWS_JOYSTICK:
+        COMMAND_CASE (IDM_MACHINE_ARROWS_JOYSTICK)
         {
             m_shell.m_input->ToggleInputMappingMode (InputMappingMode::Joystick);
             break;
         }
 
-        case IDM_MACHINE_ARROWS_PADDLE:
+        COMMAND_CASE (IDM_MACHINE_ARROWS_PADDLE)
         {
             m_shell.m_input->ToggleInputMappingMode (InputMappingMode::Paddle);
             break;
         }
     }
+
+    return !m_isProbing;
 }
 
 
@@ -630,7 +735,7 @@ void WindowCommandManager::OnMachineCommand (int id)
 //
 //  OnViewCommand
 //
-//  The View menu: monitor color, fullscreen, reset window size, the debug
+//  The View menu: monitor color, fullscreen, zoom, reset window size, the debug
 //  panels, and Settings.
 //
 //  Color mode is stored with release ordering because the CPU thread reads it
@@ -657,42 +762,35 @@ void WindowCommandManager::OnMachineCommand (int id)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void WindowCommandManager::OnViewCommand (int id)
+bool WindowCommandManager::OnViewCommand (int id)
 {
-    HMONITOR    hMon  = nullptr;
-    MONITORINFO mi    = { sizeof (mi) };
-    int         w     = 0;
-    int         h     = 0;
-
-
-
     switch (id)
     {
-        case IDM_VIEW_COLOR:
+        COMMAND_CASE (IDM_VIEW_COLOR)
         {
             m_shell.m_renderer->SetColorMode (ColorMode::Color);
             break;
         }
 
-        case IDM_VIEW_GREEN:
+        COMMAND_CASE (IDM_VIEW_GREEN)
         {
             m_shell.m_renderer->SetColorMode (ColorMode::GreenMono);
             break;
         }
 
-        case IDM_VIEW_AMBER:
+        COMMAND_CASE (IDM_VIEW_AMBER)
         {
             m_shell.m_renderer->SetColorMode (ColorMode::AmberMono);
             break;
         }
 
-        case IDM_VIEW_WHITE:
+        COMMAND_CASE (IDM_VIEW_WHITE)
         {
             m_shell.m_renderer->SetColorMode (ColorMode::WhiteMono);
             break;
         }
 
-        case IDM_VIEW_FULLSCREEN:
+        COMMAND_CASE (IDM_VIEW_FULLSCREEN)
         {
             RECT  rcClient = {};
 
@@ -713,7 +811,7 @@ void WindowCommandManager::OnViewCommand (int id)
             break;
         }
 
-        case IDM_VIEW_FRAME_RATE:
+        COMMAND_CASE (IDM_VIEW_FRAME_RATE)
         {
             // Persisted, so the choice outlives the session in either build.
             m_shell.m_settings->GetPrefs().showFrameRate = !m_shell.m_settings->GetPrefs().showFrameRate;
@@ -721,14 +819,71 @@ void WindowCommandManager::OnViewCommand (int id)
             break;
         }
 
-        case IDM_VIEW_SCENE_VIEW:
+        COMMAND_CASE (IDM_VIEW_SCENE_VIEW)
         {
             m_shell.m_settings->GetPrefs().showSceneView = !m_shell.m_settings->GetPrefs().showSceneView;
             m_shell.m_settings->SaveGlobalPrefs();
             break;
         }
 
-        case IDM_VIEW_RESET_SIZE:
+        // Either one changes what is on the desk and how much room the scene
+        // has, so the scene is reset to frame it, as Ctrl+0 does.
+        COMMAND_CASE (IDM_VIEW_AUTOHIDE_DRIVES)
+        {
+            m_shell.m_chrome->SetAutoHideDrives (!m_shell.m_settings->GetPrefs().autoHideDrives);
+            m_shell.m_scene->ResetSceneView();
+            break;
+        }
+
+        // The picture shrinks or grows by the bar's height. The window size
+        // is the same, as for a notice.
+        COMMAND_CASE (IDM_VIEW_STATUS_BAR)
+        {
+            m_shell.m_settings->GetPrefs().showStatusBar = !m_shell.m_settings->GetPrefs().showStatusBar;
+            m_shell.m_settings->SaveGlobalPrefs();
+            m_shell.m_chrome->ReflowChromeForChangeBand();
+            break;
+        }
+
+        COMMAND_CASE (IDM_VIEW_MONITOR_FRAME)
+        {
+            m_shell.m_chrome->SetCrtMonitorEnabled (!m_shell.m_settings->GetPrefs().crtMonitor);
+            break;
+        }
+
+        // The picture grows or shrinks by the bar's height, as for the status
+        // bar.
+        COMMAND_CASE (IDM_VIEW_SWITCH_BAR)
+        {
+            m_shell.m_chrome->SetSwitchBarShown (!m_shell.m_settings->GetPrefs().showSwitchBar);
+            break;
+        }
+
+        COMMAND_CASE (IDM_VIEW_FLOPPIES_ON_DESK)
+        COMMAND_CASE (IDM_VIEW_HARD_DISKS_ON_DESK)
+        {
+            // A move changes what the scene has to fit, so the view and the
+            // window are reset as Ctrl+0 resets them.
+            m_shell.m_scene->ToggleClassOnDesk ((id == IDM_VIEW_FLOPPIES_ON_DESK) ? DeskDriveClass::Floppy : DeskDriveClass::HardDisk);
+            OnViewCommand (IDM_VIEW_RESET_SIZE);
+            break;
+        }
+
+        COMMAND_CASE (IDM_VIEW_RECORDER_ON_DESK)
+        {
+            m_shell.m_scene->ToggleRecorderOnDesk();
+            OnViewCommand (IDM_VIEW_RESET_SIZE);
+            break;
+        }
+
+        COMMAND_CASE (IDM_VIEW_FLOPPY_PAIR_BESIDE)
+        {
+            m_shell.m_scene->ToggleFloppyPairBeside();
+            OnViewCommand (IDM_VIEW_RESET_SIZE);
+            break;
+        }
+
+        COMMAND_CASE (IDM_VIEW_RESET_SIZE)
         {
             // One key puts everything back: the machine faces front at its
             // default zoom, and the window goes to 100%. Splitting these
@@ -743,110 +898,42 @@ void WindowCommandManager::OnViewCommand (int id)
 
             if (!m_shell.m_renderer->GetD3D().IsFullscreen())
             {
-                RECT  rcCurrentClient = {};
-                RECT  rcCurrentWindow = {};
-                int   desiredClientW  = 0;
-                int   desiredClientH  = 0;
-                int   ncOverheadW     = 0;
-                int   ncOverheadH     = 0;
+                SIZE  desired = m_shell.m_window->GetClientSizeForFramebufferPx (
+                                    kFramebufferWidthPx,
+                                    kFramebufferHeightPx);
 
-
-                // Leave the maximized state before sizing. SetWindowPos on a
-                // zoomed window moves and resizes it but leaves WS_MAXIMIZE
-                // set, so the window keeps claiming to be maximized: the
-                // caption still offers Restore, and the next Restore snaps
-                // back to a stale rect. Restoring first also makes the
-                // non-client measurement below describe the presentation the
-                // window is about to have.
-                if (IsZoomed (m_shell.m_hwnd))
-                {
-                    ShowWindow (m_shell.m_hwnd, SW_RESTORE);
-                }
-
-                // Target client area: framebuffer at the current DPI
-                // (linear scale), with the chrome band insets summed by
-                // the single source of truth. EmulatorShell::
-                // GetClientSizeForFramebufferPx owns the framebuffer scale
-                // policy -- see it for the one-line toggle to switch to
-                // integer-only scaling.
-                {
-                    SIZE  desired = m_shell.m_window->GetClientSizeForFramebufferPx (
-                                        kFramebufferWidthPx,
-                                        kFramebufferHeightPx);
-                    desiredClientW = (int) desired.cx;
-                    desiredClientH = (int) desired.cy;
-                }
-
-                // Measure the current window's non-client overhead and
-                // size the new window from that, rather than computing
-                // it theoretically with AdjustWindowRectExForDpi. Our
-                // WM_NCCALCSIZE handler doesn't match the stock
-                // calculation, so the AdjustWindowRect path used to
-                // land on a wrong size and need a follow-up nudge --
-                // and that nudge was visible as a jitter on every
-                // Ctrl+0 press. Style/DPI don't change between the
-                // measurement and the SetWindowPos, so the real
-                // overhead is a stable input.
-                if (GetClientRect (m_shell.m_hwnd, &rcCurrentClient) && GetWindowRect (m_shell.m_hwnd, &rcCurrentWindow))
-                {
-                    ncOverheadW = (rcCurrentWindow.right  - rcCurrentWindow.left)
-                                  - (rcCurrentClient.right  - rcCurrentClient.left);
-                    ncOverheadH = (rcCurrentWindow.bottom - rcCurrentWindow.top)
-                                  - (rcCurrentClient.bottom - rcCurrentClient.top);
-                }
-
-                w = desiredClientW + ncOverheadW;
-                h = desiredClientH + ncOverheadH;
-
-                // The 100%-emulator framing can ask for a window larger than
-                // the display -- more so now that the scene is a full desk
-                // rather than a bare framebuffer. Fit the SIZE to the work
-                // area, uniformly, so an oversized reset shrinks to the
-                // monitor instead of running off it.
-                //
-                // Only the size: SWP_NOMOVE holds the top-left where the
-                // user dragged it. Resetting the view used to re-center the
-                // window on its monitor, which moved a window the user had
-                // deliberately parked -- a reset of the VIEW has no business
-                // moving the window. Keeping the top-left is also what keeps
-                // the caption reachable, which is why the fit needs no
-                // position rule of its own any more.
-                hMon = DxuiDisplay::Get().MonitorFromWindow (m_shell.m_hwnd, MONITOR_DEFAULTTONEAREST);
-
-                if (hMon != nullptr && GetMonitorInfo (hMon, &mi))
-                {
-                    RECT  sized = WindowPlacementProfile::FitToWorkArea (mi.rcWork, w, h);
-
-                    w = (int) (sized.right  - sized.left);
-                    h = (int) (sized.bottom - sized.top);
-
-                    SetWindowPos (m_shell.m_hwnd, nullptr, 0, 0, w, h, SWP_NOZORDER | SWP_NOMOVE);
-
-                    // Persisted here because nothing else will: placement is saved
-                    // only at the end of the OS drag loop or on a user maximize or
-                    // restore, precisely so a programmatic SetWindowPos cannot
-                    // stomp it. This one is the user's, so it has to say so.
-                    m_shell.m_window->GetWindowManager().SaveWindowPlacement (m_shell.m_hwnd, false);
-                }
+                SetWindowClientSize ((int) desired.cx, (int) desired.cy);
             }
 
             break;
         }
 
-        case IDM_VIEW_DEBUGGER:
+        COMMAND_CASE (IDM_VIEW_ZOOM_IN)
+        {
+            ZoomWindow (kZoomStepPercent);
+            break;
+        }
+
+        COMMAND_CASE (IDM_VIEW_ZOOM_OUT)
+        {
+            ZoomWindow (-kZoomStepPercent);
+            break;
+        }
+
+        COMMAND_CASE (IDM_VIEW_DEBUGGER)
         {
             m_shell.m_debugger->OpenDebuggerWindow();
             break;
         }
 
-        case IDM_VIEW_DISK2_LOG:
-        case IDM_VIEW_INPUT_LOG:
+        COMMAND_CASE (IDM_VIEW_DISK2_LOG)
+        COMMAND_CASE (IDM_VIEW_INPUT_LOG)
         {
             m_shell.m_debugger->OpenDebuggerLog ((id == IDM_VIEW_DISK2_LOG) ? DebugLogKind::Disk : DebugLogKind::Input);
             break;
         }
 
-        case IDM_DEBUG_RESTART:
+        COMMAND_CASE (IDM_DEBUG_RESTART)
         {
             // Both go to the CPU queue in order: the channel opens, which
             // starts the call-stack recorder, before the power cycle runs.
@@ -855,24 +942,31 @@ void WindowCommandManager::OnViewCommand (int id)
             break;
         }
 
-        case IDM_VIEW_SETTINGS:
+        COMMAND_CASE (IDM_VIEW_SETTINGS)
         {
             m_shell.m_settings->OpenSettings();
             break;
         }
 
-        case IDM_VIEW_CONTROLLER_SETTINGS:
+        COMMAND_CASE (IDM_VIEW_CONTROLLER_SETTINGS)
         {
             m_shell.m_settings->OpenSettings (true);
             break;
         }
 
-        case IDM_VIEW_DRIVE_STRIP:
+        COMMAND_CASE (IDM_VIEW_CRT_SETTINGS)
         {
-            // Only meaningful in fullscreen; the FSM consumes the edge on its
-            // next tick (releasing a guest capture if one is held). Windowed,
+            m_shell.m_settings->OpenCrtSettings();
+            break;
+        }
+
+        COMMAND_CASE (IDM_VIEW_DRIVE_STRIP)
+        {
+            // Only meaningful while the drives are auto-hidden, in fullscreen
+            // or with auto-hide on; the FSM consumes the edge on its next tick
+            // (releasing the guest's pointer capture if it has one). Otherwise
             // the drives are already on screen.
-            if (m_shell.m_renderer->GetD3D().IsFullscreen())
+            if (m_shell.AreDrivesAutoHidden())
             {
                 m_shell.m_scene->RequestStripHotkey();
                 m_shell.m_renderer->GetD3D().MarkRedrawNeeded();
@@ -881,6 +975,8 @@ void WindowCommandManager::OnViewCommand (int id)
             break;
         }
     }
+
+    return !m_isProbing;
 }
 
 
@@ -889,54 +985,52 @@ void WindowCommandManager::OnViewCommand (int id)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  PromptForDiskImage
+//  TryGetZoomGeometry
 //
-//  Shows the file picker and mounts whatever the user chose into the given
-//  drive.
-//
-//  A CANCEL is reported as success. Backing out of a picker is a decision, not
-//  a failure -- there is simply nothing to mount -- and the sole caller only
-//  tests FAILED, so returning a distinct code would have told nobody anything
-//  while inviting a spurious error dialog.
-//
-//  The drive number is converted from the menu's 1-based numbering to the
-//  controller's 0-based index here, so the command handlers can keep speaking
-//  in the numbers printed on the drives.
-//
-//  The path buffer is shell-allocated and is freed on every exit, including
-//  the failure paths that never reach the mount.
+//  The picture's size at 100%, the chrome around it, and the current zoom,
+//  read from the client width relative to the 100% client size. The chrome
+//  bands around the picture are a fixed size, so only the picture is scaled.
+//  The difference between the client sizes for the framebuffer and twice the
+//  framebuffer is the size of the picture, and the rest is chrome. False
+//  while fullscreen.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT WindowCommandManager::PromptForDiskImage (int drive, bool & outMountStarted)
+bool WindowCommandManager::TryGetZoomGeometry (ZoomGeometry & out)
 {
-    HRESULT         hr     = S_OK;
-    FileDialogSpec  spec;
-    fs::path        chosen;
-    bool            picked = false;
+    RECT  rcClient      = {};
+    SIZE  fullClient    = {};
+    SIZE  doubleClient  = {};
+    bool  hasClientRect = false;
+    bool  isFullscreen  = m_shell.m_renderer->GetD3D().IsFullscreen();
 
 
 
-    outMountStarted = false;
+    if (!isFullscreen && m_shell.m_hwnd != nullptr)
+    {
+        hasClientRect = GetClientRect (m_shell.m_hwnd, &rcClient) != FALSE;
+    }
 
-    spec.filters = { { L"Disk images", L"*.dsk;*.do;*.woz;*.po" },
-                     { L"All files",   L"*.*" } };
+    if (!hasClientRect)
+    {
+        return false;
+    }
 
-    hr = m_shell.GetHostDialogs().PickFileToOpen (m_shell.m_hwnd, spec, chosen, picked);
-    CHR (hr);
+    fullClient       = m_shell.m_window->GetClientSizeForFramebufferPx (kFramebufferWidthPx,     kFramebufferHeightPx);
+    doubleClient     = m_shell.m_window->GetClientSizeForFramebufferPx (kFramebufferWidthPx * 2, kFramebufferHeightPx * 2);
+    out.framebufferW = (int) (doubleClient.cx - fullClient.cx);
+    out.framebufferH = (int) (doubleClient.cy - fullClient.cy);
+    out.insetW       = (int) fullClient.cx - out.framebufferW;
+    out.insetH       = (int) fullClient.cy - out.framebufferH;
 
-    // Backing out of the file picker means there is nothing to mount -- not
-    // an error; outMountStarted (still false) is what tells the caller no
-    // mount happened.
-    BAIL_OUT_IF (!picked, S_OK);
+    if (out.framebufferW <= 0 || out.framebufferH <= 0)
+    {
+        return false;
+    }
 
-    hr = m_shell.m_disks->Mount (6, drive - 1, chosen.wstring());
-    CHR (hr);
+    out.percent = MulDiv (rcClient.right - rcClient.left - out.insetW, kFullZoomPercent, out.framebufferW);
 
-    outMountStarted = true;
-
-Error:
-    return hr;
+    return true;
 }
 
 
@@ -945,181 +1039,230 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  CreateBlankDiskForDrive
+//  GetZoomPercent
 //
-//  The create-a-blank-disk flow: a themed save-style dialog over a
-//  FileBrowseModel picks the target; BlankDiskBuilder produces the image
-//  bytes; the file lands through the filesystem's atomic temp+rename write;
-//  and the standard Mount path takes it from there (drive widget, MRU,
-//  persistence, door choreography all behave as for any insert).
-//
-//  Every backing-out path -- cancel, refused target, replace declined --
-//  returns S_OK with no mount started, so the caller's door choreography
-//  restores the drive. A failed build or write reports the cause and leaves
-//  the prior mount and the host filesystem untouched (the atomic write can
-//  never leave a partial image).
-//
-//  The default folder is Documents\Casso Disks, created on demand; the
-//  dialog's model refuses any target currently mounted in a drive.
+//  The window's zoom, rounded to a whole percent; 100 while fullscreen.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT WindowCommandManager::CreateBlankDiskForDrive (int drive, bool & outMountStarted)
+int WindowCommandManager::GetZoomPercent()
 {
-    HRESULT                    hr        = S_OK;
-    int                        choice    = IDYES;
-    bool                       occupied  = false;
-    std::wstring               folder;
-    std::wstring               message;
-    std::vector<std::wstring>  mountedPaths;
-    std::vector<int>           mountedDrives;
-    vector<Byte>               imageBytes;
-    std::string                imageContent;
-    BootPayload                payload;
-    FileBrowseModel            model;
-    CreateDiskDialog           dialog;
-    DxuiWindow::CreateParams   params;
+    ZoomGeometry  geometry;
 
 
 
-    outMountStarted = false;
+    return TryGetZoomGeometry (geometry) ? geometry.percent : kFullZoomPercent;
+}
 
-    folder = GetDiskCreateFolder();
 
-    // The model refuses a target that is currently mounted in any drive; the
-    // store's backing paths are UTF-8 and go wide through the same u8string
-    // interpretation the MRU uses.
-    for (const DiskImageStore::MountedSource & mounted : m_shell.GetShownDriveStatus().GetMountedSources())
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetZoomPercent
+//
+//  Sizes the window so the picture is at `percent` of its 100% size, clamped
+//  to the zoom range. A size below the window's minimum is skipped, since
+//  the minimum would change the aspect ratio. A no-op while fullscreen.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WindowCommandManager::SetZoomPercent (int percent)
+{
+    ZoomGeometry  geometry;
+    SIZE          targetClient = {};
+    int           target       = std::clamp (percent, kMinZoomPercent, kMaxZoomPercent);
+
+
+
+    if (!TryGetZoomGeometry (geometry))
     {
-        std::u8string  u8 (reinterpret_cast<const char8_t *> (mounted.path.data()),
-                           mounted.path.size());
-
-        mountedPaths.push_back (std::filesystem::path (u8).wstring());
-        mountedDrives.push_back (mounted.drive);
+        return;
     }
 
-    model.Bind (&m_shell.m_settings->GetFileSystem());
-    model.SetExtensionFilter (L".woz");
-    model.SetMountedPaths (std::move (mountedPaths), std::move (mountedDrives));
+    targetClient.cx = geometry.insetW + MulDiv (geometry.framebufferW, target, kFullZoomPercent);
+    targetClient.cy = geometry.insetH + MulDiv (geometry.framebufferH, target, kFullZoomPercent);
 
-    hr = model.SetFolder (folder);
-    CHRF (hr, DxuiMessageBox (m_shell.m_hwnd, &m_shell.m_chrome->GetTheme(),
-                              L"Could not open the disk folder.",
-                              L"Create new disk", MB_OK | MB_ICONERROR));
-
-    // Boot-payload plumbing: availability answers from the download cache;
-    // the download callback runs on the dialog's explicit button click.
-    dialog.Configure (&model, &m_shell.m_chrome->GetTheme(),
-        [] (BlankDiskContents contents)
-        {
-            return AssetBootstrap::IsStockBootDiskCached (
-                (contents == BlankDiskContents::ProDos)
-                    ? AssetBootstrap::StockBootDisk::ProDosUsersDisk
-                    : AssetBootstrap::StockBootDisk::Dos33Master);
-        },
-        [] (BlankDiskContents contents)
-        {
-            std::wstring  path;
-            std::string   error;
-
-            return AssetBootstrap::EnsureStockBootDisk (
-                (contents == BlankDiskContents::ProDos)
-                    ? AssetBootstrap::StockBootDisk::ProDosUsersDisk
-                    : AssetBootstrap::StockBootDisk::Dos33Master,
-                path, error);
-        });
-
-    params.title                    = std::format (L"Create new disk (Drive {})", drive);
-    params.hInstance                = GetModuleHandle (nullptr);
-    params.ownerHwnd                = m_shell.m_hwnd;
-    params.initialSizeDip           = { 560, 480 };
-    params.minSizeDip               = { 420, 360 };
-    params.resizable                = true;
-    params.insetContentBelowCaption = true;
-    params.captionStyle             = DxuiCaptionStyle::CloseOnly;
-    params.placement                = DxuiWindowPlacement::CenteredOnOwner;
-
-    hr = dialog.Create (params);
-    CHRA (hr);
-
-    dialog.SetTheme (&m_shell.m_chrome->GetTheme());
-    dialog.ShowModalDialog (IDOK);
-
-    // Cancel / Escape / close box: nothing to do, and no mount started.
-    BAIL_OUT_IF (!dialog.GetOutcome().confirmed, S_OK);
-
-    // The target drive may already hold a disk; replacing it needs a yes.
-    occupied = m_shell.m_disks->GetManager()->IsReplacePromptNeeded (drive - 1);
-
-    if (occupied)
+    if (!IsBelowMinimumClient (targetClient))
     {
-        message = std::format (L"Drive {} already has a disk. Replace it with the new disk?", drive);
-        choice  = DxuiMessageBox (m_shell.m_hwnd, &m_shell.m_chrome->GetTheme(), message.c_str(),
-                                  L"Create new disk", MB_YESNO | MB_DEFBUTTON2 | MB_ICONWARNING);
+        SetWindowClientSize ((int) targetClient.cx, (int) targetClient.cy);
+    }
+}
 
-        BAIL_OUT_IF (choice != IDYES, S_OK);
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ZoomWindow
+//
+//  Grows or shrinks the window by stepPercent of its 100% size. The current
+//  zoom is snapped to the nearest step first, so repeated presses land on
+//  70, 80, 90, ... even after a manual resize.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WindowCommandManager::ZoomWindow (int stepPercent)
+{
+    ZoomGeometry  geometry;
+
+
+
+    if (TryGetZoomGeometry (geometry))
+    {
+        SetZoomPercent (((geometry.percent + kZoomStepPercent / 2) / kZoomStepPercent) * kZoomStepPercent + stepPercent);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsBelowMinimumClient
+//
+//  Whether a client size is smaller in either dimension than the window's
+//  minimum track size allows, less the measured non-client overhead.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool WindowCommandManager::IsBelowMinimumClient (const SIZE & client)
+{
+    MINMAXINFO  info     = {};
+    RECT        rcClient = {};
+    RECT        rcWindow = {};
+    int         minW     = 0;
+    int         minH     = 0;
+
+
+
+    SendMessage (m_shell.m_hwnd, WM_GETMINMAXINFO, 0, (LPARAM) &info);
+
+    minW = info.ptMinTrackSize.x;
+    minH = info.ptMinTrackSize.y;
+
+    if (GetClientRect (m_shell.m_hwnd, &rcClient) && GetWindowRect (m_shell.m_hwnd, &rcWindow))
+    {
+        minW -= (rcWindow.right  - rcWindow.left) - (rcClient.right  - rcClient.left);
+        minH -= (rcWindow.bottom - rcWindow.top)  - (rcClient.bottom - rcClient.top);
     }
 
-    // A bootable spec needs the OS master's bytes. The dialog only enables
-    // the toggle when the cache has them, but the file is re-read here so a
-    // master that vanished in between reports instead of failing silently.
-    if (dialog.GetOutcome().spec.bootable)
+    return client.cx < minW || client.cy < minH;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetWindowClientSize
+//
+//  Sizes the window so its client area is clientW x clientH, fitted to the
+//  monitor's work area, and saves the placement.
+//
+//  The non-client overhead is MEASURED from the current window rather than
+//  computed with AdjustWindowRectExForDpi: the custom WM_NCCALCSIZE handler
+//  does not match the stock calculation, so the computed size was wrong and
+//  the follow-up correction was visible as jitter. Style and DPI do not change between
+//  the measurement and the SetWindowPos, so the measured overhead is stable.
+//
+//  A maximized window is restored first. SetWindowPos on a maximized window
+//  does not clear WS_MAXIMIZE, and the next Restore snaps back to a stale rect.
+//
+//  A window that grows has its frame at the new size presented first; see
+//  GrowClientAhead.
+//
+//  Only the size changes. With SWP_NOMOVE the top-left stays where the user put
+//  it, and the caption stays reachable. Placement is saved here because the
+//  drag loop and maximize/restore are the only other places that save it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WindowCommandManager::SetWindowClientSize (int clientW, int clientH)
+{
+    HMONITOR    hMon            = nullptr;
+    MONITORINFO mi              = { sizeof (mi) };
+    RECT        rcCurrentClient = {};
+    RECT        rcCurrentWindow = {};
+    int         ncOverheadW     = 0;
+    int         ncOverheadH     = 0;
+    int         w               = 0;
+    int         h               = 0;
+
+
+
+    if (IsZoomed (m_shell.m_hwnd))
     {
-        bool  isProDos = (dialog.GetOutcome().spec.contents == BlankDiskContents::ProDos);
-
-        std::filesystem::path  masterPath = AssetBootstrap::GetStockBootDiskPath (
-            isProDos ? AssetBootstrap::StockBootDisk::ProDosUsersDisk
-                     : AssetBootstrap::StockBootDisk::Dos33Master);
-
-        std::ifstream  master (masterPath, std::ios::binary);
-
-        bool  opened = master.good();
-
-        CBRF (opened, DxuiMessageBox (m_shell.m_hwnd, &m_shell.m_chrome->GetTheme(),
-                                      L"The OS master disk is missing from the download cache.",
-                                      L"Create new disk", MB_OK | MB_ICONERROR));
-
-        vector<Byte> &  dest = isProDos ? payload.proDosUsersDisk
-                                        : payload.dosMasterSectors;
-
-        dest.assign (std::istreambuf_iterator<char> (master),
-                     std::istreambuf_iterator<char> ());
+        ShowWindow (m_shell.m_hwnd, SW_RESTORE);
     }
 
-    hr = BlankDiskBuilder::Build (dialog.GetOutcome().spec, payload, imageBytes);
-    CHRF (hr, DxuiMessageBox (m_shell.m_hwnd, &m_shell.m_chrome->GetTheme(),
-                              L"Could not build the new disk image.",
-                              L"Create new disk", MB_OK | MB_ICONERROR));
+    // Recalculate the frame before measuring. Until the first recalculation
+    // after launch, the client rect equals the window rect.
+    SetWindowPos (m_shell.m_hwnd, nullptr, 0, 0, 0, 0,
+                  SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
 
-    // Atomic: the filesystem stages a sibling temp file and swaps it in, so
-    // a failure here leaves no partial image behind.
-    imageContent.assign (reinterpret_cast<const char *> (imageBytes.data()), imageBytes.size());
-
-    hr = m_shell.m_settings->GetFileSystem().WriteAllText (dialog.GetOutcome().targetPath, imageContent);
-    CHRF (hr, DxuiMessageBox (m_shell.m_hwnd, &m_shell.m_chrome->GetTheme(),
-                              (L"Could not write \"" + dialog.GetOutcome().targetPath + L"\".\n\n"
-                               + FormatSystemError (hr)).c_str(),
-                              L"Create new disk", MB_OK | MB_ICONERROR));
-
-    // Remember where this disk landed (the user may have navigated away
-    // from the starting folder); the next create opens there.
+    if (GetClientRect (m_shell.m_hwnd, &rcCurrentClient) && GetWindowRect (m_shell.m_hwnd, &rcCurrentWindow))
     {
-        std::u8string  u8folder = std::filesystem::path (dialog.GetOutcome().targetPath)
-                                      .parent_path().u8string();
-
-        m_shell.m_settings->GetPrefs().lastDiskCreateFolder.assign (u8folder.begin(), u8folder.end());
-        m_shell.m_settings->SaveGlobalPrefs();
+        ncOverheadW = (rcCurrentWindow.right  - rcCurrentWindow.left)
+                      - (rcCurrentClient.right  - rcCurrentClient.left);
+        ncOverheadH = (rcCurrentWindow.bottom - rcCurrentWindow.top)
+                      - (rcCurrentClient.bottom - rcCurrentClient.top);
     }
 
-    hr = m_shell.m_disks->Mount (6, drive - 1, dialog.GetOutcome().targetPath);
-    CHRF (hr, DxuiMessageBox (m_shell.m_hwnd, &m_shell.m_chrome->GetTheme(),
-                              L"The disk was created but could not be mounted.",
-                              L"Create new disk", MB_OK | MB_ICONERROR));
+    w = clientW + ncOverheadW;
+    h = clientH + ncOverheadH;
 
-    outMountStarted = true;
+    hMon = MonitorFromWindow (m_shell.m_hwnd, MONITOR_DEFAULTTONEAREST);
 
-Error:
-    return hr;
+    if (hMon != nullptr && GetMonitorInfo (hMon, &mi))
+    {
+        RECT  sized = WindowPlacementProfile::FitToWorkArea (mi.rcWork, w, h);
+
+        w = (int) (sized.right  - sized.left);
+        h = (int) (sized.bottom - sized.top);
+
+        GrowClientAhead (w - ncOverheadW, h - ncOverheadH, rcCurrentClient);
+
+        SetWindowPos (m_shell.m_hwnd, nullptr, 0, 0, w, h, SWP_NOZORDER | SWP_NOMOVE);
+        m_shell.m_window->GetWindowManager().SaveWindowPlacement (m_shell.m_hwnd, false);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GrowClientAhead
+//
+//  For a window about to grow to clientW x clientH: resizes the swap chain,
+//  lays the shell out at that size, and paints and presents a frame at it
+//  before the window grows. DWM crops that frame to the old window until
+//  SetWindowPos lands, so the edges the window gains are painted rather than
+//  black for the frame or two before the WM_SIZE paint arrives. The window
+//  grows only once that frame is on screen. Nothing is
+//  done for a window that shrinks or stays the same size.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WindowCommandManager::GrowClientAhead (int clientW, int clientH, const RECT & rcCurrentClient)
+{
+    bool  isGrowing = clientW > (rcCurrentClient.right  - rcCurrentClient.left) &&
+                      clientH > (rcCurrentClient.bottom - rcCurrentClient.top);
+
+
+
+    if (isGrowing && m_shell.m_host != nullptr)
+    {
+        m_shell.m_host->PrepareClientSize ((UINT) clientW, (UINT) clientH);
+        (void) m_shell.OnSize ((UINT) clientW, (UINT) clientH);
+        m_shell.m_host->WaitForFrameShown();
+    }
 }
 
 
@@ -1177,182 +1320,6 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  GetRecentMedia
-//
-//  The picker's list for one kind of media: the recent entries of that kind
-//  that still exist, then the files of that kind in the folders of every
-//  recent entry, then the bundled demos. Disks and tapes share the recent list
-//  and the folders; the filter is the only difference.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void WindowCommandManager::GetRecentMedia (MediaFilter isWanted, std::vector<DiskMru::Entry> & entries)
-{
-    DiskMru                      mru      = DiskMru::FromUtf8 (m_shell.m_settings->GetPrefs().recentDisks,
-                                                               m_shell.m_settings->GetPrefs().recentDiskLoadedAt);
-    std::vector<DiskMru::Entry>  existing = mru.Prune ([] (const std::filesystem::path & p)
-                                                       {
-                                                           return std::filesystem::exists (std::filesystem::path (LongPath::ToWin32 (p.wstring())))
-                                                                  && !AssetBootstrap::IsForeignCheckoutDisk (p);
-                                                       });
-    Win32FileSystem              fs;
-    int64_t                      nowUnix  = (int64_t) std::chrono::duration_cast<std::chrono::seconds> (
-                                                std::chrono::system_clock::now().time_since_epoch()).count();
-
-
-
-    entries.clear();
-
-    for (const DiskMru::Entry & entry : existing)
-    {
-        if (isWanted (entry.path.wstring()))
-        {
-            entries.push_back (entry);
-        }
-    }
-
-    AssetBootstrap::AppendSiblingDisksFromFolders (
-        KnownFolderStore::LoadPickerFolders (fs, AssetBootstrap::GetAssetBaseDirectory().wstring(), existing, nowUnix),
-        entries,
-        isWanted);
-    AssetBootstrap::AppendSiblingDisksFromMruFolders (entries, existing, isWanted);
-    AssetBootstrap::AppendBundledDemoDisks (entries, isWanted);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  PromptInsertTapeMru
-//
-//  The disk picker, choosing a tape: same recent list, same folders, tape
-//  files only, and no stock downloads. Browse and create-new go to the tape
-//  versions of those flows.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-HRESULT WindowCommandManager::PromptInsertTapeMru (const RECT * anchorRectPx)
-{
-    HRESULT                      hr            = S_OK;
-    std::vector<DiskMru::Entry>  entries;
-    std::wstring                 chosenPath;
-    std::string                  error;
-    bool                         userBrowsed   = false;
-    bool                         userCreateNew = false;
-
-
-
-    GetRecentMedia (TapeImageLoader::IsTapeFileExtension, entries);
-
-    hr = AssetBootstrap::PromptInsertDiskMru (GetModuleHandle (nullptr),
-                                              m_shell.m_hwnd,
-                                              AssetBootstrap::MakeTapePickerKind(),
-                                              anchorRectPx,
-                                              entries,
-                                              AssetBootstrap::GetDiskDirectory(),
-                                              m_shell.m_settings->GetPrefs().activeTheme,
-                                              chosenPath,
-                                              userBrowsed,
-                                              userCreateNew,
-                                              error);
-    CHR (hr);
-
-    if (userBrowsed)
-    {
-        m_shell.m_tapeDeck->BrowseForTape();
-    }
-    else if (userCreateNew)
-    {
-        m_shell.m_tapeDeck->CreateBlankTape();
-    }
-    else if (!chosenPath.empty())
-    {
-        m_shell.m_tapeDeck->InsertTape (chosenPath);
-    }
-
-Error:
-    return hr;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  PromptInsertDiskMru
-//
-//  Shows the themed disk MRU picker. Routes the user's chosen disk
-//  (recent image or stock master download) to Mount(); if the user
-//  clicks "Browse..." this falls through to the IFileOpenDialog path
-//  via PromptForDiskImage. The pinned <Create new disk...> row routes to
-//  CreateBlankDiskForDrive.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-HRESULT WindowCommandManager::PromptInsertDiskMru (int drive, const RECT * anchorRectPx, bool & outMountStarted)
-{
-    HRESULT                      hr            = S_OK;
-    DiskMru                      mru;
-    std::vector<DiskMru::Entry>  mruPruned;
-    std::filesystem::path        diskDir;
-    std::wstring                 chosenPath;
-    std::string                  error;
-    bool                         userBrowsed   = false;
-    bool                         userCreateNew = false;
-
-
-
-    outMountStarted = false;
-
-
-
-    diskDir = AssetBootstrap::GetDiskDirectory();
-    GetRecentMedia (IsSupportedDiskImageExtension, mruPruned);
-
-    hr = AssetBootstrap::PromptInsertDiskMru (GetModuleHandle (nullptr),
-                                              m_shell.m_hwnd,
-                                              AssetBootstrap::MakeDiskPickerKind (drive),
-                                              anchorRectPx,
-                                              mruPruned,
-                                              diskDir,
-                                              m_shell.m_settings->GetPrefs().activeTheme,
-                                              chosenPath,
-                                              userBrowsed,
-                                              userCreateNew,
-                                              error);
-    CHR (hr);
-
-    if (userBrowsed)
-    {
-        hr = PromptForDiskImage (drive, outMountStarted);
-        CHR (hr);
-    }
-    else if (userCreateNew)
-    {
-        hr = CreateBlankDiskForDrive (drive, outMountStarted);
-        CHR (hr);
-    }
-    else if (!chosenPath.empty())
-    {
-        hr = m_shell.m_disks->Mount (6, drive - 1, chosenPath);
-        CHR (hr);
-
-        outMountStarted = true;
-    }
-
-Error:
-    return hr;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  OnDiskCommand
 //
 //  The Disk menu: insert and eject, per drive.
@@ -1370,64 +1337,142 @@ Error:
 //  picker is up, closes back on cancel, and the picker path already
 //  reports anything worth reporting.
 //
+//  On a //c Plus, drive 1 is the built-in 3.5-inch drive, which has only
+//  insert and eject, and drives 2 and 3 are the 5.25-inch drives on the
+//  disk port. The posted commands address the Disk II drive.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-void WindowCommandManager::OnDiskCommand (int id)
+bool WindowCommandManager::OnDiskCommand (int id)
 {
+    bool           isDrive1 = (id == IDM_DISK_INSERT1  || id == IDM_DISK_EJECT1   || id == IDM_DISK_WP1 ||
+                               id == IDM_DISK_SALVAGE1 || id == IDM_DISK_INSPECT1 || id == IDM_DISK_THUMBNAIL1);
+    bool           isDrive3 = (id >= IDM_DISK_INSERT3 && id <= IDM_DISK_THUMBNAIL3);
+    DiskMenuDrive  target   = m_isProbing ? DiskMenuDrive() : m_shell.m_disks->GetMenuDrive (isDrive1 ? 0 : (isDrive3 ? 2 : 1));
+    int            drive    = target.diskIiDrive;
+
+
+
     switch (id)
     {
-        case IDM_DISK_INSERT1:
-        case IDM_DISK_INSERT2:
+        COMMAND_CASE (IDM_DISK_INSERT1)
+        COMMAND_CASE (IDM_DISK_INSERT2)
+        COMMAND_CASE (IDM_DISK_INSERT3)
         {
-            m_shell.m_disks->BrowseForDisk ((id == IDM_DISK_INSERT1) ? 0 : 1);
+            if (target.isBuiltIn35 && m_shell.m_scene)
+            {
+                m_shell.m_scene->BrowseDeskDrive (DiskMenuRule::GetBuiltIn35Drive());
+            }
+            else if (target.IsDiskIi())
+            {
+                m_shell.m_disks->BrowseForDisk (drive);
+            }
+
             break;
         }
 
-        case IDM_DISK_EJECT1:
-        case IDM_DISK_EJECT2:
+        COMMAND_CASE (IDM_DISK_EJECT1)
+        COMMAND_CASE (IDM_DISK_EJECT2)
+        COMMAND_CASE (IDM_DISK_EJECT3)
         {
-            m_shell.PostCommand (static_cast<WORD> (id));
+            if (target.isBuiltIn35)
+            {
+                m_shell.m_disks->Eject (DiskMenuRule::GetBuiltIn35Drive().slot, DiskMenuRule::GetBuiltIn35Drive().drive);
+            }
+            else if (target.IsDiskIi())
+            {
+                m_shell.PostCommand (static_cast<WORD> ((drive == 0) ? IDM_DISK_EJECT1 : IDM_DISK_EJECT2));
+            }
+
             break;
         }
 
-        case IDM_DISK_WP1:
-        case IDM_DISK_WP2:
+        COMMAND_CASE (IDM_DISK_WP1)
+        COMMAND_CASE (IDM_DISK_WP2)
+        COMMAND_CASE (IDM_DISK_WP3)
         {
             // The toggle runs on the CPU thread (like mount / eject) so its
             // flush never races the drive engine.
-            m_shell.PostCommand (static_cast<WORD> (id));
+            if (target.IsDiskIi())
+            {
+                m_shell.PostCommand (static_cast<WORD> ((drive == 0) ? IDM_DISK_WP1 : IDM_DISK_WP2));
+            }
+
             break;
         }
 
-        case IDM_DISK_SALVAGE1:
-        case IDM_DISK_SALVAGE2:
+        COMMAND_CASE (IDM_DISK_SALVAGE1)
+        COMMAND_CASE (IDM_DISK_SALVAGE2)
+        COMMAND_CASE (IDM_DISK_SALVAGE3)
         {
-            // The CPU thread, which holds the disk, assesses it and posts the
+            // The CPU thread, which has the disk, assesses it and posts the
             // offer back; the dialogs open on the UI thread from there.
-            m_shell.PostCommand (static_cast<WORD> (id));
+            if (target.IsDiskIi())
+            {
+                m_shell.PostCommand (static_cast<WORD> ((drive == 0) ? IDM_DISK_SALVAGE1 : IDM_DISK_SALVAGE2));
+            }
+
             break;
         }
 
-        case IDM_DISK_OPEN_CASSQUE:
+        COMMAND_CASE (IDM_DISK_OPEN_CASSO_EXPLORER)
         {
-            OpenCassque();
+            // The first time stops the toolbar button's sparkle for good.
+            if (!m_shell.m_settings->GetPrefs().explorerButtonTried)
+            {
+                m_shell.m_settings->GetPrefs().explorerButtonTried = true;
+                m_shell.m_settings->SaveGlobalPrefs();
+                m_shell.m_chrome->GetToolbar().SetSparkles (IDM_DISK_OPEN_CASSO_EXPLORER, false);
+                m_shell.m_renderer->GetD3D().MarkRedrawNeeded();
+            }
+
+            OpenCassoExplorer();
+            break;
+        }
+
+        COMMAND_CASE (IDM_DISK_INSPECT1)
+        COMMAND_CASE (IDM_DISK_INSPECT2)
+        COMMAND_CASE (IDM_DISK_INSPECT3)
+        {
+            if (target.IsDiskIi())
+            {
+                m_shell.OpenDiskInspector (drive);
+            }
+
+            break;
+        }
+
+        COMMAND_CASE (IDM_DISK_THUMBNAIL1)
+        COMMAND_CASE (IDM_DISK_THUMBNAIL2)
+        COMMAND_CASE (IDM_DISK_THUMBNAIL3)
+        {
+            if (target.IsDiskIi())
+            {
+                m_shell.SetDiskThumbnail (drive);
+            }
+
             break;
         }
 
         // The tape items open their pickers here; the deck commands are
         // queued to the CPU thread by the tape manager.
-        case IDM_TAPE_INSERT:      m_shell.m_tapeDeck->PickTape();                                     break;
-        case IDM_TAPE_NEW:         m_shell.m_tapeDeck->CreateBlankTape();                              break;
-        case IDM_TAPE_EJECT:       m_shell.m_tapeDeck->HandleTapeClick (TapeDeckRegion::Eject);        break;
-        case IDM_TAPE_PLAY:        m_shell.m_tapeDeck->HandleTapeClick (TapeDeckRegion::Play);         break;
-        case IDM_TAPE_STOP:        m_shell.m_tapeDeck->HandleTapeClick (TapeDeckRegion::Stop);         break;
-        case IDM_TAPE_REWIND:      m_shell.m_tapeDeck->HandleTapeClick (TapeDeckRegion::Rewind);       break;
-        case IDM_TAPE_FASTFORWARD: m_shell.m_tapeDeck->HandleTapeClick (TapeDeckRegion::FastForward);  break;
+        COMMAND_CASE (IDM_TAPE_INSERT)      m_shell.m_tapeDeck->PickTape();                                     break;
+        COMMAND_CASE (IDM_TAPE_NEW)         m_shell.m_tapeDeck->CreateBlankTape();                              break;
+        COMMAND_CASE (IDM_TAPE_EJECT)       m_shell.m_tapeDeck->HandleTapeClick (TapeDeckRegion::Eject);        break;
+        COMMAND_CASE (IDM_TAPE_PLAY)        m_shell.m_tapeDeck->HandleTapeClick (TapeDeckRegion::Play);         break;
+        COMMAND_CASE (IDM_TAPE_STOP)        m_shell.m_tapeDeck->HandleTapeClick (TapeDeckRegion::Stop);         break;
+        COMMAND_CASE (IDM_TAPE_REWIND)      m_shell.m_tapeDeck->HandleTapeClick (TapeDeckRegion::Rewind);       break;
+        COMMAND_CASE (IDM_TAPE_FASTFORWARD) m_shell.m_tapeDeck->HandleTapeClick (TapeDeckRegion::FastForward);  break;
 
         // Each flips its device, connected to disconnected or back.
-        case IDM_STORAGE_DRIVE2:   m_shell.SetSecondDriveConnected  (!m_shell.m_disks->ShouldShowExternalDrive()); break;
-        case IDM_STORAGE_RECORDER: m_shell.SetTapeRecorderConnected (!m_shell.m_tapeDeck->IsRecorderConnected());  break;
+        COMMAND_CASE (IDM_STORAGE_DRIVE2)   m_shell.SetSecondDriveConnected  (!m_shell.m_disks->ShouldShowExternalDrive()); break;
+        COMMAND_CASE (IDM_STORAGE_RECORDER) m_shell.SetTapeRecorderConnected (!m_shell.m_tapeDeck->IsRecorderConnected());  break;
+
+        COMMAND_CASE (IDM_STORAGE_ATTACH_APPLE35) m_shell.ChangePortDrive (PortDriveChange::PlugIn, kpszApple35DriveDevice, 0); break;
+        COMMAND_CASE (IDM_STORAGE_ATTACH_FLOPPY)  m_shell.ChangePortDrive (PortDriveChange::PlugIn, kpszDiskIicDevice,      0); break;
     }
+
+    return !m_isProbing;
 }
 
 
@@ -1436,7 +1481,7 @@ void WindowCommandManager::OnDiskCommand (int id)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  OpenCassque
+//  OpenCassoExplorer
 //
 //  Starts the disk browser beside this executable, telling it which emulator
 //  launched it. A browser this emulator already launched fronts itself and
@@ -1444,7 +1489,7 @@ void WindowCommandManager::OnDiskCommand (int id)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void WindowCommandManager::OpenCassque()
+void WindowCommandManager::OpenCassoExplorer()
 {
     Win32ProcessLauncher     launcher;
     std::wstring             moduleDir = PathResolver::GetExecutableDirectory().wstring();
@@ -1453,17 +1498,17 @@ void WindowCommandManager::OpenCassque()
 
 
 
-    outcome = LaunchCommand::LaunchCassque (launcher, moduleDir, m_shell.m_hwnd, m_shell.m_window->GetWindowTitlePrefix());
+    outcome = LaunchCommand::LaunchCassoExplorer (launcher, moduleDir, m_shell.m_hwnd, m_shell.m_window->GetWindowTitlePrefix());
 
     if (outcome == LaunchCommand::Outcome::Missing)
     {
-        message = LaunchCommand::DescribeMissing (LaunchCommand::GetSiblingPath (moduleDir, LaunchCommand::kCassqueExe));
+        message = LaunchCommand::DescribeMissing (LaunchCommand::GetSiblingPath (moduleDir, LaunchCommand::kCassoExplorerExe));
         EhmNotifyUser (message.c_str());
     }
     else if (outcome == LaunchCommand::Outcome::Failed)
     {
-        message = L"Cassque could not be started\nWindows could not start "
-                + LaunchCommand::GetSiblingPath (moduleDir, LaunchCommand::kCassqueExe) + L".";
+        message = L"Casso Explorer could not be started\nWindows could not start "
+                + LaunchCommand::GetSiblingPath (moduleDir, LaunchCommand::kCassoExplorerExe) + L".";
         EhmNotifyUser (message.c_str());
     }
 }
@@ -1494,11 +1539,11 @@ void WindowCommandManager::OpenCassque()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void WindowCommandManager::OnHelpCommand (int id)
+bool WindowCommandManager::OnHelpCommand (int id)
 {
     switch (id)
     {
-        case IDM_HELP_KEYMAP:
+        COMMAND_CASE (IDM_HELP_KEYMAP)
         {
             DialogDefinition          def     = {};
             KeyboardMapText::Machine  machine = {};
@@ -1518,7 +1563,7 @@ void WindowCommandManager::OnHelpCommand (int id)
             break;
         }
 
-        case IDM_HELP_CHECK_UPDATES:
+        COMMAND_CASE (IDM_HELP_CHECK_UPDATES)
         {
             // Runs on the update service's thread; the result comes back to
             // the shell, which reports it whatever it is.
@@ -1526,8 +1571,10 @@ void WindowCommandManager::OnHelpCommand (int id)
             break;
         }
 
-        case IDM_HELP_ABOUT:
+        COMMAND_CASE (IDM_HELP_ABOUT)
         {
+            static constexpr int  kAttributionsResult = 100;
+
             DialogDefinition def = {};
             def.title = L"About Casso";
             def.icon  = DialogIcon::AppPhotoreal;
@@ -1535,7 +1582,7 @@ void WindowCommandManager::OnHelpCommand (int id)
             def.body.push_back ({ L"Casso emulator\nCopyright (C) by Robert Elmer"
                                   L"\n\nVersion " _CRT_WIDE (VERSION_STRING)
                                   L"\nBuilt " _CRT_WIDE (VERSION_BUILD_TIMESTAMP)
-                                  L"\n\nAn Apple 2 family emulator.",
+                                  L"\n\nAn Apple II family emulator.",
                                   false, L"" });
 
             // Body runs flow at the body line height with no inter-run gap, so
@@ -1555,13 +1602,26 @@ void WindowCommandManager::OnHelpCommand (int id)
             def.body.push_back ({ L"", false, L"" });
             def.body.push_back ({ L"MIT License",
                                   true, L"https://github.com/relmer/Casso/blob/master/LICENSE" });
-            def.body.push_back ({ L"ImageWriter II sounds by Scott Lawrence (CC BY 4.0)",
-                                  true, L"https://github.com/BleuLlama/ImageWriterIISimulator" });
+            def.buttons.push_back ({ L"Attributions", kAttributionsResult, false, false, true });
             def.buttons.push_back ({ L"OK", 0, true, true });
-            (void) m_shell.ShowModalDialog (def);
+
+            //  The works under someone else's license, one dialog deeper, so
+            //  the About box stays about Casso.
+            if (m_shell.ShowModalDialog (def) == kAttributionsResult)
+            {
+                DialogDefinition  credits = {};
+
+                credits.title = L"Attributions";
+                credits.body  = AttributionsText::BuildBody();
+                credits.buttons.push_back ({ L"OK", 0, true, true });
+                (void) m_shell.ShowModalDialog (credits);
+            }
+
             break;
         }
     }
+
+    return !m_isProbing;
 }
 
 

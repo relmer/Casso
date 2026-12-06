@@ -2,6 +2,8 @@
 
 #include "Pch.h"
 
+#include "Devices/Disk/DriveImageRule.h"
+
 
 
 
@@ -19,6 +21,32 @@ struct FileDialogFilter
 {
     std::wstring  name;      // "Disk images"
     std::wstring  pattern;   // "*.dsk;*.woz"
+
+    //  Casso's picker only. A heading starts a group in the type list, above
+    //  this entry; a note is listed under the entry and shown under the list
+    //  while the entry is selected.
+    std::wstring  heading;
+    std::wstring  note;
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FileDialogContent
+//
+//  What a file request is for. A request for a disk or tape image opens
+//  the Casso Explorer picker in a process that has one, and any other
+//  request opens the operating system's dialog.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+enum class FileDialogContent
+{
+    Any,
+    Images,
 };
 
 
@@ -28,6 +56,35 @@ struct FileDialogSpec
     std::wstring                   defaultExtension;   // "png", without the dot
     std::wstring                   defaultFileName;    // seeds the name field
     std::filesystem::path          initialFolder;      // best effort: the dialog may open elsewhere
+    std::wstring                   title;              // empty: Windows' own
+    bool                           askToReplace = true;  // off: the caller asks, in its own theme
+
+    //  Windows keeps the last folder and the names typed in a picker under
+    //  this, apart from every other picker; none shares the common history.
+    GUID                           clientGuid   = GUID_NULL;
+
+    //  Images: the request is for a disk or tape image. With a receiving
+    //  drive, only the images that drive accepts are listed, and the
+    //  drive's label is stated, such as "UniDisk 3.5 - S5,D1".
+    FileDialogContent              content      = FileDialogContent::Any;
+    std::optional<ReceivingDrive>  receivingDrive;
+    std::wstring                   driveLabel;
+
+    //  Images: the capsules the picker's bar lists in place of the receiving
+    //  drive's, such as 5.25" and 140K (16-sector).
+    std::vector<std::wstring>      listedTerms;
+
+    //  Images: the picker opens on the Casso node, the folders Casso has
+    //  used, with the stock disks listed and initialSearch in its search box.
+    //  An image to open with no initialFolder opens there as well.
+    bool                           startInCasso = false;
+    std::wstring                   initialSearch;
+
+    //  Images: when set, the picker's bar has a Verify check box, checked
+    //  as *verify is, and *verify is set to the box's state when a file is
+    //  picked.
+    bool                         * verify       = nullptr;
+    std::wstring                   verifyLabel;                 // the Verify box's text; "Verify" when empty
 };
 
 

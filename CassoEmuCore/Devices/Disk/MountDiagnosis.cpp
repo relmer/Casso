@@ -1,8 +1,9 @@
 #include "Pch.h"
 
+#include "Machines/Apple2/Common/NibbleFormat.h"
 #include "MountDiagnosis.h"
-#include "Machines/Apple2/Common/NibblizationLayer.h"
 #include "Machines/Apple2/Common/NibbleImageCodec.h"
+#include "Machines/Apple2/Common/TrackstarImageCodec.h"
 #include "DiskCommandRunner.h"
 #include "Core/TextEncoding.h"
 
@@ -16,13 +17,14 @@
 //
 //  The refusal in the user's terms, as a clause that follows the file's name.
 //
-//  EVERY CLAUSE SAYS WHAT TO DO OR WHAT IS TRUE OF THE FILE, never just that
-//  something went wrong. "Not a valid disk image" tells a person nothing they
-//  did not already know from the refusal itself; "is 4,096 bytes, but a .dsk
-//  image must be exactly 143,360 bytes" tells them their download stopped
-//  early. The size is the whole point of carrying it this far.
+//  EVERY CLAUSE STATES WHAT IS TRUE OF THE FILE, never just that something
+//  went wrong. "Not a valid disk image" gives a person nothing they did not
+//  already know; "is 4,096 bytes, but a .dsk image is 143,360 bytes" shows
+//  them their download stopped early. The size is the whole point of carrying
+//  it this far. Each clause is short: it is read in a dialog, a pane and a
+//  console, and the file's own name comes before it.
 //
-//  A diagnosis nobody filled in gets a clause that says so rather than the
+//  A diagnosis nobody filled in gets a clause of its own rather than the
 //  generic refusal, because a reason that was never recorded and a reason that
 //  was recorded as "unrecognized" are different bugs and must not read alike.
 //
@@ -30,7 +32,14 @@
 
 string MountDiagnosis::Describe() const
 {
+    static constexpr const char *  kpsz35In525 = "Cannot mount a 3.5-inch image in a 5.25-inch drive";
+
+
+
     char    note[400] = {};
+    string  observed;
+    string  required;
+    string  second;
     string  text;
 
 
@@ -40,25 +49,83 @@ string MountDiagnosis::Describe() const
         case MountFailure::UnknownExtension:
             //  The list is read off the container table rather than typed out:
             //  typed out, it named four kinds for a release that read five.
-            text = "is not a kind of file Casso reads as a disk image. Casso reads "
-                 + DiskCommandRunner::FormatContainerWordList (".", "and") + " images";
+            text = "is not a disk image Casso can read. Casso reads "
+                 + BlankDiskSpecResolver::FormatContainerWordList (".", "and") + " images";
             break;
 
         case MountFailure::FileUnreadable:
-            text = "cannot be read. It may have been moved or deleted since it was "
-                   "chosen, or another program may be holding it open";
+            text = "cannot be read. It may have been moved or deleted, or another "
+                   "program may have it open";
             break;
 
         case MountFailure::EmptyFile:
-            text = "is empty. There is nothing in it to read as a disk";
+            text = "is empty";
             break;
 
         case MountFailure::WrongSizeForFormat:
+            observed = FormatByteCount (fileByteSize);
+            required = FormatByteCount ((size_t) NibbleFormat::kImageByteSize);
+
+            //  A 400K or 800K image is a 3.5-inch disk, a real format rather than
+            //  a damaged 140K one, so the message is about the drive.
+            if (IsWholeSentence())
+            {
+                snprintf (note, sizeof (note), "%s", kpsz35In525);
+            }
+            else
+            {
+                snprintf (note, sizeof (note),
+                          "is not a valid %s image. File size is %s but should be %s",
+                          GetPrimaryExtension (format), observed.c_str(), required.c_str());
+            }
+
+            text = note;
+            break;
+
         case MountFailure::NotAWozFile:
+            text = "has a .woz extension but no WOZ file header, so it is not a "
+                   "WOZ image. It was probably renamed from another kind of file";
+            break;
+
         case MountFailure::MalformedWoz:
+            text = "has a WOZ header, but its INFO, TMAP or TRKS data is missing. "
+                   "The file is damaged or incomplete";
+            break;
+
         case MountFailure::WrongSizeForNibble:
+            observed = FormatByteCount (fileByteSize);
+            required = FormatByteCount (NibbleImageCodec::kNibImageSize);
+            second   = FormatByteCount (NibbleImageCodec::kNb2ImageSize);
+
+            snprintf (note, sizeof (note),
+                      "is not a valid nibble image. File size is %s but should be "
+                      "%s or %s",
+                      observed.c_str(), required.c_str(), second.c_str());
+
+            text = note;
+            break;
+
         case MountFailure::NotANibbleStream:
-            text = DescribeFormatFailure();
+            text = "is the size of a nibble image, but it holds no disk nibbles, so "
+                   "it is not a disk image";
+            break;
+
+        case MountFailure::WrongSizeForTrackstar:
+            observed = FormatByteCount (fileByteSize);
+            required = FormatByteCount (TrackstarImageCodec::kFortyTrackSize);
+            second   = FormatByteCount (TrackstarImageCodec::kEightyTrackSize);
+
+            snprintf (note, sizeof (note),
+                      "is not a valid Trackstar image. File size is %s but should be "
+                      "%s or %s",
+                      observed.c_str(), required.c_str(), second.c_str());
+
+            text = note;
+            break;
+
+        case MountFailure::MalformedTrackstar:
+            text = "is the size of a Trackstar image, but its track headers are "
+                   "damaged, so it is not a Trackstar image";
             break;
 
         case MountFailure::AlreadyMounted:
@@ -68,18 +135,15 @@ string MountDiagnosis::Describe() const
             //  overwrites whatever the other saved, and one external change
             //  raises the conflict twice.
             snprintf (note, sizeof (note),
-                      "is already in drive %d. A disk image can only be in one "
-                      "drive at a time -- the two drives would hold separate "
-                      "copies of it, and each would overwrite the other's "
-                      "changes",
+                      "is already in drive %d. A disk image can be in only one "
+                      "drive at a time",
                       occupiedDrive + 1);
 
             text = note;
             break;
 
         case MountFailure::Unrecognized:
-            text = "could not be read as a disk image. Its contents are not a "
-                   "layout this loader accepts";
+            text = "is not in a disk image format Casso can read";
             break;
 
         case MountFailure::UnsavedWrites:
@@ -90,10 +154,20 @@ string MountDiagnosis::Describe() const
             text = "was not inserted, because the machine was behind live in its history when the insert ran";
             break;
 
+        case MountFailure::WozNot525:
+            text = kpsz35In525;
+            break;
+
+        case MountFailure::NoDrive:
+            snprintf (note, sizeof (note), "Drive %d is not configured on this machine", missingDrive + 1);
+
+            text = note;
+            break;
+
         case MountFailure::None:
         default:
-            text = "could not be opened as a disk image, and Casso did not record "
-                   "why. That is a defect in Casso rather than a fault in the file";
+            text = "could not be opened for an unknown reason. Please report this "
+                   "as a Casso bug";
             break;
     }
 
@@ -121,86 +195,39 @@ bool MountDiagnosis::ShouldReport() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  MountDiagnosis::DescribeFormatFailure
+//  MountDiagnosis::IsWholeSentence
 //
-//  Describe's clause for a file whose size or contents are not the format its
-//  extension claims.
+//  A 400K or 800K sector image, or a WOZ of a 3.5-inch disk, in a 5.25-inch
+//  drive.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-string MountDiagnosis::DescribeFormatFailure() const
+bool MountDiagnosis::IsWholeSentence() const
 {
-    char    note[400] = {};
-    string  observed;
-    string  required;
-    string  second;
-    string  text;
+    bool  is35Size = fileByteSize == 400u * 1024u || fileByteSize == 800u * 1024u;
 
 
 
-    switch (failure)
-    {
-        case MountFailure::WrongSizeForFormat:
-            observed = FormatByteCount (fileByteSize);
-            required = FormatByteCount ((size_t) NibblizationLayer::kImageByteSize);
+    return failure == MountFailure::WozNot525 || failure == MountFailure::NoDrive || (failure == MountFailure::WrongSizeForFormat && is35Size);
+}
 
-            //  An 800K image is a 3.5-inch disk, a real format rather than a damaged
-            //  140K one, so it is refused as unsupported, not as the wrong size.
-            if (fileByteSize == 800u * 1024u)
-            {
-                snprintf (note, sizeof (note), "is an 800K 3.5-inch disk image, and 800K images aren't supported yet");
-            }
-            else
-            {
-                snprintf (note, sizeof (note),
-                          "is %s, but a %s image must be exactly %s -- 35 tracks of 16 "
-                          "sectors of 256 bytes. A file of any other size was either "
-                          "truncated on its way here or was never a disk image",
-                          observed.c_str(), GetPrimaryExtension (format), required.c_str());
-            }
 
-            text = note;
-            break;
 
-        case MountFailure::NotAWozFile:
-            text = "has a .woz extension, but it does not begin with a WOZ file header, so "
-                   "its contents are not a WOZ image. It was most likely renamed "
-                   "from some other kind of file";
-            break;
 
-        case MountFailure::MalformedWoz:
-            text = "begins with a WOZ file header, but the chunks behind it do not "
-                   "hold together -- Casso could not find the INFO, TMAP and TRKS "
-                   "data every WOZ image carries. The file is damaged or incomplete";
-            break;
 
-        case MountFailure::WrongSizeForNibble:
-            observed = FormatByteCount (fileByteSize);
-            required = FormatByteCount (NibbleImageCodec::kNibImageSize);
-            second   = FormatByteCount (NibbleImageCodec::kNb2ImageSize);
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MountDiagnosis::FormatSentence
+//
+////////////////////////////////////////////////////////////////////////////////
 
-            snprintf (note, sizeof (note),
-                      "is %s, but a nibble image must be exactly %s -- 35 tracks "
-                      "of 6,656 bytes -- or exactly %s, which is 35 tracks of "
-                      "6,384. Both sizes are in circulation and either can carry "
-                      "either name, so the length is what decides",
-                      observed.c_str(), required.c_str(), second.c_str());
+std::wstring MountDiagnosis::FormatSentence (const std::wstring & subject) const
+{
+    std::wstring  clause = TextEncoding::NarrowToWide (Describe());
 
-            text = note;
-            break;
 
-        case MountFailure::NotANibbleStream:
-            text = "is the right size for a nibble image, but no part of it reads "
-                   "as one -- not one byte anywhere has the high bit that every "
-                   "nibble carries. It was most likely renamed from some other "
-                   "kind of file";
-            break;
 
-        default:
-            break;
-    }
-
-    return text;
+    return IsWholeSentence() ? clause : subject + L" " + clause;
 }
 
 
@@ -272,6 +299,7 @@ const char * MountDiagnosis::GetPrimaryExtension (DiskFormat fmt)
         case DiskFormat::Do:  return ".do";
         case DiskFormat::Po:  return ".po";
         case DiskFormat::Nib: return ".nib";
+        case DiskFormat::App: return ".app";
         default:              break;
     }
 

@@ -29,6 +29,7 @@ MachineChromeFacts MachineChromeFacts::Capture (const MachineConfig & config, co
     facts.hasBankedSystemRom     = config.systemRom.romBankSize != 0;
     facts.isSlotless             = config.slots.empty();
     facts.attachedDiskIiDrives   = config.AttachedDiskIiDriveCount();
+    facts.diskPortFloppies       = config.CountDiskPortFloppies();
     facts.externalDriveConnected = externalDriveConnected;
     facts.displayName            = TextEncoding::NarrowToWide (config.name);
 
@@ -74,6 +75,9 @@ bool MachineChromeFacts::TryCapture (MachineHost & host, const bool & externalDr
 //  the only machine with a banked system ROM, so romBankSize is the
 //  discriminator -- the same signal that gates the built-in IWM drive.
 //
+//  The //c Plus has no internal 5.25-inch drive: both are on the disk port's
+//  chain, so the chain decides.
+//
 //  Everywhere else the second drive is whatever is attached to the Disk ][
 //  card's second connector. The CARD having two connectors is not the same
 //  claim as both of them having a drive on the end, and this is the question
@@ -84,8 +88,24 @@ bool MachineChromeFacts::TryCapture (MachineHost & host, const bool & externalDr
 
 bool MachineChromeFacts::ShouldShowExternalDrive() const
 {
-    return hasBankedSystemRom ? externalDriveConnected
-                              : attachedDiskIiDrives >= kDiskIiPortCount;
+    bool  isShown = false;
+
+
+
+    if (hasBankedSystemRom && !hasBuiltInDrive)
+    {
+        isShown = diskPortFloppies >= kDiskIiPortCount;
+    }
+    else if (hasBankedSystemRom)
+    {
+        isShown = externalDriveConnected;
+    }
+    else
+    {
+        isShown = attachedDiskIiDrives >= kDiskIiPortCount;
+    }
+
+    return isShown;
 }
 
 
@@ -109,7 +129,8 @@ bool MachineChromeFacts::ShouldShowExternalDrive() const
 //
 //  The //c's drives are not carded -- one is soldered in and the second is on
 //  the back-panel disk port -- so its slot list indicates nothing about them,
-//  and the internal drive is always there. A card with every port empty
+//  and the internal drive is always there. The //c Plus's are the ones its
+//  disk port's chain lists. A card with every port empty
 //  reports zero, which is the point of being able to detach a drive at all.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -124,9 +145,13 @@ int MachineChromeFacts::GetDeskSceneDriveCount() const
     {
         count = 0;
     }
-    else if (isSlotless)
+    else if (isSlotless && hasBuiltInDrive)
     {
         count = ShouldShowExternalDrive() ? 2 : 1;
+    }
+    else if (isSlotless)
+    {
+        count = diskPortFloppies;
     }
     else
     {

@@ -58,19 +58,19 @@ public:
     Byte Read     (Word address) override;
 
     // A switch read returns 0, as Read does; the peek throws no switch.
-    bool TryPeekIo (Word address, Byte & value) override { (void) address; value = 0; return true; }
-    void Write    (Word address, Byte value) override;
-    Word GetStart () const override { return 0xC080; }
-    Word GetEnd   () const override { return 0xC08F; }
-    void Reset    () override;
+    bool  TryPeekIo (Word address, Byte & value) override { (void) address; value = 0; return true; }
+    void  Write     (Word address, Byte value) override;
+    Word  GetStart  () const override { return 0xC080; }
+    Word  GetEnd    () const override { return 0xC08F; }
+    void  Reset     () override;
 
     Byte ReadRam  (Word address);
     void WriteRam (Word address, Byte value);
 
-    bool IsReadRam    () const { return (m_flags & kLcFlagReadRam)  != 0; }
-    bool IsWriteRam   () const { return (m_flags & kLcFlagWriteRam) != 0; }
-    bool IsBank2      () const { return (m_flags & kLcFlagBank2)    != 0; }
-    int  GetPreWriteCount () const { return m_preWriteCount; }
+    bool  IsReadRam        () const { return (m_flags & kLcFlagReadRam)  != 0; }
+    bool  IsWriteRam       () const { return (m_flags & kLcFlagWriteRam) != 0; }
+    bool  IsBank2          () const { return (m_flags & kLcFlagBank2)    != 0; }
+    int   GetPreWriteCount () const { return m_preWriteCount; }
 
     void SetMmu       (IMmu * mmu) { m_mmu = mmu; }
 
@@ -79,6 +79,9 @@ public:
     const Byte * GetBank1   (bool isAux) const { return isAux ? m_ramBank1Aux.data() : m_ramBank1Main.data(); }
     const Byte * GetBank2   (bool isAux) const { return isAux ? m_ramBank2Aux.data() : m_ramBank2Main.data(); }
     const Byte * GetHighRam (bool isAux) const { return isAux ? m_ramAuxHigh.data()  : m_ramMainHigh.data();  }
+    Byte       * GetBank1   (bool isAux)       { return isAux ? m_ramBank1Aux.data() : m_ramBank1Main.data(); }
+    Byte       * GetBank2   (bool isAux)       { return isAux ? m_ramBank2Aux.data() : m_ramBank2Main.data(); }
+    Byte       * GetHighRam (bool isAux)       { return isAux ? m_ramAuxHigh.data()  : m_ramMainHigh.data();  }
 
     // The RAM byte a write to address in the window lands on now; null when
     // the card is write-protected or the address is outside the window.
@@ -115,10 +118,10 @@ public:
     static unique_ptr<MemoryDevice> Create (const DeviceConfig & config, MemoryBus & bus);
 
 private:
-    void ApplySwitch  (Byte switchAddr, bool isWrite);
-    Byte * SelectBank4K (Word address);
-    Byte * SelectMainHigh (Word address);
-    void   MarkAllWritten ();
+    void    ApplySwitch    (Byte switchAddr, bool isWrite);
+    Byte  * SelectBank4K   (Word address);
+    Byte  * SelectMainHigh (Word address);
+    void    MarkAllWritten ();
 
     MemoryBus &    m_bus;
 

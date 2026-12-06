@@ -4,21 +4,26 @@
 #include "HResultAssert.h"
 #include "Core/StateReader.h"
 #include "Core/StateWriter.h"
+#include "Devices/BlockDevice/AppleScsiCard.h"
+#include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Devices/Disk/DiskImageStore.h"
+#include "Devices/Floppy35/Gcr35Track.h"
 #include "Devices/RomDevice.h"
-#include "Machines/Apple2/Common/NibblizationLayer.h"
+#include "FakeDiskFileIo.h"
+#include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Core/TextEncoding.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
 
-static constexpr uint64_t  s_kFrameCycles  = 17030;
-static constexpr uint64_t  s_kWarmupFrames = 30;
-static constexpr uint64_t  s_kRunFrames    = 20;
-static constexpr int       s_kDiskSlot     = 6;
-static constexpr int       s_kDiskDrive    = 0;
-static constexpr size_t    s_kPatternStep  = 7;
-static constexpr Word      s_kSlotRomByte  = 0xC600;
+static constexpr uint64_t  s_kFrameCycles       = 17030;
+static constexpr uint64_t  s_kWarmupFrames      = 30;
+static constexpr uint64_t  s_kRunFrames         = 20;
+static constexpr int       s_kDiskSlot          = 6;
+static constexpr int       s_kDiskDrive         = 0;
+static constexpr int       s_kMockingboardSlot  = 4;
+static constexpr size_t    s_kPatternStep       = 7;
+static constexpr Word      s_kSlotRomByte       = 0xC600;
 
 static constexpr const char * s_kMachineIds[] =
 {
@@ -27,6 +32,7 @@ static constexpr const char * s_kMachineIds[] =
     "Apple2e",
     "Apple2eEnhanced",
     "Apple2c",
+    "Apple2cPlus",
 };
 
 
@@ -55,7 +61,7 @@ public:
 
             // Powered on as Casso powers on a machine it has just built.
             machine.PowerCycle();
-            machine.RunCycles (s_kWarmupFrames * s_kFrameCycles);
+            machine.GetRunner().RunCycles (s_kWarmupFrames * s_kFrameCycles);
 
             CheckRunRepeats (machine, ToWide (id));
         }
@@ -75,9 +81,54 @@ public:
         Assert::IsNotNull (image);
 
         // Partway into the boot ROM's read of track 0, with the motor on.
-        machine.RunCycles (s_kWarmupFrames * s_kFrameCycles);
+        machine.GetRunner().RunCycles (s_kWarmupFrames * s_kFrameCycles);
 
         CheckRunRepeats (machine, L"Apple2e with a disk");
+    }
+
+
+    //  The storage cards' saved stamps are measured from the Apple's cycle
+    //  count, so a run from a loaded state repeats only if the load puts
+    //  each card's clock back where it was.
+    TEST_METHOD (RunningFromALoadedStateRepeatsTheRunWithEveryStorageCard)
+    {
+        FakeDiskFileIo                       io;
+        std::vector<TestMachine::BlockCard>  cards;
+        std::vector<Byte>                    floppy (Gcr35Track::kBlocksTwoSides * Gcr35Track::kDataBytes, 0);
+        std::wstring                         error;
+        size_t                               i = 0;
+
+
+
+        for (i = 0; i < floppy.size(); i++)
+        {
+            floppy[i] = static_cast<Byte> (i * s_kPatternStep);
+        }
+
+        io.files["unidisk.po"]  = floppy;
+        io.stamps["unidisk.po"] = FileStamp { floppy.size(), 1 };
+        io.files["apple35.po"]  = floppy;
+        io.stamps["apple35.po"] = FileStamp { floppy.size(), 1 };
+
+        cards.push_back ({ 7, kpszAppleScsiCardDevice, std::vector<PortConfig> (AppleScsiCard::kTargets) });
+        cards.push_back ({ 5, kpszLironCardDevice,     std::vector<PortConfig> (1) });
+        cards.push_back ({ 4, kpszApple35CardDevice,   std::vector<PortConfig> (1) });
+        cards.push_back ({ 2, kpszProFileCardDevice,   std::vector<PortConfig> (1) });
+
+        cards[1].ports[0].device = kpszUniDisk35Device;
+        cards[2].ports[0].device = kpszApple35DriveDevice;
+        cards[3].ports[0].device = kpszProFile5Device;
+
+        TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, cards, io);
+
+        machine.PowerCycle();
+
+        AssertSucceeded (machine.GetStorage().InsertFloppy35 (5, 0, "unidisk.po", error), L"the UniDisk 3.5's disk");
+        AssertSucceeded (machine.GetStorage().InsertFloppy35 (4, 0, "apple35.po", error), L"the 3.5 drive's disk");
+
+        machine.GetRunner().RunCycles (s_kWarmupFrames * s_kFrameCycles);
+
+        CheckRunRepeats (machine, L"every storage card");
     }
 
 
@@ -91,11 +142,11 @@ public:
 
 
         MountPatternDisk (machine);
-        machine.RunCycles (s_kWarmupFrames * s_kFrameCycles);
+        machine.GetRunner().RunCycles (s_kWarmupFrames * s_kFrameCycles);
 
         saved = Save (machine);
 
-        machine.RunCycles (s_kRunFrames * s_kFrameCycles);
+        machine.GetRunner().RunCycles (s_kRunFrames * s_kFrameCycles);
 
         hr = Load (machine, saved);
         AssertSucceeded (hr, L"loading a state into the machine that saved it");
@@ -174,8 +225,8 @@ public:
 
 
 
-        source.RunCycles (s_kWarmupFrames * s_kFrameCycles);
-        other.RunCycles  (s_kWarmupFrames * s_kFrameCycles);
+        source.GetRunner().RunCycles (s_kWarmupFrames * s_kFrameCycles);
+        other.GetRunner().RunCycles (s_kWarmupFrames * s_kFrameCycles);
 
         saved  = Save (source);
         pc     = other.GetCpu()->GetPC();
@@ -189,6 +240,73 @@ public:
 
         hr = Load (same, saved);
         Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), hr, L"a //e state must not load into an enhanced //e");
+    }
+
+
+    //  A state taken on other hardware doesn't load, though the machine and
+    //  its ROMs are the same: here the Mockingboard, which has no ROM, is
+    //  turned off, and then the Disk II's second drive is unplugged.
+    //  A loaded state may change a mounted disk's tracks under it, so the
+    //  disk gets a new viewer media id and a viewer analyzes it again. A
+    //  rewind loads a keyframe through the same path.
+    TEST_METHOD (ALoadedStateHasTheViewerAnalyzeEachDiskAgain)
+    {
+        TestMachine        machine ("Apple2e");
+        std::vector<Byte>  saved;
+        uint64_t           before  = 0;
+        HRESULT            hr      = S_OK;
+
+
+
+        MountPatternDisk (machine);
+
+        saved  = Save (machine);
+        before = machine.GetDiskStore().GetViewerMediaId (s_kDiskSlot, s_kDiskDrive);
+
+        hr = Load (machine, saved);
+        AssertSucceeded (hr, L"the state loads");
+
+        Assert::AreNotEqual (before, machine.GetDiskStore().GetViewerMediaId (s_kDiskSlot, s_kDiskDrive), L"the disk gets a new viewer media id");
+    }
+
+    TEST_METHOD (AStateFromOtherHardwareDoesNotLoad)
+    {
+        auto               noBoard  = [] (MachineConfig & config, MachineBuildServices &)
+        {
+            for (SlotConfig & slot : config.slots)
+            {
+                slot.enabled = slot.enabled && slot.slot != s_kMockingboardSlot;
+            }
+        };
+        auto               oneDrive = [] (MachineConfig & config, MachineBuildServices &)
+        {
+            for (SlotConfig & slot : config.slots)
+            {
+                if (slot.slot == s_kDiskSlot && slot.ports.size() > 1)
+                {
+                    slot.ports[1].device.clear();
+                }
+            }
+        };
+        TestMachine        source   ("Apple2e");
+        TestMachine        same     ("Apple2e");
+        TestMachine        noCard   ("Apple2e", TestMachine::Slots::AsShipped, noBoard);
+        TestMachine        noDrive  ("Apple2e", TestMachine::Slots::AsShipped, oneDrive);
+        std::vector<Byte>  saved;
+        HRESULT            hr       = S_OK;
+
+
+
+        saved = Save (source);
+
+        hr = Load (same, saved);
+        AssertSucceeded (hr, L"a state loads into a machine with the same hardware");
+
+        hr = Load (noCard, saved);
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), hr, L"not with a card turned off");
+
+        hr = Load (noDrive, saved);
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), hr, L"nor with a drive unplugged");
     }
 
 
@@ -253,10 +371,10 @@ public:
 
 
         first  = machine.GetRomIdentity();
-        hashes = machine.GetRomIdentityHashCount();
+        hashes = machine.GetRomIdentityCache().GetHashCount();
 
         Assert::AreEqual<uint64_t> (first,  machine.GetRomIdentity(),          L"an unchanged ROM set keeps its identity");
-        Assert::AreEqual<uint64_t> (hashes, machine.GetRomIdentityHashCount(), L"and a second call does not hash the ROMs again");
+        Assert::AreEqual<uint64_t> (hashes, machine.GetRomIdentityCache().GetHashCount(), L"and a second call does not hash the ROMs again");
 
         for (std::unique_ptr<MemoryDevice> & owned : machine.GetOwnedDevices())
         {
@@ -349,7 +467,7 @@ private:
 
         start = Save (machine);
 
-        machine.RunCycles (s_kRunFrames * s_kFrameCycles);
+        machine.GetRunner().RunCycles (s_kRunFrames * s_kFrameCycles);
 
         firstRun    = Save (machine);
         firstPc     = machine.GetCpu()->GetPC();
@@ -360,7 +478,7 @@ private:
         hr = Load (machine, start);
         AssertSucceeded (hr, (label + L": load").c_str());
 
-        machine.RunCycles (s_kRunFrames * s_kFrameCycles);
+        machine.GetRunner().RunCycles (s_kRunFrames * s_kFrameCycles);
 
         secondRun = Save (machine);
 
@@ -377,7 +495,7 @@ private:
 
 
 
-        hr = machine.SaveState (writer);
+        hr = machine.GetStateStream().SaveState (writer);
         AssertSucceeded (hr, L"SaveState");
 
         return writer.GetBytes();
@@ -390,7 +508,7 @@ private:
 
 
 
-        return machine.LoadState (reader);
+        return machine.GetStateStream().LoadState (reader);
     }
 
 
@@ -398,7 +516,7 @@ private:
     //  controller the way the drive widget wires it.
     static void MountPatternDisk (TestMachine & machine)
     {
-        std::vector<Byte>  raw (NibblizationLayer::kImageByteSize, 0);
+        std::vector<Byte>  raw (NibbleFormat::kImageByteSize, 0);
         HRESULT            hr = S_OK;
         size_t             i  = 0;
 

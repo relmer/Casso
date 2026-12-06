@@ -1,0 +1,16 @@
+DOS 3.3 disk
+
+DISK VOLUME 77
+
+ A 002 HELLO
+ T 002 NOTES
+ B 034 PICTURE
+ B 006 LORES
+ B 066 DHIRES
+ B 005 ODD
+ I 002 INTPROG
+
+379 sectors free of 560
+
+Not bootable: no DOS on tracks 0 to 2
+

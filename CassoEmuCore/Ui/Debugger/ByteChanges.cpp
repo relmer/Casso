@@ -25,6 +25,9 @@ ByteChanges::ByteChanges()
 //
 //  ByteChanges::Update
 //
+//  While the machine runs nothing is marked: the heat map colors the writes.
+//  A paused read that differs marks what changed, such as a step's writes.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void ByteChanges::Update (bool isPaused, const Seen & seen)
@@ -47,7 +50,7 @@ void ByteChanges::Update (bool isPaused, const Seen & seen)
 
         for (Word address : differing)
         {
-            m_changed[address] = true;
+            m_changed[address] = isPaused;
         }
     }
 

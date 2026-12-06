@@ -3,6 +3,8 @@
 #include "Pch.h"
 #include "Theme/DxuiColor.h"
 
+struct DiskInspectorColors;
+
 
 
 
@@ -40,7 +42,7 @@ enum class DxuiFontWeight : int
     SemiBold = 600,
     Bold     = 700,
 
-    //  Regular weight in the italic style. The bit above the weights carries
+    //  Regular weight in the italic style. The bit above the weights marks
     //  the style, so one parameter holds both.
     Italic   = 0x10000 | 400,
 };
@@ -162,6 +164,37 @@ public:
     // focus. Zero, the default, draws none.
     virtual uint32_t  ContentSelectionEdge () const { return 0; }
 
+    // A selected row while its pane does not have focus, a selected row
+    // other than the one the keyboard is on in a multiple selection, and the
+    // outline of the row the keyboard is on in one. See DxuiRowLook and
+    // DxuiListRows.
+    virtual uint32_t  ContentSelectionInactive  () const { return ContentSelection(); }
+    virtual uint32_t  ContentSelectionMulti     () const { return ContentSelection(); }
+    virtual uint32_t  ContentSelectionMultiEdge () const { return Accent(); }
+
+    // The outline on a selected row whose pane does not have focus; none by
+    // default.
+    virtual uint32_t  ContentSelectionInactiveEdge () const { return 0; }
+
+    // The lines between a list header's columns.
+    virtual uint32_t  ContentHeaderDivider () const { return ContentEdge(); }
+
+    // The line between a menu's groups.
+    virtual uint32_t  MenuSeparator () const { return Divider(); }
+
+    // The fill under a menu item the pointer is over.
+    virtual uint32_t  MenuHover () const { return HoverBackground(); }
+
+    // The label and accelerator text on that fill. A theme with a bright
+    // MenuHover, such as an inverse-video highlight, overrides both with a
+    // dark color.
+    virtual uint32_t  MenuHoverForeground      () const { return Foreground();      }
+    virtual uint32_t  MenuHoverForegroundMuted () const { return ForegroundMuted(); }
+
+    // The line along the bottom of a tab strip, broken under the selected tab
+    // where it joins the row below; none by default.
+    virtual uint32_t  TabStripEdge () const { return 0; }
+
     virtual uint32_t  PressedBackground   () const = 0;  // pressed-state fill
     virtual uint32_t  SelectionBackground () const = 0;  // selected text / row highlight
 
@@ -171,6 +204,10 @@ public:
     virtual uint32_t  ForegroundDisabled  () const = 0;  // disabled-state text
     virtual uint32_t  ErrorForeground     () const = 0;  // invalid-input / error text
     virtual uint32_t  HeadingForeground   () const = 0;  // column header / title text
+
+    //  The disk inspector colors the theme sets, or nullptr for a theme that
+    //  sets none.
+    virtual const DiskInspectorColors * GetDiskInspectorColors () const { return nullptr; }
 
     //
     //  Resolve a semantic text role to a packed-ARGB color. Default maps
@@ -353,21 +390,21 @@ public:
     //  accent border that stands out, and body-strength text that stays readable.
     //  A theme may override any of these for a bespoke look.
     //
-    virtual uint32_t  InfoBannerBackground () const
+    virtual uint32_t  InfoBarBackground () const
     {
         constexpr uint32_t  kTintAlpha = 0x16u << 24;   // ~9% accent tint: a subtle callout, not a button fill
 
         return (Accent() & 0x00FFFFFFu) | kTintAlpha;
     }
 
-    virtual uint32_t  InfoBannerBorder     () const
+    virtual uint32_t  InfoBarBorder     () const
     {
         constexpr uint32_t  kBorderAlpha = 0x99u << 24;   // muted accent edge, not a bright button border
 
         return (Accent() & 0x00FFFFFFu) | kBorderAlpha;
     }
 
-    virtual uint32_t  InfoBannerForeground () const { return Foreground(); }
+    virtual uint32_t  InfoBarForeground () const { return Foreground(); }
 
     //
     //  Warning severity. A warning is not an accent-colored notice -- it has
@@ -382,18 +419,36 @@ public:
 
     virtual uint32_t  WarningMark   () const { return 0xFF241500u; }
 
-    virtual uint32_t  InfoBannerWarningBackground () const
+    virtual uint32_t  InfoBarWarningBackground () const
     {
         constexpr uint32_t  kTintAlpha = 0x16u << 24;   // matches the info tint's weight
 
         return (WarningAccent() & 0x00FFFFFFu) | kTintAlpha;
     }
 
-    virtual uint32_t  InfoBannerWarningBorder () const
+    virtual uint32_t  InfoBarWarningBorder () const
     {
         constexpr uint32_t  kBorderAlpha = 0x99u << 24;
 
         return (WarningAccent() & 0x00FFFFFFu) | kBorderAlpha;
+    }
+
+    //
+    //  Error severity: the theme's error color, tinted and edged as a
+    //  warning is, for a notice that something is damaged or failed.
+    //
+    virtual uint32_t  InfoBarErrorBackground () const
+    {
+        constexpr uint32_t  kTintAlpha = 0x1Fu << 24;
+
+        return (ErrorForeground() & 0x00FFFFFFu) | kTintAlpha;
+    }
+
+    virtual uint32_t  InfoBarErrorBorder () const
+    {
+        constexpr uint32_t  kBorderAlpha = 0xCCu << 24;
+
+        return (ErrorForeground() & 0x00FFFFFFu) | kBorderAlpha;
     }
 
     // Typography. Returned handles are opaque to widgets.

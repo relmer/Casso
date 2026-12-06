@@ -20,7 +20,11 @@
 //               not.
 //  BackInDrive  the eject did not empty the bay, and the disk is in the drive
 //               again.
-//
+//  Restored     a machine state was restored, 035's history rewind or a saved
+//               state loaded, and the disk's tracks may differ with no guest
+//               write. The disk stays in the drive, so there is no door or
+//               sound; the drive's counts start over and viewers analyze it
+//               again.//
 //  ITS OWN HEADER, LIKE ExternalChangeIntent, so the shell can refer to it
 //  without pulling in the whole DiskImageStore definition. DiskManager holds
 //  the store by reference behind a forward declaration; the bay-change sink
@@ -35,4 +39,5 @@ enum class BayChange
     Swapped,
     OutOfDrive,
     BackInDrive,
+    Restored,
 };

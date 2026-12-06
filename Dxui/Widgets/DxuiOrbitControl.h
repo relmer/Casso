@@ -73,7 +73,6 @@ public:
     void  SetOnHome (HomeFn fn) { m_onHome = std::move (fn); }
 
     void  SetRect (const RECT & rectPx) { SetBounds (rectPx); }
-    void  SetDpi  (UINT dpi)            { m_dpi = dpi; }
 
     // Where a point lands on the compass. Exposed because the shell routes
     // raw mouse itself (the way the toolbar and the drive chrome are
@@ -133,7 +132,8 @@ private:
     DragFn  m_onDrag;
     HomeFn  m_onHome;
 
-    UINT    m_dpi       = 96;
+    DxuiDpiScaler  m_scaler;
+
     Part    m_hover     = Part::None;
     Part    m_armed_on  = Part::None;
     bool    m_armed     = false;

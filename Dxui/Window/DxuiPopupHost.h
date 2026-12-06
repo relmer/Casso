@@ -137,6 +137,11 @@ public:
         // rather than floating as a card.
         bool                            squareCorners      = false;
 
+        // A blurred view of what is behind the popup under its card, as
+        // Explorer's menus have; the card's background, given translucent,
+        // tints it. Needs a shadow margin and IsAcrylicAvailable.
+        bool                            acrylic            = false;
+
         // When true (the default) a popup whose dismiss policy is
         // OnClick* grabs the mouse via SetCapture so off-popup clicks
         // route to its WndProc. Consumers that need the OWNER window to
@@ -241,10 +246,23 @@ public:
     HRESULT  Show      (ShowParams params);
 
     //
+    //  Moves and resizes an open popup against a new anchor and repaints
+    //  it, without hiding it: for content that changes while it is up,
+    //  such as a tip that follows the pointer, where closing and showing
+    //  again would blink. The popup must be open.
+    //
+    HRESULT  Update    (const RECT & anchorRectScreen, SIZE sizeDip);
+
+    //
     //  Hide the popup HWND, release its content panel, and resolve
     //  the GetCompletion() future with resultCode. Idempotent.
     //
     void     Close     (int resultCode = 0);
+
+    //  A press outside every popup of the chain: this popup closes, and so
+    //  does each popup above it whose dismiss policy closes it on a press
+    //  outside, as a context menu does when a press lands off its submenu.
+    void     CloseChainForOutsidePress ();
 
     bool     IsOpen    () const { return m_open; }
     HWND     GetHwnd   () const { return m_hwnd; }
@@ -293,14 +311,31 @@ public:
     //  closes the popup once `AdvanceReveal` reports it is finished. A
     //  tooltip that vanished on the frame its time ran out looked like a
     //  glitch rather than a dismissal.
-    void     BeginFadeOut  (int durationMs);
-    bool     AdvanceReveal (int64_t nowMs);
-    void     ApplyReveal    (float t);
-    bool     IsRevealing   () const { return m_revealing; }
+    void            BeginFadeOut         (int durationMs);
+    bool            AdvanceReveal        (int64_t nowMs);
+    void            ApplyReveal          (float t);
+    void            StartCompositorSlide (int fullW, int fullH);
+    void            StartCompositorFade  ();
+    void            SetSlideCloaked      (bool cloaked);
+    void            SetSlide             (float offsetY, const D2D1_RECT_F * clip);
+    void            SetSlideOpacity      (float opacity);
+    static int64_t  GetRevealNowMs       ();
+    static constexpr float  kSlideFraction = 0.5f;
+
+    //  Whether a popup that asks for acrylic gets it: the system's
+    //  transparency effects are on and the window manager can show what is
+    //  behind a window. Otherwise its card is filled opaque.
+    static bool  IsAcrylicAvailable ();
+    bool         IsRevealing        () const { return m_revealing; }
 
     //  A reveal in progress for a test, whose popup has no window to reveal;
     //  the next AdvanceReveal ends it.
     void     SetRevealingForTest (bool isRevealing) { m_revealing = isRevealing; m_revealDurationMs = 1; }
+
+    //  True from BeginFadeOut until the popup opens again: it is fading out, or
+    //  open at zero opacity.
+    bool     IsFadingOut   () const { return m_revealOut; }
+    bool     IsShowPending () const { return m_isShowPending; }   // shown from the message loop once its first frame is committed
 
     //
     //  Measure the natural extent of `text` (in DIPs) through the
@@ -316,6 +351,14 @@ public:
                                  float          & outWidthDip,
                                  float          & outHeightDip);
 
+    //  The extents of one line of text at a font weight.
+    HRESULT  MeasureTextWeighted (const wchar_t  * text,
+                                  float            fontSizeDip,
+                                  const wchar_t  * fontFamily,
+                                  DxuiFontWeight   weight,
+                                  float          & outWidthDip,
+                                  float          & outHeightDip);
+
     //  Word-wrapped variant: extents for the text flowed inside maxWidthDip.
     HRESULT  MeasureTextWrapped (const wchar_t  * text,
                                  float            fontSizeDip,
@@ -323,6 +366,17 @@ public:
                                  float            maxWidthDip,
                                  float          & outWidthDip,
                                  float          & outHeightDip);
+
+    //  The window whose typography the text is measured and drawn in, from
+    //  the acquire on, so a size measured before Show is in the face drawn.
+    void     SetTypographyWindow (HWND hwnd) { m_textRenderer.SetTypographyWindow (hwnd); }
+
+    //  A typography the text is measured and drawn in, in place of the
+    //  window's, or null to go back to the window's.
+    void     SetPinnedTypography (const DxuiTextRenderer::Typography * typography) { m_textRenderer.SetFixedTypography (typography); }
+
+    //  The renderer the popup's text is drawn with, to measure text in its face.
+    IDxuiTextRenderer &  GetTextRenderer() { return m_textRenderer; }
 
     //
     //  std::future that resolves when Close() is invoked (or the
@@ -385,6 +439,13 @@ public:
                                           DxuiPopupDismissReason  reason);
 
     //
+    //  Whether a point the pointer is over passes to the window beneath:
+    //  anywhere on a pass-through popup, and on any popup's shadow margin.
+    //
+    static bool  IsHitTransparent        (DxuiPopupInput  input,
+                                          bool            isInCard);
+
+    //
     //  The work area a popup hung from `edge`, a rect with no height, is
     //  kept in, given each monitor's work area: the one the edge starts in,
     //  joined by each next one it runs on into. Empty where it starts in
@@ -408,10 +469,21 @@ public:
     //  another thread or process.
     //
     static bool  TryMakeRepost (HWND target, bool isThisThread, POINT clientPx, UINT msg, WPARAM wp, MSG & outPost);
+    //  Returns true when a press's release has yet to come and the
+    //  popup takes the mouse to drop it.
+    //
+    static bool  IsReleaseToSwallow      (UINT msg, bool isOpen, bool isButtonDown);
 
 private:
+    //  The open animation's frames, on a timer of the popup's window, so the
+    //  reveal finishes whether or not the owner's frame loop runs.
+    static constexpr UINT_PTR  kRevealTimerId     = 1;
+    static constexpr UINT      kRevealTickMs      = 16;
+    static constexpr float     kSlideUncloakLimit = 0.25f;
+
     static RECT  GetWorkAreaForRect (const RECT & rectScreenPx);
     static RECT  PlaceOnEdge        (const RECT & anchor, DxuiPopupPlacement edge, SIZE popupSizePx);
+    static RECT  ClampVertically    (RECT placed, RECT monitorWorkAreaPx);
 
     static BOOL CALLBACK  CollectWorkArea (HMONITOR monitor, HDC dc, LPRECT rect, LPARAM param);
 
@@ -425,9 +497,15 @@ private:
     //
     DxuiPopupHost *          FindAncestorAt  (POINT clientPx, POINT & outCardPx) const;
 
-    HRESULT  EnsureWindowClass               ();
-    HRESULT  CreateHwndAndComposition        (const RECT & placedRectScreenPx);
-    void     DestroyHwndAndComposition       ();
+    HRESULT      EnsureWindowClass         ();
+    HRESULT      CreateHwndAndComposition  (const RECT & placedRectScreenPx);
+    void         ShowDrawn                 ();
+    HRESULT      CreateComposition         (int widthPx, int heightPx);
+    void         SetCompositionSize        (int widthPx, int heightPx);
+    void         ApplyAcrylic              ();
+    HRESULT      PaintAcrylicShadow        ();
+    static void  EnsureDispatcherQueue     ();
+    void         DestroyHwndAndComposition ();
 
     //
     //  Back-buffer render-target management. CreateBackBufferRtv binds
@@ -452,13 +530,18 @@ private:
     std::wstring                            m_className;
 
     ComPtr<IDXGISwapChain1>                 m_swapChain;
-    ComPtr<IDCompositionDevice>             m_compDevice;
-    ComPtr<IDCompositionTarget>             m_compTarget;
-    ComPtr<IDCompositionVisual>             m_compVisual;
     ComPtr<ID3D11RenderTargetView>          m_rtv;
 
+    //  The window's Windows.UI.Composition tree: the swap chain's content and,
+    //  under it, the acrylic backdrop, moved together by the slide. Defined in
+    //  the .cpp so no consumer needs the WinRT headers.
+    struct                        Composition;
+    std::unique_ptr<Composition>  m_comp;
+    uint32_t                      m_showSerial    = 0;
+    bool                          m_isShowPending = false;
+
     // Per-popup render facades bound to the popup's own back buffer. The
-    // surface composites with premultiplied alpha (DComp); RenderNow clears
+    // surface composites with premultiplied alpha; RenderNow clears
     // it transparent, draws the shadow and the rounded card, and offsets
     // the content hook onto the card.
     DxuiPainter                             m_painter;
@@ -471,7 +554,9 @@ private:
     RECT  GetContentClientRect () const;
 
     //  The drawn shadow and the rounded card it sits under.
-    void  PaintShadowAndCard   ();
+    void  PaintShadowAndCard     ();
+    void  RepostPressBelow       (POINT screen, UINT msg, WPARAM keys);
+    void  SwallowReleaseIfClosed (UINT msg);
 
     //  The card's size in pixels at `dpi`: ShowParams::sizePx when set,
     //  else sizeDip scaled.
@@ -481,25 +566,29 @@ private:
     //  anchor, renders it, and moves its window there.
     HRESULT  PlaceAndRender    (RECT anchorRectScreen);
 
-    ShowParams  m_params;
-    bool        m_open               = false;
-    int         m_resultCode         = 0;
-    RECT        m_placedRectScreenPx = {};
-    bool        m_revealing          = false;
-    bool        m_revealFade         = false;
-    bool        m_revealOut          = false;
-    bool        m_revealUpward       = false;
-    int         m_revealDurationMs   = 0;
-    int64_t     m_revealStartMs      = 0;
-    float       m_revealAlpha        = 1.0f;
-    RECT        m_windowRectScreenPx = {};
-    int         m_shadowMarginPx     = 0;
-    bool        m_tracedPaint        = false;   // one paint line per show
-    UINT        m_dpi                = 0;
+    ShowParams                          m_params;
+    bool                                m_open               = false;
+    bool                                m_swallowRelease     = false;   // a press that closed the menu; its release ends here
+    int                                 m_resultCode         = 0;
+    RECT                                m_placedRectScreenPx = {};
+    bool                                m_revealing          = false;
+    bool                                m_revealFade         = false;
+    bool                                m_revealOut          = false;
+    bool                                m_revealUpward       = false;
+    bool                                m_slideCloaked       = false;   // hidden from DWM until the slide's first frame has landed
+    std::shared_ptr<std::atomic<bool>>  m_slideLanded;   // set when the commit that starts the slide completes
+    int                                 m_revealDurationMs   = 0;
+    int64_t                             m_revealStartMs      = 0;
+    float                               m_revealAlpha        = 1.0f;
+    RECT                                m_windowRectScreenPx = {};
+    int                                 m_shadowMarginPx     = 0;
+    bool                                m_tracedPaint        = false;   // one paint line per show
+    UINT                                m_dpi                = 0;
 
     DxuiPopupHost                         * m_parent            = nullptr;
     DxuiPopupHost                         * m_activeChild       = nullptr;
 
     std::promise<int>                       m_completionPromise;
     bool                                    m_completionPending = false;
+    std::shared_ptr<bool>                   m_fadeLanded;                // set when the compositor has committed the fade's start
 };

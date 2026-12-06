@@ -55,6 +55,7 @@ public:
         Word                 address   = 0;
         std::optional<Word>  basicLine;
         std::optional<Word>  routineAddress;
+        std::optional<Byte>  stackLevel;   // the stack pointer before the call pushed its return address
         std::string          routineSymbol;
 
         //  An unverified frame's: why the call may already be over.
@@ -66,8 +67,8 @@ public:
     DxuiListView *  GetList       () const { return m_list; }
 
     //  The rows in the list, the BASIC frames first.
-    const std::vector<Row> &  GetShownRows () const { return m_rows; }
-    DxuiButton *    GetModeButton () const { return m_modeButton; }
+    const std::vector<Row>  & GetShownRows  () const { return m_rows; }
+    DxuiButton              * GetModeButton () const { return m_modeButton; }
 
     void  Configure ();
     void  Apply     (const CallStackData & data, const std::vector<BasicFrame> & basicFrames);

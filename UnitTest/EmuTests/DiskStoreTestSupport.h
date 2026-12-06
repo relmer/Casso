@@ -5,11 +5,18 @@
 #include "Devices/Disk/DiskImage.h"
 #include "Devices/Disk/ChangePrompt.h"
 #include "Devices/Disk/DiskImageStore.h"
+#include "Devices/Disk/Store/BayFileAccess.h"
+#include "Devices/Disk/Store/DiskFlusher.h"
+#include "Devices/Disk/Store/DiskSalvager.h"
+#include "Devices/Disk/Store/DiskSourceFormat.h"
+#include "Devices/Disk/Store/DiskStoreMessages.h"
 #include "FakeDiskFileIo.h"
 #include "Devices/Disk/DiskCommandRunner.h"
 #include "Devices/Disk/MountDiagnosis.h"
 #include "Machines/Apple2/Common/NibbleImageCodec.h"
-#include "Machines/Apple2/Common/NibblizationLayer.h"
+#include "Machines/Apple2/Common/Denibblizer.h"
+#include "Machines/Apple2/Common/NibbleFormat.h"
+#include "Machines/Apple2/Common/Nibblizer.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
 #include "HResultAssert.h"
@@ -68,7 +75,7 @@ public:
 
     vector<Byte> MakeDsk (Byte fill)
     {
-        return vector<Byte> (NibblizationLayer::kImageByteSize, fill);
+        return vector<Byte> (NibbleFormat::kImageByteSize, fill);
     }
 
 
@@ -76,7 +83,7 @@ public:
     // round-trip actually exercises every sector (not a uniform fill).
     vector<Byte> MakeSectorImage (uint32_t seed)
     {
-        vector<Byte>  raw (NibblizationLayer::kImageByteSize);
+        vector<Byte>  raw (NibbleFormat::kImageByteSize);
 
         for (size_t i = 0; i < raw.size(); i++)
         {
@@ -155,7 +162,7 @@ public:
         // reproduce the original image exactly.
         store.GetImage (kSlot, kDrive)->SetLoadedForTest (true, true);
 
-        AssertSucceeded (store.Flush (kSlot, kDrive));
+        AssertSucceeded (store.GetFlusher().Flush (kSlot, kDrive));
         Assert::IsTrue   (raw == captured,
             L"flushed bytes must faithfully round-trip the sector image");
     }
@@ -202,13 +209,13 @@ public:
 
 
         image->WriteBit (3, 7, image->ReadBit (3, 7) ^ 1);
-        AssertSucceeded (store.Flush (kSlot, kDrive));
+        AssertSucceeded (store.GetFlusher().Flush (kSlot, kDrive));
         first = readSaved();
 
         Assert::IsFalse (IsNibTrackEqual (first, file, 3), L"the first save has the write to track 3");
 
         image->WriteBit (20, 7, image->ReadBit (20, 7) ^ 1);
-        AssertSucceeded (store.Flush (kSlot, kDrive));
+        AssertSucceeded (store.GetFlusher().Flush (kSlot, kDrive));
         second = readSaved();
 
         Assert::IsTrue  (IsNibTrackEqual (second, first, 3), L"track 3 of the second save is as the first saved it");
@@ -336,7 +343,7 @@ public:
     vector<Byte> MakeDamagedStandardWoz()
     {
         DiskImage     src;
-        vector<Byte>  sectors (NibblizationLayer::kImageByteSize, 0);
+        vector<Byte>  sectors (NibbleFormat::kImageByteSize, 0);
         vector<Byte>  woz;
         uint32_t      seed = 0xC0FFEEu;
         size_t        i    = 0;
@@ -347,7 +354,7 @@ public:
             sectors[i] = static_cast<Byte> ((seed >> 16) & 0xFF);
         }
 
-        AssertSucceeded (NibblizationLayer::NibblizeDsk (sectors, src));
+        AssertSucceeded (Nibblizer::NibblizeDsk (sectors, src));
         src.SetSourceFormat (DiskFormat::Woz);
         AssertSucceeded (WozLoader::Serialize (src, woz));
 

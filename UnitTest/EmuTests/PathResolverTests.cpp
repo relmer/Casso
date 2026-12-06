@@ -154,7 +154,7 @@ private:
     // that contains Resources/Machines/Apple2Plus/Apple2Plus.json -- this
     // is the repo root regardless of which build configuration the
     // test DLL was loaded from. Independent of BuildSearchPaths so it
-    // keeps working after that API collapsed to localappdata-only.
+    // keeps working after that API collapsed to the data folder only.
     static fs::path FindRepoRoot()
     {
         fs::path  cursor  = PathResolver::GetExecutableDirectory();

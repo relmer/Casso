@@ -6,6 +6,7 @@
 #include "Render/IDxuiPainter.h"
 #include "Render/IDxuiTextRenderer.h"
 #include "Core/DxuiEvents.h"
+#include "Core/DxuiSystemSettings.h"
 
 
 
@@ -230,12 +231,13 @@ float DxuiSlider::ValueFromY (int y) const
 
     bool   showValue    = m_explicitShowValue ? m_showValue : !m_suffix.empty();
     int    valueAreaPx  = showValue ? (m_scaler.ToPx (s_kValueHeightDip) + m_scaler.ToPx (s_kValueGapDip)) : 0;
-    int    trackAvailPx = std::max ((LONG) 1, (LONG) ((m_boundsDip.bottom - m_boundsDip.top) - valueAreaPx));
+    int    insetPx      = m_scaler.ToPx (kVerticalTrackInsetDip);
+    int    trackAvailPx = std::max ((LONG) 1, (LONG) ((m_boundsDip.bottom - m_boundsDip.top) - valueAreaPx - insetPx * 2));
     float  t            = 0.0f;
 
 
 
-    t = (float) ((m_boundsDip.top + trackAvailPx) - y) / (float) trackAvailPx;
+    t = (float) ((m_boundsDip.top + insetPx + trackAvailPx) - y) / (float) trackAvailPx;
     t = Clamp (t, 0.0f, 1.0f);
 
     return m_min + t * (m_max - m_min);
@@ -285,12 +287,36 @@ void DxuiSlider::ApplyValueWithStep (float v, float step)
 
 bool DxuiSlider::OnLButtonDown (int x, int y)
 {
+    return OnLButtonDownAt (x, y, (int64_t) GetTickCount64());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnLButtonDownAt
+//
+//  A second press within the double-click time, on a slider with a default
+//  value, sets the default instead of starting a drag.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiSlider::OnLButtonDownAt (int x, int y, int64_t nowMs)
+{
     bool  startedDrag = false;
     bool  isHit       = HitTest (x, y);
+    bool  isDouble    = isHit && IsDoubleClick (nowMs);
 
 
 
-    if (isHit)
+    if (isDouble)
+    {
+        m_dragging = false;
+        ApplyValue (m_defaultValue);
+    }
+    else if (isHit)
     {
         startedDrag = !m_dragging;
         m_dragging  = true;
@@ -303,6 +329,150 @@ bool DxuiSlider::OnLButtonDown (int x, int y)
     }
 
     return isHit;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsDoubleClick
+//
+//  Whether this press follows the last one within the double-click time. A
+//  press that completes the pair consumes it, so a third press starts a new
+//  count. Always false without a default value to reset to.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiSlider::IsDoubleClick (int64_t nowMs)
+{
+    bool  isDouble = false;
+
+
+
+    if (!m_hasDefault)
+    {
+        return false;
+    }
+
+    isDouble = m_hasLastDown && (nowMs - m_lastDownMs) <= (int64_t) DxuiSystemSettings::Instance().GetDoubleClickMs();
+
+    m_hasLastDown = !isDouble;
+    m_lastDownMs  = nowMs;
+
+    return isDouble;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnWheel
+//
+//  One step per notch, a notch up toward the maximum. A fraction of a notch,
+//  as a precision touchpad reports, moves nothing.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiSlider::OnWheel (float notches)
+{
+    int   steps = (int) notches;
+    bool  isOn  = m_enabled && m_wheelStepping;
+
+
+
+    if (isOn && steps != 0)
+    {
+        ApplyValue (m_value + (float) steps * m_step);
+    }
+
+    return isOn;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetTickValues
+//
+//  The explicit ticks when set, otherwise one every tick interval (every step
+//  when there is no interval), from the minimum to the maximum.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<float> DxuiSlider::GetTickValues() const
+{
+    std::vector<float>  values;
+    float               tickStep  = (m_tickInterval > s_kEpsilon) ? m_tickInterval : m_step;
+    int                 tickCount = 0;
+    int                 i         = 0;
+
+
+
+    if (!m_tickValues.empty())
+    {
+        values = m_tickValues;
+        std::sort (values.begin(), values.end());
+        return values;
+    }
+
+    if (tickStep > s_kEpsilon && m_max - m_min > s_kEpsilon)
+    {
+        tickCount = (int) std::round ((m_max - m_min) / tickStep) + 1;
+
+        for (i = 0; i < tickCount; i++)
+        {
+            values.push_back (m_min + (m_max - m_min) * (float) i / (float) (std::max) (1, tickCount - 1));
+        }
+    }
+
+    return values;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetValueRect
+//
+//  Where Paint draws the readout: right of the track on a horizontal slider,
+//  under the track on a vertical one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+RECT DxuiSlider::GetValueRect() const
+{
+    constexpr int  s_kHorizWidthDip = 56;
+    constexpr int  s_kVertHeightDip = 18;
+    bool           showValue        = m_explicitShowValue ? m_showValue : !m_suffix.empty();
+    RECT           rect             = {};
+    int            widthPx          = m_scaler.ToPx (s_kHorizWidthDip);
+    int            heightPx         = m_scaler.ToPx (s_kVertHeightDip);
+
+
+
+    if (!showValue)
+    {
+        return rect;
+    }
+
+    if (m_vertical)
+    {
+        rect = RECT { m_boundsDip.left, m_boundsDip.bottom - heightPx, m_boundsDip.right, m_boundsDip.bottom };
+    }
+    else
+    {
+        rect = RECT { m_boundsDip.right - widthPx, m_boundsDip.top, m_boundsDip.right, m_boundsDip.bottom };
+    }
+
+    return rect;
 }
 
 
@@ -462,7 +632,6 @@ bool DxuiSlider::OnKey (WPARAM vk)
 void DxuiSlider::PaintInternal (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) const
 {
     constexpr float  s_kInactiveTrackContrast = 1.6f;   // inactive track must stand off the panel bg
-    float            tickStep                 = 0.0f;
 
 
 
@@ -483,7 +652,7 @@ void DxuiSlider::PaintInternal (IDxuiPainter & painter, IDxuiTextRenderer & text
     uint32_t  s_kValueText   = m_enabled ? theme.Foreground()      : theme.ForegroundDisabled();
 
     // All dimensions stored in dp; scaled to physical pixels via the
-    // per-widget DxuiDpiScaler (set by SetDpi). DxuiSlider was previously
+    // per-widget DxuiDpiScaler (set by Layout). DxuiSlider was previously
     // ignoring DPI which made the value readout illegible at >96dpi.
     constexpr int              s_kTrackHeightDip   = 4;
     constexpr int              s_kPuckRadiusDip    = 8;
@@ -496,7 +665,7 @@ void DxuiSlider::PaintInternal (IDxuiPainter & painter, IDxuiTextRenderer & text
     constexpr int              s_kValueGapDip      = 8;
     constexpr int              s_kValueFontDip     = 13;
     constexpr int              s_kValueWidthDip    = 56;
-    constexpr const wchar_t  * s_kFont             = DxuiTheme::kBodyFace;
+    const wchar_t            * s_kFont             = DxuiTheme::GetUiFace();
 
     HRESULT  hr            = S_OK;
     bool     showValue     = m_explicitShowValue ? m_showValue : !m_suffix.empty();
@@ -567,17 +736,13 @@ void DxuiSlider::PaintInternal (IDxuiPainter & painter, IDxuiTextRenderer & text
                              std::min (trackHeight, fillWidth) * 0.5f, accentArgb);
 
     // Tick marks below the track.
-    tickStep = (m_tickInterval > s_kEpsilon) ? m_tickInterval : m_step;
-
-    if (m_showTicks && tickStep > s_kEpsilon && trackAvailW > 0.0f)
+    if (m_showTicks && m_max - m_min > s_kEpsilon && trackAvailW > 0.0f)
     {
-        int    tickCount = (int) std::round ((m_max - m_min) / tickStep) + 1;
-        int    i         = 0;
-        float  tickTop   = centerY + trackHeight * 0.5f + tickGap;
+        float  tickTop = centerY + trackHeight * 0.5f + tickGap;
 
-        for (i = 0; i < tickCount; i++)
+        for (float tickValue : GetTickValues())
         {
-            float  tickT  = (float) i / (float) (tickCount - 1);
+            float  tickT  = (tickValue - m_min) / (m_max - m_min);
             float  tickCx = trackLeft + trackAvailW * tickT;
 
             painter.FillRect (tickCx - 0.5f, tickTop, 1.0f, tickHeight, s_kTick);
@@ -687,7 +852,7 @@ void DxuiSlider::PaintVerticalInternal (IDxuiPainter & painter, IDxuiTextRendere
     constexpr int              s_kValueGapDip      = 6;
     constexpr int              s_kValueHeightDip   = 18;
     constexpr int              s_kValueFontDip     = 13;
-    constexpr const wchar_t  * s_kFont             = DxuiTheme::kBodyFace;
+    const wchar_t            * s_kFont             = DxuiTheme::GetUiFace();
 
     HRESULT   hr          = S_OK;
     bool      showValue   = m_explicitShowValue ? m_showValue : !m_suffix.empty();
@@ -698,14 +863,14 @@ void DxuiSlider::PaintVerticalInternal (IDxuiPainter & painter, IDxuiTextRendere
     float     valueFont   = m_scaler.ToPxf (s_kValueFontDip);
     float     valueAreaH  = showValue ? (m_scaler.ToPxf (s_kValueHeightDip) + valueGap) : 0.0f;
     float     rectH       = (float) (m_boundsDip.bottom - m_boundsDip.top);
-    float     trackTop    = (float) m_boundsDip.top;
-    float     trackAvailH = std::max (0.0f, rectH - valueAreaH);
+    float     inset       = m_scaler.ToPxf (kVerticalTrackInsetDip);
+    float     trackTop    = (float) m_boundsDip.top + inset;
+    float     trackAvailH = std::max (0.0f, rectH - valueAreaH - inset * 2.0f);
     float     centerX     = (float) m_boundsDip.left +
                             (float) (m_boundsDip.right - m_boundsDip.left) * 0.5f;
     float     t           = 0.0f;
     float     puckCy      = 0.0f;
     float     puckR       = m_scaler.ToPxf (s_kPuckRadiusDip);
-    float     tickStep    = 0.0f;
     uint32_t  coreColor   = m_enabled ? DxuiColor::ComputeAccentForWhiteContrast (accentArgb, s_kPuckCoreRatio)
                                       : s_kPuckCoreDis;
 
@@ -739,16 +904,13 @@ void DxuiSlider::PaintVerticalInternal (IDxuiPainter & painter, IDxuiTextRendere
                              trackWidth, trackTop + trackAvailH - puckCy,
                              std::min (trackWidth, trackTop + trackAvailH - puckCy) * 0.5f, accentArgb);
 
-    tickStep = (m_tickInterval > s_kEpsilon) ? m_tickInterval : m_step;
-
-    if (m_showTicks && tickStep > s_kEpsilon && trackAvailH > 0.0f)
+    if (m_showTicks && m_max - m_min > s_kEpsilon && trackAvailH > 0.0f)
     {
-        int    tickCount = (int) std::round ((m_max - m_min) / tickStep) + 1;
-        float  tickLeft  = centerX + trackWidth * 0.5f + tickGap;
+        float  tickLeft = centerX + trackWidth * 0.5f + tickGap;
 
-        for (int i = 0; i < tickCount; i++)
+        for (float tickValue : GetTickValues())
         {
-            float  tickT  = (float) i / (float) (tickCount - 1);
+            float  tickT  = (tickValue - m_min) / (m_max - m_min);
             float  tickCy = trackTop + trackAvailH * tickT;
 
             painter.FillRect (tickLeft, tickCy - 0.5f, tickWidth, 1.0f, s_kTick);
@@ -768,7 +930,7 @@ void DxuiSlider::PaintVerticalInternal (IDxuiPainter & painter, IDxuiTextRendere
 
         hr = text.DrawString (buf,
                               (float) m_boundsDip.left,
-                              trackTop + trackAvailH + valueGap,
+                              trackTop + trackAvailH + inset + valueGap,
                               (float) (m_boundsDip.right - m_boundsDip.left),
                               m_scaler.ToPxf (s_kValueHeightDip),
                               s_kValueText,
@@ -793,7 +955,7 @@ void DxuiSlider::PaintVerticalInternal (IDxuiPainter & painter, IDxuiTextRendere
 void DxuiSlider::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
 {
     SetBounds (boundsDip);
-    m_scaler.SetDpi (scaler.GetDpi());
+    m_scaler = scaler;
 }
 
 
@@ -865,6 +1027,13 @@ bool DxuiSlider::OnMouse (const DxuiMouseEvent & ev)
         if (ev.button == DxuiMouseButton::Left)
         {
             handled = OnLButtonUp (ev.positionDip.x, ev.positionDip.y);
+        }
+
+        break;
+    case DxuiMouseEventKind::Wheel:
+        if (!ev.wheelHorizontal && HitTest (ev.positionDip.x, ev.positionDip.y))
+        {
+            handled = OnWheel (ev.wheelDelta);
         }
 
         break;

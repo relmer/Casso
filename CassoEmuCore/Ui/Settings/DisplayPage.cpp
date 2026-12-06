@@ -24,6 +24,7 @@ static constexpr int    s_kSliderWidthDp   = 280;
 static constexpr int    s_kSectionGapDp    = 14;       // gap between adjacent rows
 static constexpr int    s_kBigSectionGapDp = 22;       // gap between distinct "sections"
 static constexpr int    s_kPagePadDp       = 16;
+static constexpr int    s_kIntroHeightDp   = 40;       // two lines of a host's note
 
 
 
@@ -69,6 +70,7 @@ RECT DisplayPage::MakeRect (int l, int t, int w, int h)
 DisplayPage::DisplayPage(std::wstring title)
     : DxuiPropertyPage (std::move (title))
 {
+    Adopt (m_intro);
     Adopt (m_monitorLabel);
     Adopt (m_textColorLabel);
     Adopt (m_brightnessLabel);
@@ -243,7 +245,6 @@ void DisplayPage::SetDefaultsHint (const DisplayDefaultsHint & hint)
 
 void DisplayPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
 {
-    UINT  dpi          = scaler.GetDpi();
     int   pad          = scaler.ToPx (s_kPagePadDp);
     int   rowHeight    = scaler.ToPx (s_kRowHeightDp);
     int   labelWidth   = scaler.ToPx (s_kLabelWidthDp);
@@ -261,6 +262,17 @@ void DisplayPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
 
     m_scaler = scaler;
 
+    if (!m_introText.empty())
+    {
+        int  introHeight = scaler.ToPx (s_kIntroHeightDp);
+
+        m_intro.SetRect      (MakeRect (x, y, (rect.right - pad) - x, introHeight));
+        m_intro.SetText      (m_introText);
+        m_intro.SetTextRole  (DxuiTextRole::Muted);
+        m_intro.SetTextAlign (DxuiTextHAlign::Left, DxuiTextVAlign::Top);
+        y += introHeight + sectionGap;
+    }
+
 
 
     // Monitor row + Restore defaults button (sharing this row so the
@@ -268,7 +280,8 @@ void DisplayPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
     m_monitorLabel.SetRect (MakeRect (x, y, labelWidth, rowHeight));
     m_monitorLabel.SetText (L"Picture:");
     m_monitor.SetRect  (MakeRect (controlsX, y, dropWidth, rowHeight));
-    m_monitor.SetItems ({ L"Color", L"Green monochrome", L"Amber monochrome", L"White monochrome" });
+    m_monitor.SetItems (m_customMonitor ? std::vector<std::wstring> { L"Color", L"Green monochrome", L"Amber monochrome", L"White monochrome", L"Custom monochrome" }
+                                        : std::vector<std::wstring> { L"Color", L"Green monochrome", L"Amber monochrome", L"White monochrome" });
     m_monitorRowRect = MakeRect (x, y, (controlsX + dropWidth) - x, rowHeight);
 
     {
@@ -283,16 +296,18 @@ void DisplayPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
 
     // Text color (Color monitor only): a dropdown plus a swatch showing
     // the resolved color. Disabled for the monochrome monitors, whose
-    // text color is fixed by the phosphor.
+    // text color is fixed by the phosphor. With a custom monitor, the row
+    // is the custom monitor's color: its swatch alone, where the dropdown
+    // would start.
     m_textColorLabel.SetRect (MakeRect (x, y, labelWidth, rowHeight));
-    m_textColorLabel.SetText (L"Text color:");
-    m_textColor.SetRect  (MakeRect (controlsX, y, dropWidth, rowHeight));
+    m_textColorLabel.SetText (m_customMonitor ? L"Custom color:" : L"Text color:");
+    m_textColor.SetRect  (m_customMonitor ? RECT {} : MakeRect (controlsX, y, dropWidth, rowHeight));
     m_textColor.SetItems ({ L"White", L"Green", L"Amber", L"Custom" });
     m_textColorRowRect = MakeRect (x, y, (controlsX + dropWidth) - x, rowHeight);
 
     {
         int  swatchSize = rowHeight - scaler.ToPx (8);
-        int  swatchX    = controlsX + dropWidth + scaler.ToPx (12);
+        int  swatchX    = m_customMonitor ? controlsX : controlsX + dropWidth + scaler.ToPx (12);
         int  swatchY    = y + (rowHeight - swatchSize) / 2;
 
         m_textColorSwatchRect = MakeRect (swatchX, swatchY, swatchSize, swatchSize);
@@ -436,33 +451,34 @@ void DisplayPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
     // controls don't extend that far.
     m_indicatorX = controlsX + sliderWidth + scaler.ToPx (28);
 
-    m_monitorLabel.SetDpi        (dpi);
-    m_textColorLabel.SetDpi      (dpi);
-    m_brightnessLabel.SetDpi     (dpi);
-    m_contrastLabel.SetDpi       (dpi);
-    m_gammaLabel.SetDpi          (dpi);
-    m_persistenceLabel.SetDpi    (dpi);
-    m_scanlinesLabel.SetDpi      (dpi);
-    m_bloomLabel.SetDpi          (dpi);
-    m_colorBleedLabel.SetDpi     (dpi);
-    m_scanlinesIntLabel.SetDpi   (dpi);
-    m_bloomRadiusLabel.SetDpi    (dpi);
-    m_bloomStrengthLabel.SetDpi  (dpi);
-    m_colorBleedWLabel.SetDpi    (dpi);
-    m_monitor.SetDpi             (dpi);
-    m_textColor.SetDpi           (dpi);
-    m_brightness.SetDpi          (dpi);
-    m_contrast.SetDpi            (dpi);
-    m_gamma.SetDpi               (dpi);
-    m_persistence.SetDpi         (dpi);
-    m_scanlinesEn.SetDpi         (dpi);
-    m_scanlinesInt.SetDpi        (dpi);
-    m_bloomEn.SetDpi             (dpi);
-    m_bloomRadius.SetDpi         (dpi);
-    m_bloomStrength.SetDpi       (dpi);
-    m_colorBleedEn.SetDpi        (dpi);
-    m_colorBleedW.SetDpi         (dpi);
-    m_restore.SetDpi             (dpi);
+    m_intro.Layout (m_intro.GetBounds(), scaler);
+    m_monitorLabel.Layout (m_monitorLabel.GetBounds(), scaler);
+    m_textColorLabel.Layout (m_textColorLabel.GetBounds(), scaler);
+    m_brightnessLabel.Layout (m_brightnessLabel.GetBounds(), scaler);
+    m_contrastLabel.Layout (m_contrastLabel.GetBounds(), scaler);
+    m_gammaLabel.Layout (m_gammaLabel.GetBounds(), scaler);
+    m_persistenceLabel.Layout (m_persistenceLabel.GetBounds(), scaler);
+    m_scanlinesLabel.Layout (m_scanlinesLabel.GetBounds(), scaler);
+    m_bloomLabel.Layout (m_bloomLabel.GetBounds(), scaler);
+    m_colorBleedLabel.Layout (m_colorBleedLabel.GetBounds(), scaler);
+    m_scanlinesIntLabel.Layout (m_scanlinesIntLabel.GetBounds(), scaler);
+    m_bloomRadiusLabel.Layout (m_bloomRadiusLabel.GetBounds(), scaler);
+    m_bloomStrengthLabel.Layout (m_bloomStrengthLabel.GetBounds(), scaler);
+    m_colorBleedWLabel.Layout (m_colorBleedWLabel.GetBounds(), scaler);
+    m_monitor.Layout (m_monitor.GetBounds(), scaler);
+    m_textColor.Layout (m_textColor.GetBounds(), scaler);
+    m_brightness.Layout (m_brightness.GetBounds(), scaler);
+    m_contrast.Layout (m_contrast.GetBounds(), scaler);
+    m_gamma.Layout (m_gamma.GetBounds(), scaler);
+    m_persistence.Layout (m_persistence.GetBounds(), scaler);
+    m_scanlinesEn.Layout (m_scanlinesEn.GetBounds(), scaler);
+    m_scanlinesInt.Layout (m_scanlinesInt.GetBounds(), scaler);
+    m_bloomEn.Layout (m_bloomEn.GetBounds(), scaler);
+    m_bloomRadius.Layout (m_bloomRadius.GetBounds(), scaler);
+    m_bloomStrength.Layout (m_bloomStrength.GetBounds(), scaler);
+    m_colorBleedEn.Layout (m_colorBleedEn.GetBounds(), scaler);
+    m_colorBleedW.Layout (m_colorBleedW.GetBounds(), scaler);
+    m_restore.Layout (m_restore.GetBounds(), scaler);
 
     // Mirror the page's footprint into the IDxuiControl tree so future
     // centralized walks see this page as a panel covering `rect`.
@@ -495,21 +511,35 @@ void DisplayPage::Rebuild()
 
 
 
-    if (state == nullptr)
-    {
-        return;
-    }
-
-    m_monitor.SetSelected ((int) state->GetPrefs().colorMode);
+    //  Without Casso's panel state, as in Casso Explorer, the page stores the
+    //  monitor itself and reports each change to its host.
+    m_monitor.SetSelected ((state != nullptr) ? (int) state->GetPrefs().colorMode : m_monitorIndex);
     m_monitor.SetSelect ([this, state] (int idx)
     {
-        state->SetColorMode ((SettingsColorMode) idx);
-        if (m_onMonitor)
+        //  A host may rebuild the page from its handler, which replaces this
+        //  closure while it runs, so nothing captured is read after that.
+        DisplayPage *  page = this;
+
+
+
+        if (state != nullptr)
         {
-            m_onMonitor (idx);
+            state->SetColorMode ((SettingsColorMode) idx);
         }
 
-        RefreshTextColorEnabled();
+        page->m_monitorIndex = idx;
+
+        if (page->m_onMonitor)
+        {
+            page->m_onMonitor (idx);
+        }
+
+        if (page->m_customMonitor && idx == kCustomMonitorIndex && page->m_onCustomColor)
+        {
+            page->m_onCustomColor();
+        }
+
+        page->RefreshTextColorEnabled();
     });
     // Highlight changes (mouse hover + keyboard arrows while open) feed
     // the same live channel so the user sees the color treatment as
@@ -728,7 +758,8 @@ void DisplayPage::SetTextColor (ColorMonitorTextMode mode, uint32_t customArgb)
 
 bool DisplayPage::IsTextColorActive() const
 {
-    return m_state != nullptr && m_state->GetPrefs().colorMode == SettingsColorMode::Color;
+    return (m_state != nullptr) ? m_state->GetPrefs().colorMode == SettingsColorMode::Color
+                                : m_monitorIndex == (int) SettingsColorMode::Color;
 }
 
 
@@ -743,7 +774,7 @@ bool DisplayPage::IsTextColorActive() const
 
 void DisplayPage::RefreshTextColorEnabled()
 {
-    m_textColor.SetEnabled (IsTextColorActive());
+    m_textColor.SetEnabled (!m_customMonitor && IsTextColorActive());
 }
 
 
@@ -756,23 +787,36 @@ void DisplayPage::RefreshTextColorEnabled()
 //
 //  Adds a swatch hit-test on top of the panel's child fan-out: clicking
 //  the Text-color swatch while Custom is active re-opens the picker via
-//  the commit callback.
+//  the commit callback. With a custom monitor, a click on its swatch while
+//  it is chosen calls the custom color handler.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DisplayPage::OnMouse (const DxuiMouseEvent & ev)
 {
-    bool  handled = false;
-    int   x       = ev.positionDip.x;
-    int   y       = ev.positionDip.y;
+    bool  handled  = false;
+    int   x        = ev.positionDip.x;
+    int   y        = ev.positionDip.y;
+    bool  onSwatch = x >= m_textColorSwatchRect.left && x < m_textColorSwatchRect.right &&
+                     y >= m_textColorSwatchRect.top  && y < m_textColorSwatchRect.bottom;
 
 
+
+    if (ev.kind == DxuiMouseEventKind::Down && onSwatch && m_customMonitor && m_monitorIndex == kCustomMonitorIndex)
+    {
+        if (m_onCustomColor)
+        {
+            m_onCustomColor();
+        }
+
+        handled = true;
+    }
 
     if (ev.kind == DxuiMouseEventKind::Down &&
+        !m_customMonitor &&
         IsTextColorActive() &&
         m_textColorMode == ColorMonitorTextMode::Custom &&
-        x >= m_textColorSwatchRect.left && x < m_textColorSwatchRect.right &&
-        y >= m_textColorSwatchRect.top  && y < m_textColorSwatchRect.bottom)
+        onSwatch)
     {
         if (m_onTextColorCommit)
         {
@@ -844,10 +888,10 @@ void DisplayPage::SetFadeState (int   focusedControlId,
 void DisplayPage::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text,
                          const IDxuiTheme & theme)
 {
-    constexpr uint32_t         s_kFocusedBackingArgb = 0xFF202830;   // dark gray, near-opaque
-    constexpr int              s_kIndicatorFontDp    = 12;
-    constexpr int              s_kIndicatorWidthDp   = 140;
-    constexpr const wchar_t  * s_kFont               = DxuiTheme::kBodyFace;
+    constexpr uint32_t    s_kFocusedBackingArgb = 0xFF202830;   // dark gray, near-opaque
+    constexpr int         s_kIndicatorFontDp    = 12;
+    constexpr int         s_kIndicatorWidthDp   = 140;
+    const wchar_t       * s_kFont               = DxuiTheme::GetUiFace();
 
 
 
@@ -910,6 +954,11 @@ void DisplayPage::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text,
 
 
 
+    if (!m_introText.empty())
+    {
+        m_intro.Paint (painter, text, theme);
+    }
+
     SetAlphaForRow (kControlMonitor, m_monitorRowRect);
     PaintBackingIfFocused (kControlMonitor, m_monitorRowRect);
     m_monitorLabel.Paint    (painter, text, theme);
@@ -921,9 +970,17 @@ void DisplayPage::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text,
     SetAlphaForRow (-1, m_textColorRowRect);
     m_textColorLabel.Paint  (painter, text, theme);
     m_textColor.SetTheme    (&theme);
-    m_textColor.PaintBase   (painter, text);
+
+    if (!m_customMonitor)
     {
-        uint32_t  swatchArgb = ColorUtil::ResolveColorMonitorTextArgb (m_textColorMode, m_textColorCustomArgb);
+        m_textColor.PaintBase (painter, text);
+    }
+
+    {
+        // A custom monitor's swatch is faint while another monitor is chosen.
+        uint32_t  swatchArgb = !m_customMonitor                         ? ColorUtil::ResolveColorMonitorTextArgb (m_textColorMode, m_textColorCustomArgb)
+                             : (m_monitorIndex == kCustomMonitorIndex)  ? m_customArgb
+                                                                        : (m_customArgb & 0x00FFFFFFu) | 0x50000000u;
         float     sl         = (float) m_textColorSwatchRect.left;
         float     st         = (float) m_textColorSwatchRect.top;
         float     sw         = (float) (m_textColorSwatchRect.right  - m_textColorSwatchRect.left);

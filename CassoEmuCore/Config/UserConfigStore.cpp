@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Config/UserConfigStore.h"
+#include "Core/MachineConfig.h"
 
 
 #include "Controllers/ControllerTokens.h"
@@ -754,7 +755,7 @@ JsonValue UserConfigStore::BuildUiPrefsDefaults()
     uiObj.emplace_back ("tapeAutoStop",       JsonValue (true));
     uiObj.emplace_back ("tapeIdleStop",       JsonValue (true));
     uiObj.emplace_back ("tapeEightBit",       JsonValue (false));
-    uiObj.emplace_back ("tapeRecorderConnected", JsonValue (true));
+    uiObj.emplace_back ("tapeRecorderConnected", JsonValue (false));
     uiObj.emplace_back ("gamePortAdapter",    JsonValue (std::string (ControllerTokens::kpszAdapterNone)));
     wp.emplace_back (JsonValue (false));
     wp.emplace_back (JsonValue (false));
@@ -1039,7 +1040,20 @@ JsonValue UserConfigStore::MergeHardwareArray (
             const JsonValue * userPorts    = nullptr;
             const JsonValue * userSwitches = nullptr;
             const JsonValue * userNetwork  = nullptr;
+            std::string       userDevice;
+            std::string       defDevice;
             userMatched[(size_t) userIdx] = true;
+
+            // The user's own card in a slot a later default fills is theirs:
+            // a default that gains a card in that slot does not replace it.
+            if (slotArray &&
+                TryGetStringField (userEntry, "device", userDevice) &&
+                TryGetStringField (defEntry,  "device", defDevice)  &&
+                userDevice != defDevice)
+            {
+                merged.emplace_back (userEntry);
+                continue;
+            }
 
             // Only a slot entry has connectors, switches or network settings,
             // and only the user's own values may override the default's. For
@@ -1578,17 +1592,86 @@ Error:
 //
 //  UserConfigStore::SaveAll
 //
+//  An existing file's update fields stay as they are: Casso Explorer and other
+//  running Cassos write them, and only SaveUpdateFields changes them.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT UserConfigStore::SaveAll (
     const GlobalUserPrefs & prefs,
     IFileSystem           & fs) const
 {
-    std::lock_guard<std::mutex>  guard (m_lock);
+    std::lock_guard<std::mutex>  guard  (m_lock);
+    GlobalUserPrefs              stored;
+    GlobalUserPrefs              merged = prefs;
+    HRESULT                      hrRead = ReadGlobalPrefs (fs, stored);
 
 
 
-    return SaveCombinedJson (&prefs, fs, nullptr);
+    if (SUCCEEDED (hrRead))
+    {
+        merged.CopyUpdateFieldsFrom (stored);
+    }
+
+    IGNORE_RETURN_VALUE (hrRead, S_OK);
+
+    return SaveCombinedJson (&merged, fs, nullptr);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UserConfigStore::SaveUpdateFields
+//
+//  Every other field comes from the file, so an app with no other use for the
+//  global section can write here. With no file yet, the load runs any legacy
+//  migration first, since the file written here would otherwise prevent it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT UserConfigStore::SaveUpdateFields (
+    const GlobalUserPrefs & prefs,
+    IFileSystem           & fs)
+{
+    HRESULT          hr      = S_OK;
+    GlobalUserPrefs  stored;
+    LoadReport       report;
+    bool             hasFile = fs.Exists (GetUserPrefsFilePath());
+
+
+
+    if (hasFile)
+    {
+        hr = ReadGlobalPrefs (fs, stored);
+    }
+    else
+    {
+        hr = LoadAll (stored, fs, report);
+    }
+
+    CHR (hr);
+
+    stored.CopyUpdateFieldsFrom (prefs);
+
+    //  LoadAll locks m_lock, so the save locks it only after the load returns.
+    {
+        std::lock_guard<std::mutex>  guard (m_lock);
+
+        if (!hasFile)
+        {
+            m_prefs = nullptr;
+        }
+
+        hr = SaveCombinedJson (&stored, fs, nullptr);
+    }
+
+    CHR (hr);
+
+Error:
+    return hr;
 }
 
 
@@ -2282,6 +2365,21 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  UserConfigStore::SetRunningMachine
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void UserConfigStore::SetRunningMachine (const MachineConfig & config)
+{
+    m_isTemporary = config.isTemporary;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  UserConfigStore::SaveCombinedJson
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -2298,6 +2396,9 @@ HRESULT UserConfigStore::SaveCombinedJson (
     bool                 canAccount = !m_loadUnresolved;
 
 
+
+    // A temporary machine's session writes nothing (MachineConfig::isTemporary).
+    BAIL_OUT_IF (m_isTemporary, S_OK);
 
     // A store whose load failed over a file it could not move aside holds
     // nothing it can honestly write. The file is intact and the caller has
@@ -2497,6 +2598,9 @@ HRESULT UserConfigStore::MigrateLegacyFiles (
     opts.fPretty = true;
     hr = JsonWriter::Write (JsonValue (std::move (rootEntries)), opts, combinedText);
     CHR (hr);
+
+    // A temporary machine's session leaves the legacy files to a later run.
+    BAIL_OUT_IF (m_isTemporary, S_OK);
 
     hr = fs.WriteAllText (GetUserPrefsFilePath(), combinedText);
     CHR (hr);

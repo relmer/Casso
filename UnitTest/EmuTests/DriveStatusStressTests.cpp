@@ -11,7 +11,8 @@
 #include "Devices/Disk/DriveStatus.h"
 #include "Devices/Disk/MountedImageState.h"
 #include "Machines/Apple2/Common/NibbleImageCodec.h"
-#include "Machines/Apple2/Common/NibblizationLayer.h"
+#include "Machines/Apple2/Common/NibbleFormat.h"
+#include "Machines/Apple2/Common/Nibblizer.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 #include "Shell/DriveStatusPublisher.h"
 
@@ -158,7 +159,7 @@ public:
 
             while (!isWatcherDone.load())
             {
-                rig.store->NoteExternalChange (s_kPathA, ExternalChangeIntent::Unstated);
+                rig.store->GetChangeMonitor().NoteExternalChange (s_kPathA, ExternalChangeIntent::Unstated);
                 notes++;
                 std::this_thread::yield();
             }
@@ -321,7 +322,7 @@ private:
             (void) rig.publisher.Publish (*rig.store, nullptr, false);
             status = rig.publisher.Take();
 
-            for (drive = 0; drive < DiskImageStore::kDriveCount; drive++)
+            for (drive = 0; drive < DiskBayTable::kDriveCount; drive++)
             {
                 const BayStatus &  bay       = status->GetBay (s_kStressSlot, drive);
                 bool               isMounted = rig.store->IsMounted (s_kStressSlot, drive);
@@ -356,9 +357,9 @@ private:
     static HRESULT Reload (Rig & rig, const std::string & path)
     {
         rig.modified[path]++;
-        rig.store->NoteExternalChange (path, ExternalChangeIntent::Unstated);
+        rig.store->GetChangeMonitor().NoteExternalChange (path, ExternalChangeIntent::Unstated);
         rig.nowMs += MountedImageState::kQuietPeriodMs;
-        rig.store->ApplyPendingReload();
+        rig.store->GetChangeMonitor().ApplyPendingReload();
 
         return S_OK;
     }
@@ -426,7 +427,7 @@ private:
     static std::vector<Byte> MakeDamagedWoz()
     {
         DiskImage                       source;
-        std::vector<Byte>               sectors (NibblizationLayer::kImageByteSize, 0);
+        std::vector<Byte>               sectors (NibbleFormat::kImageByteSize, 0);
         std::vector<WozSyntheticTrack>  tracks;
         std::vector<Byte>               woz;
         size_t                          at      = 0;
@@ -434,7 +435,7 @@ private:
 
 
 
-        AssertSucceeded (NibblizationLayer::NibblizeDsk (sectors, source));
+        AssertSucceeded (Nibblizer::NibblizeDsk (sectors, source));
 
         for (t = 0; t < s_kWozTrackCount; t++)
         {

@@ -5384,15 +5384,39 @@ const AssemblySession::DirectiveRow * AssemblySession::GetDirectiveRows()
 
 HRESULT AssemblySession::HandlePass1Directives (const PendingLine & current, LineInfo & info, bool & handled)
 {
-    HRESULT           hr      = S_OK;
-    Directive         token   = info.parsed.directiveToken;
-    Pass1DirectiveFn  handler = nullptr;
+    HRESULT           hr           = S_OK;
+    Directive         token        = info.parsed.directiveToken;
+    Pass1DirectiveFn  handler      = nullptr;
+    std::string       keyword;
+    std::string       argWord;
+    size_t            argWordEnd   = std::string::npos;
+    bool              isKeywordArg = false;
 
 
 
     if (token == Directive::None)
     {
         RecordError (current.sourceLineNumber, DescribeUnknownDirective (info.parsed));
+    }
+
+    // A directive keyword used as a label, followed by the instruction or
+    // directive the label was meant for. as65 refuses a keyword in column 0;
+    // without this error, `title nop` would quietly become a TITLE directive
+    // and the label would vanish. A column-0 directive with an ordinary
+    // operand, such as `db 1`, is accepted.
+    if (info.parsed.directiveAtColumn0)
+    {
+        argWordEnd   = info.parsed.directiveArg.find_first_of (" \t");
+        argWord      = Parser::ToUpper (info.parsed.directiveArg.substr (0, argWordEnd));
+        isKeywordArg =m_opcodeTable->IsMnemonic (argWord) || DirectiveTable::FromSpelling (argWord) != Directive::None;
+    }
+
+    if (isKeywordArg)
+    {
+        hr = ExtractColonlessLabelName (current, keyword);
+        CHR (hr);
+
+        RecordError (current.sourceLineNumber, "Directive may not be used as a label: " + keyword);
     }
 
     if (token > Directive::None && token < Directive::Count)
@@ -5497,7 +5521,7 @@ HRESULT AssemblySession::HandleIncludeDirective (const PendingLine & current, Li
 
 
     // A user-facing diagnostic, not an infrastructure failure: the error goes
-    // into the result and assembly carries on, so hr stays S_OK.
+    // into the result and assembly continues, so hr stays S_OK.
     CBRFEx (m_options.fileReader != nullptr, S_OK,
             RecordError (current.sourceLineNumber, "No file reader configured for include"));
 
@@ -8470,7 +8494,7 @@ HRESULT AssemblySession::EmitObjectFile (const LineInfo & info, Word & emitPC)
 //
 //  AssemblySession::EmitSaveObject
 //
-//  The save directive, which writes what has accumulated and carries on.
+//  The save directive, which writes what has accumulated and continues.
 //
 //  THE ACCUMULATION IS EMPTIED, so the next output holds only what follows.
 //  That is the period assembler's own behavior rather than a choice here: its

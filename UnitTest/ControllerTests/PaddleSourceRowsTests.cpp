@@ -4,7 +4,6 @@
 #include "Controllers/ControllerTokens.h"
 #include "Controllers/PlayerModeRules.h"
 #include "Ui/Chrome/EmulatorCommands.h"
-#include "Ui/Chrome/PrinterStatusLed.h"
 #include "Ui/Chrome/VolumeFlyout.h"
 #include "../Dxui/MockDxuiPainter.h"
 #include "../Dxui/MockDxuiTextRenderer.h"
@@ -951,7 +950,6 @@ namespace ControllerTests
             static constexpr float        kIconPx    = 15.0f;
             static constexpr float        kIconGapPx = 7.0f;
             EmulatorCommands              commands;
-            PrinterStatusLed              led;
             VolumeFlyout                  volume;
             DxuiToolbar                   bar;
             MockDxuiTextRenderer          text;
@@ -970,7 +968,7 @@ namespace ControllerTests
             commands.SetPicker (InputModeRules::BuildPicker (source));
             scaler.SetDpi (96);
             bar.SetTextRenderer (&text);
-            commands.BuildToolbar (bar, led, volume);
+            commands.BuildStatusBar (bar, volume);
             bar.Layout (RECT { 0, 0, 4000, DxuiToolbar::GetBandDip() }, scaler);
             bar.Paint  (painter, text, theme);
 

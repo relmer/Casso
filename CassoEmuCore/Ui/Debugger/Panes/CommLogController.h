@@ -30,7 +30,7 @@ public:
     static constexpr uint64_t  kMinSpan     = 500;
     static constexpr uint64_t  kMaxSpan     = 20'000'000;
 
-    CommLogController (IDebuggerPaneHost & host, DebugLogKind kind);
+    CommLogController (const DebuggerPaneParts & parts, DebugLogKind kind);
     ~CommLogController() override;
 
     CommLogPane                 & GetModel       () const { return *m_model; }
@@ -44,26 +44,36 @@ public:
     void                          ApplyLogDeltas (const DebugLogDeltas & deltas, bool isWindowVisible) override;
     bool                          TryGetTipAt    (POINT clientPx, DxuiTip & tip);
 
+    //  The graph's zoom, apart from the panes' text.
+    bool                          ZoomContent      (float notches, std::optional<POINT> clientPx) override;
+    bool                          ResetContentZoom () override;
+
     void                          Zoom           (bool isIn);
     void                          ShowLane       (size_t lane, bool isShown);
 
 protected:
-    std::wstring                  GetModelText   (bool isSelectedOnly) const override;
-    std::string                   GetOptionsText () const override;
-    void                          SetOptionsText (const std::string & text) override;
-    void                          SetModelShown  (bool isShown) override;
-    size_t                        GetTextColumn  () const override;
-    void                          SetMenus       () override {}
+    std::wstring       GetModelText     (bool isSelectedOnly) const override;
+    std::string        GetOptionsText   () const override;
+    void               SetOptionsText   (const std::string & text) override;
+    void               SetModelShown    (bool isShown) override;
+    size_t             GetTextColumn    () const override;
+    void               SetMenus         () override {}
+    IEventLogFilter  * GetColumnFilters () const override;
 
 private:
     bool          IsNetwork      () const { return m_kind == DebugLogKind::Network; }
     void          SetBarEntries  ();
     void          UpdateGraph    ();
 
-    std::unique_ptr<CommLogPane>  m_model;
-    CommSignalGraph             * m_graph         = nullptr;
-    uint64_t                      m_span          = kDefaultSpan;
-    int                           m_graphedRow    = -2;          // the keyboard's row when the graph was last built
-    size_t                        m_graphedCount  = SIZE_MAX;    // the rows then
-    uint64_t                      m_graphedBefore = UINT64_MAX;  // and the position the machine was taken back to
+    DxuiWindow                    & m_paneWindow;
+    IPaneLayout                   & m_paneLayout;
+    IPaneBars                     & m_paneBars;
+    IPaneRouting                  & m_paneRouting;
+    IPanePlaces                   & m_panePlaces;
+    std::unique_ptr<CommLogPane>    m_model;
+    CommSignalGraph               * m_graph         = nullptr;
+    uint64_t                        m_span          = kDefaultSpan;
+    int                             m_graphedRow    = -2;   // the keyboard's row when the graph was last built
+    size_t                          m_graphedCount  = SIZE_MAX;   // the rows then
+    uint64_t                        m_graphedBefore = UINT64_MAX;   // and the position the machine was taken back to
 };

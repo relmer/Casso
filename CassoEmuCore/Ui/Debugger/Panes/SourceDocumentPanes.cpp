@@ -1,13 +1,21 @@
 #include "Pch.h"
 
 #include "Ui/Debugger/Panes/SourceDocumentPanes.h"
+#include "Ui/Debugger/BreakpointActions.h"
+#include "Ui/Debugger/RunActions.h"
+#include "Ui/Debugger/SymbolActions.h"
 
+#include "Core/TextEncoding.h"
 #include "Core/UnicodeSymbols.h"
+#include "Ui/Debugger/DebuggerFilePicker.h"
 #include "Ui/Debugger/DebuggerLayout.h"
 #include "Ui/Debugger/DisassemblyCells.h"
 #include "Ui/Debugger/DroppedFiles.h"
+#include "Ui/Debugger/GutterGlyph.h"
 #include "Ui/Debugger/Panes/DebuggerPaneFrame.h"
+#include "Ui/Debugger/Panes/PaneMenuRows.h"
 #include "Ui/Debugger/Panes/SourcePane.h"
+#include "Ui/Debugger/SourceMacroPlaces.h"
 #include "Debugger/Source/SourcePathList.h"
 
 namespace fs = std::filesystem;
@@ -22,12 +30,21 @@ namespace fs = std::filesystem;
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-SourceDocumentPane::SourceDocumentPane (IDebuggerPaneHost & host, SourceDocumentGroup & group, int slot) :
-    IDebuggerPane (host),
-    m_group       (group),
-    m_slot        (slot),
-    m_id          (DebuggerLayout::GetSourcePaneId (slot)),
-    m_bar         (host, m_id, L"Source commands")
+SourceDocumentPane::SourceDocumentPane (const DebuggerPaneParts & parts, SourceDocumentGroup & group, int slot) :
+    m_windowHost    (parts.windowHost),
+    m_paneWindow    (parts.window),
+    m_paneViews     (parts.views),
+    m_paneBars      (parts.bars),
+    m_paneRouting   (parts.routing),
+    m_paneTabs      (parts.tabs),
+    m_paneNavigator (parts.navigator),
+    m_paneCommands  (parts.commands),
+    m_latest        (parts.latest),
+    m_look          (parts.look),
+    m_group         (group),
+    m_slot          (slot),
+    m_id            (DebuggerLayout::GetSourcePaneId (slot)),
+    m_bar           (parts, m_id, L"Source commands")
 {
 }
 
@@ -66,38 +83,38 @@ const std::wstring & SourceDocumentPane::GetId() const
 //
 //  SourceDocumentPane::CreateControls
 //
-//  The text with its glyph margin for the breakpoints and the PC's arrow,
-//  as a disassembly view has, and the banner over it.
+//  The text and the banner over it. The model configures the text's glyph
+//  margin for the breakpoints and the PC's arrow, as a disassembly view has.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void SourceDocumentPane::CreateControls()
 {
-    constexpr int   kBreakpointIconDip = 16;
-    DxuiPanel     & parent             = m_host.GetControlParent();
+    constexpr float kBannerPadDip = 5.0f;
+    DxuiPanel     & parent        = m_paneWindow;
 
 
 
     m_view   = parent.CreateChild<DxuiTextView>();
-    m_banner = parent.CreateChild<DxuiActionBanner>();
+    m_banner = parent.CreateChild<DxuiInfoBar>();
     m_bar.Create();
 
     m_model = std::make_unique<SourcePane> (
         m_view, m_banner,
         [this] (const DebugSourceFile & record, const std::wstring & path, const std::string & key)
         {
-            IDebuggerWindowHost  * host = m_host.GetWindowHost();
+            IDebuggerWindowHost  * host = m_windowHost;
 
             return (host != nullptr) ? host->FindDebuggerSource (record, path, key) : SourceLookup();
         },
-        [this] (const DebuggerActionBuilder & build) { m_host.RunAction (build (m_host.GetMode())); });
+        [this] (const DebuggerActionBuilder & build) { m_paneCommands.RunAction (build (m_latest.GetMode())); });
 
     m_model->SetOnToggleBody   ([this] { m_group.ToggleMacroBody(); });
     m_model->SetOnLoadSymbols  ([this] { m_group.LoadSymbolsFor (m_slot); });
-    m_view->SetGutter          (DisassemblyCells::kGutterColumnDip, kBreakpointIconDip);
-    m_view->SetGlyphCenterDip  (DisassemblyCells::kGlyphCenterDip);
+    m_model->SetOnBrowse       ([this] { m_group.BrowseForSource(); });
     m_view->SetVisible         (false);
     m_banner->SetVisible       (false);
+    m_banner->SetVerticalPaddingDip (kBannerPadDip);
 }
 
 
@@ -114,10 +131,10 @@ void SourceDocumentPane::CreateControls()
 
 void SourceDocumentPane::Configure()
 {
-    m_model->Configure (m_host.GetOwnerHwnd());
+    m_model->Configure (m_paneRouting.GetOwnerHwnd());
 
     m_bar.Configure();
-    m_bar.GetBar()->SetEntries ({ m_host.GetFindEntry (GetId()) });
+    m_bar.GetBar()->SetEntries ({ m_paneBars.GetFindEntry (GetId()) });
 }
 
 
@@ -157,7 +174,16 @@ void SourceDocumentPane::AddToDock (DxuiDockSite & dock)
     m_frame = std::make_unique<DebuggerPaneFrame> (L"Source");
     m_frame->AddPart (m_bar.GetSlot(), PaneBarSlot::GetHeightPx);
     m_frame->AddPart (m_banner,
-                      [this] (int width, const DxuiDpiScaler & scaler) { return (int) m_banner->GetPreferredHeightPx ((float) width, scaler); },
+                      [this] (int width, const DxuiDpiScaler & scaler)
+                      {
+                          IDxuiTextRenderer  * text = m_paneWindow.GetTextRenderer();
+
+                          //  Measured where a renderer exists: the estimate is from an
+                          //  average glyph width, and a long path in a wide face ran
+                          //  past it, so the banner's last line was cut off.
+                          return (text != nullptr) ? (int) std::ceil (m_banner->GetMeasuredHeightPx (*text, (float) width, scaler))
+                                                   : (int) m_banner->GetPreferredHeightPx ((float) width, scaler);
+                      },
                       [this] { return m_isBannerShown; });
     m_frame->AddPart (m_view);
 
@@ -263,10 +289,9 @@ bool SourceDocumentPane::TryGetHeatTip (POINT clientPx, DxuiTip & tip) const
         return false;
     }
 
-    tip.placement    = DxuiTip::Placement::AtPointer;
-    tip.text         = std::move (heat.text);
-    tip.gradient     = std::move (heat.gradient);
-    tip.gradientMark = heat.mark;
+    tip.placement = DxuiTip::Placement::AtPointer;
+    tip.text      = std::move (heat.text);
+    tip.bars      = std::move (heat.bars);
     return true;
 }
 
@@ -278,14 +303,18 @@ bool SourceDocumentPane::TryGetHeatTip (POINT clientPx, DxuiTip & tip) const
 //
 //  SourceDocumentPane::AddContentMenuItems
 //
-//  Copy, with text selected; and on a line with code, Go to disassembly,
-//  which brings the line's address to the middle of the disassembly.
+//  Copy, with text selected; Go to disassembly, which brings the address of
+//  the line, or of the next line with code, to the middle of the disassembly,
+//  and Add bookmark there; then the line's breakpoint rows, as the
+//  disassembly's row menu has them.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void SourceDocumentPane::AddContentMenuItems (POINT clientPx, PaneMenuItems & items)
 {
-    std::optional<Word>  address;
+    std::optional<Word>                        address;
+    std::optional<SourcePane::LineBreakpoint>  breakpoint;
+    int                                        line       = 0;
 
 
 
@@ -299,12 +328,38 @@ void SourceDocumentPane::AddContentMenuItems (POINT clientPx, PaneMenuItems & it
         items.push_back ({ L"Copy", [this] { m_view->CopySelection(); } });
     }
 
-    address = m_model->GetAddressAt (clientPx);
+    address = m_model->GetAddressAtOrBelow (clientPx);
 
     if (address.has_value())
     {
-        items.push_back ({ L"Go to disassembly", [this, at = *address] { m_host.GoToCode (at); } });
+        items.push_back ({ L"Go to disassembly", [this, at = *address] { m_paneNavigator.GoToCode (at); } });
+        PaneMenuRows::AddBookmark (m_latest, m_paneCommands, *address, items);
     }
+
+    if (!m_model->TryGetLineBreakpoint (clientPx, line, breakpoint))
+    {
+        return;
+    }
+
+    items.push_back (PaneMenu::MakeSeparator());
+
+    if (!breakpoint.has_value())
+    {
+        PaneMenu::AddBreakpointRows (items, std::nullopt, [this, line]
+        {
+            std::optional<DebuggerAction>  action = m_model->GetSetBreakpointAction (line, m_latest.GetMode());
+
+            if (action.has_value())
+            {
+                m_paneCommands.RunAction (*action);
+            }
+        }, nullptr, nullptr);
+        return;
+    }
+
+    PaneMenu::AddBreakpointRows (items, breakpoint->isEnabled, nullptr,
+                                 [this, id = breakpoint->id] (bool enable) { m_paneCommands.RunAction (BreakpointActions::GetEnableBreakpoint (id, enable, m_latest.GetMode())); },
+                                 [this, id = breakpoint->id] { m_paneCommands.RunAction (BreakpointActions::GetClearBreakpoint (id, m_latest.GetMode())); });
 }
 
 
@@ -334,17 +389,29 @@ bool SourceDocumentPane::ApplyDocument (const DebuggerViewSnapshot & snapshot, i
 
 
 
-    m_model->SetStyle      ({ m_host.GetPcMarkerArgb(), m_host.GetPcRowArgb(), m_host.GetBreakpointIcon (true), m_host.GetBreakpointIcon (false),
-                              m_host.GetSyntaxColors(), m_host.GetResultArgb(), m_host.GetPcMarker (nullptr) });
+    //  The model puts the arrow beside the line's dot, so it takes the arrow
+    //  alone, made again only when its color changes.
+    if (m_pcArrow == nullptr || m_pcArrowArgb != m_look.GetPcMarkerArgb())
+    {
+        m_pcArrowArgb = m_look.GetPcMarkerArgb();
+        m_pcArrow     = GutterGlyph::MakeArrow (m_pcArrowArgb);
+    }
+
+    m_model->SetStyle      ({ m_look.GetPcMarkerArgb(), m_look.GetTextColors().pcRow, m_look.GetBreakpointIcon (true), m_look.GetBreakpointIcon (false),
+                              m_look.GetTextColors().syntax, m_look.GetTextColors().result, m_look.GetTextColors().annotation, m_pcArrow,
+                              m_look.GetHoverBreakpointIcon() });
     m_model->SetFile       (fileId);
     m_model->SetMacroLevel (macroLevel);
-    m_model->SetHeat       (m_host.IsCodeHeatOn() ? std::optional<HeatMapView::Palette> (m_host.GetHeatPalette()) : std::nullopt);
-    m_model->Apply         (snapshot);
+    m_model->SetHeat       (m_paneViews.IsCodeHeatOn() ? std::optional<HeatMapView::Palette> (m_look.GetHeatPalette()) : std::nullopt);
+
+    m_model->SetBookmarkMark (m_look.GetBookmarkMark (nullptr));
+
+    m_model->Apply (snapshot);
 
     if (title != m_title)
     {
         m_title = title;
-        m_host.SetPaneTitle (GetId(), title);
+        m_paneTabs.SetPaneTitle (GetId(), title);
     }
 
     bannerKey     = m_banner->GetText() + (m_banner->GetAction (0) != nullptr ? m_banner->GetAction (0)->GetAccessibleName() : L"");
@@ -370,7 +437,7 @@ bool SourceDocumentPane::ApplyDocument (const DebuggerViewSnapshot & snapshot, i
 
     if (hasPc)
     {
-        mark = DxuiTabGroup::LeadingMark { s_kpszTriangleRight, DxuiTheme::kMonoFace, m_host.GetPcMarkerArgb() };
+        mark = DxuiTabGroup::LeadingMark { s_kpszTriangleRight, DxuiTheme::kMonoFace, m_look.GetPcTabMarkArgb() };
     }
 
     //  The tab's tip is the file's full path, which differs for two files of
@@ -382,7 +449,7 @@ bool SourceDocumentPane::ApplyDocument (const DebuggerViewSnapshot & snapshot, i
         tip += (tip.empty() ? L"" : L"\n") + std::wstring (L"The PC is in this file");
     }
 
-    m_host.SetPaneTabMark (GetId(), mark, tip);
+    m_paneTabs.SetPaneTabMark (GetId(), mark, tip);
     return relayout;
 }
 
@@ -396,8 +463,17 @@ bool SourceDocumentPane::ApplyDocument (const DebuggerViewSnapshot & snapshot, i
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-SourceDocumentGroup::SourceDocumentGroup (IDebuggerPaneHost & host) :
-    m_host (host)
+SourceDocumentGroup::SourceDocumentGroup (const DebuggerPaneParts & parts) :
+    m_windowHost (parts.windowHost),
+    m_paneViews (parts.views),
+    m_paneLayout (parts.layout),
+    m_paneRouting (parts.routing),
+    m_paneFocus (parts.focus),
+    m_paneTabs (parts.tabs),
+    m_panePlaces (parts.places),
+    m_paneCommands (parts.commands),
+    m_latest (parts.latest),
+    m_parts (parts)
 {
 }
 
@@ -433,7 +509,7 @@ std::vector<std::unique_ptr<IDebuggerPane>> SourceDocumentGroup::CreateDocuments
 
     for (int slot = 0; slot < SourceDocuments::kMaxDocuments; slot++)
     {
-        std::unique_ptr<SourceDocumentPane>  document = std::make_unique<SourceDocumentPane> (m_host, *this, slot);
+        std::unique_ptr<SourceDocumentPane>  document = std::make_unique<SourceDocumentPane> (m_parts, *this, slot);
 
         m_documents.push_back (document.get());
         documents.push_back (std::move (document));
@@ -456,7 +532,7 @@ std::vector<std::unique_ptr<IDebuggerPane>> SourceDocumentGroup::CreateDocuments
 
 void SourceDocumentGroup::Apply()
 {
-    const DebuggerViewSnapshot                              & snapshot  = *m_host.GetLatestSnapshot();
+    const DebuggerViewSnapshot                              & snapshot  = *m_latest.Get();
     const std::optional<DebuggerViewSnapshot::SourceState>  & source    = snapshot.source;
     std::wstring                                              loadedFor;
     bool                                                      relayout  = false;
@@ -487,9 +563,10 @@ void SourceDocumentGroup::Apply()
 
     if (source.has_value())
     {
-        m_macroLevel = SourcePane::GetMacroLevel (*source, m_macroLevel);
+        m_macroLevel = SourceMacroPlaces::GetMacroLevel (*source, m_macroLevel);
 
         Restore  (snapshot);
+        ShowLoad (snapshot);
         FollowPc (snapshot);
     }
 
@@ -516,7 +593,7 @@ void SourceDocumentGroup::Apply()
 
     if (relayout)
     {
-        m_host.RelayoutDock();
+        m_paneLayout.RelayoutDock();
     }
 
     //  A source opened before its debug file loaded, matched against it now.
@@ -526,6 +603,51 @@ void SourceDocumentGroup::Apply()
 
         m_pendingLoose.clear();
         ShowDropped (pending);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SourceDocumentGroup::ShowLoad
+//
+//  A debug file the user loads opens the PC's file, or its first file while
+//  the PC is in none of them, and brings it to the front. Later stops bring
+//  the PC's file forward.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SourceDocumentGroup::ShowLoad (const DebuggerViewSnapshot & snapshot)
+{
+    const DebuggerViewSnapshot::SourceState & source = *snapshot.source;
+    int                                       fileId = source.fileId;
+    int                                       slot   = -1;
+
+
+
+    if (!m_isShowingLoad || source.files.empty())
+    {
+        return;
+    }
+
+    m_isShowingLoad = false;
+    m_hasFollowedPc = true;
+
+    if (fileId < 0)
+    {
+        fileId = source.files.front().id;
+    }
+
+    Open (fileId, 0, false);
+
+    slot = m_files.Find (fileId);
+
+    if (slot >= 0)
+    {
+        Activate (slot);
     }
 }
 
@@ -545,16 +667,19 @@ void SourceDocumentGroup::Apply()
 //  A running machine moves nothing, so the documents do not churn under it.
 //
 //  The first stop after the window opens only opens the file, so the tabs
-//  the layout put in front when it was restored stay in front.
+//  the layout put in front when it was restored stay in front. A step from a
+//  pane in the document's tab group other than a source document, such as a
+//  disassembly view, doesn't bring the document over that pane.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void SourceDocumentGroup::FollowPc (const DebuggerViewSnapshot & snapshot)
 {
     const DebuggerViewSnapshot::SourceState & source  = *snapshot.source;
-    std::pair<int, int>                       place   = SourcePane::GetPlace (source, SourcePane::GetMacroLevel (source, m_macroLevel));
+    std::pair<int, int>                       place   = SourceMacroPlaces::GetPlace (source, SourceMacroPlaces::GetMacroLevel (source, m_macroLevel));
     bool                                      wasLine = m_pcPlace.first >= 0;
     bool                                      isOpen  = (size_t) snapshot.followView < snapshot.codeOpen.size() && snapshot.codeOpen[(size_t) snapshot.followView];
+    int                                       slot    = -1;
 
 
 
@@ -569,14 +694,22 @@ void SourceDocumentGroup::FollowPc (const DebuggerViewSnapshot & snapshot)
     {
         if (wasLine && m_hasFollowedPc && isOpen)
         {
-            m_host.ActivatePaneTab (DebuggerLayout::GetCodePaneId (snapshot.followView));
-            m_host.RelayoutDock();
+            m_paneTabs.ActivatePaneTab (DebuggerLayout::GetCodePaneId (snapshot.followView));
+            m_paneLayout.RelayoutDock();
         }
 
         return;
     }
 
-    Open (place.first, 0, m_hasFollowedPc);
+    Open (place.first, 0, false);
+
+    slot = m_files.Find (place.first);
+
+    if (m_hasFollowedPc && slot >= 0 && !IsFocusKept (slot))
+    {
+        Activate (slot);
+    }
+
     m_hasFollowedPc = true;
 }
 
@@ -594,7 +727,7 @@ void SourceDocumentGroup::FollowPc (const DebuggerViewSnapshot & snapshot)
 
 void SourceDocumentGroup::Open (int fileId, int line, bool activate)
 {
-    const DebuggerViewSnapshot  * snapshot = m_host.GetLatestSnapshot();
+    const DebuggerViewSnapshot  * snapshot = m_latest.Get();
     int                           keep     = snapshot != nullptr && snapshot->source.has_value() ? snapshot->source->fileId : -1;
     int                           slot     = m_files.Open (fileId, keep);
 
@@ -612,12 +745,58 @@ void SourceDocumentGroup::Open (int fileId, int line, bool activate)
         m_documents[(size_t) slot]->GetModel().SetTopSourceLine (line);
     }
 
+    //  A document opened by the user's choice, such as Go to definition, has
+    //  the keyboard too, so its line is marked as the selection is.
     if (activate)
     {
-        m_host.ActivatePaneTab (DebuggerLayout::GetSourcePaneId (slot));
-        m_activeSlot = slot;
-        m_host.RelayoutDock();
+        Activate (slot);
+        m_paneFocus.FocusControl (m_documents[(size_t) slot]->GetView());
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SourceDocumentGroup::Activate
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SourceDocumentGroup::Activate (int slot)
+{
+    m_paneTabs.ActivatePaneTab (DebuggerLayout::GetSourcePaneId (slot));
+    m_activeSlot = slot;
+    m_paneLayout.RelayoutDock();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SourceDocumentGroup::IsFocusKept
+//
+//  Whether the pane with the focus stays in front rather than the document
+//  in a slot: a pane other than a source document, in the document's group.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SourceDocumentGroup::IsFocusKept (int slot) const
+{
+    std::wstring  focus      = m_paneFocus.GetFocusPane();
+    bool          isDocument = false;
+
+
+
+    for (int each = 0; each < SourceDocuments::kMaxDocuments; each++)
+    {
+        isDocument = isDocument || focus == DebuggerLayout::GetSourcePaneId (each);
+    }
+
+    return !focus.empty() && !isDocument && m_panePlaces.IsSameTabGroup (focus, DebuggerLayout::GetSourcePaneId (slot));
 }
 
 
@@ -644,10 +823,10 @@ void SourceDocumentGroup::Close (int slot)
     m_files.Close (slot);
     m_documents[(size_t) slot]->GetModel().SetFile (-1);
 
-    if (m_host.GetLatestSnapshot() != nullptr)
+    if (m_latest.Get() != nullptr)
     {
         Apply();
-        m_host.SaveOpenViews();
+        m_paneViews.SaveOpenViews();
     }
 }
 
@@ -702,13 +881,13 @@ void SourceDocumentGroup::Restore (const DebuggerViewSnapshot & snapshot)
 
 void SourceDocumentGroup::ToggleMacroBody()
 {
-    const DebuggerViewSnapshot  * snapshot = m_host.GetLatestSnapshot();
+    const DebuggerViewSnapshot  * snapshot = m_latest.Get();
 
 
 
     if (snapshot != nullptr && snapshot->source.has_value())
     {
-        m_macroLevel = SourcePane::GetNextMacroLevel (m_macroLevel, SourcePane::GetMacroLevel (*snapshot->source, -1));
+        m_macroLevel = SourceMacroPlaces::GetNextMacroLevel (m_macroLevel, SourceMacroPlaces::GetMacroLevel (*snapshot->source, -1));
     }
 
     m_pcPlace = { -1, 0 };
@@ -740,8 +919,11 @@ void SourceDocumentGroup::ShowLine (int fileId, int line)
         return;
     }
 
+    //  The snapshot's debug file is taken first, since a change of debug file
+    //  closes the documents open for the last one, this one among them.
     if (slot < 0)
     {
+        Apply();
         Open (fileId, 0, false);
         Apply();
         slot = m_files.Find (fileId);
@@ -765,7 +947,7 @@ void SourceDocumentGroup::ShowLine (int fileId, int line)
 
 bool SourceDocumentGroup::ShowPc()
 {
-    const DebuggerViewSnapshot  * snapshot = m_host.GetLatestSnapshot();
+    const DebuggerViewSnapshot  * snapshot = m_latest.Get();
     std::pair<int, int>           place    = { -1, 0 };
 
 
@@ -775,7 +957,7 @@ bool SourceDocumentGroup::ShowPc()
         return false;
     }
 
-    place = SourcePane::GetPlace (*snapshot->source, SourcePane::GetMacroLevel (*snapshot->source, m_macroLevel));
+    place = SourceMacroPlaces::GetPlace (*snapshot->source, SourceMacroPlaces::GetMacroLevel (*snapshot->source, m_macroLevel));
 
     if (place.first < 0)
     {
@@ -822,7 +1004,9 @@ int SourceDocumentGroup::GetSlotAt (POINT atDip) const
 //
 //  A click moves the code pane to the line, a second click on the same
 //  place within the double-click time toggles the line's breakpoint, and a
-//  drag selects text as it does in any text view.
+//  drag selects text as it does in any text view. A press on the glyph
+//  margin sets or clears the line's breakpoint, and the pointer over it
+//  draws the gray breakpoint there.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -836,7 +1020,7 @@ bool SourceDocumentGroup::RouteMouse (const DxuiMouseEvent & ev)
     bool                  onBanner = false;
     SourceDocumentPane  * document = nullptr;
     DxuiTextView        * view     = nullptr;
-    DxuiActionBanner    * banner   = nullptr;
+    DxuiInfoBar         * banner   = nullptr;
 
 
 
@@ -848,6 +1032,11 @@ bool SourceDocumentGroup::RouteMouse (const DxuiMouseEvent & ev)
         {
             slot = each;
         }
+    }
+
+    if (ev.kind == DxuiMouseEventKind::Move)
+    {
+        HoverGutters (at, slot);
     }
 
     if (slot < 0)
@@ -872,7 +1061,7 @@ bool SourceDocumentGroup::RouteMouse (const DxuiMouseEvent & ev)
     }
 
     //  A document behind another tab takes no input.
-    if (!document->IsShown() || !view->IsVisible() || !m_host.IsRoutable (view))
+    if (!document->IsShown() || !view->IsVisible() || !m_paneRouting.IsRoutable (view))
     {
         return false;
     }
@@ -883,7 +1072,7 @@ bool SourceDocumentGroup::RouteMouse (const DxuiMouseEvent & ev)
 
         //  An action changes the pane's text while the machine is paused,
         //  when no snapshot is coming with it.
-        if (onBanner && ev.kind == DxuiMouseEventKind::Up && m_host.GetLatestSnapshot() != nullptr)
+        if (onBanner && ev.kind == DxuiMouseEventKind::Up && m_latest.Get() != nullptr)
         {
             Apply();
         }
@@ -916,18 +1105,60 @@ bool SourceDocumentGroup::RouteMouse (const DxuiMouseEvent & ev)
         m_clickMs = isDouble ? 0 : now;
         m_clickAt = at;
 
+        m_activeSlot = slot;
+        m_paneFocus.FocusControl (view);
+        FollowFocus();
+
+        //  A press on the glyph margin sets or clears a breakpoint, as the
+        //  disassembly's gutter does, and selects nothing.
+        if (document->GetModel().ClickGutter (at))
+        {
+            m_clickMs = 0;
+            return true;
+        }
+
         if (isDouble && !view->IsOverScrollbar (at))
         {
             document->GetModel().OnDoubleClick (at);
         }
-
-        m_activeSlot = slot;
-        m_host.FocusControl  (view);
-        m_host.NoteViewFocus (true);
     }
 
     (void) view->OnMouse (ev);
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SourceDocumentGroup::HoverGutters
+//
+//  The gray breakpoint is on the line under the pointer in the glyph margin
+//  of the document the pointer is over, and on no other document's line;
+//  on none while a drag in a document is under way.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SourceDocumentGroup::HoverGutters (POINT atDip, int dragSlot)
+{
+    constexpr POINT  kNowhere = { -1, -1 };
+    bool             changed  = false;
+
+
+
+    for (SourceDocumentPane * document : m_documents)
+    {
+        bool  isOver = dragSlot < 0 && document->IsShown() && document->GetView()->IsVisible() && m_paneRouting.IsRoutable (document->GetView());
+
+        changed = document->GetModel().SetGutterHover (isOver ? atDip : kNowhere) || changed;
+    }
+
+    if (changed)
+    {
+        m_paneLayout.Repaint();
+    }
 }
 
 
@@ -994,8 +1225,8 @@ std::string SourceDocumentGroup::FormatOpen (const std::function<std::string (in
 
 void SourceDocumentGroup::OpenSourcePath (const std::wstring & path)
 {
-    IDebuggerWindowHost         * host     = m_host.GetWindowHost();
-    const DebuggerViewSnapshot  * snapshot = m_host.GetLatestSnapshot();
+    IDebuggerWindowHost         * host     = m_windowHost;
+    const DebuggerViewSnapshot  * snapshot = m_latest.Get();
     SourceLookup                  lookup;
     int                           index    = -1;
     bool                          loaded   = snapshot != nullptr && snapshot->source.has_value();
@@ -1017,7 +1248,7 @@ void SourceDocumentGroup::OpenSourcePath (const std::wstring & path)
     {
         if (host->DoesDebuggerFileExist (beside))
         {
-            m_host.RunAction (DebuggerActions::GetLoadSymbols (SourcePathList::WideToUtf8 (beside), m_host.GetMode()));
+            m_paneCommands.RunAction (SymbolActions::GetLoadSymbols (SourcePathList::WideToUtf8 (beside), m_latest.GetMode()));
             m_pendingLoose = path;
             break;
         }
@@ -1068,13 +1299,13 @@ void SourceDocumentGroup::OpenLooseFile (const std::wstring & path, const std::s
 
     m_documents[(size_t) slot]->GetModel().ShowLoose (path, text, isSource);
 
-    if (m_host.GetLatestSnapshot() != nullptr)
+    if (m_latest.Get() != nullptr)
     {
         Apply();
     }
 
-    m_host.UpdateWindowMenus();
-    m_host.Repaint();
+    m_paneLayout.UpdateWindowMenus();
+    m_paneLayout.Repaint();
 }
 
 
@@ -1111,7 +1342,117 @@ void SourceDocumentGroup::LoadSymbolsFor (int slot)
 
 
 
-    m_host.OpenSymbolFile (found != m_looseFiles.end() ? found->second : std::wstring());
+    OpenSymbolFile (found != m_looseFiles.end() ? found->second : std::wstring());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SourceDocumentGroup::BrowseForSource
+//
+//  A source file the user picks, opened as a file dropped on the window is,
+//  for a debug file's source that wasn't found.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SourceDocumentGroup::BrowseForSource()
+{
+    HRESULT                hr     = S_OK;
+    FileDialogSpec         spec;
+    std::filesystem::path  chosen;
+    bool                   picked = false;
+
+
+
+    spec.filters = { { L"Source files", L"*.s;*.a65;*.asm;*.inc;*.a;*.src;*.txt" }, { L"All files", L"*.*" } };
+
+    hr = DebuggerFilePicker::PickToOpen (m_windowHost, m_paneRouting.GetOwnerHwnd(), "source", spec, chosen, picked);
+    CHR (hr);
+
+    BAIL_OUT_IF (!picked, S_OK);
+
+    m_paneCommands.OpenFiles ({ chosen.wstring() });
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SourceDocumentGroup::OpenSymbolFile
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SourceDocumentGroup::OpenSymbolFile (const std::wstring & thenShow)
+{
+    HRESULT                hr     = S_OK;
+    FileDialogSpec         spec;
+    std::filesystem::path  chosen;
+    bool                   picked = false;
+
+
+
+    BAIL_OUT_IF (m_windowHost == nullptr, S_OK);
+
+    spec.filters = { { L"Debug and symbol files", L"*.dbg;*.sym" }, { L"All files", L"*.*" } };
+
+    hr = DebuggerFilePicker::PickToOpen (m_windowHost, m_paneRouting.GetOwnerHwnd(), "symbols", spec, chosen, picked);
+    CHR (hr);
+
+    BAIL_OUT_IF (!picked, S_OK);
+
+    ShowNextLoad();
+    m_paneCommands.RunAction (SymbolActions::GetLoadSymbols (TextEncoding::WideToNarrow (chosen.wstring()), m_latest.GetMode()));
+    m_pendingLoose = thenShow;
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SourceDocumentGroup::ShowNextLoad
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SourceDocumentGroup::ShowNextLoad()
+{
+    m_isShowingLoad = true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SourceDocumentGroup::FollowFocus
+//
+//  Steps follow a source document with the focus by source line.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SourceDocumentGroup::FollowFocus()
+{
+    std::optional<DebuggerAction>  action = RunActions::GetSteppingToFollow (m_latest.Get(), true);
+
+
+
+    if (action.has_value())
+    {
+        m_paneCommands.RunAction (*action);
+    }
 }
 
 
@@ -1129,13 +1470,13 @@ void SourceDocumentGroup::LoadSymbolsFor (int slot)
 
 void SourceDocumentGroup::ShowDropped (const std::wstring & path)
 {
-    const DebuggerViewSnapshot::SourceState & source = *m_host.GetLatestSnapshot()->source;
+    const DebuggerViewSnapshot::SourceState & source = *m_latest.Get()->source;
     SourceLookup                              lookup;
     int                                       index  = -1;
 
 
 
-    lookup = m_host.GetWindowHost()->MatchDroppedDebuggerSource (source.files, path, source.programKey, index);
+    lookup = m_windowHost->MatchDroppedDebuggerSource (source.files, path, source.programKey, index);
 
     if (index < 0 || index >= (int) source.files.size())
     {
@@ -1143,8 +1484,60 @@ void SourceDocumentGroup::ShowDropped (const std::wstring & path)
         return;
     }
 
+    TakeOverLoose (path, source.files[(size_t) index].id);
     Open (source.files[(size_t) index].id, 0, true);
 
     m_documents[(size_t) m_activeSlot]->GetModel().ShowDropped (lookup, index);
     Apply();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SourceDocumentGroup::TakeOverLoose
+//
+//  A file open on its own, as it is while the debug file beside it loads, is
+//  the record's file now: its document shows the record in the same slot,
+//  and so in the same place, rather than a second document opening for it.
+//  With the record already open elsewhere, the file's own document closes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SourceDocumentGroup::TakeOverLoose (const std::wstring & path, int fileId)
+{
+    int  looseId = -1;
+    int  slot    = -1;
+
+
+
+    for (const auto & [id, open] : m_looseFiles)
+    {
+        looseId = (_wcsicmp (open.c_str(), path.c_str()) == 0) ? id : looseId;
+    }
+
+    slot = (looseId >= 0) ? m_files.Find (looseId) : -1;
+
+    if (looseId < 0)
+    {
+        return;
+    }
+
+    m_looseFiles.erase (looseId);
+
+    if (slot < 0)
+    {
+        return;
+    }
+
+    if (m_files.Find (fileId) >= 0)
+    {
+        Close (slot);
+        return;
+    }
+
+    m_files.Replace (slot, fileId);
+    m_documents[(size_t) slot]->GetModel().SetFile (fileId);
 }

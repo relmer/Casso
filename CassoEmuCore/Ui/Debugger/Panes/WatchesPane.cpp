@@ -1,10 +1,15 @@
 #include "Pch.h"
 
 #include "Ui/Debugger/Panes/WatchesPane.h"
+#include "Ui/Debugger/Panes/MemoryWindows.h"
+#include "Ui/Debugger/WatchEdits.h"
+#include "Ui/Debugger/WatchActions.h"
+#include "Ui/Debugger/ByteDialog.h"
 
 #include "Core/TextEncoding.h"
 #include "Core/UnicodeSymbols.h"
 #include "Debugger/WatchTable.h"
+#include "Ui/Debugger/UndoBarCommands.h"
 #include "Ui/Debugger/ColorLegend.h"
 #include "Ui/Debugger/DebuggerLayout.h"
 #include "Ui/Debugger/Panes/BasicPanes.h"
@@ -20,8 +25,16 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-WatchesPane::WatchesPane (IDebuggerPaneHost & host) :
-    UndoListPane (host, DebuggerLayout::kWatches, L"Watches", ColorLegend::Pane::Watch)
+WatchesPane::WatchesPane (const DebuggerPaneParts & parts, MemoryWindowGroup & memory) :
+    UndoListPane (parts, DebuggerLayout::kWatches, L"Watches", ColorLegend::Pane::Watch),
+    m_paneWindow (parts.window),
+    m_paneLayout (parts.layout),
+    m_paneRouting (parts.routing),
+    m_paneFocus (parts.focus),
+    m_paneCommands (parts.commands),
+    m_memory (memory),
+    m_latest (parts.latest),
+    m_look (parts.look)
 {
 }
 
@@ -51,14 +64,14 @@ WatchesPane::~WatchesPane() = default;
 
 bool WatchesPane::RouteContentMouse (const DxuiMouseEvent & ev)
 {
-    const DebuggerViewSnapshot  * snapshot = m_host.GetLatestSnapshot();
+    const DebuggerViewSnapshot  * snapshot = m_latest.Get();
     RECT                          bounds   = m_list->GetBounds();
     int                           row      = -1;
 
 
 
     if (ev.kind != DxuiMouseEventKind::Down || ev.button != DxuiMouseButton::Left || snapshot == nullptr ||
-        !m_list->IsVisible() || !m_host.IsRoutable (m_list) || !DxuiDockSite::Contains (bounds, ev.positionDip))
+        !m_list->IsVisible() || !m_paneRouting.IsRoutable (m_list) || !DxuiDockSite::Contains (bounds, ev.positionDip))
     {
         return false;
     }
@@ -72,7 +85,7 @@ bool WatchesPane::RouteContentMouse (const DxuiMouseEvent & ev)
 
     m_isBasicVariablesExpanded = !m_isBasicVariablesExpanded;
     ApplyRows (*snapshot);
-    m_host.Repaint();
+    m_paneLayout.Repaint();
     return true;
 }
 
@@ -95,11 +108,35 @@ bool WatchesPane::RouteContentMouse (const DxuiMouseEvent & ev)
 
 void WatchesPane::Configure()
 {
+    std::vector<DxuiToolbar::Entry>  entries;
+    DxuiToolbar::Entry               remove;
+
+
+
     UndoListPane::Configure();
+
+    //  Delete, then the pane's Undo and Redo.
+    m_deleteCommand            = std::make_shared<DxuiCommand>();
+    m_deleteCommand->id        = kDeleteId;
+    m_deleteCommand->label     = L"Delete";
+    m_deleteCommand->glyph     = s_kpszMdl2Delete;
+    m_deleteCommand->tip       = L"Delete the selected watches";
+    m_deleteCommand->dispatch  = [this] { RemoveSelected(); m_paneLayout.Repaint(); };
+    m_deleteCommand->isEnabled = [this] { return !GetRemovableSelection().empty(); };
+
+    remove.command  = m_deleteCommand;
+    remove.kind     = DxuiToolbar::Kind::Command;
+    remove.iconOnly = true;
+
+    entries = m_commands->BuildEntries();
+    entries.insert (entries.begin(), std::move (remove));
+    m_bar.GetBar()->SetEntries (std::move (entries));
+
+    m_list->SetMultiSelect (true);
 
     m_list->SetOnActivateRow ([this] (int row)
     {
-        const DebuggerViewSnapshot  * snapshot = m_host.GetLatestSnapshot();
+        const DebuggerViewSnapshot  * snapshot = m_latest.Get();
 
         //  A double-click's press has toggled the heading already.
         bool  isMouse = DxuiInputState::IsKeyDown (VK_LBUTTON);
@@ -123,7 +160,7 @@ void WatchesPane::Configure()
     m_grid->SetAddRowText      (L"Add new watch");
     m_grid->SetAddsOnFirstField (true);
     m_grid->SetReopensAddRow    (true);
-    m_grid->SetEditorHwnd      (m_host.GetOwnerHwnd());
+    m_grid->SetEditorHwnd      (m_paneRouting.GetOwnerHwnd());
     m_grid->SetEditorMaxLength (kEditMaxChars);
     m_grid->SetOnCommitCell    ([this] (int row, int column, const std::wstring & text, std::wstring & outError) { return CommitCell (row, column - kFirstFieldColumn, text, outError); });
     m_grid->SetOnAddRow        ([this] (const std::vector<std::wstring> & texts, std::wstring & outError) { return AddWatch (texts[kFirstFieldColumn], outError); });
@@ -147,9 +184,9 @@ void WatchesPane::Configure()
 
 DxuiListView * WatchesPane::CreateList()
 {
-    m_grid = m_host.GetControlParent().CreateChild<DxuiEditableGrid>();
+    m_grid = m_paneWindow.CreateChild<DxuiEditableGrid>();
     m_grid->SetRowsMovable (false);
-
+    m_grid->SetCutTextTips (true);
 
     return m_grid;
 }
@@ -208,7 +245,7 @@ void WatchesPane::Apply (const DebuggerViewSnapshot & snapshot)
 
 void WatchesPane::RecordAdded (const DebuggerViewSnapshot & snapshot)
 {
-    DebuggerViewState::WatchUndo  undo;
+    WatchEdits::WatchUndo  undo;
 
 
 
@@ -230,8 +267,8 @@ void WatchesPane::RecordAdded (const DebuggerViewSnapshot & snapshot)
             continue;
         }
 
-        undo.actions = { DebuggerActions::GetClearWatch (watch.id, m_host.GetMode()) };
-        m_history.Record (std::move (undo), { DebuggerActions::GetAddWatchAt (watch.id, m_addedText, m_host.GetMode()) }, std::format (L"add watch {}", watch.id));
+        undo.actions = { WatchActions::GetClearWatch (watch.id, m_latest.GetMode()) };
+        m_history.Record (std::move (undo), { WatchActions::GetAddWatchAt (watch.id, m_addedText, m_latest.GetMode()) }, std::format (L"add watch {}", watch.id));
         m_addedText.clear();
         return;
     }
@@ -302,8 +339,8 @@ void WatchesPane::EditAddedValue (const DebuggerViewSnapshot & snapshot)
 
 void WatchesPane::ApplyRows (const DebuggerViewSnapshot & snapshot)
 {
-    const StopChanges                             & changes     = m_host.GetStopChanges();
-    uint32_t                                        changed     = m_host.GetTextColors().changed;
+    const StopChanges                             & changes     = m_latest.GetStopChanges();
+    uint32_t                                        changed     = m_look.GetTextColors().changed;
     std::vector<DxuiEditableGrid::GridRow>          rows;
     bool                                            isInProgram = BasicWatches::IsStoppedInProgram (snapshot.basic);
     bool                                            isInBasic   = isInProgram && IsInRom (snapshot.pc);
@@ -329,6 +366,31 @@ void WatchesPane::ApplyRows (const DebuggerViewSnapshot & snapshot)
         }
     }
 
+    //  The variables the BASIC statement being run uses, and those the one
+    //  before it used, ahead of the instruction's: in a program, they are
+    //  what the line is doing.
+    for (const BasicAutoWatches::Row & used : basicAutos)
+    {
+        DxuiListView::Cell  name  = BasicWatches::MakeNameCell (used.item.name, otherLabels);
+        DxuiListView::Cell  value = { TextEncoding::NarrowToWide (used.item.value) };
+
+        if (used.isPrevious)
+        {
+            name.weight  = DxuiFontWeight::Italic;
+            value.weight = name.weight;
+            name.tip     = ColorLegend::GetText (ColorLegend::Meaning::PreviousStatement);
+        }
+
+        if (used.isChanged)
+        {
+            value.argb = changed;
+            value.tip  = ColorLegend::GetText (ColorLegend::Meaning::Changed);
+        }
+
+        rows.push_back ({ { MakeIdCell (L"Auto"), name, value, MakeTypeCell (L"BASIC") }, {}, true });
+        m_rows.push_back ({ RowKind::BasicItem, 0 });
+    }
+
     if (!snapshot.autoWatches.empty())
     {
         for (size_t i = 0; i < snapshot.autoWatches.size(); i++)
@@ -347,7 +409,7 @@ void WatchesPane::ApplyRows (const DebuggerViewSnapshot & snapshot)
             //  pane draws them in.
             if (line.key.starts_with ("M:"))
             {
-                name.colorRanges = DebuggerTextColors::GetOperandRanges (name.text, m_host.GetTextColors());
+                name.colorRanges = DebuggerTextColors::GetOperandRanges (name.text, m_look.GetTextColors());
             }
 
             if (changes.IsChanged ("A:" + line.key))
@@ -358,7 +420,7 @@ void WatchesPane::ApplyRows (const DebuggerViewSnapshot & snapshot)
 
             //  What the instruction touches is not the user's to change, so
             //  only the value edits.
-            rows.push_back ({ { MakeIdCell (L"Auto"), name, value, MakeTypeCell (GetAutoType (line.key)) }, {}, false, { true, true, false, true } });
+            rows.push_back ({ { MakeIdCell (L"Auto"), name, value, MakeTypeCell (GetAutoType (line.key, line.label)) }, {}, false, { true, true, false, true } });
             m_rows.push_back ({ RowKind::Automatic, (int) i });
         }
     }
@@ -371,6 +433,12 @@ void WatchesPane::ApplyRows (const DebuggerViewSnapshot & snapshot)
                                   :                             DxuiListView::Cell { std::format (L"${:04X}", watch.address) };
         DxuiListView::Cell  value = { TextEncoding::NarrowToWide (watch.value) };
 
+        //  A symbol's address follows its name, as an automatic watch's does.
+        if (watch.basicName.empty() && watch.error.empty() && GetWatchType (watch) == L"Symbol")
+        {
+            name.text += std::format (L" ${:04X}", watch.address);
+        }
+
         //  A watch the console disabled is dimmed, as a disabled breakpoint
         //  is; an enabled one's address is in the color the code pane draws
         //  addresses in. The grid has no check box: a watch costs nothing
@@ -382,7 +450,7 @@ void WatchesPane::ApplyRows (const DebuggerViewSnapshot & snapshot)
 
         if (watch.enabled && watch.basicName.empty())
         {
-            name.colorRanges = DebuggerTextColors::GetOperandRanges (name.text, m_host.GetTextColors());
+            name.colorRanges = DebuggerTextColors::GetOperandRanges (name.text, m_look.GetTextColors());
         }
 
         if (changes.IsChanged (std::format ("W:{}", watch.id)))
@@ -395,7 +463,7 @@ void WatchesPane::ApplyRows (const DebuggerViewSnapshot & snapshot)
         if (!watch.error.empty())
         {
             value.text = TextEncoding::NarrowToWide (watch.error);
-            value.argb = (m_host.GetTheme() != nullptr) ? m_host.GetTheme()->ErrorForeground() : 0;
+            value.argb = (m_look.GetTheme() != nullptr) ? m_look.GetTheme()->ErrorForeground() : 0;
         }
 
         value.tip = ColorLegend::JoinLines ({ watch.enabled ? L"" : ColorLegend::GetText (ColorLegend::Meaning::DisabledWatch),
@@ -438,7 +506,7 @@ void WatchesPane::ApplyRows (const DebuggerViewSnapshot & snapshot)
     //  expands or collapses.
     if (isInProgram)
     {
-        rows.push_back ({ MakeHeading (std::format (L"{} BASIC variables", m_isBasicVariablesExpanded ? s_kpszTriangleDown : s_kpszTriangleRight)), {}, true });
+        rows.push_back ({ MakeHeading (std::format (L"{} BASIC variables", m_isBasicVariablesExpanded ? s_kpszSmallTriangleDown : s_kpszSmallTriangleRight)), {}, true });
         m_rows.push_back ({ RowKind::BasicHeading, 0 });
 
         for (const BasicWatches::Item & item : m_isBasicVariablesExpanded ? BasicWatches::GetAllItems (*snapshot.basic) : std::vector<BasicWatches::Item>())
@@ -490,7 +558,7 @@ void WatchesPane::ApplyRows (const DebuggerViewSnapshot & snapshot)
 std::vector<DxuiListView::Cell> WatchesPane::MakeHeading (const std::wstring & title) const
 {
     constexpr float     kTint = 0.35f;
-    const DxuiTheme   * theme = m_host.GetTheme();
+    const DxuiTheme   * theme = m_look.GetTheme();
     DxuiListView::Cell  label = { title };
     DxuiListView::Cell  blank = { L"" };
     uint32_t            fill  = DxuiColor::Mix (theme->ContentBackground(), theme->HoverBackground(), kTint);
@@ -524,7 +592,7 @@ DxuiListView::Cell WatchesPane::MakeIdCell (const std::wstring & text) const
 
 
 
-    cell.argb = (m_host.GetTheme() != nullptr) ? m_host.GetTheme()->ForegroundMuted() : 0;
+    cell.argb = (m_look.GetTheme() != nullptr) ? m_look.GetTheme()->ForegroundMuted() : 0;
     return cell;
 }
 
@@ -553,15 +621,17 @@ DxuiListView::Cell WatchesPane::MakeTypeCell (const std::wstring & text) const
 //
 //  WatchesPane::GetAutoType
 //
-//  An automatic watch's kind, from its key in the snapshot.
+//  An automatic watch's kind, from its key in the snapshot: memory shown
+//  by a symbol is a symbol, as a watch typed by the symbol's name is.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring WatchesPane::GetAutoType (const std::string & key)
+std::wstring WatchesPane::GetAutoType (const std::string & key, const std::string & label)
 {
-    return key.starts_with ("R:") ? L"Register"
-         : key.starts_with ("F:") ? L"Flag"
-         :                          L"Memory";
+    return key.starts_with ("R:")                    ? L"Register"
+         : key.starts_with ("F:")                    ? L"Flag"
+         : !label.empty() && !label.starts_with ('$') ? L"Symbol"
+         :                                             L"Memory";
 }
 
 
@@ -572,8 +642,8 @@ std::wstring WatchesPane::GetAutoType (const std::string & key)
 //
 //  WatchesPane::GetWatchType
 //
-//  A watch's kind: a BASIC variable, a register, a symbol by name with its
-//  address, an address, or an expression evaluated at each read.
+//  A watch's kind: a BASIC variable, a register, a symbol by name, an
+//  address, or an expression evaluated at each read.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -590,7 +660,7 @@ std::wstring WatchesPane::GetWatchType (const DebuggerViewSnapshot::WatchLine & 
         return L"BASIC";
     }
 
-    if (DebuggerViewState::IsRegisterWatch (watch))
+    if (WatchEdits::IsRegisterWatch (watch))
     {
         return L"Register";
     }
@@ -602,7 +672,6 @@ std::wstring WatchesPane::GetWatchType (const DebuggerViewSnapshot::WatchLine & 
              base.find_first_not_of ("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.") == std::string::npos;
 
     return (base.empty() || isHex)      ? std::wstring (L"Memory")
-         : isName && watch.error.empty() ? std::format (L"Symbol at ${:04X}", watch.address)
          : isName                        ? std::wstring (L"Symbol")
          :                                 std::wstring (L"Expression");
 }
@@ -615,15 +684,17 @@ std::wstring WatchesPane::GetWatchType (const DebuggerViewSnapshot::WatchLine & 
 //
 //  WatchesPane::IsInRom
 //
-//  Whether the PC is in the ROM, where Applesoft runs a statement and the
-//  Monitor routines it calls are; a PC moved to machine code in RAM is
-//  outside the program's statement.
+//  Whether the PC is in ROM or a slot's firmware, where Applesoft runs a
+//  statement and the Monitor and firmware routines it calls are; a PC moved
+//  to machine code in RAM is outside the program's statement.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool WatchesPane::IsInRom (Word pc)
 {
-    constexpr Word  kRomFirst = 0xD000;
+    //  From the slots' firmware up: the //c's and an enhanced //e's 80-column
+    //  firmware at $C300 and $C800 run inside a PRINT.
+    constexpr Word  kRomFirst = 0xC100;
 
 
 
@@ -651,10 +722,10 @@ void WatchesPane::BeginEdit (int row, int column)
 
     if (m_grid->BeginEdit (row, column + kFirstFieldColumn))
     {
-        m_host.FocusControl (m_grid);
+        m_paneFocus.FocusControl (m_grid);
     }
 
-    m_host.Repaint();
+    m_paneLayout.Repaint();
 }
 
 
@@ -670,7 +741,7 @@ void WatchesPane::BeginEdit (int row, int column)
 void WatchesPane::EndEdit (bool commit)
 {
     (void) m_grid->EndEdit (commit);
-    m_host.Repaint();
+    m_paneLayout.Repaint();
 }
 
 
@@ -688,23 +759,31 @@ void WatchesPane::EndEdit (bool commit)
 
 bool WatchesPane::CommitCell (int row, int column, const std::wstring & typed, std::wstring & outError)
 {
-    const DebuggerViewSnapshot                  * snapshot = m_host.GetLatestSnapshot();
-    Edit                                          edit     = m_edit;
-    std::optional<int>                            watchId;
-    std::optional<int>                            autoAt;
-    std::optional<DebuggerViewState::WatchUndo>   undo;
-    std::vector<DebuggerAction>                   actions;
-    std::string                                   error;
+    const DebuggerViewSnapshot            * snapshot = m_latest.Get();
+    Edit                                    edit     = m_edit;
+    std::optional<int>                      watchId;
+    std::optional<int>                      autoAt;
+    std::optional<WatchEdits::WatchUndo>    undo;
+    std::vector<DebuggerAction>             actions;
+    std::string                             error;
 
 
 
     (void) row;
 
+    //  A watch's expression erased removes the watch, as an undoable step.
+    if (edit.isOpen && column == 0 && edit.what.kind == RowKind::Manual && typed.find_first_not_of (L" \t") == std::wstring::npos)
+    {
+        m_edit = Edit {};
+        RemoveWatch (edit.what.index);
+        return true;
+    }
+
     //  For an expression that cannot be watched, the edit stays open and the
     //  watch it would replace remains.
     if (snapshot != nullptr && edit.isOpen && column == 0 && edit.what.kind == RowKind::Manual)
     {
-        error = DebuggerViewState::GetWatchError (*snapshot, TextEncoding::WideToNarrow (typed));
+        error = WatchEdits::GetWatchError (*snapshot, TextEncoding::WideToNarrow (typed));
 
         if (!error.empty())
         {
@@ -740,8 +819,8 @@ bool WatchesPane::CommitCell (int row, int column, const std::wstring & typed, s
         return true;
     }
 
-    actions = DebuggerViewState::GetWatchEditActions (*snapshot, watchId, autoAt, column, TextEncoding::WideToNarrow (typed), m_host.GetMode());
-    undo    = actions.empty() ? std::nullopt : DebuggerViewState::GetWatchUndo (*snapshot, watchId, autoAt, column, m_host.GetMode());
+    actions = WatchEdits::GetWatchEditActions (*snapshot, watchId, autoAt, column, TextEncoding::WideToNarrow (typed), m_latest.GetMode());
+    undo    = actions.empty() ? std::nullopt : WatchEdits::GetWatchUndo (*snapshot, watchId, autoAt, column, m_latest.GetMode());
 
     if (undo.has_value())
     {
@@ -750,7 +829,7 @@ bool WatchesPane::CommitCell (int row, int column, const std::wstring & typed, s
 
     for (const DebuggerAction & action : actions)
     {
-        m_host.RunAction (action);
+        m_paneCommands.RunAction (action);
     }
 
     return true;
@@ -768,7 +847,7 @@ bool WatchesPane::CommitCell (int row, int column, const std::wstring & typed, s
 
 void WatchesPane::NoteEditBegun (int row)
 {
-    const DebuggerViewSnapshot  * snapshot = m_host.GetLatestSnapshot();
+    const DebuggerViewSnapshot  * snapshot = m_latest.Get();
 
 
 
@@ -802,7 +881,7 @@ void WatchesPane::NoteEditBegun (int row)
 
 bool WatchesPane::AddWatch (const std::wstring & typed, std::wstring & outError)
 {
-    const DebuggerViewSnapshot  * snapshot   = m_host.GetLatestSnapshot();
+    const DebuggerViewSnapshot  * snapshot   = m_latest.Get();
     std::string                   expression = TextEncoding::WideToNarrow (typed);
     std::string                   error;
 
@@ -816,7 +895,7 @@ bool WatchesPane::AddWatch (const std::wstring & typed, std::wstring & outError)
         return true;
     }
 
-    error = (snapshot != nullptr) ? DebuggerViewState::GetWatchError (*snapshot, expression) : std::string();
+    error = (snapshot != nullptr) ? WatchEdits::GetWatchError (*snapshot, expression) : std::string();
 
     if (!error.empty())
     {
@@ -836,7 +915,7 @@ bool WatchesPane::AddWatch (const std::wstring & typed, std::wstring & outError)
     m_addedBy             = m_clock() + kAddedWaitMs;
     m_addedText           = expression;
     SetError ({});
-    m_host.RunAction (DebuggerActions::GetAddWatch (expression, m_host.GetMode()));
+    m_paneCommands.RunAction (WatchActions::GetAddWatch (expression, m_latest.GetMode()));
     return true;
 }
 
@@ -854,12 +933,48 @@ bool WatchesPane::AddWatch (const std::wstring & typed, std::wstring & outError)
 
 void WatchesPane::SetError (const std::wstring & text)
 {
-    uint32_t  error = (m_host.GetTheme() != nullptr) ? m_host.GetTheme()->ErrorForeground() : 0;
+    uint32_t  error = (m_look.GetTheme() != nullptr) ? m_look.GetTheme()->ErrorForeground() : 0;
 
 
 
     m_grid->SetAddRowNote (kFirstFieldColumn + 1, text, error);
-    m_host.Repaint();
+    m_paneLayout.Repaint();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WatchesPane::GetRemovableSelection
+//
+//  Automatic watches come and go with the instruction, so there is nothing
+//  of theirs to remove; nor of a heading or a BASIC variable.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<WatchesPane::Row> WatchesPane::GetRemovableSelection() const
+{
+    std::vector<int>  selected = m_list->GetSelectedRows();
+    std::vector<Row>  rows;
+
+
+
+    if (selected.empty() && m_list->GetSelectedRow() >= 0)
+    {
+        selected.push_back (m_list->GetSelectedRow());
+    }
+
+    for (int row : selected)
+    {
+        if (row >= 0 && row < (int) m_rows.size() && (m_rows[(size_t) row].kind == RowKind::Manual || m_rows[(size_t) row].kind == RowKind::ZeroPage))
+        {
+            rows.push_back (m_rows[(size_t) row]);
+        }
+    }
+
+    return rows;
 }
 
 
@@ -870,25 +985,115 @@ void WatchesPane::SetError (const std::wstring & text)
 //
 //  WatchesPane::RemoveSelected
 //
-//  Delete on a manual watch removes it. Automatic watches come and go with
-//  the instruction, so there is nothing of theirs to remove.
-//
 ////////////////////////////////////////////////////////////////////////////////
 
 void WatchesPane::RemoveSelected()
 {
-    int  row = m_list->GetSelectedRow();
+    RemoveRows (GetRemovableSelection());
+}
 
 
 
-    if (row >= 0 && row < (int) m_rows.size() && m_rows[(size_t) row].kind == RowKind::Manual)
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WatchesPane::RemoveRows
+//
+//  One row is removed as RemoveWatch or RemovePointer removes it. Several are
+//  one step: the clears run from the highest id and slot down, so no clear
+//  moves a row another one is for, and the undo adds them back from the
+//  lowest up, each where it was.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WatchesPane::RemoveRows (const std::vector<Row> & rows)
+{
+    const DebuggerViewSnapshot   * snapshot = m_latest.Get();
+    std::vector<int>               ids;
+    std::vector<int>               slots;
+    std::vector<DebuggerAction>    clears;
+    WatchEdits::WatchUndo          undo;
+
+
+
+    if (rows.size() == 1 && rows[0].kind == RowKind::Manual)
     {
-        RemoveWatch (m_rows[(size_t) row].index);
+        RemoveWatch (rows[0].index);
+        return;
     }
-    else if (row >= 0 && row < (int) m_rows.size() && m_rows[(size_t) row].kind == RowKind::ZeroPage)
+
+    if (rows.size() == 1)
     {
-        RemovePointer (m_rows[(size_t) row].index);
+        RemovePointer (rows[0].index);
+        return;
     }
+
+    if (rows.empty() || snapshot == nullptr)
+    {
+        return;
+    }
+
+    for (const Row & row : rows)
+    {
+        (row.kind == RowKind::Manual ? ids : slots).push_back (row.index);
+    }
+
+    std::ranges::sort (ids);
+    std::ranges::sort (slots);
+
+    for (const DebuggerViewSnapshot::WatchLine & watch : snapshot->watches)
+    {
+        if (std::ranges::binary_search (ids, watch.id))
+        {
+            undo.actions.push_back (WatchActions::GetAddWatchAt (watch.id, GetRestoreText (watch), m_latest.GetMode()));
+        }
+    }
+
+    for (const DebuggerViewSnapshot::WatchLine & pointer : snapshot->zeroPagePointers)
+    {
+        if (std::ranges::binary_search (slots, pointer.id))
+        {
+            undo.actions.push_back (WatchActions::GetAddZeroPagePointerAt (pointer.id, (Byte) pointer.address, m_latest.GetMode()));
+        }
+    }
+
+    for (auto id = ids.rbegin(); id != ids.rend(); ++id)
+    {
+        clears.push_back (WatchActions::GetClearWatch (*id, m_latest.GetMode()));
+    }
+
+    for (auto slot = slots.rbegin(); slot != slots.rend(); ++slot)
+    {
+        clears.push_back (WatchActions::GetClearZeroPagePointer (*slot, m_latest.GetMode()));
+    }
+
+    m_history.Record (std::move (undo), clears, L"remove watches");
+
+    for (const DebuggerAction & clear : clears)
+    {
+        m_paneCommands.RunAction (clear);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WatchesPane::RemoveFromMenu
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WatchesPane::RemoveFromMenu (const Row & row)
+{
+    std::vector<Row>  selected = GetRemovableSelection();
+    bool              isIn     = std::ranges::any_of (selected, [&row] (const Row & each) { return each.kind == row.kind && each.index == row.index; });
+
+
+
+    RemoveRows ((isIn && selected.size() > 1) ? selected : std::vector<Row> { row });
 }
 
 
@@ -903,9 +1108,9 @@ void WatchesPane::RemoveSelected()
 
 void WatchesPane::RemoveWatch (int id)
 {
-    const DebuggerViewSnapshot     * snapshot = m_host.GetLatestSnapshot();
-    DebuggerViewState::WatchUndo     undo;
-    DebuggerAction                   clear    = DebuggerActions::GetClearWatch (id, m_host.GetMode());
+    const DebuggerViewSnapshot  * snapshot = m_latest.Get();
+    WatchEdits::WatchUndo         undo;
+    DebuggerAction                clear    = WatchActions::GetClearWatch (id, m_latest.GetMode());
 
 
 
@@ -913,13 +1118,13 @@ void WatchesPane::RemoveWatch (int id)
     {
         if (watch.id == id)
         {
-            undo.actions = { DebuggerActions::GetAddWatchAt (id, GetRestoreText (watch), m_host.GetMode()) };
+            undo.actions = { WatchActions::GetAddWatchAt (id, GetRestoreText (watch), m_latest.GetMode()) };
             m_history.Record (std::move (undo), { clear }, std::format (L"remove watch {}", id));
             break;
         }
     }
 
-    m_host.RunAction (clear);
+    m_paneCommands.RunAction (clear);
 }
 
 
@@ -936,9 +1141,9 @@ void WatchesPane::RemoveWatch (int id)
 
 void WatchesPane::RemovePointer (int slot)
 {
-    const DebuggerViewSnapshot     * snapshot = m_host.GetLatestSnapshot();
-    DebuggerViewState::WatchUndo     undo;
-    DebuggerAction                   clear    = DebuggerActions::GetClearZeroPagePointer (slot, m_host.GetMode());
+    const DebuggerViewSnapshot  * snapshot = m_latest.Get();
+    WatchEdits::WatchUndo         undo;
+    DebuggerAction                clear    = WatchActions::GetClearZeroPagePointer (slot, m_latest.GetMode());
 
 
 
@@ -946,13 +1151,13 @@ void WatchesPane::RemovePointer (int slot)
     {
         if (pointer.id == slot)
         {
-            undo.actions = { DebuggerActions::GetAddZeroPagePointerAt (slot, (Byte) pointer.address, m_host.GetMode()) };
+            undo.actions = { WatchActions::GetAddZeroPagePointerAt (slot, (Byte) pointer.address, m_latest.GetMode()) };
             m_history.Record (std::move (undo), { clear }, std::format (L"remove zero-page pointer {}", slot));
             break;
         }
     }
 
-    m_host.RunAction (clear);
+    m_paneCommands.RunAction (clear);
 }
 
 
@@ -981,7 +1186,7 @@ std::string WatchesPane::GetRestoreText (const DebuggerViewSnapshot::WatchLine &
 //  WatchesPane::RouteEditKey
 //
 //  The grid has every key while a watch is edited. In the list, Delete
-//  removes a manual watch and F2 edits the selected one's value, as in
+//  removes the selected watches and F2 edits the selected one's value, as in
 //  Visual Studio's watch window; Ctrl+Z undoes the pane's own last edit, and
 //  nothing of any memory window's.
 //
@@ -997,7 +1202,7 @@ bool WatchesPane::RouteEditKey (const DxuiKeyEvent & ev, IDxuiControl * focused)
     if (m_grid->IsEditing())
     {
         (void) m_grid->OnKey (ev);
-        m_host.Repaint();
+        m_paneLayout.RepaintLater();
         return true;
     }
 
@@ -1037,13 +1242,13 @@ bool WatchesPane::RouteEditKey (const DxuiKeyEvent & ev, IDxuiControl * focused)
 //
 //  The row map indicates what the row is: the pane mixes headings, automatic
 //  watches and the user's own, so a row number is not an index into any one
-//  of them.
+//  of them. Below the rows, the menu has the rows that act on the pane.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool WatchesPane::AddMenuItems (DxuiListView * list, int row, PaneMenuItems & items)
 {
-    const DebuggerViewSnapshot  * snapshot = m_host.GetLatestSnapshot();
+    const DebuggerViewSnapshot  * snapshot = m_latest.Get();
     Row                           what;
 
 
@@ -1053,8 +1258,16 @@ bool WatchesPane::AddMenuItems (DxuiListView * list, int row, PaneMenuItems & it
         return false;
     }
 
-    if (snapshot == nullptr || row < 0 || row >= (int) m_rows.size())
+    if (snapshot == nullptr)
     {
+        return true;
+    }
+
+    //  Below the rows, or on the add row, the pane's rows alone.
+    if (row < 0 || row >= (int) m_rows.size())
+    {
+        items.push_back ({ L"Add pointer watch...", [this] { AddZeroPagePointer(); } });
+        AddUndoItems (items);
         return true;
     }
 
@@ -1069,28 +1282,28 @@ bool WatchesPane::AddMenuItems (DxuiListView * list, int row, PaneMenuItems & it
         {
             const DebuggerViewSnapshot::WatchLine  watch = *found;
 
-            m_host.AddShowInMemoryItems (std::format (L"${:04X}", watch.address), std::format ("{:04X}", watch.address), items);
-            items.push_back ({ L"Remove", [this, id = watch.id] { RemoveWatch (id); } });
+            m_memory.AddShowInItems (std::format (L"${:04X}", watch.address), std::format ("{:04X}", watch.address), items);
+            items.push_back ({ L"Remove", [this, id = watch.id] { RemoveFromMenu ({ RowKind::Manual, id }); } });
         }
     }
     else if (what.kind == RowKind::ZeroPage)
     {
-        items.push_back ({ L"Remove", [this, slot = what.index] { RemovePointer (slot); } });
+        items.push_back ({ L"Remove", [this, what] { RemoveFromMenu (what); } });
     }
     else if (what.kind == RowKind::Automatic && what.index < (int) snapshot->autoWatches.size() &&
              snapshot->autoWatches[(size_t) what.index].key.starts_with ("M:"))
     {
         std::string  hex = snapshot->autoWatches[(size_t) what.index].key.substr (2);
 
-        m_host.AddShowInMemoryItems (L"$" + TextEncoding::NarrowToWide (hex), hex, items);
+        m_memory.AddShowInItems (L"$" + TextEncoding::NarrowToWide (hex), hex, items);
     }
 
     if (what.kind != RowKind::Heading && what.kind != RowKind::BasicHeading)
     {
-        items.push_back ({ L"Copy", [this] { DxuiClipboard::SetText (m_host.GetOwnerHwnd(), m_list->GetSelectionText()); } });
+        items.push_back ({ L"Copy", [this] { DxuiClipboard::SetText (m_paneRouting.GetOwnerHwnd(), m_list->GetSelectionText()); } });
     }
 
-    items.push_back ({ L"Add zero-page pointer...", [this] { m_host.AddZeroPagePointer(); } });
+    items.push_back ({ L"Add pointer watch...", [this] { AddZeroPagePointer(); } });
     AddUndoItems (items);
     return true;
 }
@@ -1141,7 +1354,7 @@ std::wstring WatchesPane::GetUndoText (bool redo) const
 
 void WatchesPane::Undo (bool redo)
 {
-    const DebuggerViewSnapshot                  * snapshot = m_host.GetLatestSnapshot();
+    const DebuggerViewSnapshot                  * snapshot = m_latest.Get();
     std::optional<std::vector<DebuggerAction>>    actions;
 
 
@@ -1151,7 +1364,7 @@ void WatchesPane::Undo (bool redo)
         return;
     }
 
-    actions = redo ? m_history.TryRedo() : m_history.TryUndo (*snapshot, m_host.GetMode());
+    actions = redo ? m_history.TryRedo() : m_history.TryUndo (*snapshot, m_latest.GetMode());
 
     if (!actions.has_value())
     {
@@ -1160,6 +1373,29 @@ void WatchesPane::Undo (bool redo)
 
     for (const DebuggerAction & action : *actions)
     {
-        m_host.RunAction (action);
+        m_paneCommands.RunAction (action);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WatchesPane::AddZeroPagePointer
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WatchesPane::AddZeroPagePointer()
+{
+    std::optional<Byte>  address = ByteDialog::RunModal (m_paneRouting.GetOwnerHwnd(), m_look.GetTheme(), L"Add pointer watch", L"Zero-page address", ByteDialog::kPointerWatchText,
+                                                         [this] (Byte value) { return ByteDialog::FormatPointerExample (value, (m_latest.Get() != nullptr) ? m_latest.Get()->memoryImage.get() : nullptr); });
+
+
+
+    if (address.has_value())
+    {
+        m_paneCommands.RunAction (WatchActions::GetAddZeroPagePointer (*address, m_latest.GetMode()));
     }
 }

@@ -90,12 +90,20 @@ public:
     bool  TryGetRegionStyle (uint16_t region, uint32_t & outArgb, std::wstring & outLabel) const override
     {
         outArgb  = kRegionArgb;
-        outLabel = (region == kLongRegion) ? L"Slot 6 ROM" : L"ROM";
+        outLabel = (region == kLongRegion) ? L"Slot 6 ROM" : (region == kShortenedRegion) ? std::wstring (kWideChars, L'W') : L"ROM";
         return region != 0;
     }
 
-    static constexpr uint32_t  kRegionArgb = 0xFF2080F0;
-    static constexpr uint16_t  kLongRegion = 7;
+    bool  TryGetShortRegionLabel (uint16_t region, std::wstring & outLabel) const override
+    {
+        outLabel = L"Brief";
+        return region == kShortenedRegion;
+    }
+
+    static constexpr size_t    kWideChars       = 200;   // wider than any row laid out here
+    static constexpr uint32_t  kRegionArgb      = 0xFF2080F0;
+    static constexpr uint16_t  kLongRegion      = 7;
+    static constexpr uint16_t  kShortenedRegion = 8;
 
 private:
     uint64_t          m_count = 0;
@@ -213,6 +221,25 @@ public:
     }
 
 
+    //  Bytes whose region isn't known yet, as rows not read while a window
+    //  scrolls, are drawn in the nearest known region, so no edge or label
+    //  opens where the known bytes begin and closes once the rest arrive.
+    TEST_METHOD (UnknownBytesTakeTheNearestRegion)
+    {
+        RegionHexSource  source (256, { { 0, 32, IDxuiHexSource::kRegionUnknown }, { 32, 64, 1 } });
+        DxuiHexView      view;
+
+
+
+        view.SetSource      (&source);
+        view.SetShowRegions (true);
+        LayOut (view);
+
+        Assert::AreEqual (0,         view.GetLaneAbove (2), L"no edge where the known bytes begin");
+        Assert::AreEqual (kEdgeLane, view.GetLaneAbove (4), L"the edge below the region");
+    }
+
+
     TEST_METHOD (RowsMoveDownPastEachLane)
     {
         RegionHexSource  source (256, { { 32, 64, 1 } });
@@ -306,6 +333,37 @@ public:
     }
 
 
+    TEST_METHOD (ALabelWiderThanTheRowIsDrawnShortWithTheFullOneAsItsTip)
+    {
+        RegionHexSource       source (256, { { 32, 64, RegionHexSource::kShortenedRegion } });
+        DxuiHexView           view;
+        MockDxuiPainter       painter;
+        MockDxuiTextRenderer  text;
+        MockDxuiTheme         theme;
+        std::wstring          tip;
+        RECT                  anchor = {};
+        bool                  isTip  = false;
+
+
+
+        view.SetSource      (&source);
+        view.SetShowRegions (true);
+        LayOut (view);
+        view.Paint (painter, text, theme);
+
+        for (const RecordedTextCall & call : text.Calls())
+        {
+            if (call.kind == RecordedTextKind::DrawString && call.text == L"Brief")
+            {
+                isTip = view.TryGetLabelTipAt (POINT { (LONG) (call.x + 1.0f), (LONG) (call.y + 1.0f) }, anchor, tip);
+            }
+        }
+
+        Assert::IsTrue   (isTip, L"the shorter label wasn't drawn with a tip");
+        Assert::AreEqual (std::wstring (RegionHexSource::kWideChars, L'W'), tip);
+    }
+
+
     TEST_METHOD (ARegionStartingPartwayAlongARowStepsItsOutline)
     {
         RegionHexSource  source (256, { { 40, 80, 1 } });
@@ -341,6 +399,21 @@ public:
         Assert::AreEqual (13, segment.last);
         Assert::AreEqual (kEdgeLane, view.GetLaneAbove (2), L"the first row's top kept a label lane");
         Assert::IsTrue   (view.GetLaneAbove (3) > kEdgeLane, L"no label lane where the label went");
+    }
+
+
+    //  A label is centered on its segment when it fits there. One wider than
+    //  its segment starts a lead past the segment's left, so a bit of the edge
+    //  leads into it, and may extend right past the segment; at the row's right
+    //  it moves back, never left of the row's first value plus the lead.
+    TEST_METHOD (ALabelStaysInsideTheRowWithTheEdgeLeadingIntoIt)
+    {
+        constexpr float  kLead = 6.0f;
+
+        Assert::AreEqual (40.0f,  DxuiHexRegions::PlaceLabel (20.0f, 120.0f, 60.0f, kLead, 10.0f, 400.0f), L"centered when it fits");
+        Assert::AreEqual (16.0f,  DxuiHexRegions::PlaceLabel (10.0f, 40.0f, 200.0f, kLead, 10.0f, 400.0f), L"a lead past the segment's left");
+        Assert::AreEqual (200.0f, DxuiHexRegions::PlaceLabel (300.0f, 380.0f, 200.0f, kLead, 10.0f, 400.0f), L"back from the row's right");
+        Assert::AreEqual (16.0f,  DxuiHexRegions::PlaceLabel (10.0f, 40.0f, 500.0f, kLead, 10.0f, 400.0f), L"never left of the row");
     }
 
 

@@ -3,6 +3,7 @@
 #include "Debugger/Handlers/MachineHandlers.h"
 
 #include "Core/TextEncoding.h"
+#include "Debugger/Channel/HostAccessPolicy.h"
 #include "Debugger/DebugSession.h"
 #include "Debugger/IMachineControl.h"
 
@@ -106,6 +107,19 @@ void MachineHandlers::Paste (DebugSession & session, const DebugCommand & comman
     IMachineControl  * control = nullptr;
 
 
+
+    //  With no text, what the guest hasn't read of the text pasted before.
+    if (command.text.find_first_not_of (" \t") == std::string::npos)
+    {
+        control = GetControl (session, command, reply);
+
+        if (control != nullptr)
+        {
+            reply.data = MessageData { { std::format ("{} characters left to type.", control->GetPasteRemaining()) } };
+        }
+
+        return;
+    }
 
     if (!TryUnescape (command.text, text))
     {
@@ -249,8 +263,14 @@ void MachineHandlers::Screenshot (DebugSession & session, const DebugCommand & c
         name = GetDefaultScreenshotName (now);
     }
 
-    path = session.ResolvePath (name);
-    hr   = control->SaveScreenshot (path, shot.width, shot.height);
+    path = session.GetHostFiles().ResolvePath (name);
+
+    if (!session.GetHostFiles().CheckHostAccess (path, HostAccess::Write, reply))
+    {
+        return;
+    }
+
+    hr = control->SaveScreenshot (path, shot.width, shot.height);
 
     if (FAILED (hr))
     {
@@ -259,6 +279,7 @@ void MachineHandlers::Screenshot (DebugSession & session, const DebugCommand & c
     }
 
     shot.path  = TextEncoding::WideToNarrow (path);
+    reply.files.push_back (shot.path);
     reply.data = std::move (shot);
 }
 

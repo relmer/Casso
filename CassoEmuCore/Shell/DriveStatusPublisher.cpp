@@ -139,11 +139,11 @@ void DriveStatusPublisher::BuildBays (const DiskImageStore & store, DriveStatus:
 
 
 
-    for (slot = 0; slot < DiskImageStore::kSlotCount; slot++)
+    for (slot = 0; slot < DiskBayTable::kSlotCount; slot++)
     {
-        for (drive = 0; drive < DiskImageStore::kDriveCount; drive++)
+        for (drive = 0; drive < DiskBayTable::kDriveCount; drive++)
         {
-            out[slot * DiskImageStore::kDriveCount + drive] = store.GetBayStatus (slot, drive);
+            out[slot * DiskBayTable::kDriveCount + drive] = store.GetBayStatus (slot, drive);
         }
     }
 }
@@ -167,13 +167,13 @@ void DriveStatusPublisher::SampleActivity (const Disk2Controller * controller, D
 
 
 
-    for (drive = 0; drive < DiskImageStore::kDriveCount; drive++)
+    for (drive = 0; drive < DiskBayTable::kDriveCount; drive++)
     {
         DriveActivity  activity;
 
         if (controller != nullptr)
         {
-            const Disk2NibbleEngine &  engine = controller->GetEngine (drive);
+            const Disk2NibbleEngine &  engine = controller->GetDrive (drive).GetEngine();
 
             activity.isMotorOn        = engine.IsMotorOn();
             activity.headQuarterTrack = engine.GetCurrentTrack();

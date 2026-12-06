@@ -8,6 +8,7 @@
 #include "Theme/DxuiColor.h"
 #include "Render/DxuiStroke.h"
 #include "Core/DxuiEvents.h"
+#include "Render/DxuiTextRenderer.h"
 
 
 
@@ -19,7 +20,6 @@ static constexpr wchar_t   s_kGlyphFamily[]   = L"Segoe MDL2 Assets";
 static constexpr float     s_kGlyphColumn     = 1.75f;   // glyph column width, in font sizes
 static constexpr float     s_kFocusInsetPx    = -2.0f;
 static constexpr int       s_kRowHeightDip     = 28;
-static constexpr int       s_kTextInsetDip     = 8;
 static constexpr int       s_kChevronWidthDip  = 10;
 static constexpr int       s_kChevronHeightDip = 5;
 static constexpr int       s_kChevronRightDip  = 10;
@@ -36,7 +36,16 @@ static constexpr uint32_t  s_kEdgeDisabledArgb = 0xFF364252;
 static constexpr float     s_kEdgePx          = 1.0f;
 static constexpr float     s_kFontDip         = 13.0f;
 static constexpr float     s_kDisabledScale   = 0.7f;   // darken themed box fill for the disabled state
-static constexpr const wchar_t * s_kFontFamily    = DxuiTheme::kBodyFace;
+static constexpr uint32_t  s_kTextMutedArgb   = 0xFFA8B4C2;
+static constexpr uint32_t  s_kHeadingArgb     = 0xFF7FB2E5;
+static constexpr uint32_t  s_kSeparatorArgb   = 0xFF3A4757;
+static constexpr int       s_kTitleBandDip    = 26;     // the item line of a row with commentary
+static constexpr int       s_kDescBottomDip   = 8;      // below a row's commentary
+static constexpr float     s_kDescFontDip     = 12.0f;
+static constexpr int       s_kHeadingRowDip   = 36;
+static constexpr int       s_kRuleTopDip      = 10;     // a heading row's rule, from the row's top
+static constexpr float     s_kHeadingScale    = 0.92f;  // a heading's font, of an item's
+static const wchar_t * const s_kFontFamily    = DxuiTheme::GetUiFace();
 
 
 
@@ -65,13 +74,17 @@ bool DxuiComboBox::IsPointInRect (const RECT & rect, int x, int y)
 
 void DxuiComboBox::SetItems (const std::vector<std::wstring> & items)
 {
-    m_items = items;
+    m_items      = items;
+    m_fitWidthPx = -1.0f;
     m_glyphs.clear();
     m_itemsEnabled.clear();
+    m_descriptions.clear();
+    m_headings.clear();
+    m_rowHeightsDip.clear();
 
     if (m_selected >= (int) m_items.size())
     {
-        m_selected = m_items.empty() ? -1 : 0;
+        m_selected = (m_items.empty() || !m_placeholder.empty()) ? -1 : 0;
     }
 }
 
@@ -114,6 +127,195 @@ bool DxuiComboBox::IsItemEnabled (int index) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SetItemDescriptions
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiComboBox::SetItemDescriptions (const std::vector<std::wstring> & descriptions)
+{
+    m_descriptions = descriptions;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetItemHeadings
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiComboBox::SetItemHeadings (const std::vector<bool> & headings)
+{
+    m_headings = headings;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsItemHeading
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiComboBox::IsItemHeading (int index) const
+{
+    return index >= 0 && index < (int) m_headings.size() && m_headings[(size_t) index];
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MeasureRows
+//
+//  Each row's height for the open list: an item with commentary is its item
+//  line and the commentary as it wraps at the list's width, and a heading
+//  has room for its rule above its label. A list with neither has every row
+//  at s_kRowHeightDip.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiComboBox::MeasureRows()
+{
+    HRESULT  hr        = S_OK;
+    int      boxPx     = m_boundsDip.right - m_boundsDip.left;
+    float    widthDip  = (float) MulDiv (boxPx, DxuiDpiScaler::kBaseDpi, (int) m_scaler.GetDpi()) - 2.0f * kTextInsetDip;
+    float    textDip   = 0.0f;
+
+
+
+    m_rowHeightsDip.assign (m_items.size(), s_kRowHeightDip);
+
+    for (size_t i = 0; i < m_items.size() && HasRichRows(); i++)
+    {
+        bool  hasCommentary = i < m_descriptions.size() && !m_descriptions[i].empty();
+
+        if (IsItemHeading ((int) i))
+        {
+            m_rowHeightsDip[i] = s_kHeadingRowDip;
+        }
+        else if (hasCommentary)
+        {
+            hr = DxuiTextRenderer::MeasureWrappedDip (m_descriptions[i].c_str(), s_kDescFontDip, s_kFontFamily, DxuiFontWeight::Normal, std::max (1.0f, widthDip), textDip);
+
+            m_rowHeightsDip[i] = s_kTitleBandDip + (SUCCEEDED (hr) ? (int) std::ceil (textDip) : (int) s_kDescFontDip * 2) + s_kDescBottomDip;
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetRowHeightDip
+//
+//  Until the list first opens, every row is s_kRowHeightDip.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DxuiComboBox::GetRowHeightDip (int index) const
+{
+    bool  measured = index >= 0 && index < (int) m_rowHeightsDip.size();
+
+
+
+    return measured ? m_rowHeightsDip[(size_t) index] : s_kRowHeightDip;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetRowSpan
+//
+//  A row's place in pixels from the top of the first visible row.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiComboBox::RowSpan DxuiComboBox::GetRowSpan (int index) const
+{
+    RowSpan  span;
+    int      i     = 0;
+
+
+
+    for (i = m_scrollTop; i <= index; i++)
+    {
+        span.top    += span.height;
+        span.height  = m_scaler.ToPx (GetRowHeightDip (i));
+    }
+
+    return span;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetRowAtPx
+//
+//  The row at a height in pixels below the top of the first visible row, or -1
+//  above it and past the last row.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DxuiComboBox::GetRowAtPx (int yPx) const
+{
+    int  row = -1;
+    int  top = 0;
+    int  i   = 0;
+
+
+
+    for (i = m_scrollTop; i < (int) m_items.size() && yPx >= top && row < 0; i++)
+    {
+        int  height = m_scaler.ToPx (GetRowHeightDip (i));
+
+        row  = yPx < top + height ? i : row;
+        top += height;
+    }
+
+    return row;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetMenuHeightPx
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DxuiComboBox::GetMenuHeightPx() const
+{
+    int      last = m_scrollTop + GetVisibleRowCount() - 1;
+    RowSpan  span = GetRowSpan (last);
+
+
+
+    return GetVisibleRowCount() > 0 ? span.top + span.height : 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SetSelected
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -122,7 +324,7 @@ void DxuiComboBox::SetSelected (int index)
 {
     if (index < 0 || index >= (int) m_items.size())
     {
-        m_selected = m_items.empty() ? -1 : 0;
+        m_selected = (m_items.empty() || !m_placeholder.empty()) ? -1 : 0;
         return;
     }
 
@@ -181,6 +383,14 @@ void DxuiComboBox::Open()
     m_open      = true;
     m_highlight = (m_selected >= 0) ? m_selected : (m_items.empty() ? -1 : 0);
     m_scrollTop = 0;
+    m_fitRows   = 0;
+    MeasureRows();
+
+    if (m_popupHost != nullptr)
+    {
+        m_fitRows = GetMonitorFitRows();
+    }
+
     EnsureHighlightVisible();
 
     // Opt-in popup hosting: if a host window is wired up, acquire a
@@ -213,12 +423,18 @@ void DxuiComboBox::Open()
     showParams.input            = DxuiPopupInput::Interactive;
     showParams.shadow           = true;
     // Show() scales sizeDip by the owner DPI, so feed DIPs: convert the
-    // box width (physical px) back to DIPs, and use the DIP row-height
-    // constant directly for the column.
-    showParams.sizeDip.cx       = MulDiv (m_boundsDip.right - m_boundsDip.left,
+    // box width (physical px) back to DIPs, and add the visible rows' DIP
+    // heights for the column.
+    showParams.sizeDip.cx       = MulDiv (GetPopupWidthPx(),
                                           DxuiDpiScaler::kBaseDpi,
                                           (int) m_scaler.GetDpi());
-    showParams.sizeDip.cy       = GetVisibleRowCount() * s_kRowHeightDip;
+    showParams.sizeDip.cy       = 0;
+
+    for (int row = m_scrollTop; row < m_scrollTop + GetVisibleRowCount(); row++)
+    {
+        showParams.sizeDip.cy += GetRowHeightDip (row);
+    }
+
     showParams.backgroundArgb   = s_kMenuArgb;
     showParams.renderContent    = [this] (IDxuiPainter & p, IDxuiTextRenderer & t) { RenderPopupMenu (p, t); };
     showParams.onMoveInside     = [this] (POINT localPx) { OnPopupMove  (localPx); };
@@ -284,19 +500,10 @@ void DxuiComboBox::Close()
 
 void DxuiComboBox::OnPopupMove (POINT localPx)
 {
-    int   rowHeight = m_scaler.ToPx (s_kRowHeightDip);
-    int   row       = -1;
-    bool  onRow     = false;
+    int   row   = GetRowAtPx (localPx.y);
+    bool  onRow = row >= 0;
 
 
-
-    onRow = rowHeight > 0 && !m_items.empty();
-
-    if (onRow)
-    {
-        row   = localPx.y / rowHeight + m_scrollTop;
-        onRow = row >= 0 && row < (int) m_items.size();
-    }
 
     if (onRow && row != m_highlight)
     {
@@ -329,21 +536,12 @@ void DxuiComboBox::OnPopupMove (POINT localPx)
 
 void DxuiComboBox::OnPopupClick (POINT localPx)
 {
-    int   rowHeight = m_scaler.ToPx (s_kRowHeightDip);
-    int   row       = -1;
-    bool  onRow     = false;
+    int  row = GetRowAtPx (localPx.y);
 
 
 
-    onRow = rowHeight > 0 && !m_items.empty();
-
-    if (onRow)
-    {
-        row   = localPx.y / rowHeight + m_scrollTop;
-        onRow = row >= 0 && row < (int) m_items.size();
-    }
-
-    if (onRow)
+    //  A click on a heading doesn't close the list, as nothing is chosen.
+    if (row >= 0 && !IsItemHeading (row))
     {
         Commit (row);
         Close();
@@ -393,7 +591,7 @@ RECT DxuiComboBox::GetInWindowMenuRect() const
     {
         menuRect        = m_boundsDip;
         menuRect.top    = m_boundsDip.bottom;
-        menuRect.bottom = m_boundsDip.bottom + GetVisibleRowCount() * m_scaler.ToPx (s_kRowHeightDip);
+        menuRect.bottom = m_boundsDip.bottom + GetMenuHeightPx();
     }
 
     return menuRect;
@@ -420,10 +618,9 @@ RECT DxuiComboBox::GetInWindowMenuRect() const
 
 int DxuiComboBox::HitTestItem (int x, int y) const
 {
-    RECT  menuRect  = m_boundsDip;
-    int   index     = -1;
-    int   rowHeight = m_scaler.ToPx (s_kRowHeightDip);
-    bool  inMenu    = false;
+    RECT  menuRect = m_boundsDip;
+    int   index    = -1;
+    bool  inMenu   = false;
 
 
 
@@ -432,18 +629,13 @@ int DxuiComboBox::HitTestItem (int x, int y) const
     if (m_activePopup == nullptr)
     {
         menuRect.top    = m_boundsDip.bottom;
-        menuRect.bottom = m_boundsDip.bottom + GetVisibleRowCount() * rowHeight;
+        menuRect.bottom = m_boundsDip.bottom + GetMenuHeightPx();
         inMenu          = m_open && IsPointInRect (menuRect, x, y);
     }
 
     if (inMenu)
     {
-        index = (y - menuRect.top) / rowHeight + m_scrollTop;
-
-        if (index >= (int) m_items.size())
-        {
-            index = -1;
-        }
+        index = GetRowAtPx (y - menuRect.top);
     }
 
     return index;
@@ -558,7 +750,7 @@ bool DxuiComboBox::OnLButtonUp (int x, int y)
         onBox   = !onItem && wasArmed && HitTest (x, y);
     }
 
-    if (onItem)
+    if (onItem && !IsItemHeading (item))
     {
         Commit (item);
         Close();
@@ -618,7 +810,7 @@ bool DxuiComboBox::HandleKey (WPARAM vk)
 
     // Closed: only a focused box responds, and only to the three keys that
     // open it. Open: the menu owns navigation, commit and dismiss.
-    if (!m_open && m_focused && (vk == VK_RETURN || vk == VK_SPACE || vk == VK_DOWN))
+    if (!m_open && m_focused && (vk == VK_RETURN || vk == VK_SPACE || vk == VK_F4 || (vk == VK_DOWN && m_arrowsOpen)))
     {
         Open();
         handled = true;
@@ -656,13 +848,76 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  GetMonitorFitRows
+//
+//  The rows that fit between the box and the edge of its monitor's work
+//  area, below the box or above it, whichever has more room. The popup flips
+//  above the box when it doesn't fit below.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DxuiComboBox::GetMonitorFitRows() const
+{
+    HWND         owner   = m_popupHost->GetHwnd();
+    POINT        tl      = { m_boundsDip.left, m_boundsDip.top };
+    POINT        br      = { m_boundsDip.right, m_boundsDip.bottom };
+    MONITORINFO  info    = { sizeof (info) };
+    int          room    = 0;
+    int          usedPx  = 0;
+    int          rows    = 0;
+
+
+
+    ClientToScreen (owner, &tl);
+    ClientToScreen (owner, &br);
+
+    if (!GetMonitorInfoW (MonitorFromPoint (tl, MONITOR_DEFAULTTONEAREST), &info))
+    {
+        return 0;
+    }
+
+    room = std::max (info.rcWork.bottom - br.y, tl.y - info.rcWork.top);
+
+    for (rows = 0; rows < (int) m_items.size(); rows++)
+    {
+        usedPx += m_scaler.ToPx (GetRowHeightDip (rows));
+
+        if (usedPx > room)
+        {
+            break;
+        }
+    }
+
+    return std::max (rows, 1);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  GetVisibleRowCount
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 int DxuiComboBox::GetVisibleRowCount() const
 {
-    return std::min ((int) m_items.size(), kMaxVisibleRows);
+    int  rows = (int) m_items.size();
+
+
+
+    if (m_maxVisibleRows > 0)
+    {
+        rows = std::min (rows, m_maxVisibleRows);
+    }
+
+    if (m_fitRows > 0)
+    {
+        rows = std::min (rows, m_fitRows);
+    }
+
+    return rows;
 }
 
 
@@ -754,7 +1009,7 @@ int DxuiComboBox::StepHighlight (int from, int step) const
     {
         index = (index + step + count) % count;
 
-        if (IsItemEnabled (index))
+        if (IsItemChoosable (index))
         {
             return index;
         }
@@ -782,7 +1037,7 @@ void DxuiComboBox::Commit (int index)
 
 
 
-    if (!inRange || !IsItemEnabled (index))
+    if (!inRange || !IsItemChoosable (index))
     {
         return;
     }
@@ -811,6 +1066,11 @@ void DxuiComboBox::Commit (int index)
 
 void DxuiComboBox::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text) const
 {
+    if (m_fitWidthPx < 0.0f)
+    {
+        m_fitWidthPx = GetFitWidthPx (text);
+    }
+
     PaintBase (painter, text);
     PaintMenu (painter, text);
 }
@@ -835,7 +1095,8 @@ DxuiComboBox::ResolvedColors DxuiComboBox::ResolveColors() const
     ResolvedColors  c = { s_kBoxIdleArgb,  s_kBoxHoverArgb,     s_kBoxPressedArgb,
                           s_kBoxDisabledArgb, s_kMenuArgb,      s_kMenuHoverArgb,
                           s_kTextArgb,     s_kTextDisabledArgb, s_kEdgeArgb,
-                          s_kEdgeDisabledArgb, s_kFocusRingArgb };
+                          s_kEdgeDisabledArgb, s_kFocusRingArgb,
+                          s_kTextMutedArgb, s_kHeadingArgb,     s_kSeparatorArgb };
 
 
 
@@ -876,6 +1137,9 @@ void DxuiComboBox::SetTheme (const IDxuiTheme * theme) const
     m_themeColors.edge         = theme->Border();
     m_themeColors.edgeDisabled = theme->Divider();
     m_themeColors.focus        = theme->FocusRing();
+    m_themeColors.textMuted    = theme->ForegroundMuted();
+    m_themeColors.heading      = theme->Accent();
+    m_themeColors.separator    = theme->MenuSeparator();
     m_hasThemeColors           = true;
 }
 
@@ -908,7 +1172,8 @@ void DxuiComboBox::PaintBase (IDxuiPainter & painter, IDxuiTextRenderer & text) 
     int             chevronRight = 0;
     int             chevronX     = 0;
     int             chevronY     = 0;
-    int             textWidth    = 0;
+    float           textWidth    = 0.0f;
+    bool            isChrome     = true;
     uint32_t     boxColor      = !m_enabled            ? c.boxDisabled
                                  : (m_armed && m_hover) ? c.boxPressed
                                  : (m_open || m_hover)  ? c.boxHover
@@ -920,68 +1185,60 @@ void DxuiComboBox::PaintBase (IDxuiPainter & painter, IDxuiTextRenderer & text) 
     edgeColor = m_enabled ? c.edge : c.edgeDisabled;
     edgePx = m_scaler.ToPxf (s_kEdgePx);
     fontDip = m_scaler.ToPxf (s_kFontDip);
-    textInset = m_scaler.ToPx (s_kTextInsetDip);
+    textInset = m_scaler.ToPx (kTextInsetDip);
     chevronW = m_scaler.ToPx (s_kChevronWidthDip);
     chevronH = m_scaler.ToPx (s_kChevronHeightDip);
     chevronRight = m_scaler.ToPx (s_kChevronRightDip);
     chevronX = m_boundsDip.right - chevronRight - chevronW;
     chevronY = (m_boundsDip.top + m_boundsDip.bottom) / 2 - chevronH / 2;
-    textWidth = (m_boundsDip.right - m_boundsDip.left) - textInset - (chevronRight + chevronW);
+    label     = GetClosedLabel (text, fontDip, textWidth);
+    isChrome  = !m_isQuiet || m_open || m_focused;
 
-    if (m_selected >= 0 && m_selected < (int) m_items.size())
+    if (isChrome)
     {
-        label = m_items[(size_t) m_selected];
+        painter.FillRoundedRect ((float) m_boundsDip.left,
+                                 (float) m_boundsDip.top,
+                                 (float) (m_boundsDip.right - m_boundsDip.left),
+                                 (float) (m_boundsDip.bottom - m_boundsDip.top),
+                                 m_scaler.ToPxf (DxuiTheme::kCornerRadiusDip),
+                                 boxColor);
+        painter.OutlineRoundedRect ((float) m_boundsDip.left,
+                                    (float) m_boundsDip.top,
+                                    (float) (m_boundsDip.right - m_boundsDip.left),
+                                    (float) (m_boundsDip.bottom - m_boundsDip.top),
+                                    m_scaler.ToPxf (DxuiTheme::kCornerRadiusDip),
+                                    edgePx,
+                                    edgeColor);
     }
 
-    if (textWidth < 0)
-    {
-        textWidth = 0;
-    }
-
-    if (m_elide != DxuiElide::None && !label.empty())
-    {
-        label = DxuiTextElide::ToWidth (text, label, fontDip, s_kFontFamily,
-                                        (float) textWidth - GetGlyphIndent (fontDip), m_elide);
-    }
-
-    painter.FillRoundedRect ((float) m_boundsDip.left,
-                             (float) m_boundsDip.top,
-                             (float) (m_boundsDip.right - m_boundsDip.left),
-                             (float) (m_boundsDip.bottom - m_boundsDip.top),
-                             m_scaler.ToPxf (DxuiTheme::kCornerRadiusDip),
-                             boxColor);
-    painter.OutlineRoundedRect ((float) m_boundsDip.left,
-                                (float) m_boundsDip.top,
-                                (float) (m_boundsDip.right - m_boundsDip.left),
-                                (float) (m_boundsDip.bottom - m_boundsDip.top),
-                                m_scaler.ToPxf (DxuiTheme::kCornerRadiusDip),
-                                edgePx,
-                                edgeColor);
     PaintItemGlyph (text, m_selected, (float) (m_boundsDip.left + textInset), (float) m_boundsDip.top,
                     (float) (m_boundsDip.bottom - m_boundsDip.top), textColor, fontDip);
 
-    hr = text.DrawString (label.c_str(),
-                          (float) (m_boundsDip.left + textInset) + GetGlyphIndent (fontDip),
-                          (float) m_boundsDip.top,
-                          (float) textWidth - GetGlyphIndent (fontDip),
-                          (float) (m_boundsDip.bottom - m_boundsDip.top),
-                          textColor,
-                          fontDip,
-                          s_kFontFamily,
-                          DxuiTextHAlign::Left,
-                          DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
-    IGNORE_RETURN_VALUE (hr, S_OK);
+    DrawItemText (text, label, (float) (m_boundsDip.left + textInset) + GetGlyphIndent (fontDip), (float) m_boundsDip.top,
+                  textWidth - GetGlyphIndent (fontDip), (float) (m_boundsDip.bottom - m_boundsDip.top), textColor, fontDip);
+
+    if (label.empty() && !m_placeholder.empty())
+    {
+        HRESULT  hrHint = text.DrawString (m_placeholder.c_str(), (float) (m_boundsDip.left + textInset), (float) m_boundsDip.top,
+                                           textWidth, (float) (m_boundsDip.bottom - m_boundsDip.top), c.textDisabled, fontDip,
+                                           s_kFontFamily, DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::Italic, false);
+
+        IGNORE_RETURN_VALUE (hrHint, S_OK);
+    }
 
     //  A down caret, two thin smoothed strokes meeting at a point, as the other
     //  dropdown arrows are drawn, rather than a filled triangle.
-    DxuiStroke::Segment (painter, (float) chevronX, (float) chevronY,
-                         (float) chevronX + (float) chevronW * 0.5f, (float) (chevronY + chevronH),
-                         (std::max) (1.0f, m_scaler.ToPxf (1.0f)), textColor);
-    DxuiStroke::Segment (painter, (float) (chevronX + chevronW), (float) chevronY,
-                         (float) chevronX + (float) chevronW * 0.5f, (float) (chevronY + chevronH),
-                         (std::max) (1.0f, m_scaler.ToPxf (1.0f)), textColor);
+    if (isChrome)
+    {
+        DxuiStroke::Segment (painter, (float) chevronX, (float) chevronY,
+                             (float) chevronX + (float) chevronW * 0.5f, (float) (chevronY + chevronH),
+                             (std::max) (1.0f, m_scaler.ToPxf (1.0f)), textColor);
+        DxuiStroke::Segment (painter, (float) (chevronX + chevronW), (float) chevronY,
+                             (float) chevronX + (float) chevronW * 0.5f, (float) (chevronY + chevronH),
+                             (std::max) (1.0f, m_scaler.ToPxf (1.0f)), textColor);
+    }
 
-    if (m_focused && m_focusCueVisible)
+    if (m_enabled && m_focused && m_focusCueVisible)
     {
         float  focusInset = m_scaler.ToPxf (s_kFocusInsetPx);
         float  focusThick = m_scaler.ToPxf (s_kFocusRingPx);
@@ -1002,6 +1259,158 @@ void DxuiComboBox::PaintBase (IDxuiPainter & painter, IDxuiTextRenderer & text) 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  GetClosedLabel
+//
+//  The selected item as the closed box draws it, cut short to fit when the
+//  box elides, and the width in pixels the text has: the box less its inset,
+//  the arrow and any room kept free after the text.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DxuiComboBox::GetClosedLabel (IDxuiTextRenderer & text, float fontPx, float & outWidth) const
+{
+    std::wstring  label;
+    bool          isArrow = !m_isQuiet || m_open || m_focused;
+    int           inset   = m_scaler.ToPx (kTextInsetDip);
+    int           arrow   = isArrow ? m_scaler.ToPx (s_kChevronRightDip) + m_scaler.ToPx (s_kChevronWidthDip) : 0;
+    int           reserve = m_scaler.ToPx (m_trailingReserveDip);
+
+
+
+    // The inset again on the right, as a gap between the text and the arrow.
+    // A quiet box at rest doesn't draw its arrow, so its text has that room
+    // too.
+    outWidth = (std::max) (0.0f, (float) ((m_boundsDip.right - m_boundsDip.left) - 2 * inset - arrow - reserve));
+
+    if (m_selected >= 0 && m_selected < (int) m_items.size())
+    {
+        label = m_items[(size_t) m_selected];
+    }
+
+    if (m_elide != DxuiElide::None && !label.empty() && label.find (L'\t') == std::wstring::npos)
+    {
+        label = DxuiTextElide::ToWidth (text, label, fontPx, s_kFontFamily, outWidth - GetGlyphIndent (fontPx), m_elide);
+    }
+
+    return label;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetWidthForTextPx
+//
+//  The inverse of GetClosedLabel's room: the box width at which a text of
+//  `textPx` fits without being cut short. Rounded up a pixel, since the
+//  text is placed on fractional pixels.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DxuiComboBox::GetWidthForTextPx (float textPx, bool withArrow) const
+{
+    float  fontPx = m_scaler.ToPxf (s_kFontDip);
+    int    inset  = m_scaler.ToPx (kTextInsetDip);
+    int    arrow  = withArrow ? m_scaler.ToPx (s_kChevronRightDip) + m_scaler.ToPx (s_kChevronWidthDip) : 0;
+    int    extra  = m_scaler.ToPx (m_trailingReserveDip);
+
+
+
+    return (int) std::ceil (textPx + GetGlyphIndent (fontPx)) + 2 * inset + arrow + extra + 1;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetWidthForItemsPx
+//
+//  An item with tab-separated columns is measured as one line, with
+//  DirectWrite's default tab stops.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DxuiComboBox::GetWidthForItemsPx() const
+{
+    float  widest = 0.0f;
+
+
+
+    for (const std::wstring & item : m_items)
+    {
+        widest = (std::max) (widest, MeasureTextPx (item));
+    }
+
+    return GetWidthForTextPx (widest, true);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MeasureTextPx
+//
+////////////////////////////////////////////////////////////////////////////////
+
+float DxuiComboBox::MeasureTextPx (const std::wstring & text) const
+{
+    float    widthDip = 0.0f;
+    HRESULT  hr       = DxuiTextRenderer::MeasureLineDip (text.c_str(), s_kFontDip, s_kFontFamily, DxuiFontWeight::Normal, widthDip);
+
+
+
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+    return m_scaler.ToPxf (widthDip);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetTextRightPx
+//
+////////////////////////////////////////////////////////////////////////////////
+
+float DxuiComboBox::GetTextRightPx (IDxuiTextRenderer & text) const
+{
+    HRESULT       hr     = S_OK;
+    float         fontPx = m_scaler.ToPxf (s_kFontDip);
+    float         room   = 0.0f;
+    float         width  = 0.0f;
+    float         height = 0.0f;
+    std::wstring  label  = GetClosedLabel (text, fontPx, room);
+    float         left   = (float) (m_boundsDip.left + m_scaler.ToPx (kTextInsetDip)) + GetGlyphIndent (fontPx);
+
+
+
+    if (!label.empty())
+    {
+        hr = text.MeasureString (label.c_str(), fontPx, s_kFontFamily, width, height);
+    }
+
+    if (label.empty() || FAILED (hr))
+    {
+        width = 0.0f;
+    }
+
+    return left + (std::min) (width, room);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  GetFitWidthPx
 //
 //  The closed box's inset, the widest item as measured, the glyph column
@@ -1013,13 +1422,14 @@ void DxuiComboBox::PaintBase (IDxuiPainter & painter, IDxuiTextRenderer & text) 
 
 float DxuiComboBox::GetFitWidthPx (IDxuiTextRenderer & text) const
 {
-    HRESULT  hr        = S_OK;
-    float    fontPx    = m_scaler.ToPxf (s_kFontDip);
-    float    widest    = 0.0f;
-    float    width     = 0.0f;
-    float    height    = 0.0f;
-    float    inset     = (float) m_scaler.ToPx (s_kTextInsetDip);
-    float    arrow     = (float) (m_scaler.ToPx (s_kChevronWidthDip) + m_scaler.ToPx (s_kChevronRightDip));
+    HRESULT             hr      = S_OK;
+    float               fontPx  = m_scaler.ToPxf (s_kFontDip);
+    float               widest  = 0.0f;
+    float               width   = 0.0f;
+    float               height  = 0.0f;
+    float               inset   = (float) m_scaler.ToPx (kTextInsetDip);
+    float               arrow   = (float) (m_scaler.ToPx (s_kChevronWidthDip) + m_scaler.ToPx (s_kChevronRightDip));
+    std::vector<float>  columns;
 
 
 
@@ -1033,7 +1443,147 @@ float DxuiComboBox::GetFitWidthPx (IDxuiTextRenderer & text) const
         }
     }
 
+    widest = (std::max) (widest, GetColumnStarts (text, fontPx, columns));
+
     return inset + GetGlyphIndent (fontPx) + widest + inset + arrow;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetPopupWidthPx
+//
+//  Rows with commentary wrap to the box's width, so a list with any is the
+//  box's width. Section headings don't wrap, so a list with only those is
+//  widened to its longest item like a plain one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DxuiComboBox::GetPopupWidthPx() const
+{
+    int   boxPx         = m_boundsDip.right - m_boundsDip.left;
+    bool  hasCommentary = std::any_of (m_descriptions.begin(), m_descriptions.end(), [] (const std::wstring & text) { return !text.empty(); });
+
+
+
+    if (hasCommentary || m_fitWidthPx < 0.0f)
+    {
+        return boxPx;
+    }
+
+    return (std::max) (boxPx, (int) std::ceil (m_fitWidthPx));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetColumnStarts
+//
+//  Where each tab-separated part starts, from the widest of that part in any
+//  item, and the width of the widest whole item laid out that way. A list
+//  with no tabs has one column at 0.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+float DxuiComboBox::GetColumnStarts (IDxuiTextRenderer & text, float fontPx, std::vector<float> & outStarts) const
+{
+    std::vector<float>  widest;
+    float               gap    = fontPx;
+    float               total  = 0.0f;
+
+
+
+    for (const std::wstring & item : m_items)
+    {
+        size_t  column = 0;
+
+        for (size_t start = 0, tab = 0; start <= item.size(); start = tab + 1, column++)
+        {
+            float         width  = 0.0f;
+            float         height = 0.0f;
+            HRESULT       hr     = S_OK;
+            std::wstring  part;
+
+            tab  = item.find (L'\t', start);
+            tab  = (tab == std::wstring::npos) ? item.size() : tab;
+            part = item.substr (start, tab - start);
+
+            hr = text.MeasureString (part.c_str(), fontPx, s_kFontFamily, width, height);
+            IGNORE_RETURN_VALUE (hr, S_OK);
+
+            if (widest.size() <= column)
+            {
+                widest.push_back (0.0f);
+            }
+
+            widest[column] = (std::max) (widest[column], width);
+        }
+    }
+
+    outStarts.assign (1, 0.0f);
+
+    for (size_t column = 0; column < widest.size(); column++)
+    {
+        total += widest[column] + ((column + 1 < widest.size()) ? gap : 0.0f);
+
+        if (column + 1 < widest.size())
+        {
+            outStarts.push_back (total);
+        }
+    }
+
+    return total;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DrawItemText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiComboBox::DrawItemText (IDxuiTextRenderer & text, const std::wstring & item, float x, float top, float width, float height, uint32_t color, float fontPx) const
+{
+    std::vector<float>  starts;
+    size_t              column = 0;
+    HRESULT             hr     = S_OK;
+
+
+
+    if (item.find (L'\t') == std::wstring::npos)
+    {
+        hr = text.DrawString (item.c_str(), x, top, width, height, color, fontPx, s_kFontFamily,
+                              DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+        return;
+    }
+
+    GetColumnStarts (text, fontPx, starts);
+
+    for (size_t start = 0, tab = 0; start <= item.size() && column < starts.size(); start = tab + 1, column++)
+    {
+        std::wstring  part;
+
+        tab  = item.find (L'\t', start);
+        tab  = (tab == std::wstring::npos) ? item.size() : tab;
+        part = item.substr (start, tab - start);
+
+        if (starts[column] < width)
+        {
+            hr = text.DrawString (part.c_str(), x + starts[column], top, width - starts[column], height, color, fontPx, s_kFontFamily,
+                                  DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
+            IGNORE_RETURN_VALUE (hr, S_OK);
+        }
+    }
 }
 
 
@@ -1123,12 +1673,10 @@ void DxuiComboBox::PaintItemGlyph (IDxuiTextRenderer & text, int index, float x,
 
 void DxuiComboBox::PaintMenu (IDxuiPainter & painter, IDxuiTextRenderer & text) const
 {
-    HRESULT         hr        = S_OK;
-    int             i         = 0;
-    int             rowHeight = m_scaler.ToPx (s_kRowHeightDip);
-    int             textInset = m_scaler.ToPx (s_kTextInsetDip);
-    float           fontDip   = m_scaler.ToPxf (s_kFontDip);
-    ResolvedColors  c         = ResolveColors();
+    HRESULT         hr      = S_OK;
+    int             i       = 0;
+    float           fontDip = m_scaler.ToPxf (s_kFontDip);
+    ResolvedColors  c       = ResolveColors();
 
 
 
@@ -1141,10 +1689,9 @@ void DxuiComboBox::PaintMenu (IDxuiPainter & painter, IDxuiTextRenderer & text) 
 
     for (i = m_scrollTop; i < m_scrollTop + GetVisibleRowCount(); i++)
     {
-        int       slot  = i - m_scrollTop;
-        RECT      row   = { m_boundsDip.left, m_boundsDip.bottom + slot * rowHeight, m_boundsDip.right, m_boundsDip.bottom + (slot + 1) * rowHeight };
-        uint32_t  color = (i == m_highlight && IsItemEnabled (i)) ? c.menuHover : c.menu;
-        uint32_t  ink   = IsItemEnabled (i) ? c.text : c.textDisabled;
+        RowSpan   span  = GetRowSpan (i);
+        RECT      row   = { m_boundsDip.left, m_boundsDip.bottom + span.top, m_boundsDip.right, m_boundsDip.bottom + span.top + span.height };
+        uint32_t  color = (i == m_highlight && IsItemChoosable (i)) ? c.menuHover : c.menu;
 
         // D2D fill (not D3D painter) so the menu background composites
         // in submission order with prior text and hides sibling text
@@ -1155,18 +1702,60 @@ void DxuiComboBox::PaintMenu (IDxuiPainter & painter, IDxuiTextRenderer & text) 
                             (float) (row.bottom - row.top),
                             color);
         IGNORE_RETURN_VALUE (hr, S_OK);
-        PaintItemGlyph (text, i, (float) (row.left + textInset), (float) row.top, (float) (row.bottom - row.top), ink, fontDip);
 
-        hr = text.DrawString (m_items[(size_t) i].c_str(),
-                              (float) (row.left + textInset) + GetGlyphIndent (fontDip),
-                              (float) row.top,
-                              (float) (row.right - row.left - textInset) - GetGlyphIndent (fontDip),
-                              (float) (row.bottom - row.top),
-                              ink,
-                              fontDip,
-                              s_kFontFamily,
-                              DxuiTextHAlign::Left,
-                              DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
+        PaintRow (text, i, row, fontDip, c);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PaintRow
+//
+//  A row's content in `row`, in the space the caller paints in: a heading's
+//  rule and label, or an item's glyph and text, with its commentary under
+//  the item line when it has some.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiComboBox::PaintRow (IDxuiTextRenderer & text, int index, const RECT & row, float fontPx, const ResolvedColors & c) const
+{
+    HRESULT   hr            = S_OK;
+    float     inset         = (float) m_scaler.ToPx (kTextInsetDip);
+    float     indent        = GetGlyphIndent (fontPx);
+    float     left          = (float) row.left + inset;
+    float     width         = (float) (row.right - row.left) - inset;
+    float     height        = (float) (row.bottom - row.top);
+    bool      enabled       = IsItemEnabled (index);
+    uint32_t  ink           = enabled ? c.text : c.textDisabled;
+    bool      hasCommentary = index < (int) m_descriptions.size() && !m_descriptions[(size_t) index].empty();
+    float     titleH        = hasCommentary ? (float) m_scaler.ToPx (s_kTitleBandDip) : height;
+    float     ruleY         = (float) row.top + (float) m_scaler.ToPx (s_kRuleTopDip);
+
+
+
+    if (IsItemHeading (index))
+    {
+        hr = text.FillRect (left, ruleY, width - inset, std::max (1.0f, m_scaler.ToPxf (1.0f)), c.separator);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+
+        hr = text.DrawString (m_items[(size_t) index].c_str(), left, ruleY, width - inset, (float) row.bottom - ruleY, c.heading,
+                              fontPx * s_kHeadingScale, s_kFontFamily, DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::SemiBold, false);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+        return;
+    }
+
+    PaintItemGlyph (text, index, left, (float) row.top, titleH, ink, fontPx);
+    DrawItemText (text, m_items[(size_t) index], left + indent, (float) row.top, width - indent, titleH, ink, fontPx);
+
+    if (hasCommentary)
+    {
+        hr = text.DrawString (m_descriptions[(size_t) index].c_str(), left + indent, (float) row.top + titleH, width - indent - inset, height - titleH,
+                              enabled ? c.textMuted : c.textDisabled, m_scaler.ToPxf (s_kDescFontDip), s_kFontFamily,
+                              DxuiTextHAlign::Left, DxuiTextVAlign::Top, DxuiFontWeight::Normal, true);
         IGNORE_RETURN_VALUE (hr, S_OK);
     }
 }
@@ -1192,11 +1781,8 @@ void DxuiComboBox::RenderPopupMenu (IDxuiPainter & painter, IDxuiTextRenderer & 
 {
     constexpr float  kHoverInsetXDip = 4.0f;
     constexpr float  kHoverInsetYDip = 2.0f;
-    HRESULT          hr              = S_OK;
     int              i               = 0;
-    int              rowHeight       = m_scaler.ToPx (s_kRowHeightDip);
-    int              textInset       = m_scaler.ToPx (s_kTextInsetDip);
-    int              width           = m_boundsDip.right - m_boundsDip.left;
+    int              width           = GetPopupWidthPx();
     float            fontPx          = m_scaler.ToPxf (s_kFontDip);
     float            insetX          = m_scaler.ToPxf (kHoverInsetXDip);
     float            insetY          = m_scaler.ToPxf (kHoverInsetYDip);
@@ -1211,7 +1797,7 @@ void DxuiComboBox::RenderPopupMenu (IDxuiPainter & painter, IDxuiTextRenderer & 
     painter.FillRoundedRect (0.0f,
                              0.0f,
                              (float) width,
-                             (float) (GetVisibleRowCount() * rowHeight),
+                             (float) GetMenuHeightPx(),
                              m_scaler.ToPxf (DxuiTheme::kOverlayCornerRadiusDip),
                              c.menu);
 
@@ -1219,7 +1805,7 @@ void DxuiComboBox::RenderPopupMenu (IDxuiPainter & painter, IDxuiTextRenderer & 
     // sized and placed by how much of the list is in view.
     if ((int) m_items.size() > GetVisibleRowCount())
     {
-        float  trackH = (float) (GetVisibleRowCount() * rowHeight);
+        float  trackH = (float) GetMenuHeightPx();
         float  thumbW = m_scaler.ToPxf (3.0f);
         float  thumbH = std::max (thumbW * 4.0f, trackH * GetVisibleRowCount() / (float) m_items.size());
         float  thumbY = (trackH - thumbH) * m_scrollTop / (float) (m_items.size() - GetVisibleRowCount());
@@ -1229,12 +1815,12 @@ void DxuiComboBox::RenderPopupMenu (IDxuiPainter & painter, IDxuiTextRenderer & 
 
     for (i = m_scrollTop; i < m_scrollTop + GetVisibleRowCount(); i++)
     {
-        RECT      row = { 0, (i - m_scrollTop) * rowHeight, width, (i - m_scrollTop + 1) * rowHeight };
-        uint32_t  ink = IsItemEnabled (i) ? c.text : c.textDisabled;
+        RowSpan  span = GetRowSpan (i);
+        RECT     row  = { 0, span.top, width, span.top + span.height };
 
         // The highlight is the same inset rounded card a menu row's hover
-        // draws, not a full-bleed band. A disabled item takes none.
-        if (i == m_highlight && IsItemEnabled (i))
+        // draws, not a full-bleed band. A disabled item or heading isn't highlighted.
+        if (i == m_highlight && IsItemChoosable (i))
         {
             painter.FillRoundedRect ((float) row.left + insetX,
                                      (float) row.top  + insetY,
@@ -1244,19 +1830,7 @@ void DxuiComboBox::RenderPopupMenu (IDxuiPainter & painter, IDxuiTextRenderer & 
                                      c.menuHover);
         }
 
-        PaintItemGlyph (text, i, (float) (row.left + textInset), (float) row.top, (float) (row.bottom - row.top), ink, fontPx);
-
-        hr = text.DrawString (m_items[(size_t) i].c_str(),
-                              (float) (row.left + textInset) + GetGlyphIndent (fontPx),
-                              (float) row.top,
-                              (float) (row.right - row.left - textInset) - GetGlyphIndent (fontPx),
-                              (float) (row.bottom - row.top),
-                              ink,
-                              fontPx,
-                              s_kFontFamily,
-                              DxuiTextHAlign::Left,
-                              DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
-        IGNORE_RETURN_VALUE (hr, S_OK);
+        PaintRow (text, i, row, fontPx, c);
     }
 }
 
@@ -1273,7 +1847,8 @@ void DxuiComboBox::RenderPopupMenu (IDxuiPainter & painter, IDxuiTextRenderer & 
 void DxuiComboBox::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
 {
     SetBounds (boundsDip);
-    m_scaler.SetDpi (scaler.GetDpi());
+    m_scaler     = scaler;
+    m_fitWidthPx = -1.0f;
 }
 
 
@@ -1362,7 +1937,12 @@ bool DxuiComboBox::OnKey (const DxuiKeyEvent & ev)
 
 
 
-    if (ev.kind == DxuiKeyEventKind::Down)
+    if (ev.kind == DxuiKeyEventKind::Down && ev.alt && ev.vk == VK_DOWN && !m_open && m_focused && m_enabled && !m_items.empty())
+    {
+        Open();
+        handled = true;
+    }
+    else if (ev.kind == DxuiKeyEventKind::Down)
     {
         handled = HandleKey (ev.vk);
     }
@@ -1392,6 +1972,7 @@ std::wstring DxuiComboBox::GetAccessibleName() const
     if (hasSelection)
     {
         name = m_items[(size_t) m_selected];
+        std::replace (name.begin(), name.end(), L'\t', L' ');
     }
 
     return name;

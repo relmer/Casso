@@ -32,6 +32,8 @@ public:
     HRESULT AppendAllText        (const std::wstring & path,
                                   const std::string  & content) override;
     bool    Exists               (const std::wstring & path) override;
+    bool    DirectoryExists      (const std::wstring & path) override;
+    HRESULT MakeDirectory        (const std::wstring & path) override;
     HRESULT Delete               (const std::wstring & path) override;
     HRESULT EnumerateFiles       (const std::wstring        & directory,
                                   std::vector<std::wstring> & outFilenames) override;
@@ -39,8 +41,24 @@ public:
                                   std::vector<std::wstring> & outDirNames) override;
     HRESULT EnumerateEntries     (const std::wstring           & directory,
                                   std::vector<FileSystemEntry> & outEntries) override;
+    HRESULT EnumerateAllEntries  (const std::wstring           & directory,
+                                  std::vector<FileSystemEntry> & outEntries) override;
     HRESULT GetReadOnlyAttribute (const std::wstring & path,
                                   bool               & outReadOnly) override;
     HRESULT SetReadOnlyAttribute (const std::wstring & path,
                                   bool                 readOnly) override;
+    HRESULT ResolveFinalPath     (const std::wstring & path,
+                                  std::wstring       & outPath) override;
+
+    //  Another Casso replacing a shared file blocks a read or a replace for
+    //  a moment. Either is repeated until kBusyRetryMs has passed.
+    static constexpr DWORD  kBusyRetryMs    = 1000;
+    static constexpr DWORD  kBusyRetryStep  = 5;
+
+    static bool  IsBusyError (DWORD error);
+
+private:
+    static HRESULT  ListEntries (const std::wstring           & directory,
+                                 bool                           includeHidden,
+                                 std::vector<FileSystemEntry> & outEntries);
 };

@@ -1,12 +1,15 @@
 #include "Pch.h"
 
 #include "Ui/Debugger/DebuggerWindow.h"
+#include "Ui/Debugger/RunActions.h"
+#include "Ui/Debugger/WatchActions.h"
 #include "Ui/Debugger/DebuggerMenuCommand.h"
 #include "Ui/Debugger/DroppedFiles.h"
 #include "Ui/Debugger/BranchArrow.h"
 #include "Ui/Debugger/DebuggerLayout.h"
 #include "Ui/Debugger/DebuggerStatusText.h"
 #include "Ui/Debugger/GutterGlyph.h"
+#include "Ui/Debugger/SymbolComments.h"
 #include "Debugger/CommandModeNames.h"
 #include "Debugger/Source/SourcePathList.h"
 #include "Config/WindowPlacementProfile.h"
@@ -16,7 +19,7 @@
 #include "Ui/Debugger/FlagsDialog.h"
 #include "Ui/Debugger/BreakpointDialog.h"
 #include "Debugger/SymbolDescriptions.h"
-#include "Cassque/CassquePromptDialog.h"
+#include "CassoExplorer/CassoExplorerPromptDialog.h"
 #include "Ui/Chrome/CassoTheme.h"
 #include "Ui/Debugger/Panes/TracePaneController.h"
 #include "Ui/Debugger/MemoryBarCommands.h"
@@ -98,14 +101,14 @@ void DebuggerWindow::ShowDockToMenu (const std::wstring & pane, POINT clientPx)
     //  A disassembly view that does not follow the PC can take it over.
     for (int view = 0; view < DebuggerViewState::kMaxCodeViews; view++)
     {
-        if (pane != DebuggerLayout::GetCodePaneId (view) || m_snapshot == nullptr)
+        if (pane != DebuggerLayout::GetCodePaneId (view) || m_latest.Get() == nullptr)
         {
             continue;
         }
 
-        if (m_snapshot->followView != view)
+        if (m_latest.Get()->followView != view)
         {
-            m_menuCommands.push_back (DebuggerMenuCommand::Make (L"Follow PC", false, [this, view] { if (m_host != nullptr) { m_host->SetDebuggerFollowView (view); } }));
+            m_menuCommands.push_back (DebuggerMenuCommand::Make (L"Follow PC", [this, view] { if (m_host != nullptr) { m_host->SetDebuggerFollowView (view); } }));
             menu.push_back (DxuiPopupMenuItem::ForCommand (m_menuCommands.back()));
         }
 
@@ -131,16 +134,16 @@ void DebuggerWindow::ShowDockToMenu (const std::wstring & pane, POINT clientPx)
             {
                 source->SetAssembler (each);
 
-                if (m_snapshot != nullptr)
+                if (m_latest.Get() != nullptr)
                 {
-                    source->Apply (*m_snapshot);
+                    source->Apply (*m_latest.Get());
                 }
             }));
 
             syntax.push_back (DxuiPopupMenuItem::ForCommand (m_menuCommands.back()));
         }
 
-        m_menuCommands.push_back (DebuggerMenuCommand::Make (L"Syntax", false, [] {}));
+        m_menuCommands.push_back (DebuggerMenuCommand::Make (L"Syntax", [] {}));
         menu.push_back (DxuiPopupMenuItem::ForSubmenu (m_menuCommands.back(), std::move (syntax)));
         menu.push_back (DxuiPopupMenuItem::ForSeparator());
     }
@@ -153,7 +156,7 @@ void DebuggerWindow::ShowDockToMenu (const std::wstring & pane, POINT clientPx)
             continue;
         }
 
-        m_menuCommands.push_back (DebuggerMenuCommand::Make (item.label, false, [action = item.action] { if (action) { (void) action(); } }));
+        m_menuCommands.push_back (DebuggerMenuCommand::Make (item.label, [action = item.action] { if (action) { (void) action(); } }));
         m_menuCommands.back()->accelerator = item.accelerator;
         m_menuCommands.back()->isEnabled   = [enabled = item.enabled] { return enabled; };
         menu.push_back (DxuiPopupMenuItem::ForCommand (m_menuCommands.back()));
@@ -181,11 +184,12 @@ bool DebuggerWindow::ShowContentMenu (const std::wstring & pane, POINT clientPx)
     std::vector<std::pair<std::wstring, std::function<void()>>>  items;
     std::vector<DxuiPopupMenuItem>                               menu;
     int                                                          row    = -1;
+    int                                                          held   = -1;
     RECT                                                         bounds = {};
 
 
 
-    if (m_snapshot == nullptr || GetMenuHost() == nullptr)
+    if (m_latest.Get() == nullptr)
     {
         return false;
     }
@@ -221,6 +225,11 @@ bool DebuggerWindow::ShowContentMenu (const std::wstring & pane, POINT clientPx)
 
         row = list->HitTestRow (clientPx.x - bounds.left, clientPx.y - bounds.top);
 
+        for (int view = 0; view < DebuggerViewState::kMaxCodeViews; view++)
+        {
+            held = (m_code->GetCodeList (view) == list) ? view : held;
+        }
+
         //  As in Explorer: a right-click on a selected row does not change
         //  the selection, so Copy copies every selected row; on any other
         //  row it selects that row alone.
@@ -229,7 +238,15 @@ bool DebuggerWindow::ShowContentMenu (const std::wstring & pane, POINT clientPx)
             list->SetSelectedRow (row);
         }
 
-        AddListMenuItems (list, row, GetColumnAt (list, clientPx.x - bounds.left), items);
+        //  And the list takes the focus, as Explorer's does, so the row the
+        //  menu acts on is drawn selected rather than in the faint color of a
+        //  selection in a list without the focus.
+        if (row >= 0)
+        {
+            SetFocusedControl (list);
+        }
+
+        AddListMenuItems (list, row, DensePaneList::GetColumnAt (list, clientPx.x - bounds.left), items);
     }
 
     if (FindPane (pane) != nullptr)
@@ -237,9 +254,12 @@ bool DebuggerWindow::ShowContentMenu (const std::wstring & pane, POINT clientPx)
         FindPane (pane)->AddContentMenuItems (clientPx, items);
     }
 
-    if (items.empty())
+    AddGoToDefinition (clientPx, items);
+
+    //  The row and the focus are taken above whether or not a menu can open.
+    if (items.empty() || GetMenuHost() == nullptr)
     {
-        return false;
+        return !items.empty();
     }
 
     m_menuCommands.clear();
@@ -247,8 +267,231 @@ bool DebuggerWindow::ShowContentMenu (const std::wstring & pane, POINT clientPx)
 
     menu = MakePaneMenuRows (items);
 
-    DxuiContextMenu::Show (*GetMenuHost(), clientPx.x, clientPx.y, std::move (menu));
+    DxuiContextMenu::Show (*GetMenuHost(), clientPx.x, clientPx.y, std::move (menu), [this] (bool) { HoldCodeView (-1); });
+    HoldCodeView (held);
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::HoldCodeView
+//
+//  While a code view's menu is open, the running machine doesn't move the
+//  view out from under it; -1 lets the view go. The menu is shared, so
+//  opening one closes the last, and its close lets the last view go.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebuggerWindow::HoldCodeView (int view)
+{
+    if (m_host == nullptr || view == m_heldCodeView)
+    {
+        return;
+    }
+
+    if (m_heldCodeView >= 0)
+    {
+        m_host->HoldDebuggerCode (m_heldCodeView, false);
+    }
+
+    m_heldCodeView = view;
+
+    if (view >= 0)
+    {
+        m_host->HoldDebuggerCode (view, true);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::AddGoToDefinition
+//
+//  Insert Go to definition first on the menu when the point is over a
+//  symbol in a code view or a source document, followed by Go to definition
+//  in disassembly for the symbol's address; or over a macro's name in a
+//  source document.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebuggerWindow::AddGoToDefinition (POINT clientPx, std::vector<std::pair<std::wstring, std::function<void()>>> & items)
+{
+    Word  address = 0;
+    int   fileId  = -1;
+    int   line    = 0;
+
+
+
+    if (TryGetDefinitionAt (clientPx, address))
+    {
+        items.insert (items.begin(), { L"Go to definition in disassembly", [this, address] { ShowCode (address); } });
+        items.insert (items.begin(), { L"Go to definition", [this, address] { GoToDefinition (address); } });
+    }
+    else if (TryGetMacroDefinitionAt (clientPx, fileId, line))
+    {
+        items.insert (items.begin(), { L"Go to definition", [this, fileId, line] { m_sources->Open (fileId, line, true); } });
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::TryGetMacroDefinitionAt
+//
+//  Over a macro's name in a source document, the file and line that define
+//  the macro: the document's file first, then the other files open.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebuggerWindow::TryGetMacroDefinitionAt (POINT clientPx, int & fileId, int & line) const
+{
+    std::wstring        name;
+    std::optional<int>  found;
+    int                 over = -1;
+
+
+
+    for (int slot = 0; slot < SourceDocuments::kMaxDocuments && over < 0; slot++)
+    {
+        const SourceDocumentPane  & document = m_sources->GetDocument (slot);
+
+        if (document.IsShown() && document.GetView() != nullptr && DxuiDockSite::Contains (document.GetView()->GetBounds(), clientPx))
+        {
+            over = slot;
+            name = document.GetModel().GetWordAt (clientPx);
+        }
+    }
+
+    if (name.empty())
+    {
+        return false;
+    }
+
+    found = m_sources->GetDocument (over).GetModel().FindMacroLine (name);
+
+    if (found.has_value())
+    {
+        fileId = m_sources->GetDocument (over).GetModel().GetFile();
+        line   = *found;
+        return true;
+    }
+
+    for (int slot = 0; slot < SourceDocuments::kMaxDocuments; slot++)
+    {
+        if (slot == over || !m_sources->IsOpen (slot))
+        {
+            continue;
+        }
+
+        found = m_sources->GetDocument (slot).GetModel().FindMacroLine (name);
+
+        if (found.has_value())
+        {
+            fileId = m_sources->GetDocument (slot).GetModel().GetFile();
+            line   = *found;
+            return true;
+        }
+    }
+
+    return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::TryGetDefinitionAt
+//
+//  The address of the symbol at a point in a code view or a source
+//  document. A constant has no defining line to go to.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebuggerWindow::TryGetDefinitionAt (POINT clientPx, Word & address) const
+{
+    const SymbolInfo  * found = nullptr;
+    std::string         name;
+
+
+
+    if (m_latest.Get() == nullptr || m_latest.Get()->symbols == nullptr)
+    {
+        return false;
+    }
+
+    if (!m_code->GetSymbols().TryGetSymbolAt (clientPx, name, address))
+    {
+        for (int slot = 0; slot < SourceDocuments::kMaxDocuments && found == nullptr; slot++)
+        {
+            const SourceDocumentPane  & document = m_sources->GetDocument (slot);
+
+            if (document.IsShown() && document.GetView() != nullptr && DxuiDockSite::Contains (document.GetView()->GetBounds(), clientPx))
+            {
+                found = document.GetModel().FindSymbolAt (clientPx, m_latest.Get()->symbols->symbols);
+            }
+        }
+
+        if (found == nullptr)
+        {
+            return false;
+        }
+
+        name    = found->name;
+        address = found->address;
+    }
+
+    return std::ranges::none_of (m_latest.Get()->symbols->symbols, [&name] (const SymbolInfo & symbol) { return symbol.name == name && symbol.isConstant; });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::GoToDefinition
+//
+//  The source line that defines the label at an address, in its document,
+//  when a debug file maps one there; otherwise the address in the
+//  disassembly.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebuggerWindow::GoToDefinition (Word address)
+{
+    std::optional<std::pair<int, int>>  place;
+
+
+
+    if (m_latest.Get() != nullptr && m_latest.Get()->source.has_value() && m_latest.Get()->source->lineAddresses != nullptr && m_host != nullptr)
+    {
+        m_symbolComments.SetSource (*m_latest.Get()->source);
+
+        place = m_symbolComments.FindLabelLine (address, [this] (const DebugSourceFile & record, const std::wstring & path, const std::string & key)
+        {
+            return m_host->FindDebuggerSource (record, path, key);
+        });
+    }
+
+    if (place.has_value())
+    {
+        m_sources->Open (place->first, place->second, true);
+        return;
+    }
+
+    ShowCode (address);
 }
 
 
@@ -290,7 +533,7 @@ std::vector<DxuiPopupMenuItem> DebuggerWindow::MakePaneMenuRows (const PaneMenuI
     {
         if (!children.empty())
         {
-            m_menuCommands.push_back (DebuggerMenuCommand::Make (submenu, false, nullptr));
+            m_menuCommands.push_back (DebuggerMenuCommand::Make (submenu, nullptr));
             addRow (DxuiPopupMenuItem::ForSubmenu (m_menuCommands.back(), std::move (children)));
         }
 
@@ -317,7 +560,7 @@ std::vector<DxuiPopupMenuItem> DebuggerWindow::MakePaneMenuRows (const PaneMenuI
             continue;
         }
 
-        m_menuCommands.push_back (DebuggerMenuCommand::Make (PaneMenu::GetText (rowLabel), PaneMenu::IsChecked (rowLabel), action));
+        m_menuCommands.push_back (PaneMenu::IsChecked (rowLabel) ? DebuggerMenuCommand::Make (PaneMenu::GetText (rowLabel), true, action) : DebuggerMenuCommand::Make (rowLabel, action));
         m_menuCommands.back()->isEnabled = [isEnabled] { return isEnabled; };
 
         if (parent.empty())
@@ -350,8 +593,8 @@ std::vector<DxuiPopupMenuItem> DebuggerWindow::MakePaneMenuRows (const PaneMenuI
 void DebuggerWindow::AddSkipItem (const std::string & name, Word address, PaneMenuItems & items)
 {
     constexpr const wchar_t  * kpszLabel = L"Never step into this routine";
-    auto                       found     = m_snapshot == nullptr ? std::vector<StepFilterEntry>::const_iterator()
-                                                                 : std::ranges::find_if (m_snapshot->stepFilters, [&name, address] (const StepFilterEntry & entry)
+    auto                       found     = m_latest.Get() == nullptr ? std::vector<StepFilterEntry>::const_iterator()
+                                                                 : std::ranges::find_if (m_latest.Get()->stepFilters, [&name, address] (const StepFilterEntry & entry)
                                                                    {
                                                                        return !name.empty() ? _stricmp (entry.name.c_str(), name.c_str()) == 0
                                                                                             : entry.name.empty() && address >= entry.first && address <= entry.last;
@@ -359,15 +602,15 @@ void DebuggerWindow::AddSkipItem (const std::string & name, Word address, PaneMe
 
 
 
-    if (m_snapshot != nullptr && found != m_snapshot->stepFilters.end())
+    if (m_latest.Get() != nullptr && found != m_latest.Get()->stepFilters.end())
     {
-        items.push_back ({ PaneMenu::MakeChecked (kpszLabel), [this, entry = *found] { RunAction (DebuggerActions::GetRemoveSkip (entry, GetMode())); } });
+        items.push_back ({ PaneMenu::MakeChecked (kpszLabel), [this, entry = *found] { RunAction (RunActions::GetRemoveSkip (entry, GetMode())); } });
         return;
     }
 
     items.push_back ({ kpszLabel, [this, name, address]
     {
-        RunAction (DebuggerActions::GetSkipRoutine (name, address, GetMode()));
+        RunAction (RunActions::GetSkipRoutine (name, address, GetMode()));
         ShowSkipNotice (name.empty() ? std::format ("{:04X}", address) : name);
     } });
 }
@@ -398,7 +641,7 @@ void DebuggerWindow::ShowSkipNotice (const std::string & routine)
     }
 
     text = std::format (L"A step into {0} now steps over it.\n\nTo step into it again, click the checked Never step into this routine on its menu, "
-                        L"remove it in Debug > Step filters..., or type SKIP - {0}.", TextEncoding::NarrowToWide (routine));
+                        L"delete it in the Step filters pane, or type SKIP - {0}.", TextEncoding::NarrowToWide (routine));
 
     (void) ShowCheckMessageBox (GetRoutingHwnd(), text, L"Step filter", MB_OK | MB_ICONINFORMATION, L"Don't show this message again", isOff);
 
@@ -420,7 +663,7 @@ void DebuggerWindow::ShowSkipNotice (const std::string & routine)
 
 int DebuggerWindow::ShowCheckMessageBox (HWND owner, const std::wstring & text, const wchar_t * caption, UINT type, const std::wstring & checkLabel, bool & ioChecked)
 {
-    return DxuiMessageBox (owner, m_theme, text.c_str(), caption, type, checkLabel, ioChecked);
+    return DxuiMessageBox (owner, m_look.GetTheme(), text.c_str(), caption, type, checkLabel, ioChecked);
 }
 
 
@@ -445,7 +688,7 @@ bool DebuggerWindow::ShowColumnMenu (DxuiListView * list, POINT clientPx)
     std::vector<DxuiPopupMenuItem>             menu;
     std::vector<DxuiPopupMenuItem>             filter;
     RECT                                       bounds   = list->GetBounds();
-    int                                        column   = GetColumnAt (list, clientPx.x - bounds.left);
+    int                                        column   = DensePaneList::GetColumnAt (list, clientPx.x - bounds.left);
 
 
 
@@ -481,7 +724,7 @@ bool DebuggerWindow::ShowColumnMenu (DxuiListView * list, POINT clientPx)
     if (!filter.empty())
     {
         std::ranges::copy (filterCommands, std::back_inserter (m_menuCommands));
-        m_menuCommands.push_back (DebuggerMenuCommand::Make (L"Filter", false, [] {}));
+        m_menuCommands.push_back (DebuggerMenuCommand::Make (L"Filter", [] {}));
 
         if (!menu.empty())
         {
@@ -503,25 +746,34 @@ bool DebuggerWindow::ShowColumnMenu (DxuiListView * list, POINT clientPx)
 //
 //  DebuggerWindow::GetConsoleMenuCommands
 //
-//  The console output's rows after the edit rows: Clear, and whether the
-//  console lists the window's actions as commands.
+//  The console output's rows after the edit rows: Clear, whether the console
+//  lists the window's actions as commands, and whether its links open in File
+//  Explorer rather than Casso Explorer.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::vector<std::shared_ptr<DxuiCommand>> DebuggerWindow::GetConsoleMenuCommands()
 {
-    bool  isEchoing = m_host != nullptr && m_host->IsDebuggerEchoingActions();
+    bool  isEchoing  = m_host != nullptr && m_host->IsDebuggerEchoingActions();
+    bool  isExplorer = m_host != nullptr && m_host->IsDebuggerLinkingToFileExplorer();
 
 
 
     return
     {
-        DebuggerMenuCommand::Make (L"Clear", false, [this] { m_consolePane->GetOutput().Clear(); }),
+        DebuggerMenuCommand::Make (L"Clear", [this] { m_consolePane->GetOutput().Clear(); }),
         DebuggerMenuCommand::Make (L"Show UI actions as commands", isEchoing, [this, isEchoing]
         {
             if (m_host != nullptr)
             {
                 m_host->SetDebuggerEchoingActions (!isEchoing);
+            }
+        }),
+        DebuggerMenuCommand::Make (L"Open links in File Explorer", isExplorer, [this, isExplorer]
+        {
+            if (m_host != nullptr)
+            {
+                m_host->SetDebuggerLinkingToFileExplorer (!isExplorer);
             }
         }),
     };
@@ -564,7 +816,7 @@ void DebuggerWindow::ShowEditMenu (IDxuiControl * control, POINT clientPx, std::
             continue;
         }
 
-        m_menuCommands.push_back (DebuggerMenuCommand::Make (label, false, [this, control, command] { (void) control->InvokeCommand (command); Invalidate(); }));
+        m_menuCommands.push_back (DebuggerMenuCommand::Make (label, [this, control, command] { (void) control->InvokeCommand (command); Invalidate(); }));
         m_menuCommands.back()->accelerator = accelerator;
         m_menuCommands.back()->isEnabled   = [control, command] { bool on = false; return control->QueryCommand (command, on) && on; };
         menu.push_back (DxuiPopupMenuItem::ForCommand (m_menuCommands.back()));
@@ -581,67 +833,9 @@ void DebuggerWindow::ShowEditMenu (IDxuiControl * control, POINT clientPx, std::
         menu.push_back (DxuiPopupMenuItem::ForCommand (m_menuCommands.back()));
     }
 
-    DxuiContextMenu::Show (*GetMenuHost(), clientPx.x, clientPx.y, std::move (menu));
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DebuggerWindow::GetColumnAt
-//
-//  The columns start after the list's pane lead, so their edges are counted
-//  from there; a point in the lead is in the first column.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-int DebuggerWindow::GetColumnAt (const DxuiListView * list, int xPx)
-{
-    int  right = list->GetPaneLeadPx() - list->GetLeftPx();
-
-
-
-    for (size_t c = 0; c < list->GetColumnCount(); c++)
+    if (GetMenuHost() != nullptr)
     {
-        right += list->GetColumnEffectiveWidthPx (c);
-
-        if (xPx < right)
-        {
-            return (int) c;
-        }
-    }
-
-    return (int) list->GetColumnCount() - 1;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DebuggerWindow::AddShowInMemory
-//
-//  "Show <what> in Memory N" for every memory pane open, each resolving the
-//  same Go to text in its own pane.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void DebuggerWindow::AddShowInMemory (const std::wstring & what, const std::string & goTo, std::vector<std::pair<std::wstring, std::function<void()>>> & items)
-{
-    for (MemoryWindowPane * window : m_memoryGroup->GetOpenWindows())
-    {
-        int  id = window->GetWindowId();
-
-        items.push_back ({ std::format (L"Show {} in Memory {}", what, id), [this, id, goTo]
-        {
-            if (m_host != nullptr)
-            {
-                m_host->GoToDebuggerMemory (id, goTo);
-            }
-        } });
+        DxuiContextMenu::Show (*GetMenuHost(), clientPx.x, clientPx.y, std::move (menu));
     }
 }
 
@@ -659,7 +853,7 @@ void DebuggerWindow::AddShowInMemory (const std::wstring & what, const std::stri
 
 void DebuggerWindow::AddListMenuItems (DxuiListView * list, int row, int column, std::vector<std::pair<std::wstring, std::function<void()>>> & items)
 {
-    const DebuggerViewSnapshot  & s    = *m_snapshot;
+    const DebuggerViewSnapshot  & s    = *m_latest.Get();
     auto                          copy = [this, list] { DxuiClipboard::SetText (GetHwnd(), list->GetSelectionText()); };
 
 

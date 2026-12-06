@@ -100,7 +100,7 @@
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
-      <AdditionalDependencies>d3d11.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>d3d11.lib;winhttp.lib;wintrust.lib;crypt32.lib;runtimeobject.lib;bcrypt.lib;version.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <AdditionalLibraryDirectories>$(VCInstallDir)Auxiliary\VS\UnitTest\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Link>
   </ItemDefinitionGroup>
@@ -118,7 +118,7 @@
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
-      <AdditionalDependencies>d3d11.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>d3d11.lib;winhttp.lib;wintrust.lib;crypt32.lib;runtimeobject.lib;bcrypt.lib;version.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <OptimizeReferences>true</OptimizeReferences>
       <AdditionalLibraryDirectories>$(VCInstallDir)Auxiliary\VS\UnitTest\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
@@ -136,7 +136,7 @@
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
-      <AdditionalDependencies>d3d11.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>d3d11.lib;winhttp.lib;wintrust.lib;crypt32.lib;runtimeobject.lib;bcrypt.lib;version.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <AdditionalLibraryDirectories>$(VCInstallDir)Auxiliary\VS\UnitTest\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Link>
   </ItemDefinitionGroup>
@@ -154,7 +154,7 @@
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
-      <AdditionalDependencies>d3d11.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>d3d11.lib;winhttp.lib;wintrust.lib;crypt32.lib;runtimeobject.lib;bcrypt.lib;version.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <OptimizeReferences>true</OptimizeReferences>
       <AdditionalLibraryDirectories>$(VCInstallDir)Auxiliary\VS\UnitTest\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
@@ -172,14 +172,70 @@
     </ClCompile>
     <ClCompile Include="AutoStateSafetyTests.cpp" />
     <ClCompile Include="BasicCorpusFixtureTests.cpp" />
+    <ClCompile Include="DebuggerOpenScenarioTests.cpp" />
+    <ClCompile Include="BlockCountTests.cpp" />
+    <ClCompile Include="DiskFileCommitScenarioTests.cpp" />
+    <ClCompile Include="DiskCommandRealDiskTests.cpp" />
+    <ClCompile Include="RealDiskFixtures.cpp" />
+    <ClCompile Include="ProDosVolumeRealDiskTests.cpp" />
+    <ClCompile Include="ImageClassifierScenarioTests.cpp" />
+    <ClCompile Include="BlockModeTests.cpp" />
+    <ClCompile Include="InspectorPerformanceTests.cpp" />
+    <ClCompile Include="GutenbergTests.cpp" />
+    <ClCompile Include="TapeRecordingTests.cpp" />
+    <ClCompile Include="GameDataTests.cpp" />
+    <ClCompile Include="A2PicoCardTests.cpp" />
+    <ClCompile Include="SosTests.cpp" />
     <ClCompile Include="CatalogReproductionTest.cpp" />
+    <ClCompile Include="FileMapStockDiskTests.cpp" />
+    <ClCompile Include="FormatStampRealDiskTests.cpp" />
+    <ClCompile Include="FileSystemVerdictTests.cpp" />
+    <ClCompile Include="FullSendFileSystemCheckTests.cpp" />
     <ClCompile Include="GuestVisibleBasicTests.cpp" />
+    <ClCompile Include="GuestVisibleBasicToolsTests.cpp" />
     <ClCompile Include="GuestVisibleBootTests.cpp" />
     <ClCompile Include="GuestVisibleJoyportTests.cpp" />
     <ClCompile Include="GuestVisibleDirectBootTests.cpp" />
     <ClCompile Include="GuestVisiblePlacementTests.cpp" />
+    <ClCompile Include="GuestVisibleProDosTextTests.cpp" />
+    <ClCompile Include="CassoExplorerFileContentsTests.cpp" />
+    <ClCompile Include="CassoExplorerShellSearchTests.cpp" />
+    <ClCompile Include="WozEditRealImageTests.cpp" />
+    <ClCompile Include="ArchiveTests.cpp" />
+    <ClCompile Include="RdosTests.cpp" />
+    <ClCompile Include="Dos32Tests.cpp" />
+    <ClCompile Include="LargeVolumeTests.cpp" />
+    <ClCompile Include="CollectionScaleTests.cpp" />
+    <ClCompile Include="CassoLinkBlockTests.cpp" />
+    <ClCompile Include="CassoLinkAppleIIITests.cpp" />
+    <ClCompile Include="CassoLinkIIgsTests.cpp" />
+    <ClCompile Include="CassoLinkEthernetTests.cpp" />
+    <ClCompile Include="CassoLinkBlockEmulatorTests.cpp" />
+    <ClCompile Include="CassoLinkMame35Tests.cpp" />
+    <ClCompile Include="CassoLinkUthernetBlockTests.cpp" />
+    <ClCompile Include="CassoLinkUthernetVirtualDriveTests.cpp" />
+    <ClCompile Include="CassoLinkSosDiskTests.cpp" />
+    <ClCompile Include="CassoLinkSccTests.cpp" />
+    <ClCompile Include="CassoLinkAdtProAudioTests.cpp" />
+    <ClCompile Include="CassoLinkCassetteTests.cpp" />
+    <ClCompile Include="CassoLinkThirteenSectorTests.cpp" />
+    <ClCompile Include="NestedContainerTests.cpp" />
+    <ClCompile Include="StockDiskBootTests.cpp" />
+    <ClCompile Include="CassoLinkVirtualDriveTests.cpp" />
+    <ClCompile Include="CaptureCardDosTests.cpp" />
+    <ClCompile Include="CaptureProgramScenarioTests.cpp" />
+    <ClCompile Include="CassoLinkCaptureTests.cpp" />
+    <ClCompile Include="CassoLinkHardwareTests.cpp" />
+    <ClCompile Include="VisiCalcTests.cpp" />
+    <ClCompile Include="PartitionTests.cpp" />
+    <ClCompile Include="ResourceForkTests.cpp" />
+    <ClCompile Include="FileTypeFixtureTests.cpp" />
     <ClCompile Include="DurableCommitFileTests.cpp" />
     <ClCompile Include="FolderWatcherTests.cpp" />
+    <ClCompile Include="HostAccessJunctionTests.cpp" />
+    <ClCompile Include="SharedPrefsFileTests.cpp" />
+    <ClCompile Include="GuestVisibleDiskAccessTests.cpp" />
+    <ClCompile Include="GuestVisibleInspectorEditTests.cpp" />
     <ClCompile Include="GuestVisibleSharedImageTests.cpp" />
     <ClCompile Include="GuestVisibleFluxTests.cpp" />
     <ClCompile Include="GuestVisibleBlankTrackTests.cpp" />
@@ -189,15 +245,31 @@
     <ClCompile Include="HistoryRateTests.cpp" />
     <ClCompile Include="LongRunReplayTests.cpp" />
     <ClCompile Include="DebugEventReplayRateTests.cpp" />
+    <ClCompile Include="TraceReplayRateTests.cpp" />
     <ClCompile Include="Disk2SectorEventTests.cpp" />
+    <ClCompile Include="DiskBreakpointMachineTests.cpp" />
+    <ClCompile Include="ReverseDiskWriteTests.cpp" />
     <ClCompile Include="DiskReadProbeTests.cpp" />
     <ClCompile Include="DebugEventLogRebuildTests.cpp" />
+    <ClCompile Include="MusicDemoReplayTests.cpp" />
     <ClCompile Include="DebugEventLogScrollTests.cpp" />
     <ClCompile Include="IoLogCostTests.cpp" />
     <ClCompile Include="MachineStateCompatibilityTests.cpp" />
+    <ClCompile Include="RealPascalCpmDiskTests.cpp" />
+    <ClCompile Include="CassoLinkDosProbeTests.cpp" />
+    <ClCompile Include="CassoLinkOldApplesTests.cpp" />
+    <ClCompile Include="CassoLinkSessionScenarioTests.cpp" />
+    <ClCompile Include="CassoLinkDriveLinksTests.cpp" />
+    <ClCompile Include="CassoLinkNetworkTests.cpp" />
+    <ClCompile Include="CassoLinkSuperSerialTests.cpp" />
+    <ClCompile Include="TcpStreamTests.cpp" />
+    <ClCompile Include="CassoLinkWin32SeamTests.cpp" />
+    <ClCompile Include="HostFirewallTests.cpp" />
     <ClCompile Include="GuestVisibleApple2cSerialTests.cpp" />
     <ClCompile Include="GuestVisibleSuperSerialCardTests.cpp" />
     <ClCompile Include="GuestVisibleKermitTests.cpp" />
+    <ClCompile Include="GuestVisibleMerlinTests.cpp" />
+    <ClCompile Include="GuestVisiblePascalTests.cpp" />
     <ClCompile Include="GuestVisibleTextScreenTests.cpp" />
     <ClCompile Include="AppleMouseTests.cpp" />
     <ClCompile Include="BackwardsCompatTests.cpp" />
@@ -206,7 +278,6 @@
     <ClCompile Include="CycleReferenceTests.cpp" />
     <ClCompile Include="DebuggerCommandsDocTests.cpp" />
     <ClCompile Include="DiskAudioFetchTests.cpp" />
-    <ClCompile Include="DiskImageStoreTests.cpp" />
     <ClCompile Include="DiskReadbackTests.cpp" />
     <ClCompile Include="DormannIntegrationTests.cpp" />
     <ClCompile Include="DriveAudioMixerMechanismTests.cpp" />
@@ -215,17 +286,21 @@
     <ClCompile Include="MerlinListingSymbolTableTests.cpp" />
     <ClCompile Include="PathResolverTests.cpp" />
     <ClCompile Include="PrinterCardTests.cpp" />
-    <ClCompile Include="SharedImageTests.cpp" />
     <ClCompile Include="Win32DiskFileIoTests.cpp" />
     <ClCompile Include="Win32ImageWatcherTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\GoldenImage.cpp" />
     <ClCompile Include="..\UnitTest\ModuleSetup.cpp" />
     <ClCompile Include="..\UnitTest\TestSystemState.cpp" />
     <ClCompile Include="..\UnitTest\EhmTestHelper.cpp" />
+    <ClCompile Include="..\UnitTest\Dxui\MockDxuiTextRenderer.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\FixtureProvider.cpp" />
-    <ClCompile Include="..\UnitTest\EmuTests\GuestSession.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\DiskRunnerFixtures.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\ProDosVolumeFixtures.cpp" />
     <ClCompile Include="..\UnitTest\NetworkTests\FakeHostNetwork.cpp" />
     <ClCompile Include="..\UnitTest\NetworkTests\FakeHostSocket.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\FileMapTestImages.cpp" />
+    <ClCompile Include="..\UnitTest\Inspector\RepairFixtures.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\GuestSession.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\EmbeddedMachineJson.cpp" />
     <ClCompile Include="ExeManifestTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\TestMachine.cpp" />
@@ -237,8 +312,19 @@
     <ClCompile Include="UthernetLoopbackTests.cpp" />
     <ClCompile Include="UthernetSoftwareTests.cpp" />
     <ClCompile Include="..\UnitTest\NetworkTests\W5100Driver.cpp" />
+    <ClCompile Include="BlankProDosBootTests.cpp" />
+    <ClCompile Include="BlockDeviceBootTests.cpp" />
+    <ClCompile Include="Floppy35BootTests.cpp" />
+    <ClCompile Include="LaunchBootTests.cpp" />
+    <ClCompile Include="PickerTimingTests.cpp" />
+    <ClCompile Include="Apple2cPlusTests.cpp" />
+    <ClCompile Include="DeskModelAssetTests.cpp" />
+    <ClCompile Include="MameComparisonTests.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="EmulatorLink.h" />
+    <ClInclude Include="PacedRun.h" />
+    <ClInclude Include="RealDiskFixtures.h" />
     <ClInclude Include="Pch.h" />
   </ItemGroup>
   <ItemGroup>
@@ -250,6 +336,9 @@
     </ProjectReference>
     <ProjectReference Include="..\CassoEmuCore\CassoEmuCore.vcxproj">
       <Project>{A1B2C3D4-E5F6-4A7B-8C9D-0E1F2A3B4C5D}</Project>
+    </ProjectReference>
+    <ProjectReference Include="..\Dxui\Dxui.vcxproj">
+      <Project>{C981717F-FA2A-4AEA-9AE6-FA36152C38E5}</Project>
     </ProjectReference>
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

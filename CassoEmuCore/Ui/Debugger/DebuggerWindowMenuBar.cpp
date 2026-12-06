@@ -1,6 +1,9 @@
 #include "Pch.h"
 
 #include "Core/TextEncoding.h"
+#include "Ui/Debugger/RunActions.h"
+#include "Ui/Debugger/SessionActions.h"
+#include "Ui/Debugger/SymbolActions.h"
 #include "Core/UnicodeSymbols.h"
 #include "Debugger/SymbolTable.h"
 #include "Debugger/Source/SourcePathList.h"
@@ -8,6 +11,8 @@
 #include "Ui/Debugger/DebuggerMenuCommand.h"
 #include "Ui/Debugger/DebuggerLayout.h"
 #include "Ui/Debugger/DebuggerWindow.h"
+#include "Ui/Debugger/DebuggerFilePicker.h"
+#include "Ui/Debugger/Panes/BasicProgramController.h"
 #include "resource.h"
 #include "Ui/Debugger/BreakpointBarCommands.h"
 #include "Ui/Debugger/ToolbarLabelEntry.h"
@@ -183,7 +188,7 @@ void DebuggerWindow::SetWindowMenus()
     };
     auto  emulator = [this] (const std::wstring & label, int commandId)
     {
-        return DebuggerMenuCommand::Make (label, false, [this, commandId]
+        return DebuggerMenuCommand::Make (label, [this, commandId]
         {
             if (m_host != nullptr)
             {
@@ -197,28 +202,29 @@ void DebuggerWindow::SetWindowMenus()
     m_menuCommands.clear();
 
     //  File: what the window reads and writes.
-    add (file, DebuggerMenuCommand::Make (L"Open source file...", false, [this] { OpenSourceFile(); }));
-    add (file, DebuggerMenuCommand::Make (L"Open symbol or debug file...", false, [this] { OpenSymbolFile(); }));
+    add (file, DebuggerMenuCommand::Make (L"Open source file...", [this] { OpenSourceFile(); }));
+    add (file, DebuggerMenuCommand::Make (L"Open symbol or debug file...", [this] { m_sources->OpenSymbolFile(); }));
     AddUnloadSymbolsRow (file);
     file.push_back (DxuiPopupMenuItem::ForSeparator());
-    add (file, DebuggerMenuCommand::Make (L"Load breakpoints...", false, [this] { m_breakpointsPane->Import(); }));
-    row            = DebuggerMenuCommand::Make (L"Save breakpoints...", false, [this] { m_breakpointsPane->Export(); });
+    add (file, DebuggerMenuCommand::Make (L"Load breakpoints...", [this] { m_breakpointsPane->Import(); }));
+    row            = DebuggerMenuCommand::Make (L"Save breakpoints...", [this] { m_breakpointsPane->Export(); });
     row->isEnabled = [this] { return m_breakpointsPane->IsBarEntryEnabled (BreakpointBarCommands::kExport); };
     add (file, row);
-    add (file, DebuggerMenuCommand::Make (L"Save trace...", false, [this] { m_tracePane->Save(); }));
+    add (file, DebuggerMenuCommand::Make (L"Save trace...", [this] { m_tracePane->Save(); }));
     file.push_back (DxuiPopupMenuItem::ForSeparator());
-    row            = DebuggerMenuCommand::Make (L"Load file into memory...", false, [this] { LoadFileIntoMemory(); });
+    row            = DebuggerMenuCommand::Make (L"Load file into memory...", [this] { LoadFileIntoMemory(); });
     row->isEnabled = [this] { return IsCommandBarEntryEnabled (DebuggerCommands::kLoadFile); };
     add (file, row);
-    add (file, DebuggerMenuCommand::Make (L"Save memory to file...", false, [this] { SaveMemoryToFile(); }));
-    add (file, DebuggerMenuCommand::Make (L"Load BASIC program...", false, [this] { OpenBasicProgram(); }));
-    add (file, DebuggerMenuCommand::Make (L"Save BASIC program...", false, [this] { SaveBasicProgram(); }));
+    add (file, DebuggerMenuCommand::Make (L"Save memory to file...", [this] { SaveMemoryToFile(); }));
+    add (file, DebuggerMenuCommand::Make (L"Load BASIC program...", [this] { m_basicProgram->LoadPicked(); }));
+    add (file, DebuggerMenuCommand::Make (L"Save BASIC program...", [this] { m_basicProgram->Save(); }));
+    add (file, DebuggerMenuCommand::Make (L"Clear BASIC program...", [this] { m_basicProgram->Clear(); }));
     file.push_back (DxuiPopupMenuItem::ForSeparator());
-    add (file, DebuggerMenuCommand::Make (L"Open project...", false, [this] { OpenProject(); }));
-    add (file, DebuggerMenuCommand::Make (L"Save project as...", false, [this] { SaveProjectAs(); }));
-    add (file, DebuggerMenuCommand::Make (L"Project settings...", false, [this] { EditProjectSettings(); }));
+    add (file, DebuggerMenuCommand::Make (L"Open project...", [this] { OpenProject(); }));
+    add (file, DebuggerMenuCommand::Make (L"Save project as...", [this] { SaveProjectAs(); }));
+    add (file, DebuggerMenuCommand::Make (L"Project settings...", [this] { EditProjectSettings(); }));
     file.push_back (DxuiPopupMenuItem::ForSeparator());
-    add (file, DebuggerMenuCommand::Make (L"Close", false, [this] { PostMessageW (GetHwnd(), WM_CLOSE, 0, 0); }));
+    add (file, DebuggerMenuCommand::Make (L"Close", [this] { PostMessageW (GetHwnd(), WM_CLOSE, 0, 0); }));
 
     //  Edit: the focused control's own commands, then find in the console.
     add (edit, MakeEditMenuCommand (DxuiStandardCommand::Copy,      L"Copy",       L"Ctrl+C"));
@@ -229,7 +235,7 @@ void DebuggerWindow::SetWindowMenus()
     add (edit, MakeKeyedMenuCommand ((int) DebuggerKeySchemes::Action::FindPrevious, L"Find previous"));
 
     //  View: every debug window, the shown ones checked.
-    view = ViewMenuRows::Build (m_panes, m_snapshot.get(),
+    view = ViewMenuRows::Build (m_panes, m_latest.Get(),
                                 [this] (const std::wstring & pane)
                                 {
                                     std::optional<DebuggerKeySchemes::Action>  action = DebuggerKeySchemes::GetActionOfPane (pane);
@@ -242,13 +248,13 @@ void DebuggerWindow::SetWindowMenus()
 
     //  View ends with the arrangement put back as it first was.
     view.push_back (DxuiPopupMenuItem::ForSeparator());
-    add (view, DebuggerMenuCommand::Make (L"Reset window layout", false, [this] { ResetPaneLayout(); }));
+    add (view, DebuggerMenuCommand::Make (L"Reset window layout", [this] { ResetPaneLayout(); }));
 
     //  Debug: running and stopping, the steps and how they step. The
     //  machine's own restarts are in Machine.
     add (debug, MakeKeyedMenuCommand (DebuggerCommands::kRun,   L"Run"));
     add (debug, MakeKeyedMenuCommand (DebuggerCommands::kPause, L"Break"));
-    add (debug, DebuggerMenuCommand::Make (L"Detach", false, [this] { Detach(); }));
+    add (debug, DebuggerMenuCommand::Make (L"Detach", [this] { Detach(); }));
     debug.push_back (DxuiPopupMenuItem::ForSeparator());
     add (debug, MakeKeyedMenuCommand (DebuggerCommands::kStepInto,    L"Step into"));
     add (debug, MakeKeyedMenuCommand (DebuggerCommands::kStepOver,    L"Step over"));
@@ -256,7 +262,7 @@ void DebuggerWindow::SetWindowMenus()
     add (debug, MakeKeyedMenuCommand (DebuggerCommands::kRunToCursor, L"Run to cursor"));
     add (debug, MakeKeyedMenuCommand (DebuggerCommands::kRunFrame,    L"Run one frame"));
 
-    row = DebuggerMenuCommand::Make (L"Show beam on screen", false, [this]
+    row = DebuggerMenuCommand::Make (L"Show beam on screen", [this]
     {
         if (m_host != nullptr)
         {
@@ -275,21 +281,21 @@ void DebuggerWindow::SetWindowMenus()
     add (debug, MakeKeyedMenuCommand (DebuggerCommands::kGoLive,          L"Go live"));
     debug.push_back (DxuiPopupMenuItem::ForSeparator());
 
-    row = DebuggerMenuCommand::Make (L"Step by source line", false, [this]
+    row = DebuggerMenuCommand::Make (L"Step by source line", [this]
     {
-        if (m_host != nullptr && m_snapshot != nullptr && m_snapshot->source.has_value())
+        if (m_host != nullptr && m_latest.Get() != nullptr && m_latest.Get()->source.has_value())
         {
-            RunAction (DebuggerActions::GetSourceStepping (!m_snapshot->source->stepBySource, m_snapshot->mode));
+            RunAction (RunActions::GetSourceStepping (!m_latest.Get()->source->stepBySource, m_latest.Get()->mode));
         }
     });
-    row->isEnabled = [this] { return m_snapshot != nullptr && m_snapshot->source.has_value(); };
-    row->isChecked = [this] { return m_snapshot != nullptr && m_snapshot->source.has_value() && m_snapshot->source->stepBySource; };
+    row->isEnabled = [this] { return m_latest.Get() != nullptr && m_latest.Get()->source.has_value(); };
+    row->isChecked = [this] { return m_latest.Get() != nullptr && m_latest.Get()->source.has_value() && m_latest.Get()->source->stepBySource; };
     add (debug, row);
 
     row            = MakeKeyedMenuCommand (DebuggerCommands::kTrace, L"Trace");
-    row->isChecked = [this] { return m_snapshot != nullptr && m_snapshot->trace.isOn; };
+    row->isChecked = [this] { return m_latest.Get() != nullptr && m_latest.Get()->trace.isOn; };
     add (debug, row);
-    add (debug, DebuggerMenuCommand::Make (L"Step filters...", false, [this] { EditStepFilters(); }));
+    add (debug, DebuggerMenuCommand::Make (L"Step filters", [this] { ShowPane (DebuggerLayout::kStepFilters); }));
 
     //  Machine: the machine's own restarts. The main window's Restart under
     //  debugger is not here: with the debugger open, it is Power cycle.
@@ -317,7 +323,7 @@ void DebuggerWindow::SetWindowMenus()
         }));
     }
 
-    row = DebuggerMenuCommand::Make (L"Keyboard scheme", false, [] {});
+    row = DebuggerMenuCommand::Make (L"Keyboard scheme", [] {});
     m_menuCommands.push_back (row);
     tools.push_back (DxuiPopupMenuItem::ForSubmenu (row, std::move (schemes)));
 
@@ -332,6 +338,7 @@ void DebuggerWindow::SetWindowMenus()
         row = DebuggerMenuCommand::Make (choice.label, current, [this, name]
         {
             m_themeBeforePreview.reset();
+            UnpinMenuFont();
 
             if (m_host != nullptr)
             {
@@ -345,13 +352,13 @@ void DebuggerWindow::SetWindowMenus()
         add (themes, row);
     }
 
-    row = DebuggerMenuCommand::Make (L"Theme", false, [] {});
+    row = DebuggerMenuCommand::Make (L"Theme", [] {});
     m_menuCommands.push_back (row);
     tools.push_back (DxuiPopupMenuItem::ForSubmenu (row, std::move (themes)));
 
     //  Tools: the settings that have no place in a menu of their own.
     tools.push_back (DxuiPopupMenuItem::ForSeparator());
-    add (tools, DebuggerMenuCommand::Make (L"Options...", false, [this] { OpenOptions(); }));
+    add (tools, DebuggerMenuCommand::Make (L"Options...", [this] { OpenOptions(); }));
 
     m_menuBarItems =
     {
@@ -377,8 +384,9 @@ void DebuggerWindow::SetWindowMenus()
 //
 //  DebuggerWindow::AddUnloadSymbolsRow
 //
-//  File's Unload symbol file: a row for each symbol or debug file loaded,
-//  which clears its table as SYM<table> CLEAR does; disabled with none loaded.
+//  File's Unload symbol or debug file: a row for each file loaded, which
+//  clears its table as SYM<table> CLEAR does, or for the debug file unloads
+//  it and its symbols as SRC CLEAR does; disabled with none loaded.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -386,21 +394,29 @@ void DebuggerWindow::AddUnloadSymbolsRow (std::vector<DxuiPopupMenuItem> & file)
 {
     std::vector<DxuiPopupMenuItem>  files;
     std::shared_ptr<DxuiCommand>    row;
+    std::wstring                    debugFile;
 
 
+
+    if (m_latest.Get() != nullptr && m_latest.Get()->source.has_value())
+    {
+        debugFile = std::filesystem::path (m_latest.Get()->source->debugFilePath).filename().wstring();
+    }
 
     for (const DebuggerViewSnapshot::SymbolTableRow & table : GetLoadedSymbolTables())
     {
-        row = DebuggerMenuCommand::Make (TextEncoding::NarrowToWide (table.origins.back()), false, [this, name = table.name]
+        bool  isDebugFile = !debugFile.empty() && std::filesystem::path (TextEncoding::NarrowToWide (table.origins.back())).filename().wstring() == debugFile;
+
+        row = DebuggerMenuCommand::Make (TextEncoding::NarrowToWide (table.origins.back()), [this, name = table.name, isDebugFile]
         {
-            RunAction (DebuggerActions::GetClearSymbols (SymbolTable::ToUpper (name), GetMode()));
+            RunAction (isDebugFile ? SymbolActions::GetUnloadDebugFile (GetMode()) : SymbolActions::GetClearSymbols (SymbolTable::ToUpper (name), GetMode()));
         });
 
         m_menuCommands.push_back (row);
         files.push_back (DxuiPopupMenuItem::ForCommand (row));
     }
 
-    row = DebuggerMenuCommand::Make (L"Unload symbol file", false, [] {});
+    row = DebuggerMenuCommand::Make (L"Unload symbol or debug file", [] {});
     m_menuCommands.push_back (row);
 
     if (files.empty())
@@ -432,12 +448,12 @@ std::vector<DebuggerViewSnapshot::SymbolTableRow> DebuggerWindow::GetLoadedSymbo
 
 
 
-    if (m_snapshot == nullptr || m_snapshot->symbols == nullptr)
+    if (m_latest.Get() == nullptr || m_latest.Get()->symbols == nullptr)
     {
         return loaded;
     }
 
-    for (const DebuggerViewSnapshot::SymbolTableRow & table : m_snapshot->symbols->tables)
+    for (const DebuggerViewSnapshot::SymbolTableRow & table : m_latest.Get()->symbols->tables)
     {
         if (SymbolsPane::IsUserTable (table.id) && !table.origins.empty())
         {
@@ -478,7 +494,7 @@ void DebuggerWindow::OpenOptions()
     current.reverse     = m_host->GetReverseOptions();
     current.disassembly = m_code->GetOptions();
 
-    chosen = DebuggerOptionsSheet::Ask (GetHwnd(), m_theme, current, (m_snapshot != nullptr) ? m_snapshot->history : HistoryStatus());
+    chosen = DebuggerOptionsSheet::Ask (GetHwnd(), m_look.GetTheme(), current, (m_latest.Get() != nullptr) ? m_latest.Get()->history : HistoryStatus());
 
     if (!chosen.has_value())
     {
@@ -490,7 +506,7 @@ void DebuggerWindow::OpenOptions()
     m_code->SetOptions (chosen->disassembly);
     m_host->SetDebuggerDisassemblyOptions (m_code->GetOptions().ToText());
 
-    for (view = 0; view < DebuggerViewState::kMaxCodeViews && m_snapshot != nullptr; view++)
+    for (view = 0; view < DebuggerViewState::kMaxCodeViews && m_latest.Get() != nullptr; view++)
     {
         ApplyCodeView (view);
     }
@@ -513,15 +529,66 @@ void DebuggerWindow::OpenOptions()
 
 void DebuggerWindow::PreviewTheme (const std::string & name)
 {
-    if (!m_themeBeforePreview.has_value())
+    if (!m_themeBeforePreview.has_value() && m_typographyInForce != nullptr)
     {
         m_themeBeforePreview = m_themeName;
+        m_menuTypography     = *m_typographyInForce;
     }
+
+    PinMenuFont();
 
     if (name != m_themeName)
     {
         ApplyTheme (name);
     }
+
+    if (GetPopupHost() != nullptr)
+    {
+        GetPopupHost()->MarkPopupsDirty();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::PinMenuFont
+//
+//  The menus open when the preview began, and those opened during it, are
+//  measured and drawn in a copy of the typography the menus opened with, so
+//  the preview's face doesn't change the menus' text.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebuggerWindow::PinMenuFont()
+{
+    if (GetPopupHost() != nullptr && !m_isMenuFontPinned)
+    {
+        GetPopupHost()->PinPopupTypography (&m_menuTypography);
+        m_isMenuFontPinned = true;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::UnpinMenuFont
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebuggerWindow::UnpinMenuFont()
+{
+    if (GetPopupHost() != nullptr && m_isMenuFontPinned)
+    {
+        GetPopupHost()->PinPopupTypography (nullptr);
+    }
+
+    m_isMenuFontPinned = false;
 }
 
 
@@ -548,6 +615,7 @@ void DebuggerWindow::EndThemePreview()
         return;
     }
 
+    UnpinMenuFont();
     restore = *m_themeBeforePreview;
     m_themeBeforePreview.reset();
 
@@ -738,43 +806,6 @@ void DebuggerWindow::ResetPaneLayout()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DebuggerWindow::PickFileToOpen
-//
-//  The picker opens in the folder of the file picked last for this kind,
-//  saved with the window's state, rather than in the folder of whatever
-//  file Casso opened last.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-HRESULT DebuggerWindow::PickFileToOpen (const std::string & kind, FileDialogSpec spec, std::filesystem::path & chosen, bool & picked)
-{
-    HRESULT      hr  = S_OK;
-    std::string  key = "folder." + kind;
-
-
-
-    CBRAEx (m_host != nullptr, E_UNEXPECTED);
-
-    spec.initialFolder = SourcePathList::Utf8ToWide (m_host->GetDebuggerWindowState (key));
-
-    hr = m_host->GetHostDialogs().PickFileToOpen (GetHwnd(), spec, chosen, picked);
-    CHR (hr);
-
-    if (picked)
-    {
-        m_host->SetDebuggerWindowState (key, SourcePathList::WideToUtf8 (chosen.parent_path().wstring()));
-    }
-
-Error:
-    return hr;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  DebuggerWindow::OpenSourceFile
 //
 //  A source file the user picks, opened as a dropped source is: matched
@@ -795,51 +826,12 @@ void DebuggerWindow::OpenSourceFile()
 
     spec.filters = { { L"Source files", L"*.s;*.asm;*.a65;*.inc;*.a;*.src;*.mac;*.65s;*.s65" }, { L"All files", L"*.*" } };
 
-    hr = PickFileToOpen ("source", spec, chosen, picked);
+    hr = DebuggerFilePicker::PickToOpen (m_host, GetHwnd(), "source", spec, chosen, picked);
     CHR (hr);
 
     BAIL_OUT_IF (!picked, S_OK);
 
     m_sources->OpenSourcePath (chosen.wstring());
-
-Error:
-    return;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DebuggerWindow::OpenSymbolFile
-//
-//  SYM LOAD of a debug or symbol file the user picks, in AppleWin's words
-//  whatever the console's dialect. A source given is matched against it once
-//  it loads.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void DebuggerWindow::OpenSymbolFile (const std::wstring & thenShow)
-{
-    HRESULT                hr     = S_OK;
-    FileDialogSpec         spec;
-    std::filesystem::path  chosen;
-    bool                   picked = false;
-
-
-
-    BAIL_OUT_IF (m_host == nullptr, S_OK);
-
-    spec.filters = { { L"Debug and symbol files", L"*.dbg;*.sym" }, { L"All files", L"*.*" } };
-
-    hr = PickFileToOpen ("symbols", spec, chosen, picked);
-    CHR (hr);
-
-    BAIL_OUT_IF (!picked, S_OK);
-
-    RunAction (DebuggerActions::GetLoadSymbols (TextEncoding::WideToNarrow (chosen.wstring()), GetMode()));
-    m_sources->SetPendingLoose (thenShow);
 
 Error:
     return;
@@ -875,7 +867,7 @@ void DebuggerWindow::LoadFileIntoMemory()
 
     spec.filters = { { L"Binary and hex files", L"*.bin;*.b;*.obj;*.hex;*.ihx;*.s19;*.srec;*.as" }, { L"All files", L"*.*" } };
 
-    hr = PickFileToOpen ("load", spec, chosen, picked);
+    hr = DebuggerFilePicker::PickToOpen (m_host, GetHwnd(), "load", spec, chosen, picked);
     CHR (hr);
 
     BAIL_OUT_IF (!picked, S_OK);
@@ -949,108 +941,6 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DebuggerWindow::LoadBasicProgram
-//
-//  With no BASIC pane open the snapshot has no program to look at, so the
-//  message box opens then too.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void DebuggerWindow::LoadBasicProgram (const std::wstring & path)
-{
-    bool          isKnownEmpty = m_snapshot != nullptr && m_snapshot->basic.has_value() && (!m_snapshot->basic->hasProgram || m_snapshot->basic->lines.empty());
-    std::wstring  name         = std::filesystem::path (path).filename().wstring();
-
-
-
-    if (!isKnownEmpty &&
-        ShowMessageBox (GetHwnd(), std::format (L"Replace the BASIC program in memory with {}?", name), L"Load BASIC program", MB_YESNO | MB_ICONQUESTION) != IDYES)
-    {
-        return;
-    }
-
-    RunAction (DebuggerActions::GetLoadBasic (SourcePathList::WideToUtf8 (path), GetMode()));
-    ShowPane  (DebuggerLayout::kBasicProgram);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DebuggerWindow::OpenBasicProgram
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void DebuggerWindow::OpenBasicProgram()
-{
-    HRESULT                hr     = S_OK;
-    FileDialogSpec         spec;
-    std::filesystem::path  chosen;
-    bool                   picked = false;
-
-
-
-    spec.filters = { { L"Applesoft listings", L"*.bas" }, { L"Text files", L"*.txt" }, { L"All files", L"*.*" } };
-
-    hr = PickFileToOpen ("basic", spec, chosen, picked);
-    CHR (hr);
-
-    BAIL_OUT_IF (!picked, S_OK);
-
-    LoadBasicProgram (chosen.wstring());
-
-Error:
-    return;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DebuggerWindow::SaveBasicProgram
-//
-//  In the folder of the listing loaded or saved last.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void DebuggerWindow::SaveBasicProgram()
-{
-    HRESULT                hr     = S_OK;
-    FileDialogSpec         spec;
-    std::filesystem::path  chosen;
-    bool                   picked = false;
-
-
-
-    BAIL_OUT_IF (m_host == nullptr, S_OK);
-
-    spec.filters          = { { L"Applesoft listings", L"*.bas" }, { L"All files", L"*.*" } };
-    spec.defaultExtension = L"bas";
-    spec.defaultFileName  = L"program.bas";
-    spec.initialFolder    = SourcePathList::Utf8ToWide (m_host->GetDebuggerWindowState ("folder.basic"));
-
-    hr = m_host->GetHostDialogs().PickFileToSave (GetHwnd(), spec, chosen, picked);
-    CHR (hr);
-
-    BAIL_OUT_IF (!picked, S_OK);
-
-    m_host->SetDebuggerWindowState ("folder.basic", SourcePathList::WideToUtf8 (chosen.parent_path().wstring()));
-    RunAction (DebuggerActions::GetSaveBasic (SourcePathList::WideToUtf8 (chosen.wstring()), GetMode()));
-
-Error:
-    return;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  DebuggerWindow::RunTextDialog
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1058,7 +948,7 @@ Error:
 std::optional<std::wstring> DebuggerWindow::RunTextDialog (const std::wstring & title, const std::wstring & label, const std::wstring & placeholder,
                                                            TextDialog::CheckFn check)
 {
-    return TextDialog::RunModal (GetRoutingHwnd(), m_theme, title, label, placeholder, std::move (check));
+    return TextDialog::RunModal (GetRoutingHwnd(), m_look.GetTheme(), title, label, placeholder, std::move (check));
 }
 
 
@@ -1071,9 +961,9 @@ std::optional<std::wstring> DebuggerWindow::RunTextDialog (const std::wstring & 
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::optional<Byte> DebuggerWindow::RunByteDialog (const std::wstring & title, const std::wstring & label)
+std::optional<Byte> DebuggerWindow::RunByteDialog (const std::wstring & title, const std::wstring & label, const std::wstring & description)
 {
-    return ByteDialog::RunModal (GetRoutingHwnd(), m_theme, title, label);
+    return ByteDialog::RunModal (GetRoutingHwnd(), m_look.GetTheme(), title, label, description);
 }
 
 
@@ -1088,7 +978,7 @@ std::optional<Byte> DebuggerWindow::RunByteDialog (const std::wstring & title, c
 
 std::optional<MemoryFileDialog::Fields> DebuggerWindow::RunMemoryFileDialog (const std::wstring & path, bool isSave, const MemoryFileDialog::Fields & initial)
 {
-    return MemoryFileDialog::RunModal (GetRoutingHwnd(), m_theme, path, isSave, initial);
+    return MemoryFileDialog::RunModal (GetRoutingHwnd(), m_look.GetTheme(), path, isSave, initial);
 }
 
 

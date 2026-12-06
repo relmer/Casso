@@ -35,6 +35,7 @@ struct MachineChromeFacts
     bool          hasBankedSystemRom     = false;
     bool          isSlotless             = false;
     int           attachedDiskIiDrives   = 0;
+    int           diskPortFloppies       = 0;
     bool          externalDriveConnected = false;
     std::wstring  displayName;
 
@@ -46,13 +47,15 @@ struct MachineChromeFacts
     //  was and the call returns false.
     static bool                TryCapture (MachineHost & host, const bool & externalDriveConnected, MachineChromeFacts & facts);
 
-    //  Whether the machine's second drive is shown: on a machine with a
-    //  banked system ROM, the //c, when its external drive is connected;
-    //  elsewhere, when the Disk II card has a drive on each connector.
+    //  Whether the machine's second drive is shown: on a //c, when its
+    //  external drive is connected; on a //c Plus, when its disk port has two
+    //  5.25-inch drives; elsewhere, when the Disk II card has a drive on each
+    //  connector.
     bool  ShouldShowExternalDrive () const;
 
-    //  How many drives the desk scene draws: none without a controller; the
-    //  internal drive and the external one when shown on a slotless machine;
-    //  otherwise the drives attached to the card.
+    //  How many drives the desk scene draws: none without a controller; on a
+    //  slotless machine, the internal drive and the external one when shown,
+    //  or with no internal drive the disk port's 5.25-inch drives; otherwise
+    //  the drives attached to the card.
     int   GetDeskSceneDriveCount  () const;
 };

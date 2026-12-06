@@ -1,15 +1,38 @@
 #include "Pch.h"
 
 #include "Machines/Apple2/Common/VolumeImage.h"
+#include "Devices/Disk/DiskImage.h"
+#include "Machines/Apple2/Common/Denibblizer.h"
+#include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/NibbleImageCodec.h"
-#include "Machines/Apple2/Common/NibblizationLayer.h"
+#include "Machines/Apple2/Common/TrackstarImageCodec.h"
+#include "Machines/Apple2/Common/CpmVolume.h"
+#include "Machines/Apple2/Common/Dos33Geometry.h"
 #include "Machines/Apple2/Common/Dos33Skeleton.h"
+#include "Machines/Apple2/Common/Dos33Volume.h"
+#include "Machines/Apple2/Common/HfsVolume.h"
+#include "Machines/Apple2/Common/HfsWriter.h"
+#include "Machines/Apple2/Common/GutenbergVolume.h"
+#include "Machines/Apple2/Common/PascalVolume.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
-#include "Devices/Disk/DiskImageStore.h"
+#include "Machines/Apple2/Common/ProDosVolume.h"
+#include "Machines/Apple2/Common/RdosVolume.h"
+#include "Machines/Apple2/Common/SectorDecodeCache.h"
+#include "Machines/Apple2/Common/SectorDecodeReport.h"
+#include "Machines/Apple2/Common/SectorInterleave.h"
+#include "Machines/Apple2/Common/ThirteenSectorCodec.h"
+#include "Devices/Disk/Store/DiskSourceFormat.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 #include "Machines/Apple2/Common/TrackWritability.h"
 #include "Machines/Apple2/Common/SectorDecodeReport.h"
 #include "Devices/Disk/SectorFieldWriter.h"
+#include "Devices/Disk/Containers/TwoImgContainer.h"
+#include "Devices/Disk/Containers/DiskCopy42Container.h"
+#include "Devices/Disk/Archives/ArchiveVolume.h"
+#include "Devices/Tape/TapeRecordingVolume.h"
+#include "Machines/Apple2/Common/InfocomVolume.h"
+#include "Devices/Disk/Archives/GzipFile.h"
+#include "Devices/Disk/Partitions/HybridVolume.h"
 
 
 
@@ -29,21 +52,21 @@
 
 void VolumeImage::ProDosFileToDosLogical (const vector<Byte> & fileBytes, vector<Byte> & outSectors)
 {
-    const size_t  kSectorBytes = (size_t) NibblizationLayer::kSectorByteSize;
+    const size_t  kSectorBytes = (size_t) NibbleFormat::kSectorByteSize;
     int           track        = 0;
     int           logical      = 0;
 
 
 
-    outSectors.assign ((size_t) NibblizationLayer::kImageByteSize, 0);
+    outSectors.assign ((size_t) NibbleFormat::kImageByteSize, 0);
 
-    for (track = 0; track < NibblizationLayer::kTrackCount; track++)
+    for (track = 0; track < NibbleFormat::kTrackCount; track++)
     {
-        for (logical = 0; logical < NibblizationLayer::kSectorsPerTrack; logical++)
+        for (logical = 0; logical < NibbleFormat::kSectorsPerTrack; logical++)
         {
-            size_t  from = ((size_t) track * NibblizationLayer::kSectorsPerTrack
-                         + (size_t) NibblizationLayer::GetPoFileIndexForDosLogicalSector (logical)) * kSectorBytes;
-            size_t  to   = ((size_t) track * NibblizationLayer::kSectorsPerTrack
+            size_t  from = ((size_t) track * NibbleFormat::kSectorsPerTrack
+                         + (size_t) SectorInterleave::GetPoFileIndexForDosLogicalSector (logical)) * kSectorBytes;
+            size_t  to   = ((size_t) track * NibbleFormat::kSectorsPerTrack
                          + (size_t) logical) * kSectorBytes;
 
             std::copy (fileBytes.begin() + (ptrdiff_t) from,
@@ -65,22 +88,22 @@ void VolumeImage::ProDosFileToDosLogical (const vector<Byte> & fileBytes, vector
 
 void VolumeImage::DosLogicalToProDosFile (const vector<Byte> & sectors, vector<Byte> & outFileBytes)
 {
-    const size_t  kSectorBytes = (size_t) NibblizationLayer::kSectorByteSize;
+    const size_t  kSectorBytes = (size_t) NibbleFormat::kSectorByteSize;
     int           track        = 0;
     int           logical      = 0;
 
 
 
-    outFileBytes.assign ((size_t) NibblizationLayer::kImageByteSize, 0);
+    outFileBytes.assign ((size_t) NibbleFormat::kImageByteSize, 0);
 
-    for (track = 0; track < NibblizationLayer::kTrackCount; track++)
+    for (track = 0; track < NibbleFormat::kTrackCount; track++)
     {
-        for (logical = 0; logical < NibblizationLayer::kSectorsPerTrack; logical++)
+        for (logical = 0; logical < NibbleFormat::kSectorsPerTrack; logical++)
         {
-            size_t  from = ((size_t) track * NibblizationLayer::kSectorsPerTrack
+            size_t  from = ((size_t) track * NibbleFormat::kSectorsPerTrack
                          + (size_t) logical) * kSectorBytes;
-            size_t  to   = ((size_t) track * NibblizationLayer::kSectorsPerTrack
-                         + (size_t) NibblizationLayer::GetPoFileIndexForDosLogicalSector (logical)) * kSectorBytes;
+            size_t  to   = ((size_t) track * NibbleFormat::kSectorsPerTrack
+                         + (size_t) SectorInterleave::GetPoFileIndexForDosLogicalSector (logical)) * kSectorBytes;
 
             std::copy (sectors.begin() + (ptrdiff_t) from,
                        sectors.begin() + (ptrdiff_t) (from + kSectorBytes),
@@ -148,12 +171,15 @@ HRESULT VolumeImage::Load (
     SectorDecodeReport   & outReport,
     MountDiagnosis       & outDiagnosis)
 {
-    HRESULT     hr      = S_OK;
-    DiskFormat  format  = DiskFormat::Dsk;
-    size_t      size    = fileBytes.size();
-    bool        sized   = false;
-    bool        hasData = size != 0;
-    DiskImage   image;
+    HRESULT             hr       = S_OK;
+    DiskFormat          format   = DiskFormat::Dsk;
+    size_t              size     = fileBytes.size();
+    bool                sized    = false;
+    bool                hasData  = size != 0;
+    bool                thirteen = IsThirteenSectorFile (path);
+    ImageContainerKind  kind     = ImageContainer::GetKind (path, size);
+    HRESULT             hrFormat = DiskSourceFormat::GetSourceFormatByExtension (path, format);
+    DiskImage           image;
 
 
 
@@ -162,7 +188,37 @@ HRESULT VolumeImage::Load (
     outDiagnosis              = MountDiagnosis();
     outDiagnosis.fileByteSize = size;
 
-    hr = DiskImageStore::GetSourceFormatByExtension (path, format);
+    //  An archive on an image is often stored with no extension, as NOTES
+    //  with ShrinkIt's type, so its bytes select its format.
+    if (kind == ImageContainerKind::None && !thirteen && FAILED (hrFormat) && ArchiveVolume::IsArchive (fileBytes))
+    {
+        kind = ImageContainerKind::Archive;
+    }
+
+    if (kind != ImageContainerKind::None)
+    {
+        hr = LoadContainer (kind, fileBytes, std::filesystem::path (path).replace_extension().string(), outSectors, outReport, outDiagnosis);
+        CHR (hr);
+
+        BAIL_OUT_IF (true, S_OK);
+    }
+
+    //  A .d13 file is the 13-sector buffer itself.
+    if (thirteen)
+    {
+        sized = size == ThirteenSectorCodec::kImageByteSize;
+
+        CBRFEx (hasData, HRESULT_FROM_WIN32 (ERROR_BAD_LENGTH),
+                outDiagnosis.failure = MountFailure::EmptyFile);
+        CBRFEx (sized, HRESULT_FROM_WIN32 (ERROR_BAD_LENGTH),
+                outDiagnosis.failure = MountFailure::WrongSizeForFormat);
+
+        outSectors = fileBytes;
+
+        BAIL_OUT_IF (true, S_OK);
+    }
+
+    hr = DiskSourceFormat::GetSourceFormatByExtension (path, format);
     CHRF (hr, outDiagnosis.failure = MountFailure::UnknownExtension);
 
     outDiagnosis.format = format;
@@ -170,22 +226,31 @@ HRESULT VolumeImage::Load (
     CBRFEx (hasData, HRESULT_FROM_WIN32 (ERROR_BAD_LENGTH),
             outDiagnosis.failure = MountFailure::EmptyFile);
 
-    if (format == DiskFormat::Woz || format == DiskFormat::Nib)
+    //  The same bytes decode the same way, so a decode already made is reused.
+    if (IsBitStreamFormat (format) && SectorDecodeCache::Find (fileBytes, hr, outSectors, outReport))
     {
-        hr = LoadBitStream (format, fileBytes, image);
-        CHRF (hr, outDiagnosis = DiskImageStore::ClassifyLoadFailure (format, fileBytes));
-
-        //  The sector decode DOES happen here, unlike on the emulator's flush
-        //  path: these callers address files and sectors, so a track that will
-        //  not decode is a track they cannot act on. Its refusal is the strict
-        //  one, and correctly so.
-        hr = NibblizationLayer::Denibblize (image, DiskFormat::Dsk, outSectors, outReport);
         CHRF (hr, outDiagnosis.failure = MountFailure::Unrecognized);
 
         BAIL_OUT_IF (true, S_OK);
     }
 
-    sized = size == (size_t) NibblizationLayer::kImageByteSize;
+    if (IsBitStreamFormat (format))
+    {
+        hr = LoadBitStream (format, fileBytes, image);
+        CHRF (hr, outDiagnosis = DiskSourceFormat::ClassifyLoadFailure (format, fileBytes));
+
+        //  The sector decode DOES happen here, unlike on the emulator's flush
+        //  path: these callers address files and sectors, so a track that will
+        //  not decode is a track they cannot act on. Its refusal is the strict
+        //  one, and correctly so.
+        hr = DenibblizeBitStream (image, outSectors, outReport);
+        SectorDecodeCache::Store (fileBytes, hr, outSectors, outReport);
+        CHRF (hr, outDiagnosis.failure = MountFailure::Unrecognized);
+
+        BAIL_OUT_IF (true, S_OK);
+    }
+
+    sized = size == (size_t) NibbleFormat::kImageByteSize;
 
     // ERROR_BAD_LENGTH rather than E_INVALIDARG, which in this tree marks a
     // coding error and asserts. A file the user named is not a coding error
@@ -224,10 +289,10 @@ void VolumeImage::CollectChangedTracks (
     const vector<Byte>  & editedSectors,
     vector<int>         & outTracks)
 {
-    const size_t  kTrackBytes = (size_t) NibblizationLayer::kSectorsPerTrack
-                              * (size_t) NibblizationLayer::kSectorByteSize;
+    const size_t  kTrackBytes = (size_t) NibbleFormat::kSectorsPerTrack
+                              * (size_t) NibbleFormat::kSectorByteSize;
     int           track       = 0;
-    size_t        needed      = (size_t) NibblizationLayer::kImageByteSize;
+    size_t        needed      = (size_t) NibbleFormat::kImageByteSize;
 
 
 
@@ -238,7 +303,7 @@ void VolumeImage::CollectChangedTracks (
         return;
     }
 
-    for (track = 0; track < NibblizationLayer::kTrackCount; track++)
+    for (track = 0; track < NibbleFormat::kTrackCount; track++)
     {
         size_t  base = (size_t) track * kTrackBytes;
         bool    same = std::equal (priorSectors.begin()  + (ptrdiff_t) base,
@@ -271,7 +336,7 @@ void VolumeImage::CollectSectorWrites (
     const vector<Byte>   & editedSectors,
     vector<SectorWrite>  & outWrites)
 {
-    size_t       needed   = static_cast<size_t> (NibblizationLayer::kImageByteSize);
+    size_t       needed   = static_cast<size_t> (NibbleFormat::kImageByteSize);
     int          track    = 0;
     int          physical = 0;
     size_t       base     = 0;
@@ -286,15 +351,15 @@ void VolumeImage::CollectSectorWrites (
         return;
     }
 
-    for (track = 0; track < NibblizationLayer::kTrackCount; track++)
+    for (track = 0; track < NibbleFormat::kTrackCount; track++)
     {
-        for (physical = 0; physical < NibblizationLayer::kSectorsPerTrack; physical++)
+        for (physical = 0; physical < NibbleFormat::kSectorsPerTrack; physical++)
         {
-            base = (static_cast<size_t> (track) * NibblizationLayer::kSectorsPerTrack
-                 + static_cast<size_t> (NibblizationLayer::GetDosFileIndexForPhysicalSector (physical)))
-                 * NibblizationLayer::kSectorByteSize;
+            base = (static_cast<size_t> (track) * NibbleFormat::kSectorsPerTrack
+                 + static_cast<size_t> (SectorInterleave::GetDosFileIndexForPhysicalSector (physical)))
+                 * NibbleFormat::kSectorByteSize;
 
-            if (std::equal (priorSectors.begin() + base, priorSectors.begin() + base + NibblizationLayer::kSectorByteSize, editedSectors.begin() + base))
+            if (std::equal (priorSectors.begin() + base, priorSectors.begin() + base + NibbleFormat::kSectorByteSize, editedSectors.begin() + base))
             {
                 continue;
             }
@@ -302,7 +367,7 @@ void VolumeImage::CollectSectorWrites (
             write        = SectorWrite();
             write.track  = track;
             write.sector = static_cast<Byte> (physical);
-            std::copy (editedSectors.begin() + base, editedSectors.begin() + base + NibblizationLayer::kSectorByteSize, write.bytes.begin());
+            std::copy (editedSectors.begin() + base, editedSectors.begin() + base + NibbleFormat::kSectorByteSize, write.bytes.begin());
 
             outWrites.push_back (write);
         }
@@ -350,21 +415,40 @@ HRESULT VolumeImage::Save (
     vector<Byte>        & outFileBytes,
     std::string         & outRefusalReason)
 {
-    HRESULT     hr     = S_OK;
-    DiskFormat  format = DiskFormat::Dsk;
-    bool        sized  = editedSectors.size() == (size_t) NibblizationLayer::kImageByteSize;
+    HRESULT             hr       = S_OK;
+    DiskFormat          format   = DiskFormat::Dsk;
+    bool                thirteen = editedSectors.size() == ThirteenSectorCodec::kImageByteSize;
+    bool                sized    = thirteen || editedSectors.size() == (size_t) NibbleFormat::kImageByteSize;
+    ImageContainerKind  kind     = ImageContainer::GetKind (path, originalFileBytes.size());
 
 
 
     outFileBytes.clear();
     outRefusalReason.clear();
 
+    if (kind != ImageContainerKind::None)
+    {
+        hr = SaveContainer (kind, originalFileBytes, std::filesystem::path (path).replace_extension().string(), editedSectors, outFileBytes, outRefusalReason);
+        CHR (hr);
+
+        BAIL_OUT_IF (true, S_OK);
+    }
+
     CBRAEx (sized, E_INVALIDARG);
 
-    hr = DiskImageStore::GetSourceFormatByExtension (path, format);
+    if (IsThirteenSectorFile (path))
+    {
+        CBREx (thirteen, HRESULT_FROM_WIN32 (ERROR_BAD_LENGTH));
+
+        outFileBytes = editedSectors;
+
+        BAIL_OUT_IF (true, S_OK);
+    }
+
+    hr = DiskSourceFormat::GetSourceFormatByExtension (path, format);
     CHR (hr);
 
-    if (format == DiskFormat::Woz || format == DiskFormat::Nib)
+    if (IsBitStreamFormat (format))
     {
         hr = SaveBitStream (format, originalFileBytes, editedSectors,
                             outFileBytes, outRefusalReason);
@@ -373,7 +457,7 @@ HRESULT VolumeImage::Save (
         BAIL_OUT_IF (true, S_OK);
     }
 
-    sized = originalFileBytes.size() == (size_t) NibblizationLayer::kImageByteSize;
+    sized = !thirteen && originalFileBytes.size() == (size_t) NibbleFormat::kImageByteSize;
     CBRAEx (sized, E_INVALIDARG);
 
     if (format == DiskFormat::Po)
@@ -387,6 +471,24 @@ HRESULT VolumeImage::Save (
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  VolumeImage::IsBitStreamFormat
+//
+//  Whether a format's file stores tracks rather than sectors, so it loads and
+//  saves through LoadBitStream and SerializeBitStream.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool VolumeImage::IsBitStreamFormat (DiskFormat format)
+{
+    return format == DiskFormat::Woz || format == DiskFormat::Nib || format == DiskFormat::App;
 }
 
 
@@ -416,9 +518,10 @@ HRESULT VolumeImage::LoadBitStream (DiskFormat format, const vector<Byte> & file
 
     switch (format)
     {
-        case DiskFormat::Woz: hr = WozLoader::Load (fileBytes, outImage);       break;
-        case DiskFormat::Nib: hr = NibbleImageCodec::Load (fileBytes, outImage); break;
-        default:              hr = E_INVALIDARG;                                break;
+        case DiskFormat::Woz: hr = WozLoader::Load (fileBytes, outImage);           break;
+        case DiskFormat::Nib: hr = NibbleImageCodec::Load (fileBytes, outImage);    break;
+        case DiskFormat::App: hr = TrackstarImageCodec::Load (fileBytes, outImage); break;
+        default:              hr = E_INVALIDARG;                                   break;
     }
 
     return hr;
@@ -460,11 +563,69 @@ HRESULT VolumeImage::SerializeBitStream (DiskFormat format, const DiskImage & im
             hr = NibbleImageCodec::Serialize (image, originalFileBytes, outFileBytes);
             break;
 
+        case DiskFormat::App:
+            hr = TrackstarImageCodec::Serialize (image, originalFileBytes, outFileBytes);
+            break;
+
         default:
             hr = E_INVALIDARG;
             break;
     }
 
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  VolumeImage::SetAddressVolume
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT VolumeImage::SetAddressVolume (
+    const vector<Byte>  & fileBytes,
+    const std::string   & path,
+    Byte                  volume,
+    vector<Byte>        & outFileBytes,
+    std::string         & outRefusalReason)
+{
+    HRESULT                   hr        = S_OK;
+    DiskFormat                format    = DiskFormat::Dsk;
+    bool                      contained = ImageContainer::GetKind (path, fileBytes.size()) != ImageContainerKind::None;
+    bool                      bitStream = false;
+    DiskImage                 image;
+    vector<Byte>              serialized;
+    vector<SectorWriteError>  errors;
+
+
+
+    outRefusalReason.clear();
+
+    outFileBytes = fileBytes;
+
+    BAIL_OUT_IF (contained, S_OK);
+
+    hr = DiskSourceFormat::GetSourceFormatByExtension (path, format);
+    BAIL_OUT_IF (FAILED (hr), S_OK);
+
+    bitStream = IsBitStreamFormat (format);
+    BAIL_OUT_IF (!bitStream, S_OK);
+
+    hr = LoadBitStream (format, fileBytes, image);
+    CHR (hr);
+
+    hr = SectorFieldWriter::WriteVolume (image, NibbleFormat::kTrackCount, volume, errors);
+    CHRF (hr, outRefusalReason = errors.empty() ? std::string() : SectorFieldWriter::Describe (errors.front()));
+
+    hr = SerializeBitStream (format, image, fileBytes, serialized);
+    CHR (hr);
+
+    outFileBytes = serialized;
+
+Error:
     return hr;
 }
 
@@ -512,6 +673,8 @@ HRESULT VolumeImage::SaveBitStream (
     vector<SectorWriteError>  errors;
     bool                      imageOk    = false;
     bool                      tracksOk   = false;
+    bool                      sameSize   = false;
+    bool                      thirteen   = false;
     size_t                    i          = 0;
 
 
@@ -519,11 +682,23 @@ HRESULT VolumeImage::SaveBitStream (
     hr = LoadBitStream (format, originalFileBytes, image);
     CHR (hr);
 
-    hr = NibblizationLayer::Denibblize (image, DiskFormat::Dsk, prior, report);
+    hr = DenibblizeBitStream (image, prior, report);
     CHR (hr);
 
+    sameSize = prior.size() == editedSectors.size();
+    thirteen = prior.size() == ThirteenSectorCodec::kImageByteSize;
+    CBREx (sameSize, HRESULT_FROM_WIN32 (ERROR_BAD_LENGTH));
+
     writability = TrackWritability::Evaluate (image, report);
-    CollectChangedTracks (prior, editedSectors, changed);
+
+    if (thirteen)
+    {
+        ThirteenSectorCodec::CollectChangedTracks (prior, editedSectors, changed);
+    }
+    else
+    {
+        CollectChangedTracks (prior, editedSectors, changed);
+    }
 
     imageOk = writability.IsImageWritable();
     CBRFEx (imageOk, HRESULT_FROM_WIN32 (ERROR_ACCESS_DENIED),
@@ -545,7 +720,14 @@ HRESULT VolumeImage::SaveBitStream (
 
     CBREx (tracksOk, HRESULT_FROM_WIN32 (ERROR_ACCESS_DENIED));
 
-    CollectSectorWrites (prior, editedSectors, writes);
+    if (thirteen)
+    {
+        ThirteenSectorCodec::CollectSectorWrites (prior, editedSectors, writes);
+    }
+    else
+    {
+        CollectSectorWrites (prior, editedSectors, writes);
+    }
 
     hr = SectorFieldWriter::Write (image, writes, SectorWritePolicy::Strict, errors);
     CHRF (hr, outRefusalReason = errors.empty() ? std::string() : SectorFieldWriter::Describe (errors.front()));
@@ -580,7 +762,7 @@ bool VolumeImage::IsPlausibleVolumeName (const vector<Byte> & sectors, size_t na
 
     for (i = 0; valid && i < nameLength; i++)
     {
-        Byte  c = sectors[ProDosSkeleton::GetBlockByteOffset (2, 0x04 + 1 + i)];
+        Byte  c = sectors[ProDosSkeleton::GetBlockByteOffset (sectors.size(), 2, 0x04 + 1 + i)];
 
         if (i == 0)
         {
@@ -605,26 +787,65 @@ bool VolumeImage::IsPlausibleVolumeName (const vector<Byte> & sectors, size_t na
 //
 //  Five corroborating fields from the VTOC. Any one alone would be weak; a
 //  buffer that satisfies all five is describing itself as DOS 3.3 in a way
-//  stray data does not.
+//  stray data does not. The track and sector counts are those of any DOS 3.x
+//  geometry whose size is the buffer's (Dos33Geometry::TryDetect).
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool VolumeImage::LooksLikeDos33 (const vector<Byte> & sectors)
 {
-    size_t  vtoc = Dos33Skeleton::GetSectorOffset (17, 0);
+    Dos33Geometry  geometry;
 
 
 
-    if (vtoc + 0x38 >= sectors.size())
+    return Dos33Geometry::TryDetect (sectors, geometry);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  VolumeImage::DenibblizeBitStream
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT VolumeImage::DenibblizeBitStream (const DiskImage & image, vector<Byte> & outSectors, SectorDecodeReport & outReport)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    if (ThirteenSectorCodec::IsThirteenSector (image))
     {
-        return false;
+        ThirteenSectorCodec::Denibblize (image, outSectors, outReport);
+    }
+    else
+    {
+        hr = Denibblizer::Denibblize (image, DiskFormat::Dsk, outSectors, outReport);
     }
 
-    return sectors[vtoc + 0x01] == 17                                              // catalog track
-        && sectors[vtoc + 0x02] >= 1  && sectors[vtoc + 0x02] <= 15                 // catalog sector
-        && sectors[vtoc + 0x34] == (Byte) NibblizationLayer::kTrackCount            // 35 tracks
-        && sectors[vtoc + 0x35] == (Byte) NibblizationLayer::kSectorsPerTrack       // 16 sectors
-        && sectors[vtoc + 0x36] == 0x00 && sectors[vtoc + 0x37] == 0x01;            // 256 bytes
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  VolumeImage::IsThirteenSectorFile
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool VolumeImage::IsThirteenSectorFile (const std::string & path)
+{
+    std::string  extension = std::filesystem::path (path).extension().string();
+
+
+
+    return _stricmp (extension.c_str(), ".d13") == 0;
 }
 
 
@@ -645,7 +866,7 @@ bool VolumeImage::LooksLikeDos33 (const vector<Byte> & sectors)
 
 bool VolumeImage::LooksLikeProDos (const vector<Byte> & sectors)
 {
-    size_t  header  = ProDosSkeleton::GetBlockByteOffset (2, 0x04);
+    size_t  header  = ProDosSkeleton::GetBlockByteOffset (sectors.size(), 2, 0x04);
     Byte    typeLen = 0;
     size_t  nameLen = 0;
     Word    total   = 0;
@@ -671,15 +892,73 @@ bool VolumeImage::LooksLikeProDos (const vector<Byte> & sectors)
         return false;
     }
 
-    total  = (Word) (sectors[ProDosSkeleton::GetBlockByteOffset (2, 0x04 + 0x25)]
-                  | (sectors[ProDosSkeleton::GetBlockByteOffset (2, 0x04 + 0x26)] << 8));
-    bitmap = (Word) (sectors[ProDosSkeleton::GetBlockByteOffset (2, 0x04 + 0x23)]
-                  | (sectors[ProDosSkeleton::GetBlockByteOffset (2, 0x04 + 0x24)] << 8));
+    total  = (Word) (sectors[ProDosSkeleton::GetBlockByteOffset (sectors.size(), 2, 0x04 + 0x25)]
+                  | (sectors[ProDosSkeleton::GetBlockByteOffset (sectors.size(), 2, 0x04 + 0x26)] << 8));
+    bitmap = (Word) (sectors[ProDosSkeleton::GetBlockByteOffset (sectors.size(), 2, 0x04 + 0x23)]
+                  | (sectors[ProDosSkeleton::GetBlockByteOffset (sectors.size(), 2, 0x04 + 0x24)] << 8));
 
-    return sectors[ProDosSkeleton::GetBlockByteOffset (2, 0x04 + 0x1F)] == 0x27   // entry length
-        && sectors[ProDosSkeleton::GetBlockByteOffset (2, 0x04 + 0x20)] == 0x0D   // entries per block
-        && total  > 0 && total  <= (Word) ProDosSkeleton::kTotalBlocks
-        && bitmap > 0 && bitmap <  (Word) ProDosSkeleton::kTotalBlocks;
+    return sectors[ProDosSkeleton::GetBlockByteOffset (sectors.size(), 2, 0x04 + 0x1F)] == 0x27   // entry length
+        && ProDosSkeleton::IsEntriesPerBlockValid (sectors[ProDosSkeleton::GetBlockByteOffset (sectors.size(), 2, ProDosSkeleton::kEntriesPerBlockAt)])
+        && total  > 0 && total  <= (Word) ProDosSkeleton::GetBlockCount (sectors.size())
+        && bitmap > 0 && bitmap <  (Word) ProDosSkeleton::GetBlockCount (sectors.size());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  VolumeImage::GetSystemName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const char * VolumeImage::GetSystemName (VolumeKind kind)
+{
+    switch (kind)
+    {
+        case VolumeKind::Dos33:  return "DOS 3.3";
+        case VolumeKind::ProDos: return "ProDOS";
+        case VolumeKind::Pascal: return "Apple Pascal";
+        case VolumeKind::Cpm:    return "CP/M";
+        case VolumeKind::Archive: return "Archive";
+        case VolumeKind::Gutenberg: return "Gutenberg";
+        case VolumeKind::Rdos:   return "RDOS";
+        case VolumeKind::Hfs:    return "HFS";
+        case VolumeKind::Infocom: return "Infocom";
+        case VolumeKind::Tape:   return "Tape recording";
+        default:                 return "";
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  VolumeImage::GetSystemName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const char * VolumeImage::GetSystemName (VolumeKind kind, const VolumeListing & listing)
+{
+    return (kind == VolumeKind::Dos33 && listing.isDos32) ? "DOS 3.2" : GetSystemName (kind);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  VolumeImage::GetTextConvention
+//
+////////////////////////////////////////////////////////////////////////////////
+
+AppleTextConvention VolumeImage::GetTextConvention (VolumeKind kind)
+{
+    return (kind == VolumeKind::ProDos || kind == VolumeKind::Hfs) ? AppleTextConvention::PlainAscii : AppleTextConvention::HighAscii;
 }
 
 
@@ -697,13 +976,48 @@ bool VolumeImage::LooksLikeProDos (const vector<Byte> & sectors)
 
 VolumeKind VolumeImage::DetectFilesystem (const vector<Byte> & sectors)
 {
-    bool  sized = sectors.size() == (size_t) NibblizationLayer::kImageByteSize;
+    bool  sized = sectors.size() == (size_t) NibbleFormat::kImageByteSize;
 
 
 
+    //  An archive's buffer is the archive itself.
+    if (ArchiveVolume::IsArchive (sectors))
+    {
+        return VolumeKind::Archive;
+    }
+
+    //  A recording's buffer is the recording itself.
+    if (!sized && TapeRecordingVolume::IsFound (sectors))
+    {
+        return VolumeKind::Tape;
+    }
+
+    //  A buffer of another size is a DOS 3.x volume of that size, a 13-sector
+    //  disk, or a run of ProDOS blocks.
+    if (!sized && LooksLikeDos33 (sectors))
+    {
+        return VolumeKind::Dos33;
+    }
+
+    if (sectors.size() == ThirteenSectorCodec::kImageByteSize)
+    {
+        return RdosVolume::IsFound (sectors) ? VolumeKind::Rdos : VolumeKind::Unknown;
+    }
+
+    if (!sized && HfsVolume::IsFound (sectors))
+    {
+        return VolumeKind::Hfs;
+    }
+
+    if (!sized && ProDosSkeleton::IsValidVolumeSize (sectors.size()) && LooksLikeProDos (sectors))
+    {
+        return VolumeKind::ProDos;
+    }
+
+    //  An Apple Pascal 1.3 disk of 800K, in block order.
     if (!sized)
     {
-        return VolumeKind::Unknown;
+        return PascalVolume::IsFound (sectors) ? VolumeKind::Pascal : VolumeKind::Unknown;
     }
 
     if (LooksLikeDos33 (sectors))
@@ -716,5 +1030,589 @@ VolumeKind VolumeImage::DetectFilesystem (const vector<Byte> & sectors)
         return VolumeKind::ProDos;
     }
 
+    if (PascalVolume::IsFound (sectors))
+    {
+        return VolumeKind::Pascal;
+    }
+
+    if (GutenbergVolume::IsFound (sectors))
+    {
+        return VolumeKind::Gutenberg;
+    }
+
+    if (RdosVolume::IsFound (sectors))
+    {
+        return VolumeKind::Rdos;
+    }
+
+    if (InfocomVolume::IsFound (sectors))
+    {
+        return VolumeKind::Infocom;
+    }
+
+    //  Last, as the only one with no signature.
+    if (CpmVolume::IsFound (sectors))
+    {
+        return VolumeKind::Cpm;
+    }
+
+    //  A CP/M directory with damaged entries among good ones, read with the
+    //  damaged ones skipped, once no other file system is found.
+    if (CpmVolume::IsFoundLenient (sectors))
+    {
+        return VolumeKind::Cpm;
+    }
+
     return VolumeKind::Unknown;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  VolumeImage::CreateVolume
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::unique_ptr<IVolume> VolumeImage::CreateVolume (VolumeKind kind, const vector<Byte> & sectors, ISectorReadObserver * observer)
+{
+    std::unique_ptr<IVolume>  volume;
+    vector<VolumeKind>        kinds;
+
+
+
+    switch (kind)
+    {
+        case VolumeKind::Dos33:
+        {
+            auto  dos = std::make_unique<Dos33Volume> (sectors);
+
+            dos->SetReadObserver (observer);
+            volume = std::move (dos);
+            break;
+        }
+
+        case VolumeKind::ProDos:
+        {
+            auto  pro = std::make_unique<ProDosVolume> (sectors);
+
+            pro->SetReadObserver (observer);
+            volume = std::move (pro);
+            break;
+        }
+
+        case VolumeKind::Pascal:
+        {
+            auto  block = std::make_unique<PascalVolume> (sectors);
+
+            block->SetReadObserver (observer);
+            volume = std::move (block);
+            break;
+        }
+
+        case VolumeKind::Archive:
+        {
+            volume = std::make_unique<ArchiveVolume> (sectors);
+            break;
+        }
+
+        case VolumeKind::Tape:
+        {
+            volume = std::make_unique<TapeRecordingVolume> (sectors);
+            break;
+        }
+
+        case VolumeKind::Cpm:
+        {
+            auto  cpm = std::make_unique<CpmVolume> (sectors);
+
+            cpm->SetReadObserver (observer);
+            volume = std::move (cpm);
+            break;
+        }
+
+        case VolumeKind::Gutenberg:
+        {
+            auto  gutenberg = std::make_unique<GutenbergVolume> (sectors);
+
+            gutenberg->SetReadObserver (observer);
+            volume = std::move (gutenberg);
+            break;
+        }
+
+        case VolumeKind::Rdos:
+        {
+            auto  rdos = std::make_unique<RdosVolume> (sectors);
+
+            rdos->SetReadObserver (observer);
+            volume = std::move (rdos);
+            break;
+        }
+
+        case VolumeKind::Infocom:
+        {
+            auto  infocom = std::make_unique<InfocomVolume> (sectors);
+
+            infocom->SetReadObserver (observer);
+            volume = std::move (infocom);
+            break;
+        }
+
+        case VolumeKind::Hfs:
+        {
+            volume = std::make_unique<HfsVolume> (sectors);
+            break;
+        }
+
+        case VolumeKind::Unknown:
+        default:
+            volume = std::make_unique<NullVolume>();
+            break;
+    }
+
+    //  One file system of a hybrid disk is checked against the other on
+    //  every write.
+    DetectFilesystems (sectors, kinds);
+
+    if (kinds.size() == 2 && (kind == kinds[0] || kind == kinds[1]))
+    {
+        volume = std::make_unique<HybridVolume> (sectors, std::move (volume), kind == kinds[0] ? kinds[1] : kinds[0]);
+    }
+
+    return volume;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  VolumeImage::DetectFilesystems
+//
+//  A 140K DOS 3.3 disk may also have a ProDOS or Pascal volume, each with the
+//  other's area marked in use.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void VolumeImage::DetectFilesystems (const vector<Byte> & sectors, vector<VolumeKind> & outKinds)
+{
+    VolumeKind  first = DetectFilesystem (sectors);
+
+
+
+    outKinds.clear();
+
+    if (first != VolumeKind::Unknown)
+    {
+        outKinds.push_back (first);
+    }
+
+    if (first == VolumeKind::Dos33 && sectors.size() == (size_t) NibbleFormat::kImageByteSize)
+    {
+        if (LooksLikeProDos (sectors))
+        {
+            outKinds.push_back (VolumeKind::ProDos);
+        }
+        else if (PascalVolume::IsFound (sectors))
+        {
+            outKinds.push_back (VolumeKind::Pascal);
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  VolumeImage::LoadContainer
+//
+//  A raw block image is its own payload. A 2IMG payload is read by its
+//  header's format, nibbles through the nibble layer as a `.nib` is. A Disk
+//  Copy 4.2 image's data is blocks, read whatever its checksum; Save is where
+//  a bad checksum stops a write.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT VolumeImage::LoadContainer (
+    ImageContainerKind     kind,
+    const vector<Byte>   & fileBytes,
+    const std::string    & innerPath,
+    vector<Byte>         & outSectors,
+    SectorDecodeReport   & outReport,
+    MountDiagnosis       & outDiagnosis)
+{
+    HRESULT           hr          = S_OK;
+    bool              hasData     = !fileBytes.empty();
+    bool              isDos       = false;
+    bool              dosSized    = false;
+    bool              isArchive   = false;
+    bool              isRecording = false;
+    std::string       innerName;
+    TwoImgHeader      twoImg;
+    DiskCopy42Header  diskCopy;
+    vector<Byte>      payload;
+    std::string       error;
+    DiskImage         image;
+
+
+
+    CBRFEx (hasData, HRESULT_FROM_WIN32 (ERROR_BAD_LENGTH),
+            outDiagnosis.failure = MountFailure::EmptyFile);
+
+    if (kind == ImageContainerKind::Blocks)
+    {
+        hr = LoadBlockPayload (fileBytes, outSectors);
+        CHRF (hr, outDiagnosis.failure = MountFailure::WrongSizeForFormat);
+
+        BAIL_OUT_IF (true, S_OK);
+    }
+
+    if (kind == ImageContainerKind::Archive)
+    {
+        isArchive = ArchiveVolume::IsArchive (fileBytes);
+        CBRFEx (isArchive, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), outDiagnosis.failure = MountFailure::Unrecognized);
+
+        outSectors = fileBytes;
+
+        BAIL_OUT_IF (true, S_OK);
+    }
+
+    if (kind == ImageContainerKind::TapeRecording)
+    {
+        isRecording = TapeRecordingVolume::IsFound (fileBytes);
+        CBRFEx (isRecording, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), outDiagnosis.failure = MountFailure::Unrecognized);
+
+        outSectors = fileBytes;
+
+        BAIL_OUT_IF (true, S_OK);
+    }
+
+    if (kind == ImageContainerKind::ShrinkItDisk)
+    {
+        hr = ExtractShrinkItDisk (fileBytes, payload, error);
+        CHRF (hr, outDiagnosis.failure = MountFailure::Unrecognized);
+
+        hr = LoadBlockPayload (payload, outSectors);
+        CHRF (hr, outDiagnosis.failure = MountFailure::WrongSizeForFormat);
+
+        BAIL_OUT_IF (true, S_OK);
+    }
+
+    if (kind == ImageContainerKind::Gzip)
+    {
+        hr = GzipFile::Expand (fileBytes, payload, innerName, error);
+        CHRF (hr, outDiagnosis.failure = MountFailure::Unrecognized);
+
+        hr = Load (payload, innerPath, outSectors, outReport, outDiagnosis);
+        CHR (hr);
+
+        BAIL_OUT_IF (true, S_OK);
+    }
+
+    if (kind == ImageContainerKind::DiskCopy42)
+    {
+        hr = DiskCopy42Container::Parse (fileBytes, diskCopy, payload, error);
+        CHRF (hr, outDiagnosis.failure = MountFailure::Unrecognized);
+
+        hr = LoadBlockPayload (payload, outSectors);
+        CHRF (hr, outDiagnosis.failure = MountFailure::WrongSizeForFormat);
+
+        BAIL_OUT_IF (true, S_OK);
+    }
+
+    hr = TwoImgContainer::Parse (fileBytes, twoImg, payload, error);
+    CHRF (hr, outDiagnosis.failure = MountFailure::Unrecognized);
+
+    if (twoImg.format == TwoImgHeader::kFormatNibbles)
+    {
+        hr = LoadBitStream (DiskFormat::Nib, payload, image);
+        CHRF (hr, outDiagnosis.failure = MountFailure::Unrecognized);
+
+        hr = DenibblizeBitStream (image, outSectors, outReport);
+        CHRF (hr, outDiagnosis.failure = MountFailure::Unrecognized);
+
+        BAIL_OUT_IF (true, S_OK);
+    }
+
+    isDos    = twoImg.format == TwoImgHeader::kFormatDosOrder;
+    dosSized = payload.size() == (size_t) NibbleFormat::kImageByteSize;
+
+    if (isDos)
+    {
+        CBRFEx (dosSized, HRESULT_FROM_WIN32 (ERROR_BAD_LENGTH),
+                outDiagnosis.failure = MountFailure::WrongSizeForFormat);
+
+        outSectors = payload;
+
+        BAIL_OUT_IF (true, S_OK);
+    }
+
+    hr = LoadBlockPayload (payload, outSectors);
+    CHRF (hr, outDiagnosis.failure = MountFailure::WrongSizeForFormat);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  VolumeImage::SaveContainer
+//
+//  The inverse of LoadContainer, with each container's header written back as
+//  it was read. A Disk Copy 4.2 image whose data checksum didn't match isn't
+//  written, since a rewrite would compute a checksum over the damage and hide
+//  it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT VolumeImage::SaveContainer (
+    ImageContainerKind     kind,
+    const vector<Byte>   & originalFileBytes,
+    const std::string    & innerPath,
+    const vector<Byte>   & editedSectors,
+    vector<Byte>         & outFileBytes,
+    std::string          & outRefusalReason)
+{
+    HRESULT           hr        = S_OK;
+    TwoImgHeader      twoImg;
+    DiskCopy42Header  diskCopy;
+    vector<Byte>      payload;
+    vector<Byte>      newPayload;
+    std::string       error;
+    std::string       innerName;
+
+
+
+    if (kind == ImageContainerKind::Blocks)
+    {
+        SaveBlockPayload (editedSectors, outFileBytes);
+
+        BAIL_OUT_IF (true, S_OK);
+    }
+
+    if (kind == ImageContainerKind::Archive)
+    {
+        outFileBytes = editedSectors;
+
+        BAIL_OUT_IF (true, S_OK);
+    }
+
+    if (kind == ImageContainerKind::ShrinkItDisk)
+    {
+        SaveBlockPayload (editedSectors, newPayload);
+
+        hr = ReplaceShrinkItDisk (originalFileBytes, newPayload, outFileBytes, outRefusalReason);
+        CHR (hr);
+
+        BAIL_OUT_IF (true, S_OK);
+    }
+
+    if (kind == ImageContainerKind::Gzip)
+    {
+        hr = GzipFile::Expand (originalFileBytes, payload, innerName, error);
+        CHRF (hr, outRefusalReason = error);
+
+        hr = Save (payload, innerPath, editedSectors, newPayload, outRefusalReason);
+        CHR (hr);
+
+        GzipFile::Build (newPayload, innerName, outFileBytes, GzipFile::GetLevel (originalFileBytes));
+
+        BAIL_OUT_IF (true, S_OK);
+    }
+
+    if (kind == ImageContainerKind::DiskCopy42)
+    {
+        hr = DiskCopy42Container::Parse (originalFileBytes, diskCopy, payload, error);
+        CHRF (hr, outRefusalReason = error);
+
+        CBRFEx (!diskCopy.isDataChecksumBad, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA),
+                outRefusalReason = "The Disk Copy 4.2 image's data doesn't match its checksum, so it isn't written.");
+
+        SaveBlockPayload (editedSectors, newPayload);
+        DiskCopy42Container::Build (diskCopy, newPayload, outFileBytes);
+
+        BAIL_OUT_IF (true, S_OK);
+    }
+
+    hr = TwoImgContainer::Parse (originalFileBytes, twoImg, payload, error);
+    CHRF (hr, outRefusalReason = error);
+
+    if (twoImg.format == TwoImgHeader::kFormatNibbles)
+    {
+        hr = SaveBitStream (DiskFormat::Nib, payload, editedSectors, newPayload, outRefusalReason);
+        CHR (hr);
+    }
+    else if (twoImg.format == TwoImgHeader::kFormatDosOrder)
+    {
+        newPayload = editedSectors;
+    }
+    else
+    {
+        SaveBlockPayload (editedSectors, newPayload);
+    }
+
+    TwoImgContainer::Build (twoImg, newPayload, outFileBytes);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  VolumeImage::LoadBlockPayload
+//
+//  A ProDOS-sized payload, or any whole number of blocks an HFS volume can
+//  have, from 400K to 4G.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT VolumeImage::LoadBlockPayload (const vector<Byte> & payload, vector<Byte> & outSectors)
+{
+    HRESULT  hr       = S_OK;
+    bool     isFloppy = payload.size() == (size_t) NibbleFormat::kImageByteSize;
+    size_t   blocks   = payload.size() / (size_t) ProDosSkeleton::kBlockByteSize;
+    bool     isWhole  = payload.size() % (size_t) ProDosSkeleton::kBlockByteSize == 0;
+    bool     isHfs    = isWhole && blocks >= HfsWriter::kMinVolumeSectors && blocks <= HfsWriter::kMaxVolumeSectors;
+    bool     sizeOk   = isHfs || ProDosSkeleton::IsValidVolumeSize (payload.size());
+
+
+
+    CBREx (sizeOk, HRESULT_FROM_WIN32 (ERROR_BAD_LENGTH));
+
+    if (isFloppy)
+    {
+        ProDosFileToDosLogical (payload, outSectors);
+    }
+    else
+    {
+        outSectors = payload;
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  VolumeImage::SaveBlockPayload
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void VolumeImage::SaveBlockPayload (const vector<Byte> & sectors, vector<Byte> & outPayload)
+{
+    if (sectors.size() == (size_t) NibbleFormat::kImageByteSize)
+    {
+        DosLogicalToProDosFile (sectors, outPayload);
+    }
+    else
+    {
+        outPayload = sectors;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  VolumeImage::ExtractShrinkItDisk
+//
+//  The disk in a ShrinkIt disk archive's first record that has one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT VolumeImage::ExtractShrinkItDisk (const vector<Byte> & fileBytes, vector<Byte> & outDisk, std::string & outError)
+{
+    HRESULT              hr      = S_OK;
+    NuFxArchive          archive;
+    const NuFxThread   * disk    = nullptr;
+    const NuFxRecord   * holder  = nullptr;
+
+
+
+    hr = NuFxArchive::Parse (fileBytes, archive, outError);
+    CHR (hr);
+
+    for (const NuFxRecord & record : archive.records)
+    {
+        disk = NuFxArchive::FindThread (record, NuFxThread::kClassData, NuFxThread::kKindDiskImage);
+
+        if (disk != nullptr)
+        {
+            holder = &record;
+            break;
+        }
+    }
+
+    CBRFEx (holder, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), outError = "The archive has no disk in it.");
+
+    hr = NuFxArchive::ExpandThread (*holder, *disk, outDisk, outError);
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  VolumeImage::ReplaceShrinkItDisk
+//
+//  The archive again with its disk record's disk replaced, LZW/2-compressed,
+//  and every other record as it was.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT VolumeImage::ReplaceShrinkItDisk (const vector<Byte> & originalFileBytes, const vector<Byte> & disk, vector<Byte> & outFileBytes, std::string & outRefusalReason)
+{
+    HRESULT      hr       = S_OK;
+    NuFxArchive  archive;
+    bool         replaced = false;
+
+
+
+    hr = NuFxArchive::Parse (originalFileBytes, archive, outRefusalReason);
+    CHR (hr);
+
+    for (NuFxRecord & record : archive.records)
+    {
+        for (NuFxThread & thread : record.threads)
+        {
+            if (!replaced && thread.threadClass == NuFxThread::kClassData && thread.kind == NuFxThread::kKindDiskImage)
+            {
+                thread           = NuFxArchive::MakeDataThread (NuFxThread::kKindDiskImage, disk);
+                record.extraType = (uint32_t) (disk.size() / ProDosSkeleton::kBlockByteSize);
+                record.version   = std::max<Word> (record.version, 3);
+                replaced         = true;
+            }
+        }
+    }
+
+    CBRFEx (replaced, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), outRefusalReason = "The archive has no disk in it.");
+
+    archive.Build (outFileBytes);
+
+Error:
+    return hr;
 }

@@ -114,8 +114,10 @@ struct FindWidget
 //
 //  FindWidgetSet
 //
-//  The find widgets of the searchable panes -- the console and the source
-//  documents -- each made the first time find opens in its pane, and the
+//  The find widgets of the searchable panes -- every pane whose
+//  IDebuggerPane::GetFindView returns a target: the console, the source
+//  documents, the code and disassembly views, the memory windows and the
+//  list panes -- each made the first time find opens in its pane, and the
 //  one the keys and the search act on. Each widget has its own text,
 //  options and history, so two panes can each have theirs open. The options
 //  and the history of each pane are saved with the debug project.
@@ -125,7 +127,7 @@ struct FindWidget
 class FindWidgetSet
 {
 public:
-    FindWidgetSet (IDebuggerPaneHost & host, IFindWidgetHost & window);
+    FindWidgetSet (const DebuggerPaneParts & parts, IFindWidgetHost & window);
 
     FindWidgetSet (const FindWidgetSet &)             = delete;
     FindWidgetSet & operator= (const FindWidgetSet &) = delete;
@@ -136,16 +138,16 @@ public:
     FindWidget          & Activate       (const std::wstring & pane);
 
     //  The active widget's state, for the window's tests.
-    bool                 IsOpen         () const { return m_active != nullptr && m_active->isOpen; }
-    bool                 IsOpenIn       (const std::wstring & pane) const;
-    DxuiTextInput      * GetBox         () const { return (m_active != nullptr) ? m_active->box : nullptr; }
-    DxuiTextInput      * GetBoxOf       (const std::wstring & pane) const;
-    DxuiButton         * GetWordButton  () const { return (m_active != nullptr) ? m_active->wordButton : nullptr; }
-    std::wstring         GetStatus      () const { return (m_active != nullptr) ? m_active->statusText : std::wstring(); }
-    bool                 IsInSelection  () const { return m_active != nullptr && m_active->inSelection; }
-    RECT                 GetBounds      () const;
-    std::vector<IDxuiControl *>  GetActiveControls () const;
-    std::vector<std::wstring>  GetHistory (const std::wstring & pane) const;
+    bool                           IsOpen            () const { return m_active != nullptr && m_active->isOpen; }
+    bool                           IsOpenIn          (const std::wstring & pane) const;
+    DxuiTextInput                * GetBox            () const { return (m_active != nullptr) ? m_active->box : nullptr; }
+    DxuiTextInput                * GetBoxOf          (const std::wstring & pane) const;
+    DxuiButton                   * GetWordButton     () const { return (m_active != nullptr) ? m_active->wordButton : nullptr; }
+    std::wstring                   GetStatus         () const { return (m_active != nullptr) ? m_active->statusText : std::wstring(); }
+    bool                           IsInSelection     () const { return m_active != nullptr && m_active->inSelection; }
+    RECT                           GetBounds         () const;
+    std::vector<IDxuiControl *>    GetActiveControls () const;
+    std::vector<std::wstring>      GetHistory        (const std::wstring & pane) const;
 
     //  The pane find opens in: the one with the keys when it is text to
     //  search, and the console otherwise.
@@ -156,7 +158,7 @@ public:
     //  and Shift+F3 find.
     void                 Open           (const std::wstring & pane);
     void                 Close          ();
-    void                 Find           (bool forward);
+    void                 Find           (bool forward, const std::wstring & pane = {});
 
     //  The options, each emphasized while on; find in selection; the keys
     //  back to the box after a button the pointer pressed; and a step
@@ -180,15 +182,15 @@ public:
 
     //  The cursor over a widget, none where no widget is; and the pane whose
     //  widget has a control, empty for none.
-    LPCWSTR              GetCursor      (POINT clientPx) const;
-    std::wstring         GetPaneOfControl (const IDxuiControl * control) const;
+    LPCWSTR       GetCursor        (POINT clientPx) const;
+    std::wstring  GetPaneOfControl (const IDxuiControl * control) const;
 
     //  Every widget's controls that take a press, its buttons before its
     //  box; whether a visible widget overlaps a rect or is under a point; and the
     //  controls of each open widget to paint over the page, only the slid
     //  pane's while a pane is slid out.
-    std::vector<IDxuiControl *>  GetPressTargets () const;
-    bool                 Overlaps       (POINT clientPx, const RECT & rect) const;
+    std::vector<IDxuiControl *>  GetPressTargets  () const;
+    bool                         Overlaps         (POINT clientPx, const RECT & rect) const;
     std::vector<IDxuiControl *>  GetLayerControls (const std::wstring & slidPane) const;
 
     //  The options and histories saved with the project, read back and
@@ -213,26 +215,35 @@ private:
     //  Room for "99999 of 99999" on one line.
     static constexpr int     kCountDip        = 112;
 
-    void                 Create         (const std::wstring & pane, FindWidget & widget);
-    void                 ApplySaved     (const std::wstring & pane, FindWidget & widget) const;
-    static void          ShowOptions    (FindWidget & widget);
-    void                 SetVisible     (FindWidget & widget, bool shown);
-    void                 Move           (FindWidget & widget, DxuiWindow * to);
-    void                 PlaceOne       (const std::wstring & pane, FindWidget & widget);
-    void                 RecordHistory  ();
-    void                 SearchAsTyped  ();
-    void                 RefindAfterOptionChange ();
+    //  Every pane's box reads Find while it is empty.
+    static constexpr const wchar_t *  s_kPlaceholder = L"Find";
+
+    void         Create                  (const std::wstring & pane, FindWidget & widget);
+    void         ApplySaved              (const std::wstring & pane, FindWidget & widget) const;
+    static void  ShowOptions             (FindWidget & widget);
+    void         SetVisible              (FindWidget & widget, bool shown);
+    void         Move                    (FindWidget & widget, DxuiWindow * to);
+    void         PlaceOne                (const std::wstring & pane, FindWidget & widget);
+    void         RecordHistory           ();
+    void         SearchAsTyped           ();
+    void         RefindAfterOptionChange ();
 
     static std::wstring  GetStatusText  (DxuiFindResult result, int index, int count);
+    static uint32_t      GetMatchArgb   (uint32_t currentArgb);
 
     //  The find box's hint: where the text is looked for in the pane.
-    static std::wstring  GetPlaceholder (const std::wstring & pane);
 
-    IDebuggerPaneHost                     & m_host;
-    IFindWidgetHost                       & m_window;
-    std::map<std::wstring, FindWidget>      m_widgets;
-    std::map<std::wstring, Saved>           m_saved;
-    std::wstring                            m_activePane;
-    FindWidget                            * m_active     = nullptr;
-    bool                                    m_isKeyClick = false;
+    IDebuggerWindowHost * const         & m_windowHost;
+    const DxuiDpiScaler                 & m_paneScaler;
+    DxuiWindow                          & m_paneWindow;
+    IPaneLayout                         & m_paneLayout;
+    IPaneRouting                        & m_paneRouting;
+    IPaneFocus                          & m_paneFocus;
+    const DebuggerPaneLook              & m_look;
+    IFindWidgetHost                     & m_window;
+    std::map<std::wstring, FindWidget>    m_widgets;
+    std::map<std::wstring, Saved>         m_saved;
+    std::wstring                          m_activePane;
+    FindWidget                          * m_active      = nullptr;
+    bool                                  m_isKeyClick  = false;
 };
