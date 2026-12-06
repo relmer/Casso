@@ -108,8 +108,10 @@ public:
     static constexpr size_t  kOffUnknownFlag         = 0x05;
     static constexpr size_t  kOffUnknownMark         = 0x18;
     static constexpr size_t  kOffDriveParameters     = 0x19;
+    static constexpr size_t  kOffZeroWordB           = 0x47;
     static constexpr size_t  kOffPascalFirstUnitA    = 0x50;
     static constexpr size_t  kOffReleaseDate         = 0x64;
+    static constexpr size_t  kOffZeroWordD           = 0xA0;
     static constexpr size_t  kOffProDos1             = 0xA3;
     static constexpr size_t  kOffProDos2             = 0xA8;
     static constexpr size_t  kOffPascalFirstUnitB    = 0xAD;
@@ -363,6 +365,9 @@ public:
         {
             WriteCpmBlock (drive.cpm[i], table + kCpmOffsets[i], ioBytes);
         }
+
+        PutWord (ioBytes, table + kOffZeroWordB, 0);
+        PutWord (ioBytes, table + kOffZeroWordD, 0);
 
         ioBytes[table + kOffPascalFirstUnitA] = kFirstPascalUnitA;
         ioBytes[table + kOffPascalFirstUnitB] = kFirstPascalUnitB;
