@@ -18,11 +18,9 @@ scripts/RunTests.ps1 -Filter CassoExplorerPrefs
 
 ## Disk Inspector (SC-001)
 
-1. Before the move, on `master`'s build, capture each step of the inspector's
-   walkthrough on a WOZ image in a drive and on the same image opened as a
-   file, in the Dark theme at 100% and 150%.
-2. After the move, capture the same steps and compare pixel by pixel. Every
-   pair must match.
+`scripts/RunTests.ps1 -Filter InspectorWalkthroughDraw` passes before and
+after the move, with its recorded hashes left alone. Then open the
+inspector once and step through its walkthrough.
 
 ## Casso Explorer
 

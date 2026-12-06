@@ -90,17 +90,16 @@ text, buttons and keys.
 before Casso Explorer can use it, and the inspector's walkthrough has
 shipped.
 
-**Independent Test**: Capture each step of the inspector's walkthrough
-before and after the move, on a disk in a drive and on an image file, and
-compare.
+**Independent Test**: A unit test records every drawing call of each step
+before the move, and the same test passes after it.
 
 **Acceptance Scenarios**:
 
 1. **Given** the inspector has never opened in this profile, **When** it
    opens on a disk, **Then** its walkthrough opens, as it does today.
-2. **Given** any step of the inspector's walkthrough, **When** it is
-   compared with the same step before the move, **Then** the card's text,
-   position, buttons, outline and dimming match.
+2. **Given** any step of the inspector's walkthrough, **When** its drawing
+   calls are compared with the same step's before the move, **Then** the
+   card's text, position, buttons, outline and dimming match.
 3. **Given** the inspector is open on an image file with no drives, **When**
    the user steps to the menus and toolbar step, **Then** its text is
    the version for an image file.
@@ -363,9 +362,10 @@ each opens at its first step, whether or not it was seen.
 
 ### Measurable Outcomes
 
-- **SC-001**: Every step of the Disk Inspector's walkthrough is pixel-identical
-  before and after the move, in the Dark theme at 100% and 150% scale, on a
-  disk in a drive and on an image file.
+- **SC-001**: Every step of the Disk Inspector's walkthrough draws the same
+  rectangles, strings and buttons, at the same positions and in the same
+  colors, before and after the move, at 100% and 150% scale, with drives and
+  on an image file.
 - **SC-002**: A new user who steps through the general walkthrough sees a
   card on every area of the window listed in FR-010 and every feature listed
   in FR-011.

@@ -33,9 +33,9 @@ choosing at `Open` produces the same text as choosing at each paint.
 
 **Decision**: Keep every constant (`kCardWidthDip`, padding, gap, title and
 body sizes, button size, outline width, dim color), the paint order, the
-`"{} of {}"` count and the button labels as they are. Verify with captures of
-each step before and after, in the Dark theme at 100% and 150%, on a drive
-and on an image file.
+`"{} of {}"` count and the button labels as they are. Verify with a unit test that records
+every drawing call of each step, with drives and without, at 96 and 144
+dpi, before the move, and passes unchanged after it.
 
 **Alternatives considered**: Theme-driven dim color. Deferred: it would
 change the inspector's pixels, and the spec does not call for it.

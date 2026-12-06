@@ -29,7 +29,7 @@
 ## Phase 1: Setup
 
 - [x] T001 Confirm the fixtures are present by running `scripts\RunTests.ps1 -Build -Filter InspectorWalkthrough`; if the suite stops for missing ROMs, run `scripts\FetchRoms.ps1 -Fixtures` and `scripts\FetchRoms.ps1`
-- [ ] T002 Capture the Disk Inspector's walkthrough before any change, for SC-001: on this branch's base build, every step on a WOZ image in a drive and on the same image opened as a file, Dark theme, 100% and 150% scale; save the PNGs under the scratchpad and record the folder in `specs/053-walkthroughs/quickstart.md`
+- [x] T002 Before any change, write `UnitTest/EmuTests/InspectorWalkthroughDrawTests.cpp` for SC-001: for every step, with drives and without, at 96 and 144 dpi, paint the walkthrough into `MockDxuiTextRenderer` over fixed area rectangles and record every call (kind, text, position, size, color, font, alignment, weight, wrap), the three button rectangles, Next's label and whether Back is enabled; compare a hash of each scenario's record with a value recorded from the current code, and write the full record to the test log on a mismatch
 - [x] T003 [P] Verify research.md R-006: for each trigger site, read the code and record in `specs/053-walkthroughs/research.md` the exact function and condition: an archive location's kind in `CassoEmuCore/CassoExplorer/Model/Location.h`; the condition in `ExplorerPreviewManager::FillPreview` that separates a decoded Apple II file from a Windows preview; the `CassoLinkManager` function called when a connection becomes connected; and how a CFFA or A2Pico card's location differs from another `Partition`
 - [x] T004 [P] Verify research.md R-007: confirm `DxuiDialogRunner` and `DxuiMessageBox` disable the owner window for every modal Casso Explorer opens, and find the `CassoExplorerWindow` handlers for `WM_ENABLE` and activation; record the hooks in `specs/053-walkthroughs/research.md`
 
@@ -52,13 +52,13 @@
 
 **Goal**: The inspector uses `DxuiWalkthrough` and looks the same (FR-009, SC-001).
 
-**Independent Test**: Capture every step after the change and compare with T002's captures.
+**Independent Test**: T002's test passes against the moved code.
 
 - [ ] T009 [US2] Reduce `CassoEmuCore/Ui/DiskInspector/InspectorWalkthrough.h` and `.cpp` to the step table, the `WalkthroughArea` enum and a static `BuildSteps (bool hasDrives)` returning `std::vector<DxuiWalkthroughStep>`, choosing `fileBody` when `hasDrives` is false (research.md R-002). Remove the unused include of `DiskInspectorPalette.h`
 - [ ] T010 [US2] In `CassoEmuCore/Ui/DiskInspector/DiskInspectorWindow.h` and `.cpp`, replace `WalkthroughPart` with a `DxuiWalkthrough` member: `OpenWalkthrough` calls `Open (InspectorWalkthrough::BuildSteps (driveCount > 0))`; the area source is `GetWalkthroughArea`, moved from `WalkthroughPart` into the window or a small inspector helper; paint, mouse and key routing stay at the same points (lines near today's `m_walkthrough->Paint`, `OnWalkthroughMouse` and `OnWalkthroughKey`)
 - [ ] T011 [US2] Delete `CassoEmuCore/Ui/DiskInspector/Components/WalkthroughPart.h` and `.cpp` and their project and filter entries
 - [ ] T012 [US2] Update `UnitTest/EmuTests/InspectorWalkthroughTests.cpp` to cover only the inspector's steps: the count and order of areas, and `BuildSteps (false)` using the file text for the toolbar step
-- [ ] T013 [US2] Build Debug x64, run `scripts\RunTests.ps1 -Filter "InspectorWalkthrough|InspectorCommandSet|InspectorWindowSet"`, then capture every step as in T002 and compare pixel by pixel; any difference is fixed before the checkpoint
+- [ ] T013 [US2] Point `InspectorWalkthroughDrawTests` at `InspectorWalkthrough::BuildSteps` and `DxuiWalkthrough`, leaving its recorded hashes alone; build Debug x64 and run `scripts\RunTests.ps1 -Filter "InspectorWalkthrough|InspectorCommandSet|InspectorWindowSet"`; any difference is fixed before the checkpoint. Then open the inspector once and step through its walkthrough
 
 **Checkpoint**: Commit: `refactor(inspector): Use the Dxui walkthrough`
 

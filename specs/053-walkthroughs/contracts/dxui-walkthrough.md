@@ -14,6 +14,9 @@ struct DxuiWalkthroughStep
 };
 
 
+enum class DxuiWalkthroughButton { None, Back, Next, Close };
+
+
 class DxuiWalkthrough
 {
 public:
@@ -36,6 +39,9 @@ public:
     int   GetStep    () const;
     int   GetCount   () const;
     bool  IsLastStep () const;
+
+    //  Close, Back and Next, from the last Paint.
+    RECT  GetButtonRect (DxuiWalkthroughButton button) const;
 
     void  Paint   (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme,
                    const DxuiDpiScaler & scaler, const RECT & windowPx);
