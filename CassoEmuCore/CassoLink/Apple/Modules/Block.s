@@ -88,7 +88,7 @@ MAXUNITS   = 32
 TRIES      = 8
 
         .org $5000
-        .byte 'C', 'M', 2, 6    ; block, version 6
+        .byte 'C', 'M', 2, 7    ; block, version 7
         .word PROGVER
         .word modend - $5000
         .word 0                 ; the CRC, which the PC fills in
@@ -222,16 +222,28 @@ listpd: lda #0
         sta bdrv
 lpdrv:  lda bdrv
         sta bunit
-        lda #<BLKBUF
-        sta bptr
-        lda #>BLKBUF
-        sta bptr+1
+        jsr lpbuf
         lda #0                  ; STATUS
         jsr pdcall
+        bcc lpgot
+        jsr issider             ; a Sider's STATUS fails until the drive's
+        bcs lpnext              ; first READ, so block 0 is read and STATUS
+        jsr lpbuf               ; called again
+        lda #1
+        jsr pdcall
         bcs lpnext
-        stx bcnt
-        sty bcnt+1
         lda #0
+        jsr pdcall
+        bcs lpnext
+lpgot:  stx bcnt
+        sty bcnt+1
+        txa
+        ora bcnt+1
+        bne lpadd
+        jsr issider             ; a Sider's drive with no table has no blocks
+        jsr lpbuf
+        bcc lpnext
+lpadd:  lda #0
         sta bcnt+2
         lda #$FF
         sta bkind
@@ -246,6 +258,13 @@ lpnext: inc bdrv
         cmp #MAXUNITS
         bne lpdrv
 lpdone: rts
+
+; lpbuf: bptr at BLKBUF.
+lpbuf:  lda #<BLKBUF
+        sta bptr
+        lda #>BLKBUF
+        sta bptr+1
+        rts
 
 ; listsid: bslot's whole drive as unit 0, kind $FE, when its firmware is the
 ; Sider Multi-OS ROM's. Block 0 is sectors 0 and 1: the size is 0 unless

@@ -301,6 +301,17 @@ public:
             Assert::AreEqual ((Byte) 0, link.whole.unit);
             Assert::AreEqual (kDriveBlocks, link.whole.blocks, L"the drive's blocks");
 
+            //  The ROM's STATUS fails until a drive's first read, so the
+            //  module reads block 0 of each ProDOS drive to list it.
+            Assert::AreEqual ((size_t) 3, link.devices.size(), L"both ProDOS drives are listed ahead of the whole drive");
+            Assert::AreEqual ((Byte) 1, link.devices[0].unit);
+            Assert::AreEqual ((Byte) 2, link.devices[1].unit);
+            Assert::AreEqual ((uint32_t) 4880, link.devices[0].blocks, L"the first ProDOS drive's blocks");
+            Assert::AreEqual ((uint32_t) 4880, link.devices[1].blocks, L"the second ProDOS drive's blocks");
+            Assert::AreEqual (std::string ("HARD1"), link.devices[0].volume);
+            Assert::AreEqual (std::string ("HARD2"), link.devices[1].volume);
+            Assert::IsTrue (link.devices[2].isWholeDrive, L"the whole drive is last");
+
             AssertBlocks (image, 0,                link.Read (0, 1, false), L"block 0");
             AssertBlocks (image, 1,                link.Read (1, 1, false),              L"block 1, sectors 2 and 3");
             AssertBlocks (image, kDosBlock,        link.Read (kDosBlock, 1, false),      L"a DOS 3.3 volume's VTOC");
@@ -366,6 +377,7 @@ public:
         link.Start (folder / "blank.raw", std::filesystem::path());
 
         Assert::AreEqual ((uint32_t) 0, link.whole.blocks, L"the blank drive's blocks");
+        Assert::AreEqual ((size_t) 1, link.devices.size(), L"no ProDOS drive is listed for a blank drive");
     }
 
 

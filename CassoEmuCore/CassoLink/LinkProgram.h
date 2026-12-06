@@ -156,7 +156,7 @@ public:
     //  The block module's id and version in its header. The SOS build
     //  reports them as loaded, as the block requests are in it.
     static constexpr Byte    kBlockModuleId      = 2;
-    static constexpr Byte    kBlockModuleVersion = 6;
+    static constexpr Byte    kBlockModuleVersion = 7;
 
     //  The Sider module's id and version in its header (Sider.s).
     static constexpr Byte    kSiderModuleId      = 5;
