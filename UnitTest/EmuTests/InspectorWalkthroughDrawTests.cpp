@@ -90,13 +90,13 @@ private:
 
 
     //  Each area's rectangle, in dip, laid out like the inspector's window.
-    static RECT GetAreaDip (WalkthroughArea area)
+    static RECT GetAreaDip (int area)
     {
         RECT  rect = {};
 
 
 
-        switch (area)
+        switch (static_cast<WalkthroughArea> (area))
         {
             case WalkthroughArea::Platter: rect = {   0,  80,  700,  780 }; break;
             case WalkthroughArea::Toolbar: rect = {   0,   0, 1600,   80 }; break;
@@ -156,7 +156,7 @@ private:
     //  buttons as the window lays them out.
     static std::wstring RecordScenario (bool hasDrives, UINT dpi)
     {
-        InspectorWalkthrough  walkthrough;
+        DxuiWalkthrough       walkthrough;
         MockDxuiTextRenderer  text;
         DxuiTheme             theme    = DxuiTheme::Dark();
         DxuiDpiScaler         scaler;
@@ -168,13 +168,13 @@ private:
 
 
         scaler.SetDpi (dpi);
-        walkthrough.SetHasDrives (hasDrives);
-        walkthrough.Open();
+        walkthrough.SetAreaSource ([dpi] (int area) { return ScaleRect (GetAreaDip (area), dpi); });
+        walkthrough.Open (InspectorWalkthrough::BuildSteps (hasDrives));
 
         for (step = 0; step < count; step++)
         {
             text.Reset();
-            walkthrough.Paint (text, theme, scaler, windowPx, ScaleRect (GetAreaDip (walkthrough.GetArea()), dpi));
+            walkthrough.PaintCard (text, theme, scaler, windowPx);
 
             record += std::format (L"step {}\n", step);
 
@@ -184,10 +184,10 @@ private:
             }
 
             record += std::format (L"close {} back {} {} next {} {}\n",
-                                   FormatRect (walkthrough.GetButtonRect (WalkthroughButton::Close)),
-                                   FormatRect (walkthrough.GetButtonRect (WalkthroughButton::Back)),
+                                   FormatRect (walkthrough.GetButtonRect (DxuiWalkthroughButton::Close)),
+                                   FormatRect (walkthrough.GetButtonRect (DxuiWalkthroughButton::Back)),
                                    (walkthrough.GetStep() > 0) ? L"enabled" : L"disabled",
-                                   FormatRect (walkthrough.GetButtonRect (WalkthroughButton::Next)),
+                                   FormatRect (walkthrough.GetButtonRect (DxuiWalkthroughButton::Next)),
                                    walkthrough.IsLastStep() ? L"Done" : L"Next");
 
             walkthrough.Next();

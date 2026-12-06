@@ -66,6 +66,8 @@ public:
     static constexpr float  kCardWidthDip = 420.0f;
 
     DxuiWalkthrough();
+    DxuiWalkthrough (const DxuiWalkthrough &)             = delete;
+    DxuiWalkthrough & operator= (const DxuiWalkthrough &) = delete;
 
     void  SetAreaSource (AreaFn areaFn)     { m_areaFn   = std::move (areaFn); }
     void  SetOnClosed   (ClosedFn onClosed) { m_onClosed = std::move (onClosed); }

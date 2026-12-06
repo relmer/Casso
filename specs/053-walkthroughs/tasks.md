@@ -54,11 +54,11 @@
 
 **Independent Test**: T002's test passes against the moved code.
 
-- [ ] T009 [US2] Reduce `CassoEmuCore/Ui/DiskInspector/InspectorWalkthrough.h` and `.cpp` to the step table, the `WalkthroughArea` enum and a static `BuildSteps (bool hasDrives)` returning `std::vector<DxuiWalkthroughStep>`, choosing `fileBody` when `hasDrives` is false (research.md R-002). Remove the unused include of `DiskInspectorPalette.h`
-- [ ] T010 [US2] In `CassoEmuCore/Ui/DiskInspector/DiskInspectorWindow.h` and `.cpp`, replace `WalkthroughPart` with a `DxuiWalkthrough` member: `OpenWalkthrough` calls `Open (InspectorWalkthrough::BuildSteps (driveCount > 0))`; the area source is `GetWalkthroughArea`, moved from `WalkthroughPart` into the window or a small inspector helper; paint, mouse and key routing stay at the same points (lines near today's `m_walkthrough->Paint`, `OnWalkthroughMouse` and `OnWalkthroughKey`)
-- [ ] T011 [US2] Delete `CassoEmuCore/Ui/DiskInspector/Components/WalkthroughPart.h` and `.cpp` and their project and filter entries
-- [ ] T012 [US2] Update `UnitTest/EmuTests/InspectorWalkthroughTests.cpp` to cover only the inspector's steps: the count and order of areas, and `BuildSteps (false)` using the file text for the toolbar step
-- [ ] T013 [US2] Point `InspectorWalkthroughDrawTests` at `InspectorWalkthrough::BuildSteps` and `DxuiWalkthrough`, leaving its recorded hashes alone; build Debug x64 and run `scripts\RunTests.ps1 -Filter "InspectorWalkthrough|InspectorCommandSet|InspectorWindowSet"`; any difference is fixed before the checkpoint. Then open the inspector once and step through its walkthrough
+- [x] T009 [US2] Reduce `CassoEmuCore/Ui/DiskInspector/InspectorWalkthrough.h` and `.cpp` to the step table, the `WalkthroughArea` enum and a static `BuildSteps (bool hasDrives)` returning `std::vector<DxuiWalkthroughStep>`, choosing `fileBody` when `hasDrives` is false (research.md R-002). Remove the unused include of `DiskInspectorPalette.h`
+- [x] T010 [US2] In `CassoEmuCore/Ui/DiskInspector/DiskInspectorWindow.h` and `.cpp`, replace `WalkthroughPart` with a `DxuiWalkthrough` member: `OpenWalkthrough` calls `Open (InspectorWalkthrough::BuildSteps (driveCount > 0))`; the area source is `GetWalkthroughArea`, moved from `WalkthroughPart` into the window or a small inspector helper; paint, mouse and key routing stay at the same points (lines near today's `m_walkthrough->Paint`, `OnWalkthroughMouse` and `OnWalkthroughKey`)
+- [x] T011 [US2] Delete `CassoEmuCore/Ui/DiskInspector/Components/WalkthroughPart.h` and `.cpp` and their project and filter entries
+- [x] T012 [US2] Update `UnitTest/EmuTests/InspectorWalkthroughTests.cpp` to cover only the inspector's steps: the count and order of areas, and `BuildSteps (false)` using the file text for the toolbar step
+- [x] T013 [US2] Point `InspectorWalkthroughDrawTests` at `InspectorWalkthrough::BuildSteps` and `DxuiWalkthrough`, leaving its recorded hashes alone; build Debug x64 and run `scripts\RunTests.ps1 -Filter "InspectorWalkthrough|InspectorCommandSet|InspectorWindowSet"`; any difference is fixed before the checkpoint. Then open the inspector once and step through its walkthrough
 
 **Checkpoint**: Commit: `refactor(inspector): Use the Dxui walkthrough`
 

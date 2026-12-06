@@ -27,7 +27,6 @@
 #include "Ui/DiskInspector/Components/FindPart.h"
 #include "Ui/DiskInspector/Components/HostLink.h"
 #include "Ui/DiskInspector/Components/ScreenNotes.h"
-#include "Ui/DiskInspector/Components/WalkthroughPart.h"
 #include "Ui/DiskInspector/Components/InspectorDialogs.h"
 #include "Ui/DiskInspector/Components/SelectionPart.h"
 #include "Ui/DiskInspector/Components/ViewTables.h"
