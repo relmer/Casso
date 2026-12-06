@@ -55,14 +55,14 @@ public:
 
     SerialAttachmentView (Kind kind, std::wstring label);
 
-    void  AdoptInto      (DxuiPanel & panel);
-    void  SetPopupHost   (DxuiHwndSource * host);
-    void  SetSerialPorts (IHostSerialPorts * ports) { m_ports = ports; }
+    void  AdoptInto       (DxuiPanel & panel);
+    void  SetPopupHost    (DxuiHwndSource * host);
+    void  SetSerialPorts  (IHostSerialPorts * ports) { m_ports = ports; }
     void  SetTextRenderer (IDxuiTextRenderer * renderer);
-    void  SetOnBrowse    (BrowseFn fn)              { m_onBrowse = std::move (fn); }
-    void  SetOnChange    (ChangeFn fn)              { m_onChange = std::move (fn); }
-    void  SetChoice      (const SerialAttachmentChoice & choice);
-    int   Layout         (int x, int y, int labelWidth, int controlsWidth, const Metrics & metrics, const DxuiDpiScaler & scaler);
+    void  SetOnBrowse     (BrowseFn fn)              { m_onBrowse = std::move (fn); }
+    void  SetOnChange     (ChangeFn fn)              { m_onChange = std::move (fn); }
+    void  SetChoice       (const SerialAttachmentChoice & choice);
+    int   Layout          (int x, int y, int labelWidth, int controlsWidth, const Metrics & metrics, const DxuiDpiScaler & scaler);
 
     const SerialAttachmentChoice &  GetChoice () const { return m_choice; }
 
