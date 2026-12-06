@@ -59,6 +59,7 @@ public:
 
 
 
+        machine.EnsureVideoTiming();
         machine.PowerCycle();
         GuestSession::StartFromPowerOn (machine);
         machine.GetRunner().RunCycles (kBootCycles);
