@@ -1,10 +1,13 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Window/Managers/ExplorerWalkthroughs.h"
+#include "CassoExplorer/CassoExplorerBrowser.h"
 #include "CassoExplorer/Model/CassoExplorerPrefs.h"
+#include "CassoExplorer/Model/SearchQuery.h"
 #include "CassoExplorer/Model/TreeModel.h"
 #include "CassoExplorer/Window/ExplorerContext.h"
 #include "CassoExplorer/Window/IExplorerWindow.h"
+#include "CassoExplorer/Window/Managers/CassoLinkDriveManager.h"
 #include "CassoExplorer/Window/Managers/ExplorerLayout.h"
 #include "CassoExplorer/Window/Managers/ExplorerPreviewManager.h"
 #include "CassoExplorer/Window/Managers/ExplorerTips.h"
@@ -74,6 +77,44 @@ void ExplorerWalkthroughs::NoteReached (ExplorerTopic topic)
 
     m_queue.push_back (topic);
     OpenQueued();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerWalkthroughs::HandleLocationChanged
+//
+//  The topic of the list's location, if it has one: search results,
+//  CassoLink or an Apple's drive, a storage card, or the inside of a disk
+//  image or archive.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExplorerWalkthroughs::HandleLocationChanged()
+{
+    const Location  & location = m_context.browser.GetLocation();
+
+
+
+    if (SearchQuery::IsId (location.path))
+    {
+        NoteReached (ExplorerTopic::Search);
+    }
+    else if (m_context.browser.IsAppleDriveLocation() || m_context.linkDrives.IsOnLinkedMachine() || location.path.starts_with (TreeModel::kCassoLinkRootId))
+    {
+        NoteReached (ExplorerTopic::CassoLink);
+    }
+    else if (location.kind == Location::Kind::Partition || m_context.browser.IsPartitionListLocation())
+    {
+        NoteReached (ExplorerTopic::StorageCards);
+    }
+    else if (m_context.browser.IsImageLocation() || !m_context.browser.GetArchives().GetExtractTarget().empty())
+    {
+        NoteReached (ExplorerTopic::DiskImage);
+    }
 }
 
 

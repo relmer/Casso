@@ -29,12 +29,13 @@ class ExplorerWalkthroughs
 public:
     explicit ExplorerWalkthroughs (ExplorerContext & context);
 
-    void  OnWindowShown   ();
-    void  NoteReached     (ExplorerTopic topic);
-    void  OpenQueued      ();
-    void  Start           (ExplorerTopic topic);
-    void  ResetTopics     ();
-    void  OnWindowClosing ();
+    void  OnWindowShown         ();
+    void  NoteReached           (ExplorerTopic topic);
+    void  HandleLocationChanged ();
+    void  OpenQueued            ();
+    void  Start                 (ExplorerTopic topic);
+    void  ResetTopics           ();
+    void  OnWindowClosing       ();
 
     bool  IsOpen        () const { return m_walkthrough.IsOpen(); }
     bool  IsSeen        (ExplorerTopic topic) const;

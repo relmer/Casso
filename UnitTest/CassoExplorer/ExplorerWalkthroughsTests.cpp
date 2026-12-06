@@ -310,6 +310,42 @@ public:
     }
 
 
+    TEST_METHOD (OpeningADiskImage_OpensItsTopic)
+    {
+        ExplorerWindowPartsRig  rig;
+
+
+
+        rig.prefs.walkthroughsSeen = { "general" };
+        rig.Seed ("CassoExplorer/dos33.dsk", L"C:\\Disks\\dos33.dsk");
+        rig.Open();
+
+        Assert::IsTrue (rig.browser.GetNavigator().NavigateToAddress (L"C:\\Disks\\dos33.dsk"));
+        rig.parts->listPane.FillList();
+
+        Assert::IsTrue   (rig.parts->walkthroughs.IsOpen());
+        Assert::AreEqual (StepCount (ExplorerTopic::DiskImage), rig.parts->walkthroughs.GetWalkthrough().GetCount());
+    }
+
+
+    TEST_METHOD (OpeningADiskImage_WithWalkthroughsOff_OpensNothing)
+    {
+        ExplorerWindowPartsRig  rig;
+
+
+
+        rig.prefs.walkthroughsSeen = { "general" };
+        rig.prefs.autoWalkthroughs = false;
+        rig.Seed ("CassoExplorer/dos33.dsk", L"C:\\Disks\\dos33.dsk");
+        rig.Open();
+
+        Assert::IsTrue (rig.browser.GetNavigator().NavigateToAddress (L"C:\\Disks\\dos33.dsk"));
+        rig.parts->listPane.FillList();
+
+        Assert::IsFalse (rig.parts->walkthroughs.IsOpen());
+    }
+
+
     TEST_METHOD (HelpCommand_StartsItsTopic)
     {
         ExplorerWindowPartsRig  rig;

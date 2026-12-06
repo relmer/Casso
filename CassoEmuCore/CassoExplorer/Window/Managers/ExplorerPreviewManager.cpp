@@ -8,6 +8,7 @@
 #include "CassoExplorer/CassoExplorerPromptDialog.h"
 #include "CassoExplorer/Window/Managers/ExplorerCassoTarget.h"
 #include "CassoExplorer/Window/Managers/ExplorerCommandManager.h"
+#include "CassoExplorer/Window/Managers/ExplorerWalkthroughs.h"
 #include "CassoExplorer/Model/PreviewSteps.h"
 #include "CassoExplorer/Window/Managers/ExplorerPreviewOutput.h"
 #include "CassoExplorer/Model/PreviewText.h"
@@ -483,6 +484,13 @@ void ExplorerPreviewManager::FillContent()
     }
 
     m_lastKind = preview.kind;
+
+    //  The preview's walkthrough opens the first time the pane draws a file
+    //  on a disk, or a disk image.
+    if (visible && !error && (m_context.browser.IsVolumeLocation() || m_context.browser.GetSelection().AreSelectedRowsImages()))
+    {
+        m_context.walkthroughs.NoteReached (ExplorerTopic::Preview);
+    }
 
     //  A disk with a saved game has the switch between the two, and the
     //  disk's thumbnail only with the disk.

@@ -8,6 +8,7 @@
 
 #include "CassoExplorer/Picker/StartupDiskPicker.h"
 #include "CassoExplorer/Window/Panes/ExplorerListPane.h"
+#include "CassoExplorer/Window/Managers/ExplorerWalkthroughs.h"
 #include "CassoExplorer/CassoExplorerNamedControl.h"
 #include "CassoExplorer/CassoExplorerWindow.h"
 #include "CassoExplorer/CassoExplorerShell.h"
@@ -1246,6 +1247,7 @@ void ExplorerListPane::FillList()
     {
         m_listLocation = m_context.browser.GetLocation();
         m_context.addressBar.HandleLocationChanged (m_listLocation);
+        m_context.walkthroughs.HandleLocationChanged();
         m_context.toolbars.SetCommandBarDropDowns();
 
         m_list->SetTopRow (m_context.browser.GetTabTopRow());

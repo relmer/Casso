@@ -815,6 +815,7 @@ void ExplorerCommandManager::ShowOptions()
     choices.enterExpands = m_context.prefs.enterExpandsPreview;
     choices.autoThumbnails = m_context.prefs.autoThumbnails;
     choices.folderThumbnails = m_context.prefs.folderThumbnails;
+    choices.autoWalkthroughs = m_context.prefs.autoWalkthroughs;
     choices.fullSendFolder    = m_context.prefs.fullSendFolder.empty() ? FullSendWindowManager::GetDefaultFullSendFolder() : m_context.prefs.fullSendFolder;
     choices.fullSendExtension = m_context.prefs.fullSendExtension;
     choices.bootSoundPlace    = m_context.prefs.bootSoundPlace;
@@ -888,6 +889,7 @@ void ExplorerCommandManager::ShowOptions()
     m_context.prefs.autoThumbnails      = choices.autoThumbnails;
     m_context.prefs.folderThumbnails    = choices.folderThumbnails;
     m_context.prefs.rawCopyMenu         = choices.rawCopyMenu;
+    m_context.prefs.autoWalkthroughs    = choices.autoWalkthroughs;
     m_context.prefs.fullSendFolder    = choices.fullSendFolder == FullSendWindowManager::GetDefaultFullSendFolder() ? std::wstring() : choices.fullSendFolder;
     m_context.prefs.fullSendExtension = choices.fullSendExtension;
     m_context.prefs.bootSoundPlace    = choices.bootSoundPlace;
@@ -901,6 +903,11 @@ void ExplorerCommandManager::ShowOptions()
     if (sweepChanged && m_context.app.folderThumbnails != nullptr)
     {
         m_context.app.folderThumbnails->ApplySetting();
+    }
+
+    if (choices.resetWalkthroughs)
+    {
+        m_context.walkthroughs.ResetTopics();
     }
 
 
