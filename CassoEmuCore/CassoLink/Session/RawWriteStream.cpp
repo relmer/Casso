@@ -1201,10 +1201,17 @@ double RawWriteStream::GetSharedPart (const RawWriteStream & stream, const RawWr
 bool RawWriteStream::IsOffCenterRead (const RawWriteStream & quarter, const RawWriteStream * below, const RawWriteStream * above)
 {
     std::vector<Byte>  turns[2];
-    std::vector<Byte>  own   = quarter.values;
-    size_t             count = quarter.values.size();
+    std::vector<Byte>  own     = quarter.values;
+    size_t             count   = quarter.values.size();
+    bool               hasSide = below != nullptr || above != nullptr;
 
 
+
+    //  With no track beside it, a stream can't be a read of one.
+    if (!hasSide)
+    {
+        return false;
+    }
 
     for (size_t i = 0; i < 2; i++)
     {

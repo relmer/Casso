@@ -356,6 +356,24 @@ public:
     }
 
 
+    //  A half track with no D5 AA prologs and no track beside it, as on a
+    //  disk with half tracks only and sector marks that aren't the standard
+    //  ones, isn't an off-center read. Beside a track, it is one.
+    TEST_METHOD (IsOffCenterRead_IsNotATrackWithNoTrackBeside)
+    {
+        RawWriteStream  halfTrack;
+        RawWriteStream  whole;
+
+
+
+        halfTrack.values.assign (6000, 0xAB);
+        whole.values.assign (6000, 0xAB);
+
+        Assert::IsFalse (RawWriteStream::IsOffCenterRead (halfTrack, nullptr, nullptr));
+        Assert::IsTrue  (RawWriteStream::IsOffCenterRead (halfTrack, &whole, nullptr));
+    }
+
+
     //  As Karateka's tracks 2 to 3: a quarter position that is track 2 read off
     //  center is dropped, half track 2.5 with a sector of its own is kept, and
     //  track 3, only 2.5's edge, becomes an erase of sync bytes written ahead
