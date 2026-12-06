@@ -364,8 +364,8 @@ each opens at its first step, whether or not it was seen.
 
 - **SC-001**: Every step of the Disk Inspector's walkthrough draws the same
   rectangles, strings and buttons, at the same positions and in the same
-  colors, before and after the move, at 100% and 150% scale, with drives and
-  on an image file.
+  colors, before and after the move, at 100%, 125% and 150% scale, with
+  drives and on an image file.
 - **SC-002**: A new user who steps through the general walkthrough sees a
   card on every area of the window listed in FR-010 and every feature listed
   in FR-011.

@@ -14,12 +14,12 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  InspectorWalkthroughDrawTests
 //
 //  Every drawing call of every step of the inspector's walkthrough, with
-//  drives and without, at 96 and 144 dpi: each rectangle and string with its
-//  position, size, color and font, the buttons' rectangles, Next's label and
-//  whether Back is enabled. Each scenario's record is hashed and compared
-//  with the hash of the same record taken before the walkthrough was moved
-//  into Dxui, so any change to what the inspector draws fails the test. On a
-//  mismatch the full record is written to the test log.
+//  drives and without, at 96, 120 and 144 dpi: each rectangle and string
+//  with its position, size, color and font, the buttons' rectangles, Next's
+//  label and whether Back is enabled. Each scenario's record is hashed and
+//  compared with the hash of the same record taken before the walkthrough
+//  was moved into Dxui, so any change to what the inspector draws fails the
+//  test. On a mismatch the full record is written to the test log.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -30,6 +30,13 @@ public:
     TEST_METHOD (WithDrivesAt96Dpi)
     {
         CheckScenario (true, kBaseDpi, kHashDrives96);
+    }
+
+
+
+    TEST_METHOD (WithDrivesAt120Dpi)
+    {
+        CheckScenario (true, kMediumDpi, kHashDrives120);
     }
 
 
@@ -48,6 +55,13 @@ public:
 
 
 
+    TEST_METHOD (OnAnImageFileAt120Dpi)
+    {
+        CheckScenario (false, kMediumDpi, kHashFile120);
+    }
+
+
+
     TEST_METHOD (OnAnImageFileAt144Dpi)
     {
         CheckScenario (false, kLargeDpi, kHashFile144);
@@ -58,6 +72,7 @@ public:
 private:
 
     static constexpr UINT      kBaseDpi       = 96;
+    static constexpr UINT      kMediumDpi     = 120;
     static constexpr UINT      kLargeDpi      = 144;
     static constexpr LONG      kWindowWDip    = 1600;
     static constexpr LONG      kWindowHDip    = 1000;
@@ -66,8 +81,10 @@ private:
 
     //  Hashes of the records taken before the move into Dxui.
     static constexpr uint64_t  kHashDrives96  = 0x7D70CC1316B8DAC5ull;
+    static constexpr uint64_t  kHashDrives120 = 0x13FAA907E0DA138Eull;
     static constexpr uint64_t  kHashDrives144 = 0xCA9A9DAB57D911E9ull;
     static constexpr uint64_t  kHashFile96    = 0xD3EC433F7694DEC1ull;
+    static constexpr uint64_t  kHashFile120   = 0x1BA1BC9ABDD314A8ull;
     static constexpr uint64_t  kHashFile144   = 0xBA178906B48EC277ull;
 
 
