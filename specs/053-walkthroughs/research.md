@@ -70,33 +70,46 @@ someone who updates sees the general walkthrough once. That matches FR-012's
 
 ## R-006: Trigger sites
 
-**Decision**: Each site calls `ExplorerWalkthroughs::NoteReached (topic)`;
-the manager opens it now, queues it, or ignores it, by the rules in R-007.
+**Decision**: One hook covers every topic but Full Send and a CassoLink
+connection: `ExplorerListPane::FillList`, in the branch where
+`browser.GetLocation() != m_listLocation`, beside the call to
+`addressBar.HandleLocationChanged`. Every navigation (address bar, tree,
+Back and Forward, double-click, a search) reaches the list through it. It
+calls `ExplorerWalkthroughs::HandleLocationChanged (location)`, which
+classifies the location:
+
+| Topic | Location test (verified 2026-12-05) |
+|---|---|
+| Inside a disk image | `kind` is `DiskImage`, `DiskDirectory` or `Partition`; or a `ShellFolder` whose path `BrowserArchives::IsLocalArchivePath` accepts (a ZIP) |
+| Search | `SearchQuery::TryParseId (location.path, ...)` succeeds; `RunSearchWith` and `SearchLocation` both navigate to such a `ShellFolder` |
+| CassoLink | `kind` is `Root` and the path is `TreeModel::kCassoLinkRootId` or starts with `kLinkRootTag` |
+| Storage cards | `PhysicalCards::ParsePath (path) != PathKind::None`, the test `ExplorerFolderSync::CheckOpenedCard` uses |
+
+The other two:
 
 | Topic | Site |
 |---|---|
-| Inside a disk image | `BrowserNavigator::NavigateToLocation`, when the new location's kind is `DiskImage`, `DiskDirectory` or an archive |
-| The preview pane | `ExplorerPreviewManager::FillPreview`, when the preview is a decoded Apple II file or a disk image |
-| Search | `ExplorerAddressBar::RunSearchWith` |
-| CassoLink | `NavigateToLocation` into the CassoLink root, or `CassoLinkManager` when a connection's state becomes connected |
+| The preview pane | `ExplorerPreviewManager::FillPreview`, when the preview's kind is not `Shell` or `Error` and `hostPath` is empty (a Windows file's preview is `Shell`, or `Hex` with a `hostPath`) |
+| CassoLink (connection) | `ExplorerWindowParts::HandleAppMessage`, `AppMessage::ExplorerCassoLink`, after `cassoLinkManager.HandleConnectionChanged`, when any connection is connected |
 | Full Send | `FullSendWindowManager::ShowFullSendWindow` |
-| Storage cards | `NavigateToLocation`, when the location is a CFFA or A2Pico card (`Partition` kind on a card) |
-
-The exact predicates for "decoded Apple II file" and "a card" are pinned
-down in the tasks against the code at that time.
 
 ## R-007: When a topic cannot open yet
 
 **Decision**: The manager has a FIFO queue of topic ids. A topic is queued
-when a walkthrough is open, the window is disabled (a modal dialog's owner
-is disabled by `DxuiDialogRunner`), the window is minimized or inactive, or
-the general walkthrough has not opened. The queue is drained when the
-walkthrough closes, the window is enabled or activated, and after the
-general walkthrough. A queued id that became seen in the meantime is
+when a walkthrough is open, the window is disabled (`DxuiDialogRunner` calls
+`EnableWindow (owner, FALSE)` for every modal, and `ExplorerPickerHost` does
+the same), the window is minimized or not the foreground window, or the
+general walkthrough has not opened. The queue is drained when the
+walkthrough closes, in `CassoExplorerWindow::OnSetFocus` (focus returns to
+the owner when a modal closes, and on activation), and in
+`OnActivateApp (true)`. A queued id that became seen in the meantime is
 dropped.
 
-**Rationale**: Each condition is already observable on the window, so no
-dialog code changes.
+**Rationale**: `IDxuiHostClient` has no `WM_ENABLE` handler, and none is
+needed: a closing modal returns focus to its owner, so `OnSetFocus` follows
+every case that unblocks a topic. The blocked state is read through the
+host seam (`IsWindowEnabled`, `IsIconic`, `GetForegroundWindow`), so tests
+fake it.
 
 ## R-008: Help > Walkthroughs
 
