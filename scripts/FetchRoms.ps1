@@ -26,6 +26,9 @@
 
       UnitTest/Fixtures/<rom>
 
+    -Fixtures also fetches the SiderWare utility disks the Sider scenario tests
+    read, into ScenarioTests/Fixtures/Sider/. -Verify does not check them.
+
     Every file is size-checked after download. A file already present at the
     right size is left alone unless -Force is given.
 
@@ -95,6 +98,14 @@ $cPlusVidUrl = "$cPlusRoot/Apple%20IIc%20plus%20Video%20ROM%20-%20342-0265-A.bin
 #  is turned on. The scenario tests that boot it read it from the data folder.
 $sscRomUrl   = "$cardRoot/Serial/Apple%20II%20Super%20Serial%20Card/ROM%20Images/Apple%20II%20Super%20Serial%20Card%20ROM%20-%20341-0065-A.bin"
 
+#  The Sider Multi-OS ROM (Xebec 103684C). The mirror's file is labeled
+#  "Unconfirmed"; its CRC-32 matches MAME's xebec-103684c-1986.bin.
+$siderRomUrl = "$cardRoot/Hard%20Disk%20Drive%20Controllers/XEBEC%20SASI%20Interface/ROM%20Images/XEBEC%20SASI%20Interface%20ROM%20-%20Unconfirmed.bin"
+
+#  SiderWare utility disks from the Asimov archive, used only by the Sider
+#  scenario tests. The SHA-1 values were pinned at the first fetch.
+$siderDiskUrl = 'https://www.apple.asimov.net/images/hardware/storage/disk/sider'
+
 #  One row per file Casso wants on disk. The same upstream file can appear
 #  more than once under different destinations: the ][ and ][+ share a
 #  character generator, the //e, Enhanced //e and //c share the MouseText one,
@@ -120,20 +131,55 @@ $romFiles = @(
     @{ Url = $proFile10Url; Dest = '341-0299-B.rom';        Subdir = 'Devices/ProFileCard';   Size = 2048;  Sha1 = '81750f023f964c2f3781d687cee5b1ea5b49d4ea'; Desc = 'ProFile interface card ROM, 10 MB (341-0299-B)' },
     @{ Url = $cPlusRomUrl;  Dest = 'Apple2cPlus.rom';       Subdir = 'Machines/Apple2cPlus';  Size = 32768; Sha1 = '1a27ae26966bbafd825d08ad1a24742d3e33557c'; Desc = 'Apple //c Plus ROM 05 (342-0625-A)' },
     @{ Url = $cPlusVidUrl;  Dest = 'Apple2cPlus_Video.rom'; Subdir = 'Machines/Apple2cPlus';  Size = 4096;  Sha1 = 'b2b5d87f52693817fc747df087a4aa1ddcdb1f10'; Desc = 'Apple //c Plus Character Generator + MouseText (342-0265-A)' },
-    @{ Url = $sscRomUrl;    Dest = 'SSC.rom';               Subdir = 'Devices/SuperSerialCard'; Size = 2048; ProductOnly = $true; Desc = 'Super Serial Card firmware (341-0065-A)' }
+    @{ Url = $sscRomUrl;    Dest = 'SSC.rom';               Subdir = 'Devices/SuperSerialCard'; Size = 2048; ProductOnly = $true; Desc = 'Super Serial Card firmware (341-0065-A)' },
+    @{ Url = $siderRomUrl;  Dest = 'xebec-103684c.rom';     Subdir = 'Devices/SiderCard';     Size = 2048;  Sha1 = '7f50b5e00cac4960204f50448a6e2d623b1a41e2'; Crc32 = '9e62e15f'; Desc = 'Sider Multi-OS ROM (Xebec 103684C)' },
+    @{ Url = "$siderDiskUrl/SIDERWARE_INSTALLATION_UTILS.dsk";          Dest = 'SIDERWARE_INSTALLATION_UTILS.dsk';          FixtureDir = 'ScenarioTests/Fixtures/Sider'; Size = 143360; Sha1 = '3554a3993e75304b89f9bb49b8d6d9cddd00d3ff'; Desc = 'SiderWare installation utilities' },
+    @{ Url = "$siderDiskUrl/SIDERWARE_SUPPORT_UTILS_FOR_DOS3.3.dsk";    Dest = 'SIDERWARE_SUPPORT_UTILS_FOR_DOS3.3.dsk';    FixtureDir = 'ScenarioTests/Fixtures/Sider'; Size = 143360; Sha1 = '6b360cc571f548992e4e5526092851d4dfd2b1e9'; Desc = 'SiderWare support utilities for DOS 3.3' },
+    @{ Url = "$siderDiskUrl/SIDERWARE_SUPPORT_UTILS_FOR_PRODOS.dsk";    Dest = 'SIDERWARE_SUPPORT_UTILS_FOR_PRODOS.dsk';    FixtureDir = 'ScenarioTests/Fixtures/Sider'; Size = 143360; Sha1 = 'a53afdc830ace2f72dfab654c4a2ec2e550bd764'; Desc = 'SiderWare support utilities for ProDOS' },
+    @{ Url = "$siderDiskUrl/SIDERWARE_SUPPORT_UTILS_FOR_CPM.dsk";       Dest = 'SIDERWARE_SUPPORT_UTILS_FOR_CPM.dsk';       FixtureDir = 'ScenarioTests/Fixtures/Sider'; Size = 143360; Sha1 = '37084b52cf6777d914819529452bae19f2551c2d'; Desc = 'SiderWare support utilities for CP/M' },
+    @{ Url = "$siderDiskUrl/SIDERWARE_SUPPORT_UTILS_FOR_PASCAL.dsk";    Dest = 'SIDERWARE_SUPPORT_UTILS_FOR_PASCAL.dsk';    FixtureDir = 'ScenarioTests/Fixtures/Sider'; Size = 143360; Sha1 = '2babedc5350599a62ed699d457dc771248507e50'; Desc = 'SiderWare support utilities for Pascal' }
 )
 
 #  The flat fixture layout wants each file once. Two rows that differ only in
 #  Subdir collapse to one here, and a row only a running build reads is left
-#  out.
+#  out. A row with a FixtureDir is a scenario test disk: -Fixtures fetches it
+#  into that folder, -Verify skips it, and a plain run leaves it out.
 if ($Fixtures) {
     $seen     = @{}
     $romFiles = @($romFiles | ForEach-Object {
-        if (-not $_.ContainsKey('ProductOnly') -and -not $seen.ContainsKey($_.Dest)) {
+        if ($_.ContainsKey('FixtureDir')) {
+            if (-not $Verify) { $_ }
+        }
+        elseif (-not $_.ContainsKey('ProductOnly') -and -not $seen.ContainsKey($_.Dest)) {
             $seen[$_.Dest] = $true
             $_
         }
     })
+}
+else {
+    $romFiles = @($romFiles | Where-Object { -not $_.ContainsKey('FixtureDir') })
+}
+
+function Get-Crc32Hex ([string] $Path) {
+    $table = [long[]]::new(256)
+
+    for ($i = 0; $i -lt 256; $i++) {
+        $c = [long] $i
+
+        for ($k = 0; $k -lt 8; $k++) {
+            $c = ($c -band 1L) ? (0xEDB88320L -bxor ($c -shr 1)) : ($c -shr 1)
+        }
+
+        $table[$i] = $c
+    }
+
+    $crc = 0xFFFFFFFFL
+
+    foreach ($b in [System.IO.File]::ReadAllBytes($Path)) {
+        $crc = $table[($crc -bxor $b) -band 0xFF] -bxor ($crc -shr 8)
+    }
+
+    return ('{0:x8}' -f ($crc -bxor 0xFFFFFFFFL))
 }
 
 $downloaded = 0
@@ -141,9 +187,10 @@ $present    = 0
 $failed     = 0
 
 foreach ($rom in $romFiles) {
-    $destDir  = if ($Fixtures) { Join-Path $repoRoot 'UnitTest/Fixtures' } else { Join-Path $dataRoot $rom.Subdir }
-    $destPath = Join-Path $destDir $rom.Dest
-    $label    = if ($Fixtures) { "UnitTest/Fixtures/$($rom.Dest)" } else { "CassoData/$($rom.Subdir)/$($rom.Dest)" }
+    $fixtureDir = if ($rom.ContainsKey('FixtureDir')) { $rom.FixtureDir } else { 'UnitTest/Fixtures' }
+    $destDir    = if ($Fixtures) { Join-Path $repoRoot $fixtureDir } else { Join-Path $dataRoot $rom.Subdir }
+    $destPath   = Join-Path $destDir $rom.Dest
+    $label      = if ($Fixtures) { "$fixtureDir/$($rom.Dest)" } else { "CassoData/$($rom.Subdir)/$($rom.Dest)" }
 
     if (-not $Verify -and -not (Test-Path $destDir)) {
         New-Item -ItemType Directory -Path $destDir -Force | Out-Null
@@ -188,6 +235,11 @@ foreach ($rom in $romFiles) {
         }
         elseif ($rom.ContainsKey('Sha1') -and (Get-FileHash $destPath -Algorithm SHA1).Hash.ToLower() -ne $rom.Sha1) {
             Write-Host " CHECKSUM MISMATCH (expected SHA-1 $($rom.Sha1))" -ForegroundColor Red
+            Remove-Item $destPath -Force
+            $failed++
+        }
+        elseif ($rom.ContainsKey('Crc32') -and (Get-Crc32Hex $destPath) -ne $rom.Crc32) {
+            Write-Host " CHECKSUM MISMATCH (expected CRC-32 $($rom.Crc32))" -ForegroundColor Red
             Remove-Item $destPath -Force
             $failed++
         }
