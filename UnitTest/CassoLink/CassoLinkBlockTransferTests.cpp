@@ -33,15 +33,17 @@ namespace CassoLinkBlockTransferTests
 
 
     //  A device's blocks in memory. A request that runs past dropAt fails as
-    //  a dropped link does; a block at failAt has failError in the Status.
+    //  a dropped link does; a block at failAt, or in badBlocks, has failError
+    //  in the Status.
     struct FakeBlocks : public ICassoLinkBlockIo
     {
-        std::vector<Byte>  disk;
-        uint32_t           dropAt     = UINT32_MAX;
-        uint32_t           failAt     = UINT32_MAX;
-        Byte               failError  = 0;
-        uint64_t           blocksRead = 0;
-        uint64_t           blocksSent = 0;
+        std::vector<Byte>   disk;
+        uint32_t            dropAt     = UINT32_MAX;
+        uint32_t            failAt     = UINT32_MAX;
+        std::set<uint32_t>  badBlocks;
+        Byte                failError  = 0;
+        uint64_t            blocksRead = 0;
+        uint64_t            blocksSent = 0;
 
         HRESULT  EjectDisk (const CassoLinkBlockDevice & device, CassoLinkStatus & outStatus) override
         {
@@ -74,7 +76,7 @@ namespace CassoLinkBlockTransferTests
 
             for (uint32_t block = first; block < first + count; block++)
             {
-                if (block == failAt)
+                if (block == failAt || badBlocks.contains (block))
                 {
                     outStatus.error = failError;
                     break;
@@ -319,6 +321,81 @@ namespace CassoLinkBlockTransferTests
 
             Assert::AreEqual (kSmall, header.blockCount);
             Assert::IsTrue   (payload == blocks.disk);
+        }
+
+
+        //  Two failed blocks with continue chosen: the image is the device's
+        //  full size, zeros at those blocks and the device's bytes elsewhere,
+        //  with both blocks listed and the choice offered once.
+        TEST_METHOD (TwoFailedBlocks_Continue_ZerosThemAndListsThem)
+        {
+            static constexpr uint32_t  kSmall  = 200;
+            static constexpr uint32_t  kFirst  = 40;
+            static constexpr uint32_t  kSecond = 133;
+
+            FakeDiskFileIo                      io;
+            FakeBlocks                          blocks;
+            CassoLinkBlockDevice                device   = MakeDevice();
+            CassoLinkBlockTransfer::Result      result;
+            CassoLinkBlockTransfer::ContinueFn  onError;
+            std::string                         image    = "C:\\Images\\Bad.po";
+            std::vector<Byte>                   zeroed;
+            int                                 offers   = 0;
+
+
+
+            device.blocks    = kSmall;
+            blocks.disk      = MakeDisk();
+            blocks.disk.resize ((size_t) kSmall * kBlock);
+            blocks.badBlocks = { kFirst, kSecond };
+            blocks.failError = CassoLinkHost::kBlockIoError;
+            onError          = [&offers] (const CassoLinkBlockTransfer::Result & failure) { offers++; Assert::AreEqual (kFirst, failure.failedBlock); return true; };
+
+            zeroed = blocks.disk;
+            std::fill_n (zeroed.begin() + (ptrdiff_t) (kFirst * kBlock),  kBlock, (Byte) 0);
+            std::fill_n (zeroed.begin() + (ptrdiff_t) (kSecond * kBlock), kBlock, (Byte) 0);
+
+            AssertSucceeded (CassoLinkBlockTransfer::ReadDevice (blocks, io, device, image, false, false, nullptr, nullptr, onError, result));
+
+            Assert::AreEqual (1, offers, L"The choice is offered once");
+            Assert::AreEqual ((size_t) kSmall * kBlock, io.files[image].size());
+            Assert::IsTrue   (io.files[image] == zeroed, L"Zeros at the failed blocks, the device's bytes elsewhere");
+            Assert::IsTrue   (result.skippedBlocks == std::vector<uint32_t> { kFirst, kSecond });
+        }
+
+
+        //  Stop chosen: the read fails at the first failed block, as one with
+        //  no choice does.
+        TEST_METHOD (TwoFailedBlocks_Stop_FailsAtTheFirst)
+        {
+            static constexpr uint32_t  kSmall  = 200;
+            static constexpr uint32_t  kFirst  = 40;
+            static constexpr uint32_t  kSecond = 133;
+
+            FakeDiskFileIo                      io;
+            FakeBlocks                          blocks;
+            CassoLinkBlockDevice                device = MakeDevice();
+            CassoLinkBlockTransfer::Result      result;
+            CassoLinkBlockTransfer::ContinueFn  onError;
+            std::string                         image  = "C:\\Images\\Bad.po";
+            int                                 offers = 0;
+
+
+
+            device.blocks    = kSmall;
+            blocks.disk      = MakeDisk();
+            blocks.disk.resize ((size_t) kSmall * kBlock);
+            blocks.badBlocks = { kFirst, kSecond };
+            blocks.failError = CassoLinkHost::kBlockIoError;
+            onError          = [&offers] (const CassoLinkBlockTransfer::Result & failure) { UNREFERENCED_PARAMETER (failure); offers++; return false; };
+
+            Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_READ_FAULT),
+                              CassoLinkBlockTransfer::ReadDevice (blocks, io, device, image, false, false, nullptr, nullptr, onError, result));
+
+            Assert::AreEqual (1, offers);
+            Assert::AreEqual (kFirst, result.failedBlock);
+            Assert::IsTrue   (result.skippedBlocks.empty());
+            Assert::IsFalse  (io.files.contains (image));
         }
     };
 }
