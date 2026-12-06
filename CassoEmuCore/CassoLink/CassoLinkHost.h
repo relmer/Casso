@@ -508,6 +508,15 @@ public:
     HRESULT  BuildThirteenSectorModule (std::vector<Byte> & outModule) const;
     HRESULT  BuildRawWriteModule       (std::vector<Byte> & outModule) const;
 
+    //  A part of the Sider module's Sider probe, which must be loaded
+    //  (CassoLinkCodec::kSiderProbe): the part, the card's slot and a page.
+    //  outPage has the reply's 256 bytes. A reply that isn't the probe's, is
+    //  the wrong size, has another part or fails its CRC is ERROR_INVALID_DATA.
+    static constexpr size_t  kSiderPageBytes = 256;
+
+    HRESULT  SiderProbe                (Byte part, Byte slot, Byte page, std::array<Byte, kSiderPageBytes> & outPage);
+    HRESULT  BuildSiderModule          (std::vector<Byte> & outModule) const;
+
     //  The block module's requests (Block.s), which must be loaded: each
     //  block device and SmartPort unit the Apple has; `count` blocks read
     //  from `first`, 512 bytes each in outData, as far as the Status's count

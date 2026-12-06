@@ -271,6 +271,33 @@ public:
         Assert::IsTrue ((size_t) symbols["RUNBUF"] + (size_t) symbols["RUNMAX"] * 512 <= kModuleLimit);
     }
 
+    //  The Sider module, built for each chip the block module is, has id 5
+    //  and version 1 in its header and ends below ZPBUF, where the zero page
+    //  is saved. The Apple /// build has no Sider module.
+    TEST_METHOD (SiderModule_AssemblesAndEndsBelowItsZeroPageBuffer)
+    {
+        static constexpr size_t  kZeroPageBuffer = 0x5400;
+
+        std::vector<Byte>  sos;
+        HRESULT            sosResult = S_OK;
+
+
+
+        for (LinkChip chip : { LinkChip::Acia, LinkChip::W5100, LinkChip::Cassette, LinkChip::Network })
+        {
+            std::vector<Byte>  module;
+
+            AssertSucceeded (LinkProgram::BuildSiderModule (module, chip));
+            Logger::WriteMessage (std::format ("Sider module, chip {}: {} bytes\n", (int) chip, module.size()).c_str());
+            Assert::AreEqual<int> (LinkProgram::kSiderModuleId,      module.at (2), std::format (L"chip {}: the id", (int) chip).c_str());
+            Assert::AreEqual<int> (LinkProgram::kSiderModuleVersion, module.at (3), std::format (L"chip {}: the version", (int) chip).c_str());
+            Assert::IsTrue        (LinkProgram::kModuleAddress + module.size() <= kZeroPageBuffer, std::format (L"chip {}: {} bytes", (int) chip, module.size()).c_str());
+        }
+
+        sosResult = LinkProgram::BuildSiderModule (sos, LinkChip::Sos);
+        Assert::IsTrue (FAILED (sosResult), L"the Apple /// build");
+    }
+
     //  Block.s's BLKBUF less the module's address.
     static constexpr size_t  kBlockBufferOffset = 0xE00;
 };
