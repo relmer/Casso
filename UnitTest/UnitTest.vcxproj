@@ -168,6 +168,7 @@
     <ClCompile Include="EmuTests\TapeRecorderTests.cpp" />
     <ClCompile Include="EmuTests\TapeTurboGovernorTests.cpp" />
     <ClCompile Include="UiTests\TapeDeckWidgetTests.cpp" />
+    <ClCompile Include="UiTests\InkWriterTests.cpp" />
     <ClCompile Include="UiTests\TapeManagerTests.cpp" />
     <ClCompile Include="EmuTests\TapeRecordScannerTests.cpp" />
     <ClCompile Include="EmuTests\TapeRecordingWriterTests.cpp" />

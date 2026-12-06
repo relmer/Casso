@@ -849,9 +849,10 @@ std::wstring BrowserCells::GetTabLabel (size_t index) const
 //  BrowserCells::GetRowIcon
 //
 //  A host folder's rows are real files and folders, so each gets the shell's
-//  icon for its path, except a disk image, which has Casso's floppy. A row
-//  inside an image has no host path, so it gets the generic folder or file
-//  icon.
+//  icon for its path, except a disk image, which has the picture of its
+//  screen, or Casso's floppy when it has no picture, and a tape recording,
+//  which has a cassette with the file's name written on it. A row inside an image has no host path, so it gets
+//  the generic folder or file icon.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -863,11 +864,29 @@ std::shared_ptr<const DxuiIconImage> BrowserCells::GetRowIcon (const CatalogRow 
 
 
 
+    //  A tape recording has the cassette wherever it is listed, titled with
+    //  the file's name less its extension. It has no screen to take a picture
+    //  of.
+    if (!row.isDirectory && !row.isPartition && (row.isDiskImage || at.kind == Location::Kind::ShellFolder)
+        && GetImageIconKind (row.name) == IShellIcons::Kind::TapeImage)
+    {
+        return icons.GetForTapeImage (row.name.substr (0, row.name.rfind (L'.')));
+    }
+
     //  A disk image in a folder has the picture of its screen once booted,
     //  where the icons are drawn as thumbnails.
     if (row.isDiskImage && !row.isDirectory && at.kind == Location::Kind::HostFolder)
     {
         return icons.GetForDiskImage (BrowserRowPaths::JoinPath (at.path, row.name));
+    }
+
+    //  The Casso node, the stock and demo disks and a search list images from
+    //  several folders, so a row's picture is found by its file's path. An
+    //  image in a ZIP or a partition isn't a separate file.
+    if (row.isDiskImage && !row.isDirectory && !row.isPartition && row.containerPath.empty() && !row.hostPath.empty()
+        && !TreeModel::TryParseLinkId (row.hostPath, link, slot, drive))
+    {
+        return icons.GetForDiskImage (row.hostPath);
     }
 
     //  A partition of an image has the partition's icon.
@@ -964,7 +983,7 @@ std::shared_ptr<const DxuiIconImage> BrowserCells::GetLocationIcon (const Locati
     {
         case Location::Kind::HostFolder:    return icons.GetForPath (at.path, true);
         case Location::Kind::ShellFolder:   return icons.GetForPath (at.path, true);
-        case Location::Kind::DiskImage:     return icons.GetForKind (IShellIcons::Kind::DiskImage);
+        case Location::Kind::DiskImage:     return icons.GetForKind (GetImageIconKind (at.path));
         case Location::Kind::Partition:     return icons.GetForKind (IShellIcons::Kind::Partition);
         case Location::Kind::DiskDirectory: return icons.GetForKind (IShellIcons::Kind::Folder);
         case Location::Kind::RecycleBin:    return icons.GetForKind (IShellIcons::Kind::RecycleBin);
@@ -974,6 +993,35 @@ std::shared_ptr<const DxuiIconImage> BrowserCells::GetLocationIcon (const Locati
                                                                               : IShellIcons::Kind::ThisPc);
         default:                            return nullptr;
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BrowserCells::GetImageIconKind
+//
+//  The cassette for a tape recording, by its extension, and the floppy for
+//  any other image.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+IShellIcons::Kind BrowserCells::GetImageIconKind (const std::wstring & path)
+{
+    size_t  slash  = path.find_last_of (L"\\/|");
+    size_t  dot    = path.rfind (L'.');
+    bool    isTape = false;
+
+
+
+    if (dot != std::wstring::npos && (slash == std::wstring::npos || dot > slash))
+    {
+        isTape = ImageClassifier::IsTapeExtension (std::wstring_view (path).substr (dot));
+    }
+
+    return isTape ? IShellIcons::Kind::TapeImage : IShellIcons::Kind::DiskImage;
 }
 
 
@@ -1085,8 +1133,8 @@ std::shared_ptr<const DxuiIconImage> BrowserCells::GetNodeIcon (const TreeNode &
         case TreeNode::Kind::AddLink:       return icons.GetForKind (IShellIcons::Kind::AppleMachine);
         case TreeNode::Kind::AppleDrive:    return icons.GetForKind (IShellIcons::Kind::DiskImage);
         //  Every remaining node is a drive or a host folder; a disk image node
-        //  has Casso's floppy.
-        case TreeNode::Kind::DiskImage:     return icons.GetForKind (IShellIcons::Kind::DiskImage);
+        //  has Casso's floppy, and a tape recording the cassette.
+        case TreeNode::Kind::DiskImage:     return icons.GetForKind (GetImageIconKind (node.location.path));
         case TreeNode::Kind::Partition:     return icons.GetForKind (IShellIcons::Kind::Partition);
         default:                            return icons.GetForTreePath (node.location.path, true);
     }
