@@ -4,6 +4,7 @@
 #include "CassoExplorer/Window/Managers/ExplorerDragDrop.h"
 #include "CassoExplorer/Window/Managers/ExplorerImageTools.h"
 #include "CassoExplorer/Window/Managers/ExplorerVerbs.h"
+#include "CassoExplorer/Window/Managers/ExplorerWalkthroughs.h"
 #include "CassoExplorer/CassoExplorerCopyOptionsDialog.h"
 #include "CassoExplorer/Picker/PickerRequest.h"
 #include "CassoExplorer/Window/Managers/ExplorerCollectionTools.h"
@@ -344,6 +345,12 @@ void ExplorerCommandManager::Dispatch (int id)
     {
         IGNORE_RETURN_VALUE (routed, true);
         m_context.window.Invalidate();
+        return;
+    }
+
+    if (id >= CassoExplorerCommands::kWalkthroughFirst && id < CassoExplorerCommands::kWalkthroughFirst + static_cast<int> (ExplorerTopic::Count))
+    {
+        m_context.walkthroughs.Start (static_cast<ExplorerTopic> (id - CassoExplorerCommands::kWalkthroughFirst));
         return;
     }
 

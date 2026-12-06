@@ -310,6 +310,21 @@ public:
     }
 
 
+    TEST_METHOD (HelpCommand_StartsItsTopic)
+    {
+        ExplorerWindowPartsRig  rig;
+
+
+
+        rig.prefs.walkthroughsSeen = { "general", "full-send" };
+        rig.Open();
+        rig.parts->commandManager.Dispatch (CassoExplorerCommands::kWalkthroughFirst + (int) ExplorerTopic::FullSend);
+
+        Assert::IsTrue   (rig.parts->walkthroughs.IsOpen());
+        Assert::AreEqual (StepCount (ExplorerTopic::FullSend), rig.parts->walkthroughs.GetWalkthrough().GetCount());
+    }
+
+
     TEST_METHOD (OnWindowClosing_MarksTheOpenTopicSeen)
     {
         ExplorerWindowPartsRig  rig;

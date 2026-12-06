@@ -961,7 +961,8 @@ bool DxuiMenuBar::HandleMouseDown (int x, int y)
 //
 //  A release over an enabled row picks it. No press on the same row is
 //  required, which is the bar's long-standing behavior: the press that
-//  opened the menu was on the title, and the release lands on the row.
+//  opened the menu was on the title, and the release lands on the row. The
+//  menu stays open after a release over a submenu's row, for the submenu.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -980,7 +981,11 @@ bool DxuiMenuBar::HandleMouseUp (int x, int y)
         entry = &m_items[(size_t) m_openIndex].submenu[(size_t) hit];
     }
 
-    if (entry != nullptr && entry->command != nullptr && entry->command->IsEnabled() && entry->command->dispatch)
+    if (entry != nullptr && entry->kind == DxuiPopupMenuItem::Kind::Submenu)
+    {
+        handled = true;
+    }
+    else if (entry != nullptr && entry->command != nullptr && entry->command->IsEnabled() && entry->command->dispatch)
     {
         m_dropdown.ActivateRow (hit);
         handled = true;

@@ -108,11 +108,11 @@
 
 **Independent Test**: quickstart.md, Casso Explorer step 5.
 
-- [ ] T024 [P] [US4] Add cases to `UnitTest/CassoExplorer/ExplorerWalkthroughsTests.cpp`: `Start (t)` opens `t` at step 0 whether or not it was seen, replaces an open walkthrough, and marks `t` seen on close
-- [ ] T025 [P] [US4] Add a case to the commands tests (the file covering `CassoExplorerCommands::BuildMenuItems`, under `UnitTest/CassoExplorer/`): the Help menu has a Walkthroughs submenu listing every topic, the general walkthrough first and then a separator; the picker's command gate excludes it
-- [ ] T026 [US4] Add `kWalkthroughs` and one command id for each topic to `CassoEmuCore/CassoExplorer/CassoExplorerCommands.h`; add submenu support for that row to `BuildMenuItems` in `CassoExplorerCommands.cpp`, filled from `ExplorerWalkthroughTopics`; exclude the rows in `IsAllowedInPicker`
-- [ ] T027 [US4] Dispatch the topic commands to `ExplorerWalkthroughs::Start` in `CassoEmuCore/CassoExplorer/Window/Managers/ExplorerCommandManager.cpp`
-- [ ] T028 [US4] Build, run the touched tests, then run quickstart.md's step 5
+- [x] T024 [P] [US4] Add cases to `UnitTest/CassoExplorer/ExplorerWalkthroughsTests.cpp`: `Start (t)` opens `t` at step 0 whether or not it was seen, replaces an open walkthrough, and marks `t` seen on close
+- [x] T025 [P] [US4] Add a case to the commands tests (the file covering `CassoExplorerCommands::BuildMenuItems`, under `UnitTest/CassoExplorer/`): the Help menu has a Walkthroughs submenu listing every topic, the general walkthrough first and then a separator; the picker's command gate excludes it
+- [x] T026 [US4] Add `kWalkthroughs` and one command id for each topic to `CassoEmuCore/CassoExplorer/CassoExplorerCommands.h`; add submenu support for that row to `BuildMenuItems` in `CassoExplorerCommands.cpp`, filled from `ExplorerWalkthroughTopics`; exclude the rows in `IsAllowedInPicker`
+- [x] T027 [US4] Dispatch the topic commands to `ExplorerWalkthroughs::Start` in `CassoEmuCore/CassoExplorer/Window/Managers/ExplorerCommandManager.cpp`
+- [x] T028 [US4] Build, run the touched tests, then run quickstart.md's step 5
 
 **Checkpoint**: Commit: `feat(explorer): Add Help > Walkthroughs`
 
