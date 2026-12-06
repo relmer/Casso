@@ -1,0 +1,22 @@
+CASSO SAMPLE DISKS
+
+These disks come with Casso so there is something to open while you
+try Casso Explorer and the Disk Inspector.
+
+PRODOS SAMPLES is a ProDOS 800K disk with a folder for each kind of
+file: BASIC programs, pictures, assembler source, a program and text.
+
+DOS 3.3 SAMPLER is a DOS 3.3 disk. Boot it to see its title screen.
+
+DISK INSPECTOR SAMPLER is a WOZ disk with things for the Disk
+Inspector to find: a sector with a bad checksum, a written half
+track, a long run of sync and a stretch of track that spins faster
+and slower.
+
+HARD DISK SAMPLER is a ProDOS hard disk image for the Block
+Inspector.
+
+SAMPLES.ZIP has the ProDOS and DOS 3.3 disks in it.
+
+None of these disks boot into DOS or ProDOS. They have no Apple
+software on them.

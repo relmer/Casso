@@ -744,6 +744,34 @@ public:
         Assert::IsTrue   (nodes[2].kind == TreeNode::Kind::AddLink);
     }
 
+    //  "Sample disks" after the stock and demo disks, as a host folder, once
+    //  the folder exists (FR-026).
+    TEST_METHOD (Casso_ListsTheSampleDisksFolder_OnceItExists)
+    {
+        InMemoryFileSystem     fs;
+        HostFolderReader       hostFolders;
+        TreeModel              model (fs, hostFolders);
+        std::vector<TreeNode>  nodes;
+
+
+
+        model.SetStockDisksShown   (true);
+        model.SetDemoDisksShown    (true);
+        model.SetSampleDisksFolder (L"C:\\Casso\\Samples");
+        AssertSucceeded (model.GetChildren (TreeModel::kCassoRootId, nodes));
+        Assert::IsFalse (std::ranges::any_of (nodes, [] (const TreeNode & node) { return node.label == L"Sample disks"; }));
+
+        AssertSucceeded (fs.WriteAllText (L"C:\\Casso\\Samples\\Samples.zip", "x"));
+
+        model.SetSampleDisksFolder (L"C:\\Casso\\Samples");
+        AssertSucceeded (model.GetChildren (TreeModel::kCassoRootId, nodes));
+
+        Assert::IsTrue (nodes.size() >= 3);
+        Assert::AreEqual (std::wstring (L"Sample disks"), nodes[2].label);
+        Assert::IsTrue   (nodes[2].kind == TreeNode::Kind::HostFolder);
+        Assert::IsTrue   (nodes[2].location == Location::MakeHostFolder (L"C:\\Casso\\Samples"));
+    }
+
     TEST_METHOD (ATransfer_MarksTheConnectionAndItsReceivingFolder)
     {
         InMemoryFileSystem         fs;

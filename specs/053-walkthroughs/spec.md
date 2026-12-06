@@ -313,8 +313,8 @@ each opens at its first step, whether or not it was seen.
 
 - **FR-023**: Casso MUST ship a set of sample disks built only from Casso's
   sources, with no Apple or third-party software on them:
-  - **A ProDOS 800K data disk with folders**, not bootable, with zeroed
-    boot blocks and no PRODOS or BASIC.SYSTEM: BASIC (an Applesoft program with
+  - **A ProDOS 800K data disk with folders**, not bootable, with Casso's
+    "unable to load ProDOS" boot block and no PRODOS or BASIC.SYSTEM: BASIC (an Applesoft program with
     keywords, strings and variables, and an Integer BASIC program), PICTURES
     (hi-res and double hi-res pictures), SOURCE (a Merlin source file),
     PROGRAMS (an assembled binary whose disassembly has labels) and TEXT

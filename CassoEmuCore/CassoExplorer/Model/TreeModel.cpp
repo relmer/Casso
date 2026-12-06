@@ -829,6 +829,22 @@ void TreeModel::SetFullSendFolder (std::wstring folder)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TreeModel::SetSampleDisksFolder
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TreeModel::SetSampleDisksFolder (std::wstring folder)
+{
+    m_children.erase (kCassoRootId);
+    m_sampleDisksFolder = std::move (folder);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TreeModel::IsLinkFolder
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -2150,6 +2166,18 @@ HRESULT TreeModel::GetChildren (const std::wstring & id, std::vector<TreeNode> &
         if (m_showStockDisks)
         {
             outNodes.insert (outNodes.begin(), MakeRootNode (kStockDisksId));
+        }
+
+        if (!m_sampleDisksFolder.empty() && m_fs.DirectoryExists (m_sampleDisksFolder))
+        {
+            TreeNode  samples;
+
+            samples.id       = kAdtProId + m_sampleDisksFolder;
+            samples.kind     = TreeNode::Kind::HostFolder;
+            samples.label    = L"Sample disks";
+            samples.location = Location::MakeHostFolder (m_sampleDisksFolder);
+
+            outNodes.insert (outNodes.begin() + (m_showStockDisks ? 1 : 0) + (m_showDemoDisks ? 1 : 0), samples);
         }
     }
     else if (id == kStockDisksId || id == kDemoDisksId)

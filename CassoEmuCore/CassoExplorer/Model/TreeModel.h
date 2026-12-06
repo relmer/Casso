@@ -247,6 +247,10 @@ public:
     //  exists.
     void  SetFullSendFolder  (std::wstring folder);
 
+    //  The sample disks' folder, listed as "Sample disks" under the Casso node
+    //  after the stock and demo disks, once the folder exists.
+    void  SetSampleDisksFolder (std::wstring folder);
+
     //  Whether a folder is one disks arrive in over CassoLink: the Full Send
     //  folder, or an ADTPro server's shared folder.
     bool  IsLinkFolder       (const std::wstring & path) const;
@@ -439,6 +443,7 @@ private:
     bool                                             m_showDemoDisks  = false;
     std::vector<LinkTreeEntry>                       m_links;
     std::wstring                                     m_fullSendFolder;
+    std::wstring                                     m_sampleDisksFolder;
 
     //  Last, so its worker stops before the members its checks read.
     TreeChildChecks                                  m_childChecks;

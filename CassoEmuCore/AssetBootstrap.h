@@ -103,6 +103,9 @@ public:
 
     static fs::path GetDiskDirectory();
 
+    // The Apple2/Demos folder, or empty where neither layout has one.
+    static const std::optional<fs::path> &  GetDemosDirectory ();
+
     // Append disk images bundled in an Apple2/Demos directory to
     // `mountable`, sorted and de-duplicated against existing entries. A repo
     // build finds the source tree's; a release zip ships its own beside the
