@@ -6,6 +6,9 @@
 #include "CassoLink/CassoLinkHost.h"
 #include "CassoLink/InMemoryCassoLinkFolder.h"
 #include "CassoLink/LinkProgram.h"
+#include "CassoLink/Session/ISiderReportOutput.h"
+#include "CassoLink/Session/SiderReport.h"
+#include "CassoLink/Session/SiderReportLink.h"
 #include "Seams/Win32ByteStreamFactory.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -363,5 +366,123 @@ public:
         link.Start (folder / "blank.raw", std::filesystem::path());
 
         Assert::AreEqual ((uint32_t) 0, link.whole.blocks, L"the blank drive's blocks");
+    }
+
+
+    //  The report's files, in memory.
+    class ReportFiles : public ISiderReportOutput
+    {
+    public:
+        HRESULT  WriteFile (const std::string & name, std::span<const Byte> bytes) override
+        {
+            files[name].assign (bytes.begin(), bytes.end());
+
+            return S_OK;
+        }
+
+        std::map<std::string, std::vector<Byte>>  files;
+    };
+
+
+
+    static size_t  CountOf (const std::string & text, const std::string & part)
+    {
+        size_t  count = 0;
+
+        for (size_t at = text.find (part); at != std::string::npos; at = text.find (part, at + part.size()))
+        {
+            count++;
+        }
+
+        return count;
+    }
+
+
+
+    //  The Sider report on the reference drive: the card's ROM is the known
+    //  one, the test drive ready command completes, every partition and
+    //  alternate track is read, each saved sector is the image's, and the
+    //  drive written out after MAME ends is the image, byte for byte.
+    TEST_METHOD (TheReport_ReadsTheCardAndEveryPartition_OnASiderInMame)
+    {
+        std::filesystem::path          folder;
+        std::vector<Byte>              image;
+        std::vector<Byte>              extracted;
+        ReportFiles                    output;
+        SiderReportInfo                info;
+        std::vector<SiderReportEntry>  entries;
+        std::string                    text;
+        size_t                         sectors  = 0;
+        size_t                         roms     = 0;
+        size_t                         statuses = 0;
+        size_t                         senses   = 0;
+        bool                           same     = true;
+
+
+
+        if (!IsRun (EmulatorLink::GetSetting ("CASSO_SIDER_EMULATOR")))
+        {
+            return;
+        }
+
+        image  = ReadReference();
+        folder = MakeFolder ("CassoSiderReport");
+
+        EmulatorLink::WriteHostFile (folder / "drive.raw", image);
+
+        {
+            Link  link;
+
+            link.folder = folder;
+            link.Start (folder / "drive.raw", folder / "extracted.raw");
+
+            SiderReportLink  reportLink (*link.host);
+            SiderReport      report (reportLink, output, info, [] () { return GetTickCount64() / 1000.0; });
+
+            AssertSucceeded (report.Run());
+
+            text = report.GetText();
+            Logger::WriteMessage ((text + "\n").c_str());
+
+            Assert::IsTrue (report.HasWholeDrive(), L"the report has the whole-drive unit");
+            Assert::AreEqual (kDriveBlocks, report.GetWholeDrive().blocks, L"the unit's blocks");
+
+            link.Quit();
+        }
+
+        Assert::IsTrue (text.find ("This is the known Multi-OS ROM.") != std::string::npos, L"the ROM read through the probe is the known ROM");
+        Assert::IsTrue (text.find ("the command completed") != std::string::npos, L"test drive ready completes");
+        Assert::IsTrue (text.find ("Cylinders: 612") != std::string::npos, L"the table's cylinders");
+        Assert::IsTrue (text.find ("Heads: 4") != std::string::npos, L"the table's heads");
+        Assert::IsTrue (text.find ("Alternate tracks: 24") != std::string::npos, L"the table's alternate tracks");
+        Assert::AreEqual ((size_t) 0, CountOf (text, "couldn't"), L"no step fails");
+        Assert::AreEqual ((size_t) 0, CountOf (text, "error $"), L"no read fails");
+        Assert::AreEqual ((size_t) 33, CountOf (text, ": found"), L"each of the default drive's partitions is found");
+        Assert::AreEqual ((size_t) 24, CountOf (text, ": read"), L"each alternate track is read");
+
+        Assert::IsTrue (output.files.contains (SiderReport::kTextFile) && output.files.contains (SiderReport::kBinaryFile), L"both files are written");
+        AssertSucceeded (SiderReport::ReadEntries (output.files[SiderReport::kBinaryFile], entries));
+
+        for (const SiderReportEntry & entry : entries)
+        {
+            if (entry.tag == SiderReport::kTagSector)
+            {
+                sectors++;
+                same = same && entry.bytes.size() == 256 && (size_t) entry.number * 256 + 256 <= image.size()
+                            && std::equal (entry.bytes.begin(), entry.bytes.end(), image.begin() + (ptrdiff_t) ((size_t) entry.number * 256));
+            }
+
+            roms     += entry.tag == SiderReport::kTagRom    ? 1 : 0;
+            statuses += entry.tag == SiderReport::kTagStatus ? 1 : 0;
+            senses   += entry.tag == SiderReport::kTagSense  ? 1 : 0;
+        }
+
+        Assert::IsTrue (sectors > 0 && same, L"each saved sector is the image's");
+        Assert::AreEqual ((size_t) 1, roms, L"the ROM is saved");
+        Assert::AreEqual ((size_t) 1, statuses, L"the status page is saved");
+        Assert::AreEqual ((size_t) 0, senses, L"no sense bytes are saved");
+
+        extracted = ReadHostFile (folder / "extracted.raw");
+        Assert::IsTrue (extracted == image, L"the drive written out after the report is the image");
     }
 };
