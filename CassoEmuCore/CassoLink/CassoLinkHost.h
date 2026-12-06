@@ -74,17 +74,21 @@ struct CassoLinkStatus
 //  its name, as .D1. A SmartPort unit's device is the name its device
 //  information block has, such as UNIDISK 3.5, and subtype is the block's. runBlocks is the blocks the module reads before it
 //  sends them, 0 for a module that sends each block as it is read.
+//  isWholeDrive is true for a Sider's whole drive, unit 0 of kind
+//  kWholeDriveKind, whose block b is the drive's sectors 2b and 2b + 1.
 struct CassoLinkBlockDevice
 {
-    static constexpr Byte  kNoKind = 0xFF;
+    static constexpr Byte  kNoKind         = 0xFF;
+    static constexpr Byte  kWholeDriveKind = 0xFE;
 
-    Byte          slot        = 0;
-    Byte          unit        = 0;
-    bool          isSmartPort = false;
-    uint32_t      blocks      = 0;
-    Byte          kind        = kNoKind;
-    Byte          subtype     = 0;
-    Byte          runBlocks   = 0;
+    Byte          slot         = 0;
+    Byte          unit         = 0;
+    bool          isSmartPort  = false;
+    bool          isWholeDrive = false;
+    uint32_t      blocks       = 0;
+    Byte          kind         = kNoKind;
+    Byte          subtype      = 0;
+    Byte          runBlocks    = 0;
     std::string   volume;
     std::string   device;
 

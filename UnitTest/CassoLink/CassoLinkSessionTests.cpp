@@ -4,6 +4,7 @@
 #include "FakeApple.h"
 #include "InMemoryCassoLinkFolder.h"
 #include "../EmuTests/FakeDiskFileIo.h"
+#include "../EmuTests/SiderImageBuilder.h"
 #include "CassoLink/CassoLinkSession.h"
 #include "CassoLink/LinkBootstrap.h"
 #include "CassoLink/LinkFault.h"
@@ -548,6 +549,114 @@ public:
         std::lock_guard<std::mutex>  guard (rig.apple.lock);
 
         Assert::IsTrue (rig.fileIo.files[kImage] == rig.apple.blockDisk, L"the image is the device");
+    }
+
+
+
+
+    //  A Sider of 20 cylinders and 4 heads: its boot text and table, and no
+    //  volumes.
+    static std::vector<Byte>  BuildSiderDrive()
+    {
+        SiderDriveDescription  drive;
+        std::vector<Byte>      bytes;
+
+        drive.cylinders        = 20;
+        drive.prodosBlocks     = { 0, 0 };
+
+        AssertSucceeded (SiderImageBuilder::Build (drive, bytes));
+
+        for (size_t at = 2 * 512; at < bytes.size(); at++)
+        {
+            bytes[at] = (Byte) (at * 7 + (at >> 9));
+        }
+
+        return bytes;
+    }
+
+
+
+
+    //  A Sider's whole drive is listed after the slot's other unit, as a
+    //  whole drive with the drive's blocks.
+    TEST_METHOD (ASidersWholeDrive_IsListedWithTheDrivesBlocks)
+    {
+        Rig  rig;
+
+        rig.apple.blockDisk = BuildBlockVolume();
+        rig.apple.siderDisk = BuildSiderDrive();
+        rig.Start();
+
+        AssertSucceeded (rig.Finish (rig.session->ListBlockDevices())->result);
+
+        std::vector<CassoLinkBlockDevice>  devices = rig.session->GetBlockDevices();
+
+        Assert::AreEqual  ((size_t) 2, devices.size());
+        Assert::IsFalse   (devices[0].isWholeDrive);
+        Assert::IsTrue    (devices[1].isWholeDrive);
+        Assert::AreEqual  ((Byte) 7, devices[1].slot);
+        Assert::AreEqual  ((Byte) 0, devices[1].unit);
+        Assert::AreEqual  (CassoLinkBlockDevice::kWholeDriveKind, devices[1].kind);
+        Assert::AreEqual  ((uint32_t) (20 * 4 * 16), devices[1].blocks);
+        Assert::AreEqual  ((uint32_t) (rig.apple.siderDisk.size() / 512), devices[1].blocks, L"the image's blocks");
+        Assert::AreEqual  (std::string ("S7,SIDER"), CassoLinkBlockDevices::DescribeDevice (devices[1]));
+    }
+
+
+
+
+    //  A drive with no Sider table has no blocks, and isn't listed.
+    TEST_METHOD (ASidersWholeDrive_WithNoBlocks_IsNotListed)
+    {
+        Rig  rig;
+
+        rig.apple.blockDisk = BuildBlockVolume();
+        rig.apple.siderDisk.assign (BuildSiderDrive().size(), 0);
+        rig.Start();
+
+        AssertSucceeded (rig.Finish (rig.session->ListBlockDevices())->result);
+
+        std::vector<CassoLinkBlockDevice>  devices = rig.session->GetBlockDevices();
+
+        Assert::AreEqual ((size_t) 1, devices.size());
+        Assert::IsFalse  (devices[0].isWholeDrive);
+    }
+
+
+
+
+    //  The whole drive read to an image has the drive's bytes: its first
+    //  block, a block in the middle and its last.
+    TEST_METHOD (ASidersWholeDrive_ReadsToTheDrivesBytes)
+    {
+        static constexpr const char *  kImage = "C:\\Images\\Sider.raw";
+
+        Rig     rig;
+        int     drive  = CassoLinkBlockDevices::kFirstDrive + 1;
+        size_t  blocks = 0;
+
+        rig.apple.blockDisk = BuildBlockVolume();
+        rig.apple.siderDisk = BuildSiderDrive();
+        blocks              = rig.apple.siderDisk.size() / 512;
+        rig.Start();
+
+        AssertSucceeded (rig.Finish (rig.session->ListBlockDevices())->result);
+        AssertSucceeded (rig.Finish (rig.session->ReadBlockDevice (drive, kImage, false))->result);
+
+        Assert::IsTrue (rig.apple.WaitForLabel (std::format ("READ S7,SIDER BLOCK {} OF {}", blocks, blocks)), L"the label has the drive");
+
+        std::lock_guard<std::mutex>  guard (rig.apple.lock);
+        const std::vector<Byte>    & image = rig.fileIo.files[kImage];
+
+        Assert::AreEqual (rig.apple.siderDisk.size(), image.size());
+
+        for (size_t block : { (size_t) 0, blocks / 2, blocks - 1 })
+        {
+            Assert::IsTrue (std::equal (image.begin() + (ptrdiff_t) (block * 512), image.begin() + (ptrdiff_t) ((block + 1) * 512), rig.apple.siderDisk.begin() + (ptrdiff_t) (block * 512)),
+                            std::format (L"block {}", block).c_str());
+        }
+
+        Assert::IsTrue (image == rig.apple.siderDisk, L"the image is the drive");
     }
 
 

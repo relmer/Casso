@@ -18,6 +18,18 @@
 ; the first its length, and its subtype, or 17 zeros for a ProDOS driver's
 ; drive. Then RUNMAX, the blocks a read takes into RUNBUF before it sends them.
 ;
+; A slot whose firmware is the Sider Multi-OS ROM's, with $59 at $CnFF and
+; "(C) XEBEC" at $Cn50, has one more unit after its ProDOS drives: the whole
+; drive, as unit 0 with kind $FE and 17 zeros for its names. Its block b is
+; the drive's sectors 2b and 2b + 1, 256 bytes each. Its blocks are the
+; cylinders times the heads times 16, from bytes $19 to $1B of sector 1,
+; or 0 when sector 0 doesn't have "FIRST CLASS PERIPHERIALS" at $D0 or the
+; sectors can't be read. A read or write of the unit is the ROM's command
+; block call at $Cn1A, with A and Y at a READ ($08) or WRITE ($0A) of two
+; sectors and the buffer's address; C set on return is error $27. The call
+; is made at 1 MHz on a IIgs, as the ROM counts loops while it waits for
+; the controller.
+;
 ; Read blocks (CMDBLKREAD): the slot, the unit, the SmartPort flag, the first
 ; block (three bytes), the count, the flags (1 to verify, 2 for no CRC), the
 ; percentages at the request's start and end, the Full Send drive whose row
@@ -62,13 +74,13 @@
 
 ; CMDBLKLIST and the other commands are assigned ahead of this source by
 ; LinkProgram, from CassoLinkCodec::kCommands.
-BLKBUF     = $5C00              ; a block
-VFYBUF     = $5E00              ; and the same block read again
-ZPBUF      = $6000              ; the zero page during a firmware call
-DEVTAB     = $6100              ; each unit's entry in List's reply, to $65FF
-STBUF      = $6600              ; a SmartPort STATUS's reply
-RUNBUF     = $6800              ; a run of blocks read before it is sent, to $8FFF
-RUNMAX     = 20
+BLKBUF     = $5E00              ; a block
+VFYBUF     = $6000              ; and the same block read again
+ZPBUF      = $6200              ; the zero page during a firmware call
+DEVTAB     = $6300              ; each unit's entry in List's reply, to $67FF
+STBUF      = $6800              ; a SmartPort STATUS's reply
+RUNBUF     = $6A00              ; a run of blocks read before it is sent, to $8FFF
+RUNMAX     = 19
 ENTRYLEN   = 40                 ; an entry: slot, unit, SmartPort, blocks (3), kind, name (16), device (16), subtype
 IDSTART    = 23                 ; the entry's device name
 RAMREADY   = $077C              ; $A5 once a //c's RAM disk firmware has set it up
@@ -76,7 +88,7 @@ MAXUNITS   = 32
 TRIES      = 8
 
         .org $5000
-        .byte 'C', 'M', 2, 5    ; block, version 5
+        .byte 'C', 'M', 2, 6    ; block, version 6
         .word PROGVER
         .word modend - $5000
         .word 0                 ; the CRC, which the PC fills in
@@ -151,6 +163,7 @@ blslot: jsr isblock
         jsr listsp
         jmp blnext
 blpd:   jsr listpd
+        jsr listsid
 blnext: inc bslot
         lda bslot
         cmp #8
@@ -233,6 +246,93 @@ lpnext: inc bdrv
         cmp #MAXUNITS
         bne lpdrv
 lpdone: rts
+
+; listsid: bslot's whole drive as unit 0, kind $FE, when its firmware is the
+; Sider Multi-OS ROM's. Block 0 is sectors 0 and 1: the size is 0 unless
+; sector 0 has the Sider's text, and then sector 1's cylinders times its
+; heads times 16.
+listsid: lda bn
+        cmp #MAXUNITS
+        beq lxdone
+        jsr issider
+        bcs lxdone
+        lda #0
+        sta bsp
+        sta bunit
+        sta bblk
+        sta bblk+1
+        sta bblk+2
+        sta bcnt
+        sta bcnt+1
+        sta bcnt+2
+        lda #<BLKBUF
+        sta bptr
+        lda #>BLKBUF
+        sta bptr+1
+        lda #1
+        jsr devio
+        bcs lxadd
+        ldx #SIDTXTLEN-1
+lxtxt:  lda BLKBUF+$D0,x
+        cmp sidtxt,x
+        bne lxadd
+        dex
+        bpl lxtxt
+        ldy BLKBUF+$11B         ; the heads, 1 to 8
+        beq lxadd
+        cpy #9
+        bcs lxadd
+lxmul:  clc                     ; the cylinders, high byte first, for each head
+        lda bcnt
+        adc BLKBUF+$11A
+        sta bcnt
+        lda bcnt+1
+        adc BLKBUF+$119
+        sta bcnt+1
+        bcc lxhead
+        inc bcnt+2
+lxhead: dey
+        bne lxmul
+        ldx #4                  ; 16 blocks a track
+lxshift: asl bcnt
+        rol bcnt+1
+        rol bcnt+2
+        dex
+        bne lxshift
+lxadd:  lda #$FE
+        sta bkind
+        jsr addunit
+        ldy #7
+        lda #0
+lxzero: sta (bdev),y
+        iny
+        cpy #ENTRYLEN
+        bne lxzero
+        jmp annext
+lxdone: rts
+
+; issider: C clear when bslot's firmware is the Sider Multi-OS ROM's.
+issider: lda bslot
+        ora #$C0
+        sta bptr+1
+        lda #0
+        sta bptr
+        ldy #$FF
+        lda (bptr),y
+        cmp #$59
+        bne isno
+        ldy #$50+SIDROMLEN-1
+        ldx #SIDROMLEN-1
+isrom:  lda (bptr),y
+        cmp sidrom,x
+        bne isno
+        dey
+        dex
+        bpl isrom
+        clc
+        rts
+isno:   sec
+        rts
 
 ; addunit: the entry at bdev of bslot's bunit, with bsp, bcnt and bkind;
 ; bn counted. The name is addname's.
@@ -1508,10 +1608,14 @@ entry:  lda bslot
 
 ; devio: block bblk of the unit read (A = 1) or written (A = 2) at bptr,
 ; through its SmartPort or its ProDOS driver, whose commands have the same
-; numbers. C is set with the error in A.
+; numbers, or for unit 0 through the Sider ROM's command block call. C is
+; set with the error in A.
 devio:  ldx bsp
         bne dvsp
-        jmp pdcall
+        ldx bunit
+        bne dvpd
+        jmp sidcall             ; unit 0: a Sider's whole drive
+dvpd:   jmp pdcall
 dvsp:   sta spcmd
         lda #3
         sta splist
@@ -1577,6 +1681,41 @@ pdunit: sta $43
         jsr pdjmp
         jmp fwdone
 pdjmp:  jmp $C000               ; patched: the ProDOS entry
+
+; sidcall: block bblk of bslot's Sider read (A = 1) or written (A = 2) at
+; bptr: two sectors from sector 2 x bblk, through the ROM's command block
+; call. C is set with $27 in A when the ROM returns with C set.
+sidcall: tax
+        lda sidops-1,x
+        sta sidcmd
+        jsr p_motoroff
+        jsr zpsave
+        lda bblk                ; the sector, 21 bits, high byte first
+        asl a
+        sta sidcmd+3
+        lda bblk+1
+        rol a
+        sta sidcmd+2
+        lda bblk+2
+        rol a
+        and #$1F
+        sta sidcmd+1
+        lda bptr
+        sta sidcmd+6
+        lda bptr+1
+        sta sidcmd+7
+        lda bslot
+        ora #$C0
+        sta sidjsr+2
+        php
+        sei
+        lda #>sidcmd
+        ldy #<sidcmd
+sidjsr: jsr $C01A               ; patched: $Cn1A, the command block call
+        lda #0
+        bcc sidok
+        lda #$27
+sidok:  jmp fwdone
 
 ; spcall: the SmartPort command A with splist.
 spcall: sta spcmd
@@ -1665,5 +1804,13 @@ fwx:     .byte 0
 fwy:     .byte 0
 fwflags: .byte 0
 splist:  .byte 3, 0, 0, 0, 0, 0, 0
+sidops:  .byte $08, $0A         ; READ and WRITE
+sidcmd:  .byte 0, 0, 0, 0, 2, 0 ; the command, its sector and a count of 2
+         .word 0                ; and the buffer
+SIDROMLEN = 9
+sidrom:  .byte $28, $43, $29, $20, $58, $45, $42, $45, $43 ; "(C) XEBEC"
+SIDTXTLEN = 24
+sidtxt:  .byte $46, $49, $52, $53, $54, $20, $43, $4C, $41, $53, $53, $20 ; "FIRST CLASS "
+         .byte $50, $45, $52, $49, $50, $48, $45, $52, $49, $41, $4C, $53 ; "PERIPHERIALS"
 
 modend:

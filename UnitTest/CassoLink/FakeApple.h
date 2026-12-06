@@ -119,6 +119,11 @@ public:
     std::atomic<bool>                 blockOffline   { false };   // a read fails as the drive with no disk does
     std::atomic<int>                  blocksRead     { 0 };
     std::atomic<int>                  blocksWritten  { 0 };
+    //  A Sider's whole drive in slot 7, listed after blockDisk as unit 0
+    //  with kind $FE when it has any bytes. Its blocks are the module's:
+    //  the cylinders times the heads times 16 from sector 1, or 0 when
+    //  sector 0 doesn't have the Sider's boot text.
+    std::vector<Byte>                 siderDisk;
 
     //  Each Label's text, in the order received, and each history line's.
     std::vector<std::string>          labels;
@@ -640,7 +645,7 @@ private:
     void  ListBlocks (Line & line)
     {
         std::lock_guard<std::mutex>  guard (lock);
-        std::vector<Byte>            reply  = { (Byte) (blockDisk.empty() ? 0 : 1) };
+        std::vector<Byte>            reply  = { (Byte) ((blockDisk.empty() ? 0 : 1) + (siderDisk.empty() ? 0 : 1)) };
         uint32_t                     blocks = (uint32_t) (blockDisk.size() / CassoLinkCodec::kBlockSize);
 
         if (!blockDisk.empty() && appleIII)
@@ -662,7 +667,36 @@ private:
             reply.insert (reply.end(), std::begin (kUnit), std::end (kUnit));
         }
 
+        if (!siderDisk.empty())
+        {
+            uint32_t  whole = GetSiderBlocks();
+
+            reply.insert (reply.end(), { 7, 0, 0, (Byte) whole, (Byte) (whole >> 8), (Byte) (whole >> 16), CassoLinkBlockDevice::kWholeDriveKind });
+            reply.insert (reply.end(), 16 + 17, (Byte) 0);
+        }
+
         SendPacket (line, CassoLinkCodec::kBlockDevices, reply);
+    }
+
+    //  The whole drive's blocks as the module counts them.
+    uint32_t  GetSiderBlocks() const
+    {
+        static constexpr char    kBootText[]  = "FIRST CLASS PERIPHERIALS";
+        static constexpr size_t  kBootTextAt  = 0xD0;
+        static constexpr size_t  kCylindersAt = 0x100 + 0x19;
+
+        if (siderDisk.size() < 0x200 || !std::equal (kBootText, kBootText + sizeof (kBootText) - 1, siderDisk.begin() + kBootTextAt))
+        {
+            return 0;
+        }
+
+        return (((uint32_t) siderDisk[kCylindersAt] << 8) | siderDisk[kCylindersAt + 1]) * siderDisk[kCylindersAt + 2] * 16;
+    }
+
+    //  The image a request's slot, unit and SmartPort flag select.
+    std::vector<Byte> &  GetRequestDisk (const std::vector<Byte> & request)
+    {
+        return (request.at (1) == 0 && request.at (2) == 0 && !siderDisk.empty()) ? siderDisk : blockDisk;
     }
 
     //  Each block in Block data, then the Status.
@@ -684,7 +718,7 @@ private:
 
             {
                 std::lock_guard<std::mutex>  guard (lock);
-                auto                         at = blockDisk.begin() + (ptrdiff_t) (block * CassoLinkCodec::kBlockSize);
+                auto                         at = GetRequestDisk (request).begin() + (ptrdiff_t) (block * CassoLinkCodec::kBlockSize);
 
                 payload.insert (payload.end(), at, at + (ptrdiff_t) CassoLinkCodec::kBlockSize);
                 crc = CassoLinkCodec::ComputeCrc (std::span<const Byte> (payload).subspan (3));
@@ -719,7 +753,7 @@ private:
             std::lock_guard<std::mutex>  guard (lock);
 
             std::copy (packet.payload.begin() + 3, packet.payload.begin() + 3 + (ptrdiff_t) CassoLinkCodec::kBlockSize,
-                       blockDisk.begin() + (ptrdiff_t) ((first + index) * CassoLinkCodec::kBlockSize));
+                       GetRequestDisk (request).begin() + (ptrdiff_t) ((first + index) * CassoLinkCodec::kBlockSize));
             blocksWritten++;
         }
 

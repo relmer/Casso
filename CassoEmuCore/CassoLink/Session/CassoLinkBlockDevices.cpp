@@ -70,6 +70,9 @@ HRESULT CassoLinkBlockDevices::List (LinkOperation & operation)
     hr = m_session.m_host->ListBlockDevices (devices);
     CHR (hr);
 
+    //  A Sider's whole drive with no blocks has no Sider table.
+    std::erase_if (devices, [] (const CassoLinkBlockDevice & device) { return device.isWholeDrive && device.blocks == 0; });
+
     operation.devicesFound = devices.size();
     m_units.clear();
 
@@ -242,17 +245,19 @@ void CassoLinkBlockDevices::Clear()
 //  CassoLinkBlockDevices::DescribePlace
 //
 //  Where DOS and BASIC.SYSTEM find the drive, as "S5,D1". A slot's third
-//  and later SmartPort units have no drive number, so "S5,U3".
+//  and later SmartPort units have no drive number, so "S5,U3". A Sider's
+//  whole drive is "S7,SIDER".
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::string CassoLinkBlockDevices::DescribePlace (const CassoLinkBlockDevice & device)
 {
     static constexpr Byte  kDrivesPerSlot = 2;
+    std::string            unit           = device.isWholeDrive ? std::string ("SIDER") : std::format ("{}{}", device.unit <= kDrivesPerSlot ? 'D' : 'U', device.unit);
 
 
 
-    return std::format ("S{},{}{}", device.slot, device.unit <= kDrivesPerSlot ? 'D' : 'U', device.unit);
+    return std::format ("S{},{}", device.slot, unit);
 }
 
 

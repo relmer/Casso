@@ -272,5 +272,5 @@ public:
     }
 
     //  Block.s's BLKBUF less the module's address.
-    static constexpr size_t  kBlockBufferOffset = 0xC00;
+    static constexpr size_t  kBlockBufferOffset = 0xE00;
 };
