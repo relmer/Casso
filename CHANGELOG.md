@@ -12,12 +12,16 @@ Entries before versioning was introduced use dates only.
 
 - Show a warning in the activity log when writing a WOZ file with variable
   nibble timing to disk
+- A cassette icon for tape recordings in Casso Explorer. In the large icon
+  views, the recording's name is handwritten on the label.
 
 ### Fixed
 
 - Convert flux tracks to nibbles when writing a WOZ file to disk
 - Write the data on half tracks when writing a WOZ file that uses them to
   disk
+- Disk images at Casso Explorer's Casso node have their screen pictures as
+  icons instead of the floppy.
 
 ## [1.33.1] - 2026-12-05: The one with the disk format and syntax highlighting that time forgot
 
