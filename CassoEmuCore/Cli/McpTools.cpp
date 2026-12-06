@@ -238,12 +238,43 @@ bool McpTools::TryCall (const std::string & name, const JsonValue & arguments, M
     {
         if (name == tool.name)
         {
+            m_call       = { name, arguments };
+            m_isCallSent = false;
+
+            if (m_channel != nullptr && !m_channel->IsClosed())
+            {
+                LogCall();
+            }
+
             (this->*tool.handler) (arguments, result);
             return true;
         }
     }
 
     return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  McpTools::LogCall
+//
+//  The call in progress, once, to Casso's console: when it starts if a
+//  channel is open, or else once one opens during it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void McpTools::LogCall()
+{
+    if (m_isCallSent || m_call.tool.empty() || m_channel == nullptr)
+    {
+        return;
+    }
+
+    m_isCallSent = m_channel->LogCall (m_call.tool, m_call.arguments);
 }
 
 
@@ -324,6 +355,8 @@ bool McpTools::Connect (uint32_t processId, std::string & error)
 
     m_channel   = std::move (channel);
     m_processId = processId;
+
+    LogCall();
     return true;
 }
 
@@ -1197,8 +1230,7 @@ void McpTools::WaitForPaste (int seconds, McpToolResult & result)
 
     for (;;)
     {
-        channel = McpChannelResult();
-        m_channel->Execute ("PASTE", "applewin", kDefaultBudget, false, kCommandTimeoutMs, channel);
+        m_channel->Query ("PASTE", kCommandTimeoutMs, channel);
 
         if (!channel.IsOk() || channel.text.empty())
         {

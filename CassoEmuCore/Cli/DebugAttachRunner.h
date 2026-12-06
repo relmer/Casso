@@ -66,7 +66,7 @@ public:
                       DebugAttachResult                      & result);
 
     //  One command request, the line escaped as JSON.
-    static std::string  BuildCommand (int64_t id, const std::string & line, const std::string & mode, uint64_t budget, bool overwrite = false);
+    static std::string  BuildCommand (int64_t id, const std::string & line, const std::string & mode, uint64_t budget, bool overwrite = false, bool isLogged = true);
 
 private:
     enum class Wait

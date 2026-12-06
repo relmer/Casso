@@ -192,7 +192,11 @@ typed: call `resume`.
 
 `type_text` returns once the guest has read all of the text, or fails after
 `timeout_seconds` (30 by default) with the characters left to type. Pass
-`"wait": false` to return at once. `launch` waits while Casso has a dialog
+`"wait": false` to return at once.
+
+Each tool call appears in the debugger's console with its arguments, the
+lines it ran, and their output. A call repeated with the same output is
+counted instead of logged again. `launch` waits while Casso has a dialog
 open, such as the ROM downloads, for up to five minutes, and fails with the
 dialog's title after that. A file outside the allowed folders fails with how
 to allow its folder.

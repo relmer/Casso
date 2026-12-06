@@ -533,6 +533,7 @@
     <ClCompile Include="Debugger\Channel\HostAccessPolicy.cpp" />
     <ClCompile Include="Debugger\Channel\Win32HostPathResolver.cpp" />
     <ClCompile Include="Debugger\Channel\DebugChannelServer.cpp" />
+    <ClCompile Include="Debugger\Channel\McpConsoleLog.cpp" />
     <ClCompile Include="Debugger\Channel\InstanceLister.cpp" />
     <ClCompile Include="Debugger\Channel\PipeSecurity.cpp" />
     <ClCompile Include="Debugger\Channel\Win32InstanceDirectory.cpp" />
@@ -2414,6 +2415,7 @@
     <ClInclude Include="Debugger\Channel\ChannelLineBuffer.h" />
     <ClInclude Include="Debugger\Channel\IDebugCommandRunner.h" />
     <ClInclude Include="Debugger\Channel\DebugChannelServer.h" />
+    <ClInclude Include="Debugger\Channel\McpConsoleLog.h" />
     <ClInclude Include="Debugger\Channel\INamedPipeApi.h" />
     <ClInclude Include="Debugger\Channel\IInstanceDirectory.h" />
     <ClInclude Include="Debugger\Channel\InstanceLister.h" />

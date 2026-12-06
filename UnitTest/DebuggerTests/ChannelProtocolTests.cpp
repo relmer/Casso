@@ -557,5 +557,36 @@ namespace DebuggerTests
             Assert::AreEqual (std::string ("malformed request"), ParseFails ("{\"type\":\"hello\",\"id\":1,\"allowPaths\":\"C:\\\\Work\"}").label);
             Assert::AreEqual (std::string ("malformed request"), ParseFails ("{\"type\":\"hello\",\"id\":1,\"allowPaths\":[\"C:\\\\Work\",2]}").label);
         }
+
+
+
+        //  An MCP client's tool call. Its arguments are stored as compact JSON text
+        //  for the console.
+        TEST_METHOD (AnMcpCallIsRead)
+        {
+            ChannelRequest  request = ParseOk (R"({"type":"mcpCall","id":4,"tool":"read_memory","arguments":{"address":"300","length":32}})");
+
+
+
+            Assert::IsTrue   (request.type == ChannelRequestType::McpCall);
+            Assert::AreEqual (std::string ("read_memory"),                    request.tool);
+            Assert::AreEqual (std::string (R"({"address":"300","length":32})"), request.arguments);
+
+            request = ParseOk (R"({"type":"mcpCall","id":5,"tool":"registers"})");
+            Assert::AreEqual (std::string ("{}"), request.arguments, L"absent arguments");
+
+            Assert::AreEqual (std::string ("malformed request"), ParseFails (R"({"type":"mcpCall","id":6})").label);
+            Assert::AreEqual (std::string ("malformed request"), ParseFails (R"({"type":"mcpCall","id":6,"tool":"x","arguments":[1]})").label);
+        }
+
+
+
+        //  "log":false omits a status poll from the console's log.
+        TEST_METHOD (ACommandsLogOption_IsRead)
+        {
+            Assert::IsTrue  (ParseOk (R"({"type":"command","id":1,"line":"PASTE"})").isLogged, L"absent is true");
+            Assert::IsFalse (ParseOk (R"({"type":"command","id":1,"line":"PASTE","log":false})").isLogged);
+            Assert::AreEqual (std::string ("malformed request"), ParseFails (R"({"type":"command","id":1,"line":"R","log":"no"})").label);
+        }
     };
 }

@@ -134,21 +134,31 @@ on.
 {"type":"command","id":8,"line":"300.30F","mode":"monitor"}
 {"type":"command","id":9,"line":"g","budget":5000000}
 {"type":"pause","id":10}
+{"type":"mcpCall","id":11,"tool":"read_memory","arguments":{"address":"300","length":32}}
 ```
 
 | Field | Required | Meaning |
 |---|---|---|
-| `type` | yes | `hello`, `command` or `pause` |
+| `type` | yes | `hello`, `command`, `pause` or `mcpCall` |
 | `id` | yes | an integer you choose, echoed in the reply; unique on your connection |
 | `line` | for `command` | one command line, exactly as you would type it |
 | `mode` | no | `applewin` or `monitor`, for this line only. Other clients keep the mode they have |
 | `budget` | no | the cycle budget for a run this line starts, for this line only. Without it a run is unbounded unless a `BUDGET` command set one. Someone may be using the machine, so set a budget only for runs nobody is watching |
+| `log` | no | `false` omits this line from the console's log of an MCP client's calls, for a status poll |
+| `tool` | for `mcpCall` | the MCP tool called |
+| `arguments` | no | the tool's arguments as the MCP client sent them, an object |
 
 Commands from every client run one at a time, in the order Casso receives
 them. A reply goes only to the client that sent the request.
 
 `pause` stops a running machine. Its reply comes at once, and the stop arrives
 as a `stopped` notification.
+
+`mcpCall` logs a tool call in the debugger's console, under the client's name
+from its `hello`. Send one before the command lines the call runs. Those lines
+and their output are logged under it. A call identical to the one before it,
+lines and output included, is counted instead of logged again. Lines from a
+client that doesn't send `mcpCall` aren't logged.
 
 ## Replies
 

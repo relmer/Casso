@@ -6,6 +6,7 @@
 #include "Cli/McpServer.h"
 #include "Cli/McpTools.h"
 #include "Core/JsonParser.h"
+#include "Core/JsonWriter.h"
 #include "Core/TextEncoding.h"
 #include "Debugger/Channel/ChannelProtocol.h"
 #include "Debugger/Channel/IInstanceDirectory.h"
@@ -49,6 +50,8 @@ namespace DebuggerTests
         std::string               failing;
         std::string               failingDetail = "No.";
         int                       pasteLeft     = 0;    // characters a PASTE status reports, less one each time
+        std::vector<std::string>  calls;                // each mcpCall's tool and arguments
+        std::vector<std::string>  unlogged;             // the lines sent with "log":false
     };
 
 
@@ -89,8 +92,26 @@ namespace DebuggerTests
                 return true;
             }
 
+            if (type == "mcpCall")
+            {
+                const JsonValue  * arguments = nullptr;
+                std::string        tool;
+
+                (void) request.HasString ("tool", tool);
+                m_casso.calls.push_back (tool + " " + (request.HasObject ("arguments", arguments) ? JsonWriter::Write (*arguments) : std::string()));
+                m_incoming.push_back (std::format (R"({{"type":"reply","id":{},"status":"ok","text":[]}})", id));
+                return true;
+            }
+
             (void) request.HasString ("line", text);
             m_casso.lines.push_back (text);
+
+            bool  isLogged = true;
+
+            if (request.HasBool ("log", isLogged) && !isLogged)
+            {
+                m_casso.unlogged.push_back (text);
+            }
 
             if (text == "PASTE")
             {
@@ -553,6 +574,34 @@ namespace DebuggerTests
             Assert::IsTrue   (IsError (result), L"the guest didn't read it in time");
             Assert::IsTrue   (GetText (result).find ("characters left to type after 2 seconds") != std::string::npos, TextEncoding::NarrowToWide (GetText (result)).c_str());
             Assert::AreEqual ((DWORD) 2000, rig.launcher.waitedMs);
+        }
+
+
+
+        //  Each tool call is sent to Casso's console once, before the lines it
+        //  runs, including the call that connects. type_text's status polls
+        //  are sent with "log":false.
+        TEST_METHOD (EachCallIsSentForTheConsoleLog)
+        {
+            Rig                          rig;
+            FakeCasso                  & casso = rig.directory.instances[100];
+            JsonValue                    result;
+
+
+
+            (void) rig.Call ("set_registers", R"({"a":"41","pc":"3A00"})");
+            Assert::AreEqual ((size_t) 1, casso.calls.size());
+            Assert::IsTrue   (casso.calls[0].starts_with ("set_registers {"), TextEncoding::NarrowToWide (casso.calls[0]).c_str());
+            Assert::IsTrue   (casso.calls[0].find ("3A00") != std::string::npos);
+            Assert::AreEqual (std::string ("hello"),   casso.types.at (0));
+            Assert::AreEqual (std::string ("mcpCall"), casso.types.at (1), L"before the lines it ran");
+
+            casso.pasteLeft = 2;
+            (void) rig.Call ("type_text", R"({"text":"RUN
+"})");
+            Assert::AreEqual ((size_t) 2, casso.calls.size());
+            Assert::AreEqual ((size_t) 3, casso.unlogged.size(), L"each status poll");
+            Assert::IsTrue   (std::ranges::all_of (casso.unlogged, [] (const std::string & line) { return line == "PASTE"; }));
         }
 
 

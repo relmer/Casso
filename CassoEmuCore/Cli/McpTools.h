@@ -136,6 +136,7 @@ private:
     void  BreakpointMessages (const JsonValue & arguments, McpToolResult & result);
     void  ReadMemory         (const JsonValue & arguments, McpToolResult & result);
     void  WaitForPaste       (int seconds, McpToolResult & result);
+    void  LogCall            ();
     void  WriteMemory        (const JsonValue & arguments, McpToolResult & result);
     void  Disassemble        (const JsonValue & arguments, McpToolResult & result);
     void  SetBreakpoint      (const JsonValue & arguments, McpToolResult & result);
@@ -157,4 +158,14 @@ private:
     ChannelClient                  m_client;
     std::wstring                   m_scratchFolder;
     std::set<uint32_t>             m_launched;
+
+    //  The call in progress, logged in Casso's console once a channel is open.
+    struct Call
+    {
+        std::string  tool;
+        JsonValue    arguments;
+    };
+
+    Call                           m_call;
+    bool                           m_isCallSent = false;
 };
