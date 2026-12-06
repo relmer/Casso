@@ -41,6 +41,7 @@ enum class SectorState
     BadData,
     NotChecked,
     NoDataField,
+    Unverified,
 };
 
 
@@ -121,13 +122,17 @@ struct TrackMeasurements
 //  What the disk tells the analyzer about a record: the whole track it plays
 //  (and, for a record centered on a half track, the other whole track an
 //  address field may give), whether it came from a nibble image, and whether
-//  it could not be read from the file.
+//  it could not be read from the file. The image's list of the sectors a read
+//  of the original disk wrote as zeros, and of those no second read
+//  confirmed, contains this track's DOS 3.3 sector numbers.
 struct TrackContext
 {
     int           physicalTrack = 0;
     int           alsoTrack     = -1;
     bool          isNibbleImage = false;
     bool          isDamaged     = false;
+    vector<int>   unreadable;
+    vector<int>   unconfirmed;
 };
 
 
@@ -150,6 +155,7 @@ struct TrackAnalysis
     int                    sectorsGood       = 0;
     int                    sectorsFound      = 0;
     int                    sectorsNotChecked = 0;
+    int                    sectorsUnverified = 0;
     int                    sectorsBad        = 0;
     bool                   has16             = false;
     bool                   has13             = false;

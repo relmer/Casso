@@ -51,6 +51,7 @@ enum class SectorResult
 {
     Good,
     NotChecked,
+    Unverified,
     Bad,
     Missing,
 };
@@ -169,6 +170,7 @@ struct FileMap
     vector<MapCell>        cells;
     vector<MappedFile>     files;
     bool                   isCatalogComplete = true;
+    bool                   isReadOnly        = false;   // Casso opens the disk read-only to prevent further damage
     int                    unreadableCell    = -1;
     NotMappedReason        notMapped         = NotMappedReason::None;
     int                    otherSize         = 0;

@@ -42,6 +42,7 @@ void TrackAnalyzer::Analyze (const TrackCopy & copy, const TrackContext & contex
     KindNibbles      (out, checks);
     BuildSectors     (out, checks);
     Classify         (out);
+    MarkListed       (out);
     CountSectors     (out);
     Measure          (out);
     MeasureGaps      (out);
@@ -401,6 +402,49 @@ void TrackAnalyzer::Classify (TrackAnalysis & inOut)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TrackAnalyzer::MarkListed
+//
+//  A sector listed as unreadable decodes cleanly, as its zeros were
+//  written with good checksums, so it is marked bad here. One listed as
+//  unconfirmed is marked unverified, neither good nor bad.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TrackAnalyzer::MarkListed (TrackAnalysis & inOut)
+{
+    const TrackContext  & context = inOut.context;
+
+
+
+    for (AnalyzedSector & s : inOut.sectors)
+    {
+        bool  isUnreadable  = std::find (context.unreadable.begin(),  context.unreadable.end(),  s.dosOrderIndex) != context.unreadable.end();
+        bool  isUnconfirmed = std::find (context.unconfirmed.begin(), context.unconfirmed.end(), s.dosOrderIndex) != context.unconfirmed.end();
+
+        if (s.dosOrderIndex < 0 || s.kind != DiskFieldKind::Sixteen || s.state != SectorState::Good)
+        {
+            continue;
+        }
+
+        if (isUnreadable)
+        {
+            s.state = SectorState::BadData;
+            AddFinding (inOut, FindingCategory::Field, FindingKind::SectorUnreadableWhenMade, s.dataField, 0, 0);
+        }
+        else if (isUnconfirmed)
+        {
+            s.state = SectorState::Unverified;
+            AddFinding (inOut, FindingCategory::Field, FindingKind::SectorUnconfirmedWhenMade, s.dataField, 0, 0);
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TrackAnalyzer::CountSectors
 //
 //  Only a track of a standard class counts sectors; the candidate fields on a
@@ -424,6 +468,7 @@ void TrackAnalyzer::CountSectors (TrackAnalysis & inOut)
         inOut.sectorsFound++;
         inOut.sectorsGood       += (s.state == SectorState::Good)       ? 1 : 0;
         inOut.sectorsNotChecked += (s.state == SectorState::NotChecked) ? 1 : 0;
+        inOut.sectorsUnverified += (s.state == SectorState::Unverified) ? 1 : 0;
         inOut.sectorsBad        += (s.state == SectorState::BadAddress || s.state == SectorState::BadData) ? 1 : 0;
     }
 }

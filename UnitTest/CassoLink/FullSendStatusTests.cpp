@@ -140,6 +140,41 @@ public:
 
 
 
+    //  A track with unreadable sectors is retried, so it takes far longer than
+    //  the others, and the rest of a disk with no file system is read once.
+    //  Neither gives a rate for the tracks left, so a disk with an unreadable
+    //  track has no time left, from the rate or from an earlier disk's average.
+    //  The raw capture that follows has its own.
+    TEST_METHOD (ASectorReadWithAnUnreadableTrack_HasNoTimeLeft_UntilTheRawCaptureHasOne)
+    {
+        Rig               rig;
+        FullSendSnapshot  snapshot;
+
+
+
+        rig.status.Begin();
+        rig.SendDisk (2, 1, false);
+
+        rig.status.BeginDisk (1, false, {});
+        rig.ReadTracks (1, 0, 2);
+        Assert::IsTrue (rig.status.GetSnapshot().drives[0].secondsLeft >= 0.0, L"two good tracks have a rate");
+
+        rig.now += 120.0;
+        rig.status.MarkTrack (1, 2, FullSendTrackMark::Unreadable);
+        Assert::IsTrue (rig.status.GetSnapshot().drives[0].secondsLeft < 0.0, L"a retried track is no rate");
+
+        rig.ReadTracks (1, 3, 2);
+        Assert::IsTrue (rig.status.GetSnapshot().drives[0].secondsLeft < 0.0, L"the tracks after it read once");
+
+        rig.status.BeginCapture (1);
+        rig.status.SetCapture (1, 1, 0, 1, 3, 1, 390.0);
+        snapshot = rig.status.GetSnapshot();
+
+        Assert::AreEqual (390.0, snapshot.drives[0].secondsLeft, 0.001);
+    }
+
+
+
     //  Before two tracks, a later disk's time left is the average of the
     //  disks read the same way, less the time so far.
     TEST_METHOD (ALaterDisksTimeLeft_BeginsFromTheAverageOfDisksReadTheSameWay)
@@ -338,6 +373,53 @@ public:
         //  A raw capture's time is not a sample for a sector image's.
         rig.status.BeginDisk (2, false, {});
         Assert::AreEqual (disk, rig.status.GetSnapshot().drives[1].secondsLeft, 0.001);
+    }
+
+
+
+    TEST_METHOD (ARawCapturesTimes_AreOnItsDiskDoneAndSummedInTheTotals)
+    {
+        Rig               rig;
+        FullSendRow       raw;
+        FullSendRow       sent;
+        FullSendSnapshot  snapshot;
+
+
+
+        raw.sequence  = 1;
+        raw.file      = "0001.woz";
+        raw.status    = FullSendManifest::kStatusRawCapture;
+        sent.sequence = 2;
+        sent.file     = "0002.dsk";
+        sent.status   = FullSendManifest::kStatusSent;
+
+        rig.status.Begin();
+
+        rig.status.BeginDisk (1, false, {});
+        rig.status.BeginCapture (1);
+        rig.status.SetCaptureTime (1, 730.0, 1757.0);
+        rig.status.EndDisk (1, raw, 230000);
+
+        rig.status.BeginDisk (2, false, {});
+        rig.status.EndDisk (2, sent, 143360);
+
+        rig.status.BeginDisk (1, false, {});
+        rig.status.BeginCapture (1);
+        rig.status.SetCaptureTime (1, 100.0, 200.0);
+        raw.sequence = 3;
+        rig.status.EndDisk (1, raw, 230000);
+
+        snapshot = rig.status.GetSnapshot();
+
+        Assert::AreEqual ((size_t) 3, snapshot.disks.size());
+        Assert::AreEqual (100.0, snapshot.disks[0].diskSeconds, 0.001);
+        Assert::AreEqual (200.0, snapshot.disks[0].lineSeconds, 0.001);
+        Assert::AreEqual (0.0, snapshot.disks[1].diskSeconds, 0.001, L"a sector image has no split");
+        Assert::AreEqual (0.0, snapshot.disks[1].lineSeconds, 0.001);
+        Assert::AreEqual (730.0, snapshot.disks[2].diskSeconds, 0.001);
+        Assert::AreEqual (1757.0, snapshot.disks[2].lineSeconds, 0.001);
+        Assert::AreEqual (830.0, snapshot.totals.captureDiskSeconds, 0.001);
+        Assert::AreEqual (1957.0, snapshot.totals.captureLineSeconds, 0.001);
     }
 
 

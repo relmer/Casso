@@ -84,6 +84,7 @@ public:
             { "t.woz", DiskFormat::Woz, 0 },
             { "t.nib", DiskFormat::Nib, NibbleImageCodec::kNibTrackSize },
             { "t.nb2", DiskFormat::Nib, NibbleImageCodec::kNb2TrackSize },
+            { "t.app", DiskFormat::App, 0 },
         };
     }
 
@@ -250,7 +251,7 @@ public:
 
     static bool  IsBitStream (DiskFormat format)
     {
-        return format == DiskFormat::Woz || format == DiskFormat::Nib;
+        return format == DiskFormat::Woz || format == DiskFormat::Nib || format == DiskFormat::App;
     }
 
 

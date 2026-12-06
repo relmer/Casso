@@ -42,6 +42,7 @@ public:
     static std::vector<DxuiListView::Cell>       ToCells              (const CatalogRow & row, const Location & at = Location(), IShellIcons * icons = nullptr);
     static std::shared_ptr<const DxuiIconImage>  GetRowIcon           (const CatalogRow & row, const Location & at, IShellIcons & icons);
     static IShellIcons::Kind                     GetAppleTypeIconKind (const std::wstring & typeText);
+    static IShellIcons::Kind                     GetImageIconKind     (const std::wstring & path);
     static bool                                  IsBasicListingName   (const std::wstring & name);
     static std::shared_ptr<const DxuiIconImage>  GetLocationIcon      (const Location & at, IShellIcons & icons);
 

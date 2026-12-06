@@ -123,6 +123,11 @@ vector<SummaryChip> InspectorText::BuildChips (const DiskSummary & summary)
             good += std::format (L", {} not checked", NumberFormat::FormatInteger (summary.sectorsNotChecked));
         }
 
+        if (summary.sectorsUnverified > 0)
+        {
+            good += std::format (L", {} unverified", NumberFormat::FormatInteger (summary.sectorsUnverified));
+        }
+
         chips.push_back ({ SummaryChipKind::SectorsGood, good, summary.badSectors > 0 });
     }
 
@@ -278,6 +283,90 @@ vector<SummaryChip> InspectorText::BuildChips (const DiskSummary & summary, File
     }
 
     return chips;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  InspectorText::BuildChips
+//
+////////////////////////////////////////////////////////////////////////////////
+
+vector<SummaryChip> InspectorText::BuildChips (const DiskAnalysis & analysis)
+{
+    vector<SummaryChip>  chips = BuildChips (analysis.summary, analysis.verdict);
+
+
+
+    AddFileSystemChip (analysis.fileMaps, chips);
+
+    return chips;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  InspectorText::FormatMapFileSystem
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring InspectorText::FormatMapFileSystem (MapFileSystem fileSystem)
+{
+    std::wstring  text;
+
+
+
+    switch (fileSystem)
+    {
+        case MapFileSystem::None:                         break;
+        case MapFileSystem::Dos33:  text = L"DOS 3.3";      break;
+        case MapFileSystem::ProDos: text = L"ProDOS";       break;
+        case MapFileSystem::Pascal: text = L"Apple Pascal"; break;
+        case MapFileSystem::Cpm:    text = L"CP/M";         break;
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  InspectorText::AddFileSystemChip
+//
+//  First, as a block image's file system is. A disk with two file systems,
+//  such as DOS 3.3 and ProDOS, has both in the one chip: "DOS 3.3 + ProDOS".
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void InspectorText::AddFileSystemChip (const vector<FileMap> & fileMaps, vector<SummaryChip> & ioChips)
+{
+    std::wstring  text;
+
+
+
+    for (const FileMap & map : fileMaps)
+    {
+        std::wstring  name = FormatMapFileSystem (map.fileSystem);
+
+        if (!name.empty() && text.find (name) == std::wstring::npos)
+        {
+            text += (text.empty() ? L"" : L" + ") + name;
+        }
+    }
+
+    if (!text.empty())
+    {
+        ioChips.insert (ioChips.begin(), { SummaryChipKind::FileSystemName, text, false });
+    }
 }
 
 
@@ -548,7 +637,8 @@ std::wstring InspectorText::FormatTrackLine (const TrackAnalysis * track)
              + NumberFormat::FormatInteger (track->framed.nibbles.size()) + L" nibbles" + s_kSeparator
              + (track->sectorsFound > 0
                 ? FormatCount (track->sectorsFound, L"sector", L"sectors") +
-                  (track->sectorsFound > track->sectorsGood ? std::format (L", {} bad", track->sectorsFound - track->sectorsGood) : std::wstring())
+                  (track->sectorsBad > 0 ? std::format (L", {} bad", track->sectorsBad) : std::wstring()) +
+                  (track->sectorsUnverified > 0 ? std::format (L", {} unverified", track->sectorsUnverified) : std::wstring())
                 : std::wstring (L"no standard sectors"));
 
         if (track->framed.isFlux)
@@ -637,6 +727,7 @@ std::wstring InspectorText::FormatSectorTooltip (const AnalyzedSector & sector, 
         case SectorState::BadAddress:  text += L"\nAddress field checksum error"; break;
         case SectorState::BadData:     text += L"\nData field checksum error";    break;
         case SectorState::NoDataField: text += L"\nNo data field";                break;
+        case SectorState::Unverified:  text += L"\nUnverified";                   break;
         default:                                                                    break;
     }
 

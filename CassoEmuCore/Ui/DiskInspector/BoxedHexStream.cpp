@@ -293,6 +293,32 @@ bool BoxedHexStream::TryGetRegionStyle (uint16_t region, uint32_t & outArgb, std
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BoxedHexStream::TryGetShortRegionLabel
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BoxedHexStream::TryGetShortRegionLabel (uint16_t region, std::wstring & outLabel) const
+{
+    uint32_t  box = FindBox (region);
+
+
+
+    if (region == 0 || region == kRegionUnknown || box >= m_boxCount || !m_shortLabel)
+    {
+        return false;
+    }
+
+    outLabel = m_shortLabel (box);
+
+    return !outLabel.empty();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BoxedHexStream::IsRegionRaised
 //
 ////////////////////////////////////////////////////////////////////////////////

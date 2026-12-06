@@ -6,6 +6,7 @@
 #include "Ui/DiskInspector/InspectorMarquee.h"
 #include "Ui/DiskInspector/InspectorTip.h"
 #include "Devices/Disk/Inspector/TrackAnalyzer.h"
+#include "Devices/Disk/Inspector/FindingFormatter.h"
 #include "Ui/DiskInspector/FluxTiming.h"
 #include "Ui/DiskInspector/PlatterCells.h"
 #include "Ui/DiskInspector/SectorAccess.h"
@@ -953,6 +954,285 @@ bool PlatterOverlays::IsPieceVisible (const PlatterPlacement & view, double a, d
     }
 
     return right >= m_view.m_boundsDip.left - 1 && left <= m_view.m_boundsDip.right + 1 && bottom >= m_view.m_boundsDip.top - 1 && top <= m_view.m_boundsDip.bottom + 1;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsIssue
+//
+//  A sector that is bad or unverified, or an error or warning finding.
+//  Info findings are notes, not problems.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+static bool IsIssue (SectorState state)
+{
+    return state == SectorState::BadAddress || state == SectorState::BadData || state == SectorState::NoDataField || state == SectorState::Unverified;
+}
+
+static bool IsIssue (const Finding & finding)
+{
+    FindingSeverity  severity = FindingFormatter::GetSeverity (finding);
+
+
+
+    return severity == FindingSeverity::Error || severity == FindingSeverity::Warning;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PlatterOverlays::PaintIssues
+//
+//  The "Show issues" overlay: a box around each problem, red for a bad
+//  sector or an error and yellow for an unverified sector or a warning. A
+//  finding on a field of a boxed sector adds no second box, and a finding
+//  with no field boxes its whole ring. The boxes don't move, so the active
+//  issue's marquee, drawn after them, stands apart and on top. The red
+//  boxes pulse.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PlatterOverlays::PaintIssues (IDxuiPainter & painter, const PlatterPlacement & view) const
+{
+    uint32_t       red    = m_view.m_context.palette.GetStateColor (SectorState::BadData);
+    vector<Issue>  issues;
+
+
+
+    if (InspectorMarquee::GetPart() == InspectorMarquee::Part::Band)
+    {
+        return;
+    }
+
+    GetIssues (issues);
+
+    m_hasErrors = false;
+
+    for (const Issue & issue : issues)
+    {
+        bool  isError = issue.argb == red;
+
+        m_hasErrors = m_hasErrors || isError;
+        OutlineIssue (painter, view, issue.quarterTrack, issue.start, issue.end, isError ? InspectorMarquee::GetPulse (red, InspectorMarquee::GetClockMs()) : issue.argb);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PlatterOverlays::GetIssues
+//
+//  The issues the overlay boxes, each with its stretch of ring, its color
+//  and its text: a bad or unverified sector with its fields' findings, then
+//  each error or warning on a field no sector box covers. A finding with no
+//  field covers its whole ring.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PlatterOverlays::GetIssues (vector<Issue> & outIssues) const
+{
+    const DiskInspectorPalette  & palette = m_view.m_context.palette;
+    uint32_t                      red     = palette.GetStateColor (SectorState::BadData);
+    uint32_t                      yellow  = palette.GetStateColor (SectorState::Unverified);
+
+
+
+    outIssues.clear();
+
+    for (int qt = 0; qt < static_cast<int> (PlatterRenderer::kRingCount); qt += DiskImage::kQuarterTracksPerWholeTrack)
+    {
+        const TrackAnalysis *  track = m_view.GetRingTrack (qt);
+        vector<int>            boxed;
+
+        if (track == nullptr || track->framed.cellCount == 0)
+        {
+            continue;
+        }
+
+        auto  turnAt = [&] (int field, bool isEnd)
+        {
+            const auto &  f = track->fields[static_cast<size_t> (field)];
+
+            return TrackAnalyzer::GetAngle (*track, isEnd ? f.endCell : f.startCell);
+        };
+
+        for (const AnalyzedSector & s : track->sectors)
+        {
+            Issue  issue;
+
+            if (!IsIssue (s.state) || s.addressField < 0)
+            {
+                continue;
+            }
+
+            issue.quarterTrack = qt;
+            issue.start        = turnAt (s.addressField, false);
+            issue.end          = turnAt (s.dataField >= 0 ? s.dataField : s.addressField, true);
+            issue.argb         = (s.state == SectorState::Unverified) ? yellow : red;
+
+            for (const Finding & f : track->findings)
+            {
+                if (IsIssue (f) && f.field >= 0 && (f.field == s.addressField || f.field == s.dataField))
+                {
+                    issue.text += (issue.text.empty() ? L"" : L"\n") + FindingFormatter::Format (f);
+                }
+            }
+
+            if (issue.text.empty())
+            {
+                issue.text = (s.state == SectorState::Unverified) ? L"Unverified sector" : L"Bad sector";
+            }
+
+            outIssues.push_back (issue);
+            boxed.push_back (s.addressField);
+            boxed.push_back (s.dataField);
+        }
+
+        for (const Finding & f : track->findings)
+        {
+            Issue  issue;
+            bool   hasField = f.field >= 0 && f.field < static_cast<int> (track->fields.size());
+
+            if (!IsIssue (f) || std::find (boxed.begin(), boxed.end(), f.field) != boxed.end())
+            {
+                continue;
+            }
+
+            issue.quarterTrack = qt;
+            issue.start        = hasField ? turnAt (f.field, false) : 0.0;
+            issue.end          = hasField ? turnAt (f.field, true) : 1.0;
+            issue.argb         = (FindingFormatter::GetSeverity (f) == FindingSeverity::Error) ? red : yellow;
+            issue.text         = FindingFormatter::Format (f);
+
+            outIssues.push_back (issue);
+            boxed.push_back (f.field);
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PlatterOverlays::HasIssues
+//
+//  Whether GetIssues would return any issue: a bad or unverified sector, or
+//  an error or warning finding, on any whole track analyzed so far.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PlatterOverlays::HasIssues() const
+{
+    for (int qt = 0; qt < static_cast<int> (PlatterRenderer::kRingCount); qt += DiskImage::kQuarterTracksPerWholeTrack)
+    {
+        const TrackAnalysis *  track = m_view.GetRingTrack (qt);
+
+        if (track == nullptr || track->framed.cellCount == 0)
+        {
+            continue;
+        }
+
+        for (const AnalyzedSector & s : track->sectors)
+        {
+            if (IsIssue (s.state) && s.addressField >= 0)
+            {
+                return true;
+            }
+        }
+
+        for (const Finding & f : track->findings)
+        {
+            if (IsIssue (f))
+            {
+                return true;
+            }
+        }
+    }
+
+    return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PlatterOverlays::OutlineIssue
+//
+//  A stretch of a ring boxed in one color over a dark edge, so the box is
+//  plain on any bits, across the same band as the selection's mark.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PlatterOverlays::OutlineIssue (IDxuiPainter & painter, const PlatterPlacement & view, int quarterTrack, double start, double end, uint32_t argb) const
+{
+    float   thick  = m_view.m_scaler.ToPxf (s_kSelectOutlineDip);
+    double  r0     = 0;
+    double  r1     = 0;
+    int     pieces = 0;
+    auto    point  = [&] (double turn, double r, float & x, float & y) { PlatterGeometry::ProjectAt (view, turn, r, x, y); };
+
+
+
+    GetMarkBand (view, quarterTrack, r0, r1);
+
+    if (!IsBandVisible (view, r0, r1))
+    {
+        return;
+    }
+
+    end = (end <= start) ? end + 1.0 : end;
+
+    for (float w : { thick + 2.0f, thick })
+    {
+        uint32_t  ink = (w > thick) ? s_kErrorEdgeArgb : argb;
+        float     x0  = 0;
+        float     y0  = 0;
+        float     x1  = 0;
+        float     y1  = 0;
+
+        for (const std::pair<double, double> & part : GetVisibleParts (view, start, end))
+        {
+            pieces = std::clamp (static_cast<int> (std::ceil ((part.second - part.first) * s_kTwoPi * r1 / m_view.m_scaler.ToPxf (s_kMarqueeStepDip))), 1, s_kMaxPieces);
+
+            for (int k = 0; k < pieces; k++)
+            {
+                double  a = part.first + (part.second - part.first) * k / pieces;
+                double  b = part.first + (part.second - part.first) * (k + 1) / pieces;
+
+                point (a, r1, x0, y0);
+                point (b, r1, x1, y1);
+                painter.DrawLine (x0, y0, x1, y1, w, ink);
+                point (a, r0, x0, y0);
+                point (b, r0, x1, y1);
+                painter.DrawLine (x0, y0, x1, y1, w, ink);
+            }
+        }
+
+        if (end - start < 1.0)
+        {
+            point (start, r0, x0, y0);
+            point (start, r1, x1, y1);
+            painter.DrawLine (x0, y0, x1, y1, w, ink);
+            point (end, r0, x0, y0);
+            point (end, r1, x1, y1);
+            painter.DrawLine (x0, y0, x1, y1, w, ink);
+        }
+    }
 }
 
 

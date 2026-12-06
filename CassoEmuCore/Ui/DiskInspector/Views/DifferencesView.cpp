@@ -41,6 +41,7 @@ void DifferencesView::Refresh()
     m_counts = ComparisonText::CountGroups (m_session.GetListed());
     SetRows (ComparisonText::BuildRows (m_session.GetListed(), m_mask, m_sortColumn, m_isDescending,
                                         m_session.HasResult() ? m_session.GetResult().names : SideNames()));
+    FitColumnsToContent();
 }
 
 

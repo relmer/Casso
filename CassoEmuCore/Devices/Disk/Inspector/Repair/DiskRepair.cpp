@@ -123,7 +123,7 @@ RepairPlan DiskRepair::Plan (const DiskAnalysis & analysis, const RepairOptions 
 
                 if (plan.reason.empty())
                 {
-                    plan.reason = L"Only DOS 3.3, ProDOS and Apple Pascal volumes can be repaired.";
+                    plan.reason = L"Only DOS 3.3, ProDOS and Apple Pascal volumes can be automatically repaired.";
                 }
 
                 break;

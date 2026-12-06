@@ -16,6 +16,7 @@
 #include "CassoLink/FullSend/FullSendManifest.h"
 #include "Core/TextEncoding.h"
 #include "Devices/Disk/DiskImage.h"
+#include "Devices/Disk/Inspector/DiskCopy.h"
 #include "Devices/Disk/Store/DiskSourceFormat.h"
 #include "Devices/Disk/DurableCommit.h"
 #include "Machines/Apple2/Common/BlankDiskBuilder.h"
@@ -25,6 +26,7 @@
 #include "Machines/Apple2/Common/Nibblizer.h"
 #include "Machines/Apple2/Common/SectorDecodeReport.h"
 #include "Machines/Apple2/Common/ThirteenSectorCodec.h"
+#include "Machines/Apple2/Common/WozLoader.h"
 
 
 
@@ -180,8 +182,9 @@ void CassoLinkDiskTransfer::ReportCapture (LinkOperation & operation, const Cass
         left = std::format (", about {} left", FormatDuration (where.secondsLeft));
     }
 
-    operation.SetDetail (std::format ("{}, track {}, read {} of {}{}", where.pass == 1 ? "whole tracks" : "between tracks",
-                                      FormatPosition (where.position), where.read, where.reads, left));
+    operation.SetDetail (std::format ("{}, track {}, {} {} of {}{}", where.pass == 1 ? "whole tracks" : "between tracks",
+                                      FormatPosition (where.position), where.read > CassoLinkCapture::kWholeReads ? "measuring timing" : "read",
+                                      where.read, where.reads, left));
 
     m_session.Report (operation, where.percent);
 }
@@ -447,6 +450,12 @@ HRESULT CassoLinkDiskTransfer::ReadWholeDisk (LinkOperation & operation)
     hr = BuildImage (operation.imagePath, format, sectors, measures, bitsPerTurn, bytes);
     CHR (hr);
 
+    if (!operation.unreadable.empty() || !operation.marks.empty())
+    {
+        hr = AddUnreadableMeta (bytes, operation.unreadable, operation.marks);
+        CHR (hr);
+    }
+
     hr = DurableCommit::Commit (m_session.m_fileIo, operation.imagePath, bytes, m_commitTag++, CommitMode::Replace, progress);
     CHR (hr);
 
@@ -585,7 +594,9 @@ bool CassoLinkDiskTransfer::IsAutomaticRaw (const std::vector<Byte> & sectors, c
 {
     std::array<int, NibbleFormat::kTrackCount>  perTrack    = {};
     int                                         emptyTracks = 0;
+    bool                                        isDamage    = false;
     bool                                        readSign    = false;
+    ProtectionSigns                             signs       = FullSendProtection::Find (sectors);
 
 
 
@@ -598,10 +609,20 @@ bool CassoLinkDiskTransfer::IsAutomaticRaw (const std::vector<Byte> & sectors, c
     }
 
     emptyTracks = (int) std::count (perTrack.begin(), perTrack.end(), NibbleFormat::kSectorsPerTrack);
-    readSign    = choices.readErrors && !unreadable.empty()
-               && std::string (FullSendDisk::AssessDamage (sectors, emptyTracks, (int) unreadable.size())) == FullSendManifest::kStatusProtected;
+    isDamage    = !unreadable.empty()
+               && std::string (FullSendDisk::AssessDamage (sectors, emptyTracks, (int) unreadable.size())) != FullSendManifest::kStatusProtected;
+    readSign    = choices.readErrors && !unreadable.empty() && !isDamage;
 
-    return perTrack[0] == NibbleFormat::kSectorsPerTrack || (choices.captureRaw && (readSign || choices.IsMet (FullSendProtection::Find (sectors))));
+    //  Scattered unreadable sectors are damage, and then a missing file
+    //  system or an unknown boot loader isn't a sign: a custom boot disk
+    //  has both.
+    if (isDamage)
+    {
+        signs.isUnrecognized = false;
+        signs.hasOtherBoot   = false;
+    }
+
+    return perTrack[0] == NibbleFormat::kSectorsPerTrack || (choices.captureRaw && (readSign || choices.IsMet (signs)));
 }
 
 
@@ -740,7 +761,7 @@ Error:
 
 std::string CassoLinkDiskTransfer::GetUnreadableListPath (const std::string & imagePath)
 {
-    return imagePath + ".unreadable.txt";
+    return imagePath + DiskCopy::kListSuffix;
 }
 
 
@@ -781,6 +802,75 @@ std::string CassoLinkDiskTransfer::FormatUnreadableList (const std::vector<std::
     }
 
     return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkDiskTransfer::AddUnreadableMeta
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoLinkDiskTransfer::AddUnreadableMeta (std::vector<Byte> & ioWoz, const std::vector<std::pair<int, int>> & unreadable, const std::vector<SectorMark> & marks)
+{
+    HRESULT                           hr         = S_OK;
+    WozLoader::Description            woz;
+    WozLoader::Edits                  edits;
+    std::vector<std::pair<int, int>>  sorted     = unreadable;
+    std::string                       bad;
+    std::string                       unreliable;
+
+
+
+    WozLoader::Describe (ioWoz, woz);
+    BAIL_OUT_IF (!woz.isWoz, S_OK);
+
+    std::sort (sorted.begin(), sorted.end());
+
+    for (const auto & [track, sector] : sorted)
+    {
+        bad += std::format ("{}{}.{}", bad.empty() ? "" : "|", track, sector);
+    }
+
+    for (const SectorMark & mark : marks)
+    {
+        if (mark.mark != 'X' && mark.mark != 'R')
+        {
+            unreliable += std::format ("{}{}.{}", unreliable.empty() ? "" : "|", mark.track, mark.sector);
+        }
+    }
+
+    edits.writeProtected     = woz.writeProtected;
+    edits.bootSectorFormat   = woz.bootSectorFormat;
+    edits.compatibleHardware = woz.compatibleHardware;
+    edits.requiredRamK       = woz.requiredRamK;
+
+    for (const WozLoader::MetaField & field : woz.meta)
+    {
+        if (field.key != DiskCopy::kUnreadableKey && field.key != DiskCopy::kUnconfirmedKey)
+        {
+            edits.meta.push_back (field);
+        }
+    }
+
+    if (!bad.empty())
+    {
+        edits.meta.push_back ({ DiskCopy::kUnreadableKey, bad });
+    }
+
+    if (!unreliable.empty())
+    {
+        edits.meta.push_back ({ DiskCopy::kUnconfirmedKey, unreliable });
+    }
+
+    hr = WozLoader::ApplyEdits (ioWoz, edits);
+    CHR (hr);
+
+Error:
+    return hr;
 }
 
 
@@ -1239,7 +1329,7 @@ HRESULT CassoLinkDiskTransfer::WriteRawDisk (LinkOperation & operation, const st
     size_t                              index    = (size_t) operation.drive - 1;
     std::vector<Byte>                   module;
     std::vector<RawWriteTrack>          tracks;
-    std::vector<int>                    skipped;
+    std::vector<RawWriteSkip>           skipped;
     RawWriteFit                         fit;
     CassoLinkStatus                     status;
     int                                 tooLong  = -1;
@@ -1248,6 +1338,7 @@ HRESULT CassoLinkDiskTransfer::WriteRawDisk (LinkOperation & operation, const st
     bool                                canceled = false;
     std::string                         wrapped;
     std::string                         arcsMessage;
+    std::string                         variedMessage;
     int                                 wraps    = 0;
     RawWritePass                        pass;
     bool                                arcsFit  = true;
@@ -1283,6 +1374,13 @@ HRESULT CassoLinkDiskTransfer::WriteRawDisk (LinkOperation & operation, const st
     if (!skipped.empty())
     {
         m_session.m_sink.OnActivity (RawWriteStream::DescribeSkipped (skipped));
+    }
+
+    variedMessage = RawWriteStream::DescribeVariedBitRate (tracks);
+
+    if (!variedMessage.empty())
+    {
+        m_session.m_sink.OnActivity (variedMessage);
     }
 
     for (size_t i = 0; i < tracks.size(); i++)

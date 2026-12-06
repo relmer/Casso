@@ -58,6 +58,8 @@ static constexpr FullSendFormat  s_kFullSendFormats[] =
       L"A Saab 900 Turbo. The key goes in the floor between the seats, and its driver will explain why, whether you want him to or not.",                       ".nib" },
     { L".nb2: Nibbles, closer to a real track. For when .nib is too mainstream",
       L"A Pontiac Aztek. A beak only a mother could love, and a tent in the back for when family and friends abandon you due to your automotive proclivities.", ".nb2" },
+    { L".app: Nibbles at each track's real length, from a PC that thought it was an Apple II",
+      L"An AMC Pacer. A fishbowl on wheels, with an Apple II rocking out inside a PC. Party on.",                                                               ".app" },
 };
 
 

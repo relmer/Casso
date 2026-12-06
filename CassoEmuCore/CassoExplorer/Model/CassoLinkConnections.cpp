@@ -893,7 +893,7 @@ std::vector<LinkTreeEntry> CassoLinkConnections::BuildTreeEntries() const
                            : (catalog->volumeKind == VolumeKind::Gutenberg) ? TextEncoding::NarrowToWide (listing.volumeName)
                            : (catalog->volumeKind == VolumeKind::Rdos)      ? std::wstring (L"RDOS")
                            : listing.hasVolumeName                                  ? L"/" + TextEncoding::NarrowToWide (listing.volumeName)
-                           : listing.hasVolumeNumber                                ? std::format (L"DOS 3.3 volume {}", listing.volumeNumber)
+                           : listing.hasVolumeNumber                                ? std::format (L"{} volume {}", listing.isDos32 ? L"DOS 3.2" : L"DOS 3.3", listing.volumeNumber)
                                                                                     : std::wstring();
 
                 for (const FileEntry & entry : listing.entries)

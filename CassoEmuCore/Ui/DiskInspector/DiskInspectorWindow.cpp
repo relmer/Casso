@@ -555,6 +555,7 @@ HRESULT DiskInspectorWindow::RenderFrame()
     int64_t     nowMs       = 0;
     int64_t     antStep     = -1;
     int64_t     dashStep    = -1;
+    int64_t     pulseStep   = -1;
     bool        isAnimating = false;
     bool        isSweeping  = false;
     bool        isOnTop     = false;
@@ -643,6 +644,7 @@ HRESULT DiskInspectorWindow::RenderFrame()
     isSweeping  = InspectorMarquee::IsSweeping (InspectorMarquee::GetClockMs());
     antStep     = m_session.context.isFileHighlighted ? nowMs / InspectorMarquee::kStepMs : -1;
     dashStep    = m_session.context.IsErrorSelected() ? nowMs / InspectorMarquee::kStepMs : -1;
+    pulseStep   = (m_session.views.platter != nullptr && m_session.views.platter->IsPulsing()) ? InspectorMarquee::GetPulseStep (InspectorMarquee::GetClockMs()) : -1;
     isAnimating = isAnimating
                || nowMs < m_activeUntilMs
                || nowMs >= m_frameDueMs
@@ -652,6 +654,7 @@ HRESULT DiskInspectorWindow::RenderFrame()
                || m_session.model.IsFlying()
                || antStep != m_antStep
                || dashStep != m_dashStep
+               || pulseStep != m_pulseStep
                || (GetPopupHost() != nullptr && GetPopupHost()->GetContextMenu().WantsTick());
 
     //  The shimmer moves only during a sweep, plus one frame to clear it.
@@ -665,6 +668,7 @@ HRESULT DiskInspectorWindow::RenderFrame()
     m_wasSweeping = isSweeping;
     m_antStep     = antStep;
     m_dashStep    = dashStep;
+    m_pulseStep   = pulseStep;
     m_timedState  = timedState;
 
 
@@ -744,6 +748,11 @@ void DiskInspectorWindow::OnCreate()
     m_session.views.image->SetWrapsText (true);
     m_session.views.image->SetOnSelect  ([this] (const TableRow & row) { m_tables->SelectFromRow (row); });
     m_session.context.edits = &m_session.edits;
+    m_session.context.hwnd  = GetHwnd();
+    m_session.contextB.hwnd = GetHwnd();
+
+    m_session.views.tracks->SetFilterColumns (vector<std::wstring> { L"Severity", L"Track", L"Comparison", L"Recorded", L"Class", L"Sectors good", L"Edited" });
+    m_session.views.diffs->SetFilterColumns  (vector<std::wstring> { L"Track", L"Sector", L"Kind" });
 
     //  The sector row and the sector's bytes are each one stop for Tab; the
     //  arrows then step through the sectors or the bytes.

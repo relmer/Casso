@@ -9,6 +9,7 @@
 #include "Config/Win32FileSystem.h"
 #include "Core/JsonParser.h"
 #include "Core/JsonValue.h"
+#include "Core/JsonWriter.h"
 #include "Core/MachineConfig.h"
 #include "Core/MachineConfigSource.h"
 #include "Core/MachineConfigUpgrade.h"
@@ -3527,14 +3528,13 @@ bool AssetBootstrap::TryGetCatalogRom (string_view cassoName, size_t & outSize, 
 
 
 
-////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 //
 //  AddCardRomEntries
 //
-//  A row for each SmartPort or hard disk card ROM, and the Super Serial
-//  Card's firmware, that the machine's enabled cards list and the asset
-//  folders don't have. Each can be unchecked: the machine runs without the
-//  ROM, and a card without one is passed over by the slot scan.
+//  A row for each SmartPort or hard disk card ROM, drive ROM, and Super Serial
+//  Card firmware that the machine's saved configuration requires and the asset
+//  folders don't have.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -3545,56 +3545,51 @@ void AssetBootstrap::AddCardRomEntries (
     const fs::path         & assetBaseDir,
     StartupDownloadSet     & set)
 {
-    HRESULT            hr     = S_OK;
-    JsonValue          merged;
-    string             error;
-    const JsonValue  * slots  = nullptr;
-    bool               hasArr = false;
-    bool               loaded = false;
+    HRESULT        hr     = S_OK;
+    JsonValue      merged;
+    MachineConfig  config;
+    string         error;
 
 
 
-    hr     = LoadMergedConfig (hInstance, machineName, merged, error);
-    loaded = SUCCEEDED (hr);
-    BAIL_OUT_IF (!loaded, S_OK);
+    hr = LoadMergedConfig (hInstance, machineName, merged, error);
+    BAIL_OUT_IF (FAILED (hr), S_OK);
 
-    hasArr = merged.HasArray ("slots", slots);
-    BAIL_OUT_IF (!hasArr, S_OK);
+    hr = MachineConfigLoader::Load (JsonWriter::Write (merged), TextEncoding::WideToUtf8 (machineName), searchPaths,
+                                    PathResolver::FindFile, config, error, MissingRomPolicy::Allow);
+    BAIL_OUT_IF (FAILED (hr), S_OK);
 
-    for (size_t i = 0; i < slots->GetArraySize(); i++)
+    AddCardRomEntries (config, searchPaths, assetBaseDir, set);
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AddCardRomEntries
+//
+//  Each row can be unchecked: the machine runs without the ROM, and a card
+//  without one is passed over by the slot scan.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AssetBootstrap::AddCardRomEntries (
+    const MachineConfig    & config,
+    const vector<fs::path> & searchPaths,
+    const fs::path         & assetBaseDir,
+    StartupDownloadSet     & set)
+{
+    for (const string & rom : ListCardRoms (config))
     {
-        const JsonValue      & slot    = slots->GetArrayElement (i);
-        const BlockCardSpec  * card    = nullptr;
-        const RomSpec        * spec    = nullptr;
-        string                 device;
-        string                 rom;
-        bool                   enabled = true;
-        StartupAssetEntry      entry;
+        const RomSpec      * spec = FindRomSpec ("", rom);
+        StartupAssetEntry    entry;
 
 
-
-        if (slot.GetType() != JsonType::Object || !slot.HasString ("device", device))
-        {
-            continue;
-        }
-
-        card = BlockDeviceCatalog::FindCard (device);
-
-        if ((card == nullptr && device != kpszSuperSerialCardDevice) || (slot.HasBool ("enabled", enabled) && !enabled))
-        {
-            continue;
-        }
-
-        if (card != nullptr)
-        {
-            rom = slot.HasString ("rom", rom) ? rom : string (card->defaultFirmware);
-        }
-        else
-        {
-            rom = slot.HasString ("firmware", rom) ? rom : string (kpszSerialCardFirmware);
-        }
-
-        spec = FindRomSpec ("", rom);
 
         if (spec == nullptr || !PathResolver::FindFile (searchPaths, fs::path (string (spec->localRelDir)) / spec->cassoName).empty())
         {
@@ -3614,9 +3609,116 @@ void AssetBootstrap::AddCardRomEntries (
 
         set.entries.push_back (std::move (entry));
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AssetBootstrap::ListCardRoms
+//
+////////////////////////////////////////////////////////////////////////////////
+
+vector<string> AssetBootstrap::ListCardRoms (const MachineConfig & config)
+{
+    vector<string>  roms;
+    auto            add      = [&roms] (const string & rom)
+    {
+        if (!rom.empty() && std::ranges::find (roms, rom) == roms.end())
+        {
+            roms.push_back (rom);
+        }
+    };
+    auto            addDrive = [&add] (const PortConfig & port)
+    {
+        const BlockDriveSpec  * drive = BlockDeviceCatalog::FindDrive (port.device);
+
+
+
+        if (drive != nullptr && drive->firmware != nullptr)
+        {
+            add (drive->firmware);
+        }
+    };
+
+
+
+    for (const SlotConfig & slot : config.slots)
+    {
+        const BlockCardSpec  * card = BlockDeviceCatalog::FindCard (slot.device);
+
+
+
+        if (!slot.enabled)
+        {
+            continue;
+        }
+
+        if (slot.device == kpszSuperSerialCardDevice)
+        {
+            add (slot.firmware.empty() ? string (kpszSerialCardFirmware) : slot.firmware);
+        }
+
+        if (card == nullptr)
+        {
+            continue;
+        }
+
+        if (!slot.cassoFirmware && BlockDeviceCatalog::CanHost (*card, config.machineId))
+        {
+            add (slot.firmware.empty() ? string (card->defaultFirmware) : slot.firmware);
+        }
+
+        std::ranges::for_each (slot.ports, addDrive);
+    }
+
+    for (const PortConfig & port : config.ports)
+    {
+        addDrive (port);
+        std::ranges::for_each (port.chain, addDrive);
+    }
+
+    return roms;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AssetBootstrap::DownloadCardRoms
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT AssetBootstrap::DownloadCardRoms (
+    HINSTANCE                hInstance,
+    const MachineConfig    & config,
+    const vector<fs::path> & searchPaths,
+    const string           & themeName,
+    bool                   & outUserExited,
+    string                 & outError)
+{
+    HRESULT                hr     = S_OK;
+    StartupDownloadSet     set;
+    StartupDownloadResult  result = StartupDownloadResult::NothingToDo;
+
+
+
+    outUserExited = false;
+    outError.clear();
+
+    AddCardRomEntries (config, searchPaths, GetAssetBaseDirectory(), set);
+    BAIL_OUT_IF (set.entries.empty(), S_OK);
+
+    result        = StartupDownloadDialog::Show (hInstance, nullptr, themeName,
+                                                 MachineDisplayName (config.machineId), set);
+    outUserExited = result == StartupDownloadResult::Exit;
 
 Error:
-    return;
+    return hr;
 }
 
 

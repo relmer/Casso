@@ -270,6 +270,8 @@ Error:
 //  caller supplies the relative directory prefix (e.g.,
 //  "Machines/Apple2e" or "Devices/DiskII") so per-machine and per-
 //  device ROM layouts can coexist under the same set of search bases.
+//  Under MissingRomPolicy::Allow a ROM that isn't found succeeds with an
+//  empty path and a size of 0.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -278,6 +280,7 @@ static HRESULT ResolveRomFile (
     const fs::path                                                                      & relDirPrefix,
     const vector<fs::path>                                                              & searchPaths,
     const MachineConfigLoader::FileResolver                                             & resolver,
+    MissingRomPolicy                                                                      missingRoms,
     string                                                                              & outResolvedPath,
     size_t                                                                              & outFileSize,
     string                                                                              & outError)
@@ -292,6 +295,8 @@ static HRESULT ResolveRomFile (
 
 
     wasFound = !found.empty();
+    BAIL_OUT_IF (!wasFound && missingRoms == MissingRomPolicy::Allow, S_OK);
+
     CBRF (wasFound,
           outError = format ("ROM file not found: {}. "
                              "Place the file under the appropriate per-machine or per-device folder.",
@@ -428,7 +433,8 @@ HRESULT MachineConfigLoader::LoadSystemRom (
     const vector<fs::path> & searchPaths,
     const FileResolver     & resolver,
     MachineConfig          & outConfig,
-    string                 & outError)
+    string                 & outError,
+    MissingRomPolicy         missingRoms)
 {
     HRESULT  hr      = S_OK;
     string   addrStr;
@@ -449,6 +455,7 @@ HRESULT MachineConfigLoader::LoadSystemRom (
                          relDir,
                          searchPaths,
                          resolver,
+                         missingRoms,
                          outConfig.systemRom.resolvedPath,
                          outConfig.systemRom.fileSize,
                          outError);
@@ -472,6 +479,9 @@ HRESULT MachineConfigLoader::LoadSystemRom (
             CHR (hr);
         }
     }
+
+    //  A missing ROM has no size to check.
+    BAIL_OUT_IF (outConfig.systemRom.resolvedPath.empty(), S_OK);
 
     if (outConfig.systemRom.romBankSize != 0)
     {
@@ -517,7 +527,8 @@ HRESULT MachineConfigLoader::LoadCharacterRom (
     const vector<fs::path> & searchPaths,
     const FileResolver     & resolver,
     MachineConfig          & outConfig,
-    string                 & outError)
+    string                 & outError,
+    MissingRomPolicy         missingRoms)
 {
     HRESULT  hr     = S_OK;
     fs::path relDir = fs::path ("Machines") / machineName;
@@ -531,6 +542,7 @@ HRESULT MachineConfigLoader::LoadCharacterRom (
                          relDir,
                          searchPaths,
                          resolver,
+                         missingRoms,
                          outConfig.characterRom.resolvedPath,
                          outConfig.characterRom.fileSize,
                          outError);
@@ -1221,12 +1233,14 @@ HRESULT MachineConfigLoader::LoadSlots (
     const vector<fs::path> & searchPaths,
     const FileResolver     & resolver,
     MachineConfig          & outConfig,
-    string                 & outError)
+    string                 & outError,
+    MissingRomPolicy         missingRoms)
 {
     HRESULT  hr           = S_OK;
     size_t   idx          = 0;
     bool     hasDev       = false;
     bool     hasRom       = false;
+    bool     isRomAbsent  = false;
     fs::path machineRel   = fs::path ("Machines") / machineName;
     fs::path disk2Rel     = fs::path ("Devices") / "DiskII";
 
@@ -1288,12 +1302,14 @@ HRESULT MachineConfigLoader::LoadSlots (
                                  slotRomRel,
                                  searchPaths,
                                  resolver,
+                                 missingRoms,
                                  slot.resolvedRomPath,
                                  slot.romSize,
                                  outError);
             CHR (hr);
 
-            CBRF (slot.romSize == 0x100,
+            isRomAbsent = slot.resolvedRomPath.empty();
+            CBRF (slot.romSize == 0x100 || isRomAbsent,
                   outError = format ("slots[{}]: slot ROM '{}' must be 256 bytes, got {}",
                                      idx, slot.rom, slot.romSize));
         }
@@ -1538,7 +1554,8 @@ HRESULT MachineConfigLoader::Load (
     const vector<fs::path> & searchPaths,
     const FileResolver     & resolver,
     MachineConfig          & outConfig,
-    string                 & outError)
+    string                 & outError,
+    MissingRomPolicy         missingRoms)
 {
     HRESULT              hr             = S_OK;
     JsonValue            root;
@@ -1610,7 +1627,7 @@ HRESULT MachineConfigLoader::Load (
     CHRF (hr, outError = "Missing required field: 'systemRom'");
 
     hr = LoadSystemRom (*pSystemRom, machineName, searchPaths, resolver,
-                        outConfig, outError);
+                        outConfig, outError, missingRoms);
     CHR (hr);
 
     // Optional: characterRom (object)
@@ -1621,7 +1638,7 @@ HRESULT MachineConfigLoader::Load (
         if (SUCCEEDED (hrOpt))
         {
             hr = LoadCharacterRom (*pOpt, machineName, searchPaths, resolver,
-                                   outConfig, outError);
+                                   outConfig, outError, missingRoms);
             CHR (hr);
         }
     }
@@ -1644,7 +1661,7 @@ HRESULT MachineConfigLoader::Load (
         if (SUCCEEDED (hrOpt))
         {
             hr = LoadSlots (*pOpt, machineName, searchPaths, resolver,
-                            outConfig, outError);
+                            outConfig, outError, missingRoms);
             CHR (hr);
         }
     }

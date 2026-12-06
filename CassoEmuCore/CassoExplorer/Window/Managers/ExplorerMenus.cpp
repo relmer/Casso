@@ -164,6 +164,7 @@ const wchar_t * ExplorerMenus::GetVerbLabel (CassoExplorerActions::Verb verb)
         case CassoExplorerActions::Verb::ConvertToWoz:   return L"Convert to .&woz";
         case CassoExplorerActions::Verb::ConvertToNib:   return L"Convert to .&nib";
         case CassoExplorerActions::Verb::ConvertToNb2:   return L"Convert to .n&b2";
+        case CassoExplorerActions::Verb::ConvertToApp:   return L"Convert to .&app";
         case CassoExplorerActions::Verb::AddToA2retroNet: return L"Add to A2&retroNET drives";
         case CassoExplorerActions::Verb::MakeArchive:    return L"Compress to &ShrinkIt archive (.shk)";
         case CassoExplorerActions::Verb::MakeShrinkItDisk: return L"Compress to &ShrinkIt archive (.shk)";
@@ -1540,6 +1541,12 @@ void ExplorerMenus::AddIconCommand (std::vector<std::shared_ptr<const DxuiComman
     command->glyph    = GetVerbGlyph (verb);
     command->menuSvg  = GetMenuSvg (GetVerbMenuSvgName (verb));
     command->dispatch = [this, verb]() { m_context.verbs.RunVerb (verb); };
+
+    //  Paste is grayed in a disk image that is write-protected.
+    if (verb == CassoExplorerActions::Verb::Paste)
+    {
+        command->isEnabled = [this]() { return !(m_context.browser.IsImageLocation() && m_context.browser.IsWriteProtected()); };
+    }
 
     iconCommands.push_back (command);
     m_menuCommands.push_back (std::move (command));

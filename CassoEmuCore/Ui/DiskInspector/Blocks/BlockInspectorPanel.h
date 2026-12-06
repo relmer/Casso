@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "Config/DiskInspectorPrefs.h"
 #include "Ui/DiskInspector/Blocks/BlockAreaButtons.h"
 #include "Ui/DiskInspector/Blocks/BlockCompareSession.h"
 #include "Ui/DiskInspector/Blocks/BlockContentsView.h"
@@ -167,7 +168,7 @@ public:
     //  The Contents tab and its search box.
     BlockContentsView        & GetContents ()       { return m_contents; }
     const BlockContentsView  & GetContents () const { return m_contents; }
-    DxuiTabStrip             & GetTabs     () const { return *m_tabs; }
+    DxuiSegmentedControl     & GetTabs     () const { return *m_tabs; }
 
     //  The rects of the last layout.
     const BlockInspectorLayout::Frames  & GetFrames () const { return m_frames; }
@@ -176,6 +177,11 @@ public:
     //  is pressed, then beside or below the hex views as chosen.
     void                               SetFieldsPlace (BlockInspectorLayout::FieldsPlace place);
     BlockInspectorLayout::FieldsPlace  GetFieldsPlace () const { return m_fieldsPlace; }
+
+    //  The splitters' places and the fields' collapse, as one mode's
+    //  BlockPanes has them. The window's maximized state isn't the panel's.
+    void  SetPanes (const BlockPanes & panes);
+    void  GetPanes (BlockPanes & inOut) const;
 
     //  The buttons over the fields and, while comparing, over the hex views.
     const BlockAreaButtons  & GetAreaButtons () const { return m_buttons; }
@@ -215,8 +221,11 @@ public:
     LPCWSTR  GetCursorForPoint (POINT clientPx) const override;
 
 private:
+    static constexpr uint32_t  kShortJobWaitMs = 30;   // how long a block read is waited for before a frame is drawn without it
+
     //  The fields list as wide as its rows.
-    void  FitFields ();
+    void  FitFields   ();
+    int   GetFitMapPx (const DxuiDpiScaler & scaler);
 
     void            InitCorners      ();
     void            InitBlockArea    ();
@@ -237,6 +246,7 @@ private:
     void            LayoutNotices    (const RECT & area, const DxuiDpiScaler & scaler);
     void            InitStrip        ();
     void            ShowStrip        ();
+    void            ShowIssues       ();
     void            NotifyChanged    () const;
     bool            RouteMouse       (const DxuiMouseEvent & ev);
     bool            OnAreaButton     (const DxuiMouseEvent & ev);
@@ -250,6 +260,7 @@ private:
     DxuiZoomControl       * m_zoomControl     = nullptr;
     OverlayChip           * m_filesChip       = nullptr;
     OverlayChip           * m_diffsChip       = nullptr;
+    OverlayChip           * m_issuesChip      = nullptr;
     BlockContentsView       m_contents;
     BlockSelector           m_selector;
     BlockPanelSplitters     m_splitters;
@@ -266,6 +277,8 @@ private:
     HintFn              m_onHint;
     bool                m_isFilesOn      = true;
     bool                m_isDiffsOn      = true;
+    bool                m_isIssuesOn     = true;
+    const void        * m_issuesFitFile  = nullptr;   // the image last zoomed to its issues
     const IDxuiTheme  * m_theme          = nullptr;
     bool                m_isEditing      = false;
     bool                m_isEditingB     = false;   // B's view was clicked or typed in last, so the edit commands act on B
@@ -273,8 +286,10 @@ private:
 
     InspectorViewContext                 m_viewContext;
     BlockInspectorLayout::Frames         m_frames;
+    int                                  m_mapPx         = 0;   // the left column's fitted width at the last layout
+    bool                                 m_isRestoring   = false;   // SetPanes ran; the next layout checks the fields' least height
     BlockDifferencesView               * m_diffs         = nullptr;
-    DxuiTabStrip                       * m_tabs          = nullptr;
+    DxuiSegmentedControl               * m_tabs          = nullptr;
     Tab                                  m_tab           = Tab::Contents;
     BlockIssuesView                    * m_issues        = nullptr;
     BlockImageTabs                     * m_imageTabs     = nullptr;

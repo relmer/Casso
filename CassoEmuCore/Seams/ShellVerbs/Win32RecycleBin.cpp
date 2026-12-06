@@ -128,10 +128,20 @@ HRESULT Win32RecycleBin::Perform (IFileOperation * operation)
 {
     HRESULT  hr      = S_OK;
     BOOL     aborted = FALSE;
+    HWND     prior   = GetAncestor (GetForegroundWindow(), GA_ROOT);
+    DWORD    process = 0;
 
 
+
+    GetWindowThreadProcessId (prior, &process);
 
     hr = operation->PerformOperations();
+
+    if (prior != nullptr && process == GetCurrentProcessId())
+    {
+        RestoreForeground (prior);
+    }
+
     CHR (hr);
 
     hr = operation->GetAnyOperationsAborted (&aborted);
@@ -141,6 +151,98 @@ HRESULT Win32RecycleBin::Perform (IFileOperation * operation)
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Win32RecycleBin::RestoreForeground
+//
+//  The shell's progress window takes the foreground even while it is hidden,
+//  and closes on its thread after PerformOperations returns. When it closes,
+//  Windows sometimes activates another program's window instead of this one,
+//  so once it is gone, the window that was in front is brought back if
+//  another process took the foreground.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Win32RecycleBin::RestoreForeground (HWND prior)
+{
+    std::thread ([prior] ()
+    {
+        constexpr ULONGLONG  kCloseMs  = 10000;
+        constexpr ULONGLONG  kSettleMs = 300;
+        constexpr DWORD      kPollMs   = 15;
+
+        ULONGLONG  start   = GetTickCount64();
+        ULONGLONG  closed  = 0;
+        DWORD      process = 0;
+
+
+
+        while (IsProgressOpen() && GetTickCount64() - start < kCloseMs)
+        {
+            Sleep (kPollMs);
+        }
+
+        closed = GetTickCount64();
+
+        while (GetTickCount64() - closed < kSettleMs && IsWindow (prior))
+        {
+            GetWindowThreadProcessId (GetForegroundWindow(), &process);
+
+            if (process != 0 && process != GetCurrentProcessId())
+            {
+                SetForegroundWindow (prior);
+                break;
+            }
+
+            Sleep (kPollMs);
+        }
+    }).detach();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Win32RecycleBin::IsProgressOpen
+//
+//  Whether a shell progress window of this process exists, shown or not.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Win32RecycleBin::IsProgressOpen()
+{
+    bool  isOpen = false;
+
+
+
+    EnumWindows ([] (HWND hwnd, LPARAM lParam) -> BOOL
+    {
+        wchar_t  className[32] = {};
+        DWORD    process       = 0;
+
+
+
+        GetWindowThreadProcessId (hwnd, &process);
+
+        if (process == GetCurrentProcessId() && GetClassNameW (hwnd, className, ARRAYSIZE (className)) > 0
+            && wcscmp (className, L"OperationStatusWindow") == 0)
+        {
+            *(bool *) lParam = true;
+            return FALSE;
+        }
+
+        return TRUE;
+    }, (LPARAM) &isOpen);
+
+    return isOpen;
 }
 
 

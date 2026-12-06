@@ -25,6 +25,7 @@ class InspectorTip
 public:
     void  AddLine  (const std::wstring & line);
     void  AddColor (uint32_t argb, const std::wstring & line);
+    void  Append   (const InspectorTip & tip);
 
     const std::wstring               & GetText     () const { return m_text;     }
     const vector<DxuiTooltipSwatch>  & GetSwatches () const { return m_swatches; }

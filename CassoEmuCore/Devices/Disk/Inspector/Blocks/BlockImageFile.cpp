@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "Devices/Disk/Archives/ContainerDiskFileIo.h"
 #include "Devices/Disk/Archives/WrappedImageFileIo.h"
 #include "Devices/Disk/Containers/DiskCopy42Container.h"
 #include "Devices/Disk/FileBlockStore.h"
@@ -240,7 +241,7 @@ bool BlockImageFile::IsBlockImage (IDiskFileIo & fileIo, const std::string & pat
     vector<Byte>  header (kDcHeader);
     bool  isBlock   = false;
     bool  isListed  = IsBlockExtension (path);
-    bool  isWrapped = WrappedImageFileIo::IsWrapped (path);
+    bool  isWrapped = IsInContainer (path);
 
 
 
@@ -274,6 +275,24 @@ bool BlockImageFile::IsBlockImage (IDiskFileIo & fileIo, const std::string & pat
 
 Error:
     return isBlock;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockImageFile::IsInContainer
+//
+//  An image in a gzip file or a ZIP, or a partition or volume inside another
+//  image file. A card's partition is read and written in place.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BlockImageFile::IsInContainer (const std::string & path)
+{
+    return WrappedImageFileIo::IsWrapped (path) || ContainerDiskFileIo::IsNested (path);
 }
 
 
@@ -320,7 +339,7 @@ HRESULT BlockImageFile::Open (
     uint64_t                         length    = 0;
     bool                             isFit     = false;
     bool                             isProDos  = false;
-    bool                             isWrapped = WrappedImageFileIo::IsWrapped (path);
+    bool                             isWrapped = IsInContainer (path);
 
 
 

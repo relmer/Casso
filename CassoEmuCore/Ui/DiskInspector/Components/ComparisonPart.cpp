@@ -880,7 +880,8 @@ void ComparisonPart::OpenCompare()
 
 
 
-    dialog.Configure (m_session.theme, m_session.host->GetDriveCount(), m_session.sourceA, b, isVersioned);
+    dialog.Configure      (m_session.theme, m_session.host->GetDriveCount(), m_session.sourceA, b, isVersioned);
+    dialog.SetHostDialogs (m_session.dialogs);
 
     params.title                    = L"Compare with";
     params.hInstance                = GetModuleHandle (nullptr);

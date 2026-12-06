@@ -16,6 +16,7 @@
 
 
 static constexpr int    s_kCirclePieces     = 8;
+static constexpr int    s_kIssueSamples     = 16;      // points along each issue box FitIssues fits
 static constexpr float  s_kIndexMarkDip     = 10.0f;
 static constexpr float  s_kIndexLabelDip    = 36.0f;
 static constexpr float  s_kIndexStepDip     = 6.0f;
@@ -268,6 +269,11 @@ void PlatterView::PaintDisk (IDxuiPainter & painter, const IDxuiTheme & theme, c
     if (m_isAlignmentShown)
     {
         m_overlays->PaintAlignment (painter, theme, view);
+    }
+
+    if (m_context.isIssuesOverlay)
+    {
+        m_overlays->PaintIssues (painter, view);
     }
 
     if (m_context.isDiffsOverlay && m_context.comparison != nullptr)
@@ -943,6 +949,85 @@ void PlatterView::ZoomToFieldAt (POINT pointPx)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  PlatterView::IsPulsing
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PlatterView::IsPulsing() const
+{
+    return m_context.hasDisk && m_context.isIssuesOverlay && m_overlays->HasErrorIssues();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PlatterView::HasIssues
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PlatterView::HasIssues() const
+{
+    return m_context.hasDisk && m_overlays->HasIssues();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PlatterView::FitIssues
+//
+//  Zooms to the smallest view with every boxed issue in it, a ring's width
+//  either side, or leaves the view alone when there are none. Issues spread
+//  over the disk zoom little or not at all.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PlatterView::FitIssues()
+{
+    vector<PlatterOverlays::Issue>  issues;
+    InspectorViewModel::Point       lo     = {  1e9,  1e9 };
+    InspectorViewModel::Point       hi     = { -1e9, -1e9 };
+    double                          rotate = m_context.model->GetRotation();
+
+
+
+    m_overlays->GetIssues (issues);
+
+    if (issues.empty())
+    {
+        return;
+    }
+
+    for (const PlatterOverlays::Issue & issue : issues)
+    {
+        double  end = (issue.end < issue.start) ? issue.end + 1.0 : issue.end;
+
+        for (int ring : { issue.quarterTrack - 2, issue.quarterTrack + 2 })
+        {
+            for (int i = 0; i <= s_kIssueSamples; i++)
+            {
+                InspectorViewModel::Point  p = m_context.model->GetFitPoint (ring, issue.start + (end - issue.start) * i / s_kIssueSamples + rotate);
+
+                lo = { std::min (lo.x, p.x), std::min (lo.y, p.y) };
+                hi = { std::max (hi.x, p.x), std::max (hi.y, p.y) };
+            }
+        }
+    }
+
+    m_context.model->SetView (InspectorViewModel::GetChordView (lo, hi));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  PlatterView::OnMouse
 //
 //  A press becomes a pan once it moves past the drag threshold, and a click
@@ -1173,6 +1258,39 @@ bool PlatterView::BuildTipFor (POINT pointPx, const InspectorViewContext & conte
         hit.quarterTrack = (context.analysis->copy != nullptr) ? PlatterCells::GetCenterRing (context.analysis->copy->playedSlot, hit.quarterTrack) : hit.quarterTrack;
         outTip           = InspectorTip::BuildPlatterTip (context, hit.quarterTrack, hit.turn, 1.0 / (s_kTwoPi * std::max (radius, 1.0)),
                                                           IsShowingValues (view, hit.quarterTrack));
+
+        //  Over a boxed issue, the tip starts with its color and what is
+        //  wrong there.
+        if (&context == &m_context && m_context.isIssuesOverlay)
+        {
+            InspectorTip                    first;
+
+            vector<PlatterOverlays::Issue>  issues;
+            double                          turn = hit.turn - std::floor (hit.turn);
+
+            m_overlays->GetIssues (issues);
+
+            for (const PlatterOverlays::Issue & issue : issues)
+            {
+                bool  isAcross = (issue.end < issue.start) ? (turn >= issue.start || turn <= issue.end) : (turn >= issue.start && turn <= issue.end);
+
+                if (issue.quarterTrack / DiskImage::kQuarterTracksPerWholeTrack == hit.quarterTrack / DiskImage::kQuarterTracksPerWholeTrack && isAcross)
+                {
+                    size_t  from = 0;
+
+                    while (from <= issue.text.size())
+                    {
+                        size_t  to = std::min (issue.text.find (L'\n', from), issue.text.size());
+
+                        first.AddColor (issue.argb, L"Issue: " + issue.text.substr (from, to - from));
+                        from = to + 1;
+                    }
+                }
+            }
+
+            first.Append (outTip);
+            outTip = std::move (first);
+        }
     }
 
     return hasTip;

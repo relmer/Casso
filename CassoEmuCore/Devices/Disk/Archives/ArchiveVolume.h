@@ -5,6 +5,7 @@
 #include "Machines/Apple2/Common/IVolume.h"
 #include "Devices/Disk/Archives/NuFxArchive.h"
 #include "Devices/Disk/Archives/BinaryTwoArchive.h"
+#include "Devices/Disk/Archives/AppleLinkArchive.h"
 
 
 
@@ -21,6 +22,9 @@
 //  header. NuFX has no directory records, so a folder is there while a file
 //  is in it. A self-extracting archive, `.sea` or a `.bse` that wraps one,
 //  is read only, since its extractor program may depend on the archive's size.
+//  A loose squeezed file, a `.qq`, is listed as its one file and is read
+//  only, since there is no Squeeze encoder. An AppleLink Conversion Utility
+//  archive, a `.acu`, is read only, since nothing writes that format.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -72,8 +76,12 @@ private:
     bool                         m_isNuFx           = false;
     bool                         m_wrappedInBny     = false;
     bool                         m_isSelfExtracting = false;
+    bool                         m_isLooseSqueeze   = false;
+    bool                         m_isAppleLink      = false;
     HRESULT                      m_parsed           = S_OK;
     std::string                  m_error;
     NuFxArchive                  m_nufx;
     std::vector<BinaryTwoEntry>  m_bny;
+    std::vector<AppleLinkEntry>  m_acu;
+    std::vector<std::string>     m_acuDamage;
 };

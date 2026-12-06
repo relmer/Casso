@@ -6,6 +6,7 @@
 #include "Shell/DiskMru.h"
 
 class JsonValue;
+struct MachineConfig;
 
 
 
@@ -300,6 +301,20 @@ public:
     // that isn't such a card.
     static string    GetMissingCardRom     (const string & device, const vector<fs::path> & searchPaths);
 
+    // The ROM files that the config's enabled cards and attached drives run,
+    // each listed once. Cards set to Casso's firmware aren't listed.
+    static vector<string>  ListCardRoms    (const MachineConfig & config);
+
+    // The startup download dialog for the card and drive ROMs the config
+    // requires and `searchPaths` doesn't have. No dialog with none missing.
+    // `outUserExited` is set when the user chose Exit.
+    static HRESULT         DownloadCardRoms (HINSTANCE                hInstance,
+                                             const MachineConfig    & config,
+                                             const vector<fs::path> & searchPaths,
+                                             const string           & themeName,
+                                             bool                   & outUserExited,
+                                             string                 & outError);
+
 private:
     static HRESULT  LoadMergedConfig      (HINSTANCE                hInstance,
                                            const wstring          & machineName,
@@ -309,6 +324,10 @@ private:
     // The startup download rows for the machine's missing card ROMs.
     static void     AddCardRomEntries     (HINSTANCE                hInstance,
                                            const wstring          & machineName,
+                                           const vector<fs::path> & searchPaths,
+                                           const fs::path         & assetBaseDir,
+                                           struct StartupDownloadSet & set);
+    static void     AddCardRomEntries     (const MachineConfig    & config,
                                            const vector<fs::path> & searchPaths,
                                            const fs::path         & assetBaseDir,
                                            struct StartupDownloadSet & set);

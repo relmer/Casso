@@ -221,7 +221,7 @@ public:
     //  Inspect... under it.
     TEST_METHOD (ListingDamage_IsTheInfobarsWarningText)
     {
-        std::wstring  damage = L"There are 6 directory entries that aren't valid CP/M entries, so the disk is treated as read-only to prevent further damage";
+        std::wstring  damage = L"There are 6 directory entries that aren't valid CP/M entries, so Casso Explorer will open this disk in read-only mode to prevent further damage. You can still make low-level changes in the disk inspector";
 
 
 

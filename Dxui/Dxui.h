@@ -226,6 +226,7 @@ using ComPtr = Microsoft::WRL::ComPtr<T>;
 #include "Window/DxuiDragOverlay.h"
 #include "Window/DxuiDragDropSource.h"
 #include "Window/DxuiDragRegion.h"
+#include "Window/DxuiFramePacer.h"
 #include "Window/DxuiCaptionBar.h"
 #include "Window/DxuiSystemButton.h"
 #include "Window/IDxuiHostClient.h"

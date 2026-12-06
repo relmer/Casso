@@ -5,6 +5,7 @@
 #include "Machines/Apple2/Common/Denibblizer.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/NibbleImageCodec.h"
+#include "Machines/Apple2/Common/TrackstarImageCodec.h"
 #include "Machines/Apple2/Common/CpmVolume.h"
 #include "Machines/Apple2/Common/Dos33Geometry.h"
 #include "Machines/Apple2/Common/Dos33Skeleton.h"
@@ -226,14 +227,14 @@ HRESULT VolumeImage::Load (
             outDiagnosis.failure = MountFailure::EmptyFile);
 
     //  The same bytes decode the same way, so a decode already made is reused.
-    if ((format == DiskFormat::Woz || format == DiskFormat::Nib) && SectorDecodeCache::Find (fileBytes, hr, outSectors, outReport))
+    if (IsBitStreamFormat (format) && SectorDecodeCache::Find (fileBytes, hr, outSectors, outReport))
     {
         CHRF (hr, outDiagnosis.failure = MountFailure::Unrecognized);
 
         BAIL_OUT_IF (true, S_OK);
     }
 
-    if (format == DiskFormat::Woz || format == DiskFormat::Nib)
+    if (IsBitStreamFormat (format))
     {
         hr = LoadBitStream (format, fileBytes, image);
         CHRF (hr, outDiagnosis = DiskSourceFormat::ClassifyLoadFailure (format, fileBytes));
@@ -447,7 +448,7 @@ HRESULT VolumeImage::Save (
     hr = DiskSourceFormat::GetSourceFormatByExtension (path, format);
     CHR (hr);
 
-    if (format == DiskFormat::Woz || format == DiskFormat::Nib)
+    if (IsBitStreamFormat (format))
     {
         hr = SaveBitStream (format, originalFileBytes, editedSectors,
                             outFileBytes, outRefusalReason);
@@ -478,6 +479,24 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  VolumeImage::IsBitStreamFormat
+//
+//  Whether a format's file stores tracks rather than sectors, so it loads and
+//  saves through LoadBitStream and SerializeBitStream.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool VolumeImage::IsBitStreamFormat (DiskFormat format)
+{
+    return format == DiskFormat::Woz || format == DiskFormat::Nib || format == DiskFormat::App;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  VolumeImage::LoadBitStream
 //
 //  One bit-stream container's file into a DiskImage.
@@ -499,9 +518,10 @@ HRESULT VolumeImage::LoadBitStream (DiskFormat format, const vector<Byte> & file
 
     switch (format)
     {
-        case DiskFormat::Woz: hr = WozLoader::Load (fileBytes, outImage);       break;
-        case DiskFormat::Nib: hr = NibbleImageCodec::Load (fileBytes, outImage); break;
-        default:              hr = E_INVALIDARG;                                break;
+        case DiskFormat::Woz: hr = WozLoader::Load (fileBytes, outImage);           break;
+        case DiskFormat::Nib: hr = NibbleImageCodec::Load (fileBytes, outImage);    break;
+        case DiskFormat::App: hr = TrackstarImageCodec::Load (fileBytes, outImage); break;
+        default:              hr = E_INVALIDARG;                                   break;
     }
 
     return hr;
@@ -541,6 +561,10 @@ HRESULT VolumeImage::SerializeBitStream (DiskFormat format, const DiskImage & im
 
         case DiskFormat::Nib:
             hr = NibbleImageCodec::Serialize (image, originalFileBytes, outFileBytes);
+            break;
+
+        case DiskFormat::App:
+            hr = TrackstarImageCodec::Serialize (image, originalFileBytes, outFileBytes);
             break;
 
         default:
@@ -587,7 +611,7 @@ HRESULT VolumeImage::SetAddressVolume (
     hr = DiskSourceFormat::GetSourceFormatByExtension (path, format);
     BAIL_OUT_IF (FAILED (hr), S_OK);
 
-    bitStream = format == DiskFormat::Woz || format == DiskFormat::Nib;
+    bitStream = IsBitStreamFormat (format);
     BAIL_OUT_IF (!bitStream, S_OK);
 
     hr = LoadBitStream (format, fileBytes, image);
@@ -905,6 +929,21 @@ const char * VolumeImage::GetSystemName (VolumeKind kind)
         case VolumeKind::Tape:   return "Tape recording";
         default:                 return "";
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  VolumeImage::GetSystemName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const char * VolumeImage::GetSystemName (VolumeKind kind, const VolumeListing & listing)
+{
+    return (kind == VolumeKind::Dos33 && listing.isDos32) ? "DOS 3.2" : GetSystemName (kind);
 }
 
 

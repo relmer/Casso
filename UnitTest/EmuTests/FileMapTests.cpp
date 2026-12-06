@@ -204,6 +204,35 @@ public:
 
 
 
+    TEST_METHOD (ListedSectorsAreBadOrUnverifiedOnTheMap)
+    {
+        DiskAnalysis   analysis;
+        FileMap        map;
+        int            slot = 0;
+        TrackAnalysis  copy;
+
+
+
+        Images::Analyze (Images::MakeDos33(), false, analysis);
+        slot = analysis.entries[18 * DiskImage::kQuarterTracksPerWholeTrack].slot;
+        copy = *analysis.tracks[slot];
+
+        for (AnalyzedSector & s : copy.sectors)
+        {
+            s.state = (s.sector == SectorSource::GetDos33Physical (1)) ? SectorState::BadData
+                    : (s.sector == SectorSource::GetDos33Physical (2)) ? SectorState::Unverified : s.state;
+        }
+
+        analysis.tracks[slot] = std::make_shared<const TrackAnalysis> (std::move (copy));
+        map = FileMapBuilder::Build (analysis)[0];
+
+        Assert::IsTrue (map.cells[DosCell (18, 1)].result == SectorResult::Bad,        L"a sector written as zeros is bad, though its checksum is good");
+        Assert::IsTrue (map.cells[DosCell (18, 2)].result == SectorResult::Unverified);
+        Assert::IsTrue (map.cells[DosCell (18, 3)].result == SectorResult::Good);
+    }
+
+
+
     TEST_METHOD (AnUnreadableVtocIsGivenAsTheLikelyCause)
     {
         FileMap  map = MapOfBroken (Images::MakeDos33(), false, 17, SectorSource::GetDos33Physical (0));

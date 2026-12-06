@@ -41,6 +41,7 @@ enum class SummaryChipKind
     StampMarks,
     CrossLinked,
     FileSystem,
+    FileSystemName,
     ReadAsCpm,
 };
 
@@ -104,6 +105,16 @@ public:
     static bool                 HasCustomMark       (const vector<vector<Byte>> & prologs);
     static std::wstring         FormatFileSystem    (BlockFileSystem fileSystem);
     static vector<SummaryChip>  BuildChips          (const DiskSummary & summary, FileSystemVerdict verdict);
+
+    //  The verdict's chips with the file system chip first.
+    static vector<SummaryChip>  BuildChips          (const DiskAnalysis & analysis);
+
+    //  "DOS 3.3", "CP/M" and the rest, or empty for no file system.
+    static std::wstring         FormatMapFileSystem (MapFileSystem fileSystem);
+
+    //  A chip of the file systems the disk's sectors are read as, before the
+    //  others; none for a disk with no file system.
+    static void                 AddFileSystemChip   (const vector<FileMap> & fileMaps, vector<SummaryChip> & ioChips);
     static std::wstring         FormatDiskFormat    (DiskFormatClass format);
     static std::wstring         FormatOrdinal       (int n);
     static std::wstring         FormatCount         (int count, LPCWSTR singular, LPCWSTR plural);

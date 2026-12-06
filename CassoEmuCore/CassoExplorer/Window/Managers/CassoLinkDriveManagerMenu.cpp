@@ -25,7 +25,7 @@
 
 bool CassoLinkDriveManager::IsFloppyImage (const std::wstring & path)
 {
-    static constexpr const wchar_t *  s_kExtensions[] = { L".woz", L".nib", L".nb2", L".dsk", L".do", L".po", L".d13" };
+    static constexpr const wchar_t *  s_kExtensions[] = { L".woz", L".nib", L".nb2", L".app", L".dsk", L".do", L".po", L".d13" };
     static constexpr uintmax_t        s_k2mgMaxBytes  = 143360 + 1024;
 
 

@@ -21,6 +21,7 @@
 #include "Ui/DiskInspector/Blocks/BlockMapView.h"
 #include "Ui/DiskInspector/InspectorMarquee.h"
 #include "Core/NumberFormat.h"
+#include "Core/UnicodeSymbols.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -1106,6 +1107,7 @@ public:
         DxuiDpiScaler         scaler;
         MockDxuiPainter       painter;
         MockDxuiTextRenderer  text;
+        constexpr uint32_t    kFarBlock = 300;
 
 
 
@@ -1116,24 +1118,24 @@ public:
 
         worker.WaitForWork();
         worker.RunFinished();
-        panel.GetSelector().SelectBlock (2);
+        panel.GetSelector().SelectBlock (kFarBlock);
 
-        Assert::IsTrue  (panel.IsBusy(), L"block 2 is loaded by a job");
+        Assert::IsTrue  (panel.IsBusy(), L"a block past those loaded with block 0 is loaded by a job");
         Assert::IsFalse (panel.GetHexView()->OnChar (L'C'), L"typing is ignored while the job runs");
 
         worker.WaitForWork();
-        Assert::IsTrue  (model.IsLoaded (2));
+        Assert::IsTrue  (model.IsLoaded (kFarBlock));
 
         text.Reset();
         panel.Paint (painter, text, theme);
-        Assert::IsFalse (HasText (text, L"Block 2"), L"drawn only once the job's completion runs");
+        Assert::IsFalse (HasText (text, L"Block 300"), L"drawn only once the job's completion runs");
 
         worker.RunFinished();
         Assert::IsFalse (panel.IsBusy());
 
         text.Reset();
         panel.Paint (painter, text, theme);
-        Assert::IsTrue  (HasText (text, L"Block 2"));
+        Assert::IsTrue  (HasText (text, L"Block 300"));
     }
 
 
@@ -1203,6 +1205,79 @@ public:
 
         Assert::IsTrue (isFound, tip.c_str());
         Assert::IsFalse (swatches.empty());
+    }
+
+
+    TEST_METHOD (Panel_ABlocksBoxIsLabeledWithItsRoleAndFile)
+    {
+        FakeDiskFileIo        io;
+        BlockInspectorModel   model;
+        BlockInspectorPanel   panel;
+        DxuiDarkTheme         theme;
+        DxuiDpiScaler         scaler;
+        MockDxuiPainter       painter;
+        MockDxuiTextRenderer  text;
+        uint32_t              block = 0;
+
+
+
+        OpenModel (io, model);
+
+        while (block < model.GetBlockCount() && model.GetOwners (block).find (L"SEED") == std::wstring::npos)
+        {
+            block++;
+        }
+
+        Assert::IsTrue (block < model.GetBlockCount(), L"the volume's file has a block");
+
+        panel.Init   (&model, nullptr, &theme, nullptr, &text);
+        panel.Layout (RECT { 0, 0, 1600, 900 }, scaler);
+        panel.GetSelector().SelectBlock (block);
+        panel.Paint  (painter, text, theme);
+        panel.Paint  (painter, text, theme);
+
+        Assert::IsTrue (HasText (text, std::format (L"Block {0} {1} File data {1} SEED", block, s_kpszMiddleDot).c_str()), L"the file's block has no such label");
+    }
+
+
+    TEST_METHOD (Panel_AByteOfAnotherBlockThanTheCurrentOneHasItsFieldInTheTip)
+    {
+        FakeDiskFileIo             io;
+        BlockInspectorModel        model;
+        BlockInspectorPanel        panel;
+        DxuiDarkTheme              theme;
+        DxuiDpiScaler              scaler;
+        MockDxuiPainter            painter;
+        MockDxuiTextRenderer       text;
+        RECT                       hex     = {};
+        RECT                       anchor  = {};
+        std::wstring               tip;
+        vector<DxuiTooltipSwatch>  swatches;
+        bool                       isFound = false;
+
+
+
+        OpenModel (io, model);
+
+        panel.Init   (&model, nullptr, &theme, nullptr, &text);
+        panel.Layout (RECT { 0, 0, 1600, 1600 }, scaler);
+        panel.GetSelector().SelectBlock (2);
+        panel.Paint  (painter, text, theme);
+
+        hex = panel.GetHexView()->GetBounds();
+
+        //  Block 3, the volume directory's second block, is below block 2 and
+        //  starts with a link back to block 2.
+        for (int y = hex.top; y < hex.bottom && !isFound; y += 2)
+        {
+            for (int x = hex.left; x < hex.right && !isFound; x += 2)
+            {
+                isFound = panel.GetHexTooltip ({ x, y }, tip, anchor, swatches) && tip.starts_with (L"Block 3\n") && tip.find (L"Links to block 2.") != std::wstring::npos;
+            }
+        }
+
+        Assert::AreEqual ((uint32_t) 2, model.GetBlock());
+        Assert::IsTrue   (isFound, L"block 3's link field wasn't in a tip");
     }
 
 

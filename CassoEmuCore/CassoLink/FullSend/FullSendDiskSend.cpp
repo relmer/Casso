@@ -7,8 +7,11 @@
 #include "CassoLink/FullSend/FullSendDriveCheck.h"
 #include "CassoLink/FullSend/FullSendLink.h"
 #include "CassoLink/FullSend/FullSendStatus.h"
+#include "Machines/Apple2/Common/Dos33Geometry.h"
+#include "Machines/Apple2/Common/Dos33Skeleton.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/Nibblizer.h"
+#include "Machines/Apple2/Common/ThirteenSectorCodec.h"
 
 
 
@@ -192,7 +195,8 @@ Error:
 //
 //  A raw retry follows a sector read of the same disk, so its capture begins
 //  at once, with that read's hash and counts. So does a disk whose track 0
-//  has no sectors, as there are no sectors to read.
+//  has no sectors, as there are no 16-sector sectors to read, unless ReadThirteen
+//  reads every sector of it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -218,6 +222,9 @@ HRESULT FullSendDiskSend::Read (Sending & disk)
 
     if (disk.checked->isRawOnly)
     {
+        hr = ReadThirteen (disk);
+        CHR (hr);
+
         disk.same = true;
         BAIL_OUT_IF (true, S_OK);
     }
@@ -454,6 +461,110 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  FullSendDiskSend::ReadThirteen
+//
+//  A new disk whose track 0 has no 16-sector sectors, and that has no other
+//  track of them, is read as a 13-sector disk. The read is taken only when
+//  every sector of every track read with a good checksum, or with no data
+//  field in free space. Any other read is discarded and the disk is captured
+//  raw, as a disk with no sectors on track 0 is.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT FullSendDiskSend::ReadThirteen (Sending & disk)
+{
+    HRESULT            hr         = S_OK;
+    std::vector<Byte>  sectors;
+    std::vector<Word>  blanks;
+    bool               isTried    = disk.mode == FullSendSendMode::New && disk.checked->noSectors && !disk.checked->hasSixteen && !disk.image.isBlocks;
+    bool               isComplete = false;
+    bool               isNewRaw   = disk.checked->noSectors && !disk.checked->hasSixteen && disk.checked->check == FullSendDiskCheck::New;
+
+
+
+    if (!isTried && isNewRaw)
+    {
+        m_context.Report (std::format ("Track 0 of the disk in drive {} has no sectors that read, so the disk is captured in raw mode.", disk.drive), disk.drive);
+    }
+
+    BAIL_OUT_IF (!isTried, S_OK);
+
+    hr = m_context.link.ReadThirteenDisk (disk.drive, sectors, blanks, isComplete);
+    CHR (hr);
+
+    if (!isComplete || !AreBlanksInFreeSpace (sectors, blanks))
+    {
+        m_context.Report (std::format ("The disk in drive {} has no standard sectors, so it appears to be copy-protected. Capturing it in raw mode.", disk.drive), disk.drive);
+        BAIL_OUT_IF (true, S_OK);
+    }
+
+    disk.image.sectors    = std::move (sectors);
+    disk.image.isThirteen = true;
+
+    MarkTracks (disk.drive, disk.image);
+
+    m_context.Report (std::format ("The disk in drive {} is a 13-sector disk. Sending it normally.", disk.drive), disk.drive);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendDiskSend::AreBlanksInFreeSpace
+//
+//  A DOS 3.2 disk has a sector with no data field only where nothing was
+//  written: not on the DOS image tracks, not on the VTOC and catalog track,
+//  and not where the VTOC's map marks a sector in use. A buffer whose VTOC
+//  does not parse as a 13-sector volume has no such place, so a blank sector
+//  in it is taken as copy protection. A bit in blanks is a sector with no
+//  data field, a word for each track.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool FullSendDiskSend::AreBlanksInFreeSpace (const std::vector<Byte> & sectors, const std::vector<Word> & blanks)
+{
+    Dos33Geometry  geometry = Dos33Geometry::Make (ThirteenSectorCodec::kTrackCount, ThirteenSectorCodec::kSectorsPerTrack);
+    Dos33Geometry  found;
+    bool           hasBlank = false;
+    bool           isFree   = true;
+
+
+
+    for (Word track : blanks)
+    {
+        hasBlank = hasBlank || track != 0;
+    }
+
+    if (hasBlank)
+    {
+        isFree = blanks.size() == (size_t) ThirteenSectorCodec::kTrackCount && Dos33Geometry::TryDetect (sectors, found) && found == geometry;
+
+        for (size_t track = 0; isFree && track < blanks.size(); track++)
+        {
+            for (int sector = 0; isFree && sector < ThirteenSectorCodec::kSectorsPerTrack; sector++)
+            {
+                bool  isBlank = (blanks[track] & (1u << sector)) != 0;
+                bool  isInUse = (sectors[geometry.GetBitmapByteOffset ((int) track, sector)] & geometry.GetBitmapMask (sector)) == 0;
+
+                isFree = !isBlank || ((int) track >= Dos33Skeleton::kDosImageTracks && (int) track != Dos33Geometry::kVtocTrack && !isInUse);
+            }
+        }
+    }
+
+    return isFree;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  FullSendDiskSend::MarkTracks
 //
 //  Each track of a disk read: unreadable with a sector that wasn't read,
@@ -534,10 +645,10 @@ Error:
 //  A disk with a condition of the Copy-protected disks section is likely
 //  copy-protected, and captured raw when the section's choice is to capture
 //  it, as its sector image is unlikely to run. Unreadable sectors are a sign
-//  when the disk is assessed as protected: a damaged disk with no file
-//  system Casso recognizes is assessed alike, and a raw capture of it has
-//  more than its sector image. A disk read again in raw mode is captured
-//  whatever its signs, as is one whose track 0 has no sectors, and a blank
+//  when the disk is assessed as protected. Otherwise they are damage, and
+//  of the other signs, only disk code marks the disk as protected. A disk read again in raw mode is captured
+//  whatever its signs, as is one whose track 0 has no sectors and that isn't
+//  read as a 13-sector disk, and a blank
 //  disk sent with its drive's number, whose sectors may not be all it has. The capture
 //  draws on the Apple's screen, so the session's screen is drawn again
 //  after it.
@@ -549,14 +660,24 @@ HRESULT FullSendDiskSend::CaptureProtected (Sending & disk)
     HRESULT          hr       = S_OK;
     FullSendImage  & image    = disk.image;
     ProtectionSigns  signs    = FullSendProtection::Find (image.sectors);
-    bool             rawOnly  = disk.checked->isRawOnly;
+    bool             rawOnly  = disk.checked->isRawOnly && !image.isThirteen;
     bool             isBlank  = disk.mode == FullSendSendMode::Anyway && disk.checked->check == FullSendDiskCheck::Blank;
     bool             rawAgain = disk.mode == FullSendSendMode::RawAgain || rawOnly || isBlank;
-    bool             readSign = m_protection.readErrors && !image.unreadable.empty()
-                             && std::string (FullSendDisk::AssessDamage (image.sectors, image.report.emptyTracks, (int) image.unreadable.size())) == FullSendManifest::kStatusProtected;
+    bool             isDamage = !image.unreadable.empty()
+                             && std::string (FullSendDisk::AssessDamage (image.sectors, image.report.emptyTracks, (int) image.unreadable.size())) != FullSendManifest::kStatusProtected;
+    bool             readSign = m_protection.readErrors && !image.unreadable.empty() && !isDamage;
     std::string      reason;
 
 
+
+    //  Scattered unreadable sectors are damage, and then a missing file
+    //  system or an unknown boot loader isn't a sign: a custom boot disk
+    //  has both.
+    if (isDamage)
+    {
+        signs.isUnrecognized = false;
+        signs.hasOtherBoot   = false;
+    }
 
     disk.isLikely = readSign || m_protection.IsMet (signs);
     BAIL_OUT_IF (!rawAgain && (!disk.isLikely || !m_protection.captureRaw), S_OK);
@@ -628,7 +749,7 @@ HRESULT FullSendDiskSend::CheckVolume (Sending & disk)
 
 
 
-    BAIL_OUT_IF (!m_protection.volumeWoz || measured, S_OK);
+    BAIL_OUT_IF (!m_protection.volumeWoz || measured || image.isThirteen, S_OK);
 
     hr = m_context.link.MeasureLayouts (disk.drive, 1, layouts);
     CHR (hr);
@@ -736,7 +857,7 @@ HRESULT FullSendDiskSend::Identify (Sending & disk)
     {
         hash = disk.first.hash;
     }
-    else if (disk.checked->isRawOnly)
+    else if (disk.checked->isRawOnly && !disk.image.isThirteen)
     {
         hr = FullSendDisk::ComputeHash (disk.image.raw, hash);
         CHR (hr);

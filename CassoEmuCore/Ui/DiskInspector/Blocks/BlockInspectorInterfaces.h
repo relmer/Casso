@@ -143,6 +143,7 @@ public:
     virtual ~IBlockDialogs() = default;
 
     virtual void                 ShowWarning     (const std::wstring & text) = 0;
+    virtual void                 ShowError       (const std::wstring & text) = 0;
     virtual BlockUnsavedChoice   AskUnsaved      (const std::wstring & line) = 0;
     virtual HWND                 GetDialogOwner  () const = 0;
     virtual const IDxuiTheme   * GetDialogTheme  () const = 0;

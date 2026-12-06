@@ -183,4 +183,46 @@ public:
         Assert::IsTrue (countEnd > 480.0f, L"the count runs past the free space field's left edge");
         Assert::IsTrue (freeX < 0.0f || freeX >= countEnd, L"the free space starts past the count, or has no room");
     }
+
+
+    //  A flowing field listed after the stretch field is drawn with the
+    //  flowing fields before it, so the stretch field's text starts past both.
+    TEST_METHOD (Paint_AFlowingFieldAfterTheStretchField_DoesNotOverlapIt)
+    {
+        DxuiStatusBar         bar;
+        MockDxuiPainter       painter;
+        MockDxuiTextRenderer  text;
+        MockDxuiTheme         theme;
+        float                 countEnd    = 0.0f;
+        float                 freeX       = -1.0f;
+        float                 freeEnd     = 0.0f;
+        float                 activityX   = -1.0f;
+
+        bar.SetFields ({ { L"9 items", 0, false, -1, true }, { L"Activity", 0, true }, { L"43.0 KB free of 140 KB", 0, false, -1, true }, { L"Detail", 100, false } });
+        LayOut (bar);
+
+        bar.Paint (painter, text, theme);
+
+        for (const RecordedTextCall & call : text.Calls())
+        {
+            if (call.kind == RecordedTextKind::DrawString && call.text == L"9 items")
+            {
+                countEnd = call.x + call.width;
+            }
+
+            if (call.kind == RecordedTextKind::DrawString && call.text == L"43.0 KB free of 140 KB")
+            {
+                freeX   = call.x;
+                freeEnd = call.x + call.width;
+            }
+
+            if (call.kind == RecordedTextKind::DrawString && call.text == L"Activity")
+            {
+                activityX = call.x;
+            }
+        }
+
+        Assert::IsTrue (freeX >= countEnd, L"the free space starts past the count");
+        Assert::IsTrue (activityX >= freeEnd, L"the stretch field's text starts past the free space");
+    }
 };

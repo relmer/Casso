@@ -136,6 +136,7 @@ LPCWSTR DiskInspectorPalette::GetStateSymbol (SectorState state)
         case SectorState::BadData:     symbol = s_kpszBallotX;   break;
         case SectorState::NotChecked:  symbol = L"?";            break;
         case SectorState::NoDataField: symbol = s_kpszEmptySet;  break;
+        case SectorState::Unverified:  symbol = L"~";            break;
     }
 
     return symbol;
@@ -222,5 +223,5 @@ void DiskInspectorPalette::Fill (DiskInspectorPalette & inOut)
     inOut.roles = { c.mapFree, c.mapBoot, c.mapVolumeHeader, c.mapDirectory, c.mapUnusedCatalog, c.mapBitmap, c.mapSubdirectory,
                     c.mapIndex, c.mapFileData, c.mapBadBlocks, c.mapUnowned, c.mapOwnedFree, c.mapCrossLinked };
 
-    inOut.sectorStates = { c.sectorGood, c.sectorBad, c.sectorBad, c.sectorNotChecked, c.sectorNoData };
+    inOut.sectorStates = { c.sectorGood, c.sectorBad, c.sectorBad, c.sectorNotChecked, c.sectorNoData, c.sectorUnverified };
 }

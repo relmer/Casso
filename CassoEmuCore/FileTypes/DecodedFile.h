@@ -27,6 +27,7 @@ enum class FileFormat
     IigsFont, WizardryScenario, InfocomStory, HiResScreen,
     DoubleHiResScreen, LoResScreen, MacPaint, Disassembly, UltimaSave,
     WizardryRoster, HexDump, QuickDrawPicture, PackedQuickDrawPicture,
+    HostImage,
 };
 
 
@@ -92,6 +93,21 @@ enum class DoubleHiResForm { Auto, BlackAndWhite, SimpleColor, WindowedColor, La
 ////////////////////////////////////////////////////////////////////////////////
 
 enum class DisassemblyCpu { None, Mos6502, Mos6502Undocumented, Wdc65C02, Wdc65816 };
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SourceLanguage
+//
+//  The programming language of lines of source text, colored as that
+//  language in a preview; None for text that isn't colored.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+enum class SourceLanguage { None, Pascal, Fortran };
 
 
 
@@ -325,6 +341,33 @@ struct Grid
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  PictureFrame
+//
+//  One frame of an animated picture, the size of the picture, and how long
+//  it is shown, in milliseconds. A delay of 0 means "as fast as possible",
+//  which a player slows to a rate a screen can draw.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+struct PictureFrame
+{
+    std::vector<uint32_t>  bgra;
+    int                    delayMs = 0;
+
+    bool  operator== (const PictureFrame &) const = default;
+};
+
+
+
+//  The most pixels in all of an animation's frames: 64 MB at 4 bytes each.
+inline constexpr size_t  kMaxAnimationPixels = 16 * 1024 * 1024;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DecodedFile
 //
 //  A file decoded whole, as lines, a document, a grid or a picture. The
@@ -333,7 +376,9 @@ struct Grid
 //  is the one the text was read in, Default for a format that has one fixed
 //  set, and the record length the one a random-access text file was split
 //  by. The sheet form is the one a spreadsheet with formulas was decoded
-//  in.
+//  in. An animated picture has each of its frames in `frames`, the first
+//  also in `bgra`, which a copy out and a thumbnail use. For any other
+//  picture, `frames` is empty.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -347,6 +392,7 @@ struct DecodedFile
     std::vector<Paragraph>     paragraphs;
     Grid                       grid;
     std::vector<uint32_t>      bgra;
+    std::vector<PictureFrame>  frames;
     int                        width        = 0;
     int                        height       = 0;
     float                      pixelAspect  = 1.0f;   // a picture's pixel height over its width on the machine's monitor
@@ -356,5 +402,6 @@ struct DecodedFile
     size_t                     recordLength = 0;
     SheetForm                  sheetForm    = SheetForm::None;
     bool                       disassembly  = false;   // the lines are a listing of code, colored as one
+    SourceLanguage             language     = SourceLanguage::None;   // the lines are source in this language, colored as it
     std::wstring               viewName;    // the preview switch's label for a disk decoded as a whole; empty for "Saved game"
 };

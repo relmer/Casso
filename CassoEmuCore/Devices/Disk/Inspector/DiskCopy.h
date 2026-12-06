@@ -25,6 +25,18 @@ class DiskCopy
 public:
     static std::shared_ptr<const DiskCopy>  MakeFromImage (const DiskImage & image, uint64_t mediaId, const std::string & fileName, uint64_t fileSize, bool isReadOnly);
 
+    //  A WOZ META value of the original disk's sectors, as track.sector in
+    //  decimal joined by |, added to outSectors.
+    static void  ParseSectorList (const std::string & value, vector<std::pair<int, int>> & outSectors);
+
+    //  The list saved beside an image: each line a track and a sector in
+    //  decimal, and "# unreliable" before one no second read confirmed.
+    static void  ParseSectorListFile (const std::string & text, vector<std::pair<int, int>> & outUnreadable, vector<std::pair<int, int>> & outUnconfirmed);
+
+    static constexpr const char *  kUnreadableKey  = "unreadable_sectors";
+    static constexpr const char *  kUnconfirmedKey = "unreliable_sectors";
+    static constexpr const char *  kListSuffix     = ".unreadable.txt";      // the list beside an image
+
     uint64_t                                        mediaId        = 0;
     DiskFormat                                      format         = DiskFormat::Dsk;
     std::string                                     fileName;
@@ -38,6 +50,8 @@ public:
     bool                                            hasCrcMismatch = false;
     WozMetadata                                     woz;
     WriteProtectInfo                                writeProtect;
+    vector<std::pair<int, int>>                     unreadable;    // the original disk's sectors written as zeros, by track and DOS 3.3 sector
+    vector<std::pair<int, int>>                     unconfirmed;   // the original disk's sectors read only once
 
     bool  IsSlotDamaged (int slot) const;
 };

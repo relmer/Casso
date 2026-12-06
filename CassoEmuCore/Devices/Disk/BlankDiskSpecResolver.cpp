@@ -33,6 +33,7 @@ static constexpr BlankDiskSpecResolver::ContainerName  s_kContainers[] =
     { "woz", DiskFormat::Woz, 0 },
     { "nib", DiskFormat::Nib, NibbleImageCodec::kNibTrackSize },
     { "nb2", DiskFormat::Nib, NibbleImageCodec::kNb2TrackSize },
+    { "app", DiskFormat::App, 0 },
 };
 
 

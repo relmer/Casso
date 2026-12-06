@@ -187,7 +187,7 @@ HRESULT FullSendFolder::WriteImage (const std::string & title, const FullSendIma
     HRESULT               hr        = S_OK;
     bool                  isRaw     = withRaw && !image.raw.empty();
     bool                  isWoz     = isRaw || !image.report.layouts.empty();
-    std::string           extension = image.isBlocks ? std::string (image.as2mg ? ".2mg" : ".po") : isWoz ? std::string (kRawExtension) : FullSendDisk::GetImageExtension (image.sectors, m_extension);
+    std::string           extension = image.isBlocks ? std::string (image.as2mg ? ".2mg" : ".po") : isWoz ? std::string (kRawExtension) : image.isThirteen ? std::string (kThirteenExtension) : FullSendDisk::GetImageExtension (image.sectors, m_extension);
     std::vector<Byte>     bytes;
     CommitPlan::Progress  progress;
 
@@ -248,7 +248,7 @@ HRESULT FullSendFolder::BuildImageFile (const FullSendImage & image, bool withRa
 
         TwoImgContainer::Build (header, image.sectors, outBytes);
     }
-    else if (image.isBlocks)
+    else if (image.isBlocks || image.isThirteen)
     {
         outBytes = image.sectors;
     }
@@ -269,6 +269,12 @@ HRESULT FullSendFolder::BuildImageFile (const FullSendImage & image, bool withRa
     if (image.writeProtected && extension == kRawExtension)
     {
         hr = WozLoader::SetWriteProtectFlag (outBytes, true);
+        CHR (hr);
+    }
+
+    if (!withRaw && !image.isBlocks && (!image.unreadable.empty() || !image.report.marks.empty()))
+    {
+        hr = CassoLinkDiskTransfer::AddUnreadableMeta (outBytes, image.unreadable, image.report.marks);
         CHR (hr);
     }
 

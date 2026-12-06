@@ -36,6 +36,7 @@ struct DiskInspectorColors
     uint32_t  sectorBad        = 0;
     uint32_t  sectorNotChecked = 0;
     uint32_t  sectorNoData     = 0;
+    uint32_t  sectorUnverified = 0;
 
     uint32_t  mapFree          = 0;
     uint32_t  mapBoot          = 0;
@@ -91,6 +92,7 @@ struct DiskInspectorColors
         c.sectorBad        = 0xFFFF7070;
         c.sectorNotChecked = 0xFFC8C8C8;
         c.sectorNoData     = 0xFFE0B040;
+        c.sectorUnverified = 0xFFE0E040;
 
         c.mapFree          = 0xFF2C3036;
         c.mapBoot          = 0xFF8E6BD8;
@@ -149,6 +151,7 @@ struct DiskInspectorColors
         c.sectorBad        = 0xFFC02020;
         c.sectorNotChecked = 0xFF505050;
         c.sectorNoData     = 0xFF805800;
+        c.sectorUnverified = 0xFF8A7A00;
 
         c.mapFree          = 0xFFEDEFF2;
         c.mapBoot          = 0xFF7A52C8;

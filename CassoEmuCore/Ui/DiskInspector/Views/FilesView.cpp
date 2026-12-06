@@ -62,6 +62,7 @@ void FilesView::Create()
     m_mapScroll    = parent.CreateChild<DxuiScrollPanel>();
     m_mapGrid      = m_mapScroll->CreateChild<FileMapGridView>    (m_session.context);
     m_fileList     = m_mapScroll->CreateChild<InspectorTableView> (m_session.context);
+    m_fileList->SetFilterColumns (vector<std::wstring> { L"Type", L"State" });
     m_mapVolumes   = parent.CreateChild<DxuiTabStrip>();
     m_mapDeleted   = parent.CreateChild<DxuiCheckbox> (s_kpszDeleted);
     m_mapBadOnly   = parent.CreateChild<DxuiCheckbox> (s_kpszBadOnly);

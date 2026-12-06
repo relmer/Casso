@@ -34,6 +34,17 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 TEST_CLASS (DiskOperationsTests)
 {
 public:
+    TEST_METHOD (DescribeVolumeRefusal_WriteProtect_ExplainsTheReadOnlyMode)
+    {
+        std::string  text = DiskOperations::DescribeVolumeRefusal (HRESULT_FROM_WIN32 (ERROR_WRITE_PROTECT), VolumeKind::Cpm);
+
+
+
+        Assert::AreEqual (std::string ("Casso Explorer opened this disk in read-only mode to prevent further damage"), text);
+    }
+
+
+
 
     using Command   = CommandLineOptions::DiskOptions::Command;
     using Encoding  = CommandLineOptions::DiskOptions::Encoding;

@@ -16,7 +16,7 @@ class InspectorMarquee;
 //  PlatterOverlays
 //
 //  What the platter draws over its rings: the Files overlay and the selected
-//  file's marquee, the differences, Find's hits, the reads, the alignment
+//  file's marquee, the issues, the differences, Find's hits, the reads, the alignment
 //  marks, and the selected sector's arc (FR-031, FR-090, FR-121, FR-056). It
 //  draws through its view's placement and ring timing.
 //
@@ -34,10 +34,27 @@ public:
         double  b          = 0;
     };
 
+    //  A problem the issues overlay boxes: a stretch of a whole track's ring
+    //  between two turns, its box color, and the text its tooltip shows.
+    struct Issue
+    {
+        int           quarterTrack = 0;
+        double        start        = 0;
+        double        end          = 0;
+        uint32_t      argb         = 0;
+        std::wstring  text;
+    };
+
     explicit PlatterOverlays (PlatterView & view) : m_view (view) {}
 
     void                                 PaintFiles       (IDxuiPainter & painter, const IDxuiTheme & theme, const PlatterPlacement & view);
     void                                 PaintDiffs       (IDxuiPainter & painter, const PlatterPlacement & view);
+    void                                 PaintIssues      (IDxuiPainter & painter, const PlatterPlacement & view) const;
+    void                                 GetIssues        (vector<Issue> & outIssues) const;
+    bool                                 HasIssues        () const;
+
+    //  Whether the last paint drew a red issue box, which pulses.
+    bool                                 HasErrorIssues   () const { return m_hasErrors; }
     void                                 PaintHits        (IDxuiPainter & painter, const PlatterPlacement & view);
     void                                 PaintAlignment   (IDxuiPainter & painter, const IDxuiTheme & theme, const PlatterPlacement & view);
     void                                 PaintAccess      (IDxuiPainter & painter, const PlatterPlacement & view, AccessKind kind) const;
@@ -62,6 +79,7 @@ private:
         const std::pair<double, double> *  end   () const { return parts.data() + count; }
     };
 
+    void                               OutlineIssue       (IDxuiPainter & painter, const PlatterPlacement & view, int quarterTrack, double start, double end, uint32_t argb) const;
     void                               PaintArcMark       (IDxuiPainter & painter, const PlatterPlacement & view, int quarterTrack, double start, double end, bool isSelected) const;
     void                               GetMarkBand        (const PlatterPlacement & view, int quarterTrack, double & outR0, double & outR1) const;
     RECT                               GetArcBox          (const PlatterPlacement & view, double start, double end, double r0, double r1) const;
@@ -85,4 +103,5 @@ private:
     mutable double            m_turnsEnd     = 1;
     mutable bool              m_isTurnsPart  = false;
     mutable bool              m_hasTurns     = false;
+    mutable bool              m_hasErrors    = false;   // the last paint drew a red issue box
 };

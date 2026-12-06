@@ -559,13 +559,21 @@ void FullSendStatus::EndDisk (int drive, const FullSendRow & row, uint64_t bytes
     done.fileSystem = status.fileSystem;
     done.seconds    = m_seconds() - status.started;
 
+    if (isRaw)
+    {
+        done.diskSeconds = status.diskSeconds;
+        done.lineSeconds = status.lineSeconds;
+    }
+
     m_snapshot.disks.insert (m_snapshot.disks.begin(), done);
 
-    totals.duplicates  += isDuplicate ? 1 : 0;
-    totals.sent        += isDuplicate ? 0 : 1;
-    totals.rawCaptures += isRaw ? 1 : 0;
-    totals.badSectors  += (!isRaw && (row.unreadable != 0 || row.unreliable != 0)) ? 1 : 0;
-    totals.bytes       += bytes;
+    totals.duplicates         += isDuplicate ? 1 : 0;
+    totals.sent               += isDuplicate ? 0 : 1;
+    totals.rawCaptures        += isRaw ? 1 : 0;
+    totals.badSectors         += (!isRaw && (row.unreadable != 0 || row.unreliable != 0)) ? 1 : 0;
+    totals.bytes              += bytes;
+    totals.captureDiskSeconds += done.diskSeconds;
+    totals.captureLineSeconds += done.lineSeconds;
 
     if (!isDuplicate)
     {
@@ -871,7 +879,7 @@ FullSendSnapshot FullSendStatus::GetSnapshot() const
 //  set. A sector image's is the tracks left at the rate of the tracks read
 //  since the disk began, once kRateTracks are, and before that the average
 //  of the sector images read the same way, less the time so far. Negative
-//  with neither.
+//  with neither, and for a sector read with an unreadable track.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -898,6 +906,14 @@ double FullSendStatus::EstimateLeft (size_t index, double now) const
         return std::max (0.0, rate * (drive.blocks - drive.blocksRead) - since);
     }
 
+    //  A track with unreadable sectors is retried, and the tracks after it of a
+    //  disk with no file system are read once, so neither gives a rate. The
+    //  disk may be copy-protected, and a raw capture is what follows.
+    if (!drive.IsBlockDisk() && HasUnreadable (drive))
+    {
+        return -1.0;
+    }
+
     if (!drive.IsBlockDisk() && counted >= kRateTracks)
     {
         double  rate = (m_lastMark[index] - drive.started) / counted;
@@ -915,6 +931,21 @@ double FullSendStatus::EstimateLeft (size_t index, double now) const
     }
 
     return samples == 0 ? -1.0 : std::max (0.0, total / samples - (now - drive.started));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendStatus::HasUnreadable
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool FullSendStatus::HasUnreadable (const FullSendDriveStatus & drive)
+{
+    return std::any_of (drive.tracks.begin(), drive.tracks.end(), [] (FullSendTrackMark mark) { return mark == FullSendTrackMark::Unreadable; });
 }
 
 

@@ -376,7 +376,7 @@ void CassoLinkDriveManager::WriteImageToDisk (const Location & drive, bool force
         BAIL_OUT_IF (true, S_OK);
     }
 
-    spec.filters        = { FileDialogFilter { L"Disk images (*.dsk, *.do, *.po, *.d13, *.woz, *.nib, *.nb2)", L"*.dsk;*.do;*.po;*.d13;*.woz;*.nib;*.nb2" },
+    spec.filters        = { FileDialogFilter { L"Disk images (*.dsk, *.do, *.po, *.d13, *.woz, *.nib, *.nb2, *.app)", L"*.dsk;*.do;*.po;*.d13;*.woz;*.nib;*.nb2;*.app" },
                             FileDialogFilter { L"All files (*.*)", L"*.*" } };
     spec.clientGuid     = s_kLinkDiskPickerGuid;
     spec.title          = std::format (L"Write image to {}", m_context.browser.GetTreeModel().GetLinkDriveTitle (target.path));

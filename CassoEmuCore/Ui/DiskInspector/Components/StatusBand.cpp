@@ -119,7 +119,7 @@ vector<InspectorStatusBar::LeadItem> StatusBand::BuildLead() const
                                LeadKind::Result });
         }
 
-        for (const SummaryChip & chip : InspectorText::BuildChips (m_session.analysis.summary, m_session.analysis.verdict))
+        for (const SummaryChip & chip : InspectorText::BuildChips (m_session.analysis))
         {
             items.push_back ({ chip.text, chip.isBad ? LeadKind::BadChip : LeadKind::Chip });
             items.back().isLinked = chip.kind == SummaryChipKind::FileSystem && FileSystemCheck::GetVerdictFinding (m_session.analysis) != nullptr;

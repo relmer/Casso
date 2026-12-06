@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "Config/DiskInspectorPrefs.h"
 #include "Devices/Disk/Inspector/Blocks/BlockInspectorModel.h"
 #include "Seams/Win32Clipboard.h"
 #include "Seams/Win32DriveSpace.h"
@@ -72,6 +73,10 @@ public:
     //  again is read from its saved map instead of walked.
     void                SetMapCache     (IBlockMapCache * cache) { m_model.SetMapCache (cache); }
 
+    //  The host's dialogs, such as Casso's disk image picker, or null for
+    //  Windows' dialogs.
+    void                SetHostDialogs  (IHostDialogs * dialogs) { m_hostDialogs = dialogs; }
+
     //  Before Open: the host's save of blocks to a file and overwrite of them
     //  from one. With it set, the File menu has commands for them.
     void                SetOnTransferRaw (std::function<void (const InspectorRawTransfer &)> fn) { m_onTransferRaw = std::move (fn); }
@@ -86,6 +91,16 @@ public:
     void  SetFieldsPlace (int place);
     int   GetFieldsPlace () const;
 
+    //  The layouts on one image and while comparing. A comparison's start or
+    //  end stores the layout and maximized state of the previous mode and
+    //  applies the other's.
+    void  SetPanes       (const BlockPanes & single, const BlockPanes & compare);
+    void  GetPanes       (BlockPanes & outSingle, BlockPanes & outCompare);
+
+    //  The block map's Files overlay, as DiskInspectorPrefs::isBlockFiles has it.
+    void  SetFilesOn     (bool isOn);
+    bool  IsFilesOn      () const;
+
     //  True when the window can close: no job that can't be canceled is
     //  running, and the user confirms the unsaved edits.
     bool  ConfirmClose ();
@@ -96,10 +111,11 @@ public:
     bool  OnKey   (const DxuiKeyEvent & ev) override;
 
     void                 ShowWarning    (const std::wstring & text) override;
+    void                 ShowError      (const std::wstring & text) override;
     BlockUnsavedChoice   AskUnsaved     (const std::wstring & line) override;
     HWND                 GetDialogOwner () const override { return GetHwnd(); }
     const IDxuiTheme   * GetDialogTheme () const override { return m_theme; }
-    IHostDialogs       & GetHostDialogs () override       { return m_dialogs; }
+    IHostDialogs       & GetHostDialogs () override       { return m_hostDialogs != nullptr ? *m_hostDialogs : m_dialogs; }
 
     void    CloseWindow  () override;
     void    RequestClose () override                                         { OnWindowClose(); }
@@ -121,12 +137,18 @@ private:
     bool  CanSweepOnTop    () const;
     void  PaintSweep       (IDxuiPainter & painter);
 
+    //  Stores the mode on screen's layout, then applies isComparing's.
+    void  SwitchMode       (bool isComparing);
+
     //  m_worker follows m_model, so it is destroyed first and its thread
     //  ends before the model goes away.
     BlockInspectorModel                     m_model;
     BlockInspectorWorker                    m_worker;
     BlockFileSession                        m_session       { m_model, *this, *this };
     Win32HostDialogs                        m_dialogs;
+    IHostDialogs                          * m_hostDialogs   = nullptr;
+    std::array<BlockPanes, 2>               m_panes         = { BlockPanes(), BlockPanes { .isMaximized = true } };   // on one image, then while comparing
+    size_t                                  m_mode          = 0;      // m_panes' index of the mode on screen
     Win32Clipboard                          m_clipboard;
     Win32DriveSpace                         m_drives;
     InspectorCommands                       m_commands;
@@ -148,6 +170,7 @@ private:
     bool                                    m_wasSweeping   = false;
     bool                                    m_isSweepOnTop  = false;  // the last Paint left the shimmer's band to its own pass
     int64_t                                 m_antStep       = -1;     // the marquee's step last drawn
+    int64_t                                 m_pulseStep     = -1;     // the issue boxes' pulse step last drawn
     int64_t                                 m_activeUntilMs = 0;
     int64_t                                 m_frameDueMs    = 0;      // when the last Paint's content next changes with no input
 

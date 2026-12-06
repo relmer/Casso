@@ -165,6 +165,40 @@ public:
     }
 
 
+    TEST_METHOD (BlockOwners_KeepsOrderAcrossInlineAndVector)
+    {
+        BlockOwners  owners;
+        BlockOwners  copy;
+
+
+
+        Assert::IsTrue (owners.empty());
+
+        owners.push_back (7);
+        Assert::AreEqual ((size_t) 1, owners.size());
+        Assert::AreEqual (7, owners.front());
+
+        owners.push_back (9);
+        owners.push_back (11);
+        Assert::AreEqual ((size_t) 3, owners.size());
+        Assert::AreEqual (7, owners[0]);
+        Assert::AreEqual (9, owners[1]);
+        Assert::AreEqual (11, owners.back());
+        Assert::IsTrue (owners == BlockOwners { 7, 9, 11 });
+
+        copy = owners;
+        copy.resize (1);
+        Assert::IsTrue (copy == BlockOwners { 7 });
+
+        copy.resize (2);
+        Assert::IsTrue (copy == BlockOwners { 7, 0 });
+
+        copy.clear();
+        Assert::IsTrue (copy.empty());
+        Assert::IsTrue (owners == BlockOwners { 7, 9, 11 });
+    }
+
+
     TEST_METHOD (ProDos_MapsBootDirectoryAndBitmap)
     {
         vector<Byte>  bytes = MakeProDos();

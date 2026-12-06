@@ -53,6 +53,9 @@ public:
                                      size_t                 trackSize,
                                      vector<Byte>        &  out);
 
+    //  The bytes a drive would read off one track slot, in order.
+    static HRESULT  DeriveTrack     (const DiskImage & img, int track, vector<Byte> & outNibbles);
+
 private:
     //  The shared lay-out: copy clean tracks when there are source bytes,
     //  derive every other, pad each block to trackSize.
@@ -61,6 +64,5 @@ private:
                                      size_t                 trackSize,
                                      vector<Byte>        &  out);
 
-    static HRESULT  DeriveTrack     (const DiskImage & img, int track, vector<Byte> & outNibbles);
     static void     RotateGapToEnd  (vector<Byte> & nibbles);
 };

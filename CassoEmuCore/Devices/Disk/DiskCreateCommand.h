@@ -59,6 +59,7 @@ private:
     static void  AppendTypeExtension (std::string & imagePath, const std::string & containerType);
 
     static bool                IsThirteenSectorImage  (const CommandLineOptions & options);
+    static bool                IsTrackstarPath        (const CommandLineOptions & options);
     void                       BuildThirteenSector    (const CommandLineOptions & options, bool overExisting, DiskCommandResult & result);
     static bool                IsLargeCreate          (const CommandLineOptions & options);
     static bool                IsHfsFormat            (const CommandLineOptions & options);

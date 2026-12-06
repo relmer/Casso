@@ -156,7 +156,7 @@ private:
     HRESULT  ReadForkBytes    (const Mdb & mdb, const vector<Extent> & extents, uint64_t offset, size_t length, vector<Byte> & outBytes) const;
     HRESULT  ReadNode         (const Mdb & mdb, const vector<Extent> & extents, uint32_t node, vector<Byte> & outNode) const;
     HRESULT  ReadLeafRecords  (const Mdb & mdb, const vector<Extent> & extents, const std::function<void (const vector<Byte> & node, size_t key, size_t keyEnd)> & visit) const;
-    HRESULT  LoadCatalog      (const Mdb & mdb, vector<CatalogRecord> & outRecords) const;
+    HRESULT  LoadCatalog      (const Mdb & mdb) const;
     HRESULT  FindDirectory    (const vector<CatalogRecord> & records, const FilePath & path, uint32_t & outId) const;
     HRESULT  ListDirectory    (const Mdb & mdb, const vector<CatalogRecord> & records, uint32_t id, VolumeListing & outListing) const;
 

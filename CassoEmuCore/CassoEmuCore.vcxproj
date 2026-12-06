@@ -580,6 +580,7 @@
     <ClCompile Include="CassoExplorer\Model\KrunchMap.cpp" />
     <ClCompile Include="CassoExplorer\Model\IconSizeSteps.cpp" />
     <ClCompile Include="CassoExplorer\Model\ImageFileSearchSources.cpp" />
+    <ClCompile Include="CassoExplorer\Model\ImageSearch.cpp" />
     <ClCompile Include="CassoExplorer\Model\CollectionWalk.cpp" />
     <ClCompile Include="CassoExplorer\Model\CollectionResults.cpp" />
     <ClCompile Include="CassoExplorer\Model\DiskImagePictures.cpp" />
@@ -794,6 +795,7 @@
     <ClCompile Include="Machines\Apple2\Common\Disk2NibbleRecord.cpp" />
     <ClCompile Include="Devices\Disk\MountDiagnosis.cpp" />
     <ClCompile Include="Machines\Apple2\Common\NibbleImageCodec.cpp" />
+    <ClCompile Include="Machines\Apple2\Common\TrackstarImageCodec.cpp" />
     <ClCompile Include="Machines\Apple2\Common\Denibblizer.cpp" />
     <ClCompile Include="Machines\Apple2\Common\DiskImageConverter.cpp" />
     <ClCompile Include="Machines\Apple2\Common\FluxSectorWriter.cpp" />
@@ -1030,6 +1032,7 @@
     <ClCompile Include="CassoExplorer\Model\PicturePreview.cpp" />
     <ClCompile Include="CassoExplorer\Model\PreviewDecoder.cpp" />
     <ClCompile Include="CassoExplorer\Model\DiskThumbnailWorker.cpp" />
+    <ClCompile Include="CassoExplorer\Model\LanguageSyntax.cpp" />
     <ClCompile Include="CassoExplorer\Model\PreviewText.cpp" />
     <ClCompile Include="CassoExplorer\Model\ApplesoftVariables.cpp" />
     <ClCompile Include="CassoExplorer\Model\TreeModel.cpp" />
@@ -1086,6 +1089,7 @@
     <ClCompile Include="FileTypes\ListingData.cpp" />
     <ClCompile Include="FileTypes\OmfListing.cpp" />
     <ClCompile Include="FileTypes\IigsCalls.cpp" />
+    <ClCompile Include="FileTypes\AddressNames.cpp" />
     <ClCompile Include="FileTypes\VisiCalcSheet.cpp" />
     <ClCompile Include="FileTypes\ZMachineStory.cpp" />
     <ClCompile Include="FileTypes\DiskSaveTable.cpp" />
@@ -1102,6 +1106,7 @@
     <ClCompile Include="FileTypes\TeachDocument.cpp" />
     <ClCompile Include="FileTypes\SuperHiRes.cpp" />
     <ClCompile Include="FileTypes\HiResFormats.cpp" />
+    <ClCompile Include="FileTypes\HostImage.cpp" />
     <ClCompile Include="FileTypes\CodeListing.cpp" />
     <ClCompile Include="FileTypes\HexDump.cpp" />
     <ClCompile Include="FileTypes\QuickDrawCanvas.cpp" />
@@ -1430,6 +1435,7 @@
       <ObjectFileName>$(IntDir)bzip2\</ObjectFileName>
     </ClCompile>
     <ClCompile Include="Devices\Disk\Archives\NuFxArchive.cpp" />
+    <ClCompile Include="Devices\Disk\Archives\AppleLinkArchive.cpp" />
     <ClCompile Include="Devices\Disk\Archives\BinaryTwoArchive.cpp" />
     <ClCompile Include="Devices\Disk\Archives\GzipFile.cpp" />
     <ClCompile Include="Devices\Disk\Archives\ArchiveVolume.cpp" />
@@ -1594,6 +1600,9 @@
     <ClCompile Include="Config\DiskInspectorPrefs.cpp" />
     <ClCompile Include="Ui\ThemeLoader.cpp" />
     <ClCompile Include="Ui\ColorUtil.cpp" />
+    <ClCompile Include="Ui\InkWriter.cpp" />
+    <ClCompile Include="Ui\TextRendererInkPen.cpp" />
+    <ClCompile Include="Ui\BitmapInkPen.cpp" />
     <ClCompile Include="Machines\MachineDefinitions.cpp" />
     <ClCompile Include="Config\DiskSettings.cpp" />
     <ClCompile Include="Core\PerfStats.cpp" />
@@ -1702,6 +1711,7 @@
     <ClCompile Include="Ui\DiskInspector\Blocks\BlockHeaderView.cpp" />
     <ClCompile Include="Ui\DiskInspector\Blocks\BlockHexPane.cpp" />
     <ClCompile Include="Seams\Win32DriveSpace.cpp" />
+    <ClCompile Include="Ui\DiskInspector\Blocks\BlockMapFrames.cpp" />
     <ClCompile Include="Ui\DiskInspector\Blocks\BlockMapGrid.cpp" />
     <ClCompile Include="Ui\DiskInspector\Blocks\BlockMapView.cpp" />
     <ClCompile Include="Ui\DiskInspector\Blocks\BlockContentsView.cpp" />
@@ -1710,6 +1720,7 @@
     <ClCompile Include="Ui\DiskInspector\Blocks\BlockSelector.cpp" />
     <ClCompile Include="Ui\DiskInspector\AnalysisScheduler.cpp" />
     <ClCompile Include="Ui\DiskInspector\CompareDialog.cpp" />
+    <ClCompile Include="Ui\DiskInspector\InspectorImagePicker.cpp" />
     <ClCompile Include="Ui\DiskInspector\ComparisonSession.cpp" />
     <ClCompile Include="Ui\DiskInspector\ComparisonText.cpp" />
     <ClCompile Include="Ui\DiskInspector\DecodeSettingsDialog.cpp" />
@@ -2457,6 +2468,7 @@
     <ClInclude Include="CassoExplorer\Model\KrunchMap.h" />
     <ClInclude Include="CassoExplorer\Model\IconSizeSteps.h" />
     <ClInclude Include="CassoExplorer\Model\ImageFileSearchSources.h" />
+    <ClInclude Include="CassoExplorer\Model\ImageSearch.h" />
     <ClInclude Include="CassoExplorer\Model\CollectionWalk.h" />
     <ClInclude Include="CassoExplorer\Model\CollectionResults.h" />
     <ClInclude Include="CassoExplorer\Model\DiskImagePictures.h" />
@@ -2562,6 +2574,7 @@
     <ClInclude Include="Machines\Apple2\Common\Disk2NibbleRecord.h" />
     <ClInclude Include="Devices\Disk\MountDiagnosis.h" />
     <ClInclude Include="Machines\Apple2\Common\NibbleImageCodec.h" />
+    <ClInclude Include="Machines\Apple2\Common\TrackstarImageCodec.h" />
     <ClInclude Include="Machines\Apple2\Common\Denibblizer.h" />
     <ClInclude Include="Machines\Apple2\Common\DiskImageConverter.h" />
     <ClInclude Include="Machines\Apple2\Common\FluxSectorWriter.h" />
@@ -2831,6 +2844,7 @@
     <ClInclude Include="CassoExplorer\Model\PicturePreview.h" />
     <ClInclude Include="CassoExplorer\Model\PreviewDecoder.h" />
     <ClInclude Include="CassoExplorer\Model\DiskThumbnailWorker.h" />
+    <ClInclude Include="CassoExplorer\Model\LanguageSyntax.h" />
     <ClInclude Include="CassoExplorer\Model\PreviewText.h" />
     <ClInclude Include="CassoExplorer\Model\ApplesoftVariables.h" />
     <ClInclude Include="CassoExplorer\Model\TreeModel.h" />
@@ -2887,6 +2901,7 @@
     <ClInclude Include="FileTypes\ListingData.h" />
     <ClInclude Include="FileTypes\OmfListing.h" />
     <ClInclude Include="FileTypes\IigsCalls.h" />
+    <ClInclude Include="FileTypes\AddressNames.h" />
     <ClInclude Include="FileTypes\VisiCalcSheet.h" />
     <ClInclude Include="FileTypes\ZMachineStory.h" />
     <ClInclude Include="FileTypes\DiskSaveTable.h" />
@@ -2903,6 +2918,7 @@
     <ClInclude Include="FileTypes\TeachDocument.h" />
     <ClInclude Include="FileTypes\SuperHiRes.h" />
     <ClInclude Include="FileTypes\HiResFormats.h" />
+    <ClInclude Include="FileTypes\HostImage.h" />
     <ClInclude Include="FileTypes\CodeListing.h" />
     <ClInclude Include="FileTypes\HexDump.h" />
     <ClInclude Include="FileTypes\QuickDrawCanvas.h" />
@@ -2922,6 +2938,7 @@
     <ClInclude Include="Devices\Disk\Archives\ContainerDiskFileIo.h" />
     <ClInclude Include="Devices\Disk\Archives\Bzip2Decoder.h" />
     <ClInclude Include="Devices\Disk\Archives\NuFxArchive.h" />
+    <ClInclude Include="Devices\Disk\Archives\AppleLinkArchive.h" />
     <ClInclude Include="Devices\Disk\Archives\BinaryTwoArchive.h" />
     <ClInclude Include="Devices\Disk\Archives\GzipFile.h" />
     <ClInclude Include="Devices\Disk\Archives\ArchiveVolume.h" />
@@ -3261,6 +3278,10 @@
     <ClInclude Include="Ui\ThemeLoader.h" />
     <ClInclude Include="Ui\UiCommandTypes.h" />
     <ClInclude Include="Ui\ColorUtil.h" />
+    <ClInclude Include="Ui\IInkPen.h" />
+    <ClInclude Include="Ui\InkWriter.h" />
+    <ClInclude Include="Ui\TextRendererInkPen.h" />
+    <ClInclude Include="Ui\BitmapInkPen.h" />
     <ClInclude Include="Machines\MachineDefinition.h" />
     <ClInclude Include="Machines\MachineDefinitions.h" />
     <ClInclude Include="Machines\MachineDeviceTypes.h" />
@@ -3379,6 +3400,7 @@
     <ClInclude Include="Ui\DiskInspector\Blocks\BlockHexPane.h" />
     <ClInclude Include="Seams\IDriveSpace.h" />
     <ClInclude Include="Seams\Win32DriveSpace.h" />
+    <ClInclude Include="Ui\DiskInspector\Blocks\BlockMapFrames.h" />
     <ClInclude Include="Ui\DiskInspector\Blocks\BlockMapGrid.h" />
     <ClInclude Include="Ui\DiskInspector\Blocks\BlockMapView.h" />
     <ClInclude Include="Ui\DiskInspector\Blocks\BlockContentsView.h" />
@@ -3387,6 +3409,7 @@
     <ClInclude Include="Ui\DiskInspector\Blocks\BlockSelector.h" />
     <ClInclude Include="Ui\DiskInspector\AnalysisScheduler.h" />
     <ClInclude Include="Ui\DiskInspector\CompareDialog.h" />
+    <ClInclude Include="Ui\DiskInspector\InspectorImagePicker.h" />
     <ClInclude Include="Ui\DiskInspector\ComparisonSession.h" />
     <ClInclude Include="Ui\DiskInspector\ComparisonText.h" />
     <ClInclude Include="Ui\DiskInspector\DecodeSettingsDialog.h" />

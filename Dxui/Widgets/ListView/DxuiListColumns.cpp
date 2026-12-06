@@ -645,6 +645,10 @@ int DxuiListColumns::GetColumnNaturalWidthPx (size_t c) const
 //  What the column needs to show its title and every row's value in full,
 //  measured now. It takes no account of the column's declared width, its
 //  dragged width or the measurement cache, any of which fitting replaces.
+//  The text is measured by GDI's advances, as the rows draw with them,
+//  whatever mode the renderer is in: the cell widths are cached by text
+//  alone, so a width measured another way would be reused by a fit and cut
+//  the value short.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -656,6 +660,7 @@ int DxuiListColumns::GetColumnContentWidthPx (IDxuiTextRenderer & text, size_t c
     int                wpx    = 0;
     float              w      = 0.0f;
     float              h      = 0.0f;
+    bool               wasGdi = false;
 
 
 
@@ -665,6 +670,8 @@ int DxuiListColumns::GetColumnContentWidthPx (IDxuiTextRenderer & text, size_t c
     }
 
     padPx = GetCellPadLeftPx (c) + GetCellPadRightPx();
+
+    wasGdi = text.SetGdiClassicText (true);
 
     if (m_list.m_showHeader && !m_list.m_columns[c].title.empty())
     {
@@ -700,6 +707,8 @@ int DxuiListColumns::GetColumnContentWidthPx (IDxuiTextRenderer & text, size_t c
             wpx = (std::max) (wpx, (int) std::ceil (w) + extraPx + GetCellExtraPx (cells[c], c));
         }
     }
+
+    text.SetGdiClassicText (wasGdi);
 
     return wpx + padPx;
 }
@@ -1341,9 +1350,9 @@ int DxuiListColumns::GetCellPadRightPx() const
 //
 //  GetCellLeadPx
 //
-//  The room ahead of a cell's text: its check box, its icon and its swatch,
-//  each with the gap after it. A column set to have room for an icon has it
-//  in every cell, with an icon or not.
+//  The room ahead of a cell's text: its tree indent and chevron, its check
+//  box, its icon and its swatch, each with the gap after it. A column set to
+//  have room for an icon has it in every cell, with an icon or not.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1353,6 +1362,7 @@ int DxuiListColumns::GetCellLeadPx (const DxuiListViewTypes::Cell & cell, size_t
 
 
 
+    lead += m_list.GetTreeLeadPx (cell);
     lead += m_list.HasCheckBoxSpace (cell, column)            ? m_list.GetCheckBoxSpanPx() : 0;
     lead += (cell.icon || (int) column == m_list.m_iconColumn) ? m_list.m_scaler.ToPx (DxuiListView::s_kCellIconDip) + m_list.GetCellIconGapPx() : 0;
     lead += (cell.swatch != 0)                                 ? m_list.m_scaler.ToPx (s_kCellSwatchDip + s_kCellIconGapDip) : 0;

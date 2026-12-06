@@ -76,17 +76,23 @@ public:
     };
 
 
-    static bool HasRow (const CassoExplorerBrowser & browser, const wchar_t * name)
+    static int FindRow (const CassoExplorerBrowser & browser, const wchar_t * name)
     {
-        for (const CatalogRow & row : browser.GetRows())
+        for (size_t i = 0; i < browser.GetRows().size(); i++)
         {
-            if (row.name == name)
+            if (browser.GetRows()[i].name == name)
             {
-                return true;
+                return (int) i;
             }
         }
 
-        return false;
+        return -1;
+    }
+
+
+    static bool HasRow (const CassoExplorerBrowser & browser, const wchar_t * name)
+    {
+        return FindRow (browser, name) >= 0;
     }
 
 
@@ -119,19 +125,14 @@ public:
     {
         CardHost                   host;
         std::vector<DxuiTreeNode>  nodes   = host.browser.GetTreeChildren (TreeModel::MakeImageId (false, PartitionCard::kCardPath));
-        std::vector<DxuiTreeNode>  volumes;
 
         Assert::AreEqual ((size_t) 3, nodes.size());
-        Assert::AreEqual (std::wstring (L"Partition 1"), nodes[0].label);
-        Assert::AreEqual (std::wstring (L"Partition 2"), nodes[1].label);
+        Assert::AreEqual (std::wstring (L"FLOPPY"), nodes[0].label);
+        Assert::AreEqual (std::wstring (L"SECOND"), nodes[1].label);
+        Assert::AreEqual (TreeModel::MakeImageId (false, kSecondPath), nodes[1].id);
         Assert::IsFalse (nodes[1].iconBroken);
+        Assert::AreEqual (std::wstring (L"Partition 3"), nodes[2].label);
         Assert::IsTrue (nodes[2].iconBroken, L"The third partition ends past the end of the card");
-
-        volumes = host.browser.GetTreeChildren (nodes[1].id);
-
-        Assert::AreEqual ((size_t) 1, volumes.size());
-        Assert::AreEqual (std::wstring (L"SECOND"), volumes[0].label);
-        Assert::AreEqual (TreeModel::MakeImageId (false, kSecondPath), volumes[0].id);
     }
 
 
@@ -150,28 +151,23 @@ public:
     {
         CardHost  host;
         Location  target;
+        int       second  = 0;
+        int       damaged = 0;
 
         host.OpenCard();
 
+        second  = FindRow (host.browser, L"SECOND");
+        damaged = FindRow (host.browser, L"Partition 3");
+
         Assert::IsTrue (host.browser.IsPartitionListLocation());
         Assert::AreEqual ((size_t) 3, host.browser.GetRows().size());
-        Assert::AreEqual (std::wstring (L"Partition 2"), host.browser.GetRows()[1].name);
-        Assert::AreEqual (std::wstring (L"MicroDrive partition"), host.browser.GetRows()[1].typeText);
-        Assert::AreEqual (std::wstring (L"MicroDrive partition, damaged"), host.browser.GetRows()[2].typeText);
-        Assert::AreEqual ((uint64_t) PartitionCard::kSecondBytes, (uint64_t) host.browser.GetRows()[1].sizeBytes);
+        Assert::IsTrue (second >= 0 && damaged >= 0);
+        Assert::AreEqual (std::wstring (L"ProDOS volume in Partition 2"), host.browser.GetRows()[second].typeText);
+        Assert::AreEqual (std::wstring (L"MicroDrive partition, damaged"), host.browser.GetRows()[damaged].typeText);
+        Assert::AreEqual ((uint64_t) PartitionCard::kSecondBytes, (uint64_t) host.browser.GetRows()[second].sizeBytes);
 
-        //  A partition opens as the list of its volume, and the volume as its
-        //  catalog.
-        Assert::IsTrue (BrowserRowPaths::TryGetRowLocation (host.browser.GetRowListing(), 1, target));
-        Assert::IsTrue (target.kind == Location::Kind::Partition);
-        Assert::AreEqual (std::wstring (kSecondPath), target.path);
-
-        host.browser.GetNavigator().NavigateToLocation (target);
-
-        Assert::AreEqual ((size_t) 1, host.browser.GetRows().size());
-        Assert::AreEqual (std::wstring (L"SECOND"), host.browser.GetRows()[0].name);
-        Assert::AreEqual (std::wstring (L"ProDOS volume"), host.browser.GetRows()[0].typeText);
-        Assert::IsTrue (BrowserRowPaths::TryGetRowLocation (host.browser.GetRowListing(), 0, target));
+        //  A partition with a volume opens as the volume's catalog.
+        Assert::IsTrue (BrowserRowPaths::TryGetRowLocation (host.browser.GetRowListing(), second, target));
         Assert::IsTrue (target.kind == Location::Kind::DiskImage);
         Assert::AreEqual (std::wstring (kSecondPath), target.path);
     }
@@ -183,9 +179,7 @@ public:
 
         host.OpenCard();
 
-        Assert::IsTrue (host.browser.OpenRow (1));
-        Assert::IsTrue (host.browser.GetLocation().kind == Location::Kind::Partition);
-        Assert::IsTrue (host.browser.OpenRow (0));
+        Assert::IsTrue (host.browser.OpenRow (FindRow (host.browser, L"SECOND")));
         Assert::IsFalse (host.browser.IsPartitionListLocation());
         Assert::IsTrue (HasRow (host.browser, L"HELLO"));
     }
@@ -218,7 +212,7 @@ public:
         Location  target;
 
         host.OpenCard();
-        Assert::IsTrue (BrowserRowPaths::TryGetRowLocation (host.browser.GetRowListing(), 2, target));
+        Assert::IsTrue (BrowserRowPaths::TryGetRowLocation (host.browser.GetRowListing(), FindRow (host.browser, L"Partition 3"), target));
 
         host.browser.GetNavigator().NavigateToLocation (target);
 
@@ -233,7 +227,7 @@ public:
         std::wstring  partition;
 
         host.OpenCard();
-        host.browser.GetSelection().SetSelectedRows ({ 1 });
+        host.browser.GetSelection().SetSelectedRows ({ FindRow (host.browser, L"SECOND") });
 
         Assert::IsTrue (host.actions.TryGetPartition (partition));
         Assert::AreEqual (std::wstring (kSecondPath), partition);

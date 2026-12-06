@@ -31,12 +31,12 @@
 class Listing6502
 {
 public:
-    static void  List (std::span<const Byte>         bytes,
-                       Word                          origin,
-                       const Microcode             * instructionSet,
-                       const DisassemblyContext    & options,
+    static void  List (std::span<const Byte>                  bytes,
+                       Word                                   origin,
+                       const Microcode                      * instructionSet,
+                       const DisassemblyContext             & options,
                        std::vector<DisassembledInstruction> & outLines,
-                       std::map<Word, std::string> & outLabels);
+                       std::map<Word, std::string>          & outLabels);
 
 private:
     struct State
@@ -45,8 +45,9 @@ private:
         Word                                    origin         = 0;
         const Microcode                       * instructionSet = nullptr;
         const DisassemblyContext              * options        = nullptr;
-        std::map<uint32_t, CodeWidths>          code;   // each instruction's address
+        std::map<uint32_t, CodeWidths>          code;       // each instruction's address
         std::set<uint32_t>                      mliCalls;   // each MLI call number's address
+        std::map<uint32_t, uint32_t>            skipped;    // bytes a branch goes past, by start, to the branch target
         std::map<uint32_t, std::string>         labels;
         std::vector<DisassembledInstruction>    lines;
     };
@@ -68,9 +69,11 @@ private:
 
     static void                FindCode       (State & state);
     static std::set<uint32_t>  GetReferences  (const State & state);
+    static bool                AddSkips       (State & state);
     static void                AddLabels      (State & state);
     static void                Walk           (State & state);
     static void                AddMliCall     (State & state, uint32_t & ioAddress);
+    static void                AddSkipped     (State & state, uint32_t & ioAddress);
     static void                ApplyLabel     (const State & state, DisassembledInstruction & ioLine);
     static uint32_t            GetDataLimit   (const State & state, uint32_t address);
     static bool                IsBranch       (const DisassembledInstruction & line);
@@ -83,4 +86,5 @@ private:
     static constexpr Word  kPage3     = 0x0300;
     static constexpr Word  kPage4     = 0x0400;
     static constexpr Word  kGlobals   = 0xBE00;
+    static constexpr Word  kMaxSkip   = 4;
 };

@@ -228,20 +228,22 @@ DxuiIconImage DxuiIconImage::Resample (const DxuiIconImage & source, int sizePx)
 //
 //  DxuiIconImage::MakeSpinnerFrame
 //
-//  The arc makes two turns a cycle while its length goes from short to long and
-//  back. Its edges are antialiased by each pixel's distance from them.
+//  The middle of the arc makes two turns a cycle while its length goes from
+//  short to long and back. The length changes slowly enough that both ends
+//  always move forward. Its edges are antialiased by each pixel's distance
+//  from them.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 DxuiIconImage DxuiIconImage::MakeSpinnerFrame (int frame, int frameCount, int sizePx, uint32_t rgb)
 {
     static constexpr float  s_kPi       = 3.14159265f;
-    static constexpr float  s_kMinSweep = 30.0f;
-    static constexpr float  s_kMaxSweep = 270.0f;
+    static constexpr float  s_kMinSweep = 40.0f;
+    static constexpr float  s_kMaxSweep = 200.0f;
     DxuiIconImage           out;
     float                   phase       = (float) frame / (float) frameCount;
-    float                   start       = 720.0f * phase;
     float                   sweep       = s_kMinSweep + (s_kMaxSweep - s_kMinSweep) * (0.5f - 0.5f * std::cos (2.0f * s_kPi * phase));
+    float                   start       = 720.0f * phase - sweep * 0.5f;
     float                   center      = (float) sizePx * 0.5f;
     float                   radius      = (float) sizePx * 0.39f;
     float                   half        = (std::max) ((float) sizePx * 0.06f, 0.75f);

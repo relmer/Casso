@@ -529,8 +529,10 @@ public:
 
         Assert::AreEqual ((ptrdiff_t) 0, at (CassoExplorerActions::Verb::Open), L"Open is first");
         Assert::IsTrue   (at (CassoExplorerActions::Verb::Open)             < at (CassoExplorerActions::Verb::OpenWith));
-        Assert::IsTrue   (at (CassoExplorerActions::Verb::OpenWith)         < at (CassoExplorerActions::Verb::InsertDrive1));
-        Assert::IsTrue   (at (CassoExplorerActions::Verb::OpenInNewCasso)   < at (CassoExplorerActions::Verb::InspectDiskImage));
+        Assert::IsTrue   (at (CassoExplorerActions::Verb::OpenWith)         < at (CassoExplorerActions::Verb::OpenInNewCasso));
+        Assert::IsTrue   (at (CassoExplorerActions::Verb::OpenInNewCasso)   < at (CassoExplorerActions::Verb::InsertDrive1));
+        Assert::IsTrue   (at (CassoExplorerActions::Verb::InsertDrive1)     < at (CassoExplorerActions::Verb::InsertDrive2));
+        Assert::IsTrue   (at (CassoExplorerActions::Verb::InsertDrive2)     < at (CassoExplorerActions::Verb::InspectDiskImage));
         Assert::IsTrue   (at (CassoExplorerActions::Verb::InspectDiskImage) < at (CassoExplorerActions::Verb::SelectForCompare));
         Assert::IsTrue   (at (CassoExplorerActions::Verb::SelectForCompare) < at (CassoExplorerActions::Verb::Separator));
         Assert::IsTrue   (at (CassoExplorerActions::Verb::Separator)        < at (CassoExplorerActions::Verb::ExtractFiles));
@@ -1680,6 +1682,7 @@ public:
     {
         static constexpr int  kContainerD13 = 8;
         static constexpr int  kContainerDsk = 1;
+        static constexpr int  kContainerApp = 9;
 
 
 
@@ -1701,6 +1704,10 @@ public:
         Assert::IsTrue  (CassoExplorerNewDiskChoices::ValidateSize (CassoExplorerNewDiskChoices::kFormatDos32,  kContainerD13, 0).empty());
         Assert::IsFalse (CassoExplorerNewDiskChoices::ValidateSize (CassoExplorerNewDiskChoices::kFormatDos32,  kContainerDsk, 0).empty());
         Assert::IsFalse (CassoExplorerNewDiskChoices::ValidateSize (CassoExplorerNewDiskChoices::kFormatProDos, kContainerD13, 0).empty());
+        Assert::IsTrue  (CassoExplorerNewDiskChoices::ValidateSize (CassoExplorerNewDiskChoices::kFormatDos32,  kContainerApp, 0).empty(),
+            L"a Trackstar image can be a DOS 3.2 disk");
+        Assert::IsTrue  (CassoExplorerNewDiskChoices::ValidateSize (CassoExplorerNewDiskChoices::kFormatDos33,  kContainerApp, 0).empty(),
+            L"or a DOS 3.3 disk");
 
         Assert::IsTrue  (CassoExplorerNewDiskChoices::ValidateVolume (CassoExplorerNewDiskChoices::kFormatDos32, L"254").empty());
         Assert::IsFalse (CassoExplorerNewDiskChoices::ValidateVolume (CassoExplorerNewDiskChoices::kFormatDos32, L"255").empty());

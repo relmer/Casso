@@ -26,7 +26,7 @@ public:
 
 
 
-        OmfListing::List (image, 0, code, lines);
+        OmfListing::List (image, 0, code, DisassemblyContext(), lines);
         return lines;
     }
 
@@ -280,7 +280,7 @@ public:
 
 
 
-        OmfListing::ListFixed (bytes, 0x2000, false, true, lines, labels);
+        OmfListing::ListFixed (bytes, 0x2000, false, true, DisassemblyContext(), lines, labels);
 
         Assert::AreEqual ((size_t) 6, lines.size());
         Assert::AreEqual (std::string ("L2007"), lines[0].operand,  L"the JSR goes to its label");
@@ -288,6 +288,80 @@ public:
         Assert::AreEqual (std::string ("L200B"), lines[3].operand,  L"an absolute operand in the program is a label");
         Assert::AreEqual (std::string ("HEX"),   lines[5].mnemonic);
         Assert::IsTrue   (labels.contains (0x2007) && labels.contains (0x200B));
+    }
+
+
+
+    //  At $2000: JSR $FDED, STA $C029, JSL $E10000, RTS.
+    TEST_METHOD (ListFixed_NamesAbsoluteAndLongOperands)
+    {
+        std::vector<Byte>                     bytes   = { 0x20, 0xED, 0xFD, 0x8D, 0x29, 0xC0, 0x22, 0x00, 0x00, 0xE1, 0x60 };
+        std::vector<DisassembledInstruction>  lines;
+        std::map<Word, std::string>           labels;
+        DisassemblyContext                    options;
+        std::map<Word, std::string>      names = { { 0xFDED, "COUT" }, { 0xC029, "NEWVIDEO" } };
+        std::map<uint32_t, std::string>  longs = { { 0xE10000, "TOOLS" } };
+
+
+
+        options.symbols     = &names;
+        options.longSymbols = &longs;
+
+        OmfListing::ListFixed (bytes, 0x2000, false, true, options, lines, labels);
+
+        Assert::AreEqual ((size_t) 4, lines.size());
+        Assert::AreEqual (std::string ("COUT"),     lines[0].operand);
+        Assert::AreEqual (std::string ("NEWVIDEO"), lines[1].operand);
+        Assert::AreEqual (std::string ("TOOLS"),    lines[2].operand);
+    }
+
+
+
+    //  STA $C029, then STAL $E0C029.
+    TEST_METHOD (Segment_NamesLongOperandsOnly)
+    {
+        OmfSegmentImage                  image;
+        DisassemblyContext               options;
+        std::map<Word, std::string>      names = { { 0xC029, "NEWVIDEO" } };
+        std::vector<std::wstring>        lines;
+
+
+
+        image.bytes     = { 0x8D, 0x29, 0xC0, 0x8F, 0x29, 0xC0, 0xE0, 0x6B };
+        options.symbols = &names;
+
+        OmfListing::List (image, 0, true, options, lines);
+
+        Assert::IsTrue (Contains (lines, L"STA $C029"),    L"a 16-bit operand's bank is unknown");
+        Assert::IsTrue (Contains (lines, L"STA NEWVIDEO"), L"a long operand in bank $E0 is I/O");
+    }
+
+
+
+    //  STAL $E0C029, with a relocation on its field.
+    TEST_METHOD (Segment_ARelocatedFieldTakesNoName)
+    {
+        OmfSegmentImage                  image;
+        DisassemblyContext               options;
+        std::map<Word, std::string>      names = { { 0xC029, "NEWVIDEO" } };
+        std::vector<std::wstring>        lines;
+
+
+
+        image.bytes       = { 0x8F, 0x29, 0xC0, 0xE0, 0x6B };
+        image.relocations = { { 1, 3, 0, 0x0004, 0 } };
+        options.symbols   = &names;
+
+        OmfListing::List (image, 0, true, options, lines);
+
+        Assert::IsFalse (Contains (lines, L"NEWVIDEO"));
+    }
+
+
+
+    static bool Contains (const std::vector<std::wstring> & lines, const std::wstring & text)
+    {
+        return std::any_of (lines.begin(), lines.end(), [&] (const std::wstring & line) { return line.find (text) != std::wstring::npos; });
     }
 };
 

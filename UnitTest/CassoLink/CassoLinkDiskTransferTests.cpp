@@ -3,10 +3,12 @@
 #include "../EhmTestHelper.h"
 #include "CassoLink/Session/CassoLinkDiskTransfer.h"
 #include "CassoLink/Session/TrackMeasures.h"
+#include "Devices/Disk/Inspector/DiskCopy.h"
 #include "Machines/Apple2/Common/BlankDiskBuilder.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/NibbleImageCodec.h"
 #include "Machines/Apple2/Common/TrackLayoutWriter.h"
+#include "Machines/Apple2/Common/WozLoader.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -146,5 +148,138 @@ public:
         FullSendProtectionChoices  none { false, false, false, false, false, false };
 
         Assert::IsFalse (CassoLinkDiskTransfer::IsAutomaticRaw (disk, { { 5, 3 } }, none));
+    }
+
+
+
+
+    //  A custom boot disk, as the CassoLink disk is: no file system and a
+    //  boot sector of no known loader.
+    static std::vector<Byte> MakeCustomBootDisk()
+    {
+        std::vector<Byte>  disk (NibbleFormat::kImageByteSize, 0x5A);
+
+        disk[0] = 0x01;
+        disk[1] = 0xA9;
+        disk[2] = 0x60;
+
+        return disk;
+    }
+
+
+
+
+    //  A few unreadable sectors on the inner tracks are damage, and a custom
+    //  boot disk's missing file system and unknown loader don't make it
+    //  copy-protected.
+    TEST_METHOD (Automatic_ACustomBootDiskWithScatteredBadSectors_IsASectorImage)
+    {
+        FullSendProtectionChoices  defaults;
+
+        Assert::IsFalse (CassoLinkDiskTransfer::IsAutomaticRaw (MakeCustomBootDisk(), { { 29, 7 }, { 30, 13 }, { 32, 9 }, { 34, 8 } }, defaults));
+    }
+
+
+
+
+    TEST_METHOD (Automatic_ACustomBootDiskReadCleanly_IsCapturedRaw)
+    {
+        FullSendProtectionChoices  defaults;
+
+        Assert::IsTrue (CassoLinkDiskTransfer::IsAutomaticRaw (MakeCustomBootDisk(), {}, defaults));
+    }
+
+
+
+
+    TEST_METHOD (Automatic_ACustomBootDiskWithATrackOfNoSectors_IsCapturedRaw)
+    {
+        FullSendProtectionChoices          defaults;
+        std::vector<std::pair<int, int>>   unreadable;
+
+        for (int sector = 0; sector < NibbleFormat::kSectorsPerTrack; sector++)
+        {
+            unreadable.push_back ({ 20, sector });
+        }
+
+        Assert::IsTrue (CassoLinkDiskTransfer::IsAutomaticRaw (MakeCustomBootDisk(), unreadable, defaults));
+    }
+
+
+
+
+    static std::string  FindMeta (const std::vector<Byte> & woz, const std::string & key)
+    {
+        WozLoader::Description  description;
+
+
+
+        WozLoader::Describe (woz, description);
+
+        for (const WozLoader::MetaField & field : description.meta)
+        {
+            if (field.key == key)
+            {
+                return field.value;
+            }
+        }
+
+        return {};
+    }
+
+
+
+
+    TEST_METHOD (AddUnreadableMeta_PutsTheListsInAWozsMeta)
+    {
+        std::vector<Byte>  woz;
+        std::vector<Byte>  dsk;
+
+
+
+        AssertSucceeded (CassoLinkDiskTransfer::BuildImage ("out.woz", DiskFormat::Woz, MakeDisk(), MakeMeasures(), TrackLayoutWriter::kDefaultBits, woz));
+        AssertSucceeded (CassoLinkDiskTransfer::AddUnreadableMeta (woz, { { 26, 4 }, { 3, 15 } }, { { 5, 2, 'U' }, { 6, 1, 'R' } }));
+
+        Assert::AreEqual (std::string ("3.15|26.4"), FindMeta (woz, DiskCopy::kUnreadableKey));
+        Assert::AreEqual (std::string ("5.2"),       FindMeta (woz, DiskCopy::kUnconfirmedKey), L"a recovered sector isn't listed");
+
+        dsk = MakeDisk();
+        AssertSucceeded (CassoLinkDiskTransfer::AddUnreadableMeta (dsk, { { 1, 1 } }));
+        Assert::IsTrue  (dsk == MakeDisk(), L"bytes that aren't a WOZ are left alone");
+    }
+
+
+
+
+    TEST_METHOD (ParseSectorList_ReadsTrackDotSectorEntries)
+    {
+        std::vector<std::pair<int, int>>  sectors;
+
+
+
+        DiskCopy::ParseSectorList ("3.15|26.4|junk|", sectors);
+
+        Assert::AreEqual (size_t (2), sectors.size());
+        Assert::IsTrue   (sectors[0] == std::make_pair (3, 15));
+        Assert::IsTrue   (sectors[1] == std::make_pair (26, 4));
+    }
+
+
+
+
+    TEST_METHOD (ParseSectorListFile_ReadsTheFileBesideTheImage)
+    {
+        std::vector<std::pair<int, int>>  unreadable;
+        std::vector<std::pair<int, int>>  unconfirmed;
+        std::string                       text = CassoLinkDiskTransfer::FormatUnreadableList ({ { 26, 4 } }, { { 5, 2, 'U' }, { 6, 1, 'R' } });
+
+
+
+        DiskCopy::ParseSectorListFile (text, unreadable, unconfirmed);
+
+        Assert::AreEqual (size_t (1), unreadable.size());
+        Assert::IsTrue   (unreadable[0] == std::make_pair (26, 4));
+        Assert::AreEqual (size_t (1), unconfirmed.size());
+        Assert::IsTrue   (unconfirmed[0] == std::make_pair (5, 2));
     }
 };

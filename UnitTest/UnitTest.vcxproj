@@ -171,6 +171,7 @@
     <ClCompile Include="EmuTests\TapeRecorderTests.cpp" />
     <ClCompile Include="EmuTests\TapeTurboGovernorTests.cpp" />
     <ClCompile Include="UiTests\TapeDeckWidgetTests.cpp" />
+    <ClCompile Include="UiTests\InkWriterTests.cpp" />
     <ClCompile Include="UiTests\TapeManagerTests.cpp" />
     <ClCompile Include="EmuTests\TapeRecordScannerTests.cpp" />
     <ClCompile Include="EmuTests\TapeRecordingWriterTests.cpp" />
@@ -588,6 +589,7 @@
     <ClCompile Include="EmuTests\DiskImageTests.cpp" />
     <ClCompile Include="EmuTests\ContainerIntegrityTests.cpp" />
     <ClCompile Include="EmuTests\NibbleImageCodecTests.cpp" />
+    <ClCompile Include="EmuTests\TrackstarImageCodecTests.cpp" />
     <ClCompile Include="EmuTests\DenibblizerTests.cpp" />
     <ClCompile Include="EmuTests\SectorDecodeCacheTests.cpp" />
     <ClCompile Include="CassoExplorer\BlockMapStoreTests.cpp" />
@@ -690,7 +692,9 @@
     <ClCompile Include="EmuTests\BlockStripCellsTests.cpp" />
     <ClCompile Include="EmuTests\BlockStripExtentsTests.cpp" />
     <ClCompile Include="EmuTests\BlockSelectionHistoryTests.cpp" />
+    <ClCompile Include="EmuTests\BlockMapFramesTests.cpp" />
     <ClCompile Include="EmuTests\BlockMapTests.cpp" />
+    <ClCompile Include="EmuTests\InspectorImagePickerTests.cpp" />
     <ClCompile Include="EmuTests\FileBlockListTests.cpp" />
     <ClCompile Include="EmuTests\VolumeComparisonTests.cpp" />
     <ClCompile Include="EmuTests\BlockRepairTests.cpp" />
@@ -712,6 +716,7 @@
     <ClCompile Include="EmuTests\BlockStoreTests.cpp" />
     <ClCompile Include="EmuTests\ResourceForkTests.cpp" />
     <ClCompile Include="EmuTests\NuLzwTests.cpp" />
+    <ClCompile Include="EmuTests\AppleLinkArchiveTests.cpp" />
     <ClCompile Include="EmuTests\SqueezeLzcTests.cpp" />
     <ClCompile Include="EmuTests\ContainerPathTests.cpp" />
     <ClCompile Include="EmuTests\ZipAppleDoubleTests.cpp" />
@@ -720,6 +725,7 @@
     <ClCompile Include="FileTypes\CharsetTests.cpp" />
     <ClCompile Include="FileTypes\TextFormatTests.cpp" />
     <ClCompile Include="FileTypes\PictureFormatTests.cpp" />
+    <ClCompile Include="FileTypes\HostImageTests.cpp" />
     <ClCompile Include="FileTypes\ScreenPictureTests.cpp" />
     <ClCompile Include="FileTypes\Disassembler65816Tests.cpp" />
     <ClCompile Include="FileTypes\AppleWorksTests.cpp" />
@@ -728,6 +734,7 @@
     <ClCompile Include="FileTypes\OmfFileTests.cpp" />
     <ClCompile Include="FileTypes\Listing6502Tests.cpp" />
     <ClCompile Include="FileTypes\OmfListingTests.cpp" />
+    <ClCompile Include="FileTypes\AddressNamesTests.cpp" />
     <ClCompile Include="FileTypes\VisiCalcSheetTests.cpp" />
     <ClCompile Include="FileTypes\ZMachineStoryTests.cpp" />
     <ClCompile Include="FileTypes\WizardryMazeTests.cpp" />
@@ -912,6 +919,7 @@
     <ClCompile Include="CassoLink\CassoLinkVirtualDrivesTests.cpp" />
     <ClCompile Include="CassoLink\CaptureCardTests.cpp" />
     <ClCompile Include="CassoLink\BlockRunReadTests.cpp" />
+    <ClCompile Include="CassoLink\LinkSpeedTests.cpp" />
     <ClCompile Include="CassoLink\BlockStrideTunerTests.cpp" />
     <ClCompile Include="CassoLink\DriveProbeTests.cpp" />
     <ClCompile Include="CassoLink\CaptureProgramTests.cpp" />
@@ -933,6 +941,7 @@
     <ClCompile Include="CassoExplorer\ArchiveProbeTests.cpp" />
     <ClCompile Include="CassoExplorer\FileContentsTextTests.cpp" />
     <ClCompile Include="CassoExplorer\CassoExplorerSourcePreviewTests.cpp" />
+    <ClCompile Include="CassoExplorer\LanguageSyntaxTests.cpp" />
     <ClCompile Include="CassoExplorer\CassoExplorerShellIconsTests.cpp" />
     <ClCompile Include="CassoExplorer\FocusRingTests.cpp" />
     <ClCompile Include="CassoExplorer\CassoExplorerBrowserHomeTests.cpp" />
@@ -948,6 +957,7 @@
     <ClCompile Include="CassoExplorer\ChooseDetailsModelTests.cpp" />
     <ClCompile Include="CassoExplorer\IconSizeStepsTests.cpp" />
     <ClCompile Include="CassoExplorer\ImageFileSearchSourcesTests.cpp" />
+    <ClCompile Include="CassoExplorer\ImageSearchTests.cpp" />
     <ClCompile Include="CassoExplorer\CollectionToolsTests.cpp" />
     <ClCompile Include="CassoExplorer\PreviewSaveChoicesTests.cpp" />
     <ClCompile Include="CassoExplorer\PreviewStepsTests.cpp" />
@@ -1314,6 +1324,7 @@
     <ClCompile Include="Dxui\DxuiHwndSourceAdoptModeTests.cpp" />
     <ClCompile Include="Dxui\DxuiSystemSettingsTests.cpp" />
     <ClCompile Include="Dxui\DxuiColorTests.cpp" />
+    <ClCompile Include="Dxui\DxuiFramePacerTests.cpp" />
     <ClCompile Include="Dxui\DxuiTextRunsTests.cpp" />
     <ClCompile Include="Dxui\DxuiHwndSourcePlacementTests.cpp" />
     <ClCompile Include="Dxui\DxuiHwndSourceClientTests.cpp" />

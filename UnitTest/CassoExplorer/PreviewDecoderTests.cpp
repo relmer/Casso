@@ -706,6 +706,23 @@ public:
 
 
 
+    TEST_METHOD (Catalog_ThirteenSectorDiskIsDos32)
+    {
+        VolumeListing   listing;
+        PreviewContent  content;
+
+        listing.volumeNumber    = 254;
+        listing.hasVolumeNumber = true;
+        listing.isDos32         = true;
+        listing.totalUnits      = 455;
+
+        PreviewDecoder::RenderCatalog (listing, VolumeKind::Dos33, content);
+
+        Assert::AreEqual (std::wstring (L"DOS 3.2 disk"), content.heading);
+    }
+
+
+
     //  The volume name of an HFS catalog in columns goes above the columns.
     //  A ProDOS listing has it in its text.
     TEST_METHOD (Catalog_ColumnsHaveTheVolumeNameAbove)

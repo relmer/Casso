@@ -7,6 +7,7 @@
 #include "Seams/IHostDialogs.h"
 #include "Ui/DiskInspector/Blocks/BlockFileSession.h"
 #include "Ui/DiskInspector/Blocks/BlockInspectorState.h"
+#include "Ui/DiskInspector/InspectorImagePicker.h"
 
 
 
@@ -251,28 +252,23 @@ void BlockFileSession::NoteFileGone()
 //
 //  BlockFileSession::CompareWithPicked
 //
-//  The image chosen in an Open dialog, compared with this one.
+//  The image chosen in the picker, compared with this one.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void BlockFileSession::CompareWithPicked()
 {
-    FileDialogSpec         spec;
-    std::filesystem::path  picked;
-    bool                   isPicked = false;
-    HRESULT                hr       = S_OK;
+    std::wstring  picked;
+    bool          isPicked = false;
+    HRESULT       hr       = S_OK;
 
 
 
-    spec.title         = L"Compare with";
-    spec.initialFolder = std::filesystem::path (m_path).parent_path();
-    spec.filters       = { { L"Images of blocks", L"*.po;*.hdv;*.2mg;*.2img;*.dc;*.dc42;*.image" }, { L"All files", L"*.*" } };
-
-    hr = m_dialogs.GetHostDialogs().PickFileToOpen (m_dialogs.GetDialogOwner(), spec, picked, isPicked);
+    hr = InspectorImagePicker::PickImageToCompare (&m_dialogs.GetHostDialogs(), m_dialogs.GetDialogOwner(), m_path, true, picked, isPicked);
 
     if (SUCCEEDED (hr) && isPicked)
     {
-        CompareWithFile (picked.wstring());
+        CompareWithFile (picked);
     }
 }
 
@@ -332,6 +328,11 @@ void BlockFileSession::CompareWithFile (const std::wstring & path)
                             {
                                 m_otherName = name;
                                 UpdateTitle();
+
+                                if (m_onComparing)
+                                {
+                                    m_onComparing (true);
+                                }
                             }
 
                             m_view->Refresh();
@@ -353,6 +354,12 @@ void BlockFileSession::EndComparison()
     m_model.EndComparison();
     m_otherName.clear();
     UpdateTitle();
+
+    if (m_onComparing)
+    {
+        m_onComparing (false);
+    }
+
     m_view->Refresh();
 }
 

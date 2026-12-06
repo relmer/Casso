@@ -1437,18 +1437,28 @@ void ExplorerAddressBar::SetSearchQuery (const std::wstring & query)
 //
 //  ExplorerAddressBar::RunSearchWith
 //
+//  Replaces the current search with the same query under other options.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void ExplorerAddressBar::RunSearchWith (const SearchQuery::Options & options)
 {
     std::wstring  scope;
     std::wstring  query;
+    std::wstring  id;
 
 
 
     if (SearchQuery::TryParseId (m_context.browser.GetLocation().path, scope, query))
     {
-        m_context.browser.GetNavigator().NavigateToLocation (Location::MakeShellFolder (SearchQuery::MakeId (scope, query, options), (scope == SearchQuery::kEverywhere) ? query : SearchQuery::GetLabel (scope)));
+        id = SearchQuery::MakeId (scope, query, options);
+
+        if (id != m_context.browser.GetLocation().path)
+        {
+            m_context.browser.AbandonSearch();
+        }
+
+        m_context.browser.GetNavigator().NavigateToLocation (Location::MakeShellFolder (id, (scope == SearchQuery::kEverywhere) ? query : SearchQuery::GetLabel (scope)));
         m_context.listPane.FillList();
     }
 }

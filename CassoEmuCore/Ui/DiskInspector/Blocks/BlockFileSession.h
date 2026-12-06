@@ -34,6 +34,9 @@ public:
     void  CompareWithFile  (const std::wstring & path);
     void  UpdateTitle      ();
 
+    //  Called when a comparison starts or ends, with whether one is open.
+    void  SetOnComparing   (std::function<void (bool)> fn) { m_onComparing = std::move (fn); }
+
     void  Reload            () override;
     void  CompareWithPicked () override;
     void  EndComparison     () override;
@@ -60,4 +63,5 @@ private:
     std::wstring           m_title;
     vector<size_t>         m_titleMarks;
     bool                   m_isReloadPending = false;
+    std::function<void (bool)>  m_onComparing;
 };

@@ -5,6 +5,7 @@
 #include "Devices/Disk/Stamp/FormatStampChunk.h"
 #include "Core/TextEncoding.h"
 #include "Devices/Disk/SectorFieldWriter.h"
+#include "Devices/Disk/Inspector/InspectorImageLoader.h"
 
 
 
@@ -475,6 +476,7 @@ InspectorReply InspectorRequestQueue::Answer (uint64_t id, const InspectorReques
     else if (request.kind == InspectorRequestKind::CopyDisk)
     {
         reply.disk = DiskCopy::MakeFromImage (*image, identity.mediaId, identity.fileName, identity.fileSize, identity.isReadOnly);
+        InspectorImageLoader::AddSectorListFile (identity.fileName, reply.disk);
     }
     else if (request.kind == InspectorRequestKind::CopyAsInserted)
     {

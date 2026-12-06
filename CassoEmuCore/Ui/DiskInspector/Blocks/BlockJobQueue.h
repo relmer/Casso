@@ -28,6 +28,10 @@ public:
     void  SetOnQueued (QueuedFn fn)                   { m_onQueued = std::move (fn); }
     bool  HasWorker   () const                        { return m_worker != nullptr; }
 
+    //  How long QueueJob waits for a short job, such as reading blocks, so
+    //  its completion runs before the next frame is drawn. Zero doesn't wait.
+    void  SetShortWaitMs (uint32_t ms)                { m_shortWaitMs = ms; }
+
     void  QueueJob   (BlockInspectorWorker::Job job) override;
     bool  IsBusy     () const override { return m_worker != nullptr && m_worker->IsBusy(); }
     void  CancelJobs () override       { if (m_worker != nullptr) { m_worker->Cancel(); } }
@@ -44,11 +48,13 @@ public:
     std::wstring  BuildProgressLabel () const;
 
 private:
-    BlockInspectorWorker  * m_worker    = nullptr;
+    BlockInspectorWorker  * m_worker      = nullptr;
     QueuedFn                m_onQueued;
     std::wstring            m_label;
-    uint64_t                m_done      = 0;
-    uint64_t                m_total     = 0;
-    bool                    m_isLongJob = false;
-    bool                    m_canCancel = false;
+    uint64_t                m_done        = 0;
+    uint64_t                m_total       = 0;
+    bool                    m_isLongJob   = false;
+    bool                    m_canCancel   = false;
+    uint32_t                m_shortWaitMs = 0;
+    bool                    m_isWaiting   = false;   // a completion is running inside QueueJob
 };

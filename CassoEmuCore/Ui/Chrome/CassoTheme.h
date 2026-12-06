@@ -369,6 +369,7 @@ struct CassoTheme : public DxuiTheme
         c.sectorBad        = kError;
         c.sectorNotChecked = kMid;
         c.sectorNoData     = kHigh;
+        c.sectorUnverified = 0xFFD4D435;
 
         c.mapFree          = wash;
         c.mapBoot          = 0xFF46D8CC;

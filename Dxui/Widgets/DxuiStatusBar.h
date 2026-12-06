@@ -40,7 +40,9 @@ public:
         //  Placed right after the flowing field before it, as wide as its
         //  text, with a short divider after it: File Explorer's item count
         //  and selection. Flowing fields come first; an empty one takes no
-        //  room and draws no divider. Its own rectangle is not used.
+        //  room and draws no divider. Its own rectangle is not used. A
+        //  flowing field listed after the stretch field is drawn with the
+        //  others, and the stretch field's text starts past it.
         bool          flow     = false;
 
         //  A meter along the field's right end, meterWidthDip wide, filled
@@ -131,8 +133,12 @@ public:
     static constexpr uint32_t  kFillTextArgb   = 0xFFFFFFFFu;
 
 private:
-    void  PaintMeter (IDxuiPainter & painter, const Field & field, const RECT & fieldRect, const IDxuiTheme & theme) const;
-    void  PaintBar   (IDxuiPainter & painter, const Field & field, const RECT & fieldRect) const;
+    void   PaintMeter         (IDxuiPainter & painter, const Field & field, const RECT & fieldRect, const IDxuiTheme & theme) const;
+    void   PaintBar           (IDxuiPainter & painter, const Field & field, const RECT & fieldRect) const;
+
+    //  The room the non-empty flowing fields after `index` take, each one's
+    //  text and divider.
+    float  MeasureFlowAfterPx (IDxuiTextRenderer & text, size_t index, float fontPx, float stepPx) const;
 
     std::vector<Field>  m_fields;
     std::vector<RECT>   m_fieldRects;

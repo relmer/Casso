@@ -9,24 +9,102 @@
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BlockOwners::push_back
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockOwners::push_back (int owner)
+{
+    if (m_count == 0)
+    {
+        m_one = owner;
+    }
+    else
+    {
+        if (m_count == 1)
+        {
+            m_many.assign (1, m_one);
+        }
+
+        m_many.push_back (owner);
+    }
+
+    m_count++;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockOwners::resize
+//
+//  New owners are 0, as a vector's are.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockOwners::resize (size_t count)
+{
+    if (count <= 1)
+    {
+        if (m_count > 1)
+        {
+            m_one = m_many[0];
+        }
+        else if (m_count == 0)
+        {
+            m_one = 0;
+        }
+
+        m_many.clear();
+    }
+    else
+    {
+        if (m_count <= 1)
+        {
+            m_many.assign (m_count, m_one);
+        }
+
+        m_many.resize (count, 0);
+    }
+
+    m_count = count;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BlockMap::GetBlocksOf
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 vector<uint32_t> BlockMap::GetBlocksOf (int file) const
 {
-    vector<uint32_t>  found;
-    uint32_t          block = 0;
+    vector<uint32_t>      found;
+    uint32_t              count  = GetBlockCount();
+    const BlockMapEntry * usage  = blocks.data();
+    const int           * owner  = nullptr;
+    const int           * end    = nullptr;
 
 
 
-    for (block = 0; block < GetBlockCount(); block++)
+    //  A volume has millions of blocks, so they are read through pointers.
+    for (uint32_t block = 0; block < count; block++)
     {
-        const vector<int> &  owners = blocks[block].owners;
+        owner = usage[block].owners.begin();
+        end   = usage[block].owners.end();
 
-        if (std::find (owners.begin(), owners.end(), file) != owners.end())
+        for (; owner != end; owner++)
         {
-            found.push_back (block);
+            if (*owner == file)
+            {
+                found.push_back (block);
+                break;
+            }
         }
     }
 

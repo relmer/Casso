@@ -1335,6 +1335,9 @@ HRESULT BrowserLoader::LoadImage (const std::wstring & path, const std::string &
         IGNORE_RETURN_VALUE (hrReadOnly, S_OK);
     }
 
+    //  A damaged volume Casso opens read-only is write-protected the same way.
+    m_parts.list.writeProtected = m_parts.list.writeProtected || m_parts.list.listing.isReadOnly;
+
     return S_OK;
 }
 
@@ -1446,14 +1449,23 @@ bool BrowserLoader::AddPartitionRows (const std::wstring & path, PartitionLayout
     for (const PartitionEntry & entry : entries)
     {
         CatalogRow  row;
+        bool        isVolume = !entry.partition.damaged && !PhysicalCards::IsOnCard (path) && (entry.partition.volumeKind != VolumeKind::Unknown || entry.partition.isHfs);
 
         row.name          = DiskImageCatalog::GetPartitionLabel (path, entry, false);
         row.typeText      = TextEncoding::NarrowToWide (PartitionLayout::GetLayoutName (layout)) + (entry.partition.damaged ? L" partition, damaged" : L" partition");
         row.sizeBytes     = entry.byteCount;
         row.isDiskImage   = true;
         row.isPartition   = true;
+        row.hasVolume     = isVolume;
         row.containerPath = path + L"|" + TextEncoding::NarrowToWide (entry.step);
         row.sourceIndex   = m_parts.list.rows.size();
+
+        //  A partition with a volume Casso reads is listed as that volume.
+        if (isVolume)
+        {
+            row.name     = TextEncoding::NarrowToWide (PartitionAccess::GetVolumeLabel (entry));
+            row.typeText = TextEncoding::NarrowToWide (std::string (VolumeImage::GetSystemName (entry.partition.isHfs ? VolumeKind::Hfs : entry.partition.volumeKind))) + L" volume in " + DiskImageCatalog::GetPartitionLabel (path, entry, false);
+        }
 
         m_parts.list.rows.push_back (std::move (row));
     }

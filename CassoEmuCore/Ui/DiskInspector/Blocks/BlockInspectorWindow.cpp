@@ -132,6 +132,8 @@ void BlockInspectorWindow::OnCreate()
     m_panel->SetOnCopy         ([this] () { m_edits->CopyBlock(); });
     m_panel->SetOnHint         ([this] (const std::wstring & hint) { m_status.SetHint (hint); m_isDirty = true; });
     m_edits->ConnectEditControls();
+    m_panel->SetPanes (m_panes[m_mode]);
+    m_session.SetOnComparing ([this] (bool isComparing) { SwitchMode (isComparing); });
 
     //  The marquee and the shimmer's band are drawn over a copy of the
     //  window's content, so they don't paint the hex views again.
@@ -330,6 +332,7 @@ void BlockInspectorWindow::RenderIfChanged()
 {
     int64_t  nowMs       = 0;
     int64_t  antStep     = -1;
+    int64_t  pulseStep   = -1;
     bool     isSweeping  = false;
     bool     isAnimating = false;
     bool     isMoving    = false;
@@ -393,6 +396,7 @@ void BlockInspectorWindow::RenderIfChanged()
     //  the image tabs swap or a long job runs.
     nowMs       = (int64_t) GetTickCount64();
     antStep     = m_panel->GetMap().HasMarquee() ? nowMs / InspectorMarquee::kStepMs : -1;
+    pulseStep   = m_panel->GetMap().IsPulsing() ? InspectorMarquee::GetPulseStep (InspectorMarquee::GetClockMs()) : -1;
     isSweeping  = m_panel->GetMap().HasShimmer() && InspectorMarquee::IsSweeping (InspectorMarquee::GetClockMs());
     isAnimating = m_isDirty
                || nowMs < m_activeUntilMs
@@ -401,10 +405,12 @@ void BlockInspectorWindow::RenderIfChanged()
                || m_isSweepOnTop != CanSweepOnTop()
                || m_panel->IsLongJob()
                || m_panel->GetMap().IsFlying()
-               || m_panel->GetImageTabs().IsAnimating();
+               || m_panel->GetImageTabs().IsAnimating()
+               || pulseStep != m_pulseStep;
     isMoving    = antStep != m_antStep || isSweeping || m_wasSweeping;
 
-    m_antStep = antStep;
+    m_antStep   = antStep;
+    m_pulseStep = pulseStep;
 
     //  The marquee moves each step and the shimmer during a sweep, plus one
     //  frame to clear it. Where they're drawn in the top layer, those
@@ -854,6 +860,118 @@ int BlockInspectorWindow::GetFieldsPlace() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BlockInspectorWindow::SetPanes
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockInspectorWindow::SetPanes (const BlockPanes & single, const BlockPanes & compare)
+{
+    m_panes = { single, compare };
+
+    if (m_panel != nullptr)
+    {
+        m_panel->SetPanes (m_panes[m_mode]);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorWindow::GetPanes
+//
+//  The mode on screen's layout is read from the panel and the window first.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockInspectorWindow::GetPanes (BlockPanes & outSingle, BlockPanes & outCompare)
+{
+    if (m_panel != nullptr && GetHwnd() != nullptr)
+    {
+        m_panel->GetPanes (m_panes[m_mode]);
+        m_panes[m_mode].isMaximized = IsZoomed (GetHwnd()) != FALSE;
+    }
+
+    outSingle  = m_panes[0];
+    outCompare = m_panes[1];
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorWindow::SwitchMode
+//
+//  A user's maximize or restore in a mode is that mode's state, read when
+//  the mode is left.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockInspectorWindow::SwitchMode (bool isComparing)
+{
+    size_t      mode   = isComparing ? 1 : 0;
+    BlockPanes  single;
+    BlockPanes  compare;
+
+
+
+    if (mode == m_mode || m_panel == nullptr)
+    {
+        return;
+    }
+
+    GetPanes (single, compare);
+
+    m_mode = mode;
+    m_panel->SetPanes (m_panes[m_mode]);
+
+    ShowWindow (GetHwnd(), m_panes[m_mode].isMaximized ? SW_MAXIMIZE : SW_RESTORE);
+    m_isDirty = true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorWindow::SetFilesOn
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockInspectorWindow::SetFilesOn (bool isOn)
+{
+    if (m_panel != nullptr)
+    {
+        m_panel->SetFilesOn (isOn);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorWindow::IsFilesOn
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BlockInspectorWindow::IsFilesOn() const
+{
+    return m_panel == nullptr || m_panel->IsFilesOn();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BlockInspectorWindow::ShowWarning
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -861,6 +979,25 @@ int BlockInspectorWindow::GetFieldsPlace() const
 void BlockInspectorWindow::ShowWarning (const std::wstring & text)
 {
     int  shown = DxuiMessageBox (GetHwnd(), m_theme, text.c_str(), L"Block inspector", MB_OK | MB_ICONWARNING);
+
+
+
+    IGNORE_RETURN_VALUE (shown, 0);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockInspectorWindow::ShowError
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockInspectorWindow::ShowError (const std::wstring & text)
+{
+    int  shown = DxuiMessageBox (GetHwnd(), m_theme, text.c_str(), L"Block inspector", MB_OK | MB_ICONERROR);
 
 
 

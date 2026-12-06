@@ -1640,6 +1640,39 @@ is "Unformatted, or no disk". The wait is outside the read loops: a first
 try at counting inside the search loop slowed each poll to 11 cycles,
 missed nibbles, and failed the Disk II read tests with sector not found.
 
+On the owner's //c (2026-12-03, the Casso Explorer build of 01:17:58, the
+CassoLink boot disk ejected after the connect): after Space with both drives
+empty, each drive's row was "Unformatted, or no disk". DOS Master
+was sent, and sent again as a duplicate.
+
+The owner's Full Sends of copy-protected disks the same evening (T707), in
+`Downloads\Casso Full Send`: Archon D2, Ultima IV disk A, Wizardry I disk A,
+DOS 3.2.1 Master and Karateka were each captured raw, and each booted. The
+folder's images match the rows of `manifest.fullsend`. Each time left was
+close to the time taken, by the owner's check.
+
+The //c Plus and the //e with the Apple II 3.5" Disk Controller Card
+(2026-12-03, MAME 0.289, 9600 baud):
+
+- //c Plus: a Full Send of the internal drive's disk passed in 7 m 41 s.
+  The disk was ejected and sent, and a second disk was put in the drive and
+  sent. Each image matches its disk byte for byte.
+- //e (`Mame.ps1 -Target IIeSuperDrive`): the card is in slot 7, so the //e
+  boots it first, and a Super Serial Card is in slot 2. MAME numbers drives
+  in slot order, so the card's drives are flop3 and flop4. The universal disk
+  booted, and List block devices listed both drives in slot 7 (2 m 52 s).
+  A Full Send of both drives and a third disk put in after the eject passed
+  in 9 m 38 s. Each image matches its disk byte for byte.
+
+MAME's "superdrive" is Apple's 3.5-inch controller card, not the UniDisk 3.5
+Liron card, so the Liron card isn't tested in MAME.
+The //c Plus's accelerator (2026-12-04): CassoLink counts its waits in
+cycles, and at 4 MHz each is a quarter as long. The accelerator slows the
+machine for port 2, slot 2, and not for port 1. The shim's startup part now
+turns the accelerator off on a //c Plus and slows a IIgs (shim version 13,
+program version 123), and the program turns it on again at exit when it was
+on. On Casso's //c Plus, port 2: the bootstrap, file operations and both
+Full Sends pass. Not tested: port 1, and a real //c Plus.
 Not done: the IIgs's time with and without T1473.
 
 ## IIgs pictures and the resource fork (T1430, T1431, T1552, 2026-12-02)
@@ -1671,6 +1704,121 @@ Fixed during the check:
 
 Not checked here: the package's submenu, which can only be checked in an
 installed package.
+
+
+## CP/M disks, boot checks and new files in a receiving folder (T1421, 2026-12-02)
+
+The owner checked T1416 to T1420 on screen in Casso Explorer, one step at
+a time.
+
+- T1416: Unknown (CP-M).woz, whose directory has invalid entries, lists as
+  CP/M.
+- T1417: the preview pane and the disk inspector report CP/M damage the
+  way they report DOS 3.3 and ProDOS damage. Compared against a DOS 3.3
+  and a ProDOS disk with sectors in use but marked free, and against a
+  CP/M disk with a missing extent, whose file is marked incomplete.
+- T1418 and T1419: the boot checks count a CP/M loader that stops at the
+  Z-80 card check as booted, and the //c "Check disk drive" screen as not
+  bootable.
+- T1420: a file copied into the Full Send receiving folder is marked new.
+
+Fixed during the check:
+
+- The free space and the directory damage appear in full in the status bar.
+  The text was cut off before.
+- A CP/M disk Casso Explorer opens read-only has a notice in the preview
+  infobar, the disk inspector banner and the status bar, in yellow. Its sectors
+  can be changed in the disk inspector.
+- Paste, the other commands that write and drops are disabled in a
+  read-only disk. A paste failed with error 0x80070013 before.
+- The disk inspector's reason that Repair isn't available ends in "can be
+  automatically repaired".
+
+## Full Send on the owner's //c (T707, 2026-12-02 to 2026-12-03)
+
+The owner ran Full Send on the //c over CassoLink, with a DOS 3.3 disk, the
+same disk again, and Archon. The images are in `Downloads\Casso Full Send\CPM`.
+
+| Disk | Drive | Result | Time taken |
+|---|---|---|---|
+| DOS 3.3 disk, 0014 | D1 | 0 unreadable sectors, boots, file system OK | 1:37 |
+| The same disk again | D1 | Reported as a match of 0014.woz, with the choice to send it anyway | 0:00 |
+| Archon, 0015 to 0019 | D2 | Raw captures that don't boot | 32:59 to 37:31 |
+| Archon, 0020 | D1 | Raw capture that boots | 34:34 |
+| Archon, 0021 | D2 | Raw capture that boots | 35:10 |
+| Music+Archon, 0022 | D1 | Raw capture that boots | 34:49 |
+
+Each Archon capture is 642 to 666 reads, 16 at 10 cycles and 3 others on most
+tracks: about 12 minutes of stepping and reading and about 19 minutes of
+sending at 4.0 to 4.1 KB/s.
+
+Found and fixed: the 10-cycle reads a //c takes to count zero bits also counted
+when the reads were aligned, voted on and checked for weak bytes. On Archon's
+protected tracks those reads differ from the 8- and 12-cycle reads, so the
+tracks filled with random bits and 0015 to 0018 didn't boot. Rebuilt with the
+fix, 0016, 0017 and 0018 boot in Casso's //c.
+
+Found and left as is: 0019, from D2, doesn't boot even from the 8- and
+12-cycle reads alone. Its three reads of tracks 4, 14, 30 and 32 disagree, and
+those tracks have random bits. 0021, from the same drive, boots, so one pass
+in five read those tracks badly. Three reads of a track can't outvote a pass
+like that.
+
+Found, not fixed yet: a raw capture on a //c takes about 35 minutes, against
+about 7 before the 10-cycle reads. After Casso Explorer was restarted, a
+stale "Ready" from the //c led to a speed change the //c didn't answer, and
+the link took 34 seconds to connect. Renaming captures of the same disk can
+move a name to another capture, since their manifest rows have the same hash.
+
+Time left on screen for 0022: 4 to 5 minutes at track 0 of the raw capture,
+then 3:30 taken and 31:06 left at track 1, 34:36 in all, against 34:49. The
+estimate at track 0 counts only the whole reads (T1557). From track 1 it is
+within 1%; on an emulated //c on 2026-11-16 it was about 20% low.
+
+0022 is a second Archon disk with data on tracks 5 and 6, which the first has
+blank. Its tracks are about 0.7% longer, so it was written on a slower drive.
+On the other tracks, 88% to 90% of 0020's 16-byte stretches are found in
+0022, the same as between 0020 and 0021, two reads of one disk.
+
+## Plain tracks and 13-sector sends on the owner's //c (T1555, T1563, T1564, 2026-12-03)
+
+The owner ran raw captures and Full Send on the //c with a build that captures
+a plain track from its 3 whole reads. The images are in
+`Downloads\Casso Full Send`.
+
+| Disk | Result | Time taken |
+|---|---|---|
+| Archon (Karateka disk), D2 | Plain tracks, the game runs | 7 min |
+| Wizardry I boot disk | Plain tracks, boots to the animated title | 14 min |
+| Ultima IV boot disk | No plain tracks, 19 reads a track, boots to the title | 41:27 |
+| DOS 3.2.1 master, raw | Boots | 21:53 |
+| DOS 3.2.1 master, Full Send | Sent by sectors as a .d13, boots on the ][+ with a 13-sector Disk II | 0:44 |
+
+Archon took about 35 minutes before plain tracks. The boot check of a sent
+image no longer ends in "Link lost" on the Apple (T1563).
+
+Found and left as is:
+
+- Ultima IV can't be captured from 3 reads. Its address fields have no DE AA
+  epilog, and its loader reads the zero bits in the junk after each one. An
+  image whose zero bits were estimated from 3 reads stopped at the copyright
+  screen; with the zero bits from the 19 reads, it booted.
+- Stopping the timing reads early isn't worth it. Tracks settle after 6 to 8
+  reads, and each stop rule we tested ended wrong on 5 to 10 of 35 tracks.
+- Archon tracks 5 and 6 are unformatted, so they aren't in the image.
+- Ultima III has gaps with 1 or 2 sync bytes in some reads, so loosening the
+  plain test from 4 sync bytes to 3 makes only 1 of 35 tracks plain. The
+  test stays at 4. Its player disk reads only track 0 before the prompt for the
+  master disk, so a boot exercises nothing past track 0.
+
+Found and fixed: a .d13 with no boot sector was judged to boot, since the
+13-sector ROM prints ERR and runs through zeroed memory in a loop too wide
+for the stuck-loop check.
+
+Link speed (T1558): the //c's port is at its 115,200 baud maximum, about
+11 KB/s, and a raw capture sends at 3.3 to 4.6 KB/s. The Apple encodes each
+read before sending it, and that is about 60% of the sending time. The
+options are in [#198](https://github.com/relmer/Casso/issues/198).
 
 ## Block inspector redesign, unit tests only (2026-11-30)
 
@@ -1717,3 +1865,16 @@ this section has been checked on screen, and the owner's look is pending.
   - `BlockCounterpartTests`: B's block for the same layout, for a file at
     other blocks, for a block past the other file's end, and for a file only
     in one image.
+
+## Block inspector layouts per mode (2026-12-03)
+
+Debug x64 build from `claude/block-inspector-redesign-5c9221`. Checked by
+unit tests and by the owner on screen.
+
+- `BlockContentsTests`: a click on a row's chevron opens it, and the left
+  column is as wide as the Contents list.
+- The block, inspector and prefs tests, among them the saved shares for one
+  image and for a comparison.
+- On screen: the maximize and restore when a comparison starts and ends,
+  the three-row floor on a restored layout, the fitted columns, the
+  chevrons and the Issues count.

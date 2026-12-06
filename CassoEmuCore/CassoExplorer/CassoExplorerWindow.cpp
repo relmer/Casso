@@ -946,6 +946,14 @@ DxuiMessageResult CassoExplorerWindow::OnCopyData (WPARAM sender, LPARAM data)
 
 DxuiMessageResult CassoExplorerWindow::OnAppMessage (UINT msg, WPARAM wParam, LPARAM lParam)
 {
+    //  Posted once a screen refresh, so handle it ahead of the setup for
+    //  other messages.
+    if (msg == (UINT) AppMessage::ExplorerSpinnerFrame)
+    {
+        DrawSpinnerFrame();
+        return DxuiMessageResult::Handled;
+    }
+
     PaintBatch  batch (*this);
 
 
@@ -1115,7 +1123,7 @@ DxuiMessageResult CassoExplorerWindow::OnTimer (UINT_PTR timerId)
 
     m_parts->tips.Tick (GetNowMs());
 
-    if (m_parts->addressBar.Tick (GetNowMs()) | m_parts->tabManager.TickSpinner (GetNowMs()))
+    if (m_parts->addressBar.Tick (GetNowMs()))
     {
         Invalidate();
     }
@@ -1192,7 +1200,17 @@ DxuiMessageResult CassoExplorerWindow::OnTimer (UINT_PTR timerId)
 
 void CassoExplorerWindow::ArmTick()
 {
-    if (!m_tickArmed && GetHwnd() != nullptr)
+    HWND  hwnd = GetHwnd();
+
+
+
+    //  A tab's spinner is drawn on the screen's refreshes, not on the tick.
+    if (hwnd != nullptr && m_parts->tabManager.IsSpinning())
+    {
+        m_spinnerPacer.Start ([hwnd] () { return PostMessageW (hwnd, (UINT) AppMessage::ExplorerSpinnerFrame, 0, 0) != FALSE; });
+    }
+
+    if (!m_tickArmed && hwnd != nullptr)
     {
         //  Windows times a timer to its clock's tick, 15.6 ms by default, so a
         //  16 ms timer waits for the second tick and frames come every 31 ms,
@@ -1208,6 +1226,40 @@ void CassoExplorerWindow::ArmTick()
         {
             EndFastClock();
         }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoExplorerWindow::DrawSpinnerFrame
+//
+//  The frame ends after the paint, so the next one is posted at a refresh
+//  after it and input is read in between.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoExplorerWindow::DrawSpinnerFrame()
+{
+    {
+        PaintBatch  batch (*this);
+
+        if (m_parts->tabManager.TickSpinner (GetNowMs()))
+        {
+            Invalidate();
+        }
+    }
+
+    if (m_parts->tabManager.IsSpinning())
+    {
+        m_spinnerPacer.EndFrame();
+    }
+    else
+    {
+        m_spinnerPacer.Stop();
     }
 }
 
@@ -1242,11 +1294,12 @@ void CassoExplorerWindow::EndFastClock()
 
 bool CassoExplorerWindow::IsTickWanted() const
 {
-    return m_parts->tips.WantsTick() || m_parts->addressBar.WantsTick() || m_parts->tabManager.IsSliding() || m_parts->tabManager.IsSpinning()
+    return m_parts->tips.WantsTick() || m_parts->addressBar.WantsTick() || m_parts->tabManager.IsSliding()
         || m_parts->toolbars.IsMenuOpen() || m_parts->preview.GetToolbar().IsMenuOpen()
         || m_parts->toolbars.WantsTick() || m_parts->preview.GetToolbar().WantsTick()
         || GetPopupHost()->GetContextMenu().IsVisible() || GetPopupHost()->GetContextMenu().WantsTick()
-        || m_parts->input.HasCaretFocus() || m_parts->statusBar.IsZoomShown() || m_parts->preview.GetText().IsPinging();
+        || m_parts->input.HasCaretFocus() || m_parts->statusBar.IsZoomShown() || m_parts->preview.GetText().IsPinging()
+        || m_parts->preview.GetPicture().IsAnimating();
 }
 
 

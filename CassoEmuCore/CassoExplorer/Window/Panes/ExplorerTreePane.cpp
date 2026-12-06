@@ -1249,6 +1249,12 @@ void ExplorerTreePane::ShowTreeContextMenu (int x, int y, const std::wstring & i
             m_context.menus.GetMenuCommands().back()->menuImage = m_context.shellIcons.GetForKind (IShellIcons::Kind::DiskImage);
         }
 
+        if (ExplorerProperties::IsTrackstarImage (image))
+        {
+            m_context.menus.AddMenuCommand (items, L"&Disk properties", [this, image]() { m_context.properties.ShowTrackstarProperties (image); });
+            m_context.menus.GetMenuCommands().back()->menuImage = m_context.shellIcons.GetForKind (IShellIcons::Kind::DiskImage);
+        }
+
         if (m_context.app.pictures != nullptr && m_context.app.pictures->HasThumbnail (image))
         {
             m_context.menus.AddMenuCommand (items, L"Remove thum&bnail", [this, image]()
@@ -1425,15 +1431,16 @@ void ExplorerTreePane::AddCassoSubmenu (std::vector<DxuiPopupMenuItem> & items, 
 
 
 
+    m_context.menus.AddMenuCommand (choices, m_context.cassoTarget.GetOpenLabel().c_str(), [this, image]() { m_context.cassoTarget.OpenInNewCasso (image); });
+    m_context.menus.GetMenuCommands().back()->menuImage = m_context.shellIcons.GetForKind (IShellIcons::Kind::Casso);
+    m_context.menus.AddChooseMachine (choices, [image]() { return image; });
+    choices.push_back (DxuiPopupMenuItem::ForSeparator());
     m_context.menus.AddMenuCommand (choices, ExplorerMenus::GetVerbLabel (CassoExplorerActions::Verb::InsertDrive1),   [this, image]() { m_context.cassoTarget.InsertIntoDrive (image, 1); });
     m_context.menus.GetMenuCommands().back()->menuSvg   = m_context.menus.GetMenuSvg (L"casso.floppy525");
     m_context.menus.AddMenuCommand (choices, ExplorerMenus::GetVerbLabel (CassoExplorerActions::Verb::InsertDrive2),   [this, image]() { m_context.cassoTarget.InsertIntoDrive (image, 2); });
     m_context.menus.GetMenuCommands().back()->menuSvg   = m_context.menus.GetMenuSvg (L"casso.floppy525");
-    m_context.menus.AddMenuCommand (choices, m_context.cassoTarget.GetOpenLabel().c_str(), [this, image]() { m_context.cassoTarget.OpenInNewCasso (image); });
-    m_context.menus.GetMenuCommands().back()->menuImage = m_context.shellIcons.GetForKind (IShellIcons::Kind::Casso);
-    m_context.menus.AddChooseMachine (choices, [image]() { return image; });
 
-    parent->label     = L"C&asso";
+    parent->label     = L"Open in C&asso";
     parent->menuImage = m_context.shellIcons.GetForKind (IShellIcons::Kind::Casso);
 
     items.push_back (DxuiPopupMenuItem::ForSubmenu (parent, std::move (choices)));

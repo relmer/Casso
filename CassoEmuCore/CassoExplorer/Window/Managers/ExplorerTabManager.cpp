@@ -498,7 +498,7 @@ void ExplorerTabManager::FillTabs()
     int                               plus    = m_context.scaler.ToPx (DxuiTabStrip::kNewTabWidthDip) + (int) std::lround (m_context.scaler.ToPxf (ExplorerMetrics::kNewTabGapDip));
     std::vector<DxuiTabStrip::Tab>    tabs;
     size_t                            index   = 0;
-    bool                              loading = false;
+    std::vector<size_t>               loading;
 
 
 
@@ -536,22 +536,28 @@ void ExplorerTabManager::FillTabs()
     //  A search refills the tabs as its results come in. The spinner's frame
     //  goes into the new tabs, so the strip is never drawn with the search
     //  icon between frames.
-    loading = IsLoading();
+    loading = GetLoadingTabs();
 
-    if (loading && m_spinnerFrame >= 0 && (size_t) m_spinnerFrame < m_spinnerFrames.size() && model.GetActiveIndex() < tabs.size())
+    if (!loading.empty() && m_spinnerFrame >= 0 && (size_t) m_spinnerFrame < m_spinnerFrames.size())
     {
-        tabs[model.GetActiveIndex()].icon = m_spinnerFrames[(size_t) m_spinnerFrame];
+        for (size_t at : loading)
+        {
+            tabs[at].icon = m_spinnerFrames[(size_t) m_spinnerFrame];
+        }
+
+        m_spinningTabs = loading;
     }
     else
     {
         m_spinnerFrame = -1;
+        m_spinningTabs.clear();
     }
 
     m_tabs->SetTabs (std::move (tabs));
     m_tabs->SetSelected ((int) model.GetActiveIndex());
     m_context.folderSync.UpdateThumbnailFolders (false);
 
-    if (loading)
+    if (!loading.empty())
     {
         TickSpinner (CassoExplorerWindow::GetNowMs());
         m_context.window.ArmTick();
@@ -564,13 +570,33 @@ void ExplorerTabManager::FillTabs()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ExplorerTabManager::IsLoading
+//  ExplorerTabManager::GetLoadingTabs
+//
+//  The tabs whose search is running, active or not, and the active tab while
+//  its list loads, in tab order.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool ExplorerTabManager::IsLoading() const
+std::vector<size_t> ExplorerTabManager::GetLoadingTabs() const
 {
-    return m_context.browser.IsListLoading() || m_context.browser.IsSearchRunning();
+    const BrowserModel   & model   = m_context.browser.GetBrowserModel();
+    std::vector<size_t>    loading;
+
+
+
+    for (size_t index = 0; index < model.GetTabCount(); index++)
+    {
+        bool  isActive = index == model.GetActiveIndex();
+
+
+
+        if ((isActive && m_context.browser.IsListLoading()) || m_context.browser.IsSearchRunning (model.GetTab (index).location))
+        {
+            loading.push_back (index);
+        }
+    }
+
+    return loading;
 }
 
 
@@ -581,28 +607,30 @@ bool ExplorerTabManager::IsLoading() const
 //
 //  ExplorerTabManager::TickSpinner
 //
-//  While the active tab's list loads or its search runs, a spinner replaces
-//  its icon, as in Explorer. The icon comes back as soon as that ends.
+//  While a tab's search runs, or the active tab's list loads, a spinner
+//  replaces its icon, as in Explorer. The icon comes back as soon as that ends.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool ExplorerTabManager::TickSpinner (int64_t nowMs)
 {
-    static constexpr int  s_kFrames  = 60;
+    static constexpr int  s_kFrames  = 240;
     static constexpr int  s_kCycleMs = 2000;
     int                   sizePx     = m_context.scaler.ToPx (16);
     uint32_t              rgb        = (m_context.theme != nullptr) ? m_context.theme->Accent() : 0xFF4CC2FF;
     int                   frame      = (int) ((nowMs % s_kCycleMs) * s_kFrames / s_kCycleMs);
+    std::vector<size_t>   loading    = GetLoadingTabs();
 
 
 
-    if (!IsLoading() && m_spinnerFrame >= 0)
+    //  A tab that finished gets its icon back.
+    if (!std::ranges::includes (loading, m_spinningTabs))
     {
         FillTabs();
         return true;
     }
 
-    if (!IsLoading() || m_tabs->GetTabs().empty() || frame == m_spinnerFrame)
+    if (loading.empty() || m_tabs->GetTabs().empty() || (frame == m_spinnerFrame && loading == m_spinningTabs))
     {
         return false;
     }
@@ -611,16 +639,22 @@ bool ExplorerTabManager::TickSpinner (int64_t nowMs)
     {
         m_spinnerPx  = sizePx;
         m_spinnerRgb = rgb;
-        m_spinnerFrames.clear();
+        m_spinnerFrames.assign (s_kFrames, nullptr);
+    }
 
-        for (int at = 0; at < s_kFrames; at++)
-        {
-            m_spinnerFrames.push_back (std::make_shared<const DxuiIconImage> (DxuiIconImage::MakeSpinnerFrame (at, s_kFrames, sizePx, rgb)));
-        }
+    //  Make each frame's image on first use.
+    if (m_spinnerFrames[(size_t) frame] == nullptr)
+    {
+        m_spinnerFrames[(size_t) frame] = std::make_shared<const DxuiIconImage> (DxuiIconImage::MakeSpinnerFrame (frame, s_kFrames, sizePx, rgb));
     }
 
     m_spinnerFrame = frame;
-    m_tabs->SetTabIcon (m_context.browser.GetBrowserModel().GetActiveIndex(), m_spinnerFrames[(size_t) frame]);
+    m_spinningTabs = loading;
+
+    for (size_t at : loading)
+    {
+        m_tabs->SetTabIcon (at, m_spinnerFrames[(size_t) frame]);
+    }
 
     return true;
 }

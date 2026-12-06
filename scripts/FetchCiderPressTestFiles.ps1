@@ -78,6 +78,8 @@ $files = @(
     @{ Path = 'nufx/mislabeled_bny.shk';     Size = 2304    },
     @{ Path = 'nufx/old-archive.shk';        Size = 18462   },
     @{ Path = 'bny/SAMPLE.BQY';              Size = 37120   },
+    @{ Path = 'acu/IconEd.ACU';              Size = 46092   },
+    @{ Path = 'acu/test.bad.acu';            Size = 4038    },
     @{ Path = 'dos800/AmDOS-sample.po.gz';   Size = 8035    },
     @{ Path = 'dos800/OzDOS-half.do.gz';     Size = 17249   },
     @{ Path = 'dos800/OzDOS-sample.po.gz';   Size = 9648    },
@@ -219,7 +221,8 @@ if ($Extract) {
         @{ Image = '2img/prodos-disk.2mg';        Raw = $false; Files = @() },
         @{ Image = 'diskcopy/Installer Disk 1.image'; Raw = $false; Files = @() },
         @{ Image = 'hfs/simple-gsos.po';          Raw = $false; Files = @() },
-        @{ Image = 'pascal/Apple Pascal 1.3.po.gz'; Raw = $false; Files = @() }
+        @{ Image = 'pascal/Apple Pascal 1.3.po.gz'; Raw = $false; Files = @() },
+        @{ Image = 'acu/IconEd.ACU';              Raw = $false; Files = @() }
     )
 
     foreach ($disk in $disks) {

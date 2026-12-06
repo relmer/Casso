@@ -68,6 +68,35 @@ public:
     }
 
 
+    TEST_METHOD (CassoTextNames)
+    {
+        Assert::IsTrue  (HostTextPreview::IsCassoTextName (L"loader.a65"));
+        Assert::IsTrue  (HostTextPreview::IsCassoTextName (L"NOTES.Text.txt"));
+        Assert::IsTrue  (HostTextPreview::IsCassoTextName (L"Hello.pas"));
+        Assert::IsTrue  (HostTextPreview::IsCassoTextName (L"MAIN.FOR"));
+        Assert::IsFalse (HostTextPreview::IsCassoTextName (L"readme.txt"));
+    }
+
+
+    TEST_METHOD (TryPreviewText_PascalAndFortran_TaggedWithTheirLanguage)
+    {
+        PreviewContent      preview;
+        std::vector<Byte>   windows = MakeBytes ("PROGRAM X; { caf\xE9 }");
+
+        Assert::IsTrue (HostTextPreview::TryPreviewText (L"cafe.pas", windows, preview), L"Text in Windows-1252, not UTF-8");
+        Assert::IsTrue (preview.language == SourceLanguage::Pascal);
+        Assert::IsFalse (preview.source, L"Not an assembler's source");
+
+        preview = PreviewContent();
+        Assert::IsTrue (HostTextPreview::TryPreviewText (L"MAIN.FTN", MakeBytes ("      STOP\r\n"), preview));
+        Assert::IsTrue (preview.language == SourceLanguage::Fortran);
+
+        preview = PreviewContent();
+        Assert::IsTrue (HostTextPreview::TryPreviewText (L"notes.txt", MakeBytes ("PROGRAM X; caf\xC3\xA9"), preview));
+        Assert::IsTrue (preview.language == SourceLanguage::None);
+    }
+
+
     TEST_METHOD (AppleExportNames)
     {
         Assert::IsTrue  (HostTextPreview::IsAppleExportName (L"GAME.Integer BASIC.txt"));

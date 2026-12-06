@@ -52,7 +52,10 @@ SectorSource::SectorSource (const DiskAnalysis & analysis)
             if (sector.dataField >= 0)
             {
                 out.bytes  = record->fields[sector.dataField].data.bytes.data();
-                out.result = !sector.isDataCheck ? SectorResult::NotChecked : (sector.isDataGood ? SectorResult::Good : SectorResult::Bad);
+                out.result = (sector.state == SectorState::Unverified) ? SectorResult::Unverified
+                           : (sector.state == SectorState::BadData)    ? SectorResult::Bad
+                           : !sector.isDataCheck                       ? SectorResult::NotChecked
+                           : sector.isDataGood                         ? SectorResult::Good : SectorResult::Bad;
             }
         }
     }

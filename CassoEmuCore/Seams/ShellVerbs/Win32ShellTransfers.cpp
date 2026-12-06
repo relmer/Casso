@@ -133,6 +133,10 @@ HRESULT Win32ShellTransfers::RenameItem (HWND owner, const std::wstring & path, 
     hr = m_verbs.m_recycleBin.CreateOperation (owner, &operation);
     CHR (hr);
 
+    //  No progress window for a rename, as in File Explorer.
+    hr = operation->SetOperationFlags (FOF_ALLOWUNDO | FOF_NOCONFIRMMKDIR | FOFX_ADDUNDORECORD | FOF_SILENT);
+    CHR (hr);
+
     hr = operation->RenameItem (item.Get(), newName.c_str(), nullptr);
     CHR (hr);
 

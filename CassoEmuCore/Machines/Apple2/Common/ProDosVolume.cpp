@@ -334,6 +334,52 @@ Word ProDosVolume::ReadWord (int block, size_t offset) const
 //
 //  ProDosVolume::CollectEntries
 //
+//  Appends one directory's entries and damage. A read of each file in a
+//  directory looks the file up here, so a volume over a store walks the
+//  chain once. A volume over a buffer can change under a writer, and a read
+//  observer gets every block, so walk the chain each time for both.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ProDosVolume::CollectEntries (
+    int                   keyBlock,
+    vector<RawEntry>    & outEntries,
+    vector<std::string> & outDamage,
+    bool                & outFullyParsed) const
+{
+    bool           canReuse = m_sectors.IsLazy() && m_readObserver == nullptr;
+    DirectoryRead  walked;
+    auto           found    = m_directories.end();
+
+
+
+    if (!canReuse)
+    {
+        WalkDirectory (keyBlock, outEntries, outDamage, outFullyParsed);
+        return;
+    }
+
+    found = m_directories.find (keyBlock);
+
+    if (found == m_directories.end())
+    {
+        WalkDirectory (keyBlock, walked.entries, walked.damage, walked.isFullyParsed);
+        found = m_directories.emplace (keyBlock, std::move (walked)).first;
+    }
+
+    outEntries.insert (outEntries.end(), found->second.entries.begin(), found->second.entries.end());
+    outDamage.insert  (outDamage.end(),  found->second.damage.begin(),  found->second.damage.end());
+    outFullyParsed = found->second.isFullyParsed;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProDosVolume::WalkDirectory
+//
 //  Walks one directory's chain from its key block, collecting every readable
 //  entry.
 //
@@ -344,7 +390,7 @@ Word ProDosVolume::ReadWord (int block, size_t offset) const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ProDosVolume::CollectEntries (
+void ProDosVolume::WalkDirectory (
     int                   keyBlock,
     vector<RawEntry>    & outEntries,
     vector<std::string> & outDamage,

@@ -11,6 +11,7 @@
 #include "Core/AppleSingleCodec.h"
 #include "Core/PathResolver.h"
 #include "Core/TextEncoding.h"
+#include "FileTypes/HostImage.h"
 #include "Seams/IShellItemVerbs.h"
 
 
@@ -119,8 +120,9 @@ bool HostFilePreviewer::TryPreviewAppleSingle (const std::wstring & folder, cons
 //  HostFilePreviewer::PreviewHostFile
 //
 //  A file exported from an Apple disk with its type in its name previews as
-//  it does in its disk. An AppleSingle file previews as its details. Any
-//  other file is displayed as its bytes, which the window reads from the
+//  it does in its disk. An AppleSingle file previews as its details. An
+//  animated GIF plays its frames, where Windows would show a still
+//  thumbnail. Any other file is displayed as its bytes, which the window reads from the
 //  file as it draws them, through a Windows preview handler, or as text. A
 //  file read whole for View as has the other views of its bytes as well.
 //
@@ -186,13 +188,19 @@ void HostFilePreviewer::PreviewHostFile (const std::wstring & folder, const Cata
         return;
     }
 
+    if (loaded && TryPreviewAnimation (entry, payload))
+    {
+        AttachHostViews (entry, payload, loaded, hexForm);
+        return;
+    }
+
     m_previewParts.preview.kind     = PreviewContent::Kind::Hex;
     m_previewParts.preview.hostPath = path;
 
     //  A Windows preview handler, as in Explorer, for a file type with one;
-    //  an assembler's source and an exported Apple file are Casso Explorer's
-    //  to preview.
-    if (m_parts.sources.shellVerbs != nullptr && !HostTextPreview::IsSourceName (row.name) && !HostTextPreview::IsAppleExportName (row.name) && m_parts.sources.shellVerbs->HasShellPreview (m_previewParts.preview.hostPath))
+    //  an assembler's source, Pascal or Fortran source and an exported Apple
+    //  file are Casso Explorer's to preview.
+    if (m_parts.sources.shellVerbs != nullptr && !HostTextPreview::IsCassoTextName (row.name) && m_parts.sources.shellVerbs->HasShellPreview (m_previewParts.preview.hostPath))
     {
         m_previewParts.preview.kind = PreviewContent::Kind::Shell;
     }
@@ -204,6 +212,46 @@ void HostFilePreviewer::PreviewHostFile (const std::wstring & folder, const Cata
     }
 
     AttachHostViews (entry, payload, loaded, hexForm);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HostFilePreviewer::TryPreviewAnimation
+//
+//  A GIF with more than one frame, decoded as a GIF on an Apple disk is. A
+//  GIF with one frame, or one that doesn't decode, goes to Windows' preview.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool HostFilePreviewer::TryPreviewAnimation (const FileEntry & entry, const FilePayload & payload)
+{
+    FileFacts     facts   = FileFacts::From (entry, VolumeKind::ProDos);
+    DecodedFile   decoded;
+    std::wstring  error;
+    HRESULT       hr      = S_OK;
+
+
+
+    if (!HostImage::IsGif (payload.bytes))
+    {
+        return false;
+    }
+
+    hr = HostImage::Decode (payload.bytes, facts, DecodeOptions(), decoded, error);
+
+    if (FAILED (hr) || decoded.frames.size() < 2)
+    {
+        return false;
+    }
+
+    m_previewParts.preview = PreviewContent();
+    PreviewDecoder::FromDecoded (decoded, m_previewParts.preview);
+
+    return true;
 }
 
 

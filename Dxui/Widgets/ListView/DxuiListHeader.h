@@ -153,6 +153,7 @@ private:
     std::vector<size_t>  m_columnOrder;
     int                  m_headerPressCol = -1;
     int                  m_hoverCol       = -1;
+    int                  m_openFilterCol  = -1;
     int                  m_headerPressXPx = 0;
     int                  m_headerDragXPx  = 0;
     bool                 m_headerDragging = false;

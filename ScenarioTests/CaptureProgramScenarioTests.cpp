@@ -302,7 +302,7 @@ public:
         std::vector<Byte>                   module;
         std::vector<Byte>                   file;
         std::vector<RawWriteTrack>          tracks;
-        std::vector<int>                    skipped;
+        std::vector<RawWriteSkip>           skipped;
         RawWriteFit                         fit;
         CassoLinkStatus                     status;
         wchar_t                             path[MAX_PATH] = {};
@@ -329,6 +329,10 @@ public:
         }
 
         AssertSucceeded (RawWriteStream::GetImageTracks (file, tracks, skipped, tooLong));
+
+        //  The lines the activity log has ahead of the tracks.
+        Logger::WriteMessage ((RawWriteStream::DescribeSkipped (skipped) + "\n").c_str());
+        Logger::WriteMessage ((RawWriteStream::DescribeVariedBitRate (tracks) + "\n").c_str());
 
         //  CASSO_RAW_WRITE_TURN sets every track to that many bits of sync
         //  bytes, for a drive slower than the emulated disk's tracks allow.

@@ -61,6 +61,7 @@ struct InspectorViewContext
     POINT                       hoverPx           = { SHRT_MIN, SHRT_MIN };
     RECT                        scenePx           = {};
     bool                        isDiffsOverlay    = false;
+    bool                        isIssuesOverlay   = false;
     InspectorHead               head;
     const DriveHeadState      * drive             = nullptr;
     bool                        isReadsOverlay    = false;
@@ -75,6 +76,7 @@ struct InspectorViewContext
     const FindMarks           * findMarks         = nullptr;
     EditController            * edits             = nullptr;
     const IDxuiControl        * selectionSource   = nullptr;
+    HWND                        hwnd              = nullptr;   // the inspector's window, for the views' menus
     std::function<void ()>    onSelectionChanged;
 
     //  The selection made from an error finding: its quarter track, sector

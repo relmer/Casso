@@ -116,7 +116,9 @@ void CassoLinkCapture::AlignAll (const Position & position, const std::vector<By
             outAlignments.push_back (std::move (alignment));
         }
 
-        outUnstable = outUnstable || taken.empty();
+        //  A read at kZeroBitDelay is for counting zero bits; one that doesn't
+        //  align is left out rather than making the stream unstable.
+        outUnstable = outUnstable || (taken.empty() && !(read < position.delays.size() && position.delays[read] == kZeroBitDelay));
     }
 }
 
@@ -165,7 +167,10 @@ void CassoLinkCapture::MakeConsensus (const Position & position, const std::vect
         {
             std::vector<Byte>  theirs;
 
-            if (!TryGetVersion (position, revolution, alignment, before, after, theirs))
+            //  A read at kZeroBitDelay reads a protected stretch with other timing
+            //  than the whole reads, and there are more of them, so the
+            //  stretch is taken from the whole reads only.
+            if ((alignment.read < position.delays.size() && position.delays[alignment.read] == kZeroBitDelay) || !TryGetVersion (position, revolution, alignment, before, after, theirs))
             {
                 continue;
             }
@@ -640,7 +645,7 @@ bool CassoLinkCapture::IsAddressPrologAt (std::span<const Byte> revolution, size
 //
 //  CassoLinkCapture::CollectParts
 //
-//  The marks of the part turns of each read at kLoudDelay. A read has
+//  The marks of the part turns of each read at kZeroBitDelay. A read has
 //  about two turns and a fifth, and Align takes whole turns from a stable
 //  start, so the bytes before a read's first aligned turn and after its
 //  last are counted here (CountPart). They nearly double the reads of a
@@ -657,12 +662,12 @@ void CassoLinkCapture::CollectParts (const Position & position, const std::vecto
 
     for (const Alignment & alignment : alignments)
     {
-        const std::vector<Byte>  & bytes = position.reads[alignment.read];
-        bool                       loud  = alignment.read < position.delays.size() && position.delays[alignment.read] == kLoudDelay;
-        bool                       first = true;
-        bool                       last  = true;
-        int                        low   = -1;
-        int                        high  = -1;
+        const std::vector<Byte>  & bytes    = position.reads[alignment.read];
+        bool                       zeroBits = alignment.read < position.delays.size() && position.delays[alignment.read] == kZeroBitDelay;
+        bool                       first    = true;
+        bool                       last     = true;
+        int                        low      = -1;
+        int                        high     = -1;
 
         for (const Alignment & other : alignments)
         {
@@ -676,12 +681,12 @@ void CassoLinkCapture::CollectParts (const Position & position, const std::vecto
             high = (alignment.map[(size_t) at] >= 0) ? alignment.map[(size_t) at] : high;
         }
 
-        if (loud && first && low > 0)
+        if (zeroBits && first && low > 0)
         {
             CountPart (bytes, stream, low - 1, length - 1, -1, ioMarks);
         }
 
-        if (loud && last && high >= 0)
+        if (zeroBits && last && high >= 0)
         {
             CountPart (bytes, stream, high + 1, 0, 1, ioMarks);
         }
@@ -696,7 +701,7 @@ void CassoLinkCapture::CollectParts (const Position & position, const std::vecto
 //
 //  CassoLinkCapture::CountPart
 //
-//  A part turn's marks at kLoudDelay: the read's bytes from `mine` paired
+//  A part turn's marks at kZeroBitDelay: the read's bytes from `mine` paired
 //  with the stream's from `at`, each one `step` on from the last. Where
 //  the two differ, up to s_kPartSkip bytes of the read and of the stream
 //  are passed over to the nearest place where the next s_kPartSame bytes

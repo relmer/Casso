@@ -7,6 +7,7 @@
 #include "FileTypes/HexDump.h"
 #include "FileTypes/GutenbergDocument.h"
 #include "FileTypes/HiResFormats.h"
+#include "FileTypes/HostImage.h"
 #include "FileTypes/IigsFormats.h"
 #include "FileTypes/LisaSource.h"
 #include "FileTypes/MacPaintPicture.h"
@@ -64,6 +65,7 @@ std::vector<FileFormatTable::Row> FileFormatRows::Make()
         Row { FileFormat::WizardryScenario, &WizardryScenario::Matches,  &WizardryScenario::Decode,    nullptr,               L".Wizardry.rtf",         false },
         Row { FileFormat::WizardryRoster, &WizardryRoster::Matches,      &WizardryRoster::Decode,      nullptr,               L".Wizardry.rtf",         false },
 
+        Row { FileFormat::HostImage,              &HostImage::Matches,               &HostImage::Decode,        nullptr, L".Picture.png",     false },
         Row { FileFormat::QuickDrawPicture,       &QuickDrawPicture::MatchesPicture, &QuickDrawPicture::Decode, nullptr, L".QuickDraw II.png", true },
         Row { FileFormat::PackedQuickDrawPicture, &QuickDrawPicture::MatchesPacked,  &QuickDrawPicture::Decode, nullptr, L".QuickDraw II.png", true },
         Row { FileFormat::SuperHiRes,         &SuperHiRes::MatchesScreen,          &SuperHiRes::DecodeScreen,          nullptr, L".Super Hi-Res.png", true },

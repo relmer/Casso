@@ -174,7 +174,7 @@ void DiskListCommand::RunList (const CommandLineOptions & options, DiskCommandRe
 
         CHRF (hr, result.Fail (options.disk.imagePath, "", "catalog could not be read"));
 
-        result.output += std::string (VolumeImage::GetSystemName (opened.kind)) + " disk\n\n";
+        result.output += std::string (VolumeImage::GetSystemName (opened.kind, listing)) + " disk\n\n";
 
         //  The whole volume's listing, as the Filer or STAT prints it, since
         //  neither file system has anything below the volume directory.

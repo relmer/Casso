@@ -1567,6 +1567,7 @@ void DxuiToolbar::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
     }
 
     PlaceTrailingEntries (bounds.right - barPad);
+    PlaceCenteredEntry();
 
     freeLeft  = bounds.left + barPad;
     freeRight = bounds.right - barPad;
@@ -1730,6 +1731,60 @@ void DxuiToolbar::PlaceTrailingEntries (int rightPx)
             slot.rc.right += shift;
         }
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiToolbar::PlaceCenteredEntry
+//
+//  Moves the centered entry to the middle of the strip, no closer than a group
+//  gap to the first trailing entry. Its leftmost position is directly after the
+//  leading entries, which preserves the order in a narrow strip.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiToolbar::PlaceCenteredEntry()
+{
+    Slot  * centered = nullptr;
+    int     groupGap = GetGroupGapPx();
+    int     limit    = (int) m_barRect.right - m_scaler.ToPx (m_barPadDp);
+    int     width    = 0;
+    int     left     = 0;
+
+
+
+    for (Slot & slot : m_slots)
+    {
+        if (slot.hidden)
+        {
+            continue;
+        }
+
+        if (slot.entry.centered)
+        {
+            centered = &slot;
+        }
+        else if (slot.entry.trailing)
+        {
+            limit = (std::min) (limit, (int) slot.rc.left - groupGap);
+        }
+    }
+
+    if (centered == nullptr)
+    {
+        return;
+    }
+
+    width = centered->rc.right - centered->rc.left;
+    left  = (int) (m_barRect.left + m_barRect.right - width) / 2;
+    left  = (std::max) ((int) centered->rc.left, (std::min) (left, limit - width));
+
+    centered->rc.left  = left;
+    centered->rc.right = left + width;
 }
 
 

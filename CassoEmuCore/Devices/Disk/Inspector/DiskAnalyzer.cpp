@@ -177,8 +177,25 @@ TrackContext DiskAnalyzer::GetContext (const DiskCopy & copy, int slot)
         context.alsoTrack     = (middle - std::floor (middle) == kHalf) ? context.physicalTrack - 1 : -1;
     }
 
-    context.isNibbleImage = copy.format == DiskFormat::Nib;
+    context.isNibbleImage = copy.format == DiskFormat::Nib || copy.format == DiskFormat::App;
     context.isDamaged     = copy.IsSlotDamaged (slot);
+
+    //  A record between whole tracks isn't a sector image's.
+    for (const auto & [track, sector] : copy.unreadable)
+    {
+        if (!qts.empty() && context.alsoTrack < 0 && track == context.physicalTrack)
+        {
+            context.unreadable.push_back (sector);
+        }
+    }
+
+    for (const auto & [track, sector] : copy.unconfirmed)
+    {
+        if (!qts.empty() && context.alsoTrack < 0 && track == context.physicalTrack)
+        {
+            context.unconfirmed.push_back (sector);
+        }
+    }
 
     return context;
 }
@@ -322,6 +339,7 @@ void DiskAnalyzer::BuildEntries (DiskAnalysis & inOut)
             entry.sectorsGood       = inOut.tracks[entry.slot]->sectorsGood;
             entry.sectorsFound      = inOut.tracks[entry.slot]->sectorsFound;
             entry.sectorsNotChecked = inOut.tracks[entry.slot]->sectorsNotChecked;
+            entry.sectorsUnverified = inOut.tracks[entry.slot]->sectorsUnverified;
         }
 
         for (peer = 0; peer < DiskImage::kQuarterTrackCount && entry.slot >= 0; peer++)
@@ -634,7 +652,7 @@ void DiskAnalyzer::AddImageFindings (DiskAnalysis & inOut)
 
     for (const auto & track : inOut.tracks)
     {
-        if (track == nullptr || inOut.copy->format != DiskFormat::Nib)
+        if (track == nullptr || (inOut.copy->format != DiskFormat::Nib && inOut.copy->format != DiskFormat::App))
         {
             continue;
         }
@@ -696,6 +714,7 @@ void DiskAnalyzer::Summarize (DiskAnalysis & inOut)
         summary.sectorsGood       += track->sectorsGood;
         summary.sectorsFound      += track->sectorsFound;
         summary.sectorsNotChecked += track->sectorsNotChecked;
+        summary.sectorsUnverified += track->sectorsUnverified;
         summary.badSectors        += track->sectorsBad;
         summary.nonstandardTracks += (track->trackClass == TrackClass::Nonstandard) ? 1 : 0;
         summary.unformattedTracks += (track->trackClass == TrackClass::Unformatted) ? 1 : 0;

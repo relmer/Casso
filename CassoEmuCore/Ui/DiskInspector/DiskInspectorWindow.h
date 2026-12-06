@@ -128,6 +128,10 @@ public:
     //  FR-117).
     void     CompareWithFile (const std::wstring & path);
 
+    //  The host's dialogs, such as Casso's disk image picker, or null for
+    //  Windows' dialogs.
+    void     SetHostDialogs  (IHostDialogs * dialogs) { m_session.dialogs = dialogs; }
+
     //  Another theme object, for a host whose theme is replaced rather than
     //  changed in place.
     void     ChangeTheme  (const DxuiTheme * theme);
@@ -270,6 +274,7 @@ private:
     int64_t                 m_frameDueMs        = 0;       // when the last Paint's content next changes with no input
     int64_t                 m_antStep           = -1;
     int64_t                 m_dashStep          = -1;
+    int64_t                 m_pulseStep         = -1;
     TimedState              m_timedState;
 
 

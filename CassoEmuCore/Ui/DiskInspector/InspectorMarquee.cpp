@@ -117,6 +117,29 @@ void InspectorMarquee::ClipToCull (float x0, float y0, float x1, float y1, float
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  InspectorMarquee::GetPulse
+//
+//  Up to half way to white at the middle of each pulse.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t InspectorMarquee::GetPulse (uint32_t argb, double nowMs)
+{
+    double  stepped = static_cast<double> (GetPulseStep (nowMs) * kPulseStepMs);
+    double  phase   = std::fmod (stepped, static_cast<double> (kPulseMs)) / kPulseMs;
+    float   t       = static_cast<float> (0.25 * (1.0 - std::cos (phase * 2.0 * std::numbers::pi)));
+
+
+
+    return DxuiColor::Mix (argb | 0xFF000000u, 0xFFFFFFFFu, t);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  InspectorMarquee::Dim
 //
 ////////////////////////////////////////////////////////////////////////////////

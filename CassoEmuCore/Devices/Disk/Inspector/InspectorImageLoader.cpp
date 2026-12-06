@@ -38,8 +38,48 @@ HRESULT InspectorImageLoader::LoadFile (const std::string & utf8Path, std::share
     hr = LoadBytes (bytes, utf8Path, isReadOnly, outCopy, outReason);
     CHR (hr);
 
+    AddSectorListFile (utf8Path, outCopy);
+
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  InspectorImageLoader::AddSectorListFile
+//
+//  A WOZ written since the list went into META has it there; a sector
+//  image, or an older WOZ, has it only in the file beside it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void InspectorImageLoader::AddSectorListFile (const std::string & utf8Path, std::shared_ptr<const DiskCopy> & ioCopy)
+{
+    vector<Byte>  list;
+    HRESULT       hr     = S_OK;
+
+
+
+    if (ioCopy == nullptr || !ioCopy->unreadable.empty() || !ioCopy->unconfirmed.empty())
+    {
+        return;
+    }
+
+    hr = DiskFileCommit::ReadFileBytes (utf8Path + DiskCopy::kListSuffix, list);
+
+    if (FAILED (hr))
+    {
+        return;
+    }
+
+    auto  listed = std::make_shared<DiskCopy> (*ioCopy);
+
+    DiskCopy::ParseSectorListFile (std::string (list.begin(), list.end()), listed->unreadable, listed->unconfirmed);
+    ioCopy = listed;
 }
 
 

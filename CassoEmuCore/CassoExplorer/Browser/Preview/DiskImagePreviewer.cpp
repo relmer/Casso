@@ -11,6 +11,7 @@
 #include "CassoExplorer/Model/DiskMessageText.h"
 #include "CassoExplorer/Model/PreviewViewChoices.h"
 #include "Core/TextEncoding.h"
+#include "Devices/Disk/Archives/ContainerDiskFileIo.h"
 #include "Devices/Disk/DiskImageSession.h"
 #include "Devices/Disk/IDiskFileIo.h"
 #include "FileTypes/DiskSaveTable.h"
@@ -52,17 +53,19 @@ DiskImagePreviewer::DiskImagePreviewer (const BrowserParts & parts, const Previe
 //
 //  The image's catalog, read on the listing thread with a file reader and
 //  catalog separate from the window's. The catalog is stored in the image's
-//  record, so the next selection of a large image finds it.
+//  record, so the next selection of a large image finds it. The reader opens
+//  an image inside another, such as a partition, as the window's does.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT DiskImagePreviewer::ListImage (IImageRecords * records, const std::wstring & imagePath, std::vector<ImageContents> & outContents)
 {
-    Win32DiskFileIo   io;
-    DiskOperations    operations { io };
-    DiskImageCatalog  catalog    { operations };
-    ImageContents     contents;
-    HRESULT           hr         = S_OK;
+    Win32DiskFileIo      disk;
+    ContainerDiskFileIo  io         { disk };
+    DiskOperations       operations { io };
+    DiskImageCatalog     catalog    { operations };
+    ImageContents        contents;
+    HRESULT              hr         = S_OK;
 
 
 
@@ -141,12 +144,13 @@ bool DiskImagePreviewer::TryTakeListing (const std::wstring & imagePath, ImageCo
 
 HRESULT DiskImagePreviewer::Decode (const std::wstring & imagePath, std::vector<Byte> & outUnused)
 {
-    HRESULT             hr      = S_OK;
-    Win32DiskFileIo     io;
-    std::string         narrow  = TextEncoding::WideToNarrow (imagePath);
-    std::vector<Byte>   bytes;
-    std::vector<Byte>   sectors;
-    SectorDecodeReport  report;
+    HRESULT              hr      = S_OK;
+    Win32DiskFileIo      disk;
+    ContainerDiskFileIo  io      { disk };
+    std::string          narrow  = TextEncoding::WideToNarrow (imagePath);
+    std::vector<Byte>    bytes;
+    std::vector<Byte>    sectors;
+    SectorDecodeReport   report;
 
 
 
@@ -183,7 +187,7 @@ bool DiskImagePreviewer::IsDecodeReady (const std::wstring & imagePath)
     HRESULT            hr     = DiskSourceFormat::GetSourceFormatByExtension (narrow, format);
     std::vector<Byte>  bytes;
     std::vector<Byte>  unused;
-    bool               isSlow = SUCCEEDED (hr) && (format == DiskFormat::Woz || format == DiskFormat::Nib);
+    bool               isSlow = SUCCEEDED (hr) && VolumeImage::IsBitStreamFormat (format);
 
 
 

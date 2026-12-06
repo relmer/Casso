@@ -404,9 +404,9 @@ void CassoExplorerActions::AddImageVerbs (bool onDisk, std::vector<Verb> & inOut
         inOutVerbs.push_back (Verb::OpenWith);
     }
 
+    inOutVerbs.push_back (Verb::OpenInNewCasso);
     inOutVerbs.push_back (Verb::InsertDrive1);
     inOutVerbs.push_back (Verb::InsertDrive2);
-    inOutVerbs.push_back (Verb::OpenInNewCasso);
 
     if (CanInspectSelected())
     {
@@ -2670,7 +2670,7 @@ VolumeKind CassoExplorerActions::GetImageKind (const std::wstring & image, bool 
         {
             for (VolumeKind named : kNamedKinds)
             {
-                if (volume.fileSystem == TextEncoding::NarrowToWide (VolumeImage::GetSystemName (named)))
+                if (volume.fileSystem == TextEncoding::NarrowToWide (VolumeImage::GetSystemName (named, volume.summary)))
                 {
                     kind = named;
                 }

@@ -7,6 +7,7 @@
 #include "Ui/DiskInspector/Blocks/BlockHeaderText.h"
 #include "Ui/DiskInspector/InspectorHexLook.h"
 #include "Core/NumberFormat.h"
+#include "Core/UnicodeSymbols.h"
 
 
 
@@ -96,6 +97,102 @@ std::wstring BlockHeaderText::BuildFieldLine (const BlockInspectorModel & model,
     }
 
     return line;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockHeaderText::BuildBoxLabel
+//
+////////////////////////////////////////////////////////////////////////////////
+
+BlockBoxLabel BlockHeaderText::BuildBoxLabel (const BlockInspectorModel & model, uint32_t block, const std::wstring & problem)
+{
+    SectorRole    role   = SectorRole::Free;
+    LPCWSTR       label  = nullptr;
+    bool          isBad  = false;
+    std::wstring  kind;
+    std::wstring  owners;
+    std::wstring  fault  = problem;
+
+
+
+    if (model.IsOpen() && block < model.GetBlockCount())
+    {
+        role   = model.GetRole (block);
+        label  = model.GetMapLabel (block);
+        isBad  = role == SectorRole::AllocatedUnowned || role == SectorRole::OwnedMarkedFree || role == SectorRole::CrossLinked;
+        kind   = label != nullptr ? label : BlockMap::GetRoleName (role);
+        owners = model.GetOwners (block);
+
+        if (fault.empty() && isBad && label == nullptr)
+        {
+            fault = kind;
+        }
+    }
+
+    return FormatBoxLabel (block, kind, owners, fault);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockHeaderText::FormatBoxLabel
+//
+//  `owners` is a file's path a line; each is listed without its directories.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+BlockBoxLabel BlockHeaderText::FormatBoxLabel (uint32_t block, const std::wstring & role, const std::wstring & owners, const std::wstring & problem)
+{
+    std::wstring   head  = L"Block " + NumberFormat::FormatInteger (block);
+    std::wstring   dot   = std::wstring (L" ") + s_kpszMiddleDot + L" ";
+    std::wstring   files;
+    std::wstring   path;
+    size_t         start = 0;
+    size_t         end   = 0;
+    size_t         slash = 0;
+    BlockBoxLabel  label;
+
+
+
+    if (!problem.empty())
+    {
+        label.full = head + L": " + problem;
+        return label;
+    }
+
+    while (start < owners.size())
+    {
+        end   = owners.find (L'\n', start);
+        end   = end == std::wstring::npos ? owners.size() : end;
+        path  = owners.substr (start, end - start);
+        slash = path.find_last_of (L'/');
+
+        if (slash != std::wstring::npos && slash + 1 < path.size())
+        {
+            path = path.substr (slash + 1);
+        }
+
+        files += (files.empty() ? L"" : L", ") + path;
+        start  = end + 1;
+    }
+
+    label.full = head + (role.empty() ? std::wstring() : dot + role);
+
+    if (!files.empty())
+    {
+        label.full  += dot + files;
+        label.brief  = role.empty() ? std::wstring() : head + dot + files;
+    }
+
+    return label;
 }
 
 

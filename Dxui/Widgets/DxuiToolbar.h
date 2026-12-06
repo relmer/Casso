@@ -204,6 +204,11 @@ public:
         //  last in the list; with no room to spare they close up normally.
         bool  trailing = false;
 
+        //  Placed in the middle of the strip, between the leading entries and
+        //  the trailing ones. In a narrow strip it is offset from the center
+        //  for a group gap on each side. At most one entry.
+        bool  centered = false;
+
         //  Lives in the See more menu whatever the room, never on the strip,
         //  as Explorer keeps its rarer commands there.
         bool  seeMoreOnly = false;
@@ -644,6 +649,7 @@ private:
     void          PaintGrip            (IDxuiPainter & painter, const IDxuiTheme & theme);
     void          PaintLift            (IDxuiPainter & painter, const IDxuiTheme & theme, float level);
     void          PaintDropSlot        (IDxuiPainter & painter, const IDxuiTheme & theme);
+    void          PlaceCenteredEntry   ();
     void          OpenFlyout           (bool byKeyboard);
     void          CloseFlyout          ();
     void          OpenDropDown         (int commandId);

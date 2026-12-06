@@ -203,12 +203,15 @@ void ExplorerListPane::Configure()
         FillList();
     });
 
-    //  A header's chevron opens its column's filter, under the chevron.
+    //  A header's chevron opens its column's filter, under the chevron. The
+    //  chevron stays drawn while the menu is open.
     m_list->SetOnHeaderFilter ([this] (int column, RECT chevron)
     {
         RECT  bounds = m_list->GetBounds();
 
-        m_menus.ShowFilterMenu ((size_t) column, RECT { bounds.left + chevron.left, bounds.top + chevron.top, bounds.left + chevron.right, bounds.top + chevron.bottom });
+        m_list->SetOpenFilterColumn (column);
+        m_menus.ShowFilterMenu ((size_t) column, RECT { bounds.left + chevron.left, bounds.top + chevron.top, bounds.left + chevron.right, bounds.top + chevron.bottom },
+                                [this] (bool) { m_list->SetOpenFilterColumn (-1); m_context.window.Invalidate(); });
     });
 
     //  A width the user set, by dragging a divider or by double-clicking one

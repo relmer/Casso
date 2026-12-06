@@ -134,6 +134,7 @@ private:
 
     BlockImageFile (IDiskFileIo & fileIo, std::string path) : m_fileIo (fileIo), m_path (std::move (path)) {}
 
+    static bool     IsInContainer       (const std::string & path);
     static bool     IsWrappedBlockImage (IDiskFileIo & fileIo, const std::string & path);
     static HRESULT  OpenWrapped         (IDiskFileIo & fileIo, const std::string & path, std::unique_ptr<BlockImageFile> & outFile, std::wstring & outError);
 

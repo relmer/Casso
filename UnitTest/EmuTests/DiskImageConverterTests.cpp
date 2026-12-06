@@ -7,6 +7,7 @@
 #include "Machines/Apple2/Common/Dos33Skeleton.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/NibbleImageCodec.h"
+#include "Machines/Apple2/Common/TrackstarImageCodec.h"
 #include "Machines/Apple2/Common/Nibblizer.h"
 #include "Machines/Apple2/Common/SectorDecodeReport.h"
 #include "Machines/Apple2/Common/ThirteenSectorCodec.h"
@@ -65,11 +66,12 @@ public:
 
 
         DiskImageConverter::GetTargets ("C:\\Disks\\game.dsk", NibbleFormat::kImageByteSize, targets);
-        Assert::AreEqual (size_t (5), targets.size());
+        Assert::AreEqual (size_t (6), targets.size());
         Assert::IsFalse  (HasTarget (targets, DiskImageFormat::Dsk));
         Assert::IsTrue   (HasTarget (targets, DiskImageFormat::Woz));
         Assert::IsTrue   (HasTarget (targets, DiskImageFormat::Nib));
         Assert::IsTrue   (HasTarget (targets, DiskImageFormat::Nb2));
+        Assert::IsTrue   (HasTarget (targets, DiskImageFormat::App));
 
         DiskImageConverter::GetTargets ("C:\\Disks\\big.po", kVolumeBytes, targets);
         Assert::AreEqual (size_t (2), targets.size());
@@ -77,20 +79,27 @@ public:
         Assert::IsTrue   (HasTarget (targets, DiskImageFormat::Hdv));
 
         DiskImageConverter::GetTargets ("C:\\Disks\\old.D13", ThirteenSectorCodec::kImageByteSize, targets);
-        Assert::AreEqual (size_t (1), targets.size());
+        Assert::AreEqual (size_t (2), targets.size());
         Assert::IsTrue   (HasTarget (targets, DiskImageFormat::Woz));
+        Assert::IsTrue   (HasTarget (targets, DiskImageFormat::App));
 
         DiskImageConverter::GetTargets ("C:\\Disks\\copy.woz", kWozBytes, targets);
-        Assert::AreEqual (size_t (4), targets.size());
+        Assert::AreEqual (size_t (5), targets.size());
         Assert::IsTrue   (HasTarget (targets, DiskImageFormat::Dsk));
         Assert::IsTrue   (HasTarget (targets, DiskImageFormat::Po));
         Assert::IsTrue   (HasTarget (targets, DiskImageFormat::Nib));
         Assert::IsTrue   (HasTarget (targets, DiskImageFormat::Nb2));
 
         DiskImageConverter::GetTargets ("C:\\Disks\\copy.nib", NibbleImageCodec::kNibImageSize, targets);
-        Assert::AreEqual (size_t (3), targets.size());
+        Assert::AreEqual (size_t (4), targets.size());
         Assert::IsFalse  (HasTarget (targets, DiskImageFormat::Nib));
         Assert::IsTrue   (HasTarget (targets, DiskImageFormat::Nb2));
+        Assert::IsTrue   (HasTarget (targets, DiskImageFormat::App));
+
+        DiskImageConverter::GetTargets ("C:\\Disks\\copy.app", TrackstarImageCodec::kFortyTrackSize, targets);
+        Assert::AreEqual (size_t (4), targets.size());
+        Assert::IsFalse  (HasTarget (targets, DiskImageFormat::App));
+        Assert::IsTrue   (HasTarget (targets, DiskImageFormat::Nib));
 
         DiskImageConverter::GetTargets ("C:\\Disks\\notes.shk", kArchiveBytes, targets);
         Assert::IsTrue   (targets.empty());
@@ -160,6 +169,39 @@ public:
 
         AssertSucceeded (DiskImageConverter::Convert (nb2, "C:\\Disks\\game.nb2", DiskImageFormat::Dsk, back, reason));
         Assert::IsTrue (back == dsk);
+    }
+
+    TEST_METHOD (DskToAppToDsk_IsIdentical)
+    {
+        Image        dsk = MakeSectors (NibbleFormat::kImageByteSize);
+        Image        app;
+        Image        back;
+        std::string  reason;
+
+
+
+        AssertSucceeded (DiskImageConverter::Convert (dsk, "C:\\Disks\\game.dsk", DiskImageFormat::App, app, reason));
+        Assert::AreEqual (TrackstarImageCodec::kFortyTrackSize, app.size());
+
+        AssertSucceeded (DiskImageConverter::Convert (app, "C:\\Disks\\game.app", DiskImageFormat::Dsk, back, reason));
+        Assert::IsTrue (back == dsk);
+    }
+
+    TEST_METHOD (D13ToApp_Decodes)
+    {
+        Image               d13     = MakeSectors (ThirteenSectorCodec::kImageByteSize);
+        Image               app;
+        Image               decoded;
+        SectorDecodeReport  report;
+        std::string         reason;
+
+
+
+        AssertSucceeded (DiskImageConverter::Convert (d13, "C:\\Disks\\old.d13", DiskImageFormat::App, app, reason));
+        Assert::AreEqual (TrackstarImageCodec::kFortyTrackSize, app.size());
+
+        AssertSucceeded (VolumeImage::Load (app, "C:\\Disks\\old.app", decoded, report));
+        Assert::IsTrue (decoded == d13, L"every 13-sector sector survives the trip");
     }
 
     TEST_METHOD (D13ToWoz_Decodes)

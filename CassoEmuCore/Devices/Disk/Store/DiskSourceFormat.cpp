@@ -3,6 +3,7 @@
 #include "Devices/Disk/Store/DiskSourceFormat.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/NibbleImageCodec.h"
+#include "Machines/Apple2/Common/TrackstarImageCodec.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 
 
@@ -74,6 +75,10 @@ HRESULT DiskSourceFormat::GetSourceFormatByExtension (const string & path, DiskF
         //  is decided by its LENGTH at load, not here -- either size circulates
         //  under either name, so the extension cannot be trusted to say.
         outFmt = DiskFormat::Nib;
+    }
+    else if (ext == "app")
+    {
+        outFmt = DiskFormat::App;
     }
     else
     {
@@ -166,11 +171,13 @@ bool DiskSourceFormat::IsMountableImageExtension (const wstring & path)
 MountDiagnosis DiskSourceFormat::ClassifyLoadFailure (DiskFormat fmt, const vector<Byte> & bytes)
 {
     MountDiagnosis  diagnosis;
-    HRESULT         hrGeometry = S_OK;
-    size_t          size       = bytes.size();
-    size_t          trackSize  = 0;
-    bool            hasNibble  = false;
-    bool            isSized    = size == (size_t) NibbleFormat::kImageByteSize;
+    HRESULT         hrGeometry  = S_OK;
+    size_t          size        = bytes.size();
+    size_t          trackSize   = 0;
+    int             trackCount  = 0;
+    bool            hasNibble   = false;
+    bool            isTrackstar = false;
+    bool            isSized     = size == (size_t) NibbleFormat::kImageByteSize;
 
 
 
@@ -206,6 +213,21 @@ MountDiagnosis DiskSourceFormat::ClassifyLoadFailure (DiskFormat fmt, const vect
         else if (!hasNibble)
         {
             diagnosis.failure = MountFailure::NotANibbleStream;
+        }
+    }
+    else if (fmt == DiskFormat::App)
+    {
+        hrGeometry  = TrackstarImageCodec::ResolveTrackCount (size, trackCount);
+        isSized     = SUCCEEDED (hrGeometry);
+        isTrackstar = TrackstarImageCodec::IsTrackstarImage (bytes);
+
+        if (!isSized)
+        {
+            diagnosis.failure = MountFailure::WrongSizeForTrackstar;
+        }
+        else if (!isTrackstar)
+        {
+            diagnosis.failure = MountFailure::MalformedTrackstar;
         }
     }
     else if (!isSized)

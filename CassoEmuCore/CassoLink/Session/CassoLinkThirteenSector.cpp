@@ -19,7 +19,8 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT CassoLinkThirteenSector::ReadDisk (CassoLinkHost & host, Byte drive, const ProgressFn & progress, const CancelFn & cancel,
-                                           std::vector<Byte> & outSectors, SectorDecodeReport & outReport, CassoLinkStatus & outStatus)
+                                           std::vector<Byte> & outSectors, SectorDecodeReport & outReport, CassoLinkStatus & outStatus, bool shouldStopAtGap,
+                                           std::vector<Word> * pOutBlanks)
 {
     HRESULT  hr = S_OK;
 
@@ -29,17 +30,28 @@ HRESULT CassoLinkThirteenSector::ReadDisk (CassoLinkHost & host, Byte drive, con
     outSectors.assign (ThirteenSectorCodec::kImageByteSize, 0);
     outReport.Reset (ThirteenSectorCodec::kTrackCount);
 
+    if (pOutBlanks != nullptr)
+    {
+        pOutBlanks->assign (ThirteenSectorCodec::kTrackCount, 0);
+    }
+
     for (int track = 0; track < ThirteenSectorCodec::kTrackCount; track++)
     {
         bool                canceled = cancel && cancel();
         Word                coverage = 0;
+        Word                blanks   = 0;
         TrackDecodeOutcome  outcome  = TrackDecodeOutcome::Unformatted;
 
         CBREx (!canceled, HRESULT_FROM_WIN32 (ERROR_CANCELLED));
 
-        hr = ReadTrack (host, drive, track, outSectors, coverage, outStatus);
+        hr = ReadTrack (host, drive, track, outSectors, coverage, blanks, outStatus);
         CHR (hr);
         BAIL_OUT_IF (outStatus.error != CassoLinkHost::kErrorNone, S_OK);
+
+        if (pOutBlanks != nullptr)
+        {
+            (*pOutBlanks)[(size_t) track] = blanks;
+        }
 
         if (coverage != 0)
         {
@@ -52,6 +64,11 @@ HRESULT CassoLinkThirteenSector::ReadDisk (CassoLinkHost & host, Byte drive, con
         if (progress)
         {
             progress (track);
+        }
+
+        if (shouldStopAtGap && outcome != TrackDecodeOutcome::Complete)
+        {
+            break;
         }
     }
 
@@ -73,7 +90,7 @@ Error:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT CassoLinkThirteenSector::ReadTrack (CassoLinkHost & host, Byte drive, int track, std::vector<Byte> & inOutSectors, Word & outCoverage, CassoLinkStatus & outStatus)
+HRESULT CassoLinkThirteenSector::ReadTrack (CassoLinkHost & host, Byte drive, int track, std::vector<Byte> & inOutSectors, Word & outCoverage, Word & outBlanks, CassoLinkStatus & outStatus)
 {
     HRESULT                         hr        = S_OK;
     Word                            pending   = s_kAllSectors;
@@ -83,6 +100,7 @@ HRESULT CassoLinkThirteenSector::ReadTrack (CassoLinkHost & host, Byte drive, in
 
 
     outCoverage = 0;
+    outBlanks   = 0;
 
     for (int attempt = 0; attempt < s_kTrackTries && pending != 0; attempt++)
     {
@@ -90,38 +108,68 @@ HRESULT CassoLinkThirteenSector::ReadTrack (CassoLinkHost & host, Byte drive, in
         CHR (hr);
         BAIL_OUT_IF (outStatus.error != CassoLinkHost::kErrorNone, S_OK);
 
-        for (int sector = 0; sector < ThirteenSectorCodec::kSectorsPerTrack; sector++)
-        {
-            Word                       bit   = (Word) (1u << sector);
-            const std::vector<Byte>  & field = fields[(size_t) sector];
-            DataFieldDecode            decode;
-            size_t                     base  = ((size_t) track * ThirteenSectorCodec::kSectorsPerTrack + (size_t) sector) * ThirteenSectorCodec::kSectorByteSize;
-
-            if ((pending & bit) == 0 || (field.empty() && (unwritten & bit) == 0))
-            {
-                continue;
-            }
-
-            if (!field.empty())
-            {
-                DiskFieldFormat::DecodeData (DiskFieldKind::Thirteen, std::span<const Byte> (field).first (DiskFieldFormat::kBodyLength53),
-                                             field[DiskFieldFormat::kBodyLength53], decode);
-
-                if (!decode.isChecksumGood)
-                {
-                    continue;
-                }
-
-                std::copy (decode.bytes.begin(), decode.bytes.end(), inOutSectors.begin() + (ptrdiff_t) base);
-            }
-
-            pending     = (Word) (pending & ~bit);
-            outCoverage = (Word) (outCoverage | bit);
-        }
+        TakeFields (track, fields, unwritten, inOutSectors, pending, outCoverage, outBlanks);
     }
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkThirteenSector::TakeFields
+//
+//  A pending sector is taken when its data field decodes with a good
+//  checksum, or when its address field passed with no data field, and then
+//  it is zeros and its bit is set in inOutBlanks. A data field with a bad checksum, or a sector whose address
+//  field was not found, stays pending.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoLinkThirteenSector::TakeFields (int                                      track,
+                                          const std::vector<std::vector<Byte>>  &  fields,
+                                          Word                                     unwritten,
+                                          std::vector<Byte>                     &  inOutSectors,
+                                          Word                                  &  inOutPending,
+                                          Word                                  &  inOutCoverage,
+                                          Word                                  &  inOutBlanks)
+{
+    for (int sector = 0; sector < ThirteenSectorCodec::kSectorsPerTrack; sector++)
+    {
+        Word                       bit   = (Word) (1u << sector);
+        const std::vector<Byte>  & field = fields[(size_t) sector];
+        DataFieldDecode            decode;
+        size_t                     base  = ((size_t) track * ThirteenSectorCodec::kSectorsPerTrack + (size_t) sector) * ThirteenSectorCodec::kSectorByteSize;
+
+        if ((inOutPending & bit) == 0 || (field.empty() && (unwritten & bit) == 0))
+        {
+            continue;
+        }
+
+        if (!field.empty())
+        {
+            DiskFieldFormat::DecodeData (DiskFieldKind::Thirteen, std::span<const Byte> (field).first (DiskFieldFormat::kBodyLength53),
+                                         field[DiskFieldFormat::kBodyLength53], decode);
+
+            if (!decode.isChecksumGood)
+            {
+                continue;
+            }
+
+            std::copy (decode.bytes.begin(), decode.bytes.end(), inOutSectors.begin() + (ptrdiff_t) base);
+        }
+        else
+        {
+            inOutBlanks = (Word) (inOutBlanks | bit);
+        }
+
+        inOutPending  = (Word) (inOutPending & ~bit);
+        inOutCoverage = (Word) (inOutCoverage | bit);
+    }
 }
 
 

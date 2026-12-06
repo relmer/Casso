@@ -585,6 +585,10 @@ public:
     void  SetOnHeaderFilter     (std::function<void (int, RECT)>  cb)  { m_header.m_onFilter = std::move (cb); }
     void  SetColumnFilter       (size_t column, bool filterable, bool filtered);
 
+    //  The column whose filter menu is open, drawn as hovered until the menu
+    //  closes; -1 for none.
+    void  SetOpenFilterColumn   (int column)                     { m_header.m_openFilterCol = column; }
+
     //  A press on a row's check box, or Space with rows selected: the row, the
     //  column, and the new state. The host changes the cell's check and the
     //  list redraws it. A press on a box other than an item's selects
@@ -697,6 +701,12 @@ public:
     void                Layout         (const RECT & boundsDip, const DxuiDpiScaler & scaler) override;
     void                Paint          (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
 
+    //  A tree row's indent per level, and the width of its chevron's box.
+    int                 GetTreeStepPx  () const { return m_scaler.ToPx (s_kTreeStepDip); }
+
+    //  How far a tree row's depth and chevron move its text.
+    int                 GetTreeLeadPx  (const Cell & cell) const { return cell.treeDepth < 0 ? 0 : (cell.treeDepth + 1) * GetTreeStepPx(); }
+
     IDxuiControl        & AsControl    ()       { return *this; }
     const IDxuiControl  & AsControl    () const { return *this; }
 
@@ -807,6 +817,7 @@ private:
     static constexpr int    s_kSortGlyphWidthDip = 10;
     static constexpr int    s_kScrollbarWidthDip = 10;
     static constexpr int    s_kCellIconDip       = 16;
+    static constexpr int    s_kTreeStepDip       = 16;
     static constexpr int    s_kMinColWidthDip    = 48;
     static constexpr int    s_kWrapMinWidthDip   = 160;
     static constexpr int    s_kResizeGrabDip     = 4;

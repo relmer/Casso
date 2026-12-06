@@ -16,10 +16,10 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 void Disassembler65816::Disassemble (
-    std::span<const Byte>           bytes,
-    Word                            origin,
-    bool                            longRegisters,
-    bool                            followFlags,
+    std::span<const Byte>                  bytes,
+    Word                                   origin,
+    bool                                   longRegisters,
+    bool                                   followFlags,
     std::vector<DisassembledInstruction> & outLines)
 {
     size_t  at    = 0;
@@ -69,13 +69,13 @@ void Disassembler65816::Disassemble (
 ////////////////////////////////////////////////////////////////////////////////
 
 bool Disassembler65816::TryDecodeOne (
-    std::span<const Byte>  bytes,
-    size_t                 at,
-    Word                   origin,
-    bool                   followFlags,
-    bool                 & ioWideM,
-    bool                 & ioWideX,
-    DisassembledInstruction     & outLine)
+    std::span<const Byte>     bytes,
+    size_t                    at,
+    Word                      origin,
+    bool                      followFlags,
+    bool                    & ioWideM,
+    bool                    & ioWideX,
+    DisassembledInstruction & outLine)
 {
     Byte    opcode = (at < bytes.size()) ? bytes[at] : 0;
     char    mode   = s_kModes[opcode];
@@ -134,6 +134,67 @@ std::optional<Word> Disassembler65816::GetBranchTarget (const DisassembledInstru
     }
 
     return std::nullopt;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Disassembler65816::GetSymbolOperand
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<SymbolOperand> Disassembler65816::GetSymbolOperand (const DisassembledInstruction & line)
+{
+    Byte           opcode = line.bytes.empty() ? 0 : line.bytes[0];
+    char           mode   = s_kModes[opcode];
+    SymbolOperand  operand;
+
+
+
+    if (!line.isDefined || opcode == kPea)
+    {
+        return std::nullopt;
+    }
+
+    switch (mode)
+    {
+        case kAbsoluteX:
+        case kAbsoluteY:
+            operand.isIndexed = true;
+            break;
+
+        case kLongX:
+            operand.isIndexed = true;
+            operand.isLong    = true;
+            break;
+
+        case kLong:
+            operand.isLong = true;
+            break;
+
+        case kAbsolute:
+        case kIndirect:
+        case kXIndirect:
+        case kIndirectLong:
+            break;
+
+        default:
+            return std::nullopt;
+    }
+
+    operand.address = (uint32_t) line.bytes[1] | ((uint32_t) line.bytes[2] << 8);
+
+    if (operand.isLong)
+    {
+        operand.address |= (uint32_t) line.bytes[3] << 16;
+    }
+
+    operand.isStore = Disassembler::IsStore (line.mnemonic);
+
+    return operand;
 }
 
 

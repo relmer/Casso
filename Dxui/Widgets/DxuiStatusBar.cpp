@@ -341,8 +341,9 @@ void DxuiStatusBar::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, con
         //  A field after flowing ones starts past their text, which is as
         //  wide as it is rather than as wide as their rectangles. A field
         //  further right starts there too when their text runs past its left
-        //  edge, and the field's text is cut short to the room left.
-        left = (std::max) (left, flowX);
+        //  edge, and the field's text is cut short to the room left. The
+        //  flowing fields listed after this one are drawn there as well.
+        left = (std::max) (left, flowX + (m_fields[i].flow ? 0.0f : MeasureFlowAfterPx (text, i, fontPx, gapPx + lineW + gapPx)));
         boxW = (float) r.right - padPx - left;
 
         if (i > 0 && m_dividers)
@@ -542,6 +543,47 @@ LPCWSTR DxuiStatusBar::GetCursorForPoint (POINT clientPx) const
 
 
     return (index >= 0 && m_fields[(size_t) index].onClick) ? IDC_HAND : nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiStatusBar::MeasureFlowAfterPx
+//
+//  `stepPx` is the room one flowing field takes past its text: the gap, the
+//  divider, and the gap after it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+float DxuiStatusBar::MeasureFlowAfterPx (IDxuiTextRenderer & text, size_t index, float fontPx, float stepPx) const
+{
+    float    totalPx = 0.0f;
+    float    textW   = 0.0f;
+    float    textH   = 0.0f;
+    size_t   i       = 0;
+    HRESULT  hr      = S_OK;
+
+
+
+    for (i = index + 1; i < m_fields.size(); i++)
+    {
+        if (!m_fields[i].flow || m_fields[i].text.empty())
+        {
+            continue;
+        }
+
+        hr = text.MeasureString (m_fields[i].text.c_str(), fontPx, DxuiTheme::GetUiFace(), textW, textH);
+
+        if (SUCCEEDED (hr))
+        {
+            totalPx += std::ceil (textW) + stepPx;
+        }
+    }
+
+    return totalPx;
 }
 
 

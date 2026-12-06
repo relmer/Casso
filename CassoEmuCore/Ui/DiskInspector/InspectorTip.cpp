@@ -95,6 +95,34 @@ void InspectorTip::AddColor (uint32_t argb, const std::wstring & line)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  InspectorTip::Append
+//
+//  Adds another tip's lines after these, with its swatches moved down to
+//  stay beside their lines.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void InspectorTip::Append (const InspectorTip & tip)
+{
+    for (DxuiTooltipSwatch swatch : tip.m_swatches)
+    {
+        swatch.line += m_lines;
+        m_swatches.push_back (swatch);
+    }
+
+    if (tip.m_lines > 0)
+    {
+        m_text  += (m_lines == 0) ? tip.m_text : L"\n" + tip.m_text;
+        m_lines += tip.m_lines;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  InspectorTip::BuildPlatterTip
 //
 //  The track and sector, the ring's sectors good out of found, once nibble

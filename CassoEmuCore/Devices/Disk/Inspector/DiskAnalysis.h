@@ -40,6 +40,7 @@ struct QuarterTrackEntry
     int                  sectorsGood       = 0;
     int                  sectorsFound      = 0;
     int                  sectorsNotChecked = 0;
+    int                  sectorsUnverified = 0;
     bool                 isBeyondHeadReach = false;
     bool                 hasDamageReason   = false;
     DamageReason         damageReason      = DamageReason::OutsideFile;
@@ -66,6 +67,7 @@ struct DiskSummary
     int              sectorsGood       = 0;
     int              sectorsFound      = 0;
     int              sectorsNotChecked = 0;
+    int              sectorsUnverified = 0;
     int              badSectors        = 0;
     int              nonstandardTracks = 0;
     int              unformattedTracks = 0;

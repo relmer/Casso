@@ -34,7 +34,7 @@ enum class AppMessage : UINT
     ShellHeldInputRead       = WM_APP + 0x2F,
     ShellConfirmProjectMerge = WM_APP + 0x30,
     ShellPasteText           = WM_APP + 0x40,
-    ShellHardDiskImage       = WM_APP + 0x54,   // a hard disk's new image, from the CPU thread to the UI thread to be saved
+    ShellHardDiskImage       = WM_APP + 0x55,   // a hard disk's new image, from the CPU thread to the UI thread to be saved
 
     ExplorerReply            = WM_APP + 0x31,
     ExplorerFolderChanged    = WM_APP + 0x32,
@@ -65,6 +65,7 @@ enum class AppMessage : UINT
     ExplorerAssocChanged     = WM_APP + 0x4E,   // the shell's notice that a file association changed, sent to the Explorer window
     ExplorerFileSystemCheck  = WM_APP + 0x4F,   // an image's file system was checked, posted to the Explorer window
     ExplorerTreeIcons        = WM_APP + 0x50,   // the tree's icons were read, posted to the Explorer window
+    ExplorerSpinnerFrame     = WM_APP + 0x54,   // a screen refresh while a tab's spinner turns
     ExplorerPasteDone        = WM_APP + 0x51,   // a paste into a PC folder finished: lParam the ExplorerClipboard::PendingPaste *
     ExplorerCardRead         = WM_APP + 0x52,   // an A2Pico card's drives and images were read for the card infobar
     BlockJobFinished         = WM_APP + 0x53,   // a block inspector job's work ended, posted to its window

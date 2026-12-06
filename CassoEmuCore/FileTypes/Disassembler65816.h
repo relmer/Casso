@@ -10,6 +10,27 @@
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SymbolOperand
+//
+//  The address an absolute or long operand refers to, which a listing writes
+//  as the address's name when it has one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+struct SymbolOperand
+{
+    uint32_t  address   = 0;
+    bool      isLong    = false;   // a 24-bit address
+    bool      isStore   = false;   // STA, STX, STY or STZ
+    bool      isIndexed = false;   // indexed by X or Y
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Disassembler65816
 //
 //  A linear walk over 65816 code, from the opcode map of WDC's W65C816S
@@ -24,24 +45,28 @@
 class Disassembler65816
 {
 public:
-    static void  Disassemble (std::span<const Byte>           bytes,
-                              Word                            origin,
-                              bool                            longRegisters,
-                              bool                            followFlags,
+    static void  Disassemble (std::span<const Byte>                  bytes,
+                              Word                                   origin,
+                              bool                                   longRegisters,
+                              bool                                   followFlags,
                               std::vector<DisassembledInstruction> & outLines);
 
     //  The instruction at `at`, and the flags after it; false when its operand
     //  runs past the end of the bytes.
-    static bool  TryDecodeOne (std::span<const Byte>  bytes,
-                               size_t                 at,
-                               Word                   origin,
-                               bool                   followFlags,
-                               bool                 & ioWideM,
-                               bool                 & ioWideX,
-                               DisassembledInstruction     & outLine);
+    static bool  TryDecodeOne (std::span<const Byte>     bytes,
+                               size_t                    at,
+                               Word                      origin,
+                               bool                      followFlags,
+                               bool                    & ioWideM,
+                               bool                    & ioWideX,
+                               DisassembledInstruction & outLine);
 
     //  The target of a branch or BRL, or nothing for any other instruction.
     static std::optional<Word>  GetBranchTarget (const DisassembledInstruction & line);
+
+    //  The address an absolute or long operand refers to, or nothing for any
+    //  other operand. PEA's operand is a constant.
+    static std::optional<SymbolOperand>  GetSymbolOperand (const DisassembledInstruction & line);
 
 private:
     //  Each addressing mode is a letter in s_kModes.
@@ -73,6 +98,7 @@ private:
     static constexpr char  kBlockMove        = 'm';
 
     static constexpr Byte  kPer   = 0x62;
+    static constexpr Byte  kPea   = 0xF4;
     static constexpr Byte  kRep   = 0xC2;
     static constexpr Byte  kSep   = 0xE2;
     static constexpr Byte  kFlagM = 0x20;

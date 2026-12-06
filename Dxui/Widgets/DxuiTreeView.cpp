@@ -1140,6 +1140,51 @@ bool DxuiTreeView::OnKey (WPARAM vk)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DxuiTreeView::PaintChevron
+//
+//  Two strokes joined at a point, drawn rather than set from a font: Segoe
+//  UI Symbol's chevron glyph sits below its line-box center on purpose, for
+//  media-button contexts, and no font metric corrects it. Measured off
+//  Explorer's navigation pane at 120 dpi on 2026-09-12: an outline chevron
+//  about eleven pixels tall whose arms are three pixels thick.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiTreeView::PaintChevron (IDxuiPainter & painter, float cx, float cy, float boxPx, float thick, bool isExpanded, uint32_t argb)
+{
+    float  armHalf = boxPx * 0.30f;
+    //  Stop at the point: running the arms the full half crosses them, and
+    //  the point thickens into a blob.
+    int    steps   = (int) (armHalf - thick * 0.5f);
+    int    s       = 0;
+
+
+
+    for (s = 0; s <= steps; ++s)
+    {
+        if (isExpanded)
+        {
+            float  dy = cy - armHalf * 0.5f + (float) s;
+
+            painter.FillRect (cx - armHalf + (float) s,         dy, thick, thick, argb);
+            painter.FillRect (cx + armHalf - (float) s - thick, dy, thick, thick, argb);
+        }
+        else
+        {
+            float  dx = cx - armHalf * 0.5f + (float) s;
+
+            painter.FillRect (dx, cy - armHalf + (float) s,         thick, thick, argb);
+            painter.FillRect (dx, cy + armHalf - (float) s - thick, thick, thick, argb);
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Paint
 //
 //  Draws every visible row: background, twisty, checkbox, and label.
@@ -1352,46 +1397,8 @@ void DxuiTreeView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, cons
 
         if (hasChildren)
         {
-            // Geometric chevron: two strokes meeting at a point, drawn
-            // rather than set from a font. Segoe UI Symbol's chevron glyph
-            // sits below its line-box center on purpose, for "play button"
-            // contexts, and no metrics fix moves it back.
-            //
-            // Measured off Explorer's navigation pane at 120 dpi on
-            // 2026-09-12: an OUTLINE chevron about eleven pixels tall whose
-            // arms are three pixels thick, not the filled triangle this drew
-            // before. Pointing right when collapsed, down when expanded.
-            float  armHalf = (float) m_checkboxPx * 0.30f;
-            float  thick   = (std::max) (m_scaler.ToPxf (1.5f), 1.0f);
-            float  chevCx  = twistyX + (float) m_twistyPx * 0.5f;
-            float  chevCy  = rowY + rowHeight * 0.5f;
-            //  Stop where the two arms meet: run them the full half and they
-            //  cross, and the point thickens into a blob.
-            int    steps   = (int) (armHalf - thick * 0.5f);
-            int    s       = 0;
-
-            if (node->expanded)
-            {
-                //  Down: the two arms descend towards each other.
-                for (s = 0; s <= steps; ++s)
-                {
-                    float  dy = chevCy - armHalf * 0.5f + (float) s;
-
-                    painter.FillRect (chevCx - armHalf + (float) s,         dy, thick, thick, s_kTwistyArgb);
-                    painter.FillRect (chevCx + armHalf - (float) s - thick, dy, thick, thick, s_kTwistyArgb);
-                }
-            }
-            else
-            {
-                //  Right: the two arms advance towards each other.
-                for (s = 0; s <= steps; ++s)
-                {
-                    float  dx = chevCx - armHalf * 0.5f + (float) s;
-
-                    painter.FillRect (dx, chevCy - armHalf + (float) s,         thick, thick, s_kTwistyArgb);
-                    painter.FillRect (dx, chevCy + armHalf - (float) s - thick, thick, thick, s_kTwistyArgb);
-                }
-            }
+            PaintChevron (painter, twistyX + (float) m_twistyPx * 0.5f, rowY + rowHeight * 0.5f, (float) m_checkboxPx,
+                          (std::max) (m_scaler.ToPxf (1.5f), 1.0f), node->expanded, s_kTwistyArgb);
         }
 
         if (m_showCheckboxes)

@@ -70,7 +70,7 @@ class DiskInspectorPalette
 public:
     static constexpr size_t  kKindCount     = static_cast<size_t> (PlatterKind::Count);
     static constexpr size_t  kRoleCount     = static_cast<size_t> (MapRole::Count);
-    static constexpr size_t  kSectorStates  = 5;
+    static constexpr size_t  kSectorStates  = 6;
 
     std::array<uint32_t, kKindCount>     kinds         = {};
     std::array<uint32_t, kRoleCount>     roles         = {};

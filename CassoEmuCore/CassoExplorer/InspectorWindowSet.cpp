@@ -40,7 +40,7 @@ InspectorWindowSet::InspectorWindowSet (IImageWatcher & watcher, DiskInspectorPr
 {
     if (!m_seams.makeWindow)
     {
-        m_seams.makeWindow = [] () { return std::unique_ptr<Window> (std::make_unique<ExplorerInspectorWindow>()); };
+        m_seams.makeWindow = [this] () { return std::unique_ptr<Window> (std::make_unique<ExplorerInspectorWindow> (m_seams.dialogs)); };
     }
 
     if (!m_seams.fileExists)
@@ -73,7 +73,7 @@ InspectorWindowSet::InspectorWindowSet (IImageWatcher & watcher, DiskInspectorPr
     {
         m_seams.makeBlockWindow = [this] (const std::wstring & path)
         {
-            return std::unique_ptr<Window> (std::make_unique<ExplorerBlockInspectorWindow> (path, *m_seams.fileIo, m_seams.describePath ? m_seams.describePath (path) : std::wstring(), m_seams.blockMaps));
+            return std::unique_ptr<Window> (std::make_unique<ExplorerBlockInspectorWindow> (path, *m_seams.fileIo, m_seams.describePath ? m_seams.describePath (path) : std::wstring(), m_seams.blockMaps, m_seams.dialogs));
         };
     }
 
@@ -199,7 +199,7 @@ bool InspectorWindowSet::IsWrappedBlockImage (const std::wstring & path)
 
 bool InspectorWindowSet::HasTrackFormat (const std::wstring & path)
 {
-    static constexpr std::array<const wchar_t *, 6>  s_kExtensions = { L".dsk", L".do", L".po", L".nib", L".nb2", L".woz" };
+    static constexpr std::array<const wchar_t *, 7>  s_kExtensions = { L".dsk", L".do", L".po", L".nib", L".nb2", L".app", L".woz" };
     std::wstring                                      extension     = fs::path (path).extension().wstring();
 
 

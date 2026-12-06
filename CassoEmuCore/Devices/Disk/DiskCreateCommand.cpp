@@ -2,6 +2,7 @@
 
 #include "DiskCreateCommand.h"
 #include "DiskImageSession.h"
+#include "Devices/Disk/DiskImage.h"
 #include "Devices/Disk/Store/DiskSourceFormat.h"
 #include "IDiskFileIo.h"
 #include "Devices/Disk/Containers/DiskCopy42Container.h"
@@ -18,6 +19,7 @@
 #include "Machines/Apple2/Common/ProDosStartup.h"
 #include "Machines/Apple2/Common/ProDosVolumeWriter.h"
 #include "Machines/Apple2/Common/ThirteenSectorCodec.h"
+#include "Machines/Apple2/Common/TrackstarImageCodec.h"
 #include "Machines/Apple2/Common/VolumeImage.h"
 
 
@@ -229,13 +231,15 @@ Error:
 //
 //  DiskCreateCommand::IsThirteenSectorImage
 //
-//  A `.d13` image: %Ltype d13, or a `.d13` extension with no %Ltype.
+//  A `.d13` image: %Ltype d13, or a `.d13` extension with no %Ltype. Also a
+//  Trackstar image with %Lformat dos32, which stores 13-sector tracks.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DiskCreateCommand::IsThirteenSectorImage (const CommandLineOptions & options)
 {
-    std::string  type = options.disk.containerType;
+    std::string  type   = options.disk.containerType;
+    std::string  format = options.disk.formatName;
 
 
 
@@ -248,7 +252,38 @@ bool DiskCreateCommand::IsThirteenSectorImage (const CommandLineOptions & option
     std::transform (type.begin(), type.end(), type.begin(),
                     [] (char c) { return (char) std::tolower ((unsigned char) c); });
 
-    return type == "d13";
+    std::transform (format.begin(), format.end(), format.begin(),
+                    [] (char c) { return (char) std::tolower ((unsigned char) c); });
+
+    return type == "d13" || (type == "app" && (format == "dos32" || format == "dos3.2"));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskCreateCommand::IsTrackstarPath
+//
+//  Whether the image is a Trackstar image: %Ltype app, or a `.app` extension
+//  with no %Ltype.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskCreateCommand::IsTrackstarPath (const CommandLineOptions & options)
+{
+    std::string  type = options.disk.containerType;
+
+
+
+    if (type.empty())
+    {
+        type = std::filesystem::path (options.disk.imagePath).extension().string();
+        type = type.empty() ? type : type.substr (1);
+    }
+
+    return _stricmp (type.c_str(), "app") == 0;
 }
 
 
@@ -259,9 +294,9 @@ bool DiskCreateCommand::IsThirteenSectorImage (const CommandLineOptions & option
 //
 //  DiskCreateCommand::BuildThirteenSector
 //
-//  A blank DOS 3.2 volume written as a `.d13` image: 35 tracks of 13 sectors,
-//  in physical sector order. The volume has no DOS image on tracks 0 to 2, so
-//  it isn't bootable.
+//  A blank DOS 3.2 volume written as a `.d13` image, 35 tracks of 13 sectors
+//  in physical sector order, or as a Trackstar image of those tracks. The
+//  volume has no DOS image on tracks 0 to 2, so it isn't bootable.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -272,6 +307,7 @@ void DiskCreateCommand::BuildThirteenSector (const CommandLineOptions & options,
     BlankDiskSpec                  spec;
     vector<Byte>                   imageBytes;
     DiskImageSession::OpenedImage  target;
+    DiskImage                      nibbles;
     std::string                    format      = options.disk.formatName;
     bool                           isDos32     = false;
     bool                           plain       = !options.disk.bootable && options.disk.directBootFile.empty() && !options.disk.flux;
@@ -303,6 +339,15 @@ void DiskCreateCommand::BuildThirteenSector (const CommandLineOptions & options,
 
     hr = Dos33Skeleton::Write (imageBytes, spec.volumeNumber, geometry);
     CHRF (hr, result.Fail (options.disk.imagePath, "", "could not be built"));
+
+    if (IsTrackstarPath (options))
+    {
+        hr = ThirteenSectorCodec::Nibblize (imageBytes, spec.volumeNumber, nibbles);
+        CHRF (hr, result.Fail (options.disk.imagePath, "", "could not be built"));
+
+        hr = TrackstarImageCodec::Serialize (nibbles, vector<Byte>(), imageBytes);
+        CHRF (hr, result.Fail (options.disk.imagePath, "", "could not be built"));
+    }
 
     target.imagePath     = options.disk.imagePath;
     target.stampRecorded = false;

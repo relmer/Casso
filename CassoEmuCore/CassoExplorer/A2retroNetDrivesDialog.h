@@ -23,9 +23,10 @@ class IShellIcons;
 class A2retroNetDriveRow : public DxuiPanel
 {
 public:
-    static constexpr int  kHeightDip = 52;
-
     void  Init (int number, std::shared_ptr<const DxuiIconImage> icon, DxuiHwndSource * popupHost);
+
+    //  The row's height at a width, with room for every line of the status.
+    int   MeasureHeightDip (int widthPx, const DxuiDpiScaler & scaler) const;
 
     DxuiComboBox & GetImageBox () { return m_image; }
     DxuiLabel    & GetStatus   () { return m_status; }
@@ -64,12 +65,13 @@ class A2retroNetDrivesPanel : public DxuiPanel, public IDxuiMeasuredContent
 public:
     struct Parts
     {
-        DxuiLabel         * numberLabel = nullptr;
-        DxuiComboBox      * number      = nullptr;
-        DxuiLabel         * delayLabel  = nullptr;
-        DxuiComboBox      * delay       = nullptr;
-        DxuiReorderStack  * drives      = nullptr;
-        DxuiLabel         * notice      = nullptr;
+        DxuiLabel                           * numberLabel = nullptr;
+        DxuiComboBox                        * number      = nullptr;
+        DxuiLabel                           * delayLabel  = nullptr;
+        DxuiComboBox                        * delay       = nullptr;
+        DxuiReorderStack                    * drives      = nullptr;
+        DxuiLabel                           * notice      = nullptr;
+        std::span<const A2retroNetDriveRow>   rows;
     };
 
     void  Init (const Parts & parts);
@@ -86,7 +88,8 @@ private:
     static constexpr int  kLabelWidthDip = 100;
     static constexpr int  kSectionGapDip = 14;
 
-    int  Arrange (const RECT & bounds, const DxuiDpiScaler & scaler, bool place);
+    int   Arrange         (const RECT & bounds, const DxuiDpiScaler & scaler, bool place);
+    void  FitRowsToStatus (int widthPx, const DxuiDpiScaler & scaler);
 
     Parts                    m_parts;
     DxuiDpiScaler            m_scaler;

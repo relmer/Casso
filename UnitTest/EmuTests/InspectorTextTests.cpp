@@ -106,6 +106,59 @@ public:
 
 
 
+    TEST_METHOD (TheFileSystemChipIsFirst)
+    {
+        static constexpr MapFileSystem  kSystems[] = { MapFileSystem::Dos33, MapFileSystem::ProDos, MapFileSystem::Pascal, MapFileSystem::Cpm };
+        static constexpr LPCWSTR        kNames[]   = { L"DOS 3.3", L"ProDOS", L"Apple Pascal", L"CP/M" };
+
+        for (size_t i = 0; i < std::size (kSystems); i++)
+        {
+            vector<FileMap>      maps (1);
+            vector<SummaryChip>  chips = { { SummaryChipKind::Format, L"16-sector", false }, { SummaryChipKind::TracksWithData, L"35 tracks with data", false } };
+
+
+
+            maps[0].fileSystem = kSystems[i];
+            InspectorText::AddFileSystemChip (maps, chips);
+
+            Assert::AreEqual (static_cast<size_t> (3), chips.size());
+            Assert::IsTrue   (chips[0].kind == SummaryChipKind::FileSystemName);
+            Assert::AreEqual (std::wstring (kNames[i]), chips[0].text);
+        }
+    }
+
+
+
+    TEST_METHOD (TheFileSystemChipListsBothFileSystemsOfAHybridDisk)
+    {
+        vector<FileMap>      maps (2);
+        vector<SummaryChip>  chips = { { SummaryChipKind::Format, L"16-sector", false } };
+
+
+
+        maps[0].fileSystem = MapFileSystem::Dos33;
+        maps[1].fileSystem = MapFileSystem::ProDos;
+        InspectorText::AddFileSystemChip (maps, chips);
+
+        Assert::AreEqual (std::wstring (L"DOS 3.3 + ProDOS"), chips[0].text);
+    }
+
+
+
+    TEST_METHOD (ADiskWithNoFileSystemHasNoFileSystemChip)
+    {
+        vector<FileMap>      maps (1);
+        vector<SummaryChip>  chips = { { SummaryChipKind::Format, L"16-sector", false } };
+
+
+
+        InspectorText::AddFileSystemChip (maps, chips);
+
+        Assert::AreEqual (static_cast<size_t> (1), chips.size());
+    }
+
+
+
     TEST_METHOD (TheSelectionGivesItsLengthInNibblesAndCells)
     {
         InspectorTrackBuilder  builder;

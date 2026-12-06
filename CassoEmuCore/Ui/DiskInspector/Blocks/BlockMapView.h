@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "Devices/Disk/Inspector/Blocks/BlockInspectorModel.h"
+#include "Ui/DiskInspector/Blocks/BlockMapFrames.h"
 #include "Ui/DiskInspector/Blocks/BlockMapGrid.h"
 #include "Ui/DiskInspector/DiskInspectorPalette.h"
 #include "Ui/DiskInspector/InspectorViewModel.h"
@@ -62,6 +63,29 @@ public:
 
     //  Whether the map has the difference coloring while comparing.
     void  SetDiffsShown (bool isShown) { m_isDiffsShown = isShown; }
+
+    //  The file system check's findings, each with its text and the image's
+    //  blocks it is about, and whether the map boxes their cells in red.
+    //  Pointing at a boxed cell adds each finding's text to the tooltip.
+    struct Issue
+    {
+        std::wstring      text;
+        vector<uint32_t>  blocks;
+    };
+
+    void  SetIssues       (vector<Issue> issues) { m_issues = std::move (issues); }
+    void  SetIssuesShown  (bool isShown)         { m_isIssuesShown = isShown; }
+    bool  HasIssues       () const               { return !m_issues.empty(); }
+    bool  IsPulsing       () const               { return m_isIssuesShown && !m_issues.empty() && m_model != nullptr; }
+
+    //  Marks the model's current highlight as an issue's, which the marquee
+    //  draws in red and white dashes over a dark edge, as the platter draws
+    //  a selected error, until the highlight changes.
+    void  MarkIssueHighlight ();
+
+    //  A flight to the view that fits every finding's blocks, or none when
+    //  there are no findings; false when the map isn't laid out yet.
+    bool  ZoomToIssues    (double nowMs);
 
     //  The image's blocks the map draws, count from first; a count of 0
     //  draws every block from first.
@@ -144,12 +168,13 @@ protected:
 private:
     static constexpr const wchar_t *  s_kpszFont = L"Segoe UI";
 
-    static constexpr double  kZoomRatio    = 1.25;
-    static constexpr double  kMinStepRatio = 1.05;
-    static constexpr double  kFlightFill   = 0.75;   // the highlighted blocks' share of the view at a flight's end
-    static constexpr float   kMostCellDip  = 48.0f;  // a cell at the last stop
-    static constexpr float   kLeastTextDip = 8.0f;   // the least text a run of blocks is labeled in
-    static constexpr float   kLabelPadDip  = 4.0f;
+    static constexpr double    kZoomRatio    = 1.25;
+    static constexpr double    kMinStepRatio = 1.05;
+    static constexpr double    kFlightFill   = 0.75;   // the highlighted blocks' share of the view at a flight's end
+    static constexpr float     kMostCellDip  = 48.0f;   // a cell at the last stop
+    static constexpr uint32_t  kNoLabel      = UINT32_MAX;   // a block whose label hasn't been read
+    static constexpr float     kLeastTextDip = 8.0f;   // the least text a run of blocks is labeled in
+    static constexpr float     kLabelPadDip  = 4.0f;
 
     struct LabelSpot;
 
@@ -171,6 +196,8 @@ private:
     void             PaintCells        (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, const RECT & grid) const;
     void             PaintLabelGaps    (IDxuiPainter & painter, const DiskInspectorPalette & palette, float left, float top, int c0, int c1, int r0, int r1) const;
     void             PaintDiffMarks    (IDxuiPainter & painter, float left, float top, int c0, int c1, int r0, int r1) const;
+    void             PaintIssues       (IDxuiPainter & painter, float left, float top) const;
+    void             GetIssueLines     (int64_t cell, vector<std::wstring> & outLines) const;
     bool             IsCompareColored  () const;
     int64_t          FindMarkedCellAt  (int xPx, int yPx) const;
     bool             IsSameLabel       (uint32_t a, uint32_t b) const;
@@ -182,9 +209,12 @@ private:
     void             GetCellsInView    (const RECT & grid, int & outFirstColumn, int & outLastColumn, int & outFirstRow, int & outLastRow) const;
     void             ReadBlocks        ();
     void             ReadCells         ();
+    void             ReadHighlights    (const uint8_t * table, uint32_t blocks);
     static uint32_t  GetFileColor      (int64_t key, bool isDark);
     void             ReadLabels        (const RECT & grid);
     std::wstring     GetBlockLabel     (uint32_t block) const;
+    bool             IsFrameLabel      (uint32_t block, const std::wstring & label) const;
+    void             ReadFrames        ();
     void             BuildStops        ();
     void             ZoomAbout         (double zoom, POINT anchorPx);
     void             ClampPan          ();
@@ -198,7 +228,7 @@ private:
     InspectorViewModel::View  GetBoxView   (double left, double top, double right, double bottom) const;
     InspectorViewModel::View  GetPointView (double x, double y, double zoom) const;
 
-    using LabelMap = std::unordered_map<uint32_t, std::wstring>;
+    using LabelIds = std::unordered_map<std::wstring, uint32_t>;
 
     //  Where the last Paint drew the current block's shimmer.
     struct ShimmerSpot
@@ -225,6 +255,9 @@ private:
     const int64_t             * m_blockOwners      = nullptr;
     uint32_t                    m_blocksRead       = 0;
     CellsKey                    m_cellsKey;
+    CellsKey                    m_highlightKey;                    // the cells m_highlighted was found for
+    uint32_t                    m_highlightSerial  = UINT32_MAX;   // the model's highlight m_highlighted was found for
+    uint32_t                    m_issueSerial      = UINT32_MAX;   // the model's highlight that is an issue's
     uint32_t                    m_rangeFirst       = 0;
     uint32_t                    m_rangeCount       = 0;
     uint32_t                    m_labelsFirst      = 0;
@@ -233,9 +266,13 @@ private:
     std::wstring                m_otherName;
     vector<int8_t>              m_cellKinds;
     bool                        m_isFilesColored   = false;
-    vector<bool>                m_highlighted;
-    vector<std::wstring>        m_labels;   // each cell in view's file or structure, where the cells are labeled
-    LabelMap                    m_blockLabels;   // each block's label once read, for the map's generation
+    vector<uint8_t>             m_highlighted;
+    vector<uint32_t>            m_labels;   // each cell in view's file or structure, as an index into m_labelNames, where the cells are labeled
+    uint32_t                    m_labeledFirst     = 0;   // the cells of m_labels set by the last ReadLabels
+    uint32_t                    m_labeledEnd       = 0;
+    vector<uint32_t>            m_blockLabels;   // each block's label once read, as an index into m_labelNames, for the map's generation
+    vector<std::wstring>        m_labelNames;   // each label; the first is the empty label
+    LabelIds                    m_labelIds;   // each label's index in m_labelNames
     uint32_t                    m_labelGeneration  = 0;
     bool                        m_hasHighlight     = false;
     RECT                        m_highlightBox     = {};   // the highlighted blocks' columns and rows, right and bottom past the last
@@ -248,7 +285,7 @@ private:
     bool                        m_isTwoLegs        = false;
     bool                        m_isDark           = true;   // the theme's surface the last time the map was drawn
     DiskInspectorPalette        m_palette          = DiskInspectorPalette::MakeFallback (true);   // the theme's colors the last time the map was drawn
-    vector<bool>                m_differs;
+    vector<uint8_t>             m_differs;
     SelectFn                    m_onSelect;
     SelectFn                    m_onOpen;
     HoverFn                     m_onHover;
@@ -261,6 +298,8 @@ private:
     uint32_t                    m_current          = 0;
     bool                        m_isZoomable       = false;
     bool                        m_isDiffsShown     = true;
+    bool                        m_isIssuesShown    = true;
+    vector<Issue>               m_issues;
     double                      m_zoom             = 1.0;
     double                      m_panX             = 0.0;   // where the view starts in the zoomed grid, in pixels
     double                      m_panY             = 0.0;
@@ -272,4 +311,6 @@ private:
     POINT                       m_pressAt          = {};
     POINT                       m_lastAt           = {};
     int64_t                     m_lastClickMs      = 0;
+    BlockMapFrames              m_frames;   // the outlines around the volumes inside the range's volume
+    POINT                       m_pointerPx        = { INT_MIN, INT_MIN };   // the pointer, or INT_MIN off the map
 };

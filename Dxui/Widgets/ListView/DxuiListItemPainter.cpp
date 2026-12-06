@@ -350,9 +350,27 @@ void DxuiListItemPainter::PaintItems (IDxuiPainter & painter, IDxuiTextRenderer 
             DxuiListIcons::PaintBrokenBadge (text, iconX, iconY, (float) iconPx, m_list.m_scaler.ToPxf (DxuiListView::s_kBrokenBadgeMinDip));
         }
 
+        //  The dot is drawn at its Details size in every view. Under a big
+        //  icon it is at the cell's left edge on the name's first line; beside
+        //  a small one, on the icon's upper-right corner.
         if (cells[0].iconNew && m_list.m_theme != nullptr)
         {
-            DxuiListIcons::PaintActivityDot (text, iconX, iconY, (float) iconPx, m_list.m_theme->Accent(), m_list.m_theme->ContentBackground(), 1.0f);
+            float  dotBoxPx = (std::min) ((float) iconPx, m_list.m_scaler.ToPxf ((float) DxuiListView::s_kCellIconDip));
+            float  dotX     = iconX + (float) iconPx - dotBoxPx;
+            float  dotY     = iconY;
+
+            if (metrics.labelBelow)
+            {
+                RECT   nameRect = m_list.m_items.GetItemLabelRectPx (cell);
+                float  radius   = dotBoxPx * 0.25f;
+                float  centerX  = (float) cell.left + m_list.m_scaler.ToPxf ((float) DxuiListView::s_kItemPadDip) + radius;
+                float  centerY  = (float) nameRect.top + (float) m_list.m_items.GetCaptionLinePx() * 0.5f;
+
+                dotX = centerX + radius - dotBoxPx;
+                dotY = centerY - radius;
+            }
+
+            DxuiListIcons::PaintActivityDot (text, dotX, dotY, dotBoxPx, m_list.m_theme->Accent(), m_list.m_theme->ContentBackground(), 1.0f);
         }
 
         //  An item check box: left of the icon where the name is beside it,

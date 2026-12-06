@@ -85,7 +85,8 @@ public:
 
     void  Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme);
 
-    //  The full text of a label the last paint cut off, when a point is on it.
+    //  The full text of a label the last paint shortened or cut off, when a
+    //  point is on it.
     bool  TryGetCutLabel (POINT pointDip, std::wstring & outText, RECT & outRect) const;
 
 private:
@@ -102,6 +103,9 @@ private:
     float     GetEdgeY              (int64_t row) const;
     int       GetLabelLane          () const;
     int       GetLabelWidth         (uint16_t region) const;
+    int       MeasureLabelWidth     (const std::wstring & label) const;
+    void      FitLabel       (IDxuiTextRenderer & text, uint16_t region, const LabelSegment & segment, const DxuiFontHandle & font,
+                              std::wstring & ioLabel, float & outLeft, float & outWidth);
     void      PaintRun       (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme,
                               int64_t firstRow, int firstUnit, int64_t lastRow, int lastUnit, uint16_t region);
     void      DrawOutline    (IDxuiPainter & painter, const std::vector<DxuiPointF> & points, uint32_t argb) const;

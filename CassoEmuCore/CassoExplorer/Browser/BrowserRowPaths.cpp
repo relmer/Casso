@@ -37,8 +37,9 @@ bool BrowserRowPaths::TryGetRowLocation (const Listing & listing, int row, Locat
     else if (listing.isPartitionList)
     {
         //  A partition of an image opens as the list of its volumes, and a
-        //  volume or a card's partition as its catalog.
-        outLocation = (listing.rows[row].isPartition && !PhysicalCards::IsOnCard (listing.rows[row].containerPath)) ? Location::MakePartition (listing.rows[row].containerPath)
+        //  volume, a partition whose volume Casso reads, or a card's partition
+        //  as its catalog.
+        outLocation = (listing.rows[row].isPartition && !listing.rows[row].hasVolume && !PhysicalCards::IsOnCard (listing.rows[row].containerPath)) ? Location::MakePartition (listing.rows[row].containerPath)
                                                                                                          : Location::MakeDiskImage (listing.rows[row].containerPath);
     }
     else if (!listing.isVolume && !listing.rootChildren.empty() && listing.rows[row].sourceIndex < listing.rootChildren.size())

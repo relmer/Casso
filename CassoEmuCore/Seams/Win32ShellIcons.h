@@ -4,6 +4,7 @@
 
 #include "Seams/IDiskPictures.h"
 #include "Seams/IShellIcons.h"
+#include "Ui/BitmapInkPen.h"
 
 
 
@@ -92,6 +93,11 @@ public:
     std::shared_ptr<const DxuiIconImage>  GetForExtension (const std::wstring & extension) override;
     std::shared_ptr<const DxuiIconImage>  GetForKind      (Kind kind) override;
     std::shared_ptr<const DxuiIconImage>  GetForDiskImage (const std::wstring & path) override;
+
+    //  From s_kWrittenTapeFromPx up, the title is written on the cassette's
+    //  label, as the desk scene's recorder writes it. Smaller, the letters
+    //  are too small to read.
+    std::shared_ptr<const DxuiIconImage>  GetForTapeImage (const std::wstring & title) override;
     std::wstring                          GetTypeName     (const std::wstring & path, bool isDirectory) override;
     bool                                  GetDriveInfo    (const std::wstring & root, DriveInfo & outInfo) override;
 
@@ -150,12 +156,13 @@ private:
     //  Overlays above this are a sync client's.
     static constexpr int  s_kLastWindowsOverlay = 3;
 
-    static constexpr int       s_kSmallThumbnailPx = 128;
-    static constexpr int       s_kLargeThumbnailPx = 256;
-    static constexpr int       s_kLoaderCount      = 3;
-    static constexpr uint64_t  s_kLoadBatchMs      = 100;
-    static constexpr size_t    s_kMaxCachedIcons   = 4096;
-    static constexpr uint64_t  s_kRetryFailedMs    = 30000;
+    static constexpr int       s_kSmallThumbnailPx  = 128;
+    static constexpr int       s_kLargeThumbnailPx  = 256;
+    static constexpr int       s_kLoaderCount       = 3;
+    static constexpr uint64_t  s_kLoadBatchMs       = 100;
+    static constexpr size_t    s_kMaxCachedIcons    = 4096;
+    static constexpr uint64_t  s_kRetryFailedMs     = 30000;
+    static constexpr int       s_kWrittenTapeFromPx = 96;
 
     static std::wstring                    GetCacheKey            (const std::wstring & path, bool isDirectory);
     static HICON                           LoadForPath            (const std::wstring & path, UINT sizeFlag, bool overlays = true, int * outOverlay = nullptr);
@@ -192,6 +199,7 @@ private:
     std::unordered_map<std::wstring, std::shared_ptr<const DxuiIconImage>>  m_lastThumbnails;   // by path, the last made, drawn until the one at a new size is ready
     bool                                                                    m_thumbnails = false;
     IDiskPictures                                                         * m_pictures   = nullptr;
+    BitmapInkPen                                                            m_inkPen;   // writes a tape recording's title on its cassette
 
     //  The background loader. Requests and results pass under the lock;
     //  m_pending holds the keys asked for and not yet taken.

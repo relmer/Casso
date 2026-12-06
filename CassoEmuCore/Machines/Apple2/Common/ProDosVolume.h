@@ -170,6 +170,14 @@ private:
         string    name;
     };
 
+    //  One directory's chain as read.
+    struct DirectoryRead
+    {
+        vector<RawEntry>  entries;
+        vector<string>    damage;
+        bool              isFullyParsed = true;
+    };
+
     //  The two-digit year at which the ProDOS century convention turns over.
     static constexpr int  kCenturyPivotYear = 40;
 
@@ -207,12 +215,19 @@ private:
                                const std::string       & leaf,
                                uint16_t                & outOwner);
 
-    //  Walks one directory's chain from its key block, under a guard. Damage
-    //  is appended rather than thrown.
+    //  One directory's entries, from the copy of an earlier read when the
+    //  volume is over a store and has no read observer.
     void  CollectEntries (int                   keyBlock,
                           vector<RawEntry>    & outEntries,
                           vector<std::string> & outDamage,
                           bool                & outFullyParsed) const;
+
+    //  Walks one directory's chain from its key block, under a guard. Damage
+    //  is appended rather than thrown.
+    void  WalkDirectory (int                   keyBlock,
+                         vector<RawEntry>    & outEntries,
+                         vector<std::string> & outDamage,
+                         bool                & outFullyParsed) const;
 
     //  Every entry on the volume, depth first: the volume directory's records
     //  in order, and the records inside a subdirectory right after the record
@@ -269,6 +284,9 @@ private:
 
     BlockImage             m_sectors;
     ISectorReadObserver  * m_readObserver = nullptr;
+
+    //  By key block. A volume over a store doesn't change.
+    mutable std::map<int, DirectoryRead>  m_directories;
 
     ProDosVolumeWriter   m_writer  { *this };
     ProDosVolumeRemover  m_remover { *this };
