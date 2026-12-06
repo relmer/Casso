@@ -137,8 +137,7 @@ public:
 
 
 
-            machine.SetVideoTiming (std::make_unique<VideoTiming>());
-            machine.GetCpu()->SetVideoTiming (machine.GetVideoTiming());
+            machine.EnsureVideoTiming();
 
             PatchIdCall();
             ioPage = std::make_unique<IigsIoPage> (*machine.GetRefs().keyboard, scc);

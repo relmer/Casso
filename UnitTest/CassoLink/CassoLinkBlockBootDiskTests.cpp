@@ -59,8 +59,7 @@ public:
 
 
 
-        machine.SetVideoTiming (std::make_unique<VideoTiming>());
-        machine.GetCpu()->SetVideoTiming (machine.GetVideoTiming());
+        machine.EnsureVideoTiming();
         machine.PowerCycle();
         GuestSession::StartFromPowerOn (machine);
         machine.GetRunner().RunCycles (kBootCycles);
