@@ -302,7 +302,7 @@ public:
         std::vector<Byte>                   module;
         std::vector<Byte>                   file;
         std::vector<RawWriteTrack>          tracks;
-        std::vector<int>                    skipped;
+        std::vector<RawWriteSkip>           skipped;
         RawWriteFit                         fit;
         CassoLinkStatus                     status;
         wchar_t                             path[MAX_PATH] = {};

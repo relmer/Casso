@@ -933,7 +933,7 @@ HRESULT RawWriteArcs::PlanImage (std::span<const Byte> fileBytes, std::vector<Ra
     std::vector<Byte>              raw (fileBytes.begin(), fileBytes.end());
     std::map<int, RawWriteStream>  streams;
     std::vector<Source>            sources;
-    std::vector<uint8_t>           bits;
+    RawWriteStream                 stream;
     RawWriteArcPlan                plan;
     double                         lean = 0.0;
 
@@ -949,21 +949,19 @@ HRESULT RawWriteArcs::PlanImage (std::span<const Byte> fileBytes, std::vector<Ra
     {
         int  slot = image.ResolveQuarterTrack (position);
 
-        if (slot < 0 || image.GetTrackBitCount (slot) == 0)
+        if (slot < 0)
         {
             continue;
         }
 
+        if (!streams.contains (slot) && RawWriteStream::TryFromSlot (image, slot, stream))
+        {
+            streams[slot] = std::move (stream);
+        }
+
         if (!streams.contains (slot))
         {
-            bits.clear();
-
-            for (size_t at = 0; at < image.GetTrackBitCount (slot); at++)
-            {
-                bits.push_back (image.ReadBit (slot, at));
-            }
-
-            RawWriteStream::FromBits (bits, streams[slot]);
+            continue;
         }
 
         sources.push_back ({ position, &streams[slot] });

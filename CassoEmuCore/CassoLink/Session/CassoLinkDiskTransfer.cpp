@@ -1329,7 +1329,7 @@ HRESULT CassoLinkDiskTransfer::WriteRawDisk (LinkOperation & operation, const st
     size_t                              index    = (size_t) operation.drive - 1;
     std::vector<Byte>                   module;
     std::vector<RawWriteTrack>          tracks;
-    std::vector<int>                    skipped;
+    std::vector<RawWriteSkip>           skipped;
     RawWriteFit                         fit;
     CassoLinkStatus                     status;
     int                                 tooLong  = -1;

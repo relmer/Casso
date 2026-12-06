@@ -2,6 +2,11 @@
 
 #include "../EhmTestHelper.h"
 #include "CassoLink/Session/RawWriteStream.h"
+#include "Devices/Disk/DiskImage.h"
+#include "Devices/Disk/FluxBitView.h"
+#include "Machines/Apple2/Common/TrackBitReader.h"
+#include "Machines/Apple2/Common/WozLoader.h"
+#include "../EmuTests/FluxTestImages.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -358,7 +363,7 @@ public:
     TEST_METHOD (DropOffCenterReads_ErasesAHalfTracksEdgeBeforeIt)
     {
         std::vector<RawWriteTrack>  tracks (4);
-        std::vector<int>            skipped;
+        std::vector<RawWriteSkip>   skipped;
         std::vector<Byte>           two (6000, 0xAB);
         std::vector<Byte>           half (6000, 0xAD);
 
@@ -401,7 +406,9 @@ public:
         Assert::AreEqual (10, tracks[2].position);
         Assert::IsTrue   (tracks[1].isErase);
         Assert::IsFalse  (tracks[0].isErase || tracks[2].isErase);
-        Assert::IsTrue   (skipped == std::vector<int> { 9 });
+        Assert::AreEqual ((size_t) 1, skipped.size());
+        Assert::AreEqual (9, skipped[0].position);
+        Assert::IsTrue   (skipped[0].reason == RawWriteSkip::Reason::OffCenterRead);
         Assert::IsTrue (std::none_of (tracks[1].stream.values.begin(), tracks[1].stream.values.end(), [] (Byte value) { return value == 0xD5; }));
         Assert::AreNotEqual ((Byte) 0xFF, tracks[1].stream.values.back());
 
@@ -416,6 +423,9 @@ public:
     //  the positions not written, on one line.
     TEST_METHOD (DescribeTrack_HasTheFitAndWhatWasDropped)
     {
+        static constexpr RawWriteSkip::Reason  kOffCenter = RawWriteSkip::Reason::OffCenterRead;
+        static constexpr RawWriteSkip::Reason  kNoBits    = RawWriteSkip::Reason::NoBits;
+
         RawWriteTrack  track;
         RawWriteFit    fit;
 
@@ -444,9 +454,13 @@ public:
                           RawWriteStream::DescribeTrack (track, fit));
 
         Assert::AreEqual (std::string ("Tracks 2.25, 2.75 are not written in a raw write: they are off-center reads of the tracks beside them."),
-                          RawWriteStream::DescribeSkipped ({ 9, 11 }));
+                          RawWriteStream::DescribeSkipped ({ { 9, kOffCenter }, { 11, kOffCenter } }));
         Assert::AreEqual (std::string ("Track 2.25 is not written in a raw write: it is an off-center read of the tracks beside it."),
-                          RawWriteStream::DescribeSkipped ({ 9 }));
+                          RawWriteStream::DescribeSkipped ({ { 9, kOffCenter } }));
+        Assert::AreEqual (std::string ("Track 2.25 is not written in a raw write: it is an off-center read of the tracks beside it. Tracks 1, 3 are not written in a raw write: they are flux tracks with no data."),
+                          RawWriteStream::DescribeSkipped ({ { 4, kNoBits }, { 9, kOffCenter }, { 12, kNoBits } }));
+        Assert::AreEqual (std::string ("Track 1 is not written in a raw write: it is a flux track with no data."),
+                          RawWriteStream::DescribeSkipped ({ { 4, kNoBits } }));
         Assert::AreEqual (std::string(), RawWriteStream::DescribeSkipped ({}));
     }
 
@@ -546,5 +560,187 @@ public:
         RawWriteStream::FromNibbles (track, stream);
 
         Assert::AreEqual (track.size(), stream.values.size());
+    }
+
+
+    //  A WOZ track at quarter track 0, packed as a WOZ stores it: runs of sync
+    //  bytes, each followed by nibbles that differ with the seed. A flux track
+    //  has the same bits as flux at the nominal cell.
+    static WozSyntheticTrack MakeWozTrack (uint32_t seed, bool isFlux)
+    {
+        static constexpr size_t  kSectors = 16;
+        static constexpr size_t  kSyncs   = 20;
+        static constexpr size_t  kNibbles = 340;
+
+        Bits               bits;
+        std::vector<Byte>  packed;
+        WozSyntheticTrack  track;
+
+
+
+        for (size_t sector = 0; sector < kSectors; sector++)
+        {
+            for (size_t sync = 0; sync < kSyncs; sync++)
+            {
+                AppendByte (0xFF, RawWriteStream::kSyncZeros, bits);
+            }
+
+            for (size_t nibble = 0; nibble < kNibbles; nibble++)
+            {
+                seed = seed * 1103515245 + 12345;
+                AppendByte ((Byte) (0x96 | (seed >> 16)), 0, bits);
+            }
+        }
+
+        packed.assign ((bits.size() + 7) / 8, 0);
+
+        for (size_t at = 0; at < bits.size(); at++)
+        {
+            packed[at / 8] = (Byte) (packed[at / 8] | (bits[at] << (7 - at % 8)));
+        }
+
+        track.isFlux        = isFlux;
+        track.bitCount      = bits.size();
+        track.data          = isFlux ? FluxTestImages::BitsToNominalFlux (packed, bits.size()) : packed;
+        track.quarterTracks = { 0 };
+
+        return track;
+    }
+
+
+    static std::vector<Byte> MakeWoz (const std::vector<WozSyntheticTrack> & tracks)
+    {
+        HRESULT            hr = S_OK;
+        std::vector<Byte>  file;
+
+
+
+        hr = WozLoader::BuildSyntheticV21 (tracks, file);
+        Assert::IsTrue (SUCCEEDED (hr));
+
+        return file;
+    }
+
+
+    //  The stream for quarter track 0's flux as the data separator decodes it.
+    static void DecodeFlux (const std::vector<Byte> & file, RawWriteStream & outStream)
+    {
+        HRESULT      hr     = S_OK;
+        DiskImage    image;
+        FluxBitView  view;
+        Bits         bits;
+        int          slot   = 0;
+        bool         isFlux = false;
+
+
+
+        hr = WozLoader::Load (file, image);
+        CHRA (hr);
+
+        slot   = image.ResolveQuarterTrack (0);
+        isFlux = image.GetTrackKind (slot) == TrackKind::Flux;
+        CBRA (isFlux);
+
+        view.Build (image.GetFluxTrack (slot));
+        TrackBitReader::UnpackBits (view.GetBits(), 0, view.GetBitCount(), bits);
+        RawWriteStream::FromBits (bits, outStream);
+
+    Error:
+        return;
+    }
+
+
+    static void AssertSameBits (const RawWriteStream & expected, const RawWriteStream & actual)
+    {
+        Bits  expectedBits;
+        Bits  actualBits;
+
+
+
+        expected.ToBits (expectedBits);
+        actual.ToBits (actualBits);
+
+        Assert::IsFalse (expectedBits.empty(), L"the flux decodes to bits");
+        Assert::IsTrue  (expectedBits == actualBits, L"the stream has the bits the flux decodes to");
+    }
+
+
+    //  A flux track is written as the bits a drive reads from it, rather than
+    //  left out because its slot has no bit buffer.
+    TEST_METHOD (GetImageTracks_WritesAFluxTrack_AsItsDecodedBits)
+    {
+        HRESULT                     hr      = S_OK;
+        std::vector<Byte>           file    = MakeWoz ({ MakeWozTrack (7, true) });
+        std::vector<RawWriteTrack>  tracks;
+        std::vector<RawWriteSkip>   skipped;
+        RawWriteStream              expected;
+        int                         tooLong = -1;
+
+
+
+        DecodeFlux (file, expected);
+
+        hr = RawWriteStream::GetImageTracks (file, tracks, skipped, tooLong);
+
+        Assert::IsTrue   (SUCCEEDED (hr));
+        Assert::AreEqual ((size_t) 1, tracks.size());
+        Assert::AreEqual (0, tracks[0].position);
+        Assert::IsTrue   (skipped.empty());
+        AssertSameBits   (expected, tracks[0].stream);
+    }
+
+
+    //  A quarter track in both TMAP and FLUX is the flux track, as the format
+    //  specifies, so the write has the flux's bits and not the bit track's.
+    TEST_METHOD (GetImageTracks_WritesTheFlux_OfATrackInTmapAndFlux)
+    {
+        HRESULT                     hr       = S_OK;
+        WozSyntheticTrack           bitTrack = MakeWozTrack (99, false);
+        std::vector<Byte>           file     = MakeWoz ({ bitTrack, MakeWozTrack (7, true) });
+        std::vector<RawWriteTrack>  tracks;
+        std::vector<RawWriteSkip>   skipped;
+        RawWriteStream              expected;
+        RawWriteStream              fromBitTrack;
+        Bits                        bits;
+        int                         tooLong  = -1;
+
+
+
+        DecodeFlux (file, expected);
+        TrackBitReader::UnpackBits (bitTrack.data, 0, bitTrack.bitCount, bits);
+        RawWriteStream::FromBits (bits, fromBitTrack);
+
+        hr = RawWriteStream::GetImageTracks (file, tracks, skipped, tooLong);
+
+        Assert::IsTrue   (SUCCEEDED (hr));
+        Assert::AreEqual ((size_t) 1, tracks.size());
+        Assert::IsFalse  (fromBitTrack.values == tracks[0].stream.values, L"the bit track isn't the one written");
+        AssertSameBits   (expected, tracks[0].stream);
+    }
+
+
+    //  A flux track with no data has nothing to write, and the log lists it.
+    TEST_METHOD (GetImageTracks_ListsAFluxTrackWithNoData_AsSkipped)
+    {
+        HRESULT                     hr      = S_OK;
+        WozSyntheticTrack           empty;
+        std::vector<RawWriteTrack>  tracks;
+        std::vector<RawWriteSkip>   skipped;
+        std::vector<Byte>           file;
+        int                         tooLong = -1;
+
+
+
+        empty.isFlux        = true;
+        empty.quarterTracks = { 0 };
+        file                = MakeWoz ({ empty });
+
+        hr = RawWriteStream::GetImageTracks (file, tracks, skipped, tooLong);
+
+        Assert::IsTrue   (SUCCEEDED (hr));
+        Assert::IsTrue   (tracks.empty());
+        Assert::AreEqual ((size_t) 1, skipped.size());
+        Assert::AreEqual (0, skipped[0].position);
+        Assert::IsTrue   (skipped[0].reason == RawWriteSkip::Reason::NoBits);
     }
 };

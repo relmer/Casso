@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+class DiskImage;
 struct RawWriteTrack;
 struct RawWriteArcPlan;
 
@@ -19,6 +20,21 @@ struct RawWriteFit
     size_t  weakCells  = 0;        // zero bits dropped from weak-bit runs
     size_t  gapSyncs   = 0;        // sync bytes dropped from runs between sectors
     bool    fits       = false;
+};
+
+
+
+//  A position not written in a raw write, and the reason, for the log.
+struct RawWriteSkip
+{
+    enum class Reason
+    {
+        OffCenterRead,      // the tracks beside it read off center (DropOffCenterReads)
+        NoBits,             // a flux track with no data, as an empty or damaged one is
+    };
+
+    int     position = 0;
+    Reason  reason   = Reason::OffCenterRead;
 };
 
 
@@ -71,6 +87,13 @@ public:
     //  longer than a revolution does, is cut to one revolution first.
     static void    FromNibbles (std::span<const Byte> nibbles, RawWriteStream & outStream);
 
+    //  A disk image slot: a bit track's bits, or a flux track's bits as the
+    //  data separator decodes them (FluxBitView). The module writes at the
+    //  controller's fixed cell, so flux timing finer than a cell can't be
+    //  written.
+    //  False when the slot has no bits.
+    static bool    TryFromSlot (const DiskImage & image, int slot, RawWriteStream & outStream);
+
     //  The length of the first revolution of a nibble track: the first
     //  length from s_kMinRevolution at which s_kMatchBytes nibbles repeat.
     //  The track's whole length when none repeats.
@@ -86,12 +109,13 @@ public:
     //  A raw image's tracks to write, in order of position: each whole track
     //  with data, and each half or quarter position whose data differs from
     //  the whole tracks on either side and isn't them read off center
-    //  (DropOffCenterReads), with outSkipped the positions left out.
+    //  (DropOffCenterReads), with outSkipped the positions left out: those
+    //  and any whose track has no bits (TryFromSlot).
     //  Positions less than a full track apart with arcs of data (RawWriteArcs)
     //  are one entry with a plan, after the erases of their positions.
     //  ERROR_INVALID_DATA for a file that doesn't load, with outTooLong the
     //  first position of a track longer than the module's buffers, or -1.
-    static HRESULT  GetImageTracks (std::span<const Byte> fileBytes, std::vector<RawWriteTrack> & outTracks, std::vector<int> & outSkipped, int & outTooLong);
+    static HRESULT  GetImageTracks (std::span<const Byte> fileBytes, std::vector<RawWriteTrack> & outTracks, std::vector<RawWriteSkip> & outSkipped, int & outTooLong);
 
     //  Whether a quarter-track position's stream is only the whole tracks on
     //  either side read off center, as a capture stores it: each D5 AA in it
@@ -106,13 +130,14 @@ public:
     //  least s_kBleedShare of it in that half track, becomes an erase of sync
     //  bytes moved ahead of the half track. outSkipped has the positions
     //  dropped, other than those erased.
-    static void     DropOffCenterReads (std::vector<RawWriteTrack> & ioTracks, std::vector<int> & outSkipped);
+    static void     DropOffCenterReads (std::vector<RawWriteTrack> & ioTracks, std::vector<RawWriteSkip> & outSkipped);
 
     //  A track for the activity log: its bits, the most that fit the drive's
     //  turn, and the sync bytes and weak bits added or dropped to fit. The
-    //  positions not written get one line, or none when there are none.
+    //  positions not written get a sentence for each reason, or none when
+    //  there are none.
     static std::string  DescribeTrack   (const RawWriteTrack & track, const RawWriteFit & fit);
-    static std::string  DescribeSkipped (const std::vector<int> & skipped);
+    static std::string  DescribeSkipped (const std::vector<RawWriteSkip> & skipped);
 
     //  The stream rotated to start at its seam (FindSeam), the middle of a
     //  sync run, with at least s_kSeamSyncs sync bytes ahead of the seam, so
@@ -214,6 +239,9 @@ private:
 
     //  A quarter-track position as a track number: 3, 2.25 or 2.5.
     static std::string  FormatPosition (int position);
+
+    //  One sentence for the positions skipped for one reason, or none.
+    static std::string  DescribeReason (const std::vector<int> & positions, const char * pszOne, const char * pszMany);
 
     //  The part of a stream's chunks found in either neighbor, 0 to 1.
     static double  GetSharedPart      (const RawWriteStream & stream, const RawWriteStream * below, const RawWriteStream * above);

@@ -6,6 +6,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 Versioned entries use `MAJOR.MINOR.PATCH` from [Version.h](CassoCore/Version.h).
 Entries before versioning was introduced use dates only.
 
+## [Unreleased]
+
+### Fixed
+
+- Writing a WOZ image to an Apple's drive over CassoLink writes the tracks
+  stored as flux instead of leaving them out.
+
 ## [1.33.1] - 2026-12-05: The one with the disk format and syntax highlighting that time forgot
 
 ### Added
