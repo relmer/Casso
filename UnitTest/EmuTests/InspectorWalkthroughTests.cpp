@@ -14,8 +14,8 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  InspectorWalkthroughTests
 //
 //  The walkthrough (FR-153): a step for each area of the window, then the
-//  disk facts; Back and Next, and closing at the end; its card beside the
-//  step's area; and its buttons found where they are drawn.
+//  disk facts; Back and Next, and closing at the end; and its buttons
+//  found where they are drawn.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -93,33 +93,6 @@ public:
 
         walkthrough.Open();
         Assert::AreEqual (0, walkthrough.GetStep(), L"it opens again on the first step");
-    }
-
-
-
-    TEST_METHOD (TheCardGoesBesideTheAreaWhereItFits)
-    {
-        static constexpr RECT  kWindow = { 0, 0, 1600, 1000 };
-        static constexpr int   kW      = 400;
-        static constexpr int   kH      = 300;
-        static constexpr int   kGap    = 10;
-
-        RECT  card = {};
-
-
-
-        card = InspectorWalkthrough::PlaceCard (kWindow, { 0, 100, 800, 900 }, kW, kH, kGap);
-        Assert::AreEqual (810L, card.left, L"right of an area on the left");
-
-        card = InspectorWalkthrough::PlaceCard (kWindow, { 900, 100, 1600, 900 }, kW, kH, kGap);
-        Assert::AreEqual (890L, card.right, L"left of an area on the right");
-
-        card = InspectorWalkthrough::PlaceCard (kWindow, { 0, 0, 1600, 100 }, kW, kH, kGap);
-        Assert::AreEqual (110L, card.top, L"below an area as wide as the window");
-
-        card = InspectorWalkthrough::PlaceCard (kWindow, {}, kW, kH, kGap);
-        Assert::AreEqual (600L, card.left, L"centered with no area");
-        Assert::AreEqual (350L, card.top);
     }
 
 

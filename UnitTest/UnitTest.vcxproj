@@ -1112,6 +1112,7 @@
     <ClCompile Include="Dxui\DxuiZoomPopupTests.cpp" />
     <ClCompile Include="Dxui\DxuiStackLayoutTests.cpp" />
     <ClCompile Include="Dxui\DxuiViewportTests.cpp" />
+    <ClCompile Include="Dxui\DxuiWalkthroughTests.cpp" />
     <ClCompile Include="Dxui\DxuiWidgetIDxuiControlTests.cpp" />
     <ClCompile Include="Dxui\MockDxuiPainter.cpp" />
     <ClCompile Include="Dxui\MockDxuiTextRenderer.cpp" />
