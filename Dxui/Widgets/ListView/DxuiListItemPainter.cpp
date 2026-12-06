@@ -350,6 +350,29 @@ void DxuiListItemPainter::PaintItems (IDxuiPainter & painter, IDxuiTextRenderer 
             DxuiListIcons::PaintBrokenBadge (text, iconX, iconY, (float) iconPx, m_list.m_scaler.ToPxf (DxuiListView::s_kBrokenBadgeMinDip));
         }
 
+        //  The dot is drawn at its Details size in every view. Under a big
+        //  icon it is at the cell's left edge on the name's first line; beside
+        //  a small one, on the icon's upper-right corner.
+        if (cells[0].iconNew && m_list.m_theme != nullptr)
+        {
+            float  dotBoxPx = (std::min) ((float) iconPx, m_list.m_scaler.ToPxf ((float) DxuiListView::s_kCellIconDip));
+            float  dotX     = iconX + (float) iconPx - dotBoxPx;
+            float  dotY     = iconY;
+
+            if (metrics.labelBelow)
+            {
+                RECT   nameRect = m_list.m_items.GetItemLabelRectPx (cell);
+                float  radius   = dotBoxPx * 0.25f;
+                float  centerX  = (float) cell.left + m_list.m_scaler.ToPxf ((float) DxuiListView::s_kItemPadDip) + radius;
+                float  centerY  = (float) nameRect.top + (float) m_list.m_items.GetCaptionLinePx() * 0.5f;
+
+                dotX = centerX + radius - dotBoxPx;
+                dotY = centerY - radius;
+            }
+
+            DxuiListIcons::PaintActivityDot (text, dotX, dotY, dotBoxPx, m_list.m_theme->Accent(), m_list.m_theme->ContentBackground(), 1.0f);
+        }
+
         //  An item check box: left of the icon where the name is beside it,
         //  and over the item's top left corner in Tiles and the big icon views,
         //  as File Explorer draws them.
@@ -508,8 +531,8 @@ void DxuiListItemPainter::PaintItems (IDxuiPainter & painter, IDxuiTextRenderer 
         //  size) while three lines last, the whole block centered in the box.
         if (m_list.m_view == DxuiListViewTypes::View::Tiles)
         {
-            std::vector<std::wstring>  name     = DxuiTextElide::WrapToLines (text, cells[0].text, fontPx, DxuiTheme::kBodyFace,
-                                                                               (float) (label.right - label.left), 2, true, true);
+            std::vector<std::wstring>  name     = m_list.m_wrapCache.WrapToLines (text, cells[0].text, fontPx, DxuiTheme::kBodyFace,
+                                                                                   (float) (label.right - label.left), 2, true, true);
             std::vector<const DxuiListViewTypes::Cell *>  details;
             float                                         top      = 0.0f;
             int                                           lineStep = m_list.m_items.GetTileLinePx();
@@ -561,8 +584,8 @@ void DxuiListItemPainter::PaintItems (IDxuiPainter & painter, IDxuiTextRenderer 
         //  that runs on ends in an ellipsis inside its cell.
         {
             int                        lines = metrics.labelBelow ? DxuiListView::s_kItemNameMaxLines : 1;
-            std::vector<std::wstring>  shown = DxuiTextElide::WrapToLines (text, cells[0].text, fontPx, DxuiTheme::kBodyFace,
-                                                                            (float) (label.right - label.left), lines, true, metrics.labelBelow);
+            std::vector<std::wstring>  shown = m_list.m_wrapCache.WrapToLines (text, cells[0].text, fontPx, DxuiTheme::kBodyFace,
+                                                                                (float) (label.right - label.left), lines, true, metrics.labelBelow);
 
             if (!shown.empty() && shown.back().ends_with (L"\x2026") && !cells[0].text.ends_with (L"\x2026"))
             {

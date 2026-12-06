@@ -1,6 +1,8 @@
 #include "Pch.h"
 
 #include "Shell/Components/ShellDisks.h"
+#include "Devices/Disk/DiskImage.h"
+#include "Machines/Apple2/Common/Denibblizer.h"
 #include "Shell/Components/ShellDrivePickers.h"
 #include "Shell/Components/ShellAudio.h"
 #include "Shell/DiskManager.h"
@@ -36,7 +38,6 @@
 #include "Machines/Apple2/Common/LanguageCard.h"
 #include "Machines/Apple2/Apple2e/Apple2eMmu.h"
 #include "Machines/Apple2/Apple2c/Apple2cRomBank.h"
-#include "Machines/MachineDefinition.h"
 #include "Machines/MachineDefinitions.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Shell/FramePacing.h"
@@ -69,7 +70,11 @@
 #include "Config/Win32FileSystem.h"
 #include "Core/TextEncoding.h"
 #include "Devices/Disk/DamagedMountReport.h"
-#include "Shell/DiskManager.h"
+#include "Devices/Disk/Store/DiskStoreMessages.h"
+#include "Devices/Disk/Store/DiskSalvager.h"
+#include "Devices/Disk/Store/ExternalChangeActions.h"
+#include "Machines/MachineDefinition.h"
+#include "Devices/Disk/IImageWatcher.h"
 
 
 
@@ -443,14 +448,14 @@ void ShellDisks::HandleMountCompletion (const MountCompletion & completion)
         return;
     }
 
-    message = DiskImageStore::FormatMountFailureMessage (completion.path, completion.diagnosis);
+    message = DiskStoreMessages::FormatMountFailureMessage (completion.path, completion.diagnosis);
 
     //  A tool that asked is told why instead; the dialog would sit behind the
     //  window the user is looking at.
     if (replyTo != nullptr)
     {
         SendIntentReply (replyTo, IntentReplyTracker::MakeInsertReply (completion.result,
-                                                               TextEncoding::WideToNarrow (message)));
+                                                                       TextEncoding::WideToNarrow (message)));
         return;
     }
 
@@ -805,7 +810,7 @@ void ShellDisks::RunSalvageFlow (int drive)
 
 
 
-    hr =m_shell.m_machine.GetDiskStore().AssessSalvage (6, drive, assessment);
+    hr =m_shell.m_machine.GetDiskStore().GetSalvager().AssessSalvage (6, drive, assessment);
     if (FAILED (hr))
     {
         return;
@@ -832,7 +837,7 @@ void ShellDisks::RunSalvageFlow (int drive)
         return;
     }
 
-    hr = m_shell.m_machine.GetDiskStore().SalvageToFile (6, drive, assessment.suggestedPath, report);
+    hr = m_shell.m_machine.GetDiskStore().GetSalvager().SalvageToFile (6, drive, assessment.suggestedPath, report);
 
     if (FAILED (hr))
     {
@@ -932,7 +937,7 @@ void ShellDisks::ReportDamagedMount (int drive)
             fs::path (m_shell.m_machine.GetDiskStore().GetSourcePath (6, drive)).wstring()),
         false, std::wstring() });
 
-    hr = m_shell.m_machine.GetDiskStore().AssessSalvage (6, drive, assessment);
+    hr = m_shell.m_machine.GetDiskStore().GetSalvager().AssessSalvage (6, drive, assessment);
 
     if (SUCCEEDED (hr) && assessment.isOffered)
     {
@@ -1084,7 +1089,7 @@ void ShellDisks::InstallChangeReporting()
         return true;
     });
 
-    m_changeBanner.SetSeverity (DxuiInfoBanner::Severity::Info);
+    m_changeBanner.SetSeverity (DxuiInfoBar::Severity::Info);
     m_changeBanner.SetVisible  (false);
 
     //  EVERY BUTTON ON THE STRIP DISMISSES IT, and that is all any of them
@@ -1456,7 +1461,7 @@ void ShellDisks::ExpireChangeBannerIfDue()
 
     bounds = m_changeBanner.GetBounds();
 
-    if (DxuiInputState::GetCursorPos (&cursor) && ScreenToClient (m_shell.m_hwnd, &cursor))
+    if (GetCursorPos (&cursor) && ScreenToClient (m_shell.m_hwnd, &cursor))
     {
         hovered = (cursor.x >= bounds.left && cursor.x < bounds.right
                 && cursor.y >= bounds.top  && cursor.y < bounds.bottom);
@@ -1751,7 +1756,7 @@ int ShellDisks::GetMenuIndex (int diskIiDrive) const
 
 
 
-    for (int menuDrive = 0; menuDrive < DiskImageStore::kDriveCount && index < 0; menuDrive++)
+    for (int menuDrive = 0; menuDrive < DiskBayTable::kDriveCount && index < 0; menuDrive++)
     {
         index = (GetMenuDrive (menuDrive).diskIiDrive == diskIiDrive) ? menuDrive : -1;
     }
@@ -1908,7 +1913,7 @@ HRESULT ShellDisks::ToggleImageWriteProtect (int drive)
 
 void ShellDisks::ResolvePendingChange (int slot, int drive, int action, const std::string & savePath)
 {
-    m_shell.m_machine.GetDiskStore().ResolvePendingChange (slot, drive, (ChangeAction) action, savePath);
+    m_shell.m_machine.GetDiskStore().GetChangeActions().ResolvePendingChange (slot, drive, (ChangeAction) action, savePath);
 }
 
 
@@ -1920,7 +1925,7 @@ void ShellDisks::ResolvePendingChange (int slot, int drive, int action, const st
 //  InsertFloppy35
 //
 //  CPU thread. A disk that doesn't go in is reported in a notice, and the
-//  drive stays empty.
+//  drive is empty. A disk that goes in adds its folder to the Casso list.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1934,6 +1939,10 @@ void ShellDisks::InsertFloppy35 (int slot, int drive, const std::string & path)
     if (FAILED (hr))
     {
         m_shell.m_chrome->PostNotice (error.empty() ? std::wstring (L"The disk could not be inserted.") : error);
+    }
+    else
+    {
+        RecordKnownFolder (path);
     }
 }
 
@@ -1965,8 +1974,8 @@ void ShellDisks::EjectFloppy35 (int slot, int drive)
 //  AttachHardDisk
 //
 //  CPU thread. An image that doesn't attach is reported in a notice, and the
-//  drive has its image from before. An attached one is posted to the UI
-//  thread to be saved with the machine.
+//  drive has its image from before. An attached one adds its folder to the
+//  Casso list, and is posted to the UI thread to be saved with the machine.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1982,7 +1991,12 @@ HRESULT ShellDisks::AttachHardDisk (int slot, int drive, const std::string & pat
     {
         m_shell.m_chrome->PostNotice (error.empty() ? std::wstring (L"The hard disk image could not be attached.") : error);
     }
-    else if (m_shell.m_hwnd != nullptr)
+    else
+    {
+        RecordKnownFolder (path);
+    }
+
+    if (SUCCEEDED (hr) && m_shell.m_hwnd != nullptr)
     {
         // The message handler deletes the change once it is saved, so the
         // change is released only when the post succeeds.

@@ -44,6 +44,11 @@ struct FullSendRow
     //  The image's file-system verdict: ok, suspect, bad or none, empty
     //  before the check or for a row from before it.
     std::string  fsCheck;
+
+    //  The disk's size in KB, 0 for a row from before the column; and a
+    //  3.5-inch disk's unreadable blocks, as 12 340, empty with none.
+    int          sizeKb = 0;
+    std::string  badBlocks;
 };
 
 
@@ -163,7 +168,8 @@ public:
     void                 RestoreRows       (const FullSendRemoval & removal);
 
 private:
-    static constexpr size_t  kColumns        = 16;
+    static constexpr size_t  kColumns        = 18;
+    static constexpr size_t  kCheckColumns   = 16;     // before the size and the unreadable blocks
     static constexpr size_t  kProtectColumns = 15;     // before the file-system check
     static constexpr size_t  kBootColumns    = 14;     // before write-protect
     static constexpr size_t  kPriorColumns   = 12;     // before the boot result and the capture's marks

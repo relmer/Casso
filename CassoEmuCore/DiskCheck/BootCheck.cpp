@@ -1,7 +1,11 @@
 #include "Pch.h"
 
 #include "DiskCheck/BootCheck.h"
+#include "Config/LaunchPlacement.h"
+#include "Config/StockMachines.h"
 #include "Config/Win32FileSystem.h"
+#include "Devices/BlockDevice/BlockDeviceMedia.h"
+#include "DiskCheck/BootImage.h"
 #include "Core/JsonParser.h"
 #include "Core/JsonWriter.h"
 #include "Core/MachineConfig.h"
@@ -9,6 +13,7 @@
 #include "Core/PathResolver.h"
 #include "Core/Prng.h"
 #include "Core/TextEncoding.h"
+#include "Machines/Apple2/Common/WozLoader.h"
 #include "Core/JsonValue.h"
 
 
@@ -52,8 +57,12 @@ HRESULT BootMachine::Build (const std::string & machineId, std::string & outErro
 {
     HRESULT                hr          = S_OK;
     Win32FileSystem        files;
+    bool                   thirteen    = machineId.ends_with (BootCheck::kThirteen);
+    bool                   isHardDisk  = machineId.ends_with (BootCheck::kHardDisk);
+    size_t                 suffix      = thirteen ? std::strlen (BootCheck::kThirteen) : isHardDisk ? std::strlen (BootCheck::kHardDisk) : 0;
+    std::string            baseId      = machineId.substr (0, machineId.size() - suffix);
     std::vector<fs::path>  searchPaths = PathResolver::BuildSearchPaths (PathResolver::GetExecutableDirectory(), PathResolver::GetWorkingDirectory());
-    fs::path               configPath  = PathResolver::FindFile (searchPaths, fs::path ("Machines") / machineId / (machineId + ".json"));
+    fs::path               configPath  = PathResolver::FindFile (searchPaths, fs::path ("Machines") / baseId / (baseId + ".json"));
     bool                   hasConfig   = !configPath.empty();
     std::string            jsonText;
     MachineConfig          config;
@@ -67,14 +76,20 @@ HRESULT BootMachine::Build (const std::string & machineId, std::string & outErro
     hr = MachineConfigSource::ReadConfigText (GetModuleHandleW (nullptr), TextEncoding::NarrowToWide (machineId), configPath, jsonText);
     CHR (hr);
 
-    hr = KeepDiskSlots (jsonText);
-    CHRF (hr, outError = std::format ("The machine {}'s configuration couldn't be read.", machineId));
+    hr = KeepDiskSlots (jsonText, thirteen);
+    CHRF (hr, outError = std::format ("The machine {}'s configuration couldn't be read.", baseId));
 
-    hr = MachineConfigLoader::Load (jsonText, machineId, searchPaths, config, outError);
+    hr = MachineConfigLoader::Load (jsonText, baseId, searchPaths, config, outError);
     CHR (hr);
 
+    if (isHardDisk)
+    {
+        hr = AddHardDiskCard (baseId, searchPaths, config, outError);
+        CHR (hr);
+    }
+
     SetPrng (std::make_unique<Prng> (s_kSeed));
-    SetCurrentMachineName (TextEncoding::NarrowToWide (machineId));
+    SetCurrentMachineName (TextEncoding::NarrowToWide (baseId));
 
     GetConfig() = config;
 
@@ -93,11 +108,12 @@ Error:
 //
 //  BootMachine::KeepDiskSlots
 //
-//  The machine's JSON again, with only its Disk II cards in its slots.
+//  The machine's JSON again, with only its Disk II cards in its slots, and
+//  each card's ROM the 13-sector one when `thirteen` is set.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT BootMachine::KeepDiskSlots (std::string & ioJson)
+HRESULT BootMachine::KeepDiskSlots (std::string & ioJson, bool thirteen)
 {
     HRESULT                                         hr      = S_OK;
     JsonValue                                       root;
@@ -122,16 +138,86 @@ HRESULT BootMachine::KeepDiskSlots (std::string & ioJson)
 
         for (size_t at = 0; at < value.GetArraySize(); at++)
         {
-            if (value.GetArrayElement (at).HasString ("device", device) && device == "disk-ii")
+            const JsonValue                                 & slot = value.GetArrayElement (at);
+            std::vector<std::pair<std::string, JsonValue>>    card;
+
+            if (!slot.HasString ("device", device) || device != "disk-ii")
             {
-                disks.push_back (value.GetArrayElement (at));
+                continue;
             }
+
+            if (!thirteen)
+            {
+                disks.push_back (slot);
+                continue;
+            }
+
+            for (const auto & [name, field] : slot.GetObjectEntries())
+            {
+                card.emplace_back (name, name == "rom" ? JsonValue (std::string (BootCheck::kRom13)) : field);
+            }
+
+            disks.push_back (JsonValue (std::move (card)));
         }
 
         entries.emplace_back (key, JsonValue (std::move (disks)));
     }
 
     ioJson = JsonWriter::Write (JsonValue (std::move (entries)));
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BootMachine::AddHardDiskCard
+//
+//  LaunchPlacement places a hard disk as --launch does, at kHdImage. The
+//  card keeps its drive and loses the image: BootProbe attaches the image
+//  from memory, so the file on the PC is never opened.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT BootMachine::AddHardDiskCard (const std::string & machineId, const std::vector<fs::path> & searchPaths, MachineConfig & ioConfig, std::string & outError)
+{
+    HRESULT               hr        = S_OK;
+    const StockMachine  * machine   = StockMachines::Find (machineId);
+    DiskImageFacts        facts;
+    LaunchPlan            plan;
+    bool                  isRefused = false;
+
+
+
+    CBREx (machine != nullptr, HRESULT_FROM_WIN32 (ERROR_NOT_FOUND));
+
+    facts.kind   = LaunchImageKind::HardDisk;
+    facts.blocks = (uint32_t) (BootImage::kMaxHardDiskBytes / BlockDeviceMedia::kBlockBytes);
+    plan         = LaunchPlacement::Place (facts, BootCheck::kHdImage, *machine, ioConfig);
+
+    outError  = TextEncoding::WideToUtf8 (plan.refusal);
+    isRefused = plan.IsRefused();
+    CBREx (!isRefused, HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED));
+
+    hr = LaunchPlacement::ResolveFirmware (plan, machineId, searchPaths, PathResolver::FindFile, outError);
+    CHR (hr);
+
+    for (SlotConfig & slot : plan.config.slots)
+    {
+        for (PortConfig & port : slot.ports)
+        {
+            if (port.image == BootCheck::kHdImage)
+            {
+                port.image.clear();
+            }
+        }
+    }
+
+    ioConfig = std::move (plan.config);
 
 Error:
     return hr;
@@ -224,6 +310,16 @@ std::string BootCheck::GetMachineId (const std::string & model)
 
 std::string BootCheck::GetMachineName (const std::string & machineId)
 {
+    if (machineId.ends_with (kThirteen))
+    {
+        return GetMachineName (machineId.substr (0, machineId.size() - std::strlen (kThirteen))) + " with a 13-sector Disk II";
+    }
+
+    if (machineId.ends_with (kHardDisk))
+    {
+        return GetMachineName (machineId.substr (0, machineId.size() - std::strlen (kHardDisk))) + " with a SCSI card";
+    }
+
     return machineId == "Apple2cPlus" ? "Apple //c Plus"
          : machineId == "Apple2c"     ? "Apple //c"
          : machineId == kEnhanced     ? "enhanced Apple //e"
@@ -243,22 +339,60 @@ std::string BootCheck::GetMachineName (const std::string & machineId)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::vector<std::string> BootCheck::GetMachines (const std::string & capturedFrom)
+std::vector<std::string> BootCheck::GetMachines (const std::string & capturedFrom, bool isThirteen, bool isThreeAndAHalf, bool isHardDisk)
 {
     std::vector<std::string>  machines;
-    std::string               first = GetMachineId (capturedFrom);
+    std::string               first    = GetMachineId (capturedFrom);
+    std::string               thirteen = isThirteen ? std::string (kPlus) + kThirteen : std::string();
 
 
 
-    for (const std::string & id : { first, std::string (kEnhanced), std::string (kPlus) })
+    if (isHardDisk)
     {
-        if (!id.empty() && std::find (machines.begin(), machines.end(), id) == machines.end())
+        machines.push_back (std::string (kEnhanced) + kHardDisk);
+    }
+    else if (isThreeAndAHalf)
+    {
+        machines.push_back (kCPlus);
+    }
+    else
+    {
+        for (const std::string & id : { thirteen, first, std::string (kEnhanced), std::string (kPlus) })
         {
-            machines.push_back (id);
+            if (!id.empty() && std::find (machines.begin(), machines.end(), id) == machines.end())
+            {
+                machines.push_back (id);
+            }
         }
     }
 
     return machines;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BootCheck::IsThirteenSector
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BootCheck::IsThirteenSector (const std::vector<Byte> & image, DiskFormat format)
+{
+    WozLoader::Description  woz;
+
+
+
+    if (format != DiskFormat::Woz)
+    {
+        return false;
+    }
+
+    WozLoader::Describe (image, woz);
+
+    return woz.isWoz && woz.hasBootSectorFormat && woz.bootSectorFormat == WozLoader::kBootSector13;
 }
 
 
@@ -324,15 +458,17 @@ HRESULT BootCheck::Run (const std::vector<Byte> & image, DiskFormat format, cons
     outMissing.clear();
 
     //  The machines are built on this thread, and each boots on another.
-    for (const std::string & id : GetMachines (capturedFrom))
+    for (const std::string & id : GetMachines (capturedFrom, IsThirteenSector (image, format), BootProbe::IsThreeAndAHalf (image, format), BootImage::IsHardDisk (image, format)))
     {
         Built        built;
         std::string  error;
         HRESULT      hrBuild = build (id, built, error);
 
+        //  A 13-sector disk's machine missing is the 13-sector ROM missing, as
+        //  the ][+'s ROMs are checked with the plain ][+.
         if (FAILED (hrBuild) || built.host == nullptr || built.builder == nullptr)
         {
-            outMissing.push_back (error.empty() ? id : error);
+            outMissing.push_back (id.ends_with (kThirteen) ? std::string (kRom13) : error.empty() ? id : error);
             continue;
         }
 

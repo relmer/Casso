@@ -8,7 +8,7 @@
 #include "Core/TextEncoding.h"
 #include "Machines/Apple2/Common/AppleFileName.h"
 #include "Machines/Apple2/Common/CpmVolume.h"
-#include "Machines/Apple2/Common/NibblizationLayer.h"
+#include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
 #include "Machines/Apple2/Common/ProDosTypeNames.h"
 #include "Machines/Apple2/Common/ProDosVolume.h"
@@ -30,7 +30,7 @@ uint64_t CatalogModel::GetUnitBytes (VolumeKind kind)
 
 
 
-    return isSectors                  ? (uint64_t) NibblizationLayer::kSectorByteSize
+    return isSectors                  ? (uint64_t) NibbleFormat::kSectorByteSize
          : (kind == VolumeKind::Cpm)  ? (uint64_t) CpmVolume::kBlockBytes
                                       : (uint64_t) ProDosSkeleton::kBlockByteSize;
 }
@@ -573,7 +573,9 @@ bool CatalogModel::IsBefore (const CatalogRow & a, const CatalogRow & b, Column 
             if (a.imageClass.formattedBytes != b.imageClass.formattedBytes) { return a.imageClass.formattedBytes < b.imageClass.formattedBytes; }
             break;
 
+        //  A disk in a drive is in use now, so it is newer than any time.
         case Column::LastUsed:
+            if (a.inDrive.empty() != b.inDrive.empty()) { return a.inDrive.empty(); }
             if (a.lastUsedUnix != b.lastUsedUnix) { return a.lastUsedUnix < b.lastUsedUnix; }
             break;
 
@@ -792,6 +794,7 @@ std::wstring CatalogModel::GetDiskImageTypeName (const std::wstring & name)
         { L".d13",   L"13-sector disk image"      },
         { L".nib",   L"Nibble disk image"         },
         { L".nb2",   L"NB2 nibble disk image"     },
+        { L".app",   L"Trackstar disk image"      },
         { L".woz",   L"WOZ disk image"            },
         { L".2mg",   L"2IMG disk image"           },
         { L".2img",  L"2IMG disk image"           },

@@ -1357,6 +1357,35 @@ void ShellInput::QueuePasteText (const std::wstring & text)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  GetPasteRemaining
+//
+//  The text QueuePasteText posted and the window hasn't taken yet, then the
+//  paste buffer the guest reads from.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t ShellInput::GetPasteRemaining()
+{
+    size_t  queued = 0;
+    Byte    first  = 0;
+
+
+
+    {
+        std::lock_guard<std::mutex>  lock (m_queuedPasteMutex);
+
+        queued = m_queuedPaste.size();
+    }
+
+    return queued + ((m_host.GetClipboard() != nullptr) ? m_host.GetClipboard()->GetPasteLength (first) : 0);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DeliverQueuedPaste
 //
 ////////////////////////////////////////////////////////////////////////////////

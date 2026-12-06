@@ -51,7 +51,7 @@ static constexpr DiskHelpPage::DiskCommandHelp  s_kDiskCommandHelp[] =
         //  what the rows cannot: where a directory goes, and the short forms.
         "A directory after the image lists that directory instead of the volume directory, on a ProDOS disk. -r and -s do what --recurse does."
         " A folder in place of <image> lists every disk image in it and its subfolders as CSV: path, container, file system, volume name, file count,"
-        " free space, CRC-32 and SHA-256. Images in ZIP, gzip, ShrinkIt and Binary II files, in partitions and on other images are"
+        " free space, CRC-32 and SHA-256. Images in ZIP, gzip, ShrinkIt, Binary II and AppleLink files, in partitions and on other images are"
         " listed too, with each container in the path.",
         "CassoCli disk list mydisk.dsk" 
     },
@@ -166,9 +166,10 @@ static constexpr DiskHelpPage::DiskCommandHelp  s_kDiskCommandHelp[] =
                                    " volume that boots an Apple ///, and prodos+sos one that boots an Apple II and an Apple ///\n"
         "  %Lvolume <v>            For DOS 3.3, a volume number from 1 to 254 (default 254); for ProDOS, Apple Pascal or HFS, the volume name"
                                    " (default NEWDISK, or Untitled for HFS). CP/M has no volume\n"
-        "  %Lsize <s>              The size of a ProDOS or HFS volume: 140K, 800K, 5M, 10M, 20M or 32M. Defaults to 140K, or 800K for HFS"
-                                   " or a .hdv, .2mg or .dc42 image. A larger size is written as a .po, .hdv, .2mg or .dc42 image, and .dc42 is"
-                                   " 800K only. HFS volumes are 800K or larger\n"
+        "  %Lsize <s>              The size of a ProDOS or HFS volume. A ProDOS volume is 140K, 400K, 720K, 800K, 1440K, 5M, 10M, 20M, or 32M."
+                                   " An HFS volume is any whole number of K, M, or G from 400K to 4G, such as 1500M. Defaults to 140K, or 800K for HFS or a"
+                                   " .hdv, .2mg, or .dc42 image. A size over 140K is written as a .po, .hdv, .2mg, or .dc42 image, and .dc42 is"
+                                   " 400K, 720K, 800K, or 1440K only. A size over 32M is written as a .hdv or .2mg image\n"
         "  %Lbootable [<image>]    Makes the disk bootable by copying operating system files to it. It automatically uses the master disk"
                                    " for the selected format, but this can be overridden by supplying an image of your own."
                                    " For CP/M, the default is CP/AM 5.1, and softcard in place of <image> selects CP/M 2.23 for a Microsoft SoftCard."
@@ -272,7 +273,7 @@ static constexpr DiskHelpPage::DiskCommandHelp  s_kDiskCommandHelp[] =
         "Check a disk image's or an archive's structure",
         "CassoCli disk test <image>",
         nullptr,
-        "Lists each problem found: blocks or sectors claimed twice or marked wrongly, catalog damage, and in a ShrinkIt archive each record whose data doesn't match its CRC.",
+        "Lists each problem found: blocks or sectors claimed twice or marked wrongly, catalog damage, and in a ShrinkIt or AppleLink archive each record that is cut short, doesn't expand, or doesn't match its CRC.",
         "CassoCli disk test games.shk"
     },
 
@@ -311,6 +312,18 @@ static constexpr DiskHelpPage::DiskCommandHelp  s_kDiskCommandHelp[] =
         " count and each volume's file system, name and verdict, and each finding is the volume, the blocks, or a DOS volume's"
         " tracks and sectors, and the finding.",
         "CassoCli disk inspect Capture.woz"
+    },
+
+    {
+        CommandLineOptions::DiskOptions::Command::GetStamp,
+        "get-stamp",
+        "Show a WOZ image's format stamp",
+        "CassoCli disk get-stamp <image> [%Ljson]",
+        "  %Ljson                  Show the stamp's JSON as the image stores it\n",
+        "Shows the format stamp of the WOZ <image>: the encoding, the address and data prologs, the sectors found and good,"
+        " and the volumes of each track, as Casso found them when the disk was captured or stamped, and the capture's notes."
+        " Exits with 2 when <image> has no format stamp, and with 3 when its stamp was written by a later version of Casso.",
+        "CassoCli disk get-stamp Capture.woz"
     },
 
     {
@@ -424,7 +437,7 @@ std::string DiskHelpPage::ApplyPrefixes (const std::string & text, char flagPref
         }
         else if (isPlaceholder && text[i + 1] == 'C')
         {
-            out += DiskCommandRunner::FormatContainerWordList ("", "or");
+            out += BlankDiskSpecResolver::FormatContainerWordList ("", "or");
             i++;
         }
         else

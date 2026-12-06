@@ -16,10 +16,10 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 void Disassembler65816::Disassemble (
-    std::span<const Byte>           bytes,
-    Word                            origin,
-    bool                            longRegisters,
-    bool                            followFlags,
+    std::span<const Byte>                  bytes,
+    Word                                   origin,
+    bool                                   longRegisters,
+    bool                                   followFlags,
     std::vector<DisassembledInstruction> & outLines)
 {
     size_t  at    = 0;
@@ -33,13 +33,8 @@ void Disassembler65816::Disassemble (
     while (at < bytes.size())
     {
         DisassembledInstruction  line;
-        Byte                     opcode = bytes[at];
-        char                     mode   = s_kModes[opcode];
-        size_t                   size   = 1 + GetOperandSize (mode, wideM, wideX);
 
-        line.address = (Word) (origin + at);
-
-        if (at + size > bytes.size())
+        if (!TryDecodeOne (bytes, at, origin, followFlags, wideM, wideX, line))
         {
             for (; at < bytes.size(); at++)
             {
@@ -56,20 +51,150 @@ void Disassembler65816::Disassemble (
             break;
         }
 
-        line.bytes.assign (bytes.begin() + (ptrdiff_t) at, bytes.begin() + (ptrdiff_t) (at + size));
-        line.mnemonic  = std::string (s_kMnemonics + opcode * 3, 3);
-        line.operand   = FormatOperand (mode, std::span<const Byte> (line.bytes).subspan (1), (Word) (origin + at + size));
-        line.isDefined = true;
-
-        if (followFlags && (opcode == kRep || opcode == kSep))
-        {
-            wideM = (bytes[at + 1] & kFlagM) ? (opcode == kRep) : wideM;
-            wideX = (bytes[at + 1] & kFlagX) ? (opcode == kRep) : wideX;
-        }
-
+        at += line.bytes.size();
         outLines.push_back (std::move (line));
-        at += size;
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Disassembler65816::TryDecodeOne
+//
+//  With `followFlags`, a REP clears and a SEP sets the flags its operand has.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Disassembler65816::TryDecodeOne (
+    std::span<const Byte>     bytes,
+    size_t                    at,
+    Word                      origin,
+    bool                      followFlags,
+    bool                    & ioWideM,
+    bool                    & ioWideX,
+    DisassembledInstruction & outLine)
+{
+    Byte    opcode = (at < bytes.size()) ? bytes[at] : 0;
+    char    mode   = s_kModes[opcode];
+    size_t  size   = 1 + GetOperandSize (mode, ioWideM, ioWideX);
+
+
+
+    if (at + size > bytes.size())
+    {
+        return false;
+    }
+
+    outLine           = DisassembledInstruction();
+    outLine.address   = (Word) (origin + at);
+    outLine.bytes.assign (bytes.begin() + (ptrdiff_t) at, bytes.begin() + (ptrdiff_t) (at + size));
+    outLine.mnemonic  = std::string (s_kMnemonics + opcode * 3, 3);
+    outLine.operand   = FormatOperand (mode, std::span<const Byte> (outLine.bytes).subspan (1), (Word) (origin + at + size));
+    outLine.isDefined = true;
+
+    if (followFlags && (opcode == kRep || opcode == kSep))
+    {
+        ioWideM = (bytes[at + 1] & kFlagM) ? (opcode == kRep) : ioWideM;
+        ioWideX = (bytes[at + 1] & kFlagX) ? (opcode == kRep) : ioWideX;
+    }
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Disassembler65816::GetBranchTarget
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<Word> Disassembler65816::GetBranchTarget (const DisassembledInstruction & line)
+{
+    Byte    opcode = line.bytes.empty() ? 0 : line.bytes[0];
+    char    mode   = s_kModes[opcode];
+    size_t  size   = line.bytes.size();
+    Word    next   = (Word) (line.address + size);
+
+
+
+    if (mode == kRelative && size == 2)
+    {
+        return (Word) (next + (int8_t) line.bytes[1]);
+    }
+
+    if (mode == kRelativeLong && size == 3 && opcode != kPer)
+    {
+        return (Word) (next + (int16_t) (line.bytes[1] | (line.bytes[2] << 8)));
+    }
+
+    return std::nullopt;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Disassembler65816::GetSymbolOperand
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<SymbolOperand> Disassembler65816::GetSymbolOperand (const DisassembledInstruction & line)
+{
+    Byte           opcode = line.bytes.empty() ? 0 : line.bytes[0];
+    char           mode   = s_kModes[opcode];
+    SymbolOperand  operand;
+
+
+
+    if (!line.isDefined || opcode == kPea)
+    {
+        return std::nullopt;
+    }
+
+    switch (mode)
+    {
+        case kAbsoluteX:
+        case kAbsoluteY:
+            operand.isIndexed = true;
+            break;
+
+        case kLongX:
+            operand.isIndexed = true;
+            operand.isLong    = true;
+            break;
+
+        case kLong:
+            operand.isLong = true;
+            break;
+
+        case kAbsolute:
+        case kIndirect:
+        case kXIndirect:
+        case kIndirectLong:
+            break;
+
+        default:
+            return std::nullopt;
+    }
+
+    operand.address = (uint32_t) line.bytes[1] | ((uint32_t) line.bytes[2] << 8);
+
+    if (operand.isLong)
+    {
+        operand.address |= (uint32_t) line.bytes[3] << 16;
+    }
+
+    operand.isStore = Disassembler::IsStore (line.mnemonic);
+
+    return operand;
 }
 
 

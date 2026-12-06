@@ -332,6 +332,8 @@ DeskSceneMetrics DeskScene::Metrics() const
         {
             m_extraModels[kind].BoundsMin (metrics.extras[i].min);
             m_extraModels[kind].BoundsMax (metrics.extras[i].max);
+
+            metrics.extras[i].doorClearMm = m_extraModels[kind].DoorFrontClearanceMm();
         }
     }
 
@@ -3617,7 +3619,8 @@ HRESULT DeskScene::DrawDiskLabels (const DeskSceneComposition & comp, const D3D1
         hr = m_renderer.DrawStatic (m_diskLabelMesh[drive],
                                     m_diskLabelVerts[drive].data(),
                                     m_diskLabelVerts[drive].size(),
-                                    m_diskLabelRev, comp.viewProj, true, viewport, drive != kTipLabel, false);
+                                    m_diskLabelRev, comp.viewProj, true, viewport,
+                                    drive != kTipLabel && drive < kFirstExtraLabel, false);
 
         m_renderer.SetContentSrv (nullptr);
         CHRA (hr);

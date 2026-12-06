@@ -61,6 +61,9 @@ public:
     void  Begin (const ComparisonSource & a, const ComparisonSource & b, bool isLoadingA, const DecodeSettings & settings, IDiskInspectorHost & host);
     void  End   ();
 
+    //  Reads a side's source again, as after its edits are saved.
+    void  Reload (int side, IDiskInspectorHost & host) { StartRead (side, host); }
+
     //  A host reply to one of the session's reads; false for any other.
     bool  OfferReply (const InspectorReply & reply);
 
@@ -76,10 +79,6 @@ public:
     void  ApplySettings    (const DecodeSettings & settings);
     void  ApplyOwnSettings (const DecodeSettings & settings);
     void  SetOptions       (const ComparisonOptions & options);
-
-    //  A and B change places: the window's side and the session's swap
-    //  each analysis, scheduler and source.
-    void  Swap (DiskAnalysis & inOutA, std::unique_ptr<AnalysisScheduler> & inOutScheduler, ComparisonSource & inOutSource);
 
     bool                        IsComparing    () const { return m_isComparing; }
     bool                        IsBusy         () const;
@@ -127,7 +126,12 @@ private:
     void  TakeCompared ();
     bool  IsBReady     () const;
 
+    //  Each side's name for the comparison's text: DiskComparer's, and when
+    //  both are the same file, each followed by its source.
+    SideNames  GetNames (const DiskAnalysis & a, const DiskAnalysis & b) const;
+
     bool                                m_isComparing    = false;
+    bool                                m_isFileHost     = false;
     std::array<ComparisonSource, 2>     m_sources;
     std::array<Read, 2>                 m_reads;
     std::array<std::wstring, 2>         m_errors;

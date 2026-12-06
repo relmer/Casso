@@ -17,6 +17,9 @@
 #include "ColorPickerOverlay.h"
 #include "GeneralPage.h"
 #include "HardwarePage.h"
+#include "SlotsPage.h"
+#include "DiskPortPage.h"
+#include "DiskPage.h"
 #include "ThemePage.h"
 #include "DisplayPage.h"
 #include "NetworkPage.h"
@@ -84,12 +87,18 @@ public:
     //  on the menu and the paddle picker.
     //
     void    ShowControllersPage ();
+    void    ShowDisplayPage     ();
 
     //
     //  Re-reads the update check time and the skipped release into the
     //  General page, after a check finishes or the skip changes.
     //
     void    RefreshUpdateStatus ();
+
+    //
+    //  Re-reads the download offers into the General page's checkboxes.
+    //
+    void    RefreshDownloadOffers ();
 
     //
     //  The Controllers page on one controller with the New Profile dialog up,
@@ -221,6 +230,8 @@ private:
     // selector + CPU speed + hardware spec + device tree, GH #84).
     GeneralPage      * m_generalPage     = nullptr;
     HardwarePage     * m_hardwarePage    = nullptr;
+    SlotsPage        * m_slotsPage       = nullptr;
+    DiskPortPage     * m_diskPortPage    = nullptr;
     DiskPage         * m_diskPage        = nullptr;
     ThemePage        * m_themePage       = nullptr;
     DisplayPage      * m_displayPage     = nullptr;
@@ -244,19 +255,23 @@ private:
     bool           m_diskTabVisible = true;
 
     // The same pair for the Network tab, which follows the Uthernet II.
-    int            m_networkPageIndex  = -1;
-    bool           m_networkTabVisible = true;
+
+    // The same pair for the Slots tab, which a machine without slots lacks.
+    int            m_slotsPageIndex    = -1;
+    bool           m_slotsTabVisible   = true;
+
+    // The same pair for the Disk port tab, which only a //c or //c Plus has.
+    int            m_diskPortPageIndex  = -1;
+    bool           m_diskPortTabVisible = true;
 
     // Refresh the Disk and Network tabs' presence from the staged hardware
     // config.
     void  UpdateDiskTabVisibility    ();
-    void  UpdateNetworkTabVisibility ();
+    void  UpdateSlotsTabVisibility   ();
 
-    // The Serial card tab, present while the staged hardware has the Super
-    // Serial Card turned on. Turning the card on while its firmware is
-    // missing selects the tab, whose banner offers the download.
-    int            m_serialPageIndex  = -1;
-    bool           m_serialTabVisible = true;
+    // Whether the staged hardware had the Super Serial Card turned on at the
+    // last tick, so turning it on offers its firmware download.
+    bool           m_serialCardOn     = true;
 
     // A cross-tab change's notice, for a message box on the next tick.
     std::wstring   m_pendingNotice;

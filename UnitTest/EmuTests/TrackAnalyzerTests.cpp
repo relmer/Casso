@@ -1,8 +1,8 @@
 #include "Pch.h"
 
 #include "Devices/Disk/Inspector/TrackAnalyzer.h"
-#include "Machines/Apple2/Common/NibblizationLayer.h"
 #include "InspectorTrackBuilder.h"
+#include "Machines/Apple2/Common/SectorInterleave.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -99,7 +99,7 @@ public:
 
         builder.AppendStandardTrack (DiskFieldKind::Sixteen, 254, 17, InspectorTrackBuilder::FillPattern);
         analysis = Analyze (builder);
-        po       = NibblizationLayer::GetPoFileIndexForDosLogicalSector (analysis.sectors[1].dosOrderIndex);
+        po       = SectorInterleave::GetPoFileIndexForDosLogicalSector (analysis.sectors[1].dosOrderIndex);
 
         Assert::AreEqual (7, analysis.sectors[1].dosOrderIndex, L"physical sector 1 has DOS-order sector index 7");
         Assert::AreEqual (17 * 8 + po / 2, analysis.sectors[1].prodosBlock);
@@ -335,5 +335,27 @@ public:
 
         Assert::AreEqual (16, CountFindings (Analyze (builder, 18), FindingKind::AddressTrackDiffers));
         Assert::AreEqual (0,  CountFindings (Analyze (builder, 17), FindingKind::AddressTrackDiffers));
+    }
+
+
+    TEST_METHOD (ASectorListedAsUnreadableCountsAsBad)
+    {
+        InspectorTrackBuilder  builder;
+        TrackAnalysis          analysis;
+        TrackContext           context;
+
+
+
+        builder.AppendStandardTrack (DiskFieldKind::Sixteen, 254, 17, InspectorTrackBuilder::FillPattern);
+        context.physicalTrack = 17;
+        context.unreadable    = { 3 };
+        context.unconfirmed   = { 5 };
+        TrackAnalyzer::Analyze (*builder.MakeBitCopy(), context, DecodeSettings::MakeStandard(), analysis);
+
+        Assert::AreEqual (14, analysis.sectorsGood);
+        Assert::AreEqual (1,  analysis.sectorsUnverified, L"an unreliable sector is neither good nor bad");
+        Assert::AreEqual (1,  analysis.sectorsBad);
+        Assert::AreEqual (1,  CountFindings (analysis, FindingKind::SectorUnreadableWhenMade));
+        Assert::AreEqual (1,  CountFindings (analysis, FindingKind::SectorUnconfirmedWhenMade));
     }
 };

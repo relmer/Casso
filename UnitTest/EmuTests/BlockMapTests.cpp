@@ -165,6 +165,40 @@ public:
     }
 
 
+    TEST_METHOD (BlockOwners_KeepsOrderAcrossInlineAndVector)
+    {
+        BlockOwners  owners;
+        BlockOwners  copy;
+
+
+
+        Assert::IsTrue (owners.empty());
+
+        owners.push_back (7);
+        Assert::AreEqual ((size_t) 1, owners.size());
+        Assert::AreEqual (7, owners.front());
+
+        owners.push_back (9);
+        owners.push_back (11);
+        Assert::AreEqual ((size_t) 3, owners.size());
+        Assert::AreEqual (7, owners[0]);
+        Assert::AreEqual (9, owners[1]);
+        Assert::AreEqual (11, owners.back());
+        Assert::IsTrue (owners == BlockOwners { 7, 9, 11 });
+
+        copy = owners;
+        copy.resize (1);
+        Assert::IsTrue (copy == BlockOwners { 7 });
+
+        copy.resize (2);
+        Assert::IsTrue (copy == BlockOwners { 7, 0 });
+
+        copy.clear();
+        Assert::IsTrue (copy.empty());
+        Assert::IsTrue (owners == BlockOwners { 7, 9, 11 });
+    }
+
+
     TEST_METHOD (ProDos_MapsBootDirectoryAndBitmap)
     {
         vector<Byte>  bytes = MakeProDos();
@@ -495,5 +529,18 @@ public:
         Assert::IsTrue (map.blocks[13].role == SectorRole::AllocatedUnowned);
         Assert::IsTrue (map.blocks[14].role == SectorRole::Free);
         Assert::IsTrue (map.blocks[3].role  == SectorRole::Free);
+    }
+
+    TEST_METHOD (DamageRoles_AreFindingSentences)
+    {
+        static constexpr size_t  kBlocks = 7;
+
+
+
+        Assert::AreEqual (std::wstring (L"There are 7 blocks in use that are marked free"),          BlockMap::FormatRoleFinding (SectorRole::OwnedMarkedFree, kBlocks));
+        Assert::AreEqual (std::wstring (L"There is 1 sector that is marked used but isn't in any file"), BlockMap::FormatRoleFinding (SectorRole::AllocatedUnowned, 1, true));
+        Assert::AreEqual (std::wstring (L"There are 7 blocks in two or more files"),                 BlockMap::FormatRoleFinding (SectorRole::CrossLinked, kBlocks));
+        Assert::AreEqual (std::wstring (L"This block is in use but is marked free"),                 BlockMap::FormatBlockFinding (SectorRole::OwnedMarkedFree));
+        Assert::IsTrue   (BlockMap::FormatRoleFinding (SectorRole::FileData, kBlocks).empty(), L"not a finding");
     }
 };

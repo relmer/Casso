@@ -10,6 +10,7 @@
 #include "CassoExplorer/Model/LaunchCommand.h"
 #include "Devices/Printer/PngCodec.h"
 #include "Devices/Printer/RgbaImage.h"
+#include "Ui/InkWriter.h"
 
 
 
@@ -83,6 +84,23 @@ void Win32ShellIcons::LoadInBackground (HWND hwnd, UINT message)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Win32ShellIcons::LoadTreeInBackground
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Win32ShellIcons::LoadTreeInBackground (HWND hwnd, UINT message)
+{
+    m_treeOnly = true;
+
+    LoadInBackground (hwnd, message);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Win32ShellIcons::TakeLoaded
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -121,8 +139,8 @@ bool Win32ShellIcons::TakeLoaded()
 //
 //  Win32ShellIcons::StoreIcon
 //
-//  Per-path icons are the only ones whose number grows with what is browsed,
-//  so past s_kMaxCachedIcons they are all dropped and read again as they are
+//  Per-path icons and written cassettes are the only ones whose number grows
+//  with what is browsed, so past s_kMaxCachedIcons they are all dropped and read again as they are
 //  drawn. A failure is stored too, with when it happened, so it is read
 //  again after s_kRetryFailedMs rather than on every repaint. An icon by
 //  extension is retried the same way; otherwise, after one failed read,
@@ -145,7 +163,8 @@ void Win32ShellIcons::StoreIcon (const std::wstring & key, std::shared_ptr<const
 
     if (m_cache.size() > s_kMaxCachedIcons)
     {
-        std::erase_if (m_cache, [] (const auto & entry) { return entry.first.find (L"*path:") != std::wstring::npos; });
+        std::erase_if (m_cache, [] (const auto & entry) { return entry.first.find (L"*path:") != std::wstring::npos
+                                                              || entry.first.find (L"*tape:") != std::wstring::npos; });
         m_failedAt.clear();
     }
 }
@@ -278,6 +297,65 @@ std::shared_ptr<const DxuiIconImage> Win32ShellIcons::GetForDiskImage (const std
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Win32ShellIcons::GetForTapeImage
+//
+//  The title goes where the recorder's cassette has it: across the label
+//  below the hubs, in the model's millimeters. The icon draws the cassette,
+//  99 mm wide, with a 1.5 mm margin each side, across its width.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::shared_ptr<const DxuiIconImage> Win32ShellIcons::GetForTapeImage (const std::wstring & title)
+{
+    constexpr float                       kAcrossMm      = 102.0f;
+    constexpr float                       kTitleHalfWMm  = 40.0f;   // from the cassette's center
+    constexpr float                       kTitleTopMm    = 4.0f;    // below the cassette's center
+    constexpr float                       kTitleBottomMm = 19.5f;
+    std::shared_ptr<const DxuiIconImage>  cassette       = GetForKind (Kind::TapeImage);
+    std::wstring                          key            = GetSizedKey (L"*tape:" + title);
+    auto                                  found          = m_cache.find (key);
+    std::shared_ptr<DxuiIconImage>        written;
+    HRESULT                               hr             = S_OK;
+    float                                 scale          = 0.0f;
+    float                                 center         = 0.0f;
+
+
+
+    if (cassette == nullptr || title.empty() || m_sizePx < s_kWrittenTapeFromPx)
+    {
+        return cassette;
+    }
+
+    if (found != m_cache.end())
+    {
+        return (found->second != nullptr) ? found->second : cassette;
+    }
+
+    scale   = (float) cassette->width / kAcrossMm;
+    center  = (float) cassette->width * 0.5f;
+    written = std::make_shared<DxuiIconImage>();
+
+    hr = m_inkPen.Begin (*cassette);
+
+    if (SUCCEEDED (hr))
+    {
+        InkWriter::WriteLarge (m_inkPen, title, center - kTitleHalfWMm * scale, center + kTitleTopMm * scale,
+                               2.0f * kTitleHalfWMm * scale, (kTitleBottomMm - kTitleTopMm) * scale);
+
+        hr = m_inkPen.End (*written);
+    }
+
+    StoreIcon (key, SUCCEEDED (hr) ? written : nullptr);
+
+    return SUCCEEDED (hr) ? written : cassette;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Win32ShellIcons::ForgetMissingPictures
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -356,7 +434,8 @@ bool Win32ShellIcons::HasThumbnail (const std::wstring & extension)
 
 void Win32ShellIcons::RunLoader()
 {
-    HRESULT  hrCom = CoInitializeEx (nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+    HRESULT       hrCom  = CoInitializeEx (nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+    ParentFolder  parent;
 
 
 
@@ -388,7 +467,7 @@ void Win32ShellIcons::RunLoader()
         }
         else if (request.thumbnail)
         {
-            HICON  thumbnail = LoadThumbnail (request.path, request.sizePx);
+            HICON  thumbnail = LoadThumbnail (parent, request.path, request.sizePx);
 
             image = Rasterize ((thumbnail != nullptr) ? thumbnail : LoadSized (request.path, false, request.sizePx, request.overlays, &overlay), request.sizePx, m_dpi);
         }
@@ -436,6 +515,9 @@ void Win32ShellIcons::RunLoader()
             PostMessageW (m_notifyHwnd, m_notifyMessage, 0, 0);
         }
     }
+
+    //  Released before COM is uninitialized on this thread.
+    parent = ParentFolder();
 
     if (SUCCEEDED (hrCom))
     {
@@ -894,9 +976,16 @@ std::shared_ptr<const DxuiIconImage> Win32ShellIcons::GetIconForPath (const std:
         return m_lastThumbnails.contains (path) ? m_lastThumbnails[path] : waiting;
     }
 
+    //  A tree folder that can't have a desktop.ini or a cloud state has the
+    //  icon of every plain folder, so the shell isn't asked about it.
+    if (!overlays && isDirectory && IsPlainFolder (path))
+    {
+        return GetForKind (Kind::Folder);
+    }
+
     //  A per-path icon is the slow kind; one by extension is quick, and the
     //  same for every file of its type.
-    if (!m_loaders.empty() && GetCacheKey (path, isDirectory).starts_with (L"*path:"))
+    if (!m_loaders.empty() && (!m_treeOnly || !overlays) && GetCacheKey (path, isDirectory).starts_with (L"*path:"))
     {
         return Queue (key, path, isDirectory, overlays);
     }
@@ -917,6 +1006,38 @@ std::shared_ptr<const DxuiIconImage> Win32ShellIcons::GetIconForPath (const std:
 
         return Remember (key, icon, overlay);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Win32ShellIcons::IsPlainFolder
+//
+//  The shell reads a folder's desktop.ini only when the folder is read-only
+//  or a system folder. A reparse point can be a cloud folder, and a drive's
+//  root has the drive's icon. A network folder isn't accessed at all.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Win32ShellIcons::IsPlainFolder (const std::wstring & path)
+{
+    DWORD  attributes = 0;
+
+
+
+    if (path.size() <= 3 || path[1] != L':' || PathResolver::IsNetworkPath (path))
+    {
+        return false;
+    }
+
+    attributes = GetFileAttributesW (path.c_str());
+
+    return attributes != INVALID_FILE_ATTRIBUTES
+        && (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0
+        && (attributes & (FILE_ATTRIBUTE_READONLY | FILE_ATTRIBUTE_SYSTEM | FILE_ATTRIBUTE_REPARSE_POINT)) == 0;
 }
 
 
@@ -1159,6 +1280,53 @@ std::shared_ptr<const DxuiIconImage> Win32ShellIcons::GetLinkBadge()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Win32ShellIcons::CreateItem
+//
+//  A file path's item, created from its folder's item. An encoded id, or a
+//  path without a folder, is parsed whole.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Win32ShellIcons::CreateItem (ParentFolder & parent, const std::wstring & path, REFIID iid, void ** outItem)
+{
+    HRESULT       hr     = S_OK;
+    size_t        slash  = path.find_last_of (L'\\');
+    bool          whole  = ShellItemId::IsEncoded (path) || slash == std::wstring::npos || slash + 1 == path.size();
+    std::wstring  folder = whole ? std::wstring() : path.substr (0, slash);
+
+
+
+    //  A backslash is added after a drive letter, so "C:" is not read as the
+    //  drive's current folder.
+    if (!folder.empty() && folder.back() == L':')
+    {
+        folder += L'\\';
+    }
+
+    if (!whole && (parent.item == nullptr || parent.path != folder))
+    {
+        parent = ParentFolder();
+
+        hr = SHCreateItemFromParsingName (folder.c_str(), nullptr, IID_PPV_ARGS (&parent.item));
+        CHR (hr);
+
+        parent.path = folder;
+    }
+
+    hr = whole ? ShellItemId::ToItem (path, iid, outItem)
+               : SHCreateItemFromRelativeName (parent.item.Get(), path.c_str() + slash + 1, nullptr, iid, outItem);
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Win32ShellIcons::LoadThumbnail
 //
 //  The shell's thumbnail, fitted into the square and set on its bottom
@@ -1168,7 +1336,7 @@ std::shared_ptr<const DxuiIconImage> Win32ShellIcons::GetLinkBadge()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HICON Win32ShellIcons::LoadThumbnail (const std::wstring & path, int sizePx)
+HICON Win32ShellIcons::LoadThumbnail (ParentFolder & parent, const std::wstring & path, int sizePx)
 {
     HRESULT                         hr       = S_OK;
     ComPtr<IShellItemImageFactory>  factory;
@@ -1189,7 +1357,7 @@ HICON Win32ShellIcons::LoadThumbnail (const std::wstring & path, int sizePx)
 
 
 
-    hr = ShellItemId::ToItem (path, IID_PPV_ARGS (&factory));
+    hr = CreateItem (parent, path, IID_PPV_ARGS (&factory));
     CHR (hr);
 
     hr = factory->GetImage (SIZE { sizePx, sizePx }, SIIGBF_THUMBNAILONLY, &thumb);
@@ -1502,10 +1670,32 @@ std::shared_ptr<const DxuiIconImage> Win32ShellIcons::GetForKind (Kind kind)
         return found->second;
     }
 
+    //  A partition is a disk with a slice pulled out, from this program's
+    //  resources, in the version for the surface.
+    if (kind == Kind::Partition)
+    {
+        key += m_isDarkSurface ? L":dark" : L":light";
+        found = m_cache.find (key);
+
+        if (found != m_cache.end())
+        {
+            return found->second;
+        }
+
+        return Remember (key, (HICON) LoadImageW (GetModuleHandleW (nullptr), MAKEINTRESOURCEW (m_isDarkSurface ? IDI_PARTITION_DARK : IDI_PARTITION_LIGHT),
+                                                  IMAGE_ICON, m_sizePx, m_sizePx, 0));
+    }
+
     //  A disk image has Casso's own floppy, from this program's resources.
     if (kind == Kind::DiskImage)
     {
         return Remember (key, (HICON) LoadImageW (GetModuleHandleW (nullptr), MAKEINTRESOURCEW (IDI_DISK_IMAGE), IMAGE_ICON, m_sizePx, m_sizePx, 0));
+    }
+
+    //  A tape recording is a compact cassette, from this program's resources.
+    if (kind == Kind::TapeImage)
+    {
+        return Remember (key, (HICON) LoadImageW (GetModuleHandleW (nullptr), MAKEINTRESOURCEW (IDI_TAPE_IMAGE), IMAGE_ICON, m_sizePx, m_sizePx, 0));
     }
 
     //  An Apple II on a link is an apple, from this program's resources, in

@@ -8,7 +8,10 @@
 #include "Ui/Chrome/CassoTheme.h"
 
 class ExplorerInspectorHost;
+class FilesystemChoices;
+class IBlockMapCache;
 class ICassoExplorerHost;
+class IHostDialogs;
 class IDiskInspectorHost;
 class IIntentChannel;
 
@@ -65,6 +68,17 @@ public:
         //  Repair's confirmation, once the window has the disk. A window
         //  with no repair ignores it.
         virtual void     RequestRepair   ()                                                                                     {}
+
+        //  Before the app exits: true when the window can close. A window
+        //  with unsaved edits comes to the front and prompts for them first.
+        virtual bool     ConfirmExit     ()                                                                                     { return true; }
+
+        //  When the app exits: the window is hidden and its work stopped
+        //  before the set releases it.
+        virtual void     Close           ()                                                                                     {}
+
+        //  A window opened for a comparison fills the screen.
+        virtual void     Maximize        ()                                                                                     {}
     };
 
     //  The functions for the window, the block mode window and the check
@@ -72,7 +86,10 @@ public:
     //  Casso, and the file access the windows read and save through. Each
     //  one left empty is the real one. describePath returns the name a block
     //  mode window's title has for a path, such as a card's partition, or
-    //  empty for the file's name.
+    //  empty for the file's name. `filesystemChoices` is Casso Explorer's
+    //  file system choice for each image, which Read as CP/M in a window sets.
+    //  `blockMaps` is where block mode's volume maps are saved. `dialogs` is
+    //  the app's dialogs, with Casso's disk image picker, or null for Windows'.
     struct Seams
     {
         std::function<std::unique_ptr<Window> ()>                      makeWindow;
@@ -84,6 +101,9 @@ public:
         IDiskFileIo                                                  * fileIo   = nullptr;
         ICassoExplorerHost                                           * explorer = nullptr;
         std::function<std::wstring (const std::wstring &)>             describePath;
+        FilesystemChoices                                            * filesystemChoices = nullptr;
+        IBlockMapCache                                               * blockMaps         = nullptr;
+        IHostDialogs                                                 * dialogs           = nullptr;
     };
 
     InspectorWindowSet (IImageWatcher & watcher, DiskInspectorPrefs & prefs, Seams seams = {});
@@ -101,6 +121,13 @@ public:
     void     SetTheme (const DxuiTheme & theme);
     void     CloseAll ();
     size_t   GetCount () const;
+
+    //  Whether the frame timer runs, which it does while any window is open.
+    bool     IsTimerRunning () const { return m_timer != 0; }
+
+    //  Before the app exits: each open window prompts for its unsaved
+    //  edits. False when the user cancels in any of them.
+    bool     ConfirmExit ();
 
     //  One frame: changed files read again, every window drawn, and closed
     //  windows released. The timer calls it; tests call it directly.
@@ -128,9 +155,11 @@ private:
         std::unique_ptr<ExplorerInspectorHost>  host;
         std::unique_ptr<Window>                 window;
         std::unique_ptr<IIntentChannel>         intents;
-        ULONGLONG                               changedMs = 0;
-        bool                                    isChanged = false;
-        bool                                    isClosed  = false;
+        ULONGLONG                               changedMs    = 0;
+        bool                                    isChanged    = false;
+        bool                                    isClosed     = false;
+        bool                                    isBlock      = false;
+        bool                                    isComparison = false;   // opened maximized for a comparison, so its placement isn't saved
     };
 
     static VOID CALLBACK  OnTimer (HWND hwnd, UINT message, UINT_PTR id, DWORD timeMs);
@@ -144,6 +173,10 @@ private:
     void     StartTimer    ();
     void     StopTimer     ();
 
+    //  A closing window's state into the saved state, all but the placement
+    //  for a window opened for a comparison.
+    void     SaveState     (const Entry & entry);
+
     //  Repair's copy in the window in place of the image, and selected in a
     //  Casso Explorer window.
     void     ShowRepairedCopy (Entry & entry, const std::wstring & path);
@@ -156,13 +189,14 @@ private:
     std::map<std::wstring, int>       m_folders;
     std::mutex                        m_changeLock;
     vector<std::wstring>              m_changes;
-    UINT_PTR                          m_timer       = 0;
-    bool                              m_isClockFast = false;   // timeBeginPeriod succeeded for the frame timer
+    UINT_PTR                          m_timer        = 0;
+    bool                              m_isClockFast  = false;  // timeBeginPeriod succeeded for the frame timer
+    bool                              m_isConfirming = false;  // ConfirmExit's prompts are open
     DxuiLightTheme                    m_lightTheme;
     DxuiDarkTheme                     m_darkTheme;
     CassoTheme                        m_cassoTheme;
     DxuiTheme                         m_otherTheme;
-    const DxuiTheme                 * m_theme       = &m_darkTheme;
+    const DxuiTheme                 * m_theme        = &m_darkTheme;
 
     static bool  IsWrappedBlockImage (const std::wstring & path);
 

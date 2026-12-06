@@ -2,6 +2,7 @@
 
 #include "CassoLink/LinkProgram.h"
 #include "CassoLink/CassoLinkCodec.h"
+#include "Machines/Apple2/Common/BlockBootBuilder.h"
 #include "Machines/Apple2/Common/DirectBootBuilder.h"
 #include "Assembler.h"
 #include "Cpu.h"
@@ -13,6 +14,7 @@
 #include "SlotFinder.s.h"
 #include "Capture.s.h"
 #include "Block.s.h"
+#include "RawWrite.s.h"
 #include "ThirteenSector.s.h"
 #include "VirtualDrive.s.h"
 #include "SosInterp.s.h"
@@ -444,6 +446,38 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  LinkProgram::BuildUniversalBlockBootDisk
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT LinkProgram::BuildUniversalBlockBootDisk (const LinkShimOptions & options, size_t blocks, std::vector<Byte> & outDisk)
+{
+    HRESULT            hr = S_OK;
+    std::vector<Byte>  payload;
+    std::string        refusal;
+    DirectBootSpec     spec;
+
+
+
+    hr = BuildUniversalPayload (options, payload);
+    CHR (hr);
+
+    spec.loadAddress  = kUniversalAddress;
+    spec.entryAddress = kUniversalAddress;
+
+    hr = BlockBootBuilder::Build (payload, spec, blocks, outDisk, refusal);
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  LinkProgram::BuildUniversalPayload
 //
 //  The stage at kUniversalAddress, then the 6551, W5100 and network shims at
@@ -584,17 +618,34 @@ std::string LinkProgram::GetCaptureModuleSource()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  LinkProgram::GetCaptureCardModuleSource
+//
+//  The same source, with CARD defined ahead of it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string LinkProgram::GetCaptureCardModuleSource()
+{
+    return "CARD = 1\n" + GetCaptureModuleSource();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  LinkProgram::BuildCaptureModule
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT LinkProgram::BuildCaptureModule (std::vector<Byte> & outModule, LinkChip chip, bool faults)
+HRESULT LinkProgram::BuildCaptureModule (std::vector<Byte> & outModule, LinkChip chip, bool faults, bool card)
 {
     std::string  errors;
 
 
 
-    return AssembleModule (GetCaptureModuleSource(), outModule, errors, chip, faults);
+    return AssembleModule (card ? GetCaptureCardModuleSource() : GetCaptureModuleSource(), outModule, errors, chip, faults);
 }
 
 
@@ -677,6 +728,40 @@ void LinkProgram::MakeSosBlockModule (std::vector<Byte> & outModule)
 
     outModule[kModuleCrcOffset]     = (Byte) (crc & 0xFF);
     outModule[kModuleCrcOffset + 1] = (Byte) (crc >> 8);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkProgram::GetRawWriteModuleSource
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string LinkProgram::GetRawWriteModuleSource()
+{
+    return std::string (reinterpret_cast<const char *> (s_kRawWriteModuleSource), sizeof (s_kRawWriteModuleSource) - 1);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkProgram::BuildRawWriteModule
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT LinkProgram::BuildRawWriteModule (std::vector<Byte> & outModule, LinkChip chip, bool faults)
+{
+    std::string  errors;
+
+
+
+    return AssembleModule (GetRawWriteModuleSource(), outModule, errors, chip, faults);
 }
 
 
@@ -798,33 +883,59 @@ Error:
 //  LinkProgram::BuildVirtualDrive
 //
 //  The driver is assembled a page apart, and a byte that differs is a high
-//  byte of one of its addresses, which the installer relocates.
+//  byte of one of its addresses, which the installer relocates. Both
+//  assemblies have zeros for the dial command and the network settings,
+//  which are copied in after.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT LinkProgram::BuildVirtualDrive (Byte speedControl, std::vector<Byte> & outFile, std::string & outErrors)
+HRESULT LinkProgram::BuildVirtualDrive (const LinkShimOptions & options, std::vector<Byte> & outFile, std::string & outErrors)
 {
-    HRESULT                                 hr      = S_OK;
-    std::string                             source  = GetVirtualDriveSource();
+    HRESULT                                 hr        = S_OK;
+    std::string                             source    = GetVirtualDriveSource();
+    std::string                             lines;
     std::vector<Byte>                       driver;
     std::vector<Byte>                       raised;
     std::vector<Byte>                       installer;
     std::vector<Byte>                       relocations;
+    std::vector<Byte>                       netcfg;
     std::unordered_map<std::string, Word>   symbols;
-    bool                                    sized   = false;
-    bool                                    fits    = false;
-    bool                                    shifted = true;
-    Word                                    slot    = 0;
+    std::unordered_map<std::string, Word>   installerSymbols;
+    const LinkNetworkConfig               & network   = options.network;
+    bool                                    w5100     = options.chip == LinkChip::W5100;
+    bool                                    supported = w5100 || options.chip == LinkChip::Acia;
+    bool                                    dials     = !w5100 && !options.dial.empty();
+    bool                                    dialFits  = options.dial.size() < kDialLength;
+    bool                                    slotted   = options.slot >= 1 && options.slot <= 7;
+    bool                                    known     = false;
+    bool                                    sized     = false;
+    bool                                    fits      = false;
+    bool                                    shifted   = true;
+    bool                                    placed    = false;
+    Byte                                    control   = 0;
+    Word                                    slot      = 0;
+    size_t                                  at        = 0;
 
 
 
     outFile.clear();
     outErrors.clear();
 
-    hr = Assemble (std::format ("DRIVER = 1\nDRVORG = ${:04X}\n", kDriverAddress) + source, kDriverAddress, LinkChip::Acia, driver, outErrors, false, &symbols);
+    CBREx (supported, HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED));
+
+    known = w5100 || GetSpeedControl (options.baud, control);
+    CBREx (known,    E_INVALIDARG);
+    CBREx (dialFits, E_INVALIDARG);
+    CBREx (slotted,  E_INVALIDARG);
+
+    lines = w5100 ? std::format ("NETPORT = {}\n", network.port)
+          : dials ? std::format ("DIALLEN = {}\n", options.dial.size() + 1)
+          : std::string();
+
+    hr = Assemble (std::format ("DRIVER = 1\nDRVORG = ${:04X}\n", kDriverAddress) + lines + source, kDriverAddress, options.chip, driver, outErrors, false, &symbols);
     CHR (hr);
 
-    hr = Assemble (std::format ("DRIVER = 1\nDRVORG = ${:04X}\n", kDriverAddress + 0x100) + source, (Word) (kDriverAddress + 0x100), LinkChip::Acia, raised, outErrors);
+    hr = Assemble (std::format ("DRIVER = 1\nDRVORG = ${:04X}\n", kDriverAddress + 0x100) + lines + source, (Word) (kDriverAddress + 0x100), options.chip, raised, outErrors);
     CHR (hr);
 
     sized = driver.size() == raised.size();
@@ -847,11 +958,36 @@ HRESULT LinkProgram::BuildVirtualDrive (Byte speedControl, std::vector<Byte> & o
     outErrors = shifted ? "" : "A byte of the driver assembled a page higher isn't one more.";
     CBREx (shifted, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
-    slot = (Word) (symbols["sltx"] - kDriverAddress);
+    if (dials)
+    {
+        at     = (size_t) (symbols["dvdial"] - kDriverAddress);
+        placed = at + options.dial.size() < driver.size();
+        CBREx (placed, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
-    hr = Assemble (std::format ("DRVLEN = {}\nRELOCN = {}\nSLTXOFF = {}\nSPEED = ${:02X}\n", driver.size(), relocations.size() / 2, slot, speedControl) + source,
-                   kInstallerAddress, LinkChip::Acia, installer, outErrors);
+        std::copy (options.dial.begin(), options.dial.end(), driver.begin() + (ptrdiff_t) at);
+    }
+
+    slot  = (Word) (symbols["sltx"] - kDriverAddress);
+    lines = std::format ("DRVLEN = {}\nRELOCN = {}\nSLTXOFF = {}\n", driver.size(), relocations.size() / 2, slot);
+    lines += w5100 ? std::format ("SLOT = {}\nNETPORT = {}\n", options.slot, network.port) : std::format ("SPEED = ${:02X}\n", control);
+
+    hr = Assemble (lines + source, kInstallerAddress, options.chip, installer, outErrors, false, &installerSymbols);
     CHR (hr);
+
+    if (w5100)
+    {
+        //  In the W5100's register order, from $0001.
+        netcfg.insert (netcfg.end(), network.gateway.begin(), network.gateway.end());
+        netcfg.insert (netcfg.end(), network.mask.begin(),    network.mask.end());
+        netcfg.insert (netcfg.end(), network.mac.begin(),     network.mac.end());
+        netcfg.insert (netcfg.end(), network.address.begin(), network.address.end());
+
+        at     = (size_t) (installerSymbols["netcfg"] - kInstallerAddress);
+        placed = at + netcfg.size() <= installer.size();
+        CBREx (placed, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+        std::copy (netcfg.begin(), netcfg.end(), installer.begin() + (ptrdiff_t) at);
+    }
 
     outFile = installer;
     outFile.insert (outFile.end(), driver.begin(), driver.end());
@@ -1169,7 +1305,8 @@ Error:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT LinkProgram::AssembleModule (const std::string & source, std::vector<Byte> & outBytes, std::string & outErrors, LinkChip chip, bool faults)
+HRESULT LinkProgram::AssembleModule (const std::string & source, std::vector<Byte> & outBytes, std::string & outErrors, LinkChip chip, bool faults,
+                                     std::unordered_map<std::string, Word> * outSymbols)
 {
     HRESULT                                 hr      = S_OK;
     std::vector<Byte>                       program;
@@ -1205,7 +1342,7 @@ HRESULT LinkProgram::AssembleModule (const std::string & source, std::vector<Byt
         imports += std::format ("p_{} = ${:04X}\n", name, symbols[name]);
     }
 
-    hr = Assemble (imports + source, kModuleAddress, chip, outBytes, outErrors, faults);
+    hr = Assemble (imports + source, kModuleAddress, chip, outBytes, outErrors, faults, outSymbols);
     CHR (hr);
 
     fits  = outBytes.size() > kModuleCrcStart && outBytes.size() <= kModuleLimit;
@@ -1221,4 +1358,70 @@ HRESULT LinkProgram::AssembleModule (const std::string & source, std::vector<Byt
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkProgram::GetProgramSymbols
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT LinkProgram::GetProgramSymbols (LinkChip chip, std::unordered_map<std::string, Word> & outSymbols)
+{
+    std::vector<Byte>  bytes;
+    std::string        errors;
+
+
+
+    outSymbols.clear();
+    return Assemble (GetProgramSource(), kProgramAddress, chip, bytes, errors, false, &outSymbols);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkProgram::GetShimSymbols
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT LinkProgram::GetShimSymbols (std::unordered_map<std::string, Word> & outSymbols)
+{
+    std::vector<Byte>  bytes;
+    std::string        errors;
+
+
+
+    outSymbols.clear();
+    return Assemble (GetShimSource(), kShimAddress, LinkChip::Acia, bytes, errors, false, &outSymbols);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkProgram::GetBlockModuleSymbols
+//
+//  The module's source has each program symbol with p_ ahead of it, so the
+//  symbols include those too.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT LinkProgram::GetBlockModuleSymbols (LinkChip chip, std::unordered_map<std::string, Word> & outSymbols)
+{
+    std::vector<Byte>  bytes;
+    std::string        errors;
+
+
+
+    outSymbols.clear();
+    return AssembleModule (GetBlockModuleSource(), bytes, errors, chip, false, &outSymbols);
 }

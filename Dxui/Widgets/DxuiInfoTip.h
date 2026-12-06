@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 #include "Core/IDxuiControl.h"
+#include "Widgets/DxuiInfoBar.h"
 #include "Widgets/DxuiTooltip.h"
 
 
@@ -14,7 +15,7 @@
 //
 //  A small "i" in a ring beside a setting. Its tooltip contains what the
 //  setting's own label has no room for. It is a tab stop. Hovering opens the
-//  tip after a dwell, until the pointer moves off. A click, Enter or Space
+//  tip at once, until the pointer moves off. A click, Enter or Space
 //  opens it at once and pins it, with no time limit: it is up until a click
 //  anywhere else, a change of focus, Escape, or a second click on the "i".
 //  It tracks the pointer without consuming any move, so it can sit beside a
@@ -41,9 +42,19 @@ public:
     //  whose own click toggles it.
     static void  CloseOpenOutside (POINT pointDip);
 
+    //  Close the pinned tip when the focus moves to any other control.
+    static void  CloseOpenUnlessFocused (IDxuiControl * focused);
+
     void  SetText      (const std::wstring & text) { m_text = text; }
+
+    //  How serious the tip is, with the same levels as an info banner. Info
+    //  is the gray "i"; a warning is the warning triangle in the warning
+    //  color, and an error the error mark in the error color.
+    void                   SetSeverity (DxuiInfoBar::Severity severity) { m_severity = severity; }
+    DxuiInfoBar::Severity  GetSeverity () const                            { return m_severity; }
+
+    bool  IsFocused    () const { return m_isFocused; }
     void  SetRect      (const RECT & rect)         { SetBounds (rect); }
-    void  SetDpi       (UINT dpi)                  { m_scaler.SetDpi (dpi); m_tooltip.SetDpi (dpi); }
     void  SetPopupHost (DxuiHwndSource * host)     { m_tooltip.SetPopupHost (host); }
     //  A grid under the text, one row of cells per row, its columns lined up.
     void  SetTable     (const std::vector<std::vector<std::wstring>> & rows) { m_tableRows = rows; }
@@ -61,7 +72,9 @@ public:
     std::wstring        GetAccessibleName () const override { return m_text; }
     DxuiAccessibleRole  GetAccessibleRole () const override { return DxuiAccessibleRole::Label; }
 
-    static constexpr const wchar_t *  kGlyph     = L"\xE946";              // Segoe MDL2 Info: "i" in a ring
+    static constexpr const wchar_t *  kGlyph        = L"\xE946";           // Segoe MDL2 Info: "i" in a ring
+    static constexpr const wchar_t *  kWarningGlyph = L"\xE7BA";           // Segoe MDL2 Warning: a triangle
+    static constexpr const wchar_t *  kErrorGlyph   = L"\xEA39";           // Segoe MDL2 ErrorBadge: an X in a ring
     static constexpr const wchar_t *  kGlyphFace = L"Segoe MDL2 Assets";
     static constexpr float            kGlyphDip  = 14.0f;
 
@@ -80,4 +93,6 @@ private:
     DxuiDpiScaler                           m_scaler;
     bool                                    m_isHovered = false;
     bool                                    m_isFocused = false;
+
+    DxuiInfoBar::Severity  m_severity = DxuiInfoBar::Severity::Info;
 };

@@ -315,6 +315,33 @@ namespace DebuggerTests
             Assert::IsTrue   (std::get<MemoryData> (reply.data).rows.at (0).bytes.at (0) == std::optional<Byte> (0x5A));
         }
 
+        //  LC1, LC2, AUXLC1 and AUXLC2 choose a language card bank, as MAIN
+        //  and AUX do, and AUX alone isn't taken from the front of AUXLC1.
+        TEST_METHOD (BankPrefix_LanguageCardWords)
+        {
+            Rig  rig;
+
+
+
+            rig.target.spaces = { { "LC1",    0xD000, 0xFFFF }, { "LC2",    0xD000, 0xFFFF },
+                                  { "AUXLC1", 0xD000, 0xFFFF }, { "AUXLC2", 0xD000, 0xFFFF } };
+
+            for (const char * word : { "LC1", "lc2", "AuxLc1", "AUXLC2" })
+            {
+                std::string  upper = word;
+
+
+
+                std::ranges::transform (upper, upper.begin(), [] (char c) { return (char) std::toupper ((unsigned char) c); });
+
+                rig.target.spaceSelections.clear();
+                rig.RunOk (std::format ("D {}:E000", word));
+                Assert::AreEqual (upper, rig.target.spaceSelections.at (0), TextEncoding::NarrowToWide (word).c_str());
+            }
+
+            rig.RunFails ("D LC1:0300", "illegal address");
+        }
+
         TEST_METHOD (BankPrefix_IllegalAddresses)
         {
             Rig  rig;

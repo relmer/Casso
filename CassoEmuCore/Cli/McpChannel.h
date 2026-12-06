@@ -72,6 +72,14 @@ public:
     //  stop not: the machine runs on as it does after the debugger's Go.
     void  Start    (const std::string & line, const std::string & mode, DWORD timeoutMs, McpChannelResult & result);
 
+    //  A line that doesn't start a run, such as a status poll, omitted from
+    //  the console's log of this client's calls.
+    void  Query    (const std::string & line, DWORD timeoutMs, McpChannelResult & result);
+
+    //  The tool called and its arguments as JSON text, for Casso's console.
+    //  Its reply isn't waited for.
+    bool  LogCall  (const std::string & tool, const JsonValue & arguments);
+
     bool  IsClosed () const;
 
     //  Whether the machine is paused, and where, by the hello record and
@@ -92,6 +100,7 @@ private:
     };
 
     Wait  ReadUntil   (DWORD timeoutMs, const IsWantedFn & isWanted, JsonValue & found);
+    bool  Send        (int64_t id, const std::string & request, DWORD timeoutMs, JsonValue & reply, McpChannelResult & result);
     void  ReadReply   (const JsonValue & reply, McpChannelResult & result);
     void  PauseAfter  (int64_t causeId, McpChannelResult & result);
 

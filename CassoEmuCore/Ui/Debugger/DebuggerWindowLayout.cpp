@@ -683,7 +683,7 @@ void DebuggerWindow::PaintTopLayer (IDxuiPainter & painter, IDxuiTextRenderer & 
     }
 
     m_dockSite->PaintSlidUnder (painter, theme);
-    DxuiWindow::PaintTopLayer  (painter, text, theme);
+    DxuiPanel::PaintTopLayer   (painter, text, theme);
     m_dockSite->PaintSlidOver  (painter, text, theme);
     PaintZoomPopup             (painter, text, theme);
 }

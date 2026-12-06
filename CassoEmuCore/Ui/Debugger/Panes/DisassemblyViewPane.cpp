@@ -128,10 +128,10 @@ void DisassemblyViewPane::CreateControls()
 
 
     m_list   = parent.CreateChild<DxuiListView>();
-    m_banner = parent.CreateChild<DxuiInfoBanner>();
+    m_banner = parent.CreateChild<DxuiInfoBar>();
     m_bar.Create();
 
-    m_banner->SetSeverity (DxuiInfoBanner::Severity::Info);
+    m_banner->SetSeverity (DxuiInfoBar::Severity::Info);
     m_banner->SetVisible  (false);
 
     m_find = std::make_unique<CodeViewFind> (*m_list, m_group.GetOptions(),

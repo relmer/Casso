@@ -25,7 +25,7 @@ class Win32RecycleBin
 public:
     explicit Win32RecycleBin (Win32ShellItemVerbs & verbs);
 
-    HRESULT  Recycle           (HWND owner, const std::vector<std::wstring> & paths);
+    HRESULT  Recycle           (HWND owner, const std::vector<std::wstring> & paths, bool hasPrompt);
     HRESULT  RestoreRecycled   (HWND owner, const std::vector<std::wstring> & paths);
     HRESULT  ListRecycled      (std::vector<IShellItemVerbs::RecycledItem> & outItems);
     HRESULT  RunRecycledVerb   (HWND owner, const std::vector<std::wstring> & ids, IShellItemVerbs::RecycledVerb verb);
@@ -46,7 +46,14 @@ public:
 
     static int64_t  ToUnixSeconds (const FILETIME & when);
 
+    //  The flags of a deletion to the Recycle Bin, with Windows' confirmation
+    //  or without it.
+    static DWORD    GetRecycleFlags (bool hasPrompt);
+
 private:
+    static void  RestoreForeground (HWND prior);
+    static bool  IsProgressOpen    ();
+
     friend class Win32ShellItemVerbs;
 
     Win32ShellItemVerbs  & m_verbs;

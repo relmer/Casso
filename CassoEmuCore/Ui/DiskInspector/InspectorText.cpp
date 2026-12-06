@@ -1,6 +1,8 @@
 #include "Pch.h"
 
 #include "Ui/DiskInspector/InspectorText.h"
+#include "Core/TextEncoding.h"
+#include "Devices/Disk/Stamp/FormatStampJson.h"
 #include "Core/UnicodeSymbols.h"
 #include "Devices/Disk/Inspector/Blocks/BlockInspectorModel.h"
 #include "Devices/Disk/Inspector/FindingFormatter.h"
@@ -18,6 +20,72 @@
 
 //  Between items on a line.
 static const std::wstring  s_kSeparator = std::wstring (L" ") + s_kpszMiddleDot + L" ";
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  InspectorText::BuildStampChips
+//
+//  One chip when the image's format stamp lists address or data prologs
+//  other than the standard ones. The marks themselves are in the preview's
+//  Format stamp section.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+vector<SummaryChip> InspectorText::BuildStampChips (const ImageDetails & image)
+{
+    vector<SummaryChip>  chips;
+    bool                 isAddressCustom = false;
+    bool                 isDataCustom    = false;
+
+
+
+    if (image.stampState != StampState::Readable)
+    {
+        return chips;
+    }
+
+    for (const StampTrack & track : image.stamp.tracks)
+    {
+        isAddressCustom = isAddressCustom || HasCustomMark (track.addressPrologs);
+        isDataCustom    = isDataCustom    || HasCustomMark (track.dataPrologs);
+    }
+
+    if (isAddressCustom || isDataCustom)
+    {
+        chips.push_back ({ SummaryChipKind::StampMarks,
+                           isAddressCustom && isDataCustom ? L"Uses nonstandard address and data marks"
+                         : isAddressCustom                 ? L"Uses nonstandard address marks"
+                         :                                   L"Uses nonstandard data marks",
+                           false });
+    }
+
+    return chips;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  InspectorText::HasCustomMark
+//
+//  Whether any prolog is other than D5 AA 96, D5 AA B5 or D5 AA AD.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool InspectorText::HasCustomMark (const vector<vector<Byte>> & prologs)
+{
+    static const vector<Byte>  kStandard[] = { { 0xD5, 0xAA, 0x96 }, { 0xD5, 0xAA, 0xB5 }, { 0xD5, 0xAA, 0xAD } };
+
+
+
+    return std::ranges::any_of (prologs, [] (const vector<Byte> & prolog) { return std::ranges::find (kStandard, prolog) == std::end (kStandard); });
+}
 
 
 
@@ -53,6 +121,11 @@ vector<SummaryChip> InspectorText::BuildChips (const DiskSummary & summary)
         if (summary.sectorsNotChecked > 0)
         {
             good += std::format (L", {} not checked", NumberFormat::FormatInteger (summary.sectorsNotChecked));
+        }
+
+        if (summary.sectorsUnverified > 0)
+        {
+            good += std::format (L", {} unverified", NumberFormat::FormatInteger (summary.sectorsUnverified));
         }
 
         chips.push_back ({ SummaryChipKind::SectorsGood, good, summary.badSectors > 0 });
@@ -109,27 +182,28 @@ vector<SummaryChip> InspectorText::BuildChips (const DiskSummary & summary)
 
 vector<SummaryChip> InspectorText::BuildBlockChips (const BlockInspectorModel & model)
 {
-    vector<SummaryChip>   chips;
-    const BlockMap      * map        = nullptr;
-    uint32_t              first      = 0;
-    uint32_t              inner      = 0;
-    int                   partitions = 0;
-    int                   used       = 0;
-    int                   crossed    = 0;
-    std::wstring          volume;
+    vector<SummaryChip>                 chips;
+    BlockInspectorModel::VolumeCounts   counts;
+    bool                                hasVolume  = false;
+    uint32_t                            first      = 0;
+    int                                 partitions = 0;
+    uint32_t                            blocks     = model.GetBlockCount();
+    std::wstring                        volume;
 
 
 
     for (const BlockBand & band : model.GetBands())
     {
-        if (!band.isMap)
+        //  A volume nested in a partition, such as DOS Master's, isn't one of
+        //  the image's partitions.
+        if (!band.isMap && !band.isNested)
         {
             first = partitions == 0 ? band.first : first;
             partitions++;
         }
     }
 
-    map = partitions <= 1 ? model.FindMap (first, inner) : nullptr;
+    hasVolume = partitions <= 1 && model.CountVolume (first, counts);
 
     if (partitions > 1)
     {
@@ -137,32 +211,34 @@ vector<SummaryChip> InspectorText::BuildBlockChips (const BlockInspectorModel & 
     }
     else
     {
-        chips.push_back ({ SummaryChipKind::Format, FormatFileSystem (map != nullptr ? map->fileSystem : BlockFileSystem::None), false });
+        chips.push_back ({ SummaryChipKind::Format, FormatFileSystem (counts.fileSystem), false });
     }
 
-    if (map != nullptr && !map->volumeName.empty())
+    if (hasVolume && !counts.volumeName.empty())
     {
-        volume = map->fileSystem == BlockFileSystem::ProDos || map->fileSystem == BlockFileSystem::Sos ? L"/" + map->volumeName : map->volumeName;
+        volume = counts.fileSystem == BlockFileSystem::ProDos || counts.fileSystem == BlockFileSystem::Sos ? L"/" + counts.volumeName : counts.volumeName;
         chips.push_back ({ SummaryChipKind::Volume, volume, false });
     }
 
-    chips.push_back ({ SummaryChipKind::Blocks, FormatCount (static_cast<int> (model.GetBlockCount()), L"block", L"blocks"), false });
-
-    if (map != nullptr && map->fileSystem != BlockFileSystem::None)
+    //  A ProDOS volume smaller than its image, such as a 140K volume in a
+    //  32 MB partition, is counted at its size.
+    if (hasVolume && (counts.fileSystem == BlockFileSystem::ProDos || counts.fileSystem == BlockFileSystem::Sos) &&
+        counts.blocks != 0 && counts.blocks < blocks)
     {
-        for (const BlockMapEntry & entry : map->blocks)
-        {
-            used    += entry.role != SectorRole::Free        ? 1 : 0;
-            crossed += entry.role == SectorRole::CrossLinked ? 1 : 0;
-        }
-
-        chips.push_back ({ SummaryChipKind::BlocksUsed, FormatCount (used, L"block used", L"blocks used"), false });
-        chips.push_back ({ SummaryChipKind::Files, FormatCount (static_cast<int> (std::ranges::count_if (map->entries, [] (const BlockFileEntry & entry) { return !entry.isDirectory; })), L"file", L"files"), false });
+        blocks = counts.blocks;
     }
 
-    if (crossed > 0)
+    chips.push_back ({ SummaryChipKind::Blocks, FormatCount (static_cast<int> (blocks), L"block", L"blocks"), false });
+
+    if (hasVolume && counts.fileSystem != BlockFileSystem::None)
     {
-        chips.push_back ({ SummaryChipKind::CrossLinked, FormatCount (crossed, L"cross-linked block", L"cross-linked blocks"), true });
+        chips.push_back ({ SummaryChipKind::BlocksUsed, FormatCount (counts.used, L"block used", L"blocks used"), false });
+        chips.push_back ({ SummaryChipKind::Files, FormatCount (counts.files, L"file", L"files"), false });
+    }
+
+    if (hasVolume && counts.fileSystem != BlockFileSystem::None && counts.crossed > 0)
+    {
+        chips.push_back ({ SummaryChipKind::CrossLinked, FormatCount (counts.crossed, L"cross-linked block", L"cross-linked blocks"), true });
     }
 
     return chips;
@@ -215,6 +291,90 @@ vector<SummaryChip> InspectorText::BuildChips (const DiskSummary & summary, File
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  InspectorText::BuildChips
+//
+////////////////////////////////////////////////////////////////////////////////
+
+vector<SummaryChip> InspectorText::BuildChips (const DiskAnalysis & analysis)
+{
+    vector<SummaryChip>  chips = BuildChips (analysis.summary, analysis.verdict);
+
+
+
+    AddFileSystemChip (analysis.fileMaps, chips);
+
+    return chips;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  InspectorText::FormatMapFileSystem
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring InspectorText::FormatMapFileSystem (MapFileSystem fileSystem)
+{
+    std::wstring  text;
+
+
+
+    switch (fileSystem)
+    {
+        case MapFileSystem::None:                         break;
+        case MapFileSystem::Dos33:  text = L"DOS 3.3";      break;
+        case MapFileSystem::ProDos: text = L"ProDOS";       break;
+        case MapFileSystem::Pascal: text = L"Apple Pascal"; break;
+        case MapFileSystem::Cpm:    text = L"CP/M";         break;
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  InspectorText::AddFileSystemChip
+//
+//  First, as a block image's file system is. A disk with two file systems,
+//  such as DOS 3.3 and ProDOS, has both in the one chip: "DOS 3.3 + ProDOS".
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void InspectorText::AddFileSystemChip (const vector<FileMap> & fileMaps, vector<SummaryChip> & ioChips)
+{
+    std::wstring  text;
+
+
+
+    for (const FileMap & map : fileMaps)
+    {
+        std::wstring  name = FormatMapFileSystem (map.fileSystem);
+
+        if (!name.empty() && text.find (name) == std::wstring::npos)
+        {
+            text += (text.empty() ? L"" : L" + ") + name;
+        }
+    }
+
+    if (!text.empty())
+    {
+        ioChips.insert (ioChips.begin(), { SummaryChipKind::FileSystemName, text, false });
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  InspectorText::FormatFileSystem
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -236,6 +396,54 @@ std::wstring InspectorText::FormatFileSystem (BlockFileSystem fileSystem)
     }
 
     return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  InspectorText::MakeReadAsCpmChip
+//
+////////////////////////////////////////////////////////////////////////////////
+
+SummaryChip InspectorText::MakeReadAsCpmChip()
+{
+    SummaryChip  chip;
+
+
+
+    chip.kind   = SummaryChipKind::ReadAsCpm;
+    chip.text   = L"Read as CP/M";
+    chip.isInfo = true;
+
+    return chip;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  InspectorText::MakeReadAsCpmTitleChip
+//
+//  The same chip for the caption, after the title, with its tip.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiTitleChip InspectorText::MakeReadAsCpmTitleChip()
+{
+    DxuiTitleChip  chip;
+
+
+
+    chip.text = MakeReadAsCpmChip().text;
+    chip.tip  = kpszReadAsCpmTip;
+    chip.kind = DxuiTitleChipKind::Info;
+
+    return chip;
 }
 
 
@@ -429,7 +637,8 @@ std::wstring InspectorText::FormatTrackLine (const TrackAnalysis * track)
              + NumberFormat::FormatInteger (track->framed.nibbles.size()) + L" nibbles" + s_kSeparator
              + (track->sectorsFound > 0
                 ? FormatCount (track->sectorsFound, L"sector", L"sectors") +
-                  (track->sectorsFound > track->sectorsGood ? std::format (L", {} bad", track->sectorsFound - track->sectorsGood) : std::wstring())
+                  (track->sectorsBad > 0 ? std::format (L", {} bad", track->sectorsBad) : std::wstring()) +
+                  (track->sectorsUnverified > 0 ? std::format (L", {} unverified", track->sectorsUnverified) : std::wstring())
                 : std::wstring (L"no standard sectors"));
 
         if (track->framed.isFlux)
@@ -518,6 +727,7 @@ std::wstring InspectorText::FormatSectorTooltip (const AnalyzedSector & sector, 
         case SectorState::BadAddress:  text += L"\nAddress field checksum error"; break;
         case SectorState::BadData:     text += L"\nData field checksum error";    break;
         case SectorState::NoDataField: text += L"\nNo data field";                break;
+        case SectorState::Unverified:  text += L"\nUnverified";                   break;
         default:                                                                    break;
     }
 
@@ -650,41 +860,55 @@ HeaderItem HeaderItem::MakeResult (LPCWSTR label, const std::wstring & value)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  InspectorText::BuildSectorHeader
-//
-//  The Sector data header (FR-040): the sector, its address fields, both
-//  results and the encoding, and on a 16-sector track the DOS-order sector index and
-//  ProDOS block it has under the standard skew.
+//  HeaderItem::MakeCheck
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-vector<HeaderItem> InspectorText::BuildSectorHeader (const AnalyzedSector & sector, const TrackAnalysis & track)
+HeaderItem HeaderItem::MakeCheck (LPCWSTR label, bool isPresent, bool isChecked, bool isGood)
 {
-    const LocatedField &  address = track.fields[sector.addressField];
-    vector<HeaderItem>    items;
-    std::wstring          dataResult;
+    LPCWSTR     mark = !isPresent ? s_kpszEmptySet : !isChecked ? L"?" : isGood ? s_kpszCheckMark : s_kpszBallotX;
+    HeaderItem  item = { L"", std::wstring (mark) + L" " + label };
+
+
+
+    if (isPresent && isChecked && !isGood)
+    {
+        item.badStart  = 0;
+        item.badLength = item.value.size();
+    }
+
+    return item;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  InspectorText::BuildSectorHeader
+//
+//  The Sector data header's lines (FR-040): the sector, its volume and its
+//  encoding; its address and data checks; and where the file system puts
+//  it, as a ProDOS or Pascal block or a DOS 3.3 sector under the standard
+//  skew. A disk without one of those file systems has no third line.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+SectorHeader InspectorText::BuildSectorHeader (const AnalyzedSector & sector, const TrackAnalysis & track, MapFileSystem fileSystem)
+{
+    const LocatedField &  address  = track.fields[sector.addressField];
+    SectorHeader          lines;
     std::wstring          trackText;
     HeaderItem            location;
+    bool                  isSkewed = sector.kind == DiskFieldKind::Sixteen && sector.dosOrderIndex >= 0;
 
 
 
-    if (sector.dataField < 0)
-    {
-        dataResult = L"Missing";
-    }
-    else if (!sector.isDataCheck)
-    {
-        dataResult = L"Not checked";
-    }
-    else
-    {
-        dataResult = sector.isDataGood ? L"Good" : L"Bad";
-    }
-
-    //  The track in the address field is in the error color when it is neither
-    //  whole track the record is read as.
-    trackText = std::format (L"track {}", address.track);
-    location  = { L"Address field", std::format (L"{}, sector {}", trackText, InspectorFormat::FormatSector (sector.sector)) };
+    //  The track is in the error color when it is neither whole track the
+    //  record is read as.
+    trackText = std::format (L"Track {}", address.track);
+    location  = { L"", std::format (L"{}, sector {}", trackText, InspectorFormat::FormatSector (sector.sector)) };
 
     if (address.track != track.context.physicalTrack && address.track != track.context.alsoTrack)
     {
@@ -692,19 +916,23 @@ vector<HeaderItem> InspectorText::BuildSectorHeader (const AnalyzedSector & sect
         location.badLength = trackText.size();
     }
 
-    items.push_back (location);
-    items.push_back ({ L"Volume",   std::to_wstring (address.volume) });
-    items.push_back (HeaderItem::MakeResult (L"Address checksum", !sector.isAddressCheck ? L"Not checked" : (sector.isAddressGood ? L"Good" : L"Bad")));
-    items.push_back (HeaderItem::MakeResult (L"Data", dataResult));
-    items.push_back ({ L"Encoding", sector.kind == DiskFieldKind::Sixteen ? L"6-and-2" : L"5-and-3" });
+    lines[0].push_back (location);
+    lines[0].push_back ({ L"Volume", std::to_wstring (address.volume) });
+    lines[0].push_back ({ L"", sector.kind == DiskFieldKind::Sixteen ? L"6-and-2" : L"5-and-3" });
 
-    if (sector.kind == DiskFieldKind::Sixteen && sector.dosOrderIndex >= 0)
+    lines[1].push_back (HeaderItem::MakeCheck (L"Address", true, sector.isAddressCheck, sector.isAddressGood));
+    lines[1].push_back (HeaderItem::MakeCheck (L"Data", sector.dataField >= 0, sector.isDataCheck, sector.isDataGood));
+
+    if (isSkewed && (fileSystem == MapFileSystem::ProDos || fileSystem == MapFileSystem::Pascal))
     {
-        items.push_back ({ L"DOS-order sector index", InspectorFormat::FormatSector (sector.dosOrderIndex) });
-        items.push_back ({ L"ProDOS block",   std::format (L"{} ({} half)", sector.prodosBlock, sector.prodosHalf == 0 ? L"first" : L"second") });
+        lines[2].push_back ({ L"Block", std::format (L"{}, {} half", sector.prodosBlock, sector.prodosHalf == 0 ? L"first" : L"second") });
+    }
+    else if (isSkewed && fileSystem == MapFileSystem::Dos33)
+    {
+        lines[2].push_back ({ L"DOS sector", InspectorFormat::FormatSector (sector.dosOrderIndex) });
     }
 
-    return items;
+    return lines;
 }
 
 

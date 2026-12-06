@@ -34,7 +34,7 @@ enum class AppMessage : UINT
     ShellHeldInputRead       = WM_APP + 0x2F,
     ShellConfirmProjectMerge = WM_APP + 0x30,
     ShellPasteText           = WM_APP + 0x40,
-    ShellHardDiskImage       = WM_APP + 0x4E,   // a hard disk's new image, from the CPU thread to the UI thread to be saved
+    ShellHardDiskImage       = WM_APP + 0x55,   // a hard disk's new image, from the CPU thread to the UI thread to be saved
 
     ExplorerReply            = WM_APP + 0x31,
     ExplorerFolderChanged    = WM_APP + 0x32,
@@ -60,8 +60,13 @@ enum class AppMessage : UINT
     ExplorerThumbnail        = WM_APP + 0x47,   // a disk image's thumbnail is built, posted to the Explorer window
     ExplorerCardProgress     = WM_APP + 0x48,   // a storage card's initialize reported progress or ended, posted to the Explorer window
     ExplorerElevation        = WM_APP + 0x49,   // sent before the storage card broker starts: wParam bool * for OK, lParam the card's name
-    ExplorerCardArrivals     = WM_APP + 0x4A,   // images an A2Pico doesn't read were copied to its card, posted to the Explorer window
     ExplorerPicturesReady    = WM_APP + 0x4B,   // a disk image was booted and its picture made, posted to each Explorer window
     ExplorerVolumeFacts      = WM_APP + 0x4C,   // an image's file system and volume name were read, posted to the Explorer window
-    ExplorerCardWrite        = WM_APP + 0x4D,   // sent before a write to a storage card: wParam bool * for OK, lParam the question
+    ExplorerAssocChanged     = WM_APP + 0x4E,   // the shell's notice that a file association changed, sent to the Explorer window
+    ExplorerFileSystemCheck  = WM_APP + 0x4F,   // an image's file system was checked, posted to the Explorer window
+    ExplorerTreeIcons        = WM_APP + 0x50,   // the tree's icons were read, posted to the Explorer window
+    ExplorerSpinnerFrame     = WM_APP + 0x54,   // a screen refresh while a tab's spinner turns
+    ExplorerPasteDone        = WM_APP + 0x51,   // a paste into a PC folder finished: lParam the ExplorerClipboard::PendingPaste *
+    ExplorerCardRead         = WM_APP + 0x52,   // an A2Pico card's drives and images were read for the card infobar
+    BlockJobFinished         = WM_APP + 0x53,   // a block inspector job's work ended, posted to its window
 };

@@ -107,8 +107,8 @@ void DiskInspectorWindow::SetZoom (double zoom)
 
     if (GetHwnd() != nullptr && GetWindowRect (GetHwnd(), &window))
     {
-        SetMinSizeDip ({ static_cast<LONG> (std::min (std::lround (kMinWidthDip  * std::max (1.0, m_zoom)), std::lround ((window.right - window.left) / scale))),
-                         static_cast<LONG> (std::min (std::lround (kMinHeightDip * std::max (1.0, m_zoom)), std::lround ((window.bottom - window.top) / scale))) });
+        GetSizer().SetMinSizeDip ({ static_cast<LONG> (std::min (std::lround (kMinWidthDip  * std::max (1.0, m_zoom)), std::lround ((window.right - window.left) / scale))),
+                                    static_cast<LONG> (std::min (std::lround (kMinHeightDip * std::max (1.0, m_zoom)), std::lround ((window.bottom - window.top) / scale))) });
     }
 
     Layout (m_boundsDip, m_session.hostScaler);
@@ -129,11 +129,10 @@ void DiskInspectorWindow::SetZoom (double zoom)
 
 bool DiskInspectorWindow::FitsZoom (double zoom)
 {
-    static constexpr int  kHeaderLines = 3;
 
 
 
-    DxuiDpiScaler  zoomed;
+    DxuiDpiScaler  zoomed  = m_session.hostScaler.Zoomed ((float) zoom);
     int            menus   = m_menus->GetHeightPx (m_session.hostScaler);
     int            status  = m_statusBand->GetHeightPx (m_session.hostScaler);
     RECT           content = { m_boundsDip.left, m_boundsDip.top + menus, m_boundsDip.right, m_boundsDip.bottom - status };
@@ -146,13 +145,12 @@ bool DiskInspectorWindow::FitsZoom (double zoom)
         return true;
     }
 
-    zoomed.SetDpi (static_cast<UINT> (std::lround (m_session.hostScaler.GetDpi() * zoom)));
     LayoutContent (content, zoomed);
 
     room = m_session.views.sectors->GetBounds();
 
     return room.right - room.left >= SectorsView::GetFullWidthPx (zoomed) &&
-           room.bottom - room.top >= zoomed.ToPx (kHeaderLines * SectorsView::kHeaderDip + 16 * SectorsView::kRowDip);
+           room.bottom - room.top >= zoomed.ToPx (SectorsView::kHeaderLines * SectorsView::kHeaderDip + 16 * SectorsView::kRowDip);
 }
 
 
@@ -177,7 +175,7 @@ DxuiMessageResult DiskInspectorWindow::OnRButtonUp (WPARAM wParam, LPARAM lParam
 
     UNREFERENCED_PARAMETER (wParam);
 
-    if (m_session.views.platter->IsDragging())
+    if (m_session.GetActivePlatter()->IsDragging())
     {
         ReleaseCapture();
 
@@ -185,7 +183,7 @@ DxuiMessageResult DiskInspectorWindow::OnRButtonUp (WPARAM wParam, LPARAM lParam
         ev.button      = DxuiMouseButton::Right;
         ev.positionDip = { static_cast<short> (LOWORD (lParam)), static_cast<short> (HIWORD (lParam)) };
 
-        (void) m_session.views.platter->OnMouse (ev);
+        (void) m_session.GetActivePlatter()->OnMouse (ev);
 
         result = DxuiMessageResult::Handled;
         Invalidate();

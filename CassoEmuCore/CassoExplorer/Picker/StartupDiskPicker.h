@@ -43,6 +43,9 @@ public:
     //  The 140K masters offered: the Apple /// System Utilities disk on a
     //  machine that boots SOS, and the DOS 3.3 and ProDOS masters elsewhere.
     static std::vector<AssetBootstrap::StockBootDisk>  GetMasters (bool bootsSos);
+    //  Every stock and demo disk, for a window that isn't for one drive.
+    static std::vector<StockDiskRow>  GetEveryStockDisk    ();
+    static std::vector<StockDiskRow>  GetEveryDemoDisk     (IDiskFileIo & fileIo);
 
     //  Where the 800K stock disk is saved once it is built.
     static std::filesystem::path      GetStockDisk800KPath ();

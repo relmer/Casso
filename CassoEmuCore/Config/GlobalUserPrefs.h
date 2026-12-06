@@ -52,10 +52,24 @@ struct GlobalUserPrefs
     // theme, flat or desk scene.
     bool         autoHideDrives      = false;
 
+    // The status bar along the bottom of the window.
+    bool         showStatusBar       = true;
+
+    // The //c's switch bar under the drives. Only a machine with case switches
+    // has one.
+    bool         showSwitchBar       = true;
+
+    // Whether Casso Explorer has been opened, which stops its toolbar
+    // button's sparkle.
+    bool         explorerButtonTried = false;
+
     // Where the floppy drives and the hard disks go: "auto", "desk" or
     // "bar" (DeskDrivePlan::ParsePlace).
     std::string  deskFloppies        = "auto";
     std::string  deskHardDisks       = "auto";
+
+    // The cassette recorder is in the drive dock rather than on the desk.
+    bool         recorderInDock      = false;
 
     // Two floppies on the desk stack beside the monitor rather than under it.
     bool         deskFloppyPairBeside = false;

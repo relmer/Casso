@@ -70,6 +70,10 @@ public:
     bool            IsMachineC     () const { return m_deskSceneMachineIsC; }
     DeskDriveModel  GetFloppyModel () const { return m_deskSceneFloppy; }
 
+    // Resets the view, as Ctrl+0 does, when the next replan finds the drives
+    // changed. Called from the CPU thread when the machine is rebuilt.
+    void  ResetViewOnReplan () { m_resetViewOnReplan = true; }
+
     // Whether the fullscreen strip, summoned by its hotkey in Mouse mode, has
     // the guest mouse turned off.
     bool  IsGuestMouseSuppressed () const { return m_stripSuppressGuestMouse; }
@@ -89,6 +93,7 @@ public:
     bool                                     IsClassOnDesk          (DeskDriveClass driveClass) const;
     void                                     ToggleClassOnDesk      (DeskDriveClass driveClass);
     void                                     ToggleFloppyPairBeside ();
+    void                                     ToggleRecorderOnDesk   ();
 
     // The option to move the floppies beside the monitor is in the menus
     // while two Disk II drives are under it and the drives are not
@@ -98,8 +103,12 @@ public:
     // The Disk II drives the machine has, on the desk or not.
     int   CountDiskIiDrives () const;
 
-    // Whether the desk plan puts any of the machine's drives on the drive bar.
+    // Whether the desk plan puts any of the machine's drives on the drive
+    // bar, or the recorder is docked there.
     bool  AreDrivesOnBar    () const;
+
+    // Whether the auto-hide strip is on the screen, at any point of its slide.
+    bool  IsStripShowing    () const { return m_stripRectPx.bottom > m_stripRectPx.top; }
 
     // Whether a drive was active within `windowCycles` of `now`: a hard disk
     // after a command, a 3.5-inch drive while its motor runs.
@@ -180,6 +189,7 @@ public:
     // compass repeats or its hint fades.
     void  SyncDeviceVisuals  (bool badgeMoved);
     void  TickStrip          (bool anyDriveLive);
+    void  PlaceStripSlide    (int64_t nowMs);
     bool  TickCompass        (int64_t nowMs);
     bool  WantsAnimationTick () const;
 
@@ -381,18 +391,24 @@ public:
     // Re-hangs the mounted-image basename strip under each projected drive.
     // The desk's baked labels: the two drives' names, the recorder's tape
     // name, its counter, the name of the key under the pointer, the title on
-    // the cassette, the name of the drive under the pointer, and the two
-    // drives' info icons, which are last.
-    static constexpr size_t  s_kSceneLabelCount    = 9;
+    // the cassette, the name of the drive under the pointer, the two drives'
+    // info icons, the two drives' captions, and each extra drive's disk name
+    // and caption.
+    static constexpr int     s_kSceneTapeNameCell     = 2;
+    static constexpr int     s_kSceneCounterCell      = 3;
+    static constexpr int     s_kSceneKeyCell          = DeskScene::kTipLabel;
+    static constexpr int     s_kSceneCassetteCell     = 5;   // the title written on the cassette itself
+    static constexpr int     s_kSceneHoverCell        = 6;   // on the face of the drive under the pointer
+    static constexpr int     kSceneInfoIconCell       = 7;   // drive 0's info icon; drive 1's is the next cell
+    static constexpr int     s_kSceneCaptionCell      = 9;   // drive 0's caption; drive 1's is the next cell
+    static constexpr int     s_kSceneExtraNameCell    = DeskScene::kFirstExtraLabel;
+    static constexpr int     s_kSceneExtraCaptionCell = s_kSceneExtraNameCell + kMaxDeskExtras;
+    static constexpr size_t  s_kSceneLabelCount       = (size_t) (s_kSceneExtraCaptionCell + kMaxDeskExtras);
 
     // The Disk II drives the desk has room for.
-    static constexpr int     s_kDeskDiskIiMax      = 2;
-    static constexpr int     s_kSceneTapeNameCell  = 2;
-    static constexpr int     s_kSceneCounterCell   = 3;
-    static constexpr int     s_kSceneKeyCell       = DeskScene::kTipLabel;
-    static constexpr int     s_kSceneCassetteCell  = 5;   // the title written on the cassette itself
-    static constexpr int     s_kSceneHoverCell     = 6;   // on the face of the drive under the pointer
-    static constexpr int     kSceneInfoIconCell    = 7;   // drive 0's info icon; drive 1's is the next cell
+    static constexpr int     s_kDeskDiskIiMax         = 2;
+
+    static bool  IsSceneIconCell (int cell) { return cell >= kSceneInfoIconCell && cell < s_kSceneCaptionCell; }
 
     // The Apple ///'s built-in drive slot, from the left of the machine's
     // front, in model millimeters.
@@ -413,39 +429,7 @@ public:
         LONG  widthPx  = 0;
     };
 
-    // The cassette title's pen: a handwriting face that ships with Windows 10
-    // and later, in ballpoint blue, with no halo -- it is ink on paper, not a
-    // caption. The text is sized down to fit the label rather than cut.
-    static constexpr const wchar_t *  s_kpszCassetteInkFace     = L"Ink Free";
-    static constexpr uint32_t         s_kCassetteInkArgb        = 0xFF101A5C;
-    static constexpr float            s_kCassetteInkHeightRatio = 0.85f;  // of a row's height
-    static constexpr LONG             s_kCassetteCellTall       = 4;      // the title's cell, in name strips: two rows of writing
-
-    // How far each written letter strays, as fractions: its size, its rise
-    // off the line (of the letter height), its spacing, its lean (as the
-    // tangent of the slant), and how much lighter the ink can come out; and
-    // how often a letter is pressed harder, drawn heavier.
-    static constexpr float            s_kInkSizeWobble          = 0.10f;
-    static constexpr float            s_kInkRiseWobble          = 0.08f;
-    static constexpr float            s_kInkSpaceWobble         = 0.18f;
-    static constexpr float            s_kInkSlantWobble         = 0.14f;
-    static constexpr float            s_kInkPressWobble         = 0.25f;
-    static constexpr float            s_kInkHeavyShare          = 0.3f;
-    static constexpr float            s_kInkHeavyOffset         = 0.03f;  // of the letter size, between a heavy letter's two strokes
-    static constexpr float            s_kCassetteInkRoom        = 0.9f;   // of the width, before a title goes to two rows
-    static constexpr float            s_kInkSpaceEm             = 0.4f;   // a space between words, at the least
-
-    // One written letter, as PaintHandwritten lays it out.
-    struct InkGlyph
-    {
-        wchar_t  ch      = 0;
-        float    size    = 0.0f;
-        float    rise    = 0.0f;
-        float    advance = 0.0f;
-        float    slant   = 0.0f;
-        float    ink     = 1.0f;
-        bool     isHeavy = false;
-    };
+    static constexpr LONG  s_kCassetteCellTall = 4;  // the cassette title's cell, in name strips: two rows of writing
 
     void   SyncSceneDriveLabels   ();
     bool   UpdateSceneLabelHover  (int x, int y, int64_t nowMs);
@@ -459,7 +443,10 @@ public:
     int          GetSceneLabelHalfWidthPx (const DeskSceneComposition & comp);
     bool         TryMakeCassetteTitleQuad (const DeskSceneComposition & comp, const SIZE & cellPx, float corners[4][3]);
     bool         TryMakeHoverLabelQuad    (const DeskSceneComposition & comp, const SIZE & cellPx, float corners[4][3]);
-    std::wstring GetHoverLabelText        () const;
+    bool         GetExtraLabelAnchor      (const DeskSceneComposition & comp, int extra, float outAnchor[3]) const;
+    bool         TryMakeDriveRowQuad      (const DeskSceneComposition & comp, bool isExtra, int index, int row,
+                                           const SIZE & size, int gapPx, int offsetXPx, float corners[4][3], int dropPx = 0) const;
+    void         SetSceneCaptionNames     (const DeskSceneComposition & comp, std::array<std::wstring, s_kSceneLabelCount> & names) const;
 
     // Splits a drive's name strip between the name and the info icon after
     // it, with the 2D widget's rule: centered together when the name fits,
@@ -502,21 +489,6 @@ public:
     static LONG GetSceneLabelCellTopPx    (int cell, const SIZE & cellPx);
     static LONG GetSceneLabelCellHeightPx (int cell, const SIZE & cellPx);
     LONG        GetSceneLabelCellWidthPx  (int cell, const SIZE & cellPx) const;
-
-    static void  PaintHandwritten (IDxuiTextRenderer & text, const std::wstring & name, float top,
-                                   float width, float height);
-    static void  LayOutInk        (IDxuiTextRenderer & text, const std::wstring & name, float basePx,
-                                   uint32_t & seed, std::vector<InkGlyph> & glyphs);
-    static float GetInkWidth      (const std::vector<InkGlyph> & glyphs);
-    static void  SplitInk         (const std::vector<InkGlyph> & glyphs, std::vector<InkGlyph> & first,
-                                   std::vector<InkGlyph> & second);
-    static void  FillInk          (const std::vector<InkGlyph> & glyphs, float width, std::vector<InkGlyph> & first,
-                                   std::vector<InkGlyph> & second);
-    static void  FitInk           (IDxuiTextRenderer & text, std::vector<InkGlyph> & row, float width,
-                                   float basePx, uint32_t & seed);
-    static void  DrawInkRow       (IDxuiTextRenderer & text, const std::vector<InkGlyph> & row, float top,
-                                   float width, float height);
-    static float NextWobble       (uint32_t & seed);
 
     // Retires both quads, for a theme or a presentation that draws no scene
     // drives at all.
@@ -566,7 +538,8 @@ private:
     HRESULT  RenderClippedStrip   (ID3D11RenderTargetView * rtv);
 
     // Crops the flat drive and recorder widgets' text; null clears it.
-    void     SetFlatStripTextClip (const RECT * clipPx);
+    void     SetFlatStripTextClip     (const RECT * clipPx);
+    void     PlaceFullscreenStatusBar (bool isStripRunning);
 
     EmulatorShell  & m_shell;
 
@@ -606,6 +579,7 @@ private:
     DeskDriveModel                   m_deskSceneFloppy     = DeskDriveModel::DiskII;
     std::vector<DeskDrivePlacement>  m_drivePlan;
     int                              m_plannedDiskIiCount  = -1;
+    std::atomic<bool>                m_resetViewOnReplan   = false;
     std::vector<DeskDrive>           m_plannedDrives;
     bool                             m_floppyPairMovable   = false;
     int                              m_deskSceneDebug      = 0;   // CASSO_SCENE_DEBUG: 1=layout rects, 2=+calibration texture
@@ -750,7 +724,6 @@ private:
     POINT                    m_sceneOrbitStartPx  = {};
     float                    m_sceneOrbitStartYaw = 0.0f;
     float                    m_sceneOrbitStartPit = 0.0f;
-    int64_t                  m_sceneOrbitTapMs    = 0;
 
     // Touch gesture tracking. Windows reports a pinch as an ABSOLUTE
     // separation between the two fingers and a pan as an ABSOLUTE point, so

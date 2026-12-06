@@ -15,6 +15,8 @@
 
 
 
+static constexpr int    s_kCirclePieces     = 8;
+static constexpr int    s_kIssueSamples     = 16;      // points along each issue box FitIssues fits
 static constexpr float  s_kIndexMarkDip     = 10.0f;
 static constexpr float  s_kIndexLabelDip    = 36.0f;
 static constexpr float  s_kIndexStepDip     = 6.0f;
@@ -36,11 +38,19 @@ static constexpr float  s_kTickMinDip       = 3.0f;
 static constexpr float  s_kBitMinDip        = 9.0f;
 static constexpr float  s_kNibbleSeenDip    = 1.0f;
 static constexpr float  s_kBitRowEm         = 0.8f;
+static constexpr uint32_t  s_kShadowArgb       = 0xFF101418u;
+static constexpr float     s_kStackEm          = 0.6f;
+static constexpr uint32_t  s_kChangedBitAlpha = 0xA0000000u;
 static constexpr double s_kFineRatio        = 1.25;
 static constexpr double s_kMinStepRatio     = 1.2;
+static constexpr double s_kMaxStepRatio     = 1.5;     // the widest step between two zoom stops
 static constexpr double s_kTypicalCells     = 51200.0;
 static constexpr uint32_t s_kZeroBitAlpha   = 0x70000000u;
 static constexpr float  s_kTickShare        = 0.3f;
+
+//  How far from a ring's color toward its contrasting ink a value on a ring
+//  other than the selected track's is drawn while differences are marked.
+static constexpr float  s_kMutedInkShare = 0.35f;
 static constexpr double s_kTwoPi            = 6.283185307179586;
 static constexpr uint32_t s_kSelectionAlpha = 0x60000000u;
 static constexpr float    s_kHeadEyeDip      = 14.0f;
@@ -128,6 +138,35 @@ void PlatterView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const
             PaintIndexLabel (painter, text, theme, view);
         }
 
+        painter.SetClipRect (hadClip ? &oldClip : nullptr);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PlatterView::PaintSweep
+//
+//  The selection's band and outline, clipped to the view as Paint is.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PlatterView::PaintSweep (IDxuiPainter & painter, const IDxuiTheme & theme)
+{
+    PlatterPlacement  view    = MakeView();
+    RECT              oldClip = {};
+    bool              hadClip = painter.GetClipRect (oldClip);
+    RECT              clip    = m_boundsDip;
+
+
+
+    if (m_context.hasDisk && m_context.analysis != nullptr && m_context.model != nullptr)
+    {
+        painter.SetClipRect (&clip);
+        m_overlays->PaintSelectedArc (painter, theme, view);
         painter.SetClipRect (hadClip ? &oldClip : nullptr);
     }
 }
@@ -230,6 +269,11 @@ void PlatterView::PaintDisk (IDxuiPainter & painter, const IDxuiTheme & theme, c
     if (m_isAlignmentShown)
     {
         m_overlays->PaintAlignment (painter, theme, view);
+    }
+
+    if (m_context.isIssuesOverlay)
+    {
+        m_overlays->PaintIssues (painter, view);
     }
 
     if (m_context.isDiffsOverlay && m_context.comparison != nullptr)
@@ -335,6 +379,10 @@ void PlatterView::PaintRing (IDxuiPainter & painter, IDxuiTextRenderer & text, c
     double               local      = 1.0;
     uint32_t             color      = 0;
     uint32_t             ink        = 0;
+    int                  other      = -1;
+    int                  otherBit   = -1;
+    double               half       = 0;
+    bool                 isMuted    = m_context.isDiffsOverlay && m_context.comparison != nullptr && quarterTrack != m_context.model->GetQuarterTrack();
 
 
 
@@ -349,6 +397,11 @@ void PlatterView::PaintRing (IDxuiPainter & painter, IDxuiTextRenderer & text, c
             arc   = (b - a) * s_kTwoPi * rMid;
             color = m_context.palette.GetNibbleColor (track, static_cast<int> (i), m_context.isTimingMode, m_context.timingRange);
             ink   = DiskInspectorPalette::GetTextColorOn (color);
+
+            //  While differences are marked, the values and ticks of a ring
+            //  other than the selected track's are drawn near its color, and
+            //  the selected track's at full contrast.
+            ink   = isMuted ? DxuiColor::Mix (color, ink, s_kMutedInkShare) : ink;
 
             if (b < start)
             {
@@ -369,7 +422,26 @@ void PlatterView::PaintRing (IDxuiPainter & painter, IDxuiTextRenderer & text, c
             if (showValues && shortest * local >= m_scaler.ToPxf (s_kValueMinDip) && ringW * local >= m_scaler.ToPxf (kSmallDip))
             {
                 DrawRadial (painter, view, a, rInner, rOuter, 1.0f, theme.Background());
-                DrawUpright (text, view, (a + b) / 2, rText, std::format (L"{:02X}", framed.nibbles[i].value), static_cast<float> (arc * local), textPx, ink);
+
+                //  A nibble that differs from the other image's has both
+                //  values, the other image's straight below this image's on
+                //  the screen, in the accent color over a dark shadow.
+                other = GetOtherNibble (quarterTrack, static_cast<int> (i));
+
+                if (other == -1 || ringW * local < m_scaler.ToPxf (kSmallDip) * 2.0f)
+                {
+                    DrawUpright (text, view, (a + b) / 2, rText, std::format (L"{:02X}", framed.nibbles[i].value), static_cast<float> (arc * local), textPx, ink);
+                }
+                else
+                {
+                    DrawUpright (text, view, (a + b) / 2, rText, std::format (L"{:02X}", framed.nibbles[i].value), static_cast<float> (arc * local), textPx, ink,
+                                 -textPx * s_kStackEm);
+
+                    if (other >= 0)
+                    {
+                        DrawTag (text, theme, view, (a + b) / 2, rText, std::format (L"{:02X}", other), textPx, textPx * s_kStackEm);
+                    }
+                }
             }
 
             if (showTicks)
@@ -386,6 +458,17 @@ void PlatterView::PaintRing (IDxuiPainter & painter, IDxuiTextRenderer & text, c
                     turn -= std::floor (turn);
                     turn += a + (turns.cells[k + 1] - turns.cells[k]) / 2;
 
+                    //  A changed cell is shaded under this image's tick, with the
+                    //  other image's bit in the shaded band.
+                    otherBit = GetOtherBit (track, quarterTrack, k);
+                    half     = (turns.cells[k + 1] - turns.cells[k]) / 2;
+
+                    if (otherBit >= 0)
+                    {
+                        ShadeArc (painter, view, turn - half, turn + half, rInner, rInner + ringW * s_kTickShare,
+                                  (m_context.palette.colors.difference & 0x00FFFFFFu) | s_kChangedBitAlpha);
+                    }
+
                     if (framed.cells[k] != 0)
                     {
                         DrawRadial (painter, view, turn, rInner + 1.0, rInner + ringW * s_kTickShare, 1.0f, ink);
@@ -394,8 +477,15 @@ void PlatterView::PaintRing (IDxuiPainter & painter, IDxuiTextRenderer & text, c
                     if (showBits)
                     {
                         DrawUpright (text, view, turn, rInner + ringW * s_kTickShare + textPx * s_kBitRowEm / local, (framed.cells[k] != 0) ? L"1" : L"0",
-                                     static_cast<float> ((turns.cells[k + 1] - turns.cells[k]) * s_kTwoPi * rMid * local), textPx,
+                                     static_cast<float> (half * 2 * s_kTwoPi * rMid * local), textPx,
                                      (framed.cells[k] != 0) ? ink : (ink & 0x00FFFFFFu) | s_kZeroBitAlpha);
+                    }
+
+                    //  Inserted or deleted bits are shaded, and no bit from the
+                    //  other image is drawn for them.
+                    if (showBits && (otherBit == 0 || otherBit == 1))
+                    {
+                        DrawTag (text, theme, view, turn, rInner + ringW * s_kTickShare / 2, std::to_wstring (otherBit), textPx);
                     }
                 }
             }
@@ -437,22 +527,35 @@ void PlatterView::DrawRadial (IDxuiPainter & painter, const PlatterPlacement & v
 //
 //  PlatterView::ShadeArc
 //
-//  A stretch of a ring filled between two turns; zoomed in this far the
-//  arc is near enough straight for a quadrilateral.
+//  A stretch of a ring filled between two turns, its curve exact, in
+//  sectors of at most an eighth of a turn that abut with no seam.
+//  hardEdges is as IDxuiPainter::FillRingSector takes it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void PlatterView::ShadeArc (IDxuiPainter & painter, const PlatterPlacement & view, double a, double b, double r0, double r1, uint32_t argb)
+void PlatterView::ShadeArc (IDxuiPainter & painter, const PlatterPlacement & view, double a, double b, double r0, double r1, uint32_t argb, int hardEdges)
 {
-    std::array<float, 8>  q = {};
+    static constexpr double  kMaxTurn = 0.125;
 
 
 
-    PlatterGeometry::ProjectAt (view, a, r0, q[0], q[1]);
-    PlatterGeometry::ProjectAt (view, a, r1, q[2], q[3]);
-    PlatterGeometry::ProjectAt (view, b, r1, q[4], q[5]);
-    PlatterGeometry::ProjectAt (view, b, r0, q[6], q[7]);
-    painter.FillConvexQuad (q[0], q[1], q[2], q[3], q[4], q[5], q[6], q[7], argb);
+    int     pieces = std::max (1, static_cast<int> (std::ceil ((b - a) / kMaxTurn)));
+    double  eye    = PlatterGeometry::kEyeDistance * std::max (static_cast<double> (view.outerRadiusPx), 1.0);
+    double  pa     = 0;
+    double  pb     = 0;
+    int     edges  = 0;
+
+
+
+    for (int k = 0; k < pieces; k++)
+    {
+        pa    = a + (b - a) * k / pieces;
+        pb    = a + (b - a) * (k + 1) / pieces;
+        edges = (hardEdges & ~3) | (k > 0 ? 1 : (hardEdges & 1)) | (k < pieces - 1 ? 2 : (hardEdges & 2));
+
+        painter.FillRingSector (view.centerXPx, view.centerYPx, static_cast<float> (eye), view.tilt, static_cast<float> (r0), static_cast<float> (r1),
+                                (pa + view.rotation) * s_kTwoPi, (pb + view.rotation) * s_kTwoPi, edges, argb);
+    }
 }
 
 
@@ -480,6 +583,119 @@ bool PlatterView::IsSelectedNibble (int quarterTrack, int nibble) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  PlatterView::GetOtherNibble
+//
+//  The other image's value for a nibble of the selected track that differs,
+//  -2 when the other image has no nibble there, or -1 when it doesn't
+//  differ. On the second image's platter, a difference's B nibbles are
+//  this image's and its A nibbles the other's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int PlatterView::GetOtherNibble (int quarterTrack, int nibble) const
+{
+    const TrackAnalysis *  other  = m_context.trackB;
+    bool                   isB    = m_context.isSecondImage;
+    int                    value  = -1;
+    int                    offset = 0;
+    int                    first  = 0;
+    int                    count  = 0;
+    int                    firstO = 0;
+    int                    countO = 0;
+    size_t                 index  = 0;
+
+
+
+    if (m_context.nibbleDiffs != nullptr && other != nullptr && quarterTrack == m_context.model->GetQuarterTrack())
+    {
+        for (const Difference & d : *m_context.nibbleDiffs)
+        {
+            first  = isB ? d.firstNibbleB : d.firstNibbleA;
+            count  = isB ? d.nibbleCountB : d.nibbleCountA;
+            firstO = isB ? d.firstNibbleA : d.firstNibbleB;
+            countO = isB ? d.nibbleCountA : d.nibbleCountB;
+
+            if (value == -1 && first >= 0 && nibble >= first && nibble < first + count)
+            {
+                offset = nibble - first;
+                index  = static_cast<size_t> (firstO + offset);
+                value  = (firstO >= 0 && offset < countO && index < other->framed.nibbles.size()) ? other->framed.nibbles[index].value : -2;
+            }
+        }
+    }
+
+    return value;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PlatterView::GetOtherBit
+//
+//  For a cell of the selected track inside a difference's span of changed
+//  bits, the other image's bit at the same place when it differs, or 2 for
+//  any cell of a span where bits were inserted or deleted; otherwise -1.
+//  On the second image's platter, a difference's B bits are this image's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int PlatterView::GetOtherBit (const TrackAnalysis & track, int quarterTrack, uint32_t cell) const
+{
+    const TrackAnalysis *  other     = m_context.trackB;
+    bool                   isB       = m_context.isSecondImage;
+    int                    bit       = -1;
+    int                    first     = 0;
+    int                    count     = 0;
+    int                    firstO    = 0;
+    int                    countO    = 0;
+    uint32_t               nA        = 0;
+    uint32_t               nB        = 0;
+    uint32_t               offset    = 0;
+
+
+
+    if (m_context.nibbleDiffs == nullptr || other == nullptr || quarterTrack != m_context.model->GetQuarterTrack())
+    {
+        return -1;
+    }
+
+    nA = std::max<uint32_t> (track.framed.cellCount, 1);
+    nB = std::max<uint32_t> (other->framed.cellCount, 1);
+
+    for (const Difference & d : *m_context.nibbleDiffs)
+    {
+        first  = isB ? d.firstBitB : d.firstBitA;
+        count  = isB ? d.bitCountB : d.bitCountA;
+        firstO = isB ? d.firstBitA : d.firstBitB;
+        countO = isB ? d.bitCountA : d.bitCountB;
+
+        if (bit >= 0 || d.bitsChanged <= 0 || first < 0 || firstO < 0)
+        {
+            continue;
+        }
+
+        offset = (cell + nA - static_cast<uint32_t> (first)) % nA;
+
+        if (offset < static_cast<uint32_t> (count))
+        {
+            Byte  theirs = other->framed.cells[(static_cast<uint32_t> (firstO) + offset) % nB];
+
+            bit = (count != countO) ? 2 : (track.framed.cells[cell] != theirs) ? theirs : -1;
+        }
+    }
+
+    return bit;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  PlatterView::DrawUpright
 //
 //  Text centered on a point of a ring, kept level rather than turned with
@@ -489,7 +705,7 @@ bool PlatterView::IsSelectedNibble (int quarterTrack, int nibble) const
 ////////////////////////////////////////////////////////////////////////////////
 
 void PlatterView::DrawUpright (IDxuiTextRenderer & text, const PlatterPlacement & view, double turn, double radius, const std::wstring & value, float widthPx,
-                               float textPx, uint32_t argb) const
+                               float textPx, uint32_t argb, float dyPx) const
 {
     float  x = 0.0f;
     float  y = 0.0f;
@@ -497,11 +713,55 @@ void PlatterView::DrawUpright (IDxuiTextRenderer & text, const PlatterPlacement 
 
 
     PlatterGeometry::ProjectAt (view, turn, radius, x, y);
+    y += dyPx;
 
     if (x - textPx >= m_boundsDip.left && x + textPx <= m_boundsDip.right && y - textPx >= m_boundsDip.top && y + textPx <= m_boundsDip.bottom)
     {
         text.DrawString (value.c_str(), x - widthPx / 2, y - textPx, widthPx, 2 * textPx, argb, textPx, DxuiTheme::kMonoFace, DxuiTextHAlign::Center,
                          DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PlatterView::DrawTag
+//
+//  The other image's value centered on a point of a ring, in the accent
+//  color over a dark shadow so it reads on any fill.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PlatterView::DrawTag (IDxuiTextRenderer & text, const IDxuiTheme & theme, const PlatterPlacement & view, double turn, double radius,
+                           const std::wstring & value, float textPx, float dyPx) const
+{
+    float  x      = 0.0f;
+    float  y      = 0.0f;
+    float  w      = textPx * (0.65f * static_cast<float> (value.size()) + 0.5f);
+    float  h      = textPx * 1.25f;
+    float  shadow = m_scaler.ToPxf (1.0f);
+
+
+
+    PlatterGeometry::ProjectAt (view, turn, radius, x, y);
+    y += dyPx;
+
+    if (x - textPx >= m_boundsDip.left && x + textPx <= m_boundsDip.right && y - textPx >= m_boundsDip.top && y + textPx <= m_boundsDip.bottom)
+    {
+        for (float dx : { -shadow, shadow })
+        {
+            for (float dy : { -shadow, shadow })
+            {
+                text.DrawString (value.c_str(), x - w / 2 + dx, y - h / 2 + dy, w, h, s_kShadowArgb, textPx, DxuiTheme::kMonoFace, DxuiTextHAlign::Center,
+                                 DxuiTextVAlign::Center, DxuiFontWeight::Bold, false);
+            }
+        }
+
+        text.DrawString (value.c_str(), x - w / 2, y - h / 2, w, h, theme.Accent(), textPx, DxuiTheme::kMonoFace, DxuiTextHAlign::Center,
+                         DxuiTextVAlign::Center, DxuiFontWeight::Bold, false);
     }
 }
 
@@ -644,11 +904,135 @@ const PlatterView::RingTurns & PlatterView::GetRingTurns (int slot, const TrackA
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  PlatterView::ZoomToFieldAt
+//
+//  Selects the field under the point and flies to it, as a double-click in
+//  the strip selects a field. The flight starts after the selection is
+//  reported, since a selection made on the platter stops the flight there.
+//  Off the disk, or on sync between fields, the platter returns to fit.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PlatterView::ZoomToFieldAt (POINT pointPx)
+{
+    PlatterHit             hit   = HitTest (pointPx);
+    const TrackAnalysis *  track = nullptr;
+    int                    field = -1;
+
+
+
+    if (hit.isOnDisk)
+    {
+        m_context.model->SelectQuarterTrack (hit.quarterTrack);
+        track = m_context.model->GetTrack();
+    }
+
+    if (track != nullptr)
+    {
+        field = PlatterGeometry::GetFieldAt (*track, PlatterGeometry::GetCellAtTurn (*track, hit.turn));
+    }
+
+    if (field < 0)
+    {
+        m_context.model->Fit();
+        return;
+    }
+
+    m_context.model->SelectNibbles (hit.quarterTrack, track->fields[static_cast<size_t> (field)].firstNibble, track->fields[static_cast<size_t> (field)].nibbleCount);
+    NotifySelection();
+    m_context.model->StartFlight (InspectorMarquee::GetClockMs());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PlatterView::IsPulsing
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PlatterView::IsPulsing() const
+{
+    return m_context.hasDisk && m_context.isIssuesOverlay && m_overlays->HasErrorIssues();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PlatterView::HasIssues
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PlatterView::HasIssues() const
+{
+    return m_context.hasDisk && m_overlays->HasIssues();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PlatterView::FitIssues
+//
+//  Zooms to the smallest view with every boxed issue in it, a ring's width
+//  either side, or leaves the view alone when there are none. Issues spread
+//  over the disk zoom little or not at all.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PlatterView::FitIssues()
+{
+    vector<PlatterOverlays::Issue>  issues;
+    InspectorViewModel::Point       lo     = {  1e9,  1e9 };
+    InspectorViewModel::Point       hi     = { -1e9, -1e9 };
+    double                          rotate = m_context.model->GetRotation();
+
+
+
+    m_overlays->GetIssues (issues);
+
+    if (issues.empty())
+    {
+        return;
+    }
+
+    for (const PlatterOverlays::Issue & issue : issues)
+    {
+        double  end = (issue.end < issue.start) ? issue.end + 1.0 : issue.end;
+
+        for (int ring : { issue.quarterTrack - 2, issue.quarterTrack + 2 })
+        {
+            for (int i = 0; i <= s_kIssueSamples; i++)
+            {
+                InspectorViewModel::Point  p = m_context.model->GetFitPoint (ring, issue.start + (end - issue.start) * i / s_kIssueSamples + rotate);
+
+                lo = { std::min (lo.x, p.x), std::min (lo.y, p.y) };
+                hi = { std::max (hi.x, p.x), std::max (hi.y, p.y) };
+            }
+        }
+    }
+
+    m_context.model->SetView (InspectorViewModel::GetChordView (lo, hi));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  PlatterView::OnMouse
 //
 //  A press becomes a pan once it moves past the drag threshold, and a click
 //  otherwise; the click selects what is under it, and a second click within
-//  the double-click time returns to fit.
+//  the double-click time zooms to the field under it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -696,7 +1080,7 @@ bool PlatterView::OnMouse (const DxuiMouseEvent & ev)
 
         case DxuiMouseEventKind::Move:
             hit         = HitTest (p);
-            m_hoverRing = (isInside && hit.isOnDisk) ? hit.quarterTrack : -1;
+            m_hoverRing = (isInside && hit.isOnDisk && !hit.isEmpty) ? hit.quarterTrack : -1;
 
             if (m_isPressed && !m_isPanning && (std::abs (p.x - m_pressAt.x) > GetSystemMetrics (SM_CXDRAG) / 2 || std::abs (p.y - m_pressAt.y) > GetSystemMetrics (SM_CYDRAG) / 2))
             {
@@ -715,11 +1099,15 @@ bool PlatterView::OnMouse (const DxuiMouseEvent & ev)
         case DxuiMouseEventKind::Up:
             isHandled = m_isPressed;
 
-            if (m_isPressed && !m_isPanning)
+            if (m_isPressed && !m_isPanning && HitTest (p).isEmpty)
+            {
+                m_lastClickMs = 0;
+            }
+            else if (m_isPressed && !m_isPanning)
             {
                 if (now - m_lastClickMs <= static_cast<int64_t> (GetDoubleClickTime()))
                 {
-                    m_context.model->Fit();
+                    ZoomToFieldAt (p);
                     m_lastClickMs = 0;
                 }
                 else
@@ -840,17 +1228,69 @@ bool PlatterView::GetTooltipSwatches (POINT pointPx, vector<DxuiTooltipSwatch> &
 
 bool PlatterView::BuildTip (POINT pointPx, InspectorTip & outTip) const
 {
+    return BuildTipFor (pointPx, m_context, outTip);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PlatterView::BuildTipFor
+//
+//  The tip at the pointer from `context`'s disk, which is this view's or,
+//  while comparing, the other image's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PlatterView::BuildTipFor (POINT pointPx, const InspectorViewContext & context, InspectorTip & outTip) const
+{
     PlatterPlacement  view   = MakeView();
-    PlatterHit        hit    = HitTest (pointPx);
-    bool              hasTip = m_context.hasDisk && !m_isPanning && hit.isOnDisk && m_context.analysis != nullptr;
+    PlatterHit        hit    = PlatterGeometry::HitTest (view, pointPx);
+    bool              hasTip = context.hasDisk && !m_isPanning && hit.isOnDisk && context.analysis != nullptr;
     double            radius = std::hypot (pointPx.x + 0.5 - view.centerXPx, pointPx.y + 0.5 - view.centerYPx);
 
 
 
     if (hasTip)
     {
-        outTip = InspectorTip::BuildPlatterTip (m_context, hit.quarterTrack, hit.turn, 1.0 / (s_kTwoPi * std::max (radius, 1.0)),
-                                                IsShowingValues (view, hit.quarterTrack));
+        hit.quarterTrack = (context.analysis->copy != nullptr) ? PlatterCells::GetCenterRing (context.analysis->copy->playedSlot, hit.quarterTrack) : hit.quarterTrack;
+        outTip           = InspectorTip::BuildPlatterTip (context, hit.quarterTrack, hit.turn, 1.0 / (s_kTwoPi * std::max (radius, 1.0)),
+                                                          IsShowingValues (view, hit.quarterTrack));
+
+        //  Over a boxed issue, the tip starts with its color and what is
+        //  wrong there.
+        if (&context == &m_context && m_context.isIssuesOverlay)
+        {
+            InspectorTip                    first;
+
+            vector<PlatterOverlays::Issue>  issues;
+            double                          turn = hit.turn - std::floor (hit.turn);
+
+            m_overlays->GetIssues (issues);
+
+            for (const PlatterOverlays::Issue & issue : issues)
+            {
+                bool  isAcross = (issue.end < issue.start) ? (turn >= issue.start || turn <= issue.end) : (turn >= issue.start && turn <= issue.end);
+
+                if (issue.quarterTrack / DiskImage::kQuarterTracksPerWholeTrack == hit.quarterTrack / DiskImage::kQuarterTracksPerWholeTrack && isAcross)
+                {
+                    size_t  from = 0;
+
+                    while (from <= issue.text.size())
+                    {
+                        size_t  to = std::min (issue.text.find (L'\n', from), issue.text.size());
+
+                        first.AddColor (issue.argb, L"Issue: " + issue.text.substr (from, to - from));
+                        from = to + 1;
+                    }
+                }
+            }
+
+            first.Append (outTip);
+            outTip = std::move (first);
+        }
     }
 
     return hasTip;
@@ -864,7 +1304,8 @@ bool PlatterView::BuildTip (POINT pointPx, InspectorTip & outTip) const
 //
 //  PlatterView::HitTest
 //
-//  A ring that repeats a recording is hit as the recording's center ring.
+//  A ring that repeats a recording is hit as the recording's center ring. A
+//  ring with no recording is marked empty, and a click there is ignored.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -876,7 +1317,10 @@ PlatterHit PlatterView::HitTest (POINT pointPx) const
 
     if (hit.isOnDisk && m_context.analysis != nullptr && m_context.analysis->copy != nullptr)
     {
-        hit.quarterTrack = PlatterCells::GetCenterRing (m_context.analysis->copy->playedSlot, hit.quarterTrack);
+        const auto &  slots = m_context.analysis->copy->playedSlot;
+
+        hit.isEmpty      = hit.quarterTrack < 0 || hit.quarterTrack >= static_cast<int> (slots.size()) || slots[hit.quarterTrack] < 0;
+        hit.quarterTrack = PlatterCells::GetCenterRing (slots, hit.quarterTrack);
     }
 
     return hit;
@@ -1046,7 +1490,8 @@ void PlatterView::StepZoomAt (int steps, POINT anchorPx)
 //  The platter's zooms, from the selected track's ring: by quarters up to
 //  where its nibbles are a DIP wide, then doubling twice, then where their
 //  values fit, where cell ticks fit, where each cell's 1 or 0 fits, a step
-//  past it, and doubling twice more.
+//  past it, and doubling twice more. A wider gap between two of these is
+//  split into even steps of at most s_kMaxStepRatio.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1073,7 +1518,7 @@ vector<double> PlatterView::GetZoomStops() const
         detail = std::min (detail, InspectorViewModel::kMaxZoom);
     }
 
-    return ZoomStops::Build (1.0, s_kFineRatio, details, s_kMinStepRatio);
+    return ZoomStops::Build (1.0, s_kFineRatio, details, s_kMinStepRatio, s_kMaxStepRatio);
 }
 
 
@@ -1556,19 +2001,15 @@ std::array<float, 4> PlatterView::GetPlaneMap (const PlatterPlacement & view, do
 //
 //  PlatterView::StrokeDiskCircle
 //
-//  Tilted, the circle is a closed line through its projected points, about
-//  six pixels apart.
+//  Tilted, the circle is drawn in stretches that abut with no seam, its
+//  width even all the way around.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void PlatterView::StrokeDiskCircle (IDxuiPainter & painter, const PlatterPlacement & view, float radiusPx, float thicknessPx, uint32_t argb)
 {
-    int    count = std::clamp (static_cast<int> (s_kTwoPi * radiusPx / 6.0), 48, 720);
-    float  x0    = 0.0f;
-    float  y0    = 0.0f;
-    float  x1    = 0.0f;
-    float  y1    = 0.0f;
-    int    k     = 0;
+    double  eye = PlatterGeometry::kEyeDistance * std::max (static_cast<double> (view.outerRadiusPx), 1.0);
+    int     k   = 0;
 
 
 
@@ -1576,16 +2017,12 @@ void PlatterView::StrokeDiskCircle (IDxuiPainter & painter, const PlatterPlaceme
     {
         OutlineCircle (painter, view.centerXPx, view.centerYPx, radiusPx, thicknessPx, argb);
     }
-    else if (radiusPx > 0.0f)
+    else
     {
-        PlatterGeometry::Project (view, 0.0, -radiusPx, x0, y0);
-
-        for (k = 1; k <= count; k++)
+        for (k = 0; k < s_kCirclePieces; k++)
         {
-            PlatterGeometry::Project (view, radiusPx * std::sin (s_kTwoPi * k / count), -radiusPx * std::cos (s_kTwoPi * k / count), x1, y1);
-            painter.DrawLine (x0, y0, x1, y1, thicknessPx, argb);
-            x0 = x1;
-            y0 = y1;
+            painter.StrokeRingSector (view.centerXPx, view.centerYPx, static_cast<float> (eye), view.tilt, radiusPx, thicknessPx, s_kTwoPi * k / s_kCirclePieces,
+                                      s_kTwoPi * (k + 1) / s_kCirclePieces, 3, argb);
         }
     }
 }
@@ -1598,37 +2035,19 @@ void PlatterView::StrokeDiskCircle (IDxuiPainter & painter, const PlatterPlaceme
 //
 //  PlatterView::FillDiskCircle
 //
-//  Tilted, the disk is a fan of triangles from its center. The projection
-//  maps the center to a point inside the projected disk.
+//  Tilted, the circle is drawn as a ring stretch from the center out.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void PlatterView::FillDiskCircle (IDxuiPainter & painter, const PlatterPlacement & view, float radiusPx, uint32_t argb)
 {
-    int    count = std::clamp (static_cast<int> (s_kTwoPi * radiusPx / 6.0), 48, 720);
-    float  x0    = 0.0f;
-    float  y0    = 0.0f;
-    float  x1    = 0.0f;
-    float  y1    = 0.0f;
-    int    k     = 0;
-
-
-
     if (view.tilt == 0.0f)
     {
         painter.FillCircle (view.centerXPx, view.centerYPx, radiusPx, argb);
     }
-    else if (radiusPx > 0.0f)
+    else
     {
-        PlatterGeometry::Project (view, 0.0, -radiusPx, x0, y0);
-
-        for (k = 1; k <= count; k++)
-        {
-            PlatterGeometry::Project (view, radiusPx * std::sin (s_kTwoPi * k / count), -radiusPx * std::cos (s_kTwoPi * k / count), x1, y1);
-            painter.FillConvexQuad (view.centerXPx, view.centerYPx, x0, y0, x1, y1, x1, y1, argb);
-            x0 = x1;
-            y0 = y1;
-        }
+        ShadeArc (painter, view, 0.0, 1.0, 0.0, radiusPx, argb, 1 | 2 | 4);
     }
 }
 

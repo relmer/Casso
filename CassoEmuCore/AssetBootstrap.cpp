@@ -2,18 +2,21 @@
 
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "AssetBootstrap.h"
+#include "Audio/Floppy35AudioSource.h"
 #include "Shell/RepoCheckout.h"
 #include "Config/GlobalUserPrefs.h"
 #include "Config/UserConfigStore.h"
 #include "Config/Win32FileSystem.h"
 #include "Core/JsonParser.h"
 #include "Core/JsonValue.h"
+#include "Core/JsonWriter.h"
 #include "Core/MachineConfig.h"
 #include "Core/MachineConfigSource.h"
 #include "Core/MachineConfigUpgrade.h"
 #include "Core/PathResolver.h"
 #include "Core/TextEncoding.h"
 #include "Machines/Apple2/Common/StockBootDisks.h"
+#include "FileTypes/QuickDrawFontLibrary.h"
 #include "EmbeddedMachineConfigs.h"
 #include "External/StbVorbisWrapper.h"
 #include "resource.h"
@@ -144,9 +147,9 @@ static constexpr RomSpec s_kRomCatalog[] =
     { "",                 "Disk2.rom",             "DISK2.rom",                  "Devices/DiskII",              256, "Disk ][ boot ROM (slot 6)"                 },
     { "",                 "Disk2_13Sector.rom",    "DISK2-13sector.rom",         "Devices/DiskII",              256, "Disk ][ boot ROM (13-sector)"              },
     // Apple's Super Serial Card firmware, 341-0065-A, from the same mirror as
-    // the //c ROM. No machine config lists it under `rom`, so the startup
-    // dialog never offers it; Settings and the missing-firmware infobar
-    // download it on request through DownloadOptionalRom.
+    // the //c ROM. The startup dialog lists it under the card ROMs while a
+    // machine has the card enabled; Settings and the missing-firmware
+    // infobar download it on request through DownloadOptionalRom.
     { "",                 "SSC.rom",               "",                           "Devices/SuperSerialCard",    2048, "Super Serial Card firmware (341-0065-A)",
       "mirrors.apple2.org.za",
       "/Apple%20II%20Documentation%20Project/Interface%20Cards/Serial/Apple%20II%20Super%20Serial%20Card/ROM%20Images/Apple%20II%20Super%20Serial%20Card%20ROM%20-%20341-0065-A.bin",
@@ -489,6 +492,14 @@ static const MachineConfigPriorHash s_kPriorDefaultHashes[] =
     // in slot 5: Apple2e v16, Apple2eEnhanced v11.
     { "Apple2e",         "b0f9dc454a3e6d3bf1a9e5461618ea79e6097b8c0a4c8d5e82f4e29cb0397bc2" },
     { "Apple2eEnhanced", "4638ca69a0eaef913b88b794884369627f92b832122a12d724998bedc584ed48" },
+    // The ][ before the Mockingboard in slot 4, the ][+ before the UniDisk 3.5
+    // interface card in slot 5, and the //e and the enhanced //e with the SCSI
+    // card and a UniDisk 3.5: Apple2 v13, Apple2Plus v16, Apple2e v17,
+    // Apple2eEnhanced v12.
+    { "Apple2",          "ffd8186516ebda36d34c3b8f7588b11ec7ee77a0ea93cf0ba262ffff97a54db4" },
+    { "Apple2Plus",      "e720b2281ffde29bc2067f8947ab54862cf8d40c247d037f5fd88bffaee29d0d" },
+    { "Apple2e",         "9d51db710ea374ee1ce47865ea7f25669cfd3fc7f994a526098974860ee7b5eb" },
+    { "Apple2eEnhanced", "4c83153f08222e05af6f25dcaa1310014d2c98d579d4588483b2899381c4b702" },
 };
 
 
@@ -779,6 +790,38 @@ static HRESULT WriteFileBytes (const fs::path & path, span<const Byte> bytes)
 
     wroteWell = out.good();
     CBRA (wroteWell);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReadFileBytes
+//
+////////////////////////////////////////////////////////////////////////////////
+
+static HRESULT ReadFileBytes (const fs::path & path, vector<Byte> & outBytes)
+{
+    HRESULT     hr       = S_OK;
+    ifstream    in;
+    bool        readWell = false;
+
+
+
+    in.open (path, ios::binary);
+
+    readWell = in.good();
+    CBREx (readWell, HRESULT_FROM_WIN32 (ERROR_OPEN_FAILED));
+
+    outBytes.assign (istreambuf_iterator<char> (in), istreambuf_iterator<char>());
+
+    readWell = !in.bad();
+    CBREx (readWell, HRESULT_FROM_WIN32 (ERROR_READ_FAULT));
 
 Error:
     return hr;
@@ -1262,6 +1305,87 @@ HRESULT AssetBootstrap::EnsureImageWriterSounds (HINSTANCE hInstance)
     }
 
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EnsureDriveSounds
+//
+//  The drive sounds are read-only assets, so a missing file is written and an
+//  existing one is left alone. After a failed write, that sound is silent.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT AssetBootstrap::EnsureDriveSounds (HINSTANCE hInstance)
+{
+    struct SoundAsset { int resourceId; const wchar_t * folder; const wchar_t * fileName; };
+
+    static const SoundAsset  s_kSounds[] =
+    {
+        { IDR_SOUND_SONY35_SPIN_START,  Floppy35AudioSource::kSampleFolder,  L"35_spin_start_loaded.wav" },
+        { IDR_SOUND_SONY35_SPIN_LOOP,   Floppy35AudioSource::kSampleFolder,  L"35_spin_loaded.wav"       },
+        { IDR_SOUND_SONY35_SPIN_END,    Floppy35AudioSource::kSampleFolder,  L"35_spin_end.wav"          },
+        { IDR_SOUND_SONY35_STEP,        Floppy35AudioSource::kSampleFolder,  L"35_step_1_1.wav"          },
+        { IDR_SOUND_SONY35_SEEK,        Floppy35AudioSource::kSampleFolder,  L"35_seek_12ms.wav"         },
+    };
+
+    HRESULT     hr = S_OK;
+    error_code  ec;
+
+
+
+    for (const SoundAsset & asset : s_kSounds)
+    {
+        fs::path          folder = GetDriveSoundsDirectory() / asset.folder;
+        fs::path          target = folder / asset.fileName;
+        span<const Byte>  bytes;
+        HRESULT           hrItem = S_OK;
+
+
+
+        if (fs::exists (target, ec))
+        {
+            continue;
+        }
+
+        fs::create_directories (folder, ec);
+
+        bytes = ExtractResource (hInstance, asset.resourceId);
+
+        if (bytes.empty())
+        {
+            hr = E_FAIL;
+            continue;
+        }
+
+        hrItem = WriteFileBytes (target, bytes);
+
+        if (FAILED (hrItem))
+        {
+            hr = hrItem;
+        }
+    }
+
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetDriveSoundsDirectory
+//
+////////////////////////////////////////////////////////////////////////////////
+
+fs::path AssetBootstrap::GetDriveSoundsDirectory()
+{
+    return GetAssetBaseDirectory() / L"Drive Sounds";
 }
 
 
@@ -2451,6 +2575,297 @@ HRESULT AssetBootstrap::EnsureStockBootDisk (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  IIgs fonts disks
+//
+//  System 6.0.3's SystemTools1 disk, with Courier, Geneva, Helvetica, Times
+//  and Venice from 9 to 24 points and Shaston 16, and its Fonts disk, with
+//  the larger sizes. Apple's System 6.0.1 is posted only as Macintosh
+//  self-extracting archives; these disks have the same Apple fonts as plain
+//  ProDOS images. Shaston 8, the system font, is on neither disk; it's in
+//  the IIgs ROM, and ROM 01 is the smaller of the two.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+static constexpr size_t  s_kFontDiskBytes = 819200;
+
+static constexpr BootDiskSpec s_kIIgsFontDisks[] =
+{
+    {
+        L"IIgs System 6.0.3 SystemTools1.po",
+        L"/ftp.apple.asimov.net/images/gs/os/gsos/Apple_IIGS_System_6.0.3/SystemTools1.po",
+        s_kFontDiskBytes,
+        "IIgs SystemTools1",
+        "Apple IIgs System 6.0.3 SystemTools1, with the IIgs fonts to 24 points.",
+        s_kpszBootDiskMirrorHost
+    },
+    {
+        L"IIgs System 6.0.3 Fonts.po",
+        L"/ftp.apple.asimov.net/images/gs/os/gsos/Apple_IIGS_System_6.0.3/Fonts.po",
+        s_kFontDiskBytes,
+        "IIgs Fonts",
+        "Apple IIgs System 6.0.3 Fonts, with the IIgs fonts from 27 points.",
+        s_kpszBootDiskMirrorHost
+    },
+};
+
+static constexpr BootDiskSpec s_kIIgsRom =
+{
+    L"IIgs ROM 01.rom",
+    L"/ftp.apple.asimov.net/emulators/rom_images/xgs.rom",
+    131072,
+    "IIgs ROM 01",
+    "Apple IIgs ROM 01, with Shaston 8.",
+    s_kpszBootDiskMirrorHost
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetIIgsFontDiskPaths
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<fs::path> AssetBootstrap::GetIIgsFontDiskPaths()
+{
+    std::vector<fs::path>  paths;
+
+
+
+    for (const BootDiskSpec & spec : s_kIIgsFontDisks)
+    {
+        paths.push_back (GetDiskDirectory() / spec.cassoName);
+    }
+
+    paths.push_back (GetDiskDirectory() / s_kIIgsRom.cassoName);
+    return paths;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AreIIgsFontsCached
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool AssetBootstrap::AreIIgsFontsCached()
+{
+    error_code  ec;
+
+
+
+    for (const fs::path & path : GetIIgsFontDiskPaths())
+    {
+        if (!fs::exists (path, ec))
+        {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MakeFontDownloadFn
+//
+////////////////////////////////////////////////////////////////////////////////
+
+static StartupAssetEntry::DownloadFn MakeFontDownloadFn (const BootDiskSpec & spec, fs::path destPath)
+{
+    return [&spec, destPath] (
+        std::atomic<std::uint64_t> & bytesDone,
+        std::atomic<bool>          & cancel,
+        std::string                & err) -> HRESULT
+    {
+        HRESULT       hr      = S_OK;
+        HINTERNET     hSes    = nullptr;
+        vector<Byte>  payload;
+
+
+
+        hSes = WinHttpOpen (s_kpszUserAgent,
+                            WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+                            WINHTTP_NO_PROXY_NAME,
+                            WINHTTP_NO_PROXY_BYPASS,
+                            0);
+        CBRF (hSes != nullptr, err = "Cannot initialize WinHTTP session");
+
+        hr = DownloadHttp (hSes, spec.host, spec.asimovUrlPath, spec.expectedSize, spec.shortLabel, payload, err, &bytesDone, &cancel);
+        CHR (hr);
+
+        hr = WriteFileBytes (destPath, payload);
+        CHRF (hr, err = format ("Cannot write {}", destPath.string()));
+
+    Error:
+        if (hSes != nullptr)
+        {
+            WinHttpCloseHandle (hSes);
+        }
+
+        return hr;
+    };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OfferIIgsFonts
+//
+//  A file already downloaded isn't listed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT AssetBootstrap::OfferIIgsFonts (
+    HWND                 owner,
+    const IDxuiTheme   * theme,
+    bool               & outDownloaded,
+    string             & outError)
+{
+    HRESULT                 hr      = S_OK;
+    auto                    failure = std::make_shared<string>();
+    StartupDownloadSet      set;
+    StartupDownloadPrompt   prompt;
+    StartupDownloadResult   result  = StartupDownloadResult::Exit;
+    error_code              ec;
+    const BootDiskSpec    * specs[] = { &s_kIIgsFontDisks[0], &s_kIIgsFontDisks[1], &s_kIIgsRom };
+
+
+
+    outDownloaded = false;
+    outError.clear();
+
+    fs::create_directories (GetDiskDirectory(), ec);
+
+    for (const BootDiskSpec * spec : specs)
+    {
+        StartupAssetEntry              entry;
+        StartupAssetEntry::DownloadFn  fetch;
+
+
+
+        entry.destPaths.push_back (GetDiskDirectory() / spec->cassoName);
+
+        if (fs::exists (entry.destPaths.front(), ec))
+        {
+            continue;
+        }
+
+        entry.kind          = StartupAssetKind::BootDisk;
+        entry.groupLabel    = L"Apple IIgs fonts";
+        entry.displayName   = AsciiToWide (spec->shortLabel);
+        entry.kindLabel     = (spec == &s_kIIgsRom) ? L"ROM" : L"Disk";
+        entry.source        = L"Asimov archive";
+        entry.selectable    = false;
+        entry.selected      = true;
+        entry.expectedBytes = (std::uint64_t) spec->expectedSize;
+
+        // The dialog reports a failed row only as "Failed", so the reason is
+        // copied out for the caller.
+        fetch            = MakeFontDownloadFn (*spec, entry.destPaths.front());
+        entry.downloadFn = [fetch, failure] (
+            std::atomic<std::uint64_t> & bytesDone,
+            std::atomic<bool>          & cancel,
+            std::string                & err) -> HRESULT
+        {
+            HRESULT  hrFetch = fetch (bytesDone, cancel, err);
+
+
+
+            if (FAILED (hrFetch))
+            {
+                *failure = err;
+            }
+
+            return hrFetch;
+        };
+
+        set.entries.push_back (std::move (entry));
+    }
+
+    BAIL_OUT_IF (set.IsEmpty(), S_OK);
+
+    prompt.title = L"Download Apple fonts";
+    prompt.intro = L"Casso uses Apple IIgs's fonts to render text in these pictures. Download these files from the Asimov archive?";
+    prompt.theme = theme;
+
+    result = StartupDownloadDialog::Show (GetModuleHandleW (nullptr), owner, "", L"", set, &prompt);
+
+    if (result == StartupDownloadResult::PartialDone)
+    {
+        outError = failure->empty() ? string ("The download failed.") : *failure;
+    }
+
+Error:
+    outDownloaded = AreIIgsFontsCached();
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LoadIIgsFonts
+//
+//  Adds the fonts on each fonts disk that has been downloaded, and the ROM's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT AssetBootstrap::LoadIIgsFonts (QuickDrawFontLibrary & ioFonts)
+{
+    HRESULT     hr = S_OK;
+    error_code  ec;
+
+
+
+    for (const fs::path & path : GetIIgsFontDiskPaths())
+    {
+        vector<Byte>  blocks;
+
+
+
+        if (!fs::exists (path, ec))
+        {
+            continue;
+        }
+
+        hr = ReadFileBytes (path, blocks);
+        CHR (hr);
+
+        if (path.filename() == s_kIIgsRom.cassoName)
+        {
+            ioFonts.AddRom (blocks);
+            continue;
+        }
+
+        hr = ioFonts.AddVolume (blocks);
+        CHR (hr);
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DownloadOptionalRom
 //
 //  Downloads a catalog ROM that no machine config requires (the Super Serial
@@ -2922,7 +3337,7 @@ HRESULT AssetBootstrap::OfferOptionalRomDownload (
 {
     HRESULT                  hr        = S_OK;
     const RomSpec          * spec      = FindRomSpec ("", cassoName);
-    bool                           hasSource = (spec != nullptr) && !spec->altHost.empty();
+    bool                           hasSource = (spec != nullptr) && (!spec->altHost.empty() || !spec->appleWinName.empty());
     auto                           failure   = std::make_shared<string>();
     HINSTANCE                      hInst     = GetModuleHandleW (nullptr);
     StartupDownloadSet             set;
@@ -2943,7 +3358,7 @@ HRESULT AssetBootstrap::OfferOptionalRomDownload (
     entry.groupLabel    = L"Firmware";
     entry.displayName   = AsciiToWide (spec->description);
     entry.kindLabel     = L"ROM";
-    entry.source        = AsciiToWide (spec->sourceLabel);
+    entry.source        = spec->sourceLabel.empty() ? wstring (L"AppleWin (GitHub)") : AsciiToWide (spec->sourceLabel);
     entry.selectable    = false;
     entry.selected      = true;
     entry.expectedBytes = (std::uint64_t) spec->expectedSize;
@@ -3124,13 +3539,13 @@ bool AssetBootstrap::TryGetCatalogRom (string_view cassoName, size_t & outSize, 
 
 
 
-////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 //
 //  AddCardRomEntries
 //
-//  A row for each SmartPort or hard disk card ROM the machine's enabled
-//  cards list and the asset folders don't have. Each can be unchecked: the
-//  machine runs without the card, whose slot scan then passes over it.
+//  A row for each SmartPort or hard disk card ROM, drive ROM, and Super Serial
+//  Card firmware that the machine's saved configuration requires and the asset
+//  folders don't have.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -3141,48 +3556,51 @@ void AssetBootstrap::AddCardRomEntries (
     const fs::path         & assetBaseDir,
     StartupDownloadSet     & set)
 {
-    HRESULT            hr     = S_OK;
-    JsonValue          merged;
-    string             error;
-    const JsonValue  * slots  = nullptr;
-    bool               hasArr = false;
-    bool               loaded = false;
+    HRESULT        hr     = S_OK;
+    JsonValue      merged;
+    MachineConfig  config;
+    string         error;
 
 
 
-    hr     = LoadMergedConfig (hInstance, machineName, merged, error);
-    loaded = SUCCEEDED (hr);
-    BAIL_OUT_IF (!loaded, S_OK);
+    hr = LoadMergedConfig (hInstance, machineName, merged, error);
+    BAIL_OUT_IF (FAILED (hr), S_OK);
 
-    hasArr = merged.HasArray ("slots", slots);
-    BAIL_OUT_IF (!hasArr, S_OK);
+    hr = MachineConfigLoader::Load (JsonWriter::Write (merged), TextEncoding::WideToUtf8 (machineName), searchPaths,
+                                    PathResolver::FindFile, config, error, MissingRomPolicy::Allow);
+    BAIL_OUT_IF (FAILED (hr), S_OK);
 
-    for (size_t i = 0; i < slots->GetArraySize(); i++)
+    AddCardRomEntries (config, searchPaths, assetBaseDir, set);
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AddCardRomEntries
+//
+//  Each row can be unchecked: the machine runs without the ROM, and a card
+//  without one is passed over by the slot scan.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AssetBootstrap::AddCardRomEntries (
+    const MachineConfig    & config,
+    const vector<fs::path> & searchPaths,
+    const fs::path         & assetBaseDir,
+    StartupDownloadSet     & set)
+{
+    for (const string & rom : ListCardRoms (config))
     {
-        const JsonValue      & slot    = slots->GetArrayElement (i);
-        const BlockCardSpec  * card    = nullptr;
-        const RomSpec        * spec    = nullptr;
-        string                 device;
-        string                 rom;
-        bool                   enabled = true;
-        StartupAssetEntry      entry;
+        const RomSpec      * spec = FindRomSpec ("", rom);
+        StartupAssetEntry    entry;
 
 
-
-        if (slot.GetType() != JsonType::Object || !slot.HasString ("device", device))
-        {
-            continue;
-        }
-
-        card = BlockDeviceCatalog::FindCard (device);
-
-        if (card == nullptr || (slot.HasBool ("enabled", enabled) && !enabled))
-        {
-            continue;
-        }
-
-        rom  = slot.HasString ("rom", rom) ? rom : string (card->defaultFirmware);
-        spec = FindRomSpec ("", rom);
 
         if (spec == nullptr || !PathResolver::FindFile (searchPaths, fs::path (string (spec->localRelDir)) / spec->cassoName).empty())
         {
@@ -3202,9 +3620,116 @@ void AssetBootstrap::AddCardRomEntries (
 
         set.entries.push_back (std::move (entry));
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AssetBootstrap::ListCardRoms
+//
+////////////////////////////////////////////////////////////////////////////////
+
+vector<string> AssetBootstrap::ListCardRoms (const MachineConfig & config)
+{
+    vector<string>  roms;
+    auto            add      = [&roms] (const string & rom)
+    {
+        if (!rom.empty() && std::ranges::find (roms, rom) == roms.end())
+        {
+            roms.push_back (rom);
+        }
+    };
+    auto            addDrive = [&add] (const PortConfig & port)
+    {
+        const BlockDriveSpec  * drive = BlockDeviceCatalog::FindDrive (port.device);
+
+
+
+        if (drive != nullptr && drive->firmware != nullptr)
+        {
+            add (drive->firmware);
+        }
+    };
+
+
+
+    for (const SlotConfig & slot : config.slots)
+    {
+        const BlockCardSpec  * card = BlockDeviceCatalog::FindCard (slot.device);
+
+
+
+        if (!slot.enabled)
+        {
+            continue;
+        }
+
+        if (slot.device == kpszSuperSerialCardDevice)
+        {
+            add (slot.firmware.empty() ? string (kpszSerialCardFirmware) : slot.firmware);
+        }
+
+        if (card == nullptr)
+        {
+            continue;
+        }
+
+        if (!slot.cassoFirmware && BlockDeviceCatalog::CanHost (*card, config.machineId))
+        {
+            add (slot.firmware.empty() ? string (card->defaultFirmware) : slot.firmware);
+        }
+
+        std::ranges::for_each (slot.ports, addDrive);
+    }
+
+    for (const PortConfig & port : config.ports)
+    {
+        addDrive (port);
+        std::ranges::for_each (port.chain, addDrive);
+    }
+
+    return roms;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AssetBootstrap::DownloadCardRoms
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT AssetBootstrap::DownloadCardRoms (
+    HINSTANCE                hInstance,
+    const MachineConfig    & config,
+    const vector<fs::path> & searchPaths,
+    const string           & themeName,
+    bool                   & outUserExited,
+    string                 & outError)
+{
+    HRESULT                hr     = S_OK;
+    StartupDownloadSet     set;
+    StartupDownloadResult  result = StartupDownloadResult::NothingToDo;
+
+
+
+    outUserExited = false;
+    outError.clear();
+
+    AddCardRomEntries (config, searchPaths, GetAssetBaseDirectory(), set);
+    BAIL_OUT_IF (set.entries.empty(), S_OK);
+
+    result        = StartupDownloadDialog::Show (hInstance, nullptr, themeName,
+                                                 MachineDisplayName (config.machineId), set);
+    outUserExited = result == StartupDownloadResult::Exit;
 
 Error:
-    return;
+    return hr;
 }
 
 
@@ -3232,7 +3757,8 @@ HRESULT AssetBootstrap::RunStartupDownloader (
     bool                     considerDiskAudio,
     GlobalUserPrefs        & prefs,
     bool                   & outUserExited,
-    string                 & outError)
+    string                 & outError,
+    bool                   * outOffered)
 {
     HRESULT                hr              = S_OK;
     StartupDownloadSet     set;
@@ -3457,6 +3983,11 @@ HRESULT AssetBootstrap::RunStartupDownloader (
     }
 
     BAIL_OUT_IF (set.entries.empty(), S_OK);
+
+    if (outOffered != nullptr)
+    {
+        *outOffered = true;
+    }
 
     result = StartupDownloadDialog::Show (hInstance, hwndParent, prefs.activeTheme,
                                           MachineDisplayName (narrowMachine), set);

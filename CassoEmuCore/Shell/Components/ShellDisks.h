@@ -68,8 +68,8 @@ public:
 
     // Null before Initialize.
     DiskManager                                                * GetManager          () const { return m_diskManager.get(); }
-    std::array<DriveWidget, DiskImageStore::kDriveCount>       & GetDriveChrome      ()       { return m_driveChrome; }
-    std::array<DriveWidgetState, DiskImageStore::kDriveCount>  & GetDriveWidgetState ()       { return m_driveWidgetState; }
+    std::array<DriveWidget, DiskBayTable::kDriveCount>         & GetDriveChrome      ()       { return m_driveChrome; }
+    std::array<DriveWidgetState, DiskBayTable::kDriveCount>    & GetDriveWidgetState ()       { return m_driveWidgetState; }
     DriveWidgetController                                      & GetDriveWidgets     ()       { return m_driveWidgets; }
 
     // Live per-drive user write-protect preference (Settings > Disk
@@ -78,7 +78,7 @@ public:
     // sees the disk as protected and dirty writes never flush. Distinct
     // from the image's own embedded flag and from the backing file's
     // read-only state; all three are surfaced independently in the UI.
-    std::array<bool, DiskImageStore::kDriveCount>  & GetUserWriteProtect () { return m_userWriteProtect; }
+    std::array<bool, DiskBayTable::kDriveCount>    & GetUserWriteProtect () { return m_userWriteProtect; }
 
     // Records the user's per-drive write-protect preference and applies it to
     // the currently mounted image (if any) so the change takes effect
@@ -261,7 +261,7 @@ public:
     // oversight: the action it carries is the restart, which is what the user
     // reaches for once the program starts misbehaving, and a notice that faded
     // would take that action with it.
-    DxuiInfoBanner &  GetChangeBanner () { return m_changeBanner; }
+    DxuiInfoBar &  GetChangeBanner () { return m_changeBanner; }
 
     // How tall the notice's band is right now: zero when nothing is being
     // reported, and the height its wrapped text needs when something is.
@@ -311,10 +311,10 @@ private:
 
     EmulatorShell                    & m_shell;
 
-    std::array<DriveWidget, DiskImageStore::kDriveCount>         m_driveChrome;
+    std::array<DriveWidget, DiskBayTable::kDriveCount>           m_driveChrome;
 
     // Live per-drive user write-protect preference; see GetUserWriteProtect.
-    std::array<bool, DiskImageStore::kDriveCount>                m_userWriteProtect {};
+    std::array<bool, DiskBayTable::kDriveCount>                  m_userWriteProtect {};
 
     // Drive widget state pump. The controller channel publishes
     // per-drive door/spin sync events the chrome painter consumes. Per-drive
@@ -322,7 +322,7 @@ private:
     // motor + nibble counters are sampled once per UI frame and pushed
     // through the controller.
     DriveWidgetController                                        m_driveWidgets;
-    std::array<DriveWidgetState, DiskImageStore::kDriveCount>    m_driveWidgetState;
+    std::array<DriveWidgetState, DiskBayTable::kDriveCount>      m_driveWidgetState;
 
     // //c only: whether the optional external drive is "connected". Mirrors
     // the per-machine $cassoUiPrefs.externalDriveConnected pref; seeded at
@@ -332,7 +332,7 @@ private:
     // fixed hardware (they have no banked ROM, so the gate is always open).
     bool                               m_externalDriveConnected = false;
 
-    DxuiInfoBanner                     m_changeBanner;
+    DxuiInfoBar                        m_changeBanner;
 
     //  When the change band closes itself, and the frame that last looked.
     //  Zero means it stands until dismissed. Hovering does not extend the

@@ -132,7 +132,7 @@ TEST_CLASS (IigsAnimationTests)
 {
 public:
 
-    TEST_METHOD (Decode_DrawsTheFirstFrameAndCountsFrames)
+    TEST_METHOD (Decode_DrawsEachFrameAfterItsEntries)
     {
         std::vector<Byte>  bytes (0x8000, 0);
         DecodedFile        file;
@@ -140,12 +140,19 @@ public:
 
 
 
+        //  Each frame sets color 0 of palette 0, which every pixel uses.
         AppendWords (bytes, { 20, 0, 4, 0, 20, 0 });
-        AppendWords (bytes, { 0x7E02, 0x0FFF, 0, 0, 0x7E04, 0x0F00, 0, 0 });
+        AppendWords (bytes, { 0x7E00, 0x0FFF, 0, 0, 0x7E00, 0x0F00, 0, 0 });
 
         AssertSucceeded (IigsAnimation::Decode (bytes, FileFacts(), DecodeOptions(), file, error));
 
         Assert::AreEqual (320, file.width);
-        Assert::AreEqual (std::wstring (L"The first of 2 frames, 4 ticks apart."), file.notes[0]);
+        Assert::AreEqual ((size_t) 3, file.frames.size(), L"the screen, then one frame for each offset of 0");
+        Assert::AreEqual (66, file.frames[0].delayMs, L"4 ticks of 1/60 second");
+        Assert::AreEqual (0xFF000000u, file.frames[0].bgra[0]);
+        Assert::AreEqual (0xFFFFFFFFu, file.frames[1].bgra[0]);
+        Assert::AreEqual (0xFFFF0000u, file.frames[2].bgra[0]);
+        Assert::IsTrue (file.bgra == file.frames[0].bgra, L"the first frame is the picture a copy out writes");
+        Assert::IsTrue (file.notes.empty());
     }
 };

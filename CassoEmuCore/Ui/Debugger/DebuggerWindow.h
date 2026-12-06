@@ -810,7 +810,7 @@ private:
     //  m_isAfterDialog is set once a modal dialog closes, until the next
     //  input event, so an action the dialog ran is known as the dialog's.
     std::optional<uint32_t>               m_actionReplySerial;
-    DxuiTimedInfoBanner                 * m_replyBanner         = nullptr;
+    DxuiTimedInfoBar                    * m_replyBanner         = nullptr;
     std::wstring                          m_replyBannerPane;
     std::optional<std::wstring>           m_pendingReplyBox;
     bool                                  m_isPendingReplyError = false;

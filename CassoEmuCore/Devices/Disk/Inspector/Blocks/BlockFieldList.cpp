@@ -323,6 +323,24 @@ void BlockFieldList::AddName (uint32_t offset, uint32_t length, const std::wstri
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BlockFieldList::AddDate
+//
+//  A run of bytes that is a date or a time.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockFieldList::AddDate (uint32_t offset, uint32_t length, const std::wstring & label)
+{
+    AddRun       (offset, length, label);
+    MarkLastDate (offset);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BlockFieldList::GetText
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -359,5 +377,26 @@ void BlockFieldList::SetLastValue (const std::wstring & value)
     if (!m_fields.empty())
     {
         m_fields.back().value = value;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockFieldList::MarkLastDate
+//
+//  Nothing is marked when the last field starts elsewhere, as when the
+//  field was past the block's end and wasn't added.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockFieldList::MarkLastDate (uint32_t offset)
+{
+    if (!m_fields.empty() && m_fields.back().offset == offset)
+    {
+        m_fields.back().isDate = true;
     }
 }

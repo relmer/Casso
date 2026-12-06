@@ -125,6 +125,25 @@ public:
     }
 
 
+    TEST_METHOD (IsBlockImage_OpensA525DiskInABlockContainer)
+    {
+        FakeDiskFileIo  io;
+        TwoImgHeader    header;
+        vector<Byte>    twoImg;
+
+
+
+        header.blockCount = 280;
+        TwoImgContainer::Build (header, vector<Byte> (280 * kBlockBytes), twoImg);
+
+        Seed (io, "small.hdv", vector<Byte> (280 * kBlockBytes));
+        Seed (io, "small.2mg", twoImg);
+
+        Assert::IsTrue (BlockImageFile::IsBlockImage (io, "small.hdv"), L"the track inspector can't open an .hdv file");
+        Assert::IsTrue (BlockImageFile::IsBlockImage (io, "small.2mg"), L"the track inspector can't open a 2IMG file");
+    }
+
+
     TEST_METHOD (FollowLink_StepsToTheBlockAndBackAndForwardReturn)
     {
         FakeDiskFileIo       io;
@@ -289,6 +308,10 @@ public:
         Assert::IsTrue  (model.TypeHexDigit (100, true, L'A'));
         Assert::IsTrue  (model.TypeHexDigit (100, false, L'5'));
         Assert::IsFalse (model.CanUndoApplied());
+
+        Assert::IsTrue   (model.Undo());
+        Assert::IsFalse  (model.GetEdits().CanUndo(), L"both digits of the byte undo at once");
+        Assert::IsTrue   (model.Redo());
 
         AssertSucceeded (model.ApplyEdits (error));
         Assert::IsTrue  (model.CanUndoApplied());
@@ -607,6 +630,101 @@ public:
 
         Assert::AreEqual (E_ABORT, model.CompareWith (std::move (file), &progress));
         Assert::IsFalse  (model.IsComparing());
+    }
+
+
+    //  Rows of every volume's comparison, for checking that a recompare
+    //  updates the by-file results as well as the block numbers.
+    static size_t CountRows (const BlockInspectorModel & model)
+    {
+        size_t  rows = 0;
+
+
+
+        for (const VolumeDifferences & volume : model.GetVolumeDifferences())
+        {
+            rows += volume.rows.size();
+        }
+
+        return rows;
+    }
+
+
+    TEST_METHOD (Recompare_AnEditInEitherImageIsADifference)
+    {
+        FakeDiskFileIo                   io;
+        BlockInspectorModel              model;
+        vector<Byte>                     volume = MakeProDos();
+        std::unique_ptr<BlockImageFile>  file;
+        std::wstring                     error;
+
+
+
+        Seed (io, "a.po", volume);
+        Seed (io, "b.po", volume);
+        OpenModel (io, "a.po", model);
+
+        AssertSucceeded (BlockImageFile::Open (io, "b.po", file, error));
+        AssertSucceeded (model.CompareWith (std::move (file)));
+
+        Assert::AreEqual ((size_t) 0, model.CountDifferent());
+        Assert::AreEqual ((size_t) 0, CountRows (model), L"identical images have no rows");
+
+        model.SelectBlock (500);
+        Assert::IsTrue (model.TypeHexDigit (7, true, (volume[500 * kBlockBytes + 7] & 0xF0) == 0xA0 ? L'B' : L'A'));
+        AssertSucceeded (model.Recompare());
+
+        Assert::IsTrue   (model.IsDifferent (500), L"A's pending edit is compared");
+        Assert::AreEqual ((size_t) 1, model.CountDifferent());
+        Assert::IsTrue   (CountRows (model) > 0, L"and the by-file comparison has it");
+
+        model.DiscardEdits();
+        Assert::IsTrue (model.GetOtherModel()->TypeAt (600, 3, true, true, (volume[600 * kBlockBytes + 3] & 0xF0) == 0xA0 ? L'B' : L'A'));
+        AssertSucceeded (model.Recompare());
+
+        Assert::IsFalse  (model.IsDifferent (500));
+        Assert::IsTrue   (model.IsDifferent (600), L"B's pending edit is compared");
+        Assert::AreEqual ((size_t) 1, model.CountDifferent());
+    }
+
+
+    TEST_METHOD (Recompare_ASaveInEitherImageIsCompared)
+    {
+        constexpr wchar_t  kpszDigits[] = L"0123456789ABCDEF";
+
+        FakeDiskFileIo                   io;
+        BlockInspectorModel              model;
+        vector<Byte>                     volume = MakeProDos();
+        std::unique_ptr<BlockImageFile>  file;
+        std::wstring                     error;
+        Byte                             saved  = 0;
+
+
+
+        Seed (io, "a.po", volume);
+        Seed (io, "b.po", volume);
+        OpenModel (io, "a.po", model);
+
+        AssertSucceeded (BlockImageFile::Open (io, "b.po", file, error));
+        AssertSucceeded (model.CompareWith (std::move (file)));
+
+        model.SelectBlock (500);
+        Assert::IsTrue  (model.TypeHexDigit (7, true, (volume[500 * kBlockBytes + 7] & 0xF0) == 0xA0 ? L'B' : L'A'));
+        AssertSucceeded (model.ApplyEdits (error));
+
+        Assert::IsTrue   (model.IsDifferent (500), L"A's save is compared");
+        Assert::IsTrue   (CountRows (model) > 0, L"and the by-file comparison has it");
+
+        saved = io.files["a.po"][500 * kBlockBytes + 7];
+
+        Assert::IsTrue  (model.GetOtherModel()->TypeAt (500, 7, true, true, kpszDigits[saved >> 4]));
+        (void) model.GetOtherModel()->TypeAt (500, 7, true, false, kpszDigits[saved & 0x0F]);
+        AssertSucceeded (model.GetOtherModel()->ApplyEdits (error));
+        AssertSucceeded (model.Recompare());
+
+        Assert::AreEqual (io.files["a.po"][500 * kBlockBytes + 7], io.files["b.po"][500 * kBlockBytes + 7], L"B saved the same byte");
+        Assert::IsFalse  (model.IsDifferent (500), L"B's save is compared");
+        Assert::AreEqual ((size_t) 0, CountRows (model));
     }
 
 

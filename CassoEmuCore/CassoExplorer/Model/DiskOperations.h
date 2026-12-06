@@ -7,19 +7,15 @@
 #include "Devices/Disk/DiskImageSession.h"
 #include "Devices/Disk/FilePath.h"
 #include "Devices/Disk/IBlockStore.h"
+#include "Machines/Apple2/Common/IVolume.h"
 #include "Machines/Apple2/Common/SectorReadObserver.h"
+#include "Machines/Apple2/Common/VolumeImage.h"
 #include "Machines/Apple2/Common/VolumeTypes.h"
 
 class BlockBuffer;
 class FilesystemChoices;
-class IVolume;
 class IDiskFileIo;
 class IIntentChannel;
-enum class VolumeKind;
-class FilePath;
-struct VolumeListing;
-struct FilePayload;
-struct DirectoryRemovalPlan;
 
 
 
@@ -85,6 +81,20 @@ public:
         std::string  bootableFrom;     // an operating-system image, when not the stock master
     };
 
+    //  An image opened for listing: a large block image's store, or any other
+    //  image's sectors and file bytes, and the volume over them.
+    struct ListingVolume
+    {
+        std::unique_ptr<IBlockStore>   store;
+        DiskImageSession::OpenedImage  opened;
+        std::unique_ptr<IVolume>       volume;
+        VolumeKind                     kind = VolumeKind::Unknown;
+
+        ListingVolume () = default;
+        ListingVolume (const ListingVolume &) = delete;
+        ListingVolume & operator= (const ListingVolume &) = delete;
+    };
+
     //  No catalog index: the entry is found by its name alone.
     static constexpr size_t  kNoIndex = SIZE_MAX;
 
@@ -97,7 +107,15 @@ public:
 
     bool  IsUnrecognized (const std::string & imagePath);
 
+    //  Whether the user chose to read the image as CP/M.
+    bool  IsReadAsCpmByChoice (const std::string & imagePath) const { return GetChoice (imagePath) == VolumeKind::Cpm; }
+
     IDiskFileIo &  GetFileIo () { return m_fileIo; }
+
+    //  For a pass over every file of one image: a large block image stays open
+    //  for List and Read while the file's size and time match, so its catalog
+    //  is read once.
+    void  KeepImageOpen () { m_isImageKept = true; }
 
     //  Reads through the volume layer.
     Result  List (const std::string & imagePath, VolumeListing & outListing, VolumeKind & outKind) { return List (imagePath, std::string(), outListing, outKind); }
@@ -105,6 +123,8 @@ public:
     //  One directory's entries, by path from the volume directory, with the
     //  volume's name and free space.
     Result  List (const std::string & imagePath, const std::string & directory, VolumeListing & outListing, VolumeKind & outKind);
+
+    Result  OpenForListing (const std::string & imagePath, ListingVolume & outVolume);
     //  A catalog index, when given, selects the entry when several entries
     //  share its name, which DOS 3.3 allows.
     Result  Read (const std::string & imagePath, const std::string & name, FilePayload & outPayload, size_t catalogIndex = kNoIndex);
@@ -142,6 +162,11 @@ public:
     Result  SetAttributes (const std::string & imagePath, const std::string & name, const FileAttributes & attributes,
                            size_t catalogIndex = kNoIndex);
 
+    //  The name in the volume directory header, or a DOS 3.3 volume's number,
+    //  which a .nib or .woz image also has in every address field.
+    Result  SetVolumeName   (const std::string & imagePath, const std::string & name);
+    Result  SetVolumeNumber (const std::string & imagePath, Byte number);
+
     //  The options a command-line invocation of this verb would parse to.
     static CommandLineOptions  MakeOptions (Command command, const std::string & imagePath);
 
@@ -173,7 +198,7 @@ private:
     VolumeKind  GetChoice (const std::string & imagePath) const;
 
     Result  CommitEdit (const std::string & imagePath, const DiskImageSession::OpenedImage & opened,
-                        const std::vector<Byte> & edited);
+                        const std::vector<Byte> & edited, const std::optional<Byte> & addressVolume = std::nullopt);
 
     //  A change to a ProDOS or HFS volume on a partition of a card, made by
     //  the block through CardVolumeEdit. False, with nothing done, for any
@@ -188,7 +213,29 @@ private:
 
     void  ApplyIndex (size_t catalogIndex, CommandLineOptions & inOutOptions);
 
+    //  A large block image opened for Read, reused by the reads that follow
+    //  within kReuseMs while the file's size and time match, so copying out
+    //  a folder reads the catalog once.
+    struct OpenBlockVolume
+    {
+        std::string                   path;
+        VolumeKind                    choice   = VolumeKind::Unknown;
+        FileStamp                     stamp;
+        uint64_t                      openedMs = 0;
+        std::unique_ptr<IBlockStore>  store;
+        std::unique_ptr<IVolume>      volume;
+        VolumeKind                    kind     = VolumeKind::Unknown;
+    };
+
+    static constexpr uint64_t  kReuseMs = 2000;
+
+    bool  TryOpenBlockVolume   (const std::string & imagePath);
+    void  ForgetBlockVolume    ();
+
     IDiskFileIo              & m_fileIo;
     IIntentChannel           * m_intentChannel = nullptr;
     const FilesystemChoices  * m_choices       = nullptr;
+    std::mutex                 m_openLock;
+    OpenBlockVolume            m_open;
+    bool                       m_isImageKept   = false;
 };

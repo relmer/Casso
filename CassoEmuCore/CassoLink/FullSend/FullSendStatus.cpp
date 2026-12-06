@@ -67,8 +67,8 @@ void FullSendStatus::Begin()
     m_sentSeconds       = 0.0;
     m_idleSeconds       = 0.0;
     m_idleSince         = m_began;
-    m_baseCount         = { 0, 0 };
-    m_lastMark          = { m_began, m_began };
+    m_baseCount.fill (0);
+    m_lastMark.fill (m_began);
 
     m_samples.clear();
     m_boots.clear();
@@ -292,6 +292,62 @@ void FullSendStatus::BeginDisk (int drive, bool verified, std::span<const int> h
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  FullSendStatus::BeginBlockDisk
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void FullSendStatus::BeginBlockDisk (int drive, int blocks)
+{
+    std::lock_guard        lock (m_lock);
+    FullSendDriveStatus  & status = GetDrive (drive);
+
+
+
+    status         = FullSendDriveStatus();
+    status.state   = FullSendDiskState::Sending;
+    status.blocks  = std::max (blocks, 1);
+    status.started = m_seconds();
+
+    m_baseCount[GetIndex (drive)] = 0;
+    m_lastMark[GetIndex (drive)]  = status.started;
+    m_snapshot.revision++;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendStatus::MarkBlocks
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void FullSendStatus::MarkBlocks (int drive, int read, int unreadable)
+{
+    std::lock_guard        lock (m_lock);
+    FullSendDriveStatus  & status = GetDrive (drive);
+
+
+
+    if (!status.IsBlockDisk())
+    {
+        return;
+    }
+
+    status.blocksRead            = std::clamp (read, 0, status.blocks);
+    status.badBlocks             = std::max (unreadable, 0);
+    status.percent               = status.blocksRead * 100 / status.blocks;
+    m_lastMark[GetIndex (drive)] = m_seconds();
+    m_snapshot.revision++;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  FullSendStatus::SetTitle
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -305,6 +361,27 @@ void FullSendStatus::SetTitle (int drive, const std::string & title, const std::
 
     status.title      = title;
     status.fileSystem = fileSystem;
+    m_snapshot.revision++;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendStatus::SetWriting
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void FullSendStatus::SetWriting (int drive)
+{
+    std::lock_guard        lock (m_lock);
+    FullSendDriveStatus  & status = GetDrive (drive);
+
+
+
+    status.writing = true;
     m_snapshot.revision++;
 }
 
@@ -355,6 +432,12 @@ void FullSendStatus::BeginCapture (int drive)
     FullSendDriveStatus  & status = GetDrive (drive);
 
 
+
+    //  A capture after a sector read of the disk counts from the read's start.
+    if (status.state != FullSendDiskState::Sending)
+    {
+        status.started = m_seconds();
+    }
 
     status.state       = FullSendDiskState::Capturing;
     status.positions.assign (FullSendDriveStatus::kPositions, FullSendPositionMark::Unread);
@@ -476,13 +559,21 @@ void FullSendStatus::EndDisk (int drive, const FullSendRow & row, uint64_t bytes
     done.fileSystem = status.fileSystem;
     done.seconds    = m_seconds() - status.started;
 
+    if (isRaw)
+    {
+        done.diskSeconds = status.diskSeconds;
+        done.lineSeconds = status.lineSeconds;
+    }
+
     m_snapshot.disks.insert (m_snapshot.disks.begin(), done);
 
-    totals.duplicates  += isDuplicate ? 1 : 0;
-    totals.sent        += isDuplicate ? 0 : 1;
-    totals.rawCaptures += isRaw ? 1 : 0;
-    totals.badSectors  += (!isRaw && (row.unreadable != 0 || row.unreliable != 0)) ? 1 : 0;
-    totals.bytes       += bytes;
+    totals.duplicates         += isDuplicate ? 1 : 0;
+    totals.sent               += isDuplicate ? 0 : 1;
+    totals.rawCaptures        += isRaw ? 1 : 0;
+    totals.badSectors         += (!isRaw && (row.unreadable != 0 || row.unreliable != 0)) ? 1 : 0;
+    totals.bytes              += bytes;
+    totals.captureDiskSeconds += done.diskSeconds;
+    totals.captureLineSeconds += done.lineSeconds;
 
     if (!isDuplicate)
     {
@@ -491,7 +582,7 @@ void FullSendStatus::EndDisk (int drive, const FullSendRow & row, uint64_t bytes
 
     if (!isDuplicate && !isRaw)
     {
-        m_samples.push_back ({ status.verified, done.seconds });
+        m_samples.push_back ({ status.verified, status.IsBlockDisk(), done.seconds });
     }
 
     status.state       = isDuplicate ? FullSendDiskState::Duplicate : FullSendDiskState::Sent;
@@ -528,6 +619,32 @@ void FullSendStatus::ClearDisk (int drive, FullSendDiskState state)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  FullSendStatus::FailDisk
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void FullSendStatus::FailDisk (int drive)
+{
+    std::lock_guard        lock   (m_lock);
+    FullSendDriveStatus  & status = GetDrive (drive);
+
+
+
+    if (status.state == FullSendDiskState::Sending || status.state == FullSendDiskState::Capturing)
+    {
+        status.elapsed     = m_seconds() - status.started;
+        status.secondsLeft = -1.0;
+        status.state       = FullSendDiskState::Failed;
+        m_snapshot.revision++;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  FullSendStatus::AddBlank
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -552,13 +669,46 @@ void FullSendStatus::AddBlank()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void FullSendStatus::AddLine (const std::string & text)
+void FullSendStatus::AddLine (const std::string & text, int drive)
 {
     std::lock_guard  lock (m_lock);
 
 
 
-    AddTimedLine (text);
+    AddTimedLine (text, drive);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendStatus::RenameDisks
+//
+//  A disk's row is found by its sequence and fingerprint.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void FullSendStatus::RenameDisks (const std::vector<FullSendRow> & rows)
+{
+    std::lock_guard  lock (m_lock);
+    bool             changed = false;
+
+
+
+    for (FullSendDoneDisk & disk : m_snapshot.disks)
+    {
+        auto  found = std::find_if (rows.begin(), rows.end(), [&disk] (const FullSendRow & row) { return row.sequence == disk.row.sequence && row.fingerprint == disk.row.fingerprint; });
+
+        if (found != rows.end() && !found->file.empty() && found->file != disk.row.file)
+        {
+            disk.row.file = found->file;
+            changed       = true;
+        }
+    }
+
+    m_snapshot.revision += changed ? 1 : 0;
 }
 
 
@@ -665,9 +815,9 @@ std::vector<FullSendBoot> FullSendStatus::TakeBoots()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void FullSendStatus::AddTimedLine (const std::string & text)
+void FullSendStatus::AddTimedLine (const std::string & text, int drive)
 {
-    m_snapshot.lines.push_back ({ m_time(), text });
+    m_snapshot.lines.push_back ({ m_time(), text, drive });
     m_snapshot.revision++;
 }
 
@@ -729,7 +879,7 @@ FullSendSnapshot FullSendStatus::GetSnapshot() const
 //  set. A sector image's is the tracks left at the rate of the tracks read
 //  since the disk began, once kRateTracks are, and before that the average
 //  of the sector images read the same way, less the time so far. Negative
-//  with neither.
+//  with neither, and for a sector read with an unreadable track.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -749,7 +899,22 @@ double FullSendStatus::EstimateLeft (size_t index, double now) const
         return drive.secondsLeft < 0.0 ? -1.0 : std::max (0.0, drive.secondsLeft - since);
     }
 
-    if (counted >= kRateTracks)
+    if (drive.IsBlockDisk() && drive.blocksRead > 0)
+    {
+        double  rate = (m_lastMark[index] - drive.started) / drive.blocksRead;
+
+        return std::max (0.0, rate * (drive.blocks - drive.blocksRead) - since);
+    }
+
+    //  A track with unreadable sectors is retried, and the tracks after it of a
+    //  disk with no file system are read once, so neither gives a rate. The
+    //  disk may be copy-protected, and a raw capture is what follows.
+    if (!drive.IsBlockDisk() && HasUnreadable (drive))
+    {
+        return -1.0;
+    }
+
+    if (!drive.IsBlockDisk() && counted >= kRateTracks)
     {
         double  rate = (m_lastMark[index] - drive.started) / counted;
 
@@ -758,7 +923,7 @@ double FullSendStatus::EstimateLeft (size_t index, double now) const
 
     for (const Sample & sample : m_samples)
     {
-        if (sample.verified == drive.verified)
+        if (sample.verified == drive.verified && sample.blocks == drive.IsBlockDisk())
         {
             total += sample.seconds;
             samples++;
@@ -766,6 +931,21 @@ double FullSendStatus::EstimateLeft (size_t index, double now) const
     }
 
     return samples == 0 ? -1.0 : std::max (0.0, total / samples - (now - drive.started));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendStatus::HasUnreadable
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool FullSendStatus::HasUnreadable (const FullSendDriveStatus & drive)
+{
+    return std::any_of (drive.tracks.begin(), drive.tracks.end(), [] (FullSendTrackMark mark) { return mark == FullSendTrackMark::Unreadable; });
 }
 
 

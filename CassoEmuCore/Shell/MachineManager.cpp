@@ -13,6 +13,7 @@
 #include "Shell/TapeManager.h"
 #include "Shell/Components/ShellAudio.h"
 #include "Shell/Components/ShellDisks.h"
+#include "Shell/Components/ShellDeskScene.h"
 #include "Shell/Components/ShellPrinter.h"
 #include "../AssetBootstrap.h"
 #include "Config/DiskSettings.h"
@@ -56,6 +57,7 @@
 #include "Shell/DiskManager.h"
 #include "Core/TextEncoding.h"
 #include "Machines/Apple3/Apple3System.h"
+#include "Devices/Disk/Store/DiskFlusher.h"
 
 
 
@@ -220,6 +222,12 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName)
     bool                       isRebuild         = AutoStatePolicy::IsRebuild (m_shell.m_machine.GetCurrentMachineName(), machineName);
 
 
+
+    // A rebuild of the running machine can add or remove drives.
+    if (machineName == m_shell.GetCurrentMachineName())
+    {
+        m_shell.m_scene->ResetViewOnReplan();
+    }
 
     // Find and load the new machine config. ROM/disk-audio asset
     // bootstrap happens on the UI thread in ShowMachinePicker before
@@ -432,7 +440,7 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName)
     // Auto-flush every dirty disk before tearing down the previous
     // machine so user writes survive the machine switch.
     {
-        HRESULT  hrFlush = m_shell.m_machine.GetDiskStore().FlushAll();
+        HRESULT  hrFlush = m_shell.m_machine.GetDiskStore().GetFlusher().FlushAll();
         IGNORE_RETURN_VALUE (hrFlush, S_OK);
     }
 
@@ -493,7 +501,7 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName)
         m_shell.m_machine.DetachSerialPorts();
         m_shell.m_machine.GetOwnedDevices().clear();
         m_shell.m_machine.GetVideoModes().clear();
-        m_shell.m_machine.GetMemoryBus() = MemoryBus();
+        m_shell.m_machine.ResetMemoryBus();
         m_shell.m_machine.GetRefs()      = {};
         m_shell.m_machine.SetMmu (nullptr);
         m_shell.m_machine.SetApple3 (nullptr);
@@ -573,6 +581,14 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName)
     if (!m_shell.m_disks->GetManager()->HasSlot6Controller())
     {
         carryDisks = {};
+    }
+
+    // A drive 2 disk stays behind when the new configuration has no drive 2,
+    // such as a //c whose port no longer has a 5.25-inch drive. Mounting it
+    // fails with an error on every switch and reboot.
+    if (!m_shell.m_machine.GetDiskStore().IsDriveAttached (6, 1))
+    {
+        carryDisks[1].clear();
     }
 
     m_shell.m_disks->GetManager()->MountCommandLineDisks (carryDisks);

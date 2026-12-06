@@ -6,6 +6,7 @@
 
 class MachineBuilder;
 class MachineHost;
+struct MachineConfig;
 
 
 
@@ -56,7 +57,8 @@ struct BootReport
 //  Booted: the screen differs from the screen when the drive first started,
 //  and the drive's motor was off for settledSlices slices, or at the limit
 //  its head was on one track for that long: a loader that is reading has
-//  the motor on and the head moving. Did not
+//  the motor on and the head moving. Booted as well: at the limit, a screen
+//  that isn't blank with the motor off for most of that long. Did not
 //  boot: the screen is as it was when the drive started, at the limit; or
 //  the machine is at the monitor's prompt, or at BASIC's after an error.
 //  Not bootable: the screen has ProDOS's message that it found no system
@@ -94,11 +96,13 @@ public:
         std::vector<std::string>  rows;
         bool                      isTextMode   = true;
         bool                      isBlank      = false;     // the screen at the end, by IsBlank
+        bool                      hasDos       = true;      // $3D0 has the JMP that DOS 3.3 and BASIC.SYSTEM put there
 
         //  The program counter at short intervals once the boot ended, and
         //  the memory from the lowest to the highest of them and of the
         //  settled slices', read when they are within kLoopSpan bytes below
-        //  the I/O space: the loop a program that has stopped is in.
+        //  the I/O space: the loop a program that has stopped is in. A loop
+        //  not in one such range is read an instruction at a time.
         std::vector<Word>         endPcs;
         std::vector<Byte>         loopBytes;
     };
@@ -108,6 +112,7 @@ public:
     static constexpr int  kTextRows  = 24;
     static constexpr int  kTextCols  = 40;
     static constexpr int  kLoopSpan  = 255;
+    static constexpr int  kLoopSteps = 2048;
     static constexpr int  kEndPcs    = 256;
     static constexpr int  kEndCycles = 997;    // between two of them, a prime so a loop's period doesn't hide its instructions
 
@@ -115,8 +120,21 @@ public:
     //  run to a verdict. The machine is the caller's, built by the builder.
     //  With a stop flag, the boot ends with E_ABORT once the flag is set,
     //  as another thread sets it when the result won't be used.
+    //  A 3.5-inch image goes in the machine's internal 3.5-inch drive, as
+    //  the //c Plus has, and every other in slot 6, drive 1.
     static HRESULT      Probe (MachineHost & host, MachineBuilder & builder, const std::vector<Byte> & image, DiskFormat format, const Limits & limits, BootReport & outReport,
                                const std::atomic<bool> * stop = nullptr);
+
+    //  Whether an image is of a 3.5-inch disk: an 800K or 400K sector
+    //  image, or a WOZ whose disk type is 3.5-inch.
+    static bool         IsThreeAndAHalf (const std::vector<Byte> & image, DiskFormat format);
+
+    //  Whether a block image's first block is all zeros, so it has no boot
+    //  loader.
+    static bool         IsBlockZeroEmpty (const std::vector<Byte> & image);
+
+    //  The SCSI ID of the first drive on the config's SCSI card.
+    static int          FindScsiDrive    (const MachineConfig & config);
 
     static BootVerdict  Judge (const Trace & trace, const Limits & limits, std::string & outReason);
 
@@ -127,10 +145,19 @@ public:
     static bool  IsStuck  (const Trace & trace);
     static void  ReadLoop (MachineHost & host, const Limits & limits, Trace & ioTrace);
 
+    //  The loop's instructions, as ReadLoop reads them when the loop is
+    //  not within one range of kLoopSpan bytes. sampled has the addresses
+    //  ReadLoop sampled; the loop is read only when all of them are in it.
+    static void  ReadSteppedLoop (MachineHost & host, const std::vector<Word> & sampled, Trace & ioTrace);
+
     //  Whether the samples so far are a boot: the screen differs from the
     //  one at driveStarted, and the motor was off for settledSlices.
     static bool         IsSettled    (const Trace & trace, const Limits & limits);
     static bool         IsHeadAtRest (const Trace & trace, const Limits & limits);
+
+    //  Whether the motor was off for more than half the last settledSlices
+    //  samples, after the screen changed from the one when the drive started.
+    static bool         IsMostlyIdle (const Trace & trace, const Limits & limits);
 
     //  Whether the screen is nearly blank: a text screen with fewer than
     //  s_kBlankChars characters and no row that begins with a prompt, or a
@@ -148,9 +175,24 @@ public:
     //  The 40-column text screen's rows, through the processor's memory.
     static void         ReadTextRows (MachineHost & host, std::vector<std::string> & outRows);
 
+    //  Whether a text screen has nothing but BASIC prompts with no DOS in
+    //  memory: a load that failed and fell to the ROM's BASIC. A disk that
+    //  boots to BASIC has DOS 3.3 or BASIC.SYSTEM, which set $3D0.
+    static bool         IsBarePrompt (const Trace & trace);
+
 private:
     static uint64_t     HashFrame (const std::vector<uint32_t> & frame);
     static bool         HasRow    (const std::vector<std::string> & rows, std::string_view text);
+
+    static constexpr Word  s_kDosVector = 0x03D0;
+    static constexpr Byte  s_kJmp       = 0x4C;
+
+    //  A 3.5-inch disk's sector image, both sides and one, and its track as
+    //  the Disk II's quarter tracks, so Judge reads the head's moves alike.
+    static constexpr size_t  s_kTwoSidedBytes     = 1600 * 512;
+    static constexpr size_t  s_kOneSidedBytes     = 800 * 512;
+    static constexpr int     s_kQuartersPerTrack  = 4;
+    static constexpr size_t  s_kBlockBytes        = 512;
 
     static constexpr uint32_t  s_kTextArgb         = 0xFFFFFFFF;
     static constexpr Word      s_kTextPage1        = 0x0400;

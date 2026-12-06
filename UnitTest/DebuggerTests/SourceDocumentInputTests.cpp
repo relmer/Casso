@@ -201,7 +201,7 @@ namespace SourceDocumentInputTests
         struct PaneRig
         {
             DxuiTextView                    view;
-            DxuiInfoBanner                  banner;
+            DxuiInfoBar                     banner;
             std::vector<std::string>        echoes;
             std::shared_ptr<DxuiIconImage>  enabled  = MakeIcon (0xFFFF0000u);
             std::shared_ptr<DxuiIconImage>  disabled = MakeIcon (0xFF800000u);

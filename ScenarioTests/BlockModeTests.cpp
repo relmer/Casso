@@ -9,7 +9,7 @@
 #include "Devices/Disk/Inspector/Blocks/BlockInspectorModel.h"
 #include "Devices/Disk/Inspector/Blocks/BlockMapBuilder.h"
 #include "Devices/Disk/Inspector/Blocks/BlockRepair.h"
-#include "Ui/DiskInspector/Blocks/BlockBrowser.h"
+#include "Ui/DiskInspector/Blocks/BlockContentsTree.h"
 #include "Machines/Apple2/Common/HfsVolume.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
 #include "Machines/Apple2/Common/ProDosVolume.h"
@@ -303,7 +303,7 @@ public:
                 const BlockMap     & map     = model.GetVolumeMap (volume);
                 FileSystemVerdict    verdict = BlockRepair::GetVerdict (map);
                 RepairPlan           plan    = model.PlanRepair (volume, {});
-                std::wstring         line    = std::format (L"{} volume {} ({}): verdict {}, plan: {}\n", name, volume, BlockBrowser::GetFileSystemName (map.fileSystem),
+                std::wstring         line    = std::format (L"{} volume {} ({}): verdict {}, plan: {}\n", name, volume, BlockContentsTree::GetFileSystemName (map.fileSystem),
                                                             (int) verdict, plan.canRepair ? std::to_wstring (plan.changes.size()) + L" changes" : plan.reason);
 
                 for (const BlockCount & count : map.counts)
@@ -438,8 +438,8 @@ public:
 
             Assert::IsTrue (dos >= 3, std::format (L"{}: {} DOS volumes", name, dos).c_str());
 
-            //  The bands drawn above the map don't overlap: a volume inside a
-            //  partition isn't drawn over it.
+            //  The partitions at the top don't overlap: a volume inside a
+            //  partition is nested in it.
             for (const BlockBand & a : model.GetBands())
             {
                 for (const BlockBand & b : model.GetBands())

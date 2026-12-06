@@ -69,6 +69,19 @@ struct DisassemblyContext
     //  variables.
     const std::map<Word, std::string>  * symbols = nullptr;
 
+    //  The names for a store, used in place of `symbols` where the switch a
+    //  write selects differs from what a read returns: a read of $C000 is the
+    //  keyboard, and a write turns 80STORE off.
+    const std::map<Word, std::string>  * writeSymbols = nullptr;
+
+    //  The names for $C080-$C08F indexed by X or Y. Code accesses a slot
+    //  card's I/O that way, with the slot times 16 in the index, so these
+    //  addresses get a slot card's names and never the language card's.
+    const std::map<Word, std::string>  * slotSymbols = nullptr;
+
+    //  The names for a 65816 long operand, by its 24-bit address.
+    const std::map<uint32_t, std::string>  * longSymbols = nullptr;
+
     //  Opcodes the table has no instruction for are decoded as the NMOS
     //  6502 decodes them: the unstable combined operations, and JAM.
     bool                                 nmosUndocumented = false;
@@ -121,8 +134,29 @@ public:
                               std::vector<DisassembledInstruction> & outLines,
                               const DisassemblyContext             & options = {});
 
+    //  One instruction at `at`, for a caller that follows code itself. False
+    //  for an opcode the table has no instruction for, or one the bytes end
+    //  inside; `outLine` is then the undefined bytes.
+    static bool  TryDecodeOne (std::span<const Byte>        bytes,
+                               size_t                       at,
+                               Word                         origin,
+                               const Microcode            * instructionSet,
+                               const DisassemblyContext   & options,
+                               DisassembledInstruction    & outLine);
+
+    //  A branch's destination, or the location, pointer or jump target an
+    //  absolute or zero page operand refers to.
+    static std::optional<Word>  GetOperandAddress (const Microcode * instructionSet, const DisassembledInstruction & line);
+
+    //  An NMOS opcode the table has no instruction for, decoded only when
+    //  DisassemblyContext::nmosUndocumented is set.
+    static bool  IsUndocumented (const Microcode * instructionSet, Byte opcode);
+
+    static constexpr size_t  kShortBytesWidth = 9;    // "AA BB CC "
+    static constexpr size_t  kLongBytesWidth  = 12;   // "AA BB CC DD "
+
     //  `2000  A9 00     LDA #$00`, one line per instruction.
-    static std::string  FormatLine (const DisassembledInstruction & line);
+    static std::string  FormatLine (const DisassembledInstruction & line, size_t bytesWidth = kShortBytesWidth);
 
     static constexpr const char *  kUndefinedMnemonic = "???";
     static constexpr const char *  kByteDirective     = "DFB";
@@ -135,6 +169,13 @@ public:
     //  `($06),Y` becomes `(PTR),Y`. The text comes back unchanged when the
     //  address does not appear in it as an address, or the name is empty.
     static std::string  SubstituteSymbol (const std::string & operand, Word address, const std::string & name);
+
+    //  The name for an absolute operand at `address`, or nullptr.
+    static const std::string *  FindSymbol     (const DisassemblyContext & options, Word address, bool isStore, bool isIndexed);
+    static const std::string *  FindLongSymbol (const DisassemblyContext & options, uint32_t address, bool isStore, bool isIndexed);
+
+    //  STA, STX, STY and STZ.
+    static bool  IsStore (const std::string & mnemonic);
 
 private:
     //  An NMOS opcode undefined in the CPU's table.
@@ -179,10 +220,19 @@ private:
         { 0xF2, "JAM", GlobalAddressingMode::SingleByteNoOperand },
     };
 
-    static constexpr Byte  s_kJsrOpcode = 0x20;
+    static constexpr Byte      s_kJsrOpcode   = 0x20;
+    static constexpr Word      kSlotIoFirst   = 0xC080;
+    static constexpr Word      kSlotIoLast    = 0xC08F;
+    static constexpr Word      kIoFirst       = 0xC000;
+    static constexpr Word      kIoLast        = 0xC0FF;
+    static constexpr uint32_t  kBankMask      = 0xFF0000;
+    static constexpr uint32_t  kOffsetMask    = 0x00FFFF;
+    static constexpr uint32_t  kBank0         = 0x000000;
+    static constexpr uint32_t  kBankE0        = 0xE00000;
+    static constexpr uint32_t  kBankE1        = 0xE10000;
 
     static const UndocumentedOpcode  * FindUndocumented (Byte opcode);
-    static void                        ApplySymbol      (DisassembledInstruction & line,GlobalAddressingMode::AddressingMode mode, const std::map<Word, std::string> & symbols);
+    static void                        ApplySymbol      (DisassembledInstruction & line, GlobalAddressingMode::AddressingMode mode, const DisassemblyContext & options);
 
     void  Decode (Word                      address,
                   std::span<const Byte>     bytes,

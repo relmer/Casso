@@ -62,6 +62,8 @@ struct CatalogRow
     bool          locked        = false;
     bool          isDirectory   = false;
     bool          isDiskImage   = false;
+    bool          isPartition   = false;   // a partition of an image, which opens as the list of its volumes
+    bool          hasVolume     = false;   // a partition whose volume Casso reads, which opens as the volume's catalog
 
     //  A host item's attributes: a hidden one's icon is drawn faded, and a
     //  compressed or encrypted one's name in color, as Explorer draws them.
@@ -119,6 +121,10 @@ struct CatalogRow
 
     //  A Disk list or Find duplicates row's columns.
     CollectionCells  collection;
+
+    //  Why a host disk image can't be opened, once the image is read in the
+    //  background; empty while it is unread and when it opens.
+    std::wstring  imageProblem;
 
     //  A host file's form factor and formatted size, when it is an image,
     //  and when Casso last loaded it (0 for never). A stock disk's row is

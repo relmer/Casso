@@ -82,6 +82,7 @@
 #include "Ui/Dialogs/SalvageDialogContent.h"
 #include "Ui/Settings/SettingsPanelState.h"
 #include "Ui/Settings/SettingsSheet.h"   // TEMP (T162 3a dev trigger)
+#include "Devices/Disk/Store/DiskFlusher.h"
 #include "Seams/Win32IntentChannel.h"
 #include "Devices/Disk/PreservedCopy.h"
 #include "Shell/DiskManager.h"
@@ -135,7 +136,8 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 EmulatorShell::EmulatorShell() :
-    m_firewall (m_hostFirewall, &m_networkChanges, Win32HostFirewall::ReadThisProgram())
+    m_firewallChanges (m_networkChanges),
+    m_firewall (m_hostFirewall, &m_firewallChanges, Win32HostFirewall::ReadThisProgram())
 {
     // / FR-035. The Prng is the deterministic stand-in for
     // indeterminate //e DRAM at power-on, shared across every device that
@@ -297,7 +299,7 @@ EmulatorShell::~EmulatorShell()
     // be delivered and its answer would never be acted on. It runs on this
     // thread with OLE still initialized -- OleUninitialize is below -- so the
     // store asks through a blocking file dialog instead.
-    hrFlush = m_machine.GetDiskStore().FlushAllForShutdown();
+    hrFlush = m_machine.GetDiskStore().GetFlusher().FlushAllForShutdown();
     IGNORE_RETURN_VALUE (hrFlush, S_OK);
 
     // Same idea for a preference change still inside its debounce window:
@@ -324,6 +326,7 @@ EmulatorShell::~EmulatorShell()
     // is host-owned, not adopted, so it is not in this set.)
     if (m_host)
     {
+        m_chrome->GetDriveWidgetPanel().ClearAdopted();
         m_host->GetRoot().ClearAdopted();
     }
 
@@ -687,7 +690,8 @@ bool EmulatorShell::AreDrivesOnStrip() const
 
 void EmulatorShell::LayoutDriveRowForTest (int clientW, int clientH, UINT dpi, int visibleCount)
 {
-    m_chrome->LayoutDriveWidgetsInCommandBar (m_disks->GetDriveChrome(), 0, clientW, clientH, dpi, 1.0f, visibleCount);
+    m_scaler.SetDpi (dpi);
+    m_chrome->LayoutDriveWidgetsInCommandBar (m_disks->GetDriveChrome(), 0, clientW, clientH, 1.0f, visibleCount);
 }
 
 
@@ -875,7 +879,40 @@ HRESULT EmulatorShell::Initialize (
     // installed before the command-line disks go in so those are covered too.
     m_disks->InstallMountReporting();
 
-    m_disks->GetManager()->MountCommandLineDisks (diskPaths);
+    // On the //c Plus, drive 1 is the internal 3.5 drive and drive 2 is the
+    // first drive on the disk port. The 5.25 drive is last on the port, so
+    // it is drive 2 only when no 3.5 drive is ahead of it. It is slot 6
+    // drive 1.
+    if (m_machine.GetRefs().apple2cPlusDiskPort != nullptr)
+    {
+        DiskManager::DrivePaths  slot6Paths {};
+
+
+
+        if (!diskPaths[0].empty())
+        {
+            m_disks->InsertFloppy35 (0, 0, diskPaths[0]);
+        }
+
+        if (m_machine.GetStorage().FindFloppy35 (0, 1) != nullptr)
+        {
+            if (!diskPaths[1].empty())
+            {
+                m_disks->InsertFloppy35 (0, 1, diskPaths[1]);
+            }
+        }
+        else
+        {
+            slot6Paths[0] = diskPaths[1];
+        }
+
+        m_disks->GetManager()->MountCommandLineDisks (slot6Paths);
+    }
+    else
+    {
+        m_disks->GetManager()->MountCommandLineDisks (diskPaths);
+    }
+
     m_debugger->NotifyDebugDisksMounted();
 
     m_tapeDeck->InsertStartupTape (tapePath);
@@ -913,6 +950,7 @@ void EmulatorShell::InitAssetPathsAndStores()
 
     m_machine.SetAssetBaseDir (assetBaseDir.wstring());
     m_settings->CreateConfigStore (assetBaseDir.wstring());
+    m_settings->GetConfigStore()->SetRunningMachine (m_machine.GetConfig());
 
     // The stock hard disk image is made here the first time a machine lists
     // it. A folder that can't be made leaves those drives empty.
@@ -1040,11 +1078,19 @@ HRESULT EmulatorShell::BuildMachineDevices (const MachineConfig & config)
 
 
 
+    // A temporary machine's settings aren't saved; a later machine's are.
+    if (m_settings != nullptr && m_settings->GetConfigStore() != nullptr)
+    {
+        m_settings->GetConfigStore()->SetRunningMachine (config);
+    }
+
     // --hd and --smartport apply to the first machine only, and are never
     // saved: the copy built from has them, the config does not.
     if (!m_runHdAttachments.empty() || !m_runSmartPortAttachments.empty())
     {
-        hrAttach = BlockDeviceAttachments::Apply (m_runHdAttachments, m_runSmartPortAttachments, built, error);
+        hrAttach = BlockDeviceAttachments::Apply (m_runHdAttachments, m_runSmartPortAttachments, built, error,
+                                                  PathResolver::BuildSearchPaths (PathResolver::GetExecutableDirectory(), PathResolver::GetWorkingDirectory()),
+                                                  PathResolver::FindFile);
 
         if (FAILED (hrAttach))
         {
@@ -1450,6 +1496,24 @@ bool EmulatorShell::MachineHasCaseSwitches() const
 
 
     return (definition != nullptr && definition->hasCaseSwitches);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::IsSwitchBarShown
+//
+//  Whether the machine has case switches and the user hasn't hidden the
+//  switch bar.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool EmulatorShell::IsSwitchBarShown() const
+{
+    return MachineHasCaseSwitches() && m_settings->GetPrefs().showSwitchBar;
 }
 
 

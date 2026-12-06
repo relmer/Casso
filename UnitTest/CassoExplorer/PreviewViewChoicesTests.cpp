@@ -167,6 +167,7 @@ public:
 
         Assert::IsTrue (content.kind == PreviewContent::Kind::Hex);
         Assert::IsTrue (content.bytes == std::vector<Byte> { 1, 2, 3 });
+        Assert::IsTrue (content.regions.empty(), L"A fork with no map has no outlines");
     }
 
 

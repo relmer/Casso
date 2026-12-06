@@ -60,12 +60,17 @@ public:
     void  SetTarget         (HWND hwnd, UINT message)  { m_hwnd = hwnd; m_message = message; }
     void  SetLister         (Lister lister)            { m_lister = std::move (lister); }
     bool  HasLister         () const                   { return (bool) m_lister; }
+    bool  HasTarget         () const                   { return m_hwnd != nullptr; }
     void  SetProgressSetter (ProgressSetter setter)    { m_progressSetter = std::move (setter); }
     void  SetStoppedSetter  (StoppedSetter setter)     { m_stoppedSetter = std::move (setter); }
 
     //  A read under way under the key ends with what it has; the listing
     //  arrives as any other.
     void  Stop              (const std::wstring & key);
+
+    //  A read under way under the key is stopped and its listing dropped, with
+    //  any untaken or latest one, so the next request starts a new read.
+    void  Discard           (const std::wstring & key);
     bool  IsReading         (const std::wstring & key);
 
     //  The listing under the key when it has arrived, taken; false while it
@@ -187,10 +192,16 @@ bool CassoExplorerListings<Item>::TryTake (const std::wstring & key, const std::
 
         if (setter)
         {
-            setter ([state, key, hwnd, message] (const Items & items)
+            setter ([state, key, hwnd, message, stopped] (const Items & items)
             {
                 {
                     std::lock_guard<std::mutex>  guard (state->lock);
+                    auto                         current = state->stops.find (key);
+
+                    if (current == state->stops.end() || current->second != stopped)
+                    {
+                        return;
+                    }
 
                     state->latest[key] = items;
                     state->arrived.push_back (key);
@@ -219,21 +230,26 @@ bool CassoExplorerListings<Item>::TryTake (const std::wstring & key, const std::
 
         {
             std::lock_guard<std::mutex>  guard (state->lock);
+            auto                         current = state->stops.find (key);
 
-            state->stops.erase (key);
-
-            if (SUCCEEDED (result.hr) && result.items.size() <= s_kMaxLatestItems)
+            //  A discarded read has no entry under the key, or a later read's.
+            if (current != state->stops.end() && current->second == stopped)
             {
-                state->latest[key] = result.items;
-            }
-            else
-            {
-                state->latest.erase (key);
-            }
+                state->stops.erase (current);
 
-            state->done[key] = std::move (result);
-            state->pending.erase (key);
-            state->arrived.push_back (key);
+                if (SUCCEEDED (result.hr) && result.items.size() <= s_kMaxLatestItems)
+                {
+                    state->latest[key] = result.items;
+                }
+                else
+                {
+                    state->latest.erase (key);
+                }
+
+                state->done[key] = std::move (result);
+                state->pending.erase (key);
+                state->arrived.push_back (key);
+            }
         }
 
         PostMessageW (hwnd, message, 0, 0);
@@ -317,6 +333,35 @@ void CassoExplorerListings<Item>::Stop (const std::wstring & key)
     {
         found->second->store (true);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoExplorerListings::Discard
+//
+////////////////////////////////////////////////////////////////////////////////
+
+template <typename Item>
+void CassoExplorerListings<Item>::Discard (const std::wstring & key)
+{
+    std::lock_guard<std::mutex>  guard (m_state->lock);
+    auto                         found = m_state->stops.find (key);
+
+
+
+    if (found != m_state->stops.end())
+    {
+        found->second->store (true);
+        m_state->stops.erase (found);
+    }
+
+    m_state->pending.erase (key);
+    m_state->done.erase (key);
+    m_state->latest.erase (key);
 }
 
 

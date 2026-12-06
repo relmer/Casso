@@ -4,7 +4,9 @@
 #include "CassoLink/CassoLinkCodec.h"
 #include "CassoLink/CassoLinkHost.h"
 #include "CassoLink/LinkProgram.h"
+#include "CassoLink/Session/CaptureTurn.h"
 #include "Seams/InProcessByteStream.h"
+#include "CaptureModuleModel.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -189,6 +191,170 @@ public:
 
 
 
+    //  A Ready with the free language card's bit: the drive map without it,
+    //  and the capture module's build for a card; with no bit, as from a
+    //  machine with no card or ProDOS in it, or an earlier program, version
+    //  15. With the free card ignored, as --link-ignore-card does, a Ready
+    //  with the bit gets version 15, and a capture's request has no stored
+    //  turn bits.
+    TEST_METHOD (Ready_WithAFreeCard_SelectsTheCardsCaptureModule)
+    {
+        struct Case
+        {
+            Byte  map;
+            bool  ignored;
+        };
+
+        const Case  cases[] = { { (Byte) (0x03 | LinkProgram::kReadyFreeCard), false },
+                                { (Byte) 0x03,                                 false },
+                                { (Byte) (0x03 | LinkProgram::kReadyFreeCard), true  } };
+
+        for (const Case & each : cases)
+        {
+            Client             client;
+            std::vector<Byte>  module;
+            std::vector<Byte>  bytes;
+            CassoLinkStatus    status;
+            CaptureTiming      timing;
+            CaptureTurn        turn;
+            CassoLinkPacket    request;
+            bool               card = (each.map & LinkProgram::kReadyFreeCard) != 0 && !each.ignored;
+
+            client.host->SetFreeCardIgnored (each.ignored);
+            client.SendPacket (CassoLinkCodec::kReady, { (Byte) (LinkProgram::kProgramVersion & 0xFF), (Byte) (LinkProgram::kProgramVersion >> 8), LinkProgram::kShimVersion, each.map });
+            Assert::AreEqual (S_OK, client.host->ServeOne (1000));
+            Assert::AreEqual<int> (CassoLinkCodec::kIdle, client.ReceivePacket().command);
+
+            Assert::AreEqual<int> (0x03, client.host->GetClient().driveMap, L"the drives alone");
+            Assert::AreEqual (card, client.host->GetClient().hasFreeCard);
+            Assert::AreEqual (S_OK, client.host->BuildCaptureModule (module));
+            Assert::AreEqual (card ? LinkProgram::kCaptureCardVersion : LinkProgram::kCaptureModuleVersion, module[3], L"the capture module's version");
+
+            auto  ensuring = std::async (std::launch::async, [&] () { return client.host->EnsureModule (module); });
+
+            client.SendReady (LinkProgram::kProgramVersion);
+            Assert::AreEqual<int> (CassoLinkCodec::kLoadModule, client.ReceivePacket().command);
+            client.SendPacket (CassoLinkCodec::kLoadModule, { LinkProgram::kCaptureModuleId, module[3] });
+            Assert::AreEqual (S_OK, client.Finish (ensuring));
+
+            auto  capturing = std::async (std::launch::async, [&] () { return client.host->CaptureQuarterTrack (1, 8, 0, 0, 100, CassoLinkHost::kNoSync, {}, bytes, status, timing, &turn); });
+
+            client.SendReady (LinkProgram::kProgramVersion);
+            request = client.ReceivePacket();
+            Assert::AreEqual<int> (CassoLinkCodec::kCapture, request.command);
+            Assert::AreEqual<int> (card ? CassoLinkCodec::kStoreTurn : 0, request.payload[4] & (CassoLinkCodec::kStoreTurn | CassoLinkCodec::kCompareTurn), L"the request's stored turn bits");
+
+            client.SendStatus (0, 1, 2, 0, CassoLinkHost::kErrorNotFound);
+            client.Finish (capturing);
+        }
+    }
+
+
+
+
+    //  A capture through the card's build: the first read of a position is
+    //  stored; the read after a reply with no place is stored again, and
+    //  compared with the stored turn; a read after one with a place is only
+    //  compared. After a reply that fails, the stored turn is cleared, and
+    //  the next read is stored.
+    TEST_METHOD (Capture_ThroughTheCardsModule_KeepsTheStoredTurn)
+    {
+        static constexpr Byte  kPosition = 8;
+        static constexpr Byte  kCompare  = CassoLinkCodec::kCompareTurn;
+        static constexpr Byte  kStore    = CassoLinkCodec::kStoreTurn;
+
+        struct Read
+        {
+            size_t  first;
+            Byte    request;
+            bool    isDamaged;
+        };
+
+        const Read         reads[] = { { 0, kStore, false }, { 1500, kStore | kCompare, false }, { 700, kCompare, false }, { 300, kCompare, true }, { 900, kStore, false } };
+        Client             client;
+        std::vector<Byte>  module;
+        CaptureTurn        turn;
+        std::vector<Byte>  stored;
+        CassoLinkPacket    request;
+
+
+
+        Assert::AreEqual (S_OK, LinkProgram::BuildCaptureModule (module, LinkChip::Acia, false, true));
+
+        auto  ensuring = std::async (std::launch::async, [&] () { return client.host->EnsureModule (module); });
+
+        client.SendReady (LinkProgram::kProgramVersion);
+        request = client.ReceivePacket();
+        Assert::AreEqual<int> (CassoLinkCodec::kLoadModule, request.command);
+        client.SendPacket (CassoLinkCodec::kLoadModule, { LinkProgram::kCaptureModuleId, LinkProgram::kCaptureCardVersion });
+        Assert::AreEqual (S_OK, client.Finish (ensuring));
+
+        for (const Read & each : reads)
+        {
+            std::vector<Byte>  read     = CaptureModuleModel::MakeRead (each.first, 500, 3, CaptureModuleModel::kCardBytes);
+            bool               compare  = (each.request & kCompare) != 0;
+            std::vector<Byte>  encoded  = CaptureModuleModel::EncodeValues (read, CaptureModuleModel::kCardBuild, stored, compare);
+            std::vector<Byte>  wire;
+            std::vector<Byte>  bytes;
+            CassoLinkStatus    status;
+            CaptureTiming      timing;
+            std::wstring       label    = std::format (L"the read from {}", each.first);
+
+            CaptureModuleModel::AppendMarks (read, 0, encoded, CaptureModuleModel::kCardRoom);
+            wire = CaptureModuleModel::BuildPackets (encoded);
+
+            if (each.isDamaged)
+            {
+                wire[kDamagedByte] ^= 0x01;
+            }
+
+            auto  capturing = std::async (std::launch::async, [&] () { return client.host->CaptureQuarterTrack (1, kPosition, 0, 0, 100, CassoLinkHost::kNoSync, {}, bytes, status, timing, &turn); });
+
+            client.SendReady (LinkProgram::kProgramVersion);
+            request = client.ReceivePacket();
+            Assert::AreEqual<int> (CassoLinkCodec::kCapture, request.command, label.c_str());
+            Assert::AreEqual (each.request, request.payload[4], (label + L": the request's bits").c_str());
+
+            client.Send (wire);
+            client.SendStatus (0, 1, kPosition / 4, 0, CassoLinkHost::kErrorNone);
+
+            if (each.isDamaged)
+            {
+                Assert::AreNotEqual (S_OK, client.Finish (capturing), label.c_str());
+                Assert::IsTrue (turn.GetStored().empty(), (label + L": the stored turn forgotten").c_str());
+                stored.clear();
+                client.buffer.clear();
+                continue;
+            }
+
+            Assert::AreEqual (S_OK, client.Finish (capturing), label.c_str());
+            Assert::IsTrue (bytes == read, (label + L": decoded").c_str());
+
+            if ((each.request & kStore) != 0)
+            {
+                stored = CaptureModuleModel::MakeStoredTurn (read);
+            }
+
+            Assert::IsTrue (turn.GetStored() == stored, (label + L": the stored turn").c_str());
+        }
+    }
+
+    //  A byte of the first packet's 256, past its header.
+    static constexpr size_t  kDamagedByte = 20;
+
+
+
+
+    static bool  IsEmpty (const std::vector<bool> & events, std::mutex & lock)
+    {
+        std::lock_guard<std::mutex>  guard (lock);
+
+        return events.empty();
+    }
+
+
+
+
     //  A wait for Ready that lasts the notice time is reported, and then its
     //  end; a Ready within the notice time isn't.
     TEST_METHOD (ALongWaitForReady_IsReportedToTheWaitObserver)
@@ -206,7 +372,20 @@ public:
 
         auto  sending = std::async (std::launch::async, [&] () { return client.host->SendLabel ("SLOW"); });
 
-        client.clientEnd->AdvanceWhenBlocked (400);
+        //  The host may block in another read before it waits for Ready, so
+        //  the time moves in steps until the wait is reported, well short of
+        //  the operation's timeout. Each step waits for the host's thread to run:
+        //  its read is marked blocked until that thread runs, and a step taken
+        //  before then moves the time past the notice time.
+        for (int step = 0; step < 100 && IsEmpty (events, lock); step++)
+        {
+            client.clientEnd->AdvanceWhenBlocked (50);
+
+            std::unique_lock  guard (lock);
+
+            changed.wait_for (guard, std::chrono::milliseconds (200), [&events] () { return !events.empty(); });
+        }
+
         client.SendReady (LinkProgram::kProgramVersion);
 
         Assert::AreEqual (S_OK, sending.get());
@@ -449,7 +628,9 @@ public:
         Assert::IsTrue (client.GetModelName().empty(), L"the shim's Ready has no ROM identification");
 
         client.hasRomId = true;
-        client.romId    = { 0x38, 0x00, 0x00, 0xEA, 0 };
+        client.romId    = { 0x38, 0x60, 0x2F, 0xAD, 0 };
+        Assert::AreEqual (std::wstring (L"Apple ]["),           client.GetModelName());
+        client.romId    = { 0xEA, 0xEA, 0xEA, 0xAD, 0 };
         Assert::AreEqual (std::wstring (L"Apple ][+"),          client.GetModelName());
         client.romId    = { 0x06, 0xEA, 0x00, 0x00, 0 };
         Assert::AreEqual (std::wstring (L"Apple //e"),          client.GetModelName());
@@ -471,6 +652,28 @@ public:
 
 
 
+
+    TEST_METHOD (SlotCards_ComeFromEachSlotsFirmwareBytes)
+    {
+        CassoLinkClient            client;
+        const std::array<Byte, 4>  diskII     = { 0x20, 0x00, 0x03, 0x3C };
+        const std::array<Byte, 4>  smartPort  = { 0x20, 0x00, 0x03, 0x00 };
+        const std::array<Byte, 4>  pascalCard = { 0x00, 0x00, 0x38, 0x18 };
+
+        Assert::IsTrue (client.GetSlotCards().empty(), L"an earlier program's Ready has no slot bytes");
+
+        client.hasSlotIds = true;
+        client.slotIds.fill (0xFF);
+
+        std::copy (diskII.begin(),     diskII.end(),     client.slotIds.begin() + 5 * 4);
+        std::copy (smartPort.begin(),  smartPort.end(),  client.slotIds.begin() + 4 * 4);
+        std::copy (pascalCard.begin(), pascalCard.end(), client.slotIds.begin() + 1 * 4);
+
+        Assert::AreEqual (std::string ("2: Pascal firmware card, 5: SmartPort, 6: Disk II"), client.GetSlotCards());
+    }
+
+
+
     //  Small letters for a //e, //c or IIgs; capitals for a ][ or ][+, and
     //  for the shim, whose Ready has no ROM bytes.
     TEST_METHOD (Lowercase_IsForTheModelsWhoseScreenHasIt)
@@ -480,9 +683,9 @@ public:
         Assert::IsFalse (client.HasLowercase());
 
         client.hasRomId = true;
-        client.romId    = { 0x38, 0x00, 0x00, 0xAD, 0 };
+        client.romId    = { 0x38, 0x60, 0x2F, 0xAD, 0 };
         Assert::IsFalse (client.HasLowercase(), L"Apple ][");
-        client.romId    = { 0x38, 0x00, 0x00, 0xEA, 0 };
+        client.romId    = { 0xEA, 0xEA, 0xEA, 0xAD, 0 };
         Assert::IsFalse (client.HasLowercase(), L"Apple ][+");
         client.romId    = { 0x06, 0xEA, 0x00, 0x00, 0 };
         Assert::IsTrue  (client.HasLowercase(), L"Apple //e");

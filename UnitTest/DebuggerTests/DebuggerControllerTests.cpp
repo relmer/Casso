@@ -241,6 +241,33 @@ namespace DebuggerControllerTests
 
 
 
+        //  HELP run through the channel returns the help text in every mode.
+        TEST_METHOD (HelpReturnsItsTextInEveryMode)
+        {
+            std::unique_ptr<Rig>    rigOwner = std::make_unique<Rig> (true);   // heap: more than a function's stack allows (C6262)
+            Rig                   & rig      = *rigOwner;
+            Reply                   reply;
+
+
+
+            for (auto [mode, line] : { std::pair { CommandMode::AppleWin,  "HELP"  }, std::pair { CommandMode::Casso,     "HELP"  },
+                                       std::pair { CommandMode::Monitor,   "/HELP" }, std::pair { CommandMode::GSSquared, "help"  },
+                                       std::pair { CommandMode::WinDbg,    ".help" } })
+            {
+                std::wstring  where = TextEncoding::NarrowToWide (std::format ("{} in mode {}", line, (int) mode));
+
+
+
+                reply = rig.controller.RunLine (line, mode, {}, {}, false);
+                Assert::IsTrue  (reply.status == CommandStatus::Ok, where.c_str());
+                Assert::IsFalse (reply.text.empty(), where.c_str());
+            }
+        }
+
+
+
+
+
         //  A budget a request carries applies to that line's run, and the
         //  session's own budget comes back afterwards.
         TEST_METHOD (ARequestBudgetIsPutBackAfterTheLine)

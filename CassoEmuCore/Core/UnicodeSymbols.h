@@ -46,15 +46,21 @@ static constexpr LPCWSTR s_kpszPlusMinus    = L"\x00B1";       // U+00B1 PLUS-MI
 static constexpr LPCWSTR s_kpszRightArrow    = L"\x2192";       // U+2192 RIGHTWARDS ARROW
 static constexpr LPCWSTR s_kpszUpArrow       = L"\x2191";       // U+2191 UPWARDS ARROW
 static constexpr LPCWSTR s_kpszDownArrow     = L"\x2193";       // U+2193 DOWNWARDS ARROW
+static constexpr LPCWSTR s_kpszSwapArrows    = L"\x2194";       // U+2194 LEFT RIGHT ARROW
 static constexpr LPCWSTR s_kpszMultiplyX     = L"\x00D7";       // U+00D7 MULTIPLICATION SIGN (×), window-close glyph
 static constexpr LPCWSTR s_kpszRocket        = L"\U0001F680";   // U+1F680 ROCKET (🚀)
 static constexpr LPCWSTR s_kpszStar          = L"\x2B50";       // U+2B50 WHITE MEDIUM STAR (gold via color-emoji font)
 static constexpr LPCWSTR s_kpszLock          = L"\U0001F512";   // U+1F512 LOCK (brass via color-emoji font)
 static constexpr wchar_t s_kchThinSpace      = L'\x2009';       // U+2009 THIN SPACE
+static constexpr wchar_t s_kchNoBreakSpace   = L'\x00A0';       // U+00A0 NO-BREAK SPACE
+static constexpr wchar_t s_kchWordJoiner     = L'\x2060';       // U+2060 WORD JOINER (no line break on either side)
 static constexpr LPCWSTR s_kpszGreenCheck    = L"\x2705";       // U+2705 WHITE HEAVY CHECK MARK (✅, green via color-emoji font)
 static constexpr LPCWSTR s_kpszRedCross      = L"\x274C";       // U+274C CROSS MARK (❌, red via color-emoji font)
 static constexpr LPCWSTR s_kpszGrayQuestion  = L"\x2754";       // U+2754 WHITE QUESTION MARK ORNAMENT (❔, gray via color-emoji font)
 static constexpr LPCWSTR s_kpszSkull         = L"\x2620";       // U+2620 SKULL AND CROSSBONES, a cursed Wizardry item
+static constexpr LPCWSTR s_kpszSwatchSquare  = L"\x25A0";       // U+25A0 BLACK SQUARE, a color sample in a document
+static constexpr LPCWSTR s_kpszHeavyLine     = L"\x2501";       // U+2501 BOX DRAWINGS HEAVY HORIZONTAL, a score bar
+static constexpr LPCWSTR s_kpszHatchedSquare = L"\x25A9";       // U+25A9 SQUARE WITH DIAGONAL CROSSHATCH FILL, a sample of what couldn't be read
 
 // Segoe MDL2 Assets icon-font glyphs (private use area; render only with
 // the "Segoe MDL2 Assets" family).

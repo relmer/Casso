@@ -3,6 +3,7 @@
 #include "Ui/DiskInspector/Views/IssuesView.h"
 #include "Devices/Disk/Inspector/FindingFormatter.h"
 #include "Devices/Disk/Inspector/Repair/FileSystemCheck.h"
+#include "Ui/DiskInspector/OrphanFields.h"
 
 
 
@@ -20,29 +21,25 @@ static constexpr float    s_kToggleHDip   = 22.0f;
 //
 //  IssuesView::IssuesView
 //
-//  The finding columns, the severity as an icon and the finding wrapped to
-//  its column's width; Repair disk image... in the accent, as the one thing
-//  under the list to do.
+//  The finding columns, each as wide as its content measured: the severity
+//  as an icon under an empty heading, and the finding on one line. The last
+//  column takes any width left over, and the list scrolls sideways when the
+//  columns are wider than the view. Copy keeps the severity's heading.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 IssuesView::IssuesView (InspectorViewContext & context) :
     InspectorTableView (context)
 {
-    vector<std::wstring>  columns = InspectorTables::GetFindingColumns();
-    vector<int>           widths  (columns.size(), 0);
-
-
-
-    widths.front() = kSeverityColumnDip;
-
-    SetColumns    (columns, widths, kFindingColumn);
+    ShowColumns();
     SetIconColumn (0);
-    SetWrapsText  (true);
+    SetWrapsText  (false);
     SetOnSort     ([this] (int column) { OnSort (column); });
 
-    m_repairButton.SetVariant (DxuiButton::Variant::Primary);
-    m_repairButton.SetOnClick ([this] ()
+    m_list.SetPreciseAutoFit (true);
+
+    m_banner.SetVisible  (false);
+    m_banner.SetOnAction ([this] (size_t)
     {
         if (m_repair)
         {
@@ -63,16 +60,206 @@ IssuesView::IssuesView (InspectorViewContext & context) :
 
 void IssuesView::Refresh()
 {
-    if (m_context.analysis != nullptr && m_context.hasDisk)
+    vector<TableRow>  rows;
+    vector<TableRow>  others;
+
+
+
+    m_counts = {};
+
+    if (m_context.analysis != nullptr && m_context.hasDisk && IsComparing())
+    {
+        //  Each category's count is of the lines, so a finding both images
+        //  have counts once.
+        rows   = InspectorTables::BuildFindings (*m_context.analysis, InspectorTables::GetAllCategories(), m_sortColumn, m_isDescending);
+        others = InspectorTables::BuildFindings (*m_otherAnalysis, InspectorTables::GetAllCategories(), m_sortColumn, m_isDescending);
+        InspectorTables::AlignFindings (rows, others);
+
+        for (size_t i = 0; i < rows.size(); i++)
+        {
+            const TableRow &      side     = (rows[i].finding >= 0) ? rows[i] : others[i];
+            const DiskAnalysis &  analysis = (rows[i].finding >= 0) ? *m_context.analysis : *m_otherAnalysis;
+            int                   category = static_cast<int> (analysis.findings[static_cast<size_t> (side.finding)].category);
+
+            m_counts[category]++;
+
+            if ((m_mask & (1u << category)) == 0)
+            {
+                rows[i].finding   = -2;
+            }
+        }
+
+        for (size_t i = rows.size(); i-- > 0;)
+        {
+            if (rows[i].finding == -2)
+            {
+                rows.erase   (rows.begin() + static_cast<ptrdiff_t> (i));
+                others.erase (others.begin() + static_cast<ptrdiff_t> (i));
+            }
+        }
+
+        //  Each line has both sides' cells. The other image's side goes to
+        //  its track and sector, since its field numbers aren't this
+        //  image's, and its severity is drawn as an icon in place of text.
+        for (size_t i = 0; i < rows.size(); i++)
+        {
+            others[i].sector = (others[i].sector < 0) ? GetOtherSector (others[i]) : others[i].sector;
+            others[i].field  = -1;
+            rows[i].cells.insert (rows[i].cells.end(), others[i].cells.begin(), others[i].cells.end());
+            rows[i].cells[others[i].cells.size()] = std::wstring();
+        }
+
+        m_otherRows = std::move (others);
+        SetRows (std::move (rows));
+    }
+    else if (m_context.analysis != nullptr && m_context.hasDisk)
     {
         m_counts = InspectorTables::CountCategories (*m_context.analysis);
+        m_otherRows.clear();
         SetRows (InspectorTables::BuildFindings (*m_context.analysis, m_mask, m_sortColumn, m_isDescending));
     }
     else
     {
-        m_counts = {};
+        m_otherRows.clear();
         SetRows ({});
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IssuesView::GetOtherSector
+//
+//  For an other image's finding that has no sector number, the sector it
+//  refers to: the first of the sectors missing from its track, or the
+//  sector its data field with no address field most likely is. -1 for any
+//  other finding.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int IssuesView::GetOtherSector (const TableRow & row) const
+{
+    const Finding *        finding = (row.finding >= 0 && static_cast<size_t> (row.finding) < m_otherAnalysis->findings.size()) ? &m_otherAnalysis->findings[static_cast<size_t> (row.finding)] : nullptr;
+    const TrackAnalysis *  track   = nullptr;
+    int                    slot    = (row.quarterTrack >= 0 && static_cast<size_t> (row.quarterTrack) < m_otherAnalysis->entries.size()) ? m_otherAnalysis->entries[static_cast<size_t> (row.quarterTrack)].slot : -1;
+    int                    sector  = -1;
+
+
+
+    track = (slot >= 0 && static_cast<size_t> (slot) < m_otherAnalysis->tracks.size()) ? m_otherAnalysis->tracks[static_cast<size_t> (slot)].get() : nullptr;
+
+    if (finding != nullptr && finding->kind == FindingKind::SectorsMissing && !finding->sectors.empty())
+    {
+        sector = finding->sectors.front();
+    }
+    else if (finding != nullptr && finding->kind == FindingKind::DataWithoutAddress && track != nullptr && row.field >= 0 && static_cast<size_t> (row.field) < track->fields.size())
+    {
+        sector = OrphanFields::GuessSector (*track, row.field);
+    }
+
+    return sector;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IssuesView::SetComparedWith
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void IssuesView::SetComparedWith (const DiskAnalysis * other, const std::wstring & name, const std::wstring & otherName)
+{
+    bool  isChanged = (other != nullptr) != m_isCompared || name != m_names[0] || otherName != m_names[1];
+
+
+
+    m_otherAnalysis = other;
+    m_names[0]      = name;
+    m_names[1]      = otherName;
+
+    if (isChanged)
+    {
+        m_isCompared = other != nullptr;
+        ShowColumns();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IssuesView::ShowColumns
+//
+//  The finding columns, each as wide as its content measured: the severity
+//  as an icon under an empty heading, and the finding on one line. While
+//  comparing, the other image's columns follow this image's, and each
+//  Finding heading has its image's name.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void IssuesView::ShowColumns()
+{
+    vector<std::wstring>  titles  = InspectorTables::GetFindingColumns();
+    vector<std::wstring>  columns = titles;
+    vector<int>           widths  (columns.size(), 0);
+    size_t                count   = titles.size();
+
+
+
+    columns[0] = std::wstring();
+    widths[0]  = kSeverityColumnDip;
+
+    if (m_isCompared)
+    {
+        columns[kFindingColumn] = L"Finding in " + m_names[0];
+        titles[kFindingColumn]  = columns[kFindingColumn];
+
+        for (size_t c = 0; c < count; c++)
+        {
+            columns.push_back (columns[c]);
+            titles.push_back  (titles[c]);
+            widths.push_back  (widths[c]);
+        }
+
+        columns[count + kFindingColumn] = L"Finding in " + m_names[1];
+        titles[count + kFindingColumn]  = columns[count + kFindingColumn];
+    }
+
+    SetColumns (columns, widths, m_isCompared ? count + kCellColumn : kCellColumn);
+    SetFilterColumns (vector<std::wstring> { L"Severity", titles[kFindingColumn], titles[titles.size() - count + kFindingColumn], L"Category", L"Track", L"Sector" });
+    m_titles = std::move (titles);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IssuesView::GetRowToSelect
+//
+//  While comparing, a line's side the press was on, or the other side when
+//  that one is blank.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const TableRow & IssuesView::GetRowToSelect (int index) const
+{
+    size_t  i         = static_cast<size_t> (index);
+    size_t  source    = GetSourceIndex (i);
+    bool    isOther   = IsComparing() && source < m_otherRows.size() && (m_isOtherSide ? m_otherRows[source].finding >= 0 : m_rows[i].finding < 0);
+
+
+
+    return isOther ? m_otherRows[source] : m_rows[i];
 }
 
 
@@ -134,28 +321,7 @@ void IssuesView::ShowFinding (int finding)
 
 RECT IssuesView::GetSeverityRect (int row) const
 {
-    RECT  cell = {};
-    RECT  list = m_list.GetBounds();
-    int   size = m_scaler.ToPx (kSeverityIconDip);
-    int   left = 0;
-    int   top  = 0;
-
-
-
-    if (row < 0 || row >= static_cast<int> (m_rows.size()) || !m_list.GetCellRectPx (row, 0, cell))
-    {
-        return RECT {};
-    }
-
-    left = list.left + (cell.left + cell.right - size) / 2;
-    top  = list.top + (cell.top + cell.bottom - size) / 2;
-
-    if (top < list.top + m_list.GetHeaderHeightPx() || top + size > list.bottom)
-    {
-        return RECT {};
-    }
-
-    return RECT { left, top, left + size, top + size };
+    return GetBadgeRect (row, 0);
 }
 
 
@@ -166,30 +332,33 @@ RECT IssuesView::GetSeverityRect (int row) const
 //
 //  IssuesView::Layout
 //
-//  The list over the bounds but for the band at the bottom, and Repair disk
-//  image... centered in the band.
+//  The infobar across the top while it's shown, and the filter and the list
+//  under it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void IssuesView::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
 {
     RECT  list   = boundsDip;
-    int   band   = HasButtonBand() ? scaler.ToPx (kButtonBandDip) : 0;
-    int   wide   = scaler.ToPx (kButtonWideDip);
-    int   high   = scaler.ToPx (kButtonHighDip);
-    int   center = (boundsDip.left + boundsDip.right) / 2;
+    int   banner = 0;
 
 
 
-    list.bottom = (std::max) (list.top, list.bottom - band);
+    UpdateBanner();
+
+    if (m_banner.IsVisible())
+    {
+        banner = static_cast<int> (std::ceil (m_banner.GetPreferredHeightPx (static_cast<float> (boundsDip.right - boundsDip.left), scaler)));
+    }
+
+    m_banner.Layout (RECT { boundsDip.left, boundsDip.top, boundsDip.right, boundsDip.top + banner }, scaler);
+
+    m_bannerPx = (banner > 0) ? banner + scaler.ToPx (kBannerGapDip) : 0;
+    list.top   = (std::min) (list.bottom, list.top + m_bannerPx);
+
 
     InspectorTableView::Layout (list, scaler);
     SetBounds (boundsDip);
-
-    m_bandPx = RECT { boundsDip.left, list.bottom, boundsDip.right, boundsDip.bottom };
-
-    m_repairButton.Layout     (RECT { center - wide / 2, m_bandPx.top + (band - high) / 2, center + wide / 2, m_bandPx.top + (band + high) / 2 }, scaler);
-    m_repairButton.SetVisible (band > 0 && m_plan != nullptr && m_plan->canRepair);
 }
 
 
@@ -200,41 +369,40 @@ void IssuesView::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
 //
 //  IssuesView::Paint
 //
-//  The table, a severity icon on each row, and the band under it with
-//  Repair disk image... or the reason the volume can't be repaired.
+//  The table, a severity icon on each row, and the infobar over them.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void IssuesView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
 {
-    RECT  rect = {};
+    RECT    rect   = {};
+    size_t  second = InspectorTables::GetFindingColumns().size();
 
 
 
     InspectorTableView::Paint (painter, text, theme);
 
+    //  Each side's severity, the other image's in that image's severity column.
     for (int row = m_list.GetTopRow(); row < static_cast<int> (m_rows.size()); row++)
     {
-        rect = GetSeverityRect (row);
-
-        if (rect.right > rect.left && m_rows[row].severity >= 0)
+        for (int side = 0; side < (m_isCompared ? 2 : 1); side++)
         {
-            DxuiSeverityBadge::Draw (painter, static_cast<DxuiSeverity> (m_rows[row].severity), static_cast<float> (rect.left), static_cast<float> (rect.top),
-                                     static_cast<float> (rect.right - rect.left), theme, m_context.palette.colors.sectorBad);
+            size_t  source   = GetSourceIndex (static_cast<size_t> (row));
+            int     severity = (side == 0) ? m_rows[row].severity : (source < m_otherRows.size() ? m_otherRows[source].severity : -1);
+
+            rect = GetBadgeRect (row, (side == 0) ? 0 : second);
+
+            if (rect.right > rect.left && severity >= 0)
+            {
+                DxuiSeverityBadge::Draw (painter, static_cast<DxuiSeverity> (severity), static_cast<float> (rect.left), static_cast<float> (rect.top),
+                                         static_cast<float> (rect.right - rect.left), theme, m_context.palette.colors.sectorBad);
+            }
         }
     }
 
-    if (m_repairButton.IsVisible())
+    if (m_banner.IsVisible())
     {
-        m_repairButton.Paint (painter, text, theme);
-    }
-    else if (m_bandPx.bottom > m_bandPx.top && m_plan != nullptr)
-    {
-        std::wstring  reason = L"Repair isn't available. " + m_plan->reason;
-
-        text.DrawString (reason.c_str(), static_cast<float> (m_bandPx.left), static_cast<float> (m_bandPx.top), static_cast<float> (m_bandPx.right - m_bandPx.left),
-                         static_cast<float> (m_bandPx.bottom - m_bandPx.top), theme.ForegroundMuted(), m_scaler.ToPxf (kTextDip), DxuiTheme::kBodyFace,
-                         DxuiTextHAlign::Center, DxuiTextVAlign::Center, DxuiFontWeight::Normal, true);
+        m_banner.Paint (painter, text, theme);
     }
 }
 
@@ -246,14 +414,14 @@ void IssuesView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const 
 //
 //  IssuesView::OnMouse
 //
-//  Repair disk image... first, then a click on a category toggles it in the
-//  filter.
+//  The infobar's Repair... first, then a click on a category toggles it in
+//  the filter.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool IssuesView::OnMouse (const DxuiMouseEvent & ev)
 {
-    bool  isHandled = m_repairButton.IsVisible() && m_repairButton.OnMouse (ev);
+    bool  isHandled = m_banner.IsVisible() && m_banner.OnMouse (ev);
     int   c         = 0;
     RECT  r         = {};
 
@@ -274,6 +442,17 @@ bool IssuesView::OnMouse (const DxuiMouseEvent & ev)
         }
     }
 
+    //  A press on the other image's columns goes to its finding.
+    if (!isHandled && ev.kind == DxuiMouseEventKind::Down && m_isCompared)
+    {
+        RECT  cell  = {};
+        RECT  list  = m_list.GetBounds();
+        int   first = std::max (m_list.GetTopRow(), 0);
+
+        m_isOtherSide = !m_rows.empty() && m_list.GetCellRectPx (first, static_cast<int> (InspectorTables::GetFindingColumns().size()), cell) &&
+                        ev.positionDip.x >= list.left + cell.left;
+    }
+
     if (!isHandled)
     {
         isHandled = InspectorTableView::OnMouse (ev);
@@ -288,14 +467,14 @@ bool IssuesView::OnMouse (const DxuiMouseEvent & ev)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  IssuesView::HasButtonBand
+//  IssuesView::HasBanner
 //
-//  A band under the list while the volume has a Bad or Suspect verdict, for
-//  Repair disk image... or the reason it isn't available.
+//  The infobar while the volume can be repaired or has a Bad or Suspect
+//  verdict.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool IssuesView::HasButtonBand() const
+bool IssuesView::HasBanner() const
 {
     bool  isDamaged = m_context.analysis != nullptr && m_context.hasDisk &&
                       (m_context.analysis->verdict == FileSystemVerdict::Bad || m_context.analysis->verdict == FileSystemVerdict::Suspect);
@@ -311,13 +490,86 @@ bool IssuesView::HasButtonBand() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  IssuesView::UpdateBanner
+//
+//  Bad as an error and anything else as a warning, with Repair... only while
+//  Repair is available.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void IssuesView::UpdateBanner()
+{
+    bool  isShown = HasBanner();
+
+
+
+    m_banner.SetVisible (isShown);
+
+    if (!isShown)
+    {
+        return;
+    }
+
+    m_banner.SetText     (FormatBanner (*m_context.analysis, *m_plan));
+    m_banner.SetSeverity ((m_context.analysis->verdict == FileSystemVerdict::Bad) ? DxuiInfoBar::Severity::Error : DxuiInfoBar::Severity::Warning);
+    m_banner.SetActions  (m_plan->canRepair ? vector<std::wstring> { L"Repair..." } : vector<std::wstring>());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IssuesView::FormatBanner
+//
+//  "Track 18, sector $2 is used by HELLO but marked free.", and when
+//  Repair isn't available, its reason after.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring IssuesView::FormatBanner (const DiskAnalysis & analysis, const RepairPlan & plan)
+{
+    std::wstring  sentence = FileSystemCheck::FormatVerdictFinding (analysis);
+    std::wstring  text;
+
+
+
+    if (!sentence.empty())
+    {
+        sentence[0] = static_cast<wchar_t> (towupper (sentence[0]));
+    }
+
+    if (!sentence.empty() && !sentence.ends_with (L'.'))
+    {
+        sentence += L".";
+    }
+
+    //  The infobar's color indicates the verdict, so the text is the finding
+    //  alone, or the verdict when there is no finding.
+    text = sentence.empty() ? FileSystemCheck::FormatVerdict (analysis.verdict) + L"." : sentence;
+
+    if (!plan.canRepair)
+    {
+        text += L" Repair isn't available. " + plan.reason;
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  IssuesView::GetTopHeightPx
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 int IssuesView::GetTopHeightPx() const
 {
-    return m_scaler.ToPx (kFilterDip);
+    return m_scaler.ToPx (kFilterDip) + (m_caption.empty() ? 0 : m_scaler.ToPx (kCaptionDip));
 }
 
 
@@ -329,8 +581,8 @@ int IssuesView::GetTopHeightPx() const
 //  IssuesView::PaintTop
 //
 //  A toggle per category that has findings, with its count; one filtered
-//  out is drawn without its fill. With no findings, the list has a line to
-//  that effect.
+//  out is drawn without its fill, and any caption is under them. With no
+//  findings, the list has a line to that effect.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -344,7 +596,11 @@ void IssuesView::PaintTop (IDxuiPainter & painter, IDxuiTextRenderer & text, con
 
 
 
-    (void) top;
+    //  The caption, as while comparing, under the toggles.
+    if (!m_caption.empty())
+    {
+        InspectorTableView::PaintTop (painter, text, theme, { top.left, top.top + m_bannerPx + m_scaler.ToPx (kFilterDip), top.right, top.top + m_bannerPx + GetTopHeightPx() });
+    }
 
     for (c = 0; c < InspectorTables::kCategoryCount; c++)
     {
@@ -385,6 +641,7 @@ void IssuesView::PaintTop (IDxuiPainter & painter, IDxuiTextRenderer & text, con
 
 void IssuesView::OnSort (int column)
 {
+    column = m_isCompared ? column % static_cast<int> (InspectorTables::GetFindingColumns().size()) : column;
     m_isDescending = (column == m_sortColumn) ? !m_isDescending : false;
     m_sortColumn   = column;
 
@@ -412,7 +669,7 @@ RECT IssuesView::GetToggleRect (int category) const
     int  shown = 0;
     int  c     = 0;
     int  left  = 0;
-    int  top   = m_boundsDip.top + (GetTopHeightPx() - h) / 2;
+    int  top   = m_boundsDip.top + m_bannerPx + (m_scaler.ToPx (kFilterDip) - h) / 2;
 
 
 

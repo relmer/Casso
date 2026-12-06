@@ -48,7 +48,9 @@ struct DxuiTextSpan
 //  DxuiTextPicture
 //
 //  A picture in 32-bit BGRA pixels, drawn a pixel a DIP, or smaller to
-//  fit the text's width.
+//  fit the text's width. A picture with a ping has rings spreading from that
+//  point every few seconds, and a zoomable one is zoomed by Ctrl with the
+//  wheel and panned by a drag.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -57,6 +59,9 @@ struct DxuiTextPicture
     std::vector<uint32_t>  bgra;
     int                    width  = 0;
     int                    height = 0;
+    int                    pingX  = -1;      // in the picture's pixels; -1 for none
+    int                    pingY  = -1;
+    bool                   zoom   = false;
 };
 
 
@@ -79,6 +84,8 @@ struct DxuiTextRow
 {
     std::vector<std::wstring>               cells;
     bool                                    warning    = false;
+    bool                                    info       = false;   // an info mark in the warning mark's place
+    bool                                    link       = false;   // a click on the row calls the view's row click function
     bool                                    heading    = false;   // drawn in the accent color
     uint32_t                                background = 0;
     std::shared_ptr<const DxuiIconImage>    icon;
@@ -97,8 +104,12 @@ struct DxuiTextRow
     //  row takes; zero for none.
     uint32_t                                gutterFill = 0;
 
-    DxuiTextHAlign                          alignment  = DxuiTextHAlign::Left;
+    DxuiTextHAlign                          alignment   = DxuiTextHAlign::Left;
     std::shared_ptr<const DxuiTextPicture>  picture;
+    bool                                    rule        = false;   // a line across the text under the row, in the divider color
+    int                                     columnGroup = 0;   // rows of one group line their cells up in columns; groups are apart
+
+    bool  HasMark () const { return warning || info; }
 };
 
 

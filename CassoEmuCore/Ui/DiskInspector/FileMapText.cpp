@@ -164,6 +164,7 @@ std::wstring FileMapText::FormatResult (SectorResult result)
     {
         case SectorResult::Good:       text = L"Good";        break;
         case SectorResult::NotChecked: text = L"Not checked"; break;
+        case SectorResult::Unverified: text = L"Unverified";  break;
         case SectorResult::Bad:        text = L"Bad";         break;
         default:                       text = L"Missing";     break;
     }
@@ -193,6 +194,7 @@ std::wstring FileMapText::FormatResultPhrase (SectorResult result)
     {
         case SectorResult::Good:       text = L"Good";                  break;
         case SectorResult::NotChecked: text = L"Checksum not checked";  break;
+        case SectorResult::Unverified: text = L"Unverified";            break;
         case SectorResult::Bad:        text = L"Checksum error";        break;
         default:                       text = L"Not found";             break;
     }

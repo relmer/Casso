@@ -107,6 +107,13 @@ public:
     void  Close             ();
     void  CloseAll          ();
 
+    //  A press in `hwnd` at `pointPx` closes the open menu when `hwnd` is
+    //  the window that owns the bar and the press is on neither a title nor
+    //  the open menu. The window's mouse router calls it ahead of every
+    //  control, so the menu closes even when a control in front of the bar
+    //  takes the press. A press on a title is left to HandleMouseDown.
+    static void  CloseOpenOutside (HWND hwnd, POINT pointPx);
+
     int                                   OpenIndex         () const { return m_isOpen ? m_openIndex    : -1;       }
     int                                   OpenMenuIndex     () const { return m_openIndex;                          }
     bool                                  IsOpen            () const { return m_isOpen;                             }
@@ -212,6 +219,8 @@ private:
     //  gives a menu.
     float  GetMenuFontPx (UINT eDpi);
 
+
+    static DxuiMenuBar          * s_open;            // the bar whose menu is open, or null
 
     std::vector<DxuiMenuBarItem>  m_items;
     DxuiMenuMetrics               m_metrics;

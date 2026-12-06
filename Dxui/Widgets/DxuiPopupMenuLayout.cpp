@@ -255,6 +255,7 @@ int DxuiPopupMenuLayout::GetHeightLimitPx (const RECT & anchor, DxuiPopupMenuAnc
     HMONITOR     monitor  = nullptr;
     MONITORINFO  info     = { sizeof (info) };
     int          below    = 0;
+    int          above    = 0;
     int          minRoom  = DxuiPopupMenu::s_kMinRowsBelowAnchor * m_menu.m_metrics.rowHeightPx;
 
 
@@ -282,7 +283,10 @@ int DxuiPopupMenuLayout::GetHeightLimitPx (const RECT & anchor, DxuiPopupMenuAnc
 
     if (anchoring == DxuiPopupMenuAnchoring::Above)
     {
-        return (int) (top.y - info.rcWork.top);
+        above = (int) (top.y - info.rcWork.top);
+
+        //  Flipped below, the menu has the room below its anchor instead.
+        return (above >= minRoom) ? above : (std::max) (minRoom, (int) (info.rcWork.bottom - bottom.y));
     }
 
     if (anchoring != DxuiPopupMenuAnchoring::Below)

@@ -34,6 +34,14 @@ public:
     static std::string  GetUnreadableListPath (const std::string & imagePath);
     static std::string  FormatUnreadableList  (const std::vector<std::pair<int, int>> & unreadable, const std::vector<SectorMark> & marks = {});
 
+    //  The same list in a WOZ's META, as track.sector in decimal joined by
+    //  |: the sectors written as zeros under DiskCopy::kUnreadableKey, and
+    //  those no second read confirmed under DiskCopy::kUnconfirmedKey.
+    //  META's other fields stay in place, and bytes that aren't a WOZ are left
+    //  alone.
+    static HRESULT  AddUnreadableMeta (std::vector<Byte> & ioWoz, const std::vector<std::pair<int, int>> & unreadable, const std::vector<SectorMark> & marks = {});
+
+
     //  A drive's speed for the activity log, from its measured revolution:
     //  D1 turns at 293.1 rpm, 2.3% slow, with a note when it is more than
     //  1.5% from 300 rpm, the usual setting.
@@ -62,10 +70,24 @@ public:
     static bool     IsMeasured  (DiskFormat format);
     static HRESULT  BuildImage  (const std::string & imagePath, DiskFormat format, const std::vector<Byte> & sectors, const std::vector<CassoLinkHost::TrackMeasure> & measures, int bitsPerTurn, std::vector<Byte> & outBytes);
 
+    //  An automatic read's sectors call for a raw capture: a sign of copy
+    //  protection the choices check, or a track 0 with no sector read.
+    static bool     IsAutomaticRaw (const std::vector<Byte> & sectors, const std::vector<std::pair<int, int>> & unreadable, const FullSendProtectionChoices & choices);
+
+    //  The job's status at its start. A raw capture's drive has the image
+    //  file's name for its title from the first read.
+    static void     BeginStatus    (LinkOperation & operation, bool isCapture);
+
     HRESULT  ReadWholeDisk      (LinkOperation & operation);
+    void     NoteTrack          (LinkOperation & operation, int track, size_t newUnreadable, size_t newMarks);
+    void     EndStatus          (LinkOperation & operation, const char * manifestStatus, size_t bytes);
+    HRESULT  ChooseAutomatic    (LinkOperation & operation, const std::vector<Byte> & sectors, DiskFormat & outFormat, std::vector<CassoLinkHost::TrackMeasure> & outMeasures, int & outBitsPerTurn, bool & outRaw);
     HRESULT  CaptureWholeDisk   (LinkOperation & operation);
     HRESULT  SaveUnreadableList (const LinkOperation & operation);
     HRESULT  WriteWholeDisk     (LinkOperation & operation);
+    void     BeginWriteStatus   (LinkOperation & operation);
+    void     MarkWrittenTrack   (LinkOperation & operation, int track);
+    void     EndWriteStatus     (LinkOperation & operation, size_t bytes);
     HRESULT  CompareWrittenDisk (LinkOperation & operation, const std::vector<Byte> & sectors);
     HRESULT  ReadBootSector     (LinkOperation & operation);
 
@@ -73,6 +95,10 @@ public:
     //  through the 13-sector module (CassoLinkThirteenSector).
     HRESULT  ReadThirteenSectorDisk  (LinkOperation & operation);
     HRESULT  WriteThirteenSectorDisk (LinkOperation & operation, const std::vector<Byte> & sectors);
+
+    //  A WOZ, NIB or NB2 image to the disk as its tracks' bits, through the
+    //  13-sector module's Write raw track (RawWriteStream).
+    HRESULT  WriteRawDisk            (LinkOperation & operation, const std::vector<Byte> & fileBytes);
     HRESULT  ReadTrack               (int drive, int track, std::vector<Byte> & sectors, std::vector<std::pair<int, int>> & unreadable, bool autoVerify = false, std::vector<SectorMark> * marks = nullptr);
     HRESULT  ReadVerifiedTrack       (int drive, int track, std::vector<Byte> & sectors, std::vector<std::pair<int, int>> & unreadable, std::vector<SectorMark> & marks);
     HRESULT  TimeDriveForFormat      (int drive, Byte & outGap);
@@ -84,8 +110,12 @@ public:
     HRESULT  MeasureTrack       (int drive, int track, std::vector<CassoLinkHost::TrackMeasure> & ioMeasures);
 
     static std::string  FormatCaptureTimes (const CassoLinkCapture::Result & result);
-    static std::string  FormatPosition     (int position);
-    static std::string  FormatDuration     (double seconds);
+
+    //  A finished capture as rows of a label and a value, for the job's
+    //  status window.
+    static std::vector<std::pair<std::string, std::string>>  MakeCaptureSummary (const CassoLinkCapture::Result & result);
+    static std::string                                       FormatPosition     (int position);
+    static std::string                                       FormatDuration     (double seconds);
 
     //  A capture's progress on the status bar.
     void  ReportCapture (LinkOperation & operation, const CassoLinkCapture::Progress & where);

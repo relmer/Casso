@@ -26,6 +26,9 @@ Win32RecycleBin::Win32RecycleBin (Win32ShellItemVerbs & verbs)
 //
 //  Win32RecycleBin::GetItemArray
 //
+//  Each item is read again from its volume before its IDList is taken, so
+//  its size and times are current.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT Win32RecycleBin::GetItemArray (const std::vector<std::wstring> & paths, IShellItemArray ** outItems)
@@ -42,9 +45,18 @@ HRESULT Win32RecycleBin::GetItemArray (const std::vector<std::wstring> & paths, 
 
     for (const std::wstring & path : paths)
     {
-        PIDLIST_ABSOLUTE  pidl = nullptr;
+        ComPtr<IShellItem2>  item;
+        PIDLIST_ABSOLUTE     pidl    = nullptr;
+        HRESULT              updated = S_OK;
 
-        hr = SHParseDisplayName (path.c_str(), nullptr, &pidl, 0, nullptr);
+        hr = SHCreateItemFromParsingName (path.c_str(), nullptr, IID_PPV_ARGS (&item));
+        CHR (hr);
+
+        //  When the item can't be read again, the parsed data is used.
+        updated = item->Update (nullptr);
+        IGNORE_RETURN_VALUE (updated, S_OK);
+
+        hr = SHGetIDListFromObject (item.Get(), &pidl);
         CHR (hr);
 
         pidls.push_back (pidl);
@@ -83,8 +95,14 @@ HRESULT Win32RecycleBin::CreateOperation (HWND owner, IFileOperation ** outOpera
     hr = CoCreateInstance (CLSID_FileOperation, nullptr, CLSCTX_ALL, IID_PPV_ARGS (outOperation));
     CHR (hr);
 
-    hr = (*outOperation)->SetOwnerWindow (owner);
-    CHR (hr);
+    //  A window of another thread is not set as the owner. Windows joins the
+    //  input of an owner's thread to its dialogs' thread, and a copy's thread
+    //  doesn't read input until the copy ends, so the window would not respond.
+    if (GetWindowThreadProcessId (owner, nullptr) == GetCurrentThreadId())
+    {
+        hr = (*outOperation)->SetOwnerWindow (owner);
+        CHR (hr);
+    }
 
     hr = (*outOperation)->SetOperationFlags (FOF_ALLOWUNDO | FOF_NOCONFIRMMKDIR | FOFX_ADDUNDORECORD);
     CHR (hr);
@@ -110,10 +128,20 @@ HRESULT Win32RecycleBin::Perform (IFileOperation * operation)
 {
     HRESULT  hr      = S_OK;
     BOOL     aborted = FALSE;
+    HWND     prior   = GetAncestor (GetForegroundWindow(), GA_ROOT);
+    DWORD    process = 0;
 
 
+
+    GetWindowThreadProcessId (prior, &process);
 
     hr = operation->PerformOperations();
+
+    if (prior != nullptr && process == GetCurrentProcessId())
+    {
+        RestoreForeground (prior);
+    }
+
     CHR (hr);
 
     hr = operation->GetAnyOperationsAborted (&aborted);
@@ -131,11 +159,130 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Win32RecycleBin::RestoreForeground
+//
+//  The shell's progress window takes the foreground even while it is hidden,
+//  and closes on its thread after PerformOperations returns. When it closes,
+//  Windows sometimes activates another program's window instead of this one,
+//  so once it is gone, the window that was in front is brought back if
+//  another process took the foreground.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Win32RecycleBin::RestoreForeground (HWND prior)
+{
+    std::thread ([prior] ()
+    {
+        constexpr ULONGLONG  kCloseMs  = 10000;
+        constexpr ULONGLONG  kSettleMs = 300;
+        constexpr DWORD      kPollMs   = 15;
+
+        ULONGLONG  start   = GetTickCount64();
+        ULONGLONG  closed  = 0;
+        DWORD      process = 0;
+
+
+
+        while (IsProgressOpen() && GetTickCount64() - start < kCloseMs)
+        {
+            Sleep (kPollMs);
+        }
+
+        closed = GetTickCount64();
+
+        while (GetTickCount64() - closed < kSettleMs && IsWindow (prior))
+        {
+            GetWindowThreadProcessId (GetForegroundWindow(), &process);
+
+            if (process != 0 && process != GetCurrentProcessId())
+            {
+                SetForegroundWindow (prior);
+                break;
+            }
+
+            Sleep (kPollMs);
+        }
+    }).detach();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Win32RecycleBin::IsProgressOpen
+//
+//  Whether a shell progress window of this process exists, shown or not.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Win32RecycleBin::IsProgressOpen()
+{
+    bool  isOpen = false;
+
+
+
+    EnumWindows ([] (HWND hwnd, LPARAM lParam) -> BOOL
+    {
+        wchar_t  className[32] = {};
+        DWORD    process       = 0;
+
+
+
+        GetWindowThreadProcessId (hwnd, &process);
+
+        if (process == GetCurrentProcessId() && GetClassNameW (hwnd, className, ARRAYSIZE (className)) > 0
+            && wcscmp (className, L"OperationStatusWindow") == 0)
+        {
+            *(bool *) lParam = true;
+            return FALSE;
+        }
+
+        return TRUE;
+    }, (LPARAM) &isOpen);
+
+    return isOpen;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Win32RecycleBin::GetRecycleFlags
+//
+//  With no prompt, the items on a volume with no Recycle Bin are deleted
+//  at once, as in File Explorer's undo of a copy.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DWORD Win32RecycleBin::GetRecycleFlags (bool hasPrompt)
+{
+    DWORD  flags = FOF_ALLOWUNDO | FOFX_RECYCLEONDELETE | FOFX_ADDUNDORECORD;
+
+
+
+    if (!hasPrompt)
+    {
+        flags |= FOF_NOCONFIRMATION;
+    }
+
+    return flags;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Win32RecycleBin::Recycle
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT Win32RecycleBin::Recycle (HWND owner, const std::vector<std::wstring> & paths)
+HRESULT Win32RecycleBin::Recycle (HWND owner, const std::vector<std::wstring> & paths, bool hasPrompt)
 {
     Win32ShellVerbsTypes::CenterDialogsOver  centered (owner);
     HRESULT                  hr = S_OK;
@@ -150,7 +297,7 @@ HRESULT Win32RecycleBin::Recycle (HWND owner, const std::vector<std::wstring> & 
     hr = CreateOperation (owner, &operation);
     CHR (hr);
 
-    hr = operation->SetOperationFlags (FOF_ALLOWUNDO | FOFX_RECYCLEONDELETE | FOFX_ADDUNDORECORD);
+    hr = operation->SetOperationFlags (GetRecycleFlags (hasPrompt));
     CHR (hr);
 
     hr = operation->DeleteItems (items.Get());

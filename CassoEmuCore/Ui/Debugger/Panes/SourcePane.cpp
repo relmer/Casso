@@ -28,7 +28,7 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-SourcePane::SourcePane (DxuiTextView * view, DxuiInfoBanner * banner, FindFn find, RunFn run) :
+SourcePane::SourcePane (DxuiTextView * view, DxuiInfoBar * banner, FindFn find, RunFn run) :
     m_view   (view),
     m_banner (banner),
     m_find   (std::move (find)),
@@ -60,7 +60,7 @@ void SourcePane::Configure (HWND hwnd)
     m_view->SetGlyphCenterDip     (CodeMargins::kGlyphCenterDip);
     m_view->SetGutterBand         (CodeMargins::kGlyphDip, CodeMargins::kHeatDip);
     m_view->SetRowFocus           (true);
-    m_banner->SetSeverity         (DxuiInfoBanner::Severity::Info);
+    m_banner->SetSeverity         (DxuiInfoBar::Severity::Info);
     m_banner->SetOnAction         ([this] (size_t)
     {
         if (m_isBrowseShown)

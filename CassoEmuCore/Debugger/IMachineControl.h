@@ -34,6 +34,9 @@ public:
     //  Typed as Edit > Paste types the clipboard's text.
     virtual void     PasteText      (const std::wstring & text) = 0;
 
+    //  The characters pasted that the guest hasn't read yet.
+    virtual size_t   GetPasteRemaining () = 0;
+
     //  The text screen as displayed: 40 or 80 columns, one string a row.
     virtual bool     GetScreenText  (int & columns, std::vector<std::string> & rows) = 0;
 

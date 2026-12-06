@@ -28,6 +28,12 @@
 .PARAMETER VSTestPath
     vstest.console.exe. Default: vstest.console.exe on PATH, as CI sets it up.
 
+.PARAMETER Filter
+    A /TestCaseFilter expression. Only the tests it matches are listed,
+    counted and run: each shard's filter is its classes AND this expression.
+    OnDemand_ tests run when the expression matches them, so the caller adds
+    their exclusion. Without a filter, OnDemand_ tests are left out.
+
 .EXAMPLE
     .\RunTestShards.ps1 -TestDll x64\Debug\UnitTest.dll
 #>
@@ -37,7 +43,9 @@ param(
 
     [int]$Shards = [Environment]::ProcessorCount,
 
-    [string]$VSTestPath = 'vstest.console.exe'
+    [string]$VSTestPath = 'vstest.console.exe',
+
+    [string]$Filter = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -48,16 +56,28 @@ $listPath = Join-Path $workDir 'tests.txt'
 
 New-Item -ItemType Directory -Force $workDir | Out-Null
 
-& $VSTestPath $TestDll /ListFullyQualifiedTests "/ListTestsTargetPath:$listPath" | Out-Null
+#  The listing applies a filter the same way a run does, so the shards' totals
+#  can be checked against it.
+$listArgs = @($TestDll, '/ListFullyQualifiedTests', "/ListTestsTargetPath:$listPath")
+
+if ($Filter) {
+    $listArgs += "/TestCaseFilter:$Filter"
+}
+
+& $VSTestPath @listArgs | Out-Null
 
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path $listPath)) {
     throw "Listing the tests in $TestDll failed."
 }
 
-$allTests = @(Get-Content $listPath | Where-Object { $_ -match '::' })
+#  Tests whose names start with OnDemand_ run only when asked for, so they are
+#  left out of the shards and out of the count. With a filter, they are
+#  listed when it matches them.
+$allTests = @(Get-Content $listPath | Where-Object { $_ -match '::' -and ($Filter -or $_ -notmatch '::OnDemand_') })
 
 if ($allTests.Count -eq 0) {
-    throw "No tests found in $TestDll."
+    Write-Host ($Filter ? "No tests in $TestDll match $Filter." : "No tests found in $TestDll.") -ForegroundColor Red
+    exit 1
 }
 
 #
@@ -70,7 +90,9 @@ if ($allTests.Count -eq 0) {
 #  ignores case. Classes whose filters overlap go in one shard, so no test
 #  runs in two shards.
 #
-$byClass = $allTests | Group-Object { $_.Substring(0, $_.LastIndexOf('::')) }
+#  Wrapped in @() so one class is still an array: a lone group's Count is its
+#  test count.
+$byClass = @($allTests | Group-Object { $_.Substring(0, $_.LastIndexOf('::')) })
 $groupOf = @{}
 
 foreach ($c in $byClass) {
@@ -92,7 +114,7 @@ foreach ($a in $byClass) {
     }
 }
 
-$classes = $byClass |
+$classes = @($byClass |
     Group-Object { $groupOf[$_.Name] } |
     ForEach-Object {
         [pscustomobject]@{
@@ -100,7 +122,7 @@ $classes = $byClass |
             Count = ($_.Group | Measure-Object Count -Sum).Sum
         }
     } |
-    Sort-Object Count -Descending
+    Sort-Object Count -Descending)
 
 $shardCount = [Math]::Max(1, [Math]::Min($Shards, $classes.Count))
 $shardTests = New-Object int[] $shardCount
@@ -120,14 +142,19 @@ Write-Host ("{0} tests in {1} classes, {2} shards" -f $allTests.Count, $byClass.
 
 #
 #  One vstest.console per shard. The filter selects each class by the
-#  "Class::" prefix of its tests' fully qualified names.
+#  "Class::" prefix of its tests' fully qualified names, AND the caller's
+#  filter, or else excluding the tests whose names start with OnDemand_.
 #
 $processes = @()
 
 for ($i = 0; $i -lt $shardCount; $i++) {
-    $filter  = ($shardNames[$i] | ForEach-Object { "FullyQualifiedName~$($_)::" }) -join '|'
+    #  Not $filter: PowerShell variables are case-insensitive, so that is the
+    #  -Filter parameter, and setting it here changes the filter for later
+    #  shards.
+    $byName  = ($shardNames[$i] | ForEach-Object { "FullyQualifiedName~$($_)::" }) -join '|'
+    $shard   = $Filter ? "($byName)&($Filter)" : "($byName)&FullyQualifiedName!~OnDemand_"
     $logPath = Join-Path $workDir "shard$i.log"
-    $vstestArgs = @("`"$TestDll`"", "`"/TestCaseFilter:$filter`"")
+    $vstestArgs = @("`"$TestDll`"", "`"/TestCaseFilter:$shard`"")
 
     $processes += [pscustomobject]@{
         Index    = $i
@@ -138,17 +165,21 @@ for ($i = 0; $i -lt $shardCount; $i++) {
     }
 }
 
-$failed     = $false
-$totalRun   = 0
-$totalPass  = 0
-$totalSkip  = 0
+$failed      = $false
+$totalRun    = 0
+$totalPass   = 0
+$totalSkip   = 0
+$failedNames = @()
 
 foreach ($p in $processes) {
     $p.Process.WaitForExit()
 
     $log    = @(Get-Content $p.Log) + @(Get-Content "$($p.Log).err" -ErrorAction SilentlyContinue)
-    $total  = [int](($log | Select-String '^\s*Total tests:\s*(\d+)' | Select-Object -Last 1).Matches.Groups[1].Value)
-    $passed = [int](($log | Select-String '^\s*Passed:\s*(\d+)' | Select-Object -Last 1).Matches.Groups[1].Value)
+    #  A shard whose test host crashed has no counts, and is counted as 0 run.
+    $totalHit  = $log | Select-String '^\s*Total tests:\s*(\d+)' | Select-Object -Last 1
+    $passedHit = $log | Select-String '^\s*Passed:\s*(\d+)' | Select-Object -Last 1
+    $total     = $totalHit  ? [int] $totalHit.Matches[0].Groups[1].Value  : 0
+    $passed    = $passedHit ? [int] $passedHit.Matches[0].Groups[1].Value : 0
 
     #  A test marked TEST_IGNORE is reported as skipped, not failed, as the
     #  serial run treats it.
@@ -158,6 +189,9 @@ foreach ($p in $processes) {
     $totalRun  += $total
     $totalPass += $passed
     $totalSkip += $skipped
+
+    #  Failed tests are listed again after the totals.
+    $failedNames += $log | Select-String '^\s*Failed\s+(\S+)' | ForEach-Object { $_.Matches[0].Groups[1].Value }
 
     $status  = 'OK'
     $asanHit = $log | Select-String -SimpleMatch 'ERROR: AddressSanitizer' -Quiet
@@ -185,6 +219,12 @@ Write-Host ("Total: {0} of {1} tests run, {2} passed, {3} skipped" -f $totalRun,
 if ($totalRun -ne $allTests.Count) {
     Write-Host 'The shards did not run every listed test.' -ForegroundColor Red
     $failed = $true
+}
+
+if ($failedNames.Count -gt 0) {
+    Write-Host ''
+    Write-Host 'Failed tests:' -ForegroundColor Red
+    $failedNames | Sort-Object -Unique | ForEach-Object { Write-Host "  $_" -ForegroundColor Red }
 }
 
 Remove-Item -Recurse -Force $workDir -ErrorAction SilentlyContinue

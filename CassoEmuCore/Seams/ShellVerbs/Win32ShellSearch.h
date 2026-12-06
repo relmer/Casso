@@ -81,12 +81,23 @@ public:
 
     //  The disk images a search reads, at most, so a folder of thousands
     //  cannot keep it running for minutes.
-    static constexpr size_t  s_kMaxImages           = 2000;
-    static constexpr size_t  s_kMaxImageDirectories = 256;   // in one image, so a looping catalog cannot run on
+    static constexpr size_t  s_kMaxImages = 2000;
 
-    static void     SearchImages    (const std::wstring & scope, const SearchExpression & expression, std::vector<IShellItemVerbs::ShellFolderItem> & outItems, bool currentFolder = false, const std::vector<std::wstring> * walked = nullptr);
-    static void     SearchImage     (const std::wstring & image, const SearchExpression & expression, std::vector<IShellItemVerbs::ShellFolderItem> & outItems);
+    static void     SearchImages    (const std::wstring                             & scope,
+                                     const SearchExpression                         & expression,
+                                     bool                                             currentFolder,
+                                     const std::vector<std::wstring>                * walked,
+                                     const std::function<bool ()>                   & isStopped,
+                                     std::vector<IShellItemVerbs::ShellFolderItem>  & outItems);
     static void     WalkForImages   (const std::wstring & scope, std::vector<std::wstring> & outImages, bool currentFolder = false);
+
+    static void     SearchFolderImages (const std::wstring                                        & folder,
+                                        const SearchExpression                                    & expression,
+                                        bool                                                        currentFolder,
+                                        const std::map<std::wstring, std::vector<std::wstring>>  & walkedImages,
+                                        std::unordered_set<std::wstring>                          & ioSearched,
+                                        const std::function<bool ()>                              & isStopped,
+                                        std::vector<IShellItemVerbs::ShellFolderItem>             & ioItems);
 
     static void                         WalkZip           (IShellItem * zip, const std::wstring & path, const SearchExpression & expression, std::vector<std::wstring> & ioPaths, int depth);
     static bool                         IsSystemItem      (const std::wstring & path);

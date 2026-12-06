@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Devices/Disk/Archives/BinaryTwoArchive.h"
+#include "Devices/Disk/Archives/SqueezeDecoder.h"
 
 
 
@@ -81,6 +82,11 @@ HRESULT BinaryTwoArchive::Parse (std::span<const Byte> bytes, std::vector<Binary
         entry.data.assign (bytes.begin() + (ptrdiff_t) offset, bytes.begin() + (ptrdiff_t) (offset + eof));
         offset += std::min (padded, bytes.size() - offset);
 
+        if (!isDir)
+        {
+            ExpandSqueezed (entry);
+        }
+
         outEntries.push_back (std::move (entry));
     }
 
@@ -156,4 +162,115 @@ void BinaryTwoArchive::Build (const std::vector<BinaryTwoEntry> & entries, std::
         outBytes.insert (outBytes.end(), entry.data.begin(), entry.data.end());
         outBytes.insert (outBytes.end(), padded - eof, 0);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BinaryTwoArchive::IsSqueezed
+//
+//  The Squeeze magic number, a checksum and a name that ends within the
+//  longest name a header allows.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BinaryTwoArchive::IsSqueezed (std::span<const Byte> bytes)
+{
+    size_t  limit = std::min (bytes.size(), kSqueezeName + kMaxName + 1);
+
+
+
+    if (bytes.size() <= kSqueezeName || bytes[0] != kSqueezeMagic1 || bytes[1] != kSqueezeMagic2)
+    {
+        return false;
+    }
+
+    return std::find (bytes.begin() + kSqueezeName, bytes.begin() + (ptrdiff_t) limit, (Byte) 0) != bytes.begin() + (ptrdiff_t) limit;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BinaryTwoArchive::Unsqueeze
+//
+//  The name from the Squeeze header and the expanded data, which must add
+//  up to the header's checksum.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT BinaryTwoArchive::Unsqueeze (std::span<const Byte> bytes, std::string & outName, std::vector<Byte> & outData, std::string & outError)
+{
+    HRESULT  hr         = S_OK;
+    bool     isSqueezed = IsSqueezed (bytes);
+    Word     checksum   = 0;
+    Word     sum        = 0;
+    auto     nameEnd    = bytes.begin();
+
+
+
+    outName.clear();
+    outData.clear();
+
+    CBRFEx (isSqueezed, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), outError = "The file is not squeezed.");
+
+    checksum = (Word) (bytes[kSqueezeOffSum] | (bytes[kSqueezeOffSum + 1] << 8));
+    nameEnd  = std::find (bytes.begin() + kSqueezeName, bytes.end(), (Byte) 0);
+
+    outName.assign (bytes.begin() + kSqueezeName, nameEnd);
+
+    hr = SqueezeDecoder::Expand (bytes, SIZE_MAX, outData, outError);
+    CHR (hr);
+
+    for (Byte b : outData)
+    {
+        sum = (Word) (sum + b);
+    }
+
+    CBRFEx (sum == checksum, HRESULT_FROM_WIN32 (ERROR_CRC), outError = std::format ("{} fails its Squeeze checksum.", outName));
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BinaryTwoArchive::ExpandSqueezed
+//
+//  A squeezed entry takes its expanded data and the name from its Squeeze
+//  header, in the folder of its archive name. One that fails to expand is
+//  listed as stored.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BinaryTwoArchive::ExpandSqueezed (BinaryTwoEntry & entry)
+{
+    HRESULT            hr         = S_OK;
+    bool               isSqueezed = IsSqueezed (entry.data);
+    size_t             slash      = entry.name.find_last_of ('/');
+    std::string        name;
+    std::string        error;
+    std::vector<Byte>  expanded;
+
+
+
+    BAIL_OUT_IF (!isSqueezed, S_OK);
+
+    hr = Unsqueeze (entry.data, name, expanded, error);
+    CHR (hr);
+
+    entry.name = (slash == std::string::npos ? std::string() : entry.name.substr (0, slash + 1)) + name;
+    entry.data = std::move (expanded);
+
+Error:
+    return;
 }

@@ -30,7 +30,6 @@ public:
     static void Place (DxuiOrbitControl & compass)
     {
         compass.SetRect (RECT { 0, 0, 100, 100 });
-        compass.SetDpi  (96);
     }
 
     // Where the control itself says a part is -- asked rather than assumed,

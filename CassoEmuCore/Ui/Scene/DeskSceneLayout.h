@@ -48,6 +48,10 @@ struct DeskExtraMetrics
     int             level  = 0;
     float           min[3] = {};
     float           max[3] = {};
+
+    // How far behind this drive's front whatever stands on it must sit, so
+    // its door opens.
+    float           doorClearMm = 0.0f;
 };
 
 
@@ -406,7 +410,7 @@ public:
 
     // In fullscreen the fitted row is shrunk to this share of its size: at
     // the full screen width it covered too much of the picture.
-    static constexpr float  kFullscreenSlideScale  = 0.6f;
+    static constexpr float  kFullscreenSlideScale  = 0.175f;
 
     // In a window the fitted row is shrunk to half its size, so the drives
     // cover less of the monitor when they rise.
@@ -496,6 +500,10 @@ public:
                                            float                        outCorners[4][3],
                                            int                          offsetXPx = 0);
 
+    // Whether a drive's name and caption rows, `gapPx` under an anchor at
+    // `anchorYPx`, each `rowPx` tall, run past the bottom of the viewport.
+    static bool     DoLabelRowsLeaveViewport (const RECT & viewportPx, LONG anchorYPx, int gapPx, LONG rowPx) { return anchorYPx + gapPx + 2 * rowPx > viewportPx.bottom; }
+
     // The eye point of a view-projection matrix: the one point it sends to
     // clip x = y = w = 0. False for a matrix with none.
     static bool     TryGetEyePoint        (const float viewProj[16], float outEye[3]);
@@ -503,7 +511,7 @@ public:
     // A drive's hover label, lying in a plane parallel to the drive's front,
     // kFaceLabelStandoffMm in front of the model's frontmost point: centered
     // across the face, kFaceLabelWidthFrac of its width, its center
-    // kFaceLabelHeightFrac of the way up, with `aspect` (width over height).
+    // `heightFrac` of the way up, with `aspect` (width over height).
     // The corners are world space, top-left, top-right, bottom-left,
     // bottom-right as the front is seen; `outNormal` is the face's outward
     // normal in world space. The label turns with the drive.
@@ -511,12 +519,17 @@ public:
     static constexpr float  kFaceLabelWidthFrac  = 0.8f;
     static constexpr float  kFaceLabelHeightFrac = 0.28f;
 
+    // A Disk II's name goes in the plain band between the DRIVE stencil and
+    // the door slot, clear of the IN USE light and the logos below the slot.
+    static constexpr float  kDiskIiFaceLabelHeightFrac = 0.74f;
+
     static bool     TryMakeFaceLabelQuad  (const float  world[16],
                                            const float  modelMin[3],
                                            const float  modelMax[3],
                                            float        aspect,
                                            float        outCorners[4][3],
-                                           float        outNormal[3]);
+                                           float        outNormal[3],
+                                           float        heightFrac = kFaceLabelHeightFrac);
 
     // How squarely a face is seen: the cosine between its outward normal and
     // the direction from `center` to the eye. Negative from behind.
@@ -649,6 +662,10 @@ private:
                                       const DeskDockHover        & dock,
                                       float                        tanHalfX,
                                       const RECT                 & viewportPx);
+
+    // The scale of the first docked device at rest.
+    static float    GetDockRestScale (const DeskSceneComposition & comp,
+                                      int                          driveCount);
 
     // A docked device: its world matrix in the composition, its model's
     // bounds, and its span in world x at rest.

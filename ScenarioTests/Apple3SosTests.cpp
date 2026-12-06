@@ -7,7 +7,7 @@
 #include "Machines/Apple3/Apple3System.h"
 #include "Machines/Apple3/Apple3TextCells.h"
 #include "Core/TextEncoding.h"
-#include "Machines/Apple2/Common/NibblizationLayer.h"
+#include "Machines/Apple2/Common/Denibblizer.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -401,7 +401,7 @@ public:
 
 
 
-            AssertSucceeded (NibblizationLayer::Denibblize (*machine.GetDiskStore().GetImage (kDiskSlot, drive), DiskFormat::Dsk, bytes));
+            AssertSucceeded (Denibblizer::Denibblize (*machine.GetDiskStore().GetImage (kDiskSlot, drive), DiskFormat::Dsk, bytes));
             return bytes;
         }
 

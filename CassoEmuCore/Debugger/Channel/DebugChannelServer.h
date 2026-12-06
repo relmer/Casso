@@ -2,6 +2,7 @@
 
 #include "Debugger/Channel/IDebugCommandRunner.h"
 #include "Debugger/Channel/IPipeTransport.h"
+#include "Debugger/Channel/McpConsoleLog.h"
 #include "Debugger/IDebugNotificationSink.h"
 
 
@@ -40,6 +41,9 @@ class DebugChannelServer : public IDebugNotificationSink
 public:
     //  The most lines one pump runs.
     static constexpr size_t  kMaxLinesPerPump = 64;
+
+    //  The name logged for an MCP client whose hello has no name.
+    static constexpr const char * kMcpClientName = "MCP client";
 
     DebugChannelServer (IPipeTransport & transport, IDebugCommandRunner & runner);
 
@@ -86,6 +90,9 @@ private:
     //  What each connection's hello set; a connection without one has the
     //  defaults. Pump thread only.
     std::map<ChannelConnectionId, ChannelClient>  m_clients;
+
+    //  The console's log of MCP clients' calls. Pump thread only.
+    McpConsoleLog               m_mcpLog;
 
     //  The command whose run is still outstanding, so its stop can name it.
     //  Read and written under the lock, because the stop comes from the CPU

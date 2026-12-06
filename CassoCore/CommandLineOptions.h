@@ -115,7 +115,7 @@ struct CommandLineOptions
         enum class Command      { None, List, Get, Put, Delete, Boot, Create, Init,
                                   Mkdir, Rmdir, SectorRead, SectorWrite, BlockRead,
                                   BlockWrite, Krunch, Test, Dupes, Search, Inspect,
-                                  Repair, SetThumbnail, GetThumbnail, RemoveThumbnail, Help };
+                                  GetStamp, Repair, SetThumbnail, GetThumbnail, RemoveThumbnail, Help };
 
         //  How a payload's bytes relate to the file on the host. Verbatim means
         //  no CHARACTER conversion -- length and header semantics still apply,
@@ -164,6 +164,7 @@ struct CommandLineOptions
         std::string  picturePath;                      // the picture `set-thumbnail` sets
         bool         noFreeUnowned  = false;           // --no-free-unowned, for `repair`
         bool         listOnly       = false;           // --list, for `repair`
+        bool         isJson         = false;           // --json, for `get-stamp`
         std::string  typeName;                         // --type, as the user wrote it
         Word         loadAddress    = 0;               // --load
         bool         hasLoadAddress = false;           // $0000 is a legal address
@@ -178,7 +179,7 @@ struct CommandLineOptions
         //  `init` takes the container as it finds it.
         //
         std::string  containerType;                    // --type: dsk, do, po, woz
-        std::string  sizeName;                         // --size: 140K, 800K, 5M, 10M, 20M, 32M
+        std::string  sizeName;                         // --size: 140K-32M, or 400K-4G for HFS
         std::string  formatName;                       // --format: dos33, prodos, none
         std::string  filesystem;                       // --filesystem: cpm, for an image with no recognized file system
         std::string  volumeName;                       // --volume: a DOS number or a ProDOS name
@@ -356,6 +357,7 @@ struct CommandLineOptions
         std::string  disk3;                            // --disk3 <image>, Apple /// only
         std::string  disk4;                            // --disk4 <image>, Apple /// only
         std::string  tape;                             // --tape <file>
+        std::string  videoRom;                         // --videorom <file>: replaces the machine's character ROM
 
         //  An image for one unit of a block device card, or for one device
         //  on a //c disk port chain, for this run only.
@@ -370,6 +372,9 @@ struct CommandLineOptions
         std::vector<BlockAttachment>  hdAttachments;        // --hd <slot>[.<unit>]=<image>
         std::vector<BlockAttachment>  smartPortAttachments; // --smartport <n>=<image>
         std::string  explore;                          // --explore <image>: open it in Casso Explorer instead
+        std::string  launch;                           // --launch <image>: boot it in a temporary copy of the saved machine
+        std::string  open;                             // --open <image>: boot it in the saved machine, else open the picker
+        std::string  choose;                           // --prompt-for-machine <image>: open the machine picker
         size_t       traceEntries = 0;                 // --trace [size]; 0 = off
 
         //  The power-on DRAM seed, so a startup fault seen once can be

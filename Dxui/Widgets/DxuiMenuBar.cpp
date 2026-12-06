@@ -102,6 +102,12 @@ DxuiMenuBar::DxuiMenuBar()
 
 
 
+DxuiMenuBar * DxuiMenuBar::s_open = nullptr;
+
+
+
+
+
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  DxuiMenuBar::~DxuiMenuBar
@@ -340,7 +346,6 @@ void DxuiMenuBar::Layout (int x, int y, int width, UINT dpi, IDxuiTextRenderer *
     m_stripRect.bottom = y + height;
     m_dpi              = eDpi;
     m_titleRects.assign (m_items.size(), RECT {});
-    m_dropdown.SetDpi (eDpi);
 
     // Menu-item text widths depend only on the item set and DPI, never
     // on window size. Cache successful measurements and reuse them so a
@@ -469,9 +474,15 @@ void DxuiMenuBar::Open (int menuIndex, bool keyboardActivated)
         m_dropdown.Hide();
         m_dropdown.SetRevealSuppressed (wasOpen);
 
+        if (s_open != nullptr && s_open != this)
+        {
+            s_open->Close();
+        }
+
         m_openIndex        = menuIndex;
         m_isOpen           = true;
         m_openedByKeyboard = keyboardActivated;
+        s_open             = this;
 
         ShowOpenMenu();
     }
@@ -535,6 +546,41 @@ void DxuiMenuBar::Close()
     m_isOpen      = false;
     m_cuesToggled = false;
     m_dropdown.Hide();
+
+    if (s_open == this)
+    {
+        s_open = nullptr;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiMenuBar::CloseOpenOutside
+//
+//  The dropdown is a popup window with a separate mouse router, so a press
+//  in it arrives with the popup's window and is left alone.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiMenuBar::CloseOpenOutside (HWND hwnd, POINT pointPx)
+{
+    DxuiMenuBar  * bar = s_open;
+
+
+
+    if (bar == nullptr || bar->m_popupHost == nullptr || hwnd == nullptr || bar->m_popupHost->GetHwnd() != hwnd)
+    {
+        return;
+    }
+
+    if (bar->HitTitleIndex (pointPx.x, pointPx.y) < 0 && !IsPointInRect (bar->GetDropdownRect(), pointPx.x, pointPx.y))
+    {
+        bar->Close();
+    }
 }
 
 
@@ -1251,6 +1297,8 @@ void DxuiMenuBar::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
             boundsDip.right - boundsDip.left,
             scaler.GetDpi(),
             m_textRendererForMeasure);
+
+    m_dropdown.Layout (m_dropdown.GetBounds(), scaler);
 
     if (controlBounds.bottom <= controlBounds.top)
     {

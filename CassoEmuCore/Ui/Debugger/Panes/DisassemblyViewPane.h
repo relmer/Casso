@@ -8,7 +8,7 @@
 class CodeViewFind;
 class DebuggerPaneFrame;
 class DisassemblyGroup;
-class DxuiInfoBanner;
+class DxuiInfoBar;
 class HistoryBand;
 class MemoryWindowGroup;
 
@@ -49,7 +49,7 @@ public:
     //  The banner over the lines while a loaded file's program isn't in
     //  memory: its text, or empty for none.
     void              SetStaleText  (const std::wstring & text);
-    DxuiInfoBanner  * GetBanner     () const { return m_banner; }
+    DxuiInfoBar     * GetBanner     () const { return m_banner; }
     bool              IsBannerShown () const { return m_isBannerShown; }
 
     //  What the banner reads for the files whose program isn't in memory,
@@ -98,7 +98,7 @@ private:
     PaneBarSlot                                   m_bar;
     DxuiListView                                * m_list          = nullptr;
     HistoryBand                                 * m_historyBand   = nullptr;
-    DxuiInfoBanner                              * m_banner        = nullptr;
+    DxuiInfoBar                                 * m_banner        = nullptr;
     bool                                          m_isBannerShown = false;
     std::unique_ptr<DebuggerPaneFrame>            m_frame;
     std::unique_ptr<CodeViewFind>                 m_find;

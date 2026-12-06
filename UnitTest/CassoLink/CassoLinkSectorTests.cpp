@@ -9,9 +9,13 @@
 #include "InMemoryCassoLinkFolder.h"
 #include "CassoLink/CassoLinkHost.h"
 #include "CassoLink/LinkProgram.h"
+#include "CassoLink/Session/CassoLinkThirteenSector.h"
+#include "Devices/Disk/DiskFieldFormat.h"
 #include "Devices/Disk/DiskImageStore.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
-#include "Machines/Apple2/Common/NibblizationLayer.h"
+#include "Machines/Apple2/Common/SectorInterleave.h"
+#include "Machines/Apple2/Common/ThirteenSectorCodec.h"
+#include "Machines/Apple2/Common/WozLoader.h"
 #include "Seams/InProcessByteStream.h"
 #include "SteppedByteStream.h"
 
@@ -181,14 +185,14 @@ public:
     //  ProDOS-ordered file.
     static size_t  DosOffset (int track, int physical)
     {
-        return (size_t) (track * 16 + NibblizationLayer::GetDosFileIndexForPhysicalSector (physical)) * 256;
+        return (size_t) (track * 16 + SectorInterleave::GetDosFileIndexForPhysicalSector (physical)) * 256;
     }
 
     static size_t  ProDosOffset (int track, int physical)
     {
-        int  logical = NibblizationLayer::GetDosFileIndexForPhysicalSector (physical);
+        int  logical = SectorInterleave::GetDosFileIndexForPhysicalSector (physical);
 
-        return (size_t) (track * 16 + NibblizationLayer::GetPoFileIndexForDosLogicalSector (logical)) * 256;
+        return (size_t) (track * 16 + SectorInterleave::GetPoFileIndexForDosLogicalSector (logical)) * 256;
     }
 
     static bool  SameSector (const std::vector<Byte> & data, size_t index, const std::vector<Byte> & image, size_t offset)
@@ -329,7 +333,8 @@ public:
 
 
     //  With no reply for several seconds, the PC is gone: the label of its
-    //  operation is cleared, and the PC is waited for again.
+    //  operation is cleared, the history has the link lost with no time, as
+    //  the Apple has no clock, and the PC is waited for again.
     TEST_METHOD (APcThatStopsAnswering_ClearsItsLabel_AndIsWaitedForAgain)
     {
         Rig                       rig;
@@ -348,6 +353,7 @@ public:
 
         Assert::AreEqual (std::string::npos, rows[4].find_first_not_of (' '), L"the label row is blank");
         Assert::AreNotEqual (std::string::npos, rows[0].find ("Waiting"), L"the PC is waited for");
+        Assert::AreEqual (0, (int) rows[15].find ("--:-- Link lost: no reply from the PC"), L"the history's top line");
     }
 
 
@@ -624,6 +630,73 @@ public:
 
 
 
+    //  A drive's note replaces its row's text for a disk with no recognized
+    //  sectors, as a copy-protected one just written has, and an empty note
+    //  puts the text back.
+    TEST_METHOD (ADriveNote_ReplacesTheDrivesRowText_UntilCleared)
+    {
+        Rig                       rig;
+        const Byte                sectors[] = { 0 };
+        std::vector<std::string>  rows;
+
+        rig.Connect();
+        rig.machine.GetDiskStore().Eject (6, 1);
+        rig.Read (2, 0, sectors, CassoLinkHost::kErrorNotFound);
+
+        Assert::AreEqual (S_OK, rig.Run ([&] () { return rig.host->SendDriveNote (2, "Wrote: Prince of Persia side A"); }));
+
+        for (int frame = 0; frame < 60; frame++)
+        {
+            rig.machine.GetRunner().RunCycles (kFrame);
+        }
+
+        rows = TextScreenScraper::Scrape (rig.machine);
+        Assert::IsTrue (rows[10].starts_with ("D2: Wrote: Prince of Persia side A"), TextEncoding::NarrowToWide (rows[10]).c_str());
+
+        Assert::AreEqual (S_OK, rig.Run ([&] () { return rig.host->SendDriveNote (2, std::string()); }));
+
+        for (int frame = 0; frame < 60; frame++)
+        {
+            rig.machine.GetRunner().RunCycles (kFrame);
+        }
+
+        rows = TextScreenScraper::Scrape (rig.machine);
+        Assert::IsTrue (rows[10].starts_with ("D2: Empty or no recognized sectors"), TextEncoding::NarrowToWide (rows[10]).c_str());
+    }
+
+
+
+
+    //  A 13-sector disk has address fields the 16-sector read passes over, so
+    //  its drive's row has the disk's format rather than no recognized sectors.
+    TEST_METHOD (AReadOfA13SectorDisk_ShowsA13SectorDisk)
+    {
+        Rig                       rig;
+        const Byte                sectors[] = { 0 };
+        std::vector<Byte>         flat (ThirteenSectorCodec::kImageByteSize, 0x5A);
+        DiskImage                 image;
+        std::vector<Byte>         woz;
+        std::vector<std::string>  rows;
+
+        AssertSucceeded (ThirteenSectorCodec::Nibblize (flat, 254, image));
+        AssertSucceeded (WozLoader::Serialize (image, woz));
+
+        rig.Connect();
+        AssertSucceeded (rig.machine.GetDiskStore().MountFromBytes (6, 1, "", DiskFormat::Woz, woz));
+        rig.Read (2, 0, sectors, CassoLinkHost::kErrorNotFound);
+
+        for (int frame = 0; frame < 60; frame++)
+        {
+            rig.machine.GetRunner().RunCycles (kFrame);
+        }
+
+        rows = TextScreenScraper::Scrape (rig.machine);
+        Assert::IsTrue (rows[10].starts_with ("D2: 13-sector disk"), TextEncoding::NarrowToWide (rows[10]).c_str());
+    }
+
+
+
+
     TEST_METHOD (ReadSectors_ProgressIsOnTheStatusScreen)
     {
         Rig          rig;
@@ -704,5 +777,42 @@ public:
             Assert::IsTrue (read[i], std::format (L"sector {} was read", i).c_str());
             Assert::AreEqual<int> (CassoLinkCodec::ComputeCrc (std::span<const Byte> (data.data() + i * 256, 256)), crcs[i], std::format (L"sector {}", i).c_str());
         }
+    }
+
+
+
+
+    //  A sector with no data field, on a track DOS 3.2's INIT formatted, is zeros. A
+    //  data field with a bad checksum, or a sector with no address field,
+    //  is not taken.
+    TEST_METHOD (TakeFields_ABlankSectorIsZeros_ABadChecksumOrAMissingSectorIsNot)
+    {
+        std::vector<std::vector<Byte>>  fields (ThirteenSectorCodec::kSectorsPerTrack);
+        std::vector<Byte>               sectors (ThirteenSectorCodec::kImageByteSize, 0xEE);
+        std::vector<Byte>               data (DiskFieldFormat::kSectorBytes, 0x5A);
+        std::vector<Byte>  body;
+        Byte               checksum  = 0;
+        Word               pending   = 0x1FFF;
+        Word               coverage  = 0;
+        Word               blanks    = 0;
+        Word               unwritten = 0x0002 | 0x0004;
+        size_t             sectorOne = (size_t) 1 * DiskFieldFormat::kSectorBytes;
+
+        DiskFieldFormat::EncodeData (DiskFieldKind::Thirteen, data, body, checksum);
+        body.push_back (checksum);
+        fields[0] = body;
+
+        //  Sector 1 has no data field, sector 2 too, sector 3 has a bad checksum,
+        //  and the others were not found.
+        fields[3] = body;
+        fields[3].back() = (Byte) (checksum ^ 0x01);
+
+        CassoLinkThirteenSector::TakeFields (0, fields, unwritten, sectors, pending, coverage, blanks);
+
+        Assert::AreEqual<Word> (0x0007, coverage, L"Sectors 0, 1 and 2");
+        Assert::AreEqual<Word> (0x1FF8, pending, L"The bad checksum and the missing ones");
+        Assert::AreEqual<Word> (0x0006, blanks, L"Sectors 1 and 2 had no data field");
+        Assert::AreEqual<Byte> (0x5A, sectors[0], L"The good field's bytes");
+        Assert::AreEqual<Byte> (0xEE, sectors[sectorOne], L"A blank sector is not written to");
     }
 };

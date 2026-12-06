@@ -12,6 +12,7 @@
 #include "Config/DiskInspectorPrefs.h"
 #include "Config/IFileSystem.h"
 #include "Core/JsonValue.h"
+#include "CassoExplorer/Model/LinkBootstrapChoices.h"
 #include "FileTypes/DecodedFile.h"
 
 
@@ -48,6 +49,9 @@ struct CassoExplorerPrefs
     bool                   previewVisible  = false;
     bool                   navigationPane  = true;    // View > Show's Navigation pane
 
+    //  The CassoLink jobs window opens when a disk read or write begins.
+    bool                   openJobsWindow  = true;
+
     //  File Explorer's Search options that apply to every search.
     bool                   searchSystemFiles = true;
     bool                   searchZipped      = false;
@@ -61,6 +65,7 @@ struct CassoExplorerPrefs
     //  Open in viewer setting would.
     bool                   enterExpandsPreview = false;
     bool                   autoThumbnails      = true;     // a disk image in view with no thumbnail is booted for one
+    bool                   folderThumbnails    = true;     // with autoThumbnails, so is every disk image in the known folders and the folders browsed
     bool                   rawCopyMenu         = true;     // a drag into File Explorer offers Copy here without conversion (raw bytes)
 
     //  The conversion options of a copy, set by Copy to folder with options,
@@ -76,12 +81,26 @@ struct CassoExplorerPrefs
     std::wstring           fullSendFolder;
     std::string            fullSendExtension;
 
+    //  The folder Copy to folder with options last copied to.
+    std::wstring           copyFolder;
+
     //  The Full Send options' Copy-protected disks section.
     FullSendProtectionChoices  fullSendProtection;
 
     //  When each CassoLink receiving folder was last listed, in file time ticks.
     //  Files newer than this are counted on its tree row.
     std::map<std::wstring, long long>  linkFolderSeen;
+
+    //  The ProDOS disks CassoLink virtual drives disks were made from,
+    //  newest first.
+    std::vector<std::wstring>  linkProDosDisks;
+
+    //  The SOS disks CassoLink SOS disks were made from, newest first.
+    std::vector<std::wstring>  linkSosDisks;
+
+    //  How each connection's Apple is started by Bootstrap the Apple, by the
+    //  connection's name.
+    std::map<std::string, LinkBootstrapChoices>  linkBootstraps;
 
     //  The file system chosen for each image that detection doesn't recognize.
     FilesystemChoices      filesystemChoices;
@@ -129,6 +148,9 @@ struct CassoExplorerPrefs
     //  Whether a BASIC listing shows where each line starts in memory.
     bool                   lineAddresses   = false;
 
+    //  Whether a picture preview is drawn through the CRT pass.
+    bool                   previewCrt      = true;
+
     //  The navigation pane's options, from the menu below its last node.
     //  Each is empty, following File Explorer's own setting, until the user
     //  sets it here; then it holds Casso Explorer's value alone.
@@ -171,6 +193,9 @@ struct CassoExplorerPrefs
 
     //  The address bar's typed path history, newest first.
     std::vector<std::wstring>  typedPaths;
+
+    //  The search box's queries, newest first.
+    std::vector<std::wstring>  searchHistory;
 
     //  The file list's column widths, in order, or empty for File Explorer's
     //  defaults. A column left at its default stores nothing, so only what was
@@ -220,6 +245,14 @@ struct CassoExplorerPrefs
     HRESULT  SaveFile (const std::wstring & path, IFileSystem & fs) const;
 
     JsonValue  ToJson   () const;
+    HRESULT    ToText   (std::string & outText) const;
+
+    //  Moves `disk` to the front of linkProDosDisks or linkSosDisks, adding it
+    //  when it isn't listed, and drops all but the newest kLinkProDosDiskMax.
+    void  RememberLinkProDosDisk (const std::wstring & disk);
+    void  RememberLinkSosDisk    (const std::wstring & disk);
+
+    static constexpr size_t  kLinkProDosDiskMax = 10;
     HRESULT    FromJson (const JsonValue & root);
 
     static std::wstring  GetFilePath (const std::wstring & baseDir);
@@ -255,6 +288,7 @@ struct CassoExplorerPrefs
     static constexpr const char *  kThemeSkeuomorphic  = "Skeuomorphic";
     static constexpr const char *  kThemeDarkModern    = "DarkModern";
     static constexpr const char *  kThemeRetroTerminal = "RetroTerminal";
+    static constexpr const char *  kThemePhosphor      = "Phosphor";
 
     static constexpr const char *  kNamingDescriptive  = "Descriptive";
     static constexpr const char *  kNamingCiderPress   = "CiderPress";
@@ -269,7 +303,7 @@ struct CassoExplorerPrefs
     static constexpr int  kMinPreviewZoom         = 50;
     static constexpr int  kMaxPreviewZoom         = 300;
     static constexpr int  kDefaultTreeWidthDip    = 240;
-    static constexpr int  kDefaultPreviewWidthDip = 360;
+    static constexpr int  kDefaultPreviewWidthDip = 460;   // the screen's picture beside the platter, at full size
 
     //  The name a location's kind is stored under, and the kind a name reads
     //  back as; anything else is no kind.
@@ -288,4 +322,9 @@ private:
     static JsonValue         MakeIntArray        (const std::vector<int> & values);
     static std::vector<int>  ReadIntArray        (const JsonValue & object, const char * key);
     static bool              TryLocationFromJson (const JsonValue & value, Location & outLocation);
+
+    //  The list update behind RememberLink*Disk, and a disk list's JSON.
+    static void       RememberDisk  (std::vector<std::wstring> & disks, const std::wstring & disk);
+    static JsonValue  MakeDiskArray (const std::vector<std::wstring> & disks);
+    static void       ReadDiskArray (const JsonValue & root, const char * key, std::vector<std::wstring> & disks);
 };

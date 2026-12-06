@@ -7,6 +7,7 @@
 #include "CassoExplorer/CassoExplorerDragOut.h"
 #include "CassoExplorer/Model/HostFileNaming.h"
 #include "CassoExplorer/Window/Managers/ExplorerCommandManager.h"
+#include "CassoExplorer/Window/Managers/ExplorerVerbs.h"
 #include "CassoExplorer/Window/Managers/ExplorerDragDrop.h"
 #include "CassoExplorer/Window/Managers/ExplorerFolderSync.h"
 #include "CassoExplorer/Window/Managers/ExplorerTransferPrompts.h"
@@ -15,6 +16,7 @@
 #include "Core/AppMessages.h"
 #include "Core/TextEncoding.h"
 #include "Seams/IShellItemVerbs.h"
+#include "CassoExplorer/Browser/BrowserRowPaths.h"
 
 
 
@@ -50,7 +52,7 @@ std::wstring ExplorerClipboard::GetPasteFolder() const
 
 
     if (m_context.browser.GetSelectedRows().size() == 1
-     && m_context.browser.TryGetRowLocation (m_context.browser.GetSelectedRows()[0], location)
+     && BrowserRowPaths::TryGetRowLocation (m_context.browser.GetRowListing(), m_context.browser.GetSelectedRows()[0], location)
      && location.kind == Location::Kind::HostFolder)
     {
         return location.path;
@@ -116,7 +118,7 @@ void ExplorerClipboard::CutEntriesToClipboard (HostFileNaming::Style style)
     {
         cut.onDrive = true;
 
-        if (!m_context.actions.TryPlanDriveDeletion (cut.drive))
+        if (!m_context.actions.GetAppleDrive().TryPlanDeletion ({}, cut.drive))
         {
             return;
         }
@@ -124,11 +126,11 @@ void ExplorerClipboard::CutEntriesToClipboard (HostFileNaming::Style style)
     else
     {
         cut.image = TextEncoding::WideToNarrow (m_context.browser.GetLocation().path);
-        m_context.browser.GetSelectedEntries (entries);
+        m_context.browser.GetSelection().GetSelectedEntries (entries);
 
         for (const FileEntry & entry : entries)
         {
-            cut.catalogPaths.push_back (m_context.browser.GetEntryPath (entry));
+            cut.catalogPaths.push_back (BrowserRowPaths::GetEntryPath (m_context.browser.GetLocation(), entry));
         }
     }
 
@@ -176,10 +178,10 @@ void ExplorerClipboard::FinishCut()
         return;
     }
 
-    outcome = cut.onDrive ? m_context.actions.RunDriveDeletion (cut.drive)
+    outcome = cut.onDrive ? m_context.actions.GetAppleDrive().RunDeletion (cut.drive)
                           : m_context.actions.DeleteEntries (cut.image, cut.catalogPaths);
 
-    m_context.commandManager.ReportOutcome (outcome, L"Move");
+    m_context.verbs.ReportOutcome (outcome, L"Move");
     m_context.folderSync.RefreshAfterHostChange();
 }
 
@@ -204,7 +206,7 @@ void ExplorerClipboard::CopySelectedPaths()
 
     for (int row : m_context.browser.GetSelectedRows())
     {
-        if (!m_context.browser.TryGetRowPath (row, path))
+        if (!BrowserRowPaths::TryGetRowPath (m_context.browser.GetRowListing(), row, path))
         {
             continue;
         }
@@ -238,29 +240,87 @@ void ExplorerClipboard::CopySelectedPaths()
 
 void ExplorerClipboard::PasteHere (const std::wstring & folder)
 {
-    IShellItemVerbs::PasteResult  pasted;
-    ComPtr<IDataObject>           data;
-    HRESULT                       hr     = OleGetClipboard (&data);
+    std::unique_ptr<PendingPaste>  pending = std::make_unique<PendingPaste>();
+    ComPtr<IDataObject>            data;
+    HRESULT                        hr      = OleGetClipboard (&data);
+    HWND                           hwnd    = m_context.window.GetHwnd();
+    IShellItemVerbs              & verbs   = m_context.shellVerbs;
 
 
+
+    pending->folder = folder;
 
     //  An image's or a linked Apple's files are written here rather than by
     //  the folder's drop target, whose name clash prompt has no Keep both and
     //  gives the files a folder they never came from.
     if (SUCCEEDED (hr) && ActionsCopy::IsCassoCopy (data.Get()))
     {
-        CassoExplorerActions::Outcome  outcome = m_context.actions.PasteVirtualFiles (data.Get(), folder, m_context.prompts.MakeCollisionPrompt(), pasted.created);
+        CassoExplorerActions::Outcome  outcome = m_context.actions.PasteVirtualFiles (data.Get(), folder, m_context.prompts.MakeCollisionPrompt(), pending->pasted.created);
 
-        m_context.commandManager.ReportOutcome (outcome, L"Copy");
-        pasted.sources.assign (pasted.created.size(), std::wstring());
+        m_context.verbs.ReportOutcome (outcome, L"Copy");
+        pending->pasted.sources.assign (pending->pasted.created.size(), std::wstring());
 
         //  A cut's files are deleted where they were, now they are here.
         ReportPasted (data.Get(), outcome);
+
+        pending->hr = hr;
+        FinishPaste (std::move (pending));
+        return;
     }
-    else
+
+    //  The shell's copy blocks its thread until the last byte is written,
+    //  which from a slow memory card takes minutes, so it runs on a separate
+    //  thread. The shell's progress dialog is accurate only with an owner,
+    //  and an owner on another thread would block this window's input, so
+    //  the owner is a hidden window of the copy's thread over this window.
+    std::thread ([hwnd, &verbs, pending = std::move (pending)] () mutable
     {
-        hr = m_context.shellVerbs.PasteInto (m_context.window.GetHwnd(), folder, pasted);
-    }
+        HRESULT  hrOle  = OleInitialize (nullptr);
+        BOOL     posted = FALSE;
+        RECT     area   = {};
+        HWND     owner  = nullptr;
+
+        GetWindowRect (hwnd, &area);
+        owner = CreateWindowExW (WS_EX_TOOLWINDOW, L"STATIC", L"", WS_POPUP, area.left, area.top, area.right - area.left, area.bottom - area.top, nullptr, nullptr, nullptr, nullptr);
+
+        pending->hr = verbs.PasteInto (owner != nullptr ? owner : hwnd, pending->folder, pending->pasted);
+
+        if (owner != nullptr)
+        {
+            DestroyWindow (owner);
+        }
+
+        if (SUCCEEDED (hrOle))
+        {
+            OleUninitialize();
+        }
+
+        posted = PostMessageW (hwnd, (UINT) AppMessage::ExplorerPasteDone, 0, (LPARAM) pending.get());
+
+        if (posted)
+        {
+            pending.release();
+        }
+    }).detach();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerClipboard::FinishPaste
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExplorerClipboard::FinishPaste (std::unique_ptr<PendingPaste> pending)
+{
+    const std::wstring            & folder = pending->folder;
+    IShellItemVerbs::PasteResult  & pasted = pending->pasted;
+    HRESULT                         hr     = pending->hr;
+
+
 
     //  After a paste that failed or was canceled, the cut files remain cut,
     //  as in File Explorer. Any error is in the shell's dialog.
@@ -275,8 +335,17 @@ void ExplorerClipboard::PasteHere (const std::wstring & folder)
         m_context.actions.GetA2retroNet().NoteMove (pasted.sources[i], pasted.created[i]);
     }
 
-    //  An image pasted onto an A2Pico card that A2retroNET doesn't read is
-    //  offered as a .po once it is listed.
+    //  A large image's record follows it, so the copy isn't read again.
+    for (size_t i = 0; m_context.browser.GetImageRecords() != nullptr && i < pasted.sources.size() && i < pasted.created.size(); i++)
+    {
+        if (!pasted.sources[i].empty())
+        {
+            m_context.browser.GetImageRecords()->CopyRecord (pasted.sources[i], pasted.created[i], pasted.moved);
+        }
+    }
+
+    //  An image pasted onto an A2Pico card is set as a drive once Windows
+    //  has written it.
     m_context.actions.GetA2retroNet().ExpectArrivals (pasted.created);
 
     if (!pasted.created.empty())
@@ -304,6 +373,7 @@ void ExplorerClipboard::PasteHere (const std::wstring & folder)
     }
 
     m_context.folderSync.RefreshAfterHostChange();
+    m_context.folderSync.RefreshTreeFolder (folder);
 }
 
 
@@ -351,10 +421,10 @@ void ExplorerClipboard::PasteIntoVolume()
 
     if (m_context.browser.IsAppleDriveLocation())
     {
-        outcome = source.fromImage ? m_context.actions.CopyEntriesToAppleDrive (source.image, source.kind, source.catalogPaths)
+        outcome = source.fromImage ? m_context.actions.GetAppleDrive().CopyEntriesToAppleDrive (source.image, source.kind, source.catalogPaths)
                                    : m_context.actions.PutFiles (source.hostPaths, m_context.prompts.MakeAddressPrompt());
 
-        m_context.commandManager.ReportOutcome (outcome, L"Put");
+        m_context.verbs.ReportOutcome (outcome, L"Put");
         ReportPasted (data.Get(), outcome);
         m_context.dragDrop.RemoveVirtualFiles();
         return;
@@ -373,7 +443,7 @@ void ExplorerClipboard::PasteIntoVolume()
                                : m_context.actions.PutInto (location.path, targetKind, inner, source.hostPaths, m_context.prompts.MakeAddressPrompt());
 
     m_context.undo.PushPut (outcome, location.path, inner);
-    m_context.commandManager.ReportOutcome (outcome, L"Put");
+    m_context.verbs.ReportOutcome (outcome, L"Put");
 
     //  Pasted back where it was cut from, nothing moved.
     if (!(source.fromImage && _wcsicmp (TextEncoding::NarrowToWide (source.image).c_str(), location.path.c_str()) == 0 && IsCutFrom (inner)))

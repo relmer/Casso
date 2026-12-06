@@ -4,6 +4,7 @@
 #include "HResultAssert.h"
 #include "Config/UserConfigStore.h"
 #include "Devices/Disk/DiskImageStore.h"
+#include "Devices/Disk/IImageWatcher.h"
 #include "Machines/Apple2/Common/Disk2AudioSource.h"
 #include "Machines/Apple2/Common/NibbleImageCodec.h"
 #include "Shell/CpuManager.h"
@@ -46,13 +47,13 @@ public:
         std::vector<std::unique_ptr<Disk2AudioSource>>              audioSources;
         WasapiAudio                                                 audio;
         DriveWidgetController                                       widgets;
-        std::array<DriveWidgetState, DiskImageStore::kDriveCount>   widgetState;
-        std::array<DriveWidget, DiskImageStore::kDriveCount>        chrome;
+        std::array<DriveWidgetState, DiskBayTable::kDriveCount>     widgetState;
+        std::array<DriveWidget, DiskBayTable::kDriveCount>          chrome;
         CpuManager                                                  cpuManager;
         std::wstring                                                machineName;
         UserConfigStore                                             config { L"C:\\Casso\\User" };
         InMemoryFileSystem                                          fs;
-        std::array<bool, DiskImageStore::kDriveCount>               writeProtect {};
+        std::array<bool, DiskBayTable::kDriveCount>                 writeProtect {};
     };
 
 

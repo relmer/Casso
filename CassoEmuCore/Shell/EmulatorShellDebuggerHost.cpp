@@ -494,6 +494,21 @@ void EmulatorShell::DebuggerHost::PasteText (const std::wstring & text)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  EmulatorShell::DebuggerHost::GetPasteRemaining
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t EmulatorShell::DebuggerHost::GetPasteRemaining()
+{
+    return m_shell.m_input->GetPasteRemaining();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  EmulatorShell::DebuggerHost::GetScreenText
 //
 //  The rows as Edit > Copy text copies them, trailing spaces trimmed.

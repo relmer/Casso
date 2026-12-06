@@ -40,7 +40,7 @@ InspectorWindowSet::InspectorWindowSet (IImageWatcher & watcher, DiskInspectorPr
 {
     if (!m_seams.makeWindow)
     {
-        m_seams.makeWindow = [] () { return std::unique_ptr<Window> (std::make_unique<ExplorerInspectorWindow>()); };
+        m_seams.makeWindow = [this] () { return std::unique_ptr<Window> (std::make_unique<ExplorerInspectorWindow> (m_seams.dialogs)); };
     }
 
     if (!m_seams.fileExists)
@@ -73,7 +73,7 @@ InspectorWindowSet::InspectorWindowSet (IImageWatcher & watcher, DiskInspectorPr
     {
         m_seams.makeBlockWindow = [this] (const std::wstring & path)
         {
-            return std::unique_ptr<Window> (std::make_unique<ExplorerBlockInspectorWindow> (path, *m_seams.fileIo, m_seams.describePath ? m_seams.describePath (path) : std::wstring()));
+            return std::unique_ptr<Window> (std::make_unique<ExplorerBlockInspectorWindow> (path, *m_seams.fileIo, m_seams.describePath ? m_seams.describePath (path) : std::wstring(), m_seams.blockMaps, m_seams.dialogs));
         };
     }
 
@@ -144,9 +144,10 @@ bool InspectorWindowSet::CanInspect (const std::wstring & path)
 
     std::transform (extension.begin(), extension.end(), extension.begin(), [] (wchar_t c) { return static_cast<wchar_t> (towlower (c)); });
 
+    //  A gzip file's image has the format of the name without ".gz".
     if (WrappedImageFileIo::IsWrapped (TextEncoding::WideToUtf8 (path)))
     {
-        return IsWrappedBlockImage (path);
+        return HasTrackFormat (extension == L".gz" ? fs::path (path).replace_extension().wstring() : path) || IsWrappedBlockImage (path);
     }
 
     return HasTrackFormat (path) || std::any_of (s_kBlockExtensions.begin(), s_kBlockExtensions.end(), [&extension] (const wchar_t * known) { return extension == known; });
@@ -198,7 +199,7 @@ bool InspectorWindowSet::IsWrappedBlockImage (const std::wstring & path)
 
 bool InspectorWindowSet::HasTrackFormat (const std::wstring & path)
 {
-    static constexpr std::array<const wchar_t *, 6>  s_kExtensions = { L".dsk", L".do", L".po", L".nib", L".nb2", L".woz" };
+    static constexpr std::array<const wchar_t *, 7>  s_kExtensions = { L".dsk", L".do", L".po", L".nib", L".nb2", L".app", L".woz" };
     std::wstring                                      extension     = fs::path (path).extension().wstring();
 
 
@@ -245,8 +246,19 @@ HRESULT InspectorWindowSet::Open (HINSTANCE hInstance, HWND anchor, const std::w
     entry->key    = key;
     entry->folder = fs::path (TextEncoding::Utf8ToWide (RepairCopy::GetHostPath (TextEncoding::WideToUtf8 (path)))).parent_path().wstring();
     entry->host   = std::make_unique<ExplorerInspectorHost> (path, *m_seams.fileIo);
-    isBlock       = m_seams.isBlockImage (path);
-    entry->window = isBlock ? m_seams.makeBlockWindow (path) : m_seams.makeWindow();
+    isBlock        = m_seams.isBlockImage (path);
+    entry->window  = isBlock ? m_seams.makeBlockWindow (path) : m_seams.makeWindow();
+    entry->isBlock = isBlock;
+
+    entry->host->SetFilesystemChoices (m_seams.filesystemChoices);
+
+    if (m_seams.explorer != nullptr)
+    {
+        entry->host->SetOnTransferRaw ([this, raw = entry.get()] (const InspectorRawTransfer & transfer)
+        {
+            m_seams.explorer->TransferRaw (raw->window->GetHwnd(), raw->host->GetPath(), transfer);
+        });
+    }
 
     hr = entry->window->Create (hInstance, anchor, m_theme, entry->host.get());
     CHR (hr);
@@ -257,7 +269,7 @@ HRESULT InspectorWindowSet::Open (HINSTANCE hInstance, HWND anchor, const std::w
 
     entry->host->SetOnClosed ([this, raw = entry.get()] ()
     {
-        raw->window->GetPrefs (m_prefs);
+        SaveState (*raw);
         raw->isClosed = true;
     });
 
@@ -296,14 +308,17 @@ Error:
 //  InspectorWindowSet::Compare
 //
 //  A is compared with B in A's window, which is opened or brought to the
-//  front (FR-117).
+//  front (FR-117). A block inspector window opened for the comparison is
+//  maximized, and its placement isn't saved as the one other windows open
+//  with.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT InspectorWindowSet::Compare (HINSTANCE hInstance, HWND anchor, const std::wstring & pathA, const std::wstring & pathB, const DxuiTheme & theme)
 {
     HRESULT  hr    = S_OK;
-    Entry  * found = nullptr;
+    Entry  * found = Find (MakeKey (pathA));
+    bool     isNew = found == nullptr;
 
 
 
@@ -312,6 +327,12 @@ HRESULT InspectorWindowSet::Compare (HINSTANCE hInstance, HWND anchor, const std
 
     found = Find (MakeKey (pathA));
     CBRA (found != nullptr);
+
+    if (isNew && found->isBlock)
+    {
+        found->isComparison = true;
+        found->window->Maximize();
+    }
 
     found->window->CompareWith (pathB);
 
@@ -409,7 +430,9 @@ void InspectorWindowSet::SetTheme (const DxuiTheme & theme)
 //
 //  InspectorWindowSet::CloseAll
 //
-//  When Explorer exits (FR-075). The state saved is the last window's.
+//  When Explorer exits (FR-075). The state saved is the last window's. Each
+//  window is hidden and its work stopped first, so none stays on screen
+//  while its worker finishes.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -419,13 +442,82 @@ void InspectorWindowSet::CloseAll()
     {
         if (!entry->isClosed)
         {
-            entry->window->GetPrefs (m_prefs);
+            SaveState (*entry);
             entry->isClosed = true;
+            entry->window->Close();
         }
     }
 
     Release();
     StopTimer();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  InspectorWindowSet::SaveState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void InspectorWindowSet::SaveState (const Entry & entry)
+{
+    DiskInspectorPrefs  before = m_prefs;
+
+
+
+    entry.window->GetPrefs (m_prefs);
+
+    if (entry.isComparison)
+    {
+        m_prefs.x           = before.x;
+        m_prefs.y           = before.y;
+        m_prefs.w           = before.w;
+        m_prefs.h           = before.h;
+        m_prefs.isMaximized = before.isMaximized;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  InspectorWindowSet::ConfirmExit
+//
+//  Each open window prompts in turn, minimized or not, and a Cancel in any
+//  one of them stops the exit before any window closes. A second exit while
+//  a prompt is open returns false, so each window prompts once.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool InspectorWindowSet::ConfirmExit()
+{
+    bool  isConfirmed = true;
+
+
+
+    if (m_isConfirming)
+    {
+        return false;
+    }
+
+    m_isConfirming = true;
+
+    for (const std::unique_ptr<Entry> & entry : m_entries)
+    {
+        if (isConfirmed && !entry->isClosed)
+        {
+            isConfirmed = entry->window->ConfirmExit();
+        }
+    }
+
+    m_isConfirming = false;
+
+    return isConfirmed;
 }
 
 

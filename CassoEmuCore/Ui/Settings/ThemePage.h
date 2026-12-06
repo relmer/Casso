@@ -78,6 +78,11 @@ public:
     void  SetOnAutoHideDrivesToggled (AutoHideDrivesFn fn) { m_onAutoHideDrivesToggled = std::move (fn); }
     void  SetAutoHideDrivesChecked   (bool checked)       { m_autoHideDrivesCheckbox.SetChecked (checked); }
 
+    // The //c's switch bar. The callback stages the value for OK.
+    using SwitchBarFn = std::function<void (bool shown)>;
+    void  SetOnSwitchBarToggled (SwitchBarFn fn) { m_onSwitchBarToggled = std::move (fn); }
+    void  SetSwitchBarChecked   (bool checked)  { m_switchBarCheckbox.SetChecked (checked); }
+
     // Scene antialiasing, in SAMPLES (1 / 2 / 4) at this boundary -- the
     // slider's three stops are an interior detail.
     using AntiAliasingFn = std::function<void (int samples)>;
@@ -239,12 +244,14 @@ private:
     ApplyThemeNowFn      m_onApplyThemeNow;
     CrtMonitorFn         m_onCrtMonitorToggled;
     AutoHideDrivesFn     m_onAutoHideDrivesToggled;
+    SwitchBarFn          m_onSwitchBarToggled;
 
     DxuiLabel      m_themeLabel;
     DxuiComboBox   m_themeDropdown;
     DxuiButton     m_applyNowButton;
     DxuiCheckbox   m_crtMonitorCheckbox;
     DxuiCheckbox   m_autoHideDrivesCheckbox;
+    DxuiCheckbox   m_switchBarCheckbox;
     DxuiLabel      m_aaLabel;
     DxuiSlider     m_aaSlider;
     AntiAliasingFn m_onAntiAliasingChanged;

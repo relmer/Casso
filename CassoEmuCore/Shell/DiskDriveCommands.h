@@ -39,7 +39,7 @@ public:
         Thumbnail,
     };
 
-    static constexpr int  kDriveCount = DiskImageStore::kDriveCount;
+    static constexpr int  kDriveCount = DiskBayTable::kDriveCount;
 
     // The command for a drive, or 0 for a drive out of range.
     static WORD  GetCommand (Kind kind, int drive);

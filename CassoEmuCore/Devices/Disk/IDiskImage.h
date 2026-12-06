@@ -26,6 +26,10 @@ enum class DiskFormat
     //  circulates under either extension.
     Nib,
 
+    //  Trackstar images (.app): nibble tracks of varying length, 40 whole
+    //  tracks or 80 whole and half tracks.
+    App,
+
     //  Not a format. It bounds a sweep over the enumerators, which is how the
     //  totality test can walk THE ENUM rather than a list of formats somebody
     //  maintains by hand -- a list only ever contains the arms its author
@@ -123,7 +127,7 @@ struct WriteProtectInfo
 //  Abstract in-memory bit-stream track buffer. Tracks are bit streams
 //  (not byte streams) — the controller addresses bits. Serialize produces
 //  output in the original source format; for DSK/DO/PO this requires
-//  de-nibblization via NibblizationLayer. WOZ tracks are already in
+//  de-nibblization via Denibblizer. WOZ tracks are already in
 //  native form.
 //
 ////////////////////////////////////////////////////////////////////////////////

@@ -126,6 +126,8 @@ void EmulatorShell::UpdateChromeFocusVisuals()
 
     m_chrome->GetToolbar().SetFocusIndex ((index >= s_kChromeFocusToolbarFirst && index <= s_kChromeFocusToolbarLast)
                                            ? index - s_kChromeFocusToolbarFirst : -1);
+    m_chrome->GetStatus().GetBar().SetFocusIndex ((index >= s_kChromeFocusStatusFirst && index <= s_kChromeFocusStatusLast)
+                                                      ? index - s_kChromeFocusStatusFirst : -1);
 
     m_disks->GetDriveChrome()[0].SetFocused (index == s_kChromeFocusDrive0);
     m_disks->GetDriveChrome()[1].SetFocused (index == s_kChromeFocusDrive1);
@@ -157,6 +159,7 @@ bool EmulatorShell::HandleChromeFocusKey (WPARAM vk)
     bool  menuIsOpen  = m_chrome->GetMainMenu().IsOpen();
     bool  onMenuTitle = index >= s_kChromeFocusMenuFirst && index <= s_kChromeFocusMenuLast;
     bool  onToolbar   = index >= s_kChromeFocusToolbarFirst && index <= s_kChromeFocusToolbarLast;
+    bool  onStatus    = index >= s_kChromeFocusStatusFirst  && index <= s_kChromeFocusStatusLast;
 
 
 
@@ -165,6 +168,10 @@ bool EmulatorShell::HandleChromeFocusKey (WPARAM vk)
     if (m_chrome->GetToolbar().OwnsKeyboard())
     {
         (void) m_chrome->GetToolbar().HandleKey (vk);
+    }
+    else if (m_chrome->GetStatus().GetBar().OwnsKeyboard())
+    {
+        (void) m_chrome->GetStatus().GetBar().HandleKey (vk);
     }
 
     // An open dropdown owns navigation; delegate and reconcile the ring.
@@ -228,6 +235,12 @@ bool EmulatorShell::HandleChromeFocusKey (WPARAM vk)
     else if (onToolbar && (vk == VK_DOWN || vk == VK_RETURN || vk == VK_SPACE))
     {
         m_chrome->GetToolbar().ActivateFocused();
+    }
+
+    // The status bar's menus open upward, so Up opens one there.
+    else if (onStatus && (vk == VK_UP || vk == VK_RETURN || vk == VK_SPACE))
+    {
+        m_chrome->GetStatus().GetBar().ActivateFocused();
     }
 
     // A toolbar entry or a drive widget is focused. Left/Right walk the whole
@@ -899,6 +912,21 @@ DxuiMessageResult EmulatorShell::OnLButtonUp (WPARAM wParam, LPARAM lParam)
 
     BAIL_OUT_IF (driveTook, S_OK);
 
+    // The recorder docked beside the drive bar is the flat widget, not a
+    // scene object.
+    if (DeskSceneActive() && m_tapeDeck->IsRecorderDocked())
+    {
+        tapeRegion = m_tapeDeck->GetWidget().HitTest (x, y);
+
+        if (tapeRegion != TapeDeckRegion::None)
+        {
+            m_tapeDeck->HandleTapeClick (tapeRegion);
+            driveTook = true;
+        }
+    }
+
+    BAIL_OUT_IF (driveTook, S_OK);
+
     // Drive clicks. Scene active: the 3D drives resolve through the hit
     // tester with the same region semantics (slot = eject + browse, body =
     // browse); otherwise the 2D widget walk. Either way the actions route
@@ -1052,6 +1080,23 @@ DxuiMessageResult EmulatorShell::OnRButtonUp (WPARAM wParam, LPARAM lParam)
             ShowStorageContextMenu (device, x, y);
             result = DxuiMessageResult::Handled;
         }
+        else if (IsOnDriveBar (x, y))
+        {
+            m_chrome->MarkDriveBarRecent (POINT { x, y });
+            ShowDriveBarContextMenu (x, y);
+            result = DxuiMessageResult::Handled;
+        }
+        else if (IsOnSwitchBar (x, y))
+        {
+            ShowSwitchBarContextMenu (x, y);
+            result = DxuiMessageResult::Handled;
+        }
+        else if (x >= m_viewportBoundsPx.left && x < m_viewportBoundsPx.right &&
+                 y >= m_viewportBoundsPx.top  && y < m_viewportBoundsPx.bottom)
+        {
+            ShowViewContextMenu (x, y);
+            result = DxuiMessageResult::Handled;
+        }
     }
 
     return result;
@@ -1091,6 +1136,11 @@ int EmulatorShell::StorageDeviceAt (int x, int y) const
         return DeskDrivePlan::IsDiskII (drive.model)
                ? drive.drive
                : kStorageMenuBar + c * ShellDeskScene::kBarDropClassStride + entry;
+    }
+
+    if (DeskSceneActive() && m_tapeDeck->IsRecorderDocked() && m_tapeDeck->GetWidget().HitTest (x, y) != TapeDeckRegion::None)
+    {
+        return kStorageMenuRecorder;
     }
 
     if (DeskSceneActive())
@@ -1213,7 +1263,7 @@ ShellKeyRouting::State EmulatorShell::GetKeyRoutingState() const
 
 
     state.pointerMode         = m_input->GetPointerMode();
-    state.toolbarOwnsKeyboard = m_chrome->GetToolbar().OwnsKeyboard();
+    state.toolbarOwnsKeyboard = m_chrome->GetToolbar().OwnsKeyboard() || m_chrome->GetStatus().GetBar().OwnsKeyboard();
     state.isChromeFocused     = m_chromeFocusIndex != s_kChromeFocusNone;
     state.isMenuOpen          = m_chrome->GetMainMenu().IsOpen();
 
@@ -1253,7 +1303,15 @@ void EmulatorShell::DispatchShellKey (
         // An open picker is modal in practice: it owns arrows, Enter and
         // Escape, so browsing the rows previews rather than typing into
         // the //e. A flyout opened by keyboard owns them the same way.
-        (void) m_chrome->GetToolbar().HandleKey (vk);
+        if (m_chrome->GetStatus().GetBar().OwnsKeyboard())
+        {
+            (void) m_chrome->GetStatus().GetBar().HandleKey (vk);
+        }
+        else
+        {
+            (void) m_chrome->GetToolbar().HandleKey (vk);
+        }
+
         break;
 
     case ShellKeyOwner::Chrome:

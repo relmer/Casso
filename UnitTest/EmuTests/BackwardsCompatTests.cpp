@@ -559,8 +559,10 @@ public:
 
         Assert::AreEqual (size_t (5), config.internalDevices.size(),
             L"Apple2.json internalDevices count must remain exactly 5");
-        Assert::AreEqual (size_t (4), config.slots.size(),
-            L"Apple2.json declares four slots: parallel printer (slot 1), Super Serial Card (slot 2), Uthernet II (slot 3, disabled), Disk II (slot 6)");
+        Assert::AreEqual (size_t (5), config.slots.size(),
+            L"Apple2.json has a parallel printer (slot 1), Super Serial Card (slot 2), Uthernet II (slot 3, disabled), Mockingboard (slot 4) and Disk II (slot 6)");
+        Assert::IsTrue (HasSlotDevice (config, 4, "mockingboard-c"),
+            L"Apple2.json must list the Mockingboard in slot 4");
         Assert::IsTrue (HasSlotDevice (config, 2, "super-serial-card"),
             L"Apple2.json must list the Super Serial Card in slot 2");
         Assert::IsTrue (HasSlotDevice (config, 3, "uthernet2"),
@@ -619,8 +621,10 @@ public:
 
         Assert::AreEqual (size_t (5), config.internalDevices.size(),
             L"Apple2Plus.json internalDevices count must remain exactly 5");
-        Assert::AreEqual (size_t (5), config.slots.size(),
-            L"Apple2Plus.json declares five slots: parallel printer (slot 1), Super Serial Card (slot 2), Uthernet II (slot 3, disabled), Mockingboard (slot 4), Disk II (slot 6)");
+        Assert::AreEqual (size_t (6), config.slots.size(),
+            L"Apple2Plus.json has a parallel printer (slot 1), Super Serial Card (slot 2), Uthernet II (slot 3, disabled), Mockingboard (slot 4), UniDisk 3.5 card (slot 5) and Disk II (slot 6)");
+        Assert::IsTrue (HasSlotDevice (config, 5, "liron-card"),
+            L"Apple2Plus.json must list the UniDisk 3.5 card in slot 5");
         Assert::IsTrue (HasSlotDevice (config, 2, "super-serial-card"),
             L"Apple2Plus.json must list the Super Serial Card in slot 2");
         Assert::IsTrue (HasSlotDevice (config, 3, "uthernet2"),

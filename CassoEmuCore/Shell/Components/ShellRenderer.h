@@ -74,6 +74,10 @@ public:
     ColorMode  GetColorMode () const          { return m_colorMode.load (std::memory_order_acquire); }
     void       SetColorMode (ColorMode mode)  { m_colorMode.store (mode, std::memory_order_release); }
 
+    //  The green monitor's color at full brightness from the theme; 0 is
+    //  pure green.
+    void       SetGreenMonitor (uint32_t argb) { m_greenMonitor.store (argb, std::memory_order_release); }
+
     // The CRT override key for one color mode of the monitor on the desk.
     const std::string &  GetCrtOverrideKey (size_t mode) const { return m_crtOverrideKeys[mode]; }
 
@@ -178,12 +182,12 @@ private:
     // The padlock each drive last showed, 2D widget or 3D drive. Write
     // protection moves no pixel the machine owns, so the frame that shows it
     // has to be asked for; see the guard in the present path.
-    std::array<bool, DiskImageStore::kDriveCount>         m_driveWpShown = {};
+    std::array<bool, DiskBayTable::kDriveCount>         m_driveWpShown = {};
 
     // The info icon each drive last showed. The same reasoning: a machine
     // switch or a mount can bring it or take it away with no other pixel
     // changing.
-    std::array<bool, DiskImageStore::kDriveCount>         m_driveInfoShown = {};
+    std::array<bool, DiskBayTable::kDriveCount>         m_driveInfoShown = {};
 
     //  A SCREENSHOT IN FLIGHT.
     //
@@ -236,6 +240,9 @@ private:
 
     // Atomic flags (UI writes, CPU reads)
     atomic<ColorMode>             m_colorMode{ColorMode::Color};
+
+    // The theme's green monitor color; 0 is pure green.
+    atomic<uint32_t>              m_greenMonitor{0};
 
     // Joined "<monitorConfigName>/<mode>" keys, indexed by color mode. All
     // four are cached rather than just the active one, so a mode change needs

@@ -12,6 +12,8 @@
 #include "Machines/Apple3/Apple3VideoOutput.h"
 #include "Machines/Apple3/Cpu6502Apple3.h"
 #include "Shell/MachineHost.h"
+#include "Devices/Disk/Store/DiskFlusher.h"
+#include "Devices/Disk/Store/ExternalChangeMonitor.h"
 
 
 
@@ -181,15 +183,15 @@ void Apple3MachineBuilder::WireDiskDrive()
 
     diskII.GetSignals().SetMotorOffFlushCallback ([host] ()
     {
-        host->GetDiskStore().FlushAllUnlessHeld();
-        host->GetDiskStore().ApplyPendingReload();
+        host->GetDiskStore().GetFlusher().FlushAllUnlessHeld();
+        host->GetDiskStore().GetChangeMonitor().ApplyPendingReload();
     });
 
     if (!m_services.IsImageWatchDisabled())
     {
         diskII.GetSignals().SetIdleCallback ([host] ()
         {
-            host->GetDiskStore().ApplyPendingReload();
+            host->GetDiskStore().GetChangeMonitor().ApplyPendingReload();
         });
     }
 

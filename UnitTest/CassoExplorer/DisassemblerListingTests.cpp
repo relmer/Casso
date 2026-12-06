@@ -40,8 +40,8 @@ public:
 
 
     static void AssertLines (const std::vector<DisassembledInstruction> & lines,
-                             const Expected                      * expected,
-                             size_t                                count)
+                             const Expected                             * expected,
+                             size_t                                       count)
     {
         size_t  i = 0;
 
@@ -258,6 +258,74 @@ public:
         Assert::AreEqual (std::string ("KBD,X"),    lines[1].operand, L"with its index");
         Assert::AreEqual (std::string ("$24"),      lines[2].operand, L"zero page stays a number");
         Assert::AreEqual (std::string ("(SOFTEV)"), lines[3].operand, L"and an indirect jump has its parentheses");
+    }
+
+
+
+    //  LDA $C000, STA $C000, STX $C000.
+    TEST_METHOD (Symbols_AStoreTakesTheWriteName)
+    {
+        Cpu                                   cpu;
+        std::vector<Byte>                     bytes   = { 0xAD, 0x00, 0xC0, 0x8D, 0x00, 0xC0, 0x8E, 0x00, 0xC0 };
+        std::vector<DisassembledInstruction>  lines;
+        DisassemblyContext                    options;
+        std::map<Word, std::string>    reads  = { { 0xC000, "KBD" } };
+        std::map<Word, std::string>    writes = { { 0xC000, "80STOREOFF" } };
+
+
+
+        options.symbols      = &reads;
+        options.writeSymbols = &writes;
+
+        Disassembler::Disassemble (bytes, kOrigin, cpu.GetInstructionSet(), lines, options);
+
+        Assert::AreEqual (std::string ("KBD"),        lines[0].operand, L"a read keeps the read name");
+        Assert::AreEqual (std::string ("80STOREOFF"), lines[1].operand);
+        Assert::AreEqual (std::string ("80STOREOFF"), lines[2].operand);
+    }
+
+
+
+    //  LDA $C08C,X, LDA $C080,Y, LDA $C080.
+    TEST_METHOD (Symbols_IndexedSlotIoTakesTheSlotName)
+    {
+        Cpu                                   cpu;
+        std::vector<Byte>                     bytes   = { 0xBD, 0x8C, 0xC0, 0xB9, 0x80, 0xC0, 0xAD, 0x80, 0xC0 };
+        std::vector<DisassembledInstruction>  lines;
+        DisassemblyContext                    options;
+        std::map<Word, std::string>    names = { { 0xC080, "READBSR2" }, { 0xC08C, "UNUSED" } };
+        std::map<Word, std::string>    slots = { { 0xC08C, "Q6L" } };
+
+
+
+        options.symbols     = &names;
+        options.slotSymbols = &slots;
+
+        Disassembler::Disassemble (bytes, kOrigin, cpu.GetInstructionSet(), lines, options);
+
+        Assert::AreEqual (std::string ("Q6L,X"),    lines[0].operand);
+        Assert::AreEqual (std::string ("$C080,Y"),  lines[1].operand, L"never the language card's name");
+        Assert::AreEqual (std::string ("READBSR2"), lines[2].operand, L"an absolute operand keeps its name");
+    }
+
+
+
+    TEST_METHOD (FindLongSymbol_IoInBanksZeroE0AndE1)
+    {
+        DisassemblyContext               options;
+        std::map<Word, std::string>      names = { { 0xC029, "NEWVIDEO" }, { 0xFDED, "COUT" } };
+        std::map<uint32_t, std::string>  longs = { { 0xE10000, "TOOLS" } };
+
+
+
+        options.symbols     = &names;
+        options.longSymbols = &longs;
+
+        Assert::AreEqual (std::string ("TOOLS"),    *Disassembler::FindLongSymbol (options, 0xE10000, false, false));
+        Assert::AreEqual (std::string ("NEWVIDEO"), *Disassembler::FindLongSymbol (options, 0xE0C029, false, false));
+        Assert::AreEqual (std::string ("NEWVIDEO"), *Disassembler::FindLongSymbol (options, 0x00C029, false, false));
+        Assert::IsNull   (Disassembler::FindLongSymbol (options, 0x02C029, false, false), L"another bank's $C029 is memory");
+        Assert::IsNull   (Disassembler::FindLongSymbol (options, 0x00FDED, false, false), L"only I/O carries over to a long address");
     }
 
 

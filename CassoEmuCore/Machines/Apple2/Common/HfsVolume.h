@@ -156,7 +156,7 @@ private:
     HRESULT  ReadForkBytes    (const Mdb & mdb, const vector<Extent> & extents, uint64_t offset, size_t length, vector<Byte> & outBytes) const;
     HRESULT  ReadNode         (const Mdb & mdb, const vector<Extent> & extents, uint32_t node, vector<Byte> & outNode) const;
     HRESULT  ReadLeafRecords  (const Mdb & mdb, const vector<Extent> & extents, const std::function<void (const vector<Byte> & node, size_t key, size_t keyEnd)> & visit) const;
-    HRESULT  LoadCatalog      (const Mdb & mdb, vector<CatalogRecord> & outRecords) const;
+    HRESULT  LoadCatalog      (const Mdb & mdb) const;
     HRESULT  FindDirectory    (const vector<CatalogRecord> & records, const FilePath & path, uint32_t & outId) const;
     HRESULT  ListDirectory    (const Mdb & mdb, const vector<CatalogRecord> & records, uint32_t id, VolumeListing & outListing) const;
 
@@ -164,5 +164,7 @@ private:
     HRESULT      ApplyChange       (vector<Byte> & outBuffer, const std::function<HRESULT (BlockBuffer &)> & change) const;
     static void  AddRemovalEntries (const vector<CatalogRecord> & records, uint32_t id, const std::string & prefix, DirectoryRemovalPlan & ioPlan);
 
-    BlockImage  m_image;
+    BlockImage                     m_image;
+    mutable vector<CatalogRecord>  m_catalog;
+    mutable bool                   m_isCatalogLoaded = false;
 };

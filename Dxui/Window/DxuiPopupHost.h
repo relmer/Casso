@@ -259,6 +259,11 @@ public:
     //
     void     Close     (int resultCode = 0);
 
+    //  A press outside every popup of the chain: this popup closes, and so
+    //  does each popup above it whose dismiss policy closes it on a press
+    //  outside, as a context menu does when a press lands off its submenu.
+    void     CloseChainForOutsidePress ();
+
     bool     IsOpen    () const { return m_open; }
     HWND     GetHwnd   () const { return m_hwnd; }
 
@@ -306,12 +311,15 @@ public:
     //  closes the popup once `AdvanceReveal` reports it is finished. A
     //  tooltip that vanished on the frame its time ran out looked like a
     //  glitch rather than a dismissal.
-    void  BeginFadeOut         (int durationMs);
-    bool  AdvanceReveal        (int64_t nowMs);
-    void  ApplyReveal          (float t);
-    void  StartCompositorSlide (int fullW, int fullH);
-    void  SetSlideCloaked      (bool cloaked);
-    void  SetSlide             (float offsetY, const D2D1_RECT_F * clip);
+    void            BeginFadeOut         (int durationMs);
+    bool            AdvanceReveal        (int64_t nowMs);
+    void            ApplyReveal          (float t);
+    void            StartCompositorSlide (int fullW, int fullH);
+    void            StartCompositorFade  ();
+    void            SetSlideCloaked      (bool cloaked);
+    void            SetSlide             (float offsetY, const D2D1_RECT_F * clip);
+    void            SetSlideOpacity      (float opacity);
+    static int64_t  GetRevealNowMs       ();
     static constexpr float  kSlideFraction = 0.5f;
 
     //  Whether a popup that asks for acrylic gets it: the system's
@@ -342,6 +350,14 @@ public:
                                  const wchar_t  * fontFamily,
                                  float          & outWidthDip,
                                  float          & outHeightDip);
+
+    //  The extents of one line of text at a font weight.
+    HRESULT  MeasureTextWeighted (const wchar_t  * text,
+                                  float            fontSizeDip,
+                                  const wchar_t  * fontFamily,
+                                  DxuiFontWeight   weight,
+                                  float          & outWidthDip,
+                                  float          & outHeightDip);
 
     //  Word-wrapped variant: extents for the text flowed inside maxWidthDip.
     HRESULT  MeasureTextWrapped (const wchar_t  * text,
@@ -453,6 +469,10 @@ public:
     //  another thread or process.
     //
     static bool  TryMakeRepost (HWND target, bool isThisThread, POINT clientPx, UINT msg, WPARAM wp, MSG & outPost);
+    //  Returns true when a press's release has yet to come and the
+    //  popup takes the mouse to drop it.
+    //
+    static bool  IsReleaseToSwallow      (UINT msg, bool isOpen, bool isButtonDown);
 
 private:
     //  The open animation's frames, on a timer of the popup's window, so the
@@ -534,8 +554,9 @@ private:
     RECT  GetContentClientRect () const;
 
     //  The drawn shadow and the rounded card it sits under.
-    void  PaintShadowAndCard   ();
-    void  RepostPressBelow     (POINT screen, UINT msg, WPARAM keys);
+    void  PaintShadowAndCard     ();
+    void  RepostPressBelow       (POINT screen, UINT msg, WPARAM keys);
+    void  SwallowReleaseIfClosed (UINT msg);
 
     //  The card's size in pixels at `dpi`: ShowParams::sizePx when set,
     //  else sizeDip scaled.
@@ -547,6 +568,7 @@ private:
 
     ShowParams                          m_params;
     bool                                m_open               = false;
+    bool                                m_swallowRelease     = false;   // a press that closed the menu; its release ends here
     int                                 m_resultCode         = 0;
     RECT                                m_placedRectScreenPx = {};
     bool                                m_revealing          = false;
@@ -568,4 +590,5 @@ private:
 
     std::promise<int>                       m_completionPromise;
     bool                                    m_completionPending = false;
+    std::shared_ptr<bool>                   m_fadeLanded;                // set when the compositor has committed the fade's start
 };

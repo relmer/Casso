@@ -52,13 +52,13 @@ public:
         bool  isEnabled = true;
     };
 
-    SourcePane (DxuiTextView * view, DxuiInfoBanner * banner, FindFn find, RunFn run);
+    SourcePane (DxuiTextView * view, DxuiInfoBar * banner, FindFn find, RunFn run);
 
     SourcePane (const SourcePane &)             = delete;
     SourcePane & operator= (const SourcePane &) = delete;
 
     DxuiTextView    * GetView   () const { return m_view; }
-    DxuiInfoBanner  * GetBanner () const { return m_banner; }
+    DxuiInfoBar     * GetBanner () const { return m_banner; }
 
     //  Whether a debug file is loaded and the document has a file, which is
     //  when it is shown.
@@ -209,7 +209,7 @@ private:
     std::string         GetFileName     (int fileId) const;
 
     DxuiTextView    * m_view   = nullptr;
-    DxuiInfoBanner  * m_banner = nullptr;
+    DxuiInfoBar     * m_banner = nullptr;
     FindFn            m_find;
     RunFn             m_run;
 

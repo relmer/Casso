@@ -53,12 +53,14 @@ public:
         DxuiTooltip     popupTip;
         DxuiTooltip     windowTip;
         DxuiDpiScaler   zoomed;
+        DxuiDpiScaler   hostScaler;
 
 
 
-        zoomed.SetDpi (204);
+        zoomed.SetDpi      (204);
+        hostScaler.SetDpi  (144);
 
-        popupTip.SetDpi       (144);
+        popupTip.Layout       (RECT { 0, 0, 100, 20 }, hostScaler);
         popupTip.SetPopupHost (&host);
         popupTip.Layout       (RECT { 0, 0, 100, 20 }, zoomed);
 

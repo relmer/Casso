@@ -78,7 +78,7 @@ namespace DebuggerTests
         {
             ControllerRig   rig;
             DxuiTextView    view;
-            DxuiInfoBanner  banner;
+            DxuiInfoBar     banner;
             SourcePane            pane (&view, &banner,
                                         [] (const DebugSourceFile &, const std::wstring &, const std::string &)
                                         {
@@ -109,7 +109,7 @@ namespace DebuggerTests
         {
             ControllerRig   rig;
             DxuiTextView    view;
-            DxuiInfoBanner  banner;
+            DxuiInfoBar     banner;
             bool            browsed = false;
             SourcePane            pane (&view, &banner,
                                         [] (const DebugSourceFile &, const std::wstring &, const std::string &)
@@ -141,7 +141,7 @@ namespace DebuggerTests
         {
             ControllerRig   rig;
             DxuiTextView    view;
-            DxuiInfoBanner  banner;
+            DxuiInfoBar     banner;
             SourcePane        pane (&view, &banner,
                                     [] (const DebugSourceFile &, const std::wstring &, const std::string &) { return SourceLookup(); },
                                     [] (const DebuggerActionBuilder &) {});
@@ -159,7 +159,7 @@ namespace DebuggerTests
             std::unique_ptr<ControllerRig>  rig = std::make_unique<ControllerRig>();
 
             DxuiTextView    view;
-            DxuiInfoBanner  banner;
+            DxuiInfoBar     banner;
             bool            onDisk = true;
             SourcePane            pane (&view, &banner,
                                         [&] (const DebugSourceFile &, const std::wstring &, const std::string &)

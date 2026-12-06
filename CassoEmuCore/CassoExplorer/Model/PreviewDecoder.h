@@ -5,11 +5,13 @@
 #include "CassoExplorer/Model/CatalogModel.h"
 #include "CassoExplorer/Model/PicturePreview.h"
 #include "FileTypes/DecodedFile.h"
+#include "FileTypes/IigsResources.h"
 #include "Machines/Apple2/Common/VolumeTypes.h"
 
 
 class MemoryBus;
 class Microcode;
+struct AddressNameTables;
 struct DisassembledInstruction;
 enum class VolumeKind;
 struct ApplesoftListingError;
@@ -135,11 +137,22 @@ struct PreviewContent
     //  could not read, shown after it.
     std::wstring               warning;
     std::vector<uint32_t>      bgra;
+
+    //  An animated picture's frames, the first also in `bgra`; empty for any
+    //  other picture.
+    std::vector<PictureFrame>  frames;
     int                        width  = 0;
     int                        height = 0;
+
+    //  A picture's pixel height over its width on the machine's monitor. A
+    //  IIgs screen fills a 4:3 monitor, so its pixels are taller than wide.
+    float                      pixelAspect = 1.0f;
     std::vector<CatalogRow>    rows;
     std::vector<Paragraph>     paragraphs;
     Grid                       grid;
+
+    //  A note for each font of the picture's text that isn't available.
+    std::vector<std::wstring>  fontNotes;
 
     //  The rows are what an archive holds, shown as the file list shows a
     //  folder rather than as a catalog.
@@ -148,6 +161,10 @@ struct PreviewContent
     //  What an image with no file system says about itself, as label and value.
     std::vector<std::pair<std::wstring, std::wstring>>  details;
     std::wstring                                        message;
+
+    //  The details are listed above the view, as an AppleSingle file's are
+    //  above the file it holds.
+    bool                                                detailsAbove = false;
 
     //  A VAR file's simple variables and array elements, and its arrays.
     std::vector<VariableRow>                            variables;
@@ -158,6 +175,10 @@ struct PreviewContent
     //  the rows it draws, rather than as rendered lines of text.
     std::vector<Byte>          bytes;
     Word                       origin = 0;
+
+    //  Labeled runs of the bytes the hex view outlines, such as a resource
+    //  fork's resources, in order of their first byte and not overlapping.
+    std::vector<IigsResources::Part>  regions;
 
     //  A hex preview of text, which opens showing only its characters.
     bool                       textFile = false;
@@ -184,6 +205,10 @@ struct PreviewContent
     //  Set for a hex preview rendered as 6502 instructions in `lines`.
     bool                       disassembly = false;
 
+    //  The language of a text preview's source, which its lines are colored
+    //  as, or None.
+    SourceLanguage             language    = SourceLanguage::None;
+
     //  Set for a hex preview of a file whose type is 6502 code, which its type
     //  assigns to the hex view or a disassembly. A file in the hex view only
     //  because no other preview fits it is not one.
@@ -198,6 +223,12 @@ struct PreviewContent
     //  A WOZ image, for Disk properties. Its catalog has the image's WOZ info
     //  and metadata in `details`, listed above it.
     std::wstring               wozPath;
+
+    //  Set for a disk with a game's saved game on it, which previews as either
+    //  the saved game or the disk; `savedGameShown` indicates which.
+    bool                       hasSavedGame   = false;
+    bool                       savedGameShown = false;
+    std::wstring               savedGameName;    // the switch's label for the saved game; empty for "Saved game"
 
     //  The character set text was read in, Default when the preview has no
     //  choice of one, and the record length a random-access text file was
@@ -330,8 +361,8 @@ public:
     //  file's aux type, which is the address its code was assembled at.
     static Word  GetCodeOrigin (Byte type, VolumeKind kind, bool hasLoadAddress, Word loadAddress, bool hasAuxType, Word auxType);
 
-    static const std::map<Word, std::string>  & GetSymbols  (VolumeKind kind);
-    static const std::map<Byte, std::string>  & GetMliCalls ();
+    static const AddressNameTables            & GetAddressNames (VolumeKind kind);
+    static const std::map<Byte, std::string>  & GetMliCalls     ();
 
     //  Whether a file's leading bytes read as text, with or without the high
     //  bit Apple text uses; a DOS 3.3 file's zero padding does not count.
@@ -379,11 +410,7 @@ private:
     static const Microcode  * GetNmosTable   ();
     static const Microcode  * GetCmosTable   ();
 
-    static std::map<Word, std::string>  ParseSymbols       (std::initializer_list<const char *> tables);
-    static void                         AddRelocationLines (std::span<const Byte> trailer, Word origin, Word end, std::vector<DisassembledInstruction> & ioLines);
-
-    //  The machine whose Monitor and switch names a disassembly uses.
-    static constexpr const char *  s_kpszSymbolMachine = "Apple //e";
+    static void  AddRelocationLines (std::span<const Byte> trailer, Word origin, Word end, std::vector<DisassembledInstruction> & ioLines);
 
     //  The MLI's entry, on ProDOS's global page.
     static constexpr Word          s_kMliEntry = 0xBF00;

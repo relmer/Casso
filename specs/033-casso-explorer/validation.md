@@ -809,6 +809,14 @@ Archon, the owner's original disk, captured from drive 1 of the owner's //c over
 | Sectors | Every sector of tracks 0 to 4 and 7 to 34 matches the reference's but six: track 1's sector 3 and one sector each of tracks 23, 27 and 29 differ with good checksums, as the owner's copy differs from the reference's; two sectors of track 30 have a bad nibble, and track 31's sector 12 is missing. Tracks 4.75 to 6.5 have no flux on the owner's disk |
 | Boot | In Casso's //c, the image boots to Archon's board and its options screen |
 
+Captured again 2026-11-21 from drive 2 with this build (Release), synchronized:
+
+| Measure | Result |
+|---|---|
+| Time | 7 minutes 19 seconds: 144 reads, 120 seconds reading the disk and 294 seconds sending over the line, 1,427,456 bytes sent for 2,027,520 stored. SC-055's 5 minutes isn't met |
+| Positions | 12 of the 102 positions between whole tracks; 39 streams, 4 weak tracks and no unstable one |
+| Boot | In Casso, the image boots to Archon's options screen |
+
 ## 17. SOS disks in MAME's Apple ///, 2026-11-12 (T626 to T628, SC-060)
 
 MAME 0.289's `apple3` with the Apple /// ROM from the apple2.org.za
@@ -944,6 +952,123 @@ Four changes to KEGS, made only in that instance, let it run the link:
 - KEGS drops each $00 byte from a socket, which suits a terminal and breaks
   a binary link: a page of the program arrived 15 bytes short. A raw
   outgoing connection now passes them.
+
+### Every target through scripts/EmuTargets, 2026-11-19
+
+The targets are started by `scripts/EmuTargets/Mame.ps1` (MAME on Windows)
+and `scripts/EmuTargets/Wsl.ps1` (the WSL instance), and the tests start
+them the same way. `Wsl.ps1 -Setup` built KEGS, GSplus, MAME 0.285 and
+AppleWin in the instance from `scripts/EmuTargets/wsl/`, with the KEGS
+patches applied by `kegs-patch.py`; KEGS and GSplus take a ROM 03 image
+dumped from MAME's apple2gs by `DumpIIgsRom.lua`.
+
+| Target | Interface | Test | Result |
+|---|---|---|---|
+| MAME 0.289 `apple2gs` | Modem port | `CassoLinkIIgsTests`, `mame` | Passed, the whole-disk write skipped |
+| MAME 0.289 `apple2gs` | Super Serial Card in slot 7 | `CassoLinkIIgsTests`, `mame-ssc` | Passed, the whole-disk write skipped |
+| KEGS 1.38 | Modem port | `CassoLinkIIgsTests`, `kegs` | Passed, write included |
+| GSplus 1.38.0 | Modem port | `CassoLinkIIgsTests`, `gsplus` | Passed, write included |
+| MAME 0.285 `apple2ee` | LANceGS in slot 3, UDP | `CassoLinkEthernetTests`, `lancegs` | Passed, write included |
+| AppleWin `sa2` | Uthernet in slot 3, UDP | `CassoLinkEthernetTests`, `uthernet` | Passed, write included |
+
+Each test runs Story 14's operations: connect, read drive 2 to an image,
+browse, copy a file each way, rename, make a folder, delete, and write an
+image to drive 2 and read it back. The LANceGS's MAC address is the shim's
+02:43:41:53:53:01, set in MAME's `apple2ee.cfg`; the universal disk salts it
+for each Apple, as `TheUniversalDisk_TakesADhcpAddress_SaltsItsMac_AndAnnounces`
+tests.
+
+GSplus is KEGS 1.38 with an SDL3 front end, and its stock build has the same
+two faults as KEGS, so it takes the same patches.
+
+Found along the way:
+
+- A Super Serial Card with a dial command waits for a modem's reply line
+  before its Ready. MAME's card connects straight to Casso, so no reply
+  comes; the test boots the universal disk with no dial command, MAME's
+  socket listens, and a TCP connection is made to it.
+- A serial, TCP or UDP connection prompted five times in the first seconds
+  of an attempt and then waited for a Ready, so an Apple that booted the
+  universal disk later linked only on the next attempt, 25 seconds on. The
+  connection now prompts each second until a Ready arrives or the attempt
+  ends. `AnAppleThatBootsLate_IsPromptedUntilTheAttemptEnds` tests it, and
+  the Super Serial Card and network tests start the connection with the
+  emulator.
+- MAME doesn't start the Super Serial Card without its ROM, 341-0065-A, in
+  `roms\a2ssc`; `Mame.ps1` copies it from Casso's data folder.
+- GSplus running offscreen doesn't end on SIGTERM, so `run.sh stop` kills
+  what remains after a second.
+
+## Block devices in other emulators (T574, SC-054), 2026-11-20
+
+`CassoLinkBlockEmulatorTests` reads each volume an emulator mounted through
+the link, compares it with the image mounted, and puts a file on the 800K
+volume through the link, which the Apple then lists and reads back.
+
+| Target | Volumes | Result |
+|---|---|---|
+| MAME 0.289 `apple2cp`, the //c Plus, through `Mame.ps1 -Target IIcPlus` | 800K in the internal 3.5-inch drive | Passed in 19 minutes: the volume read through the link is the image mounted, and COPIED is listed and read back |
+| MAME's //c with ROM 4 and a UniDisk 3.5 | | Not possible: `apple2c4` and `apple2c0` have only 5.25-inch drives in MAME 0.289, and their ROM sets aren't installed |
+| AppleWin `sa2` with a hard disk card in slot 7, through `Wsl.ps1 -Target HardDisk` | 32 MB and 800K | Passed in 51 minutes over the Uthernet: both volumes read through the link are the images mounted, and COPIED is listed and read back |
+
+The //c Plus link runs at 9,600 baud, since MAME's null modem is set to it
+and its rate can't be changed from the command line, so the 800K volume takes
+about 18 minutes. The universal disk boots from the external 5.25-inch drive
+with the 800K volume in the internal drive, since a ProDOS volume with no
+PRODOS file is passed over.
+
+The AppleWin link runs over its original Uthernet (CS8900A), since the Linux
+build's Super Serial Card has no TCP serial. The Linux build has the hard disk
+card in slot 7 only, which the Apple boots first, so the 32 MB volume's boot
+block is a jump to the Disk II in slot 6. AppleWin's hard disk card copies a
+block into memory itself, with no 6502 loop, so its reads are far cheaper than
+a real card's.
+
+### Speed, and ADTPro 2.1 on the same setup
+
+The first AppleWin run read 12 blocks a second over Ethernet, no faster than
+serial: the Apple spent about 80 ms of 6502 time on each block. Program 106
+puts a block to the card in one pass, finds its CRC two bytes a round and its
+EOR four bytes a round, and copies a frame to the CS8900A a page at a time.
+`BlockReads_AreProfiled`, run with CASSO_PROFILE_BLOCKS set, writes the cycles
+a block by routine on an emulated //c.
+
+ADTPro 2.1's Ethernet client ran on the same AppleWin setup through
+`Wsl.ps1 -Target Adtpro`, with 2 blocks at once and sound off, its server in
+the WSL instance. Speeds count the volume's bytes only.
+
+| Volume | CassoLink, program 105 | CassoLink, program 106 | CassoLink, program 107, Block runs | CassoLink, program 107, final | ADTPro 2.1 |
+|---|---|---|---|---|---|
+| 800K, free blocks random (CASSO_BLOCK_RANDOM) | | 91 kbps, 72 s | 91 kbps, 72 s | 167 kbps, 39.1 s | 50 kbps, 130 s |
+| 32 MB, free blocks random | | | | 167 kbps, 26.7 minutes | |
+| 800K, mostly empty | 49 kbps | 91 kbps, 72 s | 231 kbps, 28.4 s | 231 kbps, 28.4 s | 105 kbps, 62 s |
+| 32 MB, mostly empty | | 91 kbps, 49.2 minutes | 233 kbps, 19.2 minutes | 231 kbps, 19.3 minutes | 108 kbps, 41.4 minutes |
+
+The final program 107 sends Ethernet blocks with no CRC: each frame has
+Ethernet's CRC32, and a TCP or UDP checksum covers the PC's end, so the
+block's CRC-16 costs 15% of the speed and checks only the copy inside the
+Apple. A block with no runs is read into the datagram and sent from there,
+with no copy. After a block with runs, the next block is read into the block
+buffer, where the run search reads it. Serial reads are checked by the CRC.
+
+Program 107 sends a block with runs of a byte as Block runs, written whole
+into the datagram, or into the W5100's transmit memory, in one pass that finds
+the runs and the CRC. A block with no two bytes alike at 32 places 16 bytes
+apart is sent as Block data, so data that doesn't repeat is read as fast as
+before. On Casso's Uthernet II, an empty 800K UniDisk volume costs 68,880
+cycles a block against 93,586 for random data, most of both the UniDisk's
+firmware. The 6551 and cassette builds send Block data.
+
+ADTPro sends each byte as its difference from the last and drops runs of a
+byte, so it is faster on empty space and slower on data that doesn't repeat.
+Each copy it sent was compared with the image and is the same.
+
+The Uthernet II build puts a block to the W5100's transmit memory in one
+pass. AppleWin's Uthernet II has no TCP listen, so it can't run the program,
+whose socket listens for the PC. `CassoLinkUthernetBlockTests` reads an 800K
+UniDisk volume through Casso's Uthernet II on an enhanced //e instead: the
+volume read is the image, at 93,704 cycles a block, of which the UniDisk's
+firmware takes about 56,600.
 
 ## A2Pico cards (Story 41, SC-070)
 
@@ -1095,8 +1220,17 @@ Fixed during the walk:
 
 ### 7f. CassoLink additions
 
-Not walked: the owner's //c is on COM3 for another session's captures, and the
-emulator targets are that session's.
+Walked on the emulator targets by the Story 23 to 29 tasks; the results are in the
+sections below. The step on the owner's //c left is under T580.
+
+| Step | Result |
+|---|---|
+| 1. Block devices | AppleWin's hard disk and MAME's //c with a UniDisk 3.5: Block devices in other emulators (T574) and Block devices in MAME (T709) |
+| 2. Raw capture | Each protected WOZ captured in an emulated //c and booted: `CassoLinkCaptureTests` (T579). Archon on the owner's //c took 18 minutes 47 seconds, over SC-055's 5 minutes: section 16 (T580, open) |
+| 3. Virtual drives | SAVE to each drive on an emulated //c: `CassoLinkVirtualDriveTests` (T585). Passed on the owner's //c 2026-11-22 (SC-056): CAT of each drive, and TEST1 and TEST2 saved from BASIC.SYSTEM to drives 1 and 2 and found in their .po images |
+| 4. Cassette disks | A 140K disk each way on an emulated ][+ and //e, and ADTPro's audio client: `CassoLinkCassetteTests` and `CassoLinkAdtProAudioTests` (T592) |
+| 5. Tape recordings | Each format loaded and run in an emulated ][+ and read back: `TapeRecordingTests` (T597) |
+| 6. Interfaces and the Apple /// | Story 28's emulator targets (T602) and section 18 (T606) |
 
 ### 7g. File systems and layouts
 
@@ -1234,3 +1368,513 @@ whether or not a disk is in it, since the drive isn't checked before then. The
 Apple's line read "Bad 0" while the window counted 1 disk with bad sectors.
 
 The walk on the owner's //c remains for both tasks.
+
+
+## A CFFA card on screen (T677, T772, 2026-11-20)
+
+Walked on the 2 GB CF card in a USB reader, in a copy of Casso Explorer started
+with `CASSO_PROFILE_DIR` set to a profile with no links, so no serial port was
+opened. Input was posted to the window and checked by capture. Nothing was
+written to the card.
+
+| Step | Result |
+|---|---|
+| Casso Explorer started with the card in the reader | This PC lists "Storage card (H:, SCM CF USB3.0 CF SD, 1.9 GB)" and hides H:, after the fix below |
+| The card opened | Casso Explorer's Administrator access prompt, then Windows' UAC prompt for Casso Storage Card Broker |
+| The card | four 32 MB CFFA partitions: NEWDISK, CARD2, CARD3 and CARD4 |
+| Partition 1 | the volume, 31.9 MB free, with the folder WALK |
+| WALK | the folder DEEP and the 21-byte text file HELLO |
+| Inspect disk image on partition 1 | "Block inspector - Partition 1: NEWDISK on SCM CF USB3.0 CF SD (1.9 GB)": block 0 is the ProDOS boot loader, with the volume bitmap, volume directory and WALK listed; 65,536 blocks, 25 used |
+
+A card already in the reader when Casso Explorer started wasn't listed: since
+the cards stopped being read every two seconds, they were read only when a
+drive letter changed or Windows reported a device change. They are now read
+once at the start.
+
+The card's node in the tree had no expander after the card was opened: a tree
+node read with nothing under it stayed that way when it was refreshed with
+children to read. Now the node opens to the four partitions.
+
+## A 13-sector disk on the owner's //c (T611, 2026-11-22)
+
+CiderPress II's `3.2.1-master.d13` was written to a blank floppy in the //c's
+drive 2 over CassoLink on COM3, and the disk booted DOS 3.2.1 through Apple's 13-sector boot utility (BOOT13), since the //c's ROM boots only 16-sector disks. Create image
+from read it back as `DOS 3.2.1 Master.d13` in 0:45, with no sectors that
+couldn't be read. The two files are byte-identical, 116,480 bytes each.
+
+The program's bar stayed empty through the 13-sector read and write: those
+requests didn't send the bar's percentages. They do now.
+
+## Images opened from File Explorer in a temporary machine (T1414, 2026-11-25)
+
+The developer build registered itself at startup and replaced its earlier
+`--disk1` registration with `--launch "%1"`, the block types and `.d13`, and
+the six `Casso.OpenOn` rows. Each image was opened from a copy, with the
+window started minimized and not activated. Opening a type went through
+`ShellExecuteEx` with the default verb, as a double-click does; an Open in
+Casso on row ran the row's registered command. A launch was checked by its
+process and its window title.
+
+| Opened | Result |
+|---|---|
+| .dsk .do .po .woz .nib .nb2, default verb | "Apple //e Enhanced (temporary)" |
+| .d13 .2mg .2img .hdv .dc .dc42 .image, default verb | Windows' "Pick an app" prompt, the first time each type is opened |
+| 140K .dsk, each Open on row | every model, "(temporary)" |
+| 800K .image, each Open on row | every model but the Apple ][, "(temporary)"; the Apple ][ refusal message |
+| 32 MB .hdv, each Open on row | the ][, ][+, //e and //e Enhanced, "(temporary)"; a refusal message on the //c and //c Plus |
+
+`CassoData\Machines` and `UserPrefs.json` were byte-identical before and
+after the launches (SC-079).
+
+Windows displays its app prompt the first time a type is opened after a
+program registers it, and the user's answer is stored where a program can't
+write it. The six types an earlier build registered had been opened before,
+so only the new seven prompted.
+
+Not checked here: the guest screen after each boot, Casso Explorer's Open on
+rows on screen, and the package's submenu, which can only be checked in an installed package.
+
+## Hex dump as a copy conversion (T1432, 2026-11-26)
+
+The owner checked the hex dump conversion on screen in Casso Explorer.
+
+Not checked here: the hex dump item on File Explorer's right-drag menu, as
+the registered shell extension was an older build. The 033 gate wasn't run.
+
+## Explorer speed in big folders (T1436 to T1441, 2026-11-27)
+
+Checked on screen with the Debug x64 build of 2026-11-27 20:14, opened on the
+Temp folder:
+
+- The tree draws with Casso, This PC and the other fixed roots, and the pinned
+  folders appear once the shell's read finishes (T1441).
+- Under C: and AppData\Local, a folder has an expander only when it has a
+  subfolder or a disk image: AMD, Google and NuGet have one; DiscCache,
+  inetpub, gk and matplotlib don't (T1436).
+- At startup the tree opens down to Temp, including folders whose check
+  hadn't finished yet. The first build stopped at Users; the fix is in the same
+  change.
+- The list draws its rows and labels, and the toolbar's buttons are enabled
+  for the selection (T1437, T1439).
+
+Unit tests for each task pass.
+
+Checked again with the Debug x64 build of 2026-11-27 23:35:
+
+- In a scratch folder under Temp, a subfolder with a child folder has an
+  expander and an empty one doesn't. With the parent open, a folder made in
+  the empty one and the child deleted from the other swapped the expanders
+  within 5 seconds. The first build left both expanders as they were, even
+  after Refresh: the parent's subfolder names were the same, so the tree
+  skipped reading it again. A closed subfolder whose modified time changed
+  is now checked again; the fix is in the same change.
+- The Screenshots folder, about 1,700 pictures and no subfolders, drew its
+  thumbnails within 3 seconds of launch, and its tree row has no expander.
+
+Not checked here: traces before and after, since WPR needs an elevated
+prompt, and the 033 gate.
+
+Not checked here: traces before and after, since WPR needs an elevated prompt;
+the Screenshots folder; and the 033 gate.
+
+## Second batch of reads at 10 cycles, before the part-turn count (T1461, 2026-11-27)
+
+Counted from the saved reads of the "Karateka recapture 9 (D1)" capture
+(drive 1, 2026-11-27, 19:20 to 19:57). The link log has one request and one
+status line per read and no cycle count, so the delay of each read comes from
+the reads file. The log has 671 read requests and the reads file has 660
+reads, 188 at 8 cycles, 48 at 12 and 424 at 10.
+
+| Whole tracks | Count |
+|---|---|
+| in the capture | 35 |
+| with one batch of 8 reads at 10 cycles | 15 |
+| with the second batch, 16 reads at 10 cycles | 19 |
+| with no read at 10 cycles | 1 |
+
+This capture was made before part turns were counted, so it is the "before"
+number only. T1461 stays open: in a capture made with the current program,
+far fewer tracks must take the second batch, about 2 by the replay.
+
+## Choosing the machine an image opens in (T1531 to T1536, 2026-11-28)
+
+Debug x64 build from this branch, launched with `--title`.
+
+- `--prompt-for-machine` with an 800K ProDOS image opened the picker. The ][ row has the
+  reason it can't boot the image, the ][+ and //c rows have "doesn't have a
+  3.5-inch drive", and the //e, //e Enhanced and //c Plus rows have no
+  warning. The last selected machine, the //e Enhanced, was selected.
+- Selecting the ][+ changed the checkbox to "Use a temporary copy of your
+  Apple ][+ with a 3.5-inch drive and controller in slot 7 and a language
+  card added" and disabled Open. Checking it enabled Open. Open booted
+  "Apple ][ plus (temporary)".
+- `--open` with a 5.25-inch disk booted the saved //e Enhanced, without
+  "(temporary)" in the title.
+- `--open --machine Apple2c` with the 800K image opened the picker with the
+  //c selected and the checkbox "Use a temporary copy of your Apple //c with
+  a 3.5-inch drive on the disk port added".
+- Casso Explorer's Casso submenu for a disk image lists "Open in Casso (Apple
+  //e Enhanced)" and "Open in Casso...", and no Open on submenu.
+- Found and fixed on screen: the warnings were laid out in the radio
+  buttons' description area and were hard to read, and an early layout
+  pass measured them at zero width, which asserted.
+
+The owner checked File Explorer on 2026-11-29, with this build registered
+from Casso Explorer's Options and Casso Explorer started outside Claude Code:
+
+- Turning the Options checkbox on and off adds and removes the verbs in File
+  Explorer at once, without restarting it.
+- "Open in Casso..." is under Show more options and opens the picker.
+- Double-clicking an image the saved machine takes boots it, and
+  double-clicking one it can't take opens the picker with that machine
+  selected.
+- The picker's checks and Casso Explorer's two Casso submenu items pass.
+
+The owner approved the picker's title, heading and buttons, and the help
+lines once `--choose` was renamed `--prompt-for-machine`. Not checked: the
+package's context menu.
+
+## Raw capture with a stored turn on the owner's //c (T1458, T1462, T1449, T1461, 2026-11-28)
+
+Karateka side A, the copy written as arcs on drive 1, captured on drive 2
+of the owner's //c with program 118 and the capture module's build for a
+free language card, version 17. The //c was started from the bootstrap with
+no DOS, reported a free card, and was sent that build. The capture is
+`T1449 Karateka D2 capture of D1 write.woz` in `Downloads`. Casso Explorer's
+boot check booted it on the emulated //c.
+
+| Capture | Program, module | Reads | Time | Seconds a read |
+|---|---|---|---|---|
+| Drive 2, 2026-11-27 | 115, 11 | 598 | 34 min | 3.17 median |
+| Drive 1, 2026-11-28 | 116, 13 | 653 | 29.8 min | 2.67 median, 2.74 mean |
+| Drive 2, 2026-11-28, this one | 118, 17 | 596 | 20.4 min | 2.05 mean |
+
+From the link log, for a read of this capture: 0.99 s from the request to
+the first packet (0.67 s before), 0.79 s from the first packet to the last
+for a mean of 13.6 packets and a median of 7 (35 and 32 before), and 0.16 s
+from the Status to the next request. The estimate from saved reads was 14.5
+packets a read and about 21 minutes (research.md R77).
+
+The reads are 53 pages. `RealReads_BuildAWoz` builds a WOZ from the saved
+reads with 49 streams, 14 weak and none unstable, against 50, 18 and 1 for
+the drive 1 capture of the same disk; its last check, track 0's first sector
+as a standard sector, fails for both, as Karateka's track 0 is not a
+standard track. `RealReads_PositionsThatReadATrack` has each track read from
+two quarter tracks below its position to one above on drive 2.
+
+Second batch of reads at 10 cycles (T1461), by whole track:
+
+| Capture | One batch | Second batch | No read at 10 cycles |
+|---|---|---|---|
+| 2026-11-27, before part turns were counted | 15 | 19 | 1 |
+| Drive 1, 2026-11-28 | 22 | 13 | 0 |
+| Drive 2, 2026-11-28, this one | 27 | 7 | 1 |
+
+The replay's estimate was about 2 tracks with the second batch; real
+captures have 13 and 7.
+
+### The build for a machine with no card (T1462)
+
+The same disk in the same drive, captured with Casso Explorer's
+`--link-ignore-card`, so the //c was sent capture module version 15, the
+build for a ][ Plus. The capture is
+`T1449 Karateka D2 capture of D1 (no LC use) write.woz` in `Downloads`, and
+Casso Explorer's boot check booted it on the emulated //c.
+
+| Capture | Program, module | Reads | Time | Seconds a read | Packets a read |
+|---|---|---|---|---|---|
+| Free card | 118, 17 | 596 | 20.4 min | 2.05 mean | 13.6 mean, 7 median |
+| Card ignored | 118, 15 | 648 | 26.5 min | 2.45 mean | 29.9 mean, 27 median |
+
+From the link log, for a read with the card ignored: 0.65 s from the request
+to the first packet, 1.65 s from the first packet to the last, and 0.16 s
+from the Status to the next request. The estimate from saved reads was about
+28 minutes.
+
+Each of the five captures of Karateka side A has the loader's marks: `D5 AA AA`
+and `B7 AB AA` at 2.0, and `B5 AA AB` and `BC AB AB` at 2.5, each pair half a
+turn apart as in the original (T1449).
+
+## CassoLink from 3.5-inch drives in MAME (T1474, T1476, 2026-12-02)
+
+MAME 0.289, through `scripts/EmuTargets/Mame.ps1`. The machines and their
+3.5-inch drives:
+
+| Machine | 3.5-inch drives in MAME | Run |
+|---|---|---|
+| //c Plus (`apple2cp`) | the internal drive, `flop3`; `flop4` isn't a SmartPort unit | yes |
+| IIgs (`apple2gs`) | two drives on the built-in port, `flop3` and `flop4` | yes |
+| //e with a UniDisk 3.5 card | MAME has no UniDisk 3.5 (Liron) card | no |
+| //e with an Apple II 3.5" Disk Controller Card | `superdrive`, ROM 341-0438-A present | not yet |
+
+`CassoLinkMame35Tests` (`CASSO_35_EMULATOR` = `iicplus` or `iigs`) puts
+the 800K universal boot disk in the first 3.5-inch drive and an 800K
+ProDOS volume in the second, with the 5.25-inch drives empty, at 9,600
+baud:
+
+- **//c Plus:** boots the disk from the internal drive and connects. List
+  block devices returns `[s5 u1 1600 blocks]`. The drive, read through the
+  link, is the boot disk byte for byte. Passed in 3 m 59 s.
+- **IIgs:** boots the disk from the first 3.5-inch drive, dials the Wi-Fi
+  modem connection and connects. List block devices returns `[s5 u1 1600
+  blocks]` and `[s5 u2 1600 blocks 'DRIVETWO']`. `/DRIVETWO` lists
+  HELLO, and the volume read through the link is the one mounted. Passed in
+  3 m 6 s.
+
+`CassoLinkBlockEmulatorTests` with `iicplus` (the universal disk from the
+5.25-inch drive, the volume in the internal drive) also passed: 1,600
+blocks in 199.3 s, 8.0 blocks a second.
+
+**IIgs Full Send:** `AFullSend_EjectsEach35Disk_AndSendsTheOneInserted_OnAnAppleIIgs`
+boots the universal disk from `flop3` with an 800K volume in `flop4` and
+the 5.25-inch drives empty. The Full Send sends both 3.5-inch disks and
+ejects each one. A MAME Lua script then loads a third 800K volume into
+`flop4`, and the Full Send sends it on its insert. Passed in 10 m 22 s.
+
+Two hangs on MAME's empty 5.25-inch drive came first, at "D1: Checking".
+That drive doesn't return nibbles, and real hardware and Casso's drive
+always do. The address field search waited forever for the first one,
+and so did the raw read that follows a track with no sectors. The program
+now waits about 0.1 seconds for any nibble before either one, and D1's row
+is "Unformatted, or no disk". The wait is outside the read loops: a first
+try at counting inside the search loop slowed each poll to 11 cycles,
+missed nibbles, and failed the Disk II read tests with sector not found.
+
+On the owner's //c (2026-12-03, the Casso Explorer build of 01:17:58, the
+CassoLink boot disk ejected after the connect): after Space with both drives
+empty, each drive's row was "Unformatted, or no disk". DOS Master
+was sent, and sent again as a duplicate.
+
+The owner's Full Sends of copy-protected disks the same evening (T707), in
+`Downloads\Casso Full Send`: Archon D2, Ultima IV disk A, Wizardry I disk A,
+DOS 3.2.1 Master and Karateka were each captured raw, and each booted. The
+folder's images match the rows of `manifest.fullsend`. Each time left was
+close to the time taken, by the owner's check.
+
+The //c Plus and the //e with the Apple II 3.5" Disk Controller Card
+(2026-12-03, MAME 0.289, 9600 baud):
+
+- //c Plus: a Full Send of the internal drive's disk passed in 7 m 41 s.
+  The disk was ejected and sent, and a second disk was put in the drive and
+  sent. Each image matches its disk byte for byte.
+- //e (`Mame.ps1 -Target IIeSuperDrive`): the card is in slot 7, so the //e
+  boots it first, and a Super Serial Card is in slot 2. MAME numbers drives
+  in slot order, so the card's drives are flop3 and flop4. The universal disk
+  booted, and List block devices listed both drives in slot 7 (2 m 52 s).
+  A Full Send of both drives and a third disk put in after the eject passed
+  in 9 m 38 s. Each image matches its disk byte for byte.
+
+MAME's "superdrive" is Apple's 3.5-inch controller card, not the UniDisk 3.5
+Liron card, so the Liron card isn't tested in MAME.
+The //c Plus's accelerator (2026-12-04): CassoLink counts its waits in
+cycles, and at 4 MHz each is a quarter as long. The accelerator slows the
+machine for port 2, slot 2, and not for port 1. The shim's startup part now
+turns the accelerator off on a //c Plus and slows a IIgs (shim version 13,
+program version 123), and the program turns it on again at exit when it was
+on. On Casso's //c Plus, port 2: the bootstrap, file operations and both
+Full Sends pass. Not tested: port 1, and a real //c Plus.
+Not done: the IIgs's time with and without T1473.
+
+## IIgs pictures and the resource fork (T1430, T1431, T1552, 2026-12-02)
+
+The owner checked these on screen in Casso Explorer: the Beagle Clip Art
+PICTs, `PICTURE` and `PACKED` on `QuickDraw.po`, Draw Plus's
+`DRAWTOOLS:SCREEN`, and View as Resource fork.
+
+The 033 gate passed: the full unit suite except Harte, 11,181 of 11,181, and
+`scripts/CheckStyle.ps1 -Mode Tree`.
+
+## Opening images in Casso from Casso Explorer (T1414, 2026-12-02)
+
+The owner opened a 140K ProDOS disk, an 800K disk and a 32 MB hard disk
+image with Open in Casso (the last machine) and Open in Casso... (the
+machine picker), and checked each guest screen.
+
+Fixed during the check:
+
+- A 48K ][ or ][+ now takes any image only in a temporary copy with a
+  language card. A 140K ProDOS disk stopped at "REQUIRES 64K" before.
+- An 800K image opened on a saved ][+ mounts on the UniDisk 3.5 of the
+  slot 5 card. The drive came up empty before.
+- The reason a picker row's machine fails to load, such as a missing ROM,
+  appears in the row.
+- Once "Use a temporary copy" is checked, the selected machine's warning
+  becomes an info note listing what the copy adds.
+- Hard disks are silent.
+
+Not checked here: the package's submenu, which can only be checked in an
+installed package.
+
+
+## CP/M disks, boot checks and new files in a receiving folder (T1421, 2026-12-02)
+
+The owner checked T1416 to T1420 on screen in Casso Explorer, one step at
+a time.
+
+- T1416: Unknown (CP-M).woz, whose directory has invalid entries, lists as
+  CP/M.
+- T1417: the preview pane and the disk inspector report CP/M damage the
+  way they report DOS 3.3 and ProDOS damage. Compared against a DOS 3.3
+  and a ProDOS disk with sectors in use but marked free, and against a
+  CP/M disk with a missing extent, whose file is marked incomplete.
+- T1418 and T1419: the boot checks count a CP/M loader that stops at the
+  Z-80 card check as booted, and the //c "Check disk drive" screen as not
+  bootable.
+- T1420: a file copied into the Full Send receiving folder is marked new.
+
+Fixed during the check:
+
+- The free space and the directory damage appear in full in the status bar.
+  The text was cut off before.
+- A CP/M disk Casso Explorer opens read-only has a notice in the preview
+  infobar, the disk inspector banner and the status bar, in yellow. Its sectors
+  can be changed in the disk inspector.
+- Paste, the other commands that write and drops are disabled in a
+  read-only disk. A paste failed with error 0x80070013 before.
+- The disk inspector's reason that Repair isn't available ends in "can be
+  automatically repaired".
+
+## Full Send on the owner's //c (T707, 2026-12-02 to 2026-12-03)
+
+The owner ran Full Send on the //c over CassoLink, with a DOS 3.3 disk, the
+same disk again, and Archon. The images are in `Downloads\Casso Full Send\CPM`.
+
+| Disk | Drive | Result | Time taken |
+|---|---|---|---|
+| DOS 3.3 disk, 0014 | D1 | 0 unreadable sectors, boots, file system OK | 1:37 |
+| The same disk again | D1 | Reported as a match of 0014.woz, with the choice to send it anyway | 0:00 |
+| Archon, 0015 to 0019 | D2 | Raw captures that don't boot | 32:59 to 37:31 |
+| Archon, 0020 | D1 | Raw capture that boots | 34:34 |
+| Archon, 0021 | D2 | Raw capture that boots | 35:10 |
+| Music+Archon, 0022 | D1 | Raw capture that boots | 34:49 |
+
+Each Archon capture is 642 to 666 reads, 16 at 10 cycles and 3 others on most
+tracks: about 12 minutes of stepping and reading and about 19 minutes of
+sending at 4.0 to 4.1 KB/s.
+
+Found and fixed: the 10-cycle reads a //c takes to count zero bits also counted
+when the reads were aligned, voted on and checked for weak bytes. On Archon's
+protected tracks those reads differ from the 8- and 12-cycle reads, so the
+tracks filled with random bits and 0015 to 0018 didn't boot. Rebuilt with the
+fix, 0016, 0017 and 0018 boot in Casso's //c.
+
+Found and left as is: 0019, from D2, doesn't boot even from the 8- and
+12-cycle reads alone. Its three reads of tracks 4, 14, 30 and 32 disagree, and
+those tracks have random bits. 0021, from the same drive, boots, so one pass
+in five read those tracks badly. Three reads of a track can't outvote a pass
+like that.
+
+Found, not fixed yet: a raw capture on a //c takes about 35 minutes, against
+about 7 before the 10-cycle reads. After Casso Explorer was restarted, a
+stale "Ready" from the //c led to a speed change the //c didn't answer, and
+the link took 34 seconds to connect. Renaming captures of the same disk can
+move a name to another capture, since their manifest rows have the same hash.
+
+Time left on screen for 0022: 4 to 5 minutes at track 0 of the raw capture,
+then 3:30 taken and 31:06 left at track 1, 34:36 in all, against 34:49. The
+estimate at track 0 counts only the whole reads (T1557). From track 1 it is
+within 1%; on an emulated //c on 2026-11-16 it was about 20% low.
+
+0022 is a second Archon disk with data on tracks 5 and 6, which the first has
+blank. Its tracks are about 0.7% longer, so it was written on a slower drive.
+On the other tracks, 88% to 90% of 0020's 16-byte stretches are found in
+0022, the same as between 0020 and 0021, two reads of one disk.
+
+## Plain tracks and 13-sector sends on the owner's //c (T1555, T1563, T1564, 2026-12-03)
+
+The owner ran raw captures and Full Send on the //c with a build that captures
+a plain track from its 3 whole reads. The images are in
+`Downloads\Casso Full Send`.
+
+| Disk | Result | Time taken |
+|---|---|---|
+| Archon (Karateka disk), D2 | Plain tracks, the game runs | 7 min |
+| Wizardry I boot disk | Plain tracks, boots to the animated title | 14 min |
+| Ultima IV boot disk | No plain tracks, 19 reads a track, boots to the title | 41:27 |
+| DOS 3.2.1 master, raw | Boots | 21:53 |
+| DOS 3.2.1 master, Full Send | Sent by sectors as a .d13, boots on the ][+ with a 13-sector Disk II | 0:44 |
+
+Archon took about 35 minutes before plain tracks. The boot check of a sent
+image no longer ends in "Link lost" on the Apple (T1563).
+
+Found and left as is:
+
+- Ultima IV can't be captured from 3 reads. Its address fields have no DE AA
+  epilog, and its loader reads the zero bits in the junk after each one. An
+  image whose zero bits were estimated from 3 reads stopped at the copyright
+  screen; with the zero bits from the 19 reads, it booted.
+- Stopping the timing reads early isn't worth it. Tracks settle after 6 to 8
+  reads, and each stop rule we tested ended wrong on 5 to 10 of 35 tracks.
+- Archon tracks 5 and 6 are unformatted, so they aren't in the image.
+- Ultima III has gaps with 1 or 2 sync bytes in some reads, so loosening the
+  plain test from 4 sync bytes to 3 makes only 1 of 35 tracks plain. The
+  test stays at 4. Its player disk reads only track 0 before the prompt for the
+  master disk, so a boot exercises nothing past track 0.
+
+Found and fixed: a .d13 with no boot sector was judged to boot, since the
+13-sector ROM prints ERR and runs through zeroed memory in a loop too wide
+for the stuck-loop check.
+
+Link speed (T1558): the //c's port is at its 115,200 baud maximum, about
+11 KB/s, and a raw capture sends at 3.3 to 4.6 KB/s. The Apple encodes each
+read before sending it, and that is about 60% of the sending time. The
+options are in [#198](https://github.com/relmer/Casso/issues/198).
+
+## Block inspector redesign, unit tests only (2026-11-30)
+
+Debug x64 build from this branch. Only the unit tests have run; nothing in
+this section has been checked on screen, and the owner's look is pending.
+
+- The layout around the map:
+  - `BlockInspectorLayoutTests`: the map column, the tabs, the strip and the
+    block area are placed for each window size, with and without a
+    comparison or a card.
+  - `BlockPanelSplittersTests`: the splitters move, are clamped, and are saved.
+  - `BlockContentsTests`: the Contents tree for a card, a volume, system
+    areas, directories, files and a file's parts, built when first drawn,
+    with search over the volume.
+  - `BlockIssuesViewTests`: the findings as rows, with Repair.
+  - `BlockImageTabsTests`: the A and B tabs and the partition bar's segments.
+  - `BlockCellColorsTests`: the map's coloring by kind of difference.
+  - `BlockSelectionHistoryTests`: Back and Forward over the one selection.
+  - `BlockInspectorPanelTests`: the panel's selection between the map,
+    Contents and the block area.
+- The block area while comparing:
+  - `BlockCompareRowsTests`: hex rows that match are drawn once, and rows
+    that differ are drawn A over B with the differing bytes marked.
+  - `BlockInspectorPanelTests`: the fields' A and B columns, the header line
+    with both block numbers, and Ctrl+C in a B row.
+- The comparison by file:
+  - `FileBlockListTests`: a file's blocks in file order by fork, with sparse
+    blocks, for ProDOS, Pascal and HFS.
+  - `VolumeComparisonTests`: files matched by path, contents fork by fork,
+    entries field by field, the Dates and Location options, volume
+    structures, free space, and an unrecognized volume compared block by
+    block.
+- The Differences tab:
+  - `BlockDifferenceTests`: the tree's rows, pills, stepping, the position
+    text and the totals.
+  - `BlockCommandSetTests`: Previous, Next, Alt+P and Alt+N.
+  - `BlockInspectorPanelTests`: a new comparison selects the Differences tab
+    and its first row.
+- The file strip:
+  - `BlockStripCellsTests`: a seedling, a tree file with its index blocks
+    first, a sparse block, two forks with a gap, two images aligned by each
+    block's number in the file and drawn A over B whichever image is active,
+    more blocks than cells, and the hit test.
+  - `BlockCounterpartTests`: B's block for the same layout, for a file at
+    other blocks, for a block past the other file's end, and for a file only
+    in one image.
+
+## Block inspector layouts per mode (2026-12-03)
+
+Debug x64 build from `claude/block-inspector-redesign-5c9221`. Checked by
+unit tests and by the owner on screen.
+
+- `BlockContentsTests`: a click on a row's chevron opens it, and the left
+  column is as wide as the Contents list.
+- The block, inspector and prefs tests, among them the saved shares for one
+  image and for a comparison.
+- On screen: the maximize and restore when a comparison starts and ends,
+  the three-row floor on a restored layout, the fitted columns, the
+  chevrons and the Issues count.

@@ -67,6 +67,11 @@ public:
     BlockInspectorWorker (const BlockInspectorWorker &)             = delete;
     BlockInspectorWorker & operator= (const BlockInspectorWorker &) = delete;
 
+    //  Before the first job: called on the worker's thread after each job's
+    //  work ends, so the UI thread can run the completion without waiting
+    //  for its next frame.
+    void  SetOnFinished (std::function<void ()> fn) { m_onFinished = std::move (fn); }
+
     void  Queue       (Job job);
     void  RunFinished ();
     void  Cancel      ();
@@ -81,6 +86,10 @@ public:
     //  Blocks until every job queued so far has run its work. For tests.
     void  WaitForWork ();
 
+    //  Waits a limited time for every job queued so far to run its work.
+    //  False when the time ran out first.
+    bool  WaitForWorkFor (uint32_t ms);
+
 private:
     void  Run ();
 
@@ -93,5 +102,6 @@ private:
     bool                     m_isRunning  = false;
     bool                     m_isStopping = false;
     BlockJobProgress         m_progress;
+    std::function<void ()>   m_onFinished;
     std::thread              m_thread;
 };

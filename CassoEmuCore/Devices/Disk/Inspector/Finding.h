@@ -65,6 +65,11 @@ enum class FindingKind
     MapEntryToEmptyRecord,
     NibTrackWithoutSync,
 
+    //  The image's list of the original disk's sectors: one written as zeros
+    //  because it couldn't be read, and one read only once.
+    SectorUnreadableWhenMade,
+    SectorUnconfirmedWhenMade,
+
     //  File system (FR-093); each carries its sentence in the detail.
     FileCrossLinked,
     FileAllocatedUnowned,
@@ -91,6 +96,7 @@ enum class FindingKind
     Dos33EntryNameMixed,
     Dos33EntryTypeUnknown,
     Dos33EntryCountTooLarge,
+    Dos33EntryCountDiffers,
     Dos33CatalogNonstandard,
     Dos33StoredLengthDiffers,
     Dos33ListOffsetDiffers,

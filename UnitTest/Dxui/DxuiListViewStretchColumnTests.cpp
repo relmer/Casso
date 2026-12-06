@@ -249,15 +249,18 @@ public:
     }
 
 
-    TEST_METHOD (SetDpi_ScalesAWidthTheUserGaveAColumn)
+    TEST_METHOD (Layout_ScalesAWidthTheUserGaveAColumn)
     {
-        DxuiListView  list;
+        DxuiListView   list;
+        DxuiDpiScaler  scaler;
 
-        list.SetDpi     (96);
+        scaler.SetDpi (96);
+        list.Layout     (RECT { 0, 0, 600, 300 }, scaler);
         list.SetColumns ({ DxuiListView::Column { L"Name", 250, false }, DxuiListView::Column { L"Size", 80, false } });
         list.SetColumnOverrideWidthPx (0, 110);
 
-        list.SetDpi (144);
+        scaler.SetDpi (144);
+        list.Layout (RECT { 0, 0, 600, 300 }, scaler);
 
         Assert::AreEqual (165, list.GetColumnOverrideWidthPx (0), L"A width set at 96 dpi is half again as wide at 144");
         Assert::AreEqual (-1,  list.GetColumnOverrideWidthPx (1), L"and a column with none still has none");
@@ -265,7 +268,7 @@ public:
 
 
     //  Each canned width is the text's width as measured at that DPI.
-    TEST_METHOD (SetDpi_MeasuresAFittedColumnAgain)
+    TEST_METHOD (Layout_MeasuresAFittedColumnAgain)
     {
         DxuiListView                                  list;
         MockDxuiPainter                               painter;

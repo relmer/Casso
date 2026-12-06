@@ -5,6 +5,7 @@
 #include "CassoExplorer/CassetteLevelMeter.h"
 #include "CassoLink/Audio/WasapiCassetteAudio.h"
 #include "CassoLink/CassoLinkSettings.h"
+#include "CassoExplorer/Model/LinkDiskChoices.h"
 
 
 
@@ -67,7 +68,7 @@ public:
     static bool  UsesBootstrap (LinkTransport transport)                 { return transport == LinkTransport::Serial; }
     static bool  UsesHandshake (LinkTransport transport, int portIndex) { return UsesSpeed (transport, portIndex); }
     static bool  UsesFolder    (LinkTransport transport)                 { return transport == LinkTransport::AdtProServer; }
-    static bool  UsesDrives    (LinkTransport transport)                 { return transport == LinkTransport::Serial; }
+    static bool  UsesDrives    (LinkTransport transport)                 { return LinkDiskChoices::HasVirtualDrives (transport); }
     static bool  UsesSound     (LinkTransport transport)                 { return transport == LinkTransport::Cassette; }
 
     //  A sound device drop-down: Default device, then the devices found. The
@@ -81,6 +82,14 @@ public:
     static const wchar_t  * GetNote               (LinkTransport transport);
     static const wchar_t  * GetAddressPlaceholder (LinkTransport transport);
 
+    //  An address split at its last colon into the host and the port, and
+    //  the two joined again; empty when both are empty. An empty port is
+    //  joined as kDefaultNetPort.
+    static void          SplitAddress (const std::wstring & address, std::wstring & outHost, std::wstring & outPort);
+    static std::wstring  JoinAddress  (const std::wstring & host, const std::wstring & port);
+
+    static constexpr const wchar_t *  kDefaultNetPort = L"6502";
+
     //  The lines under the port, above the bootstrap speed and above the
     //  folder, and the info tip beside the handshake.
     static constexpr const wchar_t *  kPortNote      = L"With Any, each port is searched in turn.";
@@ -88,8 +97,8 @@ public:
                                                        L"Bootstrap the Apple on the connection's menu, and Casso Explorer types a small loader "
                                                        L"into the Apple at this speed. Transfers then run at the transfer speed.";
     static constexpr const wchar_t *  kFolderNote    = L"ADTPro's client reads and writes disk images in this folder and its subfolders only.";
-    static constexpr const wchar_t *  kDrivesNote    = L"Booted on the Apple, a CassoLink ProDOS disk adds two drives in a slot with no card. "
-                                                       L"They read and write these disk images on this PC.";
+    static constexpr const wchar_t *  kDrivesNote    = L"Boot a CassoLink virtual drives disk on the Apple to get two virtual drives, "
+                                                       L"which read and write the disk images below over the CassoLink connection.";
     static constexpr const wchar_t *  kSoundNote     = L"Turn this PC's output most of the way up. The level is red when the Apple's "
                                                        L"output is too quiet to read or loud enough to clip.";
     static constexpr const wchar_t *  kHandshakeTip = L"Start with it off. Many null-modem cables do not connect RTS and CTS, or "
@@ -103,8 +112,12 @@ public:
     static std::wstring  ValidateAddress    (const std::wstring & address);
     static std::wstring  ValidateAddressFor (LinkTransport transport, const std::wstring & text);
 
+    //  Why the host and port boxes cannot be used, or empty when they can.
+    //  A host with an empty port is valid, with the default port.
+    static std::wstring  ValidateHostAndPort (LinkTransport transport, const std::wstring & host, const std::wstring & port);
+
     //  Whether every row the settings use is filled in: the address where
-    //  there is one, and an ADTPro server's folder.
+    //  there is one, a port with any address, and an ADTPro server's folder.
     static bool  IsComplete (const CassoLinkSettings & settings);
 
     //  Why a connection cannot be added, as one that another has the name of,
@@ -146,6 +159,8 @@ public:
         DxuiLabel       * portNote       = nullptr;
         DxuiLabel       * addressLabel   = nullptr;
         DxuiTextInput   * address        = nullptr;
+        DxuiLabel       * netPortLabel   = nullptr;
+        DxuiTextInput   * netPort        = nullptr;
         DxuiFieldError  * addressError   = nullptr;
         DxuiLabel       * bootstrapNote  = nullptr;
         DxuiLabel       * bootstrapLabel = nullptr;
@@ -199,12 +214,15 @@ public:
     static constexpr int  kLabelWidthDip    = 150;
     static constexpr int  kFallbackNoteDip  = 40;
     static constexpr int  kBrowseWidthDip   = 90;
+    static constexpr int  kNetPortLabelDip  = 44;
+    static constexpr int  kNetPortWidthDip  = 80;
     static constexpr int  kRowCount         = 10;
 
 private:
     int   ArrangeRows      (const RECT & bounds, const DxuiDpiScaler & scaler, bool place) const;
     int   PlaceRow         (const RECT & bounds, int y, DxuiLabel * label, IDxuiControl * field, DxuiFieldError * error,
-                            const DxuiDpiScaler & scaler, bool place, DxuiInfoTip * tip = nullptr, DxuiButton * trailing = nullptr) const;
+                            const DxuiDpiScaler & scaler, bool place, DxuiInfoTip * tip = nullptr, IDxuiControl * trailing = nullptr,
+                            DxuiLabel * trailingLabel = nullptr) const;
     int   PlaceNote        (const RECT & bounds, int y, DxuiLabel * note, const DxuiDpiScaler & scaler, bool place) const;
     int   GetErrorHeightPx (const DxuiFieldError & error, int widthPx, const DxuiDpiScaler & scaler) const;
     int   GetNoteHeightPx  (const DxuiLabel & note, int widthPx, const DxuiDpiScaler & scaler) const;
@@ -246,7 +264,7 @@ public:
 
     //  Picks a disk image for a virtual drive, starting at the image given;
     //  false when none is picked.
-    using BrowseImageFn = std::function<bool (HWND owner, std::wstring & inOutImage)>;
+    using BrowseImageFn = std::function<bool (HWND owner, int drive, std::wstring & inOutImage)>;
 
     //  Runs the dialog modally over `owner`, starting from `initial`.
     //  otherNames are the other links', which this one's must differ from,
@@ -264,7 +282,7 @@ private:
     void               Revalidate        ();
     void               ShowTransportRows ();
     void               FitToContent      ();
-    void               BrowseImage       (DxuiTextInput & field);
+    void               BrowseImage       (int drive, DxuiTextInput & field);
     void               UpdateLevel       ();
 
     const IDxuiTheme           * m_theme          = nullptr;
@@ -287,6 +305,8 @@ private:
     DxuiLabel                    m_portNote;
     DxuiLabel                    m_addressLabel;
     DxuiTextInput                m_address;
+    DxuiLabel                    m_netPortLabel;
+    DxuiTextInput                m_netPort;
     DxuiFieldError               m_addressError;
     DxuiLabel                    m_bootstrapNote;
     DxuiLabel                    m_bootstrapLabel;

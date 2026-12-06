@@ -57,13 +57,13 @@ public:
                  std::vector<std::unique_ptr<Disk2AudioSource>>             & diskAudioSources,
                  WasapiAudio                                                & wasapiAudio,
                  DriveWidgetController                                      & driveWidgets,
-                 std::array<DriveWidgetState, DiskImageStore::kDriveCount>  & driveWidgetState,
-                 std::array<DriveWidget, DiskImageStore::kDriveCount>       & driveChrome,
+                 std::array<DriveWidgetState, DiskBayTable::kDriveCount>    & driveWidgetState,
+                 std::array<DriveWidget, DiskBayTable::kDriveCount>         & driveChrome,
                  CpuManager                                                 & cpuManager,
                  const std::wstring                                         & currentMachineName,
                  UserConfigStore                                            & userConfigStore,
                  IFileSystem                                                & fileSystem,
-                 std::array<bool, DiskImageStore::kDriveCount>              & userWriteProtect);
+                 std::array<bool, DiskBayTable::kDriveCount>                & userWriteProtect);
 
     Disk2Controller *   FindSlot6Controller    ();
     bool                HasSlot6Controller     () { return FindSlot6Controller() != nullptr; }
@@ -123,7 +123,7 @@ public:
     void     OnBayChange            (int slot, int drive, BayChange change);
 
     // An image path for each slot 6 drive; empty for none.
-    using DrivePaths = std::array<std::string, DiskImageStore::kDriveCount>;
+    using DrivePaths = std::array<std::string, DiskBayTable::kDriveCount>;
 
     void     RemountSlot6Disks      ();
     void     MountCommandLineDisks  (const DrivePaths & paths);
@@ -188,28 +188,28 @@ private:
     std::vector<std::unique_ptr<Disk2AudioSource>>             & m_diskAudioSources;
     WasapiAudio                                                & m_wasapiAudio;
     DriveWidgetController                                      & m_driveWidgets;
-    std::array<DriveWidgetState, DiskImageStore::kDriveCount>  & m_driveWidgetState;
-    std::array<DriveWidget, DiskImageStore::kDriveCount>       & m_driveChrome;
+    std::array<DriveWidgetState, DiskBayTable::kDriveCount>    & m_driveWidgetState;
+    std::array<DriveWidget, DiskBayTable::kDriveCount>         & m_driveChrome;
     CpuManager                                                 & m_cpuManager;
     const std::wstring                                         & m_currentMachineName;
     UserConfigStore                                            & m_userConfigStore;
     IFileSystem                                                & m_fileSystem;
-    std::array<bool, DiskImageStore::kDriveCount>              & m_userWriteProtect;
+    std::array<bool, DiskBayTable::kDriveCount>                & m_userWriteProtect;
 
     //  Both outlive every mount, because the store holds bare pointers to them
     //  and a watch may be started at any mount.
     std::unique_ptr<IImageWatcher>  m_imageWatcher;
     std::unique_ptr<IDiskFileIo>    m_imageFileIo;
 
-    std::array<uint64_t, DiskImageStore::kDriveCount>    m_lastReadNibbles      {};
-    std::array<uint64_t, DiskImageStore::kDriveCount>    m_lastWriteNibbles     {};
+    std::array<uint64_t, DiskBayTable::kDriveCount>      m_lastReadNibbles      {};
+    std::array<uint64_t, DiskBayTable::kDriveCount>      m_lastWriteNibbles     {};
 
     //  The narrow source path each drive showed last frame, so UpdateDriveWidgets
     //  can tell whether the file in the bay changed with a cheap std::string
     //  compare and skip the wide-path conversion when it did not. Without this
     //  every frame built a fresh fs::path(src).wstring() for a value that
     //  changes only on a mount or eject.
-    std::array<std::string, DiskImageStore::kDriveCount>  m_lastDriveSourcePath  {};
+    std::array<std::string, DiskBayTable::kDriveCount>    m_lastDriveSourcePath  {};
 
     bool                     m_coldBootMountWindow  = true;
     bool                     m_programmaticRemount  = false;

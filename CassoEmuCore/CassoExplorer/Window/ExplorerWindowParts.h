@@ -4,10 +4,14 @@
 
 #include "CassoExplorer/CassoExplorerCommands.h"
 #include "CassoExplorer/Model/FolderOptions.h"
+#include "CassoExplorer/Picker/PickerShellRoots.h"
 #include "CassoExplorer/Window/ExplorerContext.h"
 #include "CassoExplorer/Window/Managers/CassoLinkDriveManager.h"
+#include "CassoExplorer/Window/Managers/CassoLinkListActions.h"
 #include "CassoExplorer/Window/Managers/CassoLinkManager.h"
 #include "CassoExplorer/Window/Managers/ExplorerCommandManager.h"
+#include "CassoExplorer/Window/Managers/ExplorerImageTools.h"
+#include "CassoExplorer/Window/Managers/ExplorerVerbs.h"
 #include "CassoExplorer/Window/Managers/ExplorerDragDrop.h"
 #include "CassoExplorer/Window/Managers/ExplorerClipboard.h"
 #include "CassoExplorer/Window/Managers/ExplorerTransferPrompts.h"
@@ -28,9 +32,11 @@
 #include "CassoExplorer/Window/Managers/ExplorerThemes.h"
 #include "CassoExplorer/Window/Managers/ExplorerTips.h"
 #include "CassoExplorer/Window/Managers/FullSendWindowManager.h"
+#include "CassoExplorer/Window/Managers/CassoLinkJobManager.h"
 #include "CassoExplorer/Window/Panes/ExplorerAddressBar.h"
 #include "CassoExplorer/Window/Panes/ExplorerListPane.h"
 #include "CassoExplorer/Window/Panes/ExplorerPickerBar.h"
+#include "CassoExplorer/Window/Panes/ExplorerPickerSearch.h"
 #include "CassoExplorer/Window/Panes/ExplorerStatusBar.h"
 #include "CassoExplorer/Window/Panes/ExplorerToolbars.h"
 #include "CassoExplorer/Window/Panes/ExplorerTreePane.h"
@@ -93,10 +99,15 @@ struct ExplorerWindowParts
     void  CreateControls   ();
     void  Configure        ();
     bool  HandleAppMessage (UINT msg, WPARAM wParam, LPARAM lParam);
+    void  TakeShellRoots   ();
     bool  HandleTimer      (UINT_PTR timerId);
 
     ExplorerServices                        services;
     FolderOptions                           explorerOptions;
+
+    //  The shell's roots and pinned folders, read on a thread at startup so
+    //  the window draws first; null once they are in the tree.
+    std::unique_ptr<PickerShellRoots>       shellRoots;
     std::vector<Win32IntentChannel::Reply>  pendingReplies;
     CassoExplorerCommands                   commands;
     ExplorerContext                         context;
@@ -105,13 +116,17 @@ struct ExplorerWindowParts
     ExplorerFolderSync                      folderSync       { context };
     CassoLinkManager                        cassoLinkManager { context };
     CassoLinkDriveManager                   linkDrives       { context };
+    CassoLinkListActions                    linkListActions  { context };
     FullSendWindowManager                   fullSendWindows  { context };
+    CassoLinkJobManager                     linkJobs         { context };
     ExplorerDragDrop                        dragDrop         { context };
     ExplorerTabManager                      tabManager       { context };
     ExplorerPreviewManager                  preview          { context };
     ExplorerAddressBar                      addressBar       { context };
     ExplorerMenus                           menus            { context };
     ExplorerCommandManager                  commandManager   { context };
+    ExplorerVerbs                           verbs            { context };
+    ExplorerImageTools                      imageTools       { context };
     ExplorerClipboard                       clipboard        { context };
     ExplorerTransferPrompts                 prompts          { context };
     ExplorerDeletion                        deletion         { context };
@@ -129,4 +144,5 @@ struct ExplorerWindowParts
     ExplorerTreePane                        treePane         { context };
     ExplorerPickerMode                      pickerMode       { context };
     ExplorerPickerBar                       pickerBar        { context };
+    ExplorerPickerSearch                    pickerSearch     { context };
 };

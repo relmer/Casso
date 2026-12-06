@@ -1,15 +1,19 @@
 #include "Pch.h"
 
 #include "CassoLink/Session/CassoLinkFullSend.h"
+#include "CassoLink/Session/CassoLinkDiskStatus.h"
 #include "CassoLink/Session/CassoLinkCapture.h"
 #include "CassoLink/Session/CassoLinkDiskTransfer.h"
+#include "CassoLink/Session/CassoLinkThirteenSector.h"
 #include "CassoLink/Session/TrackMeasures.h"
 #include "CassoLink/FullSend/FullSendDisk.h"
 #include "CassoLink/FullSend/FullSendSession.h"
+#include "Machines/Apple2/Common/NibbleFormat.h"
+#include "Machines/Apple2/Common/SectorDecodeReport.h"
+#include "Machines/Apple2/Common/ThirteenSectorCodec.h"
 #include "Machines/Apple2/Common/VolumeImage.h"
 #include "CassoLink/CassoLinkSession.h"
 #include "Core/TextEncoding.h"
-#include "Machines/Apple2/Common/NibblizationLayer.h"
 
 
 
@@ -24,6 +28,38 @@
 CassoLinkFullSend::CassoLinkFullSend (CassoLinkSession & session)
     : m_session (session)
 {
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkFullSend::DescribeEnd
+//
+//  A session that ended well has its counts; one that failed has its reason
+//  first and no duplicate count, as the line has CassoLinkCodec::
+//  kLogLength characters after ERR.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string CassoLinkFullSend::DescribeEnd (FullSendSession::EndReason reason, int sent, int bad, int duplicates)
+{
+    std::string  text;
+
+
+
+    switch (reason)
+    {
+        case FullSendSession::EndReason::Canceled:        text = std::format ("Ended on PC: {} sent, {} bad, {} dup", sent, bad, duplicates); break;
+        case FullSendSession::EndReason::LinkFailed:      text = std::format ("Link failed: {} sent, {} bad", sent, bad);                     break;
+        case FullSendSession::EndReason::ManifestDamaged: text = std::format ("Manifest damaged: {} sent", sent);                             break;
+        case FullSendSession::EndReason::FileFailed:      text = std::format ("File failed: {} sent, {} bad", sent, bad);                     break;
+        default:                                          text = std::format ("Full Send: {} sent, {} bad, {} dup", sent, bad, duplicates);   break;
+    }
+
+    return text;
 }
 
 
@@ -63,9 +99,9 @@ HRESULT CassoLinkFullSend::Run (LinkOperation & operation)
 
     operation.message         = session.GetMessage();
     operation.imagePrefix     = session.GetPrefix();
-    //  The Apple's history line: how the session ended and its counts.
-    operation.fullSendSummary = std::format ("{}: {} sent, {} bad, {} dup", session.GetEndReason() == FullSendSession::EndReason::Canceled ? "Ended on PC" : "Full Send",
-                                             session.GetScreen().sent, session.GetScreen().bad, session.GetScreen().duplicates);
+    //  The Apple's history line: how the session ended and its counts. The
+    //  line is short, so a failure's reason is first, where it isn't cut.
+    operation.fullSendSummary = DescribeEnd (session.GetEndReason(), session.GetScreen().sent, session.GetScreen().bad, session.GetScreen().duplicates);
     m_operation       = nullptr;
 
     for (size_t i = 0; i < CassoLinkSessionTypes::kDriveCount; i++)
@@ -136,7 +172,218 @@ Error:
 
 bool CassoLinkFullSend::HasDrive (int drive)
 {
+    if (FullSendDrive::IsBlockDrive (drive))
+    {
+        return FindDevice (drive) != nullptr;
+    }
+
     return (m_session.GetDriveMap() & (1 << (drive - 1))) != 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkFullSend::GetBlockDrives
+//
+//  The block module's devices, numbered as the session's drives from
+//  CassoLinkBlockDevices::kFirstDrive, less any that isn't a 3.5-inch
+//  drive. When the list fails, the Full Send reads the Apple's Disk II
+//  drives only.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<FullSendDrive> CassoLinkFullSend::GetBlockDrives()
+{
+    HRESULT                            hr     = S_OK;
+    std::vector<CassoLinkBlockDevice>  devices;
+    std::vector<FullSendDrive>         drives;
+    FullSendDrive                      drive;
+    int                                number = 0;
+
+
+
+    static_assert (CassoLinkBlockDevices::kFirstDrive == FullSendDrive::kFirstBlockDrive);
+
+    m_disks35.clear();
+
+    hr = m_session.m_blockDevices.List (*m_operation);
+    CHR (hr);
+
+    devices = m_session.m_blockDevices.GetDevices();
+
+    for (size_t i = 0; i < devices.size(); i++)
+    {
+        number = CassoLinkBlockDevices::kFirstDrive + (int) i;
+
+        if (!IsDisk35 (devices[i]) || number > FullSendDrive::kMaxDrives)
+        {
+            continue;
+        }
+
+        drive.number = number;
+        drive.slot   = devices[i].slot;
+        drive.unit   = devices[i].unit;
+        drive.blocks = devices[i].blocks;
+
+        drives.push_back (drive);
+        m_disks35[number] = devices[i];
+    }
+
+Error:
+    if (FAILED (hr))
+    {
+        Report ("The Apple's block devices could not be listed, so only its 5.25-inch drives are sent.");
+        drives.clear();
+        m_disks35.clear();
+    }
+
+    return drives;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkFullSend::GetBlockCount
+//
+//  The Apple's block devices listed again, for the blocks of the disk in the
+//  drive now. The drive's device is the one listed, so the reads' runs are
+//  the new disk's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoLinkFullSend::GetBlockCount (int drive, uint32_t & outBlocks)
+{
+    HRESULT                            hr      = S_OK;
+    std::vector<CassoLinkBlockDevice>  devices;
+    size_t                             index   = (size_t) (drive - CassoLinkBlockDevices::kFirstDrive);
+
+
+
+    outBlocks = 0;
+
+    hr = m_session.m_blockDevices.List (*m_operation);
+    CHR (hr);
+
+    devices = m_session.m_blockDevices.GetDevices();
+
+    if (drive >= CassoLinkBlockDevices::kFirstDrive && index < devices.size() && IsDisk35 (devices[index]))
+    {
+        outBlocks        = devices[index].blocks;
+        m_disks35[drive] = devices[index];
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkFullSend::IsDisk35
+//
+//  A SmartPort unit of type $01, a 3.5-inch drive, with a 400K or 800K disk.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoLinkFullSend::IsDisk35 (const CassoLinkBlockDevice & device)
+{
+    constexpr Byte  kKindDisk35 = 0x01;
+
+
+
+    return device.isSmartPort && device.kind == kKindDisk35 && (device.blocks == 800 || device.blocks == 1600);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkFullSend::FindDevice
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const CassoLinkBlockDevice * CassoLinkFullSend::FindDevice (int drive) const
+{
+    auto  found = m_disks35.find (drive);
+
+
+
+    return found == m_disks35.end() ? nullptr : &found->second;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkFullSend::ReadBlocks
+//
+//  Blocks through the block module, with the session's verified reads, in
+//  the requests CassoLinkBlockDevice::GetRunCount returns. The data has the
+//  blocks read before any error.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoLinkFullSend::ReadBlocks (int drive, uint32_t first, uint32_t count, std::vector<Byte> & outData, Byte & outError)
+{
+    HRESULT                       hr     = S_OK;
+    const CassoLinkBlockDevice  * device = FindDevice (drive);
+    CassoLinkStatus               status;
+    uint32_t                      done   = 0;
+    bool                          whole  = true;
+
+
+
+    outData.clear();
+    outError = 0;
+
+    CBRAEx (device != nullptr && count >= 1 && count <= 0xFF, E_INVALIDARG);
+
+    hr = m_session.m_blockDevices.EnsureModule();
+    CHR (hr);
+
+    while (done < count && outError == 0 && whole)
+    {
+        std::vector<Byte>  data;
+        Byte               run = device->GetRunCount (first + done, count - done);
+
+        CBRAEx (run != 0, E_INVALIDARG);
+
+        hr = CheckStop();
+        CHR (hr);
+
+        //  A disk's read, not a check's, has the progress on the drive's row.
+        if (count > (uint32_t) FullSendDrive::kBootBlocks)
+        {
+            m_session.m_host->SetProgress ((Byte) ((first + done) * 100 / device->blocks), (Byte) ((first + done + run) * 100 / device->blocks));
+            m_session.m_host->SetBarDrive ((Byte) drive);
+        }
+
+        hr = m_session.m_host->ReadBlocks (*device, first + done, run, m_verifying, data, status);
+        m_session.m_host->SetProgress (0, 0);
+        m_session.m_host->SetBarDrive (0);
+        CHR (hr);
+
+        outData.insert (outData.end(), data.begin(), data.end());
+        outError  = status.error;
+        whole     = status.done == run;
+        done     += run;
+    }
+
+Error:
+    return hr;
 }
 
 
@@ -175,7 +422,7 @@ HRESULT CassoLinkFullSend::ReadTrack (int drive, int track, std::vector<Byte> & 
     hr = CheckStop();
     CHR (hr);
 
-    for (int physical = 0; physical < NibblizationLayer::kSectorsPerTrack; physical++)
+    for (int physical = 0; physical < NibbleFormat::kSectorsPerTrack; physical++)
     {
         physicals.push_back ((Byte) physical);
     }
@@ -207,11 +454,11 @@ HRESULT CassoLinkFullSend::ReadTrack (int drive, int track, std::vector<Byte> & 
     hr = CassoLinkDiskTransfer::ReadMissing (*m_session.m_host, (Byte) drive, (Byte) track, physicals, data, read, status);
     CHR (hr);
 
-    for (int physical = 0; physical < NibblizationLayer::kSectorsPerTrack; physical++)
+    for (int physical = 0; physical < NibbleFormat::kSectorsPerTrack; physical++)
     {
         if (read[(size_t) physical])
         {
-            to = (size_t) (track * NibblizationLayer::kSectorsPerTrack + CassoLinkSession::GetLogicalSector (physical)) * LinkedDisk::kSectorSize;
+            to = (size_t) (track * NibbleFormat::kSectorsPerTrack + CassoLinkSession::GetLogicalSector (physical)) * LinkedDisk::kSectorSize;
 
             std::copy_n (data.begin() + (ptrdiff_t) ((size_t) physical * LinkedDisk::kSectorSize), LinkedDisk::kSectorSize, ioImage.begin() + (ptrdiff_t) to);
         }
@@ -258,7 +505,7 @@ HRESULT CassoLinkFullSend::ReadDisk (int drive, std::vector<Byte> & ioImage, std
         CHR (hr);
     }
 
-    for (int track = 0; track < NibblizationLayer::kTrackCount; track++)
+    for (int track = 0; track < NibbleFormat::kTrackCount; track++)
     {
         hr = CheckStop();
         CHR (hr);
@@ -267,7 +514,7 @@ HRESULT CassoLinkFullSend::ReadDisk (int drive, std::vector<Byte> & ioImage, std
         //  the Apple draws the bar the same for both.
         if (m_measuring)
         {
-            m_session.m_host->SetProgress ((Byte) (track * 100 / NibblizationLayer::kTrackCount), (Byte) ((track + 1) * 100 / NibblizationLayer::kTrackCount));
+            m_session.m_host->SetProgress ((Byte) (track * 100 / NibbleFormat::kTrackCount), (Byte) ((track + 1) * 100 / NibbleFormat::kTrackCount));
 
             hr = m_session.m_diskTransfer.MeasureTrack (drive, track, measures);
             CHR (hr);
@@ -279,8 +526,8 @@ HRESULT CassoLinkFullSend::ReadDisk (int drive, std::vector<Byte> & ioImage, std
             continue;
         }
 
-        m_session.Report (*m_operation, track * 100 / NibblizationLayer::kTrackCount);
-        m_session.m_host->SetProgress ((Byte) (track * 100 / NibblizationLayer::kTrackCount), (Byte) ((track + 1) * 100 / NibblizationLayer::kTrackCount));
+        m_session.Report (*m_operation, track * 100 / NibbleFormat::kTrackCount);
+        m_session.m_host->SetProgress ((Byte) (track * 100 / NibbleFormat::kTrackCount), (Byte) ((track + 1) * 100 / NibbleFormat::kTrackCount));
 
         before = outUnreadable.size();
         marked = outReport.marks.size();
@@ -307,12 +554,9 @@ HRESULT CassoLinkFullSend::ReadDisk (int drive, std::vector<Byte> & ioImage, std
 
         CHR (hr);
 
-        m_status.MarkTrack (drive, track, outUnreadable.size() > before     ? FullSendTrackMark::Unreadable
-                                        : outReport.marks.size() > marked   ? FullSendTrackMark::Unreliable
-                                        : m_verifying                       ? FullSendTrackMark::Verified
-                                                                            : FullSendTrackMark::Read);
+        m_status.MarkTrack (drive, track, CassoLinkDiskStatus::GetTrackMark (outUnreadable.size() - before, outReport.marks.size() - marked, m_verifying));
 
-        outReport.emptyTracks += outUnreadable.size() - before == NibblizationLayer::kSectorsPerTrack ? 1 : 0;
+        outReport.emptyTracks += outUnreadable.size() - before == NibbleFormat::kSectorsPerTrack ? 1 : 0;
         damaged               += outUnreadable.size() > before ? 1 : 0;
     }
 
@@ -328,6 +572,86 @@ HRESULT CassoLinkFullSend::ReadDisk (int drive, std::vector<Byte> & ioImage, std
     }
 
 Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkFullSend::ReadThirteenDisk
+//
+//  The 13-sector module's read of every track, as Read disk to image reads a
+//  .d13, with each track marked as it is read. It stops at the
+//  first track that lacks an address field or has a data field with a bad
+//  checksum. A sector with an address field and no data field is zeros, as
+//  in the ordinary read, and a track of 16-sector fields has no 13-sector
+//  address field. The disk is complete only when all 35 tracks have all 13
+//  sectors.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoLinkFullSend::ReadThirteenDisk (int drive, std::vector<Byte> & outSectors, std::vector<Word> & outBlanks, bool & outIsComplete)
+{
+    HRESULT             hr     = S_OK;
+    std::vector<Byte>   module;
+    SectorDecodeReport  report;
+    CassoLinkStatus     status;
+    bool                quit   = false;
+    int                 track  = 0;
+
+
+
+    outSectors.clear();
+    outBlanks.clear();
+    outIsComplete                 = false;
+    m_operation->drive            = drive;
+    m_operation->fullSendChecking = false;
+
+    hr = CheckStop();
+    CHR (hr);
+
+    hr = m_session.m_host->BuildThirteenSectorModule (module);
+    CHR (hr);
+
+    hr = m_session.m_host->EnsureModule (module);
+    CHR (hr);
+
+    hr = CassoLinkThirteenSector::ReadDisk (*m_session.m_host, (Byte) drive, [this, drive, &report] (int each)
+    {
+        bool  isWhole = (report.GetCoverage (each) & ThirteenSectorCodec::kAllSectors) == ThirteenSectorCodec::kAllSectors;
+
+        m_session.Report (*m_operation, (each + 1) * 100 / ThirteenSectorCodec::kTrackCount);
+        m_status.MarkTrack (drive, each, isWhole ? FullSendTrackMark::Read : FullSendTrackMark::Unreadable);
+    }, [this, &quit] ()
+    {
+        quit = quit || m_session.m_host->TakeQuit();
+
+        return quit || m_canceled.load();
+    }, outSectors, report, status, true, &outBlanks);
+
+    CBREx (!quit, kQuit);
+    CHR (hr);
+
+    //  A drive error, as with no disk, ends the read, and is not a 13-sector disk.
+    BAIL_OUT_IF (status.error != CassoLinkHost::kErrorNone, S_OK);
+
+    outIsComplete = true;
+
+    for (track = 0; track < ThirteenSectorCodec::kTrackCount; track++)
+    {
+        outIsComplete = outIsComplete && (report.GetCoverage (track) & ThirteenSectorCodec::kAllSectors) == ThirteenSectorCodec::kAllSectors;
+    }
+
+Error:
+    if (!outIsComplete)
+    {
+        outSectors.clear();
+        outBlanks.clear();
+    }
+
     return hr;
 }
 
@@ -392,7 +716,7 @@ HRESULT CassoLinkFullSend::ReadTrackOnce (int drive, int track, std::vector<Byte
 
 
 
-    for (int physical = 0; physical < NibblizationLayer::kSectorsPerTrack; physical++)
+    for (int physical = 0; physical < NibbleFormat::kSectorsPerTrack; physical++)
     {
         physicals.push_back ((Byte) physical);
     }
@@ -400,14 +724,14 @@ HRESULT CassoLinkFullSend::ReadTrackOnce (int drive, int track, std::vector<Byte
     hr = m_session.m_host->ReadSectors ((Byte) drive, (Byte) track, physicals, data, read, status);
     CHR (hr);
 
-    for (int physical = 0; physical < NibblizationLayer::kSectorsPerTrack; physical++)
+    for (int physical = 0; physical < NibbleFormat::kSectorsPerTrack; physical++)
     {
         int  logical = CassoLinkSession::GetLogicalSector (physical);
 
         if (read[(size_t) physical])
         {
             std::copy_n (data.begin() + (ptrdiff_t) ((size_t) physical * LinkedDisk::kSectorSize), LinkedDisk::kSectorSize,
-                         ioImage.begin() + (ptrdiff_t) ((size_t) (track * NibblizationLayer::kSectorsPerTrack + logical) * LinkedDisk::kSectorSize));
+                         ioImage.begin() + (ptrdiff_t) ((size_t) (track * NibbleFormat::kSectorsPerTrack + logical) * LinkedDisk::kSectorSize));
         }
         else
         {
@@ -479,15 +803,132 @@ HRESULT CassoLinkFullSend::WaitForKey (const std::vector<std::string> & lines, F
     hr = m_session.m_host->WaitForKey (lines, code);
     CHR (hr);
 
-    outKey = code == CassoLinkCodec::kKeyQuit  ? FullSendKey::Quit
-           : code == CassoLinkCodec::kKeyDrive1 ? FullSendKey::Drive1
-           : code == CassoLinkCodec::kKeyDrive2 ? FullSendKey::Drive2
-           : code == CassoLinkCodec::kKeyVerify ? FullSendKey::Verify
-           : code == CassoLinkCodec::kKeyPrefix ? FullSendKey::Prefix
-                                                : FullSendKey::Space;
+    outKey = ToKey (code);
 
 Error:
     m_operation->fullSendWaiting = false;
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkFullSend::ToKey
+//
+////////////////////////////////////////////////////////////////////////////////
+
+FullSendKey CassoLinkFullSend::ToKey (Byte code)
+{
+    return code == CassoLinkCodec::kKeyQuit  ? FullSendKey::Quit
+         : code == CassoLinkCodec::kKeyDrive1 ? FullSendKey::Drive1
+         : code == CassoLinkCodec::kKeyDrive2 ? FullSendKey::Drive2
+         : code >= CassoLinkCodec::kKeyDrive2 + 1 && code <= CassoLinkCodec::kKeyDrive2 + 6 ? (FullSendKey) ((int) FullSendKey::Drive3 + (code - CassoLinkCodec::kKeyDrive2 - 1))
+         : code == CassoLinkCodec::kKeyVerify ? FullSendKey::Verify
+         : code == CassoLinkCodec::kKeyPrefix ? FullSendKey::Prefix
+         : code == CassoLinkCodec::kKeyRawDrive1 ? FullSendKey::RawDrive1
+         : code == CassoLinkCodec::kKeyRawDrive2 ? FullSendKey::RawDrive2
+                                              : FullSendKey::Space;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkFullSend::WaitForDiskOrKey
+//
+//  The block module's Wait for a disk or a key, over the drives' units. With
+//  none of them a 3.5-inch drive, Wait for key.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoLinkFullSend::WaitForDiskOrKey (const std::vector<int> & drives, const std::vector<std::string> & lines, FullSendKey & outKey, int & outDrive)
+{
+    HRESULT                            hr    = S_OK;
+    std::vector<CassoLinkBlockDevice>  units;
+    std::vector<int>                   numbers;
+    Byte                               code  = 0;
+    Byte                               place = 0;
+
+
+
+    outDrive = 0;
+
+    for (int drive : drives)
+    {
+        const CassoLinkBlockDevice  * device = FindDevice (drive);
+
+        if (device != nullptr)
+        {
+            units.push_back (*device);
+            numbers.push_back (drive);
+        }
+    }
+
+    if (units.empty())
+    {
+        hr = WaitForKey (lines, outKey);
+        CHR (hr);
+        BAIL_OUT_IF (true, hr);
+    }
+
+    hr = CheckStop();
+    CHR (hr);
+
+    hr = m_session.m_blockDevices.EnsureModule();
+    CHR (hr);
+
+    m_operation->fullSendWaiting = true;
+    m_session.Report (*m_operation, m_operation->progress);
+
+    hr = m_session.m_host->WaitForDiskOrKey (units, lines, code, place);
+    CHR (hr);
+
+    outKey   = ToKey (code);
+    outDrive = place >= 1 && place <= numbers.size() ? numbers[place - 1] : 0;
+
+Error:
+    m_operation->fullSendWaiting = false;
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkFullSend::EjectDisk
+//
+//  The drive's error is ignored: a drive that can't eject its disk is read
+//  until the disk changes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoLinkFullSend::EjectDisk (int drive)
+{
+    HRESULT                       hr     = S_OK;
+    const CassoLinkBlockDevice  * device = FindDevice (drive);
+    CassoLinkStatus               status;
+
+
+
+    CBRAEx (device != nullptr, E_INVALIDARG);
+
+    hr = CheckStop();
+    CHR (hr);
+
+    hr = m_session.m_blockDevices.EnsureModule();
+    CHR (hr);
+
+    hr = m_session.m_host->EjectDisk (*device, status);
+    CHR (hr);
+
+Error:
     return hr;
 }
 
@@ -526,6 +967,40 @@ Error:
 bool CassoLinkFullSend::IsBootstrapped()
 {
     return m_session.m_connector.WasBootstrapped();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkFullSend::ProbeRaw
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoLinkFullSend::ProbeRaw (int drive, const std::vector<Byte> & previous, std::vector<Byte> & outRevolution, bool & outSame)
+{
+    HRESULT            hr = S_OK;
+    std::vector<Byte>  module;
+
+
+
+    outRevolution.clear();
+    outSame            = false;
+    m_operation->drive = drive;
+
+    hr = CheckStop();
+    CHR (hr);
+
+    hr = m_session.m_host->BuildCaptureModule (module);
+    CHR (hr);
+
+    hr = CassoLinkCapture::ProbeRevolution (*m_session.m_host, (Byte) drive, module, previous, outRevolution, outSame);
+    CHR (hr);
+
+Error:
+    return hr;
 }
 
 
@@ -573,7 +1048,7 @@ HRESULT CassoLinkFullSend::CaptureRaw (int drive, bool withEarlier, std::vector<
 
         if (withEarlier && !earlier.empty())
         {
-            m_status.AddLine (std::format ("Combining the reads of both captures of the disk in drive {} to build its image", drive));
+            m_status.AddLine (std::format ("Combining the reads of both captures of the disk in drive {} to build its image", drive), drive);
 
             CassoLinkCapture::MergeReads (result.positions, earlier);
 
@@ -584,30 +1059,7 @@ HRESULT CassoLinkFullSend::CaptureRaw (int drive, bool withEarlier, std::vector<
         earlier = result.positions;
     }
 
-    //  The second pass ends at the last position it read, so the positions
-    //  after that one are marked here.
-    for (int position = 0; position < FullSendDriveStatus::kPositions; position++)
-    {
-        if (m_status.GetSnapshot().drives[(size_t) drive - 1].positions[(size_t) position] == FullSendPositionMark::Unread)
-        {
-            m_status.MarkPosition (drive, position, FullSendPositionMark::Skipped);
-        }
-    }
-
-    for (int position : result.weak)
-    {
-        m_status.MarkPosition (drive, position, FullSendPositionMark::Weak);
-    }
-
-    for (const auto & [position, sector] : result.replaced)
-    {
-        m_status.AddLine (std::format ("Track {} sector {} was taken from another read", CassoLinkDiskTransfer::FormatPosition (position), sector));
-    }
-
-    for (int position : result.unstable)
-    {
-        m_status.MarkPosition (drive, position, FullSendPositionMark::Unstable);
-    }
+    CassoLinkDiskStatus::NoteCaptureResult (m_status, drive, result);
 
     outMarks = CassoLinkCapture::FormatMarks (result);
 
@@ -616,7 +1068,6 @@ HRESULT CassoLinkFullSend::CaptureRaw (int drive, bool withEarlier, std::vector<
         CassoLinkCapture::SerializeReads (result.positions, outReads);
     }
 
-    m_status.SetCaptureTime (drive, result.diskMs / 1000.0, result.lineMs / 1000.0);
     m_operation->SetDetail (std::string());
     m_session.m_sink.OnActivity (CassoLinkDiskTransfer::FormatCaptureTimes (result));
 
@@ -696,25 +1147,54 @@ std::string CassoLinkFullSend::GetModelName()
 //
 //  CassoLinkFullSend::AwaitBoot
 //
-//  The result arrives from the thread that boots the image, and the wait ends
-//  as it does; the slices are for a stop. With none by the time limit, the
-//  session goes on, and the result is in the window when it arrives.
+//  The result arrives from the thread that boots the image. With none by the
+//  time limit, the session goes on, and the result is in the window when it
+//  arrives. Each slice checks for a stop and sends a busy Idle after the
+//  program's Ready (CassoLinkHost::AnswerBusy): the program counts the PC as gone
+//  after a few seconds with no packet, and a boot can take longer.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT CassoLinkFullSend::AwaitBoot (const std::string & file)
+{
+    return AwaitBootResult (m_status, file, s_kBootWaitMs, [this] (DWORD sliceMs)
+    {
+        HRESULT  hr = S_OK;
+
+
+
+        hr = CheckStop();
+        CHR (hr);
+
+        hr = m_session.m_host->AnswerBusy (sliceMs);
+        CHR (hr);
+
+    Error:
+        return hr;
+    });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkFullSend::AwaitBootResult
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoLinkFullSend::AwaitBootResult (const FullSendStatus & status, const std::string & file, DWORD limitMs, const std::function<HRESULT (DWORD)> & keepAlive)
 {
     HRESULT    hr    = S_OK;
     ULONGLONG  began = GetTickCount64();
 
 
 
-    while (!m_status.HasBoot (file) && GetTickCount64() - began < s_kBootWaitMs)
+    while (!status.HasBoot (file) && GetTickCount64() - began < limitMs)
     {
-        hr = CheckStop();
+        hr = keepAlive (s_kBootPollMs);
         CHR (hr);
-
-        (void) m_status.WaitForBoot (file, s_kBootPollMs);
     }
 
 Error:
@@ -729,28 +1209,14 @@ Error:
 //
 //  CassoLinkFullSend::NoteCapture
 //
-//  A capture's progress to the status bar and the Full Send window. In the
-//  second pass, a position below the one read that has no read was skipped.
+//  A capture's progress to the status bar and the Full Send window.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void CassoLinkFullSend::NoteCapture (int drive, const CassoLinkCapture::Progress & where)
 {
     m_session.m_diskTransfer.ReportCapture (*m_operation, where);
-    m_status.SetCapture (drive, where.pass, where.position, where.read, where.reads, where.percent, where.secondsLeft);
-
-    if (where.pass == 2 && where.read == 1)
-    {
-        FullSendSnapshot  snapshot = m_status.GetSnapshot();
-
-        for (int position = 0; position < where.position; position++)
-        {
-            if (snapshot.drives[(size_t) drive - 1].positions[(size_t) position] == FullSendPositionMark::Unread)
-            {
-                m_status.MarkPosition (drive, position, FullSendPositionMark::Skipped);
-            }
-        }
-    }
+    CassoLinkDiskStatus::NoteCapture (m_status, drive, where);
 }
 
 

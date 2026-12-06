@@ -10,6 +10,9 @@
 #include "Core/TextEncoding.h"
 #include "Devices/Disk/DiskImage.h"
 #include "Devices/Disk/DiskImageStore.h"
+#include "Devices/Disk/Store/DiskFlusher.h"
+#include "Devices/Disk/Store/DiskBayTable.h"
+#include "Devices/Disk/Store/DiskSourceFormat.h"
 #include "Devices/Disk/Win32ImageWatcher.h"
 #include "Devices/Disk/WriteProtectChange.h"
 #include "Seams/Win32DiskFileIo.h"
@@ -41,13 +44,13 @@ DiskManager::DiskManager (
     std::vector<std::unique_ptr<Disk2AudioSource>>             & diskAudioSources,
     WasapiAudio                                                & wasapiAudio,
     DriveWidgetController                                      & driveWidgets,
-    std::array<DriveWidgetState, DiskImageStore::kDriveCount>  & driveWidgetState,
-    std::array<DriveWidget, DiskImageStore::kDriveCount>       & driveChrome,
+    std::array<DriveWidgetState, DiskBayTable::kDriveCount>  & driveWidgetState,
+    std::array<DriveWidget, DiskBayTable::kDriveCount>       & driveChrome,
     CpuManager                                                 & cpuManager,
     const std::wstring                                         & currentMachineName,
     UserConfigStore                                            & userConfigStore,
     IFileSystem                                                & fileSystem,
-    std::array<bool, DiskImageStore::kDriveCount>              & userWriteProtect)
+    std::array<bool, DiskBayTable::kDriveCount>              & userWriteProtect)
     : m_machine            (machine),
       m_diskStore          (diskStore),
       m_diskAudioSources   (diskAudioSources),
@@ -223,14 +226,14 @@ HRESULT DiskManager::ToggleImageWriteProtect (int drive)
 
 
 
-    CBRAEx (drive >= 0 && drive < DiskImageStore::kDriveCount, E_INVALIDARG);
+    CBRAEx (drive >= 0 && drive < DiskBayTable::kDriveCount, E_INVALIDARG);
 
     image = m_diskStore.GetImage (6, drive);
     path  = m_diskStore.GetSourcePath (6, drive);
 
     CBREx (image != nullptr, HRESULT_FROM_WIN32 (ERROR_NOT_READY));
 
-    hr = DiskImageStore::GetSourceFormatByExtension (path, fmt);
+    hr = DiskSourceFormat::GetSourceFormatByExtension (path, fmt);
     CHR (hr);
 
     wide = fs::path (path).wstring();
@@ -246,7 +249,7 @@ HRESULT DiskManager::ToggleImageWriteProtect (int drive)
 
     if (plan.changesAttribute && plan.protecting)
     {
-        hr = m_diskStore.Flush (6, drive);
+        hr = m_diskStore.GetFlusher().Flush (6, drive);
         CHR (hr);
     }
 
@@ -258,7 +261,7 @@ HRESULT DiskManager::ToggleImageWriteProtect (int drive)
 
     if (plan.changesImageFlag)
     {
-        hr = m_diskStore.SetImageWriteProtect (6, drive, plan.protecting);
+        hr = m_diskStore.GetFlusher().SetImageWriteProtect (6, drive, plan.protecting);
         CHR (hr);
     }
 
@@ -311,7 +314,8 @@ Disk2Controller * DiskManager::FindSlot6Controller()
 //  MountCommandLineDisks
 //
 //  Resolves the per-drive image to mount: explicit command-line path
-//  wins, otherwise the last-session registry remembers it. A missing
+//  wins, otherwise the last-session registry remembers it, except on a
+//  temporary machine. A missing
 //  remembered file is cleared on the spot (FR-047) so a moved or
 //  deleted image stops resurrecting every launch. A drive past the
 //  machine's last is skipped.
@@ -322,14 +326,28 @@ void DiskManager::MountCommandLineDisks (const DrivePaths & paths)
 {
     HRESULT     hr         = S_OK;
     DrivePaths  resolved   = paths;
-    int         driveCount = std::min (GetDriveCount(), DiskImageStore::kDriveCount);
+    int         driveCount = std::min (GetDriveCount(), DiskBayTable::kDriveCount);
     int         drive      = 0;
+    bool        useSaved   = !m_machine.GetConfig().isTemporary && !m_currentMachineName.empty();
 
 
 
+    // A temporary machine starts with only the image it was opened with. A
+    // saved disk for a drive that isn't attached, such as a //c's
+    // disconnected external drive, is cleared: a drive connected later may
+    // not take the disk.
     for (drive = 0; drive < driveCount; drive++)
     {
-        if (resolved[drive].empty())
+        if (!resolved[drive].empty() || !useSaved)
+        {
+            continue;
+        }
+
+        if (drive > 0 && !m_diskStore.IsDriveAttached (6, drive))
+        {
+            ClearSavedDrivePathUnlessGiven (drive, paths[drive]);
+        }
+        else
         {
             resolved[drive] = ReadSavedDrivePath (drive);
         }
@@ -592,7 +610,7 @@ void DiskManager::OnBayChange (int slot, int drive, BayChange change)
 
 
     //  Slot 6 is the only bay with a drive on screen; the store has eight.
-    if (slot != 6 || drive < 0 || drive >= DiskImageStore::kDriveCount)
+    if (slot != 6 || drive < 0 || drive >= DiskBayTable::kDriveCount)
     {
         return;
     }
@@ -707,7 +725,7 @@ void DiskManager::OnBayChange (int slot, int drive, BayChange change)
 
 void DiskManager::RemountSlot6Disks()
 {
-    std::string  savedDisk[DiskImageStore::kDriveCount];
+    std::string  savedDisk[DiskBayTable::kDriveCount];
     HRESULT      hrMount = S_OK;
     int          drive   = 0;
 
@@ -721,13 +739,13 @@ void DiskManager::RemountSlot6Disks()
         return;
     }
 
-    for (drive = 0; drive < DiskImageStore::kDriveCount; drive++)
+    for (drive = 0; drive < DiskBayTable::kDriveCount; drive++)
     {
         savedDisk[drive] = m_diskStore.GetSourcePath (6, drive);
     }
 
     m_programmaticRemount = true;
-    for (drive = 0; drive < DiskImageStore::kDriveCount; drive++)
+    for (drive = 0; drive < DiskBayTable::kDriveCount; drive++)
     {
         if (!savedDisk[drive].empty())
         {

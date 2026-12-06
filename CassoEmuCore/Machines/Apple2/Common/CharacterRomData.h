@@ -30,6 +30,7 @@ public:
     static constexpr size_t kCharsPerSet  = 256;
     static constexpr size_t kBytesPerChar = 8;
     static constexpr size_t kSetSize      = kCharsPerSet * kBytesPerChar;  // 2048
+    static constexpr size_t kTwoSetSize   = 2 * kSetSize;                  // 4096, with the alternate set
 
     CharacterRomData ();
 

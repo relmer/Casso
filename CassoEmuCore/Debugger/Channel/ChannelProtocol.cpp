@@ -110,6 +110,11 @@ bool ChannelProtocol::TryParseRequest (const std::string & line, ChannelRequest 
         return true;
     }
 
+    if (type == "mcpCall")
+    {
+        return TryParseMcpCall (root, request, error);
+    }
+
     if (type != "command")
     {
         SetError (error, "unknown request", std::format ("{} is not a request type.", type));
@@ -149,6 +154,61 @@ bool ChannelProtocol::TryParseRequest (const std::string & line, ChannelRequest 
         SetError (error, "malformed request", "overwrite must be true or false.");
         return false;
     }
+
+    if (GetFlag (root, "log", request.isLogged) == Member::Invalid)
+    {
+        SetError (error, "malformed request", "log must be true or false.");
+        return false;
+    }
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ChannelProtocol::TryParseMcpCall
+//
+//  The tool an MCP client called and its arguments, which arrive as an
+//  object and are stored as compact JSON text for the console.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ChannelProtocol::TryParseMcpCall (const JsonValue & root, ChannelRequest & request, ReplyError & error)
+{
+    const JsonValue      * arguments = nullptr;
+    JsonWriter::Options    options;
+    HRESULT                hr        = S_OK;
+
+
+
+    request.type = ChannelRequestType::McpCall;
+
+    if (!root.HasString ("tool", request.tool) || request.tool.empty())
+    {
+        SetError (error, "malformed request", "An mcpCall request has no tool.");
+        return false;
+    }
+
+    request.arguments = "{}";
+
+    if (std::ranges::none_of (root.GetObjectEntries(), [] (const auto & entry) { return entry.first == "arguments"; }))
+    {
+        return true;
+    }
+
+    if (!root.HasObject ("arguments", arguments))
+    {
+        SetError (error, "malformed request", "arguments must be an object.");
+        return false;
+    }
+
+    options.fPretty = false;
+    hr              = JsonWriter::Write (*arguments, options, request.arguments);
+    IGNORE_RETURN_VALUE (hr, S_OK);
 
     return true;
 }
@@ -389,6 +449,7 @@ const char * ChannelProtocol::GetRequestTypeName (ChannelRequestType type)
     {
     case ChannelRequestType::Hello:   return "hello";
     case ChannelRequestType::Pause:   return "pause";
+    case ChannelRequestType::McpCall: return "mcpCall";
     default:                          return "command";
     }
 }

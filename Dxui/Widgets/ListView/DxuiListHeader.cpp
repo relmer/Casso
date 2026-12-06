@@ -287,9 +287,12 @@ void DxuiListHeader::PaintHeader (
         }
 
         //  File Explorer's filter button, at the cell's right end while the
-        //  header is hovered, and always while the column is filtered: a
-        //  hairline at its left edge while hovered, and a small chevron.
-        if (m_list.m_columns[c].filterable && ((int) c == m_hoverCol || m_list.m_columns[c].filtered) && !dragged)
+        //  header is hovered or its menu is open, and always while the column
+        //  is filtered: a hairline at its left edge while hovered or open, and
+        //  a small chevron.
+        bool  isHot = (int) c == m_hoverCol || (int) c == m_openFilterCol;
+
+        if (m_list.m_columns[c].filterable && (isHot || m_list.m_columns[c].filtered) && !dragged)
         {
             float     chevronW = (float) m_list.m_scaler.ToPxf ((float) s_kChevronDip);
             float     left     = x + colOff + (float) (colXPx[c] + colWPx[c]) + shift - chevronW;
@@ -300,7 +303,7 @@ void DxuiListHeader::PaintHeader (
             float     thick    = (float) m_list.m_scaler.ToPxf (0.75f);
             uint32_t  ink      = (m_list.m_columns[c].filtered && pal.edgeSel != 0) ? pal.edgeSel : DxuiColor::ScaleAlpha (pal.hdrFg, 0.9f);
 
-            if ((int) c == m_hoverCol)
+            if (isHot)
             {
                 painter.FillRect (std::floor (left), y, 1.0f, titleH, DxuiColor::ScaleAlpha (pal.hdrFg, 0.1f));
             }
@@ -320,7 +323,7 @@ void DxuiListHeader::PaintHeader (
             float  thick = (float) m_list.m_scaler.ToPxf (0.75f);
             float  right = x + colOff + (float) (colXPx[c] + colWPx[c]) + shift - endPad;
             float  cx    = sortAbove ? x + colOff + (float) colXPx[c] + shift + (float) colWPx[c] / 2.0f : right - sortW / 2.0f;
-            float  cy    = sortAbove ? y + (float) m_list.m_scaler.ToPxf (6.0f) : y + titleH / 2.0f;
+            float  cy    = sortAbove ? y + (float) m_list.m_scaler.ToPxf (s_kSortGlyphCenterDip) : y + titleH / 2.0f;
             float  tipY  = m_sortDescending ? (cy + halfH) : (cy - halfH);
             float  endY  = m_sortDescending ? (cy - halfH) : (cy + halfH);
 

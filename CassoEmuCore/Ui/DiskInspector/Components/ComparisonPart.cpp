@@ -4,6 +4,7 @@
 #include "Core/TextEncoding.h"
 #include "Core/UnicodeSymbols.h"
 #include "Devices/Disk/Inspector/DiskComparer.h"
+#include "Devices/Disk/Inspector/DiskCopy.h"
 #include "Devices/Disk/Inspector/TrackAnalyzer.h"
 #include "Ui/DiskInspector/CompareDialog.h"
 #include "Ui/DiskInspector/ComparisonText.h"
@@ -12,17 +13,19 @@
 #include "Ui/DiskInspector/Components/InspectorSession.h"
 #include "Ui/DiskInspector/DecodeSettingsDialog.h"
 #include "Ui/DiskInspector/Views/DifferencesView.h"
+#include "Ui/DiskInspector/InspectorMarquee.h"
+#include "Ui/DiskInspector/OrphanFields.h"
 #include "Ui/DiskInspector/InspectorTableView.h"
 #include "Ui/DiskInspector/TrackStripView.h"
 #include "Ui/DiskInspector/Views/FilesView.h"
+#include "Ui/DiskInspector/Views/SectorsView.h"
 
 
 
 
 
-static constexpr LPCWSTR  s_kpszAnalyzing  = L"Analyzing";
-static constexpr int      s_kBarButtonDip  = 136;
-static constexpr int      s_kStopButtonDip = 116;
+static constexpr double   s_kStripFill     = 0.75;
+static constexpr int64_t  s_kSectorsNoteMs = 20000;    // the sector data infobar's time up, at least
 
 
 
@@ -55,22 +58,12 @@ ComparisonPart::ComparisonPart (InspectorSession & session, IInspectorComponentH
 
 void ComparisonPart::Create()
 {
-    DxuiPanel &  parent = m_host.GetControlParent();
+    //  The sector data note is hidden until a sector image is compared with a
+    //  nibble image.
+    m_sectorsNote.SetVisible (false);
 
-
-
-    m_prevDiff        = parent.CreateChild<DxuiButton> (L"Previous difference");
-    m_nextDiff        = parent.CreateChild<DxuiButton> (L"Next difference");
-    m_swapButton      = parent.CreateChild<DxuiButton> (L"Swap A and B");
-    m_bSettingsButton = parent.CreateChild<DxuiButton> (L"B's decode settings...");
-    m_stopButton      = parent.CreateChild<DxuiButton> (L"Stop comparing");
-
-    m_prevDiff->SetOnClick        ([this] () { StepDifference (-1); });
-    m_nextDiff->SetOnClick        ([this] () { StepDifference (1); });
-    m_swapButton->SetOnClick      ([this] () { SwapSides(); });
-    m_bSettingsButton->SetOnClick ([this] () { OpenBSettings(); });
-    m_stopButton->SetOnClick      ([this] () { StopComparing(); });
     m_diffsView.SetOnSelect        ([this] (const TableRow & row) { if (const Difference * d = m_diffsView.GetDifference (row)) { m_diffIndex = row.finding; SelectDifference (*d); } });
+    m_diffsView.SetOnActivate      ([this] (const TableRow & row) { if (const Difference * d = m_diffsView.GetDifference (row)) { m_diffIndex = row.finding; SelectDifference (*d); } });
 }
 
 
@@ -81,26 +74,13 @@ void ComparisonPart::Create()
 //
 //  ComparisonPart::Layout
 //
-//  The bar's buttons from the right; its sources fill the rest.
+//  The infobar goes in the row under the toolbar.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ComparisonPart::Layout (const RECT & bar, const DxuiDpiScaler & scaler)
+void ComparisonPart::Layout (const RECT & notice, const DxuiDpiScaler & scaler)
 {
-    int  margin = scaler.ToPx (InspectorMetrics::kMarginDip);
-    int  x      = bar.right - margin;
-
-
-
-    m_barPx = bar;
-
-    for (DxuiButton * barButton : { m_stopButton, m_bSettingsButton, m_swapButton, m_nextDiff, m_prevDiff })
-    {
-        int  w = scaler.ToPx (barButton == m_stopButton ? s_kStopButtonDip : s_kBarButtonDip);
-
-        barButton->Layout ({ x - w, bar.top + margin / 2, x, bar.bottom - margin / 2 }, scaler);
-        x -= w + margin / 2;
-    }
+    m_sectorsNote.Layout (notice, scaler);
 }
 
 
@@ -109,25 +89,22 @@ void ComparisonPart::Layout (const RECT & bar, const DxuiDpiScaler & scaler)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ComparisonPart::Update
+//  ComparisonPart::GetNoticeHeightPx
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ComparisonPart::Update()
+int ComparisonPart::GetNoticeHeightPx (int widthPx, const DxuiDpiScaler & scaler) const
 {
-    bool  isComparing = m_session.comparison.IsComparing();
+    int  height = 0;
 
 
 
-    m_prevDiff->SetVisible        (isComparing);
-    m_nextDiff->SetVisible        (isComparing);
-    m_swapButton->SetVisible      (isComparing);
-    m_bSettingsButton->SetVisible (isComparing);
-    m_stopButton->SetVisible      (isComparing);
-    m_prevDiff->SetEnabled        (!m_session.comparison.GetListed().empty());
-    m_nextDiff->SetEnabled        (!m_session.comparison.GetListed().empty());
-    m_swapButton->SetEnabled      (m_session.context.hasDisk && m_session.comparison.GetB().copy != nullptr);
-    m_bSettingsButton->SetEnabled (m_session.comparison.GetB().copy != nullptr);
+    if (m_sectorsNote.IsVisible())
+    {
+        height = scaler.ToPx (InspectorMetrics::kMarginDip) + static_cast<int> (std::ceil (m_sectorsNote.GetPreferredHeightPx (static_cast<float> (widthPx), scaler)));
+    }
+
+    return height;
 }
 
 
@@ -158,15 +135,63 @@ void ComparisonPart::OnDiskStarting (const DiskChange & change)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ComparisonPart::PaintUnder
+//  ComparisonPart::PaintOver
+//
+//  While both strips are shown: a border around the side that has focus,
+//  and one line at the pointer's position across both strips.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ComparisonPart::PaintUnder (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
+void ComparisonPart::PaintOver (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
 {
-    if (m_session.comparison.IsComparing())
+    const InspectorView *  strips[] = { m_session.views.strip, &m_stripB };
+    const InspectorView *  focused  = strips[m_focusedSide];
+    RECT                   bounds   = focused->GetBounds();
+    float                  ring     = std::max (1.0f, m_session.scaler.ToPxf (theme.FocusRingWidthDip()));
+
+
+
+    PaintSectorsNote (painter, text, theme);
+
+    if (!m_session.comparison.IsComparing() || !m_stripB.IsVisible())
     {
-        PaintComparisonBar (painter, text, theme);
+        return;
+    }
+
+    painter.OutlineRect (static_cast<float> (bounds.left), static_cast<float> (bounds.top), static_cast<float> (bounds.right - bounds.left),
+                         static_cast<float> (bounds.bottom - bounds.top), ring, theme.FocusAccent());
+
+    //  Each strip's image name, at its right end above the bar, on a fill
+    //  that covers the strip's labels under it.
+    painter.FlushLayer();
+
+    for (int side = 0; side < 2; side++)
+    {
+        std::wstring  name   = GetImageName (side);
+        float         size   = m_session.scaler.ToPxf (InspectorView::kTextDip);
+        float         pad    = m_session.scaler.ToPxf (4.0f);
+        float         w      = 0.0f;
+        float         h      = 0.0f;
+        RECT          strip  = strips[side]->GetBounds();
+        float         x      = 0.0f;
+        float         y      = static_cast<float> (strip.top) + ring;
+
+        (void) text.MeasureStringWeighted (name.c_str(), size, DxuiTheme::kBodyFace, DxuiFontWeight::Bold, w, h);
+
+        x = static_cast<float> (strip.right) - w - pad * 3.0f;
+
+        painter.FillRect (x - pad, y, w + pad * 2.0f, h, theme.Background());
+        text.DrawString (name.c_str(), x, y, w + 1.0f, h, side == m_focusedSide ? theme.Accent() : theme.Foreground(), size, DxuiTheme::kBodyFace,
+                         DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::Bold, false);
+    }
+
+    if (m_cursorX >= 0.0f)
+    {
+        for (const InspectorView * strip : strips)
+        {
+            bounds = strip->GetBounds();
+            painter.DrawLine (m_cursorX, static_cast<float> (bounds.top), m_cursorX, static_cast<float> (bounds.bottom), m_session.scaler.ToPxf (1.0f), theme.Accent());
+        }
     }
 }
 
@@ -176,48 +201,79 @@ void ComparisonPart::PaintUnder (IDxuiPainter & painter, IDxuiTextRenderer & tex
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ComparisonPart::GetTip
+//  ComparisonPart::PaintSectorsNote
 //
-//  Each bar button's tip, or for one that is unavailable, why.
+//  The sector data infobar in its row under the comparison bar.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring ComparisonPart::GetTip (POINT pointPx, RECT & outAnchorPx) const
+void ComparisonPart::PaintSectorsNote (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
 {
-    struct ButtonTip
+    if (m_sectorsNote.IsVisible())
     {
-        const IDxuiControl  * control;
-        LPCWSTR               text;
-        LPCWSTR               whyUnavailable;
-    };
+        m_sectorsNote.Paint (painter, text, theme);
+    }
+}
 
-    const ButtonTip  tips[] =
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ComparisonPart::OnMouse
+//
+//  A press in either strip moves focus to that side, and a press anywhere
+//  else moves it to the window's image. The pointer's position in either strip
+//  is the cursor of both. Only a click on the sector data infobar is
+//  consumed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ComparisonPart::OnMouse (const DxuiMouseEvent & ev)
+{
+    RECT   boundsA  = m_session.views.strip->GetBounds();
+    RECT   boundsB  = m_stripB.GetBounds();
+    bool   isOnB    = m_stripB.IsVisible() && PtInRect (&boundsB, ev.positionDip);
+    bool   isOnA    = PtInRect (&boundsA, ev.positionDip) != FALSE;
+    float  cursor   = (isOnA || isOnB) ? static_cast<float> (ev.positionDip.x) : -1.0f;
+
+
+
+    if (m_sectorsNote.IsVisible() && m_sectorsNote.OnMouse (ev))
     {
-        { m_prevDiff,        L"Go to the previous difference",             L"There are no differences to step through" },
-        { m_nextDiff,        L"Go to the next difference",                 L"There are no differences to step through" },
-        { m_swapButton,      L"Make A the disk B is, and B the disk A is", L"B is still being read" },
-        { m_bSettingsButton, L"Give B decode settings of its own",         L"B is still being read" },
-        { m_stopButton,      L"End the comparison",                        nullptr },
-    };
-
-
-
-    std::wstring  tip;
-
-
-
-    for (const ButtonTip & entry : tips)
-    {
-        RECT  bounds = entry.control->GetBounds();
-
-        if (tip.empty() && entry.control->IsVisible() && PtInRect (&bounds, pointPx))
-        {
-            tip         = (entry.control->IsEnabled() || entry.whyUnavailable == nullptr) ? entry.text : entry.whyUnavailable;
-            outAnchorPx = bounds;
-        }
+        return true;
     }
 
-    return tip;
+    if (ev.kind == DxuiMouseEventKind::Down)
+    {
+        m_focusedSide = isOnB ? ComparisonSession::kSideB : ComparisonSession::kSideA;
+    }
+
+    m_cursorX = (ev.kind == DxuiMouseEventKind::Leave) ? -1.0f : cursor;
+
+    return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ComparisonPart::GetPrefs
+//
+//  A window maximized for a comparison is saved at the size it had before,
+//  so an inspector opened later outside a comparison isn't maximized.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ComparisonPart::GetPrefs (DiskInspectorPrefs & inOut) const
+{
+    if (m_isMaximizedHere)
+    {
+        inOut.isMaximized = false;
+    }
 }
 
 
@@ -259,7 +315,106 @@ void ComparisonPart::TakeComparison()
         m_session.isTablesDirty = true;
     }
 
+    //  The first difference is selected once the first result arrives.
+    if (!m_isFirstShown && m_session.comparison.HasResult() && !m_session.comparison.GetListed().empty())
+    {
+        m_isFirstShown = true;
+        StepDifference (1);
+    }
+
+    DefaultFilesOverlay();
     CheckComparedSources();
+    UpdateSectorsNote();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ComparisonPart::UpdateSectorsNote
+//
+//  Once per comparison of a sector image with a nibble image, an infobar
+//  docked under the comparison bar for the default duration: only sector
+//  data is compared. The window is laid out again whenever it appears or
+//  goes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ComparisonPart::UpdateSectorsNote()
+{
+    int64_t           now         = static_cast<int64_t> (GetTickCount64());
+    const DiskCopy  * copies[]    = { m_session.context.hasDisk ? m_session.analysis.copy.get() : nullptr, m_session.comparison.GetB().copy.get() };
+    bool              isSector[2] = {};
+    bool              wasShown    = m_sectorsNote.IsVisible();
+    int               side        = 0;
+
+
+
+    if (!m_session.comparison.IsComparing())
+    {
+        m_sectorsNote.Dismiss();
+    }
+
+    if (m_session.comparison.IsComparing() && !m_isSectorsNoted && m_session.comparison.HasResult() && m_session.comparison.GetResult().isSectorsOnly && copies[0] != nullptr && copies[1] != nullptr)
+    {
+        for (side = 0; side < 2; side++)
+        {
+            isSector[side] = copies[side]->format == DiskFormat::Dsk || copies[side]->format == DiskFormat::Do || copies[side]->format == DiskFormat::Po;
+        }
+
+        m_isSectorsNoted = true;
+
+        if (isSector[0] != isSector[1])
+        {
+            std::wstring  extension = std::filesystem::path (GetPath (isSector[0] ? 0 : 1)).extension().wstring();
+
+            std::transform (extension.begin(), extension.end(), extension.begin(), ::towlower);
+
+            m_sectorsNote.SetSeverity    (DxuiInfoBar::Severity::Info);
+            m_sectorsNote.SetDurationMs  (std::max (s_kSectorsNoteMs, DxuiInfoBar::ResolveDefaultDurationMs()));
+            m_sectorsNote.SetDismissible (true);
+            m_sectorsNote.SetOnDismiss   ([this] () { m_sectorsNote.Dismiss(); m_host.Relayout(); });
+            m_sectorsNote.Show           (std::format (L"Comparing sector data only because {} files do not contain sync, gaps, volume numbers, or timing information.", extension), now);
+        }
+    }
+
+    m_sectorsNote.Tick (now);
+
+    if (m_sectorsNote.IsVisible() != wasShown)
+    {
+        m_host.Relayout();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ComparisonPart::DefaultFilesOverlay
+//
+//  A comparison turns the Files overlay on once either image has a
+//  recognized file system. After that, the overlay is on or off as the user sets it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ComparisonPart::DefaultFilesOverlay()
+{
+    const vector<FileMap> &  mapsB  = m_session.comparison.GetB().fileMaps;
+    const FileMap *          mapA   = m_session.GetFileMap();
+    bool                     hasFsA = mapA != nullptr && mapA->notMapped == NotMappedReason::None;
+    bool                     hasFsB = !mapsB.empty() && mapsB.front().notMapped == NotMappedReason::None;
+
+
+
+    if (m_session.comparison.IsComparing() && !m_isFilesDefaulted && (hasFsA || hasFsB))
+    {
+        m_session.context.isFilesOverlay = true;
+        m_isFilesDefaulted               = true;
+    }
 }
 
 
@@ -341,6 +496,36 @@ void ComparisonPart::EndComparison (const std::wstring & why)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ComparisonPart::GetFileMapB
+//
+//  B's file map for the file system A's Files overlay uses, so the overlay
+//  colors B's platter the same way. Falls back to B's first map.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const FileMap * ComparisonPart::GetFileMapB() const
+{
+    const vector<FileMap> &  mapsA = m_session.analysis.fileMaps;
+    const vector<FileMap> &  mapsB = m_session.comparison.GetB().fileMaps;
+    const FileMap *          mapA  = m_session.context.fileMap;
+    size_t                   index = 0;
+
+
+
+    if (mapA != nullptr && mapA >= mapsA.data() && mapA < mapsA.data() + mapsA.size())
+    {
+        index = static_cast<size_t> (mapA - mapsA.data());
+    }
+
+    return mapsB.empty() ? nullptr : &mapsB[std::min (index, mapsB.size() - 1)];
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ComparisonPart::SyncSideB
 //
 //  Once a frame while comparing: B's view of the selected quarter track,
@@ -362,27 +547,69 @@ void ComparisonPart::SyncSideB()
 
 
 
-    m_session.contextB.palette      = m_session.context.palette;
-    m_session.contextB.isTimingMode = m_session.context.isTimingMode;
-    m_session.contextB.timingRange  = m_session.context.timingRange;
-    m_session.contextB.hasDisk      = isShown;
-    m_session.contextB.analysis     = &b;
-    m_session.contextB.comparison   = m_session.context.comparison;
+    m_session.contextB.palette        = m_session.context.palette;
+    m_session.contextB.isTimingMode   = m_session.context.isTimingMode;
+    m_session.contextB.timingRange    = m_session.context.timingRange;
+    m_session.contextB.hasDisk        = isShown;
+    m_session.contextB.analysis       = &b;
+    m_session.contextB.comparison     = m_session.context.comparison;
+    m_session.contextB.isDiffsOverlay = m_session.context.isDiffsOverlay;
+    m_session.contextB.isFilesOverlay = m_session.context.isFilesOverlay;
+    m_session.contextB.fileMap        = GetFileMapB();
 
     if (isShown)
     {
         if (m_modelBDisk != b.mediaId)
         {
             m_session.modelB.SetDisk (b.mediaId);
-            m_modelBDisk = b.mediaId;
-            m_linkStartB = -1.0;
+            m_modelBDisk  = b.mediaId;
+            m_modelBTrack = nullptr;
+            m_linkStartB  = -1.0;
+            m_linkedQtB   = -1;
+            m_session.modelB.SetAnalysis (&b);
         }
 
-        m_session.modelB.SetAnalysis (&b);
+        //  B's platter turns with A's, so sector 0 sits at the same angle on
+        //  both. Off a drive, neither turns.
+        m_session.modelB.SetRotation (m_session.model.GetRotation());
 
-        if (m_session.modelB.GetQuarterTrack() != qt)
+        //  A follows B to a track selected on B's platter, and B's selection
+        //  leads. Otherwise B follows A to a new track, and A's selection
+        //  leads: the selection that comes with the new track on B is not
+        //  one made on B.
+        if (m_session.modelB.GetQuarterTrack() != qt && m_linkedQtB >= 0 && m_session.modelB.GetQuarterTrack() != m_linkedQtB)
+        {
+            m_session.model.SelectQuarterTrack (m_session.modelB.GetQuarterTrack());
+            m_session.model.StartFlight (InspectorMarquee::GetClockMs());
+            qt            = m_session.model.GetQuarterTrack();
+            trackA        = m_session.model.GetTrack();
+            m_modelBTrack = m_session.modelB.GetTrack();
+            m_linkedSecA  = m_session.model.GetSectorIndex();
+            m_linkedSelA  = { m_session.model.GetFirstNibble(), m_session.model.GetNibbleCount() };
+            m_linkedSecB  = -2;
+            m_linkedSelB  = { -2, -2 };
+            m_host.OnSelection();
+        }
+        else if (m_session.modelB.GetQuarterTrack() != qt)
         {
             m_session.modelB.SelectQuarterTrack (qt);
+            m_session.modelB.StartFlight (InspectorMarquee::GetClockMs());
+            m_modelBTrack = m_session.modelB.GetTrack();
+            m_linkedSecB  = m_session.modelB.GetSectorIndex();
+            m_linkedSelB  = { m_session.modelB.GetFirstNibble(), m_session.modelB.GetNibbleCount() };
+            m_linkedSecA  = -2;
+            m_linkedSelA  = { -2, -2 };
+        }
+
+        m_linkedQtB = m_session.modelB.GetQuarterTrack();
+
+        //  Only when B's analysis of the track changes: taking it again
+        //  every frame would select B's first sector whenever B has nothing
+        //  selected, as when it lacks A's sector, and A would follow.
+        if (m_session.modelB.GetTrack() != m_modelBTrack)
+        {
+            m_session.modelB.SetAnalysis (&b);
+            m_modelBTrack = m_session.modelB.GetTrack();
         }
 
         trackB = m_session.modelB.GetTrack();
@@ -391,13 +618,15 @@ void ComparisonPart::SyncSideB()
     if (trackA != m_diffsOfA || trackB != m_diffsOfB)
     {
         m_nibbleDiffs.clear();
-        m_bOffset = 0.0;
+        m_bOffset  = 0.0;
+        m_rotation = 0;
 
         if (trackA != nullptr && trackB != nullptr && !trackA->framed.nibbles.empty() && !trackB->framed.nibbles.empty())
         {
             DiskComparer::ListNibbles (*trackA, *trackB, qt, m_nibbleDiffs);
 
-            rotation  = DiskComparer::Align (*trackA, *trackB);
+            rotation   = DiskComparer::Align (*trackA, *trackB);
+            m_rotation = rotation;
             m_bOffset = TrackAnalyzer::GetAngle (*trackB, trackB->framed.nibbles[static_cast<size_t> (rotation) % trackB->framed.nibbles.size()].startCell) -
                         TrackAnalyzer::GetAngle (*trackA, trackA->framed.nibbles[0].startCell);
         }
@@ -408,6 +637,7 @@ void ComparisonPart::SyncSideB()
     }
 
     m_session.context.trackB       = trackB;
+    m_session.contextB.trackB      = trackA;   // the other image's track, for B's platter
     m_session.context.nibbleDiffs  = (trackB != nullptr) ? &m_nibbleDiffs : nullptr;
     m_session.contextB.nibbleDiffs = m_session.context.nibbleDiffs;
 
@@ -426,9 +656,203 @@ void ComparisonPart::SyncSideB()
 
         m_linkStartB = m_session.modelB.GetStripStart();
         m_linkSpanB  = m_session.modelB.GetStripSpan();
+
+        LinkSelections (trackA, trackB);
+    }
+
+    //  The view Back or Forward set, once B has followed the selection it
+    //  restored, which starts a flight on B.
+    if (m_session.hasPendingView)
+    {
+        m_session.GetActiveModel().SetView (m_session.pendingView);
+        m_session.hasPendingView = false;
     }
 
     m_stripB.SetVisible (isShown);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ComparisonPart::LinkSelections
+//
+//  A run of nibbles selected in either strip is selected in the other at
+//  the aligned nibbles, the strip changed since the last frame leading.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ComparisonPart::LinkSelections (const TrackAnalysis * trackA, const TrackAnalysis * trackB)
+{
+    InspectorViewModel &  a      = m_session.model;
+    InspectorViewModel &  b      = m_session.modelB;
+    int                   qt     = a.GetQuarterTrack();
+    int                   sizeA  = (trackA != nullptr) ? static_cast<int> (trackA->framed.nibbles.size()) : 0;
+    int                   sizeB  = (trackB != nullptr) ? static_cast<int> (trackB->framed.nibbles.size()) : 0;
+    std::pair<int, int>   selA   = { a.GetFirstNibble(), a.GetNibbleCount() };
+    std::pair<int, int>   selB   = { b.GetFirstNibble(), b.GetNibbleCount() };
+    bool                  isB    = false;
+    int                   sector = -1;
+
+
+
+    //  A selection cleared on either side is cleared on the other.
+    if (IsCleared (b, m_linkedSecB, m_linkedSelB))
+    {
+        a.ClearSelection();
+        isB = true;
+    }
+    else if (IsCleared (a, m_linkedSecA, m_linkedSelA))
+    {
+        b.ClearSelection();
+    }
+
+    //  The selected sector, by its number, the side changed since the last
+    //  frame leading. A side without that sector has nothing selected, so no
+    //  other sector looks like the match. A run of nibbles is linked by its
+    //  nibbles below instead: selecting the whole sector on the other side
+    //  would move both strips to the sector's start.
+    if (trackA != nullptr && trackB != nullptr && b.GetSectorIndex() != m_linkedSecB && b.GetSector() != nullptr && b.GetNibbleCount() == 0)
+    {
+        sector = FindSector (*trackA, b.GetSector()->sector);
+
+        if (sector >= 0)
+        {
+            a.SelectSector (qt, sector);
+        }
+        else
+        {
+            a.ClearSelection();
+        }
+
+        isB = true;
+    }
+    else if (trackA != nullptr && trackB != nullptr && a.GetSectorIndex() != m_linkedSecA && a.GetSector() != nullptr && a.GetNibbleCount() == 0)
+    {
+        sector = FindSector (*trackB, a.GetSector()->sector);
+
+        if (sector >= 0)
+        {
+            b.SelectSector (qt, sector);
+            b.StartFlight (InspectorMarquee::GetClockMs());
+        }
+        else
+        {
+            b.ClearSelection();
+        }
+    }
+
+    if (sizeA > 0 && sizeB > 0 && selB != m_linkedSelB && selB.second > 0)
+    {
+        a.SelectNibbles (qt, ((selB.first - m_rotation) % sizeA + sizeA) % sizeA, std::min (selB.second, sizeA));
+        isB = true;
+    }
+    else if (sizeA > 0 && sizeB > 0 && selA != m_linkedSelA && selA.second > 0)
+    {
+        b.SelectNibbles (qt, (selA.first + m_rotation) % sizeB, std::min (selA.second, sizeB));
+        b.StartFlight (InspectorMarquee::GetClockMs());
+    }
+
+    //  Recorded after the nibbles are linked: a sector that linking the
+    //  nibbles selects on the other side is not a selection made there.
+    m_linkedSecA = a.GetSectorIndex();
+    m_linkedSecB = b.GetSectorIndex();
+    m_linkedSelA = { a.GetFirstNibble(), a.GetNibbleCount() };
+    m_linkedSelB = { b.GetFirstNibble(), b.GetNibbleCount() };
+
+    //  A selection made on B's strip is shown on A's views, and the platter
+    //  flies to it as it does for one made on A's strip.
+    if (isB)
+    {
+        m_linkedSecA = a.GetSectorIndex();
+        m_host.OnSelection();
+        a.StartFlight (InspectorMarquee::GetClockMs());
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ComparisonPart::ShowSelectionOnStrip
+//
+//  The strip centered on the selection, zoomed so it fills kStripFill of
+//  the strip, but no further in than the mouse wheel zooms.
+//  B's strip follows A's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ComparisonPart::ShowSelectionOnStrip()
+{
+    InspectorViewModel &  a     = m_session.model;
+    double                end   = 0;
+    double                start = a.GetSelectionTurn (end);
+    double                span  = 0;
+
+
+
+    if (start < 0)
+    {
+        return;
+    }
+
+    end  = (end < start) ? end + 1.0 : end;
+    span = std::max ((end - start) / s_kStripFill, m_session.views.strip->GetMinSpan());
+    a.SetStrip ((start + end) / 2 - span / 2, span);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ComparisonPart::IsCleared
+//
+//  Whether a side has nothing selected now and had a sector or nibbles
+//  selected when the views were last linked.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ComparisonPart::IsCleared (const InspectorViewModel & model, int linkedSector, const std::pair<int, int> & linkedNibbles)
+{
+    bool  isEmpty = model.GetSectorIndex() < 0 && model.GetNibbleCount() == 0;
+    bool  wasSet  = linkedSector >= 0 || linkedNibbles.second > 0;
+
+
+
+    return isEmpty && wasSet;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ComparisonPart::FindSector
+//
+//  The index of the track's sector with this number, or -1.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int ComparisonPart::FindSector (const TrackAnalysis & track, int sector)
+{
+    int  found = -1;
+    int  i     = 0;
+
+
+
+    for (i = 0; found < 0 && i < static_cast<int> (track.sectors.size()); i++)
+    {
+        found = (track.sectors[i].sector == sector) ? i : -1;
+    }
+
+    return found;
 }
 
 
@@ -448,14 +872,16 @@ void ComparisonPart::SyncSideB()
 
 void ComparisonPart::OpenCompare()
 {
-    HRESULT                   hr      = S_OK;
+    HRESULT                   hr          = S_OK;
     CompareDialog             dialog;
     DxuiWindow::CreateParams  params;
-    ComparisonSource          b       = m_session.comparison.IsComparing() ? m_session.comparison.GetSourceB() : ComparisonSource { ComparisonSourceKind::ImageFile, 0 };
+    bool                      isVersioned = m_session.host->GetDriveCount() > 0 || m_session.host->IsChangedSinceOpened();
+    ComparisonSource          b           = m_session.comparison.IsComparing() ? m_session.comparison.GetSourceB() : CompareDialog::GetDefaultB (m_session.sourceA, m_lastImagePath, isVersioned);
 
 
 
-    dialog.Configure (m_session.theme, m_session.host->GetDriveCount(), m_session.sourceA, b);
+    dialog.Configure      (m_session.theme, m_session.host->GetDriveCount(), m_session.sourceA, b, isVersioned);
+    dialog.SetHostDialogs (m_session.dialogs);
 
     params.title                    = L"Compare with";
     params.hInstance                = GetModuleHandle (nullptr);
@@ -473,6 +899,14 @@ void ComparisonPart::OpenCompare()
     dialog.SetTheme (m_session.theme);
     dialog.ShowModalDialog (IDOK);
     BAIL_OUT_IF (!dialog.IsChosen(), S_OK);
+
+    for (int side : { ComparisonSession::kSideA, ComparisonSession::kSideB })
+    {
+        if (dialog.GetSource (side).kind == ComparisonSourceKind::ImageFile)
+        {
+            m_lastImagePath = dialog.GetSource (side).path;
+        }
+    }
 
     StartComparison (dialog.GetSource (ComparisonSession::kSideA), dialog.GetSource (ComparisonSession::kSideB));
 
@@ -519,8 +953,18 @@ void ComparisonPart::StartComparison (const ComparisonSource & a, const Comparis
 
 
 
-    m_session.sourceA = a;
-    m_diffIndex       = -1;
+    if (!m_session.comparison.IsComparing())
+    {
+        MaximizeForCompare();
+    }
+
+    m_session.sourceA                = a;
+    m_session.context.isDiffsOverlay = true;
+    m_diffIndex                      = -1;
+    m_focusedSide                    = ComparisonSession::kSideA;
+    m_isFilesDefaulted               = false;
+    m_isFirstShown                   = false;
+    m_isSectorsNoted                 = false;
 
     m_session.comparison.Begin (a, b, !isSame && !isWindowA, m_session.analysis.settings, *m_session.host);
 
@@ -556,7 +1000,10 @@ void ComparisonPart::StopComparing()
     m_session.context.comparison = nullptr;
     m_session.context.analysisB  = nullptr;
     m_diffIndex                  = -1;
+    m_cursorX                    = -1.0f;
     m_session.isTablesDirty      = true;
+
+    RestoreAfterCompare();
 
     if (!isOwn)
     {
@@ -572,35 +1019,51 @@ void ComparisonPart::StopComparing()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ComparisonPart::SwapSides
+//  ComparisonPart::MaximizeForCompare
 //
-//  "Swap A and B": the views switch to what was B, and its rings are built anew.
+//  A comparison has two of everything on screen, so the window is maximized while
+//  it lasts. A window that was maximized already is left as it is.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ComparisonPart::SwapSides()
+void ComparisonPart::MaximizeForCompare()
 {
-    int  slot = 0;
+    HWND  hwnd = m_host.GetOwnerHwnd();
 
 
 
-    m_session.comparison.Swap (m_session.analysis, m_session.scheduler, m_session.sourceA);
-
-    m_session.context.hasDisk = m_session.analysis.copy != nullptr;
-    m_session.model.SetDisk     (m_session.analysis.mediaId);
-    m_session.model.SetAnalysis (m_session.context.hasDisk ? &m_session.analysis : nullptr);
-    m_session.levels.fill (nullptr);
-    m_session.timingLevels.fill (nullptr);
-    m_session.edgeLevels.fill (nullptr);
-    m_session.changedSlots.clear();
-
-    for (slot = 0; slot < static_cast<int> (m_session.analysis.tracks.size()); slot++)
+    if (hwnd != nullptr && !IsZoomed (hwnd))
     {
-        m_session.changedSlots.insert (slot);
+        ShowWindow (hwnd, SW_MAXIMIZE);
+        m_isMaximizedHere = true;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ComparisonPart::RestoreAfterCompare
+//
+//  The window returns to its size from before the comparison, unless the
+//  user restored or resized it in the meantime.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ComparisonPart::RestoreAfterCompare()
+{
+    HWND  hwnd = m_host.GetOwnerHwnd();
+
+
+
+    if (m_isMaximizedHere && hwnd != nullptr && IsZoomed (hwnd))
+    {
+        ShowWindow (hwnd, SW_RESTORE);
     }
 
-    m_diffIndex             = -1;
-    m_session.isTablesDirty = true;
+    m_isMaximizedHere = false;
 }
 
 
@@ -626,7 +1089,7 @@ void ComparisonPart::OpenBSettings()
 
     dialog.Configure (m_session.theme, m_session.comparison.GetB().settings, m_session.model.GetQuarterTrack() / DiskImage::kQuarterTracksPerWholeTrack);
 
-    params.title                    = L"B's decode settings";
+    params.title                    = L"Decode settings for " + GetImageName (ComparisonSession::kSideB);
     params.hInstance                = GetModuleHandle (nullptr);
     params.ownerHwnd                = m_host.GetOwnerHwnd();
     params.initialSizeDip           = DecodeSettingsDialog::kSizeDip;
@@ -697,7 +1160,9 @@ void ComparisonPart::SelectDifference (const Difference & difference)
 {
     const TrackAnalysis *  track  = nullptr;
     const FileMap *        map    = m_session.GetFileMap();
+    const TrackAnalysis *  trackB = nullptr;
     int                    sector = -1;
+    int                    orphan = -1;
     int                    file   = -1;
     size_t                 i      = 0;
 
@@ -715,16 +1180,64 @@ void ComparisonPart::SelectDifference (const Difference & difference)
             sector = (track->sectors[i].sector == difference.sector) ? static_cast<int> (i) : -1;
         }
 
-        if (difference.firstNibbleA >= 0 && difference.nibbleCountA > 0)
+        //  A sector this image lacks: its data field with no address field,
+        //  when one is most likely that sector.
+        if (track != nullptr && sector < 0 && difference.sector >= 0)
         {
-            m_session.model.SelectNibbles (difference.quarterTrack, difference.firstNibbleA, difference.nibbleCountA);
+            for (int f : OrphanFields::Find (*track))
+            {
+                orphan = (orphan < 0 && OrphanFields::GuessSector (*track, f) == difference.sector) ? f : orphan;
+            }
+        }
+
+        //  Nibbles only in the other image select the nibble they come before
+        //  on A, and themselves on B, so B's platter frames all of them.
+        if (difference.firstNibbleA >= 0)
+        {
+            m_session.model.SelectNibbles (difference.quarterTrack, difference.firstNibbleA, std::max (difference.nibbleCountA, 1));
+
+            if (difference.nibbleCountA == 0 && difference.nibbleCountB > 0 && difference.firstNibbleB >= 0)
+            {
+                m_session.modelB.SelectQuarterTrack (difference.quarterTrack);
+                m_session.modelB.SelectNibbles (difference.quarterTrack, difference.firstNibbleB, difference.nibbleCountB);
+                m_session.modelB.StartFlight (InspectorMarquee::GetClockMs());
+            }
         }
         else if (sector >= 0)
         {
             m_session.model.SelectSector (difference.quarterTrack, sector);
+
+            //  Changed bytes select the span from the first to the last of
+            //  them, so the platter zooms to them rather than the sector.
+            if (difference.kind == DifferenceKind::SectorBytes && difference.lastOffset >= difference.firstOffset)
+            {
+                m_session.model.SelectBytes (difference.firstOffset, difference.lastOffset - difference.firstOffset + 1, false);
+            }
+        }
+        else if (orphan >= 0)
+        {
+            m_session.model.SelectNibbles (difference.quarterTrack, track->fields[static_cast<size_t> (orphan)].firstNibble, track->fields[static_cast<size_t> (orphan)].nibbleCount);
+        }
+        else if (difference.sector >= 0)
+        {
+            //  Neither: the other image's sector, which A's views follow.
+            m_session.modelB.SelectQuarterTrack (difference.quarterTrack);
+            trackB = m_session.modelB.GetTrack();
+
+            for (i = 0; trackB != nullptr && i < trackB->sectors.size(); i++)
+            {
+                if (trackB->sectors[i].sector == difference.sector)
+                {
+                    m_session.modelB.SelectSector (difference.quarterTrack, static_cast<int> (i));
+                    m_session.views.sectors->SelectSectorB (static_cast<int> (i));
+                    break;
+                }
+            }
         }
 
         m_host.OnSelection();
+        m_session.model.StartFlight (InspectorMarquee::GetClockMs());
+        ShowSelectionOnStrip();
     }
     else if (!difference.path.empty() && map != nullptr)
     {
@@ -752,36 +1265,39 @@ void ComparisonPart::SelectDifference (const Difference & difference)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ComparisonPart::PaintComparisonBar
+//  ComparisonPart::GetPath
 //
-//  A's and B's sources and the names of their files (FR-121), with the reason
-//  a side could not be read in place of its file's name.
+//  The full path of a side's image, or its source's path before it is
+//  read; empty for a drive whose disk isn't read yet.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ComparisonPart::PaintComparisonBar (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
+std::wstring ComparisonPart::GetPath (int side) const
 {
-    float             margin = m_session.scaler.ToPxf (static_cast<float> (InspectorMetrics::kMarginDip));
-    float             left   = static_cast<float> (m_barPx.left) + margin;
-    float             right  = static_cast<float> (m_prevDiff->GetBounds().left) - margin;
-    float             half   = std::max (0.0f, (right - left) / 2.0f);
-    float             height = static_cast<float> (m_barPx.bottom - m_barPx.top);
-    const DiskCopy  * copyB  = m_session.comparison.GetB().copy.get();
-    bool              isFile = m_session.host->GetDriveCount() == 0;
-    std::wstring      nameB  = (copyB != nullptr) ? std::filesystem::path (TextEncoding::Utf8ToWide (copyB->fileName)).filename().wstring() : std::wstring();
-    std::wstring   sideA  = std::format (L"A  {}  {}  {}", ComparisonText::FormatSource (m_session.comparison.GetSourceA(), isFile), s_kpszMiddleDot,
-                                         m_session.context.hasDisk ? m_session.GetFileName() : m_session.comparison.GetAError());
-    std::wstring   sideB  = std::format (L"B  {}  {}  {}", ComparisonText::FormatSource (m_session.comparison.GetSourceB(), isFile), s_kpszMiddleDot,
-                                         m_session.comparison.GetBError().empty() ? (nameB.empty() ? std::wstring (s_kpszAnalyzing) : nameB) : m_session.comparison.GetBError());
+    const DiskCopy *          copy   = (side == ComparisonSession::kSideA) ? (m_session.context.hasDisk ? m_session.analysis.copy.get() : nullptr)
+                                                                          : m_session.comparison.GetB().copy.get();
+    const ComparisonSource &  source = (side == ComparisonSession::kSideA) ? m_session.comparison.GetSourceA() : m_session.comparison.GetSourceB();
 
 
 
-    painter.FillRect (static_cast<float> (m_barPx.left), static_cast<float> (m_barPx.top), static_cast<float> (m_barPx.right - m_barPx.left), height,
-                      theme.SelectionBackground());
+    return (copy != nullptr && !copy->fileName.empty()) ? TextEncoding::Utf8ToWide (copy->fileName) : source.path;
+}
 
-    text.DrawString (sideA.c_str(), left, static_cast<float> (m_barPx.top), half, height, theme.Foreground(), m_session.scaler.ToPxf (InspectorView::kTextDip),
-                     DxuiTheme::kBodyFace, DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
-    text.DrawString (sideB.c_str(), left + half, static_cast<float> (m_barPx.top), half, height,
-                     m_session.comparison.GetBError().empty() ? theme.Foreground() : theme.ErrorForeground(), m_session.scaler.ToPxf (InspectorView::kTextDip),
-                     DxuiTheme::kBodyFace, DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ComparisonPart::GetImageName
+//
+//  A side's name in the comparison's text: from the result once there is
+//  one, and from DiskComparer::GetSideNames before.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring ComparisonPart::GetImageName (int side) const
+{
+    return m_session.comparison.HasResult() ? m_session.comparison.GetResult().names.Get (side)
+                                            : DiskComparer::GetSideNames (GetPath (ComparisonSession::kSideA), GetPath (ComparisonSession::kSideB)).Get (side);
 }

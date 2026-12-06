@@ -74,6 +74,26 @@ public:
     }
 
 
+    //  Every chip's build, with faults and without, ends below the shim's
+    //  copy of the zero page.
+    TEST_METHOD (EveryChipsProgram_EndsBelowTheZeroPageSave)
+    {
+        for (LinkChip chip : { LinkChip::Acia, LinkChip::W5100, LinkChip::Cassette, LinkChip::Network })
+        {
+            for (bool faults : { false, true })
+            {
+                std::vector<Byte>  bytes;
+                std::string        errors;
+                HRESULT            hr = LinkProgram::AssembleProgram (bytes, errors, chip, faults);
+
+                Assert::IsTrue (SUCCEEDED (hr), TextEncoding::NarrowToWide (errors).c_str());
+                Assert::IsTrue (LinkProgram::kProgramAddress + bytes.size() <= LinkProgram::kZeroPageSave,
+                                std::format (L"chip {}, faults {}: ends at ${:04X}", (int) chip, faults, LinkProgram::kProgramAddress + bytes.size()).c_str());
+            }
+        }
+    }
+
+
     //  The cassette build, in its debug form too, ends below the shim's copy
     //  of the zero page, as the other builds do.
     TEST_METHOD (TheCassetteProgram_Assembles)
@@ -93,19 +113,70 @@ public:
 
 
     //  CASSOLINK: the installer at $2000, the driver after it within its
-    //  two pages, and the relocation list after the driver.
-    TEST_METHOD (TheVirtualDrive_Assembles_WithTheDriverInItsTwoPages)
+    //  four pages, and the relocation list after the driver.
+    TEST_METHOD (TheVirtualDrive_Assembles_WithTheDriverInItsFourPages)
     {
         std::vector<Byte>  file;
         std::string        errors;
-        Byte               control = 0;
+        LinkShimOptions    options;
         HRESULT            hr      = S_OK;
 
-        Assert::IsTrue (LinkProgram::GetSpeedControl (115200, control));
-
-        hr = LinkProgram::BuildVirtualDrive (control, file, errors);
+        hr = LinkProgram::BuildVirtualDrive (options, file, errors);
         Assert::IsTrue (SUCCEEDED (hr), TextEncoding::NarrowToWide (errors).c_str());
         Assert::IsTrue (file.size() > LinkProgram::kDriverLimit);
+    }
+
+
+
+
+    //  The Uthernet II build fits the same pages.
+    TEST_METHOD (TheVirtualDrive_ForAW5100_Assembles)
+    {
+        std::vector<Byte>  file;
+        std::string        errors;
+        LinkShimOptions    options;
+        HRESULT            hr      = S_OK;
+
+        options.chip            = LinkChip::W5100;
+        options.slot            = 3;
+        options.network.address = { 192, 168, 1, 50 };
+
+        hr = LinkProgram::BuildVirtualDrive (options, file, errors);
+        Assert::IsTrue (SUCCEEDED (hr), TextEncoding::NarrowToWide (errors).c_str());
+        Assert::IsTrue (std::search (file.begin(), file.end(), options.network.address.begin(), options.network.address.end()) != file.end(), L"the card's address in the installer");
+    }
+
+
+
+
+    //  A Wi-Fi modem's build has the dial command in the driver.
+    TEST_METHOD (TheVirtualDrive_ForAWifiModem_HasTheDialCommand)
+    {
+        std::vector<Byte>  file;
+        std::string        errors;
+        LinkShimOptions    options;
+        HRESULT            hr      = S_OK;
+
+        options.dial = "ATDT pc.local:6502";
+
+        hr = LinkProgram::BuildVirtualDrive (options, file, errors);
+        Assert::IsTrue (SUCCEEDED (hr), TextEncoding::NarrowToWide (errors).c_str());
+        Assert::IsTrue (std::search (file.begin(), file.end(), options.dial.begin(), options.dial.end()) != file.end());
+    }
+
+
+
+
+    //  Only a 6551 and a W5100 have a driver.
+    TEST_METHOD (TheVirtualDrive_ForTheNetworkShim_IsNotSupported)
+    {
+        std::vector<Byte>  file;
+        std::string        errors;
+        LinkShimOptions    options;
+
+        options.chip = LinkChip::Network;
+
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED), LinkProgram::BuildVirtualDrive (options, file, errors));
     }
 
 
@@ -138,12 +209,12 @@ public:
 
         Assert::IsTrue (SUCCEEDED (hr));
 
-        at = FindReady (bytes, 0x0B);
-        Assert::IsTrue (at + 12 <= bytes.size());
+        at = FindReady (bytes, 0x27);
+        Assert::IsTrue (at + 44 <= bytes.size());
         Assert::AreEqual<int> (LinkProgram::kProgramVersion & 0xFF, bytes[at + 5]);
         Assert::AreEqual<int> (LinkProgram::kProgramVersion >> 8,   bytes[at + 6]);
         Assert::AreEqual<int> (LinkProgram::kShimVersion,           bytes[at + 7]);
-        Assert::AreEqual<int> (11, bytes[at + 1], L"versions, the drives, the ROM's five identification bytes and the program's CRC, set at startup with the EOR");
+        Assert::AreEqual<int> (39, bytes[at + 1], L"versions, the drives, the ROM's five identification bytes, the program's CRC and each slot's firmware bytes, set at startup with the EOR");
     }
 
 
@@ -166,8 +237,8 @@ public:
         Assert::AreEqual<int> (LinkProgram::kShimVersion | LinkProgram::kW5100ReadyFlag, shim[at + 7]);
         Assert::AreEqual<int> (CassoLinkCodec::ComputeEor (std::span<const Byte> (shim).subspan (at + 5, 4)), shim[at + 9]);
 
-        at = FindReady (program, 0x0B);
-        Assert::IsTrue (at + 12 <= program.size());
+        at = FindReady (program, 0x27);
+        Assert::IsTrue (at + 44 <= program.size());
         Assert::AreEqual<int> (LinkProgram::kShimVersion | LinkProgram::kW5100ReadyFlag, program[at + 7]);
     }
 
@@ -311,9 +382,9 @@ public:
     //  changed with no new version fails here.
     TEST_METHOD (Program_ChangesOnlyWithANewVersion)
     {
-        static constexpr Word      s_kHashedVersion = 105;
-        static constexpr uint64_t  s_kAciaHash      = 0xB2905DF753CC45C2;
-        static constexpr uint64_t  s_kW5100Hash     = 0x0E1BDB6E21FD4993;
+        static constexpr Word      s_kHashedVersion = 123;
+        static constexpr uint64_t  s_kAciaHash      = 0x14D00CB4634AECCC;
+        static constexpr uint64_t  s_kW5100Hash     = 0xBF7127663561BEF9;
 
         std::vector<Byte>  acia;
         std::vector<Byte>  w5100;

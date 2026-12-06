@@ -59,6 +59,7 @@ namespace DebuggerTests
 
             ran.push_back (Ran { line, mode, budget, client, overwrite });
             reply.command = line;
+            reply.text    = output;
 
             if (startsRun)
             {
@@ -96,6 +97,14 @@ namespace DebuggerTests
         ChannelHello GetInstance() const override
         {
             return instance;
+        }
+
+        std::vector<std::string>  console;
+        std::vector<std::string>  output;     // the text each line's reply has
+
+        void WriteConsole (const std::vector<std::string> & lines) override
+        {
+            console.insert (console.end(), lines.begin(), lines.end());
         }
     };
 
@@ -949,6 +958,42 @@ namespace DebuggerTests
             Assert::AreEqual ((size_t) 2, runner.ran.size());
             Assert::IsTrue   (runner.ran[0].overwrite);
             Assert::IsFalse  (runner.ran[1].overwrite);
+        }
+
+
+
+        //  An MCP client's calls are logged in the console with the lines they
+        //  ran and their output, except a line sent with "log":false. Lines
+        //  from a client that sent no call aren't logged.
+        TEST_METHOD (AnMcpClientsCallsAreLoggedInTheConsole)
+        {
+            InMemoryPipeTransport  transport;
+            RecordingRunner        runner;
+            DebugChannelServer     server (transport, runner);
+            ChannelConnectionId    mcp    = 0;
+            ChannelConnectionId    other  = 0;
+
+
+
+            Assert::AreEqual (S_OK, server.Open());
+
+            mcp   = transport.Connect();
+            other = transport.Connect();
+            runner.output = { "A=41" };
+
+            transport.Send (other, Command ("R", 1));
+            transport.Send (mcp,   R"({"type":"hello","id":2,"client":"Claude","protocol":1})");
+            transport.Send (mcp,   R"({"type":"mcpCall","id":3,"tool":"set_registers","arguments":{"a":"41"}})");
+            transport.Send (mcp,   Command ("R A 41", 4));
+            transport.Send (mcp,   R"({"type":"command","id":5,"line":"PASTE","log":false})");
+            server.Pump();
+
+            Assert::AreEqual ((size_t) 3, runner.console.size(), L"the call, its line and the line's output");
+            Assert::AreEqual (std::string (R"([Claude] set_registers {"a":"41"})"), runner.console[0]);
+            Assert::AreEqual (std::string ("MCP> R A 41"),                          runner.console[1]);
+            Assert::AreEqual (std::string ("        A=41"),                         runner.console[2]);
+            Assert::AreEqual (std::string ("reply"), TypeOf (RecordAt (transport, mcp, 1)), L"a reply to the call");
+            Assert::AreEqual ((size_t) 3, runner.ran.size(), L"the call runs nothing");
         }
     };
 }

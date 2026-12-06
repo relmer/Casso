@@ -35,7 +35,7 @@ public:
 
     static BlockFileSystem  Detect (const BlockImage & image);
 
-    static void  Build    (const BlockImage & image, BlockMap & outMap);
+    static void  Build    (const BlockImage & image, BlockMap & outMap, const BlockMapProgress & progress = {});
     static void  Annotate (const BlockMap & map, uint32_t block, BlockBytes bytes, vector<BlockField> & outFields);
 
     //  The roles from a report whose units are the map's blocks, or for HFS
@@ -47,6 +47,7 @@ public:
 
 private:
     static HRESULT   BuildProDosReport (const BlockImage & image, VolumeIntegrityReport & outReport);
+    static void      ReportWalked      (const BlockMapProgress & progress, const BlockMap & map) { if (progress) { progress (map); } }
     static uint32_t  GetUnit           (const BlockMap & map, uint32_t block);
     static void      AnnotateData      (const BlockMap & map, uint32_t block, BlockBytes bytes, vector<BlockField> & outFields);
 };
