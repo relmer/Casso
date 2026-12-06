@@ -314,18 +314,23 @@ each opens at its first step, whether or not it was seen.
 
 - **FR-023**: Casso MUST ship a set of sample disks built only from Casso's
   sources, with no Apple or third-party software on them:
-  - **A ProDOS 800K disk with folders**: BASIC (an Applesoft program with
+  - **A ProDOS 800K data disk with folders**, not bootable, with zeroed
+    boot blocks and no PRODOS or BASIC.SYSTEM: BASIC (an Applesoft program with
     keywords, strings and variables, and an Integer BASIC program), PICTURES
     (hi-res and double hi-res pictures), SOURCE (a Merlin source file),
     PROGRAMS (an assembled binary whose disassembly has labels) and TEXT
     (text files).
-  - **A DOS 3.3 140K disk** with a HELLO program, whose boot screen becomes
-    its thumbnail.
+  - **A DOS 3.3 140K disk** with files in its catalog and no DOS on its
+    tracks 0 to 2. Casso's own boot code on track 0 draws a title screen,
+    as `casso-rocks.dsk` does, so the boot screen becomes its thumbnail.
   - **A WOZ disk** with these features for the Disk Inspector: a
     sector with a bad checksum, a written quarter track, a long sync run and
     a stretch of track with timing variation.
-  - **A hard disk image** with folders, for the Block Inspector.
+  - **A hard disk image** with folders, for the Block Inspector, not
+    bootable.
   - **A ZIP archive** containing the ProDOS and DOS 3.3 disks.
+  No sample disk contains Apple's DOS, ProDOS, BASIC.SYSTEM, boot blocks or
+  any other Apple code.
 - **FR-024**: A script MUST build every sample disk from sources in the
   tree, and CI MUST fail when a committed sample disk differs from what its
   sources build.
