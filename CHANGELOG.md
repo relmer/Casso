@@ -10,6 +10,10 @@ Entries before versioning was introduced use dates only.
 
 ### Added
 
+#### Casso
+
+- Trackstar disk images (`.app`), 40 and 80 tracks.
+
 #### Casso Explorer
 
 - Syntax coloring for Pascal and Fortran source in the preview: Apple Pascal
@@ -46,7 +50,7 @@ Entries before versioning was introduced use dates only.
   disk firmware written for Casso.
 - More disk image formats: 2IMG (`.2mg`, `.2img`), Disk Copy 4.2 (`.dc`,
   `.dc42`, `.image`), ProDOS block images (`.hdv`, `.img`, `.iso`, `.hd`, and
-  800K `.po`), 13-sector images (`.d13`), and Trackstar images (`.app`).
+  800K `.po`), and 13-sector images (`.d13`).
 - Apple's Super Serial Card, for the ][, ][+, //e and Enhanced //e.
 - The Uthernet II Ethernet card, for the ][, ][+, //e and Enhanced //e.
 - A fully configurable Slots tab in Settings. Pick each slot's card, its
