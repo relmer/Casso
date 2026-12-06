@@ -55,11 +55,14 @@ const McpTools::Tool McpTools::s_kTools[] =
     { "registers", "Show the CPU registers and flags.",
       R"({"type":"object","properties":{}})", &McpTools::Registers },
 
+    { "set_registers", "Set CPU registers: any of A, X, Y, S and P as a byte and PC as a word, each as hex text or a number. Returns the registers as they then are.",
+      R"({"type":"object","properties":{"a":{"type":["string","integer"]},"x":{"type":["string","integer"]},"y":{"type":["string","integer"]},"s":{"type":["string","integer"]},"p":{"type":["string","integer"]},"pc":{"type":["string","integer"],"description":"Hex, such as 3A00"}}})", &McpTools::SetRegisters },
+
     { "read_memory", "Read bytes of memory.",
-      R"({"type":"object","properties":{"address":{"type":"string","description":"Hex address or symbol, such as 0300 or $C000"},"bank":{"type":"string","description":"MAIN or AUX to read that memory; the bank the CPU has switched in by default"},"length":{"type":"integer","description":"Bytes; 16 by default, at most 4096"}},"required":["address"]})", &McpTools::ReadMemory },
+      R"({"type":"object","properties":{"address":{"type":"string","description":"Hex address or symbol, such as 0300 or $C000"},"bank":{"type":"string","description":"MAIN or AUX for $0000-$BFFF, or LC1, LC2, AUXLC1 or AUXLC2 for a language card bank at $D000-$FFFF; the memory the CPU has switched in by default"},"length":{"type":"integer","description":"Bytes; 16 by default, at most 4096"}},"required":["address"]})", &McpTools::ReadMemory },
 
     { "write_memory", "Write bytes to memory.",
-      R"({"type":"object","properties":{"address":{"type":"string"},"bank":{"type":"string","description":"MAIN or AUX to write that memory; the bank the CPU has switched in by default"},"bytes":{"type":"array","items":{"type":"integer","minimum":0,"maximum":255}}},"required":["address","bytes"]})", &McpTools::WriteMemory },
+      R"({"type":"object","properties":{"address":{"type":"string"},"bank":{"type":"string","description":"MAIN or AUX for $0000-$BFFF, or LC1, LC2, AUXLC1 or AUXLC2 for a language card bank at $D000-$FFFF; the memory the CPU has switched in by default"},"bytes":{"type":"array","items":{"type":"integer","minimum":0,"maximum":255}}},"required":["address","bytes"]})", &McpTools::WriteMemory },
 
     { "disassemble", "Disassemble memory, at the PC by default.",
       R"({"type":"object","properties":{"address":{"type":"string"},"length":{"type":"integer","description":"Bytes to disassemble"}}})", &McpTools::Disassemble },
@@ -79,8 +82,8 @@ const McpTools::Tool McpTools::s_kTools[] =
     { "reset", "Reset the machine, as Ctrl+Reset does, or power cycle it.",
       R"({"type":"object","properties":{"kind":{"type":"string","enum":["soft","power"]}}})", &McpTools::Reset },
 
-    { "type_text", "Type text into the machine as Edit > Paste does. A newline is Return.",
-      R"({"type":"object","properties":{"text":{"type":"string"}},"required":["text"]})", &McpTools::TypeText },
+    { "type_text", "Type text into the machine as Edit > Paste does. A newline is Return. Returns once the guest has read all of the text, unless wait is false.",
+      R"({"type":"object","properties":{"text":{"type":"string"},"wait":{"type":"boolean","description":"Wait until the guest has read the text; true by default"},"timeout_seconds":{"type":"integer","description":"How long to wait; 30 by default, at most 600"}},"required":["text"]})", &McpTools::TypeText },
 
     { "press_keys", "Press keys in order: a character, Return, Escape, Tab, Space, Delete, Left, Right, Up, Down, Ctrl+letter or Ctrl+Reset.",
       R"({"type":"object","properties":{"keys":{"type":"array","items":{"type":"string"}}},"required":["keys"]})", &McpTools::PressKeys },
@@ -403,6 +406,11 @@ void McpTools::ToResult (const McpChannelResult & channel, McpToolResult & resul
     else if (channel.status != "ok" && !channel.errorDetail.empty())
     {
         text += (text.empty() ? "" : "\n") + channel.errorLabel + ": " + channel.errorDetail;
+
+        if (channel.errorDetail.find (kOutsideAllowedFolders) != std::string::npos)
+        {
+            text += "\nStart this server with --allow-path <folder>, as in CassoCli mcp --allow-path C:\\Work, to allow another folder.";
+        }
     }
 
     if (channel.stop.has_value() && channel.stop->HasString ("reason", reason))
@@ -412,6 +420,22 @@ void McpTools::ToResult (const McpChannelResult & channel, McpToolResult & resul
     }
 
     members.emplace_back ("status", JsonValue (channel.status.empty() ? std::string ("none") : channel.status));
+
+    //  Claude Code displays the structured content in place of the text, so
+    //  without this list a message's reply appears empty there.
+    if (!channel.text.empty())
+    {
+        std::vector<JsonValue>  lines;
+
+
+
+        for (const std::string & line : channel.text)
+        {
+            lines.push_back (JsonValue (line));
+        }
+
+        members.emplace_back ("text", JsonValue (std::move (lines)));
+    }
 
     if (channel.data.has_value())
     {
@@ -543,6 +567,8 @@ void McpTools::ListInstances (const JsonValue &, McpToolResult & result)
 //
 //  Casso's channel opens with its debugger window, a moment after the
 //  process starts, so the directory is looked at until it lists the process.
+//  A dialog open at startup, such as the ROM downloads, delays the channel
+//  until it closes.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -552,6 +578,8 @@ void McpTools::Launch (const JsonValue & arguments, McpToolResult & result)
     std::string            error;
     uint32_t               processId   = 0;
     ULONGLONG              waited      = 0;
+    ULONGLONG              total       = 0;
+    std::string            dialog;
     std::vector<uint32_t>  running;
 
 
@@ -578,7 +606,9 @@ void McpTools::Launch (const JsonValue & arguments, McpToolResult & result)
 
     m_launched.insert (processId);
 
-    for (waited = 0; waited < kLaunchTimeoutMs; waited += kPollMs)
+    //  The time a dialog is open, such as the ROM downloads, doesn't count
+    //  toward the timeout, up to kLaunchDialogTimeoutMs in all.
+    for (waited = 0, total = 0; waited < kLaunchTimeoutMs && total < kLaunchDialogTimeoutMs; total += kPollMs)
     {
         running = m_directory.ListProcessIds();
 
@@ -595,7 +625,21 @@ void McpTools::Launch (const JsonValue & arguments, McpToolResult & result)
             return;
         }
 
+        dialog = m_launcher.GetOpenDialog (processId);
+
+        if (dialog.empty())
+        {
+            waited += kPollMs;
+        }
+
         m_launcher.Wait (kPollMs);
+    }
+
+    if (!dialog.empty())
+    {
+        result.Fail (std::format ("Casso {} started, but its \"{}\" dialog has been open for {} seconds. Its debug channel opens after the dialog closes.",
+                                  processId, dialog, kLaunchDialogTimeoutMs / 1000));
+        return;
     }
 
     result.Fail (std::format ("Casso {} started, but its debug channel didn't open within {} seconds.", processId, kLaunchTimeoutMs / 1000));
@@ -810,6 +854,64 @@ void McpTools::Step (const JsonValue & arguments, McpToolResult & result)
 void McpTools::Registers (const JsonValue &, McpToolResult & result)
 {
     RunLine ("R", result);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  McpTools::SetRegisters
+//
+//  One R command for each register given, in the order A, X, Y, S, P, PC.
+//  The first that fails is the result; otherwise the last, which lists the
+//  registers as they then are.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void McpTools::SetRegisters (const JsonValue & arguments, McpToolResult & result)
+{
+    std::vector<std::string>  lines;
+    std::string               text;
+    int                       number = 0;
+
+
+
+    for (const char * name : { "a", "x", "y", "s", "p", "pc" })
+    {
+        std::string  upper = name;
+
+
+
+        std::ranges::transform (upper, upper.begin(), [] (char c) { return (char) std::toupper ((unsigned char) c); });
+
+        if (arguments.HasString (name, text) && !text.empty())
+        {
+            lines.push_back (std::format ("R {} {}", upper, text));
+        }
+        else if (arguments.HasInt (name, number))
+        {
+            lines.push_back (std::format ("R {} {:X}", upper, number));
+        }
+    }
+
+    if (lines.empty())
+    {
+        result.Fail ("set_registers requires at least one of a, x, y, s, p and pc.");
+        return;
+    }
+
+    for (const std::string & line : lines)
+    {
+        result = McpToolResult();
+        RunLine (line, result);
+
+        if (result.isError)
+        {
+            return;
+        }
+    }
 }
 
 
@@ -1040,7 +1142,9 @@ void McpTools::Reset (const JsonValue & arguments, McpToolResult & result)
 
 void McpTools::TypeText (const JsonValue & arguments, McpToolResult & result)
 {
-    std::string  text = GetString (arguments, "text");
+    std::string  text    = GetString (arguments, "text");
+    int          seconds = std::clamp (GetInt (arguments, "timeout_seconds", kDefaultRunSeconds), 1, kMaxRunSeconds);
+    bool         wait    = true;
 
 
 
@@ -1050,8 +1154,76 @@ void McpTools::TypeText (const JsonValue & arguments, McpToolResult & result)
         return;
     }
 
+    (void) arguments.HasBool ("wait", wait);
+
     RunLine ("PASTE " + EscapePaste (text), result);
-    AddMachineState (result);
+
+    if (result.isError || m_channel == nullptr)
+    {
+        return;
+    }
+
+    m_channel->Drain();
+
+    if (!wait || m_channel->IsPaused())
+    {
+        AddMachineState (result);
+        return;
+    }
+
+    WaitForPaste (seconds, result);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  McpTools::WaitForPaste
+//
+//  PASTE with no text returns the characters the guest hasn't read. Send it
+//  until none are left or the time is up.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void McpTools::WaitForPaste (int seconds, McpToolResult & result)
+{
+    McpChannelResult  channel;
+    ULONGLONG         waited = 0;
+    unsigned long     left   = 0;
+
+
+
+    for (;;)
+    {
+        channel = McpChannelResult();
+        m_channel->Execute ("PASTE", "applewin", kDefaultBudget, false, kCommandTimeoutMs, channel);
+
+        if (!channel.IsOk() || channel.text.empty())
+        {
+            result = McpToolResult();
+            ToResult (channel, result);
+            return;
+        }
+
+        left = std::strtoul (channel.text[0].c_str(), nullptr, 10);
+
+        if (left == 0)
+        {
+            result.AddText ("The guest has read all of the text.");
+            return;
+        }
+
+        if (waited >= (ULONGLONG) seconds * 1000)
+        {
+            result.Fail (std::format ("{} characters left to type after {} seconds.", left, seconds));
+            return;
+        }
+
+        m_launcher.Wait (kPollMs);
+        waited += kPollMs;
+    }
 }
 
 

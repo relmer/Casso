@@ -176,7 +176,7 @@ the only one running.
 | `launch`, `close` | starts the `Casso.exe` beside `CassoCli.exe` with its debugger open, optionally with a machine, disks and a title; `close` closes only an instance the server launched |
 | `command` | any debugger line, in a command mode, and its reply |
 | `run`, `resume`, `pause`, `step` | `run` runs to a stop, the address given, its cycle budget or its timeout, and pauses a run past the timeout; `resume` lets a paused machine run on and returns at once |
-| `registers`, `read_memory`, `write_memory`, `disassemble` | the CPU and memory |
+| `registers`, `set_registers`, `read_memory`, `write_memory`, `disassemble` | the CPU and memory; `set_registers` sets any of `a`, `x`, `y`, `s`, `p` and `pc` |
 | `set_breakpoint`, `clear_breakpoint`, `list_breakpoints` | breakpoints, by address, symbol or `file:line` |
 | `breakpoint_messages` | the last messages logging breakpoints (`BPLOG`) wrote, as `BPLOGS` lists them; the structured result has them as `data.messages`, oldest first |
 | `reset`, `type_text`, `press_keys` | Ctrl+Reset or a power cycle, text typed as a paste, and keys by name, `Ctrl+Reset` among them |
@@ -189,6 +189,13 @@ a command that fails makes the result an error with the reply's label and
 detail. The results of `wait`, `reset`, `type_text` and `press_keys` have a
 line when the machine is paused, since a paused machine doesn't read what is
 typed: call `resume`.
+
+`type_text` returns once the guest has read all of the text, or fails after
+`timeout_seconds` (30 by default) with the characters left to type. Pass
+`"wait": false` to return at once. `launch` waits while Casso has a dialog
+open, such as the ROM downloads, for up to five minutes, and fails with the
+dialog's title after that. A file outside the allowed folders fails with how
+to allow its folder.
 
 A session that types in and runs a program, as GSSquared's demo does:
 

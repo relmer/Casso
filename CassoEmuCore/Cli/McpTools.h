@@ -50,20 +50,24 @@ struct McpToolResult
 class McpTools
 {
 public:
-    static constexpr DWORD     kCommandTimeoutMs    = 10000;
-    static constexpr DWORD     kHelloTimeoutMs      = 2000;
-    static constexpr DWORD     kLaunchTimeoutMs     = 30000;
-    static constexpr DWORD     kCloseTimeoutMs      = 15000;
-    static constexpr DWORD     kPollMs              = 250;
-    static constexpr int       kDefaultRunSeconds   = 30;
-    static constexpr int       kMaxRunSeconds       = 600;
-    static constexpr int       kMaxWaitSeconds      = 120;
-    static constexpr uint64_t  kDefaultBudget       = 100000000;
-    static constexpr int       kMaxReadLength       = 0x1000;
+    static constexpr DWORD     kCommandTimeoutMs      = 10000;
+    static constexpr DWORD     kHelloTimeoutMs        = 2000;
+    static constexpr DWORD     kLaunchTimeoutMs       = 30000;
+    static constexpr DWORD     kLaunchDialogTimeoutMs = 300000;
+    static constexpr DWORD     kCloseTimeoutMs        = 15000;
+    static constexpr DWORD     kPollMs                = 250;
+    static constexpr int       kDefaultRunSeconds     = 30;
+    static constexpr int       kMaxRunSeconds         = 600;
+    static constexpr int       kMaxWaitSeconds        = 120;
+    static constexpr uint64_t  kDefaultBudget         = 100000000;
+    static constexpr int       kMaxReadLength         = 0x1000;
 
     //  The client name in the hello, which is in the console lines for host
     //  file access.
     static constexpr const char * kClientName = "MCP client";
+
+    //  The part of a host access failure that --allow-path can fix.
+    static constexpr const char * kOutsideAllowedFolders = "is outside the allowed folders";
 
     //  `client` is what the hello sends each Casso: the name, the extra
     //  folders and the scripts setting. `scratchFolder` is where a screenshot
@@ -128,8 +132,10 @@ private:
     void  Pause              (const JsonValue & arguments, McpToolResult & result);
     void  Step               (const JsonValue & arguments, McpToolResult & result);
     void  Registers          (const JsonValue & arguments, McpToolResult & result);
+    void  SetRegisters       (const JsonValue & arguments, McpToolResult & result);
     void  BreakpointMessages (const JsonValue & arguments, McpToolResult & result);
     void  ReadMemory         (const JsonValue & arguments, McpToolResult & result);
+    void  WaitForPaste       (int seconds, McpToolResult & result);
     void  WriteMemory        (const JsonValue & arguments, McpToolResult & result);
     void  Disassemble        (const JsonValue & arguments, McpToolResult & result);
     void  SetBreakpoint      (const JsonValue & arguments, McpToolResult & result);

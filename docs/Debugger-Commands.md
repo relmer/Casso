@@ -262,7 +262,7 @@ Casso commands:
     BUDGET cycles             Stop each run after a number of cycles, in decimal; 0 removes the limit
     HISTORY [ON|OFF|SAVE file|cycle [n]]
                               List the instruction trace, turn it on or off, or save it
-    PASTE "text"              Type text as Edit > Paste does; \n is a return
+    PASTE ["text"]            Type text as Edit > Paste does; \n is a return. With no text, the characters left to type
     PAUSE                     Stop the running machine
     PROFILE [ON|OFF|RESET|LIST [ADDR|ROUTINES|TREE]|SAVE [file]|HISTORY [seconds|ALL|CYCLES first last]]
                               Profile where execution goes, by routine or by address; HISTORY builds it from recorded history
@@ -363,7 +363,7 @@ Casso commands:
     /LIVE                     Leave the recorded history and return to where the machine was running
     /P [count]                Step over
     /P-                       Step back over, taking a whole subroutine call as one step
-    /PASTE "text"             Type text as Edit > Paste does; \n is a return
+    /PASTE ["text"]           Type text as Edit > Paste does; \n is a return. With no text, the characters left to type
     /PAUSE                    Stop the running machine
     /PROFILE [ON|OFF|RESET|LIST [ADDR|ROUTINES|TREE]|SAVE [file]|HISTORY [seconds|ALL|CYCLES first last]]
                               Profile where execution goes, by routine or by address; HISTORY builds it from recorded history
@@ -668,7 +668,7 @@ Casso commands:
     KEY byte [byte ...]       Queue key codes for the machine to read
     LBR                       Show the last branch taken
     LIVE                      Leave the recorded history and return to where the machine was running
-    PASTE "text"              Type text as Edit > Paste does; \n is a return
+    PASTE ["text"]            Type text as Edit > Paste does; \n is a return. With no text, the characters left to type
     PAUSE                     Stop the running machine
     PROFILE [ON|OFF|RESET|LIST [ADDR|ROUTINES|TREE]|SAVE [file]|HISTORY [seconds|ALL|CYCLES first last]]
                               Profile where execution goes, by routine or by address; HISTORY builds it from recorded history
@@ -921,7 +921,7 @@ Casso commands:
     !KEY byte [byte ...]      Queue key codes for the machine to read
     !LBR                      Show the last branch taken
     !LIVE                     Leave the recorded history and return to where the machine was running
-    !PASTE "text"             Type text as Edit > Paste does; \n is a return
+    !PASTE ["text"]           Type text as Edit > Paste does; \n is a return. With no text, the characters left to type
     !PAUSE                    Stop the running machine
     !PROFILE [ON|OFF|RESET|LIST [ADDR|ROUTINES|TREE]|SAVE [file]|HISTORY [seconds|ALL|CYCLES first last]]
                               Profile where execution goes, by routine or by address; HISTORY builds it from recorded history
@@ -1148,7 +1148,7 @@ Casso commands:
     LIVE                      Leave the recorded history and return to where the machine was running
     P [count]                 Step over
     P-                        Step back over, taking a whole subroutine call as one step
-    PASTE "text"              Type text as Edit > Paste does; \n is a return
+    PASTE ["text"]            Type text as Edit > Paste does; \n is a return. With no text, the characters left to type
     PAUSE                     Stop the running machine
     PROFILE [ON|OFF|RESET|LIST [ADDR|ROUTINES|TREE]|SAVE [file]|HISTORY [seconds|ALL|CYCLES first last]]
                               Profile where execution goes, by routine or by address; HISTORY builds it from recorded history

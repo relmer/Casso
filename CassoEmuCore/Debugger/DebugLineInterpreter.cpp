@@ -162,7 +162,7 @@ Reply DebugLineInterpreter::ExecuteCommand (const DebugCommand & command)
 
 bool DebugLineInterpreter::TryTakeBankPrefix (std::string & text, char separator, std::string & outWord, std::string & outError)
 {
-    std::string   pattern = std::format ("(^|[^A-Za-z0-9_$])(MAIN|AUX|SYSTEM|ROM|BANK[0-9A-E])\\{}(?=[$#]?[0-9A-F])", separator);
+    std::string   pattern = std::format ("(^|[^A-Za-z0-9_$])(MAIN|AUXLC[12]|AUX|LC[12]|SYSTEM|ROM|BANK[0-9A-E])\\{}(?=[$#]?[0-9A-F])", separator);
     std::regex    prefix (pattern, std::regex::icase);
     std::string   result;
     std::string   word;

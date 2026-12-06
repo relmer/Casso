@@ -54,7 +54,7 @@ bool DebugMemoryView::TryPeek (Word address, Byte & value) const
 
     if (IsInSpace (address))
     {
-        value = m_spaceBase[address - m_spaceFirst];
+        value = *GetSpaceByte (address);
         return true;
     }
 
@@ -502,18 +502,36 @@ bool DebugMemoryView::IsAuxPage (const Byte * page) const
 //
 //  DebugMemoryView::GetSpaces
 //
-//  MAIN and AUX cover $0000-$BFFF on a machine with an MMU.
+//  MAIN and AUX cover $0000-$BFFF on a machine with an MMU. LC1 and LC2
+//  cover $D000-$FFFF on a machine with a language card, and AUXLC1 and
+//  AUXLC2 do too when it has an MMU.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DebugMemoryView::GetSpaces (std::vector<DebugMemorySpace> & spaces) const
 {
+    bool  hasMmu = m_host.GetMmu() != nullptr;
+
+
+
     spaces.clear();
 
-    if (m_host.GetMmu() != nullptr && m_host.GetRefs().mainRamDev != nullptr)
+    if (hasMmu && m_host.GetRefs().mainRamDev != nullptr)
     {
         spaces.push_back (DebugMemorySpace { "MAIN", 0x0000, kLowRamLast });
         spaces.push_back (DebugMemorySpace { "AUX",  0x0000, kLowRamLast });
+    }
+
+    if (m_host.GetRefs().languageCard != nullptr)
+    {
+        spaces.push_back (DebugMemorySpace { "LC1", kLcFirst, kLcLast });
+        spaces.push_back (DebugMemorySpace { "LC2", kLcFirst, kLcLast });
+
+        if (hasMmu)
+        {
+            spaces.push_back (DebugMemorySpace { "AUXLC1", kLcFirst, kLcLast });
+            spaces.push_back (DebugMemorySpace { "AUXLC2", kLcFirst, kLcLast });
+        }
     }
 }
 
@@ -539,8 +557,13 @@ bool DebugMemoryView::TrySelectSpace (const std::string & word)
 
 
     m_spaceBase = nullptr;
+    m_spaceHigh = nullptr;
 
-    if (word == "MAIN" && mmu != nullptr && mainRam != nullptr)
+    if (TrySelectLcSpace (word))
+    {
+        isKnown = true;
+    }
+    else if (word == "MAIN" && mmu != nullptr && mainRam != nullptr)
     {
         m_spaceBase   = mainRam->GetData();
         m_spaceFirst  = mainRam->GetStart();
@@ -566,6 +589,41 @@ bool DebugMemoryView::TrySelectSpace (const std::string & word)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DebugMemoryView::TrySelectLcSpace
+//
+//  A language card space: bank 1 or bank 2 at $D000-$DFFF and the high RAM
+//  at $E000-$FFFF, main or aux. Returns false for any other word.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugMemoryView::TrySelectLcSpace (const std::string & word)
+{
+    LanguageCard  * lc      = m_host.GetRefs().languageCard;
+    bool            isAux   = word.starts_with ("AUX");
+    std::string     bank    = isAux ? word.substr (3) : word;
+
+
+
+    if (lc == nullptr || (bank != "LC1" && bank != "LC2") || (isAux && m_host.GetMmu() == nullptr))
+    {
+        return false;
+    }
+
+    m_spaceBase   = (bank == "LC1") ? lc->GetBank1 (isAux) : lc->GetBank2 (isAux);
+    m_spaceHigh   = lc->GetHighRam (isAux);
+    m_spaceFirst  = kLcFirst;
+    m_spaceLast   = kLcLast;
+    m_spaceRegion = (bank == "LC1") ? MemoryRegion::LcBank1 : MemoryRegion::LcBank2;
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DebugMemoryView::IsInSpace
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -573,6 +631,28 @@ bool DebugMemoryView::TrySelectSpace (const std::string & word)
 bool DebugMemoryView::IsInSpace (Word address) const
 {
     return m_spaceBase != nullptr && address >= m_spaceFirst && address <= m_spaceLast;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugMemoryView::GetSpaceByte
+//
+//  The selected space's byte at an address IsInSpace accepts.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte * DebugMemoryView::GetSpaceByte (Word address) const
+{
+    if (m_spaceHigh != nullptr && address >= kLcHighFirst)
+    {
+        return &m_spaceHigh[address - kLcHighFirst];
+    }
+
+    return &m_spaceBase[address - m_spaceFirst];
 }
 
 
@@ -591,7 +671,7 @@ bool DebugMemoryView::IsInSpace (Word address) const
 void DebugMemoryView::WriteSpace (Word address, Byte value)
 {
     MemoryBus  & bus  = m_host.GetMemoryBus();
-    Byte       * cell = &m_spaceBase[address - m_spaceFirst];
+    Byte       * cell = GetSpaceByte (address);
 
 
 

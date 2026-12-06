@@ -108,6 +108,19 @@ void MachineHandlers::Paste (DebugSession & session, const DebugCommand & comman
 
 
 
+    //  With no text, what the guest hasn't read of the text pasted before.
+    if (command.text.find_first_not_of (" \t") == std::string::npos)
+    {
+        control = GetControl (session, command, reply);
+
+        if (control != nullptr)
+        {
+            reply.data = MessageData { { std::format ("{} characters left to type.", control->GetPasteRemaining()) } };
+        }
+
+        return;
+    }
+
     if (!TryUnescape (command.text, text))
     {
         reply.SetError (CommandStatus::Error, "invalid arguments", "PASTE takes \\n, \\r, \\t, \\\" and \\\\ as escapes.");

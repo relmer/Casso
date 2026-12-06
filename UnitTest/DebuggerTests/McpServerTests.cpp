@@ -47,6 +47,8 @@ namespace DebuggerTests
         bool                      isPaused     = false;
         bool                      isRunning    = true;
         std::string               failing;
+        std::string               failingDetail = "No.";
+        int                       pasteLeft     = 0;    // characters a PASTE status reports, less one each time
     };
 
 
@@ -90,9 +92,14 @@ namespace DebuggerTests
             (void) request.HasString ("line", text);
             m_casso.lines.push_back (text);
 
-            if (text == m_casso.failing)
+            if (text == "PASTE")
             {
-                m_incoming.push_back (std::format (R"({{"type":"reply","id":{},"status":"error","command":"x","text":[],"error":{{"label":"invalid arguments","detail":"No."}}}})", id));
+                m_incoming.push_back (std::format (R"({{"type":"reply","id":{},"status":"ok","text":["{} characters left to type."],"data":{{"kind":"message"}}}})", id, m_casso.pasteLeft));
+                m_casso.pasteLeft = (std::max) (0, m_casso.pasteLeft - 1);
+            }
+            else if (text == m_casso.failing)
+            {
+                m_incoming.push_back (std::format (R"({{"type":"reply","id":{},"status":"error","command":"x","text":[],"error":{{"label":"invalid arguments","detail":"{}"}}}})", id, m_casso.failingDetail));
             }
             else if (text == "G" || text.starts_with ("G ") || text.starts_with ("T ") || text.starts_with ("P "))
             {
@@ -105,7 +112,19 @@ namespace DebuggerTests
             }
             else
             {
-                m_incoming.push_back (std::format (R"({{"type":"reply","id":{},"status":"ok","text":["ran {}"],"data":{{"kind":"message"}}}})", id, text));
+                std::string  echo;
+
+                for (char ch : text)
+                {
+                    if (ch == '"' || ch == '\\')
+                    {
+                        echo += '\\';
+                    }
+
+                    echo += ch;
+                }
+
+                m_incoming.push_back (std::format (R"({{"type":"reply","id":{},"status":"ok","text":["ran {}"],"data":{{"kind":"message"}}}})", id, echo));
             }
 
             if (text == "EXIT")
@@ -148,7 +167,7 @@ namespace DebuggerTests
 
             for (const auto & [id, casso] : instances)
             {
-                if (casso.isRunning)
+                if (casso.isRunning && !unlisted.contains (id))
                 {
                     ids.push_back (id);
                 }
@@ -167,6 +186,7 @@ namespace DebuggerTests
         }
 
         std::map<uint32_t, FakeCasso>  instances;
+        std::set<uint32_t>             unlisted;   // running with no channel open yet
     };
 
 
@@ -190,7 +210,10 @@ namespace DebuggerTests
 
         void  Wait (DWORD milliseconds) override { waitedMs += milliseconds; }
 
+        std::string  GetOpenDialog (uint32_t) override { return dialog; }
+
         std::wstring  launched;
+        std::string   dialog;
         uint32_t      nextId   = 4242;
         DWORD         waitedMs = 0;
 
@@ -359,6 +382,7 @@ namespace DebuggerTests
             Rig                rig;
             JsonValue          result;
             const JsonValue  * structured = nullptr;
+            const JsonValue  * lines      = nullptr;
 
 
 
@@ -370,10 +394,23 @@ namespace DebuggerTests
             Assert::IsTrue   (result.HasObject ("structuredContent", structured));
             Assert::AreEqual (std::string ("R"), rig.directory.instances[100].lines.back());
 
+            //  Claude Code displays only the structured content, so the
+            //  reply's text is there too and HELP isn't empty.
+            Assert::IsTrue   (structured->HasArray ("text", lines) && lines->GetArraySize() == 1, L"the reply's text in the structured content");
+            Assert::AreEqual (std::string ("ran R"), lines->GetArrayElement (0).GetString());
+
             rig.directory.instances[100].failing = "BP FROB";
             result = rig.Call ("set_breakpoint", R"({"location":"FROB"})");
             Assert::IsTrue (IsError (result), L"a command that failed");
             Assert::IsTrue (GetText (result).find ("invalid arguments: No.") != std::string::npos);
+            Assert::IsTrue (GetText (result).find ("--allow-path") == std::string::npos);
+
+            //  A file outside the allowed folders gets how to allow its folder.
+            rig.directory.instances[100].failing       = "BLOAD x.bin 300";
+            rig.directory.instances[100].failingDetail = "x.bin is outside the allowed folders.";
+            result = rig.Call ("command", R"({"line":"BLOAD x.bin 300"})");
+            Assert::IsTrue (IsError (result));
+            Assert::IsTrue (GetText (result).find ("--allow-path") != std::string::npos, TextEncoding::NarrowToWide (GetText (result)).c_str());
         }
 
 
@@ -391,7 +428,7 @@ namespace DebuggerTests
             (void) rig.Call ("clear_breakpoint", R"({"all":true})");
             (void) rig.Call ("reset",            R"({"kind":"power"})");
             (void) rig.Call ("insert_disk",      R"({"path":"C:\\d\\game.dsk","drive":2})");
-            (void) rig.Call ("type_text",        R"({"text":"10 PRINT \"HI\"\n"})");
+            (void) rig.Call ("type_text",        R"({"text":"10 PRINT \"HI\"\n","wait":false})");
             (void) rig.Call ("press_keys",       R"({"keys":["A","Return","Ctrl+C","Ctrl+Reset","Escape"]})");
 
             Assert::AreEqual (std::string ("D 300,20"),                   lines.at (0));
@@ -404,6 +441,118 @@ namespace DebuggerTests
             Assert::AreEqual (std::string ("KEY C1 8D 83"),               lines.at (7), L"the keys before Ctrl+Reset");
             Assert::AreEqual (std::string ("RESET SOFT"),                 lines.at (8));
             Assert::AreEqual (std::string ("KEY 9B"),                     lines.at (9));
+        }
+
+
+
+        //  set_registers runs an R for each register given, in a fixed order,
+        //  takes hex text or a number, and stops at the first that fails.
+        TEST_METHOD (SetRegistersRunsOneRForEachRegister)
+        {
+            Rig                          rig;
+            std::vector<std::string>   & lines = rig.directory.instances[100].lines;
+            JsonValue                    result;
+
+
+
+            result = rig.Call ("set_registers", R"({"pc":"3A00","a":65,"s":"F0"})");
+            Assert::IsFalse  (IsError (result));
+            Assert::AreEqual ((size_t) 3, lines.size());
+            Assert::AreEqual (std::string ("R A 41"),   lines.at (0));
+            Assert::AreEqual (std::string ("R S F0"),   lines.at (1));
+            Assert::AreEqual (std::string ("R PC 3A00"), lines.at (2));
+            Assert::AreEqual (std::string ("ran R PC 3A00\n"), GetText (result), L"the last reply alone");
+
+            lines.clear();
+            rig.directory.instances[100].failing = "R X 1FF";
+            result = rig.Call ("set_registers", R"({"x":"1FF","y":"00"})");
+            Assert::IsTrue   (IsError (result));
+            Assert::AreEqual ((size_t) 1, lines.size(), L"nothing after the one that failed");
+
+            Assert::IsTrue (IsError (rig.Call ("set_registers", "{}")), L"no register");
+        }
+
+
+
+        //  read_memory and write_memory put the bank ahead of the address, in
+        //  each bank the debugger has.
+        TEST_METHOD (MemoryToolsReadAndWriteEachBank)
+        {
+            Rig                          rig;
+            std::vector<std::string>   & lines = rig.directory.instances[100].lines;
+            size_t                       index = 0;
+
+
+
+            for (const char * bank : { "MAIN", "AUX", "LC1", "LC2", "AUXLC1", "AUXLC2" })
+            {
+                std::string  address = std::string (bank).ends_with ("LC1") || std::string (bank).ends_with ("LC2") ? "D000" : "047A";
+
+
+
+                Assert::IsFalse  (IsError (rig.Call ("read_memory",  std::format (R"({{"address":"{}","bank":"{}"}})", address, bank))));
+                Assert::IsFalse  (IsError (rig.Call ("write_memory", std::format (R"({{"address":"{}","bank":"{}","bytes":[170]}})", address, bank))));
+                Assert::AreEqual (std::format ("D {}:{},10",   bank, address), lines.at (index++));
+                Assert::AreEqual (std::format ("MEB {}:{} AA", bank, address), lines.at (index++));
+            }
+        }
+
+
+
+        //  While a dialog such as the ROM downloads is open, launch waits on
+        //  past its usual timeout. A launch that times out reports the dialog's title.
+        TEST_METHOD (LaunchWaitsOnWhileADialogIsOpen)
+        {
+            Rig        rig;
+            JsonValue  result;
+
+
+
+            rig.directory.unlisted.insert (rig.launcher.nextId);
+            result = rig.Call ("launch", "{}");
+            Assert::IsTrue   (IsError (result));
+            Assert::AreEqual (McpTools::kLaunchTimeoutMs, rig.launcher.waitedMs, L"no dialog: the usual timeout");
+            Assert::IsTrue   (GetText (result).find ("didn't open within 30 seconds") != std::string::npos);
+
+            rig.launcher.waitedMs = 0;
+            rig.launcher.dialog   = "Download ROMs";
+            result = rig.Call ("launch", "{}");
+            Assert::IsTrue   (IsError (result));
+            Assert::AreEqual (McpTools::kLaunchDialogTimeoutMs, rig.launcher.waitedMs, L"waited on while the dialog was open");
+            Assert::IsTrue   (GetText (result).find ("\"Download ROMs\" dialog") != std::string::npos, TextEncoding::NarrowToWide (GetText (result)).c_str());
+        }
+
+
+
+        //  type_text waits until the guest has read the text, unless wait is
+        //  false. A timeout reports the characters left to type.
+        TEST_METHOD (TypeTextWaitsUntilTheGuestHasReadIt)
+        {
+            Rig                          rig;
+            std::vector<std::string>   & lines = rig.directory.instances[100].lines;
+            JsonValue                    result;
+
+
+
+            rig.directory.instances[100].pasteLeft = 3;
+            result = rig.Call ("type_text", R"({"text":"RUN\n"})");
+            Assert::IsFalse  (IsError (result));
+            Assert::AreEqual (std::string ("PASTE \"RUN\\n\""), lines.at (0));
+            Assert::AreEqual ((size_t) 5, lines.size(), L"the PASTE, then a status until none is left");
+            Assert::IsTrue   (GetText (result).find ("The guest has read all of the text.") != std::string::npos, TextEncoding::NarrowToWide (GetText (result)).c_str());
+
+            lines.clear();
+            rig.directory.instances[100].pasteLeft = 3;
+            result = rig.Call ("type_text", R"({"text":"RUN\n","wait":false})");
+            Assert::AreEqual ((size_t) 1, lines.size(), L"no wait");
+
+            lines.clear();
+            rig.directory.instances[100].pasteLeft = 1000000;
+            rig.launcher.waitedMs                  = 0;
+            result = rig.Call ("type_text", R"({"text":"RUN\n","timeout_seconds":2})");
+            Assert::IsTrue   (IsError (result), L"the guest didn't read it in time");
+            Assert::IsTrue   (GetText (result).find ("characters left to type after 2 seconds") != std::string::npos, TextEncoding::NarrowToWide (GetText (result)).c_str());
+            Assert::AreEqual ((DWORD) 2000, rig.launcher.waitedMs);
         }
 
 

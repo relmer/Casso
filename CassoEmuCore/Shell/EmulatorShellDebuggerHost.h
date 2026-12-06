@@ -56,6 +56,7 @@ public:
     void                    InsertDisk          (int drive, const std::wstring & path) override;
     void                    EjectDisk           (int drive) override;
     void                    PasteText           (const std::wstring & text) override;
+    size_t                  GetPasteRemaining   () override;
     bool                    GetScreenText       (int & columns, std::vector<std::string> & rows) override;
     HRESULT                 SaveScreenshot      (const std::wstring & path, int & width, int & height) override;
     void                    Exit                () override;

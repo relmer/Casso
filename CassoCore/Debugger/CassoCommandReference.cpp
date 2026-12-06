@@ -41,7 +41,7 @@ static constexpr CassoCommandReference::Entry  s_kEntries[] =
     { "LBR",         H::RunningAndStepping, "LBR",                                            "Show the last branch taken"                                                              },
     { "P",           H::RunningAndStepping, "P [count]",                                      "Step over"                                                                               },
     { "P-",          H::RunningAndStepping, "P-",                                             "Step back over, taking a whole subroutine call as one step"                              },
-    { "PASTE",       H::RunningAndStepping, "PASTE \"text\"",                                 "Type text as Edit > Paste does; \\n is a return"                                         },
+    { "PASTE",       H::RunningAndStepping, "PASTE [\"text\"]",                               "Type text as Edit > Paste does; \\n is a return. With no text, the characters left to type" },
     { "PAUSE",       H::RunningAndStepping, "PAUSE",                                          "Stop the running machine"                                                                },
     { "PROFILE",     H::RunningAndStepping, "PROFILE [ON|OFF|RESET|LIST [ADDR|ROUTINES|TREE]|SAVE [file]|HISTORY [seconds|ALL|CYCLES first last]]", "Profile where execution goes, by routine or by address; HISTORY builds it from recorded history" },
     { "RESET",       H::RunningAndStepping, "RESET [SOFT|POWER]",                             "Reset the machine as its reset key does, or power cycle it"                              },

@@ -3,6 +3,7 @@
 #include "EmuTests/TestMachine.h"
 #include "EmuTests/FixtureProvider.h"
 #include "Debugger/DebugMemoryView.h"
+#include "Debugger/IDebugTarget.h"
 #include "Core/TextEncoding.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -316,6 +317,81 @@ namespace DebuggerTests
 
             machine.GetMemoryBus().WriteByte (kRamRdOn, 0);
             Assert::AreEqual ((int) MemoryRegion::AuxRam,  (int) view.GetRegion (0x0300));
+        }
+
+
+
+        //  LC1, LC2, AUXLC1 and AUXLC2 read and write one language card bank
+        //  at $D000-$FFFF, whatever the card has switched in: bank 1 or 2 at
+        //  $D000-$DFFF and the high RAM at $E000-$FFFF, main or aux.
+        TEST_METHOD (Spaces_LanguageCardBanks)
+        {
+            TestMachine                    machine ("Apple2e", TestMachine::Slots::Empty);
+            DebugMemoryView                view (machine);
+            LanguageCard                 * lc     = machine.GetRefs().languageCard;
+            std::vector<DebugMemorySpace>  spaces;
+            Byte                           peeked = 0;
+
+
+
+            Assert::IsNotNull (lc);
+            view.GetSpaces (spaces);
+
+            for (const char * word : { "LC1", "LC2", "AUXLC1", "AUXLC2" })
+            {
+                Assert::IsTrue (std::ranges::any_of (spaces, [word] (const DebugMemorySpace & space) { return space.word == word && space.first == 0xD000 && space.last == 0xFFFF; }),
+                                TextEncoding::NarrowToWide (word).c_str());
+            }
+
+            machine.GetMemoryBus().ReadByte (kLcRom);
+
+            Assert::IsTrue   (view.TrySelectSpace ("LC1"));
+            Assert::IsTrue   (view.TryPoke  (0xD000, 0x11));
+            Assert::IsTrue   (view.TryPatch (0xE000, 0x33));
+            Assert::AreEqual ((int) MemoryRegion::LcBank1, (int) view.GetRegion (0xD000));
+
+            Assert::IsTrue   (view.TrySelectSpace ("LC2"));
+            Assert::IsTrue   (view.TryPoke  (0xD000, 0x22));
+            Assert::IsTrue   (view.TryPeek  (0xE000, peeked));
+            Assert::AreEqual ((Byte) 0x33, peeked, L"the banks share the high RAM");
+            Assert::AreEqual ((int) MemoryRegion::LcBank2, (int) view.GetRegion (0xFFFF));
+
+            Assert::IsTrue   (view.TrySelectSpace ("AUXLC1"));
+            Assert::IsTrue   (view.TryPoke  (0xD000, 0x44));
+            Assert::IsTrue   (view.TryPoke  (0xFFFF, 0x55));
+
+            Assert::IsTrue   (view.TrySelectSpace ("AUXLC2"));
+            Assert::IsTrue   (view.TryPoke  (0xDFFF, 0x66));
+            Assert::IsTrue   (view.TrySelectSpace (""));
+
+            Assert::AreEqual ((Byte) 0x11, lc->GetBank1 (false)[0x000]);
+            Assert::AreEqual ((Byte) 0x22, lc->GetBank2 (false)[0x000]);
+            Assert::AreEqual ((Byte) 0x33, lc->GetHighRam (false)[0x0000]);
+            Assert::AreEqual ((Byte) 0x44, lc->GetBank1 (true)[0x000]);
+            Assert::AreEqual ((Byte) 0x55, lc->GetHighRam (true)[0x1FFF]);
+            Assert::AreEqual ((Byte) 0x66, lc->GetBank2 (true)[0xFFF]);
+
+            Assert::IsTrue   (view.TryPeek (0xD000, peeked));
+            Assert::AreEqual (machine.GetMemoryBus().ReadByte (0xD000), peeked, L"with no space, the ROM switched in");
+        }
+
+
+
+        //  A machine without a language card has no LC words.
+        TEST_METHOD (Spaces_NoLanguageCard)
+        {
+            TestMachine                    machine ("Apple2Plus", TestMachine::Slots::Empty);
+            DebugMemoryView                view (machine);
+            std::vector<DebugMemorySpace>  spaces;
+
+
+
+            Assert::IsNull (machine.GetRefs().languageCard);
+            view.GetSpaces (spaces);
+
+            Assert::IsTrue  (spaces.empty());
+            Assert::IsFalse (view.TrySelectSpace ("LC1"));
+            Assert::IsFalse (view.TrySelectSpace ("AUXLC2"));
         }
 
 

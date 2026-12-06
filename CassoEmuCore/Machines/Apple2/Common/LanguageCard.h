@@ -79,6 +79,9 @@ public:
     const Byte * GetBank1   (bool isAux) const { return isAux ? m_ramBank1Aux.data() : m_ramBank1Main.data(); }
     const Byte * GetBank2   (bool isAux) const { return isAux ? m_ramBank2Aux.data() : m_ramBank2Main.data(); }
     const Byte * GetHighRam (bool isAux) const { return isAux ? m_ramAuxHigh.data()  : m_ramMainHigh.data();  }
+    Byte       * GetBank1   (bool isAux)       { return isAux ? m_ramBank1Aux.data() : m_ramBank1Main.data(); }
+    Byte       * GetBank2   (bool isAux)       { return isAux ? m_ramBank2Aux.data() : m_ramBank2Main.data(); }
+    Byte       * GetHighRam (bool isAux)       { return isAux ? m_ramAuxHigh.data()  : m_ramMainHigh.data();  }
 
     // The RAM byte a write to address in the window lands on now; null when
     // the card is write-protected or the address is outside the window.
