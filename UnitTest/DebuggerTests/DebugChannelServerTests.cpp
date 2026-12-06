@@ -990,7 +990,7 @@ namespace DebuggerTests
 
             Assert::AreEqual ((size_t) 3, runner.console.size(), L"the call, its line and the line's output");
             Assert::AreEqual (std::string (R"([Claude] set_registers {"a":"41"})"), runner.console[0]);
-            Assert::AreEqual (std::string ("    R A 41"),                           runner.console[1]);
+            Assert::AreEqual (std::string ("MCP> R A 41"),                          runner.console[1]);
             Assert::AreEqual (std::string ("        A=41"),                         runner.console[2]);
             Assert::AreEqual (std::string ("reply"), TypeOf (RecordAt (transport, mcp, 1)), L"a reply to the call");
             Assert::AreEqual ((size_t) 3, runner.ran.size(), L"the call runs nothing");

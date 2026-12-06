@@ -94,7 +94,7 @@ McpConsoleLog::Chunk McpConsoleLog::FormatLine (const std::string & line, const 
 
 
 
-    chunk.push_back ("    " + line);
+    chunk.push_back (kPrompt + line);
 
     for (size_t i = 0; i < count; i++)
     {

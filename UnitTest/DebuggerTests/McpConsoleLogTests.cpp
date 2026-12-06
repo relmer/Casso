@@ -37,7 +37,7 @@ namespace DebuggerTests
 
 
         //  A call is its tool and arguments under the client's name, then each
-        //  line it ran, indented, with the line's output indented further.
+        //  line it ran after an MCP prompt, with the line's output indented.
         TEST_METHOD (ACallIsLoggedWithItsLinesAndOutput)
         {
             McpConsoleLog  log;
@@ -51,8 +51,8 @@ namespace DebuggerTests
 
             Assert::AreEqual ((size_t) 4, lines.size());
             Assert::AreEqual (std::string (R"([MCP client] set_registers {"a":"41","pc":"3A00"})"), lines[0]);
-            Assert::AreEqual (std::string ("    R A 41"),                                          lines[1]);
-            Assert::AreEqual (std::string ("    R PC 3A00"),                                       lines[2]);
+            Assert::AreEqual (std::string ("MCP> R A 41"),                                         lines[1]);
+            Assert::AreEqual (std::string ("MCP> R PC 3A00"),                                      lines[2]);
             Assert::AreEqual (std::string ("        A=41 PC=3A00"),                                lines[3]);
         }
 
