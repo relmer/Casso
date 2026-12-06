@@ -1,0 +1,367 @@
+#include "Pch.h"
+
+#include "EhmTestHelper.h"
+#include "EmulatorLink.h"
+#include "CassoLink/CassoLinkCodec.h"
+#include "CassoLink/CassoLinkHost.h"
+#include "CassoLink/InMemoryCassoLinkFolder.h"
+#include "CassoLink/LinkProgram.h"
+#include "Seams/Win32ByteStreamFactory.h"
+
+using namespace Microsoft::VisualStudio::CppUnitTestFramework;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkMameSiderTests
+//
+//  CassoLink to a Sider's whole drive in MAME (T068): apple2ee with a Super
+//  Serial Card in slot 2 on a socket and the Sider card in slot 7, through
+//  scripts\EmuTargets\Mame.ps1's IIeSider target. The universal disk is in
+//  slot 6, drive 1. The //e boots the Sider first, so a Lua script presses 6
+//  at the Sider's main menu, which boots slot 6. The link program lists the
+//  whole drive, and its blocks are read and written through the ROM's
+//  command block call.
+//
+//  CASSO_SIDER_EMULATOR set to mame runs it; with it unset, nothing is run.
+//  The drive is a copy of ScenarioTests\Fixtures\Sider\default.raw, which
+//  isn't in the repository.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+TEST_CLASS (CassoLinkMameSiderTests)
+{
+public:
+
+    static constexpr uint16_t  kPort          = 19806;
+    static constexpr DWORD     kBaud          = 9600;
+    static constexpr DWORD     kConnectMs     = 240'000;
+    static constexpr DWORD     kOperationMs   = 120'000;
+    static constexpr DWORD     kExitMs        = 120'000;
+    static constexpr DWORD     kPromptMs      = 1000;
+    static constexpr DWORD     kServeMs       = 250;
+    static constexpr size_t    kBlock         = CassoLinkCodec::kBlockSize;
+    static constexpr uint32_t  kDriveBlocks   = 612 * 4 * 16;
+    static constexpr uint32_t  kDosBlock      = (1024 + 17 * 16) / 2;     // the first DOS 3.3 volume's VTOC
+    static constexpr uint32_t  kWrittenBlock  = 400;                      // sectors 800 and 801, in the system area
+    static constexpr size_t    kProDos1At     = 0x100 + 0xA3;             // the table's first ProDOS drive: its first track
+    static constexpr uint32_t  kBlocksATrack  = 16;
+    static constexpr Byte      kFormatted     = 0x6C;
+
+
+
+    //  The Apple's end of the link, connected and with the block module.
+    struct Link
+    {
+        std::filesystem::path              folder;
+        Win32ByteStreamFactory             factory;
+        InMemoryCassoLinkFolder            linkFolder;
+        std::unique_ptr<CassoLinkHost>     host;
+        EmulatorLink::Process              emulator;
+        std::vector<CassoLinkBlockDevice>  devices;
+        CassoLinkBlockDevice               whole;
+        bool                               hasWhole = false;
+        std::string                        listed;
+
+        //  MAME started on `drive`, with -ExtractHard to `extract` when it
+        //  isn't empty, the Apple connected and its devices listed.
+        void  Start (const std::filesystem::path & drive, const std::filesystem::path & extract)
+        {
+            LinkShimOptions                options;
+            std::vector<Byte>              bootDisk;
+            std::vector<Byte>              module;
+            std::unique_ptr<IByteStream>   stream;
+            ULONGLONG                      deadline = 0;
+            ULONGLONG                      prompted = 0;
+            std::wstring                   extra    = extract.empty() ? std::wstring() : std::format (L" -ExtractHard \"{}\"", extract.wstring());
+
+            options.baud = kBaud;
+            AssertSucceeded (LinkProgram::BuildUniversalBootDisk (options, bootDisk));
+            EmulatorLink::WriteHostFile (folder / "boot.dsk", bootDisk);
+            WriteScript();
+
+            emulator.stopCommand = EmulatorLink::MakeTargetCommand (L"Mame.ps1", L"-Target IIeSider -Stop");
+            emulator.Start (EmulatorLink::MakeTargetCommand (L"Mame.ps1", std::format (L"-Target IIeSider -Disk1 \"{}\" -HardImage \"{}\" -Port {} -Script \"{}\" -Headless{}",
+                                                                                       (folder / "boot.dsk").wstring(), drive.wstring(), kPort,
+                                                                                       (folder / "menu.lua").wstring(), extra)),
+                            folder);
+
+            //  MAME listens on the card's socket once it runs.
+            deadline = GetTickCount64() + kConnectMs;
+
+            for (HRESULT connected = factory.ConnectTcp ("127.0.0.1", kPort, stream); FAILED (connected); connected = factory.ConnectTcp ("127.0.0.1", kPort, stream))
+            {
+                Assert::IsTrue (GetTickCount64() < deadline, L"MAME's serial socket listens");
+                std::this_thread::sleep_for (std::chrono::milliseconds (kPromptMs));
+            }
+
+            host = std::make_unique<CassoLinkHost> (std::shared_ptr<IByteStream> (std::move (stream)), linkFolder, [] () { return std::array<Byte, 4> {}; });
+            host->SetOperationTimeout (kOperationMs);
+
+            while (!host->HasClient() && GetTickCount64() < deadline)
+            {
+                if (GetTickCount64() - prompted >= kPromptMs)
+                {
+                    AssertSucceeded (host->PromptReady());
+                    prompted = GetTickCount64();
+                }
+
+                host->ServeOne (kServeMs);
+            }
+
+            Assert::IsTrue (host->HasClient(), L"the Apple boots the universal disk past the Sider's menu and connects");
+
+            //  The first Ready is from the universal disk's loader, and the module's
+            //  request loads the program over it.
+            AssertSucceeded (LinkProgram::BuildBlockModule (module, LinkChip::Acia));
+            AssertSucceeded (host->EnsureModule (module));
+            AssertSucceeded (host->ListBlockDevices (devices));
+
+            for (const CassoLinkBlockDevice & device : devices)
+            {
+                listed += std::format (" [s{} u{} sp{} kind {:02X} {} blocks '{}']", device.slot, device.unit, device.isSmartPort ? 1 : 0, device.kind, device.blocks, device.volume);
+
+                if (device.isWholeDrive)
+                {
+                    whole    = device;
+                    hasWhole = true;
+                }
+            }
+
+            Logger::WriteMessage (("Block devices:" + listed + "\n").c_str());
+            Assert::IsTrue (hasWhole, TextEncoding::NarrowToWide ("the whole drive is listed:" + listed).c_str());
+        }
+
+        //  At the Sider's main menu, 6 boots slot 6. A blank drive stops in the
+        //  monitor, where C600G boots it. A quit file in the
+        //  folder ends MAME, so the script writes the drive back out.
+        void  WriteScript()
+        {
+            std::ofstream  lua (folder / "menu.lua");
+
+            lua << "local quit = [[" << (folder / "quit").string() << "]]\n"
+                << "local text = 'MAIN MENU'\n"
+                << "local space = manager.machine.devices[':maincpu'].spaces['program']\n"
+                << "local frames, pressed = 0, false\n"
+                << "local function onScreen (text)\n"
+                << "  for at = 0x400, 0x7FF - #text do\n"
+                << "    local same = true\n"
+                << "    for i = 1, #text do\n"
+                << "      if (space:read_u8 (at + i - 1) & 0x7F) ~= text:byte (i) then same = false; break end\n"
+                << "    end\n"
+                << "    if same then return true end\n"
+                << "  end\n"
+                << "  return false\n"
+                << "end\n"
+                << "menuHook = emu.add_machine_frame_notifier (function()\n"
+                << "  frames = frames + 1\n"
+                << "  if frames % 30 ~= 0 then return end\n"
+                << "  if not pressed and onScreen ('MAIN MENU') then manager.machine.natkeyboard:post ('6'); pressed = true end\n"
+                << "  if not pressed and onScreen ('A=') and onScreen ('S=') then manager.machine.natkeyboard:post ('C600G\\r'); pressed = true end\n"
+                << "  local file = io.open (quit, 'r')\n"
+                << "  if file then file:close(); manager.machine:exit() end\n"
+                << "end)\n";
+        }
+
+        //  MAME ended through the script's quit file, and the script's wait
+        //  for it, which writes the drive back out with -ExtractHard.
+        void  Quit()
+        {
+            host.reset();
+            EmulatorLink::WriteHostFile (folder / "quit", std::vector<Byte> { 1 });
+            Assert::AreEqual ((DWORD) WAIT_OBJECT_0, WaitForSingleObject (emulator.process.hProcess, kExitMs), L"MAME exits and the drive is written out");
+        }
+
+        std::vector<Byte>  Read (uint32_t first, Byte count, bool verify)
+        {
+            std::vector<Byte>  data;
+            CassoLinkStatus    status;
+
+            AssertSucceeded (host->ReadBlocks (whole, first, count, verify, data, status));
+            Assert::AreEqual (count, status.done, std::format (L"blocks from {}", first).c_str());
+            Assert::AreEqual ((size_t) count * kBlock, data.size());
+
+            return data;
+        }
+    };
+
+
+
+    static bool  IsRun (const std::string & run)
+    {
+        if (run != "mame")
+        {
+            Logger::WriteMessage ("NOT RUN: set CASSO_SIDER_EMULATOR to mame to run CassoLink to a Sider in MAME\n");
+        }
+
+        return run == "mame";
+    }
+
+
+
+    //  A fresh folder, and in it the drive: a copy of the reference image.
+    static std::filesystem::path  MakeFolder (const char * name)
+    {
+        std::filesystem::path  folder = std::filesystem::temp_directory_path() / name;
+
+        std::filesystem::remove_all (folder);
+        std::filesystem::create_directories (folder);
+
+        return folder;
+    }
+
+
+
+    static std::vector<Byte>  ReadHostFile (const std::filesystem::path & path)
+    {
+        std::ifstream  file (path, std::ios::binary);
+
+        return std::vector<Byte> (std::istreambuf_iterator<char> (file), std::istreambuf_iterator<char>());
+    }
+
+
+
+    static std::vector<Byte>  ReadReference()
+    {
+        std::filesystem::path  path  = std::filesystem::path (__FILE__).parent_path() / "Fixtures" / "Sider" / "default.raw";
+        std::vector<Byte>      bytes;
+
+        Assert::IsTrue (std::filesystem::exists (path), TextEncoding::NarrowToWide ("the reference image is at " + path.string()).c_str());
+
+        bytes = ReadHostFile (path);
+        Assert::AreEqual ((size_t) kDriveBlocks * kBlock, bytes.size(), L"the reference image is a 20 MB drive");
+
+        return bytes;
+    }
+
+
+
+    static void  AssertBlocks (const std::vector<Byte> & image, uint32_t first, const std::vector<Byte> & data, const wchar_t * what)
+    {
+        bool  same = std::equal (data.begin(), data.end(), image.begin() + (ptrdiff_t) ((size_t) first * kBlock));
+
+        Assert::IsTrue (same, std::format (L"{}: blocks from {} are the image's", what, first).c_str());
+    }
+
+
+
+    //  The whole drive is listed with its blocks, and reads of its first
+    //  blocks, a DOS 3.3 volume, the first ProDOS drive, the last block, a
+    //  run with verify and a formatted run return the image's bytes. A
+    //  block written in the system area is read back, and the drive written
+    //  out after MAME ends differs from the image there and nowhere else.
+    TEST_METHOD (TheWholeDrive_IsListed_ReadAndWritten_OnASiderInMame)
+    {
+        std::filesystem::path  folder;
+        std::vector<Byte>      image;
+        std::vector<Byte>      pattern (kBlock);
+        std::vector<Byte>      extracted;
+        uint32_t               prodos   = 0;
+        size_t                 differ   = 0;
+        size_t                 firstAt  = SIZE_MAX;
+        size_t                 lastAt   = 0;
+        ULONGLONG              began    = GetTickCount64();
+
+
+
+        if (!IsRun (EmulatorLink::GetSetting ("CASSO_SIDER_EMULATOR")))
+        {
+            return;
+        }
+
+        image  = ReadReference();
+        folder = MakeFolder ("CassoSider");
+        prodos = (uint32_t) (image[kProDos1At] | (image[kProDos1At + 1] << 8)) * kBlocksATrack;
+
+        EmulatorLink::WriteHostFile (folder / "drive.raw", image);
+
+        Assert::IsTrue (std::all_of (image.begin() + (ptrdiff_t) (kWrittenBlock * kBlock), image.begin() + (ptrdiff_t) ((kWrittenBlock + 1) * kBlock),
+                                     [] (Byte value) { return value == kFormatted || value == 0; }),
+                        L"the block to write is formatted and unused");
+
+        for (size_t at = 0; at < kBlock; at++)
+        {
+            pattern[at] = (Byte) (at * 13 + 5);
+        }
+
+        {
+            Link  link;
+
+            link.folder = folder;
+            link.Start (folder / "drive.raw", folder / "extracted.raw");
+
+            Assert::AreEqual (CassoLinkBlockDevice::kWholeDriveKind, link.whole.kind);
+            Assert::AreEqual ((Byte) 7, link.whole.slot);
+            Assert::AreEqual ((Byte) 0, link.whole.unit);
+            Assert::AreEqual (kDriveBlocks, link.whole.blocks, L"the drive's blocks");
+
+            AssertBlocks (image, 0,                link.Read (0, 1, false), L"block 0");
+            AssertBlocks (image, 1,                link.Read (1, 1, false),              L"block 1, sectors 2 and 3");
+            AssertBlocks (image, kDosBlock,        link.Read (kDosBlock, 1, false),      L"a DOS 3.3 volume's VTOC");
+            AssertBlocks (image, prodos,           link.Read (prodos, 1, false),         L"the first ProDOS drive's first block");
+            AssertBlocks (image, kDriveBlocks - 1, link.Read (kDriveBlocks - 1, 1, false), L"the last block");
+            AssertBlocks (image, 0,                link.Read (0, link.whole.GetRunCount (0, 255), true), L"a run with verify");
+            AssertBlocks (image, 300,              link.Read (300, link.whole.GetRunCount (300, 255), false), L"a formatted run");
+            AssertBlocks (image, prodos + 2,       link.Read (prodos + 2, link.whole.GetRunCount (prodos + 2, 255), true), L"a ProDOS directory with verify");
+
+            {
+                CassoLinkStatus  status;
+
+                AssertSucceeded (link.host->WriteBlocks (link.whole, kWrittenBlock, pattern, true, status));
+                Assert::AreEqual ((Byte) 1, status.done, L"the block is written");
+            }
+
+            Assert::IsTrue (link.Read (kWrittenBlock, 1, false) == pattern, L"the block written is read back");
+
+            Logger::WriteMessage (std::format ("Reads and the write took {} s\n", (GetTickCount64() - began) / 1000).c_str());
+
+            link.Quit();
+        }
+
+        extracted = ReadHostFile (folder / "extracted.raw");
+        Assert::AreEqual (image.size(), extracted.size(), L"the drive written out is the drive's size");
+
+        for (size_t at = 0; at < image.size(); at++)
+        {
+            if (image[at] != extracted[at])
+            {
+                differ++;
+                firstAt = (std::min) (firstAt, at);
+                lastAt  = (std::max) (lastAt, at);
+            }
+        }
+
+        Logger::WriteMessage (std::format ("{} bytes differ, from {} to {}\n", differ, firstAt, lastAt).c_str());
+        Assert::IsTrue (firstAt >= kWrittenBlock * kBlock && lastAt < (kWrittenBlock + 1) * kBlock, L"only the written block differs");
+        Assert::IsTrue (std::equal (pattern.begin(), pattern.end(), extracted.begin() + (ptrdiff_t) (kWrittenBlock * kBlock)), L"the drive has the block written");
+    }
+
+
+
+    //  A blank drive has no Sider table, so its whole drive has no blocks.
+    TEST_METHOD (ABlankDrive_HasNoBlocks_OnASiderInMame)
+    {
+        std::filesystem::path  folder;
+        std::vector<Byte>      blank ((size_t) kDriveBlocks * kBlock, 0);
+
+
+
+        if (!IsRun (EmulatorLink::GetSetting ("CASSO_SIDER_EMULATOR")))
+        {
+            return;
+        }
+
+        folder = MakeFolder ("CassoSiderBlank");
+        EmulatorLink::WriteHostFile (folder / "blank.raw", blank);
+
+        Link  link;
+
+        link.folder = folder;
+        link.Start (folder / "blank.raw", std::filesystem::path());
+
+        Assert::AreEqual ((uint32_t) 0, link.whole.blocks, L"the blank drive's blocks");
+    }
+};
