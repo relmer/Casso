@@ -40,7 +40,11 @@ to all of them:
 - Q: How does someone with a real Sider help validate this? → A: With a
   read-only "Sider report" command in Casso Explorer, run over a CassoLink
   connection. It writes a report file and the drive's structural sectors on
-  the PC, and can pull the whole drive. A tester with a link is assumed.
+  the PC. A tester with a link is assumed.
+- Q: Does the report pull the tester's whole drive? → A: No (owner,
+  2026-12-06). A tester's drive has their personal files on it, so we
+  don't request a copy of it. The report reads only the sectors in FR-035 and
+  FR-036.
 - Q: Was a standalone floppy diagnostic considered? → A: Yes, and left out of
   scope. It is the fallback for a tester without a link.
 - Q: When is the report built? → A: First, with the partition table code and
@@ -297,9 +301,6 @@ that the image is byte-identical afterward.
 5. **Given** a card whose ROM is not the Multi-OS ROM, or a drive without a
    Sider table, **When** the report runs, **Then** it saves the ROM and
    sectors 0 and 1 and lists what it could not recognize.
-6. **Given** the report's offer to pull the whole drive, **When** the user
-   accepts, **Then** the image is saved beside the report with the time the
-   pull took and any unread sectors.
 
 ---
 
@@ -453,8 +454,8 @@ that the image is byte-identical afterward.
   partition's structural sectors to a file beside the text report.
 - **FR-037**: The report MUST complete on a card or drive it does not
   recognize, saving what it read and listing what it could not recognize.
-- **FR-038**: The report MUST offer a whole-drive pull, under FR-029 and
-  FR-032's rules, saved beside the report.
+- **FR-038**: The report MUST NOT pull the whole drive, or read any sector
+  other than the ones in FR-035 and FR-036.
 - **FR-039**: A document for the tester MUST list the equipment required, the steps
   and the files to send back.
 

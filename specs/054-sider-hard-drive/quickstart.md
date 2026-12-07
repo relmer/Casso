@@ -13,10 +13,9 @@ tests find them under the test fixtures folder and fail without them.
 
 1. Start `scripts/EmuTargets/Mame.ps1 -Target IIeSider -HardImage <default image>`
    and link Casso Explorer to its socket.
-2. Run "Sider report" and pick a folder. Accept the whole-drive pull.
+2. Run "Sider report".
 3. `SiderReport.txt` lists slot 7's card, the ROM's checksum, 612 cylinders
-   and 4 heads, and every partition as found. `SiderDrive.img` equals the
-   default image.
+   and 4 heads, and every partition as found.
 4. Stop MAME with `-ExtractHard` and compare the extracted image with the
    default image: identical.
 5. Follow `docs/sider-hardware-test.md` from its first step, as the tester
