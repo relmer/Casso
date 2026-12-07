@@ -607,6 +607,7 @@
     <ClCompile Include="CassoExplorer\Model\CassoTargeting.cpp" />
     <ClCompile Include="CassoExplorer\Model\CassoExplorerPrefs.cpp" />
     <ClCompile Include="CassoExplorer\Model\ExplorerWalkthroughTopics.cpp" />
+    <ClCompile Include="CassoExplorer\Model\ExplorerHelpTopics.cpp" />
     <ClCompile Include="CassoExplorer\Model\NewFileMarks.cpp" />
     <ClCompile Include="CassoExplorer\Model\GroupChoices.cpp" />
     <ClCompile Include="CassoExplorer\Model\RowGrouping.cpp" />
@@ -1987,6 +1988,7 @@
     <ClInclude Include="CassoExplorer\Model\CassoTargeting.h" />
     <ClInclude Include="CassoExplorer\Model\CassoExplorerPrefs.h" />
     <ClInclude Include="CassoExplorer\Model\ExplorerWalkthroughTopics.h" />
+    <ClInclude Include="CassoExplorer\Model\ExplorerHelpTopics.h" />
     <ClInclude Include="CassoExplorer\Model\NewFileMarks.h" />
     <ClInclude Include="CassoExplorer\Model\GroupChoices.h" />
     <ClInclude Include="CassoExplorer\Model\RowGrouping.h" />
