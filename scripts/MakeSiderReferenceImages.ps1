@@ -24,6 +24,10 @@
     -seconds_to_run is not a wall-clock limit, since it counts emulated
     seconds.
 
+    With the CASSO_SIDER_LOG environment variable set to a file path,
+    SiderInstall.lua writes every controller command of the install to that
+    file, one line per command.
+
     scripts\FetchRoms.ps1 -Fixtures fetches the SiderWare disks and the card's
     ROM. The ROM is copied to MAME's roms\a2sider1 if it isn't there.
 

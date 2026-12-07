@@ -38,3 +38,44 @@ about 20 bytes, so the line's time is small beside the ROM's call.
 
 The push direction has no compression: a Write blocks request takes each
 block as Block data, 512 bytes, with an Acknowledge for each.
+
+## Acceptance scenario 7: drives move between Casso and MAME
+
+Checked 2026-12-07 by `SiderMameTests` in `ScenarioTests/SiderMameTests.cpp`
+with `CASSO_SIDER_EMULATOR=mame`, against MAME 0.289's `apple2ee` with the
+Sider card in slot 7 (`scripts/EmuTargets/Mame.ps1 -Target IIeSider`).
+
+| Check | Result |
+|-------|--------|
+| A blank 20 MB drive set up in Casso by the unmodified installer boots in MAME to the Sider main menu | yes |
+| DOS 3.3 from that menu in MAME lists volume 3 with `CATALOG,S7,D1,V3` | yes |
+| ProDOS, from the ProDOS Users Disk through the menu's slot 6 choice, lists `/HARD1` in MAME | yes |
+| The reference drive, set up in MAME, boots in Casso to the Sider main menu and starts DOS 3.3 | yes |
+
+Both directions are met.
+
+## The same install in Casso and MAME
+
+Checked 2026-12-07. Both installs set up a blank 20 MB drive with the same
+keys: `C600G`, Return twice, subsystem 1, the 20 MB drive, `I`, `Y`, Return
+until the prompt for the DOS 3.3 support disk, then `GO`.
+
+- **MAME 0.289**: `scripts/MakeSiderReferenceImages.ps1 -Image Default`
+  with `CASSO_SIDER_LOG` set, which loads a copy of the support disk with
+  the three host adapter tests MAME fails patched out (research R3).
+- **Casso**: the unmodified support disk, with the commands logged by
+  `ScenarioTests/SiderCommandLog`, in the line format of
+  `scripts/EmuTargets/SiderInstall.lua`.
+
+| Measure | Result |
+|---------|--------|
+| Commands sent | 236,588 in each |
+| Command lines that differ: command bytes, short data, status and message | none |
+| Image sectors that differ | 4 of 78,336 |
+
+The differing sectors are `$4AB`, `$4AC`, `$575` and `$576`, 4 bytes in
+each: `$D0` in Casso's image and `$EA` in MAME's. They are the two copies
+of the support disk's host adapter tests that the installer writes to the
+drive. MAME's copy has a `BNE` replaced by two `NOP`s after each patched
+compare, and Casso's is the unmodified disk. Every difference comes from
+the diagnostics MAME fails; none is a Casso defect.

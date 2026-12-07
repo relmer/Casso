@@ -37,7 +37,7 @@ public:
     static constexpr size_t    kSenseBytes      = 4;
     static constexpr size_t    kParameterBytes  = 8;
     static constexpr size_t    kEccBytes        = 4;
-    static constexpr size_t    kUnknown0EBytes  = 3;
+    static constexpr size_t    kAlternateBytes  = 3;
     static constexpr Byte      kFormatFill      = 0x6C;
     static constexpr Byte      kIdBit           = 0x01;
     static constexpr Byte      kSecondIdBit     = 0x02;
@@ -54,7 +54,7 @@ public:
     static constexpr Byte  kCmdSeek               = 0x0B;
     static constexpr Byte  kCmdInitializeDrive    = 0x0C;
     static constexpr Byte  kCmdReadEccBurst       = 0x0D;
-    static constexpr Byte  kCmdUnknown0E          = 0x0E;
+    static constexpr Byte  kCmdFormatAlternate    = 0x0E;
     static constexpr Byte  kCmdWriteBuffer        = 0x0F;
     static constexpr Byte  kCmdReadBuffer         = 0x10;
     static constexpr Byte  kCmdRamDiagnostic      = 0xE0;

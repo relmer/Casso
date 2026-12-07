@@ -181,6 +181,17 @@ $assets = @(
        Sha1      = 'FA6BFAAAF165891CB5773544432DADB2E3275A4D'
        Desc      = 'Zork I, release 88' },
 
+    #  Apple Pascal 1.3's boot disk, for the Sider's Pascal case: the Sider
+    #  menu boots it with the Sider's units attached.
+    @{ RepoName  = 'apple-pascal-1.3.dsk'
+       Outside   = $true
+       CacheName = $null
+       BaseUrl   = 'https://mirrors.apple2.org.za'
+       UrlPath   = '/Apple%20II%20Diskware/Pascal/Apple%20II%20Pascal%201.3%20APPLE1%3A%20680-0283-A.dsk'
+       Size      = 143360
+       Sha1      = '8BBF47DCE65AB672928AC16FE31E883AFCF36F8A'
+       Desc      = 'Apple Pascal 1.3, APPLE1: boot disk' },
+
     #  SOS 1.1 for the Apple ///, for the SOS scenario cases. System Utilities
     #  is the disk the emulator downloads for SOS; System Demo has directory
     #  blocks of 12 entries.
