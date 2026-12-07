@@ -303,11 +303,11 @@ public:
     //  A copy of a Sider reference image made by
     //  scripts/MakeSiderReferenceImages.ps1, in a new folder under the
     //  temporary folder, or empty when the image is absent. The copy has the
-    //  .hdv extension of a raw block image, which Casso Explorer opens as one.
+    //  .sider extension of a Sider drive image, which Casso Explorer opens as a block image.
     static std::string  CopySiderImage (const char * file, const std::filesystem::path & folder)
     {
         std::filesystem::path  reference = std::filesystem::path (__FILE__).parent_path() / "Fixtures" / "Sider" / file;
-        std::filesystem::path  copy      = folder / std::filesystem::path (file).replace_extension (".hdv");
+        std::filesystem::path  copy      = folder / std::filesystem::path (file).replace_extension (".sider");
 
 
 

@@ -245,6 +245,38 @@ public:
     }
 
 
+    //  A Sider drive in a file with the .sider extension opens as a block
+    //  image, and the tree has a node for each operating system on it.
+    TEST_METHOD (Tree_SiderDriveInDotSiderFileListsItsPartitions)
+    {
+        static constexpr const wchar_t *  kSiderPath = L"C:\\Disks\\drive.sider";
+        static constexpr const char *     kSiderName = "C:\\Disks\\drive.sider";
+
+        CardHost                     host;
+        std::vector<Byte>            bytes;
+        std::vector<PartitionEntry>  entries;
+        PartitionLayoutKind          kind  = PartitionLayoutKind::None;
+        std::set<VolumeKind>         systems;
+        std::vector<DxuiTreeNode>    nodes;
+
+        AssertSucceeded (SiderImageBuilder::Build (SiderImageBuilder::DefaultDrive(), bytes));
+        AssertSucceeded (PartitionAccess::List (bytes, kSiderName, kind, entries));
+        Assert::IsTrue (kind == PartitionLayoutKind::Sider);
+        Assert::IsFalse (entries.empty());
+
+        host.Seed (kSiderPath, kSiderName, bytes);
+
+        nodes = host.browser.GetTreeChildren (TreeModel::MakeImageId (false, kSiderPath));
+
+        for (const PartitionEntry & entry : entries)
+        {
+            systems.insert (entry.partition.volumeKind);
+        }
+
+        Assert::AreEqual (systems.size(), nodes.size());
+    }
+
+
     //  A file on a Sider's first large DOS 3.3 volume, 50 tracks of 32 sectors
     //  in sector order, appears in the volume's listing.
     TEST_METHOD (List_SiderLargeDosPartitionListsItsFile)

@@ -257,6 +257,9 @@ public:
     TEST_METHOD (ContainerKind_FollowsExtensionAndSize)
     {
         Assert::IsTrue (ImageContainer::GetKind ("a.hdv", 1) == ImageContainerKind::Blocks);
+        Assert::IsTrue (ImageContainer::GetKind ("a.sider", 1) == ImageContainerKind::Blocks);
+        Assert::IsTrue (ImageContainer::GetKind ("a.SIDER", 10027008) == ImageContainerKind::Blocks);
+        Assert::IsTrue (ImageContainer::IsListedExtension ("sider"));
         Assert::IsTrue (ImageContainer::GetKind ("a.PO", k800KBlocks * kBlockBytes) == ImageContainerKind::Blocks);
         Assert::IsTrue (ImageContainer::GetKind ("a.po", NibbleFormat::kImageByteSize) == ImageContainerKind::None);
         Assert::IsTrue (ImageContainer::GetKind ("a.2mg", 1) == ImageContainerKind::TwoImg);

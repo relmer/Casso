@@ -27,7 +27,7 @@ static constexpr const wchar_t * s_kNibbleExtensions[] = { L".nib", L".nb2", L".
 
 static constexpr const wchar_t * s_kBlockExtensions[] =
 {
-    L".po", L".hdv", L".2mg", L".2img", L".img", L".dc", L".dc42", L".image", L".iso", L".hd",
+    L".po", L".hdv", L".sider", L".2mg", L".2img", L".img", L".dc", L".dc42", L".image", L".iso", L".hd",
 };
 
 static constexpr const wchar_t * s_kTapeExtensions[] =
