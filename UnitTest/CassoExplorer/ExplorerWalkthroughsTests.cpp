@@ -439,13 +439,21 @@ public:
         Assert::IsTrue (rig.parts->toolbars.GetCommandBar().TryGetEntryRect (CassoExplorerCommands::kTogglePreview, button));
         Assert::IsTrue (IsSame (rig.parts->walkthroughs.GetAreaRect ((int) ExplorerArea::PreviewPane), button));
 
+        //  Each node's outline covers only that node's rows, not the whole navigation pane.
+        rig.parts->treePane.RefreshTree();
+
         for (ExplorerArea area : { ExplorerArea::CassoNode, ExplorerArea::CassoLinkNode })
         {
             node = rig.parts->walkthroughs.GetAreaRect ((int) area);
 
             Assert::IsFalse (IsRectEmpty (&node));
             Assert::IsTrue  (node.left == tree.left && node.right == tree.right && node.top >= tree.top && node.bottom <= tree.bottom);
+            Assert::IsTrue  (node.bottom - node.top < tree.bottom - tree.top);
         }
+
+        //  The CassoLink node at the top of the pane, not the one after This PC.
+        node = rig.parts->walkthroughs.GetAreaRect ((int) ExplorerArea::CassoLinkNode);
+        Assert::AreEqual (tree.top, node.top);
     }
 
 private:

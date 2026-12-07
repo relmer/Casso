@@ -547,13 +547,14 @@ RECT ExplorerTreePane::GetNodeBlockRect (const std::wstring & id) const
     int   row    = m_tree->FindRowById (id);
     int   last   = row;
     int   parent = -1;
+    int   height = m_tree->GetRowHeight();
     RECT  tree   = m_tree->GetBounds();
-    RECT  label  = {};
+    int   top    = tree.top + (row - m_tree->GetTopRow()) * height;
     RECT  block  = {};
 
 
 
-    if (row < 0 || !m_tree->GetLabelTextRect (row, label))
+    if (row < m_tree->GetTopRow() || top + height > tree.bottom)
     {
         return block;
     }
@@ -575,7 +576,7 @@ RECT ExplorerTreePane::GetNodeBlockRect (const std::wstring & id) const
         last = next;
     }
 
-    block = RECT { tree.left, label.top, tree.right, (std::min) (tree.bottom, label.bottom + (last - row) * m_tree->GetRowHeight()) };
+    block = RECT { tree.left, top, tree.right, (std::min) (tree.bottom, static_cast<LONG> (top + (last - row + 1) * height)) };
 
     return block;
 }

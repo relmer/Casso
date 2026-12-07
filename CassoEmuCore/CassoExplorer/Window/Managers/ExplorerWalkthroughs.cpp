@@ -316,11 +316,18 @@ RECT ExplorerWalkthroughs::GetAreaRect (int area) const
         case ExplorerArea::AddressBar:     rect = m_context.addressBar.GetAddressBounds();                      break;
         case ExplorerArea::Search:         rect = m_context.addressBar.GetSearchBounds();                       break;
         case ExplorerArea::CassoNode:      rect = m_context.treePane.GetNodeBlockRect (TreeModel::kCassoRootId);     break;
-        case ExplorerArea::CassoLinkNode:  rect = m_context.treePane.GetNodeBlockRect (TreeModel::kCassoLinkRootId); break;
+        case ExplorerArea::CassoLinkNode:  rect = m_context.treePane.GetNodeBlockRect (std::wstring (TreeModel::kLinkCopyTag) + TreeModel::kCassoLinkRootId); break;
         case ExplorerArea::NavigationPane: rect = m_context.treePane.GetBounds();                               break;
         case ExplorerArea::PreviewPane:    rect = m_context.preview.GetRect();                                  break;
         case ExplorerArea::StatusBar:      rect = m_context.layout.GetStatusBand().GetBounds();                 break;
         case ExplorerArea::None:                                                                                break;
+    }
+
+    //  The CassoLink node at the top of the pane has a tagged id. Without the
+    //  shell's roots, it is also listed after This PC, untagged.
+    if (area == static_cast<int> (ExplorerArea::CassoLinkNode) && IsRectEmpty (&rect))
+    {
+        rect = m_context.treePane.GetNodeBlockRect (TreeModel::kCassoLinkRootId);
     }
 
     if ((area == static_cast<int> (ExplorerArea::CassoNode) || area == static_cast<int> (ExplorerArea::CassoLinkNode)) && IsRectEmpty (&rect))
