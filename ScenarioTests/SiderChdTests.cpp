@@ -248,7 +248,7 @@ public:
         }
 
         AssertSucceeded (disk.ReadAllBytes (chd.string(), written));
-        AssertSucceeded (ChdDiskFile::CheckBlocks (written, error));
+        AssertSucceeded (ChdDiskFile::CheckBlocks (written, "Apple Hard Disk 20SC", error));
         AssertSucceeded (ChdDiskFile::Unpack (written, unpacked, error));
 
         Assert::AreEqual ((DWORD) 0, RunChdman (chdman, std::format (L"verify -i \"{}\"", chd.wstring())), L"chdman verify");

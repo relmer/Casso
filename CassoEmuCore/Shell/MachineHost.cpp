@@ -1563,6 +1563,7 @@ HRESULT MachineHost::AttachHardDisk (int slot, int drive, const std::string & pa
     SiderCard              * sider      = nullptr;
     uint64_t                 imageBytes = 0;
     std::string              device;
+    std::string              label      = "hard disk";
     std::wstring             notice;
     std::string              previous;
     std::wstring             ignored;
@@ -1605,7 +1606,14 @@ HRESULT MachineHost::AttachHardDisk (int slot, int drive, const std::string & pa
 
     CBREx (media != nullptr && port != nullptr, HRESULT_FROM_WIN32 (ERROR_NOT_FOUND));
 
-    hr = StorageCardWiring::CheckChdImage (GetBlockMediaFileIo(), path, sider != nullptr, outError);
+    spec = BlockDeviceCatalog::FindDrive (port->device);
+
+    if (spec != nullptr)
+    {
+        label = spec->label;
+    }
+
+    hr = StorageCardWiring::CheckChdImage (GetBlockMediaFileIo(), path, sider != nullptr, label, outError);
     CHR (hr);
 
     if (sider != nullptr)

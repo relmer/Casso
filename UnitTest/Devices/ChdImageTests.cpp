@@ -210,12 +210,12 @@ public:
         {
             std::copy_n (codec, 4, file.begin() + kOffCodec0);
 
-            Assert::AreEqual (std::string ("This CHD file is a CD-ROM image. Casso opens CHD files of hard disks only."), ReadError (file));
+            Assert::AreEqual (std::string ("Casso doesn't support CD-ROM CHDs."), ReadError (file));
         }
 
         std::copy_n ("avhu", 4, file.begin() + kOffCodec0);
 
-        Assert::AreEqual (std::string ("This CHD file is a LaserDisc image. Casso opens CHD files of hard disks only."), ReadError (file));
+        Assert::AreEqual (std::string ("Casso doesn't support LaserDisc CHDs."), ReadError (file));
     }
 
 
@@ -231,7 +231,7 @@ public:
             file[kOffLogical + i] = (Byte) (kLogical >> ((sizeof (uint64_t) - 1 - i) * 8));
         }
 
-        Assert::AreEqual (std::string ("The disk in this CHD file is 6.2 GB. Casso opens disks up to 4 GB."), ReadError (file));
+        Assert::AreEqual (std::string ("Casso supports CHD files up to 4GB."), ReadError (file));
     }
 
 
@@ -376,9 +376,9 @@ public:
 
         AssertSucceeded (ChdDiskFile::Pack ({}, SiderDrive(), chd, error));
         AssertSucceeded (ChdDiskFile::CheckSider (chd, error));
-        hr = ChdDiskFile::CheckBlocks (chd, error);
+        hr = ChdDiskFile::CheckBlocks (chd, "ProFile 10 MB", error);
         Assert::IsTrue (FAILED (hr));
-        Assert::AreEqual (std::string ("The disk in this CHD file has 256-byte sectors. This drive takes disks of 512-byte sectors."), error);
+        Assert::AreEqual (std::string ("This CHD's sector size is not compatible with the ProFile 10 MB."), error);
     }
 
 
@@ -401,7 +401,7 @@ public:
         Assert::IsTrue (info.hasGeometry);
         Assert::AreEqual (512u, info.geometry.sectorBytes);
 
-        AssertSucceeded (ChdDiskFile::CheckBlocks (chd, error));
+        AssertSucceeded (ChdDiskFile::CheckBlocks (chd, "ProFile 10 MB", error));
         hr = ChdDiskFile::CheckSider (chd, error);
         Assert::IsTrue (FAILED (hr));
         Assert::AreEqual (std::string (ChdDiskFile::kNotSider), error);
@@ -452,19 +452,19 @@ public:
         io.files["C:\\Disks\\sider.chd"]  = sider;
         io.files["C:\\Disks\\blocks.chd"] = blocks;
 
-        AssertSucceeded (StorageCardWiring::CheckChdImage (io, "C:\\Disks\\sider.chd",  true,  message));
-        AssertSucceeded (StorageCardWiring::CheckChdImage (io, "C:\\Disks\\blocks.chd", false, message));
-        AssertSucceeded (StorageCardWiring::CheckChdImage (io, "C:\\Disks\\drive.hdv",  false, message));
+        AssertSucceeded (StorageCardWiring::CheckChdImage (io, "C:\\Disks\\sider.chd",  true,  {}, message));
+        AssertSucceeded (StorageCardWiring::CheckChdImage (io, "C:\\Disks\\blocks.chd", false, "ProFile 10 MB", message));
+        AssertSucceeded (StorageCardWiring::CheckChdImage (io, "C:\\Disks\\drive.hdv",  false, "ProFile 10 MB", message));
 
-        hr = StorageCardWiring::CheckChdImage (io, "C:\\Disks\\blocks.chd", true, message);
+        hr = StorageCardWiring::CheckChdImage (io, "C:\\Disks\\blocks.chd", true, {}, message);
 
         Assert::IsTrue (FAILED (hr));
         Assert::AreEqual (TextEncoding::NarrowToWide (ChdDiskFile::kNotSider), message);
 
-        hr = StorageCardWiring::CheckChdImage (io, "C:\\Disks\\sider.chd", false, message);
+        hr = StorageCardWiring::CheckChdImage (io, "C:\\Disks\\sider.chd", false, "ProFile 10 MB", message);
 
         Assert::IsTrue (FAILED (hr));
-        Assert::AreEqual (std::wstring (L"The disk in this CHD file has 256-byte sectors. This drive takes disks of 512-byte sectors."), message);
+        Assert::AreEqual (std::wstring (L"This CHD's sector size is not compatible with the ProFile 10 MB."), message);
     }
 
 

@@ -139,7 +139,7 @@ Error:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT ChdDiskFile::CheckBlocks (std::span<const Byte> chd, std::string & outError)
+HRESULT ChdDiskFile::CheckBlocks (std::span<const Byte> chd, std::string_view driveLabel, std::string & outError)
 {
     HRESULT      hr       = S_OK;
     ChdDiskInfo  info;
@@ -152,7 +152,7 @@ HRESULT ChdDiskFile::CheckBlocks (std::span<const Byte> chd, std::string & outEr
 
     isBlocks = info.unitBytes == kBlockBytes && info.logicalBytes % kBlockBytes == 0;
     CBRFEx (isBlocks, HRESULT_FROM_WIN32 (ERROR_UNRECOGNIZED_VOLUME),
-            outError = std::format ("The disk in this CHD file has {}-byte sectors. This drive takes disks of 512-byte sectors.", info.unitBytes));
+            outError = std::format ("This CHD's sector size is not compatible with the {}.", driveLabel));
 
 Error:
     return hr;
@@ -221,7 +221,7 @@ HRESULT ChdDiskFile::Pack (std::span<const Byte> original, std::span<const Byte>
 
     outChd.clear();
 
-    CBRFEx (isSized, HRESULT_FROM_WIN32 (ERROR_BAD_LENGTH), outError = "The disk can't be written as a CHD file.");
+    CBRFEx (isSized, HRESULT_FROM_WIN32 (ERROR_BAD_LENGTH), outError = "This disk can't be written as a CHD file because its size is not a multiple of 256.");
 
     hrLayout = ChdImage::ReadLayout (original, logical, hunkBytes, unitBytes, metadata, ignored);
 

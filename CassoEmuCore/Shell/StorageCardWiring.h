@@ -55,8 +55,9 @@ public:
 
     //  For a CHD file, fails with the reason in `outError` when the disk in
     //  it doesn't suit the drive: a Sider card takes a Sider drive, and any
-    //  other hard disk takes 512-byte sectors.
-    static HRESULT  CheckChdImage (IDiskFileIo & fileIo, const std::string & path, bool isSider, std::wstring & outError);
+    //  other hard disk takes 512-byte sectors. `driveLabel` is the drive's
+    //  label for the message.
+    static HRESULT  CheckChdImage (IDiskFileIo & fileIo, const std::string & path, bool isSider, std::string_view driveLabel, std::wstring & outError);
 
 private:
     void  AddChainDrives (const PortConfig & port, SmartPortHost & host);

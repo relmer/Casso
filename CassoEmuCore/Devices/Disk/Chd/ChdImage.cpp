@@ -321,10 +321,10 @@ HRESULT ChdImage::CheckCodec (uint32_t codec, std::string & outError)
     BAIL_OUT_IF (isKnown, S_OK);
 
     CBRFEx (!isCd, HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED),
-            outError = "This CHD file is a CD-ROM image. Casso opens CHD files of hard disks only.");
+            outError = "Casso doesn't support CD-ROM CHDs.");
 
     CBRFEx (codec != kCodecAvHuff, HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED),
-            outError = "This CHD file is a LaserDisc image. Casso opens CHD files of hard disks only.");
+            outError = "Casso doesn't support LaserDisc CHDs.");
 
     CBRFEx (false, HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED),
             outError = std::format ("The CHD file uses the {} compression codec, which Casso doesn't read.", GetCodecName (codec)));
@@ -449,10 +449,6 @@ HRESULT ChdImage::Read (
     std::vector<ChdMetadata>    & outMetadata,
     std::string                 & outError)
 {
-    constexpr double  kGigabyte = (double) (1ull << 30);
-
-
-
     HRESULT                hr         = S_OK;
     Header                 header;
     std::vector<MapEntry>  map;
@@ -468,7 +464,7 @@ HRESULT ChdImage::Read (
 
     isSized = header.logicalBytes <= kMaxLogicalBytes;
     CBRFEx (isSized, HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED),
-            outError = std::format ("The disk in this CHD file is {:.1f} GB. Casso opens disks up to 4 GB.", (double) header.logicalBytes / kGigabyte));
+            outError = "Casso supports CHD files up to 4GB.");
 
     hr = ReadMetadata (file, header, outMetadata);
     CHRF (hr, outError = s_kDamaged);

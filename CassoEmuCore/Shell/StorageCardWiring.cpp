@@ -120,7 +120,7 @@ void StorageCardWiring::WireAppleScsiCard (const SlotConfig & slot, AppleScsiCar
             }
         }
 
-        hr = CheckChdImage (m_host.GetBlockMediaFileIo(), image, false, error);
+        hr = CheckChdImage (m_host.GetBlockMediaFileIo(), image, false, drive->label, error);
 
         if (SUCCEEDED (hr))
         {
@@ -277,7 +277,7 @@ void StorageCardWiring::WireProFileCard (const SlotConfig & slot, ProFileCard & 
 
 
 
-        hr = CheckChdImage (m_host.GetBlockMediaFileIo(), image, false, error);
+        hr = CheckChdImage (m_host.GetBlockMediaFileIo(), image, false, drive->label, error);
 
         if (SUCCEEDED (hr))
         {
@@ -306,7 +306,7 @@ void StorageCardWiring::WireProFileCard (const SlotConfig & slot, ProFileCard & 
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT StorageCardWiring::CheckChdImage (IDiskFileIo & fileIo, const std::string & path, bool isSider, std::wstring & outError)
+HRESULT StorageCardWiring::CheckChdImage (IDiskFileIo & fileIo, const std::string & path, bool isSider, std::string_view driveLabel, std::wstring & outError)
 {
     HRESULT            hr = S_OK;
     std::vector<Byte>  file;
@@ -319,7 +319,7 @@ HRESULT StorageCardWiring::CheckChdImage (IDiskFileIo & fileIo, const std::strin
     hr = fileIo.ReadAllBytes (path, file);
     CHRF (hr, outError = L"The image can't be read.");
 
-    hr = isSider ? ChdDiskFile::CheckSider (file, error) : ChdDiskFile::CheckBlocks (file, error);
+    hr = isSider ? ChdDiskFile::CheckSider (file, error) : ChdDiskFile::CheckBlocks (file, driveLabel, error);
     CHRF (hr, outError = TextEncoding::NarrowToWide (error));
 
 Error:
@@ -458,7 +458,7 @@ void StorageCardWiring::WireSiderPort (int slotNumber, SiderCard & card, size_t 
 
     if (SUCCEEDED (hrStat))
     {
-        hr = CheckChdImage (m_host.GetBlockMediaFileIo(), image, true, error);
+        hr = CheckChdImage (m_host.GetBlockMediaFileIo(), image, true, {}, error);
 
         if (SUCCEEDED (hr))
         {

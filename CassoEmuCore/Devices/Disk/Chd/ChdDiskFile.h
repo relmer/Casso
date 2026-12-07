@@ -63,10 +63,10 @@ public:
     static HRESULT  CheckSider  (std::span<const Byte> chd, std::string & outError);
 
     //  Fails, with a sentence for the user, when the disk's sectors aren't
-    //  512 bytes.
-    static HRESULT  CheckBlocks (std::span<const Byte> chd, std::string & outError);
+    //  512 bytes. `driveLabel` is the drive's label for the message.
+    static HRESULT  CheckBlocks (std::span<const Byte> chd, std::string_view driveLabel, std::string & outError);
 
-    static constexpr char  kNotSider[] = "This CHD file isn't a Sider hard disk. A Sider drive has 612 cylinders, 2 or 4 heads, and 32 sectors of 256 bytes a track.";
+    static constexpr char  kNotSider[] = "This CHD doesn't contain a Sider hard disk.";
 
 private:
     static ChdGeometry  MakeDefaultGeometry (uint64_t diskBytes);
