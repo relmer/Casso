@@ -5,10 +5,12 @@
 #include "Audio/DriveAudioMixer.h"
 #include "Audio/Floppy35AudioSource.h"
 #include "Core/MachineConfig.h"
+#include "Core/TextEncoding.h"
 #include "Devices/BlockDevice/AppleScsiCard.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Devices/BlockDevice/ProFileCard.h"
 #include "Devices/BlockDevice/ScsiHardDisk.h"
+#include "Devices/BlockDevice/SiderCard.h"
 #include "Devices/BlockDevice/StockHardDiskImage.h"
 #include "Devices/Floppy35/Apple2cPlusDiskPort.h"
 #include "Devices/Floppy35/Apple2cSmartPort.h"
@@ -277,6 +279,158 @@ void StorageCardWiring::WireProFileCard (const SlotConfig & slot, ProFileCard & 
     }
 
     m_host.GetRefs().proFileCards.push_back (&card);
+    m_host.GetRefs().blockDeviceSources.push_back (&card);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ChooseSiderModel
+//
+//  A Sider image is the drive's sectors with no header, so its size selects
+//  the model.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT StorageCardWiring::ChooseSiderModel (uint64_t imageBytes, std::string & ioDevice, std::wstring & outNotice, std::wstring & outError)
+{
+    constexpr uint64_t      k10MbBytes = (uint64_t) BlockDeviceMedia::kSider10MbBlocks * BlockDeviceMedia::kBlockBytes;
+    constexpr uint64_t      k20MbBytes = (uint64_t) BlockDeviceMedia::kSider20MbBlocks * BlockDeviceMedia::kBlockBytes;
+    HRESULT                 hr         = S_OK;
+    const char            * fits       = nullptr;
+    const BlockDriveSpec  * spec       = nullptr;
+
+
+
+    if (imageBytes == k10MbBytes)
+    {
+        fits = kpszSider10Device;
+    }
+    else if (imageBytes == k20MbBytes)
+    {
+        fits = kpszSider20Device;
+    }
+
+    CBRF (fits != nullptr,
+          outError = std::format (L"The image is {} bytes. A Sider image is 10,027,008 bytes for the 10 MB drive or 20,054,016 bytes for the 20 MB drive.", imageBytes));
+
+    if (ioDevice != fits)
+    {
+        spec      = BlockDeviceCatalog::FindDrive (fits);
+        ioDevice  = fits;
+        outNotice = std::format (L"The image is the size of the {} drive, so the drive is changed to that model.", TextEncoding::NarrowToWide (spec->label));
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WireSiderCard
+//
+//  Connects a Sider host adapter: its ROM, its page and the expansion space,
+//  and the drive its port lists with the drive's image. An image of the
+//  other model's size changes the port's drive to that model. Without its
+//  ROM the card is absent from the slot. When an image fails to attach, the
+//  drive is empty, and the reason is added to the machine's media problems.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void StorageCardWiring::WireSiderCard (const SlotConfig & slot, SiderCard & card)
+{
+    HRESULT                 hr     = S_OK;
+    HRESULT                 hrStat = E_FAIL;
+    std::string             device = kpszSider20Device;
+    std::string             image;
+    const BlockDriveSpec  * drive  = nullptr;
+    PortConfig            * port   = nullptr;
+    FileStamp               stamp;
+    std::wstring            notice;
+    std::wstring            error;
+    vector<Byte>            firmware;
+
+
+
+    if (slot.firmwareStatus == SlotFirmwareStatus::Present)
+    {
+        hr = MachineBuilder::ReadRomFileBytes (slot.firmwarePath, firmware);
+
+        if (SUCCEEDED (hr))
+        {
+            hr = card.SetFirmware (move (firmware));
+        }
+
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
+
+    if (!card.HasFirmware())
+    {
+        m_host.GetBlockMediaProblems().push_back (std::format (L"Slot {}: the Sider's ROM isn't installed, so the card is absent.", slot.slot));
+    }
+
+    m_builder.AddExpansionRomCard (slot.slot, card, card.GetSlotPage());
+
+    for (SlotConfig & entry : m_host.GetConfig().slots)
+    {
+        if (entry.slot == slot.slot && !entry.ports.empty())
+        {
+            port = &entry.ports[0];
+        }
+    }
+
+    if (port != nullptr && BlockDeviceCatalog::FindDrive (port->device) != nullptr)
+    {
+        device = port->device;
+    }
+
+    if (port != nullptr)
+    {
+        image = port->image;
+    }
+
+    if (!image.empty())
+    {
+        hrStat = m_host.GetBlockMediaFileIo().Stat (image, stamp);
+    }
+
+    if (SUCCEEDED (hrStat))
+    {
+        hr = ChooseSiderModel (stamp.sizeBytes, device, notice, error);
+
+        if (FAILED (hr))
+        {
+            m_host.GetBlockMediaProblems().push_back (std::format (L"Slot {}, Sider: {}", slot.slot, error));
+            image.clear();
+        }
+        else if (!notice.empty())
+        {
+            m_host.GetBlockMediaProblems().push_back (std::format (L"Slot {}, Sider: {}", slot.slot, notice));
+            port->device = device;
+        }
+    }
+
+    drive = BlockDeviceCatalog::FindDrive (device);
+    card.SetDriveModel (device);
+
+    if (!image.empty())
+    {
+        hr = card.GetDrive().GetMedia().Attach (m_host.GetBlockMediaFileIo(), image, drive->maxBlocks, m_host.ProbeBlockMedia (image), error);
+
+        if (FAILED (hr))
+        {
+            m_host.GetBlockMediaProblems().push_back (std::format (L"Slot {}, Sider: {}", slot.slot, error));
+        }
+    }
+
+    m_host.GetRefs().siderCards.push_back (&card);
     m_host.GetRefs().blockDeviceSources.push_back (&card);
 }
 

@@ -15,6 +15,7 @@ class SmartPortHost;
 struct PortConfig;
 class AppleScsiCard;
 class ProFileCard;
+class SiderCard;
 class IExpansionRomCard;
 class MemoryDevice;
 class SlotRomPage;

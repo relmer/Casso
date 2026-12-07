@@ -16,7 +16,7 @@ class BlockDeviceMedia;
 //
 //  StorageCardWiring
 //
-//  The machine build's storage devices: the SCSI, ProFile, 3.5-inch and
+//  The machine build's storage devices: the SCSI, ProFile, Sider, 3.5-inch and
 //  UniDisk 3.5 cards in their slots, a SmartPort chain on the //c disk port,
 //  the //c Plus's internal drive and MIG, and the drive sounds for each.
 //  Factored out of MachineBuilder, which calls it at each step.
@@ -32,6 +32,7 @@ public:
     void  WireProFileCard       (const SlotConfig & slot, ProFileCard & card);
     void  WireApple35Card       (const SlotConfig & slot, Apple35ControllerCard & card);
     void  WireLironCard         (const SlotConfig & slot, LironCard & card);
+    void  WireSiderCard         (const SlotConfig & slot, SiderCard & card);
     void  WireDiskPortChain     (Disk2Controller & controller);
     void  WireApple2cPlusDrives (Apple2cPlusDiskPort & port);
     void  WireMig               ();
@@ -40,6 +41,12 @@ public:
     //  Detaches a floppy-size image from a hard disk. Returns true when it
     //  was one, with the reason in `outError`.
     static bool  RejectFloppyImage (BlockDeviceMedia & media, std::wstring & outError);
+
+    //  The Sider drive model for an image of `imageBytes`: the port's model
+    //  when the size is its own, and the other model, with a notice, when the
+    //  size is the other model's. Fails for any other size, with both sizes in
+    //  `outError`.
+    static HRESULT  ChooseSiderModel (uint64_t imageBytes, std::string & ioDevice, std::wstring & outNotice, std::wstring & outError);
 
 private:
     void  AddChainDrives (const PortConfig & port, SmartPortHost & host);

@@ -52,6 +52,7 @@
 #include "Machines/Apple2/Common/SuperSerialCard.h"
 #include "Devices/BlockDevice/AppleScsiCard.h"
 #include "Devices/BlockDevice/ProFileCard.h"
+#include "Devices/BlockDevice/SiderCard.h"
 #include "Devices/Floppy35/Apple35ControllerCard.h"
 #include "Audio/Floppy35AudioSource.h"
 #include "Audio/HardDiskAudioSource.h"
@@ -492,6 +493,10 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
                 else if (slot.device == kpszApple35CardDevice)
                 {
                     StorageCardWiring (*this, m_host, m_services).WireApple35Card (slot, *static_cast<Apple35ControllerCard *> (raw));
+                }
+                else if (slot.device == kpszSiderCardDevice)
+                {
+                    StorageCardWiring (*this, m_host, m_services).WireSiderCard (slot, *static_cast<SiderCard *> (raw));
                 }
                 else if (slot.device == kpszLironCardDevice)
                 {
@@ -1746,6 +1751,11 @@ HRESULT MachineBuilder::CreateCpu (const MachineConfig & config)
     {
         proFileCard->GetDrive().SetClock (m_host.GetCpu()->GetBusCyclePtr());
         proFileCard->GetCassoFirmware().SetClock (m_host.GetCpu()->GetBusCyclePtr());
+    }
+
+    for (SiderCard * siderCard : m_host.GetRefs().siderCards)
+    {
+        siderCard->GetDrive().SetClock (m_host.GetCpu()->GetBusCyclePtr());
     }
 
     for (Apple35ControllerCard * apple35Card : m_host.GetRefs().apple35Cards)
