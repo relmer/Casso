@@ -402,10 +402,11 @@ temporary folder.
 - **FR-034**: The "What's CassoLink.md" and "What's an ADTPro-compatible
   server.md" rows MUST be removed, and help MUST NOT be written to the
   temporary folder.
-- **FR-035**: The CassoLink boot disk MUST stay reachable once its row is
-  removed: [NEEDS OWNER DECISION: a "Save the CassoLink boot disk..." command
-  on the CassoLink node's menu and a button in the empty state, or keep the
-  CassoLink.dsk row].
+- **FR-035**: The CassoLink.dsk row MUST be removed. "Save the CassoLink boot
+  disk..." MUST be on the CassoLink node's menu and in the empty state of
+  FR-033, for a floppy emulator, a storage card or a disk writer. The
+  empty state's help MUST describe the usual path: connect, bootstrap,
+  then write a CassoLink floppy over the link.
 
 ### Saved state
 
@@ -457,3 +458,6 @@ temporary folder.
 - Card text follows the project's prose rules and is reviewed by the owner
   before it ships.
 - The walkthrough text is in English only, like the rest of Casso Explorer.
+- A "Getting started with CassoLink" wizard, with steps for choosing a
+  connection, bootstrapping the Apple and writing a CassoLink floppy, is a
+  separate feature that follows this one (owner, 2026-12-07).
