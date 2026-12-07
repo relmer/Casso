@@ -33,8 +33,8 @@ static const Step  s_kGeneralSteps[] =
 
     { ExplorerArea::CassoLinkNode, L"The CassoLink node",
       L"An Apple II connected to this PC, real or emulated, is listed here with its drives. Connect a real Apple with a serial "
-      L"cable, a Wi-Fi modem or an Uthernet II. An Apple running in Casso is listed without being added. Open a drive to see "
-      L"its disk and copy files and whole disks either way.\n\n"
+      L"cable, a Wi-Fi modem, an Uthernet II or the cassette ports. An Apple running in Casso is listed without being added. "
+      L"Open a drive to see its disk and copy files and whole disks either way.\n\n"
       L"Choose Add a CassoLink connection to set one up. The CassoLink walkthrough, in Help > Walkthroughs, covers the rest." },
 
     { ExplorerArea::PreviewPane, L"The preview pane",
@@ -153,7 +153,8 @@ static const Step  s_kCassoLinkSteps[] =
       L"copy either way." },
 
     { ExplorerArea::None, L"Connecting the Apple",
-      L"Connect a real Apple with a null-modem serial cable, a serial Wi-Fi modem, or an Uthernet II on your network. Choose "
+      L"Connect a real Apple with a null-modem serial cable, a serial Wi-Fi modem, an Uthernet II on your network, or audio "
+      L"cables to the cassette ports, which are slower. Choose "
       L"Add a CassoLink connection under CassoLink and pick how the Apple is connected.\n\n"
       L"An Apple running in Casso, and an Uthernet II booted from the CassoLink disk, are listed without being added." },
 
