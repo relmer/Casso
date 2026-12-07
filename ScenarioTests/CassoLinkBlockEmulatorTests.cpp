@@ -3,13 +3,25 @@
 #include "EhmTestHelper.h"
 #include "EmulatorLink.h"
 #include "FakeDiskFileIo.h"
+#include "GuestSession.h"
+#include "TestMachine.h"
+#include "CassoLink/CassoLinkHost.h"
 #include "CassoLink/CassoLinkSession.h"
 #include "CassoLink/InMemoryCassoLinkFolder.h"
 #include "CassoLink/LinkProgram.h"
 #include "CassoLink/Session/CassoLinkBlockDevices.h"
+#include "CassoLink/SteppedByteStream.h"
+#include "Core/MachineConfig.h"
+#include "Core/PathResolver.h"
+#include "Core/TextEncoding.h"
+#include "Devices/BlockDevice/AppleScsiCard.h"
+#include "Devices/BlockDevice/BlockDeviceCatalog.h"
+#include "Devices/Disk/MemoryBlockStore.h"
+#include "Devices/Disk/Partitions/SiderLayout.h"
 #include "Devices/Disk/FilePath.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
 #include "Machines/Apple2/Common/ProDosVolume.h"
+#include "Seams/InProcessByteStream.h"
 #include "Seams/Win32ByteStreamFactory.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -236,5 +248,352 @@ public:
         Assert::IsTrue (back->file.bytes == copied.bytes, L"the file put on the volume is read back");
 
         session.reset();
+    }
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkSiderTests
+//
+//  The block module on an emulated enhanced //e with a Sider card in slot 7
+//  over an in-memory drive image, and Apple's Super Serial Card in slot 2.
+//  The shim is put in memory and started, with the host on the test's
+//  thread. The drive is a copy of ScenarioTests\Fixtures\Sider\default.raw,
+//  a freshly installed 20 MB drive; a case is skipped when it isn't there.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+TEST_CLASS (CassoLinkSiderTests)
+{
+public:
+
+    static constexpr const char *  kDrivePath   = "C:\\disks\\sider.raw";
+    static constexpr DWORD         kLinkBaud    = 115200;
+    static constexpr int           kPort        = 2;
+    static constexpr int           kSlot        = 7;
+    static constexpr size_t        kBlock       = 512;
+    static constexpr uint64_t      kStartCycles = 2'000'000ULL;
+
+    //  Communications mode at 9,600 baud, and the second bank as it ships.
+    static constexpr const char *  kCommunicationsSw1 = "off off off on on on on";
+    static constexpr const char *  kShippedSw2        = "on on off on off off off";
+
+
+
+    static std::vector<Byte>  ReadFixture (const char * name)
+    {
+        std::ifstream      file (std::filesystem::path (__FILE__).parent_path() / "Fixtures" / "Sider" / name, std::ios::binary);
+        std::vector<Byte>  bytes;
+
+
+
+        if (file)
+        {
+            bytes.assign (std::istreambuf_iterator<char> (file), std::istreambuf_iterator<char>());
+        }
+
+        if (bytes.empty())
+        {
+            Logger::WriteMessage (std::format ("SKIPPED: ScenarioTests\\Fixtures\\Sider\\{} is not on this machine\n", name).c_str());
+        }
+
+        return bytes;
+    }
+
+
+
+    //  The Super Serial Card in slot 2, turned on, with Apple's firmware.
+    static void  ConfigureCard (MachineConfig & config, MachineBuildServices &)
+    {
+        std::filesystem::path  firmware = PathResolver::GetDataFolder() / L"Devices" / L"SuperSerialCard" / L"SSC.rom";
+        std::error_code        ec;
+
+
+
+        Assert::AreEqual<uintmax_t> (2048, std::filesystem::file_size (firmware, ec), L"SSC.rom, from scripts/FetchRoms.ps1");
+
+        for (SlotConfig & slot : config.slots)
+        {
+            if (slot.device == kpszSuperSerialCardDevice)
+            {
+                slot.slot           = kPort;
+                slot.enabled        = true;
+                slot.firmwarePath   = firmware.string();
+                slot.firmwareStatus = SlotFirmwareStatus::Present;
+                slot.switchesSw1    = kCommunicationsSw1;
+                slot.switchesSw2    = kShippedSw2;
+                slot.ports.clear();
+            }
+        }
+    }
+
+
+
+    //  The machine with `card` in slot 7 over the drive, the shim started on
+    //  slot 2's card, and the block devices listed.
+    struct Rig
+    {
+        FakeDiskFileIo                        io;
+        std::unique_ptr<TestMachine>          machine;
+        std::shared_ptr<InProcessByteStream>  machineEnd;
+        std::shared_ptr<InProcessByteStream>  pcEnd;
+        std::shared_ptr<SteppedByteStream>    stream;
+        InMemoryCassoLinkFolder               folder;
+        std::unique_ptr<CassoLinkHost>        host;
+        std::vector<CassoLinkBlockDevice>     devices;
+
+        explicit Rig (const std::vector<Byte> & drive, const char * card = kpszSiderCardDevice, const char * device = kpszSider20Device)
+        {
+            bool                     scsi = std::string (card) == kpszAppleScsiCardDevice;
+            std::vector<PortConfig>  ports (scsi ? AppleScsiCard::kTargets : 1);
+            std::vector<Byte>        shim;
+            std::vector<Byte>        module;
+            Word                     at   = LinkProgram::kShimAddress;
+
+
+
+            io.files[kDrivePath]  = drive;
+            io.stamps[kDrivePath] = FileStamp { drive.size(), 1 };
+            ports.back().device   = device;
+            ports.back().image    = kDrivePath;
+
+            machine = std::make_unique<TestMachine> ("Apple2eEnhanced", TestMachine::Slots::AsShipped, std::vector<TestMachine::BlockCard> { { kSlot, card, ports } }, io, ConfigureCard);
+            machine->SetVideoTiming (std::make_unique<VideoTiming>());
+            machine->GetCpu()->SetVideoTiming (machine->GetVideoTiming());
+            machine->PowerCycle();
+            machine->RunCycles (kStartCycles);
+
+            InProcessByteStream::CreatePair (machineEnd, pcEnd);
+            AssertSucceeded (machine->AttachSerialStream (kPort, machineEnd));
+
+            stream = std::make_shared<SteppedByteStream> (*machine, pcEnd);
+            host   = std::make_unique<CassoLinkHost> (stream, folder, [] () { return std::array<Byte, 4> {}; });
+
+            AssertSucceeded (LinkProgram::BuildShim (kLinkBaud, shim));
+
+            for (Byte b : shim)
+            {
+                machine->GetCpu()->WriteByte (at++, b);
+            }
+
+            machine->GetCpu()->SetPC (LinkProgram::kShimAddress);
+
+            AssertSucceeded (LinkProgram::BuildBlockModule (module));
+            AssertSucceeded (host->EnsureModule (module));
+            AssertSucceeded (host->ListBlockDevices (devices));
+
+            for (const CassoLinkBlockDevice & listed : devices)
+            {
+                Logger::WriteMessage (std::format ("s{} u{} kind ${:02X} {} blocks '{}'\n", (int) listed.slot, (int) listed.unit, (int) listed.kind, listed.blocks, listed.volume).c_str());
+            }
+        }
+
+        std::vector<Byte> &  GetImage() { return io.files[kDrivePath]; }
+
+        const CassoLinkBlockDevice &  GetWholeDrive()
+        {
+            auto  found = std::find_if (devices.begin(), devices.end(), [] (const CassoLinkBlockDevice & d) { return d.kind == CassoLinkBlockDevice::kWholeDriveKind; });
+
+
+
+            Assert::IsTrue (found != devices.end(), L"the slot has a whole-drive unit");
+            return *found;
+        }
+
+        std::vector<Byte>  Read (uint32_t first, Byte count, bool verify = false)
+        {
+            std::vector<Byte>  data;
+            CassoLinkStatus    status;
+
+
+
+            AssertSucceeded (host->ReadBlocks (GetWholeDrive(), first, count, verify, data, status));
+            Assert::AreEqual ((Byte) 0, status.error, TextEncoding::NarrowToWide (CassoLinkHost::DescribeBlockError (status.error, first + status.done)).c_str());
+            Assert::AreEqual (count, status.done);
+            return data;
+        }
+    };
+
+
+
+    static bool  IsImageAt (const std::vector<Byte> & image, uint32_t first, const std::vector<Byte> & data)
+    {
+        return (size_t) first * kBlock + data.size() <= image.size()
+            && std::equal (data.begin(), data.end(), image.begin() + (ptrdiff_t) ((size_t) first * kBlock));
+    }
+
+
+
+    TEST_METHOD (TheWholeDrive_IsListedAfterTheSlotsDrives_WithItsSize)
+    {
+        std::vector<Byte>  drive = ReadFixture ("default.raw");
+
+
+
+        if (drive.empty())
+        {
+            return;
+        }
+
+        Rig                           rig (drive);
+        const CassoLinkBlockDevice &  whole = rig.GetWholeDrive();
+
+        Assert::AreEqual ((Byte) kSlot, whole.slot);
+        Assert::AreEqual ((Byte) 0, whole.unit);
+        Assert::IsTrue   (whole.isWholeDrive);
+        Assert::AreEqual (BlockDeviceMedia::kSider20MbBlocks, whole.blocks);
+        Assert::IsTrue   (&whole == &rig.devices.back(), L"the whole drive follows the slot's drives");
+    }
+
+
+
+    //  The first block, the first block of each partition, and the last.
+    TEST_METHOD (BlocksOfTheWholeDrive_AreTheImagesBytes)
+    {
+        std::vector<Byte>       drive  = ReadFixture ("default.raw");
+        std::vector<Partition>  partitions;
+        std::vector<uint32_t>   firsts { 0, BlockDeviceMedia::kSider20MbBlocks - 1 };
+
+
+
+        if (drive.empty())
+        {
+            return;
+        }
+
+        {
+            MemoryBlockStore  store (drive);
+
+            AssertSucceeded (SiderLayout::TryDetect (store, partitions));
+        }
+
+        for (const Partition & partition : partitions)
+        {
+            firsts.push_back (partition.firstBlock);
+        }
+
+        Rig  rig (drive);
+
+        for (uint32_t first : firsts)
+        {
+            Assert::IsTrue (IsImageAt (drive, first, rig.Read (first, 1)), std::format (L"block {}", first).c_str());
+        }
+    }
+
+
+
+    //  A request of several runs, verified on the Apple.
+    TEST_METHOD (ARequestOfSeveralRuns_IsReadVerified)
+    {
+        static constexpr uint32_t  kFirst = 600;
+        static constexpr Byte      kCount = 45;
+
+        std::vector<Byte>  drive = ReadFixture ("default.raw");
+
+
+
+        if (drive.empty())
+        {
+            return;
+        }
+
+        Rig  rig (drive);
+
+        Assert::IsTrue (IsImageAt (drive, kFirst, rig.Read (kFirst, kCount, true)));
+    }
+
+
+
+    TEST_METHOD (BlocksWritten_ChangeExactlyThoseBytes)
+    {
+        static constexpr uint32_t  kFirst = 30000;
+        static constexpr size_t    kCount = 3;
+
+        std::vector<Byte>  drive = ReadFixture ("default.raw");
+        std::vector<Byte>  written (kCount * kBlock);
+        CassoLinkStatus    status;
+
+
+
+        if (drive.empty())
+        {
+            return;
+        }
+
+        Rig  rig (drive);
+
+        for (size_t at = 0; at < written.size(); at++)
+        {
+            written[at] = (Byte) (0x5A ^ at ^ (at >> 9));
+        }
+
+        AssertSucceeded (rig.host->WriteBlocks (rig.GetWholeDrive(), kFirst, written, true, status));
+        Assert::AreEqual ((Byte) 0, status.error);
+        Assert::AreEqual ((Byte) kCount, status.done);
+
+        std::copy (written.begin(), written.end(), drive.begin() + (ptrdiff_t) (kFirst * kBlock));
+        Assert::IsTrue (rig.GetImage() == drive, L"only the blocks written differ");
+    }
+
+
+
+    TEST_METHOD (AReadPastTheEnd_FailsAfterTheBlocksBeforeIt)
+    {
+        std::vector<Byte>  drive = ReadFixture ("default.raw");
+        std::vector<Byte>  data;
+        CassoLinkStatus    status;
+
+
+
+        if (drive.empty())
+        {
+            return;
+        }
+
+        Rig  rig (drive);
+
+        AssertSucceeded (rig.host->ReadBlocks (rig.GetWholeDrive(), BlockDeviceMedia::kSider20MbBlocks - 2, 4, false, data, status));
+        Logger::WriteMessage (std::format ("error ${:02X}, {} done\n", (int) status.error, (int) status.done).c_str());
+        Assert::AreNotEqual ((Byte) 0, status.error);
+        Assert::AreEqual    ((Byte) 2, status.done);
+    }
+
+
+
+    TEST_METHOD (Eject_Fails)
+    {
+        std::vector<Byte>  drive = ReadFixture ("default.raw");
+        CassoLinkStatus    status;
+
+
+
+        if (drive.empty())
+        {
+            return;
+        }
+
+        Rig  rig (drive);
+
+        AssertSucceeded (rig.host->EjectDisk (rig.GetWholeDrive(), status));
+        Logger::WriteMessage (std::format ("error ${:02X}\n", (int) status.error).c_str());
+        Assert::AreNotEqual ((Byte) 0, status.error);
+    }
+
+
+
+    TEST_METHOD (AnHd20scInSlot7_HasNoWholeDriveUnit)
+    {
+        Rig  rig (std::vector<Byte> (1600 * kBlock, 0), kpszAppleScsiCardDevice, kpszHd20scDevice);
+
+
+
+        for (const CassoLinkBlockDevice & device : rig.devices)
+        {
+            Assert::AreNotEqual (CassoLinkBlockDevice::kWholeDriveKind, device.kind);
+        }
     }
 };
