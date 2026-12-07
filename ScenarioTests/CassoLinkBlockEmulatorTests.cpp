@@ -4,6 +4,7 @@
 #include "EmulatorLink.h"
 #include "FakeDiskFileIo.h"
 #include "GuestSession.h"
+#include "KeystrokeInjector.h"
 #include "TestMachine.h"
 #include "CassoLink/CassoLinkHost.h"
 #include "CassoLink/CassoLinkSession.h"
@@ -19,8 +20,10 @@
 #include "Devices/Disk/MemoryBlockStore.h"
 #include "Devices/Disk/Partitions/SiderLayout.h"
 #include "Devices/Disk/FilePath.h"
+#include "Machines/Apple2/Common/Dos33Volume.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
 #include "Machines/Apple2/Common/ProDosVolume.h"
+#include "Seams/IByteStreamFactory.h"
 #include "Seams/InProcessByteStream.h"
 #include "Seams/Win32ByteStreamFactory.h"
 
@@ -334,7 +337,8 @@ public:
 
 
     //  The machine with `card` in slot 7 over the drive, the shim started on
-    //  slot 2's card, and the block devices listed.
+    //  slot 2's card, and, with withHost, the block devices listed by a
+    //  host on the test's thread.
     struct Rig
     {
         FakeDiskFileIo                        io;
@@ -346,7 +350,7 @@ public:
         std::unique_ptr<CassoLinkHost>        host;
         std::vector<CassoLinkBlockDevice>     devices;
 
-        explicit Rig (const std::vector<Byte> & drive, const char * card = kpszSiderCardDevice, const char * device = kpszSider20Device)
+        explicit Rig (const std::vector<Byte> & drive, const char * card = kpszSiderCardDevice, const char * device = kpszSider20Device, bool withHost = true)
         {
             bool                     scsi = std::string (card) == kpszAppleScsiCardDevice;
             std::vector<PortConfig>  ports (scsi ? AppleScsiCard::kTargets : 1);
@@ -371,7 +375,6 @@ public:
             AssertSucceeded (machine->AttachSerialStream (kPort, machineEnd));
 
             stream = std::make_shared<SteppedByteStream> (*machine, pcEnd);
-            host   = std::make_unique<CassoLinkHost> (stream, folder, [] () { return std::array<Byte, 4> {}; });
 
             AssertSucceeded (LinkProgram::BuildShim (kLinkBaud, shim));
 
@@ -381,6 +384,13 @@ public:
             }
 
             machine->GetCpu()->SetPC (LinkProgram::kShimAddress);
+
+            if (!withHost)
+            {
+                return;
+            }
+
+            host = std::make_unique<CassoLinkHost> (stream, folder, [] () { return std::array<Byte, 4> {}; });
 
             AssertSucceeded (LinkProgram::BuildBlockModule (module));
             AssertSucceeded (host->EnsureModule (module));
@@ -595,5 +605,201 @@ public:
         {
             Assert::AreNotEqual (CassoLinkBlockDevice::kWholeDriveKind, device.kind);
         }
+    }
+
+
+
+    //  The line the session opens is the rig's stepped stream, and a pause
+    //  runs the machine for its length.
+    struct RigStreams : IByteStreamFactory
+    {
+        struct Shared : IByteStream
+        {
+            std::shared_ptr<IByteStream>  inner;
+            TestMachine                 * machine = nullptr;
+
+            void      Pause (uint64_t microseconds) override                                            { machine->RunCycles (microseconds * machine->GetConfig().clockSpeed / 1'000'000); }
+            HRESULT   Write (const Byte * data, size_t count) override                                  { return inner->Write (data, count); }
+            HRESULT   Read (Byte * buffer, size_t capacity, DWORD timeoutMs, size_t & outRead) override { return inner->Read (buffer, capacity, timeoutMs, outRead); }
+            size_t    GetReadableCount() override                                                       { return inner->GetReadableCount(); }
+            bool      IsClosed() const override                                                         { return inner->IsClosed(); }
+            void      Close() override                                                                  { }
+            uint64_t  GetTickMs() override                                                              { return inner->GetTickMs(); }
+        };
+
+        std::shared_ptr<IByteStream>  stream;
+        TestMachine                 * machine = nullptr;
+
+        HRESULT  ListComPorts (std::vector<std::wstring> & outPorts) override                    { outPorts = { L"COM9" }; return S_OK; }
+        HRESULT  ListenTcp    (uint16_t, LinkTransport, std::unique_ptr<IByteStream> &) override       { return E_NOTIMPL; }
+        HRESULT  ConnectTcp   (const std::string &, uint16_t, std::unique_ptr<IByteStream> &) override { return E_NOTIMPL; }
+
+        HRESULT  OpenComPort (const std::wstring &, const ComSettings &, std::unique_ptr<IByteStream> & outStream) override
+        {
+            auto  shared = std::make_unique<Shared>();
+
+
+
+            shared->inner   = stream;
+            shared->machine = machine;
+            outStream       = std::move (shared);
+            return S_OK;
+        }
+    };
+
+
+
+    //  The listed unit whose first block is the partition's.
+    static int  FindDrive (const std::vector<CassoLinkBlockDevice> & devices, const Partition & partition)
+    {
+        for (size_t each = 0; each < devices.size(); each++)
+        {
+            if (devices[each].partition != 0 && devices[each].firstBlock == partition.firstBlock)
+            {
+                return CassoLinkBlockDevices::kFirstDrive + (int) each;
+            }
+        }
+
+        Assert::Fail (std::format (L"{} is listed", TextEncoding::NarrowToWide (partition.name)).c_str());
+    }
+
+
+
+    static const Partition &  FindPartition (const std::vector<Partition> & partitions, const std::string & name)
+    {
+        for (const Partition & partition : partitions)
+        {
+            if (partition.name == name)
+            {
+                return partition;
+            }
+        }
+
+        Assert::Fail (std::format (L"the drive has {}", TextEncoding::NarrowToWide (name)).c_str());
+    }
+
+
+
+    //  A file put through the session on DOS 3.3's volume 3 is listed by
+    //  CATALOG once the machine boots DOS from the drive, and a file put on
+    //  /HARD2 is in that partition of the machine's image.
+    TEST_METHOD (FilesPutThroughTheSession_AreOnTheMachinesDrive)
+    {
+        static constexpr DWORD     kFileMs      = 10 * 60 * 1000;
+        static constexpr uint64_t  kMenuCycles  = 40'000'000ULL;
+        static constexpr uint64_t  kBootCycles  = 80'000'000ULL;
+        static constexpr uint64_t  kSlice       = 200'000ULL;
+
+        std::vector<Byte>                  drive    = ReadFixture ("default.raw");
+        std::vector<Partition>             partitions;
+        std::unique_ptr<Rig>               rig;
+        RigStreams                         streams;
+        FakeDiskFileIo                     fileIo;
+        InMemoryCassoLinkFolder            folder;
+        EmulatorLink::Sink                 sink;
+        std::unique_ptr<CassoLinkSession>  session;
+        CassoLinkSettings                  settings;
+        FilePayload                        text;
+        FilePayload                        binary   = EmulatorLink::MakeBinary (1500, 7);
+        std::shared_ptr<LinkOperation>     read;
+        std::vector<Byte>                  image;
+        TestMachine                      * machine  = nullptr;
+        bool                               listed   = false;
+
+
+
+        if (drive.empty())
+        {
+            return;
+        }
+
+        {
+            MemoryBlockStore  store (drive);
+
+            AssertSucceeded (SiderLayout::TryDetect (store, partitions));
+        }
+
+        rig     = std::make_unique<Rig> (drive, kpszSiderCardDevice, kpszSider20Device, false);
+        machine = rig->machine.get();
+
+        streams.stream     = rig->stream;
+        streams.machine    = machine;
+        settings.name      = "Sider";
+        settings.transport = LinkTransport::Serial;
+        settings.port      = "COM9";
+
+        session = std::make_unique<CassoLinkSession> (streams, folder, fileIo, sink);
+        AssertSucceeded (session->Start (settings));
+        Assert::IsTrue (sink.WaitForState (LinkState::Ready, kFileMs), L"the link is ready");
+
+        EmulatorLink::Finish (sink, session->ListBlockDevices(), kFileMs);
+
+        text.bytes.assign (256, 0xA0);
+        text.type = Dos33Volume::kTypeText;
+
+        EmulatorLink::Finish (sink, session->WriteFile (FindDrive (session->GetBlockDevices(), FindPartition (partitions, "Volume 3")), FilePath::Parse ("FROMLINK"), text), kFileMs);
+        EmulatorLink::Finish (sink, session->WriteFile (FindDrive (session->GetBlockDevices(), FindPartition (partitions, "HARD2")),    FilePath::Parse ("FROMLINK"), binary), kFileMs);
+
+        read = EmulatorLink::Finish (sink, session->ReadFile (FindDrive (session->GetBlockDevices(), FindPartition (partitions, "HARD2")), FilePath::Parse ("FROMLINK")), kFileMs);
+        Assert::IsTrue (read->file.bytes == binary.bytes, L"/HARD2's file is read back through the link");
+
+        session.reset();
+
+        image = rig->GetImage();
+
+        {
+            const Partition &  hard2 = FindPartition (partitions, "HARD2");
+            std::vector<Byte>  bytes (image.begin() + (ptrdiff_t) ((size_t) hard2.firstBlock * kBlock), image.begin() + (ptrdiff_t) ((size_t) (hard2.firstBlock + hard2.blockCount) * kBlock));
+            FilePayload        onDisk;
+
+            AssertSucceeded (ProDosVolume (bytes).Read (FilePath::Parse ("FROMLINK"), onDisk));
+            Assert::IsTrue (onDisk.bytes == binary.bytes, L"/HARD2 of the machine's image has the file");
+        }
+
+        //  The machine boots its image to the Sider menu, and DOS 3.3 from it.
+        rig.reset();
+        rig     = std::make_unique<Rig> (image, kpszSiderCardDevice, kpszSider20Device, false);
+        machine = rig->machine.get();
+
+        machine->PowerCycle();
+        GuestSession::StartFromPowerOn (*machine);
+
+        for (uint64_t spent = 0; !listed && spent < kMenuCycles; spent += machine->RunCycles (kSlice))
+        {
+            std::vector<std::string>  rows;
+
+            GuestSession::CollectRows (*machine, rows);
+            listed = GuestSession::AnyRowContains (rows, "CHOOSE ONE OF THE ABOVE");
+        }
+
+        Assert::IsTrue (listed, L"the Sider main menu");
+        AssertSucceeded (KeystrokeInjector::InjectKey (*machine, '3'));
+
+        listed = false;
+
+        for (uint64_t spent = 0; !listed && spent < kBootCycles; spent += machine->RunCycles (kSlice))
+        {
+            std::vector<std::string>  rows;
+
+            GuestSession::CollectRows (*machine, rows);
+            listed = GuestSession::AnyRowContains (rows, "YOU ARE NOW IN DOS");
+        }
+
+        Assert::IsTrue (listed, L"DOS 3.3 from the drive");
+        machine->RunCycles (kSlice);
+
+        KeystrokeInjector::InjectLine (*machine, "CATALOG,S7,D1,V3", kBootCycles);
+
+        listed = false;
+
+        for (uint64_t spent = 0; !listed && spent < kBootCycles; spent += machine->RunCycles (kSlice))
+        {
+            std::vector<std::string>  rows;
+
+            GuestSession::CollectRows (*machine, rows);
+            listed = GuestSession::AnyRowContains (rows, "FROMLINK");
+        }
+
+        Assert::IsTrue (listed, L"CATALOG lists the file put through the session");
     }
 };
