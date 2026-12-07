@@ -18,3 +18,18 @@ SC-005's time is **not met**. The byte-identical part is met. The pull takes
 about 42 ms of emulated time a block, close to the line's rate for 512 bytes
 uncompressed, so runs of identical bytes on the blank parts of the drive
 don't shorten the pull.
+
+## Acceptance scenario 7: drives move between Casso and MAME
+
+Checked 2026-12-07 by `SiderMameTests` in `ScenarioTests/SiderMameTests.cpp`
+with `CASSO_SIDER_EMULATOR=mame`, against MAME 0.289's `apple2ee` with the
+Sider card in slot 7 (`scripts/EmuTargets/Mame.ps1 -Target IIeSider`).
+
+| Check | Result |
+|-------|--------|
+| A blank 20 MB drive set up in Casso by the unmodified installer boots in MAME to the Sider main menu | yes |
+| DOS 3.3 from that menu in MAME lists volume 3 with `CATALOG,S7,D1,V3` | yes |
+| ProDOS, from the ProDOS Users Disk through the menu's slot 6 choice, lists `/HARD1` in MAME | yes |
+| The reference drive, set up in MAME, boots in Casso to the Sider main menu and starts DOS 3.3 | yes |
+
+Both directions are met.

@@ -600,8 +600,8 @@ public:
     }
 
 
-    //  (h) WITH ONE DRIVE, D2 under DOS 3.3 selects ID bit $02, which no
-    //  controller answers, and DOS reports an I/O error.
+    //  (h) WITH ONE DRIVE, D2 under DOS 3.3 selects ID bit $02. No
+    //  controller raises BSY, and DOS reports an I/O error.
     TEST_METHOD (Dos_SecondDriveAbsent_IsAnIoError)
     {
         std::vector<Byte>  drive = ReadFixture ("default.raw");
