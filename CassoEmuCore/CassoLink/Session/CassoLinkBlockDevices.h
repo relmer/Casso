@@ -34,7 +34,7 @@ enum class VolumeKind;
 //  A whole device is read to an image or written from one by
 //  CassoLinkBlockTransfer. The Apple's label has the device and the block.
 //  A Sider's whole drive is listed with its partitions after it, each a
-//  unit of its own read through CassoLinkPartitionIo, and the slot's ProDOS
+//  separate unit read through CassoLinkPartitionIo, and the slot's ProDOS
 //  drives, which are partitions of that drive, are left out. A whole drive
 //  with no Sider partition table is left out, and the slot's ProDOS drives
 //  are listed.

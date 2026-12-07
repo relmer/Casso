@@ -305,7 +305,7 @@ volume, or fails with `ERROR_UNRECOGNIZED_VOLUME`. `CassoLinkConnections::
 AddBlockDevices` and `TreeModel::ListLink` list one flat row for each unit,
 and `CassoLinkDriveManager` reads and writes a unit whole. A CFFA card
 never reaches this code with partitions: its firmware maps each partition
-to a ProDOS unit of its own, and the block module lists each unit as a
+to a separate ProDOS unit, and the block module lists each unit as a
 device.
 
 **Decision**: the partition level is added for the whole-drive unit only.

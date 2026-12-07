@@ -798,8 +798,8 @@ Error:
 //  CassoLinkBlockDevices::CheckSource
 //
 //  An image for a Sider's partition is put in the partition's order, and
-//  declined when its size differs from the partition's; one that needs no
-//  change is written from its file, so a write cut short can continue. An
+//  declined when its size differs from the partition's. An image already in
+//  that order is written from its file, so a write cut short can continue. An
 //  image for the whole drive is checked by CheckDrive.
 //
 ////////////////////////////////////////////////////////////////////////////////
