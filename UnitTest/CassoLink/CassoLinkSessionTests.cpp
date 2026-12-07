@@ -1092,6 +1092,71 @@ public:
 
 
 
+    //  A whole-drive pull goes on past blocks the controller fails. The image
+    //  has zeros in them and the drive's bytes elsewhere, and the message
+    //  lists the unread sectors, two a block.
+    TEST_METHOD (AWholeDrivePull_GoesOnPastFailedSectors_AndListsThem)
+    {
+        static constexpr const char *  kImage = "C:\\Images\\Sider.raw";
+
+        Rig                rig;
+        int                drive    = CassoLinkBlockDevices::kFirstDrive;
+        std::vector<Byte>  expected;
+
+        rig.apple.siderDisk      = BuildSiderDrive();
+        rig.apple.siderBadBlocks = { 40, 41, 300 };
+        expected                 = rig.apple.siderDisk;
+
+        for (uint32_t block : rig.apple.siderBadBlocks)
+        {
+            std::fill_n (expected.begin() + (ptrdiff_t) (block * 512), 512, (Byte) 0);
+        }
+
+        rig.Start();
+
+        AssertSucceeded (rig.Finish (rig.session->ListBlockDevices())->result);
+
+        auto  pull = rig.Finish (rig.session->ReadBlockDevice (drive, kImage, false));
+
+        AssertSucceeded (pull->result);
+        Assert::AreEqual (std::string ("Sider.raw was created, but these sectors couldn't be read and are zeros in the image: 80-83, 600-601."), pull->message);
+
+        std::lock_guard<std::mutex>  guard (rig.apple.lock);
+
+        Assert::IsTrue (rig.fileIo.files[kImage] == expected, L"zeros in the failed blocks, the drive's bytes elsewhere");
+    }
+
+
+
+
+    //  A partition's unread sectors are the drive's, from the partition's
+    //  first block, and past the most runs listed the rest are counted.
+    TEST_METHOD (UnreadSectors_AreTheDrivesSectors_AndPastTheMostRunsCounted)
+    {
+        CassoLinkBlockDevice   device;
+        std::vector<uint32_t>  blocks;
+        std::string            text;
+
+        device.isWholeDrive = true;
+        device.partition    = 3;
+        device.firstBlock   = 800;
+
+        Assert::AreEqual (std::string ("P3.po was created, but these sectors couldn't be read and are zeros in the image: 1600-1601, 1610-1611."),
+                          CassoLinkBlockDevices::DescribeUnreadSectors (device, "P3.po", { 0, 5 }));
+
+        for (uint32_t block = 0; block < 25; block++)
+        {
+            blocks.push_back (block * 10);
+        }
+
+        text = CassoLinkBlockDevices::DescribeUnreadSectors (device, "P3.po", blocks);
+
+        Assert::IsTrue (text.ends_with ("1980-1981, and 10 more."), TextEncoding::NarrowToWide (text).c_str());
+    }
+
+
+
+
     //  A 140K ProDOS volume with a file, in the device's block order, as an
     //  Apple ///'s drive has it.
     static std::vector<Byte>  BuildAppleIIIVolume()

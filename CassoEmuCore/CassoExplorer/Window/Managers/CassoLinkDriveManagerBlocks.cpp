@@ -276,9 +276,15 @@ void CassoLinkDriveManager::SubmitBlockTransfer (const std::wstring & link, int 
     {
         return isRead ? session.ReadBlockDevice (number, path, resume, forceVerify) : session.WriteBlockDevice (number, path, resume, forceVerify);
     },
-    [] (const LinkOperation & operation) -> std::wstring
+    [isRead] (const LinkOperation & operation) -> std::wstring
     {
-        return FAILED (operation.result) ? CassoLinkConnectionText::DescribeFailure (operation) : std::wstring();
+        //  A pull that went on past unread sectors lists them.
+        if (SUCCEEDED (operation.result))
+        {
+            return isRead ? TextEncoding::NarrowToWide (operation.message) : std::wstring();
+        }
+
+        return CassoLinkConnectionText::DescribeFailure (operation);
     });
 
     if (FAILED (hr))

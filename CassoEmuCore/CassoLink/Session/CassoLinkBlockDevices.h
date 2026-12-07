@@ -68,6 +68,9 @@ public:
     static std::string  DescribeDevice (const CassoLinkBlockDevice & device);
     static std::string  DescribePlace  (const CassoLinkBlockDevice & device);
 
+    //  The report of a Sider pull's unread blocks, as the drive's sectors.
+    static std::string  DescribeUnreadSectors (const CassoLinkBlockDevice & device, const std::string & file, const std::vector<uint32_t> & blocks);
+
     //  The block module loaded, as a disk operation overwrites it.
     HRESULT  EnsureModule ();
 

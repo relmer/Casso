@@ -334,6 +334,72 @@ std::string CassoLinkBlockDevices::DescribeDevice (const CassoLinkBlockDevice & 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CassoLinkBlockDevices::DescribeUnreadSectors
+//
+//  The drive's sectors in the blocks a Sider pull couldn't read, two a
+//  block from the partition's first, with each run of sectors written as
+//  its first and last. Past kMostRuns runs, the rest are counted.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string CassoLinkBlockDevices::DescribeUnreadSectors (const CassoLinkBlockDevice & device, const std::string & file, const std::vector<uint32_t> & blocks)
+{
+    static constexpr size_t    kMostRuns        = 20;
+    static constexpr uint32_t  kSectorsPerBlock = 2;
+
+    std::vector<uint32_t>  sectors;
+    std::string            list;
+    size_t                 runs    = 0;
+    size_t                 left    = 0;
+    size_t                 at      = 0;
+
+
+
+    for (uint32_t block : blocks)
+    {
+        sectors.push_back ((device.firstBlock + block) * kSectorsPerBlock);
+        sectors.push_back ((device.firstBlock + block) * kSectorsPerBlock + 1);
+    }
+
+    std::sort (sectors.begin(), sectors.end());
+    sectors.erase (std::unique (sectors.begin(), sectors.end()), sectors.end());
+
+    while (at < sectors.size())
+    {
+        size_t  last = at;
+
+        while (last + 1 < sectors.size() && sectors[last + 1] == sectors[last] + 1)
+        {
+            last++;
+        }
+
+        if (runs < kMostRuns)
+        {
+            list += (list.empty() ? "" : ", ") + (last == at ? std::to_string (sectors[at]) : std::format ("{}-{}", sectors[at], sectors[last]));
+        }
+        else
+        {
+            left += last - at + 1;
+        }
+
+        runs++;
+        at = last + 1;
+    }
+
+    if (left > 0)
+    {
+        list += std::format (", and {} more", left);
+    }
+
+    return std::format ("{} was created, but these sectors couldn't be read and are zeros in the image: {}.", file, list);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CassoLinkBlockDevices::EnsureModule
 //
 //  The block module is loaded again whenever the Apple has another, as a
@@ -718,6 +784,7 @@ HRESULT CassoLinkBlockDevices::Transfer (LinkOperation & operation, Unit & unit,
     CassoLinkBlockTransfer::Result      result;
     CassoLinkBlockTransfer::ProgressFn  report;
     CassoLinkBlockTransfer::CancelFn    cancel;
+    CassoLinkBlockTransfer::ContinueFn  goOn;
     bool                                verify  = isRead ? operation.verifyReads : operation.verifyWrites;
     FullSendStatus                    * status  = operation.status.get();
     std::string                         file    = std::filesystem::path (operation.imagePath).filename().string();
@@ -745,6 +812,13 @@ HRESULT CassoLinkBlockDevices::Transfer (LinkOperation & operation, Unit & unit,
 
     cancel = [this] () { return m_session.m_canceled.load(); };
 
+    //  A Sider's pull goes on past a sector the controller fails, with the
+    //  unread sectors listed when it ends.
+    if (unit.device.isWholeDrive)
+    {
+        goOn = [] (const CassoLinkBlockTransfer::Result &) { return true; };
+    }
+
     unit.volume.reset();
 
     CBRAEx (isRead || operation.source != nullptr, E_INVALIDARG);
@@ -753,10 +827,15 @@ HRESULT CassoLinkBlockDevices::Transfer (LinkOperation & operation, Unit & unit,
 
     if (SUCCEEDED (hr))
     {
-        hr = isRead ? CassoLinkBlockTransfer::ReadDevice  (GetIo (unit), m_session.m_fileIo, unit.device, operation.imagePath, verify, operation.resume, report, cancel, result)
+        hr = isRead ? CassoLinkBlockTransfer::ReadDevice  (GetIo (unit), m_session.m_fileIo, unit.device, operation.imagePath, verify, operation.resume, report, cancel, goOn, result)
                     : CassoLinkBlockTransfer::WriteDevice (GetIo (unit), m_session.m_fileIo, unit.device, *operation.source, verify, operation.resume, report, cancel, result);
 
         operation.message = result.message;
+
+        if (!result.skippedBlocks.empty())
+        {
+            operation.message = DescribeUnreadSectors (unit.device, file, result.skippedBlocks);
+        }
     }
 
     result.message = operation.message;
@@ -776,6 +855,11 @@ HRESULT CassoLinkBlockDevices::Transfer (LinkOperation & operation, Unit & unit,
         status->MarkBlocks (operation.drive, (int) unit.device.blocks, 0);
         status->EndDisk    (operation.drive, row, (uint64_t) unit.device.blocks * CassoLinkCodec::kBlockSize);
         status->AddLine (std::format ("{} {} blocks", isRead ? "Read" : "Wrote", unit.device.blocks), operation.drive);
+
+        if (!result.skippedBlocks.empty())
+        {
+            status->AddLine (operation.message, operation.drive);
+        }
     }
     else if (status != nullptr)
     {
