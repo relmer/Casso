@@ -52,6 +52,7 @@ public:
     void  KrunchAppleDisk         (const Location & location);
     void  WriteLinkDisk           (const Location & drive);
     void  SaveLinkDisk            (const std::string & name);
+    void  SaveLinkDisk            (const CassoLinkSettings & settings);
     bool  TryFindLink             (const std::string & name, CassoLinkSettings & outSettings) const;
 
     //  The Write to CassoLink floppy submenu for `image`, inserted in `items`

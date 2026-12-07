@@ -1,6 +1,9 @@
 #include "Pch.h"
 
+#include "ExplorerWindowPartsRig.h"
+#include "CassoExplorer/IExplorerHelp.h"
 #include "CassoExplorer/Model/ExplorerHelpTopics.h"
+#include "CassoExplorer/Model/TreeModel.h"
 #include "Core/TextEncoding.h"
 #include "Update/ReleaseNotesFormatter.h"
 
@@ -90,5 +93,83 @@ public:
         Assert::IsTrue  (id == ExplorerHelpTopic::AdtPro);
         Assert::IsFalse (ExplorerHelpTopics::TryParseLink ("help:nothing", id));
         Assert::IsFalse (ExplorerHelpTopics::TryParseLink ("https://adtpro.com", id));
+    }
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RecordingExplorerHelp
+//
+//  An IExplorerHelp that appends each ShowHelp topic to a list.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+class RecordingExplorerHelp : public IExplorerHelp
+{
+public:
+    void  ShowHelp (ExplorerHelpTopic topic, HWND, const IDxuiTheme *) override { shown.push_back (topic); }
+
+    std::vector<ExplorerHelpTopic>  shown;
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerHelpMenuTests
+//
+//  The CassoLink folder's menu opens its help page and saves the CassoLink
+//  disk with no connection.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+TEST_CLASS (ExplorerHelpMenuTests)
+{
+public:
+
+    static const DxuiCommand * FindCommand (const std::vector<DxuiPopupMenuItem> & items, const wchar_t * label)
+    {
+        for (const DxuiPopupMenuItem & item : items)
+        {
+            if (item.command != nullptr && item.command->label == label)
+            {
+                return item.command.get();
+            }
+        }
+
+        return nullptr;
+    }
+
+
+    TEST_METHOD (CassoLinkMenu_HasLearnMoreAndSave)
+    {
+        ExplorerWindowPartsRig          rig;
+        RecordingExplorerHelp           help;
+        std::vector<DxuiPopupMenuItem>  items;
+        Location                        root;
+        const DxuiCommand             * learn = nullptr;
+
+
+
+        rig.app.help = &help;
+        root.kind    = Location::Kind::Root;
+        root.path    = TreeModel::kCassoLinkRootId;
+
+        rig.parts->cassoLinkManager.AddConnectionRows (items, true, root);
+
+        Assert::IsNotNull (FindCommand (items, L"&Save CassoLink disk image..."));
+
+        learn = FindCommand (items, L"&Learn more about CassoLink");
+        Assert::IsNotNull (learn);
+
+        learn->dispatch();
+        Assert::AreEqual ((size_t) 1, help.shown.size());
+        Assert::IsTrue (help.shown[0] == ExplorerHelpTopic::CassoLink);
     }
 };

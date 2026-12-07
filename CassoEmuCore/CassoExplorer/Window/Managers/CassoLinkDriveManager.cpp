@@ -952,8 +952,32 @@ void CassoLinkDriveManager::StartLinkDiskWrite (const std::wstring & title, cons
 
 void CassoLinkDriveManager::SaveLinkDisk (const std::string & name)
 {
+    CassoLinkSettings  settings;
+
+
+
+    if (TryFindLink (name, settings))
+    {
+        SaveLinkDisk (settings);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkDriveManager::SaveLinkDisk
+//
+//  The default settings, a serial cable at 115,200 baud, make the disk for an
+//  Apple with no connection yet.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoLinkDriveManager::SaveLinkDisk (const CassoLinkSettings & settings)
+{
     HRESULT                        hr        = S_OK;
-    CassoLinkSettings              settings;
     LinkDiskChoices::Kind          kind      = LinkDiskChoices::Kind::AppleIIBoot;
     LinkDiskChoices::Size          size      = LinkDiskChoices::Size::Disk525;
     std::wstring                   usersDisk;
@@ -962,8 +986,6 @@ void CassoLinkDriveManager::SaveLinkDisk (const std::string & name)
     CassoExplorerActions::Outcome  outcome;
 
 
-
-    BAIL_OUT_IF (!TryFindLink (name, settings), S_OK);
 
     chosen = ChooseLinkDisk (L"Save CassoLink disk image", L"Save", false, LinkDiskChoices::Build (settings.transport, LinkDiskChoices::Target::ImageFile), size, true, kind, usersDisk, &picked);
     BAIL_OUT_IF (!chosen, S_OK);

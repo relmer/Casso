@@ -12,6 +12,7 @@
 #include "CassoExplorer/CassoLinkActivityDialog.h"
 #include "CassoExplorer/CassoLinkBootstrapDialog.h"
 #include "CassoExplorer/CassoExplorerShell.h"
+#include "CassoExplorer/IExplorerHelp.h"
 #include "CassoExplorer/CassoExplorerPromptDialog.h"
 #include "CassoLink/LinkFault.h"
 #include "Core/TextEncoding.h"
@@ -770,6 +771,7 @@ void CassoLinkManager::AddConnectionRows (std::vector<DxuiPopupMenuItem> & items
         items.push_back (DxuiPopupMenuItem::ForSeparator());
         AddBootstrapRow (items, name);
         AddSaveDiskRow  (items, name);
+        AddAdtProHelpRow (items, name);
 
 #if defined (_DEBUG)
         items.push_back (DxuiPopupMenuItem::ForSeparator());
@@ -806,7 +808,10 @@ void CassoLinkManager::AddConnectionRows (std::vector<DxuiPopupMenuItem> & items
 
     if (m_context.app.links != nullptr && hasLocation && location.kind == Location::Kind::Root && location.path == TreeModel::kCassoLinkRootId)
     {
-        m_context.menus.AddMenuCommand (items, L"&Add a CassoLink connection...", [this]() { EditConnection (std::string()); });
+        m_context.menus.AddMenuCommand (items, L"&Add a CassoLink connection...",  [this]() { EditConnection (std::string()); });
+        m_context.menus.AddMenuCommand (items, L"&Save CassoLink disk image...",   [this]() { m_context.linkDrives.SaveLinkDisk (CassoLinkSettings()); });
+        items.push_back (DxuiPopupMenuItem::ForSeparator());
+        m_context.menus.AddMenuCommand (items, L"&Learn more about CassoLink",     [this]() { ShowHelp (ExplorerHelpTopic::CassoLink); });
     }
 }
 
@@ -863,6 +868,48 @@ void CassoLinkManager::AddBootstrapRow (std::vector<DxuiPopupMenuItem> & items, 
     if (IsCassetteConnection (name) || CanBootstrapConnection (name))
     {
         m_context.menus.AddMenuCommand (items, L"&Bootstrap the Apple...", [this, name]() { BootstrapConnection (name); });
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkManager::AddAdtProHelpRow
+//
+//  For an ADTPro-compatible server.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoLinkManager::AddAdtProHelpRow (std::vector<DxuiPopupMenuItem> & items, const std::string & name)
+{
+    CassoLinkSettings  settings;
+
+
+
+    if (m_context.linkDrives.TryFindLink (name, settings) && settings.transport == LinkTransport::AdtProServer)
+    {
+        m_context.menus.AddMenuCommand (items, L"&Learn more about ADTPro-compatible servers", [this]() { ShowHelp (ExplorerHelpTopic::AdtPro); });
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkManager::ShowHelp
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoLinkManager::ShowHelp (ExplorerHelpTopic topic)
+{
+    if (m_context.app.help != nullptr)
+    {
+        m_context.app.help->ShowHelp (topic, m_context.window.GetHwnd(), m_context.theme);
     }
 }
 
