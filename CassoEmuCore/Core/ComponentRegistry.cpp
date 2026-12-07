@@ -19,6 +19,7 @@
 #include "Machines/Apple2/Common/SuperSerialCard.h"
 #include "Devices/BlockDevice/AppleScsiCard.h"
 #include "Devices/BlockDevice/ProFileCard.h"
+#include "Devices/BlockDevice/SiderCard.h"
 #include "Devices/Floppy35/Apple35ControllerCard.h"
 #include "Devices/Floppy35/LironCard.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
@@ -148,5 +149,6 @@ void ComponentRegistry::RegisterBuiltinDevices (ComponentRegistry & registry)
     registry.Register (kpszProFileCardDevice,   ProFileCard::Create);
     registry.Register (kpszApple35CardDevice,   Apple35ControllerCard::Create);
     registry.Register (kpszLironCardDevice,     LironCard::Create);
+    registry.Register (kpszSiderCardDevice,     SiderCard::Create);
     registry.Register ("uthernet2",            UthernetCard::Create);
 }

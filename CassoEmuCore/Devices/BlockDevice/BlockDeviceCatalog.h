@@ -23,6 +23,9 @@ static constexpr const char *  kpszUniDisk35Device       = "unidisk35";
 static constexpr const char *  kpszApple35CardDevice     = "apple35-card";
 static constexpr const char *  kpszApple35DriveDevice    = "apple35-drive";
 static constexpr const char *  kpszDiskIicDevice         = "disk-iic";
+static constexpr const char *  kpszSiderCardDevice       = "sider-card";
+static constexpr const char *  kpszSider10Device         = "sider-10mb";
+static constexpr const char *  kpszSider20Device         = "sider-20mb";
 static constexpr const char *  kpszStockImage            = "stock";
 
 

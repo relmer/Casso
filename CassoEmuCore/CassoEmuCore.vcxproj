@@ -1558,6 +1558,8 @@
     <ClCompile Include="Devices\BlockDevice\StockHardDiskImage.cpp" />
     <ClCompile Include="Devices\BlockDevice\ProFileDrive.cpp" />
     <ClCompile Include="Devices\BlockDevice\ProFileCard.cpp" />
+    <ClCompile Include="Devices\BlockDevice\SiderCard.cpp" />
+    <ClCompile Include="Devices\BlockDevice\XebecS1410.cpp" />
     <ClCompile Include="Devices\Floppy35\Gcr35Track.cpp" />
     <ClCompile Include="Devices\Floppy35\Disk35Zones.cpp" />
     <ClCompile Include="Devices\Floppy35\Sony35Drive.cpp" />
@@ -2851,6 +2853,9 @@
     <ClInclude Include="Ui\Scene\DeskSceneHardDiskLabels.h" />
     <ClInclude Include="Devices\BlockDevice\ProFileDrive.h" />
     <ClInclude Include="Devices\BlockDevice\ProFileCard.h" />
+    <ClInclude Include="Devices\BlockDevice\ISasiController.h" />
+    <ClInclude Include="Devices\BlockDevice\SiderCard.h" />
+    <ClInclude Include="Devices\BlockDevice\XebecS1410.h" />
     <ClInclude Include="Devices\Floppy35\Gcr35Track.h" />
     <ClInclude Include="Devices\Floppy35\Disk35Zones.h" />
     <ClInclude Include="Devices\Floppy35\Sony35Drive.h" />
