@@ -1,8 +1,12 @@
 #include "Pch.h"
 
 #include "EhmTestHelper.h"
+#include "TestMachine.h"
 #include "Core/TextEncoding.h"
 #include "CassoExplorer/Model/DiskOperations.h"
+#include "Devices/BlockDevice/BlockDeviceCatalog.h"
+#include "Devices/BlockDevice/SiderCard.h"
+#include "Devices/BlockDevice/XebecS1410.h"
 #include "Devices/Disk/Archives/ContainerDiskFileIo.h"
 #include "Devices/Disk/Archives/ContainerPath.h"
 #include "Devices/Disk/Chd/ChdDiskFile.h"
@@ -10,6 +14,7 @@
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
 #include "Machines/Apple2/Common/ProDosVolume.h"
 #include "Seams/Win32DiskFileIo.h"
+#include "Shell/MachineRefs.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 namespace fs = std::filesystem;
@@ -343,6 +348,85 @@ public:
 
         AssertSucceeded (disk.ReadAllBytes (raw.string(), extracted));
         Assert::IsTrue (extracted == drive, L"chdman extracts the drive Casso wrote");
+
+        fs::remove_all (folder);
+    }
+
+
+    //  A CHD file attached to a Sider drive of a running //e: a block the
+    //  drive writes is in the CHD file once the drive's image is ejected, the
+    //  rest of the drive is as it was, and chdman verifies the file when it is
+    //  installed.
+    TEST_METHOD (SiderDriveWrite_IsSavedIntoTheChdFile)
+    {
+        static constexpr uint32_t  kBlock      = 1000;
+        static constexpr size_t    kBlockBytes = 512;
+        static constexpr int       kSlot       = 7;
+
+        fs::path                 image   = FindImage ("default.raw");
+        fs::path                 folder  = fs::temp_directory_path() / "CassoSiderChdDrive";
+        fs::path                 chd     = folder / "drive.chd";
+        Win32DiskFileIo          disk;
+        std::vector<Byte>        bytes;
+        std::vector<Byte>        packed;
+        std::vector<Byte>        written;
+        std::vector<Byte>        drive;
+        std::vector<Byte>        expected;
+        std::vector<Byte>        block (kBlockBytes);
+        std::vector<PortConfig>  ports (1);
+        std::string              error;
+        std::wstring             chdman;
+
+
+
+        if (image.empty())
+        {
+            return;
+        }
+
+        fs::remove_all (folder);
+        fs::create_directories (folder);
+
+        AssertSucceeded (disk.ReadAllBytes (image.string(), bytes));
+        AssertSucceeded (ChdDiskFile::Pack ({}, bytes, packed, error));
+        AssertSucceeded (disk.WriteAllBytes (chd.string(), packed));
+
+        for (size_t i = 0; i < block.size(); i++)
+        {
+            block[i] = (Byte) (i * 13 + 5);
+        }
+
+        ports[0].device = kpszSider20Device;
+        ports[0].image  = chd.string();
+
+        {
+            TestMachine         machine ("Apple2eEnhanced",TestMachine::Slots::AsShipped, std::vector<TestMachine::BlockCard> { { kSlot, kpszSiderCardDevice, ports } }, disk);
+            bool                hasCard = machine.GetRefs().siderCards.size() == 1;
+            BlockDeviceMedia  * media   = hasCard ? &machine.GetRefs().siderCards[0]->GetDrive (0).GetMedia() : nullptr;
+
+
+
+            Assert::IsTrue  (hasCard,             L"the Sider card is in slot 7");
+            Assert::IsTrue  (media->IsAttached(), L"the CHD file is attached");
+            AssertSucceeded (media->WriteBlock (kBlock, block));
+            AssertSucceeded (media->Detach());
+        }
+
+        AssertSucceeded (disk.ReadAllBytes (chd.string(), written));
+        AssertSucceeded (ChdDiskFile::Unpack (written, drive, error));
+
+        expected = bytes;
+        std::copy (block.begin(), block.end(), expected.begin() + (ptrdiff_t) (kBlock * kBlockBytes));
+
+        Assert::AreEqual (bytes.size(), drive.size(), L"the drive is its size");
+        Assert::IsTrue   (drive == expected, L"the CHD file has the written block and the rest of the drive");
+
+        chdman = FindChdman();
+
+        if (!chdman.empty())
+        {
+            Assert::AreEqual ((DWORD) 0, RunChdman (chdman, std::format (L"verify -i \"{}\"", chd.wstring())), L"chdman verify");
+        }
 
         fs::remove_all (folder);
     }
