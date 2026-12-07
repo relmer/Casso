@@ -31,7 +31,7 @@
 #include "Devices/Tape/TapeRecordingVolume.h"
 #include "Machines/Apple2/Common/InfocomVolume.h"
 #include "Devices/Disk/Archives/GzipFile.h"
-#include "Devices/Disk/Chd/SiderChdFile.h"
+#include "Devices/Disk/Chd/ChdDiskFile.h"
 #include "Devices/Disk/Partitions/HybridVolume.h"
 
 
@@ -1348,7 +1348,7 @@ HRESULT VolumeImage::LoadContainer (
 
     if (kind == ImageContainerKind::Chd)
     {
-        hr = SiderChdFile::Unpack (fileBytes, payload, error);
+        hr = ChdDiskFile::Unpack (fileBytes, payload, error);
         CHRF (hr, outDiagnosis.failure = MountFailure::Unrecognized);
 
         hr = LoadBlockPayload (payload, outSectors);
@@ -1476,7 +1476,7 @@ HRESULT VolumeImage::SaveContainer (
     {
         SaveBlockPayload (editedSectors, newPayload);
 
-        hr = SiderChdFile::Pack (originalFileBytes, newPayload, outFileBytes, error);
+        hr = ChdDiskFile::Pack (originalFileBytes, newPayload, outFileBytes, error);
         CHRF (hr, outRefusalReason = error);
 
         BAIL_OUT_IF (true, S_OK);

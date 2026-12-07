@@ -2,7 +2,7 @@
 
 #include "Devices/Disk/Archives/ContainerPath.h"
 #include "Devices/Disk/Archives/GzipFile.h"
-#include "Devices/Disk/Chd/SiderChdFile.h"
+#include "Devices/Disk/Chd/ChdDiskFile.h"
 #include "Devices/Disk/FilePath.h"
 #include "Devices/Disk/Partitions/PartitionAccess.h"
 #include "Devices/Disk/Partitions/PhysicalCards.h"
@@ -129,7 +129,7 @@ ContainerPath ContainerPath::Parse (const std::string & text)
                 prior = StripGzipExtension (prior);
             }
 
-            if (SiderChdFile::IsChdExtension (prior))
+            if (ChdDiskFile::IsChdExtension (prior))
             {
                 path.steps.push_back ({ ContainerStep::Kind::Chd, std::string() });
                 prior = GetChdInnerName (prior);
@@ -399,7 +399,7 @@ HRESULT ContainerPath::OpenStep (const ContainerStep & step, const Level & paren
             break;
 
         case ContainerStep::Kind::Chd:
-            hr = SiderChdFile::Unpack (parent.bytes, outLevel.bytes, outError);
+            hr = ChdDiskFile::Unpack (parent.bytes, outLevel.bytes, outError);
             CHR (hr);
 
             outLevel.name = GetChdInnerName (parent.name);
@@ -466,7 +466,7 @@ HRESULT ContainerPath::ReplaceStep (const ContainerStep & step, const Level & pa
             break;
 
         case ContainerStep::Kind::Chd:
-            hr = SiderChdFile::Pack (parent.bytes, child.bytes, outParent, outError);
+            hr = ChdDiskFile::Pack (parent.bytes, child.bytes, outParent, outError);
             CHR (hr);
             break;
 
@@ -643,8 +643,8 @@ std::string ContainerPath::StripGzipExtension (const std::string & name)
 //
 //  ContainerPath::GetChdInnerName
 //
-//  The drive in a CHD file has the CHD file's name with `.sider` for `.chd`,
-//  and opens as a raw Sider image.
+//  The disk in a CHD file has the CHD file's name with `.hdv` for `.chd`,
+//  and opens by its content, as a .hdv does.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -654,7 +654,7 @@ std::string ContainerPath::GetChdInnerName (const std::string & name)
 
 
 
-    return HasExtension (name, kExtension) ? name.substr (0, name.size() - kExtension.size()) + ".sider" : name;
+    return HasExtension (name, kExtension) ? name.substr (0, name.size() - kExtension.size()) + ".hdv" : name;
 }
 
 

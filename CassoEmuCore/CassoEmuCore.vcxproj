@@ -1103,7 +1103,7 @@
     <ClCompile Include="Devices\Disk\Chd\LzmaRangeDecoder.cpp" />
     <ClCompile Include="Devices\Disk\Chd\Sha1Digest.cpp" />
     <ClCompile Include="Devices\Disk\Chd\ZstdDecoder.cpp" />
-    <ClCompile Include="Devices\Disk\Chd\SiderChdFile.cpp" />
+    <ClCompile Include="Devices\Disk\Chd\ChdDiskFile.cpp" />
     <ClCompile Include="Devices\Disk\Archives\ArchiveVolume.cpp" />
     <ClCompile Include="Devices\Disk\MemoryBlockStore.cpp" />
     <ClCompile Include="Devices\Disk\MemoryImageFileIo.cpp" />
@@ -2202,7 +2202,7 @@
     <ClInclude Include="Devices\Disk\Chd\LzmaRangeDecoder.h" />
     <ClInclude Include="Devices\Disk\Chd\Sha1Digest.h" />
     <ClInclude Include="Devices\Disk\Chd\ZstdDecoder.h" />
-    <ClInclude Include="Devices\Disk\Chd\SiderChdFile.h" />
+    <ClInclude Include="Devices\Disk\Chd\ChdDiskFile.h" />
     <ClInclude Include="Devices\Disk\Archives\ArchiveVolume.h" />
     <ClInclude Include="Devices\Disk\IBlockStore.h" />
     <ClInclude Include="Devices\Disk\MemoryBlockStore.h" />

@@ -1605,6 +1605,9 @@ HRESULT MachineHost::AttachHardDisk (int slot, int drive, const std::string & pa
 
     CBREx (media != nullptr && port != nullptr, HRESULT_FROM_WIN32 (ERROR_NOT_FOUND));
 
+    hr = StorageCardWiring::CheckChdImage (GetBlockMediaFileIo(), path, sider != nullptr, outError);
+    CHR (hr);
+
     if (sider != nullptr)
     {
         hr = StorageCardWiring::GetSiderImageBytes (GetBlockMediaFileIo(), path, imageBytes);

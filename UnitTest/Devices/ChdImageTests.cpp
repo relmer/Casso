@@ -7,9 +7,14 @@
 #include "Devices/Disk/BlockVolumeOpener.h"
 #include "Devices/Disk/Chd/ChdImage.h"
 #include "Devices/Disk/Chd/Sha1Digest.h"
-#include "Devices/Disk/Chd/SiderChdFile.h"
+#include "Devices/Disk/Chd/ChdDiskFile.h"
 #include "Devices/Disk/Partitions/PartitionAccess.h"
 #include "Devices/Disk/Partitions/SiderLayout.h"
+#include "Core/TextEncoding.h"
+#include "Shell/StorageCardWiring.h"
+#include "Machines/Apple2/Common/ProDosSkeleton.h"
+#include "Update/Deflate.h"
+#include "Update/ZipArchive.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -80,6 +85,111 @@ public:
     }
 
 
+    static constexpr uint32_t  kLegacyHunkBytes = 512;
+    static constexpr uint32_t  kLegacyUnitBytes = 512;
+    static constexpr size_t    kLegacyHunks     = 4;
+    static constexpr size_t    kLegacyMetaBytes = 16 + 33;
+
+
+    static void PutBig (vector<Byte> & bytes, size_t at, uint64_t value, size_t count)
+    {
+        for (size_t i = 0; i < count; i++)
+        {
+            bytes[at + i] = (Byte) (value >> ((count - 1 - i) * 8));
+        }
+    }
+
+
+    //  Four hunks: text that compresses, bytes that don't, 8 bytes repeated,
+    //  and a copy of the first.
+    static vector<Byte> LegacyData()
+    {
+        vector<Byte>  data (kLegacyHunks * kLegacyHunkBytes, 0);
+
+        for (size_t i = 0; i < kLegacyHunkBytes; i++)
+        {
+            data[i]                        = (Byte) ("CASSO "[i % 6]);
+            data[kLegacyHunkBytes + i]     = (Byte) ((i * 2654435761u) >> 13);
+            data[kLegacyHunkBytes * 2 + i] = (Byte) (0x10 + i % 8);
+            data[kLegacyHunkBytes * 3 + i] = data[i];
+        }
+
+        return data;
+    }
+
+
+    //  A CHD file of version 3 or 4, made here from the format of MAME's
+    //  chd.cpp, since chdman writes only version 5: the header, a map of
+    //  16-byte entries (compressed, raw, mini, copy), the hunks, and a
+    //  `GDDD` entry of 512-byte sectors.
+    static vector<Byte> BuildLegacy (uint32_t version, const vector<Byte> & data)
+    {
+        static constexpr char  kGeometry[] = "CYLS:4,HEADS:1,SECS:1,BPS:512";
+
+        size_t        header  = (version == 3) ? 120 : 108;
+        size_t        hunkAt  = (version == 3) ? 76 : 44;
+        size_t        mapAt   = header;
+        vector<Byte>  file (header + kLegacyHunks * 16, 0);
+        vector<Byte>  packed;
+        size_t        metaAt  = 0;
+
+        std::copy_n ("MComprHD", 8, file.begin());
+        PutBig (file, 8,  header, 4);
+        PutBig (file, 12, version, 4);
+        PutBig (file, 20, 1, 4);
+        PutBig (file, 24, kLegacyHunks, 4);
+        PutBig (file, 28, data.size(), 8);
+        PutBig (file, hunkAt, kLegacyHunkBytes, 4);
+
+        for (size_t i = 0; i < kLegacyHunks; i++)
+        {
+            std::span<const Byte>  hunk (data.data() + i * kLegacyHunkBytes, kLegacyHunkBytes);
+            size_t                 entry = mapAt + i * 16;
+
+            PutBig (file, entry + 8, ZipArchive::ComputeCrc32 (hunk), 4);
+
+            if (i == 0)
+            {
+                Deflate::Compress (hunk, packed, Deflate::kBest);
+                PutBig (file, entry, file.size(), 8);
+                PutBig (file, entry + 12, packed.size(), 2);
+                file[entry + 15] = 1;
+                file.insert (file.end(), packed.begin(), packed.end());
+            }
+            else if (i == 1)
+            {
+                PutBig (file, entry, file.size(), 8);
+                file[entry + 15] = 2;
+                file.insert (file.end(), hunk.begin(), hunk.end());
+            }
+            else if (i == 2)
+            {
+                for (size_t b = 0; b < 8; b++)
+                {
+                    file[entry + b] = hunk[b];
+                }
+
+                file[entry + 15] = 3;
+            }
+            else
+            {
+                PutBig (file, entry, 0, 8);
+                file[entry + 15] = 4;
+            }
+        }
+
+        metaAt = file.size();
+        PutBig (file, 36, metaAt, 8);
+        file.resize (metaAt + kLegacyMetaBytes, 0);
+        std::copy_n ("GDDD", 4, file.begin() + (ptrdiff_t) metaAt);
+        file[metaAt + 4] = 1;
+        PutBig (file, metaAt + 5, sizeof (kGeometry), 3);
+        std::copy_n (kGeometry, sizeof (kGeometry), file.begin() + (ptrdiff_t) (metaAt + 16));
+
+        return file;
+    }
+
+
     static vector<Byte> SiderDrive()
     {
         vector<Byte>  bytes;
@@ -131,6 +241,15 @@ public:
     }
 
 
+    TEST_METHOD (Read_ZstdHunks)
+    {
+        AssertReads (ChdTestData::kTextZstd,  ChdTestData::kTextZstdDataBytes,  ChdTestData::kTextZstdSha1);
+        AssertReads (ChdTestData::kSkewZstd,  ChdTestData::kSkewZstdDataBytes,  ChdTestData::kSkewZstdSha1);
+        AssertReads (ChdTestData::kWordsZstd, ChdTestData::kWordsZstdDataBytes, ChdTestData::kWordsZstdSha1);
+        AssertReads (ChdTestData::kMapZstd,   ChdTestData::kMapZstdDataBytes,   ChdTestData::kMapZstdSha1);
+    }
+
+
     TEST_METHOD (Read_CompressedMapWithCopiesOfAHunk)
     {
         AssertReads (ChdTestData::kMapZlib, ChdTestData::kMapZlibDataBytes, ChdTestData::kMapZlibSha1);
@@ -140,7 +259,8 @@ public:
     TEST_METHOD (Read_DamagedHunkIsAnError)
     {
         for (vector<Byte> file : { ToVector (ChdTestData::kTextZlib), ToVector (ChdTestData::kTextLzma),
-                                   ToVector (ChdTestData::kSkewHuff), ToVector (ChdTestData::kRampFlac) })
+                                   ToVector (ChdTestData::kSkewHuff), ToVector (ChdTestData::kRampFlac),
+                                   ToVector (ChdTestData::kWordsZstd) })
         {
             file[kHunkDataStart + 8] ^= 0x5A;
 
@@ -163,9 +283,9 @@ public:
     {
         vector<Byte>  file = ToVector (ChdTestData::kTextZlib);
 
-        file[kOffVersion + 3] = 4;
+        file[kOffVersion + 3] = 2;
 
-        Assert::AreEqual (std::string ("Casso opens CHD files of version 5 only. This one is version 4."), ReadError (file));
+        Assert::AreEqual (std::string ("Casso supports CHD v3 to v5. This file is v2."), ReadError (file));
     }
 
 
@@ -183,9 +303,85 @@ public:
     {
         vector<Byte>  file = ToVector (ChdTestData::kTextZlib);
 
+        std::copy_n ("abcd", 4, file.begin() + kOffCodec0);
+
+        Assert::AreEqual (std::string ("The CHD file uses the abcd compression codec, which Casso doesn't read."), ReadError (file));
+    }
+
+
+    TEST_METHOD (Read_DeclinesCdRomAndLaserDiscFiles)
+    {
+        vector<Byte>  file = ToVector (ChdTestData::kTextZlib);
+
+        for (const char * codec : { "cdzl", "cdzs", "cdlz", "cdfl" })
+        {
+            std::copy_n (codec, 4, file.begin() + kOffCodec0);
+
+            Assert::AreEqual (std::string ("This CHD file is a CD-ROM image. Casso opens CHD files of hard disks only."), ReadError (file));
+        }
+
         std::copy_n ("avhu", 4, file.begin() + kOffCodec0);
 
-        Assert::AreEqual (std::string ("The CHD file uses the avhu compression codec, which Casso doesn't read."), ReadError (file));
+        Assert::AreEqual (std::string ("This CHD file is a LaserDisc image. Casso opens CHD files of hard disks only."), ReadError (file));
+    }
+
+
+    TEST_METHOD (Read_DeclinesADiskOver4Gb)
+    {
+        static constexpr uint64_t  kLogical    = 6'657'199'309;
+        static constexpr size_t    kOffLogical = 32;
+
+        vector<Byte>  file = ToVector (ChdTestData::kTextZlib);
+
+        for (size_t i = 0; i < sizeof (uint64_t); i++)
+        {
+            file[kOffLogical + i] = (Byte) (kLogical >> ((sizeof (uint64_t) - 1 - i) * 8));
+        }
+
+        Assert::AreEqual (std::string ("The disk in this CHD file is 6.2 GB. Casso opens disks up to 4 GB."), ReadError (file));
+    }
+
+
+    TEST_METHOD (Read_Version3And4)
+    {
+        for (uint32_t version : { 3u, 4u })
+        {
+            vector<Byte>         data = LegacyData();
+            vector<Byte>         file = BuildLegacy (version, data);
+            vector<Byte>         read;
+            vector<ChdMetadata>  metadata;
+            std::string          error;
+            ChdDiskInfo          info;
+
+            AssertSucceeded (ChdImage::Read (file, read, metadata, error));
+            Assert::IsTrue (read == data);
+            Assert::AreEqual ((uint64_t) data.size(), ChdImage::GetLogicalBytes (file));
+
+            AssertSucceeded (ChdDiskFile::ReadInfo (file, info, error));
+            Assert::AreEqual (kLegacyUnitBytes, info.unitBytes);
+        }
+    }
+
+
+    TEST_METHOD (Read_Version4DamagedHunkFailsItsCrc32)
+    {
+        vector<Byte>  file = BuildLegacy (4, LegacyData());
+
+        file[file.size() - kLegacyMetaBytes - 1] ^= 0x01;
+
+        Assert::IsFalse (ReadError (file).empty());
+    }
+
+
+    TEST_METHOD (Read_Version3LaserDiscIsDeclined)
+    {
+        static constexpr size_t  kOffCompression = 20;
+
+        vector<Byte>  file = BuildLegacy (3, LegacyData());
+
+        file[kOffCompression + 3] = 3;
+
+        Assert::AreEqual (std::string ("This CHD file is a LaserDisc image. Casso opens CHD files of hard disks only."), ReadError (file));
     }
 
 
@@ -268,11 +464,11 @@ public:
         vector<Byte>  unpacked;
         std::string   error;
 
-        AssertSucceeded (SiderChdFile::Pack ({}, drive, chd, error));
+        AssertSucceeded (ChdDiskFile::Pack ({}, drive, chd, error));
         Assert::IsTrue (ChdImage::IsChd (chd));
         Assert::AreEqual ((uint64_t) drive.size(), ChdImage::GetLogicalBytes (chd));
 
-        AssertSucceeded (SiderChdFile::Unpack (chd, unpacked, error));
+        AssertSucceeded (ChdDiskFile::Unpack (chd, unpacked, error));
         Assert::IsTrue (unpacked == drive);
     }
 
@@ -294,10 +490,10 @@ public:
 
         ChdImage::Write (data, metadata, kHunkBytes, kUnitBytes, chd);
 
-        HRESULT  hr = SiderChdFile::Unpack (chd, unpacked, error);
+        HRESULT  hr = ChdDiskFile::CheckSider (chd, error);
 
         Assert::IsTrue (FAILED (hr));
-        Assert::AreEqual (std::string (SiderChdFile::kNotSider), error);
+        Assert::AreEqual (std::string (ChdDiskFile::kNotSider), error);
     }
 
 
@@ -311,10 +507,56 @@ public:
 
         ChdImage::Write (data, metadata, kHunkBytes, kUnitBytes, chd);
 
-        HRESULT  hr = SiderChdFile::Unpack (chd, unpacked, error);
+        HRESULT  hr = ChdDiskFile::CheckSider (chd, error);
 
         Assert::IsTrue (FAILED (hr));
-        Assert::AreEqual (std::string (SiderChdFile::kNotSider), error);
+        Assert::AreEqual (std::string (ChdDiskFile::kNotSider), error);
+
+        AssertSucceeded (ChdDiskFile::Unpack (chd, unpacked, error));
+        Assert::IsTrue (unpacked == data);
+    }
+
+
+    TEST_METHOD (SiderChd_PassesTheSiderCheck)
+    {
+        HRESULT       hr    = S_OK;
+        vector<Byte>  chd;
+        std::string   error;
+
+        AssertSucceeded (ChdDiskFile::Pack ({}, SiderDrive(), chd, error));
+        AssertSucceeded (ChdDiskFile::CheckSider (chd, error));
+        hr = ChdDiskFile::CheckBlocks (chd, error);
+        Assert::IsTrue (FAILED (hr));
+        Assert::AreEqual (std::string ("The disk in this CHD file has 256-byte sectors. This drive takes disks of 512-byte sectors."), error);
+    }
+
+
+    TEST_METHOD (BlockChd_PacksWith512ByteSectorsAndOpensAsProDos)
+    {
+        static constexpr size_t  kBlocks = 1600;
+
+        HRESULT  hr = S_OK;
+        vector<Byte>            disk (kBlocks * 512, 0);
+        vector<Byte>            chd;
+        vector<Byte>            unpacked;
+        ChdDiskInfo             info;
+        std::string             error;
+
+        AssertSucceeded (ProDosSkeleton::Write (disk, "BLOCKS"));
+        AssertSucceeded (ChdDiskFile::Pack ({}, disk, chd, error));
+        AssertSucceeded (ChdDiskFile::ReadInfo (chd, info, error));
+
+        Assert::AreEqual (512u, info.unitBytes);
+        Assert::IsTrue (info.hasGeometry);
+        Assert::AreEqual (512u, info.geometry.sectorBytes);
+
+        AssertSucceeded (ChdDiskFile::CheckBlocks (chd, error));
+        hr = ChdDiskFile::CheckSider (chd, error);
+        Assert::IsTrue (FAILED (hr));
+        Assert::AreEqual (std::string (ChdDiskFile::kNotSider), error);
+
+        AssertSucceeded (ChdDiskFile::Unpack (chd, unpacked, error));
+        Assert::IsTrue (unpacked == disk);
     }
 
 
@@ -328,7 +570,7 @@ public:
         PartitionLayoutKind     chdKind    = PartitionLayoutKind::None;
         std::string             error;
 
-        AssertSucceeded (SiderChdFile::Pack ({}, drive, chd, error));
+        AssertSucceeded (ChdDiskFile::Pack ({}, drive, chd, error));
 
         AssertSucceeded (PartitionAccess::List (drive, "drive.sider", rawKind, rawEntries));
         AssertSucceeded (PartitionAccess::List (chd,   "drive.chd",   chdKind, chdEntries));
@@ -340,6 +582,38 @@ public:
         {
             Assert::AreEqual (rawEntries[i].step, chdEntries[i].step);
         }
+    }
+
+
+    TEST_METHOD (DriveCheck_SiderCardAndBlockDrivesTakeTheirOwnDisks)
+    {
+        HRESULT         hr     = S_OK;
+        FakeDiskFileIo  io;
+        vector<Byte>    sider;
+        vector<Byte>    blocks;
+        vector<Byte>    disk (1600 * 512, 0);
+        std::string     error;
+        std::wstring    message;
+
+        AssertSucceeded (ChdDiskFile::Pack ({}, SiderDrive(), sider, error));
+        AssertSucceeded (ChdDiskFile::Pack ({}, disk, blocks, error));
+
+        io.files["C:\\Disks\\sider.chd"]  = sider;
+        io.files["C:\\Disks\\blocks.chd"] = blocks;
+
+        AssertSucceeded (StorageCardWiring::CheckChdImage (io, "C:\\Disks\\sider.chd",  true,  message));
+        AssertSucceeded (StorageCardWiring::CheckChdImage (io, "C:\\Disks\\blocks.chd", false, message));
+        AssertSucceeded (StorageCardWiring::CheckChdImage (io, "C:\\Disks\\drive.hdv",  false, message));
+
+        hr = StorageCardWiring::CheckChdImage (io, "C:\\Disks\\blocks.chd", true, message);
+
+        Assert::IsTrue (FAILED (hr));
+        Assert::AreEqual (TextEncoding::NarrowToWide (ChdDiskFile::kNotSider), message);
+
+        hr = StorageCardWiring::CheckChdImage (io, "C:\\Disks\\sider.chd", false, message);
+
+        Assert::IsTrue (FAILED (hr));
+        Assert::AreEqual (std::wstring (L"The disk in this CHD file has 256-byte sectors. This drive takes disks of 512-byte sectors."), message);
     }
 
 

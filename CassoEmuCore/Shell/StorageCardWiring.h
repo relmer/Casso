@@ -53,6 +53,11 @@ public:
     //  file, the size of the data in it.
     static HRESULT  GetSiderImageBytes (IDiskFileIo & fileIo, const std::string & path, uint64_t & outBytes);
 
+    //  For a CHD file, fails with the reason in `outError` when the disk in
+    //  it doesn't suit the drive: a Sider card takes a Sider drive, and any
+    //  other hard disk takes 512-byte sectors.
+    static HRESULT  CheckChdImage (IDiskFileIo & fileIo, const std::string & path, bool isSider, std::wstring & outError);
+
 private:
     void  AddChainDrives (const PortConfig & port, SmartPortHost & host);
 

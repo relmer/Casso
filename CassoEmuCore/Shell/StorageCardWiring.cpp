@@ -13,7 +13,7 @@
 #include "Devices/BlockDevice/SiderCard.h"
 #include "Devices/BlockDevice/StockHardDiskImage.h"
 #include "Devices/Disk/Chd/ChdImage.h"
-#include "Devices/Disk/Chd/SiderChdFile.h"
+#include "Devices/Disk/Chd/ChdDiskFile.h"
 #include "Devices/Floppy35/Apple2cPlusDiskPort.h"
 #include "Devices/Floppy35/Apple2cSmartPort.h"
 #include "Devices/Floppy35/Apple35ControllerCard.h"
@@ -120,7 +120,12 @@ void StorageCardWiring::WireAppleScsiCard (const SlotConfig & slot, AppleScsiCar
             }
         }
 
-        hr = target.GetMedia().Attach (m_host.GetBlockMediaFileIo(), image, drive->maxBlocks, m_host.ProbeBlockMedia (image), error);
+        hr = CheckChdImage (m_host.GetBlockMediaFileIo(), image, false, error);
+
+        if (SUCCEEDED (hr))
+        {
+            hr = target.GetMedia().Attach (m_host.GetBlockMediaFileIo(), image, drive->maxBlocks, m_host.ProbeBlockMedia (image), error);
+        }
 
         if (FAILED (hr) || RejectFloppyImage (target.GetMedia(), error))
         {
@@ -272,7 +277,12 @@ void StorageCardWiring::WireProFileCard (const SlotConfig & slot, ProFileCard & 
 
 
 
-        hr = card.GetDrive().GetMedia().Attach (m_host.GetBlockMediaFileIo(), image, drive->maxBlocks, m_host.ProbeBlockMedia (image), error);
+        hr = CheckChdImage (m_host.GetBlockMediaFileIo(), image, false, error);
+
+        if (SUCCEEDED (hr))
+        {
+            hr = card.GetDrive().GetMedia().Attach (m_host.GetBlockMediaFileIo(), image, drive->maxBlocks, m_host.ProbeBlockMedia (image), error);
+        }
 
         if (FAILED (hr) || RejectFloppyImage (card.GetDrive().GetMedia(), error))
         {
@@ -282,6 +292,38 @@ void StorageCardWiring::WireProFileCard (const SlotConfig & slot, ProFileCard & 
 
     m_host.GetRefs().proFileCards.push_back (&card);
     m_host.GetRefs().blockDeviceSources.push_back (&card);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CheckChdImage
+//
+//  Any other image is checked when it attaches.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT StorageCardWiring::CheckChdImage (IDiskFileIo & fileIo, const std::string & path, bool isSider, std::wstring & outError)
+{
+    HRESULT            hr = S_OK;
+    std::vector<Byte>  file;
+    std::string        error;
+
+
+
+    BAIL_OUT_IF (!ChdDiskFile::IsChdExtension (path), S_OK);
+
+    hr = fileIo.ReadAllBytes (path, file);
+    CHRF (hr, outError = L"The image can't be read.");
+
+    hr = isSider ? ChdDiskFile::CheckSider (file, error) : ChdDiskFile::CheckBlocks (file, error);
+    CHRF (hr, outError = TextEncoding::NarrowToWide (error));
+
+Error:
+    return hr;
 }
 
 
@@ -311,7 +353,7 @@ HRESULT StorageCardWiring::GetSiderImageBytes (IDiskFileIo & fileIo, const std::
 
     outBytes = 0;
 
-    if (!SiderChdFile::IsChdExtension (path))
+    if (!ChdDiskFile::IsChdExtension (path))
     {
         hr = fileIo.Stat (path, stamp);
         CHR (hr);
@@ -416,7 +458,12 @@ void StorageCardWiring::WireSiderPort (int slotNumber, SiderCard & card, size_t 
 
     if (SUCCEEDED (hrStat))
     {
-        hr = ChooseSiderModel (imageBytes, device, notice, error);
+        hr = CheckChdImage (m_host.GetBlockMediaFileIo(), image, true, error);
+
+        if (SUCCEEDED (hr))
+        {
+            hr = ChooseSiderModel (imageBytes, device, notice, error);
+        }
 
         if (FAILED (hr))
         {

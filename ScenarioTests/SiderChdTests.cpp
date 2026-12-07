@@ -5,8 +5,9 @@
 #include "CassoExplorer/Model/DiskOperations.h"
 #include "Devices/Disk/Archives/ContainerDiskFileIo.h"
 #include "Devices/Disk/Archives/ContainerPath.h"
-#include "Devices/Disk/Chd/SiderChdFile.h"
+#include "Devices/Disk/Chd/ChdDiskFile.h"
 #include "Devices/Disk/Partitions/PartitionAccess.h"
+#include "Machines/Apple2/Common/ProDosSkeleton.h"
 #include "Machines/Apple2/Common/ProDosVolume.h"
 #include "Seams/Win32DiskFileIo.h"
 
@@ -131,7 +132,7 @@ public:
     //  unpacks to the image's bytes and lists the image's partitions.
     static void ExpectChdmanFilesRead (const char * file, int heads)
     {
-        static constexpr std::array<const wchar_t *, 6>  kCodecs = { L"", L" -c zlib", L" -c lzma", L" -c huff", L" -c flac", L" -c none" };
+        static constexpr std::array<const wchar_t *, 7>  kCodecs = { L"", L" -c zlib", L" -c zstd", L" -c lzma", L" -c huff", L" -c flac", L" -c none" };
 
         std::wstring              chdman = FindChdman();
         fs::path                  image  = FindImage (file);
@@ -164,7 +165,7 @@ public:
             Assert::AreEqual ((DWORD) 0, RunChdman (chdman, arguments), arguments.c_str());
 
             AssertSucceeded (disk.ReadAllBytes (chd.string(), bytes));
-            AssertSucceeded (SiderChdFile::Unpack (bytes, drive, error));
+            AssertSucceeded (ChdDiskFile::Unpack (bytes, drive, error));
 
             Assert::IsTrue (drive == raw, chd.wstring().c_str());
             Assert::IsTrue (ListSteps (bytes, chd.string()) == rawSteps, chd.wstring().c_str());
@@ -183,6 +184,80 @@ public:
     TEST_METHOD (ChdmanFilesOfThe10MbImage_ReadByteIdentical)
     {
         ExpectChdmanFilesRead ("default-10mb.raw", 2);
+    }
+
+
+    //  A ProDOS hard disk that chdman makes into a CHD file with 512-byte
+    //  sectors and zstd opens in Casso Explorer as the ProDOS volume, and a
+    //  file written into it is in the disk chdman extracts.
+    TEST_METHOD (ChdmanFileOfAProDosDisk_OpensAsTheVolume)
+    {
+        static constexpr size_t  kBlocks = 65535;
+
+        std::wstring            chdman  = FindChdman();
+        fs::path                folder  = fs::temp_directory_path() / "CassoProDosChd";
+        fs::path                hdv     = folder / "volume.hdv";
+        fs::path                chd     = folder / "volume.chd";
+        fs::path                raw     = folder / "extracted.hdv";
+        Win32DiskFileIo         disk;
+        std::vector<Byte>       volume (kBlocks * 512, 0);
+        std::vector<Byte>       written;
+        std::vector<Byte>       extracted;
+        std::vector<Byte>       unpacked;
+        std::string             error;
+        VolumeListing           listing;
+        VolumeKind              kind    = VolumeKind::Unknown;
+        FilePayload             payload;
+        FilePayload             back;
+        DiskOperations::Result  result;
+
+
+
+        if (chdman.empty())
+        {
+            return;
+        }
+
+        fs::remove_all (folder);
+        fs::create_directories (folder);
+
+        AssertSucceeded (ProDosSkeleton::Write (volume, "BIGDISK"));
+        AssertSucceeded (disk.WriteAllBytes (hdv.string(), volume));
+
+        Assert::AreEqual ((DWORD) 0, RunChdman (chdman, std::format (L"createhd -i \"{}\" -o \"{}\" -c zstd -f", hdv.wstring(), chd.wstring())), L"chdman createhd");
+
+        payload.bytes.assign (5000, 0x5A);
+        payload.type           = ProDosVolume::kTypeBinary;
+        payload.loadAddress    = 0x2000;
+        payload.hasLoadAddress = true;
+
+        {
+            ContainerDiskFileIo  io (disk);
+            DiskOperations       ops (io);
+
+            result = ops.List (chd.string(), listing, kind);
+            Assert::IsTrue (result.Succeeded(), TextEncoding::NarrowToWide (result.message).c_str());
+            Assert::IsTrue (kind == VolumeKind::ProDos);
+
+            result = ops.WritePayload (chd.string(), "CASSO", payload);
+            Assert::IsTrue (result.Succeeded(), TextEncoding::NarrowToWide (result.message).c_str());
+
+            result = ops.Read (chd.string(), "CASSO", back);
+            Assert::IsTrue (result.Succeeded(), TextEncoding::NarrowToWide (result.message).c_str());
+            Assert::IsTrue (payload.bytes == back.bytes);
+        }
+
+        AssertSucceeded (disk.ReadAllBytes (chd.string(), written));
+        AssertSucceeded (ChdDiskFile::CheckBlocks (written, error));
+        AssertSucceeded (ChdDiskFile::Unpack (written, unpacked, error));
+
+        Assert::AreEqual ((DWORD) 0, RunChdman (chdman, std::format (L"verify -i \"{}\"", chd.wstring())), L"chdman verify");
+        Assert::AreEqual ((DWORD) 0, RunChdman (chdman, std::format (L"extracthd -i \"{}\" -o \"{}\" -f", chd.wstring(), raw.wstring())), L"chdman extracthd");
+
+        AssertSucceeded (disk.ReadAllBytes (raw.string(), extracted));
+        Assert::IsTrue (extracted == unpacked);
+
+        fs::remove_all (folder);
     }
 
 
@@ -221,7 +296,7 @@ public:
         fs::create_directories (folder);
 
         AssertSucceeded (disk.ReadAllBytes (image.string(), bytes));
-        AssertSucceeded (SiderChdFile::Pack ({}, bytes, packed, error));
+        AssertSucceeded (ChdDiskFile::Pack ({}, bytes, packed, error));
         AssertSucceeded (disk.WriteAllBytes (chd.string(), packed));
 
         AssertSucceeded (PartitionAccess::List (packed, chd.string(), kind, entries));
@@ -260,7 +335,7 @@ public:
         }
 
         AssertSucceeded (disk.ReadAllBytes (chd.string(), written));
-        AssertSucceeded (SiderChdFile::Unpack (written, drive, error));
+        AssertSucceeded (ChdDiskFile::Unpack (written, drive, error));
         Assert::IsFalse (drive == bytes, L"The write changed the drive");
 
         Assert::AreEqual ((DWORD) 0, RunChdman (chdman, std::format (L"verify -i \"{}\"", chd.wstring())), L"chdman verify");
