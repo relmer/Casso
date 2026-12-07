@@ -347,6 +347,8 @@ std::string CassoLinkBlockDevices::DescribeUnreadSectors (const CassoLinkBlockDe
     static constexpr size_t    kMostRuns        = 20;
     static constexpr uint32_t  kSectorsPerBlock = 2;
 
+
+
     std::vector<uint32_t>  sectors;
     std::string            list;
     size_t                 runs    = 0;
@@ -518,6 +520,8 @@ Error:
 HRESULT CassoLinkBlockDevices::FindBlankSize (const CassoLinkBlockDevice & drive, uint32_t & outBlocks)
 {
     static constexpr uint32_t  kMostBlocks = 1u << 20;
+
+
 
     HRESULT   hr       = S_OK;
     uint32_t  readable = 0;
