@@ -866,7 +866,7 @@ public:
     //  The whole drive pulled through the session is the machine's image, in
     //  the emulated time SC-005 is measured in; an image changed from it and
     //  pushed back is then the machine's image.
-    TEST_METHOD (TheWholeDrive_IsPulledAndPushedThroughTheSession)
+    TEST_METHOD (OnDemand_TheWholeDrive_IsPulledAndPushedThroughTheSession)
     {
         static constexpr const char *  kImage   = "C:\\Images\\Sider.raw";
         static constexpr DWORD         kWholeMs = 60 * 60 * 1000;

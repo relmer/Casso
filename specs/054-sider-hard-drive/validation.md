@@ -2,7 +2,7 @@
 
 ## SC-005: whole-drive pull time
 
-Measured 2026-12-06 by `CassoLinkSiderTests::TheWholeDrive_IsPulledAndPushedThroughTheSession`
+Measured 2026-12-06 by `CassoLinkSiderTests::OnDemand_TheWholeDrive_IsPulledAndPushedThroughTheSession`
 in `ScenarioTests/CassoLinkBlockEmulatorTests.cpp`. The drive is
 `ScenarioTests/Fixtures/Sider/default.raw`, a freshly installed 20 MB drive
 (39,168 blocks), on Casso's emulated Sider card in an enhanced //e. The link
