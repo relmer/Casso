@@ -140,7 +140,7 @@ static const Step  s_kSearchSteps[] =
     { ExplorerArea::Search, L"Windows search syntax",
       L"Search also takes Windows' Advanced Query Syntax, the syntax of File Explorer's search box: AND, OR and NOT, "
       L"name: or content: for names or text only, and properties such as size:>100KB and datemodified:this week.\n\n"
-      L"Hover over the search box for a summary." },
+      L"Hover over the search box and choose Learn more about search for the full syntax." },
 };
 
 
@@ -159,8 +159,8 @@ static const Step  s_kCassoLinkSteps[] =
       L"An Apple running in Casso, and an Uthernet II booted from the CassoLink disk, are listed without being added." },
 
     { ExplorerArea::None, L"Starting CassoLink on the Apple",
-      L"Boot the CassoLink disk on the Apple. With no disk, choose Bootstrap the Apple on the connection's menu to type a "
-      L"small loader into the Apple over the cable, or Bootstrap from the cassette input to send it as sound." },
+      L"Boot the CassoLink disk on the Apple. With no disk, choose Bootstrap the Apple on the connection's menu. Over a "
+      L"serial cable a small loader is typed into the Apple, and over the cassette ports the loader is sent as sound." },
 
     { ExplorerArea::CassoLinkNode, L"The Apple's drives",
       L"Open a drive to see the disk in it, and drag files to and from it. Right-click a drive and choose Create image to save "
