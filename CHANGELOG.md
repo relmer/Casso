@@ -18,8 +18,8 @@ Entries before versioning was introduced use dates only.
 ### Fixed
 
 - Writing a WOZ file to disk skipped tracks stored only as flux.
-- Write the data on half tracks when writing a WOZ file that uses them to
-  disk
+- Writing a WOZ file to disk skipped half tracks without adjacent whole
+  tracks, as on Bandits.
 - Disk images under Casso Explorer's Casso node had the stock disk icon
   instead of their thumbnails.
 - The preview pane stayed blank when Casso Explorer reopened with a file
