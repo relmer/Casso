@@ -211,6 +211,189 @@ std::string MachineCards::DescribeChanges (const std::vector<MachineCardChange> 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MachineCards::Merge
+//
+//  Entries are compared as text. A place missing from a set is different from
+//  an empty port, so a port the update added or removed counts as a change.
+//  The merged cards list the language card only when one of the sets has the
+//  key, and the ports only when one has a ports array.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT MachineCards::Merge (
+    const std::string                 & base,
+    const std::string                 & stock,
+    const std::string                 & user,
+    const std::vector<bool>           & takeStock,
+    std::string                       & outMerged,
+    std::vector<MachineCardConflict>  & outConflicts)
+{
+    HRESULT                                         hr              = S_OK;
+    std::vector<Place>                              basePlaces;
+    std::vector<Place>                              stockPlaces;
+    std::vector<Place>                              userPlaces;
+    std::vector<Place>                              places;
+    std::string                                     baseText;
+    std::string                                     stockText;
+    std::string                                     userText;
+    const Place                                   * stockPlace      = nullptr;
+    const Place                                   * userPlace       = nullptr;
+    const Place                                   * chosen          = nullptr;
+    JsonValue                                       none;
+    bool                                            isTakingStock   = false;
+    bool                                            languageCard    = false;
+    bool                                            hasLanguageCard = false;
+    bool                                            hasPorts        = false;
+    std::vector<JsonValue>                          slots;
+    std::vector<JsonValue>                          ports;
+    std::vector<std::pair<std::string, JsonValue>>  root;
+    MachineCardConflict                             conflict;
+
+
+
+    outMerged.clear();
+    outConflicts.clear();
+
+    hr = GetPlaces (base, basePlaces);
+    CHR (hr);
+
+    hr = GetPlaces (stock, stockPlaces);
+    CHR (hr);
+
+    hr = GetPlaces (user, userPlaces);
+    CHR (hr);
+
+    for (const std::string * text : { &base, &stock, &user })
+    {
+        hasLanguageCard |= text->find (std::format ("\"{}\"", kpszLanguageCardKey)) != std::string::npos;
+        hasPorts        |= text->find (std::format ("\"{}\"", kpszPortsKey))        != std::string::npos;
+    }
+
+    places = stockPlaces;
+
+    for (const Place & place : userPlaces)
+    {
+        if (FindPlace (stockPlaces, place.key) == nullptr)
+        {
+            places.push_back (place);
+        }
+    }
+
+    std::stable_sort (places.begin(), places.end(), [] (const Place & a, const Place & b) { return a.order < b.order; });
+
+    for (const Place & place : places)
+    {
+        baseText   = GetEntryText (basePlaces,  place.key);
+        stockText  = GetEntryText (stockPlaces, place.key);
+        userText   = GetEntryText (userPlaces,  place.key);
+        stockPlace = FindPlace (stockPlaces, place.key);
+        userPlace  = FindPlace (userPlaces,  place.key);
+
+        isTakingStock = userText == baseText;
+
+        if (userText != baseText && stockText != baseText && stockText != userText)
+        {
+            conflict.place = place.label;
+            conflict.user  = Describe (userPlace  != nullptr ? userPlace->entry  : none);
+            conflict.stock = Describe (stockPlace != nullptr ? stockPlace->entry : none);
+
+            if (conflict.user == conflict.stock)
+            {
+                conflict.user  += " (different settings)";
+                conflict.stock += " (different settings)";
+            }
+
+            isTakingStock = outConflicts.size() < takeStock.size() && takeStock[outConflicts.size()];
+
+            outConflicts.push_back (conflict);
+        }
+
+        chosen = isTakingStock ? stockPlace : userPlace;
+
+        AddPlace (chosen, languageCard, slots, ports);
+    }
+
+    if (hasLanguageCard)
+    {
+        root.emplace_back (kpszLanguageCardKey, JsonValue (languageCard));
+    }
+
+    root.emplace_back (kpszSlotsKey, JsonValue (std::move (slots)));
+
+    if (hasPorts)
+    {
+        root.emplace_back (kpszPortsKey, JsonValue (std::move (ports)));
+    }
+
+    outMerged = JsonWriter::Write (JsonValue (std::move (root)));
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineCards::GetEntryText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string MachineCards::GetEntryText (const std::vector<Place> & places, const std::string & key)
+{
+    const Place  * place = FindPlace (places, key);
+
+
+
+    return place != nullptr ? JsonWriter::Write (place->listing) + JsonWriter::Write (place->entry) : std::string ("missing");
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineCards::AddPlace
+//
+//  Adds a place a merge chose to the language card, the slots or the ports. A
+//  null place adds nothing.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineCards::AddPlace (
+    const Place             * place,
+    bool                    & ioLanguageCard,
+    std::vector<JsonValue>  & ioSlots,
+    std::vector<JsonValue>  & ioPorts)
+{
+    if (place == nullptr)
+    {
+        return;
+    }
+
+    if (place->key == "slot0")
+    {
+        ioLanguageCard = true;
+    }
+    else if (place->order < kFirstPortOrder)
+    {
+        ioSlots.push_back (place->listing);
+    }
+    else
+    {
+        ioPorts.push_back (place->listing);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MachineCards::GetPlaces
 //
 //  Slot 0 is the language card. A machine port is matched by its name, or by
@@ -268,10 +451,11 @@ HRESULT MachineCards::GetPlaces (const std::string & cards, std::vector<Place> &
             CBREx (hasNumber, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
             place       = Place();
-            place.order = number;
-            place.key   = std::format ("slot{}", number);
-            place.label = std::format ("Slot {}", number);
-            place.entry = entry;
+            place.order   = number;
+            place.key     = std::format ("slot{}", number);
+            place.label   = std::format ("Slot {}", number);
+            place.entry   = entry;
+            place.listing = entry;
 
             outPlaces.push_back (place);
         }
@@ -291,10 +475,11 @@ HRESULT MachineCards::GetPlaces (const std::string & cards, std::vector<Place> &
             entry.HasString ("name",   name);
             entry.HasString ("device", device);
 
-            place       = Place();
-            place.order = kFirstPortOrder + static_cast<int> (i);
-            place.key   = name.empty() ? std::format ("port#{}", i) : "port:" + name;
-            place.label = name.empty() ? std::format ("Port {}", i + 1) : "Port " + name;
+            place         = Place();
+            place.order   = kFirstPortOrder + static_cast<int> (i);
+            place.key     = name.empty() ? std::format ("port#{}", i) : "port:" + name;
+            place.label   = name.empty() ? std::format ("Port {}", i + 1) : "Port " + name;
+            place.listing = entry;
 
             if (!device.empty() || entry.HasArray ("chain", chain))
             {

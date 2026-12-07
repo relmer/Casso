@@ -37,6 +37,29 @@ struct MachineCardChange
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MachineCardConflict
+//
+//  One slot or machine port that both an update's stock cards and the user
+//  changed, differently: where it is and what each has there, as text for the
+//  user.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+struct MachineCardConflict
+{
+    std::string  place;
+    std::string  user;
+    std::string  stock;
+
+    bool operator== (const MachineCardConflict &) const = default;
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MachineCards
 //
 //  The cards a machine is built with, as the JSON a machine config lists them
@@ -74,17 +97,38 @@ public:
     //  with. Slot 4: Mockingboard A (sound), was Empty."
     static std::string  DescribeChanges (const std::vector<MachineCardChange> & changes);
 
+    //  A three-way merge, slot by slot and port by port, of the cards in three
+    //  machine configs' JSON: base, the stock cards the user's changes were
+    //  made from; stock, an update's stock cards; and user. A place only stock
+    //  changed takes stock's card, and any other place takes user's. A place
+    //  both changed differently is a conflict, which takes stock's card when
+    //  takeStock has true at its index. outMerged has the cards as Splice reads
+    //  them.
+    static HRESULT  Merge (const std::string                 & base,
+                           const std::string                 & stock,
+                           const std::string                 & user,
+                           const std::vector<bool>           & takeStock,
+                           std::string                       & outMerged,
+                           std::vector<MachineCardConflict>  & outConflicts);
+
 private:
     //  One slot or machine port in a set of cards: where it sorts, a key that
     //  matches it in another set, its label, and its entry, which is null for
-    //  an empty one.
+    //  an empty one. A port's listing is its object in the ports array, empty
+    //  or not.
     struct Place
     {
         int          order = 0;
         std::string  key;
         std::string  label;
         JsonValue    entry;
+        JsonValue    listing;
     };
+
+    //  The text of a place's entry in a set of cards, or of null when the set
+    //  doesn't have the place.
+    static std::string    GetEntryText  (const std::vector<Place> & places, const std::string & key);
+    static void           AddPlace      (const Place * place, bool & ioLanguageCard, std::vector<JsonValue> & ioSlots, std::vector<JsonValue> & ioPorts);
 
     static constexpr int  kFirstPortOrder = 100;
 

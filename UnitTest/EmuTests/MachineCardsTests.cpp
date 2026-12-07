@@ -222,6 +222,72 @@ public:
     }
 
 
+    TEST_METHOD (ASlotOnlyTheUpdateChangedTakesTheNewStockCard)
+    {
+        AssertMerge (R"({"slots":[{"slot":4,"device":"mockingboard"}]})",
+                     R"({"slots":[{"slot":4,"device":"mockingboard"},{"slot":5,"device":"super-serial-card"}]})",
+                     R"({"slots":[{"slot":4,"device":"mockingboard"}]})",
+                     {},
+                     R"({"slots":[{"slot":4,"device":"mockingboard"},{"slot":5,"device":"super-serial-card"}]})",
+                     {});
+    }
+
+
+    TEST_METHOD (ASlotOnlyTheUserChangedKeepsTheUsersCard)
+    {
+        AssertMerge (R"({"slots":[{"slot":4,"device":"mockingboard"}]})",
+                     R"({"slots":[{"slot":4,"device":"mockingboard"},{"slot":5,"device":"super-serial-card"}]})",
+                     R"({"slots":[]})",
+                     {},
+                     R"({"slots":[{"slot":5,"device":"super-serial-card"}]})",
+                     {});
+    }
+
+
+    TEST_METHOD (TheSameChangeOnBothSidesIsNotAConflict)
+    {
+        AssertMerge (R"({"slots":[]})",
+                     R"({"slots":[{"slot":4,"device":"mockingboard"}]})",
+                     R"({"slots":[{"slot":4,"device":"mockingboard"}]})",
+                     {},
+                     R"({"slots":[{"slot":4,"device":"mockingboard"}]})",
+                     {});
+    }
+
+
+    TEST_METHOD (ASlotBothChangedIsAConflictThatKeepsTheUsersCard)
+    {
+        AssertMerge (R"({"slots":[{"slot":4,"device":"mockingboard"}]})",
+                     R"({"slots":[{"slot":4,"device":"super-serial-card"}]})",
+                     R"({"slots":[]})",
+                     {},
+                     R"({"slots":[]})",
+                     { { "Slot 4", "Empty", "Super Serial Card" } });
+    }
+
+
+    TEST_METHOD (APickedConflictTakesTheNewStockCard)
+    {
+        AssertMerge (R"({"slots":[{"slot":4,"device":"mockingboard"}]})",
+                     R"({"slots":[{"slot":4,"device":"super-serial-card"}]})",
+                     R"({"slots":[]})",
+                     { true },
+                     R"({"slots":[{"slot":4,"device":"super-serial-card"}]})",
+                     { { "Slot 4", "Empty", "Super Serial Card" } });
+    }
+
+
+    TEST_METHOD (AMachinePortTheUpdateAddedIsMerged)
+    {
+        AssertMerge (R"({"languageCard":true,"slots":[],"ports":[{"name":"disk","device":""}]})",
+                     R"({"languageCard":true,"slots":[],"ports":[{"name":"disk","device":""},{"name":"joystick","device":""}]})",
+                     R"({"languageCard":false,"slots":[],"ports":[{"name":"disk","device":"disk-ii-drive"}]})",
+                     {},
+                     R"({"languageCard":false,"slots":[],"ports":[{"name":"disk","device":"disk-ii-drive"},{"name":"joystick","device":""}]})",
+                     {});
+    }
+
+
     TEST_METHOD (AStateHasTheCardsItWasSavedWith)
     {
         TestMachine        machine ("Apple2e");
@@ -260,6 +326,35 @@ private:
         }
 
         Assert::IsTrue (changes == expected, text.c_str());
+    }
+
+
+    static void AssertMerge (
+        const std::string                       & base,
+        const std::string                       & stock,
+        const std::string                       & user,
+        const std::vector<bool>                 & takeStock,
+        const std::string                       & expected,
+        const std::vector<MachineCardConflict>  & expectedConflicts)
+    {
+        std::string                       merged;
+        std::vector<MachineCardConflict>  conflicts;
+        std::wstring                      text;
+        HRESULT                           hr        = S_OK;
+
+
+
+        hr = MachineCards::Merge (base, stock, user, takeStock, merged, conflicts);
+        AssertSucceeded (hr, L"Merge");
+
+        Assert::AreEqual (expected, merged);
+
+        for (const MachineCardConflict & conflict : conflicts)
+        {
+            text += TextEncoding::NarrowToWide (std::format ("{}: {} | {}\n", conflict.place, conflict.user, conflict.stock));
+        }
+
+        Assert::IsTrue (conflicts == expectedConflicts, text.c_str());
     }
 
 
