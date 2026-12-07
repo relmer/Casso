@@ -224,6 +224,7 @@
     <ClCompile Include="CassoLinkHardwareTests.cpp" />
     <ClCompile Include="VisiCalcTests.cpp" />
     <ClCompile Include="PartitionTests.cpp" />
+    <ClCompile Include="SiderChdTests.cpp" />
     <ClCompile Include="ResourceForkTests.cpp" />
     <ClCompile Include="FileTypeFixtureTests.cpp" />
     <ClCompile Include="DurableCommitFileTests.cpp" />

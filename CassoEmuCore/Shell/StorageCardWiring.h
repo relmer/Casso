@@ -49,6 +49,10 @@ public:
     //  `outError`.
     static HRESULT  ChooseSiderModel (uint64_t imageBytes, std::string & ioDevice, std::wstring & outNotice, std::wstring & outError);
 
+    //  The size of the drive in a Sider image: the file's size, or for a CHD
+    //  file, the size of the data in it.
+    static HRESULT  GetSiderImageBytes (IDiskFileIo & fileIo, const std::string & path, uint64_t & outBytes);
+
 private:
     void  AddChainDrives (const PortConfig & port, SmartPortHost & host);
 

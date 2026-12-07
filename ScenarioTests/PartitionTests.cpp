@@ -303,11 +303,12 @@ public:
     //  A copy of a Sider reference image made by
     //  scripts/MakeSiderReferenceImages.ps1, in a new folder under the
     //  temporary folder, or empty when the image is absent. The copy has the
-    //  .sider extension of a Sider drive image, which Casso Explorer opens as a block image.
-    static std::string  CopySiderImage (const char * file, const std::filesystem::path & folder)
+    //  extension given, .sider by default, and Casso Explorer opens it as a
+    //  block image.
+    static std::string  CopySiderImage (const char * file, const std::filesystem::path & folder, const char * extension = ".sider")
     {
         std::filesystem::path  reference = std::filesystem::path (__FILE__).parent_path() / "Fixtures" / "Sider" / file;
-        std::filesystem::path  copy      = folder / std::filesystem::path (file).replace_extension (".sider");
+        std::filesystem::path  copy      = folder / std::filesystem::path (file).replace_extension (extension);
 
 
 
@@ -320,6 +321,7 @@ public:
         std::filesystem::remove_all (folder);
         std::filesystem::create_directories (folder);
         std::filesystem::copy_file (reference, copy);
+        std::filesystem::permissions (copy, std::filesystem::perms::owner_write, std::filesystem::perm_options::add);
 
         return copy.string();
     }
@@ -335,10 +337,10 @@ public:
 
     //  Every partition of a Sider image lists through Casso Explorer's disk
     //  operations, and DOS 3.3 volume 1 lists the installer's utilities.
-    static void  ExpectSiderListed (const char * file)
+    static void  ExpectSiderListed (const char * file, const char * extension = ".sider")
     {
-        std::filesystem::path        folder = std::filesystem::temp_directory_path() / std::format ("CassoSiderListed-{}", file);
-        std::string                  image  = CopySiderImage (file, folder);
+        std::filesystem::path        folder = std::filesystem::temp_directory_path() / std::format ("CassoSiderListed-{}{}", file, extension);
+        std::string                  image  = CopySiderImage (file, folder, extension);
         std::vector<Byte>            bytes;
         std::vector<PartitionEntry>  entries;
         PartitionLayoutKind          kind   = PartitionLayoutKind::None;
@@ -417,6 +419,13 @@ public:
     TEST_METHOD (SiderVariantImage_EveryPartitionIsListed)
     {
         ExpectSiderListed ("variant.raw");
+    }
+
+
+    //  A .hdv that is a Sider drive opens as one, by its content.
+    TEST_METHOD (SiderDefaultImageAsHdv_EveryPartitionIsListed)
+    {
+        ExpectSiderListed ("default.raw", ".hdv");
     }
 
 

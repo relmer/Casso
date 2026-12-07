@@ -178,7 +178,7 @@ bool BlockImageFile::IsDiskCopyHeader (std::span<const Byte> header, uint64_t fi
 
 bool BlockImageFile::IsBlockExtension (const std::string & path)
 {
-    static constexpr LPCSTR  kExtensions[] = { ".po", ".dsk", ".do", ".hdv", ".sider", ".2mg", ".2img", ".img", ".dc", ".dc42", ".image", ".iso", ".hd" };
+    static constexpr LPCSTR  kExtensions[] = { ".po", ".dsk", ".do", ".hdv", ".sider", ".chd", ".2mg", ".2img", ".img", ".dc", ".dc42", ".image", ".iso", ".hd" };
 
 
 

@@ -32,6 +32,18 @@ public:
     //  The drive's capacity in megabytes, 10 or 20, or 0 for any other byte count.
     static int      GetDriveMegabytes (uint64_t byteCount);
 
+    //  Whether a store is a whole Sider drive: a drive's size, and sector 1
+    //  passing the recognition steps of the format document.
+    static HRESULT  IsDrive (IBlockStore & store, bool & outIsDrive);
+
+    //  A drive's cylinders, sectors a track and bytes a sector, and the
+    //  heads of a drive of `byteCount` bytes, 0 for any other byte count.
+    static constexpr uint32_t  kCylinders      = 612;
+    static constexpr uint32_t  kSectorsATrack  = 32;
+    static constexpr uint32_t  kBytesASector   = 256;
+
+    static uint32_t  GetDriveHeads (uint64_t byteCount);
+
 private:
     static constexpr uint64_t  kTenMegabyteBytes    = 10'027'008;
     static constexpr uint64_t  kTwentyMegabyteBytes = 20'054'016;

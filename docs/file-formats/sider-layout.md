@@ -228,6 +228,24 @@ bytes 14 and 15 are the unit's size in blocks.
 Each partition is then read from the table. A partition that extends past
 the end of the image is damaged.
 
+## CHD
+
+Casso opens a Sider drive in a MAME CHD file of version 5, as MAME's
+`chdman createhd -chs 612,4,32 -ss 256` writes it (612,2,32 for 10 MB).
+
+- Codecs read: `none`, `zlib`, `lzma`, `huff` and `flac`.
+- Maps read: compressed and uncompressed, with the CRC-16 of each hunk and
+  of the map. A hunk can be a copy of another hunk in the file.
+- A file is a Sider drive when its `GDDD` metadata is 612 cylinders, 2 or 4
+  heads and 32 sectors of 256 bytes. With no `GDDD`, its data must be a Sider
+  drive's size, with a Sider partition table in sector 1.
+- Declined: a file with a parent CHD, any other version, and any other codec.
+- Written: the `zlib` codec, copies of a repeated hunk, hunks that don't
+  compress stored as they are, the hunk size and metadata of the file read,
+  and both SHA-1s. `chdman verify` checks the file.
+
+A `.hdv` file opens as a Sider drive when its size is a Sider drive's and
+sector 1 is a Sider partition table. New images are `.sider`.
 ## Card and ROM
 
 - The Multi-OS ROM is 2K. MAME emulates its card as the "Sider 1" card

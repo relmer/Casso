@@ -108,6 +108,68 @@ int SiderLayout::GetDriveMegabytes (uint64_t byteCount)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SiderLayout::GetDriveHeads
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t SiderLayout::GetDriveHeads (uint64_t byteCount)
+{
+    constexpr uint32_t  kTenMegabyteHeads    = 2;
+    constexpr uint32_t  kTwentyMegabyteHeads = 4;
+
+
+
+    if (byteCount == kTenMegabyteBytes)
+    {
+        return kTenMegabyteHeads;
+    }
+
+    if (byteCount == kTwentyMegabyteBytes)
+    {
+        return kTwentyMegabyteHeads;
+    }
+
+    return 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SiderLayout::IsDrive
+//
+//  The size first, so a store of any other size is never read.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT SiderLayout::IsDrive (IBlockStore & store, bool & outIsDrive)
+{
+    HRESULT            hr      = S_OK;
+    uint64_t           bytes   = (uint64_t) store.GetBlockCount() * IBlockStore::kBlockBytes;
+    bool               isSized = IsDriveSize (bytes);
+    std::vector<Byte>  table;
+
+
+
+    outIsDrive = false;
+
+    BAIL_OUT_IF (!isSized, S_OK);
+
+    hr = IsSider (store, table, outIsDrive);
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SiderLayout::ReadSector
 //
 //  Sector s is the first or second half of block s / 2.

@@ -1561,7 +1561,7 @@ HRESULT MachineHost::AttachHardDisk (int slot, int drive, const std::string & pa
     const BlockDriveSpec   * spec       = nullptr;
     uint32_t                 maxBlocks  = 0;
     SiderCard              * sider      = nullptr;
-    FileStamp                stamp;
+    uint64_t                 imageBytes = 0;
     std::string              device;
     std::wstring             notice;
     std::string              previous;
@@ -1607,11 +1607,11 @@ HRESULT MachineHost::AttachHardDisk (int slot, int drive, const std::string & pa
 
     if (sider != nullptr)
     {
-        hr = GetBlockMediaFileIo().Stat (path, stamp);
+        hr = StorageCardWiring::GetSiderImageBytes (GetBlockMediaFileIo(), path, imageBytes);
         CHRF (hr, outError = L"The image can't be read.");
 
         device = port->device;
-        hr     = StorageCardWiring::ChooseSiderModel (stamp.sizeBytes, device, notice, outError);
+        hr     = StorageCardWiring::ChooseSiderModel (imageBytes, device, notice, outError);
         CHR (hr);
 
         spec      = BlockDeviceCatalog::FindDrive (device);

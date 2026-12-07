@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Devices/BlockDevice/BlockDeviceMedia.h"
+#include "Devices/Disk/Chd/ChdImage.h"
 #include "Devices/Disk/IDiskFileIo.h"
 #include "Devices/Disk/ImageClassifier.h"
 #include "Devices/Disk/Inspector/Blocks/BlockImageFile.h"
@@ -27,7 +28,7 @@ static constexpr const wchar_t * s_kNibbleExtensions[] = { L".nib", L".nb2", L".
 
 static constexpr const wchar_t * s_kBlockExtensions[] =
 {
-    L".po", L".hdv", L".sider", L".2mg", L".2img", L".img", L".dc", L".dc42", L".image", L".iso", L".hd",
+    L".po", L".hdv", L".sider", L".chd", L".2mg", L".2img", L".img", L".dc", L".dc42", L".image", L".iso", L".hd",
 };
 
 static constexpr const wchar_t * s_kTapeExtensions[] =
@@ -45,7 +46,7 @@ static constexpr const wchar_t * s_kTapeExtensions[] =
 //
 //  The container is found from the first bytes before the extension is
 //  trusted, as the drives find it: a WOZ signature, a 2IMG header or a Disk
-//  Copy 4.2 header wins over the name. A file with none of them is a sector,
+//  Copy 4.2 header or a CHD header wins over the name. A file with none of them is a sector,
 //  nibble or raw block image by its extension and length.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -84,6 +85,11 @@ ImageClass ImageClassifier::ClassifyHeader (std::wstring_view extension, uint64_
     if (BlockImageFile::IsDiskCopyHeader (head, fileBytes))
     {
         return ClassifyDiskCopy (head);
+    }
+
+    if (ChdImage::IsChd (head))
+    {
+        return ClassifyChd (head);
     }
 
     if (_wcsicmp (std::wstring (extension).c_str(), L".app") == 0)
@@ -547,6 +553,23 @@ ImageClass ImageClassifier::ClassifyDiskCopy (std::span<const Byte> head)
 
 
     return ClassifyBlocks (ImageLayout::DiskCopy42, dataBytes);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ImageClassifier::ClassifyChd
+//
+//  A MAME CHD file is a hard disk of the size in its header.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+ImageClass ImageClassifier::ClassifyChd (std::span<const Byte> head)
+{
+    return ClassifyBlocks (ImageLayout::Raw, ChdImage::GetLogicalBytes (head));
 }
 
 

@@ -31,6 +31,7 @@
 #include "Devices/Tape/TapeRecordingVolume.h"
 #include "Machines/Apple2/Common/InfocomVolume.h"
 #include "Devices/Disk/Archives/GzipFile.h"
+#include "Devices/Disk/Chd/SiderChdFile.h"
 #include "Devices/Disk/Partitions/HybridVolume.h"
 
 
@@ -1264,7 +1265,8 @@ void VolumeImage::DetectFilesystems (const vector<Byte> & sectors, vector<Volume
 //  A raw block image is its own payload. A 2IMG payload is read by its
 //  header's format, nibbles through the nibble layer as a `.nib` is. A Disk
 //  Copy 4.2 image's data is blocks, read whatever its checksum; Save is where
-//  a bad checksum stops a write.
+//  a bad checksum stops a write. A MAME CHD file's payload is the Sider drive
+//  in it, unpacked whole.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1344,6 +1346,17 @@ HRESULT VolumeImage::LoadContainer (
         BAIL_OUT_IF (true, S_OK);
     }
 
+    if (kind == ImageContainerKind::Chd)
+    {
+        hr = SiderChdFile::Unpack (fileBytes, payload, error);
+        CHRF (hr, outDiagnosis.failure = MountFailure::Unrecognized);
+
+        hr = LoadBlockPayload (payload, outSectors);
+        CHRF (hr, outDiagnosis.failure = MountFailure::WrongSizeForFormat);
+
+        BAIL_OUT_IF (true, S_OK);
+    }
+
     if (kind == ImageContainerKind::DiskCopy42)
     {
         hr = DiskCopy42Container::Parse (fileBytes, diskCopy, payload, error);
@@ -1400,7 +1413,7 @@ Error:
 //  The inverse of LoadContainer, with each container's header written back as
 //  it was read. A Disk Copy 4.2 image whose data checksum didn't match isn't
 //  written, since a rewrite would compute a checksum over the damage and hide
-//  it.
+//  it. A CHD file is written again whole, with its hunk size and metadata.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1455,6 +1468,16 @@ HRESULT VolumeImage::SaveContainer (
         CHR (hr);
 
         GzipFile::Build (newPayload, innerName, outFileBytes, GzipFile::GetLevel (originalFileBytes));
+
+        BAIL_OUT_IF (true, S_OK);
+    }
+
+    if (kind == ImageContainerKind::Chd)
+    {
+        SaveBlockPayload (editedSectors, newPayload);
+
+        hr = SiderChdFile::Pack (originalFileBytes, newPayload, outFileBytes, error);
+        CHRF (hr, outRefusalReason = error);
 
         BAIL_OUT_IF (true, S_OK);
     }

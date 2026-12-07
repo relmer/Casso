@@ -38,7 +38,7 @@ static bool IsPartitionStep (const std::string & path)
 //  `.hdv`, `.sider`, `.img` and `.iso` are raw blocks at any size; a `.po`, `.do` or
 //  `.dsk` is raw blocks only when it is larger than a floppy, and a 140K one
 //  is left to the emulator's formats. A hard disk's ProDOS partition is raw
-//  blocks at any size but a floppy's.
+//  blocks at any size but a floppy's. A `.chd` is a MAME CHD file.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -82,6 +82,11 @@ ImageContainerKind ImageContainer::GetKind (const std::string & path, size_t fil
         return ImageContainerKind::Gzip;
     }
 
+    if (extension == ".chd")
+    {
+        return ImageContainerKind::Chd;
+    }
+
     if (extension == ".hdv" || extension == ".sider" || extension == ".img" || extension == ".iso")
     {
         return ImageContainerKind::Blocks;
@@ -116,7 +121,7 @@ ImageContainerKind ImageContainer::GetKind (const std::string & path, size_t fil
 
 bool ImageContainer::IsListedExtension (const std::string & extension)
 {
-    static constexpr const char *  kpszListed[] = { "d13", "hdv", "sider", "2mg", "2img", "dc", "dc42", "image", "shk", "sdk", "bxy", "bny", "bqy", "sea", "bse", "qq", "acu", "wav", "mp3", "ogg" };
+    static constexpr const char *  kpszListed[] = { "d13", "hdv", "sider", "chd", "2mg", "2img", "dc", "dc42", "image", "shk", "sdk", "bxy", "bny", "bqy", "sea", "bse", "qq", "acu", "wav", "mp3", "ogg" };
 
 
 

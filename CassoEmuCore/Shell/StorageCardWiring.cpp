@@ -12,6 +12,8 @@
 #include "Devices/BlockDevice/ScsiHardDisk.h"
 #include "Devices/BlockDevice/SiderCard.h"
 #include "Devices/BlockDevice/StockHardDiskImage.h"
+#include "Devices/Disk/Chd/ChdImage.h"
+#include "Devices/Disk/Chd/SiderChdFile.h"
 #include "Devices/Floppy35/Apple2cPlusDiskPort.h"
 #include "Devices/Floppy35/Apple2cSmartPort.h"
 #include "Devices/Floppy35/Apple35ControllerCard.h"
@@ -288,6 +290,52 @@ void StorageCardWiring::WireProFileCard (const SlotConfig & slot, ProFileCard & 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  GetSiderImageBytes
+//
+//  A CHD file is compressed, so its drive's size is the size in its header,
+//  not the file's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT StorageCardWiring::GetSiderImageBytes (IDiskFileIo & fileIo, const std::string & path, uint64_t & outBytes)
+{
+    HRESULT                   hr        = S_OK;
+    uint32_t                  hunkBytes = 0;
+    uint32_t                  unitBytes = 0;
+    FileStamp                 stamp;
+    std::vector<Byte>         file;
+    std::vector<ChdMetadata>  metadata;
+    std::string               ignored;
+
+
+
+    outBytes = 0;
+
+    if (!SiderChdFile::IsChdExtension (path))
+    {
+        hr = fileIo.Stat (path, stamp);
+        CHR (hr);
+
+        outBytes = stamp.sizeBytes;
+        BAIL_OUT_IF (true, S_OK);
+    }
+
+    hr = fileIo.ReadAllBytes (path, file);
+    CHR (hr);
+
+    hr = ChdImage::ReadLayout (file, outBytes, hunkBytes, unitBytes, metadata, ignored);
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ChooseSiderModel
 //
 //  A Sider image is the drive's sectors with no header, so its size selects
@@ -345,12 +393,12 @@ Error:
 
 void StorageCardWiring::WireSiderPort (int slotNumber, SiderCard & card, size_t portIndex, PortConfig & port)
 {
-    HRESULT                 hr     = S_OK;
-    HRESULT                 hrStat = E_FAIL;
-    std::string             device = kpszSider20Device;
-    std::string             image  = port.image;
-    const BlockDriveSpec  * drive  = nullptr;
-    FileStamp               stamp;
+    HRESULT                 hr         = S_OK;
+    HRESULT                 hrStat     = E_FAIL;
+    std::string             device     = kpszSider20Device;
+    std::string             image      = port.image;
+    const BlockDriveSpec  * drive      = nullptr;
+    uint64_t                imageBytes = 0;
     std::wstring            notice;
     std::wstring            error;
 
@@ -363,12 +411,12 @@ void StorageCardWiring::WireSiderPort (int slotNumber, SiderCard & card, size_t 
 
     if (!image.empty())
     {
-        hrStat = m_host.GetBlockMediaFileIo().Stat (image, stamp);
+        hrStat = GetSiderImageBytes (m_host.GetBlockMediaFileIo(), image, imageBytes);
     }
 
     if (SUCCEEDED (hrStat))
     {
-        hr = ChooseSiderModel (stamp.sizeBytes, device, notice, error);
+        hr = ChooseSiderModel (imageBytes, device, notice, error);
 
         if (FAILED (hr))
         {
