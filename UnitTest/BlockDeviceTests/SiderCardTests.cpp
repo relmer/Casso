@@ -3,6 +3,7 @@
 #include "Core/MemoryBus.h"
 #include "Devices/BlockDevice/SiderCard.h"
 #include "Machines/Apple2/Common/ExpansionRomBus.h"
+#include "../EmuTests/FakeDiskFileIo.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -149,6 +150,43 @@ public:
         card.Write (kControl, SiderCard::kControlSelect);
         Assert::IsTrue (card.GetDrive (0).GetPhase() == SasiPhase::Command, L"ID bit $01 selects the first drive's controller");
         Assert::IsTrue (card.GetDrive (1).GetPhase() == SasiPhase::Idle,    L"the second drive's controller ignores ID bit $01");
+    }
+
+
+    TEST_METHOD (TwoDrives_SecondDriveEventsReachTheSink)
+    {
+        class Sink : public IBlockDeviceEventSink
+        {
+        public:
+            void OnBlockDeviceEvent (const BlockDeviceEvent & event) override { events.push_back (event); }
+
+            std::vector<BlockDeviceEvent>  events;
+        };
+
+        constexpr size_t   kImageBytes = 4096;
+        MemoryBus          bus;
+        SiderCard          card { kSlot, bus };
+        Sink               sink;
+        FakeDiskFileIo     io;
+        std::wstring       error;
+
+
+
+        io.files["s.img"]  = std::vector<Byte> (kImageBytes);
+        io.stamps["s.img"] = FileStamp { kImageBytes, 1 };
+
+        card.SetBlockDeviceEventSink (&sink);
+        card.AddSecondDrive();
+        Assert::AreEqual (S_OK, card.GetDrive (1).GetMedia().Attach (io, "s.img", (uint32_t) (kImageBytes / BlockDeviceMedia::kBlockBytes), {}, error));
+        card.GetDrive (1).Select (XebecS1410::kSecondIdBit);
+
+        for (Byte value : { XebecS1410::kCmdRead, (Byte) 0, (Byte) 0, (Byte) 0, (Byte) 1, (Byte) 0 })
+        {
+            card.GetDrive (1).WriteByte (value);
+        }
+
+        Assert::IsFalse  (sink.events.empty(), L"the second drive's read is reported");
+        Assert::AreEqual ((Byte) 1, sink.events.back().unit, L"with unit 1");
     }
 
 
