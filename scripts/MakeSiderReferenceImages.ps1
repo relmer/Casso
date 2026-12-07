@@ -195,10 +195,17 @@ function New-SiderImage ([string] $Name, [bool] $IsVariant, [string] $InstallerP
         throw "chdman createhd failed with exit code $LASTEXITCODE."
     }
 
+    # The installer saves the drive's parameters on its disk, and a later run
+    # skips the size question when they are there. Run from a copy.
+    $installerCopy = Join-Path $workDir 'installer.dsk'
+
+    Copy-Item $InstallerPath $installerCopy
+    (Get-Item $installerCopy).IsReadOnly = $false
+
     $env:CASSO_SIDER_DIR = $workDir
 
     $arguments = @('apple2ee', '-rompath', "`"$(Join-Path $MameDir 'roms')`"", '-sl4', '""', '-sl7', 'sider1',
-                   '-hard', "`"$chd`"", '-flop1', "`"$InstallerPath`"",
+                   '-hard', "`"$chd`"", '-flop1', "`"$installerCopy`"",
                    '-video', 'none', '-sound', 'none', '-nothrottle', '-skip_gameinfo',
                    '-autoboot_script', "`"$luaFile`"")
     $process   = Start-Process $mame -ArgumentList $arguments -WorkingDirectory $workDir -PassThru -WindowStyle Hidden `
