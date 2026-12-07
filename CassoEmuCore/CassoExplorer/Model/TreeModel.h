@@ -119,6 +119,11 @@ struct LinkTreeEntry
         Byte          kind          = 0xFF;
         std::wstring  device;
 
+        //  A Sider's whole drive, and its partitions, listed under it, each
+        //  with its number from 1 and its label in device.
+        bool          isWholeDrive  = false;
+        int           partition     = 0;
+
         //  A ProDOS drive's top-level folders, once its catalog is read.
         std::vector<std::wstring>  folders;
 
@@ -403,6 +408,8 @@ private:
     HRESULT  ListLink        (const std::wstring & name, std::vector<TreeNode> & outNodes);
     HRESULT  ListLinkFolders (const std::wstring & driveId, std::vector<TreeNode> & outNodes) const;
     void     AppendLinkRoots (std::vector<TreeNode> & outNodes, bool copy) const;
+
+    static TreeNode  MakeLinkDriveNode (const std::wstring & name, const LinkTreeEntry::Drive & drive);
 
     HRESULT   ListShellFolders (const std::wstring & id, std::vector<TreeNode> & outNodes);
     HRESULT   ListDesktopRoot  (std::vector<TreeNode> & outNodes);

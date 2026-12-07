@@ -1073,6 +1073,13 @@ std::wstring TreeModel::GetLinkDriveLabel (const LinkTreeEntry::Drive & drive)
 
 
 
+    //  A Sider's partition label has its volume's name, and its whole drive
+    //  has no volume.
+    if (drive.isWholeDrive)
+    {
+        return label;
+    }
+
     if (drive.empty && drive.isBlockDevice)
     {
         label += L" (no disk)";
@@ -1141,6 +1148,16 @@ std::wstring TreeModel::GetLinkDriveTip (const LinkTreeEntry::Drive & drive)
         return std::wstring();
     }
 
+    if (drive.partition != 0)
+    {
+        return std::format (L"Slot {}, Sider partition {}", drive.slot, drive.partition);
+    }
+
+    if (drive.isWholeDrive)
+    {
+        return std::format (L"Slot {}, Sider", drive.slot);
+    }
+
     return std::format (L"Slot {}, {} {}", drive.slot, drive.isSmartPort ? L"SmartPort unit" : L"ProDOS drive", drive.unit);
 }
 
@@ -1156,7 +1173,9 @@ std::wstring TreeModel::GetLinkDriveTip (const LinkTreeEntry::Drive & drive)
 //  megabyte and in MB from it, and where DOS and BASIC.SYSTEM find it. A
 //  slot's third and later SmartPort units have no S,D, so they are labeled
 //  with the unit: "Apple 3.5 (800K) S5, Unit 3". An Apple ///'s device is
-//  labeled with its SOS name: ".D1, 140K".
+//  labeled with its SOS name: ".D1, 140K". A Sider's whole drive is "Sider
+//  (20 MB) S7", and its partition has the label of an image file's
+//  partition: "Partition 18: HARD1 (2 MB)".
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1175,6 +1194,16 @@ std::wstring TreeModel::GetBlockDeviceLabel (const LinkTreeEntry::Drive & drive)
     if (drive.device.starts_with (L"."))
     {
         return std::format (L"{}, {}", drive.device, size);
+    }
+
+    if (drive.partition != 0)
+    {
+        return drive.device;
+    }
+
+    if (drive.isWholeDrive)
+    {
+        return std::format (L"Sider ({}) S{}", size, drive.slot);
     }
 
     return std::format (L"{} ({}) {}", GetBlockDeviceType (drive), size, place);
@@ -1408,6 +1437,15 @@ HRESULT TreeModel::ListLinkFolders (const std::wstring & driveId, std::vector<Tr
                 continue;
             }
 
+            //  A Sider's whole drive has its partitions under it.
+            for (const LinkTreeEntry::Drive & part : (row.isWholeDrive && row.partition == 0) ? link.drives : std::vector<LinkTreeEntry::Drive>())
+            {
+                if (part.slot == slot && part.partition != 0)
+                {
+                    outNodes.push_back (MakeLinkDriveNode (name, part));
+                }
+            }
+
             for (const std::wstring & folder : row.folders)
             {
                 TreeNode  node;
@@ -1474,6 +1512,34 @@ bool TreeModel::IsLinkReplying (const std::wstring & name) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TreeModel::MakeLinkDriveNode
+//
+//  A Sider's whole drive expands to its partitions; any other drive, to its
+//  top-level folders once its catalog is read.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+TreeNode TreeModel::MakeLinkDriveNode (const std::wstring & name, const LinkTreeEntry::Drive & drive)
+{
+    TreeNode  node;
+
+
+
+    node.id        = MakeLinkDriveId (name, drive.slot, drive.drive);
+    node.kind      = TreeNode::Kind::AppleDrive;
+    node.label     = GetLinkDriveLabel (drive);
+    node.location  = Location::MakeAppleDrive (node.id, std::string());
+    node.canExpand = (drive.isWholeDrive && drive.partition == 0) || !drive.folders.empty();
+
+    return node;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TreeModel::ListLink
 //
 //  A link's drives once its Apple replies, and nothing before; the list has
@@ -1504,17 +1570,13 @@ HRESULT TreeModel::ListLink (const std::wstring & name, std::vector<TreeNode> & 
         return (a.slot != b.slot) ? a.slot < b.slot : aNumber < bNumber;
     });
 
+    //  A Sider's partitions are under its whole drive.
     for (const LinkTreeEntry::Drive & drive : drives)
     {
-        TreeNode  node;
-
-        node.id        = MakeLinkDriveId (name, drive.slot, drive.drive);
-        node.kind      = TreeNode::Kind::AppleDrive;
-        node.label     = GetLinkDriveLabel (drive);
-        node.location  = Location::MakeAppleDrive (node.id, std::string());
-        node.canExpand = !drive.folders.empty();
-
-        outNodes.push_back (node);
+        if (drive.partition == 0)
+        {
+            outNodes.push_back (MakeLinkDriveNode (name, drive));
+        }
     }
 
     if (!found->folder.empty())
