@@ -59,6 +59,7 @@ void CassoLinkDriveManager::ReadBlockDeviceToImage (const Location & drive, cons
         spec.defaultFileName  = stem + L".dsk";
         spec.defaultExtension = L"dsk";
     }
+
     spec.title            = std::format (L"Create image from {}", title);
     spec.content          = FileDialogContent::Images;
 

@@ -802,4 +802,110 @@ public:
 
         Assert::IsTrue (listed, L"CATALOG lists the file put through the session");
     }
+
+
+
+
+    //  A session on the rig's machine, with the block devices listed.
+    struct SessionRig
+    {
+        static constexpr DWORD  kListMs = 10 * 60 * 1000;
+
+        Rig                                rig;
+        RigStreams                         streams;
+        FakeDiskFileIo                     fileIo;
+        InMemoryCassoLinkFolder            folder;
+        EmulatorLink::Sink                 sink;
+        std::unique_ptr<CassoLinkSession>  session;
+
+        explicit SessionRig (const std::vector<Byte> & drive)
+            : rig (drive, kpszSiderCardDevice, kpszSider20Device, false)
+        {
+            CassoLinkSettings  settings;
+
+
+
+            streams.stream     = rig.stream;
+            streams.machine    = rig.machine.get();
+            settings.name      = "Sider";
+            settings.transport = LinkTransport::Serial;
+            settings.port      = "COM9";
+
+            session = std::make_unique<CassoLinkSession> (streams, folder, fileIo, sink);
+            AssertSucceeded (session->Start (settings));
+            Assert::IsTrue (sink.WaitForState (LinkState::Ready, kListMs), L"the link is ready");
+
+            EmulatorLink::Finish (sink, session->ListBlockDevices(), kListMs);
+        }
+
+        int  GetWholeDrive() const
+        {
+            std::vector<CassoLinkBlockDevice>  devices = session->GetBlockDevices();
+
+
+
+            for (size_t each = 0; each < devices.size(); each++)
+            {
+                if (devices[each].isWholeDrive && devices[each].partition == 0)
+                {
+                    return CassoLinkBlockDevices::kFirstDrive + (int) each;
+                }
+            }
+
+            Assert::Fail (L"the whole drive is listed");
+        }
+
+        double  GetSeconds() const
+        {
+            return (double) rig.machine->GetCpu()->GetCycleCount() / (double) rig.machine->GetConfig().clockSpeed;
+        }
+    };
+
+
+
+    //  The whole drive pulled through the session is the machine's image, in
+    //  the emulated time SC-005 is measured in; an image changed from it and
+    //  pushed back is then the machine's image.
+    TEST_METHOD (TheWholeDrive_IsPulledAndPushedThroughTheSession)
+    {
+        static constexpr const char *  kImage   = "C:\\Images\\Sider.raw";
+        static constexpr DWORD         kWholeMs = 60 * 60 * 1000;
+
+        std::vector<Byte>  drive   = ReadFixture ("default.raw");
+        std::vector<Byte>  changed;
+        double             started = 0;
+        double             pulled  = 0;
+        int                whole   = 0;
+
+
+
+        if (drive.empty())
+        {
+            return;
+        }
+
+        SessionRig  rig (drive);
+
+        whole   = rig.GetWholeDrive();
+        started = rig.GetSeconds();
+
+        EmulatorLink::Finish (rig.sink, rig.session->ReadBlockDevice (whole, kImage, false), kWholeMs);
+
+        pulled = rig.GetSeconds() - started;
+        Logger::WriteMessage (std::format ("A pull of {} blocks at {} baud took {:.0f} s of emulated time\n", drive.size() / kBlock, kLinkBaud, pulled).c_str());
+
+        Assert::IsTrue (rig.fileIo.files[kImage] == drive, L"the image pulled is the drive");
+
+        changed = drive;
+        std::fill (changed.end() - 8 * kBlock, changed.end(), (Byte) 0x5A);
+        std::fill (changed.begin() + 600 * kBlock, changed.begin() + 602 * kBlock, (Byte) 0xA5);
+
+        rig.fileIo.files[kImage]  = changed;
+        rig.fileIo.stamps[kImage] = FileStamp { changed.size(), 2 };
+
+        EmulatorLink::Finish (rig.sink, rig.session->WriteBlockDevice (whole, kImage, false), kWholeMs);
+        rig.session.reset();
+
+        Assert::IsTrue (rig.rig.GetImage() == changed, L"the machine's image is the image pushed");
+    }
 };
