@@ -771,9 +771,8 @@ void CassoLinkManager::AddConnectionRows (std::vector<DxuiPopupMenuItem> & items
         AddConnectionGroup (items, name, saved);
 
         items.push_back (DxuiPopupMenuItem::ForSeparator());
-        AddBootstrapRow   (items, name);
-        AddSaveDiskRow    (items, name);
-        AddSiderReportRow (items, name);
+        AddBootstrapRow (items, name);
+        AddSaveDiskRow  (items, name);
 
 #if defined (_DEBUG)
         items.push_back (DxuiPopupMenuItem::ForSeparator());
