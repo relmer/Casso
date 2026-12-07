@@ -21,9 +21,9 @@ stopping short of the case's ends, on six rubber feet.
 
 COLORS AND FINISH. Picked from the photographs: a warm off-white cap
 (#D9D6CC), the body a little grayer, the back plate a lighter gray. The
-cap's heavy stucco grain and the body's fine one are not modeled: the
-scene's pebble finish is a black-plastic marker whose color the scene
-replaces with its matte black, so it cannot mark an off-white part.
+cap and its lower panel take the scene's coarse grain and the body its
+fine grain, by the `grain_coarse` and `grain_fine` name prefixes, each
+over the part's color. The plated parts on the back take the `chrome` prefix.
 
 BADGE. A royal blue plate with raised silver lettering: "The" in Garamond
 Italic over "Sider" in Garamond Bold narrowed to the photograph's
@@ -34,12 +34,11 @@ and "PERIPHERALS" in Arial Bold Italic between them. The logo's capitals
 are outlined on the badge; the model has them solid.
 
 BACK. A plate with four Phillips screws; from the top, a window onto a
-DIP switch, two DC-37 sockets (cad_dsub.py), and a black panel with the
+20-position box header (cad_header.py), two DC-37 sockets (cad_dsub.py), and a black panel with the
 power switch, the rating lettering and an IEC C14 inlet (cad_iec.py).
 The switch is a KCD11-style mini snap-in rocker, its bezel 15 x 10 mm,
 matched to the photograph's proportions; its figures are estimated from
-the common KCD11 drawing. The DIP switch has the standard 2.54 pitch;
-its actuators' size and the housing's length are estimated. Positions on
+the common KCD11 drawing. Positions on
 the back are measured from the straight-on photograph.
 
 Sub-mesh identity is by part NAME and color: `lamp` is the activity lamp in
@@ -54,6 +53,7 @@ import cadquery as cq
 from cadkit import KD, Model
 
 from cad_dsub import dsub, dsub_cut
+from cad_header import box_header, header_cut
 from cad_iec import c14, c14_cut
 
 W, D, H     = 86.4, 406.4, 190.5        # overall, from the user's guide
@@ -85,8 +85,6 @@ SCREW       = (0.760, 0.765, 0.780)
 PANEL_BLACK = (0.045, 0.045, 0.050)
 WHITE       = (0.920, 0.920, 0.910)
 ROCKER      = (0.780, 0.080, 0.090)
-DIP_BODY    = (0.060, 0.060, 0.060)
-DIP_KEY     = (0.850, 0.800, 0.680)
 
 m = Model()
 
@@ -208,7 +206,7 @@ body = body.cut(compound(side_slots))
 
 # Positions measured on the straight-on photograph, down from the top.
 BCX          = W * 0.5
-DIP_Z        = H - 16.5
+HDR_Z        = H - 16.5
 SCREW_X      = 23.0
 SCREW_Z      = (H - 27.0, CZ0 + 15.5)
 DSUB_Z       = (H - 41.0, H - 70.0)
@@ -220,20 +218,23 @@ ROCKER_Z     = H - 114.0
 IEC_Z        = H - 148.0
 BACK_Y       = D
 
+WIN_W, WIN_H = 38.0, 13.0
+WIN_DEEP     = 8.0
+window       = box(BCX - WIN_W * 0.5, D - WIN_DEEP, HDR_Z - WIN_H * 0.5, BCX + WIN_W * 0.5, D + 1.0, HDR_Z + WIN_H * 0.5)
+body         = body.cut(window)
+
 for z in DSUB_Z:
     body = body.cut(dsub_cut("C").translate((BCX, BACK_Y, z)))
 
 body = body.cut(c14_cut(earth_up = True, proud = 0.6, behind = 3.0).translate((BCX, BACK_Y, IEC_Z)))
 
-m.add("body", body, BODY, angular=ANG)
+m.add("grain_fine_body", body, BODY, angular=ANG)
 m.add("top_mesh", compound([box(x, TV_Y0, H - TV_DEEP - 0.1, x + TV_L, TV_Y1, H - TV_DEEP).val() for x in TV_X]), MESH)
 m.add("side_vents", compound([box(CX0 + SV_DEEP - 0.1, SV_Y0, SV_Z0, CX0 + SV_DEEP, SV_Y1, SV_Z1).val(),
                               box(CX1 - SV_DEEP, SV_Y0, SV_Z0, CX1 - SV_DEEP + 0.1, SV_Y1, SV_Z1).val()]), DARK)
 
 # The plate, set into the body's notch.
-DIP_W, DIP_H = 30.0, 10.0
-plate        = box(BP_X0, D - BP_T - 0.5, BP_Z0, BP_X1, D, BP_Z1)
-plate        = plate.cut(box(BCX - DIP_W * 0.5, D - 2.0, DIP_Z - DIP_H * 0.5, BCX + DIP_W * 0.5, D + 1.0, DIP_Z + DIP_H * 0.5))
+plate        = box(BP_X0, D - BP_T - 0.5, BP_Z0, BP_X1, D, BP_Z1).cut(window)
 
 for z in DSUB_Z:
     plate = plate.cut(dsub_cut("C").translate((BCX, BACK_Y, z)))
@@ -254,19 +255,11 @@ for sx in (-SCREW_X, SCREW_X):
                 .translate((BCX + sx, D, z)))
         screws.append(head.val())
 
-m.add("screws", compound(screws), SCREW)
+m.add("chrome_screws", compound(screws), SCREW)
 
-# The DIP switch in its window: eight positions at the standard 2.54 pitch.
-DIP_N       = 8
-DIP_PITCH   = 2.54
-DIP_LEN     = DIP_N * DIP_PITCH + 1.3
-m.add("dip_body", box(BCX - DIP_LEN * 0.5, D - 2.0, DIP_Z - 3.6, BCX + DIP_LEN * 0.5, D - 1.2, DIP_Z + 3.6), DIP_BODY)
-m.add("dip_floor", box(BCX - DIP_W * 0.5, D - 2.1, DIP_Z - DIP_H * 0.5, BCX + DIP_W * 0.5, D - 2.0, DIP_Z + DIP_H * 0.5), DARK)
-m.add("dip_keys",
-      compound([box(BCX + (i - (DIP_N - 1) * 0.5) * DIP_PITCH - 0.6, D - 1.2, DIP_Z,
-                    BCX + (i - (DIP_N - 1) * 0.5) * DIP_PITCH + 0.6, D - 0.6, DIP_Z + 1.6).val()
-                for i in range(DIP_N)]),
-      DIP_KEY)
+# The box header in its window, the notch up.
+m.add("header_window_floor", box(BCX - WIN_W * 0.5, D - WIN_DEEP - 0.1, HDR_Z - WIN_H * 0.5, BCX + WIN_W * 0.5, D - WIN_DEEP, HDR_Z + WIN_H * 0.5), DARK)
+box_header(m, "header", 20, lambda solid: solid.translate((BCX, D - WIN_DEEP, HDR_Z)))
 
 for i, z in enumerate(DSUB_Z):
     dsub(m, f"host_{i}", "C", lambda solid, z = z: solid.translate((BCX, BACK_Y, z)))
@@ -295,8 +288,8 @@ m.add("rocker", rocker, ROCKER)
 
 # From behind, +X is to the viewer's left: the "O" half is at +X.
 m.add("rocker_marks",
-      compound([back_text("O", 2.6, BCX + 3.0, ROCKER_Z, D + 2.75, kind = "bold"),
-                back_text("I", 2.6, BCX - 3.0, ROCKER_Z, D + 2.35, kind = "bold")]),
+      compound([back_text("O", 2.6, BCX + 3.0, ROCKER_Z, D + 2.15, kind = "bold"),
+                back_text("I", 2.6, BCX - 3.0, ROCKER_Z, D + 2.75, kind = "bold")]),
       WHITE)
 
 LETTER_Y = D + 0.6
@@ -324,20 +317,20 @@ LAMP_Z0        = PANEL_TOP + 3.5
 
 cap = cap.cut(box(LAMP_X0, FACE_Y - 0.5, LAMP_Z0, LAMP_X0 + LAMP_W, FACE_Y + 1.0, LAMP_Z0 + LAMP_H))
 
-m.add("front_cap", cap, CAP, angular=ANG)
-m.add("panel_gap", box(XL, FACE_Y + 1.4, CZ0, XR, FACE_Y + 1.5, PANEL_TOP + PANEL_GAP), DARK)
-m.add("front_panel", box(XL + PANEL_GAP, FACE_Y, CZ0, XR - PANEL_GAP, FACE_Y + 1.4, PANEL_TOP), CAP, angular=ANG)
+m.add("grain_coarse_front_cap", cap, CAP, angular=ANG)
+m.add("panel_gap", box(XL, FACE_Y + 0.3, CZ0, XR, FACE_Y + 1.5, PANEL_TOP + PANEL_GAP), DARK)
+m.add("grain_coarse_front_panel", box(XL + PANEL_GAP, FACE_Y - 0.01, CZ0, XR - PANEL_GAP, FACE_Y + 1.4, PANEL_TOP), CAP, angular=ANG)
 m.add("lamp", box(LAMP_X0, FACE_Y, LAMP_Z0, LAMP_X0 + LAMP_W, FACE_Y + 1.0, LAMP_Z0 + LAMP_H), KD["drive_lamp"])
 
 # The badge: measured on the close-up as millimeters across from its left
 # edge and down from its top.
-BG_X0, BG_X1 = XL + 6.5, XR - 6.5
+BG_X0, BG_X1 = XL + (XR - XL) * 0.075, XR - (XR - XL) * 0.075
 BG_W         = BG_X1 - BG_X0
-BG_H         = 16.0
 BG_Z1        = PANEL_TOP - 3.0
 BG_T         = 1.5
 BG_FACE      = FACE_Y - BG_T
-S            = BG_W / 55.4                # the close-up's badge is 55.4 mm wide
+S            = BG_W / 55.4                # the close-up's badge is 55.4 x 15.5 mm
+BG_H         = 15.5 * S
 
 m.add("badge",
       box(BG_X0, BG_FACE, BG_Z1 - BG_H, BG_X1, FACE_Y + 0.1, BG_Z1).edges("|Y").fillet(1.8),
@@ -345,10 +338,10 @@ m.add("badge",
 
 
 def badge_fit(g, a, b, top, bottom):
-    return fitted(g, BG_X0 + a * S, BG_X0 + b * S, BG_Z1 - top, BG_Z1 - bottom)
+    return fitted(g, BG_X0 + a * S, BG_X0 + b * S, BG_Z1 - top * S, BG_Z1 - bottom * S)
 
 
-letters = [badge_fit(glyphs("Sider", "Garamond", "bold"), 2.3, 27.0, 2.1, 12.6),
+letters = [badge_fit(glyphs("Sider", "Garamond", "bold"), 2.0, 27.4, 1.6, 13.6),
            badge_fit(glyphs("The", "Garamond", "italic", depth = 0.7), 8.1, 12.8, 1.7, 5.0),
            badge_fit(glyphs("FIRST", "Arial", "bold"), 40.5, 53.1, 1.7, 3.8),
            badge_fit(glyphs("PERIPHERALS", None, path = "C:/Windows/Fonts/arialbi.ttf"), 40.7, 53.8, 4.2, 5.4),

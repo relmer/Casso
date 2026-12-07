@@ -26,6 +26,7 @@ without touching the loader.
 | `cad_badge.py` | (module) | The rainbow Apple badge from `CassoBranding.cpp`, shared by the models |
 | `cad_champ.py` | (module) | The 50-contact Centronics SCSI receptacle with bail locks, from SCSI-2 figure 7 |
 | `cad_iec.py` | (module) | The IEC C14 mains inlet from its standard sheet, shared by the models with a power inlet |
+| `cad_header.py` | (module) | The 2.54 mm shrouded IDC box header, any even position count |
 | `cad_dsub.py` | (module) | The standard-density D-sub socket in shells E, A, B, C and D, from the MIL-DTL-24308 outline |
 
 **The part name is identity.** The desk scene splits a model into
@@ -110,16 +111,19 @@ on those photographs.
 
 - Colors are picked from the photographs: the front cap #D9D6CC, the body
   #D0CFC9, the back plate #DEDEDA, the badge #2F5BB0 with silver
-  lettering. The cap's stucco grain and the body's finer grain are not
-  modeled: the scene's pebble finish marks black plastic only.
+  lettering. The front cap and its lower panel take the scene's coarse
+  grain (part names starting `grain_coarse`) and the body the fine grain
+  (`grain_fine`), each over the part's color. The plinth and the back
+  plate are smooth.
 - The badge lettering is Garamond Bold ("Sider") and Garamond Italic
   ("The"), stretched to the photograph's proportions, for the badge's
   ITC Garamond Bold Condensed. The logo is Arial Bold ("FIRST", "CLASS")
   and Arial Bold Italic ("PERIPHERALS"); the logo's outlined capitals are
   solid in the model.
 - The back's sockets are two DC-37s (shell C) from `cad_dsub.py`, and the
-  inlet is `cad_iec.py`'s C14. The DIP switch has the standard 2.54 mm
-  pitch.
+  inlet is `cad_iec.py`'s C14. The window at the top of the back has a
+  20-position box header from `cad_header.py`. The sockets' plated shells
+  and the screws are drawn as polished metal.
 - Estimated: the rocker switch (a KCD11-style mini rocker, 15 x 10 mm
-  bezel, matched to the photograph), the DIP actuators and housing, the
-  screw heads, the plinth's height and the depth of the front cap.
+  bezel, matched to the photograph), the header's wall thickness and pin
+  height, the screw heads, the plinth's height and the depth of the front cap.

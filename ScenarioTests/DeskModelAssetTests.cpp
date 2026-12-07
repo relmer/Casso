@@ -118,6 +118,28 @@ public:
         Assert::IsTrue (drifted.empty(), (L"within kKdEpsilon of a finish:\n" + drifted).c_str());
     }
 
+    //  THE SIDER'S CASE IS GRAINED IN ITS OWN COLORS: the front cap's
+    //  coarse grain and the body's fine grain reach the loaded vertices.
+    TEST_METHOD (Sider_Case_Takes_Its_Grains)
+    {
+        DeskSceneModel  model;
+        bool            coarse = false;
+        bool            fine   = false;
+
+
+
+        Assert::AreEqual (S_OK, model.Load (DeskDeviceKind::HardDisk20SC, ReadMesh ("Sider")), L"Sider loads");
+
+        for (const Dxui3DRenderer::Vertex & v : model.OpaqueVerts())
+        {
+            coarse |= (v.pebble == DeskSceneModel::kGrainCoarse && v.r > 0.5f);
+            fine   |= (v.pebble == DeskSceneModel::kGrainFine && v.r > 0.5f);
+        }
+
+        Assert::IsTrue (coarse, L"the front cap has the coarse grain");
+        Assert::IsTrue (fine, L"the body has the fine grain");
+    }
+
 
 private:
 

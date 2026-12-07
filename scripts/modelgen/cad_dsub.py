@@ -29,6 +29,9 @@ The insert's face sits 0.5 back from the shell's mouth, and each socket's
 entry is a 1.0 hole with a dark floor. The shell's corner radius, wall and
 the jack screw's length are estimated.
 
+The plated shell and jack screws take a `chrome` name prefix, so the desk
+scene draws them as polished metal.
+
 Local frame: X right, Z up, the panel's face at y = 0 looking toward +Y (a
 back panel's outward direction). The flange lies on the panel from y = 0
 and the shell projects toward +Y.
@@ -134,10 +137,10 @@ def dsub(model, prefix, size, place):
                 .translate((side * holes * 0.5, FLANGE_T, 0)))
         posts = posts.union(post) if posts else post
 
-    parts = [(f"{prefix}_shell", flange.union(shell), METAL),
+    parts = [(f"chrome_{prefix}_shell", flange.union(shell), METAL),
              (f"{prefix}_insert", insert, INSERT),
              (f"{prefix}_sockets", cq.Workplane("XY").add(cq.Compound.makeCompound(floors)), SOCKET),
-             (f"{prefix}_jack_screws", posts, HEX)]
+             (f"chrome_{prefix}_jack_screws", posts, HEX)]
 
     for name, solid, rgb in parts:
         model.add(name, place(solid), rgb)
