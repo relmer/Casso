@@ -1,0 +1,105 @@
+newmtl case
+Ka 0 0 0 
+Kd 0.86 0.83 0.74
+d 1
+
+newmtl grille_shadow_0
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl grille_shadow_1
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl bezel
+Ka 0 0 0 
+Kd 0.19 0.185 0.18
+d 1
+
+newmtl name_lettering
+Ka 0 0 0 
+Kd 0.9 0.88 0.82
+d 1
+
+newmtl maker_lettering
+Ka 0 0 0 
+Kd 0.9 0.88 0.82
+d 1
+
+newmtl model_lettering
+Ka 0 0 0 
+Kd 0.9 0.88 0.82
+d 1
+
+newmtl busy_lettering
+Ka 0 0 0 
+Kd 0.9 0.88 0.82
+d 1
+
+newmtl lamp
+Ka 0 0 0 
+Kd 0.9 0.12 0.1
+d 1
+
+newmtl iec_body
+Ka 0 0 0 
+Kd 0.09 0.09 0.095
+d 1
+
+newmtl iec_floor
+Ka 0 0 0 
+Kd 0.05 0.05 0.055
+d 1
+
+newmtl iec_pin_line
+Ka 0 0 0 
+Kd 0.76 0.765 0.78
+d 1
+
+newmtl iec_pin_neutral
+Ka 0 0 0 
+Kd 0.76 0.765 0.78
+d 1
+
+newmtl iec_pin_earth
+Ka 0 0 0 
+Kd 0.76 0.765 0.78
+d 1
+
+newmtl db_shell
+Ka 0 0 0 
+Kd 0.65 0.65 0.65
+d 1
+
+newmtl db_insert
+Ka 0 0 0 
+Kd 0.17 0.17 0.175
+d 1
+
+newmtl front_anchor
+Ka 0 0 0 
+Kd 0.98 0.01 0.24
+d 1
+
+newmtl foot_23_33
+Ka 0 0 0 
+Kd 0.12 0.11 0.1
+d 1
+
+newmtl foot_23_297
+Ka 0 0 0 
+Kd 0.12 0.11 0.1
+d 1
+
+newmtl foot_167_33
+Ka 0 0 0 
+Kd 0.12 0.11 0.1
+d 1
+
+newmtl foot_167_297
+Ka 0 0 0 
+Kd 0.12 0.11 0.1
+d 1
+
