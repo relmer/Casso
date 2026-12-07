@@ -1094,6 +1094,8 @@
     <ClCompile Include="Devices\Disk\Archives\AppleLinkArchive.cpp" />
     <ClCompile Include="Devices\Disk\Archives\BinaryTwoArchive.cpp" />
     <ClCompile Include="Devices\Disk\Archives\GzipFile.cpp" />
+    <ClCompile Include="Devices\Disk\Chd\ChdBitReader.cpp" />
+    <ClCompile Include="Devices\Disk\Chd\ChdHuffman.cpp" />
     <ClCompile Include="Devices\Disk\Archives\ArchiveVolume.cpp" />
     <ClCompile Include="Devices\Disk\MemoryBlockStore.cpp" />
     <ClCompile Include="Devices\Disk\MemoryImageFileIo.cpp" />
@@ -2183,6 +2185,8 @@
     <ClInclude Include="Devices\Disk\Archives\AppleLinkArchive.h" />
     <ClInclude Include="Devices\Disk\Archives\BinaryTwoArchive.h" />
     <ClInclude Include="Devices\Disk\Archives\GzipFile.h" />
+    <ClInclude Include="Devices\Disk\Chd\ChdBitReader.h" />
+    <ClInclude Include="Devices\Disk\Chd\ChdHuffman.h" />
     <ClInclude Include="Devices\Disk\Archives\ArchiveVolume.h" />
     <ClInclude Include="Devices\Disk\IBlockStore.h" />
     <ClInclude Include="Devices\Disk\MemoryBlockStore.h" />
