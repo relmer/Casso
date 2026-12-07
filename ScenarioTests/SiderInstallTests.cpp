@@ -419,16 +419,16 @@ public:
     }
 
 
-    //  (d) THE UNMODIFIED INSTALLER AND DOS 3.3 SUPPORT DISK on a blank 20 MB
-    //  drive complete, the support disk's host adapter and controller tests
-    //  included, and the drive's partition table equals the reference
-    //  drive's. The installer's defaults are the reference drive's choices.
-    TEST_METHOD (Install_Blank20MbDrive_MatchesTheReference)
+    //  The unmodified installer and DOS 3.3 support disk on a blank drive of
+    //  `device`, with the installer's default partitions; the drive's sector
+    //  1, its partition table, then equals `referenceName`'s. `sizeKey` is the
+    //  installer's menu choice for the drive's size.
+    static void InstallOnBlankDrive (const char * referenceName, const char * device, uint32_t blocks, const char * sizeKey)
     {
-        std::vector<Byte>  reference = ReadFixture ("default.raw");
+        std::vector<Byte>  reference = ReadFixture (referenceName);
         std::vector<Byte>  installer = ReadFixture ("SIDERWARE_INSTALLATION_UTILS.dsk");
         std::vector<Byte>  support   = ReadFixture ("SIDERWARE_SUPPORT_UTILS_FOR_DOS3.3.dsk");
-        std::vector<Byte>  drive (BlockDeviceMedia::kSider20MbBlocks * kBlockBytes, 0);
+        std::vector<Byte>  drive ((size_t) blocks * kBlockBytes, 0);
         std::vector<Byte>  table;
         std::vector<Byte>  wanted;
 
@@ -439,7 +439,7 @@ public:
             return;
         }
 
-        Rig  rig (drive);
+        Rig  rig (drive, device);
 
         //  Slot 7 boots first, and a blank drive's sector 0 stops in the
         //  monitor, where the installer is started from slot 6.
@@ -448,9 +448,9 @@ public:
         Send (*rig.machine, "C600G\n", kMenuCycles);
         Assert::IsTrue (RunUntilScreenShows (*rig.machine, "Press RETURN to continue", kMenuCycles), L"the installer's introduction");
 
-        //  The introduction's pages, subsystem 1, the 20 MB drive, the default
-        //  partitions, and yes to formatting.
-        for (const char * keys : { "\n", "\n", "1\n", "2\n", "I", "Y\n" })
+        //  The introduction's pages, subsystem 1, the drive's size, the
+        //  default partitions, and yes to formatting.
+        for (const std::string & keys : { std::string ("\n"), std::string ("\n"), std::string ("1\n"), std::string (sizeKey) + "\n", std::string ("I"), std::string ("Y\n") })
         {
             Send (*rig.machine, keys, kScreenCycles);
         }
@@ -477,12 +477,20 @@ public:
     }
 
 
-    //  (e) An install on a blank 10 MB drive matches a reference 10 MB
-    //  image. The 10 MB drive's partition table isn't in the spec documents
-    //  yet (data-model.md lists its cylinders as "to verify"), so the case
-    //  has no reference to compare with.
+    //  (d) THE UNMODIFIED INSTALLER AND DOS 3.3 SUPPORT DISK on a blank 20 MB
+    //  drive complete, the support disk's host adapter and controller tests
+    //  included, and the drive's partition table equals the reference
+    //  drive's. The installer's defaults are the reference drive's choices.
+    TEST_METHOD (Install_Blank20MbDrive_MatchesTheReference)
+    {
+        InstallOnBlankDrive ("default.raw", kpszSider20Device, BlockDeviceMedia::kSider20MbBlocks, "2");
+    }
+
+
+    //  (e) THE SAME on a blank 10 MB drive, against a 10 MB drive installed
+    //  with the default partitions.
     TEST_METHOD (Install_Blank10MbDrive_MatchesTheReference)
     {
-        Logger::WriteMessage ("SKIPPED: the 10 MB drive's reference partition table isn't in the spec documents\n");
+        InstallOnBlankDrive ("default-10mb.raw", kpszSider10Device, BlockDeviceMedia::kSider10MbBlocks, "1");
     }
 };
