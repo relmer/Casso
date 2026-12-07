@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Window/Managers/CassoLinkDriveManager.h"
+#include "CassoExplorer/Actions/ActionsPartition.h"
 #include "CassoExplorer/Window/Managers/CassoLinkManager.h"
 #include "CassoExplorer/CassoExplorerBrowser.h"
 #include "CassoExplorer/CassoExplorerShell.h"
@@ -49,6 +50,16 @@ void CassoLinkDriveManager::ReadBlockDeviceToImage (const Location & drive, cons
     spec.clientGuid       = s_kLinkDiskPickerGuid;
     spec.defaultFileName  = stem + L".po";
     spec.defaultExtension = L"po";
+
+    //  A Sider's DOS 3.3 partition is pulled as a disk image in DOS order.
+    if (device.dosSectors)
+    {
+        spec.filters          = { FileDialogFilter { L"DOS 3.3 images (*.dsk, *.do)", L"*.dsk;*.do" },
+                                  FileDialogFilter { L"All files (*.*)", L"*.*" } };
+        spec.defaultFileName  = stem + L".dsk";
+        spec.defaultExtension = L"dsk";
+    }
+
     spec.title            = std::format (L"Create image from {}", title);
     spec.content          = FileDialogContent::Images;
 
@@ -97,6 +108,12 @@ void CassoLinkDriveManager::WriteImageToBlockDevice (const Location & drive, con
     spec.title      = std::format (L"Write image to {}", title);
     spec.content    = FileDialogContent::Images;
 
+    if (device.dosSectors)
+    {
+        spec.filters = { FileDialogFilter { L"DOS 3.3 images (*.dsk, *.do)", L"*.dsk;*.do" },
+                         FileDialogFilter { L"All files (*.*)", L"*.*" } };
+    }
+
     if (device.blocks > 0)
     {
         spec.receivingDrive = ReceivingDrive { ReceivingDriveKind::HardDisk, device.blocks, true };
@@ -132,21 +149,41 @@ Error:
 
 void CassoLinkDriveManager::StartBlockImageWrite (const Location & drive, const std::wstring & link, int number, const std::filesystem::path & image, bool forceVerify)
 {
-    HRESULT               hr     = S_OK;
-    bool                  resume = false;
+    HRESULT               hr      = S_OK;
+    bool                  resume  = false;
     CassoLinkBlockDevice  device;
-    std::wstring          title  = m_context.browser.GetTreeModel().GetLinkDriveTitle (drive.path);
+    std::wstring          title   = m_context.browser.GetTreeModel().GetLinkDriveTitle (drive.path);
     std::wstring          text;
+    std::wstring          caption = L"Write image";
+    std::wstring          sider;
+    std::error_code       ec;
+    uint64_t              size    = std::filesystem::file_size (image, ec);
 
 
 
     BAIL_OUT_IF (!TryGetBlockDevice (link, number, device), S_OK);
     BAIL_OUT_IF (!AskToResume (title, device, image, false, resume), S_OK);
 
-    text = std::format (L"Overwrite {} with {}?", title, image.filename().wstring());
+    sider = std::format (L"the Sider in slot {}", device.slot);
 
-    BAIL_OUT_IF (!resume && DxuiMessageBox (m_context.window.GetHwnd(), m_context.theme, text.c_str(), L"Write image",
-                                            MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2, { L"Overwrite", L"Cancel" }) != IDOK, S_OK);
+    if (device.isWholeDrive && device.partition == 0)
+    {
+        text    = ActionsPartition::FormatDriveWriteQuestion (sider, image.filename().wstring(), size);
+        caption = L"Write image to drive";
+    }
+    else if (device.isWholeDrive)
+    {
+        text    = ActionsPartition::FormatWriteQuestion (title, sider, image.filename().wstring(), size);
+        caption = L"Write image to partition";
+    }
+    else
+    {
+        text = std::format (L"Overwrite {} with {}?", title, image.filename().wstring());
+    }
+
+    BAIL_OUT_IF (!resume && DxuiMessageBox (m_context.window.GetHwnd(), m_context.theme, text.c_str(), caption.c_str(),
+                                            MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2,
+                                            { device.isWholeDrive ? L"Write" : L"Overwrite", L"Cancel" }) != IDOK, S_OK);
 
     SubmitBlockTransfer (link, number, image, false, resume, forceVerify);
 

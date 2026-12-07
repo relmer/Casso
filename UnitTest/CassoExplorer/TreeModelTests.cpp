@@ -880,6 +880,63 @@ public:
     }
 
 
+    //  A linked Sider is one node, its whole drive, with its partitions under
+    //  it. Its tip has its slot, and its label its size.
+    TEST_METHOD (ALinkedSider_IsOneNode_WithItsPartitionsUnderIt)
+    {
+        InMemoryFileSystem     fs;
+        HostFolderReader       hostFolders;
+        TreeModel              model (fs, hostFolders);
+        std::vector<TreeNode>  nodes;
+        std::vector<TreeNode>  partitions;
+        LinkTreeEntry          apple;
+        LinkTreeEntry::Drive   whole;
+        LinkTreeEntry::Drive   dos;
+        LinkTreeEntry::Drive   prodos;
+
+        whole.slot          = 7;
+        whole.drive         = 3;
+        whole.isBlockDevice = true;
+        whole.isWholeDrive  = true;
+        whole.blocks        = 40960;
+        whole.device        = L"Sider";
+
+        dos              = whole;
+        dos.drive        = 4;
+        dos.partition    = 1;
+        dos.blocks       = 280;
+        dos.device       = L"Partition 1: DOS 3.3 volume 254 (140 KB)";
+
+        prodos           = whole;
+        prodos.drive     = 5;
+        prodos.partition = 2;
+        prodos.blocks    = 4880;
+        prodos.volume    = L"/HARD1";
+        prodos.device    = L"Partition 2: HARD1 (2.4 MB)";
+
+        apple.name     = L"Apple //e";
+        apple.replying = true;
+        apple.drives   = { { 6, 1, false, L"DOS 3.3 volume 254" }, whole, dos, prodos };
+
+        model.SetLinks ({ apple });
+        AssertSucceeded (model.GetChildren (TreeModel::MakeLinkId (apple.name), nodes));
+
+        Assert::AreEqual ((size_t) 2, nodes.size(), L"the floppy drive and the Sider, once");
+        Assert::AreEqual (std::wstring (L"Sider (20 MB) S7"), nodes[1].label);
+        Assert::IsTrue   (nodes[1].canExpand, L"the Sider expands to its partitions");
+        Assert::AreEqual (std::wstring (L"Slot 7, Sider"), TreeModel::GetLinkDriveTip (whole));
+
+        AssertSucceeded (model.GetChildren (nodes[1].id, partitions));
+
+        Assert::AreEqual ((size_t) 2, partitions.size());
+        Assert::AreEqual (std::wstring (L"Partition 1: DOS 3.3 volume 254 (140 KB)"), partitions[0].label);
+        Assert::AreEqual (std::wstring (L"Partition 2: HARD1 (2.4 MB)"),              partitions[1].label, L"the label without the catalog's volume again");
+        Assert::AreEqual (TreeModel::MakeLinkDriveId (apple.name, 7, 5),               partitions[1].id);
+        Assert::IsTrue   (partitions[1].location == Location::MakeAppleDrive (partitions[1].id, std::string()));
+        Assert::AreEqual (std::wstring (L"Slot 7, Sider partition 2"), TreeModel::GetLinkDriveTip (prodos));
+    }
+
+
     //  CassoLink lists where every connection's Full Send sessions write, with no Apple
     //  connected, once the folder exists.
     TEST_METHOD (CassoLink_ListsTheFullSendFolder_OnceItExists)

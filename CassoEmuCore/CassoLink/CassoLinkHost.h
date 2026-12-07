@@ -92,6 +92,13 @@ struct CassoLinkBlockDevice
     std::string   volume;
     std::string   device;
 
+    //  A Sider's partition, listed after its whole drive: its number from 1,
+    //  0 for any other device, its first block on the whole drive, and
+    //  whether its bytes are a DOS volume's sectors in track and sector order.
+    Byte          partition    = 0;
+    uint32_t      firstBlock   = 0;
+    bool          dosSectors   = false;
+
     //  The blocks of a request from first, at most `most`. On a 400K or 800K
     //  disk the request ends on a track or a side (Disk35Zones), so the
     //  module's runs don't wait a turn for a sector of the next.

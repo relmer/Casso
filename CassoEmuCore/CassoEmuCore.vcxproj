@@ -313,6 +313,7 @@
     <ClCompile Include="CassoLink\Session\CaptureTurn.cpp" />
     <ClCompile Include="CassoLink\Session\CassoLinkBlockDevices.cpp" />
     <ClCompile Include="CassoLink\Session\CassoLinkBlockTransfer.cpp" />
+    <ClCompile Include="CassoLink\Session\CassoLinkPartitionIo.cpp" />
     <ClCompile Include="CassoLink\Session\CassoLinkCapture.cpp" />
     <ClCompile Include="CassoLink\Session\CassoLinkCaptureAlign.cpp" />
     <ClCompile Include="CassoLink\Session\CassoLinkCaptureNoise.cpp" />
@@ -2360,6 +2361,7 @@
     <ClInclude Include="CassoLink\Session\CaptureTurn.h" />
     <ClInclude Include="CassoLink\Session\CassoLinkBlockDevices.h" />
     <ClInclude Include="CassoLink\Session\CassoLinkBlockTransfer.h" />
+    <ClInclude Include="CassoLink\Session\CassoLinkPartitionIo.h" />
     <ClInclude Include="CassoLink\Session\CassoLinkCapture.h" />
     <ClInclude Include="CassoLink\Session\CassoLinkResume.h" />
     <ClInclude Include="CassoLink\Session\LinkImageSource.h" />

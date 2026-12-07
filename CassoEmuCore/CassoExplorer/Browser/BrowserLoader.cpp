@@ -1636,12 +1636,13 @@ Error:
 
 HRESULT BrowserLoader::LoadAppleDrive (const Location & location)
 {
-    HRESULT       hr      = S_OK;
-    std::wstring  link;
-    std::string   message;
-    int           slot    = 0;
-    int           drive   = 0;
-    bool          parsed  = TreeModel::TryParseLinkId (location.path, link, slot, drive) && drive != 0;
+    HRESULT               hr      = S_OK;
+    std::wstring          link;
+    std::string           message;
+    int                   slot    = 0;
+    int                   drive   = 0;
+    bool                  parsed  = TreeModel::TryParseLinkId (location.path, link, slot, drive) && drive != 0;
+    LinkTreeEntry::Drive  row;
 
 
 
@@ -1649,6 +1650,12 @@ HRESULT BrowserLoader::LoadAppleDrive (const Location & location)
     {
         m_parts.list.listError = DiskMessageText::FormatLinkError (HRESULT_FROM_WIN32 (ERROR_INVALID_DRIVE), std::string());
         return HRESULT_FROM_WIN32 (ERROR_INVALID_DRIVE);
+    }
+
+    //  A Sider's whole drive lists its partitions, as the tree does.
+    if (m_parts.tree.TryGetLinkDrive (location.path, row) && row.isWholeDrive && row.partition == 0)
+    {
+        return LoadRoot (location.path);
     }
 
     if (m_parts.sources.links->IsWritingDisk (TextEncoding::WideToNarrow (link), drive))

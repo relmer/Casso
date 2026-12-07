@@ -176,13 +176,49 @@ ActionsTypes::Outcome ActionsPartition::DescribeReplace (const std::wstring & pa
         parentText = CassoExplorerActions::GetLeafName (parent);
     }
 
-    outQuestion = std::format (L"Write {2} ({3}) to {0} of {1}?\r\n\r\nEverything on the partition is overwritten. This can't be undone.",
-                               TextEncoding::NarrowToWide (PartitionAccess::GetLabel (entry, true)),
-                               parentText,
-                               CassoExplorerActions::GetLeafName (imagePath),
-                               TextEncoding::NarrowToWide (PartitionAccess::FormatSize (imageBytes.size())));
+    outQuestion = FormatWriteQuestion (TextEncoding::NarrowToWide (PartitionAccess::GetLabel (entry, true)),
+                                       parentText,
+                                       CassoExplorerActions::GetLeafName (imagePath),
+                                       imageBytes.size());
 
     return outcome;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ActionsPartition::FormatWriteQuestion
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring ActionsPartition::FormatWriteQuestion (const std::wstring & partition, const std::wstring & drive, const std::wstring & image, uint64_t imageBytes)
+{
+    return std::format (L"Write {} ({}) to {} of {}?\r\n\r\nEverything on the partition is overwritten. This can't be undone.",
+                        image,
+                        TextEncoding::NarrowToWide (PartitionAccess::FormatSize (imageBytes)),
+                        partition,
+                        drive);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ActionsPartition::FormatDriveWriteQuestion
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring ActionsPartition::FormatDriveWriteQuestion (const std::wstring & drive, const std::wstring & image, uint64_t imageBytes)
+{
+    return std::format (L"Write {} ({}) to {}?\r\n\r\nEvery partition and operating system on the drive is overwritten. This can't be undone.",
+                        image,
+                        TextEncoding::NarrowToWide (PartitionAccess::FormatSize (imageBytes)),
+                        drive);
 }
 
 
