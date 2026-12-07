@@ -459,7 +459,8 @@ that the image is byte-identical afterward.
 - **FR-039**: A document for the tester MUST list the equipment required, the steps
   and the files to send back.
 - **FR-040**: Casso and Casso Explorer MUST open Sider drives in `.sider`, `.hdv`
-  and MAME CHD v5 files; new images are `.sider`.
+  and MAME CHD files, and any other hard disk in a CHD file as a `.hdv` of
+  the same content; new images are `.sider`.
 
 ### Key Entities
 

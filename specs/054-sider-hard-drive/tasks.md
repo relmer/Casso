@@ -271,6 +271,11 @@ run in the last phase.
 - [X] T090 Open a CHD file through `ContainerPath`, `WrappedImageFileIo` and `VolumeImage`, so the tree, partitions, extract, write and file copy work; size the Sider card's drive from the CHD header. List `*.chd` in the image dialogs, add "MAME hard disk image (CHD)" to the catalog, and classify a CHD file by its header
 - [X] T091 Write `ScenarioTests/SiderChdTests.cpp`: chdman makes CHD files of `default.raw` and `default-10mb.raw` with each codec, each reads back byte-identical with the same partitions; a CHD file Casso writes passes `chdman verify` and `chdman extracthd` returns its bytes
 - [X] T092 Add FR-040 to `spec.md` and a CHD section to `docs/file-formats/sider-layout.md`
+- [X] T093 Open a CHD file of any hard disk: `ChdDiskFile` (was `SiderChdFile`) unpacks every hard disk, which opens by its content as a `.hdv` does. A Sider card checks for a Sider drive, and SCSI and ProFile drives check for 512-byte units, before they attach a CHD file
+- [X] T094 Add a Zstandard decoder (`ZstdDecoder`, from RFC 8878) for the `zstd` codec. Unit tests with chdman's bytes; scenario cases with `-c zstd`
+- [X] T095 Read CHD files of versions 3 and 4: their headers, 16-byte map entries, `zlib`, raw, mini and copied hunks, and CRC-32s. Unit tests from files made in the test, since chdman writes only version 5. Decline versions 1 and 2
+- [X] T096 Reword the version, size and codec messages, with messages for CD-ROM and LaserDisc files
+- [X] T097 Move the CHD notes to `docs/file-formats/chd.md`, and widen FR-040 to every hard disk
 ---
 
 ## Dependencies
