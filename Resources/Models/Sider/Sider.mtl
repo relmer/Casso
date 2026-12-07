@@ -1,19 +1,574 @@
+newmtl base_plate
+Ka 0 0 0 
+Kd 0.8 0.77 0.69
+d 1
+
 newmtl case
 Ka 0 0 0 
 Kd 0.86 0.83 0.74
 d 1
 
-newmtl grille_shadow_0
+newmtl top_vent_0
 Ka 0 0 0 
 Kd 0.06 0.06 0.06
 d 1
 
-newmtl grille_shadow_1
+newmtl top_vent_1
 Ka 0 0 0 
 Kd 0.06 0.06 0.06
 d 1
 
-newmtl bezel
+newmtl top_vent_2
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl top_vent_3
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl top_vent_4
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl top_vent_5
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl top_vent_6
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl top_vent_7
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl top_vent_8
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl top_vent_9
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl top_vent_10
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl top_vent_11
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl top_vent_12
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl top_vent_13
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl top_vent_14
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl top_vent_15
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl top_vent_16
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl top_vent_17
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl top_vent_18
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl top_vent_19
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl top_vent_20
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl top_vent_21
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl top_vent_22
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl top_vent_23
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl top_vent_24
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl top_vent_25
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl top_vent_26
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl top_vent_27
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl top_vent_28
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl top_vent_29
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl top_vent_30
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl top_vent_31
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl top_vent_32
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl top_vent_33
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl top_vent_34
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl top_vent_35
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl top_vent_36
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl top_vent_37
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl top_vent_38
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl top_vent_39
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl top_vent_40
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl top_vent_41
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_l_0
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_r_0
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_l_1
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_r_1
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_l_2
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_r_2
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_l_3
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_r_3
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_l_4
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_r_4
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_l_5
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_r_5
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_l_6
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_r_6
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_l_7
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_r_7
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_l_8
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_r_8
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_l_9
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_r_9
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_l_10
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_r_10
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_l_11
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_r_11
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_l_12
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_r_12
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_l_13
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_r_13
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_l_14
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_r_14
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_l_15
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_r_15
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_l_16
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_r_16
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_l_17
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_r_17
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_l_18
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_r_18
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_l_19
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_r_19
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_l_20
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_r_20
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_l_21
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_r_21
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_l_22
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_r_22
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_l_23
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_r_23
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_l_24
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_r_24
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_l_25
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_r_25
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_l_26
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_r_26
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_l_27
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_r_27
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_l_28
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_r_28
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_l_29
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_r_29
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_l_30
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_r_30
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_l_31
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_r_31
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_l_32
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_r_32
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_l_33
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl side_vent_r_33
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl front_frame_0
+Ka 0 0 0 
+Kd 0.86 0.83 0.74
+d 1
+
+newmtl front_frame_1
+Ka 0 0 0 
+Kd 0.86 0.83 0.74
+d 1
+
+newmtl label
 Ka 0 0 0 
 Kd 0.19 0.185 0.18
 d 1
@@ -23,17 +578,17 @@ Ka 0 0 0
 Kd 0.9 0.88 0.82
 d 1
 
-newmtl maker_lettering
+newmtl logo_0
 Ka 0 0 0 
 Kd 0.9 0.88 0.82
 d 1
 
-newmtl model_lettering
+newmtl logo_1
 Ka 0 0 0 
 Kd 0.9 0.88 0.82
 d 1
 
-newmtl busy_lettering
+newmtl logo_2
 Ka 0 0 0 
 Kd 0.9 0.88 0.82
 d 1
@@ -81,25 +636,5 @@ d 1
 newmtl front_anchor
 Ka 0 0 0 
 Kd 0.98 0.01 0.24
-d 1
-
-newmtl foot_23_33
-Ka 0 0 0 
-Kd 0.12 0.11 0.1
-d 1
-
-newmtl foot_23_297
-Ka 0 0 0 
-Kd 0.12 0.11 0.1
-d 1
-
-newmtl foot_167_33
-Ka 0 0 0 
-Kd 0.12 0.11 0.1
-d 1
-
-newmtl foot_167_297
-Ka 0 0 0 
-Kd 0.12 0.11 0.1
 d 1
 

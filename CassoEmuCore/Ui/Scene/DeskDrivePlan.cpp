@@ -60,8 +60,7 @@ ReceivingDriveKind DeskDrivePlan::GetReceivingKind (DeskDriveModel model)
 //
 //  GetCaseWidthMm
 //
-//  The width of each desk model's case, from its CAD script. The Sider's width
-//  is provisional until its case is measured.
+//  The width of each desk model's case, from its CAD script.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -80,7 +79,7 @@ float DeskDrivePlan::GetCaseWidthMm (DeskDriveModel model)
         case DeskDriveModel::Apple35Plus:  width = 121.0f; break;
         case DeskDriveModel::HardDisk20SC: width = 245.0f; break;
         case DeskDriveModel::ProFile:      width = 439.0f; break;
-        case DeskDriveModel::Sider:        width = 190.0f; break;
+        case DeskDriveModel::Sider:        width = 86.0f;  break;
     }
 
     return width;

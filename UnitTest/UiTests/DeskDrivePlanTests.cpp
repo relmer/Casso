@@ -318,9 +318,8 @@ public:
     }
 
 
-    //  A SIDER IS PLACED BY ITS CASE WIDTH: narrower than the //e's monitor,
-    //  it goes on the left with the Disk II pair under the monitor, as an
-    //  HD20SC does.
+    //  A SIDER IS A NARROW TOWER: it stands on the left, beside the machine,
+    //  with the Disk II pair under the monitor.
     TEST_METHOD (TwoFloppiesAndASider_SiderOnTheLeft)
     {
         auto  plan = DeskDrivePlan::Place ({ { M::DiskII, 6, 0 }, { M::DiskII, 6, 1 }, { M::Sider, 7, 0 } },
@@ -328,7 +327,7 @@ public:
 
 
 
-        Assert::AreEqual (190.0f, DeskDrivePlan::GetCaseWidthMm (M::Sider), 0.01f);
+        Assert::AreEqual (86.0f, DeskDrivePlan::GetCaseWidthMm (M::Sider), 0.01f);
         Assert::IsTrue   (DeskDrivePlan::GetClass (M::Sider) == DeskDriveClass::HardDisk);
         Assert::IsTrue   (Find (plan, M::DiskII, 0).spot == S::UnderMonitor);
         Assert::IsTrue   (Find (plan, M::Sider, 0).spot == S::LeftStack);
