@@ -185,9 +185,9 @@ run in the last phase.
 
 ### Configuration and downloads
 
-- [ ] T036 [P] [US2] Add tests to `UnitTest/UiTests/SlotCardsTests.cpp` and `UnitTest/EmuTests/AssetBootstrapTests.cpp`: the Sider card is offered on machines with slots and not on the //c or //c Plus; its drive sizes are 10 MB and 20 MB; slot 7 is suggested first; the ROM download is offered when the ROM is missing and the card is absent until it arrives; "Create blank image" makes zeros of the model's size; the SiderWare disks are listed as downloads
-- [ ] T037 [US2] Add the card and its drive to `CassoEmuCore/Ui/Settings/SlotCards.*` and `HardwarePage.*`, the ROM row and the SiderWare stock disk rows to `CassoEmuCore/AssetBootstrap.*`, and the drive's label to `CassoEmuCore/Shell/Layout/DriveLabel.*`. Take the new user-facing text to the owner before push
-- [ ] T038 [US2] Add the machine JSON form of `contracts/machine-config.md` to the machine config loader with a load and save round-trip test under `UnitTest/EmuTests/`, and the Sider's image change, write protection and save rules by the other hard disks' code paths, with the Sider added to their existing tests
+- [x] T036 [P] [US2] Add tests to `UnitTest/UiTests/SlotCardsTests.cpp` and `UnitTest/EmuTests/AssetBootstrapTests.cpp`: the Sider card is offered on machines with slots and not on the //c or //c Plus; its drive sizes are 10 MB and 20 MB; slot 7 is suggested first; the ROM download is offered when the ROM is missing and the card is absent until it arrives; "Create blank image" makes zeros of the model's size; the SiderWare disks are listed as downloads
+- [x] T037 [US2] Add the card and its drive to `CassoEmuCore/Ui/Settings/SlotCards.*` and `HardwarePage.*`, the ROM row and the SiderWare stock disk rows to `CassoEmuCore/AssetBootstrap.*`, and the drive's label to `CassoEmuCore/Shell/Layout/DriveLabel.*`. Take the new user-facing text to the owner before push
+- [x] T038 [US2] Add the machine JSON form of `contracts/machine-config.md` to the machine config loader with a load and save round-trip test under `UnitTest/EmuTests/`, and the Sider's image change, write protection and save rules by the other hard disks' code paths, with the Sider added to their existing tests
 
 ### Second drive
 
