@@ -562,8 +562,8 @@ Error:
 
 void MachineStateStream::WriteStateHeader (StateWriter & writer, size_t partCount) const
 {
-    int           slot  = 0;
-    int           drive = 0;
+    int                  slot  = 0;
+    int                  drive = 0;
     const Prng         * prng  = m_parts.GetStatePrng();
     const std::string  & cards = GetCards();
 
@@ -623,6 +623,7 @@ const std::string & MachineStateStream::GetCards() const
 
     return m_cards;
 }
+
 
 
 
