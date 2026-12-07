@@ -14,14 +14,13 @@ Entries before versioning was introduced use dates only.
   nibble timing to disk
 - A cassette icon for tape recordings in Casso Explorer. In the large icon
   views, the recording's name is handwritten on the label.
+- Screen pictures as icons for disk images at Casso Explorer's Casso node.
 
 ### Fixed
 
-- Convert flux tracks to nibbles when writing a WOZ file to disk
+- Writing a WOZ file to disk skipped tracks stored only as flux.
 - Write the data on half tracks when writing a WOZ file that uses them to
   disk
-- Disk images at Casso Explorer's Casso node have their screen pictures as
-  icons instead of the floppy.
 - The preview pane stayed blank when Casso Explorer reopened with a file
   selected that used a Windows in-box previewer.
 
