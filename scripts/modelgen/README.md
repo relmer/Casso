@@ -26,6 +26,7 @@ without touching the loader.
 | `cad_badge.py` | (module) | The rainbow Apple badge from `CassoBranding.cpp`, shared by the models |
 | `cad_champ.py` | (module) | The 50-contact Centronics SCSI receptacle with bail locks, from SCSI-2 figure 7 |
 | `cad_iec.py` | (module) | The IEC C14 mains inlet from its standard sheet, shared by the models with a power inlet |
+| `cad_dsub.py` | (module) | The standard-density D-sub socket in shells E, A, B, C and D, from the MIL-DTL-24308 outline |
 
 **The part name is identity.** The desk scene splits a model into
 sub-meshes by material name (`glass`, `lamp`, `door`, `slot_back` and the
@@ -100,16 +101,25 @@ Sider //, which share one case.
 
 Dimensions in `cad_sider.py` are from the guide's specifications, page
 109: 7.5 inches high, 3.4 inches wide and 16.0 inches deep (190.5 x 86.4
-x 406.4 mm), 11 pounds, convection cooled with no fan. The model takes
-them as the overall size, base plate included.
+x 406.4 mm). The model takes them as the overall size, plinth included.
 
-The case's look is from the guide's title-page drawing: a tall, narrow,
-deep case standing on a flat base plate with rounded corners; two rows of
-vent slots along the top; vertical vent slots along the bottom of the long
-sides; a raised frame down both edges of the front; a recessed dark label
-in the lower half of the front with "Sider" and the First Class
-Peripherals stripes; and a square activity light above the label's upper
-left corner. Page 4 (Fig. 8) has the drive standing beside the computer.
+The look is from photographs of a 10 MB Sider, model 9710H, in an eBay
+listing viewed 2026-12-06: the front, back, top, bottom, both sides and
+close-ups of the badge and corners. Positions of the details are measured
+on those photographs.
 
-The colors are assumed: beige case, dark label. No color photograph was
-consulted. The back's socket and power inlet are not from a source either.
+- Colors are picked from the photographs: the front cap #D9D6CC, the body
+  #D0CFC9, the back plate #DEDEDA, the badge #2F5BB0 with silver
+  lettering. The cap's stucco grain and the body's finer grain are not
+  modeled: the scene's pebble finish marks black plastic only.
+- The badge lettering is Garamond Bold ("Sider") and Garamond Italic
+  ("The"), stretched to the photograph's proportions, for the badge's
+  ITC Garamond Bold Condensed. The logo is Arial Bold ("FIRST", "CLASS")
+  and Arial Bold Italic ("PERIPHERALS"); the logo's outlined capitals are
+  solid in the model.
+- The back's sockets are two DC-37s (shell C) from `cad_dsub.py`, and the
+  inlet is `cad_iec.py`'s C14. The DIP switch has the standard 2.54 mm
+  pitch.
+- Estimated: the rocker switch (a KCD11-style mini rocker, 15 x 10 mm
+  bezel, matched to the photograph), the DIP actuators and housing, the
+  screw heads, the plinth's height and the depth of the front cap.

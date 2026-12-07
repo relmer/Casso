@@ -1,601 +1,101 @@
-newmtl base_plate
+newmtl plinth
 Ka 0 0 0 
-Kd 0.8 0.77 0.69
+Kd 0.851 0.843 0.808
 d 1
 
-newmtl case
+newmtl feet
 Ka 0 0 0 
-Kd 0.86 0.83 0.74
+Kd 0.42 0.42 0.43
 d 1
 
-newmtl top_vent_0
+newmtl body
 Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl top_vent_1
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl top_vent_2
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl top_vent_3
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl top_vent_4
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl top_vent_5
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl top_vent_6
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl top_vent_7
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl top_vent_8
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl top_vent_9
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl top_vent_10
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl top_vent_11
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl top_vent_12
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl top_vent_13
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl top_vent_14
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl top_vent_15
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl top_vent_16
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl top_vent_17
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl top_vent_18
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl top_vent_19
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl top_vent_20
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl top_vent_21
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl top_vent_22
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl top_vent_23
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl top_vent_24
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl top_vent_25
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl top_vent_26
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl top_vent_27
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl top_vent_28
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl top_vent_29
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl top_vent_30
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl top_vent_31
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl top_vent_32
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl top_vent_33
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl top_vent_34
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl top_vent_35
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl top_vent_36
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl top_vent_37
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl top_vent_38
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl top_vent_39
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl top_vent_40
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl top_vent_41
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl side_vent_l_0
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl side_vent_r_0
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl side_vent_l_1
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl side_vent_r_1
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl side_vent_l_2
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl side_vent_r_2
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl side_vent_l_3
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl side_vent_r_3
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl side_vent_l_4
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl side_vent_r_4
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl side_vent_l_5
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl side_vent_r_5
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl side_vent_l_6
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl side_vent_r_6
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl side_vent_l_7
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl side_vent_r_7
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl side_vent_l_8
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl side_vent_r_8
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl side_vent_l_9
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl side_vent_r_9
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl side_vent_l_10
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl side_vent_r_10
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl side_vent_l_11
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl side_vent_r_11
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl side_vent_l_12
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl side_vent_r_12
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl side_vent_l_13
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl side_vent_r_13
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl side_vent_l_14
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl side_vent_r_14
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl side_vent_l_15
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl side_vent_r_15
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl side_vent_l_16
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl side_vent_r_16
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl side_vent_l_17
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl side_vent_r_17
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl side_vent_l_18
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl side_vent_r_18
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl side_vent_l_19
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl side_vent_r_19
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl side_vent_l_20
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl side_vent_r_20
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl side_vent_l_21
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl side_vent_r_21
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl side_vent_l_22
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl side_vent_r_22
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl side_vent_l_23
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl side_vent_r_23
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
+Kd 0.816 0.812 0.788
 d 1
 
-newmtl side_vent_l_24
+newmtl top_mesh
 Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl side_vent_r_24
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl side_vent_l_25
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl side_vent_r_25
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl side_vent_l_26
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl side_vent_r_26
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl side_vent_l_27
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl side_vent_r_27
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl side_vent_l_28
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl side_vent_r_28
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl side_vent_l_29
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
-d 1
-
-newmtl side_vent_r_29
-Ka 0 0 0 
-Kd 0.06 0.06 0.06
+Kd 0.2 0.2 0.21
 d 1
 
-newmtl side_vent_l_30
+newmtl side_vents
 Ka 0 0 0 
-Kd 0.06 0.06 0.06
+Kd 0.06 0.06 0.065
 d 1
 
-newmtl side_vent_r_30
+newmtl back_plate
 Ka 0 0 0 
-Kd 0.06 0.06 0.06
+Kd 0.87 0.87 0.855
 d 1
 
-newmtl side_vent_l_31
+newmtl back_seam
 Ka 0 0 0 
-Kd 0.06 0.06 0.06
+Kd 0.06 0.06 0.065
 d 1
 
-newmtl side_vent_r_31
+newmtl screws
 Ka 0 0 0 
-Kd 0.06 0.06 0.06
+Kd 0.76 0.765 0.78
 d 1
 
-newmtl side_vent_l_32
+newmtl dip_body
 Ka 0 0 0 
 Kd 0.06 0.06 0.06
 d 1
 
-newmtl side_vent_r_32
+newmtl dip_floor
 Ka 0 0 0 
-Kd 0.06 0.06 0.06
+Kd 0.06 0.06 0.065
 d 1
 
-newmtl side_vent_l_33
+newmtl dip_keys
 Ka 0 0 0 
-Kd 0.06 0.06 0.06
+Kd 0.85 0.8 0.68
 d 1
 
-newmtl side_vent_r_33
+newmtl host_0_shell
 Ka 0 0 0 
-Kd 0.06 0.06 0.06
+Kd 0.78 0.78 0.79
 d 1
 
-newmtl front_frame_0
+newmtl host_0_insert
 Ka 0 0 0 
-Kd 0.86 0.83 0.74
+Kd 0.74 0.72 0.66
 d 1
 
-newmtl front_frame_1
+newmtl host_0_sockets
 Ka 0 0 0 
-Kd 0.86 0.83 0.74
+Kd 0.05 0.05 0.055
 d 1
 
-newmtl label
+newmtl host_0_jack_screws
 Ka 0 0 0 
-Kd 0.19 0.185 0.18
+Kd 0.7 0.705 0.72
 d 1
 
-newmtl name_lettering
+newmtl host_1_shell
 Ka 0 0 0 
-Kd 0.9 0.88 0.82
+Kd 0.78 0.78 0.79
 d 1
 
-newmtl logo_0
+newmtl host_1_insert
 Ka 0 0 0 
-Kd 0.9 0.88 0.82
+Kd 0.74 0.72 0.66
 d 1
 
-newmtl logo_1
+newmtl host_1_sockets
 Ka 0 0 0 
-Kd 0.9 0.88 0.82
+Kd 0.05 0.05 0.055
 d 1
 
-newmtl logo_2
+newmtl host_1_jack_screws
 Ka 0 0 0 
-Kd 0.9 0.88 0.82
+Kd 0.7 0.705 0.72
 d 1
 
-newmtl lamp
+newmtl power_panel
 Ka 0 0 0 
-Kd 0.9 0.12 0.1
+Kd 0.045 0.045 0.05
 d 1
 
 newmtl iec_body
@@ -623,14 +123,54 @@ Ka 0 0 0
 Kd 0.76 0.765 0.78
 d 1
 
-newmtl db_shell
+newmtl rocker_bezel
 Ka 0 0 0 
-Kd 0.65 0.65 0.65
+Kd 0.78 0.08 0.09
 d 1
 
-newmtl db_insert
+newmtl rocker
 Ka 0 0 0 
-Kd 0.17 0.17 0.175
+Kd 0.78 0.08 0.09
+d 1
+
+newmtl rocker_marks
+Ka 0 0 0 
+Kd 0.92 0.92 0.91
+d 1
+
+newmtl panel_lettering
+Ka 0 0 0 
+Kd 0.92 0.92 0.91
+d 1
+
+newmtl front_cap
+Ka 0 0 0 
+Kd 0.851 0.839 0.8
+d 1
+
+newmtl panel_gap
+Ka 0 0 0 
+Kd 0.06 0.06 0.065
+d 1
+
+newmtl front_panel
+Ka 0 0 0 
+Kd 0.851 0.839 0.8
+d 1
+
+newmtl lamp
+Ka 0 0 0 
+Kd 0.9 0.12 0.1
+d 1
+
+newmtl badge
+Ka 0 0 0 
+Kd 0.184 0.357 0.69
+d 1
+
+newmtl badge_lettering
+Ka 0 0 0 
+Kd 0.7 0.71 0.735
 d 1
 
 newmtl front_anchor
