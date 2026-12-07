@@ -168,8 +168,8 @@ bool ReleaseNotesFormatter::TryParseHeading (std::string_view text, FormattedLin
 //
 //  ReleaseNotesFormatter::TryParseBullet
 //
-//  "- " or "* " after any indent. Every two columns of indent is one level
-//  of nesting.
+//  "- " or "* " after any indent, or a number and ". " for a numbered item.
+//  Every two columns of indent is one level of nesting.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -177,24 +177,33 @@ bool ReleaseNotesFormatter::TryParseBullet (std::string_view text, FormattedLine
 {
     static constexpr int  kColumnsPerLevel = 2;
     size_t                indent           = text.find_first_not_of (' ');
+    size_t                digits           = (indent == std::string_view::npos) ? indent : text.find_first_not_of ("0123456789", indent);
     bool                  isBullet         = false;
+    bool                  isNumbered       = false;
 
 
 
-    outLine  = {};
-    isBullet = indent != std::string_view::npos              &&
-               indent + 1 < text.size()                      &&
-               (text[indent] == '-' || text[indent] == '*')  &&
-               text[indent + 1] == ' ';
+    outLine    = {};
+    isBullet   = indent != std::string_view::npos              &&
+                 indent + 1 < text.size()                      &&
+                 (text[indent] == '-' || text[indent] == '*')  &&
+                 text[indent + 1] == ' ';
+    isNumbered = digits != std::string_view::npos              &&
+                 digits > indent                               &&
+                 digits - indent <= 3                          &&
+                 digits + 1 < text.size()                      &&
+                 text[digits] == '.'                           &&
+                 text[digits + 1] == ' ';
 
-    if (isBullet)
+    if (isBullet || isNumbered)
     {
         outLine.kind        = FormattedLineKind::Bullet;
         outLine.indentLevel = (int) indent / kColumnsPerLevel;
-        FormatInline (text.substr (indent + 2), outLine.runs);
+        outLine.number      = isNumbered ? std::stoi (std::string (text.substr (indent, digits - indent))) : 0;
+        FormatInline (text.substr (isNumbered ? digits + 2 : indent + 2), outLine.runs);
     }
 
-    return isBullet;
+    return isBullet || isNumbered;
 }
 
 
