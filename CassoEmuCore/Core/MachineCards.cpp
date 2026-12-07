@@ -200,7 +200,9 @@ HRESULT MachineCards::GetPlaces (const std::string & cards, std::vector<Place> &
     HRESULT            hr           = S_OK;
     JsonValue          root;
     JsonParseError     error;
+    bool               isObject     = false;
     bool               languageCard = false;
+    bool               hasNumber    = false;
     const JsonValue  * slots        = nullptr;
     const JsonValue  * ports        = nullptr;
     int                number       = 0;
@@ -217,7 +219,8 @@ HRESULT MachineCards::GetPlaces (const std::string & cards, std::vector<Place> &
     hr = JsonParser::Parse (cards, root, error);
     CHR (hr);
 
-    CBREx (root.GetType() == JsonType::Object, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+    isObject = root.GetType() == JsonType::Object;
+    CBREx (isObject, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
     if (root.HasBool (kpszLanguageCardKey, languageCard) && languageCard)
     {
@@ -237,7 +240,8 @@ HRESULT MachineCards::GetPlaces (const std::string & cards, std::vector<Place> &
 
 
 
-            CBREx (entry.HasInt ("slot", number), HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+            hasNumber = entry.HasInt ("slot", number);
+            CBREx (hasNumber, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
             place       = Place();
             place.order = number;

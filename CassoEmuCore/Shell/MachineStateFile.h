@@ -115,13 +115,13 @@ struct MachineStateError
 class MachineStateFile
 {
 public:
-    static constexpr const wchar_t *  kExtension      = L"cassostate";
-    static constexpr uint16_t         kFormatVersion  = 4;
+    static constexpr const wchar_t *  kExtension           = L"cassostate";
+    static constexpr uint16_t         kFormatVersion       = 4;
     static constexpr uint16_t         kOldestFormatVersion = 4;   // earlier states have no list of their cards
-    static constexpr HRESULT          kOldFormat      = HRESULT_FROM_WIN32 (ERROR_UNSUPPORTED_TYPE);
-    static constexpr size_t           kHeaderSize     = 28;
-    static constexpr uint32_t         kPayloadTag     = IMachineState::MakeTag ('S', 'F', 'I', 'L');
-    static constexpr uint16_t         kPayloadVersion = 2;
+    static constexpr HRESULT          kOldFormat           = HRESULT_FROM_WIN32 (ERROR_UNSUPPORTED_TYPE);
+    static constexpr size_t           kHeaderSize          = 28;
+    static constexpr uint32_t         kPayloadTag          = IMachineState::MakeTag ('S', 'F', 'I', 'L');
+    static constexpr uint16_t         kPayloadVersion      = 2;
 
     static HRESULT  Build (MachineHost & machine, std::vector<Byte> & outBytes, MachineStateError & outError);
     static HRESULT  Build (MachineHost & machine, const std::vector<Byte> & thumbnailPng, std::vector<Byte> & outBytes, MachineStateError & outError);
