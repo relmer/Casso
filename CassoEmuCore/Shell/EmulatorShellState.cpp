@@ -474,7 +474,8 @@ Error:
 //  before the CPU thread starts, and late in a machine switch, after the
 //  machine is built and power cycled and before history starts. When the
 //  state does not resume, the cold-booted machine runs on, the file is not
-//  modified, and a notice with the reason appears.
+//  modified, and a notice with the reason appears. A state saved before
+//  states stored the machine's cards is deleted instead, with no notice.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -517,7 +518,11 @@ void EmulatorShell::ResumeAutoState (bool isStartup)
     }
 
 Error:
-    if (FAILED (hr))
+    if (AutoStatePolicy::ShouldDeleteUnresumed (hr))
+    {
+        std::filesystem::remove (path, ec);
+    }
+    else if (FAILED (hr))
     {
         m_chrome->PostNotice (AutoStatePolicy::FormatResumeFailure (std::wstring (m_machine.GetConfig().name.begin(), m_machine.GetConfig().name.end()),
                                                                     error.label));

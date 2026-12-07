@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Shell/AutoStatePolicy.h"
+#include "Shell/MachineStateFile.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -34,6 +35,14 @@ public:
     TEST_METHOD (ALaunchWithCommandLineMediaStartsCold)
     {
         Assert::IsFalse (AutoStatePolicy::ShouldResumeAtStartup (true, true, true), L"command-line media start cold");
+    }
+
+
+    TEST_METHOD (AStateWithoutItsCardsIsDeletedInsteadOfResumed)
+    {
+        Assert::IsTrue  (AutoStatePolicy::ShouldDeleteUnresumed (MachineStateFile::kOldFormat),   L"saved before the cards were stored");
+        Assert::IsFalse (AutoStatePolicy::ShouldDeleteUnresumed (E_FAIL),                       L"a damaged state stays");
+        Assert::IsFalse (AutoStatePolicy::ShouldDeleteUnresumed (S_OK),                         L"a resumed state stays");
     }
 
 

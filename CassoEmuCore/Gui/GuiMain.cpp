@@ -22,6 +22,7 @@
 #include "Config/DiskSettings.h"
 #include "Shell/AutoStatePolicy.h"
 #include "Shell/EmulatorShell.h"
+#include "Shell/MachineStateFile.h"
 #include "Ui/DriveWidgetState.h"
 #include "Shell/Components/ShellUpdater.h"
 #include "Core/MachineConfigSource.h"
@@ -227,21 +228,39 @@ static void ShowCommandLineDialog (HINSTANCE hInstance, const CommandLineOptions
 //
 //  Whether the shell resumes the machine's automatic state at startup, by the
 //  rule EmulatorShell::ResumeAutoState applies. That machine starts with the
-//  disks in its state, so it skips the boot-disk picker.
+//  disks in its state, so it skips the boot-disk picker. A state saved
+//  before states stored the machine's cards is deleted here, so the machine
+//  starts cold and the picker appears.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 static bool IsResumingAutoState (const wstring & machineName, bool hasCommandLineMedia)
 {
-    GlobalUserPrefs  prefs;
-    Win32FileSystem  fsIo;
-    std::error_code  ec;
-    HRESULT          hr       = prefs.Load (AssetBootstrap::GetAssetBaseDirectory().wstring(), fsIo);
-    bool             hasState = fs::exists (AutoStatePolicy::GetAutoStatePath (AssetBootstrap::GetStateDirectory(), machineName), ec);
+    GlobalUserPrefs       prefs;
+    Win32FileSystem       fsIo;
+    std::error_code       ec;
+    HRESULT               hr       = prefs.Load (AssetBootstrap::GetAssetBaseDirectory().wstring(), fsIo);
+    fs::path              path     = AutoStatePolicy::GetAutoStatePath (AssetBootstrap::GetStateDirectory(), machineName);
+    bool                  hasState = fs::exists (path, ec);
+    std::string           text;
+    MachineStateContents  contents;
+    MachineStateError     error;
 
 
 
     IGNORE_RETURN_VALUE (hr, S_OK);
+
+    hr = hasState ? fsIo.ReadAllText (path.wstring(), text) : E_FAIL;
+
+    if (SUCCEEDED (hr))
+    {
+        hr = MachineStateFile::Parse (std::vector<Byte> (text.begin(), text.end()), contents, error);
+
+        if (AutoStatePolicy::ShouldDeleteUnresumed (hr))
+        {
+            hasState = !fs::remove (path, ec);
+        }
+    }
 
     return AutoStatePolicy::ShouldResumeAtStartup (prefs.autoSaveMachineState, hasCommandLineMedia, hasState);
 }
