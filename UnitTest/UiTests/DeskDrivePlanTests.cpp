@@ -289,6 +289,35 @@ public:
     }
 
 
+    //  BOTH OF A SIDER'S DRIVES ARE LISTED, as hard disks.
+    TEST_METHOD (Collect_SiderListsBothDrives)
+    {
+        MachineConfig  config;
+        SlotConfig     sider;
+
+
+
+        sider.slot   = 7;
+        sider.device = kpszSiderCardDevice;
+        sider.ports.resize (2);
+        sider.ports[0].device = kpszSider20Device;
+        sider.ports[1].device = kpszSider10Device;
+        config.slots = { sider };
+
+        auto  drives = DeskDrivePlan::Collect (config, 0, false);
+
+        Assert::AreEqual ((size_t) 2, drives.size());
+
+        for (int i = 0; i < 2; i++)
+        {
+            Assert::IsTrue   (drives[i].model == M::Sider);
+            Assert::AreEqual (7, drives[i].slot);
+            Assert::AreEqual (i, drives[i].drive);
+            Assert::IsTrue   (DeskDrivePlan::GetClass (drives[i].model) == DeskDriveClass::HardDisk);
+        }
+    }
+
+
     //  THE //C'S DRIVE 1 IS BUILT IN; its drive 2 is on the port.
     TEST_METHOD (Collect_TheCsFirstDriveIsBuiltIn)
     {

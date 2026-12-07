@@ -18,8 +18,8 @@
 
 DeskDriveClass DeskDrivePlan::GetClass (DeskDriveModel model)
 {
-    return (model == DeskDriveModel::HardDisk20SC || model == DeskDriveModel::ProFile) ? DeskDriveClass::HardDisk
-                                                                                         : DeskDriveClass::Floppy;
+    return (model == DeskDriveModel::HardDisk20SC || model == DeskDriveModel::ProFile || model == DeskDriveModel::Sider) ? DeskDriveClass::HardDisk
+                                                                                                                          : DeskDriveClass::Floppy;
 }
 
 
@@ -46,6 +46,7 @@ ReceivingDriveKind DeskDrivePlan::GetReceivingKind (DeskDriveModel model)
         case DeskDriveModel::Apple35Plus:   return ReceivingDriveKind::Apple35;
         case DeskDriveModel::HardDisk20SC:  return ReceivingDriveKind::HardDisk;
         case DeskDriveModel::ProFile:       return ReceivingDriveKind::HardDisk;
+        case DeskDriveModel::Sider:         return ReceivingDriveKind::HardDisk;
     }
 
     return ReceivingDriveKind::Floppy525;
@@ -59,7 +60,8 @@ ReceivingDriveKind DeskDrivePlan::GetReceivingKind (DeskDriveModel model)
 //
 //  GetCaseWidthMm
 //
-//  The width of each desk model's case, from its CAD script.
+//  The width of each desk model's case, from its CAD script. The Sider's case
+//  isn't measured yet, so it takes the HD20SC's width.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -78,6 +80,7 @@ float DeskDrivePlan::GetCaseWidthMm (DeskDriveModel model)
         case DeskDriveModel::Apple35Plus:  width = 121.0f; break;
         case DeskDriveModel::HardDisk20SC: width = 245.0f; break;
         case DeskDriveModel::ProFile:      width = 439.0f; break;
+        case DeskDriveModel::Sider:        width = 245.0f; break;
     }
 
     return width;
@@ -369,6 +372,10 @@ std::vector<DeskDrive> DeskDrivePlan::Collect (const MachineConfig & config, int
             else if (device == kpszProFile5Device || device == kpszProFile10Device)
             {
                 out.push_back ({ DeskDriveModel::ProFile, slot.slot, (int) i });
+            }
+            else if (device == kpszSider10Device || device == kpszSider20Device)
+            {
+                out.push_back ({ DeskDriveModel::Sider, slot.slot, (int) i });
             }
             else if (device == kpszUniDisk35Device)
             {

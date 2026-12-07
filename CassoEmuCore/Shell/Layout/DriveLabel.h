@@ -24,7 +24,7 @@ class DriveLabel
 {
 public:
     //  `diskBlocks` is the mounted disk's or image's size, 0 for none;
-    //  `capacityBlocks` is a ProFile's fixed size.
+    //  `capacityBlocks` is a ProFile's or Sider's fixed size.
     static std::wstring  GetTitle   (const DeskDrive & drive, bool numbered);
 
     //  The slot the guest sees the drive in: slot 5 for a //c's own drives.
