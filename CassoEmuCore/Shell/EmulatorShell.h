@@ -421,10 +421,13 @@ public:
     // ResumeAutoState run on the thread that owns the machine;
     // PromptToReplaceAutoState runs on the UI thread before an exit or a
     // switch away from a machine a command-line launch started.
+    // ReconcileCards runs on the UI thread before a switch to another
+    // machine (MachineManager::ReconcileCards).
     std::filesystem::path  GetAutoStatePath         () const;
     void                   SaveAutoState            (bool isExiting = false);
     void                   ResumeAutoState          (bool isStartup);
     void                   PromptToReplaceAutoState ();
+    void                   ReconcileCards           (const std::wstring & machineName);
 
     // The folder of the automatic states, the user's state folder when
     // empty, and what reports a save that failed at exit, a system box when

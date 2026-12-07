@@ -48,6 +48,10 @@ public:
     //  the reason when it can't.
     HRESULT  CheckCards           (const std::wstring & machineName, const std::string & cards, std::string & outCurrentCards, std::string & outError);
 
+    //  UI thread, before a switch to another machine: CardReconciler's dialog
+    //  for its cards and for the automatic state the switch resumes.
+    HRESULT  ReconcileCards       (const std::wstring & machineName);
+
     void     SoftReset            ();
     void     PowerCycle           ();
 

@@ -1561,6 +1561,8 @@
     <ClCompile Include="Video\BeamOverlay.cpp" />
     <ClCompile Include="Video\ImageShrink.cpp" />
     <ClCompile Include="Shell\AutoStatePolicy.cpp" />
+    <ClCompile Include="Shell\CardReconciler.cpp" />
+    <ClCompile Include="Ui\Dialogs\CardChoicesDialog.cpp" />
     <ClCompile Include="Shell\StateThumbnail.cpp" />
     <ClCompile Include="Video\MachineFrameRenderer.cpp" />
     <ClCompile Include="Audio\AudioEndpointNotifier.cpp" />
@@ -3225,6 +3227,8 @@
     <ClInclude Include="Video\BeamOverlay.h" />
     <ClInclude Include="Video\ImageShrink.h" />
     <ClInclude Include="Shell\AutoStatePolicy.h" />
+    <ClInclude Include="Shell\CardReconciler.h" />
+    <ClInclude Include="Ui\Dialogs\CardChoicesDialog.h" />
     <ClInclude Include="Shell\StateThumbnail.h" />
     <ClInclude Include="Video\MachineFrameRenderer.h" />
     <ClInclude Include="Video\MonochromeTint.h" />

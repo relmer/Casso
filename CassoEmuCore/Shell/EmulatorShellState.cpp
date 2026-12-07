@@ -537,6 +537,27 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ReconcileCards
+//
+//  After a failure the cards are as they were, and the switch goes on.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::ReconcileCards (const std::wstring & machineName)
+{
+    HRESULT  hr = m_machineManager->ReconcileCards (machineName);
+
+
+
+    IGNORE_RETURN_VALUE (hr, S_OK);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  PromptToReplaceAutoState
 //
 //  UI thread. For the machine a command-line launch started with its own

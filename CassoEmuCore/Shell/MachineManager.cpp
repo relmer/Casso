@@ -4,6 +4,8 @@
 #include "MachineManager.h"
 
 #include "Shell/AutoStatePolicy.h"
+#include "Shell/CardReconciler.h"
+#include "Shell/Components/ShellChrome.h"
 #include "Shell/EmulatorShell.h"
 #include "Shell/ShellDebugger.h"
 #include "Shell/Components/ShellWindow.h"
@@ -717,6 +719,65 @@ HRESULT MachineManager::CheckCards (
                                     GetRomSearchPaths (configPath, searchPaths),
                                     config,
                                     outError);
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReconcileCards
+//
+//  The automatic state is the one ResumeAutoState resumes on a switch. A
+//  switch to load a state file isn't made through here.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT MachineManager::ReconcileCards (const std::wstring & machineName)
+{
+    HRESULT                hr                = S_OK;
+    std::vector<fs::path>  searchPaths       = PathResolver::BuildSearchPaths (PathResolver::GetExecutableDirectory(), PathResolver::GetWorkingDirectory());
+    std::string            machineNameNarrow = fs::path (machineName).string();
+    fs::path               configPath;
+    fs::path               autoStatePath;
+    std::string            jsonText;
+    JsonValue              defaultJson;
+    JsonParseError         parseErr;
+    std::error_code        ec;
+    UserConfigStore      * store             = m_shell.m_settings->GetConfigStore();
+    bool                   foundConfig       = false;
+    bool                   isResuming        = false;
+
+
+
+    BAIL_OUT_IF (store == nullptr, S_OK);
+
+    configPath  = PathResolver::FindFile (searchPaths, fs::path ("Machines") / machineNameNarrow / (machineNameNarrow + ".json"));
+    foundConfig = !configPath.empty();
+    BAIL_OUT_IF (!foundConfig, S_OK);
+
+    hr = MachineConfigSource::ReadConfigText (GetModuleHandleW (nullptr), machineName, configPath, jsonText);
+    CHR (hr);
+
+    hr = JsonParser::Parse (jsonText, defaultJson, parseErr);
+    CHR (hr);
+
+    autoStatePath = AutoStatePolicy::GetAutoStatePath (m_shell.m_stateFolder.empty() ? AssetBootstrap::GetStateDirectory() : m_shell.m_stateFolder, machineName);
+    isResuming    = AutoStatePolicy::ShouldResumeOnSwitch (m_shell.m_settings->GetPrefs().autoSaveMachineState, false, fs::exists (autoStatePath, ec));
+
+    hr = CardReconciler::RunForMachine (m_shell.m_hwnd,
+                                        &m_shell.m_chrome->GetTheme(),
+                                        machineNameNarrow,
+                                        defaultJson,
+                                        GetRomSearchPaths (configPath, searchPaths),
+                                        *store,
+                                        m_shell.m_settings->GetFileSystem(),
+                                        isResuming ? autoStatePath : fs::path());
     CHR (hr);
 
 Error:
