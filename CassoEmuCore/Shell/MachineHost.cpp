@@ -1579,9 +1579,9 @@ HRESULT MachineHost::AttachHardDisk (int slot, int drive, const std::string & pa
 
     for (SiderCard * card : m_refs.siderCards)
     {
-        if (card->GetDrive().GetSlot() == slot && drive == 0)
+        if (card->GetDrive().GetSlot() == slot && drive >= 0 && card->HasDrive ((size_t) drive))
         {
-            media = &card->GetDrive().GetMedia();
+            media = &card->GetDrive ((size_t) drive).GetMedia();
             sider = card;
         }
     }
@@ -1648,7 +1648,7 @@ HRESULT MachineHost::AttachHardDisk (int slot, int drive, const std::string & pa
     if (sider != nullptr && !notice.empty())
     {
         port->device = device;
-        sider->SetDriveModel (device);
+        sider->SetDriveModel (device, (size_t) drive);
         outError     = notice;
     }
 

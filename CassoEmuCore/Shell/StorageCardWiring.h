@@ -33,6 +33,7 @@ public:
     void  WireApple35Card       (const SlotConfig & slot, Apple35ControllerCard & card);
     void  WireLironCard         (const SlotConfig & slot, LironCard & card);
     void  WireSiderCard         (const SlotConfig & slot, SiderCard & card);
+    void  WireSiderPort         (int slotNumber, SiderCard & card, size_t portIndex, PortConfig & port);
     void  WireDiskPortChain     (Disk2Controller & controller);
     void  WireApple2cPlusDrives (Apple2cPlusDiskPort & port);
     void  WireMig               ();

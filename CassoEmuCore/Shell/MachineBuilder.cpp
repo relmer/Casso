@@ -1755,7 +1755,13 @@ HRESULT MachineBuilder::CreateCpu (const MachineConfig & config)
 
     for (SiderCard * siderCard : m_host.GetRefs().siderCards)
     {
-        siderCard->GetDrive().SetClock (m_host.GetCpu()->GetBusCyclePtr());
+        for (size_t port = 0; port < SiderCard::kPortCount; port++)
+        {
+            if (siderCard->HasDrive (port))
+            {
+                siderCard->GetDrive (port).SetClock (m_host.GetCpu()->GetBusCyclePtr());
+            }
+        }
     }
 
     for (Apple35ControllerCard * apple35Card : m_host.GetRefs().apple35Cards)

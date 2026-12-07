@@ -81,7 +81,7 @@ uint32_t XebecS1410::GetSectorCount() const
 
 void XebecS1410::Select (Byte dataLines)
 {
-    if (m_phase != SasiPhase::Idle || (dataLines & kIdBit) == 0)
+    if (m_phase != SasiPhase::Idle || (dataLines & m_idBit) == 0)
     {
         return;
     }
@@ -760,6 +760,7 @@ void XebecS1410::Emit (BlockDeviceOp op, uint32_t sector, uint32_t count, Byte r
     event.cycle      = GetNow();
     event.kind       = BlockDeviceKind::Sider;
     event.slot       = (Byte) m_slot;
+    event.unit       = m_unit;
     event.op         = op;
     event.firstBlock = sector / 2;
     event.blockCount = count == 0 ? 0 : (sector + count - 1) / 2 - sector / 2 + 1;

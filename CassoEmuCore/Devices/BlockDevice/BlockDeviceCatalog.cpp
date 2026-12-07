@@ -10,7 +10,7 @@ static constexpr const char *  s_kpszScsiDrives[]    = { kpszHd20scDevice };
 static constexpr const char *  s_kpszProFileDrives[] = { kpszProFile5Device, kpszProFile10Device };
 static constexpr const char *  s_kpszLironDrives[]   = { kpszUniDisk35Device };
 static constexpr const char *  s_kpszApple35Drives[] = { kpszApple35DriveDevice };
-static constexpr const char *  s_kpszSiderDrives[]   = { kpszSider10Device, kpszSider20Device };
+static constexpr const char *  s_kpszSiderDrives[]   = { kpszSider20Device, kpszSider10Device };
 
 static constexpr const char *  s_kpszPlusAndIIe[]    = { "Apple2Plus", "Apple2e", "Apple2eEnhanced" };
 static constexpr const char *  s_kpszIIeOnly[]       = { "Apple2e", "Apple2eEnhanced" };
@@ -33,7 +33,7 @@ static const BlockCardSpec  s_kCards[] =
     { kpszProFileCardDevice,   "ProFile interface card",         "Devices/ProFileCard",    2048, "341-0271-A.rom", 1, false, s_kpszProFileDrives, s_kpszPlusAndIIe, true },
     { kpszLironCardDevice,     "UniDisk 3.5 interface card",     "Devices/LironCard",      4096, "Liron.rom",      4, true,  s_kpszLironDrives,   s_kpszPlusAndIIe },
     { kpszApple35CardDevice,   "Apple II 3.5 Disk Controller Card", "Devices/Apple35Card", 32768, "341-0438-A.rom", 2, false, s_kpszApple35Drives, s_kpszIIeOnly },
-    { kpszSiderCardDevice,     "Sider host adapter",             "Devices/SiderCard",      2048, "xebec-103684c.rom", 1, false, s_kpszSiderDrives, s_kpszSlotted },
+    { kpszSiderCardDevice,     "Sider host adapter",             "Devices/SiderCard",      2048, "xebec-103684c.rom", 2, false, s_kpszSiderDrives, s_kpszSlotted },
 };
 
 static const BlockDriveSpec  s_kDrives[] =

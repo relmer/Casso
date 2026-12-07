@@ -313,6 +313,56 @@ public:
     }
 
 
+    //  A SECOND PORT has a separate drive, model and image, and is changed by
+    //  drive index 1.
+    TEST_METHOD (Sider_SecondPort_HasItsOwnDrive)
+    {
+        FakeDiskFileIo           io;
+        std::wstring             error;
+        TestMachine::BlockCard   card = SiderCardFor (kpszSider20Device, kSiderPath);
+
+
+
+        AddFile (io, kSiderPath, BlockDeviceMedia::kSider20MbBlocks);
+        AddFile (io, kOldPath,   BlockDeviceMedia::kSider10MbBlocks);
+        AddFile (io, kNewPath,   BlockDeviceMedia::kSider20MbBlocks);
+
+        card.ports.push_back (PortConfig {});
+        card.ports[1].device = kpszSider10Device;
+        card.ports[1].image  = kOldPath;
+
+        TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { card }, io);
+
+        Assert::IsTrue   (Sider (machine).HasDrive (1));
+        Assert::AreEqual (std::string (kOldPath), Sider (machine).GetDrive (1).GetMedia().GetPath());
+        Assert::AreEqual ((uint16_t) SiderCard::k10MbCylinders, Sider (machine).GetDrive (1).GetCylinders());
+        Assert::AreEqual ((uint16_t) SiderCard::k20MbCylinders, Sider (machine).GetDrive (0).GetCylinders());
+
+        AssertSucceeded (machine.AttachHardDisk (kSiderSlot, 1, kNewPath, error));
+        Assert::AreEqual (std::string (kNewPath),   Sider (machine).GetDrive (1).GetMedia().GetPath());
+        Assert::AreEqual (std::string (kSiderPath), Sider (machine).GetDrive (0).GetMedia().GetPath(), L"the first drive's image stays");
+        Assert::AreEqual (std::string (kpszSider20Device), FindPort (machine, kSiderSlot, 1).device);
+        Assert::AreEqual ((uint16_t) SiderCard::k20MbCylinders, Sider (machine).GetDrive (1).GetCylinders());
+    }
+
+
+    //  WITH ONE PORT the card has no second drive.
+    TEST_METHOD (Sider_OnePort_HasNoSecondDrive)
+    {
+        FakeDiskFileIo  io;
+        std::wstring    error;
+
+
+
+        AddFile (io, kSiderPath, BlockDeviceMedia::kSider20MbBlocks);
+
+        TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { SiderCardFor (kpszSider20Device, kSiderPath) }, io);
+
+        Assert::IsFalse  (Sider (machine).HasDrive (1));
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_NOT_FOUND), machine.AttachHardDisk (kSiderSlot, 1, kSiderPath, error));
+    }
+
+
     //  THE CARD'S ROM BOOTS from the drive: power-on reads sector 0.
     TEST_METHOD (Sider_Boot_ReadsSectorZero)
     {

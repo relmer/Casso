@@ -18,12 +18,12 @@
 SiderCard::SiderCard (int slot, MemoryBus & bus) :
     m_slot     (slot),
     m_bus      (bus),
-    m_slotPage (slot, *this),
-    m_drive    (std::make_unique<XebecS1410> (slot, k20MbCylinders, kHeads))
+    m_slotPage (slot, *this)
 {
-    m_ioStart   = (Word) (kSlotIoBase + slot * kSlotIoStride);
-    m_ioEnd      = (Word) (m_ioStart + kSlotIoStride - 1);
-    m_controller = m_drive.get();
+    m_ioStart        = (Word) (kSlotIoBase + slot * kSlotIoStride);
+    m_ioEnd          = (Word) (m_ioStart + kSlotIoStride - 1);
+    m_drives[0]      = std::make_unique<XebecS1410> (slot, k20MbCylinders, kHeads);
+    m_controllers[0] = m_drives[0].get();
 }
 
 
@@ -58,13 +58,95 @@ std::unique_ptr<MemoryDevice> SiderCard::Create (const DeviceConfig & config, Me
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void SiderCard::SetDriveModel (const std::string & device)
+void SiderCard::SetDriveModel (const std::string & device, size_t port)
 {
     uint16_t  cylinders = device == kpszSider10Device ? k10MbCylinders : k20MbCylinders;
 
 
 
-    m_drive->SetGeometry (cylinders, kHeads);
+    if (HasDrive (port))
+    {
+        m_drives[port]->SetGeometry (cylinders, kHeads);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AddSecondDrive
+//
+//  Add a 20 MB drive on the second port, behind a controller selected by ID
+//  bit $02.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SiderCard::AddSecondDrive()
+{
+    constexpr Byte  kSecondUnit = 1;
+
+
+
+    if (m_drives[1] != nullptr)
+    {
+        return;
+    }
+
+    m_drives[1] = std::make_unique<XebecS1410> (m_slot, k20MbCylinders, kHeads);
+    m_drives[1]->SetAddress (XebecS1410::kSecondIdBit, kSecondUnit);
+    m_drives[1]->SetBlockDeviceEventSink (m_sink);
+    m_controllers[1] = m_drives[1].get();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetBlockDeviceEventSink
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SiderCard::SetBlockDeviceEventSink (IBlockDeviceEventSink * sink)
+{
+    m_sink = sink;
+
+    for (std::unique_ptr<XebecS1410> & drive : m_drives)
+    {
+        if (drive != nullptr)
+        {
+            drive->SetBlockDeviceEventSink (sink);
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetActive
+//
+//  The controller that is out of the idle phase, or the first one. Only
+//  one controller at a time is selected.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+ISasiController & SiderCard::GetActive() const
+{
+    for (ISasiController * controller : m_controllers)
+    {
+        if (controller != nullptr && controller->GetPhase() != SasiPhase::Idle)
+        {
+            return *controller;
+        }
+    }
+
+    return *m_controllers[0];
 }
 
 
@@ -82,7 +164,7 @@ void SiderCard::SetDriveModel (const std::string & device)
 
 bool SiderCard::IsDrivingBus() const
 {
-    SasiPhase  phase = m_controller->GetPhase();
+    SasiPhase  phase = GetActive().GetPhase();
 
 
 
@@ -104,12 +186,12 @@ bool SiderCard::IsDrivingBus() const
 
 Byte SiderCard::GetStatus() const
 {
-    SasiPhase  phase  = m_controller->GetPhase();
+    SasiPhase  phase  = GetActive().GetPhase();
     Byte       status = 0;
 
 
 
-    if (m_controller->IsRequesting())
+    if (GetActive().IsRequesting())
     {
         status |= kStatusReq;
     }
@@ -165,7 +247,7 @@ Byte SiderCard::Read (Word address)
     }
     else if (offset == kInputOffset)
     {
-        value = IsDrivingBus() ? m_controller->ReadByte() : m_dataOut;
+        value = IsDrivingBus() ? GetActive().ReadByte() : m_dataOut;
     }
 
     return value;
@@ -195,7 +277,7 @@ void SiderCard::Write (Word address, Byte value)
     if (offset == kDataOffset)
     {
         m_dataOut = value;
-        m_controller->WriteByte (value);
+        GetActive().WriteByte (value);
     }
     else if (offset == kInputOffset)
     {
@@ -223,13 +305,21 @@ void SiderCard::WriteControl (Byte value)
 
     if ((value & kControlReset) != 0)
     {
-        m_controller->ResetController();
+        ResetControllers();
         return;
     }
 
-    if ((value & kControlSelect) != 0)
+    if ((value & kControlSelect) == 0 || GetActive().GetPhase() != SasiPhase::Idle)
     {
-        m_controller->Select (m_dataOut);
+        return;
+    }
+
+    for (ISasiController * controller : m_controllers)
+    {
+        if (controller != nullptr)
+        {
+            controller->Select (m_dataOut);
+        }
     }
 }
 
@@ -254,10 +344,31 @@ void SiderCard::Reset()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ResetControllers
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SiderCard::ResetControllers()
+{
+    for (ISasiController * controller : m_controllers)
+    {
+        if (controller != nullptr)
+        {
+            controller->ResetController();
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SoftReset
 //
 //  The Apple's RESET line deselects the expansion ROM, clears the control
-//  latch and resets the controller.
+//  latch and resets the controllers.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -265,7 +376,7 @@ void SiderCard::SoftReset()
 {
     m_selected = false;
     m_control  = 0;
-    m_controller->ResetController();
+    ResetControllers();
 }
 
 
@@ -309,6 +420,8 @@ Byte SiderCard::OnSlotPageAccess (Word address, bool isWrite, Byte value)
 //
 //  ReadExpansionRom
 //
+//  $C800-$CFFE is the whole ROM, $000-$7FE.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 Byte SiderCard::ReadExpansionRom (Word address)
@@ -317,7 +430,7 @@ Byte SiderCard::ReadExpansionRom (Word address)
 
 
 
-    return (m_rom.empty() || offset >= kRomPageAt) ? m_bus.GetFloatingBusValue() : m_rom[offset];
+    return (m_rom.empty() || offset >= kRomSize) ? m_bus.GetFloatingBusValue() : m_rom[offset];
 }
 
 

@@ -21,7 +21,8 @@ struct DeviceConfig;
 //  SiderCard
 //
 //  First Class Peripherals' Sider host adapter in slot n, with its 2 KB
-//  Multi-OS ROM (Xebec 103684C), cabled to a Xebec S1410 controller:
+//  Multi-OS ROM (Xebec 103684C), cabled to a Xebec S1410 controller for each
+//  drive:
 //
 //      $C0n0         write: the data latch, a command or data byte for the
 //                    controller, or its ID bit during selection
@@ -32,10 +33,12 @@ struct DeviceConfig;
 //                    latch in any other phase
 //      $C0n1         write: control, each bit asserted while set; bit 7
 //                    SEL, bit 6 BSY from the host, bit 5 reset
-//      $Cn00-$CnFF   the ROM's last page; $C800-$CEFF its first $700 bytes
+//      $Cn00-$CnFF   the ROM's last page; $C800-$CFFE the whole ROM, which
+//                    only $CFFF deselects
 //
-//  The controller selects while SEL is asserted with its ID bit in the data
-//  latch. A card with no ROM is absent: its registers and pages read the
+//  ID bit $01 selects the first drive's controller and ID bit $02 the second
+//  drive's. A controller selects while SEL is asserted with its ID bit in the
+//  data latch. A card with no ROM is absent: its registers and pages read the
 //  floating bus.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -45,6 +48,7 @@ class SiderCard : public MemoryDevice, public IExpansionRomCard, public IBlockDe
 public:
     static constexpr size_t  kRomSize   = 0x800;
     static constexpr Word    kRomPageAt = 0x700;
+    static constexpr size_t  kPortCount = 2;
 
     static constexpr Byte  kStatusReq      = 0x80;
     static constexpr Byte  kStatusCommand  = 0x40;
@@ -72,9 +76,10 @@ public:
     bool  IsExpansionRomSelected () const override { return m_selected; }
     Byte  ReadExpansionRom       (Word address) override;
     void  DeselectExpansionRom   () override { m_selected = false; }
+    bool  UsesStrobePage         () const override { return true; }
 
     // IBlockDeviceEventSource
-    void  SetBlockDeviceEventSink (IBlockDeviceEventSink * sink) override { m_drive->SetBlockDeviceEventSink (sink); }
+    void  SetBlockDeviceEventSink (IBlockDeviceEventSink * sink) override;
 
     //  Exactly kRomSize bytes, or the card has no firmware.
     HRESULT  SetFirmware (std::vector<Byte> firmware);
@@ -85,15 +90,18 @@ public:
     static constexpr uint16_t  k20MbCylinders = 612;
     static constexpr Byte      kHeads         = 4;
 
-    //  The drive model, sider-10mb or sider-20mb; any other is the 20 MB
-    //  drive. The card starts with a 20 MB drive.
-    void            SetDriveModel (const std::string & device);
-    XebecS1410    & GetDrive      () { return *m_drive; }
-    SlotRomPage   & GetSlotPage   () { return m_slotPage; }
-    Byte            GetStatus     () const;
+    //  The drive model of a port, sider-10mb or sider-20mb; any other is the
+    //  20 MB drive. The card starts with a 20 MB drive on the first port and
+    //  no second drive.
+    void            SetDriveModel  (const std::string & device, size_t port = 0);
+    XebecS1410    & GetDrive       (size_t port = 0) { return *m_drives[port]; }
+    bool            HasDrive       (size_t port) const { return port < kPortCount && m_drives[port] != nullptr; }
+    void            AddSecondDrive ();
+    SlotRomPage   & GetSlotPage    () { return m_slotPage; }
+    Byte            GetStatus      () const;
 
-    //  A controller in place of the drive's, for a test.
-    void            SetController (ISasiController & controller) { m_controller = &controller; }
+    //  A controller in place of a port's drive, for a test.
+    void            SetController  (ISasiController & controller, size_t port = 0) { m_controllers[port] = &controller; }
 
 private:
     static constexpr Word  kSlotIoBase   = 0xC080;
@@ -102,18 +110,21 @@ private:
     static constexpr Word  kDataOffset   = 0x0;
     static constexpr Word  kInputOffset  = 0x1;
 
-    void  WriteControl (Byte value);
-    bool  IsDrivingBus () const;
+    void                WriteControl  (Byte value);
+    bool                IsDrivingBus  () const;
+    ISasiController   & GetActive     () const;
+    void                ResetControllers ();
 
-    int                           m_slot       = 0;
-    Word                          m_ioStart    = 0;
-    Word                          m_ioEnd      = 0;
-    MemoryBus                   & m_bus;
-    SlotRomPage                   m_slotPage;
-    std::unique_ptr<XebecS1410>   m_drive;
-    ISasiController             * m_controller = nullptr;
-    std::vector<Byte>             m_rom;
-    Byte                          m_dataOut    = 0;
-    Byte                          m_control    = 0;
-    bool                          m_selected   = false;
+    int                                                  m_slot        = 0;
+    Word                                                 m_ioStart     = 0;
+    Word                                                 m_ioEnd       = 0;
+    MemoryBus                                          & m_bus;
+    SlotRomPage                                          m_slotPage;
+    std::array<std::unique_ptr<XebecS1410>, kPortCount>  m_drives;
+    std::array<ISasiController *, kPortCount>            m_controllers {};
+    IBlockDeviceEventSink                              * m_sink        = nullptr;
+    std::vector<Byte>                                    m_rom;
+    Byte                                                 m_dataOut     = 0;
+    Byte                                                 m_control     = 0;
+    bool                                                 m_selected    = false;
 };

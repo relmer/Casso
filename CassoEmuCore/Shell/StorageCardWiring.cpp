@@ -315,7 +315,7 @@ HRESULT StorageCardWiring::ChooseSiderModel (uint64_t imageBytes, std::string & 
     }
 
     CBRF (fits != nullptr,
-          outError = std::format (L"The image is {} bytes. A Sider image is 10,027,008 bytes for the 10 MB drive or 20,054,016 bytes for the 20 MB drive.", imageBytes));
+          outError = L"The Sider disk image must be exactly 10 MB (10,027,008 bytes) or 20 MB (20,054,016 bytes).");
 
     if (ioDevice != fits)
     {
@@ -334,28 +334,88 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  WireSiderPort
+//
+//  Attaches the image a port lists to the port's drive. An image of the
+//  other model's size changes the port's drive to that model. When an image
+//  fails to attach, the drive is empty, and the reason is added to the
+//  machine's media problems.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void StorageCardWiring::WireSiderPort (int slotNumber, SiderCard & card, size_t portIndex, PortConfig & port)
+{
+    HRESULT                 hr     = S_OK;
+    HRESULT                 hrStat = E_FAIL;
+    std::string             device = kpszSider20Device;
+    std::string             image  = port.image;
+    const BlockDriveSpec  * drive  = nullptr;
+    FileStamp               stamp;
+    std::wstring            notice;
+    std::wstring            error;
+
+
+
+    if (BlockDeviceCatalog::FindDrive (port.device) != nullptr)
+    {
+        device = port.device;
+    }
+
+    if (!image.empty())
+    {
+        hrStat = m_host.GetBlockMediaFileIo().Stat (image, stamp);
+    }
+
+    if (SUCCEEDED (hrStat))
+    {
+        hr = ChooseSiderModel (stamp.sizeBytes, device, notice, error);
+
+        if (FAILED (hr))
+        {
+            m_host.GetBlockMediaProblems().push_back (std::format (L"Slot {}, Sider: {}", slotNumber, error));
+            image.clear();
+        }
+        else if (!notice.empty())
+        {
+            m_host.GetBlockMediaProblems().push_back (std::format (L"Slot {}, Sider: {}", slotNumber, notice));
+            port.device = device;
+        }
+    }
+
+    drive = BlockDeviceCatalog::FindDrive (device);
+    card.SetDriveModel (device, portIndex);
+
+    if (!image.empty())
+    {
+        hr = card.GetDrive (portIndex).GetMedia().Attach (m_host.GetBlockMediaFileIo(), image, drive->maxBlocks, m_host.ProbeBlockMedia (image), error);
+
+        if (FAILED (hr))
+        {
+            m_host.GetBlockMediaProblems().push_back (std::format (L"Slot {}, Sider: {}", slotNumber, error));
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  WireSiderCard
 //
 //  Connects a Sider host adapter: its ROM, its page and the expansion space,
-//  and the drive its port lists with the drive's image. An image of the
-//  other model's size changes the port's drive to that model. Without its
-//  ROM the card is absent from the slot. When an image fails to attach, the
-//  drive is empty, and the reason is added to the machine's media problems.
+//  and a drive for each port the slot lists, the first answering ID bit $01
+//  and the second ID bit $02. Without its ROM the card is absent from the
+//  slot.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void StorageCardWiring::WireSiderCard (const SlotConfig & slot, SiderCard & card)
 {
-    HRESULT                 hr     = S_OK;
-    HRESULT                 hrStat = E_FAIL;
-    std::string             device = kpszSider20Device;
-    std::string             image;
-    const BlockDriveSpec  * drive  = nullptr;
-    PortConfig            * port   = nullptr;
-    FileStamp               stamp;
-    std::wstring            notice;
-    std::wstring            error;
-    vector<Byte>            firmware;
+    HRESULT        hr       = S_OK;
+    SlotConfig   * entry    = nullptr;
+    vector<Byte>   firmware;
 
 
 
@@ -378,56 +438,22 @@ void StorageCardWiring::WireSiderCard (const SlotConfig & slot, SiderCard & card
 
     m_builder.AddExpansionRomCard (slot.slot, card, card.GetSlotPage());
 
-    for (SlotConfig & entry : m_host.GetConfig().slots)
+    for (SlotConfig & candidate : m_host.GetConfig().slots)
     {
-        if (entry.slot == slot.slot && !entry.ports.empty())
+        if (candidate.slot == slot.slot)
         {
-            port = &entry.ports[0];
+            entry = &candidate;
         }
     }
 
-    if (port != nullptr && BlockDeviceCatalog::FindDrive (port->device) != nullptr)
+    if (entry != nullptr && entry->ports.size() > 1)
     {
-        device = port->device;
+        card.AddSecondDrive();
     }
 
-    if (port != nullptr)
+    for (size_t i = 0; entry != nullptr && i < entry->ports.size() && i < SiderCard::kPortCount; i++)
     {
-        image = port->image;
-    }
-
-    if (!image.empty())
-    {
-        hrStat = m_host.GetBlockMediaFileIo().Stat (image, stamp);
-    }
-
-    if (SUCCEEDED (hrStat))
-    {
-        hr = ChooseSiderModel (stamp.sizeBytes, device, notice, error);
-
-        if (FAILED (hr))
-        {
-            m_host.GetBlockMediaProblems().push_back (std::format (L"Slot {}, Sider: {}", slot.slot, error));
-            image.clear();
-        }
-        else if (!notice.empty())
-        {
-            m_host.GetBlockMediaProblems().push_back (std::format (L"Slot {}, Sider: {}", slot.slot, notice));
-            port->device = device;
-        }
-    }
-
-    drive = BlockDeviceCatalog::FindDrive (device);
-    card.SetDriveModel (device);
-
-    if (!image.empty())
-    {
-        hr = card.GetDrive().GetMedia().Attach (m_host.GetBlockMediaFileIo(), image, drive->maxBlocks, m_host.ProbeBlockMedia (image), error);
-
-        if (FAILED (hr))
-        {
-            m_host.GetBlockMediaProblems().push_back (std::format (L"Slot {}, Sider: {}", slot.slot, error));
-        }
+        WireSiderPort (slot.slot, card, i, entry->ports[i]);
     }
 
     m_host.GetRefs().siderCards.push_back (&card);

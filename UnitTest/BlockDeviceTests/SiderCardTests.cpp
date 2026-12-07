@@ -2,6 +2,7 @@
 
 #include "Core/MemoryBus.h"
 #include "Devices/BlockDevice/SiderCard.h"
+#include "Machines/Apple2/Common/ExpansionRomBus.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -91,6 +92,79 @@ public:
 
         rig.card.DeselectExpansionRom();
         Assert::IsFalse (rig.card.IsExpansionRomSelected(), L"$CFFF deselects it");
+    }
+
+
+    //  The support disk's ROM test reads $CFFF and $Cn00, then XORs $CFFE
+    //  down to $C800. The result must equal the XOR of ROM $000-$7FE.
+    TEST_METHOD (Rom_ExpansionSpaceIsTheWholeRom)
+    {
+        Rig                 rig;
+        ExpansionRomBus     expansion { rig.bus };
+        std::vector<Byte>   rom      = MakeRom();
+        Byte                expected = 0;
+        Byte                actual   = 0;
+
+
+
+        expansion.AddCard (&rig.card);
+        expansion.Read (ExpansionRomBus::kEnd);
+        rig.card.OnSlotPageAccess (0xC700, false, 0);
+
+        for (Word address = ExpansionRomBus::kEnd - 1; address >= ExpansionRomBus::kStart; address--)
+        {
+            expected = (Byte) (expected ^ rom[address - ExpansionRomBus::kStart]);
+            actual   = (Byte) (actual ^ expansion.Read (address));
+        }
+
+        Assert::AreEqual (expected, actual, L"$C800-$CFFE reads ROM $000-$7FE");
+        Assert::IsTrue   (rig.card.IsExpansionRomSelected(), L"$CF00-$CFFE leaves the ROM selected");
+
+        expansion.Read (ExpansionRomBus::kEnd);
+        Assert::IsFalse  (rig.card.IsExpansionRomSelected(), L"$CFFF deselects it");
+    }
+
+
+    TEST_METHOD (TwoDrives_IdBitSelectsEachController)
+    {
+        MemoryBus  bus;
+        SiderCard  card { kSlot, bus };
+
+
+
+        Assert::AreEqual (S_OK, card.SetFirmware (MakeRom()));
+        card.AddSecondDrive();
+        Assert::IsTrue (card.HasDrive (1), L"the second port has a drive");
+
+        card.Write (kStatus, XebecS1410::kSecondIdBit);
+        card.Write (kControl, SiderCard::kControlSelect);
+        Assert::IsTrue (card.GetDrive (1).GetPhase() == SasiPhase::Command, L"ID bit $02 selects the second drive's controller");
+        Assert::IsTrue (card.GetDrive (0).GetPhase() == SasiPhase::Idle,    L"the first drive's controller ignores ID bit $02");
+
+        card.Write (kControl, SiderCard::kControlReset);
+        Assert::IsTrue (card.GetDrive (1).GetPhase() == SasiPhase::Idle, L"reset resets the second controller");
+
+        card.Write (kControl, 0);
+        card.Write (kStatus, XebecS1410::kIdBit);
+        card.Write (kControl, SiderCard::kControlSelect);
+        Assert::IsTrue (card.GetDrive (0).GetPhase() == SasiPhase::Command, L"ID bit $01 selects the first drive's controller");
+        Assert::IsTrue (card.GetDrive (1).GetPhase() == SasiPhase::Idle,    L"the second drive's controller ignores ID bit $01");
+    }
+
+
+    TEST_METHOD (OneDrive_SecondIdBitSelectsNothing)
+    {
+        MemoryBus  bus;
+        SiderCard  card { kSlot, bus };
+
+
+
+        Assert::AreEqual (S_OK, card.SetFirmware (MakeRom()));
+        Assert::IsFalse (card.HasDrive (1), L"the card starts with no second drive");
+
+        card.Write (kStatus, XebecS1410::kSecondIdBit);
+        card.Write (kControl, SiderCard::kControlSelect);
+        Assert::AreEqual ((Byte) 0, (Byte) (card.Read (kStatus) & (SiderCard::kStatusReq | SiderCard::kStatusBusy)), L"no controller raises REQ or BSY");
     }
 
 

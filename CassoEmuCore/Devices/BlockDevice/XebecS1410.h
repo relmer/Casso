@@ -40,6 +40,7 @@ public:
     static constexpr size_t    kUnknown0EBytes  = 3;
     static constexpr Byte      kFormatFill      = 0x6C;
     static constexpr Byte      kIdBit           = 0x01;
+    static constexpr Byte      kSecondIdBit     = 0x02;
     static constexpr Byte      kStatusError     = 0x02;
 
     static constexpr Byte  kCmdTestDriveReady     = 0x00;
@@ -92,6 +93,10 @@ public:
     void                      SetGeometry    (uint16_t cylinders, Byte heads);
     void                      SetClock       (const uint64_t * clock) { m_clock = clock; }
 
+    //  The ID bit that selects the controller, kIdBit or kSecondIdBit, and the
+    //  unit its events report, 0 or 1.
+    void                      SetAddress     (Byte idBit, Byte unit) { m_idBit = idBit; m_unit = unit; }
+
 private:
     struct Parameters
     {
@@ -122,6 +127,8 @@ private:
     uint64_t  GetNow            () const { return m_clock != nullptr ? *m_clock : 0; }
 
     int                      m_slot               = 0;
+    Byte                     m_idBit              = kIdBit;
+    Byte                     m_unit               = 0;
     BlockDeviceMedia         m_media;
     IBlockDeviceEventSink  * m_sink               = nullptr;
     const uint64_t         * m_clock              = nullptr;
