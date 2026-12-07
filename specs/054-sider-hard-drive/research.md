@@ -190,6 +190,32 @@ sense byte with bit 7 cleared. Code `$18`, a data error the controller
 corrected, is success, and any other code is an error. No run here had an
 error, so how the installer reads sense data isn't observed.
 
+### The second drive
+
+**Checked** (T084) from the ROM and the installer in Casso with two drives
+attached:
+
+- **Installer**: the installer's prompt is "Is this Subsystem 1 or 2?". Subsystem
+  2 sets up the second drive. Every command it sends selects ID bit `$02`,
+  and it ends with "FORMAT AND INITIALIZATION OF DRIVE 2 IS COMPLETE" at a
+  DOS prompt, with no backup prompt. Its sector 1 equals a first drive's
+  installed with the same choices.
+- **DOS 3.3**: the ROM's RWTS entry (`$C803`) takes the IOB's drive number,
+  shifts it so drive 2 sets bit 5 of command byte 1, and `$CAC5` turns that
+  bit into ID bit `$02`. `D2` addresses the second drive's volumes:
+  `SAVE X,S7,D2,V3` writes volume 3 of the second drive. With no second
+  drive, no controller raises BSY and DOS reports I/O ERROR.
+- **ProDOS**: the ROM's ProDOS entry (`$Cn59`, through `$CF5A`) maps unit
+  bit 7 to the second ProDOS partition of the first drive. Units 1 and 2 of
+  the slot are `/HARD1` and `/HARD2` of the first drive, and every command
+  selects ID bit `$01`. ProDOS through the ROM has no unit on the second
+  drive.
+- **CP/M**: the CP/M entry (`$C809`) takes bit 5 from the CP/M tables at
+  `$BFB3`, so a CP/M drive table entry can address the second drive. Not
+  run: CP/M runs only with a Z80 card.
+- **Pascal**: units 9 to 12 are the first drive's Pascal volumes (T034).
+  How Pascal addresses a second drive wasn't checked.
+
 **Decision**: The formatter's fill byte is `$6C`, as on the reference
 images.
 

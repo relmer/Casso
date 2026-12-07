@@ -271,6 +271,7 @@
     <ClCompile Include="..\UnitTest\NetworkTests\W5100Driver.cpp" />
     <ClCompile Include="BlankProDosBootTests.cpp" />
     <ClCompile Include="BlockDeviceBootTests.cpp" />
+    <ClCompile Include="SiderCommandLog.cpp" />
     <ClCompile Include="SiderInstallTests.cpp" />
     <ClCompile Include="Floppy35BootTests.cpp" />
     <ClCompile Include="LaunchBootTests.cpp" />
@@ -281,6 +282,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="EmulatorLink.h" />
+    <ClInclude Include="SiderCommandLog.h" />
     <ClInclude Include="PacedRun.h" />
     <ClInclude Include="RealDiskFixtures.h" />
     <ClInclude Include="Pch.h" />

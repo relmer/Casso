@@ -193,7 +193,7 @@ run in the last phase.
 
 - [x] T082 [US2] Add tests to `UnitTest/BlockDeviceTests/SiderCardTests.cpp` and `HardDiskAttachTests.cpp`: a card with two controllers routes a selection with ID bit `$01` to the first and `$02` to the second; with one controller a selection of `$02` raises neither BSY nor REQ; each port takes a drive model and an image by the size rules; a reset resets both controllers; each controller is an event source
 - [x] T083 [US2] Give `SiderCard` a second controller and the card's catalog row a second port in `CassoEmuCore/Devices/BlockDevice/SiderCard.*`, `BlockDeviceCatalog.*`, `CassoEmuCore/Shell/StorageCardWiring.*`, `MachineBuilder.*` and `MachineHost.cpp`, to T082 and `contracts/machine-config.md`. The Hardware page and the drive bar list both drives (with T037)
-- [ ] T084 [US2] Find how SiderWare sets up and addresses a second drive (the installer's subsystem choice, DOS 3.3's `D2`, ProDOS's units), from the ROM and the installer in Casso, and write it into `research.md` R4 and `contracts/card-and-controller.md`. Add a case to `ScenarioTests/SiderInstallTests.cpp`: an install on a second drive, a file written there is in the second image and the first image has no change (acceptance scenarios 8 and 9)
+- [x] T084 [US2] Find how SiderWare sets up and addresses a second drive (the installer's subsystem choice, DOS 3.3's `D2`, ProDOS's units), from the ROM and the installer in Casso, and write it into `research.md` R4 and `contracts/card-and-controller.md`. Add a case to `ScenarioTests/SiderInstallTests.cpp`: an install on a second drive, a file written there is in the second image and the first image has no change (acceptance scenarios 8 and 9)
 
 **Checkpoint**: Story 2's acceptance scenarios are met.
 

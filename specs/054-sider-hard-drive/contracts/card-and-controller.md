@@ -34,10 +34,20 @@ The card's bus has up to two controllers, one for each drive. The first
 drive's controller answers a selection with ID bit `$01` and the second
 drive's answers ID bit `$02`. With no second drive, a selection of ID bit
 `$02` is not answered: BSY and REQ aren't raised, and the ROM's wait for REQ
-runs out. A controller ignores the logical unit bits of command byte 1 when
-they are the bit the ROM set for its ID. (to verify: what the second
-controller does with command byte 1's bit 5, and how each operating system's
-driver addresses the second drive)
+runs out. The ROM clears bit 5 of command byte 1 before it sends the byte,
+so the second controller receives logical unit 0. (ROM)
+
+How the software addresses the second drive (installer, ROM, Casso):
+
+- The installer's "Is this Subsystem 1 or 2?" answer 2 sets up the second
+  drive. Every command it sends selects ID bit `$02`.
+- DOS 3.3: drive 2 in the IOB sets bit 5 of command byte 1, so `D2`
+  selects ID bit `$02`. With no second drive, DOS reports I/O ERROR.
+- ProDOS: the slot's units 1 and 2 are the first drive's two ProDOS
+  partitions, `/HARD1` and `/HARD2`. The ROM's ProDOS entry selects ID bit
+  `$01` for both.
+- CP/M: an entry in the CP/M tables at `$BFB3` with bit 5 set selects the
+  second drive. (ROM; not run)
 
 ### Status bits
 

@@ -3,6 +3,7 @@
 #include "FakeDiskFileIo.h"
 #include "GuestSession.h"
 #include "KeystrokeInjector.h"
+#include "SiderCommandLog.h"
 #include "TestMachine.h"
 #include "Core/TextEncoding.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
@@ -25,8 +26,9 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  The Sider card's ROM and SiderWare on an enhanced //e with the card in
 //  slot 7: the reference drive's main menu, DOS 3.3 and ProDOS started from
-//  it, files written by the guest and by Casso, and the unmodified installer
-//  on a blank drive. Each case has a cycle budget. The drive images and
+//  it, files written by the guest and by Casso, the unmodified installer on
+//  a blank drive, and a second drive on the card. Each case has a cycle
+//  budget. The drive images and
 //  SiderWare disks are in ScenarioTests\Fixtures\Sider, which git doesn't
 //  track; a case whose files are absent is skipped with a message.
 //
@@ -37,6 +39,7 @@ TEST_CLASS (SiderInstallTests)
 public:
 
     static constexpr const char *  kDrivePath     = "C:\\disks\\sider.raw";
+    static constexpr const char *  kDrive2Path    = "C:\\disks\\sider2.raw";
     static constexpr int           kSlot          = 7;
     static constexpr uint64_t      kMenuCycles    = 40'000'000ULL;
     static constexpr uint64_t      kBootCycles    = 80'000'000ULL;
@@ -72,7 +75,27 @@ public:
             machine = std::make_unique<TestMachine> ("Apple2eEnhanced", TestMachine::Slots::AsShipped, std::vector<TestMachine::BlockCard> { { kSlot, kpszSiderCardDevice, ports } }, io);
         }
 
-        std::vector<Byte> & GetImage() { return io.files[kDrivePath]; }
+        //  The card with a second 20 MB drive over `drive2`.
+        Rig (const std::vector<Byte> & drive, const std::vector<Byte> & drive2)
+        {
+            std::vector<PortConfig>  ports (2);
+
+
+
+            io.files[kDrivePath]   = drive;
+            io.stamps[kDrivePath]  = FileStamp { drive.size(), 1 };
+            io.files[kDrive2Path]  = drive2;
+            io.stamps[kDrive2Path] = FileStamp { drive2.size(), 1 };
+            ports[0].device        = kpszSider20Device;
+            ports[0].image         = kDrivePath;
+            ports[1].device        = kpszSider20Device;
+            ports[1].image         = kDrive2Path;
+
+            machine = std::make_unique<TestMachine> ("Apple2eEnhanced", TestMachine::Slots::AsShipped, std::vector<TestMachine::BlockCard> { { kSlot, kpszSiderCardDevice, ports } }, io);
+        }
+
+        std::vector<Byte> & GetImage()  { return io.files[kDrivePath]; }
+        std::vector<Byte> & GetImage2() { return io.files[kDrive2Path]; }
     };
 
 
@@ -492,5 +515,158 @@ public:
     TEST_METHOD (Install_Blank10MbDrive_MatchesTheReference)
     {
         InstallOnBlankDrive ("default-10mb.raw", kpszSider10Device, BlockDeviceMedia::kSider10MbBlocks, "1");
+    }
+
+
+    //  True when every command in `lines` selected the controller with ID
+    //  bit `id`.
+    static bool AreAllSentTo (const std::vector<std::string> & lines, const std::string & id)
+    {
+        bool  allTo = !lines.empty();
+
+
+
+        for (const std::string & line : lines)
+        {
+            allTo = allTo && line.starts_with (id + ":");
+        }
+
+        return allTo;
+    }
+
+
+    //  (g) THE INSTALLER ON A SECOND DRIVE: with the reference drive on the
+    //  first port and a blank one on the second, the installer, started
+    //  through the Sider menu's slot 6 choice, sets up subsystem 2. Every
+    //  command it sends selects ID bit $02, and the second drive's table
+    //  equals the reference drive's. DOS 3.3 from the first drive saves a
+    //  file with D2; the file is in the second image, and the first image
+    //  has no change.
+    TEST_METHOD (Install_SecondDrive_WritesOnlyTheSecondImage)
+    {
+        std::vector<Byte>  reference = ReadFixture ("default.raw");
+        std::vector<Byte>  installer = ReadFixture ("SIDERWARE_INSTALLATION_UTILS.dsk");
+        std::vector<Byte>  support   = ReadFixture ("SIDERWARE_SUPPORT_UTILS_FOR_DOS3.3.dsk");
+        std::vector<Byte>  blank ((size_t) BlockDeviceMedia::kSider20MbBlocks * kBlockBytes, 0);
+
+
+
+        if (reference.empty() || installer.empty() || support.empty())
+        {
+            return;
+        }
+
+        Rig              rig (reference, blank);
+        SiderCommandLog  log (*rig.machine->GetRefs().siderCards[0], kSlot);
+
+        GuestSession::Mount (*rig.machine, installer);
+        Assert::IsTrue (RunUntilScreenShows (*rig.machine, "CHOOSE ONE OF THE ABOVE", kMenuCycles), L"the Sider main menu");
+        Send (*rig.machine, "6", kMenuCycles);
+        Assert::IsTrue (RunUntilScreenShows (*rig.machine, "Press RETURN to continue", kMenuCycles), L"the installer's introduction");
+
+        //  The introduction's pages, subsystem 2, the 20 MB size, the default
+        //  partitions, and yes to formatting.
+        rig.machine->GetMemoryBus().SetIoObserver (&log);
+
+        for (const std::string & keys : { std::string ("\n"), std::string ("\n"), std::string ("2\n"), std::string ("2\n"), std::string ("I"), std::string ("Y\n") })
+        {
+            Send (*rig.machine, keys, kScreenCycles);
+        }
+
+        for (int i = 0; i < 8 && !GuestSession::AnyRowContains (GetRows (*rig.machine), "SUPPORT UTILITY"); i++)
+        {
+            Send (*rig.machine, "\n", kStepCycles);
+        }
+
+        Assert::IsTrue (RunUntilScreenShows (*rig.machine, "SUPPORT UTILITY", kInstallCycles), L"the prompt for the DOS 3.3 support disk");
+        AssertSucceeded (rig.machine->GetDiskStore().MountFromBytes (kDiskSlot, kDiskDrive, "support.dsk", DiskFormat::Dsk, support));
+        Send (*rig.machine, "GO\n", kStepCycles);
+        Assert::IsTrue (RunUntilScreenShows (*rig.machine, "OF DRIVE 2", kInstallCycles), L"the install finishes with the second drive's message");
+
+        rig.machine->GetMemoryBus().SetIoObserver (nullptr);
+        Assert::IsTrue (AreAllSentTo (log.GetLines(), "02"), L"every command of the install selects ID bit $02");
+        Assert::IsTrue (rig.GetImage() == reference, L"the install doesn't change the first drive");
+        Assert::IsTrue (std::equal (reference.begin() + kSectorBytes, reference.begin() + 2 * kSectorBytes, rig.GetImage2().begin() + kSectorBytes),
+                        L"the second drive's table is the reference drive's");
+
+        BootDos (*rig.machine);
+        KeystrokeInjector::InjectLine (*rig.machine, "10 PRINT 1", kBootCycles);
+        KeystrokeInjector::InjectLine (*rig.machine, "SAVE SIDERTEST,S7,D2,V3", kBootCycles);
+        KeystrokeInjector::InjectLine (*rig.machine, "CATALOG,S7,D2,V3", kBootCycles);
+        Assert::IsTrue (RunUntilScreenShows (*rig.machine, "SIDERTEST", kBootCycles), L"DOS lists the file on the second drive");
+
+        Assert::IsTrue (HasDosFile (rig.GetImage2(), "Volume 3", "SIDERTEST"), L"the second image has the file");
+        Assert::IsTrue (rig.GetImage() == reference, L"the first image has no change");
+    }
+
+
+    //  (h) WITH ONE DRIVE, D2 under DOS 3.3 selects ID bit $02, which no
+    //  controller answers, and DOS reports an I/O error.
+    TEST_METHOD (Dos_SecondDriveAbsent_IsAnIoError)
+    {
+        std::vector<Byte>  drive = ReadFixture ("default.raw");
+
+
+
+        if (drive.empty())
+        {
+            return;
+        }
+
+        Rig  rig (drive);
+
+        BootDos (*rig.machine);
+        KeystrokeInjector::InjectLine (*rig.machine, "CATALOG,S7,D2,V3", kBootCycles);
+        Assert::IsTrue (RunUntilScreenShows (*rig.machine, "I/O ERROR", kBootCycles), L"DOS reports an I/O error");
+        Assert::IsTrue (rig.GetImage() == drive, L"the drive has no change");
+    }
+
+
+    //  (i) PRODOS through the ROM has two units in the slot, both on the
+    //  first drive: /HARD1 and /HARD2 with the first drive's sizes, even
+    //  with a drive of other sizes on the second port. Every command selects
+    //  ID bit $01.
+    TEST_METHOD (ProDos_BothUnitsAreOnTheFirstDrive)
+    {
+        std::vector<Byte>         drive  = ReadFixture ("default.raw");
+        std::vector<Byte>         drive2 = ReadFixture ("variant.raw");
+        std::vector<Partition>    partitions;
+        std::vector<std::string>  rows;
+        std::string               blocks1;
+        std::string               blocks2;
+
+
+
+        if (drive.empty() || drive2.empty())
+        {
+            return;
+        }
+
+        partitions = GetPartitions (drive);
+        blocks1    = std::format ("{}", FindPartition (partitions, "HARD1").blockCount);
+        blocks2    = std::format ("{}", FindPartition (partitions, "HARD2").blockCount);
+
+        Rig              rig (drive, drive2);
+        SiderCommandLog  log (*rig.machine->GetRefs().siderCards[0], kSlot);
+
+        rig.machine->GetMemoryBus().SetIoObserver (&log);
+        GuestSession::Mount (*rig.machine, GuestSession::RequireProDosUsersDisk());
+        Assert::IsTrue (RunUntilScreenShows (*rig.machine, "CHOOSE ONE OF THE ABOVE", kMenuCycles), L"the Sider main menu");
+        AssertSucceeded (KeystrokeInjector::InjectKey (*rig.machine, '6'));
+        Assert::IsTrue (RunUntilScreenShows (*rig.machine, "B - APPLESOFT BASIC", kBootCycles), L"the ProDOS Users Disk's menu");
+        AssertSucceeded (KeystrokeInjector::InjectKey (*rig.machine, 'B'));
+        rig.machine->RunCycles (kBootCycles);
+        Assert::IsTrue (GuestSession::TryPageToPrompt (*rig.machine, rows), L"BASIC.SYSTEM's prompt");
+
+        KeystrokeInjector::InjectLine (*rig.machine, "CAT,S7,D1", kBootCycles);
+        Assert::IsTrue (RunUntilScreenShows (*rig.machine, "BLOCKS FREE", kBootCycles), L"unit 1 is online");
+        Assert::AreEqual (blocks1, GetCatalogTotal (*rig.machine), L"unit 1 is the first drive's /HARD1");
+
+        KeystrokeInjector::InjectLine (*rig.machine, "CAT,S7,D2", kBootCycles);
+        Assert::IsTrue (RunUntilScreenShows (*rig.machine, "/HARD2", kBootCycles), L"unit 2 is online");
+        Assert::AreEqual (blocks2, GetCatalogTotal (*rig.machine), L"unit 2 is the first drive's /HARD2");
+
+        rig.machine->GetMemoryBus().SetIoObserver (nullptr);
+        Assert::IsTrue (AreAllSentTo (log.GetLines(), "01"), L"every command selects ID bit $01");
     }
 };
