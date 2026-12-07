@@ -30,7 +30,7 @@ HRESULT InspectorImagePicker::PickImageToCompare (IHostDialogs * dialogs, HWND o
     spec.title         = L"Compare with";
     spec.content       = FileDialogContent::Images;
     spec.initialFolder = std::filesystem::path (nearPath).parent_path();
-    spec.filters       = isBlocks ? std::vector<FileDialogFilter> { { L"Images of blocks", L"*.po;*.hdv;*.sider;*.2mg;*.2img;*.dc;*.dc42;*.image" }, { L"All files", L"*.*" } }
+    spec.filters       = isBlocks ? std::vector<FileDialogFilter> { { L"Images of blocks", L"*.po;*.hdv;*.sider;*.chd;*.2mg;*.2img;*.dc;*.dc42;*.image" }, { L"All files", L"*.*" } }
                                   : std::vector<FileDialogFilter> { { L"Disk images",      L"*.dsk;*.do;*.po;*.nib;*.nb2;*.app;*.woz" },       { L"All files", L"*.*" } };
 
     hr = chooser.PickFileToOpen (owner, spec, picked, outPicked);

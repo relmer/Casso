@@ -361,6 +361,7 @@
     <ClCompile Include="EmuTests\PartitionLayoutTests.cpp" />
     <ClCompile Include="EmuTests\SiderImageBuilderTests.cpp" />
     <ClCompile Include="EmuTests\SiderLayoutTests.cpp" />
+    <ClCompile Include="Devices\ChdImageTests.cpp" />
     <ClCompile Include="CassoExplorer\CardLayoutModelTests.cpp" />
     <ClCompile Include="EmuTests\PhysicalCardsTests.cpp" />
     <ClCompile Include="EmuTests\RawDeviceTests.cpp" />
@@ -1213,6 +1214,7 @@
     <ClInclude Include="FileTypes\WizardryScenarioBuilder.h" />
     <ClInclude Include="EmuTests\InfocomSaveBuilder.h" />
     <ClInclude Include="EmuTests\SiderImageBuilder.h" />
+    <ClInclude Include="Devices\ChdTestData.h" />
     <ClInclude Include="HarteTestRunner.h" />
     <ClInclude Include="EmuTests\IFixtureProvider.h" />
     <ClInclude Include="EmuTests\EmbeddedMachineJson.h" />

@@ -836,6 +836,7 @@ std::wstring CatalogModel::GetDiskImageTypeName (const std::wstring & name)
         { L".2img",  L"2IMG disk image"           },
         { L".hdv",   L"ProDOS hard disk image"    },
         { L".sider", L"Sider hard disk image"     },
+        { L".chd",   L"MAME hard disk image (CHD)" },
         { L".dc",    L"Disk Copy 4.2 disk image"  },
         { L".dc42",  L"Disk Copy 4.2 disk image"  },
         { L".image", L"Disk Copy 4.2 disk image"  },

@@ -259,6 +259,18 @@ run in the last phase.
 - [ ] T070 Run the MAME tests (`CASSO_SIDER_EMULATOR=mame`): `SiderMameTests` and `CassoLinkMameSiderTests`, and write the results into `validation.md`
 - [ ] T064 Merge master into the branch, then run `scripts/CheckStyle.ps1 -Mode Tree`, the full unit tests, the scenario tests with a time limit and the analysis build
 
+## Phase 11: Sider drives in .hdv and MAME CHD files
+
+**Goal**: Casso and Casso Explorer open a Sider drive in a `.hdv` file or a MAME CHD file. New images are `.sider`.
+
+- [X] T085 Open a `.hdv` file as a Sider drive when its size and sector 1 match a Sider's: `BlockVolumeOpener::TryOpen` passes over a Sider drive, and `SiderLayout::IsDrive` checks the size, then the partition table. Unit test with `SiderImageBuilder`; scenario test with a copy of `default.raw` named `.hdv`
+- [X] T086 Add the CHD bit reader and the Huffman decoder of the `huff` codec and the compressed map, in `CassoEmuCore/Devices/Disk/Chd/`
+- [X] T087 Add the LZMA decoder (lc 3, lp 0, pb 2, no header) of the `lzma` codec
+- [X] T088 Add the FLAC decoder of the `flac` codec, with the byte-order flag
+- [X] T089 Read and write CHD files of version 5 in `ChdImage`: the codecs `none`, `zlib`, `lzma`, `huff` and `flac`, the compressed and uncompressed maps, the CRC-16 of each hunk and of the map, copies of a hunk, and the metadata. Decline a file with a parent, of another version or with an unknown codec. Write the `zlib` codec, copies of a hunk, the `GDDD` metadata and both SHA-1s. `SiderChdFile` checks the geometry. Unit tests with chdman's bytes, one per decoder, and a damaged hunk
+- [X] T090 Open a CHD file through `ContainerPath`, `WrappedImageFileIo` and `VolumeImage`, so the tree, partitions, extract, write and file copy work; size the Sider card's drive from the CHD header. List `*.chd` in the image dialogs, add "MAME hard disk image (CHD)" to the catalog, and classify a CHD file by its header
+- [X] T091 Write `ScenarioTests/SiderChdTests.cpp`: chdman makes CHD files of `default.raw` and `default-10mb.raw` with each codec, each reads back byte-identical with the same partitions; a CHD file Casso writes passes `chdman verify` and `chdman extracthd` returns its bytes
+- [X] T092 Add FR-040 to `spec.md` and a CHD section to `docs/file-formats/sider-layout.md`
 ---
 
 ## Dependencies

@@ -2,6 +2,7 @@
 
 #include "Devices/Disk/Archives/ContainerPath.h"
 #include "Devices/Disk/Archives/GzipFile.h"
+#include "Devices/Disk/Chd/SiderChdFile.h"
 #include "Devices/Disk/FilePath.h"
 #include "Devices/Disk/Partitions/PartitionAccess.h"
 #include "Devices/Disk/Partitions/PhysicalCards.h"
@@ -57,7 +58,7 @@ std::string ContainerPath::ToString() const
 
     for (const ContainerStep & step : steps)
     {
-        if (step.kind == ContainerStep::Kind::Gzip)
+        if (step.kind == ContainerStep::Kind::Gzip || step.kind == ContainerStep::Kind::Chd)
         {
             continue;
         }
@@ -83,6 +84,7 @@ std::string ContainerPath::ToString() const
 //
 //  A gzip step goes in when a name ending `.gz` has a step after it; a
 //  gzip at the end is expanded by the image loader, as one on the PC is.
+//  A CHD step goes in the same way after a name ending `.chd`.
 //
 //  A partition of a card in a reader is the host step, card and partition
 //  together, as it is read and written in place and the card is never read
@@ -125,6 +127,12 @@ ContainerPath ContainerPath::Parse (const std::string & text)
             {
                 path.steps.push_back ({ ContainerStep::Kind::Gzip, std::string() });
                 prior = StripGzipExtension (prior);
+            }
+
+            if (SiderChdFile::IsChdExtension (prior))
+            {
+                path.steps.push_back ({ ContainerStep::Kind::Chd, std::string() });
+                prior = GetChdInnerName (prior);
             }
 
             if (HasExtension (prior, ".zip"))
@@ -390,6 +398,13 @@ HRESULT ContainerPath::OpenStep (const ContainerStep & step, const Level & paren
             outLevel.name = StripGzipExtension (parent.name);
             break;
 
+        case ContainerStep::Kind::Chd:
+            hr = SiderChdFile::Unpack (parent.bytes, outLevel.bytes, outError);
+            CHR (hr);
+
+            outLevel.name = GetChdInnerName (parent.name);
+            break;
+
         case ContainerStep::Kind::ImageFile:
         case ContainerStep::Kind::ArchiveRecord:
             hr = ReadVolume (parent, step.name, outLevel.bytes, outError);
@@ -448,6 +463,11 @@ HRESULT ContainerPath::ReplaceStep (const ContainerStep & step, const Level & pa
 
         case ContainerStep::Kind::Gzip:
             GzipFile::Build (child.bytes, child.gzipName, outParent, GzipFile::GetLevel (parent.bytes));
+            break;
+
+        case ContainerStep::Kind::Chd:
+            hr = SiderChdFile::Pack (parent.bytes, child.bytes, outParent, outError);
+            CHR (hr);
             break;
 
         case ContainerStep::Kind::ImageFile:
@@ -613,6 +633,28 @@ std::string ContainerPath::StripGzipExtension (const std::string & name)
 
 
     return HasExtension (name, kExtension) ? name.substr (0, name.size() - kExtension.size()) : name;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ContainerPath::GetChdInnerName
+//
+//  The drive in a CHD file has the CHD file's name with `.sider` for `.chd`,
+//  and opens as a raw Sider image.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string ContainerPath::GetChdInnerName (const std::string & name)
+{
+    static constexpr std::string_view  kExtension = ".chd";
+
+
+
+    return HasExtension (name, kExtension) ? name.substr (0, name.size() - kExtension.size()) + ".sider" : name;
 }
 
 
